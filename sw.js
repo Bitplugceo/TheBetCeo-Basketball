@@ -1,11 +1,13 @@
-// BB Engine service worker — v26_swfix_20261010
-// Navigations: network-first (15 s timeout), last good page cached (query string ignored).
+// BB Engine service worker — v33_bb_fetch_20261129
+// Navigations: network-first (8 s timeout), last good page cached (query string ignored).
 // Never resolves respondWith() with null/undefined: falls back to cache, then to an offline page (503).
 // App shell (manifest + icon): cache-first, network fallback, never null.
+// App script (bb-fetch.js): network-first, cached copy for offline, never null.
 // skipWaiting + clients.claim + SKIP_WAITING message so updates apply.
 
-const CACHE_NAME = "bb-engine-v26_swfix_20261010";
-const APP_SHELL = ["./manifest.json", "./A7358954-0D25-46A3-BF5E-EE0894AA056F.JPG"];
+const CACHE_NAME = "bb-engine-v33_bb_fetch_20261129";
+const APP_SCRIPTS = ["./bb-fetch.js"];
+const APP_SHELL = ["./manifest.json", "./A7358954-0D25-46A3-BF5E-EE0894AA056F.JPG"].concat(APP_SCRIPTS);
 const NAV_TIMEOUT_MS = 8000;
 const PAGE_KEY = new URL("./", self.registration ? self.registration.scope : self.location.href).href; // e.g. https://x.github.io/TheBetCeo-Basketball-v2/
 
@@ -129,12 +131,48 @@ async function handleShell(event) {
   return new Response("", { status: 504, statusText: "Offline" });
 }
 
+// bb-fetch.js (split out of index.html): same-origin only.
+function isAppScriptRequest(request) {
+  try {
+    const url = new URL(request.url);
+    if (url.origin !== self.location.origin) return false;
+    return /\/bb-fetch\.js$/i.test(url.pathname || "");
+  } catch (_) {
+    return false;
+  }
+}
+
+// Network-first so a new ?v= (or a new deploy) always wins; the cached copy is only the offline/slow-network fallback.
+// The cache key is the FULL url (including ?v=..) so an old copy can never satisfy a newer index.html while online.
+async function handleScript(event) {
+  const req = event.request;
+  try {
+    const res = await fetchWithTimeout(req, NAV_TIMEOUT_MS);
+    if (res && res.ok) {
+      const copy = res.clone();
+      event.waitUntil(caches.open(CACHE_NAME).then((c) => c.put(req.url, copy)).catch(() => undefined));
+      return res;
+    }
+    if (res && res.status < 500) return res;
+  } catch (_) {}
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = (await cache.match(req.url)) || (await cache.match(req, { ignoreSearch: true })) || (await caches.match(req, { ignoreSearch: true }));
+    if (cached) return cached;
+  } catch (_) {}
+  return new Response("/* offline: script unavailable */", { status: 504, statusText: "Offline", headers: { "Content-Type": "text/javascript" } });
+}
+
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const accept = req.headers.get("accept") || "";
   if (req.mode === "navigate" || (req.destination === "document") || (accept.includes("text/html") && new URL(req.url).origin === self.location.origin)) {
     e.respondWith(handleNavigation(e));
+    return;
+  }
+  if (isAppScriptRequest(req)) {
+    e.respondWith(handleScript(e));
     return;
   }
   if (isAppShellRequest(req)) {
