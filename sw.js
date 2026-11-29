@@ -1,15 +1,8 @@
-// BB Engine service worker — v33_bb_fetch_20261129
-// Navigations: network-first (8 s timeout), last good page cached (query string ignored).
-// Never resolves respondWith() with null/undefined: falls back to cache, then to an offline page (503).
-// App shell (manifest + icon): cache-first, network fallback, never null.
-// App script (bb-fetch.js): network-first, cached copy for offline, never null.
-// skipWaiting + clients.claim + SKIP_WAITING message so updates apply.
-
-const CACHE_NAME = "bb-engine-v33_bb_fetch_20261129";
+const CACHE_NAME = "bb-engine-v35_bb_fetch_20261130";
 const APP_SCRIPTS = ["./bb-fetch.js"];
-const APP_SHELL = ["./manifest.json", "./A7358954-0D25-46A3-BF5E-EE0894AA056F.JPG"].concat(APP_SCRIPTS);
+const APP_SHELL = ["./manifest.json", "./apple-touch-icon.png", "./icon-192.png", "./favicon-32.png"].concat(APP_SCRIPTS);
 const NAV_TIMEOUT_MS = 8000;
-const PAGE_KEY = new URL("./", self.registration ? self.registration.scope : self.location.href).href; // e.g. https://x.github.io/TheBetCeo-Basketball-v2/
+const PAGE_KEY = new URL("./", self.registration ? self.registration.scope : self.location.href).href;
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
@@ -43,7 +36,6 @@ function offlineResponse() {
   return new Response(html, { status: 503, statusText: "Offline", headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
-// The page URL without query/hash (?_build=..&_ts=.. would otherwise create a new cache entry every load)
 function pageKey(request) {
   try {
     const u = new URL(request.url);
@@ -77,7 +69,7 @@ async function cachedPage(request) {
       (await cache.match(pageKey(request))) ||
       (await cache.match(request, { ignoreSearch: true })) ||
       (await cache.match(PAGE_KEY)) ||
-      (await caches.match(request, { ignoreSearch: true })) || // any older cache that survived
+      (await caches.match(request, { ignoreSearch: true })) ||
       null
     );
   } catch (_) {
@@ -96,7 +88,7 @@ async function handleNavigation(event) {
       );
       return res;
     }
-    if (res && res.status < 500) return res; // e.g. a real 404: show it, but never null
+    if (res && res.status < 500) return res;
     return (await cachedPage(req)) || res || offlineResponse();
   } catch (_) {
     return (await cachedPage(req)) || offlineResponse();
@@ -108,7 +100,7 @@ function isAppShellRequest(request) {
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return false;
     const p = url.pathname || "";
-    return p.endsWith("/manifest.json") || /\/A7358954-0D25-46A3-BF5E-EE0894AA056F\.JPG$/i.test(p);
+    return p.endsWith("/manifest.json") || /\/(apple-touch-icon|icon-192|favicon-32)\.png$/i.test(p);
   } catch (_) {
     return false;
   }
@@ -131,7 +123,6 @@ async function handleShell(event) {
   return new Response("", { status: 504, statusText: "Offline" });
 }
 
-// bb-fetch.js (split out of index.html): same-origin only.
 function isAppScriptRequest(request) {
   try {
     const url = new URL(request.url);
@@ -142,8 +133,6 @@ function isAppScriptRequest(request) {
   }
 }
 
-// Network-first so a new ?v= (or a new deploy) always wins; the cached copy is only the offline/slow-network fallback.
-// The cache key is the FULL url (including ?v=..) so an old copy can never satisfy a newer index.html while online.
 async function handleScript(event) {
   const req = event.request;
   try {
@@ -179,5 +168,4 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(handleShell(e));
     return;
   }
-  // everything else (worker API, SofaScore, ESPN...) goes straight to the network, untouched
 });
