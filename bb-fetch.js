@@ -1,15 +1,3 @@
-// =====================================================================================
-// bb-fetch.js  -  ALL fetching / network code of the BB engine (split out of index.html)
-//   1) BB-SECTION-0045  network transport + shared fetch helpers (SportyBet, proxy/worker,
-//                       tracker server fetch/sync, live-score fetchers, league API bases)
-//   2) BB-SECTION-0017-C..I  provider fetching (team search, NCAA, EuroLeague, KBL,
-//                       Sportradar, ESPN, worker packs) + their dropdown/UI glue
-// Classic script (NOT a module): every function is a global, exactly as before.
-// Loaded once from index.html at the same point where the old provider block sat.
-// Bump the ?v= in index.html AND the version in sw.js whenever this file changes.
-// =====================================================================================
-// BB-SECTION-0045 START | NAME=EXTERNAL FETCH CORE NETWORK TRANSPORT AND SHARED FETCH HELPERS | TYPE=JavaScript
-// origin: BB-SECTION-0006-F
 async function bbFetchSportyLines() {
   var requestToken = ++BB_SPORTY_LINE_REQUEST_SEQ;
   var base = (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "https://thebetceo-engine.ridwantunde636.workers.dev";
@@ -40,7 +28,7 @@ async function bbFetchSportyLines() {
     if (!match) { bbSportyStatus("Skipped, not listed on SportyBet", "note"); return null; }
     bbSportyStatus("Matched " + match.event.homeTeamName + " v " + match.event.awayTeamName + ". Fetching markets…");
     var j2, _spHit = _bbSpEventCache[String(match.event.eventId)];
-    if (_spHit && Date.now() - _spHit.at < BB_SP_EVENT_TTL) j2 = _spHit.js;      /* already warmed for the whole slate */
+    if (_spHit && Date.now() - _spHit.at < BB_SP_EVENT_TTL) j2 = _spHit.js;
     else {
       j2 = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(match.event.eventId), { tries: 3 });
       try { _bbSpEventCache[String(match.event.eventId)] = { at: Date.now(), js: j2 }; } catch (_spc) {}
@@ -59,7 +47,7 @@ async function bbFetchSportyLines() {
     return null;
   }
 }
-// origin: BB-SECTION-0006-F
+
 function bbFetchT(url, opts, ms) {
   var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
   var t = ctrl ? setTimeout(function () { ctrl.abort(); }, ms || 15000) : null;
@@ -67,7 +55,7 @@ function bbFetchT(url, opts, ms) {
   return fetch(url, o).catch(function (e) { if (e && e.name === "AbortError") { var te = new Error("SportyBet request timed out (" + Math.round((ms || 15000) / 1000) + "s) - check your connection"); te.bbExpectedNetwork = true; throw te; } throw e; })
     .finally(function () { if (t) clearTimeout(t); });
 }
-// origin: BB-SECTION-0006-F
+
 async function bbSportyJson(url, opts) {
   opts = opts || {};
   var tries = Math.max(1, Number(opts.tries) || 3), lastErr = null, needData = opts.needData !== false;
@@ -84,7 +72,7 @@ async function bbSportyJson(url, opts) {
   }
   throw lastErr || new Error("SportyBet request failed");
 }
-// origin: BB-SECTION-0006-F
+
 async function bbSportyGetList(base, maxPages, force) {
   maxPages = Math.max(1, Number(maxPages) || 8);
   if (force) _bbSpListCache = null;
@@ -95,8 +83,6 @@ async function bbSportyGetList(base, maxPages, force) {
   }
   var _mine = (async function () {
     var all = [], total = 0, page, got = 0, complete = false;
-    /* PERF: page 1 first (its failure still throws), then the remaining pages load 4 at a time instead of one by one.
-       The ordered assembly loop below is unchanged, so completeness/contiguity rules stay identical. */
     var _pre = {};
     _pre[1] = await bbSportyJson(base + "/sporty/list?page=1", { needData: false, tries: 3 });
     try {
@@ -134,7 +120,7 @@ async function bbSportyGetList(base, maxPages, force) {
   _bbSpListInflight = _mine;
   try { return await _mine; } finally { if (_bbSpListInflight === _mine) _bbSpListInflight = null; }
 }
-// origin: BB-SECTION-0006-F
+
 async function bbSportyGetListFast(base, force) {
   if (!force && _bbSpListCache && (_bbSpListCache.complete || _bbSpListCache.capped) && Date.now() - _bbSpListCache.at < BB_SP_LIST_TTL) return _bbSpListCache;
   if (_bbSpFastInflight) return _bbSpFastInflight;  
@@ -199,13 +185,13 @@ async function bbSportyGetListFast(base, force) {
   _bbSpFastInflight = _mine;
   try { return await _mine; } finally { if (_bbSpFastInflight === _mine) _bbSpFastInflight = null; }
 }
-// origin: BB-SECTION-0006-F
+
 async function bbSportyLookup(home, away, startMs, lookupOpts) {
   lookupOpts = lookupOpts || {};
   var base = (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "https://thebetceo-engine.ridwantunde636.workers.dev";
   var total = 0, pairs = Array.isArray(home) ? home : [[home, away]], match = null;
   var _srId = ""; try { var _fs = document.getElementById("fixtureSelect"), _fo = _fs && _fs.options[_fs.selectedIndex]; _srId = (_fo && _fo.dataset && (_fo.dataset.srMatchId || _fo.dataset.sportyEventId || "")) || ""; } catch (_eId) {}
-  if (lookupOpts.srMatchId != null) _srId = String(lookupOpts.srMatchId);  /* explicit hint (used by Auto Parley look-ahead) */
+  if (lookupOpts.srMatchId != null) _srId = String(lookupOpts.srMatchId);
   var _force = !!lookupOpts.forceRefresh;
   var _cachedReusable = !_force && !!(_bbSpListCache && Date.now() - _bbSpListCache.at < BB_SP_LIST_TTL && (_bbSpListCache.complete || _bbSpListCache.pages >= BB_SP_LOOKUP_PAGES));
   var _passes = _cachedReusable ? 2 : 1;
@@ -231,7 +217,7 @@ async function bbSportyLookup(home, away, startMs, lookupOpts) {
   } catch (_mb) { _res.swapped = !!match.swapped; }
   return _res;
 }
-// origin: BB-SECTION-0006-F
+
 async function bbSportyFetchEvent(ev, memKey) {
   var base = (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "https://thebetceo-engine.ridwantunde636.workers.dev";
   var _evKey = String(ev.eventId), _evHit = _bbSpEventCache[_evKey], j2, _actualFetchedAt;
@@ -252,7 +238,7 @@ async function bbSportyFetchEvent(ev, memKey) {
   lineData._bbFetchedAt = _actualFetchedAt;
   return { ok: true, event: ev, data: lineData };
 }
-// origin: BB-SECTION-0014-D
+
 function _proxyFetchCacheEvictIfNeeded() {
   const now = Date.now();
   for (const [k, v] of _proxyFetchCache) {
@@ -273,7 +259,7 @@ function _proxyFetchCacheEvictIfNeeded() {
     _proxyFetchCache.delete(entries[i][0]);
   }
 }
-// origin: BB-SECTION-0014-D
+
 function proxyFetch(url, timeoutMs = 12000) {
   const key = String(url == null ? "" : url);
   try { const _pn = (typeof bbPackNetGet === "function") ? bbPackNetGet(url) : null; if (_pn) return Promise.resolve(_pn.d); } catch (_pn0) {}
@@ -287,7 +273,7 @@ function proxyFetch(url, timeoutMs = 12000) {
   p.then(clear, clear);
   return p;
 }
-// origin: BB-SECTION-0014-D
+
 function bbRdCacheable(url, data) {
   try {
     if (/\/teams\/[^/]+\/schedule\?/i.test(String(url))) {
@@ -297,9 +283,9 @@ function bbRdCacheable(url, data) {
   } catch (_e) {}
   return true;
 }
-// origin: BB-SECTION-0014-D
+
 function bbRdDirectBlocked(host) { const t = _bbRdDirectBlocked.get(host); if (!t) return false; if (Date.now() - t > 10 * 60 * 1000) { _bbRdDirectBlocked.delete(host); return false; } return true; }
-// origin: BB-SECTION-0014-D
+
 async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
   if (url == null || url === "" || String(url).includes("/undefined") || String(url).includes("/null/")) {
     const err = new Error("proxyFetch blocked — invalid URL (undefined/null path segment)");
@@ -368,8 +354,7 @@ async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
       const res = await fetch(requestUrl, {
         signal: ctrl.signal,
         cache: "no-store",
-        headers: extraHeaders || undefined,
-      });
+        headers: extraHeaders || undefined});
       if (!res.ok) throw new Error(`${label} HTTP ${res.status}: ${res.statusText}`);
       const text = await res.text();
       try {
@@ -418,11 +403,8 @@ async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
           Channel: "WEB",
           TeamCode: "XX",
           lang: "ko",
-          "X-Requested-With": "XMLHttpRequest",
-        }
+          "X-Requested-With": "XMLHttpRequest"}
       : undefined;
-    /* WORKER-FIRST: when /bb/health says caps.cache, ESPN reads are served by the Worker's edge cache first (1 cached hop
-       instead of a live ESPN round trip). Any miss or error falls straight through to the original direct path below. */
     if (/^(?:site\.api\.espn\.com|site\.web\.api\.espn\.com|sports\.core\.api\.espn\.com)$/i.test(_host) && bbWorkerCacheOn()) {
       try {
         const _wc = await fetchJson(WORKER_BASE_URL + "/bb/c?url=" + encodeURIComponent(url), "WorkerCache", undefined, 1500);
@@ -434,7 +416,7 @@ async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
         }
       } catch (_wcErr) {
         const _m = String(_wcErr && _wcErr.message || "");
-        if (!/HTTP 424/.test(_m) && !(window.__abortSignal && window.__abortSignal.aborted)) {      // 424 = the Worker reached ESPN and ESPN failed: not the Worker's fault
+        if (!/HTTP 424/.test(_m) && !(window.__abortSignal && window.__abortSignal.aborted)) {
           if (++__bbCacheFails >= 2) { __bbCacheDownUntil = Date.now() + 120000; __bbCacheFails = 0; }
         }
       }
@@ -445,8 +427,7 @@ async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
       if (String(url).includes("/summary?event=")) {
         trackerDebug("summary fetch ok via direct", {
           event: String(url).split("event=")[1]?.split("&")[0] || "",
-          source: "direct",
-        });
+          source: "direct"});
       }
       if (bbRdCacheable(url, directData)) _proxyFetchCache.set(cacheKey, { data: directData, timestamp: Date.now() });
       _proxyFetchCacheEvictIfNeeded();
@@ -462,8 +443,7 @@ async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
             {
               sampleRequest: fetchLabel,
               note: "Further Worker misses this session are silent unless direct allowlisted hosts also fail",
-              workerTimeoutMs,
-            },
+              workerTimeoutMs},
           );
         }
       } catch (_noteErr) { if (typeof reportSoftFailure === "function") reportSoftFailure("empty-catch", _noteErr); }
@@ -478,8 +458,7 @@ async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
         if (String(url).includes("/summary?event=")) {
           trackerDebug("summary fetch ok via worker", {
             event: String(url).split("event=")[1]?.split("&")[0] || "",
-            source: "worker",
-          });
+            source: "worker"});
         }
         if (bbRdCacheable(url, workerData)) _proxyFetchCache.set(cacheKey, { data: workerData, timestamp: Date.now() });
         _proxyFetchCacheEvictIfNeeded();
@@ -488,8 +467,7 @@ async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
         engineDebug("Direct allowlisted fetch failed — no unverified public proxy fallback", {
           request: fetchLabel,
           error: directErr?.message || String(directErr),
-          workerError: workerErr?.message || String(workerErr),
-        });
+          workerError: workerErr?.message || String(workerErr)});
         throw directErr || workerErr;
       }
     }
@@ -497,7 +475,7 @@ async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
     throw outerErr;
   }
 }
-// origin: BB-SECTION-0014-I
+
 function withTrackerCacheBust(url) {
   try {
     const u = new URL(url, window.location.href);
@@ -516,7 +494,7 @@ function withTrackerCacheBust(url) {
     );
   }
 }
-// origin: BB-SECTION-0014-I
+
 async function fetchTrackerJson(url, options = {}, timeoutMs = TRACKER_NETWORK_TIMEOUT_MS) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -532,14 +510,12 @@ async function fetchTrackerJson(url, options = {}, timeoutMs = TRACKER_NETWORK_T
       res = await fetch(finalUrl, {
         ...options,
         cache: "no-store",
-        signal: ctrl.signal,
-      });
+        signal: ctrl.signal});
     } catch (fetchErr) {
       if (fetchErr.name === "DataCloneError" || String(fetchErr).includes("clone")) {
         res = await fetch(finalUrl, {
           ...options,
-          cache: "no-store",
-        });
+          cache: "no-store"});
       }   else {
         throw fetchErr;
       }
@@ -556,7 +532,7 @@ async function fetchTrackerJson(url, options = {}, timeoutMs = TRACKER_NETWORK_T
     clearTimeout(timer);
   }
 }
-// origin: BB-SECTION-0014-I
+
 async function bbTk3FetchChunks(ids, manifest) {
   const got = {};
   const bundles = bbTk3Budget(ids, (id) => (manifest.chunks[id] && manifest.chunks[id].b) || 1, BB_TK3_BUNDLE_BYTES);
@@ -569,7 +545,7 @@ async function bbTk3FetchChunks(ids, manifest) {
   }
   return got;
 }
-// origin: BB-SECTION-0014-I
+
 async function bbTk3FetchServerState(localState) {
   const manifest = await bbTk3GetManifest();
   if (!manifest) return null;
@@ -608,13 +584,12 @@ async function bbTk3FetchServerState(localState) {
     archivedPicks: st.archivedPicks.map(withSnap),
     stats: { total: ms.total || 0, settled: ms.settled || 0, wins: ms.wins || 0, losses: ms.losses || 0, pushes: ms.pushes || 0 },
     updatedAt: manifest.updatedAt || null,
-    lineMemory: cache.lm || {},
-  };
+    lineMemory: cache.lm || {}};
   setTimeout(() => { bbTk3LoadMissingSnapshots().catch(() => {}); }, 0);
   try { bbSyncRetryIfNeeded(); } catch (_phR) {}
   return { res: { ok: true, status: 200 }, data: { ok: true, state: serverState } };
 }
-// origin: BB-SECTION-0014-I
+
 async function bbTk3PushDelta(state, isExit) {
   if (g_bbTk3Mode !== "v3" || !g_bbTk3Cache || !g_bbTk3Manifest) return null;
   const cache = g_bbTk3Cache;
@@ -718,7 +693,7 @@ async function bbTk3PushDelta(state, isExit) {
   await bbTk3CacheWrite(cache);
   return { ok: true, delta: items.length };
 }
-// origin: BB-SECTION-0014-I
+
 function bbLiveEspnDateKeys(league, eventIds) {
   const keys = new Set();
   const addTs = (ts) => {
@@ -742,7 +717,7 @@ function bbLiveEspnDateKeys(league, eventIds) {
   addTs(Date.now());
   return [...keys].filter(Boolean).slice(0, 5);
 }
-// origin: BB-SECTION-0014-I
+
 async function bbLiveFetchJson(url, signal, timeoutMs) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs || 8000);
@@ -757,7 +732,7 @@ async function bbLiveFetchJson(url, signal, timeoutMs) {
   }
   return null;
 }
-// origin: BB-SECTION-0014-I
+
 async function bbLiveFetchEspnEvents(base, league, eventIds, signal) {
   const found = new Map();
   const urls = [bbEspnScoreboardUrl(base, "", league)].concat(
@@ -778,7 +753,7 @@ async function bbLiveFetchEspnEvents(base, league, eventIds, signal) {
   }));
   return [...found.values()];
 }
-// origin: BB-SECTION-0015-C
+
 function getTrackedLeagueApiBase(league) {
   const l = (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim());
   if (l === "euroleague" || l === "eurocup") return "";
@@ -786,83 +761,66 @@ function getTrackedLeagueApiBase(league) {
   const slug = getEspnLeagueSlug(l);
   return slug ? "https://site.api.espn.com/apis/site/v2/sports/basketball/" + slug : "";
 }
-// origin: BB-SECTION-0017-B
+
+async function fetchLeagueStandings(league) {
+  const lk = (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim());
+  if (lk === "euroleague" || lk === "eurocup") return;
+  if (lk === "korea_kbl") return;
+  const base = getTrackedLeagueApiBase(lk);
+  if (!base) return;
+  const existing = window._espnStandingsCache[lk];
+  if (existing && existing.data && Date.now() - (existing.ts || 0) < 6 * 60 * 60 * 1000) return;
+  try {
+    const data = await proxyFetch(base + "/standings?_=" + Date.now(), 12000);
+    const table = {};
+    const groupEntries = Array.isArray(data?.children)
+      ? data.children.flatMap((c) => c?.standings?.entries || [])
+      : [];
+    const flatEntries = Array.isArray(data?.standings?.entries) ? data.standings.entries : [];
+    const entries = flatEntries.length ? flatEntries : groupEntries;
+    entries.forEach((e) => {
+      const teamId = String(e?.team?.id || "");
+      if (!teamId) return;
+      const stats = e?.stats || [];
+      const pctStat = stats.find(
+        (s) => s.name === "winPercent" || s.abbreviation === "PCT" || s.type === "winpercent",
+      );
+      const pct = pctStat ? parseFloat(pctStat.value ?? pctStat.displayValue ?? 0) : NaN;
+      if (bbStrictFinite(pct)) table[teamId] = { pct };
+    });
+    window._espnStandingsCache[lk] = { data: table, ts: Date.now() };
+    if (typeof engineDebug === "function") {
+      engineDebug("fetchLeagueStandings cached", { league: lk, teams: Object.keys(table).length });
+    }
+  } catch (err) {
+    if (typeof engineDebug === "function") {
+      engineDebug("fetchLeagueStandings failed", {
+        league: lk,
+        error: err?.message || String(err)});
+    }
+  }
+}
+
 function getLeagueBase(league) {
   const slug = getEspnLeagueSlug(league);
   if (!slug) return "";
   return "https://site.api.espn.com/apis/site/v2/sports/basketball/" + slug;
 }
-// BB-SECTION-0045 END | NAME=EXTERNAL FETCH CORE NETWORK TRANSPORT AND SHARED FETCH HELPERS
-// BB-SECTION-0017-C START | NAME=TEAM SEARCH SCHEDULE WORKER AND PRIMARY HISTORY FETCHING
-/* BB-FUNCTION-INVENTORY START | OWNER=BB-SECTION-0017-C | COUNT=67 */
-/* F1642 | fetchLeagueTeamCatalog | BB-SECTION-0017-C | lines 039975-040049 | function declaration | role=fetcher; async | inputs=(league) | output=7 value return(s); 7 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=normalizeLeagueKey, get, cacheSet, getLeagueBase */
-/* F1643 | highlight | BB-SECTION-0017-C | lines 040050-040064 | function declaration | role=utility | inputs=(name, query) | output=3 value return(s); 3 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=safeText */
-/* F1644 | closeDrop | BB-SECTION-0017-C | lines 040065-040072 | function declaration | role=utility | inputs=(dropId) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 15 static name-based call reference(s) | dependencies=none statically matched */
-/* F1645 | cancelDropClose | BB-SECTION-0017-C | lines 040074-040086 | function declaration | role=utility | inputs=(dropId) | output=no value returned; 1 bare return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1646 | selectTeam | BB-SECTION-0017-C | lines 040087-040095 | function declaration | role=utility | inputs=(side, name, id) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 1 static name-based call reference(s) | dependencies=closeDrop, validateFetchSection */
-/* F1647 | lookupTeamId | BB-SECTION-0017-C | lines 040096-040138 | function declaration | role=utility | inputs=(name, leagueHint) | output=8 value return(s); 8 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=normalizeTeamName, normalizeLeagueKey */
-/* F1648 | onTeamInput | BB-SECTION-0017-C | lines 040139-040200 | function declaration | role=event handler; async | inputs=(side) | output=no value returned; 4 bare return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=normalizeTeamName, clearAutoFill, setStatusText, setFetchAuditIssues, resetResultsTable, validateFetchSection, closeDrop, plus 3 more */
-/* F1649 | makeSectionsCollapsible | BB-SECTION-0017-C | lines 040233-040271 | function declaration | role=utility | inputs=(none) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1650 | validateTeamId | BB-SECTION-0017-C | lines 040272-040279 | function declaration | role=utility | inputs=(id, league) | output=5 value return(s); 5 return statement(s) | called=YES, 7 static name-based call reference(s) | dependencies=normalizeLeagueKey */
-/* F1651 | searchTeamFromAPI | BB-SECTION-0017-C | lines 040280-040330 | function declaration | role=fetcher; async | inputs=(base, name, league) | output=7 value return(s); 7 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=normalizeTeamName, proxyFetch, get, set, values, validateTeamId, logDebug, plus 3 more */
-/* F1652 | scoreName | BB-SECTION-0017-C | lines 040312-040319 | arrow function | role=calculation | inputs=(candidate) | output=5 value return(s); 5 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=normalizeTeamName, bbStrictTeamNameMatch, bbSportyNameScore2 */
-/* F1653 | bbClassifyInjuryStatus | BB-SECTION-0017-C | lines 040331-040350 | function declaration | role=calculation | inputs=(inj) | output=4 value return(s); 4 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=push, norm, find */
-/* F1654 | norm | BB-SECTION-0017-C | lines 065603-065603 | arrow function | role=utility | inputs=(s) | output=implicit expression value | called=YES, 49 static name-based call reference(s) | dependencies=none statically matched */
-/* F1655 | fetchInjuryMeta | BB-SECTION-0017-C | lines 040351-040511 | function declaration | role=fetcher; async | inputs=(base, teamId, teamAvgScored, league) | output=3 value return(s); 3 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=proxyFetch, push, bbStrictFinite, bbClassifyInjuryStatus, clampNumber, getParam, normalizeLeagueKey, plus 1 more */
-/* F1656 | stripOTFromScores | BB-SECTION-0017-C | lines 040512-040539 | function declaration | role=calculation | inputs=(scoreA, scoreB, linesA, linesB, regulationPeriods, context) | output=4 value return(s); 4 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=readVal, bbStrictFinite */
-/* F1657 | fetchNbaSummerGameRefsViaScoreboard | BB-SECTION-0017-C | lines 040540-040610 | function declaration | role=fetcher; async | inputs=(base, teamId) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=_scanYear */
-/* F1658 | _scanYear | BB-SECTION-0017-C | lines 040572-040630 | arrow function | role=utility; async | inputs=(year) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=push, getDateKeyLocal */
-/* F1659 | ps | BB-SECTION-0017-C | lines 040614-040617 | arrow function | role=utility | inputs=(s) | output=1 value return(s); 1 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=bbStrictFinite */
-/* F1660 | isGameOnOrAfter2022 | BB-SECTION-0017-C | lines 040612-040615 | function declaration | role=utility | inputs=(dateLike) | output=1 value return(s); 1 return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=bbParseEventTimeMs */
-/* F1661 | bbSchedWhy | BB-SECTION-0017-C | lines 040616-040623 | function declaration | role=utility | inputs=(ids) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=join */
-/* F1662 | bbPickCompleteLast5 | BB-SECTION-0017-C | lines 040624-040637 | function declaration | role=utility | inputs=(list, tests) | output=2 value return(s); 2 return statement(s) | called=NO direct name-based call found; may be callback/export/event/property | dependencies=unique */
-/* F1663 | keyOf | BB-SECTION-0017-C | lines 040655-040655 | function expression | role=utility | inputs=(r) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1664 | unique | BB-SECTION-0017-C | lines 040656-040656 | function expression | role=utility | inputs=(rows) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1665 | bbSelectNcaaSeasonPool | BB-SECTION-0017-C | lines 040638-040655 | function declaration | role=utility | inputs=(events, leagueKey, seasonType) | output=4 value return(s); 4 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=normalizeLeagueKey, bbCoerceSeasonType */
-/* F1666 | bbEspnCompetitionIdentity | BB-SECTION-0017-C | lines 040656-040668 | function declaration | role=utility | inputs=(ev, comp, leagueKey, scheduleMeta) | output=3 value return(s); 3 return statement(s) | called=YES, 5 static name-based call reference(s) | dependencies=getEspnLeagueSlug */
-/* F1667 | bbPrimeFromWorker | BB-SECTION-0017-C | lines 040672-040770 | function declaration | role=orchestration; async | inputs=(espnBase, league, teamAId, teamBId) | output=8 value return(s); 8 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=resolvePredictionAsOf, normalizeLeagueKey, getLeagueFetchRulesForLeague, bbPackGet, bbPackFetchPair, fetch, getCurrentSeasonYear, plus 5 more */
-/* F1668 | usableIds | BB-SECTION-0017-C | lines 040735-040738 | function expression | role=utility | inputs=(list) | output=1 value return(s); 1 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=none statically matched */
-/* F1669 | bbWorkerCaps | BB-SECTION-0017-C | lines 040777-040786 | function declaration | role=orchestration | inputs=(none) | output=2 value return(s); 2 return statement(s) | called=YES, 7 static name-based call reference(s) | dependencies=now, bbProbeWorker */
-/* F1670 | bbProbeWorker | BB-SECTION-0017-C | lines 040787-040798 | function declaration | role=calculation; async | inputs=(none) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=fetch */
-/* F1671 | bbWorkerReady | BB-SECTION-0017-C | lines 040799-040803 | function declaration | role=orchestration; async | inputs=(none) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbWorkerCaps */
-/* F1672 | bbNetKey | BB-SECTION-0017-C | lines 040807-040811 | function declaration | role=utility | inputs=(u) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1673 | bbNetPut | BB-SECTION-0017-C | lines 040812-040818 | function declaration | role=utility | inputs=(u, d, expAt) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=bbNetKey, set, next */
-/* F1674 | bbPackNetGet | BB-SECTION-0017-C | lines 040819-040829 | function declaration | role=utility | inputs=(url) | output=6 value return(s); 6 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbNetKey, get, now, resolvePredictionAsOf */
-/* F1675 | bbPairKey | BB-SECTION-0017-C | lines 040832-040832 | function declaration | role=utility | inputs=(lk, a, b) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1676 | bbPackIngest | BB-SECTION-0017-C | lines 040833-040862 | function declaration | role=utility | inputs=(lk, j) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=now */
-/* F1677 | hyd | BB-SECTION-0017-C | lines 040872-040872 | function expression | role=utility | inputs=(m) | output=no value returned; 1 bare return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=none statically matched */
-/* F1678 | bbPackGet | BB-SECTION-0017-C | lines 040863-040866 | function declaration | role=utility | inputs=(lk, a, b) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=get, bbPairKey, now */
-/* F1679 | bbPackFetchPair | BB-SECTION-0017-C | lines 040867-040882 | function declaration | role=fetcher; async | inputs=(lk, a, b) | output=5 value return(s); 5 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbWorkerCaps, fetch, bbPackIngest, bbPackGet */
-/* F1680 | bbSlateCollect | BB-SECTION-0017-C | lines 040884-040893 | function declaration | role=utility | inputs=(sel) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=call */
-/* F1681 | bbSlateEligible | BB-SECTION-0017-C | lines 040894-040900 | function declaration | role=utility | inputs=(league) | output=4 value return(s); 4 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=normalizeLeagueKey, isEspnAutoFetchLeague, resolvePredictionAsOf */
-/* F1682 | bbSlateFetch | BB-SECTION-0017-C | lines 040901-040929 | function declaration | role=fetcher; async | inputs=(lk, fx, single) | output=no value returned; 2 bare return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=fetch, bbPackIngest */
-/* F1683 | bbPreloadSlate | BB-SECTION-0017-C | lines 040930-040943 | function declaration | role=utility; async | inputs=(league, sel) | output=no value returned; 4 bare return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbSlateEligible, bbSlateCollect, bbWorkerReady, bbSlateFetch, bbSlateTimer */
-/* F1684 | bbPackTouch | BB-SECTION-0017-C | lines 040944-040955 | function declaration | role=event handler | inputs=(opt) | output=no value returned; 3 bare return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbSlateEligible, bbWorkerCaps, get, now, bbSlateFetch */
-/* F1685 | bbSportyWarm | BB-SECTION-0017-C | lines 040957-040976 | function declaration | role=fetcher; async | inputs=(ids) | output=no value returned; 2 bare return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=all, run */
-/* F1686 | run | BB-SECTION-0017-C | lines 040992-041002 | function expression | role=orchestration; async | inputs=(none) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 13 static name-based call reference(s) | dependencies=now, bbSportyJson */
-/* F1687 | bbSlateSporty | BB-SECTION-0017-C | lines 040977-040987 | function declaration | role=fetcher | inputs=(league, sel) | output=no value returned; 1 bare return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=normalizeLeagueKey, call, bbSportyWarm, bbSlateTimer */
-/* F1688 | bbSlateTimer | BB-SECTION-0017-C | lines 040988-041001 | function declaration | role=utility | inputs=(none) | output=no value returned; 1 bare return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1689 | bbWorkerCacheOn | BB-SECTION-0017-C | lines 041003-041009 | function declaration | role=storage | inputs=(none) | output=3 value return(s); 3 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=now, bbWorkerCaps */
-/* F1690 | window.bbWorkerStatus | BB-SECTION-0017-C | lines 041039-041041 | assigned function expression | role=calculation | inputs=(none) | output=1 value return(s); 1 return statement(s) | called=NO direct name-based call found; may be callback/export/event/property | dependencies=none statically matched */
-/* F1691 | fetchScheduleCore | BB-SECTION-0017-C | lines 041013-041727 | function declaration | role=fetcher; async | inputs=(base, teamId, leagueKey, requiredVenue, allowFallback) | output=6 value return(s); 6 return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=engineDebug, getLeagueFetchRulesForLeague, getLeagueRegulationPeriods, getCurrentSeasonYear, normalizeLeagueKey, fetchNbaSummerGameRefsViaScoreboard, now, plus 11 more */
-/* F1692 | ps | BB-SECTION-0017-C | lines 041112-041115 | arrow function | role=utility | inputs=(s) | output=1 value return(s); 1 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=bbStrictFinite */
-/* F1693 | _validRequiredLines | BB-SECTION-0017-C | lines 041245-041254 | arrow function | role=utility | inputs=(c) | output=3 value return(s); 3 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1694 | _validFtGame | BB-SECTION-0017-C | lines 041451-041452 | arrow function | role=utility | inputs=(g) | output=implicit expression value | called=YES, 4 static name-based call reference(s) | dependencies=none statically matched */
-/* F1695 | _hasH1Game | BB-SECTION-0017-C | lines 041453-041454 | arrow function | role=utility | inputs=(g) | output=implicit expression value | called=YES, 4 static name-based call reference(s) | dependencies=_validFtGame */
-/* F1696 | _hasQGame | BB-SECTION-0017-C | lines 041455-041460 | arrow function | role=utility | inputs=(g) | output=implicit expression value | called=YES, 4 static name-based call reference(s) | dependencies=none statically matched */
-/* F1697 | _isCompleteGame | BB-SECTION-0017-C | lines 041461-041461 | arrow function | role=utility | inputs=(g) | output=implicit expression value | called=YES, 2 static name-based call reference(s) | dependencies=_validFtGame */
-/* F1698 | _historyTargetReached | BB-SECTION-0017-C | lines 041468-041469 | arrow function | role=fetcher | inputs=(none) | output=implicit expression value | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1699 | _inSeason | BB-SECTION-0017-C | lines 041524-041524 | arrow function | role=utility | inputs=(g) | output=implicit expression value | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1700 | bbPurgeH2HCaches | BB-SECTION-0017-C | lines 041729-041736 | function declaration | role=storage | inputs=(base, teamAId) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1701 | bbFetchH2HWithRetry | BB-SECTION-0017-C | lines 041739-041759 | function declaration | role=fetcher; async | inputs=(base, teamAId, teamBId, leagueKey) | output=4 value return(s); 4 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=fetchH2HCore, logDebug, bbPurgeH2HCaches */
-/* F1702 | bbEnsureH2HLoaded | BB-SECTION-0017-C | lines 041762-041788 | function declaration | role=utility; async | inputs=(none) | output=10 value return(s); 10 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=val, normalizeLeagueKey, isIncrowdEuroAutoFetchLeague, isKblAutoFetchLeague, isSportradarAutoFetchLeague, getEspnLeagueSlug, bbPurgeH2HCaches, plus 3 more */
-/* F1703 | val | BB-SECTION-0017-C | lines 041793-041793 | arrow function | role=utility | inputs=(id) | output=implicit expression value | called=YES, 9 static name-based call reference(s) | dependencies=none statically matched */
-/* F1704 | isTeamA | BB-SECTION-0017-C | lines 041810-041810 | object function property | role=utility | inputs=(id) | output=implicit expression value | called=YES, 7 static name-based call reference(s) | dependencies=normalizeId */
-/* F1705 | isStillValid | BB-SECTION-0017-C | lines 041811-041811 | object function property | role=utility | inputs=(none) | output=implicit expression value | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1706 | fetchH2HCore | BB-SECTION-0017-C | lines 041789-042023 | function declaration | role=fetcher; async | inputs=(base, teamAId, teamBId, leagueKey) | output=4 value return(s); 4 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=engineDebug, getLeagueFetchRulesForLeague, getLeagueRegulationPeriods, getCurrentSeasonYear, getParam, getCurrentCompetitionIdentity, now, plus 9 more */
-/* F1707 | _h2hAbortedNow | BB-SECTION-0017-C | lines 041853-041853 | arrow function | role=utility | inputs=(none) | output=implicit expression value | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1708 | _h2hFlag | BB-SECTION-0017-C | lines 041854-041860 | arrow function | role=utility | inputs=(arr) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* BB-FUNCTION-INVENTORY END | OWNER=BB-SECTION-0017-C */
+
+async function bbTmFetchCompetition(league, eventId) {
+  if (typeof isIncrowdEuroAutoFetchLeague === "function" && isIncrowdEuroAutoFetchLeague(league)) {
+    return typeof fetchIncrowdEuroCompetitionForEvent === "function" ? await fetchIncrowdEuroCompetitionForEvent(league, eventId) : null;
+  }
+  if (typeof isKblAutoFetchLeague === "function" && isKblAutoFetchLeague(league)) {
+    return typeof fetchKblCompetitionForEvent === "function" ? await fetchKblCompetitionForEvent(league, eventId) : null;
+  }
+  const base = typeof getTrackedLeagueApiBase === "function" ? getTrackedLeagueApiBase(league) : "";
+  if (!base || typeof proxyFetch !== "function") return null;
+  if (!/^\d+$/.test(String(eventId || ""))) return null;  
+  const data = await proxyFetch(base + "/summary?event=" + encodeURIComponent(eventId), 6000).catch(() => null);
+  return (data && data.header && data.header.competitions && data.header.competitions[0]) || null;
+}
+
 async function fetchLeagueTeamCatalog(league) {
   const lk = (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim());
   if (lk === "korea_kbl" && typeof fetchKblTeams === "function") {
@@ -892,8 +850,7 @@ async function fetchLeagueTeamCatalog(league) {
           ? getEuroleagueSeasonCodes(lk)
           : {
               primary: (lk === "eurocup" ? "U" : "E") + new Date().getFullYear(),
-              competition: lk === "eurocup" ? "U" : "E",
-            };
+              competition: lk === "eurocup" ? "U" : "E"};
       const clubs = await fetchEuroleagueClubs(seasons.primary, seasons.competition);
       return (clubs || [])
         .filter((c) => c && c.code && c.name)
@@ -1177,7 +1134,7 @@ async function searchTeamFromAPI(base, name, league) {
     if (!normalized) return 0;
     if (normalized === n) return 1;
     if (typeof bbStrictTeamNameMatch === "function" && bbStrictTeamNameMatch(name, candidate)) return Math.max(0.92, bbSportyNameScore2(name, candidate));
-    return 0;  /* score-only similarity is never identity (Michigan vs Michigan State) */
+    return 0;
   };
   try {
     const data = await proxyFetch(base + "/teams?limit=500");
@@ -1248,8 +1205,7 @@ async function fetchInjuryMeta(base, teamId, teamAvgScored, league) {
     unknownImpactCount: 0,
     hasUnknownImpact: false,
     highUncertainty: false,
-    countsConfirmed: false,
-  };
+    countsConfirmed: false};
   try {
     const data = await proxyFetch(`${base}/teams/${teamId}/injuries`).catch(() => null);
     if (data == null) {
@@ -1271,8 +1227,7 @@ async function fetchInjuryMeta(base, teamId, teamAvgScored, league) {
       result.countsConfirmed = true;
       result.notes.push({
         type: "meta",
-        text: "Injury feed empty — no absences listed; no offense haircut applied; grade is not capped, confirm roster",
-      });
+        text: "Injury feed empty — no absences listed; no offense haircut applied; grade is not capped, confirm roster"});
       return result;
     }
     const avgPPG = bbStrictFinite(teamAvgScored) && Number(teamAvgScored) > 0 ? Number(teamAvgScored) : NaN;
@@ -1319,8 +1274,7 @@ async function fetchInjuryMeta(base, teamId, teamAvgScored, league) {
         }
         result.notes.push({
           type: isOut ? "out" : "dtd",
-          text: `${playerName} — ${tag} (impact unknown, ${_posAbbr || "pos?"}) → -${(unknownPenalty * 100).toFixed(1)}%`,
-        });
+          text: `${playerName} — ${tag} (impact unknown, ${_posAbbr || "pos?"}) → -${(unknownPenalty * 100).toFixed(1)}%`});
         continue;
       }
       const share = ppg / avgPPG;
@@ -1362,8 +1316,7 @@ async function fetchInjuryMeta(base, teamId, teamAvgScored, league) {
       }
       result.notes.push({
         type: isOut ? "out" : "dtd",
-        text: `${playerName} (${ppg.toFixed(1)} ppg, ${avgMinutes > 0 ? avgMinutes.toFixed(1) + " mpg" : "minutes unknown"}) — ${tag} → -${(impact * 100).toFixed(1)}% offense`,
-      });
+        text: `${playerName} (${ppg.toFixed(1)} ppg, ${avgMinutes > 0 ? avgMinutes.toFixed(1) + " mpg" : "minutes unknown"}) — ${tag} → -${(impact * 100).toFixed(1)}% offense`});
     }
     const _usageRedistributionBase = getParam("injuryUsageRedistribution", league, "ft") ?? 0.3;
     const _outPenalty = (result.outCount || 0) * 0.04;
@@ -1383,8 +1336,7 @@ async function fetchInjuryMeta(base, teamId, teamAvgScored, league) {
     if (result.hasUnknownImpact) {
       result.notes.push({
         type: "meta",
-        text: "Injury caution: some player scoring data unavailable",
-      });
+        text: "Injury caution: some player scoring data unavailable"});
     }
     if (result.highUncertainty) {
       result.notes.push({ type: "meta", text: "High injury uncertainty" });
@@ -1401,32 +1353,28 @@ async function fetchInjuryMeta(base, teamId, teamAvgScored, league) {
   return result;
 }
 function stripOTFromScores(scoreA, scoreB, linesA, linesB, regulationPeriods, context = {}) {
-  if (context && context.purpose === "full_time") return { a: scoreA, b: scoreB, refused: true };
-  let sA = scoreA,
-    sB = scoreB;
+  const refuse = (reason) => ({ a: NaN, b: NaN, refused: true, reason: String(reason || "regulation_score_unverified") });
+  const rp = Number(regulationPeriods);
+  if (rp !== 2 && rp !== 4) return refuse("unknown_regulation_period_format");
   const la = Array.isArray(linesA) ? linesA : [];
   const lb = Array.isArray(linesB) ? linesB : [];
-  const rp = Number(regulationPeriods);
-  if (rp !== 2 && rp !== 4) return { a: scoreA, b: scoreB, refused: true };
-  if (la.length > rp || lb.length > rp) {
-    let regA = 0,
-      regB = 0;
-    let ok = true;
-    for (let i = 0; i < rp; i++) {
-      const va = i < la.length ? readVal(la[i]) : NaN;
-      const vb = i < lb.length ? readVal(lb[i]) : NaN;
-      if (!bbStrictFinite(va) || !bbStrictFinite(vb)) {
-        ok = false;
-        break;
-      }
-      regA += va;
-      regB += vb;
-    }
-    if (ok && regA > 0 && regB > 0) {
-      return { a: regA, b: regB, refused: false };
-    }
+  if (la.length < rp || lb.length < rp) return refuse("missing_regulation_period_scores");
+  const valuesA = la.map((v) => readVal(v)), valuesB = lb.map((v) => readVal(v));
+  if (!valuesA.every((v) => bbStrictFinite(v) && Number(v) >= 0 && Number.isInteger(Number(v))) || !valuesB.every((v) => bbStrictFinite(v) && Number(v) >= 0 && Number.isInteger(Number(v)))) return refuse("invalid_period_score");
+  const regA = valuesA.slice(0, rp).reduce((a, b) => a + Number(b), 0);
+  const regB = valuesB.slice(0, rp).reduce((a, b) => a + Number(b), 0);
+  const finalA = Number(scoreA), finalB = Number(scoreB);
+  if (!(regA > 0 && regB > 0) || !Number.isInteger(finalA) || !Number.isInteger(finalB) || finalA < regA || finalB < regB) return refuse("invalid_or_conflicting_final_score");
+  const extraA = valuesA.slice(rp).map(Number), extraB = valuesB.slice(rp).map(Number);
+  const gapA = finalA - regA, gapB = finalB - regB;
+  if (extraA.length !== extraB.length) return refuse("overtime_period_count_mismatch");
+  if (extraA.length) {
+    const extraSumA = extraA.reduce((a, b) => a + b, 0), extraSumB = extraB.reduce((a, b) => a + b, 0);
+    if (gapA + gapB <= 0 || Math.abs(extraSumA - gapA) >= 0.5 || Math.abs(extraSumB - gapB) >= 0.5) return refuse("overtime_periods_do_not_reconcile");
+  } else if (gapA !== 0 || gapB !== 0) {
+    return refuse("unexplained_score_gap_without_overtime_period_data");
   }
-  return { a: sA, b: sB, refused: false };
+  return { a: regA, b: regB, refused: false, regulationOnly: true };
 }
 async function fetchNbaSummerGameRefsViaScoreboard(base, teamId) {
   const tId = String(teamId);
@@ -1483,9 +1431,7 @@ async function fetchNbaSummerGameRefsViaScoreboard(base, teamId) {
         date: ev.date || "",
         rawS: ps(mine?.score),
         rawA: ps(opp?.score),
-        venue: mine?.homeAway || "",
-        oppId: String(opp?.team?.id || ""),
-      });
+        oppId: String(opp?.team?.id || "")});
     }
   });
   return refs;
@@ -1557,19 +1503,15 @@ function bbEspnCompetitionIdentity(ev, comp, leagueKey, scheduleMeta) {
     return "espn:" + String(leagueId) + ":competition:" + tournamentPart + ":stage:" + String(stage);
   } catch (_e) { return ""; }
 }
-/* BB-WORKER-CACHE (client): instant game history + H2H from the Worker (R2). Any problem -> returns false and the
-   engine silently uses its normal live fetch. Team history primes only fetchScheduleCore (window.__bbPrimedSched);
-   H2H primes only fetchH2HCore (window.__bbPrimedH2H). Per-game summaries are shared and always safe to prime. */
 async function bbPrimeFromWorker(espnBase, league, teamAId, teamBId) {
   try {
+    if (typeof window !== "undefined" && window.__bbFreshHistoryRetry === true) return false;
     if (typeof WORKER_BASE_URL === "undefined" || !WORKER_BASE_URL) return false;
     try { if (typeof resolvePredictionAsOf === "function" && resolvePredictionAsOf(null, null)) return false; } catch (_e0) {}
     const lk = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim();
     const rules = typeof getLeagueFetchRulesForLeague === "function" ? getLeagueFetchRulesForLeague(lk) : null;
     if (!rules) return false;
     let j = null;
-    /* PRELOADED PACK FIRST: the whole slate was pulled when the fixture list showed, so this is normally an in-memory hit
-       (no network at all). Only if the pack is missing/expired does it ask for that one pair, then the old /bb/pair. */
     try {
       let _pk = (typeof bbPackGet === "function") ? bbPackGet(lk, teamAId, teamBId) : null;
       if (!_pk && typeof bbPackFetchPair === "function") _pk = await bbPackFetchPair(lk, teamAId, teamBId);
@@ -1589,7 +1531,6 @@ async function bbPrimeFromWorker(espnBase, league, teamAId, teamBId) {
     const types = (rules.scheduleTypes || []).map(String);
     const sums = [];
     let teamsOk = false, h2hOk = false;
-    /* --- team history (last 5 overall + last 5 home + last 5 away) --- */
     if (j.fresh && j.a && j.b) {
       const map = {};
       let good = true;
@@ -1619,11 +1560,10 @@ async function bbPrimeFromWorker(espnBase, league, teamAId, teamBId) {
           placed += evs.length;
           map[espnBase + ":sched:" + b.teamId + ":" + (season - i) + ":" + st] = { events: evs };
         }
-        if (placed !== ids.length) { good = false; break; }   // season/type mismatch with the engine -> never serve partial history
+        if (placed !== ids.length) { good = false; break; }
       }
       if (good) { window.__bbPrimedSched = { exp: Date.now() + 30000, map: map }; teamsOk = true; }
     }
-    /* --- head-to-head (last 5 meetings per season type since 2022) --- */
     try {
       const h = j.h2hReady && j.h2h;
       if (h && h.meetings && Number(h.curSeason) === Number(season)) {
@@ -1659,11 +1599,6 @@ async function bbPrimeFromWorker(espnBase, league, teamAId, teamBId) {
     return true;
   } catch (_e) { return false; }
 }
-/* BB-WORKER-PRELOAD (client) v1
-   Worker "game packs": the whole data set for every listed game (team history, H2H, injuries, rosters, standings, team
-   catalog) is pulled in ONE request as soon as the fixture list shows, so Predict finds it already in memory.
-   Fail-open: unless GET {Worker}/bb/health answers {ok:true, caps:{packs|cache|learner:true}} nothing in this block
-   does anything and the engine behaves exactly as before. Times from the Worker are RELATIVE (ttl seconds), never clock times. */
 var __bbCaps = { at: 0, caps: null, p: null };
 function bbWorkerCaps() {
   try {
@@ -1693,11 +1628,10 @@ async function bbWorkerReady() {
   return __bbCaps.caps;
 }
 setTimeout(function () { try { bbWorkerCaps(); } catch (_e) {} }, 1500);
-/* URL -> JSON cache filled from packs. proxyFetch() answers from here before doing anything else. */
 var __bbPackNet = new Map();
 function bbNetKey(u) {
   u = String(u == null ? "" : u);
-  u = u.replace(/([?&])_=\d+(&|$)/, function (m, p, e) { return e === "&" ? p : ""; });   // standings uses a cache-buster
+  u = u.replace(/([?&])_=\d+(&|$)/, function (m, p, e) { return e === "&" ? p : ""; });
   return u.replace(/[?&]$/, "");
 }
 function bbNetPut(u, d, expAt) {
@@ -1708,9 +1642,8 @@ function bbNetPut(u, d, expAt) {
   return k;
 }
 function bbPackNetGet(url) {
+  if (typeof window !== "undefined" && window.__bbFreshHistoryRetry === true) return null;
   if (!__bbPackNet.size) return null;
-  // The worker's legacy schedule payload may still contain only five games. Never let that
-  // cached response truncate the live provider's three-season history retrieval.
   if (/\/teams\/[^/?]+\/schedule(?:\?|$)/i.test(String(url || ""))) return null;
   const k = bbNetKey(url), e = __bbPackNet.get(k);
   if (!e) return null;
@@ -1718,8 +1651,8 @@ function bbPackNetGet(url) {
   try { if (typeof resolvePredictionAsOf === "function" && resolvePredictionAsOf(null, null)) return null; } catch (_e) {}
   return e;
 }
-var __bbPacks = new Map();      // "league:eventId" -> pack
-var __bbPackPair = new Map();   // "league:lowId:highId" -> pack
+var __bbPacks = new Map();
+var __bbPackPair = new Map();
 function bbPairKey(lk, a, b) { a = String(a); b = String(b); return lk + ":" + (a < b ? a + ":" + b : b + ":" + a); }
 function bbPackIngest(lk, j) {
   const t0 = Date.now();
@@ -1804,7 +1737,7 @@ async function bbSlateFetch(lk, fx, single) {
       try {
         const r = await fetch(WORKER_BASE_URL + "/bb/packs", {
           method: "POST",
-          headers: { "Content-Type": "text/plain;charset=UTF-8" },   // text/plain = no CORS preflight; the body is JSON
+          headers: { "Content-Type": "text/plain;charset=UTF-8" },
           body: JSON.stringify({ league: lk, events: part }),
           signal: ctrl.signal, cache: "no-store"
         });
@@ -1822,7 +1755,7 @@ async function bbPreloadSlate(league, sel) {
   try {
     const lk = bbSlateEligible(league);
     if (!lk) return;
-    const fx = bbSlateCollect(sel);                 // read the options NOW: the Sporty gate rebuilds the list right after
+    const fx = bbSlateCollect(sel);
     __bbSlate.lk = lk; __bbSlate.fx = fx;
     if (!fx.length) return;
     const caps = await bbWorkerReady();
@@ -1840,11 +1773,10 @@ function bbPackTouch(opt) {
     const caps = bbWorkerCaps();
     if (!caps || !caps.packs) return;
     const id = String(opt.value), have = __bbPacks.get(lk + ":" + id);
-    if (have && have.__exp - Date.now() > 45000) return;     // still comfortably fresh
+    if (have && have.__exp - Date.now() > 45000) return;
     bbSlateFetch(lk, [{ id: id, homeId: String(opt.dataset.homeId || ""), awayId: String(opt.dataset.awayId || "") }], true);
   } catch (_e) {}
 }
-/* SportyBet lines for every verified game, warmed into the engine's own event cache (2-minute TTL is unchanged). */
 async function bbSportyWarm(ids) {
   try {
     if (typeof bbSportyJson !== "function" || !ids || !ids.length) return;
@@ -1901,7 +1833,7 @@ function bbWorkerCacheOn() {
 window.bbWorkerStatus = function () {
   return { caps: __bbCaps.caps, packs: __bbPacks.size, net: __bbPackNet.size, slate: { league: __bbSlate.lk, games: __bbSlate.fx.length, sporty: __bbSlate.sporty.length }, cacheDownUntil: __bbCacheDownUntil };
 };
-async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFallback = true) {
+async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) {
   if (teamId == null || teamId === "" || String(teamId) === "undefined" || String(teamId) === "null") {
     engineDebug("fetchScheduleCore skipped — missing teamId", { teamId, leagueKey });
     return null;
@@ -1954,8 +1886,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
         engineDebug("fetchScheduleCore schedule fetch failed for teamId=" + teamId, {
           season: _schedFailMeta.season,
           seasontype: _schedFailMeta.stype,
-          reason: result.reason?.message || String(result.reason),
-        });
+          reason: result.reason?.message || String(result.reason)});
         return;
       }
       const r = result.value;
@@ -1991,18 +1922,17 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
           date: ev.date || "",
           rawS: ps(mine?.score),
           rawA: ps(opp?.score),
-          venue: mine?.homeAway || "",
-          competitionId: _exactCompetitionId,
+            competitionId: _exactCompetitionId,
           seasonId: String(ev?.season?.id || ev?.season?.year || comp?.season?.id || comp?.season?.year || _schedMeta[_schedIdx]?.season || ""),
-          neutral: !!(comp?.neutralSite === true || ev?.neutralSite === true || comp?.neutralSite === 1 || String(comp?.neutralSite || "").toLowerCase() === "true" || comp?.venue?.neutralSite === true || comp?.venue?.neutral === true),
+          statusPeriod: Number(comp?.status?.period || comp?.status?.periodNumber || 0),
+          statusText: [comp?.status?.type?.name, comp?.status?.type?.description, comp?.status?.type?.detail, comp?.status?.displayClock, comp?.status?.type?.shortDetail, ev?.name, ev?.shortName].filter(Boolean).join(" "),
           oppId: String(opp?.team?.id || ""),
           seasonType: bbStrictFinite(ev?.seasonType?.type ?? ev?.season?.type ?? comp?.season?.type)
             ? Number(ev?.seasonType?.type ?? ev?.season?.type ?? comp?.season?.type)
             : (bbStrictFinite(_schedMeta[_schedIdx]?.stype) ? Number(_schedMeta[_schedIdx].stype) : null),
           competitionId: bbEspnCompetitionIdentity(ev, comp, leagueKey, _schedMeta[_schedIdx] || {}),
           seasonId: String(ev?.season?.id ?? ev?.season?.year ?? comp?.season?.id ?? comp?.season?.year ?? _schedMeta[_schedIdx]?.season ?? ""),
-          competitionName: String(ev?.league?.name || ev?.league?.abbreviation || comp?.type?.text || ""),
-        });
+          competitionName: String(ev?.league?.name || ev?.league?.abbreviation || comp?.type?.text || "")});
       }
     });
   }
@@ -2040,10 +1970,8 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
     ? bbCoerceSeasonType(window.__bbResolvedSeasonType) : null;
   const _bbSeasonPool = bbSelectNcaaSeasonPool(unique, leagueKey, _bbSeasonScope);
   const _scoped = _bbSeasonPool.events;
-  const strictFiltered = requiredVenue ? _scoped.filter((g) => !g.neutral && g.venue === requiredVenue) : _scoped;
-  const venueReliable = strictFiltered.filter(g => g.neutral !== true).length >= 5;
-  const chosen = requiredVenue ? strictFiltered : _scoped;
-  if (chosen.length < (requiredVenue || _bbSeasonScope == null ? 2 : 1)) return null;
+  const chosen = _scoped;
+  if (chosen.length < 1) return null;
   const scored5 = [];
   const allowed5 = [];
   const scoredDates5 = [];
@@ -2064,8 +1992,8 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
   const _SUMMARY_POOL_CAP = 500;
   const _summaryPool = chosen.slice(0, Math.min(chosen.length, _SUMMARY_POOL_CAP));
   const _summarizeRef = (async (ref) => {
-      let ms = ref.rawS;
-      let os = ref.rawA;
+      let ms = NaN;
+      let os = NaN;
       let h1m = 0,
         h1o = 0;
       let gotLS = false;
@@ -2081,7 +2009,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
         const summaryUrl = `${base}/summary?event=${encodeURIComponent(ref.id)}`;
         let data = null;
         const _maxSummaryAttempts = 2;
-        const _requiredLineCount = 0;
+        const _requiredLineCount = _verifiedRegP;
         for (let _attempt = 1; _attempt <= _maxSummaryAttempts; _attempt++) {
           try {
             const _summaryPromise = _summaryCache.has(key)
@@ -2103,21 +2031,16 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
             if (!_probeComp || !_probeMine || !_probeOpp) {
               throw new Error("summary response is missing the target team/opponent rows");
             }
-            if (_requiredLineCount) {
-              const _validRequiredLines = (c) => {
-                const _ls = Array.isArray(c?.linescores) ? c.linescores : [];
-                const _vals = _ls.map(readVal);
-                if (_vals.length < _requiredLineCount || !_vals.slice(0, _requiredLineCount).every((v) => Number.isInteger(v) && v >= 0)) return false;
-                if (_verifiedRegP === 4) {
-                  const _final = Number(c?.score);
-                  return Number.isInteger(_final) && _final > 0 && _vals.every((v) => Number.isInteger(v) && v >= 0) && _vals.reduce((a, v) => a + v, 0) === _final;
-                }
-                return _vals[0] > 0;
-              };
-              if (!_validRequiredLines(_probeMine) || !_validRequiredLines(_probeOpp)) {
-                throw new Error(_verifiedRegP === 4
-                  ? "summary response lacks complete Q1-Q4 linescores reconciling to the final score"
-                  : "summary response lacks the first-half linescore");
+            if (_requiredLineCount === 2 || _requiredLineCount === 4) {
+              const _periodCheck = stripOTFromScores(
+                _probeMine?.score, _probeOpp?.score,
+                _probeMine?.linescores, _probeOpp?.linescores,
+                _requiredLineCount,
+                { provider: "espn_summary_retry", eventId: String(ref.id || "") }
+              );
+              if (!_periodCheck || _periodCheck.refused !== false || _periodCheck.regulationOnly !== true) {
+                throw new Error("summary response lacks valid regulation-period scores that reconcile to the official final" +
+                  (_periodCheck && _periodCheck.reason ? ": " + _periodCheck.reason : ""));
               }
             }
             ref.summaryAttempts = _attempt;
@@ -2132,16 +2055,12 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
             if (_attempt >= _maxSummaryAttempts || (window.__abortSignal && window.__abortSignal.aborted)) throw _summaryAttemptError;
             engineDebug("fetchScheduleCore summary retry", {
               teamId: tId, eventId: String(ref.id), date: ref.date || null,
-              attempt: _attempt, reason: ref.summaryError,
-            });
+              attempt: _attempt, reason: ref.summaryError});
             await new Promise((resolve) => setTimeout(resolve, 350 * _attempt));
           }
         }
         const hc = data?.header?.competitions?.[0];
         const boxscore = data?.boxscore;
-        const venueAddr = hc?.venue?.address || data?.gameInfo?.venue?.address || null;
-        ref.venueCity = venueAddr?.city || null;
-        ref.venueState = venueAddr?.state || null;
         if (hc) {
           const competitors = hc?.competitors || [];
           const mine = competitors.find((c) => matchesTeam(c, tId));
@@ -2155,37 +2074,36 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
             else { ref.summaryError = "summary contains a missing or invalid team FT score"; return null; }
             if (bbStrictFinite(opp.score) && Number.isInteger(Number(opp.score))) os = Number(opp.score);
             else { ref.summaryError = "summary contains a missing or invalid opponent FT score"; return null; }
-            const lm = mine?.linescores || [];
-            const lo = opp?.linescores || [];
-            gotLS = lm.length >= 1 && lo.length >= 1;
-            if (_verifiedRegP === 4) {
-              const _allM = Array.isArray(lm) ? lm.map(readVal) : [];
-              const _allO = Array.isArray(lo) ? lo.map(readVal) : [];
-              const _finalM = Number(mine.score), _finalO = Number(opp.score);
-              const _validLineM = _allM.length >= 4 && _allM.every((v) => Number.isFinite(v) && v >= 0) && Number.isFinite(_finalM) && _finalM > 0 && Math.abs(_allM.reduce((a, v) => a + v, 0) - _finalM) < 1e-6;
-              const _validLineO = _allO.length >= 4 && _allO.every((v) => Number.isFinite(v) && v >= 0) && Number.isFinite(_finalO) && _finalO > 0 && Math.abs(_allO.reduce((a, v) => a + v, 0) - _finalO) < 1e-6;
-              if (_validLineM && _validLineO) {
-                const _qm = _allM.slice(0, 4), _qo = _allO.slice(0, 4);
-                const _sumQm = _qm.reduce((a, v) => a + v, 0), _sumQo = _qo.reduce((a, v) => a + v, 0);
-                if (_sumQm > 0 && _sumQo > 0) { qMine = _qm; qOpp = _qo; }
-              }
+            const lm = Array.isArray(mine?.linescores) ? mine.linescores : [];
+            const lo = Array.isArray(opp?.linescores) ? opp.linescores : [];
+            gotLS = lm.length >= _verifiedRegP && lo.length >= _verifiedRegP;
+            const _rp = _verifiedRegP;
+            if (_rp !== 2 && _rp !== 4) return null;
+            const _allM = lm.map(readVal), _allO = lo.map(readVal);
+            const _regM = _allM.slice(0, _rp), _regO = _allO.slice(0, _rp);
+            const _finalM = Number(mine.score), _finalO = Number(opp.score);
+            const _validRegM = _regM.length === _rp && _regM.every((v) => Number.isInteger(v) && v >= 0);
+            const _validRegO = _regO.length === _rp && _regO.every((v) => Number.isInteger(v) && v >= 0);
+            if (!_validRegM || !_validRegO || !Number.isInteger(_finalM) || !Number.isInteger(_finalO) || _finalM <= 0 || _finalO <= 0) return null;
+            const _regSumM = _regM.reduce((a, v) => a + v, 0);
+            const _regSumO = _regO.reduce((a, v) => a + v, 0);
+            if (_regSumM <= 0 || _regSumO <= 0 || _regSumM > _finalM || _regSumO > _finalO) return null;
+            const _hasExtraM = _allM.length > _rp;
+            const _hasExtraO = _allO.length > _rp;
+            const _statusOt = Number(ref.statusPeriod || 0) > _rp || /\b(?:OT|OVERTIME|AFTER EXTRA TIME|AFTER OVERTIME|AOT|AET)\b/i.test(String(ref.statusText || ""));
+            if (_hasExtraM !== _hasExtraO) return null;
+            const _explicitOtEvidence = _hasExtraM || _statusOt;
+            if (_hasExtraM) {
+              if (_allM.length !== _allO.length || !_allM.every((v) => Number.isInteger(v) && v >= 0) || !_allO.every((v) => Number.isInteger(v) && v >= 0)) return null;
+              if (_allM.reduce((a, v) => a + v, 0) !== _finalM || _allO.reduce((a, v) => a + v, 0) !== _finalO) return null;
             }
-            const _hasExtraM = Array.isArray(lm) && lm.length > _verifiedRegP;
-            const _hasExtraO = Array.isArray(lo) && lo.length > _verifiedRegP;
-            const _wentToOT = (_verifiedRegP === 2 || _verifiedRegP === 4) && (_hasExtraM || _hasExtraO);
-            paceWentToOT = _wentToOT;
-            if (_wentToOT) {
-              const _rp = _verifiedRegP;
-              const _allM = lm.map(readVal), _allO = lo.map(readVal);
-              const _finalM = Number(mine.score), _finalO = Number(opp.score);
-              const _periodsReconcile = _allM.length > _rp && _allO.length > _rp &&
-                _allM.every((v) => Number.isInteger(v) && v >= 0) && _allO.every((v) => Number.isInteger(v) && v >= 0) &&
-                Number.isInteger(_finalM) && Number.isInteger(_finalO) &&
-                _allM.reduce((x, y) => x + y, 0) === _finalM && _allO.reduce((x, y) => x + y, 0) === _finalO;
-              if (!_periodsReconcile) return null;
-              const _rm = _allM.slice(0, _rp), _ro = _allO.slice(0, _rp);
-              ms = _rm.reduce((x, y) => x + y, 0); os = _ro.reduce((x, y) => x + y, 0);
-            }
+            const _gapM = _finalM - _regSumM, _gapO = _finalO - _regSumO;
+            if (_gapM < 0 || _gapO < 0) return null;
+            if (!_explicitOtEvidence && (_gapM !== 0 || _gapO !== 0)) return null;
+            paceWentToOT = _explicitOtEvidence;
+            const _wentToOT = _explicitOtEvidence;
+            ms = _regSumM; os = _regSumO;
+            if (_rp === 4) { qMine = _regM.slice(); qOpp = _regO.slice(); }
             if (lm.length >= 1 && lo.length >= 1) {
               if (_verifiedRegP === 4) {
                 const _h1m0 = readVal(lm[0]), _h1m1 = readVal(lm[1]);
@@ -2252,8 +2170,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
                 playerFallbackSkippedBecauseFgaPresent: pacePlayerFallbackSkippedBecauseFgaPresent,
                 periodBoxscores:_periodPbp.ok ? _periodPbp.periodBoxscores : null,
                 periodDataEvidence:_periodPbp,
-                boxscorePresent: !!boxscore, teamRowsPresent: (!!myBox && !!oppBox) || _playerFallbackMapsComplete,
-              });
+                boxscorePresent: !!boxscore, teamRowsPresent: (!!myBox && !!oppBox) || _playerFallbackMapsComplete});
               if (typeof extractMatchupFromBoxMaps === "function") {
                 boxMatchup = extractMatchupFromBoxMaps(sMapMine, sMapOpp);
               }
@@ -2265,8 +2182,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
         ref.summaryError = String(e?.message || e || "summary processing failed").slice(0, 240);
         logDebug("fetchScheduleCore summary failed for event", {
           teamId: tId, eventId: String(ref.id), date: ref.date || null,
-          attempts: Number(ref.summaryAttempts) || 0, reason: ref.summaryError,
-        });
+          attempts: Number(ref.summaryAttempts) || 0, reason: ref.summaryError});
       }
       if (!advancedAudit) {
         advancedAudit = bbBuildPaceAuditObservation({
@@ -2274,20 +2190,20 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
           competitionName: ref.competitionName || "", league: leagueKey, teamId: tId,
           opponentId: ref.oppId || "", provider: "espn", completed: ref.completed === true,
           overtime: paceWentToOT, regulationMinutes: getLeagueRegulationMinutes(leagueKey),
-          pointsFor: ms, pointsAgainst: os, boxscorePresent: false, teamRowsPresent: false,
-        });
+          pointsFor: ms, pointsAgainst: os, boxscorePresent: false, teamRowsPresent: false});
       }
       if (isNaN(ms) || isNaN(os) || ms <= 0 || os <= 0) return null;
       let advancedH1 = null;
       return {
         ms: Math.round(ms),
         os: Math.round(os),
+        regulationScoreVerified: true,
+        overtime: paceWentToOT === true,
         gotLS: !!gotLS,
         eventId: ref.id || null,
         qMine: qMine,
         qOpp: qOpp,
-        venue: ref.venue || null,
-        neutral: ref.neutral === true,
+        isHome: String(ref.homeAway || "").toLowerCase() === "home",
         h1m: gotLS && Number.isFinite(h1m) && h1m > 0 ? Math.round(h1m) : null,
         h1o: gotLS && Number.isFinite(h1o) && h1o > 0 ? Math.round(h1o) : null,
         advanced: advanced,
@@ -2304,23 +2220,28 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
         opponentId: String(ref.oppId || ""),
         completed: ref.completed === true,
         provider: "espn",
-        venueCity: ref.venueCity || null,
-        venueState: ref.venueState || null,
-      };
+        regulationPeriods: _verifiedRegP};
   });
   const _needH1Complete = _verifiedRegP === 4 || _verifiedRegP === 2;
   const _needQComplete = _verifiedRegP === 4;
-  const _validFtGame = (g) => !!g && Number.isInteger(g.ms) && Number.isInteger(g.os) &&
-    g.ms > 0 && g.os > 0 && g.ms <= 160 && g.os <= 160;
-  const _hasH1Game = (g) => _validFtGame(g) && Number.isInteger(g.h1m) && Number.isInteger(g.h1o) &&
-    g.h1m > 0 && g.h1o > 0 && g.h1m <= g.ms && g.h1o <= g.os;
+  const _validFtGame = (g) => !!g && g.regulationScoreVerified === true && Number.isSafeInteger(g.ms) && Number.isSafeInteger(g.os) &&
+    g.ms > 0 && g.os > 0;
+  const _hasH1Game = (g) => _validFtGame(g) && Number.isSafeInteger(g.h1m) && Number.isSafeInteger(g.h1o) &&
+    g.h1m >= 0 && g.h1o >= 0 && g.h1m <= g.ms && g.h1o <= g.os;
   const _hasQGame = (g) => Array.isArray(g.qMine) && g.qMine.length === 4 &&
     Array.isArray(g.qOpp) && g.qOpp.length === 4 &&
-    g.qMine.every((v) => Number.isInteger(v) && v >= 0) &&
-    g.qOpp.every((v) => Number.isInteger(v) && v >= 0) &&
+    g.qMine.every((v) => Number.isSafeInteger(v) && v >= 0) &&
+    g.qOpp.every((v) => Number.isSafeInteger(v) && v >= 0) &&
     g.qMine.reduce((a, v) => a + v, 0) === g.ms &&
     g.qOpp.reduce((a, v) => a + v, 0) === g.os;
-  const _isCompleteGame = (g) => _validFtGame(g);
+  const _hasAlignedPeriodGame = (g) => _validFtGame(g) && _hasH1Game(g) &&
+    (g.h1m + (g.ms - g.h1m) === g.ms) && (g.h1o + (g.os - g.h1o) === g.os) &&
+    (!_needQComplete || (_hasQGame(g) && g.h1m === g.qMine[0] + g.qMine[1] &&
+      g.h1o === g.qOpp[0] + g.qOpp[1] && g.ms - g.h1m === g.qMine[2] + g.qMine[3] &&
+      g.os - g.h1o === g.qOpp[2] + g.qOpp[3]));
+  const _isCompleteGame = (g) => _validFtGame(g) &&
+    (!_needH1Complete || _hasH1Game(g)) &&
+    (!_needQComplete || _hasAlignedPeriodGame(g));
   const _allSummaries = [];
   const _summaryDiagnostics = [];
   let _poolCursor = 0;
@@ -2328,16 +2249,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
   let _h1CompleteCount = 0;
   let _qCompleteCount = 0;
   const _historyTargetReached = () => {
-    const _validRows = _allSummaries.filter(_isCompleteGame);
-    const _homeRows = _validRows.filter(g => String(g.venue || "").toLowerCase() === "home" && g.neutral !== true);
-    const _awayRows = _validRows.filter(g => String(g.venue || "").toLowerCase() === "away" && g.neutral !== true);
-    const _advancedRows = _validRows.filter(g => g && g.advanced &&
-      [g.advanced.ortg, g.advanced.drtg, g.advanced.pace].every(v => bbStrictFinite(v) && Number(v) > 0));
-    const _venueTargetReached = requiredVenue
-      ? (String(requiredVenue).toLowerCase() === "home" ? _homeRows.length >= 5 : _awayRows.length >= 5)
-      : (_homeRows.length >= 5 && _awayRows.length >= 5);
-    return _completeCount >= 5 && _venueTargetReached && _advancedRows.length >= 5 &&
-      (!_needH1Complete || _h1CompleteCount >= 5) && (!_needQComplete || _qCompleteCount >= 5);
+    return _completeCount >= 5;
   };
   while (_poolCursor < _summaryPool.length && !_historyTargetReached()) {
     const _shortfall = Math.max(5 - _completeCount, _needH1Complete ? 5 - _h1CompleteCount : 0, _needQComplete ? 5 - _qCompleteCount : 0);
@@ -2366,26 +2278,18 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
         periodLinesValidated: _ref.summaryFetchOk === true,
         hasFT: _validFtGame(g), hasH1: _hasH1Game(g), hasQ1Q4: _hasQGame(g),
         h1Required: _needH1Complete, quartersRequired: _needQComplete, complete: _complete,
-        reason: _reasons.join("; "),
-      };
+        reason: _reasons.join("; ")};
       _summaryDiagnostics.push(_entry);
       if (!_complete) engineDebug("fetchScheduleCore skipped incomplete history event while backfilling", {
-        teamId: tId, league: leagueKey, ..._entry,
-      });
+        teamId: tId, league: leagueKey, ..._entry});
       _allSummaries.push(g);
       if (_complete) _completeCount++;
       if (_hasH1Game(g)) _h1CompleteCount++;
       if (_hasQGame(g)) _qCompleteCount++;
     });
   }
-/* [AUDIT-LOCKED #036] CLOSED — season possession ledger (prior audit finding). Preserve seasonLedgerComplete, activeSeasonId, paceAuditRowsSeason and seasonScopeVerified being set only when the pass examined every completed event of the active season (no venue subset, no season-type pool, no schedule or summary error, no unverified-competition exclusion, season within the 100-event pool, every event turned into a valid row, row count equal to completed-event count). Preserve the season-only backfill beyond five games being kept apart from the Last-5 recent sample, counters, diagnostics and qSummaryErrors. Never mark the ledger complete on a partial season and never relabel recent Last-5 data as season data. */
-  /*  the Last-5 input selection above stops at five complete games. To make the season ledger
-     real, the remaining completed events of the ACTIVE season (never more than the 100-event summary pool) are
-     summarised here. Results are kept apart from _allSummaries, the counters, the diagnostics and the Last-5
-     selection, and their errors are tracked separately, so none of those outputs change. */
   const _seasonBackfill = { sid: null, extra: [], attempted: 0, errors: 0, skipped: "" };
-  if (requiredVenue) _seasonBackfill.skipped = "venue_subset_pass";
-  else if (_bbSeasonScope != null) _seasonBackfill.skipped = "season_type_scoped_pool";
+  if (_bbSeasonScope != null) _seasonBackfill.skipped = "season_type_scoped_pool";
   else if (qSummaryErrors !== 0 || Number(_diag.failed) > 0 || Number(_diag.unverifiedCompetition) > 0) _seasonBackfill.skipped = "earlier_errors_or_excluded_events";
   else {
     try {
@@ -2414,8 +2318,6 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
   const _validSummaries = _allSummaries.filter(Boolean);
   const _newestFirst = (a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime();
   const summaries = _validSummaries.filter(_isCompleteGame).sort(_newestFirst).slice(0, 5);
-  // Advanced statistics use their own completeness-qualified five-game sample;
-  // do not truncate the candidate pool to the five latest FT-only games first.
   const advancedSummaries = _validSummaries.filter(s => _isCompleteGame(s) && s.advanced &&
     [s.advanced.ortg, s.advanced.drtg, s.advanced.pace].every(v => bbStrictFinite(v) && Number(v) > 0))
     .sort(_newestFirst).slice(0, 5);
@@ -2426,8 +2328,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
       teamId: tId, league: leagueKey, requiredCompleteGames: 5,
       completeFound: _completeCount, h1CompleteFound: _h1CompleteCount, quarterCompleteFound: _qCompleteCount, summariesExamined: _allSummaries.length,
       selectedEventIds: summaries.map((g) => String(g.eventId || "")),
-      events: _summaryDiagnostics.slice(),
-    };
+      events: _summaryDiagnostics.slice()};
     _diag.summariesExamined = _allSummaries.length;
     _diag.completeFound = _completeCount;
     _diag.selectedEventIds = summaries.map((g) => String(g.eventId || ""));
@@ -2435,12 +2336,10 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
   engineDebug("fetchScheduleCore complete-game sample", {
     teamId: tId, league: leagueKey, requiredCompleteGames: 5,
     completeFound: _completeCount, h1CompleteFound: _h1CompleteCount, quarterCompleteFound: _qCompleteCount, summariesExamined: _allSummaries.length,
-    selectedEventIds: summaries.map((g) => String(g.eventId || "")),
-  });
+    selectedEventIds: summaries.map((g) => String(g.eventId || ""))});
   const h1Scored5Dates = [];
   summaries.filter(Boolean).forEach((game) => {
-    const _maxReg = 160;
-    if (!(bbStrictFinite(game.ms) && bbStrictFinite(game.os) && Number.isInteger(game.ms) && Number.isInteger(game.os) && game.ms > 0 && game.os > 0 && game.ms <= _maxReg && game.os <= _maxReg)) return;
+    if (!(bbStrictFinite(game.ms) && bbStrictFinite(game.os) && Number.isSafeInteger(game.ms) && Number.isSafeInteger(game.os) && game.ms > 0 && game.os > 0)) return;
     scored5.push(game.ms);
     allowed5.push(game.os);
     overallGameRows.push({
@@ -2448,8 +2347,9 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
       competitionId: game.competitionId || null, competitionName: game.competitionName || "",
       teamId: String(game.teamId || ""), opponentId: String(game.opponentId || ""),
       completed: game.completed === true, provider: game.provider || "",
-      paceAudit: game.paceAudit || null, venue: game.venue || null,
+      paceAudit: game.paceAudit || null,
       myFT: game.ms, oppFT: game.os, regulationScore: game.ms, opponentRegulationScore: game.os,
+      regulationScoreVerified: game.regulationScoreVerified === true, overtime: game.overtime === true,
       h1: Number.isInteger(game.h1m) && Number.isInteger(game.h1o) && game.h1m > 0 && game.h1o > 0 ? game.h1m : null,
       oh1: Number.isInteger(game.h1m) && Number.isInteger(game.h1o) && game.h1m > 0 && game.h1o > 0 ? game.h1o : null,
       h2: Number.isInteger(game.h1m) && game.h1m > 0 ? game.ms - game.h1m : null,
@@ -2461,8 +2361,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
       oppQ1: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[0] : null,
       oppQ2: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[1] : null,
       oppQ3: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[2] : null,
-      oppQ4: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[3] : null,
-    });
+      oppQ4: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[3] : null});
     scoredDates5.push(game.date || null);
     allowedDates5.push(game.date || null);
     if (Array.isArray(game.qMine) && game.qMine.length === 4 && Array.isArray(game.qOpp) && game.qOpp.length === 4) {
@@ -2496,14 +2395,9 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
   const _periodLedgerAligned = !_needH1Complete || overallGameRows.every((r, i) =>
     Number.isInteger(r.h1) && Number.isInteger(r.oh1) &&
     r.h1 === h1Scored5[i] && r.oh1 === h1Allowed5[i]);
-  /*  season possession ledger. seasonLedgerComplete is set true only when this pass
-     demonstrably covered EVERY completed event of the active season (no venue subset, no season-type pool,
-     no schedule or summary failure, every season event examined and turned into a valid row, and
-     row count === completed-event count). In every other case it stays false and no season rows are exposed. */
   const _seasonLedger = (function () {
     const out = { complete: false, activeSeasonId: null, rows: [], reason: "", completedEvents: 0, rowCount: 0 };
     try {
-      if (requiredVenue) { out.reason = "venue_subset_pass"; return out; }
       if (_bbSeasonScope != null) { out.reason = "season_type_scoped_pool"; return out; }
       if (qSummaryErrors !== 0 || _seasonBackfill.errors !== 0) { out.reason = "summary_errors_present"; return out; }
       if (_seasonBackfill.skipped === "aborted" || _seasonBackfill.skipped === "backfill_error") { out.reason = "backfill_" + _seasonBackfill.skipped; return out; }
@@ -2543,7 +2437,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
     } catch (_eSeasonLedger) { out.complete = false; out.rows = []; out.reason = "season_ledger_error"; }
     return out;
   })();
-  return scored5.length >= 2
+  return scored5.length >= 1
     ? {
         scored: scored5.slice(0, 5),
         allowed: allowed5.slice(0, 5),
@@ -2594,8 +2488,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
           completeOverall: Math.min(5, overallGameRows.length),
           completeOverall5: overallGameRows.length,
           overallGameRows: overallGameRows.slice(0, 5),
-          overallGameRows5: overallGameRows.slice(0, 5),
-        },
+          overallGameRows5: overallGameRows.slice(0, 5)},
         summariesExamined: _allSummaries.length,
         completeGames: overallGameRows.length,
         selectedCompleteEventIds: overallGameRows.slice(0, 5).map((r) => r.eventId),
@@ -2624,14 +2517,9 @@ async function fetchScheduleCore(base, teamId, leagueKey, requiredVenue, allowFa
         h1ScoredDates5: h1Scored5Dates.slice(0, 5), h1AllowedDates5: h1Allowed5Dates.slice(0, 5),
         h1GameRows5: overallGameRows.filter((r) => Number.isInteger(r.h1) && Number.isInteger(r.oh1)).slice(0, 5),
         lastGameDate: summaries[0]?.date || null,
-        lastGameCity: summaries.find(Boolean)?.venueCity || null,
-        lastGameState: summaries.find(Boolean)?.venueState || null,
-        venueReliable,
-        sos: null,
-      }
+        sos: null}
     : null;
 }
-/* Drops the cached team-A schedule responses used by the H2H scan so a retry really goes back to the network. */
 function bbPurgeH2HCaches(base, teamAId) {
   const tA = String(teamAId);
   const schedPrefix = String(base) + ":sched:" + tA + ":";
@@ -2640,8 +2528,6 @@ function bbPurgeH2HCaches(base, teamAId) {
   try { Array.from(_proxyFetchCache.keys()).forEach((k) => { if (String(k).indexOf(urlPrefix) === 0) _proxyFetchCache.delete(k); }); } catch (_e2) {}
   try { Array.from(_bbRdInflight.keys()).forEach((k) => { if (String(k).indexOf(urlPrefix) === 0) _bbRdInflight.delete(k); }); } catch (_e3) {}
 }
-/* H2H loader with retries. "Really no H2H" gets one clean retry (covers a stale/empty cached response);
-   "some requests failed" gets up to two retries. Stops at once if the match was changed/aborted. */
 async function bbFetchH2HWithRetry(base, teamAId, teamBId, leagueKey) {
   let games = [];
   for (let attempt = 0; attempt <= 2; attempt++) {
@@ -2663,8 +2549,6 @@ async function bbFetchH2HWithRetry(base, teamAId, teamBId, leagueKey) {
   }
   return games;
 }
-/* Safety net used by Auto Parlay (and callable by anything else): if the H2H boxes are still empty after a fetch,
-   load H2H once more for the selected match before the engine runs. ESPN-based leagues only. */
 async function bbEnsureH2HLoaded() {
   try {
     const val = (id) => String((document.getElementById(id) || {}).value || "").trim();
@@ -2704,8 +2588,7 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
     engineDebug("fetchH2HCore skipped — missing team ids or base", {
       teamAId,
       teamBId,
-      leagueKey,
-    });
+      leagueKey});
     return [];
   }
   const rules = getLeagueFetchRulesForLeague(leagueKey);
@@ -2723,9 +2606,6 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
   const minDateTs = HARD_MIN_TS;
   const scheduleJobs = [];
   const scheduleJobTypes = [];
-  /* H2H RELIABILITY: a request that fails (timeout / flaky mobile network) used to be swallowed and the pairing was then
-     treated as "no H2H", which makes every pick NO PLAY (>= 2 valid H2H meetings are mandatory). Failures are now counted
-     so the caller can tell "really no H2H" from "H2H failed to load" and retry. */
   const _h2hHealth = { scheduleFailed: 0, summaryFailed: 0, scheduleOk: 0 };
   const _h2hAbortedNow = () => !!(window.__abortSignal && window.__abortSignal.aborted);
   const _h2hFlag = (arr) => {
@@ -2792,8 +2672,7 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
         leagueId: ev?.league?.id || ev?.league?.slug || "",
         seasonId: ev?.season?.id || ev?.season?.year || "",
         tournamentId: ev?.tournament?.id || ev?.tournament?.slug || comp?.tournament?.id || comp?.tournament?.slug || "",
-        payloadSeasonType: _bbStRaw,
-      });
+        payloadSeasonType: _bbStRaw});
     });
   });
   if (!candidateMap.size) return _h2hFlag([]);
@@ -2811,7 +2690,7 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
       refs = filterEventsAsOf(refs, _h2hAsOf);
     }
   } catch (_eAsOfH2H) {}
-  refs = refs.slice(0, 5);
+  refs = refs.slice(0, 20);
   const summaries = await Promise.all(
     refs.map(async (ref) => {
       try {
@@ -2847,54 +2726,48 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
         const cA = competitors.find((c) => matchesTeam(c, tA));
         const cB = competitors.find((c) => matchesTeam(c, tB));
         if (!cA || !cB) return null;
-        const lA = cA?.linescores || [];
-        const lB = cB?.linescores || [];
-        let sA = readVal(cA?.score);
-        let sB = readVal(cB?.score);
-        if ((!bbStrictFinite(sA) || sA <= 0) && lA.length) {
-          sA = lA.reduce((t, p) => t + readVal(p), 0);
+        const lA = Array.isArray(cA?.linescores) ? cA.linescores : [];
+        const lB = Array.isArray(cB?.linescores) ? cB.linescores : [];
+        const _rpH2H = _verifiedRegP;
+        if (_rpH2H !== 2 && _rpH2H !== 4) return null;
+        const _regValsA = lA.slice(0, _rpH2H).map(readVal);
+        const _regValsB = lB.slice(0, _rpH2H).map(readVal);
+        if (_regValsA.length !== _rpH2H || _regValsB.length !== _rpH2H ||
+            !_regValsA.every(v => Number.isInteger(v) && v >= 0) ||
+            !_regValsB.every(v => Number.isInteger(v) && v >= 0)) return null;
+        const regA = _regValsA.reduce((a, v) => a + v, 0);
+        const regB = _regValsB.reduce((a, v) => a + v, 0);
+        const sA = readVal(cA?.score), sB = readVal(cB?.score);
+        if (!Number.isInteger(sA) || !Number.isInteger(sB) || sA <= 0 || sB <= 0 || regA <= 0 || regB <= 0 || regA > sA || regB > sB) return null;
+        const _extraAH2H = lA.length > _rpH2H, _extraBH2H = lB.length > _rpH2H;
+        const _statusPeriodH2H = Number(hc?.status?.period || hc?.status?.periodNumber || 0);
+        const _statusTextH2H = [hc?.status?.type?.name, hc?.status?.type?.description, hc?.status?.type?.detail,
+          hc?.status?.displayClock, hc?.status?.type?.shortDetail].filter(Boolean).join(" ");
+        const _statusOtH2H = _statusPeriodH2H > _rpH2H || /\b(?:OT|OVERTIME|AFTER EXTRA TIME|AFTER OVERTIME|AOT|AET)\b/i.test(_statusTextH2H);
+        const _otEvidenceH2H = _extraAH2H || _extraBH2H || _statusOtH2H;
+        if (_extraAH2H !== _extraBH2H) return null;
+        if (_extraAH2H) {
+          if (lA.length !== lB.length || lA.length <= _rpH2H ||
+              !lA.every(p => Number.isInteger(readVal(p)) && readVal(p) >= 0) ||
+              !lB.every(p => Number.isInteger(readVal(p)) && readVal(p) >= 0) ||
+              lA.reduce((a, p) => a + readVal(p), 0) !== sA ||
+              lB.reduce((a, p) => a + readVal(p), 0) !== sB) return null;
         }
-        if ((!bbStrictFinite(sB) || sB <= 0) && lB.length) {
-          sB = lB.reduce((t, p) => t + readVal(p), 0);
-        }
-        if (!bbStrictFinite(sA) || !bbStrictFinite(sB) || sA <= 0 || sB <= 0) return null;
-        let regA = sA, regB = sB;
-        if ((_verifiedRegP === 4 || _verifiedRegP === 2) && lA.length > _verifiedRegP && lB.length > _verifiedRegP) {
-          const _totA = lA.reduce((t, p) => t + readVal(p), 0), _totB = lB.reduce((t, p) => t + readVal(p), 0);
-          if (Number.isFinite(_totA) && Number.isFinite(_totB) && Math.abs(_totA - sA) < 0.5 && Math.abs(_totB - sB) < 0.5) {
-            regA = lA.slice(0, _verifiedRegP).reduce((t, p) => t + readVal(p), 0);
-            regB = lB.slice(0, _verifiedRegP).reduce((t, p) => t + readVal(p), 0);
-            if (!(Number.isFinite(regA) && regA > 0 && Number.isFinite(regB) && regB > 0)) { regA = sA; regB = sB; }
-          }
-        }
-        let h1A = NaN;
-        let h1B = NaN;
-        let h2A = NaN;
-        let h2B = NaN;
-        if (lA.length && lB.length) {
-          if (_verifiedRegP === 4) {
-            h1A = lA.length >= 2 ? readVal(lA[0]) + readVal(lA[1]) : NaN;
-            h1B = lB.length >= 2 ? readVal(lB[0]) + readVal(lB[1]) : NaN;
-          } else if (_verifiedRegP === 2) {
-            [h1A, h1B] = extractFirstHalf(lA, lB);
-            h2A = lA.length >= 2 ? readVal(lA[1]) : NaN;
-            h2B = lB.length >= 2 ? readVal(lB[1]) : NaN;
-            if (![h1A, h1B, h2A, h2B].every(function (v) { return bbStrictFinite(v) && Number(v) >= 0; }) ||
-                Math.abs(Number(h1A) + Number(h2A) - Number(regA)) >= 0.5 ||
-                Math.abs(Number(h1B) + Number(h2B) - Number(regB)) >= 0.5) { h2A = NaN; h2B = NaN; }
-          }
-        }
+        const gapA = sA - regA, gapB = sB - regB;
+        if ((!_otEvidenceH2H && (gapA !== 0 || gapB !== 0)) || gapA < 0 || gapB < 0) return null;
+        const _wentToOTH2H = _otEvidenceH2H;
+        const h1A = _rpH2H === 4 ? _regValsA[0] + _regValsA[1] : _regValsA[0];
+        const h1B = _rpH2H === 4 ? _regValsB[0] + _regValsB[1] : _regValsB[0];
+        const h2A = _rpH2H === 4 ? _regValsA[2] + _regValsA[3] : _regValsA[1];
+        const h2B = _rpH2H === 4 ? _regValsB[2] + _regValsB[3] : _regValsB[1];
         const _h2hStage = bbCoerceSeasonType(ref.seasonType) ?? bbCoerceSeasonType(data?.header?.season?.type) ?? null;
         const _h2hSeason = data?.header?.season || {};
-        /* The event's own identity needs the stage the provider actually reported for THIS event; the request's
-           season-type query parameter is not evidence. Without it the event carries no competition id. */
         const _h2hPayloadStage = bbCoerceSeasonType(ref.payloadSeasonType) ?? bbCoerceSeasonType(data?.header?.season?.type) ?? null;
         const _h2hCompetitionId = _h2hPayloadStage == null ? "" : bbEspnCompetitionIdentity({
           league: { id: ref.leagueId || "", slug: (typeof getEspnLeagueSlug === "function" ? getEspnLeagueSlug(leagueKey) : "") || leagueKey },
           season: { id: ref.seasonId || _h2hSeason.id || _h2hSeason.year || "", year: _h2hSeason.year || ref.seasonId || "" },
           seasonType: _h2hPayloadStage,
-          tournament: ref.tournamentId ? { id: ref.tournamentId } : undefined,
-        }, { season: { id: ref.seasonId || _h2hSeason.id || _h2hSeason.year || "" } }, leagueKey,
+          tournament: ref.tournamentId ? { id: ref.tournamentId } : undefined}, { season: { id: ref.seasonId || _h2hSeason.id || _h2hSeason.year || "" } }, leagueKey,
         { season: ref.seasonId || _h2hSeason.id || _h2hSeason.year || "", stype: _h2hPayloadStage });
         const _h2hSelectedIds = bbH2HSelectedCompetitionIds(leagueKey, null, []);
         return {
@@ -2903,6 +2776,8 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
           teamBId: tB,
           scoreA: Math.round(regA),
           scoreB: Math.round(regB),
+          regulationScoreVerified: true,
+          overtime: _wentToOTH2H,
           h1A: Math.round(h1A),
           h1B: Math.round(h1B),
           h2A: bbStrictFinite(h2A) ? Math.round(h2A) : NaN,
@@ -2914,8 +2789,7 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
           seasonId: ref.seasonId || _h2hSeason.id || _h2hSeason.year || null,
           competitionId: bbH2HCleanId(_h2hCompetitionId),
           competition: String(leagueKey || ""), competitionName: String(leagueKey || ""),
-          competitionScoped: bbH2HVerifyEventCompetition(_h2hCompetitionId, _h2hSelectedIds).verified,
-        };
+          competitionScoped: bbH2HVerifyEventCompetition(_h2hCompetitionId, _h2hSelectedIds).verified};
       } catch (e) {
         logDebug("fetchH2HCore summary failed", e);
         return null;
@@ -2923,7 +2797,7 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
     }),
   );
   return _h2hFlag(summaries
-    .filter(Boolean)
+    .filter(g => g && g.regulationScoreVerified === true && Number.isInteger(g.scoreA) && Number.isInteger(g.scoreB) && g.scoreA > 0 && g.scoreB > 0)
     .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
     .slice(0, 5));
 }
@@ -2932,58 +2806,6 @@ const BB_NCAA_DIVISIONS = ["d1", "d2", "d3"];
 const BB_NCAA_CACHE = window.__bbNcaaScheduleCache || (window.__bbNcaaScheduleCache = {});
 let BB_NCAA_LAST_REQUEST_AT = 0;
 let BB_NCAA_REQUEST_QUEUE = Promise.resolve();
-// BB-SECTION-0017-C END | NAME=TEAM SEARCH SCHEDULE WORKER AND PRIMARY HISTORY FETCHING
-// BB-SECTION-0017-D START | NAME=NCAA SCHEDULE TEAM HISTORY H2H AND BOXSCORE ENRICHMENT
-/* BB-FUNCTION-INVENTORY START | OWNER=BB-SECTION-0017-D | COUNT=48 */
-/* F1709 | bbNCAARequest | BB-SECTION-0017-D | lines 042081-042094 | function declaration | role=fetcher; async | inputs=(path) | output=1 value return(s); 1 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=none statically matched */
-/* F1710 | run | BB-SECTION-0017-D | lines 042111-042119 | arrow function | role=orchestration; async | inputs=(none) | output=1 value return(s); 1 return statement(s) | called=YES, 13 static name-based call reference(s) | dependencies=now, proxyFetch */
-/* F1711 | bbNCAASeasonYears | BB-SECTION-0017-D | lines 042095-042102 | function declaration | role=utility | inputs=(asOfMs) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=now */
-/* F1712 | bbNCAANormalizeName | BB-SECTION-0017-D | lines 042103-042108 | function declaration | role=utility | inputs=(value) | output=2 value return(s); 2 return statement(s) | called=YES, 11 static name-based call reference(s) | dependencies=normalizeTeamName */
-/* F1713 | bbNCAATeamNames | BB-SECTION-0017-D | lines 042109-042115 | function declaration | role=utility | inputs=(team) | output=2 value return(s); 2 return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=none statically matched */
-/* F1714 | bbNCAAContestList | BB-SECTION-0017-D | lines 042116-042129 | function declaration | role=utility | inputs=(payload) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=walk */
-/* F1715 | walk | BB-SECTION-0017-D | lines 042149-042156 | arrow function | role=utility | inputs=(v, depth) | output=no value returned; 2 bare return statement(s) | called=YES, 15 static name-based call reference(s) | dependencies=add, push */
-/* F1716 | bbNCAAScore | BB-SECTION-0017-D | lines 042130-042133 | function declaration | role=calculation | inputs=(x) | output=1 value return(s); 1 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=none statically matched */
-/* F1717 | bbNCAACompleted | BB-SECTION-0017-D | lines 042134-042144 | function declaration | role=utility | inputs=(g, asOf) | output=5 value return(s); 5 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=parse, now */
-/* F1718 | bbNCAAPeriodIndex | BB-SECTION-0017-D | lines 042145-042157 | function declaration | role=utility | inputs=(value, allowOrdinalHalfPeriods) | output=7 value return(s); 7 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1719 | bbNCAAExtractHalves | BB-SECTION-0017-D | lines 042158-042211 | function declaration | role=utility | inputs=(payload, mine, opp, includeSecondHalf, allowOrdinalHalfPeriods) | output=1 value return(s); 1 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=read, get */
-/* F1720 | teamOf | BB-SECTION-0017-D | lines 042191-042203 | arrow function | role=utility | inputs=(label, id, inherited) | output=5 value return(s); 5 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbNCAATokenScore */
-/* F1721 | read | BB-SECTION-0017-D | lines 042204-042231 | arrow function | role=utility | inputs=(v, depth, inheritedTeam, inheritedPeriod) | output=no value returned; 2 bare return statement(s) | called=YES, 10 static name-based call reference(s) | dependencies=teamOf, bbNCAAPeriodIndex, bbNCAAScore, get, set */
-/* F1722 | bbNCAAStatNumber | BB-SECTION-0017-D | lines 042215-042222 | function declaration | role=calculation | inputs=(value) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1723 | bbNCAAFlattenStatMap | BB-SECTION-0017-D | lines 042223-042248 | function declaration | role=calculation | inputs=(source) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=walk */
-/* F1724 | walk | BB-SECTION-0017-D | lines 042254-042274 | arrow function | role=utility | inputs=(v, depth) | output=no value returned; 2 bare return statement(s) | called=YES, 15 static name-based call reference(s) | dependencies=none statically matched */
-/* F1725 | bbNCAAStatsMapForTeam | BB-SECTION-0017-D | lines 042249-042290 | function declaration | role=calculation | inputs=(stats) | output=1 value return(s); 1 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=bbNCAAFlattenStatMap, getPair, get */
-/* F1726 | norm | BB-SECTION-0017-D | lines 065603-065603 | arrow function | role=utility | inputs=(x) | output=implicit expression value | called=YES, 49 static name-based call reference(s) | dependencies=none statically matched */
-/* F1727 | getRaw | BB-SECTION-0017-D | lines 042281-042285 | arrow function | role=utility | inputs=(aliases) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=find */
-/* F1728 | get | BB-SECTION-0017-D | lines 042286-042286 | arrow function | role=utility | inputs=(aliases) | output=1 value return(s); 1 return statement(s) | called=YES, 256 static name-based call reference(s) | dependencies=getRaw, bbNCAAStatNumber */
-/* F1729 | getPair | BB-SECTION-0017-D | lines 042287-042292 | arrow function | role=utility | inputs=(aliases) | output=2 value return(s); 2 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=getRaw */
-/* F1730 | bbNCAAExtractTeamBoxscore | BB-SECTION-0017-D | lines 042291-042324 | function declaration | role=fetcher | inputs=(payload, mine, opp) | output=2 value return(s); 2 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=targetId, walk, find */
-/* F1731 | targetId | BB-SECTION-0017-D | lines 042321-042321 | arrow function | role=utility | inputs=(team) | output=implicit expression value | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1732 | walk | BB-SECTION-0017-D | lines 042325-042348 | arrow function | role=utility | inputs=(v, depth) | output=no value returned; 2 bare return statement(s) | called=YES, 15 static name-based call reference(s) | dependencies=bbNCAAFlattenStatMap, add, push, bbNCAAStatsMapForTeam */
-/* F1733 | bbNCAAOvertimeStatus | BB-SECTION-0017-D | lines 042325-042348 | function declaration | role=calculation | inputs=(game, boxscore, leagueKey) | output=7 value return(s); 7 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=addSignals, normalizeLeagueKey */
-/* F1734 | addSignals | BB-SECTION-0017-D | lines 042356-042360 | arrow function | role=calculation | inputs=(obj) | output=no value returned; 1 bare return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1735 | bbNCAACanonicalTeamStats | BB-SECTION-0017-D | lines 042349-042356 | function declaration | role=calculation | inputs=(stats) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbPaceAuditReadInputs */
-/* F1736 | bbNCAAMergeTeamStatsPayloads | BB-SECTION-0017-D | lines 042357-042389 | function declaration | role=calculation | inputs=(parsedSides) | output=1 value return(s); 1 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=toMap */
-/* F1737 | toMap | BB-SECTION-0017-D | lines 042401-042416 | arrow function | role=utility | inputs=(x) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1738 | bbNCAAGetTeamBoxscore | BB-SECTION-0017-D | lines 042390-042447 | function declaration | role=fetcher; async | inputs=(game, mine, opp, leagueKey) | output=7 value return(s); 7 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=now, markFailure, join, bbNCAAExtractTeamBoxscore, push, bbNCAAMergeTeamStatsPayloads, bbPaceAuditReadInputs, plus 1 more */
-/* F1739 | markFailure | BB-SECTION-0017-D | lines 042425-042425 | arrow function | role=utility | inputs=(reason) | output=1 value return(s); 1 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=now */
-/* F1740 | walk | BB-SECTION-0017-D | lines 042437-042442 | arrow function | role=utility | inputs=(v, depth) | output=no value returned; 2 bare return statement(s) | called=YES, 15 static name-based call reference(s) | dependencies=push */
-/* F1741 | bbNCAAGetHalves | BB-SECTION-0017-D | lines 042448-042498 | function declaration | role=utility; async | inputs=(game, mine, opp, includeSecondHalf, league) | output=5 value return(s); 5 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbNCAANormalizeName, getLeagueRegulationPeriods, join, bbNCAAExtractHalves, bbNCAARequest, resolve */
-/* F1742 | bbNCAAAsOfMs | BB-SECTION-0017-D | lines 042499-042510 | function declaration | role=utility | inputs=(none) | output=3 value return(s); 3 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=resolvePredictionAsOf, bbParseEventTimeMs, getCurrentFixtureMeta */
-/* F1743 | bbNCAATokenScore | BB-SECTION-0017-D | lines 042511-042521 | function declaration | role=calculation | inputs=(target, candidate) | output=6 value return(s); 6 return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=split, bbNCAANormalizeName, join */
-/* F1744 | bbNCAASyntheticTeamId | BB-SECTION-0017-D | lines 042522-042532 | function declaration | role=utility | inputs=(sport, division, canonical) | output=2 value return(s); 2 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=bbNCAANormalizeName */
-/* F1745 | bbNCAALoadBundle | BB-SECTION-0017-D | lines 042533-042571 | function declaration | role=storage; async | inputs=(sport, asOfMs, options) | output=2 value return(s); 2 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=bbNCAASeasonYears, join, now, bbNCAARequest, bbNCAAContestList, push */
-/* F1746 | bbNCAAMatchDivision | BB-SECTION-0017-D | lines 042572-042602 | function declaration | role=utility | inputs=(teamName, bundle, asOfMs) | output=1 value return(s); 1 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=bbStrictFinite */
-/* F1747 | bbNCAAResolvePair | BB-SECTION-0017-D | lines 042603-042679 | function declaration | role=utility | inputs=(teamAName, teamBName, leagueKey) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=normalizeLeagueKey */
-/* F1748 | bbNCAAGetTeamRosterNames | BB-SECTION-0017-D | lines 042680-042692 | function declaration | role=utility | inputs=(contests, asOfMs) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbStrictFinite */
-/* F1749 | bbNCAAStartAdvancedEnrichment | BB-SECTION-0017-D | lines 042693-042754 | function declaration | role=orchestration | inputs=(stats, teamId, leagueKey) | output=3 value return(s); 3 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=resolve, all */
-/* F1750 | bbNCAAFetchHistory | BB-SECTION-0017-D | lines 042755-042904 | function declaration | role=fetcher | inputs=(teamId, teamName, requiredVenue, leagueKey) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1751 | isTarget | BB-SECTION-0017-D | lines 042793-042793 | arrow function | role=utility | inputs=(t) | output=implicit expression value | called=NO direct name-based call found; may be callback/export/event/property | dependencies=bbNCAATeamNames */
-/* F1752 | periodRows | BB-SECTION-0017-D | lines 042859-042862 | arrow function | role=renderer | inputs=(kind) | output=implicit expression value | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1753 | buildVenueHistory | BB-SECTION-0017-D | lines 042877-042902 | arrow function | role=fetcher | inputs=(venueKey) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1754 | makeRow | BB-SECTION-0017-D | lines 042881-042885 | arrow function | role=renderer | inputs=(g) | output=implicit expression value | called=NO direct name-based call found; may be callback/export/event/property | dependencies=none statically matched */
-/* F1755 | fetchNcaaSchedule | BB-SECTION-0017-D | lines 042905-042907 | function declaration | role=fetcher; async | inputs=(base, teamId, requiredVenue, allowFallback, leagueKey, teamName) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=bbNCAAFetchHistory */
-/* F1756 | fetchNcaaH2H | BB-SECTION-0017-D | lines 042908-042952 | function declaration | role=fetcher; async | inputs=(base, teamAId, teamBId, leagueKey, statsA, statsB) | output=4 value return(s); 4 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=getCurrentFixtureMeta, bbParseEventTimeMs, normalizeLeagueKey, bbModelCompetitionId */
-/* BB-FUNCTION-INVENTORY END | OWNER=BB-SECTION-0017-D */
 async function bbNCAARequest(path) {
   const run = async () => {
     const wait = Math.max(0, 430 - (Date.now() - BB_NCAA_LAST_REQUEST_AT));
@@ -3002,8 +2824,6 @@ function bbNCAASeasonYears(asOfMs) {
   const d = new Date(Number(asOfMs) || Date.now());
   const year = d.getUTCFullYear(), month = d.getUTCMonth();
   const current = month >= 7 ? year + 1 : year;
-  // Include the current and two prior season years so five-game windows can be completed
-  // from the same verified NCAA division when a team has a short current-season sample.
   return [current, current - 1, current - 2];
 }
 function bbNCAANormalizeName(value) {
@@ -3115,9 +2935,6 @@ function bbNCAAExtractHalves(payload, mine, opp, includeSecondHalf = true, allow
       : rawPeriod;
     const rawScore = v.score ?? v.points ?? v.pts ?? v.periodScore ?? v.totalPoints;
     if (teamIdx != null && pLabel != null) putPeriod(teamIdx, pLabel, rawScore);
-    /* Many college feeds encode regulation halves as a bare ordered array, e.g.
-       teams[n].linescores = [firstHalf, secondHalf]. Read those values by index,
-       but only when this league's regulation format explicitly permits ordinal halves. */
     if (teamIdx != null) {
       Object.keys(v).forEach(k => {
         const child = v[k];
@@ -3145,9 +2962,6 @@ function bbNCAAExtractHalves(payload, mine, opp, includeSecondHalf = true, allow
     h2o: includeSecondHalf === false ? null : (Number.isInteger(h2m) && Number.isInteger(h2o) ? h2o : null)
   };
 }
-/* NCAA team boxscore adapter. It consumes only event-linked teamBoxscore data returned by
-   the documented NCAA game boxscore route. Missing fields remain missing; no score-derived
-   possession estimates are fabricated. */
 function bbNCAAStatNumber(value) {
   if (value && typeof value === "object") value = value.displayValue ?? value.value ?? value.total ?? value.amount ?? value.statValue ?? null;
   if (value == null || value === "") return NaN;
@@ -3258,10 +3072,6 @@ function bbNCAAExtractTeamBoxscore(payload, mine, opp) {
   if (!mineRow || !oppRow) return { ok:false, mine:null, opponent:null, reason:"Could not identify two distinct NCAA team-stat rows by canonical team ID/name." };
   return { ok:true, mine:mineRow.stats, opponent:oppRow.stats, reason:"Both NCAA team-stat rows matched the selected fixture teams." };
 }
-/* [AUDIT-LOCKED #048, EXTENDED] NCAA overtime evidence is read from both the schedule event
-   and fetched detail payloads. A schedule team array without period detail must not hide a
-   complete period array in scoring-summary/boxscore. Unknown or conflicting evidence stays
-   unknown; verified no-overtime status is required before deriving 2H = final - 1H. */
 function bbNCAAOvertimeStatus(game, boxscore, leagueKey) {
   const signals = [];
   const signalSeen = new Set();
@@ -3388,7 +3198,7 @@ function bbNCAAMergeTeamStatsPayloads(parsedSides) {
   };
   return { mine:toMap(merged[0]), opponent:toMap(merged[1]), conflicts };
 }
-/* [AUDIT-LOCKED #053] CLOSED — NCAA boxscore transient-failure cache. Preserve one shared in-flight Promise per event, but never retain a failed, missing, mismatched, incomplete or conflicting boxscore as a durable cache result: every such outcome must pass through markFailure, delete cache[id], and set only the bounded retry cooldown (30 seconds for rate limits, 5 seconds otherwise). Only complete, conflict-free two-team possession inputs may return ok:true. Regression: Pack 01 Issue 8 failure, retry and cache-eviction repros. */ async function bbNCAAGetTeamBoxscore(game, mine, opp, leagueKey) {
+ async function bbNCAAGetTeamBoxscore(game, mine, opp, leagueKey) {
   const id = String(game && (game.contestId || game.gameID || game.id) || "");
   if (!id) return { ok:false, reason:"NCAA event ID missing." };
   const cache = window.__bbNcaaBoxscoreCache || (window.__bbNcaaBoxscoreCache = {});
@@ -3397,8 +3207,6 @@ function bbNCAAMergeTeamStatsPayloads(parsedSides) {
   const markFailure = reason => { delete cache[id]; const ms = /429|rate.?limit/i.test(String(reason||"")) ? 30000 : 5000; retryAfter[id] = Date.now() + ms; return { ok:false, reason:String(reason||"NCAA boxscore unavailable") }; };
   let pending = cache[id];
   if (!pending) {
-    /* Cache raw provider payloads, not team-oriented parsed sides: this same game can be
-       requested by the opposite team's history builder, which must reverse the mapping. */
     pending = (async () => {
       const payloads = [], errors = [];
       for (const endpoint of ["boxscore", "team-stats"]) {
@@ -3630,8 +3438,6 @@ function bbNCAAResolvePair(teamAName, teamBName, leagueKey) {
     const allYears = bbNCAASeasonYears(asOf);
     let bundle = null, a = null, b = null, currentBundle = null;
     try {
-      /* Fast path: load all divisions for the current season first. If both teams
-         resolve unambiguously, retrieve the two prior seasons only for their division(s). */
       currentBundle = await bbNCAALoadBundle(sport, asOf, { years:[allYears[0]], divisions:BB_NCAA_DIVISIONS });
       a = bbNCAAMatchDivision(teamAName, currentBundle, asOf);
       b = bbNCAAMatchDivision(teamBName, currentBundle, asOf);
@@ -3655,8 +3461,6 @@ function bbNCAAResolvePair(teamAName, teamBName, leagueKey) {
         availableDivisions:BB_NCAA_DIVISIONS.filter(div => mergedByDivision[div].length>0),
         loadingStrategy:"current-season-first_then-target-division-history", at:Date.now() };
     } catch (fastPathError) {
-      /* Early-season or ambiguous teams may not yet have five current-season appearances.
-         Load previous seasons for all divisions, reusing the current-season response. */
       if (!currentBundle) currentBundle = await bbNCAALoadBundle(sport, asOf, { years:[allYears[0]], divisions:BB_NCAA_DIVISIONS });
       const oldBundle = await bbNCAALoadBundle(sport, asOf, { years:allYears.slice(1), divisions:BB_NCAA_DIVISIONS, allowEmpty:true });
       const mergedByDivision = {};
@@ -3685,9 +3489,6 @@ function bbNCAAResolvePair(teamAName, teamBName, leagueKey) {
     const compA = "ncaa:" + sport + ":" + a.division, compB = "ncaa:" + sport + ":" + b.division;
     const sorted = [a.division, b.division].sort();
     const pairComp = a.division === b.division ? compA : "ncaa:" + sport + ":cross-division:" + sorted.join("-");
-    /* FIX NOTE [NCAA-H2H-ID-BRIDGE]: Keep the exact requested names and resolved NCAA league
-       beside the generated IDs. The final H2H gate compares these to the live form, selected IDs,
-       division, and competition key so edits or a cross-division pair cannot reuse stale identity. */
     window.__bbNcaaCurrentTeams = {
       verified: true, sport, asOf, bundle, leagueKey: _womenKey, pairCompetitionId: pairComp,
       requestedNames: { A: String(teamAName || "").trim(), B: String(teamBName || "").trim() },
@@ -3762,16 +3563,11 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey) {
           const row=rowById.get(String(game.eventId)); if(row) row.paceAudit=game.paceAudit || null;
           processed++;
         }));
-        /* Stop only when the independent FT, H1 and H2 feature pools each have five
-           complete, same-event, regulation-only observations. Otherwise continue
-           through the bounded candidate set; ordinary Last-5 score arrays are untouched. */
         if (countValid("ft") >= 5 && countValid("h1") >= 5 && countValid("h2") >= 5) break;
       }
       const byId = new Map(games.map(g => [String(g.eventId), g]));
       const rowArrays = [stats.overallGameRows5, stats.overallGameRows, stats.inputIntegrity && stats.inputIntegrity.overallGameRows,
-        stats.inputIntegrity && stats.inputIntegrity.overallGameRows5,
-        stats.venueHistories && stats.venueHistories.home && stats.venueHistories.home.overallGameRows5,
-        stats.venueHistories && stats.venueHistories.away && stats.venueHistories.away.overallGameRows5].filter(Array.isArray);
+        stats.inputIntegrity && stats.inputIntegrity.overallGameRows5].filter(Array.isArray);
       rowArrays.forEach(rows => rows.forEach(row => { const game=row && byId.get(String(row.eventId || "")); if(game)row.paceAudit=game.paceAudit||null; }));
       const audits=games.slice(0,processed).map(g=>g.paceAudit).filter(Boolean);
       if (Array.isArray(stats.paceAuditRows)) stats.paceAuditRows.splice(0,stats.paceAuditRows.length,...audits);
@@ -3791,7 +3587,7 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey) {
   stats.__bbNCAAEnrichmentPromise = promise;
   return promise;
 }
-/* [AUDIT-LOCKED #052] CLOSED — NCAA score-history/enrichment separation. Preserve the score and available period-history return path without awaiting or issuing per-game advanced boxscore enrichment. Expose selected event records through the non-enumerable __bbNCAAEnrichmentGames handoff; start advanced enrichment only after both teams’ histories are committed, and keep score-based inputs usable when enrichment fails. Do not put boxscore requests back on the critical Fetch Stats/Run path. Regression: Pack 01 Issue 7 deferred-enrichment flow and caller-order inspection. */ function bbNCAAFetchHistory(teamId, teamName, requiredVenue, leagueKey) {
+ function bbNCAAFetchHistory(teamId, teamName, leagueKey) {
   return (async () => {
     const ctx = window.__bbNcaaCurrentTeams;
     if (!ctx || !ctx.bundle) throw new Error("NCAA division was not resolved for this fetch.");
@@ -3819,42 +3615,31 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey) {
       if (!id || !Number.isFinite(ms) || ms >= asOf) continue;
       const my = bbNCAAScore(mine), other = bbNCAAScore(opp);
       if (!Number.isInteger(my) || !Number.isInteger(other) || my < 1 || other < 1 || my > 250 || other > 250) continue;
-      const _venueRaw = mine.isHome != null ? mine.isHome : mine.homeAway != null ? mine.homeAway : mine.homeAwayStatus != null ? mine.homeAwayStatus : mine.side != null ? mine.side : "", _venueText = _venueRaw && typeof _venueRaw === "object" ? String(_venueRaw.value ?? _venueRaw.name ?? _venueRaw.label ?? "").trim().toLowerCase() : String(_venueRaw).trim().toLowerCase();
-      const venue = _venueRaw === true || _venueRaw === 1 || /^(?:true|1|home|h|host|local)$/.test(_venueText) ? "home" : _venueRaw === false || _venueRaw === 0 || /^(?:false|0|away|a|visitor|guest|road)$/.test(_venueText) ? "away" : "";
-      if (requiredVenue && venue !== requiredVenue) continue;
       const identitySignature=[new Date(ms).toISOString(),String(mine.teamId||mine.teamID||mine.id||mine.schoolId||""),String(opp.teamId||opp.teamID||opp.id||opp.schoolId||""),String(my),String(other),String(resolved.competitionId)].join("|");
       if(seen.has(id)){if(seen.get(id)!==identitySignature)conflictingEventIds.add(id);continue;}
       seen.set(id,identitySignature);
       const opponentName = bbNCAANormalizeName(opp.school || opp.schoolName || opp.institution || opp.institutionName || opp.fullName || opp.name || opp.nameShort || "opponent");
       const opponentId = bbNCAASyntheticTeamId(ctx.sport, division, opponentName);
-      /* Prefer period scores already present in the scheduled contest. This avoids
-         an unnecessary per-event scoring-summary request when the provider has
-         already included first/second-half detail in the schedule payload. */
       const _regPeriods = typeof getLeagueRegulationPeriods === "function" ? Number(getLeagueRegulationPeriods(leagueKey)) : NaN;
       const _localHalves = bbNCAAExtractHalves(g, mine, opp, true, _regPeriods === 2);
       games.push({ raw: g, mine, opp, eventId: "ncaa:" + id, date: new Date(ms).toISOString(), ms, myFT: my, oppFT: other,
         h1:_localHalves.h1m, oh1:_localHalves.h1o, h2:_localHalves.h2m, oh2:_localHalves.h2o,
-        venue, opponentId, opponentName, competitionId: resolved.competitionId, competitionName: "NCAA " + division.toUpperCase() + " " + ctx.sport,
+        opponentId, opponentName, competitionId: resolved.competitionId, competitionName: "NCAA " + division.toUpperCase() + " " + ctx.sport,
         seasonYear: g.__seasonYear || null, seasonType: g.seasonType != null ? g.seasonType : (g.season && (g.season.type != null ? g.season.type : g.season.name)), opponentRosterVerified });
     }
     if(conflictingEventIds.size){for(let i=games.length-1;i>=0;i--)if(conflictingEventIds.has(String(games[i].eventId||"").replace(/^ncaa:/,"")))games.splice(i,1);}
-    games.sort((a,b) => b.ms - a.ms);
-    const selected5 = games.slice(0, 5);
-    const selected = selected5.slice(0, 5);
-    /* NCAA score and period histories are required for the user-facing inputs.
-       Advanced boxscore/possession enrichment is deliberately deferred until the
-       score histories for BOTH teams have loaded; it must not hold Fetch Stats. */
+    games.sort((a,b) => bbParseEventTimeMs(b.date) - bbParseEventTimeMs(a.date));
+    let selected5 = [];
+    let selected = [];
     const periodCandidates = games.slice(0, 500);
-    /* NCAA Men's now exposes a native second regulation half. Search deeper only as needed;
-       each final period calculation remains a five-observation sample. */
     const needsSecondHalfMarket = true;
+    const _ncaaAlignedGame = g => !!g && Number.isSafeInteger(g.myFT) && Number.isSafeInteger(g.oppFT) &&
+      Number.isSafeInteger(g.h1) && Number.isSafeInteger(g.oh1) && Number.isSafeInteger(g.h2) && Number.isSafeInteger(g.oh2) &&
+      g.myFT > 0 && g.oppFT > 0 && g.h1 >= 0 && g.oh1 >= 0 && g.h2 >= 0 && g.oh2 >= 0 &&
+      g.h1 + g.h2 === g.myFT && g.oh1 + g.oh2 === g.oppFT;
     for (const game of periodCandidates) {
-      const h1Count = periodCandidates.filter(g => Number.isInteger(g.h1) && Number.isInteger(g.oh1)).length, h2Count = periodCandidates.filter(g => Number.isInteger(g.h2) && Number.isInteger(g.oh2)).length, h1HomeCount = periodCandidates.filter(g => g.venue === "home" && Number.isInteger(g.h1) && Number.isInteger(g.oh1)).length, h1AwayCount = periodCandidates.filter(g => g.venue === "away" && Number.isInteger(g.h1) && Number.isInteger(g.oh1)).length, h2HomeCount = periodCandidates.filter(g => g.venue === "home" && Number.isInteger(g.h2) && Number.isInteger(g.oh2)).length, h2AwayCount = periodCandidates.filter(g => g.venue === "away" && Number.isInteger(g.h2) && Number.isInteger(g.oh2)).length;
-      const h1VenueComplete = requiredVenue ? (requiredVenue === "home" ? h1HomeCount >= 5 : requiredVenue === "away" ? h1AwayCount >= 5 : true) : (h1HomeCount >= 5 && h1AwayCount >= 5);
-      const h2VenueComplete = requiredVenue ? (requiredVenue === "home" ? h2HomeCount >= 5 : requiredVenue === "away" ? h2AwayCount >= 5 : true) : (h2HomeCount >= 5 && h2AwayCount >= 5);
-      if (h1Count >= 5 && h2Count >= 5 && h1VenueComplete && h2VenueComplete) break;
-      if (Number.isInteger(game.h1) && Number.isInteger(game.oh1) &&
-          (!needsSecondHalfMarket || (Number.isInteger(game.h2) && Number.isInteger(game.oh2)))) continue;
+      if (periodCandidates.filter(_ncaaAlignedGame).length >= 5) break;
+      if (_ncaaAlignedGame(game)) continue;
       try {
         const p = await bbNCAAGetHalves(game.raw, game.mine, game.opp, needsSecondHalfMarket, leagueKey);
         game.h1 = p.h1m; game.oh1 = p.h1o;
@@ -3871,79 +3656,47 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey) {
         }
       } catch (_periodErr) {   }
     }
+    selected5 = periodCandidates.filter(_ncaaAlignedGame).sort((a,b)=>bbParseEventTimeMs(b.date)-bbParseEventTimeMs(a.date)).slice(0,5);
+    selected = selected5.slice(0,5);
     const scored = selected.map(g => g.myFT), allowed = selected.map(g => g.oppFT), dates = selected.map(g => g.date);
     const scored5 = selected5.map(g => g.myFT), allowed5 = selected5.map(g => g.oppFT), dates5 = selected5.map(g => g.date);
     const canonical5 = selected5.map(g => ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId,
-      competitionName:g.competitionName, teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api", venue:g.venue || null,
-      myFT:g.myFT, oppFT:g.oppFT, regulationScore:g.myFT, opponentRegulationScore:g.oppFT, paceAudit:g.paceAudit || null,
+      competitionName:g.competitionName, teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api",
+      myFT:g.myFT, oppFT:g.oppFT, regulationScore:g.myFT, opponentRegulationScore:g.oppFT, regulationScoreVerified:true, paceAudit:g.paceAudit || null,
       h1:Number.isInteger(g.h1) && Number.isInteger(g.oh1) ? g.h1 : null, oh1:Number.isInteger(g.h1) && Number.isInteger(g.oh1) ? g.oh1 : null,
       h2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.h2 : null, oh2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.oh2 : null }));
-    const periodRows = (kind) => periodCandidates.filter(g => Number.isInteger(g[kind]) && Number.isInteger(g["o" + kind]) && g[kind] >= 0 && g["o" + kind] >= 0)
-      .slice(0, 5).map(g => ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId, competitionName:g.competitionName,
-        teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api", venue:g.venue || null, seasonYear:g.seasonYear || null,
+    const periodRows = (kind) => selected5.filter(g => Number.isInteger(g[kind]) && Number.isInteger(g["o" + kind]) && g[kind] >= 0 && g["o" + kind] >= 0)
+      .map(g => ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId, competitionName:g.competitionName,
+        teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api", seasonYear:g.seasonYear || null,
         myFT:g.myFT, oppFT:g.oppFT, [kind]:g[kind], ["o" + kind]:g["o" + kind] }));
     const h1GameRows5 = periodRows("h1"), h2GameRows5 = periodRows("h2");
     const advancedCandidateRows = periodCandidates.map(g => ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId,
-      competitionName:g.competitionName, teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api",
-      venue:g.venue || null, seasonId:g.seasonYear || null, seasonYear:g.seasonYear || null,
+      competitionName:g.competitionName, teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api", seasonId:g.seasonYear || null, seasonYear:g.seasonYear || null,
       myFT:g.myFT, oppFT:g.oppFT, paceAudit:g.paceAudit || null }));
     const h2hCandidateRows = periodCandidates.map(g => ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId,
-      competitionName:g.competitionName, teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api",
-      venue:g.venue || null, seasonYear:g.seasonYear || null, seasonType:g.seasonType != null ? g.seasonType : null,
+      competitionName:g.competitionName, teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api", seasonYear:g.seasonYear || null, seasonType:g.seasonType != null ? g.seasonType : null,
       myFT:g.myFT, oppFT:g.oppFT, h1:Number.isInteger(g.h1) && Number.isInteger(g.oh1) ? g.h1 : null,
       oh1:Number.isInteger(g.h1) && Number.isInteger(g.oh1) ? g.oh1 : null,
       h2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.h2 : null,
       oh2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.oh2 : null }));
     const h1GameRows = h1GameRows5.slice(0, 5);
-    /* Retain bounded, event-linked H2 candidates so Home/Away can select five independently. */
-    const h2GameRows = periodCandidates.filter(g => Number.isInteger(g.h2) && Number.isInteger(g.oh2) && g.h2 >= 0 && g.oh2 >= 0)
+    const h2GameRows = selected5.filter(g => Number.isInteger(g.h2) && Number.isInteger(g.oh2) && g.h2 >= 0 && g.oh2 >= 0)
       .map(g => ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId, competitionName:g.competitionName,
-        teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api", venue:g.venue || null, seasonYear:g.seasonYear || null,
+        teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api", seasonYear:g.seasonYear || null,
         myFT:g.myFT, oppFT:g.oppFT, h2:g.h2, oh2:g.oh2, h2Source:g.h2Source || "ncaa-provider-half-2" }));
     const canonical = selected.map(g => ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId,
-      competitionName:g.competitionName, teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api", venue:g.venue || null,
-      myFT:g.myFT, oppFT:g.oppFT, regulationScore:g.myFT, opponentRegulationScore:g.oppFT,
+      competitionName:g.competitionName, teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api",
+      myFT:g.myFT, oppFT:g.oppFT, regulationScore:g.myFT, opponentRegulationScore:g.oppFT, regulationScoreVerified:true,
       paceAudit:g.paceAudit || null,
       h1:Number.isInteger(g.h1) && Number.isInteger(g.oh1) ? g.h1 : null, oh1:Number.isInteger(g.h1) && Number.isInteger(g.oh1) ? g.oh1 : null,
       h2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.h2 : null, oh2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.oh2 : null }));
-    const h1Rows = periodCandidates.filter(g => Number.isInteger(g.h1) && Number.isInteger(g.oh1)).slice(0, 5);
-    const h2Rows = periodCandidates.filter(g => Number.isInteger(g.h2) && Number.isInteger(g.oh2)).slice(0, 5);
+    const h1Rows = selected5.filter(g => Number.isInteger(g.h1) && Number.isInteger(g.oh1));
+    const h2Rows = selected5.filter(g => Number.isInteger(g.h2) && Number.isInteger(g.oh2));
     const h1Scored = h1Rows.map(g => g.h1), h1Allowed = h1Rows.map(g => g.oh1);
     const h2Scored = h2Rows.map(g => g.h2), h2Allowed = h2Rows.map(g => g.oh2);
     const h1Dates = h1Rows.map(g => g.date), h2Dates = h2Rows.map(g => g.date);
     const exactAligned = canonical.length === scored.length && canonical.every((r,i) => r.myFT === scored[i] && r.oppFT === allowed[i]);
-    const buildVenueHistory = (venueKey) => {
-      const seasonOrder = (Array.isArray(ctx.bundle.years) ? ctx.bundle.years : []).map(Number), seasonRank = y => { const i = seasonOrder.indexOf(Number(y)); return i < 0 ? seasonOrder.length : i; }, prioritizeSeason = rows => rows.slice().sort((a,b) => seasonRank(a.seasonYear)-seasonRank(b.seasonYear) || (b.ms-a.ms));
-      const venueGames = prioritizeSeason(games.filter(g => g.venue === venueKey)).slice(0, 5), venue5 = venueGames.slice(0, 5);
-      const venueH1 = prioritizeSeason(periodCandidates.filter(g => g.venue === venueKey && Number.isInteger(g.h1) && Number.isInteger(g.oh1))).slice(0, 5), venueH2 = prioritizeSeason(periodCandidates.filter(g => g.venue === venueKey && Number.isInteger(g.h2) && Number.isInteger(g.oh2))).slice(0, 5);
-      const makeRow = g => ({ eventId:g.eventId, date:g.date, venue:venueKey, competitionId:g.competitionId,
-        competitionName:g.competitionName, teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api", seasonYear:g.seasonYear || null,
-        myFT:g.myFT, oppFT:g.oppFT, regulationScore:g.myFT, opponentRegulationScore:g.oppFT,
-        h1:Number.isInteger(g.h1) ? g.h1 : null, oh1:Number.isInteger(g.oh1) ? g.oh1 : null,
-        h2:Number.isInteger(g.h2) ? g.h2 : null, oh2:Number.isInteger(g.oh2) ? g.oh2 : null, h2Source:g.h2Source || null, paceAudit:g.paceAudit || null });
-      const vRows5 = venueGames.map(makeRow), vRows = vRows5.slice(0, 5), vH1Rows5 = venueH1.map(makeRow), vH1Rows = vH1Rows5.slice(0, 5),
-        vH2Rows5 = venueH2.map(makeRow), vH2Rows = vH2Rows5.slice(0, 5);
-      const vScored = venue5.map(g=>g.myFT), vAllowed = venue5.map(g=>g.oppFT), vDates = venue5.map(g=>g.date);
-      const vH1Scored = vH1Rows.map(g=>g.h1), vH1Allowed = vH1Rows.map(g=>g.oh1), vH1Dates = vH1Rows.map(g=>g.date);
-      const vH2Scored = vH2Rows.map(g => g.h2), vH2Allowed = vH2Rows.map(g => g.oh2), vH2Dates = vH2Rows.map(g => g.date);
-      return { scored:vScored, allowed:vAllowed, scored5:vScored, allowed5:vAllowed,
-        scored5:venueGames.map(g=>g.myFT), allowed5:venueGames.map(g=>g.oppFT), scoredDates:vDates, allowedDates:vDates,
-        ftScoredDates:vDates, ftAllowedDates:vDates, scoredDates5:venueGames.map(g=>g.date), allowedDates5:venueGames.map(g=>g.date),
-        ftScoredDates5:venueGames.map(g=>g.date), ftAllowedDates5:venueGames.map(g=>g.date),
-        h1Scored:vH1Scored, h1Allowed:vH1Allowed, h1Scored5:vH1Scored.slice(0, 5), h1Allowed5:vH1Allowed.slice(0, 5),
-        h1Scored5:vH1Rows5.map(g=>g.h1), h1Allowed5:vH1Rows5.map(g=>g.oh1), h1ScoredDates:vH1Dates, h1AllowedDates:vH1Dates,
-        h1ScoredDates5:vH1Rows5.map(g=>g.date), h1AllowedDates5:vH1Rows5.map(g=>g.date),
-        h1GameRows:vH1Rows, h1GameRows5:vH1Rows5, h2Scored:vH2Scored, h2Allowed:vH2Allowed,
-        h2Scored5:vH2Rows5.map(g=>g.h2), h2Allowed5:vH2Rows5.map(g=>g.oh2), h2ScoredDates5:vH2Rows5.map(g=>g.date), h2AllowedDates5:vH2Rows5.map(g=>g.date),
-        h2GameRows:vH2Rows, h2GameRows5:vH2Rows5, eventIds:venue5.map(g=>g.eventId), eventIds5:venueGames.map(g=>g.eventId),
-        overallGameRows:vRows, overallGameRows5:vRows5, gameRows5:vRows, gameRows5:vRows5,
-        competitionTags:vRows.map(g=>({eventId:g.eventId,date:g.date,competitionId:g.competitionId,completed:true,provider:g.provider,teamId:g.teamId,opponentId:g.opponentId})),
-        competitionTags5:vRows5.map(g=>({eventId:g.eventId,date:g.date,competitionId:g.competitionId,completed:true,provider:g.provider,teamId:g.teamId,opponentId:g.opponentId})),
-        inputIntegrity:{ok:vRows.length>=5,overallAligned:true,completeOverall:vRows.length,overallGameRows:vRows,h1GameRows:vH1Rows,h2GameRows:vH2Rows},
-        venueReliable:venue5.length>=5, venueSelection:{seasonOrder:seasonOrder.slice(),sampleCount:venueGames.length,currentSeasonCount:venueGames.filter(g=>Number(g.seasonYear)===Number(seasonOrder[0])).length,previousSeasonCount:venueGames.filter(g=>Number(g.seasonYear)===Number(seasonOrder[1])).length,complete:venueGames.length>=5}, source:"ncaa-api" };
-    };
-    const venueHistories = requiredVenue ? null : { home:buildVenueHistory("home"), away:buildVenueHistory("away") };
-    const result = { venueHistories, scored, allowed, scored5:scored, allowed5:allowed, scored5, allowed5, scoredDates:dates, allowedDates:dates,
+    const result = { scored, allowed, scored5:scored, allowed5:allowed, scored5, allowed5, scoredDates:dates, allowedDates:dates,
       scoredDates5:dates5, allowedDates5:dates5, ftScoredDates:dates, ftAllowedDates:dates,
       ftScoredDates5:dates5, ftAllowedDates5:dates5, eventIds5:selected5.map(g=>g.eventId), overallGameRows5:canonical5,
       h1Scored:h1Scored.slice(0, 5), h1Allowed:h1Allowed.slice(0, 5), h1Scored5:h1Scored.slice(0, 5), h1Allowed5:h1Allowed.slice(0, 5),
@@ -3964,8 +3717,7 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey) {
       summaryDiagnostics:[],
       competitionTags:canonical.map(g=>({eventId:g.eventId,competitionId:g.competitionId,competitionName:g.competitionName,date:g.date,seasonId:g.seasonId,completed:true,provider:"ncaa-api",teamId:g.teamId,opponentId:g.opponentId})),
       competitionTags5:canonical5.map(g=>({eventId:g.eventId,competitionId:g.competitionId,competitionName:g.competitionName,date:g.date,seasonId:g.seasonId,completed:true,provider:"ncaa-api",teamId:g.teamId,opponentId:g.opponentId})),
-      paintScored:scored, paintAllowed:allowed, ortg5:[],drtg5:[],pace5:[],ortgDates5:[],drtgDates5:[],paceDates5:[],
-      venueReliable:!requiredVenue || selected.length>0, source:"ncaa-api", seasonYears:ctx.bundle.years,
+      paintScored:scored, paintAllowed:allowed, ortg5:[],drtg5:[],pace5:[],ortgDates5:[],drtgDates5:[],paceDates5:[], source:"ncaa-api", seasonYears:ctx.bundle.years,
       scheduleRequests:ctx.bundle.requests || [], scheduleErrors:ctx.bundle.errors || [],
       missingPeriods: (h1Scored.length || h2Scored.length)
         ? (h1Scored.length + "/" + selected.length + " H1; " + h2Scored.length + "/" + selected.length + " H2 period rows verified")
@@ -3976,8 +3728,8 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey) {
     return result;
   })();
 }
-async function fetchNcaaSchedule(base, teamId, requiredVenue, allowFallback = true, leagueKey = "ncaa", teamName = "") {
-  return bbNCAAFetchHistory(teamId, teamName, requiredVenue, leagueKey);
+async function fetchNcaaSchedule(base, teamId, allowFallback = true, leagueKey = "ncaa", teamName = "") {
+  return bbNCAAFetchHistory(teamId, teamName, leagueKey);
 }
 async function fetchNcaaH2H(base, teamAId, teamBId, leagueKey = "ncaa", statsA, statsB) {
   void base;
@@ -4028,96 +3780,8 @@ async function fetchNcaaH2H(base, teamAId, teamBId, leagueKey = "ncaa", statsA, 
     if(row.h1A!=null&&row.h1B!=null&&row.h2A!=null&&row.h2B!=null){row.aQ=null;row.bQ=null;}
     seen.add(id);out.push(row);
   });
-  return out.sort((a,b)=>bbParseEventTimeMs(b.date)-bbParseEventTimeMs(a.date)).slice(0, 5); /* [AUDIT-LOCKED #101] CLOSED — NCAA automatic H2H rows require reciprocal completed event records, exact opponent/team identity, matching event date/competition/season type, pre-fixture and pre-prediction cutoff timestamps, the configured history floor, mirrored positive FT scores, and cross-matched H1/H2 fields; missing halves stay null. Regression: Pack 03 Issue 19. */
+  return out.sort((a,b)=>bbParseEventTimeMs(b.date)-bbParseEventTimeMs(a.date)).slice(0, 5);
 }
-// BB-SECTION-0017-D END | NAME=NCAA SCHEDULE TEAM HISTORY H2H AND BOXSCORE ENRICHMENT
-// BB-SECTION-0017-E START | NAME=EUROLEAGUE AND INCROWD FIXTURES LIVE DATA AND ADVANCED BOXSCORES
-/* BB-FUNCTION-INVENTORY START | OWNER=BB-SECTION-0017-E | COUNT=84 */
-/* F1757 | renderInjuryBox | BB-SECTION-0017-E | lines 043041-043073 | function declaration | role=renderer | inputs=(boxId, contentId, inj) | output=no value returned; 1 bare return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=push, join */
-/* F1758 | getEuroleagueSeasonCodes | BB-SECTION-0017-E | lines 043077-043098 | function declaration | role=utility | inputs=(league) | output=1 value return(s); 1 return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=getIncrowdEuroCompetition, push */
-/* F1759 | euroleagueGamesUrl | BB-SECTION-0017-E | lines 043099-043112 | function declaration | role=utility | inputs=(seasonCode, competition) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1760 | euroleagueClubsUrl | BB-SECTION-0017-E | lines 043113-043126 | function declaration | role=utility | inputs=(seasonCode, competition) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1761 | euroleagueGameIsPlayed | BB-SECTION-0017-E | lines 043134-043156 | function declaration | role=utility | inputs=(g) | output=4 value return(s); 4 return statement(s) | called=YES, 11 static name-based call reference(s) | dependencies=none statically matched */
-/* F1762 | euroleagueGameIsUpcoming | BB-SECTION-0017-E | lines 043157-043162 | function declaration | role=utility | inputs=(g) | output=3 value return(s); 3 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=euroleagueGameIsPlayed */
-/* F1763 | euroleagueGameIsLive | BB-SECTION-0017-E | lines 043163-043173 | function declaration | role=utility | inputs=(g) | output=4 value return(s); 4 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=euroleagueGameIsPlayed */
-/* F1764 | euroleagueDisplayClock | BB-SECTION-0017-E | lines 043174-043179 | function declaration | role=renderer | inputs=(g) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1765 | bbSideOtPoints | BB-SECTION-0017-E | lines 043180-043187 | function declaration | role=utility | inputs=(side) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1766 | n | BB-SECTION-0017-E | lines 069531-069531 | arrow function | role=utility | inputs=(v) | output=implicit expression value | called=YES, 31 static name-based call reference(s) | dependencies=none statically matched */
-/* F1767 | bbRegCore | BB-SECTION-0017-E | lines 043191-043209 | function declaration | role=utility | inputs=(side, full) | output=6 value return(s); 6 return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=n, bbSideOtPoints */
-/* F1768 | n | BB-SECTION-0017-E | lines 069531-069531 | arrow function | role=utility | inputs=(v) | output=implicit expression value | called=YES, 31 static name-based call reference(s) | dependencies=none statically matched */
-/* F1769 | bbRegFromQuarters | BB-SECTION-0017-E | lines 043210-043210 | function declaration | role=utility | inputs=(side, full) | output=1 value return(s); 1 return statement(s) | called=NO direct name-based call found; may be callback/export/event/property | dependencies=bbRegCore */
-/* F1770 | bbH2HRegScore | BB-SECTION-0017-E | lines 043214-043225 | function declaration | role=calculation | inputs=(side, full) | output=3 value return(s); 3 return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=bbRegCore */
-/* F1771 | alt | BB-SECTION-0017-E | lines 043250-043250 | arrow function | role=utility | inputs=(k) | output=implicit expression value | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1772 | bbQuarterH1 | BB-SECTION-0017-E | lines 043226-043233 | function declaration | role=utility | inputs=(side) | output=3 value return(s); 3 return statement(s) | called=YES, 9 static name-based call reference(s) | dependencies=n */
-/* F1773 | n | BB-SECTION-0017-E | lines 069531-069531 | arrow function | role=utility | inputs=(v) | output=implicit expression value | called=YES, 31 static name-based call reference(s) | dependencies=none statically matched */
-/* F1774 | euroleagueQuartersToLinescores | BB-SECTION-0017-E | lines 043234-043252 | function declaration | role=calculation | inputs=(side) | output=1 value return(s); 1 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=push */
-/* F1775 | incrowdGameToEspnCompetition | BB-SECTION-0017-E | lines 043253-043304 | function declaration | role=renderer | inputs=(g) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=euroleagueGameIsPlayed, euroleagueGameIsLive, euroleagueDisplayClock, euroleagueQuartersToLinescores */
-/* F1776 | matchIncrowdGameByEventId | BB-SECTION-0017-E | lines 043305-043316 | function declaration | role=event handler | inputs=(games, eventId) | output=2 value return(s); 2 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=find */
-/* F1777 | normalizeApiLiveEuroGame | BB-SECTION-0017-E | lines 043317-043345 | function declaration | role=fetcher | inputs=(g) | output=2 value return(s); 2 return statement(s) | called=NO direct name-based call found; may be callback/export/event/property | dependencies=none statically matched */
-/* F1778 | fetchApiLiveEuroSeasonGames | BB-SECTION-0017-E | lines 043346-043364 | function declaration | role=fetcher; async | inputs=(seasonCode, competition) | output=3 value return(s); 3 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=proxyFetch, logDebug */
-/* F1779 | bbEuroStatNumber | BB-SECTION-0017-E | lines 043368-043373 | function declaration | role=calculation | inputs=(value) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1780 | bbEuroFlattenStats | BB-SECTION-0017-E | lines 043374-043398 | function declaration | role=calculation | inputs=(source) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=walk */
-/* F1781 | walk | BB-SECTION-0017-E | lines 043405-043424 | arrow function | role=utility | inputs=(v, depth) | output=no value returned; 2 bare return statement(s) | called=YES, 15 static name-based call reference(s) | dependencies=none statically matched */
-/* F1782 | bbEuroLeagueStatsMap | BB-SECTION-0017-E | lines 043399-043436 | function declaration | role=calculation | inputs=(side) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=bbEuroFlattenStats, get */
-/* F1783 | norm | BB-SECTION-0017-E | lines 065603-065603 | arrow function | role=utility | inputs=(v) | output=implicit expression value | called=YES, 49 static name-based call reference(s) | dependencies=none statically matched */
-/* F1784 | get | BB-SECTION-0017-E | lines 043432-043440 | arrow function | role=utility | inputs=(aliases) | output=2 value return(s); 2 return statement(s) | called=YES, 256 static name-based call reference(s) | dependencies=norm, find, bbEuroStatNumber */
-/* F1785 | bbEuroSideCode | BB-SECTION-0017-E | lines 043437-043443 | function declaration | role=utility | inputs=(side) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=_euroSideIdentityNodes, find */
-/* F1786 | bbEuroSideName | BB-SECTION-0017-E | lines 043444-043450 | function declaration | role=utility | inputs=(side) | output=3 value return(s); 3 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=_euroSideIdentityNodes */
-/* F1787 | bbEuroExtractGameStats | BB-SECTION-0017-E | lines 043451-043484 | function declaration | role=calculation | inputs=(payload, game) | output=4 value return(s); 4 return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=bbEuroGameSideCode, find, bbEuroSideCode, bbEuroSideName, nameMatch, bbEuroLeagueStatsMap */
-/* F1788 | nameMatch | BB-SECTION-0017-E | lines 043504-043504 | arrow function | role=utility | inputs=(a, b) | output=implicit expression value | called=YES, 2 static name-based call reference(s) | dependencies=_euroNormName, bbStrictTeamNameMatch, bbEuroAliasMatch */
-/* F1789 | bbEuroOvertimeStatus | BB-SECTION-0017-E | lines 043485-043501 | function declaration | role=calculation | inputs=(game, payload) | output=7 value return(s); 7 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=bbQxPeriods, values */
-/* F1790 | bbEuroBoxscoreCacheKey | BB-SECTION-0017-E | lines 043502-043507 | function declaration | role=fetcher | inputs=(game, competition) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=split */
-/* F1791 | bbEuroPersistentBoxscoreCache | BB-SECTION-0017-E | lines 043510-043520 | function declaration | role=fetcher | inputs=(none) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=getItem, parse */
-/* F1792 | bbEuroReadCachedGameBoxscore | BB-SECTION-0017-E | lines 043521-043530 | function declaration | role=fetcher | inputs=(game, competition) | output=4 value return(s); 4 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=bbEuroBoxscoreCacheKey, get, bbEuroPersistentBoxscoreCache, set */
-/* F1793 | bbEuroPersistGameBoxscore | BB-SECTION-0017-E | lines 043531-043542 | function declaration | role=fetcher | inputs=(key, record) | output=no value returned; 1 bare return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbEuroPersistentBoxscoreCache, set, setItem, engineDebug */
-/* F1794 | bbEuroFetchGameBoxscore | BB-SECTION-0017-E | lines 043543-043582 | function declaration | role=fetcher; async | inputs=(game, competition) | output=4 value return(s); 4 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=split, bbEuroReadCachedGameBoxscore, get, set */
-/* F1795 | bbEuroApplyHistoryBoxscore | BB-SECTION-0017-E | lines 043583-043605 | function declaration | role=fetcher | inputs=(game, box, league) | output=3 value return(s); 3 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=bbEuroGameSideCode, bbPaceAuditReadInputs, getLeagueRegulationMinutes, bbH2HEventCompetitionId, bbH2HVerifyIncrowdEuroFeedScope, bbPaceAuditConfiguredPolicy, calculateAdvancedMetrics, plus 2 more */
-/* F1796 | bbEuroRefreshCurrentAdvancedRows | BB-SECTION-0017-E | lines 043606-043630 | function declaration | role=renderer | inputs=(game, league) | output=no value returned; 2 bare return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=now */
-/* F1797 | bbEuroScheduleHistoryBoxscores | BB-SECTION-0017-E | lines 043631-043651 | function declaration | role=fetcher | inputs=(jobs) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=resolve */
-/* F1798 | pump | BB-SECTION-0017-E | lines 043665-043677 | arrow function | role=utility; async | inputs=(none) | output=no value returned; 1 bare return statement(s) | called=NO direct name-based call found; may be callback/export/event/property | dependencies=now, bbEuroFetchGameBoxscore, bbEuroApplyHistoryBoxscore, set, engineDebug */
-/* F1799 | bbEuroAttachHistoryBoxscores | BB-SECTION-0017-E | lines 043652-043665 | function declaration | role=fetcher; async | inputs=(allGames, teamCodes, league, asOfOverride, excludeGameId) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbResolvePredictionCutoffMs, euroleagueGameIsPlayed, bbParseEventTimeMs, bbEuroGameSideCode, set, values, bbEuroReadCachedGameBoxscore, plus 3 more */
-/* F1800 | findIncrowdEuroGameByEventId | BB-SECTION-0017-E | lines 043666-043689 | function declaration | role=event handler; async | inputs=(league, eventId, opts) | output=5 value return(s); 5 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=bbStrictFinite, getEuroleagueSeasonCodes, all, engineDebug, matchIncrowdGameByEventId */
-/* F1801 | enrichIncrowdGameWithLiveHeader | BB-SECTION-0017-E | lines 043690-043717 | function declaration | role=renderer; async | inputs=(g) | output=5 value return(s); 5 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=euroleagueGameIsPlayed, split, proxyFetch */
-/* F1802 | pollIncrowdEuroLiveForLeague | BB-SECTION-0017-E | lines 043718-043806 | function declaration | role=renderer; async | inputs=(league, eventIds, signal) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=getEuroleagueSeasonCodes, fetchEuroleagueSeasonGames, matchIncrowdGameByEventId, findIncrowdEuroGameByEventId, euroleagueGameIsLive, euroleagueGameIsPlayed, enrichIncrowdGameWithLiveHeader, plus 8 more */
-/* F1803 | fetchIncrowdEuroCompetitionForEvent | BB-SECTION-0017-E | lines 043807-043815 | function declaration | role=event handler; async | inputs=(league, eventId) | output=2 value return(s); 2 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=findIncrowdEuroGameByEventId, euroleagueGameIsLive, euroleagueGameIsPlayed, enrichIncrowdGameWithLiveHeader, incrowdGameToEspnCompetition */
-/* F1804 | fetchEuroleagueSeasonGames | BB-SECTION-0017-E | lines 043816-043849 | function declaration | role=fetcher; async | inputs=(seasonCode, competition, opts) | output=3 value return(s); 3 return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=bbStrictFinite, get, now, decorateIncrowdGames, euroleagueGamesUrl, proxyFetch, set, plus 1 more */
-/* F1805 | decorateIncrowdGames | BB-SECTION-0017-E | lines 043854-043858 | arrow function | role=renderer | inputs=(items) | output=implicit expression value | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1806 | fetchEuroleagueClubs | BB-SECTION-0017-E | lines 043850-043881 | function declaration | role=fetcher; async | inputs=(seasonCode, competition) | output=3 value return(s); 3 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=get, now, proxyFetch, euroleagueClubsUrl, set, engineDebug, logDebug */
-/* F1807 | loadEuroleagueGamesForStats | BB-SECTION-0017-E | lines 043882-043932 | function declaration | role=calculation; async | inputs=(league) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=getEuroleagueSeasonCodes, all */
-/* F1808 | loadOne | BB-SECTION-0017-E | lines 043920-043943 | arrow function | role=utility; async | inputs=(code) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=fetchEuroleagueSeasonGames */
-/* F1809 | buildEuroleagueTeamStats | BB-SECTION-0017-E | lines 043933-044206 | function declaration | role=calculation | inputs=(teamCode, allGames, requiredVenue, asOfOverride, excludeGameId, integrityCompetitionId, leagueKey) | output=3 value return(s); 3 return statement(s) | called=YES, 8 static name-based call reference(s) | dependencies=values, bbResolvePredictionCutoffMs, getIncrowdEuroCompetition */
-/* F1810 | _h1Ok | BB-SECTION-0017-E | lines 044041-044043 | arrow function | role=utility | inputs=(g) | output=implicit expression value | called=YES, 6 static name-based call reference(s) | dependencies=none statically matched */
-/* F1811 | _qOk | BB-SECTION-0017-E | lines 044044-044048 | arrow function | role=utility | inputs=(g) | output=implicit expression value | called=YES, 18 static name-based call reference(s) | dependencies=none statically matched */
-/* F1812 | bbEuroGameSideCode | BB-SECTION-0017-E | lines 044207-044213 | function declaration | role=utility | inputs=(side) | output=2 value return(s); 2 return statement(s) | called=YES, 22 static name-based call reference(s) | dependencies=_euroSideIdentityNodes, find */
-/* F1813 | bbEuroH2HSideCodeSelfTest | BB-SECTION-0017-E | lines 044214-044219 | function declaration | role=utility | inputs=(none) | output=1 value return(s); 1 return statement(s) | called=NO direct name-based call found; may be callback/export/event/property | dependencies=bbEuroGameSideCode */
-/* F1814 | buildEuroleagueH2H | BB-SECTION-0017-E | lines 044221-044290 | function declaration | role=utility | inputs=(teamACode, teamBCode, allGames, league) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbH2HSelectedCompetitionIds, bbH2HAttachSelectedIds */
-/* F1815 | _euroNormName | BB-SECTION-0017-E | lines 044291-044297 | function declaration | role=utility | inputs=(v) | output=1 value return(s); 1 return statement(s) | called=YES, 10 static name-based call reference(s) | dependencies=normalize */
-/* F1816 | bbEuroNameTokens | BB-SECTION-0017-E | lines 044301-044305 | function declaration | role=utility | inputs=(v) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=split, normalize */
-/* F1817 | bbEuroAliasMatch | BB-SECTION-0017-E | lines 044306-044319 | function declaration | role=utility | inputs=(a, b) | output=5 value return(s); 5 return statement(s) | called=YES, 9 static name-based call reference(s) | dependencies=bbEuroNameTokens */
-/* F1818 | _euroSideIdentityNodes | BB-SECTION-0017-E | lines 044322-044334 | function declaration | role=utility | inputs=(side) | output=2 value return(s); 2 return statement(s) | called=YES, 5 static name-based call reference(s) | dependencies=add, push */
-/* F1819 | _euroSideNames | BB-SECTION-0017-E | lines 044335-044349 | function declaration | role=utility | inputs=(side) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=_euroSideIdentityNodes */
-/* F1820 | _euroCollectClubEntries | BB-SECTION-0017-E | lines 044350-044372 | function declaration | role=utility | inputs=(clubs, allGames) | output=1 value return(s); 1 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=none statically matched */
-/* F1821 | add | BB-SECTION-0017-E | lines 058128-058128 | arrow function | role=utility | inputs=(side) | output=no value returned; 2 bare return statement(s) | called=YES, 258 static name-based call reference(s) | dependencies=_euroSideIdentityNodes, find, set, get, _euroSideNames */
-/* F1822 | bbEuroNestedTeamResolverSelfTest | BB-SECTION-0017-E | lines 044373-044386 | function declaration | role=utility | inputs=(none) | output=1 value return(s); 1 return statement(s) | called=NO direct name-based call found; may be callback/export/event/property | dependencies=resolveEuroleagueTeamCode, check */
-/* F1823 | check | BB-SECTION-0017-E | lines 069419-069419 | arrow function | role=utility | inputs=(name, ok) | output=implicit expression value | called=YES, 236 static name-based call reference(s) | dependencies=push */
-/* F1824 | euroleagueCodeMatchesName | BB-SECTION-0017-E | lines 044388-044403 | function declaration | role=utility | inputs=(code, name, clubs, allGames) | output=7 value return(s); 7 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=_euroNormName, _euroCollectClubEntries, get, bbEuroAliasMatch */
-/* F1825 | resolveEuroleagueTeamCode | BB-SECTION-0017-E | lines 044404-044427 | function declaration | role=utility | inputs=(nameOrCode, clubs, allGames) | output=8 value return(s); 8 return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=_euroNormName, _euroCollectClubEntries, push, bbEuroAliasMatch, bbStrictTeamNameMatch, bbSportyNameScore2 */
-/* F1826 | loadFixturesEuroleague | BB-SECTION-0017-E | lines 044428-044506 | function declaration | role=fetcher; async | inputs=(league, offset, myToken, absoluteDateKey) | output=no value returned; 5 bare return statement(s) | called=NO direct name-based call found; may be callback/export/event/property | dependencies=getLocalDateKey, getIncrowdEuroCompetition, getEuroleagueSeasonCodes, fetchEuroleagueSeasonGames, logDebug */
-/* F1827 | bbEuroBuildTargetFixtureMeta | BB-SECTION-0017-E | lines 044510-044535 | function declaration | role=fetcher | inputs=(league, selectedFixture) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbH2HVerifyIncrowdEuroFeedScope */
-/* F1828 | fetchEuroleagueCore | BB-SECTION-0017-E | lines 044536-044972 | function declaration | role=fetcher; async | inputs=(league, teamAName, teamBName) | output=no value returned; 3 bare return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=getIncrowdEuroCompetition, setStatusHTML, getEuroleagueSeasonCodes, all, loadEuroleagueGamesForStats, fetchEuroleagueClubs, join, plus 42 more */
-/* F1829 | _stillValid | BB-SECTION-0017-E | lines 044571-044591 | function expression | role=utility | inputs=(idA, idB) | output=8 value return(s); 8 return statement(s) | called=YES, 9 static name-based call reference(s) | dependencies=none statically matched */
-/* F1830 | _codeKnown | BB-SECTION-0017-E | lines 044626-044626 | arrow function | role=utility | inputs=(c) | output=implicit expression value | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1831 | _pickCode | BB-SECTION-0017-E | lines 044627-044636 | arrow function | role=utility | inputs=(name, selected, fxName, fxCode) | output=5 value return(s); 5 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=_euroNormName, _codeKnown, euroleagueCodeMatchesName, resolveEuroleagueTeamCode */
-/* F1832 | _playedCount | BB-SECTION-0017-E | lines 044647-044653 | arrow function | role=utility | inputs=(code) | output=implicit expression value | called=YES, 3 static name-based call reference(s) | dependencies=none statically matched */
-/* F1833 | _noDataMsg | BB-SECTION-0017-E | lines 044654-044655 | arrow function | role=utility | inputs=(name, code) | output=implicit expression value | called=YES, 1 static name-based call reference(s) | dependencies=safeText, _playedCount */
-/* F1834 | _fallbackVenueRole | BB-SECTION-0017-E | lines 044658-044661 | arrow function | role=utility | inputs=(side, fallback) | output=2 value return(s); 2 return statement(s) | called=YES, 8 static name-based call reference(s) | dependencies=getFixtureSideRole */
-/* F1835 | _fillSide | BB-SECTION-0017-E | lines 044687-044729 | function declaration | role=utility | inputs=(prefix, stats, venueStats, venue, name) | output=no value returned; 1 bare return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=push, _noDataMsg, join, safeText */
-/* F1836 | isTeamA | BB-SECTION-0017-E | lines 044781-044781 | object function property | role=utility | inputs=(id) | output=implicit expression value | called=YES, 7 static name-based call reference(s) | dependencies=none statically matched */
-/* F1837 | isStillValid | BB-SECTION-0017-E | lines 044782-044782 | object function property | role=utility | inputs=(none) | output=implicit expression value | called=YES, 1 static name-based call reference(s) | dependencies=_stillValid */
-/* F1838 | _bindEuroSide | BB-SECTION-0017-E | lines 044918-044933 | arrow function | role=utility | inputs=(side, teamCode) | output=no value returned; 1 bare return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1839 | _p3EuroVenuePack | BB-SECTION-0017-E | lines 044947-044952 | arrow function | role=utility | inputs=(v) | output=implicit expression value | called=YES, 4 static name-based call reference(s) | dependencies=none statically matched */
-/* F3354 | bbH2HHasInvalidSettlementStatus | BB-SECTION-0017-E | lines 043127-043133 | function declaration | role=utility | inputs=(g) | output=1 value return(s); 1 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=none statically matched */
-/* BB-FUNCTION-INVENTORY END | OWNER=BB-SECTION-0017-E */
 function renderInjuryBox(boxId, contentId, inj) {
   const box = document.getElementById(boxId);
   const content = document.getElementById(contentId);
@@ -4175,8 +3839,7 @@ function getEuroleagueSeasonCodes(league) {
     primary: prefix + primaryYear,
     previous: prefix + (primaryYear - 1),
     competition: prefix,
-    seasons,
-  };
+    seasons};
 }
 function euroleagueGamesUrl(seasonCode, competition) {
   const code = String(seasonCode || "");
@@ -4211,7 +3874,7 @@ function bbH2HHasInvalidSettlementStatus(g) {
     ? (g.status.type || g.status.name || g.status.description || g.status.shortName || "")
     : (g && (g.status || g.statusText || g.gameStatus || g.gameState) || "");
   const status = String(rawStatus).trim().toLowerCase().replace(/[ _-]+/g, " ");
-  return /\b(abandoned|void|invalid|no contest|postponed|cancelled|canceled|suspended|forfeit|walkover)\b/.test(status); /* [AUDIT-LOCKED #102] CLOSED — EuroLeague and KBL H2H builders must reject abandoned, void, invalid, no-contest, postponed, cancelled, suspended, forfeit and walkover settlements through this shared guard before treating an event as played. Regression: Pack 03 Issue 20. */
+  return /\b(abandoned|void|invalid|no contest|postponed|cancelled|canceled|suspended|forfeit|walkover)\b/.test(status);
 }
 function euroleagueGameIsPlayed(g) {
   if (!g || bbH2HHasInvalidSettlementStatus(g)) return false;
@@ -4269,41 +3932,55 @@ function bbSideOtPoints(side) {
 }
 window.__bbRegFallbackCount = window.__bbRegFallbackCount || 0;
 window.__bbRegImplausibleCount = window.__bbRegImplausibleCount || 0;
-const BB_REG_MAX_OT_GAP = 30;  
-function bbRegCore(side, full) {
+function bbRegCore(side, full, eventOvertime) {
   const F = Number(full);
   const q = (side && (side.quarters || side.partials)) || null;
-  if (!q) { window.__bbRegFallbackCount++; return { v: F, ok: false }; }
+  if (!q) { window.__bbRegFallbackCount++; return { v: NaN, ok: false, reason: "missing_regulation_periods" }; }
   const n = (v) => (v == null || String(v).trim() === "" ? NaN : Number(v));
-  const halves = !!side && side.regPeriods === 2;
-  const v = halves ? [n(q.q1 ?? q.partials1), n(q.q2 ?? q.partials2)] : [n(q.q1 ?? q.partials1), n(q.q2 ?? q.partials2), n(q.q3 ?? q.partials3), n(q.q4 ?? q.partials4)];
-  if (!v.every(x => Number.isFinite(x) && x >= 0)) {
+  const periods = Number(side && side.regPeriods) === 2 ? 2 : 4;
+  const v = periods === 2
+    ? [n(q.q1 ?? q.partials1), n(q.q2 ?? q.partials2)]
+    : [n(q.q1 ?? q.partials1), n(q.q2 ?? q.partials2), n(q.q3 ?? q.partials3), n(q.q4 ?? q.partials4)];
+  if (!v.every(x => Number.isInteger(x) && x >= 0)) {
     window.__bbRegFallbackCount++;
-    return { v: NaN, ok: false };
+    return { v: NaN, ok: false, reason: "incomplete_regulation_periods" };
   }
   const r = v.reduce((a, b) => a + b, 0);
-  if (!(r > 0)) { window.__bbRegFallbackCount++; return { v: F, ok: false }; }
-  if (!Number.isFinite(F)) return { v: r, ok: false };
+  if (!(r > 0) || !Number.isInteger(F) || !(F > 0)) {
+    window.__bbRegFallbackCount++;
+    return { v: NaN, ok: false, reason: "missing_or_invalid_final_score" };
+  }
   const gap = F - r;
-  const otp = bbSideOtPoints(side);
-  if (gap < 0 || gap > BB_REG_MAX_OT_GAP || (otp > 0 && Math.abs(gap - otp) >= 0.5)) { window.__bbRegImplausibleCount++; return { v: NaN, ok: false }; }  
-  return { v: r, ok: true };
+  if (gap < 0) {
+    window.__bbRegImplausibleCount++;
+    return { v: NaN, ok: false, reason: "regulation_periods_exceed_final" };
+  }
+  const otValues = [];
+  for (let i = 1; i <= 8 - periods; i++) {
+    const raw = q["ot" + i] ?? q["extraPeriod" + i] ?? q["partials" + (periods + i)];
+    if (raw == null || String(raw).trim() === "") break;
+    const value = n(raw);
+    if (!Number.isInteger(value) || value < 0) {
+      window.__bbRegImplausibleCount++;
+      return { v: NaN, ok: false, reason: "invalid_overtime_period" };
+    }
+    otValues.push(value);
+  }
+  if (otValues.length && Math.abs(otValues.reduce((a, b) => a + b, 0) - gap) >= 0.5) {
+    window.__bbRegImplausibleCount++;
+    return { v: NaN, ok: false, reason: "overtime_periods_do_not_reconcile" };
+  }
+  const explicitOT = eventOvertime === true || (side && side.overtime === true);
+  if (gap > 0 && !otValues.length && !explicitOT) {
+    window.__bbRegImplausibleCount++;
+    return { v: NaN, ok: false, reason: "unexplained_score_gap_without_verified_overtime" };
+  }
+  return { v: r, ok: true, overtime: gap > 0 || explicitOT, reason: "verified_regulation_periods" };
 }
-function bbRegFromQuarters(side, full) { const result = bbRegCore(side, full); return result.ok ? result.v : NaN; }
-/* H2H score for one side. Uses the verified regulation score when the period numbers are complete and consistent.
-   If the period numbers are simply missing/incomplete, the final score is used instead of throwing the meeting away
-   (the meeting is real and recent). Only contradictory data (periods that cannot add up to the final) is rejected. */
-function bbH2HRegScore(side, full) {
-  const r = bbRegCore(side, full);
-  if (r.ok) return { v: r.v, verified: true };
-  const F = Number(full);
-  const q = (side && (side.quarters || side.partials)) || null;
-  const halves = !!side && side.regPeriods === 2;
-  const keys = halves ? ["q1", "q2"] : ["q1", "q2", "q3", "q4"];
-  const alt = (k) => (q ? (q[k] ?? q["partials" + k.slice(1)]) : null);
-  const complete = !!q && keys.every((k) => { const v = alt(k); return v != null && String(v).trim() !== "" && Number.isFinite(Number(v)) && Number(v) >= 0; });
-  if (!complete && Number.isFinite(F) && F > 0) return { v: F, verified: false };
-  return { v: NaN, verified: false, conflict: true };
+function bbRegFromQuarters(side, full, eventOvertime) { const result = bbRegCore(side, full, eventOvertime); return result.ok ? result.v : NaN; }
+function bbH2HRegScore(side, full, eventOvertime) {
+  const r = bbRegCore(side, full, eventOvertime);
+  return r.ok ? { v: r.v, verified: true, overtime: r.overtime === true } : { v: NaN, verified: false, conflict: true, reason: r.reason || "unverified_regulation_score" };
 }
 function bbQuarterH1(side) {
   const q = (side && (side.quarters || side.partials)) || null;
@@ -4355,9 +4032,7 @@ function incrowdGameToEspnCompetition(g) {
         state: played ? "post" : live ? "in" : "pre",
         name: played ? "STATUS_FINAL" : live ? "STATUS_IN_PROGRESS" : "STATUS_SCHEDULED",
         description: played ? "Final" : live ? "In Progress" : "Scheduled",
-        shortDetail: played ? "FINAL" : live ? clock : "Sched",
-      },
-    },
+        shortDetail: played ? "FINAL" : live ? clock : "Sched"}},
     competitors: [
       {
         homeAway: "home",
@@ -4366,10 +4041,8 @@ function incrowdGameToEspnCompetition(g) {
         team: {
           id: String(homeClub.code || home.code || ""),
           displayName: homeClub.name || home.name || "Home",
-          shortDisplayName: homeClub.abbreviatedName || home.abbreviatedName || "",
-        },
-        linescores: homeLs,
-      },
+          shortDisplayName: homeClub.abbreviatedName || home.abbreviatedName || ""},
+        linescores: homeLs},
       {
         homeAway: "away",
         id: String(awayClub.code || away.code || away.id || ""),
@@ -4377,12 +4050,8 @@ function incrowdGameToEspnCompetition(g) {
         team: {
           id: String(awayClub.code || away.code || ""),
           displayName: awayClub.name || away.name || "Away",
-          shortDisplayName: awayClub.abbreviatedName || away.abbreviatedName || "",
-        },
-        linescores: awayLs,
-      },
-    ],
-  };
+          shortDisplayName: awayClub.abbreviatedName || away.abbreviatedName || ""},
+        linescores: awayLs}]};
 }
 function matchIncrowdGameByEventId(games, eventId) {
   const eid = String(eventId || "");
@@ -4412,18 +4081,15 @@ function normalizeApiLiveEuroGame(g) {
           code: g.local?.club?.code,
           name: g.local?.club?.name,
           abbreviatedName: g.local?.club?.abbreviatedName,
-          score: g.local?.score,
-        }
+          score: g.local?.score}
       : g.home,
     away: g.road
       ? {
           code: g.road?.club?.code,
           name: g.road?.club?.name,
           abbreviatedName: g.road?.club?.abbreviatedName,
-          score: g.road?.score,
-        }
-      : g.away,
-  };
+          score: g.road?.score}
+      : g.away};
 }
 async function fetchApiLiveEuroSeasonGames(seasonCode, competition) {
   const code = String(seasonCode || "");
@@ -4444,9 +4110,6 @@ async function fetchApiLiveEuroSeasonGames(seasonCode, competition) {
     return [];
   }
 }
-/* Official EuroLeague game-boxscore adapter. Uses the league's per-season gameCode (not its UUID)
-   and preserves local/home + road/away identity. It only creates possession observations when all
-   required team totals and regulation/overtime status are verifiable. */
 function bbEuroStatNumber(value) {
   if (value && typeof value === "object") value = value.value ?? value.displayValue ?? value.total ?? value.amount ?? value.statValue ?? null;
   if (value == null || value === "") return NaN;
@@ -4534,7 +4197,6 @@ function bbEuroExtractGameStats(payload, game) {
   if (!payload || !game) return { ok:false, reason:"EuroLeague game boxscore payload or fixture missing." };
   let local = payload.local || payload.Local || payload.home || null;
   let road = payload.road || payload.Road || payload.away || null;
-  /* Legacy live.euroleague.net Boxscore shape: Stats.totr is paired with the player Team codes. */
   if ((!local || !road) && payload.Stats) {
     const stats = payload.Stats;
     const totals = stats.totr || stats.TeamTotals || stats.teamTotals || [];
@@ -4557,14 +4219,13 @@ function bbEuroExtractGameStats(payload, game) {
   const nameMatch = (a,b) => !!(a && b && (_euroNormName(a) === _euroNormName(b) || bbStrictTeamNameMatch(a,b) || (typeof bbEuroAliasMatch === "function" && bbEuroAliasMatch(a,b))));
   const homeName = bbEuroSideName(gameHome);
   const awayName = bbEuroSideName(gameAway);
-  /* A present but conflicting provider club code is decisive; only use names when a code is absent. */
   const identityHome = localCode && expectedHome ? localCode === expectedHome : nameMatch(localName, homeName);
   const identityAway = roadCode && expectedAway ? roadCode === expectedAway : nameMatch(roadName, awayName);
   if (!identityHome || !identityAway || (localCode && roadCode && localCode === roadCode)) return { ok:false, reason:"EuroLeague boxscore home/away club identity did not match the source fixture." };
   const mapHome = bbEuroLeagueStatsMap(local), mapAway = bbEuroLeagueStatsMap(road);
   return { ok:true, home:mapHome, away:mapAway, homeCode:expectedHome, awayCode:expectedAway, payload };
 }
-/* [AUDIT-LOCKED #049] CLOSED — EuroLeague/EuroCup overtime evidence contract. Preserve null/blank numeric metadata as missing; extra periods establish overtime unless contradicted; conflicting signals or incomplete/unreconciled quarter evidence return null; and no-overtime from period data requires exactly four valid quarters for both teams with sums reconciling to both final scores within 0.01. Preserve the downstream true/false/null distinction. Regression: Pack 01 Issue 2 reconciled, extra-period, null-count and contradictory-signal cases. */ function bbEuroOvertimeStatus(game, payload) {
+ function bbEuroOvertimeStatus(game, payload) {
   const signals=[];
   [game,payload].forEach(obj=>{ if(!obj||typeof obj!=="object") return;
     ["hasOvertime","isOvertime","overtime","wentToOvertime"].forEach(k=>{const v=obj[k];if(typeof v==="boolean")signals.push(v);else if(typeof v==="string"&&/^(true|false)$/i.test(v.trim()))signals.push(/^true$/i.test(v.trim()));});
@@ -4651,7 +4312,7 @@ async function bbEuroFetchGameBoxscore(game, competition) {
         errors.push(parsed.reason || "unrecognized team boxscore shape");
       } catch (error) {
         const message=String(error && error.message || error); errors.push(message);
-        if (/\b429\b|too many requests|rate.?limit/i.test(message)) break; // do not hit the legacy endpoint again during upstream throttling
+        if (/\b429\b|too many requests|rate.?limit/i.test(message)) break;
       }
     }
     return { ok:false, reason:errors.join("; ") || "EuroLeague game boxscore unavailable.", seasonCode:season, gameCode };
@@ -4659,7 +4320,7 @@ async function bbEuroFetchGameBoxscore(game, competition) {
   cache.set(key, promise);
   const result = await promise;
   if (result && result.ok === true) cache.set(key, result);
-  else cache.delete(key); // failed/429 responses are not treated as durable cache entries
+  else cache.delete(key);
   return result;
 }
 function bbEuroApplyHistoryBoxscore(game, box, league) {
@@ -4857,8 +4518,7 @@ async function pollIncrowdEuroLiveForLeague(league, eventIds, signal) {
           clockFrozen: false,
           homeScore,
           awayScore,
-          _expiredAt: existing?._expiredAt ?? null,
-        });
+          _expiredAt: existing?._expiredAt ?? null});
         didChange = true;
       }   else {
         if (homeScore !== null && (existing.homeScore !== homeScore || existing.awayScore !== awayScore)) {
@@ -4907,8 +4567,7 @@ async function fetchEuroleagueSeasonGames(seasonCode, competition, opts) {
   const decorateIncrowdGames = (items) => (items || []).map((g) => Object.assign({}, g, {
     __bbSeasonCode: code,
     __bbSourceProvider: "incrowd-euro:" + comp,
-    __bbFeedCompetitionCode: comp,
-  }));
+    __bbFeedCompetitionCode: comp}));
   if (_euroleagueSeasonCache.has(cacheKey)) {
     const hit = _euroleagueSeasonCache.get(cacheKey);
     if (hit && hit.games && hit.games.length && Date.now() - (hit.ts || 0) < maxAgeMs) return decorateIncrowdGames(hit.games);
@@ -4925,8 +4584,6 @@ async function fetchEuroleagueSeasonGames(seasonCode, competition, opts) {
   if (!games) throw new Error(comp + " feed " + code + ": unexpected response shape");
   if (games.length) _euroleagueSeasonCache.set(cacheKey, { ts: Date.now(), games });
   try { bbQxIngestRows(games, "el_" + comp, "euroleague", { ut: "el_" + comp, se: code, keyPrefix: "el_" + comp + "_" + code }); } catch (_qx) {}
-  /* Fixture lists and historical-stat lists must carry identical verified Incrowd
-     provenance. The raw endpoint response omits these fields, so attach them here. */
   return decorateIncrowdGames(games);
 }
 async function fetchEuroleagueClubs(seasonCode, competition) {
@@ -4983,8 +4640,7 @@ async function loadEuroleagueGamesForStats(league) {
         return (games || []).map((g) => Object.assign({}, g, {
           __bbSeasonCode: String(code),
           __bbSourceProvider: "incrowd-euro:" + String(competition).toUpperCase(),
-          __bbFeedCompetitionCode: String(competition).toUpperCase(),
-        }));
+          __bbFeedCompetitionCode: String(competition).toUpperCase()}));
       } catch (e) {
         lastErr = e;
         if (window.__abortSignal && window.__abortSignal.aborted) break;
@@ -5012,7 +4668,7 @@ async function loadEuroleagueGamesForStats(league) {
   } catch (_e) {}
   return merged;
 }
-function buildEuroleagueTeamStats(teamCode, allGames, requiredVenue, asOfOverride, excludeGameId, integrityCompetitionId, leagueKey) {
+function buildEuroleagueTeamStats(teamCode, allGames, asOfOverride, excludeGameId, integrityCompetitionId, leagueKey) {
   const tCode = String(teamCode || "").toUpperCase();
   if (!tCode) return null;
   let _regUnverifiedCount = 0;
@@ -5033,20 +4689,20 @@ function buildEuroleagueTeamStats(teamCode, allGames, requiredVenue, asOfOverrid
       const isHome = hc === tCode;
       const me = isHome ? homeSide : awaySide;
       const opp = isHome ? awaySide : homeSide;
-      const _msC = bbRegCore(me, me?.score), _osC = bbRegCore(opp, opp?.score);
-      const ms = Number(me?.score), os = Number(opp?.score);
+      const finalMs = Number(me?.score), finalOs = Number(opp?.score);
+      const _eventOT = g.overtime === true || (g.__bbPaceAuditByClub && g.__bbPaceAuditByClub[tCode] && g.__bbPaceAuditByClub[tCode].overtimeVerified === true && g.__bbPaceAuditByClub[tCode].overtime === true);
+      const _msC = bbRegCore(me, me?.score, _eventOT), _osC = bbRegCore(opp, opp?.score, _eventOT);
       const regulationVerified = _msC.ok === true && _osC.ok === true && Number.isInteger(_msC.v) && Number.isInteger(_osC.v);
+      const ms = regulationVerified ? _msC.v : NaN, os = regulationVerified ? _osC.v : NaN;
       const regulationMs = regulationVerified ? _msC.v : null;
       const regulationOs = regulationVerified ? _osC.v : null;
       const h1m = bbQuarterH1(me), h1o = bbQuarterH1(opp);
       const h2m = regulationVerified && Number.isInteger(h1m) && h1m > 0 && h1m <= regulationMs ? regulationMs - h1m : null;
       const h2o = regulationVerified && Number.isInteger(h1o) && h1o > 0 && h1o <= regulationOs ? regulationOs - h1o : null;
-      const venue = isHome ? "home" : "away";
       const _feedScope = bbH2HVerifyIncrowdEuroFeedScope(g, leagueKey || (typeof document !== "undefined" ? document.getElementById("leagueSelect")?.value : ""));
       return {
         id: String(g.id || g.identifier || ""),
         date: g.date || "",
-        venue,
         teamId: tCode,
         opponentId: bbEuroGameSideCode(opp),
         completed: true,
@@ -5060,22 +4716,16 @@ function buildEuroleagueTeamStats(teamCode, allGames, requiredVenue, asOfOverrid
         feedScopeKey: String(_feedScope.key || ""),
         feedScopeVerified: _feedScope.verified === true,
         ms, os, regulationMs, regulationOs, regulationVerified,
-        overtime: regulationVerified ? (ms > regulationMs || os > regulationOs) : null,
+        overtime: regulationVerified ? (finalMs > regulationMs || finalOs > regulationOs) : null,
         regUnverified: !regulationVerified,
         paceAudit: g.__bbPaceAuditByClub && g.__bbPaceAuditByClub[tCode] ? g.__bbPaceAuditByClub[tCode] : null,
         h1m, h1o, h2m, h2o,
         qm: bbQxQ4(me),
-        qo: bbQxQ4(opp),
-        venueName: g?.venue?.name || null,
-        venueCity: null,
-        venueState: null,
-      };
+        qo: bbQxQ4(opp)};
     })
     .filter((g) => {
       if (g.regUnverified) _regUnverifiedCount++;
-      /* Final-score history is valid for full-game markets even when the provider omits
-         quarter detail. Regulation/2H/quarter markets remain gated on verified periods. */
-      return Number.isInteger(g.ms) && Number.isInteger(g.os) && g.ms > 0 && g.os > 0 && g.ms <= 250 && g.os <= 250;
+      return g.regulationVerified === true && Number.isInteger(g.ms) && Number.isInteger(g.os) && g.ms > 0 && g.os > 0 && g.ms <= 250 && g.os <= 250;
     })
     .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
   let unique = [];
@@ -5089,8 +4739,7 @@ function buildEuroleagueTeamStats(teamCode, allGames, requiredVenue, asOfOverrid
       return Number.isFinite(t) && t > 0 && t < cutoffMs;
     });
   }
-  const strictFiltered = requiredVenue ? unique.filter((g) => g.venue === requiredVenue) : unique;
-  const venueReliable = strictFiltered.filter(g => g.neutral !== true).length >= 5;
+  const strictFiltered = unique;
   const _h1Ok = (g) => Number.isInteger(g.h1m) && Number.isInteger(g.h1o) &&
     g.h1m > 0 && g.h1o > 0 && g.h1m <= (g.regulationVerified ? g.regulationMs : g.ms) &&
     g.h1o <= (g.regulationVerified ? g.regulationOs : g.os);
@@ -5099,14 +4748,17 @@ function buildEuroleagueTeamStats(teamCode, allGames, requiredVenue, asOfOverrid
     g.qm.every((v) => Number.isInteger(v) && v >= 0) && g.qo.every((v) => Number.isInteger(v) && v >= 0) &&
     g.qm.reduce((a, v) => a + v, 0) === g.regulationMs &&
     g.qo.reduce((a, v) => a + v, 0) === g.regulationOs;
-  const eligiblePool = requiredVenue ? strictFiltered : unique;
-  const chosen5 = eligiblePool.filter((g) => Number.isInteger(g.ms) && Number.isInteger(g.os) && g.ms > 0 && g.os > 0).slice(0, 5);
-  const h1Chosen5 = eligiblePool.filter(_h1Ok).slice(0, 5);
+  const eligiblePool = unique;
+  const _sameEventComplete = g => _h1Ok(g) && Number.isInteger(g.h2m) && Number.isInteger(g.h2o) &&
+    g.h2m >= 0 && g.h2o >= 0 && g.h1m + g.h2m === g.regulationMs && g.h1o + g.h2o === g.regulationOs &&
+    _qOk(g) && g.h1m === g.qm[0] + g.qm[1] && g.h1o === g.qo[0] + g.qo[1] &&
+    g.h2m === g.qm[2] + g.qm[3] && g.h2o === g.qo[2] + g.qo[3];
+  const chosen5 = eligiblePool.filter(_sameEventComplete).slice(0, 5);
+  const h1Chosen5 = chosen5;
   const chosen = chosen5.slice(0, 5);
-  const h1Chosen = h1Chosen5.slice(0, 5);
-  const qChosen = eligiblePool.filter((g) => _qOk(g) && _h1Ok(g) &&
-    g.h1m === g.qm[0] + g.qm[1] && g.h1o === g.qo[0] + g.qo[1]).slice(0, 5);
-  if (chosen.length < 2) return null;
+  const h1Chosen = chosen5.slice(0, 5);
+  const qChosen = chosen5;
+  if (chosen.length < 1) return null;
   const scored = [];
   const allowed = [];
   const scoredDates = [];
@@ -5130,7 +4782,7 @@ function buildEuroleagueTeamStats(teamCode, allGames, requiredVenue, asOfOverrid
     allowedDates.push(g.date || null);
     eventIds.push(g.id || null);
     const _row = {
-      eventId: String(g.id || ""), date: g.date || null, venue: g.venue || null,
+      eventId: String(g.id || ""), date: g.date || null,
       competitionId: g.competitionId || null, competitionName: g.competitionName || "", seasonId: g.seasonId || null,
       teamId: g.teamId || "", opponentId: g.opponentId || "", completed: g.completed === true, provider: g.provider || "euroleague",
       feedScopeProvider: g.feedScopeProvider || "", feedCompetitionCode: g.feedCompetitionCode || "",
@@ -5151,8 +4803,7 @@ function buildEuroleagueTeamStats(teamCode, allGames, requiredVenue, asOfOverrid
       oppQ1: Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[0] : null,
       oppQ2: Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[1] : null,
       oppQ3: Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[2] : null,
-      oppQ4: Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[3] : null,
-    };
+      oppQ4: Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[3] : null};
     overallGameRows.push(_row);
     paceAuditRows.push(_row.paceAudit || {
       eventId: _row.eventId, date: _row.date, competitionId: _row.competitionId,
@@ -5161,16 +4812,15 @@ function buildEuroleagueTeamStats(teamCode, allGames, requiredVenue, asOfOverrid
       overtime: null, regulationMinutes: 40,
       feedScopeKey: _feedScopeKey, feedCompetitionCode: _feedCompetitionCode,
       feedScopeProvider: _paceProvider, feedSeasonCode: String(g.seasonId || ""), feedScopeVerified: g.feedScopeVerified === true,
-      venue: _row.venue, q1: _row.q1, q2: _row.q2, q3: _row.q3, q4: _row.q4,
+      q1: _row.q1, q2: _row.q2, q3: _row.q3, q4: _row.q4,
       oppQ1: _row.oppQ1, oppQ2: _row.oppQ2, oppQ3: _row.oppQ3, oppQ4: _row.oppQ4,
       team: { fga: null, fta: null, oreb: null, tov: null }, opponent: { fga: null, fta: null, oreb: null, tov: null },
       missingComponents: ["team.fga", "team.fta", "team.oreb", "team.tov", "opponent.fga", "opponent.fta", "opponent.oreb", "opponent.tov"],
       existingCalculatorAccepted: false, status: "provider_boxscore_components_unavailable",
-      reason: String(g.__bbPaceAuditUnavailable || "No verified per-game boxscore totals were available for this historical event."), metrics: null,
-    });
+      reason: String(g.__bbPaceAuditUnavailable || "No verified per-game boxscore totals were available for this historical event."), metrics: null});
   });
-  const h1GameRows = h1Chosen.length >= 5 ? h1Chosen.map((g) => ({
-    eventId: String(g.id || ""), date: g.date || null, venue: g.venue || null, competitionId: g.competitionId || null,
+  const h1GameRows = h1Chosen.length > 0 ? h1Chosen.map((g) => ({
+eventId: String(g.id || ""), date: g.date || null, competitionId: g.competitionId || null,
     competitionName: g.competitionName || "", seasonId: g.seasonId || null,
     teamId: g.teamId || "", opponentId: g.opponentId || "", completed: g.completed === true, provider: g.provider || "",
     feedScopeProvider: g.feedScopeProvider || "", feedCompetitionCode: g.feedCompetitionCode || "",
@@ -5187,8 +4837,7 @@ function buildEuroleagueTeamStats(teamCode, allGames, requiredVenue, asOfOverrid
     oppQ1: Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[0] : null,
     oppQ2: Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[1] : null,
     oppQ3: Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[2] : null,
-    oppQ4: Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[3] : null,
-  })) : [];
+    oppQ4: Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[3] : null})) : [];
   h1GameRows.forEach((g) => {
     h1Scored.push(g.h1); h1Allowed.push(g.oh1);
     h1ScoredDates.push(g.date || null); h1AllowedDates.push(g.date || null);
@@ -5199,7 +4848,7 @@ function buildEuroleagueTeamStats(teamCode, allGames, requiredVenue, asOfOverrid
   const allowedDates5 = chosen5.map((g) => g.date || null);
   const eventIds5 = chosen5.map((g) => g.id || null);
   const overallGameRows5 = chosen5.map((g) => ({
-    eventId:String(g.id || ""), date:g.date || null, venue:g.venue || null,
+    eventId:String(g.id || ""), date:g.date || null,
     competitionId:g.competitionId || null, competitionName:g.competitionName || "", seasonId:g.seasonId || null,
     teamId:g.teamId || "", opponentId:g.opponentId || "", completed:g.completed === true, provider:g.provider || "euroleague",
     feedScopeProvider:g.feedScopeProvider || "", feedCompetitionCode:g.feedCompetitionCode || "",
@@ -5221,13 +4870,23 @@ function buildEuroleagueTeamStats(teamCode, allGames, requiredVenue, asOfOverrid
   const h1Allowed5 = h1Chosen5.map((g) => Math.round(g.h1o));
   const h1ScoredDates5 = h1Chosen5.map((g) => g.date || null);
   const h1AllowedDates5 = h1Chosen5.map((g) => g.date || null);
-  const h1GameRows5 = h1Chosen5.map((g) => ({ eventId:String(g.id || ""), date:g.date || null, venue:g.venue || null,
+  const h1GameRows5 = h1Chosen5.map((g) => ({ eventId:String(g.id || ""), date:g.date || null,
     competitionId:g.competitionId || null, competitionName:g.competitionName || "", seasonId:g.seasonId || null,
     teamId:g.teamId || "", opponentId:g.opponentId || "", completed:g.completed === true, provider:g.provider || "euroleague",
     feedScopeProvider:g.feedScopeProvider || "", feedCompetitionCode:g.feedCompetitionCode || "", feedSeasonCode:g.feedSeasonCode || "",
     feedScopeKey:g.feedScopeKey || "", feedScopeVerified:g.feedScopeVerified === true,
-    myFT:Math.round(g.ms), oppFT:Math.round(g.os), h1:Math.round(g.h1m), oh1:Math.round(g.h1o),
+    myFT:Math.round(g.ms), oppFT:Math.round(g.os), regulationScore:g.regulationVerified ? Math.round(g.regulationMs) : null,
+    opponentRegulationScore:g.regulationVerified ? Math.round(g.regulationOs) : null, regulationScoreVerified:g.regulationVerified === true,
+    overtime:typeof g.overtime === "boolean" ? g.overtime : null, h1:Math.round(g.h1m), oh1:Math.round(g.h1o),
     h2:Number.isInteger(g.h2m) ? g.h2m : null, oh2:Number.isInteger(g.h2o) ? g.h2o : null }));
+  const qGameRows5 = qChosen.map((g) => ({ eventId:String(g.id || ""), date:g.date || null,
+    competitionId:g.competitionId || null, competitionName:g.competitionName || "", seasonId:g.seasonId || null,
+    teamId:g.teamId || "", opponentId:g.opponentId || "", completed:g.completed === true, provider:g.provider || "euroleague",
+    myFT:Math.round(g.ms), oppFT:Math.round(g.os), regulationScore:g.regulationVerified ? Math.round(g.regulationMs) : null,
+    opponentRegulationScore:g.regulationVerified ? Math.round(g.regulationOs) : null, regulationScoreVerified:g.regulationVerified === true,
+    overtime:typeof g.overtime === "boolean" ? g.overtime : null, h1:Math.round(g.h1m), oh1:Math.round(g.h1o), h2:Number.isInteger(g.h2m)?g.h2m:null, oh2:Number.isInteger(g.h2o)?g.h2o:null,
+    q1:Math.round(g.qm[0]), q2:Math.round(g.qm[1]), q3:Math.round(g.qm[2]), q4:Math.round(g.qm[3]),
+    oppQ1:Math.round(g.qo[0]), oppQ2:Math.round(g.qo[1]), oppQ3:Math.round(g.qo[2]), oppQ4:Math.round(g.qo[3]) }));
   qChosen.forEach((g) => { for (let _qi = 0; _qi < 4; _qi++) { qSc[_qi].push(Math.round(g.qm[_qi])); qAl[_qi].push(Math.round(g.qo[_qi])); } qGames++; });
   return {
     scored: scored.slice(0, 5),
@@ -5236,6 +4895,7 @@ function buildEuroleagueTeamStats(teamCode, allGames, requiredVenue, asOfOverrid
     allowed5: allowed.slice(0, 5),
     scored5, allowed5, scoredDates5, allowedDates5, ftScoredDates5:scoredDates5, ftAllowedDates5:allowedDates5,
     eventIds5, overallGameRows5, h1Scored5, h1Allowed5, h1ScoredDates5, h1AllowedDates5, h1GameRows5,
+    h2GameRows5: h1GameRows5, q1GameRows5: qGameRows5, q2GameRows5: qGameRows5, q3GameRows5: qGameRows5, q4GameRows5: qGameRows5,
     h1Scored: h1Scored.slice(0, 5),
     h1Allowed: h1Allowed.slice(0, 5),
     h1GameRows: h1GameRows,
@@ -5254,8 +4914,7 @@ function buildEuroleagueTeamStats(teamCode, allGames, requiredVenue, asOfOverrid
       h1GameRows: h1GameRows,
       h1GameRows5: h1GameRows5,
       completeH1: h1Chosen.length,
-      completeQuarterGames: qGames,
-    },
+      completeQuarterGames: qGames},
     scoredDates: scoredDates.slice(0, 5),
     ftScoredDates: scoredDates.slice(0, 5),
     allowedDates: allowedDates.slice(0, 5),
@@ -5280,11 +4939,7 @@ function buildEuroleagueTeamStats(teamCode, allGames, requiredVenue, asOfOverrid
     threePa: [],
     threePctAllowed: [],
     lastGameDate: unique[0]?.date || null,
-    lastGameCity: unique[0]?.venueCity || null,
-    lastGameState: unique[0]?.venueState || null,
-    venueReliable,
-    sos: null,
-  };
+    sos: null};
 }
 function bbEuroGameSideCode(side) {
   if (!side || typeof side !== "object") return "";
@@ -5308,7 +4963,6 @@ function buildEuroleagueH2H(teamACode, teamBCode, allGames, league) {
     typeof BB_GAME_HISTORY_MIN_TS === "number"
       ? BB_GAME_HISTORY_MIN_TS
       : new Date(2022, 0, 1).getTime();
-  /* Use the source's explicit E/U competition-season feed provenance. Never synthesize event competitionId. */
   let _euFeedIds = [];
   const _euSelectedIds = bbH2HSelectedCompetitionIds(league || "", null, _euFeedIds);
   const games = (allGames || [])
@@ -5316,8 +4970,7 @@ function buildEuroleagueH2H(teamACode, teamBCode, allGames, league) {
     .filter((g) => {
       const codes = new Set([
         bbEuroGameSideCode(g?.home || g?.local),
-        bbEuroGameSideCode(g?.away || g?.road),
-      ]);
+        bbEuroGameSideCode(g?.away || g?.road)]);
       return codes.has(tA) && codes.has(tB);
     })
     .map((g) => {
@@ -5327,16 +4980,16 @@ function buildEuroleagueH2H(teamACode, teamBCode, allGames, league) {
       const homeIsA = hc === tA;
       const sideA = homeIsA ? homeSide : awaySide;
       const sideB = homeIsA ? awaySide : homeSide;
-      const regulationA = bbH2HRegScore(sideA, Number(sideA?.score));
-      const regulationB = bbH2HRegScore(sideB, Number(sideB?.score));
-      /* H2H full-game totals must use the official final scoreboard (OT included).
-         Keep regulation scores separately for 2H/period diagnostics. */
-      const scoreA = Number(sideA?.score);
-      const scoreB = Number(sideB?.score);
+      const regulationA = bbH2HRegScore(sideA, Number(sideA?.score), g.overtime === true);
+      const regulationB = bbH2HRegScore(sideB, Number(sideB?.score), g.overtime === true);
+      const finalA = Number(sideA?.score);
+      const finalB = Number(sideB?.score);
+      const scoreA = regulationA.verified ? regulationA.v : NaN;
+      const scoreB = regulationB.verified ? regulationB.v : NaN;
       const date = g.date || "";
       if (typeof isGameOnOrAfter2022 === "function" ? !isGameOnOrAfter2022(date) : (date && Date.parse(date) < minTs))
         return null;
-      if (!Number.isFinite(scoreA) || !Number.isFinite(scoreB) || scoreA <= 0 || scoreB <= 0)
+      if (!regulationA.verified || !regulationB.verified || !Number.isFinite(scoreA) || !Number.isFinite(scoreB) || scoreA <= 0 || scoreB <= 0)
         return null;
       const _euActualId = bbH2HEventCompetitionId(g);
       const _euFeedScope = bbH2HVerifyIncrowdEuroFeedScope(g, league || "euroleague");
@@ -5360,11 +5013,11 @@ function buildEuroleagueH2H(teamACode, teamBCode, allGames, league) {
         regulationScoreA: Number.isInteger(regulationA.v) ? regulationA.v : null,
         regulationScoreB: Number.isInteger(regulationB.v) ? regulationB.v : null,
         regulationScoreVerified: regulationA.verified === true && regulationB.verified === true,
+        overtime: regulationA.verified && regulationB.verified ? (finalA > regulationA.v || finalB > regulationB.v) : null,
         h1A: (bbQuarterH1(sideA) ?? NaN),  
         h1B: (bbQuarterH1(sideB) ?? NaN),
         qA: bbQuartersOf(sideA), qB: bbQuartersOf(sideB),
-        date,
-      };
+        date};
     })
     .filter(Boolean)
     .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
@@ -5377,9 +5030,6 @@ function _euroNormName(v) {
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "");
 }
-/* Cross-provider alias matching: remove only generic club descriptors, then
-   allow a unique meaningful-token subset match (e.g. "KK Crvena zvezda
-   Belgrade" <-> "Crvena zvezda"). Ambiguous matches are rejected. */
 function bbEuroNameTokens(v) {
   const stop = new Set(["KK", "BC", "BK", "FC", "CB", "BASKETBALL", "CLUB", "TEAM", "THE"]);
   return String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -5390,17 +5040,14 @@ function bbEuroAliasMatch(a, b) {
   if (!aa.length || !bb.length) return false;
   if (aa.length === bb.length && aa.every(x => bb.includes(x))) return true;
   const qualifiers = new Set(["B", "II", "III", "U16", "U17", "U18", "U19", "U20", "U21", "U22", "U23", "W", "WOMEN", "WOMENS", "WOMEN'S", "YOUTH", "RESERVES", "JUNIORS"]);
-  /* Never erase age, gender, reserve or second-team qualifiers during cross-provider matching. */
   const unmatchedA = aa.filter(x => !bb.includes(x)), unmatchedB = bb.filter(x => !aa.includes(x));
   if (unmatchedA.concat(unmatchedB).some(x => qualifiers.has(x))) return false;
   const overlap = aa.filter(x => bb.includes(x) && x.length >= 5);
-  if (overlap.length < 2) return false; // no bare prefix or single-location-token match
+  if (overlap.length < 2) return false;
   const smaller = Math.min(aa.length, bb.length);
   const union = new Set(aa.concat(bb)).size;
   return overlap.length / smaller >= 2/3 && overlap.length / union >= 0.5;
 }
-/* AUDIT NOTE: alias matches must still be unique at team-code resolution;
-   never choose the first fuzzy club when two codes share the same alias. */
 function _euroSideIdentityNodes(side) {
   if (!side || typeof side !== "object") return [];
   const out = [], seen = new Set(), queue = [{ node:side, depth:0 }];
@@ -5457,8 +5104,7 @@ function bbEuroNestedTeamResolverSelfTest() {
   const check = (name, ok) => tests.push({ name, pass: !!ok });
   const nestedGame = {
     home: { score: 88, club: { code: "BAR", name: "Barcelona", abbreviatedName: "FCB" } },
-    away: { score: 82, club: { code: "CZV", name: "Crvena zvezda", abbreviatedName: "CZV", clubPermanentName: "Crvena Zvezda" } },
-  };
+    away: { score: 82, club: { code: "CZV", name: "Crvena zvezda", abbreviatedName: "CZV", clubPermanentName: "Crvena Zvezda" } }};
   const resolved = resolveEuroleagueTeamCode("KK Crvena zvezda Belgrade", [], [nestedGame]);
   check("SportyBet KK Crvena zvezda Belgrade resolves to nested Incrowd CZV code", resolved === "CZV");
   check("Barcelona resolves from nested Incrowd club identity", resolveEuroleagueTeamCode("FC Barcelona", [], [nestedGame]) === "BAR");
@@ -5567,14 +5213,8 @@ async function loadFixturesEuroleague(league, offset, myToken, absoluteDateKey) 
       opt.dataset.awayId = awayId;
       opt.dataset.eventDate = g.date || "";
       opt.dataset.eventTimestamp = "";
-      opt.dataset.venueName = String(g.venue?.name || g.venueName || g.arena?.name || g.arena || "");
-      opt.dataset.venueCity = String(g.venue?.city || g.venueCity || "");
-      opt.dataset.venueState = String(g.venue?.state || g.venueState || "");
-      opt.dataset.venueCountry = String(g.venue?.country || g.venueCountry || "");
       opt.dataset.source = meta.source || "euroleague";
       opt.dataset.teamIdentitySource = "incrowd-euro-club-record";
-      /*  carry the upcoming fixture's own Incrowd feed provenance so the target
-         competition identity can be verified exactly like the history rows (never a synthetic tournament ID). */
       opt.dataset.feedSeasonCode = String(g.__bbSeasonCode || g.seasonCode || "");
       opt.dataset.feedProvider = String(g.__bbSourceProvider || "");
       opt.dataset.feedCompetitionCode = String(g.__bbFeedCompetitionCode || "");
@@ -5586,9 +5226,6 @@ async function loadFixturesEuroleague(league, offset, myToken, absoluteDateKey) 
     sel.innerHTML = '<option value="">Unable to load matches</option>';
   }
 }
-/*  target-side fixture metadata for Incrowd EuroLeague / EuroCup fixtures.
-   The feed-scope fields are attached only when the engine's own verifier (bbH2HVerifyIncrowdEuroFeedScope)
-   accepts them; otherwise no identity is created and the pace series stays closed. */
 function bbEuroBuildTargetFixtureMeta(league, selectedFixture) {
   const ds = (selectedFixture && selectedFixture.dataset) || {};
   const ev = (typeof window !== "undefined" && window.__autoFetchEventMeta) || {};
@@ -5656,8 +5293,7 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
     const { primary, competition } = getEuroleagueSeasonCodes(league);
     const [allGames, clubs] = await Promise.all([
       loadEuroleagueGamesForStats(league),
-      fetchEuroleagueClubs(primary, competition),
-    ]);
+      fetchEuroleagueClubs(primary, competition)]);
     const _seasonReport = (allGames && allGames.__report) || { loaded: {}, failed: {} };
     const _failedSeasons = Object.keys(_seasonReport.failed || {});
     const _seasonWarn = _failedSeasons.length
@@ -5708,36 +5344,14 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
       safeText(name) + " (" + safeText(code) + "): only " + _playedCount(code) + " played game(s) found ❌";
     setStatusHTML('<span class="spinner"></span>Building recent games for last-five form from Incrowd feeds...', "loading");
     const selectedFixture = getSelectedFixtureOption();
-    const _fallbackVenueRole = (side, fallback) => {
-      try { const role = typeof getFixtureSideRole === "function" ? getFixtureSideRole(side) : ""; if (role === "home" || role === "away") return role; } catch (_eVenueRole) {}
-      return fallback;
-    };
-    const teamAVenue =
-      selectedFixture && String(selectedFixture.dataset.homeId || "").toUpperCase() === String(teamAId)
-        ? "home"
-        : selectedFixture && String(selectedFixture.dataset.awayId || "").toUpperCase() === String(teamAId)
-          ? "away"
-          : _fallbackVenueRole("A", "home");
-    const teamBVenue =
-      selectedFixture && String(selectedFixture.dataset.homeId || "").toUpperCase() === String(teamBId)
-        ? "home"
-        : selectedFixture && String(selectedFixture.dataset.awayId || "").toUpperCase() === String(teamBId)
-          ? "away"
-          : _fallbackVenueRole("B", "away");
     const _asOfFixture = selectedFixture?.dataset?.eventDate || "";
     const _fixtureGameId = String(selectedFixture?.dataset?.sourceEventId || ((selectedFixture?.dataset?.source === "incrowd" || selectedFixture?.dataset?.source === "euroleague" || selectedFixture?.dataset?.source === "eurocup") ? selectedFixture?.value || "" : ""));
     const _ledgerCompetitionId = "euroleague:" + String(competition).toUpperCase();
     const _euroBoxscoreAudit = await bbEuroAttachHistoryBoxscores(allGames, [teamAId, teamBId], league, _asOfFixture, _fixtureGameId);
     if (typeof engineDebug === "function") engineDebug("EuroLeague historical boxscore advanced-stat coverage", _euroBoxscoreAudit);
     if (!_stillValid(teamAId, teamBId)) return;
-    const aStats = buildEuroleagueTeamStats(teamAId, allGames, null, _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league);
-    const bStats = buildEuroleagueTeamStats(teamBId, allGames, null, _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league);
-    const aVenueStats = teamAVenue ? buildEuroleagueTeamStats(teamAId, allGames, teamAVenue, _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league) : null;
-    const bVenueStats = teamBVenue ? buildEuroleagueTeamStats(teamBId, allGames, teamBVenue, _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league) : null;
-    const aHomeVenueStats = teamAVenue === "home" ? aVenueStats : buildEuroleagueTeamStats(teamAId, allGames, "home", _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league);
-    const aAwayVenueStats = teamAVenue === "away" ? aVenueStats : buildEuroleagueTeamStats(teamAId, allGames, "away", _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league);
-    const bHomeVenueStats = teamBVenue === "home" ? bVenueStats : buildEuroleagueTeamStats(teamBId, allGames, "home", _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league);
-    const bAwayVenueStats = teamBVenue === "away" ? bVenueStats : buildEuroleagueTeamStats(teamBId, allGames, "away", _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league);
+    const aStats = buildEuroleagueTeamStats(teamAId, allGames, _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league);
+    const bStats = buildEuroleagueTeamStats(teamBId, allGames, _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league);
     if (aStats?.scored?.length) updateLeagueVolCache(league, aStats.scored, aStats.eventIds || null, teamAId);
     if (bStats?.scored?.length) updateLeagueVolCache(league, bStats.scored, bStats.eventIds || null, teamBId);
     if (aStats?.ftScoredDates?.length) stashSeriesDates("A", "ft", aStats.ftScoredDates, "scored");
@@ -5762,11 +5376,10 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
     if (!_stillValid(teamAId, teamBId)) {
       engineDebug("fetchEuroleagueCore: stale/aborted before DOM write — skipping", {
         gen: _fetchGen,
-        current: window.__espnCoreFetchGen,
-      });
+        current: window.__espnCoreFetchGen});
       return;
     }
-    function _fillSide(prefix, stats, venueStats, venue, name) {
+    function _fillSide(prefix, stats, name) {
       if (!(stats?.scored?.length > 0)) {
         messages.push(_noDataMsg(name, prefix === "a" ? teamAId : teamBId));
         return;
@@ -5774,33 +5387,6 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
       document.getElementById(prefix + "FTScored").value = stats.scored.slice(0, 5).join(",");
       if (stats.allowed?.length > 0)
         document.getElementById(prefix + "FTAllowed").value = stats.allowed.slice(0, 5).join(",");
-      if (venueStats?.scored?.length > 0 && document.getElementById(prefix + "FTScoredHome")) {
-        const venueSection = document.getElementById(prefix + "VenueSplitSection");
-        if (venueSection) venueSection.style.display = "block";
-        const showHome = prefix === "a";
-        const showAway = prefix === "b";
-        document.getElementById(prefix + "FTScoredHome").parentElement.style.display = showHome
-          ? "block"
-          : "none";
-        document.getElementById(prefix + "FTAllowedHome").parentElement.style.display = showHome
-          ? "block"
-          : "none";
-        document.getElementById(prefix + "FTScoredAway").parentElement.style.display = showAway
-          ? "block"
-          : "none";
-        document.getElementById(prefix + "FTAllowedAway").parentElement.style.display = showAway
-          ? "block"
-          : "none";
-        if (showHome) {
-          document.getElementById(prefix + "FTScoredHome").value = venueStats.scored.slice(0, 5).join(",");
-          if (venueStats.allowed?.length > 0)
-            document.getElementById(prefix + "FTAllowedHome").value = venueStats.allowed.slice(0, 5).join(",");
-        }   else if (showAway) {
-          document.getElementById(prefix + "FTScoredAway").value = venueStats.scored.slice(0, 5).join(",");
-          if (venueStats.allowed?.length > 0)
-            document.getElementById(prefix + "FTAllowedAway").value = venueStats.allowed.slice(0, 5).join(",");
-        }
-      }
       if (stats.h1Scored?.length > 0)
         document.getElementById(prefix + "1HScored").value = stats.h1Scored.slice(0, 5).join(",");
       if (stats.h1Allowed?.length > 0)
@@ -5809,18 +5395,16 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
       if (tag) tag.style.display = stats.scored.length >= 5 ? "inline" : "none";
       messages.push(safeText(name) + ": " + stats.scored.length + " games ✅");
     }
-    _fillSide("a", aStats, aVenueStats, teamAVenue, teamAName);
-    _fillSide("b", bStats, bVenueStats, teamBVenue, teamBName);
-    fillVenueMarketInputs("a", aVenueStats, teamAVenue);
-    fillVenueMarketInputs("b", bVenueStats, teamBVenue);
+    _fillSide("a", aStats, teamAName);
+    _fillSide("b", bStats, teamBName);
+
+
     g_fetchMeta.A = {
-      ft: { source: _euroMeta.source || "euroleague", venueReliable: !!aVenueStats?.venueReliable },
-      h1: { source: _euroMeta.source || "euroleague", venueReliable: !!aVenueStats?.venueReliable },
-    };
+      ft: { source: _euroMeta.source || "euroleague"},
+      h1: { source: _euroMeta.source || "euroleague"}};
     g_fetchMeta.B = {
-      ft: { source: _euroMeta.source || "euroleague", venueReliable: !!bVenueStats?.venueReliable },
-      h1: { source: _euroMeta.source || "euroleague", venueReliable: !!bVenueStats?.venueReliable },
-    };
+      ft: { source: _euroMeta.source || "euroleague"},
+      h1: { source: _euroMeta.source || "euroleague"}};
     setStatusHTML('<span class="spinner"></span>Scanning ' + _euroLabel + " H2H...", "loading");
     try { window.__bbAutoH2H = null; } catch (_rstH2) {}  
     let h2hGames = [];
@@ -5841,14 +5425,6 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
     AppState.injuries.A = Object.assign(defaultInjuryMeta(), { emptyFeed: true, fetchFailed: true, highUncertainty: true });
     AppState.injuries.B = Object.assign(defaultInjuryMeta(), { emptyFeed: true, fetchFailed: true, highUncertainty: true });
     window.__bbInjuryFeedEmptyWarning = true;
-    const _fixtureNeutralSite = !!(
-      selectedFixture?.neutralSite === true ||
-      selectedFixture?.venue?.neutral === true ||
-      selectedFixture?.comp?.neutralSite === true ||
-      selectedFixture?.competition?.neutralSite === true ||
-      String(selectedFixture?.dataset?.neutralSite || "").toLowerCase() === "true" ||
-      String(selectedFixture?.dataset?.neutral || "").toLowerCase() === "true"
-    );
     AppState.context.data = {
       league,
       fixtureMeta: bbEuroBuildTargetFixtureMeta(league, selectedFixture),
@@ -5874,38 +5450,20 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
               h2Scored5: aStats.h2Scored5 || aStats.h2Scored || [],
               h2Allowed5: aStats.h2Allowed5 || aStats.h2Allowed || [],
               h2ScoredDates5: aStats.h2ScoredDates || [],
-              h2AllowedDates5: aStats.h2AllowedDates || [],
-            }
+              h2AllowedDates5: aStats.h2AllowedDates || []}
           : null,
         roster: [],
-        venue: aVenueStats
-          ? {
-              ...aVenueStats,
-              ftScored5: aVenueStats.scored5 || [],
-              ftAllowed5: aVenueStats.allowed5 || [],
-              ftScoredDates5: (aVenueStats.scoredDates || aVenueStats.ftScoredDates || []).slice(0, 5),
-              ftAllowedDates5: (aVenueStats.allowedDates || aVenueStats.ftAllowedDates || []).slice(0, 5),
-              ftScored5: aVenueStats.scored5 || aVenueStats.scored || [], ftAllowed5: aVenueStats.allowed5 || aVenueStats.allowed || [],
-              ftScoredDates5: aVenueStats.scoredDates5 || aVenueStats.scoredDates || [], ftAllowedDates5: aVenueStats.allowedDates5 || aVenueStats.allowedDates || [],
-              h1Scored5: aVenueStats.h1Scored5 || aVenueStats.h1Scored || [], h1Allowed5: aVenueStats.h1Allowed5 || aVenueStats.h1Allowed || [],
-              h1ScoredDates5: aVenueStats.h1ScoredDates5 || aVenueStats.h1ScoredDates || [], h1AllowedDates5: aVenueStats.h1AllowedDates5 || aVenueStats.h1AllowedDates || [],
-              venueDataAvailable: !!aVenueStats,
-            }
-          : null,
         ortg5: [],
         drtg5: [],
         pace5: [],
         lastGameDate: aStats?.lastGameDate || "",
-        lastGameCity: aStats?.lastGameCity || null,
-        lastGameState: aStats?.lastGameState || null,
         restDays: (() => {
           const lastMs = Date.parse(aStats?.lastGameDate || "");
           const eventMs = Date.parse(String(selectedFixture?.dataset?.eventDate || ""));
           if (!bbStrictFinite(lastMs) || !bbStrictFinite(eventMs)) return null;
           const rawDays = Math.max(0, Math.round((eventMs - lastMs) / 86400000) - 1);
           return rawDays <= 14 ? rawDays : null;
-        })(),
-      },
+        })()},
       B: {
         inputIntegrity: bStats?.inputIntegrity || null,
         overall: bStats
@@ -5927,43 +5485,21 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
               h2Scored5: bStats.h2Scored5 || bStats.h2Scored || [],
               h2Allowed5: bStats.h2Allowed5 || bStats.h2Allowed || [],
               h2ScoredDates5: bStats.h2ScoredDates || [],
-              h2AllowedDates5: bStats.h2AllowedDates || [],
-            }
+              h2AllowedDates5: bStats.h2AllowedDates || []}
           : null,
         roster: [],
-        venue: bVenueStats
-          ? {
-              ...bVenueStats,
-              ftScored5: bVenueStats.scored5 || [],
-              ftAllowed5: bVenueStats.allowed5 || [],
-              ftScoredDates5: (bVenueStats.scoredDates || bVenueStats.ftScoredDates || []).slice(0, 5),
-              ftAllowedDates5: (bVenueStats.allowedDates || bVenueStats.ftAllowedDates || []).slice(0, 5),
-              ftScored5: bVenueStats.scored5 || bVenueStats.scored || [], ftAllowed5: bVenueStats.allowed5 || bVenueStats.allowed || [],
-              ftScoredDates5: bVenueStats.scoredDates5 || bVenueStats.scoredDates || [], ftAllowedDates5: bVenueStats.allowedDates5 || bVenueStats.allowedDates || [],
-              h1Scored5: bVenueStats.h1Scored5 || bVenueStats.h1Scored || [], h1Allowed5: bVenueStats.h1Allowed5 || bVenueStats.h1Allowed || [],
-              h1ScoredDates5: bVenueStats.h1ScoredDates5 || bVenueStats.h1ScoredDates || [], h1AllowedDates5: bVenueStats.h1AllowedDates5 || bVenueStats.h1AllowedDates || [],
-              venueDataAvailable: !!bVenueStats,
-            }
-          : null,
         ortg5: [],
         drtg5: [],
         pace5: [],
         lastGameDate: bStats?.lastGameDate || "",
-        lastGameCity: bStats?.lastGameCity || null,
-        lastGameState: bStats?.lastGameState || null,
         restDays: (() => {
           const lastMs = Date.parse(bStats?.lastGameDate || "");
           const eventMs = Date.parse(String(selectedFixture?.dataset?.eventDate || ""));
           if (!bbStrictFinite(lastMs) || !bbStrictFinite(eventMs)) return null;
           const rawDays = Math.max(0, Math.round((eventMs - lastMs) / 86400000) - 1);
           return rawDays <= 14 ? rawDays : null;
-        })(),
-      },
-      h2hGames: Array.isArray(h2hGames) ? h2hGames.slice(0, 5) : [],
-    };
-    /* Bind the verified target fixture and per-side source IDs explicitly for P3.
-       The feed identity is a selected-scope key only; no synthetic ID is written
-       into any historical event's competitionId field. */
+        })()},
+      h2hGames: Array.isArray(h2hGames) ? h2hGames.slice(0, 5) : []};
     try {
       const _euroTargetMeta = AppState.context.data.fixtureMeta || {};
       const _euroTargetIdentity = bbPaceAuditCompetitionIdentity(_euroTargetMeta, league);
@@ -5978,8 +5514,7 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
           status: _euroTargetVerified ? "VERIFIED_SOURCE_COMPETITION" : "COMPETITION_ID_UNAVAILABLE",
           competitionId: _euroTargetVerified ? _euroTargetIdentity : null,
           feedScopeVerified: _euroTargetVerified,
-          source: "incrowd-euro",
-        };
+          source: "incrowd-euro"};
         sideData.p3HistoryIdentityStatus = _euroTargetVerified ? "VERIFIED_SOURCE_COMPETITION" : "COMPETITION_ID_UNAVAILABLE";
         sideData.dataSource = "euroleague";
         sideData.dataSourceByMarket = Object.assign({}, sideData.dataSourceByMarket || {}, { ft:"euroleague", h1:"euroleague" });
@@ -5989,33 +5524,6 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
     } catch (_euroP3Bind) {
       try { engineDebug("EuroLeague P3 target identity binding failed", String(_euroP3Bind && _euroP3Bind.message || _euroP3Bind)); } catch (_euroP3Log) {}
     }
-    if (_fixtureNeutralSite) {
-      if (AppState.context.data.A) AppState.context.data.A.venue = null;
-      if (AppState.context.data.B) AppState.context.data.B.venue = null;
-    }
-    try {
-      window.__bbFixtureNeutral = !!_fixtureNeutralSite;
-      if (_fixtureNeutralSite) { bbVenueSkipNotice("A", "Neutral site – venue splits skipped"); bbVenueSkipNotice("B", "Neutral site – venue splits skipped"); }
-    } catch (_vsnE) {}
-    const _p3EuroVenuePack = (v) => v ? {
-      ftScored5: (v.scored5 || v.scored || []).slice(0, 5), ftAllowed5: (v.allowed5 || v.allowed || []).slice(0, 5),
-      h1Scored5: (v.h1Scored5 || v.h1Scored || []).slice(0, 5), h1Allowed5: (v.h1Allowed5 || v.h1Allowed || []).slice(0, 5),
-      eventIds5: (v.eventIds5 || v.eventIds || []).slice(0, 5), gameRows5: (v.overallGameRows5 || v.overallGameRows || []).slice(0, 5),
-      completeOverall5: Math.min(5, (v.scored5 || v.scored || []).length)
-    } : null;
-    AppState.context.data.A.venue = Object.assign({}, AppState.context.data.A.venue || {}, { homeHistory5: _p3EuroVenuePack(aHomeVenueStats), awayHistory5: _p3EuroVenuePack(aAwayVenueStats) });
-    AppState.context.data.B.venue = Object.assign({}, AppState.context.data.B.venue || {}, { homeHistory5: _p3EuroVenuePack(bHomeVenueStats), awayHistory5: _p3EuroVenuePack(bAwayVenueStats) });
-    if (typeof updateCardExtraLabels === "function") updateCardExtraLabels();
-    if (typeof applyAvailabilityLayer === "function") applyAvailabilityLayer();
-    if (typeof renderQualityPaceCard === "function") renderQualityPaceCard();
-    const fetchAuditIssues = buildFetchAuditIssues({
-      league,
-      teamAName,
-      teamBName,
-      aStats,
-      bStats,
-      h2hGames,
-    });
     if (_seasonWarn) fetchAuditIssues.push(_seasonWarn);
     setFetchAuditIssues(fetchAuditIssues);
     const aGameCount = Math.min(aStats?.scored?.length || 0, aStats?.allowed?.length || 0);
@@ -6037,7 +5545,7 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
       compactFetchStatus ? '<div style="font-weight:bold;">' + compactFetchStatus + "</div>" : "",
       statusClass,
     );
-    try { bbQxSetDirect("A", teamAId, aStats, aVenueStats, teamAVenue); bbQxSetDirect("B", teamBId, bStats, bVenueStats, teamBVenue); } catch (_qd) {}  
+    try { bbQxSetDirect("A", teamAId, aStats); bbQxSetDirect("B", teamBId, bStats); } catch (_qd) {}  
     try { if (typeof bbQxFillQuarterInputs === "function") bbQxFillQuarterInputs(); } catch (_qfe) {}
     const _last5Issues = applyLast5SeriesAlert();
     if (_last5Issues.length) {
@@ -6057,54 +5565,8 @@ const KBL_API_HEADERS = {
   Channel: "WEB",
   TeamCode: "XX",
   lang: "ko",
-  "X-Requested-With": "XMLHttpRequest",
-};
+  "X-Requested-With": "XMLHttpRequest"};
 const _kblCache = new Map();
-// BB-SECTION-0017-E END | NAME=EUROLEAGUE AND INCROWD FIXTURES LIVE DATA AND ADVANCED BOXSCORES
-// BB-SECTION-0017-F START | NAME=KBL FIXTURES MATCH DETAILS TEAM HISTORY AND H2H
-/* BB-FUNCTION-INVENTORY START | OWNER=BB-SECTION-0017-F | COUNT=41 */
-/* F1840 | kblTruthy | BB-SECTION-0017-F | lines 045026-045028 | function declaration | role=utility | inputs=(v) | output=1 value return(s); 1 return statement(s) | called=YES, 11 static name-based call reference(s) | dependencies=none statically matched */
-/* F1841 | kblYmd | BB-SECTION-0017-F | lines 045029-045036 | function declaration | role=utility | inputs=(d) | output=2 value return(s); 2 return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=none statically matched */
-/* F1842 | kblGameToIso | BB-SECTION-0017-F | lines 045037-045054 | function declaration | role=utility | inputs=(g) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1843 | kblGameIsPlayed | BB-SECTION-0017-F | lines 045055-045058 | function declaration | role=utility | inputs=(g) | output=1 value return(s); 1 return statement(s) | called=YES, 10 static name-based call reference(s) | dependencies=kblTruthy */
-/* F1844 | kblGameIsLive | BB-SECTION-0017-F | lines 045059-045061 | function declaration | role=utility | inputs=(g) | output=1 value return(s); 1 return statement(s) | called=YES, 5 static name-based call reference(s) | dependencies=kblTruthy */
-/* F1845 | kblGameIsUpcoming | BB-SECTION-0017-F | lines 045062-045064 | function declaration | role=utility | inputs=(g) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=kblTruthy */
-/* F1846 | kblTeamDisplayName | BB-SECTION-0017-F | lines 045065-045085 | function declaration | role=renderer | inputs=(g, side, teamMap) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=get */
-/* F1847 | kblNormalizeGame | BB-SECTION-0017-F | lines 045086-045122 | function declaration | role=utility | inputs=(raw, teamMap) | output=3 value return(s); 3 return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=kblGameToIso, kblTeamDisplayName, kblGameIsPlayed, kblGameIsLive, kblTruthy */
-/* F1848 | kblApplyDetailScoreStatus | BB-SECTION-0017-F | lines 045123-045152 | function declaration | role=fetcher | inputs=(norm, detail) | output=2 value return(s); 2 return statement(s) | called=YES, 5 static name-based call reference(s) | dependencies=total, sideQs, values, kblTruthy */
-/* F1849 | total | BB-SECTION-0017-F | lines 045158-045161 | arrow function | role=calculation | inputs=(side) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1850 | sideQs | BB-SECTION-0017-F | lines 045164-045169 | arrow function | role=utility | inputs=(trSide) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1851 | kblGameToEspnCompetition | BB-SECTION-0017-F | lines 045153-045206 | function declaration | role=utility | inputs=(g) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=kblGameIsPlayed, kblGameIsLive, euroleagueQuartersToLinescores */
-/* F1852 | kblProxyGet | BB-SECTION-0017-F | lines 045207-045212 | function declaration | role=utility; async | inputs=(pathAndQuery, timeoutMs) | output=1 value return(s); 1 return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=proxyFetch */
-/* F1853 | fetchKblTeams | BB-SECTION-0017-F | lines 045213-045244 | function declaration | role=fetcher; async | inputs=(none) | output=3 value return(s); 3 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=get, now, kblProxyGet, set, logDebug */
-/* F1854 | fetchKblTeamMap | BB-SECTION-0017-F | lines 045245-045252 | function declaration | role=fetcher; async | inputs=(none) | output=1 value return(s); 1 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=fetchKblTeams */
-/* F1855 | fetchKblMatchList | BB-SECTION-0017-F | lines 045253-045278 | function declaration | role=fetcher; async | inputs=(fromDate, toDate, tcodeList, opts) | output=2 value return(s); 2 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=bbStrictFinite, get, now, kblProxyGet, set */
-/* F1856 | fetchKblTodayList | BB-SECTION-0017-F | lines 045279-045291 | function declaration | role=fetcher; async | inputs=(opts) | output=2 value return(s); 2 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=bbStrictFinite, get, now, kblProxyGet, set */
-/* F1857 | fetchKblMatchDetail | BB-SECTION-0017-F | lines 045292-045320 | function declaration | role=fetcher; async | inputs=(gmkey, opts) | output=4 value return(s); 4 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=bbStrictFinite, get, now, kblProxyGet, kblTruthy, logDebug, set */
-/* F1858 | fetchKblTeamRecord | BB-SECTION-0017-F | lines 045321-045330 | function declaration | role=fetcher; async | inputs=(gmkey) | output=3 value return(s); 3 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=kblProxyGet, logDebug */
-/* F1859 | kblIsDomesticRegular | BB-SECTION-0017-F | lines 045331-045336 | function declaration | role=utility | inputs=(g) | output=3 value return(s); 3 return statement(s) | called=YES, 5 static name-based call reference(s) | dependencies=none statically matched */
-/* F1860 | loadKblGamesForStats | BB-SECTION-0017-F | lines 045337-045365 | function declaration | role=calculation; async | inputs=(none) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=fetchKblTeamMap, fetchKblMatchList, kblYmd */
-/* F1861 | enrichKblGamesWithDetails | BB-SECTION-0017-F | lines 045366-045385 | function declaration | role=fetcher; async | inputs=(games, limit) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=all, push */
-/* F1862 | buildKblTeamStats | BB-SECTION-0017-F | lines 045386-045588 | function declaration | role=calculation | inputs=(teamCode, allGames, requiredVenue) | output=3 value return(s); 3 return statement(s) | called=YES, 16 static name-based call reference(s) | dependencies=values, resolvePredictionAsOf, getCurrentFixtureMeta, filterEventsAsOf, getLeagueRegulationPeriods */
-/* F1863 | _h1Ok | BB-SECTION-0017-F | lines 045488-045489 | arrow function | role=utility | inputs=(g) | output=implicit expression value | called=YES, 6 static name-based call reference(s) | dependencies=none statically matched */
-/* F1864 | _qOk | BB-SECTION-0017-F | lines 045493-045496 | arrow function | role=utility | inputs=(g) | output=implicit expression value | called=YES, 18 static name-based call reference(s) | dependencies=none statically matched */
-/* F1865 | buildKblH2H | BB-SECTION-0017-F | lines 045589-045643 | function declaration | role=utility | inputs=(teamACode, teamBCode, allGames, league) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbH2HSelectedCompetitionIds, bbH2HAttachSelectedIds */
-/* F1866 | resolveKblTeamCode | BB-SECTION-0017-F | lines 045644-045666 | function declaration | role=utility | inputs=(nameOrCode, clubs, allGames) | output=5 value return(s); 5 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1867 | add | BB-SECTION-0017-F | lines 058128-058128 | arrow function | role=utility | inputs=(code, names) | output=no value returned; 1 bare return statement(s) | called=YES, 258 static name-based call reference(s) | dependencies=set */
-/* F1868 | findKblGameByEventId | BB-SECTION-0017-F | lines 045667-045714 | function declaration | role=event handler; async | inputs=(eventId, opts) | output=5 value return(s); 5 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=bbStrictFinite, fetchKblTodayList, fetchKblTeamMap, find, kblNormalizeGame, kblGameIsLive, kblGameIsPlayed, plus 4 more */
-/* F1869 | fetchKblCompetitionForEvent | BB-SECTION-0017-F | lines 045715-045718 | function declaration | role=event handler; async | inputs=(league, eventId) | output=1 value return(s); 1 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=findKblGameByEventId, kblGameToEspnCompetition */
-/* F1870 | pollKblLiveForLeague | BB-SECTION-0017-F | lines 045719-045799 | function declaration | role=utility; async | inputs=(league, eventIds, signal) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=fetchKblTodayList, fetchKblTeamMap, get, kblNormalizeGame, findKblGameByEventId, kblGameIsLive, kblGameIsPlayed, plus 9 more */
-/* F1871 | loadFixturesKbl | BB-SECTION-0017-F | lines 045800-045888 | function declaration | role=fetcher; async | inputs=(league, offset, myToken, absoluteDateKey) | output=no value returned; 5 bare return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=getLocalDateKey, fetchKblTeamMap, fetchKblTodayList, fetchKblMatchList, kblYmd, logDebug */
-/* F1872 | fetchKblCore | BB-SECTION-0017-F | lines 045889-046179 | function declaration | role=fetcher; async | inputs=(league, teamAName, teamBName) | output=no value returned; 3 bare return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=setStatusHTML, all, loadKblGamesForStats, fetchKblTeams, bbQxIngestRows, resolveKblTeamCode, enrichKblGamesWithDetails, plus 35 more */
-/* F1873 | _stillValid | BB-SECTION-0017-F | lines 045924-045944 | function expression | role=utility | inputs=(idA, idB) | output=8 value return(s); 8 return statement(s) | called=YES, 9 static name-based call reference(s) | dependencies=none statically matched */
-/* F1874 | _fallbackVenueRole | BB-SECTION-0017-F | lines 045986-045989 | arrow function | role=utility | inputs=(side, fallback) | output=2 value return(s); 2 return statement(s) | called=YES, 8 static name-based call reference(s) | dependencies=getFixtureSideRole */
-/* F1875 | _fillSide | BB-SECTION-0017-F | lines 046004-046046 | function declaration | role=utility | inputs=(prefix, stats, venueStats, venue, name) | output=no value returned; 1 bare return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=push, safeText, join */
-/* F1876 | isTeamA | BB-SECTION-0017-F | lines 046098-046098 | object function property | role=utility | inputs=(id) | output=implicit expression value | called=YES, 7 static name-based call reference(s) | dependencies=none statically matched */
-/* F1877 | isStillValid | BB-SECTION-0017-F | lines 046099-046099 | object function property | role=utility | inputs=(none) | output=implicit expression value | called=YES, 1 static name-based call reference(s) | dependencies=_stillValid */
-/* F1878 | _kblRest | BB-SECTION-0017-F | lines 046107-046113 | arrow function | role=utility | inputs=(st) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=parse, bbStrictFinite */
-/* F1879 | _kblVenuePack | BB-SECTION-0017-F | lines 046114-046117 | arrow function | role=utility | inputs=(vst) | output=implicit expression value | called=YES, 8 static name-based call reference(s) | dependencies=none statically matched */
-/* F1880 | _kblSide | BB-SECTION-0017-F | lines 046118-046142 | arrow function | role=utility | inputs=(st, vst, homeVst, awayVst) | output=implicit expression value | called=YES, 4 static name-based call reference(s) | dependencies=_kblVenuePack, _kblRest */
-/* BB-FUNCTION-INVENTORY END | OWNER=BB-SECTION-0017-F */
 function kblTruthy(v) {
   return v === 1 || v === true || v === "1";
 }
@@ -6189,18 +5651,12 @@ function kblNormalizeGame(raw, teamMap) {
     home: {
       code: homeCode,
       name: homeName,
-      score: Number.isFinite(hs) ? hs : null,
-    },
+      score: Number.isFinite(hs) ? hs : null},
     away: {
       code: awayCode,
       name: awayName,
-      score: Number.isFinite(as) ? as : null,
-    },
-    venue: {
-      name: raw.stadiumnameEn || raw.stadiumnameF || raw.stadiumname || "",
-    },
-    _raw: raw,
-  };
+      score: Number.isFinite(as) ? as : null},
+    _raw: raw};
 }
 function kblApplyDetailScoreStatus(norm, detail) {
   if (!norm || !detail) return norm;
@@ -6257,9 +5713,7 @@ function kblGameToEspnCompetition(g) {
         state: played ? "post" : live ? "in" : "pre",
         name: played ? "STATUS_FINAL" : live ? "STATUS_IN_PROGRESS" : "STATUS_SCHEDULED",
         description: played ? "Final" : live ? "In Progress" : "Scheduled",
-        shortDetail: played ? "FINAL" : live ? clock : "Sched",
-      },
-    },
+        shortDetail: played ? "FINAL" : live ? clock : "Sched"}},
     competitors: [
       {
         homeAway: "home",
@@ -6268,10 +5722,8 @@ function kblGameToEspnCompetition(g) {
         team: {
           id: String(home.code || ""),
           displayName: home.name || "Home",
-          shortDisplayName: home.name || "",
-        },
-        linescores: homeLs,
-      },
+          shortDisplayName: home.name || ""},
+        linescores: homeLs},
       {
         homeAway: "away",
         id: String(away.code || ""),
@@ -6279,12 +5731,8 @@ function kblGameToEspnCompetition(g) {
         team: {
           id: String(away.code || ""),
           displayName: away.name || "Away",
-          shortDisplayName: away.name || "",
-        },
-        linescores: awayLs,
-      },
-    ],
-  };
+          shortDisplayName: away.name || ""},
+        linescores: awayLs}]};
 }
 async function kblProxyGet(pathAndQuery, timeoutMs) {
   const url =
@@ -6313,8 +5761,7 @@ async function fetchKblTeams() {
           nameEn: String(t.teamNameEn || "").trim(),
           nameFullEn: String(t.teamNameFullEn || "").trim(),
           nameFull: nameKo,
-          nameKo: String(t.teamName || "").trim(),
-        };
+          nameKo: String(t.teamName || "").trim()};
       })
       .filter(Boolean);
     _kblCache.set(cacheKey, { ts: Date.now(), teams });
@@ -6420,22 +5867,18 @@ async function loadKblGamesForStats() {
   const teamMap = await fetchKblTeamMap();
   const now = new Date();
   const from = new Date(now.getTime());
-  // Search three KBL season-years so short or split venue samples can reach the hidden five-game target.
   from.setFullYear(from.getFullYear() - 3);
   const to = new Date(now.getTime());
   to.setDate(to.getDate() + 7);
   const rows = await fetchKblMatchList(kblYmd(from), kblYmd(to), "all", {
     seasonGrade: 1,
-    maxAgeMs: 15 * 60 * 1000,
-  });
+    maxAgeMs: 15 * 60 * 1000});
   const seen = new Set();
   const out = [];
   (rows || []).forEach((raw) => {
     if (!kblIsDomesticRegular(raw)) return;
     const n = kblNormalizeGame(raw, teamMap);
     if (!n || !n.id || seen.has(n.id)) return;
-    /* This list comes from the official KBL match-list endpoint and has already
-       passed kblIsDomesticRegular; persist that provenance separately from event IDs. */
     n.feedScopeVerified = true;
     n.feedScopeProvider = "kbl-official-domestic-regular";
     n.feedScopeKey = "kbl:domestic-regular";
@@ -6465,7 +5908,7 @@ async function enrichKblGamesWithDetails(games, limit) {
   const byId = new Map(results.map((g) => [String(g.id), g]));
   return (games || []).map((g) => byId.get(String(g.id)) || g);
 }
-function buildKblTeamStats(teamCode, allGames, requiredVenue) {
+function buildKblTeamStats(teamCode, allGames) {
   const tCode = String(teamCode || "");
   if (!tCode) return null;
   let _regUnverifiedCount = 0;
@@ -6485,9 +5928,11 @@ function buildKblTeamStats(teamCode, allGames, requiredVenue) {
       const isHome = hc === tCode;
       const me = isHome ? g.home : g.away;
       const opp = isHome ? g.away : g.home;
-      const _msC = bbRegCore(me, me?.score), _osC = bbRegCore(opp, opp?.score);
-      const ms = Number(me?.score), os = Number(opp?.score);
+      const finalMs = Number(me?.score), finalOs = Number(opp?.score);
+      const _eventOT = g.overtime === true || (g.__bbPaceAuditByClub && g.__bbPaceAuditByClub[tCode] && g.__bbPaceAuditByClub[tCode].overtimeVerified === true && g.__bbPaceAuditByClub[tCode].overtime === true);
+      const _msC = bbRegCore(me, me?.score, _eventOT), _osC = bbRegCore(opp, opp?.score, _eventOT);
       const regulationVerified = _msC.ok === true && _osC.ok === true && Number.isInteger(_msC.v) && Number.isInteger(_osC.v);
+      const ms = regulationVerified ? _msC.v : NaN, os = regulationVerified ? _osC.v : NaN;
       const regulationMs = regulationVerified ? _msC.v : null;
       const regulationOs = regulationVerified ? _osC.v : null;
       const h1m = regulationVerified ? bbQuarterH1(me) : null;
@@ -6499,7 +5944,6 @@ function buildKblTeamStats(teamCode, allGames, requiredVenue) {
       return {
         id: String(g.id || g.gmkey || ""),
         date: g.date || g.gameDate || "",
-        venue: isHome ? "home" : "away",
         teamId: tCode,
         opponentId: String(opp?.code || ""),
         completed: true,
@@ -6512,17 +5956,13 @@ function buildKblTeamStats(teamCode, allGames, requiredVenue) {
         feedScopeProvider: isKblScope ? "kbl-official-domestic-regular" : "",
         feedScopeKey: isKblScope ? "kbl:domestic-regular" : "",
         ms, os, regulationMs, regulationOs, regulationVerified,
-        overtime: regulationVerified ? (ms > regulationMs || os > regulationOs) : null,
+        overtime: regulationVerified ? (finalMs > regulationMs || finalOs > regulationOs) : null,
         regUnverified: !regulationVerified,
         h1m, h1o, h2m, h2o,
         qm: bbQxQ4(me),
-        qo: bbQxQ4(opp),
-        venueName: g?.venue?.name || null,
-        venueCity: null,
-        venueState: null,
-      };
+        qo: bbQxQ4(opp)};
     })
-    .filter((g) => { if (g.regUnverified) _regUnverifiedCount++; return Number.isInteger(g.ms) && Number.isInteger(g.os) && g.ms > 0 && g.os > 0 && g.ms <= 250 && g.os <= 250; })
+    .filter((g) => { if (g.regUnverified) _regUnverifiedCount++; return g.regulationVerified === true && Number.isInteger(g.ms) && Number.isInteger(g.os) && g.ms > 0 && g.os > 0 && g.ms <= 250 && g.os <= 250; })
     .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
   let unique = played;
   try {
@@ -6536,8 +5976,7 @@ function buildKblTeamStats(teamCode, allGames, requiredVenue) {
       unique = filterEventsAsOf(unique, _asOf);
     }
   } catch (_eAsOf) {}
-  const strictFiltered = requiredVenue ? unique.filter((g) => g.venue === requiredVenue) : unique;
-  const venueReliable = strictFiltered.filter(g => g.neutral !== true).length >= 5;
+  const strictFiltered = unique;
   const _h1Ok = (g) => g.regulationVerified === true && Number.isInteger(g.h1m) && Number.isInteger(g.h1o) &&
     g.h1m > 0 && g.h1o > 0 && g.h1m <= g.regulationMs && g.h1o <= g.regulationOs;
   const _activeLeagueKey = String(document.getElementById("leagueSelect")?.value || "");
@@ -6547,14 +5986,17 @@ function buildKblTeamStats(teamCode, allGames, requiredVenue) {
     Array.isArray(g.qm) && g.qm.length === 4 && Array.isArray(g.qo) && g.qo.length === 4 &&
     g.qm.every((v) => Number.isInteger(v) && v >= 0) && g.qo.every((v) => Number.isInteger(v) && v >= 0) &&
     g.qm.reduce((a, v) => a + v, 0) === g.regulationMs && g.qo.reduce((a, v) => a + v, 0) === g.regulationOs;
-  const eligiblePool = requiredVenue ? strictFiltered : unique;
-  const chosen5 = eligiblePool.filter((g) => Number.isInteger(g.ms) && Number.isInteger(g.os) && g.ms > 0 && g.os > 0).slice(0, 5);
-  const h1Chosen5 = eligiblePool.filter(_h1Ok).slice(0, 5);
+  const eligiblePool = unique;
+  const _sameEventComplete = g => _h1Ok(g) && Number.isInteger(g.h2m) && Number.isInteger(g.h2o) &&
+    g.h2m >= 0 && g.h2o >= 0 && g.h1m + g.h2m === g.regulationMs && g.h1o + g.h2o === g.regulationOs &&
+    (!_needsFourQuarters || (_qOk(g) && g.h1m === g.qm[0] + g.qm[1] && g.h1o === g.qo[0] + g.qo[1] &&
+      g.h2m === g.qm[2] + g.qm[3] && g.h2o === g.qo[2] + g.qo[3]));
+  const chosen5 = eligiblePool.filter(_sameEventComplete).slice(0, 5);
+  const h1Chosen5 = chosen5;
   const chosen = chosen5.slice(0, 5);
-  const h1Chosen = h1Chosen5.slice(0, 5);
-  const qChosen = _needsFourQuarters ? eligiblePool.filter((g) => _qOk(g) && _h1Ok(g) &&
-    g.h1m === g.qm[0] + g.qm[1] && g.h1o === g.qo[0] + g.qo[1]).slice(0, 5) : [];
-  if (chosen.length < 2) return null;
+  const h1Chosen = chosen5.slice(0, 5);
+  const qChosen = _needsFourQuarters ? chosen5 : [];
+  if (chosen.length < 1) return null;
   const scored = [];
   const allowed = [];
   const scoredDates = [];
@@ -6577,37 +6019,35 @@ function buildKblTeamStats(teamCode, allGames, requiredVenue) {
       eventId: String(g.id || ""), date: g.date || null,
       competitionId: g.competitionId || null, competitionName: g.competitionName || "", seasonId: g.seasonId || null,
       seasonCategory: g.seasonCategory || "", feedScopeProvider: g.feedScopeProvider || "", feedScopeKey: g.feedScopeKey || "", feedScopeVerified: g.feedScopeVerified === true,
-      teamId: g.teamId || "", opponentId: g.opponentId || "", completed: g.completed === true, provider: g.provider || "",
-      myFT: Math.round(g.ms), oppFT: Math.round(g.os), regulationScore: g.regulationVerified ? Math.round(g.regulationMs) : null, opponentRegulationScore: g.regulationVerified ? Math.round(g.regulationOs) : null, regulationScoreVerified: g.regulationVerified === true, overtime: typeof g.overtime === "boolean" ? g.overtime : null, venue: g.venue || null,
+      teamId: g.teamId || tCode, opponentId: g.opponentId || "", completed: g.completed === true, provider: g.provider || "kbl",
+      myFT: Math.round(g.ms), oppFT: Math.round(g.os), regulationScore: g.regulationVerified ? Math.round(g.regulationMs) : null, opponentRegulationScore: g.regulationVerified ? Math.round(g.regulationOs) : null, regulationScoreVerified: g.regulationVerified === true, overtime: typeof g.overtime === "boolean" ? g.overtime : null,
       h1: _h1Ok(g) ? g.h1m : null, oh1: _h1Ok(g) ? g.h1o : null,
       h2: Number.isInteger(g.h2m) ? g.h2m : null, oh2: Number.isInteger(g.h2o) ? g.h2o : null,
       q1: _qOk(g) ? g.qm[0] : null, q2: _qOk(g) ? g.qm[1] : null,
       q3: _qOk(g) ? g.qm[2] : null, q4: _qOk(g) ? g.qm[3] : null,
       oppQ1: _qOk(g) ? g.qo[0] : null, oppQ2: _qOk(g) ? g.qo[1] : null,
-      oppQ3: _qOk(g) ? g.qo[2] : null, oppQ4: _qOk(g) ? g.qo[3] : null,
-    });
+      oppQ3: _qOk(g) ? g.qo[2] : null, oppQ4: _qOk(g) ? g.qo[3] : null});
   });
   const h1GameRows = h1Chosen.map((g) => ({
     eventId: String(g.id || ""), date: g.date || null, competitionId: g.competitionId || null,
     competitionName: g.competitionName || "", seasonId: g.seasonId || null, seasonCategory: g.seasonCategory || "",
     feedScopeProvider: g.feedScopeProvider || "", feedScopeKey: g.feedScopeKey || "", feedScopeVerified: g.feedScopeVerified === true,
-    teamId: g.teamId || "", opponentId: g.opponentId || "", completed: g.completed === true, provider: g.provider || "",
+    teamId: g.teamId || tCode, opponentId: g.opponentId || "", completed: g.completed === true, provider: g.provider || "kbl",
     myFT: Math.round(g.ms), oppFT: Math.round(g.os), regulationScore: g.regulationVerified ? Math.round(g.regulationMs) : null, opponentRegulationScore: g.regulationVerified ? Math.round(g.regulationOs) : null,
     regulationScoreVerified: g.regulationVerified === true, overtime: typeof g.overtime === "boolean" ? g.overtime : null,
     h1: Math.round(g.h1m), oh1: Math.round(g.h1o), h2: Number.isInteger(g.h2m) ? g.h2m : null, oh2: Number.isInteger(g.h2o) ? g.h2o : null
   }));
-  if (h1Chosen.length >= 5) h1Chosen.forEach((g) => {
+  if (h1Chosen.length > 0) h1Chosen.forEach((g) => {
     h1Scored.push(Math.round(g.h1m)); h1Allowed.push(Math.round(g.h1o));
     h1ScoredDates.push(g.date || null); h1AllowedDates.push(g.date || null);
   });
   qChosen.forEach((g) => { for (let _qi = 0; _qi < 4; _qi++) { qSc[_qi].push(Math.round(g.qm[_qi])); qAl[_qi].push(Math.round(g.qo[_qi])); } qGames++; });
-  // Keep a separate hidden five-game pool; the existing Last-5-only input is used throughout.
   const scored5 = chosen5.map((g) => Math.round(g.ms));
   const allowed5 = chosen5.map((g) => Math.round(g.os));
   const scoredDates5 = chosen5.map((g) => g.date || null);
   const allowedDates5 = chosen5.map((g) => g.date || null);
   const eventIds5 = chosen5.map((g) => g.id || null);
-  const overallGameRows5 = chosen5.map((g) => ({ eventId:String(g.id || ""), date:g.date || null, venue:g.venue || null,
+  const overallGameRows5 = chosen5.map((g) => ({ eventId:String(g.id || ""), date:g.date || null,
     competitionId:g.competitionId || null, competitionName:g.competitionName || "", seasonId:g.seasonId || null, seasonCategory:g.seasonCategory || "",
     feedScopeProvider:g.feedScopeProvider || "", feedScopeKey:g.feedScopeKey || "", feedScopeVerified:g.feedScopeVerified === true,
     teamId:g.teamId || tCode, opponentId:g.opponentId || null, completed:g.completed === true, provider:g.provider || "kbl",
@@ -6622,7 +6062,23 @@ function buildKblTeamStats(teamCode, allGames, requiredVenue) {
   const h1Allowed5 = h1Chosen5.map((g) => Math.round(g.h1o));
   const h1ScoredDates5 = h1Chosen5.map((g) => g.date || null);
   const h1AllowedDates5 = h1Chosen5.map((g) => g.date || null);
-  const h1GameRows5 = h1Chosen5.map((g) => ({ eventId: String(g.id || ""), date: g.date || null, h1: Math.round(g.h1m), oh1: Math.round(g.h1o), h2: Number.isInteger(g.h2m) ? g.h2m : null, oh2: Number.isInteger(g.h2o) ? g.h2o : null, competitionId: g.competitionId || null, seasonCategory: g.seasonCategory || "", feedScopeProvider: g.feedScopeProvider || "", feedScopeKey: g.feedScopeKey || "", feedScopeVerified: g.feedScopeVerified === true, teamId:g.teamId || tCode, opponentId:g.opponentId || null, completed:g.completed === true, provider: g.provider || "" }));
+  const h1GameRows5 = h1Chosen5.map((g) => ({ eventId: String(g.id || ""), date: g.date || null,
+    myFT:Math.round(g.ms), oppFT:Math.round(g.os), regulationScore:g.regulationVerified ? Math.round(g.regulationMs) : null,
+    opponentRegulationScore:g.regulationVerified ? Math.round(g.regulationOs) : null, regulationScoreVerified:g.regulationVerified === true,
+    overtime:typeof g.overtime === "boolean" ? g.overtime : null, h1: Math.round(g.h1m), oh1: Math.round(g.h1o),
+    h2: Number.isInteger(g.h2m) ? g.h2m : null, oh2: Number.isInteger(g.h2o) ? g.h2o : null,
+    competitionId: g.competitionId || null, seasonCategory: g.seasonCategory || "", feedScopeProvider: g.feedScopeProvider || "",
+    feedScopeKey: g.feedScopeKey || "", feedScopeVerified: g.feedScopeVerified === true,
+    teamId:g.teamId || tCode, opponentId:g.opponentId || null, completed:g.completed === true, provider: g.provider || "kbl" }));
+  const qGameRows5 = qChosen.map((g) => ({ eventId:String(g.id || ""), date:g.date || null,
+    myFT:Math.round(g.ms), oppFT:Math.round(g.os), regulationScore:g.regulationVerified ? Math.round(g.regulationMs) : null,
+    opponentRegulationScore:g.regulationVerified ? Math.round(g.regulationOs) : null, regulationScoreVerified:g.regulationVerified === true,
+    overtime:typeof g.overtime === "boolean" ? g.overtime : null, h1:Number.isInteger(g.h1m)?g.h1m:null, oh1:Number.isInteger(g.h1o)?g.h1o:null, h2:Number.isInteger(g.h2m)?g.h2m:null, oh2:Number.isInteger(g.h2o)?g.h2o:null,
+    q1:Math.round(g.qm[0]), q2:Math.round(g.qm[1]), q3:Math.round(g.qm[2]), q4:Math.round(g.qm[3]),
+    oppQ1:Math.round(g.qo[0]), oppQ2:Math.round(g.qo[1]), oppQ3:Math.round(g.qo[2]), oppQ4:Math.round(g.qo[3]),
+    competitionId:g.competitionId || null, seasonCategory:g.seasonCategory || "", feedScopeProvider:g.feedScopeProvider || "",
+    feedScopeKey:g.feedScopeKey || "", feedScopeVerified:g.feedScopeVerified === true,
+    teamId:g.teamId || tCode, opponentId:g.opponentId || null, completed:g.completed === true, provider: g.provider || "kbl" }));
   return {
     scored: scored.slice(0, 5),
     allowed: allowed.slice(0, 5),
@@ -6634,6 +6090,7 @@ function buildKblTeamStats(teamCode, allGames, requiredVenue) {
     overallGameRows5: overallGameRows5, eventIds5: eventIds5,
     h1Scored5: h1Scored5, h1Allowed5: h1Allowed5,
     h1ScoredDates5: h1ScoredDates5, h1AllowedDates5: h1AllowedDates5, h1GameRows5: h1GameRows5,
+    h2GameRows5: h1GameRows5, q1GameRows5: qGameRows5, q2GameRows5: qGameRows5, q3GameRows5: qGameRows5, q4GameRows5: qGameRows5,
     h1Scored: h1Scored.slice(0, 5),
     h1Allowed: h1Allowed.slice(0, 5),
     h1GameRows: h1GameRows,
@@ -6649,8 +6106,7 @@ function buildKblTeamStats(teamCode, allGames, requiredVenue) {
       h1GameRows: h1GameRows,
       h1GameRows5: h1GameRows5,
       completeH1: h1Chosen.length,
-      completeQuarterGames: qGames,
-    },
+      completeQuarterGames: qGames},
     scoredDates: scoredDates.slice(0, 5),
     ftScoredDates: scoredDates.slice(0, 5),
     allowedDates: allowedDates.slice(0, 5),
@@ -6664,9 +6120,7 @@ function buildKblTeamStats(teamCode, allGames, requiredVenue) {
     regUnverified: _regUnverifiedCount,  
     ortg5: [],
     drtg5: [],
-    pace5: [],
-    venueReliable,
-  };
+    pace5: []};
 }
 function buildKblH2H(teamACode, teamBCode, allGames, league) {
   const tA = String(teamACode || "");
@@ -6692,8 +6146,8 @@ function buildKblH2H(teamACode, teamBCode, allGames, league) {
       const _kblScopeVerified = !_kblActualId && String(g.provider || "").toLowerCase() === "kbl" && g.feedScopeVerified === true &&
         g.feedScopeProvider === "kbl-official-domestic-regular" && g.feedScopeKey === "kbl:domestic-regular" &&
         ["R", "P", "PO", "PS"].includes(String(g.seasonCategory || "").toUpperCase());
-      const _kblRegA = bbH2HRegScore(sideA, Number(sideA?.score));
-      const _kblRegB = bbH2HRegScore(sideB, Number(sideB?.score));
+      const _kblRegA = bbH2HRegScore(sideA, Number(sideA?.score), g.overtime === true);
+      const _kblRegB = bbH2HRegScore(sideB, Number(sideB?.score), g.overtime === true);
       return {
         id: String(g.id || ""), eventId: String(g.id || ""),
         competition: "korea_kbl", league: "korea_kbl",
@@ -6707,7 +6161,7 @@ function buildKblH2H(teamACode, teamBCode, allGames, league) {
         date: g.date || g.gameDate || "",
         teamAId: tA,
         teamBId: tB,
-        scoreA: Number(sideA?.score), scoreB: Number(sideB?.score),
+        scoreA: _kblRegA.verified ? _kblRegA.v : NaN, scoreB: _kblRegB.verified ? _kblRegB.v : NaN,
         regulationScoreA: Number.isInteger(_kblRegA.v) ? _kblRegA.v : null,
         regulationScoreB: Number.isInteger(_kblRegB.v) ? _kblRegB.v : null,
         regulationScoreVerified: _kblRegA.verified === true && _kblRegB.verified === true,
@@ -6715,10 +6169,9 @@ function buildKblH2H(teamACode, teamBCode, allGames, league) {
         h1A: _kblRegA.verified && _kblRegB.verified ? (bbQuarterH1(sideA) ?? NaN) : NaN,
         h1B: _kblRegA.verified && _kblRegB.verified ? (bbQuarterH1(sideB) ?? NaN) : NaN,
         qA: _kblRegA.verified && _kblRegB.verified ? bbQuartersOf(sideA) : null,
-        qB: _kblRegA.verified && _kblRegB.verified ? bbQuartersOf(sideB) : null,
-      };
+        qB: _kblRegA.verified && _kblRegB.verified ? bbQuartersOf(sideB) : null};
     })
-    .filter((g) => Number.isFinite(g.scoreA) && Number.isFinite(g.scoreB) && g.scoreA > 0 && g.scoreB > 0 &&
+    .filter((g) => g.regulationScoreVerified === true && Number.isFinite(g.scoreA) && Number.isFinite(g.scoreB) && g.scoreA > 0 && g.scoreB > 0 &&
       (bbH2HVerifyEventCompetition(g.competitionId, _kblSelectedIds).verified || g.feedScopeVerified === true))
     .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
   return bbH2HAttachSelectedIds(_kblOut, _kblSelectedIds);
@@ -6737,7 +6190,7 @@ function resolveKblTeamCode(nameOrCode, clubs, allGames) {
   (allGames || []).forEach((g) => [g.home, g.away].forEach((t) => { if (t) add(t.code, [t.code, t.name, t.shortName]); }));
   const exactCode = Array.from(entries.keys()).filter((code) => code.toUpperCase() === upper);
   if (exactCode.length === 1) return exactCode[0];
-  const exact = Array.from(entries.entries()).filter(([,names]) => Array.from(names).some((v) => {
+  const exact = Array.from(entries.entries()).filter(([names]) => Array.from(names).some((v) => {
     const vn = v.toLowerCase().replace(/[^a-z0-9\uac00-\ud7a3]/g, "");
     return vn && vn === norm;
   })).map(([code]) => code);
@@ -6775,8 +6228,7 @@ async function findKblGameByEventId(eventId, opts) {
     to.setDate(to.getDate() + 20);
     const rows = await fetchKblMatchList(kblYmd(from), kblYmd(to), "all", {
       seasonGrade: 1,
-      maxAgeMs,
-    });
+      maxAgeMs});
     const hit = (rows || []).find((g) => String(g?.gmkey || "") === eid);
     if (hit) {
       let norm = kblNormalizeGame(hit, teamMap);
@@ -6850,8 +6302,7 @@ async function pollKblLiveForLeague(league, eventIds, signal) {
           clockSource: "last-play",  
           homeScore,
           awayScore,
-          _expiredAt: existing?._expiredAt ?? null,
-        });
+          _expiredAt: existing?._expiredAt ?? null});
         didChange = true;
       }   else {
         if (homeScore !== null && (existing.homeScore !== homeScore || existing.awayScore !== awayScore)) {
@@ -6908,8 +6359,7 @@ async function loadFixturesKbl(league, offset, myToken, absoluteDateKey) {
       try {
         _rangeRows = await fetchKblMatchList(kblYmd(from), kblYmd(to), "all", {
           seasonGrade: 1,
-          maxAgeMs: 60 * 1000,
-        });
+          maxAgeMs: 60 * 1000});
       } catch (_eRange) {
         if (!rows.length) throw _eRange;
         _rangeRows = [];
@@ -6954,8 +6404,6 @@ async function loadFixturesKbl(league, offset, myToken, absoluteDateKey) {
       opt.dataset.awayId = awayId;
       opt.dataset.eventDate = g.date || "";
       opt.dataset.eventTimestamp = "";
-      opt.dataset.venueCity = "";
-      opt.dataset.venueState = "";
       opt.dataset.source = "korea_kbl";
       opt.dataset.sourceProvider = "kbl-official-domestic-regular";
       opt.dataset.competitionId = "kbl:domestic-regular";
@@ -7036,30 +6484,8 @@ async function fetchKblCore(league, teamAName, teamBName) {
     const enrichById = new Map(enrichedSlice.map((g) => [String(g.id), g]));
     const allGames = (allGames0 || []).map((g) => enrichById.get(String(g.id)) || g);
     const selectedFixture = getSelectedFixtureOption();
-    const _fallbackVenueRole = (side, fallback) => {
-      try { const role = typeof getFixtureSideRole === "function" ? getFixtureSideRole(side) : ""; if (role === "home" || role === "away") return role; } catch (_eVenueRole) {}
-      return fallback;
-    };
-    const teamAVenue =
-      selectedFixture && String(selectedFixture.dataset.homeId || "") === String(teamAId)
-        ? "home"
-        : selectedFixture && String(selectedFixture.dataset.awayId || "") === String(teamAId)
-          ? "away"
-          : _fallbackVenueRole("A", "home");
-    const teamBVenue =
-      selectedFixture && String(selectedFixture.dataset.homeId || "") === String(teamBId)
-        ? "home"
-        : selectedFixture && String(selectedFixture.dataset.awayId || "") === String(teamBId)
-          ? "away"
-          : _fallbackVenueRole("B", "away");
-    const aStats = buildKblTeamStats(teamAId, allGames, null);
-    const bStats = buildKblTeamStats(teamBId, allGames, null);
-    const aVenueStats = teamAVenue ? buildKblTeamStats(teamAId, allGames, teamAVenue) : null;
-    const bVenueStats = teamBVenue ? buildKblTeamStats(teamBId, allGames, teamBVenue) : null;
-    const aHomeVenueStats = teamAVenue === "home" ? aVenueStats : buildKblTeamStats(teamAId, allGames, "home");
-    const aAwayVenueStats = teamAVenue === "away" ? aVenueStats : buildKblTeamStats(teamAId, allGames, "away");
-    const bHomeVenueStats = teamBVenue === "home" ? bVenueStats : buildKblTeamStats(teamBId, allGames, "home");
-    const bAwayVenueStats = teamBVenue === "away" ? bVenueStats : buildKblTeamStats(teamBId, allGames, "away");
+    const aStats = buildKblTeamStats(teamAId, allGames);
+    const bStats = buildKblTeamStats(teamBId, allGames);
     if (aStats?.scored?.length) updateLeagueVolCache(league, aStats.scored, aStats.eventIds || null, teamAId);
     if (bStats?.scored?.length) updateLeagueVolCache(league, bStats.scored, bStats.eventIds || null, teamBId);
     if (aStats?.ftScoredDates?.length) stashSeriesDates("A", "ft", aStats.ftScoredDates, "scored");
@@ -7079,11 +6505,10 @@ async function fetchKblCore(league, teamAName, teamBName) {
     if (!_stillValid(teamAId, teamBId)) {
       engineDebug("fetchKblCore: stale/aborted before DOM write — skipping", {
         gen: _fetchGen,
-        current: window.__espnCoreFetchGen,
-      });
+        current: window.__espnCoreFetchGen});
       return;
     }
-    function _fillSide(prefix, stats, venueStats, venue, name) {
+    function _fillSide(prefix, stats, name) {
       if (!(stats?.scored?.length > 0)) {
         messages.push(safeText(name) + ": no data ❌");
         return;
@@ -7091,33 +6516,6 @@ async function fetchKblCore(league, teamAName, teamBName) {
       document.getElementById(prefix + "FTScored").value = stats.scored.slice(0, 5).join(",");
       if (stats.allowed?.length > 0)
         document.getElementById(prefix + "FTAllowed").value = stats.allowed.slice(0, 5).join(",");
-      if (venueStats?.scored?.length > 0 && document.getElementById(prefix + "FTScoredHome")) {
-        const venueSection = document.getElementById(prefix + "VenueSplitSection");
-        if (venueSection) venueSection.style.display = "block";
-        const showHome = prefix === "a";
-        const showAway = prefix === "b";
-        document.getElementById(prefix + "FTScoredHome").parentElement.style.display = showHome
-          ? "block"
-          : "none";
-        document.getElementById(prefix + "FTAllowedHome").parentElement.style.display = showHome
-          ? "block"
-          : "none";
-        document.getElementById(prefix + "FTScoredAway").parentElement.style.display = showAway
-          ? "block"
-          : "none";
-        document.getElementById(prefix + "FTAllowedAway").parentElement.style.display = showAway
-          ? "block"
-          : "none";
-        if (showHome) {
-          document.getElementById(prefix + "FTScoredHome").value = venueStats.scored.slice(0, 5).join(",");
-          if (venueStats.allowed?.length > 0)
-            document.getElementById(prefix + "FTAllowedHome").value = venueStats.allowed.slice(0, 5).join(",");
-        }   else if (showAway) {
-          document.getElementById(prefix + "FTScoredAway").value = venueStats.scored.slice(0, 5).join(",");
-          if (venueStats.allowed?.length > 0)
-            document.getElementById(prefix + "FTAllowedAway").value = venueStats.allowed.slice(0, 5).join(",");
-        }
-      }
       if (stats.h1Scored?.length > 0)
         document.getElementById(prefix + "1HScored").value = stats.h1Scored.slice(0, 5).join(",");
       if (stats.h1Allowed?.length > 0)
@@ -7126,18 +6524,16 @@ async function fetchKblCore(league, teamAName, teamBName) {
       if (tag) tag.style.display = stats.scored.length >= 5 ? "inline" : "none";
       messages.push(safeText(name) + ": " + stats.scored.length + " games ✅");
     }
-    _fillSide("a", aStats, aVenueStats, teamAVenue, teamAName);
-    _fillSide("b", bStats, bVenueStats, teamBVenue, teamBName);
-    fillVenueMarketInputs("a", aVenueStats, teamAVenue);
-    fillVenueMarketInputs("b", bVenueStats, teamBVenue);
+    _fillSide("a", aStats, teamAName);
+    _fillSide("b", bStats, teamBName);
+
+
     g_fetchMeta.A = {
-      ft: { source: "korea_kbl", venueReliable: !!aVenueStats?.venueReliable },
-      h1: { source: "korea_kbl", venueReliable: !!aVenueStats?.venueReliable },
-    };
+      ft: { source: "korea_kbl"},
+      h1: { source: "korea_kbl"}};
     g_fetchMeta.B = {
-      ft: { source: "korea_kbl", venueReliable: !!bVenueStats?.venueReliable },
-      h1: { source: "korea_kbl", venueReliable: !!bVenueStats?.venueReliable },
-    };
+      ft: { source: "korea_kbl"},
+      h1: { source: "korea_kbl"}};
     setStatusHTML('<span class="spinner"></span>Scanning KBL H2H...', "loading");
     try { window.__bbAutoH2H = null; } catch (_rstH2) {}  
     let h2hGames = [];
@@ -7164,42 +6560,32 @@ async function fetchKblCore(league, teamAName, teamBName) {
         const rawDays = Math.max(0, Math.round((eventMs - lastMs) / 86400000) - 1);
         return rawDays <= 14 ? rawDays : null;
       };
-      const _kblVenuePack = (vst) => vst ? { ftScored5: vst.scored5 || vst.scored || [], ftAllowed5: vst.allowed5 || vst.allowed || [],
-      h1Scored5: vst.h1Scored5 || vst.h1Scored || [], h1Allowed5: vst.h1Allowed5 || vst.h1Allowed || [],
-      eventIds5: vst.eventIds5 || vst.eventIds || [], gameRows5: vst.overallGameRows5 || vst.overallGameRows || [],
-      completeOverall5: (vst.scored5 || vst.scored || []).length } : null;
-    const _kblSide = (st, vst, homeVst, awayVst) => ({
+      const _kblSide = (st, teamId) => ({
+        teamId: String(teamId || "") || null,
         inputIntegrity: st?.inputIntegrity || null,
-        overall: st
-          ? { ...st, ftScored5: st.scored5 || st.scored || [], ftAllowed5: st.allowed5 || st.allowed || [],
-              ftScoredDates5: st.scoredDates || [], ftAllowedDates5: st.allowedDates || [],
-              ftScored5: st.scored5 || st.scored5 || st.scored || [], ftAllowed5: st.allowed5 || st.allowed5 || st.allowed || [],
-              ftScoredDates5: st.scoredDates5 || st.scoredDates || [], ftAllowedDates5: st.allowedDates5 || st.allowedDates || [],
-              eventIds5: st.eventIds5 || st.eventIds || [], gameRows5: st.overallGameRows5 || st.overallGameRows || [],
-              h1Scored5: st.h1Scored5 || st.h1Scored || [], h1Allowed5: st.h1Allowed5 || st.h1Allowed || [],
-              h1ScoredDates5: st.h1ScoredDates5 || st.h1ScoredDates || [], h1AllowedDates5: st.h1AllowedDates5 || st.h1AllowedDates || [] }
-          : null,
-        roster: [],
-        venue: vst
-          ? { ...vst, ftScored5: (vst.scored5 || []).slice(0, 5), ftAllowed5: (vst.allowed5 || []).slice(0, 5),
-              ftScoredDates5: (vst.scoredDates || []).slice(0, 5), ftAllowedDates5: (vst.allowedDates || []).slice(0, 5),
-              ftScored5: vst.scored5 || vst.scored5 || [], ftAllowed5: vst.allowed5 || vst.allowed5 || [],
-              ftScoredDates5: vst.scoredDates5 || vst.scoredDates || [], ftAllowedDates5: vst.allowedDates5 || vst.allowedDates || [],
-              h1Scored5: vst.h1Scored5 || vst.h1Scored || [], h1Allowed5: vst.h1Allowed5 || vst.h1Allowed || [],
-              h1ScoredDates5: vst.h1ScoredDates5 || vst.h1ScoredDates || [], h1AllowedDates5: vst.h1AllowedDates5 || vst.h1AllowedDates || [], venueDataAvailable: true,
-              homeHistory5: _kblVenuePack(homeVst), awayHistory5: _kblVenuePack(awayVst) }
-          : { homeHistory5: _kblVenuePack(homeVst), awayHistory5: _kblVenuePack(awayVst) },
-        ortg5: [], drtg5: [], pace5: [],
+        overall: st ? {
+          ...st,
+          ftScored5: st.scored5 || st.scored || [],
+          ftAllowed5: st.allowed5 || st.allowed || [],
+          ftScoredDates5: st.scoredDates5 || st.scoredDates || [],
+          ftAllowedDates5: st.allowedDates5 || st.allowedDates || [],
+          eventIds5: st.eventIds5 || st.eventIds || [],
+          gameRows5: st.overallGameRows5 || st.overallGameRows || [],
+          h1Scored5: st.h1Scored5 || st.h1Scored || [],
+          h1Allowed5: st.h1Allowed5 || st.h1Allowed || [],
+          h1ScoredDates5: st.h1ScoredDates5 || st.h1ScoredDates || [],
+          h1AllowedDates5: st.h1AllowedDates5 || st.h1AllowedDates || []
+        } : null,
+        roster: [], ortg5: [], drtg5: [], pace5: [],
         lastGameDate: st?.scoredDates?.[0] || "",
-        restDays: _kblRest(st),
+        restDays: _kblRest(st)
       });
       AppState.context.data = {
         league,
         eventDate: _kblEventDate,
-        A: _kblSide(aStats, aVenueStats, aHomeVenueStats, aAwayVenueStats),
-        B: _kblSide(bStats, bVenueStats, bHomeVenueStats, bAwayVenueStats),
-        h2hGames: Array.isArray(h2hGames) ? h2hGames.slice(0, 5) : [],
-      };
+        A: _kblSide(aStats, teamAId),
+        B: _kblSide(bStats, teamBId),
+        h2hGames: Array.isArray(h2hGames) ? h2hGames.slice(0, 5) : []};
     }
     try {
       const latestA = (aStats?.eventIds || []).find(Boolean);
@@ -7225,8 +6611,7 @@ async function fetchKblCore(league, teamAName, teamBName) {
           teamBName,
           aStats,
           bStats,
-          h2hGames,
-        })
+          h2hGames})
       : [];
     setFetchAuditIssues(fetchAuditIssues);
     const aGameCount = Math.min(aStats?.scored?.length || 0, aStats?.allowed?.length || 0);
@@ -7248,7 +6633,7 @@ async function fetchKblCore(league, teamAName, teamBName) {
       compactFetchStatus ? '<div style="font-weight:bold;">' + compactFetchStatus + "</div>" : "",
       statusClass,
     );
-    try { bbQxSetDirect("A", teamAId, aStats, aVenueStats, teamAVenue); bbQxSetDirect("B", teamBId, bStats, bVenueStats, teamBVenue); } catch (_qd) {}  
+    try { bbQxSetDirect("A", teamAId, aStats); bbQxSetDirect("B", teamBId, bStats); } catch (_qd) {}  
     try { if (typeof bbQxFillQuarterInputs === "function") bbQxFillQuarterInputs(); } catch (_qfe) {}
     const _last5Issues = applyLast5SeriesAlert();
     if (_last5Issues.length) {
@@ -7259,63 +6644,6 @@ async function fetchKblCore(league, teamAName, teamBName) {
     setStatusText("❌ KBL fetch failed: " + (e?.message || String(e)), "err");
   }
 }
-// BB-SECTION-0017-F END | NAME=KBL FIXTURES MATCH DETAILS TEAM HISTORY AND H2H
-// BB-SECTION-0017-G START | NAME=SPORTRADAR COMPETITION HISTORY QUARTERS AND FIXTURES
-/* BB-FUNCTION-INVENTORY START | OWNER=BB-SECTION-0017-G | COUNT=53 */
-/* F1881 | fetchSportradarCore | BB-SECTION-0017-G | lines 046237-046549 | function declaration | role=fetcher; async | inputs=(league, teamAName, teamBName) | output=no value returned; 3 bare return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=setStatusHTML, srLoadGamesForStats, srResolveTeam, getSelectedFixtureOption, _fallbackVenueRole, buildKblTeamStats, updateLeagueVolCache, plus 32 more */
-/* F1882 | _stillValid | BB-SECTION-0017-G | lines 046272-046292 | function expression | role=utility | inputs=(idA, idB) | output=8 value return(s); 8 return statement(s) | called=YES, 9 static name-based call reference(s) | dependencies=none statically matched */
-/* F1883 | _fallbackVenueRole | BB-SECTION-0017-G | lines 046333-046336 | arrow function | role=utility | inputs=(side, fallback) | output=2 value return(s); 2 return statement(s) | called=YES, 8 static name-based call reference(s) | dependencies=getFixtureSideRole */
-/* F1884 | _fillSide | BB-SECTION-0017-G | lines 046352-046394 | function declaration | role=utility | inputs=(prefix, stats, venueStats, venue, name) | output=no value returned; 1 bare return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=push, safeText, join */
-/* F1885 | isTeamA | BB-SECTION-0017-G | lines 046446-046446 | object function property | role=utility | inputs=(id) | output=implicit expression value | called=YES, 7 static name-based call reference(s) | dependencies=none statically matched */
-/* F1886 | isStillValid | BB-SECTION-0017-G | lines 046447-046447 | object function property | role=utility | inputs=(none) | output=implicit expression value | called=YES, 1 static name-based call reference(s) | dependencies=_stillValid */
-/* F1887 | _kblRest | BB-SECTION-0017-G | lines 046455-046461 | arrow function | role=utility | inputs=(st) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=parse, bbStrictFinite */
-/* F1888 | _kblVenuePack | BB-SECTION-0017-G | lines 046462-046465 | arrow function | role=utility | inputs=(vst) | output=implicit expression value | called=YES, 8 static name-based call reference(s) | dependencies=none statically matched */
-/* F1889 | _kblSide | BB-SECTION-0017-G | lines 046466-046498 | arrow function | role=utility | inputs=(st, vst, homeVst, awayVst, _selectedTeamId) | output=1 value return(s); 1 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=_kblVenuePack, _kblRest */
-/* F1890 | _verifiedHistoryCount | BB-SECTION-0017-G | lines 046525-046541 | arrow function | role=fetcher | inputs=(side, teamId, stats) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1891 | srGet | BB-SECTION-0017-G | lines 046553-046567 | function declaration | role=utility; async | inputs=(path, maxAgeMs) | output=2 value return(s); 2 return statement(s) | called=YES, 12 static name-based call reference(s) | dependencies=get, now, fetch, set */
-/* F1892 | srMatchToEspnCompetition | BB-SECTION-0017-G | lines 046568-046608 | function declaration | role=utility | inputs=(m, league) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=_srScore, srIsCompletedMatchPayload, getLeagueRegulationPeriods, side */
-/* F1893 | _srNum | BB-SECTION-0017-G | lines 046602-046602 | arrow function | role=utility | inputs=(v) | output=implicit expression value | called=YES, 3 static name-based call reference(s) | dependencies=bbStrictFinite */
-/* F1894 | _srQSum | BB-SECTION-0017-G | lines 046603-046603 | arrow function | role=utility | inputs=(k) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1895 | _srScore | BB-SECTION-0017-G | lines 046604-046604 | arrow function | role=calculation | inputs=(k) | output=3 value return(s); 3 return statement(s) | called=YES, 8 static name-based call reference(s) | dependencies=_srNum, _srQSum */
-/* F1896 | ls | BB-SECTION-0017-G | lines 046624-046629 | arrow function | role=utility | inputs=(side) | output=1 value return(s); 1 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=none statically matched */
-/* F1897 | side | BB-SECTION-0017-G | lines 046630-046631 | arrow function | role=utility | inputs=(k) | output=1 value return(s); 1 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=_srScore, ls */
-/* F1898 | fetchSportradarCompetitionForEvent | BB-SECTION-0017-G | lines 046609-046628 | function declaration | role=event handler; async | inputs=(league, eventId) | output=2 value return(s); 2 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=srGet, normalizeLeagueKey, find, srMatchToEspnCompetition */
-/* F1899 | pollSportradarLiveForLeague | BB-SECTION-0017-G | lines 046629-046656 | function declaration | role=utility; async | inputs=(league, eventIds, signal) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=fetchSportradarCompetitionForEvent, settlePendingPicksFromCompetition, isEspnCompetitionLive, bbLiveRemember, get, set, now */
-/* F1900 | isSportradarAutoFetchLeague | BB-SECTION-0017-G | lines 046657-046664 | function declaration | role=fetcher | inputs=(league) | output=5 value return(s); 5 return statement(s) | called=YES, 8 static name-based call reference(s) | dependencies=normalizeLeagueKey, isEspnAutoFetchLeague, isIncrowdEuroAutoFetchLeague, isKblAutoFetchLeague */
-/* F1901 | srRegPeriodsForUtid | BB-SECTION-0017-G | lines 046666-046679 | function declaration | role=utility | inputs=(utid) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=get, set */
-/* F1902 | srRegisteredUtidForSeason | BB-SECTION-0017-G | lines 046680-046695 | function declaration | role=utility | inputs=(league, seasonId) | output=4 value return(s); 4 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=normalizeLeagueKey */
-/* F1903 | srMatchStatusText | BB-SECTION-0017-G | lines 046696-046705 | function declaration | role=calculation | inputs=(m) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=add, join */
-/* F1904 | add | BB-SECTION-0017-G | lines 058128-058128 | arrow function | role=utility | inputs=(v) | output=no value returned; 1 bare return statement(s) | called=YES, 258 static name-based call reference(s) | dependencies=push */
-/* F1905 | srIsCompletedMatchPayload | BB-SECTION-0017-G | lines 046706-046741 | function declaration | role=utility | inputs=(m) | output=10 value return(s); 10 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=srMatchStatusText, sumSide, now, srRegPeriodsForUtid */
-/* F1906 | sumSide | BB-SECTION-0017-G | lines 046746-046756 | arrow function | role=utility | inputs=(side) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1907 | srNormalizeMatch | BB-SECTION-0017-G | lines 046742-046790 | function declaration | role=utility | inputs=(m, league, requestedSeasonId) | output=3 value return(s); 3 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=srRegisteredUtidForSeason, srRegPeriodsForUtid, srIsCompletedMatchPayload, bbStrictFinite, q */
-/* F1908 | q | BB-SECTION-0017-G | lines 046782-046798 | arrow function | role=utility | inputs=(side) | output=4 value return(s); 4 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=push */
-/* F1909 | srSeasonIds | BB-SECTION-0017-G | lines 046791-046795 | function declaration | role=utility; async | inputs=(league) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=normalizeLeagueKey */
-/* F1910 | srSeasonMatches | BB-SECTION-0017-G | lines 046796-046811 | function declaration | role=utility; async | inputs=(league, preferredSeasonId) | output=1 value return(s); 1 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=srSeasonIds, srGet, srDiagNote */
-/* F1911 | srResolveTeam | BB-SECTION-0017-G | lines 046812-046823 | function declaration | role=utility | inputs=(name, games) | output=5 value return(s); 5 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=none statically matched */
-/* F1912 | srNegCacheActive | BB-SECTION-0017-G | lines 046826-046826 | function declaration | role=storage | inputs=(c, now) | output=1 value return(s); 1 return statement(s) | called=YES, 7 static name-based call reference(s) | dependencies=none statically matched */
-/* F1913 | srPeriodsLoad | BB-SECTION-0017-G | lines 046827-046827 | function declaration | role=utility | inputs=(none) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=parse, getItem */
-/* F1914 | srPeriodsSave | BB-SECTION-0017-G | lines 046828-046834 | function declaration | role=storage | inputs=(o) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 1 static name-based call reference(s) | dependencies=setItem, removeItem */
-/* F1915 | srDiagNote | BB-SECTION-0017-G | lines 046835-046837 | function declaration | role=utility | inputs=(label, e) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 7 static name-based call reference(s) | dependencies=push */
-/* F1916 | srNoResultsDiagnosis | BB-SECTION-0017-G | lines 046838-046851 | function declaration | role=utility | inputs=(games, idA, idB, nameA, nameB) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=one, push, join */
-/* F1917 | one | BB-SECTION-0017-G | lines 046868-046873 | arrow function | role=event handler | inputs=(id, nm) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1918 | srSideHas4 | BB-SECTION-0017-G | lines 046852-046855 | function declaration | role=utility | inputs=(sd) | output=2 value return(s); 2 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=none statically matched */
-/* F1919 | srQuartersFromPeriods | BB-SECTION-0017-G | lines 046856-046865 | function declaration | role=utility | inputs=(per) | output=3 value return(s); 3 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbStrictFinite, push */
-/* F1920 | srEnrichQuarters | BB-SECTION-0017-G | lines 046866-046910 | function declaration | role=utility; async | inputs=(games, idA, idB, league) | output=2 value return(s); 2 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=getLeagueRegulationPeriods, srPeriodsLoad, now, all, worker, srPeriodsSave */
-/* F1921 | worker | BB-SECTION-0017-G | lines 046892-046905 | function declaration | role=orchestration; async | inputs=(none) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 12 static name-based call reference(s) | dependencies=now, srGet, srQuartersFromPeriods */
-/* F1922 | srLoadGamesForStats | BB-SECTION-0017-G | lines 046911-047034 | function declaration | role=calculation; async | inputs=(league, nameA, nameB) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=normalizeLeagueKey, getSelectedFixtureOption, srSeasonMatches, srResolveTeam, push, srGet, all, plus 4 more */
-/* F1923 | _sameComp | BB-SECTION-0017-G | lines 046950-046950 | arrow function | role=utility | inputs=(g) | output=implicit expression value | called=NO direct name-based call found; may be callback/export/event/property | dependencies=none statically matched */
-/* F1924 | mergeExactEvent | BB-SECTION-0017-G | lines 046955-046978 | arrow function | role=event handler | inputs=(prior, incoming) | output=3 value return(s); 3 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=mergeSide */
-/* F1925 | mergeSide | BB-SECTION-0017-G | lines 046962-046968 | arrow function | role=utility | inputs=(a, b) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1926 | put | BB-SECTION-0017-G | lines 046979-046983 | arrow function | role=utility | inputs=(g) | output=no value returned; 1 bare return statement(s) | called=YES, 16 static name-based call reference(s) | dependencies=set, mergeExactEvent, get */
-/* F1927 | add | BB-SECTION-0017-G | lines 058128-058128 | arrow function | role=utility | inputs=(list) | output=implicit expression value | called=YES, 258 static name-based call reference(s) | dependencies=none statically matched */
-/* F1928 | _isPairGame | BB-SECTION-0017-G | lines 047017-047017 | arrow function | role=utility | inputs=(g) | output=implicit expression value | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1929 | countFor | BB-SECTION-0017-G | lines 047036-047041 | arrow function | role=utility | inputs=(id) | output=implicit expression value | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1930 | srBuildH2H | BB-SECTION-0017-G | lines 047035-047076 | function declaration | role=utility | inputs=(teamACode, teamBCode, allGames, league) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=normalizeLeagueKey, bbH2HSelectedCompetitionIds, bbH2HAttachSelectedIds */
-/* F1931 | _h1Of | BB-SECTION-0017-G | lines 047088-047088 | arrow function | role=utility | inputs=(sd) | output=3 value return(s); 3 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=bbQuarterH1 */
-/* F1932 | _h2Of | BB-SECTION-0017-G | lines 047089-047089 | arrow function | role=utility | inputs=(sd) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1933 | loadFixturesSportradar | BB-SECTION-0017-G | lines 047077-047113 | function declaration | role=fetcher; async | inputs=(league, offset, myToken, absoluteDateKey) | output=no value returned; 3 bare return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=getLocalDateKey, srSeasonMatches, logDebug */
-/* BB-FUNCTION-INVENTORY END | OWNER=BB-SECTION-0017-G */
 async function fetchSportradarCore(league, teamAName, teamBName) {
   if (typeof window.__espnCoreFetchGen !== "number") window.__espnCoreFetchGen = 0;
   const _fetchGen = ++window.__espnCoreFetchGen;
@@ -7383,30 +6711,8 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
     const enrichById = new Map(enrichedSlice.map((g) => [String(g.id), g]));
     const allGames = (allGames0 || []).map((g) => enrichById.get(String(g.id)) || g);
     const selectedFixture = getSelectedFixtureOption();
-    const _fallbackVenueRole = (side, fallback) => {
-      try { const role = typeof getFixtureSideRole === "function" ? getFixtureSideRole(side) : ""; if (role === "home" || role === "away") return role; } catch (_eVenueRole) {}
-      return fallback;
-    };
-    const teamAVenue =
-      selectedFixture && String(selectedFixture.dataset.homeId || "") === String(teamAId)
-        ? "home"
-        : selectedFixture && String(selectedFixture.dataset.awayId || "") === String(teamAId)
-          ? "away"
-          : _fallbackVenueRole("A", "home");
-    const teamBVenue =
-      selectedFixture && String(selectedFixture.dataset.homeId || "") === String(teamBId)
-        ? "home"
-        : selectedFixture && String(selectedFixture.dataset.awayId || "") === String(teamBId)
-          ? "away"
-          : _fallbackVenueRole("B", "away");
-    const aStats = buildKblTeamStats(teamAId, allGames, null);
-    const bStats = buildKblTeamStats(teamBId, allGames, null);
-    const aVenueStats = teamAVenue ? buildKblTeamStats(teamAId, allGames, teamAVenue) : null;
-    const bVenueStats = teamBVenue ? buildKblTeamStats(teamBId, allGames, teamBVenue) : null;
-    const aHomeVenueStats = teamAVenue === "home" ? aVenueStats : buildKblTeamStats(teamAId, allGames, "home");
-    const aAwayVenueStats = teamAVenue === "away" ? aVenueStats : buildKblTeamStats(teamAId, allGames, "away");
-    const bHomeVenueStats = teamBVenue === "home" ? bVenueStats : buildKblTeamStats(teamBId, allGames, "home");
-    const bAwayVenueStats = teamBVenue === "away" ? bVenueStats : buildKblTeamStats(teamBId, allGames, "away");
+    const aStats = buildKblTeamStats(teamAId, allGames);
+    const bStats = buildKblTeamStats(teamBId, allGames);
     const _srKeepSide = String(window.__bbSrFallbackKeepSide || "");  
     if (_srKeepSide !== "A" && aStats?.scored?.length) updateLeagueVolCache(league, aStats.scored, aStats.eventIds || null, teamAId);
     if (_srKeepSide !== "B" && bStats?.scored?.length) updateLeagueVolCache(league, bStats.scored, bStats.eventIds || null, teamBId);
@@ -7427,11 +6733,10 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
     if (!_stillValid(teamAId, teamBId)) {
       engineDebug("fetchSportradarCore: stale/aborted before DOM write — skipping", {
         gen: _fetchGen,
-        current: window.__espnCoreFetchGen,
-      });
+        current: window.__espnCoreFetchGen});
       return;
     }
-    function _fillSide(prefix, stats, venueStats, venue, name) {
+    function _fillSide(prefix, stats, name) {
       if (!(stats?.scored?.length > 0)) {
         messages.push(safeText(name) + ": no data ❌");
         return;
@@ -7439,33 +6744,6 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
       document.getElementById(prefix + "FTScored").value = stats.scored.slice(0, 5).join(",");
       if (stats.allowed?.length > 0)
         document.getElementById(prefix + "FTAllowed").value = stats.allowed.slice(0, 5).join(",");
-      if (venueStats?.scored?.length > 0 && document.getElementById(prefix + "FTScoredHome")) {
-        const venueSection = document.getElementById(prefix + "VenueSplitSection");
-        if (venueSection) venueSection.style.display = "block";
-        const showHome = prefix === "a";
-        const showAway = prefix === "b";
-        document.getElementById(prefix + "FTScoredHome").parentElement.style.display = showHome
-          ? "block"
-          : "none";
-        document.getElementById(prefix + "FTAllowedHome").parentElement.style.display = showHome
-          ? "block"
-          : "none";
-        document.getElementById(prefix + "FTScoredAway").parentElement.style.display = showAway
-          ? "block"
-          : "none";
-        document.getElementById(prefix + "FTAllowedAway").parentElement.style.display = showAway
-          ? "block"
-          : "none";
-        if (showHome) {
-          document.getElementById(prefix + "FTScoredHome").value = venueStats.scored.slice(0, 5).join(",");
-          if (venueStats.allowed?.length > 0)
-            document.getElementById(prefix + "FTAllowedHome").value = venueStats.allowed.slice(0, 5).join(",");
-        }   else if (showAway) {
-          document.getElementById(prefix + "FTScoredAway").value = venueStats.scored.slice(0, 5).join(",");
-          if (venueStats.allowed?.length > 0)
-            document.getElementById(prefix + "FTAllowedAway").value = venueStats.allowed.slice(0, 5).join(",");
-        }
-      }
       if (stats.h1Scored?.length > 0)
         document.getElementById(prefix + "1HScored").value = stats.h1Scored.slice(0, 5).join(",");
       if (stats.h1Allowed?.length > 0)
@@ -7474,18 +6752,16 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
       if (tag) tag.style.display = stats.scored.length >= 5 ? "inline" : "none";
       messages.push(safeText(name) + ": " + stats.scored.length + " games ✅");
     }
-    _fillSide("a", aStats, aVenueStats, teamAVenue, teamAName);
-    _fillSide("b", bStats, bVenueStats, teamBVenue, teamBName);
-    fillVenueMarketInputs("a", aVenueStats, teamAVenue);
-    fillVenueMarketInputs("b", bVenueStats, teamBVenue);
+    _fillSide("a", aStats, teamAName);
+    _fillSide("b", bStats, teamBName);
+
+
     g_fetchMeta.A = {
-      ft: { source: "sportradar", venueReliable: !!aVenueStats?.venueReliable },
-      h1: { source: "sportradar", venueReliable: !!aVenueStats?.venueReliable },
-    };
+      ft: { source: "sportradar"},
+      h1: { source: "sportradar"}};
     g_fetchMeta.B = {
-      ft: { source: "sportradar", venueReliable: !!bVenueStats?.venueReliable },
-      h1: { source: "sportradar", venueReliable: !!bVenueStats?.venueReliable },
-    };
+      ft: { source: "sportradar"},
+      h1: { source: "sportradar"}};
     setStatusHTML('<span class="spinner"></span>Scanning Sportradar H2H...', "loading");
     try { window.__bbAutoH2H = null; } catch (_rstH2) {}  
     let h2hGames = [];
@@ -7512,50 +6788,32 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
         const rawDays = Math.max(0, Math.round((eventMs - lastMs) / 86400000) - 1);
         return rawDays <= 14 ? rawDays : null;
       };
-      const _kblVenuePack = (vst) => vst ? { ftScored5: vst.scored5 || vst.scored || [], ftAllowed5: vst.allowed5 || vst.allowed || [],
-        h1Scored5: vst.h1Scored5 || vst.h1Scored || [], h1Allowed5: vst.h1Allowed5 || vst.h1Allowed || [],
-        eventIds5: vst.eventIds5 || vst.eventIds || [], gameRows5: vst.overallGameRows5 || vst.overallGameRows || [],
-        completeOverall5: (vst.scored5 || vst.scored || []).length } : null;
-      const _kblSide = (st, vst, homeVst, awayVst, _selectedTeamId) => {
-        const _identityRows = st && (st.overallGameRows5 || st.overallGameRows) || [];
-        const _competitionIds = Array.from(new Set(_identityRows.map(r => String(r && r.competitionId || "").trim()).filter(Boolean)));
-        const _teamId = String(_selectedTeamId || (_identityRows[0] && _identityRows[0].teamId) || "");
-        return ({
-        teamId: _teamId, selectedTeamId: _teamId, teamCompetitionId: _competitionIds.length === 1 ? _competitionIds[0] : null,
-        provider: "sportradar", dataSource: "sportradar", dataSourceByMarket: { ft: "sportradar", h1: "sportradar" },
-        p3HistoryIdentityStatus: _competitionIds.length > 1 ? "AMBIGUOUS_COMPETITION" : (_competitionIds.length === 1 ? "VERIFIED_SOURCE_COMPETITION" : "COMPETITION_ID_UNAVAILABLE"),
-        inputIntegrity: st?.inputIntegrity || null,
-        overall: st
-          ? { ...st, ftScored5: st.scored5 || st.scored || [], ftAllowed5: st.allowed5 || st.allowed || [],
-              ftScoredDates5: st.scoredDates || [], ftAllowedDates5: st.allowedDates || [],
-              ftScored5: st.scored5 || st.scored5 || st.scored || [], ftAllowed5: st.allowed5 || st.allowed5 || st.allowed || [],
-              ftScoredDates5: st.scoredDates5 || st.scoredDates || [], ftAllowedDates5: st.allowedDates5 || st.allowedDates || [],
-              eventIds5: st.eventIds5 || st.eventIds || [], gameRows5: st.overallGameRows5 || st.overallGameRows || [],
-              h1Scored5: st.h1Scored5 || st.h1Scored || [], h1Allowed5: st.h1Allowed5 || st.h1Allowed || [],
-              h1ScoredDates5: st.h1ScoredDates5 || st.h1ScoredDates || [], h1AllowedDates5: st.h1AllowedDates5 || st.h1AllowedDates || [] }
-          : null,
-        roster: [],
-        venue: vst
-          ? { ...vst, ftScored5: (vst.scored5 || []).slice(0, 5), ftAllowed5: (vst.allowed5 || []).slice(0, 5),
-              ftScoredDates5: (vst.scoredDates || []).slice(0, 5), ftAllowedDates5: (vst.allowedDates || []).slice(0, 5),
-              ftScored5: vst.scored5 || vst.scored5 || [], ftAllowed5: vst.allowed5 || vst.allowed5 || [],
-              ftScoredDates5: vst.scoredDates5 || vst.scoredDates || [], ftAllowedDates5: vst.allowedDates5 || vst.allowedDates || [],
-              h1Scored5: vst.h1Scored5 || vst.h1Scored || [], h1Allowed5: vst.h1Allowed5 || vst.h1Allowed || [],
-              h1ScoredDates5: vst.h1ScoredDates5 || vst.h1ScoredDates || [], h1AllowedDates5: vst.h1AllowedDates5 || vst.h1AllowedDates || [], venueDataAvailable: true,
-              homeHistory5: _kblVenuePack(homeVst), awayHistory5: _kblVenuePack(awayVst) }
-          : { homeHistory5: _kblVenuePack(homeVst), awayHistory5: _kblVenuePack(awayVst) },
-        ortg5: [], drtg5: [], pace5: [],
-        lastGameDate: st?.scoredDates?.[0] || "",
-        restDays: _kblRest(st),
-      });
-      };
+      const _kblSide = (st, teamId) => ({
+      teamId: String(teamId || "") || null,
+      inputIntegrity: st?.inputIntegrity || null,
+      overall: st ? {
+        ...st,
+        ftScored5: st.scored5 || st.scored || [],
+        ftAllowed5: st.allowed5 || st.allowed || [],
+        ftScoredDates5: st.scoredDates5 || st.scoredDates || [],
+        ftAllowedDates5: st.allowedDates5 || st.allowedDates || [],
+        eventIds5: st.eventIds5 || st.eventIds || [],
+        gameRows5: st.overallGameRows5 || st.overallGameRows || [],
+        h1Scored5: st.h1Scored5 || st.h1Scored || [],
+        h1Allowed5: st.h1Allowed5 || st.h1Allowed || [],
+        h1ScoredDates5: st.h1ScoredDates5 || st.h1ScoredDates || [],
+        h1AllowedDates5: st.h1AllowedDates5 || st.h1AllowedDates || []
+      } : null,
+      roster: [], ortg5: [], drtg5: [], pace5: [],
+      lastGameDate: st?.scoredDates?.[0] || "",
+      restDays: _kblRest(st)
+    });
       AppState.context.data = {
         league,
         eventDate: _kblEventDate,
-        A: _kblSide(aStats, aVenueStats, aHomeVenueStats, aAwayVenueStats, teamAId),
-        B: _kblSide(bStats, bVenueStats, bHomeVenueStats, bAwayVenueStats, teamBId),
-        h2hGames: Array.isArray(h2hGames) ? h2hGames.slice(0, 5) : [],
-      };
+        A: _kblSide(aStats, teamAId),
+        B: _kblSide(bStats, teamBId),
+        h2hGames: Array.isArray(h2hGames) ? h2hGames.slice(0, 5) : []};
     }
     if (!_stillValid(teamAId, teamBId)) return;
     if (typeof updateCardExtraLabels === "function") updateCardExtraLabels();
@@ -7568,8 +6826,7 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
           teamBName,
           aStats,
           bStats,
-          h2hGames,
-        })
+          h2hGames})
       : [];
     setFetchAuditIssues(fetchAuditIssues);
     const aGameCount = Math.min(aStats?.scored?.length || 0, aStats?.allowed?.length || 0);
@@ -7618,7 +6875,7 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
       compactFetchStatus ? '<div style="font-weight:bold;">' + compactFetchStatus + "</div>" : "",
       statusClass,
     );
-    try { if (_srKeepSide !== "A") bbQxSetDirect("A", teamAId, aStats, aVenueStats, teamAVenue); if (_srKeepSide !== "B") bbQxSetDirect("B", teamBId, bStats, bVenueStats, teamBVenue); } catch (_qd) {}  
+    try { if (_srKeepSide !== "A") bbQxSetDirect("A", teamAId, aStats); if (_srKeepSide !== "B") bbQxSetDirect("B", teamBId, bStats); } catch (_qd) {}  
     try { if (typeof bbQxFillQuarterInputs === "function") bbQxFillQuarterInputs(); } catch (_qfe) {}
     const _last5Issues = applyLast5SeriesAlert();
     if (_last5Issues.length) {
@@ -7674,10 +6931,6 @@ function srMatchToEspnCompetition(m, league) {
     const rem = endOfP - played;
     if (rem >= 0 && rem <= (period <= nper ? plen : olen) * 60) clock = Math.floor(rem / 60) + ":" + String(Math.floor(rem % 60)).padStart(2, "0");
   }
-  /* FIX NOTE [SR-CLOCK-FALLBACK]: the clock was only produced when timeinfo.played was a plain number AND the league's period
-     count was already registered, so many live SportRadar games displayed only "Q3" with no time. Accept "mm:ss" strings,
-     use timeinfo.remaining when the feed provides it, treat played as in-period time when the cumulative reading is out of
-     range, and fall back to four regulation periods when the format is unknown. */
   if (live && !half && !clock && period > 0) {
     const _srSecs = (v) => {
       if (v === null || v === undefined || v === "") return NaN;
@@ -7765,12 +7018,7 @@ async function pollSportradarLiveForLeague(league, eventIds, signal) {
   return didChange;
 }
 function isSportradarAutoFetchLeague(league) {
-  const k = (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim());
-  if (!SR_LEAGUES[k]) return false;
-  if (typeof isEspnAutoFetchLeague === "function" && isEspnAutoFetchLeague(k)) return false;
-  if (typeof isIncrowdEuroAutoFetchLeague === "function" && isIncrowdEuroAutoFetchLeague(k)) return false;
-  if (typeof isKblAutoFetchLeague === "function" && isKblAutoFetchLeague(k)) return false;
-  return true;
+  return bbResolveHistoryProvider(league).provider === "sportradar";
 }
 const __srRegPeriodsCache = new Map();
 function srRegPeriodsForUtid(utid) {
@@ -7860,43 +7108,45 @@ function srNormalizeMatch(m, league, requestedSeasonId) {
   const eventUtid = registeredUtid == null || String(registeredUtid).trim() === "" ? null : String(registeredUtid).trim();
   const payload = eventUtid == null ? m : Object.assign({}, m, { _utid: eventUtid });
   const _regP = eventUtid == null ? null : srRegPeriodsForUtid(eventUtid);
-  const q = (side) => {
-    const o = {};
-    if (_regP === 2) {
-      const vals = [];
-      for (let i = 1; i <= 8; i++) { const x = per["p" + i] && per["p" + i][side]; if (x == null || String(x).trim() === "") break; vals.push(Number(x)); }
-      if (vals.length < 2 || !vals.every((x) => Number.isFinite(x) && x >= 0)) return null;
-      if (vals.length > 2) {
-        const fin = Number(res[side]);
-        if (!(Number.isFinite(fin) && vals.reduce((a, b) => a + b, 0) === fin)) return null;
-        vals.slice(2).forEach((x, i) => { o["ot" + (i + 1)] = x; });
-      }
-      o.q1 = vals[0]; o.q2 = vals[1];
-      return o;
-    }
-    ["p1", "p2", "p3", "p4"].forEach((p, i) => { if (per[p] && per[p][side] != null) o["q" + (i + 1)] = per[p][side]; });
-    return Object.keys(o).length ? o : null;
-  };
   const homeScore = res.home ?? (m.home && m.home.score) ?? null;
   const awayScore = res.away ?? (m.away && m.away.score) ?? null;
+  const q = (side) => {
+    const o = {};
+    if (_regP !== 2 && _regP !== 4) return null;
+    const vals = [];
+    for (let i = 1; i <= 8; i++) {
+      const x = per["p" + i] && per["p" + i][side];
+      if (x == null || String(x).trim() === "") break;
+      const n = Number(x);
+      if (!Number.isSafeInteger(n) || n < 0) return null;
+      vals.push(n);
+    }
+    if (vals.length < _regP) return null;
+    for (let i = 0; i < _regP; i++) o["q" + (i + 1)] = vals[i];
+    const extra = vals.slice(_regP);
+    if (extra.length) {
+      const fin = Number(side === "home" ? homeScore : awayScore);
+      if (!Number.isSafeInteger(fin) || vals.reduce((a, b) => a + b, 0) !== fin) return null;
+      extra.forEach((x, i) => { o["ot" + (i + 1)] = x; });
+    }
+    return o;
+  };
+  const _homePeriods = q("home");
+  const _awayPeriods = q("away");
+  const _statusOvertime = /\b(after extra time|after overtime|after ot|aet|aot)\b/.test(srMatchStatusText(payload));
+  const _periodOvertime = !!([_homePeriods, _awayPeriods].some((x) => x && Object.keys(x).some((k) => /^ot\d+$/.test(k))));
   const played = srIsCompletedMatchPayload(payload) && bbStrictFinite(homeScore) && bbStrictFinite(awayScore) &&
     Number.isInteger(Number(homeScore)) && Number.isInteger(Number(awayScore)) && Number(homeScore) > 0 && Number(awayScore) > 0;
   const uts = Number(m.time && m.time.uts);
-  const venueRaw = m.venue || m.location || m.stadium || m.arena || {};
-  const venueName = typeof venueRaw === "string" ? venueRaw : (venueRaw.name || venueRaw.fullName || venueRaw.fullname || venueRaw.title || venueRaw.stadiumName || "");
-  const venueCity = typeof venueRaw === "object" && venueRaw ? (venueRaw.city?.name || venueRaw.city || venueRaw.town || "") : "";
-  const venueState = typeof venueRaw === "object" && venueRaw ? (venueRaw.state?.name || venueRaw.state || venueRaw.region || "") : "";
-  const venueCountry = typeof venueRaw === "object" && venueRaw ? (venueRaw.country?.name || venueRaw.country || "") : "";
   const id = m._id ?? m.id ?? m.eventId ?? m.matchId;
   if (id == null || String(id).trim() === "") return null;
   return {
     id: String(id), srMatchId: String(id), utid: eventUtid, seasonId: seasonId,
     date: Number.isFinite(uts) ? new Date(uts * 1000).toISOString() : (m.date || m.startTime || m.start_time || ""),
     status: played ? "result" : "not-completed", isStarted: played ? 1 : 0, isEnded: played ? 1 : 0,
-    home: { code: String(m.teams.home.uid || m.teams.home._id || m.teams.home.id || ""), name: m.teams.home.mediumname || m.teams.home.name || "Home", shortName: m.teams.home.name || "", score: played ? Number(homeScore) : null, quarters: q("home"), regPeriods: _regP === 2 ? 2 : undefined },
-    away: { code: String(m.teams.away.uid || m.teams.away._id || m.teams.away.id || ""), name: m.teams.away.mediumname || m.teams.away.name || "Away", shortName: m.teams.away.name || "", score: played ? Number(awayScore) : null, quarters: q("away"), regPeriods: _regP === 2 ? 2 : undefined },
-    venue: { name: String(venueName || ""), city: String(venueCity || ""), state: String(venueState || ""), country: String(venueCountry || "") },
-  };
+    overtime: _statusOvertime || _periodOvertime,
+    home: { code: String(m.teams.home.uid || m.teams.home._id || m.teams.home.id || ""), name: m.teams.home.mediumname || m.teams.home.name || "Home", shortName: m.teams.home.name || "", score: played ? Number(homeScore) : null, quarters: _homePeriods, regPeriods: _regP === 2 ? 2 : undefined },
+    away: { code: String(m.teams.away.uid || m.teams.away._id || m.teams.away.id || ""), name: m.teams.away.mediumname || m.teams.away.name || "Away", shortName: m.teams.away.name || "", score: played ? Number(awayScore) : null, quarters: _awayPeriods, regPeriods: _regP === 2 ? 2 : undefined }};
 }
 async function srSeasonIds(league) {
   const spec = SR_LEAGUES[(typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim())];
@@ -7965,13 +7215,43 @@ function srSideHas4(sd) {
 }
 function srQuartersFromPeriods(per) {
   if (!per) return null;
-  var h = [], a = [];
-  for (var i = 1; i <= 4; i++) {
+  var h = [], a = [], hot = [], aot = [];
+  for (var i = 1; i <= 8; i++) {
     var p = per["p" + i];
-    if (!p || p.home == null || p.away == null || !bbStrictFinite(p.home) || !bbStrictFinite(p.away) || Number(p.home) < 0 || Number(p.away) < 0) return null;
-    h.push(Number(p.home)); a.push(Number(p.away));
+    if (!p || p.home == null || p.away == null || !bbStrictFinite(p.home) || !bbStrictFinite(p.away) || !Number.isSafeInteger(Number(p.home)) || !Number.isSafeInteger(Number(p.away)) || Number(p.home) < 0 || Number(p.away) < 0) break;
+    if (i <= 4) { h.push(Number(p.home)); a.push(Number(p.away)); }
+    else { hot.push(Number(p.home)); aot.push(Number(p.away)); }
   }
-  return { h: h, a: a };
+  if (h.length !== 4 || a.length !== 4 || hot.length !== aot.length) return null;
+  return { h: h, a: a, hot: hot, aot: aot };
+}
+function srSetQuarterDetail(side, regulation, overtime) {
+  if (!side || !Array.isArray(regulation) || regulation.length !== 4) return false;
+  var q = { q1: regulation[0], q2: regulation[1], q3: regulation[2], q4: regulation[3] };
+  (Array.isArray(overtime) ? overtime : []).forEach(function (v, i) { q["ot" + (i + 1)] = v; });
+  side.quarters = q;
+  return true;
+}
+function srSideRegulationPeriodsVerified(side, game) {
+  if (!srSideHas4(side)) return false;
+  var q = side.quarters || side.partials || {};
+  var reg = [q.q1, q.q2, q.q3, q.q4].map(Number);
+  if (!reg.every(function (v) { return Number.isSafeInteger(v) && v >= 0; })) return false;
+  var final = Number(side.score), regTotal = reg.reduce(function (a, b) { return a + b; }, 0);
+  if (!Number.isSafeInteger(final) || final <= 0 || regTotal > final) return false;
+  var gap = final - regTotal, extras = [];
+  for (var i = 1; i <= 4; i++) {
+    var raw = q["ot" + i];
+    if (raw == null || String(raw).trim() === "") break;
+    var v = Number(raw);
+    if (!Number.isSafeInteger(v) || v < 0) return false;
+    extras.push(v);
+  }
+  if (extras.length) return extras.reduce(function (a, b) { return a + b; }, 0) === gap;
+  return gap === 0 || (game && game.overtime === true) || side.overtime === true;
+}
+function srGameRegulationPeriodsVerified(game) {
+  return !!game && srSideRegulationPeriodsVerified(game.home, game) && srSideRegulationPeriodsVerified(game.away, game);
 }
 async function srEnrichQuarters(games, idA, idB, league) {
   var stats = { need: 0, filled: 0, cached: 0, fetched: 0, failed: 0, none: 0 };
@@ -7991,10 +7271,14 @@ async function srEnrichQuarters(games, idA, idB, league) {
     played.filter(function (g) { return (g.home.code === A || g.away.code === A) && (g.home.code === B || g.away.code === B); }).slice(0, 6).forEach(function (g) { want.set(String(g.id), g); });
     var cache = srPeriodsLoad(), todo = [], dirty = false, now = Date.now();
     want.forEach(function (g) {
-      if (srSideHas4(g.home) && srSideHas4(g.away)) return;
+      if (srGameRegulationPeriodsVerified(g)) return;
       stats.need++;
       var c = cache[String(g.id)];
-      if (c && c.h && c.a) { g.home.quarters = { q1: c.h[0], q2: c.h[1], q3: c.h[2], q4: c.h[3] }; g.away.quarters = { q1: c.a[0], q2: c.a[1], q3: c.a[2], q4: c.a[3] }; stats.cached++; stats.filled++; return; }
+      if (c && c.h && c.a) {
+        srSetQuarterDetail(g.home, c.h, c.hot || []);
+        srSetQuarterDetail(g.away, c.a, c.aot || []);
+        if (srGameRegulationPeriodsVerified(g)) { stats.cached++; stats.filled++; return; }
+      }
       if (srNegCacheActive(c, now)) { stats.none++; return; }
       todo.push(g);
     });
@@ -8007,8 +7291,14 @@ async function srEnrichQuarters(games, idA, idB, league) {
           var m = d && (d.match || d), qs = srQuartersFromPeriods(m && m.periods);
           stats.fetched++;
           if (qs) {
-            g.home.quarters = { q1: qs.h[0], q2: qs.h[1], q3: qs.h[2], q4: qs.h[3] }; g.away.quarters = { q1: qs.a[0], q2: qs.a[1], q3: qs.a[2], q4: qs.a[3] };
-            cache[String(g.id)] = { h: qs.h, a: qs.a, at: Date.now() }; dirty = true; stats.filled++;
+            srSetQuarterDetail(g.home, qs.h, qs.hot || []);
+            srSetQuarterDetail(g.away, qs.a, qs.aot || []);
+            if (srGameRegulationPeriodsVerified(g)) {
+              cache[String(g.id)] = { v: 2, h: qs.h, a: qs.a, hot: qs.hot || [], aot: qs.aot || [], at: Date.now() };
+              dirty = true; stats.filled++;
+            } else {
+              cache[String(g.id)] = { none: 1, at: Date.now() }; dirty = true; stats.none++;
+            }
           } else { cache[String(g.id)] = { none: 1, at: Date.now() }; dirty = true; stats.none++; }
         } catch (_one) { stats.failed++; }
       }
@@ -8100,8 +7390,6 @@ async function srLoadGamesForStats(league, nameA, nameB) {
     const u = g && g.utid != null ? String(g.utid) : "";
     if (u && uts.has(u)) return true;
     if (_isPairGame(g)) {
-      /* A meeting of these two teams is kept for H2H even if its competition id is missing or unmapped.
-         Only meetings known to belong to a friendly / preseason style competition are left out. */
       const _k = u ? (_utToKey[u] || "") : "";
       const _bad = !!_k && ((typeof bbFixtureLeagueIsNonNormal === "function" && bbFixtureLeagueIsNonNormal(_k)) || (typeof BB_FIXTURE_NON_NORMAL_RE !== "undefined" && BB_FIXTURE_NON_NORMAL_RE.test(_k)));
       if (!_bad) { _h2hExtra.push(g); return false; }
@@ -8162,7 +7450,7 @@ function srBuildH2H(teamACode, teamBCode, allGames, league) {
     .filter((g) => g.isEnded && new Set([g.home.code, g.away.code]).has(tA) && new Set([g.home.code, g.away.code]).has(tB))
     .map((g) => {
       const homeIsA = g.home.code === tA, sA = homeIsA ? g.home : g.away, sB = homeIsA ? g.away : g.home;
-      const _rA = bbH2HRegScore(sA, Number(sA.score)), _rB = bbH2HRegScore(sB, Number(sB.score));
+      const _rA = bbH2HRegScore(sA, Number(sA.score), g.overtime === true), _rB = bbH2HRegScore(sB, Number(sB.score), g.overtime === true);
       _diag.pair++; if (_rA.conflict || _rB.conflict) _diag.conflict++; else if (!(_rA.verified && _rB.verified)) _diag.unverified++;
       const _finalA = Number(sA.score), _finalB = Number(sB.score);
       const _h2hPeriods = getLeagueRegulationPeriods(league); const _halves = _h2hPeriods === 2;
@@ -8171,7 +7459,7 @@ function srBuildH2H(teamACode, teamBCode, allGames, league) {
       const h1A = _h1Of(sA), h1B = _h1Of(sB), h2A = _h2Of(sA), h2B = _h2Of(sB);
       const _srActualId = bbH2HEventCompetitionId(g);
       return { id: g.id, eventId: g.id, competition: league, league: league, competitionName: league, competitionClass: "domestic", provider: "sportradar",
-        competitionId: _srActualId, competitionScoped: bbH2HVerifyEventCompetition(_srActualId, _srSelectedIds).verified, date: g.date, teamAId: tA, teamBId: tB, scoreA: _finalA, scoreB: _finalB, regUnverified: !(_rA.verified && _rB.verified),
+        competitionId: _srActualId, competitionScoped: bbH2HVerifyEventCompetition(_srActualId, _srSelectedIds).verified, date: g.date, teamAId: tA, teamBId: tB, scoreA: _rA.verified ? _rA.v : NaN, scoreB: _rB.verified ? _rB.v : NaN, regUnverified: !(_rA.verified && _rB.verified),
         regulationScoreA: _rA.verified ? _rA.v : null, regulationScoreB: _rB.verified ? _rB.v : null,
         regulationScoreVerified: _rA.verified === true && _rB.verified === true,
         overtime: _rA.verified && _rB.verified ? (_finalA > _rA.v || _finalB > _rB.v) : null,
@@ -8179,7 +7467,7 @@ function srBuildH2H(teamACode, teamBCode, allGames, league) {
         h2A: _rA.verified && _rB.verified && h2A != null ? h2A : NaN, h2B: _rA.verified && _rB.verified && h2B != null ? h2B : NaN,
         qA: _rA.verified && _rB.verified && _h2hPeriods === 4 ? bbQuartersOf(sA) : null, qB: _rA.verified && _rB.verified && _h2hPeriods === 4 ? bbQuartersOf(sB) : null };
     })
-    .filter((g) => Number.isFinite(g.scoreA) && Number.isFinite(g.scoreB) && g.scoreA > 0 && g.scoreB > 0)
+    .filter((g) => g.regulationScoreVerified === true && Number.isFinite(g.scoreA) && Number.isFinite(g.scoreB) && g.scoreA > 0 && g.scoreB > 0)
     .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
   _diag.kept = _res.length;
   return bbH2HAttachSelectedIds(_res, _srSelectedIds);
@@ -8206,8 +7494,6 @@ async function loadFixturesSportradar(league, offset, myToken, absoluteDateKey) 
       opt.dataset.home = g.home.name; opt.dataset.away = g.away.name;
       opt.dataset.homeId = g.home.code; opt.dataset.awayId = g.away.code;
       opt.dataset.eventDate = g.date; opt.dataset.eventTimestamp = String(Math.round(Date.parse(g.date) / 1000));
-      opt.dataset.venueName = String(g.venue?.name || ""); opt.dataset.venueCity = String(g.venue?.city || "");
-      opt.dataset.venueState = String(g.venue?.state || ""); opt.dataset.venueCountry = String(g.venue?.country || "");
       opt.dataset.srMatchId = g.srMatchId;
       opt.dataset.source = "sportradar";
       opt.dataset.sourceProvider = "sportradar";
@@ -8221,59 +7507,10 @@ async function loadFixturesSportradar(league, offset, myToken, absoluteDateKey) 
     sel.innerHTML = '<option value="">Unable to load matches</option>';
   }
 }
-/* ===================================================================
-   BB FIXTURE VERIFY GATE
-   Runs after every fixture loader (ESPN / Sportradar / EuroLeague / KBL)
-   and BEFORE the match list is shown. A game is only listed when:
-     1. it is a normal match (not preseason / friendly / exhibition /
-        summer league / all-star / virtual / training etc.), and
-     2. it is found on SportyBet with the SAME kickoff time, and
-     3. SportyBet has it with the SAME home/away order as the engine.
-   Anything SportyBet lists with home and away flipped, anything not on
-   SportyBet, anything ambiguous and any error => the game is skipped.
-   If SportyBet itself cannot be reached nothing is shown (fail closed).
-   Set BB_FIXTURE_VERIFY_ENABLED = false to turn the gate off.
-   =================================================================== */
 var BB_FIXTURE_VERIFY_ENABLED = true;
 var BB_FIXTURE_MAX_KO_DIFF_MS = 90 * 60000;
 var BB_FIXTURE_NON_NORMAL_RE = /pre[\s\-_]?season|friendl(?:y|ies)|exhibition|summer[\s\-_]?league|all[\s\-_]?stars?|rising[\s\-_]?stars|celebrity|skills? challenge|three[\s\-_]?point (?:contest|shootout)|slam[\s\-_]?dunk|training|practice|scrimmage|warm[\s\-_]?up|test (?:game|match)|charity|testimonial|virtual|simulated|\bsrl\b|e[\s\-_]?basketball|e[\s\-_]?sports?|\b3\s?x\s?3\b|\b4\s?x\s?4\b/i;
 var BB_FIXTURE_NON_NORMAL_LEAGUES = { usa_nba_preseason: 1, wnba_pre: 1, china_cba_preseason: 1, aba_pre: 1, club_friendly: 1, intl_friendly: 1, international_club_friendly_games_women: 1, international_international_friendly_games_women: 1, nba_summer: 1 };
-// BB-SECTION-0017-G END | NAME=SPORTRADAR COMPETITION HISTORY QUARTERS AND FIXTURES
-// BB-SECTION-0017-H START | NAME=FIXTURE IDENTITY VALIDATION AND MULTI PROVIDER SCHEDULE ROUTING
-/* BB-FUNCTION-INVENTORY START | OWNER=BB-SECTION-0017-H | COUNT=32 */
-/* F1934 | bbFixtureKindText | BB-SECTION-0017-H | lines 047167-047173 | function declaration | role=fetcher | inputs=(ev, comp) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=join */
-/* F1935 | bbFixtureLeagueIsNonNormal | BB-SECTION-0017-H | lines 047174-053356 | function declaration | role=fetcher | inputs=(league) | output=4 value return(s); 4 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=normalizeLeagueKey */
-/* F1936 | bbFixtureLocalReject | BB-SECTION-0017-H | lines 047183-047192 | function declaration | role=fetcher | inputs=(o, leagueNonNormal) | output=7 value return(s); 7 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=join, bbNormTeam, parse */
-/* F1937 | bbFixtureVerifyAgainstSporty | BB-SECTION-0017-H | lines 047193-047224 | function declaration | role=fetcher | inputs=(o, events, league) | output=11 value return(s); 11 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=parse, bbSportyMatchEvent, now, bbStrictTeamNameMatch, bbSportyNameScore2, join */
-/* F1938 | bbVerifyFixtureList | BB-SECTION-0017-H | lines 047225-047293 | function declaration | role=fetcher; async | inputs=(league, sel, myToken) | output=no value returned; 7 bare return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=call, bbFixtureLeagueIsNonNormal, finish, bbSportyGetList, logDebug */
-/* F1939 | finish | BB-SECTION-0017-H | lines 047262-047271 | function expression | role=utility | inputs=(placeholder) | output=no value returned; 1 bare return statement(s) | called=YES, 19 static name-based call reference(s) | dependencies=now, engineDebug */
-/* F1940 | bbLoadEuroFixturesFromSporty | BB-SECTION-0017-H | lines 047296-047479 | function declaration | role=fetcher; async | inputs=(league, targetLocalKey, myToken, sourceOptions) | output=9 value return(s); 9 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=getIncrowdEuroCompetition, bbSportyGetList, now, setFetchAuditIssues, setStatusHTML, escapeHtml, all, plus 3 more */
-/* F1941 | sportBetMs | BB-SECTION-0017-H | lines 047345-047350 | function expression | role=utility | inputs=(raw) | output=2 value return(s); 2 return statement(s) | called=YES, 10 static name-based call reference(s) | dependencies=none statically matched */
-/* F1942 | eventLabels | BB-SECTION-0017-H | lines 047351-047361 | function expression | role=event handler | inputs=(ev, detail) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=join */
-/* F1943 | labelSummary | BB-SECTION-0017-H | lines 047362-047364 | function expression | role=utility | inputs=(ev) | output=1 value return(s); 1 return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=none statically matched */
-/* F1944 | isWantedCompetition | BB-SECTION-0017-H | lines 047365-047370 | function expression | role=utility | inputs=(ev, detail) | output=1 value return(s); 1 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=eventLabels */
-/* F1945 | window.bbEuroFixtureScanDownload | BB-SECTION-0017-H | lines 047510-047519 | assigned function expression | role=fetcher | inputs=(none) | output=1 value return(s); 1 return statement(s) | called=NO direct name-based call found; may be callback/export/event/property | dependencies=now */
-/* F1946 | loadFixtures | BB-SECTION-0017-H | lines 047492-047534 | function declaration | role=fetcher; async | inputs=(offsetOrDate) | output=no value returned; 5 bare return statement(s) | called=YES, 4 static name-based call reference(s) | dependencies=dateStringToLocalKey, setFixtureDay, bbWipeMatchState, resetCardExtrasOnMatchChange, validateFetchSection, isIncrowdEuroAutoFetchLeague, bbLoadEuroFixturesFromSporty, plus 10 more */
-/* F1947 | bbEspnScoreboardUrl | BB-SECTION-0017-H | lines 047535-047545 | function declaration | role=calculation | inputs=(base, dateStr, league) | output=1 value return(s); 1 return statement(s) | called=YES, 6 static name-based call reference(s) | dependencies=normalizeLeagueKey, push, join */
-/* F1948 | loadFixturesESPN | BB-SECTION-0017-H | lines 047546-047679 | function declaration | role=fetcher; async | inputs=(league, offset, myToken, absoluteDateKey) | output=no value returned; 7 bare return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=getEspnLeagueSlug, engineDebug, getLocalDateKey, bbShiftDateKey, isUsEspnLeague, proxyFetch, bbEspnScoreboardUrl, plus 1 more */
-/* F1949 | bbLabelEligible | BB-SECTION-0017-H | lines 047681-047685 | function declaration | role=utility | inputs=(el) | output=3 value return(s); 3 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1950 | bbLabelCapture | BB-SECTION-0017-H | lines 047686-047696 | function declaration | role=utility | inputs=(none) | output=2 value return(s); 2 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=none statically matched */
-/* F1951 | bbLabelRestore | BB-SECTION-0017-H | lines 047697-047718 | function declaration | role=storage | inputs=(snap) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1952 | setAttr | BB-SECTION-0017-H | lines 047729-047729 | arrow function | role=utility | inputs=(el, a, v) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 3 static name-based call reference(s) | dependencies=none statically matched */
-/* F1953 | bbWipeMatchState | BB-SECTION-0017-H | lines 047719-047775 | function declaration | role=calculation | inputs=(reason) | output=1 value return(s); 1 return statement(s) | called=YES, 5 static name-based call reference(s) | dependencies=unlockFetchBtn, clearSideFields, clearH2HFields, closeDrop, defaultFetchMeta, defaultMassacreFetchContext, defaultInjuryMeta, plus 13 more */
-/* F1954 | bbVisibleWipe | BB-SECTION-0017-H | lines 047777-047795 | function declaration | role=utility | inputs=(keepTeams) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 3 static name-based call reference(s) | dependencies=setStatusText, setFetchAuditIssues, resetResultsTable, applyLast5SeriesAlert, renderHeaderErrorState, openSection */
-/* F1955 | bbAfterBlank | BB-SECTION-0017-H | lines 047796-047805 | function declaration | role=utility | inputs=(fn) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1956 | bbUpdateFixtureVenueDisplay | BB-SECTION-0017-H | lines 047806-047812 | function declaration | role=fetcher | inputs=(none) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 3 static name-based call reference(s) | dependencies=none statically matched */
-/* F1957 | onFixtureSelect | BB-SECTION-0017-H | lines 047813-047826 | function declaration | role=event handler | inputs=(none) | output=no value returned; 1 bare return statement(s) | called=INDIRECT/event entry; no direct name-based call found | dependencies=bbWipeMatchState, bbUpdateFixtureVenueDisplay, pickFixture, bbPackTouch */
-/* F1958 | pickFixture | BB-SECTION-0017-H | lines 047827-047877 | function declaration | role=fetcher | inputs=(homeName, homeId, awayName, awayId, eventDate) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 1 static name-based call reference(s) | dependencies=bbWipeMatchState, fixtureIdentityKey, closeDrop, resetResultsTable, acknowledgeGlobalEngineAlert, setFetchAuditIssues, defaultMassacreFetchContext, plus 9 more */
-/* F1959 | bbSettleFetchAlerts | BB-SECTION-0017-H | lines 047878-047888 | function declaration | role=fetcher | inputs=(none) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 1 static name-based call reference(s) | dependencies=triggerGlobalEngineAlert, applyGlobalEngineAlertState */
-/* F1960 | fetchESPN | BB-SECTION-0017-H | lines 047889-047899 | function declaration | role=fetcher; async | inputs=(none) | output=1 value return(s); 1 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=bbFetchNoteShow, renderHeaderErrorState, bbFetchWithSporty, bbFetchNoteHide, bbSettleFetchAlerts */
-/* F1961 | bbSrFallbackSnapshot | BB-SECTION-0017-H | lines 047900-047918 | function declaration | role=storage | inputs=(keepSide) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=none statically matched */
-/* F1962 | bbSrFallbackRestore | BB-SECTION-0017-H | lines 047919-047957 | function declaration | role=storage | inputs=(snap) | output=no value returned; 1 bare return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=split */
-/* F1963 | fetchESPN_CORE | BB-SECTION-0017-H | lines 047958-048071 | function declaration | role=fetcher; async | inputs=(none) | output=no value returned; 5 bare return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=defaultMassacreFetchContext, setStatusText, isAutoFetchLeague, isEspnAutoFetchLeague, unlockFetchBtn, setFetchAuditIssues, resetResultsTable, plus 16 more */
-/* F1964 | _staleMatch | BB-SECTION-0017-H | lines 048038-048038 | arrow function | role=utility | inputs=(none) | output=implicit expression value | called=YES, 4 static name-based call reference(s) | dependencies=none statically matched */
-/* F1965 | _d | BB-SECTION-0017-H | lines 048084-048084 | arrow function | role=utility | inputs=(sd, nm) | output=implicit expression value | called=YES, 2 static name-based call reference(s) | dependencies=join */
-/* BB-FUNCTION-INVENTORY END | OWNER=BB-SECTION-0017-H */
 function bbFixtureKindText(ev, comp) {
   try {
     var parts = [ev && ev.name, ev && ev.shortName, ev && ev.season && ev.season.slug, ev && ev.seasonType && ev.seasonType.name, comp && comp.type && comp.type.text, comp && comp.type && comp.type.abbreviation];
@@ -8311,7 +7548,6 @@ function bbFixtureVerifyAgainstSporty(o, events, league) {
   if (!(t > 0)) return { reason: "SportyBet has no kickoff time" };
   if (t <= Date.now()) return { reason: "SportyBet shows it already started" };
   if (Math.abs(t - startMs) > BB_FIXTURE_MAX_KO_DIFF_MS) return { reason: "kickoff time differs from SportyBet" };
-  /* Strict identity is mandatory and final. Similarity scores are only a tie-breaker for symmetric names; they can never turn a strict rejection into a match. */
   var strictD = bbStrictTeamNameMatch(home, sh) && bbStrictTeamNameMatch(away, sa);
   var strictR = bbStrictTeamNameMatch(home, sa) && bbStrictTeamNameMatch(away, sh);
   if (!strictD && !strictR) return { reason: "not listed on SportyBet (no team-name match)" };
@@ -8323,7 +7559,6 @@ function bbFixtureVerifyAgainstSporty(o, events, league) {
   }
   var text = [e.__tn, e.__tcat, sh, sa].filter(Boolean).join(" ");
   if (BB_FIXTURE_NON_NORMAL_RE.test(text)) return { reason: "SportyBet lists it as a non-regular match (" + String(e.__tn || "special") + ")" };
-  /* Preserve the exact sportsbook fixture identity established by this verification. */
   try {
     o.dataset.sportyEventId = String(e.eventId || "");
     o.dataset.sportyTournamentId = String(e.__tid || e.tournamentId || "");
@@ -8401,8 +7636,6 @@ async function bbVerifyFixtureList(league, sel, myToken) {
     finish("Could not verify matches on SportyBet. Tap Today/Tomorrow to retry");
   }
 }
-/* EuroLeague / EuroCup fixtures are enumerated from the complete SportyBet list first.
-   Incrowd remains a history / team-code corroborator, never a fixture-list gate. */
 async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sourceOptions) {
   const sel = document.getElementById("fixtureSelect");
   if (!sel) return { ok: false, count: 0 };
@@ -8493,9 +7726,6 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
         if (!Number.isFinite(startList) || !Number.isFinite(startDetail) || startDetail <= Date.now() || Math.abs(startDetail - startList) > 5 * 60 * 1000)
           throw new Error("event detail kickoff is missing, started, or differs from the list by more than five minutes");
         if (detail.eventId != null && String(detail.eventId) !== eventId) throw new Error("event detail ID does not match the requested SportyBet event ID");
-        /* The tournament scope is established by the parent tournament of the SportyBet list entry.
-           The detail endpoint independently verifies the requested event, both teams and kickoff.
-           If the detail has its own explicit competition label, it must not contradict the selected competition. */
         const detailOnlyLabels = [detail.tournamentName, detail.competitionName, detail.leagueName, detail.categoryName, detail.sportName,
           detail.sport && detail.sport.name, detail.tournament && detail.tournament.name, detail.category && detail.category.name,
           detail.competition && detail.competition.name, detail.league && detail.league.name].filter(Boolean).map(String).join(" | ").toLowerCase();
@@ -8530,8 +7760,6 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
       if (!eventId || seen.has(eventId)) return;
       seen.add(eventId);
       const detail = ev.__verifiedDetail || {};
-      /* Use the bookmaker event-detail labels as canonical visible names. Keep list labels separately;
-         team identity was already checked against the list entry and kickoff/event identity. */
       const listHome = String(ev.homeTeamName || "").trim(), listAway = String(ev.awayTeamName || "").trim();
       const detailHome = String(detail.homeTeamName || "").trim(), detailAway = String(detail.awayTeamName || "").trim();
       const home = detailHome, away = detailAway;
@@ -8551,7 +7779,6 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
       option.dataset.sportyTournamentName = String(ev.__tn || ""); option.dataset.sportyCategory = String(ev.__tcat || "");
       option.dataset.sportyVerified = "1"; option.dataset.incrowdFeedCompetitionCode = wantedCode;
       option.dataset.kindText = [ev.__tn, ev.__tcat, ev.__tsport].filter(Boolean).join(" | ");
-      /* Attach Incrowd history codes only when BOTH team identities and kickoff match. */
       const source = sourceOpts.find(function (o) {
         const sourceStart = Date.parse(o.dataset.eventDate || "");
         return Number.isFinite(sourceStart) && Math.abs(sourceStart - start) <= BB_FIXTURE_MAX_KO_DIFF_MS &&
@@ -8620,7 +7847,6 @@ async function loadFixtures(offsetOrDate = 0) {
   validateFetchSection();
   const _isIncrowdEuro = typeof isIncrowdEuroAutoFetchLeague === "function" && isIncrowdEuroAutoFetchLeague(league);
   if (_isIncrowdEuro) {
-    /* The user-facing slate is obtained and individually re-verified on SportyBet first. Incrowd is fetched later for histories/team-code resolution, never as a fixture-list gate. */
     await bbLoadEuroFixturesFromSporty(league, absoluteDateKey || getLocalDateKey(offset), myToken, []);
     if (myToken !== _fixtureLoadToken) return;
   }   else if (typeof isKblAutoFetchLeague === "function" && isKblAutoFetchLeague(league)) {
@@ -8637,10 +7863,10 @@ async function loadFixtures(offsetOrDate = 0) {
   }
   if (myToken !== _fixtureLoadToken) return;
   if (!_isIncrowdEuro) {
-    try { bbPreloadSlate(league, sel); } catch (_bpl) {}        /* worker packs use source event IDs for non-Euro fixtures */
+    try { bbPreloadSlate(league, sel); } catch (_bpl) {}
     await bbVerifyFixtureList(league, sel, myToken);
   }
-  try { if (myToken === _fixtureLoadToken) bbSlateSporty(league, sel); } catch (_bsp) {}   /* warm the exact SportyBet IDs for every verified game */
+  try { if (myToken === _fixtureLoadToken) bbSlateSporty(league, sel); } catch (_bsp) {}
 }
 function bbEspnScoreboardUrl(base, dateStr, league) {
   var urlBase = String(base || "").replace(/\/$/, "");
@@ -8762,12 +7988,6 @@ async function loadFixturesESPN(league, offset, myToken, absoluteDateKey) {
       }   else {
         opt.dataset.eventDate = "";
       }
-      const _venueInfo = comp?.venue || ev?.venue || ev?.gameInfo?.venue || {};
-      opt.dataset.venueName = _venueInfo?.fullName || _venueInfo?.displayName || _venueInfo?.shortName || _venueInfo?.name || "";
-      opt.dataset.venueCity = _venueInfo?.address?.city || _venueInfo?.city?.name || _venueInfo?.city || "";
-      opt.dataset.venueState = _venueInfo?.address?.state || _venueInfo?.state?.name || _venueInfo?.state || "";
-      opt.dataset.venueCountry = _venueInfo?.address?.country || _venueInfo?.country?.name || _venueInfo?.country || _venueInfo?.address?.countryCode || "";
-      opt.dataset.neutralSite = String(!!(ev?.neutralSite === true || comp?.neutralSite === true || comp?.neutralSite === 1 || String(comp?.neutralSite || "").toLowerCase() === "true" || comp?.venue?.neutralSite === true || comp?.venue?.neutral === true));
       const _fixST = bbCoerceSeasonType(ev?.season?.type ?? ev?.seasonType?.type ?? comp?.season?.type ?? ev?.__bbLeagueSeasonType);
       const _fixSeasonId = ev?.season?.id ?? ev?.season?.year ?? comp?.season?.id ?? comp?.season?.year ?? null;
       const _fixTournamentId = ev?.tournament?.id ?? ev?.tournament?.slug ?? ev?.competition?.id ?? ev?.competition?.slug ?? null;
@@ -8913,17 +8133,10 @@ function bbAfterBlank(fn) {
     try { fn(); } catch (e) { try { logDebug("after-blank loader failed", e); } catch (_e) {} }
   }, BB_BLANK_HOLD_MS)));
 }
-function bbUpdateFixtureVenueDisplay() {
-  /* The visible "Venue:" label was removed on purpose. The engine reads venue / neutral-site data straight from the
-     selected fixture option (dataset.venue*, dataset.neutralSite), so nothing needs to be shown or kept in sync here.
-     Kept as a harmless no-op because older call sites still invoke it. */
-  const stale = document.getElementById("fixtureVenueDisplay");
-  if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
-}
 function onFixtureSelect() {
   const select = document.getElementById("fixtureSelect");
   const opt = select && select.options[select.selectedIndex];
-  if (!opt || !opt.value) { bbWipeMatchState("select-match placeholder"); bbUpdateFixtureVenueDisplay(); return; }  
+  if (!opt || !opt.value) { bbWipeMatchState("select-match placeholder"); return; }
   pickFixture(
     opt.dataset.home || "",
     opt.dataset.homeId || "",
@@ -8931,8 +8144,8 @@ function onFixtureSelect() {
     opt.dataset.awayId || "",
     opt.dataset.eventDate || "",
   );
-  bbUpdateFixtureVenueDisplay();
-  try { bbPackTouch(opt); } catch (_bpt) {}   /* top up just this game's pack if it is getting old */
+  
+  try { bbPackTouch(opt); } catch (_bpt) {}
 }
 function pickFixture(homeName, homeId, awayName, awayId, eventDate) {
   bbWipeMatchState("match change");  
@@ -8966,8 +8179,7 @@ function pickFixture(homeName, homeId, awayName, awayId, eventDate) {
     "q1Market",
     "q2Market",
     "q3Market",
-    "q4Market",
-  ];
+    "q4Market"];
   _pFlds.forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.value = "";
@@ -9023,8 +8235,7 @@ function bbSrFallbackSnapshot(keepSide) {
     teamId: selectedTeamIds ? selectedTeamIds[keepSide] : null,
     qxDirect: window.__bbQxDirect ? window.__bbQxDirect[keepSide] || null : null,  
     qxManual: window.__bbQxManual ? window.__bbQxManual[keepSide] : undefined,
-    seriesDates: ["ft", "h1"].map((mk) => { const k = typeof _seriesDateCacheKey === "function" ? _seriesDateCacheKey(keepSide, mk, "scored") : ""; return { key: k, dates: k && window.__seriesDateCache ? window.__seriesDateCache[k] : undefined }; }),
-  };
+    seriesDates: ["ft", "h1"].map((mk) => { const k = typeof _seriesDateCacheKey === "function" ? _seriesDateCacheKey(keepSide, mk, "scored") : ""; return { key: k, dates: k && window.__seriesDateCache ? window.__seriesDateCache[k] : undefined }; })};
 }
 function bbSrFallbackRestore(snap) {
   if (!snap) return;
@@ -9059,7 +8270,7 @@ function bbSrFallbackRestore(snap) {
     for (let i = 0; agree && i < domVals.length; i++) if (!(domVals[i] === ctxArr[i])) agree = false;
     if (!agree && domVals.length) {
       const mk = g_fetchMeta[side] || (g_fetchMeta[side] = {});
-      ["ft", "h1"].forEach((k) => { mk[k] = { source: "manual", venueReliable: (mk[k] && mk[k].venueReliable) !== false }; });
+      ["ft", "h1"].forEach((k) => { mk[k] = { source: "manual" !== false }; });
       const cs = AppState.context.data && AppState.context.data[side];
       if (cs) { cs.dataSourceByMarket = Object.assign({}, cs.dataSourceByMarket || {}, { ft: "manual", h1: "manual" }); cs.dataSource = "manual"; cs.inputIntegrity = null; }
     }
@@ -9086,8 +8297,7 @@ async function fetchESPN_CORE() {
     "q1Market",
     "q2Market",
     "q3Market",
-    "q4Market",
-  ];
+    "q4Market"];
   marketFields.forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.value = "";
@@ -9096,14 +8306,20 @@ async function fetchESPN_CORE() {
     setStatusText("❌ Enter both team names first.", "err");
     return;
   }
-  if (!(typeof isAutoFetchLeague === "function" ? isAutoFetchLeague(league) : isEspnAutoFetchLeague(league))) {
+  const _historyRoute = bbResolveHistoryProvider(league);
+  if (!_historyRoute || _historyRoute.provider === "none") {
     setStatusText(
-      "⛔ Auto-fetch is not available for this league. Use SofaScore / manual entry.",
+      "⛔ Auto-fetch is not available for this league. " + (_historyRoute?.reason || "No authorized provider mapping."),
       "err",
     );
     unlockFetchBtn();
     return;
   }
+  AppState.context.data.providerRouting = {
+    league: _historyRoute.leagueKey,
+    primaryProvider: _historyRoute.provider,
+    strict: true,
+    selectedAt: Date.now()};
   const btn = document.getElementById("fetchBtn");
   btn.disabled = true;
   setFetchAuditIssues([]);
@@ -9117,37 +8333,19 @@ async function fetchESPN_CORE() {
   window.__abortSignal = g_activeFetchController.signal;
   const _myMatchGen = window.__bbMatchGen || 0, _mySignal = window.__abortSignal;  
   const _staleMatch = () => (window.__bbMatchGen || 0) !== _myMatchGen || (_mySignal && _mySignal.aborted);
-  if (typeof isIncrowdEuroAutoFetchLeague === "function" && isIncrowdEuroAutoFetchLeague(league)) {
-    await fetchEuroleagueCore(league, teamAName, teamBName);
-  }   else if (typeof isKblAutoFetchLeague === "function" && isKblAutoFetchLeague(league)) {
-    await fetchKblCore(league, teamAName, teamBName);
-  }   else if (typeof isSportradarAutoFetchLeague === "function" && isSportradarAutoFetchLeague(league)) {
-    await fetchSportradarCore(league, teamAName, teamBName);
-  }   else {
+  if (_historyRoute.provider === "espn") {
     await fetchESPNCore(league, teamAName, teamBName);
-    if (_staleMatch()) return;  
-    try {
-      const _aEmpty = !String((document.getElementById("aFTScored") || {}).value || "").trim();
-      const _bEmpty = !String((document.getElementById("bFTScored") || {}).value || "").trim();
-      if ((_aEmpty || _bEmpty) && typeof SR_LEAGUES === "object" && SR_LEAGUES[(typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim())] && typeof fetchSportradarCore === "function") {
-        setStatusHTML('<span class="spinner"></span>ESPN has no recent games for ' + safeText(_aEmpty ? teamAName : teamBName) + ' (exhibition/preseason opponent) — trying Sportradar…', "loading");
-        const _keepSide = _aEmpty && !_bEmpty ? "B" : !_aEmpty && _bEmpty ? "A" : "";
-        const _keepSnap = bbSrFallbackSnapshot(_keepSide);  
-        selectedTeamIds = { A: null, B: null };
-        window.__bbSrFallbackSide = _aEmpty && _bEmpty ? "AB" : _aEmpty ? "A" : "B";
-        window.__bbSrFallbackKeepSide = _keepSide;  
-        try {
-          await fetchSportradarCore(league, teamAName, teamBName);
-        } finally {
-          window.__bbSrFallbackKeepSide = "";
-          if (!_staleMatch()) bbSrFallbackRestore(_keepSnap);  
-          window.__bbSrFallbackSide = null;
-        }
-        if (_staleMatch()) return;  
-        const _a2 = String((document.getElementById("aFTScored") || {}).value || "").trim(), _b2 = String((document.getElementById("bFTScored") || {}).value || "").trim();
-      }
-    } catch (_eSrFb) { logDebug("Sportradar fallback failed", _eSrFb); }
+  } else if (_historyRoute.provider === "incrowd") {
+    await fetchEuroleagueCore(league, teamAName, teamBName);
+  } else if (_historyRoute.provider === "kbl") {
+    await fetchKblCore(league, teamAName, teamBName);
+  } else if (_historyRoute.provider === "sportradar") {
+    await fetchSportradarCore(league, teamAName, teamBName);
+  } else {
+    throw new Error("No authorized history provider for " + String(league || "") + ".");
   }
+  try { if (typeof window.bb10NormalizeFetchedHistories === "function") window.bb10NormalizeFetchedHistories(league); }
+  catch (_sameEventNormalizationError) { try { if (typeof engineDebug === "function") engineDebug("Stage10 same-event history normalization failed", String(_sameEventNormalizationError && _sameEventNormalizationError.message || _sameEventNormalizationError)); } catch (_e) {} }
   if (_staleMatch()) return;  
   const _needDataIds = ["aFTScored", "aFTAllowed", "bFTScored", "bFTAllowed"];
   const _hasCompleteFtHistory = _needDataIds.every(function (id) {
@@ -9179,21 +8377,6 @@ async function fetchESPN_CORE() {
   }
   window.__abortSignal = null;
 }
-// BB-SECTION-0017-H END | NAME=FIXTURE IDENTITY VALIDATION AND MULTI PROVIDER SCHEDULE ROUTING
-// BB-SECTION-0017-I START | NAME=ESPN EVENT LOOKUP AND FINAL PROVIDER HISTORY FETCH
-/* BB-FUNCTION-INVENTORY START | OWNER=BB-SECTION-0017-I | COUNT=11 */
-/* F1966 | resolveAutoFetchEventMeta | BB-SECTION-0017-I | lines 048087-048127 | function declaration | role=event handler; async | inputs=(espnBase, teamAId, teamBId, leagueKey) | output=2 value return(s); 2 return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=getLocalDateKey, bbCoerceSeasonType, bbEspnCompetitionIdentity, logDebug */
-/* F1967 | fetchESPNCore | BB-SECTION-0017-I | lines 048128-048732 | function declaration | role=fetcher; async | inputs=(league, teamAName, teamBName) | output=no value returned; 3 bare return statement(s) | called=YES, 1 static name-based call reference(s) | dependencies=normalizeLeagueKey, getEspnLeagueSlug, bbNCAAResolvePair, lookupTeamId, validateTeamId, searchTeamFromAPI, espnIntlSofaHint, plus 54 more */
-/* F1968 | _espnFetchStillValid | BB-SECTION-0017-I | lines 048164-048176 | function expression | role=fetcher | inputs=(idA, idB) | output=8 value return(s); 8 return statement(s) | called=YES, 3 static name-based call reference(s) | dependencies=none statically matched */
-/* F1969 | _fallbackVenueRole | BB-SECTION-0017-I | lines 048241-048244 | arrow function | role=utility | inputs=(side, fallback) | output=2 value return(s); 2 return statement(s) | called=YES, 8 static name-based call reference(s) | dependencies=getFixtureSideRole */
-/* F1970 | _loadBothVenue5 | BB-SECTION-0017-I | lines 048288-048309 | arrow function | role=storage; async | inputs=(teamId, teamName, activeVenue, activeStats, fullStats) | output=1 value return(s); 1 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=push, fetchScheduleCore, all */
-/* F1971 | isTeamA | BB-SECTION-0017-I | lines 048463-048463 | object function property | role=utility | inputs=(id) | output=implicit expression value | called=YES, 7 static name-based call reference(s) | dependencies=normalizeId */
-/* F1972 | isStillValid | BB-SECTION-0017-I | lines 048464-048464 | object function property | role=utility | inputs=(none) | output=implicit expression value | called=YES, 1 static name-based call reference(s) | dependencies=_espnFetchStillValid */
-/* F1973 | fetchRoster | BB-SECTION-0017-I | lines 048445-048480 | function declaration | role=fetcher; async | inputs=(teamId) | output=2 value return(s); 2 return statement(s) | called=YES, 2 static name-based call reference(s) | dependencies=proxyFetch */
-/* F1974 | _fs | BB-SECTION-0017-I | lines 048480-048481 | arrow function | role=utility | inputs=(n) | output=implicit expression value | called=YES, 8 static name-based call reference(s) | dependencies=find */
-/* F1975 | _bindP3SideIdentity | BB-SECTION-0017-I | lines 048645-048668 | arrow function | role=utility | inputs=(side, teamId, stats) | output=no explicit return detected; likely side-effect/callback or implicit external contract | called=YES, 2 static name-based call reference(s) | dependencies=none statically matched */
-/* F1976 | _p3VenuePack | BB-SECTION-0017-I | lines 048678-048684 | arrow function | role=utility | inputs=(v) | output=implicit expression value | called=YES, 4 static name-based call reference(s) | dependencies=none statically matched */
-/* BB-FUNCTION-INVENTORY END | OWNER=BB-SECTION-0017-I */
 async function resolveAutoFetchEventMeta(espnBase, teamAId, teamBId, leagueKey) {
   try {
     const queryDates = [getLocalDateKey(-1), getLocalDateKey(0), getLocalDateKey(1)];
@@ -9217,16 +8400,20 @@ async function resolveAutoFetchEventMeta(espnBase, teamAId, teamBId, leagueKey) 
           const competitionId = typeof bbEspnCompetitionIdentity === "function"
             ? bbEspnCompetitionIdentity(ev, comp, leagueKey, { season: seasonId, stype: seasonType })
             : "";
+          const homeCompetitor = competitors.find((c) => String(c?.homeAway || "").toLowerCase() === "home") || null;
+          const awayCompetitor = competitors.find((c) => String(c?.homeAway || "").toLowerCase() === "away") || null;
           return {
             eventId: String(ev.id || ""),
             eventDate: ev.date || "",
-            neutralSite: !!(ev?.neutralSite === true || comp?.neutralSite === true || comp?.neutralSite === 1 || String(comp?.neutralSite || "").toLowerCase() === "true" || comp?.venue?.neutralSite === true || comp?.venue?.neutral === true),
+            homeId: homeCompetitor?.team?.id != null ? String(homeCompetitor.team.id) : "",
+            awayId: awayCompetitor?.team?.id != null ? String(awayCompetitor.team.id) : "",
+            homeTeam: String(homeCompetitor?.team?.displayName || homeCompetitor?.team?.name || ""),
+            awayTeam: String(awayCompetitor?.team?.displayName || awayCompetitor?.team?.name || ""),
             seasonType,
             seasonId: seasonId == null ? null : String(seasonId),
             tournamentId: (ev?.tournament?.id ?? ev?.tournament?.slug ?? ev?.competition?.id ?? ev?.competition?.slug ?? null),
             competitionId: competitionId || null,
-            competitionName: String(ev?.league?.name || ev?.league?.abbreviation || comp?.type?.text || ""),
-          };
+            competitionName: String(ev?.league?.name || ev?.league?.abbreviation || comp?.type?.text || "")};
         }
       }
     }
@@ -9273,18 +8460,12 @@ async function fetchESPNCore(league, teamAName, teamBName) {
     }
     const espnBase = `https://site.api.espn.com/apis/site/v2/sports/basketball/${leagueSlug}`;
     let teamAId = null, teamBId = null;
-    if (isNcaa || isNcaaW) {
-      window.__bbResolvedCompetitionId = null;
-      const _ncaaPair = await bbNCAAResolvePair(teamAName, teamBName, league);
-      teamAId = _ncaaPair.A; teamBId = _ncaaPair.B;
-    } else {
-      teamAId = selectedTeamIds.A || lookupTeamId(teamAName, league);
-      if (!validateTeamId(teamAId, league)) teamAId = await searchTeamFromAPI(espnBase, teamAName, league);
-      if (!validateTeamId(teamAId, league)) teamAId = null;
-      teamBId = selectedTeamIds.B || lookupTeamId(teamBName, league);
-      if (!validateTeamId(teamBId, league)) teamBId = await searchTeamFromAPI(espnBase, teamBName, league);
-      if (!validateTeamId(teamBId, league)) teamBId = null;
-    }
+    teamAId = selectedTeamIds.A || lookupTeamId(teamAName, league);
+    if (!validateTeamId(teamAId, league)) teamAId = await searchTeamFromAPI(espnBase, teamAName, league);
+    if (!validateTeamId(teamAId, league)) teamAId = null;
+    teamBId = selectedTeamIds.B || lookupTeamId(teamBName, league);
+    if (!validateTeamId(teamBId, league)) teamBId = await searchTeamFromAPI(espnBase, teamBName, league);
+    if (!validateTeamId(teamBId, league)) teamBId = null;
     if (!teamAId)
       throw new Error(
         `Can't find "${teamAName}". Try a fuller team name.` + espnIntlSofaHint(league),
@@ -9303,10 +8484,8 @@ async function fetchESPNCore(league, teamAName, teamBName) {
       ? null
       : await resolveAutoFetchEventMeta(espnBase, teamAId, teamBId, league);
     const selectedFixture = getSelectedFixtureOption();
-    const _fixtureNeutralSite = !!(selectedFixture?.neutralSite === true || selectedFixture?.venue?.neutral === true || selectedFixture?.comp?.neutralSite === true || selectedFixture?.competition?.neutralSite === true || String(selectedFixture?.dataset?.neutralSite || "").toLowerCase() === "true" || String(selectedFixture?.dataset?.neutral || "").toLowerCase() === "true" || window.__autoFetchEventMeta?.neutralSite === true);
     try {
       window.__bbResolvedSeasonType = null;
-      if (isNcaa || isNcaaW) throw new Error("NCAA division schedules carry their own competition identity.");
       let _bbST = bbCoerceSeasonType(selectedFixture?.dataset?.seasonType);
       if (_bbST == null) _bbST = bbCoerceSeasonType(window.__autoFetchEventMeta?.seasonType);
       if (_bbST == null) {
@@ -9319,79 +8498,20 @@ async function fetchESPNCore(league, teamAName, teamBName) {
       }
       window.__bbResolvedSeasonType = _bbST;
     } catch (_eBbST) { window.__bbResolvedSeasonType = null; }
-    const _fallbackVenueRole = (side, fallback) => {
-      try { const role = typeof getFixtureSideRole === "function" ? getFixtureSideRole(side) : ""; if (role === "home" || role === "away") return role; } catch (_eVenueRole) {}
-      return fallback;
-    };
-    const teamAVenue = _fixtureNeutralSite ? null : (
-      selectedFixture && String(selectedFixture.dataset.homeId || "") === String(teamAId)
-        ? "home"
-        : selectedFixture && String(selectedFixture.dataset.awayId || "") === String(teamAId)
-          ? "away"
-          : _fallbackVenueRole("A", "home"));
-    const teamBVenue = _fixtureNeutralSite ? null : (
-      selectedFixture && String(selectedFixture.dataset.homeId || "") === String(teamBId)
-        ? "home"
-        : selectedFixture && String(selectedFixture.dataset.awayId || "") === String(teamBId)
-          ? "away"
-          : _fallbackVenueRole("B", "away"));
-    const _useNcaaPath = isNcaa || isNcaaW;
-    /* PARALLEL FETCH: the four schedule loads (A, B, A-venue, B-venue) and the H2H scan are independent of each
-       other, so they run together instead of one after another. Identical requests are shared through the
-       in-flight/promise caches (proxyFetch, _schedCache, _summaryCache). NCAA keeps its original one-at-a-time
-       order because that API is rate limited. */
-    try { window.__bbPrimedSched = null; window.__bbPrimedH2H = null; if (!_useNcaaPath) await bbPrimeFromWorker(espnBase, league, teamAId, teamBId); } catch (_ePrime) {}
-    /* PERF: warm both roster requests now; proxyFetch shares the in-flight/cached promise with the later fetchRoster call. */
-    if (!_useNcaaPath) { try { proxyFetch(`${espnBase}/teams/${teamAId}?enable=roster`).catch(() => {}); proxyFetch(`${espnBase}/teams/${teamBId}?enable=roster`).catch(() => {}); } catch (_eWarm) {} }
-    let _h2hEarlyP = null;
-    if (!_useNcaaPath) {
-      _h2hEarlyP = bbFetchH2HWithRetry(espnBase, teamAId, teamBId, league).catch((e) => { logDebug("H2H fetch failed", e); return []; });
-    }
-    const [aStats, bStats, aVenueStats, bVenueStats] = await (_useNcaaPath
-      ? (async () => {
-          const _a = await fetchNcaaSchedule(espnBase, teamAId, null, true, league, teamAName);
-          const _b = await fetchNcaaSchedule(espnBase, teamBId, null, true, league, teamBName);
-          /* Venue split is a local projection of the full verified schedule. Do not
-             re-download the same team's schedule for Home and Away subsets. */
-          const _av = teamAVenue ? (_a?.venueHistories?.[teamAVenue] || null) : null;
-          const _bv = teamBVenue ? (_b?.venueHistories?.[teamBVenue] || null) : null;
-          return [_a, _b, _av, _bv];
-        })()
-      : Promise.all([
-          fetchScheduleCore(espnBase, teamAId, league, null, true),
-          fetchScheduleCore(espnBase, teamBId, league, null, true),
-          teamAVenue ? fetchScheduleCore(espnBase, teamAId, league, teamAVenue, true) : null,
-          teamBVenue ? fetchScheduleCore(espnBase, teamBId, league, teamBVenue, true) : null,
-        ]));
-    /* Last-5 policy: home and away venue histories are each limited to the newest five eligible games.
-       Reuse the fixture-relevant venue sample already fetched; retrieve the other venue separately.
-       For neutral-site fixtures both five-game venue pools are still collected for reference. */
-    const _loadBothVenue5 = async (teamId, teamName, activeVenue, activeStats, fullStats = null) => {
-      let home = activeVenue === "home" ? activeStats : null;
-      let away = activeVenue === "away" ? activeStats : null;
-      if (_useNcaaPath) {
-        const venueSource = fullStats && fullStats.venueHistories ? fullStats.venueHistories : (activeStats && activeStats.venueHistories ? activeStats.venueHistories : null);
-        /* NCAA's all-venue schedule was fetched once above. Reuse its locally
-           filtered home/away ledgers rather than issuing two more provider fetches. */
-        if (venueSource) {
-          home = venueSource.home || null;
-          away = venueSource.away || null;
-        } else {
-          if (!home) home = null;
-          if (!away) away = null;
-        }
-      } else {
-        const jobs = [];
-        if (!home) jobs.push(fetchScheduleCore(espnBase, teamId, league, "home", true).then(v => { home = v; }).catch(() => {}));
-        if (!away) jobs.push(fetchScheduleCore(espnBase, teamId, league, "away", true).then(v => { away = v; }).catch(() => {}));
-        await Promise.all(jobs);
-      }
-      return { home, away };
-    };
-    const [aVenueHistory5, bVenueHistory5] = await Promise.all([
-      _loadBothVenue5(teamAId, teamAName, teamAVenue, aVenueStats, aStats),
-      _loadBothVenue5(teamBId, teamBName, teamBVenue, bVenueStats, bStats),
-    ]);
+    const _useNcaaPath = false;
+    try {
+      window.__bbPrimedSched = null; window.__bbPrimedH2H = null;
+      await bbPrimeFromWorker(espnBase, league, teamAId, teamBId);
+    } catch (_ePrime) {}
+    try {
+      proxyFetch(`${espnBase}/teams/${teamAId}?enable=roster`).catch(() => {});
+      proxyFetch(`${espnBase}/teams/${teamBId}?enable=roster`).catch(() => {});
+    } catch (_eWarm) {}
+    const _h2hEarlyP = bbFetchH2HWithRetry(espnBase, teamAId, teamBId, league)
+      .catch((e) => { logDebug("H2H fetch failed", e); return []; });
+    const [aStats, bStats] = await Promise.all([
+      fetchScheduleCore(espnBase, teamAId, league, true),
+      fetchScheduleCore(espnBase, teamBId, league, true)]);
     if (aStats?.scored?.length)
       updateLeagueVolCache(league, aStats.scored, aStats.eventIds || null, teamAId);
     if (bStats?.scored?.length)
@@ -9410,56 +8530,23 @@ async function fetchESPNCore(league, teamAName, teamBName) {
     clearSideFields("A");
     clearSideFields("B");
     clearH2HFields();
-    try {
-      window.__bbFixtureNeutral = !!_fixtureNeutralSite;
-      if (_fixtureNeutralSite) {
-        bbVenueSkipNotice("A", "Neutral site – venue splits skipped");
-        bbVenueSkipNotice("B", "Neutral site – venue splits skipped");
-      } else {
-        if (!(aVenueStats?.scored?.length > 0)) bbVenueSkipNotice("A", "Venue split: fewer than 2 games at this venue – skipped");
-        if (!(bVenueStats?.scored?.length > 0)) bbVenueSkipNotice("B", "Venue split: fewer than 2 games at this venue – skipped");
-      }
-    } catch (_vsn2) {}
     const messages = [];
     if (!_espnFetchStillValid(teamAId, teamBId)) {
       engineDebug("fetchESPNCore: stale/aborted before DOM write — skipping", {
         gen: _espnFetchGen,
-        current: window.__espnCoreFetchGen,
-      });
+        current: window.__espnCoreFetchGen});
       return;
     }
     if (aStats?.scored?.length > 0) {
       document.getElementById("aFTScored").value = aStats.scored.slice(0, 5).join(",");
       if (aStats.allowed?.length > 0)
         document.getElementById("aFTAllowed").value = aStats.allowed.slice(0, 5).join(",");
-      if (aVenueStats?.scored?.length > 0 && document.getElementById("aFTScoredHome")) {
-        const aVenueSection = document.getElementById("aVenueSplitSection");
-        if (aVenueSection) aVenueSection.style.display = "block";
-        document.getElementById("aFTScoredHome").parentElement.style.display =
-          teamAVenue === "home" ? "block" : "none";
-        document.getElementById("aFTAllowedHome").parentElement.style.display =
-          teamAVenue === "home" ? "block" : "none";
-        document.getElementById("aFTScoredAway").parentElement.style.display =
-          teamAVenue === "away" ? "block" : "none";
-        document.getElementById("aFTAllowedAway").parentElement.style.display =
-          teamAVenue === "away" ? "block" : "none";
-        if (teamAVenue === "home") {
-          document.getElementById("aFTScoredHome").value = aVenueStats.scored.slice(0, 5).join(",");
-          if (aVenueStats.allowed?.length > 0)
-            document.getElementById("aFTAllowedHome").value = aVenueStats.allowed.slice(0, 5).join(",");
-        }   else if (teamAVenue === "away") {
-          document.getElementById("aFTScoredAway").value = aVenueStats.scored.slice(0, 5).join(",");
-          if (aVenueStats.allowed?.length > 0)
-            document.getElementById("aFTAllowedAway").value = aVenueStats.allowed.slice(0, 5).join(",");
-        }
-      }
       if (aStats.h1Scored?.length > 0)
         document.getElementById("a1HScored").value = aStats.h1Scored.slice(0, 5).join(",");
       if (aStats.h1Allowed?.length > 0)
         document.getElementById("a1HAllowed").value = aStats.h1Allowed.slice(0, 5).join(",");
       bbWriteH2InputSeries("a2HScored", Array.isArray(aStats.h2Scored) ? aStats.h2Scored.slice(0, 5) : []);
       bbWriteH2InputSeries("a2HAllowed", Array.isArray(aStats.h2Allowed) ? aStats.h2Allowed.slice(0, 5) : []);
-      fillVenueMarketInputs("a", aVenueStats, teamAVenue);
     const aTag = document.getElementById("aAutoTag");
       if (aTag) aTag.style.display = aStats.scored.length >= 5 ? "inline" : "none";
       messages.push(`${safeText(teamAName)}: ${aStats.scored.length}/5 complete aligned games` + (Number.isFinite(aStats.completeGames) && aStats.completeGames < 5 ? ` ⚠ valid completed-game sample ${aStats.completeGames}/5 after checking ${aStats.summariesExamined} events` : " ✅"));
@@ -9470,34 +8557,12 @@ async function fetchESPNCore(league, teamAName, teamBName) {
       document.getElementById("bFTScored").value = bStats.scored.slice(0, 5).join(",");
       if (bStats.allowed?.length > 0)
         document.getElementById("bFTAllowed").value = bStats.allowed.slice(0, 5).join(",");
-      if (bVenueStats?.scored?.length > 0 && document.getElementById("bFTScoredHome")) {
-        const bVenueSection = document.getElementById("bVenueSplitSection");
-        if (bVenueSection) bVenueSection.style.display = "block";
-        document.getElementById("bFTScoredHome").parentElement.style.display =
-          teamBVenue === "home" ? "block" : "none";
-        document.getElementById("bFTAllowedHome").parentElement.style.display =
-          teamBVenue === "home" ? "block" : "none";
-        document.getElementById("bFTScoredAway").parentElement.style.display =
-          teamBVenue === "away" ? "block" : "none";
-        document.getElementById("bFTAllowedAway").parentElement.style.display =
-          teamBVenue === "away" ? "block" : "none";
-        if (teamBVenue === "home") {
-          document.getElementById("bFTScoredHome").value = bVenueStats.scored.slice(0, 5).join(",");
-          if (bVenueStats.allowed?.length > 0)
-            document.getElementById("bFTAllowedHome").value = bVenueStats.allowed.slice(0, 5).join(",");
-        }   else if (teamBVenue === "away") {
-          document.getElementById("bFTScoredAway").value = bVenueStats.scored.slice(0, 5).join(",");
-          if (bVenueStats.allowed?.length > 0)
-            document.getElementById("bFTAllowedAway").value = bVenueStats.allowed.slice(0, 5).join(",");
-        }
-      }
       if (bStats.h1Scored?.length > 0)
         document.getElementById("b1HScored").value = bStats.h1Scored.slice(0, 5).join(",");
       if (bStats.h1Allowed?.length > 0)
         document.getElementById("b1HAllowed").value = bStats.h1Allowed.slice(0, 5).join(",");
       bbWriteH2InputSeries("b2HScored", Array.isArray(bStats.h2Scored) ? bStats.h2Scored.slice(0, 5) : []);
       bbWriteH2InputSeries("b2HAllowed", Array.isArray(bStats.h2Allowed) ? bStats.h2Allowed.slice(0, 5) : []);
-      fillVenueMarketInputs("b", bVenueStats, teamBVenue);
     const bTag = document.getElementById("bAutoTag");
       if (bTag) bTag.style.display = (bStats.scored && bStats.scored.length >= 5) ? "inline" : "none";
       messages.push(`${safeText(teamBName)}: ${bStats.scored.length}/5 complete aligned games` + (Number.isFinite(bStats.completeGames) && bStats.completeGames < 5 ? ` ⚠ valid completed-game sample ${bStats.completeGames}/5 after checking ${bStats.summariesExamined} events` : " ✅"));
@@ -9506,36 +8571,24 @@ async function fetchESPNCore(league, teamAName, teamBName) {
     }
     g_fetchMeta.A = {
       ft: {
-        source: _useNcaaPath ? "ncaa-api" : "espn",
-        venueReliable: !!aVenueStats?.venueReliable,
-      },
+        source: _useNcaaPath ? "ncaa-api" : "espn"},
       h1: {
-        source: _useNcaaPath ? "ncaa-api" : "espn",
-        venueReliable: !!aVenueStats?.venueReliable,
-      },
-      h2: { source: _useNcaaPath ? "ncaa-api" : "espn", venueReliable: !!aVenueStats?.venueReliable,
-        availableGames: Array.isArray(aStats?.h2Scored) ? aStats.h2Scored.length : 0 },
-    };
+        source: _useNcaaPath ? "ncaa-api" : "espn"},
+      h2: { source: _useNcaaPath ? "ncaa-api" : "espn",
+        availableGames: Array.isArray(aStats?.h2Scored) ? aStats.h2Scored.length : 0 }};
     g_fetchMeta.B = {
       ft: {
-        source: _useNcaaPath ? "ncaa-api" : "espn",
-        venueReliable: !!bVenueStats?.venueReliable,
-      },
+        source: _useNcaaPath ? "ncaa-api" : "espn"},
       h1: {
-        source: _useNcaaPath ? "ncaa-api" : "espn",
-        venueReliable: !!bVenueStats?.venueReliable,
-      },
-      h2: { source: _useNcaaPath ? "ncaa-api" : "espn", venueReliable: !!bVenueStats?.venueReliable,
-        availableGames: Array.isArray(bStats?.h2Scored) ? bStats.h2Scored.length : 0 },
-    };
+        source: _useNcaaPath ? "ncaa-api" : "espn"},
+      h2: { source: _useNcaaPath ? "ncaa-api" : "espn",
+        availableGames: Array.isArray(bStats?.h2Scored) ? bStats.h2Scored.length : 0 }};
     setStatusHTML('<span class="spinner"></span>Scanning H2H (2024+ meetings used)...', "loading");
     try { window.__bbAutoH2H = null; } catch (_rstH2) {}  
     let h2hGames = [];
     try {
-      const _useNcaaH2HPath = isNcaa || isNcaaW;
-      h2hGames = _useNcaaH2HPath
-        ? await fetchNcaaH2H(espnBase, teamAId, teamBId, league, aStats, bStats)
-        : await _h2hEarlyP;
+      const _useNcaaH2HPath = false;
+      h2hGames = await _h2hEarlyP;
     } catch (e) {
       logDebug("H2H fetch failed", e);
     }
@@ -9579,8 +8632,7 @@ async function fetchESPNCore(league, teamAName, teamBName) {
               pos: a.position?.abbreviation || "G",
               tsPercent: tsa > 0 ? parseFloat((pts / (2 * tsa)).toFixed(3)) : null,
               minPG: _fs("avgMinutes") || _fs("minutes") || null,
-              plusMinus: (function(){ const _pm = _fs("plusMinus"); return Number.isFinite(_pm) ? _pm : null; })(),
-            };
+              plusMinus: (function(){ const _pm = _fs("plusMinus"); return Number.isFinite(_pm) ? _pm : null; })()};
           })
           .sort((a, b) => b.ppg - a.ppg)
           .slice(0, 8);
@@ -9592,19 +8644,13 @@ async function fetchESPNCore(league, teamAName, teamBName) {
       _useNcaaPath ? Promise.resolve([]) : fetchRoster(teamAId),
       _useNcaaPath ? Promise.resolve([]) : fetchRoster(teamBId),
       _useNcaaPath ? Promise.resolve(Object.assign(defaultInjuryMeta(), {fetchFailed:true,highUncertainty:true,minutesUnknownDTD:true,availabilityStatus:"NOT_FETCHED_NCAA_SOURCE",source:"unavailable"})) : fetchInjuryMeta(espnBase, teamAId, aAvg, league),
-      _useNcaaPath ? Promise.resolve(Object.assign(defaultInjuryMeta(), {fetchFailed:true,highUncertainty:true,minutesUnknownDTD:true,availabilityStatus:"NOT_FETCHED_NCAA_SOURCE",source:"unavailable"})) : fetchInjuryMeta(espnBase, teamBId, bAvg, league),
-    ]);
+      _useNcaaPath ? Promise.resolve(Object.assign(defaultInjuryMeta(), {fetchFailed:true,highUncertainty:true,minutesUnknownDTD:true,availabilityStatus:"NOT_FETCHED_NCAA_SOURCE",source:"unavailable"})) : fetchInjuryMeta(espnBase, teamBId, bAvg, league)]);
     if (!_espnFetchStillValid(teamAId, teamBId)) return;
-    /* NCAA player availability is not supplied by this fetch path. A neutral multiplier
-       is not evidence that every player is available. Preserve no point haircut, but
-       explicitly carry unknown availability into diagnostics, confidence metadata and UI. */
     AppState.injuries.A = injALive || Object.assign(defaultInjuryMeta(), {fetchFailed:true,highUncertainty:true,minutesUnknownDTD:true,availabilityStatus:"UNAVAILABLE"});
     AppState.injuries.B = injBLive || Object.assign(defaultInjuryMeta(), {fetchFailed:true,highUncertainty:true,minutesUnknownDTD:true,availabilityStatus:"UNAVAILABLE"});
     AppState.context.data = {
       league,
-      neutral: _fixtureNeutralSite,
       fixtureMeta: {
-        neutralSite: _fixtureNeutralSite,
         eventId: String(selectedFixture?.value || window.__autoFetchEventMeta?.eventId || ""),
         homeTeam: String(selectedFixture?.dataset?.home || teamAName),
         awayTeam: String(selectedFixture?.dataset?.away || teamBName),
@@ -9628,29 +8674,10 @@ async function fetchESPNCore(league, teamAName, teamBName) {
               ftScoredDates5: aStats.scoredDates5 || aStats.scoredDates || [], ftAllowedDates5: aStats.allowedDates5 || aStats.allowedDates || [],
               eventIds5: aStats.eventIds5 || aStats.eventIds || [], gameRows5: aStats.overallGameRows5 || aStats.overallGameRows || [],
               h1Scored5: aStats.h1Scored5 || aStats.h1Scored || [], h1Allowed5: aStats.h1Allowed5 || aStats.h1Allowed || [],
-              h1ScoredDates5: aStats.h1ScoredDates5 || aStats.h1ScoredDates || [], h1AllowedDates5: aStats.h1AllowedDates5 || aStats.h1AllowedDates || [],
-            }
+              h1ScoredDates5: aStats.h1ScoredDates5 || aStats.h1ScoredDates || [], h1AllowedDates5: aStats.h1AllowedDates5 || aStats.h1AllowedDates || []}
           : null,
         roster: rostA || [],
         rosterAvailabilityStatus: _useNcaaPath ? "NOT_FETCHED_NCAA_SOURCE" : (Array.isArray(rostA) && rostA.length ? "FETCHED" : "UNKNOWN_OR_EMPTY"),
-        venue: aVenueStats
-          ? {
-              ...aVenueStats,
-              ftScored5: aVenueStats.scored5 || [],
-              ftAllowed5: aVenueStats.allowed5 || [],
-              ftScoredDates5: (aVenueStats.scoredDates || aVenueStats.ftScoredDates || []).slice(0, 5),
-              ftAllowedDates5: (aVenueStats.allowedDates || aVenueStats.ftAllowedDates || []).slice(0, 5),
-              ftScored5: aVenueStats.scored5 || aVenueStats.scored || [], ftAllowed5: aVenueStats.allowed5 || aVenueStats.allowed || [],
-              ftScoredDates5: aVenueStats.scoredDates5 || aVenueStats.scoredDates || [], ftAllowedDates5: aVenueStats.allowedDates5 || aVenueStats.allowedDates || [],
-              h1Scored5: aVenueStats.h1Scored5 || aVenueStats.h1Scored || [], h1Allowed5: aVenueStats.h1Allowed5 || aVenueStats.h1Allowed || [],
-              h1ScoredDates5: aVenueStats.h1ScoredDates5 || aVenueStats.h1ScoredDates || [], h1AllowedDates5: aVenueStats.h1AllowedDates5 || aVenueStats.h1AllowedDates || [],
-              venueDataAvailable: !!aVenueStats,
-              h1Scored5: aVenueStats.h1Scored5 || aVenueStats.h1Scored || [],
-               h1ScoredDates5: aVenueStats.h1ScoredDates || [],
-              h1Allowed5: aVenueStats.h1Allowed5 || aVenueStats.h1Allowed || [],
-               h1AllowedDates5: aVenueStats.h1AllowedDates || [],
-            }
-          : null,
         ortg5: aStats?.ortg5 || [],
         drtg5: aStats?.drtg5 || [],
         pace5: aStats?.pace5 || [],
@@ -9658,16 +8685,13 @@ async function fetchESPNCore(league, teamAName, teamBName) {
         drtg5_h1: aStats?.drtg5_h1 || [],
         pace5_h1: aStats?.pace5_h1 || [],
         lastGameDate: aStats?.lastGameDate || "",
-        lastGameCity: aStats?.lastGameCity || null,
-        lastGameState: aStats?.lastGameState || null,
         restDays: (() => {
           const lastMs = Date.parse(aStats?.lastGameDate || "");
           const eventMs = Date.parse(String(selectedFixture?.dataset?.eventDate || ""));
           if (!bbStrictFinite(lastMs) || !bbStrictFinite(eventMs)) return null;
           const rawDays = Math.max(0, Math.round((eventMs - lastMs) / 86400000) - 1);
           return rawDays <= 14 ? rawDays : null;
-        })(),
-      },
+        })()},
       B: {
         inputIntegrity: bStats?.inputIntegrity || null,
         overall: bStats
@@ -9681,29 +8705,10 @@ async function fetchESPNCore(league, teamAName, teamBName) {
               ftScoredDates5: bStats.scoredDates5 || bStats.scoredDates || [], ftAllowedDates5: bStats.allowedDates5 || bStats.allowedDates || [],
               eventIds5: bStats.eventIds5 || bStats.eventIds || [], gameRows5: bStats.overallGameRows5 || bStats.overallGameRows || [],
               h1Scored5: bStats.h1Scored5 || bStats.h1Scored || [], h1Allowed5: bStats.h1Allowed5 || bStats.h1Allowed || [],
-              h1ScoredDates5: bStats.h1ScoredDates5 || bStats.h1ScoredDates || [], h1AllowedDates5: bStats.h1AllowedDates5 || bStats.h1AllowedDates || [],
-            }
+              h1ScoredDates5: bStats.h1ScoredDates5 || bStats.h1ScoredDates || [], h1AllowedDates5: bStats.h1AllowedDates5 || bStats.h1AllowedDates || []}
           : null,
         roster: rostB || [],
         rosterAvailabilityStatus: _useNcaaPath ? "NOT_FETCHED_NCAA_SOURCE" : (Array.isArray(rostB) && rostB.length ? "FETCHED" : "UNKNOWN_OR_EMPTY"),
-        venue: bVenueStats
-          ? {
-              ...bVenueStats,
-              ftScored5: bVenueStats.scored5 || [],
-              ftAllowed5: bVenueStats.allowed5 || [],
-              ftScoredDates5: (bVenueStats.scoredDates || bVenueStats.ftScoredDates || []).slice(0, 5),
-              ftAllowedDates5: (bVenueStats.allowedDates || bVenueStats.ftAllowedDates || []).slice(0, 5),
-              ftScored5: bVenueStats.scored5 || bVenueStats.scored || [], ftAllowed5: bVenueStats.allowed5 || bVenueStats.allowed || [],
-              ftScoredDates5: bVenueStats.scoredDates5 || bVenueStats.scoredDates || [], ftAllowedDates5: bVenueStats.allowedDates5 || bVenueStats.allowedDates || [],
-              h1Scored5: bVenueStats.h1Scored5 || bVenueStats.h1Scored || [], h1Allowed5: bVenueStats.h1Allowed5 || bVenueStats.h1Allowed || [],
-              h1ScoredDates5: bVenueStats.h1ScoredDates5 || bVenueStats.h1ScoredDates || [], h1AllowedDates5: bVenueStats.h1AllowedDates5 || bVenueStats.h1AllowedDates || [],
-              venueDataAvailable: !!bVenueStats,
-              h1Scored5: bVenueStats.h1Scored5 || bVenueStats.h1Scored || [],
-              h1ScoredDates5: bVenueStats.h1ScoredDates || [],
-              h1Allowed5: bVenueStats.h1Allowed5 || bVenueStats.h1Allowed || [],
-              h1AllowedDates5: bVenueStats.h1AllowedDates || [],
-            }
-          : null,
         ortg5: bStats?.ortg5 || [],
         drtg5: bStats?.drtg5 || [],
         pace5: bStats?.pace5 || [],
@@ -9711,30 +8716,19 @@ async function fetchESPNCore(league, teamAName, teamBName) {
         drtg5_h1: bStats?.drtg5_h1 || [],
         pace5_h1: bStats?.pace5_h1 || [],
         lastGameDate: bStats?.lastGameDate || "",
-        lastGameCity: bStats?.lastGameCity || null,
-        lastGameState: bStats?.lastGameState || null,
         restDays: (() => {
           const lastMs = Date.parse(bStats?.lastGameDate || "");
           const eventMs = Date.parse(String(selectedFixture?.dataset?.eventDate || ""));
           if (!bbStrictFinite(lastMs) || !bbStrictFinite(eventMs)) return null;
           const rawDays = Math.max(0, Math.round((eventMs - lastMs) / 86400000) - 1);
           return rawDays <= 14 ? rawDays : null;
-        })(),
-      },
+        })()},
       h2hGames: Array.isArray(h2hGames) ? h2hGames.slice(0, 5) : [],
-      competition: { seasonType: bbCoerceSeasonType(window.__bbResolvedSeasonType) },
-    };
-    /* Bind each fetched ledger to the selected team's provider ID and its own
-       verified competition. A fixture-level competition can be broader than a
-       team history (notably NCAA division-scoped schedules), so never silently
-       substitute it for a unique team-history competition. */
+      competition: { seasonType: bbCoerceSeasonType(window.__bbResolvedSeasonType) }};
     const _bindP3SideIdentity = (side, teamId, stats) => {
       const rows = Array.isArray(stats?.overallGameRows5) && stats.overallGameRows5.length
         ? stats.overallGameRows5 : (Array.isArray(stats?.overallGameRows) ? stats.overallGameRows : []);
       const rowTeamIds = Array.from(new Set(rows.map(r => String(r?.teamId || "").trim()).filter(Boolean)));
-      /* Use the canonical verifier for every provider. Approved feed-scope identities
-         (EuroLeague/EuroCup and KBL) are just as valid as event-owned tournament IDs,
-         but must remain scoped keys rather than fabricated competitionId fields. */
       const rowCompetitionIds = Array.from(new Set(rows.map(r => {
         const identity = String((typeof bbPaceAuditCompetitionIdentity === "function" ? bbPaceAuditCompetitionIdentity(r, league) : r?.competitionId) || "").trim();
         if (!identity) return "";
@@ -9755,26 +8749,9 @@ async function fetchESPNCore(league, teamAName, teamBName) {
     _bindP3SideIdentity("A", teamAId, aStats);
     _bindP3SideIdentity("B", teamBId, bStats);
     if (_useNcaaPath) {
-      /* Do not wait for boxscore enrichment: FT/H1 histories are now committed
-         and can be used immediately. Advanced possession stats enrich the same
-         canonical game rows asynchronously and never block the Run calculation. */
       bbNCAAStartAdvancedEnrichment(aStats, teamAId, league);
       bbNCAAStartAdvancedEnrichment(bStats, teamBId, league);
     }
-    const _p3VenuePack = (v) => v ? {
-      ftScored5: (v.scored5 || v.scored || []).slice(0, 5), ftAllowed5: (v.allowed5 || v.allowed || []).slice(0, 5),
-      h1Scored5: (v.h1Scored5 || v.h1Scored || []).slice(0, 5), h1Allowed5: (v.h1Allowed5 || v.h1Allowed || []).slice(0, 5),
-      h2Scored5: (v.h2Scored5 || v.h2Scored || []).slice(0, 5), h2Allowed5: (v.h2Allowed5 || v.h2Allowed || []).slice(0, 5),
-      h2GameRows5: (v.h2GameRows5 || v.h2GameRows || []).slice(0, 5), h2GameRows: (v.h2GameRows || v.h2GameRows5 || []).slice(0, 500),
-      eventIds5: (v.eventIds5 || v.eventIds || []).slice(0, 5), gameRows5: (v.overallGameRows5 || v.overallGameRows || []).slice(0, 5),
-      completeOverall5: Math.min(5, (v.scored5 || v.scored || []).length),
-    } : null;
-    AppState.context.data.A.venue = Object.assign({}, AppState.context.data.A.venue || {}, {
-      homeHistory5: _p3VenuePack(aVenueHistory5.home), awayHistory5: _p3VenuePack(aVenueHistory5.away)
-    });
-    AppState.context.data.B.venue = Object.assign({}, AppState.context.data.B.venue || {}, {
-      homeHistory5: _p3VenuePack(bVenueHistory5.home), awayHistory5: _p3VenuePack(bVenueHistory5.away)
-    });
     {
       try { bbPrefillSecondHalfInputs(league, AppState.context?.data || null); }
       catch (_prefillH2) { engineDebug("Second-half prefill unavailable", String(_prefillH2 && _prefillH2.message || _prefillH2)); }
@@ -9796,8 +8773,7 @@ async function fetchESPNCore(league, teamAName, teamBName) {
       teamBName,
       aStats,
       bStats,
-      h2hGames,
-    });
+      h2hGames});
     setFetchAuditIssues(fetchAuditIssues);
     const aGameCount = Math.min(aStats?.scored?.length || 0, aStats?.allowed?.length || 0);
     const bGameCount = Math.min(bStats?.scored?.length || 0, bStats?.allowed?.length || 0);
@@ -9818,7 +8794,7 @@ async function fetchESPNCore(league, teamAName, teamBName) {
       compactFetchStatus ? `<div style="font-weight:bold;">${compactFetchStatus}</div>` : "",
       statusClass,
     );
-    try { bbQxSetDirect("A", teamAId, aStats, aVenueStats, teamAVenue); bbQxSetDirect("B", teamBId, bStats, bVenueStats, teamBVenue); } catch (_qd) {}  
+    try { bbQxSetDirect("A", teamAId, aStats); bbQxSetDirect("B", teamBId, bStats); } catch (_qd) {}  
     try { if (typeof bbQxFillQuarterInputs === "function") bbQxFillQuarterInputs(); } catch (_qfe) {}
     const _last5Issues = applyLast5SeriesAlert();
     if (_last5Issues.length) {
@@ -9831,8 +8807,7 @@ async function fetchESPNCore(league, teamAName, teamBName) {
         teamB: teamBName,
         bGames: bGameCount,
         aStatsScoredLen: aStats?.scored?.length,
-        bStatsScoredLen: bStats?.scored?.length,
-      });
+        bStatsScoredLen: bStats?.scored?.length});
     }
   } catch (e) {
     if (e.name !== "AbortError") {
@@ -9846,240 +8821,3 @@ async function fetchESPNCore(league, teamAName, teamBName) {
     btn.disabled = false;
   }
 }
-// BB-SECTION-0017-I END | NAME=ESPN EVENT LOOKUP AND FINAL PROVIDER HISTORY FETCH
-// BB-SECTION-0048 START | NAME=EXTERNAL FETCH REQUEST HELPERS FOR TRACKER SETTLEMENT CLOUD SYNC AND WORKER LEARNER | TYPE=JavaScript
-// Raw network calls lifted out of refreshTrackedPickResults, the cloud-sync IIFE, the worker-learner IIFE and fetchCompetitionFor.
-// Callers pass in whatever they used to read from their own closure (token, base url, stamp) so behaviour is unchanged.
-
-// Direct (no proxy) JSON GET with timeout. onNetErr() is called for 5xx / TypeError so the caller can decide to retry via proxy.
-async function bbDirectJsonFetch(url, timeoutMs, onNetErr) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      cache: "no-store",
-      mode: "cors",
-      signal: ctrl.signal,
-    });
-    if (res.ok) return await res.json();
-    if (res.status >= 500 && typeof onNetErr === "function") onNetErr();
-    throw new Error("Direct fetch failed");
-  } catch (e) {
-    if (e && e.name === "TypeError" && typeof onNetErr === "function") onNetErr();
-    throw e;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-// Cloud backup store request (Bearer token). 404 on GET resolves null; any other non-OK throws.
-async function bbCloudRequest(baseUrl, token, method, path, body, ctype) {
-  const r = await fetch(baseUrl + path, { method, headers: Object.assign({ Authorization: "Bearer " + token }, ctype ? { "Content-Type": ctype } : {}), body, cache: "no-store" });
-  if (r.status === 404 && method === "GET") return null;
-  if (!r.ok) throw new Error(method + " " + path + " failed (" + r.status + ")");
-  return r;
-}
-
-// Worker learner request (Bearer token, 20 s timeout). Returns the raw Response.
-async function bbWorkerRequest(method, path, body, extra, token, timeoutMs) {
-  const ctrl = new AbortController();
-  const tm = setTimeout(() => ctrl.abort(), timeoutMs || 20000);
-  try {
-    return await fetch(WORKER_BASE_URL + path, { method: method, headers: Object.assign({ Authorization: "Bearer " + token }, extra || {}), body: body, signal: ctrl.signal, cache: "no-store" });
-  } finally { clearTimeout(tm); }
-}
-
-// ESPN-style /summary lookup for one event; resolves the first competition, or null when the response is not OK.
-async function bbFetchEspnCompetition(base, id, stampMs, timeoutMs) {
-  const ctl = new AbortController();
-  const tm = setTimeout(() => ctl.abort(), timeoutMs || 8000);
-  try {
-    const r = await fetch(base + "/summary?event=" + id + "&_=" + stampMs, { cache: "no-store", mode: "cors", signal: ctl.signal });
-    if (r.ok) { const d = await r.json(); return d && d.header && d.header.competitions && d.header.competitions[0] || null; }
-    return null;
-  } finally { clearTimeout(tm); }
-}
-// BB-SECTION-0048 END | NAME=EXTERNAL FETCH REQUEST HELPERS FOR TRACKER SETTLEMENT CLOUD SYNC AND WORKER LEARNER
-// BB-SECTION-0049 START | NAME=EXTERNAL FETCH CALLER HELPERS MOVED FROM THE ENGINE SCRIPTS | TYPE=JavaScript
-function bbQuartersOf(side) {
-  try {
-    if (side && side.regPeriods === 2) return null;  
-    var q = side && (side.quarters || side.partials); if (!q) return null;
-    var v = [q.q1 ?? q.partials1, q.q2 ?? q.partials2, q.q3 ?? q.partials3, q.q4 ?? q.partials4].map(function (x) { return x == null || String(x).trim() === "" ? NaN : Number(x); });
-    if (!v.every(function (x) { return Number.isFinite(x) && x >= 0; })) return null;
-    var sc = Number(side.score);
-    if (Number.isFinite(sc) && sc > 0) {
-      var s4 = v[0] + v[1] + v[2] + v[3], otp = (typeof bbSideOtPoints === "function") ? bbSideOtPoints(side) : 0;
-      if (Math.abs(s4 - sc) >= 0.5 && !(otp > 0 && Math.abs(s4 + otp - sc) < 0.5)) return null;
-    }
-    return v;
-  } catch (_eQ) { return null; }
-}
-function bbSportyChooser(list, memKey, opts) {
-  var sel = document.getElementById("sportyPick"); if (!sel) return;
-  if (!list || !list.length) { sel.style.display = "none"; sel.innerHTML = ""; return; }
-  sel.innerHTML = '<option value="">Pick the SportyBet game…</option>' + list.map(function (e, i) { var t = e.estimateStartTime ? bbFmt12DateTime(Number(e.estimateStartTime)) : ""; return '<option value="' + i + '">' + String(e.homeTeamName || "").replace(/</g, "") + " v " + String(e.awayTeamName || "").replace(/</g, "") + (t ? " (" + t + ")" : "") + "</option>"; }).join("");
-  sel.style.display = "";
-  var chooserMatchGen = opts && opts.matchGen != null ? Number(opts.matchGen) : Number(window.__bbMatchGen || 0);
-  sel.onchange = function () {
-    if (chooserMatchGen !== Number(window.__bbMatchGen || 0)) return;
-    var ev = list[Number(sel.value)]; if (!ev) return;
-    var token = (window.__bbSportyToken = (window.__bbSportyToken || 0) + 1);
-    bbSportyStatus("Fetching " + ev.homeTeamName + " v " + ev.awayTeamName + "…");
-    bbSportyFetchEvent(ev, memKey).catch(function (e) { return { ok: false, reason: "fetch failed (" + String(e && e.message || e) + ")" }; })
-      .then(function (r) { bbSportyApply(r, { token: token, keepLines: !!(opts && opts.keepLines), matchGen: chooserMatchGen }); });
-  };
-}
-async function bbSportyRun(opts) {
-  opts = opts || {};
-  var pairs = bbSportyNamePairs();
-  var token = (window.__bbSportyToken = (window.__bbSportyToken || 0) + 1);
-  var matchGen = Number(window.__bbMatchGen || 0);
-  if (!pairs.length && !opts.pending) return bbSportyApply({ ok: false, reason: "team names missing (fill Player A / Player B Name)" }, { token: token, matchGen: matchGen });
-  if (pairs.length) bbMarketStatus("Market lookup: looking up " + pairs[0][0] + " v " + pairs[0][1] + "…");
-  var res;
-  var sMs = opts.startMs != null ? opts.startMs : (bbIsAutoLeague(bbCurLeague()) ? bbFixtureStartMs() : 0);
-  try { res = await (opts.pending || bbSportyLookup(pairs, null, sMs, { forceRefresh: !!opts.forceRefresh })); }
-  catch (e) { res = { ok: false, reason: "fetch failed (" + String(e && e.message || e) + ")" }; }
-  return bbSportyApply(res, { token: token, keepLines: !!opts.keepLines, matchGen: matchGen, autoParlayProof: opts.autoParlayProof || null });
-}
-async function bbFetchWithSporty(core, self, args) {
-  var lk = bbCurLeague();
-  if (!bbIsAutoLeague(lk)) return core.apply(self, args);
-  var home = String((document.getElementById("teamAName") || {}).value || "").trim(), away = String((document.getElementById("teamBName") || {}).value || "").trim();
-  var root = window; var _pre = root.__bbAutoParlayLinePreflight, _preMatch = false;
-  var _currentFixtureValue = String((document.getElementById("fixtureSelect") || {}).value || "");
-  function _matchesAutoParlayPreflight(candidate) {
-    if (!candidate || !candidate.result || Date.now() - Number(candidate.at || 0) < 0 || Date.now() - Number(candidate.at || 0) > 180000 || String(candidate.league) !== String(lk)) return false;
-    if (String(candidate.key || "") !== String(lk + "|" + _currentFixtureValue)) return false;
-    var sameDirect = typeof bbStrictTeamNameMatch === "function"
-      ? (bbStrictTeamNameMatch(candidate.home, home) && bbStrictTeamNameMatch(candidate.away, away))
-      : (String(candidate.home).toLowerCase() === home.toLowerCase() && String(candidate.away).toLowerCase() === away.toLowerCase());
-    var sameReverse = typeof bbStrictTeamNameMatch === "function"
-      ? (bbStrictTeamNameMatch(candidate.home, away) && bbStrictTeamNameMatch(candidate.away, home)) : false;
-    var nowStart = bbFixtureStartMs();
-    return (sameDirect || sameReverse) && Number(nowStart) > 0 && Number(candidate.startMs) > 0 && Math.abs(Number(nowStart) - Number(candidate.startMs)) <= 5 * 60 * 1000;
-  }
-  _preMatch = _matchesAutoParlayPreflight(_pre);
-  var _autoParlayProof = _preMatch ? _pre : (_matchesAutoParlayPreflight(root.__bbAutoParlayActiveProof) ? root.__bbAutoParlayActiveProof : null);
-  if (_preMatch) root.__bbAutoParlayActiveProof = _pre;
-  var pending = _preMatch ? Promise.resolve(_pre.result) : (home && away ? bbSportyLookup(home, away, bbFixtureStartMs()).catch(function (e) { return { ok: false, reason: "fetch failed (" + String(e && e.message || e) + ")" }; }) : null);
-  if (_preMatch) root.__bbAutoParlayLinePreflight = null;
-  var out, _gen = window.__bbMatchGen || 0;
-  var _lr, _linesP = new Promise(function (r) { _lr = r; });
-  if (pending) window.__bbLinesPending = _linesP;
-  /* PERF: market-line lookup/retries no longer hold up Fetch Stats. The stats return as soon as the core fetch is done;
-     lines continue in the background (generation-checked inside bbSportyRun/bbSportyApply) and fill the form when ready. */
-  var _lineJob = async function () {
-    try {
-      if (pending && (window.__bbMatchGen || 0) === _gen) {
-        try { await bbSportyRun({ pending: pending, autoParlayProof: _autoParlayProof }); } catch (_e) {}
-        try { await bbEnsureMarketLines(_gen, 3, _autoParlayProof); } catch (_e2) {}
-      }
-    } finally { if (window.__bbLinesPending === _linesP) window.__bbLinesPending = null; _lr(); }
-  };
-  try { out = await core.apply(self, args); }
-  finally { try { _lineJob().catch(function () {}); } catch (_e3) { _lr(); } }
-  return out;
-}
-function isAutoFetchLeague(league) {
-  const k = (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim());
-  return (
-    isEspnAutoFetchLeague(k) ||
-    isIncrowdEuroAutoFetchLeague(k) ||
-    (typeof isKblAutoFetchLeague === "function" && isKblAutoFetchLeague(k)) ||
-    (typeof isSportradarAutoFetchLeague === "function" && isSportradarAutoFetchLeague(k))
-  );
-}
-async function bbTk3GetManifest() {
-  g_bbTk3Stats.manifestFetches++;
-  const { res, data } = await fetchTrackerJson(BB_TK3_BASE + "/manifest", { method: "GET", mode: "cors", credentials: "omit", cache: "no-store", headers: getTrackerHeaders(false) });
-  if (!res.ok || !data || data.v !== 3 || data.notMigrated || typeof data.chunks !== "object") {
-    g_bbTk3Mode = "legacy";
-    return null;
-  }
-  g_bbTk3Mode = "v3";
-  g_bbTk3Manifest = data;
-  g_bbTk3ServerTomb = new Set(Array.isArray(data.tomb) ? data.tomb.map(String) : []);
-  return data;
-}
-function bbIsGenericSrFallbackLeague(league) {
-  try {
-    const k = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim();
-    if (!k || k === "unknown" || k === "default") return false;
-    if (typeof isIncrowdEuroAutoFetchLeague === "function" && isIncrowdEuroAutoFetchLeague(k)) return false;
-    if (typeof isKblAutoFetchLeague === "function" && isKblAutoFetchLeague(k)) return false;
-    if (typeof isSportradarAutoFetchLeague === "function" && isSportradarAutoFetchLeague(k)) return false;
-    if (typeof isEspnAutoFetchLeague === "function" && isEspnAutoFetchLeague(k)) return false;
-    return !getTrackedLeagueApiBase(k);
-  } catch (_genericSrErr) { return false; }
-}
-async function fetchLeagueStandings(league) {
-  const lk = (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim());
-  if (lk === "euroleague" || lk === "eurocup") return;
-  if (lk === "korea_kbl") return;
-  const base = getTrackedLeagueApiBase(lk);
-  if (!base) return;
-  const existing = window._espnStandingsCache[lk];
-  if (existing && existing.data && Date.now() - (existing.ts || 0) < 6 * 60 * 60 * 1000) return;
-  try {
-    const data = await proxyFetch(base + "/standings?_=" + Date.now(), 12000);
-    const table = {};
-    const groupEntries = Array.isArray(data?.children)
-      ? data.children.flatMap((c) => c?.standings?.entries || [])
-      : [];
-    const flatEntries = Array.isArray(data?.standings?.entries) ? data.standings.entries : [];
-    const entries = flatEntries.length ? flatEntries : groupEntries;
-    entries.forEach((e) => {
-      const teamId = String(e?.team?.id || "");
-      if (!teamId) return;
-      const stats = e?.stats || [];
-      const pctStat = stats.find(
-        (s) => s.name === "winPercent" || s.abbreviation === "PCT" || s.type === "winpercent",
-      );
-      const pct = pctStat ? parseFloat(pctStat.value ?? pctStat.displayValue ?? 0) : NaN;
-      if (bbStrictFinite(pct)) table[teamId] = { pct };
-    });
-    window._espnStandingsCache[lk] = { data: table, ts: Date.now() };
-    if (typeof engineDebug === "function") {
-      engineDebug("fetchLeagueStandings cached", { league: lk, teams: Object.keys(table).length });
-    }
-  } catch (err) {
-    if (typeof engineDebug === "function") {
-      engineDebug("fetchLeagueStandings failed", {
-        league: lk,
-        error: err?.message || String(err),
-      });
-    }
-  }
-}
-function applyAvailabilityLayer() {
-  if (typeof AppState === "undefined" || !AppState.injuries) return;
-  ["A", "B"].forEach(function (side) {
-    const inj = AppState.injuries[side] || defaultInjuryMeta();
-    if (inj.fetchFailed) {
-      inj.highUncertainty = true;
-      inj.minutesUnknownDTD = true;
-    }
-    if (!bbStrictFinite(inj.scoringMult)) inj.scoringMult = 1;
-    AppState.injuries[side] = inj;
-  });
-  if (typeof renderInjuryBox === "function") {
-    renderInjuryBox("injuryBoxA", "injuryContentA", AppState.injuries.A);
-    renderInjuryBox("injuryBoxB", "injuryContentB", AppState.injuries.B);
-  }
-}
-async function bbTmFetchCompetition(league, eventId) {
-  if (typeof isIncrowdEuroAutoFetchLeague === "function" && isIncrowdEuroAutoFetchLeague(league)) {
-    return typeof fetchIncrowdEuroCompetitionForEvent === "function" ? await fetchIncrowdEuroCompetitionForEvent(league, eventId) : null;
-  }
-  if (typeof isKblAutoFetchLeague === "function" && isKblAutoFetchLeague(league)) {
-    return typeof fetchKblCompetitionForEvent === "function" ? await fetchKblCompetitionForEvent(league, eventId) : null;
-  }
-  const base = typeof getTrackedLeagueApiBase === "function" ? getTrackedLeagueApiBase(league) : "";
-  if (!base || typeof proxyFetch !== "function") return null;
-  if (!/^\d+$/.test(String(eventId || ""))) return null;  
-  const data = await proxyFetch(base + "/summary?event=" + encodeURIComponent(eventId), 6000).catch(() => null);
-  return (data && data.header && data.header.competitions && data.header.competitions[0]) || null;
-}
-// BB-SECTION-0049 END | NAME=EXTERNAL FETCH CALLER HELPERS MOVED FROM THE ENGINE SCRIPTS
