@@ -2883,10 +2883,12 @@ const BB_NCAA_DIVISIONS = ["d1", "d2", "d3"];
 const BB_NCAA_CACHE = window.__bbNcaaScheduleCache || (window.__bbNcaaScheduleCache = {});
 let BB_NCAA_LAST_REQUEST_AT = 0;
 let BB_NCAA_REQUEST_QUEUE = Promise.resolve();
-async function bbNCAARequest(path) {
+async function bbNCAARequest(path, runValid) {
   const run = async () => {
+    if (typeof runValid === "function" && !runValid()) { const _se = new Error("NCAA request skipped \u2014 fixture run no longer current"); _se.bbNCAAStale = true; throw _se; }
     const wait = Math.max(0, 430 - (Date.now() - BB_NCAA_LAST_REQUEST_AT));
     if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+    if (typeof runValid === "function" && !runValid()) { const _se = new Error("NCAA request skipped \u2014 fixture run no longer current"); _se.bbNCAAStale = true; throw _se; }
     BB_NCAA_LAST_REQUEST_AT = Date.now();
     const url = BB_NCAA_API_ROOT + String(path || "");
     const data = await proxyFetch(url, 20000);
@@ -3276,7 +3278,7 @@ function bbNCAAMergeTeamStatsPayloads(parsedSides) {
   };
   return { mine:toMap(merged[0]), opponent:toMap(merged[1]), conflicts };
 }
- async function bbNCAAGetTeamBoxscore(game, mine, opp, leagueKey) {
+ async function bbNCAAGetTeamBoxscore(game, mine, opp, leagueKey, runValid) {
   const id = String(game && (game.contestId || game.gameID || game.id) || "");
   if (!id) return { ok:false, reason:"NCAA event ID missing." };
   const cache = window.__bbNcaaBoxscoreCache || (window.__bbNcaaBoxscoreCache = {});
@@ -3289,7 +3291,7 @@ function bbNCAAMergeTeamStatsPayloads(parsedSides) {
       const payloads = [], errors = [];
       for (const endpoint of ["boxscore", "team-stats"]) {
         try {
-          const payload = await bbNCAARequest("/game/" + encodeURIComponent(id) + "/" + endpoint);
+          const payload = await bbNCAARequest("/game/" + encodeURIComponent(id) + "/" + endpoint, runValid);
           if (payload && typeof payload === "object") payloads.push({ endpoint, payload });
           const rawRows = [];
           const walk = (v, depth) => {
@@ -3332,7 +3334,7 @@ function bbNCAAMergeTeamStatsPayloads(parsedSides) {
   }
   return markFailure((bundle.errors || []).join("; ") || "NCAA boxscore did not contain two team rows matching the fixture.");
 }
-async function bbNCAAGetHalves(game, mine, opp, includeSecondHalf = true, league = "") {
+async function bbNCAAGetHalves(game, mine, opp, includeSecondHalf = true, league = "", runValid = null) {
   const id = String(game && (game.contestId || game.gameID || game.id) || "");
   const cache = window.__bbNcaaPeriodCache || (window.__bbNcaaPeriodCache = {});
   if (!id) return { h1m: null, h1o: null, h2m: null, h2o: null, overtime: null };
@@ -3386,7 +3388,7 @@ async function bbNCAAGetHalves(game, mine, opp, includeSecondHalf = true, league
   const endpoints = hasCachedBoxscore ? ["scoring-summary"] : ["boxscore", "scoring-summary"];
   for (const endpoint of endpoints) {
     try {
-      const payload = await bbNCAARequest("/game/" + encodeURIComponent(id) + "/" + endpoint);
+      const payload = await bbNCAARequest("/game/" + encodeURIComponent(id) + "/" + endpoint, runValid);
       if (payload && typeof payload === "object") detailPayloads.push(payload);
       if (endpoint === "boxscore" && !boxscoreCache[id]) boxscoreCache[id] = Promise.resolve({ payloads: [{ endpoint: "boxscore", payload }], errors: [] });
       const parsed = bbNCAAExtractHalves(payload, mine, opp, includeSecondHalf, allowOrdinalHalfPeriods);
@@ -3615,7 +3617,7 @@ function bbNCAAGetTeamRosterNames(contests, asOfMs) {
   });
   const set=new Set(); counts.forEach((events,n)=>{if(events.size>=5)set.add(n);}); return set;
 }
-function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey) {
+function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey, runValid) {
   if (!stats || !Array.isArray(stats.__bbNCAAEnrichmentGames) || !stats.__bbNCAAEnrichmentGames.length) return Promise.resolve({status:"NOT_REQUIRED",count:0});
   if (stats.__bbNCAAEnrichmentPromise) return stats.__bbNCAAEnrichmentPromise;
   const games = stats.__bbNCAAEnrichmentGames;
@@ -3634,11 +3636,13 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey) {
   const promise = (async () => {
     let processed = 0;
     try {
+      let _staleAborted = false;
       for (let offset=0; offset<maxCandidates; offset+=batchSize) {
+        if (typeof runValid === "function" && !runValid()) { _staleAborted = true; break; }
         const batch=games.slice(offset,Math.min(offset+batchSize,maxCandidates));
         await Promise.all(batch.map(async game => {
           try {
-            const box = await bbNCAAGetTeamBoxscore(game.raw, game.mine, game.opp, leagueKey);
+            const box = await bbNCAAGetTeamBoxscore(game.raw, game.mine, game.opp, leagueKey, runValid);
             const overtimeVerified = box && typeof box.overtime === "boolean";
             const consistencyPolicy = bbPaceAuditConfiguredPolicy(game.competitionId, game.seasonYear, "");
             const advancedCalc = box && box.ok && box.completePossessionInputs && box.overtime === false
@@ -3676,6 +3680,7 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey) {
       if (Array.isArray(stats.paceAuditRows)) stats.paceAuditRows.splice(0,stats.paceAuditRows.length,...audits);
       stats.advancedStatsEnrichmentStatus = (countValid("ft")>=5 && countValid("h1")>=5 && countValid("h2")>=5) ? "COMPLETE_FIVE_VALID_PER_MARKET" : "COMPLETE_INSUFFICIENT_VALID_SAMPLES";
       stats.advancedStatsEnrichmentCount = audits.length;
+      if (_staleAborted) stats.advancedStatsEnrichmentAborted = true;
       stats.advancedStatsValidCounts = {ft:countValid("ft"),h1:countValid("h1"),h2:countValid("h2")};
       stats.advancedStatsCandidateCount = maxCandidates;
       stats.advancedStatsProcessedCount = processed;
@@ -3694,6 +3699,8 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey) {
   return (async () => {
     const ctx = window.__bbNcaaCurrentTeams;
     if (!ctx || !ctx.bundle) throw new Error("NCAA division was not resolved for this fetch.");
+    const _myGen = window.__bbMatchGen || 0, _mySignal = window.__abortSignal;
+    const _ncaaRunValid = () => (window.__bbMatchGen || 0) === _myGen && !(_mySignal && _mySignal.aborted);
     const side = String(teamId) === String(ctx.A.id) ? "A" : String(teamId) === String(ctx.B.id) ? "B" : "";
     if (!side) throw new Error("NCAA synthetic team identity is not part of the active fixture.");
     const resolved = ctx[side], division = resolved.division, rows0 = ctx.bundle.byDivision[division] || [];
@@ -3746,10 +3753,11 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey) {
       g.myFT > 0 && g.oppFT > 0 && g.h1 >= 0 && g.oh1 >= 0 && g.h2 >= 0 && g.oh2 >= 0 &&
       g.h1 + g.h2 === g.myFT && g.oh1 + g.oh2 === g.oppFT;
     for (const game of periodCandidates) {
+      if (!_ncaaRunValid()) break;
       if (periodCandidates.filter(_ncaaAlignedGame).length >= 5) break;
       if (_ncaaAlignedGame(game)) continue;
       try {
-        const p = await bbNCAAGetHalves(game.raw, game.mine, game.opp, needsSecondHalfMarket, leagueKey);
+        const p = await bbNCAAGetHalves(game.raw, game.mine, game.opp, needsSecondHalfMarket, leagueKey, _ncaaRunValid);
         game.h1 = p.h1m; game.oh1 = p.h1o;
         game.h2 = p.h2m;
         game.oh2 = p.h2o;
@@ -8912,8 +8920,8 @@ async function fetchESPNCore(league, teamAName, teamBName) {
     _bindP3SideIdentity("A", teamAId, aStats);
     _bindP3SideIdentity("B", teamBId, bStats);
     if (_useNcaaPath) {
-      bbNCAAStartAdvancedEnrichment(aStats, teamAId, league);
-      bbNCAAStartAdvancedEnrichment(bStats, teamBId, league);
+      bbNCAAStartAdvancedEnrichment(aStats, teamAId, league, _espnFetchStillValid);
+      bbNCAAStartAdvancedEnrichment(bStats, teamBId, league, _espnFetchStillValid);
     }
     {
       try { bbPrefillSecondHalfInputs(league, AppState.context?.data || null); }
