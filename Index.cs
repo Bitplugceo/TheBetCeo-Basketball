@@ -1,35 +1,144 @@
-# Full-format verification of Issues 1–134
+# BB Basketball Engine — Final agreed disposition of Issues 1–134
 
-**Document purpose:** This version preserves the complete issue findings submitted by the user, including each issue's original diagnosis, quoted evidence, impact, original proposed “Permanent fix,” and stated improvement. Immediately after each original issue, it presents the independent source-code assessment and the independent recommended correction.
+**Purpose:** This is the final technical decision record for the 134 submitted findings. It preserves every original finding and its original proposed fix verbatim in each issue's Section A, then records the final independent verdict and the recommended disposition in Sections B and C. The document settles the disagreements that can be settled from source evidence and clearly records the few items that still require a missing source file, a provider identifier, or an explicit product/configuration owner decision.
 
-**Reading order for every issue**
+**What “final” means here:** every numbered issue has a disposition and an implementation instruction. It does **not** mean that all 134 are confirmed active production bugs, that all external providers have been queried exhaustively, or that the application has passed a live browser integration test.
 
-1. **Original finding and original proposed fix:** reproduced from the submitted issue list. The original “Permanent fix” is retained separately and is not silently replaced by my recommendation.
-2. **My independent assessment:** whether the finding is confirmed, partly confirmed, likely, latent, or not verifiable from the supplied code; why I reach that verdict; what is and is not proven; and whether the original fix is correct, incomplete, unsafe, or dependent on a policy decision.
-3. **My own recommended fix:** the correction I recommend instead, including implementation constraints and regression tests where the review established them.
+## Source baseline and verification limits
 
-**Code basis:** the supplied `BB.zip` archive (extracted source file `BB.txt`) and `bb-fetch.zip` (extracted source file `bb-fetch.js`). References to `index.html` in the submitted issue list refer to the uploaded `BB.txt` source snapshot. The supplied archives do not include every project/deployment asset, notably the service worker, manifest, icon files and worker backend.
+| Source | Exact supplied file | SHA-256 |
+|---|---|---|
+| `BB.zip` | `BB.txt` (the uploaded `index.html` source snapshot) | `d9b0f835cd832259f28d744e897f2961503bfa13cb513c51c9abfe22cad3eda0` |
+| `bb-fetch.zip` | `bb-fetch.js` | `f18ff6d629ae10b9badc3a414ffcad51e074f4c328f9624e61d725070fe4d7f9` |
 
-**Verification limits:** this is a static source review of the supplied snapshots. The browser application, live provider services, worker backend, deployed service worker, and live IndexedDB/cloud environment were not executed as a full integration environment. Any test not explicitly identified as an executed source-level check should be treated as a proposed regression test—not a test result. No source code has been modified by this report.
+The uploaded archives contain only `BB.txt` and `bb-fetch.js`. They do not contain `sw.js`, `manifest.json`, the icon assets, the worker backend, or a runnable browser test harness. Browser/worker/service-worker claims are therefore distinguished from facts directly verified in the supplied snapshots. The separate model reported that it checked a later remote repository checkout for `sw.js` and `manifest.json`; that is useful corroboration, but the repository URL and full commit identity were not supplied here, so those two source files are not part of this independently reproducible baseline.
 
-## Addendum — reconciliation of the second model's review
+This is a static source review. A code snippet, arithmetic derivation, or Node-extracted helper check is called an executed test only where the supplied record establishes that it was actually executed. All other tests below are proposed regression gates, not claimed test results. No engine source code has been changed by this document.
 
-I rechecked the rival model's main claims against the exact uploaded `BB.txt` and `bb-fetch.js` files.
+## Locked technical contracts
 
-- **Issue 1:** The second model is correct that this module uses `HOME`/`AWAY` as engine-side Team A/Team B aliases once the edge is Team-A-space. `selectedSideEdgeForProbability`, `providerHandicapSide` and `view.flip` implement the A/B-to-provider mapping. The original A-space edge fix is correct in principle; coordinate it with Issue 3, remove the second conversion inside sim-sync once the simulation target is A-space, and allow negative signed margins through the P10 candidate guard.
-- **Issue 2:** The second model is correct that the A-space sign maps to engine Team A/Team B in this path. `bbMmWouMain` maps provider outcomes into `wm.a`/`wm.b` using `view.flip`, so winner identity, probability and price can remain aligned in Team-A/Team-B space. Adopt the A-space winner calculation, use the `winner` threshold key (Issue 38), update `p.winnerMargin`, and test provider outcome IDs for both orientations.
-- **Issue 3:** It is correct. `rawMarginMean = aMean - bMean` is Team-A space, while the live `marginMean` is home-space. The original `_roleShift` patch is wrong. Convert the target to A-space before computing `marginShift`, or preferably make the caller pass only an A-space target.
-- **Issue 25:** Prefer provider `settledAt`/result-available timestamps. A fixed `+3h` is only a labeled conservative estimate, not proof of settlement availability.
-- **Issue 40:** The mismatch between the "3 of 5" label/config and the implemented majority-like count is a real code/contract mismatch. Whether to enforce exactly three or relabel the rule is a product-policy decision; confirm gate activation before claiming universal live impact.
-- **Issue 53:** The tier/value mismatch is a source-table inconsistency, but the code cannot determine whether the tier label or NBA thresholds are intentional. Do not automatically alter either without the intended policy.
-- **Issue 60:** Fail closed for historical/replay predictions when no cutoff can be resolved, but do not disable latest-fit use for normal future live fixtures.
-- **Issues 101–102:** `sw.js` and `manifest.json` are not included in the two archives attached here, which contain only `BB.txt` and `bb-fetch.js`. The rival model's claims from its repository checkout are not independently verified against these supplied files; the exact repository/ref or missing deployment assets must be examined to close that gap.
-- **Issue 114:** The "cached forever" claim was already narrowed in the original finding; the remaining concern is the unvalidated seed of the shared boxscore cache. There is no substantive refutation of that narrower issue.
-- **Issue 121:** The engine has an explicit regulation-only model contract. A universal UNDER-bias claim is not proven without the exact provider × competition × market settlement rule. Do not apply a universal overtime allowance on this evidence alone.
+### 1. Canonical margin coordinate: Team A minus Team B
 
-**Implementation order:** establish the Team-A/home coordinate contract first; repair shared persistence/cache primitives before their callers; then repair market-specific generation, simulation and calibration paths; finally run cross-path regression tests. No engine code was modified; this report is the only artifact changed.
+The canonical internal signed margin for winner and handicap work is:
+
+```js
+const aMargin = Number(projAFT) - Number(projBFT);
+```
+
+The positive direction means Team A; the negative direction means Team B. This same coordinate must be used by handicap and winner pick generation, P10 margin candidates, simulation `marginMean`, simulation margin samples, simulation synchronization, replay/tuner calculations, learner records, and settlement actuals.
+
+`computeMarginProjection()` is a boundary helper that returns a **physical home-team-perspective** margin: A−B when Team A is home, and B−A when Team A is away. Convert its result exactly once when entering the canonical Team-A calculation path:
+
+```js
+const roleA = getFixtureSideRole("A");
+const marginTargetA = roleA === "home" ? marginTargetHome
+  : roleA === "away" ? -marginTargetHome
+  : NaN;
+```
+
+If the caller can calculate `projAFT - projBFT` directly, prefer that and do not route through a home-space conversion at all.
+
+### 2. Meaning of `getMarginPick()` and `view.flip` in the margin-market module
+
+In the handicap/WOU module, after the edge has been normalized to Team-A space, `getMarginPick()` returning `HOME` is the module's internal **Team A** token and `AWAY` is its internal **Team B** token. The role lookup inside `getMarginPick()` is a validity gate that refuses an unknown fixture orientation; it does not perform a second sign conversion.
+
+`bbMmHandicapPick` maps that internal token to `TEAM A` / `TEAM B`; `p.side` is an internal A/B side token (`home` means Team A, `away` means Team B); `selectedSideEdgeForProbability()` signs the edge for that selected internal side. `view.flip` is the provider-orientation adapter for SportyBet line/outcome sides and `wm.a`/`wm.b` are already mapped to engine Team A/Team B. **Do not apply another `roleA` conversion after the edge is already in Team-A space. Do not convert the A-space simulation edge back to physical home-space before the sim-sync `getMarginPick()` consistency check.** Either conversion would double-flip the Team-A-away case.
+
+### 3. Market-specific margin quantities and threshold policy
+
+| Decision | Canonical input | Required market policy |
+|---|---|---|
+| FT Handicap | `aMargin + lineA` | Handicap threshold; gate on the combined cover edge. |
+| Winner leg of Winner & Total | `aMargin` | Winner threshold, not handicap threshold. |
+| P10 handicap candidate | A-space margin projection; `edge = projection + lineA` | Accept a negative signed margin; do not apply the non-negative scoring-projection guard. |
+| P10 winner candidate | A-space margin projection | Accept negative values; no total line subtraction. |
+| FT/period scoring totals | Scoring projection | Keep `projection - line` and non-negative score validation. |
+| Settlement handicap actual | `teamAMargin + marketLine` | Existing Team-A settlement convention remains authoritative. |
+
+The current handicap generator already calls `getMarginPick(p.edge, league, "handicap")` after setting `p.edge`; it already gates on the combined edge. The repair is to calculate that edge in the correct coordinate system, not to change the gate quantity. The WOU winner leg currently uses the home-space `mg.margin` and the handicap threshold; it must use `aMargin` and the winner threshold.
+
+### 4. Simulation recentering and P10
+
+`bbBuildUnifiedFullMarketSimulation()` defines `rawMarginMean = aMean - bMean`, which is Team-A-minus-Team-B. Its `marginMean` option must also be Team-A-minus-Team-B before the builder computes `marginShift = marginTarget - rawMarginMean`. Once that is true, the normal symmetric mean adjustment (`aMean += shift/2`, `bMean -= shift/2`) is correct. **Do not use the previously proposed `_roleShift` multiplier. It is withdrawn.**
+
+P10 needs three coordinated changes: (1) allow negative projections when `isMargin === true`; (2) construct `_p10MarginBase` in Team-A space, directly as `projAFT - projBFT` under the current regulation-only analytical contract; and (3) use `projection + line` for handicap, not the generic totals formula `projection - line`.
+
+The current engine's analytical score/simulation contract is regulation-only: `bbOtAllowance()` currently returns zero and the simulation metadata describes regulation-only model samples separately from official external settlement. Do not add non-zero overtime points to P10 or the analytical projection merely to fix the coordinate mismatch. Overtime-inclusive official settlement, when the bookmaker's exact market rules require it, is a separate settlement-scope concern. The model's regulation-only policy remains unchanged by this audit.
+
+`bbUnifiedSimSyncMarginPickProjection()` must consume the simulation's A-space target directly, set `p.edge = targetA + lineA`, and compare it with the existing internal `p.side` using `getMarginPick()` in that same A/B coordinate. No home-space conversion is inserted in that consistency check.
+
+### 5. Winner & Total joint probability
+
+The WOU generator initially computes an independent product as an initialization/fallback. The source also contains `bbUnifiedSimJointWou()`, which pairs the same simulation indices from `sim.samples.margin` and `sim.samples.ft`, applies the winner and total conditions to each same-game sample, and returns joint win/push/loss masses. On a successful unified simulation, `bbApplyUnifiedSimulationToPick()` overwrites the initial independent probability with that co-sampled joint result. Thus the claim that the independence product necessarily survives a successful simulation is not correct. The remaining weakness is the fallback: if a simulation is absent or fails, the independent product may remain on the pick. That fallback must be explicitly marked and must not be treated as a verified same-game joint probability. Prefer NO PLAY/unavailable when the product is not permitted by policy.
+
+### 6. Integer handicap push lattice — Issues 21 and 41 are one fix
+
+Basketball final score margins lie on an integer-point lattice. Keep raw latent simulation samples intact for any continuous diagnostic/co-sampling consumer, but quantize the handicap margin only once at the settlement-facing handicap summary boundary before comparing to the line. An integer line can then receive push mass; a half-point line cannot push. Do not add a second rounding pass in the shared forecast-error calibration helper. This resolves the ledger-dependent rounding discrepancy without contaminating WOU's paired raw samples or unrelated totals.
+
+### 7. H2H contract — Issue 40
+
+The accepted engine requirement is **three hits in the last five valid H2H meetings when five meetings exist**. Do not dynamically lower the requirement to `ceil(n/2)` for two, three, or four meetings. When fewer than five valid meetings exist, report `INSUFFICIENT` rather than pretending that one of two or two of four is the documented three-of-five test. A push is not a hit. The qualification label, `BB_710` settings, 710 qualification, final H2H requirement, and support-share reporting must use the same last-five rule. The strict gate's enable/force state remains a separate activation question; the rule mismatch must not be described as blocking every pick when the strict gate is disabled.
+
+### 8. Provider and storage integrity decisions
+
+- **Issue 25:** use a real `settledAt`/result-available timestamp when the provider supplies one. A `+3h` estimate is only a labelled conservative proxy, not verified availability time. An unresolved historical cutoff fails closed.
+- **Issue 49:** the live SofaScore unique-tournament record for ID `25878` identifies it as Finland **1. Division B**. Therefore the `finland_1_division_b` mapping is supported; the duplicate `finland_1_division` mapping is the erroneous collision. The correct ID for `finland_1_division` has not been established here and must not be guessed. See [SofaScore unique-tournament API: 25878](https://www.sofascore.com/api/v1/unique-tournament/25878), accessed 2026-11-30.
+- **Issue 99:** Sportradar documents a Global Basketball Seasons endpoint, but says that global endpoint returns at most three seasons per competition. Its FAQ recommends the Competition Seasons endpoint to find a season ID for historical queries. Provider-driven discovery is therefore a real available design, subject to API access/coverage; it is not unlimited history by itself. Keep the hard-coded list as a fallback and load only as many seasons as the engine's stated history requirement needs. See [Global Basketball Seasons](https://developer.sportradar.com/basketball/reference/global-basketball-seasons) and [Global Basketball FAQ](https://developer.sportradar.com/basketball/reference/global-basketball-faq), accessed 2026-11-30.
+- **Issue 121:** preserve the regulation-only analytical model. Do **not** add a universal overtime allowance or claim a universal UNDER bias. But do not stamp an uninformative provider market description as `regulation_only`: keep `marketSettlementScope = "unknown"` / unverified unless the exact market rule is identified. `bbALActualForMarket()` treats unknown scope as unavailable for scope-sensitive markets, which is safer than recording the wrong actual and training on it.
+- **Issue 53:** the NBA tier/value mismatch is a detectable table inconsistency, but source code does not establish whether the tier label or the numeric thresholds are the intended policy. Preserve current values until the configuration owner confirms intent; add a validator/diagnostic, not an automatic mutation.
+- **Issues 101–102:** the second model reports that it verified the service-worker stub, precache list and missing PNGs in a remote repository checkout. The two archives attached to this review do not contain `sw.js`, `manifest.json`, or the icon directory, so this review cannot independently reproduce that checkout result. Keep the reported remote verification as corroboration and verify it against the exact deployed commit before modifying those assets.
+
+## Final implementation tiers
+
+The following partition contains all 134 issue numbers exactly once. The tier is an implementation/dependency grouping, not a severity count and not a claim that every issue is a confirmed production bug.
+
+| Tier | Workstream | Issue numbers | Count |
+|---|---|---|---:|
+| 0 | Coordinate / probability contract — implement as one coordinated change | 1, 2, 3, 11, 21, 23, 38, 39, 41, 80 | 10 |
+| 1 | Integrity and settlement | 4, 7, 13, 15, 24, 40, 43, 121 | 8 |
+| 2 | Security | 5, 36, 50, 129 | 4 |
+| 3 | Learning and tuner | 6, 12, 14, 16, 17, 18, 19, 20, 42, 45, 46, 47, 48, 61, 67, 68, 71, 75, 110, 119 | 20 |
+| 4 | Persistence and races | 27, 28, 35, 54, 55, 57, 58, 59, 62, 63, 64, 65, 69, 72, 73, 83, 84, 92, 100, 116, 117, 118, 120, 122, 123, 133 | 26 |
+| 5 | Provider and network ingestion | 8, 9, 10, 22, 25, 26, 29, 30, 49, 51, 56, 60, 66, 74, 76, 79, 81, 82, 85, 86, 87, 88, 89, 90, 91, 93, 94, 95, 96, 97, 98, 99, 114, 115 | 34 |
+| 6 | UI, dead code and hygiene | 31, 32, 33, 34, 37, 44, 52, 53, 70, 77, 78, 101, 102, 103, 104, 105, 106, 107, 108, 109, 111, 112, 113, 124, 125, 126, 127, 128, 130, 131, 132, 134 | 32 |
+| | **Total** | **1–134, exactly once** | **134** |
+
+## Final implementation order
+
+1. **Tier 0, one PR:** normalize Team-A margin coordinates; repair P10 signed-margin acceptance and `+ line`; align recentering, sim-sync, tuner/replay and settlement; apply the single integer-handicap push transform; use decisive-conditional probabilities for Kelly/Brier; retain successful WOU co-sampling and harden its failure fallback.
+2. **Tier 2 security:** remove the public client secret, encode untrusted HTML fields, bound cloud requests, and make low-level auth headers conditional. These can be isolated after review of affected deployment/configuration.
+3. **Tier 1 integrity/settlement:** fix trap-gate API failures, WOU push grading, manual-settlement validation, H2H score semantics, team-scoped trap keys and unresolved settlement diagnostics; set unknown settlement scope to unknown.
+4. **Tier 4 persistence primitives before their callers:** retryable DB opens, commit-aware flush, safe local fallbacks, serialized cache writes and tombstone-aware reconciliation. Do not implement blind union merges that resurrect deleted records.
+5. **Tier 3 learning/tuner:** repair time leakage, duplicate learning rows, sample/family mapping, lexical scope errors, key destructuring, scoped overrides/fingerprints and rollback metadata. Only train from verified, deduplicated, correctly settled records.
+6. **Tier 5 provider ingestion/network:** score completeness, as-of fail-closed behavior, competition identity and catalog correctness, cancellation/timeout semantics, season discovery and fixture resolution. Provider-specific behavior must be tested against live payload fixtures.
+7. **Tier 6 UI/dead code/hygiene:** restore correct labels/rendering/input lifecycle, remove proven dead code, unify duplicate tables/keys, and address PWA/service-worker assets once the exact deployed files are checked.
+
+## Final regression gate for the coordinate contract
+
+| # | Fixture / condition | Expected result |
+|---:|---|---|
+| 1 | Team A home; A=104, B=99; Team-A line −3.5 | A-margin +5; handicap edge +1.5; Team A selected. |
+| 2 | Team A away; A=95, B=100; Team-A line +3 | A-margin −5; handicap edge −2; Team B selected. |
+| 3 | Team A away; A=105, B=100 | Winner leg selects Team A and uses `wm.a`. |
+| 4 | Team A away; A=95, B=100 | Winner leg selects Team B and uses `wm.b`. |
+| 5 | Negative Team-A margin in P10 | Margin candidate accepted. |
+| 6 | Negative scoring projection in P10 | Scoring candidate rejected. |
+| 7 | Handicap P10 edge | Uses `margin + line`; total P10 edge remains `projection - line`. |
+| 8 | Simulation re-centering, Team A home | `meanTeamA - meanTeamB` reaches the A-space target. |
+| 9 | Simulation re-centering, Team A away | Target is negated once at the home-to-A boundary; simulated A-margin reaches that A-space target. |
+| 10 | Sim-sync consistency check | Uses A-space target/edge directly; no second `roleA` conversion. |
+| 11 | `view.flip` false and true | Team A/B identity, outcome ID, price cell and settlement remain invariant after provider mapping. |
+| 12 | Integer and half-point handicap lines, with and without forecast-error ledger | Identical integer-grid push behavior; integer lines can push; half-point lines cannot. |
+| 13 | WOU with successful simulation | Final WOU probability equals same-index co-sampled joint win/push/loss. |
+| 14 | WOU simulation absent/failed | Independent-product fallback is never presented as a verified joint estimate; unavailable/NO PLAY or an explicitly allowed fallback policy is applied. |
+
+The entire regression gate must run through pick generation → P10 → unified simulation → probability/EV/grade → tracker payload → settlement. A unit-level helper test alone does not close a cross-path issue.
 
 ---
+
+## Issue-by-issue verification
+
+For each numbered issue below, Section A preserves the original submitted text and original proposed fix. Section B is the final verdict. Section C is the recommended disposition. Where the final agreement supersedes an earlier tentative statement, Sections B/C below control.
 
 ## Issue 1 — Handicap edge mixes home and Team A perspectives
 
@@ -73,7 +182,7 @@ Retain the module's engine-side mapping: `dec.pick === "HOME"` means Team A and 
 
 Make every connected path agree:
 
-1. **P10 margin base:** use `projAFT - projBFT + (OTTeamA - OTTeamB)`. For a margin candidate use `edge = projection + line`; totals continue to use `projection - line`.
+1. **P10 margin base:** use `projAFT - projBFT` under the current regulation-only analytical contract (do not add OT points). For a margin candidate use `edge = projection + line`; totals continue to use `projection - line`.
 2. **P10 signed values:** change the `_p10Push` guard to allow negative `proj` when `isMargin === true`, e.g. `if (!marketAllowedForLeague(mk) || !bbStrictFinite(proj) || (!isMargin && Number(proj) < 0)) return null;`.
 3. **Simulation:** per Issue 3, pass an A-space `marginMean` into the builder. Its `rawMarginMean = aMean - bMean` and margin samples then share the same sign convention.
 4. **Simulation sync:** use `targetA` directly and set `p.edge = targetA + lineA`; recheck with `getMarginPick(p.edge, ...)` in the same engine A/B orientation. Do not convert the already-A-space simulation target a second time.
@@ -144,70 +253,64 @@ Stamp `p.pick` as TEAM A or TEAM B from `pickA`; keep `side` consistent with the
 
 ### B. My independent verification and assessment
 
-**Verdict: CONFIRMED. ORIGINAL DIAGNOSIS: CORRECT THAT THE TARGET AND RAW MEAN USE DIFFERENT COORDINATE SYSTEMS. ORIGINAL PROPOSED FIX: INCORRECT.**
+**Final verdict: CONFIRMED. ORIGINAL COORDINATE-MISMATCH DIAGNOSIS: CORRECT. ORIGINAL `_roleShift` FIX: WRONG AND WITHDRAWN.**
 
-The source resolves the disagreement. `bbBuildUnifiedFullMarketSimulation` defines `rawMarginMean = aMean - bMean` at approximately line 4721. Because `aMean` and `bMean` are initialized from Team A and Team B projections, this is **Team-A-minus-Team-B**. The live caller at approximately line 39825 supplies `marginMean` using `computeMarginProjection(ftCalc.projAFT, ftCalc.projBFT)`. That helper returns a **home-team-perspective** margin: A−B when Team A is home, and B−A when Team A is away (approximately lines 34201–34210). The simulation builder therefore subtracts an A-space raw margin from a home-space target.
+`bbBuildUnifiedFullMarketSimulation()` computes `rawMarginMean = aMean - bMean`, which is Team-A-minus-Team-B. The run caller supplies `marginMean` using `computeMarginProjection()`, which is home-team-perspective. For Team A away, `projAFT=95` and `projBFT=100`, the raw mean is −5 while the current target is +5. The current shift therefore moves the simulation to A−B=+5 instead of −5. The source-level mismatch and downstream overwrite of `ftCalc.projAFT/projBFT` are confirmed.
 
-**Worked source-level example:** Team A is away, `teamAFT=95`, `teamBFT=100`. The raw simulator margin is `95-100=-5`. `computeMarginProjection` returns the home-perspective target `100-95=+5`. Current code calculates `marginShift = +5 - (-5) = +10`, then moves the means to A=100 and B=95, giving simulated Team-A margin `+5` instead of `-5`. The means are subsequently copied back into `ftCalc.projAFT` and `ftCalc.projBFT`, spreading the wrong per-team values to downstream calculations.
-
-The originally proposed `_roleShift` multiplier is mathematically wrong. It multiplies the shift by a role sign but still does not convert the target into the coordinate system of `rawMarginMean`. The second model is right on the central repair: convert the home-perspective target into Team-A perspective first, then calculate and apply the ordinary symmetric shift.
+The earlier role-sign multiplier is mathematically wrong. Multiplying the shift by a role sign does not align the target with `rawMarginMean`. Convert the target into Team-A space first, then compute the ordinary symmetric shift. The P10 source also has a separate defect: `_p10Push` rejects negative projections before checking `isMargin`, and it applies the totals `projection - line` formula to margin markets. These must be fixed in the same coordinate-contract change (also Issue 1).
 
 ### C. My own recommended fix
 
-**Standardize `marginMean` to Team-A-minus-Team-B before it enters the simulation builder.** The builder's internal raw margin and `samples.margin` are already in Team-A space; the target must use the same definition.
-
-At the run caller, resolve Team A's venue role and reject the margin target if that role is unknown:
+**Canonicalize the target before it enters the simulation builder; do not change the builder's already-correct symmetric shift.** At the run boundary, either calculate Team-A margin directly or convert the home-space value exactly once:
 
 ```js
-var roleA = getFixtureSideRole("A");
-if (roleA !== "home" && roleA !== "away") {
-  // Do not send a venue-dependent margin target into the simulation.
-}
-var marginTargetHome = computeMarginProjection(
+const roleA = getFixtureSideRole("A");
+const marginTargetHome = computeMarginProjection(
   Number(ftCalc.projAFT),
   Number(ftCalc.projBFT)
 );
-var marginTargetA = roleA === "home" ? marginTargetHome : -marginTargetHome;
+const marginTargetA = roleA === "home" ? marginTargetHome
+  : roleA === "away" ? -marginTargetHome
+  : NaN;
 ```
 
-Prefer to build the P10 base directly in Team-A space as well:
+Prefer to construct the P10 regulation-only margin base directly in A-space:
 
 ```js
-const _p10MarginBase =
-  Number(ftCalc.projAFT) - Number(ftCalc.projBFT) +
-  (_p10OTTeamA - _p10OTTeamB);
-const marginTargetA = _p10MarginBase + _p10MarginApplied;
+const _p10MarginBase = Number(ftCalc.projAFT) - Number(ftCalc.projBFT);
 ```
 
-Then pass `marginMean: marginTargetA` into `bbBuildUnifiedFullMarketSimulation`. Do not pass `computeMarginProjection(...) + _p10MarginApplied` without converting it. The P10 margin candidate projection must also be Team-A space, and its handicap edge must use `projection + line`; the generic `projection - line` rule remains for totals.
+Do not add `_p10OTTeamA - _p10OTTeamB` to this analytical projection under the current engine contract: the analytical model is regulation-only and `bbOtAllowance()` currently returns zero. If the contract is intentionally changed in the future, that requires a separate explicit design decision and tests; it is not part of this repair.
 
-Inside the simulation builder, retain the ordinary symmetric shift because both values now use the same coordinate system:
+The P10 candidate helper must accept negative signed margins and use the correct formula by market family:
 
 ```js
-var marginTarget = Number(opts.marginMean); // Team-A-minus-Team-B
-var rawMarginMean = aMean - bMean;           // Team-A-minus-Team-B
+if (!marketAllowedForLeague(mk) || !bbStrictFinite(proj) ||
+    (!isMargin && Number(proj) < 0)) return null;
+
+if (bbStrictFinite(line)) {
+  o.line = Number(line);
+  o.edge = isMargin ? Number(proj) + Number(line)
+                    : Number(proj) - Number(line);
+}
+```
+
+Pass `marginMean: marginTargetA + _p10MarginApplied` to the simulation builder. Inside the builder keep:
+
+```js
+var marginTarget = Number(opts.marginMean); // A minus B
+var rawMarginMean = aMean - bMean;           // A minus B
 var marginShift = Number.isFinite(marginTarget)
-  ? marginTarget - rawMarginMean
-  : 0;
-
+  ? marginTarget - rawMarginMean : 0;
 if (Number.isFinite(marginTarget)) {
   aMean += marginShift / 2;
   bMean -= marginShift / 2;
 }
 ```
 
-This also makes the generated `winner_margin` and `handicap_margin` samples—which use `marginTarget`—consistent with `samples.margin` and settlement. In `bbUnifiedSimSyncMarginPickProjection`, keep `p.edge = targetA + lineA` in Team-A space, but convert that edge to home-space before calling `getMarginPick` to validate the existing venue-side `p.side`.
+`bbUnifiedSimSyncMarginPickProjection()` must consume the simulation's A-space margin target directly, set `p.edge = targetA + lineA`, and call `getMarginPick(p.edge, ...)` without converting back to physical home-space. In this module, `HOME`/`AWAY` and `p.side` are internal Team A/Team B aliases once the edge is in A-space; a further `roleA` conversion would double-flip Team A when away.
 
-**Regression tests:**
-
-- Team A home, A=100/B=95: home target +5 converts to A target +5; post-simulation mean A−B must be +5.
-- Team A away, A=95/B=100: home target +5 converts to A target −5; post-simulation mean A−B must be −5.
-- Team A away, A=95/B=100, home-space target −2: converted A target must be +2; adjusted means must produce A−B=+2.
-- Include a nonzero P10 correction and nonzero overtime allowance differential (`OTTeamA - OTTeamB`) and assert the final simulation mean uses the corrected A-space target.
-- Assert `meanTeamA` and `meanTeamB` remain attached to the correct input teams after overwriting `ftCalc.projAFT/projBFT`.
-- Assert `samples.margin`, `samples.winner_margin` and `samples.handicap_margin` use the same Team-A-positive sign convention.
-- Assert simulation sync preserves the canonical A-space edge and converts to home-space only for a venue-side decision.
-
+**Regression tests:** Team A home A=100/B=95 → target A=+5 and final simulated A−B=+5. Team A away A=95/B=100 → home-boundary target +5 converts once to A target −5 and final simulated A−B=−5. Team A away with home-space target −2 converts to A target +2. Include a nonzero `_p10MarginApplied`; assert P10 accepts negative A-margins and computes handicap edge with `+ line`; assert `meanTeamA`/`meanTeamB` remain attached to their respective teams. Repeat simulation sync with Team A home/away and `view.flip` true/false; no home-space conversion is permitted after canonicalization.
 ---
 
 ## Issue 4 — Trap-gate sample statistics API is incomplete
@@ -669,14 +772,15 @@ The metadata and batch cursor error handlers mark their respective reads “done
 
 ### B. My independent verification and assessment
 
-**Verdict: CONFIRMED. PROPOSED FIX: CORRECT BOUNDARY, BUT ROUNDING MUST BE MARKET-SPECIFIC.**
+**Final verdict: CONFIRMED. INTEGER-LINE PUSH MASS IS LOST WHEN THE SETTLEMENT-FACING MARGIN SAMPLE IS CONTINUOUS. THIS IS THE SAME ROOT CAUSE AS ISSUE 41.**
 
-`bbUnifiedSimMarginSummary` adds the line to margin samples and `bbUnifiedSimSummary` counts a push only on exact equality. If the margin samples are continuous, an integer-line equality has effectively zero probability, despite settlement operating on integer scores/margins. The separate forecast-error path rounds only under some calibration conditions, so push mass can depend on whether a ledger is available.
+`bbUnifiedSimMarginSummary()` adds the handicap line and delegates push counting to `bbUnifiedSimSummary()`, which only counts an exact zero as a push. Handicap margin samples are continuous unless they pass through the forecast-error calibration branch that currently rounds them. Consequently, the same base fixture can have different integer-line push probability depending on whether a qualifying forecast-error ledger exists. This is a model/settlement-grid mismatch. The fix belongs at one explicit settlement-facing summary boundary, not as separate rounding changes in multiple helpers.
 
 ### C. My own recommended fix
 
-**Corrected approach:** discretize the settlement-facing margin outcome consistently for integer handicap/winner-margin markets, independent of whether a calibration ledger is present. Keep continuous latent samples for diagnostics or any consumer that genuinely needs continuous margins. Do not round half-point lines into pushes. Do not alter totals or unrelated continuous distributions. Test integer line, half-point line, with/without ledger, and parity between simulation and settlement.
+Apply one integer-margin settlement transform inside `bbUnifiedSimMarginSummary()` before comparing to zero. Round the margin sample to the nearest integer point, then add the line. Keep the original raw sample arrays unchanged for the other simulation consumers and for WOU co-sampling. This produces integer-lattice outcomes for whole-number handicap lines; a half-point line remains push-free because integer margins plus a half-point line cannot equal zero. Do not add another rounding transform to the shared forecast-error calibration helper.
 
+**Regression tests:** for identical seeded base samples, an integer line has the same non-zero push mass with and without a forecast-error ledger; a half-point line has zero push mass; raw samples remain unchanged; total-market distributions are unchanged; and the summary's win/push/loss counts agree with settlement's integer margin rule.
 ---
 
 ## Issue 22 — Competition-scoped H2H series coerce missing values to zero
@@ -1120,14 +1224,19 @@ The WOU generator calls `getMarginPick(..., "handicap")` for a winner decision. 
 
 ### B. My independent verification and assessment
 
-**Verdict: CONFIRMED DESIGN LIMITATION. PROPOSED FIX: DIRECTIONALLY CORRECT BUT THE PSEUDOCODE IS INCOMPLETE.**
+**Final verdict: PARTLY CONFIRMED; THE ORIGINAL IMPACT CLAIM IS OVERSTATED. THE SUCCESSFUL-SIMULATION PATH ALREADY USES A CO-SAMPLED JOINT DISTRIBUTION.**
 
-The WOU generator computes a joint probability by multiplying the winner probability by the push-conditioned total probability and explicitly labels the legs independent. The engine also has a co-sampled joint simulation path, so a dependence-aware estimate is available in principle. However, the claim that the product always underestimates is too strong: correlation can be positive or negative depending on the selected side, total direction, pace and game state.
+`bbMmWouPick()` initially forms an independent-product probability and labels it as such. However, the same source contains `bbUnifiedSimJointWou()`, which pairs `sim.samples.margin[i]` with `sim.samples.ft[i]` and classifies the winner and total legs from the same simulated game. `bbApplyUnifiedSimulationToPick()` calls that function for `w_ou` and replaces the initial win/push/loss probabilities when the unified simulation succeeds. Therefore, the assertion that the independence product survives a successful unified simulation is contradicted by the source.
+
+The residual concern is the no-simulation/failure path: `bbApplyUnifiedSimulationToPick()` returns early when `sim.ok !== true`, so the independent initialization can remain. The claim that the independent product always underestimates the joint is also too broad; the direction and size of dependence are scenario-dependent. Issue 7 remains a separate settlement defect because tracker/ledger push grading currently returns before checking the winner leg.
 
 ### C. My own recommended fix
 
-**Corrected fix:** use paired samples from the same simulation run and classify each simulated game using the exact settlement rules for winner and total, including pushes and overtime scope. Derive all three joint masses (win, push, loss) from the same paired population; do not count only `margin > 0` and `ft > line` without matching side orientation and push semantics. If paired samples are unavailable, retain the independent product only as an explicitly labelled fallback. Test all four combinations (team A/B with over/under), integer total pushes, and equality with the existing joint simulator. Recompute EV, grade, stake and stored probability source from the joint masses.
+**Do not add a second co-sampling implementation. Preserve and test `bbUnifiedSimJointWou()` as the canonical joint estimator.** Verify that it always receives same-index `margin` and `ft` arrays from the same successful simulation, that `side` is the internal Team-A/Team-B side, and that over/under direction matches the selected total leg. On successful simulation, keep its exact joint win/push/loss masses and downstream EV/grade update.
 
+On simulation absence or failure, do not silently treat the independent product as a validated same-game joint probability. Either force `w_ou` to unavailable/NO PLAY when co-sampling is mandatory, or retain the independent product only under an explicit, visibly labelled fallback policy with its probability source and calibration excluded from the co-sampled cohort. Do not claim it is always an underestimate.
+
+**Regression tests:** independently enumerate the same-index samples for Team A/Team B × Over/Under and compare exact win/push/loss proportions with `bbUnifiedSimJointWou()`. Assert that a successful sim overwrites the initial product. Assert that a failed/absent sim cannot leave an unlabelled independent value presented as the final verified probability. Include a total-line push with winner-leg win and winner-leg loss; settlement must agree with the simulator after Issue 7 is fixed.
 ---
 
 ## Issue 40 — H2H “3 of 5” label/configuration disagrees with the implemented hit count
@@ -1146,14 +1255,19 @@ The WOU generator computes a joint probability by multiplying the winner probabi
 
 ### B. My independent verification and assessment
 
-**Verdict: PARTLY CONFIRMED; LIVE IMPACT IS CONDITIONAL. PROPOSED FIX: NEEDS POLICY CLARIFICATION.**
+**Final verdict: CONFIRMED CONTRACT MISMATCH; THE POLICY IS SETTLED BY THE USER'S PREVIOUS REQUIREMENT. LIVE VETO IMPACT REMAINS CONDITIONAL ON STRICT-GATE ACTIVATION.**
 
-The helper returns `ceil(n/2)` for the available meeting count, while the configuration includes `h2hRequiredHits: 3`. The supplied gate path does not use that constant. The cited H2H label also suggests a fixed 3-of-5 requirement. That is a genuine implementation/label mismatch. However, the strict 710 qualification gate has a disable/force condition; the finding should not imply every live pick is currently vetoed by this rule.
+The source returns `ceil(n/2)` for the available meeting count, while the configuration/label specifies `h2hRequiredHits: 3` and the label says `H2H_3_OF_5_FAIL`. The helper therefore weakens the rule for smaller samples (for example, one hit of two can satisfy the current dynamic threshold). The strict H2H gate has an enable/force condition, so the defect must not be described as vetoing every live pick when the strict gate is disabled.
+
+The intended requirement is not an open policy question: the user previously specified that when five H2H meetings exist, the threshold is three hits out of five. The dynamic majority rule conflicts with that requirement. A two-, three-, or four-meeting sample must not be advertised as having satisfied the documented 3-of-5 test.
 
 ### C. My own recommended fix
 
-**Corrected fix:** decide the intended policy explicitly. If the requirement is literally “three wins in a five-game sample,” fewer than three decisive observations should not pass as if the full test were satisfied. Define whether pushes are excluded from the denominator, whether fewer than five meetings are eligible, and how `h2hMinShare` interacts with the fixed hit count. Implement one shared qualification helper for `bb710H2HQualification`, `bbH2HFinalRequired` and `supportShare`; update labels to report the actual `hits/required/sample` rule. Test n=2,3,4,5 with pushes and non-push results, including strict gate disabled and forced-enabled modes.
+**Implement one shared fixed last-five H2H qualification rule.** Use the five most recent valid meetings. Require at least three directional hits among those five; a push is not a hit and does not reduce the required hit count. If fewer than five valid meetings exist, return `INSUFFICIENT` rather than lowering the required number to `ceil(n/2)` or reporting a pass. Keep any strict-gate activation policy separate from the calculation result.
 
+Make `bb710H2HQualification`, `bbH2HFinalRequired` and `supportShare` call the same helper. Keep `h2hMinShare=0.6` only if it is explicitly documented as equivalent to 3/5 for a five-meeting sample; do not let it replace the fixed minimum. Update failure/status text to report `hits/5`, and report `INSUFFICIENT` when the five-meeting sample is not available.
+
+**Regression tests:** two meetings with one hit → INSUFFICIENT, not PASS; four meetings with two hits → INSUFFICIENT, not PASS; five meetings with two hits → FAIL; five with three hits → PASS; five with a push and only two other hits → FAIL. Run with the strict gate disabled and forced-enabled to distinguish calculation correctness from live gate activation.
 ---
 
 ## Issue 41 — Margin push probability changes depending on verified forecast-error ledger availability
@@ -1171,14 +1285,15 @@ The helper returns `ceil(n/2)` for the available meeting count, while the config
 
 ### B. My independent verification and assessment
 
-**Verdict: CONFIRMED, AND OVERLAPS ISSUE 21. PROPOSED FIX: CORRECT OBJECTIVE, WRONG LAYER IF APPLIED IN ADDITION TO ISSUE 21.**
+**Final verdict: CONFIRMED; DUPLICATES THE INTEGER-MARGIN ROOT CAUSE IN ISSUE 21. THE PROPOSED GLOBAL CALIBRATION-HELPER ROUNDING IS THE WRONG LAYER.**
 
-The supplied calibration helper returns continuous margin samples unchanged when there is no qualifying forecast-error ledger. Integer rounding is applied only in the ledger-calibration branch. Since the summary counts pushes only at exact equality with the handicap line, whole-number push mass appears only in one calibration state. This makes output depend on ledger availability rather than solely on the settlement lattice and modelled score distribution.
+The calibration helper rounds only when a verified forecast-error ledger is present. Without that ledger, continuous samples flow through unchanged. This explains why integer-line push probability changes with ledger availability. But rounding all margin arrays in `bbUnifiedCalibrateForecastErrorSamples()` is broader than necessary and could alter other consumers of the calibrated arrays, including shared winner/WOU behavior.
 
 ### C. My own recommended fix
 
-**Corrected fix:** resolve Issues 21 and 41 as one change. Apply the basketball integer-margin settlement transform once, at a clearly defined boundary before all margin win/push/loss summaries, irrespective of whether forecast-error calibration is present. Do not round the raw latent samples if other consumers require continuous margins, and do not round again in a second helper. Half-point lines should remain push-free. Test identical seed/base samples with and without a forecast-error ledger and compare integer-line and half-point outcomes. Ensure the transform agrees with actual settlement for overtime and regulation scope.
+Resolve Issue 41 together with Issue 21 using one market-specific transformation in `bbUnifiedSimMarginSummary()` for the handicap settlement distribution. Leave `bbUnifiedCalibrateForecastErrorSamples()` responsible for calibration only; do not use it as the score-lattice adapter. Raw continuous samples used for same-game co-sampling remain unchanged. Integer margins may push on integer lines; half-point lines cannot push.
 
+**Regression tests:** same seed/base sample distribution with and without a forecast-error ledger must produce identical handicap push probability on an integer line; a half-point line must produce zero push; WOU same-index `samples.margin` and `samples.ft` stay unrounded; totals summaries remain identical.
 ---
 
 ## Issue 42 — OOS tuner filters by `Date.parse(createdAt)` while sorting by another time fallback
@@ -1371,14 +1486,17 @@ The pruner’s static source for `edgeWinnerPointThreshold` reads `LEAGUE_EDGE_P
 
 ### B. My independent verification and assessment
 
-**Verdict: INTERNAL COLLISION CONFIRMED; WHICH EXTERNAL MAPPING IS WRONG IS NOT ESTABLISHED. PROPOSED FIX: CANNOT BE ACCEPTED WITHOUT PROVIDER EVIDENCE.**
+**Final verdict: DUPLICATE-ID COLLISION CONFIRMED; THE SECOND MODEL'S PROVIDER CHECK RESOLVES WHICH EXISTING ENTRY IS WRONG, BUT THE CORRECT A-TIER ID IS STILL UNKNOWN.**
 
-The supplied `SOFA_LEAGUE_MATCH` table maps `finland_1_division` and `finland_1_division_b` to the same numeric ID. The keys have different engine configuration rows and names, so a resolver that trusts this ID can conflate them. The internal collision is real; the supplied code alone cannot establish whether the A or B entry contains the correct provider ID.
+The supplied table maps both `finland_1_division` and `finland_1_division_b` to `25878`. The live SofaScore unique-tournament API record for `25878` identifies the tournament as **1. Division B**, Finland basketball. This supports retaining `25878` on the B key and establishes that the A key must not also use it. The exact correct tournament ID for Finland 1. Division A has not been established by the available source evidence, so it must not be guessed.
+
+Provider evidence: [SofaScore unique-tournament API record for 25878](https://www.sofascore.com/api/v1/unique-tournament/25878) returns `name: "1. Division B"` and `slug: "1-division-b"` (accessed 2026-11-30). This closes the earlier question about whether 25878 was the A or B tier, but not the lookup of A's replacement ID.
 
 ### C. My own recommended fix
 
-**Corrected fix:** verify the actual SofaScore tournament metadata/slug for both competitions from a working provider endpoint or authoritative source, then update the incorrect mapping. Do not guess which entry should change. Add a validation test that rejects duplicate tournament IDs across distinct competition keys unless the pair is explicitly declared an alias. Also tighten the textual fallback so a generic token such as `1 division` cannot match `1. division b`. External ID verification remains **not proven in this audit** because the required live provider record is not part of the uploaded archives.
+Keep `finland_1_division_b: { ids: [25878], ... }`. Remove 25878 from `finland_1_division` and leave that key unresolved/disabled until the actual A-tier unique-tournament ID is retrieved from SofaScore's authoritative metadata endpoint or a valid A-tier fixture response. Do not copy a third-party ID or infer the A ID from an adjacent tournament.
 
+Add a validation test that rejects duplicate unique-tournament IDs across distinct competition keys unless the pair is explicitly declared as a provider alias. Tighten textual resolution so the generic A token (`1 division`) cannot accept the B competition (`1. division b`) as a loose substring match. Test that the B key resolves by ID to 1. Division B and the A key only locks when its verified A ID/name agrees.
 ---
 
 ## Issue 50 — Cloud fetch has no bounded timeout; bearer token is stored client-side
@@ -2621,14 +2739,19 @@ The NCAA request queue is global, serial and paced. The history builder can enqu
 
 ### B. My independent verification and assessment
 
-**Verdict: SOURCE BEHAVIOUR CONFIRMED; WHETHER IT IS A DEFECT IS A COVERAGE REQUIREMENT. PROPOSED FIX: CONDITIONAL.**
+**Final verdict: SOURCE BEHAVIOUR CONFIRMED; PROVIDER-DRIVEN SEASON DISCOVERY IS AVAILABLE, BUT THE REQUIRED HISTORY DEPTH MUST BE CONFIGURED.**
 
-Season IDs are literal configuration values and the loader slices the list to the first two. Newly available seasons are not discovered automatically, and only two configured IDs are fetched. The supplied code does not prove that provider-driven discovery is required or that more than two seasons are needed for every competition.
+The source keeps literal season IDs in `SR_LEAGUES`, returns them through the helper, and `srSeasonMatches()` loads only `allIds.slice(0, 2)`. Therefore a new season is not discovered automatically and only two configured IDs are loaded.
+
+The earlier caveat “if a reliable endpoint exists” can now be narrowed: Sportradar documents a Global Basketball Seasons endpoint and states that the global list returns at most three seasons per competition, including the current/new season. Its Global Basketball FAQ says to use the Competition Seasons endpoint to locate a `season_id` for historical queries. This establishes a provider-supported discovery route, subject to API access level and the competition's actual coverage. It does not prove that unlimited historical seasons are available from the global endpoint.
+
+Sources: [Sportradar Global Basketball Seasons](https://developer.sportradar.com/basketball/reference/global-basketball-seasons) and [Sportradar Global Basketball FAQ](https://developer.sportradar.com/basketball/reference/global-basketball-faq), accessed 2026-11-30.
 
 ### C. My own recommended fix
 
-**Corrected fix:** document supported history depth and discover provider seasons only if a reliable endpoint exists; retain hard-coded IDs as fallback. Load enough seasons for the required history sample, not an unbounded number. Test discovery, fallback, current season and a league needing more than two years. Treat this as a design/coverage decision until the requirement is established.
+Add provider-driven season discovery using the supported seasons metadata endpoints, subject to the configured API access level. For each competition, obtain available season IDs, sort them chronologically, then request only the seasons needed to satisfy the engine's declared history sample/window. Keep the current static `sids` as a fallback when discovery fails or the provider plan does not expose a needed season. Do not assume the global endpoint alone supplies unlimited history; use the competition-specific season list for historical season IDs where supported.
 
+Keep an explicit cap/history-depth policy so the loader does not fetch every historical season without reason. Surface partial season-fetch failures and do not cache an incomplete bundle as complete. **Regression tests:** provider discovery returns a newly created season and selects it; historical season metadata supplies older season IDs when needed; discovery failure falls back to static IDs; an unavailable season is reported as partial; and the loader requests only the number of seasons needed by the configured history requirement.
 ---
 
 ## Issue 100 — Durable restore can reload repeatedly when storage remains unavailable
@@ -2671,14 +2794,15 @@ The restore path uses a two-minute timestamp guard. If the same storage failure 
 
 ### B. My independent verification and assessment
 
-**Verdict: NOT VERIFIABLE FROM THE UPLOADED FILES.**
+**Final verdict: REPORTED AS CONFIRMED BY THE SECOND MODEL'S REMOTE REPOSITORY CHECK; NOT INDEPENDENTLY REPRODUCIBLE FROM THE TWO ATTACHED ARCHIVES.**
 
-The uploaded archives contain `BB.txt` and `bb-fetch.js`; they do not contain `sw.js`. The reported fallback response, install cache and offline-script behaviour therefore cannot be confirmed against the supplied code. Even if the snippet is accurate, browser script handling and the page’s follow-on error behaviour should be tested rather than inferred solely from the status code.
+The second model reports that it inspected `sw.js` in its later repository checkout and found `handleScript` returning a 504 JavaScript response when no valid cached/network script is available. That is consistent with the submitted finding. However, our supplied `BB.zip` and `bb-fetch.zip` contain only `BB.txt` and `bb-fetch.js`; `sw.js` is absent. Therefore the reported remote result is corroboration from the other review, not a direct source check in this audit baseline. The effect on browser boot also needs a cold-cache browser test.
 
 ### C. My own recommended fix
 
-**Corrected approach:** provide the actual `sw.js` and test cold-cache offline install, warm-cache offline load and script fetch failure. Do not change 504 to 200 merely to make a JavaScript resource appear successful: a no-op stub can let the page boot with missing provider functions. Prefer returning a cached valid script or presenting an explicit offline/unavailable state that prevents misleading partial operation.
+Before patching, compare the deployed `sw.js` at the exact target commit. If the reported 504 fallback is present, prefer returning a cached valid script or presenting an explicit offline/unavailable state that prevents partial engine boot. Do not simply change 504 to 200 while returning a no-op JavaScript stub; that can make script loading appear successful while leaving provider functions undefined.
 
+**Regression tests:** cold-cache offline navigation; warm-cache offline load; no-cache provider script failure; ensure the application presents a coherent offline state rather than an apparently active but incomplete engine.
 ---
 
 ## Issue 102 — Service worker precaches missing icons and manifest lacks standard PWA icons
@@ -2696,14 +2820,13 @@ The uploaded archives contain `BB.txt` and `bb-fetch.js`; they do not contain `s
 
 ### B. My independent verification and assessment
 
-**Verdict: NOT VERIFIABLE FROM THE UPLOADED FILES.**
+**Final verdict: REPORTED AS CONFIRMED BY THE SECOND MODEL'S REMOTE REPOSITORY CHECK; NOT INDEPENDENTLY REPRODUCIBLE FROM THE TWO ATTACHED ARCHIVES.**
 
-Neither `sw.js`, `manifest.json` nor the referenced image files are part of the supplied archives. The claim that no PNGs exist in the entire project cannot be established from two source files alone.
+The second model reports that its repository checkout contained a service-worker precache list referencing `apple-touch-icon.png`, `icon-192.png` and `favicon-32.png`, while those PNGs were absent and the manifest contained only a 1024px JPEG icon. That is specific corroboration. The attached archives do not include `sw.js`, `manifest.json`, or the project asset directory, so this review cannot independently verify that those files are absent from the full deployed repository. The issue is therefore accepted as a remote-checkout finding but still requires the exact deployment tree for reproducibility.
 
 ### C. My own recommended fix
 
-**Corrected approach:** inspect the actual deployed project tree, manifest and install cache list. Verify each referenced asset exists with the correct MIME type and dimensions. Add real 192px/512px icons and `any`/`maskable` purpose entries only if those assets are required and actually produced. Test the manifest and installability with a browser/PWA audit. This issue remains unverified until the missing files are supplied.
-
+At the exact deployed commit, inventory every `APP_SHELL` and manifest asset. Either add valid 192px and 512px PNG icons (and any required touch/favicon assets) or remove references to assets that are not shipped. Ensure the manifest describes actual image MIME types/dimensions and includes `any`/`maskable` purpose only when the image supports it. Test installability, icon rendering, service-worker installation and offline cache population on the supported browsers. Do not generate or commit speculative icon assets without the expected brand artwork.
 ---
 
 ## Issue 103 — Handicap refresh interval invokes refresh work every 1.5 seconds while visible
@@ -3171,14 +3294,19 @@ The force path can replace `g_trackerHydratePromise` while an earlier run remain
 
 ### B. My independent verification and assessment
 
-**Verdict: DEFAULT BEHAVIOUR CONFIRMED; CLAIMED UNDER BIAS NOT ESTABLISHED WITHOUT THE EXACT MARKET’S SETTLEMENT RULE. PROPOSED FIX: TOO BROAD AS WRITTEN.**
+**Final verdict: THE UNIVERSAL UNDER-BIAS CLAIM IS NOT PROVEN. THE MODEL'S REGULATION-ONLY CONTRACT IS INTENTIONAL. HOWEVER, THE UNKNOWN-SETTLEMENT-SCOPE DEFAULT IS A REAL DATA-INTEGRITY DEFECT.**
 
-The helper falls back to `regulation_only` when the market description does not resolve a more specific scope. The engine also documents regulation-only modelling separately from official external settlement. Whether that creates a systematic UNDER bias depends on whether the selected bookmaker market includes overtime; the supplied code cannot establish the official settlement rule for every provider/league/market variant.
+The model's regulation-only analytics contract must remain unchanged. This audit does not establish that every relevant SportyBet full-game line is overtime-inclusive, and it does not justify adding a universal overtime allowance or changing analytical projections to full-game overtime scores.
+
+A narrower defect is confirmed in `bbSportyStampSettlementScope()`: when a matched market description does not explicitly resolve to `overtime_included` or `regulation_only`, the helper stamps `regulation_only` and labels it `sportybet_general_rule_default_regulation_only`. That value is later consumed by `bbALActualForMarket()`. For scope-sensitive markets, `bbALActualForMarket()` accepts only `regulation_only` or `overtime_included`; it selects regulation actuals for the former and full-game actuals for the latter. Thus an unknown rule is converted into a definite regulation-only settlement label and can cause the learner to record the wrong actual when the bookmaker's market rule is different. The bias claim is not established; the unsafe fallback is.
 
 ### C. My own recommended fix
 
-**Corrected fix:** represent settlement scope as an explicit provider × competition × market-type property, including separate regulation-only and overtime-inclusive lines where offered. Do not infer the scope from an uninformative label or assume all SportyBet full-game totals are one rule. If the exact market scope is unknown, mark the pick/model comparison as scope-unverified rather than silently defaulting. Validate against the official market rules and a set of settled overtime examples. No universal OT allowance should be added until this mapping is proven.
+**Preserve regulation-only analytical projections but fail closed on unknown external settlement scope.** Change the default stamping so an uninformative/ambiguous market description remains `unknown` (or `scope_unverified`) with a source such as `sportybet_market_scope_unresolved`. Only stamp `regulation_only` or `overtime_included` when explicit market metadata or an approved provider × competition × market rule identifies it. Do not add overtime points to the simulation or P10 model as part of this fix.
 
+`bbALActualForMarket()` already returns `null` for scope-sensitive markets whose scope is neither regulation-only nor overtime-included; retain that safe behavior. Make the UI/tracker show an unverified settlement-scope marker rather than silently training on a presumed rule.
+
+**Regression tests:** explicit “including overtime” text stamps overtime-included; explicit “excluding overtime”/regulation text stamps regulation-only; an uninformative or contradictory description stamps unknown; `bbALActualForMarket()` returns null for unknown scope; known regulation-only rows use regulation actuals; known overtime-inclusive rows use official full-game actuals. No model-side OT allowance is changed.
 ---
 
 ## Issue 122 — Learner transaction errors do not use the localStorage fallback queue
@@ -3595,3 +3723,36 @@ This is a dependency order, not an assertion that every listed item has equal se
 This audit is against the two uploaded source snapshots only: `BB.txt` and `bb-fetch.js`. The full deployed project, service worker, manifest, images, worker backend, external provider payloads, browser console, IndexedDB state and runtime fixtures were not included. The audit therefore verifies source structure, expressions, call paths and deterministic JavaScript semantics, but does **not** claim that a full browser/runtime regression suite was executed. Test cases in this report are proposed acceptance tests, not completed test results. No source code was modified.
 
 The list has been checked for numbering and contains one report section for each Issue 1 through Issue 134. Findings marked confirmed are supported by the supplied source; partly confirmed, likely, latent and not-verifiable findings are deliberately kept separate. Proposed fixes have been independently challenged, and several are marked incomplete or unsafe as originally written. The corrected approaches above should be turned into patches only in the dependency order described, with regression tests passing before each shared contract is locked.
+
+---
+
+## Final decision register — closed items and explicit residual dependencies
+
+This register prevents the phrase “all agreed” from being mistaken for “every underlying external fact has been independently reproduced.”
+
+| Item | Final agreed disposition | What remains before code is changed |
+|---|---|---|
+| Issues 1–3 | One Team-A coordinate contract; original `_roleShift` proposal withdrawn; P10 negative-margin and plus-line corrections included. | Implement together and pass the regression gate. |
+| Issues 11, 21, 23, 38, 39, 41, 80 | Coordinate/probability dependents. Issues 21/41 share one integer-handicap summary transform; Issue 39 reuses existing successful-simulation co-sampling and hardens failure fallback. | Implement only after the coordinate contract; test win/push/loss and decisive probability. |
+| Issue 40 | Three hits in the last five valid H2H meetings; fewer than five = INSUFFICIENT, never a dynamic majority pass. | Implement one shared helper; separately honor strict-gate activation. |
+| Issue 49 | ID 25878 is Finland 1. Division B; the A mapping is the duplicate/wrong entry. | Retrieve the actual A-tier unique-tournament ID; do not guess. |
+| Issue 53 | Detectable NBA tier/value inconsistency, but intended tier cannot be inferred from source. | Keep values unchanged until the configuration owner defines tier semantics; diagnostic only. |
+| Issue 60 | Historical/replay with missing cutoff fails closed; normal future live path retains latest valid fit. | Make evaluation mode explicit and test both modes. |
+| Issue 99 | Provider-driven season discovery is supported by Sportradar metadata endpoints; global endpoint has a three-season ceiling. | Implement with access-aware fallback and a declared history-depth policy. |
+| Issue 101 | Second model reports remote repository confirmation of the 504 script fallback; not in the attached source snapshots. | Inspect exact deployed `sw.js` and run cold/warm-cache browser tests. |
+| Issue 102 | Second model reports remote repository confirmation of missing precache PNG assets; not in the attached source snapshots. | Inspect exact deployed manifest and asset directory before patching. |
+| Issue 114 | Original “cached forever” claim is refuted by its own code-path caveat; retain only the narrow, low-impact unvalidated boxscore-cache seed finding. | Apply only the narrow guard if desired; do not describe it as a persistent halves-cache outage. |
+| Issue 121 | Regulation-only model remains locked. Unknown market settlement scope must remain unknown; no universal OT allowance or universal UNDER-bias claim. | Change the scope default to unknown and keep unknown-scope actuals out of learner scoring. |
+
+### No-go rules for the implementation stage
+
+1. Do not implement Issue 1, 2 or 3 as isolated patches. They are one signed-margin contract.
+2. Do not add a second `roleA` conversion after a margin/edge is Team-A-space. In particular, do not convert sim-sync's A-space edge to home-space before its `getMarginPick()` consistency check.
+3. Do not implement non-zero overtime additions in analytical projections as part of Issue 3 or Issue 121. The engine's current analytical contract is regulation-only; external settlement-scope metadata is handled separately.
+4. Do not add a second WOU co-sampling implementation. Reuse `bbUnifiedSimJointWou()` and fix the failed-simulation fallback.
+5. Do not round shared raw margin samples globally. Quantize once in the settlement-facing handicap summary; keep WOU paired samples intact.
+6. Do not make blind union-on-write changes to persistence stores without tombstones/deletion semantics; otherwise deleted rows can be resurrected.
+7. Do not mark a browser, worker, or provider test as passed when only static inspection or hand arithmetic was performed.
+
+**Final status:** all 134 findings have a written final disposition; the internal coordinate dispute is closed; the implementation tiers cover every issue exactly once. The external A-tier SofaScore ID, intended NBA tier policy, and exact deployed service-worker/manifest snapshot remain explicit evidence/owner dependencies—not hidden assumptions. No engine code or repository branch has been modified by this audit.
+
