@@ -403,11 +403,13 @@ O
           var data = null; try { data = JSON.parse(String(r2.result || "{}")); } catch (_e) {}
           if (!data || data.format !== "BB_AUTONOMOUS_LEARNER_BACKUP" || !window.bbALImportFile) { next(); return; }
           var g = window.bbALGetState && window.bbALGetState(), t0 = Date.now(), want = (data.batches || []).map(function (b) { return b && b.id; }).filter(Boolean);
-          window.bbALImportFile({ files: [new Blob([JSON.stringify(data)], { type: "application/json" })], value: "" });
+          var ip = window.bbALImportFile({ files: [new Blob([JSON.stringify(data)], { type: "application/json" })], value: "" });
+          var ipDone = false;
+          if (ip && typeof ip.then === "function") ip.then(function () { ipDone = true; }, function () { ipDone = true; }); else ipDone = true;
           data = null;
           var poll = setInterval(function () {
             var gg = window.bbALGetState && window.bbALGetState(), have = new Set((gg && gg.batches || []).map(function (b) { return b && b.id; })), all = want.every(function (id) { return have.has(id); });
-            if (all || Date.now() - t0 > 120000) { clearInterval(poll); if (all) okN++; setTimeout(next, 300); }
+            if ((all && ipDone) || Date.now() - t0 > 120000) { clearInterval(poll); if (all) okN++; setTimeout(next, 300); }
           }, 400);
         };
         r2.readAsText(cur);
@@ -436,7 +438,7 @@ O
         var p = Promise.resolve();
         if (nLed && window.bbALImportFile) {
           var blob = new Blob([JSON.stringify({ format: "BB_AUTONOMOUS_LEARNER_BACKUP", batches: data.ledger.batches, learner: data.ledger.learner || {} })], { type: "application/json" });
-          window.bbALImportFile({ files: [blob], value: "" });
+          p = window.bbALImportFile({ files: [blob], value: "" }) || p;
         }
         return p;
       }).then(function () { return flushDirty(); }).then(function () {
@@ -47549,9 +47551,16 @@ function bbQxFillQuarterInputs() {
           const tx = bbALDB.transaction(["meta", "batches"], "readonly");
           const mr = tx.objectStore("meta").get("main");
           const br = tx.objectStore("batches").openCursor();
-          let metaDone = false, batchesDone = false, metaVal = null, batchesVal = [];
+          let metaDone = false, batchesDone = false, readFailed = false, metaVal = null, batchesVal = [];
           const done = function () {
             if (!metaDone || !batchesDone) return;
+            if (readFailed) {
+              g_bbAL.dbStatus = "IndexedDB read failed; keeping previous in-memory state";
+              g_bbAL.lastNotice = g_bbAL.lastNotice || "Ledger read failed; previous in-memory state kept.";
+              bbALNotify();
+              resolve(false);
+              return;
+            }
             if (metaVal) bbALMergeMeta(metaVal);
             g_bbAL.batches = Array.isArray(batchesVal) ? batchesVal : [];
             bbALInvalidateCaches(true); bbALMarkSizeEstimateDirty();
@@ -47578,7 +47587,7 @@ function bbQxFillQuarterInputs() {
             resolve(true);
           };
           mr.onsuccess = function () { metaVal = mr.result || null; metaDone = true; done(); };
-          mr.onerror = function () { metaDone = true; done(); };
+          mr.onerror = function () { readFailed = true; metaDone = true; done(); };
           br.onsuccess = function () {
             const cursor = br.result;
             if (cursor) {
@@ -47589,7 +47598,7 @@ function bbQxFillQuarterInputs() {
               done();
             }
           };
-          br.onerror = function () { batchesDone = true; done(); };
+          br.onerror = function () { readFailed = true; batchesDone = true; done(); };
         } catch (_e) {
           g_bbAL.dbStatus = "IndexedDB open / read warning";
           resolve(false);
@@ -48681,12 +48690,12 @@ function bbQxFillQuarterInputs() {
       if (teamStats.n >= BB_AL_FORECAST_ERROR_MIN_SCOPE_N) { scope = "exact-competition+team"; selectedStats = teamStats; }
       if (targetA && targetB) {
         const pairKey = bbALPairKey({ marketKey: mk, teamAName, teamBName });
-        const pairRows = teamHistoryRows.filter((r) => bbALPairKey({ marketKey: mk, teamAName: r.batch.teamAName, teamBName: r.batch.teamBName }) === pairKey);
+        const pairRows = teamHistoryRows.filter((r) => bbALPairKey({ marketKey: mk, competitionId: r.batch.competitionId, teamAName: r.batch.teamAName, teamBName: r.batch.teamBName }) === pairKey);
         matchupStats = bbALForecastErrorStats(pairRows);
       }
     } else if (targetA && targetB && competitionRows.length) {
       const pairKey = bbALPairKey({ marketKey: mk, teamAName, teamBName });
-      const pairRows = competitionRows.filter((r) => bbALPairKey({ marketKey: mk, teamAName: r.batch.teamAName, teamBName: r.batch.teamBName }) === pairKey);
+      const pairRows = competitionRows.filter((r) => bbALPairKey({ marketKey: mk, competitionId: r.batch.competitionId, teamAName: r.batch.teamAName, teamBName: r.batch.teamBName }) === pairKey);
       matchupStats = bbALForecastErrorStats(pairRows);
     }
     if (matchupStats && matchupStats.n >= BB_AL_FORECAST_ERROR_MIN_MATCHUP_N) { scope = "exact-matchup"; selectedStats = matchupStats; }
@@ -48815,7 +48824,9 @@ function bbQxFillQuarterInputs() {
     return "other";
   }
   function bbALTeamKeys(sample) {
-    return [bbALNormalizeName(sample.teamAName), bbALNormalizeName(sample.teamBName)];
+    const comp = String(sample && sample.competitionId || "").trim();
+    const scope = comp || "LG:" + String(sample && sample.league || "unknown");
+    return [scope + "|" + bbALNormalizeName(sample.teamAName), scope + "|" + bbALNormalizeName(sample.teamBName)];
   }
   function bbALPairKey(sample) {
     const [a, b] = bbALTeamKeys(sample);
@@ -48905,6 +48916,7 @@ function bbQxFillQuarterInputs() {
       return {
         eventKey: snap.eventKey, eventDateMs: snap.eventDateMs, capturedAtMs: snap.capturedAtMs,
         league: snap.league, marketKey: String(fm.marketKey).toLowerCase(), teamAName: snap.teamAName, teamBName: snap.teamBName,
+        competitionId: snap.competitionId || null,
         roleA: snap.roleA, actualValue: Number(r.market.actualValue), baseProjection: Number(fm.baseProjection),
         result: r.market.result, batchId: snap.batchId
       };
@@ -48936,6 +48948,7 @@ function bbQxFillQuarterInputs() {
     const mk = String(p && p.marketKey || "").toLowerCase();
     return {
       marketKey: mk, league: String(p && p.league || league || "unknown"),
+      competitionId: String(p && (p.competitionId || p.competitionID) || meta?.competitionId || ""),
       teamAName: String(p && (p.teamAName || p.teamA || p.team_a) || meta?.teamAName || document.getElementById("teamAName")?.value || ""),
       teamBName: String(p && (p.teamBName || p.teamB || p.team_b) || meta?.teamBName || document.getElementById("teamBName")?.value || ""),
       roleA: (function () { try { return typeof getFixtureSideRole === "function" ? getFixtureSideRole("A") : "unknown"; } catch (_e) { return "unknown"; } })()
@@ -49752,13 +49765,14 @@ function bbQxFillQuarterInputs() {
       }
       if (!done && s >= 0) partial += t.slice(s);
     }
+    if (!done || depth !== 0 || inStr || partial !== "") throw new Error("Learner backup is truncated or incomplete.");
   }
-  function bbALMergeIncoming(inc, byId, intern, reg, stats) {
+  async function bbALMergeIncoming(inc, byId, intern, reg, stats) {
     if (!inc || typeof inc !== "object" || !inc.id || !Array.isArray(inc.markets)) { stats.bad++; return; }
     bbALInternTunables(inc, intern, reg);
     const cur = byId.get(inc.id);
     const sv = stats.cloud ? bbALPutBatch : bbALSaveBatch;
-    if (!cur) { g_bbAL.batches.push(inc); byId.set(inc.id, inc); sv(inc); stats.added++; stats.markets += inc.markets.length; return; }
+    if (!cur) { g_bbAL.batches.push(inc); byId.set(inc.id, inc); await sv(inc); stats.added++; stats.markets += inc.markets.length; return; }
     if (!Array.isArray(cur.markets)) cur.markets = [];
     const mm = new Map(cur.markets.map((m) => [m && m.id, m])); let changed = false;
     inc.markets.forEach((m) => {
@@ -49766,7 +49780,7 @@ function bbQxFillQuarterInputs() {
       if (!x) { cur.markets.push(m); mm.set(m.id, m); stats.markets++; changed = true; }
       else if (m.result && !x.result) { ["result", "actualValue", "settledAt", "settlementNote"].forEach((k) => { x[k] = m[k] == null ? null : m[k]; }); x.quarantined = false; stats.results++; changed = true; }
     });
-    if (changed) { bbALRecomputeBatch(cur); sv(cur); stats.merged++; }
+    if (changed) { bbALRecomputeBatch(cur); await sv(cur); stats.merged++; }
   }
   function bbALApplyLearner(l) {
     if (!l || typeof l !== "object") return;
@@ -49792,7 +49806,7 @@ function bbQxFillQuarterInputs() {
       const byId = new Map(g_bbAL.batches.map((b) => [b && b.id, b]));
       await bbALStreamBatches(file, (h) => { if (!h || h.format !== "BB_AUTONOMOUS_LEARNER_BACKUP") throw new Error("This is not a valid BB learner backup."); reg = h.tunableRegistry || null; learner = h.learner || null; }, async (txt) => {
         let o = null; try { o = JSON.parse(txt); } catch (_e) { stats.bad++; return; }
-        bbALMergeIncoming(o, byId, intern, reg, stats);
+        await bbALMergeIncoming(o, byId, intern, reg, stats);
         if (++seen % 25 === 0) { g_bbAL.lastNotice = "Importing… " + seen + " runs read"; await bbALYieldToBrowser(); }
       });
       if (learner) bbALApplyLearner(learner);
@@ -50565,7 +50579,7 @@ function bbQxFillQuarterInputs() {
     return bbALLatestByEventMarket(bbALAllMarketRows(), (b, m) => m && m.side && /^(WIN|LOSS)$/i.test(String(m.result || "")) && (includeShadow || String(m.decision || "PLAY").toUpperCase() !== "NO PLAY") && (b.eventDateMs || b.capturedAtMs) != null);
   }
   function bbBrSegKeys(b, m) {
-    const mk = m.marketKey, side = String(m.side).toUpperCase(), a = bbALNormalizeName(b.teamAName), c = bbALNormalizeName(b.teamBName), lg = bbALNormalizeName(b.league), pair = bbALPairKey({ teamAName: b.teamAName, teamBName: b.teamBName });
+    const mk = m.marketKey, side = String(m.side).toUpperCase(), a = bbALNormalizeName(b.teamAName), c = bbALNormalizeName(b.teamBName), lg = bbALNormalizeName(b.league), pair = bbALPairKey({ competitionId: b.competitionId, teamAName: b.teamAName, teamBName: b.teamBName });
     const ratio = m.baseThreshold ? Math.abs(Number(m.edge) || 0) / m.baseThreshold : null;
     const bin = ratio == null ? "edge?" : ratio < 1.25 ? "edge<1.25x" : ratio < 1.75 ? "edge1.25-1.75x" : ratio < 2.5 ? "edge1.75-2.5x" : "edge2.5x+";
     const k = [];
