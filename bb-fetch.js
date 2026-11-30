@@ -547,26 +547,34 @@ function withTrackerCacheBust(url) {
 }
 
 async function fetchTrackerJson(url, options = {}, timeoutMs = TRACKER_NETWORK_TIMEOUT_MS) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const _budget = Number.isFinite(Number(timeoutMs)) && Number(timeoutMs) > 0 ? Number(timeoutMs) : TRACKER_NETWORK_TIMEOUT_MS;
+  const _deadline = Date.now() + _budget;
   const method = String(options?.method || "GET").toUpperCase();
   const joiner = url.includes("?") ? "&" : "?";
   let finalUrl = url + `${joiner}user=${encodeURIComponent(getTrackerUserKey())}`;
   if (method === "GET") {
     finalUrl = withTrackerCacheBust(finalUrl);
   }
+  function _armedFetch() {
+    const remaining = _deadline - Date.now();
+    const ctrl = new AbortController();
+    if (remaining <= 0) {
+      ctrl.abort();
+      return { ctrl, timer: null, promise: fetch(finalUrl, { ...options, cache: "no-store", signal: ctrl.signal }) };
+    }
+    const timer = setTimeout(() => ctrl.abort(), remaining);
+    return { ctrl, timer, promise: fetch(finalUrl, { ...options, cache: "no-store", signal: ctrl.signal }) };
+  }
+  let _attempt = _armedFetch();
   try {
     let res;
     try {
-      res = await fetch(finalUrl, {
-        ...options,
-        cache: "no-store",
-        signal: ctrl.signal});
+      res = await _attempt.promise;
     } catch (fetchErr) {
       if (fetchErr.name === "DataCloneError" || String(fetchErr).includes("clone")) {
-        res = await fetch(finalUrl, {
-          ...options,
-          cache: "no-store"});
+        clearTimeout(_attempt.timer);
+        _attempt = _armedFetch();
+        res = await _attempt.promise;
       }   else {
         throw fetchErr;
       }
@@ -580,7 +588,7 @@ async function fetchTrackerJson(url, options = {}, timeoutMs = TRACKER_NETWORK_T
     }
     return { res, data };
   } finally {
-    clearTimeout(timer);
+    clearTimeout(_attempt.timer);
   }
 }
 
