@@ -25964,13 +25964,28 @@ function bbRepairImplausibleSettledPicks(active, archived) {
   if (n) { try { trackerDebug("reset implausible settled picks to pending", { count: n }); } catch (_d) {} }
   return n;
 }
+function bbActiveOverflowEntries(dropped) {
+  return (Array.isArray(dropped) ? dropped : [])
+    .filter((p) => p && (p.signature || p.pickId))
+    .map((p) => Object.assign({}, p, { archivedReason: "active_limit", archivedAt: new Date().toISOString() }));
+}
+function bbArchiveActiveOverflow(dropped, stateBox) {
+  const box = stateBox && typeof stateBox === "object" ? stateBox
+    : (typeof AppState !== "undefined" && AppState.tracker ? AppState.tracker.state : null);
+  const entries = bbActiveOverflowEntries(dropped);
+  if (!box || !entries.length) return;
+  const archived = Array.isArray(box.archivedPicks) ? box.archivedPicks : [];
+  const seen = new Set(archived.map((p) => p && (p.signature || p.pickId)).filter(Boolean));
+  entries.forEach((p) => { const k = p.signature || p.pickId; if (seen.has(k)) return; seen.add(k); archived.push(p); });
+  box.archivedPicks = archived;
+}
 function normalizeTrackerState(raw) {
   const remoteLineMemory =
     raw?.lineMemory && typeof raw.lineMemory === "object" ? raw.lineMemory : {};
-  const normalizedActive = Array.isArray(raw?.activePicks)
-    ? raw.activePicks.map((p) => ensureTrackedPickKeys(p)).slice(0, TRACKED_PICKS_LIMIT)
-    : [];
-  const _rawArchivedAll = Array.isArray(raw?.archivedPicks) ? raw.archivedPicks.map((p) => ensureTrackedPickKeys(p)) : [];
+  const _rawActiveAll = Array.isArray(raw?.activePicks) ? raw.activePicks.map((p) => ensureTrackedPickKeys(p)) : [];
+  const normalizedActive = _rawActiveAll.slice(0, TRACKED_PICKS_LIMIT);
+  const _rawArchivedAll = (Array.isArray(raw?.archivedPicks) ? raw.archivedPicks.map((p) => ensureTrackedPickKeys(p)) : [])
+    .concat(bbActiveOverflowEntries(_rawActiveAll.slice(TRACKED_PICKS_LIMIT)));
   const _ledgerIn = (raw && raw.lifetimeLedger) ? raw.lifetimeLedger : bbTrackerLedgerEmpty(_rawArchivedAll.length || (Array.isArray(raw?.activePicks) && raw.activePicks.length) ? "legacy_unmeasured" : "fresh");
   const _retainedArchive = bbTrackerRetainArchive(_rawArchivedAll, _ledgerIn, { age: false, deleted: raw?.deletedSignatures });
   const normalizedArchived = _retainedArchive.kept;
@@ -26164,8 +26179,7 @@ async function _flushTrackerSaveUnsafe() {
     const pushed = await pushTrackerStateToServer(snapshot);
     if (pushed && pushed.ok && pushed.state) {
       const merged = mergeTrackerStates(AppState.tracker.state, pushed.state);
-      normalizeTrackerState(merged);
-      AppState.tracker.state = merged;
+      AppState.tracker.state = normalizeTrackerState(merged);
       try { rebuildTrackerStats(); } catch (_rb) {}
       await saveTrackerStateToLocal().catch(() => {});
     }
@@ -26249,6 +26263,7 @@ function repairMissingTrackerCoverage(expectedPicks = []) {
       if (ap !== bp) return bp - ap;
       return getTrackerPickStamp(b) - getTrackerPickStamp(a);
     });
+    bbArchiveActiveOverflow(active.slice(TRACKED_PICKS_LIMIT), g_trackerState);
     g_trackerState.activePicks = active.slice(0, TRACKED_PICKS_LIMIT);
     const _repairArchiveRetention = bbTrackerRetainArchive(archived, g_trackerState.lifetimeLedger, { age: false, deleted: g_trackerState.deletedSignatures });
     g_trackerState.archivedPicks = _repairArchiveRetention.kept;
@@ -27299,12 +27314,21 @@ function mergeTrackerStates(localState, serverState) {
     vId: Math.max(local.vId || 1, server.vId || 1) + 1,
     sId: server.sId || local.sId,
     lifetimeLedger: _ledgerBox.ledger,
-    activePicks: mergeTrackerActivePicks(
-      local.activePicks,
-      server.activePicks,
-      [...(Array.isArray(local.archivedPicks) ? local.archivedPicks : []), ...(Array.isArray(server.archivedPicks) ? server.archivedPicks : [])],
-      mergedDeleted,
-    ),
+    activePicks: (function () {
+      const _mergedActiveAll = mergeTrackerActivePicks(
+        local.activePicks,
+        server.activePicks,
+        [...(Array.isArray(local.archivedPicks) ? local.archivedPicks : []), ...(Array.isArray(server.archivedPicks) ? server.archivedPicks : [])],
+        mergedDeleted,
+      );
+      const _archivedSig = new Set(_mergedArchived.map((p) => p && (p.signature || p.pickId)).filter(Boolean));
+      bbActiveOverflowEntries(_mergedActiveAll.slice(TRACKED_PICKS_LIMIT)).forEach((p) => {
+        const k = p.signature || p.pickId;
+        if (_archivedSig.has(k)) return;
+        _archivedSig.add(k); _mergedArchived.push(p);
+      });
+      return _mergedActiveAll.slice(0, TRACKED_PICKS_LIMIT);
+    })(),
     archivedPicks: _mergedArchived,
     deletedSignatures: mergedDeleted,
     stats: useServerStats ? server.stats || local.stats : local.stats || server.stats,
@@ -27367,8 +27391,7 @@ function mergeTrackerActivePicks(
   });
   return [...merged.values()]
     .filter((p) => isTrackedPickSettled(p) || !settledArchivedKeys.has(makeTrackerActiveMergeKey(p)))
-    .sort((a, b) => getTrackerPickStamp(b) - getTrackerPickStamp(a))
-    .slice(0, TRACKED_PICKS_LIMIT);
+    .sort((a, b) => getTrackerPickStamp(b) - getTrackerPickStamp(a));
 }
 function mergeTrackerArchivedPicks(
   localArchived = [],
@@ -27444,15 +27467,16 @@ function reconcileTrackerBucketConflicts(activePicks = [], archivedPicks = []) {
     activeBySlot.set(slotKey, activeBySlot.has(slotKey)
       ? resolveTrackedPick(activeBySlot.get(slotKey), chosenPick) : chosenPick);
   });
-  const keepActive = [...activeBySlot.values()]
-    .sort((a, b) => getTrackerPickStamp(b) - getTrackerPickStamp(a))
-    .slice(0, TRACKED_PICKS_LIMIT);
+  const _sortedActive = [...activeBySlot.values()]
+    .sort((a, b) => getTrackerPickStamp(b) - getTrackerPickStamp(a));
+  const keepActive = _sortedActive.slice(0, TRACKED_PICKS_LIMIT);
+  const _activeOverflow = bbActiveOverflowEntries(_sortedActive.slice(TRACKED_PICKS_LIMIT));
   const keepActiveBySlot = new Map();
   keepActive.forEach((pick) => {
     const slotKey = makeTrackerActiveMergeKey(pick);
     if (slotKey) keepActiveBySlot.set(slotKey, pick);
   });
-  const keepArchived = [...archivedBySlot.values()].filter((pick) => {
+  const keepArchived = [...archivedBySlot.values(), ..._activeOverflow].filter((pick) => {
     const slotKey = makeTrackerActiveMergeKey(pick);
     return !slotKey || !keepActiveBySlot.has(slotKey);
   });
@@ -27738,7 +27762,7 @@ function closeTrackerModal() {
 }
 let g_trackerRenderToken = 0;
 function isRetainedMarketKey(marketKey) {
-  return new Set(["ft", "h1", "h2", "team_a", "team_b", "h1_team_a", "h1_team_b", "hq", "lq", "q1", "q1_team_a", "q1_team_b", "q2", "q3", "q4"])
+  return new Set(["ft", "h1", "h2", "team_a", "team_b", "h1_team_a", "h1_team_b", "hq", "lq", "q1", "q1_team_a", "q1_team_b", "q2", "q3", "q4", "handicap", "w_ou"])
     .has(String(marketKey || "").toLowerCase());
 }
 function renderTrackedPicks() {
@@ -29879,6 +29903,7 @@ async function applyManualSettlementToTrackedPick(signature, resultStatus, extra
     settledVersion:
       normalizedStatus === "pending" ? null : ENGINE_MODEL_VERSION});
   active.unshift(updatedPick);
+  bbArchiveActiveOverflow(active.slice(TRACKED_PICKS_LIMIT));
   AppState.tracker.state.activePicks = active.slice(0, TRACKED_PICKS_LIMIT);
   const _manualArchiveRetention = bbTrackerRetainArchive(archived, AppState.tracker.state.lifetimeLedger, { age: false, deleted: AppState.tracker.state.deletedSignatures });
   AppState.tracker.state.archivedPicks = _manualArchiveRetention.kept;
@@ -52964,7 +52989,7 @@ function bbQxFillQuarterInputs() {
       var r = await bbSportyFetchEvent({ eventId: p.sportyEventId, homeTeamName: p.homeTeam, awayTeamName: p.awayTeam, estimateStartTime: ko }, "edgelab|" + p.sportyEventId);
       if (r && r.ok && r.data) { data = r.data; swapped = bbSportyEngineSidesReversed(data.homeTeamName, data.awayTeamName, p.homeTeam, p.awayTeam, false); }
     } else {
-      var r2 = await bbSportyLookup([[p.homeTeam, p.awayTeam]], ko, { league: p.league, forceRefresh: false });
+      var r2 = await bbSportyLookup([[p.homeTeam, p.awayTeam]], null, ko, { league: p.league, forceRefresh: false });
       if (r2 && r2.ok && r2.data) { data = r2.data; swapped = !!r2.swapped; }
     }
     return data ? { data: data, swapped: swapped } : null;
@@ -53604,7 +53629,7 @@ function bbQxFillQuarterInputs() {
     if (!confirm("Restore " + total + " picks from this backup?\n\nThey are merged with what you have now; nothing is erased. Picks you deleted on purpose stay deleted.")) return "Cancelled";
     var incoming = { activePicks: st.activePicks || [], archivedPicks: st.archivedPicks || [], deletedSignatures: st.deletedSignatures || [], lifetimeLedger: st.lifetimeLedger || null };
     var merged = mergeTrackerStates(AppState.tracker.state, Object.assign({}, AppState.tracker.state, incoming, { deletedSignatures: AppState.tracker.state.deletedSignatures || [] }));
-    normalizeTrackerState(merged); AppState.tracker.state = merged;
+    AppState.tracker.state = normalizeTrackerState(merged);
     if (typeof rebuildTrackerStats === "function") rebuildTrackerStats();
     if (typeof saveTrackerStateToLocal === "function") await saveTrackerStateToLocal();
     if (typeof scheduleTrackerSave === "function") scheduleTrackerSave();
@@ -53779,7 +53804,10 @@ function bbMmHandicapPick(ctx) {
   p.effectiveThreshold = dec.threshold;
   if (dec.pick === "NO PLAY") return bbMmFinish(bbMmNoPlay(p, "Handicap " + (hm.line > 0 ? "+" : "") + hm.line + ": " + dec.reason));
   var side = dec.pick === "HOME" ? "home" : "away";
-  p.pick = side === "home" ? "TEAM A" : "TEAM B"; p.side = side;
+  p.pick = side === "home"
+    ? ("TEAM A " + (hm.line > 0 ? "+" : "") + hm.line)
+    : ("TEAM B " + (hm.line > 0 ? "-" : "+") + Math.abs(hm.line));
+  p.side = side;
   p.providerHandicapSide = view.flip ? (side === "home" ? "away" : "home") : side;
   var oc = bbSignalOutcomeProbabilities(selectedSideEdgeForProbability(p.edge, side), league, "handicap", p.line, side);
   if (oc && Number.isFinite(oc.win)) { p.winProbability = oc.win; p.pushProbability = oc.push || 0; p.lossProbability = oc.loss; p.probabilitySource = oc.source; p.probabilityFittedN = oc.fittedN; }
