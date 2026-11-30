@@ -10323,10 +10323,35 @@ function reportSoftFailure(scope, err) {
     var msg = err && err.message ? err.message : String(err || "unknown");
     console.warn("[BB SoftFailure]", scope || "unknown", msg, err);
     var badge = document.getElementById("bbSoftFailBadge");
-    if (badge) badge.remove();
+    if (!badge && document.body) {
+      badge = document.createElement("div");
+      badge.id = "bbSoftFailBadge";
+      badge.title = "Engine soft failures (click to dismiss)";
+      badge.style.cssText = "position:fixed;bottom:8px;right:8px;z-index:99999;background:#7a1f1f;color:#fff;font:11px sans-serif;padding:4px 8px;border-radius:4px;cursor:pointer;opacity:.85;";
+      badge.addEventListener("click", function () { badge.style.display = "none"; });
+      document.body.appendChild(badge);
+    }
+    if (badge) { badge.textContent = String(window.__BB_SOFT_FAIL_COUNT) + " engine warnings"; badge.style.display = "block"; }
   } catch (_rsf) {}
 }
 window.reportSoftFailure = reportSoftFailure;
+var g_bbSideUnresolvedReported = new Set();
+function bbReportSideUnresolved(pick, market) {
+  try {
+    const idPart = String(pick && (pick.signature || pick.pickId || pick.eventId) || "");
+    if (!idPart) return;
+    const key = idPart + "|" + String(market || "");
+    if (g_bbSideUnresolvedReported.has(key)) return;
+    g_bbSideUnresolvedReported.add(key);
+    if (g_bbSideUnresolvedReported.size > 200) g_bbSideUnresolvedReported.delete(g_bbSideUnresolvedReported.values().next().value);
+    if (typeof reportSoftFailure === "function") {
+      reportSoftFailure("settlement-side-unresolved", {
+        message: "eventId=" + String(pick && pick.eventId || "") + " market=" + String(market || "")
+          + " teamAName=" + String(pick && pick.teamAName || "") + " homeTeam=" + String(pick && pick.homeTeam || "")
+          + " awayTeam=" + String(pick && pick.awayTeam || "")});
+    }
+  } catch (_su) {}
+}
 function bumpIgnoredTransport(reason) {
   try {
     window.__BB_IGNORED_TRANSPORT_COUNT = (window.__BB_IGNORED_TRANSPORT_COUNT || 0) + 1;
@@ -30846,7 +30871,7 @@ function _settleTrackedPickFromCompetitionCore(pick, competition, allowPartialSe
       const _sd = String(pick.side || "").toLowerCase();
       if (_sd === "home") choseTeamA = true; else if (_sd === "away") choseTeamB = true;
     }
-    if (choseTeamA === choseTeamB) return "pending";
+    if (choseTeamA === choseTeamB) { bbReportSideUnresolved(pick, market); return "pending"; }
     if (Math.abs(coverMargin) < 1e-9) { pick.actualScore = "Push (" + sHome + "-" + sAway + ")"; pick.engineResultStatus = "push"; return "push"; }
     const teamACovers = coverMargin > 0;
     const isWin = teamACovers === choseTeamA;
@@ -30854,19 +30879,19 @@ function _settleTrackedPickFromCompetitionCore(pick, competition, allowPartialSe
     pick.engineResultStatus = isWin ? "win" : "loss";
     return isWin ? "win" : "loss";
   }   else if (market === "team_a") {
-    if (!_teamASide) return "pending";
+    if (!_teamASide) { bbReportSideUnresolved(pick, market); return "pending"; }
     actual = isTeamAHome ? sHome : sAway;
     if (!Number.isFinite(actual)) return "pending";
   }   else if (market === "team_b") {
-    if (!_teamASide) return "pending";
+    if (!_teamASide) { bbReportSideUnresolved(pick, market); return "pending"; }
     actual = isTeamAHome ? sAway : sHome;
     if (!Number.isFinite(actual)) return "pending";
   }   else if (market === "h1_team_a") {
-    if (!_teamASide) return "pending";
+    if (!_teamASide) { bbReportSideUnresolved(pick, market); return "pending"; }
     if (!Number.isFinite(h1Home) || !Number.isFinite(h1Away)) return "pending";
     actual = isTeamAHome ? h1Home : h1Away;
   }   else if (market === "h1_team_b") {
-    if (!_teamASide) return "pending";
+    if (!_teamASide) { bbReportSideUnresolved(pick, market); return "pending"; }
     if (!Number.isFinite(h1Home) || !Number.isFinite(h1Away)) return "pending";
     actual = isTeamAHome ? h1Away : h1Home;
   } else if (market === "q1_team_a" || market === "q1_team_b") {
