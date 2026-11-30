@@ -29662,7 +29662,7 @@ function promptManualSettleValue(pick, status) {
 }
 function bbValidateManualSettlementScore(pick, status, score) {
   const finalStatus = String(status || "").toLowerCase();
-  if (!["win", "loss"].includes(finalStatus)) return { ok: true };
+  if (!["win", "loss", "push"].includes(finalStatus)) return { ok: true };
   const mk = String(pick && (pick.marketKey || pick.snapshot?.marketKey) || "").toLowerCase();
   const scoreText = String(score == null ? "" : score).trim();
   const isSingleScoreMarket = /^(?:q[1-4]|hq|lq|q1_team_[ab])$/.test(mk);
@@ -29679,6 +29679,7 @@ function bbValidateManualSettlementScore(pick, status, score) {
     }
     return { ok: true };
   }
+  if (finalStatus === "push" && mk === "winner" && isWinnerAlias) return { ok: false, message: "Enter the final score so the PUSH can be verified (a winner alias cannot produce a push)." };
   const pair = scoreText.match(/^(\d+)\s*[-–:]\s*(\d+)$/);
   if (pair && (!Number.isSafeInteger(Number(pair[1])) || !Number.isSafeInteger(Number(pair[2])))) return { ok: false, message: "Entered scores must be non-negative safe integers." };
   if (mk === "winner" && pair) {
@@ -29692,11 +29693,15 @@ function bbValidateManualSettlementScore(pick, status, score) {
   const actual = typeof actualForMarket === "function" ? actualForMarket({ ...pick, actualScore: scoreText }) : NaN;
   const line = Number(pick && pick.line);
   const side = String(pick && pick.side || "").toLowerCase();
-  if (Number.isFinite(actual) && Number.isFinite(line) && ["over", "under"].includes(side)) {
-    let implied = "push";
-    if (actual > line) implied = side === "over" ? "win" : "loss";
-    else if (actual < line) implied = side === "under" ? "win" : "loss";
-    if (implied !== finalStatus) return { ok: false, message: `Entered ${finalStatus.toUpperCase()} contradicts score ${scoreText} vs line ${line}; score implies ${implied.toUpperCase()}.` };
+  if (["over", "under"].includes(side)) {
+    if (!Number.isFinite(actual) || !Number.isFinite(line)) {
+      if (finalStatus === "push") return { ok: false, message: "Enter a numeric final score so the PUSH can be verified against the line." };
+    } else {
+      let implied = "push";
+      if (actual > line) implied = side === "over" ? "win" : "loss";
+      else if (actual < line) implied = side === "under" ? "win" : "loss";
+      if (implied !== finalStatus) return { ok: false, message: `Entered ${finalStatus.toUpperCase()} contradicts score ${scoreText} vs line ${line}; score implies ${implied.toUpperCase()}.` };
+    }
   }
   return { ok: true };
 }
@@ -29813,6 +29818,8 @@ async function settleTrackedPickManualFull(signature) {
       }
     }
   }
+  const _validation = bbValidateManualSettlementScore(pick, finalStatus, score);
+  if (!_validation.ok) { alert(_validation.message); return; }
   pick.actualScore = score;
   await applyManualSettlementToTrackedPick(signature, finalStatus, {
     actualScore: String(score || "").trim()});
