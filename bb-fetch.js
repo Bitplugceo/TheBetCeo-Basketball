@@ -76,10 +76,33 @@ async function bbFetchSportyLines() {
 
 function bbFetchT(url, opts, ms) {
   var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-  var t = ctrl ? setTimeout(function () { ctrl.abort(); }, ms || 15000) : null;
+  var timeoutMs = Number(ms) || 15000;
+  var t = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs) : null;
   var o = Object.assign({}, opts || {}); if (ctrl) o.signal = ctrl.signal;
-  return fetch(url, o).catch(function (e) { if (e && e.name === "AbortError") { var te = new Error("SportyBet request timed out (" + Math.round((ms || 15000) / 1000) + "s) - check your connection"); te.bbExpectedNetwork = true; throw te; } throw e; })
-    .finally(function () { if (t) clearTimeout(t); });
+  function _timeoutError() {
+    var te = new Error("SportyBet request timed out (" + Math.round(timeoutMs / 1000) + "s) - check your connection");
+    te.bbExpectedNetwork = true;
+    return te;
+  }
+  function _timedBodyReader(res, name) {
+    var orig = res[name];
+    if (typeof orig !== "function") return orig;
+    return function () {
+      return Promise.resolve().then(function () { return orig.apply(res, arguments); }).catch(function (e) {
+        if (e && e.name === "AbortError") throw _timeoutError();
+        throw e;
+      }).finally(function () { if (t) { clearTimeout(t); t = null; } });
+    };
+  }
+  return fetch(url, o).then(function (res) {
+    res.json = _timedBodyReader(res, "json");
+    res.text = _timedBodyReader(res, "text");
+    return res;
+  }).catch(function (e) {
+    if (t) { clearTimeout(t); t = null; }
+    if (e && e.name === "AbortError") throw _timeoutError();
+    throw e;
+  });
 }
 
 async function bbSportyJson(url, opts) {
@@ -89,7 +112,7 @@ async function bbSportyJson(url, opts) {
     try {
       var u = url + (url.indexOf("?") >= 0 ? "&" : "?") + "_=" + Date.now() + "x" + i;
       var res = await bbFetchT(u, { headers: { Accept: "application/json" }, cache: "no-store" }, Number(opts.timeout) || 20000);
-      var js = await res.json().catch(function () { return null; });
+      var js = await res.json().catch(function (_je) { if (_je && _je.bbExpectedNetwork) throw _je; return null; });
       if (res.ok && js && js.bizCode === 10000 && (!needData || js.data)) return js;
       lastErr = new Error((js && (js.error || js.message)) || ("HTTP " + res.status));
       if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) break;  
