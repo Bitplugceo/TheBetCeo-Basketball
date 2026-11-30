@@ -7148,10 +7148,37 @@ function srNormalizeMatch(m, league, requestedSeasonId) {
     home: { code: String(m.teams.home.uid || m.teams.home._id || m.teams.home.id || ""), name: m.teams.home.mediumname || m.teams.home.name || "Home", shortName: m.teams.home.name || "", score: played ? Number(homeScore) : null, quarters: _homePeriods, regPeriods: _regP === 2 ? 2 : undefined },
     away: { code: String(m.teams.away.uid || m.teams.away._id || m.teams.away.id || ""), name: m.teams.away.mediumname || m.teams.away.name || "Away", shortName: m.teams.away.name || "", score: played ? Number(awayScore) : null, quarters: _awayPeriods, regPeriods: _regP === 2 ? 2 : undefined }};
 }
-async function srSeasonIds(league) {
+var SR_SEASON_DISCOVERY_TTL_MS = 6 * 60 * 60 * 1000;
+var _srDiscoveredSeasons = new Map();
+async function srDiscoverSeasonIds(league) {
   const spec = SR_LEAGUES[(typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim())];
+  if (!spec || !Array.isArray(spec.ut) || !spec.ut.length) return null;
+  const utid = String(spec.ut[0]);
+  const hit = _srDiscoveredSeasons.get(utid);
+  if (hit && Date.now() - hit.at < SR_SEASON_DISCOVERY_TTL_MS) return hit.ids;
+  try {
+    const d = await srGet("unique_tournament_seasons/" + utid, SR_SEASON_DISCOVERY_TTL_MS);
+    const rows = (d && (Array.isArray(d.seasons) && d.seasons
+      || Array.isArray(d.seasonList) && d.seasonList
+      || (d.season && [d.season]))) || [];
+    const ids = rows
+      .map((r) => r && (r.id != null ? r.id : (r.seasonId != null ? r.seasonId : (r.sid != null ? r.sid : null))))
+      .filter((v) => v != null && String(v).trim() !== "")
+      .map(String);
+    if (!ids.length) return null;
+    _srDiscoveredSeasons.set(utid, { at: Date.now(), ids: ids });
+    return ids;
+  } catch (_e) { return null; }
+}
+async function srSeasonIds(league) {
+  const key = (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim());
+  const spec = SR_LEAGUES[key];
   if (!spec) return [];
-  return spec.sids.slice();
+  const configured = spec.sids.map(String);
+  const discovered = await srDiscoverSeasonIds(key);
+  if (!discovered || !discovered.length) return spec.sids.slice();
+  const merged = discovered.filter((id) => configured.indexOf(id) < 0).concat(configured);
+  return merged;
 }
 async function srSeasonMatches(league, preferredSeasonId) {
   const out = [];
@@ -7159,7 +7186,7 @@ async function srSeasonMatches(league, preferredSeasonId) {
   const preferred = preferredSeasonId == null ? "" : String(preferredSeasonId).trim();
   const selectedIds = preferred && allIds.map(String).includes(preferred)
     ? [preferred]
-    : allIds.slice(0, 2).map(String);
+    : allIds.slice(0, 3).map(String);
   for (const sid of selectedIds) {
     try {
       const d = await srGet("stats_season_fixtures2/" + sid, 60000);
