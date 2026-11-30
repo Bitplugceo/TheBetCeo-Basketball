@@ -1,3 +1,25 @@
+var BB_SP_EVENT_CACHE_MAX = 400;
+function bbSpListQuality(entry) {
+  if (!entry || !Array.isArray(entry.events)) return -1;
+  return (entry.complete ? 2 : (entry.capped ? 0 : 1)) * 1e13 + (Number(entry.at) || 0);
+}
+function bbSpListStore(next) {
+  try {
+    if (bbSpListQuality(next) >= bbSpListQuality(typeof _bbSpListCache !== "undefined" ? _bbSpListCache : null)) _bbSpListCache = next;
+  } catch (_spQ) { try { _bbSpListCache = next; } catch (_spQ2) {} }
+  return next;
+}
+function bbSpEventStore(key, entry) {
+  try {
+    _bbSpEventCache[String(key)] = entry;
+    var _keys = Object.keys(_bbSpEventCache);
+    if (_keys.length > BB_SP_EVENT_CACHE_MAX) {
+      _keys.sort(function (a, b) { return (Number(_bbSpEventCache[a] && _bbSpEventCache[a].at) || 0) - (Number(_bbSpEventCache[b] && _bbSpEventCache[b].at) || 0); });
+      while (_keys.length > BB_SP_EVENT_CACHE_MAX) { var _oldKey = _keys.shift(); try { delete _bbSpEventCache[_oldKey]; } catch (_spDel) {} }
+    }
+  } catch (_spEv) {}
+}
+
 async function bbFetchSportyLines() {
   var requestToken = ++BB_SPORTY_LINE_REQUEST_SEQ;
   var base = (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "https://thebetceo-engine.ridwantunde636.workers.dev";
@@ -18,20 +40,24 @@ async function bbFetchSportyLines() {
   bbSportyStatus("Fetching market-line list…");
   try {
     var match = null, total = 0;
-    {
-      var _lst2 = await bbSportyGetList(base, 5);
-      if (!requestStillCurrent()) return null;
-      total = _lst2.total;
-      match = bbSportyMatchEvent(_lst2.events, home, away, startMs);
-    }
+    var _lookupPages = (typeof BB_SP_LOOKUP_PAGES !== "undefined" && Number(BB_SP_LOOKUP_PAGES) > 0) ? Number(BB_SP_LOOKUP_PAGES) : 20;
+    var _lst2 = await bbSportyGetList(base, _lookupPages);
     if (!requestStillCurrent()) return null;
-    if (!match) { bbSportyStatus("Skipped, not listed on SportyBet", "note"); return null; }
+    total = _lst2.total;
+    var _srId = ""; try { var _fs = document.getElementById("fixtureSelect"), _fo = _fs && _fs.options[_fs.selectedIndex]; _srId = (_fo && _fo.dataset && (_fo.dataset.srMatchId || _fo.dataset.sportyEventId || "")) || ""; } catch (_eId) {}
+    var _selectedLeague = String((document.getElementById("leagueSelect") || {}).value || "").toLowerCase().trim();
+    match = bbSportyMatchEvent(_lst2.events, home, away, startMs, { srMatchId: _srId, league: _selectedLeague });
+    if (!requestStillCurrent()) return null;
+    var _incompleteReason = (_lst2 && !_lst2.complete) ? (_lst2.pages >= _lookupPages ? "SportyBet list is longer than " + _lookupPages + " pages; this game cannot be verified" : "SportyBet list incomplete, tap Retry") : "";
+    if (!match) { if (_incompleteReason) { bbSportyStatus(_incompleteReason, true); return { skipped: "incomplete list", reason: _incompleteReason }; } bbSportyStatus("Skipped, not listed on SportyBet", "note"); return null; }
+    if (match.ambiguous) { bbSportyStatus("several SportyBet games look alike - pick one", true); return { skipped: "ambiguous match", ambiguous: match.top ? match.top.map(function (x) { return x.event; }) : undefined, memKey: match.memKey }; }
+    if (!match.exactFixtureId && _incompleteReason) { bbSportyStatus(_incompleteReason, true); return { skipped: "incomplete list", reason: _incompleteReason }; }
     bbSportyStatus("Matched " + match.event.homeTeamName + " v " + match.event.awayTeamName + ". Fetching markets…");
     var j2, _spHit = _bbSpEventCache[String(match.event.eventId)];
     if (_spHit && Date.now() - _spHit.at < BB_SP_EVENT_TTL) j2 = _spHit.js;
     else {
       j2 = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(match.event.eventId), { tries: 3 });
-      try { _bbSpEventCache[String(match.event.eventId)] = { at: Date.now(), js: j2 }; } catch (_spc) {}
+      bbSpEventStore(String(match.event.eventId), { at: Date.now(), js: j2 });
     }
     if (!requestStillCurrent()) return null;
     var parsed = bbSportyParseEvent(j2.data);
@@ -75,9 +101,8 @@ async function bbSportyJson(url, opts) {
 
 async function bbSportyGetList(base, maxPages, force) {
   maxPages = Math.max(1, Number(maxPages) || 8);
-  if (force) _bbSpListCache = null;
   for (var guard = 0; guard < 3; guard++) {
-    if (_bbSpListCache && Date.now() - _bbSpListCache.at < BB_SP_LIST_TTL && (_bbSpListCache.complete || _bbSpListCache.pages >= maxPages)) return _bbSpListCache;
+    if (!force && _bbSpListCache && Date.now() - _bbSpListCache.at < BB_SP_LIST_TTL && (_bbSpListCache.complete || _bbSpListCache.pages >= maxPages)) return _bbSpListCache;
     if (_bbSpListInflight) { try { await _bbSpListInflight; } catch (_wait) {} continue; }  
     break;
   }
@@ -114,8 +139,7 @@ async function bbSportyGetList(base, maxPages, force) {
       if (id) _seenIds.add(id);
       _dedupedEvents.push(e);
     });
-    _bbSpListCache = { at: Date.now(), events: _dedupedEvents, total: total, pages: got, complete: complete, totalPages: got };
-    return _bbSpListCache;
+    return bbSpListStore({ at: Date.now(), events: _dedupedEvents, total: total, pages: got, complete: complete, totalPages: got });
   })();
   _bbSpListInflight = _mine;
   try { return await _mine; } finally { if (_bbSpListInflight === _mine) _bbSpListInflight = null; }
@@ -179,8 +203,7 @@ async function bbSportyGetListFast(base, force) {
     });
     var raw = count(), pagesOk = Object.keys(byPage).length;
     var complete = failedPages.length === 0 && (total > 0 ? (raw >= total || reachedEmpty) : reachedEmpty);
-    _bbSpListCache = { at: Date.now(), events: events, total: total, pages: pagesOk, complete: complete, totalPages: pagesOk, failedPages: failedPages, capped: failedPages.length === 0 && !complete && attempted >= MAXP, ms: Date.now() - t0 };
-    return _bbSpListCache;
+    return bbSpListStore({ at: Date.now(), events: events, total: total, pages: pagesOk, complete: complete, totalPages: pagesOk, failedPages: failedPages, capped: failedPages.length === 0 && !complete && attempted >= MAXP, ms: Date.now() - t0 });
   })();
   _bbSpFastInflight = _mine;
   try { return await _mine; } finally { if (_bbSpFastInflight === _mine) _bbSpFastInflight = null; }
@@ -225,7 +248,7 @@ async function bbSportyFetchEvent(ev, memKey) {
   else {
     j2 = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(ev.eventId), { tries: 3 });
     _actualFetchedAt = Date.now();
-    _bbSpEventCache[_evKey] = { at: _actualFetchedAt, js: j2 };
+    bbSpEventStore(_evKey, { at: _actualFetchedAt, js: j2 });
   }
   try { var mem = JSON.parse(localStorage.getItem("BB_SPORTY_MATCHES") || "{}"); mem[memKey] = { home: ev.homeTeamId, away: ev.awayTeamId, eventId: ev.eventId, at: Date.now() }; localStorage.setItem("BB_SPORTY_MATCHES", JSON.stringify(mem)); } catch (_e) {}
   var rawMarkets = Array.isArray(j2.data.markets) ? j2.data.markets : [];
@@ -1788,7 +1811,7 @@ async function bbSportyWarm(ids) {
         if (hit && Date.now() - hit.at < 60000) continue;
         try {
           const js = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(id), { tries: 2, timeout: 8000 });
-          _bbSpEventCache[id] = { at: Date.now(), js: js };
+          bbSpEventStore(id, { at: Date.now(), js: js });
         } catch (_e) {}
       }
     };
@@ -7787,7 +7810,7 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
         const detailContradicts = wantedCode === "E" ? /euro[\s_-]*cup/.test(detailOnlyLabels) : /euro[\s_-]*league/.test(detailOnlyLabels) && !/euro[\s_-]*cup/.test(detailOnlyLabels);
         if (!isWantedCompetition(ev, null) || detailContradicts)
           throw new Error("SportyBet list tournament scope or event-detail competition does not verify as " + label);
-        _bbSpEventCache[eventId] = { at: Date.now(), js: response };
+        bbSpEventStore(eventId, { at: Date.now(), js: response });
         return { ok: true, event: ev, detail: detail, eventId: eventId };
       } catch (verifyError) {
         return { ok: false, event: ev, eventId: eventId, reason: String(verifyError && verifyError.message || verifyError || "verification failed") };
