@@ -491,7 +491,12 @@ async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
           request: fetchLabel,
           error: directErr?.message || String(directErr),
           workerError: workerErr?.message || String(workerErr)});
-        throw directErr || workerErr;
+        const _workerMsg = workerErr && workerErr.message ? workerErr.message : String(workerErr);
+        const _directMsg = directErr ? (directErr && directErr.message ? directErr.message : String(directErr)) : "";
+        const _finalErr = new Error("proxy fetch failed: " + _workerMsg + (_directMsg ? " (direct: " + _directMsg + ")" : ""));
+        try { _finalErr.cause = workerErr; } catch (_pfCause) {}
+        if (workerErr && workerErr.name) { try { _finalErr.bbRdWorkerErrorName = workerErr.name; } catch (_pfName) {} }
+        throw _finalErr;
       }
     }
   } catch (outerErr) {
