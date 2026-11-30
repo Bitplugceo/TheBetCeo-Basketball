@@ -1084,7 +1084,7 @@ function bbOtAllowance(league, marketKey, margin) {
         entry.promoted = !!(r && r.ok !== false);
         entry.promoteResult = r && (r.ok || r.reason || true);
       } else if (p.param && p.league && typeof setTunableParam === "function") {
-        setTunableParam(p.param, p.to, p.league, p.market);
+        setTunableParam(p.param, p.to, p.league, new Date().toISOString(), p.market);
         entry.promoted = true;
       } else {
         entry.promoted = false;
@@ -13015,7 +13015,7 @@ function pruneUnverifiedLeagueOverrideDrift() {
     edgeH1PointThreshold: (lk) => LEAGUE_EDGE_POINT_THRESHOLDS[lk]?.h1,
     edgeTeamPointThreshold: (lk) => LEAGUE_EDGE_POINT_THRESHOLDS[lk]?.team,
     edgeH1TeamPointThreshold: (lk) => LEAGUE_EDGE_POINT_THRESHOLDS[lk]?.h1t,
-    edgeWinnerPointThreshold: (lk) => LEAGUE_EDGE_POINT_THRESHOLDS[lk]?.winner};
+    edgeWinnerPointThreshold: (lk) => LEAGUE_EDGE_POINT_THRESHOLDS[lk]?.ft};
   let prunedCount = 0;
   const prunedDetail = [];
   Object.keys(g_tunableParamLeagueOverrides).forEach((leagueKey) => {
@@ -13353,7 +13353,7 @@ function markTunerProposalFreshness(proposal, storageKeyOverride = null) {
     proposal.marketKey && proposal.marketKey !== "multi"
       ? getTotalSettledCountForLeagueMarket(league, proposal.marketKey)
       : getTotalSettledCountForLeague(league);
-  const currentFingerprint = getConfigFingerprintSafe(league);
+  const currentFingerprint = getConfigFingerprintSafe(league, String(proposal.marketKey || "multi").toLowerCase() === "multi" ? "ft" : proposal.marketKey);
   const staleBySample =
     bbStrictFinite(proposal.sampleCount) &&
     currentSample > Number(proposal.sampleCount);
@@ -13522,7 +13522,7 @@ function createTunerProposalRecord({
     currentConfig: currentConfig || getTunerConfigSnapshot(league, marketKey),
     proposedConfig: proposedConfig || {},
     candidateConfigHash,
-    baseConfigVersion: getConfigFingerprintSafe(league),
+    baseConfigVersion: getConfigFingerprintSafe(league, String(marketKey || "multi").toLowerCase() === "multi" ? "ft" : marketKey),
     promotions: Array.isArray(promotions) ? promotions : [],
     reason: reason || "Configuration evaluation produced a candidate.",
     provenance,
@@ -13685,12 +13685,28 @@ function applyTunerProposal(league, proposalOverride = null, proposalStorageKey 
         if (!g_tunableParamLeagueOverrides[scopeLeague]) {
           g_tunableParamLeagueOverrides[scopeLeague] = {};
         }
-        g_tunableParamLeagueOverrides[scopeLeague][p.key] = {
-          value: Array.isArray(p.value) ? p.value.slice() : p.value,
-          lastVerifiedAt: appliedAt};
+        const _propMk = String(proposal.marketKey || "multi").toLowerCase();
+        if (_propMk && _propMk !== "multi") {
+          const _entry = g_tunableParamLeagueOverrides[scopeLeague][p.key] || {};
+          g_tunableParamLeagueOverrides[scopeLeague][p.key] = Object.assign({}, _entry, {
+            marketOverrides: Object.assign({}, _entry.marketOverrides, { [_propMk]: {
+              value: Array.isArray(p.value) ? p.value.slice() : p.value,
+              lastVerifiedAt: appliedAt}})});
+        } else {
+          g_tunableParamLeagueOverrides[scopeLeague][p.key] = {
+            value: Array.isArray(p.value) ? p.value.slice() : p.value,
+            lastVerifiedAt: appliedAt};
+        }
       }   else {
-        TUNABLE_PARAM_REGISTRY[p.key].value = Array.isArray(p.value) ? p.value.slice() : p.value;
-        TUNABLE_PARAM_REGISTRY[p.key].lastVerifiedAt = appliedAt;
+        const _propMkG = String(proposal.marketKey || "multi").toLowerCase();
+        if (_propMkG && _propMkG !== "multi") {
+          TUNABLE_PARAM_REGISTRY[p.key].marketOverrides = Object.assign({}, TUNABLE_PARAM_REGISTRY[p.key].marketOverrides, { [_propMkG]: {
+            value: Array.isArray(p.value) ? p.value.slice() : p.value,
+            lastVerifiedAt: appliedAt}});
+        } else {
+          TUNABLE_PARAM_REGISTRY[p.key].value = Array.isArray(p.value) ? p.value.slice() : p.value;
+          TUNABLE_PARAM_REGISTRY[p.key].lastVerifiedAt = appliedAt;
+        }
       }
     });
     if (!saveTunableParamRegistryOverrides() || !saveTunableParamLeagueOverrides()) {
@@ -13855,20 +13871,6 @@ function applyEngineConstantProposal(constantName) {
     value: proposal.proposedValue});
   return true;
 }
-window.applyTunerProposalFromUI = function (league) {
-  const scopeKey = league || "global";
-  if (
-    !confirm(
-      "Apply the pending tuning proposal for " +
-        scopeKey +
-        "? This will overwrite the current tunable parameter values.",
-    )
-  )
-    return;
-  if (applyTunerProposal(league)) {
-    if (typeof renderConfigsPanel === "function") renderConfigsPanel();
-  }
-};
 function getPhase2ProposalStorageKey(siloKey, league) {
   return "BB_PHASE2_PROPOSAL_" + String(siloKey || "") + "_" + (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim());
 }
@@ -15931,12 +15933,12 @@ function runCoordinateAscentTuner(allPicks, targetLeague) {
     }
   }
   if (_oosCutoffTs !== null) {
-    settled = settledUniverse.filter((p) => Date.parse(p.createdAt) < _oosCutoffTs);
+    settled = settledUniverse.filter((p) => { const _pt = getTrackedPickTimeMs(p); return Number.isFinite(_pt) && _pt < _oosCutoffTs; });
   }   else {
     try {
       const _gStored = JSON.parse(localStorage.getItem("BB_OOS_CUTOFF_global") || "null");
       if (_gStored && bbStrictFinite(_gStored.cutoffTs)) {
-        settled = settledUniverse.filter((p) => Date.parse(p.createdAt) < _gStored.cutoffTs);
+        settled = settledUniverse.filter((p) => { const _pt = getTrackedPickTimeMs(p); return Number.isFinite(_pt) && _pt < _gStored.cutoffTs; });
       }   else {
         const _tunerCutIdx = Math.floor(settledUniverse.length * 0.8);
         settled = settledUniverse.slice(0, _tunerCutIdx);
@@ -51429,10 +51431,10 @@ function bbQxFillQuarterInputs() {
     if (mk === "winner" || mk === "handicap") return A - B;
     return A + B;
   }
+  const compOf = (b) => { if (b && String(b.league||"").toLowerCase().includes("ncaa") && b.competitionId) return String(b.competitionId).trim(); const f=b&&b.fixtureMeta||{}, c=f.competition||f.comp||f.tournament||f.uniqueTournament||{}; const v=f.competitionId||f.competitionID||f.competition_id||f.tournamentId||f.uniqueTournamentId||c.id||c.uid||c.competitionId||b&&b.competitionId; return v==null?"":String(v).trim(); };
   async function runCoreLab() {
     const out = { leagues: {}, leagueProgress: {} };
     const lgOf = (b) => norm(b && b.league) || "unknown";
-    const compOf = (b) => { if (b && String(b.league||"").toLowerCase().includes("ncaa") && b.competitionId) return String(b.competitionId).trim(); const f=b&&b.fixtureMeta||{}, c=f.competition||f.comp||f.tournament||f.uniqueTournament||{}; const v=f.competitionId||f.competitionID||f.competition_id||f.tournamentId||f.uniqueTournamentId||c.id||c.uid||c.competitionId||b&&b.competitionId; return v==null?"":String(v).trim(); };
     const raw = allRowsRaw().filter(({ b, m }) =>
       Object.prototype.hasOwnProperty.call(SID, String(m.marketKey || "").toLowerCase()) &&
       fin(m.actualValue) && fin(b.eventDateMs) && fin(b.capturedAtMs) &&
