@@ -13664,6 +13664,10 @@ function applyTunerProposal(league, proposalOverride = null, proposalStorageKey 
       lastVerifiedAt: e.lastVerifiedAt || null};
   });
   const leagueSnapshot = JSON.parse(JSON.stringify(g_tunableParamLeagueOverrides || {}));
+  const _histKey = TUNER_APPLY_HISTORY_KEY, _lastKey = TUNER_LAST_APPLIED_KEY;
+  const _metaSnapshot = { hist: null, histHad: false, last: null, lastHad: false };
+  try { _metaSnapshot.hist = localStorage.getItem(_histKey); _metaSnapshot.histHad = _metaSnapshot.hist != null; } catch (_msE) {}
+  try { _metaSnapshot.last = localStorage.getItem(_lastKey); _metaSnapshot.lastHad = _metaSnapshot.last != null; } catch (_msE2) {}
   const appliedAt = new Date().toISOString();
   const appliedRecord = {
     proposalId: proposal.proposalId || null,
@@ -13693,6 +13697,10 @@ function applyTunerProposal(league, proposalOverride = null, proposalStorageKey 
       saveTunableParamRegistryOverrides();
       saveTunableParamLeagueOverrides();
     } catch (_e) {}
+    try {
+      if (_metaSnapshot.histHad) localStorage.setItem(_histKey, _metaSnapshot.hist); else localStorage.removeItem(_histKey);
+      if (_metaSnapshot.lastHad) localStorage.setItem(_lastKey, _metaSnapshot.last); else localStorage.removeItem(_lastKey);
+    } catch (_mrE) { engineDebug("Tuner rollback metadata restore failed", { error: _mrE?.message || String(_mrE) }); }
   };
   try {
     validated.forEach((p) => {
@@ -39500,16 +39508,11 @@ engineDebug("projection pass 1", {
     const rangeBlocks = (marketKey) => isMarketRangePlayBlocked(wideRangeGateState, marketKey);
     function buildConfigFromVerifiedKey(configKey) {
       if (!configKey) return {};
-      const parts = configKey.split("_");
+      const c = decodeTuningGridConfigKey(configKey) || {};
       const result = {};
-      for (const part of parts) {
-        if (part.startsWith("h2h")) result.h2hFactor = clampNumber(parseFloat(part.slice(3)), Number(TUNABLE_PARAM_REGISTRY.h2hFactor.min), Number(TUNABLE_PARAM_REGISTRY.h2hFactor.max));
-        else if (part.startsWith("rec")) {
-          const recType = part.slice(3);
-          if (recType === "std" || recType === "agg" || recType === "flat") result.recencyProfile = TUNING_GRID.recencyProfiles[0];
-        } else if (part.startsWith("edge")) {   }
-        else if (part.startsWith("inj")) result.injuryMult = clampNumber(parseFloat(part.slice(3)), Number(TUNABLE_PARAM_REGISTRY.injuryMult.min), Number(TUNABLE_PARAM_REGISTRY.injuryMult.max));
-      }
+      if (c.h2hFactor != null && Number.isFinite(Number(c.h2hFactor))) result.h2hFactor = clampNumber(Number(c.h2hFactor), Number(TUNABLE_PARAM_REGISTRY.h2hFactor.min), Number(TUNABLE_PARAM_REGISTRY.h2hFactor.max));
+      if (c.recencyProfile) result.recencyProfile = c.recencyProfile;
+      if (c.injuryMult != null && Number.isFinite(Number(c.injuryMult))) result.injuryMult = clampNumber(Number(c.injuryMult), Number(TUNABLE_PARAM_REGISTRY.injuryMult.min), Number(TUNABLE_PARAM_REGISTRY.injuryMult.max));
       return result;
     }
     let ftConfigOverride = {};
@@ -47164,12 +47167,27 @@ function bbQxFillQuarterInputs() {
     for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
     return (h >>> 0).toString(36);
   }
+  function bbALBucketFamily(mk) {
+    const k = String(mk || "").toLowerCase();
+    if (/^team_/.test(k)) return "team";
+    if (/^h1_team_/.test(k)) return "h1team";
+    if (/^q[1-4]$/.test(k)) return "quarter";
+    if (/^q1_team_/.test(k)) return "qext";
+    if (k === "hq" || k === "lq") return "qext";
+    return BB_AL_MARKETS.has(k) ? k : null;
+  }
   function bbALBucket(marketKey) {
-    const mk = String(marketKey || "").toLowerCase();
-    return BB_AL_MARKETS.has(mk) ? mk : null;
+    return bbALBucketFamily(marketKey);
   }
   function bbALActiveMultiplier(bucket) {
-    const stored = bbALNum(g_bbAL.thresholdMultipliers && g_bbAL.thresholdMultipliers[bucket]);
+    let stored = bbALNum(g_bbAL.thresholdMultipliers && g_bbAL.thresholdMultipliers[bucket]);
+    if (stored == null) {
+      const legacy = [];
+      if (g_bbAL.thresholdMultipliers) Object.keys(g_bbAL.thresholdMultipliers).forEach((k) => {
+        if (BB_AL_MARKETS.has(k) && bbALBucketFamily(k) === bucket) { const v = bbALNum(g_bbAL.thresholdMultipliers[k]); if (v != null) legacy.push(v); }
+      });
+      if (legacy.length) stored = bbALMean(legacy);
+    }
     const hard = bbALNum(BB_AL_HARDCODED_DEFAULTS.thresholdMultipliers && BB_AL_HARDCODED_DEFAULTS.thresholdMultipliers[bucket]);
     const v = stored == null ? (hard == null ? 1 : hard) : stored;
     return Math.max(BB_AL_THRESHOLD_MULT_MIN, Math.min(BB_AL_THRESHOLD_MULT_MAX, v));
@@ -51123,7 +51141,7 @@ function bbQxFillQuarterInputs() {
       const baseRes = /^(WIN|LOSS|PUSH)$/i.test(String(m.result || "")) ? String(m.result).toUpperCase() : null;
       return { b, m, mk, t: b.eventDateMs, line: Number(m.line), p0, thr, actual: Number(m.actualValue), played,
         baseRes, odds: m.odds, teamA: b.teamAName, teamB: b.teamBName, roleA: b.roleA,
-        league: b.league, competitionId: String(histCompetition(b).id) };
+        cap: Number(b.capturedAtMs), league: b.league, competitionId: String(histCompetition(b).id) };
     });
     rows.sort((a, c) => a.t - c.t);
     return rows;
