@@ -1440,9 +1440,22 @@ function bb710FixtureSeries(mk, limit) {
     if (mk === "hq" || mk === "lq") { const sums=[1,2,3,4].map(n=>r["q"+n]+r["oppQ"+n]); return mk === "hq" ? Math.max(...sums) : Math.min(...sums); }
     return NaN;
   };
+  const ownOpp = (r, side) => {
+    const isA = side === "A";
+    if (mk === "h1") return isA ? [r.h1, r.oh1] : [r.oh1, r.h1];
+    if (mk === "h2") return isA ? [r.h2, r.oh2] : [r.oh2, r.h2];
+    if (mk === "h1_team_a") return isA ? [r.h1, r.oh1] : [r.oh1, r.h1];
+    if (mk === "h1_team_b") return isA ? [r.oh1, r.h1] : [r.h1, r.oh1];
+    const q = /^q([1-4])$/.exec(mk);
+    if (q) { const n = Number(q[1]); return isA ? [r["q"+n], r["oppQ"+n]] : [r["oppQ"+n], r["q"+n]]; }
+    const tq = /^q1_team_([ab])$/.exec(mk);
+    if (tq) return tq[1] === "a" ? (isA ? [r.q1, r.oppQ1] : [r.oppQ1, r.q1]) : (isA ? [r.oppQ1, r.q1] : [r.q1, r.oppQ1]);
+    if (mk === "hq" || mk === "lq") { const sums=[1,2,3,4].map(n=>r["q"+n]+r["oppQ"+n]); const bi = mk === "hq" ? sums.indexOf(Math.max(...sums)) : sums.indexOf(Math.min(...sums)); const on = r["q"+(bi+1)], off = r["oppQ"+(bi+1)]; return isA ? [on, off] : [off, on]; }
+    return [r.myFT, r.oppFT];
+  };
   const rows = side => (root[side]?.overall?.overallGameRows5 || []).slice(0,take)
     .filter(r => r && r.regulationScoreVerified === true && Number.isFinite(value(r,side)))
-    .map(r => ({fixtureId:String(r.eventId),timestamp:bbParseEventTimeMs(r.date),value:value(r,side),marketOwn:r.myFT,marketOpp:r.oppFT}));
+    .map(r => { const _oo = ownOpp(r, side); return {fixtureId:String(r.eventId),timestamp:bbParseEventTimeMs(r.date),value:value(r,side),marketOwn:_oo[0],marketOpp:_oo[1]}; });
   return { A:rows("A"), B:rows("B"), h2h:null, sameEventSample:true };
 }
 function bb710LastOwnHalfRows(teamId, cut, limit) {
@@ -16145,7 +16158,7 @@ function runCoordinateAscentTuner(allPicks, targetLeague) {
   return null;
 }
 async function runRetrospectiveAnalysis(pick) {
-  if (typeof bbLrScheduleRefresh === "function") { bbLrScheduleRefresh(); return; }
+  if (typeof bbLrScheduleRefresh === "function") { await bbLrScheduleRefresh(); }
   if (!pick.snapshot || !pick.actualScore) {
     engineDebug("Retrospective skipped: missing snapshot or actualScore");
     return;
@@ -31257,7 +31270,7 @@ async function refreshTrackedPickResults() {
           engineDebug("bb_engine_accuracy_log parse failed (settle path)", {
             error: _?.message || String(_)});
         }
-        (g_trackerState.activePicks || [])
+        (changedPicks || [])
           .filter((p) => {
             const s = String(p.resultStatus || "").toLowerCase();
             return (
@@ -31273,7 +31286,9 @@ async function refreshTrackedPickResults() {
             const _result = String(p.resultStatus || "").toLowerCase();
             const _outcome = _result === "win" ? 1 : _result === "loss" ? 0 : 0.5;
             const _wp = bbStrictFinite(p.winProbability) ? Number(p.winProbability) : null;
-            _log.push({
+            const _sig = String(p.id || p.trackingId || p.eventId || "") + "|" + String(p.marketKey || "") + "|" + String(p.lineAtPick != null ? p.lineAtPick : (p.line != null ? p.line : ""));
+            const _entry = {
+              pickId: _sig,
               ts: new Date().toISOString(),
               league: p.league || "",
               market: p.marketKey || "",
@@ -31286,7 +31301,9 @@ async function refreshTrackedPickResults() {
               grade: bbNormalizeGradeLabel(p.confidenceGrade || p.confidence || ""),
               winProb: _wp,
               brierContrib: _wp !== null ? Math.pow(_wp - _outcome, 2) : null,
-              edgePct: bbStrictFinite(p.edgePct) ? Number(p.edgePct) : null});
+              edgePct: bbStrictFinite(p.edgePct) ? Number(p.edgePct) : null};
+            const _ei = _log.findIndex((e) => e && e.pickId === _sig);
+            if (_ei >= 0) _log[_ei] = _entry; else _log.push(_entry);
           });
         if (_log.length > 2000) _log = _log.slice(-2000);
         try {
@@ -51451,13 +51468,18 @@ function bbQxFillQuarterInputs() {
         const h2hRows = rows.filter((r) => Math.min(r.s.aH.length, r.s.bH.length) >= 3).length, hcGrid = h2hRows >= 60 ? [0.35, 0.27, 0.42, 0.2, 0.5, 0.6, 0.1] : [0.35];
         [0.5, 0.4, 0.6, 0.3, 0.7].forEach((wo) => hcGrid.forEach((hc) => ["last5"].forEach((window) => grid.push({ wo, hc, rho: 1, window }))));
         res.h2hRows = h2hRows; res.combos = grid.length + 1;
-        const err = (th, a, b) => { const e = []; for (let i = a; i < b; i++) { const v = coreProj(rows[i].s, th.wo, th.hc, th.rho, th.window, rows[i].mkt); e.push(Number.isFinite(v) ? Math.abs(rows[i].actual - v) : NaN); } return e.filter(Number.isFinite); };
+        const _holdRows = rows.slice(cut);
+        const _holdCaps = _holdRows.map((r) => Number(r.cap)).filter(Number.isFinite);
+        const _minHoldCap = _holdCaps.length ? Math.min(..._holdCaps) : Infinity;
+        const _trainRows = rows.slice(0, cut).filter((r) => Number.isFinite(r.settledAtMs) && r.settledAtMs < _minHoldCap);
+        if (_trainRows.length < 10) return res;
+        const err = (th, arr) => { const e = []; arr.forEach((r) => { const v = coreProj(r.s, th.wo, th.hc, th.rho, th.window, r.mkt); e.push(Number.isFinite(v) ? Math.abs(r.actual - v) : NaN); }); return e.filter(Number.isFinite); };
         const applied = S.core.applied[scopeKey] || {};
         const def = { wo: Number.isFinite(Number(applied.offense)) ? Number(applied.offense) : 0.5, hc: Number.isFinite(Number(applied.h2h)) ? Number(applied.h2h) : 0.35, rho: 1, window: String(applied.window)==="last5" ? "last5" : "last5" };
-        const trainDef = mean(err(def, 0, cut)); let best = { th: def, mae: trainDef };
-        grid.forEach((th) => { const m = mean(err(th, 0, cut)); if (m < best.mae - 1e-9) best = { th, mae: m }; });
-        const eD = err(def, cut, N), eB = err(best.th, cut, N), diffs = eD.map((v, i) => v - eB[i]), ci = bootCI(diffs, 800);
-        const engMae = mean(rows.slice(cut).map((r) => r.eng)), repMae = mean(eD);
+        const trainDef = mean(err(def, _trainRows)); let best = { th: def, mae: trainDef };
+        grid.forEach((th) => { const m = mean(err(th, _trainRows)); if (m < best.mae - 1e-9) best = { th, mae: m }; });
+        const eD = err(def, _holdRows), eB = err(best.th, _holdRows), diffs = eD.map((v, i) => v - eB[i]), ci = bootCI(diffs, 800);
+        const engMae = mean(_holdRows.map((r) => r.eng)), repMae = mean(eD);
         res.replica = { defaultMae: +repMae.toFixed(2), engineMae: +engMae.toFixed(2), fidelity: +(repMae / Math.max(0.01, engMae)).toFixed(2) };
         res.best = best.th; res.gain = { mean: +ci.mean.toFixed(3), low: +ci.low.toFixed(3), high: +ci.high.toFixed(3) };
         const isDefault = best.th.wo === 0.5 && best.th.hc === 0.35 && best.th.rho === 1 && best.th.window === "last5";
@@ -51469,7 +51491,7 @@ function bbQxFillQuarterInputs() {
       return res;
     };
     for (const mkt of Object.keys(SID)) {
-      const rows = latest.filter((r) => r.m.marketKey === mkt).map((r) => { const s = extractSeries(r.b, mkt); if (!s || s.aS.length < 3 || s.bS.length < 3 || s.aA.length < 3 || s.bA.length < 3) return null; const p0 = fin(r.m.projection) ? Number(r.m.projection) : num(r.m.baseProjection); return p0 == null ? null : { t: r.b.eventDateMs, s, mkt, actual: Number(r.m.actualValue), eng: Math.abs(Number(r.m.actualValue) - p0), cap: r.b.capturedAtMs, lg: lgOf(r.b), batch:r.b }; }).filter(Boolean).sort((a, b) => a.t - b.t);
+      const rows = latest.filter((r) => r.m.marketKey === mkt).map((r) => { const s = extractSeries(r.b, mkt); if (!s || s.aS.length < 3 || s.bS.length < 3 || s.aA.length < 3 || s.bA.length < 3) return null; const p0 = fin(r.m.projection) ? Number(r.m.projection) : num(r.m.baseProjection); return p0 == null ? null : { t: r.b.eventDateMs, s, mkt, actual: Number(r.m.actualValue), eng: Math.abs(Number(r.m.actualValue) - p0), cap: r.b.capturedAtMs, settledAtMs: Date.parse(r.m.settledAt), lg: lgOf(r.b), batch:r.b }; }).filter(Boolean).sort((a, b) => a.t - b.t);
       out[mkt] = fitScope(rows, mkt);
       const byComp = {}; rows.forEach((r) => { const comp=compOf(r.batch); const key=r.lg+"|COMP:"+comp; (byComp[key]=byComp[key]||[]).push(r); });
       out.leagueProgress[mkt] = Object.keys(byComp).map((key) => ({ scope: key, n: byComp[key].length })).sort((a, b) => b.n - a.n);
