@@ -12,6 +12,23 @@
 
 **Verification limits:** this is a static source review of the supplied snapshots. The browser application, live provider services, worker backend, deployed service worker, and live IndexedDB/cloud environment were not executed as a full integration environment. Any test not explicitly identified as an executed source-level check should be treated as a proposed regression test—not a test result. No source code has been modified by this report.
 
+## Addendum — reconciliation of the second model's review
+
+I rechecked the rival model's main claims against the exact uploaded `BB.txt` and `bb-fetch.js` files.
+
+- **Issue 1:** The second model is correct that this module uses `HOME`/`AWAY` as engine-side Team A/Team B aliases once the edge is Team-A-space. `selectedSideEdgeForProbability`, `providerHandicapSide` and `view.flip` implement the A/B-to-provider mapping. The original A-space edge fix is correct in principle; coordinate it with Issue 3, remove the second conversion inside sim-sync once the simulation target is A-space, and allow negative signed margins through the P10 candidate guard.
+- **Issue 2:** The second model is correct that the A-space sign maps to engine Team A/Team B in this path. `bbMmWouMain` maps provider outcomes into `wm.a`/`wm.b` using `view.flip`, so winner identity, probability and price can remain aligned in Team-A/Team-B space. Adopt the A-space winner calculation, use the `winner` threshold key (Issue 38), update `p.winnerMargin`, and test provider outcome IDs for both orientations.
+- **Issue 3:** It is correct. `rawMarginMean = aMean - bMean` is Team-A space, while the live `marginMean` is home-space. The original `_roleShift` patch is wrong. Convert the target to A-space before computing `marginShift`, or preferably make the caller pass only an A-space target.
+- **Issue 25:** Prefer provider `settledAt`/result-available timestamps. A fixed `+3h` is only a labeled conservative estimate, not proof of settlement availability.
+- **Issue 40:** The mismatch between the "3 of 5" label/config and the implemented majority-like count is a real code/contract mismatch. Whether to enforce exactly three or relabel the rule is a product-policy decision; confirm gate activation before claiming universal live impact.
+- **Issue 53:** The tier/value mismatch is a source-table inconsistency, but the code cannot determine whether the tier label or NBA thresholds are intentional. Do not automatically alter either without the intended policy.
+- **Issue 60:** Fail closed for historical/replay predictions when no cutoff can be resolved, but do not disable latest-fit use for normal future live fixtures.
+- **Issues 101–102:** `sw.js` and `manifest.json` are not included in the two archives attached here, which contain only `BB.txt` and `bb-fetch.js`. The rival model's claims from its repository checkout are not independently verified against these supplied files; the exact repository/ref or missing deployment assets must be examined to close that gap.
+- **Issue 114:** The "cached forever" claim was already narrowed in the original finding; the remaining concern is the unvalidated seed of the shared boxscore cache. There is no substantive refutation of that narrower issue.
+- **Issue 121:** The engine has an explicit regulation-only model contract. A universal UNDER-bias claim is not proven without the exact provider × competition × market settlement rule. Do not apply a universal overtime allowance on this evidence alone.
+
+**Implementation order:** establish the Team-A/home coordinate contract first; repair shared persistence/cache primitives before their callers; then repair market-specific generation, simulation and calibration paths; finally run cross-path regression tests. No engine code was modified; this report is the only artifact changed.
+
 ---
 
 ## Issue 1 — Handicap edge mixes home and Team A perspectives
@@ -29,15 +46,41 @@
 
 ### B. My independent verification and assessment
 
-**Verdict: CONFIRMED. Proposed fix: INCOMPLETE.**
+**Verdict: CONFIRMED. Original diagnosis: CORRECT. Original proposed fix: CORRECT IN PRINCIPLE; COORDINATE IT WITH ISSUE 3 AND FIX THE P10 SIGNED-MARGIN GUARD.**
 
-`computeMarginProjection` returns a home-team-perspective margin; `bbMmHandicapMain` supplies a Team-A-perspective line; `bbMmHandicapPick` adds them directly. Settlement instead evaluates Team A's margin plus that line. The mismatch is exposed when Team A is away. The issue also correctly identifies disagreement between the P10 and simulation-sync paths, so patching only the displayed pick builder would leave other consumers inconsistent.
+`computeMarginProjection` is home-perspective, while `bbMmHandicapMain` produces a Team-A-oriented line and settlement uses `teamAMargin + marketLine` (BB.txt, approximately lines 34201–34210, 53617–53625 and 30783–30808). The canonical handicap edge must therefore be `aMargin + lineA`, where `aMargin = projAFT - projBFT`.
+
+The second model is right about the side-token contract in this module. `getMarginPick` is sign-based: positive returns `HOME`, negative returns `AWAY`, after checking that Team A's venue role is known (approximately lines 34212–34241). In this margin-market pipeline those tokens are engine-side Team A/Team B aliases, not an instruction to reinterpret the sign as the physical venue side. `bbMmHandicapPick` stamps HOME as TEAM A and AWAY as TEAM B; `selectedSideEdgeForProbability` flips for `away`/Team B (approximately lines 34254–34257); `providerHandicapSide` uses `view.flip` to translate the engine side to the provider's side. `bbMmView` validates direct/reversed team ordering, and the WOU outcome groups are likewise mapped back into engine A/B order by `view.flip` (approximately lines 53603–53615 and 53644–53661). Once the edge is in Team-A space, adding a second `roleA` sign conversion before `getMarginPick` would be a double conversion.
+
+The original A-space edge correction is therefore correct in principle. The integration point that must change together is Issue 3: make `marginMean`, `winner_margin` and `handicap_margin` Team-A-space. Once the simulation target is A-space, `bbUnifiedSimSyncMarginPickProjection` should consume it directly; the original proposed home-to-A conversion inside sim-sync must not be applied a second time.
+
+There is one additional P10 defect the original proposal misses. `_p10Push` currently rejects every negative `proj` before checking `isMargin` (approximately line 39727). A negative signed margin is valid, so this guard must reject negative values only for non-margin markets.
 
 ### C. My own recommended fix
 
-**My recommended correction:** The suggested conversion to `aMargin = projAFT - projBFT` is necessary but not sufficient: `getMarginPick` returns HOME/AWAY semantics, while the settlement record is TEAM A/TEAM B. The mapping must be converted using `roleA` too. **Corrected approach:** define one canonical Team-A cover edge `aMargin + lineA`; convert it to home perspective only at the boundary of any helper whose contract is HOME/AWAY; then map the selected home/away side back to Team A/B using `roleA`. Make P10, simulation sync, tuner replay, displayed pick and settlement consume the same canonical value. Regression cases: Team A home and away, positive and negative line, and parity across all three generation routes.
+**Use Team-A space as the canonical handicap representation across generation, P10 and simulation.** In `bbMmHandicapPick`, require a valid Team A/Team B fixture identity, then derive:
 
----
+```js
+var aMargin = Number(fc.projAFT) - Number(fc.projBFT);
+p.proj = aMargin;
+p.marginProjection = aMargin;
+p.edge = aMargin + Number(hm.line);
+p.rawEdge = p.edge;
+var dec = getMarginPick(p.edge, league, "handicap");
+```
+
+Retain the module's engine-side mapping: `dec.pick === "HOME"` means Team A and `dec.pick === "AWAY"` means Team B. Keep `side` as that engine-side token for `selectedSideEdgeForProbability`, `p.side`, `providerHandicapSide` and the `wm.a`/`wm.b` convention. Do not add a second role-based sign conversion here; `view.flip` is the provider-orientation adapter.
+
+Make every connected path agree:
+
+1. **P10 margin base:** use `projAFT - projBFT + (OTTeamA - OTTeamB)`. For a margin candidate use `edge = projection + line`; totals continue to use `projection - line`.
+2. **P10 signed values:** change the `_p10Push` guard to allow negative `proj` when `isMargin === true`, e.g. `if (!marketAllowedForLeague(mk) || !bbStrictFinite(proj) || (!isMargin && Number(proj) < 0)) return null;`.
+3. **Simulation:** per Issue 3, pass an A-space `marginMean` into the builder. Its `rawMarginMean = aMean - bMean` and margin samples then share the same sign convention.
+4. **Simulation sync:** use `targetA` directly and set `p.edge = targetA + lineA`; recheck with `getMarginPick(p.edge, ...)` in the same engine A/B orientation. Do not convert the already-A-space simulation target a second time.
+5. **Provider orientation:** preserve `view.flip` and verify both direct and reversed provider fixtures so Team A's handicap side and price remain attached to Team A.
+6. **Replay/tuner/settlement:** stored margin projections and actual margins must be Team-A-space, with handicap edge `projection + line`.
+
+**Regression cases:** Team A home A=100/B=95, lineA=-3.5 → edge +1.5 → HOME/Team A. Team A away A=95/B=100, lineA=+3 → edge -2 → AWAY/Team B. Team A away A=105/B=100, lineA=+3 → edge +8 → HOME/Team A. Assert probability, provider side, output label, simulation recheck and settlement match for both `view.flip` values. Include negative A-space P10 margins and confirm those candidates are retained; unknown fixture role must remain NO PLAY.
 
 ## Issue 2 — Winner leg of Winner & Total is stamped from the wrong perspective
 
@@ -54,15 +97,37 @@
 
 ### B. My independent verification and assessment
 
-**Verdict: CONFIRMED. Proposed fix: INCOMPLETE.**
+**Verdict: CONFIRMED. Original diagnosis: CORRECT. SECOND MODEL'S MAIN OBJECTION: CORRECT; ITS A-SPACE CORRECTION IS VALID WHEN THE ENTIRE WOU PATH RETAINS THE ENGINE TEAM-A/TEAM-B ORIENTATION.**
 
-`bbMmWouPick` passes the home-perspective margin to `getMarginPick`, then maps `HOME` to the literal `TEAM A` and `AWAY` to `TEAM B`. The settlement branch interprets those labels literally as the input-side teams. With Team A away, the home winner is Team B, so the generated label can name the wrong team. The analytics-ledger mapping is a useful corroborating sibling path.
+The current `mg.margin` is home-team-perspective, but the WOU path stamps the returned `HOME` token directly as `TEAM A` and `AWAY` as `TEAM B`. That is wrong when Team A is away, because `getMarginPick` is deciding from a home-perspective margin. The second model is right that, after changing the input to `aMargin = projAFT - projBFT`, positive maps to the engine's Team A side (`HOME` token in this module) and negative maps to Team B (`AWAY` token).
+
+The exact source supports that contract across this module. `selectedSideEdgeForProbability` treats `home` as the positive engine side and flips for `away`/Team B (approximately lines 34254–34257). `bbMmWouMain` creates `a`/`b` outcome groups by mapping provider home/away outcomes back to engine Team A/Team B using `view.flip` (approximately lines 53644–53661). The WOU price lookup then uses `wm.a` for the HOME/Team-A token and `wm.b` for the AWAY/Team-B token. Therefore the previous assessment that every HOME token must be converted to physical venue home was incorrect for this market module. Fixture role is checked to reject unknown orientation; `view.flip` translates the engine-side selection to the provider side.
+
+The original proposed correction—derive `aMargin`, apply the `winner` threshold, choose Team A/B from the A-space sign, and compute `cw` with `TEAM_A`/`TEAM_B`—is the right direction. It must also keep `p.winnerMargin`, `side`, the `wm.a`/`wm.b` price cell and diagnostic text aligned to the same A/B identity. The winner-threshold correction is also required (Issue 38).
 
 ### C. My own recommended fix
 
-**My recommended correction:** The proposed use of `aMargin` alone does not fix the helper's expected perspective or the HOME/AWAY-to-Team-A/Team-B conversion. **Corrected approach:** use a canonical Team-A margin for the winner event, apply the winner threshold (not the handicap threshold; see Issue 38), and map the decision to Team A/B explicitly. Preserve tie/NO PLAY behaviour and compute the joint probability for the same selected team. Test both fixture orientations and settle a known scoreline through tracker and learner settlement.
+**Adopt the Team-A-space winner calculation and keep the existing engine-oriented A/B outcome mapping.** The central shape is:
 
----
+```js
+var roleA = getFixtureSideRole("A");
+if (roleA !== "home" && roleA !== "away") {
+  return bbMmFinish(bbMmNoPlay(p, "Team A home/away role is unknown."));
+}
+var aMargin = Number(fc.projAFT) - Number(fc.projBFT);
+var wDec = getMarginPick(aMargin, league, "winner");
+if (wDec.pick === "NO PLAY") {
+  return bbMmFinish(bbMmNoPlay(p, wDec.reason));
+}
+var pickA = aMargin > 0;
+var side = pickA ? "home" : "away"; // engine-side token: Team A or Team B
+var cw = bbMmComponent(aMargin, pickA ? "TEAM_A" : "TEAM_B", league, "winner", null);
+var ct = bbMmComponent(tEdge, dir, league, "ft", L);
+```
+
+Stamp `p.pick` as TEAM A or TEAM B from `pickA`; keep `side` consistent with the engine-side token; select `mine` and `ids` from `pickA ? wm.a : wm.b`; and store `p.winnerMargin = aMargin`. Keep `view.flip` as the provider-orientation transform—do not add an additional role-based sign conversion after the margin is already Team-A-space. Preserve the NO PLAY result for ties/insufficient margin and leave the total leg unchanged.
+
+**Regression tests:** A=95/B=100 with Team A away must select TEAM B, use `wm.b`, calculate Team-B probability and settle as a win when Team B wins and the total leg wins. A=105/B=100 with Team A away must select TEAM A, use `wm.a` and Team-A probability. Repeat both cases with `view.flip` true and false; assert the selected provider outcome ID belongs to the named team. Confirm the winner threshold, not the handicap threshold, is used.
 
 ## Issue 3 — Simulation margin re-centering uses incompatible margin perspectives
 
@@ -79,13 +144,69 @@
 
 ### B. My independent verification and assessment
 
-**Verdict: CONFIRMED. Proposed fix: INCORRECT AS WRITTEN.**
+**Verdict: CONFIRMED. ORIGINAL DIAGNOSIS: CORRECT THAT THE TARGET AND RAW MEAN USE DIFFERENT COORDINATE SYSTEMS. ORIGINAL PROPOSED FIX: INCORRECT.**
 
-The builder's raw simulated margin is derived from `aMean - bMean`, which is Team-A-minus-Team-B. The supplied `marginTarget` originates from `computeMarginProjection`, which is home-perspective. The code then shifts `aMean` and `bMean` as though those two values share a perspective. This is wrong for at least one fixture orientation, and the subsequent run path copies the simulated means back into `ftCalc.projAFT/projBFT`, spreading the error to other markets.
+The source resolves the disagreement. `bbBuildUnifiedFullMarketSimulation` defines `rawMarginMean = aMean - bMean` at approximately line 4721. Because `aMean` and `bMean` are initialized from Team A and Team B projections, this is **Team-A-minus-Team-B**. The live caller at approximately line 39825 supplies `marginMean` using `computeMarginProjection(ftCalc.projAFT, ftCalc.projBFT)`. That helper returns a **home-team-perspective** margin: A−B when Team A is home, and B−A when Team A is away (approximately lines 34201–34210). The simulation builder therefore subtracts an A-space raw margin from a home-space target.
+
+**Worked source-level example:** Team A is away, `teamAFT=95`, `teamBFT=100`. The raw simulator margin is `95-100=-5`. `computeMarginProjection` returns the home-perspective target `100-95=+5`. Current code calculates `marginShift = +5 - (-5) = +10`, then moves the means to A=100 and B=95, giving simulated Team-A margin `+5` instead of `-5`. The means are subsequently copied back into `ftCalc.projAFT` and `ftCalc.projBFT`, spreading the wrong per-team values to downstream calculations.
+
+The originally proposed `_roleShift` multiplier is mathematically wrong. It multiplies the shift by a role sign but still does not convert the target into the coordinate system of `rawMarginMean`. The second model is right on the central repair: convert the home-perspective target into Team-A perspective first, then calculate and apply the ordinary symmetric shift.
 
 ### C. My own recommended fix
 
-**My recommended correction:** The proposed `_roleShift * marginShift` formula still treats the raw difference and target as interchangeable; applying a sign to the shift does not repair a target expressed in another coordinate system. **Corrected approach:** first convert the home-perspective target to Team-A perspective (`targetA = roleA === "away" ? -marginTarget : marginTarget`); calculate `shift = targetA - (aMean - bMean)`; then apply `aMean += shift/2`, `bMean -= shift/2`. Validate the simulated Team-A margin against `targetA`, and confirm the overwritten projections still refer to the actual input teams.
+**Standardize `marginMean` to Team-A-minus-Team-B before it enters the simulation builder.** The builder's internal raw margin and `samples.margin` are already in Team-A space; the target must use the same definition.
+
+At the run caller, resolve Team A's venue role and reject the margin target if that role is unknown:
+
+```js
+var roleA = getFixtureSideRole("A");
+if (roleA !== "home" && roleA !== "away") {
+  // Do not send a venue-dependent margin target into the simulation.
+}
+var marginTargetHome = computeMarginProjection(
+  Number(ftCalc.projAFT),
+  Number(ftCalc.projBFT)
+);
+var marginTargetA = roleA === "home" ? marginTargetHome : -marginTargetHome;
+```
+
+Prefer to build the P10 base directly in Team-A space as well:
+
+```js
+const _p10MarginBase =
+  Number(ftCalc.projAFT) - Number(ftCalc.projBFT) +
+  (_p10OTTeamA - _p10OTTeamB);
+const marginTargetA = _p10MarginBase + _p10MarginApplied;
+```
+
+Then pass `marginMean: marginTargetA` into `bbBuildUnifiedFullMarketSimulation`. Do not pass `computeMarginProjection(...) + _p10MarginApplied` without converting it. The P10 margin candidate projection must also be Team-A space, and its handicap edge must use `projection + line`; the generic `projection - line` rule remains for totals.
+
+Inside the simulation builder, retain the ordinary symmetric shift because both values now use the same coordinate system:
+
+```js
+var marginTarget = Number(opts.marginMean); // Team-A-minus-Team-B
+var rawMarginMean = aMean - bMean;           // Team-A-minus-Team-B
+var marginShift = Number.isFinite(marginTarget)
+  ? marginTarget - rawMarginMean
+  : 0;
+
+if (Number.isFinite(marginTarget)) {
+  aMean += marginShift / 2;
+  bMean -= marginShift / 2;
+}
+```
+
+This also makes the generated `winner_margin` and `handicap_margin` samples—which use `marginTarget`—consistent with `samples.margin` and settlement. In `bbUnifiedSimSyncMarginPickProjection`, keep `p.edge = targetA + lineA` in Team-A space, but convert that edge to home-space before calling `getMarginPick` to validate the existing venue-side `p.side`.
+
+**Regression tests:**
+
+- Team A home, A=100/B=95: home target +5 converts to A target +5; post-simulation mean A−B must be +5.
+- Team A away, A=95/B=100: home target +5 converts to A target −5; post-simulation mean A−B must be −5.
+- Team A away, A=95/B=100, home-space target −2: converted A target must be +2; adjusted means must produce A−B=+2.
+- Include a nonzero P10 correction and nonzero overtime allowance differential (`OTTeamA - OTTeamB`) and assert the final simulation mean uses the corrected A-space target.
+- Assert `meanTeamA` and `meanTeamB` remain attached to the correct input teams after overwriting `ftCalc.projAFT/projBFT`.
+- Assert `samples.margin`, `samples.winner_margin` and `samples.handicap_margin` use the same Team-A-positive sign convention.
+- Assert simulation sync preserves the canonical A-space edge and converts to home-space only for a venue-side decision.
 
 ---
 
