@@ -770,18 +770,27 @@ function bbLiveEspnDateKeys(league, eventIds) {
 }
 
 async function bbLiveFetchJson(url, signal, timeoutMs) {
+  if (signal && signal.aborted) return null;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs || 8000);
-  if (signal) { try { signal.addEventListener("abort", () => ctrl.abort(), { once: true }); } catch (_e) {} }
+  let _onAbort = null;
+  if (signal) {
+    try {
+      _onAbort = () => ctrl.abort();
+      signal.addEventListener("abort", _onAbort, { once: true });
+    } catch (_e) { _onAbort = null; }
+  }
   try {
     const res = await fetch(url + (url.includes("?") ? "&" : "?") + "_=" + Date.now(), { cache: "no-store", signal: ctrl.signal });
     if (res.ok) return await res.json();
+    return null;
   } catch (_e) {
+    if (signal && signal.aborted) return null;
     return await proxyFetch(url, 6000).catch(() => null);
   } finally {
     clearTimeout(timer);
+    if (signal && _onAbort) { try { signal.removeEventListener("abort", _onAbort); } catch (_rlr) {} }
   }
-  return null;
 }
 
 async function bbLiveFetchEspnEvents(base, league, eventIds, signal) {
