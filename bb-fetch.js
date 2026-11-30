@@ -3360,6 +3360,29 @@ function bbNCAASyntheticTeamId(sport, division, canonical) {
   map[key] = { id: String(id), sport, division, canonicalName: canonical, competitionId: "ncaa:" + sport + ":" + division };
   return String(id);
 }
+function bbNCAASeedSyntheticAliasIds(sport, division, canonicalName, canonicalId, bundle, extraAliases) {
+  window.__bbNcaaSyntheticIds = window.__bbNcaaSyntheticIds || {};
+  const map = window.__bbNcaaSyntheticIds;
+  const canon = bbNCAANormalizeName(canonicalName);
+  if (!canon) return;
+  const aliases = new Set([canon]);
+  const rows = (bundle && bundle.byDivision && Array.isArray(bundle.byDivision[division])) ? bundle.byDivision[division] : [];
+  rows.forEach(g => {
+    const teams = Array.isArray(g && g.teams) ? g.teams : [];
+    teams.forEach(t => {
+      const names = bbNCAATeamNames(t);
+      if (!names.includes(canon)) return;
+      names.forEach(n => aliases.add(n));
+    });
+  });
+  const seed = (n, repoint) => {
+    const key = sport + "|" + division + "|" + n;
+    if (map[key] && map[key].id && String(map[key].id) !== String(canonicalId) && !repoint) return;
+    map[key] = { id: String(canonicalId), sport, division, canonicalName, competitionId: "ncaa:" + sport + ":" + division, aliasOf: canon };
+  };
+  aliases.forEach(n => seed(n, true));
+  (Array.isArray(extraAliases) ? extraAliases : []).forEach(n => { const v = bbNCAANormalizeName(n); if (v) seed(v, false); });
+}
 async function bbNCAALoadBundle(sport, asOfMs, options = {}) {
   const allYears = bbNCAASeasonYears(asOfMs);
   const requestedYears = Array.isArray(options.years)
@@ -3487,6 +3510,8 @@ function bbNCAAResolvePair(teamAName, teamBName, leagueKey) {
     const idA = bbNCAASyntheticTeamId(sport, a.division, a.canonicalName);
     const idB = bbNCAASyntheticTeamId(sport, b.division, b.canonicalName);
     if (idA === idB) throw new Error("NCAA team identity collision; fetch stopped safely.");
+    bbNCAASeedSyntheticAliasIds(sport, a.division, a.canonicalName, idA, bundle, [teamAName]);
+    bbNCAASeedSyntheticAliasIds(sport, b.division, b.canonicalName, idB, bundle, [teamBName]);
     const compA = "ncaa:" + sport + ":" + a.division, compB = "ncaa:" + sport + ":" + b.division;
     const sorted = [a.division, b.division].sort();
     const pairComp = a.division === b.division ? compA : "ncaa:" + sport + ":cross-division:" + sorted.join("-");
