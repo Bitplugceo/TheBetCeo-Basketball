@@ -3390,7 +3390,7 @@ async function bbNCAAGetHalves(game, mine, opp, includeSecondHalf = true, league
     try {
       const payload = await bbNCAARequest("/game/" + encodeURIComponent(id) + "/" + endpoint, runValid);
       if (payload && typeof payload === "object") detailPayloads.push(payload);
-      if (endpoint === "boxscore" && !boxscoreCache[id]) boxscoreCache[id] = Promise.resolve({ payloads: [{ endpoint: "boxscore", payload }], errors: [] });
+      if (endpoint === "boxscore" && !boxscoreCache[id] && payload && typeof payload === "object") boxscoreCache[id] = Promise.resolve({ payloads: [{ endpoint: "boxscore", payload }], errors: [] });
       const parsed = bbNCAAExtractHalves(payload, mine, opp, includeSecondHalf, allowOrdinalHalfPeriods);
       out = {
         h1m: parsed.h1m != null ? parsed.h1m : out.h1m,
@@ -3402,7 +3402,8 @@ async function bbNCAAGetHalves(game, mine, opp, includeSecondHalf = true, league
       if (out.h1m != null && (includeSecondHalf === false || out.h2m != null)) break;
     } catch (_ePeriod) {}
   }
-  cache[cacheKey] = { mineName, oppName, out };
+  const _halvesValidForCache = out.h1m != null && (includeSecondHalf === false || out.h2m != null);
+  if (_halvesValidForCache) cache[cacheKey] = { mineName, oppName, out };
   return out;
 }
 function bbNCAAAsOfMs() {
