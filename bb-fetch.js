@@ -827,7 +827,7 @@ async function bbTmFetchCompetition(league, eventId) {
 async function fetchLeagueTeamCatalog(league) {
   const lk = (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim());
   if (lk === "korea_kbl" && typeof fetchKblTeams === "function") {
-    if (_teamCatalogCache.has(league)) return _teamCatalogCache.get(league);
+    if (_teamCatalogCache.has(lk)) return _teamCatalogCache.get(lk);
     const promise = (async () => {
       const clubs = await fetchKblTeams();
       return (clubs || [])
@@ -835,18 +835,22 @@ async function fetchLeagueTeamCatalog(league) {
         .map((c) => ({ id: String(c.code), name: String(c.name) }))
         .sort((a, b) => a.name.localeCompare(b.name));
     })().catch((err) => {
-      _teamCatalogCache.delete(league);
+      _teamCatalogCache.delete(lk);
       logDebug("fetchLeagueTeamCatalog kbl failed", err);
       return [];
     });
-    cacheSet(_teamCatalogCache, league, promise);
-    return promise;
+    const kblWrapped = promise.then((rows) => {
+      if (!Array.isArray(rows) || !rows.length) _teamCatalogCache.delete(lk);
+      return rows;
+    });
+    cacheSet(_teamCatalogCache, lk, kblWrapped);
+    return kblWrapped;
   }
   if (
     (lk === "euroleague" || lk === "eurocup") &&
     typeof fetchEuroleagueClubs === "function"
   ) {
-    if (_teamCatalogCache.has(league)) return _teamCatalogCache.get(league);
+    if (_teamCatalogCache.has(lk)) return _teamCatalogCache.get(lk);
     const promise = (async () => {
       const seasons =
         typeof getEuroleagueSeasonCodes === "function"
@@ -860,16 +864,20 @@ async function fetchLeagueTeamCatalog(league) {
         .map((c) => ({ id: String(c.code), name: String(c.name) }))
         .sort((a, b) => a.name.localeCompare(b.name));
     })().catch((err) => {
-      _teamCatalogCache.delete(league);
+      _teamCatalogCache.delete(lk);
       logDebug("fetchLeagueTeamCatalog incrowd-euro failed", err);
       return [];
     });
-    cacheSet(_teamCatalogCache, league, promise);
-    return promise;
+    const euroWrapped = promise.then((rows) => {
+      if (!Array.isArray(rows) || !rows.length) _teamCatalogCache.delete(lk);
+      return rows;
+    });
+    cacheSet(_teamCatalogCache, lk, euroWrapped);
+    return euroWrapped;
   }
   const base = getLeagueBase(league);
   if (!base) return [];
-  if (_teamCatalogCache.has(league)) return _teamCatalogCache.get(league);
+  if (_teamCatalogCache.has(lk)) return _teamCatalogCache.get(lk);
   const promise = (async () => {
     const data = await proxyFetch(base + "/teams?limit=500");
     const leagues = data?.sports?.[0]?.leagues || [];
@@ -891,12 +899,16 @@ async function fetchLeagueTeamCatalog(league) {
     out.sort((a, b) => a.name.localeCompare(b.name));
     return out;
   })().catch((err) => {
-    _teamCatalogCache.delete(league);
+    _teamCatalogCache.delete(lk);
     logDebug("fetchLeagueTeamCatalog failed", err);
     return [];
   });
-  cacheSet(_teamCatalogCache, league, promise);
-  return promise;
+  const espnWrapped = promise.then((rows) => {
+    if (!Array.isArray(rows) || !rows.length) _teamCatalogCache.delete(lk);
+    return rows;
+  });
+  cacheSet(_teamCatalogCache, lk, espnWrapped);
+  return espnWrapped;
 }
 function highlight(name, query) {
   const rawQ = String(query || "").trim();
@@ -4618,7 +4630,7 @@ async function fetchEuroleagueClubs(seasonCode, competition) {
   try {
     const data = await proxyFetch(euroleagueClubsUrl(code, comp), 30000);
     const clubs = Array.isArray(data?.data) ? data.data : Array.isArray(data?.clubs) ? data.clubs : Array.isArray(data?.teams) ? data.teams : Array.isArray(data?.data?.clubs) ? data.data.clubs : [];
-    _euroleagueSeasonCache.set(cacheKey, { ts: Date.now(), clubs });
+    if (Array.isArray(clubs) && clubs.length) _euroleagueSeasonCache.set(cacheKey, { ts: Date.now(), clubs });
     return clubs;
   } catch (e) {
     const _msg = e?.message || String(e);
