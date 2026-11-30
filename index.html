@@ -4655,7 +4655,7 @@ function bbUnifiedSimNormShape(values) {
   return z>0?a.map(function(x){return x/z;}):null;
 }
 function bbUnifiedSimMarginSummary(margins, line) {
-  var vals=(Array.isArray(margins)?margins:[]).map(function(x){return Number(x)+Number(line);});
+  var vals=(Array.isArray(margins)?margins:[]).map(function(x){return bbStrictFinite(x)?Math.round(Number(x))+Number(line):NaN;});
   return bbUnifiedSimSummary(vals,0);
 }
 function bbUnifiedSimJointWou(sim, line, side, direction) {
@@ -31296,6 +31296,11 @@ async function refreshTrackedPickResults() {
             const _result = String(p.resultStatus || "").toLowerCase();
             const _outcome = _result === "win" ? 1 : _result === "loss" ? 0 : 0.5;
             const _wp = bbStrictFinite(p.winProbability) ? Number(p.winProbability) : null;
+            const _dec = bbStrictFinite(p.decisiveWinProbability) && Number(p.decisiveWinProbability) >= 0 && Number(p.decisiveWinProbability) <= 1
+              ? Math.min(1, Math.max(0, Number(p.decisiveWinProbability)))
+              : (bbStrictFinite(p.winProbability) && bbStrictFinite(p.pushProbability) && Number(p.pushProbability) >= 0 && Number(p.pushProbability) < 1
+                ? Math.min(1, Math.max(0, Number(p.winProbability) / (1 - Number(p.pushProbability))))
+                : null);
             const _sig = String(p.id || p.trackingId || p.eventId || "") + "|" + String(p.marketKey || "") + "|" + String(p.lineAtPick != null ? p.lineAtPick : (p.line != null ? p.line : ""));
             const _entry = {
               pickId: _sig,
@@ -31310,7 +31315,7 @@ async function refreshTrackedPickResults() {
               result: _result,
               grade: bbNormalizeGradeLabel(p.confidenceGrade || p.confidence || ""),
               winProb: _wp,
-              brierContrib: _wp !== null ? Math.pow(_wp - _outcome, 2) : null,
+              brierContrib: (_result !== "win" && _result !== "loss") || _dec === null ? null : Math.pow(_dec - _outcome, 2),
               edgePct: bbStrictFinite(p.edgePct) ? Number(p.edgePct) : null};
             const _ei = _log.findIndex((e) => e && e.pickId === _sig);
             if (_ei >= 0) _log[_ei] = _entry; else _log.push(_entry);
@@ -53431,7 +53436,9 @@ function bbQxFillQuarterInputs() {
   }
   function estimate(p, rates, s) {
     var prior = 0.5238, K = 30, g = gradeOf(p), r = rates[g] || { n: 0, w: 0 };
-    var pg = (r.w + K * prior) / (r.n + K), model = num(p.winProbability), pm = model != null && model > 0.3 && model < 0.95 ? model : null;
+    var pg = (r.w + K * prior) / (r.n + K), model = num(p.decisiveWinProbability);
+    if (model == null) { var _wp = num(p.winProbability), _pp = num(p.pushProbability); model = _wp != null && _pp != null && _pp >= 0 && _pp < 1 ? _wp / (1 - _pp) : null; }
+    var pm = model != null && model > 0.3 && model < 0.95 ? model : null;
     var odds = num(p.priceDecimal != null ? p.priceDecimal : p.odds);
     var src = "default odds";
     if (!(odds > 1.01 && odds < 15)) {
@@ -53974,12 +53981,13 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
     var stored = _bbP8Value(p, ["edgePoints", "edge", "displayEdge", "effectiveEdge"]);
     var line = _bbP8Value(p, ["lineAtPick", "line", "displayLineUsed"]);
     var projection = _bbP8Value(p, ["projection", "proj", "predictedTotal", "totalProjection"]);
+    if (market === "handicap" && Number.isFinite(projection) && Number.isFinite(line)) return Math.abs(projection + line);
     if (Number.isFinite(projection) && Number.isFinite(line)) return Math.abs(projection - line);
     if (Number.isFinite(stored)) return Math.abs(stored);
     if (/^(winner|handicap)$/.test(market)) {
       var margin = _bbP8Value(p, ["marginProjection", "projectedMargin", "marginProj"]);
       if (Number.isFinite(margin)) {
-        if (market === "handicap" && Number.isFinite(line)) return Math.abs(margin - line);
+        if (market === "handicap" && Number.isFinite(line)) return Math.abs(margin + line);
         return Math.abs(margin);
       }
     }
