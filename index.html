@@ -10695,23 +10695,13 @@ function ssBuildTeamHistory(events, teamId, label, fixtureTournamentId, predicti
     else compAudit.missing++;
   });
   const _sofaRegPeriods = typeof getLeagueRegulationPeriods === "function" ? getLeagueRegulationPeriods(leagueKey) : null;
-  const _sofaCompleteSameGame = g => {
-    if (!g || !Number.isInteger(g.myFT) || !Number.isInteger(g.oppFT) || g.myFT <= 0 || g.oppFT <= 0) return false;
-    if (![g.h1,g.oh1,g.h2,g.oh2].every(Number.isInteger) || [g.h1,g.oh1,g.h2,g.oh2].some(v => v < 0)) return false;
-    if (g.h1 + g.h2 !== g.myFT || g.oh1 + g.oh2 !== g.oppFT) return false;
-    if (_sofaRegPeriods === 4) {
-      const mine = [g.q1,g.q2,g.q3,g.q4], opp = [g.oppQ1,g.oppQ2,g.oppQ3,g.oppQ4];
-      if (!mine.every(Number.isInteger) || !opp.every(Number.isInteger) || mine.some(v=>v<0) || opp.some(v=>v<0)) return false;
-      if (mine.reduce((a,v)=>a+v,0)!==g.myFT || opp.reduce((a,v)=>a+v,0)!==g.oppFT) return false;
-      if (mine[0]+mine[1]!==g.h1 || mine[2]+mine[3]!==g.h2 || opp[0]+opp[1]!==g.oh1 || opp[2]+opp[3]!==g.oh2) return false;
-    } else if (_sofaRegPeriods !== 2) return false;
-    return true;
-  };
-  const _sofaCanonicalGames = games.filter(_sofaCompleteSameGame).slice(0,5);
-  const ftRows = _sofaCanonicalGames;
-  const h1Rows = _sofaCanonicalGames;
-  const h2Rows = _sofaCanonicalGames;
-  const qRows = _sofaRegPeriods === 4 ? _sofaCanonicalGames : [];
+  const _sofaBaseValid = g => { if (!g || !Number.isInteger(g.myFT) || !Number.isInteger(g.oppFT) || g.myFT <= 0 || g.oppFT <= 0) return false; if (_sofaRegPeriods !== 2 && _sofaRegPeriods !== 4) return false; return true; };
+  const _sofaHalfValid = g => _sofaBaseValid(g) && [g.h1,g.oh1,g.h2,g.oh2].every(Number.isInteger) && [g.h1,g.oh1,g.h2,g.oh2].every(v => v >= 0) && g.h1 + g.h2 === g.myFT && g.oh1 + g.oh2 === g.oppFT;
+  const _sofaQuarterValid = g => { if (!_sofaHalfValid(g)) return false; if (_sofaRegPeriods !== 4) return true; const mine=[g.q1,g.q2,g.q3,g.q4], opp=[g.oppQ1,g.oppQ2,g.oppQ3,g.oppQ4]; return mine.every(Number.isInteger) && opp.every(Number.isInteger) && mine.every(v=>v>=0) && opp.every(v=>v>=0) && mine.reduce((a,v)=>a+v,0)===g.myFT && opp.reduce((a,v)=>a+v,0)===g.oppFT && mine[0]+mine[1]===g.h1 && mine[2]+mine[3]===g.h2 && opp[0]+opp[1]===g.oh1 && opp[2]+opp[3]===g.oh2; };
+  const ftRows = games.filter(_sofaBaseValid).slice(0,5);
+  const h1Rows = games.filter(_sofaHalfValid).slice(0,5);
+  const h2Rows = h1Rows;
+  const qRows = _sofaRegPeriods === 4 ? games.filter(_sofaQuarterValid).slice(0,5) : [];
   const makeRow = g => ({
     eventId:g.eventId, date:g.date, myFT:g.myFT, oppFT:g.oppFT, regulationScore:g.myFT, opponentRegulationScore:g.oppFT,
     regulationScoreVerified:true, h1:g.h1, oh1:g.oh1, h2:g.h2, oh2:g.oh2,
@@ -12109,7 +12099,6 @@ async function parseSofascoreIndividual(side) {
     }
     if (typeof bbLooksLikeInputsJson === "function" && bbLooksLikeInputsJson(parsed)) { const _bbIn = bbApplyInputsJson(parsed); if (st) { st.style.color = ""; st.textContent = "Inputs JSON applied: " + _bbIn.applied + " field(s)" + (_bbIn.missing.length ? " (unknown: " + _bbIn.missing.slice(0, 5).join(", ") + ")" : ""); } if (pasteEl) pasteEl.value = ""; try { bbAfterInputsJson(); } catch (_bbAj) {} return; }
     let events = ssExtractPastedEvents(parsed);
-    try { bbStoreIngest(events, "paste " + side); } catch (_bbSI) {}  
     if (!events.length) {
       const applied = await ssApplySearchPaste(side, parsed, st);
       if (applied && applied.events && applied.events.length) {
@@ -12183,6 +12172,7 @@ async function parseSofascoreIndividual(side) {
       if (typeof engineDebug === "function") engineDebug("Paste rejected: competition mismatch", { side, league: leagueSelect, detected: _detectedComp });
       return;
     }
+    try { bbStoreIngest(events, "paste " + side); } catch (_bbSI) { if (typeof engineDebug === "function") engineDebug("Paste store ingest failed", { side, error: String(_bbSI && _bbSI.message || _bbSI) }); }
     const prevEvents = side === "A" ? window.__lastEventsA || [] : window.__lastEventsB || [];
     if (side === "A") {
       if (typeof engineDebug === "function") engineDebug("json paste A path", { note: "diagnostic only" });
@@ -20846,6 +20836,11 @@ class BBLiveStatusMap extends Map {
   delete(k) { return super.delete(String(k)); }
 }
 let g_liveGameStatus = new BBLiveStatusMap();
+function bbLiveScoreValue(v) {
+  if (v == null || typeof v === "boolean" || String(v).trim() === "") return null;
+  var n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
 function isTrackerPicksView() {
   return AppState.ui.modalView === "picks";
 }
@@ -26930,8 +26925,8 @@ async function _pollLiveGameClocksImpl() {
           const _pCompetitors = comp?.competitors || [];
           const _pHome = _pCompetitors.find((c) => c.homeAway === "home");
           const _pAway = _pCompetitors.find((c) => c.homeAway === "away");
-          const _pHomeScore = _pHome ? parseFloat(_pHome.score) || 0 : null;
-          const _pAwayScore = _pAway ? parseFloat(_pAway.score) || 0 : null;
+          const _pHomeScore = _pHome ? bbLiveScoreValue(_pHome.score) : null;
+          const _pAwayScore = _pAway ? bbLiveScoreValue(_pAway.score) : null;
           if (!existing || existing.period !== period || existing.clock !== newClock) {
             g_liveGameStatus.set(eid, {
               period,
@@ -26956,14 +26951,8 @@ async function _pollLiveGameClocksImpl() {
               existing.clockFrozen = true;
               didChange = true;
             }
-            if (
-              _pHomeScore !== null &&
-              (existing.homeScore !== _pHomeScore || existing.awayScore !== _pAwayScore)
-            ) {
-              existing.homeScore = _pHomeScore;
-              existing.awayScore = _pAwayScore;
-              didChange = true;
-            }
+            if (_pHomeScore !== null && existing.homeScore !== _pHomeScore) { existing.homeScore = _pHomeScore; didChange = true; }
+            if (_pAwayScore !== null && existing.awayScore !== _pAwayScore) { existing.awayScore = _pAwayScore; didChange = true; }
             if (
               typeof settlePendingPicksFromCompetition === "function" &&
               (isHalf || Number(period || 0) >= 1)
@@ -31199,8 +31188,8 @@ async function refreshTrackedPickResults() {
             const _rlCompetitors = competition?.competitors || [];
             const _rlHome = _rlCompetitors.find((c) => c.homeAway === "home");
             const _rlAway = _rlCompetitors.find((c) => c.homeAway === "away");
-            const _rlHomeScore = _rlHome ? parseFloat(_rlHome.score) || 0 : null;
-            const _rlAwayScore = _rlAway ? parseFloat(_rlAway.score) || 0 : null;
+            const _rlHomeScore = _rlHome ? bbLiveScoreValue(_rlHome.score) : null;
+            const _rlAwayScore = _rlAway ? bbLiveScoreValue(_rlAway.score) : null;
             if (!(
               _existingLive?._expiredAt && Date.now() - _existingLive._expiredAt > 5 * 60 * 1000
             )) {
@@ -46398,13 +46387,12 @@ function apRICollectCandidate(market, line, league, eventMarketInputs) {
   async function revRefreshTotals(addedMsg) {
     if (!revLoaded.length) { revCounts = {}; revRenderLoaded(); revRenderTotal(null); return null; }
     var got = await revFetchCodes(revLoaded.slice());
-    var failed = {}; got.forEach(function (g) { if (g.error) failed[g.code] = 1; });
-    if (Object.keys(failed).length) { revLoaded = revLoaded.filter(function (c) { return !failed[c]; }); revLoadedSave(); }
+    var failed = got.filter(function (g) { return g.error; }).map(function (g) { return g.code; });
     var st = revCollect(got.filter(function (g) { return !g.error; }));
     revCounts = st.counts; revLastSt = st; revRenderLoaded(); revRenderTotal(st);
     if (!revLoaded.length) { revRenderTotal(null); return null; }
     var n = st.order.length;
-    if (!apRI.running) apRISetStatus((addedMsg ? addedMsg + " " : "") + n + " game" + (n === 1 ? "" : "s") + " in total. Paste another code to add more, or tap Shuffle & book.");
+    if (!apRI.running) apRISetStatus((addedMsg ? addedMsg + " " : "") + n + " game" + (n === 1 ? "" : "s") + " in total." + (failed.length ? " Could not read " + failed.join(", ") + " \u2014 kept loaded; retry or remove with \u2715." : "") + " Paste another code to add more, or tap Shuffle & book.");
     return st;
   }
   async function revAddCodes(codes) {
@@ -46486,10 +46474,10 @@ function apRICollectCandidate(market, line, league, eventMarketInputs) {
       revShow("");
       apRISetStatus("Reading " + codes.length + " code" + (codes.length === 1 ? "" : "s") + "…");
       var got = await revFetchCodes(codes);
-      var failedNow = {}; got.forEach(function (g) { if (g.error) failedNow[g.code] = 1; });
-      if (Object.keys(failedNow).length) { revLoaded = revLoaded.filter(function (c) { return !failedNow[c]; }); revLoadedSave(); }
+      var failedNow = got.filter(function (g) { return g.error; }).map(function (g) { return g.code; });
       var st = revCollect(got), okCodes = st.okCodes, order = st.order, pool = st.pool;
       notes = st.notes; revCounts = st.counts; revLastSt = st; revRenderLoaded();
+      if (failedNow.length) notes.push("Could not read " + failedNow.join(", ") + " \u2014 kept loaded; retry or remove with \u2715.");
       var noteHtml = notes.length ? revNote(notes.map(apRIEscape).join("<br>"), "#e8d5a4") : "";
       if (!okCodes) { revRenderTotal(null); apRISetStatus("None of the codes could be read.", true); revShow(noteHtml); return; }
       revRenderTotal(st);
