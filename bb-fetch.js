@@ -3785,11 +3785,12 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey, runValid) {
     selected = selected5.slice(0,5);
     const scored = selected.map(g => g.myFT), allowed = selected.map(g => g.oppFT), dates = selected.map(g => g.date);
     const scored5 = selected5.map(g => g.myFT), allowed5 = selected5.map(g => g.oppFT), dates5 = selected5.map(g => g.date);
-    const canonical5 = selected5.map(g => ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId,
+    const _ncaaRegVerified = g => bbNCAAOvertimeStatus(g.raw, null, leagueKey) === false;
+    const canonical5 = selected5.map(g => { const _rv = _ncaaRegVerified(g); return ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId,
       competitionName:g.competitionName, teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api",
-      myFT:g.myFT, oppFT:g.oppFT, regulationScore:g.myFT, opponentRegulationScore:g.oppFT, regulationScoreVerified:true, paceAudit:g.paceAudit || null,
+      myFT:g.myFT, oppFT:g.oppFT, regulationScore:_rv ? g.myFT : null, opponentRegulationScore:_rv ? g.oppFT : null, regulationScoreVerified:_rv, paceAudit:g.paceAudit || null,
       h1:Number.isInteger(g.h1) && Number.isInteger(g.oh1) ? g.h1 : null, oh1:Number.isInteger(g.h1) && Number.isInteger(g.oh1) ? g.oh1 : null,
-      h2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.h2 : null, oh2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.oh2 : null }));
+      h2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.h2 : null, oh2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.oh2 : null }); });
     const periodRows = (kind) => selected5.filter(g => Number.isInteger(g[kind]) && Number.isInteger(g["o" + kind]) && g[kind] >= 0 && g["o" + kind] >= 0)
       .map(g => ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId, competitionName:g.competitionName,
         teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api", seasonYear:g.seasonYear || null,
@@ -3809,12 +3810,12 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey, runValid) {
       .map(g => ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId, competitionName:g.competitionName,
         teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api", seasonYear:g.seasonYear || null,
         myFT:g.myFT, oppFT:g.oppFT, h2:g.h2, oh2:g.oh2, h2Source:g.h2Source || "ncaa-provider-half-2" }));
-    const canonical = selected.map(g => ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId,
+    const canonical = selected.map(g => { const _rv = _ncaaRegVerified(g); return ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId,
       competitionName:g.competitionName, teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api",
-      myFT:g.myFT, oppFT:g.oppFT, regulationScore:g.myFT, opponentRegulationScore:g.oppFT, regulationScoreVerified:true,
+      myFT:g.myFT, oppFT:g.oppFT, regulationScore:_rv ? g.myFT : null, opponentRegulationScore:_rv ? g.oppFT : null, regulationScoreVerified:_rv,
       paceAudit:g.paceAudit || null,
       h1:Number.isInteger(g.h1) && Number.isInteger(g.oh1) ? g.h1 : null, oh1:Number.isInteger(g.h1) && Number.isInteger(g.oh1) ? g.oh1 : null,
-      h2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.h2 : null, oh2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.oh2 : null }));
+      h2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.h2 : null, oh2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.oh2 : null }); });
     const h1Rows = selected5.filter(g => Number.isInteger(g.h1) && Number.isInteger(g.oh1));
     const h2Rows = selected5.filter(g => Number.isInteger(g.h2) && Number.isInteger(g.oh2));
     const h1Scored = h1Rows.map(g => g.h1), h1Allowed = h1Rows.map(g => g.oh1);

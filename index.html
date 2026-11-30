@@ -1840,7 +1840,6 @@ function bb710MarginSeries(p) {
         const r=idx.games[k];if(!r||r.fr||(r.hKey!==teamId&&r.aKey!==teamId)||!(Number(r.t)>0)||!bbEventStrictlyBeforeCutoff(Number(r.t),cut))return;
         const fid=String(r.fixtureId||"").trim();if(!fid||seen.has(fid)||!bbStrictFinite(r.hr)||!bbStrictFinite(r.ar))return;
         seen.add(fid);const home=r.hKey===teamId;let own=home?Number(r.hr):Number(r.ar),opp=home?Number(r.ar):Number(r.hr);
-        if(r.ot===true&&bbStrictFinite(r.fh)&&bbStrictFinite(r.fa)&&Number(r.fh)>=Number(r.hr)&&Number(r.fa)>=Number(r.ar)){own=home?Number(r.fh):Number(r.fa);opp=home?Number(r.fa):Number(r.fh);}
         rows.push({fixtureId:fid,timestamp:bbParseEventTimeMs(r.t),margin:own-opp,sameComp:bbQxSameComp(r,cur)});
       });
       rows.sort(function(a,b){return b.timestamp-a.timestamp;});
@@ -1877,9 +1876,9 @@ function bb710H2HMargins() {
     for (var i = 0; i < latest.length && out.length < BB_H2H_WINDOW; i++) {
       var e = latest[i].row;
       var full = bbStrictFinite(e.aFull) && bbStrictFinite(e.bFull) && Number(e.aFull) >= 0 && Number(e.bFull) >= 0;
-      if ((e.ot === true || e.overtime === true) && !full) continue;
-      var a = full ? Number(e.aFull) : (bbStrictFinite(e.aFT) ? Number(e.aFT) : NaN);
-      var b = full ? Number(e.bFull) : (bbStrictFinite(e.bFT) ? Number(e.bFT) : NaN);
+      var _noOT = e.ot !== true && e.overtime !== true;
+      var a = bbStrictFinite(e.aFT) ? Number(e.aFT) : (_noOT && full ? Number(e.aFull) : NaN);
+      var b = bbStrictFinite(e.bFT) ? Number(e.bFT) : (_noOT && full ? Number(e.bFull) : NaN);
       if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
       out.push({ ts: latest[i].ts, m: a - b });
     }
@@ -2027,10 +2026,9 @@ function bbH2HFinalRequired(validMeetingCount) {
 function bbH2HFinalFin(x) { return bbStrictFinite(x) && Number(x) >= 0; }
 function bbH2HFinalQ4(arr) { return Array.isArray(arr) && arr.length >= 4 && arr.slice(0, 4).every(bbH2HFinalFin); }
 function bbH2HFinalFT(e) {
-  var fa = bbH2HFinalFin(e.aFull), fb = bbH2HFinalFin(e.bFull);
-  if (fa && fb) return { a: Number(e.aFull), b: Number(e.bFull) };
-  if (e.ot === true || e.overtime === true) return null;
   if (bbH2HFinalFin(e.aFT) && bbH2HFinalFin(e.bFT)) return { a: Number(e.aFT), b: Number(e.bFT) };
+  if (e.ot === true || e.overtime === true) return null;
+  if (bbH2HFinalFin(e.aFull) && bbH2HFinalFin(e.bFull)) return { a: Number(e.aFull), b: Number(e.bFull) };
   return null;
 }
 function bbH2HFinalRowValue(e, mk) {
