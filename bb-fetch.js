@@ -1579,7 +1579,7 @@ async function bbPrimeFromWorker(espnBase, league, teamAId, teamBId) {
         if (!bad) {
           let lookback = 4;
           try { const lb = getParam("h2hLookbackSeasons", lk, "ft"); if (lb != null && isFinite(lb)) lookback = Number(lb); } catch (_e2) {}
-          const lowS = Math.min(season - lookback, first);
+          const lowS = Math.max(season - lookback, first);
           const hmap = {};
           let placed = 0;
           [String(teamAId), String(teamBId)].forEach(function (tid, ti) {
@@ -2602,7 +2602,7 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
     typeof BB_GAME_HISTORY_MIN_TS === "number"
       ? BB_GAME_HISTORY_MIN_TS
       : new Date(2022, 0, 1).getTime();
-  const minSeason = Math.min(currentSeason - lookbackYears, 2022);
+  const minSeason = Math.max(currentSeason - lookbackYears, 2022);
   const minDateTs = HARD_MIN_TS;
   const scheduleJobs = [];
   const scheduleJobTypes = [];

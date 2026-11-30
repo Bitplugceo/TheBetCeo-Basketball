@@ -37327,6 +37327,8 @@ function getMassacreH2HSeries(marketKey, fixtureMeta, parsed, contextData = null
         Number.isFinite(_scoreAForH2) && Number.isFinite(_scoreBForH2) &&
         Math.abs(_qaForH2.reduce(function (a, b) { return a + b; }, 0) - _scoreAForH2) < 0.5 && Math.abs(_qbForH2.reduce(function (a, b) { return a + b; }, 0) - _scoreBForH2) < 0.5) {
       _h2AForH2 = _qaForH2[2] + _qaForH2[3]; _h2BForH2 = _qbForH2[2] + _qbForH2[3];
+    } else if (_regPeriodsH2H === 2 && bbStrictFinite(g.h2A) && bbStrictFinite(g.h2B) && Number(g.h2A) >= 0 && Number(g.h2B) >= 0 && Number.isSafeInteger(Number(g.h2A)) && Number.isSafeInteger(Number(g.h2B))) {
+      _h2AForH2 = Number(g.h2A); _h2BForH2 = Number(g.h2B);
     }
     const valueA = marketKey === "ft"
       ? (isTeamA ? g.scoreA : g.scoreB)
