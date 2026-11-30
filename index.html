@@ -10389,23 +10389,6 @@ window.MARKET_SEMANTICS = MARKET_SEMANTICS;
 const STANDALONE_BUILD_MARKER = "bb_engine_standalone_build";
 const WORKER_URL = "https://thebetceo-engine.ridwantunde636.workers.dev/";
 const SOFA_API_BASE = "https://www.sofascore.com/api/v1";
-const CLIENT_RATE_GATE_TOKEN = (function () {
-  const a = [
-    "be59",
-    "7e9a",
-    "06e1",
-    "0b53",
-    "c5c6",
-    "910a",
-    "656c",
-    "3287",
-    "7db6",
-    "88bb",
-    "1345",
-    "75ef"];
-  return a.join("");
-})();
-const WORKER_SHARED_SECRET = CLIENT_RATE_GATE_TOKEN;
 const SS_BASKETBALL_SPORT_IDS = new Set([2, 128, 129, 155, 156, 157, 158]);
 function ssIsBasketballEvent(ev) {
   const sportSlug = String(
@@ -24256,7 +24239,16 @@ function bbH2HEvidence(mk, parsed, line, side, seriesOverride) {
 }
 function bbSampleStats(arr) {
   const values=Array.isArray(arr)?arr.filter(bbStrictFinite).map(Number).slice(0,5):[];
-  return {n:values.length,mean:values.length?values.reduce((a,b)=>a+b,0)/values.length:NaN,values:values};
+  const n=values.length;
+  const mean=n?values.reduce((a,b)=>a+b,0)/n:NaN;
+  const sorted=values.slice().sort((a,b)=>a-b);
+  const share=(fn)=>{if(typeof fn!=="function"||!n)return NaN;let s=0;for(let i=0;i<n;i++){let r=0;try{r=Number(fn(values[i]))||0;}catch(_e){r=0;}s+=r;}return s/n;};
+  return {n:n,mean:mean,values:values,
+    min:n?sorted[0]:NaN,
+    max:n?sorted[n-1]:NaN,
+    med:n?(n%2?sorted[(n-1)/2]:(sorted[n/2-1]+sorted[n/2])/2):NaN,
+    sd:n>1?Math.sqrt(values.reduce((a,b)=>a+(b-mean)*(b-mean),0)/(n-1)):NaN,
+    share:share};
 }
 function filterSeriesForCurrentCompetition(series, contextRoot = null) {
   if (!Array.isArray(series)) return [];
@@ -29081,12 +29073,12 @@ function renderTrackerAnalytics() {
                       <td style="font-weight:bold; white-space: nowrap;">${safeText(p.predictionText)}</td>
                       <td onclick="settleTrackedPickManualFull(decodeURIComponent('${_geSig}'))" style="font-weight:900; text-transform:uppercase; cursor:pointer; ${statusClass}" title="Click to edit or revert mistake">
                         ${safeText(engineStatus)}
-                        ${p.actualScore ? `<br><span style="font-size:9px; color:var(--muted);">Score: ${p.actualScore}</span>` : ""}
+                        ${p.actualScore ? `<br><span style="font-size:9px; color:var(--muted);">Score: ${safeText(String(p.actualScore))}</span>` : ""}
                       </td>
                                     <td style="font-size: 9px; color: var(--muted); line-height: 1.4;">
-                        <strong>Edge:</strong> <span style="color:var(--text)">${edge}</span> | <strong>Grade:</strong> <span style="color:var(--text)">${p.confidenceGrade}</span><br>
+                        <strong>Edge:</strong> <span style="color:var(--text)">${edge}</span> | <strong>Grade:</strong> <span style="color:var(--text)">${safeText(String(p.confidenceGrade))}</span><br>
                         <strong>Net:</strong> A:${nA} B:${nB}<br>
-                        <strong>Data:</strong> ${p.sampleTier ? String(p.sampleTier).toUpperCase() : "—"}
+                        <strong>Data:</strong> ${p.sampleTier ? safeText(String(p.sampleTier).toUpperCase()) : "—"}
                        </td>
                     </tr>
                   `;
@@ -30853,10 +30845,16 @@ function _settleTrackedPickFromCompetitionCore(pick, competition, allowPartialSe
     const _wOver = /\bOVER\b/.test(_wt), _wUnder = /\bUNDER\b/.test(_wt);
     if (_wA === _wB || _wOver === _wUnder) return "pending";
     const _wTotal = sHome + sAway;
-    if (Math.abs(_wTotal - marketLine) < 1e-9) { pick.actualScore = "Push (" + sHome + "-" + sAway + ")"; pick.engineResultStatus = "push"; return "push"; }
     const _wTeamAMargin = isTeamAHome ? sHome - sAway : sAway - sHome;
-    const _wAWins = _wTeamAMargin > 0, _wWentOver = _wTotal > marketLine;
-    const _wWin = (_wAWins === _wA) && (_wTeamAMargin !== 0) && (_wWentOver === _wOver);
+    const _wWinnerWin = _wTeamAMargin !== 0 && ((_wTeamAMargin > 0) === _wA);
+    const _wWentOver = _wTotal > marketLine;
+    if (Math.abs(_wTotal - marketLine) < 1e-9) {
+      if (_wWinnerWin) { pick.actualScore = "Push (" + sHome + "-" + sAway + ")"; pick.engineResultStatus = "push"; return "push"; }
+      pick.actualScore = sHome + "-" + sAway + " (total " + _wTotal + ", line " + marketLine + ", winner leg lost on total push)";
+      pick.engineResultStatus = "loss";
+      return "loss";
+    }
+    const _wWin = _wWinnerWin && (_wWentOver === _wOver);
     pick.actualScore = sHome + "-" + sAway + " (total " + _wTotal + ", line " + marketLine + ")";
     pick.engineResultStatus = _wWin ? "win" : "loss";
     return _wWin ? "win" : "loss";
@@ -39725,10 +39723,10 @@ engineDebug("projection pass 1", {
     const _p10OTTeamA=_p10OTFormatKnown&&typeof bbOtAllowance==="function"?Number(bbOtAllowance(league,"team_a",_p10OTMargin))||0:0;
     const _p10OTTeamB=_p10OTFormatKnown&&typeof bbOtAllowance==="function"?Number(bbOtAllowance(league,"team_b",_p10OTMargin))||0:0;
     const _p10Push=(mk,proj,line,isMargin)=>{
-      if(!marketAllowedForLeague(mk)||!bbStrictFinite(proj)||Number(proj)<0)return null;
+      if(!marketAllowedForLeague(mk)||!bbStrictFinite(proj)||(!isMargin&&Number(proj)<0))return null;
       const o={marketKey:mk,league,modelVersion:_p10BaseVersion,configFingerprint:(typeof getLiveConfigFingerprint==="function"?String(getLiveConfigFingerprint(league,mk)||""):""),proj:Number(proj),projection:Number(proj),bbP10RawProjection:Number(proj),pick:"NO PLAY"};
       if(isMargin)o.marginProjection=Number(proj);
-      if(bbStrictFinite(line)){o.line=Number(line);o.edge=Number(proj)-Number(line);}
+      if(bbStrictFinite(line)){o.line=Number(line);o.edge=Number(proj)+(isMargin?Number(line):-Number(line));}
       _p10CandidateByKey[mk]=o;_p10PreSimCandidates.push(o);return o;
     };
     if(_p10OTFormatKnown){
@@ -39743,7 +39741,7 @@ engineDebug("projection pass 1", {
     ["q1","q2","q3","q4","hq","lq"].forEach(_mk=>_p10Push(_mk,qxRes&&qxRes[_mk]&&bbStrictFinite(qxRes[_mk].mean)?Number(qxRes[_mk].mean):NaN,finalLines[_mk+"Line"],false));
     _p10Push("q1_team_a",q1TeamAQ&&q1TeamAQ.model&&q1TeamAQ.model.p1OpponentAdjustedProjectionUsed===true?q1TeamAQ.proj:NaN,finalLines.q1aLine,false);
     _p10Push("q1_team_b",q1TeamBQ&&q1TeamBQ.model&&q1TeamBQ.model.p1OpponentAdjustedProjectionUsed===true?q1TeamBQ.proj:NaN,finalLines.q1bLine,false);
-    const _p10MarginBase=(typeof computeMarginProjection==="function"?Number(computeMarginProjection(ftCalc.projAFT,ftCalc.projBFT)):Number(ftCalc.projAFT)-Number(ftCalc.projBFT))+(_p10OTTeamA-_p10OTTeamB);
+    const _p10MarginBase=(Number(ftCalc.projAFT)-Number(ftCalc.projBFT))+(_p10OTTeamA-_p10OTTeamB);
     if(_p10OTFormatKnown){_p10Push("winner",_p10MarginBase,NaN,true);_p10Push("handicap",_p10MarginBase,_simHandicapLine,true);}
     const _p10PreSimMeta=fixtureMeta||((AppState.context&&AppState.context.data&&AppState.context.data.fixtureMeta)||{});
     window.__bbP10PreSimulationApplied=Object.create(null);
@@ -39823,7 +39821,7 @@ engineDebug("projection pass 1", {
       q1TeamAProjection: q1TeamAQ.model && q1TeamAQ.model.p1OpponentAdjustedProjectionUsed === true ? q1TeamAQ.proj : NaN,
       q1TeamBProjection: q1TeamBQ.model && q1TeamBQ.model.p1OpponentAdjustedProjectionUsed === true ? q1TeamBQ.proj : NaN,
       advancedStatsUsed: ftCalc.advancedStatsUsed === true,
-      marginMean: (typeof computeMarginProjection === "function" ? computeMarginProjection(ftCalc.projAFT, ftCalc.projBFT) : NaN) + _p10MarginApplied,
+      marginMean: (Number(ftCalc.projAFT) - Number(ftCalc.projBFT)) + _p10MarginApplied,
       overtimeTeamAAllowance:_p10OTTeamA,overtimeTeamBAllowance:_p10OTTeamB,
       quarterTeamCorrectionDeltas: _p10QuarterTeamCorrections,
       marketBiasCorrections: { hq:_p10Delta("hq"), lq:_p10Delta("lq") },
@@ -48256,8 +48254,9 @@ function bbQxFillQuarterInputs() {
    function bbALScoreWinnerTotal(frozen, line, total, teamAMargin) {
     const legs = bbALWouLegs(frozen);
     if (!legs || line == null || !Number.isFinite(total) || !Number.isFinite(teamAMargin)) return null;
-    if (Math.abs(total - line) < 1e-9) return "PUSH";
-    const won = teamAMargin !== 0 && ((teamAMargin > 0) === legs.teamA) && ((total > line) === legs.over);
+    const winnerWin = teamAMargin !== 0 && ((teamAMargin > 0) === legs.teamA);
+    if (Math.abs(total - line) < 1e-9) return winnerWin ? "PUSH" : "LOSS";
+    const won = winnerWin && ((total > line) === legs.over);
     return won ? "WIN" : "LOSS";
   }
   function bbALScoreResult(m, actualValue) {
@@ -49782,7 +49781,7 @@ function bbQxFillQuarterInputs() {
   function bbCloudStamp() { bbCloud.seq = Math.max(Date.now(), (bbCloud.seq || 0) + 1); return bbCloud.seq; }
   function bbCloudMark(batch) { if (!CLD.url) return; bbCloudDirty()[bbCloudWeek(batch)] = bbCloudStamp(); bbCloudDirtySave(); }
   async function bbCloudReq(method, path, body, ctype) {
-    const r = await fetch(CLD.url + path, { method, headers: Object.assign({ Authorization: "Bearer " + CLD.tok }, ctype ? { "Content-Type": ctype } : {}), body, cache: "no-store" });
+    const r = await fetch(CLD.url + path, { method, headers: Object.assign({}, (typeof CLD.tok === "string" && CLD.tok) ? { Authorization: "Bearer " + CLD.tok } : {}, ctype ? { "Content-Type": ctype } : {}), body, cache: "no-store" });
     if (r.status === 404 && method === "GET") return null;
     if (!r.ok) throw new Error(method + " " + path + " failed (" + r.status + ")");
     return r;
@@ -49889,7 +49888,7 @@ function bbQxFillQuarterInputs() {
     const ctrl = new AbortController();
     const tm = setTimeout(() => ctrl.abort(), 20000);
     try {
-      return await fetch(WORKER_BASE_URL + path, { method: method, headers: Object.assign({ Authorization: "Bearer " + CLD.tok }, extra || {}), body: body, signal: ctrl.signal, cache: "no-store" });
+      return await fetch(WORKER_BASE_URL + path, { method: method, headers: Object.assign({}, (typeof CLD.tok === "string" && CLD.tok) ? { Authorization: "Bearer " + CLD.tok } : {}, extra || {}), body: body, signal: ctrl.signal, cache: "no-store" });
     } finally { clearTimeout(tm); }
   }
   function bbRLApply(st) {
@@ -53692,8 +53691,8 @@ function bbMmComponent(edge, side, league, mk, line) {
 function bbMmMargin(ctx) {
   var fc = ctx.ftCalc;
   if (fc.ftSampleTier === "insufficient") return { err: "Insufficient FT sample for a margin projection." };
-  var m = computeMarginProjection(fc.projAFT, fc.projBFT);
-  return Number.isFinite(m) ? { margin: m } : { err: "Margin projection unavailable (home/away side unknown or projection missing)." };
+  var m = Number(fc.projAFT) - Number(fc.projBFT);
+  return Number.isFinite(m) ? { margin: m } : { err: "Margin projection unavailable (team projections missing)." };
 }
 function bbMmHandicapPick(ctx) {
   var league = ctx.league, p = bbMmBase("FT Handicap", "handicap", league, ctx);
@@ -53729,7 +53728,7 @@ function bbMmWouPick(ctx) {
   p.line = L; p.proj = fc.ftProj; p.edge = tEdge; p.winnerMargin = mg.margin; p.volLimit = getMarketVolLimit(league, "ft");
   if (bbUnsupportedSplitSettlementLine(L)) return bbMmFinish(bbMmNoPlay(p, "Quarter-point total lines need split-stake settlement, which is not implemented."));
   if (!Number.isFinite(tEdge)) return bbMmFinish(bbMmNoPlay(p, "FT total projection unavailable."));
-  var wDec = getMarginPick(mg.margin, league, "handicap");
+  var wDec = getMarginPick(mg.margin, league, "winner");
   var tPick = "NO PLAY", tWhy = "";
   var elig = getLeagueMarketEligibility(league, "ft");
   if (fc.volatilityBlock) tWhy = "FT volatility block";
@@ -53746,7 +53745,7 @@ function bbMmWouPick(ctx) {
   var cw = bbMmComponent(mg.margin, side, league, "winner", null), ct = bbMmComponent(tEdge, dir, league, "ft", L);
   if (!cw || !ct) return bbMmFinish(bbMmNoPlay(p, "Probability model unavailable for one leg."));
   var joint = cw.win * (ct.push < 1 ? ct.win / (1 - ct.push) : 0);
-  p.pick = (side === "home" ? "TEAM A" : "TEAM B") + " & " + dir.toUpperCase(); p.side = side; p.wouDir = dir;
+  p.pick = (side === "home" ? "TEAM A" : "TEAM B") + " & " + dir.toUpperCase(); p.side = side; p.wouDir = dir; p.winnerMargin = mg.margin;
   p.winProbability = joint; p.pushProbability = 0; p.lossProbability = 1 - joint; p.probabilitySource = "winner leg x total leg (independent)"; p.probabilityFittedN = Math.min(cw.fittedN || 0, ct.fittedN || 0);
   var gr = Math.min(bbMmGradeRank(cw.grade), bbMmGradeRank(ct.grade));
   bbSetFinalConfidenceGrade(p, gr === 3 ? "A" : gr === 2 ? "B" : gr === 1 ? "C" : null);
