@@ -37323,10 +37323,12 @@ function getMassacreH2HSeries(marketKey, fixtureMeta, parsed, contextData = null
     const _h2hOrient = bbH2HCleanId(g.teamAId || g.homeId) === bbH2HCleanId(_h2hTargetPair.teamAId) ? "A" : "B";  
     const isTeamA = _h2hOrient === "A";
     const _regPeriodsH2H = getLeagueRegulationPeriods(_h2hRoot.league || _h2hRoot.leagueKey || fixtureMeta?.league || "");
-    const _scoreAForH2 = Number(g.scoreA), _scoreBForH2 = Number(g.scoreB);
-    const _h1AForH2 = Number(g.h1A), _h1BForH2 = Number(g.h1B);
-    const _qaForH2 = Array.isArray(g.qA) ? g.qA.slice(0, 4).map(Number) : [];
-    const _qbForH2 = Array.isArray(g.qB) ? g.qB.slice(0, 4).map(Number) : [];
+    const _h2RawOk = (v) => v != null && typeof v !== "boolean" && String(v).trim() !== "" && Number.isFinite(Number(v)) && Number(v) >= 0;
+    const _h2QNum = (v) => (v != null && typeof v !== "boolean" && String(v).trim() !== "" && Number.isFinite(Number(v))) ? Number(v) : NaN;
+    const _qaForH2 = Array.isArray(g.qA) ? g.qA.slice(0, 4).map(_h2QNum) : [];
+    const _qbForH2 = Array.isArray(g.qB) ? g.qB.slice(0, 4).map(_h2QNum) : [];
+    const _scoreAForH2 = _h2RawOk(g.scoreA) ? Number(g.scoreA) : NaN, _scoreBForH2 = _h2RawOk(g.scoreB) ? Number(g.scoreB) : NaN;
+    const _h1AForH2 = _h2RawOk(g.h1A) ? Number(g.h1A) : NaN, _h1BForH2 = _h2RawOk(g.h1B) ? Number(g.h1B) : NaN;
     var _h2AForH2 = NaN, _h2BForH2 = NaN;
     if (_regPeriodsH2H === 4 && _qaForH2.length === 4 && _qbForH2.length === 4 &&
         _qaForH2.every(function (v) { return Number.isFinite(v) && v >= 0; }) && _qbForH2.every(function (v) { return Number.isFinite(v) && v >= 0; }) &&
@@ -37350,8 +37352,10 @@ function getMassacreH2HSeries(marketKey, fixtureMeta, parsed, contextData = null
           : NaN;
     const vA = Number(valueA);
     const vB = Number(valueB);
-    const _okA = bbStrictFinite(vA) && vA >= 0;
-    const _okB = bbStrictFinite(vB) && vB >= 0;
+    const _rawA = marketKey === "ft" ? (isTeamA ? g.scoreA : g.scoreB) : marketKey === "h1" ? (isTeamA ? g.h1A : g.h1B) : _h2AForH2;
+    const _rawB = marketKey === "ft" ? (isTeamA ? g.scoreB : g.scoreA) : marketKey === "h1" ? (isTeamA ? g.h1B : g.h1A) : _h2BForH2;
+    const _okA = _h2RawOk(_rawA) && bbStrictFinite(vA) && vA >= 0;
+    const _okB = _h2RawOk(_rawB) && bbStrictFinite(vB) && vB >= 0;
     if (_okA && _okB) {
       rawA.push(vA);
       rawB.push(vB);

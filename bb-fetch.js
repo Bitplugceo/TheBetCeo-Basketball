@@ -3147,7 +3147,8 @@ function bbNCAAOvertimeStatus(game, boxscore, leagueKey) {
 function bbNCAADeriveVerifiedSecondHalf(game, boxscore, leagueKey, finalMine, finalOpp, firstMine, firstOpp, overtimeEvidence = null) {
   const overtime = typeof overtimeEvidence === "boolean" ? overtimeEvidence : bbNCAAOvertimeStatus(game, boxscore, leagueKey);
   if (overtime !== false) return { h2m: null, h2o: null, overtime, source: "not-derived-overtime-not-ruled-out" };
-  const values = [finalMine, finalOpp, firstMine, firstOpp].map(Number);
+  const _toNum = (v) => (v == null || typeof v === "boolean" || String(v).trim() === "") ? NaN : Number(v);
+  const values = [finalMine, finalOpp, firstMine, firstOpp].map(_toNum);
   if (!values.every(Number.isSafeInteger) || values.some(v => v < 0 || v > 250)) {
     return { h2m: null, h2o: null, overtime, source: "not-derived-invalid-score-inputs" };
   }
@@ -3413,11 +3414,11 @@ function bbNCAAMatchDivision(teamName, bundle, asOfMs) {
         appearances.get(n).add(event);
       }));
     });
-    let best = { score: 0, name: "", games: 0 };
-    appearances.forEach((events, n) => {
-      const score = bbNCAATokenScore(teamName, n);
-      if (score > best.score || (score === best.score && events.size > best.games)) best = { score, name: n, games: events.size };
-    });
+    const scored = [];
+    appearances.forEach((events, n) => scored.push({ score: bbNCAATokenScore(teamName, n), name: n, games: events.size }));
+    const exactHits = scored.filter(s => s.score === 100).sort((a, b) => b.games - a.games);
+    const fuzzyHits = scored.filter(s => s.score >= 70 && s.score < 100).sort((a, b) => (b.score - a.score) || (b.games - a.games));
+    const best = exactHits.length ? exactHits[0] : (fuzzyHits.length === 1 ? fuzzyHits[0] : { score: 0, name: "", games: 0 });
     if (best.score >= 70 && best.games >= 5) hits.push({ division: div, score: best.score, canonicalName: best.name, appearances: best.games });
   });
   if (!hits.length) throw new Error('Could not verify the NCAA division for "' + teamName + '" from completed D1/D2/D3 schedules. The engine will not guess or cross divisions.');
@@ -3595,7 +3596,12 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey) {
     if (!side) throw new Error("NCAA synthetic team identity is not part of the active fixture.");
     const resolved = ctx[side], division = resolved.division, rows0 = ctx.bundle.byDivision[division] || [];
     const targetNames = new Set([bbNCAANormalizeName(teamName), resolved.canonicalName]);
-    const isTarget = t => bbNCAATeamNames(t).some(n => targetNames.has(n) || bbNCAATokenScore(resolved.canonicalName, n) >= 70 || bbNCAATokenScore(teamName, n) >= 70);
+    const _ncaaCandidateNames = [];
+    rows0.forEach(g => (Array.isArray(g.teams) ? g.teams : []).forEach(t => bbNCAATeamNames(t).forEach(n => { if (!_ncaaCandidateNames.includes(n)) _ncaaCandidateNames.push(n); })));
+    const _ncaaExactNames = _ncaaCandidateNames.filter(n => targetNames.has(n));
+    const _ncaaFuzzyNames = _ncaaCandidateNames.filter(n => !targetNames.has(n) && (bbNCAATokenScore(resolved.canonicalName, n) >= 70 || bbNCAATokenScore(teamName, n) >= 70));
+    const _ncaaFuzzyAllowed = _ncaaExactNames.length === 0 && _ncaaFuzzyNames.length === 1;
+    const isTarget = t => bbNCAATeamNames(t).some(n => targetNames.has(n) || (_ncaaFuzzyAllowed && n === _ncaaFuzzyNames[0]));
     const asOf=bbStrictFinite(ctx.asOf)?Number(ctx.asOf):NaN;
     if(!Number.isFinite(asOf))throw new Error("NCAA history refused: verified prediction cutoff missing.");
     const seen=new Map(), conflictingEventIds=new Set(), games=[];
@@ -4011,15 +4017,17 @@ function euroleagueQuartersToLinescores(side) {
 }
 function incrowdGameToEspnCompetition(g) {
   if (!g) return null;
-  const played = euroleagueGameIsPlayed(g);
-  const live = !played && euroleagueGameIsLive(g);
-  const clock = euroleagueDisplayClock(g);
   const home = g.home || g.local || {};
   const away = g.away || g.road || {};
+  const _hsRaw = home.score != null ? home.score : home.standingsScore;
+  const _asRaw = away.score != null ? away.score : away.standingsScore;
+  const _hsN = (_hsRaw == null || typeof _hsRaw === "boolean" || String(_hsRaw).trim() === "" || !Number.isFinite(Number(_hsRaw)) || Number(_hsRaw) < 0) ? NaN : Number(_hsRaw);
+  const _asN = (_asRaw == null || typeof _asRaw === "boolean" || String(_asRaw).trim() === "" || !Number.isFinite(Number(_asRaw)) || Number(_asRaw) < 0) ? NaN : Number(_asRaw);
+  const played = euroleagueGameIsPlayed(g) && Number.isFinite(_hsN) && Number.isFinite(_asN);
+  const live = !played && euroleagueGameIsLive(g);
+  const clock = euroleagueDisplayClock(g);
   const homeClub = home.club || home;
   const awayClub = away.club || away;
-  const homeScore = home.score != null ? home.score : home.standingsScore;
-  const awayScore = away.score != null ? away.score : away.standingsScore;
   const homeLs = euroleagueQuartersToLinescores(home);
   const awayLs = euroleagueQuartersToLinescores(away);
   return {
@@ -4037,7 +4045,7 @@ function incrowdGameToEspnCompetition(g) {
       {
         homeAway: "home",
         id: String(homeClub.code || home.code || home.id || ""),
-        score: homeScore != null ? String(homeScore) : "0",
+        score: Number.isFinite(_hsN) ? String(_hsN) : "",
         team: {
           id: String(homeClub.code || home.code || ""),
           displayName: homeClub.name || home.name || "Home",
@@ -4046,7 +4054,7 @@ function incrowdGameToEspnCompetition(g) {
       {
         homeAway: "away",
         id: String(awayClub.code || away.code || away.id || ""),
-        score: awayScore != null ? String(awayScore) : "0",
+        score: Number.isFinite(_asN) ? String(_asN) : "",
         team: {
           id: String(awayClub.code || away.code || ""),
           displayName: awayClub.name || away.name || "Away",
@@ -5690,17 +5698,18 @@ function kblApplyDetailScoreStatus(norm, detail) {
 }
 function kblGameToEspnCompetition(g) {
   if (!g) return null;
-  const played = kblGameIsPlayed(g) || String(g.status || "").toLowerCase() === "result";
+  const home = g.home || {};
+  const away = g.away || {};
+  const _hsRaw = home.score, _asRaw = away.score;
+  const _hsN = (_hsRaw == null || typeof _hsRaw === "boolean" || String(_hsRaw).trim() === "" || !Number.isFinite(Number(_hsRaw)) || Number(_hsRaw) < 0) ? NaN : Number(_hsRaw);
+  const _asN = (_asRaw == null || typeof _asRaw === "boolean" || String(_asRaw).trim() === "" || !Number.isFinite(Number(_asRaw)) || Number(_asRaw) < 0) ? NaN : Number(_asRaw);
+  const played = (kblGameIsPlayed(g) || String(g.status || "").toLowerCase() === "result") && Number.isFinite(_hsN) && Number.isFinite(_asN);
   const live = !played && (kblGameIsLive(g) || String(g.status || "").toLowerCase() === "playing");
   const _lc = live && g.liveClock ? g.liveClock : null;
   const _lcText = _lc ? Math.max(0, Math.floor(_lc.m)) + ":" + String(Math.max(0, Math.floor(_lc.s))).padStart(2, "0") : "";
   const clock = _lcText;
   const half = false;
   const period = 0;
-  const home = g.home || {};
-  const away = g.away || {};
-  const homeScore = home.score;
-  const awayScore = away.score;
   const homeLs = euroleagueQuartersToLinescores(home);
   const awayLs = euroleagueQuartersToLinescores(away);
   return {
@@ -5718,7 +5727,7 @@ function kblGameToEspnCompetition(g) {
       {
         homeAway: "home",
         id: String(home.code || ""),
-        score: homeScore != null ? String(homeScore) : "0",
+        score: Number.isFinite(_hsN) ? String(_hsN) : "",
         team: {
           id: String(home.code || ""),
           displayName: home.name || "Home",
@@ -5727,7 +5736,7 @@ function kblGameToEspnCompetition(g) {
       {
         homeAway: "away",
         id: String(away.code || ""),
-        score: awayScore != null ? String(awayScore) : "0",
+        score: Number.isFinite(_asN) ? String(_asN) : "",
         team: {
           id: String(away.code || ""),
           displayName: away.name || "Away",
