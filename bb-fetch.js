@@ -1725,7 +1725,16 @@ async function bbPackFetchPair(lk, a, b) {
     return bbPackGet(lk, a, b);
   } catch (_e) { return null; }
 }
-var __bbSlate = { lk: "", fx: [], sporty: [], timer: null, busy: false };
+var __bbSlate = { lk: "", fx: [], fxLeague: "", sporty: [], timer: null, busy: false };
+function bbSlateResetForLeague(lk) {
+  if (__bbSlate.lk === lk) return false;
+  __bbSlate.lk = lk;
+  __bbSlate.fx = [];
+  __bbSlate.fxLeague = "";
+  __bbSlate.sporty = [];
+  if (__bbSlate.timer) { try { clearInterval(__bbSlate.timer); } catch (_slClr) {} __bbSlate.timer = null; }
+  return true;
+}
 function bbSlateCollect(sel) {
   const out = [];
   try {
@@ -1775,9 +1784,10 @@ async function bbSlateFetch(lk, fx, single) {
 async function bbPreloadSlate(league, sel) {
   try {
     const lk = bbSlateEligible(league);
+    bbSlateResetForLeague(lk);
     if (!lk) return;
     const fx = bbSlateCollect(sel);
-    __bbSlate.lk = lk; __bbSlate.fx = fx;
+    __bbSlate.lk = lk; __bbSlate.fx = fx; __bbSlate.fxLeague = lk;
     if (!fx.length) return;
     const caps = await bbWorkerReady();
     if (!caps || !caps.packs) return;
@@ -1823,6 +1833,7 @@ function bbSlateSporty(league, sel) {
     const lk = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim();
     const ids = [];
     Array.prototype.forEach.call((sel && sel.options) || [], function (o) { if (o && o.value && o.dataset && o.dataset.sportyEventId) ids.push(String(o.dataset.sportyEventId)); });
+    bbSlateResetForLeague(lk);
     __bbSlate.lk = lk; __bbSlate.sporty = ids;
     if (!ids.length) return;
     bbSportyWarm(ids);
@@ -1838,7 +1849,7 @@ function bbSlateTimer() {
       if (document.hidden) return;
       if (typeof window.bbBgOk === "function" && !window.bbBgOk()) return;
       const caps = bbWorkerCaps();
-      if (caps && caps.packs && __bbSlate.fx.length) bbSlateFetch(__bbSlate.lk, __bbSlate.fx, false);
+      if (caps && caps.packs && __bbSlate.fx.length && __bbSlate.fxLeague === __bbSlate.lk) bbSlateFetch(__bbSlate.lk, __bbSlate.fx, false);
       if (__bbSlate.sporty.length) bbSportyWarm(__bbSlate.sporty);
     } catch (_e) {}
   }, 90000);
