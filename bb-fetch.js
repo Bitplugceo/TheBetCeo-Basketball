@@ -705,6 +705,14 @@ async function bbTk3PushDelta(state, isExit) {
         bbTk3Stable(state.lineMemory) !== bbTk3Stable(cache.lm || {})) {
       if (JSON.stringify(state.lineMemory).length < 40 * 1024) body.lineMemory = state.lineMemory;
     }
+    if (isExit) {
+      let _bodyLen = JSON.stringify(body).length;
+      if (_bodyLen > 60 * 1024 && body.lineMemory) { delete body.lineMemory; _bodyLen = JSON.stringify(body).length; }
+      while (_bodyLen > 60 * 1024 && body.picks.length > 0) {
+        body.picks.pop(); b.picks.pop();
+        _bodyLen = JSON.stringify(body).length;
+      }
+    }
     if (bi > 0) { const _rdGap = 1100 - (Date.now() - _rdLastPostAt); if (_rdGap > 0) await new Promise((r) => setTimeout(r, _rdGap)); }
     _rdLastPostAt = Date.now();
     g_bbTk3Stats.deltaPosts++;
