@@ -599,7 +599,7 @@ async function bbTk3FetchChunks(ids, manifest) {
     g_bbTk3Stats.chunkRequests++;
     const { res, data } = await fetchTrackerJson(BB_TK3_BASE + "/chunks?ids=" + encodeURIComponent(b.join(",")), { method: "GET", mode: "cors", credentials: "omit", cache: "no-store", headers: getTrackerHeaders(false) });
     if (!res.ok || !data || !data.chunks) throw new Error("chunk download failed (HTTP " + res.status + ")");
-    b.forEach((id) => { got[id] = Array.isArray(data.chunks[id]) ? data.chunks[id] : []; });
+    b.forEach((id) => { if (!Array.isArray(data.chunks[id])) throw new Error("tracker chunk missing from response: " + id); got[id] = data.chunks[id]; });
     g_bbTk3Stats.chunkIdsFetched += b.length;
   }
   return got;
@@ -3505,9 +3505,10 @@ async function bbNCAALoadBundle(sport, asOfMs, options = {}) {
     const why = errors.map(x => x.division + "/" + x.season + ": " + x.error).join("; ");
     throw new Error("NCAA schedule source returned no usable " + requestedDivisions.map(d => d.toUpperCase()).join("/") + " schedules. " + (why || "No schedule rows were returned."));
   }
+  const partial = errors.length > 0;
   const value = { sport, years:allYears, loadedYears:requestedYears, loadedDivisions:requestedDivisions,
-    byDivision, errors, requests, availableDivisions: requestedDivisions.filter(d => (byDivision[d] || []).length > 0), at: Date.now() };
-  BB_NCAA_CACHE[cacheKey] = { at: Date.now(), value };
+    byDivision, errors, requests, partial, availableDivisions: requestedDivisions.filter(d => (byDivision[d] || []).length > 0), at: Date.now() };
+  if (!partial) BB_NCAA_CACHE[cacheKey] = { at: Date.now(), value };
   return value;
 }
 function bbNCAAMatchDivision(teamName, bundle, asOfMs) {
@@ -3570,6 +3571,7 @@ function bbNCAAResolvePair(teamAName, teamBName, leagueKey) {
       bundle = { sport, years:allYears, byDivision:mergedByDivision,
         errors:(currentBundle.errors||[]).concat(historyBundle.errors||[]),
         requests:(currentBundle.requests||[]).concat(historyBundle.requests||[]),
+        partial:(currentBundle.partial===true)||(historyBundle.partial===true),
         availableDivisions:BB_NCAA_DIVISIONS.filter(div => mergedByDivision[div].length>0),
         loadingStrategy:"current-season-first_then-target-division-history", at:Date.now() };
     } catch (fastPathError) {
@@ -3590,6 +3592,7 @@ function bbNCAAResolvePair(teamAName, teamBName, leagueKey) {
       bundle = { sport, years:allYears, byDivision:mergedByDivision,
         errors:(currentBundle.errors||[]).concat(oldBundle.errors||[]),
         requests:(currentBundle.requests||[]).concat(oldBundle.requests||[]),
+        partial:(currentBundle.partial===true)||(oldBundle.partial===true),
         availableDivisions:BB_NCAA_DIVISIONS.filter(div => mergedByDivision[div].length>0),
         loadingStrategy:"all-division-history-fallback", fastPathReason:String(fastPathError && fastPathError.message || fastPathError), at:Date.now() };
       a = bbNCAAMatchDivision(teamAName, bundle, asOf);
@@ -3834,7 +3837,7 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey, runValid) {
       qScored:[[],[],[],[]], qAllowed:[[],[],[],[]], qGames:0,
       eventIds:selected.map(g=>g.eventId), overallGameRows:canonical,
       paceAuditRows:canonical.map(g=>g.paceAudit).filter(Boolean),
-      inputIntegrity:{ok:selected.length>=5 && exactAligned,overallAligned:exactAligned,h1Aligned:h1Scored.length===h1Allowed.length,
+      inputIntegrity:{ok:selected.length>=5 && exactAligned && ctx.bundle.partial !== true,overallAligned:exactAligned,schedulePartial:ctx.bundle.partial===true,h1Aligned:h1Scored.length===h1Allowed.length,
         h2Aligned:h2Scored.length===h2Allowed.length,quartersAligned:false,
         completeOverall:Math.min(5, selected.length), completeOverall5:selected5.length,
         overallGameRows:canonical, overallGameRows5:canonical5, h1GameRows, h1GameRows5, h2GameRows, h2GameRows5},
