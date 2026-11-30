@@ -1,5 +1,17 @@
-# Other-model findings verification (Index.cs, 64 issues)
-Source: origin/main:Index.cs (345,601 bytes). Other model's citation status: ALL line numbers systematically offset (~+190-340); cites [AUDIT-LOCKED #052] and BB-SECTION-0017-D/E markers that DO NOT EXIST in this bb-fetch.js (0 grep hits); cites filterEventsAsOf "in bb-fetch.js" (actually an index.html global consumed by bb-fetch.js via contract). All verdicts below use function-name location in the CURRENT files.
+# VERIFIED FINDINGS — replaces the raw rival-model report
+
+This file now contains the independent verification of every finding from the raw
+report that was here before (43 findings on bb-fetch.js + 64 on the engine = 107 total).
+
+What changed vs the raw report:
+- Every line number corrected (the raw report was systematically offset ~+190-340).
+- Every mechanism re-checked against the current source; proposed fixes reviewed and refined where wrong.
+- Final tally: 81 REAL | 16 PARTIAL | 5 WRONG (refuted) | 4 DUPLICATE | 1 NOT-AN-ISSUE.
+- T-entries = findings on bb-fetch.js. U-entries = findings on the engine (index.html).
+- Issues marked "DUPLICATE of my Issue N" refer to the verified audit report (audit-report.md on the vibe/audit-report-9c433c branch, PR #3).
+- The raw report text is preserved in git history on main.
+
+## Index of verified findings (T1-T43 bb-fetch.js, U1-U64 engine)
 
 ## T1: NCAA prefix-school identity (their Critical)
 VERDICT: REAL (Critical). NEW - not covered by my 46.
