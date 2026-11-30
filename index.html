@@ -55595,6 +55595,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       const explicitVerified=merged.regulationScoreVerified===true && regMy===myFT && regOpp===oppFT;
       const reconciled=periods===4 ? qValid && h1+h2===myFT && oh1+oh2===oppFT : h1+h2===myFT && oh1+oh2===oppFT;
       if(!explicitVerified && !reconciled)return;
+      const _settledMs=[merged.settledAt,merged.resultAvailableAt,merged.completedAt].map(msOf).find(ms=>Number.isFinite(ms)&&ms>0);
       candidates.push({
         eventId:id, id, date:date, teamId:rowTeam, opponentId:String(merged.opponentId||""),
         competitionId:merged.competitionId||null, competitionName:merged.competitionName||"",
@@ -55602,12 +55603,12 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
         regulationScoreVerified:true, myFT, oppFT, h1,oh1,h2,oh2,
         q1:periods===4?q[0]:null,q2:periods===4?q[1]:null,q3:periods===4?q[2]:null,q4:periods===4?q[3]:null,
         oppQ1:periods===4?oq[0]:null,oppQ2:periods===4?oq[1]:null,oppQ3:periods===4?oq[2]:null,oppQ4:periods===4?oq[3]:null,
-        overtime:merged.overtime===true, timestamp:dateMs
+        overtime:merged.overtime===true, timestamp:dateMs, settledAtMs:Number.isFinite(_settledMs)?_settledMs:dateMs+10800000
       });
     });
     candidates.sort((a,b)=>b.timestamp-a.timestamp);
     const cutoff=(typeof bbResolvePredictionCutoffMs==="function")?bbResolvePredictionCutoffMs(null,(typeof AppState!=="undefined"&&AppState.context&&AppState.context.data)||null):NaN;
-    const eligible=Number.isFinite(cutoff)?candidates.filter(r=>r.timestamp<cutoff):candidates;
+    const eligible=Number.isFinite(cutoff)?candidates.filter(r=>r.settledAtMs<cutoff):[];
     const rows=eligible.slice(0,5);
     const pick=key=>rows.map(r=>r[key]);
     const output=Object.assign({},stats,{

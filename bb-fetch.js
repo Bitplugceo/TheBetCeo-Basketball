@@ -1965,7 +1965,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
       const cut = filterEventsAsOf(uniqueAll, _schedAsOf);
       unique = cut;
     }
-  } catch (_eAsOfSched) {}
+  } catch (_eAsOfSched) { unique = []; }
   const _bbSeasonScope = (["ncaa", "ncaaw"].indexOf(String(typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(leagueKey) : leagueKey)) >= 0)
     ? bbCoerceSeasonType(window.__bbResolvedSeasonType) : null;
   const _bbSeasonPool = bbSelectNcaaSeasonPool(unique, leagueKey, _bbSeasonScope);
@@ -2689,7 +2689,7 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
     if (_h2hAsOf && typeof filterEventsAsOf === "function") {
       refs = filterEventsAsOf(refs, _h2hAsOf);
     }
-  } catch (_eAsOfH2H) {}
+  } catch (_eAsOfH2H) { refs = []; }
   refs = refs.slice(0, 20);
   const summaries = await Promise.all(
     refs.map(async (ref) => {
@@ -3723,7 +3723,7 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey) {
       summaryDiagnostics:[],
       competitionTags:canonical.map(g=>({eventId:g.eventId,competitionId:g.competitionId,competitionName:g.competitionName,date:g.date,seasonId:g.seasonId,completed:true,provider:"ncaa-api",teamId:g.teamId,opponentId:g.opponentId})),
       competitionTags5:canonical5.map(g=>({eventId:g.eventId,competitionId:g.competitionId,competitionName:g.competitionName,date:g.date,seasonId:g.seasonId,completed:true,provider:"ncaa-api",teamId:g.teamId,opponentId:g.opponentId})),
-      paintScored:scored, paintAllowed:allowed, ortg5:[],drtg5:[],pace5:[],ortgDates5:[],drtgDates5:[],paceDates5:[], source:"ncaa-api", seasonYears:ctx.bundle.years,
+      paintScored:[], paintAllowed:[], ortg5:[],drtg5:[],pace5:[],ortgDates5:[],drtgDates5:[],paceDates5:[], source:"ncaa-api", seasonYears:ctx.bundle.years,
       scheduleRequests:ctx.bundle.requests || [], scheduleErrors:ctx.bundle.errors || [],
       missingPeriods: (h1Scored.length || h2Scored.length)
         ? (h1Scored.length + "/" + selected.length + " H1; " + h2Scored.length + "/" + selected.length + " H2 period rows verified")
@@ -5984,7 +5984,7 @@ function buildKblTeamStats(teamCode, allGames) {
     if (_asOf && typeof filterEventsAsOf === "function") {
       unique = filterEventsAsOf(unique, _asOf);
     }
-  } catch (_eAsOf) {}
+  } catch (_eAsOf) { unique = []; }
   const strictFiltered = unique;
   const _h1Ok = (g) => g.regulationVerified === true && Number.isInteger(g.h1m) && Number.isInteger(g.h1o) &&
     g.h1m > 0 && g.h1o > 0 && g.h1m <= g.regulationMs && g.h1o <= g.regulationOs;
@@ -7814,6 +7814,9 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
       option.dataset.sportyTournamentId = String(ev.__tid || "");
       option.dataset.sportyTournamentName = String(ev.__tn || ""); option.dataset.sportyCategory = String(ev.__tcat || "");
       option.dataset.sportyVerified = "1"; option.dataset.incrowdFeedCompetitionCode = wantedCode;
+      option.dataset.feedProvider = "incrowd-euro:" + wantedCode;
+      option.dataset.feedCompetitionCode = wantedCode;
+      option.dataset.feedSeasonCode = typeof getEuroleagueSeasonCodes === "function" ? String((getEuroleagueSeasonCodes(league) || {}).primary || "") : "";
       option.dataset.kindText = [ev.__tn, ev.__tcat, ev.__tsport].filter(Boolean).join(" | ");
       const source = sourceOpts.find(function (o) {
         const sourceStart = Date.parse(o.dataset.eventDate || "");
