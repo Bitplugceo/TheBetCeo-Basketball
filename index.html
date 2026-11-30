@@ -600,7 +600,10 @@ function bbFirstHalfFromScore(sc, otGame) {
   const selectedLeague = (typeof AppState !== "undefined" && AppState.context && AppState.context.data && (AppState.context.data.league || AppState.context.data.leagueKey)) || (typeof document !== "undefined" && document.getElementById("leagueSelect") && document.getElementById("leagueSelect").value) || "";
   const periods = typeof getLeagueRegulationPeriods === "function" ? getLeagueRegulationPeriods(selectedLeague) : null;
   if (periods !== 2 && periods !== 4) return NaN;
-  const p1 = Number(sc.period1), p2 = Number(sc.period2);
+  const _p1Raw = sc.period1, _p2Raw = sc.period2;
+  if (_p1Raw == null || typeof _p1Raw === "boolean" || String(_p1Raw).trim() === "") return NaN;
+  if (periods === 4 && (_p2Raw == null || typeof _p2Raw === "boolean" || String(_p2Raw).trim() === "")) return NaN;
+  const p1 = Number(_p1Raw), p2 = Number(_p2Raw);
   if (!Number.isInteger(p1) || p1 < 0 || (periods === 4 && (!Number.isInteger(p2) || p2 < 0))) return NaN;
   const reg = bbRegScore(sc, periods, otGame === true);
   if (!Number.isFinite(reg) || reg <= 0) return NaN;
@@ -750,7 +753,7 @@ function bbSignalModelParams(league, marketKey) {
     const _cutoffMs = typeof bbResolvePredictionCutoffMs === "function" ? bbResolvePredictionCutoffMs(null, _ctx) : null;
     const _replay = typeof AppState !== "undefined" && !!(AppState.replayMode || AppState.ui?.replayMode || AppState.context?.data?.replayMode);
     if (Number.isFinite(_cutoffMs)) learned = bbSignalLearnedAt(_cutoffMs);
-    else if (_replay) learned = {};
+    else learned = {};
   } catch (_temporalFitError) { learned = {}; }
   const L = lk ? learned[lk + "|" + bucket] : null, G = learned[bucket];
   const fit = L && L.n >= BB_SIGNAL_MIN_FIT_EVENTS ? L : G && G.n >= BB_SIGNAL_MIN_FIT_EVENTS ? G : null;
@@ -2447,7 +2450,7 @@ function bbStoreIngest(events, source) {
       var hr = bbRegScore(hs, undefined, _otG), ar = bbRegScore(as, undefined, _otG);
       if (!(hr > 0 && ar > 0)) { if (_otG) window.__bbRegUnprovableSkipped = (window.__bbRegUnprovableSkipped || 0) + 1; return; }
       var compInfo = ssSofaCompetitionInfo(ev);
-      var per = function (sc) { return Array.from({ length:_storeRegPeriods }, function (_, index) { var v = Number(sc["period" + (index + 1)]); return Number.isFinite(v) && Number.isInteger(v) && v >= 0 ? v : null; }); };
+      var per = function (sc) { return Array.from({ length:_storeRegPeriods }, function (_, index) { var raw = sc["period" + (index + 1)]; if (raw == null || typeof raw === "boolean" || String(raw).trim() === "") return null; var v = Number(raw); return Number.isFinite(v) && Number.isInteger(v) && v >= 0 ? v : null; }); };
       var rec = {
         rp:_storeRegPeriods, t:Number(ev.startTimestamp)||0, ut:compInfo.id,
         utn:String(compInfo.name||""), se:ev.season&&ev.season.id!=null?String(ev.season.id):"",
