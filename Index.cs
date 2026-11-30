@@ -9,6 +9,7 @@ Issue 1 :
    - Improvement after the fix: Handicap generation, simulation sync, pre-sim calibration and settlement all evaluate the identical team-A cover condition for every fixture orientation; win probabilities, confidence grades, stakes and tuner training data are computed for the side actually picked, and the two generation paths stop contradicting each other.
 
 
+
 Issue 2 :
 1. [Critical] [CONFIRMED BUG] Winner leg of Winner & Total picks is stamped "TEAM A"/"TEAM B" from a home-perspective margin, so it is graded against the wrong team when team A is away
 
@@ -20,6 +21,7 @@ Issue 2 :
    - Improvement after the fix: The w_ou winner leg names and is graded against the same team the margin model selected, for both fixture orientations, matching the analytics-ledger mapping; settlement, display and learning agree.
 
 
+
 Issue 3 :
 1. [Critical] [CONFIRMED BUG] Simulation margin re-centering shifts team means in the wrong direction when team A is away, and the shifted means overwrite ftCalc.projAFT/projBFT
 
@@ -29,6 +31,7 @@ Issue 3 :
    - Damage to the engine: For A-away fixtures the simulation enforces the wrong margin (doubled error), so handicap/winner market samples, `meanTeamA/meanTeamB`, and the post-sim projection overwrite are all corrupted; team totals and quarter splits built from the overwritten `ftCalc.projAFT/projBFT` inherit the error; the corrupted margins then feed the mirrored-edge handicap logic of the handicap edge sign defect, compounding it.
    - Permanent fix: Make the shift side-aware at lines 4723-4724 so the recenter always moves the home-perspective margin toward `marginTarget`: `if (Number.isFinite(marginTarget)) { var _roleShift=(typeof getFixtureSideRole==="function"&&getFixtureSideRole("A")==="away")?-1:1; aMean += _roleShift*marginShift/2; bMean -= _roleShift*marginShift/2; }`. With this, the A-away case above becomes aMean=98.5, bMean=96.5 → home margin −2 = target, and `meanTeamA` again corresponds to team A, making the overwrite at 39844 safe. Test: re-run the harness scenario (A=away, raw 5, target −2) and assert the simulated home-margin mean equals −2; assert `ftCalc.projAFT` after the overwrite equals the corrected team-A mean; assert A-home fixtures produce samples identical to before the change.
    - Improvement after the fix: The simulation hits the requested margin target for both fixture orientations, per-team sample means remain the projections of the actual teams, and the post-sim projection overwrite propagates correct values instead of corrupted ones.
+
 
 
 Issue 4 :
@@ -59,6 +62,7 @@ Issue 4 :
    - Improvement after the fix: T1/T2/T3/T4/T7/RF/H2H/T10 integrity signals and trap BLOCKs actually evaluate on every pick; blocked picks are correctly forced to NO PLAY and shadow-logged, so the displayed picks match the engine's intended veto policy.
 
 
+
 Issue 5 :
 1. [Critical] [SECURITY RISK] Obfuscated worker shared secret embedded in client code (and never used)
 - Location: index.html, lines 10392-10408: `const CLIENT_RATE_GATE_TOKEN = (function () { const a = ["be59","7e9a","06e1","0b53","c5c6","910a","656c","3287","7db6","88bb","1345","75ef"]; return a.join(""); })(); const WORKER_SHARED_SECRET = CLIENT_RATE_GATE_TOKEN;`
@@ -67,6 +71,7 @@ Issue 5 :
    - Damage to the engine: The worker's rate-limit gate (whatever consumes this secret server-side) is keyed by a public value; attackers can bypass client-side throttling and abuse the worker (cost, blocking).
    - Permanent fix: Delete lines 10392-10408 (unused), and enforce rate limiting server-side by IP/origin without any client-held secret; if a shared secret is truly required, it must never ship in client code. Test: page source contains no concatenated secret; worker rate-limits unauthenticated abuse.
    - Improvement after the fix: No secret material in client code; the worker's protection no longer depends on a publicly recoverable token.
+
 
 
 Issue 6 :
@@ -80,6 +85,7 @@ Issue 6 :
    - Improvement after the fix: The Core Lab's holdout evaluation uses only information available before each holdout prediction, so promotions into live parameters are backed by leak-free evidence.
 
 
+
 Issue 7 :
 1. [Critical] [CONFIRMED BUG] w_ou settlement records a push for the combined selection on a total push even when the winner leg loses
 
@@ -89,6 +95,7 @@ Issue 7 :
    - Damage to the engine: Real losses are recorded as pushes in normal settlement: ROI, W/L/P counts, Brier/ECE labels and the learner's training data are all corrupted every time an on-the-line total coincides with a losing winner leg - a routine occurrence on integer lines.
    - Permanent fix: At both sites, evaluate the winner leg first and only then apply the push rule: winner win + total push -> "push"; winner loss + total push -> "loss"; winner win/loss + total non-push -> win/loss as now. Keep `bbUnifiedSimJointWou` unchanged (already correct). Test: settle an A-away fixture with final 100-115 and line equal to 215 (winner leg loses, total pushes) and assert resultStatus "loss" in both the tracker and `bbALScoreWinnerTotal`; a winner win with the same total must still settle "push".
    - Improvement after the fix: Settlement, simulator and ledger agree on the combined-market rule; losses are no longer laundered into refunds.
+
 
 
 Issue 8 :
@@ -102,6 +109,7 @@ Issue 8 :
    - Improvement after the fix: NCAA history rows belong to the requested school and only to it; lookalike schools stop contaminating H2H and form data while genuine alias spellings still resolve.
 
 
+
 Issue 9 :
 1. [Critical] [CONFIRMED BUG] Finished games without scores are converted to 0-0 finals and settled
 
@@ -111,6 +119,7 @@ Issue 9 :
    - Damage to the engine: Fabricated 0-0 finals corrupt team history, H2H series, pace and average-score inputs, and settle real tracked picks against a score that never happened - data corruption and wrong settlement in one step.
    - Permanent fix: Require two valid positive scores before a game is treated as a finished result: in both converters, set `played = played && Number.isFinite(homeScoreN) && Number.isFinite(awayScoreN) && homeScoreN >= 0 && awayScoreN >= 0` (basketball finals cannot be scoreless), and emit `""` instead of `"0"` when the score is missing so the record stays explicitly scoreless; allow a finite standingsScore only as a real score source. Apply to incrowdGameToEspnCompetition AND kblGameToEspnCompetition. Test: a result-status fixture with null scores must come out not-completed with empty scores; a fixture with real scores must be unchanged; settle a tracked pick against the fixed converter and confirm no 0-0 final is produced.
    - Improvement after the fix: No game without a real final score can enter history or settlement; incomplete feeds surface as missing data instead of fabricated 0-0 results.
+
 
 
 Issue 10 :
@@ -124,6 +133,7 @@ Issue 10 :
    - Improvement after the fix: Verified second-half derivations exist only when every input score is genuinely present; missing data surfaces as missing data instead of fabricated halves.
 
 
+
 Issue 11 :
 1. [High] [CONFIRMED BUG] P8 handicap calibration computes offset with the totals sign convention: |projection − line| instead of |margin + line|
 
@@ -135,6 +145,7 @@ Issue 11 :
    - Improvement after the fix: P8's handicap offset classification matches the settlement convention (margin + line), so its calibration trains on the real pick edges and the live handicap threshold overlay raises by the calibrated amount instead of a corrupted one.
 
 
+
 Issue 12 :
 1. [High] [CONFIRMED BUG] bb_engine_accuracy_log re-appends EVERY settled pick on every refresh that changed anything, corrupting Brier/ECE calibration metrics with duplicates
 
@@ -144,6 +155,7 @@ Issue 12 :
    - Damage to the engine: the Brier score and ECE shown in the engine-health dashboard are wrong (duplicate-weighted toward whatever picks were active during burst refreshes); per-league calibration is wrong by the same mechanism; the retrain-cadence switch at 31404 (`_perf.score < 60 -> _retrainEvery = 10`) is driven by BB_ENGINE_PERFORMANCE derived from these same corrupted metrics, so learning cadence changes for the wrong reason. This is a live-path wrong-number defect on the primary calibration output.
    - Permanent fix: log only the picks that actually changed in this refresh instead of the whole settled population. Replace line 31255 `(g_trackerState.activePicks || [])` with `(changedPicks || [])` (changedPicks is populated at 31136/31207 with exactly the picks whose state changed in this run and is already passed to forceTrackerSaveNow at 31244). The existing filter (win/loss/push + scores present) still guards against pending picks pushed for non-settlement changes. Test: seed 50 settled picks and a log of 50 entries, run refreshTrackedPickResults with 1 newly settled pick, assert _log length is 51 (not 101); assert BB_CALIBRATION_METRICS.n equals the number of distinct results in the window and each pick appears at most once unless it was genuinely re-settled.
    - Improvement after the fix: each settled result enters the accuracy log exactly once at the moment it settles; Brier/ECE and per-league calibration reflect the true recent-100 results, and the retrain cadence reacts to real model performance.
+
 
 
 Issue 13 :
@@ -159,6 +171,7 @@ Issue 13 :
    - Improvement after the fix: All 710 series and H2H gate decisions use regulation-only margins, matching MARKET_SEMANTICS and the simulation meta; OT meetings no longer distort qualification outcomes.
 
 
+
 Issue 14 :
 1. [High] [CONFIRMED BUG] Tuner selection filters read count/observations off string keys - selectBestConstantValue and selectBestConfig always return null
 
@@ -168,6 +181,7 @@ Issue 14 :
    - Damage to the engine: both learning loops are dead: the engine-constant never adapts from settled evidence, and the grid tuner can never surface a proposal even when candidate data shows a positive net delta; accumulated candidate scores are additionally wiped every calibration run (resetConstantCandidateScores at 14872) while never producing a proposal.
    - Permanent fix: line 14857 → `.filter(([v, d]) => ((d && d.count) || 0) >= minSamples)`; line 15380 → `.filter(([key, d]) => ((d && (d.observations || d.count)) || 0) >= TUNER_REQUIRED_SAMPLE && ((d && d.netDelta) || 0) > 0)`. Test: seed localStorage BB_CONST_CANDIDATE_INJURY_OPPONENT_BOOST_FACTOR = {"0.25":{netDelta:40,count:200}} and assert selectBestConstantValue returns {value:0.25,...}; seed BB_CANDIDATE_SCORES_nba_ft with a qualifying entry and assert selectBestConfig returns it and refreshConfigGridEvaluationState reaches PROPOSAL_READY; then run calibrateEngineConstants with ≥75 settled injury picks and assert a BB_CONST_PROPOSAL_ record appears when the significance gate passes.
    - Improvement after the fix: both the injury-boost constant and the configuration-grid tuner learn from settled results and surface proposals in the Configs panel as designed (and the per-market proposal apply path becomes reachable, so the applyTunerProposal market-scoping fix must land too).
+
 
 
 Issue 15 :
@@ -181,6 +195,7 @@ Issue 15 :
    - Improvement after the fix: The trap veto applies only to the team actually involved in the pick, matching the generation contract.
 
 
+
 Issue 16 :
 1. [High] [CONFIRMED BUG] Learner backup import accepts a truncated JSON file as a complete import
 
@@ -190,6 +205,7 @@ Issue 16 :
    - Damage to the engine: A silent partial restore feeds calibration and training with an incomplete ledger, and the user has no way to know the import failed.
    - Permanent fix: After the loop add `if (!done || depth !== 0 || inStr || partial !== "") throw new Error("Learner backup is truncated or incomplete.");` and treat a stream that never reached the batches header (`phase !== 1`) as the same error. Test: import a 50%-truncated backup and assert a thrown error with no merge; import a valid backup and assert unchanged success; import a file without a batches header and assert the same error.
    - Improvement after the fix: Only structurally complete backups are accepted, so partial restores can no longer silently degrade the training ledger.
+
 
 
 Issue 17 :
@@ -203,6 +219,7 @@ Issue 17 :
    - Improvement after the fix: Period team-total gating, vetoing and projections use period-scale scoring, so lines are evaluated against the right distribution.
 
 
+
 Issue 18 :
 1. [High] [DESIGN FLAW] Validated learner shares team and matchup residual corrections across competitions with identical team names
 
@@ -212,6 +229,7 @@ Issue 18 :
    - Damage to the engine: Every competition with name-colliding teams receives another competition's residual corrections - wrong projections and edges in the live path, and the effects compound as more cross-competition records accumulate under one key.
    - Permanent fix: Scope every team/matchup key by competition: carry `competitionId` into the training rows and live samples, build keys as `competitionId + "|" + normalized name` (falling back to league scope when competitionId is absent), and invalidate legacy unscoped models on load. Re-tune or keep the min-sample shrinkage so a LOW-sample competition still receives the global/league correction. Test: two competitions with identically-named teams; assert a residual learned in COMP-A does not move COMP-B projections, and that a low-sample competition still receives the global bias fallback.
    - Improvement after the fix: Residual corrections apply only within the competition they were learned in; name collisions stop leaking adjustments across competitions.
+
 
 
 Issue 19 :
@@ -225,6 +243,7 @@ Issue 19 :
    - Improvement after the fix: Read failures are surfaced as failures; stored metadata and the training ledger survive degraded reads.
 
 
+
 Issue 20 :
 1. [High] [CONFIRMED BUG] OMEGA coreCanary references compOf outside its lexical scope, so every scoped-canary backtest job aborts and can never complete
 
@@ -234,6 +253,7 @@ Issue 20 :
    - Damage to the engine: A backtest job that promotes a config with a scoped canary can never complete; the OMEGA backtesting/tuning pipeline is dead in that state with only a generic error.
    - Permanent fix: Hoist the competition extractor to the shared OMEGA closure scope and use it in both runCoreLab and coreCanary (same expression, no behaviour change in either function). Test: activate a scoped canary with matching rows; assert coreCanary evaluates without throwing, the job completes, `S.core.canary` is reset, and tunerAutopilot runs.
    - Improvement after the fix: Scoped canaries validate instead of crashing the whole backtest job.
+
 
 
 Issue 21 :
@@ -247,6 +267,7 @@ Issue 21 :
    - Improvement after the fix: Push probability for integer lines reflects the true point mass at the line; EV, stakes and calibration stop overstating decisive outcomes.
 
 
+
 Issue 22 :
 1. [High] [CONFIRMED BUG] Competition-scoped H2H series converts missing FT/H1 scores and quarters into valid zero observations
 
@@ -256,6 +277,7 @@ Issue 22 :
    - Damage to the engine: A single team with missing-score H2H rows is modelled as a heavy under-scorer; H2H-weighted projections, edges and picks shift toward fabricated zeros in a normal path.
    - Permanent fix: Validate each raw value with bbStrictFinite BEFORE conversion: gate on `bbStrictFinite(g.scoreA) && Number(g.scoreA) >= 0` etc., and build the qA/qB maps through strict-finite-to-NaN (`v == null || !bbStrictFinite(v) ? NaN : Number(v)`), validating raw values not converted ones; bbStrictFinite (588-593) accepts numeric strings and rejects booleans/null, so genuine zeros and "90" stay valid. Test: rows with null scores must be excluded from all three series while rows with real 0 values or numeric strings remain; re-run the projection case above and assert the fabricated shift disappears.
    - Improvement after the fix: Competition-scoped H2H series contain only genuinely recorded scores; missing data is excluded instead of simulated as zeros.
+
 
 
 Issue 23 :
@@ -269,6 +291,7 @@ Issue 23 :
    - Improvement after the fix: Edge Lab stake sizing uses the decisive-conditional probability the rest of the engine already computes and persists.
 
 
+
 Issue 24 :
 1. [High] [CONFIRMED BUG] Manual settlement validation is bypassed twice: arbitrary scores accepted whenever status is Push, and the full re-settle handler never calls the shared validator
 
@@ -278,6 +301,7 @@ Issue 24 :
    - Damage to the engine: Corrupt W/L/P counts, ROI and calibration labels in the tracker ledger; the two entry points disagree, so "correcting" a settlement can inject results the validator exists to block.
    - Permanent fix: In bbValidateManualSettlementScore validate all three statuses against score+line (push requires the derived result to equal the line; reject when `actualForMarket()` cannot derive a result instead of defaulting to ok), and in settleTrackedPickManualFull insert the same shared-validator call mirroring 29707 after finalStatus is parsed and before applyManualSettlementToTrackedPick. Test: push + contradictory score must be rejected; full re-settle with score "HOME" on a winner pick must be rejected; legitimate numeric settlements on both paths unchanged.
    - Improvement after the fix: Every manual settlement entry point enforces the same score/status consistency contract.
+
 
 
 Issue 25 :
@@ -291,6 +315,7 @@ Issue 25 :
    - Improvement after the fix: Canonical history contains only results available before each prediction's cutoff, and a missing cutoff can no longer silently admit everything.
 
 
+
 Issue 26 :
 1. [High] [CONFIRMED BUG] As-of replay cutoff fails open in three catch blocks, and three H2H builders apply no cutoff at all
 
@@ -300,6 +325,7 @@ Issue 26 :
    - Damage to the engine: Replay-mode verification (the engine's own self-audit path) can be validated against data that did not exist at the cutoff, producing misleading calibration evidence; live mode is unaffected (no asOf set).
    - Permanent fix: Fail closed in all three catches: `} catch (_eAsOfSched) { unique = []; }` (and the same for _eAsOfH2H/_eAsOf) - withholding history on internal error is the safe side; and apply the same as-of filter the schedule/H2H cores use inside the three H2H builders, guarded on `typeof resolvePredictionAsOf === "function"`. Test: stub filterEventsAsOf to throw and assert the filtered list is empty (not unfiltered); run an H2H build with an asOf cutoff set and assert post-cutoff games are excluded.
    - Improvement after the fix: The as-of contract holds for every provider path and cannot be silently bypassed by an internal error.
+
 
 
 Issue 27 :
@@ -313,6 +339,7 @@ Issue 27 :
    - Improvement after the fix: Partial responses can no longer poison the chunk cache or erase tracked picks.
 
 
+
 Issue 28 :
 1. [High] [SILENT FAILURE] NCAA season bundle caches 20 minutes even when member requests failed, and errors[] is never inspected
 
@@ -322,6 +349,7 @@ Issue 28 :
    - Damage to the engine: NCAA history, division matching and H2H pools are silently built from a fraction of the intended seasons after transient failures; the missing data is undetectable downstream.
    - Permanent fix: Mark the bundle `partial: errors.length > 0`, skip the cache write when errors.length > 0, and have bbNCAAFetchHistory treat `bundle.partial` as a completeness failure in its inputIntegrity accounting. Test: stub one of three season requests to fail; assert no cache write, `partial === true`, and the history path reports degraded input; an all-success bundle must cache as before.
    - Improvement after the fix: Partial NCAA bundles are never cached as complete and downstream consumers know when the bundle is incomplete.
+
 
 
 Issue 29 :
@@ -335,6 +363,7 @@ Issue 29 :
    - Improvement after the fix: Sporty-sourced EuroLeague fixtures carry the same verifiable feed-scope metadata as native ones.
 
 
+
 Issue 30 :
 1. [High] [CONFIRMED BUG] NCAA history emits total points as paintScored/paintAllowed
 
@@ -346,7 +375,26 @@ Issue 30 :
    - Improvement after the fix: The paintScored/paintAllowed schema has one meaning everywhere; no consumer can ingest total points as paint points.
 
 
+
 Issue 31 :
+1. [High] [CONFIRMED BUG] Tracked picks table permanently hides handicap and Winner & Total picks - isRetainedMarketKey omits both markets
+
+- Location: index.html, isRetainedMarketKey, lines 27727-27729: `return new Set(["ft", "h1", "h2", "team_a", "team_b", "h1_team_a", "h1_team_b", "hq", "lq", "q1", "q1_team_a", "q1_team_b", "q2", "q3", "q4"]).has(String(marketKey || "").toLowerCase());`; applied to both render sources in renderTrackedPicks at 27744-27748 (`.filter((p) => isRetainedMarketKey(p?.marketKey))` over activePicks and over archivedPicks); the engine's market allow-list, getAllowedMarketsForLeague lines 38283-38292, builds its sets as `new Set(["ft", "team_a", "team_b", "handicap", "w_ou"])` (plus period markets) for NCAA and every other league; tracked picks for those markets are created in buildResultRows via buildTrackedPickPayload (38345-38352), payload `line: trackedLine` at 38102-38103.
+   - Why it's an issue: The engine creates and stores tracked picks for the handicap and w_ou (Winner & Total) markets - getAllowedMarketsForLeague includes both, so buildResultRows converts those rows into tracker payloads with marketKey "handicap"/"w_ou" and they persist in AppState.tracker.state.activePicks/archivedPicks. But every render path in renderTrackedPicks filters those arrays through isRetainedMarketKey, whose set does not contain "handicap" or "w_ou". The two sibling allow-lists disagree, and the stricter one silently discards the records at display time: the picks exist in storage and are processed by the settlement and learning sweeps, but they can never appear in the tracked-picks table.
+   - Proof: Hand-computed code path: run a fixture with a SportyBet handicap line -> bbMmHandicapPick (53698) returns a pick with marketKey "handicap" -> getAllowedMarketsForLeague(league).has("handicap") is true (38286) -> buildTrackedPickPayload stores it -> open the tracked-picks table -> renderTrackedPicks filters activePicks with isRetainedMarketKey -> `new Set([...]).has("handicap")` is false -> the pick never reaches displayPicks and no row renders. Identical path for w_ou. UNPROVEN in-browser only for the visual confirmation; the set membership test is deterministic from the quoted code.
+   - Damage to the engine: Every handicap and Winner & Total pick saved by the tracker is invisible in the tracked-picks table: pending handicap picks cannot be seen or manually settled (the W/L/P settle buttons live in that table's rows), the table falsely reports the picks as not saved while settlement still grades them, and the summary/analytics built from the same render path undercount these markets.
+   - Permanent fix: Add the two missing margin markets to the retained set - line 27728 becomes `return new Set(["ft", "h1", "h2", "team_a", "team_b", "h1_team_a", "h1_team_b", "hq", "lq", "q1", "q1_team_a", "q1_team_b", "q2", "q3", "q4", "handicap", "w_ou"]).has(String(marketKey || "").toLowerCase());`. ("winner" is intentionally not added: getAllowedMarketsForLeague never includes it, so no winner picks are ever created.) Once visible, the Line column (27928, formatPickLine at 25212-25232) shows the stored line for these picks because bbResolveMarketLineForDisplay (38301-38318) already accepts negative handicap lines (`n > 0 || mk === "handicap"` at 38315). Test: track a fixture that produces a handicap pick and a w_ou pick, open the tracked-picks table, assert both rows render with their line values, and assert the tracker summary counts include them.
+   - Improvement after the fix: Handicap and Winner & Total picks appear in the tracker like every other market, can be reviewed and manually settled, and are counted in the tracker summary and analytics.
+Issue 32 :
+1. [High] [CONFIRMED BUG] Handicap pick text is generated without the line - the output table, tracker and GOD'S EYE show only the team name instead of "Boston Celtics +14.5"
+
+- Location: index.html, bbMmHandicapPick line 53710: `p.pick = side === "home" ? "TEAM A" : "TEAM B"; p.side = side;` - built bare although the graded line is already known one line up (`p.line = hm.line; ... p.edge = mg.margin + hm.line;` at 53707); display chain: formatMarginPickForDisplay lines 29383-29384 (`if (upper.startsWith("TEAM A")) return text.replace(/^TEAM A/i, homeTeamName || "Team A");`) swaps in the team name but has no line to append for this market; formatTotalsPickWithLine line 29391 `var supported = /^(ft|h1|h2|q[1-4]|hq|lq|team_a|team_b|h1_team_[ab]|q1_team_[ab])$/;` excludes "handicap", so the one formatter whose job is appending the line is a no-op for this market; render sites: output table Pick cell built at 38405-38413 and written at 38507 `predSpan.textContent = displayPickText;`, tracked-picks table Pick cell 27929, GOD'S EYE row 29081. The sibling generator bbALBuildPickForEdge lines 48953-48956 builds the same market WITH the signed line (`return edge >= 0 ? "TEAM A " + (line > 0 ? "+" : "") + line : "TEAM B " + (line > 0 ? "-" : "+") + Math.abs(line);`), proving the main generator's bare text is the defective side.
+   - Why it's an issue: For the handicap market the engine grades the pick against the bookmaker line (p.edge = mg.margin + hm.line), but the pick text never carries that line: the main generator emits bare "TEAM A"/"TEAM B", the display formatter replaces the prefix with the team name and drops nothing else (there is nothing else), and the line-appending formatter does not support the market. Every displayed handicap pick therefore reads "Boston Celtics" while the line that defines the bet exists only in the separate Line column of one table - and in the output table, whose columns are Pick | Projection | Edge | Model Grade | Prediction, the line is displayed nowhere at all. Totals picks read "Over 220.5"; handicap picks read a bare team name. The two pick-text generators for the same market also disagree ("TEAM A" vs "TEAM A +4.5").
+   - Proof: Hand-computed: hm.line = +14.5, margin edge selects HOME -> p.pick = "TEAM A" (53710); formatMarginPickForDisplay("TEAM A", "handicap", "Boston Celtics", "LA Lakers", 14.5) -> text.replace(/^TEAM A/i, "Boston Celtics") -> "Boston Celtics" (no suffix exists to keep); formatTotalsPickWithLine("Boston Celtics", "handicap", 14.5) -> supported.test("handicap") is false -> returns "Boston Celtics" unchanged; output table Pick cell shows "Boston Celtics". UNPROVEN in-browser only for the on-screen rendering; the string transformations are deterministic from the quoted code.
+   - Damage to the engine: The line defines the stake: "Boston Celtics +14.5" and "Boston Celtics -14.5" are opposite bets, and the engine displays both as "Boston Celtics". A user reading the output table or the tracked-picks Pick column cannot know which handicap was taken, cannot verify the graded line against the bookmaker's offer, and stored tracked picks keep the line only in a numeric field the Pick column never surfaces; a pick exported, screenshotted or settled from the displayed text alone is ambiguous.
+   - Permanent fix: Build the pick text with the signed line in bbMmHandicapPick and let the existing display chain carry it - line 53710 becomes `p.pick = (side === "home" ? "TEAM A" : "TEAM B") + " " + (side === "home" ? (hm.line > 0 ? "+" : "") + hm.line : (hm.line > 0 ? "-" : "+") + Math.abs(hm.line)); p.side = side;` - Team A carries hm.line as-is, Team B carries the negated line, exactly the convention bbALBuildPickForEdge already uses. formatMarginPickForDisplay then yields "Boston Celtics +14.5" / "LA Lakers -14.5" at every render site with no other change. All side/line consumers already tolerate a trailing signed number: getPickSideFromText (29353-29363) and bbALInferSide (47871-47889) match prefixes, bb710EvaluateMargin line 1873 matches `/^TEAM A\b/`, the manual-settlement name parser at 30794 strips a trailing signed number, and settlement reads p.line (1874), not the text. Test: run a fixture with hm.line = +14.5 and a HOME-side margin pick, assert the output Pick cell reads "Boston Celtics +14.5"; force an AWAY-side pick and assert it reads the away team name with the negated line; settle it manually and assert W/L/P still resolves the team; run a learner-corrected direction flip and assert the replacement text from bbALBuildPickForEdge renders with the same shape.
+   - Improvement after the fix: Every handicap pick displays the exact line it is graded against in the output table, the tracked-picks table and GOD'S EYE, consistent with totals picks and with the learner path's pick text; stored picks, manual settlement and exports are unambiguous.
+Issue 33 :
 1. [Medium] [CONFIRMED BUG] normalizeTrackerState's repairs and normalization discarded — state overwritten with the pre-normalization merged object
 
 - Location: index.html, _flushTrackerSaveUnsafe lines 26147-26149 (`const merged = mergeTrackerStates(...); normalizeTrackerState(merged); AppState.tracker.state = merged;`) and restoreFrom backup import line 53535 (`normalizeTrackerState(merged); AppState.tracker.state = merged;`).
@@ -357,7 +405,8 @@ Issue 31 :
    - Improvement after the fix: settlement repairs, per-user pick limits and archive retention apply on the flush and restore paths exactly as they already do on the hydrate and run paths; repaired records stop being re-uploaded in their broken form.
 
 
-Issue 32 :
+
+Issue 34 :
 1. [Medium] [CONFIRMED BUG] bbSportyLookup called with shifted arguments in edge-lab CLV capture - options object lands in the startMs slot
 
 - Location: index.html, loadEvent, line 52897 (edge-lab CLV capture module)
@@ -368,7 +417,8 @@ Issue 32 :
    - Improvement after the fix: non-eventId picks resolve with the pick's own league hint, today/tomorrow scope, and a real ±2h kickoff window; wrong-day events can no longer be captured as closing lines.
 
 
-Issue 33 :
+
+Issue 35 :
 1. [Medium] [DATA INTEGRITY RISK] Active-picks trim silently destroys the oldest unsettled picks with no archive
 
 - Location: index.html, no section marker; trim sites sharing one root cause: applyManualSettlementToTrackedPick 29860-29862 (`active.unshift(updatedPick); AppState.tracker.state.activePicks = active.slice(0, TRACKED_PICKS_LIMIT);`), normalizeTrackerState 25952, post-settle trim 26233, mergeTrackerStates 27358 and 27436; constant at 19258 `const TRACKED_PICKS_LIMIT = BB_CONFIG.limits.activePicks;` (500).
@@ -379,7 +429,8 @@ Issue 33 :
    - Improvement after the fix: exceeding the active cap no longer deletes user records; the oldest picks are preserved in the archive where the existing retention machinery already governs their lifetime.
 
 
-Issue 34 :
+
+Issue 36 :
 1. [Medium] [SECURITY RISK] GOD'S EYE settled-picks row interpolates `p.actualScore` and `p.confidenceGrade` into innerHTML unescaped (stored XSS via manual settle / shared-key cloud sync)
 
 - Location: index.html, no section marker; GOD'S EYE post-mortem table row template, lines 29084 and 29087; safe sibling pattern at 27914.
@@ -391,7 +442,8 @@ Issue 34 :
    - Improvement after the fix: the entire GOD'S EYE row is output-encoded; a hostile score or grade string from any device or backup displays as text instead of executing in the app origin.
 
 
-Issue 35 :
+
+Issue 37 :
 1. [Medium] [CONFIRMED BUG] h2 is missing from the period-market eligibility gate in getPick
 
 - Location: index.html, getPick, line 34025: `if (/^(?:h1|h1_team_[ab]|hq|lq|q[1-4]|q1_team_[ab])$/.test(mk)) { const _periodElig = getLeagueMarketEligibility(league, mk); if (!_periodElig.playable) { ctx.noPlayReason = _periodElig.reason || "Period-dependent market is NO PLAY until the league format is verified."; return "NO PLAY"; } }`.
@@ -402,7 +454,8 @@ Issue 35 :
    - Improvement after the fix: The eligibility gate covers every period market the engine can price, so h2 picks are withheld exactly when h1/q1 picks are withheld for the same unverified-format reason.
 
 
-Issue 36 :
+
+Issue 38 :
 1. [Medium] [DESIGN FLAW] Winner leg of Winner & Total is gated by the handicap point threshold instead of the winner threshold
 
 - Location: index.html, bbMmWouPick, line 53735: `var wDec = getMarginPick(mg.margin, league, "handicap");`; thresholds at lines 17032-17033: `function bbWinnerThresholdFloor(league) { return _bbLeagueFtEdge(league); }` / `function bbHandicapThresholdFloor(league) { return Math.ceil(_bbLeagueFtEdge(league) * 1.25 * 2) / 2 + 2; }` (NBA: winner 6, handicap 9.5).
@@ -413,7 +466,8 @@ Issue 36 :
    - Improvement after the fix: Each leg of the joint pick is gated by its own market's documented threshold policy, restoring w_ou availability for margins the winner policy already accepts and aligning threshold reporting with the actual decision.
 
 
-Issue 37 :
+
+Issue 39 :
 1. [Medium] [DESIGN FLAW] Winner & Total joint probability multiplies independent marginals for two strongly correlated legs of the same game
 
 - Location: index.html, bbMmWouPick, line 53744: `var joint = cw.win * (ct.push < 1 ? ct.win / (1 - ct.push) : 0);` with the acknowledgement at line 53745 `p.probabilitySource = "winner leg x total leg (independent)";` and 53763 `"... Joint probability ... (legs treated as independent)."`.
@@ -424,7 +478,8 @@ Issue 37 :
    - Improvement after the fix: w_ou probabilities reflect the actual dependence between the winner and total legs (already simulated by the engine), producing correct EV, grades and calibration instead of a systematic underestimate.
 
 
-Issue 38 :
+
+Issue 40 :
 1. [Medium] [DESIGN FLAW] The "3 of 5" H2H gate actually requires only ceil(n/2) hits counted over all meetings including pushes
 
 - Location: index.html, bb710H2HRequiredHits, lines 1217-1221: `function bb710H2HRequiredHits(validMeetingCount) { const n = Math.floor(Number(validMeetingCount)); if (!Number.isFinite(n) || n < BB_710.h2hMinMeetings || n > BB_710.h2hWindow) return NaN; return Math.ceil(n / 2); }`; configured intent at line 1166 `var BB_710 = { ... h2hWindow: 5, h2hMinMeetings: 2, h2hRequiredHits: 3, h2hMinShare: 0.6, ... }`; fail label at line 1884 `if(hq.status==="FAIL")fails.push("H2H_3_OF_5_FAIL");`.
@@ -436,7 +491,8 @@ Issue 38 :
    - Improvement after the fix: The H2H gate enforces exactly what the UI, the label and the constant promise; early-season fixtures no longer pass a veto designed for a 5-meeting sample on a single result.
 
 
-Issue 39 :
+
+Issue 41 :
 1. [Medium] [DESIGN FLAW] Push probability for identical inputs depends on whether a verified forecast-error ledger exists
 
 - Location: index.html, bbUnifiedCalibrateForecastErrorSamples, lines 4614-4619: `function bbUnifiedCalibrateForecastErrorSamples(values, param, nonNegative) { var arr=Array.isArray(values)?values.map(Number).filter(Number.isFinite):[]; if(!arr.length) return []; if(!param || param.source!=="verified forecast-error ledger" || !bbStrictFinite(param.forecastErrorSD) || Number(param.forecastErrorSD)<=0) return arr.slice(); if(arr.length<2) return arr.slice();` with the integer rounding (`Math.round`) applied only inside the ledger branch (lines 4620+).
@@ -447,7 +503,8 @@ Issue 39 :
    - Improvement after the fix: Win/push/loss splits for whole-number lines are a property of the fixture and line only; ECE calibration and grades remain stable across ledger availability changes.
 
 
-Issue 40 :
+
+Issue 42 :
 1. [Medium] [LIKELY BUG] Out-of-sample tuner filter parses createdAt with Date.parse and silently drops picks whose timestamp it cannot parse, inconsistent with the sort's time source
 
 - Location: index.html, runCoordinateAscentTuner, lines 15952 and 15958: `settled = settledUniverse.filter((p) => Date.parse(p.createdAt) < _oosCutoffTs);` (league-specific and global cutoff branches), versus the sort at line 15927 `.sort((a, b) => getTrackedPickTimeMs(a) - getTrackedPickTimeMs(b));` where `getTrackedPickTimeMs` uses the fallback chain `[pick.eventDate, pick.createdAt, pick.settledAt]` (line 27546) via `safeParseDate`.
@@ -458,7 +515,8 @@ Issue 40 :
    - Improvement after the fix: The OOS split and the chronological sort agree on every record's time; no pick is silently dropped for a timestamp that is parseable elsewhere, and the tuner's dataset size is predictable.
 
 
-Issue 41 :
+
+Issue 43 :
 1. [Medium] [SILENT FAILURE] Settlement returns "pending" forever when team A's side cannot be determined, with no diagnostic and exclusion from learning
 
 - Location: index.html, settlement engine, lines 30798-30802: `if (!choseTeamA && !choseTeamB) { const _sd = String(pick.side || "").toLowerCase(); if (_sd === "home") choseTeamA = true; else if (_sd === "away") choseTeamB = true; } if (choseTeamA === choseTeamB) return "pending";` and line 30818 `} else if (market === "team_a") { if (!_teamASide) return "pending";` in the team-market branch.
@@ -469,7 +527,8 @@ Issue 41 :
    - Improvement after the fix: Unresolvable settlements become visible, countable failures instead of silent eternal pending; operators can fix name mappings, and the excluded-from-learning population is measurable.
 
 
-Issue 42 :
+
+Issue 44 :
 1. [Medium] [SILENT FAILURE] reportSoftFailure removes the soft-failure badge element that is never created, so soft failures are invisible
 - Location: index.html, reportSoftFailure, lines 10299-10305: `console.warn("[BB SoftFailure]", scope || "unknown", msg, err); var badge = document.getElementById("bbSoftFailBadge"); if (badge) badge.remove();` — "bbSoftFailBadge" has exactly one reference in the codebase (this lookup); the element is never created; `window.__BB_SOFT_FAIL_COUNT` is incremented but never read.
    - Why it's an issue: Every soft failure (network degradation, save failures, settlement anomalies) is reported to console only, and the UI hook that should surface them removes a nonexistent badge. Users see nothing.
@@ -479,7 +538,8 @@ Issue 42 :
    - Improvement after the fix: Soft failures are visible and countable in the UI instead of being silently discarded.
 
 
-Issue 43 :
+
+Issue 45 :
 1. [Medium] [CONFIRMED BUG] applyTunerProposal writes per-market grid proposals league-scoped - cross-market parameter contamination
 
 - Location: index.html, applyTunerProposal, write loop lines 13694-13703 (esp. 13699-13701: `g_tunableParamLeagueOverrides[scopeLeague][p.key] = { value: ..., lastVerifiedAt: appliedAt };` with no marketOverrides), reached from window.applyGridProposalFromUI (13800-13826) and refreshConfigGridEvaluationState-created per-market grid proposals (15190-15310, promotion keys h2hFactor/recencyWeights/injuryMult at 15262-15268).
@@ -490,7 +550,8 @@ Issue 43 :
    - Improvement after the fix: per-market grid tuning tunes only its own market and can no longer corrupt FT projections or wipe sibling market overrides.
 
 
-Issue 44 :
+
+Issue 46 :
 1. [Medium] [CONFIRMED BUG] Proposal fingerprints and staleness checks always use the FT-market fingerprint regardless of marketKey
 
 - Location: index.html, markTunerProposalFreshness line 13367 (`const currentFingerprint = getConfigFingerprintSafe(league);`) and createTunerProposalRecord line 13536 (`baseConfigVersion: getConfigFingerprintSafe(league)`); getConfigFingerprintSafe defaults marketKey "ft" (13335-13342).
@@ -501,7 +562,8 @@ Issue 44 :
    - Improvement after the fix: staleness detection reflects the market each proposal actually tunes.
 
 
-Issue 45 :
+
+Issue 47 :
 1. [Medium] [CONFIRMED BUG] godProposeAndMaybePromote passes the market key into setTunableParam verifiedAt slot
 
 - Location: index.html, godProposeAndMaybePromote line 1087: `setTunableParam(p.param, p.to, p.league, p.market);` — setTunableParam signature (13143) is `(key, newValue, scopeLeague, verifiedAt, market)`.
@@ -512,7 +574,8 @@ Issue 45 :
    - Improvement after the fix: the god-autonomy API respects market scoping and records valid ISO verification stamps.
 
 
-Issue 46 :
+
+Issue 48 :
 1. [Medium] [CONFIRMED BUG] pruneUnverifiedLeagueOverrideDrift edgeWinnerPointThreshold source is always undefined - winner overrides never pruned
 
 - Location: index.html, pruneUnverifiedLeagueOverrideDrift, line 13029: `edgeWinnerPointThreshold: (lk) => LEAGUE_EDGE_POINT_THRESHOLDS[lk]?.winner` — no row of LEAGUE_EDGE_POINT_THRESHOLDS (16421-16864) defines a `winner` field (rows have ft/h1/h2/team/h1t/qx/q/q1t/strong/tier/sdFT only).
@@ -523,7 +586,8 @@ Issue 46 :
    - Improvement after the fix: drift pruning covers all six edge-threshold parameters uniformly.
 
 
-Issue 47 :
+
+Issue 49 :
 1. [Medium] [LIKELY BUG] finland_1_division and finland_1_division_b map to the same SofaScore competition ID 25878
 
 - Location: index.html, SOFA_LEAGUE_MATCH, lines 11292-11293: `finland_1_division: { ids: [25878], tokens: ["1 division"], country: ["finland"], reject: ["women"] }` and `finland_1_division_b: { ids: [25878], tokens: ["1. division b"], country: ["finland"], reject: ["women"] }`
@@ -534,7 +598,8 @@ Issue 47 :
    - Improvement after the fix: each Finnish tier resolves to its own competition, games pool and pace parameters stop cross-contaminating.
 
 
-Issue 48 :
+
+Issue 50 :
 1. [Medium] [DATA INTEGRITY RISK] Cloud backup requests have no timeout, and the cloud token lives in localStorage
 - Location: index.html, bbCloudReq, line 49785: `const r = await fetch(CLD.url + path, { method, headers: Object.assign({ Authorization: "Bearer " + CLD.tok }, ...), body, cache: "no-store" });` — no AbortController/timeout (sibling fetches all use one, e.g. bb-fetch.js fetchTrackerJson line 499); `BB_CLOUD_TOKEN` persisted in localStorage (line ~2616 area) and attached to every backup/pull request.
    - Why it's an issue: A hung connection stalls bbCloudSync/backup flows indefinitely (the 120000 ms sync interval at line 49869 keeps stacking blocked calls), and a stored bearer token is readable by any script that runs on the page.
@@ -544,7 +609,8 @@ Issue 48 :
    - Improvement after the fix: Cloud backup cannot wedge the learning pipeline, matching the timeout discipline of every other request path.
 
 
-Issue 49 :
+
+Issue 51 :
 1. [Medium] [CONFIRMED BUG] Weak-team review signal can never fire for a winless team (`|| 999` / `|| 100` coerce valid 0%)
 
 - Location: index.html, no section marker; renderTrackerAnalytics team-review block, lines 28515-28529; basis in finalizeDerivedBucket lines 20518 and 20535.
@@ -555,7 +621,8 @@ Issue 49 :
    - Improvement after the fix: the review panel ranks a winless team first and reports it at its true 0% win rate instead of silently omitting the signal.
 
 
-Issue 50 :
+
+Issue 52 :
 1. [Medium] [CONFIRMED BUG] Reverse-Intelligence fresh-scan rows render "recent undefined/10" — recentForm has no support field
 
 - Location: index.html, Auto Parlay Reverse Intelligence module (no section marker): apRIRender non-audit branch line 46167 ('recent ' + c.recentForm.support + '/10') vs apRICollectCandidate recentForm construction lines 45920-45921; fresh-scan source runReverseIntelligence collect path (~46725).
@@ -566,7 +633,8 @@ Issue 50 :
    - Improvement after the fix: the recent-form support score shown on every Reverse-Intelligence candidate row is the real 0–10 value derived from the same form checks the candidate was built from, instead of a permanent "undefined".
 
 
-Issue 51 :
+
+Issue 53 :
 1. [Medium] [LIKELY BUG] NBA threshold row is tiered A while its thresholds and sdFT match tier-E siblings - label-value contradiction
 
 - Location: index.html, LEAGUE_EDGE_POINT_THRESHOLDS, nba row line 16731 and usa_nba_cup_2026 row (~16732?): `nba: { ft: 6.0, ..., strong: { ft: 9.5, ... }, tier: "A", sdFT: 17.5 }`
@@ -577,7 +645,8 @@ Issue 51 :
    - Improvement after the fix: tier classification is internally consistent, and future retune-rule changes cannot silently misapply an elite-tier multiplier to the NBA rows.
 
 
-Issue 52 :
+
+Issue 54 :
 1. [Medium] [SILENT FAILURE] IndexedDB blocked-open/error/timeout permanently poisons the durable-store promise for the whole session
 
 - Location: index.html, openDb() lines 69-87: `if (dbP) return dbP;` (70); onerror (85) and onblocked (86) call `fin(null)` WITHOUT clearing dbP; the 7 s timeout (78) likewise; onsuccess only clears dbP inside onversionchange (83). The PWA workspace has an independent copy of the same pattern (~54737 region).
@@ -588,7 +657,8 @@ Issue 52 :
    - Improvement after the fix: A failed IndexedDB open is retryable instead of poisoning the session.
 
 
-Issue 53 :
+
+Issue 55 :
 1. [Medium] [SILENT FAILURE] Learner DB init promise stays cached after close/open failure - later calls report success while the DB handle is null
 
 - Location: index.html, bbALInit lines 47474-47575: `if (bbALInitPromise) return bbALInitPromise;` (47475); req.onerror (47507-47518) resolves false WITHOUT clearing bbALInitPromise; no onblocked handler, no open timeout; onversionchange (47522) closes the db, sets `bbALDB = null`, dbStatus = "closed", but leaves bbALInitPromise resolved true.
@@ -599,7 +669,8 @@ Issue 53 :
    - Improvement after the fix: The learner recovers from transient DB unavailability instead of staying closed all session.
 
 
-Issue 54 :
+
+Issue 56 :
 1. [Medium] [CONFIRMED BUG] Coerce-then-validate on period scores fabricates zero-point quarters and halves in three ingestion paths
 
 - Location: index.html, bbStoreIngest `per` lambda line 2428 with bbRegScore presence filter 2298-2332 (`v == null || String(v).trim() === ""` treated as absent; sum check only when `presentPeriods === periods`); bbFirstHalfFromScore lines 595-609: `const p1 = Number(sc.period1), p2 = Number(sc.period2);` then `if (!Number.isInteger(p1) || p1 < 0 || ...) return NaN;` - `Number(null)=0`, `Number("")=0` pass; reach path: extractH2HFromPastedEvents (12365-12421) gates validity only on Number.isFinite of the converted halves while ssSofaNormalizeScore (10497-10513) preserves null/blank period values.
@@ -610,7 +681,8 @@ Issue 54 :
    - Improvement after the fix: Missing period scores surface as missing data; fabricated zero periods and halves disappear from every ingestion path.
 
 
-Issue 55 :
+
+Issue 57 :
 1. [Medium] [DATA INTEGRITY RISK] A failed localStorage fallback write deletes the previous durable history copy
 
 - Location: index.html, writeBigLs lines 179-183: `try { lsSet(k, c); } catch (_e) { try { origRem.call(ls, k); } catch (_f) {} }` - on lsSet failure (quota) the catch deletes the EXISTING key. Reachability: writeBigIdb (171-178) calls writeBigLs on `!ok`; the bigLsTimer path (167-169) calls it for every BIG key when `!st.idbOk`.
@@ -621,7 +693,8 @@ Issue 55 :
    - Improvement after the fix: The localStorage fallback preserves the newest successful durable copy under quota pressure instead of erasing it.
 
 
-Issue 56 :
+
+Issue 58 :
 1. [Medium] [SILENT FAILURE] History savers report "IndexedDB" persistence before the queued write commits, and the exported flush() never flushes the BIG stores
 
 - Location: index.html, four sites sharing one root cause (`setBig`+`idbOk` used as a commit receipt): exported flush line 487 `flush: function () { return Promise.all([flushDirty(), flushLedger()]); }` - no `writeBigIdb()` for BB_TEAM_RESULTS_V1/BB_QX_STORE_V1; histStoreWriteRaw 50813-50819 does `setBig(...)` (which only schedules a 1200 ms delayed write via scheduleBigWrites 162-169), then `await window.bbDurable.flush()` and returns `"IndexedDB"` unconditionally; bbQxStoreSave 5205-5216 (`durableOk = window.bbDurable.setBig(...)`, `durableReady = ds.idbOk`, early return with `backend = "IndexedDB"; persisted = true;`); bbStoreSave 2278-2284 (identical pattern).
@@ -632,7 +705,8 @@ Issue 56 :
    - Improvement after the fix: Persistence claims are backed by committed writes; the crash window shrinks to the localStorage fallback.
 
 
-Issue 57 :
+
+Issue 59 :
 1. [Medium] [DATA INTEGRITY RISK] Concurrent tabs last-write-wins full history snapshots into IndexedDB, silently dropping the loser's games
 
 - Location: index.html, writeBigIdb lines 171-178: a single full-key `put({ v: v, t: now() }, k)` - no read, no merge. Two tabs holding different snapshots of BB_TEAM_RESULTS_V1/BB_QX_STORE_V1 race; the loser's games silently vanish from durable history. Contrast: hydrate() DOES merge (`mergeStores([parse(big[k]), parse(lsGet(k)), parse(bigPending[k])])`, line 225), proving merge-on-write was the intended pattern.
@@ -643,7 +717,8 @@ Issue 57 :
    - Improvement after the fix: Concurrent tabs merge their history instead of erasing each other.
 
 
-Issue 58 :
+
+Issue 60 :
 1. [Medium] [LIKELY BUG] Signal model parameters fail open to the all-time fit when no prediction cutoff resolves
 
 - Location: index.html, lines 737-745: `if (Number.isFinite(_cutoffMs)) learned = bbSignalLearnedAt(_cutoffMs); else if (_replay) learned = {};` - with no cutoff and no replay, the latest all-time fit (`bbSignalLearned()`) is kept. `bbResolvePredictionCutoffMs` (35262-35277) returns null only when neither `resolvePredictionAsOf`/context nor fixture meta yields a parseable time (all 9 meta fields checked).
@@ -654,7 +729,8 @@ Issue 58 :
    - Improvement after the fix: No prediction is ever evaluated with parameters that require future information to select.
 
 
-Issue 59 :
+
+Issue 61 :
 1. [Medium] [SILENT FAILURE] Imports and restores announce completion before the batch writes commit
 
 - Location: index.html, bbALMergeIncoming 49733-49744: synchronous; calls `sv(inc)` (= bbALPutBatch/bbALSaveBatch) without returning/awaiting its promise - the result is discarded in both the new-batch and merged branches; bbALImportFile 49761-49775: the stream callback calls it without awaiting a save, then `alert(bbALAfterMerge(...))` fires after parsing ends; full-backup restore 435-441 invokes `window.bbALImportFile({ files: [blob], value: "" })` without await and returns an already-resolved promise.
@@ -665,7 +741,8 @@ Issue 59 :
    - Improvement after the fix: Import completion means durable completion.
 
 
-Issue 60 :
+
+Issue 62 :
 1. [Medium] [PERFORMANCE RISK] Concurrent margin-gate runs bypass the busy guard across async init, and the heavy lock provides no same-name mutual exclusion
 
 - Location: index.html, lines 49417-49423: busy check -> `await bbALInit()` -> `await bbDurable.ready()` -> `bbHeavy.acquire("al-margin")` -> `bbALMarginBusy = true` - the check-then-act gap spans two awaits. bbHeavy (line 9): `acquire: function (name) { ... if (owner && owner !== name && t - at < 120000) return false; owner = name; ... }` - a second acquire by the SAME name always succeeds. Bonus defect: in the acquire-failure branch (49421) `bbALMarginBusy = false;` clears a flag that was never set true.
@@ -676,7 +753,8 @@ Issue 60 :
    - Improvement after the fix: The margin-gate lab runs exclusively; its busy state is truthful.
 
 
-Issue 61 :
+
+Issue 63 :
 1. [Medium] [SILENT FAILURE] OMEGA KV checkpoint writes have no cross-backend fallback, callers ignore the failure, and the read side never consults the recovery copy once IndexedDB opens
 
 - Location: index.html, kvOpen/kvSet/kvGet lines 50768-50769: kvOpen caches `kvReady` permanently (an error/blocked open caches null forever; onblocked resolving null converts "temporarily blocked" into "permanently fallback"); kvSet no-db path swallows localStorage failure (`catch (_e) {} return;`) and the IDB path resolves false on tx error WITHOUT attempting the localStorage fallback (`tx.onerror = () => res(false); catch -> res(false)`); kvGet with an open database returns null on IDB miss/error and never reads the `BB_OMEGA_KV_<key>` fallback copy. Every caller (`await kvSet(...)` at 50961, 50972, 50978, 51352, 51353, 51356, 51771 - grep-verified) inspects nothing.
@@ -687,7 +765,8 @@ Issue 61 :
    - Improvement after the fix: OMEGA checkpoints survive backend transitions in both directions and failures are observable.
 
 
-Issue 62 :
+
+Issue 64 :
 1. [Medium] [DATA INTEGRITY RISK] Missing tracker snapshot dates are cached as empty packs stamped with the current manifest revision and never re-fetched
 
 - Location: index.html, bbTk3LoadMissingSnapshots line 26461: `b.forEach((d) => { packs[d] = data.snaps[d] || {}; cacheRec.days[d] = { rev: m.snaps[d].rev, text: JSON.stringify(packs[d]) }; cacheDirty = true; });` - a date omitted from `data.snaps` is cached as `{}` stamped with the CURRENT manifest revision; the cache-check at 26450-26453 accepts any entry whose `rev === m.snaps[d].rev` with string text, so the poisoned pack is served on every subsequent run.
@@ -698,7 +777,8 @@ Issue 62 :
    - Improvement after the fix: Missing snapshots are re-fetched instead of being cached as empty.
 
 
-Issue 63 :
+
+Issue 65 :
 1. [Medium] [DATA INTEGRITY RISK] The storage-freedom cleanup deletes OMEGA KV fallback checkpoints - the only copy when IndexedDB is unavailable
 
 - Location: index.html, bbFreeStorage line 2246: `keys.forEach(function (k) { if (k && (k.indexOf("BB_OMEGA_KV_") === 0 || k === "engineVolCache_v1" || k.indexOf("snapshot_") === 0)) { try { localStorage.removeItem(k); } ... } });` vs the durable wrapper's SKIP_PREFIX at line 53 `["BB_OMEGA_KV_", "snapshot_", "BB_DUR_"]` - the durable layer deliberately excludes the prefix from mirroring, and kvSet's !db fallback (50769) uses exactly that prefix, including `BB_OMEGA_KV_verifiedHistoricalRecoveryV3` and `BB_OMEGA_KV_memtab`.
@@ -709,7 +789,8 @@ Issue 63 :
    - Improvement after the fix: Storage cleanup can no longer destroy the KV fallback checkpoints.
 
 
-Issue 64 :
+
+Issue 66 :
 1. [Medium] [CONFIRMED BUG] SofaScore paste ingestion writes records into the shared history store BEFORE league/gender validation runs
 
 - Location: index.html, lines 12103-12104: `let events = ssExtractPastedEvents(parsed); try { bbStoreIngest(events, "paste " + side); } catch (_bbSI) {}` - ingestion precedes `ssFilterEventsToSelectedLeague` (12118) and the gender/competition checks (12135+); the empty catch hides any ingestion failure; the later re-assignment `events = applied.events` (12110) shows the pre-validation array can even be the WRONG array (search-paste path).
@@ -720,7 +801,8 @@ Issue 64 :
    - Improvement after the fix: Only validated records reach the shared store, and ingestion failures are visible.
 
 
-Issue 65 :
+
+Issue 67 :
 1. [Medium] [CONFIRMED BUG] The later duplicate applyTunerProposalFromUI definition treats failure objects as success
 
 - Location: index.html, first definition lines 13773-13798 (correct): `const result = applyTunerProposal(league); if (!result.ok) { engineDebug(...); alert("Apply failed: " + result.reason); return; }` vs the overriding duplicate lines 13868-13881: `if (applyTunerProposal(league)) { if (typeof renderConfigsPanel === "function") renderConfigsPanel(); }` - `applyTunerProposal` returns `{ok:true,...}` OR `{ok:false,reason}` (13725-13727, 13645-13650); both are truthy, so failure renders as success and the error path is dead; the override also drops the `getStoredTunerProposalRaw` guard.
@@ -731,7 +813,8 @@ Issue 65 :
    - Improvement after the fix: One handler with the original error contract; failed applies are reported as failures.
 
 
-Issue 66 :
+
+Issue 68 :
 1. [Medium] [CONFIRMED BUG] runRetrospectiveAnalysis always exits through the always-defined disabled-learner stub - the entire retrospective scoring path never executes
 
 - Location: index.html, line 16155-16156: `async function runRetrospectiveAnalysis(pick) { if (typeof bbLrScheduleRefresh === "function") { bbLrScheduleRefresh(); return; }` and lines 20100-20103: `function bbLrScheduleRefresh() { ... clearTimeout ...; g_bbLrTimer = null; return null; }` - the disabled-learner stub is ALWAYS defined, so the typeof guard is always true and the function returns before reading `pick.snapshot`.
@@ -742,7 +825,8 @@ Issue 66 :
    - Improvement after the fix: Retrospective analysis actually runs at settlement time regardless of learner mode.
 
 
-Issue 67 :
+
+Issue 69 :
 1. [Medium] [DESIGN FLAW] withRaidTimeout lets the timed-out operation keep mutating shared state after the save hold is released
 
 - Location: index.html, lines 21588-21595: the wrapper races a timer against the promise and never aborts the underlying work - on timeout `fn()` keeps running; lines 21663-21671: runStage catches the rejection, logs, and proceeds; the finally at 21698-21701 releases `g_bbRdSaveHold` while timed-out stages (e.g. refreshTrackedPickResults, which settles picks and writes tracker state) may still be in flight - a late settlement can land after the save hold is gone and after later stages (archive sweep) have run.
@@ -753,7 +837,8 @@ Issue 67 :
    - Improvement after the fix: Timed-out stages can no longer mutate shared state outside the stage lifecycle.
 
 
-Issue 68 :
+
+Issue 70 :
 1. [Medium] [CONFIRMED BUG] The second-half projection clears the manual input series before reading them, and the manual validity flags are hard-coded false
 
 - Location: index.html, lines 37465-37469: `bbClearSecondHalfInputSeries();` runs BEFORE `bbReadH2InputSeries("a2HScored")` etc., so the reads always get ""; line 37470 hard-codes `var manualAValid = false, manualBValid = false;`, so the manual branch at 37499-37500 can never execute.
@@ -764,7 +849,8 @@ Issue 68 :
    - Improvement after the fix: Manual second-half input is a functioning route and survives calculation runs.
 
 
-Issue 69 :
+
+Issue 71 :
 1. [Medium] [CONFIRMED BUG] OMEGA lab rows lack the `cap` field, so the walk-forward prior-play set is always empty and the lab evaluates without its trap context
 
 - Location: index.html, labRows() lines 51080-51083: the row object has `b, m, mk, t, line, p0, thr, actual, played, baseRes, odds, teamA, teamB, roleA, league, competitionId` - enumerated, NO `cap`; consumer line 51335: `while (j < PR.length && PR[j].settledAt < rows[i].cap) { W.add(PR[j]); j++; }` - `rows[i].cap` is undefined -> every comparison false -> `W` never receives a play -> `W.best(...)`/`W.streak(...)` are always null/empty for all rows.
@@ -775,7 +861,8 @@ Issue 69 :
    - Improvement after the fix: The walk-forward lab evaluates rows with their real prior-play context.
 
 
-Issue 70 :
+
+Issue 72 :
 1. [Medium] [PERFORMANCE RISK] Aggregate cache signatures miss in-place content changes, serving stale facts and a stale P10 index
 
 - Location: index.html, line 51111: `key = raw.length + ":" + raw.slice(-40) + "|Q:" + ... + "|L:" + ledgerBatches.length + ":" + ledgerSettled + ":" + ledgerLatest;` and 51114: `if (FB && !force && FB.key === key) { FB.checkedAt = Date.now(); return FB; }` - a same-length mid-file score edit (99->98) with unchanged tail/counts/latest timestamps produces an identical key. Same for `stateSignature` (54435-5441: batches.length/latestCapture/latestSettle/lastTrainingAt only).
@@ -786,7 +873,8 @@ Issue 70 :
    - Improvement after the fix: Score corrections invalidate the aggregates; stale cache serving on same-shape edits is gone.
 
 
-Issue 71 :
+
+Issue 73 :
 1. [Medium] [SILENT FAILURE] PWA workspace saveNow clears the dirty flag and reports success even when both persistence backends fail
 
 - Location: index.html, lines 54927-54946: `dirty = false; firstDirtyAt = 0;` executes BEFORE any persistence attempt; the localStorage write is wrapped with a lite-state retry that is itself swallowed (`catch (_lsFull) { try { localStorage.setItem(LS_KEY, safeStringify(liteState(state))); } catch (_lsLiteFull) {} }`); `persistIdb(state)` is fire-and-forget (`function persistIdb(state) { idbPut(state).catch(function () {}); }` at 54926); then `lastStateText = compare; return true;` runs unconditionally. Also `liteState` (54922-54924) includes `results` and `runtime`, so it is NOT a size-reduced fallback.
@@ -797,7 +885,8 @@ Issue 71 :
    - Improvement after the fix: Workspace saves are honest; failed persistence keeps the dirty state so writes are retried.
 
 
-Issue 72 :
+
+Issue 74 :
 1. [Medium] [CONFIRMED BUG] Missing ESPN live scores are coerced to 0 and partial clock-frozen updates erase the other side's known score
 
 - Location: index.html, lines 26905-26906: `const _pHomeScore = _pHome ? parseFloat(_pHome.score) || 0 : null;` (and the away twin) - a present competitor with undefined/null/"" score becomes 0; the full-replace branch (26910-26926) writes it into `g_liveGameStatus` and the renderer's finite check passes -> a fabricated "0 : 0" displays; lines 26933-26940: the clock-frozen update branch replaces BOTH sides whenever `_pHomeScore !== null`, so an away-competitor-missing update assigns `existing.awayScore = null`, erasing a known away score; the same `parseFloat(...) || 0` pattern at 31170-31171 in refreshTrackedPickResults.
@@ -808,7 +897,8 @@ Issue 72 :
    - Improvement after the fix: Live score display and settlement inputs distinguish "no score yet" from "score is 0".
 
 
-Issue 73 :
+
+Issue 75 :
 1. [Medium] [CONFIRMED BUG] The threshold trainer requests family buckets that the bucket mapper never produces - team-total, 1H-team-total, quarter and qext thresholds never learn
 
 - Location: index.html, bbALBucket lines 47141-47144: `return BB_AL_MARKETS.has(mk) ? mk : null` - exact child keys only (47013-47018: ft, h1, h2, team_a, team_b, h1_team_a, h1_team_b, q1-q4, q1_team_a, q1_team_b, hq, lq, winner, handicap); the trainer's request at 49543: `thresholdBuckets = ["ft","h1","team","h1team","winner","quarter","qext"]` - the four family names can never equal a bbALBucket result, so bbALGetThresholdEvents (48688-48693: `bbALBucket(m.marketKey) === bucket`) collects 0 events for team/h1team/quarter/qext forever. The runtime APPLICATION path groups child keys into exactly those family names (52597: `/^h1_team_/.test(mk)?"h1team"`, `/^team_/? "team"`, `/^q[1-4]$/ "quarter"`, `/^q1_team_/ "qext"`).
@@ -819,7 +909,8 @@ Issue 73 :
    - Improvement after the fix: Trainer and applier share one bucket vocabulary; all seven threshold families actually train.
 
 
-Issue 74 :
+
+Issue 76 :
 1. [Medium] [CONFIRMED BUG] SofaScore canonical-game filter discards valid FT/H1/H2 games when quarter splits are missing
 
 - Location: index.html, lines 10683-10701: `_sofaCompleteSameGame` requires valid halves AND, for 4-period leagues, four quarters reconciling to the regulation totals; 10702-10706: `const _sofaCanonicalGames = games.filter(_sofaCompleteSameGame).slice(0,5); const ftRows = _sofaCanonicalGames; const h1Rows = _sofaCanonicalGames; const h2Rows = _sofaCanonicalGames;` - one maximal filter gates every market history.
@@ -830,7 +921,8 @@ Issue 74 :
    - Improvement after the fix: Each market history uses every game valid for that market instead of the strictest common denominator.
 
 
-Issue 75 :
+
+Issue 77 :
 1. [Medium] [DATA INTEGRITY RISK] Reverse Intelligence deletes saved booking codes after transient lookup failures
 
 - Location: index.html, revFetchCodes (46326-46331) collapses every bbSportyGetBookingCode failure to {code,error}; bbSportyGetBookingCode (46523-46536) throws on TRANSPORT failures too ("Could not read the SportyBet booking code: ..." for timeouts/5xx after its tries:3 retry) - only its message text distinguishes a definitive 404/invalid code; both refresh paths then delete on ANY error: revRefreshTotals 46356-46358 (`var failed = {}; got.forEach(function (g) { if (g.error) failed[g.code] = 1; }); if (Object.keys(failed).length) { revLoaded = revLoaded.filter(function (c) { return !failed[c]; }); revLoadedSave(); }`) and revShuffleBook 46435-46437 repeats it verbatim.
@@ -841,7 +933,8 @@ Issue 75 :
    - Improvement after the fix: Transient outages degrade gracefully; saved codes survive until they are definitively invalid or explicitly removed.
 
 
-Issue 76 :
+
+Issue 78 :
 1. [Medium] [CONFIRMED BUG] Edge Lab accepts impossible fallback decimal odds into the Kelly divisor
 
 - Location: index.html, loadS (53157-53160) accepts any finite stored number (`num(o[k]) != null ? Number(o[k]) : DEF[k]`); afterStake (53422-53428) saves any `v[k] > 0` (so defaultOdds 0.5 persists); estimate (53375-53376) assigns the fallback WITHOUT the domain check it applies to captured/closing prices: `if (cl > 1.01 && cl < 15) { odds = cl; src = "closing price"; } else odds = s.defaultOdds;`; kellyStake then divides by `b = odds - 1`.
@@ -852,7 +945,8 @@ Issue 76 :
    - Improvement after the fix: The Kelly divisor always uses a physically possible price; stake recommendations cannot invert or exceed sane bounds through stored settings.
 
 
-Issue 77 :
+
+Issue 79 :
 1. [Medium] [CONFIRMED BUG] Second-half H2H projection ignores provider-supplied H2 scores for two-period competitions, violating its own stated contract
 
 - Location: index.html, lines 37291-37297: `_h2AForH2`/`_h2BForH2` are initialised NaN and only computed inside `if (_regPeriodsH2H === 4 && ...)` - for a two-period competition (getLeagueRegulationPeriods("USA_COLLEGE_BASKETBALL_CROWN") === 2, asserted at 32423) the h2 branch (37302-37310) always yields NaN and the row is dropped, even when the row carries direct `g.h2A`/`g.h2B`. The sibling bb710GateRowsFromGames (1655-1659) DOES consume direct H2 (`var directH2A = n(A ? g.h2A : g.h2B)` as the fallback when quarters are invalid) and the self-test at 32422 asserts "two-period H2H rows preserve provider-supplied H2 scores without inferring FT minus H1".
@@ -863,7 +957,8 @@ Issue 77 :
    - Improvement after the fix: Two-period competitions preserve provider-supplied H2 scores as their own self-tests demand.
 
 
-Issue 78 :
+
+Issue 80 :
 1. [Medium] [INCORRECT FORMULA] Engine Health Brier score compares unconditional win probability with decisive outcomes
 
 - Location: index.html, lines 31267-31281: `const _outcome = _result === "win" ? 1 : _result === "loss" ? 0 : 0.5; const _wp = bbStrictFinite(p.winProbability) ? Number(p.winProbability) : null; ... brierContrib: _wp !== null ? Math.pow(_wp - _outcome, 2) : null` - the outcome recorded for win/loss rows is decisive-conditional, but `_wp` is the raw unconditional winProbability that includes push mass; the stored `decisiveWinProbability` (computed at 40643, persisted 38141-38143) is ignored. The sibling reference implementation calculateCalibrationMetrics (15453-15476) conditions first (`conditionalWin = pWin/(pWin+pLoss)`). Push rows also enter the aggregation with a synthetic 0.5 target (`_outcome ... : 0.5`).
@@ -874,7 +969,8 @@ Issue 78 :
    - Improvement after the fix: The dashboard Brier score measures decisive prediction quality with the same conditioning as the reference calibration implementation.
 
 
-Issue 79 :
+
+Issue 81 :
 1. [Medium] [CONFIRMED BUG] ESPN H2H lookback windows use Math.min against the 2022 floor, widening the window instead of clamping it
 
 - Location: bb-fetch.js, line 2605: `const minSeason = Math.min(currentSeason - lookbackYears, 2022);` - with Math.min the 2022 floor can only WIDEN the window: lookback 2 in 2027 scans 6 seasons, and a lookback >= currentSeason-2022 violates the 2022 hard floor entirely; the same inverted pattern at 1582 `lowS = Math.min(season - lookback, first)` in bbPrimeFromWorker.
@@ -885,7 +981,8 @@ Issue 79 :
    - Improvement after the fix: Lookback windows and priming cover exactly the intended seasons, bounded by the 2022 floor.
 
 
-Issue 80 :
+
+Issue 82 :
 1. [Medium] [LIKELY BUG] NCAA opponent identity derives IDs from raw schedule name fields, so name-variant drift silently drops reciprocal H2H rows
 
 - Location: bb-fetch.js, bbNCAAFetchHistory lines 3627-3628: `opponentName = bbNCAANormalizeName(opp.school || opp.schoolName || ...)`, `opponentId = bbNCAASyntheticTeamId(ctx.sport, division, opponentName)` - built from the RAW schedule name field, while team A/B ids are synthetic ids of the RESOLVED canonicalName; fetchNcaaH2H (3734-3789) requires exact equality `String(ra.opponentId) === bId` and `String(rb.opponentId) === aId` (3762, 3764).
@@ -896,7 +993,8 @@ Issue 80 :
    - Improvement after the fix: NCAA H2H matching survives name-variant drift instead of dropping real meetings.
 
 
-Issue 81 :
+
+Issue 83 :
 1. [Medium] [DATA INTEGRITY RISK] Tracker v3 cache is mutated concurrently by fetch and push with no lock and is persisted only after the last batch
 
 - Location: bb-fetch.js, bbTk3FetchServerState (549-582): mutates the cache object across awaits (delete removed 560, chunk writes 568) then `g_bbTk3Cache = cache` (572); bbTk3PushDelta (593-698): takes `cache = g_bbTk3Cache` (595) and mutates it in place per batch (bbTk3ApplyAccepted 689, delete filters 692-693, rev updates 696-698), persisting only `await bbTk3CacheWrite(cache)` at 698.
@@ -907,7 +1005,8 @@ Issue 81 :
    - Improvement after the fix: Tracker v3 cache state is single-writer and crash-consistent per batch.
 
 
-Issue 82 :
+
+Issue 84 :
 1. [Medium] [CONFIRMED BUG] The four provider cores reset shared DOM state BEFORE the stale-request test, so a losing run wipes a winning run's data
 
 - Location: bb-fetch.js: fetchEuroleagueCore resets lines 5370-5374 then tests stale at 5376; fetchKblCore resets 6500-6503 (after `await enrichKblGamesWithDetails` 6456) then tests 6505; fetchSportradarCore resets 6727-6731 then tests 6733; fetchESPNCore resets 8528-8532 with the stale test after.
@@ -918,7 +1017,8 @@ Issue 82 :
    - Improvement after the fix: Losing runs can no longer destroy state filled by the winning run.
 
 
-Issue 83 :
+
+Issue 85 :
 1. [Medium] [CONFIRMED BUG] Euro context-override literal duplicates h1ScoredDates5/ftScored5 keys - the always-filled arrays are discarded for conditionally-filled ones
 
 - Location: bb-fetch.js, fetchEuroleagueCore AppState.context.data.A.overall literal: line 5421 `h1ScoredDates5: aStats.h1ScoredDates5 || aStats.h1ScoredDates || [],` then line 5424 `h1ScoredDates5: aStats.h1ScoredDates || [],` - LAST DUPLICATE KEY WINS, so the always-filled h1ScoredDates5 from buildEuroleagueTeamStats (4871: h1Chosen5.map) is discarded in favour of the conditionally-filled h1ScoredDates (4843, pushed only for rows that survived the H1 filter). Same for h1AllowedDates5 (5422 vs 5425); the literal also duplicates ftScored5/ftAllowed5/ftScoredDates5/ftAllowedDates5 (5415-5418, last wins). The B side has the same pattern.
@@ -929,7 +1029,8 @@ Issue 83 :
    - Improvement after the fix: The context override carries exactly the arrays its builder produced; duplicate-key shadowing is gone.
 
 
-Issue 84 :
+
+Issue 86 :
 1. [Medium] [LIKELY BUG] resolveAutoFetchEventMeta returns the first matching event across three days with no state preference - consecutive-day meetings resolve yesterday's final as the target
 
 - Location: bb-fetch.js, lines 8380-8424: `queryDates = [-1, 0, +1]` (8383); the first event containing both team ids is returned (8392-8393) with NO status/state check and no preference among days.
@@ -940,7 +1041,8 @@ Issue 84 :
    - Improvement after the fix: Event resolution prefers the actionable game over completed ones for consecutive-day meetings.
 
 
-Issue 85 :
+
+Issue 87 :
 1. [Medium] [CONFIRMED BUG] bbTmFetchCompetition has no Sportradar branch - tracked Sportradar picks can never resolve their competition through this helper
 
 - Location: bb-fetch.js, lines 810-823: only Incrowd-Euro and KBL branches; everything else falls to getTrackedLeagueApiBase (757-763), which returns "" for euro/eurocup/korea_kbl and an ESPN slug base otherwise - Sportradar leagues have no slug -> "" -> return null. fetchSportradarCompetitionForEvent (6972) is never dispatched. Sole consumer: index.html:36255 `const fetcher = o.fetchCompetition || bbTmFetchCompetition;`.
@@ -951,7 +1053,8 @@ Issue 85 :
    - Improvement after the fix: All four providers are dispatchable from the shared competition resolver.
 
 
-Issue 86 :
+
+Issue 88 :
 1. [Medium] [CONFIRMED BUG] lookupTeamId reverse substring matching resolves ambiguous names arbitrarily and reads the prototype chain
 
 - Location: bb-fetch.js, lookupTeamId lines 944-983: reverse containment 963-971 (`key.includes(n)` for n.length >= 3, longest key wins, NO ambiguity refusal) and prototype-chain lookups `NBA_TEAM_MAP[n] !== undefined` (946).
@@ -962,7 +1065,8 @@ Issue 86 :
    - Improvement after the fix: Team-id lookup refuses ambiguity and can no longer return inherited properties.
 
 
-Issue 87 :
+
+Issue 89 :
 1. [Medium] [CONFIRMED BUG] Fixture loaders report "No upcoming matches" when only the target-day feed failed, and partial season failures are silent
 
 - Location: bb-fetch.js, loadFixturesESPN (7882+): allSettled over [day-1, day, day+1]; only fulfilled collected; `if (!payloads.length) throw` fires only when ALL three fail - a 503 on the target day with healthy neighbours yields zero events after the date filter (7943) -> empty select, no error. srSeasonMatches (7156-7170): per-season catch -> srDiagNote only, partial seasons silently missing.
@@ -973,7 +1077,8 @@ Issue 87 :
    - Improvement after the fix: Feed failures surface as failures; only real empty days show "no upcoming matches".
 
 
-Issue 88 :
+
+Issue 90 :
 1. [Medium] [SILENT FAILURE] Team catalogs cache empty/failed resolutions for the session (and Euro clubs for 60 minutes)
 
 - Location: bb-fetch.js, fetchLeagueTeamCatalog (824+): `cacheSet(_teamCatalogCache, league, promise)` caches the promise; the .catch deletes on REJECTION, but a promise that RESOLVES to [] (empty/unknown payload) stays cached for the session; the cache key uses `league` not the normalised `lk`; fetchEuroleagueClubs (4589-4613): `_euroleagueSeasonCache.set(cacheKey, { ts: Date.now(), clubs });` unconditional - empty clubs cached 60 min (4612).
@@ -984,7 +1089,8 @@ Issue 88 :
    - Improvement after the fix: Empty provider responses are retried instead of cached; catalog keys are consistent.
 
 
-Issue 89 :
+
+Issue 91 :
 1. [Medium] [CONFIRMED BUG] bbFetchSportyLines crashes on ambiguous matches and silently ignores capped lists
 
 - Location: bb-fetch.js, bbFetchSportyLines lines 1-52: `match = bbSportyMatchEvent(_lst2.events, home, away, startMs)` (28) is called with NO opts object (bbSportyLookup passes { srMatchId, league }); bbSportyMatchEvent (index.html:2917) can return `{ ambiguous: true, top: [...] }` with NO .event -> line 30 `if (!match)` passes -> line 31 `match.event.homeTeamName` THROWS -> caught -> "SportyBet fetch failed (Cannot read properties of undefined)". Also `bbSportyGetList(base, 5)` caps at 5 pages while bbSportyLookup uses BB_SP_LOOKUP_PAGES and reports incomplete lists - here a capped list just yields "Skipped, not listed".
@@ -995,7 +1101,8 @@ Issue 89 :
    - Improvement after the fix: Ambiguity and list-capping are reported truthfully instead of crashing into a generic error.
 
 
-Issue 90 :
+
+Issue 92 :
 1. [Medium] [CONFIRMED BUG] Two unsynchronised SportyBet list writers and an unbounded event cache race each other and destroy good lists on refresh
 
 - Location: bb-fetch.js: bbSportyGetList (76-117) and bbSportyGetListFast (124-199) both assign `_bbSpListCache = {...}` (117, 182) guarded by DIFFERENT in-flight vars (_bbSpListInflight vs _bbSpFastInflight) with different completeness semantics (complete vs capped:true) - a capped fast result can overwrite a complete 8-page list; `if (force) _bbSpListCache = null;` (78) destroys the last good list BEFORE the refresh, and a failed refresh restores nothing; `_bbSpEventCache` is written at 39/214/222 with NO eviction (unbounded for a long session).
@@ -1006,7 +1113,8 @@ Issue 90 :
    - Improvement after the fix: One consistent list cache with monotonic quality and bounded memory.
 
 
-Issue 91 :
+
+Issue 93 :
 1. [Medium] [CONFIRMED BUG] Slate preloading posts the previous league's fixtures under the new league key
 
 - Location: bb-fetch.js: bbPreloadSlate (1754-1766) returns EARLY at `if (!lk) return;` leaving `__bbSlate.fx` from the previous league; bbSlateSporty (1800-1809) sets `__bbSlate.lk = lk` for EVERY league (no eligibility check) without touching fx; bbSlateTimer (1811-1825) fires every 90 s: `cur === lk` now matches, `caps.packs && __bbSlate.fx.length` uses the OLD league's fixture ids -> bbSlateFetch(newLk, oldFx) -> bbPackIngest stores under newLk-prefixed keys.
@@ -1017,7 +1125,8 @@ Issue 91 :
    - Improvement after the fix: Slate packs always belong to the league whose key they are stored under.
 
 
-Issue 92 :
+
+Issue 94 :
 1. [Medium] [SILENT FAILURE] proxyFetch discards the real worker error when the direct attempt was previously skipped
 
 - Location: bb-fetch.js, _bbRdProxyFetchNet, final line ~466: `throw directErr || workerErr;` - when direct was CORS-blocked earlier (directErr = "direct skipped ...") and the worker also failed, the real worker error is discarded and a meaningless "direct skipped" string is thrown.
@@ -1028,7 +1137,8 @@ Issue 92 :
    - Improvement after the fix: Failure messages identify the real cause of the failed fetch chain.
 
 
-Issue 93 :
+
+Issue 95 :
 1. [Medium] [SILENT FAILURE] Request timeouts stop at response headers - a stalled response body hangs the caller forever and keeps in-flight locks set
 
 - Location: bb-fetch.js, bbFetchT (62-68): the abort timer is cleared in .finally when fetch RESOLVES (i.e. at response headers); bbSportyJson (70) then does `await res.json()` with NO timer - a server that sends headers and stalls the body leaves bbSportyJson/bbWorkerRequest hanging forever, keeping in-flight locks set.
@@ -1039,7 +1149,8 @@ Issue 93 :
    - Improvement after the fix: Request duration is bounded end-to-end; stalled bodies can no longer wedge the fetch layer.
 
 
-Issue 94 :
+
+Issue 96 :
 1. [Medium] [PERFORMANCE RISK] bbLiveFetchJson leaks abort listeners, ignores pre-aborted signals, and issues proxy requests after cancellation
 
 - Location: bb-fetch.js, bbLiveFetchJson (718-733): `signal.addEventListener("abort", () => ctrl.abort(), { once: true })` - removed only when FIRED, so a session-long poll signal accumulates one closure per poll that never fires; no pre-abort check before starting; the catch falls back to proxyFetch even when the caller aborted.
@@ -1050,7 +1161,8 @@ Issue 94 :
    - Improvement after the fix: The live-poll fetch respects cancellation fully and retains no per-poll listeners.
 
 
-Issue 95 :
+
+Issue 97 :
 1. [Medium] [SILENT FAILURE] fetchTrackerJson's clone-error retry has no signal or timeout and can hang the sync path forever
 
 - Location: bb-fetch.js, lines 498-532: the DataCloneError retry (515-520) re-fetches WITHOUT a signal - the armed timer aborts only the FIRST controller, so the retry can hang indefinitely (the finally clears the timer only after it settles).
@@ -1061,7 +1173,8 @@ Issue 95 :
    - Improvement after the fix: The retry path is bounded by the same timeout discipline as the primary path, so a stalled retry surfaces as an error instead of a permanent hang.
 
 
-Issue 96 :
+
+Issue 98 :
 1. [Medium] [PERFORMANCE RISK] The NCAA request queue is global, paced, and uncancellable - up to ~1000 serialised requests keep running after the triggering run goes stale
 
 - Location: bb-fetch.js, bbNCAARequest (2809-2820): one global BB_NCAA_REQUEST_QUEUE, 430 ms pacing, tasks chained with `.catch(() => null)`; no cancellation when the triggering run goes stale; bbNCAAFetchHistory queues `periodCandidates = games.slice(0, 500)` (3649) x up to 2 endpoints each -> worst case ~1000 serialised requests (~7 min).
@@ -1072,7 +1185,8 @@ Issue 96 :
    - Improvement after the fix: NCAA background fetching stops with its triggering run instead of occupying the shared queue.
 
 
-Issue 97 :
+
+Issue 99 :
 1. [Medium] [DESIGN FLAW] Sportradar season ids are hard-coded and the loader reads only the first two, so new seasons require a file edit
 
 - Location: bb-fetch.js, SR_LEAGUES (6890): every league's `sids` are literal season ids; srSeasonIds returns them verbatim (7151-7155); srSeasonMatches loads only `allIds.slice(0, 2)` (7163).
@@ -1083,7 +1197,8 @@ Issue 97 :
    - Improvement after the fix: Sportradar season coverage follows the provider instead of the file.
 
 
-Issue 98 :
+
+Issue 100 :
 1. [Low] [DATA INTEGRITY RISK] bbDurable restore triggers a page reload that can loop every 2 minutes under persistent storage failure
 - Location: index.html, hydrate(), lines ~285-292: `if (restored.length) { var last = ...sessionStorage "BB_DUR_RELOAD"...; if (now() - last > 120000) { ... setTimeout(function () { try { location.reload(); } catch (_e) {} }, 150); } }` — if localStorage.setItem keeps throwing (persistent quota/policy), each reload re-restores from IndexedDB and reloads again once per 120 s indefinitely.
    - Why it's an issue: The reload loop guard is a 2-minute window, not a one-shot flag; a permanent localStorage failure produces endless reload cycles with the app never usable.
@@ -1093,7 +1208,8 @@ Issue 98 :
    - Improvement after the fix: Restore-once semantics; no reload loops under persistent storage failure.
 
 
-Issue 99 :
+
+Issue 101 :
 1. [Low] [SILENT FAILURE] Service worker serves a 504-status JavaScript stub when bb-fetch.js cannot be fetched
 - Location: sw.js, handleScript, last lines: `return new Response("/* offline: script unavailable */", { status: 504, statusText: "Offline", headers: { "Content-Type": "text/javascript" } });`
    - Why it's an issue: A non-ok SW-provided response fails script loading, so the page renders but the entire provider layer is missing; the engine then fails with cascading undefined-function errors instead of a clear offline state (the crafted offline HTML page exists for navigations but not for the script).
@@ -1103,7 +1219,8 @@ Issue 99 :
    - Improvement after the fix: Offline behavior degrades gracefully instead of cascading.
 
 
-Issue 100 :
+
+Issue 102 :
 1. [Low] [CONFIRMED BUG] Service worker precaches icon files that do not exist; manifest has no 192/512 PNG icons
 - Location: sw.js, line 3: `const APP_SHELL = ["./manifest.json", "./apple-touch-icon.png", "./icon-192.png", "./favicon-32.png"].concat(APP_SCRIPTS);` — the repo contains none of these PNGs (only A7358954-...JPG); manifest.json icons array contains a single 1024x1024 image/jpeg entry with purpose "any".
    - Why it's an issue: Three cache.add calls always fail (silently caught); PWA install prompts degrade without 192/512 icons; maskable icon missing.
@@ -1113,7 +1230,8 @@ Issue 100 :
    - Improvement after the fix: Clean install experience; no failing precache requests.
 
 
-Issue 101 :
+
+Issue 103 :
 1. [Low] [PERFORMANCE RISK] Handicap field refresh timer re-runs bbMmView/bbMmHandicapMain every 1.5 s while the tab is visible
 - Location: index.html, line 53780: `try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicapField === "function") bbRefreshHandicapField(); }, 1500); } catch (_hcpTimer) {}`
    - Why it's an issue: The timer does carry a `document.hidden` guard (verified in source), so hidden tabs are not polled; the residual concern is that while the tab is visible `bbRefreshHandicapField` fires unconditionally every 1500 ms, re-parsing the SportyBet ladder and re-running bbMmView/bbMmHandicapMain on each tick even when neither the fixture nor the lines changed.
@@ -1123,7 +1241,8 @@ Issue 101 :
    - Improvement after the fix: Identical UX with far fewer wakeups and no repeated re-parsing of unchanged ladders.
 
 
-Issue 102 :
+
+Issue 104 :
 1. [Low] [DESIGN FLAW] <meta charset="UTF-8"> declared ~500 lines into the document
 - Location: index.html, line ~503: `<meta charset="UTF-8" />` appears after two large script blocks and hundreds of lines of CSS (bytes 0-~20k decoded with the default charset if no HTTP header present).
    - Why it's an issue: If the page is served without a charset HTTP header (not the case on GitHub Pages, which sends UTF-8), the leading script/CSS bytes decode as windows-1252 and the late charset switch re-parses; non-ASCII content in early lines could corrupt.
@@ -1133,7 +1252,8 @@ Issue 102 :
    - Improvement after the fix: Encoding is correct regardless of host headers.
 
 
-Issue 103 :
+
+Issue 105 :
 1. [Low] [CONFIRMED BUG] bbActualForPick is dead code whose winner branch can never fire and whose market coverage is stale
 
 - Location: index.html, bbActualForPick, lines 864-877: `function bbActualForPick(p) { try { { const _qm = ...; if (_qm === "hq" || _qm === "lq" || /^q[1-4]$/.test(_qm) || /^q1_team_[ab]$/.test(_qm)) { ... } } const _rawScore = String(p && p.actualScore == null ? "" : p.actualScore).trim(); if (!/^\d+\s*-\s*\d+$/.test(_rawScore)) return null; ... if (mk === "winner") return a - b; } catch (_e) {} return null; }`.
@@ -1144,7 +1264,8 @@ Issue 103 :
    - Improvement after the fix: The codebase has a single maintained actual-value mapping instead of a stale divergent copy that future changes could accidentally wire in.
 
 
-Issue 104 :
+
+Issue 106 :
 1. [Low] [DESIGN FLAW] Advanced pace-adjusted projection is computed then discarded in computeFTProjection, with a contradictory provenance flag
 
 - Location: index.html, computeFTProjection, lines 36427-36431: `if (_advancedEligibilityFT.eligible) { _advancedProjectionFT = bbP2ApplyThinSampleGate(bbComputePaceAdjustedMatchupProjection(_advancedEligibilityFT.series.A, _advancedEligibilityFT.series.B, getLeagueRegulationMinutes(league), _ctxRoot, "ft")); if (_advancedProjectionFT.eligible) { _advancedStatsUsedFT = false; } }` and the debug record at lines 36433-36435 `advancedStatsUsed: _advancedStatsUsedFT, source: _advancedStatsUsedFT ? "verified_boxscore_possessions" : "score_input_fallback",`.
@@ -1155,7 +1276,8 @@ Issue 104 :
    - Improvement after the fix: FT projections no longer run an unused pace/possession model per pick, and the engine's provenance labels match what actually produced the numbers.
 
 
-Issue 105 :
+
+Issue 107 :
 1. [Low] [CONFIRMED BUG] bbSetClosing is dead code duplicating computeClv CLV sign logic with a different side-matching convention
 
 - Location: index.html, bbSetClosing, lines 4133-4148
@@ -1166,7 +1288,8 @@ Issue 105 :
    - Improvement after the fix: single CLV convention (computeClv) with no duplicate logic to drift.
 
 
-Issue 106 :
+
+Issue 108 :
 1. [Low] [CONFIRMED BUG] Dead registries and dead learned-recency persistence pair (BB_LOCK_REGISTRY, MODEL_CONFIG, saveLearnedRecencyWeights/getLearnedRecencyWeights)
 
 - Location: index.html, BB_LOCK_REGISTRY line 8626; MODEL_CONFIG lines 12471-12472; saveLearnedRecencyWeights lines 16321-16347; getLearnedRecencyWeights lines 16350-16353; and bbRepairWrong1HSettlements (line 25906, hard-disabled with a bare `if (true) return 0;` yet still invoked at line 25961)
@@ -1177,7 +1300,8 @@ Issue 106 :
    - Improvement after the fix: no phantom lock inventory, empty config shell, or fake learning API.
 
 
-Issue 107 :
+
+Issue 109 :
 1. [Low] [CONFIRMED BUG] Engine-health subtitle says "last 50 log lines" but the snapshot counts the last 100
 
 - Location: index.html, no section marker; getEngineHealthSnapshot line 27974 `const recentDebugLines = (g_engineDebugLog || []).slice(0, 100);` vs renderHealthDashboardPanel subtitle line 28056 `<div class="tracker-summary-sub">${snap.warnCount} warnings (last 50 log lines)</div>`.
@@ -1188,7 +1312,8 @@ Issue 107 :
    - Improvement after the fix: the dashboard label matches the actual diagnostic window.
 
 
-Issue 108 :
+
+Issue 110 :
 1. [Low] [CONFIRMED BUG] Run-path tuning-key decoder is a drifted duplicate missing the recp<N> index branch
 
 - Location: index.html, bbRunEngineImpl / buildConfigFromVerifiedKey (lines 39476-39489) vs decodeTuningGridConfigKey (lines 15051-15066) and getCandidateScoreKey (lines 14983-14996); nearest context: verified-tunings branch of bbRunEngineImpl.
@@ -1199,7 +1324,8 @@ Issue 108 :
    - Improvement after the fix: a single decoder owns the key grammar; verified tunings survive future grid changes intact instead of silently degrading to defaults.
 
 
-Issue 109 :
+
+Issue 111 :
 1. [Low] [DESIGN FLAW] Season tables and singleYearLeagues lists are duplicated verbatim in two functions
 
 - Location: index.html, getCurrentSeasonYear (LEAGUE_SEASON_START_MONTH copy at 34975, singleYearLeagues copy at 35030) and getSeasonYearForDateAndLeague (LEAGUE_SEASON_START_MONTH copy at 36994, singleYearLeagues copy at 37021).
@@ -1210,7 +1336,8 @@ Issue 109 :
    - Improvement after the fix: one table, one edit point; season logic can no longer drift between the two consumers.
 
 
-Issue 110 :
+
+Issue 112 :
 1. [Low] [CONFIRMED BUG] Dead derived-H2 fallback: derA/derB are never assigned, so the team_ids_unresolved path always fails
 
 - Location: index.html, bbComputeSecondHalfProjection (derA/derB declaration 37472, unresolved-ids gate 37475, dead fallback branches 37490-37491, never-firing source label 37569).
@@ -1221,7 +1348,8 @@ Issue 110 :
    - Improvement after the fix: NCAA/recent second-half projections survive missing team IDs instead of aborting; the diagnostic source label becomes truthful.
 
 
-Issue 111 :
+
+Issue 113 :
 1. [Low] [CONFIRMED BUG] BB_GRADE_DEFAULT_ODDS is never assigned (null) yet used as a live divisor; BB_PRICE_COLLAPSE_FLOOR is dead
 
 - Location: index.html, grade/ECE machinery: BB_PRICE_COLLAPSE_FLOOR (34368), BB_GRADE_DEFAULT_ODDS = null (34369), sole live use in _bbGetConfidenceGradeRaw break-even computation (34443).
@@ -1232,7 +1360,8 @@ Issue 111 :
    - Improvement after the fix: the break-even input is a real, guardable number; removing the dead constant eliminates the illusion of an active price-collapse control.
 
 
-Issue 112 :
+
+Issue 114 :
 1. [Low] [SILENT FAILURE] bbNCAAGetHalves can seed the shared boxscore cache with a boxscore-only bundle from a failed lookup
 
 - Location: bb-fetch.js, bbNCAAGetHalves (3257-3331): the final `cache[cacheKey] = { mineName, oppName, out }` (3330) caches failures too, BUT the read path (3270-3284) only returns the cached value when `cachedOut.h1m != null && cachedOut.h2m != null` - a cached null/partial result falls through and the fetch loop runs again, so the "cached forever" mechanism does not exist. The real residue is the boxscoreCache seed at 3311: `boxscoreCache[id] = Promise.resolve({ payloads: [{ endpoint: "boxscore", payload }], errors: [] })` can seed the shared cache with a boxscore-only or even null-payload bundle; bbNCAAGetTeamBoxscore then skips the team-stats endpoint once (3198-3203) and markFailure deletes the entry with a 5 s cooldown - self-healing, Low.
@@ -1243,7 +1372,8 @@ Issue 112 :
    - Improvement after the fix: Failure results and malformed payloads stop entering shared caches at all.
 
 
-Issue 113 :
+
+Issue 115 :
 1. [Low] [PERFORMANCE RISK] The exit-time tracker push can exceed the browser's keepalive budget when the delete list and line memory push the body past 64 KB
 
 - Location: index.html: the exit delete queue is bounded at 26481 (`localStorage.setItem(key, JSON.stringify(q.slice(-500)))`), and exit batches cap picks at 58*1024 bytes (646) - but `body.deletes` + lineMemory + headers are added ON TOP of that cap, so a worst-case exit POST can cross the browser's 64 KB keepalive budget and be silently dropped. (The unbounded-delete-list half of the original claim is already fixed by the slice(-500) cap.)
@@ -1254,7 +1384,8 @@ Issue 113 :
    - Improvement after the fix: Exit-time sync fits the keepalive budget in the worst case.
 
 
-Issue 114 :
+
+Issue 116 :
 1. [Low] [SILENT FAILURE] Failed durable-mirror transactions restore their queues but never re-arm the retry timer
 
 - Location: index.html: note() 103-107 arms dirtyTimer (1500 ms) whose callback NULLS dirtyTimer then calls flushDirty(); flushDirty() 109-115 on tx failure restores dirty[k]=1 but never re-arms; flushLedger() 269-275: ledgerTimer=null at entry; the failure branch restores ledgerQ/metaQ without re-arming ledgerTimer.
@@ -1265,7 +1396,8 @@ Issue 114 :
    - Improvement after the fix: Failed queue flushes are retried automatically instead of waiting for unrelated writes.
 
 
-Issue 115 :
+
+Issue 117 :
 1. [Low] [DATA INTEGRITY RISK] syncLedger skips reconciliation whenever local and mirror record counts are equal
 
 - Location: index.html, lines 288-319: the only two branches are `if (mirrorN > local.length)` (restore from mirror) and `if (local.length > mirrorN)` (push to mirror); equal counts fall through with zero ID comparison.
@@ -1276,7 +1408,8 @@ Issue 115 :
    - Improvement after the fix: The mirror is reconciled by content, not by count, so recovery restores the right records.
 
 
-Issue 116 :
+
+Issue 118 :
 1. [Low] [SILENT FAILURE] Storage removeItem/clear wrappers discard the overflow copy BEFORE the native operation, so a native throw leaves stale durable data
 
 - Location: index.html, lines 128-137: `removeItem` does `delete overflow[key];` BEFORE `origRem.apply(...)`; `clear` does `overflow = {}` BEFORE `origClear.apply(...)`. If the native call throws (SecurityError/private-mode restrictions), the newer overflow copy is already destroyed while the older durable value survives and remains readable via getItem (125-127).
@@ -1287,7 +1420,8 @@ Issue 116 :
    - Improvement after the fix: Overflow and durable layers stay consistent even when native operations fail.
 
 
-Issue 117 :
+
+Issue 119 :
 1. [Low] [SILENT FAILURE] Tuner rollback restores parameters but leaves the persisted applied-history and last-applied metadata claiming a rolled-back application
 
 - Location: index.html, rollback() lines 13683-13698: restores only `TUNABLE_PARAM_REGISTRY` + `g_tunableParamLeagueOverrides` (then re-saves them); lines 13718-13721: `recordTunerAppliedHistory(appliedRecord)` and `persistTunerLastApplied(...)` write localStorage BEFORE the proposal write at 13730+, which can throw (quota) -> the catch path runs rollback -> history/last-applied keys keep claiming an application that was rolled back.
@@ -1298,7 +1432,8 @@ Issue 117 :
    - Improvement after the fix: Rollback is complete - parameters and their audit trail agree.
 
 
-Issue 118 :
+
+Issue 120 :
 1. [Low] [PERFORMANCE RISK] Forced tracker hydration overlaps the in-flight run and an older finishing run clears the newer run's shared promise
 
 - Location: index.html, lines 26966-26972: the force path races the in-flight promise with a 25 s cap, then UNCONDITIONALLY overwrites `g_trackerHydratePromise` with a new run while the old one may still execute; lines 27101-27104: the run's `finally { archiveExpiredTrackedPicks(); renderTrackedPicks(); g_trackerHydratePromise = null; }` clears the shared slot unconditionally - an OLD finishing run nulls the slot owned by a NEWER in-flight run, letting a third caller start a third overlapping hydration; two overlapping runs also both write `g_trackerState` (merge + save at 27073-27090) in completion order, so a stale load can overwrite a newer snapshot.
@@ -1309,7 +1444,8 @@ Issue 118 :
    - Improvement after the fix: Hydration runs are properly owned; stale completions can no longer clobber fresh state.
 
 
-Issue 119 :
+
+Issue 121 :
 1. [Low] [DESIGN FLAW] SportyBet settlement scope defaults to "regulation_only" for uninformative market descriptions, a potential systematic UNDER-side bias on totals
 
 - Location: index.html, bbSportyStampSettlementScope (3048-3049): defaults an uninformative market description to `scope || "regulation_only"` with source label `sportybet_general_rule_default_regulation_only`.
@@ -1320,7 +1456,8 @@ Issue 119 :
    - Improvement after the fix: Model scope matches each provider's actual settlement scope, removing the systematic UNDER bias where it applies.
 
 
-Issue 120 :
+
+Issue 122 :
 1. [Low] [SILENT FAILURE] Learner IndexedDB transaction failures bypass the localStorage fallback queue
 
 - Location: index.html, lines 47326-47337: `tx.onerror`/`tx.onabort` -> `fin(false)` with only a warning; the localStorage fallback queue is reachable ONLY when `bbALDB` is falsy - a present-but-failing DB never uses it.
@@ -1331,7 +1468,8 @@ Issue 120 :
    - Improvement after the fix: Transaction failures still reach the designed fallback instead of relying on the mirror alone.
 
 
-Issue 121 :
+
+Issue 123 :
 1. [Low] [SILENT FAILURE] The learner fallback flush clears the queued batches BEFORE the localStorage write is confirmed and never restores them on failure
 
 - Location: index.html, lines 47201-47220: `bbALFallbackBatchWriteQueue.clear()` and `bbALFallbackBatchWriteResolvers.splice(0)` happen BEFORE `localStorage.setItem`; the catch only warns + resolves false and never restores the queue - a failed flush empties the in-memory recovery queue; the pagehide path (50506) uses this same function.
@@ -1342,7 +1480,8 @@ Issue 121 :
    - Improvement after the fix: Failed fallback flushes keep their payload for retry.
 
 
-Issue 122 :
+
+Issue 124 :
 1. [Low] [PERFORMANCE RISK] PWA startup restore can overwrite input typed during the async restore window
 
 - Location: index.html, lines 55147-55152: `boot()` runs `loadLatestState().then(...)` and installs the `markUserInteraction` listeners (pointerdown/keydown/touchstart) only INSIDE the callback, AFTER `restoreNow(state)`; restoreNow (55111-55135) applies all controls/sections/results with NO `userInteracted` guard.
@@ -1353,7 +1492,8 @@ Issue 122 :
    - Improvement after the fix: User input always wins over the startup restore.
 
 
-Issue 123 :
+
+Issue 125 :
 1. [Low] [CONFIRMED BUG] normalizeTeamName strips `&` before the `& -> " and "` replacement can run, making the rule dead
 
 - Location: index.html, lines 23641-23651: the chain is `.replace(/\ba&m\b/g, "a and m")` then `.replace(/[.''()<>&"]/g, "")` then `.replace(/\bsaint\b/g, "st")` then `.replace(/&/g, " and ")`. The character class removes every `&`, so the later `.replace(/&/g, " and ")` is dead code: "North & South" -> "north south" but "North and South" -> "north and south".
@@ -1364,7 +1504,8 @@ Issue 123 :
    - Improvement after the fix: &- and and-spelled team names unify to one normalized identity.
 
 
-Issue 124 :
+
+Issue 126 :
 1. [Low] [LIKELY BUG] Contextual pace adjustments coerce missing verified rest/schedule inputs to zero - latent until a producer sets the verification flags
 
 - Location: index.html, lines 32950-32958: `const restA = Number(root.A && root.A.restDays)` coerces BEFORE validation, and `Number(null)/Number("")/Number(false)` are all 0, so a verification flag paired with a missing value yields a fabricated rest differential flowing into expectedPossessions at 33288 (`baseExpectedPossessions + Number(contextualAdjustments.total || 0)`).
@@ -1375,7 +1516,8 @@ Issue 124 :
    - Improvement after the fix: The guard family cannot be bypassed by missing values in any future producer.
 
 
-Issue 125 :
+
+Issue 127 :
 1. [Low] [SILENT FAILURE] Data-quality badge builders are hard-wired to return empty via kill-switch returns preceding their try blocks
 
 - Location: index.html, line 53266: `window.bbDqChipHtml = function (p) { return ""; try { ... } catch (e) { return ""; } };` and 53268-53270: `window.bbDqChipEl = function (info) { return null; try { ... } catch (e) { return null; } };` - the kill-switch returns precede the try, so the implementations are unreachable; consumers (27929, 38525) render no badge.
@@ -1386,7 +1528,8 @@ Issue 125 :
    - Improvement after the fix: The data-quality feature is either functioning or honestly removed - no silent empty contract.
 
 
-Issue 126 :
+
+Issue 128 :
 1. [Low] [CONFIRMED BUG] Worker base URL is hard-coded 9+ times under two global names - any endpoint change must edit every copy
 
 - Location: the literal "https://thebetceo-engine.ridwantunde636.workers.dev" is repeated 9+ times: bb-fetch.js lines 3, 191, 222, 7599, 7645; index.html 10390 (WORKER_URL), 43639, 44053, 44622; two global names for one thing (WORKER_URL -> WORKER_BASE_URL derived at 12440).
@@ -1397,7 +1540,8 @@ Issue 126 :
    - Improvement after the fix: One edit point for the worker endpoint; no possibility of split-endpoint drift.
 
 
-Issue 127 :
+
+Issue 129 :
 1. [Low] [SECURITY RISK] An empty cloud token still sends an "Authorization: Bearer " header with no value
 
 - Location: index.html: CLD.tok coalesces to "" (49691: `localStorage.getItem("BB_CLOUD_TOKEN") || ""`), and bbCloudReq (49785) always builds `Authorization: "Bearer " + CLD.tok` - so with no token the header "Bearer " (empty) is sent. Every request path that reaches 49785/49892 IS guarded by `!CLD.tok` checks (49817, 49827, 49868, bbRLEligible 49880), so the empty header is unreachable through the normal flows - hence Low hygiene only. (The original headline "Bearer undefined" was checked and is wrong for this revision: no code path produces the string "undefined" in the header. The token being sent to two origins by configuration is by design.)
@@ -1408,7 +1552,8 @@ Issue 127 :
    - Improvement after the fix: The request builder itself never emits an empty credential header.
 
 
-Issue 128 :
+
+Issue 130 :
 1. [Low] [CONFIRMED BUG] The team dropdown fills stale suggestions over a cleared input while the catalog request is in flight
 
 - Location: bb-fetch.js, onTeamInput (987-1046): after `await fetchLeagueTeamCatalog` the code checks ONLY `currentSignal.aborted` (1024) and never re-reads the input - clearing the field while the catalog request is in flight still fills `drop.innerHTML` and sets display:block (1036-1043): stale suggestions over an empty input. (The empty-query half of the original claim was checked and is already handled: `if (!val) { closeDrop(dropId); return; }` at 1009-1011.)
@@ -1419,7 +1564,8 @@ Issue 128 :
    - Improvement after the fix: Suggestions always correspond to the input's current text.
 
 
-Issue 129 :
+
+Issue 131 :
 1. [Low] [SILENT FAILURE] One failed worker health probe wipes the known-good capabilities, going dark for up to 60-300 seconds
 
 - Location: bb-fetch.js, bbProbeWorker (1611-1624): ANY failed probe (2.5 s timeout, 5xx, blip) sets `__bbCaps.caps = null` - the previous good capabilities are discarded; features depending on caps (packs/slate) go dark for up to 60 s (300 s when caps were known).
@@ -1430,7 +1576,8 @@ Issue 129 :
    - Improvement after the fix: Capabilities tolerate single-probe blips and only drop out on sustained failure.
 
 
-Issue 130 :
+
+Issue 132 :
 1. [Low] [SILENT FAILURE] Empty standings tables are cached for 6 hours and the global cache object is read unguarded
 
 - Location: bb-fetch.js, fetchLeagueStandings (768-806): an empty table ({} - no entries parsed) is cached `window._espnStandingsCache[lk] = { data: table, ts }` for 6 h (795) with no emptiness check; the read at 773 (`window._espnStandingsCache[lk]`) is outside the try - initialised in index.html:29479 before any user-triggered call, so it is only a load-order hazard.
@@ -1441,7 +1588,8 @@ Issue 130 :
    - Improvement after the fix: Empty standings responses are retried instead of cached, and the cache object access is order-safe.
 
 
-Issue 131 :
+
+Issue 133 :
 1. [Low] [CONFIRMED BUG] Missing KBL team codes render as the literal string "undefined", and the EuroLeague boxscore pump leaks its job key when the apply step throws
 
 - Location: bb-fetch.js, two small confirmed defects: (1) line 5611: `String(isHome ? g?.tcodeH : g?.tcodeA || "")` parses as `isHome ? tcodeH : (tcodeA || "")` - a missing tcodeH yields the literal string "undefined" as the team code; (2) the EuroLeague boxscore pump (4381-4388): `state.keys.delete(job.key)` (4387) is skipped when bbEuroFetchGameBoxscore/bbEuroApplyHistoryBoxscore THROWS - the leaked key blocks re-enqueue (the `state.keys.has(key)` guard at 4378) for the session.
@@ -1452,7 +1600,8 @@ Issue 131 :
    - Improvement after the fix: Team codes are never the string "undefined" and the boxscore pump self-heals after throws.
 
 
-Issue 132 :
+
+Issue 134 :
 1. [Low] [DESIGN FLAW] fetchScheduleCore's gameRefs literal contains duplicate competitionId/seasonId keys (last wins, first dead) and KBL_API_HEADERS is defined but never used
 
 - Location: bb-fetch.js, fetchScheduleCore gameRefs literal: duplicate `competitionId` (1925 _exactCompetitionId vs 1933 bbEspnCompetitionIdentity - last wins, first dead) and duplicate `seasonId` (1926 `||`-chain vs 1934 `??`-chain - last wins); KBL_API_HEADERS (5564-5569) defined and never used (grep count 1 = the definition only). (The "_requiredLineCount = 0" claim was checked and not reproduced: 2012 assigns _verifiedRegP; that variant is not in this file.)
@@ -1461,3 +1610,4 @@ Issue 132 :
    - Damage to the engine: None today (both surviving expressions are valid); latent drift hazard whenever either expression changes without the other being removed - the same pattern that already produced real drift in the duplicated decoder defect.
    - Permanent fix: Keep ONE decided form: keep the `??` versions at 1933-1934 and delete the 1925-1926 pair; delete KBL_API_HEADERS. Test: grep shows single occurrences; a schedule fetch must resolve competitionId/seasonId identically to the current surviving expressions.
    - Improvement after the fix: The gameRefs literal has one owner per field and no dead auth constant.
+
