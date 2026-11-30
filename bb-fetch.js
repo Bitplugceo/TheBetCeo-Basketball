@@ -946,43 +946,26 @@ function selectTeam(side, name, id) {
 }
 function lookupTeamId(name, leagueHint) {
   const n = normalizeTeamName(name);
+  const _collect = (map) => {
+    const ids = new Set();
+    for (const key of Object.keys(map)) {
+      const hit = n === key || n.includes(key) || (n.length >= 3 && key.includes(n));
+      if (!hit) continue;
+      const id = map[key];
+      if (id !== undefined) ids.add(String(id));
+    }
+    return ids.size === 1 ? [...ids][0] : null;
+  };
   if (leagueHint === "nba") {
-    if (NBA_TEAM_MAP[n] !== undefined) return NBA_TEAM_MAP[n];
-    let bestKey = null,
-      bestLen = 0;
-    for (const key of Object.keys(NBA_TEAM_MAP)) {
-      if (n.includes(key) && key.length > bestLen) {
-        bestKey = key;
-        bestLen = key.length;
-      }
-    }
-    if (bestKey) return NBA_TEAM_MAP[bestKey];
-    if (n.length >= 3) {
-      bestKey = null;
-      bestLen = 0;
-      for (const key of Object.keys(NBA_TEAM_MAP)) {
-        if (key.includes(n) && key.length > bestLen) {
-          bestKey = key;
-          bestLen = key.length;
-        }
-      }
-      if (bestKey) return NBA_TEAM_MAP[bestKey];
-    }
+    if (Object.prototype.hasOwnProperty.call(NBA_TEAM_MAP, n)) return NBA_TEAM_MAP[n];
+    return _collect(NBA_TEAM_MAP);
   }
   if (leagueHint === "wnba" || leagueHint === "wnba_pre") {
-    if (WNBA_TEAM_MAP[n] !== undefined) return WNBA_TEAM_MAP[n];
-    let bestKey = null,
-      bestLen = 0;
-    for (const key of Object.keys(WNBA_TEAM_MAP)) {
-      if (n.includes(key) && key.length > bestLen) {
-        bestKey = key;
-        bestLen = key.length;
-      }
-    }
-    if (bestKey) return WNBA_TEAM_MAP[bestKey];
+    if (Object.prototype.hasOwnProperty.call(WNBA_TEAM_MAP, n)) return WNBA_TEAM_MAP[n];
+    return _collect(WNBA_TEAM_MAP);
   }
   if (normalizeLeagueKey(leagueHint) === "ncaa") {
-    if (NCAA_TEAM_MAP[n] !== undefined) return NCAA_TEAM_MAP[n];
+    if (Object.prototype.hasOwnProperty.call(NCAA_TEAM_MAP, n)) return NCAA_TEAM_MAP[n];
     return null;
   }
   return null;
@@ -7212,12 +7195,20 @@ async function srSeasonMatches(league, preferredSeasonId) {
   const selectedIds = preferred && allIds.map(String).includes(preferred)
     ? [preferred]
     : allIds.slice(0, 3).map(String);
+  const failedSeasons = [];
   for (const sid of selectedIds) {
     try {
       const d = await srGet("stats_season_fixtures2/" + sid, 60000);
       const matches = d && (d.matches || d.events || d.fixtures) || [];
       matches.forEach((m) => { const g = srNormalizeMatch(m, league, sid); if (g) out.push(g); });
-    } catch (_e) { srDiagNote("season " + sid, _e); }
+    } catch (_e) { failedSeasons.push(String(sid)); srDiagNote("season " + sid, _e); }
+  }
+  if (failedSeasons.length) {
+    try {
+      Object.defineProperty(out, "bbIncomplete", { value: true, enumerable: false, configurable: true });
+      Object.defineProperty(out, "bbFailedSeasons", { value: failedSeasons.slice(), enumerable: false, configurable: true });
+    } catch (_flag) {}
+    if (!out.length && failedSeasons.length === selectedIds.length) throw new Error("All Sportradar season feeds failed for " + String(league || "") + " (" + failedSeasons.join(", ") + "); no partial sample to fall back on.");
   }
   return out;
 }
@@ -7962,6 +7953,7 @@ async function loadFixturesESPN(league, offset, myToken, absoluteDateKey) {
     );
     const payloads = payloadResults.filter((r) => r.status === "fulfilled").map((r) => r.value);
     if (!payloads.length) throw new Error("All fixture feeds failed");
+    const _targetDayFailed = payloadResults.length > 1 && payloadResults[1] && payloadResults[1].status === "rejected";
     if (myToken !== _fixtureLoadToken) return;
     const seen = new Set();
     const merged = [];
@@ -8013,10 +8005,18 @@ async function loadFixturesESPN(league, offset, myToken, absoluteDateKey) {
       .sort((a, b) => new Date(a.date) - new Date(b.date));
     if (myToken !== _fixtureLoadToken) return;
     if (!events.length) {
+      if (_targetDayFailed) throw new Error("The target-day fixture feed failed to load; the day cannot be confirmed empty. Retry the fetch.");
       sel.innerHTML = '<option value="">No upcoming matches</option>';
       return;
     }
     sel.innerHTML = '<option value="">— Select match —</option>';
+    if (_targetDayFailed) {
+      const _noteOpt = document.createElement("option");
+      _noteOpt.disabled = true;
+      _noteOpt.textContent = "⚠ Target-day feed failed — list may be incomplete";
+      sel.appendChild(_noteOpt);
+      try { if (typeof engineDebug === "function") engineDebug("Fixture list degraded: target-day feed failed; rendering surviving events only", { league }); } catch (_dgE) {}
+    }
     events.forEach((ev) => {
       const comp = ev.competitions[0];
       const competitors = comp.competitors || [];
