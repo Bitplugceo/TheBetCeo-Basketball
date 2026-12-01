@@ -12546,7 +12546,16 @@ const TUNABLE_PARAM_REGISTRY = {
     type: "weight_vector",
     scope: "global",
     appliesTo: ["ft", "h1"],
-    description: "Last-5-only equal-per-game input policy; no longer recency horizon is configured",
+    description: "Explicit per-game weight vector (newest first) for the newest-five mean; honored when a valid five-value vector is supplied (locked configs), otherwise weights derive from the recencyDecay tunable",
+    lastVerifiedAt: null},
+  recencyDecay: {
+    value: 1.0,
+    min: 0.75,
+    max: 1.0,
+    type: "scalar",
+    scope: "global",
+    appliesTo: ["ft", "h1"],
+    description: "Positional recency decay across the newest five games (weight = decay^age, newest first). 1.0 preserves the equal-per-game policy; only the learner may lower it, within these hard bounds and only with verified evidence.",
     lastVerifiedAt: null},
   h2hContextFloor: {
     value: 0.2,
@@ -17523,8 +17532,15 @@ function getLeagueRecencyDefaults(league, marketSilo = "ft") {
   return Array(5).fill(1);
 }
 function bbResolveRecencyWeights(candidate, league, marketSilo = "ft") {
-  void candidate; void league; void marketSilo;
-  return Array(5).fill(1);
+  const shaped = Array.isArray(candidate) && candidate.length === 5
+    && candidate.every((x) => bbStrictFinite(x) && Number(x) >= 0)
+    && candidate.reduce((a, b) => a + Number(b), 0) > 0
+    ? candidate.map(Number) : null;
+  if (shaped) return shaped;
+  const decay = typeof getTunableParam === "function" ? getTunableParam("recencyDecay", league, marketSilo) : null;
+  if (!bbStrictFinite(decay) || Number(decay) <= 0 || Number(decay) >= 1) return Array(5).fill(1);
+  const d = Number(decay);
+  return [0, 1, 2, 3, 4].map((i) => Math.pow(d, i));
 }
 const LEAGUE_VOL_LIMITS = {
   nba: 12 * BB_TOTAL_SD_FACTOR,
@@ -24291,6 +24307,18 @@ function bbArithmeticMean(values) {
   const clean = Array.isArray(values) ? values.filter((v) => bbStrictFinite(v)).map(Number) : [];
   return clean.length ? clean.reduce((sum, v) => sum + v, 0) / clean.length : NaN;
 }
+function bbRecencyWeightedMean(values, weights) {
+  const pairs = Array.isArray(values)
+    ? values.map((v, i) => ({
+        v: bbStrictFinite(v) ? Number(v) : NaN,
+        w: Array.isArray(weights) && bbStrictFinite(weights[i]) && Number(weights[i]) >= 0 ? Number(weights[i]) : 1}))
+    : [];
+  const valid = pairs.filter((p) => Number.isFinite(p.v) && p.w >= 0);
+  if (!valid.length) return NaN;
+  const den = valid.reduce((s, p) => s + p.w, 0);
+  if (!(den > 0)) return bbArithmeticMean(valid.map((p) => p.v));
+  return valid.reduce((s, p) => s + p.v * p.w, 0) / den;
+}
 function bbP3HorizonWeightsFromLambda(lambda) { return null; }
 function bbP3ComputeDisjointHorizonShadow(series, candidateLambdas) { return { status:"DISABLED_LAST5_ONLY", requestedGames:5, usedGames:Array.isArray(series)?Math.min(5,series.length):0, candidateProjections:[] }; }
 function bbP3ResolveCompetitionId(root, side = "") {
@@ -24562,6 +24590,8 @@ function bbP3HorizonProjectionMeanLabel(root, side, marketKey, legacyText) { ret
 function bbP3HorizonRating(ratings, paces, ownEventKeys, seasonSeries, kind, root, marketKey, side, legacyValue) { return { value:legacyValue, applied:false, reason:"LAST5_ONLY_POLICY" }; }
 function bbP3LegacyEqualWeightAverage(series, side, marketKey, contextData, league, recencyWeights = null, scope = "overall", metric = null) {
   const raw = Array.isArray(series) ? series.slice(0, 5).map(v => bbStrictFinite(v) ? Number(v) : NaN) : [];
+  const _rw = typeof bbResolveRecencyWeights === "function" ? bbResolveRecencyWeights(recencyWeights, league, marketKey) : null;
+  const _wmean = (vals, ws) => (typeof bbRecencyWeightedMean === "function" ? bbRecencyWeightedMean(vals, ws || _rw) : bbArithmeticMean(vals));
   const root = contextData || (typeof AppState !== "undefined" ? AppState.context?.data : null) || {};
   const sourceIsFetched = isFetchedAuthoritative(side, root, marketKey);
   if (sourceIsFetched && series?.__bbP3Eligible !== true) {
@@ -24597,27 +24627,27 @@ function bbP3LegacyEqualWeightAverage(series, side, marketKey, contextData, leag
   const replayMode = typeof AppState !== "undefined" && !!(AppState.replayMode || AppState.ui?.replayMode);
   const cutoff = asOf ? (typeof normalizeAsOfCutoff === "function" ? normalizeAsOfCutoff(asOf) : bbParseEventTimeMs(asOf)) : NaN;
   if (!sourceIsFetched) {
-    return replayMode ? NaN : bbArithmeticMean(raw);
+    return replayMode ? NaN : _wmean(raw);
   }
   if (replayMode && (!Array.isArray(dates) || dates.length !== raw.length || !Number.isFinite(cutoff))) {
     if (typeof engineDebug === "function") engineDebug("[REPLAY] historical arithmetic mean refused: cutoff/date lineage unavailable", { side, marketKey, scope, metric, seriesLen: raw.length, datesLen: Array.isArray(dates) ? dates.length : 0, asOf });
     return NaN;
   }
   if (sourceIsFetched && (!Array.isArray(dates) || dates.length !== raw.length)) {
-    if (typeof engineDebug === "function") engineDebug("[WARN] date lineage unavailable for " + side + " " + marketKey + " " + scope + (metric ? " " + metric : "") + ": equal-weight live arithmetic mean used; replay remains fail-closed", { side, marketKey, scope, metric, seriesLen: raw.length, datesLen: Array.isArray(dates) ? dates.length : 0 });
-    return replayMode ? NaN : bbArithmeticMean(raw);
+    if (typeof engineDebug === "function") engineDebug("[WARN] date lineage unavailable for " + side + " " + marketKey + " " + scope + (metric ? " " + metric : "") + ": positional per-game weighted mean used (governed by recencyDecay); replay remains fail-closed", { side, marketKey, scope, metric, seriesLen: raw.length, datesLen: Array.isArray(dates) ? dates.length : 0 });
+    return replayMode ? NaN : _wmean(raw);
   }
   if (asOf) {
     if (!Number.isFinite(cutoff) || !Array.isArray(dates) || dates.length !== raw.length) return NaN;
-    const eligible = [];
+    const eligible = [], eligibleW = [];
     for (let i = 0; i < raw.length; i++) {
       const value = raw[i], date = dates[i];
       if (!Number.isFinite(value) || !Number.isFinite(bbParseEventTimeMs(date))) continue;
-      if (bbEventStrictlyBeforeCutoff(date, cutoff)) eligible.push(value);
+      if (bbEventStrictlyBeforeCutoff(date, cutoff)) { eligible.push(value); eligibleW.push(Array.isArray(_rw) && bbStrictFinite(_rw[i]) ? Number(_rw[i]) : 1); }
     }
-    return bbArithmeticMean(eligible);
+    return _wmean(eligible, eligibleW);
   }
-  return bbArithmeticMean(raw);
+  return _wmean(raw);
 }
 function getDateAwareOrFallbackAverage(series, side, marketKey, contextData, league, recencyWeights = null, scope = "overall", metric = null) {
   const base = bbP3LegacyEqualWeightAverage(series, side, marketKey, contextData, league, recencyWeights, scope, metric);
@@ -36057,7 +36087,7 @@ const _ctxRoot =
     A: { scored: bbBuildMultiHorizonProfile(aFTS, _seasonStatsA, "scored", _provA), allowed: bbBuildMultiHorizonProfile(aFTA, _seasonStatsA, "allowed", _provA) },
     B: { scored: bbBuildMultiHorizonProfile(bFTS, _seasonStatsB, "scored", _provB), allowed: bbBuildMultiHorizonProfile(bFTA, _seasonStatsB, "allowed", _provB) },
     source: "selected-competition event history where available; manual/mixed histories are user-asserted and unverified",
-    projectionMean: "A: " + bbP3HorizonProjectionMeanLabel(_ctxRoot, "A", "ft", "equal-weight arithmetic mean of the available newest five valid games") + " | B: " + bbP3HorizonProjectionMeanLabel(_ctxRoot, "B", "equal-weight arithmetic mean of the available newest five valid games"),
+    projectionMean: "A: " + bbP3HorizonProjectionMeanLabel(_ctxRoot, "A", "ft", "newest-five positional weighted mean (per-game weights governed by recencyDecay; 1.0 = equal)") + " | B: " + bbP3HorizonProjectionMeanLabel(_ctxRoot, "B", "newest-five positional weighted mean (per-game weights governed by recencyDecay; 1.0 = equal)"),
     recencyWeighting: false, extremeValueRemoval: false
   };
   const aOverallAvg = getDateAwareOrFallbackAverage(aFTS, "A", "ft", _ctxRoot, league, config?.recencyWeights ?? null, "overall", "scored");
@@ -36367,7 +36397,7 @@ const _ctxRoot =
     A: { scored: bbBuildMultiHorizonProfile(aS1, _seasonStatsA1H, "scored", _provA1H), allowed: bbBuildMultiHorizonProfile(aA1, _seasonStatsA1H, "allowed", _provA1H) },
     B: { scored: bbBuildMultiHorizonProfile(bS1, _seasonStatsB1H, "scored", _provB1H), allowed: bbBuildMultiHorizonProfile(bA1, _seasonStatsB1H, "allowed", _provB1H) },
     source: "selected-competition period history where available; manual/mixed histories are user-asserted and unverified",
-    projectionMean: "A: " + bbP3HorizonProjectionMeanLabel(_ctxRoot, "A", "h1", "equal-weight arithmetic mean of available newest five valid observations; rolling Last-5-only and season baselines retained separately") + " | B: " + bbP3HorizonProjectionMeanLabel(_ctxRoot, "B", "equal-weight arithmetic mean of available newest five valid observations; rolling Last-5-only and season baselines retained separately"),
+    projectionMean: "A: " + bbP3HorizonProjectionMeanLabel(_ctxRoot, "A", "h1", "newest-five positional weighted mean of available valid observations (per-game weights governed by recencyDecay; 1.0 = equal); rolling Last-5-only and season baselines retained separately") + " | B: " + bbP3HorizonProjectionMeanLabel(_ctxRoot, "B", "newest-five positional weighted mean of available valid observations (per-game weights governed by recencyDecay; 1.0 = equal); rolling Last-5-only and season baselines retained separately"),
     recencyWeighting: false, extremeValueRemoval: false
   };
   let h1SampleTier = getSampleTier(aS1, bS1, aA1, bA1);
