@@ -1,24 +1,37 @@
-const CACHE_NAME = "bb-engine-v37_jpg_icon_20261201";
+const CACHE_NAME = "bb-engine-v38_offline_gate_20261201";
 const APP_SCRIPTS = ["./bb-fetch.js"];
 const APP_SHELL = ["./manifest.json", "./A7358954-0D25-46A3-BF5E-EE0894AA056F.JPG"].concat(APP_SCRIPTS);
 const NAV_TIMEOUT_MS = 8000;
 const PAGE_KEY = new URL("./", self.registration ? self.registration.scope : self.location.href).href;
 
+async function degradedMarkerKey() {
+  try { return new URL("__bb_degraded", PAGE_KEY).href; } catch (_) { return PAGE_KEY + "__bb_degraded"; }
+}
+
 self.addEventListener("install", (e) => {
   self.skipWaiting();
   e.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      Promise.all(APP_SHELL.map((u) => cache.add(u).catch(() => undefined)))
-    )
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+      await Promise.all(APP_SHELL.map((u) => cache.add(u).catch(() => undefined)));
+      const requiredResults = await Promise.all(APP_SCRIPTS.map((u) => cache.match(u).then((m) => !!m)));
+      if (!requiredResults.every(Boolean)) {
+        try { await cache.put(await degradedMarkerKey(), new Response("required-precache-failed", { status: 200 })); } catch (_e) {}
+      }
+    })()
   );
 });
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+    (async () => {
+      let degraded = false;
+      try { const cache = await caches.open(CACHE_NAME); degraded = !!(await cache.match(await degradedMarkerKey())); } catch (_) {}
+      if (degraded) return;
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
+      await self.clients.claim();
+    })()
   );
 });
 
@@ -150,7 +163,7 @@ async function handleScript(event) {
     }
     if (res && res.status < 500) return res;
   } catch (_) {}
-  return new Response("/* offline: script unavailable */", { status: 504, statusText: "Offline", headers: { "Content-Type": "text/javascript" } });
+  return new Response("/* BB engine: provider script unavailable offline */", { status: 503, statusText: "Script Unavailable Offline", headers: { "Content-Type": "text/javascript", "Cache-Control": "no-store" } });
 }
 
 self.addEventListener("fetch", (e) => {

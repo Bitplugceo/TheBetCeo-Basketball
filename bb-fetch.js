@@ -2683,7 +2683,7 @@ async function bbEnsureH2HLoaded() {
       isStillValid: () => (window.__bbMatchGen || 0) === gen
     });
     if (!res || !res.ok) return false;
-    try { if (AppState.context && AppState.context.data) AppState.context.data.h2hGames = (res.sameGames || []).slice(0, 5); } catch (_eC) {}
+    try { if (AppState.context && AppState.context.data) { AppState.context.data.h2hGames = (res.sameGames || []).slice(0, 5); if (games.bbIncomplete) AppState.context.data.h2hIncomplete = { failedSeasons: games.bbFailedSeasons || null, at: new Date().toISOString() }; else delete AppState.context.data.h2hIncomplete; } } catch (_eC) {}
     return true;
   } catch (e) { try { logDebug("bbEnsureH2HLoaded failed", e); } catch (_e) {} return false; }
 }
@@ -7383,27 +7383,37 @@ async function srSeasonIds(league) {
   const merged = discovered.filter((id) => configured.indexOf(id) < 0).concat(configured);
   return merged;
 }
-async function srSeasonMatches(league, preferredSeasonId) {
+async function srSeasonMatches(league, preferredSeasonId, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  const minValidRows = Number.isFinite(o.minValidRows) ? Math.max(0, Number(o.minValidRows)) : 0;
+  const maxSeasonRequests = Number.isFinite(o.maxSeasons) && o.maxSeasons > 0 ? Number(o.maxSeasons) : 6;
   const out = [];
-  const allIds = await srSeasonIds(league);
+  const allIds = (await srSeasonIds(league)).map(String).filter((id, i, arr) => arr.indexOf(id) === i);
   const preferred = preferredSeasonId == null ? "" : String(preferredSeasonId).trim();
-  const selectedIds = preferred && allIds.map(String).includes(preferred)
+  const selectedIds = preferred && allIds.includes(preferred)
     ? [preferred]
-    : allIds.slice(0, 3).map(String);
+    : allIds;
   const failedSeasons = [];
+  let seasonsQueried = 0;
   for (const sid of selectedIds) {
+    if (minValidRows > 0 && out.length >= minValidRows) break;
+    if (seasonsQueried >= maxSeasonRequests) break;
+    seasonsQueried++;
     try {
       const d = await srGet("stats_season_fixtures2/" + sid, 60000);
       const matches = d && (d.matches || d.events || d.fixtures) || [];
       matches.forEach((m) => { const g = srNormalizeMatch(m, league, sid); if (g) out.push(g); });
     } catch (_e) { failedSeasons.push(String(sid)); srDiagNote("season " + sid, _e); }
   }
-  if (failedSeasons.length) {
+  const _coverageLimited = minValidRows > 0 && out.length < minValidRows && seasonsQueried >= maxSeasonRequests;
+  if (failedSeasons.length || _coverageLimited) {
     try {
       Object.defineProperty(out, "bbIncomplete", { value: true, enumerable: false, configurable: true });
       Object.defineProperty(out, "bbFailedSeasons", { value: failedSeasons.slice(), enumerable: false, configurable: true });
+      Object.defineProperty(out, "bbSeasonsSearched", { value: selectedIds.slice(0, seasonsQueried), enumerable: false, configurable: true });
+      Object.defineProperty(out, "bbCoverageLimited", { value: _coverageLimited, enumerable: false, configurable: true });
     } catch (_flag) {}
-    if (!out.length && failedSeasons.length === selectedIds.length) throw new Error("All Sportradar season feeds failed for " + String(league || "") + " (" + failedSeasons.join(", ") + "); no partial sample to fall back on.");
+    if (!out.length && (failedSeasons.length === selectedIds.length || _coverageLimited)) throw new Error("All Sportradar season feeds failed for " + String(league || "") + " (" + failedSeasons.join(", ") + "); no partial sample to fall back on.");
   }
   return out;
 }
@@ -7599,7 +7609,7 @@ async function srLoadGamesForStats(league, nameA, nameB) {
   let season = [];
   const _preferredSeasonId = fx && fx.dataset && (fx.dataset.seasonId || fx.dataset.seasonid) || "";
   if (!idA || !idB) {
-    season = await srSeasonMatches(league, _preferredSeasonId);
+    season = await srSeasonMatches(league, _preferredSeasonId, { minValidRows: 10, maxSeasons: 4 });
     season.forEach(put);
     if (!idA) idA = srResolveTeam(nameA, season);
     if (!idB) idB = srResolveTeam(nameB, season);
@@ -7609,7 +7619,7 @@ async function srLoadGamesForStats(league, nameA, nameB) {
   if (idB) jobs.push(srGet("stats_team_lastx/" + idB + "/5").then((d) => add(d && d.matches)).catch((e) => srDiagNote("last games B", e)));
   if (idA && idB) jobs.push(srGet("stats_team_versus/" + idA + "/" + idB).then((d) => add(d && d.matches)).catch((e) => srDiagNote("head-to-head", e)));
   if (!season.length) {
-    jobs.push(srSeasonMatches(league, _preferredSeasonId).then(function (rows) {
+    jobs.push(srSeasonMatches(league, _preferredSeasonId, { minValidRows: 10, maxSeasons: 4 }).then(function (rows) {
       season = rows || [];
       season.forEach(put);
       try { bbQxIngestRows(season.filter(_sameComp), league, "sportradar-season"); } catch (_ingestSeason) {}
@@ -7719,15 +7729,23 @@ async function loadFixturesSportradar(league, offset, myToken, absoluteDateKey) 
   const sel = document.getElementById("fixtureSelect");
   const targetLocalKey = absoluteDateKey || getLocalDateKey(offset);
   try {
-    const games = await srSeasonMatches(league);
+    const games = await srSeasonMatches(league, "", { minValidRows: 1, maxSeasons: 2 });
     if (myToken !== _fixtureLoadToken) return;
+    const _srInc = !!games.bbIncomplete;
     const events = games
       .filter((g) => !g.isEnded && !g.isStarted && g.date && bbIsFutureFixtureDate(g.date) && getLocalDateKeyFromISO(g.date) === targetLocalKey)
       .sort((a, b) => new Date(a.date) - new Date(b.date));
     if (!events.length) {
       const next = games.filter((g) => !g.isEnded && g.date && Date.parse(g.date) > Date.now()).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
-      sel.innerHTML = '<option value="">No upcoming matches' + (next ? " (next: " + new Date(next.date).toLocaleDateString() + ")" : "") + "</option>";
+      if (_srInc && !games.length) {
+        sel.innerHTML = '<option value="">Unable to load matches — some season feeds failed; retry</option>';
+        return;
+      }
+      sel.innerHTML = '<option value="">' + (_srInc ? "List may be incomplete (feed failures) — " : "No upcoming matches") + (next ? "(next: " + new Date(next.date).toLocaleDateString() + ")" : "") + "</option>";
       return;
+    }
+    if (_srInc) {
+      try { logDebug("loadFixturesSportradar partial season load", { failedSeasons: (games.bbFailedSeasons || []).join(",") }); } catch (_lg) {}
     }
     sel.innerHTML = '<option value="">— Select match —</option>';
     events.forEach((g) => {

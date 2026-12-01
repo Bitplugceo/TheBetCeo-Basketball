@@ -453,7 +453,7 @@ function bbWorkerBase() { return BB_WORKER_BASE_URL; }
           var db = rq.result, n = 0;
           try {
             var c = db.transaction(["batches"], "readonly").objectStore("batches").count();
-            c.onsuccess = function () { n = c.result || 0; try { db.close(); } catch (_e) {} try { if (ov) ov.textContent = "Saving restored runs… " + n + " / " + want + " — do not close this page"; } catch (_e) {} if (n >= want || now() - t0 > (maxMs || 90000)) res(n >= want); else setTimeout(check, 700); };
+            c.onsuccess = function () { n = c.result || 0; try { db.close(); } catch (_e) {} try { if (ov) ov.textContent = "Saving restored runs… " + n + " / " + want + " — do not close this page"; } catch (_e) {} if (n >= want) res(true); else if (maxMs && now() - t0 > maxMs) res(false); else setTimeout(check, 700); };
             c.onerror = function () { try { db.close(); } catch (_e) {} res(false); };
           } catch (_e) { try { db.close(); } catch (_f) {} res(false); }
         };
@@ -465,23 +465,31 @@ function bbWorkerBase() { return BB_WORKER_BASE_URL; }
     var f = input && input.files && input.files[0]; if (!f) return;
     if (input.files.length > 1 || /part\d+-of-\d+/i.test(f.name || "")) {
       var files = Array.prototype.slice.call(input.files).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
-      var okN = 0, idx = 0;
+      var okN = 0, failN = 0, idx = 0;
+      var finish = function () {
+        Promise.all([drainMainLedger(0), flushDirty()]).then(function (r) { if (!r || !r[0]) throw new Error("the durable learner store did not finish saving every restored run"); return flushLedger(); }).then(function () { alert("Restore finished: " + okN + " of " + files.length + " files imported. The app will reload."); try { location.reload(); } catch (_e) {} }, function (err) { alert("Restore stopped before finishing: " + String(err && err.message || err) + " Anything already saved stays recoverable — retry the restore to continue. The page was NOT reloaded."); });
+      };
       var next = function () {
-        if (idx >= files.length) { Promise.all([drainMainLedger(120000), flushDirty()]).then(function (r) { return flushLedger(); }).then(function () { alert("Restore finished: " + okN + " of " + files.length + " files imported. The app will reload."); try { location.reload(); } catch (_e) {} }); return; }
+        if (idx >= files.length) { finish(); return; }
         var cur = files[idx++], r2 = new FileReader();
-        r2.onerror = function () { next(); };
+        r2.onerror = function () { failN++; next(); };
         r2.onload = function () {
           var data = null; try { data = JSON.parse(String(r2.result || "{}")); } catch (_e) {}
           if (!data || data.format !== "BB_AUTONOMOUS_LEARNER_BACKUP" || !window.bbALImportFile) { next(); return; }
-          var g = window.bbALGetState && window.bbALGetState(), t0 = Date.now(), want = (data.batches || []).map(function (b) { return b && b.id; }).filter(Boolean);
-          var ip = window.bbALImportFile({ files: [new Blob([JSON.stringify(data)], { type: "application/json" })], value: "" });
-          var ipDone = false;
-          if (ip && typeof ip.then === "function") ip.then(function () { ipDone = true; }, function () { ipDone = true; }); else ipDone = true;
+          var want = (data.batches || []).map(function (b) { return b && b.id; }).filter(Boolean);
+          var ip = null;
+          try { ip = window.bbALImportFile({ files: [new Blob([JSON.stringify(data)], { type: "application/json" })], value: "" }); } catch (_e) { ip = null; }
           data = null;
-          var poll = setInterval(function () {
-            var gg = window.bbALGetState && window.bbALGetState(), have = new Set((gg && gg.batches || []).map(function (b) { return b && b.id; })), all = want.every(function (id) { return have.has(id); });
-            if ((all && ipDone) || Date.now() - t0 > 120000) { clearInterval(poll); if (all) okN++; setTimeout(next, 300); }
-          }, 400);
+          var awaitCounts = function () {
+            var t0 = Date.now();
+            var poll = setInterval(function () {
+              var gg = window.bbALGetState && window.bbALGetState(), have = new Set((gg && gg.batches || []).map(function (b) { return b && b.id; })), all = want.every(function (id) { return have.has(id); });
+              if (all) { clearInterval(poll); okN++; setTimeout(next, 300); return; }
+              if (Date.now() - t0 > 300000) { clearInterval(poll); idx = files.length; failN++; finish(); }
+            }, 400);
+          };
+          if (ip && typeof ip.then === "function") ip.then(awaitCounts, function () { failN++; finish(); });
+          else awaitCounts();
         };
         r2.readAsText(cur);
       };
@@ -513,7 +521,7 @@ function bbWorkerBase() { return BB_WORKER_BASE_URL; }
         }
         return p;
       }).then(function () { return flushDirty(); }).then(function () {
-        drainMainLedger(120000).then(function () { return flushLedger(); }).then(function () { alert("Backup restored" + (fails ? " (" + fails + " items did not fit in browser storage but are kept in the durable copy)" : "") + ". The app will reload."); try { location.reload(); } catch (_e) {} });
+        drainMainLedger(0).then(function (drained) { if (!drained) throw new Error("the durable learner store did not finish saving every restored run"); return flushLedger(); }).then(function () { alert("Backup restored" + (fails ? " (" + fails + " items did not fit in browser storage but are kept in the durable copy)" : "") + ". The app will reload."); try { location.reload(); } catch (_e) {} }).catch(function (err) { alert("Restore did not complete: " + String(err && err.message || err) + " Anything already saved stays recoverable — retry the restore. The page was NOT reloaded."); });
       });
     };
     rd.readAsText(f);
@@ -1228,10 +1236,10 @@ function bbStrictQualificationDisabled() {
   try {
     if (typeof window !== "undefined" && window.__BB_FORCE_STRICT_710_GATE__ === true) return false;
     const control = typeof document !== "undefined" ? document.getElementById("bbDisableStrictQualification") : null;
-    if (control) return String(control.dataset.mode || "normal").toLowerCase() === "normal";
+    if (control) return String(control.dataset.mode || "hard").toLowerCase() === "normal";
     const saved = typeof localStorage !== "undefined" ? localStorage.getItem(BB_STRICT_710_STORAGE_KEY) : null;
-    return saved == null ? true : saved === "1";
-  } catch (_strictPreferenceReadError) { return true; }
+    return saved == null ? false : saved === "1";
+  } catch (_strictPreferenceReadError) { return false; }
 }
 function bbSetStrictQualificationMode(control, useNormalMode, persist) {
   const normal = useNormalMode === true;
@@ -1253,11 +1261,11 @@ function bbSetStrictQualificationMode(control, useNormalMode, persist) {
 function bbInitStrictQualificationToggle() {
   const control = document.getElementById("bbDisableStrictQualification");
   if (!control) return;
-  let normal = true;
+  let normal = false;
   try {
     const saved = localStorage.getItem(BB_STRICT_710_STORAGE_KEY);
-    normal = saved == null ? true : saved === "1";
-  } catch (_strictPreferenceInitError) { normal = true; }
+    normal = saved == null ? false : saved === "1";
+  } catch (_strictPreferenceInitError) { normal = false; }
   bbSetStrictQualificationMode(control, normal, false);
   if (control.dataset.bbStrictToggleReady === "1") return;
   control.addEventListener("click", function () {
@@ -10212,23 +10220,57 @@ function reportSoftFailure(scope, err) {
   } catch (_rsf) {}
 }
 window.reportSoftFailure = reportSoftFailure;
-var g_bbSideUnresolvedReported = new Set();
-function bbReportSideUnresolved(pick, market) {
+window.__bbRenderProviderOfflinePanel = function __bbRenderProviderOfflinePanel() {
   try {
+    if (document.getElementById("bbProviderOfflinePanel")) return;
+    const p = document.createElement("div");
+    p.id = "bbProviderOfflinePanel";
+    p.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:2147483646;background:#3b0000;color:#fff;padding:14px 16px;font:14px -apple-system,system-ui,sans-serif;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.5)";
+    p.innerHTML = '<b>Offline mode — engine data feed could not load.</b><br><span style="opacity:.85">No saved copy of the feed script exists on this device yet. Reconnect to the internet and retry.</span><br><button type="button" style="margin-top:10px;padding:10px 22px;font-size:15px;font-weight:800;background:#ff5c61;color:#fff;border:none;border-radius:6px" onclick="location.reload()">Retry</button>';
+    (document.body || document.documentElement).appendChild(p);
+  } catch (_pe) {}
+};
+var g_bbSideUnresolvedReported = new Set();
+var g_bbSideUnresolvedHealth = 0;
+function bbClearSideUnresolved(pick) {
+  try { if (pick && typeof pick === "object" && pick.settlementSideUnresolved) delete pick.settlementSideUnresolved; } catch (_cu) {}
+}
+function markSettlementSideUnresolved(pick, market, reason, fixtureMeta) {
+  try {
+    const code = "SETTLEMENT_SIDE_UNRESOLVED_" + String(reason || "TEAM_A_IDENTITY");
+    g_bbSideUnresolvedHealth++;
+    try { window.__BB_SIDE_UNRESOLVED_HEALTH__ = g_bbSideUnresolvedHealth; } catch (_hw) {}
+    try {
+      if (pick && typeof pick === "object") {
+        pick.settlementSideUnresolved = {
+          code: code,
+          market: String(market || ""),
+          at: new Date().toISOString(),
+          attempts: ((pick.settlementSideUnresolved && pick.settlementSideUnresolved.attempts) || 0) + 1,
+          eventId: String(pick.eventId || ""),
+          provider: String(pick.provider || ""),
+          teamAName: String(pick.teamAName || pick.homeTeam || ""),
+          teamBName: String(pick.teamBName || pick.awayTeam || ""),
+          feedHomeTeam: String(fixtureMeta && fixtureMeta.home || ""),
+          feedAwayTeam: String(fixtureMeta && fixtureMeta.away || "")
+        };
+      }
+    } catch (_pd) {}
     const idPart = String(pick && (pick.signature || pick.pickId || pick.eventId) || "");
     if (!idPart) return;
-    const key = idPart + "|" + String(market || "");
+    const key = idPart + "|" + String(market || "") + "|" + code;
     if (g_bbSideUnresolvedReported.has(key)) return;
     g_bbSideUnresolvedReported.add(key);
     if (g_bbSideUnresolvedReported.size > 200) g_bbSideUnresolvedReported.delete(g_bbSideUnresolvedReported.values().next().value);
     if (typeof reportSoftFailure === "function") {
       reportSoftFailure("settlement-side-unresolved", {
-        message: "eventId=" + String(pick && pick.eventId || "") + " market=" + String(market || "")
+        message: "eventId=" + String(pick && pick.eventId || "") + " market=" + String(market || "") + " reason=" + String(reason || "TEAM_A_IDENTITY")
           + " teamAName=" + String(pick && pick.teamAName || "") + " homeTeam=" + String(pick && pick.homeTeam || "")
           + " awayTeam=" + String(pick && pick.awayTeam || "")});
     }
   } catch (_su) {}
 }
+function bbReportSideUnresolved(pick, market) { markSettlementSideUnresolved(pick, market, "TEAM_A_IDENTITY"); }
 function bumpIgnoredTransport(reason) {
   try {
     window.__BB_IGNORED_TRANSPORT_COUNT = (window.__BB_IGNORED_TRANSPORT_COUNT || 0) + 1;
@@ -20780,6 +20822,7 @@ function acknowledgeGlobalEngineAlert() {
   applyGlobalEngineAlertState();
 }
 let g_militaryRaidInFlight = false;
+let g_militaryRaidGeneration = 0;
 const MILITARY_RAID_STAGE_TIMEOUT_MS = 15000;
 function bbRdLimiter(max) {
   let active = 0;
@@ -20839,6 +20882,8 @@ async function triggerTrackerMilitaryRaid() {
     return null;
   }
   g_militaryRaidInFlight = true;
+  const raidGeneration = ++g_militaryRaidGeneration;
+  const ownsRaid = () => raidGeneration === g_militaryRaidGeneration;
   const statusEl = document.getElementById("trackerStatusLabel");
   const setStatus = (text, color) => {
     if (!statusEl) return;
@@ -20871,19 +20916,30 @@ async function triggerTrackerMilitaryRaid() {
     errors: []};
   const stageTasks = {};
   const runStage = (label, fn, timeoutMs) => {
-    const task = Promise.resolve().then(fn);
+    const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    const stageCtx = { signal: ctrl ? ctrl.signal : null, ownsRaid, stage: label };
+    const task = Promise.resolve().then(() => fn(stageCtx));
     stageTasks[label] = task;
     return withRaidTimeout(task, timeoutMs || MILITARY_RAID_STAGE_TIMEOUT_MS, label).catch((err) => {
       const errMsg = err?.message || String(err);
+      const timedOut = /timed out/.test(errMsg);
+      if (timedOut && ctrl) { try { ctrl.abort(); } catch (_abortErr) {} }
       report.errors.push({ stage: label, error: errMsg });
-      raidLog("stage_failed", { stage: label, error: errMsg });
+      raidLog(timedOut ? "stage_timeout_cancel" : "stage_failed", { stage: label, error: errMsg, generation: raidGeneration });
+      return Promise.race([
+        Promise.resolve(task).catch(() => {}),
+        new Promise((r) => setTimeout(r, MILITARY_RAID_STAGE_TIMEOUT_MS))
+      ]).then(() => {
+        if (timedOut) raidLog("stage_cancel_settled", { stage: label, generation: raidGeneration });
+      });
     });
   };
-  await runStage("reconcile buckets", () => {
+  await runStage("reconcile buckets", (ctx) => {
     const reconciled = reconcileTrackerBucketConflicts(
       AppState.tracker.state.activePicks,
       AppState.tracker.state.archivedPicks,
     );
+    if (ctx && typeof ctx.ownsRaid === "function" && !ctx.ownsRaid()) { raidLog("stale_stage_write_blocked", { stage: "reconcile buckets" }); return; }
     AppState.tracker.state.activePicks = reconciled.activePicks;
     AppState.tracker.state.archivedPicks = reconciled.archivedPicks;
     report.bucketsReconciled = true;
@@ -20926,13 +20982,16 @@ async function triggerTrackerMilitaryRaid() {
       : 0;
     report.archivedThisPass = Math.max(0, archivedAfter - archivedBefore);
   });
-  await runStage("force save (local + server)", async () => {
+  await runStage("force save (local + server)", async (ctx) => {
+    if (ctx && typeof ctx.ownsRaid === "function" && !ctx.ownsRaid()) { raidLog("stale_stage_write_blocked", { stage: "force save" }); return; }
     if (typeof forceTrackerSaveNow === "function") await forceTrackerSaveNow(_rdHeld ? _rdHeld.picks : []);
   }, 120000);
-  await runStage("re-hydrate from server", async () => {
+  await runStage("re-hydrate from server", async (ctx) => {
     if (typeof hydrateTrackedPicks === "function") await hydrateTrackedPicks(true);
+    if (ctx && typeof ctx.ownsRaid === "function" && !ctx.ownsRaid()) { raidLog("stale_stage_write_blocked", { stage: "re-hydrate" }); }
   });
-  await runStage("count consistency check", () => {
+  await runStage("count consistency check", (ctx) => {
+    if (ctx && typeof ctx.ownsRaid === "function" && !ctx.ownsRaid()) { raidLog("stale_stage_write_blocked", { stage: "count consistency check" }); return; }
     const statsBefore = { ...(AppState.tracker.state.stats || {}) };
     const headerStats = rebuildTrackerStats();
     if (statsBefore.settled !== headerStats.settled || statsBefore.total !== headerStats.total) {
@@ -20981,7 +21040,11 @@ async function triggerTrackerMilitaryRaid() {
     setTimeout(() => setStatus("", ""), 2400);
     return null;
   } finally {
-    g_militaryRaidInFlight = false;
+    if (raidGeneration === g_militaryRaidGeneration) {
+      g_militaryRaidInFlight = false;
+    } else {
+      raidLog("stale_raid_release_skipped", { generation: raidGeneration, currentGeneration: g_militaryRaidGeneration });
+    }
   }
 }
 function getDebugSeverity(line) {
@@ -25157,17 +25220,45 @@ function bbArchiveActiveOverflow(dropped, stateBox) {
   entries.forEach((p) => { const k = p.signature || p.pickId; if (seen.has(k)) return; seen.add(k); archived.push(p); });
   box.archivedPicks = archived;
 }
+function normalizeAndRetainTrackerState(state) {
+  const st = state && typeof state === "object" ? state : {};
+  const deletedSignatures = [...new Set((Array.isArray(st.deletedSignatures) ? st.deletedSignatures : []).filter(Boolean))];
+  const rawActive = (Array.isArray(st.activePicks) ? st.activePicks : []).filter(Boolean).map((p) => ensureTrackedPickKeys(p));
+  const rawArchived = (Array.isArray(st.archivedPicks) ? st.archivedPicks : []).filter(Boolean).map((p) => ensureTrackedPickKeys(p));
+  const ledgerIn = st.lifetimeLedger ? st.lifetimeLedger : bbTrackerLedgerEmpty(rawArchived.length || rawActive.length ? "legacy_unmeasured" : "fresh");
+  const seen = new Set();
+  const dedupe = (list) => { const out = []; list.forEach((p) => { const k = p.signature || p.pickId || null; if (k && seen.has(k)) return; if (k) seen.add(k); out.push(p); }); return out; };
+  const keptActive = [];
+  const overflow = [];
+  let settledKept = 0;
+  dedupe(rawActive).forEach((p) => {
+    if (!isTrackedPickSettled(p)) { keptActive.push(p); return; }
+    if (settledKept < TRACKED_PICKS_LIMIT) { keptActive.push(p); settledKept++; return; }
+    overflow.push(Object.assign({}, p, { archivedReason: "active_limit", archivedAt: new Date().toISOString() }));
+  });
+  const retained = bbTrackerRetainArchive(dedupe(rawArchived.concat(overflow)), ledgerIn, { age: false, deleted: deletedSignatures });
+  const reconciled = reconcileTrackerBucketConflicts(keptActive, retained.kept);
+  return {
+    activePicks: reconciled.activePicks,
+    archivedPicks: reconciled.archivedPicks,
+    lifetimeLedger: retained.ledger,
+    deletedSignatures: deletedSignatures
+  };
+}
 function normalizeTrackerState(raw) {
   const remoteLineMemory =
     raw?.lineMemory && typeof raw.lineMemory === "object" ? raw.lineMemory : {};
   const _rawActiveAll = Array.isArray(raw?.activePicks) ? raw.activePicks.map((p) => ensureTrackedPickKeys(p)) : [];
-  const normalizedActive = _rawActiveAll.slice(0, TRACKED_PICKS_LIMIT);
-  const _rawArchivedAll = (Array.isArray(raw?.archivedPicks) ? raw.archivedPicks.map((p) => ensureTrackedPickKeys(p)) : [])
-    .concat(bbActiveOverflowEntries(_rawActiveAll.slice(TRACKED_PICKS_LIMIT)));
-  const _ledgerIn = (raw && raw.lifetimeLedger) ? raw.lifetimeLedger : bbTrackerLedgerEmpty(_rawArchivedAll.length || (Array.isArray(raw?.activePicks) && raw.activePicks.length) ? "legacy_unmeasured" : "fresh");
-  const _retainedArchive = bbTrackerRetainArchive(_rawArchivedAll, _ledgerIn, { age: false, deleted: raw?.deletedSignatures });
-  const normalizedArchived = _retainedArchive.kept;
-  const reconciled = reconcileTrackerBucketConflicts(normalizedActive, normalizedArchived);
+  const _normalized = normalizeAndRetainTrackerState({
+    activePicks: _rawActiveAll,
+    archivedPicks: Array.isArray(raw?.archivedPicks) ? raw.archivedPicks : [],
+    lifetimeLedger: raw && raw.lifetimeLedger ? raw.lifetimeLedger : null,
+    deletedSignatures: raw?.deletedSignatures
+  });
+  const normalizedActive = _normalized.activePicks;
+  const normalizedArchived = _normalized.archivedPicks;
+  const _retainedArchive = { kept: normalizedArchived, ledger: _normalized.lifetimeLedger };
+  const reconciled = { activePicks: normalizedActive, archivedPicks: normalizedArchived };
   try { bbRestoreWronglyRepairedPicks(reconciled.activePicks, reconciled.archivedPicks); } catch (_rs) {}
   try { bbRepairImplausibleSettledPicks(reconciled.activePicks, reconciled.archivedPicks); } catch (_rp) {}
   repairMisclassifiedNoPlayTrackedPicks(reconciled.activePicks, reconciled.archivedPicks, { mutateLive: true });
@@ -25275,9 +25366,25 @@ async function pushTrackerStateToServer(state, isExit = false) {
       const { diagnostics, ...rest } = p || {};
       return rest;
     };
-    if (isExit && rawSize > 60000) {
+    if (isExit) {
+      const KEEPALIVE_BUDGET_BYTES = 60000;
+      const _byteLen = (o) => { try { return new TextEncoder().encode(JSON.stringify(o)).byteLength; } catch (_e) { return 999999; } };
       stateToPush = { ...state, activePicks: (state.activePicks || []).map(_lean), archivedPicks: [], lineMemory: {} };
-      try { if (JSON.stringify(stateToPush).length > 63000) { g_bbSyncRetryNeeded = true; return { ok: false, skipped: true }; } } catch (_phS) {}
+      if (_byteLen(stateToPush) > KEEPALIVE_BUDGET_BYTES) {
+        stateToPush = { ...stateToPush, activePicks: [] };
+        g_bbSyncRetryNeeded = true;
+        if (_byteLen(stateToPush) > KEEPALIVE_BUDGET_BYTES) {
+          const _allDel = (stateToPush.deletedSignatures || []).slice();
+          let lo = 0, hi = _allDel.length, fit = 0;
+          while (lo < hi) {
+            const mid = (lo + hi + 1) >> 1;
+            stateToPush.deletedSignatures = _allDel.slice(0, mid);
+            if (_byteLen(stateToPush) <= KEEPALIVE_BUDGET_BYTES) { fit = mid; lo = mid; } else hi = mid - 1;
+          }
+          stateToPush.deletedSignatures = _allDel.slice(0, fit);
+          if (fit < _allDel.length) g_bbSyncRetryNeeded = true;
+        }
+      }
       g_trackerServerArchiveStripped = (state.archivedPicks || []).length > 0;
     }   else {
       stateToPush = rawSize > 60000
@@ -25442,7 +25549,7 @@ function repairMissingTrackerCoverage(expectedPicks = []) {
     });
     bbArchiveActiveOverflow(active.slice(TRACKED_PICKS_LIMIT), g_trackerState);
     g_trackerState.activePicks = active.slice(0, TRACKED_PICKS_LIMIT);
-    const _repairArchiveRetention = bbTrackerRetainArchive(archived, g_trackerState.lifetimeLedger, { age: false, deleted: g_trackerState.deletedSignatures });
+    const _repairArchiveRetention = bbTrackerRetainArchive(g_trackerState.archivedPicks || archived, g_trackerState.lifetimeLedger, { age: false, deleted: g_trackerState.deletedSignatures });
     g_trackerState.archivedPicks = _repairArchiveRetention.kept;
     g_trackerState.lifetimeLedger = _repairArchiveRetention.ledger;
     g_trackerState.updatedAt = new Date().toISOString();
@@ -26651,8 +26758,14 @@ function reconcileTrackerBucketConflicts(activePicks = [], archivedPicks = []) {
   });
   const _sortedActive = [...activeBySlot.values()]
     .sort((a, b) => getTrackerPickStamp(b) - getTrackerPickStamp(a));
-  const keepActive = _sortedActive.slice(0, TRACKED_PICKS_LIMIT);
-  const _activeOverflow = bbActiveOverflowEntries(_sortedActive.slice(TRACKED_PICKS_LIMIT));
+  const keepActive = [];
+  const _activeOverflow = [];
+  let _settledKept = 0;
+  _sortedActive.forEach((pick) => {
+    if (!isTrackedPickSettled(pick)) { keepActive.push(pick); return; }
+    if (_settledKept < TRACKED_PICKS_LIMIT) { keepActive.push(pick); _settledKept++; return; }
+    _activeOverflow.push(Object.assign({}, pick, { archivedReason: "active_limit", archivedAt: new Date().toISOString() }));
+  });
   const keepActiveBySlot = new Map();
   keepActive.forEach((pick) => {
     const slotKey = makeTrackerActiveMergeKey(pick);
@@ -28919,6 +29032,38 @@ function bbValidateManualSettlementScore(pick, status, score) {
       if (implied !== finalStatus) return { ok: false, message: `Entered ${finalStatus.toUpperCase()} contradicts score ${scoreText} vs line ${line}; score implies ${implied.toUpperCase()}.` };
     }
   }
+  if (mk === "handicap" || mk === "w_ou") {
+    const sideToken = String(pick && pick.side || "").toLowerCase();
+    if (!["home", "away"].includes(sideToken)) return { ok: false, message: "This pick has no verifiable Team A/Team B side; use full re-settle with the fixture loaded." };
+    const lineVal = bbStrictFinite(pick && pick.lineAtPick) ? Number(pick.lineAtPick) : (bbStrictFinite(pick && pick.line) ? Number(pick.line) : NaN);
+    if (mk === "handicap") {
+      if (!pair) return { ok: false, message: "Enter the final score as Team A - Team B so the handicap settlement can be verified." };
+      if (!Number.isFinite(lineVal)) return { ok: false, message: "The stored handicap line is missing; the settlement cannot be verified." };
+      const teamAMargin = Number(pair[1]) - Number(pair[2]);
+      const cover = teamAMargin + lineVal;
+      const implied = cover === 0 ? "push" : ((cover > 0) === (sideToken === "home") ? "win" : "loss");
+      if (implied !== finalStatus) return { ok: false, message: `Entered ${finalStatus.toUpperCase()} contradicts the score: cover margin ${cover > 0 ? "+" : ""}${cover} vs line ${lineVal} implies ${implied.toUpperCase()}.` };
+      return { ok: true };
+    }
+    if (!pair) return { ok: false, message: "Enter the final score as Team A - Team B so the Winner & Total settlement can be verified." };
+    if (!Number.isFinite(lineVal)) return { ok: false, message: "The stored total line is missing; the settlement cannot be verified." };
+    const teamAMargin = Number(pair[1]) - Number(pair[2]);
+    const total = Number(pair[1]) + Number(pair[2]);
+    const winnerWins = teamAMargin !== 0 && ((teamAMargin > 0) === (sideToken === "home"));
+    const pickText = String(pick && (pick.predictionText || pick.displayPick || pick.pick) || "").toUpperCase();
+    const dirMatch = /\b(OVER|UNDER)\b/.exec(pickText);
+    const dir = (dirMatch ? dirMatch[1] : String(pick && pick.wouDir || "")).toUpperCase();
+    if (dir !== "OVER" && dir !== "UNDER") return { ok: false, message: "This pick has no verifiable Over/Under direction; the settlement cannot be checked." };
+    let implied;
+    if (!winnerWins) implied = "loss";
+    else if (total === lineVal) implied = "push";
+    else {
+      const wentOver = total > lineVal;
+      implied = (wentOver === (dir === "OVER")) ? "win" : "loss";
+    }
+    if (implied !== finalStatus) return { ok: false, message: `Entered ${finalStatus.toUpperCase()} contradicts the score: winner leg ${winnerWins ? "wins" : "loses"}, total ${total} vs ${lineVal} with ${dir} implies ${implied.toUpperCase()}.` };
+    return { ok: true };
+  }
   return { ok: true };
 }
 async function settleTrackedPick(signature, status) {
@@ -29097,7 +29242,7 @@ async function applyManualSettlementToTrackedPick(signature, resultStatus, extra
   active.unshift(updatedPick);
   bbArchiveActiveOverflow(active.slice(TRACKED_PICKS_LIMIT));
   AppState.tracker.state.activePicks = active.slice(0, TRACKED_PICKS_LIMIT);
-  const _manualArchiveRetention = bbTrackerRetainArchive(archived, AppState.tracker.state.lifetimeLedger, { age: false, deleted: AppState.tracker.state.deletedSignatures });
+  const _manualArchiveRetention = bbTrackerRetainArchive(AppState.tracker.state.archivedPicks || archived, AppState.tracker.state.lifetimeLedger, { age: false, deleted: AppState.tracker.state.deletedSignatures });
   AppState.tracker.state.archivedPicks = _manualArchiveRetention.kept;
   AppState.tracker.state.lifetimeLedger = _manualArchiveRetention.ledger;
   AppState.tracker.state.updatedAt = nowIso;
@@ -29993,12 +30138,14 @@ function _settleTrackedPickFromCompetitionCore(pick, competition, allowPartialSe
       else if (String(pick.side || "").toLowerCase() === "away" && _teamASide) predictedWinnerSide = bbTeamAIsAway ? "home" : "away";
       else if (String(pick.side || "").toLowerCase() === "home" && _teamASide) predictedWinnerSide = bbTeamAIsAway ? "away" : "home";
       else {
+        markSettlementSideUnresolved(pick, market, "WINNER_IDENTITY", { home: String(home && home.team && home.team.displayName || ""), away: String(away && away.team && away.team.displayName || "") });
         pick.actualScore = actualWinnerSide === "home" ? "Home" : "Away";
         pick.engineResultStatus = "pending";
         return "pending";
       }
     }
     const isWin = actualWinnerSide === predictedWinnerSide;
+    bbClearSideUnresolved(pick);
     pick.actualScore = actualWinnerSide === "home" ? "Home" : "Away";
     pick.engineResultStatus = isWin ? "win" : "loss";
     return isWin ? "win" : "loss";
@@ -30038,10 +30185,11 @@ function _settleTrackedPickFromCompetitionCore(pick, competition, allowPartialSe
       const _sd = String(pick.side || "").toLowerCase();
       if (_sd === "home") choseTeamA = true; else if (_sd === "away") choseTeamB = true;
     }
-    if (choseTeamA === choseTeamB) { bbReportSideUnresolved(pick, market); return "pending"; }
-    if (Math.abs(coverMargin) < 1e-9) { pick.actualScore = "Push (" + sHome + "-" + sAway + ")"; pick.engineResultStatus = "push"; return "push"; }
+    if (choseTeamA === choseTeamB) { markSettlementSideUnresolved(pick, market, "HANDICAP_SIDE", { home: String(home || ""), away: String(away || "") }); return "pending"; }
+    if (Math.abs(coverMargin) < 1e-9) { bbClearSideUnresolved(pick); pick.actualScore = "Push (" + sHome + "-" + sAway + ")"; pick.engineResultStatus = "push"; return "push"; }
     const teamACovers = coverMargin > 0;
     const isWin = teamACovers === choseTeamA;
+    bbClearSideUnresolved(pick);
     pick.actualScore = (teamACovers ? "Team A covers" : "Team B covers") + " (" + sHome + "-" + sAway + "; Team A margin " + teamAMargin + ", line " + marketLine + ")";
     pick.engineResultStatus = isWin ? "win" : "loss";
     return isWin ? "win" : "loss";
@@ -30088,18 +30236,21 @@ function _settleTrackedPickFromCompetitionCore(pick, competition, allowPartialSe
     }
     if (!_wA && !_wB) { const _sd = String(pick.side || "").toLowerCase(); if (_sd === "home") _wA = true; else if (_sd === "away") _wB = true; }
     const _wOver = /\bOVER\b/.test(_wt), _wUnder = /\bUNDER\b/.test(_wt);
-    if (_wA === _wB || _wOver === _wUnder) return "pending";
+    if (_wA === _wB) { markSettlementSideUnresolved(pick, market, "WOU_WINNER_SIDE", { home: String(home || ""), away: String(away || "") }); return "pending"; }
+    if (_wOver === _wUnder) { markSettlementSideUnresolved(pick, market, "WOU_DIRECTION", { home: String(home || ""), away: String(away || "") }); return "pending"; }
     const _wTotal = sHome + sAway;
     const _wTeamAMargin = isTeamAHome ? sHome - sAway : sAway - sHome;
     const _wWinnerWin = _wTeamAMargin !== 0 && ((_wTeamAMargin > 0) === _wA);
     const _wWentOver = _wTotal > marketLine;
     if (Math.abs(_wTotal - marketLine) < 1e-9) {
-      if (_wWinnerWin) { pick.actualScore = "Push (" + sHome + "-" + sAway + ")"; pick.engineResultStatus = "push"; return "push"; }
+      if (_wWinnerWin) { bbClearSideUnresolved(pick); pick.actualScore = "Push (" + sHome + "-" + sAway + ")"; pick.engineResultStatus = "push"; return "push"; }
+      bbClearSideUnresolved(pick);
       pick.actualScore = sHome + "-" + sAway + " (total " + _wTotal + ", line " + marketLine + ", winner leg lost on total push)";
       pick.engineResultStatus = "loss";
       return "loss";
     }
     const _wWin = _wWinnerWin && (_wWentOver === _wOver);
+    bbClearSideUnresolved(pick);
     pick.actualScore = sHome + "-" + sAway + " (total " + _wTotal + ", line " + marketLine + ")";
     pick.engineResultStatus = _wWin ? "win" : "loss";
     return _wWin ? "win" : "loss";
@@ -30107,6 +30258,7 @@ function _settleTrackedPickFromCompetitionCore(pick, competition, allowPartialSe
     return "pending";
   }
   pick.actualScore = actual;
+  bbClearSideUnresolved(pick);
   if (String(pick.side).toLowerCase() === "no_play") {
     pick.engineResultStatus = "no_play_settled";
     return "no_play_settled";
@@ -30529,6 +30681,8 @@ async function refreshTrackedPickResults() {
               result: _result,
               grade: bbNormalizeGradeLabel(p.confidenceGrade || p.confidence || ""),
               winProb: _wp,
+              decWinProb: (_result !== "win" && _result !== "loss") ? null : _dec,
+              probabilityBasis: "decisive",
               brierContrib: (_result !== "win" && _result !== "loss") || _dec === null ? null : Math.pow(_dec - _outcome, 2),
               edgePct: bbStrictFinite(p.edgePct) ? Number(p.edgePct) : null};
             const _ei = _log.findIndex((e) => e && e.pickId === _sig);
@@ -30541,14 +30695,14 @@ async function refreshTrackedPickResults() {
           engineDebug("bb_engine_accuracy_log save failed", { error: _?.message || String(_) });
         }
         try {
-          const _bEntries = _log.filter((e) => e.brierContrib !== null && bbStrictFinite(e.brierContrib));
+          const _bEntries = _log.filter((e) => e.brierContrib !== null && bbStrictFinite(e.brierContrib) && bbStrictFinite(e.decWinProb));
           if (_bEntries.length >= 20) {
             const _recent = _bEntries.slice(-100);
             const _brier = _recent.reduce((s, e) => s + e.brierContrib, 0) / _recent.length;
             const _bins = Array.from({ length: 10 }, () => ({ sp: 0, so: 0, n: 0 }));
             _recent.forEach((e) => {
-              const bi = Math.min(9, Math.floor(e.winProb * 10));
-              _bins[bi].sp += e.winProb;
+              const bi = Math.min(9, Math.floor(e.decWinProb * 10));
+              _bins[bi].sp += e.decWinProb;
               _bins[bi].so += e.result === "win" ? 1 : 0;
               _bins[bi].n++;
             });
@@ -30561,6 +30715,7 @@ async function refreshTrackedPickResults() {
                 brierScore: parseFloat(_brier.toFixed(4)),
                 ece: parseFloat(_ece.toFixed(4)),
                 n: _recent.length,
+                probabilityBasis: "decisive",
                 ts: new Date().toISOString()}),
             );
           }
@@ -30572,7 +30727,7 @@ async function refreshTrackedPickResults() {
           const CALIBRATION_MIN_SAMPLE = 20;
           const _byLeague = {};
           _log
-            .filter((e) => e.brierContrib !== null && bbStrictFinite(e.brierContrib) && e.league)
+            .filter((e) => e.brierContrib !== null && bbStrictFinite(e.brierContrib) && bbStrictFinite(e.decWinProb) && e.league)
             .forEach((e) => {
               const lk = (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(e.league) : String(e.league).toLowerCase().trim());
               if (!_byLeague[lk]) _byLeague[lk] = [];
@@ -30612,8 +30767,8 @@ async function refreshTrackedPickResults() {
             const brierL = entries.reduce((s, e) => s + e.brierContrib, 0) / entries.length;
             const binsL = Array.from({ length: 10 }, () => ({ sp: 0, so: 0, n: 0 }));
             entries.forEach((e) => {
-              const bi = Math.min(9, Math.floor(e.winProb * 10));
-              binsL[bi].sp += e.winProb;
+              const bi = Math.min(9, Math.floor(e.decWinProb * 10));
+              binsL[bi].sp += e.decWinProb;
               binsL[bi].so += e.result === "win" ? 1 : 0;
               binsL[bi].n++;
             });
@@ -30622,6 +30777,7 @@ async function refreshTrackedPickResults() {
               .reduce((s, b) => s + (b.n / entries.length) * Math.abs(b.sp / b.n - b.so / b.n), 0);
             _perLeagueStore[lk] = {
               calibrationStatus: "calibrated",
+              probabilityBasis: "decisive",
               brierScore: parseFloat(brierL.toFixed(4)),
               ece: parseFloat(eceL.toFixed(4)),
               n: entries.length,
@@ -34376,7 +34532,7 @@ function getCurrentSeasonYear(league) {
   return month < 8 ? year - 1 : year;
 }
 </script>
-<script src="bb-fetch.js?v=v35_bb_fetch_20261130"></script>
+<script src="bb-fetch.js?v=v35_bb_fetch_20261130" onerror="(window.__BB_PROVIDER_SCRIPT_FAILED=window.__BB_PROVIDER_SCRIPT_FAILED||{count:0}).count++;if(typeof window.__bbRenderProviderOfflinePanel==='function')window.__bbRenderProviderOfflinePanel();"></script>
 <script>
 function showRunError(table, html) {
   try { table.style.display = "table"; if (typeof bbRunHideProgress === "function") bbRunHideProgress(); } catch (_se) {}
@@ -41770,7 +41926,7 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
   <div id="apStatusRow">
     <div id="apStatus">Choose leagues and tap Predict.</div>
     <div id="bbStrictQualificationControl">
-      <button type="button" id="bbDisableStrictQualification" data-mode="normal" aria-pressed="true" aria-label="Normal prediction mode. Tap to switch to Hard mode.">Normal</button>
+      <button type="button" id="bbDisableStrictQualification" data-mode="hard" aria-pressed="false" aria-label="Hard prediction mode with strict same-market H2H qualification. Tap to switch to Normal mode.">Hard</button>
     </div>
     <button type="button" id="apSortTime" title="Sort by kickoff time" aria-label="Sort tables by kickoff time" aria-pressed="false">⏰</button>
   </div>
@@ -47895,7 +48051,7 @@ function bbQxFillQuarterInputs() {
   function bbALFitBias(rows) {
     const residuals = rows.map((r) => Number(r.actualValue) - Number(r.baseProjection)).filter(Number.isFinite);
     const rawGlobal = bbALMean(residuals);
-    const model = { version: "bias-1", enabled: false, n: rows.length, trainedAt: bbALNowIso(), globalBias: bbALClamp(rawGlobal * rows.length / (rows.length + 30), -6, 6), leagueBiases: {}, teamEffects: {}, matchupEffects: {}, validation: null };
+    const model = { version: "bias-2", keyScope: "competition_scoped_v1", enabled: false, n: rows.length, trainedAt: bbALNowIso(), globalBias: bbALClamp(rawGlobal * rows.length / (rows.length + 30), -6, 6), leagueBiases: {}, teamEffects: {}, matchupEffects: {}, validation: null };
     const byLeague = new Map();
     rows.forEach((r) => {
       const lk = String(r.league || "unknown");
@@ -47909,6 +48065,7 @@ function bbQxFillQuarterInputs() {
     });
     const teamAgg = new Map();
     rows.forEach((r) => {
+      const [keyA, keyB] = bbALTeamKeys(r);
       const a = bbALNormalizeName(r.teamAName), b = bbALNormalizeName(r.teamBName);
       const mk = String(r.marketKey || "").toLowerCase();
       const leagueBias = model.leagueBiases[String(r.league || "unknown")]?.value || 0;
@@ -47919,11 +48076,11 @@ function bbQxFillQuarterInputs() {
         if (!teamAgg.has(name)) teamAgg.set(name, []);
         teamAgg.get(name).push(value);
       };
-      if (BB_AL_TOTAL_MARKETS.has(mk)) { add(a, baseResidual / 2); add(b, baseResidual / 2); }
+      if (BB_AL_TOTAL_MARKETS.has(mk)) { add(keyA, baseResidual / 2); add(keyB, baseResidual / 2); }
       else if (BB_AL_TEAM_MARKETS.has(mk)) {
         const isA = mk.endsWith("team_a") || mk === "team_a";
-        add(isA ? a : b, baseResidual);
-      } else if (mk === "winner" || mk === "handicap") { add(a, baseResidual / 2); add(b, -baseResidual / 2); }
+        add(isA ? keyA : keyB, baseResidual);
+      } else if (mk === "winner" || mk === "handicap") { add(keyA, baseResidual / 2); add(keyB, -baseResidual / 2); }
     });
     teamAgg.forEach((list, name) => {
       if (list.length < 6) return;
@@ -48783,7 +48940,11 @@ function bbQxFillQuarterInputs() {
     reader.onerror = function () { alert("Could not read that backup file."); };
     reader.readAsText(file);
   }
-  const CLD = { get url() { try { return (localStorage.getItem("BB_CLOUD_URL") || "").replace(/\/+$/, ""); } catch (_e) { return ""; } }, get tok() { try { return localStorage.getItem("BB_CLOUD_TOKEN") || ""; } catch (_e) { return ""; } } };
+  try {
+    const _legacyTok = localStorage.getItem("BB_CLOUD_TOKEN");
+    if (_legacyTok) { if (!sessionStorage.getItem("BB_CLOUD_TOKEN")) sessionStorage.setItem("BB_CLOUD_TOKEN", _legacyTok); localStorage.removeItem("BB_CLOUD_TOKEN"); }
+  } catch (_tokMig) {}
+  const CLD = { get url() { try { return (localStorage.getItem("BB_CLOUD_URL") || "").replace(/\/+$/, ""); } catch (_e) { return ""; } }, get tok() { try { return sessionStorage.getItem("BB_CLOUD_TOKEN") || ""; } catch (_e) { return ""; } } };
   const bbCloud = { st: "Not set up.", busy: false, started: false, sayAt: 0 };
   const bbALTunH = new WeakMap(), bbCloudCfgCache = {};
   let bbCloudDirtyMem = null;
@@ -48858,17 +49019,23 @@ function bbQxFillQuarterInputs() {
   async function bbALImportFile(input) {
     const file = input && input.files && input.files[0]; if (!file) return;
     const stats = { added: 0, merged: 0, markets: 0, results: 0, bad: 0 }, intern = new Map(); let reg = null, learner = null, seen = 0;
+    const staged = [];
     try {
       await bbALInit();
-      const byId = new Map(g_bbAL.batches.map((b) => [b && b.id, b]));
       await bbALStreamBatches(file, (h) => { if (!h || h.format !== "BB_AUTONOMOUS_LEARNER_BACKUP") throw new Error("This is not a valid BB learner backup."); reg = h.tunableRegistry || null; learner = h.learner || null; }, async (txt) => {
         let o = null; try { o = JSON.parse(txt); } catch (_e) { stats.bad++; return; }
-        await bbALMergeIncoming(o, byId, intern, reg, stats);
+        if (!o || typeof o !== "object" || !o.id || !Array.isArray(o.markets)) { stats.bad++; return; }
+        staged.push(o);
         if (++seen % 25 === 0) { g_bbAL.lastNotice = "Importing… " + seen + " runs read"; await bbALYieldToBrowser(); }
       });
+      const byId = new Map(g_bbAL.batches.map((b) => [b && b.id, b]));
+      for (let i = 0; i < staged.length; i++) {
+        await bbALMergeIncoming(staged[i], byId, intern, reg, stats);
+        if (i % 25 === 24) await bbALYieldToBrowser();
+      }
       if (learner) bbALApplyLearner(learner);
       alert(bbALAfterMerge(stats, "Import done") + " Re-grading and re-analysis are starting now.");
-    } catch (e) { alert("Learner import failed: " + String(e && e.message || e)); }
+    } catch (e) { alert("Learner import failed, nothing was imported: " + String(e && e.message || e)); }
     finally { try { input.value = ""; } catch (_e) {} }
   }
   function bbCloudSay(s) { bbCloud.st = s; if (Date.now() - bbCloud.sayAt > 1500) { bbCloud.sayAt = Date.now(); try { bbALNotify(); } catch (_e) {} } }
@@ -48879,18 +49046,26 @@ function bbQxFillQuarterInputs() {
   function bbCloudMark(batch) { if (!CLD.url) return; bbCloudDirty()[bbCloudWeek(batch)] = bbCloudStamp(); bbCloudDirtySave(); }
   async function bbCloudReq(method, path, body, ctype) {
     const _ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const _tm = _ctrl ? setTimeout(function () { try { _ctrl.abort(); } catch (_e) {} }, 20000) : null;
+    let _timedOut = false;
+    let _tm = _ctrl ? setTimeout(function () { _timedOut = true; try { _ctrl.abort(); } catch (_e) {} }, 20000) : null;
+    const _hard = _tm ? setTimeout(function () { if (_tm) { clearTimeout(_tm); _tm = null; } }, 90000) : null;
+    const _done = function () { if (_tm) { clearTimeout(_tm); _tm = null; } if (_hard) { clearTimeout(_hard); } };
+    const _deadlineCheck = function () { if (_timedOut) throw new Error(method + " " + path + " timed out after 20s"); };
     let r;
     try {
       r = await fetch(CLD.url + path, { method, headers: Object.assign({}, (typeof CLD.tok === "string" && CLD.tok.trim()) ? { Authorization: "Bearer " + CLD.tok } : {}, ctype ? { "Content-Type": ctype } : {}), body, cache: "no-store", signal: _ctrl ? _ctrl.signal : undefined });
     } catch (e) {
-      if (_tm) clearTimeout(_tm);
-      if (e && e.name === "AbortError") throw new Error(method + " " + path + " timed out after 20s");
+      _done();
+      if (e && e.name === "AbortError") throw new Error(method + " " + path + (_timedOut ? " timed out after 20s" : " was aborted"));
       throw e;
     }
-    if (r.status === 404 && method === "GET") { clearTimeout(_tm); return null; }
-    if (!r.ok) { clearTimeout(_tm); throw new Error(method + " " + path + " failed (" + r.status + ")"); }
-    return r;
+    if (r.status === 404 && method === "GET") { _done(); return null; }
+    if (!r.ok) { _done(); throw new Error(method + " " + path + " failed (" + r.status + ")"); }
+    return {
+      status: r.status, ok: r.ok, body: r.body,
+      json: async function () { try { _deadlineCheck(); return await r.json(); } finally { _done(); } },
+      text: async function () { try { _deadlineCheck(); return await r.text(); } finally { _done(); } }
+    };
   }
   async function bbCloudPack(str) {
     if (typeof CompressionStream === "undefined") return { blob: new Blob([str]), enc: "json" };
@@ -48978,7 +49153,7 @@ function bbQxFillQuarterInputs() {
   function bbCloudSetup() {
     const u = prompt("Cloudflare Worker URL (https://….workers.dev)", CLD.url || ""); if (u == null) return;
     const t = prompt("Access token (the APP_TOKEN secret)", ""); if (t == null || !t) return;
-    try { localStorage.setItem("BB_CLOUD_URL", u.trim()); localStorage.setItem("BB_CLOUD_TOKEN", t.trim()); } catch (_e) { alert("Could not save settings."); return; }
+    try { localStorage.setItem("BB_CLOUD_URL", u.trim()); sessionStorage.setItem("BB_CLOUD_TOKEN", t.trim()); } catch (_e) { alert("Could not save settings."); return; }
     bbCloud.started = false; bbCloudStart(); bbCloudSync(true);
   }
   var bbRL = { version: 0, st: "off", q: new Map(), seq: 0, timer: null, backoff: 0, started: false, busy: false };
@@ -48992,10 +49167,21 @@ function bbQxFillQuarterInputs() {
   }
   async function bbRLReq(method, path, body, extra) {
     const ctrl = new AbortController();
-    const tm = setTimeout(() => ctrl.abort(), 20000);
+    let timedOut = false;
+    const tm = setTimeout(() => { timedOut = true; ctrl.abort(); }, 20000);
+    let r;
     try {
-      return await fetch(WORKER_BASE_URL + path, { method: method, headers: Object.assign({}, (typeof CLD.tok === "string" && CLD.tok.trim()) ? { Authorization: "Bearer " + CLD.tok } : {}, extra || {}), body: body, signal: ctrl.signal, cache: "no-store" });
-    } finally { clearTimeout(tm); }
+      r = await fetch(WORKER_BASE_URL + path, { method: method, headers: Object.assign({}, (typeof CLD.tok === "string" && CLD.tok.trim()) ? { Authorization: "Bearer " + CLD.tok } : {}, extra || {}), body: body, signal: ctrl.signal, cache: "no-store" });
+    } catch (e) {
+      clearTimeout(tm);
+      if (e && e.name === "AbortError") throw new Error(method + " " + path + (timedOut ? " timed out after 20s" : " was aborted"));
+      throw e;
+    }
+    return {
+      status: r.status, ok: r.ok, body: r.body,
+      json: async function () { try { if (timedOut) throw new Error(method + " " + path + " timed out after 20s"); return await r.json(); } finally { clearTimeout(tm); } },
+      text: async function () { try { if (timedOut) throw new Error(method + " " + path + " timed out after 20s"); return await r.text(); } finally { clearTimeout(tm); } }
+    };
   }
   function bbRLApply(st) {
     if (!st || st.ok === false) return false;
@@ -54699,7 +54885,13 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
         regulationScoreVerified:true, myFT, oppFT, h1,oh1,h2,oh2,
         q1:periods===4?q[0]:null,q2:periods===4?q[1]:null,q3:periods===4?q[2]:null,q4:periods===4?q[3]:null,
         oppQ1:periods===4?oq[0]:null,oppQ2:periods===4?oq[1]:null,oppQ3:periods===4?oq[2]:null,oppQ4:periods===4?oq[3]:null,
-        overtime:merged.overtime===true, timestamp:dateMs, settledAtMs:Number.isFinite(_settledMs)?_settledMs:dateMs+10800000
+        overtime:merged.overtime===true, timestamp:dateMs, eventStartMs:dateMs,
+        providerSettledAtMs:Number.isFinite(_settledMs)?_settledMs:null,
+        availabilityEstimateMs:Number.isFinite(_settledMs)?null:dateMs+10800000,
+        availabilitySource:Number.isFinite(_settledMs)?"provider_result_timestamp":"estimated_event_start_plus_3h",
+        availabilityEstimated:!Number.isFinite(_settledMs),
+        availabilityConfidence:Number.isFinite(_settledMs)?"provider":"estimated_conservative",
+        settledAtMs:Number.isFinite(_settledMs)?_settledMs:dateMs+10800000
       });
     });
     candidates.sort((a,b)=>b.timestamp-a.timestamp);
@@ -54719,6 +54911,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       q1GameRows5:periods===4?rows:[],q2GameRows5:periods===4?rows:[],q3GameRows5:periods===4?rows:[],q4GameRows5:periods===4?rows:[],
       qScored:periods===4?[1,2,3,4].map(q=>pick("q"+q)): [[],[],[],[]],
       qAllowed:periods===4?[1,2,3,4].map(q=>pick("oppQ"+q)): [[],[],[],[]],qGames:periods===4?rows.length:0,
+      availabilityIntegrity:{providerRows:rows.filter(function(r){return !r.availabilityEstimated;}).length,estimatedRows:rows.filter(function(r){return r.availabilityEstimated;}).length,policy:"estimated_rows_are_conservative_proxies_not_settlement_proof"},
       inputIntegrity:{ok:rows.length===5,overallAligned:true,completeOverall:rows.length,completeH1:rows.length,completeH2:rows.length,completeQuarters:periods===4?rows.length:0,
         eventIds:pick("eventId"),overallGameRows:rows,overallGameRows5:rows,h1GameRows5:rows,h2GameRows5:rows,qGameRows5:periods===4?rows:[],
         sameEventSample:true,periods,reason:rows.length===5?"all markets share the same five verified event IDs":"only "+rows.length+" complete same-event regulation records available"},
