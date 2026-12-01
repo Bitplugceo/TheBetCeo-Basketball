@@ -27959,7 +27959,7 @@ function renderTrackedPicks() {
         )}</td>
         <td>${safeText(formatPickLine(p))}</td>
         <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" data-sig="${encSig}" style="cursor:pointer;" title="Click to permanently delete this pick">${safeText(formatTotalsPickWithLine(p.predictionText || p.pick || "—", p.marketKey, p.lineAtPick != null ? p.lineAtPick : p.line))}</span>${p.isLock ? ' <span class="lock">🔒</span>' : ""}</td>
-        <td class="conf-none">${safeText(grade)}${typeof window.bbDqChipHtml === "function" ? window.bbDqChipHtml(p) : ""}</td>
+        <td class="conf-none">${safeText(grade)}</td>
         <td class="${statusClass}"><div class="tracker-status-stack">${statusHtml}</div></td>
       </tr>
     `;
@@ -38436,12 +38436,6 @@ function buildResultRows({ table, finalPicks, lockIdx, fixtureMeta, finalLines, 
       });
       predContainer.appendChild(predSpan);
       predContainer.appendChild(details);
-      try {
-        if (typeof window.bbDqChipEl === "function" && typeof window.bbDqFromDiagnostics === "function") {
-          const _dqChip = window.bbDqChipEl(window.bbDqFromDiagnostics(p.marketKey, diagnostics, p));
-          if (_dqChip) predContainer.appendChild(_dqChip);
-        }
-      } catch (_dqErr) {}
       tdPred.appendChild(predContainer);
     }
     row.appendChild(tdPred);
