@@ -13719,14 +13719,15 @@ function applyTunerProposal(league, proposalOverride = null, proposalStorageKey 
       TUNABLE_PARAM_REGISTRY[key].lastVerifiedAt = snap.lastVerifiedAt;
     });
     g_tunableParamLeagueOverrides = JSON.parse(JSON.stringify(leagueSnapshot));
+    let _rbOk = true;
     try {
-      saveTunableParamRegistryOverrides();
-      saveTunableParamLeagueOverrides();
-    } catch (_e) {}
+      if (!saveTunableParamRegistryOverrides() || !saveTunableParamLeagueOverrides()) _rbOk = false;
+    } catch (_e) { _rbOk = false; }
     try {
       if (_metaSnapshot.histHad) localStorage.setItem(_histKey, _metaSnapshot.hist); else localStorage.removeItem(_histKey);
       if (_metaSnapshot.lastHad) localStorage.setItem(_lastKey, _metaSnapshot.last); else localStorage.removeItem(_lastKey);
-    } catch (_mrE) { engineDebug("Tuner rollback metadata restore failed", { error: _mrE?.message || String(_mrE) }); }
+    } catch (_mrE) { _rbOk = false; engineDebug("Tuner rollback metadata restore failed", { error: _mrE?.message || String(_mrE) }); }
+    return _rbOk;
   };
   try {
     validated.forEach((p) => {
@@ -13816,12 +13817,16 @@ function applyTunerProposal(league, proposalOverride = null, proposalStorageKey 
     } catch (_stateErr) {}
     return { ok: true, appliedRecord };
   } catch (e) {
-    rollback();
+    const _rbComplete = rollback();
     engineDebug("applyTunerProposal rolled back", {
       league: scopeKey,
       proposalId: proposal.proposalId,
+      rollbackComplete: _rbComplete,
       error: e?.message || String(e),
       stack: e?.stack || "no stack"});
+    if (!_rbComplete) {
+      return { ok: false, reason: (e?.message || String(e)) + " (rollback incomplete \u2014 parameters and audit-trail metadata may be inconsistent)", rollbackFailed: true };
+    }
     return { ok: false, reason: e?.message || String(e) };
   }
 }
@@ -55184,13 +55189,13 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
     if (!pendingSelects.length && selectObserver) { try { selectObserver.disconnect(); } catch (_e) {} selectObserver = null; }
   }
   function boot() {
+    var markUserInteraction = function () { userInteracted = true; startupState = null; };
+    document.addEventListener("pointerdown", markUserInteraction, { once: true, capture: true });
+    document.addEventListener("keydown", markUserInteraction, { once: true, capture: true });
+    document.addEventListener("touchstart", markUserInteraction, { once: true, capture: true, passive: true });
     loadLatestState().then(function (state) {
       startupState = state || null;
-      if (state) restoreNow(state);
-      var markUserInteraction = function () { userInteracted = true; startupState = null; };
-      document.addEventListener("pointerdown", markUserInteraction, { once: true, capture: true });
-      document.addEventListener("keydown", markUserInteraction, { once: true, capture: true });
-      document.addEventListener("touchstart", markUserInteraction, { once: true, capture: true, passive: true });
+      if (state && !userInteracted) restoreNow(state);
       if (pendingSelects.length && document.body && typeof MutationObserver === "function") {
         selectObserver = new MutationObserver(retryPendingSelects);
         selectObserver.observe(document.body, { childList: true, subtree: true });
