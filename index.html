@@ -10781,7 +10781,7 @@ function ssBuildTeamHistory(events, teamId, label, fixtureTournamentId, predicti
       oppQ1:qValid ? opponentQuarters[0] : null, oppQ2:qValid ? opponentQuarters[1] : null, oppQ3:qValid ? opponentQuarters[2] : null, oppQ4:qValid ? opponentQuarters[3] : null,
       competitionId:comp.id == null ? null : String(comp.id), competitionName:String(comp.name || ""),
       competitionIdentityLevel:comp.level, competitionIdentityField:comp.verifiedField,
-      teamId:tid, opponentId:teamIsHome ? awayId : homeId, completed:true, provider:"sofascore"
+      teamId:tid, opponentId:teamIsHome ? awayId : homeId, isHome:teamIsHome, completed:true, provider:"sofascore"
     });
   });
   try {
@@ -10810,7 +10810,7 @@ function ssBuildTeamHistory(events, teamId, label, fixtureTournamentId, predicti
     regulationScoreVerified:true, h1:g.h1, oh1:g.oh1, h2:g.h2, oh2:g.oh2,
     q1:g.q1, q2:g.q2, q3:g.q3, q4:g.q4, oppQ1:g.oppQ1, oppQ2:g.oppQ2, oppQ3:g.oppQ3, oppQ4:g.oppQ4,
     competitionId:g.competitionId, competitionName:g.competitionName, competitionIdentityLevel:g.competitionIdentityLevel,
-    competitionIdentityField:g.competitionIdentityField, teamId:g.teamId, opponentId:g.opponentId,
+    competitionIdentityField:g.competitionIdentityField, teamId:g.teamId, opponentId:g.opponentId, isHome:g.isHome,
     completed:true, provider:"sofascore"
   });
   const overallRows = ftRows.map(makeRow), h1GameRows = h1Rows.map(makeRow), h2GameRows = h2Rows.map(makeRow), qGameRows = qRows.map(makeRow);
