@@ -1,165 +1,298 @@
-# Basketball Engine — 15-Issue Post-Fix Recheck
+I asked a model this
+ Well I have a question 
+If you check this current engine you will see that there is no venue inputs and calculations there 
+So my question is do you feel like I need it in the engine?
+Good question — let me first verify what the engine actually uses before giving you an opinion.
+Interesting — the engine doesn't just lack venue handling, it **actively deletes** venue fields. Let me see why:
+One more check — whether any home-court advantage exists in the projection math:
+Short answer: **mostly no — but with one exception that's actually worth considering.** Here's my honest take after checking the code:
 
-**Review date:** 1 December 2026  
-**Sources reviewed:** `index.html(1).txt`, `bb-fetch(1).js`, `sw(2).js`, `manifest.json(2).txt`  
-**Review type:** source inspection plus JavaScript syntax checks. No live browser, backend Worker, provider API, IndexedDB fault-injection, or end-to-end regression run was performed.
+## What the engine does today
 
-## Executive verdict
+- It knows home/away **roles** (which side hosts) — used for coordinates, settlement, and H2H margins.
+- But it applies **zero home-court advantage in the projection math** — no venue-specific scoring, no travel, no neutral-site detection. In fact, venue fields are *deliberately deleted* at three stages (`index.html:11129`, `37081`, `54793`), so this was a design decision, not an oversight.
 
-**No — the 15-item backlog is not fully fixed.** The new files contain meaningful changes, but the evidence does not support closing all 15.
+## Why "no venue inputs" is actually defensible
 
-| Result | Count | Meaning |
-|---|---:|---|
-| Source fix appears present; runtime acceptance still pending | 1 | Issue 80 |
-| Partially fixed; specific acceptance conditions still fail | 12 | Issues 16, 24, 25, 35, 40, 43, 50, 61, 69, 89, 99, 115 |
-| Cannot verify from supplied files | 1 | Issue 5 — deployed Worker/backend was not supplied |
-| Not fixed in supplied source | 1 | Issue 101 |
-| **Total** | **15** | |
+1. **The market line already carries venue.** Bookmakers price home-court into every line. The engine predicts neutral scoring from recent form, then takes edge vs the line — so the book's venue adjustment is implicitly inside your edge calculation.
+2. **Your sample is too small to split.** The engine runs on 5-game recent form. Split 5 games into home/away buckets and you get 2–3 games per bucket — pure noise. Given this engine just survived a 134-issue audit that was mostly about sample integrity and provenance, adding noisy splits would be a step backwards.
+3. **Every new input is a new failure surface** — new fetches, new provenance flags, new incomplete-data paths. The audit taught us what those cost.
 
-A source-level change is not a 100% completion certificate. None of these 15 has been accepted by live runtime regression evidence in this review.
+## The one exception worth thinking about
 
-## Issue-by-issue findings
+**A small, league-level home-court adjustment for margin markets.** HCA in basketball is real (~2.5–3.5 pts in the NBA, bigger in NCAA) and it never vanishes from *your side* of the equation just because the book includes it — when a team's last 5 games happen to be 4 home games, a venue-blind projection drifts. You already have the data for this **without any new inputs**: your history rows already carry each game's side. You could:
 
-### Issue 5 — Server-side security and exposed client credential
-**Status: NOT VERIFIABLE — backend/deployment evidence missing.**
+- Compute each team's home vs away scoring from the same rows you already fetch
+- Apply a conservative, capped shift (±1–1.5 pts split between the teams) only when there's enough separation
+- Detect neutral-site NCAA tournament games and skip the shift there
 
-The newly uploaded browser files do not show the prior shared secret as a hard-coded browser credential, which is positive. But the files do not include the Cloudflare Worker/backend implementation or deployed configuration. The client source cannot establish whether unauthenticated requests, token replay, burst requests, oversized bodies, cross-origin requests, and per-user quota abuse are rejected server-side. The cloud token is still accepted from a browser prompt elsewhere (see Issue 50), so the existence of a token prompt is not proof of secure server enforcement.
+That's the entire value of "venue" for your markets — and it needs **no new fetches, no new fields, no new failure modes**.
 
-**To close:** provide/review the Worker source and run deployed unauthorized, authorized, replay, burst, cross-origin, request-size, and secret-rotation tests. Rotate/revoke any credential previously shipped to clients.
+## My verdict
 
-### Issue 16 — Atomic learner-backup import
-**Status: PARTIAL.**
+- ❌ Full venue inputs (stadium, city, altitude, travel) — don't add. Cost high, signal tiny at your data depth.
+- ✅ Optional, later: the capped home/away form split above — a refinement for handicap/winner accuracy, **not a defect**. Nothing in the 134 issues depends on it.
 
-The parser now stages parsed batches in memory until the stream reaches a valid closing point (`bbALStreamBatches` and `bbALImportFile`, around `index.html` lines 48960–49040). That addresses the prior risk of immediately importing a parsed prefix before discovering a truncated tail.
+If you want it, I'd treat it as a separate, carefully-tested feature — not mixed into the audit fixes. Want me to build it, or leave the engine as is?
+“I have a question 
+What do you feel like Im missing out in the entire engine that can make the predictions more accurate
 
-However, after parsing, the importer calls `bbALMergeIncoming` one batch at a time. That function invokes `bbALSaveBatch`/`bbALPutBatch` separately for each batch. Each batch is persisted in its own IndexedDB transaction; there is no single import transaction or durable import journal/final commit marker. A failure during the commit loop can therefore leave a committed prefix. The catch message says “nothing was imported” even though an error during the commit phase could happen after earlier batches were saved.
+Good question — let me ground my answer in what the engine actually computes today, so I'm not giving you generic advice.
+I dug through the projection math, the learner, and the data feeds. First, credit where it's due — the engine already has more than most: injuries (ESPN feed with scoring multipliers), rest days, pace (with expected possessions), ortg/drtg, opponent-adjusted values, H2H blending with temporal decay, a self-tuning learner with Brier/ECE calibration, and replay backtesting. So this isn't a "you're missing everything" list. Here's what's genuinely missing, ranked by how much accuracy I'd expect each to buy:
 
-**To close:** stage into a temporary store and commit in one transaction, or use an import journal with a final visibility/commit marker. On any commit failure, the uncommitted import must remain invisible and retry must be idempotent. Test truncated files and a forced failure halfway through commit.
+## 1. Home/away split in the recent form (biggest bang, lowest cost)
+The projection treats all 5 recent games equally regardless of venue. A team that went 4-home in their last 5 gets a silently inflated scoring rate. You already store each game's side in your history rows — **no new fetches needed**. A capped home/away split (±1–1.5 pts, only when separation is real, skipped for neutral-site games) directly improves handicap/winner edges. This is the gap from my last answer — it's #1 for a reason.
 
-### Issue 24 — One market-aware manual settlement validator
-**Status: PARTIAL.**
+## 2. Recency weighting (currently locked to "equal per game")
+The engine deliberately weights a game from 12 days ago the same as yesterday's game. In basketball, form decays — and back-to-backs and injuries make old games less representative. I wouldn't hard-code this: make it a **learner-governed tunable** (default equal, learner proves/disproves from your accuracy ledger per league). Your learner infrastructure already exists to test exactly this.
 
-A shared `bbValidateManualSettlementScore` is now present (around lines 28992–29074), and the normal manual settlement and full re-settle entry points call it before applying the result. Handicap and Winner & Total score-based derivation have been added.
+## 3. Schedule strength in the *scoring* projection
+You have a schedule-strength adjustment — but only for **pace**, and it's gated behind `scheduleStrengthPaceIndexVerified` data that I suspect rarely populates, so it mostly skips. Meanwhile the last-5 scored/allowed treats beating a bottom club the same as beating a top club. The opponent data to fix this is already in your stored rows — weight each recent game by opponent quality. (Your opponent-adjusted period values partially cover this; full-game recent form doesn't.)
 
-There are still winner-market bypasses: for a HOME/AWAY alias, if `pick.side` is not a resolvable `home` or `away`, the validator returns `{ok:true}`. The score-pair winner path likewise returns `{ok:true}` for an unresolvable side. This contradicts the acceptance condition to reject winner aliases/scores when the selected side cannot be verified. The non-pair winner alias path also does not reject an unresolved side for win/loss.
+## 4. Per-market calibration in the learner
+Your ECE/Brier tracking is global + per-league. Basketball markets behave very differently (q4 totals are chaotic, ft is stable). Adding **per-marketKey calibration bins** would let the learner correct systematically miscalibrated markets individually — small change, your accuracy ledger already logs everything needed.
 
-**To close:** reject an unresolved winner side in both alias and score-pair branches; retain the current handicap/WOU derivation. Test contradictory win/loss/push outcomes for all market aliases and both settlement entry points.
+## 5. Market-implied prior (optional, bigger lift)
+The single most proven accuracy technique in sports prediction is blending a few % toward the market-implied median. Your lines are manually entered price cells — there's no live odds feed to blend against. This would tame your worst mispricings, but it needs an odds provider, so I'd only do it if you want automated lines.
 
-### Issue 25 — Stage-10 replay uses actual result-availability time
-**Status: PARTIAL — estimated timestamps still affect eligibility.**
+## What I'd deliberately NOT add
+Referee data, lineup-minute modeling, travel/altitude — data cost and failure modes far exceed the signal at your 5-game sample depth. You just survived a 134-issue audit about data integrity; every new input is a new audit surface.
 
-The new fields distinguish provider settlement time from an estimate (`providerSettledAtMs`, `availabilityEstimateMs`, `availabilitySource`, `availabilityEstimated`, and `availabilityConfidence`, around lines 54880–54894). That is useful provenance.
+**My honest ranking to actually do: 1 → 4 → 2 → 3.** Items 1 and 4 are small, safe, use data you already have, and are measurable against your existing Brier/ECE ledger. Want me to build 1 and 4?
 
-But when the provider timestamp is absent, the code still assigns `dateMs + 10800000` to `settledAtMs`, then filters the strict replay candidates on `r.settledAtMs < cutoff` (around line 54899). The estimate is therefore still used to decide whether the row was available before the prediction cutoff. Labelling the estimate “conservative proxy” does not make it an observed result-availability time.
+Is that all the 4 you feel like we should add?
+And for the Venue stuff you will add the inputs for all markets and the calculations right?
 
-**To close:** exclude estimated rows from strict point-in-time replay, or explicitly place them in a separately labelled non-proof sample. Only an observed provider/archived availability timestamp should satisfy strict availability eligibility.
+Yes — those 4 are the complete list of what I'd add. Nothing else in the engine is worth the audit surface it would create. To repeat them cleanly:
 
-### Issue 35 — Preserve unsettled picks across tracker retention
-**Status: PARTIAL — core retention is improved, but the archive cap can still evict pending records.**
+1. **Home/away form split + capped home-court adjustment**
+2. **Recency weighting** as a learner-governed tunable (default equal, learner proves it from your ledger)
+3. **Schedule-strength weighting** of the recent-5 scoring inputs (opponent quality, from data already stored)
+4. **Per-market calibration bins** in the learner (ECE/Brier per marketKey, not just per league)
 
-`normalizeAndRetainTrackerState` is now a pure returned-state helper and keeps unsettled picks in active state rather than counting them against the settled-active cap (around lines 25223–25245). The direct overflow paths also archive their overflow, and the settlement sweep includes both active and archived picks (around lines 30309 onward). This is substantial progress.
+And for the venue question — yes, with one important design clarification so you know exactly what you're getting:
 
-The remaining defect is that `bbTrackerRetainArchive` applies `TRACKER_ARCHIVED_LIMIT` to all archived entries without protecting unsettled ones (around lines 19506–19530; archive cap is 3,000). Once the archive is full, pending overflow entries can be removed by age/order selection just like settled records. The lifetime ledger is not a substitute for retaining an unsettled pick that has no final result. Thus the “never discard pending/unsettled” condition is not universally met.
+**No new manual input fields.** The venue effect is computed **automatically** from data the engine already fetches (every history row already knows which team was home/away, and neutral-site NCAA games are already detectable). You won't fill in anything extra — the engine derives it itself and records it in the diagnostics.
 
-**To close:** make archive retention exempt pending records from the archive cap, or store pending overflow in a separate uncapped settlement queue. Test 501 pending records and a full archive plus additional pending overflow through normalize, merge, restore, flush, settlement sweep and cloud round-trip.
+**All markets covered, because they share one projection root.** The team scoring rates feed every market, so the adjustment propagates naturally:
 
-### Issue 40 — Default strict 3-of-5 H2H gate
-**Status: PARTIAL — default is Hard, but fewer than two meetings still bypass qualification.**
+- **Winner / handicap** — the directional HCA shift on the Team-A margin (the biggest effect)
+- **FT / H1 / H2 / team totals** — home-team scoring rate lifted, away-team lowered, capped
+- **Quarter totals (Q1–Q4)** — inherit the full-game effect proportionally, so no double-counting
+- **Neutral-site games** — adjustment skipped and flagged, not applied blindly
 
-The toggle initializes to Hard by default (`bbInitStrictQualificationToggle`, around lines 1235–1268), and the final gate runs after prediction generation (around line 40031). Samples of 2–4 are marked insufficient and vetoed.
+**Safety rails baked in:** every coefficient capped, applied only when the home/away sample separation is real, skipped when unverified, and every application logged in the pick diagnostics — so the learner's Brier/ECE ledger can measure whether it's actually improving accuracy (and the learner can dial it down if it isn't).
 
-But `bb710H2HQualification` returns `SUPPORT_ONLY` when fewer than two valid meetings exist (around lines 1988–1995). The final evaluator also returns `SUPPORT_ONLY` below `BB_H2H_FINAL.minMeetings`, which is 2 (around lines 2082–2086 and 2235). `bbH2HFinalGate` does not veto `SUPPORT_ONLY`; it lets the prediction run normally. The requirement is that fewer than five valid same-market meetings must not qualify, including zero or one.
+That's the full, honest scope. Say the word and I'll start building it.
 
-**To close:** treat 0–4 valid same-market meetings as `INSUFFICIENT` under the default strict mode; only five valid meetings can produce a 3-of-5 PASS/FAIL. Preserve the explicit Normal-mode override only if it remains visible and recorded with the pick. Test 0, 1, 2, 3, 4 and 5 meeting cases, including pushes.
+Very good 
+We will be implementing the 4 then but not yet 
 
-### Issue 43 — Diagnostics on every unresolved settlement-side exit
-**Status: PARTIAL.**
+Now one more thing 
 
-The diagnostic helper and several market branches now record unresolved identity reasons. Team totals and H1 team totals call `bbReportSideUnresolved`; winner, handicap and WOU have explicit diagnostic calls.
+You see the entire health, learning , bla bla bla 
+I don’t want to do anything single thing manually like this at all 
 
-Some early pending returns still bypass diagnostics when Team-A identity is missing: handicap at approximately line 30169, Q1 team totals at line 30213, and WOU at line 30229 combine `_teamASide` absence with other early-return conditions. In those cases the function can return `pending` without recording the unresolved-side reason. Missing scores should remain ordinary pending states; missing team identity must be separately diagnosed.
+First of all rate the learner capacity /10 
 
-**To close:** split the compound conditions and call the unresolved-side diagnostic only for the identity-missing case before returning pending. Audit every side-dependent market branch and assert one diagnostic event per unresolved signature/market.
+I mean how intelligent it is right now 
+How it can learn 
+How it can change pick 
+Everything
 
-### Issue 50 — Cloud credential storage and timeout design
-**Status: PARTIAL — localStorage migration done, but browser-readable bearer token remains.**
+Fair ask — let me actually grade what's there rather than guess. Reading the learner's core:
+Graded from the actual code, not vibes. Here's what your learner genuinely is:
 
-The code migrates the legacy `BB_CLOUD_TOKEN` out of localStorage into sessionStorage and removes the localStorage entry (around lines 48944–48947). The cloud request uses AbortController and a 20-second timeout (around lines 49043–49070).
+## What it does today (the impressive parts)
 
-However, the token remains a long-lived JavaScript-readable bearer credential in sessionStorage, and the setup UI still prompts for the APP_TOKEN secret (around line 49155). Any same-origin script executing in the page can read sessionStorage. The more durable design in the backlog was an HttpOnly session cookie or short-lived, narrowly scoped in-memory credential, with server-side validation/rotation. The Worker source is also absent, so server-side token scope cannot be established.
+| Capability | How it works |
+|---|---|
+| **Immaculate evidence collection** | Every final market row is captured with a **sealed, hash-verified pre-game snapshot** — the model can never cheat by "remembering" results it didn't have. Even NO PLAY picks are captured with their shadow side |
+| **Hierarchical bias model (`bias-2`)** | Learns 4 levels: global bias → per-league → **competition-scoped team effects** → matchup effects. Every level uses proper Bayesian-style shrinkage (small samples pulled toward zero) and hard clamps (±6/±4/±3/±3) |
+| **Proof-before-activation** | Nothing changes until it survives a **chronological 72/28 holdout with a paired bootstrap confidence interval** — needs ≥60 verified rows and a real, statistically significant error reduction. Failed tests = "no new correction activated", permanently recorded |
+| **Forward canaries with auto-rollback** | When a proven threshold change goes live, it's monitored on the next settled picks — **win-rate drift triggers automatic rollback** to the old values, and the rollback is logged |
+| **Auto-settlement + auto-training** | Settles from final scoreboard feeds (unverifiable outcomes stay ungraded, never guessed), retrains automatically, runs an autonomous step on the god-tick |
+| **Full audit trail** | Every promotion, test result, canary, and rollback is persisted and visible |
 
-**To close:** avoid persisting a reusable bearer secret in Web Storage; use an HttpOnly cookie or short-lived memory-only scoped token, rotate the old credential, and verify revocation/expiry on the deployed Worker.
+## What it can't do (why it's not a 9–10)
 
-### Issue 61 — Restore waits for durable import completion
-**Status: PARTIAL.**
+- It **learns corrections, not features** — it can't discover new signals (that's exactly what our 4 planned items feed it: venue, recency, schedule strength, per-market calibration)
+- **Conservative side-changing** — validated margin overrides can flip a projection/side in narrow league/market/side categories only; it will never boldly invent a pick direction
+- **No market anchoring** — it never sees what the betting market thinks, so it can't calibrate against the sharpest available signal
+- **High evidence bar** — 60 verified rows per market before testing even begins; per-market calibration granularity is missing (our item 4)
+- No exploration/experiment scheduling beyond the sequential holdout
 
-The multi-file restore path now awaits the promise returned by learner import, checks imported IDs, flushes dirty state and ledger data, and avoids reload when the durable learner store reports failure (around lines 455–499). This is an improvement over a blind fixed delay.
+## Verdict: **7/10**
 
-The full-backup restore path still calls `writeBigIdb(k)` and `writeBigLs(k)` without awaiting either result (around line 515), then continues to learner import/flush and reload logic. `writeBigIdb` is asynchronous and can fail/fallback; the restore does not verify that every big-store write committed before claiming restore completion. The generic drain also relies on a count comparison rather than verifying exact persisted IDs for the big stores.
+For a fully client-side engine, that's genuinely high — the sealed-snapshot capture, holdout validation with bootstrap CIs, and canary auto-rollback are things most commercial betting tools don't do properly. It loses points because it's a *disciplined corrector*, not yet a *discoverer*: it optimizes the knobs it was given but can't add new intelligence to itself.
 
-**To close:** make big-store restore return/await an explicit per-key durable commit result; verify the restored keys and record counts against the source before reload. A failed durable commit must stop the success path.
+**The good news for your "zero manual" goal:** the learner is already autonomous in GUARD mode — capture, settlement, training, promotion, rollback, and audit all happen without you. The 4 improvements we planned are exactly what upgrades it from a 7 to an 8–9, because they give it *new dimensions to learn from* (venue, recency, opponent quality, per-market calibration) while keeping every safety rail intact.
 
-### Issue 69 — True cancellation and stale-write fencing
-**Status: PARTIAL — timeout aborts the controller, but stages are not reliably cancellable/fenced.**
+When you're ready to implement the 4, say the word.
 
-`runStage` now creates an AbortController, passes a stage context, aborts after timeout and waits for the task or a second timeout (around lines 20839–20930). Some stages check `ownsRaid()` before mutation.
+You know if I don’t have a leaner now 
+I would want to start keep tracks of each games 
+And be like ok 
+Paris basketball is go good to the extent that anytime they meet Valencia basketball they do score nothing less than 95 points 
 
-The “force-settle + live sync” stage does not accept/check the stage context, and calls refresh/poll operations that are not shown to consume the stage signal. `withRaidTimeout` itself is only a Promise timeout; it does not cancel the underlying task. After the second wait also expires, the orchestration can proceed/release the save hold while a non-cancellable task may still be running. This does not guarantee late writes are fenced.
+Or another instance 
+Boston Celtics keeps loosing In Q3 and always scoring just 10 points instead of about 30 
 
-**To close:** pass a generation token/signal into every mutating descendant, check ownership immediately before every write, and do not release the save hold while an old generation can still write. Use a timeout result that remains pending until cancellation is confirmed or stale writes are impossible. Test a deliberately delayed stage that resolves after timeout.
+Like all those extremely detailed informations 
 
-### Issue 80 — Decisive-probability Brier and ECE
-**Status: SOURCE FIX APPEARS PRESENT — runtime regression still required.**
+Let’s say a huston rockets do win any opponents they come across with nothing less than 15 points ahead but anything they meet Indiana pacers they do loose 
+You know?  All this things are not about stats alone 
 
-The accuracy log now persists `decWinProb` and `probabilityBasis: "decisive"`, derives conditional probability from win probability divided by one minus push probability when needed, and sets Brier contribution to null for pushes (around lines 30665–30686). Global and per-league Brier/ECE filters require a decisive probability and exclude rows with null Brier contributions (around lines 30698–30780). ECE bins use `decWinProb` consistently.
+We have to be ultra smart here 
+If a game cut my ticket today it should be the one to track it down and keep watch 
+That’s why I gave it the ultimate power to do anything in the engine and override anything but only in positive way and with 100% backed up evidence 
 
-I found no remaining use of the unconditional win probability in these specific Brier/ECE calculations. This is the strongest source-level correction among the 15.
+If everybody is seeing a match as not good enough the learner must have seen what other people are not even seeing
 
-**To close:** execute the numerical acceptance test: unconditional win probability 0.40 and push probability 0.20 must produce decisive win probability 0.50; confirm win and loss contribute to Brier/ECE, push contributes to neither, and the same result appears globally and per league.
 
-### Issue 89 — Propagate provider partial availability to consumers
-**Status: PARTIAL.**
+like I don’t even know how to Explain how powerful I want this thing to be
 
-Sportradar fixture loading now distinguishes failed feeds and reports an incomplete list instead of always reporting no upcoming matches (around lines 7732–7748). ESPN fixture loading checks whether the target-day request failed before saying the day is empty (around lines 8146–8227). ESPN H2H and Sportradar history also attach `bbIncomplete` metadata.
+I understand exactly what you're describing — and here's the honest truth: **the skeleton for this already exists in your engine, but it's running at maybe 20% of the vision you just articulated.** Let me translate your words into engineering terms, because everything you said maps to something buildable:
 
-But the H2H consumer stores `AppState.context.data.h2hIncomplete` (around `bb-fetch.js` lines 2645–2686), and the uploaded HTML does not consume that marker anywhere. The H2H data can therefore continue into prediction/qualification logic without the incomplete-source state being surfaced or handled as a degraded sample. The provider marker is not yet consistently propagated through all consumers.
+## Your vision → what it actually is
 
-**To close:** carry incomplete/failed-source metadata with the H2H values into each downstream consumer; prevent partial samples from being represented as complete; render a clear degraded-data status and fail closed wherever complete coverage is required. Test all-failed, partial-season, and clean-empty responses separately.
+**"Paris always scores 95+ vs Valencia"** → **Matchup profiles.** The learner already has pair-level matchup effects, but only as a mean-shift. What you want is distribution-aware: per-pair-of-teams, per market/period — scoring floors, hit-rates against lines, "when these two meet, games break pattern X."
 
-### Issue 99 — Sportradar history depth based on valid data need
-**Status: PARTIAL.**
+**"Boston keeps collapsing in Q3, scoring 10 instead of 30"** → **Period-collapse detection.** Each market already trains its own bias model (Q3 has its own), so Boston's Q3 weakness *can* surface as a team effect — but nothing currently hunts for it specifically or makes it visible.
 
-The fixed one-season/three-season style fetch has been replaced by discovered season IDs and a configurable multi-season scan (`srSeasonIds` / `srSeasonMatches`, around lines 7360–7416). Recent-form callers request ten rows with up to four seasons (around lines 7612–7622), and the code can mark a capped/failed fetch incomplete.
+**"Rockets beat everyone by 15 but lose to Indiana"** → this is already the exact shape of `matchupEffects` — it just needs more depth (separating "Rockets are strong" from "Indiana specifically neutralizes them").
 
-However, the stopping condition counts normalized rows across the entire season, not the requested number of valid games for the target team. More importantly, when `preferredSeasonId` is supplied, `selectedIds` is reduced to `[preferred]`, so it does not continue into older seasons to reach the requested depth. In that case the coverage-limited flag may also remain false because the loop did not reach `maxSeasonRequests`. The target-team history can still be short without a reliable incomplete marker.
+**"If a game cuts my ticket, track it down and keep watch"** → **Loss forensics.** The ledger already records every losing pick forever with sealed snapshots. What's missing is the autopsy: automatically decompose *why* each loss happened (which input was most wrong — stale H2H? misleading form? wrong line read?) and cluster recurring causes into new learnable signals.
 
-**To close:** accumulate validated games for the specific team and required market/period until the requested depth is met, continuing across discovered seasons even when a preferred season is supplied. Return explicit incomplete metadata whenever the target depth is not reached.
+**"See what others don't see"** → **Edge discovery mining.** Systematically scan the entire ledger across condition combinations (team × opponent × period × line band × rest × venue role) and surface segments where the model is *proven* systematically wrong. That's the "ultra smart" piece — done with statistics, not vibes.
 
-### Issue 101 — Service-worker offline/cold-miss behavior
-**Status: NOT FIXED.**
+## The critical honest part
 
-The new worker still returns a fake JavaScript comment body with HTTP 503 when `bb-fetch.js` is neither cached nor reachable (`handleScript`, lines 150–166). This is the pseudo-engine script response the issue required removing. A 503 status does not solve the placeholder-response problem.
+"Anytime they meet Valencia they score nothing less than 95" is exactly the kind of claim that **destroys** betting engines when treated as truth from 4 meetings. So the design is: the learner tracks it *exactly* as you'd want — "Paris vs Valencia: scored 95+ in **7 of 8** verified meetings" — but it only gets **override power** after surviving the same proof pipeline everything else uses: enough meetings → chronological holdout → bootstrap significance → live canary with auto-rollback. Your "100% backed evidence or it doesn't touch anything" rule, enforced mechanically.
 
-The install handler also suppresses individual `cache.add` failures, writes a degraded marker, and the activate handler merely returns early when that marker exists (lines 11–35). It does not fail installation or prevent the incomplete worker from entering the activated lifecycle. The script request can still be intercepted by the incomplete worker.
+**That's the deal:** the learner watches everything, remembers everything, suspects everything — but overrides only what it has *proven*.
 
-**To close:** do not answer an unavailable script request with JavaScript placeholder content. Return a clear failed response that the page handles through an explicit script-load error/offline UI. Make required precache failure reject installation (or keep the prior worker in control); do not mark an incomplete worker healthy. Test cold-offline install, warm-offline launch, required-script fetch failure, update failure and recovery.
+## Build order
 
-### Issue 115 — UTF-8 keepalive sizing and lossless deletion queue
-**Status: PARTIAL.**
+The 4 improvements we agreed on come **first** — they're the foundation (venue, recency, schedule strength, per-market calibration add the dimensions this mining engine needs to be smart). Then **Deep Pattern Discovery** (matchup profiles + period collapse + loss forensics + edge mining) becomes learner v3, and it inherits every safety rail.
 
-The legacy exit path now serializes and measures UTF-8 bytes with `TextEncoder` and a 60,000-byte budget (around `index.html` lines 25369–25386). The v3 delta path, however, is used first when v3 mode is active (`bb-fetch.js` lines 664 onward). In that path, the exit body is still measured with `JSON.stringify(body).length`, which counts UTF-16 code units rather than UTF-8 bytes (around lines 702–714). It trims picks but does not trim or batch the full deletion array to fit the actual request budget. Exit mode sends only the first pick batch while attaching the deletion list to that first body. Non-acknowledged deletion keys remain in the local delete queue, which is good, but the oversized-request and bounded-batch requirements are not satisfied.
+When you give the word, we start with the 4 — and this vision is the roadmap right behind them.
 
-**To close:** apply `TextEncoder` sizing to the complete serialized v3 request, including all JSON overhead and deletes. Batch deletes under the same budget, and only remove keys from the durable queue after server acknowledgement. Test multibyte data, a very large deletion queue, partial acknowledgements and forced exit-request failure/reload.
+Thats just a brief explanation 
+I want it to do way more than that 
+I just don’t know how to explain 
 
-## Validation performed
+To the extent that if everyone is picking A particular team Over 
+It can simply pick under bass on evidence 
+And you know the games are even settling normally 
+So if it did any wrong thing it will see the results By it self 
 
-- `node --check` passed for the uploaded `bb-fetch(1).js`.
-- `node --check` passed for the uploaded `sw(2).js`.
-- All 37 inline JavaScript blocks extracted from `index.html(1).txt` passed `node --check`.
-- `manifest.json(2).txt` parsed as valid JSON and contains one icon entry.
+And I want it to always run an extremely powerful backtesting automatically 
 
-These are syntax/JSON checks only. They do not prove browser behavior, Worker security, provider completeness, IndexedDB crash consistency, service-worker lifecycle behavior, or prediction/settlement correctness.
+Let’s say a game loss now 
+It should be the one to recompute that particular match using all the exact inputs, lines and everything before tip off
 
-## Release gate for 15/15 acceptance
+And be like why did this game lost?
 
-Do not mark the backlog complete until each residual change above is implemented and the associated test is actually run with captured output. At minimum, the final run needs: full issue-specific regression tests; IndexedDB transaction/failure injection; exact tracker-ID retention and cloud round-trip tests; late-write cancellation tests; provider partial/empty/failure tests; live deployed Worker security tests; service-worker cold/warm offline tests; UTF-8 keepalive/delete-queue tests; and the Issue 80 calibration numerical test. Record the tested file versions/build identifier so the evidence applies to the exact files being released.
+Is it the blending or how we used the recent forms 
+
+Are we supposed to be have 80/10 for recent forms/h2h 
+
+Like you understand?
+
+It should backtest thousands configurations 
+
+And do it till that game would have won 
+
+And it will keep doing that for a lot of games from that same league and that same market 
+
+So we can know maybe this current configurations amd settings were using are not even the right one for that match or league 
+
+You know if we’re using 65/35 blending for NBA 
+It might not work for Euro league 
+
+Its own might be 70/30 
+And you know we won’t know yet 
+
+So those are the extremely powerful things I want the learner to be doing 
+
+It can override configurations after it has proved it to nbe better then the current one 
+
+You know if it test a particular configuration On 100 games and it works 
+Are we supposed to know that thats the one we’re supposed to be using??
+
+
+So it should have a place where it will store all the changes it has made to the engine like all those configurations 
+
+So I can edit the main code and hardcode it 
+
+I don’t know if you’re understanding what I’m explaining
+
+Read all this road map too and see what the model said also
+
+
+ I understand you completely. You're describing a **self-auditing configuration optimizer** — and yes, it's buildable, and your engine is uniquely ready for it. Let me play it back to you precisely so you know I got it:
+
+## What you're describing, in exact terms
+
+**1. Loss autopsy with counterfactual replay.**
+Every lost pick gets automatically re-computed using the **exact frozen inputs** captured before tip-off (the engine already seals these — hash-verified snapshots of every input, line, and projection at capture time). The autopsy answers: *"this game lost — was it the blend? the form weighting? the H2H weight?"* by re-running that one game under thousands of alternative configurations and finding where it flips.
+
+**2. Per-league, per-market configuration search.**
+You nailed the exact concept: **65/35 form/H2H blending might be right for the NBA and wrong for EuroLeague** (its own might be 70/30, or maybe H2H deserves 0% there). So the search runs *scoped*: thousands of configurations × every settled game in that league × that market — a full walk-forward backtest. The winner isn't "the config that would have won that one game" — it's the config that would have won **across the whole league's history**, proven on holdout.
+
+**3. Override only on proof.**
+Testing a config on 100 games and winning doesn't auto-promote it. It must beat the current config on **chronological out-of-sample data** with statistical significance, then go live under a **canary** — and if it drifts, it rolls itself back and the old config is restored. Self-verifying, exactly as you said: the games settle normally, so the learner sees the consequences of every decision it made.
+
+**4. The Proven Configuration Registry.**
+Every promoted change is stored in a durable, exportable registry: *what changed, from what, to what, for which league/market, the evidence (games tested, improvement, confidence interval), and when*. And — this is the part you asked for — it exports as **ready-to-paste code**: the exact `TUNABLE_PARAM_REGISTRY` entries hard-coded with the proven values, so you can commit them into the main engine yourself. The registry even records your engine's *learning history* — you'd be able to see the NBA blend drift from 65/35 to 70/30 over a season as evidence accumulates.
+
+## One honest correction to "if everyone picks Over, it picks Under"
+
+The learner can't see what "everyone" is picking — there's no consensus feed. But here's the thing: **it doesn't need to.** If its proven evidence says Under while the market prices Over, picking Under *is* the contrarian move — and the line itself tells it where the crowd stands. Contrarian is what falls out of being evidence-driven when the crowd is wrong. That part is already philosophically built in.
+
+## Why your engine can actually do this (most can't)
+
+- **Sealed pre-game snapshots** → true counterfactual replay, no leakage
+- **The recombination trick** → testing "80/10 vs 65/35" doesn't require refetching anything; the cached components (form means, H2H means, biases) just get re-blended, so thousands of configs backtest cheaply, even in a browser
+- **TUNABLE_PARAM_REGISTRY is already per-league, per-market scoped** → the search space is already structured the way you described
+- **Holdout + bootstrap + canary + audit trail** → the proof-and-override machinery exists; the optimizer plugs into it
+
+## The roadmap now stands as
+
+1. **The 4 foundation items** (venue, recency, schedule strength, per-market calibration)
+2. **Learner v3** — deep pattern discovery (matchup profiles, period collapse, loss forensics)
+3. **Learner v4** — the configuration optimizer with the Proven Configuration Registry
+
+I understand exactly what you want — and the honest summary is: you want a research department that never sleeps, tests everything against the games, only ever overrides with proof, and files its findings where you can hardcode them. That's buildable. Say the word when you want the 4 started.
+Then I noticed something I loaded a match it filled and left the box back 
+Then it Says this 
+INPUT VALIDATION FAILED AFTER ONE CLEAN RETRY. ! Team A FT Scored: 0/5 valid regulation games. ! Team A FT Allowed: 0/5 valid regulation games. A Team A 1H Scored: 0/5 valid regulation games. ! Team A 1H Allowed: 0/5 valid regulation games. ! Team A 2H Scored:
+0/5 valid regulation games. ! Team A 2H Allowed: 0/5 valid regulation games. ! Team A Q1
+Scored: 0/5 valid regulation games. ! Team A Q1 Allowed: 0/5 valid regulation games. ! Team A Q2 Scored: 0/5 valid regulation games. ! Team A Q2 Allowed: 0/5 valid regulation games. !
+Team A Q3 Scored: 0/5 valid regulation games. ! Team A Q3 Allowed: 0/5 valid regulation games. ! Team A Q4 Scored: 0/5 valid regulation games. ! Team A Q4 Allowed: 0/5 valid regulation games. ! Team B FT Scored: 0/5 valid regulation games. ! Team B FT Allowed: 0/5 valid regulation games. ! Team B 1H Scored: 0/5 valid regulation games. ! Team B 1H Allowed:
+0/5 valid regulation games. ! Team B 2H Scored: 0/5 valid regulation games. ! Team B 2H
+Allowed: 0/5 valid regulation games. ! Team B Q1 Scored: 0/5 valid regulation games. ! Team B Q1 Allowed: 0/5 valid regulation games. ! Team B Q2 Scored: 0/5 valid regulation games. !
+Team B Q2 Allowed: 0/5 valid regulation games. A Team B Q3 Scored: 0/5 valid regulation games. ! Team B Q3 Allowed: 0/5 valid regulation games. ! Team B Q4 Scored: 0/5 valid regulation games. ! Team B Q4 Allowed: 0/5 valid regulation games. ! Team A FT: canonical history contains 0/5 verified games. ! Team A FTScored: canonical history contains 0/5 verified games. ! Team A FAllowed: canonical history contains 0/5 verified games. ! Team A 1HScored: canonical history contains 0/5 verified games. ! Team A HAllowed: canonical history contains 0/5 verified games. ! Team A 2HScored: canonical history contains 0/5 verified games. ! Team A 2HAllowed: canonical history contains 0/5 verified games. ! Team A Q1Scored: canonical history contains 0/5 verified games. ! Team A Q1Allowed: canonical history contains 0/5 verified games. ! Team A Q2Scored: canonical history contains 0/5 verified games. !! Team A Q2Allowed: canonical history contains 0/5 verified games. !! Team A Q3Scored: canonical history contains 0/5 verified games. ! Team A Q3Allowed: canonical history contains 0/5 verified games. ! Team A Q4Scored: canonical history contains 0/5 verified games. /! Team A Q4Allowed: canonical history contains 0/5 verified games. / Team B FT: canonical history contains 0/5 verified games. ! Team B FTScored: canonical history contains 0/5 verified games. ! Team B FAllowed: canonical history contains 0/5 verified games. !
+Team B 1HScored: canonical history contains 0/5 verified games. ! Team B 1HAllowed: canonical history contains 0/5 verified games. ! Team B 2HScored: canonical history contains 0/5 verified games. ! Team B 2HAllowed: canonical history contains 0/5 verified games. !
+Team B Q1Scored: canonical history contains 0/5 verified games. ! Team B Q1Allowed: canonical history contains 0/5 verified games. ! Team B Q2Scored: canonical history contains 0/5 verified games. ! Team B Q2Allowed: canonical history contains 0/5 verified games. A Team B Q3Scored: canonical history contains 0/5 verified games. ! Team B Q3Allowed: canonical history contains 0/5 verified games. ! Team B Q4Scored: canonical history contains 0/5 verified games. ! Team B Q4Allowed: canonical history contains 0/5 verified games.
+And it’s still even saying auto filled even when there is no more inputs in the files 
+Check Australia NBL
+And I’m sure many more leagues or games might be doing like that also 
+
+
+So look into everything, fix it and deploy it
+
+All the entire leagues and games are doing like that even Ncaa  so you have to look into everything and fix 
+
+Because it’s not doing like that before normally
+
+Then after that let’s implement all our plans we said earlier 
+
+Then I want you to go into this site 
+https://oluwayemi.com/
+and read everything about basketball from A to Z 
+
+Let’s use all the informations there to our own gain 🤣
+
+We’re going to implement everything we’re not doing already
