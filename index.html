@@ -53278,7 +53278,8 @@ function bbQxFillQuarterInputs() {
         map.set(key, { league: lc(b.league) || "unknown", market: mk, grade: normGrade(m.confidence), odds: odds, result: String(m.result).toUpperCase(), p: num(m.winProbability), edge: num(m.edge), t: num(b.eventDateMs) || 0, settled: Date.parse(m.settledAt), cap: cap, play: play, shadow: shadow });
       }
     }
-    return Array.from(map.values());
+    var outRows = Array.from(map.values()), rel = releaseEpoch();
+    return rel > 0 ? outRows.filter(function (r) { return (r.settled || 0) >= rel; }) : outRows;
   }
   function beFrom(nRows, priced, oddsSum) {
     var be = nRows && priced / nRows >= 0.6 && priced ? priced / oddsSum : CFG.defaultBE;
@@ -53354,10 +53355,20 @@ function bbQxFillQuarterInputs() {
     });
     return out;
   }
+  var RELEASE_KEY = "BB_EDGELAB_RELEASE_ALL_V1";
+  var RELEASE_ALL_EPOCH = 1796155200000;
+  function releaseEpoch() { var n = 0; try { n = Number(localStorage.getItem(RELEASE_KEY)) || 0; } catch (e) {} return Math.max(n, RELEASE_ALL_EPOCH); }
+  function scopeSig() { var s = alState(); return ((s && s.batches ? String(s.batches.length) : "0")) + "@" + releaseEpoch(); }
+  function releaseAll() {
+    var at = Date.now();
+    try { localStorage.setItem(RELEASE_KEY, String(at)); } catch (e) {}
+    scopeCache = { sig: "", at: 0, map: new Map() };
+    return at;
+  }
   var scopeCache = { sig: "", at: 0, map: new Map() };
   var asyncRefresher = null;
   function scopes(force) {
-    var s = alState(), sig = s && s.batches ? String(s.batches.length) : "0", now = Date.now();
+    var s = alState(), sig = scopeSig(), now = Date.now();
     if (!force && scopeCache.sig === sig && now - scopeCache.at < 90000) return scopeCache.map;
     if (!force && scopeCache.at && asyncRefresher) { try { asyncRefresher(); } catch (_e) {} return scopeCache.map; }
     var map = new Map();
@@ -53660,13 +53671,15 @@ function bbQxFillQuarterInputs() {
   function close() { var el = $("bbEdgeLab"); if (el) { el.classList.remove("open"); el.setAttribute("aria-hidden", "true"); } }
   window.bbEdgeLab = {
     open: open, close: close, refresh: render, pauseFor: pauseFor, scopes: scopes, captureNow: captureClosing, config: CFG,
+    releaseAll: releaseAll, releaseEpoch: releaseEpoch,
     registerTab: registerTab,
     setAsyncRefresher: function (fn) { asyncRefresher = fn; },
-    setScopeCache: function (map) { var s = alState(); scopeCache = { sig: s && s.batches ? String(s.batches.length) : "0", at: Date.now(), map: map }; },
+    setScopeCache: function (map) { scopeCache = { sig: scopeSig(), at: Date.now(), map: map }; },
     helpers: { num: num, lc: lc, esc: esc, pct: pct, fx: fx, sgn: sgn, cls: cls, table: table, label: label, tally: tally, ledgerRows: ledgerRows, alState: alState, calibration: calibration, clvData: clvData, clvField: CLV_FIELD, clvSwap: CLV_SWAP, pickSide: pickSide, sideDir: sideDir, noVigOf: noVigOf, parseLines: parseLines, loadEvent: loadEvent, wilson: wilson, breakEven: breakEven, groupBy: groupBy },
     _pure: { ledgerRows: ledgerRows, tally: tally, wilson: wilson, replayScope: replayScope, computeScopes: computeScopes, calibration: calibration, triggerCheck: triggerCheck, breakEven: breakEven, recoverCheck: recoverCheck, pct: pct, label: label, beFrom: beFrom, winReset: winReset, winPush: winPush, triggerFromState: triggerFromState, DAY: DAY }
   };
   window.bbApplyAutoPauseGate = applyGate;
+  window.bbEdgeLabReleaseAll = function () { return window.bbEdgeLab.releaseAll(); };
   if (typeof document !== "undefined") {
     var wire = function () {
       var btn = $("trackerEdgeLabBtn"); if (btn) btn.addEventListener("click", function () { open(); });
