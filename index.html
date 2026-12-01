@@ -33554,7 +33554,7 @@ function setTeamInputIntegrityTag(side, stats) {
     if (q?.ok && count >= 5) {
       el.style.color = "#2f8f4a";
       el.textContent = "· 5/5 aligned";
-    }   else if (q) {
+    }   else if (q && count > 0) {
       el.style.color = "#d98a00";
       el.textContent = "· " + Math.min(5, count) + "/5 aligned";
     }   else {
@@ -54991,6 +54991,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
     const league = String(($('leagueSelect') || {}).value || "");
     const req = requiredSeriesIds(league);
     const issues = [];
+    const missing = [];
     if (req.periods !== 2 && req.periods !== 4) issues.push("Regulation period format is not verified for " + (league || "the selected league") + ".");
     req.ids.forEach((id) => {
       const el = $(id);
@@ -54999,7 +55000,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       if (!validFive(el ? el.value : "", id)) {
         const side = id.charAt(0) === "a" ? "Team A" : "Team B";
         const metric = id.slice(1).replace(/Scored|Allowed/, (x) => " " + x);
-        issues.push("⚠️ " + side + " " + metric + ": " + Math.min(5, count) + "/5 valid regulation games.");
+        missing.push({ id: id, label: side + " " + metric, validDisplayed: Math.min(5, count) });
       }
     });
     try {
@@ -55014,9 +55015,9 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
         Q4Scored:{rows:"q4GameRows5",key:"q4"}, Q4Allowed:{rows:"q4GameRows5",key:"oppQ4"}
       };
       const verifyRows=(side,metric,rows,teamId)=>{
-        if(!Array.isArray(rows)||rows.length<5){issues.push("⚠️ Team "+side+" "+metric+": canonical history contains "+Math.min(5,Array.isArray(rows)?rows.length:0)+"/5 verified games.");return null;}
+        if(!Array.isArray(rows)||!rows.length)return null;
         const latest=rows.slice(0,5),ids=latest.map(r=>String(r&&(r.eventId||r.id)||"")),dates=latest.map(r=>Date.parse(String(r&&r.date||"")));
-        if(ids.some(x=>!x)||new Set(ids).size!==5)issues.push("⚠️ Team "+side+" "+metric+": history contains missing or duplicate event IDs.");
+        if(ids.some(x=>!x)||new Set(ids).size!==latest.length)issues.push("⚠️ Team "+side+" "+metric+": history contains missing or duplicate event IDs.");
         if(dates.some(d=>!Number.isFinite(d))||dates.some((d,i)=>i>0&&d>dates[i-1]))issues.push("⚠️ Team "+side+" "+metric+": dates are missing, invalid or not newest first.");
         if(latest.some(r=>!r||r.regulationScoreVerified!==true))issues.push("⚠️ Team "+side+" "+metric+": history lacks verified regulation-score provenance.");
         if(teamId&&latest.some(r=>String(r&&r.teamId||"").trim()!==teamId))issues.push("⚠️ Team "+side+" "+metric+": history contains a different team ID.");
@@ -55037,26 +55038,27 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
             else if(/^Q[1-4]/.test(metric))rows=latestFt;
           }
           const latest=verifyRows(side,metric,rows,teamId);if(!latest)return;
-          if(latestFt && latest.map(r=>String(r&&r.eventId||"")).join("|")!==latestFt.map(r=>String(r&&r.eventId||"")).join("|"))
-            issues.push("⚠️ Team "+side+" "+metric+": event IDs do not match the FT five-game sample.");
           const values=latest.map(r=>r&&r[spec.key]);
-          if(!values.every(v=>Number.isInteger(v)&&v>=0)){issues.push("⚠️ Team "+side+" "+metric+": canonical market ledger lacks five verified values.");return;}
-          latest.forEach(r=>{
-            if(metric.startsWith("1H")||metric.startsWith("2H")){
-              if(!Number.isInteger(r.h1)||!Number.isInteger(r.h2)||!Number.isInteger(r.oh1)||!Number.isInteger(r.oh2)||r.h1+r.h2!==r.myFT||r.oh1+r.oh2!==r.oppFT)
-                issues.push("⚠️ Team "+side+" "+metric+": half scores do not reconcile to regulation full-game scores.");
-            }else if(/^Q[1-4]/.test(metric)){
-              const aq=[r.q1,r.q2,r.q3,r.q4],oq=[r.oppQ1,r.oppQ2,r.oppQ3,r.oppQ4];
-              if(!aq.every(v=>Number.isInteger(v)&&v>=0)||!oq.every(v=>Number.isInteger(v)&&v>=0)||aq.reduce((x,v)=>x+v,0)!==r.myFT||oq.reduce((x,v)=>x+v,0)!==r.oppFT||!Number.isInteger(r.h1)||!Number.isInteger(r.h2)||!Number.isInteger(r.oh1)||!Number.isInteger(r.oh2)||aq[0]+aq[1]!==r.h1||aq[2]+aq[3]!==r.h2||oq[0]+oq[1]!==r.oh1||oq[2]+oq[3]!==r.oh2)
-                issues.push("⚠️ Team "+side+" "+metric+": quarter scores do not reconcile to regulation halves and full-game scores.");
-            }
-          });
+          const valuesOk=values.length===5&&values.every(v=>Number.isInteger(v)&&v>=0);
+          if(!valuesOk){
+            const displayedManual=parseFive(($(id)||{}).value);
+            if(!(displayedManual.length===5&&displayedManual.every(v=>validScoreValue(v,id))))
+              missing.push({id:id,label:"Team "+side+" "+metric.replace(/Scored|Allowed/,x=>" "+x),validDisplayed:values.filter(v=>Number.isInteger(v)&&v>=0).length});
+            return;
+          }
+          if(latestFt){
+            const ftIdSet=new Set(latestFt.map(r=>String(r&&(r.eventId||r.id)||"")));
+            if(latest.some(r=>{const eid=String(r&&(r.eventId||r.id)||"");return !eid||!ftIdSet.has(eid);}))
+              issues.push("⚠️ Team "+side+" "+metric+": series contains events outside the FT five-game sample.");
+          }
           const displayed=parseFive(($(id)||{}).value);
-          if(displayed.length!==5||displayed.some((v,i)=>v!==values[i]))issues.push("⚠️ Team "+side+" "+metric+": displayed values/order do not match its canonical five-game ledger.");
+          if(displayed.length&&displayed.length!==values.length||displayed.some((v,i)=>v!==values[i]))issues.push("⚠️ Team "+side+" "+metric+": displayed values/order do not match its canonical five-game ledger.");
         });
       });
     } catch (_ledgerCheck) { issues.push("⚠️ Canonical game-ledger validation could not be completed."); }
-    return { ok: issues.length === 0, periods: req.periods, issues, required: req.ids.length };
+    const seenMissing = new Set();
+    const uniqueMissing = missing.filter((m) => { const k = String(m && m.id || m && m.label || ""); if (!k || seenMissing.has(k)) return false; seenMissing.add(k); return true; });
+    return { ok: issues.length === 0, periods: req.periods, issues, missing: uniqueMissing, required: req.ids.length };
   }
   function clearHistoryBeforeRetry() {
     CORE_IDS.forEach((id) => { const el = $(id); if (el) el.value = ""; });
@@ -55119,6 +55121,15 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       if (status) status.setAttribute("role", "alert");
     } catch (_warn) {}
   }
+  function surfaceMissingNotice(report, retried) {
+    try {
+      const labels = (report.missing || []).map((m) => m && m.label).filter(Boolean);
+      if (!labels.length) return;
+      const msg = "⚠️ Provider data incomplete after auto-fetch" + (retried ? " and one clean retry" : "") + ". " + labels.length + " required series need manual entry: " + labels.join(", ") + ".";
+      if (typeof setStatusHTML === "function") setStatusHTML('<div style="font-weight:700;color:#b54708">' + safeText(msg) + '</div>', "");
+      else if (typeof setStatusText === "function") setStatusText(msg, "");
+    } catch (_warnMissing) {}
+  }
   if (typeof bbQxSetDirect === "function") {
     window.bbQxSetDirect = function (side, teamId, stats) {
       const pack = (st) => st && Array.isArray(st.qScored) && Array.isArray(st.qAllowed) && (st.qGames > 0 || st.qHistoryAuthoritative === true)
@@ -55141,8 +55152,9 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       catch (e) { firstError = e; }
 
       let report = inspectInputs();
-      if (report.ok && !firstError) {
-        window.__bbLastInputIntegrity = { ok: true, retried: false, report };
+      if (!report.issues.length && !firstError) {
+        window.__bbLastInputIntegrity = { ok: report.ok, retried: false, report };
+        if (report.missing && report.missing.length) surfaceMissingNotice(report, false);
         return result;
       }
       if (window.__abortSignal && window.__abortSignal.aborted) {
@@ -55160,10 +55172,13 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       finally { window.__bbFreshHistoryRetry = false; }
 
       report = inspectInputs();
-      if (!report.ok || secondError) {
+      if (report.issues.length || secondError) {
         if (secondError) report.issues.unshift("Retry fetch error: " + String(secondError.message || secondError));
         surfaceIncompleteWarning(report, true);
         window.__bbLastInputIntegrity = { ok: false, retried: true, report };
+      } else if (report.missing && report.missing.length) {
+        window.__bbLastInputIntegrity = { ok: true, retried: true, report };
+        surfaceMissingNotice(report, true);
       } else {
         window.__bbLastInputIntegrity = { ok: true, retried: true, report };
         if (typeof setStatusHTML === "function") setStatusHTML('<div style="font-weight:800;color:#2e7d32">✅ All required regulation-only input series verified: five valid games per required field. One retry was needed.</div>', "ok");
@@ -55258,21 +55273,23 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       let oh1=merged.oh1==null||String(merged.oh1).trim()===""?NaN:Number(merged.oh1);
       let h2=merged.h2==null||String(merged.h2).trim()===""?NaN:Number(merged.h2);
       let oh2=merged.oh2==null||String(merged.oh2).trim()===""?NaN:Number(merged.oh2);
-      const qValid=periods===4 && q.every(safeInt) && oq.every(safeInt) && q.reduce((a,v)=>a+v,0)===myFT && oq.reduce((a,v)=>a+v,0)===oppFT;
-      if(periods===4){
-        if(!qValid)return;
-        const qh1=q[0]+q[1], oqh1=oq[0]+oq[1], qh2=q[2]+q[3], oqh2=oq[2]+oq[3];
-        if(!Number.isSafeInteger(h1))h1=qh1; if(!Number.isSafeInteger(oh1))oh1=oqh1;
-        if(!Number.isSafeInteger(h2))h2=qh2; if(!Number.isSafeInteger(oh2))oh2=oqh2;
-        if(h1!==qh1||oh1!==oqh1||h2!==qh2||oh2!==oqh2)return;
-      } else {
-        if(!Number.isSafeInteger(h1)||!Number.isSafeInteger(oh1)||!Number.isSafeInteger(h2)||!Number.isSafeInteger(oh2))return;
-      }
-      if(![h1,oh1,h2,oh2].every(safeInt)||h1+h2!==myFT||oh1+oh2!==oppFT)return;
       const regMy=Number(merged.regulationScore), regOpp=Number(merged.opponentRegulationScore);
       const explicitVerified=merged.regulationScoreVerified===true && regMy===myFT && regOpp===oppFT;
-      const reconciled=periods===4 ? qValid && h1+h2===myFT && oh1+oh2===oppFT : h1+h2===myFT && oh1+oh2===oppFT;
-      if(!explicitVerified && !reconciled)return;
+      const halvesReconciled=[h1,oh1,h2,oh2].every(safeInt) && h1+h2===myFT && oh1+oh2===oppFT;
+      let qValid=false;
+      if(periods===4){
+        qValid=q.every(safeInt)&&oq.every(safeInt)&&q.reduce((a,v)=>a+v,0)===myFT&&oq.reduce((a,v)=>a+v,0)===oppFT;
+        if(qValid){
+          const qh1=q[0]+q[1], oqh1=oq[0]+oq[1], qh2=q[2]+q[3], oqh2=oq[2]+oq[3];
+          if(!Number.isSafeInteger(h1))h1=qh1; if(!Number.isSafeInteger(oh1))oh1=oqh1;
+          if(!Number.isSafeInteger(h2))h2=qh2; if(!Number.isSafeInteger(oh2))oh2=oqh2;
+          if(h1!==qh1||oh1!==oqh1||h2!==qh2||oh2!==oqh2||h1+h2!==myFT||oh1+oh2!==oppFT)qValid=false;
+        }
+      }
+      const halvesOk=halvesReconciled||(qValid&&[h1,oh1,h2,oh2].every(safeInt)&&h1+h2===myFT&&oh1+oh2===oppFT);
+      if(!explicitVerified&&!halvesOk&&!qValid)return;
+      if(!halvesOk){h1=null;oh1=null;h2=null;oh2=null;}
+      if(!qValid){q=[null,null,null,null];oq=[null,null,null,null];}
       const _settledMs=[merged.settledAt,merged.resultAvailableAt,merged.completedAt].map(msOf).find(ms=>Number.isFinite(ms)&&ms>0);
       candidates.push({
         eventId:id, id, date:date, teamId:rowTeam, opponentId:String(merged.opponentId||""),
@@ -55299,22 +55316,25 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
     });
     const rows=eligible.slice(0,5);
     const pick=key=>rows.map(r=>r[key]);
+    const halfRows=rows.filter(r=>[r.h1,r.oh1,r.h2,r.oh2].every(Number.isSafeInteger));
+    const quarterRows=rows.filter(r=>[r.q1,r.q2,r.q3,r.q4,r.oppQ1,r.oppQ2,r.oppQ3,r.oppQ4].every(Number.isSafeInteger));
+    const pickFrom=(arr,key)=>arr.map(r=>r[key]);
     const output=Object.assign({},stats,{
       teamId:teamId||stats.teamId||null,
       scored:pick("myFT"),allowed:pick("oppFT"),scoredList:pick("myFT"),allowedList:pick("oppFT"),scored5:pick("myFT"),allowed5:pick("oppFT"),scored5List:pick("myFT"),allowed5List:pick("oppFT"),
-      h1Scored:pick("h1"),h1Allowed:pick("oh1"),h1ScoredList:pick("h1"),h1AllowedList:pick("oh1"),h1Scored5:pick("h1"),h1Allowed5:pick("oh1"),
-      h2Scored:pick("h2"),h2Allowed:pick("oh2"),h2ScoredList:pick("h2"),h2AllowedList:pick("oh2"),h2Scored5:pick("h2"),h2Allowed5:pick("oh2"),
+      h1Scored:pickFrom(halfRows,"h1"),h1Allowed:pickFrom(halfRows,"oh1"),h1ScoredList:pickFrom(halfRows,"h1"),h1AllowedList:pickFrom(halfRows,"oh1"),h1Scored5:pickFrom(halfRows,"h1"),h1Allowed5:pickFrom(halfRows,"oh1"),
+      h2Scored:pickFrom(halfRows,"h2"),h2Allowed:pickFrom(halfRows,"oh2"),h2ScoredList:pickFrom(halfRows,"h2"),h2AllowedList:pickFrom(halfRows,"oh2"),h2Scored5:pickFrom(halfRows,"h2"),h2Allowed5:pickFrom(halfRows,"oh2"),
       scoredDates:pick("date"),allowedDates:pick("date"),scoredDates5:pick("date"),allowedDates5:pick("date"),ftScoredDates5:pick("date"),ftAllowedDates5:pick("date"),
       h1ScoredDates:pick("date"),h1AllowedDates:pick("date"),h1ScoredDates5:pick("date"),h1AllowedDates5:pick("date"),h2ScoredDates5:pick("date"),h2AllowedDates5:pick("date"),
       eventIds:pick("eventId"),eventIds5:pick("eventId"),overallGameRows:rows,overallGameRows5:rows,gameRows5:rows,
-      periodGameRows:rows,periodGameRows5:rows,h1GameRows:rows,h1GameRows5:rows,h2GameRows:rows,h2GameRows5:rows,
-      q1GameRows5:periods===4?rows:[],q2GameRows5:periods===4?rows:[],q3GameRows5:periods===4?rows:[],q4GameRows5:periods===4?rows:[],
-      qScored:periods===4?[1,2,3,4].map(q=>pick("q"+q)): [[],[],[],[]],
-      qAllowed:periods===4?[1,2,3,4].map(q=>pick("oppQ"+q)): [[],[],[],[]],qGames:periods===4?rows.length:0,
+      periodGameRows:halfRows,periodGameRows5:halfRows,h1GameRows:halfRows,h1GameRows5:halfRows,h2GameRows:halfRows,h2GameRows5:halfRows,
+      q1GameRows5:periods===4?quarterRows:[],q2GameRows5:periods===4?quarterRows:[],q3GameRows5:periods===4?quarterRows:[],q4GameRows5:periods===4?quarterRows:[],
+      qScored:periods===4?[1,2,3,4].map(qn=>pickFrom(quarterRows,"q"+qn)): [[],[],[],[]],
+      qAllowed:periods===4?[1,2,3,4].map(qn=>pickFrom(quarterRows,"oppQ"+qn)): [[],[],[],[]],qGames:periods===4?quarterRows.length:0,
       availabilityIntegrity:{providerRows:rows.filter(function(r){return !r.availabilityEstimated;}).length,estimatedRows:rows.filter(function(r){return r.availabilityEstimated;}).length,policy:"estimated_rows_are_conservative_proxies_not_settlement_proof"},
-      inputIntegrity:{ok:rows.length===5,overallAligned:true,completeOverall:rows.length,completeH1:rows.length,completeH2:rows.length,completeQuarters:periods===4?rows.length:0,
-        eventIds:pick("eventId"),overallGameRows:rows,overallGameRows5:rows,h1GameRows5:rows,h2GameRows5:rows,qGameRows5:periods===4?rows:[],
-        sameEventSample:true,periods,reason:rows.length===5?"all markets share the same five verified event IDs":"only "+rows.length+" complete same-event regulation records available"},
+      inputIntegrity:{ok:rows.length===5,overallAligned:true,completeOverall:rows.length,completeH1:halfRows.length,completeH2:halfRows.length,completeQuarters:quarterRows.length,
+        eventIds:pick("eventId"),overallGameRows:rows,overallGameRows5:rows,h1GameRows5:halfRows,h2GameRows5:halfRows,qGameRows5:periods===4?quarterRows:[],
+        sameEventSample:true,periods,reason:rows.length===5?((periods===4?quarterRows.length:halfRows.length)===5?"all markets share the same five verified event IDs":"full-game sample verified; period series cover "+(periods===4?quarterRows.length:halfRows.length)+"/5 verified games"):"only "+rows.length+" complete same-event regulation records available"},
       canonicalSampleEventIds:pick("eventId"),lastGameDate:rows[0]&&rows[0].date||""
     });
     return output;
@@ -55337,6 +55357,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
     } else {
       for(let q=1;q<=4;q++){write("Q"+q+"Scored",[]);write("Q"+q+"Allowed",[]);}
     }
+    if(!Array.isArray(normalized.scored)||!normalized.scored.length){const _tg=document.getElementById(p+"AutoTag");if(_tg)_tg.style.display="none";}
     if(typeof setTeamInputIntegrityTag==="function")try{setTeamInputIntegrityTag(side,normalized);}catch(_e){}
     return normalized;
   };
