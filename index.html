@@ -69,23 +69,34 @@ O
   function now() { return Date.now(); }
   function openDb() {
     if (dbP) return dbP;
-    dbP = new Promise(function (res) {
+    var myP = null, failedSync = false;
+    var p = new Promise(function (res) {
       if (!window.indexedDB) { res(null); return; }
       var rq, done = false;
       function fin(v) { if (!done) { done = true; res(v); } }
-      try { rq = indexedDB.open(DB_NAME, DB_VER); } catch (_e) { fin(null); return; }
-      var to = setTimeout(function () { fin(null); }, 7000);
+      function fail() { if (myP && dbP === myP) dbP = null; fin(null); }
+      try { rq = indexedDB.open(DB_NAME, DB_VER); } catch (_e) { failedSync = true; fin(null); return; }
+      var to = setTimeout(function () { try { if (rq && rq.result) rq.result.close(); } catch (_e) {} fail(); }, 7000);
       rq.onupgradeneeded = function () {
         var d = rq.result;
         try { if (!d.objectStoreNames.contains("ls")) d.createObjectStore("ls"); } catch (_e) {}
         try { if (!d.objectStoreNames.contains("ledger")) d.createObjectStore("ledger", { keyPath: "id" }); } catch (_e) {}
         try { if (!d.objectStoreNames.contains("meta")) d.createObjectStore("meta"); } catch (_e) {}
       };
-      rq.onsuccess = function () { clearTimeout(to); var d = rq.result; d.onversionchange = function () { try { d.close(); } catch (_e) {} dbP = null; }; st.idbOk = true; fin(d); };
-      rq.onerror = function () { clearTimeout(to); st.error = "IndexedDB open failed"; fin(null); };
-      rq.onblocked = function () { clearTimeout(to); fin(null); };
+      rq.onsuccess = function () {
+        clearTimeout(to);
+        var d = rq.result;
+        if (done) { try { d.close(); } catch (_e) {} return; }
+        d.onversionchange = function () { try { d.close(); } catch (_e) {} if (dbP === myP) dbP = null; };
+        st.idbOk = true; fin(d);
+      };
+      rq.onerror = function () { clearTimeout(to); st.error = "IndexedDB open failed"; fail(); };
+      rq.onblocked = function () { clearTimeout(to); fail(); };
     });
-    return dbP;
+    myP = p;
+    dbP = p;
+    if (failedSync) dbP = null;
+    return p;
   }
   function tx(storeNames, mode, fn) {
     return openDb().then(function (db) {
@@ -46004,8 +46015,14 @@ function apRICollectCandidate(market, line, league, eventMarketInputs) {
     if (Number.isFinite(Number(h2h.hits)) && Number(h2h.used) === 5) evidence = Math.round(0.85 * evidence + 0.15 * (100 * h2h.hits / h2h.used));
     return { ok: true, marketKey: market, market: apRIMarketLabel(market), line: Number(line), side: side,
       projection: Number(projection.toFixed(2)), recentProjection: Number(recentProjection.toFixed(2)),
-      edge: Number(edge.toFixed(2)), recentForm: { method: form.method || "UNWEIGHTED_LAST5_ONLY", gateApplied: false,
-        horizons: [5], checks: form.checks || [], componentLines: form.componentLines || null },
+      edge: Number(edge.toFixed(2)), recentForm: (function () {
+        const _checks = Array.isArray(form && form.checks) ? form.checks : [];
+        const _hits = _checks.reduce((t, x) => t + (Number.isFinite(Number(x.hits)) ? Number(x.hits) : 0), 0);
+        const _used = _checks.reduce((t, x) => t + (Number.isFinite(Number(x.used)) ? Number(x.used) : 0), 0);
+        return { method: form.method || "UNWEIGHTED_LAST5_ONLY", gateApplied: false,
+          horizons: [5], checks: _checks, componentLines: form.componentLines || null,
+          support: _used > 0 ? Math.max(0, Math.min(10, Math.round(10 * _hits / _used))) : null };
+      })(),
       h2h: h2h, h2hTemporalRelevance: Number.isFinite(h2hTime.temporalFactor) ? Number(h2hTime.temporalFactor.toFixed(4)) : null, evidenceScore: Math.max(0, Math.min(100, evidence)),
       evidenceLabel: "Evidence rank / 100; not a calibrated win probability", sample: {
         teamA: Math.min(5, apRIValidRows(data.A.scored).length), teamB: Math.min(5, apRIValidRows(data.B.scored).length),
@@ -46251,7 +46268,7 @@ function apRICollectCandidate(market, line, league, eventMarketInputs) {
       var chip = CHIP[c.verdict] ? '<span style="margin-left:6px;padding:1px 6px;border-radius:5px;background:' + CHIP[c.verdict][1] + ';color:' + CHIP[c.verdict][2] + ';font-size:9px;font-weight:900;vertical-align:middle">' + CHIP[c.verdict][0] + '</span>' : '';
       var was = (c.was && c.verdict && c.verdict !== "KEEP") ? '<div style="color:#e8d5a4;font-size:10px">Was: ' + apRIEscape(c.was.side + " " + (c.was.line == null ? "" : c.was.line) + (c.was.odds ? " @ " + c.was.odds.toFixed(2) : "")) + '</div>' : '';
       return '<div style="display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 7px;border-bottom:1px solid #26382d;color:#f0f4f1;font-size:12px">' +
-        '<b style="color:#8fcea4">' + (i + 1) + '</b><div><b>' + apRIEscape(c.market) + ' · ' + apRIEscape(c.side) + ' ' + apRIEscape(c.line) + '</b>' + chip + '<div style="color:#b7c7bc;font-size:10px">' + matchLabel + leagueLabel + '</div>' + was + '<div style="color:#a7b8ad;font-size:10px">' + (c.audit ? 'Market ' + Math.round(c.audit.p * 100) + '%' + (c.stats ? ' · Form ' + Math.round(c.stats.p * 100) + '% (' + c.stats.n + ' games)' : ' · Form n/a') + odds + ' · ' + apRIEscape(c.reason || '') : 'Projection ' + apRIEscape(c.projection) + ' · edge ' + apRIEscape(c.edge) + ' · recent ' + c.recentForm.support + '/10 · H2H ' + apRIEscape(c.h2h.status) + odds) + '</div></div><b style="color:#9be1ae">' + c.evidenceScore + '/100</b></div>';
+        '<b style="color:#8fcea4">' + (i + 1) + '</b><div><b>' + apRIEscape(c.market) + ' · ' + apRIEscape(c.side) + ' ' + apRIEscape(c.line) + '</b>' + chip + '<div style="color:#b7c7bc;font-size:10px">' + matchLabel + leagueLabel + '</div>' + was + '<div style="color:#a7b8ad;font-size:10px">' + (c.audit ? 'Market ' + Math.round(c.audit.p * 100) + '%' + (c.stats ? ' · Form ' + Math.round(c.stats.p * 100) + '% (' + c.stats.n + ' games)' : ' · Form n/a') + odds + ' · ' + apRIEscape(c.reason || '') : 'Projection ' + apRIEscape(c.projection) + ' · edge ' + apRIEscape(c.edge) + ' · ' + (c.recentForm && Number.isFinite(c.recentForm.support) ? 'recent ' + c.recentForm.support + '/10' : 'recent n/a') + ' · H2H ' + apRIEscape(c.h2h.status) + odds) + '</div></div><b style="color:#9be1ae">' + c.evidenceScore + '/100</b></div>';
     }).join("");
     function legText(x) { return apRIEscape((x.home && x.away ? x.home + " vs " + x.away + " — " : "") + (x.was ? x.was.market + " " + x.was.side + " " + (x.was.line == null ? "" : x.was.line) : (x.market || "")) + ": " + (x.reason || "")); }
     function listBox(title, arr, color) {
@@ -47111,6 +47128,7 @@ function bbQxFillQuarterInputs() {
   const BB_AL_SETTLE_ONLY_MARKETS = new Set(["w_ou"]);
   let bbALDB = null;
   let bbALInitPromise = null;
+  let bbALInitGen = 0;
   let bbALPendingWrites = [];
   let bbALLastTrainingTimer = null;
   let bbALTrainingBusy = false;
@@ -47574,6 +47592,13 @@ function bbQxFillQuarterInputs() {
   }
   function bbALInit() {
     if (bbALInitPromise) return bbALInitPromise;
+    const myGen = ++bbALInitGen;
+    let _noCache = false, _assigned = false;
+    const _failOpen = function (why) {
+      if (bbALInitGen === myGen) { _noCache = true; if (_assigned) bbALInitPromise = null; }
+      g_bbAL.dbStatus = "fallback";
+      g_bbAL.fallbackWarning = "IndexedDB open failed: " + why;
+    };
     bbALInitPromise = new Promise((resolve) => {
       if (!window.indexedDB) {
         g_bbAL.dbStatus = "local fallback";
@@ -47594,10 +47619,19 @@ function bbQxFillQuarterInputs() {
       let req;
       try { req = indexedDB.open(BB_AL_DB_NAME, BB_AL_DB_VERSION); }
       catch (e) {
-        g_bbAL.dbStatus = "fallback";
-        g_bbAL.fallbackWarning = "IndexedDB open failed: " + String(e && e.message || e);
+        _failOpen(String(e && e.message || e));
         resolve(false); return;
       }
+      const _openTo = setTimeout(function () {
+        try { if (req && req.result) req.result.close(); } catch (_e) {}
+        _failOpen("open timed out");
+        resolve(false);
+      }, 7000);
+      req.onblocked = function () {
+        clearTimeout(_openTo);
+        _failOpen("blocked by another tab");
+        resolve(false);
+      };
       req.onupgradeneeded = function (ev) {
         const db = ev.target.result;
         if (!db.objectStoreNames.contains("batches")) {
@@ -47608,6 +47642,8 @@ function bbQxFillQuarterInputs() {
         if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", { keyPath: "key" });
       };
       req.onerror = function () {
+        clearTimeout(_openTo);
+        if (bbALInitGen === myGen) bbALInitPromise = null;
         g_bbAL.dbStatus = "fallback";
         g_bbAL.fallbackWarning = "IndexedDB could not open. Local browser storage fallback enabled.";
         try {
@@ -47620,8 +47656,10 @@ function bbQxFillQuarterInputs() {
         resolve(false);
       };
       req.onsuccess = function () {
+        clearTimeout(_openTo);
+        if (bbALInitPromise !== null && bbALInitGen !== myGen) { try { req.result.close(); } catch (_e) {} return; }
         bbALDB = req.result;
-        bbALDB.onversionchange = function () { try { bbALDB.close(); } catch (_e) {} bbALDB = null; g_bbAL.dbStatus = "closed"; };
+        bbALDB.onversionchange = function () { try { bbALDB.close(); } catch (_e) {} bbALDB = null; g_bbAL.dbStatus = "closed"; if (bbALInitGen === myGen) bbALInitPromise = null; };
         try {
           const tx = bbALDB.transaction(["meta", "batches"], "readonly");
           const mr = tx.objectStore("meta").get("main");
@@ -47680,6 +47718,8 @@ function bbQxFillQuarterInputs() {
         }
       };
     });
+    _assigned = true;
+    if (_noCache && bbALInitGen === myGen) { const _failed = bbALInitPromise; bbALInitPromise = null; return _failed; }
     return bbALInitPromise;
   }
   function bbALMergeMeta(meta) {
@@ -49896,9 +49936,18 @@ function bbQxFillQuarterInputs() {
   function bbCloudStamp() { bbCloud.seq = Math.max(Date.now(), (bbCloud.seq || 0) + 1); return bbCloud.seq; }
   function bbCloudMark(batch) { if (!CLD.url) return; bbCloudDirty()[bbCloudWeek(batch)] = bbCloudStamp(); bbCloudDirtySave(); }
   async function bbCloudReq(method, path, body, ctype) {
-    const r = await fetch(CLD.url + path, { method, headers: Object.assign({}, (typeof CLD.tok === "string" && CLD.tok) ? { Authorization: "Bearer " + CLD.tok } : {}, ctype ? { "Content-Type": ctype } : {}), body, cache: "no-store" });
-    if (r.status === 404 && method === "GET") return null;
-    if (!r.ok) throw new Error(method + " " + path + " failed (" + r.status + ")");
+    const _ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const _tm = _ctrl ? setTimeout(function () { try { _ctrl.abort(); } catch (_e) {} }, 20000) : null;
+    let r;
+    try {
+      r = await fetch(CLD.url + path, { method, headers: Object.assign({}, (typeof CLD.tok === "string" && CLD.tok) ? { Authorization: "Bearer " + CLD.tok } : {}, ctype ? { "Content-Type": ctype } : {}), body, cache: "no-store", signal: _ctrl ? _ctrl.signal : undefined });
+    } catch (e) {
+      if (_tm) clearTimeout(_tm);
+      if (e && e.name === "AbortError") throw new Error(method + " " + path + " timed out after 20s");
+      throw e;
+    }
+    if (r.status === 404 && method === "GET") { clearTimeout(_tm); return null; }
+    if (!r.ok) { clearTimeout(_tm); throw new Error(method + " " + path + " failed (" + r.status + ")"); }
     return r;
   }
   async function bbCloudPack(str) {
@@ -54863,23 +54912,27 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   }
   function openDb() {
     if (dbPromise) return dbPromise;
-    dbPromise = new Promise(function (resolve) {
+    var myP = null, failedSync = false;
+    var p = new Promise(function (resolve) {
       if (!window.indexedDB) { resolve(null); return; }
       var request;
       try { request = indexedDB.open(DB_NAME, DB_VERSION); }
-      catch (_e) { resolve(null); return; }
+      catch (_e) { failedSync = true; resolve(null); return; }
       request.onupgradeneeded = function () {
         var db = request.result;
         if (!db.objectStoreNames.contains("workspace")) db.createObjectStore("workspace");
       };
       request.onsuccess = function () {
         var db = request.result;
-        db.onversionchange = function () { try { db.close(); } catch (_e) {} dbPromise = null; };
+        db.onversionchange = function () { try { db.close(); } catch (_e) {} if (dbPromise === myP) dbPromise = null; };
         resolve(db);
       };
-      request.onerror = request.onblocked = function () { resolve(null); };
+      request.onerror = request.onblocked = function () { if (dbPromise === myP) dbPromise = null; resolve(null); };
     });
-    return dbPromise;
+    myP = p;
+    dbPromise = p;
+    if (failedSync) dbPromise = null;
+    return p;
   }
   function idbPut(state) {
     return openDb().then(function (db) {
