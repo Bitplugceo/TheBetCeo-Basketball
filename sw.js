@@ -1,36 +1,40 @@
-const CACHE_NAME = "bb-engine-v39_offline_gate_20261201";
+const CACHE_NAME = "bb-engine-v39_required_script_precache_20261201";
 const APP_SCRIPTS = ["./bb-fetch.js"];
 const APP_SHELL = ["./manifest.json", "./A7358954-0D25-46A3-BF5E-EE0894AA056F.JPG"].concat(APP_SCRIPTS);
 const NAV_TIMEOUT_MS = 8000;
 const PAGE_KEY = new URL("./", self.registration ? self.registration.scope : self.location.href).href;
 
+async function degradedMarkerKey() {
+  try { return new URL("__bb_degraded", PAGE_KEY).href; } catch (_) { return PAGE_KEY + "__bb_degraded"; }
+}
+
 self.addEventListener("install", (e) => {
-  e.waitUntil(
-    (async () => {
-      const cache = await caches.open(CACHE_NAME);
-      await Promise.all(APP_SHELL.filter((u) => APP_SCRIPTS.indexOf(u) < 0).map((u) => cache.add(u).catch(() => undefined)));
-      for (const u of APP_SCRIPTS) {
-        try { await cache.add(u); } catch (_err) {
-          throw new Error("required precache failed: " + u + " — keeping the previous service worker in control");
-        }
-      }
-      const present = await Promise.all(APP_SCRIPTS.map((u) => cache.match(u).then((m) => !!m)));
-      if (!present.every(Boolean)) {
-        throw new Error("required precache verification failed — keeping the previous service worker in control");
-      }
-      self.skipWaiting();
-    })()
-  );
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    try {
+      // The engine script is mandatory. A failed precache rejects installation so the
+      // previously active worker remains in control instead of activating an incomplete worker.
+      await cache.addAll(APP_SCRIPTS);
+      await Promise.all(APP_SHELL.filter((u) => !APP_SCRIPTS.includes(u)).map((u) => cache.add(u).catch(() => undefined)));
+      const requiredResults = await Promise.all(APP_SCRIPTS.map(async (u) => !!(await cache.match(u))));
+      if (!requiredResults.every(Boolean)) throw new Error("Required app script missing from offline cache");
+      await self.skipWaiting();
+    } catch (err) {
+      try { await caches.delete(CACHE_NAME); } catch (_e) {}
+      throw err;
+    }
+  })());
 });
 
 self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    (async () => {
-      const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
-      await self.clients.claim();
-    })()
-  );
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const missing = await Promise.all(APP_SCRIPTS.map(async (u) => !(await cache.match(u))));
+    if (missing.some(Boolean)) throw new Error("Refusing activation: required app script is not cached");
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("message", (e) => {
@@ -161,7 +165,7 @@ async function handleScript(event) {
     }
     if (res && res.status < 500) return res;
   } catch (_) {}
-  return new Response(null, { status: 503, statusText: "Script Unavailable Offline", headers: { "Cache-Control": "no-store" } });
+  return new Response("", { status: 503, statusText: "Script Unavailable Offline", headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-BB-Offline-Miss": "required-script" } });
 }
 
 self.addEventListener("fetch", (e) => {
