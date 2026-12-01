@@ -8,6 +8,8 @@ O
 #qxIndividualTotalLines { display: none !important; }
 </style>
 <script>
+var BB_WORKER_BASE_URL = "https://thebetceo-engine.ridwantunde636.workers.dev";
+function bbWorkerBase() { return BB_WORKER_BASE_URL; }
 (function () {
   if (window.bbHeavy) return;
   var owner = null, at = 0;
@@ -10446,7 +10448,7 @@ const MARKET_SEMANTICS = {
   otPolicy: "Strip verified overtime points from every engine-side analytical score. Preserve external live clocks, displayed official scores, market lines and official settlement results."};
 window.MARKET_SEMANTICS = MARKET_SEMANTICS;
 const STANDALONE_BUILD_MARKER = "bb_engine_standalone_build";
-const WORKER_URL = "https://thebetceo-engine.ridwantunde636.workers.dev/";
+const WORKER_URL = bbWorkerBase() + "/";
 const SOFA_API_BASE = "https://www.sofascore.com/api/v1";
 const SS_BASKETBALL_SPORT_IDS = new Set([2, 128, 129, 155, 156, 157, 158]);
 function ssIsBasketballEvent(ev) {
@@ -23669,9 +23671,9 @@ function normalizeTeamName(name) {
   return String(name || "")
     .toLowerCase()
     .replace(/\ba&m\b/g, "a and m")
+    .replace(/&/g, " and ")
     .replace(/[.''()<>&"]/g, "")
     .replace(/\bsaint\b/g, "st")
-    .replace(/&/g, " and ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -33001,14 +33003,16 @@ function bbPaceAuditGetContextualPaceAdjustments(contextRoot, aSeries, bSeries) 
   if (!policy.ok) { result.skipped.push(policy.reason); return result; }
   const c = policy.coefficients;
   if (c.restDaysDifferentialCoefficient != null) {
-    const restA = Number(root.A && root.A.restDays), restB = Number(root.B && root.B.restDays);
+    const _rawRestA = root.A && root.A.restDays, _rawRestB = root.B && root.B.restDays;
+    const restA = bbStrictFinite(_rawRestA) ? Number(_rawRestA) : NaN, restB = bbStrictFinite(_rawRestB) ? Number(_rawRestB) : NaN;
     const restVerified = root.A && root.B && root.A.restDaysVerified === true && root.B.restDaysVerified === true &&
       Number.isFinite(restA) && Number.isFinite(restB) && restA >= 0 && restB >= 0 && restA <= 14 && restB <= 14;
     if (restVerified) { result.rest = c.restDaysDifferentialCoefficient * (restA - restB); result.applied.push("validated_rest_differential"); }
     else result.skipped.push("rest_days_not_independently_verified_for_both_teams");
   }
   if (c.scheduleStrengthDifferentialCoefficient != null) {
-    const indexA = Number(root.A && root.A.scheduleStrengthPaceIndex), indexB = Number(root.B && root.B.scheduleStrengthPaceIndex);
+    const _rawIdxA = root.A && root.A.scheduleStrengthPaceIndex, _rawIdxB = root.B && root.B.scheduleStrengthPaceIndex;
+    const indexA = bbStrictFinite(_rawIdxA) ? Number(_rawIdxA) : NaN, indexB = bbStrictFinite(_rawIdxB) ? Number(_rawIdxB) : NaN;
     const scheduleVerified = root.A && root.B && root.A.scheduleStrengthPaceIndexVerified === true && root.B.scheduleStrengthPaceIndexVerified === true && Number.isFinite(indexA) && Number.isFinite(indexB);
     if (scheduleVerified) { result.schedule = c.scheduleStrengthDifferentialCoefficient * (indexA - indexB); result.applied.push("validated_schedule_strength_pace_effect"); }
     else result.skipped.push("verified_schedule_strength_pace_indices_unavailable");
@@ -43532,7 +43536,7 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
   }
   var _spMemo = { at: null, map: null, tourn: null };
   function spCache() { return typeof _bbSpListCache !== "undefined" ? _bbSpListCache : null; }
-  function spBase() { return (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "https://thebetceo-engine.ridwantunde636.workers.dev"; }
+  function spBase() { return bbWorkerBase(); }
   function spFresh() { var c = spCache(); return !!(c && Array.isArray(c.events) && Date.now() - c.at < (typeof BB_SP_LIST_TTL !== "undefined" ? BB_SP_LIST_TTL : 300000)); }
   function spDayKeyOfMs(ms) { var d = new Date(ms); return "" + d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0"); }
   function bbAllLeaguesForDay(dayKey) {
@@ -43946,7 +43950,7 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
   }
   async function recheckSaved(dk) {
     if (typeof bbSportyJson !== "function") return;
-    var base = (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "https://thebetceo-engine.ridwantunde636.workers.dev";
+    var base = bbWorkerBase();
     var now = Date.now(), todo = [], reBook = 0, rePrice = 0;
     scopeGames(dk).forEach(function (g) {
       if (!g || (g.status !== "play" && g.status !== "noplay") || hasStarted(g)) return;
@@ -44515,7 +44519,7 @@ function bbSportyValidateLiveSelection(g, data) {
   if (!actualSide || !expectedSide || actualSide !== expectedSide) return { ok: false, reason: "live outcome identity does not match the slip" };
   return { ok: true, price: price };
 }
-function bookBaseUrl() { return (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "https://thebetceo-engine.ridwantunde636.workers.dev"; }
+function bookBaseUrl() { return bbWorkerBase(); }
 function legName(g) { return (g && g.home) + " vs " + (g && g.away); }
 function bookIdOf(g) { var k = g && g.best && g.best.book; return String((k && k.eventId) || (g && g.key) || ""); }
 function skipHtmlOf(skipped) { return skipped.length ? '<div class="apMuted" style="padding:6px 0">Not booked (skipped): ' + skipped.map(esc).join(" · ") + "</div>" : ""; }
@@ -49753,7 +49757,7 @@ function bbQxFillQuarterInputs() {
     const _tm = _ctrl ? setTimeout(function () { try { _ctrl.abort(); } catch (_e) {} }, 20000) : null;
     let r;
     try {
-      r = await fetch(CLD.url + path, { method, headers: Object.assign({}, (typeof CLD.tok === "string" && CLD.tok) ? { Authorization: "Bearer " + CLD.tok } : {}, ctype ? { "Content-Type": ctype } : {}), body, cache: "no-store", signal: _ctrl ? _ctrl.signal : undefined });
+      r = await fetch(CLD.url + path, { method, headers: Object.assign({}, (typeof CLD.tok === "string" && CLD.tok.trim()) ? { Authorization: "Bearer " + CLD.tok } : {}, ctype ? { "Content-Type": ctype } : {}), body, cache: "no-store", signal: _ctrl ? _ctrl.signal : undefined });
     } catch (e) {
       if (_tm) clearTimeout(_tm);
       if (e && e.name === "AbortError") throw new Error(method + " " + path + " timed out after 20s");
@@ -49865,7 +49869,7 @@ function bbQxFillQuarterInputs() {
     const ctrl = new AbortController();
     const tm = setTimeout(() => ctrl.abort(), 20000);
     try {
-      return await fetch(WORKER_BASE_URL + path, { method: method, headers: Object.assign({}, (typeof CLD.tok === "string" && CLD.tok) ? { Authorization: "Bearer " + CLD.tok } : {}, extra || {}), body: body, signal: ctrl.signal, cache: "no-store" });
+      return await fetch(WORKER_BASE_URL + path, { method: method, headers: Object.assign({}, (typeof CLD.tok === "string" && CLD.tok.trim()) ? { Authorization: "Bearer " + CLD.tok } : {}, extra || {}), body: body, signal: ctrl.signal, cache: "no-store" });
     } finally { clearTimeout(tm); }
   }
   function bbRLApply(st) {
@@ -53288,9 +53292,8 @@ function bbQxFillQuarterInputs() {
   }
   function chipClass(l) { return l === "HIGH" ? "dq-high" : l === "MEDIUM" ? "dq-med" : "dq-low"; }
   window.bbDataQuality = dq;
-  window.bbDqChipHtml = function (p) { return ""; try { var d = dqOfPick(p); return d ? ' <span class="dq-badge ' + chipClass(d.level) + '" title="' + esc(d.why) + '">DQ ' + d.level.charAt(0) + "</span>" : ""; } catch (e) { return ""; } };
+  window.bbDqChipHtml = function (p) { try { var d = dqOfPick(p); return d ? ' <span class="dq-badge ' + chipClass(d.level) + '" title="' + esc(d.why) + '">DQ ' + d.level.charAt(0) + "</span>" : ""; } catch (e) { return ""; } };
   window.bbDqChipEl = function (info) {
-    return null;
     try { var d = dq(info); if (!d) return null; var s = document.createElement("span"); s.className = "dq-badge " + chipClass(d.level); s.title = d.why; s.textContent = "DQ " + d.level.charAt(0); s.style.marginLeft = "4px"; return s; } catch (e) { return null; }
   };
   window.bbDqFromDiagnostics = function (marketKey, dx, row) {

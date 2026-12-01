@@ -22,7 +22,7 @@ function bbSpEventStore(key, entry) {
 
 async function bbFetchSportyLines() {
   var requestToken = ++BB_SPORTY_LINE_REQUEST_SEQ;
-  var base = (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "https://thebetceo-engine.ridwantunde636.workers.dev";
+  var base = bbWorkerBase();
   var home = String((document.getElementById("teamAName") || {}).value || "").trim(), away = String((document.getElementById("teamBName") || {}).value || "").trim();
   var fixtureOption = String((document.getElementById("fixtureSelect") || {}).value || "");
   var fixtureId = "";
@@ -234,7 +234,7 @@ async function bbSportyGetListFast(base, force) {
 
 async function bbSportyLookup(home, away, startMs, lookupOpts) {
   lookupOpts = lookupOpts || {};
-  var base = (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "https://thebetceo-engine.ridwantunde636.workers.dev";
+  var base = bbWorkerBase();
   var total = 0, pairs = Array.isArray(home) ? home : [[home, away]], match = null;
   var _srId = ""; try { var _fs = document.getElementById("fixtureSelect"), _fo = _fs && _fs.options[_fs.selectedIndex]; _srId = (_fo && _fo.dataset && (_fo.dataset.srMatchId || _fo.dataset.sportyEventId || "")) || ""; } catch (_eId) {}
   if (lookupOpts.srMatchId != null) _srId = String(lookupOpts.srMatchId);
@@ -265,7 +265,7 @@ async function bbSportyLookup(home, away, startMs, lookupOpts) {
 }
 
 async function bbSportyFetchEvent(ev, memKey) {
-  var base = (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "https://thebetceo-engine.ridwantunde636.workers.dev";
+  var base = bbWorkerBase();
   var _evKey = String(ev.eventId), _evHit = _bbSpEventCache[_evKey], j2, _actualFetchedAt;
   if (_evHit && Date.now() - _evHit.at < BB_SP_EVENT_TTL) { j2 = _evHit.js; _actualFetchedAt = Number(_evHit.at); }
   else {
@@ -860,6 +860,7 @@ async function fetchLeagueStandings(league) {
   if (lk === "korea_kbl") return;
   const base = getTrackedLeagueApiBase(lk);
   if (!base) return;
+  window._espnStandingsCache = window._espnStandingsCache || {};
   const existing = window._espnStandingsCache[lk];
   if (existing && existing.data && Date.now() - (existing.ts || 0) < 6 * 60 * 60 * 1000) return;
   try {
@@ -880,6 +881,12 @@ async function fetchLeagueStandings(league) {
       const pct = pctStat ? parseFloat(pctStat.value ?? pctStat.displayValue ?? 0) : NaN;
       if (bbStrictFinite(pct)) table[teamId] = { pct };
     });
+    if (!Object.keys(table).length) {
+      if (typeof engineDebug === "function") {
+        engineDebug("fetchLeagueStandings empty - not cached", { league: lk });
+      }
+      return;
+    }
     window._espnStandingsCache[lk] = { data: table, ts: Date.now() };
     if (typeof engineDebug === "function") {
       engineDebug("fetchLeagueStandings cached", { league: lk, teams: Object.keys(table).length });
@@ -1109,6 +1116,7 @@ async function onTeamInput(side) {
   try {
     const teams = await fetchLeagueTeamCatalog(league);
     if (currentSignal.aborted) return;
+    if (!input || !input.isConnected || input.value.trim() !== val) { closeDrop(dropId); return; }
     const matches = teams.filter((t) => normalizeTeamName(t.name).includes(normVal)).slice(0, 20);
     if (!matches.length) {
       closeDrop(dropId);
@@ -1689,10 +1697,13 @@ async function bbPrimeFromWorker(espnBase, league, teamAId, teamBId) {
     return true;
   } catch (_e) { return false; }
 }
-var __bbCaps = { at: 0, caps: null, p: null };
+var __bbCaps = { at: 0, caps: null, p: null, failures: 0, lastFailAt: 0 };
+var BB_CAPS_MAX_AGE_MS = 15 * 60 * 1000;
+var BB_CAPS_MAX_CONSECUTIVE_FAILURES = 2;
 function bbWorkerCaps() {
   try {
     var c = __bbCaps, now = Date.now();
+    if (c.caps && c.at && now - c.at > BB_CAPS_MAX_AGE_MS) { c.caps = null; c.failures = 0; }
     if (!c.p && typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL && now - c.at > (c.caps ? 300000 : 60000)) {
       c.at = now;
       c.p = bbProbeWorker().then(function () { c.p = null; }, function () { c.p = null; });
@@ -1705,10 +1716,11 @@ async function bbProbeWorker() {
   const tm = setTimeout(() => ctrl.abort(), 2500);
   try {
     const r = await fetch(WORKER_BASE_URL + "/bb/health", { signal: ctrl.signal, cache: "no-store" });
-    if (!r.ok) { __bbCaps.caps = null; return null; }
+    if (!r.ok) { __bbCaps.failures++; __bbCaps.lastFailAt = Date.now(); if (__bbCaps.failures >= BB_CAPS_MAX_CONSECUTIVE_FAILURES) __bbCaps.caps = null; return null; }
     const j = await r.json();
-    __bbCaps.caps = (j && j.ok && j.caps && typeof j.caps === "object") ? j.caps : null;
-  } catch (_e) { __bbCaps.caps = null; }
+    if (j && j.ok && j.caps && typeof j.caps === "object") { __bbCaps.caps = j.caps; __bbCaps.at = Date.now(); __bbCaps.failures = 0; }
+    else { __bbCaps.failures++; __bbCaps.lastFailAt = Date.now(); if (__bbCaps.failures >= BB_CAPS_MAX_CONSECUTIVE_FAILURES) __bbCaps.caps = null; }
+  } catch (_e) { __bbCaps.failures++; __bbCaps.lastFailAt = Date.now(); if (__bbCaps.failures >= BB_CAPS_MAX_CONSECUTIVE_FAILURES) __bbCaps.caps = null; }
   finally { clearTimeout(tm); }
   return __bbCaps.caps;
 }
@@ -2024,14 +2036,12 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
           rawS: ps(mine?.score),
           rawA: ps(opp?.score),
             competitionId: _exactCompetitionId,
-          seasonId: String(ev?.season?.id || ev?.season?.year || comp?.season?.id || comp?.season?.year || _schedMeta[_schedIdx]?.season || ""),
           statusPeriod: Number(comp?.status?.period || comp?.status?.periodNumber || 0),
           statusText: [comp?.status?.type?.name, comp?.status?.type?.description, comp?.status?.type?.detail, comp?.status?.displayClock, comp?.status?.type?.shortDetail, ev?.name, ev?.shortName].filter(Boolean).join(" "),
           oppId: String(opp?.team?.id || ""),
           seasonType: bbStrictFinite(ev?.seasonType?.type ?? ev?.season?.type ?? comp?.season?.type)
             ? Number(ev?.seasonType?.type ?? ev?.season?.type ?? comp?.season?.type)
             : (bbStrictFinite(_schedMeta[_schedIdx]?.stype) ? Number(_schedMeta[_schedIdx].stype) : null),
-          competitionId: bbEspnCompetitionIdentity(ev, comp, leagueKey, _schedMeta[_schedIdx] || {}),
           seasonId: String(ev?.season?.id ?? ev?.season?.year ?? comp?.season?.id ?? comp?.season?.year ?? _schedMeta[_schedIdx]?.season ?? ""),
           competitionName: String(ev?.league?.name || ev?.league?.abbreviation || comp?.type?.text || "")});
       }
@@ -4529,10 +4539,14 @@ function bbEuroScheduleHistoryBoxscores(jobs) {
       while(state.jobs.length){
         const job=state.jobs.shift();
         const wait=Math.max(0,6500-(Date.now()-state.lastRequestAt)); if(wait) await new Promise(resolve=>setTimeout(resolve,wait));
-        const box=await bbEuroFetchGameBoxscore(job.game,job.competition); state.lastRequestAt=Date.now(); state.requests++;
-        if(box.ok&&bbEuroApplyHistoryBoxscore(job.game,box,job.league)){state.completed++;state.retryAfter.delete(job.key);} else {state.failed++;state.retryAfter.set(job.key,Date.now()+30*60*1000);}
-        state.keys.delete(job.key);
-        try{if(typeof engineDebug==="function")engineDebug("EuroLeague background boxscore enrichment",{key:job.key,ok:!!box.ok,completed:state.completed,failed:state.failed,queued:state.jobs.length});}catch(_e){}
+        let _okLog=false;
+        try{
+          const box=await bbEuroFetchGameBoxscore(job.game,job.competition); state.lastRequestAt=Date.now(); state.requests++;
+          if(box.ok&&bbEuroApplyHistoryBoxscore(job.game,box,job.league)){state.completed++;state.retryAfter.delete(job.key);} else {state.failed++;state.retryAfter.set(job.key,Date.now()+30*60*1000);}
+          _okLog=!!box.ok;
+        } catch(_jobErr){ state.failed++; try{if(typeof engineDebug==="function")engineDebug("EuroLeague boxscore job threw",{key:job.key,error:String(_jobErr&&_jobErr.message||_jobErr)});}catch(_e){} }
+        finally { state.keys.delete(job.key); }
+        try{if(typeof engineDebug==="function")engineDebug("EuroLeague background boxscore enrichment",{key:job.key,ok:_okLog,completed:state.completed,failed:state.failed,queued:state.jobs.length});}catch(_e){}
       }
     } finally {state.running=false;}
   };
@@ -5696,11 +5710,6 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
   }
 }
 const KBL_API_BASE = "https://api.kbl.or.kr";
-const KBL_API_HEADERS = {
-  Channel: "WEB",
-  TeamCode: "XX",
-  lang: "ko",
-  "X-Requested-With": "XMLHttpRequest"};
 const _kblCache = new Map();
 function kblTruthy(v) {
   return v === 1 || v === true || v === "1";
@@ -5743,7 +5752,7 @@ function kblGameIsUpcoming(g) {
 }
 function kblTeamDisplayName(g, side, teamMap) {
   const isHome = side === "home";
-  const code = String(isHome ? g?.tcodeH : g?.tcodeA || "");
+  const code = String((isHome ? g?.tcodeH : g?.tcodeA) || "");
   const mapped = teamMap && code ? teamMap.get(code) : null;
   if (mapped) {
     return (
@@ -7769,7 +7778,7 @@ async function bbVerifyFixtureList(league, sel, myToken) {
       finish("No upcoming matches");
       return;
     }
-    var base = (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "https://thebetceo-engine.ridwantunde636.workers.dev";
+    var base = bbWorkerBase();
     var lst;
     try { lst = await bbSportyGetList(base, BB_SP_LOOKUP_PAGES, false); }
     catch (eList) {
@@ -7815,7 +7824,7 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
   const meta = typeof getIncrowdEuroCompetition === "function" ? getIncrowdEuroCompetition(league) : { competition: "E", label: "EuroLeague" };
   const wantedCode = String(meta.competition || "E").toUpperCase();
   const label = String(meta.label || (wantedCode === "U" ? "EuroCup" : "EuroLeague"));
-  const base = (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "https://thebetceo-engine.ridwantunde636.workers.dev";
+  const base = bbWorkerBase();
   const sourceOpts = Array.isArray(sourceOptions) ? sourceOptions : [];
   try {
     const list = await bbSportyGetList(base, BB_SP_LOOKUP_PAGES, true);
