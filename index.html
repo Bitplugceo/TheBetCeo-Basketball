@@ -38005,6 +38005,48 @@ function bbResolveMarketLineForDisplay(pick, finalLines) {
   }
   return null;
 }
+function bbVenueSplitReadout(marketKey, hcaBySide, fixtureMeta) {
+  try {
+    const mk = String(marketKey || "").toLowerCase();
+    if (mk !== "ft" && mk !== "h1") return null;
+    const root = typeof AppState !== "undefined" && AppState.context ? AppState.context.data : null;
+    if (!root) return null;
+    const fmt = (v) => (bbStrictFinite(v) ? Number(v).toFixed(1) : "\u2014");
+    const sf = mk === "h1" ? "h1" : "regulationScore";
+    const af = mk === "h1" ? "oh1" : "opponentRegulationScore";
+    const sideText = (side) => {
+      const ctx = root[side] && root[side].overall ? root[side].overall : null;
+      const all = Array.isArray(ctx && ctx.overallGameRows5) ? ctx.overallGameRows5 : [];
+      const rows = mk === "h1" ? all.filter((r) => bbStrictFinite(r && r.h1) && bbStrictFinite(r && r.oh1)) : all;
+      if (!rows.length) return null;
+      const split = (home) => {
+        const sel = rows.filter((r) => r && (home ? r.isHome === true : r.isHome === false));
+        const vals = sel.map((r) => ({ s: Number(r[sf]), a: Number(r[af]) })).filter((x) => bbStrictFinite(x.s) && bbStrictFinite(x.a));
+        if (!vals.length) return null;
+        return { n: vals.length, s: vals.reduce((s, x) => s + x.s, 0) / vals.length, a: vals.reduce((s, x) => s + x.a, 0) / vals.length };
+      };
+      const home = split(true), away = split(false);
+      const h = hcaBySide && hcaBySide[side] ? hcaBySide[side] : null;
+      const role = h && h.role ? String(h.role) : "";
+      let shiftTxt = "n/a";
+      if (h && h.applied && bbStrictFinite(h.shift)) shiftTxt = (h.shift > 0 ? "+" : "") + Number(h.shift).toFixed(1);
+      else if (h && h.source) shiftTxt = "off(" + String(h.source) + ")";
+      const teamName = role === "home" ? (fixtureMeta && fixtureMeta.homeTeam) || "Team " + side
+        : role === "away" ? (fixtureMeta && fixtureMeta.awayTeam) || "Team " + side
+        : "Team " + side;
+      const parts = [teamName + (role ? " (" + role.toUpperCase() + ")" : "")];
+      if (home) parts.push("H " + home.n + "g " + fmt(home.s) + "/" + fmt(home.a));
+      if (away) parts.push("A " + away.n + "g " + fmt(away.s) + "/" + fmt(away.a));
+      parts.push("HCA " + shiftTxt);
+      return parts.join(" \u00b7 ");
+    };
+    const a = sideText("A"), b = sideText("B");
+    if (!a && !b) return null;
+    return [a, b].filter(Boolean).join("  |  ");
+  } catch (_eVr) {
+    return null;
+  }
+}
 function buildResultRows({ table, finalPicks, lockIdx, fixtureMeta, finalLines, league, diagnostics }) {
   try { bbRunHideProgress(); } catch (_hp) {}
   const tracked = [];
@@ -38127,6 +38169,18 @@ function buildResultRows({ table, finalPicks, lockIdx, fixtureMeta, finalLines, 
       tdPick.textContent = _nameStr;
     }
     if (p.usedMemory) tdPick.appendChild(document.createTextNode(" 🧠"));
+    if ((p.marketKey === "ft" || p.marketKey === "h1") && typeof bbVenueSplitReadout === "function") {
+      const _venueTxt = bbVenueSplitReadout(p.marketKey, p.marketKey === "h1" ? (diagnostics && diagnostics.h1HomeCourtAdjustment) : (diagnostics && diagnostics.ftHomeCourtAdjustment), fixtureMeta);
+      if (_venueTxt) {
+        const _venueDiv = document.createElement("div");
+        _venueDiv.style.fontSize = "10px";
+        _venueDiv.style.opacity = "0.75";
+        _venueDiv.style.marginTop = "2px";
+        _venueDiv.style.whiteSpace = "normal";
+        _venueDiv.textContent = _venueTxt;
+        tdPick.appendChild(_venueDiv);
+      }
+    }
     row.appendChild(tdPick);
     const tdProj = document.createElement("td");
     if (p.marketKey === "winner" || p.marketKey === "handicap") {
@@ -40624,7 +40678,9 @@ let ftConfidence = getConfidenceGrade({
         ftInputCheck: validateRequiredPredictionData(league, "ft", parsed, AppState.context?.data || null),
         h1InputCheck: validateRequiredPredictionData(league, "h1", parsed, AppState.context?.data || null),
         ftProjectionDiagnostic: ftCalc.projectionDiagnostic || null,
-        h1ProjectionDiagnostic: h1Calc.projectionDiagnostic || null}});
+        h1ProjectionDiagnostic: h1Calc.projectionDiagnostic || null,
+        ftHomeCourtAdjustment: ftCalc.homeCourtAdjustment || null,
+        h1HomeCourtAdjustment: h1Calc.homeCourtAdjustment || null}});
     scrollResultsIntoViewNow(table);
     if (window.__bbLastRunTiming && window.__bbLastRunTiming.runId === _bbRunId) {
       window.__bbLastRunTiming.firstResultRowsMs = Math.max(0, bbRunPaintClock() - window.__bbLastRunTiming.startedAt);
