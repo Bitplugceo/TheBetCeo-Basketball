@@ -1,4 +1,3 @@
-O
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -15797,6 +15796,80 @@ function bbMatchupProfiles(rows) {
       sev: "INFO", id: "matchup-skew-" + e.key,
       title: "Matchup skew: " + e.key.replace("::", " vs ").toUpperCase() + " (" + e.market + " " + e.side + ") actuals average " + (e.meanErr > 0 ? "+" : "") + e.meanErr + " pts vs projection",
       detail: "Across " + e.n + " settled plays. Descriptive profile only \u2014 projections are not adjusted from this finding.",
+      fix: "" });
+  });
+  out.findings = out.findings.slice(0, 3);
+  return out;
+}
+function bbEdgeMining(rows) {
+  const fin = (v) => bbStrictFinite(v);
+  const wilson = (w, n, z) => {
+    if (!n) return [0, 1];
+    const p = w / n, d = 1 + z * z / n, c = p + z * z / (2 * n), sd = z * Math.sqrt(Math.max(0, p * (1 - p) / n + z * z / (4 * n * n)));
+    return [Math.max(0, (c - sd) / d), Math.min(1, (c + sd) / d)];
+  };
+  const bandOf = (line) => {
+    if (!fin(line)) return "";
+    const L = Math.abs(Number(line));
+    return String(L < 20 ? Math.round(L) : Math.round(L / 5) * 5);
+  };
+  const venueOf = (side, roleA) => {
+    const sd = String(side || "").toUpperCase();
+    const ra = String(roleA || "").toLowerCase();
+    if (sd === "HOME" || sd === "AWAY") return sd.toLowerCase();
+    if (sd === "TEAM A") return ra === "home" ? "home" : ra === "away" ? "away" : "";
+    if (sd === "TEAM B") return ra === "home" ? "away" : ra === "away" ? "home" : "";
+    return ra === "home" ? "home-venue" : ra === "away" ? "away-venue" : "";
+  };
+  const out = { summary: null, findings: [] };
+  const list = Array.isArray(rows) ? rows : [];
+  const buckets = {};
+  let totalRows = 0;
+  list.forEach((r) => {
+    const m = r && r.m ? r.m : null;
+    if (!r || !m || !r.played) return;
+    const res = String(m.result || "").toUpperCase();
+    if (res !== "WIN" && res !== "LOSS") return;
+    if (!fin(r.line) || !fin(r.actual)) return;
+    const mk = String(r.mk || "").toLowerCase();
+    const side = String(m.side || "?").toUpperCase();
+    const lg = String(r.league || "?").toLowerCase();
+    const venue = venueOf(side, r.roleA) || "unknown";
+    const band = bandOf(r.line) || "unknown";
+    const key = lg + "|" + mk + "|" + side + "|" + band + "|" + venue;
+    const b = buckets[key] = buckets[key] || { key, league: lg, market: mk, side, band, venue, n: 0, wins: 0, errSum: 0, edgeSum: 0 };
+    b.n++; totalRows++;
+    if (res === "WIN") b.wins++;
+    if (fin(r.p0) && fin(r.actual)) b.errSum += Number(r.actual) - Number(r.p0);
+    if (fin(m.edge)) b.edgeSum += Number(m.edge);
+  });
+  if (!totalRows) return out;
+  const MIN_N = 10;
+  const entries = Object.keys(buckets).map((k) => {
+    const b = buckets[k];
+    const [low, high] = wilson(b.wins, b.n, 1.645);
+    return { key: b.key, league: b.league, market: b.market, side: b.side, band: b.band, venue: b.venue, n: b.n, wins: b.wins, winRate: +(b.wins / b.n).toFixed(4), low: +low.toFixed(4), high: +high.toFixed(4), meanErr: b.n ? +(b.errSum / b.n).toFixed(2) : null, avgEdge: b.n ? +(b.edgeSum / b.n).toFixed(2) : null };
+  }).sort((x, y) => y.n - x.n);
+  out.summary = {
+    at: new Date().toISOString(),
+    totalRows,
+    totalSegments: entries.length,
+    minSegment: MIN_N,
+    segments: entries.slice(0, 20),
+    overpriced: entries.filter((e) => e.n >= MIN_N && e.high < 0.45).slice(0, 8),
+    underpriced: entries.filter((e) => e.n >= MIN_N && e.low > 0.55).slice(0, 8) };
+  out.summary.overpriced.forEach((e) => {
+    out.findings.push({
+      sev: e.n >= 20 && e.high < 0.38 ? "MED" : "INFO", id: "edge-overpriced-" + e.key,
+      title: "Edge mining: " + e.league.toUpperCase() + " " + e.market + " " + e.side + " at line band " + e.band + " (" + e.venue + ") wins only " + Math.round(e.winRate * 100) + "% (" + e.wins + "/" + e.n + ")",
+      detail: "90% Wilson upper bound is " + Math.round(e.high * 100) + "% \u2014 even optimistically this segment prices worse than a fair line" + (e.meanErr != null ? ", actuals average " + (e.meanErr > 0 ? "+" : "") + e.meanErr + " pts vs projection" : "") + ". Descriptive proposal only \u2014 no gate, threshold or pick change is applied from this finding.",
+      fix: "" });
+  });
+  out.summary.underpriced.forEach((e) => {
+    out.findings.push({
+      sev: e.n >= 20 && e.low > 0.62 ? "MED" : "INFO", id: "edge-underpriced-" + e.key,
+      title: "Edge mining: " + e.league.toUpperCase() + " " + e.market + " " + e.side + " at line band " + e.band + " (" + e.venue + ") wins " + Math.round(e.winRate * 100) + "% (" + e.wins + "/" + e.n + ")",
+      detail: "90% Wilson lower bound is " + Math.round(e.low * 100) + "% \u2014 even pessimistically this segment outperforms a fair line" + (e.meanErr != null ? ", actuals average " + (e.meanErr > 0 ? "+" : "") + e.meanErr + " pts vs projection" : "") + ". Descriptive proposal only \u2014 no gate, threshold or pick change is applied from this finding.",
       fix: "" });
   });
   out.findings = out.findings.slice(0, 3);
@@ -50949,7 +51022,7 @@ function bbQxFillQuarterInputs() {
   if (window.bbOmega) return;
   const VERSION = "OMEGA-1.2-LEDGER-FACTS";
   const LS_KEY = "BB_OMEGA_STATE_V1", KV_DB = "BB_OMEGA_DB_V1", KV_STORE = "kv";
-  const ALLOW = ["_bbErfc","_bbGetConfidenceGradeRaw","_bbRawLeagueEdgePointThreshold","_normalCdf","anchorProjection","anchorProjectionForMarket","applyBBMarketGate","applyD13EceGradeCap","applySiblingMarketContradictionGate","applySmartLineToPick","applyWideRangeGate","avg","avgOrNaN","bb710ApplyGate","bb710BuildRecentFormComponents","bb710ResolveComponentLines","bb710EvaluateRecentForm","bb710BoxFallback","bb710BoxNums","bb710BoxPair","bb710Count","bb710CutoffMs","bb710Evaluate","bb710EvaluateMargin","bb710FillQuarterBoxes","bb710FixtureSeries","bb710FormSeries","bb710FtSeries","bb710GateRowsFromGames","bb710H2H","bb710H2HMargins","bb710H2HTeamIds","bb710H2HIdentityFailureDetail","bb710LastOwnHalfRows","bb710LeagueKey","bb710MarginSeries","bb710Parse","bb710PrerequisiteReason","bb710RegulationRows","bb710ScoreQuarters","bb710Series","bb710Sum","bb710TeamTotalSeries","bb710Valid","bb710Value","bbAdjustTeamStats","bbAdvSeries","bbAdvancedAsOfCutoff","bbApplyMarketCalibrationBin","bbApplyTeamMemoryAvoid","bbAuditSelectableLeagueFormats","bbConditionalWinProbability","bbEvalForPick","bbEventStrictlyBeforeCutoff","bbFirstHalfFromScore","bbFitRowMeans","bbFitShrinkFromTracker","bbFitShrinkRows","bbGetMarketCalibrationCorrection","bbH2HBlend","bbH2HEvidence","bbH2HExpected","bbH2HRampShare","bbHistoricalCutoffActive","bbHomeCourtSideAdjustment","bbHomeVenueSplitText","bbInjMult","bbIsOtEvent","bbLeagueSeasonAvg","bbLossForensics","bbMarginMarketThreshold","bbMarginThresholdFloor","bbMaskAdvancedByDate","bbMatchupProfiles","bbMergeT6IntoIntegrity","bbObservedLeagueMarginThreshold","bbOtAllowance","bbOtCloseness","bbOverEdgeBump","bbParseEventTimeMs","bbPeriodCollapse","bbPreAdjustmentForMarket","bbPreAdjustmentPair","bbProtectedEdgeFloor","bbProtectedUnderFactorFloor","bbQuarterH1","bbQuartersFromArr","bbQuartersOf","bbQxActualFromQuarters","bbQxCurSeasonType","bbQxGame","bbQxIsKey","bbQxLeagueSample","bbQxLineSanity","bbQxModel","bbQxPeriods","bbQxQ4","bbQxRec4","bbQxRng","bbQxSameComp","bbQxSeedOf","bbQxShares","bbQxSummarise","bbQxTeamGames","bbQxTeamShape","bbQxThreshold","bbQxTrapSample","bbRecentFormEvidence","bbBuildMultiHorizonProfile","bbArithmeticMean","bbRegFromQuarters","bbRegScore","bbRecencyWeightedMean","bbRegradeWithPrice","bbRefreshHomeVenueReadouts","bbResolvePredictionCutoffMs","bbResolveRecencyWeights","bbRunEngineImpl","bbSampleStats","bbScheduleStrengthGameWeights","bbSideOtPoints","bbSignalBucket","bbSignalFitMap","bbSignalLearned","bbSignalLearnedAt","bbSignalModelParams","bbSignalOutcomeProbabilities","bbSignalPredictionTrainingRow","bbSignalProbability","bbSingleQuarterThreshold","bbStaticSeedVolLimit","bbStrictFinite","bbT3Bounds","bbTagsForSeries","bbTeamMemoryCompute","bbTeamMemoryEnabled","bbTeamMemoryNearDuplicates","bbTeamSeasonAvg","bbTmBuildStats","bbTmClamp","bbTmExtractGames","bbTmFormDirection","bbTmFormGuard","bbTmGameTs","bbTmLeagueScale","bbTmLevenshtein","bbTmNum","bbTmParseScoreline","bbTmShrunk","bbTrapSample","bbUnderEdgeFactor","bbValidatedH2HFallback","bbVerifiedLeagueParam","bbWinnerMarginSample","bbWithinThisOrLastSeason","buildConfidenceFeatures","buildLooseParsedState","buildResultRows","buildTeamMarketIntelSignal","calculateAdvancedMetrics","clampNumber","cleanSeries","compute1HProjection","computeEffectivePointThreshold","computeFTProjection","computeMarginProjection","countLast5Values","defaultInjuryMeta","derivePeriodAdvanced","detectTrap","detectTrapMeta","extractInputs","filterEventsAsOf","filterNumericSeriesWithParallelDates","finiteCount","forcePickNoPlayWithNote","formatProjectionWhole","getAdvancedStatsEligibility","getAllowedMarketsForLeague","getCombinedOffDefVolatilityRatio","getConfidenceGrade","getConfidenceMarketFamily","getConfidenceModelScopeKey","getConfidenceRank","getConfidenceWinProbability","getDateAwareOrFallbackAverage","getDisplayedEdgeThreshold","getDynamicWeights","getEffectivePaceClamp","getEmpiricalH1VolatilityScale","getFatigueMarketScale","getFetchedSeries","getFixtureSideRole","getH2HInputCount","getH2HSeries","getH2HWeight","getLeagueEdgePointThreshold","getLeagueEdgePointThreshold_BASE","getLeagueFormatStatus","getLeagueMarketEligibility","getLeagueRecencyDefaults","getLeagueRegulationMinutes","getLeagueRegulationPeriods","getLeagueScoreBase","getLeagueVolLimit","getLearnedLeagueStats","getLineMoveAgainstSide","getLineSanityBands","getLockedParam","getManualAllowedSeries","getManualAllowedSeries_RAW","getManualSeries","getManualSeries_RAW","getMarginPick","getMarketECE","getMarketKeyFromName","getMarketVolLimit","getMassacreH2HSeries","getOverallSeries","getPaceSeriesValue","getParam","getPeriodAdvancedSeries","getPick","getRawMarketInputMap","getResolvedInputSource","getResolvedSeriesCount","getSampleTier","getSeasonYearForDateAndLeague","getTeamMemoryAdjustment","getTunableConstant","getTunableParam","getTunerEligibilityStateForCount","getWideRangeThreshold","injuryOpponentBoostMultiplier","isConfidenceCoeffFitted","isConfidenceModelFitted","isMarketRangePlayBlocked","isPlausibleBasketballPace","isRetainedMarketKey","last5SeriesFieldIds","maybeReadH2HEnabled","noPlayProjectionResult","normalizeAsOfCutoff","normalizeBasketballPace","normalizeLeagueKey","parseGames","parseMarketLine","parseMarketRangeMeta","readLooseSeries","readVal","resolveConfidenceGradeFromWinProbability","resolveFtSeries","resolvePredictionAsOf","runEngine","safeArr","sanitizePredictionResult","selectLock","selectedSideEdgeForProbability","setManualSource","setTeamInputIntegrityTag","stdDev","stripOTFromScores","updateLeagueVolCache","validateAdvancedObservationAlignment","validateInputIntegrityForRun","validateLines","validateLinesFromExtracted","validateRequiredPredictionData","weightedRecentAverage","weightedRecentAverageByDate"];
+  const ALLOW = ["_bbErfc","_bbGetConfidenceGradeRaw","_bbRawLeagueEdgePointThreshold","_normalCdf","anchorProjection","anchorProjectionForMarket","applyBBMarketGate","applyD13EceGradeCap","applySiblingMarketContradictionGate","applySmartLineToPick","applyWideRangeGate","avg","avgOrNaN","bb710ApplyGate","bb710BuildRecentFormComponents","bb710ResolveComponentLines","bb710EvaluateRecentForm","bb710BoxFallback","bb710BoxNums","bb710BoxPair","bb710Count","bb710CutoffMs","bb710Evaluate","bb710EvaluateMargin","bb710FillQuarterBoxes","bb710FixtureSeries","bb710FormSeries","bb710FtSeries","bb710GateRowsFromGames","bb710H2H","bb710H2HMargins","bb710H2HTeamIds","bb710H2HIdentityFailureDetail","bb710LastOwnHalfRows","bb710LeagueKey","bb710MarginSeries","bb710Parse","bb710PrerequisiteReason","bb710RegulationRows","bb710ScoreQuarters","bb710Series","bb710Sum","bb710TeamTotalSeries","bb710Valid","bb710Value","bbAdjustTeamStats","bbAdvSeries","bbAdvancedAsOfCutoff","bbApplyMarketCalibrationBin","bbApplyTeamMemoryAvoid","bbAuditSelectableLeagueFormats","bbConditionalWinProbability","bbEdgeMining","bbEvalForPick","bbEventStrictlyBeforeCutoff","bbFirstHalfFromScore","bbFitRowMeans","bbFitShrinkFromTracker","bbFitShrinkRows","bbGetMarketCalibrationCorrection","bbH2HBlend","bbH2HEvidence","bbH2HExpected","bbH2HRampShare","bbHistoricalCutoffActive","bbHomeCourtSideAdjustment","bbHomeVenueSplitText","bbInjMult","bbIsOtEvent","bbLeagueSeasonAvg","bbLossForensics","bbMarginMarketThreshold","bbMarginThresholdFloor","bbMaskAdvancedByDate","bbMatchupProfiles","bbMergeT6IntoIntegrity","bbObservedLeagueMarginThreshold","bbOtAllowance","bbOtCloseness","bbOverEdgeBump","bbParseEventTimeMs","bbPeriodCollapse","bbPreAdjustmentForMarket","bbPreAdjustmentPair","bbProtectedEdgeFloor","bbProtectedUnderFactorFloor","bbQuarterH1","bbQuartersFromArr","bbQuartersOf","bbQxActualFromQuarters","bbQxCurSeasonType","bbQxGame","bbQxIsKey","bbQxLeagueSample","bbQxLineSanity","bbQxModel","bbQxPeriods","bbQxQ4","bbQxRec4","bbQxRng","bbQxSameComp","bbQxSeedOf","bbQxShares","bbQxSummarise","bbQxTeamGames","bbQxTeamShape","bbQxThreshold","bbQxTrapSample","bbRecentFormEvidence","bbBuildMultiHorizonProfile","bbArithmeticMean","bbRegFromQuarters","bbRegScore","bbRecencyWeightedMean","bbRegradeWithPrice","bbRefreshHomeVenueReadouts","bbResolvePredictionCutoffMs","bbResolveRecencyWeights","bbRunEngineImpl","bbSampleStats","bbScheduleStrengthGameWeights","bbSideOtPoints","bbSignalBucket","bbSignalFitMap","bbSignalLearned","bbSignalLearnedAt","bbSignalModelParams","bbSignalOutcomeProbabilities","bbSignalPredictionTrainingRow","bbSignalProbability","bbSingleQuarterThreshold","bbStaticSeedVolLimit","bbStrictFinite","bbT3Bounds","bbTagsForSeries","bbTeamMemoryCompute","bbTeamMemoryEnabled","bbTeamMemoryNearDuplicates","bbTeamSeasonAvg","bbTmBuildStats","bbTmClamp","bbTmExtractGames","bbTmFormDirection","bbTmFormGuard","bbTmGameTs","bbTmLeagueScale","bbTmLevenshtein","bbTmNum","bbTmParseScoreline","bbTmShrunk","bbTrapSample","bbUnderEdgeFactor","bbValidatedH2HFallback","bbVerifiedLeagueParam","bbWinnerMarginSample","bbWithinThisOrLastSeason","buildConfidenceFeatures","buildLooseParsedState","buildResultRows","buildTeamMarketIntelSignal","calculateAdvancedMetrics","clampNumber","cleanSeries","compute1HProjection","computeEffectivePointThreshold","computeFTProjection","computeMarginProjection","countLast5Values","defaultInjuryMeta","derivePeriodAdvanced","detectTrap","detectTrapMeta","extractInputs","filterEventsAsOf","filterNumericSeriesWithParallelDates","finiteCount","forcePickNoPlayWithNote","formatProjectionWhole","getAdvancedStatsEligibility","getAllowedMarketsForLeague","getCombinedOffDefVolatilityRatio","getConfidenceGrade","getConfidenceMarketFamily","getConfidenceModelScopeKey","getConfidenceRank","getConfidenceWinProbability","getDateAwareOrFallbackAverage","getDisplayedEdgeThreshold","getDynamicWeights","getEffectivePaceClamp","getEmpiricalH1VolatilityScale","getFatigueMarketScale","getFetchedSeries","getFixtureSideRole","getH2HInputCount","getH2HSeries","getH2HWeight","getLeagueEdgePointThreshold","getLeagueEdgePointThreshold_BASE","getLeagueFormatStatus","getLeagueMarketEligibility","getLeagueRecencyDefaults","getLeagueRegulationMinutes","getLeagueRegulationPeriods","getLeagueScoreBase","getLeagueVolLimit","getLearnedLeagueStats","getLineMoveAgainstSide","getLineSanityBands","getLockedParam","getManualAllowedSeries","getManualAllowedSeries_RAW","getManualSeries","getManualSeries_RAW","getMarginPick","getMarketECE","getMarketKeyFromName","getMarketVolLimit","getMassacreH2HSeries","getOverallSeries","getPaceSeriesValue","getParam","getPeriodAdvancedSeries","getPick","getRawMarketInputMap","getResolvedInputSource","getResolvedSeriesCount","getSampleTier","getSeasonYearForDateAndLeague","getTeamMemoryAdjustment","getTunableConstant","getTunableParam","getTunerEligibilityStateForCount","getWideRangeThreshold","injuryOpponentBoostMultiplier","isConfidenceCoeffFitted","isConfidenceModelFitted","isMarketRangePlayBlocked","isPlausibleBasketballPace","isRetainedMarketKey","last5SeriesFieldIds","maybeReadH2HEnabled","noPlayProjectionResult","normalizeAsOfCutoff","normalizeBasketballPace","normalizeLeagueKey","parseGames","parseMarketLine","parseMarketRangeMeta","readLooseSeries","readVal","resolveConfidenceGradeFromWinProbability","resolveFtSeries","resolvePredictionAsOf","runEngine","safeArr","sanitizePredictionResult","selectLock","selectedSideEdgeForProbability","setManualSource","setTeamInputIntegrityTag","stdDev","stripOTFromScores","updateLeagueVolCache","validateAdvancedObservationAlignment","validateInputIntegrityForRun","validateLines","validateLinesFromExtracted","validateRequiredPredictionData","weightedRecentAverage","weightedRecentAverageByDate"];
   const BREAKEVEN = 0.5238, DEFAULT_ODDS = 1.909, MS_H = 3600e3;
   const SUP = new Set(["ft", "h1", "h2", "q1", "q2", "q3", "q4", "team_a", "team_b", "h1_team_a", "h1_team_b", "q1_team_a", "q1_team_b"]);
   const TOTALS = new Set(["ft", "h1", "h2", "q1", "q2", "q3", "q4"]);
@@ -51976,6 +52049,7 @@ function bbQxFillQuarterInputs() {
     try { const lf = typeof bbLossForensics === "function" ? bbLossForensics(rows) : null; if (lf && lf.summary) { S.lossForensics = lf.summary; lf.findings.forEach((f) => add(f.sev, f.id, f.title, f.detail, f.fix)); } } catch (_eLf) {}
     try { const pc = typeof bbPeriodCollapse === "function" ? bbPeriodCollapse(rows) : null; if (pc && pc.summary) { S.periodCollapse = pc.summary; pc.findings.forEach((f) => add(f.sev, f.id, f.title, f.detail, f.fix)); } } catch (_ePc) {}
     try { const mp = typeof bbMatchupProfiles === "function" ? bbMatchupProfiles(rows) : null; if (mp && mp.summary) { S.matchupProfiles = mp.summary; mp.findings.forEach((f) => add(f.sev, f.id, f.title, f.detail, f.fix)); } } catch (_eMp) {}
+    try { const em = typeof bbEdgeMining === "function" ? bbEdgeMining(rows) : null; if (em && em.summary) { S.edgeMining = em.summary; em.findings.forEach((f) => add(f.sev, f.id, f.title, f.detail, f.fix)); } } catch (_eEm) {}
     const lab = S.lab.last; if (lab && lab.rows >= 20) { if (lab.memCoverage < 0.4) { const un = Object.keys(S.unresolved).sort((a, b) => S.unresolved[b] - S.unresolved[a]).slice(0, 8); const fg = lab.factGames || 0; add("HIGH", "names", "Memory recognised only " + Math.round(lab.memCoverage * 100) + "% of settled games", (fg < 300 ? "The team-results store holds only " + fg + " games" + (S.storageMb > 3.6 ? " (browser storage was full, so saves were failing; now cleaned)" : "") + ". " : "") + (un.length ? "Unmatched team names: " + un.join(", ") : "Teams have too few prior games in the store."), "Keep predicting: each run now saves team history reliably and the matcher now ignores sponsor/club words (BK, SK, Rapyd, Prague/Praha). Coverage refreshes on the next backtest."); } }
     try { const measure = () => { let u = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); u += (k.length + String(localStorage.getItem(k) || "").length) * 2; } return u; }; let used = measure(), freedMb = 0;
       if (used > 3.6 * 1048576 && typeof window.bbFreeStorage === "function") { const before = used; window.bbFreeStorage(); used = measure(); freedMb = (before - used) / 1048576; S.storageFreed = (S.storageFreed || 0) + freedMb * 524288; log("Storage steward freed " + freedMb.toFixed(2) + " MB (" + (before / 1048576).toFixed(1) + " → " + (used / 1048576).toFixed(1) + " MB)."); }
