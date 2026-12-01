@@ -54447,6 +54447,17 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
     } catch (e) { return null; }
   }
   function getMatch(mk) { var s = store(); return s.matches[String(mk || "")] || null; }
+  function findFixtureMatch(fi) {
+    var s = store();
+    var m = s.matches[fi.key] || s.matches[fi.key + "-prediction"];
+    if (m) return m;
+    var keys = Object.keys(s.matches);
+    for (var i = 0; i < keys.length; i++) {
+      var mm = s.matches[keys[i]];
+      if (mm && mm.home && mm.away && sameTeam(fi.home, mm.home) && sameTeam(fi.away, mm.away) && (!num(mm.startMs) || !fi.startMs || Math.abs(num(mm.startMs) - fi.startMs) <= 36 * HOUR)) return mm;
+    }
+    return null;
+  }
   function fetchJson(url) {
     return new Promise(function (res) {
       var done = false, ctl = null;
@@ -54493,7 +54504,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   function ensureFixture(fi, opts) {
     if (!WORKER || !fi || !fi.home || !fi.away) return Promise.resolve(false);
     opts = opts || {};
-    var s = store(), m = s.matches[fi.key], now = Date.now(), jobs = [];
+    var s = store(), m = findFixtureMatch(fi), now = Date.now(), jobs = [];
     ["scores24", "forebet"].forEach(function (src) {
       var cur = m && m[src] && num(m[src].fetchedAtMs) || 0;
       var missed = m && m.miss && m.miss[src] && num(m.miss[src].at) || 0;
@@ -54595,7 +54606,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       if (!p || String(p.pick || "").toUpperCase() === "NO PLAY") return "";
       var fi = fixtureInfo();
       if (!fi) return "";
-      var m = getMatch(fi.key);
+      var m = findFixtureMatch(fi);
       if (!m) return "";
       var engineKey = lc(p.marketKey || "");
       var side = null;
@@ -54698,7 +54709,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
     var sw = lastSweepResult;
     h += '<p class="el-p">Last background sweep: ' + (sw ? new Date(sw.doneAt).toLocaleTimeString() + " \u00b7 " + sw.hydrated + " hydrated \u00b7 " + sw.gets + " lookups" : "not yet this session") + '.</p>';
     h += '<div style="margin-top:10px"><button type="button" id="bbXcRefresh" style="padding:8px 12px;border:1px solid #34513f;border-radius:8px;background:#14281d;color:#d8efe0;font-size:12px;font-weight:800;cursor:pointer">Check this fixture now</button></div></div>';
-    var fi = fixtureInfo(), m = fi ? getMatch(fi.key) : null;
+    var fi = fixtureInfo(), m = fi ? findFixtureMatch(fi) : null;
     h += '<div class="el-card"><div class="el-k">This fixture</div>';
     if (!fi) h += '<p class="el-p">Select both teams to cross-check a fixture.</p>';
     else if (!m) h += '<p class="el-p">Nothing stored yet for ' + esc(fi.home) + " vs " + esc(fi.away) + ". Tap \"Check this fixture now\".</p>";
