@@ -6737,6 +6737,8 @@ async function fetchKblCore(league, teamAName, teamBName) {
     }
     function _fillSide(prefix, stats, name) {
       if (!(stats?.scored?.length > 0)) {
+        const _tagNone = document.getElementById(prefix === "a" ? "aAutoTag" : "bAutoTag");
+        if (_tagNone) _tagNone.style.display = "none";
         messages.push(safeText(name) + ": no data ❌");
         return;
       }
@@ -6966,6 +6968,8 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
     }
     function _fillSide(prefix, stats, name) {
       if (!(stats?.scored?.length > 0)) {
+        const _tagNone = document.getElementById(prefix === "a" ? "aAutoTag" : "bAutoTag");
+        if (_tagNone) _tagNone.style.display = "none";
         messages.push(safeText(name) + ": no data ❌");
         return;
       }
@@ -8991,6 +8995,8 @@ async function fetchESPNCore(league, teamAName, teamBName) {
       if (aTag) aTag.style.display = aStats.scored.length >= 5 ? "inline" : "none";
       messages.push(`${safeText(teamAName)}: ${aStats.scored.length}/5 complete aligned games` + (Number.isFinite(aStats.completeGames) && aStats.completeGames < 5 ? ` ⚠ valid completed-game sample ${aStats.completeGames}/5 after checking ${aStats.summariesExamined} events` : " ✅"));
     }   else {
+      const _aTagNone = document.getElementById("aAutoTag");
+      if (_aTagNone) _aTagNone.style.display = "none";
       messages.push(`${safeText(teamAName)}: no data ❌`);
     }
     if (bStats?.scored?.length > 0) {
@@ -9007,6 +9013,8 @@ async function fetchESPNCore(league, teamAName, teamBName) {
       if (bTag) bTag.style.display = (bStats.scored && bStats.scored.length >= 5) ? "inline" : "none";
       messages.push(`${safeText(teamBName)}: ${bStats.scored.length}/5 complete aligned games` + (Number.isFinite(bStats.completeGames) && bStats.completeGames < 5 ? ` ⚠ valid completed-game sample ${bStats.completeGames}/5 after checking ${bStats.summariesExamined} events` : " ✅"));
     }   else {
+      const _bTagNone = document.getElementById("bAutoTag");
+      if (_bTagNone) _bTagNone.style.display = "none";
       messages.push(`${safeText(teamBName)}: no data ❌`);
     }
     g_fetchMeta.A = {

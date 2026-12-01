@@ -55060,6 +55060,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   }
   function clearHistoryBeforeRetry() {
     CORE_IDS.forEach((id) => { const el = $(id); if (el) el.value = ""; });
+    ["aAutoTag", "bAutoTag", "h2hAutoTag"].forEach((tagId) => { const tag = $(tagId); if (tag) tag.style.display = "none"; });
     const clearMap = (map) => { try { if (map && typeof map.clear === "function") map.clear(); } catch (_e) {} };
     const clearObject = (obj) => { try { if (obj && typeof obj === "object") Object.keys(obj).forEach((k) => { try { delete obj[k]; } catch (_e) {} }); } catch (_e) {} };
     try {
@@ -55290,8 +55291,12 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       });
     });
     candidates.sort((a,b)=>b.timestamp-a.timestamp);
-    const cutoff=(typeof bbResolvePredictionCutoffMs==="function")?bbResolvePredictionCutoffMs(null,(typeof AppState!=="undefined"&&AppState.context&&AppState.context.data)||null):NaN;
-    const eligible=Number.isFinite(cutoff)?candidates.filter(r=>Number.isFinite(r.providerSettledAtMs)&&r.providerSettledAtMs<cutoff):[];
+    const cutoffRaw=(typeof bbResolvePredictionCutoffMs==="function")?bbResolvePredictionCutoffMs(null,(typeof AppState!=="undefined"&&AppState.context&&AppState.context.data)||null):NaN;
+    const cutoff=Number.isFinite(cutoffRaw)?cutoffRaw:(function(){const _d=new Date();_d.setHours(23,59,59,999);return _d.getTime();})();
+    const eligible=candidates.filter(r=>{
+      const _settleMs=Number.isFinite(r.providerSettledAtMs)?r.providerSettledAtMs:(Number.isFinite(r.settledAtMs)?r.settledAtMs:r.availabilityEstimateMs);
+      return Number.isFinite(_settleMs)&&_settleMs<cutoff;
+    });
     const rows=eligible.slice(0,5);
     const pick=key=>rows.map(r=>r[key]);
     const output=Object.assign({},stats,{
