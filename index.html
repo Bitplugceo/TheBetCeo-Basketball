@@ -35445,7 +35445,7 @@ function getCurrentSeasonYear(league) {
   return month < 8 ? year - 1 : year;
 }
 </script>
-<script src="bb-fetch.js?v=v36_bb_fetch_venue_20261201" onerror="(window.__BB_PROVIDER_SCRIPT_FAILED=window.__BB_PROVIDER_SCRIPT_FAILED||{count:0}).count++;if(typeof window.__bbRenderProviderOfflinePanel==='function')window.__bbRenderProviderOfflinePanel();"></script>
+<script src="bb-fetch.js?v=v37_bb_booking_release_20261202" onerror="(window.__BB_PROVIDER_SCRIPT_FAILED=window.__BB_PROVIDER_SCRIPT_FAILED||{count:0}).count++;if(typeof window.__bbRenderProviderOfflinePanel==='function')window.__bbRenderProviderOfflinePanel();"></script>
 <script>
 function showRunError(table, html) {
   try { table.style.display = "table"; if (typeof bbRunHideProgress === "function") bbRunHideProgress(); } catch (_se) {}
@@ -46648,7 +46648,7 @@ function apRICollectCandidate(market, line, league, eventMarketInputs) {
     var msg = added.length ? "Added " + added.join(", ") + "." : "";
     if (dup.length) msg += " (" + dup.join(", ") + " already loaded.)";
     if (added.length) await revRefreshTotals(msg);
-    if (bad.length) { revShow(revNote(bad.map(apRIEscape).join("<br>"), "#e8d5a4")); if (!added.length) apRISetStatus("Could not read the code you pasted.", true); }
+    if (bad.length) { revShow(revNote(bad.map(apRIEscape).join("<br>"), "#e8d5a4")); if (!added.length) apRISetStatus("Could not read the code you pasted. " + String(bad[0] || "").replace(/^[A-Z0-9]{4,12}:\s*/, ""), true); }
     else if (added.length) revShow("");
   }
   function revAddFromBox() {
@@ -46796,9 +46796,10 @@ function apRICollectCandidate(market, line, league, eventMarketInputs) {
     if (!/^[A-Z0-9]{4,12}$/.test(clean)) throw new Error("Enter a valid SportyBet booking code (4–12 letters or numbers).");
     var response;
     try {
-      response = await bbSportyJson(base + "/sporty/booking?code=" + encodeURIComponent(clean), { tries: 3, timeout: 20000 });
+      response = await bbSportyJson(base + "/sporty/booking?code=" + encodeURIComponent(clean), { tries: 3, timeout: 20000, needData: false });
     } catch (e) {
       var message = String(e && e.message || e || "Booking-code request failed");
+      if (/invalid/i.test(message)) throw new Error("SportyBet says this booking code is invalid. Double-check for typos \u2014 codes also expire once booked or after their deadline, and only work in the region they were created in.");
       if (/404|NOT_FOUND|not found/i.test(message)) throw new Error("Booking-code lookup returned 404. The Cloudflare Worker /sporty/booking route may be missing, or SportyBet may say the code is invalid or expired. Confirm the Worker route is deployed, then retry.");
       throw new Error("Could not read the SportyBet booking code: " + message);
     }
@@ -53279,7 +53280,15 @@ function bbQxFillQuarterInputs() {
       }
     }
     var outRows = Array.from(map.values()), rel = releaseEpoch();
-    return rel > 0 ? outRows.filter(function (r) { return (r.settled || 0) >= rel; }) : outRows;
+    if (rel > 0) outRows = outRows.filter(function (r) { return (r.settled || 0) >= rel; });
+    var relScopes = relStore().scopes, relKeys = Object.keys(relScopes);
+    if (relKeys.length) outRows = outRows.filter(function (r) {
+      var lg = lc(r.league) || "unknown", mk = String(r.market || "");
+      var eLm = Number(relScopes["lm|" + lg + "|" + mk]); if (eLm > 0 && (r.settled || 0) < eLm) return false;
+      var eGm = Number(relScopes["gm||" + mk]); if (eGm > 0 && (r.settled || 0) < eGm) return false;
+      return true;
+    });
+    return outRows;
   }
   function beFrom(nRows, priced, oddsSum) {
     var be = nRows && priced / nRows >= 0.6 && priced ? priced / oddsSum : CFG.defaultBE;
@@ -53357,8 +53366,13 @@ function bbQxFillQuarterInputs() {
   }
   var RELEASE_KEY = "BB_EDGELAB_RELEASE_ALL_V1";
   var RELEASE_ALL_EPOCH = 1796155200000;
+  var SCOPE_REL_KEY = "BB_EDGELAB_RELEASE_SCOPES_V1";
+  var relChooserOpen = false, relMsg = "";
   function releaseEpoch() { var n = 0; try { n = Number(localStorage.getItem(RELEASE_KEY)) || 0; } catch (e) {} return Math.max(n, RELEASE_ALL_EPOCH); }
-  function scopeSig() { var s = alState(); return ((s && s.batches ? String(s.batches.length) : "0")) + "@" + releaseEpoch(); }
+  function relStore() { var o = { rev: 0, scopes: {} }; try { var raw = JSON.parse(localStorage.getItem(SCOPE_REL_KEY) || "null"); if (raw && typeof raw === "object" && raw.scopes && typeof raw.scopes === "object") { o.rev = Number(raw.rev) || 0; o.scopes = raw.scopes; } } catch (e) {} return o; }
+  function scopeReleaseAt(key) { var v = Number(relStore().scopes[String(key)]); return v > 0 ? v : 0; }
+  function releaseScope(key) { var s = relStore(); s.scopes[String(key)] = Date.now(); s.rev = (Number(s.rev) || 0) + 1; try { localStorage.setItem(SCOPE_REL_KEY, JSON.stringify(s)); } catch (e) {} scopeCache = { sig: "", at: 0, map: new Map() }; return s.scopes[String(key)]; }
+  function scopeSig() { var s = alState(); return ((s && s.batches ? String(s.batches.length) : "0")) + "@" + releaseEpoch() + "@" + relStore().rev; }
   function releaseAll() {
     var at = Date.now();
     try { localStorage.setItem(RELEASE_KEY, String(at)); } catch (e) {}
@@ -53625,7 +53639,17 @@ function bbQxFillQuarterInputs() {
     h += '<div class="el-card"><div class="el-k">Automatic pause</div>';
     h += '<p class="el-p">No buttons. When a league and market (or a market across all leagues) is clearly losing, the engine turns its picks into NO PLAY by itself and keeps scoring what they would have done. When that hidden record recovers, it reopens by itself. After ' + CFG.cooldownDays + ' days it gets a fresh trial regardless.</p>';
     h += '<p class="el-p">Pause rules: league + market needs ' + CFG.lm.min + '+ settled picks, market-wide needs ' + CFG.gm.min + '+. It pauses if the win rate is statistically below break-even, or if only ' + Math.round(CFG.lm.recentMax * 100) + '% of the last ' + CFG.lm.recent + ' won.</p>';
-    h += '<div class="el-grid"><div><span>Paused now</span><b class="' + (paused.length ? "el-neg" : "") + '">' + paused.length + '</b></div><div><span>Tracked scopes</span><b>' + list.length + '</b></div></div></div>';
+    h += '<div class="el-grid"><div><span>Paused now</span><b class="' + (paused.length ? "el-neg" : "") + '">' + paused.length + '</b></div><div><span>Tracked scopes</span><b>' + list.length + '</b></div></div>';
+    h += '<div style="margin-top:10px"><button type="button" data-bbRelOpen="1" style="padding:8px 12px;border:1px solid #34513f;border-radius:8px;background:#14281d;color:#d8efe0;font-size:12px;font-weight:800;cursor:pointer">Release a locked market\u2026</button></div>';
+    if (relMsg) h += '<p class="el-p" style="color:#9fe3b9">' + esc(relMsg) + "</p>";
+    h += "</div>";
+    if (relChooserOpen) {
+      if (paused.length) {
+        h += '<div class="el-card"><div class="el-k">Choose what to release</div><p class="el-p">Releasing puts the market straight back into play and restarts its pause counter from zero \u2014 everything settled before the release moment is ignored.</p>' + table(["Scope", "Why", "Release"], paused.map(function (s) {
+          return "<tr><td>" + esc(s.label) + "</td><td>" + esc(s.reason) + '</td><td><button type="button" data-bbRelScope="' + esc(s.key) + '" style="padding:6px 10px;border:1px solid #34513f;border-radius:8px;background:#14281d;color:#d8efe0;font-size:11px;font-weight:800;cursor:pointer">Release</button></td></tr>';
+        })) + '<div style="margin-top:10px"><button type="button" data-bbRelAll="1" style="padding:8px 12px;border:1px solid #513f34;border-radius:8px;background:#2b1d14;color:#f2e2d0;font-size:12px;font-weight:800;cursor:pointer">Release all paused markets</button> <button type="button" data-bbRelClose="1" style="padding:8px 12px;border:1px solid #34513f;border-radius:8px;background:#14281d;color:#d8efe0;font-size:12px;font-weight:800;cursor:pointer">Close</button></div></div>';
+      } else h += '<div class="el-card"><p class="el-p">Nothing is locked right now \u2014 there is nothing to release.</p></div>';
+    }
     if (paused.length) {
       h += '<div class="el-card"><div class="el-k">On hold</div>' + table(["Scope", "Why", "Since", "Recovery"], paused.map(function (s) {
         var sh = s.shadowStats, need = Math.max(0, CFG.resumeMin - sh.dec);
@@ -53683,6 +53707,22 @@ function bbQxFillQuarterInputs() {
   if (typeof document !== "undefined") {
     var wire = function () {
       var btn = $("trackerEdgeLabBtn"); if (btn) btn.addEventListener("click", function () { open(); });
+      document.addEventListener("click", function (e) {
+        var t = e.target;
+        if (!t || !t.closest) return;
+        if (t.closest("[data-bbRelOpen]")) { relChooserOpen = true; relMsg = ""; render(); return; }
+        if (t.closest("[data-bbRelClose]")) { relChooserOpen = false; relMsg = ""; render(); return; }
+        if (t.closest("[data-bbRelAll]")) { releaseAll(); relChooserOpen = false; relMsg = "Released every paused market. All pause counters restarted from zero."; render(); return; }
+        var rb = t.closest("[data-bbRelScope]");
+        if (rb) {
+          var key = rb.getAttribute("data-bbRelScope") || "";
+          releaseScope(key);
+          var tr = rb.closest ? rb.closest("tr") : null;
+          var lbl = tr && tr.cells && tr.cells[0] ? tr.cells[0].textContent : key;
+          relMsg = "Released " + lbl + ". It is back in play and its pause counter restarted from zero.";
+          render();
+        }
+      });
       setTimeout(function () { try { if (typeof window.bbIdle === "function") window.bbIdle(function () { scopes(false); }, 0); } catch (e) {} }, 20000);
       setTimeout(function () { if (!window.bbBgOk || window.bbBgOk()) captureClosing(); }, 30000);
       setInterval(function () { if (!window.bbBgOk || window.bbBgOk()) captureClosing(); }, 90000);

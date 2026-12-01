@@ -115,6 +115,7 @@ async function bbSportyJson(url, opts) {
       var u = url + (url.indexOf("?") >= 0 ? "&" : "?") + "_=" + Date.now() + "x" + i;
       var res = await bbFetchT(u, { headers: { Accept: "application/json" }, cache: "no-store" }, Number(opts.timeout) || 20000);
       var js = await res.json().catch(function (_je) { if (_je && _je.bbExpectedNetwork) throw _je; return null; });
+      if (res.ok && js && js.bizCode != null && js.bizCode !== 10000) { lastErr = new Error((js && (js.message || js.innerMsg || js.error)) || ("SportyBet rejected the request (bizCode " + js.bizCode + ")")); break; }
       if (res.ok && js && js.bizCode === 10000 && (!needData || js.data)) return js;
       lastErr = new Error((js && (js.error || js.message)) || ("HTTP " + res.status));
       if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) break;  
