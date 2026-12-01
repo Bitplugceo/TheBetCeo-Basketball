@@ -181,7 +181,15 @@ O
   }
   function writeBigIdb(k) {
     var v = bigMem[k]; if (v == null) return Promise.resolve(false);
-    return tx(["ls"], "readwrite", function (t) { t.objectStore("ls").put({ v: v, t: now() }, k); }).then(function (ok) {
+    return tx(["ls"], "readwrite", function (t) {
+      var s = t.objectStore("ls");
+      var g = s.get(k);
+      g.onsuccess = function () {
+        var merged = v;
+        try { merged = JSON.stringify(mergeStores([parse(g.result && g.result.v), parse(v)])); } catch (_me) {}
+        try { s.put({ v: merged, t: now() }, k); } catch (_pe) {}
+      };
+    }).then(function (ok) {
       if (ok) {
         st.lastFlushAt = now();
         try { if (ls && origRem) origRem.call(ls, k); } catch (_e) {}
@@ -190,9 +198,14 @@ O
     });
   }
   function writeBigLs(k) {
-    var v = bigMem[k]; if (v == null || !ls) return;
+    var v = bigMem[k]; if (v == null || !ls) return false;
     var c = trimmedCopy(v);
-    try { lsSet(k, c); } catch (_e) { try { origRem.call(ls, k); } catch (_f) {} }
+    try { lsSet(k, c); return true; } catch (_e) { st.error = "ls_write_failed"; return false; }
+  }
+  function flushBigStores() {
+    var jobs = [];
+    Object.keys(BIG).forEach(function (k) { if (bigMem[k] != null) jobs.push(writeBigIdb(k)); });
+    return Promise.all(jobs).then(function (rs) { return jobs.length > 0 && rs.every(function (r) { return !!r; }); });
   }
   function getBig(k) {
     if (bigMem[k] != null) return bigMem[k];
@@ -493,12 +506,12 @@ O
     h += '<div class="muted" style="margin-top:6px">Saves to Files/iCloud via the share sheet. Restoring also accepts the old learner backup file.</div>';
     return h;
   }
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") { flushDirty(); flushLedger(); if (st.hydrated) Object.keys(BIG).forEach(function (k) { if (bigMem[k] != null) writeBigIdb(k); }); } });
-  window.addEventListener("pagehide", function () { flushDirty(); flushLedger(); if (st.hydrated) Object.keys(BIG).forEach(function (k) { if (bigMem[k] != null) writeBigIdb(k); }); });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") { flushDirty(); flushLedger(); if (st.hydrated) flushBigStores(); } });
+  window.addEventListener("pagehide", function () { flushDirty(); flushLedger(); if (st.hydrated) flushBigStores(); });
   tx(["meta"], "readonly", function (t) { return reqP(t.objectStore("meta").get("lastBackup")); }).then(function (p) { return p; }).then(function (v) { if (v && Number(v) > st.lastBackup) st.lastBackup = Number(v); }).catch(function () {});
   hydrate();
   setTimeout(maybeRemind, 25000); setInterval(maybeRemind, 30 * 60000);
-  window.bbDurable = { getBig: getBig, setBig: setBig, mirrorBatch: mirrorBatch, deleteBatches: deleteBatches, mirrorMeta: mirrorMeta, syncLedger: syncLedger, backupNow: backupNow, restoreFromInput: restoreFromInput, panelHtml: panelHtml, status: function () { return st; }, ready: hydrate, flush: function () { return Promise.all([flushDirty(), flushLedger()]); } };
+  window.bbDurable = { getBig: getBig, setBig: setBig, mirrorBatch: mirrorBatch, deleteBatches: deleteBatches, mirrorMeta: mirrorMeta, syncLedger: syncLedger, backupNow: backupNow, restoreFromInput: restoreFromInput, panelHtml: panelHtml, status: function () { return st; }, ready: hydrate, flushBig: flushBigStores, flush: function () { return Promise.all([flushDirty(), flushLedger()]).then(function () { return flushBigStores(); }); } };
 })();
 </script>
 <meta name="generator" content="bb-engine-omega-v33-pricefree-collapsegate-20261029" />
@@ -2311,7 +2324,10 @@ function bbStoreSave(s) {
   try {
     if (window.bbDurable && window.bbDurable.setBig(BB_STORE_KEY, JSON.stringify(s))) {
       var durableStatus = window.bbDurable.status && window.bbDurable.status();
-      if (durableStatus && durableStatus.idbOk) return true;
+      if (durableStatus && durableStatus.idbOk) {
+        if (typeof window.bbDurable.flushBig === "function") window.bbDurable.flushBig();
+        return true;
+      }
     }
   } catch (_d) {}
   var caps = [Infinity, Infinity, 4500, 3000, 1800];
@@ -5235,24 +5251,36 @@ function bbQxStoreSave(st) {
     keys.slice(0, keys.length - 6000).forEach(function (k) { delete st.games[k]; });
   }
   BB_QX_STORE_MEMORY = st;
-  var durableOk = false, durableReady = false, localOk = false;
+  var durableOk = false, durableReady = false, localOk = false, commitP = null;
   try {
     if (window.bbDurable && typeof window.bbDurable.setBig === "function") {
       durableOk = window.bbDurable.setBig(BB_QX_STORE_KEY, JSON.stringify(st));
       var ds = window.bbDurable.status && window.bbDurable.status();
       durableReady = !!(ds && ds.idbOk);
+      if (durableOk && durableReady && typeof window.bbDurable.flushBig === "function") commitP = window.bbDurable.flushBig();
     }
   } catch (_d) {}
-  if (durableOk && durableReady) {
-    BB_QX_STORE_STATUS.backend = "IndexedDB"; BB_QX_STORE_STATUS.persisted = true;
-    BB_QX_STORE_STATUS.readError = null; BB_QX_STORE_STATUS.writeError = null;
-    BB_QX_STORE_STATUS.lastWriteAt = new Date().toISOString(); return true;
+  if (commitP) {
+    BB_QX_STORE_STATUS.backend = "IndexedDB pending"; BB_QX_STORE_STATUS.persisted = null;
+    BB_QX_STORE_STATUS.readError = null;
+    BB_QX_STORE_STATUS.lastWriteAt = new Date().toISOString();
+    commitP.then(function (committed) {
+      if (committed) {
+        BB_QX_STORE_STATUS.backend = "IndexedDB"; BB_QX_STORE_STATUS.persisted = true;
+        BB_QX_STORE_STATUS.readError = null; BB_QX_STORE_STATUS.writeError = null;
+        BB_QX_STORE_STATUS.lastWriteAt = new Date().toISOString();
+      } else {
+        BB_QX_STORE_STATUS.backend = "memory"; BB_QX_STORE_STATUS.persisted = false;
+        if (!BB_QX_STORE_STATUS.writeError) BB_QX_STORE_STATUS.writeError = "IndexedDB commit failed; no confirmed persistent copy.";
+      }
+    }).catch(function () {});
+    return true;
   }
   try { localStorage.setItem(BB_QX_STORE_KEY, JSON.stringify(st)); localOk = true; } catch (e) {
     BB_QX_STORE_STATUS.writeError = String(e && e.message || e || "localStorage mirror full");
   }
   if (localOk) {
-    BB_QX_STORE_STATUS.backend = durableOk ? "IndexedDB pending · localStorage" : "localStorage";
+    BB_QX_STORE_STATUS.backend = "localStorage";
     BB_QX_STORE_STATUS.persisted = true; BB_QX_STORE_STATUS.readError = null;
     BB_QX_STORE_STATUS.lastWriteAt = new Date().toISOString(); return true;
   }
@@ -50978,7 +51006,7 @@ function bbQxFillQuarterInputs() {
     let queued = false;
     try { if (window.bbDurable && typeof window.bbDurable.setBig === "function") queued = window.bbDurable.setBig("BB_TEAM_RESULTS_V1", packed) === true; } catch (_e) {}
     if (queued && window.bbDurable && typeof window.bbDurable.flush === "function") {
-      try { await window.bbDurable.flush(); return "IndexedDB"; } catch (_e) {}
+      try { if (await window.bbDurable.flush() === true) return "IndexedDB"; } catch (_e) {}
     }
     try { localStorage.setItem("BB_TEAM_RESULTS_V1", packed); return "localStorage fallback"; }
     catch (_e) { return "in-memory only; persistent write failed"; }
