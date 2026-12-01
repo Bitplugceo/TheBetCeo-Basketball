@@ -20734,6 +20734,7 @@ function rebuildTrackerDerivedState() {
   return AppState.tracker.derived;
 }
 let g_trackerHydratePromise = null;
+let g_trackerHydrateGen = 0;
 let g_trackerServerArchiveStripped = false;  
 let g_trackerFollowupTimer = null;
 let g_trackerSaveTimer = null;
@@ -26979,7 +26980,8 @@ async function hydrateTrackedPicks(force = false) {
   if (g_trackerHydratePromise && force) {
     await Promise.race([g_trackerHydratePromise.catch(() => {}), new Promise((r) => setTimeout(r, 25000))]);
   }
-  g_trackerHydratePromise = (async () => {
+  const myGen = ++g_trackerHydrateGen;
+  const myPromise = g_trackerHydratePromise = (async () => {
     trackerDebug("hydrate start", { force, key: getTrackerUserKey() });
     let localState = (await loadTrackerStateFromLocal()) || createEmptyTrackerState();
     try {
@@ -27028,6 +27030,10 @@ async function hydrateTrackedPicks(force = false) {
         return localState;
       }
       const serverState = data.state || {};
+      if (myGen !== g_trackerHydrateGen) {
+        trackerDebug("hydrate superseded by a newer run \u2014 skipping state commit", { gen: myGen, latest: g_trackerHydrateGen });
+        return g_trackerState;
+      }
       engineDebug("hydrate state snapshot", {
         local: getTrackerStateDebugScore(localState || {}),
         server: getTrackerStateDebugScore(serverState || {})});
@@ -27113,12 +27119,12 @@ async function hydrateTrackedPicks(force = false) {
         return g_trackerState;
       }
       const emptyState = createEmptyTrackerState();
-      g_trackerState = emptyState;
+      if (myGen === g_trackerHydrateGen) g_trackerState = emptyState;
       return emptyState;
     } finally {
       archiveExpiredTrackedPicks();
       renderTrackedPicks();
-      g_trackerHydratePromise = null;
+      if (g_trackerHydratePromise === myPromise) g_trackerHydratePromise = null;
     }
   })();
   return g_trackerHydratePromise;
@@ -46925,6 +46931,7 @@ function bbQxFillQuarterInputs() {
   let bbALRunCounter = 0;
   let bbALWriteChain = Promise.resolve(); let bbALPutQueue = [], bbALPutScheduled = false;
   let bbALFallbackBatchWriteTimer = null;
+  let bbALFallbackWriteRetries = 0;
   let bbALFallbackBatchWriteQueue = new Map();
   let bbALFallbackBatchWriteResolvers = [];
   let bbALMarketRowsCache = null;
@@ -47108,7 +47115,6 @@ function bbQxFillQuarterInputs() {
       bbALFallbackBatchWriteTimer = null;
     }
     const queued = Array.from(bbALFallbackBatchWriteQueue.values());
-    bbALFallbackBatchWriteQueue.clear();
     const waiters = bbALFallbackBatchWriteResolvers.splice(0);
     if (!queued.length) { waiters.forEach((resolve) => resolve(true)); return true; }
     try {
@@ -47119,11 +47125,15 @@ function bbQxFillQuarterInputs() {
       queued.forEach((b) => { byId.delete(b.id); byId.set(b.id, b); });
       rows = Array.from(byId.values()).slice(-250);
       localStorage.setItem(key, JSON.stringify(rows));
+      bbALFallbackBatchWriteQueue.clear();
+      bbALFallbackWriteRetries = 0;
       waiters.forEach((resolve) => resolve(true));
       return true;
     } catch (_e) {
       g_bbAL.fallbackWarning = "Browser fallback storage is full. Export a backup; fallback storage retains at most 250 runs.";
+      queued.forEach((b) => { bbALFallbackBatchWriteQueue.delete(b.id); bbALFallbackBatchWriteQueue.set(b.id, b); });
       waiters.forEach((resolve) => resolve(false));
+      if (bbALFallbackBatchWriteTimer == null) bbALFallbackBatchWriteTimer = setTimeout(bbALFlushFallbackBatchWrites, Math.min(30000, 1000 * ++bbALFallbackWriteRetries));
       return false;
     }
   }
@@ -47233,13 +47243,22 @@ function bbQxFillQuarterInputs() {
           if (!items.length) { bbALPutScheduled = false; return Promise.resolve(); }
           return new Promise((done) => {
             const db = bbALDB;
-            const fin = (ok) => { items.forEach((i) => i.resolve(ok)); done(); };
+            const fin = (ok) => {
+              if (fin.__done) return;
+              fin.__done = true;
+              if (!ok) {
+                items.forEach((i) => { try { bbALFallbackBatchWriteQueue.delete(i.batch.id); bbALFallbackBatchWriteQueue.set(i.batch.id, i.batch); } catch (_q) {} });
+                try { if (bbALFallbackBatchWriteTimer == null) bbALFallbackBatchWriteTimer = setTimeout(bbALFlushFallbackBatchWrites, 80); } catch (_t) {}
+              }
+              items.forEach((i) => i.resolve(ok));
+              done();
+            };
             if (!db) { fin(false); return; }
             try {
               const tx = db.transaction(["batches"], "readwrite"), store = tx.objectStore("batches");
               items.forEach((i) => store.put(i.batch));
               tx.oncomplete = function () { fin(true); };
-              tx.onerror = function () { g_bbAL.fallbackWarning = "A batch could not be saved. Export the learner data soon."; fin(false); };
+              tx.onerror = function () { g_bbAL.fallbackWarning = "A batch could not be saved to IndexedDB; queued in the localStorage fallback. Export the learner data soon."; fin(false); };
               tx.onabort = function () { fin(false); };
             } catch (_e) { fin(false); }
           }).then(() => { if (bbALPutQueue.length) return run(); bbALPutScheduled = false; });
