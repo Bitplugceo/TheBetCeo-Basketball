@@ -11,7 +11,7 @@ O
   if (window.bbHeavy) return;
   var owner = null, at = 0;
   window.bbHeavy = {
-    acquire: function (name) { var t = Date.now(); if (owner && owner !== name && t - at < 120000) return false; owner = name; at = t; return true; },
+    acquire: function (name) { var t = Date.now(); if (owner && t - at < 120000) return false; owner = name; at = t; return true; },
     release: function (name) { if (owner === name) owner = null; },
     busy: function () { return !!owner && Date.now() - at < 120000; },
     owner: function () { return owner; }
@@ -2290,7 +2290,7 @@ function bbFreeStorage(opts) {
   }
   try {
     var keys = []; for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
-    keys.forEach(function (k) { if (k && (k.indexOf("BB_OMEGA_KV_") === 0 || k === "engineVolCache_v1" || k.indexOf("snapshot_") === 0)) { try { localStorage.removeItem(k); } catch (_e) {} } });
+    keys.forEach(function (k) { if (k && (k === "engineVolCache_v1" || k.indexOf("snapshot_") === 0)) { try { localStorage.removeItem(k); } catch (_e) {} } });
     if (done()) return before - bbLsChars();
     var sm = readJ("BB_SPORTY_MATCHES", null);
     if (sm && typeof sm === "object" && !Array.isArray(sm)) { var cut = now - 30 * 86400000, ch = false; Object.keys(sm).forEach(function (k) { if (sm[k] && Number(sm[k].at) && Number(sm[k].at) < cut) { delete sm[k]; ch = true; } }); if (ch) writeJ("BB_SPORTY_MATCHES", sm); }
@@ -26557,7 +26557,7 @@ async function bbTk3LoadMissingSnapshots() {
       g_bbTk3Stats.snapRequests++;
       const { res, data } = await fetchTrackerJson(BB_TK3_BASE + "/snaps?days=" + encodeURIComponent(b.join(",")), { method: "GET", mode: "cors", credentials: "omit", cache: "no-store", headers: getTrackerHeaders(false) });
       if (!res.ok || !data || !data.snaps) break;
-      b.forEach((d) => { packs[d] = data.snaps[d] || {}; cacheRec.days[d] = { rev: m.snaps[d].rev, text: JSON.stringify(packs[d]) }; cacheDirty = true; });
+      b.forEach((d) => { if (!Object.prototype.hasOwnProperty.call(data.snaps, d)) return; const _pack = data.snaps[d]; if (!_pack || typeof _pack !== "object" || Array.isArray(_pack)) return; packs[d] = _pack; cacheRec.days[d] = { rev: m.snaps[d].rev, text: JSON.stringify(_pack) }; cacheDirty = true; });
     }
     if (cacheDirty) await bbTk3SnapCacheWrite(cacheRec);
     let n = 0;
@@ -49600,7 +49600,8 @@ function bbQxFillQuarterInputs() {
     if (bbALMarginBusy) { bbALMarginAgain = true; return g_bbAL.marginGateLab; }
     await bbALInit();
     try { if (window.bbDurable && window.bbDurable.ready) await window.bbDurable.ready(); } catch (_durableReadyError) {}
-    if (!window.bbHeavy.acquire("al-margin")) { bbALMarginBusy = false; bbALScheduleMarginGateLab(!!force); return g_bbAL.marginGateLab; }
+    if (bbALMarginBusy) { bbALMarginAgain = true; return g_bbAL.marginGateLab; }
+    if (!window.bbHeavy.acquire("al-margin")) { bbALScheduleMarginGateLab(!!force); return g_bbAL.marginGateLab; }
     bbALMarginBusy = true;
     try {
       const rawRows = bbALAllMarketRows();
@@ -50957,9 +50958,42 @@ function bbQxFillQuarterInputs() {
   function saveNow() { try { S.log = S.log.slice(0, 40); S.findings = S.findings.slice(0, 60); S.cfgChanges = S.cfgChanges.slice(0, 40); S.core.history = (S.core.history || []).slice(0, 30); localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (_e) { try { S.log = S.log.slice(0, 5); S.eras = S.eras.slice(-4); localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (_e2) {} } }
   function log(t) { S.log.unshift(new Date().toLocaleString() + " · " + t); S.log.length = Math.min(S.log.length, 40); save(); }
   let kvDb = null, kvReady = null;
-  function kvOpen() { if (kvReady) return kvReady; kvReady = new Promise((res) => { try { if (typeof indexedDB === "undefined") return res(null); const rq = indexedDB.open(KV_DB, 1); rq.onupgradeneeded = () => { try { rq.result.createObjectStore(KV_STORE); } catch (_e) {} }; rq.onsuccess = () => { kvDb = rq.result; res(kvDb); }; rq.onerror = () => res(null); rq.onblocked = () => res(null); } catch (_e) { res(null); } }); return kvReady; }
-  async function kvSet(key, val) { const db = await kvOpen(); if (!db) { try { localStorage.setItem("BB_OMEGA_KV_" + key, JSON.stringify(val)); } catch (_e) {} return; } return new Promise((res) => { try { const tx = db.transaction([KV_STORE], "readwrite"); tx.objectStore(KV_STORE).put(val, key); tx.oncomplete = () => res(true); tx.onerror = () => res(false); } catch (_e) { res(false); } }); }
-  async function kvGet(key) { const db = await kvOpen(); if (!db) { try { return JSON.parse(localStorage.getItem("BB_OMEGA_KV_" + key) || "null"); } catch (_e) { return null; } } return new Promise((res) => { try { const rq = db.transaction([KV_STORE], "readonly").objectStore(KV_STORE).get(key); rq.onsuccess = () => res(rq.result == null ? null : rq.result); rq.onerror = () => res(null); } catch (_e) { res(null); } }); }
+  function kvOpen() {
+    if (kvReady) return kvReady;
+    const p = new Promise((res) => {
+      try {
+        if (typeof indexedDB === "undefined") return res(null);
+        const rq = indexedDB.open(KV_DB, 1);
+        rq.onupgradeneeded = () => { try { rq.result.createObjectStore(KV_STORE); } catch (_e) {} };
+        rq.onsuccess = () => { kvDb = rq.result; res(kvDb); };
+        rq.onerror = () => res(null);
+        rq.onblocked = () => res(null);
+      } catch (_e) { res(null); }
+    });
+    kvReady = p;
+    p.then((db) => { if (!db && kvReady === p) kvReady = null; }).catch(() => { if (kvReady === p) kvReady = null; });
+    return p;
+  }
+  async function kvWriteDb(db, key, val) { return new Promise((res) => { try { const tx = db.transaction([KV_STORE], "readwrite"); tx.objectStore(KV_STORE).put(val, key); tx.oncomplete = () => res(true); tx.onerror = tx.onabort = () => res(false); } catch (_e) { res(false); } }); }
+  async function kvSet(key, val) {
+    const db = await kvOpen();
+    if (db && await kvWriteDb(db, key, val)) { try { if (val == null) localStorage.removeItem("BB_OMEGA_KV_" + key); } catch (_e) {} return true; }
+    try { localStorage.setItem("BB_OMEGA_KV_" + key, JSON.stringify(val)); return true; } catch (_e) { return false; }
+  }
+  async function kvGet(key) {
+    const db = await kvOpen();
+    const lsKey = "BB_OMEGA_KV_" + key;
+    if (db) {
+      const v = await new Promise((res) => { try { const rq = db.transaction([KV_STORE], "readonly").objectStore(KV_STORE).get(key); rq.onsuccess = () => res(rq.result == null ? null : rq.result); rq.onerror = () => res(null); } catch (_e) { res(null); } });
+      if (v != null) return v;
+      let fb = null;
+      try { fb = JSON.parse(localStorage.getItem(lsKey) || "null"); } catch (_e) { fb = null; }
+      if (fb == null) return null;
+      await kvWriteDb(db, key, fb);
+      return fb;
+    }
+    try { return JSON.parse(localStorage.getItem(lsKey) || "null"); } catch (_e) { return null; }
+  }
   const HIST_RECOVERY_KEY = "verifiedHistoricalRecoveryV3";
   const HIST_RECOVERY_CHUNK = 40;
   let histRecoveryBusy = false, histRecoveryPromise = null;
@@ -51150,7 +51184,7 @@ function bbQxFillQuarterInputs() {
         const persist= touchedFacts.size?await histStoreWrite(store):"no new team-result rows in this batch";
         store.factDiagnostics.backfillPersistence=persist;
         touchedFacts.clear();
-        await kvSet(HIST_RECOVERY_KEY,cp);
+        if (!(await kvSet(HIST_RECOVERY_KEY,cp))) { cp.checkpointSaveFailed=(cp.checkpointSaveFailed||0)+1; store.factDiagnostics.checkpointSaveFailed=cp.checkpointSaveFailed; }
         window.__bbOmegaHistoricalRecoveryState=histRecoverySummary(cp); FB=null;
         try { refreshUi(true); } catch (_e) {}
         }
@@ -51161,13 +51195,13 @@ function bbQxFillQuarterInputs() {
       cp.status=cp.pending===0?"complete":"partial";cp.completedAt=cp.pending===0?nowMs():null;
       store.factDiagnostics=Object.assign({},store.factDiagnostics||{}, {recoveryStatus:cp.status.toUpperCase(),recoveryProcessed:cp.processed,recoveryTotal:cp.sourceRecords,recoveryPending:cp.pending,
         recoveryPercent:cp.sourceRecords?Math.min(100,Math.floor(100*cp.processed/cp.sourceRecords)):0,recoveryCompletedAt:cp.completedAt||null,ledgerGamesAdded:cp.recoveredGames||0,marginBlockedRecords:cp.marginBlockedRecords||0,excluded:cp.excluded||0,exclusionReasons:cp.exclusionReasons||{}});
-      const persist=await histStoreWrite(store);store.factDiagnostics.backfillPersistence=persist; await kvSet(HIST_RECOVERY_KEY,cp);
+      const persist=await histStoreWrite(store);store.factDiagnostics.backfillPersistence=persist; if (!(await kvSet(HIST_RECOVERY_KEY,cp))) { cp.checkpointSaveFailed=(cp.checkpointSaveFailed||0)+1; store.factDiagnostics.checkpointSaveFailed=cp.checkpointSaveFailed; }
       }
       window.__bbOmegaHistoricalRecoveryState=histRecoverySummary(cp);
       if(pending.length){ FB=null; try { loadFacts(true); } catch (_e) {} }
       return cp;
     })().catch(async e=>{
-      const cp=await kvGet(HIST_RECOVERY_KEY)||{};cp.pendingBeforeRun=0;cp.status="error";cp.lastError=String(e&&e.message||e).slice(0,240);cp.lastErrorAt=nowMs();await kvSet(HIST_RECOVERY_KEY,cp);window.__bbOmegaHistoricalRecoveryState=histRecoverySummary(cp);return cp;
+      const cp=await kvGet(HIST_RECOVERY_KEY)||{};cp.pendingBeforeRun=0;cp.status="error";cp.lastError=String(e&&e.message||e).slice(0,240);cp.lastErrorAt=nowMs();if (!(await kvSet(HIST_RECOVERY_KEY,cp))) { cp.checkpointSaveFailed=(cp.checkpointSaveFailed||0)+1; } window.__bbOmegaHistoricalRecoveryState=histRecoverySummary(cp);return cp;
     }).finally(()=>{histRecoveryBusy=false;histRecoveryPromise=null;});
     return histRecoveryPromise;
   }
@@ -51541,11 +51575,11 @@ function bbQxFillQuarterInputs() {
         const c = ctxs[i]; if (c.idA && c.idB && c.ut) { const m = memPredict(c, cfgs[ci][0], cfgs[ci][1]); if (m) { mem[ci].mean[i] = m.mean; mem[ci].sd[i] = m.sd; mem[ci].ev[i] = m.ev; } }
         if ((i & 63) === 0) {
           await budgetYield(st); S.job.phase = "memory"; S.job.i = ci * N + i; S.job.total = cfgs.length * N; if (report) report();
-          if (nowMs() - lastCk > 60000) { lastCk = nowMs(); await kvSet("memtab", { sig, ci, i: i + 1, mem }); }
-          if (window.__bbOmegaTestStop && ci * N + i >= window.__bbOmegaTestStop) { await kvSet("memtab", { sig, ci, i: i + 1, mem }); const e = new Error("test-stop"); e.testStop = true; throw e; }
+          if (nowMs() - lastCk > 60000) { lastCk = nowMs(); if (!(await kvSet("memtab", { sig, ci, i: i + 1, mem }))) { S.memtabSaveFails=(S.memtabSaveFails||0)+1; log("memtab checkpoint save failed (" + S.memtabSaveFails + ")."); } }
+          if (window.__bbOmegaTestStop && ci * N + i >= window.__bbOmegaTestStop) { if (!(await kvSet("memtab", { sig, ci, i: i + 1, mem }))) { S.memtabSaveFails=(S.memtabSaveFails||0)+1; log("memtab checkpoint save failed (" + S.memtabSaveFails + ")."); } const e = new Error("test-stop"); e.testStop = true; throw e; }
         }
       }
-      i0 = 0; await kvSet("memtab", { sig, ci: ci + 1, i: 0, mem });
+      i0 = 0; if (!(await kvSet("memtab", { sig, ci: ci + 1, i: 0, mem }))) { S.memtabSaveFails=(S.memtabSaveFails||0)+1; log("memtab checkpoint save failed (" + S.memtabSaveFails + ")."); }
     }
     const covered = (() => { let c = 0; for (let i = 0; i < N; i++) if (mem[4].ev[i] === mem[4].ev[i]) c++; return c; })();
     S.job.phase = "lab";
