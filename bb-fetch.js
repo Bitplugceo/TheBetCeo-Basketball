@@ -6961,6 +6961,18 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
         A: _kblSide(aStats, teamAId),
         B: _kblSide(bStats, teamBId),
         h2hGames: Array.isArray(h2hGames) ? h2hGames.slice(0, 5) : []};
+      const _srBindIdentity = (side, teamId, stats) => {
+        const sideData = AppState.context.data && AppState.context.data[side] || (AppState.context.data[side] = {});
+        const rows = (stats && (stats.overallGameRows5 || stats.overallGameRows)) || [];
+        const rowCompetitionIds = Array.from(new Set(rows.map((r) => String((r && r.competitionId) || "").trim()).filter(Boolean)
+          .filter((cid) => typeof bbLedgerCompetitionMatchesLeague === "function" ? bbLedgerCompetitionMatchesLeague(cid, league) === true : true)));
+        sideData.teamId = String(teamId || "") || null;
+        sideData.teamCompetitionId = rowCompetitionIds.length === 1 ? rowCompetitionIds[0] : null;
+        sideData.p3HistoryIdentityStatus = rowCompetitionIds.length > 1 ? "AMBIGUOUS_COMPETITION" : (rowCompetitionIds.length === 1 && sideData.teamId ? "VERIFIED_SOURCE_COMPETITION" : "COMPETITION_ID_UNAVAILABLE");
+      };
+      _srBindIdentity("A", teamAId, aStats);
+      _srBindIdentity("B", teamBId, bStats);
+      try { if (typeof bbPrefillSecondHalfInputs === "function") bbPrefillSecondHalfInputs(league, AppState.context?.data || null); } catch (_prefillH2Sr) { logDebug("Second-half prefill unavailable (sportradar)", _prefillH2Sr); }
     }
     if (!_stillValid(teamAId, teamBId)) return;
     if (typeof updateCardExtraLabels === "function") updateCardExtraLabels();
@@ -6978,7 +6990,8 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
     setFetchAuditIssues(fetchAuditIssues);
     const aGameCount = Math.min(aStats?.scored?.length || 0, aStats?.allowed?.length || 0);
     const bGameCount = Math.min(bStats?.scored?.length || 0, bStats?.allowed?.length || 0);
-    const _historyCutoff = typeof bbResolvePredictionCutoffMs === "function" ? bbResolvePredictionCutoffMs(null, AppState.context.data) : NaN;
+    const _resolvedHistoryCutoff = typeof bbResolvePredictionCutoffMs === "function" ? bbResolvePredictionCutoffMs(null, AppState.context.data) : NaN;
+    const _historyCutoff = Number.isFinite(_resolvedHistoryCutoff) ? _resolvedHistoryCutoff : (() => { const _nowEnd = new Date(); _nowEnd.setHours(23, 59, 59, 999); return _nowEnd.getTime(); })();
     const _verifiedHistoryCount = (side, teamId, stats) => {
       const rows = stats && (stats.overallGameRows5 || stats.overallGameRows) || [];
       const sideData = AppState.context.data && AppState.context.data[side] || {};
@@ -7039,17 +7052,33 @@ const _srCache = new Map();
 async function srGet(path, maxAgeMs) {
   const hit = _srCache.get(path);
   if (hit && Date.now() - hit.at < (maxAgeMs || 120000)) return hit.data;
-  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-  const t = ctrl ? setTimeout(() => ctrl.abort(), 15000) : null;
-  try {
-    const r = await fetch(SR_GISMO_BASE + path, ctrl ? { signal: ctrl.signal } : {});
-    if (!r.ok) throw new Error("Sportradar HTTP " + r.status);
-    const j = await r.json();
+  const _srParse = (j) => {
     const d = j && j.doc && j.doc[0];
     if (!d || d.event === "exception") throw new Error("Sportradar: " + ((d && d.data && d.data.message) || "no data"));
-    _srCache.set(path, { at: Date.now(), data: d.data });
     return d.data;
-  } finally { if (t) clearTimeout(t); }
+  };
+  const _srAttempt = async (url, timeoutMs) => {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const t = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const r = await fetch(url, ctrl ? { signal: ctrl.signal } : {});
+      if (!r.ok) throw new Error("Sportradar HTTP " + r.status);
+      return _srParse(await r.json());
+    } finally { if (t) clearTimeout(t); }
+  };
+  try {
+    try {
+      const data = await _srAttempt(SR_GISMO_BASE + path, 15000);
+      _srCache.set(path, { at: Date.now(), data });
+      return data;
+    } catch (_directErr) {
+      const _wb = typeof bbWorkerBase === "function" ? bbWorkerBase() : "";
+      if (!_wb) throw _directErr;
+      const data2 = await _srAttempt(_wb.replace(/\/+$/, "") + "/?url=" + encodeURIComponent(SR_GISMO_BASE + path), 15000);
+      _srCache.set(path, { at: Date.now(), data: data2 });
+      return data2;
+    }
+  } finally {}
 }
 function srMatchToEspnCompetition(m, league) {
   if (!m || !m.teams || !m.teams.home || !m.teams.away) return null;

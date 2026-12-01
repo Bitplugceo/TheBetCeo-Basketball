@@ -580,12 +580,12 @@ button:not(:disabled):active, [role="button"]:active, summary:active, input[type
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@1,800;1,900&display=swap" rel="stylesheet" />
-<link rel="manifest" href="manifest.json?v=v29_workspace_pwa_recovery_20261123" />
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=v29_workspace_pwa_recovery_20261123" />
-<link rel="shortcut icon" type="image/png" href="favicon-32.png?v=v29_workspace_pwa_recovery_20261123" />
+<link rel="manifest" href="manifest.json?v=v30_icon_refresh_20261201" />
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=v30_icon_refresh_20261201" />
+<link rel="shortcut icon" type="image/png" href="favicon-32.png?v=v30_icon_refresh_20261201" />
 <meta name="mobile-web-app-capable" content="yes" />
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=v29_workspace_pwa_recovery_20261123" />
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=v29_workspace_pwa_recovery_20261123" />
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=v30_icon_refresh_20261201" />
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=v30_icon_refresh_20261201" />
 <script>
 (function () {
   if (typeof window.engineDebug === "function") return;
@@ -2047,7 +2047,7 @@ function bb710ApplyGate(p, rawMarketInputs) {
       p.formWindowDiagnostics = { market: mk, team: team, line: line, status: "NOT_APPLIED", reason: "RECENT_FORM_IS_NOT_A_PICK_GATE" };
       const h2h = bb710MarginQualification(bb710H2HMargins(), line, team, true);
       p.sevenTen = { ok: !(h2h.status === "FAIL" || h2h.status === "INSUFFICIENT"), status: h2h.status, rule: "FIXED_3_OF_5_SAME_MARKET_H2H", market: mk, form: p.formWindowDiagnostics, h2h: h2h };
-      if (h2h.status === "FAIL" || h2h.status === "INSUFFICIENT") return fail("H2H_3_OF_5_FAIL", h2h.used + " verified same-market meeting(s) " + (h2h.status === "INSUFFICIENT" ? "are fewer than the required five; a short sample cannot satisfy the 3-of-5 test" : "do not meet the support threshold") + " (" + h2h.hits + "/" + h2h.used + " support; " + h2h.requiredHits + " needed; " + h2h.pushes + " push(es) counted separately, not removed from the total).", { form: p.formWindowDiagnostics, h2h: h2h });
+      if (h2h.status === "FAIL" || h2h.status === "INSUFFICIENT") return fail("H2H_3_OF_5_FAIL", h2h.used === 0 ? "H2H : Team A 0/5 Team B 0/5" : h2h.used + " verified same-market meeting(s) " + (h2h.status === "INSUFFICIENT" ? "are fewer than the required five; a short sample cannot satisfy the 3-of-5 test" : "do not meet the support threshold") + " (" + h2h.hits + "/" + h2h.used + " support; " + h2h.requiredHits + " needed; " + h2h.pushes + " push(es) counted separately, not removed from the total).", { form: p.formWindowDiagnostics, h2h: h2h });
       return false;
     }
     if (!direction) return fail("PICK_DIRECTION_UNRESOLVED", "A total-market prediction must resolve to OVER or UNDER; unresolved pick direction cannot bypass mandatory qualification.");
@@ -2066,7 +2066,7 @@ function bb710ApplyGate(p, rawMarketInputs) {
     p.formWindowDiagnostics = { market: mk, direction: direction, line: Number(p.line), status: "NOT_APPLIED", reason: "RECENT_FORM_IS_NOT_A_PICK_GATE" };
     const h2h = bb710H2HQualification(bb710H2H(mk), Number(p.line), direction);
     p.sevenTen = { ok: !(h2h.status === "FAIL" || h2h.status === "INSUFFICIENT"), status: h2h.status, rule: "FIXED_3_OF_5_SAME_MARKET_H2H", market: mk, form: p.formWindowDiagnostics, h2h: h2h };
-    if (h2h.status === "FAIL" || h2h.status === "INSUFFICIENT") return fail("H2H_3_OF_5_FAIL", h2h.used + " verified same-market meeting(s) " + (h2h.status === "INSUFFICIENT" ? "are fewer than the required five; a short sample cannot satisfy the 3-of-5 test" : "do not meet the support threshold") + " (" + h2h.hits + "/" + h2h.used + " support; " + h2h.requiredHits + " needed; " + h2h.pushes + " push(es) counted separately, not removed from the total).", { form: p.formWindowDiagnostics, h2h: h2h });
+    if (h2h.status === "FAIL" || h2h.status === "INSUFFICIENT") return fail("H2H_3_OF_5_FAIL", h2h.used === 0 ? "H2H : Team A 0/5 Team B 0/5" : h2h.used + " verified same-market meeting(s) " + (h2h.status === "INSUFFICIENT" ? "are fewer than the required five; a short sample cannot satisfy the 3-of-5 test" : "do not meet the support threshold") + " (" + h2h.hits + "/" + h2h.used + " support; " + h2h.requiredHits + " needed; " + h2h.pushes + " push(es) counted separately, not removed from the total).", { form: p.formWindowDiagnostics, h2h: h2h });
     return false;
   } catch (e) {
     return fail("GATE_EXECUTION_ERROR", String(e && e.message || e || "Unknown error; fail-closed."));
@@ -2257,9 +2257,9 @@ function bbH2HFinalGate(picks, league) {
       var r=bbH2HFinalEvaluate(p);r.pickChecked=cur;r.lineChecked=lineChecked;p.h2hFinalGate=r;
       if(r.status==="PASS"){r.summary="H2H supports "+r.hits+" of "+r.used+" meetings (need "+r.required+" of "+r.used+"; "+r.pushes+" push(es) counted separately)";return;}
       if(r.status==="FAIL"||r.status==="INSUFFICIENT"){
-        var why=r.status==="INSUFFICIENT"
+        var why=r.used===0?"H2H : Team A 0/5 Team B 0/5":(r.status==="INSUFFICIENT"
           ?"H2H FINAL GATE: only "+r.used+" of the required "+r.required+"-of-"+BB_H2H_FINAL.window+" verified same-market meetings are available; a short sample cannot satisfy the 3-of-5 test ("+r.hits+" hit(s) so far)."
-          :"H2H FINAL GATE: only "+r.hits+" of "+r.used+" verified same-market meetings support this pick; "+r.required+" of "+r.used+" required ("+r.pushes+" push(es) counted separately).";
+          :"H2H FINAL GATE: only "+r.hits+" of "+r.used+" verified same-market meetings support this pick; "+r.required+" of "+r.used+" required ("+r.pushes+" push(es) counted separately).");
         r.summary=why;forcePickNoPlayWithNote(p,why);p.displayPick="NO PLAY";p.bufferedPickText="NO PLAY";p.isLock=false;p.lockRestricted=true;
         p.betEligible=false;p.betValueStatus="NOT_SELECTED";p.expectedValuePerUnit=null;p.evPerUnit=null;
         try{if(typeof bbSetFinalConfidenceGrade==="function")bbSetFinalConfidenceGrade(p,null);}catch(_g){}
@@ -29413,11 +29413,20 @@ function formatMarginPickForDisplay(pickText, marketKey, homeTeamName, awayTeamN
     if (upper.startsWith("AWAY") || upper.startsWith("TEAM B")) return awayTeamName || bbSideWord("AWAY") || "Away";
     return pickText;
   }
-  if (upper.startsWith("TEAM A")) return text.replace(/^TEAM A/i, homeTeamName || "Team A");
-  if (upper.startsWith("TEAM B")) return text.replace(/^TEAM B/i, awayTeamName || "Team B");
-  if (upper.startsWith("HOME")) return text.replace(/^HOME/i, homeTeamName || bbSideWord("HOME") || "Home");
-  if (upper.startsWith("AWAY")) return text.replace(/^AWAY/i, awayTeamName || bbSideWord("AWAY") || "Away");
+  if (upper.startsWith("TEAM A")) return bbMarginPickEnsureLine(text.replace(/^TEAM A/i, homeTeamName || "Team A"), marketLine, false);
+  if (upper.startsWith("TEAM B")) return bbMarginPickEnsureLine(text.replace(/^TEAM B/i, awayTeamName || "Team B"), marketLine, true);
+  if (upper.startsWith("HOME")) return bbMarginPickEnsureLine(text.replace(/^HOME/i, homeTeamName || bbSideWord("HOME") || "Home"), marketLine, false);
+  if (upper.startsWith("AWAY")) return bbMarginPickEnsureLine(text.replace(/^AWAY/i, awayTeamName || bbSideWord("AWAY") || "Away"), marketLine, true);
   return pickText;
+}
+function bbMarginPickEnsureLine(text, marketLine, negate) {
+  const t = String(text || "").trim();
+  if (marketLine == null || marketLine === "") return t;
+  let line = Number(marketLine);
+  if (!t || !Number.isFinite(line)) return t;
+  if (negate) line = -line;
+  if (/\s[+-]\d+(?:\.\d+)?$/.test(t) || /\s\d+\.\d+$/.test(t)) return t;
+  return t + " " + (line > 0 ? "+" : "") + (Number.isInteger(line) ? String(line) : String(Number(line.toFixed(3))));
 }
 function formatTotalsPickWithLine(pickText, marketKey, marketLine) {
   var mk = String(marketKey || "").trim().toLowerCase();

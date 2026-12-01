@@ -1,4 +1,4 @@
-const CACHE_NAME = "bb-engine-v35_bb_fetch_20261130";
+const CACHE_NAME = "bb-engine-v36_icon_refresh_20261201";
 const APP_SCRIPTS = ["./bb-fetch.js"];
 const APP_SHELL = ["./manifest.json", "./apple-touch-icon.png", "./icon-192.png", "./icon-512.png", "./icon-192-maskable.png", "./icon-512-maskable.png", "./favicon-32.png"].concat(APP_SCRIPTS);
 const NAV_TIMEOUT_MS = 8000;
@@ -109,16 +109,17 @@ function isAppShellRequest(request) {
 async function handleShell(event) {
   const req = event.request;
   try {
-    const cached = await caches.match(req, { ignoreSearch: true });
-    if (cached) return cached;
-  } catch (_) {}
-  try {
     const res = await fetchWithTimeout(req, NAV_TIMEOUT_MS);
     if (res && res.ok) {
       const copy = res.clone();
       event.waitUntil(caches.open(CACHE_NAME).then((c) => c.put(new URL(req.url).pathname, copy)).catch(() => undefined));
+      return res;
     }
-    if (res) return res;
+    if (res && res.status < 500) return res;
+  } catch (_) {}
+  try {
+    const cached = await caches.match(req, { ignoreSearch: true });
+    if (cached) return cached;
   } catch (_) {}
   return new Response("", { status: 504, statusText: "Offline" });
 }
