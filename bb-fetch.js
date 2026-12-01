@@ -661,6 +661,9 @@ async function bbTk3FetchServerStateInner(localState) {
   return { res: { ok: true, status: 200 }, data: { ok: true, state: serverState } };
 }
 
+var _bbTk3Enc = (typeof TextEncoder !== "undefined") ? new TextEncoder() : null;
+function bbTk3ByteLen(s) { return _bbTk3Enc ? _bbTk3Enc.encode(s).length : s.length; }
+var BB_TK3_EXIT_BODY_BYTES = 58 * 1024;
 async function bbTk3PushDelta(state, isExit) {
   return bbTk3Serialize(() => bbTk3PushDeltaInner(state, isExit));
 }
@@ -680,9 +683,9 @@ async function bbTk3PushDeltaInner(state, isExit) {
     if (srv && srv.hash === hash) return;
     const sendSnap = !isExit && !!p.snapshot && !(srv && srv.hasSnap);
     const body = sendSnap ? { ...lean, snapshot: p.snapshot } : lean;
-    let size = JSON.stringify(body).length;
+    let size = bbTk3ByteLen(JSON.stringify(body));
     let payload = body;
-    if (size > 140 * 1024) { payload = lean; size = JSON.stringify(lean).length; }
+    if (size > 140 * 1024) { payload = lean; size = bbTk3ByteLen(JSON.stringify(lean)); }
     items.push({ key, day: bbTk3Day(p), lean, payload, size, snap: payload !== lean });
   });
   const deletes = bbTk3ReadDeleteQueue().filter((d) => d && d.key && !BB_PERMA_DELETED_PICK_IDS.has(String(d.key)));
@@ -704,29 +707,36 @@ async function bbTk3PushDeltaInner(state, isExit) {
     cur.bytes += it.size + 1;
   });
   if (!batches.length) batches.push({ picks: [], days: new Set(), bytes: 0, cbytes: 0 });
-  const delDays = new Set();
-  const firstDeletes = deletes.map((d) => {
-    if (d.day && (delDays.has(d.day) || delDays.size < BB_TK3_DELTA_MAX_DAYS - batches[0].days.size)) { delDays.add(d.day); return d; }
-    return { key: d.key };
-  });
+  let pendingDeletes = deletes.slice();
   const runBatches = isExit ? batches.slice(0, 1) : batches;
   const refetch = new Set();
   let _rdLastPostAt = 0;
   for (let bi = 0; bi < runBatches.length; bi++) {
     const b = runBatches[bi];
     const body = { picks: b.picks.map((it) => it.payload) };
-    if (bi === 0 && firstDeletes.length) body.deletes = firstDeletes;
     if (bi === 0 && !isExit && state.lineMemory && Object.keys(state.lineMemory).length &&
         bbTk3Stable(state.lineMemory) !== bbTk3Stable(cache.lm || {})) {
-      if (JSON.stringify(state.lineMemory).length < 40 * 1024) body.lineMemory = state.lineMemory;
+      if (bbTk3ByteLen(JSON.stringify(state.lineMemory)) < 40 * 1024) body.lineMemory = state.lineMemory;
     }
-    if (isExit) {
-      let _bodyLen = JSON.stringify(body).length;
-      if (_bodyLen > 60 * 1024 && body.lineMemory) { delete body.lineMemory; _bodyLen = JSON.stringify(body).length; }
-      while (_bodyLen > 60 * 1024 && body.picks.length > 0) {
-        body.picks.pop(); b.picks.pop();
-        _bodyLen = JSON.stringify(body).length;
+    let _bodyBytes = bbTk3ByteLen(JSON.stringify(body));
+    if (isExit && _bodyBytes > BB_TK3_EXIT_BODY_BYTES && body.lineMemory) { delete body.lineMemory; _bodyBytes = bbTk3ByteLen(JSON.stringify(body)); }
+    while (isExit && _bodyBytes > BB_TK3_EXIT_BODY_BYTES && body.picks.length > 0) {
+      body.picks.pop(); b.picks.pop();
+      _bodyBytes = bbTk3ByteLen(JSON.stringify(body));
+    }
+    if (pendingDeletes.length) {
+      let _delBudget = (isExit ? BB_TK3_EXIT_BODY_BYTES : limit) - _bodyBytes - 14;
+      const _fit = [];
+      while (pendingDeletes.length) {
+        const _dB = bbTk3ByteLen(JSON.stringify(pendingDeletes[0])) + 1;
+        if (_dB > _delBudget) break;
+        _fit.push(pendingDeletes.shift());
+        _delBudget -= _dB;
       }
+      if (_fit.length) body.deletes = _fit;
+    }
+    if (isExit && (pendingDeletes.length || batches.length > runBatches.length)) {
+      try { if (typeof g_bbSyncRetryNeeded !== "undefined") g_bbSyncRetryNeeded = true; } catch (_rf) {}
     }
     if (bi > 0) { const _rdGap = 1100 - (Date.now() - _rdLastPostAt); if (_rdGap > 0) await new Promise((r) => setTimeout(r, _rdGap)); }
     _rdLastPostAt = Date.now();
@@ -7387,16 +7397,20 @@ async function srSeasonMatches(league, preferredSeasonId, opts) {
   const o = opts && typeof opts === "object" ? opts : {};
   const minValidRows = Number.isFinite(o.minValidRows) ? Math.max(0, Number(o.minValidRows)) : 0;
   const maxSeasonRequests = Number.isFinite(o.maxSeasons) && o.maxSeasons > 0 ? Number(o.maxSeasons) : 6;
+  const teamIds = Array.isArray(o.teamIds) ? o.teamIds.map((t) => String(t || "").trim()).filter(Boolean) : [];
+  const teamSet = teamIds.length ? new Set(teamIds) : null;
+  const _involvesTeam = (g) => !teamSet || !!(g && ((g.home && teamSet.has(String(g.home.code))) || (g.away && teamSet.has(String(g.away.code)))));
   const out = [];
   const allIds = (await srSeasonIds(league)).map(String).filter((id, i, arr) => arr.indexOf(id) === i);
   const preferred = preferredSeasonId == null ? "" : String(preferredSeasonId).trim();
   const selectedIds = preferred && allIds.includes(preferred)
-    ? [preferred]
+    ? [preferred].concat(allIds.filter((id) => id !== preferred))
     : allIds;
   const failedSeasons = [];
   let seasonsQueried = 0;
+  const depthCount = () => (teamSet ? out.filter((g) => _involvesTeam(g)).length : out.length);
   for (const sid of selectedIds) {
-    if (minValidRows > 0 && out.length >= minValidRows) break;
+    if (minValidRows > 0 && depthCount() >= minValidRows) break;
     if (seasonsQueried >= maxSeasonRequests) break;
     seasonsQueried++;
     try {
@@ -7405,7 +7419,7 @@ async function srSeasonMatches(league, preferredSeasonId, opts) {
       matches.forEach((m) => { const g = srNormalizeMatch(m, league, sid); if (g) out.push(g); });
     } catch (_e) { failedSeasons.push(String(sid)); srDiagNote("season " + sid, _e); }
   }
-  const _coverageLimited = minValidRows > 0 && out.length < minValidRows && seasonsQueried >= maxSeasonRequests;
+  const _coverageLimited = minValidRows > 0 && depthCount() < minValidRows;
   if (failedSeasons.length || _coverageLimited) {
     try {
       Object.defineProperty(out, "bbIncomplete", { value: true, enumerable: false, configurable: true });
@@ -7619,7 +7633,7 @@ async function srLoadGamesForStats(league, nameA, nameB) {
   if (idB) jobs.push(srGet("stats_team_lastx/" + idB + "/5").then((d) => add(d && d.matches)).catch((e) => srDiagNote("last games B", e)));
   if (idA && idB) jobs.push(srGet("stats_team_versus/" + idA + "/" + idB).then((d) => add(d && d.matches)).catch((e) => srDiagNote("head-to-head", e)));
   if (!season.length) {
-    jobs.push(srSeasonMatches(league, _preferredSeasonId, { minValidRows: 10, maxSeasons: 4 }).then(function (rows) {
+    jobs.push(srSeasonMatches(league, _preferredSeasonId, { minValidRows: 10, maxSeasons: 4, teamIds: [idA, idB].filter(Boolean) }).then(function (rows) {
       season = rows || [];
       season.forEach(put);
       try { bbQxIngestRows(season.filter(_sameComp), league, "sportradar-season"); } catch (_ingestSeason) {}
