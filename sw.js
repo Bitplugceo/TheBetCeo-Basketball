@@ -1,6 +1,6 @@
 const CACHE_NAME = "bb-engine-v35_bb_fetch_20261130";
 const APP_SCRIPTS = ["./bb-fetch.js"];
-const APP_SHELL = ["./manifest.json", "./apple-touch-icon.png", "./icon-192.png", "./favicon-32.png"].concat(APP_SCRIPTS);
+const APP_SHELL = ["./manifest.json", "./apple-touch-icon.png", "./icon-192.png", "./icon-512.png", "./icon-192-maskable.png", "./icon-512-maskable.png", "./favicon-32.png"].concat(APP_SCRIPTS);
 const NAV_TIMEOUT_MS = 8000;
 const PAGE_KEY = new URL("./", self.registration ? self.registration.scope : self.location.href).href;
 
@@ -100,7 +100,7 @@ function isAppShellRequest(request) {
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return false;
     const p = url.pathname || "";
-    return p.endsWith("/manifest.json") || /\/(apple-touch-icon|icon-192|favicon-32)\.png$/i.test(p);
+    return p.endsWith("/manifest.json") || /\/(apple-touch-icon|icon-192|icon-512|icon-192-maskable|icon-512-maskable|favicon-32)\.png$/i.test(p);
   } catch (_) {
     return false;
   }
@@ -136,6 +136,11 @@ function isAppScriptRequest(request) {
 async function handleScript(event) {
   const req = event.request;
   try {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = (await cache.match(req.url)) || (await cache.match(req, { ignoreSearch: true })) || (await caches.match(req, { ignoreSearch: true }));
+    if (cached) return cached;
+  } catch (_) {}
+  try {
     const res = await fetchWithTimeout(req, NAV_TIMEOUT_MS);
     if (res && res.ok) {
       const copy = res.clone();
@@ -143,11 +148,6 @@ async function handleScript(event) {
       return res;
     }
     if (res && res.status < 500) return res;
-  } catch (_) {}
-  try {
-    const cache = await caches.open(CACHE_NAME);
-    const cached = (await cache.match(req.url)) || (await cache.match(req, { ignoreSearch: true })) || (await caches.match(req, { ignoreSearch: true }));
-    if (cached) return cached;
   } catch (_) {}
   return new Response("/* offline: script unavailable */", { status: 504, statusText: "Offline", headers: { "Content-Type": "text/javascript" } });
 }

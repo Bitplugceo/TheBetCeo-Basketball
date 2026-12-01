@@ -2,6 +2,7 @@ O
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<meta charset="UTF-8" />
 <style id="bb-retired-individual-period-market-inputs">
 #teamAQ1MarketSection,
 #qxIndividualTotalLines { display: none !important; }
@@ -257,10 +258,13 @@ O
         }
         st.hydrated = true;
         st.restored = restored;
+        if (restored.length && !Object.keys(overflow).length) { try { sessionStorage.removeItem("BB_DUR_RELOADED_ONCE"); } catch (_clr) {} }
         if (restored.length) {
-          var last = 0; try { last = Number(sessionStorage.getItem("BB_DUR_RELOAD")) || 0; } catch (_e) {}
-          if (now() - last > 120000) {
-            try { sessionStorage.setItem("BB_DUR_RELOAD", String(now())); } catch (_e) {}
+          var _reloadedOnce = window.__bbDurReloadedOnce === true;
+          if (!_reloadedOnce) { try { _reloadedOnce = sessionStorage.getItem("BB_DUR_RELOADED_ONCE") === "1"; } catch (_e) { _reloadedOnce = window.__bbDurReloadedOnce === true; } }
+          if (!_reloadedOnce) {
+            window.__bbDurReloadedOnce = true;
+            try { sessionStorage.setItem("BB_DUR_RELOADED_ONCE", "1"); } catch (_e) {}
             try { console.warn("[bbDurable] restored " + restored.length + " keys from durable copy; reloading once."); } catch (_e) {}
             setTimeout(function () { try { location.reload(); } catch (_e) {} }, 150);
           }
@@ -515,8 +519,7 @@ O
 })();
 </script>
 <meta name="generator" content="bb-engine-omega-v33-pricefree-collapsegate-20261029" />
-  <meta charset="UTF-8" />
-  <meta
+    <meta
     name="viewport"
     content="width=device-width, initial-scale=1, viewport-fit=cover"
   />
@@ -4037,9 +4040,16 @@ function bbSportyApply(result, opts) {
   bbMarketStatus("", false);
   return filled;
 }
+var bbHcpRefreshSig = null;
 function bbRefreshHandicapField() {
   try {
     var el = document.getElementById("hcpMarket"); if (!el) return;
+    var sl = window.__bbSportyLast, raw = window.__bbSportyRaw;
+    var sig = String(window.__bbSportyToken || 0) + "|" + String(sl && sl.eventId || "") + "|" +
+      String((document.getElementById("teamAName") || {}).value || "") + "|" + String((document.getElementById("teamBName") || {}).value || "") + "|" +
+      String(sl && sl.swapped) + "|" + String(sl && sl.engineOriented);
+    if (sig === bbHcpRefreshSig) return;
+    bbHcpRefreshSig = sig;
     var view = typeof bbMmView === "function" ? bbMmView() : null;
     var hm = view && typeof bbMmHandicapMain === "function" ? bbMmHandicapMain(view) : null;
     var v = "";
@@ -54037,7 +54047,7 @@ function bbBuildMarginMarketPicks(ctx) {
   });
   return out;
 }
-try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicapField === "function") bbRefreshHandicapField(); }, 1500); } catch (_hcpTimer) {}
+try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicapField === "function") bbRefreshHandicapField(); }, 5000); } catch (_hcpTimer) {}
 </script>
 <script id="bb-priority-8-competition-threshold-calibration">(function () {
   "use strict";
