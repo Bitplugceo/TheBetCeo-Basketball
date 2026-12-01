@@ -1,3 +1,1310 @@
+# BB Engine — Corrected 134-Issue Post-Fix Status and Permanent Completion Plan
+
+**Review date:** 1 December 2026  
+**Fixed upload reviewed:** `FIXED HTML.txt`, `Fixed bb fetch.js`, `manifest.json.txt`, `sw.js`  
+**Original baseline:** `BB.zip` (`BB.txt`) and `bb-fetch.zip` (`bb-fetch.js`)  
+**Purpose:** Make the 116 source-level passes explicit, identify the 15 primary remaining implementation issues, separately track the regression and missing-asset dependency, and state what is required to close every issue permanently.
+
+> **Important accuracy note:** “116 fixed” means the corresponding correction is present in the supplied source and the specific original defect was not found in the inspected path. It does **not** mean 100% runtime behavior has been proven. The browser end-to-end matrix, provider integration tests, IndexedDB fault injection and live Worker/backend checks have not been executed. The 116 are source-review PASS, pending their listed acceptance tests.
+
+## 1. Correct count — no hidden issues
+
+The previous report's arithmetic was correct but its “15 remaining” phrasing was not explicit enough. The 134 issue IDs divide into these disjoint groups:
+
+| Group | Count | Meaning |
+|---|---:|---|
+| **Source-review PASS** | **116** | Fix is present in the uploaded source; runtime acceptance tests still required. |
+| **Primary implementation backlog** | **15** | Fourteen partial fixes plus Issue 69, which remains not fixed. |
+| **Additional implementation regression** | **1** | Issue 18: a new mismatch in the training/live lookup keys must be corrected. |
+| **Asset package / verification gap** | **1** | Issue 102: manifest/SW reference icons, but the binary icon files were not uploaded. |
+| **Closed by agreed design** | **1** | Issue 121: retain regulation-only analytical modelling; do not add a universal OT allowance. |
+| **Total** | **134** | Every issue number 1–134 appears exactly once. |
+
+**Therefore:** the 15 primary remaining items are Issues 5, 16, 24, 25, 35, 40, 43, 50, 61, 69, 80, 89, 99, 101 and 115. There are also two separately tracked blockers: the Issue 18 regression and Issue 102 assets. In total, **17 issue records are not yet accepted** (15 + 1 regression + 1 asset gap). Issue 121 is closed by design.
+
+## 2. The 116 source-review passes — explicit issue register
+
+Every number below has an individual “FIXED IN SOURCE — runtime regression proof outstanding” verdict and its own source evidence and acceptance test in the detailed issue-by-issue section later in this report. This register is here so that no part of the 116 is implied or omitted.
+
+| Issue | Original finding | Current classification |
+|---:|---|---|
+| 1 | Handicap edge mixes home and Team A perspectives | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 2 | Winner leg of Winner & Total is stamped from the wrong perspective | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 3 | Simulation margin re-centering uses incompatible margin perspectives | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 4 | Trap-gate sample statistics API is incomplete | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 6 | OMEGA Core Lab holdout can include outcomes unavailable at prediction capture | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 7 | Winner & Total settlement treats any total push as a combined-market push | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 8 | NCAA fuzzy team matching admits prefix-school lookalikes | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 9 | Finished Euro/KBL games without scores can become synthetic 0–0 finals | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 10 | NCAA verified second-half derivation converts null/blank scores to zero | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 11 | P8 handicap calibration uses totals-style subtraction | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 12 | Accuracy log re-appends all settled picks whenever any pick changes | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 13 | H2H series use OT-inclusive scores despite regulation-only analytics contract | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 14 | Tuner selectors destructure Object.entries keys as candidate data | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 15 | Trap application checks both teams for team-total picks | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 17 | Period recent-form components carry full-game values | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 19 | Learner hydration reports success after metadata/cursor reads fail | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 20 | OMEGA coreCanary references a function-local competition extractor | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 21 | Continuous handicap samples erase integer-line push probability | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 22 | Competition-scoped H2H series coerce missing values to zero | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 23 | Edge Lab Kelly sizing uses unconditional rather than decisive win probability | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 26 | As-of replay filters fail open and some H2H builders omit the cutoff | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 27 | Tracker v3 caches omitted chunks as empty at the current revision | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 28 | NCAA season bundle caches partial data despite member-request errors | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 29 | Sporty-sourced EuroLeague fixtures lack the metadata the verifier reads | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 30 | NCAA history maps full-time scores into paint-scoring fields | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 31 | Tracker render allow-list omits handicap and Winner & Total | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 32 | Handicap pick text omits the signed line | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 33 | Tracker normalization result is overwritten by the raw merged object | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 34 | Edge Lab calls `bbSportyLookup` with shifted arguments | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 36 | GOD’S EYE interpolates unescaped tracker fields into HTML | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 37 | H2 is missing from the period-market eligibility gate | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 38 | Winner & Total uses the handicap threshold for its winner leg | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 39 | Winner & Total combines dependent marginal probabilities as independent | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 41 | Margin push probability changes depending on verified forecast-error ledger availability | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 42 | OOS tuner filters by `Date.parse(createdAt)` while sorting by another time fallback | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 44 | `reportSoftFailure` tries to remove a badge that is never created | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 45 | Applying a market-specific tuner proposal writes a league-wide override | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 46 | Proposal fingerprint and staleness check always use the FT fingerprint | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 47 | God-autonomy passes the market key into the `verifiedAt` argument | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 48 | Winner-threshold drift-pruner reads a nonexistent `winner` field | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 49 | Two Finnish competition keys share SofaScore tournament ID 25878 | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 51 | Winless team’s 0% rate is lost through truthiness defaults | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 52 | Reverse Intelligence renders `recent undefined/10` | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 53 | NBA threshold row says tier A although its numeric values resemble another tier | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 54 | Failed `openDb()` promise is cached for the rest of the session | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 55 | Learner database initialization promise survives error/close and falsely reports success | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 56 | Period-score parsing converts null/blank values to legitimate zeroes | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 57 | Failed localStorage fallback write removes the previous saved copy | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 58 | BIG-store flush does not await queued writes but save paths report IndexedDB persistence | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 59 | Concurrent tabs overwrite full BIG-store history snapshots | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 60 | Signal model may fall back to all-time learning when an historical cutoff cannot be resolved | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 62 | Concurrent margin-gate jobs can pass the busy check and reacquire the same heavy lock | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 63 | OMEGA KV checkpoints lack reliable cross-backend write/read fallback | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 64 | Missing tracker snapshots are cached as empty packs at the current revision | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 65 | Storage cleanup removes OMEGA KV fallback checkpoints | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 66 | SofaScore pasted events enter the shared store before league/gender validation | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 67 | Later duplicate `applyTunerProposalFromUI` treats failure objects as success | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 68 | Retrospective analysis always exits through the defined learner-scheduler stub | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 70 | Second-half input series are cleared before reading and manual validity is hard-coded false | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 71 | OMEGA lab rows omit `cap` required by walk-forward prior-play filtering | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 72 | Aggregate-cache signature can miss same-length edits to stored content | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 73 | PWA `saveNow` reports success and clears dirty state even when both stores fail | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 74 | ESPN missing live scores become zero and partial updates erase the other side | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 75 | Learner threshold trainer asks for family buckets the mapper never returns | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 76 | SofaScore canonical filter requires quarter splits for FT/H1/H2 histories too | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 77 | Reverse Intelligence deletes saved booking codes after transient lookup errors | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 78 | Edge Lab accepts impossible default decimal odds for Kelly sizing | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 79 | Two-period H2H path ignores direct provider H2 scores | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 81 | ESPN season lookback uses `Math.min` where a lower-bound clamp is intended | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 82 | NCAA opponent synthetic IDs may diverge across canonical and raw name variants | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 83 | Tracker v3 fetch/push can concurrently mutate and replace the shared cache | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 84 | Provider cores clear shared fixture fields before checking whether their run is stale | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 85 | Duplicate keys in EuroLeague context object overwrite selected 5-game arrays | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 86 | Auto-fetch event resolver can return a previous day’s final before today’s scheduled game | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 87 | Shared tracker competition resolver has no Sportradar dispatch branch | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 88 | Team ID lookup accepts ambiguous substrings and inherited object properties | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 90 | Empty team catalogs/Euro clubs can be cached as valid results | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 91 | SportyBet line fetch mishandles ambiguous event results and capped lists | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 92 | SportyBet list writers race and event cache is unbounded | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 93 | Slate preloading can ingest previous-league fixtures under a new league key | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 94 | Proxy fetch can throw “direct skipped” instead of the worker failure | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 95 | Fetch timeout ends at response headers, not after body parsing | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 96 | Live fetch leaks abort listeners and continues after cancellation | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 97 | DataCloneError retry loses the original timeout/signal | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 98 | NCAA global request queue can continue after its fixture run is stale | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 100 | Durable restore can reload repeatedly when storage remains unavailable | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 103 | Handicap refresh interval invokes refresh work every 1.5 seconds while visible | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 104 | Charset declaration appears late in the document head | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 105 | `bbActualForPick` is unused and has stale winner/market handling | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 106 | Advanced pace projection is computed but not served by FT projection | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 107 | `bbSetClosing` is internally unused and duplicates CLV sign logic | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 108 | Unused registries and learned-recency persistence helpers remain in the source | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 109 | Engine Health subtitle says “last 50” while metrics use 100 log entries | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 110 | Run-path tuning decoder omits `recp<N>` profile keys | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 111 | Season boundary tables are duplicated in two functions | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 112 | Second-half projection declares but never assigns derived series | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 113 | Grade default odds is null and used in a break-even divisor; price-collapse constant is unused | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 114 | Failed NCAA halves lookup seeds a shared boxscore cache | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 116 | Failed durable-mirror transactions restore queues but do not re-arm retry timers | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 117 | `syncLedger` treats equal record counts as proof that mirror and local contents match | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 118 | Storage remove/clear wrappers delete overflow copies before native operation succeeds | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 119 | Tuner rollback restores parameters but not persisted apply-history metadata | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 120 | Forced tracker hydration can overlap a prior run and stale completion clears the newer promise | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 122 | Learner transaction errors do not use the localStorage fallback queue | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 123 | Learner fallback flush clears queued batches before the localStorage write commits | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 124 | PWA restore can overwrite user input entered before async restore completes | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 125 | Team-name normalization strips ampersand before converting it to “and” | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 126 | Contextual pace code can coerce missing rest/schedule inputs to zero | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 127 | Data-quality badge builders return before their implementation blocks | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 128 | Worker base URL literal is duplicated across files and global names | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 129 | Cloud request builder can create an empty Bearer header | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 130 | Team dropdown can render suggestions for an input value that has since changed | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 131 | One failed worker capability probe discards the last known-good capability data | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 132 | Empty standings response is cached for six hours | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 133 | KBL team-code expression can stringify undefined; EuroLeague boxscore job key may remain held after throw | PASS — correction present in uploaded source; per-issue runtime gate remains |
+| 134 | Duplicate object keys and an unused KBL header constant | PASS — correction present in uploaded source; per-issue runtime gate remains |
+
+
+### What PASS means and what it does not mean
+
+- The code correction is present in the reviewed fixed upload and no surviving version of the specific original defect was found in the inspected path.
+- Each of these 116 still needs its stated regression test to run. A source diff or syntax check is not a behavior test.
+- A PASS can be upgraded to **RUNTIME VERIFIED** only when the test output, fixture/input, environment and resulting assertions are recorded.
+- If a regression test fails, the issue moves back to PARTIAL/REGRESSION; the count of 116 must then be reduced. Do not keep the 116 label merely because a patch exists.
+
+## 3. The 15 primary remaining issues — permanent completion instructions
+
+The following 15 are the main implementation backlog. Each entry explains the residual defect, the permanent code-level approach, and the exact acceptance gate. These are not generic suggestions; they define the conditions for changing the issue to FIXED.
+
+### Issue 5 — remove exposed client credential and prove server-side protection
+
+**Why it is still open:** The client bundle no longer contains the old shared secret, but the Worker/backend implementation and deployment policy were not supplied. A client-only change cannot prove that the server rejects abuse.
+
+**Permanent implementation plan:**
+- Rotate/revoke the old value first; assume it is compromised because it was previously shipped to browsers.
+- Remove any client-secret requirement from the browser protocol. Treat every browser-supplied header/token as public or user-scoped, never as a trusted shared secret.
+- Implement server-side enforcement in the Worker: authenticate a user/session where required; rate-limit by authenticated principal and IP; enforce per-route quotas, request-size limits and origin policy; add abuse logging and a clear 429 response. Origin/CORS checks alone are not authentication.
+- If a service credential is needed, keep it only in Worker environment secrets and call privileged upstreams from the Worker. Do not return it to the browser.
+
+**Acceptance tests required before closure:**
+- [ ] Search the built HTML/JS and source maps for the old token and all aliases; expect zero hits.
+- [ ] Test unauthenticated, authenticated, replayed, burst and cross-origin requests against the deployed Worker; verify server-side quotas and that the secret is never returned.
+- [ ] Verify normal authorized browser calls still work and that rotating the Worker secret does not require a client release.
+
+### Issue 16 — make learner backup import atomic
+
+**Why it is still open:** The parser detects truncation, but its per-batch callback persists batches before the entire JSON stream is proven complete. A malformed tail can therefore leave a partial import.
+
+**Permanent implementation plan:**
+- Change streaming parse callbacks to append validated batches to a temporary staging collection only. Do not call bbALMergeIncoming, bbALPutBatch, localStorage fallback writes or mirrorBatch while bytes are still being parsed.
+- At EOF, require the batches header, a closed top-level array/object, balanced nesting, no open string/escape, no trailing partial token, and valid schema for every batch. Validate IDs and duplicate semantics before commit.
+- Commit only after full validation. Prefer a single IndexedDB readwrite transaction for all batch upserts and metadata; if the batch volume requires chunked commits, use a durable import journal with importId and a final commit marker, and hide/untrain uncommitted imports.
+- On parse/validation/transaction failure, abort the transaction or mark the journal aborted and ensure the staged prefix is not visible to training, calibration or the tracker. Make retry idempotent by stable batch ID.
+
+**Acceptance tests required before closure:**
+- [ ] Truncate a valid backup at the beginning, middle and final bytes; all cases must import zero rows and leave prior ledger/meta unchanged.
+- [ ] Test a valid large backup: success alert appears only after committed transaction/journal finalization.
+- [ ] Test duplicate batch IDs and a transaction failure mid-import; retry must not duplicate or expose a prefix.
+
+### Issue 24 — use one market-aware manual settlement validator on every entry point
+
+**Why it is still open:** The shared validator is called more consistently and checks push statuses, but handicap and Winner & Total are still not derived and compared with the supplied final score/status.
+
+**Permanent implementation plan:**
+- Make one pure validator accept pick, raw final score/result, requested status and settlement scope; return {ok, derivedStatus, reason}. It must never return success merely because status is push or because a market is absent from a set.
+- For handicap, derive Team-A actual margin from fixture identity, then compute cover = actualTeamAMargin + storedTeamALine. Map sign/zero to the selected side and push only on exact zero within the engine's score tolerance.
+- For Winner & Total, evaluate winner and total legs independently. If total pushes, the combined result is push only when winner leg wins; if winner leg loses, the combined result is loss. If winner identity cannot be resolved, reject rather than accept.
+- Route ordinary manual settlement, full re-settle, import/manual correction and any UI shortcut through the same validator before mutating the pick. Only after validation should the save/analytics path run.
+
+**Acceptance tests required before closure:**
+- [ ] For each supported market, submit correct win/loss/push and contradictory status cases; contradictions must be rejected.
+- [ ] Test handicap A-home/A-away with positive/negative lines and a true push.
+- [ ] Test WOU winner win/loss crossed with total win/push; ordinary and full re-settle must return identical outcomes.
+- [ ] Test HOME/AWAY aliases on winner picks and reject aliases where the market cannot derive them.
+
+### Issue 25 — make Stage-10 replay use actual result-availability time
+
+**Why it is still open:** The code now uses provider result timestamps when present and fails closed for an unknown cutoff, but `eventStart + 3h` is used as an unlabelled stand-in. That is an estimate, not proof that a score existed at that instant.
+
+**Permanent implementation plan:**
+- Carry separate fields: eventStartMs, providerSettledAtMs/resultAvailableAtMs, availabilityEstimateMs, availabilitySource and availabilityConfidence. Never overwrite event start with settlement availability.
+- Prefer an authoritative provider completion/result timestamp or an archived observation timestamp. If neither exists, either exclude the row from strict point-in-time replay or use a deliberately conservative, competition-aware maximum-duration plus provider-delay estimate and label it estimated.
+- Filter historical training/replay by `availableAtMs < predictionCutoffMs`; never use event start alone. If the prediction cutoff is missing, fail closed and record an integrity failure.
+- Do not call estimates exact settlement times. Keep estimated rows out of claims of leak-free proof unless the policy explicitly accepts them as conservative proxies.
+
+**Acceptance tests required before closure:**
+- [ ] Game starts before cutoff but finalizes after cutoff: exclude.
+- [ ] Provider settled timestamp before cutoff: include.
+- [ ] Missing result timestamp: strict replay excludes or marks estimated and follows explicit policy.
+- [ ] Unresolvable cutoff: empty/flagged sample, never fail open.
+
+### Issue 35 — centralize active-pick retention without losing pending picks
+
+**Why it is still open:** An overflow helper exists, but callers can build an earlier local archive, append overflow to live state, then overwrite the archive from the stale local copy. Some paths can still lose records.
+
+**Permanent implementation plan:**
+- Create one pure `normalizeAndRetainTrackerState(state)` function returning the final object; do not mutate `AppState` inside a helper and later overwrite it with an older local array.
+- Apply the retention policy once, after merge and before persistence, at every entry point: add/settle, normalize, merge, restore, flush and cloud hydration.
+- Never discard a pending/unsettled pick because of a display cap. Either keep pending records in active state beyond the soft cap, or move overflow to a pending archive that is still included in settlement sweeps, manual settlement and learning eligibility.
+- Apply archive limits only to eligible settled/terminal records; preserve stable IDs and deduplicate across active/archive. Save and cloud-push exactly the returned normalized state.
+
+**Acceptance tests required before closure:**
+- [ ] Seed 501 pending picks; trigger every trim path; all 501 must remain settlement-reachable.
+- [ ] Seed settled overflow; confirm only retention-eligible records are archived/trimmed according to policy.
+- [ ] Run flush, normalize, restore, merge and cloud round-trip; IDs/statuses must be identical with no lost or resurrected picks.
+
+### Issue 40 — activate the agreed strict 3-of-5 H2H rule by default
+
+**Why it is still open:** The three-of-five computation is present, but the normal default path disables strict qualification. The implementation therefore does not enforce the agreed behavior in ordinary runs.
+
+**Permanent implementation plan:**
+- Use a five-meeting H2H window. Until five valid, competition-correct meetings exist, return INSUFFICIENT/NOT QUALIFIED; do not silently fall back to `ceil(n/2)` or pass a smaller sample.
+- With five valid meetings, require at least three directional hits. A push is not a hit. Define explicitly whether the five-count includes a push as a meeting (recommended: yes, as a valid meeting but not a hit), and apply the same rule in 710, final H2H and support-share paths.
+- Make the strict gate the default in the actual prediction path if this is the accepted product requirement. A user preference may weaken/disable it only if the UI clearly shows the mode and records it with each pick.
+- Use one shared helper/constants for required count, hit definition and insufficient sample behavior; do not leave `h2hRequiredHits` dead.
+
+**Acceptance tests required before closure:**
+- [ ] No five meetings: INSUFFICIENT, never majority-pass.
+- [ ] Five meetings with 2 hits: FAIL; with 3 hits: PASS.
+- [ ] Five meetings including a push: push does not add a hit; verify denominator policy.
+- [ ] Test all H2H consumers and default/hard/soft settings; default must match the accepted contract.
+
+### Issue 43 — instrument every unresolved settlement-side exit
+
+**Why it is still open:** Diagnostics exist on some market branches, but the winner branch can still return pending without going through the reporting helper.
+
+**Permanent implementation plan:**
+- Create a single `markSettlementSideUnresolved(pick, market, fixtureMeta, reason)` helper and call it before every pending return caused by unknown/ambiguous Team-A identity, including winner, handicap, team totals and combined markets.
+- Record a stable diagnostic code, eventId, market, team names/IDs, provider, timestamp and attempt count. Emit a one-time user-visible warning per pick/reason, but allow later retries after metadata correction.
+- Do not guess a side and do not settle or train the pick until identity resolves. Clear/resolve the diagnostic when a later settlement succeeds.
+- Add a health counter for unresolved pending picks so they do not silently disappear from the settlement pipeline.
+
+**Acceptance tests required before closure:**
+- [ ] Force missing IDs and name mismatch in each market; one diagnostic per unchanged failure state.
+- [ ] Fix the team mapping and rerun; pick settles exactly once and diagnostic clears.
+- [ ] Verify unresolved records stay excluded from calibration and are visible in tracker health.
+
+### Issue 50 — finish cloud timeout and credential redesign
+
+**Why it is still open:** The request now has a timeout and avoids an empty Authorization header, but a long-lived cloud bearer token remains in localStorage. The server implementation is not included in the upload.
+
+**Permanent implementation plan:**
+- Make the timeout cover the full operation including response-body read/JSON parse, not just receipt of headers; abort the fetch and clear timers/listeners in finally.
+- Stop storing a long-lived bearer credential in localStorage. Prefer a same-origin Secure, HttpOnly, SameSite session cookie; otherwise exchange a user-authenticated session for a short-lived, narrowly scoped access token held in memory only.
+- Keep privileged upstream credentials exclusively in Worker environment secrets. Validate every request server-side, scope access by user, rotate/revoke old tokens, rate-limit and audit.
+- Treat the prior localStorage token as potentially compromised: revoke/rotate it and clear legacy storage during migration.
+
+**Acceptance tests required before closure:**
+- [ ] Stall response headers and body independently; both must reject within the bound.
+- [ ] Inspect localStorage/sessionStorage after login and verify no long-lived secret is present.
+- [ ] Test unauthorized user, expired token, wrong scope, revoked token and valid user sync against the deployed Worker.
+
+### Issue 61 — make restore completion wait for every durable import
+
+**Why it is still open:** The main import path awaits batch writes, but the multi-file/full-backup controller can proceed after a fixed polling timeout or reload despite an incomplete drain.
+
+**Permanent implementation plan:**
+- Return a Promise from every import/merge function and propagate it through all restore callers, including full-backup restore and multi-file workflows.
+- Replace count-only polling and fixed 120-second assumptions with explicit per-import acknowledgements: parsed, validated, queued, committed, failed. A count equality check is not a commit proof.
+- Do not advance to the next restore file or reload until every import promise is resolved successfully and the durable backend confirms transaction completion. If timed out, show failure and keep the staged import recoverable; do not announce success.
+- Make restore resumable/idempotent using importId and batch IDs; avoid duplicate writes on retry.
+
+**Acceptance tests required before closure:**
+- [ ] Delay the final IndexedDB transaction; success UI/reload must wait.
+- [ ] Force a transaction error; restore must fail visibly and must not reload.
+- [ ] Restore multiple files with >120 seconds total duration; completion occurs only after all commits.
+
+### Issue 69 — replace cosmetic timeout with cooperative cancellation and write fencing
+
+**Why it is still open:** The underlying stage still runs after the wrapper's timeout race rejects; stage ordering/save-hold can advance while late work writes shared state.
+
+**Permanent implementation plan:**
+- Give each stage an AbortController and monotonically increasing generation/owner token. Pass both into every async operation and provider call that supports cancellation.
+- After every await and immediately before every shared-state write (tracker, archive, learner, durable queue, UI state), verify the signal is not aborted and the stage generation still owns the state. A stale stage must exit without writing.
+- On timeout, abort the stage. Do not release the save hold or start dependent stages until cancellation is acknowledged or the stage has settled. For non-cancellable work, keep the hold and quarantine its result until it completes; do not treat Promise.race as cancellation.
+- Use a `finally` owner check so only the owning generation releases the lock/hold. Add diagnostics for stages that fail to stop within the cancellation grace period.
+
+**Acceptance tests required before closure:**
+- [ ] Force a slow settlement stage to exceed timeout; verify its late completion cannot write.
+- [ ] Start a newer stage; stale earlier generation must not overwrite its state.
+- [ ] Verify save hold is retained until cancellation/settlement acknowledgement and then released exactly once.
+
+### Issue 80 — use decisive probability consistently in Brier and ECE
+
+**Why it is still open:** Brier contribution now uses decisive conditional probability and omits pushes, but ECE still stores unconditional win probability against decisive win/loss labels.
+
+**Permanent implementation plan:**
+- Compute one canonical `pDecisive = pWin / (1 - pPush)` when valid; prefer persisted `decisiveWinProbability` only after validating it is consistent with win/push masses.
+- Store that same decisive probability in every global and per-league calibration/ECE log entry. Do not bin unconditional probability against a binary decisive label.
+- Exclude pushes from binary Brier/ECE. If a three-outcome calibration is desired, implement a separate coherent multiclass metric with win/push/loss probabilities and labels; do not map push to 0.5 in a binary log.
+- Recompute/migrate historical calibration entries or version the metric so old and new probability bases are never mixed.
+
+**Acceptance tests required before closure:**
+- [ ] Reproduce winProbability=.40, pushProbability=.20: decisive p=.50; binary Brier win/loss contribution uses .50.
+- [ ] Verify global and league ECE bins store .50, not .40.
+- [ ] Push rows excluded from binary metrics; zero-push legacy rows unchanged; push=1 excluded safely.
+
+### Issue 89 — propagate partial provider availability to every consumer
+
+**Why it is still open:** ESPN target-day failure is surfaced, but Sportradar's partial-season marker is not consistently consumed by downstream UI/history selectors.
+
+**Permanent implementation plan:**
+- Return a structured result from provider loaders: events, complete, failedDays/failedSeasons, attemptedWindow and source diagnostics. Preserve successful partial events but mark the result incomplete.
+- When the target ESPN day request fails, never present the result as a genuinely empty slate. Show partial results with a visible incomplete warning or fail that day's loader with a retry action.
+- Propagate Sportradar `bbIncomplete` and failed-season metadata through all schedule, H2H, team-form and selector consumers. Do not cache a partial bundle as complete.
+- Distinguish an empty successful response from a failed request. Only the first may display “No upcoming matches”.
+
+**Acceptance tests required before closure:**
+- [ ] Target day 503 with neighboring day success must show incomplete/error, not empty-day success.
+- [ ] All target feeds successful but zero matches should display a genuine empty slate.
+- [ ] One Sportradar season failing must visibly mark every affected downstream result incomplete.
+
+### Issue 99 — load Sportradar history to the requested depth, not a fixed three-season slice
+
+**Why it is still open:** Season discovery is dynamic, but `slice(0,3)` remains and can stop before the required history depth is met.
+
+**Permanent implementation plan:**
+- Use discovered season IDs ordered newest to oldest, merge known fallbacks, deduplicate, and query each season only once.
+- Load successive seasons until the requested number of valid games/meetings per team is reached or the provider's seasons are exhausted. The stop condition should be based on validated usable rows, not simply three IDs.
+- If the provider global endpoint has a hard three-season limit, use its supported per-season historical endpoint for older seasons. Document rate limits and paginate safely.
+- If an intentional product coverage cap is retained, expose `coverageLimited` and the actual seasons searched; never present it as complete worldwide history.
+
+**Acceptance tests required before closure:**
+- [ ] Fixture requiring four or more seasons must continue past season three.
+- [ ] Provider season discovery failure must fall back to configured IDs with a partial marker.
+- [ ] Verify no duplicate games across seasons and no stale season ids.
+
+### Issue 101 — replace cold-miss 504 JavaScript stub with a controlled offline experience
+
+**Why it is still open:** The fetch script is precached when possible and read from cache first, but install swallows failed app-script precache and a cold miss still returns a 504 JS stub.
+
+**Permanent implementation plan:**
+- Make the provider script an explicit required app-shell resource for a successful install, or record a degraded install state without claiming the full app is offline-ready. Do not silently swallow a failed required precache.
+- When the script is absent and the network is unavailable, return a controlled script-load failure and have the document's script `onerror`/global error handler render a clear offline/degraded panel with retry. Do not execute an empty pseudo-engine as though functions are available.
+- Keep a navigation fallback page for first offline visits, but acknowledge that a cold first visit with no cached HTML/JS cannot run the full application. A cached bootstrap/offline shell is required for useful offline UX.
+- Version cache names and verify old cache cleanup only after the new required resources are safely installed.
+
+**Acceptance tests required before closure:**
+- [ ] Warm-cache offline: app loads fully from cache.
+- [ ] Cached HTML but missing provider JS: clear offline panel appears; no cascading undefined-function errors.
+- [ ] Cold offline first visit: navigation shows the dedicated offline page; no false claim of app readiness.
+- [ ] Failed required precache must not activate an incomplete worker as healthy.
+
+### Issue 115 — size exit keepalive requests by UTF-8 bytes and preserve every deletion
+
+**Why it is still open:** The code trims pick and line-memory data using JS string length but does not size or safely split the delete list; this can still exceed the keepalive budget or lose deletes.
+
+**Permanent implementation plan:**
+- Serialize the complete request body first, then measure `new TextEncoder().encode(json).byteLength`, including picks, deletes, line memory and all JSON overhead. Keep a conservative budget below browser limits (for example 60 KiB).
+- Trim nonessential line memory first, then split picks into smaller accepted batches. Do not silently discard deletion operations; keep unacknowledged deletes in a durable queue and send in multiple bounded requests or on next startup/background sync.
+- Remove delete IDs from the durable queue only after the server acknowledges them. Use idempotency keys and stable request IDs so retries do not duplicate side effects.
+- If the browser keepalive budget prevents all work at page exit, preserve the unsent remainder locally and retry on next active session; never treat a dropped request as success.
+
+**Acceptance tests required before closure:**
+- [ ] Build maximum delete list plus multibyte names; every serialized POST is <60 KiB by TextEncoder.
+- [ ] Server acknowledges part of the queue; only acknowledged IDs are removed locally.
+- [ ] Simulate exit request failure; unsent deletes/picks survive reload and retry idempotently.
+
+
+## 4. Separate blocker A — Issue 18 implementation regression
+
+**Status:** REGRESSION — do not call the competition-scoped learner fix complete.
+
+**Observed mismatch:** `bbALTeamKeys`/live correction use keys containing `competitionId|normalizedTeamName`, but the training aggregation still writes `teamEffects` under bare normalized team names. The effect lookup therefore cannot find the trained scoped effects. This avoids cross-competition contamination only by making team effects disappear from live correction.
+
+**Permanent correction:**
+1. In `bbALFitBias` and every team-effect training aggregation, obtain the keys from the same canonical helper used by inference: `const [keyA, keyB] = bbALTeamKeys(row)` (or an equivalent shared key builder).
+2. Accumulate residual sum/count and write `model.teamEffects[keyA]` / `model.teamEffects[keyB]` under exactly those scoped keys. Do not hand-build a separate unscoped key at training time.
+3. Carry `competitionId` through snapshot → training-row mapper → fitted model → live sample. Where `competitionId` is absent, use one explicit, documented league fallback namespace. Do not let missing competition IDs collapse every league into a global bare-team key.
+4. Validate model schema/version; invalidate or migrate legacy unscoped team-effect models so old keys are not accidentally applied to the scoped reader.
+5. Preserve global/league fallback bias and min-sample shrinkage for sparse competitions, but never borrow a team-specific effect from a different competition.
+
+**Acceptance tests:**
+- [ ] Same team name (“Lions”) in COMP-A and COMP-B: +3 residual in COMP-A must not alter COMP-B projection or edge.
+- [ ] Positive control: same team in COMP-A receives its learned effect after the model is reloaded.
+- [ ] Missing competitionId uses the documented league fallback and never the bare global name.
+- [ ] Legacy model migration/invalidation does not crash training or change unrelated global/league bias.
+- [ ] Train → persist → reload → apply path produces identical scoped keys at every stage.
+
+## 5. Separate blocker B — Issue 102 icon assets
+
+**Status:** NOT VERIFIED — the fixed upload contains `manifest.json.txt` and `sw.js` but no binary image assets. The manifest references `icon-192.png`, `icon-512.png`, `icon-192-maskable.png`, and `icon-512-maskable.png`. The service worker also precaches `apple-touch-icon.png` and `favicon-32.png`.
+
+**Permanent completion choices:**
+- **Option 1 (complete PWA icons):** add all six image files at the exact deployed paths; create square 192×192, 512×512, 192×192 maskable, 512×512 maskable, Apple touch (normally 180×180 or the project’s chosen supported size), and 32×32 favicon assets. Ensure safe-area padding for maskable icons. Keep manifest and service-worker paths consistent.
+- **Option 2 (remove unsupported references):** remove any icon path that is not supplied/deployed from both manifest and service-worker precache. Do not leave dangling paths.
+
+**Acceptance tests:**
+- [ ] Every manifest `src` returns HTTP 200 from the deployed app origin.
+- [ ] Content-Type is `image/png` for PNG assets and actual decoded dimensions match declared `sizes`.
+- [ ] Maskable assets pass a maskable safe-area inspection and render under Android launcher masks.
+- [ ] Every service-worker precache URL exists; installation has no swallowed 404 for required app-shell resources.
+- [ ] PWA installability and installed icons are checked on at least one Chromium desktop and Android device/emulator.
+
+## 6. Issue 121 — closed by design, not a missing implementation
+
+**Disposition:** Preserve the agreed regulation-only analytical model. Do not introduce a universal overtime allowance. When the provider/market settlement wording is uninformative, record settlement scope as `unknown`/unverified rather than claiming that the external book settles regulation-only. Only add a per-provider, per-market OT bridge when authoritative market rules are verified.
+
+**Acceptance tests:**
+- [ ] Known regulation-only market: modelling and settlement basis remain aligned.
+- [ ] Known OT-inclusive market: external settlement scope is recorded explicitly; any model bridge is separately configured and tested.
+- [ ] Uninformative market description: scope remains unknown and scope-sensitive training/settlement does not silently use a guessed value.
+
+## 7. How to prove the 116 source passes permanently
+
+The 116 are not to be re-audited from scratch. Run the per-issue acceptance tests already recorded under each Issue 1–134 entry and attach their results to a machine-readable test ledger. Closeout requires all of the following:
+
+1. **Deterministic unit tests:** numerical functions, signs, boundary conditions, missing values, aliases, market lines, pushes, sample windows and thresholds. Use fixed random seeds for simulation tests.
+2. **Cross-path integration tests:** generation → simulation → probability → pick text → tracker storage → manual/automatic settlement → learner/calibration. For Team-A margin markets, run both Team-A-home and Team-A-away with `view.flip` true and false.
+3. **Provider contract tests:** use captured fixtures for ESPN, NCAA, EuroLeague, KBL, Sportradar, SofaScore and SportyBet. Include empty, partial, 429, 5xx, malformed and stale responses.
+4. **Persistence fault injection:** IndexedDB blocked/open failure, transaction abort, localStorage quota, multi-tab concurrent writes, reload during import, partial sync, and recovery from fallback copies.
+5. **PWA/browser tests:** cold/warm offline, service worker upgrade, cache miss, script load failure, manifest and icons, early typing during restore, and mobile viewport performance.
+6. **Security tests:** source bundle secret scan, XSS payload rendering in every innerHTML sink, cloud token/session storage inspection, auth expiry/revocation, server-side rate limiting and request-size limits.
+7. **No-regression gate:** run the entire suite against the fixed build and compare output/settlement snapshots against approved known-good fixtures. Changes to one issue must not silently shift unrelated markets.
+8. **Evidence record:** for every issue record test ID, command/browser, input fixture hash, expected result, actual result, pass/fail, build hash and date. Only passing evidence changes a source PASS into RUNTIME VERIFIED.
+
+### Required end-state
+
+- 116 source-pass cases: each runtime acceptance test passes.
+- 15 primary backlog issues: all implemented and tests pass.
+- Issue 18: team-effect training and live keys match; cross-competition isolation and same-competition positive control pass.
+- Issue 102: all referenced icon assets are supplied and deployed, or all dangling references are removed.
+- Issue 121: retained as a documented design disposition.
+- Full suite passes with no newly introduced regressions.
+
+Only then can the report truthfully state **134/134 accepted** (including Issue 121 as an accepted design closure), and only if Issue 18 and Issue 102 are also closed with evidence. “100% permanently” means this tested, versioned acceptance gate continues to run on future changes; no static review can guarantee that future edits will never reintroduce defects.
+
+---
+
+# Detailed post-fix verification and full original issue record
+
+The following report preserves the previous full issue-by-issue assessments, source evidence and regression tests, followed by the agreed full original findings and their original proposed fixes. The new status register above is the controlling summary where older executive-summary language is less explicit.
+
+# Individual post-fix findings — Issues 1–134
+
+The complete original findings and proposed fixes are preserved in the final section of this same document. The entries below assess the uploaded fixed implementation against those original findings and the agreed acceptance requirements.
+
+## Issue 1 — Handicap edge mixes home and Team A perspectives
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** `bbMmMargin` now expresses margin as `projAFT - projBFT`; handicap edge is formed as A-margin plus A-line; `getMarginPick(p.edge, ...)` continues to gate on the combined edge. Provider orientation remains at `view.flip` and line/side adapters, with no second `roleA` transform.  
+**Required acceptance test:** Run A-home/A-away cases with `view.flip` true and false through market generation, P10, sim-sync, probability, stored tracker pick and settlement.
+
+## Issue 2 — Winner leg of Winner & Total is stamped from the wrong perspective
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The WOU winner leg receives the now Team-A-space margin and calls the `winner` threshold policy; the Team-A/Team-B outcome and price-cell mapping are aligned in the market adapter.  
+**Required acceptance test:** Run winner+total co-simulation and settle both fixture orientations; ensure `wm.a`/`wm.b`, pick text and winner side are identical to the modeled event.
+
+## Issue 3 — Simulation margin re-centering uses incompatible margin perspectives
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The simulation builder uses Team-A-minus-Team-B `rawMarginMean`; the run path now converts the home-perspective requested target into Team-A space before calculating the half-shift. The previous `_roleShift` patch is not present.  
+**Required acceptance test:** Numerically assert Team-A sample mean minus Team-B sample mean equals the converted target for A-home and A-away fixtures; also check per-team projection overwrite.
+
+## Issue 4 — Trap-gate sample statistics API is incomplete
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** `bbSampleStats` exposes the API consumed by `applyBBMarketGate` (`share`, `min`, `max`, `med`, `sd`) and computes the sample statistics rather than returning only `n/mean/values`.  
+**Required acceptance test:** Run trap battery cases for T1/T2/T3/T4/T7/RF/H2H/T10 and assert both BLOCK side effects and clear/thin-sample behavior.
+
+## Issue 5 — Obfuscated client-side shared secret is shipped in page source
+
+**Post-fix verdict:** **PARTIALLY FIXED — a material part of the original requirement remains**  
+**Source evidence:** The client-side `CLIENT_RATE_GATE_TOKEN` / `WORKER_SHARED_SECRET` definitions have been removed from the supplied HTML and fetch script. The worker implementation and deployment configuration were not supplied, so the server-side rate-limit/auth enforcement cannot be verified.  
+**Required acceptance test:** Provide the deployed worker source/config or a test endpoint; prove unauthenticated and replayed requests are rate-limited server-side. Do not reintroduce a client secret.
+
+## Issue 6 — OMEGA Core Lab holdout can include outcomes unavailable at prediction capture
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** OMEGA Lab rows carry settlement-time data and the training subset is filtered against the earliest holdout capture (`settledAtMs < _minHoldCap`) before fitting.  
+**Required acceptance test:** Run a synthetic early-event/late-settlement case and verify the late-settled row is excluded from global and competition subscopes.
+
+## Issue 7 — Winner & Total settlement treats any total push as a combined-market push
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The Winner & Total settlement path now evaluates the winner leg before applying the total-push rule; a losing winner leg remains a loss when the total pushes.  
+**Required acceptance test:** Execute all four combinations: winner win/loss × total win/push, in both tracker settlement and learner ledger.
+
+## Issue 8 — NCAA fuzzy team matching admits prefix-school lookalikes
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** NCAA history matching is exact-first and permits fuzzy fallback only when there is no exact match and a unique fuzzy candidate; synthetic alias IDs are also seeded for resolved names.  
+**Required acceptance test:** Replay a bundle containing Kansas/Kansas State and an alias-only provider case; assert only the requested school is selected and reciprocal H2H IDs match.
+
+## Issue 9 — Finished Euro/KBL games without scores can become synthetic 0–0 finals
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** EuroLeague and KBL converters no longer substitute literal `"0"` for missing final scores; played/completed status now requires both scores to be valid.  
+**Required acceptance test:** Feed result-status records with null/blank/zero/real scores; verify incomplete rows never enter history or settlement.
+
+## Issue 10 — NCAA verified second-half derivation converts null/blank scores to zero
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** `bbNCAADeriveVerifiedSecondHalf` now uses strict score parsing so null, blank and boolean inputs are not coerced into valid zero points.  
+**Required acceptance test:** Run null/blank/boolean rejection and numeric-string acceptance fixtures, including OT and reconciliation cases.
+
+## Issue 11 — P8 handicap calibration uses totals-style subtraction
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** P8 edge extraction now handles handicap with the `projection + line` convention before the generic totals `projection - line` calculation.  
+**Required acceptance test:** Run the supplied handicap example and a totals control through the real P8 pipeline and verify offsets and thresholds.
+
+## Issue 12 — Accuracy log re-appends all settled picks whenever any pick changes
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The accuracy log now draws from picks changed in the current settlement pass and uses per-pick dedup/upsert logic rather than re-appending every settled active pick.  
+**Required acceptance test:** Seed 50 existing settled picks and settle one new pick; verify log growth is exactly one and metrics count unique results.
+
+## Issue 13 — H2H series use OT-inclusive scores despite regulation-only analytics contract
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The H2H analytics prefer regulation scores and guard OT-inclusive full-score fallback; NCAA rows no longer automatically claim regulation verification for OT games.  
+**Required acceptance test:** Test OT and non-OT meetings for ESPN, NCAA, EuroLeague and KBL; compare all H2H and 710 series to regulation-only values.
+
+## Issue 14 — Tuner selectors destructure Object.entries keys as candidate data
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Both tuner selection filters destructure `Object.entries` as `[key, data]` and read counts/observations/net delta from the value object.  
+**Required acceptance test:** Seed qualifying constant and grid-score maps, then run actual proposal creation, application and persistence.
+
+## Issue 15 — Trap application checks both teams for team-total picks
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Trap application scopes team-total trap keys to the same team used by trap generation, instead of checking both teams indiscriminately.  
+**Required acceptance test:** Seed an opponent-only trap and an own-team trap; verify only the own-team key blocks the pick.
+
+## Issue 16 — Learner backup import accepts truncated JSON as complete
+
+**Post-fix verdict:** **PARTIALLY FIXED — a material part of the original requirement remains**  
+**Source evidence:** The stream parser now rejects EOF before a complete batches array/header, but `bbALImportFile` calls `bbALMergeIncoming` from each `onBatch` callback. Those batches are persisted as they are parsed. If a later chunk reveals truncation, the import fails after the valid prefix has already been merged and saved.  
+**Required acceptance test:** Stage parsed batches in a temporary collection or use an import journal/transaction; merge and persist only after the parser has validated the closing array and full structure. Test truncation near EOF and prove zero prefix writes.
+
+## Issue 17 — Period recent-form components carry full-game values
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Recent-form component mapping now sources `marketOwn`/`marketOpp` from matching H1/Q period fields for period markets rather than always using full-time points.  
+**Required acceptance test:** Test FT, H1, Q1 and Q1-team totals from one known boxscore and assert each projection uses period-scale values.
+
+## Issue 18 — Learner team and matchup residuals are not competition-scoped
+
+**Post-fix verdict:** **REGRESSION — competition-scoped team effects are trained under unscoped keys**  
+**Source evidence:** `bbALTeamKeys` now returns competition-scoped keys (`competitionId|normalizedName`), and live correction looks up those scoped keys. But `bbALFitBias` still aggregates `teamAgg` with bare `bbALNormalizeName(teamAName/teamBName)` and stores `model.teamEffects[name]` under those bare keys. The lookup therefore misses the trained team effects; competition leakage is prevented by disabling team-effect contributions rather than by correctly scoping training. Pair/matchup keys are scoped.  
+**Required acceptance test:** Change `bbALFitBias` aggregation to obtain `[a,b] = bbALTeamKeys(r)` and accumulate/store team effects under those scoped keys. Add cross-competition collision tests and a same-competition positive-control proving team effects still apply.
+
+## Issue 19 — Learner hydration reports success after metadata/cursor reads fail
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Learner hydration distinguishes metadata/cursor read errors, preserves the existing in-memory state, marks degraded status and avoids persisting defaults as though the read succeeded.  
+**Required acceptance test:** Inject meta-store and cursor failures independently; verify init resolves degraded/false and no default metadata overwrites stored values.
+
+## Issue 20 — OMEGA coreCanary references a function-local competition extractor
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The competition extractor used by `coreCanary` is now in shared scope rather than being local only to `runCoreLab`.  
+**Required acceptance test:** Run a scoped canary with matching rows and assert the whole job reaches completion and clears the canary.
+
+## Issue 21 — Continuous handicap samples erase integer-line push probability
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Margin summary discretizes handicap samples at the settlement grid before exact push counting; totals summaries remain unaffected.  
+**Required acceptance test:** Compare integer and half-point lines with and without a verified forecast-error ledger; assert stable push mass and unchanged totals.
+
+## Issue 22 — Competition-scoped H2H series coerce missing values to zero
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Competition-scoped H2H arrays validate raw score and period values before numeric conversion, preventing null/blank-to-zero observations.  
+**Required acceptance test:** Test null, empty string, numeric strings and genuine zero scores independently for FT/H1/H2/quarter series.
+
+## Issue 23 — Edge Lab Kelly sizing uses unconditional rather than decisive win probability
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Edge Lab Kelly uses stored/derived decisive-conditional win probability when push mass exists, rather than comparing an unconditional probability with a decisive grade rate.  
+**Required acceptance test:** Run the 0.50/0.10/2.00 reference case, zero-push and push=1 cases, then validate stake caps and displayed grade comparison.
+
+## Issue 24 — Manual settlement validation is bypassed for push and full re-settle paths
+
+**Post-fix verdict:** **PARTIALLY FIXED — a material part of the original requirement remains**  
+**Source evidence:** The shared validator is now called from the full re-settle path and handles `push` as a status requiring validation. However, its `isPairScoreMarket` set still omits `handicap` and `w_ou`, and the final score/line consistency calculation only runs for `side === over/under`. A manual push or contradictory win/loss for these margin/joint markets can therefore still be accepted without deriving the graded event.  
+**Required acceptance test:** Add explicit validation for handicap (actual Team-A margin plus stored line, with line-side semantics) and WOU (winner leg plus total leg; push one leg but still grade the other). Reject when score cannot establish the selected outcome. Test normal and full re-settle entry points.
+
+## Issue 25 — Stage-10 history cutoff uses event start and fails open
+
+**Post-fix verdict:** **PARTIALLY FIXED — a material part of the original requirement remains**  
+**Source evidence:** Stage-10 history now derives `settledAtMs` from provider result timestamps when available and fails closed if cutoff is unresolved. Otherwise it substitutes `eventStart + 3h`, but the candidate does not record whether that time is actual or estimated; the 3-hour fallback is not exposed as a conservative assumption/integrity flag.  
+**Required acceptance test:** Add `settledAtSource: provider|estimated_start_plus_3h`, an explicit estimated flag and conservative policy for intraday cutoff; require a real settlement timestamp where exact point-in-time replay is claimed.
+
+## Issue 26 — As-of replay filters fail open and some H2H builders omit the cutoff
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The as-of failure paths now fail closed rather than retaining an unfiltered list; the relevant provider schedule/H2H builders call the cutoff filter and clear results on exceptions.  
+**Required acceptance test:** Force `filterEventsAsOf` to throw in each provider path; assert no post-cutoff rows survive. Test actual replay with event-time and settlement-time boundaries.
+
+## Issue 27 — Tracker v3 caches omitted chunks as empty at the current revision
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Tracker v3 chunk fetch rejects a requested chunk omitted or malformed in the response, preventing an empty array from being cached under the current manifest revision. Fetch/push serialization is also present.  
+**Required acceptance test:** Stub an omitted chunk and verify the prior cache remains intact and a later fetch retries it; then test mixed partial success.
+
+## Issue 28 — NCAA season bundle caches partial data despite member-request errors
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** NCAA bundle records partial failures, avoids caching partial bundles, and exposes incompleteness to downstream history integrity.  
+**Required acceptance test:** Fail one season request while other seasons succeed; verify cache bypass and visibly degraded `inputIntegrity` at every consumer.
+
+## Issue 29 — Sporty-sourced EuroLeague fixtures lack the metadata the verifier reads
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Sporty-sourced Euro fixtures now write the feed provider, competition code and season metadata consumed by the scope verifier.  
+**Required acceptance test:** Load a real Sporty Euro fixture and assert fixture meta, feed scope and H2H verification all agree with the same competition.
+
+## Issue 30 — NCAA history maps full-time scores into paint-scoring fields
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** NCAA history no longer writes full-game scored/allowed totals into paint-point fields; those fields are empty where no paint data is available.  
+**Required acceptance test:** Fetch NCAA and ESPN rows and verify common schema meaning, including no cross-provider paint aggregation contamination.
+
+## Issue 31 — Tracker render allow-list omits handicap and Winner & Total
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The tracked-pick retained-market allow-list now includes `handicap` and `w_ou`, so those persisted picks can pass the render filter.  
+**Required acceptance test:** Render active and archived picks for all supported markets; verify manual-settlement controls and summary counts include these two markets.
+
+## Issue 32 — Handicap pick text omits the signed line
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The main handicap generator includes a side-correct signed line in the pick text; display formatting can render the selected team with its actual handicap.  
+**Required acceptance test:** Check both Team-A and Team-B selections, output table, tracker, GOD’S EYE and learner-corrected picks; settle each result.
+
+## Issue 33 — Tracker normalization result is overwritten by the raw merged object
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Tracker flush and backup restore now assign the return value of `normalizeTrackerState` instead of invoking it and then overwriting the normalized state with the raw merge.  
+**Required acceptance test:** Exercise repairable, deleted, overflow and archive-retention cases through flush, import and hydration, and inspect persisted/cloud payload.
+
+## Issue 34 — Edge Lab calls `bbSportyLookup` with shifted arguments
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The CLV capture caller now supplies `null` for the unused away parameter, kickoff time in the third slot, and pick league in lookup options.  
+**Required acceptance test:** Mock same matchup across multiple dates and verify lookup is constrained to the intended event and selected league.
+
+## Issue 35 — Active-pick limit can drop unsettled records without archiving
+
+**Post-fix verdict:** **PARTIALLY FIXED — a material part of the original requirement remains**  
+**Source evidence:** The new overflow archival helper is called before trimming, but the manual settlement and repair paths build `archived` as a copied/filtered array, call `bbArchiveActiveOverflow` against the live state, then compute retention from that earlier local array and overwrite `archivedPicks`. The newly archived overflow can be discarded by this later assignment.  
+**Required acceptance test:** Pass an explicit mutable state/archive array into the helper and use its returned archive as the input to retention; repeat at every trim site. Test 501 pending picks via manual settlement and repair, then save/reload and verify the oldest pending pick remains archived.
+
+## Issue 36 — GOD’S EYE interpolates unescaped tracker fields into HTML
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** GOD’S EYE row interpolation now escapes `actualScore`, `confidenceGrade` and `sampleTier` at the HTML sink.  
+**Required acceptance test:** Run a DOM test with hostile HTML in each field from manual entry, cloud sync and backup import; assert literal text and no execution.
+
+## Issue 37 — H2 is missing from the period-market eligibility gate
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The period-market eligibility predicate includes `h2` alongside the other period markets.  
+**Required acceptance test:** Test an unverified league format for every period market; ensure h2 cannot bypass the eligibility gate.
+
+## Issue 38 — Winner & Total uses the handicap threshold for its winner leg
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** WOU winner selection now calls the `winner` threshold policy instead of the stricter handicap threshold.  
+**Required acceptance test:** Test margins just below/at/above winner threshold and prove handicap threshold remains unchanged for handicap picks.
+
+## Issue 39 — Winner & Total combines dependent marginal probabilities as independent
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The WOU probability now comes from paired, co-sampled winner/total outcomes when unified simulation samples are available; the no-simulation path does not silently fall back to an independent product as a playable prediction.  
+**Required acceptance test:** Recompute paired joint probability externally from sample indices; test correlation edge cases, pushes, missing samples, price and EV consistency.
+
+## Issue 40 — H2H “3 of 5” label/configuration disagrees with the implemented hit count
+
+**Post-fix verdict:** **PARTIALLY FIXED — a material part of the original requirement remains**  
+**Source evidence:** The qualification function now requires three supporting hits in a complete five-meeting window and treats fewer than five as insufficient. However, `bbStrictQualificationDisabled()` returns true when there is no stored hard-mode preference; normal mode is the default and skips the veto. The three-of-five behavior is therefore implemented but is not active in the default prediction path.  
+**Required acceptance test:** Either make strict 3-of-5 qualification the default as the agreed disposition specified, or explicitly revise the decision to keep it optional and label the issue as a product-policy exception. Test default, hard and persisted modes.
+
+## Issue 41 — Margin push probability changes depending on verified forecast-error ledger availability
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Handicap margin samples are rounded consistently for exact integer-line push counting independent of forecast-error ledger availability.  
+**Required acceptance test:** Run identical seeded simulation with/without verified error ledger; compare W/P/L and conditional probability; ensure half-point lines remain push-free.
+
+## Issue 42 — OOS tuner filters by `Date.parse(createdAt)` while sorting by another time fallback
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** OOS cutoff filtering now uses the same `getTrackedPickTimeMs` timestamp resolver as the chronological sort.  
+**Required acceptance test:** Test imported legacy timestamps, numeric epochs, missing createdAt with eventDate and post-cutoff rows; assert no silent time-based shrinkage.
+
+## Issue 43 — Unresolvable team side leaves settlement pending without a diagnostic
+
+**Post-fix verdict:** **PARTIALLY FIXED — a material part of the original requirement remains**  
+**Source evidence:** An unresolved-side diagnostic helper is now used on the margin/team-total branches. The winner branch still returns `pending` when neither team identity nor a usable side can be resolved without calling the helper, so some of the original silent-pending path remains.  
+**Required acceptance test:** Call the same one-time reporting helper on every unresolved winner/handicap/team-market branch; add a diagnostic counter and prove that corrected team names allow later settlement.
+
+## Issue 44 — `reportSoftFailure` tries to remove a badge that is never created
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** `reportSoftFailure` now creates/updates a visible badge and increments its displayed warning count rather than removing a badge that was never created.  
+**Required acceptance test:** Browser-test first and repeated failures, badge dismissal/reappearance, and ensure the counter does not create duplicate DOM elements.
+
+## Issue 45 — Applying a market-specific tuner proposal writes a league-wide override
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Tuner proposal application writes league/market scoped overrides into `marketOverrides` and preserves sibling market overrides.  
+**Required acceptance test:** Apply H1 proposal with an existing FT override; check FT, H1 and global readback before/after reload.
+
+## Issue 46 — Proposal fingerprint and staleness check always use the FT fingerprint
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Proposal creation and staleness checks now fingerprint the proposal’s own market (with the `multi` special case).  
+**Required acceptance test:** Change FT-only and H1-only parameters independently and verify only the corresponding proposal becomes stale.
+
+## Issue 47 — God-autonomy passes the market key into the `verifiedAt` argument
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The god-autonomy API now passes `verifiedAt` and `market` to the correct positional arguments of `setTunableParam`.  
+**Required acceptance test:** Call public API for H1 and FT; verify separate reads and ISO timestamp persists after reload.
+
+## Issue 48 — Winner-threshold drift-pruner reads a nonexistent `winner` field
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The `edgeWinnerPointThreshold` drift-prune source now uses the `ft` field that drives the winner threshold.  
+**Required acceptance test:** Seed stale and valid overrides and run pruning across multiple leagues.
+
+## Issue 49 — Two Finnish competition keys share SofaScore tournament ID 25878
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The shared ID collision is removed: Finland Division A has no hard-coded 25878 id and explicitly rejects Division B; Division B alone maps to 25878. The current SofaScore tournament page identifies 25878 as “1. Division B”.  
+**Required acceptance test:** Test fixture events from both Finland divisions through ID and token resolution. Division A should resolve by verified distinct tournament ID once identified; do not invent an A ID. External evidence: https://www.sofascore.com/basketball/tournament/finland/1-division-b/25878.
+
+## Issue 50 — Cloud fetch has no bounded timeout; bearer token is stored client-side
+
+**Post-fix verdict:** **PARTIALLY FIXED — a material part of the original requirement remains**  
+**Source evidence:** `bbCloudReq` now has an AbortController timeout and omits Authorization when the token is empty. However, `BB_CLOUD_TOKEN` is still stored in localStorage and remains accessible to any script running in the same origin; no backend token exchange or stronger credential storage is included in these uploads.  
+**Required acceptance test:** Treat this as two sub-requirements: retain timeout; redesign authentication so a long-lived bearer secret is not exposed to arbitrary page scripts (short-lived scoped token or server-side session). Test XSS threat model and cloud sync behavior.
+
+## Issue 51 — Winless team’s 0% rate is lost through truthiness defaults
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Weak-team review uses finite-number checks, so a legitimate 0% win rate is not replaced by falsy defaults.  
+**Required acceptance test:** Render 0%, null, missing and 30% win-rate teams; ensure 0% ranks first and still triggers review.
+
+## Issue 52 — Reverse Intelligence renders `recent undefined/10`
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Fresh-scan candidate `recentForm` now carries a calculated support field consumed by the renderer.  
+**Required acceptance test:** Run fresh-scan and audited candidate rows; assert a numeric 0–10 display and no `undefined/10`.
+
+## Issue 53 — NBA threshold row says tier A although its numeric values resemble another tier
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** NBA and NBA Cup threshold rows now use tier `E`, consistent with their ft/sdFT values and sibling tier bands.  
+**Required acceptance test:** Run the full 442-row tier monotonicity self-test and check every consumer reading `.tier`.
+
+## Issue 54 — Failed `openDb()` promise is cached for the rest of the session
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The durable IndexedDB open failure/blocked/timeout paths clear the cached `dbP`, allowing a later open retry.  
+**Required acceptance test:** Inject blocked, error, timeout and late-success cases; confirm a second call opens cleanly without leaked handles.
+
+## Issue 55 — Learner database initialization promise survives error/close and falsely reports success
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Learner IndexedDB init now clears the cached init promise after errors, blocked opens and `onversionchange`; it also adds bounded retry behavior.  
+**Required acceptance test:** Simulate multi-tab version upgrade and first-open failure; verify the next init creates a fresh connection and status is accurate.
+
+## Issue 56 — Period-score parsing converts null/blank values to legitimate zeroes
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Period-score ingestion now checks raw presence before converting values, preventing blank/null period entries from becoming zero.  
+**Required acceptance test:** Run all ingestion paths with absent, null, blank, `0` and numeric string period scores.
+
+## Issue 57 — Failed localStorage fallback write removes the previous saved copy
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** A failed localStorage fallback write now records an error and preserves the prior successful snapshot instead of removing the old key.  
+**Required acceptance test:** Force quota failure with an existing key and reload with IndexedDB disabled; verify old snapshot remains readable.
+
+## Issue 58 — BIG-store flush does not await queued writes but save paths report IndexedDB persistence
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Exported durable flush now includes the BIG history stores and the save callers wait for actual flush completion before claiming IndexedDB persistence.  
+**Required acceptance test:** Force delayed/failed BIG-store transactions; verify `persisted` is true only after committed writes and fallback is retained on failure.
+
+## Issue 59 — Concurrent tabs overwrite full BIG-store history snapshots
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** BIG-store writes now perform a read/merge/put in a readwrite transaction rather than replacing the store with an unmerged tab snapshot.  
+**Required acceptance test:** Run two IndexedDB transactions from separate tabs with disjoint game sets and tombstone/deletion cases; verify no lost games or resurrection.
+
+## Issue 60 — Signal model may fall back to all-time learning when an historical cutoff cannot be resolved
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Signal parameter selection now uses an empty learned parameter set when no as-of cutoff can be resolved, rather than using the latest all-time fit.  
+**Required acceptance test:** Test replay with missing cutoff and ordinary live fixture with valid future timestamp; ensure live result remains unchanged.
+
+## Issue 61 — Learner imports report completion before batch writes commit
+
+**Post-fix verdict:** **PARTIALLY FIXED — a material part of the original requirement remains**  
+**Source evidence:** `bbALMergeIncoming` and the single-file import now await batch saves before showing success. The multi-file restore path still stops polling after 120 seconds, can advance while an import promise remains incomplete, and the final reload chain does not abort on `drainMainLedger` returning false.  
+**Required acceptance test:** Propagate import failure/timeout to the restore controller; do not advance to the next part or reload until every import promise and durable commit succeeds. Test slow IndexedDB and >120-second imports.
+
+## Issue 62 — Concurrent margin-gate jobs can pass the busy check and reacquire the same heavy lock
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The heavy-operation lock now prevents same-name re-entry and the margin-gate path rechecks its busy flag after awaited initialization.  
+**Required acceptance test:** Start timer and manual runs concurrently during slow init; prove one owner at a time and no premature busy reset.
+
+## Issue 63 — OMEGA KV checkpoints lack reliable cross-backend write/read fallback
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** OMEGA KV read/write now has IndexedDB/localStorage fallback and migration logic; checkpoint callers inspect failure results rather than ignoring them.  
+**Required acceptance test:** Inject DB open, transaction and localStorage failure; confirm newest value survives and caller reports the failed checkpoint.
+
+## Issue 64 — Missing tracker snapshots are cached as empty packs at the current revision
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Tracker snapshot fetch caches only dates explicitly present in the server response and valid pack objects.  
+**Required acceptance test:** Return one-of-two dates, then rerun; assert omitted date is requested again while valid date is cached.
+
+## Issue 65 — Storage cleanup removes OMEGA KV fallback checkpoints
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Storage cleanup no longer deletes `BB_OMEGA_KV_` fallback checkpoint keys.  
+**Required acceptance test:** Seed protected checkpoint and reclaimable cache keys; call cleanup and verify only cache keys disappear.
+
+## Issue 66 — SofaScore pasted events enter the shared store before league/gender validation
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** SofaScore paste data is ingested only after selected-league/gender/competition validation accepts the event list.  
+**Required acceptance test:** Paste a wrong-gender and wrong-competition payload; compare store before/after. Verify matching accepted events ingest once.
+
+## Issue 67 — Later duplicate `applyTunerProposalFromUI` treats failure objects as success
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The later truthiness-only duplicate apply handler has been removed/reconciled; the surviving UI handler inspects `{ok, reason}` before rendering success.  
+**Required acceptance test:** Force a failed promotion and verify an error is visible and no success-state update is shown.
+
+## Issue 68 — Retrospective analysis always exits through the defined learner-scheduler stub
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** `runRetrospectiveAnalysis` no longer returns simply because the disabled learner scheduler stub exists; it awaits scheduler and continues with retrospective logic.  
+**Required acceptance test:** Run settlement with learner disabled and enabled; assert snapshot scoring path executes in both modes.
+
+## Issue 69 — `withRaidTimeout` releases the save hold while timed-out work continues mutating shared state
+
+**Post-fix verdict:** **NOT FIXED — timeout still leaves the underlying stage running**  
+**Source evidence:** `withRaidTimeout` is still a `Promise.race`-style timer wrapper that rejects after the budget but does not abort or generation-fence the underlying stage. `runStage` catches timeout and proceeds, so the timed-out stage can continue to mutate tracker/shared state after the save hold/stage ordering moves on.  
+**Required acceptance test:** Use cooperative AbortSignal or per-stage generation tokens and add checks before every state write; do not release the save hold until work has settled or cancellation is acknowledged. Test forced slow settlement and late write suppression.
+
+## Issue 70 — Second-half input series are cleared before reading and manual validity is hard-coded false
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Second-half projection reads manual input series before any reset and derives the manual-valid flags from validated values; derived H2 arrays are now wired into the unresolved-ID fallback.  
+**Required acceptance test:** Enter valid manual series and run projection twice; verify values persist and reset control alone clears them.
+
+## Issue 71 — OMEGA lab rows omit `cap` required by walk-forward prior-play filtering
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** OMEGA lab rows now contain `cap` from the capture timestamp used by the prior-play walk-forward condition.  
+**Required acceptance test:** Use chronologically staged rows and verify the prior play set contains only records settled before each capture.
+
+## Issue 72 — Aggregate-cache signature can miss same-length edits to stored content
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Aggregate cache signatures now hash full canonical store content rather than relying only on length/tail/counts; the state signature includes content.  
+**Required acceptance test:** Change a middle score without altering tail/length and verify aggregate/P10 cache invalidates; test hash cost under repeated reads.
+
+## Issue 73 — PWA `saveNow` reports success and clears dirty state even when both stores fail
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** PWA `saveNow` now waits for durable backend outcomes and only clears dirty state after at least one backend confirms persistence; fallback state is reduced.  
+**Required acceptance test:** Inject both backend failures and a single-backend success; verify failed state remains dirty and retries.
+
+## Issue 74 — ESPN missing live scores become zero and partial updates erase the other side
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Live score parsing distinguishes missing/blank from actual zero and partial updates preserve the other side’s last known score.  
+**Required acceptance test:** Simulate pregame missing score, actual 0 and one-side-only update; assert display and settlement state are correct.
+
+## Issue 75 — Learner threshold trainer asks for family buckets the mapper never returns
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** `bbALBucket` maps child market keys to the family buckets requested by the threshold trainer, aligning training and application vocabularies.  
+**Required acceptance test:** Seed each child market family and verify training event extraction and live application consume the produced multiplier.
+
+## Issue 76 — SofaScore canonical filter requires quarter splits for FT/H1/H2 histories too
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** SofaScore FT/H1/H2 canonical histories now use independent eligibility predicates instead of requiring valid quarters for all periods.  
+**Required acceptance test:** Feed FT+halves/no-quarter, valid-quarter and invalid-FT rows; check only the appropriate series include each game.
+
+## Issue 77 — Reverse Intelligence deletes saved booking codes after transient lookup errors
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Reverse Intelligence no longer removes saved booking codes merely because lookups return errors; explicit definitive invalidation is separated from transient failures.  
+**Required acceptance test:** Timeout one code and return definitive 404 for another; only the definitive invalid code may be removed.
+
+## Issue 78 — Edge Lab accepts impossible default decimal odds for Kelly sizing
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Edge Lab validates persisted/default odds against the permitted range at load and save, so Kelly’s divisor cannot use impossible prices.  
+**Required acceptance test:** Load malformed default odds and test fallback; verify 1.9 persistence and captured-price boundary behavior.
+
+## Issue 79 — Two-period H2H path ignores direct provider H2 scores
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Two-period H2H now reads provider-supplied `h2A/h2B` values directly and does not infer them from FT-H1.  
+**Required acceptance test:** Test two-period direct H2, 4-period quarter derivation and absent H2 source separately.
+
+## Issue 80 — Engine Health Brier score mixes unconditional probability with decisive outcomes
+
+**Post-fix verdict:** **PARTIALLY FIXED — a material part of the original requirement remains**  
+**Source evidence:** Brier contributions now use decisive-conditional probability and exclude push rows. The ECE ledger still records `winProb` from unconditional `p.winProbability`; global and per-league ECE bins use that field against decisive win/loss labels.  
+**Required acceptance test:** Store the same decisive `_dec` value in the ECE entry and use it for both global and per-league calibration. Exclude push rows from ECE or model them with an explicitly coherent three-outcome metric. Test exact 0.40/0.20 example.
+
+## Issue 81 — ESPN season lookback uses `Math.min` where a lower-bound clamp is intended
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** ESPN lookback and prime ranges use `Math.max` for the lower-year bound rather than `Math.min`.  
+**Required acceptance test:** Test current season 2027/lookback 2 and 10; verify identical request and priming spans.
+
+## Issue 82 — NCAA opponent synthetic IDs may diverge across canonical and raw name variants
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** NCAA synthetic alias ID seeding now maps canonical and known name variants to the same synthetic team identity.  
+**Required acceptance test:** Use canonical/variant spellings in reciprocal history rows and verify H2H resolver returns the real shared meeting.
+
+## Issue 83 — Tracker v3 fetch/push can concurrently mutate and replace the shared cache
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Tracker v3 fetch and push are serialized through a shared promise chain, with per-batch cache persistence.  
+**Required acceptance test:** Run concurrent fetch/push and simulate mid-push failure; verify no cache object clobber and every accepted batch persists.
+
+## Issue 84 — Provider cores clear shared fixture fields before checking whether their run is stale
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Provider cores check request generation after their final await and before resetting shared DOM/context fields.  
+**Required acceptance test:** Overlap runs for each provider and assert stale generation never clears winning run fields.
+
+## Issue 85 — Duplicate keys in EuroLeague context object overwrite selected 5-game arrays
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Duplicate context literal keys were removed so the intended `*Dates5` and FT arrays are not shadowed by later entries.  
+**Required acceptance test:** Parse the object literal and verify each key appears once; test team with fewer than five valid H1 games.
+
+## Issue 86 — Auto-fetch event resolver can return a previous day’s final before today’s scheduled game
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Auto event resolver now ranks all matches by actionable state (`pre`, then `in`, then `post`) and proximity rather than returning first day match.  
+**Required acceptance test:** Use consecutive-day series with yesterday final and today pregame/live event; assert correct target event is chosen.
+
+## Issue 87 — Shared tracker competition resolver has no Sportradar dispatch branch
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** `bbTmFetchCompetition` now has a Sportradar dispatch branch rather than falling through to an empty ESPN slug.  
+**Required acceptance test:** Resolve a tracked Sportradar event through the actual helper with provider event/competition IDs; check other provider routes unchanged.
+
+## Issue 88 — Team ID lookup accepts ambiguous substrings and inherited object properties
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Team ID map lookup uses own-property checks and refuses ambiguous reverse-fragment matches instead of selecting the longest key or inherited prototype property.  
+**Required acceptance test:** Test exact keys, unambiguous fragment, ambiguous `new`, and `constructor`.
+
+## Issue 89 — ESPN loader can show “No upcoming matches” after the target-day request fails
+
+**Post-fix verdict:** **PARTIALLY FIXED — a material part of the original requirement remains**  
+**Source evidence:** The ESPN target-day failure is now surfaced or labeled as an incomplete slate. Sportradar season failures mark the returned array with `bbIncomplete`, but downstream consumer paths do not consistently read/display that marker; partial seasons can still be presented without a visible completeness warning.  
+**Required acceptance test:** Propagate `bbIncomplete`/`bbFailedSeasons` into every consuming fixture/history selector and block claims of complete coverage; test one failed season with other seasons successful.
+
+## Issue 90 — Empty team catalogs/Euro clubs can be cached as valid results
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Empty/failed team catalog and empty Euro club results are no longer retained as long-lived cache entries; catalog keys are normalized.  
+**Required acceptance test:** Return empty once then populated; confirm retry and normalized-key cache reuse.
+
+## Issue 91 — SportyBet line fetch mishandles ambiguous event results and capped lists
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Sporty line lookup handles the ambiguous match object before `.event` access, passes match options and checks page completeness.  
+**Required acceptance test:** Exercise ambiguous, capped, single exact and incomplete page lists; verify differentiated status rather than generic fetch error.
+
+## Issue 92 — SportyBet list writers race and event cache is unbounded
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Sporty list writers now use a shared quality comparator so complete entries outrank capped entries; the event cache is bounded and force refresh does not erase the last good list before success.  
+**Required acceptance test:** Race full/fast refresh and failing forced refresh; verify complete cache survives and LRU evicts beyond cap.
+
+## Issue 93 — Slate preloading can ingest previous-league fixtures under a new league key
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** League switch now clears slate fixture IDs and resets the timer/cache state before setting a new league key.  
+**Required acceptance test:** Switch NBA→Euro and reverse while timer runs; assert no old fixture ID is ingested under new league.
+
+## Issue 94 — Proxy fetch can throw “direct skipped” instead of the worker failure
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Proxy-fetch error reporting prioritizes the worker failure and includes direct-attempt context rather than throwing a stale “direct skipped” reason as primary.  
+**Required acceptance test:** Force CORS skip plus worker 500; assert the worker message is primary.
+
+## Issue 95 — Fetch timeout ends at response headers, not after body parsing
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** `bbFetchT` keeps its timeout alive while `response.json()`/`response.text()` consumes the body, not just until headers arrive.  
+**Required acceptance test:** Stub headers-success/body-never-resolves; assert timeout rejects and caller releases in-flight slot.
+
+## Issue 96 — Live fetch leaks abort listeners and continues after cancellation
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Live fetch now honors pre-aborted signals, removes abort listeners in cleanup and skips proxy fallback after caller cancellation.  
+**Required acceptance test:** Run repeated polls on one signal and abort before/during request; assert no listener accumulation or proxy fallback.
+
+## Issue 97 — DataCloneError retry loses the original timeout/signal
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The DataCloneError retry path now uses its own timeout/AbortController rather than an unbounded retry without a signal.  
+**Required acceptance test:** Force DataCloneError then stalled retry; verify bounded rejection and sync can recover.
+
+## Issue 98 — NCAA global request queue can continue after its fixture run is stale
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** NCAA request queue accepts a `runValid` predicate and rechecks it before and after pacing delay; history loop stops enqueueing when fixture run is stale.  
+**Required acceptance test:** Start a large fetch, change match generation mid-run and verify stale queued tasks reject/skip before hitting provider.
+
+## Issue 99 — Sportradar seasons are hard-coded and the loader reads at most two IDs
+
+**Post-fix verdict:** **PARTIALLY FIXED — a material part of the original requirement remains**  
+**Source evidence:** Season IDs are now discovered dynamically and merged with configured fallback IDs, fixing the hard-coded-current-season issue. But `srSeasonMatches` still chooses `allIds.slice(0, 3)` when no preferred season is supplied; it does not load until the required history window is satisfied if that requires more than three seasons.  
+**Required acceptance test:** Implement a history-depth/valid-row stop condition, continuing through discovered season IDs until coverage is adequate or exhausted; report partial history explicitly. Test more than three seasons required.
+
+## Issue 100 — Durable restore can reload repeatedly when storage remains unavailable
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The automatic restore reload is guarded by a `sessionStorage` one-shot marker and a same-document fallback flag, so repeated reloads are suppressed when session storage works.  
+**Required acceptance test:** Browser-test localStorage quota failure with sessionStorage available; also test sessionStorage blocked and ensure the app degrades without reload loop.
+
+## Issue 101 — Service worker returns a 504 JavaScript stub when the provider script is unavailable
+
+**Post-fix verdict:** **PARTIALLY FIXED — a material part of the original requirement remains**  
+**Source evidence:** The service worker now includes `bb-fetch.js` in the app-shell precache and `handleScript` checks cache before network. But install deliberately swallows every failed `cache.add`, and a cold offline script miss still returns HTTP 504 JavaScript, causing script-load failure rather than a usable offline/degraded app state.  
+**Required acceptance test:** Make script precache a required install condition or provide a deterministic cached 200 JS bootstrap that displays a controlled offline state; test cold and warm offline installs.
+
+## Issue 102 — Service worker precaches missing icons and manifest lacks standard PWA icons
+
+**Post-fix verdict:** **NOT VERIFIED — referenced icon assets were not included in the uploaded files**  
+**Source evidence:** The updated manifest references four PNG icons (192/512 regular and maskable) and the service worker precaches `apple-touch-icon.png` and `favicon-32.png` too. The upload contains no image files or deployment asset manifest, so existence, dimensions, content type and deployed URLs cannot be verified.  
+**Required acceptance test:** Provide the icon assets or a repository ZIP containing them, then verify all manifest/SW paths resolve with correct dimensions and MIME types; remove stale precache paths.
+
+## Issue 103 — Handicap refresh interval invokes refresh work every 1.5 seconds while visible
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Handicap field polling interval has been reduced from 1.5 seconds to 5 seconds.  
+**Required acceptance test:** Profile a visible mobile session and verify market lines still refresh promptly when changed.
+
+## Issue 104 — Charset declaration appears late in the document head
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** UTF-8 charset declaration is now at the beginning of the document head, before script/style content.  
+**Required acceptance test:** Serve without charset header and verify non-ASCII team names and scripts decode correctly.
+
+## Issue 105 — `bbActualForPick` is unused and has stale winner/market handling
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The unused `bbActualForPick` helper is removed, avoiding a stale divergent actual-value mapper.  
+**Required acceptance test:** Search all supplied source files for references and run settlement/calibration smoke tests.
+
+## Issue 106 — Advanced pace projection is computed but not served by FT projection
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The unused advanced pace-adjusted projection calculation is no longer performed as though served; the score-input projection remains authoritative and challenger metadata is explicit.  
+**Required acceptance test:** Compare FT projections/edges/picks before and after for advanced-eligible and ineligible fixtures.
+
+## Issue 107 — `bbSetClosing` is internally unused and duplicates CLV sign logic
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The dead duplicate `bbSetClosing` CLV writer has been removed, leaving the maintained CLV path.  
+**Required acceptance test:** Search for dead references and test closing-line capture/sign orientation.
+
+## Issue 108 — Unused registries and learned-recency persistence helpers remain in the source
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Dead lock/config/recency persistence declarations and unused helper pair have been removed; the intentionally hard-disabled repair stub is also removed or disconnected.  
+**Required acceptance test:** Run startup, config panel, tuning, calibration and settlement smoke tests; confirm no references remain.
+
+## Issue 109 — Engine Health subtitle says “last 50” while metrics use 100 log entries
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The Engine Health subtitle now labels the 100-line diagnostic window that the snapshot actually uses.  
+**Required acceptance test:** Render with >100 debug entries and verify count window and subtitle.
+
+## Issue 110 — Run-path tuning decoder omits `recp<N>` profile keys
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The verified-tuning decoder now delegates to the canonical grid-key decoder, including indexed recency profile keys.  
+**Required acceptance test:** Seed multi-profile `recpN` verified config and assert run-time applied weights are exact.
+
+## Issue 111 — Season boundary tables are duplicated in two functions
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Season start month and single-year league tables now have a single shared definition used by both date/season functions.  
+**Required acceptance test:** Run season-boundary fixtures across all listed leagues and compare previous outputs.
+
+## Issue 112 — Second-half projection declares but never assigns derived series
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** `bbComputeSecondHalfProjection` now assigns the derived H2 arrays and uses them in the unresolved-team-ID fallback rather than declaring dead variables.  
+**Required acceptance test:** Strip team IDs with valid fetched FT/H1 series and verify derived H2 path; test both-period and four-period leagues.
+
+## Issue 113 — Grade default odds is null and used in a break-even divisor; price-collapse constant is unused
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** The grade odds input now has an explicit numeric default and a guarded divisor; the unused price-collapse constant is removed.  
+**Required acceptance test:** Run grade self-tests at default, above and below boundary odds; verify output remains within intended caps.
+
+## Issue 114 — Failed NCAA halves lookup seeds a shared boxscore cache
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** NCAA half-result cache stores only complete successful half data; shared boxscore cache is seeded only with a valid object payload.  
+**Required acceptance test:** Inject null/malformed payload and one failed endpoint; verify no poisoned shared cache entry and later retry succeeds.
+
+## Issue 115 — Exit-time tracker POST can exceed keepalive body budget after extras are added
+
+**Post-fix verdict:** **PARTIALLY FIXED — a material part of the original requirement remains**  
+**Source evidence:** The exit body now drops line memory and trims pick entries until `JSON.stringify(body).length` is below the target. It does not shrink the `deletes` list, and uses JavaScript character count rather than encoded byte length; deletes or multibyte data can still push the keepalive body above the browser budget.  
+**Required acceptance test:** Measure UTF-8 bytes with `TextEncoder`; trim optional line memory, picks, then deletes according to safe replay semantics until total payload is <60 KB. Test maximum delete set and multibyte content.
+
+## Issue 116 — Failed durable-mirror transactions restore queues but do not re-arm retry timers
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Durable dirty and ledger queue failures now restore the queued entries and re-arm retry timers with backoff.  
+**Required acceptance test:** Force IndexedDB transaction failure without subsequent writes; verify retries occur and drain the queue after recovery.
+
+## Issue 117 — `syncLedger` treats equal record counts as proof that mirror and local contents match
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Equal-count mirror/local ledger states now compare IDs, union missing rows and update the mirror rather than assuming equal counts mean equal content.  
+**Required acceptance test:** Seed same count/different IDs; test tombstones/deletions to ensure a union does not resurrect intentionally deleted batches.
+
+## Issue 118 — Storage remove/clear wrappers delete overflow copies before native operation succeeds
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Storage wrapper now performs native `removeItem`/`clear` before deleting overflow copies, so a native exception cannot discard the newer in-memory value.  
+**Required acceptance test:** Force native remove/clear to throw while overflow exists; verify newer value remains readable.
+
+## Issue 119 — Tuner rollback restores parameters but not persisted apply-history metadata
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Tuner rollback restores persisted applied-history and last-applied metadata in addition to parameter registry values.  
+**Required acceptance test:** Force a late proposal write failure and verify both parameter state and audit trail return to exact prior values/absence.
+
+## Issue 120 — Forced tracker hydration can overlap a prior run and stale completion clears the newer promise
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Tracker hydration now uses generation/owner checks before clearing the shared promise or writing state from a run that has been superseded.  
+**Required acceptance test:** Overlap forced and normal hydration and verify old run cannot clear newer slot or overwrite newer snapshot.
+
+## Issue 121 — SportyBet settlement scope defaults to regulation-only for uninformative descriptions
+
+**Post-fix verdict:** **CLOSED BY DESIGN — preserve regulation-only model; do not add a universal OT allowance**  
+**Source evidence:** The engine keeps its documented regulation-only modelling contract. When SportyBet market settlement scope is not known from the market description/source, it now records `unknown` rather than claiming `regulation_only`; it does not add a universal OT allowance. This is the agreed design disposition, not an unimplemented universal fix.  
+**Required acceptance test:** For each supported provider/market, document settlement scope with authoritative rules and only add an explicit per-market model/settlement bridge where verified. Do not alter the regulation-only baseline globally.
+
+## Issue 122 — Learner transaction errors do not use the localStorage fallback queue
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Learner IndexedDB transaction failures now enqueue an idempotent fallback write rather than relying solely on the separate durable mirror.  
+**Required acceptance test:** Force abort/error and assert queue receives exactly one batch; verify later flush and mirror dedup.
+
+## Issue 123 — Learner fallback flush clears queued batches before the localStorage write commits
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Learner fallback flush retains/restores queued batches and resolver state on localStorage write failure rather than clearing before a confirmed write.  
+**Required acceptance test:** Force quota exception and retry; ensure each resolver settles once and data remains queued until commit.
+
+## Issue 124 — PWA restore can overwrite user input entered before async restore completes
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** PWA interaction listeners are installed before asynchronous workspace restore and restore honors the user-interacted guard.  
+**Required acceptance test:** Delay IndexedDB restore, type into form immediately, and assert typed values survive; no-input restore must still hydrate.
+
+## Issue 125 — Team-name normalization strips ampersand before converting it to “and”
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Team-name normalization replaces ampersands with “and” before punctuation stripping, so `&`/`and` variants converge.  
+**Required acceptance test:** Test “North & South”, “North and South” and “A&M” alias behavior in team identity and fixture matching.
+
+## Issue 126 — Contextual pace code can coerce missing rest/schedule inputs to zero
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Contextual rest/schedule inputs are validated as raw finite values before numeric coercion, preventing null/blank-to-zero verification bypass.  
+**Required acceptance test:** Test null/blank/boolean with verification flag versus true numeric zero; ensure only real zero is honored.
+
+## Issue 127 — Data-quality badge builders return before their implementation blocks
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Data-quality chip builders no longer unconditionally return empty before their implementations; the functions can produce the documented chip.  
+**Required acceptance test:** Run H/M/L data-quality fixture and DOM render test; verify error fallback still returns safe empty output.
+
+## Issue 128 — Worker base URL literal is duplicated across files and global names
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Worker base URL is centralized behind one base accessor/constant; duplicate literal endpoint copies were removed in supplied scripts.  
+**Required acceptance test:** Grep both files for endpoint literal and change test config to prove every consumer uses same base.
+
+## Issue 129 — Cloud request builder can create an empty Bearer header
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Cloud request builder omits Authorization entirely when the token is empty rather than sending `Bearer `.  
+**Required acceptance test:** Test empty and populated token headers; ensure all normal cloud entry points still guard unset credentials.
+
+## Issue 130 — Team dropdown can render suggestions for an input value that has since changed
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Team dropdown checks that the input value still equals the query captured before awaiting catalog fetch before rendering suggestions.  
+**Required acceptance test:** Slow the catalog response, clear/change input and verify no stale dropdown is displayed.
+
+## Issue 131 — One failed worker capability probe discards the last known-good capability data
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Worker capability probing now retains last known good capabilities after a single failed probe and only drops them after repeated failure.  
+**Required acceptance test:** Inject one and two sequential probe failures and then success; verify age and failure counter behavior.
+
+## Issue 132 — Empty standings response is cached for six hours
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Standings fetch initializes the cache object defensively and avoids caching an empty standings table.  
+**Required acceptance test:** Return empty table once then populated data; verify a subsequent request fetches again.
+
+## Issue 133 — KBL team-code expression can stringify undefined; EuroLeague boxscore job key may remain held after throw
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** KBL conditional expression now parenthesizes the selected team code before fallback, preventing literal `undefined`; EuroLeague boxscore job key cleanup is in `finally`.  
+**Required acceptance test:** Test missing home/away team code and force boxscore apply throw; ensure job can be retried.
+
+## Issue 134 — Duplicate object keys and an unused KBL header constant
+
+**Post-fix verdict:** **FIXED IN SOURCE — runtime regression proof outstanding**  
+**Source evidence:** Duplicate `competitionId`/`seasonId` properties and unused KBL header constant were removed, leaving one explicit expression per field.  
+**Required acceptance test:** Run schedule fetch tests for ESPN and KBL; assert returned gameRefs match previous live behavior.
+
+---
+
+# Final acceptance position
+
+The code review does **not** justify saying “everything is 100% fixed.” The defensible current statement is:
+
+- **116 issues** have a corresponding apparent source correction at static source-review level.
+- **14 issues** remain partially fixed.
+- **1 issue** has a new regression (Issue 18).
+- **1 issue** remains not fixed (Issue 69).
+- **1 issue** cannot be verified without the referenced icon assets (Issue 102).
+- **1 issue** is closed by design rather than by adding a code change (Issue 121).
+
+For clarity, the accounting is **116 source-level fixes + 14 partial + 1 regression + 1 not fixed + 1 asset-verification gap + 1 design closure = 134**. The 17 not-yet-accepted issues are the 14 partials, the regression, the unfixed timeout and the unverified assets. Issue 121 is closed by design. No end-to-end runtime acceptance has been executed.
+
+## Minimum work remaining
+
+1. Correct the Issue 18 scoped team-effect training keys and add cross-competition positive/negative tests.
+2. Replace the Issue 69 timeout-only race with cooperative cancellation or generation fencing before state writes.
+3. Make Issue 16 import atomic/staged so malformed/truncated input cannot commit a prefix.
+4. Extend Issue 24 manual validation to handicap and WOU semantics.
+5. Fix all Issue 35 trim paths so archived overflow is retained from the same mutable archive snapshot used for retention.
+6. Use decisive probability consistently for both Brier and ECE in Issue 80.
+7. Propagate Sportradar incomplete markers (Issue 89), remove the three-season hard cap or explicitly define it as a product limit (Issue 99), and make the PWA script cold-offline failure controlled (Issue 101).
+8. Make Issue 115 keepalive sizing byte-accurate and include deletes.
+9. Complete server/backend verification for Issues 5 and 50; supply and verify all icons for Issue 102.
+10. Decide whether strict 3-of-5 H2H veto must be enabled by default (Issue 40) or whether the agreed policy is being changed.
+
+## Release recommendation
+
+**Do not declare 134/134 fixed yet.** Resolve the regression and not-fixed issue first, close the partial findings, supply the missing icon assets/backend evidence, and then run the full regression matrix. The current upload is syntactically valid, but syntax validity is not proof of correct basketball calculations, data integrity or settlement behavior.
+
+---
+
+# Original agreed disposition (preserved verbatim below)
+
 # BB Basketball Engine — Final agreed disposition of Issues 1–134
 
 **Purpose:** This is the final technical decision record for the 134 submitted findings. It preserves every original finding and its original proposed fix verbatim in each issue's Section A, then records the final independent verdict and the recommended disposition in Sections B and C. The document settles the disagreements that can be settled from source evidence and clearly records the few items that still require a missing source file, a provider identifier, or an explicit product/configuration owner decision.
