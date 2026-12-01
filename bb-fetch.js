@@ -661,18 +661,21 @@ async function bbTk3FetchServerStateInner(localState) {
   return { res: { ok: true, status: 200 }, data: { ok: true, state: serverState } };
 }
 
-var _bbTk3Enc = (typeof TextEncoder !== "undefined") ? new TextEncoder() : null;
-function bbTk3ByteLen(s) { return _bbTk3Enc ? _bbTk3Enc.encode(s).length : s.length; }
-var BB_TK3_EXIT_BODY_BYTES = 58 * 1024;
 async function bbTk3PushDelta(state, isExit) {
   return bbTk3Serialize(() => bbTk3PushDeltaInner(state, isExit));
 }
 async function bbTk3PushDeltaInner(state, isExit) {
   if (g_bbTk3Mode !== "v3" || !g_bbTk3Cache || !g_bbTk3Manifest) return null;
+  if (typeof bbTk3EnsureDeleteQueueLoaded === "function") await bbTk3EnsureDeleteQueueLoaded();
   const cache = g_bbTk3Cache;
   const idx = bbTk3ServerIndex();
   const deletedList = Array.isArray(state.deletedSignatures) ? state.deletedSignatures : [];
   const items = [];
+  const byteLength = (value) => {
+    const json = JSON.stringify(value);
+    try { return new TextEncoder().encode(json).byteLength; }
+    catch (_e) { try { return new Blob([json]).size; } catch (_e2) { return 9999999; } }
+  };
   [...(state.activePicks || []), ...(state.archivedPicks || [])].forEach((p) => {
     if (!p || bbIsPermaDeletedPick(p) || bbTk3IsTomb(p) || isPickDeleted(p, deletedList)) return;
     const key = bbTk3Key(p);
@@ -683,9 +686,9 @@ async function bbTk3PushDeltaInner(state, isExit) {
     if (srv && srv.hash === hash) return;
     const sendSnap = !isExit && !!p.snapshot && !(srv && srv.hasSnap);
     const body = sendSnap ? { ...lean, snapshot: p.snapshot } : lean;
-    let size = bbTk3ByteLen(JSON.stringify(body));
+    let size = byteLength(body);
     let payload = body;
-    if (size > 140 * 1024) { payload = lean; size = bbTk3ByteLen(JSON.stringify(lean)); }
+    if (size > 140 * 1024) { payload = lean; size = byteLength(lean); }
     items.push({ key, day: bbTk3Day(p), lean, payload, size, snap: payload !== lean });
   });
   const deletes = bbTk3ReadDeleteQueue().filter((d) => d && d.key && !BB_PERMA_DELETED_PICK_IDS.has(String(d.key)));
@@ -707,36 +710,67 @@ async function bbTk3PushDeltaInner(state, isExit) {
     cur.bytes += it.size + 1;
   });
   if (!batches.length) batches.push({ picks: [], days: new Set(), bytes: 0, cbytes: 0 });
-  let pendingDeletes = deletes.slice();
-  const runBatches = isExit ? batches.slice(0, 1) : batches;
+  const requestBatches = [];
+  const exitBudget = 58 * 1024;
+  const normalBudget = Math.min(Number(BB_TK3_DELTA_BYTES) || 48 * 1024, 120 * 1024);
+  let totalDeletesScheduled = 0;
+  if (isExit) {
+    const body = { picks: [], deletes: [] };
+    const chosenItems = [];
+    // Deletions are prioritized on exit; unacknowledged keys remain in the durable queue.
+    for (const item of deletes) {
+      const trial = { picks: body.picks, deletes: body.deletes.concat([item]) };
+      if (byteLength(trial) <= exitBudget) body.deletes.push(item);
+      else break;
+    }
+    for (const item of items) {
+      const trial = { picks: body.picks.concat([item.payload]), deletes: body.deletes };
+      if (byteLength(trial) <= exitBudget) { body.picks.push(item.payload); chosenItems.push(item); }
+      else break;
+    }
+    if (body.deletes.length < deletes.length || chosenItems.length < items.length) g_bbSyncRetryNeeded = true;
+    requestBatches.push({ picks: chosenItems, deletes: body.deletes, prebuiltBody: body });
+    totalDeletesScheduled = body.deletes.length;
+  } else {
+    batches.forEach((b) => requestBatches.push({ picks: b.picks, deletes: [] }));
+    let delChunk = [];
+    for (const item of deletes) {
+      const trial = { picks: [], deletes: delChunk.concat([item]) };
+      if (byteLength(trial) <= normalBudget) { delChunk.push(item); continue; }
+      if (delChunk.length) requestBatches.push({ picks: [], deletes: delChunk });
+      delChunk = [];
+      const single = { picks: [], deletes: [item] };
+      if (byteLength(single) <= normalBudget) delChunk.push(item);
+      else g_bbSyncRetryNeeded = true;
+    }
+    if (delChunk.length) requestBatches.push({ picks: [], deletes: delChunk });
+    totalDeletesScheduled = requestBatches.reduce((sum, b) => sum + b.deletes.length, 0);
+  }
   const refetch = new Set();
   let _rdLastPostAt = 0;
-  for (let bi = 0; bi < runBatches.length; bi++) {
-    const b = runBatches[bi];
-    const body = { picks: b.picks.map((it) => it.payload) };
-    if (bi === 0 && !isExit && state.lineMemory && Object.keys(state.lineMemory).length &&
+  for (let bi = 0; bi < requestBatches.length; bi++) {
+    const b = requestBatches[bi];
+    const body = b.prebuiltBody || { picks: b.picks.map((it) => it.payload) };
+    if (!b.prebuiltBody && b.deletes.length) body.deletes = b.deletes;
+    if (bi === 0 && !isExit && body.picks.length && state.lineMemory && Object.keys(state.lineMemory).length &&
         bbTk3Stable(state.lineMemory) !== bbTk3Stable(cache.lm || {})) {
-      if (bbTk3ByteLen(JSON.stringify(state.lineMemory)) < 40 * 1024) body.lineMemory = state.lineMemory;
+      body.lineMemory = state.lineMemory;
+      if (byteLength(body) > normalBudget) delete body.lineMemory;
     }
-    let _bodyBytes = bbTk3ByteLen(JSON.stringify(body));
-    if (isExit && _bodyBytes > BB_TK3_EXIT_BODY_BYTES && body.lineMemory) { delete body.lineMemory; _bodyBytes = bbTk3ByteLen(JSON.stringify(body)); }
-    while (isExit && _bodyBytes > BB_TK3_EXIT_BODY_BYTES && body.picks.length > 0) {
-      body.picks.pop(); b.picks.pop();
-      _bodyBytes = bbTk3ByteLen(JSON.stringify(body));
-    }
-    if (pendingDeletes.length) {
-      let _delBudget = (isExit ? BB_TK3_EXIT_BODY_BYTES : limit) - _bodyBytes - 14;
-      const _fit = [];
-      while (pendingDeletes.length) {
-        const _dB = bbTk3ByteLen(JSON.stringify(pendingDeletes[0])) + 1;
-        if (_dB > _delBudget) break;
-        _fit.push(pendingDeletes.shift());
-        _delBudget -= _dB;
+    const requestBudget = isExit ? exitBudget : normalBudget;
+    if (byteLength(body) > requestBudget) {
+      // Defensive final guard. Never send a request that exceeds the chosen byte budget.
+      if (body.lineMemory) delete body.lineMemory;
+      while (byteLength(body) > requestBudget && body.picks.length) {
+        body.picks.pop();
+        if (Array.isArray(b.picks) && b.picks.length) b.picks.pop();
+        g_bbSyncRetryNeeded = true;
       }
-      if (_fit.length) body.deletes = _fit;
-    }
-    if (isExit && (pendingDeletes.length || batches.length > runBatches.length)) {
-      try { if (typeof g_bbSyncRetryNeeded !== "undefined") g_bbSyncRetryNeeded = true; } catch (_rf) {}
+      while (byteLength(body) > requestBudget && body.deletes && body.deletes.length) {
+        body.deletes.pop();
+        g_bbSyncRetryNeeded = true;
+      }
+      if (byteLength(body) > requestBudget) { g_bbSyncRetryNeeded = true; continue; }
     }
     if (bi > 0) { const _rdGap = 1100 - (Date.now() - _rdLastPostAt); if (_rdGap > 0) await new Promise((r) => setTimeout(r, _rdGap)); }
     _rdLastPostAt = Date.now();
@@ -753,16 +787,17 @@ async function bbTk3PushDeltaInner(state, isExit) {
     const prevRevs = {};
     Object.keys(data.chunks || {}).forEach((id) => { prevRevs[id] = cache.chunks[id] ? cache.chunks[id].rev : 0; });
     b.picks.forEach((it) => { if (!keptSet.has(it.key)) bbTk3ApplyAccepted(cache, it.lean, it.snap || (idx.get(it.key) && idx.get(it.key).hasSnap)); });
-    if (body.deletes) {
+    if (body.deletes && body.deletes.length) {
       const dk = new Set(body.deletes.map((d) => String(d.key)));
       for (const id in cache.chunks) cache.chunks[id].picks = cache.chunks[id].picks.filter((p) => !dk.has(String(p.pickId)) && !dk.has(String(p.signature)));
+      // Only server-acknowledged deletion keys are removed from the durable retry queue.
       bbTk3WriteDeleteQueue(bbTk3ReadDeleteQueue().filter((d) => !dk.has(String(d.key))));
     }
     Object.entries(data.chunks || {}).forEach(([id, rev]) => {
       if ((prevRevs[id] || 0) + 1 === rev) { if (cache.chunks[id]) cache.chunks[id].rev = rev; }
       else refetch.add(id);
     });
-    keptSet.forEach((k) => { const s = idx.get(k); if (s) refetch.add(s.chunk); });
+    keptSet.forEach((k) => { const row = idx.get(k); if (row) refetch.add(row.chunk); });
     for (const id in cache.chunks) if (!cache.chunks[id].picks.length && !(data.manifest && data.manifest.chunks && data.manifest.chunks[id])) delete cache.chunks[id];
     if (data.manifest && data.manifest.v === 3) {
       g_bbTk3Manifest = data.manifest;
@@ -784,7 +819,7 @@ async function bbTk3PushDeltaInner(state, isExit) {
     ids.forEach((id) => { if (cache.chunks[id]) cache.chunks[id].rev = -1; });  
   }
   await bbTk3CacheWrite(cache);
-  return { ok: true, delta: items.length };
+  return { ok: true, delta: requestBatches.reduce((sum, b) => sum + b.picks.length, 0), deletesScheduled: totalDeletesScheduled, retryNeeded: !!g_bbSyncRetryNeeded };
 }
 
 function bbLiveEspnDateKeys(league, eventIds) {
@@ -2661,7 +2696,7 @@ async function bbFetchH2HWithRetry(base, teamAId, teamBId, leagueKey) {
     if (!Array.isArray(games)) games = [];
     if (window.__abortSignal && window.__abortSignal.aborted) return games;
     const clean = !games.bbIncomplete;
-    if (games.length >= 2 && clean) return games;
+    if (games.length >= 5 && clean) return games;
     if (clean && attempt >= 1) break;
     if (attempt >= 2) break;
     bbPurgeH2HCaches(base, teamAId);
@@ -4639,6 +4674,7 @@ async function pollIncrowdEuroLiveForLeague(league, eventIds, signal) {
   } catch (_e) {
     games = [];
   }
+  if (signal && signal.aborted) return false;
   if (!games.length) {
     try {
       games = await fetchEuroleagueSeasonGames(previous, competition, { maxAgeMs: 8000 });
@@ -4646,16 +4682,19 @@ async function pollIncrowdEuroLiveForLeague(league, eventIds, signal) {
       games = [];
     }
   }
+  if (signal && signal.aborted) return false;
   for (const eid of eventIds) {
     if (signal && signal.aborted) break;
     let g = matchIncrowdGameByEventId(games, eid);
     if (!g) {
       g = await findIncrowdEuroGameByEventId(league, eid, { maxAgeMs: 8000 });
     }
+    if (signal && signal.aborted) break;
     if (!g) continue;
     if (euroleagueGameIsLive(g) && !euroleagueGameIsPlayed(g)) {
       g = await enrichIncrowdGameWithLiveHeader(g);
     }
+    if (signal && signal.aborted) break;
     const comp = incrowdGameToEspnCompetition(g);
     if (!comp) continue;
     const completed = !!comp.status?.type?.completed;
@@ -6410,7 +6449,9 @@ async function pollKblLiveForLeague(league, eventIds, signal) {
   let didChange = false;
   const _rdTodayP = fetchKblTodayList({ maxAgeMs: 8000 }).catch(() => []);
   const teamMap = await fetchKblTeamMap();
+  if (signal && signal.aborted) return false;
   let todayRows = await _rdTodayP;
+  if (signal && signal.aborted) return false;
   const todayById = new Map((todayRows || []).map((g) => [String(g?.gmkey || ""), g]));
   for (const eid of eventIds) {
     if (signal && signal.aborted) break;
@@ -6420,8 +6461,10 @@ async function pollKblLiveForLeague(league, eventIds, signal) {
       norm = await findKblGameByEventId(eid, { maxAgeMs: 8000 });
     }   else if (kblGameIsLive(raw) || kblGameIsPlayed(raw)) {
       const detail = await fetchKblMatchDetail(eid, { maxAgeMs: 8000 });
+      if (signal && signal.aborted) break;
       if (detail) norm = kblApplyDetailScoreStatus(norm, detail);
     }
+    if (signal && signal.aborted) break;
     if (!norm) continue;
     const comp = kblGameToEspnCompetition(norm);
     if (!comp) continue;
@@ -7194,6 +7237,7 @@ async function pollSportradarLiveForLeague(league, eventIds, signal) {
     if (!/^\d+$/.test(String(eid))) continue;
     let comp = null;
     try { comp = await fetchSportradarCompetitionForEvent(league, eid); } catch (_e) { comp = null; }
+    if (signal && signal.aborted) break;
     if (!comp) continue;
     if (comp.status.type.completed) {
       if (g_liveGameStatus.delete(String(eid))) didChange = true;
@@ -7397,37 +7441,64 @@ async function srSeasonMatches(league, preferredSeasonId, opts) {
   const o = opts && typeof opts === "object" ? opts : {};
   const minValidRows = Number.isFinite(o.minValidRows) ? Math.max(0, Number(o.minValidRows)) : 0;
   const maxSeasonRequests = Number.isFinite(o.maxSeasons) && o.maxSeasons > 0 ? Number(o.maxSeasons) : 6;
-  const teamIds = Array.isArray(o.teamIds) ? o.teamIds.map((t) => String(t || "").trim()).filter(Boolean) : [];
-  const teamSet = teamIds.length ? new Set(teamIds) : null;
-  const _involvesTeam = (g) => !teamSet || !!(g && ((g.home && teamSet.has(String(g.home.code))) || (g.away && teamSet.has(String(g.away.code)))));
   const out = [];
   const allIds = (await srSeasonIds(league)).map(String).filter((id, i, arr) => arr.indexOf(id) === i);
   const preferred = preferredSeasonId == null ? "" : String(preferredSeasonId).trim();
+  // A preferred season is a priority, not a hard restriction: continue through older seasons if depth is short.
   const selectedIds = preferred && allIds.includes(preferred)
     ? [preferred].concat(allIds.filter((id) => id !== preferred))
     : allIds;
+  const targetNames = Array.from(new Set((Array.isArray(o.targetTeamNames) ? o.targetTeamNames : [])
+    .map((v) => String(v || "").trim()).filter(Boolean)
+    .map((v) => typeof normalizeTeamName === "function" ? normalizeTeamName(v) : v.toLowerCase())));
+  const targetCounts = Object.create(null);
+  const seenSeasonGameIds = new Set();
+  targetNames.forEach((name) => { targetCounts[name] = 0; });
+  const isValidCompletedGame = (g) => !!(g && g.isEnded === 1 && Number.isSafeInteger(Number(g.home && g.home.score)) &&
+    Number.isSafeInteger(Number(g.away && g.away.score)) && Number(g.home.score) > 0 && Number(g.away.score) > 0);
+  const targetDepthReached = () => {
+    if (minValidRows <= 0) return true;
+    if (!targetNames.length) return out.length >= minValidRows;
+    return targetNames.every((name) => targetCounts[name] >= minValidRows);
+  };
   const failedSeasons = [];
   let seasonsQueried = 0;
-  const depthCount = () => (teamSet ? out.filter((g) => _involvesTeam(g)).length : out.length);
   for (const sid of selectedIds) {
-    if (minValidRows > 0 && depthCount() >= minValidRows) break;
+    if (targetDepthReached()) break;
     if (seasonsQueried >= maxSeasonRequests) break;
     seasonsQueried++;
     try {
       const d = await srGet("stats_season_fixtures2/" + sid, 60000);
       const matches = d && (d.matches || d.events || d.fixtures) || [];
-      matches.forEach((m) => { const g = srNormalizeMatch(m, league, sid); if (g) out.push(g); });
+      matches.forEach((m) => {
+        const g = srNormalizeMatch(m, league, sid);
+        if (!g) return;
+        const gid = String(g.id || g.srMatchId || "");
+        if (!gid || seenSeasonGameIds.has(gid)) return;
+        seenSeasonGameIds.add(gid);
+        out.push(g);
+        if (targetNames.length && isValidCompletedGame(g)) {
+          targetNames.forEach((name) => {
+            const home = [g.home && g.home.name, g.home && g.home.shortName].filter(Boolean).some((v) => (typeof normalizeTeamName === "function" ? normalizeTeamName(v) : String(v).toLowerCase()) === name);
+            const away = [g.away && g.away.name, g.away && g.away.shortName].filter(Boolean).some((v) => (typeof normalizeTeamName === "function" ? normalizeTeamName(v) : String(v).toLowerCase()) === name);
+            if (home || away) targetCounts[name]++;
+          });
+        }
+      });
     } catch (_e) { failedSeasons.push(String(sid)); srDiagNote("season " + sid, _e); }
   }
-  const _coverageLimited = minValidRows > 0 && depthCount() < minValidRows;
+  const _coverageLimited = minValidRows > 0 && !targetDepthReached();
+  const _teamCoverage = {};
+  targetNames.forEach((name) => { _teamCoverage[name] = { validGames: targetCounts[name], required: minValidRows, complete: targetCounts[name] >= minValidRows }; });
   if (failedSeasons.length || _coverageLimited) {
     try {
       Object.defineProperty(out, "bbIncomplete", { value: true, enumerable: false, configurable: true });
       Object.defineProperty(out, "bbFailedSeasons", { value: failedSeasons.slice(), enumerable: false, configurable: true });
       Object.defineProperty(out, "bbSeasonsSearched", { value: selectedIds.slice(0, seasonsQueried), enumerable: false, configurable: true });
       Object.defineProperty(out, "bbCoverageLimited", { value: _coverageLimited, enumerable: false, configurable: true });
+      Object.defineProperty(out, "bbTeamCoverage", { value: _teamCoverage, enumerable: false, configurable: true });
     } catch (_flag) {}
-    if (!out.length && (failedSeasons.length === selectedIds.length || _coverageLimited)) throw new Error("All Sportradar season feeds failed for " + String(league || "") + " (" + failedSeasons.join(", ") + "); no partial sample to fall back on.");
+    if (!out.length && (failedSeasons.length === selectedIds.length || _coverageLimited)) throw new Error("Sportradar season history is incomplete for " + String(league || "") + " (" + failedSeasons.join(", ") + "); no complete target-team sample is available.");
   }
   return out;
 }
@@ -7623,21 +7694,22 @@ async function srLoadGamesForStats(league, nameA, nameB) {
   let season = [];
   const _preferredSeasonId = fx && fx.dataset && (fx.dataset.seasonId || fx.dataset.seasonid) || "";
   if (!idA || !idB) {
-    season = await srSeasonMatches(league, _preferredSeasonId, { minValidRows: 10, maxSeasons: 4 });
+    season = await srSeasonMatches(league, _preferredSeasonId, { minValidRows: 10, maxSeasons: 4, targetTeamNames: [nameA, nameB] });
     season.forEach(put);
     if (!idA) idA = srResolveTeam(nameA, season);
     if (!idB) idB = srResolveTeam(nameB, season);
   }
   const jobs = [];
-  if (idA) jobs.push(srGet("stats_team_lastx/" + idA + "/5").then((d) => add(d && d.matches)).catch((e) => srDiagNote("last games A", e)));
-  if (idB) jobs.push(srGet("stats_team_lastx/" + idB + "/5").then((d) => add(d && d.matches)).catch((e) => srDiagNote("last games B", e)));
-  if (idA && idB) jobs.push(srGet("stats_team_versus/" + idA + "/" + idB).then((d) => add(d && d.matches)).catch((e) => srDiagNote("head-to-head", e)));
+  const providerFailures = [];
+  if (idA) jobs.push(srGet("stats_team_lastx/" + idA + "/5").then((d) => add(d && d.matches)).catch((e) => { providerFailures.push("last games A"); srDiagNote("last games A", e); }));
+  if (idB) jobs.push(srGet("stats_team_lastx/" + idB + "/5").then((d) => add(d && d.matches)).catch((e) => { providerFailures.push("last games B"); srDiagNote("last games B", e); }));
+  if (idA && idB) jobs.push(srGet("stats_team_versus/" + idA + "/" + idB).then((d) => add(d && d.matches)).catch((e) => { providerFailures.push("head-to-head"); srDiagNote("head-to-head", e); }));
   if (!season.length) {
-    jobs.push(srSeasonMatches(league, _preferredSeasonId, { minValidRows: 10, maxSeasons: 4, teamIds: [idA, idB].filter(Boolean) }).then(function (rows) {
+    jobs.push(srSeasonMatches(league, _preferredSeasonId, { minValidRows: 10, maxSeasons: 4, targetTeamNames: [nameA, nameB] }).then(function (rows) {
       season = rows || [];
       season.forEach(put);
       try { bbQxIngestRows(season.filter(_sameComp), league, "sportradar-season"); } catch (_ingestSeason) {}
-    }).catch(function (e) { srDiagNote("season identity enrichment", e); }));
+    }).catch(function (e) { providerFailures.push("season identity enrichment"); srDiagNote("season identity enrichment", e); }));
   }
   await Promise.all(jobs);
   let games = Array.from(byId.values());
@@ -7668,7 +7740,11 @@ async function srLoadGamesForStats(league, nameA, nameB) {
   });
   window.__bbCrossLeague = (_xl.A.dropped + _xl.B.dropped) > 0 ? Object.assign(_xl, { target: _tgtKey }) : null;
   try { if (_h2hExtra.length) { await srEnrichQuarters(_h2hExtra, idA, idB, league); } } catch (_xe) {}
-  window.__bbSrH2HExtra = { A: String(idA || ""), B: String(idB || ""), games: _h2hExtra };
+  window.__bbSrH2HExtra = { A: String(idA || ""), B: String(idB || ""), games: _h2hExtra,
+    incomplete: !!(season && season.bbIncomplete) || providerFailures.length > 0 || !idA || !idB,
+    failedSeasons: season && season.bbFailedSeasons ? season.bbFailedSeasons.slice() : [],
+    failedRequests: providerFailures.slice(),
+    teamCoverage: season && season.bbTeamCoverage ? Object.assign({}, season.bbTeamCoverage) : {} };
   const countFor = (id) => games.filter((g) => {
     if (!g || !g.isEnded) return false;
     const isTarget = String(g.home && g.home.code) === String(id) || String(g.away && g.away.code) === String(id);
@@ -7680,7 +7756,7 @@ async function srLoadGamesForStats(league, nameA, nameB) {
   if (idB && countFor(idB) < 5) needMore.push(["B", idB]);
   let _deepAdded = 0;
   if (needMore.length) {
-    const deeper = await Promise.all(needMore.map(([side, id]) => srGet("stats_team_lastx/" + id + "/5").then((d) => ({ side, id, matches: (d && d.matches) || [] })).catch((e) => { srDiagNote("deep history " + side, e); return { side, id, matches: [] }; })));
+    const deeper = await Promise.all(needMore.map(([side, id]) => srGet("stats_team_lastx/" + id + "/5").then((d) => ({ side, id, matches: (d && d.matches) || [] })).catch((e) => { providerFailures.push("deep history " + side); srDiagNote("deep history " + side, e); return { side, id, matches: [] }; })));
     deeper.forEach(({ matches }) => {
       (matches || []).forEach((m) => {
         const g = srNormalizeMatch(m, league);
@@ -7694,12 +7770,30 @@ async function srLoadGamesForStats(league, nameA, nameB) {
   if (idA || idB) {
     games.forEach((g) => { if (fx && fx.dataset) { if (g.home.code === String(idA) || g.away.code === String(idA)) {} } });
   }
+  // Refresh the shared completeness record after every request, including deep-history fallbacks.
+  try {
+    const coverage = window.__bbSrH2HExtra;
+    if (coverage && String(coverage.A) === String(idA || "") && String(coverage.B) === String(idB || "")) {
+      coverage.incomplete = !!coverage.incomplete || providerFailures.length > 0 || !idA || !idB;
+      coverage.failedRequests = providerFailures.slice();
+    }
+  } catch (_coverageUpdate) {}
   window.__srResolvedIds = { A: idA || null, B: idB || null };
   return games;
 }
 function srBuildH2H(teamACode, teamBCode, allGames, league) {
   const tA = String(teamACode || ""), tB = String(teamBCode || "");
-  if (!tA || !tB) return [];
+  if (!tA || !tB) {
+    const empty = [];
+    try {
+      const coverage = window.__bbSrH2HExtra;
+      Object.defineProperty(empty, "bbIncomplete", { value: true, enumerable: false, configurable: true });
+      Object.defineProperty(empty, "bbFailedSeasons", { value: (coverage && coverage.failedSeasons || []).slice(), enumerable: false, configurable: true });
+      Object.defineProperty(empty, "bbFailedRequests", { value: (coverage && coverage.failedRequests || []).concat(["team identity unresolved"]), enumerable: false, configurable: true });
+      Object.defineProperty(empty, "bbTeamCoverage", { value: Object.assign({}, coverage && coverage.teamCoverage || {}), enumerable: false, configurable: true });
+    } catch (_emptyMeta) {}
+    return empty;
+  }
   let _pool = (allGames || []).slice();
   try {
     const _ex = window.__bbSrH2HExtra;
@@ -7737,7 +7831,17 @@ function srBuildH2H(teamACode, teamBCode, allGames, league) {
     .filter((g) => g.regulationScoreVerified === true && Number.isFinite(g.scoreA) && Number.isFinite(g.scoreB) && g.scoreA > 0 && g.scoreB > 0)
     .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
   _diag.kept = _res.length;
-  return bbH2HAttachSelectedIds(_res, _srSelectedIds);
+  const result = bbH2HAttachSelectedIds(_res, _srSelectedIds);
+  try {
+    const coverage = window.__bbSrH2HExtra;
+    if (coverage && String(coverage.A) === tA && String(coverage.B) === tB && coverage.incomplete) {
+      Object.defineProperty(result, "bbIncomplete", { value: true, enumerable: false, configurable: true });
+      Object.defineProperty(result, "bbFailedSeasons", { value: (coverage.failedSeasons || []).slice(), enumerable: false, configurable: true });
+      Object.defineProperty(result, "bbFailedRequests", { value: (coverage.failedRequests || []).slice(), enumerable: false, configurable: true });
+      Object.defineProperty(result, "bbTeamCoverage", { value: Object.assign({}, coverage.teamCoverage || {}), enumerable: false, configurable: true });
+    }
+  } catch (_coverageFlag) {}
+  return result;
 }
 async function loadFixturesSportradar(league, offset, myToken, absoluteDateKey) {
   const sel = document.getElementById("fixtureSelect");
