@@ -59,10 +59,10 @@ O
   try { ls = window.localStorage; ls.length; } catch (_e) { ls = null; }
   var origSet = null, origGet = null, origRem = null, origClear = null;
   var st = { hydrated: false, idbOk: false, persisted: null, bigGames: 0, bigQuarterGames: 0, lsKeysMirrored: 0, ledgerMirror: 0, restored: [], ledgerRecovered: 0, lastBackup: 0, lastFlushAt: 0, error: "" };
-  var dirty = {}, early = {}, overflow = {}, dirtyTimer = null;
+  var dirty = {}, early = {}, overflow = {}, dirtyTimer = null, dirtyRetries = 0;
   var bigMem = {}, bigPending = {}, bigIdbTimer = null, bigLsTimer = null, bigCountT = {};
   function qxInv(k) { try { if ((k === "BB_TEAM_RESULTS_V1" || k === "BB_QX_STORE_V1") && typeof bbQxIndexInvalidate === "function") bbQxIndexInvalidate(); } catch (_qxInv) {} }
-  var ledgerQ = {}, ledgerTimer = null, metaQ = null;
+  var ledgerQ = {}, ledgerTimer = null, metaQ = null, ledgerRetries = 0;
   var dbP = null, hydrateP = null, hasOwn = Object.prototype.hasOwnProperty;
   function skipKey(k) { if (SKIP_EXACT[k]) return true; for (var i = 0; i < SKIP_PREFIX.length; i++) if (k.indexOf(SKIP_PREFIX[i]) === 0) return true; return false; }
   function lsGet(k) { try { return origGet ? origGet.call(ls, k) : (ls ? ls.getItem(k) : null); } catch (_e) { return null; } }
@@ -124,7 +124,14 @@ O
     return tx(["ls"], "readwrite", function (t) {
       var s = t.objectStore("ls");
       keys.forEach(function (k) { var v = currentVal(k); if (v == null) s.delete(k); else s.put({ v: String(v), t: now() }, k); });
-    }).then(function (ok) { if (ok) st.lastFlushAt = now(); else keys.forEach(function (k) { dirty[k] = 1; }); return !!ok; });
+    }).then(function (ok) {
+      if (ok) { st.lastFlushAt = now(); dirtyRetries = 0; }
+      else {
+        keys.forEach(function (k) { dirty[k] = 1; });
+        if (!dirtyTimer) dirtyTimer = setTimeout(function () { dirtyTimer = null; flushDirty(); }, Math.min(30000, 1500 * ++dirtyRetries) + Math.floor(Math.random() * 250));
+      }
+      return !!ok;
+    });
   }
   if (ls && typeof Storage !== "undefined" && Storage.prototype) {
     origSet = Storage.prototype.setItem; origGet = Storage.prototype.getItem; origRem = Storage.prototype.removeItem; origClear = Storage.prototype.clear;
@@ -140,13 +147,15 @@ O
     };
     Storage.prototype.removeItem = function (k) {
       if (this !== ls) return origRem.apply(this, arguments);
-      var key = String(k); delete overflow[key];
-      var r = origRem.apply(this, arguments); qxInv(key); note(key); return r;
+      var key = String(k);
+      var r = origRem.apply(this, arguments);
+      delete overflow[key]; qxInv(key); note(key); return r;
     };
     Storage.prototype.clear = function () {
       if (this !== ls) return origClear.apply(this, arguments);
       var keys = []; try { for (var i = 0; i < ls.length; i++) keys.push(ls.key(i)); } catch (_e) {}
-      overflow = {}; var r = origClear.apply(this, arguments); qxInv("BB_TEAM_RESULTS_V1"); qxInv("BB_QX_STORE_V1");
+      var r = origClear.apply(this, arguments);
+      overflow = {}; qxInv("BB_TEAM_RESULTS_V1"); qxInv("BB_QX_STORE_V1");
       keys.forEach(function (k) { if (k) note(k); }); return r;
     };
   }
@@ -301,7 +310,14 @@ O
     return tx(["ledger", "meta"], "readwrite", function (t) {
       var s = t.objectStore("ledger"); ids.forEach(function (id) { s.put(q[id]); });
       if (m) t.objectStore("meta").put(m, "ledgerMeta");
-    }).then(function (ok) { if (!ok) { ids.forEach(function (id) { if (!ledgerQ[id]) ledgerQ[id] = q[id]; }); if (m && !metaQ) metaQ = m; } else st.lastFlushAt = now(); return !!ok; });
+    }).then(function (ok) {
+      if (!ok) {
+        ids.forEach(function (id) { if (!ledgerQ[id]) ledgerQ[id] = q[id]; });
+        if (m && !metaQ) metaQ = m;
+        if (!ledgerTimer) ledgerTimer = setTimeout(flushLedger, Math.min(30000, 1500 * ++ledgerRetries) + Math.floor(Math.random() * 250));
+      } else { st.lastFlushAt = now(); ledgerRetries = 0; }
+      return !!ok;
+    });
   }
   function deleteBatches(ids) {
     ids = (ids || []).filter(Boolean);
@@ -334,6 +350,31 @@ O
           if (added && wasEmpty && out.meta) { try { api.mergeMeta(out.meta); } catch (_e) {} }
           st.ledgerRecovered = added;
           if (added) { try { api.finish(added); } catch (_e) {} }
+        });
+      }
+      if (mirrorN === local.length && mirrorN > 0) {
+        return tx(["ledger"], "readonly", function (t) {
+          var out = [], c = t.objectStore("ledger").openCursor();
+          c.onsuccess = function () { var cur = c.result; if (cur) { out.push(cur.value); cur.continue(); } };
+          return out;
+        }).then(function (rows) {
+          if (!rows) return;
+          var mirrorIds = new Set(rows.filter(function (b) { return b && b.id; }).map(function (b) { return b.id; }));
+          var localIds = new Set(local.map(function (b) { return b && b.id; }).filter(Boolean));
+          var recovered = 0;
+          rows.forEach(function (b) { if (b && b.id && !localIds.has(b.id)) { localIds.add(b.id); api.add(b); recovered++; } });
+          if (recovered) {
+            st.ledgerRecovered = (st.ledgerRecovered || 0) + recovered;
+            try { api.finish(recovered); } catch (_e) {}
+          }
+          var missing = local.filter(function (b) { return b && b.id && !mirrorIds.has(b.id); });
+          var j = 0, chunk = 150;
+          var step = function () {
+            if (j >= missing.length) return Promise.resolve();
+            var part = missing.slice(j, j + chunk); j += chunk;
+            return tx(["ledger"], "readwrite", function (t) { var s2 = t.objectStore("ledger"); part.forEach(function (b) { s2.put(b); }); }).then(step);
+          };
+          return step().then(function () { st.ledgerMirror = localIds.size; });
         });
       }
       if (local.length > mirrorN) {
