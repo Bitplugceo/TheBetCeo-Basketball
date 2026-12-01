@@ -38198,7 +38198,7 @@ function bbResolveMarketLineForDisplay(pick, finalLines) {
   }
   return null;
 }
-function bbHomeVenueSplitText(side, periodKey, opponentTeamId) {
+function bbHomeVenueSplitText(side, periodKey, opponentTeamId, venueRole) {
   try {
     const root = typeof AppState !== "undefined" && AppState.context ? AppState.context.data : null;
     const ctx = root && root[side] && root[side].overall ? root[side].overall : null;
@@ -38219,6 +38219,8 @@ function bbHomeVenueSplitText(side, periodKey, opponentTeamId) {
     };
     const fmt = (v) => (bbStrictFinite(v) ? Number(v).toFixed(1) : "\u2014");
     const home = split(true), away = split(false);
+    if (venueRole === "home") return home ? fmt(home.s) + "/" + fmt(home.a) + " (" + home.n + "g)" : null;
+    if (venueRole === "away") return away ? fmt(away.s) + "/" + fmt(away.a) + " (" + away.n + "g)" : null;
     const parts = [];
     if (home) parts.push("HOME " + fmt(home.s) + "/" + fmt(home.a) + " (" + home.n + "g)");
     if (away) parts.push("AWAY " + fmt(away.s) + "/" + fmt(away.a) + " (" + away.n + "g)");
@@ -38251,14 +38253,15 @@ function bbRefreshHomeVenueReadouts() {
       let text = null;
       if (p[2] === "h2h") {
         const lines = ["A", "B"].map((s) => {
-          const t = bbHomeVenueSplitText(s, p[1], teamId(s === "A" ? "B" : "A"));
-          return t ? "Team " + s + " H2H: " + t : null;
+          const t = bbHomeVenueSplitText(s, p[1], teamId(s === "A" ? "B" : "A"), s === "A" ? "home" : "away");
+          return t ? "Team " + s + " H2H (" + (s === "A" ? "HOME" : "AWAY") + "): " + t : null;
         }).filter(Boolean);
         text = lines.length ? lines.join("  |  ") : null;
       } else {
         const lbl = periodLabels[p[1]] || "";
-        const t = bbHomeVenueSplitText(p[0].charAt(0) === "a" ? "A" : "B", p[1]);
-        text = t ? lbl + " \u2014 HOME: " + t : null;
+        const isA = p[0].charAt(0) === "a";
+        const t = bbHomeVenueSplitText(isA ? "A" : "B", p[1], null, isA ? "home" : "away");
+        text = t ? lbl + " \u2014 " + (isA ? "HOME" : "AWAY") + ": " + t : null;
       }
       if (!text) { if (div) { try { div.remove(); } catch (_eRm) { if (div.parentNode) div.parentNode.removeChild(div); } } return; }
       if (!div) {
