@@ -53407,9 +53407,10 @@ function bbQxFillQuarterInputs() {
   function ago(ms) { if (!ms) return "never"; var s = Math.max(0, Math.round((Date.now() - ms) / 1000)); if (s < 60) return s + "s ago"; if (s < 3600) return Math.round(s / 60) + " min ago"; if (s < 86400) return Math.round(s / 3600) + " h ago"; return Math.round(s / 86400) + " d ago"; }
   var SKEY = "BB_EL_SETTINGS_V1";
   var DEF = { bankroll: 1000, unit: 10, kelly: 0.25, maxPct: 2, dayCapPct: 10, defaultOdds: 1.9, notify: { alerts: true, settled: true, pause: true } };
+  function oddsOk(v) { var n = num(v); return n != null && n > 1.01 && n < 15; }
   function loadS() {
     var o = {}; try { o = JSON.parse(localStorage.getItem(SKEY) || "{}") || {}; } catch (e) { o = {}; }
-    var s = {}; Object.keys(DEF).forEach(function (k) { s[k] = k === "notify" ? Object.assign({}, DEF.notify, o.notify || {}) : (num(o[k]) != null ? Number(o[k]) : DEF[k]); });
+    var s = {}; Object.keys(DEF).forEach(function (k) { s[k] = k === "notify" ? Object.assign({}, DEF.notify, o.notify || {}) : (k === "defaultOdds" ? (oddsOk(o[k]) ? Number(o[k]) : DEF[k]) : (num(o[k]) != null ? Number(o[k]) : DEF[k])); });
     return s;
   }
   function saveS(s) { try { localStorage.setItem(SKEY, JSON.stringify(s)); } catch (e) {} }
@@ -53632,7 +53633,9 @@ function bbQxFillQuarterInputs() {
     return { p: pm != null ? Math.min(pm, pg) : pg, pg: pg, pm: pm, odds: odds, oddsSrc: src, grade: g };
   }
   function kellyStake(e, s) {
-    var b = e.odds - 1, f = (b * e.p - (1 - e.p)) / b;
+    var b = e.odds - 1;
+    if (!(b > 0) || num(e.p) == null) return { f: 0, stake: 0, capped: false };
+    var f = (b * e.p - (1 - e.p)) / b;
     var raw = Math.max(0, f) * s.kelly * s.bankroll, cap = s.maxPct / 100 * s.bankroll;
     return { f: f, stake: Math.min(raw, cap), capped: raw > cap };
   }
@@ -53679,7 +53682,7 @@ function bbQxFillQuarterInputs() {
     b.onclick = function () {
       var s = loadS(), g = function (id) { var el = body.querySelector("#" + id); return el ? num(el.value) : null; };
       var v = { bankroll: g("stBank"), unit: g("stUnit"), kelly: g("stKelly"), maxPct: g("stMax"), dayCapPct: g("stDay"), defaultOdds: g("stOdds") };
-      Object.keys(v).forEach(function (k) { if (v[k] != null && v[k] > 0) s[k] = v[k]; });
+      Object.keys(v).forEach(function (k) { if (k === "defaultOdds" ? oddsOk(v[k]) : (v[k] != null && v[k] > 0)) s[k] = v[k]; });
       s.kelly = Math.min(1, s.kelly); saveS(s); b.textContent = "Saved ✓"; setTimeout(EL.refresh, 600);
     };
   }

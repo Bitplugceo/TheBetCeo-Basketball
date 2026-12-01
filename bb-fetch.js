@@ -605,7 +605,19 @@ async function bbTk3FetchChunks(ids, manifest) {
   return got;
 }
 
+var bbTk3Serial = Promise.resolve();
+function bbTk3Serialize(task) {
+  const run = bbTk3Serial.catch(() => {}).then(task);
+  bbTk3Serial = run.then(() => {}, () => {});
+  return run;
+}
 async function bbTk3FetchServerState(localState) {
+  return bbTk3Serialize(async () => {
+    try { return await bbTk3FetchServerStateInner(localState); }
+    catch (e) { try { g_bbTk3Cache = await bbTk3CacheRead(); } catch (_re) {} throw e; }
+  });
+}
+async function bbTk3FetchServerStateInner(localState) {
   const manifest = await bbTk3GetManifest();
   if (!manifest) return null;
   const user = getTrackerUserKey();
@@ -650,6 +662,9 @@ async function bbTk3FetchServerState(localState) {
 }
 
 async function bbTk3PushDelta(state, isExit) {
+  return bbTk3Serialize(() => bbTk3PushDeltaInner(state, isExit));
+}
+async function bbTk3PushDeltaInner(state, isExit) {
   if (g_bbTk3Mode !== "v3" || !g_bbTk3Cache || !g_bbTk3Manifest) return null;
   const cache = g_bbTk3Cache;
   const idx = bbTk3ServerIndex();
@@ -745,6 +760,7 @@ async function bbTk3PushDelta(state, isExit) {
       cache.manifestRev = data.manifest.rev;
       if (body.lineMemory) { cache.lm = { ...(cache.lm || {}), ...body.lineMemory }; cache.lmRev = data.manifest.lmRev || cache.lmRev; }
     }
+    await bbTk3CacheWrite(cache);
   }
   const m = g_bbTk3Manifest;
   const ids = [...refetch].filter((id) => m.chunks[id]);
@@ -6603,6 +6619,7 @@ async function fetchKblCore(league, teamAName, teamBName) {
     const enrichedSlice = await enrichKblGamesWithDetails(teamGames, teamGames.length);
     const enrichById = new Map(enrichedSlice.map((g) => [String(g.id), g]));
     const allGames = (allGames0 || []).map((g) => enrichById.get(String(g.id)) || g);
+    if (!_stillValid(teamAId, teamBId)) return;
     const selectedFixture = getSelectedFixtureOption();
     const aStats = buildKblTeamStats(teamAId, allGames);
     const bStats = buildKblTeamStats(teamBId, allGames);
@@ -6830,6 +6847,7 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
     const enrichedSlice = teamGames;  
     const enrichById = new Map(enrichedSlice.map((g) => [String(g.id), g]));
     const allGames = (allGames0 || []).map((g) => enrichById.get(String(g.id)) || g);
+    if (!_stillValid(teamAId, teamBId)) return;
     const selectedFixture = getSelectedFixtureOption();
     const aStats = buildKblTeamStats(teamAId, allGames);
     const bStats = buildKblTeamStats(teamBId, allGames);
@@ -8696,6 +8714,7 @@ async function fetchESPNCore(league, teamAName, teamBName) {
     const [aStats, bStats] = await Promise.all([
       fetchScheduleCore(espnBase, teamAId, league, true),
       fetchScheduleCore(espnBase, teamBId, league, true)]);
+    if (!_espnFetchStillValid(teamAId, teamBId)) return;
     if (aStats?.scored?.length)
       updateLeagueVolCache(league, aStats.scored, aStats.eventIds || null, teamAId);
     if (bStats?.scored?.length)
