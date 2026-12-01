@@ -12718,6 +12718,33 @@ const TUNABLE_PARAM_REGISTRY = {
     appliesTo: ["ft", "h1"],
     description: "Optional extra injury-impact scale. Default 1.0 is a no-op. Audit #7.",
     lastVerifiedAt: null},
+  homeCourtPoints: {
+    value: 2.0,
+    min: 0.0,
+    max: 4.0,
+    type: "scalar",
+    scope: "global",
+    appliesTo: ["ft", "h1", "team_a", "team_b"],
+    description: "Base home-court points applied to the projected full-game margin, split evenly between the teams (+points/2 home side, -points/2 away side). Venue role is resolved automatically from the fixture; 0 disables.",
+    lastVerifiedAt: null},
+  homeCourtFormWeight: {
+    value: 0.3,
+    min: 0.0,
+    max: 0.6,
+    type: "scalar",
+    scope: "global",
+    appliesTo: ["ft", "h1"],
+    description: "Weight applied to the venue-specific recent-form differential (venue-restricted scoring average vs overall scoring average from the canonical five-game history) on top of the base home-court points. Shrinkage grows with venue sample size. 0 disables the form modulation.",
+    lastVerifiedAt: null},
+  homeCourtFormMaxPoints: {
+    value: 1.0,
+    min: 0.0,
+    max: 2.0,
+    type: "scalar",
+    scope: "global",
+    appliesTo: ["ft", "h1"],
+    description: "Hard cap in points on the venue-form modulation component per team; the combined home-court shift can never exceed base/2 + this cap in magnitude.",
+    lastVerifiedAt: null},
   teamVolScale: {
     value: 0.7071067811865476,
     min: 0.7071067811865476,
@@ -35958,6 +35985,35 @@ function bbBuildRawScore50Benchmark(teamAOffensePoints, teamBOpponentAllowedPoin
     weights:{offense:0.5,opponentAllowed:0.5},
     method:"strict_50_50_raw_points_offense_and_opponent_allowed"};
 }
+function bbHomeCourtSideAdjustment(side, ctxRoot, league, marketKey, scale = 1) {
+  const _neutral = { shift: 0, role: "", base: 0, formAdj: 0, applied: false, source: "inactive" };
+  const _sc = bbStrictFinite(scale) && Number(scale) > 0 ? Number(scale) : 1;
+  const role = typeof getFixtureSideRole === "function" ? getFixtureSideRole(side) : "";
+  if (role !== "home" && role !== "away") return { ..._neutral, source: "venue_role_unknown" };
+  const basePts = getTunableParam("homeCourtPoints", league, marketKey);
+  if (!bbStrictFinite(basePts) || Number(basePts) <= 0) return { ..._neutral, role, source: "disabled" };
+  const baseShift = (role === "home" ? 1 : -1) * (Number(basePts) / 2) * _sc;
+  let formAdj = 0;
+  let formSource = "no_venue_sample";
+  const w = getTunableParam("homeCourtFormWeight", league, marketKey);
+  const cap = getTunableParam("homeCourtFormMaxPoints", league, marketKey);
+  if (bbStrictFinite(w) && Number(w) > 0 && bbStrictFinite(cap) && Number(cap) > 0) {
+    const ctx = (ctxRoot && ctxRoot[side]) || {};
+    const pack = ctx.overall || {};
+    const rows = Array.isArray(pack.overallGameRows5) ? pack.overallGameRows5 : [];
+    const venueRows = rows.filter(r => r && (role === "home" ? r.isHome === true : r.isHome === false));
+    const venueVals = venueRows.map(r => Number(r && r.myFT)).filter(bbStrictFinite);
+    const overallVals = rows.map(r => Number(r && r.myFT)).filter(bbStrictFinite);
+    if (venueVals.length >= 2 && overallVals.length >= 3) {
+      const venueAvg = venueVals.reduce((a, v) => a + v, 0) / venueVals.length;
+      const overallAvg = overallVals.reduce((a, v) => a + v, 0) / overallVals.length;
+      const shrink = venueVals.length / (venueVals.length + 3);
+      formAdj = clampNumber((venueAvg - overallAvg) * Number(w) * shrink * _sc, -Number(cap), Number(cap));
+      formSource = "canonical_venue_split";
+    }
+  }
+  return { shift: baseShift + formAdj, role, base: baseShift, formAdj, applied: true, source: formSource };
+}
 function computeFTProjection({
   league,
   parsed,
@@ -36032,6 +36088,10 @@ const _ctxRoot =
   const _legacyOmegaFallback = { a:aS_points, b:bS_points, offenseWeights:{a:_twEffA,b:_twEffB}, method:"legacy_omega_weighted_points_diagnostic" };
   aS = _scoreBenchmark50_50.a;
   bS = _scoreBenchmark50_50.b;
+  const _hcaA = bbHomeCourtSideAdjustment("A", _ctxRoot, league, "ft", 1);
+  const _hcaB = bbHomeCourtSideAdjustment("B", _ctxRoot, league, "ft", 1);
+  if (bbStrictFinite(aS)) aS += _hcaA.shift;
+  if (bbStrictFinite(bS)) bS += _hcaB.shift;
   const _advancedEligibilityFT = getAdvancedStatsEligibility(league, _ctxRoot.A, _ctxRoot.B, "ft", _ctxRoot);
   let _advancedProjectionFT = { eligible:false, reason:_advancedEligibilityFT.reason || "advanced data unavailable" };
   let _advancedStatsUsedFT = false;
@@ -36195,6 +36255,7 @@ const _ctxRoot =
     projAFT,
     projBFT,
     ftProj,
+    homeCourtAdjustment: { A: _hcaA, B: _hcaB },
     preAdjustmentProjAFT: _preAdjFT.a,
     preAdjustmentProjBFT: _preAdjFT.b,
     preAdjustmentFtProj: _preAdjFT.total,
@@ -36357,6 +36418,10 @@ const _ctxRoot =
     bbStrictFinite(bS_pre) && bbStrictFinite(aAllowed) ? bS_pre * _tw1EffB + aAllowed * _ow1EffB : NaN;
   projA1H = projA1H_points;
   projB1H = projB1H_points;
+  const _hcaA1H = bbHomeCourtSideAdjustment("A", _ctxRoot, league, "h1", 0.5);
+  const _hcaB1H = bbHomeCourtSideAdjustment("B", _ctxRoot, league, "h1", 0.5);
+  if (bbStrictFinite(projA1H)) projA1H += _hcaA1H.shift;
+  if (bbStrictFinite(projB1H)) projB1H += _hcaB1H.shift;
   let _advancedStatsUsedH1 = false;
   let _advancedStatsH1Meta = { reason:"period-native possession observations unavailable; existing score/period model retained" };
   const _advancedEligibilityH1 = getAdvancedStatsEligibility(league, _ctxRoot.A, _ctxRoot.B, "h1", _ctxRoot);
@@ -36479,6 +36544,7 @@ const _ctxRoot =
     bbStrictFinite(h1Proj) && bbStrictFinite(lines.h1Line) && lines.h1Line > 0 ? h1Proj - lines.h1Line : NaN;
   return sanitizePredictionResult({
     h1Proj,
+    homeCourtAdjustment: { A: _hcaA1H, B: _hcaB1H },
     preAdjustmentProjA1H: _preAdjH1.a,
     preAdjustmentProjB1H: _preAdjH1.b,
     preAdjustmentH1Proj: _preAdjH1.total,
@@ -55291,8 +55357,10 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       if(!halvesOk){h1=null;oh1=null;h2=null;oh2=null;}
       if(!qValid){q=[null,null,null,null];oq=[null,null,null,null];}
       const _settledMs=[merged.settledAt,merged.resultAvailableAt,merged.completedAt].map(msOf).find(ms=>Number.isFinite(ms)&&ms>0);
+      const _isHomeVotes=records.map(r=>r&&r.isHome===true?true:r&&r.isHome===false?false:null).filter(v=>v!==null);
+      const rowIsHome=_isHomeVotes.length&&_isHomeVotes.every(v=>v===_isHomeVotes[0])?_isHomeVotes[0]:null;
       candidates.push({
-        eventId:id, id, date:date, teamId:rowTeam, opponentId:String(merged.opponentId||""),
+        eventId:id, id, date:date, teamId:rowTeam, opponentId:String(merged.opponentId||""), isHome:rowIsHome,
         competitionId:merged.competitionId||null, competitionName:merged.competitionName||"",
         completed:true, provider, regulationScore:myFT, opponentRegulationScore:oppFT,
         regulationScoreVerified:true, myFT, oppFT, h1,oh1,h2,oh2,
@@ -55318,6 +55386,8 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
     const pick=key=>rows.map(r=>r[key]);
     const halfRows=rows.filter(r=>[r.h1,r.oh1,r.h2,r.oh2].every(Number.isSafeInteger));
     const quarterRows=rows.filter(r=>[r.q1,r.q2,r.q3,r.q4,r.oppQ1,r.oppQ2,r.oppQ3,r.oppQ4].every(Number.isSafeInteger));
+    const homeRows=rows.filter(r=>r.isHome===true);
+    const awayRows=rows.filter(r=>r.isHome===false);
     const pickFrom=(arr,key)=>arr.map(r=>r[key]);
     const output=Object.assign({},stats,{
       teamId:teamId||stats.teamId||null,
@@ -55331,8 +55401,9 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       q1GameRows5:periods===4?quarterRows:[],q2GameRows5:periods===4?quarterRows:[],q3GameRows5:periods===4?quarterRows:[],q4GameRows5:periods===4?quarterRows:[],
       qScored:periods===4?[1,2,3,4].map(qn=>pickFrom(quarterRows,"q"+qn)): [[],[],[],[]],
       qAllowed:periods===4?[1,2,3,4].map(qn=>pickFrom(quarterRows,"oppQ"+qn)): [[],[],[],[]],qGames:periods===4?quarterRows.length:0,
+      homeGameRows:homeRows,awayGameRows:awayRows,
       availabilityIntegrity:{providerRows:rows.filter(function(r){return !r.availabilityEstimated;}).length,estimatedRows:rows.filter(function(r){return r.availabilityEstimated;}).length,policy:"estimated_rows_are_conservative_proxies_not_settlement_proof"},
-      inputIntegrity:{ok:rows.length===5,overallAligned:true,completeOverall:rows.length,completeH1:halfRows.length,completeH2:halfRows.length,completeQuarters:quarterRows.length,
+      inputIntegrity:{ok:rows.length===5,overallAligned:true,completeOverall:rows.length,completeH1:halfRows.length,completeH2:halfRows.length,completeQuarters:quarterRows.length,completeHome:homeRows.length,completeAway:awayRows.length,
         eventIds:pick("eventId"),overallGameRows:rows,overallGameRows5:rows,h1GameRows5:halfRows,h2GameRows5:halfRows,qGameRows5:periods===4?quarterRows:[],
         sameEventSample:true,periods,reason:rows.length===5?((periods===4?quarterRows.length:halfRows.length)===5?"all markets share the same five verified event IDs":"full-game sample verified; period series cover "+(periods===4?quarterRows.length:halfRows.length)+"/5 verified games"):"only "+rows.length+" complete same-event regulation records available"},
       canonicalSampleEventIds:pick("eventId"),lastGameDate:rows[0]&&rows[0].date||""
