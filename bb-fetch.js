@@ -7134,7 +7134,19 @@ function srMatchToEspnCompetition(m, league) {
   const ls = (side) => {
     const out = [];
     ["p1", "p2", "p3", "p4"].forEach((k) => { if (per[k] && per[k][side] != null) out.push({ value: Number(per[k][side]) }); });
-    Object.keys(per).filter((k) => /^(ot|p[5-9])/.test(k) && k !== "ft").sort().forEach((k) => { if (per[k] && per[k][side] != null) out.push({ value: Number(per[k][side]) }); });
+    const regSum = out.reduce((z, l) => z + l.value, 0);
+    const fin = _srScore(side);
+    Object.keys(per).filter((k) => /^(ot|p[5-9])/.test(k) && k !== "ft").sort().forEach((k) => {
+      const raw = _srNum(per[k][side]);
+      if (raw == null) return;
+      if (k === "ot" && Number.isInteger(fin) && regSum > 0) {
+        const gap = fin - regSum;
+        if (raw === fin && gap > 0) { out.push({ value: gap }); return; }
+        if (raw === gap && gap > 0) { out.push({ value: raw }); return; }
+        return;
+      }
+      out.push({ value: raw });
+    });
     return out;
   };
   const side = (k) => { const t = m.teams[k]; return { homeAway: k, id: String(t.uid || t._id), score: _srScore(k) != null ? String(_srScore(k)) : null,
@@ -7248,6 +7260,11 @@ function srIsCompletedMatchPayload(m) {
     const per = m.periods || {};
     const h = Number(res.home), a = Number(res.away);
     if (!(Number.isFinite(h) && Number.isFinite(a) && h > 0 && a > 0 && Number.isInteger(h) && Number.isInteger(a))) return false;
+    const _winner = res.winner;
+    if (_winner === "home" || _winner === "away" || _winner === 1 || _winner === 2) {
+      if (m.timeinfo && m.timeinfo.running === true) return false;
+      return true;
+    }
     const sumSide = (side) => {
       let s = 0, n = 0;
       for (let i = 1; i <= 8; i++) {
@@ -7304,12 +7321,22 @@ function srNormalizeMatch(m, league, requestedSeasonId) {
       const fin = Number(side === "home" ? homeScore : awayScore);
       if (!Number.isSafeInteger(fin) || vals.reduce((a, b) => a + b, 0) !== fin) return null;
       extra.forEach((x, i) => { o["ot" + (i + 1)] = x; });
+    } else {
+      const otRaw = per.ot && per.ot[side];
+      if (otRaw != null && String(otRaw).trim() !== "") {
+        const fin = Number(side === "home" ? homeScore : awayScore);
+        if (Number.isSafeInteger(fin)) {
+          const gap = fin - vals.reduce((a, b) => a + b, 0);
+          if (Number.isInteger(gap) && gap > 0 && (Number(otRaw) === fin || Number(otRaw) === gap)) o.ot1 = gap;
+        }
+      }
     }
     return o;
   };
   const _homePeriods = q("home");
   const _awayPeriods = q("away");
   const _statusOvertime = /\b(after extra time|after overtime|after ot|aet|aot)\b/.test(srMatchStatusText(payload));
+  const _resultOvertime = String(res.period || "") === "ot";
   const _periodOvertime = !!([_homePeriods, _awayPeriods].some((x) => x && Object.keys(x).some((k) => /^ot\d+$/.test(k))));
   const played = srIsCompletedMatchPayload(payload) && bbStrictFinite(homeScore) && bbStrictFinite(awayScore) &&
     Number.isInteger(Number(homeScore)) && Number.isInteger(Number(awayScore)) && Number(homeScore) > 0 && Number(awayScore) > 0;
@@ -7320,7 +7347,7 @@ function srNormalizeMatch(m, league, requestedSeasonId) {
     id: String(id), srMatchId: String(id), utid: eventUtid, seasonId: seasonId,
     date: Number.isFinite(uts) ? new Date(uts * 1000).toISOString() : (m.date || m.startTime || m.start_time || ""),
     status: played ? "result" : "not-completed", isStarted: played ? 1 : 0, isEnded: played ? 1 : 0,
-    overtime: _statusOvertime || _periodOvertime,
+    overtime: _statusOvertime || _resultOvertime || _periodOvertime,
     home: { code: String(m.teams.home.uid || m.teams.home._id || m.teams.home.id || ""), name: m.teams.home.mediumname || m.teams.home.name || "Home", shortName: m.teams.home.name || "", score: played ? Number(homeScore) : null, quarters: _homePeriods, regPeriods: _regP === 2 ? 2 : undefined },
     away: { code: String(m.teams.away.uid || m.teams.away._id || m.teams.away.id || ""), name: m.teams.away.mediumname || m.teams.away.name || "Away", shortName: m.teams.away.name || "", score: played ? Number(awayScore) : null, quarters: _awayPeriods, regPeriods: _regP === 2 ? 2 : undefined }};
 }
@@ -7434,6 +7461,11 @@ function srQuartersFromPeriods(per) {
     else { hot.push(Number(p.home)); aot.push(Number(p.away)); }
   }
   if (h.length !== 4 || a.length !== 4 || hot.length !== aot.length) return null;
+  var regH = h.reduce(function (x, y) { return x + y; }, 0), regA = a.reduce(function (x, y) { return x + y; }, 0);
+  if (per.ot && bbStrictFinite(per.ot.home) && bbStrictFinite(per.ot.away)) {
+    var oH = Number(per.ot.home), oA = Number(per.ot.away);
+    if (hot.length === 0 && oH > regH && oA > regA) { hot.push(oH - regH); aot.push(oA - regA); }
+  }
   return { h: h, a: a, hot: hot, aot: aot };
 }
 function srSetQuarterDetail(side, regulation, overtime) {
