@@ -21736,14 +21736,15 @@ async function triggerTrackerMilitaryRaid() {
     liveGamesSynced: 0,
     desyncsRepaired: [],
     errors: []};
-  const runStage = async (label, fn, timeoutMs) => {
-    try {
-      await withRaidTimeout(fn(), timeoutMs || MILITARY_RAID_STAGE_TIMEOUT_MS, label);
-    } catch (err) {
+  const stageTasks = {};
+  const runStage = (label, fn, timeoutMs) => {
+    const task = Promise.resolve().then(fn);
+    stageTasks[label] = task;
+    return withRaidTimeout(task, timeoutMs || MILITARY_RAID_STAGE_TIMEOUT_MS, label).catch((err) => {
       const errMsg = err?.message || String(err);
       report.errors.push({ stage: label, error: errMsg });
       raidLog("stage_failed", { stage: label, error: errMsg });
-    }
+    });
   };
   await runStage("reconcile buckets", () => {
     const reconciled = reconcileTrackerBucketConflicts(
@@ -21772,6 +21773,13 @@ async function triggerTrackerMilitaryRaid() {
       report.liveGamesSynced = g_liveGameStatus ? g_liveGameStatus.size : 0;
     })]);
   } finally {
+    const _rdInflight = [stageTasks["purge zombie storage"], stageTasks["force-settle + live sync"]].filter(Boolean);
+    if (_rdInflight.length) {
+      await Promise.race([
+        Promise.allSettled(_rdInflight),
+        new Promise((r) => setTimeout(r, MILITARY_RAID_STAGE_TIMEOUT_MS))
+      ]);
+    }
     _rdHeld = g_bbRdSaveHold;
     g_bbRdSaveHold = null;
   }
@@ -37516,6 +37524,11 @@ function bbClearSecondHalfInputSeries() {
     const el = document.getElementById(id); if (el) el.value = "";
   });
 }
+function bbH2InputsHaveText() {
+  if (typeof document === "undefined") return false;
+  for (var i = 0; i < arguments.length; i++) { var el = document.getElementById(arguments[i]); if (el && String(el.value || "").trim()) return true; }
+  return false;
+}
 
 function bbNCAASecondHalfSeriesForSide(side, contextData, cutoffMs, limit = 5) {
   const root = contextData || (typeof AppState !== "undefined" ? AppState.context && AppState.context.data : null) || {};
@@ -37594,10 +37607,10 @@ function bbComputeSecondHalfProjection(league, parsed, contextData, injMultA = 1
   var regPeriods = getLeagueRegulationPeriods(league);
   if (_leagueKeyH2 === "ncaa" && regPeriods !== 2) return fail("NCAA two-period competition format is not verified");
   if (regPeriods !== 2 && regPeriods !== 4) return fail("unverified_period_format");
-  bbClearSecondHalfInputSeries();
   var manualAS = bbReadH2InputSeries("a2HScored"), manualAA = bbReadH2InputSeries("a2HAllowed");
   var manualBS = bbReadH2InputSeries("b2HScored"), manualBA = bbReadH2InputSeries("b2HAllowed");
-  var manualAValid = false, manualBValid = false;
+  var manualAValid = manualAS.length === BB_H2_DISPLAY_SAMPLE_SIZE && manualAA.length === BB_H2_DISPLAY_SAMPLE_SIZE;
+  var manualBValid = manualBS.length === BB_H2_DISPLAY_SAMPLE_SIZE && manualBA.length === BB_H2_DISPLAY_SAMPLE_SIZE;
   var ids = null, aAllRows = [], bAllRows = [], aRows = [], bRows = [];
   var derA = null, derB = null, derivedUsed = false;
   if (!(manualAValid && manualBValid)) {
@@ -37619,11 +37632,11 @@ function bbComputeSecondHalfProjection(league, parsed, contextData, injMultA = 1
   }
   if (!manualAValid && aRows.length < 5 && Array.isArray(derA) && derA.length > aRows.length) { aRows = derA; derivedUsed = true; }
   if (!manualBValid && bRows.length < 5 && Array.isArray(derB) && derB.length > bRows.length) { bRows = derB; derivedUsed = true; }
-  if (!manualAValid && aRows.length > 0) {
+  if (!manualAValid && aRows.length > 0 && !bbH2InputsHaveText("a2HScored", "a2HAllowed")) {
     bbWriteH2InputSeries("a2HScored", aRows.map(function (r) { return r.scored; }));
     bbWriteH2InputSeries("a2HAllowed", aRows.map(function (r) { return r.allowed; }));
   }
-  if (!manualBValid && bRows.length > 0) {
+  if (!manualBValid && bRows.length > 0 && !bbH2InputsHaveText("b2HScored", "b2HAllowed")) {
     bbWriteH2InputSeries("b2HScored", bRows.map(function (r) { return r.scored; }));
     bbWriteH2InputSeries("b2HAllowed", bRows.map(function (r) { return r.allowed; }));
   }
@@ -51320,6 +51333,14 @@ function bbQxFillQuarterInputs() {
     return rawLeague.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "unknown";
   }
   let FB = null;
+  let _fbRawHash = { src: null, hash: "" };
+  function bbFactRawHash(str) {
+    if (str === _fbRawHash.src) return _fbRawHash.hash;
+    let h = "";
+    try { h = String(str.length) + ":" + cyrb53(str); } catch (_e) { h = String(str.length); }
+    _fbRawHash = { src: str, hash: h };
+    return h;
+  }
   function loadFacts(force) {
     if (window.__bbAutoParlayRunning === true || (typeof window.bbBgOk === "function" && !window.bbBgOk())) {
       if (FB) return FB;
@@ -51335,7 +51356,7 @@ function bbQxFillQuarterInputs() {
       const ledgerBatches = learnerState && Array.isArray(learnerState.batches) ? learnerState.batches : [];
       const ledgerSettled = ledgerBatches.reduce((n, b) => n + (b.markets || []).filter((m) => m && m.actualValue != null && m.settledAt).length, 0);
       const ledgerLatest = ledgerBatches.reduce((n, b) => Math.max(n, Number(b.capturedAtMs) || 0, ...(b.markets || []).map((m) => Date.parse(m && m.settledAt) || 0)), 0);
-      key = raw.length + ":" + raw.slice(-40) + "|Q:" + (qStoreObj ? (Number(window.__bbQxVer) || 0) + ":" + Object.keys(qStoreObj.games || {}).length : qRaw.length + ":" + qRaw.slice(-40)) + "|L:" + ledgerBatches.length + ":" + ledgerSettled + ":" + ledgerLatest;
+      key = bbFactRawHash(raw) + ":" + raw.length + ":" + raw.slice(-40) + "|Q:" + (qStoreObj ? (Number(window.__bbQxVer) || 0) + ":" + Object.keys(qStoreObj.games || {}).length : qRaw.length + ":" + qRaw.slice(-40) + ":" + bbFactRawHash(qRaw)) + "|L:" + ledgerBatches.length + ":" + ledgerSettled + ":" + ledgerLatest;
     } catch (_e) {}
     if (FB && !force && FB.key === key) { FB.checkedAt = Date.now(); return FB; }
     if (qStoreObj) { try { qRaw = JSON.stringify(qStoreObj); } catch (_e) { qRaw = ""; } }
@@ -54673,11 +54694,15 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   function stateSignature(st) {
     var batches = st && Array.isArray(st.batches) ? st.batches : [];
     var latestCapture = 0, latestSettle = 0;
+    var content = [];
     batches.forEach(function (b) {
       latestCapture = Math.max(latestCapture, Number(b && b.capturedAtMs) || 0);
-      (Array.isArray(b && b.markets) ? b.markets : []).forEach(function (m) { latestSettle = Math.max(latestSettle, ms(m && m.settledAt) || 0); });
+      (Array.isArray(b && b.markets) ? b.markets : []).forEach(function (m) {
+        latestSettle = Math.max(latestSettle, ms(m && m.settledAt) || 0);
+        content.push([String(b && b.eventId || ""), Number(b && b.capturedAtMs) || 0, String(m && m.id || ""), String(m && m.marketKey || ""), String(m && m.actualValue != null ? m.actualValue : ""), String(m && m.settledAt || ""), String(m && m.line != null ? m.line : ""), m && m.forecastErrorFinalVerified === true ? 1 : 0, m && m.leagueAllowed === true ? 1 : 0].join("~"));
+      });
     });
-    return [batches.length, latestCapture, latestSettle, st && st.lastTrainingAt || ""].join("|");
+    return [batches.length, latestCapture, latestSettle, hashSeed(content.join("|")), st && st.lastTrainingAt || ""].join("|");
   }
   function buildIndex(version, cutoff) {
     var st = state();
@@ -54934,7 +54959,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   var userInteracted = false;
   var startupTimers = [];
   var maxLocalChars = 4200000;
-  var dirty = false, firstDirtyAt = 0, lastFp = "";
+  var dirty = false, firstDirtyAt = 0, lastFp = "", dirtySeq = 0, saveFailStreak = 0;
   function quickFingerprint() {
     var parts = [], nodes = document.querySelectorAll("input, select, textarea");
     for (var i = 0; i < nodes.length; i++) {
@@ -55163,26 +55188,29 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   }
   function liteState(state) {
     return { version: VERSION, savedAt: state.savedAt, scrollX: state.scrollX, scrollY: state.scrollY,
-      controls: state.controls, sections: state.sections, results: state.results, runtime: state.runtime || null };
+      controls: state.controls, sections: state.sections, results: null, runtime: null };
   }
-  function persistIdb(state) { idbPut(state).catch(function () {}); }
-  function saveNow() {
+  async function saveNow() {
     if (restoring) return false;
-    dirty = false; firstDirtyAt = 0;
+    var mySeq = dirtySeq;
     try { lastFp = quickFingerprint(); } catch (_fp) {}
     try {
       var state = makeState();
       var text = safeStringify(state);
       if (!text) return false;
       var compare = text.replace(/,"savedAt":\d+/, "");
-      if (compare === lastStateText) return true;
+      if (compare === lastStateText) { if (dirtySeq === mySeq) { dirty = false; firstDirtyAt = 0; } return true; }
+      var localOk = false, idbOk = false;
       try {
-        if (text.length <= maxLocalChars) localStorage.setItem(LS_KEY, text);
-        else localStorage.setItem(LS_KEY, safeStringify(liteState(state)));
+        if (text.length <= maxLocalChars) localStorage.setItem(LS_KEY, text), localOk = true;
+        else localStorage.setItem(LS_KEY, safeStringify(liteState(state))), localOk = true;
       } catch (_lsFull) {
-        try { localStorage.setItem(LS_KEY, safeStringify(liteState(state))); } catch (_lsLiteFull) {}
+        try { localStorage.setItem(LS_KEY, safeStringify(liteState(state))); localOk = true; } catch (_lsLiteFull) {}
       }
-      persistIdb(state);
+      try { idbOk = (await idbPut(state)) === true; } catch (_idbErr) { idbOk = false; }
+      if (!localOk && !idbOk) { if ((saveFailStreak = saveFailStreak + 1) <= 5) scheduleSave(); return false; }
+      saveFailStreak = 0;
+      if (dirtySeq === mySeq) { dirty = false; firstDirtyAt = 0; }
       lastStateText = compare;
       return true;
     } catch (_e) { return false; }
@@ -55199,7 +55227,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   }
   function scheduleSave() {
     if (restoring) return;
-    dirty = true; if (!firstDirtyAt) firstDirtyAt = Date.now();
+    dirty = true; dirtySeq++; if (!firstDirtyAt) firstDirtyAt = Date.now();
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(runDeferredSave, 1200);
   }
