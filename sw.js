@@ -1,6 +1,6 @@
-const CACHE_NAME = "bb-engine-v36_icon_refresh_20261201";
+const CACHE_NAME = "bb-engine-v37_jpg_icon_20261201";
 const APP_SCRIPTS = ["./bb-fetch.js"];
-const APP_SHELL = ["./manifest.json", "./apple-touch-icon.png", "./icon-192.png", "./icon-512.png", "./icon-192-maskable.png", "./icon-512-maskable.png", "./favicon-32.png"].concat(APP_SCRIPTS);
+const APP_SHELL = ["./manifest.json", "./A7358954-0D25-46A3-BF5E-EE0894AA056F.JPG"].concat(APP_SCRIPTS);
 const NAV_TIMEOUT_MS = 8000;
 const PAGE_KEY = new URL("./", self.registration ? self.registration.scope : self.location.href).href;
 
@@ -100,7 +100,7 @@ function isAppShellRequest(request) {
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return false;
     const p = url.pathname || "";
-    return p.endsWith("/manifest.json") || /\/(apple-touch-icon|icon-192|icon-512|icon-192-maskable|icon-512-maskable|favicon-32)\.png$/i.test(p);
+    return p.endsWith("/manifest.json") || /\/a7358954-0d25-46a3-bf5e-ee0894aa056f\.jpe?g$/i.test(p);
   } catch (_) {
     return false;
   }
