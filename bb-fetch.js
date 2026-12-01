@@ -2520,6 +2520,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
       teamId: String(game.teamId || ""), opponentId: String(game.opponentId || ""),
       completed: game.completed === true, provider: game.provider || "",
       paceAudit: game.paceAudit || null,
+      isHome: game.isHome === true ? true : game.isHome === false ? false : null,
       myFT: game.ms, oppFT: game.os, regulationScore: game.ms, opponentRegulationScore: game.os,
       regulationScoreVerified: game.regulationScoreVerified === true, overtime: game.overtime === true,
       h1: Number.isInteger(game.h1m) && Number.isInteger(game.h1o) && game.h1m > 0 && game.h1o > 0 ? game.h1m : null,
@@ -3846,6 +3847,7 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey, runValid) {
       const _localHalves = bbNCAAExtractHalves(g, mine, opp, true, _regPeriods === 2);
       games.push({ raw: g, mine, opp, eventId: "ncaa:" + id, date: new Date(ms).toISOString(), ms, myFT: my, oppFT: other,
         h1:_localHalves.h1m, oh1:_localHalves.h1o, h2:_localHalves.h2m, oh2:_localHalves.h2o,
+        isHome: mine && mine.homeAway === "home" ? true : mine && mine.homeAway === "away" ? false : null,
         opponentId, opponentName, competitionId: resolved.competitionId, competitionName: "NCAA " + division.toUpperCase() + " " + ctx.sport,
         seasonYear: g.__seasonYear || null, seasonType: g.seasonType != null ? g.seasonType : (g.season && (g.season.type != null ? g.season.type : g.season.name)), opponentRosterVerified });
     }
@@ -3886,6 +3888,7 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey, runValid) {
     const _ncaaRegVerified = g => bbNCAAOvertimeStatus(g.raw, null, leagueKey) === false;
     const canonical5 = selected5.map(g => { const _rv = _ncaaRegVerified(g); return ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId,
       competitionName:g.competitionName, teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api",
+      isHome:g.isHome === true ? true : g.isHome === false ? false : null,
       myFT:g.myFT, oppFT:g.oppFT, regulationScore:_rv ? g.myFT : null, opponentRegulationScore:_rv ? g.oppFT : null, regulationScoreVerified:_rv, paceAudit:g.paceAudit || null,
       h1:Number.isInteger(g.h1) && Number.isInteger(g.oh1) ? g.h1 : null, oh1:Number.isInteger(g.h1) && Number.isInteger(g.oh1) ? g.oh1 : null,
       h2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.h2 : null, oh2:Number.isInteger(g.h2) && Number.isInteger(g.oh2) ? g.oh2 : null }); });
@@ -3910,6 +3913,7 @@ function bbNCAAStartAdvancedEnrichment(stats, teamId, leagueKey, runValid) {
         myFT:g.myFT, oppFT:g.oppFT, h2:g.h2, oh2:g.oh2, h2Source:g.h2Source || "ncaa-provider-half-2" }));
     const canonical = selected.map(g => { const _rv = _ncaaRegVerified(g); return ({ eventId:g.eventId, date:g.date, competitionId:g.competitionId,
       competitionName:g.competitionName, teamId:String(teamId), opponentId:g.opponentId, completed:true, provider:"ncaa-api",
+      isHome:g.isHome === true ? true : g.isHome === false ? false : null,
       myFT:g.myFT, oppFT:g.oppFT, regulationScore:_rv ? g.myFT : null, opponentRegulationScore:_rv ? g.oppFT : null, regulationScoreVerified:_rv,
       paceAudit:g.paceAudit || null,
       h1:Number.isInteger(g.h1) && Number.isInteger(g.oh1) ? g.h1 : null, oh1:Number.isInteger(g.h1) && Number.isInteger(g.oh1) ? g.oh1 : null,
@@ -5022,6 +5026,7 @@ function buildEuroleagueTeamStats(teamCode, allGames, asOfOverride, excludeGameI
       eventId: String(g.id || ""), date: g.date || null,
       competitionId: g.competitionId || null, competitionName: g.competitionName || "", seasonId: g.seasonId || null,
       teamId: g.teamId || "", opponentId: g.opponentId || "", completed: g.completed === true, provider: g.provider || "euroleague",
+      isHome: g.isHome === true ? true : g.isHome === false ? false : null,
       feedScopeProvider: g.feedScopeProvider || "", feedCompetitionCode: g.feedCompetitionCode || "",
       feedSeasonCode: g.feedSeasonCode || "", feedScopeKey: g.feedScopeKey || "", feedScopeVerified: g.feedScopeVerified === true,
       paceAudit: g.paceAudit || null,
@@ -5060,6 +5065,7 @@ function buildEuroleagueTeamStats(teamCode, allGames, asOfOverride, excludeGameI
 eventId: String(g.id || ""), date: g.date || null, competitionId: g.competitionId || null,
     competitionName: g.competitionName || "", seasonId: g.seasonId || null,
     teamId: g.teamId || "", opponentId: g.opponentId || "", completed: g.completed === true, provider: g.provider || "",
+    isHome: g.isHome === true ? true : g.isHome === false ? false : null,
     feedScopeProvider: g.feedScopeProvider || "", feedCompetitionCode: g.feedCompetitionCode || "",
     feedSeasonCode: g.feedSeasonCode || "", feedScopeKey: g.feedScopeKey || "", feedScopeVerified: g.feedScopeVerified === true,
     myFT: Math.round(g.ms), oppFT: Math.round(g.os),
@@ -5088,6 +5094,7 @@ eventId: String(g.id || ""), date: g.date || null, competitionId: g.competitionI
     eventId:String(g.id || ""), date:g.date || null,
     competitionId:g.competitionId || null, competitionName:g.competitionName || "", seasonId:g.seasonId || null,
     teamId:g.teamId || "", opponentId:g.opponentId || "", completed:g.completed === true, provider:g.provider || "euroleague",
+    isHome:g.isHome === true ? true : g.isHome === false ? false : null,
     feedScopeProvider:g.feedScopeProvider || "", feedCompetitionCode:g.feedCompetitionCode || "",
     feedSeasonCode:g.feedSeasonCode || "", feedScopeKey:g.feedScopeKey || "", feedScopeVerified:g.feedScopeVerified === true,
     paceAudit:g.paceAudit || null,
@@ -5112,6 +5119,7 @@ eventId: String(g.id || ""), date: g.date || null, competitionId: g.competitionI
     teamId:g.teamId || "", opponentId:g.opponentId || "", completed:g.completed === true, provider:g.provider || "euroleague",
     feedScopeProvider:g.feedScopeProvider || "", feedCompetitionCode:g.feedCompetitionCode || "", feedSeasonCode:g.feedSeasonCode || "",
     feedScopeKey:g.feedScopeKey || "", feedScopeVerified:g.feedScopeVerified === true,
+    isHome:g.isHome === true ? true : g.isHome === false ? false : null,
     myFT:Math.round(g.ms), oppFT:Math.round(g.os), regulationScore:g.regulationVerified ? Math.round(g.regulationMs) : null,
     opponentRegulationScore:g.regulationVerified ? Math.round(g.regulationOs) : null, regulationScoreVerified:g.regulationVerified === true,
     overtime:typeof g.overtime === "boolean" ? g.overtime : null, h1:Math.round(g.h1m), oh1:Math.round(g.h1o),
@@ -5119,6 +5127,7 @@ eventId: String(g.id || ""), date: g.date || null, competitionId: g.competitionI
   const qGameRows5 = qChosen.map((g) => ({ eventId:String(g.id || ""), date:g.date || null,
     competitionId:g.competitionId || null, competitionName:g.competitionName || "", seasonId:g.seasonId || null,
     teamId:g.teamId || "", opponentId:g.opponentId || "", completed:g.completed === true, provider:g.provider || "euroleague",
+    isHome:g.isHome === true ? true : g.isHome === false ? false : null,
     myFT:Math.round(g.ms), oppFT:Math.round(g.os), regulationScore:g.regulationVerified ? Math.round(g.regulationMs) : null,
     opponentRegulationScore:g.regulationVerified ? Math.round(g.regulationOs) : null, regulationScoreVerified:g.regulationVerified === true,
     overtime:typeof g.overtime === "boolean" ? g.overtime : null, h1:Math.round(g.h1m), oh1:Math.round(g.h1o), h2:Number.isInteger(g.h2m)?g.h2m:null, oh2:Number.isInteger(g.h2o)?g.h2o:null,
@@ -6244,6 +6253,7 @@ function buildKblTeamStats(teamCode, allGames) {
       competitionId: g.competitionId || null, competitionName: g.competitionName || "", seasonId: g.seasonId || null,
       seasonCategory: g.seasonCategory || "", feedScopeProvider: g.feedScopeProvider || "", feedScopeKey: g.feedScopeKey || "", feedScopeVerified: g.feedScopeVerified === true,
       teamId: g.teamId || tCode, opponentId: g.opponentId || "", completed: g.completed === true, provider: g.provider || "kbl",
+      isHome: g.isHome === true ? true : g.isHome === false ? false : null,
       myFT: Math.round(g.ms), oppFT: Math.round(g.os), regulationScore: g.regulationVerified ? Math.round(g.regulationMs) : null, opponentRegulationScore: g.regulationVerified ? Math.round(g.regulationOs) : null, regulationScoreVerified: g.regulationVerified === true, overtime: typeof g.overtime === "boolean" ? g.overtime : null,
       h1: _h1Ok(g) ? g.h1m : null, oh1: _h1Ok(g) ? g.h1o : null,
       h2: Number.isInteger(g.h2m) ? g.h2m : null, oh2: Number.isInteger(g.h2o) ? g.h2o : null,
@@ -6257,6 +6267,7 @@ function buildKblTeamStats(teamCode, allGames) {
     competitionName: g.competitionName || "", seasonId: g.seasonId || null, seasonCategory: g.seasonCategory || "",
     feedScopeProvider: g.feedScopeProvider || "", feedScopeKey: g.feedScopeKey || "", feedScopeVerified: g.feedScopeVerified === true,
     teamId: g.teamId || tCode, opponentId: g.opponentId || "", completed: g.completed === true, provider: g.provider || "kbl",
+    isHome: g.isHome === true ? true : g.isHome === false ? false : null,
     myFT: Math.round(g.ms), oppFT: Math.round(g.os), regulationScore: g.regulationVerified ? Math.round(g.regulationMs) : null, opponentRegulationScore: g.regulationVerified ? Math.round(g.regulationOs) : null,
     regulationScoreVerified: g.regulationVerified === true, overtime: typeof g.overtime === "boolean" ? g.overtime : null,
     h1: Math.round(g.h1m), oh1: Math.round(g.h1o), h2: Number.isInteger(g.h2m) ? g.h2m : null, oh2: Number.isInteger(g.h2o) ? g.h2o : null
@@ -6275,6 +6286,7 @@ function buildKblTeamStats(teamCode, allGames) {
     competitionId:g.competitionId || null, competitionName:g.competitionName || "", seasonId:g.seasonId || null, seasonCategory:g.seasonCategory || "",
     feedScopeProvider:g.feedScopeProvider || "", feedScopeKey:g.feedScopeKey || "", feedScopeVerified:g.feedScopeVerified === true,
     teamId:g.teamId || tCode, opponentId:g.opponentId || null, completed:g.completed === true, provider:g.provider || "kbl",
+    isHome:g.isHome === true ? true : g.isHome === false ? false : null,
     myFT:Math.round(g.ms), oppFT:Math.round(g.os), regulationScore:g.regulationVerified ? Math.round(g.regulationMs) : null, opponentRegulationScore:g.regulationVerified ? Math.round(g.regulationOs) : null,
     regulationScoreVerified:g.regulationVerified === true, overtime:typeof g.overtime === "boolean" ? g.overtime : null,
     h1:_h1Ok(g) ? g.h1m : null, oh1:_h1Ok(g) ? g.h1o : null, h2:Number.isInteger(g.h2m) ? g.h2m : null, oh2:Number.isInteger(g.h2o) ? g.h2o : null,
@@ -6293,7 +6305,7 @@ function buildKblTeamStats(teamCode, allGames) {
     h2: Number.isInteger(g.h2m) ? g.h2m : null, oh2: Number.isInteger(g.h2o) ? g.h2o : null,
     competitionId: g.competitionId || null, seasonCategory: g.seasonCategory || "", feedScopeProvider: g.feedScopeProvider || "",
     feedScopeKey: g.feedScopeKey || "", feedScopeVerified: g.feedScopeVerified === true,
-    teamId:g.teamId || tCode, opponentId:g.opponentId || null, completed:g.completed === true, provider: g.provider || "kbl" }));
+    teamId:g.teamId || tCode, opponentId:g.opponentId || null, completed:g.completed === true, provider: g.provider || "kbl", isHome:g.isHome === true ? true : g.isHome === false ? false : null }));
   const qGameRows5 = qChosen.map((g) => ({ eventId:String(g.id || ""), date:g.date || null,
     myFT:Math.round(g.ms), oppFT:Math.round(g.os), regulationScore:g.regulationVerified ? Math.round(g.regulationMs) : null,
     opponentRegulationScore:g.regulationVerified ? Math.round(g.regulationOs) : null, regulationScoreVerified:g.regulationVerified === true,
@@ -6302,7 +6314,7 @@ function buildKblTeamStats(teamCode, allGames) {
     oppQ1:Math.round(g.qo[0]), oppQ2:Math.round(g.qo[1]), oppQ3:Math.round(g.qo[2]), oppQ4:Math.round(g.qo[3]),
     competitionId:g.competitionId || null, seasonCategory:g.seasonCategory || "", feedScopeProvider:g.feedScopeProvider || "",
     feedScopeKey:g.feedScopeKey || "", feedScopeVerified:g.feedScopeVerified === true,
-    teamId:g.teamId || tCode, opponentId:g.opponentId || null, completed:g.completed === true, provider: g.provider || "kbl" }));
+    teamId:g.teamId || tCode, opponentId:g.opponentId || null, completed:g.completed === true, provider: g.provider || "kbl", isHome:g.isHome === true ? true : g.isHome === false ? false : null }));
   return {
     scored: scored.slice(0, 5),
     allowed: allowed.slice(0, 5),
