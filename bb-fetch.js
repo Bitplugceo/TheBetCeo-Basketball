@@ -2006,6 +2006,26 @@ function bbWorkerCacheOn() {
 window.bbWorkerStatus = function () {
   return { caps: __bbCaps.caps, packs: __bbPacks.size, net: __bbPackNet.size, slate: { league: __bbSlate.lk, games: __bbSlate.fx.length, sporty: __bbSlate.sporty.length }, cacheDownUntil: __bbCacheDownUntil };
 };
+function bbResolveTeamVenueIsHome(teamRow, scheduleRef, competitors, targetTeamId) {
+  const asFlag = (value) => {
+    if (value === true || value === false) return value;
+    const role = String(value == null ? "" : value).trim().toLowerCase();
+    if (role === "home") return true;
+    if (role === "away") return false;
+    return null;
+  };
+  const directRole = asFlag(teamRow && teamRow.homeAway);
+  if (directRole !== null) return directRole;
+  const scheduleRole = asFlag(scheduleRef && scheduleRef.homeAway);
+  if (scheduleRole !== null) return scheduleRole;
+  const rows = Array.isArray(competitors) ? competitors : [];
+  const homeRow = rows.find((row) => asFlag(row && row.homeAway) === true);
+  if (homeRow && typeof matchesTeam === "function" && matchesTeam(homeRow, targetTeamId)) return true;
+  const awayRow = rows.find((row) => asFlag(row && row.homeAway) === false);
+  if (awayRow && typeof matchesTeam === "function" && matchesTeam(awayRow, targetTeamId)) return false;
+  return null;
+}
+
 async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) {
   if (teamId == null || teamId === "" || String(teamId) === "undefined" || String(teamId) === "null") {
     engineDebug("fetchScheduleCore skipped — missing teamId", { teamId, leagueKey });
@@ -2166,6 +2186,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
   const _summarizeRef = (async (ref) => {
       let ms = NaN;
       let os = NaN;
+      let isHome = null;
       let h1m = 0,
         h1o = 0;
       let gotLS = false;
@@ -2238,6 +2259,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
           const mine = competitors.find((c) => matchesTeam(c, tId));
           const opp = competitors.find((c) => !matchesTeam(c, tId));
           if (mine && opp) {
+            isHome = bbResolveTeamVenueIsHome(mine, ref, competitors, tId);
             try {  
               const _hh = competitors.find((c) => c.homeAway === "home") || mine, _aa = competitors.find((c) => c.homeAway === "away") || opp;
               bbQxIngestEspnGame({ id: ref.id, date: ref.date, league: leagueKey, completed: ref.completed === true, seasonType: (ref.seasonType != null ? ref.seasonType : (data?.header?.season?.type ?? null)), competitionId: ref.competitionId || null, seasonId: ref.seasonId || null, home: _hh, away: _aa });
@@ -2375,7 +2397,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
         eventId: ref.id || null,
         qMine: qMine,
         qOpp: qOpp,
-        isHome: String(ref.homeAway || "").toLowerCase() === "home",
+        isHome: isHome === true ? true : isHome === false ? false : null,
         h1m: gotLS && Number.isFinite(h1m) && h1m >= 0 ? Math.round(h1m) : null,
         h1o: gotLS && Number.isFinite(h1o) && h1o >= 0 ? Math.round(h1o) : null,
         advanced: advanced,
@@ -2420,12 +2442,18 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
   let _completeCount = 0;
   let _h1CompleteCount = 0;
   let _qCompleteCount = 0;
+  let _homeCompleteCount = 0;
+  let _awayCompleteCount = 0;
+  const _VENUE_HISTORY_SCAN_CAP = 40;
   const _historyTargetReached = () => {
-    return _completeCount >= 5;
+    if (_completeCount < 5) return false;
+    const venueSamplesComplete = _homeCompleteCount >= 5 && _awayCompleteCount >= 5;
+    const venueScanComplete = _poolCursor >= Math.min(_summaryPool.length, _VENUE_HISTORY_SCAN_CAP);
+    return venueSamplesComplete || venueScanComplete;
   };
   while (_poolCursor < _summaryPool.length && !_historyTargetReached()) {
     const _shortfall = Math.max(5 - _completeCount, _needH1Complete ? 5 - _h1CompleteCount : 0, _needQComplete ? 5 - _qCompleteCount : 0);
-    const _batchSize = Math.max(1, Math.min(5, _shortfall));
+    const _batchSize = Math.max(1, Math.min(5, _shortfall > 0 ? _shortfall : 5));
     const _batch = _summaryPool.slice(_poolCursor, _poolCursor + _batchSize);
     _poolCursor += _batch.length;
     const _batchOut = await Promise.all(_batch.map(_summarizeRef));
@@ -2455,7 +2483,11 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
       if (!_complete) engineDebug("fetchScheduleCore skipped incomplete history event while backfilling", {
         teamId: tId, league: leagueKey, ..._entry});
       _allSummaries.push(g);
-      if (_complete) _completeCount++;
+      if (_complete) {
+        _completeCount++;
+        if (g.isHome === true) _homeCompleteCount++;
+        else if (g.isHome === false) _awayCompleteCount++;
+      }
       if (_hasH1Game(g)) _h1CompleteCount++;
       if (_hasQGame(g)) _qCompleteCount++;
     });
@@ -2487,8 +2519,14 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
       }
     } catch (_eBackfill) { _seasonBackfill.skipped = "backfill_error"; _seasonBackfill.errors = Math.max(1, _seasonBackfill.errors); }
   }
-  const _validSummaries = _allSummaries.filter(Boolean);
   const _newestFirst = (a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime();
+  const _validSummaryById = new Map();
+  _allSummaries.concat(_seasonBackfill.extra.map((x) => x && x.game).filter(Boolean)).forEach((game) => {
+    if (!game) return;
+    const eventId = String(game.eventId || "").trim();
+    if (eventId && !_validSummaryById.has(eventId)) _validSummaryById.set(eventId, game);
+  });
+  const _validSummaries = Array.from(_validSummaryById.values());
   const summaries = _validSummaries.filter(_isCompleteGame).sort(_newestFirst).slice(0, 5);
   const advancedSummaries = _validSummaries.filter(s => _isCompleteGame(s) && s.advanced &&
     [s.advanced.ortg, s.advanced.drtg, s.advanced.pace].every(v => bbStrictFinite(v) && Number(v) > 0))
@@ -2509,32 +2547,43 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
     teamId: tId, league: leagueKey, requiredCompleteGames: 5,
     completeFound: _completeCount, h1CompleteFound: _h1CompleteCount, quarterCompleteFound: _qCompleteCount, summariesExamined: _allSummaries.length,
     selectedEventIds: summaries.map((g) => String(g.eventId || ""))});
+  const _mapSummaryToLedgerRow = (game) => ({
+    eventId: String(game.eventId || ""), date: game.date || null,
+    competitionId: game.competitionId || null, competitionName: game.competitionName || "",
+    teamId: String(game.teamId || ""), opponentId: String(game.opponentId || ""),
+    completed: game.completed === true, provider: game.provider || "",
+    paceAudit: game.paceAudit || null,
+    isHome: game.isHome === true ? true : game.isHome === false ? false : null,
+    myFT: game.ms, oppFT: game.os, regulationScore: game.ms, opponentRegulationScore: game.os,
+    regulationScoreVerified: game.regulationScoreVerified === true, overtime: game.overtime === true,
+    h1: Number.isInteger(game.h1m) && Number.isInteger(game.h1o) && game.h1m > 0 && game.h1o > 0 ? game.h1m : null,
+    oh1: Number.isInteger(game.h1m) && Number.isInteger(game.h1o) && game.h1m > 0 && game.h1o > 0 ? game.h1o : null,
+    h2: Number.isInteger(game.h1m) && game.h1m > 0 ? game.ms - game.h1m : null,
+    oh2: Number.isInteger(game.h1o) && game.h1o > 0 ? game.os - game.h1o : null,
+    q1: Array.isArray(game.qMine) && game.qMine.length === 4 ? game.qMine[0] : null,
+    q2: Array.isArray(game.qMine) && game.qMine.length === 4 ? game.qMine[1] : null,
+    q3: Array.isArray(game.qMine) && game.qMine.length === 4 ? game.qMine[2] : null,
+    q4: Array.isArray(game.qMine) && game.qMine.length === 4 ? game.qMine[3] : null,
+    oppQ1: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[0] : null,
+    oppQ2: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[1] : null,
+    oppQ3: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[2] : null,
+    oppQ4: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[3] : null
+  });
+  const _venueCompleteSummaries = _validSummaries.filter(_isCompleteGame).sort(_newestFirst);
+  const homeGameRows5 = _venueCompleteSummaries.filter((game) => game.isHome === true).slice(0, 5).map(_mapSummaryToLedgerRow);
+  const awayGameRows5 = _venueCompleteSummaries.filter((game) => game.isHome === false).slice(0, 5).map(_mapSummaryToLedgerRow);
+  const homeH1GameRows5 = homeGameRows5.filter((row) => Number.isSafeInteger(row.h1) && Number.isSafeInteger(row.oh1));
+  const awayH1GameRows5 = awayGameRows5.filter((row) => Number.isSafeInteger(row.h1) && Number.isSafeInteger(row.oh1));
+  const homeH2GameRows5 = homeGameRows5.filter((row) => Number.isSafeInteger(row.h2) && Number.isSafeInteger(row.oh2));
+  const awayH2GameRows5 = awayGameRows5.filter((row) => Number.isSafeInteger(row.h2) && Number.isSafeInteger(row.oh2));
+  const homeQRows5 = homeGameRows5.filter((row) => [row.q1,row.q2,row.q3,row.q4,row.oppQ1,row.oppQ2,row.oppQ3,row.oppQ4].every(Number.isSafeInteger));
+  const awayQRows5 = awayGameRows5.filter((row) => [row.q1,row.q2,row.q3,row.q4,row.oppQ1,row.oppQ2,row.oppQ3,row.oppQ4].every(Number.isSafeInteger));
   const h1Scored5Dates = [];
   summaries.filter(Boolean).forEach((game) => {
     if (!(bbStrictFinite(game.ms) && bbStrictFinite(game.os) && Number.isSafeInteger(game.ms) && Number.isSafeInteger(game.os) && game.ms > 0 && game.os > 0)) return;
     scored5.push(game.ms);
     allowed5.push(game.os);
-    overallGameRows.push({
-      eventId: String(game.eventId || ""), date: game.date || null,
-      competitionId: game.competitionId || null, competitionName: game.competitionName || "",
-      teamId: String(game.teamId || ""), opponentId: String(game.opponentId || ""),
-      completed: game.completed === true, provider: game.provider || "",
-      paceAudit: game.paceAudit || null,
-      isHome: game.isHome === true ? true : game.isHome === false ? false : null,
-      myFT: game.ms, oppFT: game.os, regulationScore: game.ms, opponentRegulationScore: game.os,
-      regulationScoreVerified: game.regulationScoreVerified === true, overtime: game.overtime === true,
-      h1: Number.isInteger(game.h1m) && Number.isInteger(game.h1o) && game.h1m > 0 && game.h1o > 0 ? game.h1m : null,
-      oh1: Number.isInteger(game.h1m) && Number.isInteger(game.h1o) && game.h1m > 0 && game.h1o > 0 ? game.h1o : null,
-      h2: Number.isInteger(game.h1m) && game.h1m > 0 ? game.ms - game.h1m : null,
-      oh2: Number.isInteger(game.h1o) && game.h1o > 0 ? game.os - game.h1o : null,
-      q1: Array.isArray(game.qMine) && game.qMine.length === 4 ? game.qMine[0] : null,
-      q2: Array.isArray(game.qMine) && game.qMine.length === 4 ? game.qMine[1] : null,
-      q3: Array.isArray(game.qMine) && game.qMine.length === 4 ? game.qMine[2] : null,
-      q4: Array.isArray(game.qMine) && game.qMine.length === 4 ? game.qMine[3] : null,
-      oppQ1: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[0] : null,
-      oppQ2: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[1] : null,
-      oppQ3: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[2] : null,
-      oppQ4: Array.isArray(game.qOpp) && game.qOpp.length === 4 ? game.qOpp[3] : null});
+    overallGameRows.push(_mapSummaryToLedgerRow(game));
     scoredDates5.push(game.date || null);
     allowedDates5.push(game.date || null);
     if (Array.isArray(game.qMine) && game.qMine.length === 4 && Array.isArray(game.qOpp) && game.qOpp.length === 4) {
@@ -2651,6 +2700,11 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
           completedEvents: _seasonLedger.completedEvents, rowCount: _seasonLedger.rowCount,
           backfillAttempted: _seasonBackfill.attempted, backfillErrors: _seasonBackfill.errors, backfillSkipped: _seasonBackfill.skipped || null },
         overallGameRows: overallGameRows.slice(0, 5),
+        homeGameRows: homeGameRows5, homeGameRows5,
+        awayGameRows: awayGameRows5, awayGameRows5,
+        homeH1GameRows5, awayH1GameRows5, homeH2GameRows5, awayH2GameRows5,
+        homeQ1GameRows5: homeQRows5, homeQ2GameRows5: homeQRows5, homeQ3GameRows5: homeQRows5, homeQ4GameRows5: homeQRows5,
+        awayQ1GameRows5: awayQRows5, awayQ2GameRows5: awayQRows5, awayQ3GameRows5: awayQRows5, awayQ4GameRows5: awayQRows5,
         paceAuditRows: overallGameRows.slice(0, 5).map((r) => r.paceAudit).filter(Boolean),
         paceAuditRows5: overallGameRows.slice(0, 5).map((r) => r.paceAudit).filter(Boolean),
         inputIntegrity: {
@@ -2660,6 +2714,8 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
           quartersAligned: _quartersAligned,
           completeOverall: Math.min(5, overallGameRows.length),
           completeOverall5: overallGameRows.length,
+          completeHome: homeGameRows5.length,
+          completeAway: awayGameRows5.length,
           overallGameRows: overallGameRows.slice(0, 5),
           overallGameRows5: overallGameRows.slice(0, 5)},
         summariesExamined: _allSummaries.length,
@@ -5134,6 +5190,32 @@ eventId: String(g.id || ""), date: g.date || null, competitionId: g.competitionI
     q1:Math.round(g.qm[0]), q2:Math.round(g.qm[1]), q3:Math.round(g.qm[2]), q4:Math.round(g.qm[3]),
     oppQ1:Math.round(g.qo[0]), oppQ2:Math.round(g.qo[1]), oppQ3:Math.round(g.qo[2]), oppQ4:Math.round(g.qo[3]) }));
   qChosen.forEach((g) => { for (let _qi = 0; _qi < 4; _qi++) { qSc[_qi].push(Math.round(g.qm[_qi])); qAl[_qi].push(Math.round(g.qo[_qi])); } qGames++; });
+  const _mapEuroVenueRow = (g) => ({
+    eventId:String(g.id || ""), date:g.date || null,
+    competitionId:g.competitionId || null, competitionName:g.competitionName || "", seasonId:g.seasonId || null,
+    teamId:g.teamId || tCode, opponentId:g.opponentId || "", completed:g.completed === true, provider:g.provider || "euroleague",
+    isHome:g.isHome === true ? true : g.isHome === false ? false : null,
+    feedScopeProvider:g.feedScopeProvider || "", feedCompetitionCode:g.feedCompetitionCode || "",
+    feedSeasonCode:g.feedSeasonCode || "", feedScopeKey:g.feedScopeKey || "", feedScopeVerified:g.feedScopeVerified === true,
+    myFT:Math.round(g.ms), oppFT:Math.round(g.os), regulationScore:g.regulationVerified ? Math.round(g.regulationMs) : null,
+    opponentRegulationScore:g.regulationVerified ? Math.round(g.regulationOs) : null, regulationScoreVerified:g.regulationVerified === true,
+    overtime:typeof g.overtime === "boolean" ? g.overtime : null,
+    h1:Number.isInteger(g.h1m) ? g.h1m : null, oh1:Number.isInteger(g.h1o) ? g.h1o : null,
+    h2:Number.isInteger(g.h2m) ? g.h2m : null, oh2:Number.isInteger(g.h2o) ? g.h2o : null,
+    q1:Array.isArray(g.qm) && g.qm.length === 4 ? g.qm[0] : null, q2:Array.isArray(g.qm) && g.qm.length === 4 ? g.qm[1] : null,
+    q3:Array.isArray(g.qm) && g.qm.length === 4 ? g.qm[2] : null, q4:Array.isArray(g.qm) && g.qm.length === 4 ? g.qm[3] : null,
+    oppQ1:Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[0] : null, oppQ2:Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[1] : null,
+    oppQ3:Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[2] : null, oppQ4:Array.isArray(g.qo) && g.qo.length === 4 ? g.qo[3] : null
+  });
+  const _venueEligibleEuro = eligiblePool.filter(_sameEventComplete);
+  const homeGameRows5 = _venueEligibleEuro.filter(g => g.isHome === true).slice(0,5).map(_mapEuroVenueRow);
+  const awayGameRows5 = _venueEligibleEuro.filter(g => g.isHome === false).slice(0,5).map(_mapEuroVenueRow);
+  const homeH1GameRows5 = homeGameRows5.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1));
+  const awayH1GameRows5 = awayGameRows5.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1));
+  const homeH2GameRows5 = homeGameRows5.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2));
+  const awayH2GameRows5 = awayGameRows5.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2));
+  const homeQGameRows5 = homeGameRows5.filter(r => [r.q1,r.q2,r.q3,r.q4,r.oppQ1,r.oppQ2,r.oppQ3,r.oppQ4].every(Number.isInteger));
+  const awayQGameRows5 = awayGameRows5.filter(r => [r.q1,r.q2,r.q3,r.q4,r.oppQ1,r.oppQ2,r.oppQ3,r.oppQ4].every(Number.isInteger));
   return {
     scored: scored.slice(0, 5),
     allowed: allowed.slice(0, 5),
@@ -5141,6 +5223,10 @@ eventId: String(g.id || ""), date: g.date || null, competitionId: g.competitionI
     allowed5: allowed.slice(0, 5),
     scored5, allowed5, scoredDates5, allowedDates5, ftScoredDates5:scoredDates5, ftAllowedDates5:allowedDates5,
     eventIds5, overallGameRows5, h1Scored5, h1Allowed5, h1ScoredDates5, h1AllowedDates5, h1GameRows5,
+    homeGameRows:homeGameRows5, homeGameRows5, awayGameRows:awayGameRows5, awayGameRows5,
+    homeH1GameRows5, awayH1GameRows5, homeH2GameRows5, awayH2GameRows5,
+    homeQ1GameRows5:homeQGameRows5, homeQ2GameRows5:homeQGameRows5, homeQ3GameRows5:homeQGameRows5, homeQ4GameRows5:homeQGameRows5,
+    awayQ1GameRows5:awayQGameRows5, awayQ2GameRows5:awayQGameRows5, awayQ3GameRows5:awayQGameRows5, awayQ4GameRows5:awayQGameRows5,
     h2GameRows5: h1GameRows5, q1GameRows5: qGameRows5, q2GameRows5: qGameRows5, q3GameRows5: qGameRows5, q4GameRows5: qGameRows5,
     h1Scored: h1Scored.slice(0, 5),
     h1Allowed: h1Allowed.slice(0, 5),
@@ -6315,6 +6401,29 @@ function buildKblTeamStats(teamCode, allGames) {
     competitionId:g.competitionId || null, seasonCategory:g.seasonCategory || "", feedScopeProvider:g.feedScopeProvider || "",
     feedScopeKey:g.feedScopeKey || "", feedScopeVerified:g.feedScopeVerified === true,
     teamId:g.teamId || tCode, opponentId:g.opponentId || null, completed:g.completed === true, provider: g.provider || "kbl", isHome:g.isHome === true ? true : g.isHome === false ? false : null }));
+  const _mapKblVenueRow = (g) => ({
+    eventId:String(g.id || ""), date:g.date || null, competitionId:g.competitionId || null,
+    competitionName:g.competitionName || "", seasonId:g.seasonId || null, seasonCategory:g.seasonCategory || "",
+    feedScopeProvider:g.feedScopeProvider || "", feedScopeKey:g.feedScopeKey || "", feedScopeVerified:g.feedScopeVerified === true,
+    teamId:g.teamId || tCode, opponentId:g.opponentId || "", completed:g.completed === true, provider:g.provider || "kbl",
+    isHome:g.isHome === true ? true : g.isHome === false ? false : null,
+    myFT:Math.round(g.ms), oppFT:Math.round(g.os), regulationScore:g.regulationVerified ? Math.round(g.regulationMs) : null,
+    opponentRegulationScore:g.regulationVerified ? Math.round(g.regulationOs) : null, regulationScoreVerified:g.regulationVerified === true,
+    overtime:typeof g.overtime === "boolean" ? g.overtime : null,
+    h1:_h1Ok(g) ? g.h1m : null, oh1:_h1Ok(g) ? g.h1o : null,
+    h2:Number.isInteger(g.h2m) ? g.h2m : null, oh2:Number.isInteger(g.h2o) ? g.h2o : null,
+    q1:_qOk(g) ? g.qm[0] : null, q2:_qOk(g) ? g.qm[1] : null, q3:_qOk(g) ? g.qm[2] : null, q4:_qOk(g) ? g.qm[3] : null,
+    oppQ1:_qOk(g) ? g.qo[0] : null, oppQ2:_qOk(g) ? g.qo[1] : null, oppQ3:_qOk(g) ? g.qo[2] : null, oppQ4:_qOk(g) ? g.qo[3] : null
+  });
+  const _venueEligibleKbl = eligiblePool.filter(_sameEventComplete);
+  const homeGameRows5 = _venueEligibleKbl.filter(g => g.isHome === true).slice(0,5).map(_mapKblVenueRow);
+  const awayGameRows5 = _venueEligibleKbl.filter(g => g.isHome === false).slice(0,5).map(_mapKblVenueRow);
+  const homeH1GameRows5 = homeGameRows5.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1));
+  const awayH1GameRows5 = awayGameRows5.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1));
+  const homeH2GameRows5 = homeGameRows5.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2));
+  const awayH2GameRows5 = awayGameRows5.filter(r => Number.isInteger(r.h2) && Number.isInteger(r.oh2));
+  const homeQGameRows5 = homeGameRows5.filter(r => [r.q1,r.q2,r.q3,r.q4,r.oppQ1,r.oppQ2,r.oppQ3,r.oppQ4].every(Number.isInteger));
+  const awayQGameRows5 = awayGameRows5.filter(r => [r.q1,r.q2,r.q3,r.q4,r.oppQ1,r.oppQ2,r.oppQ3,r.oppQ4].every(Number.isInteger));
   return {
     scored: scored.slice(0, 5),
     allowed: allowed.slice(0, 5),
@@ -6326,6 +6435,10 @@ function buildKblTeamStats(teamCode, allGames) {
     overallGameRows5: overallGameRows5, eventIds5: eventIds5,
     h1Scored5: h1Scored5, h1Allowed5: h1Allowed5,
     h1ScoredDates5: h1ScoredDates5, h1AllowedDates5: h1AllowedDates5, h1GameRows5: h1GameRows5,
+    homeGameRows:homeGameRows5, homeGameRows5, awayGameRows:awayGameRows5, awayGameRows5,
+    homeH1GameRows5, awayH1GameRows5, homeH2GameRows5, awayH2GameRows5,
+    homeQ1GameRows5:homeQGameRows5, homeQ2GameRows5:homeQGameRows5, homeQ3GameRows5:homeQGameRows5, homeQ4GameRows5:homeQGameRows5,
+    awayQ1GameRows5:awayQGameRows5, awayQ2GameRows5:awayQGameRows5, awayQ3GameRows5:awayQGameRows5, awayQ4GameRows5:awayQGameRows5,
     h2GameRows5: h1GameRows5, q1GameRows5: qGameRows5, q2GameRows5: qGameRows5, q3GameRows5: qGameRows5, q4GameRows5: qGameRows5,
     h1Scored: h1Scored.slice(0, 5),
     h1Allowed: h1Allowed.slice(0, 5),
