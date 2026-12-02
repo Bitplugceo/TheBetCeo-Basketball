@@ -306,7 +306,7 @@ Anchors are current-source coordinates verified at `f2b45fa` (index.html unless 
 **Fix:** remove odds from every Scores24 UI rendering path. `whyForPick`: `"Scores24 picked " + lbl` (no `@odds`). `renderTab`: headers `['Scores24 pick', 'Line', 'Type']`, remove the odds `<td>`. Keep any stored odds field internal. **Tests:** a record containing an odds value → generated pick note and Cross-check HTML contain no odds value and no Odds column, while market, line, team, type and W-L-P grading still work.
 **Locked note (verbatim from Issues.md):**
 ```text
->> [AUDIT-LOCKED] USER-APPROVED DISPLAY RULE: Scores24 odds are internal data only. They are never rendered in pick notes, tables, tooltips, or any other Scores24-visible UI. Do not re-add odds display without explicit user approval.
+>> [AUDIT-LOCKED] USER-APPROVED UI REQUIREMENT: Scores24 odds must never be displayed in pick notes, the Cross-check table, tooltips, or any other visible UI. Stored odds may remain internal only where data compatibility requires them. Do not reintroduce visible odds or re-audit this design requirement unless the user explicitly authorises a change.
 ```
 
 ### Issue 57 — Pick-level notes hide fetch failures/unmatched markets
