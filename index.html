@@ -50,6 +50,31 @@ function bbWorkerBase() { return BB_WORKER_BASE_URL; }
 })();
 </script>
 <script>
+(function bbSingleReloadInstall() {
+  "use strict";
+  if (window.bbArmSingleReload) return;
+  var RELOAD_WINDOW_MS = 15000;
+  window.bbArmSingleReload = function (reason, doReload) {
+    try {
+      var nowMs = Date.now();
+      var prev = null;
+      try { prev = JSON.parse(sessionStorage.getItem("BB_SINGLE_RELOAD_V1") || "null"); } catch (_parseErr) { prev = null; }
+      if (window.__bbSingleReloadArmedAt && nowMs - window.__bbSingleReloadArmedAt < RELOAD_WINDOW_MS) return false;
+      if (prev && prev.ts && nowMs - prev.ts < RELOAD_WINDOW_MS) return false;
+      window.__bbSingleReloadArmedAt = nowMs;
+      try { sessionStorage.setItem("BB_SINGLE_RELOAD_V1", JSON.stringify({ ts: nowMs, reason: String(reason || "unknown") })); } catch (_setErr) {}
+      try { console.warn("[bbReload] single coordinated reload armed: " + String(reason || "unknown")); } catch (_warnErr) {}
+      if (typeof doReload === "function") { doReload(); return true; }
+      try { location.reload(); } catch (_e) {}
+      return true;
+    } catch (_armErr) {
+      try { if (typeof doReload === "function") doReload(); else location.reload(); } catch (_e) {}
+      return true;
+    }
+  };
+})();
+</script>
+<script>
 (function bbDurableInstall() {
   "use strict";
   if (window.bbDurable) return;
@@ -286,7 +311,7 @@ function bbWorkerBase() { return BB_WORKER_BASE_URL; }
             window.__bbDurReloadedOnce = true;
             try { sessionStorage.setItem("BB_DUR_RELOADED_ONCE", "1"); } catch (_e) {}
             try { console.warn("[bbDurable] restored " + restored.length + " keys from durable copy; reloading once."); } catch (_e) {}
-            setTimeout(function () { try { location.reload(); } catch (_e) {} }, 150);
+            setTimeout(function () { try { bbArmSingleReload("durable_restore", function () { location.reload(); }); } catch (_e) {} }, 150);
           }
         }
         askPersist();
@@ -815,7 +840,8 @@ if ("serviceWorker" in navigator) {
         window.__bbSwUpdatePending = false;
         var b2 = document.getElementById("bbSwReloadBtn");
         if (b2) b2.remove();
-        window.location.reload();
+        if (typeof window.bbArmSingleReload === "function") { window.bbArmSingleReload("sw_update", function () { window.location.reload(); }); }
+        else { window.location.reload(); }
       }
       window.addEventListener("blur", function () {
         setTimeout(_bbTrySwReload, 2000);
@@ -26201,7 +26227,9 @@ function ensureFreshBuild() {
     if (!hasBuild) {
       url.searchParams.set("_build", APP_BUILD_VERSION);
       url.searchParams.set("_ts", String(Date.now()));
-      window.location.replace(url.toString());
+      var _target = url.toString();
+      if (typeof window.bbArmSingleReload === "function") { window.bbArmSingleReload("fresh_build", function () { window.location.replace(_target); }); }
+      else { window.location.replace(_target); }
       return true;
     }
   } catch (err) {
