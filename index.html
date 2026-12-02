@@ -54395,7 +54395,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   var MAX_MATCHES = 400;
   var REFRESH_MIN_MS = 3 * HOUR, RESNAP_WINDOW_MS = 3 * HOUR, RESNAP_MIN_MS = 45 * 60000, MISS_RETRY_MS = HOUR;
   var SWEEP_EVERY_MS = HOUR, SWEEP_MAX = 4, SWEEP_GET_CAP = 10;
-  var FETCH_TIMEOUT = 15000;
+  var FETCH_TIMEOUT = 30000;
   var mem = null, memLoaded = false, inflight = {}, lastSweepAt = 0, sweepBusy = false, lastSweepResult = null;
   function num(v) { if (v === null || v === undefined || v === "") return null; var n = Number(v); return isFinite(n) ? n : null; }
   function lc(v) { return String(v == null ? "" : v).toLowerCase().trim(); }
@@ -54518,7 +54518,8 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
         delete inflight[ik];
         if (j && j.available) absorb(j);
         else if (j) noteMiss(fi.key, src, (j && j.reason) || "unavailable");
-      }).catch(function () { delete inflight[ik]; });
+        else noteMiss(fi.key, src, "timeout_or_offline");
+      }).catch(function () { delete inflight[ik]; noteMiss(fi.key, src, "timeout_or_offline"); });
       jobs.push(inflight[ik]);
     });
     return Promise.all(jobs).then(function () { return true; });
@@ -54721,11 +54722,13 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
           if (mk === "player_points") lbl = (p.player || "player") + " pts";
           return "<tr><td>" + esc(lbl) + "</td><td>" + esc(fmtLine(p.side, p.line)) + "</td><td>" + (num(p.odds) != null ? esc(num(p.odds)) : "\u2014") + "</td><td>" + esc(p.tag || "main") + (p.team ? " (" + esc(p.team) + ")" : "") + "</td></tr>";
         }));
-      } else h += '<p class="el-p">Scores24: nothing captured' + (m.miss && m.miss.scores24 ? " (" + esc(m.miss.scores24.reason) + ")" : "") + ".</p>";
+      } else if (m.miss && m.miss.scores24) h += '<p class="el-p">Scores24: nothing captured (' + esc(m.miss.scores24.reason) + ').</p>';
+      else h += '<p class="el-p">Scores24: their page had no pre-game picks \u2014 the game has likely already been played.</p>';
       if (m.forebet && m.forebet.predictedScore) {
         var ps = m.forebet.predictedScore, tot = num(ps.home) + num(ps.away);
         h += '<p class="el-p"><b>Forebet:</b> ' + esc(ps.home) + ":" + esc(ps.away) + (tot != null ? " (total " + tot + ")" : "") + (m.forebet.predictedTotal != null ? " \u00b7 their total " + esc(m.forebet.predictedTotal) : "") + (m.forebet.via ? " \u00b7 via " + esc(m.forebet.via) : "") + "</p>";
-      } else h += '<p class="el-p">Forebet: nothing captured' + (m.miss && m.miss.forebet ? " (" + esc(m.miss.forebet.reason) + ")" : "") + ".</p>";
+      } else if (m.miss && m.miss.forebet) h += '<p class="el-p">Forebet: nothing captured (' + esc(m.miss.forebet.reason) + ').</p>';
+      else h += '<p class="el-p">Forebet: their page had no pre-game score \u2014 the game has likely already been played.</p>';
       if (m.narrative) h += '<details><summary style="cursor:pointer;font-size:12px;opacity:.8">Scores24 match info</summary><p class="el-p" style="white-space:pre-wrap">' + esc(m.narrative) + "</p></details>";
     }
     h += "</div>";
