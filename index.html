@@ -54480,6 +54480,17 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       }).catch(function () { if (done) return; done = true; clearTimeout(to); res(null); });
     });
   }
+  function sanePreds(list) {
+    return (Array.isArray(list) ? list : []).filter(function (p) {
+      if (!p || typeof p !== "object") return false;
+      var junk = function (s) { s = String(s || ""); return s.length > 40 || /[.!?;:]\s/.test(s); };
+      if (junk(p.player) || junk(p.teamName) || junk(p.side)) return false;
+      var mk = lc(p.market);
+      if (mk === "handicap" && !p.team) return false;
+      if (mk === "winner" && !p.side && !p.team) return false;
+      return true;
+    });
+  }
   function absorb(j) {
     if (!j || !j.available) return false;
     var mk = String(j.matchKey || "");
@@ -54494,7 +54505,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
     m.lastSeenMs = Date.now();
     var now = Date.now();
     if (j.source === "scores24") {
-      m.scores24 = { predictions: Array.isArray(j.predictions) ? j.predictions : [], fetchedAtMs: now };
+      m.scores24 = { predictions: sanePreds(j.predictions), fetchedAtMs: now };
       if (j.narrative) m.narrative = String(j.narrative).slice(0, 1200);
     } else if (j.source === "forebet") {
       m.forebet = { predictedScore: j.predictedScore || null, probabilities: j.probabilities || null, predictedTotal: num(j.predictedTotal), odds: num(j.odds), via: String(j.via || ""), fetchedAtMs: now };
