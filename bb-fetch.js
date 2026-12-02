@@ -235,6 +235,17 @@ async function bbSportyGetListFast(base, force) {
   try { return await _mine; } finally { if (_bbSpFastInflight === _mine) _bbSpFastInflight = null; }
 }
 
+function bbIsWomensCompetitionLabel(text) {
+  var s = String(text || "").toLowerCase();
+  if (!s) return false;
+  if (/(^|[^a-z])(wnba|ncaaw|ncaa\s*women|women\s*ncaa|ncaa women|women's ncaa|women's ncaa)([^a-z]|$)/.test(s)) return false;
+  if (/(^|[^a-z])wnba([^a-z]|$)/.test(s)) return false;
+  return /(women|women's|womens|womens|ladies|female|femenil|femenino|femenina|feminina|feminine|\bwcba\b|\bwwcba\b|\bwkbl\b|\bwbl\b|\bewbl\b|\beewbl\b|\bwaba\b|\bwuba\b|dameligaen|kvindebasket|kvinneliga|\bw\b|\(w\)|-w\b|_w\b)/.test(s);
+}
+function bbWomensLeagueAllowed(leagueKey) {
+  var k = String(leagueKey || "").toLowerCase().trim();
+  return /(^|[^a-z])(wnba|wnba_pre|ncaaw)([^a-z]|$)/.test(k);
+}
 async function bbSportyLookup(home, away, startMs, lookupOpts) {
   lookupOpts = lookupOpts || {};
   var base = bbWorkerBase();
@@ -5846,6 +5857,7 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
     } catch (_euroP3Bind) {
       try { engineDebug("EuroLeague P3 target identity binding failed", String(_euroP3Bind && _euroP3Bind.message || _euroP3Bind)); } catch (_euroP3Log) {}
     }
+    var fetchAuditIssues = [];
     if (_seasonWarn) fetchAuditIssues.push(_seasonWarn);
     setFetchAuditIssues(fetchAuditIssues);
     const aGameCount = Math.min(aStats?.scored?.length || 0, aStats?.allowed?.length || 0);
@@ -8218,6 +8230,7 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
     };
     const isWantedCompetition = function (ev, detail) {
       const labels = eventLabels(ev, detail);
+      if (typeof bbIsWomensCompetitionLabel === "function" && bbIsWomensCompetitionLabel(labels)) return false;
       const isCup = /euro[\s_-]*cup/.test(labels);
       const isLeague = /euro[\s_-]*league/.test(labels);
       return wantedCode === "U" ? isCup : isLeague && !isCup;
@@ -8270,7 +8283,7 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
           detail.sport && detail.sport.name, detail.tournament && detail.tournament.name, detail.category && detail.category.name,
           detail.competition && detail.competition.name, detail.league && detail.league.name].filter(Boolean).map(String).join(" | ").toLowerCase();
         const detailContradicts = wantedCode === "E" ? /euro[\s_-]*cup/.test(detailOnlyLabels) : /euro[\s_-]*league/.test(detailOnlyLabels) && !/euro[\s_-]*cup/.test(detailOnlyLabels);
-        if (!isWantedCompetition(ev, null) || detailContradicts)
+        if (!isWantedCompetition(ev, null) || detailContradicts || (typeof bbIsWomensCompetitionLabel === "function" && bbIsWomensCompetitionLabel(detailOnlyLabels)))
           throw new Error("SportyBet list tournament scope or event-detail competition does not verify as " + label);
         bbSpEventStore(eventId, { at: Date.now(), js: response });
         return { ok: true, event: ev, detail: detail, eventId: eventId };

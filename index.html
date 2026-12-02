@@ -3135,12 +3135,13 @@ function bbSportyMatchEvent(events, home, away, startMs, opts) {
   var selectedCompetitionText = (league + " " + leagueLabel).toLowerCase();
   var isNCAACompetition = /\bncaa\b|usa_ncaa|college_basketball/.test(selectedCompetitionText);
   var selectedWomensNCAA = /\b(women|women's|womens|ladies|female|girls|ncaaw|wbb)\b/.test(selectedCompetitionText);
+  var _selAllowsWomen = (typeof bbWomensLeagueAllowed === "function") ? bbWomensLeagueAllowed(league) : /(^|[^a-z])(wnba|wnba_pre|ncaaw)([^a-z]|$)/.test(league);
   function wrongLeagueGender(e) {
     var competitionText = [e && e.__tn, e && e.__tcat, e && e.tournamentName, e && e.competitionName,
       e && e.leagueName, e && e.categoryName, e && e.sportName].filter(Boolean).join(" ").toLowerCase();
     var womenLabelled = /\b(women|women's|womens|ladies|female|girls|ncaaw|wbb)\b/.test(competitionText);
     var menLabelled = /\b(men|men's|mens|male|ncaam|mbb)\b/.test(competitionText);
-    if (isNCAACompetition && !selectedWomensNCAA && womenLabelled) return true;
+    if (!_selAllowsWomen && womenLabelled) return true;
     var _wn = function (n) { return bbNormTeam(n).some(function (w) { return /^(w|women|womens|ladies|fem|femenino|feminin|feminine)$/.test(w); }); };
     if (isNCAACompetition && !selectedWomensNCAA && (_wn(e && e.homeTeamName) || _wn(e && e.awayTeamName)) && !(_wn(home) || _wn(away))) return true;
     if (isNCAACompetition && selectedWomensNCAA && menLabelled && !womenLabelled) return true;
@@ -15268,6 +15269,13 @@ function setConfigEvaluationState(league, marketKey, patch = {}) {
     all[lk + "|" + mk] = record;
     localStorage.setItem(CONFIG_EVALUATION_STATE_KEY, JSON.stringify(all));
   } catch (e) {
+    try {
+      const trimmed = JSON.parse(localStorage.getItem(CONFIG_EVALUATION_STATE_KEY) || "{}");
+      const keys = Object.keys(trimmed).sort((a, b) => String((trimmed[a] && trimmed[a].updatedAt) || "").localeCompare(String((trimmed[b] && trimmed[b].updatedAt) || "")));
+      while (keys.length > 40) delete trimmed[keys.shift()];
+      trimmed[lk + "|" + mk] = record;
+      localStorage.setItem(CONFIG_EVALUATION_STATE_KEY, JSON.stringify(trimmed));
+    } catch (_trimErr) {}
     engineDebug("setConfigEvaluationState failed", {
       league,
       marketKey,
@@ -35445,7 +35453,7 @@ function getCurrentSeasonYear(league) {
   return month < 8 ? year - 1 : year;
 }
 </script>
-<script src="bb-fetch.js?v=v38_bb_crosscheck_20261202" onerror="(window.__BB_PROVIDER_SCRIPT_FAILED=window.__BB_PROVIDER_SCRIPT_FAILED||{count:0}).count++;if(typeof window.__bbRenderProviderOfflinePanel==='function')window.__bbRenderProviderOfflinePanel();"></script>
+<script src="bb-fetch.js?v=v39_bb_women_block_20261202" onerror="(window.__BB_PROVIDER_SCRIPT_FAILED=window.__BB_PROVIDER_SCRIPT_FAILED||{count:0}).count++;if(typeof window.__bbRenderProviderOfflinePanel==='function')window.__bbRenderProviderOfflinePanel();"></script>
 <script>
 function showRunError(table, html) {
   try { table.style.display = "table"; if (typeof bbRunHideProgress === "function") bbRunHideProgress(); } catch (_se) {}
@@ -54392,7 +54400,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   var STORE_KEY = "BB_CROSSCHECK_V1";
   var WORKER = (typeof BB_WORKER_BASE_URL !== "undefined" && String(BB_WORKER_BASE_URL || "")) || "";
   var DAY = 86400000, HOUR = 3600000;
-  var MAX_MATCHES = 400;
+  var MAX_MATCHES = 160;
   var REFRESH_MIN_MS = 3 * HOUR, RESNAP_WINDOW_MS = 3 * HOUR, RESNAP_MIN_MS = 45 * 60000, MISS_RETRY_MS = HOUR;
   var SWEEP_EVERY_MS = HOUR, SWEEP_MAX = 4, SWEEP_GET_CAP = 10;
   var FETCH_TIMEOUT = 30000;
@@ -54411,7 +54419,6 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
     if (memLoaded) return mem;
     var raw = null;
     try { raw = (window.bbDurable && window.bbDurable.getBig && window.bbDurable.getBig(STORE_KEY)) || null; } catch (e) {}
-    if (!raw) { try { raw = window.localStorage.getItem(STORE_KEY); } catch (e) {} }
     try { mem = raw ? JSON.parse(raw) : null; } catch (e) { mem = null; }
     if (!mem || typeof mem !== "object" || !mem.matches || typeof mem.matches !== "object") mem = { rev: 0, matches: {} };
     memLoaded = true;
@@ -54419,10 +54426,15 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   }
   function save() {
     mem.rev = (Number(mem.rev) || 0) + 1;
-    var s = JSON.stringify(mem);
     var ok = false;
-    try { if (window.bbDurable && typeof window.bbDurable.setBig === "function") ok = !!window.bbDurable.setBig(STORE_KEY, s); } catch (e) {}
-    if (!ok) { try { window.localStorage.setItem(STORE_KEY, s); } catch (e) {} }
+    try { if (window.bbDurable && typeof window.bbDurable.setBig === "function") ok = !!window.bbDurable.setBig(STORE_KEY, JSON.stringify(mem)); } catch (e) {}
+    if (!ok) {
+      try {
+        var keys = Object.keys(mem.matches).sort(function (a, b) { return (num(mem.matches[a].startMs) || 0) - (num(mem.matches[b].startMs) || 0); });
+        while (keys.length > 40) delete mem.matches[keys.shift()];
+        if (window.bbDurable && typeof window.bbDurable.setBig === "function") window.bbDurable.setBig(STORE_KEY, JSON.stringify(mem));
+      } catch (e) {}
+    }
   }
   function prune() {
     var keys = Object.keys(mem.matches);
@@ -54483,7 +54495,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
     var now = Date.now();
     if (j.source === "scores24") {
       m.scores24 = { predictions: Array.isArray(j.predictions) ? j.predictions : [], fetchedAtMs: now };
-      if (j.narrative) m.narrative = String(j.narrative).slice(0, 2500);
+      if (j.narrative) m.narrative = String(j.narrative).slice(0, 1200);
     } else if (j.source === "forebet") {
       m.forebet = { predictedScore: j.predictedScore || null, probabilities: j.probabilities || null, predictedTotal: num(j.predictedTotal), odds: num(j.odds), via: String(j.via || ""), fetchedAtMs: now };
     } else return false;
