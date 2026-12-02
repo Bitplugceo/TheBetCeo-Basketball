@@ -310,8 +310,7 @@ function bbWorkerBase() { return BB_WORKER_BASE_URL; }
           if (!_reloadedOnce) {
             window.__bbDurReloadedOnce = true;
             try { sessionStorage.setItem("BB_DUR_RELOADED_ONCE", "1"); } catch (_e) {}
-            try { console.warn("[bbDurable] restored " + restored.length + " keys from durable copy; reloading once."); } catch (_e) {}
-            setTimeout(function () { try { bbArmSingleReload("durable_restore", function () { location.reload(); }); } catch (_e) {} }, 150);
+            try { console.warn("[bbDurable] restored " + restored.length + " keys from durable copy; no automatic reload."); } catch (_e) {}
           }
         }
         askPersist();
@@ -815,38 +814,18 @@ if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener("controllerchange", function () {
       if (!_bbHadSwController) { _bbHadSwController = true; return; }
       window.__bbSwUpdatePending = true;
-      function _bbTrySwReload() {
-        if (!window.__bbSwUpdatePending) return;
-        var ae = document.activeElement;
-        var tag = ae && ae.tagName ? String(ae.tagName).toUpperCase() : "";
-        var typing = tag === "INPUT" || tag === "TEXTAREA" || (ae && ae.isContentEditable);
-        var busy = !!(window.__engineRunInProgress ||
-          (typeof g_manualSettleInFlight !== "undefined" && g_manualSettleInFlight) ||
-          (typeof g_trackerSaveInFlight !== "undefined" && g_trackerSaveInFlight));
-        if ((document.hasFocus() && typing) || busy) {
-          if (busy) setTimeout(_bbTrySwReload, 3000);
-          var btn = document.getElementById("bbSwReloadBtn");
-          if (!btn) {
-            btn = document.createElement("button");
-            btn.id = "bbSwReloadBtn";
-            btn.type = "button";
-            btn.textContent = "Update ready — reload";
-            btn.style.cssText = "position:fixed;bottom:16px;right:16px;z-index:99999;background:#d4af37;color:#111;border:none;padding:10px 14px;font-weight:900;cursor:pointer;border-radius:6px;box-shadow:0 2px 12px rgba(0,0,0,.4)";
-            btn.onclick = function () { window.__bbSwUpdatePending = false; window.location.reload(); };
-            document.body.appendChild(btn);
-          }
-          return;
+      try {
+        var btn = document.getElementById("bbSwReloadBtn");
+        if (!btn && document.body) {
+          btn = document.createElement("button");
+          btn.id = "bbSwReloadBtn";
+          btn.type = "button";
+          btn.textContent = "Update ready — reload";
+          btn.style.cssText = "position:fixed;bottom:16px;right:16px;z-index:99999;background:#d4af37;color:#111;border:none;padding:10px 14px;font-weight:900;cursor:pointer;border-radius:6px;box-shadow:0 2px 12px rgba(0,0,0,.4)";
+          btn.onclick = function () { window.__bbSwUpdatePending = false; window.location.reload(); };
+          document.body.appendChild(btn);
         }
-        window.__bbSwUpdatePending = false;
-        var b2 = document.getElementById("bbSwReloadBtn");
-        if (b2) b2.remove();
-        if (typeof window.bbArmSingleReload === "function") { window.bbArmSingleReload("sw_update", function () { window.location.reload(); }); }
-        else { window.location.reload(); }
-      }
-      window.addEventListener("blur", function () {
-        setTimeout(_bbTrySwReload, 2000);
-      });
-      setTimeout(_bbTrySwReload, 2500);
+      } catch (_swBtnErr) {}
     });
     navigator.serviceWorker
       .register("sw.js?v=v35_bb_fetch_20261130")
@@ -26218,20 +26197,7 @@ function normalizeTrackerState(raw) {
 function ensureFreshBuild() {
   try {
     const seenBuild = localStorage.getItem(STANDALONE_BUILD_MARKER) || "";
-    const url = new URL(window.location.href);
-    const hasBuild = url.searchParams.get("_build") === APP_BUILD_VERSION;
-    if (seenBuild === APP_BUILD_VERSION && hasBuild) return false;
-    localStorage.setItem(STANDALONE_BUILD_MARKER, APP_BUILD_VERSION);
-    const isPWA =
-      window.navigator.standalone || window.matchMedia("(display-mode: standalone)").matches;
-    if (!hasBuild) {
-      url.searchParams.set("_build", APP_BUILD_VERSION);
-      url.searchParams.set("_ts", String(Date.now()));
-      var _target = url.toString();
-      if (typeof window.bbArmSingleReload === "function") { window.bbArmSingleReload("fresh_build", function () { window.location.replace(_target); }); }
-      else { window.location.replace(_target); }
-      return true;
-    }
+    if (seenBuild !== APP_BUILD_VERSION) localStorage.setItem(STANDALONE_BUILD_MARKER, APP_BUILD_VERSION);
   } catch (err) {
     console.error("[BB Engine] ensureFreshBuild failed", err);
   }
