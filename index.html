@@ -43797,7 +43797,7 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
     opts = opts || {};
     var n = Math.max(1, parseInt(legs, 10) || 1);
     var now = isFinite(Number(opts.now)) && opts.now != null ? Number(opts.now) : Date.now();
-    var out = { sel: [], dropGrade: 0, dropEv: 0, dropCap: 0, dropNoPrice: 0, dropIncompleteBook: 0, dropStarted: 0, dropStale: 0, dropWeak: 0, dropIneligibleMarket: 0, dropMarketConflict: 0, dropNoPlay: 0, dropInvalid: 0, dropNotBookable: 0, dropLineMismatch: 0, unbookable: [], usedAlts: 0, pool: 0, eligibleGames: 0, relaxed: 0, relaxedWhat: [] };
+    var out = { sel: [], dropGrade: 0, dropEv: 0, dropCap: 0, dropNoPrice: 0, dropIncompleteBook: 0, dropStarted: 0, dropStale: 0, dropWeak: 0, dropIneligibleMarket: 0, dropMarketConflict: 0, dropNoPlay: 0, dropInvalid: 0, dropNotBookable: 0, dropLineMismatch: 0, dropH2hHard: 0, unbookable: [], usedAlts: 0, pool: 0, eligibleGames: 0, relaxed: 0, relaxedWhat: [] };
     var need = (opts.minGrade && opts.minGrade !== "ANY") ? gradeRank(opts.minGrade) : gradeRank("C");  
     var ttl = Number(opts.ttlH) > 0 ? Number(opts.ttlH) * 3600000 : 0;
     var T = opts.track || null;
@@ -43820,6 +43820,7 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
         if (!rawCandidate || typeof rawCandidate !== "object") return;
         var _rej0 = candidateRejectReason(rawCandidate, g, { maxPriceAgeMs: opts.maxPriceAgeMs }, now);
         if (_rej0 && _rej0 !== "incomplete_book" && _rej0 !== "line_mismatch") { out.dropWeak++; if (_rej0 === "noplay") out.dropNoPlay++; else out.dropInvalid++; return; }
+        if (typeof bbApHardModeActive === "function" && bbApHardModeActive() && String(rawCandidate.h2hStatus || "").toUpperCase() === "FAIL") { out.dropH2hHard++; out.dropWeak++; return; }
         var _ident = resolveMarketIdentity(rawCandidate);
         if (!_ident.ok) { out.dropWeak++; out.dropIneligibleMarket++; if (_ident.conflict) out.dropMarketConflict++; return; }
         var c = Object.assign({}, rawCandidate, { marketKey: _ident.key, marketIdentity: { key: _ident.key, labelKey: _ident.labelKey, storedKey: _ident.storedKey, verified: true } });
