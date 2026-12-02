@@ -35986,7 +35986,14 @@ function buildPickExplanationDetails(p, isLock) {
   }
   try {
     const _xcText = (window.bbCrossCheck && typeof window.bbCrossCheck.whyForPick === "function") ? String(window.bbCrossCheck.whyForPick(p) || "") : "";
-    if (_xcText) body.innerHTML += `<div class="why-pick-note" style="opacity:.72;font-size:11px;line-height:1.45;margin-top:6px">${safeText(_xcText)}</div>`;
+    const _xcDiv = document.createElement("div");
+    _xcDiv.className = "why-pick-note";
+    _xcDiv.setAttribute("data-xc-note", "1");
+    _xcDiv.style.cssText = "opacity:.72;font-size:11px;line-height:1.45;margin-top:6px";
+    _xcDiv.textContent = _xcText;
+    if (!_xcText) _xcDiv.style.display = "none";
+    body.appendChild(_xcDiv);
+    if (window.bbCrossCheck && typeof window.bbCrossCheck.bindNote === "function") window.bbCrossCheck.bindNote(_xcDiv, p);
   } catch (_xcErr) {}
   wrap.appendChild(body);
   return wrap;
@@ -54491,6 +54498,28 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       return true;
     });
   }
+  var noteRefs = [];
+  function bindNote(el, p) {
+    try {
+      if (!el || typeof WeakRef !== "function") return;
+      noteRefs.push({ el: new WeakRef(el), p: p });
+      if (noteRefs.length > 80) noteRefs = noteRefs.slice(-50);
+    } catch (e) {}
+  }
+  function refreshNotes() {
+    var kept = [];
+    noteRefs.forEach(function (r) {
+      try {
+        var el = r.el && r.el.deref();
+        if (!el || !el.isConnected) return;
+        kept.push(r);
+        var t = whyForPick(r.p);
+        if (t !== el.textContent) el.textContent = t;
+        el.style.display = t ? "" : "none";
+      } catch (e) {}
+    });
+    noteRefs = kept;
+  }
   function absorb(j) {
     if (!j || !j.available) return false;
     var mk = String(j.matchKey || "");
@@ -54512,6 +54541,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
     } else return false;
     delete m.miss;
     prune(); save();
+    refreshNotes();
     return true;
   }
   function noteMiss(mk, src, reason) {
@@ -54630,7 +54660,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   }
   function whyForPick(p) {
     try {
-      if (!p || String(p.pick || "").toUpperCase() === "NO PLAY") return "";
+      if (!p) return "";
       var fi = fixtureInfo();
       if (!fi) return "";
       var m = findFixtureMatch(fi);
@@ -54808,6 +54838,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   }
   window.bbCrossCheck = {
     whyForPick: whyForPick,
+    bindNote: bindNote,
     fixtureInfo: fixtureInfo,
     matchKeyFor: matchKeyFor,
     ensureFixture: ensureFixture,
