@@ -1404,6 +1404,16 @@ function bb710MarkStrictQualificationSkipped(p, mk) {
   p.formWindowDiagnostics = { market: mk, status: "SKIPPED", requiredHits: null, horizons: [5], gateApplied: false,
     reason: "STRICT_QUALIFICATION_DISABLED", note: detail };
 }
+function bb710AttachSkippedVerdict(p, mk, evaluate) {
+  try {
+    var h2h = typeof evaluate === "function" ? evaluate() : null;
+    if (!h2h || (h2h.status !== "PASS" && h2h.status !== "FAIL" && h2h.status !== "UNAVAILABLE")) { bb710MarkStrictQualificationSkipped(p, mk); return; }
+    p.formWindowDiagnostics = p.formWindowDiagnostics || { market: mk, status: "NOT_APPLIED", requiredHits: null, horizons: [5], gateApplied: false, reason: "RECENT_FORM_IS_NOT_A_PICK_GATE" };
+    p.sevenTen = { ok: true, status: h2h.status, skipped: false, vetoRemoved: true, hardVetoWouldApply: h2h.status === "FAIL",
+      rule: "STANDARD_PROJECTION_WITH_H2H_VERDICT", code: h2h.status === "FAIL" ? "H2H_WOULD_VETO_IN_HARD_MODE" : "OPTIONAL_H2H_VETO_DISABLED",
+      detail: "Optional strict same-market H2H qualification is disabled. The H2H verdict is recorded so Hard mode can hide this pick instantly without re-predicting; recent-form percentages remain informational only.", market: mk, h2h: h2h };
+  } catch (_skipVerdictErr) { bb710MarkStrictQualificationSkipped(p, mk); }
+}
 function bb710H2HRequiredHits(validMeetingCount) {
   const n = Math.floor(Number(validMeetingCount));
   if (!Number.isFinite(n) || n < BB_710.h2hMinMeetings || n > BB_710.h2hWindow) return NaN;
@@ -2214,7 +2224,18 @@ function bb710ApplyGate(p, rawMarketInputs) {
       if (!mi || !mi.info || !mi.info.pickTeam) return fail("SIDE_UNRESOLVED", "Winner/handicap pick cannot be mapped to Team A or Team B.");
       const team = mi.info.pickTeam, line = Number(mi.info.line || 0);
       if (!Number.isFinite(line)) return fail("LINE_INVALID", "Winner/handicap line is invalid.");
-      if (strictQualificationDisabled) { bb710MarkStrictQualificationSkipped(p, mk); return false; }
+      if (strictQualificationDisabled) {
+        bb710AttachSkippedVerdict(p, mk, function () {
+          if (!Number.isFinite(bb710CutoffMs())) return null;
+          if (AppState && AppState.context && AppState.context.data && AppState.context.data.h2hIncomplete) return null;
+          var _idsOkS = false; try { const _idsS = bb710H2HTeamIds(); _idsOkS = !!(_idsS && _idsS.A && _idsS.B); } catch (_idsSErr) { _idsOkS = false; }
+          if (!_idsOkS) return null;
+          p.h2hIdentity = { resolved: true, note: "" };
+          p.formWindowDiagnostics = { market: mk, team: team, line: line, status: "NOT_APPLIED", reason: "RECENT_FORM_IS_NOT_A_PICK_GATE" };
+          return bb710MarginQualification(bb710H2HMargins(), line, team, true);
+        });
+        return false;
+      }
       if (!Number.isFinite(bb710CutoffMs())) return fail("CUTOFF_UNAVAILABLE", "Prediction cutoff is invalid; historical results cannot be trusted.");
       if (AppState && AppState.context && AppState.context.data && AppState.context.data.h2hIncomplete) return fail("H2H_PROVIDER_INCOMPLETE", "The historical provider response was incomplete; partial H2H data cannot qualify this prediction.", { providerCoverage: AppState.context.data.h2hIncomplete });
       let _idsOkM = false; try { const _idsM = bb710H2HTeamIds(); _idsOkM = !!(_idsM && _idsM.A && _idsM.B); } catch (_idsMErr) { _idsOkM = false; }
@@ -2238,7 +2259,11 @@ function bb710ApplyGate(p, rawMarketInputs) {
     if (AppState && AppState.context && AppState.context.data && AppState.context.data.h2hIncomplete) return fail("H2H_PROVIDER_INCOMPLETE", "The historical provider response was incomplete; partial H2H data cannot qualify this prediction.", { providerCoverage: AppState.context.data.h2hIncomplete });
     let _idsOkT = false; try { const _idsT = bb710H2HTeamIds(); _idsOkT = !!(_idsT && _idsT.A && _idsT.B); } catch (_idsTErr) { _idsOkT = false; }
     p.h2hIdentity = { resolved: _idsOkT, note: _idsOkT ? "" : "Team identity not verified for H2H; H2H treated as unavailable and the prediction runs normally." };
-    if (strictQualificationDisabled) { bb710MarkStrictQualificationSkipped(p, mk); return false; }
+    if (strictQualificationDisabled) {
+      p.formWindowDiagnostics = { market: mk, direction: direction, line: Number(p.line), status: "NOT_APPLIED", reason: "RECENT_FORM_IS_NOT_A_PICK_GATE" };
+      bb710AttachSkippedVerdict(p, mk, function () { return bb710H2HQualification(bb710H2H(mk), Number(p.line), direction); });
+      return false;
+    }
     p.formWindowDiagnostics = { market: mk, direction: direction, line: Number(p.line), status: "NOT_APPLIED", reason: "RECENT_FORM_IS_NOT_A_PICK_GATE" };
     const h2h = bb710H2HQualification(bb710H2H(mk), Number(p.line), direction);
     p.sevenTen = { ok: h2h.status !== "FAIL", status: h2h.status, rule: "SCALED_SAME_MARKET_H2H", market: mk, form: p.formWindowDiagnostics, h2h: h2h };
@@ -32865,6 +32890,34 @@ window.__BB_RUN_MATH_TESTS__ = function __BB_RUN_MATH_TESTS__() {
       assert(bb710ApplyGate(noDirection,raw)===true && noDirection.pick==="NO PLAY" && noDirection.sevenTen.code==="PICK_DIRECTION_UNRESOLVED", "strict H2H mode continues to reject unresolved total directions");
     } finally { bb710CutoffMs=oldCutoff; bbQxTeamIds=oldIds; getLeagueMarketEligibility=oldEligibility; bb710H2H=oldH2H; window.__BB_FORCE_STRICT_710_GATE__=oldForceStrict; }
   }
+  { const oldCutoff=bb710CutoffMs, oldIds=bbQxTeamIds, oldEligibility=getLeagueMarketEligibility, oldH2H=bb710H2H, oldMargins=bb710H2HMargins, oldForceStrict=window.__BB_FORCE_STRICT_710_GATE__, oldControl=document.getElementById("bbDisableStrictQualification"), oldControlMode=oldControl?String(oldControl.dataset.mode||""):null;
+    try {
+      window.__BB_FORCE_STRICT_710_GATE__ = false;
+      if (oldControl) { oldControl.dataset.mode = "normal"; }
+      else { try { localStorage.setItem(BB_STRICT_710_STORAGE_KEY, "1"); } catch (_normModeSeedErr) {} }
+      bb710CutoffMs=function(){return Date.parse("2026-01-03T00:00:00Z");};
+      bbQxTeamIds=function(){return {A:"selftest::A",B:"selftest::B"};};
+      getLeagueMarketEligibility=function(){return {playable:true,reason:""};};
+      bb710H2H=function(){return [220,221,200,200,200].map((value,i)=>({fixtureId:"h"+i,timestamp:100-i,value}));};
+      const h2hFailNormal = {marketKey:"ft",pick:"OVER 210.5",line:210.5,league:"nba"};
+      assert(bb710ApplyGate(h2hFailNormal,{})===false && h2hFailNormal.pick==="OVER 210.5" && h2hFailNormal.sevenTen.status==="FAIL" && h2hFailNormal.sevenTen.vetoRemoved===true && h2hFailNormal.sevenTen.hardVetoWouldApply===true && h2hFailNormal.sevenTen.h2h.hits===2,
+        "Normal mode records the H2H verdict on a failing pick without turning it into NO PLAY so Hard mode can hide it instantly");
+      bb710H2H=function(){return [220,221,222,200,200].map((value,i)=>({fixtureId:"h"+i,timestamp:100-i,value}));};
+      const h2hPassNormal = {marketKey:"ft",pick:"OVER 210.5",line:210.5,league:"nba"};
+      assert(bb710ApplyGate(h2hPassNormal,{})===false && h2hPassNormal.pick==="OVER 210.5" && h2hPassNormal.sevenTen.status==="PASS" && h2hPassNormal.sevenTen.vetoRemoved===true && h2hPassNormal.sevenTen.hardVetoWouldApply===false,
+        "Normal mode records a passing H2H verdict while leaving the pick fully playable");
+      bbQxTeamIds=function(){return null;};
+      bb710H2HMargins=function(){return [-3];};
+      const marginUnverified = {marketKey:"handicap",pick:"Team A -5",line:5,league:"nba"};
+      assert(bb710ApplyGate(marginUnverified,{})===false && marginUnverified.pick==="Team A -5" && marginUnverified.sevenTen.status==="SKIPPED" && marginUnverified.sevenTen.skipped===true,
+        "Normal mode falls back to the SKIPPED mark when margin-pick team identity cannot be verified for an H2H verdict");
+      bbQxTeamIds=function(){return {A:"selftest::A",B:"selftest::B"};};
+      bb710H2HMargins=function(){return [-8,-6];};
+      const marginFailNormal = {marketKey:"handicap",pick:"Team A -5",line:5,league:"nba"};
+      assert(bb710ApplyGate(marginFailNormal,{})===false && marginFailNormal.pick==="Team A -5" && marginFailNormal.sevenTen.status==="FAIL" && marginFailNormal.sevenTen.hardVetoWouldApply===true && marginFailNormal.sevenTen.h2h && marginFailNormal.sevenTen.h2h.decided===2,
+        "Normal mode records the margin-pick H2H verdict (2/2 rule) without vetoing the pick");
+    } finally { bb710CutoffMs=oldCutoff; bbQxTeamIds=oldIds; getLeagueMarketEligibility=oldEligibility; bb710H2H=oldH2H; bb710H2HMargins=oldMargins; window.__BB_FORCE_STRICT_710_GATE__=oldForceStrict; if (oldControl) { if (oldControlMode) oldControl.dataset.mode = oldControlMode; else delete oldControl.dataset.mode; } }
+  }
   { const oldCutoff=bb710CutoffMs, oldIds=bbQxTeamIds, oldIndex=bbQxIndex, oldRows=bb710RegulationRows;
     try {
       bb710CutoffMs=function(){return Date.parse("2026-01-03T00:00:00Z");};
@@ -43594,6 +43647,7 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
       mEdge: fin(p.edgeVsMarket) ? Number(p.edgeVsMarket) : null,
       ev: fin(p.evPerUnit) ? Number(p.evPerUnit) : null,
       priceAt: fin(p.priceFetchedAt) ? Number(p.priceFetchedAt) : null,
+      h2hStatus: (function () { try { var _st = p && p.sevenTen, _hh = _st && _st.h2h; var _s = String((_hh && _hh.status) || (_st && _st.status) || "").toUpperCase(); return (_s === "PASS" || _s === "FAIL" || _s === "UNAVAILABLE") ? _s : ""; } catch (_h2hStatusErr) { return ""; } })(),
       book: p.sportyBook && p.sportyBook.eventId && p.sportyBook.marketId && p.sportyBook.outcomeId ? { eventId: p.sportyBook.eventId, marketId: p.sportyBook.marketId, specifier: p.sportyBook.specifier, outcomeId: p.sportyBook.outcomeId, providerLine: fin(p.providerHandicapLine) ? Number(p.providerHandicapLine) : null, providerSide: String(p.providerHandicapSide || "") } : null  
     };
   }
@@ -44611,6 +44665,16 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
     if (m) return m[1].toUpperCase();
     return t.replace(/\s*-?\d+(?:\.\d+)?\s*$/, "").trim() || t || "—";
   }
+  function bbApHardModeActive() { try { return typeof bbStrictQualificationDisabled === "function" ? bbStrictQualificationDisabled() !== true : false; } catch (e) { return false; } }
+  function apStoredHasH2HFail(g) {
+    var stored = [];
+    if (g && Array.isArray(g.alts)) stored = stored.concat(g.alts);
+    if (g && g.best) stored.push(g.best);
+    if (g && g.cal && g.cal.backup) stored.push(g.cal.backup);
+    if (g && g.backup) stored.push(g.backup);
+    if (g && g.backupPick) stored.push(g.backupPick);
+    return stored.some(function (c) { return c && String(c.h2hStatus || "").toUpperCase() === "FAIL"; });
+  }
   function renderAllGames(dk, c) {
     var wrap = $("apAllWrap"); if (!wrap) return;
     var all = scopeGames(dk).slice();
@@ -44644,6 +44708,7 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
           var marketEligibility = getLeagueMarketEligibility(g.league, mkCandidate);
           if (!marketEligibility || !marketEligibility.playable) { g.dropIneligibleMarket = (Number(g.dropIneligibleMarket) || 0) + 1; return; }
         }
+        if (bbApHardModeActive() && String(c.h2hStatus || "").toUpperCase() === "FAIL") return;
         var price = fin(c.odds) ? Number(c.odds) : NaN;
         var winP = Number(c.win), pushP = bbResolveKnownPushProbability(c);
         var evValue = Number.isFinite(price) && price > 1 ? expectedLegEv(winP, pushP, price) : NaN;
@@ -44690,9 +44755,11 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
         return (Number(!!b.lock) - Number(!!a.lock)) || (gradeRank(b.grade) - gradeRank(a.grade));
       });
     }
+    var hardHiddenGames = 0;
     var groups = all.map(function (g) {
       var picks = g && g.status === "play" ? candidates(g) : [];
       var main = picks.filter(function (x) { return !!x.lock; })[0] || picks[0] || null;
+      if (bbApHardModeActive() && g && g.status === "play" && !picks.length && apStoredHasH2HFail(g)) hardHiddenGames++;
       return { g: g, picks: picks, main: main, backups: main ? picks.filter(function (x) { return x !== main; }) : [] };
     }).filter(function (gr) { return !!gr.main; });
     groups.sort(function (a, b) {
@@ -44783,7 +44850,7 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
     var liveRows = liveStatusRows();
     if (!groups.length && !liveRows.length) {
       ctx.tableSel = [];
-      wrap.innerHTML = '<div class="apEmpty">No picks available.</div>';
+      wrap.innerHTML = '<div class="apEmpty">No picks available.' + (hardHiddenGames ? ' ' + esc(hardHiddenGames + " game" + (hardHiddenGames === 1 ? "" : "s") + " hidden by the Hard-mode H2H rule (visible again in Normal mode).") : '') + '</div>';
       return;
     }
     function row(it, g, isBackup, rank, pickCount) {
@@ -44811,6 +44878,7 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
       }
     });
     if (ctx.fullView !== true && liveRows.length) rows.push.apply(rows, liveRows);
+    if (hardHiddenGames) selectionNote = (selectionNote ? selectionNote + " " : "") + hardHiddenGames + " game" + (hardHiddenGames === 1 ? "" : "s") + " hidden by the Hard-mode H2H rule (visible again in Normal mode).";
     var countHead = (ctx.fullView !== true && groups.length)
       ? '<div class="apSectionTitle">Qualifying plays · ' + groups.length + ' · Selected legs · ' + ctx.tableSel.length + ' (' + activeRankMode + ')</div>'
         + (selectionNote ? '<div class="apMuted" style="padding:2px 12px 8px;font-size:12px;line-height:1.35">' + esc(selectionNote) + '</div>' : '')
@@ -47159,6 +47227,16 @@ function apRICollectCandidate(market, line, league, eventMarketInputs) {
     try { apAutoResumeSoon(); } catch (eAr) {}
     setInterval(function () { try { var m = $("apModal"); if (m && m.classList.contains("open") && !ctx.running) { render(); } } catch (e) {} }, 60000);  
   }
+  try {
+    var _apPrevSetMode = root.bbSetStrictQualificationMode;
+    if (typeof _apPrevSetMode === "function") {
+      root.bbSetStrictQualificationMode = function () {
+        var r = _apPrevSetMode.apply(this, arguments);
+        try { if (typeof render === "function" && $("apModal")) render(); } catch (_apModeRr) {}
+        return r;
+      };
+    }
+  } catch (_apModeWrapErr) {}
   root.BBAutoParlay = { _state: function () { return S; }, reverseIntelligence: runReverseIntelligence, reverseState: function () { return apRI.last; }, drawLeagues: drawLeagues, sportyAliases: BB_SPORTY_LEAGUE_ALIASES, matchSportyTournamentToLeague: matchSportyTournamentToLeague, bbAllLeaguesForDay: bbAllLeaguesForDay, leagueTier: leagueTier, buildTrackRecord: buildTrackRecord, calibrate: calibrate, candKey: candKey, oddsKey: oddsKey, parlayText: parlayText, slipStats: slipStats, CAL: CAL, open: openPanel, isFullPlay: isFullPlay, bestOfGame: bestOfGame, selectParlay: selectParlay, selectParlayEx: selectParlayEx, resolveMarketIdentity: resolveMarketIdentity, candidateRejectReason: candidateRejectReason, priceDriftGate: priceDriftGate, preflightLegs: preflightLegs, oddsOf: oddsOf, pickLabel: pickLabel, marketLabel: marketLabel, renderParlay: function () { return renderParlay(); }, _t: { load: function () { S = load(); return S; }, state: function () { return S; }, runLoop: runLoop, ctx: ctx, predictOne: predictOne, discover: discover, pendingFor: pendingFor, dayKeyOf: dayKeyOf, clearAll: clearAll, forgetAll: forgetAll, recheckSaved: recheckSaved, sigOfData: sigOfData, sigChanged: sigChanged, renderBook: renderBook } };
   if (typeof document !== "undefined" && document.addEventListener) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init(); }
 })(typeof window !== "undefined" ? window : globalThis);
