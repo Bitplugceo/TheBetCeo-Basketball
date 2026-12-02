@@ -54406,7 +54406,7 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   function ddmmYYYY(ms) { var d = new Date(num(ms) || Date.now()); return pad2(d.getUTCDate()) + "-" + pad2(d.getUTCMonth() + 1) + "-" + d.getUTCFullYear(); }
   function matchKeyFor(home, away, startMs) { return "m-" + ddmmYYYY(startMs) + "-" + slug(home) + "-" + slug(away); }
   function normTeam(s) { return lc(s).replace(/[^a-z0-9]/g, ""); }
-  function sameTeam(a, b) { var x = normTeam(a), y = normTeam(b); if (!x || !y) return false; return x === y || (x.length > 4 && y.length > 4 && (x.indexOf(y) === 0 || y.indexOf(x) === 0)); }
+  function sameTeam(a, b) { var x = normTeam(a), y = normTeam(b); if (!x || !y) return false; if (x === y) return true; if (x.length > 4 && y.length > 4 && (x.indexOf(y) === 0 || y.indexOf(x) === 0)) return true; if (x.length > 5 && y.length > 5 && x.length > y.length && x.slice(x.length - y.length) === y) return true; if (x.length > 5 && y.length > 5 && y.length > x.length && y.slice(y.length - x.length) === x) return true; return false; }
   function store() {
     if (memLoaded) return mem;
     var raw = null;
@@ -54473,8 +54473,9 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
     var mk = String(j.matchKey || "");
     if (!mk) return false;
     var s = store(), m = s.matches[mk] || (s.matches[mk] = {});
-    if (j.home) m.home = String(j.home);
-    if (j.away) m.away = String(j.away);
+    var cleanName = function (v) { var s = String(v || "").replace(/\s*Prediction Today[\s\S]*$/i, "").trim(); return s || String(v || ""); };
+    if (j.home) m.home = cleanName(j.home);
+    if (j.away) m.away = cleanName(j.away);
     if (j.league) m.league = lc(j.league);
     if (num(j.startMs)) m.startMs = num(j.startMs);
     if (!m.firstSeenMs) m.firstSeenMs = Date.now();
@@ -54577,6 +54578,8 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   }
   function s24For(preds, engineKey, opts) {
     opts = opts || {};
+    if (engineKey === "ml" || engineKey === "winner") engineKey = "winner";
+    else if (engineKey === "total" || engineKey === "ft_total") engineKey = "ft";
     var best = null, bestScore = -1;
     (Array.isArray(preds) ? preds : []).forEach(function (p) {
       if (!p) return;
@@ -54610,6 +54613,8 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       var m = findFixtureMatch(fi);
       if (!m) return "";
       var engineKey = lc(p.marketKey || "");
+      if (engineKey === "ml" || engineKey === "winner") engineKey = "winner";
+      else if (engineKey === "total" || engineKey === "ft_total") engineKey = "ft";
       var side = null;
       try { side = (typeof getPickSideFromText === "function") ? getPickSideFromText(p.pick) : null; } catch (_e) { side = null; }
       side = side ? lc(side) : (/over/i.test(String(p.pick)) ? "over" : /under/i.test(String(p.pick)) ? "under" : null);
@@ -54618,9 +54623,13 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       if (m.scores24 && Array.isArray(m.scores24.predictions)) {
         var best = s24For(m.scores24.predictions, engineKey, { side: side, line: line, teamAIsHome: fi.teamAIsHome });
         if (best) {
-          var lbl = fmtLine(best.side, best.line);
-          if (engineKey === "team_a" || engineKey === "team_b" || engineKey === "q1_team_a" || engineKey === "q1_team_b") {
-            lbl = (engineKey.indexOf("q1") === 0 ? "Q1 " : "") + (engineKey.indexOf("_a") > 0 ? fi.home : fi.away) + " " + lbl;
+          var lbl;
+          if (engineKey === "winner") lbl = String(best.side || "");
+          else {
+            lbl = fmtLine(best.side, best.line);
+            if (engineKey === "team_a" || engineKey === "team_b" || engineKey === "q1_team_a" || engineKey === "q1_team_b") {
+              lbl = (engineKey.indexOf("q1") === 0 ? "Q1 " : "") + (engineKey.indexOf("_a") > 0 ? fi.home : fi.away) + " " + lbl;
+            }
           }
           parts.push("Scores24 picked " + lbl + (num(best.odds) ? " @" + best.odds : ""));
         }
