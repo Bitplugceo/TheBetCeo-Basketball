@@ -177,7 +177,7 @@ The source verification reported all cited function/API names present. The fixin
 ### Issue 56 locked note — insert verbatim after UI removal and tests
 
 ```text
->> [AUDIT-LOCKED] USER-APPROVED DISPLAY RULE: Scores24 odds are internal data only. They are never rendered in pick notes, tables, tooltips, or any other Scores24-visible UI. Do not re-add odds display without explicit user approval.
+>> [AUDIT-LOCKED] USER-APPROVED UI REQUIREMENT: Scores24 odds must never be displayed in pick notes, the Cross-check table, tooltips, or any other visible UI. Stored odds may remain internal only where data compatibility requires them. Do not reintroduce visible odds or re-audit this design requirement unless the user explicitly authorises a change.
 ```
 
 ---
