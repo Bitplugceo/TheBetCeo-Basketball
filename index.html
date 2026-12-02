@@ -35453,7 +35453,7 @@ function getCurrentSeasonYear(league) {
   return month < 8 ? year - 1 : year;
 }
 </script>
-<script src="bb-fetch.js?v=v39_bb_women_block_20261202" onerror="(window.__BB_PROVIDER_SCRIPT_FAILED=window.__BB_PROVIDER_SCRIPT_FAILED||{count:0}).count++;if(typeof window.__bbRenderProviderOfflinePanel==='function')window.__bbRenderProviderOfflinePanel();"></script>
+<script src="bb-fetch.js?v=v40_bb_warm_cache_20261202" onerror="(window.__BB_PROVIDER_SCRIPT_FAILED=window.__BB_PROVIDER_SCRIPT_FAILED||{count:0}).count++;if(typeof window.__bbRenderProviderOfflinePanel==='function')window.__bbRenderProviderOfflinePanel();"></script>
 <script>
 function showRunError(table, html) {
   try { table.style.display = "table"; if (typeof bbRunHideProgress === "function") bbRunHideProgress(); } catch (_se) {}
@@ -54850,6 +54850,163 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
   };
   registerTab();
   schedule();
+})();
+</script>
+<script id="bb-warm-module">(function bbWarmModule() {
+  var DONE_KEY = "BB_WARM_DONE_V1";
+  var WARM_TTL_MS = 6 * 60 * 60 * 1000;
+  var PRUNE_MS = 8 * 86400000;
+  var MAX_FIXTURES = 16;
+  var GAP_MS = 350;
+  var ESPN_LEAGUES = ["nba", "usa_nba_preseason", "wnba", "wnba_pre", "ncaa", "ncaaw", "nba_gl", "nba_summer"];
+  var _autoTimer = null;
+  var lastRun = { at: 0, league: "", total: 0, warmed: 0, skipped: 0, failed: 0, running: false, log: [] };
+  function lc(s) { return String(s || "").toLowerCase().trim(); }
+  function isWarmLeague(lg) { return ESPN_LEAGUES.indexOf(lc(lg)) >= 0; }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function doneMap() { try { return JSON.parse(localStorage.getItem(DONE_KEY) || "{}") || {}; } catch (e) { return {}; } }
+  function saveDone(m) { try { localStorage.setItem(DONE_KEY, JSON.stringify(m)); } catch (e) {} }
+  function pruneDone(m) {
+    var cutoff = Date.now() - PRUNE_MS;
+    var out = {};
+    Object.keys(m).forEach(function (day) {
+      var kept = {};
+      var dayObj = m[day] || {};
+      Object.keys(dayObj).forEach(function (pair) { if (Number(dayObj[pair] || 0) > cutoff) kept[pair] = dayObj[pair]; });
+      if (Object.keys(kept).length) out[day] = kept;
+    });
+    return out;
+  }
+  function todayKey() {
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function markDone(homeId, awayId) {
+    try {
+      var m = pruneDone(doneMap());
+      var day = m[todayKey()] || {};
+      day[homeId + "__" + awayId] = Date.now();
+      m[todayKey()] = day;
+      saveDone(m);
+    } catch (e) {}
+  }
+  function warmAge(homeId, awayId) {
+    try { return Number(((doneMap()[todayKey()] || {})[homeId + "__" + awayId]) || 0); } catch (e) { return 0; }
+  }
+  function currentLeague() { try { return lc((document.getElementById("leagueSelect") || {}).value); } catch (e) { return ""; } }
+  function espnBaseFor(league) {
+    try {
+      var slug = (typeof getEspnLeagueSlug === "function") ? getEspnLeagueSlug(league) : "";
+      return slug ? "https://site.api.espn.com/apis/site/v2/sports/basketball/" + slug : "";
+    } catch (e) { return ""; }
+  }
+  function collectFixtures() {
+    var sel = document.getElementById("fixtureSelect");
+    var out = [];
+    try {
+      Array.prototype.forEach.call((sel && sel.options) || [], function (o) {
+        if (!o || !o.value || !o.dataset || !o.dataset.homeId || !o.dataset.awayId) return;
+        out.push({ id: String(o.value), homeId: String(o.dataset.homeId), awayId: String(o.dataset.awayId), label: String(o.textContent || "").slice(0, 90) });
+      });
+    } catch (e) {}
+    return out;
+  }
+  function gap(ms) { return new Promise(function (res) { setTimeout(res, ms || GAP_MS); }); }
+  function safeCall(fn) {
+    try { return Promise.resolve(fn()).catch(function () { return false; }); } catch (e) { return Promise.resolve(false); }
+  }
+  async function warmFixture(base, f, league) {
+    var ok = 0;
+    if (typeof fetchScheduleCore === "function") {
+      await safeCall(function () { return fetchScheduleCore(base, f.homeId, league, true); }); ok++;
+      await gap();
+      await safeCall(function () { return fetchScheduleCore(base, f.awayId, league, true); }); ok++;
+    } else return false;
+    await gap();
+    if (typeof bbFetchH2HWithRetry === "function") {
+      await safeCall(function () { return bbFetchH2HWithRetry(base, f.homeId, f.awayId, league); }); ok++;
+    }
+    return ok > 0;
+  }
+  async function warmNow(opts) {
+    opts = opts || {};
+    if (lastRun.running) return lastRun;
+    var league = currentLeague();
+    var base = espnBaseFor(league);
+    var fx = collectFixtures();
+    lastRun = { at: Date.now(), league: league, total: fx.length, warmed: 0, skipped: 0, failed: 0, running: true, log: [] };
+    if (!fx.length) { lastRun.running = false; lastRun.log.push("No fixtures with team IDs in the current list."); return lastRun; }
+    if (!base) { lastRun.running = false; lastRun.log.push("League " + league + " has no ESPN source \u2014 warming happens automatically as games are fetched."); return lastRun; }
+    var list = fx.slice(0, MAX_FIXTURES);
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i];
+      var age = Date.now() - warmAge(f.homeId, f.awayId);
+      if (!opts.force && age >= 0 && age < WARM_TTL_MS) { lastRun.skipped++; continue; }
+      var ok = false;
+      try { ok = !!(await warmFixture(base, f, league)); } catch (e) { ok = false; }
+      if (ok) { lastRun.warmed++; markDone(f.homeId, f.awayId); lastRun.log.push("\u2713 " + f.label); }
+      else { lastRun.failed++; lastRun.log.push("\u00d7 " + f.label); }
+      if (lastRun.log.length > 40) lastRun.log.splice(0, lastRun.log.length - 40);
+      if (i < list.length - 1) await gap();
+    }
+    lastRun.running = false;
+    return lastRun;
+  }
+  function maybeAutoWarm() {
+    try {
+      if (document.hidden) return;
+      var league = currentLeague();
+      if (!isWarmLeague(league)) return;
+      var fx = collectFixtures();
+      if (fx.length < 2) return;
+      if (_autoTimer) { try { clearTimeout(_autoTimer); } catch (e) {} }
+      _autoTimer = setTimeout(function () {
+        _autoTimer = null;
+        try { warmNow({}).catch(function () {}); } catch (e) {}
+      }, 2500);
+    } catch (e) {}
+  }
+  function watchFixtureSelect() {
+    try {
+      var sel = document.getElementById("fixtureSelect");
+      if (!sel || typeof MutationObserver === "undefined") return;
+      new MutationObserver(function () { maybeAutoWarm(); }).observe(sel, { childList: true });
+    } catch (e) {}
+  }
+  function renderTab() {
+    var lr = lastRun;
+    var h = '<div class="el-card"><div class="el-k">Warm cache</div>';
+    h += '<p class="el-p">The engine pre-fetches schedules, last-5 inputs and head-to-head for every fixture on the list and stores them in the worker\'s R2 warm store, so tapping a game fills instantly instead of fetching.</p>';
+    h += '<div class="el-grid"><div><span>Fixtures</span><b>' + lr.total + '</b></div><div><span>Warmed</span><b>' + lr.warmed + '</b></div><div><span>Skipped (fresh)</span><b>' + lr.skipped + '</b></div><div><span>Failed</span><b>' + lr.failed + '</b></div></div>';
+    h += '<p class="el-p">Last run: ' + (lr.at ? new Date(lr.at).toLocaleTimeString() + (lr.running ? " \u00b7 running\u2026" : "") : "not yet this session") + (lr.league ? " \u00b7 " + esc(lr.league) : "") + '.</p>';
+    h += '<div style="margin-top:10px"><button type="button" id="bbWarmNowBtn" style="padding:8px 12px;border:1px solid #34513f;border-radius:8px;background:#14281d;color:#d8efe0;font-size:12px;font-weight:800;cursor:pointer">' + (lr.running ? "Warming\u2026" : "Warm now") + '</button></div>';
+    if (lr.log && lr.log.length) h += '<p class="el-p" style="white-space:pre-line">' + esc(lr.log.slice(-12).join("\n")) + '</p>';
+    h += '</div>';
+    return h;
+  }
+  function registerTab() {
+    try {
+      if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") {
+        window.bbEdgeLab.registerTab("warmup", "Warm-up", renderTab, function (body) {
+          var btn = body && body.querySelector ? body.querySelector("#bbWarmNowBtn") : null;
+          if (btn) btn.onclick = function () {
+            btn.disabled = true; btn.textContent = "Warming\u2026";
+            Promise.resolve(warmNow({ force: true })).catch(function () {}).then(function () {
+              try { window.bbEdgeLab.refresh(); } catch (e) {}
+            });
+          };
+        });
+      }
+    } catch (e) {}
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watchFixtureSelect);
+  else watchFixtureSelect();
+  registerTab();
+  window.bbWarm = {
+    warmNow: warmNow,
+    lastRun: function () { return lastRun; },
+    fixtures: collectFixtures
+  };
 })();
 </script>
 <script id="bb-priority-8-competition-threshold-calibration">(function () {

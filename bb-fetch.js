@@ -320,6 +320,94 @@ function _proxyFetchCacheEvictIfNeeded() {
   }
 }
 
+/* ---- Warm store: R2-backed pre-fetch of fixture inputs (schedules, summaries, H2H) ---- */
+var _bbWarmDisabledUntil = 0;
+var _bbWarmPutInflight = {};
+function bbWarmableUrl(u) {
+  try {
+    const s = String(u || "");
+    let _wh = "";
+    try { _wh = new URL(s).hostname || ""; } catch (_ue) { return false; }
+    if (!/^(?:site\.api\.espn\.com|site\.web\.api\.espn\.com|sports\.core\.api\.espn\.com|feeds\.incrowdsports\.com|api-live\.euroleague\.net|live\.euroleague\.net|ncaa-api\.henrygd\.me)$/i.test(_wh)) return false;
+    if (/\/scoreboard|\/live/i.test(s)) return false;
+    if (/\/teams\/[^/?]+\/schedule\?/i.test(s)) return true;
+    if (/\/summary\?event=/i.test(s)) return true;
+    if (/feeds\.incrowdsports\.com/i.test(s) && (/\/games(?:\?|$)/i.test(s) || /\/clubs/i.test(s))) return true;
+    return false;
+  } catch (_e) { return false; }
+}
+function bbWarmBase() {
+  try { if (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) return String(WORKER_BASE_URL); } catch (_e) {}
+  try { if (typeof WORKER_URL !== "undefined" && WORKER_URL) return String(WORKER_URL).replace(/\/+$/, ""); } catch (_e) {}
+  return "";
+}
+function bbWarmKeySync(u) {
+  let h = 2166136261, h2 = 2166136261;
+  const s = String(u || "");
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h = Math.imul(h ^ c, 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ ((c + i) & 0xffff), 2246822519) >>> 0;
+  }
+  return "fnv" + h.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
+}
+async function bbWarmKey(u) {
+  const s = String(u || "");
+  try {
+    if (window.crypto && crypto.subtle && typeof crypto.subtle.digest === "function") {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+      return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+    }
+  } catch (_e) {}
+  return bbWarmKeySync(s);
+}
+async function bbWarmGet(u) {
+  const base = bbWarmBase();
+  if (!base || Date.now() < _bbWarmDisabledUntil) return null;
+  let k = "";
+  try { k = await bbWarmKey(u); } catch (_e) { return null; }
+  if (!k) return null;
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(function () { try { ctrl.abort(); } catch (_e) {} }, 4000);
+    let res;
+    try {
+      res = await fetch(base.replace(/\/+$/, "") + "/warm/get?k=" + encodeURIComponent(k), { signal: ctrl.signal, cache: "no-store" });
+    } finally { clearTimeout(t); }
+    if (!res || !res.ok) return null;
+    const j = await res.json();
+    if (!j || j.ok !== true || !j.d) return null;
+    const at = Number(j.at || 0);
+    if (!at || Date.now() - at > 6 * 60 * 60 * 1000) return null;
+    return j.d;
+  } catch (_e) {
+    _bbWarmDisabledUntil = Date.now() + 10 * 60 * 1000;
+    return null;
+  }
+}
+function bbWarmPut(u, data) {
+  try {
+    if (!bbRdCacheable(u, data)) return;
+    const base = bbWarmBase();
+    if (!base || Date.now() < _bbWarmDisabledUntil) return;
+    const sUrl = String(u);
+    if (_bbWarmPutInflight[sUrl]) return;
+    const body = JSON.stringify({ u: sUrl.slice(0, 500), d: data, at: Date.now() });
+    if (body.length > 3 * 1024 * 1024) return;
+    _bbWarmPutInflight[sUrl] = true;
+    const done = function () { try { delete _bbWarmPutInflight[sUrl]; } catch (_e) {} };
+    bbWarmKey(sUrl).then(function (k) {
+      if (!k) { done(); return; }
+      fetch(base.replace(/\/+$/, "") + "/warm/put?k=" + encodeURIComponent(k), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: body,
+        cache: "no-store"
+      }).then(function (r) { if (!r || !r.ok) _bbWarmDisabledUntil = Date.now() + 10 * 60 * 1000; done(); }).catch(function () { _bbWarmDisabledUntil = Date.now() + 10 * 60 * 1000; done(); });
+      setTimeout(done, 20000);
+    }).catch(function () { done(); });
+  } catch (_e) {}
+}
 function proxyFetch(url, timeoutMs = 12000) {
   const key = String(url == null ? "" : url);
   try { const _pn = (typeof bbPackNetGet === "function") ? bbPackNetGet(url) : null; if (_pn) return Promise.resolve(_pn.d); } catch (_pn0) {}
@@ -458,6 +546,16 @@ async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
       engineDebug("proxyFetch blocked non-allowlisted host", { request: fetchLabel, host: _host });
       throw new Error("proxyFetch: target host not allowlisted");
     }
+    if (bbWarmableUrl(url)) {
+      try {
+        const _warmData = await bbWarmGet(url);
+        if (_warmData != null) {
+          try { if (bbRdCacheable(url, _warmData)) _proxyFetchCache.set(cacheKey, { data: _warmData, timestamp: Date.now() }); _proxyFetchCacheEvictIfNeeded(); } catch (_wpe) {}
+          engineDebug("warm cache hit", { request: fetchLabel });
+          return _warmData;
+        }
+      } catch (_wgErr) {}
+    }
     const _directLabel = proxyFetchDirectLabel(url);
     const _kblHeaders = /api\.kbl\.or\.kr/i.test(_host)
       ? {
@@ -491,6 +589,7 @@ async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
           source: "direct"});
       }
       if (bbRdCacheable(url, directData)) _proxyFetchCache.set(cacheKey, { data: directData, timestamp: Date.now() });
+      if (bbWarmableUrl(url)) bbWarmPut(url, directData);
       _proxyFetchCacheEvictIfNeeded();
       return directData;
     } catch (directErr) {
@@ -522,6 +621,7 @@ async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
             source: "worker"});
         }
         if (bbRdCacheable(url, workerData)) _proxyFetchCache.set(cacheKey, { data: workerData, timestamp: Date.now() });
+        if (bbWarmableUrl(url)) bbWarmPut(url, workerData);
         _proxyFetchCacheEvictIfNeeded();
         return workerData;
       } catch (workerErr) {
