@@ -9074,7 +9074,6 @@ body.tracker-open {
   </div>
 </div>
 <header class="app-header">
-  <span class="brand-name">TheBetCeo ⚡️</span>
   <span class="header-center">
     <button
       class="header-error-btn"
@@ -9106,12 +9105,13 @@ body.tracker-open {
       type="button"
       id="engineRelockBtn"
       title="Show the privacy screen (cosmetic local gate, not security)"
+      aria-label="Show the privacy screen"
       onclick="
         localStorage.removeItem('engineUnlocked');
         location.reload();
       "
     >
-      PREDICTIONS
+      🔒
     </button>
   </span>
 </header>
