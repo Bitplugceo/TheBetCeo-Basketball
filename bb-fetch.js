@@ -8422,7 +8422,7 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
       return { ok: false, incomplete: true, count: 0, reason: reason };
     }
     window.__bbEuroFixtureScan.candidateDetails = candidates.length;
-    const detailChecks = await Promise.all(candidates.map(async function (ev) {
+    const verifyOneDetail = async function (ev) {
       const eventId = String(ev.eventId || "").trim();
       try {
         const response = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(eventId), { tries: 3, timeout: 12000 });
@@ -8447,13 +8447,31 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
       } catch (verifyError) {
         return { ok: false, event: ev, eventId: eventId, reason: String(verifyError && verifyError.message || verifyError || "verification failed") };
       }
-    }));
+    };
+    const detailChecks = [];
+    for (var _dcI = 0; _dcI < candidates.length; _dcI++) {
+      if (_dcI > 0) await new Promise(function (r) { setTimeout(r, 350); });
+      detailChecks.push(await verifyOneDetail(candidates[_dcI]));
+    }
+    var _rateLimitOnly = detailChecks.some(function (x) { return !x.ok; }) && detailChecks.every(function (x) { return x.ok || /rate.?limit/i.test(x.reason); });
+    if (_rateLimitOnly) {
+      try { console.info("[EuroFixtures]", label, "event details rate-limited; retrying failed checks once in 12s"); } catch (_c0) {}
+      await new Promise(function (r) { setTimeout(r, 12000); });
+      var _didRetry = false;
+      for (var _dcJ = 0; _dcJ < detailChecks.length; _dcJ++) {
+        if (detailChecks[_dcJ].ok) continue;
+        if (_didRetry) await new Promise(function (r) { setTimeout(r, 350); });
+        detailChecks[_dcJ] = await verifyOneDetail(detailChecks[_dcJ].event);
+        _didRetry = true;
+      }
+    }
     const failedDetails = detailChecks.filter(function (x) { return !x.ok; });
     window.__bbEuroFixtureScan.eventDetailsChecked = detailChecks.length;
     window.__bbEuroFixtureScan.eventDetailsPassed = detailChecks.length - failedDetails.length;
     window.__bbEuroFixtureScan.eventDetailsFailed = failedDetails.map(x => ({ eventId: x.eventId, reason: x.reason }));
     if (failedDetails.length) {
-      const reason = "SportyBet event-detail verification failed for " + failedDetails.length + " of " + candidates.length + " " + label + " fixture(s). No partial slate was loaded. " + failedDetails.slice(0, 4).map(function (x) { return x.eventId + ": " + x.reason; }).join(" | ");
+      var _allRateLimited = failedDetails.every(function (x) { return /rate.?limit/i.test(x.reason); });
+      const reason = (_allRateLimited ? "SportyBet rate-limited the " + label + " event-detail checks (transient \u2014 tap Today/Tomorrow to retry). " : "SportyBet event-detail verification failed for " + failedDetails.length + " of " + candidates.length + " " + label + " fixture(s). No partial slate was loaded. ") + failedDetails.slice(0, 4).map(function (x) { return x.eventId + ": " + x.reason; }).join(" | ");
       sel.innerHTML = '<option value="">SportyBet event verification incomplete — review issue</option>';
       setFetchAuditIssues([reason]); setStatusHTML('<span style="color:#b42318;font-weight:700">⚠ ' + escapeHtml(reason) + '</span>', "err");
       try { engineDebug("SportyBet Euro event-detail verification failed", { league: league, failed: failedDetails, candidates: candidates.length }); } catch (_d) {}
