@@ -38862,6 +38862,7 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
   const scheduleJobTypes = [];
   const _h2hHealth = { scheduleFailed: 0, summaryFailed: 0, scheduleOk: 0 };
   const _h2hAbortedNow = () => !!(window.__abortSignal && window.__abortSignal.aborted);
+  const _h2hDefinitiveFeedError = (e) => /\bHTTP 4\d\d\b/i.test(String((e && e.message) || e));
   const _h2hFlag = (arr) => {
     try {
       Object.defineProperty(arr, "bbH2HHealth", { value: _h2hHealth, enumerable: false, configurable: true });
@@ -38889,7 +38890,7 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
           })();
       scheduleJobs.push(
         req.then((v) => { _h2hHealth.scheduleOk++; return v; }, (err) => {
-          _h2hHealth.scheduleFailed++;
+          if (!_h2hDefinitiveFeedError(err)) _h2hHealth.scheduleFailed++;
           logDebug("fetchH2HCore schedule scan failed", err);
           return null;
         }),
@@ -38964,7 +38965,7 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
                 })());
             break;
           } catch (_eSum) {
-            if (_h2hAbortedNow() || _attempt >= 2) { _h2hHealth.summaryFailed++; throw _eSum; }
+            if (_h2hAbortedNow() || _attempt >= 2) { if (!_h2hDefinitiveFeedError(_eSum)) _h2hHealth.summaryFailed++; throw _eSum; }
             try { _summaryCache.delete(key); } catch (_eDel) {}
             await new Promise((r) => setTimeout(r, 350 * (_attempt + 1)));
           }
@@ -38986,18 +38987,25 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
         if (_rpH2H !== 2 && _rpH2H !== 4) return null;
         const _regValsA = lA.slice(0, _rpH2H).map(readVal);
         const _regValsB = lB.slice(0, _rpH2H).map(readVal);
-        if (_regValsA.length !== _rpH2H || _regValsB.length !== _rpH2H ||
-            !_regValsA.every(v => Number.isInteger(v) && v >= 0) ||
-            !_regValsB.every(v => Number.isInteger(v) && v >= 0)) return null;
-        const regA = _regValsA.reduce((a, v) => a + v, 0);
-        const regB = _regValsB.reduce((a, v) => a + v, 0);
         const sA = readVal(cA?.score), sB = readVal(cB?.score);
-        if (!Number.isInteger(sA) || !Number.isInteger(sB) || sA <= 0 || sB <= 0 || regA <= 0 || regB <= 0 || regA > sA || regB > sB) return null;
-        const _extraAH2H = lA.length > _rpH2H, _extraBH2H = lB.length > _rpH2H;
         const _statusPeriodH2H = Number(hc?.status?.period || hc?.status?.periodNumber || 0);
         const _statusTextH2H = [hc?.status?.type?.name, hc?.status?.type?.description, hc?.status?.type?.detail,
           hc?.status?.displayClock, hc?.status?.type?.shortDetail].filter(Boolean).join(" ");
         const _statusOtH2H = _statusPeriodH2H > _rpH2H || /\b(?:OT|OVERTIME|AFTER EXTRA TIME|AFTER OVERTIME|AOT|AET)\b/i.test(_statusTextH2H);
+        const _regLinesValidH2H = _regValsA.length === _rpH2H && _regValsB.length === _rpH2H &&
+            _regValsA.every(v => Number.isInteger(v) && v >= 0) &&
+            _regValsB.every(v => Number.isInteger(v) && v >= 0);
+        let regA = NaN, regB = NaN, _ftOnlyH2H = false;
+        if (_regLinesValidH2H) {
+          regA = _regValsA.reduce((a, v) => a + v, 0);
+          regB = _regValsB.reduce((a, v) => a + v, 0);
+          if (!Number.isInteger(sA) || !Number.isInteger(sB) || sA <= 0 || sB <= 0 || regA <= 0 || regB <= 0 || regA > sA || regB > sB) return null;
+        } else {
+          if (!Number.isInteger(sA) || !Number.isInteger(sB) || sA <= 0 || sB <= 0) return null;
+          if (_statusPeriodH2H !== _rpH2H || _statusOtH2H) return null;
+          regA = sA; regB = sB; _ftOnlyH2H = true;
+        }
+        const _extraAH2H = _ftOnlyH2H ? false : lA.length > _rpH2H, _extraBH2H = _ftOnlyH2H ? false : lB.length > _rpH2H;
         const _otEvidenceH2H = _extraAH2H || _extraBH2H || _statusOtH2H;
         if (_extraAH2H !== _extraBH2H) return null;
         if (_extraAH2H) {
