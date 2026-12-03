@@ -115,12 +115,17 @@ async function bbSportyJson(url, opts) {
       var u = url + (url.indexOf("?") >= 0 ? "&" : "?") + "_=" + Date.now() + "x" + i;
       var res = await bbFetchT(u, { headers: { Accept: "application/json" }, cache: "no-store" }, Number(opts.timeout) || 20000);
       var js = await res.json().catch(function (_je) { if (_je && _je.bbExpectedNetwork) throw _je; return null; });
-      if (res.ok && js && js.bizCode != null && js.bizCode !== 10000) { lastErr = new Error((js && (js.message || js.innerMsg || js.error)) || ("SportyBet rejected the request (bizCode " + js.bizCode + ")")); break; }
-      if (res.ok && js && js.bizCode === 10000 && (!needData || js.data)) return js;
-      lastErr = new Error((js && (js.error || js.message)) || ("HTTP " + res.status));
-      if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) break;  
+      var _biz = (res.ok && js && js.bizCode != null) ? Number(js.bizCode) : null;
+      var _rateLimited = _biz === 19411 || (!!js && /rate.?limit/i.test(String((js && (js.message || js.innerMsg)) || "")));
+      if (_biz != null && _biz !== 10000) {
+        lastErr = new Error((js && (js.message || js.innerMsg || js.error)) || ("SportyBet rejected the request (bizCode " + js.bizCode + ")"));
+        lastErr.bbRateLimited = !!_rateLimited;
+        if (!_rateLimited) break;
+      } else if (res.ok && js && js.bizCode === 10000 && (!needData || js.data)) return js;
+      if (_biz == null) lastErr = new Error((js && (js.error || js.message)) || ("HTTP " + res.status));
+      if (_biz == null && res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) break;
     } catch (e) { lastErr = e; }
-    if (i < tries - 1) await new Promise(function (r) { setTimeout(r, 700 * (i + 1) * (i + 1)); });
+    if (i < tries - 1) await new Promise(function (r) { setTimeout(r, (lastErr && lastErr.bbRateLimited ? 10000 : 700) * (i + 1)); });
   }
   throw lastErr || new Error("SportyBet request failed");
 }
@@ -8254,6 +8259,7 @@ async function bbVerifyFixtureList(league, sel, myToken) {
   if (!BB_FIXTURE_VERIFY_ENABLED || !sel) return;
   var opts = Array.prototype.filter.call(sel.options, function (o) { return o.value; });
   if (!opts.length) return;
+  var prevVerified = opts.filter(function (o) { return o.dataset && o.dataset.sportyVerified === "1"; });
   opts.forEach(function (o) { if (o.parentNode) o.parentNode.removeChild(o); });
   sel.innerHTML = '<option value="">Loading matches...</option>';
   sel.value = "";
@@ -8280,12 +8286,32 @@ async function bbVerifyFixtureList(league, sel, myToken) {
       return;
     }
     var base = bbWorkerBase();
-    var lst;
-    try { lst = await bbSportyGetList(base, BB_SP_LOOKUP_PAGES, false); }
-    catch (eList) {
+    var lst, _listErr = null;
+    try {
+      lst = await bbSportyGetList(base, BB_SP_LOOKUP_PAGES, false);
+    } catch (eList1) {
+      _listErr = eList1;
+      if (eList1 && eList1.bbRateLimited) {
+        try { console.info("[FixtureGate]", league, "SportyBet rate-limited; retrying once in 12s"); } catch (_c1) {}
+        await new Promise(function (r) { setTimeout(r, 12000); });
+        if (myToken !== _fixtureLoadToken) return;
+        try { lst = await bbSportyGetList(base, BB_SP_LOOKUP_PAGES, true); _listErr = null; } catch (eList2) { _listErr = eList2; }
+      }
+    }
+    if (_listErr) {
       if (myToken !== _fixtureLoadToken) return;
-      candidates.forEach(function (o) { skipped.push({ match: o.textContent, reason: "SportyBet unreachable" }); });
-      finish("SportyBet unreachable, matches not verified. Tap Today/Tomorrow to retry");
+      var _rl = !!(_listErr && _listErr.bbRateLimited) || /rate.?limit/i.test(String((_listErr && _listErr.message) || _listErr || ""));
+      if (prevVerified.length) {
+        sel.innerHTML = "";
+        var phKeep = document.createElement("option"); phKeep.value = ""; phKeep.textContent = _rl ? "SportyBet rate-limited \u2014 showing last verified list" : "SportyBet unreachable \u2014 showing last verified list"; sel.appendChild(phKeep);
+        prevVerified.forEach(function (o) { sel.appendChild(o); });
+        sel.value = "";
+        try { window.__bbFixtureGate = { league: league, at: Date.now(), total: opts.length, kept: prevVerified.length, skipped: [], stale: true }; } catch (_g) {}
+        try { console.info("[FixtureGate]", league, "list fetch failed; restored " + prevVerified.length + " previously verified options"); } catch (_c2) {}
+      } else {
+        candidates.forEach(function (o) { skipped.push({ match: o.textContent, reason: _rl ? "SportyBet rate-limited" : "SportyBet unreachable" }); });
+        finish(_rl ? "SportyBet rate-limited. Tap Today/Tomorrow to retry" : "SportyBet unreachable, matches not verified. Tap Today/Tomorrow to retry");
+      }
       return;
     }
     if (myToken !== _fixtureLoadToken) return;

@@ -4366,7 +4366,7 @@ async function bbEnsureMarketLines(gen, maxTries, autoParlayProof) {
     if (!bbIsAutoLeague(bbCurLeague())) return false;
     var _why = window.__bbSportyLast && window.__bbSportyLast.reason || "";
     if (window.__bbSportyLast && window.__bbSportyLast.notListed) break;  
-    await sleepMs(800 * i);
+    await sleepMs((/rate.?limit/i.test(String(_why)) ? 10000 : 800) * i);
     if (gen != null && (window.__bbMatchGen || 0) !== gen) return false;
     _bbSpListCache = null; _bbSpEventCache = {};  
     try { bbMarketStatus("Retrying market lines (" + i + "/" + maxTries + ")…"); bbSportyStatus("Retrying market lines (" + i + "/" + maxTries + ")…"); } catch (_s) {}
