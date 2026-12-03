@@ -38468,8 +38468,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
     return venueSamplesComplete || venueScanComplete;
   };
   while (_poolCursor < _summaryPool.length && !_historyTargetReached()) {
-    const _shortfall = Math.max(5 - _completeCount, _needH1Complete ? 5 - _h1CompleteCount : 0, _needQComplete ? 5 - _qCompleteCount : 0);
-    const _batchSize = Math.max(1, Math.min(5, _shortfall > 0 ? _shortfall : 5));
+    const _batchSize = Math.max(1, Math.min(40, _summaryPool.length - _poolCursor));
     const _batch = _summaryPool.slice(_poolCursor, _poolCursor + _batchSize);
     _poolCursor += _batch.length;
     const _batchOut = await Promise.all(_batch.map(_summarizeRef));
@@ -40781,7 +40780,7 @@ function bbEuroScheduleHistoryBoxscores(jobs, onSettled) {
     try{
       while(state.jobs.length){
         const job=state.jobs.shift();
-        const wait=Math.max(0,6500-(Date.now()-state.lastRequestAt)); if(wait) await new Promise(resolve=>setTimeout(resolve,wait));
+        const wait=Math.max(0,650-(Date.now()-state.lastRequestAt)); if(wait) await new Promise(resolve=>setTimeout(resolve,wait));
         let _okLog=false;
         try{
           const box=await bbEuroFetchGameBoxscore(job.game,job.competition); state.lastRequestAt=Date.now(); state.requests++;
@@ -40808,7 +40807,7 @@ async function bbEuroAttachHistoryBoxscores(allGames, teamCodes, league, asOfOve
   const competition=String(league||"").toLowerCase().includes("cup")?"U":"E";let attached=0;const jobs=[];
   for(const game of candidates){const cached=bbEuroReadCachedGameBoxscore(game,competition);if(cached&&bbEuroApplyHistoryBoxscore(game,cached,league))attached++;else jobs.push({game,competition,league});}
   bbEuroScheduleHistoryBoxscores(jobs, onSettled);
-  return{requested:candidates.length,attached,failed:0,queued:jobs.length,source:"persistent cached verified EuroLeague per-game boxscores; uncached history enriched sequentially in background",doesNotDelayScoreFetch:true,cacheKey:"competition|seasonCode|gameCode",maxCacheEntries:BB_EURO_BOXSCORE_CACHE_MAX,minimumRequestIntervalMs:6500};
+  return{requested:candidates.length,attached,failed:0,queued:jobs.length,source:"persistent cached verified EuroLeague per-game boxscores; uncached history enriched sequentially in background",doesNotDelayScoreFetch:true,cacheKey:"competition|seasonCode|gameCode",maxCacheEntries:BB_EURO_BOXSCORE_CACHE_MAX,minimumRequestIntervalMs:650};
 }
 async function findIncrowdEuroGameByEventId(league, eventId, opts) {
   const eid = String(eventId || "");
