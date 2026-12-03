@@ -36460,7 +36460,7 @@ async function bbSportyGetList(base, maxPages, force) {
   var _mine = (async function () {
     var all = [], total = 0, page, got = 0, complete = false, _prevUnique = 0;
     var _pre = {};
-    _pre[1] = await bbSportyJson(base + "/sporty/list?page=1", { needData: false, tries: 3 });
+    _pre[1] = await bbSportyJson(base + "/sporty/list?page=1", { needData: false, tries: 3, ignoreRateGate: true });
     try {
       var _t1 = Number(_pre[1] && _pre[1].data && _pre[1].data.totalNum), _l1 = bbSportyFlattenEvents(_pre[1]).length;
       if (Number.isFinite(_t1) && _t1 > 0 && _l1 > 0) {
@@ -36468,13 +36468,13 @@ async function bbSportyGetList(base, maxPages, force) {
         for (var _p = 2; _p <= _need; _p++) _q.push(_p);
         for (var _wp = 0; _wp < _q.length; _wp++) {
           if (_wp > 0) await new Promise(function (r) { setTimeout(r, 700); });
-          try { _pre[_q[_wp]] = await bbSportyJson(base + "/sporty/list?page=" + _q[_wp], { needData: false, tries: 2 }); } catch (_pe) {}
+          try { _pre[_q[_wp]] = await bbSportyJson(base + "/sporty/list?page=" + _q[_wp], { needData: false, tries: 2, ignoreRateGate: true }); } catch (_pe) {}
         }
       }
     } catch (_preErr) {}
     for (page = 1; page <= maxPages; page++) {
       var js;
-      if (_pre[page]) js = _pre[page]; else try { js = await bbSportyJson(base + "/sporty/list?page=" + page, { needData: false, tries: page === 1 ? 3 : 2 }); }
+      if (_pre[page]) js = _pre[page]; else try { js = await bbSportyJson(base + "/sporty/list?page=" + page, { needData: false, tries: page === 1 ? 3 : 2, ignoreRateGate: true }); }
       catch (e) { if (page === 1) throw e; break; }  
       var ev = bbSportyFlattenEvents(js);
       all = all.concat(ev); got++;
