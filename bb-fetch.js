@@ -928,7 +928,15 @@ async function fetchLeagueStandings(league) {
   if (!base) return;
   window._espnStandingsCache = window._espnStandingsCache || {};
   const existing = window._espnStandingsCache[lk];
-  if (existing && existing.data && Date.now() - (existing.ts || 0) < 6 * 60 * 60 * 1000) return;
+  if (existing && existing.data && Date.now() - (existing.ts || 0) < 6 * 60 * 60 * 1000) {
+    let history = Array.isArray(existing.history) ? existing.history.slice() : [];
+    try { const stored = JSON.parse(localStorage.getItem("BB_ESPN_STANDINGS_HISTORY_V1_" + lk) || "[]"); if (Array.isArray(stored)) history = history.concat(stored); } catch (_eHistoryRead) {}
+    if (existing.ts) history.push({ ts:Number(existing.ts), data:existing.data });
+    const byTs = new Map(); history.filter(x => x && Number.isFinite(Number(x.ts)) && x.data && typeof x.data === "object").sort((a,b) => Number(a.ts)-Number(b.ts)).forEach(x => byTs.set(String(x.ts), x));
+    existing.history = Array.from(byTs.values()).slice(-100);
+    try { localStorage.setItem("BB_ESPN_STANDINGS_HISTORY_V1_" + lk, JSON.stringify(existing.history)); } catch (_eHistoryWrite) {}
+    return;
+  }
   try {
     const data = await proxyFetch(base + "/standings?_=" + Date.now(), 12000);
     const table = {};
@@ -953,7 +961,18 @@ async function fetchLeagueStandings(league) {
       }
       return;
     }
-    window._espnStandingsCache[lk] = { data: table, ts: Date.now() };
+    const snapshotTs = Date.now();
+    let history = Array.isArray(existing && existing.history) ? existing.history.slice() : [];
+    try {
+      const stored = JSON.parse(localStorage.getItem("BB_ESPN_STANDINGS_HISTORY_V1_" + lk) || "[]");
+      if (Array.isArray(stored)) history = history.concat(stored);
+    } catch (_eHistoryRead) {}
+    history = history.filter(x => x && Number.isFinite(Number(x.ts)) && x.data && typeof x.data === "object");
+    history.push({ ts:snapshotTs, data:table });
+    const byTs = new Map(); history.sort((a,b) => Number(a.ts)-Number(b.ts)).forEach(x => byTs.set(String(x.ts), x));
+    history = Array.from(byTs.values()).slice(-100);
+    window._espnStandingsCache[lk] = { data: table, ts: snapshotTs, history };
+    try { localStorage.setItem("BB_ESPN_STANDINGS_HISTORY_V1_" + lk, JSON.stringify(history)); } catch (_eHistoryWrite) {}
     if (typeof engineDebug === "function") {
       engineDebug("fetchLeagueStandings cached", { league: lk, teams: Object.keys(table).length });
     }
@@ -4173,8 +4192,20 @@ function bbH2HHasInvalidSettlementStatus(g) {
   const status = String(rawStatus).trim().toLowerCase().replace(/[ _-]+/g, " ");
   return /\b(abandoned|void|invalid|no contest|postponed|cancelled|canceled|suspended|forfeit|walkover)\b/.test(status);
 }
+function euroleagueGameSides(g) {
+  if (!g || typeof g !== "object") return { home: null, away: null };
+  const home = g.home || g.local || null;
+  const away = g.away || g.road || null;
+  return {
+    home: home && typeof home === "object" ? home : null,
+    away: away && typeof away === "object" ? away : null
+  };
+}
 function euroleagueGameIsPlayed(g) {
   if (!g || bbH2HHasInvalidSettlementStatus(g)) return false;
+  /* The EuroLeague v2 feed exposes `played` as the completion flag. `gameStatus: Confirmed`
+     is not a final-result signal and may also appear on unplayed scheduled fixtures. */
+  if (typeof g.played === "boolean") return g.played;
   const st = String(g?.status || "").toLowerCase();
   if (st === "result" || st === "played" || st === "closed" || st === "final") return true;
   if (st === "confirmed" || st === "scheduled" || st === "fixture") return false;
@@ -4192,10 +4223,75 @@ function euroleagueGameIsPlayed(g) {
     st === "suspended"
   )
     return false;
-  const hs = Number(g?.home?.score);
-  const as = Number(g?.away?.score);
+  const sides = euroleagueGameSides(g);
+  const hs = Number(sides.home?.score);
+  const as = Number(sides.away?.score);
   return Number.isFinite(hs) && Number.isFinite(as) && hs > 0 && as > 0;
 }
+function euroleagueGameSideAliasSelfTest() {
+  const localRoad = {
+    status: "completed_unknown_label",
+    local: { code: "AAA", score: 84 },
+    road: { code: "BBB", score: 79 }
+  };
+  const homeAway = {
+    status: "completed_unknown_label",
+    home: { code: "AAA", score: 84 },
+    away: { code: "BBB", score: 79 }
+  };
+  const scheduled = {
+    status: "scheduled",
+    local: { code: "AAA", score: 0 },
+    road: { code: "BBB", score: 0 }
+  };
+  const zeroScore = {
+    status: "unknown",
+    local: { code: "AAA", score: 0 },
+    road: { code: "BBB", score: 0 }
+  };
+  const missingAway = {
+    status: "unknown",
+    local: { code: "AAA", score: 84 }
+  };
+  const providerPlayed = {
+    gameStatus: "Confirmed",
+    played: true,
+    local: { code: "AAA", score: 84 },
+    road: { code: "BBB", score: 79 }
+  };
+  const providerUnplayedWithStaleScores = {
+    gameStatus: "Confirmed",
+    played: false,
+    local: { code: "AAA", score: 84 },
+    road: { code: "BBB", score: 79 }
+  };
+  const providerUnplayed = {
+    gameStatus: "Confirmed",
+    played: false,
+    local: { code: "AAA", score: 0 },
+    road: { code: "BBB", score: 0 }
+  };
+  const invalidDespitePlayed = {
+    status: "cancelled",
+    played: true,
+    local: { code: "AAA", score: 84 },
+    road: { code: "BBB", score: 79 }
+  };
+  const checks = [
+    euroleagueGameSides(localRoad).home?.code === "AAA" && euroleagueGameSides(localRoad).away?.code === "BBB",
+    euroleagueGameIsPlayed(localRoad),
+    euroleagueGameIsPlayed(homeAway),
+    !euroleagueGameIsPlayed(scheduled),
+    !euroleagueGameIsPlayed(zeroScore),
+    !euroleagueGameIsPlayed(missingAway),
+    euroleagueGameIsPlayed(providerPlayed),
+    !euroleagueGameIsPlayed(providerUnplayedWithStaleScores),
+    !euroleagueGameIsPlayed(providerUnplayed),
+    !euroleagueGameIsPlayed(invalidDespitePlayed)
+  ];
+  return { passed: checks.every(Boolean), total: checks.length, passedCount: checks.filter(Boolean).length, failed: checks.map((ok, i) => ok ? null : i + 1).filter(Boolean) };
+}
+if (typeof window !== "undefined") window.euroleagueGameSideAliasSelfTest = euroleagueGameSideAliasSelfTest;
 function euroleagueGameIsUpcoming(g) {
   const st = String(g?.status || "").toLowerCase();
   if (st === "result" || st === "played" || st === "closed" || st === "final") return false;
@@ -4207,8 +4303,9 @@ function euroleagueGameIsLive(g) {
   const st = String(g?.status || "").toLowerCase();
   if (["playing", "live", "inprogress", "in_progress", "in play", "running", "active"].includes(st)) return true;
   if (st === "confirmed" || st === "scheduled" || st === "fixture" || !st) {
-    const hs = Number(g?.home?.score);
-    const as = Number(g?.away?.score);
+    const sides = euroleagueGameSides(g);
+    const hs = Number(sides.home?.score);
+    const as = Number(sides.away?.score);
     if ((Number.isFinite(hs) && hs > 0) || (Number.isFinite(as) && as > 0)) return true;
   }
   return false;
@@ -4367,12 +4464,14 @@ function matchIncrowdGameByEventId(games, eventId) {
 }
 function normalizeApiLiveEuroGame(g) {
   if (!g) return null;
-  const played = g.played === true || String(g.gameStatus || "").toLowerCase() === "result";
+  const gameStatus = String(g.gameStatus || "").toLowerCase();
+  const played = typeof g.played === "boolean" ? g.played : gameStatus === "result";
   return {
     id: g.id,
     identifier: g.identifier,
     code: g.gameCode != null ? g.gameCode : g.code,
-    status: played ? "result" : String(g.gameStatus || "confirmed").toLowerCase(),
+    played: typeof g.played === "boolean" ? g.played : undefined,
+    status: played ? "result" : (gameStatus === "result" ? "confirmed" : String(g.gameStatus || "confirmed").toLowerCase()),
     date: g.utcDate || g.date,
     minute: null,
     remainingTime: null,
@@ -4531,7 +4630,8 @@ function bbEuroExtractGameStats(payload, game) {
     ["hasOvertime","isOvertime","overtime","wentToOvertime"].forEach(k=>{const v=obj[k];if(typeof v==="boolean")signals.push(v);else if(typeof v==="string"&&/^(true|false)$/i.test(v.trim()))signals.push(/^true$/i.test(v.trim()));});
     ["overtimePeriods","overtimeCount","otPeriods","overtimePeriodCount"].forEach(k=>{const v=obj[k];if(v==null||String(v).trim()==="")return;const n=Number(v);if(Number.isFinite(n)&&n>=0)signals.push(n>0);});
   });
-  const hp=bbQxPeriods(game&&game.home), ap=bbQxPeriods(game&&game.away), hs=Number(game&&game.home&&game.home.score), as=Number(game&&game.away&&game.away.score);
+  const sides = euroleagueGameSides(game);
+  const hp=bbQxPeriods(sides.home), ap=bbQxPeriods(sides.away), hs=Number(sides.home&&sides.home.score), as=Number(sides.away&&sides.away.score);
   const rows=payload&&(payload.ByQuarter||payload.byQuarter||payload.EndOfQuarter||payload.endOfQuarter), periods=Array.isArray(rows)?rows:rows&&typeof rows==="object"?Object.values(rows):[];
   const arrayOt=!!((hp&&hp.length>4)||(ap&&ap.length>4)||periods.length>4);
   if(arrayOt&&signals.includes(false))return null;
@@ -4748,8 +4848,9 @@ async function enrichIncrowdGameWithLiveHeader(g) {
     const hdr = await proxyFetch(url, 6000).catch(() => null);
     if (!hdr || typeof hdr !== "object") return g;
     const out = Object.assign({}, g);
-    out.home = Object.assign({}, g.home || {});
-    out.away = Object.assign({}, g.away || {});
+    const sides = euroleagueGameSides(g);
+    out.home = Object.assign({}, sides.home || {});
+    out.away = Object.assign({}, sides.away || {});
     if (hdr.ScoreA != null) out.home.score = parseFloat(hdr.ScoreA) || out.home.score;
     if (hdr.ScoreB != null) out.away.score = parseFloat(hdr.ScoreB) || out.away.score;
     if (hdr.RemainingPartialTime != null) out.remainingTime = String(hdr.RemainingPartialTime).trim();
@@ -5530,7 +5631,8 @@ async function loadFixturesEuroleague(league, offset, myToken, absoluteDateKey) 
         if (!g?.date || !bbIsFutureFixtureDate(g.date)) return false;
         if (!euroleagueGameIsUpcoming(g) || euroleagueGameIsLive(g)) return false;
         if (getLocalDateKeyFromISO(g.date) !== targetLocalKey) return false;
-        return !!(g.home && g.away);
+        const sides = euroleagueGameSides(g);
+        return !!(sides.home && sides.away);
       })
       .sort((a, b) => new Date(a.date) - new Date(b.date));
     if (!events.length) {
@@ -5679,12 +5781,14 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
     selectedTeamIds.A = String(teamAId);
     selectedTeamIds.B = String(teamBId);
     const _playedCount = (code) =>
-      allGames.filter(
-        (g) =>
-          euroleagueGameIsPlayed(g) &&
-          (String(g?.home?.code || "").toUpperCase() === code ||
-            String(g?.away?.code || "").toUpperCase() === code),
-      ).length;
+      allGames.filter((g) => {
+        if (!euroleagueGameIsPlayed(g)) return false;
+        const sides = euroleagueGameSides(g);
+        return (
+          String(sides.home?.code || sides.home?.teamCode || "").toUpperCase() === code ||
+          String(sides.away?.code || sides.away?.teamCode || "").toUpperCase() === code
+        );
+      }).length;
     const _noDataMsg = (name, code) =>
       safeText(name) + " (" + safeText(code) + "): only " + _playedCount(code) + " played game(s) found ❌";
     setStatusHTML('<span class="spinner"></span>Building recent games for last-five form from Incrowd feeds...', "loading");
@@ -5767,6 +5871,7 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
       messages.push(_h2hRes.message + (!_h2hRes.ok && _failedSeasons.length ? " (feed failed: " + _failedSeasons.join(", ") + ")" : ""));
       h2hGames = _h2hRes.sameGames;  
     }
+    const _euroH2hIncomplete = _failedSeasons.length ? { provider: "incrowd-euro", failedSeasons: _failedSeasons.slice(), failures: Object.assign({}, _seasonReport.failed || {}) } : null;
     AppState.injuries.A = Object.assign(defaultInjuryMeta(), { emptyFeed: true, fetchFailed: true, highUncertainty: true });
     AppState.injuries.B = Object.assign(defaultInjuryMeta(), { emptyFeed: true, fetchFailed: true, highUncertainty: true });
     window.__bbInjuryFeedEmptyWarning = true;
@@ -5774,6 +5879,7 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
       league,
       fixtureMeta: bbEuroBuildTargetFixtureMeta(league, selectedFixture),
       eventDate: String(selectedFixture?.dataset?.eventDate || ""),
+      h2hIncomplete: _euroH2hIncomplete,
       A: {
         inputIntegrity: aStats?.inputIntegrity || null,
         overall: aStats
@@ -7137,9 +7243,12 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
     setStatusHTML('<span class="spinner"></span>Scanning Sportradar H2H...', "loading");
     try { window.__bbAutoH2H = null; } catch (_rstH2) {}  
     let h2hGames = [];
+    let _srH2hIncomplete = null;
     try {
       h2hGames = srBuildH2H(teamAId, teamBId, allGames, league);
+      _srH2hIncomplete = h2hGames && h2hGames.bbIncomplete ? h2hGames.bbIncomplete : null;
     } catch (e) {
+      _srH2hIncomplete = { provider: "sportradar", reason: String(e && e.message || e) };
       logDebug("Sportradar H2H failed", e);
     }
     {
@@ -7149,6 +7258,7 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
       });
       if (_h2hRes.stale) return;
       messages.push(_h2hRes.message);
+      _srH2hIncomplete = _srH2hIncomplete || (_h2hRes.sameGames && _h2hRes.sameGames.bbIncomplete) || null;
       h2hGames = _h2hRes.sameGames;
     }
     {
@@ -7185,7 +7295,8 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
         eventDate: _kblEventDate,
         A: _kblSide(aStats, teamAId),
         B: _kblSide(bStats, teamBId),
-        h2hGames: Array.isArray(h2hGames) ? h2hGames.slice(0, 5) : []};
+        h2hGames: Array.isArray(h2hGames) ? h2hGames.slice(0, 5) : [],
+        h2hIncomplete: _srH2hIncomplete};
       const _srBindIdentity = (side, teamId, stats) => {
         const sideData = AppState.context.data && AppState.context.data[side] || (AppState.context.data[side] = {});
         const rows = (stats && (stats.overallGameRows5 || stats.overallGameRows)) || [];
@@ -7455,7 +7566,27 @@ function srRegisteredUtidForSeason(league, seasonId) {
   if (!key || !sid || typeof SR_LEAGUES !== "object" || !SR_LEAGUES[key]) return "";
   const spec = SR_LEAGUES[key], sids = Array.isArray(spec.sids) ? spec.sids.map(String) : [];
   const uts = Array.isArray(spec.ut) ? Array.from(new Set(spec.ut.map(String))) : [];
-  if (!sids.includes(sid) || uts.length !== 1) return "";
+  if (!sids.includes(sid)) return "";
+  // Issue 51: multi-UT leagues may resolve only through an explicit provider-verified season->UT crosswalk.
+  // The exact (season, UT) pair must still have one registry owner; duplicate aliases remain fail-closed.
+  const crosswalk = spec.utBySid && typeof spec.utBySid === "object" && !Array.isArray(spec.utBySid) ? spec.utBySid : null;
+  if (crosswalk) {
+    if (!Object.prototype.hasOwnProperty.call(crosswalk, sid)) return "";
+    const mappedUtid = String(crosswalk[sid] == null ? "" : crosswalk[sid]).trim();
+    if (!mappedUtid || !uts.includes(mappedUtid)) return "";
+    const pairOwners = [];
+    Object.keys(SR_LEAGUES).forEach(function (k) {
+      const v = SR_LEAGUES[k] || {};
+      const vSids = Array.isArray(v.sids) ? v.sids.map(String) : [];
+      const vUts = Array.isArray(v.ut) ? v.ut.map(String) : [];
+      const vMap = v.utBySid && typeof v.utBySid === "object" && !Array.isArray(v.utBySid) ? v.utBySid : null;
+      const vMapped = vMap && Object.prototype.hasOwnProperty.call(vMap, sid) ? String(vMap[sid] == null ? "" : vMap[sid]).trim() : "";
+      const ownsPair = vMapped ? vMapped === mappedUtid : (vSids.includes(sid) && vUts.includes(mappedUtid));
+      if (ownsPair) pairOwners.push(k);
+    });
+    return pairOwners.length === 1 && pairOwners[0] === key ? mappedUtid : "";
+  }
+  if (uts.length !== 1) return "";
   const ut = uts[0], utOwners = [], seasonOwners = [];
   Object.keys(SR_LEAGUES).forEach(function (k) {
     const v = SR_LEAGUES[k] || {};
@@ -9091,8 +9222,9 @@ async function fetchESPNCore(league, teamAName, teamBName) {
       proxyFetch(`${espnBase}/teams/${teamAId}?enable=roster`).catch(() => {});
       proxyFetch(`${espnBase}/teams/${teamBId}?enable=roster`).catch(() => {});
     } catch (_eWarm) {}
+    let _espnH2hIncomplete = null;
     const _h2hEarlyP = bbFetchH2HWithRetry(espnBase, teamAId, teamBId, league)
-      .catch((e) => { logDebug("H2H fetch failed", e); return []; });
+      .catch((e) => { _espnH2hIncomplete = { provider: "espn", reason: String(e && e.message || e) }; logDebug("H2H fetch failed", e); return []; });
     const [aStats, bStats] = await Promise.all([
       fetchScheduleCore(espnBase, teamAId, league, true),
       fetchScheduleCore(espnBase, teamBId, league, true)]);
@@ -9188,6 +9320,7 @@ async function fetchESPNCore(league, teamAName, teamBName) {
       });
       if (_h2hRes.stale) return;
       messages.push(_h2hRes.message);
+      _espnH2hIncomplete = _espnH2hIncomplete || (h2hGames && h2hGames.bbIncomplete) || (_h2hRes.sameGames && _h2hRes.sameGames.bbIncomplete) || null;
       h2hGames = _h2hRes.sameGames;
     }
     setStatusHTML('<span class="spinner"></span>Checking injuries...', "loading");
@@ -9313,6 +9446,7 @@ async function fetchESPNCore(league, teamAName, teamBName) {
           return rawDays <= 14 ? rawDays : null;
         })()},
       h2hGames: Array.isArray(h2hGames) ? h2hGames.slice(0, 5) : [],
+      h2hIncomplete: _espnH2hIncomplete,
       competition: { seasonType: bbCoerceSeasonType(window.__bbResolvedSeasonType) }};
     const _bindP3SideIdentity = (side, teamId, stats) => {
       const rows = Array.isArray(stats?.overallGameRows5) && stats.overallGameRows5.length
