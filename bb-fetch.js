@@ -241,13 +241,13 @@ async function bbSportyGetListFast(base, force) {
 function bbIsWomensCompetitionLabel(text) {
   var s = String(text || "").toLowerCase();
   if (!s) return false;
-  if (/(^|[^a-z])(wnba|ncaaw|ncaa\s*women|women\s*ncaa|ncaa women|women's ncaa|women's ncaa)([^a-z]|$)/.test(s)) return false;
-  if (/(^|[^a-z])wnba([^a-z]|$)/.test(s)) return false;
-  return /(women|women's|womens|womens|ladies|female|femenil|femenino|femenina|feminina|feminine|\bwcba\b|\bwwcba\b|\bwkbl\b|\bwbl\b|\bewbl\b|\beewbl\b|\bwaba\b|\bwuba\b|dameligaen|kvindebasket|kvinneliga|\bw\b|\(w\)|-w\b|_w\b)/.test(s);
+  s = s.replace(/(^|[^a-z])wnba(?![a-z])/g, " ").replace(/ncaa\s*women(?:'?s)?|women(?:'?s)?\s*ncaa|ncaaw/g, " ");
+  return /(women|women's|womens|womens|ladies|female|femenil|femenino|femenina|feminina|feminine|\bwcba\b|\bwwcba\b|\bwkbl\b|\bwbl\b|\bewbl\b|\beewbl\b|\bwaba\b|\bwuba\b|dameligaen|kvindebasket|kvinneliga|\bdamen\b|\bdames\b|\bdamligan\b|\bdamenliga\b|\bw\b|\(w\)|-w\b|_w\b)/.test(s);
 }
+var BB_WOMEN_ALLOWED_KEYS = { wnba: 1, wnba_pre: 1, ncaaw: 1, usa_wnba_commissioners_cup: 1, usa_ncaa_division_i_national_championship_women: 1 };
 function bbWomensLeagueAllowed(leagueKey) {
   var k = String(leagueKey || "").toLowerCase().trim();
-  return /(^|[^a-z])(wnba|wnba_pre|ncaaw)([^a-z]|$)/.test(k);
+  return Object.prototype.hasOwnProperty.call(BB_WOMEN_ALLOWED_KEYS, k);
 }
 async function bbSportyLookup(home, away, startMs, lookupOpts) {
   lookupOpts = lookupOpts || {};
@@ -2061,6 +2061,7 @@ function bbResolveTeamVenueIsHome(teamRow, scheduleRef, competitors, targetTeamI
 }
 
 async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) {
+  if (typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague(leagueKey)) { engineDebug("women's competition blocked at fetch time", { leagueKey: leagueKey }); return null; }
   if (teamId == null || teamId === "" || String(teamId) === "undefined" || String(teamId) === "null") {
     engineDebug("fetchScheduleCore skipped — missing teamId", { teamId, leagueKey });
     return null;
@@ -2106,6 +2107,18 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
     }
     const _schedPayloads = await Promise.allSettled(_schedJobList);
     _diag.requests = _schedJobList.length;
+    _schedPayloads.forEach((_cr, _ci) => {
+      if (_cr.status === "fulfilled") return;
+      if (String((_schedMeta[_ci] || {}).season) !== String(currentSeason)) return;
+      if (/HTTP 404\b/.test(String(_cr.reason && _cr.reason.message || _cr.reason))) return;
+      _diag.currentSeasonFailed = true;
+      if (!_diag.firstError) _diag.firstError = String(_cr.reason && _cr.reason.message || _cr.reason).slice(0, 160);
+    });
+    if (_diag.currentSeasonFailed) {
+      _diag.failed = _schedPayloads.filter((x) => x.status !== "fulfilled").length;
+      engineDebug("fetchScheduleCore failing closed: current-season schedule request failed; older seasons would be a stale sample", { teamId, leagueKey, firstError: _diag.firstError });
+      return null;
+    }
     _schedPayloads.forEach((result, _schedIdx) => {
       if (result.status !== "fulfilled") {
         const _schedFailMeta = _schedMeta[_schedIdx] || {};
@@ -2456,7 +2469,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
     g.ms > 0 && g.os > 0;
   const _hasH1Game = (g) => _validFtGame(g) && Number.isSafeInteger(g.h1m) && Number.isSafeInteger(g.h1o) &&
     g.h1m >= 0 && g.h1o >= 0 && g.h1m <= g.ms && g.h1o <= g.os;
-  const _hasQGame = (g) => Array.isArray(g.qMine) && g.qMine.length === 4 &&
+  const _hasQGame = (g) => !!g && Array.isArray(g.qMine) && g.qMine.length === 4 &&
     Array.isArray(g.qOpp) && g.qOpp.length === 4 &&
     g.qMine.every((v) => Number.isSafeInteger(v) && v >= 0) &&
     g.qOpp.every((v) => Number.isSafeInteger(v) && v >= 0) &&
@@ -2565,6 +2578,10 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
   const advancedSummaries = _validSummaries.filter(s => _isCompleteGame(s) && s.advanced &&
     [s.advanced.ortg, s.advanced.drtg, s.advanced.pace].every(v => bbStrictFinite(v) && Number(v) > 0))
     .sort(_newestFirst).slice(0, 5);
+  const _bbOldestSelMs = summaries.reduce((m, g) => { const t = Date.parse(String(g && g.date || "")); return Number.isFinite(t) && t < m ? t : m; }, Infinity);
+  const _bbSkippedNewer = _summaryDiagnostics.filter((e) => !e.complete && Number.isFinite(_bbOldestSelMs) && Date.parse(String(e.date || "")) > _bbOldestSelMs)
+    .map((e) => ({ eventId: e.eventId, date: e.date, reason: e.reason }));
+  _diag.skippedNewer = _bbSkippedNewer;
   const _historyDiagKey = (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(leagueKey) : String(leagueKey || "").toLowerCase().trim()) + "|" + tId;
   try {
     window.__bbSummaryFetchDiag = window.__bbSummaryFetchDiag || {};
@@ -2695,6 +2712,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
   })();
   return scored5.length >= 1
     ? {
+        recencyGap: _bbSkippedNewer.length > 0, skippedNewerEvents: _bbSkippedNewer,
         scored: scored5.slice(0, 5),
         allowed: allowed5.slice(0, 5),
         scored5: scored5.slice(0, 5), allowed5: allowed5.slice(0, 5),
@@ -2841,6 +2859,7 @@ async function bbEnsureH2HLoaded() {
   } catch (e) { try { logDebug("bbEnsureH2HLoaded failed", e); } catch (_e) {} return false; }
 }
 async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
+  if (typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague(leagueKey)) { engineDebug("women's competition blocked at fetch time", { leagueKey: leagueKey }); return null; }
   if (
     teamAId == null ||
     teamBId == null ||
@@ -8319,10 +8338,15 @@ async function bbVerifyFixtureList(league, sel, myToken) {
       results.push({ o: o, r: r });
       if (r && r.ok) { var id = String(r.event.eventId || ""); usedEvent[id] = (usedEvent[id] || 0) + 1; }
     });
+    var _listIncomplete = !!(lst && lst.complete !== true);
     results.forEach(function (x) {
       var o = x.o, r = x.r;
       if (r && r.ok && usedEvent[String(r.event.eventId || "")] > 1) r = { reason: "two fixtures map to one SportyBet game" };
-      if (!r || !r.ok) { skipped.push({ match: o.textContent, reason: (r && r.reason) || "failed verification" }); return; }
+      if (!r || !r.ok) {
+        var _why = (r && r.reason) || "failed verification";
+        if (_listIncomplete && /^not listed on SportyBet/.test(_why)) _why = "SportyBet list incomplete (" + (lst && lst.pages || 0) + " page(s) read) - not verified, tap Today/Tomorrow to retry";
+        skipped.push({ match: o.textContent, reason: _why, listIncomplete: _listIncomplete || undefined }); return;
+      }
       o.dataset.sourceHome = String(o.dataset.home || "");
       o.dataset.sourceAway = String(o.dataset.away || "");
       o.dataset.sportyEventId = String(r.event.eventId || "");
@@ -8334,8 +8358,9 @@ async function bbVerifyFixtureList(league, sel, myToken) {
       o.textContent = formatFixtureTime(new Date(Number(r.event.estimateStartTime)).toISOString()) + " — " + o.dataset.home + " vs " + o.dataset.away;
       kept.push(o);
     });
-    var note = kept.length ? "— Select match —" : "No upcoming matches";
+    var note = kept.length ? "— Select match —" : (_listIncomplete && skipped.some(function (k) { return k.listIncomplete; }) ? "SportyBet list incomplete. Tap Today/Tomorrow to retry" : "No upcoming matches");
     finish(note);
+    try { if (window.__bbFixtureGate) window.__bbFixtureGate.listComplete = !_listIncomplete; } catch (_lc) {}
   } catch (eGate) {
     if (myToken !== _fixtureLoadToken) return;
     try { logDebug("fixture gate failed", eGate); } catch (_l) {}
@@ -8559,7 +8584,8 @@ if (typeof window !== "undefined") {
 async function loadFixtures(offsetOrDate = 0) {
   const myToken = ++_fixtureLoadToken;
   const league = document.getElementById("leagueSelect")?.value || "";
-  const toolbar = document.getElementById("fixtureToolbar");
+  const toolbar = document.getElementById("fixtureToolbar");  if (typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague(league)) { engineDebug("women's competition blocked at fetch time", { leagueKey: league }); return ; }
+
   const sel = document.getElementById("fixtureSelect");
   if (!toolbar || !sel) return;
   const isAbs =
