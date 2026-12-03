@@ -4175,8 +4175,23 @@ function bbSportyClearAutoFilledMarkets(keepEventId) {
     if (e && e.target && e.isTrusted && e.target.dataset && e.target.dataset.bbAutoFill) { try { delete e.target.dataset.bbAutoFill; } catch (_pe) {} try { var _pmStore = (typeof window !== "undefined" ? window : globalThis); if (_pmStore.__bbAutoFillMeta && e.target.id) delete _pmStore.__bbAutoFillMeta[e.target.id]; } catch (_pme) {} }
   }, true);
 })();
+function bbCaptureEngineErrorNote(source, msg, detail, alert) {
+  try {
+    var _store = (typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : {}));
+    var _notes = _store.__bbEngineErrorNotes = _store.__bbEngineErrorNotes || [];
+    var _sig = String(source || "") + "|" + String(msg || "");
+    var _prev = _notes[0];
+    if (_prev && _prev.__sig === _sig && Date.now() - Number(_prev.__atMs || 0) < 2000) return;
+    _notes.unshift({ at: new Date().toISOString(), source: String(source || ""), msg: String(msg || ""), detail: detail == null ? "" : String(detail), __sig: _sig, __atMs: Date.now() });
+    if (_notes.length > 60) _notes.length = 60;
+    if (alert && typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[" + String(source || "") + "] " + String(msg || ""));
+    var _ov = document.getElementById("engineErrorOverlay");
+    if (_ov && _ov.style.display !== "none" && typeof renderEngineErrorPage === "function") { try { renderEngineErrorPage(); } catch (_rerE) {} }
+  } catch (_capE) {}
+}
 function bbSportyStatus(msg, bad) {
   var text = String(msg || ""), isNote = bad === "note", isBad = !!bad && !isNote, el = document.getElementById("sportyStatus");
+  try { if (text && (isBad || isNote)) bbCaptureEngineErrorNote("sporty", text, "", isBad); } catch (_sse) {}
   if (el) { el.textContent = text; el.style.color = isBad ? "#d92d2a" : (isNote ? "#8a5a00" : ""); }
   var global = document.getElementById("sportyStatusGlobal");
   if (!global) return;
@@ -4244,7 +4259,7 @@ function bbSportyNamePairs() {
   if (!pairs.length) { var a = g("teamAName") || g("ssTeamAName"), b = g("teamBName") || g("ssTeamBName"); if (a && b) pairs.push([a, b]); }
   return pairs;
 }
-function bbMarketStatus(msg, bad) { var el = document.getElementById("marketAutoStatus"); if (el) { el.textContent = bad ? (msg || "") : ""; el.style.color = bad === "note" ? "#8a5a00" : (bad ? "#d92d2a" : ""); el.style.display = bad && msg ? "block" : "none"; } }
+function bbMarketStatus(msg, bad) { try { if (msg && (bad === true || bad === "note")) bbCaptureEngineErrorNote("market", msg, "", bad === true); } catch (_bme) {} var el = document.getElementById("marketAutoStatus"); if (el) { el.textContent = bad ? (msg || "") : ""; el.style.color = bad === "note" ? "#8a5a00" : (bad ? "#d92d2a" : ""); el.style.display = bad && msg ? "block" : "none"; } }
 function bbFixtureStartMs() {
   try {
     var sel = document.getElementById("fixtureSelect"), opt = sel && sel.options[sel.selectedIndex];
@@ -10394,6 +10409,7 @@ body.tracker-open {
   </div>
   <div id="engineErrorBody" style="flex:1;overflow-y:auto;padding:14px;background:#070707;"></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;padding:10px 12px;background:#0b0b0b;border-top:1px solid #222;flex-shrink:0;">
+    <button type="button" onclick="if(window.bbCopyEngineErrorReport)bbCopyEngineErrorReport(this)" style="margin:0;background:#14351b;border:1px solid #2f6b3a;color:#49d45f;padding:7px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">📋 COPY ALL ERRORS</button>
     <button type="button" onclick="openEngineErrorDebug()" style="margin:0;background:#111;border:1px solid #333;color:#4ea9ff;padding:7px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">📡 OPEN DEBUG</button>
     <button type="button" onclick="closeEngineErrorPage()" style="margin:0;background:#111;border:1px solid #555;color:#ccc;padding:7px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">CLOSE</button>
   </div>
@@ -21534,9 +21550,74 @@ function renderEngineErrorPage() {
   body.innerHTML = '<div style="border:1px solid #6b171b;background:#120708;padding:14px">' +
     '<div style="color:#ff5c61;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px">SUMMARY</div>' +
     '<pre style="margin:0;color:#ff767b;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Consolas,monospace">' + _escapeEngineErrorHtml(lastLine) + '</pre>' +
-    listHtml("FETCH AUDIT", audit) + listHtml("INPUT VALIDATION", input) + scanHtml +
+    listHtml("FETCH AUDIT", audit) + listHtml("INPUT VALIDATION", input) +
+    listHtml("LINES & STATUS ERRORS", (typeof window !== "undefined" && Array.isArray(window.__bbEngineErrorNotes) ? window.__bbEngineErrorNotes.map(function (n) { return "[" + n.at + "] [" + n.source + "] " + n.msg + (n.detail ? " | " + n.detail : ""); }) : [])) +
+    (function () { try { var _lg = (Array.isArray(g_engineDebugLog) ? g_engineDebugLog.slice(0, 40) : []); return _lg.length ? listHtml("RECENT ENGINE LOG (LAST 40)", _lg) : ""; } catch (_lgE) { return ""; } })() + scanHtml +
     '<div style="margin-top:12px;font-size:11px;color:#888;line-height:1.45">Full technical log is on the Debug page.</div></div>';
 }
+window.bbCopyEngineErrorReport = function (btnEl) {
+  var _lines = [];
+  var _push = function (v) { _lines.push(String(v == null ? "" : v)); };
+  try {
+    _push("THEBETCEO ERROR REPORT");
+    _push("Generated: " + new Date().toISOString());
+    _push("URL: " + (typeof location !== "undefined" ? location.href : ""));
+    _push("UserAgent: " + (typeof navigator !== "undefined" ? navigator.userAgent : ""));
+  } catch (_hE) {}
+  try {
+    var _lgSel = document.getElementById("leagueSelect"), _fxSel = document.getElementById("fixtureSelect");
+    _push("League: " + ((_lgSel && _lgSel.value) || ""));
+    var _fxOpt = _fxSel && _fxSel.options ? _fxSel.options[_fxSel.selectedIndex] : null;
+    _push("Fixture: " + ((_fxOpt && _fxOpt.textContent) || (_fxSel && _fxSel.value) || ""));
+  } catch (_cE) {}
+  try {
+    var _sp = window.__bbSportyLast;
+    if (_sp) _push("Sporty last: " + JSON.stringify({ ok: _sp.ok, reason: _sp.reason || "", eventId: _sp.eventId || "", filledCount: (_sp.filled || []).length, missing: _sp.missing || [], partial: !!_sp.partial, at: _sp.at ? new Date(_sp.at).toISOString() : "" }));
+  } catch (_spE) {}
+  try {
+    var _gate = window.__bbSpRateGate;
+    if (_gate) _push("SportyRateGate: " + JSON.stringify({ hits: Number(_gate.hits || 0), gatedForSecs: Math.max(0, Math.ceil((Number(_gate.until || 0) - Date.now()) / 1000)) }));
+  } catch (_gE) {}
+  var _ui = (typeof AppState !== "undefined" && AppState.ui) ? AppState.ui : {};
+  _push(""); _push("== SUMMARY ==");
+  _push(_ui.alertLastLine || "No general engine error recorded.");
+  _push(""); _push("== FETCH AUDIT ==");
+  (Array.isArray(_ui.auditIssues) && _ui.auditIssues.length ? _ui.auditIssues : ["(none)"]).forEach(function (x) { _push("- " + x); });
+  _push(""); _push("== INPUT VALIDATION ==");
+  (Array.isArray(_ui.inputErrors) && _ui.inputErrors.length ? _ui.inputErrors : ["(none)"]).forEach(function (x) { _push("- " + x); });
+  _push(""); _push("== LINES & STATUS ERRORS ==");
+  var _notes = (typeof window !== "undefined" && Array.isArray(window.__bbEngineErrorNotes)) ? window.__bbEngineErrorNotes : [];
+  (_notes.length ? _notes : [{ at: "", source: "-", msg: "(none)" }]).forEach(function (n) { _push("- [" + n.at + "] [" + n.source + "] " + n.msg + (n.detail ? " | " + n.detail : "")); });
+  try {
+    var _scan = window.__bbEuroFixtureScan;
+    if (_scan) {
+      _push(""); _push("== EURO FIXTURE SCAN ==");
+      _push("date=" + (_scan.targetLocalDate || "") + " rawEvents=" + Number(_scan.rawEvents || 0) + " dateMatches=" + Number(_scan.dateMatches || 0) + " competitionMatches=" + Number(_scan.labelledCompetitionEvents || 0) + " detailsChecked=" + Number(_scan.eventDetailsChecked || 0) + " passed=" + Number(_scan.eventDetailsPassed || 0) + " loaded=" + Number(_scan.loaded || 0) + " listComplete=" + !!_scan.complete);
+    }
+  } catch (_scE) {}
+  try {
+    _push(""); _push("== RECENT ENGINE LOG (LAST 40) ==");
+    var _logLines = Array.isArray(g_engineDebugLog) ? g_engineDebugLog.slice(0, 40) : [];
+    (_logLines.length ? _logLines : ["(empty)"]).forEach(function (x) { _push(String(x)); });
+  } catch (_lgE) {}
+  var _text = _lines.join("\n");
+  var _done = function () { if (btnEl) { var _t0 = btnEl.textContent; btnEl.textContent = "COPIED \u2713"; setTimeout(function () { btnEl.textContent = _t0; }, 1600); } };
+  var _fail = function () {
+    try {
+      var _ta = document.createElement("textarea");
+      _ta.value = _text; _ta.style.position = "fixed"; _ta.style.opacity = "0";
+      document.body.appendChild(_ta); _ta.select();
+      var _ok = document.execCommand("copy");
+      document.body.removeChild(_ta);
+      if (_ok) _done(); else if (typeof window !== "undefined" && window.prompt) window.prompt("Copy the error report:", _text);
+    } catch (_fe) { try { if (typeof window !== "undefined" && window.prompt) window.prompt("Copy the error report:", _text); } catch (_pe2) {} }
+  };
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(_text).then(_done, _fail);
+    else _fail();
+  } catch (_ce) { _fail(); }
+  return _text;
+};
 function openEngineErrorPage() {
   const ov = document.getElementById("engineErrorOverlay");
   if (!ov) return;
