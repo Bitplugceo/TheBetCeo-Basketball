@@ -40763,7 +40763,7 @@ function bbEuroRefreshCurrentAdvancedRows(game,league) {
     window.__bbEuroAdvancedCacheUpdatedAt=Date.now();
   } catch(_e){}
 }
-function bbEuroScheduleHistoryBoxscores(jobs) {
+function bbEuroScheduleHistoryBoxscores(jobs, onSettled) {
   const state=window.__bbEuroBoxscoreQueue||(window.__bbEuroBoxscoreQueue={jobs:[],keys:new Set(),retryAfter:new Map(),running:false,lastRequestAt:0,requests:0,completed:0,failed:0});
   if (!state.retryAfter) state.retryAfter=new Map();
   (jobs||[]).forEach(job=>{const key=bbEuroBoxscoreCacheKey(job.game,job.competition);const retryAt=state.retryAfter.get(key)||0;if(!key||state.keys.has(key)||retryAt>Date.now()||bbEuroReadCachedGameBoxscore(job.game,job.competition))return;state.keys.add(key);state.jobs.push({...job,key});});
@@ -40777,7 +40777,7 @@ function bbEuroScheduleHistoryBoxscores(jobs) {
         let _okLog=false;
         try{
           const box=await bbEuroFetchGameBoxscore(job.game,job.competition); state.lastRequestAt=Date.now(); state.requests++;
-          if(box.ok&&bbEuroApplyHistoryBoxscore(job.game,box,job.league)){state.completed++;state.retryAfter.delete(job.key);} else {state.failed++;state.retryAfter.set(job.key,Date.now()+30*60*1000);}
+          if(box.ok&&bbEuroApplyHistoryBoxscore(job.game,box,job.league)){state.completed++;state.retryAfter.delete(job.key);try{if(typeof onSettled==="function")onSettled();}catch(_onSettledErr){}} else {state.failed++;state.retryAfter.set(job.key,Date.now()+30*60*1000);}
           _okLog=!!box.ok;
         } catch(_jobErr){ state.failed++; try{if(typeof engineDebug==="function")engineDebug("EuroLeague boxscore job threw",{key:job.key,error:String(_jobErr&&_jobErr.message||_jobErr)});}catch(_e){} }
         finally { state.keys.delete(job.key); }
@@ -40788,7 +40788,7 @@ function bbEuroScheduleHistoryBoxscores(jobs) {
   Promise.resolve().then(pump).catch(e=>{state.running=false;try{engineDebug("EuroLeague boxscore background queue failed",String(e&&e.message||e));}catch(_e){}});
   return state;
 }
-async function bbEuroAttachHistoryBoxscores(allGames, teamCodes, league, asOfOverride, excludeGameId) {
+async function bbEuroAttachHistoryBoxscores(allGames, teamCodes, league, asOfOverride, excludeGameId, onSettled) {
   const games=Array.isArray(allGames)?allGames:[], wanted=new Set((teamCodes||[]).map(x=>String(x||"").toUpperCase()).filter(Boolean));
   const root=typeof AppState!=="undefined"?AppState.context?.data:null;
   const cutoff=typeof bbResolvePredictionCutoffMs==="function"?bbResolvePredictionCutoffMs(asOfOverride,root):NaN;
@@ -40799,7 +40799,7 @@ async function bbEuroAttachHistoryBoxscores(allGames, teamCodes, league, asOfOve
   for(const code of wanted){const rows=Array.from(byId.values()).filter(g=>bbEuroGameSideCode(g.home||g.local)===code||bbEuroGameSideCode(g.away||g.road)===code).sort((a,b)=>bbParseEventTimeMs(b.date)-bbParseEventTimeMs(a.date)).slice(0,5);rows.forEach(g=>{if(!candidates.includes(g))candidates.push(g);});}
   const competition=String(league||"").toLowerCase().includes("cup")?"U":"E";let attached=0;const jobs=[];
   for(const game of candidates){const cached=bbEuroReadCachedGameBoxscore(game,competition);if(cached&&bbEuroApplyHistoryBoxscore(game,cached,league))attached++;else jobs.push({game,competition,league});}
-  bbEuroScheduleHistoryBoxscores(jobs);
+  bbEuroScheduleHistoryBoxscores(jobs, onSettled);
   return{requested:candidates.length,attached,failed:0,queued:jobs.length,source:"persistent cached verified EuroLeague per-game boxscores; uncached history enriched sequentially in background",doesNotDelayScoreFetch:true,cacheKey:"competition|seasonCode|gameCode",maxCacheEntries:BB_EURO_BOXSCORE_CACHE_MAX,minimumRequestIntervalMs:6500};
 }
 async function findIncrowdEuroGameByEventId(league, eventId, opts) {
@@ -41028,15 +41028,23 @@ async function loadEuroleagueGamesForStats(league) {
       : [meta.primary, meta.previous]
   ).filter(Boolean);
   const report = { loaded: {}, failed: {}, primary: meta.primary, previous: meta.previous, competition };
+  const _isDefinitiveFeedError = (e) => /\bHTTP 4\d\d\b/i.test(String((e && e.message) || e)) || /unexpected response shape/i.test(String((e && e.message) || e));
   const loadOne = async (code) => {
+    const _gateRelevant = code === meta.primary || code === meta.previous;
+    const _attempts = _gateRelevant ? 3 : 1;
+    const _deadlineMs = _gateRelevant ? 45000 : 12000;
     let lastErr = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < _attempts; attempt++) {
       try {
-        const games = await fetchEuroleagueSeasonGames(
+        const _load = fetchEuroleagueSeasonGames(
           code,
           competition,
           attempt > 0 ? { maxAgeMs: 0 } : undefined,
         );
+        const games = await Promise.race([
+          _load,
+          new Promise((_, reject) => setTimeout(() => reject(new Error("incrowd-euro:" + String(competition).toUpperCase() + " season " + code + " feed deadline exceeded")), _deadlineMs))
+        ]);
         report.loaded[code] = (games || []).length;
         return (games || []).map((g) => Object.assign({}, g, {
           __bbSeasonCode: String(code),
@@ -41045,6 +41053,7 @@ async function loadEuroleagueGamesForStats(league) {
       } catch (e) {
         lastErr = e;
         if (window.__abortSignal && window.__abortSignal.aborted) break;
+        if (_isDefinitiveFeedError(e)) break;
         await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
       }
     }
@@ -41788,7 +41797,59 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
     const _asOfFixture = selectedFixture?.dataset?.eventDate || "";
     const _fixtureGameId = String(selectedFixture?.dataset?.sourceEventId || ((selectedFixture?.dataset?.source === "incrowd" || selectedFixture?.dataset?.source === "euroleague" || selectedFixture?.dataset?.source === "eurocup") ? selectedFixture?.value || "" : ""));
     const _ledgerCompetitionId = "euroleague:" + String(competition).toUpperCase();
-    const _euroBoxscoreAudit = await bbEuroAttachHistoryBoxscores(allGames, [teamAId, teamBId], league, _asOfFixture, _fixtureGameId);
+    let _bgRefreshTimer = null;
+    const _bgRefreshInputs = function () {
+      if (_bgRefreshTimer) clearTimeout(_bgRefreshTimer);
+      _bgRefreshTimer = setTimeout(function () {
+        _bgRefreshTimer = null;
+        try {
+          if (!_stillValid(teamAId, teamBId)) return;
+          if (window.__bbQxManual && (window.__bbQxManual.A === true || window.__bbQxManual.B === true)) return;
+          const root = typeof AppState !== "undefined" && AppState.context ? AppState.context.data : null;
+          if (!root || !root.A || !root.B) return;
+          const _a2 = buildEuroleagueTeamStats(teamAId, allGames, _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league);
+          const _b2 = buildEuroleagueTeamStats(teamBId, allGames, _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league);
+          if (!_a2 && !_b2) return;
+          const _bind = function (side, stats) {
+            if (!stats) return;
+            root[side].overall = {
+              ...stats,
+              ftScored5: stats.scored5 || stats.scored || [],
+              ftAllowed5: stats.allowed5 || stats.allowed || [],
+              ftScoredDates5: (stats.scoredDates || stats.ftScoredDates || []).slice(0, 5),
+              ftAllowedDates5: (stats.allowedDates || stats.ftAllowedDates || []).slice(0, 5),
+              eventIds5: stats.eventIds5 || stats.eventIds || [], gameRows5: stats.overallGameRows5 || stats.overallGameRows || [],
+              h1Scored5: stats.h1Scored5 || stats.h1Scored || [], h1Allowed5: stats.h1Allowed5 || stats.h1Allowed || [],
+              h1ScoredDates5: stats.h1ScoredDates5 || stats.h1ScoredDates || [], h1AllowedDates5: stats.h1AllowedDates5 || stats.h1AllowedDates || [],
+              h2Scored5: stats.h2Scored5 || stats.h2Scored || [],
+              h2Allowed5: stats.h2Allowed5 || stats.h2Allowed || [],
+              h2ScoredDates5: stats.h2ScoredDates || [],
+              h2AllowedDates5: stats.h2AllowedDates || []};
+            root[side].lastGameDate = stats.lastGameDate || "";
+          };
+          _bind("A", _a2);
+          _bind("B", _b2);
+          const _write = function (prefix, stats) {
+            if (!(stats && Array.isArray(stats.scored) && stats.scored.length > 0)) return;
+            const _set = function (suffix, arr) { const el = document.getElementById(prefix + suffix); if (el && Array.isArray(arr) && arr.length) el.value = arr.slice(0, 5).join(","); };
+            _set("FTScored", stats.scored);
+            _set("FTAllowed", stats.allowed);
+            _set("1HScored", stats.h1Scored);
+            _set("1HAllowed", stats.h1Allowed);
+          };
+          _write("a", _a2);
+          _write("b", _b2);
+          try { bbQxSetDirect("A", teamAId, _a2); bbQxSetDirect("B", teamBId, _b2); } catch (_qd2) {}
+          try { if (typeof bbQxFillQuarterInputs === "function") bbQxFillQuarterInputs(); } catch (_qf2) {}
+          try { if (typeof bbPrefillSecondHalfInputs === "function") bbPrefillSecondHalfInputs(league, root); } catch (_ph2) {}
+          try { if (typeof applyLast5SeriesAlert === "function") applyLast5SeriesAlert(); } catch (_al2) {}
+          if (typeof engineDebug === "function") engineDebug("EuroLeague post-boxscore input refresh applied", { league: league, teamAId: teamAId, teamBId: teamBId });
+        } catch (_bgErr) {
+          try { if (typeof engineDebug === "function") engineDebug("EuroLeague post-boxscore input refresh failed", String(_bgErr && _bgErr.message || _bgErr)); } catch (_e2) {}
+        }
+      }, 1500);
+    };
+    const _euroBoxscoreAudit = await bbEuroAttachHistoryBoxscores(allGames, [teamAId, teamBId], league, _asOfFixture, _fixtureGameId, _bgRefreshInputs);
     if (typeof engineDebug === "function") engineDebug("EuroLeague historical boxscore advanced-stat coverage", _euroBoxscoreAudit);
     if (!_stillValid(teamAId, teamBId)) return;
     const aStats = buildEuroleagueTeamStats(teamAId, allGames, _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league);
@@ -41863,7 +41924,8 @@ async function fetchEuroleagueCore(league, teamAName, teamBName) {
       messages.push(_h2hRes.message + (!_h2hRes.ok && _failedSeasons.length ? " (feed failed: " + _failedSeasons.join(", ") + ")" : ""));
       h2hGames = _h2hRes.sameGames;  
     }
-    const _euroH2hIncomplete = _failedSeasons.length ? { provider: "incrowd-euro", failedSeasons: _failedSeasons.slice(), failures: Object.assign({}, _seasonReport.failed || {}) } : null;
+    const _gateRelevantFailedSeasons = _failedSeasons.filter((code) => Number(String(code).replace(/^\D+/, "")) >= 2023);
+    const _euroH2hIncomplete = _gateRelevantFailedSeasons.length ? { provider: "incrowd-euro", failedSeasons: _gateRelevantFailedSeasons.slice(), failures: _gateRelevantFailedSeasons.reduce((acc, code) => { acc[code] = (_seasonReport.failed || {})[code]; return acc; }, {}) } : null;
     AppState.injuries.A = Object.assign(defaultInjuryMeta(), { emptyFeed: true, fetchFailed: true, highUncertainty: true });
     AppState.injuries.B = Object.assign(defaultInjuryMeta(), { emptyFeed: true, fetchFailed: true, highUncertainty: true });
     window.__bbInjuryFeedEmptyWarning = true;
@@ -45033,10 +45095,15 @@ async function fetchESPN_CORE() {
     "q2Market",
     "q3Market",
     "q4Market"];
-  marketFields.forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) el.value = "";
-  });
+  const _lineFixtureOpt = typeof getSelectedFixtureOption === "function" ? getSelectedFixtureOption() : null;
+  const _marketLineKey = [league, teamAName, teamBName, _lineFixtureOpt ? String(_lineFixtureOpt.value || "") : ""].join("|");
+  if (window.__bbMarketLineKey !== _marketLineKey) {
+    marketFields.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+    window.__bbMarketLineKey = _marketLineKey;
+  }
   if (!teamAName || !teamBName) {
     setStatusText("❌ Enter both team names first.", "err");
     return;
