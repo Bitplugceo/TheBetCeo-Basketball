@@ -4452,11 +4452,18 @@ function bbSportyApply(result, opts) {
   }
   if (!result || !result.ok) {
     var _nl = !!(result && result.notListed);
-    window.__bbSportyLast = { ok: false, notListed: _nl, reason: String((result && result.reason) || "") };
+    var _failReason = String((result && result.reason) || "");
+    window.__bbSportyLast = { ok: false, notListed: _nl, reason: _failReason };
     if (!opts.keepLines) { try { bbSportyClearAutoFilledMarkets(result && ((result.eventId != null && result.eventId) || (result.event && result.event.eventId)) || null); } catch (_cafE) {} }
     var _emptyTag = document.getElementById("mAutoTag");
     if (_emptyTag) _emptyTag.style.display = "none";
-    bbSportyStatus("", false); bbMarketStatus("", false);
+    if (_nl) { bbSportyStatus("", false); bbMarketStatus("", false); }
+    else {
+      var _failMsg = _failReason || "SportyBet returned no market-line result";
+      bbSportyStatus(_failMsg, true);
+      bbMarketStatus(_failMsg, true);
+      try { bbCaptureEngineErrorNote("lines", "Market lines not loaded: " + _failMsg, "", false); } catch (_lfE) {}
+    }
     return null;
   }
   var markets = result.data.markets || [], parsed = {}, _rctx = {};
