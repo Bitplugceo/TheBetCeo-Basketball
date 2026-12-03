@@ -146,9 +146,10 @@ async function bbSportyGetList(base, maxPages, force) {
       if (Number.isFinite(_t1) && _t1 > 0 && _l1 > 0) {
         var _need = Math.min(maxPages, Math.ceil(_t1 / _l1)), _q = [], _qi = 0;
         for (var _p = 2; _p <= _need; _p++) _q.push(_p);
-        var _wk = async function () { while (_qi < _q.length) { var _m = _q[_qi++]; try { _pre[_m] = await bbSportyJson(base + "/sporty/list?page=" + _m, { needData: false, tries: 2 }); } catch (_pe) {} } };
-        var _ws = []; for (var _wi = 0; _wi < Math.min(4, _q.length); _wi++) _ws.push(_wk());
-        await Promise.all(_ws);
+        for (var _wp = 0; _wp < _q.length; _wp++) {
+          if (_wp > 0) await new Promise(function (r) { setTimeout(r, 350); });
+          try { _pre[_q[_wp]] = await bbSportyJson(base + "/sporty/list?page=" + _q[_wp], { needData: false, tries: 2 }); } catch (_pe) {}
+        }
       }
     } catch (_preErr) {}
     for (page = 1; page <= maxPages; page++) {
@@ -180,7 +181,7 @@ async function bbSportyGetListFast(base, force) {
   if (!force && _bbSpListCache && (_bbSpListCache.complete || _bbSpListCache.capped) && Date.now() - _bbSpListCache.at < BB_SP_LIST_TTL) return _bbSpListCache;
   if (_bbSpFastInflight) return _bbSpFastInflight;  
   var _mine = (async function () {
-    var t0 = Date.now(), MAXP = 8, CONC = 4, byPage = {}, failedPages = [], reachedEmpty = false;
+    var t0 = Date.now(), MAXP = 8, byPage = {}, failedPages = [], reachedEmpty = false;
     var url = function (n) { return base + "/sporty/list?page=" + n; };
     var flat = function (js) {
       var ev = bbSportyFlattenEvents(js), cat = {};
@@ -198,15 +199,12 @@ async function bbSportyGetListFast(base, force) {
       var need = Math.min(MAXP, Math.ceil(total / byPage[1].length)), queue = [], failedNow = [], qi = 0;
       for (var pg = 2; pg <= need; pg++) queue.push(pg);
       attempted = Math.max(1, need);
-      var worker = async function () {
-        while (qi < queue.length) {
-          var mine = queue[qi++];
-          try { byPage[mine] = flat(await bbSportyJson(url(mine), { needData: false, tries: 2 })); }
-          catch (_e) { failedNow.push(mine); }
-        }
-      };
-      var ws = []; for (var w = 0; w < Math.min(CONC, queue.length); w++) ws.push(worker());
-      await Promise.allSettled(ws);
+      for (var fq = 0; fq < queue.length; fq++) {
+        if (fq > 0) await new Promise(function (r) { setTimeout(r, 350); });
+        var mine = queue[fq];
+        try { byPage[mine] = flat(await bbSportyJson(url(mine), { needData: false, tries: 2 })); }
+        catch (_e) { failedNow.push(mine); }
+      }
       failedNow.sort(function (a, b) { return a - b; });
       for (var fi = 0; fi < failedNow.length; fi++) {  
         try { byPage[failedNow[fi]] = flat(await bbSportyJson(url(failedNow[fi]), { needData: false, tries: 2 })); }
