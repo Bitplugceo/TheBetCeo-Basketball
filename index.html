@@ -4175,7 +4175,7 @@ function bbSportyClearAutoFilledMarkets(keepEventId) {
     if (e && e.target && e.isTrusted && e.target.dataset && e.target.dataset.bbAutoFill) { try { delete e.target.dataset.bbAutoFill; } catch (_pe) {} try { var _pmStore = (typeof window !== "undefined" ? window : globalThis); if (_pmStore.__bbAutoFillMeta && e.target.id) delete _pmStore.__bbAutoFillMeta[e.target.id]; } catch (_pme) {} }
   }, true);
 })();
-function bbCaptureEngineErrorNote(source, msg, detail, alert) {
+function bbCaptureEngineErrorNote(source, msg, detail, alert, noAlert) {
   try {
     var _store = (typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : {}));
     var _notes = _store.__bbEngineErrorNotes = _store.__bbEngineErrorNotes || [];
@@ -4191,7 +4191,7 @@ function bbCaptureEngineErrorNote(source, msg, detail, alert) {
         try { localStorage.setItem("BB_ERR_NOTES_V1", JSON.stringify(_notes.slice(0, 80))); } catch (_lsE) {}
       }
     } catch (_lsE2) {}
-    if (alert && typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[" + String(source || "") + "] " + String(msg || ""));
+    if (!noAlert && typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[" + String(source || "") + "] " + String(msg || ""));
     var _ov = document.getElementById("engineErrorOverlay");
     if (_ov && _ov.style.display !== "none" && typeof renderEngineErrorPage === "function") { try { renderEngineErrorPage(); } catch (_rerE) {} }
   } catch (_capE) {}
@@ -4547,8 +4547,8 @@ async function _bbEnsureMarketLinesRun(gen, maxTries, autoParlayProof) {
   var sleepMs = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var _t0 = Date.now();
   for (var i = 1; i <= maxTries; i++) {
-    if (gen != null && (window.__bbMatchGen || 0) !== gen) return false;  
-    if (!bbIsAutoLeague(bbCurLeague())) return false;
+    if (gen != null && (window.__bbMatchGen || 0) !== gen) { try { bbCaptureEngineErrorNote("lines", "Market-lines retry stopped: the selected fixture or league changed mid-run", "", false, true); } catch (_geE) {} return false; }  
+    if (!bbIsAutoLeague(bbCurLeague())) { try { bbCaptureEngineErrorNote("lines", "Market-lines retry stopped: league '" + String(bbCurLeague() || "") + "' has no automatic SportyBet route", "", false, true); } catch (_alE) {} return false; }
     var _why = window.__bbSportyLast && window.__bbSportyLast.reason || "";
     if (window.__bbSportyLast && window.__bbSportyLast.notListed) break;  
     await _awaitLinesPending();
@@ -4569,7 +4569,7 @@ async function _bbEnsureMarketLinesRun(gen, maxTries, autoParlayProof) {
     if (!_lineFailure) _lineFailure = _lastLineFetch.ok
       ? "SportyBet matched, but no market lines available"
       : "SportyBet returned no market lines";
-    try { if (_lastLineFetch.notListed) { bbSportyStatus("Skipped, not listed on SportyBet", "note"); bbMarketStatus("Skipped, not listed on SportyBet", "note"); } else bbSportyStatus(_lineFailure, true); } catch (_visibleErr) {}
+    try { if (_lastLineFetch.notListed) { bbSportyStatus("Skipped, not listed on SportyBet", "note"); bbMarketStatus("Skipped, not listed on SportyBet", "note"); bbCaptureEngineErrorNote("lines", "Market lines not fetched: fixture is not listed on SportyBet (" + String((document.getElementById("teamAName") || {}).value || "") + " vs " + String((document.getElementById("teamBName") || {}).value || "") + ")", "", false); } else bbSportyStatus(_lineFailure, true); } catch (_visibleErr) {}
   } else if (!bbLinesComplete()) {
     try { var _missLines = bbMissingCoreLines((window.__bbSportyLast || {}).filled); bbMarketStatus("Market lines partial: missing " + _missLines.join(", "), "note"); } catch (_pmE) {}
   }
@@ -10496,6 +10496,7 @@ body.tracker-open {
   <div style="display:flex;gap:8px;flex-wrap:wrap;padding:10px 12px;background:#0b0b0b;border-top:1px solid #222;flex-shrink:0;">
     <button type="button" onclick="if(window.bbCopyEngineErrorReport)bbCopyEngineErrorReport(this)" style="margin:0;background:#14351b;border:1px solid #2f6b3a;color:#49d45f;padding:7px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">📋 COPY ALL ERRORS</button>
     <button type="button" onclick="openEngineErrorDebug()" style="margin:0;background:#111;border:1px solid #333;color:#4ea9ff;padding:7px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">📡 OPEN DEBUG</button>
+    <button type="button" onclick="if(window.bbClearEngineErrorPage)bbClearEngineErrorPage(this)" style="margin:0;background:#2a1214;border:1px solid #6b171b;color:#ff767b;padding:7px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">🧹 CLEAR LOG</button>
     <button type="button" onclick="closeEngineErrorPage()" style="margin:0;background:#111;border:1px solid #555;color:#ccc;padding:7px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">CLOSE</button>
   </div>
 </div>
@@ -21714,6 +21715,17 @@ window.bbCopyEngineErrorReport = function (btnEl) {
     else _fail();
   } catch (_ce) { _fail(); }
   return _text;
+};
+window.bbClearEngineErrorPage = function (btnEl) {
+  try { window.__bbEngineErrorNotes = []; } catch (_e1) {}
+  try { window.__bbNetFails = []; } catch (_e2) {}
+  try { if (Array.isArray(g_engineDebugLog)) g_engineDebugLog.length = 0; } catch (_e3) {}
+  try { window.__bbSportyLast = null; } catch (_e4) {}
+  try { window.__bbEuroFixtureScan = null; } catch (_e5) {}
+  try { localStorage.removeItem("BB_ERR_NOTES_V1"); } catch (_e6) {}
+  try { localStorage.removeItem("BB_NET_FAILS_V1"); } catch (_e7) {}
+  try { var _ov = document.getElementById("engineErrorOverlay"); if (_ov && typeof renderEngineErrorPage === "function") renderEngineErrorPage(); } catch (_e8) {}
+  if (btnEl) { var _t0 = btnEl.textContent; btnEl.textContent = "CLEARED \u2713"; setTimeout(function () { btnEl.textContent = _t0; }, 1600); }
 };
 function openEngineErrorPage() {
   const ov = document.getElementById("engineErrorOverlay");
@@ -38243,16 +38255,19 @@ async function bbSportyWarm(ids) {
     if (typeof bbSportyJson !== "function" || !ids || !ids.length) return;
     const base = (typeof WORKER_BASE_URL !== "undefined" && WORKER_BASE_URL) ? WORKER_BASE_URL : "";
     if (!base) return;
+    if (ids.length > 12) { try { bbCaptureEngineErrorNote("lines", "SportyBet event warm-up capped: " + ids.length + " fixtures requested, warming only the first 12 to avoid rate limits", "", false, true); } catch (_cwE) {} }
+    const _warmIds = ids.slice(0, 12);
     let i = 0;
     const run = async function () {
-      while (i < ids.length) {
-        const id = String(ids[i++]);
+      while (i < _warmIds.length) {
+        const id = String(_warmIds[i++]);
         const hit = _bbSpEventCache[id];
         if (hit && Date.now() - hit.at < 60000) continue;
         try {
           const js = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(id), { tries: 2, timeout: 8000 });
           bbSpEventStore(id, { at: Date.now(), js: js });
         } catch (_e) {}
+        await new Promise(function (r) { setTimeout(r, 300); });
       }
     };
     await Promise.all([run(), run(), run()]);
@@ -44681,6 +44696,58 @@ function bbFixtureVerifyAgainstSporty(o, events, league) {
   } catch (_identityWriteError) {}
   return { ok: true, event: e };
 }
+async function bbSlateLinesFilter(league, sel, myToken) {
+  try {
+    if (!sel) return;
+    var _opts = Array.prototype.filter.call(sel.options, function (o) { return o.value && o.dataset && o.dataset.sportyEventId && o.dataset.sportyVerified === "1"; });
+    if (!_opts.length) return;
+    if (_opts.length > 24) {
+      try { bbCaptureEngineErrorNote("fixtures", "Per-game line check skipped: " + _opts.length + " verified fixtures exceeds the 24-fixture cap; lines are checked when a match is selected.", "", false, true); } catch (_capE) {}
+      return;
+    }
+    if (typeof bbSpRateGated === "function" && bbSpRateGated()) {
+      try { bbCaptureEngineErrorNote("fixtures", "Per-game line check skipped: SportyBet rate gate is active; lines will be checked when a match is selected.", "", false, true); } catch (_gE) {}
+      return;
+    }
+    var base = bbWorkerBase();
+    var _dropped = [], _kept = 0, _unconfirmed = 0;
+    for (var _i = 0; _i < _opts.length; _i++) {
+      if (myToken !== _fixtureLoadToken) return;
+      var _o = _opts[_i], _id = String(_o.dataset.sportyEventId);
+      var _js = null;
+      var _hit = (typeof _bbSpEventCache !== "undefined") ? _bbSpEventCache[_id] : null;
+      if (_hit && Date.now() - Number(_hit.at || 0) < 60000 && _hit.js) { _js = _hit.js; }
+      else {
+        try {
+          _js = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(_id), { tries: 2, timeout: 8000 });
+          try { if (typeof bbSpEventStore === "function") bbSpEventStore(_id, { at: Date.now(), js: _js }); } catch (_stE) {}
+        } catch (_ljE) {
+          _js = null;
+          try { bbCaptureEngineErrorNote("lines", "Line check could not read event detail for " + String(_o.dataset.home || "?") + " vs " + String(_o.dataset.away || "?") + ": " + String(_ljE && _ljE.message || _ljE), "", false, true); } catch (_nE) {}
+        }
+        await new Promise(function (r) { setTimeout(r, 250); });
+      }
+      if (!_js) { _unconfirmed++; continue; }
+      var _data = _js && _js.data && typeof _js.data === "object" ? _js.data : null;
+      if (_data && Array.isArray(_data.markets) && !_data.markets.length) {
+        if (_o.parentNode) _o.parentNode.removeChild(_o);
+        _dropped.push({ match: String(_o.dataset.home || "?") + " vs " + String(_o.dataset.away || "?"), reason: "no market lines published on SportyBet" });
+      } else if (_data && Array.isArray(_data.markets) && _data.markets.length) {
+        try { _o.dataset.sportyLinesConfirmed = "1"; } catch (_lcE) {}
+        _kept++;
+      } else { _unconfirmed++; }
+    }
+    if (myToken !== _fixtureLoadToken) return;
+    if (_dropped.length) {
+      try { bbCaptureEngineErrorNote("fixtures", "Line check dropped " + _dropped.length + " fixture(s) with no SportyBet market lines: " + _dropped.slice(0, 8).map(function (d) { return d.match; }).join("; ") + (_dropped.length > 8 ? "; +" + (_dropped.length - 8) + " more" : ""), "", false); } catch (_dE) {}
+      var _ph = sel.options[0];
+      try { if (_ph && !_ph.value) _ph.textContent = sel.options.length > 1 ? "-- Select match -- (only fixtures with SportyBet market lines are listed)" : "No matches with market lines on SportyBet. Tap Today/Tomorrow to retry"; } catch (_phE) {}
+      try { setStatusText(_kept + " fixture(s) confirmed with SportyBet market lines; " + _dropped.length + " hidden (no lines published)" + (_unconfirmed ? "; " + _unconfirmed + " not confirmed (see debug)" : ""), "ok"); } catch (_sE) {}
+    } else if (_kept) {
+      try { setStatusText(_kept + " fixture(s) confirmed with live SportyBet market lines" + (_unconfirmed ? "; " + _unconfirmed + " not confirmed (see debug)" : ""), "ok"); } catch (_sE2) {}
+    }
+  } catch (_e) {}
+}
 async function bbVerifyFixtureList(league, sel, myToken) {
   if (!BB_FIXTURE_VERIFY_ENABLED || !sel) return;
   var opts = Array.prototype.filter.call(sel.options, function (o) { return o.value; });
@@ -44737,10 +44804,10 @@ async function bbVerifyFixtureList(league, sel, myToken) {
       } else {
         candidates.forEach(function (o) {
           try { o.dataset.sportyVerified = "0"; o.dataset.verificationNote = _rl ? "sporty-rate-limited" : "sporty-unreachable"; } catch (_markErr) {}
-          skipped.push({ match: o.textContent, reason: _rl ? "SportyBet rate-limited" : "SportyBet unreachable", keptUnverified: true });
-          kept.push(o);
+          skipped.push({ match: o.textContent, reason: _rl ? "SportyBet rate-limited — not verified, hidden from the list" : "SportyBet unreachable — not verified, hidden from the list" });
         });
-        finish((_rl ? "SportyBet rate-limited — " : "SportyBet unreachable — ") + kept.length + " fixture(s) loaded unverified; market lines need SportyBet. Tap Today/Tomorrow to re-verify");
+        try { bbCaptureEngineErrorNote("fixtures", (_rl ? "SportyBet rate-limited" : "SportyBet unreachable") + " during fixture verification — " + candidates.length + " unverified fixture(s) hidden (strict SportyBet-only mode). Tap Today/Tomorrow to re-verify.", "", false); } catch (_nfE) {}
+        finish(_rl ? "SportyBet rate-limited — 0 verified matches shown. Tap Today/Tomorrow to re-verify" : "SportyBet unreachable — 0 verified matches shown. Tap Today/Tomorrow to re-verify");
       }
       return;
     }
@@ -44759,8 +44826,7 @@ async function bbVerifyFixtureList(league, sel, myToken) {
         var _why = (r && r.reason) || "failed verification";
         if (_listIncomplete && /^not listed on SportyBet/.test(_why)) _why = "SportyBet list incomplete (" + (lst && lst.pages || 0) + " page(s) read) - not verified, tap Today/Tomorrow to retry";
         try { o.dataset.sportyVerified = "0"; o.dataset.verificationNote = String(_why).slice(0, 120); } catch (_markErr2) {}
-        skipped.push({ match: o.textContent, reason: _why, listIncomplete: _listIncomplete || undefined, keptUnverified: true });
-        kept.push(o);
+        skipped.push({ match: o.textContent, reason: _why, listIncomplete: _listIncomplete || undefined });
         return;
       }
       o.dataset.sourceHome = String(o.dataset.home || "");
@@ -44775,7 +44841,8 @@ async function bbVerifyFixtureList(league, sel, myToken) {
       kept.push(o);
     });
     var _verifiedCount = kept.filter(function (o) { return o.dataset && o.dataset.sportyVerified === "1"; }).length;
-    var note = _verifiedCount ? "— Select match —" : (kept.length ? "— Select match — (unverified on SportyBet; market lines may be unavailable)" : (_listIncomplete && skipped.some(function (k) { return k.listIncomplete; }) ? "SportyBet list incomplete. Tap Today/Tomorrow to retry" : "No upcoming matches"));
+    try { if (skipped.length) bbCaptureEngineErrorNote("fixtures", "Fixture gate dropped " + skipped.length + " fixture(s) not verified on SportyBet (strict SportyBet-only mode): " + skipped.slice(0, 8).map(function (k) { return k.match + " (" + k.reason + ")"; }).join("; ") + (skipped.length > 8 ? "; +" + (skipped.length - 8) + " more" : ""), "", false); } catch (_dropE) {}
+    var note = _verifiedCount ? "— Select match —" : (kept.length ? "— Select match — (unverified on SportyBet; market lines may be unavailable)" : (_listIncomplete && skipped.some(function (k) { return k.listIncomplete; }) ? "SportyBet list incomplete. Tap Today/Tomorrow to retry" : (skipped.length ? "No matches shown — " + skipped.length + " fixture(s) not listed on SportyBet. Tap Today/Tomorrow to retry" : "No upcoming matches")));
     finish(note);
     try { if (window.__bbFixtureGate) window.__bbFixtureGate.listComplete = !_listIncomplete; } catch (_lc) {}
   } catch (eGate) {
@@ -44886,6 +44953,8 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
         const detailContradicts = wantedCode === "E" ? /euro[\s_-]*cup/.test(detailOnlyLabels) : /euro[\s_-]*league/.test(detailOnlyLabels) && !/euro[\s_-]*cup/.test(detailOnlyLabels);
         if (!isWantedCompetition(ev, null) || detailContradicts || (typeof bbIsWomensCompetitionLabel === "function" && bbIsWomensCompetitionLabel(detailOnlyLabels)))
           throw new Error("SportyBet list tournament scope or event-detail competition does not verify as " + label);
+        if (!Array.isArray(detail.markets) || !detail.markets.length)
+          throw new Error("no market lines published on SportyBet (strict lines-only mode: fixture hidden)");
         bbSpEventStore(eventId, { at: Date.now(), js: response });
         return { ok: true, event: ev, detail: detail, eventId: eventId };
       } catch (verifyError) {
@@ -45044,7 +45113,7 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
     setFetchAuditIssues(_slateIssues);
     const _slateStatus = _slateComplete
       ? rows.length + " upcoming " + label + " fixtures loaded from a complete SportyBet list; event identity and kickoffs were verified."
-      : rows.length + " verified " + label + " fixtures loaded from a PARTIAL SportyBet slate; the Incrowd feed will be used to supplement fixtures.";
+      : rows.length + " verified " + label + " fixtures loaded from a PARTIAL SportyBet slate (strict SportyBet-only mode \u2014 no supplement feed; some SportyBet entries were hidden for failing verification or having no market lines).";
     setStatusText(rows.length ? _slateStatus : ("No upcoming SportyBet " + label + " fixtures for this date."), rows.length ? "ok" : "err");
     try { engineDebug("Euro fixture slate built from SportyBet", { league: league, sourceOptions: sourceOpts.length, candidates: candidates.length, detailVerified: verifiedCandidates.length, kept: rows.length, complete: _slateComplete, pages: list.pages, total: list.total }); } catch (_d) {}
     return { ok: true, count: rows.length, candidates: candidates.length, complete: _slateComplete, listComplete: list.complete === true };
@@ -45094,41 +45163,12 @@ async function loadFixtures(offsetOrDate = 0) {
     const _sp = await bbLoadEuroFixturesFromSporty(league, absoluteDateKey || getLocalDateKey(offset), myToken, []);
     if (myToken !== _fixtureLoadToken) return;
     if (!_sp || _sp.ok !== true || _sp.complete !== true) {
-      const _sportyOptions = Array.from(sel.options || []).filter((o) => o && o.value);
-      try { engineDebug("Euro Sporty slate incomplete; supplementing with the Incrowd season feed", { league: league, result: _sp, verifiedSportyRows: _sportyOptions.length }); } catch (_eFall) {}
-      await loadFixturesEuroleague(league, offset, myToken, absoluteDateKey);
       if (myToken !== _fixtureLoadToken) return;
-      const _incrowdOptions = Array.from(sel.options || []).filter((o) => o && o.value);
-      const _mergedOptions = [];
-      const _sameTeam = function (a, b) {
-        const x = String(a || "").trim(), y = String(b || "").trim();
-        if (!x || !y) return false;
-        const nx = typeof normalizeTeamName === "function" ? normalizeTeamName(x) : x.toLowerCase();
-        const ny = typeof normalizeTeamName === "function" ? normalizeTeamName(y) : y.toLowerCase();
-        return nx === ny || (typeof bbStrictTeamNameMatch === "function" && bbStrictTeamNameMatch(x, y)) || (typeof bbEuroAliasMatch === "function" && bbEuroAliasMatch(x, y));
-      };
-      const _sameFixture = function (a, b) {
-        const at = Date.parse(a && a.dataset && a.dataset.eventDate || "");
-        const bt = Date.parse(b && b.dataset && b.dataset.eventDate || "");
-        if (!Number.isFinite(at) || !Number.isFinite(bt) || Math.abs(at - bt) > BB_FIXTURE_MAX_KO_DIFF_MS) return false;
-        return _sameTeam(a.dataset.home, b.dataset.home) && _sameTeam(a.dataset.away, b.dataset.away);
-      };
-      _sportyOptions.concat(_incrowdOptions).forEach(function (opt) {
-        if (!_mergedOptions.some((prior) => String(prior.value) === String(opt.value) || _sameFixture(prior, opt))) _mergedOptions.push(opt);
-      });
-      if (_mergedOptions.length) {
-        _mergedOptions.sort((a, b) => (Date.parse(a.dataset.eventDate || "") || 0) - (Date.parse(b.dataset.eventDate || "") || 0));
-        sel.innerHTML = "";
-        const _ph = document.createElement("option");
-        _ph.value = "";
-        _ph.textContent = "— Select match — (combined SportyBet + Incrowd fixtures; some lines may be unavailable)";
-        sel.appendChild(_ph);
-        _mergedOptions.forEach((o) => sel.appendChild(o));
-        sel.value = "";
-        setFetchAuditIssues(["SportyBet did not return a complete verified slate. Verified SportyBet fixtures were merged with the Incrowd schedule; SportyBet market lines may be unavailable for Incrowd-only fixtures."]);
-        setStatusText(_mergedOptions.length + " fixtures loaded from the combined SportyBet and Incrowd feeds. Fixtures not listed by SportyBet may not have SportyBet market lines.", "ok");
-      }
-      try { engineDebug("Euro Sporty/Incrowd fixture merge complete", { league: league, sporty: _sportyOptions.length, incrowd: _incrowdOptions.length, merged: _mergedOptions.length, sportyComplete: !!(_sp && _sp.complete) }); } catch (_mergeDiag) {}
+      const _sportyOptions = Array.from(sel.options || []).filter((o) => o && o.value);
+      const _whySp = String((_sp && (_sp.reason || _sp.error)) || (Array.isArray(window.__bbFixtureGate && window.__bbFixtureGate.skipped) ? "" : "") || "SportyBet slate incomplete").slice(0, 300);
+      try { engineDebug("Euro Sporty slate incomplete; strict SportyBet-only mode keeps verified SportyBet rows only (no Incrowd supplement)", { league: league, result: _sp, keptRows: _sportyOptions.length }); } catch (_eFall) {}
+      try { bbCaptureEngineErrorNote("fixtures", "Euro slate incomplete \u2014 strict SportyBet-only mode shows " + _sportyOptions.length + " SportyBet fixture(s) only; Incrowd supplement is disabled. Reason: " + _whySp, "", false); } catch (_efN) {}
+      try { setFetchAuditIssues(["Strict SportyBet-only fixture mode: " + _whySp + " Only fixtures verified on SportyBet are listed; Incrowd-only fixtures are no longer merged."]); } catch (_efA) {}
     }
   }   else if (typeof isKblAutoFetchLeague === "function" && isKblAutoFetchLeague(league)) {
     await loadFixturesKbl(league, offset, myToken, absoluteDateKey);
@@ -45150,6 +45190,7 @@ async function loadFixtures(offsetOrDate = 0) {
   if (!_isIncrowdEuro) {
     try { bbPreloadSlate(league, sel); } catch (_bpl) {}
     await bbVerifyFixtureList(league, sel, myToken);
+    try { if (myToken === _fixtureLoadToken) await bbSlateLinesFilter(league, sel, myToken); } catch (_blf) {}
   }
   try { if (myToken === _fixtureLoadToken) bbSlateSporty(league, sel); } catch (_bsp) {}
 }
