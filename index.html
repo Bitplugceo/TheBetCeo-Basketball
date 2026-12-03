@@ -36451,6 +36451,7 @@ async function bbSportyJson(url, opts) {
 
 async function bbSportyGetList(base, maxPages, force) {
   maxPages = Math.max(1, Number(maxPages) || 8);
+  if (!force && bbSpRateGated() && _bbSpListCache) return _bbSpListCache;
   for (var guard = 0; guard < 3; guard++) {
     if (!force && _bbSpListCache && Date.now() - _bbSpListCache.at < BB_SP_LIST_TTL && (_bbSpListCache.complete || _bbSpListCache.pages >= maxPages)) return _bbSpListCache;
     if (_bbSpListInflight) { try { await _bbSpListInflight; } catch (_wait) {} continue; }  
@@ -36466,7 +36467,7 @@ async function bbSportyGetList(base, maxPages, force) {
         var _need = Math.min(maxPages, Math.ceil(_t1 / _l1)), _q = [], _qi = 0;
         for (var _p = 2; _p <= _need; _p++) _q.push(_p);
         for (var _wp = 0; _wp < _q.length; _wp++) {
-          if (_wp > 0) await new Promise(function (r) { setTimeout(r, 350); });
+          if (_wp > 0) await new Promise(function (r) { setTimeout(r, 700); });
           try { _pre[_q[_wp]] = await bbSportyJson(base + "/sporty/list?page=" + _q[_wp], { needData: false, tries: 2 }); } catch (_pe) {}
         }
       }
@@ -36607,7 +36608,7 @@ async function bbSportyFetchEvent(ev, memKey) {
   var _evKey = String(ev.eventId), _evHit = _bbSpEventCache[_evKey], j2, _actualFetchedAt;
   if (_evHit && Date.now() - _evHit.at < BB_SP_EVENT_TTL) { j2 = _evHit.js; _actualFetchedAt = Number(_evHit.at); }
   else {
-    j2 = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(ev.eventId), { tries: 3 });
+    j2 = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(ev.eventId), { tries: 2, ignoreRateGate: true });
     _actualFetchedAt = Date.now();
     bbSpEventStore(_evKey, { at: _actualFetchedAt, js: j2 });
   }
