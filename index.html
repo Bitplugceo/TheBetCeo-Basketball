@@ -4179,7 +4179,7 @@ function bbCaptureEngineErrorNote(source, msg, detail, alert, noAlert) {
   try {
     var _store = (typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : {}));
     var _notes = _store.__bbEngineErrorNotes = _store.__bbEngineErrorNotes || [];
-    var _sig = String(source || "") + "|" + String(msg || "") + "|" + (detail == null ? "" : String(detail));
+    var _sig = String(source || "") + "|" + String(msg || "").replace(/\d+/g, "N") + "|" + (detail == null ? "" : String(detail)).replace(/\d+/g, "N");
     for (var _di = 0; _di < _notes.length && _di < 30; _di++) {
       if (_notes[_di] && _notes[_di].__sig === _sig) {
         var _hit = _notes[_di];
@@ -4231,6 +4231,7 @@ function bbCaptureEngineErrorNote(source, msg, detail, alert, noAlert) {
 (function () {
   if (typeof window === "undefined") return;
   try { window.__bbSessId = Math.random().toString(36).slice(2, 8); } catch (_siE) {}
+  try { window.__bbBootMs = Date.now(); } catch (_bmE) {}
   try {
     var _savedNotes = JSON.parse(localStorage.getItem("BB_ERR_NOTES_V1") || "[]");
     if (Array.isArray(_savedNotes) && _savedNotes.length) {
@@ -4251,6 +4252,7 @@ function bbCaptureNetFail(url, status, ms, reason) {
     var _u = String(url || "");
     if (!_u || _u.indexOf("http") !== 0) return;
     var _store = (typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : {}));
+    if ((Number(status) || 0) === 0 && Date.now() - Number(_store.__bbBootMs || 0) < 15000) return;
     var _fails = _store.__bbNetFails = _store.__bbNetFails || [];
     var _sigN = _u + "|" + String(status) + "|" + String(reason);
     var _prevN = _fails[0];
@@ -4308,7 +4310,8 @@ function bbCaptureNetFail(url, status, ms, reason) {
 })();
 function bbSportyStatus(msg, bad) {
   var text = String(msg || ""), isNote = bad === "note", isBad = !!bad && !isNote, el = document.getElementById("sportyStatus");
-  try { if (text && (isBad || isNote)) bbCaptureEngineErrorNote("sporty", text, "", isBad); } catch (_sse) {}
+  var _benignSporty = /rate limit active|request skipped/i.test(text);
+  try { if (text && (isBad || isNote) && !_benignSporty) bbCaptureEngineErrorNote("sporty", text, "", isBad); } catch (_sse) {}
   if (el) { el.textContent = text; el.style.color = isBad ? "#d92d2a" : (isNote ? "#8a5a00" : ""); }
   var global = document.getElementById("sportyStatusGlobal");
   if (!global) return;
@@ -22421,6 +22424,18 @@ async function triggerTrackerMilitaryRaid() {
 function getDebugSeverity(line) {
   const text = String(line || "").toLowerCase();
   if (!text) return "";
+  if (
+    text.includes("rate limit active") ||
+    text.includes("request skipped") ||
+    text.includes("rate-limited") ||
+    text.includes("no upcoming") ||
+    text.includes("no matches shown") ||
+    text.includes("not listed on sportybet") ||
+    text.includes("slate incomplete") ||
+    text.includes("fixtures for this date")
+  ) {
+    return "ok";
+  }
   if (
     text.includes("tk3 cache unreadable/corrupt") ||
     text.includes("tk3 local cache unavailable") ||
@@ -44842,7 +44857,7 @@ async function bbVerifyFixtureList(league, sel, myToken) {
           try { o.dataset.sportyVerified = "0"; o.dataset.verificationNote = _rl ? "sporty-rate-limited" : "sporty-unreachable"; } catch (_markErr) {}
           skipped.push({ match: o.textContent, reason: _rl ? "SportyBet rate-limited — not verified, hidden from the list" : "SportyBet unreachable — not verified, hidden from the list" });
         });
-        try { bbCaptureEngineErrorNote("fixtures", (_rl ? "SportyBet rate-limited" : "SportyBet unreachable") + " during fixture verification — " + candidates.length + " unverified fixture(s) hidden (strict SportyBet-only mode). Tap Today/Tomorrow to re-verify.", "", false); } catch (_nfE) {}
+        try { if (!_rl) bbCaptureEngineErrorNote("fixtures", "SportyBet unreachable during fixture verification — " + candidates.length + " unverified fixture(s) hidden (strict SportyBet-only mode). Tap Today/Tomorrow to re-verify.", "", false); } catch (_nfE) {}
         finish(_rl ? "SportyBet rate-limited — 0 verified matches shown. Tap Today/Tomorrow to re-verify" : "SportyBet unreachable — 0 verified matches shown. Tap Today/Tomorrow to re-verify");
       }
       return;
@@ -45191,7 +45206,7 @@ async function loadFixtures(offsetOrDate = 0) {
       const _sportyOptions = Array.from(sel.options || []).filter((o) => o && o.value);
       const _whySp = String((_sp && (_sp.reason || _sp.error)) || (Array.isArray(window.__bbFixtureGate && window.__bbFixtureGate.skipped) ? "" : "") || "SportyBet slate incomplete").slice(0, 300);
       try { engineDebug("Euro Sporty slate incomplete; strict SportyBet-only mode keeps verified SportyBet rows only (no Incrowd supplement)", { league: league, result: _sp, keptRows: _sportyOptions.length }); } catch (_eFall) {}
-      try { bbCaptureEngineErrorNote("fixtures", "Euro slate incomplete \u2014 strict SportyBet-only mode shows " + _sportyOptions.length + " SportyBet fixture(s) only; Incrowd supplement is disabled. Reason: " + _whySp, "", false); } catch (_efN) {}
+      try { if (!/rate limit|request skipped|no upcoming|not listed/i.test(_whySp)) bbCaptureEngineErrorNote("fixtures", "Euro slate incomplete \u2014 strict SportyBet-only mode shows " + _sportyOptions.length + " SportyBet fixture(s) only; Incrowd supplement is disabled. Reason: " + _whySp, "", false); } catch (_efN) {}
       try { setFetchAuditIssues(["Strict SportyBet-only fixture mode: " + _whySp + " Only fixtures verified on SportyBet are listed; Incrowd-only fixtures are no longer merged."]); } catch (_efA) {}
     }
   }   else if (typeof isKblAutoFetchLeague === "function" && isKblAutoFetchLeague(league)) {
