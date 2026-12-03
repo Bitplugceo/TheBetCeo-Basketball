@@ -1,6 +1,6 @@
 # TheBetCeo Basketball — Issues & Fetch Status Tracker
 
-Last updated: 2026-12-03 (after commit `9b4d050`; fetching-pipeline fixes on `vibe/fix-fetching-pipeline-59c7a6`)
+Last updated: 2026-12-03 (fetching-pipeline fixes ISS-07..ISS-10 committed directly to main)
 Scope: full engine audit of fetching, H2H pipeline, provider routing, and input completeness.
 
 Status legend: 🔴 OPEN (unfixed) · 🟡 BY DESIGN (works as coded, flagged) · ✅ FIXED (commit referenced)
