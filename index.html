@@ -3985,9 +3985,15 @@ function bbSportyH2Plausible(line, ctx) {
 }
 function bbSportyResolveField(markets, f, home, away, want, ctx) {
   var kind = BB_SPORTY_KINDS[f[0]], isQx = String(f[0]).indexOf("__qx_") === 0;
-  if (!isQx && !BB_SPORTY_LEGACY_FALLBACK) {  
-    var r0 = Number.isFinite(want) ? bbSportyPickLine(markets, f[0], want) : null;
-    return Number.isFinite(want) ? r0 : bbSportyPickLine(markets, f[0]);
+  if (!isQx && !BB_SPORTY_LEGACY_FALLBACK) {
+    var r0 = Number.isFinite(want) ? bbSportyPickLine(markets, f[0], want) : bbSportyPickLine(markets, f[0]);
+    if (r0) return r0;
+    var _altIds = BB_SPORTY_ALT_IDS[f[0]] || [];
+    for (var _ai = 0; _ai < _altIds.length; _ai++) {
+      var _altR = bbSportyPickLine(markets.filter(function (m) { return !(m.desc || m.name) || bbSportyDescMatch(m, kind, home, away); }), _altIds[_ai], want);
+      if (_altR) return _altR;
+    }
+    return null;
   }
   var wants = Number.isFinite(want) ? [want] : [undefined];
   for (var wi = 0; wi < wants.length; wi++) {
@@ -4101,19 +4107,54 @@ function bbSportyFill(parsed, clearMissingQx) {
     var el = id ? document.getElementById(id) : null;
     if (!el || !r || r.line == null || !Number.isFinite(Number(r.line))) return;
     el.value = String(r.line);
+    try { el.dataset.bbAutoFill = "1"; } catch (_afe) {}
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
     filled.push(name + " " + r.line);
   });
   var _leagueForFill = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(document.getElementById("leagueSelect")?.value || "") : String(document.getElementById("leagueSelect")?.value || "").toLowerCase();
-  if (clearMissingQx && !(parsed && parsed["2H total"])) { var _h2el = document.getElementById("h2Market"); if (_h2el && String(_h2el.value || "") !== "") { _h2el.value = ""; _h2el.dispatchEvent(new Event("input", { bubbles: true })); _h2el.dispatchEvent(new Event("change", { bubbles: true })); } }
+  if (clearMissingQx && !(parsed && parsed["2H total"])) { var _h2el = document.getElementById("h2Market"); if (_h2el && String(_h2el.value || "") !== "") { _h2el.value = ""; try { delete _h2el.dataset.bbAutoFill; } catch (_afd1) {} _h2el.dispatchEvent(new Event("input", { bubbles: true })); _h2el.dispatchEvent(new Event("change", { bubbles: true })); } }
   if (clearMissingQx) BB_SPORTY_FIELDS.forEach(function (f) {  
     if (String(f[0]).indexOf("__qx_") !== 0 || (parsed && parsed[f[2]])) return;
     var el = document.getElementById(f[1]);
     if (el && String(el.value || "") !== "") { el.value = ""; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); }
   });
+  if (clearMissingQx) bbSportyClearStaleAutoFilled(parsed);
   return filled;
 }
+function bbSportyClearStaleAutoFilled(parsed) {
+  BB_SPORTY_FIELDS.forEach(function (f) {
+    if (parsed && parsed[f[2]]) return;
+    var el = document.getElementById(f[1]);
+    if (el && el.dataset && el.dataset.bbAutoFill === "1" && String(el.value || "") !== "") {
+      el.value = ""; try { delete el.dataset.bbAutoFill; } catch (_afd2) {}
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  });
+}
+function bbSportyClearAutoFilledMarkets() {
+  BB_SPORTY_FIELDS.forEach(function (f) {
+    var el = document.getElementById(f[1]);
+    if (el && el.dataset && el.dataset.bbAutoFill === "1" && String(el.value || "") !== "") {
+      el.value = ""; try { delete el.dataset.bbAutoFill; } catch (_afd3) {}
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  });
+  var _hcp = document.getElementById("hcpMarket");
+  if (_hcp && _hcp.dataset && _hcp.dataset.bbAutoFill === "1" && String(_hcp.value || "") !== "") {
+    _hcp.value = ""; try { delete _hcp.dataset.bbAutoFill; } catch (_afd4) {}
+    _hcp.dispatchEvent(new Event("input", { bubbles: true }));
+    _hcp.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+}
+(function () {
+  if (typeof document === "undefined") return;
+  document.addEventListener("input", function (e) {
+    if (e && e.target && e.isTrusted && e.target.dataset && e.target.dataset.bbAutoFill) { try { delete e.target.dataset.bbAutoFill; } catch (_pe) {} }
+  }, true);
+})();
 function bbSportyStatus(msg, bad) {
   var text = String(msg || ""), isNote = bad === "note", isBad = !!bad && !isNote, el = document.getElementById("sportyStatus");
   if (el) { el.textContent = text; el.style.color = isBad ? "#d92d2a" : (isNote ? "#8a5a00" : ""); }
@@ -4168,9 +4209,11 @@ function bbSportyChooser(list, memKey, opts) {
     if (chooserMatchGen !== Number(window.__bbMatchGen || 0)) return;
     var ev = list[Number(sel.value)]; if (!ev) return;
     var token = (window.__bbSportyToken = (window.__bbSportyToken || 0) + 1);
+    var _pk = bbSportyNamePairs();
+    var _pairsKey = _pk.length ? _pk[0].slice().sort().join("|") : "";
     bbSportyStatus("Fetching " + ev.homeTeamName + " v " + ev.awayTeamName + "…");
     bbSportyFetchEvent(ev, memKey).catch(function (e) { return { ok: false, reason: "fetch failed (" + String(e && e.message || e) + ")" }; })
-      .then(function (r) { bbSportyApply(r, { token: token, keepLines: !!(opts && opts.keepLines), matchGen: chooserMatchGen }); });
+      .then(function (r) { bbSportyApply(r, { token: token, keepLines: !!(opts && opts.keepLines), matchGen: chooserMatchGen, pairsKey: _pairsKey }); });
   };
 }
 function bbSportyNamePairs() {
@@ -4233,6 +4276,16 @@ function bbSportyApply(result, opts) {
   var token = opts.token;
   if (token != null && token !== window.__bbSportyToken) return null;
   if (opts.matchGen != null && Number(opts.matchGen) !== Number(window.__bbMatchGen || 0)) return null;
+  if (opts.pairsKey != null && String(opts.pairsKey) !== "") {
+    var _curPairs = bbSportyNamePairs();
+    var _curKey = _curPairs.length ? _curPairs[0].slice().sort().join("|") : "";
+    if (String(_curKey) !== String(opts.pairsKey)) {
+      window.__bbSportyLast = { ok: false, notListed: false, reason: "stale market lookup ignored (teams changed)" };
+      var _staleTag = document.getElementById("mAutoTag");
+      if (_staleTag) _staleTag.style.display = "none";
+      return null;
+    }
+  }
   bbSportyChooser(null);
   if (result && result.ambiguous && result.ambiguous.length) {
     window.__bbSportyLast = { ok: false, reason: "several SportyBet games look alike, choose one" };
@@ -4244,6 +4297,7 @@ function bbSportyApply(result, opts) {
   if (!result || !result.ok) {
     var _nl = !!(result && result.notListed);
     window.__bbSportyLast = { ok: false, notListed: _nl, reason: String((result && result.reason) || "") };
+    if (!opts.keepLines) { try { bbSportyClearAutoFilledMarkets(); } catch (_cafE) {} }
     var _emptyTag = document.getElementById("mAutoTag");
     if (_emptyTag) _emptyTag.style.display = "none";
     bbSportyStatus("", false); bbMarketStatus("", false);
@@ -4295,6 +4349,7 @@ function bbSportyApply(result, opts) {
     tag.textContent = "✅ Auto-filled";
   }
   try { bbRefreshHandicapField(); } catch (_hcpE) {}
+  try { var _hcpEl2 = document.getElementById("hcpMarket"); if (_hcpEl2 && String(_hcpEl2.value || "") !== "") _hcpEl2.dataset.bbAutoFill = "1"; } catch (_hcpM2) {}
   bbSportyStatus("", false);
   bbMarketStatus("", false);
   return filled;
@@ -4320,6 +4375,7 @@ function bbRefreshHandicapField() {
 async function bbSportyRun(opts) {
   opts = opts || {};
   var pairs = bbSportyNamePairs();
+  var _pairsKey = opts.pairsKey != null ? String(opts.pairsKey) : (pairs.length ? pairs[0].slice().sort().join("|") : "");
   var token = (window.__bbSportyToken = (window.__bbSportyToken || 0) + 1);
   var matchGen = Number(window.__bbMatchGen || 0);
   if (!pairs.length && !opts.pending) return bbSportyApply({ ok: false, reason: "team names missing (fill Player A / Player B Name)" }, { token: token, matchGen: matchGen });
@@ -4328,7 +4384,7 @@ async function bbSportyRun(opts) {
   var sMs = opts.startMs != null ? opts.startMs : (bbIsAutoLeague(bbCurLeague()) ? bbFixtureStartMs() : 0);
   try { res = await (opts.pending || bbSportyLookup(pairs, null, sMs, { forceRefresh: !!opts.forceRefresh })); }
   catch (e) { res = { ok: false, reason: "fetch failed (" + String(e && e.message || e) + ")" }; }
-  return bbSportyApply(res, { token: token, keepLines: !!opts.keepLines, matchGen: matchGen, autoParlayProof: opts.autoParlayProof || null });
+  return bbSportyApply(res, { token: token, keepLines: !!opts.keepLines, matchGen: matchGen, autoParlayProof: opts.autoParlayProof || null, pairsKey: _pairsKey });
 }
 function bbLinesLoaded(autoParlayProof) {
   var sl = window.__bbSportyLast;
@@ -4357,21 +4413,30 @@ function bbLinesComplete() {
   return !!(bbLinesLoaded() && bbMissingCoreLines(sl.filled).length === 0);
 }
 async function bbEnsureMarketLines(gen, maxTries, autoParlayProof) {
+  if (bbEnsureMarketLines._inflight) return bbEnsureMarketLines._inflight;
+  bbEnsureMarketLines._inflight = _bbEnsureMarketLinesRun(gen, maxTries, autoParlayProof);
+  try { return await bbEnsureMarketLines._inflight; }
+  finally { if (bbEnsureMarketLines._inflight) bbEnsureMarketLines._inflight = null; }
+}
+async function _bbEnsureMarketLinesRun(gen, maxTries, autoParlayProof) {
   maxTries = maxTries || 3;
   autoParlayProof = autoParlayProof || null;
-  if (bbLinesLoaded(autoParlayProof)) return true;
+  var _awaitLinesPending = async function () { try { if (window.__bbLinesPending) await window.__bbLinesPending; } catch (_lpE) {} };
+  await _awaitLinesPending();
+  if (bbLinesLoaded(autoParlayProof) && bbLinesComplete()) return true;
   var sleepMs = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   for (var i = 1; i <= maxTries; i++) {
     if (gen != null && (window.__bbMatchGen || 0) !== gen) return false;  
     if (!bbIsAutoLeague(bbCurLeague())) return false;
     var _why = window.__bbSportyLast && window.__bbSportyLast.reason || "";
     if (window.__bbSportyLast && window.__bbSportyLast.notListed) break;  
+    await _awaitLinesPending();
     await sleepMs((/rate.?limit/i.test(String(_why)) ? 10000 : 800) * i);
     if (gen != null && (window.__bbMatchGen || 0) !== gen) return false;
     _bbSpListCache = null; _bbSpEventCache = {};  
     try { bbMarketStatus("Retrying market lines (" + i + "/" + maxTries + ")…"); bbSportyStatus("Retrying market lines (" + i + "/" + maxTries + ")…"); } catch (_s) {}
     try { await bbSportyRun({ startMs: bbFixtureStartMs(), autoParlayProof: autoParlayProof }); } catch (_e) {}
-    if (bbLinesLoaded(autoParlayProof)) return true;
+    if (bbLinesLoaded(autoParlayProof) && bbLinesComplete()) return true;
   }
   var _linesOk = bbLinesLoaded(autoParlayProof);
   if (!_linesOk) {
@@ -4381,6 +4446,8 @@ async function bbEnsureMarketLines(gen, maxTries, autoParlayProof) {
       ? "SportyBet matched, but no market lines available"
       : "SportyBet returned no market lines";
     try { if (_lastLineFetch.notListed) { bbSportyStatus("Skipped, not listed on SportyBet", "note"); bbMarketStatus("Skipped, not listed on SportyBet", "note"); } else bbSportyStatus(_lineFailure, true); } catch (_visibleErr) {}
+  } else if (!bbLinesComplete()) {
+    try { var _missLines = bbMissingCoreLines((window.__bbSportyLast || {}).filled); bbMarketStatus("Market lines partial: missing " + _missLines.join(", "), "note"); } catch (_pmE) {}
   }
   return _linesOk;
 }
@@ -4405,6 +4472,7 @@ async function bbFetchWithSporty(core, self, args) {
   var _autoParlayProof = _preMatch ? _pre : (_matchesAutoParlayPreflight(root.__bbAutoParlayActiveProof) ? root.__bbAutoParlayActiveProof : null);
   if (_preMatch) root.__bbAutoParlayActiveProof = _pre;
   var pending = _preMatch ? Promise.resolve(_pre.result) : (home && away ? bbSportyLookup(home, away, bbFixtureStartMs()).catch(function (e) { return { ok: false, reason: "fetch failed (" + String(e && e.message || e) + ")" }; }) : null);
+  var _pendingPairsKey = pending ? [String(home || "").trim(), String(away || "").trim()].sort().join("|") : null;
   if (_preMatch) root.__bbAutoParlayLinePreflight = null;
   var out, _gen = window.__bbMatchGen || 0;
   var _lr, _linesP = new Promise(function (r) { _lr = r; });
@@ -4412,10 +4480,12 @@ async function bbFetchWithSporty(core, self, args) {
   var _lineJob = async function () {
     try {
       if (pending && (window.__bbMatchGen || 0) === _gen) {
-        try { await bbSportyRun({ pending: pending, autoParlayProof: _autoParlayProof }); } catch (_e) {}
+        try { await bbSportyRun({ pending: pending, autoParlayProof: _autoParlayProof, pairsKey: _pendingPairsKey }); } catch (_e) {}
+        if (window.__bbLinesPending === _linesP) window.__bbLinesPending = null;
+        try { _lr(); } catch (_lrE2) {}
         try { await bbEnsureMarketLines(_gen, 3, _autoParlayProof); } catch (_e2) {}
       }
-    } finally { if (window.__bbLinesPending === _linesP) window.__bbLinesPending = null; _lr(); }
+    } finally { if (window.__bbLinesPending === _linesP) window.__bbLinesPending = null; try { _lr(); } catch (_lrE) {} }
   };
   try { out = await core.apply(self, args); }
   finally { try { _lineJob().catch(function () {}); } catch (_e3) { _lr(); } }
@@ -32611,27 +32681,21 @@ function bbApplyAutoH2HToBoxes(h2hGames, teamAId, opts) {
   }   else {
     h1Note = "1H H2H " + h1.A.length + "/" + picked.length + " left out ❌";
   }
-  const _h2hLeague = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(document.getElementById("leagueSelect")?.value || opts.league || "") : String(document.getElementById("leagueSelect")?.value || opts.league || "").toLowerCase().trim();
-  const _isNcaaMenH2H = _h2hLeague === "ncaa";
   const h2 = { A: [], B: [] };
   let h2Note = "";
-  if (!_isNcaaMenH2H) {
-    picked.forEach(function (g) {
-      const aq = isTeamA(g.teamAId) ? g.qA : g.qB, bq = isTeamA(g.teamAId) ? g.qB : g.qA;
-      let x = NaN, y = NaN;
-      if (Array.isArray(aq) && Array.isArray(bq) && aq.length === 4 && bq.length === 4) {
-        x = Number(aq[2]) + Number(aq[3]); y = Number(bq[2]) + Number(bq[3]);
-      } else {
-        x = Number(mine(g, "h2A", "h2B")); y = Number(mine(g, "h2B", "h2A"));
-      }
-      if (Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0) { h2.A.push(x); h2.B.push(y); }
-    });
-    if (h2.A.length >= 2 && h2.B.length >= 2) {
-      setBox("a2HH2H", h2.A); setBox("b2HH2H", h2.B);
-    } else h2Note = "2H H2H " + h2.A.length + "/" + picked.length + " left out ❌";
-  } else {
-    ["a2HH2H", "b2HH2H"].forEach(function(id){ const el=document.getElementById(id); if(el) el.value=""; });
-  }
+  picked.forEach(function (g) {
+    const aq = isTeamA(g.teamAId) ? g.qA : g.qB, bq = isTeamA(g.teamAId) ? g.qB : g.qA;
+    let x = NaN, y = NaN;
+    if (Array.isArray(aq) && Array.isArray(bq) && aq.length === 4 && bq.length === 4) {
+      x = Number(aq[2]) + Number(aq[3]); y = Number(bq[2]) + Number(bq[3]);
+    } else {
+      x = Number(mine(g, "h2A", "h2B")); y = Number(mine(g, "h2B", "h2A"));
+    }
+    if (Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0) { h2.A.push(x); h2.B.push(y); }
+  });
+  if (h2.A.length >= 2 && h2.B.length >= 2) {
+    setBox("a2HH2H", h2.A); setBox("b2HH2H", h2.B);
+  } else h2Note = "2H H2H " + h2.A.length + "/" + picked.length + " left out ❌";
   try { window.__bbAutoH2H1H = { A: h1.A.slice(), B: h1.B.slice(), n: h1.A.length, of: picked.length }; } catch (_eW) {}
   const qn = bb710FillQuarterBoxes(picked.map(function (g) { const A = isTeamA(g.teamAId); return { aQ: A ? g.qA : g.qB, bQ: A ? g.qB : g.qA }; }));
   let _twoHalfLg = false; try { _twoHalfLg = getLeagueRegulationPeriods(String((document.getElementById("leagueSelect") || {}).value || "")) === 2; } catch (_tl) {}
@@ -42969,8 +43033,8 @@ async function fetchKblCore(league, teamAName, teamBName) {
     const curB = String(
       (document.getElementById("teamBName") && document.getElementById("teamBName").value) || "",
     ).trim();
-    if (curA && _nameA && curA !== _nameA) return false;
-    if (curB && _nameB && curB !== _nameB) return false;
+    if (_nameA && curA !== _nameA) return false;
+    if (_nameB && curB !== _nameB) return false;
     if (idA != null && selectedTeamIds && selectedTeamIds.A != null && String(selectedTeamIds.A) !== String(idA))
       return false;
     if (idB != null && selectedTeamIds && selectedTeamIds.B != null && String(selectedTeamIds.B) !== String(idB))
@@ -43200,8 +43264,8 @@ async function fetchSportradarCore(league, teamAName, teamBName) {
     const curB = String(
       (document.getElementById("teamBName") && document.getElementById("teamBName").value) || "",
     ).trim();
-    if (curA && _nameA && curA !== _nameA) return false;
-    if (curB && _nameB && curB !== _nameB) return false;
+    if (_nameA && curA !== _nameA) return false;
+    if (_nameB && curB !== _nameB) return false;
     if (idA != null && selectedTeamIds && selectedTeamIds.A != null && String(selectedTeamIds.A) !== String(idA))
       return false;
     if (idB != null && selectedTeamIds && selectedTeamIds.B != null && String(selectedTeamIds.B) !== String(idB))
@@ -43837,26 +43901,31 @@ async function srDiscoverSeasonIds(league) {
   const key = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim();
   const spec = SR_LEAGUES[key];
   if (!spec || !Array.isArray(spec.ut) || !spec.ut.length) return null;
-  const utid = String(spec.ut[0]);
-  const hit = _srDiscoveredSeasons.get(utid);
-  if (hit && Date.now() - hit.at < SR_SEASON_DISCOVERY_TTL_MS) {
-    srRememberDiscoveredSeasonIds(key, utid, hit.ids);
-    return hit.ids;
+  const uts = Array.from(new Set(spec.ut.map(String)));
+  const mergedIds = [];
+  for (const utid of uts) {
+    const hit = _srDiscoveredSeasons.get(utid);
+    if (hit && Date.now() - hit.at < SR_SEASON_DISCOVERY_TTL_MS) {
+      srRememberDiscoveredSeasonIds(key, utid, hit.ids);
+      (hit.ids || []).forEach((id) => { if (mergedIds.indexOf(id) < 0) mergedIds.push(id); });
+      continue;
+    }
+    try {
+      const d = await srGet("unique_tournament_seasons/" + utid, SR_SEASON_DISCOVERY_TTL_MS);
+      const rows = (d && (Array.isArray(d.seasons) && d.seasons
+        || Array.isArray(d.seasonList) && d.seasonList
+        || (d.season && [d.season]))) || [];
+      const ids = rows
+        .map((r) => r && (r.id != null ? r.id : (r.seasonId != null ? r.seasonId : (r.sid != null ? r.sid : null))))
+        .filter((v) => v != null && String(v).trim() !== "")
+        .map(String);
+      if (!ids.length) continue;
+      _srDiscoveredSeasons.set(utid, { at: Date.now(), ids: ids });
+      srRememberDiscoveredSeasonIds(key, utid, ids);
+      ids.forEach((id) => { if (mergedIds.indexOf(id) < 0) mergedIds.push(id); });
+    } catch (_e) { continue; }
   }
-  try {
-    const d = await srGet("unique_tournament_seasons/" + utid, SR_SEASON_DISCOVERY_TTL_MS);
-    const rows = (d && (Array.isArray(d.seasons) && d.seasons
-      || Array.isArray(d.seasonList) && d.seasonList
-      || (d.season && [d.season]))) || [];
-    const ids = rows
-      .map((r) => r && (r.id != null ? r.id : (r.seasonId != null ? r.seasonId : (r.sid != null ? r.sid : null))))
-      .filter((v) => v != null && String(v).trim() !== "")
-      .map(String);
-    if (!ids.length) return null;
-    _srDiscoveredSeasons.set(utid, { at: Date.now(), ids: ids });
-    srRememberDiscoveredSeasonIds(key, utid, ids);
-    return ids;
-  } catch (_e) { return null; }
+  return mergedIds.length ? mergedIds : null;
 }
 async function srSeasonIds(league) {
   const key = (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim());
@@ -45005,7 +45074,7 @@ function bbWipeMatchState(reason) {
     const _rb = document.getElementById("runBtn"); if (_rb) _rb.disabled = false;
   }
   try { unlockFetchBtn(); } catch (_e) {}
-  ["teamAName", "teamBName", "ftMarket", "h1Market", "h2Market", "teamAQ1Market", "teamBQ1Market", "teamAMarket", "teamBMarket", "h1TeamAMarket", "h1TeamBMarket", "hqMarket", "lqMarket", "q1Market", "q2Market", "q3Market", "q4Market",
+  ["teamAName", "teamBName", "ftMarket", "h1Market", "h2Market", "teamAQ1Market", "teamBQ1Market", "teamAMarket", "teamBMarket", "h1TeamAMarket", "h1TeamBMarket", "hqMarket", "lqMarket", "q1Market", "q2Market", "q3Market", "q4Market", "hcpMarket",
    "minutesOverrideA", "minutesOverrideB", "ssTeamAName", "ssTeamAId", "ssPasteA", "ssTeamBName", "ssTeamBId", "ssPasteB"].forEach((id) => {
     const el = document.getElementById(id); if (el) { el.value = ""; el.style.borderColor = ""; }
   });
@@ -45026,6 +45095,7 @@ function bbWipeMatchState(reason) {
   try { if (typeof _ssEventStatsCache !== "undefined" && _ssEventStatsCache && _ssEventStatsCache.clear) _ssEventStatsCache.clear(); } catch (_e) {}
   window.__seriesDateCache = {};
   window.__bbSportyLast = null; window.__bbCrossLeague = null; window.__bbSeasonInfo = {}; window.__bbH2HInfo = {};
+  try { bbHcpRefreshSig = null; } catch (_hcpSigE) {}
   window.__lastRunParsed = null; window.__lastRunFinalPicks = null; window.__lastRunFinalLines = null;
   window.__lastRunLeague = null; window.__lastRunFixtureMeta = null;
   _lastCardFixtureKey = "";
@@ -45407,8 +45477,8 @@ async function fetchESPNCore(league, teamAName, teamBName) {
     if (String(curLeague) !== _espnFetchLeague) return false;
     const curA = String((document.getElementById("teamAName") && document.getElementById("teamAName").value) || "").trim();
     const curB = String((document.getElementById("teamBName") && document.getElementById("teamBName").value) || "").trim();
-    if (curA && _espnFetchNameA && curA !== _espnFetchNameA) return false;
-    if (curB && _espnFetchNameB && curB !== _espnFetchNameB) return false;
+    if (_espnFetchNameA && curA !== _espnFetchNameA) return false;
+    if (_espnFetchNameB && curB !== _espnFetchNameB) return false;
     if (idA != null && selectedTeamIds && selectedTeamIds.A != null && String(selectedTeamIds.A) !== String(idA)) return false;
     if (idB != null && selectedTeamIds && selectedTeamIds.B != null && String(selectedTeamIds.B) !== String(idB)) return false;
     return true;
@@ -67329,6 +67399,10 @@ try { setInterval(function () { if (!document.hidden && typeof bbRefreshHandicap
       candidates.push({
         eventId:id, id, date:date, teamId:rowTeam, opponentId:String(merged.opponentId||""), isHome:rowIsHome,
         competitionId:merged.competitionId||null, competitionName:merged.competitionName||"",
+        seasonId:merged.seasonId||null,
+        feedScopeVerified:merged.feedScopeVerified===true, feedScopeProvider:merged.feedScopeProvider||null,
+        feedScopeKey:merged.feedScopeKey||null, feedCompetitionCode:merged.feedCompetitionCode||null,
+        feedSeasonCode:merged.feedSeasonCode||null, __bbSourceProvider:merged.__bbSourceProvider||null,
         completed:true, provider, regulationScore:myFT, opponentRegulationScore:oppFT,
         regulationScoreVerified:true, myFT, oppFT, h1,oh1,h2,oh2,
         q1:periods===4?q[0]:null,q2:periods===4?q[1]:null,q3:periods===4?q[2]:null,q4:periods===4?q[3]:null,
