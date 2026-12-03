@@ -1,6 +1,6 @@
 # TheBetCeo Basketball — Issues & Fetch Status Tracker
 
-Last updated: 2026-12-03 (after commit `f919833`)
+Last updated: 2026-12-03 (after commit `9b4d050`; fetching-pipeline fixes on `vibe/fix-fetching-pipeline-59c7a6`)
 Scope: full engine audit of fetching, H2H pipeline, provider routing, and input completeness.
 
 Status legend: 🔴 OPEN (unfixed) · 🟡 BY DESIGN (works as coded, flagged) · ✅ FIXED (commit referenced)
@@ -49,6 +49,22 @@ singapore_nbl, slovenia_1a, uae_national_league, uzbekistan_super
 
 ### 🟡 ISS-06 — EuroLeague politeness window is at its most aggressive setting
 - The incrowd background boxscore pump now runs at 650 ms/request (`680fcf2`), down from 6.5 s. If incrowd starts returning HTTP 429s, this knob is the first thing to loosen (queue already backs off failed games for 30 min).
+
+### ✅ ISS-07 — Fixture gate removed every fixture that SportyBet did not verify (league-wide empty dropdowns)
+- `bbVerifyFixtureList` ran for every non-Euro league (ESPN + all Sportradar + KBL) and dropped any fixture that was not confirmed on SportyBet, including all fixtures when SportyBet was unreachable/rate-limited. Leagues SportyBet does not cover (most of the 255 Sportradar leagues) always ended at "No upcoming matches".
+- Fixed: unverified fixtures are now kept (marked `sportyVerified="0"` with a reason in `dataset.verificationNote`); only locally-invalid fixtures are dropped. Verified fixtures are listed first and the placeholder notes how many are unverified.
+
+### ✅ ISS-08 — Prediction-history wipe on as-of filter error (schedule + H2H)
+- `fetchScheduleCore` and `fetchH2HCore` had `catch { unique = []; }` / `catch { refs = []; }` around the as-of cutoff block: any error there discarded the entire history sample (all last-5 inputs / all H2H meetings) instead of falling back to the unfiltered set.
+- Fixed: schedule falls back to the full ref list; H2H keeps its candidates and logs the error.
+
+### ✅ ISS-09 — EuroLeague stats builder returned nothing when no prediction cutoff could be resolved
+- `buildEuroleagueTeamStats` only filled `unique` inside `if (Number.isFinite(cutoffMs))`, so a missing fixture kickoff (no as-of) produced an empty pool and `null` stats → "No recent games found" → zero inputs. The ESPN path treats a missing as-of as "no filter".
+- Fixed: when no cutoff resolves, the played-games pool (minus the excluded fixture) is used, mirroring the ESPN behaviour.
+
+### ✅ ISS-10 — Venue metadata was never populated, so the home-court/venue adjustment could never activate
+- No fixture loader wrote `dataset.venue`/`venueId`/`neutralSite`, so `getCurrentFixtureMeta()` always returned null venue fields and `bbHomeCourtSideAdjustment` always failed closed with `venue_or_neutral_status_unverified_fail_closed`.
+- Fixed (ESPN fixtures): `loadFixturesESPN` now writes venue id/name/city/state/country from `competitions[0].venue` and `neutralSite` from `competitions[0].neutralSite` (default `false` for normal home/away games). Sportradar/incrowd fixtures still fail closed until their feeds expose venue identity.
 
 ---
 

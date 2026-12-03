@@ -38171,7 +38171,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
       const cut = filterEventsAsOf(uniqueAll, _schedAsOf);
       unique = cut;
     }
-  } catch (_eAsOfSched) { unique = []; }
+  } catch (_eAsOfSched) { unique = uniqueAll; }
   const _bbSeasonScope = (["ncaa", "ncaaw"].indexOf(String(typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(leagueKey) : leagueKey)) >= 0)
     ? bbCoerceSeasonType(window.__bbResolvedSeasonType) : null;
   const _bbSeasonPool = bbSelectNcaaSeasonPool(unique, leagueKey, _bbSeasonScope);
@@ -38941,7 +38941,7 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
     if (_h2hAsOf && typeof filterEventsAsOf === "function") {
       refs = filterEventsAsOf(refs, _h2hAsOf);
     }
-  } catch (_eAsOfH2H) { refs = []; }
+  } catch (_eAsOfH2H) { engineDebug("fetchH2HCore as-of filter failed; keeping unfiltered H2H candidates", _eAsOfH2H); }
   refs = refs.slice(0, 20);
   const summaries = await Promise.all(
     refs.map(async (ref) => {
@@ -41154,6 +41154,8 @@ function buildEuroleagueTeamStats(teamCode, allGames, asOfOverride, excludeGameI
       const t = typeof bbParseEventTimeMs === "function" ? bbParseEventTimeMs(g.date) : NaN;
       return Number.isFinite(t) && t > 0 && t < cutoffMs;
     });
+  } else {
+    unique = played.filter((g) => !(excludeGameId && String(g.id) === String(excludeGameId)));
   }
   const strictFiltered = unique;
   const _h1Ok = (g) => Number.isInteger(g.h1m) && Number.isInteger(g.h1o) &&
@@ -44363,8 +44365,12 @@ async function bbVerifyFixtureList(league, sel, myToken) {
         try { window.__bbFixtureGate = { league: league, at: Date.now(), total: opts.length, kept: prevVerified.length, skipped: [], stale: true }; } catch (_g) {}
         try { console.info("[FixtureGate]", league, "list fetch failed; restored " + prevVerified.length + " previously verified options"); } catch (_c2) {}
       } else {
-        candidates.forEach(function (o) { skipped.push({ match: o.textContent, reason: _rl ? "SportyBet rate-limited" : "SportyBet unreachable" }); });
-        finish(_rl ? "SportyBet rate-limited. Tap Today/Tomorrow to retry" : "SportyBet unreachable, matches not verified. Tap Today/Tomorrow to retry");
+        candidates.forEach(function (o) {
+          try { o.dataset.sportyVerified = "0"; o.dataset.verificationNote = _rl ? "sporty-rate-limited" : "sporty-unreachable"; } catch (_markErr) {}
+          skipped.push({ match: o.textContent, reason: _rl ? "SportyBet rate-limited" : "SportyBet unreachable", keptUnverified: true });
+          kept.push(o);
+        });
+        finish((_rl ? "SportyBet rate-limited — " : "SportyBet unreachable — ") + kept.length + " fixture(s) loaded unverified; market lines need SportyBet. Tap Today/Tomorrow to re-verify");
       }
       return;
     }
@@ -44382,7 +44388,10 @@ async function bbVerifyFixtureList(league, sel, myToken) {
       if (!r || !r.ok) {
         var _why = (r && r.reason) || "failed verification";
         if (_listIncomplete && /^not listed on SportyBet/.test(_why)) _why = "SportyBet list incomplete (" + (lst && lst.pages || 0) + " page(s) read) - not verified, tap Today/Tomorrow to retry";
-        skipped.push({ match: o.textContent, reason: _why, listIncomplete: _listIncomplete || undefined }); return;
+        try { o.dataset.sportyVerified = "0"; o.dataset.verificationNote = String(_why).slice(0, 120); } catch (_markErr2) {}
+        skipped.push({ match: o.textContent, reason: _why, listIncomplete: _listIncomplete || undefined, keptUnverified: true });
+        kept.push(o);
+        return;
       }
       o.dataset.sourceHome = String(o.dataset.home || "");
       o.dataset.sourceAway = String(o.dataset.away || "");
@@ -44395,7 +44404,8 @@ async function bbVerifyFixtureList(league, sel, myToken) {
       o.textContent = formatFixtureTime(new Date(Number(r.event.estimateStartTime)).toISOString()) + " — " + o.dataset.home + " vs " + o.dataset.away;
       kept.push(o);
     });
-    var note = kept.length ? "— Select match —" : (_listIncomplete && skipped.some(function (k) { return k.listIncomplete; }) ? "SportyBet list incomplete. Tap Today/Tomorrow to retry" : "No upcoming matches");
+    var _verifiedCount = kept.filter(function (o) { return o.dataset && o.dataset.sportyVerified === "1"; }).length;
+    var note = _verifiedCount ? "— Select match —" : (kept.length ? "— Select match — (unverified on SportyBet; market lines may be unavailable)" : (_listIncomplete && skipped.some(function (k) { return k.listIncomplete; }) ? "SportyBet list incomplete. Tap Today/Tomorrow to retry" : "No upcoming matches"));
     finish(note);
     try { if (window.__bbFixtureGate) window.__bbFixtureGate.listComplete = !_listIncomplete; } catch (_lc) {}
   } catch (eGate) {
@@ -44798,6 +44808,14 @@ async function loadFixturesESPN(league, offset, myToken, absoluteDateKey) {
       opt.dataset.sourceProvider = "espn";
       opt.dataset.homeId = homeId;
       opt.dataset.awayId = awayId;
+      const _fxVenue = comp?.venue || null;
+      opt.dataset.venueId = String(_fxVenue?.id || "");
+      opt.dataset.venue = String(_fxVenue?.fullName || "");
+      opt.dataset.venueName = String(_fxVenue?.fullName || "");
+      opt.dataset.venueCity = String(_fxVenue?.address?.city || "");
+      opt.dataset.venueState = String(_fxVenue?.address?.state || "");
+      opt.dataset.venueCountry = String(_fxVenue?.address?.country || "");
+      opt.dataset.neutralSite = comp && comp.neutralSite === true ? "true" : "false";
       const _fixtureTs = extractSourceEventTimestamp(ev);
       if (_fixtureTs.value) {
         opt.dataset.eventDate = _fixtureTs.value;
