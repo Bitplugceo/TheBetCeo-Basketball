@@ -38570,6 +38570,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
   const _mapSummaryToLedgerRow = (game) => ({
     eventId: String(game.eventId || ""), date: game.date || null,
     competitionId: game.competitionId || null, competitionName: game.competitionName || "",
+    seasonId: game.seasonId || null, seasonType: game.seasonType ?? null,
     teamId: String(game.teamId || ""), opponentId: String(game.opponentId || ""),
     completed: game.completed === true, provider: game.provider || "",
     paceAudit: game.paceAudit || null,
@@ -47818,7 +47819,7 @@ function bbRecentSecondHalfSeries(teamKey, league, cutoffMs, limit = 5, contextD
   const rows=Array.isArray(overall.h2GameRows5)&&overall.h2GameRows5.length?overall.h2GameRows5:(overall.overallGameRows5||[]);
   const take=Number.isFinite(Number(limit)) && Number(limit)>0 ? Math.min(5,Math.floor(Number(limit))) : 5, seen=new Set(),out=[];
   rows.forEach(r=>{
-    if(!r||r.completed!==true||r.regulationScoreVerified!==true||String(r.teamId||"")!==String(teamKey)||String(r.competitionId||"")!==competitionId||String(r.seasonId||"")!==seasonId)return;
+    if(!r||r.completed!==true||r.regulationScoreVerified!==true||String(r.teamId||"")!==String(teamKey)||String(r.competitionId||"")!==competitionId||(!seasonId||!r.seasonId||String(r.seasonId)!==seasonId))return;
     const id=String(r.eventId||"").trim(),time=bbParseEventTimeMs(r.date||r.timeMs);
     if(!id||seen.has(id)||!Number.isFinite(time)||time>=cutoffMs||!Number.isSafeInteger(r.h2)||!Number.isSafeInteger(r.oh2)||r.h2<0||r.oh2<0)return;
     seen.add(id);out.push({id,time,scored:r.h2,allowed:r.oh2,modelScored:r.h2,modelAllowed:r.oh2,isHome:r.isHome===true,provider:r.provider,competitionId,seasonId,teamId:String(r.teamId),opponentId:String(r.opponentId||""),completed:true,regulationScoreVerified:true,opponentAdjusted:false});
@@ -47835,7 +47836,7 @@ function bbPrefillSecondHalfInputs(league, contextData) {
     const compId=String(root[side]?.teamCompetitionId||fixture.competitionId||root.competitionId||"").trim();
     const seasonId=String(fixture.seasonId||root.seasonId||pack.activeSeasonId||"").trim();
     const rows=Array.isArray(pack.h2GameRows5)&&pack.h2GameRows5.length?pack.h2GameRows5:(pack.overallGameRows5||[]);
-    const selected=rows.filter(r=>r && r.completed===true && r.regulationScoreVerified===true && String(r.teamId||"")===teamId && String(r.competitionId||"")===compId && String(r.seasonId||"")===seasonId && Number.isSafeInteger(r.h2) && Number.isSafeInteger(r.oh2));
+    const selected=rows.filter(r=>r && r.completed===true && r.regulationScoreVerified===true && String(r.teamId||"")===teamId && String(r.competitionId||"")===compId && (!seasonId||!r.seasonId||String(r.seasonId)===seasonId) && Number.isSafeInteger(r.h2) && Number.isSafeInteger(r.oh2));
     const p=side.toLowerCase();
     if(typeof bbWriteH2InputSeries==="function"){
       bbWriteH2InputSeries(p+"2HScored",selected.map(r=>r.h2));
