@@ -4098,8 +4098,9 @@ function bbSportySwapParsedTeamFields(parsed) {
 function bbSportySwapPriceKind(kind) {
   return ({ a: "b", b: "a", h1a: "h1b", h1b: "h1a", q1_team_a: "q1_team_b", q1_team_b: "q1_team_a" })[kind] || kind;
 }
-function bbSportyFill(parsed, clearMissingQx) {
+function bbSportyFill(parsed, clearMissingQx, meta) {
   var filled = [];
+  var _fillMetaStore = (typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : {}));
   Object.keys(parsed || {}).forEach(function (name) {
     var f = parsed[name].field, r = parsed[name].r, id = f && f[1];
     var _leagueForSportyFill = document.getElementById("leagueSelect")?.value || "";
@@ -4108,6 +4109,12 @@ function bbSportyFill(parsed, clearMissingQx) {
     if (!el || !r || r.line == null || !Number.isFinite(Number(r.line))) return;
     el.value = String(r.line);
     try { el.dataset.bbAutoFill = "1"; } catch (_afe) {}
+    try {
+      if (meta && meta.eventId != null && String(meta.eventId) !== "" && id) {
+        _fillMetaStore.__bbAutoFillMeta = _fillMetaStore.__bbAutoFillMeta || {};
+        _fillMetaStore.__bbAutoFillMeta[id] = { eventId: String(meta.eventId), pairsKey: String((meta && meta.pairsKey) || ""), at: Date.now() };
+      }
+    } catch (_amfE) {}
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
     filled.push(name + " " + r.line);
@@ -4133,18 +4140,31 @@ function bbSportyClearStaleAutoFilled(parsed) {
     }
   });
 }
-function bbSportyClearAutoFilledMarkets() {
+function bbSportyAutoFillFromOtherEvent(el, keepEventId) {
+  try {
+    if (keepEventId === null) return false;
+    if (keepEventId === undefined) return true;
+    if (String(keepEventId) === "") return false;
+    var _store = (typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : {}));
+    var _rec = ((_store.__bbAutoFillMeta || {})[el && el.id]);
+    if (!_rec || !_rec.eventId) return false;
+    return String(_rec.eventId) !== String(keepEventId);
+  } catch (_pve) { return false; }
+}
+function bbSportyClearAutoFilledMarkets(keepEventId) {
   BB_SPORTY_FIELDS.forEach(function (f) {
     var el = document.getElementById(f[1]);
-    if (el && el.dataset && el.dataset.bbAutoFill === "1" && String(el.value || "") !== "") {
+    if (el && el.dataset && el.dataset.bbAutoFill === "1" && String(el.value || "") !== "" && bbSportyAutoFillFromOtherEvent(el, keepEventId)) {
       el.value = ""; try { delete el.dataset.bbAutoFill; } catch (_afd3) {}
+      try { var _store3 = (typeof window !== "undefined" ? window : globalThis); if (_store3.__bbAutoFillMeta) delete _store3.__bbAutoFillMeta[f[1]]; } catch (_afd3m) {}
       el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
     }
   });
   var _hcp = document.getElementById("hcpMarket");
-  if (_hcp && _hcp.dataset && _hcp.dataset.bbAutoFill === "1" && String(_hcp.value || "") !== "") {
+  if (_hcp && _hcp.dataset && _hcp.dataset.bbAutoFill === "1" && String(_hcp.value || "") !== "" && bbSportyAutoFillFromOtherEvent(_hcp, keepEventId)) {
     _hcp.value = ""; try { delete _hcp.dataset.bbAutoFill; } catch (_afd4) {}
+    try { var _store4 = (typeof window !== "undefined" ? window : globalThis); if (_store4.__bbAutoFillMeta) delete _store4.__bbAutoFillMeta["hcpMarket"]; } catch (_afd4m) {}
     _hcp.dispatchEvent(new Event("input", { bubbles: true }));
     _hcp.dispatchEvent(new Event("change", { bubbles: true }));
   }
@@ -4152,7 +4172,7 @@ function bbSportyClearAutoFilledMarkets() {
 (function () {
   if (typeof document === "undefined") return;
   document.addEventListener("input", function (e) {
-    if (e && e.target && e.isTrusted && e.target.dataset && e.target.dataset.bbAutoFill) { try { delete e.target.dataset.bbAutoFill; } catch (_pe) {} }
+    if (e && e.target && e.isTrusted && e.target.dataset && e.target.dataset.bbAutoFill) { try { delete e.target.dataset.bbAutoFill; } catch (_pe) {} try { var _pmStore = (typeof window !== "undefined" ? window : globalThis); if (_pmStore.__bbAutoFillMeta && e.target.id) delete _pmStore.__bbAutoFillMeta[e.target.id]; } catch (_pme) {} }
   }, true);
 })();
 function bbSportyStatus(msg, bad) {
@@ -4297,7 +4317,7 @@ function bbSportyApply(result, opts) {
   if (!result || !result.ok) {
     var _nl = !!(result && result.notListed);
     window.__bbSportyLast = { ok: false, notListed: _nl, reason: String((result && result.reason) || "") };
-    if (!opts.keepLines) { try { bbSportyClearAutoFilledMarkets(); } catch (_cafE) {} }
+    if (!opts.keepLines) { try { bbSportyClearAutoFilledMarkets(result && ((result.eventId != null && result.eventId) || (result.event && result.event.eventId)) || null); } catch (_cafE) {} }
     var _emptyTag = document.getElementById("mAutoTag");
     if (_emptyTag) _emptyTag.style.display = "none";
     bbSportyStatus("", false); bbMarketStatus("", false);
@@ -4321,7 +4341,7 @@ function bbSportyApply(result, opts) {
     if (r) { parsed[f[2]] = { field: writeField, r: r }; if (f[2] === "FT total") _rctx.ft = Number(r.line); if (f[2] === "1H total") _rctx.h1 = Number(r.line); }
   });
   var _qSkip = []; try { _qSkip = bbSportyQxSanity(parsed); } catch (_qs) {}  
-  var filled = bbSportyFill(parsed, !opts.keepLines);
+  var filled = bbSportyFill(parsed, !opts.keepLines, { eventId: result.event && result.event.eventId, pairsKey: (bbSportyNamePairs()[0] || []).slice().sort().join("|") });
   var _qxNote = ""; try { _qxNote = bbSportyQxNote(markets, parsed); } catch (_qn) {}
   if (_qSkip.length) _qxNote += " (skipped, not a combined quarter total: " + _qSkip.join("; ") + ")";
   window.__bbSportyLast = {
@@ -4425,18 +4445,22 @@ async function _bbEnsureMarketLinesRun(gen, maxTries, autoParlayProof) {
   await _awaitLinesPending();
   if (bbLinesLoaded(autoParlayProof) && bbLinesComplete()) return true;
   var sleepMs = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var _t0 = Date.now();
   for (var i = 1; i <= maxTries; i++) {
     if (gen != null && (window.__bbMatchGen || 0) !== gen) return false;  
     if (!bbIsAutoLeague(bbCurLeague())) return false;
     var _why = window.__bbSportyLast && window.__bbSportyLast.reason || "";
     if (window.__bbSportyLast && window.__bbSportyLast.notListed) break;  
     await _awaitLinesPending();
-    await sleepMs((/rate.?limit/i.test(String(_why)) ? 10000 : 800) * i);
+    var _gatedNow = (typeof bbSpRateGated === "function") ? bbSpRateGated() : false;
+    if (_gatedNow && Date.now() - _t0 > 15000) break;
+    await sleepMs(Math.min((/rate.?limit/i.test(String(_why)) || _gatedNow ? 10000 : 800) * i, 15000));
     if (gen != null && (window.__bbMatchGen || 0) !== gen) return false;
-    _bbSpListCache = null; _bbSpEventCache = {};  
+    _bbSpEventCache = {};  
     try { bbMarketStatus("Retrying market lines (" + i + "/" + maxTries + ")…"); bbSportyStatus("Retrying market lines (" + i + "/" + maxTries + ")…"); } catch (_s) {}
     try { await bbSportyRun({ startMs: bbFixtureStartMs(), autoParlayProof: autoParlayProof }); } catch (_e) {}
     if (bbLinesLoaded(autoParlayProof) && bbLinesComplete()) return true;
+    if (Date.now() - _t0 > 45000) break;
   }
   var _linesOk = bbLinesLoaded(autoParlayProof);
   if (!_linesOk) {
@@ -36095,7 +36119,7 @@ async function bbFetchSportyLines() {
     var parsed = bbSportyParseEvent(j2.data);
     var _sideSwapped = bbSportyEngineSidesReversed(j2.data.homeTeamName || match.event.homeTeamName, j2.data.awayTeamName || match.event.awayTeamName, home, away, match.swapped);
     if (_sideSwapped) bbSportySwapParsedTeamFields(parsed);
-    var _qSk = bbSportyQxSanity(parsed), filled = bbSportyFill(parsed, true), _qn2 = ""; try { _qn2 = bbSportyQxNote(j2.data.markets || [], parsed); } catch (_qne) {}
+    var _qSk = bbSportyQxSanity(parsed), filled = bbSportyFill(parsed, true, { eventId: match.event.eventId }), _qn2 = ""; try { _qn2 = bbSportyQxNote(j2.data.markets || [], parsed); } catch (_qne) {}
     try { var mem = JSON.parse(localStorage.getItem("BB_SPORTY_MATCHES") || "{}"); mem[match.memKey] = { home: match.event.homeTeamId, away: match.event.awayTeamId, eventId: match.event.eventId, at: Date.now() }; localStorage.setItem("BB_SPORTY_MATCHES", JSON.stringify(mem)); } catch (_e) {}
     bbSportyStatus("", false);
     return { match: match.event.eventId, filled: filled };
@@ -36138,9 +36162,17 @@ function bbFetchT(url, opts, ms) {
   });
 }
 
+var __bbSpRateStore = (typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : {}));
+if (!__bbSpRateStore.__bbSpRateGate) __bbSpRateStore.__bbSpRateGate = { until: 0, hits: 0 };
+function bbSpRateGated() { return Date.now() < ((__bbSpRateStore.__bbSpRateGate || {}).until || 0); }
 async function bbSportyJson(url, opts) {
   opts = opts || {};
   var tries = Math.max(1, Number(opts.tries) || 3), lastErr = null, needData = opts.needData !== false;
+  if (bbSpRateGated() && opts.ignoreRateGate !== true) {
+    var _gatedErr = new Error("SportyBet rate limit active \u2014 request skipped for " + Math.ceil((__bbSpRateStore.__bbSpRateGate.until - Date.now()) / 1000) + "s");
+    _gatedErr.bbRateLimited = true; _gatedErr.bbRateGated = true;
+    throw _gatedErr;
+  }
   for (var i = 0; i < tries; i++) {
     try {
       var u = url + (url.indexOf("?") >= 0 ? "&" : "?") + "_=" + Date.now() + "x" + i;
@@ -36148,11 +36180,18 @@ async function bbSportyJson(url, opts) {
       var js = await res.json().catch(function (_je) { if (_je && _je.bbExpectedNetwork) throw _je; return null; });
       var _biz = (res.ok && js && js.bizCode != null) ? Number(js.bizCode) : null;
       var _rateLimited = _biz === 19411 || (!!js && /rate.?limit/i.test(String((js && (js.message || js.innerMsg)) || "")));
+      if (_rateLimited) {
+        __bbSpRateStore.__bbSpRateGate.hits = Number(__bbSpRateStore.__bbSpRateGate.hits || 0) + 1;
+        __bbSpRateStore.__bbSpRateGate.until = Date.now() + Math.min(120000, 15000 * Math.pow(2, Math.min(Number(__bbSpRateStore.__bbSpRateGate.hits || 1) - 1, 3)));
+      }
       if (_biz != null && _biz !== 10000) {
         lastErr = new Error((js && (js.message || js.innerMsg || js.error)) || ("SportyBet rejected the request (bizCode " + js.bizCode + ")"));
         lastErr.bbRateLimited = !!_rateLimited;
-        if (!_rateLimited) break;
-      } else if (res.ok && js && js.bizCode === 10000 && (!needData || js.data)) return js;
+        break;
+      } else if (res.ok && js && js.bizCode === 10000 && (!needData || js.data)) {
+        __bbSpRateStore.__bbSpRateGate.hits = 0;
+        return js;
+      }
       if (_biz == null) lastErr = new Error((js && (js.error || js.message)) || ("HTTP " + res.status));
       if (_biz == null && res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) break;
     } catch (e) { lastErr = e; }
@@ -36169,7 +36208,7 @@ async function bbSportyGetList(base, maxPages, force) {
     break;
   }
   var _mine = (async function () {
-    var all = [], total = 0, page, got = 0, complete = false;
+    var all = [], total = 0, page, got = 0, complete = false, _prevUnique = 0;
     var _pre = {};
     _pre[1] = await bbSportyJson(base + "/sporty/list?page=1", { needData: false, tries: 3 });
     try {
@@ -36193,6 +36232,8 @@ async function bbSportyGetList(base, maxPages, force) {
       if (Number.isFinite(reportedTotal) && reportedTotal > 0) total = reportedTotal;
       var uniqueCount = new Set(all.map(function (e) { return e && e.eventId != null ? String(e.eventId).trim() : ""; }).filter(Boolean)).size;
       if (!ev.length) { complete = true; break; }
+      if (uniqueCount === _prevUnique) { complete = true; break; }
+      _prevUnique = uniqueCount;
       if (total > 0 && uniqueCount >= total) { complete = true; break; }
     }
     var _seenIds = new Set(), _dedupedEvents = [];
@@ -44487,7 +44528,7 @@ async function bbVerifyFixtureList(league, sel, myToken) {
       lst = await bbSportyGetList(base, BB_SP_LOOKUP_PAGES, false);
     } catch (eList1) {
       _listErr = eList1;
-      if (eList1 && eList1.bbRateLimited) {
+      if (eList1 && eList1.bbRateLimited && !(typeof bbSpRateGated === "function" && bbSpRateGated())) {
         try { console.info("[FixtureGate]", league, "SportyBet rate-limited; retrying once in 12s"); } catch (_c1) {}
         await new Promise(function (r) { setTimeout(r, 12000); });
         if (myToken !== _fixtureLoadToken) return;
@@ -44668,7 +44709,7 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
       detailChecks.push(await verifyOneDetail(candidates[_dcI]));
     }
     var _rateLimitOnly = detailChecks.some(function (x) { return !x.ok; }) && detailChecks.every(function (x) { return x.ok || /rate.?limit/i.test(x.reason); });
-    if (_rateLimitOnly) {
+    if (_rateLimitOnly && !(typeof bbSpRateGated === "function" && bbSpRateGated())) {
       try { console.info("[EuroFixtures]", label, "event details rate-limited; retrying failed checks once in 12s"); } catch (_c0) {}
       await new Promise(function (r) { setTimeout(r, 12000); });
       var _didRetry = false;
@@ -44690,11 +44731,66 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
       _partialIssues.push((_allRateLimited ? "SportyBet rate-limited the " + label + " event-detail checks (transient \u2014 tap Today/Tomorrow to retry). " : "SportyBet event-detail verification failed for " + failedDetails.length + " of " + candidates.length + " " + label + " fixture(s); the verified fixtures below were loaded. ") + failedDetails.slice(0, 4).map(function (x) { return x.eventId + ": " + x.reason; }).join(" | "));
     }
     if (!_verifiedChecks.length) {
-      const reason = (_partialIssues.length ? _partialIssues[0] : "SportyBet event-detail verification failed for all " + candidates.length + " " + label + " fixture(s). No partial slate was loaded. ");
-      sel.innerHTML = '<option value="">SportyBet event verification incomplete — review issue</option>';
-      setFetchAuditIssues([reason]); setStatusHTML('<span style="color:#b42318;font-weight:700">⚠ ' + escapeHtml(reason) + '</span>', "err");
-      try { engineDebug("SportyBet Euro event-detail verification failed", { league: league, failed: failedDetails, candidates: candidates.length }); } catch (_d) {}
-      return { ok: false, incomplete: true, count: 0, reason: reason };
+      const _allRl = failedDetails.length > 0 && failedDetails.every(function (x) { return /rate.?limit/i.test(x.reason); });
+      if (!_allRl) {
+        const reason = (_partialIssues.length ? _partialIssues[0] : "SportyBet event-detail verification failed for all " + candidates.length + " " + label + " fixture(s). No partial slate was loaded. ");
+        sel.innerHTML = '<option value="">SportyBet event verification incomplete — review issue</option>';
+        setFetchAuditIssues([reason]); setStatusHTML('<span style="color:#b42318;font-weight:700">⚠ ' + escapeHtml(reason) + '</span>', "err");
+        try { engineDebug("SportyBet Euro event-detail verification failed", { league: league, failed: failedDetails, candidates: candidates.length }); } catch (_d) {}
+        return { ok: false, incomplete: true, count: 0, reason: reason };
+      }
+      const _uvReason = "SportyBet rate-limited every " + label + " event-detail check — fixtures loaded unverified from the list; tap Today/Tomorrow to re-verify.";
+      const _seenU = new Set(), _rowsU = [];
+      candidates.forEach(function (evU) {
+        const _evIdU = String(evU.eventId || "").trim();
+        if (!_evIdU || _seenU.has(_evIdU)) return;
+        const _startU = sportBetMs(evU.estimateStartTime);
+        const _homeU = String(evU.homeTeamName || "").trim(), _awayU = String(evU.awayTeamName || "").trim();
+        if (!Number.isFinite(_startU) || _startU <= Date.now() || !_homeU || !_awayU) return;
+        _seenU.add(_evIdU);
+        const _isoU = new Date(_startU).toISOString();
+        const _optU = document.createElement("option");
+        _optU.value = _evIdU;
+        _optU.textContent = formatFixtureTime(_isoU) + " — " + _homeU + " vs " + _awayU;
+        _optU.dataset.home = _homeU; _optU.dataset.away = _awayU;
+        _optU.dataset.sportyDetailHome = _homeU; _optU.dataset.sportyDetailAway = _awayU;
+        _optU.dataset.sportyListHome = _homeU; _optU.dataset.sportyListAway = _awayU;
+        _optU.dataset.eventDate = _isoU; _optU.dataset.eventTimestamp = String(_startU);
+        _optU.dataset.source = "sportybet"; _optU.dataset.sourceProvider = "sportybet";
+        _optU.dataset.sourceEventId = ""; _optU.dataset.sourceHome = ""; _optU.dataset.sourceAway = "";
+        _optU.dataset.homeId = ""; _optU.dataset.awayId = "";
+        _optU.dataset.sportyEventId = _evIdU; _optU.dataset.sportyHome = _homeU; _optU.dataset.sportyAway = _awayU;
+        _optU.dataset.sportyTournamentId = String(evU.__tid || "");
+        _optU.dataset.sportyTournamentName = String(evU.__tn || ""); _optU.dataset.sportyCategory = String(evU.__tcat || "");
+        _optU.dataset.sportyVerified = "0"; _optU.dataset.verificationNote = "sporty-rate-limited";
+        _optU.dataset.incrowdFeedCompetitionCode = wantedCode;
+        _optU.dataset.feedProvider = "incrowd-euro:" + wantedCode;
+        _optU.dataset.feedCompetitionCode = wantedCode;
+        _optU.dataset.feedSeasonCode = typeof getEuroleagueSeasonCodes === "function" ? String((getEuroleagueSeasonCodes(league) || {}).primary || "") : "";
+        _optU.dataset.kindText = [evU.__tn, evU.__tcat, evU.__tsport].filter(Boolean).join(" | ");
+        const _srcU = sourceOpts.find(function (o) {
+          const _srcStart = Date.parse(o.dataset.eventDate || "");
+          return Number.isFinite(_srcStart) && Math.abs(_srcStart - _startU) <= BB_FIXTURE_MAX_KO_DIFF_MS &&
+            (bbStrictTeamNameMatch(_homeU, o.dataset.home || "") || bbEuroAliasMatch(_homeU, o.dataset.home || "")) &&
+            (bbStrictTeamNameMatch(_awayU, o.dataset.away || "") || bbEuroAliasMatch(_awayU, o.dataset.away || ""));
+        });
+        if (_srcU) {
+          _optU.dataset.sourceEventId = String(_srcU.value || "");
+          _optU.dataset.sourceHome = String(_srcU.dataset.home || ""); _optU.dataset.sourceAway = String(_srcU.dataset.away || "");
+          _optU.dataset.homeId = String(_srcU.dataset.homeId || ""); _optU.dataset.awayId = String(_srcU.dataset.awayId || "");
+        }
+        _rowsU.push(_optU);
+      });
+      if (myToken !== _fixtureLoadToken) return { ok: false, stale: true, count: 0 };
+      sel.innerHTML = "";
+      const _phU = document.createElement("option"); _phU.value = "";
+      _phU.textContent = _rowsU.length ? "— Select match —" : "No upcoming " + label + " fixtures";
+      sel.appendChild(_phU); _rowsU.forEach(function (o) { sel.appendChild(o); }); sel.value = "";
+      window.__bbFixtureGate = { league: league, at: Date.now(), total: candidates.length, kept: _rowsU.length, skipped: candidates.length - _rowsU.length, source: "sportybet-list-only-rate-limited", complete: false };
+      setFetchAuditIssues([_uvReason]);
+      setStatusText(_rowsU.length ? _rowsU.length + " " + label + " fixtures loaded UNVERIFIED (SportyBet rate-limited the event checks) — tap Today/Tomorrow to re-verify." : "No upcoming " + label + " fixtures for this date.", _rowsU.length ? "ok" : "err");
+      try { engineDebug("Euro fixture slate built from SportyBet list only (rate-limited)", { league: league, candidates: candidates.length, kept: _rowsU.length }); } catch (_d2) {}
+      return { ok: _rowsU.length > 0, incomplete: true, count: _rowsU.length, reason: _rowsU.length ? _uvReason : "no fixtures after rate-limit" };
     }
     const verifiedCandidates = _verifiedChecks.map(function (x) {
       const ev = x.event;
