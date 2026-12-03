@@ -4568,10 +4568,12 @@ function bbLinesComplete() {
   return !!(bbLinesLoaded() && bbMissingCoreLines(sl.filled).length === 0);
 }
 async function bbEnsureMarketLines(gen, maxTries, autoParlayProof) {
-  if (bbEnsureMarketLines._inflight) return bbEnsureMarketLines._inflight;
-  bbEnsureMarketLines._inflight = _bbEnsureMarketLinesRun(gen, maxTries, autoParlayProof);
-  try { return await bbEnsureMarketLines._inflight; }
-  finally { if (bbEnsureMarketLines._inflight) bbEnsureMarketLines._inflight = null; }
+  if (bbEnsureMarketLines._inflight && (bbEnsureMarketLines._inflightGen == null || gen == null || Number(bbEnsureMarketLines._inflightGen) === Number(gen))) return bbEnsureMarketLines._inflight;
+  var _run = _bbEnsureMarketLinesRun(gen, maxTries, autoParlayProof);
+  bbEnsureMarketLines._inflight = _run;
+  bbEnsureMarketLines._inflightGen = gen;
+  try { return await _run; }
+  finally { if (bbEnsureMarketLines._inflight === _run) { bbEnsureMarketLines._inflight = null; bbEnsureMarketLines._inflightGen = null; } }
 }
 async function _bbEnsureMarketLinesRun(gen, maxTries, autoParlayProof) {
   maxTries = maxTries || 3;
@@ -22432,7 +22434,8 @@ function getDebugSeverity(line) {
     text.includes("no matches shown") ||
     text.includes("not listed on sportybet") ||
     text.includes("slate incomplete") ||
-    text.includes("fixtures for this date")
+    text.includes("fixtures for this date") ||
+    (text.includes("fetchleaguestandings failed") && text.includes("404"))
   ) {
     return "ok";
   }
@@ -44859,6 +44862,7 @@ async function bbVerifyFixtureList(league, sel, myToken) {
         });
         try { if (!_rl) bbCaptureEngineErrorNote("fixtures", "SportyBet unreachable during fixture verification — " + candidates.length + " unverified fixture(s) hidden (strict SportyBet-only mode). Tap Today/Tomorrow to re-verify.", "", false); } catch (_nfE) {}
         finish(_rl ? "SportyBet rate-limited — 0 verified matches shown. Tap Today/Tomorrow to re-verify" : "SportyBet unreachable — 0 verified matches shown. Tap Today/Tomorrow to re-verify");
+        if (_rl) bbScheduleGateFixtureRetry(myToken, "verify rate-limited");
       }
       return;
     }
@@ -44895,6 +44899,7 @@ async function bbVerifyFixtureList(league, sel, myToken) {
     try { if (skipped.length) bbCaptureEngineErrorNote("fixtures", "Fixture gate dropped " + skipped.length + " fixture(s) not verified on SportyBet (strict SportyBet-only mode): " + skipped.slice(0, 8).map(function (k) { return k.match + " (" + k.reason + ")"; }).join("; ") + (skipped.length > 8 ? "; +" + (skipped.length - 8) + " more" : ""), "", false); } catch (_dropE) {}
     var note = _verifiedCount ? "— Select match —" : (kept.length ? "— Select match — (unverified on SportyBet; market lines may be unavailable)" : (_listIncomplete && skipped.some(function (k) { return k.listIncomplete; }) ? "SportyBet list incomplete. Tap Today/Tomorrow to retry" : (skipped.length ? "No matches shown — " + skipped.length + " fixture(s) not listed on SportyBet. Tap Today/Tomorrow to retry" : "No upcoming matches")));
     finish(note);
+    if (!_verifiedCount && _listIncomplete) bbScheduleGateFixtureRetry(myToken, "list incomplete after verify");
     try { if (window.__bbFixtureGate) window.__bbFixtureGate.listComplete = !_listIncomplete; } catch (_lc) {}
   } catch (eGate) {
     if (myToken !== _fixtureLoadToken) return;
@@ -45177,6 +45182,28 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
     return { ok: false, error: reason, count: 0 };
   }
 }
+function bbScheduleGateFixtureRetry(myToken, why) {
+  try {
+    var _gate = (typeof __bbSpRateStore !== "undefined" && __bbSpRateStore.__bbSpRateGate) || null;
+    var _until = Number((_gate && _gate.until) || 0);
+    var _now = Date.now();
+    var _delay = Math.max(2500, (_until - _now) + 1500);
+    if (_delay > 150000) return;
+    if (Number(window.__bbGateRetryGen || 0) === Number(window.__bbMatchGen || 0) && _now - Number(window.__bbGateRetryAt || 0) < 120000) return;
+    window.__bbGateRetryGen = Number(window.__bbMatchGen || 0);
+    window.__bbGateRetryAt = _now;
+    var _tBtn = document.getElementById("fixturesTodayBtn"), _mBtn = document.getElementById("fixturesTomorrowBtn");
+    var _off = (_mBtn && _mBtn.classList.contains("active")) ? 1 : 0;
+    setTimeout(function () {
+      try {
+        if (myToken !== _fixtureLoadToken) return;
+        if (typeof bbSpRateGated === "function" && bbSpRateGated()) return;
+        try { engineDebug("Auto-retrying fixture list after SportyBet rate gate expiry", { why: String(why || "").slice(0, 120) }); } catch (_dE) {}
+        loadFixtures(_off);
+      } catch (_rE) {}
+    }, _delay);
+  } catch (_sE) {}
+}
 async function loadFixtures(offsetOrDate = 0) {
   const myToken = ++_fixtureLoadToken;
   const league = document.getElementById("leagueSelect")?.value || "";
@@ -45208,6 +45235,7 @@ async function loadFixtures(offsetOrDate = 0) {
       try { engineDebug("Euro Sporty slate incomplete; strict SportyBet-only mode keeps verified SportyBet rows only (no Incrowd supplement)", { league: league, result: _sp, keptRows: _sportyOptions.length }); } catch (_eFall) {}
       try { if (!/rate limit|request skipped|no upcoming|not listed/i.test(_whySp)) bbCaptureEngineErrorNote("fixtures", "Euro slate incomplete \u2014 strict SportyBet-only mode shows " + _sportyOptions.length + " SportyBet fixture(s) only; Incrowd supplement is disabled. Reason: " + _whySp, "", false); } catch (_efN) {}
       try { setFetchAuditIssues(["Strict SportyBet-only fixture mode: " + _whySp + " Only fixtures verified on SportyBet are listed; Incrowd-only fixtures are no longer merged."]); } catch (_efA) {}
+      if (/rate limit/i.test(_whySp)) bbScheduleGateFixtureRetry(myToken, "euro list rate-limited");
     }
   }   else if (typeof isKblAutoFetchLeague === "function" && isKblAutoFetchLeague(league)) {
     await loadFixturesKbl(league, offset, myToken, absoluteDateKey);
