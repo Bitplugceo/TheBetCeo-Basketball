@@ -4179,10 +4179,30 @@ function bbCaptureEngineErrorNote(source, msg, detail, alert, noAlert) {
   try {
     var _store = (typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : {}));
     var _notes = _store.__bbEngineErrorNotes = _store.__bbEngineErrorNotes || [];
-    var _sig = String(source || "") + "|" + String(msg || "");
+    var _sig = String(source || "") + "|" + String(msg || "") + "|" + (detail == null ? "" : String(detail));
+    for (var _di = 0; _di < _notes.length && _di < 30; _di++) {
+      if (_notes[_di] && _notes[_di].__sig === _sig) {
+        var _hit = _notes[_di];
+        _hit.count = (Number(_hit.count || 0) + 1);
+        _hit.at = new Date().toISOString();
+        _hit.__atMs = Date.now();
+        if (_di > 0) { _notes.splice(_di, 1); _notes.unshift(_hit); }
+        try {
+          _store.__bbErrNotesSaveTimer = _store.__bbErrNotesSaveTimer || 0;
+          if (Date.now() - _store.__bbErrNotesSaveTimer > 2000) {
+            _store.__bbErrNotesSaveTimer = Date.now();
+            try { localStorage.setItem("BB_ERR_NOTES_V1", JSON.stringify(_notes.slice(0, 80))); } catch (_lsD) {}
+          }
+        } catch (_lsD2) {}
+        try { if (typeof AFDB !== "undefined" && typeof AFDB.log === "function") AFDB.log((alert || String(source || "") === "engine-error" || String(source || "") === "console") ? "ERROR" : "WARN", String(source || "engine").toUpperCase().slice(0, 8), "(repeat x" + _hit.count + ") " + String(msg || "").slice(0, 280), null); } catch (_afD) {}
+        var _ovD = document.getElementById("engineErrorOverlay");
+        if (_ovD && _ovD.style.display !== "none" && typeof renderEngineErrorPage === "function") { try { renderEngineErrorPage(); } catch (_rerD) {} }
+        return;
+      }
+    }
     var _prev = _notes[0];
     if (_prev && _prev.__sig === _sig && Date.now() - Number(_prev.__atMs || 0) < 2000) return;
-    _notes.unshift({ at: new Date().toISOString(), sess: String(_store.__bbSessId || ""), source: String(source || ""), msg: String(msg || ""), detail: detail == null ? "" : String(detail), __sig: _sig, __atMs: Date.now() });
+    _notes.unshift({ at: new Date().toISOString(), sess: String(_store.__bbSessId || ""), source: String(source || ""), msg: String(msg || ""), detail: detail == null ? "" : String(detail), count: 1, __sig: _sig, __atMs: Date.now() });
     if (_notes.length > 150) _notes.length = 150;
     try {
       _store.__bbErrNotesSaveTimer = _store.__bbErrNotesSaveTimer || 0;
@@ -21654,7 +21674,7 @@ function renderEngineErrorPage() {
     '<div style="color:#ff5c61;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px">SUMMARY</div>' +
     '<pre style="margin:0;color:#ff767b;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Consolas,monospace">' + _escapeEngineErrorHtml(lastLine) + '</pre>' +
     listHtml("FETCH AUDIT", audit) + listHtml("INPUT VALIDATION", input) +
-    listHtml("LINES & STATUS ERRORS", (typeof window !== "undefined" && Array.isArray(window.__bbEngineErrorNotes) ? window.__bbEngineErrorNotes.map(function (n) { return "[" + n.at + "]" + (n.sess ? " [s" + n.sess + "]" : "") + (n.restored ? " [prev load]" : "") + " [" + n.source + "] " + n.msg + (n.detail ? " | " + n.detail : ""); }) : [])) +
+    listHtml("LINES & STATUS ERRORS", (typeof window !== "undefined" && Array.isArray(window.__bbEngineErrorNotes) ? window.__bbEngineErrorNotes.map(function (n) { return "[" + n.at + "]" + (n.sess ? " [s" + n.sess + "]" : "") + (n.restored ? " [prev load]" : "") + (Number(n.count || 1) > 1 ? " [x" + n.count + "]" : "") + " [" + n.source + "] " + n.msg + (n.detail ? " | " + n.detail : ""); }) : [])) +
     listHtml("NETWORK FAILURES", (typeof window !== "undefined" && Array.isArray(window.__bbNetFails) ? window.__bbNetFails.slice(0, 40).map(function (f) { return "[" + f.at + "] HTTP " + f.status + " (" + f.ms + "ms) " + f.url + (f.reason ? " — " + f.reason : ""); }) : [])) +
     (function () { try { var _lg = (Array.isArray(g_engineDebugLog) ? g_engineDebugLog.slice(0, 120) : []); return _lg.length ? listHtml("RECENT ENGINE LOG (LAST 120)", _lg) : ""; } catch (_lgE) { return ""; } })() + scanHtml +
     '<div style="margin-top:12px;font-size:11px;color:#888;line-height:1.45">Full technical log is on the Debug page.</div></div>';
@@ -21694,7 +21714,7 @@ window.bbCopyEngineErrorReport = function (btnEl) {
   var _errCount = 0, _warnCount = 0;
   _notes.forEach(function (n) { if (n.source === "engine-error" || n.source === "console") _errCount++; else if (n.source === "engine-warn") _warnCount++; });
   _push("(captured " + _notes.length + " note(s): " + _errCount + " error-level, " + _warnCount + " warn-level)");
-  (_notes.length ? _notes : [{ at: "", source: "-", msg: "(none)" }]).forEach(function (n) { _push("- [" + n.at + "]" + (n.sess ? " [s" + n.sess + "]" : "") + (n.restored ? " [prev load]" : "") + " [" + n.source + "] " + n.msg + (n.detail ? " | " + n.detail : "")); });
+  (_notes.length ? _notes : [{ at: "", source: "-", msg: "(none)" }]).forEach(function (n) { _push("- [" + n.at + "]" + (n.sess ? " [s" + n.sess + "]" : "") + (n.restored ? " [prev load]" : "") + (Number(n.count || 1) > 1 ? " [x" + n.count + "]" : "") + " [" + n.source + "] " + n.msg + (n.detail ? " | " + n.detail : "")); });
   _push(""); _push("== NETWORK FAILURES ==");
   var _netFails = (typeof window !== "undefined" && Array.isArray(window.__bbNetFails)) ? window.__bbNetFails : [];
   (_netFails.length ? _netFails.slice(0, 60) : [{ at: "-", status: "-", url: "(none)", ms: "", reason: "" }]).forEach(function (f) { _push("- [" + f.at + "] HTTP " + f.status + " (" + f.ms + "ms) " + f.url + (f.reason ? " — " + f.reason : "")); });
@@ -21732,6 +21752,9 @@ window.bbClearEngineErrorPage = function (btnEl) {
   try { window.__bbEngineErrorNotes = []; } catch (_e1) {}
   try { window.__bbNetFails = []; } catch (_e2) {}
   try { if (Array.isArray(g_engineDebugLog)) g_engineDebugLog.length = 0; } catch (_e3) {}
+  try { if (Array.isArray(g_fetchAuditIssues)) g_fetchAuditIssues.length = 0; } catch (_e10) {}
+  try { if (Array.isArray(g_fetchInputErrors)) g_fetchInputErrors.length = 0; } catch (_e11) {}
+  try { window.__bbErrNotesSaveTimer = 0; } catch (_e12) {}
   try { window.__bbSportyLast = null; } catch (_e4) {}
   try { window.__bbEuroFixtureScan = null; } catch (_e5) {}
   try { localStorage.removeItem("BB_ERR_NOTES_V1"); } catch (_e6) {}
@@ -45139,18 +45162,6 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
     return { ok: false, error: reason, count: 0 };
   }
 }
-if (typeof window !== "undefined") {
-  window.bbEuroFixtureScanDownload = function () {
-    const report = window.__bbEuroFixtureScan || { version: "BB-SPORTY-EURO-SCAN-1", error: "No EuroLeague/EuroCup SportyBet scan is available in this session." };
-    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url; link.download = "sportybet-euro-fixture-scan-" + Date.now() + ".json";
-    document.body.appendChild(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-    return report;
-  };
-}
 async function loadFixtures(offsetOrDate = 0) {
   const myToken = ++_fixtureLoadToken;
   const league = document.getElementById("leagueSelect")?.value || "";
@@ -48064,9 +48075,9 @@ function getEmpiricalH1VolatilityScale(league, competitionId, seasonId) {
       if (!p || !p.eventId || p.isShadow || !["win", "loss", "push"].includes(String(p.resultStatus || p.engineResultStatus || "").toLowerCase())) return false;
       const pickLeague = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(p.league) : String(p.league || "").toLowerCase();
       if (_useCut) { const sMs = bbSignalSettlementMs(p); if (!Number.isFinite(sMs) || sMs >= _cut) return false; }
-      const fixture = pick.fixtureMeta || pick.fixture || pick.matchMeta || pick.eventMeta || {};
-      const comp = String(pick.competitionId || fixture.competitionId || fixture.competitionID || fixture.tournamentId || "").trim();
-      const season = String(pick.seasonId || fixture.seasonId || fixture.seasonID || fixture.season?.id || "").trim();
+      const fixture = p.fixtureMeta || p.fixture || p.matchMeta || p.eventMeta || {};
+      const comp = String(p.competitionId || fixture.competitionId || fixture.competitionID || fixture.tournamentId || "").trim();
+      const season = String(p.seasonId || fixture.seasonId || fixture.seasonID || fixture.season?.id || "").trim();
       return pickLeague === lk && comp === _comp && season === _season;
     });
     const byEvent = new Map();
@@ -54909,7 +54920,10 @@ body.dark-mode #apAllTbl td.apSt-pending,html.dark-mode #apAllTbl td.apSt-pendin
   }
   async function discover(league, dk) {
     var off = keyToOffset(dk); if (!isFinite(off) || off < 0) return 0;
-    await ensureFixtures(league, off, true);
+    var _dLs = $("leagueSelect"), _dFs = $("fixtureSelect");
+    var _dBtn = off === 0 ? $("fixturesTodayBtn") : off === 1 ? $("fixturesTomorrowBtn") : null;
+    var _reusable = !!(_dLs && _dFs && _dBtn && _dBtn.classList.contains("active") && _dLs.value === league && readFixtureOptions().length > 0);
+    if (!_reusable) await ensureFixtures(league, off, true);
     var found = readFixtureOptions(), fresh = 0;
     found.forEach(function (f) {
       var key = league + "|" + f.value;
