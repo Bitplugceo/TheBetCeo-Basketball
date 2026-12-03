@@ -4192,6 +4192,18 @@ function bbCaptureEngineErrorNote(source, msg, detail, alert, noAlert) {
       }
     } catch (_lsE2) {}
     if (!noAlert && typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[" + String(source || "") + "] " + String(msg || ""));
+    try {
+      var _src2 = String(source || "");
+      if (_src2 !== "engine-error" && _src2 !== "engine-warn" && Array.isArray(g_engineDebugLog)) {
+        var _stamp2 = (typeof bbFmt12Time === "function") ? bbFmt12Time(new Date(), true) : "";
+        var _line2 = "[" + _stamp2 + "][" + _src2 + "] " + String(msg || "") + (detail ? " | " + String(detail) : "");
+        if (!g_engineDebugLog.some(function (l) { return l === _line2; })) g_engineDebugLog.unshift(_line2);
+        if (g_engineDebugLog.length > ENGINE_DEBUG_LIMIT) g_engineDebugLog.length = ENGINE_DEBUG_LIMIT;
+      }
+    } catch (_mirE) {}
+    try {
+      if (typeof AFDB !== "undefined" && typeof AFDB.log === "function") AFDB.log((alert || String(source || "") === "engine-error" || String(source || "") === "console") ? "ERROR" : "WARN", String(source || "engine").toUpperCase().slice(0, 8), String(msg || "").slice(0, 300), detail ? String(detail).slice(0, 200) : null);
+    } catch (_afE) {}
     var _ov = document.getElementById("engineErrorOverlay");
     if (_ov && _ov.style.display !== "none" && typeof renderEngineErrorPage === "function") { try { renderEngineErrorPage(); } catch (_rerE) {} }
   } catch (_capE) {}
@@ -21637,7 +21649,7 @@ function renderEngineErrorPage() {
   const scanHtml = scan ? ('<div style="margin-top:14px;padding:10px;border:1px solid #555;background:#1a1b20">' +
     '<div style="color:#ffd166;font-size:10px;font-weight:900;letter-spacing:.7px;margin-bottom:6px">SPORTYBET EURO FIXTURE SCAN</div>' +
     '<div style="font-size:12px;color:#f3f4f6;line-height:1.5">Date ' + _escapeEngineErrorHtml(scan.targetLocalDate || "—") + ' · raw events ' + Number(scan.rawEvents || 0) + ' · date matches ' + Number(scan.dateMatches || 0) + ' · competition matches ' + Number(scan.labelledCompetitionEvents || 0) + ' · independently checked ' + Number(scan.eventDetailsChecked || 0) + ' · passed ' + Number(scan.eventDetailsPassed || 0) + ' · loaded ' + Number(scan.loaded || 0) + (scan.complete ? ' · list complete' : ' · list incomplete') + '</div>' +
-    '<button type="button" onclick="if(window.bbEuroFixtureScanDownload)window.bbEuroFixtureScanDownload()" style="margin-top:8px;padding:7px 10px;border:1px solid #777;border-radius:5px;background:#30343d;color:#fff;font-weight:700">Download SportyBet fixture scan JSON</button></div>') : "";
+    '</div>') : "";
   body.innerHTML = '<div style="border:1px solid #6b171b;background:#120708;padding:14px">' +
     '<div style="color:#ff5c61;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px">SUMMARY</div>' +
     '<pre style="margin:0;color:#ff767b;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Consolas,monospace">' + _escapeEngineErrorHtml(lastLine) + '</pre>' +
@@ -21724,6 +21736,7 @@ window.bbClearEngineErrorPage = function (btnEl) {
   try { window.__bbEuroFixtureScan = null; } catch (_e5) {}
   try { localStorage.removeItem("BB_ERR_NOTES_V1"); } catch (_e6) {}
   try { localStorage.removeItem("BB_NET_FAILS_V1"); } catch (_e7) {}
+  try { if (typeof AFDB !== "undefined" && typeof AFDB.clear === "function") AFDB.clear(); } catch (_e9) {}
   try { var _ov = document.getElementById("engineErrorOverlay"); if (_ov && typeof renderEngineErrorPage === "function") renderEngineErrorPage(); } catch (_e8) {}
   if (btnEl) { var _t0 = btnEl.textContent; btnEl.textContent = "CLEARED \u2713"; setTimeout(function () { btnEl.textContent = _t0; }, 1600); }
 };
@@ -21920,7 +21933,7 @@ const AFDB = (function () {
       })
       .join("");
     const headerBtns =
-      '<button onclick="AFDB.copy(this)" style="background:#111;border:1px solid #333;color:#49d45f;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📋 Copy Log</button><button onclick="AFDB.clear()" style="background:#111;border:1px solid #333;color:#ff5c61;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">🗑️ Clear</button><button onclick="typeof triggerTrackerMilitaryRaid === \'function\' ? triggerTrackerMilitaryRaid() : AFDB.runTestFetch()" style="background:#2a0608;border:1px solid #d91f26;color:#fff;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;box-shadow:0 0 8px rgba(217,31,38,0.4);">🚨 MILITARY RAID</button><button onclick="window.openVisualReportFromDebug()" style="background:#111;border:1px solid #333;color:#d4af37;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📊 Tracker Report</button><button onclick="AFDB.close()" style="background:#111;border:1px solid #555;color:#ccc;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">✕ Close</button>';
+      '<button onclick="AFDB.copy(this)" style="background:#111;border:1px solid #333;color:#49d45f;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📋 Copy Log</button><button onclick="AFDB.clear()" style="background:#111;border:1px solid #333;color:#ff5c61;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">🗑️ Clear</button><button onclick="if(window.bbClearEngineErrorPage)bbClearEngineErrorPage(this)" style="background:#2a1214;border:1px solid #6b171b;color:#ff767b;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">🧹 CLEAR EVERYTHING</button><button onclick="typeof triggerTrackerMilitaryRaid === \'function\' ? triggerTrackerMilitaryRaid() : AFDB.runTestFetch()" style="background:#2a0608;border:1px solid #d91f26;color:#fff;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;box-shadow:0 0 8px rgba(217,31,38,0.4);">🚨 MILITARY RAID</button><button onclick="window.openVisualReportFromDebug()" style="background:#111;border:1px solid #333;color:#d4af37;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📊 Tracker Report</button><button onclick="AFDB.close()" style="background:#111;border:1px solid #555;color:#ccc;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">✕ Close</button>';
     const emptyMsg = _showOnlyErrors
       ? "No suspects arrested. The code is clean."
       : "No log entries yet. Run a fetch.";
