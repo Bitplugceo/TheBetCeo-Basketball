@@ -4227,26 +4227,7 @@ function bbCaptureEngineErrorNote(source, msg, detail, alert, noAlert) {
   if (typeof window === "undefined") return;
   try { window.__bbSessId = Math.random().toString(36).slice(2, 8); } catch (_siE) {}
   try { window.__bbBootMs = Date.now(); } catch (_bmE) {}
-  var _restCutMs = Date.now() - 24 * 60 * 60 * 1000;
-  try {
-    var _savedNotes = JSON.parse(localStorage.getItem("BB_ERR_NOTES_V1") || "[]");
-    if (Array.isArray(_savedNotes) && _savedNotes.length) {
-      _savedNotes = _savedNotes.filter(function (n) { var _t = Date.parse(n && n.at); return !(Number.isFinite(_t) && _t < _restCutMs); });
-      _savedNotes.forEach(function (n) { n.restored = true; });
-      if (_savedNotes.length > 50) _savedNotes.length = 50;
-      window.__bbEngineErrorNotes = _savedNotes.concat(window.__bbEngineErrorNotes || []);
-      if (window.__bbEngineErrorNotes.length > 150) window.__bbEngineErrorNotes.length = 150;
-    }
-  } catch (_rsE) {}
-  try {
-    var _savedNet = JSON.parse(localStorage.getItem("BB_NET_FAILS_V1") || "[]");
-    if (Array.isArray(_savedNet) && _savedNet.length) {
-      _savedNet = _savedNet.filter(function (f) { var _t = Date.parse(f && f.at); return !(Number.isFinite(_t) && _t < _restCutMs); });
-      _savedNet.forEach(function (f) { f.restored = true; });
-      if (_savedNet.length > 60) _savedNet.length = 60;
-      window.__bbNetFails = _savedNet.concat(window.__bbNetFails || []);
-    }
-  } catch (_rsnE) {}
+  /* nothing from a previous load is restored into the session: a fresh open must start with an empty error-note and network-failure list (BB_ERR_NOTES_V1 / BB_NET_FAILS_V1 stay on disk only for manual inspection) */
   if (!Array.isArray(window.__bbNetFails)) window.__bbNetFails = [];
   if (window.__bbNetFails.length > 300) window.__bbNetFails.length = 300;
 })();
@@ -19714,6 +19695,8 @@ function fixtureIdentityKey(home, away, eventDate) {
 }
 let activeDropTeam = null;
 let selectedTeamIds = { A: null, B: null };
+/* bbH2HTargetPair reads window.selectedTeamIds, but a top-level let binding is a global LEXICAL binding and never a window property, so the freshly resolved team codes were invisible to the h2h target-pair resolver and every euro h2h row was rejected ("H2H boxes not filled: only 0 qualified game(s)"); expose the live binding through a window getter so reassignments (match-state wipes) stay in sync */
+try { Object.defineProperty(window, "selectedTeamIds", { get: function () { return selectedTeamIds; }, configurable: true }); } catch (_eSelExp) {}
 let g_teamSearchControllers = { A: null, B: null };
 let g_lastFetchedTeams = { A: "", B: "" };
 const defaultFetchMeta = () => ({
@@ -22545,6 +22528,16 @@ function getDebugSeverity(line) {
     text.includes("direct allowlisted hosts") ||
     text.includes("worker fetch failed, trying direct") ||
     text.includes("trying direct espn")
+  ) {
+    return "ok";
+  }
+  var _core = text.replace(/forecast-error/g, "forecastvar");
+  if (
+    (text.includes("boxscore enrichment") && text.includes('"ok":true')) ||
+    (text.includes("advanced-stat coverage") && text.includes('"failed":0')) ||
+    (text.includes("unified full-market simulation") && !_core.includes("fail") && !_core.includes("error")) ||
+    (text.includes("ft projection source") && !_core.includes("fail") && !_core.includes("error")) ||
+    text.includes("win rate below")
   ) {
     return "ok";
   }
