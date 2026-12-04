@@ -40955,10 +40955,46 @@ function bbEuroSideName(side) {
   for (const node of nodes) for (const field of fields) if (node && node[field] != null && String(node[field]).trim()) return String(node[field]).trim();
   return "";
 }
+function _euroBoxscoreNameTokens(v) {
+  const stop = new Set(["KK", "BC", "BK", "JK", "FC", "CB", "SK", "BASKET", "BASKETBOL", "BASKETBALL", "ISTANBUL", "ATHENS", "AKTOR"]);
+  return String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase().split(/[^A-Z0-9]+/).filter(x => x && !stop.has(x));
+}
+function _euroBoxscoreSideClubIdentity(side) {
+  const players = side && Array.isArray(side.players) ? side.players : (side && Array.isArray(side.Players) ? side.Players : []);
+  for (const p of players) {
+    const club = p && (p.club || p.Club || (p.player && (p.player.club || p.player.Club)));
+    if (club && typeof club === "object") {
+      const code = String(club.code || club.Code || "").trim().toUpperCase();
+      const name = String(club.name || club.Name || "").trim();
+      if (code || name) return { code: code, name: name };
+    }
+  }
+  return null;
+}
+function _euroBoxscoreNameMatch(a, b) {
+  const aa = _euroBoxscoreNameTokens(a), bb = _euroBoxscoreNameTokens(b);
+  if (!aa.length || !bb.length) return false;
+  if (aa.length === bb.length && aa.every(x => bb.includes(x))) return true;
+  const pa = aa[0], pb = bb[0];
+  return pa.length >= 4 && pa === pb;
+}
 function bbEuroExtractGameStats(payload, game) {
   if (!payload || !game) return { ok:false, reason:"EuroLeague game boxscore payload or fixture missing." };
   let local = payload.local || payload.Local || payload.home || null;
   let road = payload.road || payload.Road || payload.away || null;
+  if ((!local || !road) && Array.isArray(payload.Stats) && payload.Stats.length >= 2) {
+    const sides = payload.Stats
+      .filter(el => el && typeof el === "object" && (el.Team || el.team || el.totr))
+      .map(el => {
+        const players = Array.isArray(el.PlayersStats) ? el.PlayersStats : [];
+        const code = String((players[0] && (players[0].TeamCode || players[0].Team)) || el.TeamCode || el.teamCode || "").trim().toUpperCase();
+        const totals = el.totr || el.Totr || el.TOTR || null;
+        return { name: String(el.Team || el.team || "").trim(), code: code, total: totals || {}, teamStats: totals || {} };
+      })
+      .filter(s => s.name || s.code);
+    if (sides.length >= 2) { local = sides[0]; road = sides[1]; }
+  }
   if ((!local || !road) && payload.Stats) {
     const stats = payload.Stats;
     const totals = stats.totr || stats.TeamTotals || stats.teamTotals || [];
@@ -40976,14 +41012,26 @@ function bbEuroExtractGameStats(payload, game) {
   const gameHome = game.home || game.local, gameAway = game.away || game.road;
   const expectedHome = typeof bbEuroGameSideCode === "function" ? bbEuroGameSideCode(gameHome) : String(gameHome?.code || "").toUpperCase();
   const expectedAway = typeof bbEuroGameSideCode === "function" ? bbEuroGameSideCode(gameAway) : String(gameAway?.code || "").toUpperCase();
+  if (local && typeof local === "object") { const li = _euroBoxscoreSideClubIdentity(local); if (li) { if (li.code) local.code = local.code || li.code; if (li.name) local.name = local.name || li.name; } }
+  if (road && typeof road === "object") { const ri = _euroBoxscoreSideClubIdentity(road); if (ri) { if (ri.code) road.code = road.code || ri.code; if (ri.name) road.name = road.name || ri.name; } }
   const localCode = bbEuroSideCode(local), roadCode = bbEuroSideCode(road);
   const localName = bbEuroSideName(local), roadName = bbEuroSideName(road);
-  const nameMatch = (a,b) => !!(a && b && (_euroNormName(a) === _euroNormName(b) || bbStrictTeamNameMatch(a,b) || (typeof bbEuroAliasMatch === "function" && bbEuroAliasMatch(a,b))));
+  const nameMatch = (a,b) => !!(a && b && (_euroNormName(a) === _euroNormName(b) || bbStrictTeamNameMatch(a,b) || (typeof bbEuroAliasMatch === "function" && bbEuroAliasMatch(a,b)) || (typeof _euroBoxscoreNameMatch === "function" && _euroBoxscoreNameMatch(a,b))));
   const homeName = bbEuroSideName(gameHome);
   const awayName = bbEuroSideName(gameAway);
-  const identityHome = localCode && expectedHome ? localCode === expectedHome : nameMatch(localName, homeName);
-  const identityAway = roadCode && expectedAway ? roadCode === expectedAway : nameMatch(roadName, awayName);
-  if (!identityHome || !identityAway || (localCode && roadCode && localCode === roadCode)) return { ok:false, reason:"EuroLeague boxscore home/away club identity did not match the source fixture." };
+  const identityHome = localCode && expectedHome ? (localCode === expectedHome || nameMatch(localName, homeName)) : nameMatch(localName, homeName);
+  const identityAway = roadCode && expectedAway ? (roadCode === expectedAway || nameMatch(roadName, awayName)) : nameMatch(roadName, awayName);
+  const identityFailed = !identityHome || !identityAway || (localCode && roadCode && localCode === roadCode);
+  if (identityFailed && !localCode && !roadCode && !localName && !roadName) {
+    try { if (typeof engineDebug === "function") engineDebug("EuroLeague boxscore sides carry no club identity; accepting positional order (local=home, road=away per api-live contract)", { fixture: { home: homeName, away: awayName, homeCode: expectedHome, awayCode: expectedAway } }); } catch (_posE) {}
+  } else if (identityFailed) {
+    try { if (typeof engineDebug === "function") engineDebug("EuroLeague boxscore home/away club identity did not match the source fixture", {
+      normalised: { localNorm: _euroNormName(localName), roadNorm: _euroNormName(roadName), homeNorm: _euroNormName(homeName), awayNorm: _euroNormName(awayName) },
+      tokens: { local: (typeof bbEuroNameTokens === "function" ? bbEuroNameTokens(localName) : []), road: (typeof bbEuroNameTokens === "function" ? bbEuroNameTokens(roadName) : []), home: (typeof bbEuroNameTokens === "function" ? bbEuroNameTokens(homeName) : []), away: (typeof bbEuroNameTokens === "function" ? bbEuroNameTokens(awayName) : []) },
+      codes: { local: localCode, road: roadCode, expectedHome: expectedHome, expectedAway: expectedAway },
+      names: { local: localName, road: roadName, home: homeName, away: awayName } }); } catch (_idE) {}
+    return { ok:false, reason:"EuroLeague boxscore home/away club identity did not match the source fixture." };
+  }
   const mapHome = bbEuroLeagueStatsMap(local), mapAway = bbEuroLeagueStatsMap(road);
   return { ok:true, home:mapHome, away:mapAway, homeCode:expectedHome, awayCode:expectedAway, payload };
 }
