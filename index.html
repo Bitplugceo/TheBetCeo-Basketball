@@ -4227,17 +4227,25 @@ function bbCaptureEngineErrorNote(source, msg, detail, alert, noAlert) {
   if (typeof window === "undefined") return;
   try { window.__bbSessId = Math.random().toString(36).slice(2, 8); } catch (_siE) {}
   try { window.__bbBootMs = Date.now(); } catch (_bmE) {}
+  var _restCutMs = Date.now() - 24 * 60 * 60 * 1000;
   try {
     var _savedNotes = JSON.parse(localStorage.getItem("BB_ERR_NOTES_V1") || "[]");
     if (Array.isArray(_savedNotes) && _savedNotes.length) {
+      _savedNotes = _savedNotes.filter(function (n) { var _t = Date.parse(n && n.at); return !(Number.isFinite(_t) && _t < _restCutMs); });
       _savedNotes.forEach(function (n) { n.restored = true; });
+      if (_savedNotes.length > 50) _savedNotes.length = 50;
       window.__bbEngineErrorNotes = _savedNotes.concat(window.__bbEngineErrorNotes || []);
       if (window.__bbEngineErrorNotes.length > 150) window.__bbEngineErrorNotes.length = 150;
     }
   } catch (_rsE) {}
   try {
     var _savedNet = JSON.parse(localStorage.getItem("BB_NET_FAILS_V1") || "[]");
-    if (Array.isArray(_savedNet) && _savedNet.length) window.__bbNetFails = _savedNet.concat(window.__bbNetFails || []);
+    if (Array.isArray(_savedNet) && _savedNet.length) {
+      _savedNet = _savedNet.filter(function (f) { var _t = Date.parse(f && f.at); return !(Number.isFinite(_t) && _t < _restCutMs); });
+      _savedNet.forEach(function (f) { f.restored = true; });
+      if (_savedNet.length > 60) _savedNet.length = 60;
+      window.__bbNetFails = _savedNet.concat(window.__bbNetFails || []);
+    }
   } catch (_rsnE) {}
   if (!Array.isArray(window.__bbNetFails)) window.__bbNetFails = [];
   if (window.__bbNetFails.length > 300) window.__bbNetFails.length = 300;
@@ -4252,7 +4260,7 @@ function bbCaptureNetFail(url, status, ms, reason) {
     var _sigN = _u + "|" + String(status) + "|" + String(reason);
     var _prevN = _fails[0];
     if (_prevN && _prevN.__sigN === _sigN && Date.now() - Number(_prevN.__atMs || 0) < 3000) return;
-    _fails.unshift({ at: new Date().toISOString(), sess: String(_store.__bbSessId || ""), url: _u.slice(0, 300), status: Number(status) || 0, ms: Number(ms) || 0, reason: String(reason || ""), __sigN: _sigN, __atMs: Date.now() });
+    _fails.unshift({ at: new Date().toISOString(), sess: String(_store.__bbSessId || ""), url: _u.slice(0, 300), status: Number(status) || 0, ms: Number(ms) || 0, reason: String(reason || "").slice(0, 200), __sigN: _sigN, __atMs: Date.now() });
     if (_fails.length > 300) _fails.length = 300;
     try {
       _store.__bbNetSaveTimer = Date.now();
@@ -21438,8 +21446,9 @@ function trackerDebug(message, extra = null) {
           detail = String(extra);
         }
       }
+      detail = bbDbgTrim(detail, 600);
     }
-    const line = detail ? `[${stamp}] ${message} | ${detail}` : `[${stamp}] ${message}`;
+    const line = bbDbgTrim(detail ? `[${stamp}] ${message} | ${detail}` : `[${stamp}] ${message}`, 900);
     g_trackerDebugLog.unshift(line);
     if (g_trackerDebugLog.length > TRACKER_DEBUG_LIMIT)
       g_trackerDebugLog = g_trackerDebugLog.slice(0, TRACKER_DEBUG_LIMIT);
@@ -21592,6 +21601,11 @@ const AppState = {
     set derived(v) {
       g_trackerDerivedState = v;
     }}};
+function bbDbgTrim(v, max) {
+  const s = v == null ? "" : String(v);
+  if (s.length <= max) return s;
+  return s.slice(0, max) + "\u2026[+" + (s.length - max) + " chars truncated]";
+}
 function engineDebug(message, extra = null) {
   try {
     const _quietProbe = String(message || "") + " " + (extra && extra.request ? extra.request : "") + " " + (extra && extra.error ? extra.error : "") + " " + (extra && extra.url ? extra.url : "");
@@ -21617,8 +21631,9 @@ function engineDebug(message, extra = null) {
           detail = String(extra);
         }
       }
+      detail = bbDbgTrim(detail, 600);
     }
-    const line = detail ? `[${stamp}] ${message} | ${detail}` : `[${stamp}] ${message}`;
+    const line = bbDbgTrim(detail ? `[${stamp}] ${message} | ${detail}` : `[${stamp}] ${message}`, 900);
     g_engineDebugLog.unshift(line);
     if (g_engineDebugLog.length > ENGINE_DEBUG_LIMIT)
       g_engineDebugLog = g_engineDebugLog.slice(0, ENGINE_DEBUG_LIMIT);
@@ -21721,8 +21736,15 @@ function renderEngineErrorPage() {
     '<div style="color:#ff5c61;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px">SUMMARY</div>' +
     '<pre style="margin:0;color:#ff767b;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Consolas,monospace">' + _escapeEngineErrorHtml(lastLine) + '</pre>' +
     listHtml("FETCH AUDIT", audit) + listHtml("INPUT VALIDATION", input) +
-    listHtml("LINES & STATUS ERRORS", (typeof window !== "undefined" && Array.isArray(window.__bbEngineErrorNotes) ? window.__bbEngineErrorNotes.map(function (n) { return "[" + n.at + "]" + (n.sess ? " [s" + n.sess + "]" : "") + (n.restored ? " [prev load]" : "") + (Number(n.count || 1) > 1 ? " [x" + n.count + "]" : "") + " [" + n.source + "] " + n.msg + (n.detail ? " | " + n.detail : ""); }) : [])) +
-    listHtml("NETWORK FAILURES", (typeof window !== "undefined" && Array.isArray(window.__bbNetFails) ? window.__bbNetFails.slice(0, 40).map(function (f) { return "[" + f.at + "] HTTP " + f.status + " (" + f.ms + "ms) " + f.url + (f.reason ? " — " + f.reason : ""); }) : [])) +
+    (function () {
+      var _allNotes = (typeof window !== "undefined" && Array.isArray(window.__bbEngineErrorNotes)) ? window.__bbEngineErrorNotes : [];
+      var _curNotes = _allNotes.filter(function (n) { return !n.restored; });
+      var _oldCount = _allNotes.length - _curNotes.length;
+      var _rows = _curNotes.slice(0, 60).map(function (n) { return "[" + n.at + "]" + (n.sess ? " [s" + n.sess + "]" : "") + (Number(n.count || 1) > 1 ? " [x" + n.count + "]" : "") + " [" + n.source + "] " + n.msg + (n.detail ? " | " + n.detail : ""); });
+      if (_oldCount > 0) _rows.push("(+" + _oldCount + " older note(s) from a previous load hidden — they were NOT produced by this session; Copy Full Report includes them)");
+      return listHtml("LINES & STATUS ERRORS" + (_curNotes.length ? " (" + _curNotes.length + " this session)" : " — none this session"), _rows);
+    })() +
+    listHtml("NETWORK FAILURES", (typeof window !== "undefined" && Array.isArray(window.__bbNetFails) ? window.__bbNetFails.filter(function (f) { return !f.restored; }).slice(0, 40).map(function (f) { return "[" + f.at + "] HTTP " + f.status + " (" + f.ms + "ms) " + f.url + (f.reason ? " — " + f.reason : ""); }) : [])) +
     (function () { try { var _lg = (Array.isArray(g_engineDebugLog) ? g_engineDebugLog.slice(0, 120) : []); return _lg.length ? listHtml("RECENT ENGINE LOG (LAST 120)", _lg) : ""; } catch (_lgE) { return ""; } })() + scanHtml +
     '<div style="margin-top:12px;font-size:11px;color:#888;line-height:1.45">Full technical log is on the Debug page.</div></div>';
 }
@@ -21761,10 +21783,10 @@ window.bbCopyEngineErrorReport = function (btnEl) {
   var _errCount = 0, _warnCount = 0;
   _notes.forEach(function (n) { if (n.source === "engine-error" || n.source === "console") _errCount++; else if (n.source === "engine-warn") _warnCount++; });
   _push("(captured " + _notes.length + " note(s): " + _errCount + " error-level, " + _warnCount + " warn-level)");
-  (_notes.length ? _notes : [{ at: "", source: "-", msg: "(none)" }]).forEach(function (n) { _push("- [" + n.at + "]" + (n.sess ? " [s" + n.sess + "]" : "") + (n.restored ? " [prev load]" : "") + (Number(n.count || 1) > 1 ? " [x" + n.count + "]" : "") + " [" + n.source + "] " + n.msg + (n.detail ? " | " + n.detail : "")); });
+  (_notes.length ? _notes : [{ at: "", source: "-", msg: "(none)" }]).forEach(function (n) { _push(bbDbgTrim("- [" + n.at + "]" + (n.sess ? " [s" + n.sess + "]" : "") + (n.restored ? " [prev load]" : "") + (Number(n.count || 1) > 1 ? " [x" + n.count + "]" : "") + " [" + n.source + "] " + n.msg + (n.detail ? " | " + n.detail : ""), 500)); });
   _push(""); _push("== NETWORK FAILURES ==");
   var _netFails = (typeof window !== "undefined" && Array.isArray(window.__bbNetFails)) ? window.__bbNetFails : [];
-  (_netFails.length ? _netFails.slice(0, 60) : [{ at: "-", status: "-", url: "(none)", ms: "", reason: "" }]).forEach(function (f) { _push("- [" + f.at + "] HTTP " + f.status + " (" + f.ms + "ms) " + f.url + (f.reason ? " — " + f.reason : "")); });
+  (_netFails.length ? _netFails.slice(0, 60) : [{ at: "-", status: "-", url: "(none)", ms: "", reason: "" }]).forEach(function (f) { _push(bbDbgTrim("- [" + f.at + "] HTTP " + f.status + " (" + f.ms + "ms) " + f.url + (f.reason ? " — " + f.reason : ""), 300)); });
   try {
     var _scan = window.__bbEuroFixtureScan;
     if (_scan) {
@@ -21775,7 +21797,7 @@ window.bbCopyEngineErrorReport = function (btnEl) {
   try {
     _push(""); _push("== RECENT ENGINE LOG (LAST 120) ==");
     var _logLines = Array.isArray(g_engineDebugLog) ? g_engineDebugLog.slice(0, 120) : [];
-    (_logLines.length ? _logLines : ["(empty)"]).forEach(function (x) { _push(String(x)); });
+    (_logLines.length ? _logLines : ["(empty)"]).forEach(function (x) { _push(bbDbgTrim(x, 900)); });
   } catch (_lgE) {}
   var _text = _lines.join("\n");
   var _done = function () { if (btnEl) { var _t0 = btnEl.textContent; btnEl.textContent = "COPIED \u2713"; setTimeout(function () { btnEl.textContent = _t0; }, 1600); } };
