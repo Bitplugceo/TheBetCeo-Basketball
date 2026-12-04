@@ -21705,7 +21705,7 @@ window.bbCopyEngineErrorReport = function (btnEl) {
   } catch (_spE) {}
   try {
     var _gate = window.__bbSpRateGate;
-    if (_gate) _push("SportyRateGate: " + JSON.stringify({ hits: Number(_gate.hits || 0), gatedForSecs: Math.max(0, Math.ceil((Number(_gate.until || 0) - Date.now()) / 1000)) }));
+    if (_gate) _push("SportyRateGate: " + JSON.stringify({ hits: Number(_gate.hits || 0), consecutive: Number(_gate.consecutive || 0), gatedForSecs: Math.max(0, Math.ceil((Number(_gate.until || 0) - Date.now()) / 1000)), scope: "background-only" }));
   } catch (_gE) {}
   var _ui = (typeof AppState !== "undefined" && AppState.ui) ? AppState.ui : {};
   _push(""); _push("== SUMMARY ==");
@@ -36413,13 +36413,15 @@ function bbFetchT(url, opts, ms) {
 }
 
 var __bbSpRateStore = (typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : {}));
-if (!__bbSpRateStore.__bbSpRateGate) __bbSpRateStore.__bbSpRateGate = { until: 0, hits: 0 };
+if (!__bbSpRateStore.__bbSpRateGate) __bbSpRateStore.__bbSpRateGate = { until: 0, hits: 0, consecutive: 0 };
 function bbSpRateGated() { return Date.now() < ((__bbSpRateStore.__bbSpRateGate || {}).until || 0); }
 async function bbSportyJson(url, opts) {
   opts = opts || {};
   var tries = Math.max(1, Number(opts.tries) || 3), lastErr = null, needData = opts.needData !== false;
-  if (bbSpRateGated() && opts.ignoreRateGate !== true) {
-    var _gatedErr = new Error("SportyBet rate limit active \u2014 request skipped for " + Math.ceil((__bbSpRateStore.__bbSpRateGate.until - Date.now()) / 1000) + "s");
+  var _userCall = opts.userInitiated === true || opts.ignoreRateGate === true;
+  var _bgCall = opts.background === true && !_userCall;
+  if (_bgCall && bbSpRateGated()) {
+    var _gatedErr = new Error("SportyBet rate limit active \u2014 background request skipped for " + Math.ceil((__bbSpRateStore.__bbSpRateGate.until - Date.now()) / 1000) + "s");
     _gatedErr.bbRateLimited = true; _gatedErr.bbRateGated = true;
     throw _gatedErr;
   }
@@ -36431,16 +36433,19 @@ async function bbSportyJson(url, opts) {
       var _biz = (res.ok && js && js.bizCode != null) ? Number(js.bizCode) : null;
       var _okRateLimited = !!js && js.ok === false && /rate.?limit/i.test(String(js.error || js.message || ""));
       var _rateLimited = _biz === 19411 || _okRateLimited || (!!js && /rate.?limit/i.test(String((js && (js.message || js.innerMsg)) || "")));
-      if (_rateLimited) {
-        __bbSpRateStore.__bbSpRateGate.hits = Number(__bbSpRateStore.__bbSpRateGate.hits || 0) + 1;
-        __bbSpRateStore.__bbSpRateGate.until = Date.now() + Math.min(120000, 15000 * Math.pow(2, Math.min(Number(__bbSpRateStore.__bbSpRateGate.hits || 1) - 1, 3)));
+      if (_rateLimited && _bgCall) {
+        __bbSpRateStore.__bbSpRateGate.consecutive = Number(__bbSpRateStore.__bbSpRateGate.consecutive || 0) + 1;
+        if (__bbSpRateStore.__bbSpRateGate.consecutive >= 3) {
+          __bbSpRateStore.__bbSpRateGate.hits = Number(__bbSpRateStore.__bbSpRateGate.hits || 0) + 1;
+          __bbSpRateStore.__bbSpRateGate.until = Date.now() + 3000;
+        }
       }
       if (_biz != null && _biz !== 10000) {
         lastErr = new Error((js && (js.message || js.innerMsg || js.error)) || ("SportyBet rejected the request (bizCode " + js.bizCode + ")"));
         lastErr.bbRateLimited = !!_rateLimited;
         break;
-      } else if (res.ok && js && js.bizCode === 10000 && (!needData || js.data)) {
-        __bbSpRateStore.__bbSpRateGate.hits = 0;
+      } else if (res.ok && js && (js.bizCode === 10000 || js.source === "snapshot" || js.stale === true) && (!needData || js.data)) {
+        __bbSpRateStore.__bbSpRateGate.consecutive = 0;
         return js;
       }
       if (_biz == null) { lastErr = new Error((js && (js.error || js.message)) || ("HTTP " + res.status)); if (_rateLimited || /rate.?limit/i.test(String(lastErr.message || "")) || res.status === 429) lastErr.bbRateLimited = true; }
@@ -38322,7 +38327,7 @@ async function bbSportyWarm(ids) {
         const hit = _bbSpEventCache[id];
         if (hit && Date.now() - hit.at < 60000) continue;
         try {
-          const js = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(id), { tries: 2, timeout: 8000 });
+          const js = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(id), { tries: 2, timeout: 8000, background: true });
           bbSpEventStore(id, { at: Date.now(), js: js });
         } catch (_e) {}
         await new Promise(function (r) { setTimeout(r, 300); });
