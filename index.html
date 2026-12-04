@@ -36822,8 +36822,8 @@ async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
       _proxyFetchCacheEvictIfNeeded();
       return directData;
     } catch (directErr) {
-      const _bigEuroFeed = /feeds\.incrowdsports\.com.*\/(games|clubs)/i.test(String(url)) || /live\.euroleague\.net\/api\/(Boxscore|Header)|api-live\.euroleague\.net\/.*\/stats/i.test(String(url));
-      const workerTimeoutMs = Math.min(_bigEuroFeed ? 25000 : 4000, Math.max(1, Number(timeoutMs) || 4000));
+      const _bigEuroFeed = /feeds\.incrowdsports\.com.*\/(games|clubs)/i.test(String(url)) || /live\.euroleague\.net\/api\/(Boxscore|Header)|api-live\.euroleague\.net\/.*\/stats/i.test(String(url)) || /(?:site\.web|site|sports\.core)\.api\.espn\.com/i.test(String(url));
+      const workerTimeoutMs = _bigEuroFeed ? 25000 : Math.min(4000, Math.max(1, Number(timeoutMs) || 4000));
       try {
         if (!window.__BB_WORKER_FALLBACK_NOTED__) {
           window.__BB_WORKER_FALLBACK_NOTED__ = true;
@@ -45156,7 +45156,7 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
       try { engineDebug("SportyBet Euro event-detail verification failed; fail-closed", { league: league, failed: failedDetails, candidates: candidates.length }); } catch (_d) {}
       return { ok: false, incomplete: true, count: 0, reason: reason };
     }
-    const buildListOnlyRow = function (ev, unavailable) {
+    function buildListOnlyRow(ev, unavailable) {
       const eventId = String(ev.eventId || "").trim();
       if (!eventId) return null;
       const home = String(ev.homeTeamName || "").trim(), away = String(ev.awayTeamName || "").trim();
@@ -45186,7 +45186,7 @@ async function bbLoadEuroFixturesFromSporty(league, targetLocalKey, myToken, sou
       option.dataset.feedSeasonCode = typeof getEuroleagueSeasonCodes === "function" ? String((getEuroleagueSeasonCodes(league) || {}).primary || "") : "";
       option.dataset.kindText = [ev.__tn, ev.__tcat, ev.__tsport].filter(Boolean).join(" | ");
       return option;
-    };
+    }
     const verifiedCandidates = _verifiedChecks.map(function (x) {
       const ev = x.event;
       ev.__verifiedDetail = x.detail;
