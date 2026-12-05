@@ -16,4 +16,4 @@ binding = "BB_ENGINE"
 service = "bb-engine"
 
 [triggers]
-crons = ["*/10 * * * *"]
+crons = ["*/10 * * * *", "5,15,25,35,45,55 * * * *"]
