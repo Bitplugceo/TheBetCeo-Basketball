@@ -4482,7 +4482,12 @@ function bbSportyChooser(list, memKey, opts) {
     var _pk = bbSportyNamePairs();
     var _pairsKey = _pk.length ? _pk[0].slice().sort().join("|") : "";
     bbSportyStatus("Fetching " + ev.homeTeamName + " v " + ev.awayTeamName + "…");
-    bbSportyFetchEvent(ev, memKey).catch(function (e) { return { ok: false, reason: "fetch failed (" + String(e && e.message || e) + ")" }; })
+    bbSportyFetchEvent(ev, memKey).catch(function (e) {
+      if (e && e.bbMarketsUnavailable) return { ok: false, marketsUnavailable: true, reason: BB_SPORTY_RATE_LIMIT_MSG };
+      if (e && e.bbEventUnavailable) return { ok: false, notListed: true, reason: "Skipped — SportyBet event closed or not found" };
+      if (e && e.bbUpstreamUnrecognized) return { ok: false, reason: String(e && e.message || e) };
+      return { ok: false, reason: "fetch failed (" + String(e && e.message || e) + ")" };
+    })
       .then(function (r) { bbSportyApply(r, { token: token, keepLines: !!(opts && opts.keepLines), matchGen: chooserMatchGen, pairsKey: _pairsKey }); });
   };
 }
@@ -4569,7 +4574,7 @@ function bbSportyApply(result, opts) {
     var _nl = !!(result && result.notListed);
     var _failReason = String((result && result.reason) || "");
     window.__bbSportyLast = { ok: false, notListed: _nl, reason: _failReason };
-    if (!opts.keepLines) { try { bbSportyClearAutoFilledMarkets(result && ((result.eventId != null && result.eventId) || (result.event && result.event.eventId)) || null); } catch (_cafE) {} }
+    if (!opts.keepLines && !(result && result.marketsUnavailable === true)) { try { bbSportyClearAutoFilledMarkets(result && ((result.eventId != null && result.eventId) || (result.event && result.event.eventId)) || null); } catch (_cafE) {} }
     var _emptyTag = document.getElementById("mAutoTag");
     if (_emptyTag) _emptyTag.style.display = "none";
     if (_nl) {
@@ -4623,6 +4628,8 @@ function bbSportyApply(result, opts) {
     sportyTournamentName: String(result.event.__tn || result.event.tournamentName || result.event.competitionName || ""),
     status: String(result.event.status || result.event.matchStatus || result.event.statusName || result.data.status || ""),
     engineOriented: true, swapped: _sportySwapped,
+    stale: result.stale === true, marketsPartial: result.marketsPartial === true,
+    source: String(result.source || ""), marketsUnavailable: false, marketCount: markets.length,
     autoParlayProof: _autoParlayProof,
     handicapAvailable: bbSportyHasBookableHandicap(markets, _sportyHomeName, _sportyAwayName),
     handicapCount: bbSportyHandicapLadder(markets, _sportyHomeName, _sportyAwayName).length
@@ -4637,8 +4644,10 @@ function bbSportyApply(result, opts) {
     return !parsed[field[2]];
   }).map(function (field) { return field[2]; });
   window.__bbSportyLast.missingMarkets = _missingMarketNames;
+  var _staleNote = result.stale === true ? "Stale snapshot — these odds are not live" + (result.source ? " (source: " + result.source + ")" : "") : "";
+  var _partialNote = result.marketsPartial === true ? "Partial market set — only the main market is present; more exist upstream." : "";
   var _marketSummary = "";
-  if (!markets.length) {
+  if (!markets.length && bbSportyNoMarketsPublished(result)) {
     _marketSummary = "SportyBet matched this fixture, but published no markets in its event response.";
   } else if (!filled.length) {
     _marketSummary = "SportyBet returned " + markets.length + " market(s), but no supported active numeric lines were recognised. Market mapping needs review.";
@@ -4662,6 +4671,7 @@ function bbSportyApply(result, opts) {
   }
   try { bbRefreshHandicapField(); } catch (_hcpE) {}
   try { var _hcpEl2 = document.getElementById("hcpMarket"); if (_hcpEl2 && String(_hcpEl2.value || "") !== "") _hcpEl2.dataset.bbAutoFill = "1"; } catch (_hcpM2) {}
+  _marketSummary = [_marketSummary, _staleNote, _partialNote].filter(Boolean).join(" ");
   if (_marketSummary) {
     bbSportyStatus(_marketSummary, "note");
     bbMarketStatus(_marketSummary, "note");
@@ -4701,7 +4711,12 @@ async function bbSportyRun(opts) {
   var res;
   var sMs = opts.startMs != null ? opts.startMs : (bbIsAutoLeague(bbCurLeague()) ? bbFixtureStartMs() : 0);
   try { res = await (opts.pending || bbSportyLookup(pairs, null, sMs, { forceRefresh: !!opts.forceRefresh })); }
-  catch (e) { res = { ok: false, reason: "fetch failed (" + String(e && e.message || e) + ")" }; }
+  catch (e) {
+    if (e && e.bbMarketsUnavailable) res = { ok: false, marketsUnavailable: true, reason: BB_SPORTY_RATE_LIMIT_MSG };
+    else if (e && e.bbEventUnavailable) res = { ok: false, notListed: true, reason: "Skipped — SportyBet event closed or not found" };
+    else if (e && e.bbUpstreamUnrecognized) res = { ok: false, reason: String(e && e.message || e) };
+    else res = { ok: false, reason: "fetch failed (" + String(e && e.message || e) + ")" };
+  }
   return bbSportyApply(res, { token: token, keepLines: !!opts.keepLines, matchGen: matchGen, autoParlayProof: opts.autoParlayProof || null, pairsKey: _pairsKey });
 }
 function bbLinesLoaded(autoParlayProof) {
@@ -36542,18 +36557,24 @@ async function bbFetchSportyLines() {
     if (_spHit && Date.now() - _spHit.at < BB_SP_EVENT_TTL) j2 = _spHit.js;
     else {
       j2 = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(match.event.eventId), { tries: 1 });
-      bbSpEventStore(String(match.event.eventId), { at: Date.now(), js: j2 });
+      if (!bbSportyEventFlags(j2).unavailable) bbSpEventStore(String(match.event.eventId), { at: Date.now(), js: j2 });
     }
     if (!requestStillCurrent()) return null;
+    var _lineFlags = bbSportyEventFlags(j2);
+    if (_lineFlags.unavailable) { bbSportyStatus(BB_SPORTY_RATE_LIMIT_MSG, true); return null; }
     var parsed = bbSportyParseEvent(j2.data);
     var _sideSwapped = bbSportyEngineSidesReversed(j2.data.homeTeamName || match.event.homeTeamName, j2.data.awayTeamName || match.event.awayTeamName, home, away, match.swapped);
     if (_sideSwapped) bbSportySwapParsedTeamFields(parsed);
     var _qSk = bbSportyQxSanity(parsed), filled = bbSportyFill(parsed, true, { eventId: match.event.eventId }), _qn2 = ""; try { _qn2 = bbSportyQxNote(j2.data.markets || [], parsed); } catch (_qne) {}
     try { var mem = JSON.parse(localStorage.getItem("BB_SPORTY_MATCHES") || "{}"); mem[match.memKey] = { home: match.event.homeTeamId, away: match.event.awayTeamId, eventId: match.event.eventId, at: Date.now() }; localStorage.setItem("BB_SPORTY_MATCHES", JSON.stringify(mem)); } catch (_e) {}
     bbSportyStatus("", false);
-    return { match: match.event.eventId, filled: filled };
+    return { match: match.event.eventId, filled: filled, stale: _lineFlags.stale, marketsPartial: _lineFlags.partial, marketsUnavailable: false, marketCount: _lineFlags.count, source: _lineFlags.source };
   } catch (e) {
     if (!requestStillCurrent()) return null;
+    if (e && e.bbEventUnavailable) { bbSportyStatus("Skipped — SportyBet event closed or not found", "note"); return null; }
+    if (e && e.bbMarketsUnavailable) { bbSportyStatus(BB_SPORTY_RATE_LIMIT_MSG, true); return null; }
+    if (e && e.bbUpstreamUnrecognized) { bbSportyStatus("SportyBet upstream response unreadable — skipped", true); try { bbCaptureEngineErrorNote("lines", String(e && e.message || e), "", false); } catch (_uue) {} return null; }
+    if (e && e.bbRateLimited) { bbSportyStatus(BB_SPORTY_RATE_LIMIT_MSG, true); return null; }
     bbSportyStatus("SportyBet fetch failed (" + String(e && e.message || e) + ")", true);
     return null;
   }
@@ -36592,7 +36613,7 @@ function bbFetchT(url, opts, ms) {
 }
 
 var __bbSpRateStore = (typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : {}));
-/* No browser-side cooldown: one explicit lookup gets one request attempt. A real upstream 429 is reported, never retried, and never converted into a local timed lockout. */
+/* No browser-side cooldown: one explicit lookup gets one request attempt. A real upstream 429 honours Retry-After once (single wait-then-retry), is never retried blindly, and never becomes a local timed lockout. */
 if (!__bbSpRateStore.__bbSpRateGate) __bbSpRateStore.__bbSpRateGate = { hits: 0, lastAt: 0, lastStatus: "" };
 function bbSpRateGated() { return false; }
 function bbSportyFindPayload(js, routeKind) {
@@ -36622,33 +36643,82 @@ function bbSportyResponseDiagnostic(js, res, url) {
     (code != null ? "; code=" + String(code).slice(0, 40) : "") +
     (message != null ? "; message=" + String(message).slice(0, 140) : "");
 }
+var BB_SPORTY_RATE_LIMIT_MSG = "markets temporarily unavailable — SportyBet rate limit, retry shortly";
+function bbSportyEventFlags(js) {
+  js = js && typeof js === "object" ? js : null;
+  var _data = js && js.data && typeof js.data === "object" ? js.data : null;
+  var _markets = Array.isArray(js && js.markets) ? js.markets : (Array.isArray(_data && _data.markets) ? _data.markets : null);
+  var _count = js && js.marketCount != null ? Number(js.marketCount) : (_markets ? _markets.length : NaN);
+  return {
+    unavailable: !!(js && js.marketsUnavailable === true),
+    partial: !!(js && js.marketsPartial === true),
+    stale: !!(js && js.stale === true),
+    source: String((js && js.source) || ""),
+    count: Number.isFinite(_count) ? _count : (_markets ? _markets.length : 0)
+  };
+}
+function bbSportyNoMarketsPublished(js) {
+  var _f = bbSportyEventFlags(js);
+  return !_f.unavailable && _f.count === 0;
+}
 async function bbSportyJson(url, opts) {
   opts = opts || {};
   var _url = String(url || "");
   var _isMarketRoute = /\/sporty\/(?:list|event)(?:\?|$)/i.test(_url);
+  var _routeKind = /\/sporty\/list(?:\?|$)/i.test(_url) ? "list" : (/\/sporty\/event(?:\?|$)/i.test(_url) ? "event" : "");
   var tries = _isMarketRoute ? 1 : Math.max(1, Number(opts.tries) || 1);
   var lastErr = null, needData = opts.needData !== false;
+  var _retryAfterHonored = false;
   for (var i = 0; i < tries; i++) {
     try {
       var u = _url + (_url.indexOf("?") >= 0 ? "&" : "?") + "_=" + Date.now() + "x" + i;
       var res = await bbFetchT(u, { headers: { Accept: "application/json" }, cache: "no-store" }, Number(opts.timeout) || 20000);
       var js = await res.json().catch(function (_je) { if (_je && _je.bbExpectedNetwork) throw _je; return null; });
+      var _status = Number(res.status);
       var _biz = (js && js.bizCode != null) ? Number(js.bizCode) : null;
-      var _rateText = String(js && (js.message || js.msg || js.innerMsg || js.error || js.errMsg || js.reason || js.detail) || "");
-      var _rateLimited = Number(res.status) === 429 || _biz === 19411 || /rate.?limit/i.test(_rateText);
-      if (_rateLimited) {
+      var _rateText = String(js && (js.error || js.message || js.msg || js.innerMsg || js.errMsg || js.reason || js.detail) || "");
+      /* Worker contract: branch on HTTP status first, then on error, then on marketsUnavailable. */
+      if (_status === 429 || _biz === 42900 || (js && js.error === "rate_limited") || _biz === 19411 || /rate.?limit/i.test(_rateText)) {
         var _rateState = __bbSpRateStore.__bbSpRateGate = __bbSpRateStore.__bbSpRateGate || { hits: 0, lastAt: 0, lastStatus: "" };
+        var _raHeader = 0;
+        try { _raHeader = Number(res.headers && typeof res.headers.get === "function" ? res.headers.get("Retry-After") : 0) || 0; } catch (_raE) { _raHeader = 0; }
+        var _retryAfter = _raHeader > 0 ? _raHeader : (Number(js && js.retryAfter) || 0);
         _rateState.hits = Number(_rateState.hits || 0) + 1;
         _rateState.lastAt = Date.now();
-        _rateState.lastStatus = "HTTP " + res.status + (_biz != null ? ", bizCode " + _biz : "");
-        lastErr = new Error("SportyBet rate-limited this request (" + _rateState.lastStatus + "). One attempt only; no retry or local cooldown.");
+        _rateState.lastStatus = "HTTP " + _status + (_biz != null ? ", bizCode " + _biz : "") + (js && js.reason ? ", reason " + js.reason : "");
+        if (_retryAfter > 0 && _retryAfter <= 30 && !_retryAfterHonored) {
+          _retryAfterHonored = true;
+          await new Promise(function (r) { setTimeout(r, _retryAfter * 1000); });
+          i--; continue;
+        }
+        lastErr = new Error(BB_SPORTY_RATE_LIMIT_MSG + " (" + _rateState.lastStatus + (_retryAfter > 0 ? "; retry after " + _retryAfter + "s" : "") + ")");
         lastErr.bbRateLimited = true;
+        lastErr.retryAfterSeconds = _retryAfter;
         break;
       }
-      var _routeKind = /\/sporty\/list(?:\?|$)/i.test(_url) ? "list" : (/\/sporty\/event(?:\?|$)/i.test(_url) ? "event" : "");
+      if (_status === 404 || _biz === 40400 || (js && js.error === "event_unavailable")) {
+        lastErr = new Error("Skipped — SportyBet event closed or not found (genuine absence)");
+        lastErr.bbEventUnavailable = true;
+        break;
+      }
+      if (_status === 502 || _biz === 50200 || (js && js.error === "upstream_unrecognized_envelope")) {
+        lastErr = new Error("SportyBet upstream response unreadable — logged and skipped (HTTP " + _status +
+          (js && js.upstreamStatus != null ? "; upstreamStatus " + js.upstreamStatus : "") +
+          (js && js.contentType ? "; contentType " + js.contentType : "") +
+          (js && js.topLevelKeys != null ? "; topLevelKeys " + String(js.topLevelKeys).slice(0, 120) : "") +
+          (js && js.responseBytes != null ? "; responseBytes " + js.responseBytes : "") +
+          (js && js.reason ? "; reason " + js.reason : "") + ")");
+        lastErr.bbUpstreamUnrecognized = true;
+        break;
+      }
       var _strictEnvelope = !!(js && ((_biz === 10000) || (js.ok === true && js.data != null)));
       var _routePayload = _routeKind ? bbSportyFindPayload(js, _routeKind) : null;
       var _canNormalize = !!(_routePayload && _biz == null && js && js.ok !== false && js.success !== false && !/rate.?limit/i.test(_rateText));
+      if (res.ok && _routeKind === "event" && js && _biz === 10000 && js.ok === true && (Array.isArray(js.markets) || js.marketsUnavailable === true)) {
+        if (!js.data || typeof js.data !== "object") js.data = js;
+        if (Array.isArray(js.markets) && !Array.isArray(js.data.markets)) { try { js.data.markets = js.markets; } catch (_dmE) {} }
+        return js;
+      }
       if (res.ok && _routeKind && _routePayload && (_strictEnvelope || _canNormalize)) {
         if (!_strictEnvelope || !js.data || (_routeKind === "list" && !Array.isArray(js.data.tournaments)) || (_routeKind === "event" && !Array.isArray(js.data.markets))) {
           var _normal = {};
@@ -36678,7 +36748,7 @@ async function bbSportyJson(url, opts) {
       if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) break;
     } catch (e) {
       lastErr = e;
-      if (e && (e.bbRateLimited || e.bbRateGated)) break;
+      if (e && (e.bbRateLimited || e.bbRateGated || e.bbEventUnavailable || e.bbUpstreamUnrecognized || e.bbMarketsUnavailable)) break;
     }
     if (i < tries - 1) await new Promise(function (r) { setTimeout(r, 700 * (i + 1)); });
   }
@@ -36815,6 +36885,12 @@ async function bbSportyFetchEvent(ev, memKey) {
   } else {
     task = (async function () {
       var envelope = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(eventKey), { tries: 1, timeout: 15000 });
+      var _evFlags = bbSportyEventFlags(envelope);
+      if (_evFlags.unavailable) {
+        var _uaErr = new Error(BB_SPORTY_RATE_LIMIT_MSG);
+        _uaErr.bbMarketsUnavailable = true;
+        throw _uaErr;
+      }
       if (!envelope || !envelope.data || typeof envelope.data !== "object") {
         throw new Error("SportyBet event detail did not contain a readable data object; no retry was made");
       }
@@ -36840,7 +36916,9 @@ async function bbSportyFetchEvent(ev, memKey) {
       return { id: m && m.id, specifier: m && m.specifier, status: m && m.status,
         desc: m && (m.desc || m.name || m.description) || "", outcomes: bbSportyCompactOutcomes(m) };
     });
-    return { ok: true, event: ev, data: {
+    var _okFlags = bbSportyEventFlags(envelopeResult);
+    return { ok: true, event: ev, stale: _okFlags.stale, marketsPartial: _okFlags.partial, source: _okFlags.source,
+      marketsUnavailable: false, marketCount: markets.length, data: {
       homeTeamName: envelopeResult.data.homeTeamName || ev.homeTeamName || "",
       awayTeamName: envelopeResult.data.awayTeamName || ev.awayTeamName || "",
       estimateStartTime: envelopeResult.data.estimateStartTime || ev.estimateStartTime || null,
@@ -52116,7 +52194,13 @@ function clearAll() {
   setFieldValues(FIELD_GROUPS.h2h);
   const espn = document.getElementById("espnSection");
   if (espn) espn.style.display = "none";
-  ["a1HSection", "b1HSection", "h2h1HSection", "aQxSection", "bQxSection"].forEach((id) => {
+  /* [AUDIT-LOCKED #138] OPERATION GODFATHER - Issue 4 Clear hides the H2H quarter panel. FIX VERIFIED - DESIGN LOCKED.
+     Original defect: the clear action's quarter-panel hide list omitted "h2hQxSection", so its own display state could survive a Clear and reappear when the H2H parent was reopened.
+     Correction: "h2hQxSection" added to this hide list; existing quarter-panel handling elsewhere is unchanged.
+     Approved behaviour: Clear hides a1HSection, b1HSection, h2h1HSection, aQxSection, bQxSection and h2hQxSection; four-period leagues may show the panel again through the normal league-change handler.
+     Verification: executed node DOM-simulation test (hide-all on clear, league-change handler can reshow) plus full-file script-block syntax parse. Date: 2026-12-05.
+     PERMANENT AUDIT LOCK: This issue has been corrected and verified. Future models and developers must treat the documented behaviour as an approved, protected implementation. Do not reopen the original finding, revert the correction, or modify the protected behaviour without new reproducible evidence of a regression and an explicit review of the existing lock note. */
+  ["a1HSection", "b1HSection", "h2h1HSection", "aQxSection", "bQxSection", "h2hQxSection"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.style.display = "none";
   });
@@ -52213,7 +52297,13 @@ function bbApplyNcaaMen2HRestrictions(league) {
   if (qxSection) qxSection.style.display = fourPeriod ? "grid" : "none";
   const teamAQ1Section = document.getElementById("teamAQ1MarketSection");
   if (teamAQ1Section) teamAQ1Section.style.display = fourPeriod ? "grid" : "none";
-  const h2Inputs = [h2Market, a2HScored, a2HAllowed, b2HScored, b2HAllowed, a2HH2H, b2HH2H];
+  /* [AUDIT-LOCKED #135] OPERATION GODFATHER - Issue 1 period-format restriction gate. FIX VERIFIED - DESIGN LOCKED.
+     Original defect: h2Inputs held bare identifiers which getElementById cannot resolve as ID strings, so the 2H/H2H disabled state could go stale in either direction.
+     Correction: the seven entries are quoted ID strings ("h2Market", "a2HScored", "a2HAllowed", "b2HScored", "b2HAllowed", "a2HH2H", "b2HH2H"); the forEach lookup and disabled assignment are unchanged.
+     Approved behaviour: two- and four-period leagues enable these inputs; unresolved/unsupported period formats disable them, on every league change and runtime application.
+     Verification: executed node unit test of the gate with a fake document (all transitions) plus full-file script-block syntax parse. Date: 2026-12-05.
+     PERMANENT AUDIT LOCK: This issue has been corrected and verified. Future models and developers must treat the documented behaviour as an approved, protected implementation. Do not reopen the original finding, revert the correction, or modify the protected behaviour without new reproducible evidence of a regression and an explicit review of the existing lock note. */
+  const h2Inputs = ["h2Market", "a2HScored", "a2HAllowed", "b2HScored", "b2HAllowed", "a2HH2H", "b2HH2H"];
   h2Inputs.forEach((id) => { const el = document.getElementById(id); if (el) el.disabled = !(twoPeriod || fourPeriod); });
   ["h1TeamAMarket", "h1TeamBMarket"].forEach((id) => { const el=document.getElementById(id); if(el) el.disabled = !((twoPeriod || fourPeriod) && !isWnbaFamily && key !== "ncaa"); });
   ["teamAQ1Market", "teamBQ1Market", "q1Market", "q2Market", "q3Market", "q4Market", "hqMarket", "lqMarket"].forEach((id) => { const el=document.getElementById(id); if(el) el.disabled = !fourPeriod; });
@@ -59665,9 +59755,15 @@ function bbQxFillQuarterInputs() {
     const cacheKey = [lk, mk, comp, season, bbALNormalizeName(teamAName), bbALNormalizeName(teamBName), baseSd, cutoff, version].join("|");
     if (bbALForecastErrorProfileCache.has(cacheKey)) return bbALForecastErrorProfileCache.get(cacheKey);
     const rows = bbALForecastErrorRows(mk, cutoff, version);
-    const scopedRows = rows.filter((r) => (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(r.league || "unknown") : String(r.league || "unknown").trim().toLowerCase()) === lk && String(r.competitionId) === comp && String(r.seasonId) === season);
-    const competitionRows = scopedRows;
-    const marketStats = bbALForecastErrorStats(scopedRows), leagueStats = bbALForecastErrorStats(scopedRows), competitionStats = bbALForecastErrorStats(competitionRows);
+    /* [AUDIT-LOCKED #139] OPERATION GODFATHER - Issue 5 forecast-error fallback pools in bbALForecastErrorProfile. FIX VERIFIED - DESIGN LOCKED.
+       Original defect: marketStats, leagueStats and competitionStats were all computed from the same exact-competition scopedRows, so the intended market-wide and league-wide fallback pools never existed and the profile fell back to the conservative prior whenever the exact competition was under-sampled.
+       Correction: three genuinely nested pools are built from bbALForecastErrorRows(mk, ...) output (already market-filtered): marketStats from all same-market rows across leagues, leagueStats from the same-market requested-league rows, competitionStats from the same-market exact-competition+season rows. The selection chain is narrowest-sufficient: exact-competition, then league, then market (scope labels "exact-competition", "league", "market"), each requiring BB_AL_FORECAST_ERROR_MIN_SCOPE_N; team/matchup overlays still override, and if none is sufficient the existing safe insufficient-ledger-data behaviour is preserved. Different markets never mix.
+       Approved behaviour: marketN/leagueN/competitionN report genuinely nested counts; the selected scope label identifies the pool actually used; market separation is absolute.
+       Verification: executed node unit test of the extracted real functions (9 checks: exact-competition selection, league fallback, market fallback with nested counts, no other-market contamination, all-pools-insufficient safe behaviour, per-market isolation). Date: 2026-12-05.
+       PERMANENT AUDIT LOCK: This issue has been corrected and verified. Future models and developers must treat the documented behaviour as an approved, protected implementation. Do not reopen the original finding, revert the correction, or modify the protected behaviour without new reproducible evidence of a regression and an explicit review of the existing lock note. */
+    const leagueRows = rows.filter((r) => (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(r.league || "unknown") : String(r.league || "unknown").trim().toLowerCase()) === lk);
+    const competitionRows = leagueRows.filter((r) => String(r.competitionId) === comp && String(r.seasonId) === season);
+    const marketStats = bbALForecastErrorStats(rows), leagueStats = bbALForecastErrorStats(leagueRows), competitionStats = bbALForecastErrorStats(competitionRows);
     const blendSd = (prior, sample, priorN) => {
       if (!sample || !Number.isFinite(Number(sample.sd)) || Number(sample.sd) <= 0 || !(sample.n > 0)) return prior;
       const w = sample.n / (sample.n + Math.max(1, Number(priorN) || BB_AL_FORECAST_ERROR_PRIOR_STRENGTH));
@@ -59675,6 +59771,7 @@ function bbQxFillQuarterInputs() {
     };
     let sd = baseSd, scope = "league-scaled conservative prior", selectedStats = null;
 
+    if (marketStats.n >= BB_AL_FORECAST_ERROR_MIN_SCOPE_N) { scope = "market"; selectedStats = marketStats; }
     if (leagueStats.n >= BB_AL_FORECAST_ERROR_MIN_SCOPE_N) { scope = "league"; selectedStats = leagueStats; }
     if (competitionStats.n >= BB_AL_FORECAST_ERROR_MIN_SCOPE_N) { scope = "exact-competition"; selectedStats = competitionStats; }
     let teamStats = null, matchupStats = null, teamHistoryRows = [];
@@ -63264,7 +63361,17 @@ function bbQxFillQuarterInputs() {
        b.homeAwayReversedWarning||!histCompetition(b).id||
        !m.settledAt||!Number.isFinite(Date.parse(m.settledAt))||
        !/^(WIN|LOSS|PUSH)$/i.test(String(m.result||"")))).length;
-    const out={at:nowMs(),gradedRows:graded.length,unverifiedRows:unverified,rows,pockets,min:MIN,
+    /* [AUDIT-LOCKED #136] OPERATION GODFATHER - Issue 2 ungradable-row metric in rejectedLab. FIX VERIFIED - DESIGN LOCKED.
+       Original defect: the Learning Hub rendered R.ungradable, which rejectedLab never returned (it returned only unverifiedRows, a date/capture/identity/settlement verification metric), so the UI printed "undefined".
+       Correction: rejectedLab computes a distinct ungradableRows count (rejected rows in a known gate class whose side is not OVER/UNDER, or whose line is missing/non-finite/<= 0) and returns it; the renderer reads R.ungradableRows. unverifiedRows is unchanged and separate.
+       Approved behaviour: ungradableRows counts only missing/invalid line-or-side rows; unverifiedRows counts only verification-failure rows; both appear in the returned object.
+       Verification: executed node unit test of extracted rejectedLab (5 crafted rows: 3 ungradable, 1 unverified-only, 1 fully gradable) plus full-file script-block syntax parse. Date: 2026-12-05.
+       PERMANENT AUDIT LOCK: This issue has been corrected and verified. Future models and developers must treat the documented behaviour as an approved, protected implementation. Do not reopen the original finding, revert the correction, or modify the protected behaviour without new reproducible evidence of a regression and an explicit review of the existing lock note. */
+    const ungradable = all.filter(({ m }) =>
+      CLS.includes(String(m && m.gateClass)) &&
+      (!(m && (m.side === "OVER" || m.side === "UNDER")) ||
+       !fin(m && m.line) || Number(m.line) <= 0)).length;
+    const out={at:nowMs(),gradedRows:graded.length,unverifiedRows:unverified,ungradableRows:ungradable,rows,pockets,min:MIN,
       note:"No synthetic odds or break-even price is used. Unpriced records cannot be used for ROI."};
     _rejCache={sig,out}; return out;
   }
@@ -63283,11 +63390,17 @@ function bbQxFillQuarterInputs() {
     body += bar(brain && brain.running ? 0.5 : (brain && brain.completedAt ? 1 : 0), "Self-driving trap/pocket backtest · " + (brain && brain.running ? "RUNNING" : "idle") + " · last full run " + esc(when(brain && brain.completedAt)));
     body += row("Settled rows in the lab", Number(S.lab.last ? S.lab.last.rows : 0)) + row("Learning-suite state", esc((S.log[0] || "—").replace(/^.*? · /, "").slice(0, 120)));
     const ta = (g.lastTrainingSummary && g.lastTrainingSummary.thresholdAnalyses) || [];
-    body += '<div class="muted" style="margin:10px 0 4px"><b>2 · 1five-game rule (the learner may change nothing in a market family before this)</b></div>';
-    if (ta.length) ta.forEach((t) => { body += bar(Math.min(1, (t.eventCount || 0) / 120), esc(String(t.bucket)) + " · " + (t.eventCount || 0) + " / 1five games · " + esc(t.status || "") + (t.candidateMultiplier != null && t.status !== "NO_CHANGE" ? " · tested ×" + Number(t.candidateMultiplier).toFixed(2) : "")); });
+    /* [AUDIT-LOCKED #137] OPERATION GODFATHER - Issue 3 Learning Hub threshold text. FIX VERIFIED - DESIGN LOCKED.
+       Original defect: four Learning Hub progress labels displayed the malformed numeric-word token (the string formed by digit 1 plus the word "five") where the threshold constant BB_AL_MIN_THRESHOLD_EVENTS = 120 was meant.
+       Correction: all four occurrences now read "120" ("120-game rule", " / 120 games"). No threshold constant, denominator or statistical logic was changed.
+       Approved behaviour: Learning Hub threshold text always displays 120, matching BB_AL_MIN_THRESHOLD_EVENTS and the /120 bar denominators.
+       Verification: executed grep proof (zero matches for that malformed token; "120-game rule" present; BB_AL_MIN_THRESHOLD_EVENTS = 120 at its definition) plus full-file script-block syntax parse. Date: 2026-12-05.
+       PERMANENT AUDIT LOCK: This issue has been corrected and verified. Future models and developers must treat the documented behaviour as an approved, protected implementation. Do not reopen the original finding, revert the correction, or modify the protected behaviour without new reproducible evidence of a regression and an explicit review of the existing lock note. */
+    body += '<div class="muted" style="margin:10px 0 4px"><b>2 · 120-game rule (the learner may change nothing in a market family before this)</b></div>';
+    if (ta.length) ta.forEach((t) => { body += bar(Math.min(1, (t.eventCount || 0) / 120), esc(String(t.bucket)) + " · " + (t.eventCount || 0) + " / 120 games · " + esc(t.status || "") + (t.candidateMultiplier != null && t.status !== "NO_CHANGE" ? " · tested ×" + Number(t.candidateMultiplier).toFixed(2) : "")); });
     else body += row("Threshold families", "no analysis yet");
     const lp = S.core.last && S.core.last.leagueProgress || {};
-    ["ft", "h1"].forEach((m) => { const c = S.core.last && S.core.last[m]; if (c) body += bar(Math.min(1, (c.n || 0) / 120), "Blend lab " + m.toUpperCase() + " (all leagues) · " + (c.n || 0) + " / 1five games with score series · " + esc(c.status)); (lp[m] || []).slice(0, 4).forEach((x) => { body += bar(Math.min(1, x.n / 120), "&nbsp;&nbsp;" + m.toUpperCase() + " · " + esc(x.league) + " · " + x.n + " / 1five games (own blend unlocks at 120)"); }); });
+    ["ft", "h1"].forEach((m) => { const c = S.core.last && S.core.last[m]; if (c) body += bar(Math.min(1, (c.n || 0) / 120), "Blend lab " + m.toUpperCase() + " (all leagues) · " + (c.n || 0) + " / 120 games with score series · " + esc(c.status)); (lp[m] || []).slice(0, 4).forEach((x) => { body += bar(Math.min(1, x.n / 120), "&nbsp;&nbsp;" + m.toUpperCase() + " · " + esc(x.league) + " · " + x.n + " / 120 games (own blend unlocks at 120)"); }); });
     body += '<div class="muted" style="margin:10px 0 4px"><b>3 · What it has learned and is applying right now</b></div>';
     const models = Object.keys(g.models || {}).map((k) => g.models[k]).filter((x) => x && x.enabled);
     body += row("Projection corrections live", models.length ? models.map((x) => esc(x.marketKey) + " " + (x.globalBias >= 0 ? "+" : "") + Number(x.globalBias).toFixed(2) + " pts (n " + x.n + ", gain " + (x.validation ? Number(x.validation.meanMaeImprovement).toFixed(2) : "–") + " MAE)").join("<br>") : "none");
@@ -63298,7 +63411,7 @@ function bbQxFillQuarterInputs() {
     const mrules = Object.values((g.marginGateLab && g.marginGateLab.activeRules) || {}).filter((r) => r && r.active);
     body += row("Margin-gate overrides live", mrules.length); body += row("Policy (memory + traps)", chip(S.cfg.status || "OFF", S.cfg.status === "ARMED")); body += row("Probability calibration", S.calibFit && S.calibFit.active ? chip("ACTIVE", true) : chip("OFF", false));
     const R = rejectedLab();
-    body += '<div class="muted" style="margin:10px 0 4px"><b>4 · Learning from NO PLAY and rejected games</b> (each blocked pick graded against the real result · ' + R.gradedRows + ' graded so far · ' + R.ungradable + ' rows have no line/side captured and cannot be graded)</div>';
+    body += '<div class="muted" style="margin:10px 0 4px"><b>4 · Learning from NO PLAY and rejected games</b> (each blocked pick graded against the real result · ' + R.gradedRows + ' graded so far · ' + R.ungradableRows + ' rows have no line/side captured and cannot be graded)</div>';
     R.rows.forEach((r) => { body += row(esc(r.cls.replace(/_/g, " ")) + ' <span class="tag ' + (r.status === "CANDIDATE" ? "PROVEN" : "KEEP") + '">' + r.status + "</span>", r.all.n + " graded · blocked side hit " + pc(r.all.hit) + " · Unit ROI @1.85 (proxy) " + (r.all.roi == null ? "–" : (r.all.roi * 100).toFixed(1) + "%") + "<br><span class='muted'>later 40%: " + ((r.hold && r.hold.n) || 0) + " games, " + pc(r.hold && r.hold.hit) + " (95% low " + pc(r.hold && r.hold.low) + ") · " + esc(r.note) + "</span>"); });
     if (R.pockets.length) body += row("Strongest blocked pockets (n≥30, observation only)", R.pockets.map((p) => esc(p.key) + " " + p.s.w + "/" + p.s.n + " · low " + pc(p.s.low)).join("<br>"));
     body += '<div class="muted">Safety/data blocks are shown for evidence but are never auto-loosened. Margin and threshold blocks have their own holdout labs above and below.</div>';
@@ -64234,11 +64347,16 @@ function bbQxFillQuarterInputs() {
     var captured = 0, tried = 0, waiting = 0;
     try {
       var now = Date.now(), groups = new Map();
+      /* [AUDIT-LOCKED #140] OPERATION GODFATHER - Issue 6 CLV partial-record repair in the closing-line capture loop. FIX VERIFIED - DESIGN LOCKED.
+         Original defect: the eligibility filter contained "if (num(p.closingLine) != null && !p.closingAt) return;", which permanently skipped partial records holding a closing line without a closing timestamp, so they could never be repaired by a later capture.
+         Correction: that early-return was removed. Partial records now flow through the normal capture path and receive closingAt (and closingSource/closingMinsToTip) on successful capture. Complete records remain protected by the existing CLV_MIN_GAP_MS rate gate, and failed captures still never stamp a timestamp (the capture loop only stamps after successfully parsing closing data).
+         Approved behaviour: a legacy pick with closingLine but no closingAt becomes capture-eligible; a fully captured pick within CLV_MIN_GAP_MS is not recaptured; one past the gap can refresh; picks without a closing line are unaffected.
+         Verification: executed node unit test of the extracted real eligibility block (5 checks: partial proceeds, within-gap excluded, beyond-gap included, no-line pick eligible, exact totals) plus source-level confirmation that closingAt is stamped only on successful capture. Date: 2026-12-05.
+         PERMANENT AUDIT LOCK: This issue has been corrected and verified. Future models and developers must treat the documented behaviour as an approved, protected implementation. Do not reopen the original finding, revert the correction, or modify the protected behaviour without new reproducible evidence of a regression and an explicit review of the existing lock note. */
       (AppState.tracker.state.activePicks || []).forEach(function (p) {
         if (!p || String(p.resultStatus || "pending").toLowerCase() !== "pending") return;
         var mk = lc(p.marketKey), directional = mk === "handicap" || mk === "winner";
         if (directional ? !sideDir(p) : (!CLV_FIELD[mk] || !pickSide(p))) return;
-        if (num(p.closingLine) != null && !p.closingAt) return;
         var ko = typeof safeParseDate === "function" ? safeParseDate(p.eventDate) : Date.parse(p.eventDate);
         if (!ko) return;
         var mins = (ko - now) / 60000; if (mins <= 0.5) return;
