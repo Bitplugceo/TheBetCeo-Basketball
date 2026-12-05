@@ -44,7 +44,13 @@
 
    automatically; games whose start time has passed drop out of the cycle
 
-   (deploy 6). */
+   (deploy 6).
+
+   v4.1.7: cron now sweeps ALL fixture-list pages (1..8, cache-first) and
+
+   enqueues every game SportyBet actually lists, so the warm cycle covers the
+
+   full SportyBet board — not just the pages users happen to open (deploy 7). */
 
 function bbFetch(env, u, o) { return (env && env.BB_ENGINE) ? env.BB_ENGINE.fetch(u, o) : fetch(u, o); }
 var __defProp = Object.defineProperty;
@@ -1397,6 +1403,21 @@ async function sbCacheStatusRoute(request, url, env) {
 }
 __name(sbCacheStatusRoute, "sbCacheStatusRoute");
 
+async function sbWarmSweepLists(env) {
+  if (!env || !env.BRAIN_BUCKET) return { ok: false, reason: "no_env" };
+  let added = 0, pages = 0;
+  for (let page = 1; page <= 8; page++) {
+    let body = null;
+    try { body = (await sbListPage(env, page, false)).body; } catch (_e) { break; }
+    if (!body) break;
+    pages++;
+    const ids = sbWarmCollectIds(sbExtractEvents(body.data != null ? body.data : body));
+    if (ids.length) added += await sbWarmEnqueue(env, ids);
+    if (body.endOfData || !(sbExtractEvents(body.data != null ? body.data : body).length)) break;
+  }
+  return { ok: true, added: added, pages: pages };
+}
+__name(sbWarmSweepLists, "sbWarmSweepLists");
 async function sbWarmKickRoute(request, url, env, ctx) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
@@ -2578,7 +2599,7 @@ var worker_v3_default = {
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
-      try { await sbWithUpstreamSlot(() => sbListPage(env, 1, false)); } catch (_e) {}
+      try { await sbWarmSweepLists(env); } catch (_e) {}
       try { await sbWarmDrain(env); } catch (_e) {}
     })().catch(() => {}));
   }
