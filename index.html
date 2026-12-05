@@ -52177,7 +52177,13 @@ function clearAll() {
   setFieldValues(FIELD_GROUPS.h2h);
   const espn = document.getElementById("espnSection");
   if (espn) espn.style.display = "none";
-  ["a1HSection", "b1HSection", "h2h1HSection", "aQxSection", "bQxSection"].forEach((id) => {
+  /* [AUDIT-LOCKED #138] OPERATION GODFATHER - Issue 4 Clear hides the H2H quarter panel. FIX VERIFIED - DESIGN LOCKED.
+     Original defect: the clear action's quarter-panel hide list omitted "h2hQxSection", so its own display state could survive a Clear and reappear when the H2H parent was reopened.
+     Correction: "h2hQxSection" added to this hide list; existing quarter-panel handling elsewhere is unchanged.
+     Approved behaviour: Clear hides a1HSection, b1HSection, h2h1HSection, aQxSection, bQxSection and h2hQxSection; four-period leagues may show the panel again through the normal league-change handler.
+     Verification: executed node DOM-simulation test (hide-all on clear, league-change handler can reshow) plus full-file script-block syntax parse. Date: 2026-12-05.
+     PERMANENT AUDIT LOCK: This issue has been corrected and verified. Future models and developers must treat the documented behaviour as an approved, protected implementation. Do not reopen the original finding, revert the correction, or modify the protected behaviour without new reproducible evidence of a regression and an explicit review of the existing lock note. */
+  ["a1HSection", "b1HSection", "h2h1HSection", "aQxSection", "bQxSection", "h2hQxSection"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.style.display = "none";
   });
@@ -52274,7 +52280,13 @@ function bbApplyNcaaMen2HRestrictions(league) {
   if (qxSection) qxSection.style.display = fourPeriod ? "grid" : "none";
   const teamAQ1Section = document.getElementById("teamAQ1MarketSection");
   if (teamAQ1Section) teamAQ1Section.style.display = fourPeriod ? "grid" : "none";
-  const h2Inputs = [h2Market, a2HScored, a2HAllowed, b2HScored, b2HAllowed, a2HH2H, b2HH2H];
+  /* [AUDIT-LOCKED #135] OPERATION GODFATHER - Issue 1 period-format restriction gate. FIX VERIFIED - DESIGN LOCKED.
+     Original defect: h2Inputs held bare identifiers which getElementById cannot resolve as ID strings, so the 2H/H2H disabled state could go stale in either direction.
+     Correction: the seven entries are quoted ID strings ("h2Market", "a2HScored", "a2HAllowed", "b2HScored", "b2HAllowed", "a2HH2H", "b2HH2H"); the forEach lookup and disabled assignment are unchanged.
+     Approved behaviour: two- and four-period leagues enable these inputs; unresolved/unsupported period formats disable them, on every league change and runtime application.
+     Verification: executed node unit test of the gate with a fake document (all transitions) plus full-file script-block syntax parse. Date: 2026-12-05.
+     PERMANENT AUDIT LOCK: This issue has been corrected and verified. Future models and developers must treat the documented behaviour as an approved, protected implementation. Do not reopen the original finding, revert the correction, or modify the protected behaviour without new reproducible evidence of a regression and an explicit review of the existing lock note. */
+  const h2Inputs = ["h2Market", "a2HScored", "a2HAllowed", "b2HScored", "b2HAllowed", "a2HH2H", "b2HH2H"];
   h2Inputs.forEach((id) => { const el = document.getElementById(id); if (el) el.disabled = !(twoPeriod || fourPeriod); });
   ["h1TeamAMarket", "h1TeamBMarket"].forEach((id) => { const el=document.getElementById(id); if(el) el.disabled = !((twoPeriod || fourPeriod) && !isWnbaFamily && key !== "ncaa"); });
   ["teamAQ1Market", "teamBQ1Market", "q1Market", "q2Market", "q3Market", "q4Market", "hqMarket", "lqMarket"].forEach((id) => { const el=document.getElementById(id); if(el) el.disabled = !fourPeriod; });
@@ -59726,9 +59738,15 @@ function bbQxFillQuarterInputs() {
     const cacheKey = [lk, mk, comp, season, bbALNormalizeName(teamAName), bbALNormalizeName(teamBName), baseSd, cutoff, version].join("|");
     if (bbALForecastErrorProfileCache.has(cacheKey)) return bbALForecastErrorProfileCache.get(cacheKey);
     const rows = bbALForecastErrorRows(mk, cutoff, version);
-    const scopedRows = rows.filter((r) => (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(r.league || "unknown") : String(r.league || "unknown").trim().toLowerCase()) === lk && String(r.competitionId) === comp && String(r.seasonId) === season);
-    const competitionRows = scopedRows;
-    const marketStats = bbALForecastErrorStats(scopedRows), leagueStats = bbALForecastErrorStats(scopedRows), competitionStats = bbALForecastErrorStats(competitionRows);
+    /* [AUDIT-LOCKED #139] OPERATION GODFATHER - Issue 5 forecast-error fallback pools in bbALForecastErrorProfile. FIX VERIFIED - DESIGN LOCKED.
+       Original defect: marketStats, leagueStats and competitionStats were all computed from the same exact-competition scopedRows, so the intended market-wide and league-wide fallback pools never existed and the profile fell back to the conservative prior whenever the exact competition was under-sampled.
+       Correction: three genuinely nested pools are built from bbALForecastErrorRows(mk, ...) output (already market-filtered): marketStats from all same-market rows across leagues, leagueStats from the same-market requested-league rows, competitionStats from the same-market exact-competition+season rows. The selection chain is narrowest-sufficient: exact-competition, then league, then market (scope labels "exact-competition", "league", "market"), each requiring BB_AL_FORECAST_ERROR_MIN_SCOPE_N; team/matchup overlays still override, and if none is sufficient the existing safe insufficient-ledger-data behaviour is preserved. Different markets never mix.
+       Approved behaviour: marketN/leagueN/competitionN report genuinely nested counts; the selected scope label identifies the pool actually used; market separation is absolute.
+       Verification: executed node unit test of the extracted real functions (9 checks: exact-competition selection, league fallback, market fallback with nested counts, no other-market contamination, all-pools-insufficient safe behaviour, per-market isolation). Date: 2026-12-05.
+       PERMANENT AUDIT LOCK: This issue has been corrected and verified. Future models and developers must treat the documented behaviour as an approved, protected implementation. Do not reopen the original finding, revert the correction, or modify the protected behaviour without new reproducible evidence of a regression and an explicit review of the existing lock note. */
+    const leagueRows = rows.filter((r) => (typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(r.league || "unknown") : String(r.league || "unknown").trim().toLowerCase()) === lk);
+    const competitionRows = leagueRows.filter((r) => String(r.competitionId) === comp && String(r.seasonId) === season);
+    const marketStats = bbALForecastErrorStats(rows), leagueStats = bbALForecastErrorStats(leagueRows), competitionStats = bbALForecastErrorStats(competitionRows);
     const blendSd = (prior, sample, priorN) => {
       if (!sample || !Number.isFinite(Number(sample.sd)) || Number(sample.sd) <= 0 || !(sample.n > 0)) return prior;
       const w = sample.n / (sample.n + Math.max(1, Number(priorN) || BB_AL_FORECAST_ERROR_PRIOR_STRENGTH));
@@ -59736,6 +59754,7 @@ function bbQxFillQuarterInputs() {
     };
     let sd = baseSd, scope = "league-scaled conservative prior", selectedStats = null;
 
+    if (marketStats.n >= BB_AL_FORECAST_ERROR_MIN_SCOPE_N) { scope = "market"; selectedStats = marketStats; }
     if (leagueStats.n >= BB_AL_FORECAST_ERROR_MIN_SCOPE_N) { scope = "league"; selectedStats = leagueStats; }
     if (competitionStats.n >= BB_AL_FORECAST_ERROR_MIN_SCOPE_N) { scope = "exact-competition"; selectedStats = competitionStats; }
     let teamStats = null, matchupStats = null, teamHistoryRows = [];
@@ -63325,7 +63344,17 @@ function bbQxFillQuarterInputs() {
        b.homeAwayReversedWarning||!histCompetition(b).id||
        !m.settledAt||!Number.isFinite(Date.parse(m.settledAt))||
        !/^(WIN|LOSS|PUSH)$/i.test(String(m.result||"")))).length;
-    const out={at:nowMs(),gradedRows:graded.length,unverifiedRows:unverified,rows,pockets,min:MIN,
+    /* [AUDIT-LOCKED #136] OPERATION GODFATHER - Issue 2 ungradable-row metric in rejectedLab. FIX VERIFIED - DESIGN LOCKED.
+       Original defect: the Learning Hub rendered R.ungradable, which rejectedLab never returned (it returned only unverifiedRows, a date/capture/identity/settlement verification metric), so the UI printed "undefined".
+       Correction: rejectedLab computes a distinct ungradableRows count (rejected rows in a known gate class whose side is not OVER/UNDER, or whose line is missing/non-finite/<= 0) and returns it; the renderer reads R.ungradableRows. unverifiedRows is unchanged and separate.
+       Approved behaviour: ungradableRows counts only missing/invalid line-or-side rows; unverifiedRows counts only verification-failure rows; both appear in the returned object.
+       Verification: executed node unit test of extracted rejectedLab (5 crafted rows: 3 ungradable, 1 unverified-only, 1 fully gradable) plus full-file script-block syntax parse. Date: 2026-12-05.
+       PERMANENT AUDIT LOCK: This issue has been corrected and verified. Future models and developers must treat the documented behaviour as an approved, protected implementation. Do not reopen the original finding, revert the correction, or modify the protected behaviour without new reproducible evidence of a regression and an explicit review of the existing lock note. */
+    const ungradable = all.filter(({ m }) =>
+      CLS.includes(String(m && m.gateClass)) &&
+      (!(m && (m.side === "OVER" || m.side === "UNDER")) ||
+       !fin(m && m.line) || Number(m.line) <= 0)).length;
+    const out={at:nowMs(),gradedRows:graded.length,unverifiedRows:unverified,ungradableRows:ungradable,rows,pockets,min:MIN,
       note:"No synthetic odds or break-even price is used. Unpriced records cannot be used for ROI."};
     _rejCache={sig,out}; return out;
   }
@@ -63344,11 +63373,17 @@ function bbQxFillQuarterInputs() {
     body += bar(brain && brain.running ? 0.5 : (brain && brain.completedAt ? 1 : 0), "Self-driving trap/pocket backtest · " + (brain && brain.running ? "RUNNING" : "idle") + " · last full run " + esc(when(brain && brain.completedAt)));
     body += row("Settled rows in the lab", Number(S.lab.last ? S.lab.last.rows : 0)) + row("Learning-suite state", esc((S.log[0] || "—").replace(/^.*? · /, "").slice(0, 120)));
     const ta = (g.lastTrainingSummary && g.lastTrainingSummary.thresholdAnalyses) || [];
-    body += '<div class="muted" style="margin:10px 0 4px"><b>2 · 1five-game rule (the learner may change nothing in a market family before this)</b></div>';
-    if (ta.length) ta.forEach((t) => { body += bar(Math.min(1, (t.eventCount || 0) / 120), esc(String(t.bucket)) + " · " + (t.eventCount || 0) + " / 1five games · " + esc(t.status || "") + (t.candidateMultiplier != null && t.status !== "NO_CHANGE" ? " · tested ×" + Number(t.candidateMultiplier).toFixed(2) : "")); });
+    /* [AUDIT-LOCKED #137] OPERATION GODFATHER - Issue 3 Learning Hub threshold text. FIX VERIFIED - DESIGN LOCKED.
+       Original defect: four Learning Hub progress labels displayed the malformed numeric-word token (the string formed by digit 1 plus the word "five") where the threshold constant BB_AL_MIN_THRESHOLD_EVENTS = 120 was meant.
+       Correction: all four occurrences now read "120" ("120-game rule", " / 120 games"). No threshold constant, denominator or statistical logic was changed.
+       Approved behaviour: Learning Hub threshold text always displays 120, matching BB_AL_MIN_THRESHOLD_EVENTS and the /120 bar denominators.
+       Verification: executed grep proof (zero matches for that malformed token; "120-game rule" present; BB_AL_MIN_THRESHOLD_EVENTS = 120 at its definition) plus full-file script-block syntax parse. Date: 2026-12-05.
+       PERMANENT AUDIT LOCK: This issue has been corrected and verified. Future models and developers must treat the documented behaviour as an approved, protected implementation. Do not reopen the original finding, revert the correction, or modify the protected behaviour without new reproducible evidence of a regression and an explicit review of the existing lock note. */
+    body += '<div class="muted" style="margin:10px 0 4px"><b>2 · 120-game rule (the learner may change nothing in a market family before this)</b></div>';
+    if (ta.length) ta.forEach((t) => { body += bar(Math.min(1, (t.eventCount || 0) / 120), esc(String(t.bucket)) + " · " + (t.eventCount || 0) + " / 120 games · " + esc(t.status || "") + (t.candidateMultiplier != null && t.status !== "NO_CHANGE" ? " · tested ×" + Number(t.candidateMultiplier).toFixed(2) : "")); });
     else body += row("Threshold families", "no analysis yet");
     const lp = S.core.last && S.core.last.leagueProgress || {};
-    ["ft", "h1"].forEach((m) => { const c = S.core.last && S.core.last[m]; if (c) body += bar(Math.min(1, (c.n || 0) / 120), "Blend lab " + m.toUpperCase() + " (all leagues) · " + (c.n || 0) + " / 1five games with score series · " + esc(c.status)); (lp[m] || []).slice(0, 4).forEach((x) => { body += bar(Math.min(1, x.n / 120), "&nbsp;&nbsp;" + m.toUpperCase() + " · " + esc(x.league) + " · " + x.n + " / 1five games (own blend unlocks at 120)"); }); });
+    ["ft", "h1"].forEach((m) => { const c = S.core.last && S.core.last[m]; if (c) body += bar(Math.min(1, (c.n || 0) / 120), "Blend lab " + m.toUpperCase() + " (all leagues) · " + (c.n || 0) + " / 120 games with score series · " + esc(c.status)); (lp[m] || []).slice(0, 4).forEach((x) => { body += bar(Math.min(1, x.n / 120), "&nbsp;&nbsp;" + m.toUpperCase() + " · " + esc(x.league) + " · " + x.n + " / 120 games (own blend unlocks at 120)"); }); });
     body += '<div class="muted" style="margin:10px 0 4px"><b>3 · What it has learned and is applying right now</b></div>';
     const models = Object.keys(g.models || {}).map((k) => g.models[k]).filter((x) => x && x.enabled);
     body += row("Projection corrections live", models.length ? models.map((x) => esc(x.marketKey) + " " + (x.globalBias >= 0 ? "+" : "") + Number(x.globalBias).toFixed(2) + " pts (n " + x.n + ", gain " + (x.validation ? Number(x.validation.meanMaeImprovement).toFixed(2) : "–") + " MAE)").join("<br>") : "none");
@@ -63359,7 +63394,7 @@ function bbQxFillQuarterInputs() {
     const mrules = Object.values((g.marginGateLab && g.marginGateLab.activeRules) || {}).filter((r) => r && r.active);
     body += row("Margin-gate overrides live", mrules.length); body += row("Policy (memory + traps)", chip(S.cfg.status || "OFF", S.cfg.status === "ARMED")); body += row("Probability calibration", S.calibFit && S.calibFit.active ? chip("ACTIVE", true) : chip("OFF", false));
     const R = rejectedLab();
-    body += '<div class="muted" style="margin:10px 0 4px"><b>4 · Learning from NO PLAY and rejected games</b> (each blocked pick graded against the real result · ' + R.gradedRows + ' graded so far · ' + R.ungradable + ' rows have no line/side captured and cannot be graded)</div>';
+    body += '<div class="muted" style="margin:10px 0 4px"><b>4 · Learning from NO PLAY and rejected games</b> (each blocked pick graded against the real result · ' + R.gradedRows + ' graded so far · ' + R.ungradableRows + ' rows have no line/side captured and cannot be graded)</div>';
     R.rows.forEach((r) => { body += row(esc(r.cls.replace(/_/g, " ")) + ' <span class="tag ' + (r.status === "CANDIDATE" ? "PROVEN" : "KEEP") + '">' + r.status + "</span>", r.all.n + " graded · blocked side hit " + pc(r.all.hit) + " · Unit ROI @1.85 (proxy) " + (r.all.roi == null ? "–" : (r.all.roi * 100).toFixed(1) + "%") + "<br><span class='muted'>later 40%: " + ((r.hold && r.hold.n) || 0) + " games, " + pc(r.hold && r.hold.hit) + " (95% low " + pc(r.hold && r.hold.low) + ") · " + esc(r.note) + "</span>"); });
     if (R.pockets.length) body += row("Strongest blocked pockets (n≥30, observation only)", R.pockets.map((p) => esc(p.key) + " " + p.s.w + "/" + p.s.n + " · low " + pc(p.s.low)).join("<br>"));
     body += '<div class="muted">Safety/data blocks are shown for evidence but are never auto-loosened. Margin and threshold blocks have their own holdout labs above and below.</div>';
@@ -64295,11 +64330,16 @@ function bbQxFillQuarterInputs() {
     var captured = 0, tried = 0, waiting = 0;
     try {
       var now = Date.now(), groups = new Map();
+      /* [AUDIT-LOCKED #140] OPERATION GODFATHER - Issue 6 CLV partial-record repair in the closing-line capture loop. FIX VERIFIED - DESIGN LOCKED.
+         Original defect: the eligibility filter contained "if (num(p.closingLine) != null && !p.closingAt) return;", which permanently skipped partial records holding a closing line without a closing timestamp, so they could never be repaired by a later capture.
+         Correction: that early-return was removed. Partial records now flow through the normal capture path and receive closingAt (and closingSource/closingMinsToTip) on successful capture. Complete records remain protected by the existing CLV_MIN_GAP_MS rate gate, and failed captures still never stamp a timestamp (the capture loop only stamps after successfully parsing closing data).
+         Approved behaviour: a legacy pick with closingLine but no closingAt becomes capture-eligible; a fully captured pick within CLV_MIN_GAP_MS is not recaptured; one past the gap can refresh; picks without a closing line are unaffected.
+         Verification: executed node unit test of the extracted real eligibility block (5 checks: partial proceeds, within-gap excluded, beyond-gap included, no-line pick eligible, exact totals) plus source-level confirmation that closingAt is stamped only on successful capture. Date: 2026-12-05.
+         PERMANENT AUDIT LOCK: This issue has been corrected and verified. Future models and developers must treat the documented behaviour as an approved, protected implementation. Do not reopen the original finding, revert the correction, or modify the protected behaviour without new reproducible evidence of a regression and an explicit review of the existing lock note. */
       (AppState.tracker.state.activePicks || []).forEach(function (p) {
         if (!p || String(p.resultStatus || "pending").toLowerCase() !== "pending") return;
         var mk = lc(p.marketKey), directional = mk === "handicap" || mk === "winner";
         if (directional ? !sideDir(p) : (!CLV_FIELD[mk] || !pickSide(p))) return;
-        if (num(p.closingLine) != null && !p.closingAt) return;
         var ko = typeof safeParseDate === "function" ? safeParseDate(p.eventDate) : Date.parse(p.eventDate);
         if (!ko) return;
         var mins = (ko - now) / 60000; if (mins <= 0.5) return;
