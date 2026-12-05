@@ -57560,13 +57560,15 @@ throw e;
 });
 }
 var __bbSpRateStore = typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : {};
-/* No browser-side cooldown: one explicit lookup gets one request attempt. A real upstream 429 honours Retry-After once (single wait-then-retry), is never retried blindly, and never becomes a local timed lockout. */ if (!__bbSpRateStore.__bbSpRateGate) __bbSpRateStore.__bbSpRateGate = {
+/* A real upstream 429 opens a session-wide cooldown window; later SportyBet requests hold until it clears instead of re-tripping the limit. */ if (!__bbSpRateStore.__bbSpRateGate) __bbSpRateStore.__bbSpRateGate = {
 hits: 0,
 lastAt: 0,
-lastStatus: ""
+lastStatus: "",
+until: 0
 };
 function bbSpRateGated() {
-return false;
+var _g = __bbSpRateStore.__bbSpRateGate;
+return !!(_g && Number(_g.until || 0) > Date.now());
 }
 function bbSportyFindPayload(js, routeKind) {
 if (!js || typeof js !== "object") return null;
@@ -57626,6 +57628,22 @@ var _isMarketRoute = /\/sporty\/(?:list|event)(?:\?|$)/i.test(_url);
 var _routeKind = /\/sporty\/list(?:\?|$)/i.test(_url) ? "list" : /\/sporty\/event(?:\?|$)/i.test(_url) ? "event" : "";
 var tries = _isMarketRoute ? 1 : Math.max(1, Number(opts.tries) || 1);
 if(_routeKind)bbLinesLog("FETCH","request → "+_routeKind,{url:_url,tries:tries});
+if (_isMarketRoute) {
+var _gateHold = __bbSpRateStore.__bbSpRateGate = __bbSpRateStore.__bbSpRateGate || {
+hits: 0,
+lastAt: 0,
+lastStatus: "",
+until: 0
+};
+var _gateRemainMs = Number(_gateHold.until || 0) - Date.now();
+if (_gateRemainMs > 0) {
+var _holdSec = Math.min(Math.ceil(_gateRemainMs / 1000) + 1, 65) + Math.round(Math.random() * 20) / 10;
+bbLinesLog("WARN", "SportyBet rate-limit window active — holding this request until it clears", {route: _routeKind, holdSec: _holdSec, url: _url});
+await new Promise(function(r) {
+setTimeout(r, _holdSec * 1000);
+});
+}
+}
 var lastErr = null, needData = opts.needData !== false;
 var _retryAfterHonored = false;
 for (var i = 0; i < tries; i++) {
@@ -57657,10 +57675,11 @@ _raHeader = Number(res.headers && typeof res.headers.get === "function" ? res.he
 _raHeader = 0;
 }
 var _retryAfter = _raHeader > 0 ? _raHeader : Number(js && js.retryAfter) || 0;
+_rateState.until = Date.now() + Math.min(Math.max(_retryAfter > 0 ? _retryAfter : 30, 5), 120) * 1000;
 _rateState.hits = Number(_rateState.hits || 0) + 1;
 _rateState.lastAt = Date.now();
 _rateState.lastStatus = "HTTP " + _status + (_biz != null ? ", bizCode " + _biz : "") + (js && js.reason ? ", reason " + js.reason : "");
-bbLinesLog("ERROR","rate limit hit — "+_routeKind,{url:_url,httpStatus:_status,bizCode:_biz,workerError:String(_rateText||"").slice(0,200),retryAfterHeaderSec:_raHeader,retryAfterBodySec:Number(js && js.retryAfter) || 0,honoredRetryOnce:_retryAfterHonored,gateHits:Number(_rateState.hits || 0),source:String(js && js.source || "") || null});
+bbLinesLog("ERROR","rate limit hit — "+_routeKind,{url:_url,httpStatus:_status,bizCode:_biz,workerError:String(_rateText||"").slice(0,200),retryAfterHeaderSec:_raHeader,retryAfterBodySec:Number(js && js.retryAfter) || 0,honoredRetryOnce:_retryAfterHonored,gateHits:Number(_rateState.hits || 0),cooldownUntilSec:Math.max(0,Math.ceil((Number(_rateState.until || 0) - Date.now()) / 1000)),source:String(js && js.source || "") || null});
 if (_retryAfter > 0 && _retryAfter <= 30 && !_retryAfterHonored) {
 _retryAfterHonored = true;
 await new Promise(function(r) {
