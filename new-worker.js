@@ -4,7 +4,15 @@
 
    single 10-min maintenance cron. Handball, lines-snapshot, prepared/slate,
 
-   brain, OCR-import, warm/get-put and config.json subsystems removed. */
+   brain, OCR-import, warm/get-put and config.json subsystems removed.
+
+   v4.1: the SportyBetGate DO lease is now enforced — every list/event/booking
+
+   upstream fetch acquires a cross-isolate lease (900ms global spacing) before
+
+   touching SportyBet, the _t= cache-buster is coarsened to a per-minute bucket,
+
+   and all SportyBet-facing header sets share one UA fingerprint. */
 
 function bbFetch(env, u, o) { return (env && env.BB_ENGINE) ? env.BB_ENGINE.fetch(u, o) : fetch(u, o); }
 var __defProp = Object.defineProperty;
@@ -13,9 +21,9 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 // src/live_routes.mjs
 var SB_LIVE_BASE = "https://www.sportybet.com/api/ng/factsCenter/";
 var SB_LIVE_HEADERS = {
-  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+  "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36",
   "Accept": "application/json, text/plain, */*",
-  "Accept-Language": "en-US,en;q=0.9",
+  "Accept-Language": "en-NG,en;q=0.9",
   "Referer": "https://www.sportybet.com/ng/sport/basketball"
 };
 var LIVE_CORS = {
@@ -46,54 +54,25 @@ function liveJson(obj, status, extra) {
 }
 __name(liveJson, "liveJson");
 var sbLastLiveAt = 0;
-async function sbFetchJson(path) {
+async function sbFetchJson(env, path) {
   const gap = 250 - (Date.now() - sbLastLiveAt);
   if (gap > 0)
     await new Promise(function(r) {
       setTimeout(r, gap);
     });
   sbLastLiveAt = Date.now();
-  const ctl = new AbortController();
-  const timer = setTimeout(function() {
-    try {
-      ctl.abort();
-    } catch (_e) {
-    }
-  }, LIVE_TIMEOUT_MS);
+  const out = await sbGateFetch(env, "live:" + path, SB_LIVE_BASE + path + (path.indexOf("?") >= 0 ? "&" : "?") + "_t=" + sbCacheBuster(), LIVE_TIMEOUT_MS, "live", SB_LIVE_HEADERS);
+  if (!out || !out.res)
+    return { status: 0, ok: false, json: null, len: 0, snippet: String(out && out.error || "fetch_failed").slice(0, 160) };
+  let json = null;
   try {
-    const res = await fetch(SB_LIVE_BASE + path + (path.indexOf("?") >= 0 ? "&" : "?") + "_t=" + Date.now(), {
-      headers: SB_LIVE_HEADERS,
-      cf: { cacheTtl: 0 },
-      signal: ctl.signal
-    });
-    const text = await lvReadText(res, LIVE_TIMEOUT_MS);
-    let json = null;
-    try {
-      json = JSON.parse(text);
-    } catch (_e) {
-      json = null;
-    }
-    return { status: res.status, ok: res.ok, json, len: text.length, snippet: json ? "" : String(text || "").slice(0, 160) };
-  } finally {
-    clearTimeout(timer);
+    json = out.text ? JSON.parse(out.text) : null;
+  } catch (_e) {
+    json = null;
   }
+  return { status: out.status, ok: out.res.ok === true, json, len: (out.text || "").length, snippet: json ? "" : String(out.text || "").slice(0, 160) };
 }
 __name(sbFetchJson, "sbFetchJson");
-async function lvReadText(res, ms) {
-  let timer = null;
-  const guard = new Promise(function(_res, rej) {
-    timer = setTimeout(function() {
-      rej(new Error("body_read_timeout"));
-    }, ms);
-  });
-  try {
-    return await Promise.race([res.text(), guard]);
-  } finally {
-    if (timer)
-      clearTimeout(timer);
-  }
-}
-__name(lvReadText, "lvReadText");
 function collectEvents(json) {
   const d = json && json.data;
   if (!d)
@@ -126,13 +105,13 @@ function liveEndpoints() {
   ];
 }
 __name(liveEndpoints, "liveEndpoints");
-async function fetchLiveEvents() {
+async function fetchLiveEvents(env) {
   const t0 = Date.now();
   const attempts = [];
   for (const ep of liveEndpoints()) {
     let r;
     try {
-      r = await sbFetchJson(ep.path);
+      r = await sbFetchJson(env, ep.path);
     } catch (e) {
       attempts.push({ endpoint: ep.id, error: String(e && e.message || e) });
       continue;
@@ -443,9 +422,9 @@ function bbLiveGameFromEvent(payload) {
   return { live: !!game, game };
 }
 __name(bbLiveGameFromEvent, "bbLiveGameFromEvent");
-async function hydrate(game) {
+async function hydrate(game, env) {
   try {
-    const r = await sbFetchJson("event?eventId=" + encodeURIComponent(game.eventId) + "&productId=3");
+    const r = await sbFetchJson(env, "event?eventId=" + encodeURIComponent(game.eventId) + "&productId=3");
     if (!r.ok || !r.json)
       return null;
     const d = r.json.data;
@@ -469,7 +448,7 @@ async function bbLiveRoute(request, url, env) {
     }
     const debug = url.searchParams.get("debug") === "1";
     const full = url.searchParams.get("full") === "1";
-    const feed = await fetchLiveEvents();
+    const feed = await fetchLiveEvents(env);
     if (!feed.ok) {
       return liveJson({
         ok: false,
@@ -494,7 +473,7 @@ async function bbLiveRoute(request, url, env) {
     games = games.slice(0, LIVE_MAX_GAMES);
     if (full && games.length) {
       const head = games.slice(0, LIVE_HYDRATE_MAX);
-      const hydrated = await Promise.all(head.map(hydrate));
+      const hydrated = await Promise.all(head.map(function (g) { return hydrate(g, env); }));
       games = games.map(function(g, i) {
         return i < LIVE_HYDRATE_MAX && hydrated[i] ? hydrated[i] : g;
       });
@@ -524,7 +503,7 @@ __name(bbLiveRoute, "bbLiveRoute");
 var SB_GATE_NAME = "sportybet-provider";
 var SB_GATE_DEFAULT_COOLDOWN_MS = 6e4;
 var SB_GATE_MAX_COOLDOWN_MS = 9e5;
-var SB_GATE_MIN_GAP_MS = 400;
+var SB_GATE_MIN_GAP_MS = 900;
 
 function sbParseRetryAfter(v) {
   if (v == null) return null;
@@ -682,7 +661,22 @@ async function sbGateCall(env, payload) {
 __name(sbGateCall, "sbGateCall");
 
 async function sbGateFetch(env, key, upstream, timeoutMs, kind, headers) {
-  return sbFetchWithBackoff(upstream, headers || BB_SPORTY_HEADERS, Math.max(1000, Number(timeoutMs) || SB_UP_TIMEOUT_MS), 2);
+  const ms = Math.max(1000, Number(timeoutMs) || SB_UP_TIMEOUT_MS);
+  const hdrs = headers || BB_SPORTY_HEADERS;
+  const gkey = String(key || (String(kind || "sb") + ":" + upstream));
+  const lease = await sbGateCall(env, { op: "lease", key: gkey, kind: String(kind || ""), minGapMs: SB_GATE_MIN_GAP_MS });
+  if (lease && lease.status === "cooldown") {
+    const ra = Math.max(1, Number(lease.retryAfter) || 1);
+    return { res: { ok: false, status: 429, headers: { get: function (n) { return String(n).toLowerCase() === "retry-after" ? String(ra) : null; } } }, text: JSON.stringify({ bizCode: 19411, msg: "rate limit exceeded", source: "gate_cooldown" }), contentType: "application/json", status: 429, retries: 0, error: null, timedOut: false, gate: "cooldown" };
+  }
+  let out;
+  try { out = await sbFetchWithBackoff(upstream, hdrs, ms, 2); }
+  catch (e) { const m = String(e && e.message || e); out = { res: null, text: "", contentType: null, status: 0, retries: 0, error: m, timedOut: /abort|timeout/i.test(m) }; }
+  const cls = sbClassifyUpstream(out.status, out.text);
+  if (!cls.rateLimited) {
+    try { await sbGateCall(env, { op: "report", key: gkey, kind: String(kind || ""), rateLimited: false, httpStatus: out.status }); } catch (_e) {}
+  }
+  return out;
 }
 
 __name(sbGateFetch, "sbGateFetch");
@@ -830,7 +824,7 @@ async function sbWarmDrain(env) {
     }
     const upstream = BB_SPORTY_BASE + "event?eventId=" + encodeURIComponent(id) + "&productId=3";
     let out = null;
-    try { out = await sbWithUpstreamSlot(function () { return sbFetchWithBackoff(upstream, BB_SPORTY_HEADERS, SB_UP_TIMEOUT_MS, 0); }); } catch (_e) { out = null; }
+    try { out = await sbWithUpstreamSlot(function () { return sbGateFetch(env, "warm:" + id, upstream, SB_UP_TIMEOUT_MS, "event", BB_SPORTY_HEADERS); }); } catch (_e) { out = null; }
     drained++;
     if (!out || !out.res) { stopped = "fetch_failed"; await sbWarmSave(env, st); break; }
     let data = null;
@@ -885,6 +879,7 @@ __name(sbNormalizeEnvelope, "sbNormalizeEnvelope");
 
 
 var BB_SPORTY_BASE = "https://www.sportybet.com/api/ng/factsCenter/";
+function sbCacheBuster() { return Math.floor(Date.now() / 60000); }
 var BB_SPORTY_HEADERS = {
   "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36",
   "Accept": "application/json, text/plain, */*",
@@ -1035,7 +1030,7 @@ var SB_BOOK_HEADERS = {
   "clientid": "web",
   "operid": "2",
   "platform": "web",
-  "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/129.0.6610.96 Mobile/15E148 Safari/604.1"
+  "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36"
 };
 function bbBookJson(obj, status) {
   return new Response(JSON.stringify(obj), { status, headers: {
@@ -1155,7 +1150,7 @@ async function bbSportyBookRoute(request) {
 }
 __name(bbSportyBookRoute, "bbSportyBookRoute");
 var SB_BOOKING_URL = "https://www.sportybet.com/api/ng/orders/share/";
-async function bbSportyBookingRoute(request, url) {
+async function bbSportyBookingRoute(request, url, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
   }
@@ -1166,13 +1161,11 @@ async function bbSportyBookingRoute(request, url) {
   if (!/^[A-Z0-9]{4,12}$/.test(code)) {
     return bbSportyJson({ bizCode: 50200, error: "bad_code", hint: "code must be 4-12 alphanumeric chars" }, 400);
   }
-  let res, text;
-  try {
-    const _r = await sbFetchText(SB_BOOKING_URL + encodeURIComponent(code) + "?_t=" + Date.now(), BB_SPORTY_HEADERS, SB_UP_TIMEOUT_MS);
-    res = _r.res;
-    text = _r.text;
-  } catch (e) {
-    return bbSportyJson({ bizCode: 50200, error: "upstream_fetch_failed: " + String(e && e.message || e) }, 502);
+  const _r = await sbGateFetch(env, "book:" + code, SB_BOOKING_URL + encodeURIComponent(code) + "?_t=" + sbCacheBuster(), SB_UP_TIMEOUT_MS, "book");
+  const res = _r.res;
+  const text = _r.text;
+  if (!res) {
+    return bbSportyJson({ bizCode: 50200, error: "upstream_fetch_failed: " + String(_r.error || "no_response") }, 502);
   }
   let data = null;
   try {
@@ -1215,7 +1208,7 @@ async function sbFetchWithBackoff(upstream, headers, ms, maxRetries) {
     const ctl = new AbortController();
     const timer = setTimeout(function () { try { ctl.abort(); } catch (_e) {} }, ms);
     try {
-      const res = await fetch(upstream + (upstream.indexOf("?") >= 0 ? "&" : "?") + "_t=" + Date.now(), { headers: headers, cf: { cacheTtl: 0 }, signal: ctl.signal });
+      const res = await fetch(upstream + (upstream.indexOf("?") >= 0 ? "&" : "?") + "_t=" + sbCacheBuster(), { headers: headers, cf: { cacheTtl: 0 }, signal: ctl.signal });
       const text = await sbReadText(res, ms);
       const contentType = res.headers.get("content-type") || "";
       let biz = null;
@@ -1287,7 +1280,7 @@ async function sbListPage(env, page, hb) {
     try { return { body: JSON.parse(cached.text), cached: true, ageMs: now - cached.at }; } catch (_e) {}
   }
   const upstream = BB_SPORTY_BASE + "pcUpcomingEvents?sportId=sr%3Asport%3A" + (hb ? "6&marketId=1" : "2&marketId=219") + "&pageSize=" + pageSize + "&pageNum=" + page;
-  const out = await sbFetchWithBackoff(upstream, BB_SPORTY_HEADERS, SB_UP_TIMEOUT_MS, 2);
+  const out = await sbGateFetch(env, cacheKey, upstream, SB_UP_TIMEOUT_MS, "list", BB_SPORTY_HEADERS);
   if (!out.res || !out.res.ok) {
     if (cached && cached.at && now - cached.at < SB_STALE_MS) {
       try { return { body: JSON.parse(cached.text), cached: true, stale: true, ageMs: now - cached.at, upstreamStatus: out.status, retries: out.retries }; } catch (_e) {}
@@ -1348,7 +1341,7 @@ __name(sbCacheStatusRoute, "sbCacheStatusRoute");
 
 async function bbSportyRoute(request, url, env, ctx) {
   const p = url.pathname;
-  if (p === "/sporty/booking") return bbSportyBookingRoute(request, url);
+  if (p === "/sporty/booking") return bbSportyBookingRoute(request, url, env);
   if (p === "/sporty/book") return bbSportyBookRoute(request);
   if (p === "/sporty/cache-status") return sbCacheStatusRoute(request, url, env);
   if (p !== "/sporty/list" && p !== "/sporty/event") return null;
@@ -1396,7 +1389,7 @@ async function bbSportyRoute(request, url, env, ctx) {
   if (sbInflight.size > 500) sbInflight.clear();
   let inflight = sbInflight.get(cacheKey);
   if (!inflight) {
-    inflight = sbWithUpstreamSlot(function () { return sbFetchWithBackoff(upstream, BB_SPORTY_HEADERS, SB_UP_TIMEOUT_MS, 2); });
+    inflight = sbWithUpstreamSlot(function () { return sbGateFetch(env, cacheKey, upstream, SB_UP_TIMEOUT_MS, isEvent ? "event" : "list", BB_SPORTY_HEADERS); });
     sbInflight.set(cacheKey, inflight);
     inflight.then(function () { if (sbInflight.get(cacheKey) === inflight) sbInflight.delete(cacheKey); }, function () { if (sbInflight.get(cacheKey) === inflight) sbInflight.delete(cacheKey); });
   }
