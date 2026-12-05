@@ -6830,6 +6830,24 @@ oids: r.oids || null
 return prices;
 }
 var BB_SPORTY_FIELDS = [ [ "225", "ftMarket", "FT total" ], [ "68", "h1Market", "1H total" ], [ "__qx_h2", "h2Market", "2H total" ], [ "227", "teamAMarket", "Team A total" ], [ "228", "teamBMarket", "Team B total" ], [ "69", "h1TeamAMarket", "1H Team A" ], [ "70", "h1TeamBMarket", "1H Team B" ], [ "__qx_q1", "q1Market", "Q1 total" ], [ "__qx_q1a", "teamAQ1Market", "Team A Q1" ], [ "__qx_q1b", "teamBQ1Market", "Team B Q1" ], [ "__qx_q2", "q2Market", "Q2 total" ], [ "__qx_q3", "q3Market", "Q3 total" ], [ "__qx_q4", "q4Market", "Q4 total" ], [ "__qx_hq", "hqMarket", "Highest Qtr" ], [ "__qx_lq", "lqMarket", "Lowest Qtr" ] ];
+function bbSportyMarkUnavailableFields(parsed) {
+BB_SPORTY_FIELDS.forEach(function(f) {
+var el = document.getElementById(f[1]);
+if (!el) return;
+if (String(el.value || "").trim() !== "") return;
+try {
+if (!bbSportyFieldAllowedForLeague(f[1], document.getElementById("leagueSelect")?.value || "")) return;
+} catch (_alaE) {}
+if (parsed && parsed[f[2]]) return;
+el.placeholder = "not available";
+});
+}
+function bbSportyResetFieldPlaceholders() {
+BB_SPORTY_FIELDS.forEach(function(f) {
+var el = document.getElementById(f[1]);
+if (el) el.placeholder = "not loaded";
+});
+}
 var BB_SPORTY_QX_IDS = {
 hq: [],
 lq: [],
@@ -8257,6 +8275,9 @@ return !parsed[field[2]];
 return field[2];
 });
 window.__bbSportyLast.missingMarkets = _missingMarketNames;
+try {
+bbSportyMarkUnavailableFields(parsed);
+} catch (_muaE) {}
 var _staleNote = result.stale === true ? "Stale snapshot — these odds are not live" + (result.source ? " (source: " + result.source + ")" : "") : "";
 var _partialNote = result.marketsPartial === true ? "Partial market set — only the main market is present; more exist upstream." : "";
 var _marketSummary = "";
@@ -8334,6 +8355,9 @@ var pairs = bbSportyNamePairs();
 var _pairsKey = opts.pairsKey != null ? String(opts.pairsKey) : pairs.length ? pairs[0].slice().sort().join("|") : "";
 var token = window.__bbSportyToken = (window.__bbSportyToken || 0) + 1;
 var matchGen = Number(window.__bbMatchGen || 0);
+try {
+bbSportyResetFieldPlaceholders();
+} catch (_rphE) {}
 if (!pairs.length && !opts.pending) {
 bbLinesLog("WARN", "lines lookup skipped — team names missing", {pairsCount: 0, hasPending: !!opts.pending});
 return bbSportyApply({
@@ -8581,6 +8605,9 @@ document.addEventListener("DOMContentLoaded", function() {
 var ls = document.getElementById("leagueSelect");
 var c = document.getElementById("clearBtn");
 if (c) c.addEventListener("click", function() {
+try {
+bbSportyResetFieldPlaceholders();
+} catch (_cphE) {}
 window.__bbSportyToken = (window.__bbSportyToken || 0) + 1;
 document.querySelectorAll("textarea").forEach(function(t) {
 t.value = "";
