@@ -8332,13 +8332,16 @@ var pairs = bbSportyNamePairs();
 var _pairsKey = opts.pairsKey != null ? String(opts.pairsKey) : pairs.length ? pairs[0].slice().sort().join("|") : "";
 var token = window.__bbSportyToken = (window.__bbSportyToken || 0) + 1;
 var matchGen = Number(window.__bbMatchGen || 0);
-if (!pairs.length && !opts.pending) return bbSportyApply({
+if (!pairs.length && !opts.pending) {
+bbLinesLog("WARN", "lines lookup skipped — team names missing", {pairsCount: 0, hasPending: !!opts.pending});
+return bbSportyApply({
 ok: false,
 reason: "team names missing (fill Player A / Player B Name)"
 }, {
 token: token,
 matchGen: matchGen
 });
+}
 if (pairs.length) bbMarketStatus("Market lookup: looking up " + pairs[0][0] + " v " + pairs[0][1] + "…");
 var res;
 var sMs = opts.startMs != null ? opts.startMs : bbIsAutoLeague(bbCurLeague()) ? bbFixtureStartMs() : 0;
@@ -8397,7 +8400,10 @@ var sl = window.__bbSportyLast;
 return !!(bbLinesLoaded() && bbMissingCoreLines(sl.filled).length === 0);
 }
 async function bbEnsureMarketLines(gen, maxTries, autoParlayProof) {
-if (bbEnsureMarketLines._inflight && (bbEnsureMarketLines._inflightGen == null || gen == null || Number(bbEnsureMarketLines._inflightGen) === Number(gen))) return bbEnsureMarketLines._inflight;
+if (bbEnsureMarketLines._inflight && (bbEnsureMarketLines._inflightGen == null || gen == null || Number(bbEnsureMarketLines._inflightGen) === Number(gen))) {
+bbLinesLog("INFO", "lines ensure joined an in-flight run", {gen: gen == null ? null : Number(gen)});
+return bbEnsureMarketLines._inflight;
+}
 var _run = _bbEnsureMarketLinesRun(gen, maxTries, autoParlayProof);
 bbEnsureMarketLines._inflight = _run;
 bbEnsureMarketLines._inflightGen = gen;
@@ -8412,11 +8418,18 @@ bbEnsureMarketLines._inflightGen = null;
 }
 async function _bbEnsureMarketLinesRun(gen, maxTries, autoParlayProof) {
 autoParlayProof = autoParlayProof || null;
+bbLinesLog("INFO", "lines ensure started", {gen: gen == null ? null : Number(gen), maxTries: Number(maxTries) || 0, hasProof: !!autoParlayProof});
 try {
 if (window.__bbLinesPending) await window.__bbLinesPending;
 } catch (_pendingLineE) {}
-if (gen != null && (window.__bbMatchGen || 0) !== gen) return false;
-if (bbLinesLoaded(autoParlayProof)) return true;
+if (gen != null && (window.__bbMatchGen || 0) !== gen) {
+bbLinesLog("WARN", "lines ensure aborted — match generation changed before lines ran", {genExpected: Number(gen), genNow: Number(window.__bbMatchGen || 0)});
+return false;
+}
+if (bbLinesLoaded(autoParlayProof)) {
+bbLinesLog("INFO", "lines ensure skipped — lines already loaded", {filledCount: Array.isArray((window.__bbSportyLast || {}).filled) ? (window.__bbSportyLast || {}).filled.length : 0});
+return true;
+}
  /* a partial response is final; missing markets are not re-requested */ var last = window.__bbSportyLast || {};
 if (last.notListed) {
 bbSportyStatus("Skipped, not listed on SportyBet", "note");
@@ -8431,18 +8444,25 @@ bbMarketStatus(noMarkets, "note");
 bbLinesLog("WARN","lines skipped — fixture matched but zero markets published",{marketCount:Number(last.marketCount) || 0});
 return false;
 }
-/* Do not turn a network / parsing failure into a claim that the book has no markets. */ if (gen != null && (window.__bbMatchGen || 0) !== gen) return false;
+/* Do not turn a network / parsing failure into a claim that the book has no markets. */ if (gen != null && (window.__bbMatchGen || 0) !== gen) {
+bbLinesLog("WARN", "lines ensure aborted — match generation changed before lines ran", {genExpected: Number(gen), genNow: Number(window.__bbMatchGen || 0)});
+return false;
+}
 if (!last.reason && !last.ok) {
 var noResult = "SportyBet market lookup did not return a verified result. No retry was made.";
 bbSportyStatus(noResult, true);
 bbMarketStatus(noResult, true);
 bbLinesLog("ERROR","lines skipped — lookup did not return a verified result",{lastOk:!!last.ok,reason:last.reason || null,notListed:!!last.notListed});
 }
+bbLinesLog("WARN", "lines ensure finished with no loaded lines", {linesLoaded: false, lastOk: !!last.ok, reason: last.reason || null, notListed: !!last.notListed, marketCount: Number(last.marketCount) || 0, filledCount: Array.isArray(last.filled) ? last.filled.length : 0});
 return false;
 }
 async function bbFetchWithSporty(core, self, args) {
 var lk = bbCurLeague();
-if (!bbIsAutoLeague(lk)) return core.apply(self, args);
+if (!bbIsAutoLeague(lk)) {
+bbLinesLog("WARN", "lines not scheduled — league is not an auto-fetch league, SportyBet lookup never runs", {league: lk, historyProvider: "none"});
+return core.apply(self, args);
+}
 var home = String((document.getElementById("teamAName") || {}).value || "").trim(), away = String((document.getElementById("teamBName") || {}).value || "").trim();
 var root = window;
 var _pre = root.__bbAutoParlayLinePreflight, _preMatch = false;
@@ -8474,6 +8494,7 @@ if (pending) window.__bbLinesPending = _linesP;
 var _lineJob = async function() {
 try {
 if (pending && (window.__bbMatchGen || 0) === _gen) {
+bbLinesLog("INFO", "lines job started — SportyBet fixture lookup", {home: home, away: away, gen: _gen});
 try {
 await bbSportyRun({
 pending: pending,
@@ -8487,7 +8508,12 @@ _lr();
 } catch (_lrE2) {}
 try {
 await bbEnsureMarketLines(_gen, 3, _autoParlayProof);
-} catch (_e2) {}
+} catch (_e2) {
+bbLinesLog("ERROR", "lines ensure threw inside lines job", {why: String(_e2 && _e2.message || _e2)});
+}
+}
+else {
+bbLinesLog("WARN", "lines job skipped before SportyBet lookup", {hasPending: !!pending, home: home, away: away, genNow: Number(window.__bbMatchGen || 0), genExpected: _gen});
 }
 } finally {
 if (window.__bbLinesPending === _linesP) window.__bbLinesPending = null;
@@ -83213,11 +83239,14 @@ if (typeof bbEnsureMarketLines === "function") linesOk = await withTimeout(bbEns
 } catch (eL) {
 linesOk = false;
 lineWhy = String(eL && eL.message || eL);
+bbLinesLog("ERROR", "lines ensure threw at prediction site", {why: lineWhy});
 }
 if (linesOk === "__timeout__") {
 linesOk = false;
 lineWhy = "market-line lookup timed out";
+bbLinesLog("ERROR", "lines ensure timed out at prediction site", {timeoutMs: 75000});
 }
+bbLinesLog(linesOk === true ? "INFO" : "WARN", "lines ensure finished at prediction site", {linesOk: linesOk === true, why: lineWhy || null});
 return linesOk;
 }() ]);
 linesOk = _parallelLoads[1];
