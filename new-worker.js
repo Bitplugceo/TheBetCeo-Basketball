@@ -34,7 +34,17 @@
 
    waiting for the next cron tick; drains in background via waitUntil, respects lock+cooldown
 
-   (deploy 5). */
+   (deploy 5).
+
+   v4.1.6: warmer is now a perpetual rolling refresh cycle — warmed games are
+
+   re-queued (back) instead of dropped, so every known fixture is re-fetched
+
+   once per cycle and lines that SportyBet uploads late are picked up
+
+   automatically; games whose start time has passed drop out of the cycle
+
+   (deploy 6). */
 
 function bbFetch(env, u, o) { return (env && env.BB_ENGINE) ? env.BB_ENGINE.fetch(u, o) : fetch(u, o); }
 var __defProp = Object.defineProperty;
@@ -848,19 +858,19 @@ async function sbWarmDrain(env) {
   await sbWarmSave(env, st);
   const t0 = Date.now();
   let drained = 0, stopped = null;
+  const requeue = [];
   while (st.ids.length && Date.now() - t0 < SB_WARM_BUDGET_MS) {
     const id = st.ids[0];
     const cached = await sbCacheGet(env, sbCacheKey("event", id));
     if (cached && cached.at && Date.now() - cached.at < SB_EVENT_FRESH_MS) {
-      st.ids.shift();
-      await sbWarmSave(env, st);
+      requeue.push(st.ids.shift());
       continue;
     }
     const upstream = BB_SPORTY_BASE + "event?eventId=" + encodeURIComponent(id) + "&productId=3";
     let out = null;
     try { out = await sbWithUpstreamSlot(function () { return sbGateFetch(env, "warm:" + id, upstream, SB_UP_TIMEOUT_MS, "event", BB_SPORTY_HEADERS); }); } catch (_e) { out = null; }
     drained++;
-    if (!out || !out.res) { stopped = "fetch_failed"; await sbWarmSave(env, st); break; }
+    if (!out || !out.res) { stopped = "fetch_failed"; break; }
     let data = null;
     try { data = out.text ? JSON.parse(out.text) : null; } catch (_e) {}
     data = sbNormalizeEnvelope(data);
@@ -869,7 +879,6 @@ async function sbWarmDrain(env) {
     if (rateLimited) {
       await sbCooldownSet(env, sbRetryAfterSecs(out), "/sporty/warm", out.status, biz);
       stopped = "rate_limited";
-      await sbWarmSave(env, st);
       break;
     }
     if (out.res.ok && biz === 10000 && data && data.data != null) {
@@ -881,14 +890,21 @@ async function sbWarmDrain(env) {
       await sbCachePut(env, sbCacheKey("event", id), JSON.stringify(evBody), isLive);
       st.warmedCount = (st.warmedCount || 0) + 1;
       st.lastWarmedId = id;
+      let _wst = 0;
+      try { _wst = Number(data.data && (data.data.estimateStartTime || data.data.startTime) || 0) || 0; } catch (_wsE) {}
+      if (_wst > Date.now()) requeue.push(id);
     }
     st.ids.shift();
-    await sbWarmSave(env, st);
     if (st.ids.length && Date.now() - t0 < SB_WARM_BUDGET_MS) await sbSleep(SB_WARM_GAP_MS);
+  }
+  if (requeue.length) {
+    const _seen = new Set(st.ids);
+    for (let _i = 0; _i < requeue.length; _i++) { if (!_seen.has(requeue[_i])) { _seen.add(requeue[_i]); st.ids.push(requeue[_i]); } }
+    st.ids = st.ids.slice(0, SB_WARM_MAX_QUEUE);
   }
   st.lockUntil = 0;
   await sbWarmSave(env, st);
-  return { ok: true, drained: drained, stopped: stopped, remaining: st.ids.length, warmedCount: st.warmedCount, lastWarmedId: st.lastWarmedId };
+  return { ok: true, drained: drained, stopped: stopped, remaining: st.ids.length, requeued: requeue.length, warmedCount: st.warmedCount, lastWarmedId: st.lastWarmedId };
 }
 __name(sbWarmDrain, "sbWarmDrain");
 
