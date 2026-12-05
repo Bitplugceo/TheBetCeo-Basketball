@@ -83012,12 +83012,6 @@ _allRetryTimer = null;
 if (!_allLoading) allEnsureList(!!day.failedPages.length);
 }, 6e4);
 }
-if (day.unmatched.length) {
-var shownU = day.unmatched.slice(0, 12).map(function(u) {
-return esc(u.name || "?") + " (" + u.count + ")";
-}).join(", ");
-extra += '<div class="apMuted" style="padding:10px 8px;font-size:12px">Not in your engine (' + day.unmatched.length + "): " + shownU + (day.unmatched.length > 12 ? ", +" + (day.unmatched.length - 12) + " more" : "") + "</div>";
-}
 if (extra) list.insertAdjacentHTML("beforeend", extra);
 if (az) {
 az.innerHTML = "";
