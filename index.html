@@ -12,6 +12,18 @@ function bbWorkerBase() {
 return BB_WORKER_BASE_URL;
 }
 (function() {
+var _bbWarmKickedAt = 0;
+function bbWarmKick() {
+var t = Date.now();
+if (t - _bbWarmKickedAt < 3e5) return;
+_bbWarmKickedAt = t;
+try { fetch(bbWorkerBase() + "/sporty/warm?kick=1", { mode: "cors", cache: "no-store" }).catch(function() {}); } catch (_wkE) {}
+}
+window.bbWarmKick = bbWarmKick;
+if (document.readyState === "complete") setTimeout(bbWarmKick, 1500);
+else window.addEventListener("load", function() { setTimeout(bbWarmKick, 1500); });
+})();
+(function() {
 if (window.bbHeavy) return;
 var owner = null, at = 0;
 window.bbHeavy = {
