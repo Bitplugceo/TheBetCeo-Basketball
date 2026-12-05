@@ -19843,6 +19843,19 @@ const WNBA_TEAM_MAP = {
   tempo: 131935,
   toronto: 131935};
 const _schedCache = new Map();
+const BB_SCHED_CACHE_TTL_MS = 60 * 1000;
+function bbSchedCacheEntry(key) {
+  try {
+    if (!_schedCache.has(key)) return null;
+    const hit = _schedCache.get(key);
+    if (hit && typeof hit === "object" && "p" in hit) {
+      if (Date.now() - Number(hit.at || 0) > BB_SCHED_CACHE_TTL_MS) { _schedCache.delete(key); return null; }
+      return hit.p;
+    }
+    return hit;
+  } catch (_eSchedGet) { return null; }
+}
+function bbSchedCacheStore(key, p) { cacheSet(_schedCache, key, { at: Date.now(), p }); }
 const _summaryCache = new Map();
 const _fixtureCache = new Map();
 const _teamCatalogCache = new Map();
@@ -36995,6 +37008,7 @@ async function _bbRdProxyFetchNet(url, timeoutMs = 12000) {
     if (/api\.kbl\.or\.kr\/match\/list\/today/i.test(s)) return 10 * 1000;
     if (/api\.kbl\.or\.kr\/match\/[A-Za-z0-9]+$/i.test(s)) return 10 * 1000;
     if (/api\.kbl\.or\.kr\/match\/[A-Za-z0-9]+\/text-cast$/i.test(s)) return 8 * 1000;  
+    if (/\/teams\/[^/]+\/schedule\?/i.test(s)) return 60 * 1000;
     return 15 * 60 * 1000;
   }
   if (_proxyFetchCache.has(cacheKey)) {
@@ -38209,14 +38223,15 @@ async function fetchNbaSummerGameRefsViaScoreboard(base, teamId) {
     const _summerBatchKeys = dateKeys.slice(_sbi, _sbi + _summerBatchSize);
     const _summerBatchJobs = _summerBatchKeys.map((dateKey) => {
       const key = `${base}:sbscan:${dateKey}`;
-      return _schedCache.has(key)
-        ? _schedCache.get(key)
+      const _sbHit = bbSchedCacheEntry(key);
+      return _sbHit
+        ? _sbHit
         : (() => {
             const p = proxyFetch(`${base}/scoreboard?dates=${dateKey}&limit=200`).catch((err) => {
               _schedCache.delete(key);
               return null;
             });
-            cacheSet(_schedCache, key, p);
+            bbSchedCacheStore(key, p);
             return p;
           })();
     });
@@ -38664,7 +38679,7 @@ function bbResolveTeamVenueIsHome(teamRow, scheduleRef, competitors, targetTeamI
   return null;
 }
 
-async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) {
+async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true, _bbOrderRetry = false) {
   if (typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague(leagueKey)) { engineDebug("women's competition blocked at fetch time", { leagueKey: leagueKey }); return null; }
   if (teamId == null || teamId === "" || String(teamId) === "undefined" || String(teamId) === "null") {
     engineDebug("fetchScheduleCore skipped — missing teamId", { teamId, leagueKey });
@@ -38693,8 +38708,9 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
       for (const stype of rules.scheduleTypes) {
         const key = `${base}:sched:${teamId}:${season}:${stype}`;
         const _bbPs = (window.__bbPrimedSched && window.__bbPrimedSched.exp > Date.now()) ? window.__bbPrimedSched.map[key] : null;
-        const req = _bbPs ? Promise.resolve(_bbPs) : _schedCache.has(key)
-          ? _schedCache.get(key)
+        const _schedHit = _bbPs ? Promise.resolve(_bbPs) : bbSchedCacheEntry(key);
+        const req = _schedHit
+          ? _schedHit
           : (() => {
               const p = proxyFetch(
                 `${base}/teams/${teamId}/schedule?season=${season}&seasontype=${stype}`,
@@ -38702,7 +38718,7 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
                 _schedCache.delete(key);
                 throw err;
               });
-              cacheSet(_schedCache, key, p);
+              bbSchedCacheStore(key, p);
               return p;
             })();
         _schedJobList.push(req);
@@ -39314,9 +39330,33 @@ async function fetchScheduleCore(base, teamId, leagueKey, allowFallback = true) 
     } catch (_eSeasonLedger) { out.complete = false; out.rows = []; out.reason = "season_ledger_error"; }
     return out;
   })();
+  const _bbOrderCheck = (function () {
+    let prevMs = Infinity;
+    for (let i = 0; i < overallGameRows.length; i++) {
+      const t = Date.parse(String(overallGameRows[i] && overallGameRows[i].date || ""));
+      if (!Number.isFinite(t)) return { ok: false, reason: "row_date_unparseable", index: i };
+      if (t > prevMs) return { ok: false, reason: "series_not_newest_first", index: i };
+      prevMs = t;
+    }
+    if (scored5.length !== overallGameRows.length || allowed5.length !== overallGameRows.length) return { ok: false, reason: "series_row_length_mismatch", index: -1 };
+    return { ok: true, reason: "", index: -1 };
+  })();
+  if (!_bbOrderCheck.ok) {
+    engineDebug("fetchScheduleCore date-order invariant failed", { teamId, leagueKey, reason: _bbOrderCheck.reason, index: _bbOrderCheck.index, retrying: !_bbOrderRetry });
+    try { if (typeof bbCaptureEngineErrorNote === "function") bbCaptureEngineErrorNote("schedule", "date-order invariant failed: " + _bbOrderCheck.reason, "", false); } catch (_eInv) {}
+    if (!_bbOrderRetry) {
+      const _purgeSchedPrefix = String(base) + ":sched:" + String(teamId) + ":";
+      const _purgeUrlPrefix = String(base) + "/teams/" + String(teamId) + "/schedule?";
+      try { Array.from(_schedCache.keys()).forEach((k) => { if (String(k).indexOf(_purgeSchedPrefix) === 0) _schedCache.delete(k); }); } catch (_ePurge1) {}
+      try { if (typeof _proxyFetchCache !== "undefined" && _proxyFetchCache) Array.from(_proxyFetchCache.keys()).forEach((k) => { if (String(k).indexOf(_purgeUrlPrefix) === 0) _proxyFetchCache.delete(k); }); } catch (_ePurge2) {}
+      return fetchScheduleCore(base, teamId, leagueKey, allowFallback, true);
+    }
+    return null;
+  }
   return scored5.length >= 1
     ? {
         recencyGap: _bbSkippedNewer.length > 0, skippedNewerEvents: _bbSkippedNewer,
+        seriesDateOrderVerified: true,
         scored: scored5.slice(0, 5),
         allowed: allowed5.slice(0, 5),
         scored5: scored5.slice(0, 5), allowed5: allowed5.slice(0, 5),
@@ -39515,8 +39555,9 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
     for (const stype of _bbScanTypes) {
       const key = `${base}:sched:${tA}:${season}:${stype}`;
       const _bbPh = (window.__bbPrimedH2H && window.__bbPrimedH2H.exp > Date.now()) ? window.__bbPrimedH2H.map[key] : null;
-      const req = _bbPh ? Promise.resolve(_bbPh) : _schedCache.has(key)
-        ? _schedCache.get(key)
+      const _h2hSchedHit = _bbPh ? Promise.resolve(_bbPh) : bbSchedCacheEntry(key);
+      const req = _h2hSchedHit
+        ? _h2hSchedHit
         : (() => {
             const p = proxyFetch(
               `${base}/teams/${teamAId}/schedule?season=${season}&seasontype=${stype}`,
@@ -39524,7 +39565,7 @@ async function fetchH2HCore(base, teamAId, teamBId, leagueKey) {
               _schedCache.delete(key);
               throw err;
             });
-            cacheSet(_schedCache, key, p);
+            bbSchedCacheStore(key, p);
             return p;
           })();
       scheduleJobs.push(
@@ -45792,6 +45833,8 @@ async function fetchESPNCore(league, teamAName, teamBName) {
         current: window.__espnCoreFetchGen});
       return;
     }
+    if (aStats?.recencyGap) messages.push(safeText(teamAName) + ": newer game(s) not final at fetch time \u2014 last-5 may exclude the latest result; re-fetch in ~1 min \u26a0");
+    if (bStats?.recencyGap) messages.push(safeText(teamBName) + ": newer game(s) not final at fetch time \u2014 last-5 may exclude the latest result; re-fetch in ~1 min \u26a0");
     if (aStats?.scored?.length > 0) {
       document.getElementById("aFTScored").value = aStats.scored.slice(0, 5).join(",");
       if (aStats.allowed?.length > 0)
