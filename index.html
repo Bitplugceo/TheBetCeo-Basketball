@@ -7708,7 +7708,7 @@ __atMs: Date.now()
 notes.unshift(note);
 if (notes.length > 50) notes.length = 50;
 bbSaveEngineDiagnosticNotes(store);
-if (!noAlert && alert && typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[" + classification.code + "] " + classification.title);
+if (!noAlert && (alert || classification.severity === "critical") && typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[" + classification.code + "] " + classification.title);
 try {
 if (typeof AFDB !== "undefined" && typeof AFDB.log === "function") AFDB.log(classification.severity === "critical" ? "ERROR" : "WARN", classification.code, classification.message.slice(0, 300), detail ? String(detail).slice(0, 200) : null);
 } catch (_afDiag) {}
@@ -8140,7 +8140,9 @@ var _failReason = String(result && result.reason || "");
 window.__bbSportyLast = {
 ok: false,
 notListed: _nl,
-reason: _failReason
+reason: _failReason,
+rateLimited: !!(result && result.rateLimited),
+retryAfterSeconds: Number(result && result.retryAfterSeconds) || 0
 };
 if (!opts.keepLines && !(result && result.marketsUnavailable === true)) {
 try {
@@ -8353,7 +8355,9 @@ forceRefresh: !!opts.forceRefresh
 if (e && e.bbMarketsUnavailable) res = {
 ok: false,
 marketsUnavailable: true,
-reason: BB_SPORTY_RATE_LIMIT_MSG
+reason: BB_SPORTY_RATE_LIMIT_MSG,
+rateLimited: true,
+retryAfterSeconds: Number(e && e.retryAfterSeconds) || 0
 }; else if (e && e.bbEventUnavailable) res = {
 ok: false,
 notListed: true,
@@ -8363,7 +8367,9 @@ ok: false,
 reason: String(e && e.message || e)
 }; else res = {
 ok: false,
-reason: "fetch failed (" + String(e && e.message || e) + ")"
+reason: "fetch failed (" + String(e && e.message || e) + ")",
+rateLimited: !!(e && (e.bbRateLimited || e.bbRateGated || e.bbMarketsUnavailable)),
+retryAfterSeconds: Number(e && e.retryAfterSeconds) || 0
 };
 }
 return bbSportyApply(res, {
@@ -8481,7 +8487,9 @@ if (_preMatch) root.__bbAutoParlayActiveProof = _pre;
 var pending = _preMatch ? Promise.resolve(_pre.result) : home && away ? bbSportyLookup(home, away, bbFixtureStartMs()).catch(function(e) {
 return {
 ok: false,
-reason: "fetch failed (" + String(e && e.message || e) + ")"
+reason: "fetch failed (" + String(e && e.message || e) + ")",
+rateLimited: !!(e && (e.bbRateLimited || e.bbMarketsUnavailable)),
+retryAfterSeconds: Number(e && e.retryAfterSeconds) || 0
 };
 }) : null;
 var _pendingPairsKey = pending ? [ String(home || "").trim(), String(away || "").trim() ].sort().join("|") : null;
@@ -8510,6 +8518,33 @@ try {
 await bbEnsureMarketLines(_gen, 3, _autoParlayProof);
 } catch (_e2) {
 bbLinesLog("ERROR", "lines ensure threw inside lines job", {why: String(_e2 && _e2.message || _e2)});
+}
+var _sl = window.__bbSportyLast || null;
+if (_sl && _sl.rateLimited && !bbLinesLoaded(_autoParlayProof) && Number(_sl.retryAfterSeconds) <= 60) {
+var _ra = Number(_sl.retryAfterSeconds) || 30;
+bbLinesLog("WARN", "rate limited — retrying lines once after the requested window", {retryAfterSec: _ra, gen: _gen});
+await new Promise(function(r) {
+setTimeout(r, _ra * 1e3);
+});
+if ((window.__bbMatchGen || 0) === _gen) {
+try {
+await bbSportyRun({
+pending: bbSportyLookup(home, away, bbFixtureStartMs()).catch(function(_rlE) {
+return {
+ok: false,
+reason: "fetch failed (" + String(_rlE && _rlE.message || _rlE) + ")",
+rateLimited: !!(_rlE && (_rlE.bbRateLimited || _rlE.bbMarketsUnavailable)),
+retryAfterSeconds: Number(_rlE && _rlE.retryAfterSeconds) || 0
+};
+}),
+autoParlayProof: _autoParlayProof,
+pairsKey: _pendingPairsKey
+});
+} catch (_e3) {}
+try {
+await bbEnsureMarketLines(_gen, 3, _autoParlayProof);
+} catch (_e4) {}
+}
 }
 }
 else {
@@ -57562,8 +57597,8 @@ opts = opts || {};
 var _url = String(url || "");
 var _isMarketRoute = /\/sporty\/(?:list|event)(?:\?|$)/i.test(_url);
 var _routeKind = /\/sporty\/list(?:\?|$)/i.test(_url) ? "list" : /\/sporty\/event(?:\?|$)/i.test(_url) ? "event" : "";
-if(_routeKind)bbLinesLog("FETCH","request → "+_routeKind,{url:_url,tries:tries});
 var tries = _isMarketRoute ? 1 : Math.max(1, Number(opts.tries) || 1);
+if(_routeKind)bbLinesLog("FETCH","request → "+_routeKind,{url:_url,tries:tries});
 var lastErr = null, needData = opts.needData !== false;
 var _retryAfterHonored = false;
 for (var i = 0; i < tries; i++) {
@@ -57684,7 +57719,15 @@ throw lastErr || new Error("SportyBet request failed");
 }
 async function bbSportyGetList(base, maxPages, force, stopWhen) {
 maxPages = Math.max(1, Math.min(8, Number(maxPages || BB_SP_LOOKUP_PAGES) || 8));
-if (!force && _bbSpListCache && Date.now() - Number(_bbSpListCache.at || 0) < BB_SP_LIST_TTL && !_bbSpListCache.early && (_bbSpListCache.complete || _bbSpListCache.capped || Number(_bbSpListCache.pages) >= maxPages)) return _bbSpListCache;
+if (!force && _bbSpListCache && Date.now() - Number(_bbSpListCache.at || 0) < BB_SP_LIST_TTL && (_bbSpListCache.complete || _bbSpListCache.capped || Number(_bbSpListCache.pages) >= maxPages)) return _bbSpListCache;
+var _earlyHit = false;
+try {
+_earlyHit = !!(typeof stopWhen === "function" && _bbSpListCache && _bbSpListCache.early && stopWhen(_bbSpListCache.events || []));
+} catch (_earlyE) {}
+if (!force && _bbSpListCache && _bbSpListCache.early && _earlyHit && Date.now() - Number(_bbSpListCache.at || 0) < BB_SP_LIST_TTL) {
+bbLinesLog("FETCH", "fixture list served from early-stop cache — this game is already in it", {pages: Number(_bbSpListCache.pages) || 0, events: (_bbSpListCache.events || []).length, ageSec: Math.round((Date.now() - Number(_bbSpListCache.at || 0)) / 1000)});
+return _bbSpListCache;
+}
 if (_bbSpListInflight) {
 var _joined = await _bbSpListInflight;
 /* [PATCH early-stop] a list that stopped early only proves the game its owner was looking for; reuse it only if this caller's game is in it too. */ if (!_joined || !_joined.early || typeof stopWhen === "function" && stopWhen(_joined.events)) return _joined;
