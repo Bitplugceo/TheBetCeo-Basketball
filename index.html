@@ -8544,13 +8544,15 @@ await bbEnsureMarketLines(_gen, 3, _autoParlayProof);
 bbLinesLog("ERROR", "lines ensure threw inside lines job", {why: String(_e2 && _e2.message || _e2)});
 }
 var _sl = window.__bbSportyLast || null;
-if (_sl && _sl.rateLimited && !bbLinesLoaded(_autoParlayProof) && Number(_sl.retryAfterSeconds) <= 60) {
-var _ra = Number(_sl.retryAfterSeconds) || 30;
-bbLinesLog("WARN", "rate limited — retrying lines once after the requested window", {retryAfterSec: _ra, gen: _gen});
+var _rlAttempt = 0;
+while (_sl && _sl.rateLimited && !bbLinesLoaded(_autoParlayProof) && _rlAttempt < 3 && Number(_sl.retryAfterSeconds) <= 120) {
+_rlAttempt++;
+var _ra = Math.min(Math.max(Number(_sl.retryAfterSeconds) || 30, 5), 120);
+bbLinesLog("WARN", "rate limited — retrying lines after the requested window", {retryAfterSec: _ra, attempt: _rlAttempt, maxAttempts: 3, gen: _gen});
 await new Promise(function(r) {
-setTimeout(r, _ra * 1e3);
+setTimeout(r, _ra * 1e3 + 500);
 });
-if ((window.__bbMatchGen || 0) === _gen) {
+if ((window.__bbMatchGen || 0) !== _gen) break;
 try {
 await bbSportyRun({
 pending: bbSportyLookup(home, away, bbFixtureStartMs()).catch(function(_rlE) {
@@ -8568,7 +8570,7 @@ pairsKey: _pendingPairsKey
 try {
 await bbEnsureMarketLines(_gen, 3, _autoParlayProof);
 } catch (_e4) {}
-}
+_sl = window.__bbSportyLast || null;
 }
 }
 else {
@@ -36107,6 +36109,20 @@ return JSON.stringify(parsed);
 return null;
 }
 }
+function bbPruneTrackerJsonArchived(value, keepArchived, dropSnapshots) {
+try {
+const base = bbLeanTrackerJson(value, dropSnapshots);
+if (!base) return null;
+const parsed = JSON.parse(base);
+if (Array.isArray(parsed.archivedPicks)) {
+const _ts = p => Number(p && (p.settledAt || p.updatedAt || p.closingAt || p.createdAt)) || 0;
+parsed.archivedPicks = parsed.archivedPicks.slice().sort((a, b) => _ts(b) - _ts(a)).slice(0, Math.max(0, Number(keepArchived) || 0));
+}
+return JSON.stringify(parsed);
+} catch (_e) {
+return null;
+}
+}
 async function writeAsyncStorage(key, value) {
 try {
 await _bbIdbTx("readwrite", store => {
@@ -36143,17 +36159,24 @@ if (typeof reportSoftFailure === "function") reportSoftFailure("empty-catch", _b
 return serialized;
 } catch (lsErr) {
 if (lsErr.name === "QuotaExceededError" && typeof value === "string" && value.includes('"archivedPicks"')) {
+const _rescueLadder = [
+{ label: "lean", json: bbLeanTrackerJson(value, true) },
+{ label: "archived-200", json: bbPruneTrackerJsonArchived(value, 200, true) },
+{ label: "archived-50", json: bbPruneTrackerJsonArchived(value, 50, true) },
+{ label: "archived-0", json: bbPruneTrackerJsonArchived(value, 0, true) }
+];
+let _rescued = false;
+for (const _rung of _rescueLadder) {
+if (!_rung.json) continue;
 try {
-const leanest = bbLeanTrackerJson(value, true);
-if (leanest) {
-localStorage.setItem(key, leanest);
-return leanest;
+localStorage.setItem(key, _rung.json);
+console.warn("[BB Engine] writeAsyncStorage quota rescue saved a reduced tracker payload", { key: key, rung: _rung.label, bytes: _rung.json.length });
+engineDebug("storage quota rescue applied", { key: key, rung: _rung.label, bytes: _rung.json.length });
+_rescued = true;
+return _rung.json;
+} catch (_rungErr) {}
 }
-} catch (rescueErr) {
-engineDebug("writeAsyncStorage rescue-parse failed", {
-error: rescueErr?.message || String(rescueErr)
-});
-}
+if (!_rescued) engineDebug("writeAsyncStorage quota rescue exhausted — localStorage still full", { key: key });
 }
 console.error("[BB Engine] writeAsyncStorage localStorage fallback failed — data NOT saved:", lsErr?.name, lsErr?.message);
 engineDebug("storage write failed", {
