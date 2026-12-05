@@ -16,7 +16,7 @@
 
    v4.1.2: book route honors the gate lease waitMs. Deployed automatically via
 
-   GitHub Actions (wrangler) on every change to this file. */
+   GitHub Actions (wrangler) on every change to this file (deploy 2). */
 
 function bbFetch(env, u, o) { return (env && env.BB_ENGINE) ? env.BB_ENGINE.fetch(u, o) : fetch(u, o); }
 var __defProp = Object.defineProperty;
