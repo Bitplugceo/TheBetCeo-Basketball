@@ -1115,6 +1115,8 @@ async function bbSportyBookRoute(request, env) {
   if (bookLease && bookLease.status === "cooldown") {
     return bbBookJson({ ok: false, error: "rate_limited", reason: "cooldown_active", retryAfter: Math.max(1, Number(bookLease.retryAfter) || 1) }, 429);
   }
+  const bookWait = bookLease && bookLease.status === "granted" ? Math.max(0, Number(bookLease.waitMs) || 0) : 0;
+  if (bookWait > 0) await new Promise(function (r) { setTimeout(r, bookWait); });
   let res, text;
   try {
     const _r = await sbFetchText(SB_BOOK_URL, SB_BOOK_HEADERS, SB_BOOK_TIMEOUT_MS, { method: "POST", body: payload });
