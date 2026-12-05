@@ -1,0 +1,24 @@
+name: Deploy basketball worker
+
+on:
+  push:
+    branches: [worker-v4-cache-first]
+    paths:
+      - "new-worker.js"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Deploy to Cloudflare
+        run: npx --yes wrangler@latest deploy --config wrangler.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: c5da7775c48475130285f1ebafd15c20
