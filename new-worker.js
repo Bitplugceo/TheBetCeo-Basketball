@@ -28,7 +28,13 @@
 
    per-cron budget 60s -> 90s (~270 events/hour), still strictly sequential
 
-   through the gate (deploy 4). */
+   through the gate (deploy 4).
+
+   v4.1.5: GET /sporty/warm — opener-triggered warm drain kick (instead of
+
+   waiting for the next cron tick; drains in background via waitUntil, respects lock+cooldown
+
+   (deploy 5). */
 
 function bbFetch(env, u, o) { return (env && env.BB_ENGINE) ? env.BB_ENGINE.fetch(u, o) : fetch(u, o); }
 var __defProp = Object.defineProperty;
@@ -1375,11 +1381,27 @@ async function sbCacheStatusRoute(request, url, env) {
 }
 __name(sbCacheStatusRoute, "sbCacheStatusRoute");
 
+async function sbWarmKickRoute(request, url, env, ctx) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
+  if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
+  let st = { ids: [], lockUntil: 0, warmedCount: 0, lastWarmedId: null };
+  try { st = await sbWarmLoad(env); } catch (_e) {}
+  let cd = 0;
+  try { cd = await sbCooldownRemaining(env); } catch (_e) {}
+  const canKick = st.ids.length > 0 && !(st.lockUntil && Date.now() < st.lockUntil) && !(cd > 0);
+  if (canKick) {
+    const _d = sbWarmDrain(env).catch(function () {});
+    if (ctx && ctx.waitUntil) ctx.waitUntil(_d);
+  }
+  return bbSportyJson({ ok: true, kicked: canKick, queued: st.ids.length, warmedCount: st.warmedCount, cooldownRemainingSec: Math.max(0, Math.ceil(cd / 1e3)) });
+}
+__name(sbWarmKickRoute, "sbWarmKickRoute");
 async function bbSportyRoute(request, url, env, ctx) {
   const p = url.pathname;
   if (p === "/sporty/booking") return bbSportyBookingRoute(request, url, env);
   if (p === "/sporty/book") return bbSportyBookRoute(request, env);
   if (p === "/sporty/cache-status") return sbCacheStatusRoute(request, url, env);
+if (p === "/sporty/warm") return sbWarmKickRoute(request, url, env, ctx);
   if (p !== "/sporty/list" && p !== "/sporty/event") return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
@@ -2433,7 +2455,7 @@ var worker_v3_default = {
         return jsonResponse({ ok: false, error: "bb_engine_unreachable" }, 502);
       }
     }
-    if (url.pathname === "/sporty/list" || url.pathname === "/sporty/event" || url.pathname === "/sporty/find" || url.pathname === "/sporty/health" || url.pathname === "/sporty/book" || url.pathname === "/sporty/booking" || url.pathname === "/sporty/cache-status") {
+    if (url.pathname === "/sporty/list" || url.pathname === "/sporty/event" || url.pathname === "/sporty/find" || url.pathname === "/sporty/health" || url.pathname === "/sporty/book" || url.pathname === "/sporty/booking" || url.pathname === "/sporty/cache-status" || url.pathname === "/sporty/warm") {
       const _sporty = await bbSportyRoute(request, url, env, ctx);
       if (_sporty)
         return _sporty;
