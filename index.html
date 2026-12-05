@@ -8421,12 +8421,14 @@ if (bbLinesLoaded(autoParlayProof)) return true;
 if (last.notListed) {
 bbSportyStatus("Skipped, not listed on SportyBet", "note");
 bbMarketStatus("Skipped, not listed on SportyBet", "note");
+bbLinesLog("WARN","lines skipped — not listed on SportyBet",{reason:last.reason || null});
 return false;
 }
 if (last.ok && Number(last.marketCount) === 0 && window.__bbSportyRaw && Array.isArray(window.__bbSportyRaw.markets) && window.__bbSportyRaw.markets.length === 0) {
 var noMarkets = "SportyBet matched this fixture, but published no markets. No retry was made.";
 bbSportyStatus(noMarkets, "note");
 bbMarketStatus(noMarkets, "note");
+bbLinesLog("WARN","lines skipped — fixture matched but zero markets published",{marketCount:Number(last.marketCount) || 0});
 return false;
 }
 /* Do not turn a network / parsing failure into a claim that the book has no markets. */ if (gen != null && (window.__bbMatchGen || 0) !== gen) return false;
@@ -8434,6 +8436,7 @@ if (!last.reason && !last.ok) {
 var noResult = "SportyBet market lookup did not return a verified result. No retry was made.";
 bbSportyStatus(noResult, true);
 bbMarketStatus(noResult, true);
+bbLinesLog("ERROR","lines skipped — lookup did not return a verified result",{lastOk:!!last.ok,reason:last.reason || null,notListed:!!last.notListed});
 }
 return false;
 }
@@ -57304,6 +57307,7 @@ bbSportyStatus("Fetching market-line list…");
 try {
 var match = null, total = 0;
 var _lookupPages = typeof BB_SP_LOOKUP_PAGES !== "undefined" && Number(BB_SP_LOOKUP_PAGES) > 0 ? Number(BB_SP_LOOKUP_PAGES) : 20;
+bbLinesLog("FETCH","lines fetch started",{home:home,away:away,league:bbCurLeague(),fixtureId:fixtureId,pages:_lookupPages});
 var _lst2 = await bbSportyGetList(base, _lookupPages);
 if (!requestStillCurrent()) return null;
 total = _lst2.total;
@@ -57322,12 +57326,14 @@ var _incompleteReason = _lst2 && !_lst2.complete ? _lst2.pages >= _lookupPages ?
 if (!match) {
 if (_incompleteReason) {
 bbSportyStatus(_incompleteReason, true);
+bbLinesLog("ERROR","lines not fetched — list incomplete",{home:home,away:away,reason:_incompleteReason,pages:_lst2 && _lst2.pages,failedPages:_lst2 && _lst2.failedPages});
 return {
 skipped: "incomplete list",
 reason: _incompleteReason
 };
 }
 bbSportyStatus("Skipped, not listed on SportyBet", "note");
+bbLinesLog("WARN","lines not fetched — game not found in SportyBet list",{home:home,away:away,pages:_lst2 && _lst2.pages,listComplete:_lst2 && _lst2.complete === true,uniqueEvents:_lst2 && _lst2.events && _lst2.events.length});
 return null;
 }
 if (match.ambiguous) {
@@ -57348,6 +57354,7 @@ reason: _incompleteReason
 };
 }
 bbSportyStatus("Matched " + match.event.homeTeamName + " v " + match.event.awayTeamName + ". Fetching markets…");
+bbLinesLog("FETCH","fixture matched — fetching event markets",{eventId:match.event.eventId,home:match.event.homeTeamName,away:match.event.awayTeamName,swapped:!!match.swapped});
 var j2, _spHit = _bbSpEventCache[String(match.event.eventId)];
 if (_spHit && Date.now() - _spHit.at < BB_SP_EVENT_TTL) j2 = _spHit.js; else {
 j2 = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(match.event.eventId), {
@@ -57362,6 +57369,7 @@ if (!requestStillCurrent()) return null;
 var _lineFlags = bbSportyEventFlags(j2);
 if (_lineFlags.unavailable) {
 bbSportyStatus(BB_SPORTY_RATE_LIMIT_MSG, true);
+bbLinesLog("ERROR","worker reports markets unavailable",{eventId:match.event.eventId,flags:_lineFlags});
 return null;
 }
 var parsed = bbSportyParseEvent(j2.data);
@@ -57412,9 +57420,11 @@ return null;
 }
 if (e && e.bbRateLimited) {
 bbSportyStatus(BB_SPORTY_RATE_LIMIT_MSG, true);
+bbLinesLog("ERROR","lines fetch aborted — rate limited",{error:String(e && e.message || e).slice(0,300)});
 return null;
 }
 bbSportyStatus("SportyBet fetch failed (" + String(e && e.message || e) + ")", true);
+bbLinesLog("ERROR","lines fetch failed",{error:String(e && e.message || e).slice(0,300)});
 return null;
 }
 }
@@ -57503,6 +57513,7 @@ var route = /\/sporty\/list(?:\?|$)/i.test(String(url)) ? "fixture-list" : /\/sp
 return route + " response schema not recognised; HTTP " + Number(res && res.status || 0) + "; keys=" + (keys.join(",") || "none") + (code != null ? "; code=" + String(code).slice(0, 40) : "") + (message != null ? "; message=" + String(message).slice(0, 140) : "");
 }
 var BB_SPORTY_RATE_LIMIT_MSG = "markets temporarily unavailable — SportyBet rate limit, retry shortly";
+function bbLinesLog(level,msg,data){try{if(typeof AFDB!=="undefined"&&AFDB&&typeof AFDB.log==="function")AFDB.log(level,"LINES",String(msg||""),data===undefined?null:data)}catch(_linesLogE){}}
 function bbSportyEventFlags(js) {
 js = js && typeof js === "object" ? js : null;
 var _data = js && js.data && typeof js.data === "object" ? js.data : null;
@@ -57525,6 +57536,7 @@ opts = opts || {};
 var _url = String(url || "");
 var _isMarketRoute = /\/sporty\/(?:list|event)(?:\?|$)/i.test(_url);
 var _routeKind = /\/sporty\/list(?:\?|$)/i.test(_url) ? "list" : /\/sporty\/event(?:\?|$)/i.test(_url) ? "event" : "";
+if(_routeKind)bbLinesLog("FETCH","request → "+_routeKind,{url:_url,tries:tries});
 var tries = _isMarketRoute ? 1 : Math.max(1, Number(opts.tries) || 1);
 var lastErr = null, needData = opts.needData !== false;
 var _retryAfterHonored = false;
@@ -57560,6 +57572,7 @@ var _retryAfter = _raHeader > 0 ? _raHeader : Number(js && js.retryAfter) || 0;
 _rateState.hits = Number(_rateState.hits || 0) + 1;
 _rateState.lastAt = Date.now();
 _rateState.lastStatus = "HTTP " + _status + (_biz != null ? ", bizCode " + _biz : "") + (js && js.reason ? ", reason " + js.reason : "");
+bbLinesLog("ERROR","rate limit hit — "+_routeKind,{url:_url,httpStatus:_status,bizCode:_biz,workerError:String(_rateText||"").slice(0,200),retryAfterHeaderSec:_raHeader,retryAfterBodySec:Number(js && js.retryAfter) || 0,honoredRetryOnce:_retryAfterHonored,gateHits:Number(_rateState.hits || 0),source:String(js && js.source || "") || null});
 if (_retryAfter > 0 && _retryAfter <= 30 && !_retryAfterHonored) {
 _retryAfterHonored = true;
 await new Promise(function(r) {
@@ -57576,11 +57589,13 @@ break;
 if (_status === 404 || _biz === 40400 || js && js.error === "event_unavailable") {
 lastErr = new Error("Skipped — SportyBet event closed or not found (genuine absence)");
 lastErr.bbEventUnavailable = true;
+bbLinesLog("WARN","event unavailable — "+_routeKind,{url:_url,httpStatus:_status,bizCode:_biz,workerError:String(_rateText||"").slice(0,200)});
 break;
 }
 if (_status === 502 || _biz === 50200 || js && js.error === "upstream_unrecognized_envelope") {
 lastErr = new Error("SportyBet upstream response unreadable — logged and skipped (HTTP " + _status + (js && js.upstreamStatus != null ? "; upstreamStatus " + js.upstreamStatus : "") + (js && js.contentType ? "; contentType " + js.contentType : "") + (js && js.topLevelKeys != null ? "; topLevelKeys " + String(js.topLevelKeys).slice(0, 120) : "") + (js && js.responseBytes != null ? "; responseBytes " + js.responseBytes : "") + (js && js.reason ? "; reason " + js.reason : "") + ")");
 lastErr.bbUpstreamUnrecognized = true;
+bbLinesLog("WARN","upstream response unreadable — "+_routeKind,{url:_url,httpStatus:_status,bizCode:_biz,reason:js && js.reason || null,upstreamStatus:js && js.upstreamStatus || null});
 break;
 }
 var _strictEnvelope = !!(js && (_biz === 1e4 || js.ok === true && js.data != null));
@@ -57593,6 +57608,7 @@ try {
 js.data.markets = js.markets;
 } catch (_dmE) {}
 }
+bbLinesLog("FETCH","event markets ok",{url:_url,markets:Number(bbSportyEventFlags(js).count)});
 return js;
 }
 if (res.ok && _routeKind && _routePayload && (_strictEnvelope || _canNormalize)) {
@@ -57611,7 +57627,10 @@ return js;
 }
 var _acceptedEnvelope = !!(js && (_biz === 1e4 || js.ok === true && js.data != null));
 var _hasRequiredData = !needData || js && js.data != null;
-if (res.ok && _acceptedEnvelope && _hasRequiredData) return js;
+if (res.ok && _acceptedEnvelope && _hasRequiredData) {
+if(_routeKind==="list")bbLinesLog("FETCH","list page ok",{url:_url});
+return js;
+}
 if (_biz != null && _biz !== 1e4) {
 lastErr = new Error(_rateText || "SportyBet rejected the request (bizCode " + _biz + ")");
 } else if (Number(res.status) === 200 && !js) {
@@ -57634,6 +57653,7 @@ if (i < tries - 1) await new Promise(function(r) {
 setTimeout(r, 700 * (i + 1));
 });
 }
+if (lastErr && !(lastErr.bbRateLimited || lastErr.bbEventUnavailable || lastErr.bbUpstreamUnrecognized || lastErr.bbMarketsUnavailable)) bbLinesLog("WARN","request failed — "+(_routeKind||"sporty"),{url:_url,message:String(lastErr && lastErr.message || lastErr).slice(0,300)});
 throw lastErr || new Error("SportyBet request failed");
 }
 async function bbSportyGetList(base, maxPages, force, stopWhen) {
@@ -57656,6 +57676,7 @@ timeout: 15e3
 });
 } catch (ePage) {
 failedPages.push(page);
+bbLinesLog("WARN","fixture list page "+page+" failed",{url:base+"/sporty/list?page="+page,error:String(ePage && ePage.message || ePage).slice(0,250),failedPages:failedPages.slice()});
 if (page === 1) throw ePage;
 break;
 }
@@ -57723,6 +57744,7 @@ early: early,
 capped: failedPages.length === 0 && !complete && !early && got >= maxPages,
 ms: Date.now() - startedAt
 };
+bbLinesLog(complete && failedPages.length === 0 ? "FETCH" : "WARN","fixture list "+(complete?"complete":"incomplete"),{pages:got,maxPages:maxPages,failedPages:failedPages.slice(),early:early,uniqueEvents:events.length,totalNum:total,ms:Date.now()-startedAt});
 return bbSpListStore(result);
 }();
 _bbSpListInflight = _mine;
