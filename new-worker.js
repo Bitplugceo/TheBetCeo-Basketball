@@ -1064,7 +1064,7 @@ function bbBookReason(bizCode, message) {
 }
 __name(bbBookReason, "bbBookReason");
 var MAX_BOOK_SELECTIONS = 50;
-async function bbSportyBookRoute(request) {
+async function bbSportyBookRoute(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: {
       "Access-Control-Allow-Origin": "*",
@@ -1110,6 +1110,11 @@ async function bbSportyBookRoute(request) {
     cleaned.push(sel);
   }
   const payload = JSON.stringify({ selections: cleaned });
+  const bookKey = "book:" + cleaned.length + ":" + Math.floor(Date.now() / 10000);
+  const bookLease = await sbGateCall(env, { op: "lease", key: bookKey, kind: "book", minGapMs: SB_GATE_MIN_GAP_MS });
+  if (bookLease && bookLease.status === "cooldown") {
+    return bbBookJson({ ok: false, error: "rate_limited", reason: "cooldown_active", retryAfter: Math.max(1, Number(bookLease.retryAfter) || 1) }, 429);
+  }
   let res, text;
   try {
     const _r = await sbFetchText(SB_BOOK_URL, SB_BOOK_HEADERS, SB_BOOK_TIMEOUT_MS, { method: "POST", body: payload });
@@ -1118,6 +1123,7 @@ async function bbSportyBookRoute(request) {
   } catch (e) {
     return bbBookJson({ error: "upstream_fetch_failed", detail: String(e && e.message || e) }, 502);
   }
+  try { await sbGateCall(env, { op: "report", key: bookKey, kind: "book", rateLimited: false, httpStatus: res ? res.status : 0 }); } catch (_e) {}
   let data = null;
   try {
     data = JSON.parse(text);
@@ -1342,7 +1348,7 @@ __name(sbCacheStatusRoute, "sbCacheStatusRoute");
 async function bbSportyRoute(request, url, env, ctx) {
   const p = url.pathname;
   if (p === "/sporty/booking") return bbSportyBookingRoute(request, url, env);
-  if (p === "/sporty/book") return bbSportyBookRoute(request);
+  if (p === "/sporty/book") return bbSportyBookRoute(request, env);
   if (p === "/sporty/cache-status") return sbCacheStatusRoute(request, url, env);
   if (p !== "/sporty/list" && p !== "/sporty/event") return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
@@ -1627,8 +1633,6 @@ var TRACKER_NO_STORE_HEADERS = {
   Vary: "X-Engine-User"
   // FIX: Updated Vary header to match the frontend
 };
-var OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
-var DEFAULT_OPENAI_OCR_MODEL = "gpt-5.4-mini";
 var TRACKED_PICKS_LIMIT = 500;
 var TRACKER_ARCHIVED_LIMIT = 2e3;
 function jsonResponse(data, status = 200, extraHeaders = {}) {
