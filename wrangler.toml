@@ -1,0 +1,19 @@
+name = "thebetceo-engine"
+main = "new-worker.js"
+compatibility_date = "2026-12-05"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "SB_GATE"
+class_name = "SportyBetGate"
+
+[[r2_buckets]]
+binding = "BRAIN_BUCKET"
+bucket_name = "thebetceobrain"
+
+[[services]]
+binding = "BB_ENGINE"
+service = "bb-engine"
+
+[triggers]
+crons = ["*/10 * * * *"]
