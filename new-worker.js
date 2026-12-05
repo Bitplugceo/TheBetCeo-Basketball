@@ -22,7 +22,13 @@
 
    event that gets rate-limited is front-enqueued into the warm queue so the
 
-   cron fills it and later retries become cache hits (deploy 3). */
+   cron fills it and later retries become cache hits (deploy 3).
+
+   v4.1.4: warmer pace raised for faster full-board coverage — gap 3s -> 2s,
+
+   per-cron budget 60s -> 90s (~270 events/hour), still strictly sequential
+
+   through the gate (deploy 4). */
 
 function bbFetch(env, u, o) { return (env && env.BB_ENGINE) ? env.BB_ENGINE.fetch(u, o) : fetch(u, o); }
 var __defProp = Object.defineProperty;
@@ -761,8 +767,8 @@ __name(sbWithUpstreamSlot, "sbWithUpstreamSlot");
 
 /* ---- background event cache warmer (added) ---- */
 var SB_WARM_KEY = "sporty/warm/v1/queue.json";
-var SB_WARM_GAP_MS = 3000;
-var SB_WARM_BUDGET_MS = 60000;
+var SB_WARM_GAP_MS = 2000;
+var SB_WARM_BUDGET_MS = 90000;
 var SB_WARM_HORIZON_MS = 48 * 3600 * 1000;
 var SB_WARM_MAX_QUEUE = 3000;
 function sbSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
