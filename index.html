@@ -8278,15 +8278,11 @@ window.__bbSportyLast.missingMarkets = _missingMarketNames;
 try {
 bbSportyMarkUnavailableFields(parsed);
 } catch (_muaE) {}
-var _staleNote = result.stale === true ? "Stale snapshot — these odds are not live" + (result.source ? " (source: " + result.source + ")" : "") : "";
-var _partialNote = result.marketsPartial === true ? "Partial market set — only the main market is present; more exist upstream." : "";
 var _marketSummary = "";
 if (!markets.length && bbSportyNoMarketsPublished(result)) {
 _marketSummary = "SportyBet matched this fixture, but published no markets in its event response.";
 } else if (!filled.length) {
 _marketSummary = "SportyBet returned " + markets.length + " market(s), but no supported active numeric lines were recognised. Market mapping needs review.";
-} else if (_missingCore.length || _missingMarketNames.length) {
-_marketSummary = "Auto-filled " + filled.length + " market line(s). Other supported markets were not available or could not be matched: " + _missingMarketNames.join(", ") + ".";
 }
 try {
 window.__bbSportyMarketDiagnostics = {
@@ -8317,7 +8313,6 @@ try {
 var _hcpEl2 = document.getElementById("hcpMarket");
 if (_hcpEl2 && String(_hcpEl2.value || "") !== "") _hcpEl2.dataset.bbAutoFill = "1";
 } catch (_hcpM2) {}
-_marketSummary = [ _marketSummary, _staleNote, _partialNote ].filter(Boolean).join(" ");
 if (_marketSummary) {
 bbSportyStatus(_marketSummary, "note");
 bbMarketStatus(_marketSummary, "note");
