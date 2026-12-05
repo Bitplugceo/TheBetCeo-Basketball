@@ -82948,6 +82948,12 @@ if (!_haveStale) {
 msg("Could not load SportyBet matches (" + esc(_allErr || "no data") + "). ", '<button type="button" id="apLeagueRetry">Retry</button>');
 if (countEl) countEl.textContent = "0 shown · " + S.cfg.leagues.length + " selected";
 if (az) az.innerHTML = "";
+if (!_allRetryTimer) {
+_allRetryTimer = setTimeout(function() {
+_allRetryTimer = null;
+if (!_allLoading) allEnsureList(false);
+}, 6e4);
+}
 return;
 }
 }
