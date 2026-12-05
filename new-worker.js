@@ -12,7 +12,11 @@
 
    touching SportyBet, the _t= cache-buster is coarsened to a per-minute bucket,
 
-   and all SportyBet-facing header sets share one UA fingerprint. */
+   and all SportyBet-facing header sets share one UA fingerprint.
+
+   v4.1.2: book route honors the gate lease waitMs. Deployed automatically via
+
+   GitHub Actions (wrangler) on every change to this file. */
 
 function bbFetch(env, u, o) { return (env && env.BB_ENGINE) ? env.BB_ENGINE.fetch(u, o) : fetch(u, o); }
 var __defProp = Object.defineProperty;
