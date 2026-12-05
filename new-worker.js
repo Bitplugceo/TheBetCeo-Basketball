@@ -16,7 +16,13 @@
 
    v4.1.2: book route honors the gate lease waitMs. Deployed automatically via
 
-   GitHub Actions (wrangler) on every change to this file (deploy 2). */
+   GitHub Actions (wrangler) on every change to this file (deploy 2).
+
+   v4.1.3: gate spacing 900ms -> 2000ms, warm budget 25s -> 60s, and a cold
+
+   event that gets rate-limited is front-enqueued into the warm queue so the
+
+   cron fills it and later retries become cache hits (deploy 3). */
 
 function bbFetch(env, u, o) { return (env && env.BB_ENGINE) ? env.BB_ENGINE.fetch(u, o) : fetch(u, o); }
 var __defProp = Object.defineProperty;
@@ -507,7 +513,7 @@ __name(bbLiveRoute, "bbLiveRoute");
 var SB_GATE_NAME = "sportybet-provider";
 var SB_GATE_DEFAULT_COOLDOWN_MS = 6e4;
 var SB_GATE_MAX_COOLDOWN_MS = 9e5;
-var SB_GATE_MIN_GAP_MS = 900;
+var SB_GATE_MIN_GAP_MS = 2000;
 
 function sbParseRetryAfter(v) {
   if (v == null) return null;
@@ -756,7 +762,7 @@ __name(sbWithUpstreamSlot, "sbWithUpstreamSlot");
 /* ---- background event cache warmer (added) ---- */
 var SB_WARM_KEY = "sporty/warm/v1/queue.json";
 var SB_WARM_GAP_MS = 3000;
-var SB_WARM_BUDGET_MS = 25000;
+var SB_WARM_BUDGET_MS = 60000;
 var SB_WARM_HORIZON_MS = 48 * 3600 * 1000;
 var SB_WARM_MAX_QUEUE = 3000;
 function sbSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -807,6 +813,18 @@ async function sbWarmEnqueue(env, ids) {
   return added;
 }
 __name(sbWarmEnqueue, "sbWarmEnqueue");
+async function sbWarmEnqueueFront(env, ids) {
+  if (!env || !env.BRAIN_BUCKET || !ids || !ids.length) return 0;
+  const st = await sbWarmLoad(env);
+  const seen = new Set(st.ids);
+  const add = [];
+  for (let i = 0; i < ids.length; i++) { const id = String(ids[i]); if (/^sr:match:\d{1,12}$/.test(id) && !seen.has(id)) { seen.add(id); add.push(id); } }
+  if (!add.length) return 0;
+  st.ids = add.concat(st.ids).slice(0, SB_WARM_MAX_QUEUE);
+  await sbWarmSave(env, st);
+  return add.length;
+}
+__name(sbWarmEnqueueFront, "sbWarmEnqueueFront");
 async function sbWarmDrain(env) {
   if (!env || !env.BRAIN_BUCKET) return { ok: false, reason: "no_env" };
   const cd = await sbCooldownRemaining(env);
@@ -1424,6 +1442,13 @@ async function bbSportyRoute(request, url, env, ctx) {
 
   if (rateLimited) {
     const cdSecs = await sbCooldownSet(env, sbRetryAfterSecs(out), p, out.status, biz);
+    if (isEvent) {
+      const _rid = String(url.searchParams.get("id") || "");
+      if (/^sr:match:\d{1,12}$/.test(_rid)) {
+        const _rq = sbWarmEnqueueFront(env, [_rid]).catch(function () {});
+        if (ctx && ctx.waitUntil) ctx.waitUntil(_rq);
+      }
+    }
     if (cached && cached.at && cachedAge < SB_STALE_MS) return sbStaleResponse(cached, cachedAge, "19411", requestId, out.status, out.retries);
     return bbSportyJson({ ok: false, error: "rate_limited", reason: "upstream_19411", upstreamStatus: out.status, retryAfter: cdSecs, requestId: requestId, upstreamBody: snippet, _diag: sbDiag(Object.assign({}, base, { reason: "rate_limited", upstreamBody: snippet })) }, 429, Object.assign(sbCacheHeaders("miss", 0, { "X-Sporty-Upstream": "19411", "X-Request-Id": requestId }), { "Retry-After": String(cdSecs) }));
   }
