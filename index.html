@@ -82777,6 +82777,13 @@ function spFresh() {
 var c = spCache();
 return !!(c && Array.isArray(c.events) && Date.now() - c.at < (typeof BB_SP_LIST_TTL !== "undefined" ? BB_SP_LIST_TTL : 3e5));
 }
+function allFresh() {
+var c = spCache();
+if (!c || !Array.isArray(c.events) || !c.events.length) return false;
+var age = Date.now() - Number(c.at || 0);
+if (age < (typeof BB_SP_LIST_TTL !== "undefined" ? BB_SP_LIST_TTL : 3e5)) return true;
+return !!c.complete && !(Array.isArray(c.failedPages) && c.failedPages.length) && age < 15 * 60 * 1e3;
+}
 function spDayKeyOfMs(ms) {
 var d = new Date(ms);
 return "" + d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
@@ -82844,7 +82851,7 @@ return b.count - a.count || (a.name < b.name ? -1 : 1);
 });
 return res;
 }
-var _allTok = 0, _allLoading = false, _allErr = "", _allT0 = 0, _allTimer = null;
+var _allTok = 0, _allLoading = false, _allErr = "", _allT0 = 0, _allTimer = null, _allLastTry = 0, _allRetryTimer = null;
 function allStopTimer() {
 if (_allTimer) {
 try {
@@ -82869,6 +82876,13 @@ var tok = ++_allTok;
 _allErr = "";
 _allLoading = true;
 _allT0 = Date.now();
+_allLastTry = Date.now();
+if (_allRetryTimer) {
+try {
+clearTimeout(_allRetryTimer);
+} catch (e) {}
+_allRetryTimer = null;
+}
 allStopTimer();
 _allTimer = setInterval(function() {
 var el = $("apLeagueCount");
@@ -82886,6 +82900,11 @@ try {
 bbSportyGetListFast(spBase(), !!force).then(function() {
 done(null);
 }, function(e) {
+var c = spCache();
+if (c && Array.isArray(c.events) && c.events.length) {
+done(null);
+return;
+}
 done(e || "SportyBet list failed");
 });
 } catch (e) {
@@ -82919,15 +82938,18 @@ if (countEl) countEl.textContent = "Loading… " + Math.round((Date.now() - _all
 if (az) az.innerHTML = "";
 return;
 }
-if (!spFresh()) {
-if (!_allErr) {
+if (!allFresh()) {
+var _sc = spCache(), _haveStale = !!(_sc && Array.isArray(_sc.events) && _sc.events.length);
+if (!_allErr && !_haveStale && Date.now() - _allLastTry > 6e4) {
 allEnsureList(false);
 return;
 }
-msg("Could not load SportyBet matches (" + esc(_allErr) + "). ", '<button type="button" id="apLeagueRetry">Retry</button>');
+if (!_haveStale) {
+msg("Could not load SportyBet matches (" + esc(_allErr || "no data") + "). ", '<button type="button" id="apLeagueRetry">Retry</button>');
 if (countEl) countEl.textContent = "0 shown · " + S.cfg.leagues.length + " selected";
 if (az) az.innerHTML = "";
 return;
+}
 }
 var dk = dayKeyOf(S.cfg.day), day = bbAllLeaguesForDay(dk), dayName = S.cfg.day === 1 ? "Tomorrow" : "Today";
 var rows = leagueOptions().filter(function(l) {
@@ -82977,6 +82999,13 @@ var noMatches = q ? "No leagues match your search for " + dayName + "." : day.to
 extra += '<div class="apMuted" style="padding:18px 8px">' + esc(noMatches) + "</div>";
 }
 if (day.failedPages.length) extra += '<div class="apMuted" style="padding:10px 8px">Some SportyBet pages failed to load. List may be incomplete. <button type="button" id="apLeagueRetry">Retry</button></div>';
+if (!allFresh()) extra += '<div class="apMuted" style="padding:10px 8px;font-size:12px">Showing saved SportyBet board — refresh will retry automatically.</div>';
+if ((!allFresh() || day.failedPages.length) && !_allRetryTimer) {
+_allRetryTimer = setTimeout(function() {
+_allRetryTimer = null;
+if (!_allLoading) allEnsureList(!!day.failedPages.length);
+}, 6e4);
+}
 if (day.unmatched.length) {
 var shownU = day.unmatched.slice(0, 12).map(function(u) {
 return esc(u.name || "?") + " (" + u.count + ")";
