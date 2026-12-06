@@ -83470,7 +83470,6 @@ ctx.wake = null;
 var AP_PV = 2;
 var AP_BK_V = 2;
 var AP_ODDS_TOL = 0;
-var AP_RECHECK_MS = 3 * 6e4;
 function sigOfData(data) {
 try {
 if (!data || !Array.isArray(data.markets) || typeof bbSportyParseEvent !== "function") return null;
@@ -83552,9 +83551,7 @@ return;
 return changed;
 }
 async function recheckSaved(dk) {
-if (typeof bbSportyJson !== "function") return;
-var base = bbWorkerBase();
-var now = Date.now(), todo = [], reBook = 0, rePrice = 0;
+var reBook = 0, rePrice = 0;
 scopeGames(dk).forEach(function(g) {
 if (!g || g.status !== "play" && g.status !== "noplay" || hasStarted(g)) return;
 if (apNeedsBookRepair(g) && Number(g.bkv) !== AP_BK_V) {
@@ -83576,75 +83573,11 @@ g.ptried = AP_PV;
 rePrice++;
 return;
 }
-if (g.chk > 0 && now - g.chk < AP_RECHECK_MS) return;
-todo.push(g);
 });
-var st = ctx.check = {
-total: todo.length,
-done: 0,
-changed: 0,
-failed: 0,
-rebook: reBook
-};
-if (!todo.length) {
-ctx.chkNote = [ reBook ? reBook + " older play" + (reBook === 1 ? "" : "s") + " re-run once for booking" : "", rePrice ? rePrice + " unpriced play" + (rePrice === 1 ? "" : "s") + " re-run once to fetch odds" : "" ].filter(Boolean).join(" · ");
-return;
-}
-ctx.checking = true;
-var idx = 0, streak = 0;
-async function lane() {
-while (ctx.want && idx < todo.length && streak < 8) {
-var g = todo[idx++];
-try {
-var id = g.sbId || g.best && g.best.book && g.best.book.eventId || (g.eventId ? "sr:match:" + String(g.eventId).replace(/^sr:match:/, "") : "");
-if (!id) {
-st.done++;
-continue;
-}
-var js = await withTimeout(bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(id), {
-tries: g.sbId ? 2 : 1,
-timeout: 15e3
-}), 4e4);
-var sig = js && js !== "__timeout__" && js.data ? sigOfData(js.data) : null;
-if (!sig) {
-st.failed++;
-if (g.sbId) streak++;
-st.done++;
-continue;
-}
-streak = 0;
-g.chk = Date.now();
-if (!g.sig) {
-g.sig = sig;
-if (!g.sbId) g.sbId = String(id);
-} else if (sigChanged(g.sig, sig)) {
-g.status = "pending";
-g.err = "";
-st.changed++;
-}
-} catch (e) {
-st.failed++;
-if (g.sbId) streak++;
-}
-st.done++;
-if (st.done % 4 === 0) {
-try {
-render();
-} catch (e2) {}
-}
-}
-}
-try {
-await Promise.all([ lane(), lane(), lane(), lane() ]);
-} finally {
-ctx.checking = false;
-}
 var parts = [];
-if (st.changed) parts.push(st.changed + " re-predicted (lines/odds changed)");
 if (reBook) parts.push(reBook + " older play" + (reBook === 1 ? "" : "s") + " re-run once for booking");
-if (rePrice) parts.push(rePrice + " unpriced play" + (rePrice === 1 ? "" : "s") + " re-run once to fetch odds");
-if (st.failed) parts.push(st.failed + " not checked");
-ctx.chkNote = parts.join(" · ");
+if (rePrice) parts.push(rePrice + " unpriced play" + (rePrice === 1 ? "" : "s") + " re-run once");
+ctx.chkNote = parts.join("·");
 }
 var AP_INTENT_KEY = "BB_AP_RESUME_INTENT_V1", AP_INTENT_MAX_MS = 12 * 3600 * 1e3;
 function apIntentSet() {
