@@ -15,5 +15,3 @@ bucket_name = "thebetceobrain"
 binding = "BB_ENGINE"
 service = "bb-engine"
 
-[triggers]
-crons = ["*/10 * * * *"]

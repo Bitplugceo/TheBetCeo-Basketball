@@ -2,9 +2,10 @@ name: Deploy basketball worker
 
 on:
   push:
-    branches: [worker-v4-cache-first]
+    branches: [main]
     paths:
       - "new-worker.js"
+      - "wrangler.toml"
   workflow_dispatch:
 
 jobs:
@@ -12,8 +13,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: worker-v4-cache-first
 
       - uses: actions/setup-node@v4
         with:
