@@ -6931,10 +6931,28 @@ if (parsed && parsed[f[2]]) return;
 el.placeholder = "not available";
 });
 }
+var BB_LINE_FIELD_HINTS = {
+ftMarket: "e.g. 218.5",
+hcpMarket: "e.g. -5.5",
+h1Market: "e.g. 108.5",
+h2Market: "e.g. 110.5",
+teamAMarket: "e.g. 109.5",
+teamBMarket: "e.g. 108.5",
+h1TeamAMarket: "e.g. 54.5",
+h1TeamBMarket: "e.g. 53.5",
+q1Market: "e.g. 44.5",
+teamAQ1Market: "e.g. 22.5",
+teamBQ1Market: "e.g. 21.5",
+q2Market: "e.g. 44.5",
+q3Market: "e.g. 44.5",
+q4Market: "e.g. 44.5",
+hqMarket: "e.g. 51.5",
+lqMarket: "e.g. 36.5"
+};
 function bbSportyResetFieldPlaceholders() {
 BB_SPORTY_FIELDS.forEach(function(f) {
 var el = document.getElementById(f[1]);
-if (el) el.placeholder = "not loaded";
+if (el && BB_LINE_FIELD_HINTS[f[1]]) el.placeholder = BB_LINE_FIELD_HINTS[f[1]];
 });
 }
 var BB_SPORTY_QX_IDS = {
@@ -15363,17 +15381,17 @@ style="display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: &quot
 >
 <div id="ftMarketCell" style="grid-area:ft">
 <label id="ftMarketLabel">FT Total</label
-><input id="ftMarket" placeholder="not loaded" aria-label="FT Total" />
+><input id="ftMarket" placeholder="e.g. 218.5" aria-label="FT Total" />
 </div>
 <div id="hcpMarketCell" style="grid-area:hcp">
 <label id="hcpMarketLabel">FT Handicap (Team A)</label
-><input id="hcpMarket" placeholder="not loaded" aria-label="FT Handicap line for Team A" readonly />
+><input id="hcpMarket" placeholder="e.g. -5.5" aria-label="FT Handicap line for Team A" readonly />
 </div>
 <div id="h1MarketSection" style="grid-area:h1">
-<label>1H Total</label><input id="h1Market" placeholder="not loaded" aria-label="1H Total" />
+<label>1H Total</label><input id="h1Market" placeholder="e.g. 108.5" aria-label="1H Total" />
 </div>
 <div id="h2MarketSection" style="grid-area:h2">
-<label>2H Total (regulation)</label><input id="h2Market" placeholder="not loaded" aria-label="2H Total" />
+<label>2H Total (regulation)</label><input id="h2Market" placeholder="e.g. 110.5" aria-label="2H Total" />
 </div>
 <div id="teamAQ1MarketSection" style="grid-area:teamAQ1;display:grid;grid-template-columns:1fr 1fr;gap:6px">
 <div><label>Team A Q1</label><input id="teamAQ1Market" placeholder="e.g. 22.5" aria-label="Team A first-quarter total over/under line" inputmode="decimal" /></div>
@@ -15385,10 +15403,10 @@ id="h1TeamMarketSection"
 style="display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px"
 >
 <div>
-<label>1H Team A</label><input id="h1TeamAMarket" placeholder="not loaded" aria-label="1H Team A Total" />
+<label>1H Team A</label><input id="h1TeamAMarket" placeholder="e.g. 54.5" aria-label="1H Team A Total" />
 </div>
 <div>
-<label>1H Team B</label><input id="h1TeamBMarket" placeholder="not loaded" aria-label="1H Team B Total" />
+<label>1H Team B</label><input id="h1TeamBMarket" placeholder="e.g. 53.5" aria-label="1H Team B Total" />
 </div>
 </div>
 <div
@@ -15397,11 +15415,11 @@ style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px"
 >
 <div>
 <label id="teamAMarketLabel">Team A Total</label
-><input id="teamAMarket" placeholder="not loaded" aria-label="Team A Total" />
+><input id="teamAMarket" placeholder="e.g. 109.5" aria-label="Team A Total" />
 </div>
 <div>
 <label id="teamBMarketLabel">Team B Total</label
-><input id="teamBMarket" placeholder="not loaded" aria-label="Team B Total" />
+><input id="teamBMarket" placeholder="e.g. 108.5" aria-label="Team B Total" />
 </div>
 </div>
 <div
