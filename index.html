@@ -12,23 +12,6 @@ function bbWorkerBase() {
 return BB_WORKER_BASE_URL;
 }
 (function() {
-var _bbWarmKickedAt = 0;
-function bbWarmKick() {
-var t = Date.now();
-if (t - _bbWarmKickedAt < 3e5) return;
-_bbWarmKickedAt = t;
-try { fetch(bbWorkerBase() + "/sporty/warm?kick=1", { mode: "cors", cache: "no-store" }).catch(function() {}); } catch (_wkE) {}
-}
-window.bbWarmKick = bbWarmKick;
-setInterval(function() {
-try {
-if (document.visibilityState === "visible") bbWarmKick();
-} catch (_wktE) {}
-}, 600000);
-if (document.readyState === "complete") setTimeout(bbWarmKick, 1500);
-else window.addEventListener("load", function() { setTimeout(bbWarmKick, 1500); });
-})();
-(function() {
 if (window.bbHeavy) return;
 var owner = null, at = 0;
 window.bbHeavy = {
@@ -8209,7 +8192,6 @@ var _bbSpListPersisted = JSON.parse(localStorage.getItem("BB_SP_LIST_CACHE_V1") 
 if (_bbSpListPersisted && _bbSpListPersisted.at && Array.isArray(_bbSpListPersisted.events) && Date.now() - Number(_bbSpListPersisted.at) < 5 * 60 * 1e3 && (_bbSpListPersisted.complete || _bbSpListPersisted.capped || _bbSpListPersisted.failedPages && _bbSpListPersisted.failedPages.length || Number(_bbSpListPersisted.pages) >= 8)) _bbSpListCache = _bbSpListPersisted;
 } catch (_bbSpPersistLoadE) {}
 var BB_SP_LIST_TTL = 5 * 60 * 1e3, BB_SP_EVENT_TTL = 2 * 60 * 1e3, BB_SP_LOOKUP_PAGES = 8, BB_SP_LIST_MAX_VERIFY_AGE = 30 * 6e4;
-var BB_MANUAL_LINES_MODE = true;
 function bbSportyFlattenEvents(js) {
 return (js && js.data && js.data.tournaments || []).reduce(function(a, t) {
 const categoryObj = t && t.category && typeof t.category === "object" ? t.category : null;
@@ -8452,73 +8434,6 @@ v = (n > 0 ? "+" : "") + n;
 if (el.value !== v) el.value = v;
 } catch (_e) {}
 }
-async function bbSportyRun(opts) {
-opts = opts || {};
-var pairs = bbSportyNamePairs();
-var _pairsKey = opts.pairsKey != null ? String(opts.pairsKey) : pairs.length ? pairs[0].slice().sort().join("|") : "";
-var token = window.__bbSportyToken = (window.__bbSportyToken || 0) + 1;
-var matchGen = Number(window.__bbMatchGen || 0);
-try {
-bbSportyResetFieldPlaceholders();
-} catch (_rphE) {}
-if (!pairs.length && !opts.pending) {
-bbLinesLog("WARN", "lines lookup skipped — team names missing", {pairsCount: 0, hasPending: !!opts.pending});
-return bbSportyApply({
-ok: false,
-reason: "team names missing (fill Player A / Player B Name)"
-}, {
-token: token,
-matchGen: matchGen
-});
-}
-if (pairs.length) bbMarketStatus("Market lookup: looking up " + pairs[0][0] + " v " + pairs[0][1] + "…");
-var res;
-var sMs = opts.startMs != null ? opts.startMs : bbIsAutoLeague(bbCurLeague()) ? bbFixtureStartMs() : 0;
-try {
-res = await (opts.pending || bbSportyLookup(pairs, null, sMs, {
-forceRefresh: !!opts.forceRefresh
-}));
-} catch (e) {
-if (e && e.bbMarketsUnavailable) res = {
-ok: false,
-marketsUnavailable: true,
-reason: BB_SPORTY_RATE_LIMIT_MSG,
-rateLimited: true,
-retryAfterSeconds: Number(e && e.retryAfterSeconds) || 0
-}; else if (e && e.bbEventUnavailable) res = {
-ok: false,
-notListed: true,
-reason: "Skipped — SportyBet event closed or not found"
-}; else if (e && e.bbUpstreamUnrecognized) res = {
-ok: false,
-reason: String(e && e.message || e)
-}; else res = {
-ok: false,
-reason: "fetch failed (" + String(e && e.message || e) + ")",
-rateLimited: !!(e && (e.bbRateLimited || e.bbRateGated || e.bbMarketsUnavailable)),
-retryAfterSeconds: Number(e && e.retryAfterSeconds) || 0
-};
-}
-return bbSportyApply(res, {
-token: token,
-keepLines: !!opts.keepLines,
-matchGen: matchGen,
-autoParlayProof: opts.autoParlayProof || null,
-pairsKey: _pairsKey
-});
-}
-function bbLinesLoaded(autoParlayProof) {
-var sl = window.__bbSportyLast;
-if (!sl || sl.ok !== true) return false;
-if (autoParlayProof) {
-var _expectedSportyEvent = String(autoParlayProof.result && autoParlayProof.result.event && autoParlayProof.result.event.eventId || "").replace(/^sr:match:/i, "");
-var _loadedSportyEvent = String(sl.eventId || "").replace(/^sr:match:/i, "");
-var _loadedProof = sl.autoParlayProof;
-if (!_expectedSportyEvent || _loadedSportyEvent !== _expectedSportyEvent || !_loadedProof || String(_loadedProof.eventId || "").replace(/^sr:match:/i, "") !== _expectedSportyEvent || String(_loadedProof.key || "") !== String(autoParlayProof.key || "")) return false;
-}
-if (Array.isArray(sl.filled) && sl.filled.length > 0) return true;
-return sl.handicapAvailable === true && !!sl.eventId && !!sl.home && !!sl.away && !!window.__bbSportyRaw && Array.isArray(window.__bbSportyRaw.markets);
-}
 var BB_CORE_LINES = [ "FT total", "1H total", "2H total", "Team A total", "Team B total" ];
 function bbMissingCoreLines(filled) {
 var got = Array.isArray(filled) ? filled : [];
@@ -8528,184 +8443,11 @@ return String(g).indexOf(name + " ") === 0;
 });
 });
 }
-function bbLinesComplete() {
-var sl = window.__bbSportyLast;
-return !!(bbLinesLoaded() && bbMissingCoreLines(sl.filled).length === 0);
-}
-async function bbEnsureMarketLines(gen, maxTries, autoParlayProof) {
-if (bbEnsureMarketLines._inflight && (bbEnsureMarketLines._inflightGen == null || gen == null || Number(bbEnsureMarketLines._inflightGen) === Number(gen))) {
-bbLinesLog("INFO", "lines ensure joined an in-flight run", {gen: gen == null ? null : Number(gen)});
-return bbEnsureMarketLines._inflight;
-}
-var _run = _bbEnsureMarketLinesRun(gen, maxTries, autoParlayProof);
-bbEnsureMarketLines._inflight = _run;
-bbEnsureMarketLines._inflightGen = gen;
-try {
-return await _run;
-} finally {
-if (bbEnsureMarketLines._inflight === _run) {
-bbEnsureMarketLines._inflight = null;
-bbEnsureMarketLines._inflightGen = null;
-}
-}
-}
-async function _bbEnsureMarketLinesRun(gen, maxTries, autoParlayProof) {
-autoParlayProof = autoParlayProof || null;
-bbLinesLog("INFO", "lines ensure started", {gen: gen == null ? null : Number(gen), maxTries: Number(maxTries) || 0, hasProof: !!autoParlayProof});
-try {
-if (window.__bbLinesPending) await window.__bbLinesPending;
-} catch (_pendingLineE) {}
-if (gen != null && (window.__bbMatchGen || 0) !== gen) {
-bbLinesLog("WARN", "lines ensure aborted — match generation changed before lines ran", {genExpected: Number(gen), genNow: Number(window.__bbMatchGen || 0)});
-return false;
-}
-if (bbLinesLoaded(autoParlayProof)) {
-bbLinesLog("INFO", "lines ensure skipped — lines already loaded", {filledCount: Array.isArray((window.__bbSportyLast || {}).filled) ? (window.__bbSportyLast || {}).filled.length : 0});
-return true;
-}
- /* a partial response is final; missing markets are not re-requested */ var last = window.__bbSportyLast || {};
-if (last.notListed) {
-var _nlDiag = last && last.diag ? " (scanned " + last.diag.scanned + "/" + (last.diag.total || "?") + " events, " + last.diag.pages + " pages" + (last.diag.startMs ? ", kickoff " + new Date(last.diag.startMs).toISOString().slice(0, 16) + "Z" : ", no kickoff time") + ")" : "";
-bbSportyStatus("Skipped, not listed on SportyBet" + _nlDiag, "note");
-bbMarketStatus("Skipped, not listed on SportyBet" + _nlDiag, "note");
-bbLinesLog("WARN","lines skipped — not listed on SportyBet",{reason:last.reason || null,diag:last && last.diag || null});
-return false;
-}
-if (last.ok && Number(last.marketCount) === 0 && window.__bbSportyRaw && Array.isArray(window.__bbSportyRaw.markets) && window.__bbSportyRaw.markets.length === 0) {
-var noMarkets = "SportyBet matched this fixture, but published no markets. No retry was made.";
-bbSportyStatus(noMarkets, "note");
-bbMarketStatus(noMarkets, "note");
-bbLinesLog("WARN","lines skipped — fixture matched but zero markets published",{marketCount:Number(last.marketCount) || 0});
-return false;
-}
-/* Do not turn a network / parsing failure into a claim that the book has no markets. */ if (gen != null && (window.__bbMatchGen || 0) !== gen) {
-bbLinesLog("WARN", "lines ensure aborted — match generation changed before lines ran", {genExpected: Number(gen), genNow: Number(window.__bbMatchGen || 0)});
-return false;
-}
-if (!last.reason && !last.ok) {
-var noResult = "SportyBet market lookup did not return a verified result. No retry was made.";
-bbSportyStatus(noResult, true);
-bbMarketStatus(noResult, true);
-bbLinesLog("ERROR","lines skipped — lookup did not return a verified result",{lastOk:!!last.ok,reason:last.reason || null,notListed:!!last.notListed});
-}
-bbLinesLog("WARN", "lines ensure finished with no loaded lines", {linesLoaded: false, lastOk: !!last.ok, reason: last.reason || null, notListed: !!last.notListed, marketCount: Number(last.marketCount) || 0, filledCount: Array.isArray(last.filled) ? last.filled.length : 0});
-return false;
-}
 async function bbFetchWithSporty(core, self, args) {
-if (BB_MANUAL_LINES_MODE) return core.apply(self, args);
-var lk = bbCurLeague();
-if (!bbIsAutoLeague(lk)) {
-bbLinesLog("WARN", "lines not scheduled — league is not an auto-fetch league, SportyBet lookup never runs", {league: lk, historyProvider: "none"});
 return core.apply(self, args);
-}
-var home = String((document.getElementById("teamAName") || {}).value || "").trim(), away = String((document.getElementById("teamBName") || {}).value || "").trim();
-var root = window;
-var _pre = root.__bbAutoParlayLinePreflight, _preMatch = false;
-var _currentFixtureValue = String((document.getElementById("fixtureSelect") || {}).value || "");
-function _matchesAutoParlayPreflight(candidate) {
-if (!candidate || !candidate.result || Date.now() - Number(candidate.at || 0) < 0 || Date.now() - Number(candidate.at || 0) > 18e4 || String(candidate.league) !== String(lk)) return false;
-if (String(candidate.key || "") !== String(lk + "|" + _currentFixtureValue)) return false;
-var sameDirect = typeof bbStrictTeamNameMatch === "function" ? bbStrictTeamNameMatch(candidate.home, home) && bbStrictTeamNameMatch(candidate.away, away) : String(candidate.home).toLowerCase() === home.toLowerCase() && String(candidate.away).toLowerCase() === away.toLowerCase();
-var sameReverse = typeof bbStrictTeamNameMatch === "function" ? bbStrictTeamNameMatch(candidate.home, away) && bbStrictTeamNameMatch(candidate.away, home) : false;
-var nowStart = bbFixtureStartMs();
-return (sameDirect || sameReverse) && Number(nowStart) > 0 && Number(candidate.startMs) > 0 && Math.abs(Number(nowStart) - Number(candidate.startMs)) <= 5 * 60 * 1e3;
-}
-_preMatch = _matchesAutoParlayPreflight(_pre);
-var _autoParlayProof = _preMatch ? _pre : _matchesAutoParlayPreflight(root.__bbAutoParlayActiveProof) ? root.__bbAutoParlayActiveProof : null;
-if (_preMatch) root.__bbAutoParlayActiveProof = _pre;
-var pending = _preMatch ? Promise.resolve(_pre.result) : home && away ? bbSportyLookup(home, away, bbFixtureStartMs()).catch(function(e) {
-return {
-ok: false,
-reason: "fetch failed (" + String(e && e.message || e) + ")",
-rateLimited: !!(e && (e.bbRateLimited || e.bbMarketsUnavailable)),
-retryAfterSeconds: Number(e && e.retryAfterSeconds) || 0
-};
-}) : null;
-var _pendingPairsKey = pending ? [ String(home || "").trim(), String(away || "").trim() ].sort().join("|") : null;
-if (_preMatch) root.__bbAutoParlayLinePreflight = null;
-var out, _gen = window.__bbMatchGen || 0;
-var _lr, _linesP = new Promise(function(r) {
-_lr = r;
-});
-if (pending) window.__bbLinesPending = _linesP;
-var _lineJob = async function() {
-try {
-if (pending && (window.__bbMatchGen || 0) === _gen) {
-bbLinesLog("INFO", "lines job started — SportyBet fixture lookup", {home: home, away: away, gen: _gen});
-try {
-await bbSportyRun({
-pending: pending,
-autoParlayProof: _autoParlayProof,
-pairsKey: _pendingPairsKey
-});
-} catch (_e) {}
-if (window.__bbLinesPending === _linesP) window.__bbLinesPending = null;
-try {
-_lr();
-} catch (_lrE2) {}
-try {
-await bbEnsureMarketLines(_gen, 3, _autoParlayProof);
-} catch (_e2) {
-bbLinesLog("ERROR", "lines ensure threw inside lines job", {why: String(_e2 && _e2.message || _e2)});
-}
-var _sl = window.__bbSportyLast || null;
-var _rlAttempt = 0;
-while (_sl && _sl.rateLimited && !bbLinesLoaded(_autoParlayProof) && _rlAttempt < 3 && Number(_sl.retryAfterSeconds) <= 120) {
-_rlAttempt++;
-var _ra = Math.min(Math.max(Number(_sl.retryAfterSeconds) || 30, 5), 120);
-bbLinesLog("WARN", "rate limited — retrying lines after the requested window", {retryAfterSec: _ra, attempt: _rlAttempt, maxAttempts: 3, gen: _gen});
-await new Promise(function(r) {
-setTimeout(r, _ra * 1e3 + 500);
-});
-if ((window.__bbMatchGen || 0) !== _gen) break;
-try {
-await bbSportyRun({
-pending: bbSportyLookup(home, away, bbFixtureStartMs()).catch(function(_rlE) {
-return {
-ok: false,
-reason: "fetch failed (" + String(_rlE && _rlE.message || _rlE) + ")",
-rateLimited: !!(_rlE && (_rlE.bbRateLimited || _rlE.bbMarketsUnavailable)),
-retryAfterSeconds: Number(_rlE && _rlE.retryAfterSeconds) || 0
-};
-}),
-autoParlayProof: _autoParlayProof,
-pairsKey: _pendingPairsKey
-});
-} catch (_e3) {}
-try {
-await bbEnsureMarketLines(_gen, 3, _autoParlayProof);
-} catch (_e4) {}
-_sl = window.__bbSportyLast || null;
-}
-}
-else {
-bbLinesLog("WARN", "lines job skipped before SportyBet lookup", {hasPending: !!pending, home: home, away: away, genNow: Number(window.__bbMatchGen || 0), genExpected: _gen});
-}
-} finally {
-if (window.__bbLinesPending === _linesP) window.__bbLinesPending = null;
-try {
-_lr();
-} catch (_lrE) {}
-}
-};
-try {
-out = await core.apply(self, args);
-} finally {
-try {
-_lineJob().catch(function() {});
-} catch (_e3) {
-_lr();
-}
-}
-return out;
 }
 function bbAfterInputsJson() {
 window.__bbSportyLast = null;
-if (BB_MANUAL_LINES_MODE) return;
-return bbSportyRun({
-startMs: 0,
-keepLines: true
-}).catch(function() {});
 }
 (function() {
 if (typeof document === "undefined") return;
@@ -83453,124 +83195,8 @@ g.err = String(msg || "failed").slice(0, 160);
 g.at = Date.now();
 bbApLog("ERROR", "game error", { league: g && g.league || "", home: g && g.home || "", away: g && g.away || "", why: g && g.err || "" });
 }
-var AP_PREFETCH = 0, AP_PREFETCH_MAX_AGE = 9e4;
- /* one selected fixture at a time; no background SportyBet lookups */ var _pfMap = {};
-function lookupHint(g) {
-return g && typeof g.srMatchId === "string" ? {
-league: g.league,
-srMatchId: g.srMatchId
-} : undefined;
-}
-function prefetchClear() {
-_pfMap = {};
-}
-function prefetchAhead(dk, current, queue, startIndex) {
-if (!AP_PREFETCH || !ctx.want) return;
-var q = Array.isArray(queue) ? queue : pendingFor(dk), n = 0;
-var from = Number.isInteger(startIndex) ? Math.max(0, startIndex) : 0;
-for (var i = from; i < q.length && n < AP_PREFETCH; i++) {
-var g = q[i];
-if (g === current || g.status !== "pending" || hasStarted(g)) continue;
-n++;
-if (_pfMap[g.key]) continue;
-(function(gg) {
-var e = {
-at: 0,
-res: null
-};
-e.p = preflightSportyLines(gg).then(function(r) {
-e.at = Date.now();
-e.res = r;
-return r;
-}, function() {
-e.at = Date.now();
-e.res = null;
-return null;
-});
-_pfMap[gg.key] = e;
-})(g);
-}
-}
-function takePrefetch(g) {
-var entry = _pfMap[g.key];
-if (!entry) return null;
-delete _pfMap[g.key];
-return entry.p.then(function(result) {
-var fresh = result && Date.now() - entry.at <= AP_PREFETCH_MAX_AGE;
-var definitive = result && (result.ok || result.noLines || result.notListed);
-if (fresh && definitive) return result;
-return {
-ok: false,
-noLines: false,
-stale: true,
-reason: "SportyBet preflight expired or was inconclusive. No second market lookup was made."
-};
-});
-}
 async function preflightSportyLines(g) {
-if (BB_MANUAL_LINES_MODE) return { ok: false, noLines: true, notListed: false, manualMode: true, reason: "No lines available \u2014 manual mode: auto line fetching is disabled, lines are typed by hand" };
-var _hint = lookupHint(g);
-try {
-if (typeof bbSportyLookup !== "function" || typeof bbSportyParseEvent !== "function") return {
-ok: false,
-reason: "SportyBet line lookup is unavailable"
-};
-var result = await withTimeout(bbSportyLookup([ [ g.home, g.away ] ], null, startMs(g), _hint), 35e3);
-if (result === "__timeout__") return {
-ok: false,
-noLines: false,
-reason: "SportyBet line lookup timed out"
-};
-if (!result || !result.ok || !result.data) {
-var missingFromBook = !!(result && result.notListed);
-return {
-ok: false,
-noLines: missingFromBook,
-notListed: missingFromBook,
-reason: String(result && result.reason || "SportyBet did not return a verified fixture")
-};
-}
-var dh = String(result.data.homeTeamName || result.event && result.event.homeTeamName || "").trim();
-var da = String(result.data.awayTeamName || result.event && result.event.awayTeamName || "").trim();
-var direct = typeof bbStrictTeamNameMatch === "function" && bbStrictTeamNameMatch(g.home, dh) && bbStrictTeamNameMatch(g.away, da);
-var reverse = typeof bbStrictTeamNameMatch === "function" && bbStrictTeamNameMatch(g.home, da) && bbStrictTeamNameMatch(g.away, dh);
-if (!direct && !reverse) return {
-ok: false,
-noLines: false,
-reason: "SportyBet fixture teams do not match the selected game"
-};
-var parsed = bbSportyParseEvent(result.data);
-try {
-if (typeof bbSportyQxSanity === "function") bbSportyQxSanity(parsed);
-} catch (_qx) {}
-var hasLine = Object.keys(parsed || {}).some(function(k) {
-var r = parsed[k] && parsed[k].r;
-if (!r || r.line == null || String(r.line).trim() === "") return false;
-return Number.isFinite(Number(r.line));
-});
-var handicapAvailable = false;
-try {
-handicapAvailable = typeof bbSportyHasBookableHandicap === "function" && bbSportyHasBookableHandicap(result.data.markets || [], result.data.homeTeamName || g.home, result.data.awayTeamName || g.away);
-} catch (_e) {
-handicapAvailable = false;
-}
-if (!hasLine && !handicapAvailable) return {
-ok: false,
-noLines: true,
-reason: "No supported active numeric total or fully identified bookable Handicap market; skipped before stats/model fetch"
-};
-return {
-ok: true,
-noLines: false,
-result: result,
-at: Date.now()
-};
-} catch (e) {
-return {
-ok: false,
-reason: "SportyBet line lookup failed: " + String(e && e.message || e)
-};
-}
+return { ok: false, noLines: true, notListed: false, manualMode: true, reason: "No lines available — lines are typed by hand; auto line fetching was deleted permanently" };
 }
 async function predictOne(g) {
 var tStart = Date.now();
@@ -83617,7 +83243,7 @@ return;
 }
 root.__bbAutoParlayLinePreflight = null;
 root.__bbAutoParlayActiveProof = null;
-var linePreflightPromise = takePrefetch(g) || preflightSportyLines(g);
+var linePreflightPromise = preflightSportyLines(g);
 var linePreflight = await linePreflightPromise;
 if (!ctx.want) return;
 if (!linePreflight || !linePreflight.ok) {
@@ -83679,16 +83305,7 @@ if (!ctx.want) {
 root.__bbAutoParlayLinePreflight = null;
 return;
 }
-var _pf = root.__bbAutoParlayLinePreflight;
-if (_pf && _pf.key === g.key) {
-try {
-if (typeof bbLinesLoaded !== "function" || !bbLinesLoaded(root.__bbAutoParlayActiveProof || _pf)) await bbSportyRun({
-pending: Promise.resolve(_pf.result),
-autoParlayProof: _pf
-});
-} catch (_pfErr) {}
 root.__bbAutoParlayLinePreflight = null;
-}
 var aOk = $("aFTScored") && String($("aFTScored").value || "").trim(), bOk = $("bFTScored") && String($("bFTScored").value || "").trim();
 if (!aOk || !bOk) {
 var st = $("fetchStatus");
@@ -83702,64 +83319,14 @@ setErr(g, "Interrupted: the main screen was changed during the run. Tap Predict 
 return;
 }
 var linesOk = true, lineWhy = "";
-var _parallelLoads = await Promise.all([ async function() {
 try {
 if (typeof bbEnsureH2HLoaded === "function") await withTimeout(bbEnsureH2HLoaded(), 6e4);
 } catch (_eH2h) {}
-return true;
-}(), async function() {
-try {
-if (typeof bbEnsureMarketLines === "function") linesOk = await withTimeout(bbEnsureMarketLines(root.__bbMatchGen || 0, 3, root.__bbAutoParlayActiveProof || null), 75e3);
-} catch (eL) {
-linesOk = false;
-lineWhy = String(eL && eL.message || eL);
-bbLinesLog("ERROR", "lines ensure threw at prediction site", {why: lineWhy});
-}
-if (linesOk === "__timeout__") {
-linesOk = false;
-lineWhy = "market-line lookup timed out";
-bbLinesLog("ERROR", "lines ensure timed out at prediction site", {timeoutMs: 75000});
-}
-bbLinesLog(linesOk === true ? "INFO" : "WARN", "lines ensure finished at prediction site", {linesOk: linesOk === true, why: lineWhy || null});
-return linesOk;
-}() ]);
-linesOk = _parallelLoads[1];
 if (!ctx.want) {
 return;
 }
 if (!sameSelection(g)) {
 setErr(g, "Interrupted: the main screen was changed during the run. Tap Predict to retry.");
-return;
-}
-if (!linesOk) {
-lineWhy = lineWhy || String(root.__bbSportyLast && root.__bbSportyLast.reason || "SportyBet did not return a verified market line");
-try {
-(Array.isArray(BB_SPORTY_FIELDS) ? BB_SPORTY_FIELDS : []).forEach(function(f) {
-var el = $(f[1]);
-if (!el) return;
-el.value = "";
-el.dispatchEvent(new Event("input", {
-bubbles: true
-}));
-el.dispatchEvent(new Event("change", {
-bubbles: true
-}));
-});
-} catch (_clearLines) {}
-root.__bbSportyRaw = null;
-root.__bbSportyLast = {
-ok: false,
-reason: lineWhy,
-engineOriented: true
-};
-g.status = "noline";
-g.lineStatus = "missing";
-g.lineErr = lineWhy;
-g.err = lineWhy;
-g.at = Date.now();
-g.projections = [];
-g.best = null;
-g.alts = [];
 return;
 }
 g.lineStatus = "loaded";
@@ -84155,7 +83722,6 @@ if (ctx.running) return;
 ctx.running = true;
 ctx.want = true;
 ctx.lastErr = "";
-prefetchClear();
 root.__bbAutoParlayRunning = true;
 var dk = dayKeyOf(S.cfg.day);
 if (fresh) {
@@ -84225,7 +83791,6 @@ while (queueIndex < queue.length && queue[queueIndex].status !== "pending") queu
 var g = queue[queueIndex++];
 if (!g) break;
 var t0 = Date.now();
-prefetchAhead(dk, g, queue, queueIndex);
 try {
 await predictOne(g);
 } catch (e) {
@@ -84254,7 +83819,6 @@ if (g.status !== "noline") await sleep(150);
 }
 } finally {
 var finished = ctx.want;
-prefetchClear();
 ctx.running = false;
 ctx.want = false;
 root.__bbAutoParlayRunning = false;
@@ -103867,17 +103431,6 @@ scopes(false);
 }, 0);
 } catch (e) {}
 }, 2e4);
-setTimeout(function() {
-if (!window.bbBgOk || window.bbBgOk()) captureClosing();
-}, 3e4);
-setInterval(function() {
-if (!window.bbBgOk || window.bbBgOk()) captureClosing();
-}, 9e4);
-document.addEventListener("visibilitychange", function() {
-if (!document.hidden) setTimeout(function() {
-if (!window.bbBgOk || window.bbBgOk()) captureClosing();
-}, 12e3);
-});
 };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire); else wire();
 }
@@ -105052,17 +104605,6 @@ setInterval(function() {
 settledWatch();
 }, 3e4);
 setTimeout(settledWatch, 5e3);
-setTimeout(function() {
-if (!window.bbBgOk || window.bbBgOk()) lineWatchTick(false);
-}, 45e3);
-setInterval(function() {
-if (!window.bbBgOk || window.bbBgOk()) lineWatchTick(false);
-}, 4 * 6e4);
-document.addEventListener("visibilitychange", function() {
-if (!document.hidden) setTimeout(function() {
-if (!window.bbBgOk || window.bbBgOk()) lineWatchTick(false);
-}, 15e3);
-});
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();</script> 
