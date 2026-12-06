@@ -71860,22 +71860,7 @@ return Number.isFinite(eff) && eff > 0 ? eff : base;
 function getPickExplanationFactors(p, isLock) {
 const factors = [];
 if (!p) return factors;
-const side = getPickSideFromText(p.pick);
 const isNoPlayRow = !p.pick || p.pick === "NO PLAY" || p.pick === "NaN";
-const quarterModel = p.quarterModel && typeof p.quarterModel === "object" ? p.quarterModel : null;
-if (quarterModel && /^(q[1-4]|hq|lq|q1_team_[ab])$/.test(String(p.marketKey || "").toLowerCase())) {
-const provenanceStatus = String(quarterModel.p1QuarterProjectionStatus || "UNAVAILABLE").toUpperCase();
-if (provenanceStatus === "SELF_DERIVED_NOT_INDEPENDENTLY_VALIDATED" || quarterModel.p1QuarterProjectionSelfDerived === true) {
-factors.push("QUARTER PROJECTION PROVENANCE: self-derived from the available period projections and reconciled to the full-game team anchors; not independently validated.");
-factors.push("QUARTER UNCERTAINTY: empirical self-derived-versus-actual calibration is pending settled-ledger evidence; no unmeasured uncertainty margin has been added.");
-} else if (provenanceStatus === "INDEPENDENTLY_VALIDATED" || quarterModel.p1QuarterProjectionValidated === true) {
-factors.push("QUARTER PROJECTION PROVENANCE: independently validated policy; source " + String(quarterModel.p1QuarterProjectionProvenance || "validated policy") + ".");
-} else if (provenanceStatus === "NOT_USED_HISTORICAL_SHARE") {
-factors.push("QUARTER PROJECTION PROVENANCE: the Team Q1 projection used its historical Q1 scoring-share fallback; the P1 opponent-adjusted bundle was not used.");
-} else if (provenanceStatus !== "UNAVAILABLE") {
-factors.push("QUARTER PROJECTION PROVENANCE: " + provenanceStatus + "; independent validation has not been established.");
-}
-}
 if (isNoPlayRow) {
 factors.push(humanizeNoPlayReason(p));
 const _projVal = Number(p.proj != null ? p.proj : p.projection);
@@ -71913,28 +71898,59 @@ _needPlay = Number(getDisplayedEdgeThreshold(p));
 } catch (_thp) {
 _needPlay = NaN;
 }
+const _mkLower = String(p.marketKey || "").toLowerCase();
+const _projVal = Number(p.marginProjection != null && (_mkLower === "winner" || _mkLower === "handicap") ? p.marginProjection : p.proj != null ? p.proj : p.projection);
 if (Number.isFinite(edgeVal)) {
-const _isMargin = /^winner$/.test(String(p.marketKey || "").toLowerCase());
+const _isMargin = _mkLower === "winner";
 const _edgeTxt = _isMargin || !(Number.isFinite(lineVal) && lineVal > 0) ? (edgeVal > 0 ? "+" : "") + edgeVal.toFixed(1) : formatEdge(edgeVal, lineVal);
 const _mult = Number.isFinite(_needPlay) && _needPlay > 0 ? " (" + (Math.abs(edgeVal) / _needPlay).toFixed(1) + "x)" : "";
-factors.push("Edge " + _edgeTxt + " pts vs needed " + (Number.isFinite(_needPlay) ? _needPlay.toFixed(1) : "—") + _mult + ".");
+const _projBits = [];
+if (Number.isFinite(_projVal) && !_isMargin) _projBits.push("Projection " + (_projVal > 0 && _mkLower === "handicap" ? "+" : "") + Number(_projVal).toFixed(1));
+if (Number.isFinite(lineVal) && lineVal > 0) _projBits.push("line " + displayLine(lineVal));
+_projBits.push("Edge " + _edgeTxt + " pts vs needed " + (Number.isFinite(_needPlay) && _needPlay > 0 ? _needPlay.toFixed(1) : "—") + _mult);
+factors.push(_projBits.join("  ·  ") + ".");
 }
+try {
+const _formBits = [];
+let _h2hBits = "";
+const _labelA = String(p.teamAName || "Team A");
+const _labelB = String(p.teamBName || "Team B");
+const _fw = p.formWindowDiagnostics;
+const _summarize = side => {
+const l5 = side && side.last5;
+const used = Number(l5 && l5.used);
+const mean = Number(l5 && l5.mean);
+return Number.isFinite(used) && used > 0 && Number.isFinite(mean) ? "avg " + mean.toFixed(1) + " over " + used + " game" + (used === 1 ? "" : "s") : null;
+};
+if (_fw && _fw.A && _fw.B && _fw.A.last5 && _fw.B.last5) {
+const _a = _summarize(_fw.A), _b = _summarize(_fw.B);
+if (_mkLower === "team_a") { if (_a) _formBits.push(_labelA + " last 5: " + _a); }
+else if (_mkLower === "team_b") { if (_b) _formBits.push(_labelB + " last 5: " + _b); }
+else {
+if (_a) _formBits.push(_labelA + " last 5: " + _a);
+if (_b) _formBits.push(_labelB + " last 5: " + _b);
+}
+}
+const _st = p.sevenTen;
+if (_st && _st.h2h && Number(_st.h2h.used) > 0) {
+_h2hBits = "same-market H2H " + Number(_st.h2h.hits) + "/" + Number(_st.h2h.used) + " qualifying meetings (needed " + Number(_st.h2h.requiredHits) + ", pushes excluded)" + (_st.status === "FAIL" ? " — did not qualify" : "");
+} else if (p.hasH2H === true) {
+_h2hBits = "head-to-head series qualified and was blended into the projection";
+} else {
+_h2hBits = "no qualified head-to-head series — projection leans on recent form only";
+}
+if (_formBits.length) factors.push("FORM & H2H: " + _formBits.join(" · ") + "; " + _h2hBits + ".");
+else factors.push("FORM & H2H: last-5 form series unavailable for this market; " + _h2hBits + ".");
+} catch (_fwErr) {
+factors.push("FORM & H2H: unavailable for this pick.");
+}
+const _grade = typeof bbCanonicalPredictionGrade === "function" ? bbCanonicalPredictionGrade(p) : bbNormalizeGradeLabel(p.confidence || p.confidenceGrade || "");
 const _gradeReason = {
 A: "Grade A: very large edge compared with how much this market normally swings.",
 B: "Grade B: solid edge compared with how much this market normally swings.",
 C: "Grade C: a smaller edge than A or B, but still a playable pick (grades A to C all pass)."
-}[bbNormalizeGradeLabel(p.confidence || p.confidenceGrade || "")];
+}[_grade];
 if (_gradeReason) factors.push(_gradeReason);
-const tsi = p.trackerSoftInfluence;
-if (tsi && tsi.applied && tsi.action && tsi.action !== "keep") {
-const actionLabel = {
-boost: "Tracker history boosted this grade",
-downgrade: "Tracker history downgraded this grade",
-no_play: "Tracker history blocked this pick",
-lock_restrict: "Tracker history restricted this pick from being the Lock"
-}[tsi.action] || "Tracker influence: " + tsi.action;
-factors.push(actionLabel + (tsi.reasons?.length ? " — " + tsi.reasons.join(", ") : "") + ".");
-}
 return factors;
 }
 function buildPickExplanationDetails(p, isLock) {
@@ -71946,13 +71962,8 @@ wrap.appendChild(summary);
 const body = document.createElement("div");
 body.className = "why-pick-body";
 const factors = getPickExplanationFactors(p, isLock);
-const _extra = [];
-const _integrity = p?.marketIntegrity;
-if (_integrity) {
-_extra.push("MARKET INTEGRITY: " + String(_integrity.status || "CLEAR") + (_integrity.signals?.length ? " | " + _integrity.signals.map(s => s.id + "=" + s.level).join(", ") : ""));
-}
 try {
-p.copyLog = _extra.slice();
+p.copyLog = factors.slice();
 } catch (_cl) {}
 const _allFactors = factors;
 if (!_allFactors.length) {
