@@ -68510,25 +68510,32 @@ if (t) clearTimeout(t);
 }
 };
 try {
-try {
-const data = await _srAttempt(SR_GISMO_BASE + path, 15e3);
+let data = null, lastErr = null;
+for (let i = 0; i < 2 && data == null; i++) {
+if (i) await new Promise(r => setTimeout(r, 800));
+try { data = await _srAttempt(SR_GISMO_BASE + path, 15e3); } catch (e2) { lastErr = e2; }
+}
+if (data != null) {
 _srCache.set(path, {
 at: Date.now(),
 data: data,
 until: Number(untilMs) || 0
 });
 return data;
-} catch (_directErr) {
+}
 const _wb = typeof bbWorkerBase === "function" ? bbWorkerBase() : "";
-if (!_wb) throw _directErr;
-const data2 = await _srAttempt(_wb.replace(/\/+$/, "") + "/?url=" + encodeURIComponent(SR_GISMO_BASE + path), 15e3);
+if (!_wb) throw lastErr;
+for (let i = 0; i < 2 && data == null; i++) {
+if (i) await new Promise(r => setTimeout(r, 800));
+try { data = await _srAttempt(_wb.replace(/\/+$/, "") + "/?url=" + encodeURIComponent(SR_GISMO_BASE + path), 15e3); } catch (e2) { lastErr = e2; }
+}
+if (data == null) throw lastErr;
 _srCache.set(path, {
 at: Date.now(),
-data: data2,
+data: data,
 until: Number(untilMs) || 0
 });
-return data2;
-}
+return data;
 } finally {}
 }
 function srMatchToEspnCompetition(m, league) {
@@ -69817,6 +69824,38 @@ configurable: true
 } catch (_coverageFlag) {}
 return result;
 }
+var _srFormPrefetch = { key: "", at: 0 };
+async function srPrefetchFormForEvents(events, league) {
+try {
+const key = String(league || "") + ":" + (events || []).map(g => g && g.id).join(",");
+if (!key || (_srFormPrefetch.key === key && Date.now() - _srFormPrefetch.at < 6e5)) return;
+_srFormPrefetch.key = key;
+_srFormPrefetch.at = Date.now();
+const seen = new Set;
+const list = [];
+(events || []).forEach(g => {
+if (!g || !g.home || !g.away) return;
+const ts = Date.parse(g.date || "");
+const until = Number.isFinite(ts) && ts > Date.now() ? ts + 126e5 : 0;
+const h = String(g.home.code || ""), a = String(g.away.code || "");
+if (h && !seen.has(h)) { seen.add(h); list.push({ id: h, until: until }); }
+if (a && !seen.has(a)) { seen.add(a); list.push({ id: a, until: until }); }
+});
+for (let i = 0; i < list.length; i++) {
+try { await srGet("stats_team_lastx/" + list[i].id + "/5", 36e5, list[i].until); } catch (_e) {}
+await new Promise(r => setTimeout(r, 400));
+}
+const _vs = (events || []).slice(0, 12);
+for (let i = 0; i < _vs.length; i++) {
+const g = _vs[i];
+if (!g || !g.home || !g.away) continue;
+const ts = Date.parse(g.date || "");
+const until = Number.isFinite(ts) && ts > Date.now() ? ts + 126e5 : 0;
+try { await srGet("stats_team_versus/" + String(g.home.code || "") + "/" + String(g.away.code || ""), 36e5, until); } catch (_e) {}
+await new Promise(r => setTimeout(r, 400));
+}
+} catch (_e) {}
+}
 async function loadFixturesSportradar(league, offset, myToken, absoluteDateKey) {
 const sel = document.getElementById("fixtureSelect");
 const targetLocalKey = absoluteDateKey || getLocalDateKey(offset);
@@ -69863,6 +69902,7 @@ opt.dataset.seasonId = g.seasonId != null ? String(g.seasonId) : "";
 bbApplyFixtureVenueMeta(opt, g);
 sel.appendChild(opt);
 });
+srPrefetchFormForEvents(events, league);
 } catch (e) {
 if (myToken !== _fixtureLoadToken) return;
 logDebug("loadFixturesSportradar failed", e);
