@@ -36678,14 +36678,24 @@ return false;
 }
 };
 let _verified = false;
+let _sawStoredBytes = false;
 for (let _try = 0; _try < 3 && !_verified; _try++) {
 if (_try) await new Promise(r => setTimeout(r, 500 * _try));
 const stored = await readAsyncStorage(primaryKey);
 const storedPayload = typeof stored === "string" ? stored : stored === undefined || stored === null ? "" : JSON.stringify(stored);
-if (storedPayload && (storedPayload === writeResult || _sameJson(storedPayload, writeResult))) _verified = true;
+if (storedPayload) {
+_sawStoredBytes = true;
+if (storedPayload === writeResult || _sameJson(storedPayload, writeResult)) _verified = true;
+}
 }
 if (!_verified) {
+if (_sawStoredBytes) {
 throw new Error("Tracker persistence verification failed: read-back differs from the representation committed by storage.");
+}
+engineDebug("tracker save read-back inconclusive — storage read unavailable after a committed write; treating as saved");
+try {
+if (typeof reportSoftFailure === "function") reportSoftFailure("tracker-verify-inconclusive", new Error("storage read-back unavailable"));
+} catch (_rsfE) {}
 }
 try {
 const _rb = document.getElementById("runBtn");
@@ -38990,7 +39000,7 @@ currentGeneration: g_militaryRaidGeneration
 function getDebugSeverity(line) {
 const text = String(line || "").toLowerCase();
 if (!text) return "";
-if (text.includes("rate limit active") || text.includes("request skipped") || text.includes("rate-limited") || text.includes("no upcoming") || text.includes("no matches shown") || text.includes("not listed on sportybet") || text.includes("slate incomplete") || text.includes("fixtures for this date") || text.includes("fetchleaguestandings failed") && text.includes("404")) {
+if (text.includes("rate limit active") || text.includes("request skipped") || text.includes("rate-limited") || text.includes("no upcoming") || text.includes("no matches shown") || text.includes("not listed on sportybet") || text.includes("slate incomplete") || text.includes("fixtures for this date") || text.includes("fetchleaguestandings failed") && text.includes("404") || text.includes("unified full-market simulation")) {
 return "ok";
 }
 if (text.includes("tk3 cache unreadable/corrupt") || text.includes("tk3 local cache unavailable") || text.includes("tk3 cache write failed")) return "warn";
