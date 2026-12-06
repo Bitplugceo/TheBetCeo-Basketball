@@ -68925,6 +68925,41 @@ if (pr && pr.catch) pr.catch(function() {});
 try {
 setTimeout(bbWarmSportyList, 4000);
 } catch (_e) {}
+/* Warm the stats provider feeds for the selected league in the background. Season
+   feeds and clubs are league-level and already cached by the engine, so loading
+   them before a fixture is opened makes the stats fill run from cache. */
+const BB_STATS_WARM_TTL_MS = 10 * 60 * 1e3;
+function bbWarmStatsFeeds() {
+try {
+const league = String(document.getElementById("leagueSelect")?.value || "");
+if (!league) return;
+const route = typeof bbResolveHistoryProvider === "function" ? bbResolveHistoryProvider(league) : null;
+if (!route || route.provider === "none") return;
+if ((window.__bbFetchBusy || 0) > 0) return;
+const now = Date.now();
+const st = window.__bbStatsWarm = window.__bbStatsWarm || {};
+const warmKey = route.provider + ":" + league;
+if (st[warmKey] && now - st[warmKey] < BB_STATS_WARM_TTL_MS) return;
+st[warmKey] = now;
+if (route.provider === "incrowd") {
+try {
+const meta = getEuroleagueSeasonCodes(league);
+loadEuroleagueGamesForStats(league).catch(function() {});
+fetchEuroleagueClubs(meta.primary, meta.competition).catch(function() {});
+} catch (_e) {}
+} else if (route.provider === "sportradar" && typeof srSeasonIds === "function" && typeof srGet === "function") {
+(async () => {
+try {
+const ids = await srSeasonIds(league);
+await Promise.all((ids || []).slice(0, 2).map(sid => srGet("stats_season_fixtures2/" + String(sid), 6e4).catch(function() {})));
+} catch (_e) {}
+})();
+}
+} catch (_e) {}
+}
+try {
+setTimeout(bbWarmStatsFeeds, 6000);
+} catch (_e) {}
 /* Resolve this fixture's SportyBet event as fast as possible:
    1) direct event request by id (one call, no fixture list) when the fixture carries a Sportradar/SportyBet id,
    2) the already-cached fixture list (no network), 3) the full list lookup. Every path verifies team names. */
@@ -77876,6 +77911,9 @@ window.__bbLabelLeague = bbLabelCapture();
 }
 bbApplyNcaaMen2HRestrictions(leagueVal);
 validateFetchSection();
+try {
+setTimeout(bbWarmStatsFeeds, 1500);
+} catch (_e) {}
 }
 function applySystemTheme() {
 try {
