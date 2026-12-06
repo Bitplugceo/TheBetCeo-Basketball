@@ -83133,6 +83133,13 @@ allStopTimer();
 drawLeagues(allSearchText());
 };
 try {
+Promise.resolve(apBoardFastList()).then(function (_boardList) {
+if (tok !== _allTok) return;
+if (_boardList && Array.isArray(_boardList.events) && _boardList.events.length && allFresh()) {
+done(null);
+return;
+}
+try {
 bbSportyGetListFast(spBase(), !!force).then(function() {
 done(null);
 }, function(e) {
@@ -83146,15 +83153,58 @@ done(e || "SportyBet list failed");
 } catch (e) {
 done(e);
 }
+}).catch(function (_boardErr) {
+if (tok !== _allTok) return;
+try {
+bbSportyGetListFast(spBase(), !!force).then(function() {
+done(null);
+}, function(e) {
+var c = spCache();
+if (c && Array.isArray(c.events) && c.events.length) {
+done(null);
+return;
+}
+done(e || "SportyBet list failed");
+});
+} catch (e) {
+done(e);
+}
+});
+} catch (e) {
+done(e);
+}
 }
 function allPrefetch() {
+try {
+var _bp = apBoardFastList();
+Promise.resolve(_bp).then(function (_bl) {
+if (_bl && Array.isArray(_bl.events) && _bl.events.length) return;
+if (typeof bbSportyGetListFast === "function" && !spFresh()) {
+var q = bbSportyGetListFast(spBase(), false);
+if (q && q.catch) q.catch(function() {});
+}
+}).catch(function () {});
+} catch (e) {
 try {
 if (typeof bbSportyGetListFast === "function" && !spFresh()) {
 var p = bbSportyGetListFast(spBase(), false);
 if (p && p.catch) p.catch(function() {});
 }
-} catch (e) {}
+} catch (e2) {}
 }
+}
+try {
+if (document.readyState === "complete") setTimeout(function() { try { var p = apBoardFastList(); if (p && p.catch) p.catch(function() {}); } catch (_apfE) {} }, 1200);
+else window.addEventListener("load", function() { setTimeout(function() { try { var p = apBoardFastList(); if (p && p.catch) p.catch(function() {}); } catch (_apfE) {} }, 1200); });
+setInterval(function() {
+try {
+if (document.visibilityState === "visible") {
+var p = apBoardFastList();
+if (p && p.catch) p.catch(function() {});
+}
+} catch (_apiE) {}
+}, 240000);
+} catch (_apBootE) {}
 function updateLeagueCount() {
 var l = $("apLeagueList"), el = $("apLeagueCount");
 if (!l || !el) return;
@@ -85690,6 +85740,46 @@ if (!keys.size) return null;
 var _trusted = !!js.complete && Number(js.boardAgeMs) <= 6e5;
 return { at: Date.now(), keys: keys, count: keys.size, complete: _trusted, worker: true };
 } catch (_bwE) { return null; }
+}
+async function apBoardFastList() {
+try {
+var res = await bbFetchT(bbWorkerBase() + "/sporty/board", {}, 8000);
+if (!res || !res.ok) return null;
+var js = await res.json();
+if (!js || !js.ok || !Array.isArray(js.events) || !js.events.length) return null;
+var events = [], seen = {};
+js.events.forEach(function (ev) {
+var id = String(ev && ev.id || "");
+if (!id || seen[id]) return;
+seen[id] = 1;
+events.push({
+eventId: id,
+homeTeamName: String(ev.home || ""),
+awayTeamName: String(ev.away || ""),
+estimateStartTime: Number(ev.ts) || 0,
+__tn: String(ev.league || ev.__tn || ""),
+__tid: String(ev.tid || ev.__tid || ""),
+__tcat: String(ev.country || ev.__tcat || "")
+});
+});
+if (!events.length) return null;
+var fresh = Number(js.boardAgeMs) <= 6e5;
+return bbSpListStore({
+at: Date.now(),
+events: events,
+total: Number(js.totalNum) || 0,
+pages: Number(js.pagesFound) || 1,
+complete: !!js.complete,
+totalPages: Number(js.pagesFound) || 1,
+failedPages: [],
+early: false,
+stale: !fresh,
+staleAgeMs: Number(js.boardAgeMs) || 0,
+capped: false,
+board: true,
+ms: Number(js.ms) || 0
+});
+} catch (_bflE) { return null; }
 }
 async function apSportyBoard(maxPages) {
 var _ttl = _apBoardCache && _apBoardCache.complete ? 3e5 : 6e4;
