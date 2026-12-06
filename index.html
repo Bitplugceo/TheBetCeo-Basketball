@@ -69122,6 +69122,18 @@ at: Date.now()
 };
 filled.push("hcpMarket");
 }
+} else {
+try {
+const _lad = typeof bbSportyHandicapLadder === "function" ? bbSportyHandicapLadder(r.data.markets, r.data.homeTeamName, r.data.awayTeamName) : [];
+engineDebug("auto market lines: handicap not filled", {
+match: label,
+league: league,
+handicapMarkets: _lad.length,
+priced: _lad.filter(function(c) {
+return Number(c.homePrice) > 1 && Number(c.awayPrice) > 1;
+}).length
+});
+} catch (_dh) {}
 }
 }
 } catch (_h) {}
