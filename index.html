@@ -69497,6 +69497,24 @@ return best;
 };
 const _untilA = idA ? _srGameEndFor(idA) : 0;
 const _untilB = idB ? _srGameEndFor(idB) : 0;
+const _srMutualEnd = (a, b) => {
+let best = 0;
+const _fxH = fx && fx.dataset ? String(fx.dataset.homeId || "") : "";
+const _fxW = fx && fx.dataset ? String(fx.dataset.awayId || "") : "";
+const _fxTs = fx && fx.dataset && Number(fx.dataset.eventTimestamp) > 0 ? Number(fx.dataset.eventTimestamp) * 1e3 : 0;
+if (_fxTs > Date.now() && ((_fxH === a && _fxW === b) || (_fxH === b && _fxW === a))) best = _fxTs + 126e5;
+byId.forEach(g => {
+const t = Date.parse(g && g.date || "");
+if (!Number.isFinite(t) || t <= Date.now()) return;
+const h = String(g.home && g.home.code || ""), w = String(g.away && g.away.code || "");
+if ((h === a && w === b) || (h === b && w === a)) {
+const e = t + 126e5;
+if (!best || e < best) best = e;
+}
+});
+return best;
+};
+const _untilVs = idA && idB ? (_srMutualEnd(idA, idB) || (_untilA && _untilB ? Math.min(_untilA, _untilB) : (_untilA || _untilB))) : 0;
 if (idA) jobs.push(srGet("stats_team_lastx/" + idA + "/5", 36e5, _untilA).then(d => add(d && d.matches)).catch(e => {
 providerFailures.push("last games A");
 srDiagNote("last games A", e);
@@ -69505,7 +69523,7 @@ if (idB) jobs.push(srGet("stats_team_lastx/" + idB + "/5", 36e5, _untilB).then(d
 providerFailures.push("last games B");
 srDiagNote("last games B", e);
 }));
-if (idA && idB) jobs.push(srGet("stats_team_versus/" + idA + "/" + idB, 36e5, _untilA && _untilB ? Math.min(_untilA, _untilB) : (_untilA || _untilB)).then(d => add(d && d.matches)).catch(e => {
+if (idA && idB) jobs.push(srGet("stats_team_versus/" + idA + "/" + idB, 36e5, _untilVs).then(d => add(d && d.matches)).catch(e => {
 providerFailures.push("head-to-head");
 srDiagNote("head-to-head", e);
 }));
