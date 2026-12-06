@@ -69172,6 +69172,68 @@ return Number(c.homePrice) > 1 && Number(c.awayPrice) > 1;
 }
 }
 } catch (_h) {}
+try {
+const _hcpFilled = filled.indexOf("hcpMarket") >= 0 || kept.indexOf("hcpMarket") >= 0;
+const _hcpAllowed = typeof bbSportyFieldAllowedForLeague !== "function" || bbSportyFieldAllowedForLeague("hcpMarket", league);
+const _helNow = document.getElementById("hcpMarket");
+if (!_hcpFilled && _hcpAllowed && r && r.data && r.data.eventId && _helNow && !_helNow.disabled && !_helNow.readOnly && !String(_helNow.value || "").trim()) {
+setTimeout(function() {
+(async function() {
+try {
+if (stale()) return;
+const hel2 = document.getElementById("hcpMarket");
+if (!hel2 || hel2.disabled || hel2.readOnly || String(hel2.value || "").trim()) return;
+const res2 = await bbSportyFetchEvent({
+eventId: r.data.eventId,
+homeTeamName: "",
+awayTeamName: "",
+estimateStartTime: null
+}, "auto-retry|" + r.data.eventId);
+const d2 = res2 && res2.data;
+if (!d2 || stale()) return;
+const direct2 = bbStrictTeamNameMatch(engA, d2.homeTeamName) && bbStrictTeamNameMatch(engB, d2.awayTeamName);
+const rev2 = bbStrictTeamNameMatch(engA, d2.awayTeamName) && bbStrictTeamNameMatch(engB, d2.homeTeamName);
+if (!direct2 && !rev2) return;
+const hel3 = document.getElementById("hcpMarket");
+if (!hel3 || hel3.disabled || hel3.readOnly || String(hel3.value || "").trim()) return;
+const hc2 = bbSportyResolveHandicapLine(d2.markets, d2.homeTeamName, d2.awayTeamName, NaN);
+const hv2 = hc2 ? Number(hc2.line) : NaN;
+if (!Number.isFinite(hv2)) {
+const _lad2 = typeof bbSportyHandicapLadder === "function" ? bbSportyHandicapLadder(d2.markets, d2.homeTeamName, d2.awayTeamName) : [];
+engineDebug("auto market lines: handicap retry still empty", {
+match: label,
+league: league,
+handicapMarkets: _lad2.length,
+priced: _lad2.filter(function(c) {
+return Number(c.homePrice) > 1 && Number(c.awayPrice) > 1;
+}).length
+});
+return;
+}
+const lineA2 = rev2 ? -hv2 : hv2;
+hel3.value = lineA2 > 0 ? "+" + lineA2 : String(lineA2);
+hel3.dataset.bbAutoFill = "sportybet";
+window.__bbAutoFillMeta = window.__bbAutoFillMeta || {};
+window.__bbAutoFillMeta.hcpMarket = {
+source: "sportybet",
+at: Date.now()
+};
+hel3.dispatchEvent(new Event("input", {
+bubbles: true
+}));
+hel3.dispatchEvent(new Event("change", {
+bubbles: true
+}));
+engineDebug("auto market lines: handicap retry filled", {
+match: label,
+league: league,
+line: hel3.value
+});
+} catch (_e2) {}
+})();
+}, 4000);
+}
+} catch (_hr) {}
 if (filled.length) bbAutoLinesShowTag();
 bbAutoLinesStatus(filled.length || kept.length ? "" : "SportyBet listed no usable lines for this game — enter them manually.", filled.length || kept.length ? "" : "warn");
 try {
@@ -70638,6 +70700,7 @@ body.innerHTML = `<div class="why-pick-note">No additional factor detail availab
 } else {
 body.innerHTML = `<ul class="why-pick-list">${_allFactors.map(f => `<li>${safeText(f)}</li>`).join("")}</ul>`;
 }
+wrap.appendChild(body);
 return wrap;
 }
 function getConfidenceClass(conf) {
