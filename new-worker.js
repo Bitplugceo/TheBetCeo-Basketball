@@ -1,135 +1,8 @@
-/* v5 MANUAL (100% manual market lines): the warmer, the sweep, the board snapshot, /sporty/warm and /sporty/watch were deleted - the worker never fetches SportyBet on its own anymore; only user-driven /sporty/list and /sporty/event calls remain, still paced and cooled-down by the gate. Previous v4.2 notes:
-   - SportyBetGate (Durable Object) now owns ONE global upstream timeline: every
-     list/event/warm call gets a slot >= gapMs apart (default 9s, adaptive 8s..60s,
-     AIMD: doubles on a 429, decays 10% per 8 clean calls). sbGateFetch now actually
-     sleeps the granted slot (before, the lease waitMs was ignored = no pacing).
-   - Circuit breaker: 3 consecutive 429s => >=5 min pause, 5 => 10 min, jittered.
-   - Warmer is a DO ALARM loop (one upstream call per tick), not a cron drain. Cron is
-     only a heartbeat that re-arms the alarm. Queue + lock live in DO storage
-     (single-threaded: no lost updates, no double drains).
-   - Earliest-due-first scheduling with hot/cold classes. Hot = events a user looked at
-     (auto-learned from /sporty/event requests, or POST /sporty/watch).
-   - Board = one atomic snapshot (board/current.json) written only after a complete
-     sweep; orphan list pages are deleted. /sporty/board reports trust fresh|usable|stale.
-   - User path is stale-while-revalidate: any cached entry under its stale ceiling is
-     returned immediately and refreshed in the background. A user request never waits
-     on SportyBet when a cache copy exists.
-   - New: POST /sporty/watch, GET /sporty/warm?sweep=1, richer /diag and /sporty/cache-status.
+/* TheBetCeo basketball worker.
+   Serves the engine's user-driven routes: SportyBet list/event/book/booking/live,
+   engine storage, vault sync and stats. Every upstream SportyBet call is paced
+   by the SportyBetGate Durable Object. The worker fetches nothing on its own.
 */
-/* TheBetCeo basketball worker v4 — rebuilt 2026-12-05.
-
-   v4.1.13: warm queue is kickoff-time ordered — today's games always drain
-
-   before tomorrow's regardless of when they were enqueued; games whose kickoff
-
-   has passed are pruned without an upstream fetch; /sporty/warm and
-
-   /sporty/cache-status report honest Today/Tomorrow splits plus warmedToday
-
-   (Lagos calendar day) and a lifetime pruneCount.
-
-   Cache-first: 10-min fresh TTLs, 6-hour stale window, opener-triggered warming,
-
-   single 10-min maintenance cron. Handball, lines-snapshot, prepared/slate,
-
-   brain, OCR-import, warm/get-put and config.json subsystems removed.
-
-   v4.1: the SportyBetGate DO lease is now enforced — every list/event/booking
-
-   upstream fetch acquires a cross-isolate lease (900ms global spacing) before
-
-   touching SportyBet, the _t= cache-buster is coarsened to a per-minute bucket,
-
-   and all SportyBet-facing header sets share one UA fingerprint.
-
-   v4.1.2: book route honors the gate lease waitMs. Deployed automatically via
-
-   GitHub Actions (wrangler) on every change to this file (deploy 2).
-
-   v4.1.3: gate spacing 900ms -> 2000ms, warm budget 25s -> 60s, and a cold
-
-   event that gets rate-limited is front-enqueued into the warm queue so the
-
-   cron fills it and later retries become cache hits (deploy 3).
-
-   v4.1.4: warmer pace raised for faster full-board coverage — gap 3s -> 2s,
-
-   per-cron budget 60s -> 90s (~270 events/hour), still strictly sequential
-
-   through the gate (deploy 4).
-
-   v4.1.5: GET /sporty/warm — opener-triggered warm drain kick (instead of
-
-   waiting for the next cron tick; drains in background via waitUntil, respects lock+cooldown
-
-   (deploy 5).
-
-   v4.1.6: warmer is now a perpetual rolling refresh cycle — warmed games are
-
-   re-queued (back) instead of dropped, so every known fixture is re-fetched
-
-   once per cycle and lines that SportyBet uploads late are picked up
-
-   automatically; games whose start time has passed drop out of the cycle
-
-   (deploy 6).
-
-   v4.1.7: cron now sweeps ALL fixture-list pages (1..8, cache-first) and
-
-   enqueues every game SportyBet actually lists, so the warm cycle covers the
-
-   full SportyBet board — not just the pages users happen to open (deploy 7).
-
-   v4.1.8: warmer never stalls — a rate-limited warm fetch now waits out the
-
-   cooldown and resumes the same drain (instead of abandoning the rest of the
-
-   cron), progress is persisted incrementally so nothing is lost, the lock
-
-   covers the real drain duration, one cron became two (drains every 5 min),
-
-   and a repeatedly failing event is cycled to the back of the queue instead
-
-   of blocking it (deploy 8).
-
-   v4.1.9: adaptive warm backoff — consecutive event rate-limits double the
-
-   warmer's own wait (30s → 600s cap) so a SportyBet event-endpoint penalty
-
-   can decay instead of being re-triggered every 30s; any successful warm
-
-   resets it to full speed. The account-wide cooldown stays at SportyBet's
-
-   Retry-After so user traffic is never blocked by the warmer's backoff
-
-   (deploy 9).
-
-   v4.1.10: cruise under the penalty threshold — warm gap 2s -> 4s (~15
-
-   fetches/min, full-board refresh every ~25 min) so the event-endpoint
-
-   penalty stops being triggered by the warmer's own burst rate, and newly
-
-   listed games front-enqueue so fresh SportyBet listings warm within
-
-   minutes instead of waiting behind the re-warm cycle (deploy 10).
-
-   v4.1.11: the ?url= proxy now caches immutable Sportradar gismo history
-
-   inputs (last-5, head-to-head, season fixtures, season discovery) in R2
-
-   for 30 minutes, so repeated engine input fetches through the proxy never
-
-   re-hit the upstream provider; live endpoints (match_info and all other
-
-   hosts) stay uncached (deploy 11).
-
-   v4.1.12: form and head-to-head history (lastx, versus) cached 6 hours at
-
-   the proxy since team history is frozen until the team plays again;
-
-   fixtures/season discovery stay at 30 minutes (deploy 12). */
-
 function bbFetch(env, u, o) { return (env && env.BB_ENGINE) ? env.BB_ENGINE.fetch(u, o) : fetch(u, o); }
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
@@ -894,9 +767,8 @@ var BB_SPORTY_CORS = {
 var SB_UP_TIMEOUT_MS = 8e3;
 var SB_BOOK_TIMEOUT_MS = 1e4;
 
-/* Cache-first tuning: list+event fresh for 10 minutes, serve up to 6h stale
-   when SportyBet throttles. Opener-triggered warm: every successful list MISS
-   enqueues its event ids and drains them in the background (1 fetch / 3s). */
+/* Cache tuning: list+event responses are cached and served stale while
+   a fresh copy is being fetched, so repeat requests stay cheap. */
 var SB_LIST_FRESH_MS = 9e5;
 var SB_EVENT_FRESH_MS = 6e5;
 function sbEventTtlMs(startMs) {
