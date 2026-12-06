@@ -8208,7 +8208,7 @@ try {
 var _bbSpListPersisted = JSON.parse(localStorage.getItem("BB_SP_LIST_CACHE_V1") || "null");
 if (_bbSpListPersisted && _bbSpListPersisted.at && Array.isArray(_bbSpListPersisted.events) && Date.now() - Number(_bbSpListPersisted.at) < 5 * 60 * 1e3 && (_bbSpListPersisted.complete || _bbSpListPersisted.capped || _bbSpListPersisted.failedPages && _bbSpListPersisted.failedPages.length || Number(_bbSpListPersisted.pages) >= 8)) _bbSpListCache = _bbSpListPersisted;
 } catch (_bbSpPersistLoadE) {}
-var BB_SP_LIST_TTL = 5 * 60 * 1e3, BB_SP_EVENT_TTL = 2 * 60 * 1e3, BB_SP_LOOKUP_PAGES = 8, BB_SP_LIST_MAX_VERIFY_AGE = 15 * 6e4;
+var BB_SP_LIST_TTL = 5 * 60 * 1e3, BB_SP_EVENT_TTL = 2 * 60 * 1e3, BB_SP_LOOKUP_PAGES = 8, BB_SP_LIST_MAX_VERIFY_AGE = 30 * 6e4;
 function bbSportyFlattenEvents(js) {
 return (js && js.data && js.data.tournaments || []).reduce(function(a, t) {
 const categoryObj = t && t.category && typeof t.category === "object" ? t.category : null;
