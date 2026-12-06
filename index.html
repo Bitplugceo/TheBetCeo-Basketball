@@ -38395,8 +38395,8 @@ const AFDB = function() {
 const LOG_LIMIT = 600;
 let _log = [];
 let _isOpen = false;
-let _showOnlyErrors = true;
-let _currentLogLevel = "WARN";
+let _showOnlyErrors = false;
+let _currentLogLevel = "ALL";
 const LEVELS = {
 BOOT: {
 color: "#7aa6ff"
@@ -83439,6 +83439,9 @@ function bbApLog(level, msg, data) {
 try {
 if (typeof AFDB !== "undefined" && AFDB && typeof AFDB.log === "function") AFDB.log(level, "AP", String(msg || ""), data === undefined ? null : data);
 } catch (_apLogE) {}
+try {
+if (level === "ERROR" && typeof engineDebug === "function") engineDebug("Auto Parley failure: " + String(msg || ""), data === undefined ? null : data);
+} catch (_apScreenE) {}
 }
 var _apBoardWarnAt = 0;
 function bbApBoardWarn(msg, data) {
@@ -84184,10 +84187,19 @@ for (var i = 0; i < S.cfg.leagues.length && ctx.want; i++) {
 var lg = S.cfg.leagues[i], dkey = lg + "|" + dk;
 if (typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague(lg)) continue;
 if (S.run.discovered[dkey]) continue;
+var _tDisc0 = Date.now();
 try {
 var _found = await discover(lg, dk);
+var _boardN = 0;
+try {
+_boardN = Number(bbAllLeaguesForDay(dk).leagues[lg]) || 0;
+} catch (_blE) {}
+if (!(Number(_found) > 0) && _boardN > 0) {
+bbApLog("ERROR", "selected league produced no games — SportyBet board shows games but engine discovery found none", { league: lg, boardGames: _boardN, found: Number(_found) || 0, ms: Date.now() - _tDisc0 });
+} else {
 S.run.discovered[dkey] = 1;
-bbApLog("INFO", "league discovered", { league: lg, found: Number(_found) || 0 });
+bbApLog("INFO", "league discovered", { league: lg, found: Number(_found) || 0, ms: Date.now() - _tDisc0 });
+}
 } catch (e) {
 S.run.info[dkey] = {
 n: 0,
@@ -84195,8 +84207,7 @@ fresh: 0,
 err: String(e && e.message || e).slice(0, 100),
 at: Date.now()
 };
-S.run.discovered[dkey] = 1;
-bbApLog("ERROR", "league discovery failed", { league: lg, error: String(e && e.message || e).slice(0, 120) });
+bbApLog("ERROR", "league discovery failed — will retry on next run", { league: lg, error: String(e && e.message || e).slice(0, 120), ms: Date.now() - _tDisc0 });
 }
 save();
 renderProgressOnly();
@@ -84257,7 +84268,7 @@ save();
 releaseWake();
 render();
 try {
-bbApLog(finished ? "INFO" : "WARN", finished ? "run finished" : "run stopped", counts(dk));
+bbApLog("INFO", finished ? "run finished" : "run stopped", counts(dk));
 } catch (_apDoneE) {}
 if (finished) {
 try {
