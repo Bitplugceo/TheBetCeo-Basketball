@@ -8209,6 +8209,7 @@ var _bbSpListPersisted = JSON.parse(localStorage.getItem("BB_SP_LIST_CACHE_V1") 
 if (_bbSpListPersisted && _bbSpListPersisted.at && Array.isArray(_bbSpListPersisted.events) && Date.now() - Number(_bbSpListPersisted.at) < 5 * 60 * 1e3 && (_bbSpListPersisted.complete || _bbSpListPersisted.capped || _bbSpListPersisted.failedPages && _bbSpListPersisted.failedPages.length || Number(_bbSpListPersisted.pages) >= 8)) _bbSpListCache = _bbSpListPersisted;
 } catch (_bbSpPersistLoadE) {}
 var BB_SP_LIST_TTL = 5 * 60 * 1e3, BB_SP_EVENT_TTL = 2 * 60 * 1e3, BB_SP_LOOKUP_PAGES = 8, BB_SP_LIST_MAX_VERIFY_AGE = 30 * 6e4;
+var BB_MANUAL_LINES_MODE = true;
 function bbSportyFlattenEvents(js) {
 return (js && js.data && js.data.tournaments || []).reduce(function(a, t) {
 const categoryObj = t && t.category && typeof t.category === "object" ? t.category : null;
@@ -8591,6 +8592,7 @@ bbLinesLog("WARN", "lines ensure finished with no loaded lines", {linesLoaded: f
 return false;
 }
 async function bbFetchWithSporty(core, self, args) {
+if (BB_MANUAL_LINES_MODE) return core.apply(self, args);
 var lk = bbCurLeague();
 if (!bbIsAutoLeague(lk)) {
 bbLinesLog("WARN", "lines not scheduled — league is not an auto-fetch league, SportyBet lookup never runs", {league: lk, historyProvider: "none"});
@@ -8699,6 +8701,7 @@ return out;
 }
 function bbAfterInputsJson() {
 window.__bbSportyLast = null;
+if (BB_MANUAL_LINES_MODE) return;
 return bbSportyRun({
 startMs: 0,
 keepLines: true
@@ -8728,13 +8731,6 @@ var el = document.getElementById(id);
 if (el) el.style.display = "none";
 });
 });
-var sb = document.getElementById("sportyFetchBtn");
-if (sb) sb.addEventListener("click", function() {
-window.__bbSportyLast = null;
-bbSportyRun({
-keepLines: false
-});
-});
 });
 })();
 function bbHandleInputsPaste(el) {
@@ -8752,7 +8748,7 @@ return;
 }
 var r = bbApplyInputsJson(o);
 el.value = "";
-bbMarketStatus("Inputs JSON applied (" + r.applied + " fields). Looking up market lines…");
+bbMarketStatus("Inputs JSON applied (" + r.applied + " fields).");
 bbAfterInputsJson();
 }</script> 
  <script>var BB_QX = {
@@ -15851,7 +15847,6 @@ style="display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px"
 <div class="section" id="sportyLinesSection">
 <h3>Market Line Lookup <span class="autofill-indicator" id="marketLinesOnlyTag">EDGE + THRESHOLD ONLY</span></h3>
 <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-<button id="sportyFetchBtn" type="button" style="background:#2f8f4a !important;color:#fff !important;border:none !important;font-weight:800 !important;padding:10px 18px !important;border-radius:6px !important;cursor:pointer !important;box-shadow:0 2px 8px rgba(47,143,74,.35) !important">Fetch Market Lines</button>
 <span id="sportyStatus" style="font-size:12px;opacity:.85">Find the fixture and fill market line fields only.</span>
 <select id="sportyPick" style="display:none;max-width:100%;font-size:12px" aria-label="Choose fixture for market-line lookup"></select>
 </div>
@@ -83513,6 +83508,7 @@ reason: "SportyBet preflight expired or was inconclusive. No second market looku
 });
 }
 async function preflightSportyLines(g) {
+if (BB_MANUAL_LINES_MODE) return { ok: false, noLines: true, notListed: false, manualMode: true, reason: "No lines available \u2014 manual mode: auto line fetching is disabled, lines are typed by hand" };
 var _hint = lookupHint(g);
 try {
 if (typeof bbSportyLookup !== "function" || typeof bbSportyParseEvent !== "function") return {
