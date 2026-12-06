@@ -8203,7 +8203,7 @@ try {
 var _bbSpListPersisted = JSON.parse(localStorage.getItem("BB_SP_LIST_CACHE_V1") || "null");
 if (_bbSpListPersisted && _bbSpListPersisted.at && Array.isArray(_bbSpListPersisted.events) && Date.now() - Number(_bbSpListPersisted.at) < 5 * 60 * 1e3 && (_bbSpListPersisted.complete || _bbSpListPersisted.capped || _bbSpListPersisted.failedPages && _bbSpListPersisted.failedPages.length || Number(_bbSpListPersisted.pages) >= 8)) _bbSpListCache = _bbSpListPersisted;
 } catch (_bbSpPersistLoadE) {}
-var BB_SP_LIST_TTL = 5 * 60 * 1e3, BB_SP_EVENT_TTL = 2 * 60 * 1e3, BB_SP_LOOKUP_PAGES = 8;
+var BB_SP_LIST_TTL = 5 * 60 * 1e3, BB_SP_EVENT_TTL = 2 * 60 * 1e3, BB_SP_LOOKUP_PAGES = 8, BB_SP_LIST_MAX_VERIFY_AGE = 15 * 6e4;
 function bbSportyFlattenEvents(js) {
 return (js && js.data && js.data.tournaments || []).reduce(function(a, t) {
 const categoryObj = t && t.category && typeof t.category === "object" ? t.category : null;
@@ -8261,7 +8261,8 @@ ok: false,
 notListed: _nl,
 reason: _failReason,
 rateLimited: !!(result && result.rateLimited),
-retryAfterSeconds: Number(result && result.retryAfterSeconds) || 0
+retryAfterSeconds: Number(result && result.retryAfterSeconds) || 0,
+diag: result && result.diag || null
 };
 if (!opts.keepLines && !(result && result.marketsUnavailable === true)) {
 try {
@@ -8558,9 +8559,10 @@ return true;
 }
  /* a partial response is final; missing markets are not re-requested */ var last = window.__bbSportyLast || {};
 if (last.notListed) {
-bbSportyStatus("Skipped, not listed on SportyBet", "note");
-bbMarketStatus("Skipped, not listed on SportyBet", "note");
-bbLinesLog("WARN","lines skipped — not listed on SportyBet",{reason:last.reason || null});
+var _nlDiag = last && last.diag ? " (scanned " + last.diag.scanned + "/" + (last.diag.total || "?") + " events, " + last.diag.pages + " pages" + (last.diag.startMs ? ", kickoff " + new Date(last.diag.startMs).toISOString().slice(0, 16) + "Z" : ", no kickoff time") + ")" : "";
+bbSportyStatus("Skipped, not listed on SportyBet" + _nlDiag, "note");
+bbMarketStatus("Skipped, not listed on SportyBet" + _nlDiag, "note");
+bbLinesLog("WARN","lines skipped — not listed on SportyBet",{reason:last.reason || null,diag:last && last.diag || null});
 return false;
 }
 if (last.ok && Number(last.marketCount) === 0 && window.__bbSportyRaw && Array.isArray(window.__bbSportyRaw.markets) && window.__bbSportyRaw.markets.length === 0) {
@@ -57469,6 +57471,7 @@ complete: _bbSpPersist.complete,
 totalPages: _bbSpPersist.totalPages,
 failedPages: _bbSpPersist.failedPages,
 capped: _bbSpPersist.capped,
+staleAgeMs: _bbSpPersist.staleAgeMs,
 events: _bbSpPersist.events
 }));
 } catch (_spPersistE) {}
@@ -57913,7 +57916,7 @@ var _joined = await _bbSpListInflight;
 /* [PATCH early-stop] a list that stopped early only proves the game its owner was looking for; reuse it only if this caller's game is in it too. */ if (!_joined || !_joined.early || typeof stopWhen === "function" && stopWhen(_joined.events)) return _joined;
 }
 var _mine = async function() {
-var startedAt = Date.now(), all = [], total = 0, got = 0, complete = false, failedPages = [], early = false;
+var startedAt = Date.now(), all = [], total = 0, got = 0, complete = false, failedPages = [], early = false, staleAny = false, staleMaxMs = 0;
 for (var page = 1; page <= maxPages; page++) {
 var js;
 try {
@@ -57928,6 +57931,10 @@ failedPages.push(page);
 bbLinesLog("WARN","fixture list page "+page+" failed",{url:base+"/sporty/list?page="+page,error:String(ePage && ePage.message || ePage).slice(0,250),failedPages:failedPages.slice()});
 if (page === 1) throw ePage;
 break;
+}
+if (js && js.stale === true) {
+staleAny = true;
+staleMaxMs = Math.max(staleMaxMs, Number(js.staleAgeMs) || 0);
 }
 var pageEvents = bbSportyFlattenEvents(js);
 all = all.concat(pageEvents);
@@ -57990,6 +57997,8 @@ complete: complete,
 totalPages: got,
 failedPages: failedPages,
 early: early,
+stale: staleAny,
+staleAgeMs: staleMaxMs,
 capped: failedPages.length === 0 && !complete && !early && got >= maxPages,
 ms: Date.now() - startedAt
 };
@@ -58068,7 +58077,28 @@ incomplete: true,
 reason: "SportyBet fixture list incomplete — this match could not be verified. No event-detail lookup was made."
 };
 }
-if (!match) return {
+if (!match && (Number(_lst.staleAgeMs) || 0) > BB_SP_LIST_MAX_VERIFY_AGE && !lookupOpts.forceRefresh) {
+var _freshLst = await bbSportyGetList(base, BB_SP_LOOKUP_PAGES, true, _stop);
+var _freshAll = startMs ? _freshLst.events.slice() : _freshLst.events.filter(bbTodayTomorrow);
+pairs.forEach(function(pr) {
+var _fc = bbSportyMatchEvent(_freshAll, pr[0], pr[1], startMs, {
+srMatchId: _srId,
+league: _selectedLeague
+});
+if (_fc && (!match || _fc.score > match.score)) match = _fc;
+});
+_lst = _freshLst;
+}
+if (!match) {
+var _staleAgeMs = Number(_lst.staleAgeMs) || 0;
+if (_staleAgeMs > BB_SP_LIST_MAX_VERIFY_AGE) return {
+ok: false,
+notListed: false,
+incomplete: true,
+staleList: true,
+reason: "SportyBet board snapshot is " + Math.round(_staleAgeMs / 6e4) + " min old — this match could not be verified against live listings. No event lookup was made."
+};
+return {
 ok: false,
 notListed: true,
 reason: "Skipped, not listed on SportyBet",
@@ -58080,6 +58110,7 @@ complete: _lst.complete,
 startMs: startMs || 0
 }
 };
+}
 if (match.ambiguous) return {
 ok: false,
 ambiguous: match.top.map(function(x) {
