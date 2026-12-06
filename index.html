@@ -68488,9 +68488,9 @@ sids: [ 144932 ]
 }
 };
 const _srCache = new Map;
-async function srGet(path, maxAgeMs) {
+async function srGet(path, maxAgeMs, untilMs) {
 const hit = _srCache.get(path);
-if (hit && Date.now() - hit.at < (maxAgeMs || 12e4)) return hit.data;
+if (hit && Date.now() < (Number(hit.until) > 0 ? Number(hit.until) : hit.at + (maxAgeMs || 12e4))) return hit.data;
 const _srParse = j => {
 const d = j && j.doc && j.doc[0];
 if (!d || d.event === "exception") throw new Error("Sportradar: " + (d && d.data && d.data.message || "no data"));
@@ -68514,7 +68514,8 @@ try {
 const data = await _srAttempt(SR_GISMO_BASE + path, 15e3);
 _srCache.set(path, {
 at: Date.now(),
-data: data
+data: data,
+until: Number(untilMs) || 0
 });
 return data;
 } catch (_directErr) {
@@ -68523,7 +68524,8 @@ if (!_wb) throw _directErr;
 const data2 = await _srAttempt(_wb.replace(/\/+$/, "") + "/?url=" + encodeURIComponent(SR_GISMO_BASE + path), 15e3);
 _srCache.set(path, {
 at: Date.now(),
-data: data2
+data: data2,
+until: Number(untilMs) || 0
 });
 return data2;
 }
@@ -69479,15 +69481,31 @@ if (!idB) idB = srResolveTeam(nameB, season);
 }
 const jobs = [];
 const providerFailures = [];
-if (idA) jobs.push(srGet("stats_team_lastx/" + idA + "/5", 36e5).then(d => add(d && d.matches)).catch(e => {
+const _srGameEndFor = teamId => {
+let best = 0;
+const _fxTs = fx && fx.dataset && Number(fx.dataset.eventTimestamp) > 0 ? Number(fx.dataset.eventTimestamp) * 1e3 : 0;
+if (_fxTs > Date.now() && (String(fx.dataset.homeId) === String(teamId) || String(fx.dataset.awayId) === String(teamId))) best = _fxTs + 126e5;
+byId.forEach(g => {
+const t = Date.parse(g && g.date || "");
+if (!Number.isFinite(t) || t <= Date.now()) return;
+if (String(g.home && g.home.code) === String(teamId) || String(g.away && g.away.code) === String(teamId)) {
+const e = t + 126e5;
+if (!best || e < best) best = e;
+}
+});
+return best;
+};
+const _untilA = idA ? _srGameEndFor(idA) : 0;
+const _untilB = idB ? _srGameEndFor(idB) : 0;
+if (idA) jobs.push(srGet("stats_team_lastx/" + idA + "/5", 36e5, _untilA).then(d => add(d && d.matches)).catch(e => {
 providerFailures.push("last games A");
 srDiagNote("last games A", e);
 }));
-if (idB) jobs.push(srGet("stats_team_lastx/" + idB + "/5", 36e5).then(d => add(d && d.matches)).catch(e => {
+if (idB) jobs.push(srGet("stats_team_lastx/" + idB + "/5", 36e5, _untilB).then(d => add(d && d.matches)).catch(e => {
 providerFailures.push("last games B");
 srDiagNote("last games B", e);
 }));
-if (idA && idB) jobs.push(srGet("stats_team_versus/" + idA + "/" + idB, 36e5).then(d => add(d && d.matches)).catch(e => {
+if (idA && idB) jobs.push(srGet("stats_team_versus/" + idA + "/" + idB, 36e5, _untilA && _untilB ? Math.min(_untilA, _untilB) : (_untilA || _untilB)).then(d => add(d && d.matches)).catch(e => {
 providerFailures.push("head-to-head");
 srDiagNote("head-to-head", e);
 }));
@@ -69591,7 +69609,7 @@ if (idA && countFor(idA) < 5) needMore.push([ "A", idA ]);
 if (idB && countFor(idB) < 5) needMore.push([ "B", idB ]);
 let _deepAdded = 0;
 if (needMore.length) {
-const deeper = await Promise.all(needMore.map(([side, id]) => srGet("stats_team_lastx/" + id + "/5", 36e5).then(d => ({
+const deeper = await Promise.all(needMore.map(([side, id]) => srGet("stats_team_lastx/" + id + "/5", 36e5, _srGameEndFor(id)).then(d => ({
 side: side,
 id: id,
 matches: d && d.matches || []
