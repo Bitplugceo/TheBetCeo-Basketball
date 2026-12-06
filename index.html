@@ -20,6 +20,11 @@ _bbWarmKickedAt = t;
 try { fetch(bbWorkerBase() + "/sporty/warm?kick=1", { mode: "cors", cache: "no-store" }).catch(function() {}); } catch (_wkE) {}
 }
 window.bbWarmKick = bbWarmKick;
+setInterval(function() {
+try {
+if (document.visibilityState === "visible") bbWarmKick();
+} catch (_wktE) {}
+}, 600000);
 if (document.readyState === "complete") setTimeout(bbWarmKick, 1500);
 else window.addEventListener("load", function() { setTimeout(bbWarmKick, 1500); });
 })();
