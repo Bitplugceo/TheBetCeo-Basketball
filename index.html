@@ -83153,6 +83153,7 @@ var done = function(err) {
 if (tok !== _allTok) return;
 _allLoading = false;
 _allErr = err ? String(err && err.message || err) : "";
+if (err) bbApLog("ERROR", "SportyBet board load failed", { error: _allErr.slice(0, 140) });
 allStopTimer();
 drawLeagues(allSearchText());
 };
@@ -83434,10 +83435,25 @@ availableMap(dk)[league] = found.length;
 } catch (e) {}
 return found.length;
 }
+function bbApLog(level, msg, data) {
+try {
+if (typeof AFDB !== "undefined" && AFDB && typeof AFDB.log === "function") AFDB.log(level, "AP", String(msg || ""), data === undefined ? null : data);
+} catch (_apLogE) {}
+}
+var _apBoardWarnAt = 0;
+function bbApBoardWarn(msg, data) {
+try {
+var _now = Date.now();
+if (_now - _apBoardWarnAt < 6e4) return;
+_apBoardWarnAt = _now;
+bbApLog("WARN", msg, data || null);
+} catch (_apWarnE) {}
+}
 function setErr(g, msg) {
 g.status = "error";
 g.err = String(msg || "failed").slice(0, 160);
 g.at = Date.now();
+bbApLog("ERROR", "game error", { league: g && g.league || "", home: g && g.home || "", away: g && g.away || "", why: g && g.err || "" });
 }
 var AP_PREFETCH = 0, AP_PREFETCH_MAX_AGE = 9e4;
  /* one selected fixture at a time; no background SportyBet lookups */ var _pfMap = {};
@@ -83612,6 +83628,7 @@ g.lineStatus = confirmedNoLines ? "missing" : "unverified";
 g.lineErr = String(linePreflight && linePreflight.reason || "No verified active market line");
 g.err = g.lineErr;
 g.at = Date.now();
+bbApLog(confirmedNoLines ? "WARN" : "ERROR", confirmedNoLines ? "no lines for game" : "line preflight failed", { league: g.league || "", home: g.home || "", away: g.away || "", why: g.lineErr });
 g.projections = [];
 g.best = null;
 g.alts = [];
@@ -84159,6 +84176,7 @@ g.status = "pending";
 S.run.active = true;
 save();
 render();
+bbApLog("INFO", fresh ? "run started (fresh)" : "run resumed", { day: dk, leagues: S.cfg.leagues.slice(0, 40), leagueCount: S.cfg.leagues.length });
 acquireWake();
 apIntentSet();
 try {
@@ -84167,8 +84185,9 @@ var lg = S.cfg.leagues[i], dkey = lg + "|" + dk;
 if (typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague(lg)) continue;
 if (S.run.discovered[dkey]) continue;
 try {
-await discover(lg, dk);
+var _found = await discover(lg, dk);
 S.run.discovered[dkey] = 1;
+bbApLog("INFO", "league discovered", { league: lg, found: Number(_found) || 0 });
 } catch (e) {
 S.run.info[dkey] = {
 n: 0,
@@ -84177,6 +84196,7 @@ err: String(e && e.message || e).slice(0, 100),
 at: Date.now()
 };
 S.run.discovered[dkey] = 1;
+bbApLog("ERROR", "league discovery failed", { league: lg, error: String(e && e.message || e).slice(0, 120) });
 }
 save();
 renderProgressOnly();
@@ -84205,6 +84225,10 @@ await predictOne(g);
 setErr(g, e && e.message || e);
 }
 if (g.status !== "pending") {
+if (g.status === "play") bbApLog("INFO", "pick saved", { league: g.league || "", home: g.home || "", away: g.away || "", pick: g.best && g.best.pick || "", grade: g.best && g.best.grade || "" });
+else if (g.status === "noline") bbApLog("WARN", "game finished without lines", { league: g.league || "", home: g.home || "", away: g.away || "", why: String(g.err || "").slice(0, 140) });
+else if (g.status === "gone") bbApLog("WARN", "game skipped (started or passed)", { league: g.league || "", home: g.home || "", away: g.away || "", why: String(g.err || "").slice(0, 140) });
+else if (g.status === "nodata" || g.status === "projection" || g.status === "noplay") bbApLog("INFO", "game finished with no pick", { league: g.league || "", home: g.home || "", away: g.away || "", status: g.status, why: String(g.err || "").slice(0, 140) });
 ctx.durations.push(Date.now() - t0);
 if (ctx.durations.length > 6) ctx.durations.shift();
 } else if (ctx.want) {
@@ -84232,6 +84256,9 @@ apIntentClear();
 save();
 releaseWake();
 render();
+try {
+bbApLog(finished ? "INFO" : "WARN", finished ? "run finished" : "run stopped", counts(dk));
+} catch (_apDoneE) {}
 if (finished) {
 try {
 renderParlay();
@@ -85752,18 +85779,30 @@ var _apBoardCache = null, _apBoardCacheGood = null;
 async function apBoardFromWorker() {
 try {
 var res = await bbFetchT(bbWorkerBase() + "/sporty/board", {}, 8000);
-if (!res || !res.ok) return null;
+if (!res || !res.ok) {
+bbApBoardWarn("board request failed", { status: res ? res.status : "no response" });
+return null;
+}
 var js = await res.json();
-if (!js || !js.ok || !Array.isArray(js.events) || !js.events.length) return null;
+if (!js || !js.ok || !Array.isArray(js.events) || !js.events.length) {
+bbApBoardWarn("board returned no events", { ok: !!(js && js.ok), count: js && Array.isArray(js.events) ? js.events.length : "none" });
+return null;
+}
 var keys = new Set();
 js.events.forEach(function (ev) {
 var h = bbNormTeam(ev && ev.home), a = bbNormTeam(ev && ev.away);
 if (h && h.length && a && a.length) keys.add(h.join(" ") + "|" + a.join(" "));
 });
-if (!keys.size) return null;
+if (!keys.size) {
+bbApBoardWarn("board had no usable team names");
+return null;
+}
 var _trusted = !!js.complete && Number(js.boardAgeMs) <= 18e5;
 return { at: Date.now(), keys: keys, count: keys.size, complete: _trusted, worker: true };
-} catch (_bwE) { return null; }
+} catch (_bwE) {
+bbApBoardWarn("board fetch threw", { error: String(_bwE && _bwE.message || _bwE).slice(0, 120) });
+return null;
+}
 }
 async function apBoardFastList() {
 try {
@@ -85832,7 +85871,10 @@ var list = Array.prototype.slice.call(opts || []);
 try {
 var b = await apSportyBoard();
 var board = b && b.complete && b.keys && b.keys.size ? b : _apBoardCacheGood && _apBoardCacheGood.keys && _apBoardCacheGood.keys.size ? _apBoardCacheGood : null;
-if (!board) return list;
+if (!board) {
+bbApBoardWarn("no trusted SportyBet board — listing filter skipped", { league: list && list[0] && list[0].dataset && list[0].dataset.home ? "scan" : "scan" });
+return list;
+}
 return list.filter(function (o) {
 var h = o && o.dataset && o.dataset.home || "", a = o && o.dataset && o.dataset.away || "";
 if (!h || !a) return false;
@@ -85877,6 +85919,7 @@ err: String(e && e.message || e).slice(0, 100),
 at: Date.now(),
 probed: 1
 };
+bbApLog("WARN", "league scan failed", { league: lg, error: String(e && e.message || e).slice(0, 120) });
 }
 done++;
 if (token !== _probeToken) return;
