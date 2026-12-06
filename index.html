@@ -85742,7 +85742,7 @@ var h = bbNormTeam(ev && ev.home), a = bbNormTeam(ev && ev.away);
 if (h && h.length && a && a.length) keys.add(h.join(" ") + "|" + a.join(" "));
 });
 if (!keys.size) return null;
-var _trusted = !!js.complete && Number(js.boardAgeMs) <= 6e5;
+var _trusted = !!js.complete && Number(js.boardAgeMs) <= 18e5;
 return { at: Date.now(), keys: keys, count: keys.size, complete: _trusted, worker: true };
 } catch (_bwE) { return null; }
 }
@@ -85768,7 +85768,7 @@ __tcat: String(ev.country || ev.__tcat || "")
 });
 });
 if (!events.length) return null;
-var fresh = Number(js.boardAgeMs) <= 6e5;
+var fresh = Number(js.boardAgeMs) <= 18e5;
 return bbSpListStore({
 at: Date.now(),
 events: events,
