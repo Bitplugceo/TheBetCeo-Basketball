@@ -90455,6 +90455,279 @@ description: entry.description || ""
 } catch (_e) {}
 return out;
 }
+const BB_AL_VAULT_META_DEBOUNCE_MS = 5e3;
+const BB_AL_VAULT_BATCH_FLUSH_MS = 45e3;
+const BB_AL_VAULT_MAX_PUSH_ROWS = 100;
+const BB_AL_VAULT_MAX_PUSH_BYTES = 12e5;
+const BB_AL_VAULT_TIMEOUT_MS = 15e3;
+const BB_AL_VAULT_SWEEP_MS = 6e5;
+let bbALVaultMetaTimer = null;
+let bbALVaultBatchTimer = null;
+let bbALVaultDeleteTimer = null;
+let bbALVaultMetaPending = null;
+let bbALVaultBatchQueue = new Set();
+let bbALVaultDeleteQueue = [];
+let bbALVaultChain = Promise.resolve();
+g_bbAL.vault = {
+status: "idle",
+lastPushAt: null,
+lastRestoreAt: null,
+lastError: "",
+lastRestoredCount: 0
+};
+function bbALVaultUser() {
+try {
+if (typeof getTrackerUserKey !== "function") return "";
+const u = String(getTrackerUserKey() || "");
+return /^[a-zA-Z0-9_-]{8,120}$/.test(u) ? u : "";
+} catch (_e) {}
+return "";
+}
+function bbALVaultUrl(sub) {
+let base = "";
+try {
+base = String(typeof BB_WORKER_BASE_URL !== "undefined" && BB_WORKER_BASE_URL || "");
+} catch (_e) {}
+return base.replace(/\/+$/, "") + "/learn-sync/v1/" + sub;
+}
+async function bbALVaultFetch(sub, opts) {
+const u = bbALVaultUser();
+if (!u) throw new Error("vault user unavailable");
+const init = {
+method: opts && opts.method || "GET",
+headers: {
+"X-Engine-User": u
+}
+};
+if (opts && opts.body) {
+init.body = opts.body;
+init.headers["Content-Type"] = "application/json";
+}
+const ctl = typeof AbortController === "function" ? new AbortController() : null;
+let to = null;
+if (ctl) {
+init.signal = ctl.signal;
+to = setTimeout(function() {
+try {
+ctl.abort();
+} catch (_e) {}
+}, BB_AL_VAULT_TIMEOUT_MS);
+}
+try {
+const res = await fetch(bbALVaultUrl(sub), init);
+const text = await res.text();
+let json = null;
+try {
+json = JSON.parse(text);
+} catch (_e) {}
+if (!res.ok) {
+const err = new Error("vault http " + res.status + (json && json.error ? " " + json.error : ""));
+err.vaultStatus = res.status;
+err.vaultJson = json;
+throw err;
+}
+return json || {};
+} finally {
+if (to) clearTimeout(to);
+}
+}
+function bbALVaultQueueMeta(meta) {
+if (!bbALVaultUser()) return;
+bbALVaultMetaPending = meta || null;
+if (bbALVaultMetaTimer == null) bbALVaultMetaTimer = setTimeout(bbALVaultFlush, BB_AL_VAULT_META_DEBOUNCE_MS);
+}
+function bbALVaultQueueBatch(batch) {
+if (!bbALVaultUser() || !batch || !batch.id) return;
+bbALVaultBatchQueue.add(batch.id);
+if (bbALVaultBatchTimer == null) bbALVaultBatchTimer = setTimeout(bbALVaultFlush, BB_AL_VAULT_BATCH_FLUSH_MS);
+}
+function bbALVaultQueueDelete(ids) {
+if (!bbALVaultUser() || !ids || !ids.length) return;
+ids.forEach(id => {
+if (id) bbALVaultDeleteQueue.push(String(id));
+});
+if (bbALVaultDeleteTimer == null) bbALVaultDeleteTimer = setTimeout(bbALVaultFlush, BB_AL_VAULT_META_DEBOUNCE_MS);
+}
+function bbALVaultPartitions(rows) {
+const parts = [];
+let cur = [], curBytes = 0;
+rows.forEach(row => {
+let bytes = 0;
+try {
+bytes = JSON.stringify(row).length;
+} catch (_e) {
+bytes = 0;
+}
+if (bytes > BB_AL_VAULT_MAX_PUSH_BYTES) return;
+if (cur.length && (cur.length >= BB_AL_VAULT_MAX_PUSH_ROWS || curBytes + bytes > BB_AL_VAULT_MAX_PUSH_BYTES)) {
+parts.push(cur);
+cur = [];
+curBytes = 0;
+}
+cur.push(row);
+curBytes += bytes;
+});
+if (cur.length) parts.push(cur);
+return parts;
+}
+function bbALVaultFlush() {
+bbALVaultMetaTimer = null;
+bbALVaultBatchTimer = null;
+bbALVaultDeleteTimer = null;
+bbALVaultChain = bbALVaultChain.then(function() {
+return bbALVaultFlushRun();
+}).catch(function(_e) {});
+}
+async function bbALVaultFlushRun() {
+const meta = bbALVaultMetaPending;
+bbALVaultMetaPending = null;
+const batchIds = Array.from(bbALVaultBatchQueue);
+bbALVaultBatchQueue.clear();
+const delIds = bbALVaultDeleteQueue.splice(0);
+if (meta) {
+try {
+await bbALVaultFetch("meta", {
+method: "POST",
+body: JSON.stringify({
+meta: meta
+})
+});
+g_bbAL.vault.lastPushAt = bbALNowIso();
+g_bbAL.vault.lastError = "";
+g_bbAL.vault.status = "synced";
+} catch (e) {
+const remoteMeta = e && e.vaultStatus === 409 && e.vaultJson ? e.vaultJson.meta : null;
+if (remoteMeta && typeof remoteMeta === "object") {
+if ((Date.parse(String(remoteMeta.lastTrainingAt || "")) || 0) > (Date.parse(String(meta.lastTrainingAt || "")) || 0)) {
+bbALMergeMeta(remoteMeta);
+bbALSaveMeta();
+} else {
+g_bbAL.vault.lastPushAt = bbALNowIso();
+g_bbAL.vault.lastError = "";
+g_bbAL.vault.status = "synced";
+}
+} else {
+bbALVaultMetaPending = meta;
+g_bbAL.vault.status = "push failed";
+g_bbAL.vault.lastError = String(e && e.message || e);
+}
+}
+}
+if (batchIds.length) {
+const byId = new Map((Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).map(b => [ b && b.id, b ]));
+const rows = batchIds.map(id => byId.get(id)).filter(Boolean);
+const parts = bbALVaultPartitions(rows);
+for (let i = 0; i < parts.length; i++) {
+try {
+await bbALVaultFetch("batches", {
+method: "POST",
+body: JSON.stringify({
+rows: parts[i]
+})
+});
+g_bbAL.vault.lastPushAt = bbALNowIso();
+g_bbAL.vault.lastError = "";
+g_bbAL.vault.status = "synced";
+} catch (e) {
+parts[i].forEach(b => bbALVaultBatchQueue.add(b.id));
+g_bbAL.vault.status = "push failed";
+g_bbAL.vault.lastError = String(e && e.message || e);
+}
+}
+}
+if (delIds.length) {
+for (let i = 0; i < delIds.length; i += 200) {
+const part = delIds.slice(i, i + 200);
+try {
+await bbALVaultFetch("delete", {
+method: "POST",
+body: JSON.stringify({
+ids: part
+})
+});
+g_bbAL.vault.lastPushAt = bbALNowIso();
+} catch (e) {
+bbALVaultDeleteQueue.push(...part);
+g_bbAL.vault.status = "push failed";
+g_bbAL.vault.lastError = String(e && e.message || e);
+}
+}
+}
+}
+async function bbALVaultRestore() {
+try {
+if (!bbALVaultUser()) return;
+g_bbAL.vault.status = "checking";
+const metaRes = await bbALVaultFetch("meta");
+const remoteMeta = metaRes && metaRes.meta;
+if (remoteMeta && typeof remoteMeta === "object") {
+const remoteTs = Date.parse(String(remoteMeta.lastTrainingAt || "")) || 0;
+const localTs = Date.parse(String(g_bbAL.lastTrainingAt || "")) || 0;
+if (remoteTs > localTs) {
+bbALMergeMeta(remoteMeta);
+bbALSaveMeta();
+}
+}
+const localIds = new Set((Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).map(b => b && b.id).filter(Boolean));
+const listRes = await bbALVaultFetch("batches?list=1");
+const vaultIds = listRes && Array.isArray(listRes.ids) ? listRes.ids : [];
+const missing = vaultIds.filter(id => !localIds.has(id));
+let restored = 0;
+if (missing.length) {
+const allRes = await bbALVaultFetch("batches?all=1");
+const rows = allRes && Array.isArray(allRes.rows) ? allRes.rows : [];
+rows.forEach(row => {
+if (!row || !row.id || localIds.has(row.id)) return;
+localIds.add(row.id);
+bbALAddBatch(row);
+bbALPutBatch(row);
+restored++;
+});
+}
+const extra = [];
+localIds.forEach(id => {
+if (!vaultIds.includes(id)) extra.push(id);
+});
+if (extra.length) {
+const byId = new Map((Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).map(b => [ b && b.id, b ]));
+const parts = bbALVaultPartitions(extra.map(id => byId.get(id)).filter(Boolean));
+for (let i = 0; i < parts.length; i++) {
+try {
+await bbALVaultFetch("batches", {
+method: "POST",
+body: JSON.stringify({
+rows: parts[i]
+})
+});
+g_bbAL.vault.lastPushAt = bbALNowIso();
+} catch (e) {
+parts[i].forEach(b => bbALVaultBatchQueue.add(b.id));
+g_bbAL.vault.lastError = String(e && e.message || e);
+}
+}
+}
+g_bbAL.vault.lastRestoreAt = bbALNowIso();
+g_bbAL.vault.lastRestoredCount = restored;
+g_bbAL.vault.status = restored ? "restored " + restored : "synced";
+if (restored) {
+bbALInvalidateCaches(true);
+bbALMarkSizeEstimateDirty();
+g_bbAL.lastNotice = "Restored " + restored + " run(s) from the cloud vault.";
+try {
+if (typeof bbALScheduleTraining === "function") bbALScheduleTraining(false);
+} catch (_st) {}
+bbALNotify();
+}
+} catch (e) {
+g_bbAL.vault.status = "unavailable";
+g_bbAL.vault.lastError = String(e && e.message || e);
+}
+}
+setInterval(function() {
+try {
+if (bbALVaultUser() && (bbALVaultMetaPending || bbALVaultBatchQueue.size || bbALVaultDeleteQueue.length)) bbALVaultFlush();
+} catch (_e) {}
+}, BB_AL_VAULT_SWEEP_MS);
 function bbALSaveMeta() {
 const meta = {
 key: "main",
@@ -90498,6 +90771,9 @@ localStorage.setItem("BB_AUTONOMOUS_LEARNER_FALLBACK_META", JSON.stringify(meta)
 g_bbAL.fallbackWarning = "Fallback storage is full. Export a backup and clear old site data only after preserving it.";
 }
 }
+try {
+bbALVaultQueueMeta(meta);
+} catch (_vq) {}
 }
 function bbALFlushFallbackBatchWrites() {
 if (bbALFallbackBatchWriteTimer != null) {
@@ -90754,6 +91030,9 @@ bbCloudMark(batch);
 try {
 bbRLQueue(batch);
 } catch (_rq) {}
+try {
+bbALVaultQueueBatch(batch);
+} catch (_vq) {}
 return bbALPutBatch(batch);
 }
 function bbALRecomputeBatch(batch) {
@@ -90824,6 +91103,9 @@ await window.bbDurable.deleteBatches(list);
 } catch (_d) {}
 bbALInvalidateCaches(true);
 bbALMarkSizeEstimateDirty();
+try {
+bbALVaultQueueDelete(list);
+} catch (_vd) {}
 return set.size;
 }
 async function bbALPurgeUnsettled(dropFn) {
@@ -90982,6 +91264,11 @@ bbALInvalidateCaches(true);
 bbALMarkSizeEstimateDirty();
 g_bbAL.dbStatus = "local fallback";
 bbALNotify();
+try {
+setTimeout(function() {
+bbALVaultRestore();
+}, 2500);
+} catch (_vr) {}
 resolve(false);
 return;
 }
@@ -91035,6 +91322,11 @@ if (Array.isArray(rows)) g_bbAL.batches = rows;
 } catch (_e) {}
 bbALInvalidateCaches(true);
 bbALMarkSizeEstimateDirty();
+try {
+setTimeout(function() {
+bbALVaultRestore();
+}, 2500);
+} catch (_vr) {}
 resolve(false);
 };
 req.onsuccess = function() {
@@ -91105,6 +91397,11 @@ bbALNotify();
 });
 }, 1200);
 } catch (_ds) {}
+try {
+setTimeout(function() {
+bbALVaultRestore();
+}, 2500);
+} catch (_vr) {}
 resolve(true);
 };
 mr.onsuccess = function() {
