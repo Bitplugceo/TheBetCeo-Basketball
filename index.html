@@ -85674,9 +85674,10 @@ if (Object.prototype.hasOwnProperty.call(m, league)) return Number(m[league]) ||
 var info = S.run.info && S.run.info[league + "|" + dk];
 return info ? Number(info.n) || 0 : -1;
 }
-var _apBoardCache = null;
+var _apBoardCache = null, _apBoardCacheGood = null;
 async function apSportyBoard(maxPages) {
-if (_apBoardCache && Date.now() - Number(_apBoardCache.at || 0) < 3e5) return _apBoardCache;
+var _ttl = _apBoardCache && _apBoardCache.complete ? 3e5 : 6e4;
+if (_apBoardCache && Date.now() - Number(_apBoardCache.at || 0) < _ttl) return _apBoardCache;
 var base = bbWorkerBase();
 var lst = await bbSportyGetList(base, Math.max(4, Math.min(8, Number(maxPages) || 8)), false);
 var keys = new Set();
@@ -85684,18 +85685,21 @@ var keys = new Set();
 var h = bbNormTeam(ev && ev.homeTeamName), a = bbNormTeam(ev && ev.awayTeamName);
 if (h && h.length && a && a.length) keys.add(h.join(" ") + "|" + a.join(" "));
 });
-_apBoardCache = { at: Date.now(), keys: keys, count: keys.size, complete: !!(lst && lst.complete) };
+var _trusted = !!(lst && (lst.failedPages || []).length === 0 && keys.size && (lst.complete || lst.capped));
+_apBoardCache = { at: Date.now(), keys: keys, count: keys.size, complete: _trusted };
+if (_trusted) _apBoardCacheGood = _apBoardCache;
 return _apBoardCache;
 }
 async function apBoardFilter(opts) {
 var list = Array.prototype.slice.call(opts || []);
 try {
 var b = await apSportyBoard();
-if (!b || !b.keys || !b.keys.size) return list;
+var board = b && b.complete && b.keys && b.keys.size ? b : _apBoardCacheGood && _apBoardCacheGood.keys && _apBoardCacheGood.keys.size ? _apBoardCacheGood : null;
+if (!board) return list;
 return list.filter(function (o) {
 var h = o && o.dataset && o.dataset.home || "", a = o && o.dataset && o.dataset.away || "";
 if (!h || !a) return false;
-return b.keys.has(bbNormTeam(h).join(" ") + "|" + bbNormTeam(a).join(" "));
+return board.keys.has(bbNormTeam(h).join(" ") + "|" + bbNormTeam(a).join(" "));
 });
 } catch (_abfE) { return list; }
 }
