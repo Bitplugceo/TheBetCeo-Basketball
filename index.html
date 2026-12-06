@@ -69479,15 +69479,15 @@ if (!idB) idB = srResolveTeam(nameB, season);
 }
 const jobs = [];
 const providerFailures = [];
-if (idA) jobs.push(srGet("stats_team_lastx/" + idA + "/5", 6e5).then(d => add(d && d.matches)).catch(e => {
+if (idA) jobs.push(srGet("stats_team_lastx/" + idA + "/5", 36e5).then(d => add(d && d.matches)).catch(e => {
 providerFailures.push("last games A");
 srDiagNote("last games A", e);
 }));
-if (idB) jobs.push(srGet("stats_team_lastx/" + idB + "/5", 6e5).then(d => add(d && d.matches)).catch(e => {
+if (idB) jobs.push(srGet("stats_team_lastx/" + idB + "/5", 36e5).then(d => add(d && d.matches)).catch(e => {
 providerFailures.push("last games B");
 srDiagNote("last games B", e);
 }));
-if (idA && idB) jobs.push(srGet("stats_team_versus/" + idA + "/" + idB, 6e5).then(d => add(d && d.matches)).catch(e => {
+if (idA && idB) jobs.push(srGet("stats_team_versus/" + idA + "/" + idB, 36e5).then(d => add(d && d.matches)).catch(e => {
 providerFailures.push("head-to-head");
 srDiagNote("head-to-head", e);
 }));
@@ -69591,7 +69591,7 @@ if (idA && countFor(idA) < 5) needMore.push([ "A", idA ]);
 if (idB && countFor(idB) < 5) needMore.push([ "B", idB ]);
 let _deepAdded = 0;
 if (needMore.length) {
-const deeper = await Promise.all(needMore.map(([side, id]) => srGet("stats_team_lastx/" + id + "/5", 6e5).then(d => ({
+const deeper = await Promise.all(needMore.map(([side, id]) => srGet("stats_team_lastx/" + id + "/5", 36e5).then(d => ({
 side: side,
 id: id,
 matches: d && d.matches || []
