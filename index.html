@@ -71857,6 +71857,43 @@ if (!Number.isFinite(signedEdge)) return base;
 const eff = Number(computeEffectivePointThreshold(league, p.marketKey, signedEdge, {}).effective);
 return Number.isFinite(eff) && eff > 0 ? eff : base;
 }
+function bbWhyPickFormH2HFactor(p) {
+try {
+const _mkLower = String(p.marketKey || "").toLowerCase();
+const _formBits = [];
+let _h2hBits = "";
+const _labelA = String(p.teamAName || "Team A");
+const _labelB = String(p.teamBName || "Team B");
+const _fw = p.formWindowDiagnostics;
+const _summarize = side => {
+const l5 = side && side.last5;
+const used = Number(l5 && l5.used);
+const mean = Number(l5 && l5.mean);
+return Number.isFinite(used) && used > 0 && Number.isFinite(mean) ? "avg " + mean.toFixed(1) + " over " + used + " game" + (used === 1 ? "" : "s") : null;
+};
+if (_fw && _fw.A && _fw.B && _fw.A.last5 && _fw.B.last5) {
+const _a = _summarize(_fw.A), _b = _summarize(_fw.B);
+if (_mkLower === "team_a") { if (_a) _formBits.push(_labelA + " last 5: " + _a); }
+else if (_mkLower === "team_b") { if (_b) _formBits.push(_labelB + " last 5: " + _b); }
+else {
+if (_a) _formBits.push(_labelA + " last 5: " + _a);
+if (_b) _formBits.push(_labelB + " last 5: " + _b);
+}
+}
+const _st = p.sevenTen;
+if (_st && _st.h2h && Number(_st.h2h.used) > 0) {
+_h2hBits = "same-market H2H " + Number(_st.h2h.hits) + "/" + Number(_st.h2h.used) + " qualifying meetings (needed " + Number(_st.h2h.requiredHits) + ", pushes excluded)" + (_st.status === "FAIL" ? " — did not qualify" : "");
+} else if (p.hasH2H === true) {
+_h2hBits = "head-to-head series qualified and was blended into the projection";
+} else {
+_h2hBits = "no qualified head-to-head series — projection leans on recent form only";
+}
+if (_formBits.length) return "FORM & H2H: " + _formBits.join(" · ") + "; " + _h2hBits + ".";
+return "FORM & H2H: last-5 form series unavailable for this market; " + _h2hBits + ".";
+} catch (_fwErr) {
+return "FORM & H2H: unavailable for this pick.";
+}
+}
 function getPickExplanationFactors(p, isLock) {
 const factors = [];
 if (!p) return factors;
@@ -71888,8 +71925,7 @@ _need = NaN;
 }
 if (Number.isFinite(_need)) bits.push("needed " + _need.toFixed(2));
 if (bits.length) factors.push(bits.join("  ·  "));
-return factors;
-}
+} else {
 const edgeVal = bbStrictFinite(p.edge) ? Number(p.edge) : Number(p.displayEdge);
 const lineVal = bbStrictFinite(p.line) ? Number(p.line) : Number(p.displayLineUsed);
 let _needPlay = NaN;
@@ -71910,40 +71946,8 @@ if (Number.isFinite(lineVal) && lineVal > 0) _projBits.push("line " + displayLin
 _projBits.push("Edge " + _edgeTxt + " pts vs needed " + (Number.isFinite(_needPlay) && _needPlay > 0 ? _needPlay.toFixed(1) : "—") + _mult);
 factors.push(_projBits.join("  ·  ") + ".");
 }
-try {
-const _formBits = [];
-let _h2hBits = "";
-const _labelA = String(p.teamAName || "Team A");
-const _labelB = String(p.teamBName || "Team B");
-const _fw = p.formWindowDiagnostics;
-const _summarize = side => {
-const l5 = side && side.last5;
-const used = Number(l5 && l5.used);
-const mean = Number(l5 && l5.mean);
-return Number.isFinite(used) && used > 0 && Number.isFinite(mean) ? "avg " + mean.toFixed(1) + " over " + used + " game" + (used === 1 ? "" : "s") : null;
-};
-if (_fw && _fw.A && _fw.B && _fw.A.last5 && _fw.B.last5) {
-const _a = _summarize(_fw.A), _b = _summarize(_fw.B);
-if (_mkLower === "team_a") { if (_a) _formBits.push(_labelA + " last 5: " + _a); }
-else if (_mkLower === "team_b") { if (_b) _formBits.push(_labelB + " last 5: " + _b); }
-else {
-if (_a) _formBits.push(_labelA + " last 5: " + _a);
-if (_b) _formBits.push(_labelB + " last 5: " + _b);
 }
-}
-const _st = p.sevenTen;
-if (_st && _st.h2h && Number(_st.h2h.used) > 0) {
-_h2hBits = "same-market H2H " + Number(_st.h2h.hits) + "/" + Number(_st.h2h.used) + " qualifying meetings (needed " + Number(_st.h2h.requiredHits) + ", pushes excluded)" + (_st.status === "FAIL" ? " — did not qualify" : "");
-} else if (p.hasH2H === true) {
-_h2hBits = "head-to-head series qualified and was blended into the projection";
-} else {
-_h2hBits = "no qualified head-to-head series — projection leans on recent form only";
-}
-if (_formBits.length) factors.push("FORM & H2H: " + _formBits.join(" · ") + "; " + _h2hBits + ".");
-else factors.push("FORM & H2H: last-5 form series unavailable for this market; " + _h2hBits + ".");
-} catch (_fwErr) {
-factors.push("FORM & H2H: unavailable for this pick.");
-}
+factors.push(bbWhyPickFormH2HFactor(p));
 const _grade = typeof bbCanonicalPredictionGrade === "function" ? bbCanonicalPredictionGrade(p) : bbNormalizeGradeLabel(p.confidence || p.confidenceGrade || "");
 const _gradeReason = {
 A: "Grade A: very large edge compared with how much this market normally swings.",
