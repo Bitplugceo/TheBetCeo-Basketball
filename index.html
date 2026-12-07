@@ -6863,6 +6863,16 @@ scope: "fixture"
 }
 }
 if (/http\s*429|rate_limited|too many requests|sportybet rate limit/i.test(blob)) {
+var _statsRateLimit = /gismo|sportradar|stats\.fn|stats_team|lastx|versus|espn/i.test(blob) || /^(h2h|form|stats|gismo|sr)/i.test(src);
+if (_statsRateLimit) {
+return {
+severity: "warning",
+code: "STATS_FEED_RATE_LIMIT",
+title: "Stats feed rate limit (SportRadar gismo)",
+message: "The stats/form/H2H feed (SportRadar gismo) rate-limited one or more requests. Predictions still run; form/H2H inputs may be incomplete for this fixture. This is NOT the SportyBet market line path.",
+scope: "fixture"
+};
+}
 return {
 severity: "critical",
 code: "UPSTREAM_RATE_LIMIT",

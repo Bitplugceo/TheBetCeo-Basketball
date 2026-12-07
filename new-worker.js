@@ -1221,11 +1221,29 @@ async function sbCacheStatusRoute(request, url, env) {
 }
 __name(sbCacheStatusRoute, "sbCacheStatusRoute");
 
+/* Gate control: GET /sporty/gate (live state) and GET /sporty/gate?op=reset&key=<SB_GATE_RESET_KEY>
+   to clear a persisted SportyBetGate cooldown without redeploying (the DO persists cooldown in storage,
+   so deploys do NOT clear it). Change SB_GATE_RESET_KEY below to any secret string you like. */
+var SB_GATE_RESET_KEY = "thebetceo-gate-reset-2026";
+async function sbGateRoute(request, url, env) {
+  const op = String(url.searchParams.get("op") || "state");
+  if (op === "reset") {
+    const key = String(url.searchParams.get("key") || "");
+    if (key !== SB_GATE_RESET_KEY) return bbSportyJson({ ok: false, error: "forbidden", hint: "pass ?op=reset&key=<SB_GATE_RESET_KEY>" }, 403);
+    const st = await sbGateCall(env, { op: "reset" });
+    return bbSportyJson({ ok: true, reset: true, gate: st, at: Date.now() }, 200, sbCacheHeaders("miss", 0, { "X-Request-Id": sbReqId() }));
+  }
+  const st = await sbGateCall(env, { op: "state" });
+  return bbSportyJson({ ok: true, gate: st, at: Date.now() }, 200, sbCacheHeaders("miss", 0, { "X-Request-Id": sbReqId() }));
+}
+__name(sbGateRoute, "sbGateRoute");
+
 async function bbSportyRoute(request, url, env, ctx) {
   const p = url.pathname;
   if (p === "/sporty/booking") return bbSportyBookingRoute(request, url, env);
   if (p === "/sporty/book") return bbSportyBookRoute(request, env);
   if (p === "/sporty/cache-status") return sbCacheStatusRoute(request, url, env);
+  if (p === "/sporty/gate") return sbGateRoute(request, url, env);
   if (p !== "/sporty/list" && p !== "/sporty/event") return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
