@@ -1339,7 +1339,7 @@ async function sbCacheStatusRoute(request, url, env) {
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
   let st;
   try { st = await sbGateCall(env, { op: "state" }); }
-  catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: "bb-v4.4.1-request-origin-trace" }, 503); }
+  catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: "bb-v4.4.2-external-cache-only" }, 503); }
   const remaining = Math.max(0, Number(st.cooldownUntil) - Date.now());
   let entries = 0;
   try {
@@ -1350,7 +1350,7 @@ async function sbCacheStatusRoute(request, url, env) {
   } catch (_e) {}
   return bbSportyJson({
     ok: true,
-    version: "bb-v4.4.1-request-origin-trace",
+    version: "bb-v4.4.2-external-cache-only",
     cooldownUntil: remaining > 0 ? Date.now() + remaining : 0,
     cooldownRemainingSec: Math.ceil(remaining / 1000),
     entries: entries,
@@ -1403,6 +1403,7 @@ async function bbSportyRoute(request, url, env, ctx) {
 
   const requestId = sbReqId();
   const requestTrace = sbRequestTrace(request, url, requestId);
+  const engineMarked = !!(requestTrace && requestTrace.engineCallSite);
   const t0 = Date.now();
   const isEvent = p === "/sporty/event";
   let upstream, cacheKey, freshMs, page = null, pageSize = 100;
@@ -1425,7 +1426,7 @@ async function bbSportyRoute(request, url, env, ctx) {
   const now = Date.now();
   /* ?fresh=1 (events only): skip the cached copy and ask SportyBet again. Used by the engine when an event came back with a market missing
      (a partial market list that would otherwise be re-served from cache). The fresh answer overwrites the cache entry. */
-  const bypassCache = isEvent && url.searchParams.get("fresh") === "1";
+  const bypassCache = isEvent && engineMarked && url.searchParams.get("fresh") === "1";
   const cached = bypassCache ? null : await sbCacheGet(env, cacheKey);
   const cachedAge = cached && cached.at ? now - cached.at : 0;
   let cachedHit = null;
@@ -1449,6 +1450,14 @@ async function bbSportyRoute(request, url, env, ctx) {
   const _swrStart = isEvent ? (Number(cachedHit && cachedHit.data && (cachedHit.data.estimateStartTime || cachedHit.data.startTime)) || 0) : 0;
   if (cached && cached.at && cachedAge >= 0 && cachedAge < staleCeil && (!isEvent || _swrStart > now)) {
     return sbStaleResponse(cached, cachedAge, "swr", requestId, 200, 0);
+  }
+
+  /* Non-engine traffic (link-preview crawlers, direct URL opens) is served from cache
+     only and can never trigger an upstream SportyBet request, so it cannot burn the
+     event-detail quota or poison the shared gate the engine depends on. */
+  if (!engineMarked) {
+    if (cached && cached.at) return sbStaleResponse(cached, cachedAge, "external_cache_only", requestId, 200, 0);
+    return bbSportyJson({ ok: false, error: "external_traffic_cache_only", detail: "engine marker required for upstream fetch", requestId: requestId }, 429, Object.assign(sbCacheHeaders("miss", 0, { "X-Request-Id": requestId }), { "Retry-After": "60" }));
   }
 
   if (sbInflight.size > 500) sbInflight.clear();
@@ -2663,7 +2672,7 @@ var worker_v3_default = {
         return _sporty;
     }
     if (url.pathname === "/diag" && request.method === "GET") {
-      const out = { ok: true, at: Date.now(), worker: "bb-v4.4.1-request-origin-trace" };
+      const out = { ok: true, at: Date.now(), worker: "bb-v4.4.2-external-cache-only" };
       try { const st = await sbGateCall(env, { op: "state" }); out.cooldown = { remainingSec: Math.ceil(Math.max(0, Number(st.cooldownRemainingMs) || 0) / 1e3), until: st.cooldownUntil || 0, reason: st.cooldownReason || null }; out.gateState = { activeKey: st.activeKey, activeAgeMs: st.activeAgeMs, nextAllowedAt: st.nextAllowedAt, nextAllowedInMs: st.nextAllowedInMs, gapMs: st.gapMs, lastUpstreamStartAt: st.lastUpstreamStartAt, lastUpstreamEndAt: st.lastUpstreamEndAt, lastUpstreamRoute: st.lastUpstreamRoute, lastSincePreviousStartMs: st.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: st.lastSincePreviousResponseEndMs, lastUpstreamTrace: st.lastUpstreamTrace || null, consecutive429: st.consecutive429, okStreak: st.okStreak }; } catch (e) { out.cooldown = { error: String(e && e.message || e) }; out.gateState = { error: String(e && e.message || e) }; }
       try {
         const l = await env.BRAIN_BUCKET.list({ prefix: SB_CACHE_PREFIX, limit: 1000 });
