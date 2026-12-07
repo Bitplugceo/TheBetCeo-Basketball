@@ -56175,9 +56175,10 @@ opts = opts || {};
 var _url = String(url || "");
 var _isMarketRoute = /\/sporty\/(?:list|event)(?:\?|$)/i.test(_url);
 var _routeKind = /\/sporty\/list(?:\?|$)/i.test(_url) ? "list" : /\/sporty\/event(?:\?|$)/i.test(_url) ? "event" : "";
+var _callSite = String(opts && opts.callSite || "").slice(0, 80) || null;
 var _selectionSnapshot = _routeKind === "event" && !window.__bbAutoParlayRunning ? bbSportySelectionSnapshot() : null;
 var tries = _isMarketRoute ? 1 : Math.max(1, Number(opts.tries) || 1);
-if(_routeKind)bbLinesLog("FETCH","request → "+_routeKind,{url:_url,tries:tries});
+if(_routeKind)bbLinesLog("FETCH","request → "+_routeKind,{url:_url,tries:tries,callSite:_callSite});
 if (_isMarketRoute) {
 var _gateHold = __bbSpRateStore.__bbSpRateGate = __bbSpRateStore.__bbSpRateGate || {
 hits: 0,
@@ -56203,9 +56204,7 @@ var _eventSlot = _routeKind === "event" ? await bbSportyAcquireEventSlot(_url, _
 var _timingMark = bbSportyTimingStart(_routeKind || "other", _url, i + 1), res;
 try {
 res = await bbFetchT(u, {
-headers: {
-Accept: "application/json"
-},
+headers: (function() { var _h = { Accept: "application/json" }; if (_routeKind && _callSite) _h["X-Engine-Call-Site"] = _callSite; return _h; })(),
 cache: "no-store"
 }, Number(opts.timeout) || 2e4);
 bbSportyTimingFinish(_timingMark, res, null);
@@ -56573,7 +56572,8 @@ task = Promise.resolve(cached.js);
 task = async function() {
 var envelope = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(eventKey) + (_fresh ? "&fresh=1" : ""), {
 tries: 1,
-timeout: 15e3
+timeout: 15e3,
+callSite: "bbSportyFetchEvent"
 });
 var _evFlags = bbSportyEventFlags(envelope);
 if (_evFlags.unavailable) {
@@ -83657,7 +83657,8 @@ var k = g.best.book, name = legName(g);
 try {
 var response = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(k.eventId), {
 tries: 1,
-timeout: 15e3
+timeout: 15e3,
+callSite: "validateLegs"
 });
 var liveData = response && response.data;
 var providerKickoffCheck = kickoffGate(g, liveData);
@@ -83721,7 +83722,8 @@ var kickoff = kickoffGate(g);
 if (!kickoff.ok) throw new Error(legName(g) + " (" + kickoff.reason + ")");
 var response = await bbSportyJson(bookBaseUrl() + "/sporty/event?id=" + encodeURIComponent(k.eventId), {
 tries: 1,
-timeout: 12e3
+timeout: 12e3,
+callSite: "postBook"
 });
 var liveData = response && response.data;
 var liveKickoff = kickoffGate(g, liveData);
@@ -85537,7 +85539,8 @@ var m = p.main, k = m.book, name = p.home + " vs " + p.away;
 try {
 var resp = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(k.eventId), {
 tries: 1,
-timeout: 12e3
+timeout: 12e3,
+callSite: "laBook"
 });
 var chk = laValidateLeg(p, resp && resp.data);
 if (!chk.ok) return {
@@ -87220,7 +87223,8 @@ var name = ev.home + " vs " + ev.away;
 try {
 var res = await bbSportyJson(spBase() + "/sporty/event?id=" + encodeURIComponent(ev.eventId), {
 tries: 1,
-timeout: 15e3
+timeout: 15e3,
+callSite: "revLiveCheck"
 });
 var d = res && res.data, ms = d && (d.markets || d.marketList || d.marketListVO);
 if (!Array.isArray(ms)) return {
@@ -87939,7 +87943,8 @@ var c = g.c, k = c.book, name = g.home + " vs " + g.away;
 try {
 var res = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(k.eventId), {
 tries: 1,
-timeout: 15e3
+timeout: 15e3,
+callSite: "apRIValidateAudit"
 });
 var d = res && res.data, ms = d && (d.markets || d.marketList || d.marketListVO);
 if (!Array.isArray(ms)) return {

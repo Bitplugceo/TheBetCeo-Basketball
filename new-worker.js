@@ -900,7 +900,7 @@ var BB_SPORTY_HEADERS = {
 var BB_SPORTY_CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Accept",
+  "Access-Control-Allow-Headers": "Content-Type, Accept, X-Engine-Call-Site",
   "Access-Control-Expose-Headers": "X-Sporty-Upstream, X-Sporty-Upstream-Reason, X-Sporty-Upstream-Status, X-Sporty-Upstream-Request-Start, X-Sporty-Upstream-Response-End, X-Sporty-Upstream-Duration, X-Sporty-Upstream-Attempts, X-Sporty-Since-Previous-Start-Ms, X-Sporty-Since-Previous-Response-End-Ms, X-Sporty-Biz-Code, X-Sporty-Gate-Status, X-Sporty-Gate-Wait-Ms, X-Sporty-Cache, X-Request-Id, Server-Timing"
 };
 var SB_UP_TIMEOUT_MS = 8e3;
@@ -1339,7 +1339,7 @@ async function sbCacheStatusRoute(request, url, env) {
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
   let st;
   try { st = await sbGateCall(env, { op: "state" }); }
-  catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: "bb-v4.4-request-origin-trace" }, 503); }
+  catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: "bb-v4.4.1-request-origin-trace" }, 503); }
   const remaining = Math.max(0, Number(st.cooldownUntil) - Date.now());
   let entries = 0;
   try {
@@ -1350,7 +1350,7 @@ async function sbCacheStatusRoute(request, url, env) {
   } catch (_e) {}
   return bbSportyJson({
     ok: true,
-    version: "bb-v4.4-request-origin-trace",
+    version: "bb-v4.4.1-request-origin-trace",
     cooldownUntil: remaining > 0 ? Date.now() + remaining : 0,
     cooldownRemainingSec: Math.ceil(remaining / 1000),
     entries: entries,
@@ -2663,7 +2663,7 @@ var worker_v3_default = {
         return _sporty;
     }
     if (url.pathname === "/diag" && request.method === "GET") {
-      const out = { ok: true, at: Date.now(), worker: "bb-v4.4-request-origin-trace" };
+      const out = { ok: true, at: Date.now(), worker: "bb-v4.4.1-request-origin-trace" };
       try { const st = await sbGateCall(env, { op: "state" }); out.cooldown = { remainingSec: Math.ceil(Math.max(0, Number(st.cooldownRemainingMs) || 0) / 1e3), until: st.cooldownUntil || 0, reason: st.cooldownReason || null }; out.gateState = { activeKey: st.activeKey, activeAgeMs: st.activeAgeMs, nextAllowedAt: st.nextAllowedAt, nextAllowedInMs: st.nextAllowedInMs, gapMs: st.gapMs, lastUpstreamStartAt: st.lastUpstreamStartAt, lastUpstreamEndAt: st.lastUpstreamEndAt, lastUpstreamRoute: st.lastUpstreamRoute, lastSincePreviousStartMs: st.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: st.lastSincePreviousResponseEndMs, lastUpstreamTrace: st.lastUpstreamTrace || null, consecutive429: st.consecutive429, okStreak: st.okStreak }; } catch (e) { out.cooldown = { error: String(e && e.message || e) }; out.gateState = { error: String(e && e.message || e) }; }
       try {
         const l = await env.BRAIN_BUCKET.list({ prefix: SB_CACHE_PREFIX, limit: 1000 });
