@@ -1251,10 +1251,7 @@ async function bbSportyRoute(request, url, env, ctx) {
   }
 
   const now = Date.now();
-  /* ?fresh=1 (events only): skip the cached copy and ask SportyBet again. Used by the engine when an event came back with a market missing
-     (a partial market list that would otherwise be re-served from cache). The fresh answer overwrites the cache entry. */
-  const bypassCache = isEvent && url.searchParams.get("fresh") === "1";
-  const cached = bypassCache ? null : await sbCacheGet(env, cacheKey);
+  const cached = await sbCacheGet(env, cacheKey);
   const cachedAge = cached && cached.at ? now - cached.at : 0;
   let cachedHit = null;
   if (cached && cached.at && cachedAge >= 0) {
