@@ -536,6 +536,24 @@ export class SportyBetGate {
     try { await this.state.storage.put("cooldown", { until: this.cooldownUntil, eventUntil: this.eventCooldownUntil, reason: this.cooldownReason }); } catch (_e) {}
     return b;
   }
+  async noteOk() {
+    this.stats.upstream++;
+    this.consec = 0;
+    this.okStreak++;
+    if (this.gapMs > SB_GATE_GAP_DEFAULT_MS && this.okStreak >= 3) {
+      this.gapMs = Math.max(SB_GATE_GAP_DEFAULT_MS, Math.round(this.gapMs / 2));
+      this.okStreak = 0;
+    }
+  }
+  async noteRateLimit(ms, meta) {
+    this.stats.rateLimited++;
+    this.consec++;
+    this.okStreak = 0;
+    this.lastIncident = { at: Date.now(), httpStatus: (meta && meta.httpStatus) || 429, appCode: meta && meta.appCode != null ? meta.appCode : null, route: (meta && meta.route) || "", key: (meta && meta.key) || "", kind: (meta && meta.kind) || "" };
+    this.gapMs = Math.min(SB_GATE_GAP_MAX_MS, Math.max(this.gapMs, SB_GATE_GAP_DEFAULT_MS * Math.pow(2, Math.min(Math.max(this.consec - 1, 0), 3))));
+    this.lastEscAt = Date.now();
+    return await this.setCooldown(ms, "upstream_rate_limit", meta && meta.kind);
+  }
   async fetch(request) {
     await this.ready;
     let body = {};
@@ -1299,8 +1317,17 @@ async function bbSportyRoute(request, url, env, ctx) {
 
   const cdRemaining = await sbCooldownRemaining(env);
   if (cdRemaining > 0) {
-    if (cached && cached.at && cachedAge < staleCeil) return sbStaleResponse(cached, cachedAge, "cooldown", requestId, 429, 0);
-    return sbCooldownResponse(p, cdRemaining, requestId);
+    /* Cooldown policy: a cooldown means "do not contact SportyBet right now", NOT "fail the user".
+       1) Any cached copy (any age) is served instead of a fabricated 429.
+       2) A first-time fetch with no cached copy waits out a short cooldown (<=15s, inside the engine's 20s
+          fetch timeout) and then proceeds through the gate normally.
+       Only a long cooldown with no cached copy still returns the 429, with the true remaining seconds. */
+    if (cached && cached.at) return sbStaleResponse(cached, cachedAge, "cooldown", requestId, 429, 0);
+    if (cdRemaining <= 15000) {
+      await sbSleep(cdRemaining + 250);
+    } else {
+      return sbCooldownResponse(p, cdRemaining, requestId);
+    }
   }
 
   if (sbInflight.size > 500) sbInflight.clear();
@@ -1312,7 +1339,9 @@ async function bbSportyRoute(request, url, env, ctx) {
   }
   const out = await inflight;
   if (out && (out.gate === "busy" || out.gate === "cooldown")) {
-    /* the gate refused (pacing queue full or cooldown): this is NOT a new upstream 429, so it must not extend the cooldown */
+    /* the gate refused (pacing queue full or cooldown): this is NOT a new upstream 429, so it must not extend the cooldown.
+       Serve any cached copy first (any age); fabricate a 429 only when nothing cached exists. */
+    if (cached && cached.at) return sbStaleResponse(cached, cachedAge, "cooldown", requestId, 429, 0);
     let _ra = 30;
     try { _ra = Math.max(1, Number(out.res.headers.get("retry-after")) || 30); } catch (_re) {}
     return bbSportyJson({ ok: false, error: "rate_limited", reason: out.gate === "busy" ? "busy" : "cooldown_active", retryAfter: _ra, requestId: requestId, _diag: sbDiag({ route: p, reason: "gate_" + out.gate, requestId: requestId }) }, 429, Object.assign(sbCacheHeaders("miss", 0, { "X-Sporty-Upstream": "gate_" + out.gate, "X-Request-Id": requestId }), { "Retry-After": String(_ra) }));
