@@ -510,6 +510,7 @@ var SB_GATE_MAX_COOLDOWN_MS = 900000;
 var SB_EVENT_PENALTY_CONSEC = 3;
 var SB_EVENT_PENALTY_MS = 21600000; // deep freeze: repeated upstream event 19411s mean SportyBet's own penalty is active; back off for hours, not minutes
 var SB_GATE_GAP_DEFAULT_MS = 9000; // configured pacing floor; NOT a proven SportyBet-safe interval.
+var SB_EVENT_GAP_MS = 60000; // per-kind event-detail floor: one event request per 60s; lists/book keep the shared 9s gap.
 var SB_GATE_LEASE_TTL_MS = 60000;
 var SB_USER_MAX_WAIT_MS = 25000;
 
@@ -536,7 +537,7 @@ export class SportyBetGate {
   constructor(state, env) {
     this.state = state; this.env = env;
     this.cooldownUntil = 0; this.cooldownReason = null; this.eventCooldownUntil = 0;
-    this.inflight = new Map(); this.activeKey = null; this.activeSince = 0; this.nextAllowedAt = 0;
+    this.inflight = new Map(); this.activeKey = null; this.activeSince = 0; this.nextAllowedAt = 0; this.eventNextAllowedAt = 0;
     this.lastUpstreamStartAt = 0; this.lastUpstreamEndAt = 0; this.lastUpstreamRoute = null;
     this.lastSincePreviousStartMs = null; this.lastSincePreviousResponseEndMs = null;
     this.lastUpstreamTrace = null;
@@ -551,6 +552,7 @@ export class SportyBetGate {
       this.eventCooldownUntil = Number(v.eventCooldownUntil != null ? v.eventCooldownUntil : v.eventUntil) || 0;
       this.cooldownReason = v.cooldownReason || v.reason || null;
       this.nextAllowedAt = Number(v.nextAllowedAt) || 0;
+      this.eventNextAllowedAt = Number(v.eventNextAllowedAt) || 0;
       this.lastUpstreamStartAt = Number(v.lastUpstreamStartAt) || 0;
       this.lastUpstreamEndAt = Number(v.lastUpstreamEndAt) || 0;
       this.lastUpstreamRoute = v.lastUpstreamRoute || null;
@@ -576,7 +578,7 @@ export class SportyBetGate {
   async persistGateState() {
     const saved = {
       cooldownUntil: this.cooldownUntil, cooldownReason: this.cooldownReason,
-      eventCooldownUntil: this.eventCooldownUntil, nextAllowedAt: this.nextAllowedAt,
+      eventCooldownUntil: this.eventCooldownUntil, nextAllowedAt: this.nextAllowedAt, eventNextAllowedAt: this.eventNextAllowedAt || 0,
       gapMs: this.gapMs, consec: this.consec, okStreak: this.okStreak,
       lastUpstreamStartAt: this.lastUpstreamStartAt, lastUpstreamEndAt: this.lastUpstreamEndAt,
       lastUpstreamRoute: this.lastUpstreamRoute, lastSincePreviousStartMs: this.lastSincePreviousStartMs,
@@ -639,7 +641,7 @@ export class SportyBetGate {
     }
     if (op === "reset") {
       this.cooldownUntil = 0; this.cooldownReason = null; this.eventCooldownUntil = 0;
-      this.inflight.clear(); this.activeKey = null; this.activeSince = 0; this.nextAllowedAt = 0;
+      this.inflight.clear(); this.activeKey = null; this.activeSince = 0; this.nextAllowedAt = 0; this.eventNextAllowedAt = 0;
       this.lastUpstreamStartAt = 0; this.lastUpstreamEndAt = 0; this.lastUpstreamRoute = null;
       this.lastSincePreviousStartMs = null; this.lastSincePreviousResponseEndMs = null;
       this.lastUpstreamTrace = null;
@@ -672,6 +674,9 @@ export class SportyBetGate {
         // Pace from completion, not from lease reservation. This prevents overlap
         // when a previous SportyBet response takes longer than the configured gap.
         this.nextAllowedAt = Math.max(this.nextAllowedAt, Date.now() + this.gapMs);
+        if (String(body.kind || "") === "event") {
+          this.eventNextAllowedAt = Math.max(this.eventNextAllowedAt || 0, Date.now() + SB_EVENT_GAP_MS);
+        }
       }
       if (body.rateLimited) {
         const ms = await this.noteRateLimit(Number(body.retryAfterMs) || SB_GATE_DEFAULT_COOLDOWN_MS, { route: body.route, key: rk, httpStatus: body.httpStatus, appCode: body.appCode, kind: body.kind, requestId: body.requestId || null, requestTrace: body.requestTrace || null, upstreamBodySnippet: body.upstreamBodySnippet || null });
@@ -712,7 +717,7 @@ export class SportyBetGate {
       this.stats.cooldownHits++;
       return this.json({ ok: false, status: "cooldown", retryAfter: Math.max(1, Math.ceil((this.eventCooldownUntil - now) / 1000)), cooldownUntil: this.eventCooldownUntil, cooldownReason: "event_penalty_freeze", waitMs: 0 });
     }
-    const waitMs = Math.max(0, this.nextAllowedAt - now);
+    const waitMs = Math.max(Math.max(0, this.nextAllowedAt - now), String(body.kind || "") === "event" ? Math.max(0, (this.eventNextAllowedAt || 0) - now) : 0);
     const maxWait = Math.max(0, Number(body.maxWaitMs) || 0);
     if (maxWait > 0 && waitMs > maxWait) {
       return this.json({ ok: false, status: "busy", retryAfter: Math.max(1, Math.ceil(waitMs / 1000)), waitMs: waitMs });
@@ -2681,8 +2686,8 @@ var worker_v3_default = {
         return _sporty;
     }
     if (url.pathname === "/diag" && request.method === "GET") {
-      const out = { ok: true, at: Date.now(), worker: "bb-v4.4.3-event-penalty-freeze" };
-      try { const st = await sbGateCall(env, { op: "state" }); out.cooldown = { remainingSec: Math.ceil(Math.max(0, Number(st.cooldownRemainingMs) || 0) / 1e3), until: st.cooldownUntil || 0, reason: st.cooldownReason || null }; out.gateState = { activeKey: st.activeKey, activeAgeMs: st.activeAgeMs, nextAllowedAt: st.nextAllowedAt, nextAllowedInMs: st.nextAllowedInMs, gapMs: st.gapMs, lastUpstreamStartAt: st.lastUpstreamStartAt, lastUpstreamEndAt: st.lastUpstreamEndAt, lastUpstreamRoute: st.lastUpstreamRoute, lastSincePreviousStartMs: st.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: st.lastSincePreviousResponseEndMs, lastUpstreamTrace: st.lastUpstreamTrace || null, consecutive429: st.consecutive429, okStreak: st.okStreak }; } catch (e) { out.cooldown = { error: String(e && e.message || e) }; out.gateState = { error: String(e && e.message || e) }; }
+      const out = { ok: true, at: Date.now(), worker: "bb-v4.4.4-event-gap-60s" };
+      try { const st = await sbGateCall(env, { op: "state" }); out.cooldown = { remainingSec: Math.ceil(Math.max(0, Number(st.cooldownRemainingMs) || 0) / 1e3), until: st.cooldownUntil || 0, reason: st.cooldownReason || null }; out.gateState = { activeKey: st.activeKey, activeAgeMs: st.activeAgeMs, nextAllowedAt: st.nextAllowedAt, nextAllowedInMs: st.nextAllowedInMs, gapMs: st.gapMs, eventNextAllowedAt: st.eventNextAllowedAt || 0, lastUpstreamStartAt: st.lastUpstreamStartAt, lastUpstreamEndAt: st.lastUpstreamEndAt, lastUpstreamRoute: st.lastUpstreamRoute, lastSincePreviousStartMs: st.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: st.lastSincePreviousResponseEndMs, lastUpstreamTrace: st.lastUpstreamTrace || null, consecutive429: st.consecutive429, okStreak: st.okStreak }; } catch (e) { out.cooldown = { error: String(e && e.message || e) }; out.gateState = { error: String(e && e.message || e) }; }
       try {
         const l = await env.BRAIN_BUCKET.list({ prefix: SB_CACHE_PREFIX, limit: 1000 });
         out.cache = { entries: ((l && l.objects) || []).length };

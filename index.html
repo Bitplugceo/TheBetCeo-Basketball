@@ -56108,7 +56108,7 @@ count: Number.isFinite(_count) ? _count : _markets ? _markets.length : 0
 /* SPORTYBET REQUEST DIAGNOSTICS.
    Measures requests sent by this page to the Worker. It does NOT claim to measure
    the Worker-to-SportyBet upstream interval; that requires matching Worker logs. */
-var BB_SP_EVENT_MIN_GAP_MS = 9000; // Event selection queue: one event request at a time; superseded selections are cancelled.
+var BB_SP_EVENT_MIN_GAP_MS = 60000; // Event selection queue: one event request per 60s; superseded selections are cancelled. Lists are not affected.
 function bbSportySelectionSnapshot() {
 try {
 var fs = document.getElementById("fixtureSelect"), ls = document.getElementById("leagueSelect");
