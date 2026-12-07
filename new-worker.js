@@ -507,6 +507,8 @@ __name(bbLiveRoute, "bbLiveRoute");
 var SB_GATE_NAME = "sportybet-provider";
 var SB_GATE_DEFAULT_COOLDOWN_MS = 60000;
 var SB_GATE_MAX_COOLDOWN_MS = 900000;
+var SB_EVENT_PENALTY_CONSEC = 3;
+var SB_EVENT_PENALTY_MS = 21600000; // deep freeze: repeated upstream event 19411s mean SportyBet's own penalty is active; back off for hours, not minutes
 var SB_GATE_GAP_DEFAULT_MS = 9000; // configured pacing floor; NOT a proven SportyBet-safe interval.
 var SB_GATE_LEASE_TTL_MS = 60000;
 var SB_USER_MAX_WAIT_MS = 25000;
@@ -597,6 +599,9 @@ export class SportyBetGate {
     const cooldownMs = Math.min(SB_GATE_MAX_COOLDOWN_MS, Math.max(requested, escalated));
     this.cooldownUntil = Math.max(this.cooldownUntil, now + cooldownMs);
     this.cooldownReason = "upstream_rate_limited";
+    if (String((meta && meta.kind) || "") === "event" && this.consec >= SB_EVENT_PENALTY_CONSEC) {
+      this.eventCooldownUntil = Math.max(this.eventCooldownUntil, now + SB_EVENT_PENALTY_MS);
+    }
     this.stats.lastIncident = Object.assign({ at: now, cooldownMs: cooldownMs, consecutive: this.consec }, meta || {});
     await this.persistGateState();
     return Math.max(1000, this.cooldownUntil - now);
@@ -702,6 +707,10 @@ export class SportyBetGate {
     if (this.cooldownUntil > now) {
       this.stats.cooldownHits++;
       return this.json({ ok: false, status: "cooldown", retryAfter: Math.max(1, Math.ceil((this.cooldownUntil - now) / 1000)), cooldownUntil: this.cooldownUntil, cooldownReason: this.cooldownReason, waitMs: 0 });
+    }
+    if (String(body.kind || "") === "event" && this.eventCooldownUntil > now) {
+      this.stats.cooldownHits++;
+      return this.json({ ok: false, status: "cooldown", retryAfter: Math.max(1, Math.ceil((this.eventCooldownUntil - now) / 1000)), cooldownUntil: this.eventCooldownUntil, cooldownReason: "event_penalty_freeze", waitMs: 0 });
     }
     const waitMs = Math.max(0, this.nextAllowedAt - now);
     const maxWait = Math.max(0, Number(body.maxWaitMs) || 0);
@@ -1339,7 +1348,7 @@ async function sbCacheStatusRoute(request, url, env) {
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
   let st;
   try { st = await sbGateCall(env, { op: "state" }); }
-  catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: "bb-v4.4.2-external-cache-only" }, 503); }
+  catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: "bb-v4.4.3-event-penalty-freeze" }, 503); }
   const remaining = Math.max(0, Number(st.cooldownUntil) - Date.now());
   let entries = 0;
   try {
@@ -1350,7 +1359,7 @@ async function sbCacheStatusRoute(request, url, env) {
   } catch (_e) {}
   return bbSportyJson({
     ok: true,
-    version: "bb-v4.4.2-external-cache-only",
+    version: "bb-v4.4.3-event-penalty-freeze",
     cooldownUntil: remaining > 0 ? Date.now() + remaining : 0,
     cooldownRemainingSec: Math.ceil(remaining / 1000),
     entries: entries,
@@ -2672,7 +2681,7 @@ var worker_v3_default = {
         return _sporty;
     }
     if (url.pathname === "/diag" && request.method === "GET") {
-      const out = { ok: true, at: Date.now(), worker: "bb-v4.4.2-external-cache-only" };
+      const out = { ok: true, at: Date.now(), worker: "bb-v4.4.3-event-penalty-freeze" };
       try { const st = await sbGateCall(env, { op: "state" }); out.cooldown = { remainingSec: Math.ceil(Math.max(0, Number(st.cooldownRemainingMs) || 0) / 1e3), until: st.cooldownUntil || 0, reason: st.cooldownReason || null }; out.gateState = { activeKey: st.activeKey, activeAgeMs: st.activeAgeMs, nextAllowedAt: st.nextAllowedAt, nextAllowedInMs: st.nextAllowedInMs, gapMs: st.gapMs, lastUpstreamStartAt: st.lastUpstreamStartAt, lastUpstreamEndAt: st.lastUpstreamEndAt, lastUpstreamRoute: st.lastUpstreamRoute, lastSincePreviousStartMs: st.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: st.lastSincePreviousResponseEndMs, lastUpstreamTrace: st.lastUpstreamTrace || null, consecutive429: st.consecutive429, okStreak: st.okStreak }; } catch (e) { out.cooldown = { error: String(e && e.message || e) }; out.gateState = { error: String(e && e.message || e) }; }
       try {
         const l = await env.BRAIN_BUCKET.list({ prefix: SB_CACHE_PREFIX, limit: 1000 });

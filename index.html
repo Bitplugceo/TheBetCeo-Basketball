@@ -56559,6 +56559,27 @@ result.swapped = !!match.swapped;
 }
 return result;
 }
+/* Shared short-lived cache for booking-flow live checks. Several flows re-read the same
+   event within seconds; without this each read became its own paced upstream request. */
+var _bbSpLiveCheckCache = {}, _bbSpLiveCheckInflight = {};
+var BB_SP_LIVE_CHECK_TTL = 30 * 1e3;
+async function bbSportyLiveCheckEvent(baseUrl, eventId, opts) {
+var eventKey = String(eventId || "").trim();
+if (!eventKey) throw new Error("SportyBet event identity is missing; no detail request was sent");
+var key = String(baseUrl || "") + "|" + eventKey;
+var hit = _bbSpLiveCheckCache[key];
+if (hit && Date.now() - Number(hit.at || 0) < BB_SP_LIVE_CHECK_TTL && hit.js) return hit.js;
+var running = _bbSpLiveCheckInflight[key];
+if (running) return running;
+var task = bbSportyJson(String(baseUrl || "") + "/sporty/event?id=" + encodeURIComponent(eventKey), opts).then(function(js) {
+_bbSpLiveCheckCache[key] = { at: Date.now(), js: js };
+return js;
+});
+_bbSpLiveCheckInflight[key] = task;
+var _done = function() { if (_bbSpLiveCheckInflight[key] === task) delete _bbSpLiveCheckInflight[key]; };
+task.then(_done, _done);
+return task;
+}
 async function bbSportyFetchEvent(ev, memKey, fetchOpts) {
 var base = bbWorkerBase();
 var eventKey = String(ev && ev.eventId || "").trim();
@@ -83656,7 +83677,7 @@ var base = bookBaseUrl();
 var results = await poolMap(candidates, 8, async function(g) {
 var k = g.best.book, name = legName(g);
 try {
-var response = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(k.eventId), {
+var response = await bbSportyLiveCheckEvent(base, k.eventId, {
 tries: 1,
 timeout: 15e3,
 callSite: "validateLegs"
@@ -85538,7 +85559,7 @@ var base = bookBaseUrl();
 var results = await poolMap(sel, 4, async function(p) {
 var m = p.main, k = m.book, name = p.home + " vs " + p.away;
 try {
-var resp = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(k.eventId), {
+var resp = await bbSportyLiveCheckEvent(base, k.eventId, {
 tries: 1,
 timeout: 12e3,
 callSite: "laBook"
@@ -87222,7 +87243,7 @@ bad: bad
 async function revLiveCheck(ev) {
 var name = ev.home + " vs " + ev.away;
 try {
-var res = await bbSportyJson(spBase() + "/sporty/event?id=" + encodeURIComponent(ev.eventId), {
+var res = await bbSportyLiveCheckEvent(spBase(), ev.eventId, {
 tries: 1,
 timeout: 15e3,
 callSite: "revLiveCheck"
@@ -87942,7 +87963,7 @@ var base = bookBaseUrl();
 var results = await poolMap(games, 6, async function(g) {
 var c = g.c, k = c.book, name = g.home + " vs " + g.away;
 try {
-var res = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(k.eventId), {
+var res = await bbSportyLiveCheckEvent(base, k.eventId, {
 tries: 1,
 timeout: 15e3,
 callSite: "apRIValidateAudit"
