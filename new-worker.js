@@ -19,6 +19,7 @@ var LIVE_CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Accept, X-Engine-User, X-Engine-Proxy-Token",
+  "Access-Control-Expose-Headers": "X-Sporty-Upstream, X-Sporty-Upstream-Reason, X-Sporty-Upstream-Status, X-Sporty-Upstream-Request-Start, X-Sporty-Upstream-Response-End, X-Sporty-Upstream-Duration, X-Sporty-Upstream-Attempts, X-Sporty-Since-Previous-Start-Ms, X-Sporty-Since-Previous-Response-End-Ms, X-Sporty-Biz-Code, X-Sporty-Gate-Status, X-Sporty-Gate-Wait-Ms, X-Sporty-Cache, X-Request-Id, Server-Timing",
   "Access-Control-Max-Age": "86400"
 };
 var LIVE_NO_STORE = {
@@ -52,14 +53,14 @@ async function sbFetchJson(env, path) {
   sbLastLiveAt = Date.now();
   const out = await sbGateFetch(env, "live:" + path, SB_LIVE_BASE + path + (path.indexOf("?") >= 0 ? "&" : "?") + "_t=" + sbCacheBuster(), LIVE_TIMEOUT_MS, "live", SB_LIVE_HEADERS);
   if (!out || !out.res)
-    return { status: 0, ok: false, json: null, len: 0, snippet: String(out && out.error || "fetch_failed").slice(0, 160) };
+    return { status: 0, ok: false, json: null, len: 0, snippet: String(out && out.error || "fetch_failed").slice(0, 160), timing: out || null };
   let json = null;
   try {
     json = out.text ? JSON.parse(out.text) : null;
   } catch (_e) {
     json = null;
   }
-  return { status: out.status, ok: out.res.ok === true, json, len: (out.text || "").length, snippet: json ? "" : String(out.text || "").slice(0, 160) };
+  return { status: out.status, ok: out.res.ok === true, json, len: (out.text || "").length, snippet: json ? "" : String(out.text || "").slice(0, 160), timing: out };
 }
 __name(sbFetchJson, "sbFetchJson");
 function collectEvents(json) {
@@ -110,9 +111,23 @@ async function fetchLiveEvents(env) {
     attempts.push({
       endpoint: ep.id,
       status: r.status,
+      source: r.timing && r.timing.source || (r.timing && r.timing.gate ? "worker_gate" : "sportybet"),
+      gateStatus: r.timing && r.timing.gateStatus,
+      reason: r.timing && (r.timing.gateError || r.timing.error) || (r.timing && r.timing.retryAfterSec ? "rate_limited" : null),
       bizCode: biz,
       events: events.length,
       bytes: r.len,
+      upstreamRequestStartEpochMs: r.timing && r.timing.upstreamRequestStartEpochMs,
+      upstreamResponseEndEpochMs: r.timing && r.timing.upstreamResponseEndEpochMs,
+      upstreamDurationMs: r.timing && r.timing.upstreamDurationMs,
+      upstreamAttempts: r.timing && r.timing.upstreamAttempts,
+      previousUpstreamRequestStartEpochMs: r.timing && r.timing.previousUpstreamRequestStartEpochMs,
+      previousUpstreamResponseEndEpochMs: r.timing && r.timing.previousUpstreamResponseEndEpochMs,
+      previousUpstreamRoute: r.timing && r.timing.previousUpstreamRoute,
+      sincePreviousStartMs: r.timing && r.timing.sincePreviousStartMs,
+      sincePreviousResponseEndMs: r.timing && r.timing.sincePreviousResponseEndMs,
+      upstreamAttemptDetails: r.timing && r.timing.upstreamAttemptDetails,
+      gateWaitMs: r.timing && r.timing.gateWaitMs,
       snippet: r.snippet || void 0
     });
     if (r.ok && r.json && biz === 1e4 && r.json.data) {
@@ -488,14 +503,12 @@ async function bbLiveRoute(request, url, env) {
 __name(bbLiveRoute, "bbLiveRoute");
 
 // src/sporty_routes.mjs
-/* OPERATION GODFATHER: SportyBet provider gate (Durable Object). */
+/* OPERATION GODFATHER: one shared, fail-closed SportyBet request gate. */
 var SB_GATE_NAME = "sportybet-provider";
-var SB_GATE_DEFAULT_COOLDOWN_MS = 6e4;
-var SB_GATE_MAX_COOLDOWN_MS = 9e5;
-var SB_GATE_MIN_GAP_MS = 2000;
-var SB_GATE_GAP_DEFAULT_MS = 9000;
-var SB_GATE_GAP_MIN_MS = 8000;
-var SB_GATE_GAP_MAX_MS = 60000;
+var SB_GATE_DEFAULT_COOLDOWN_MS = 60000;
+var SB_GATE_MAX_COOLDOWN_MS = 900000;
+var SB_GATE_GAP_DEFAULT_MS = 9000; // configured pacing floor; NOT a proven SportyBet-safe interval.
+var SB_GATE_LEASE_TTL_MS = 60000;
 var SB_USER_MAX_WAIT_MS = 25000;
 
 function sbParseRetryAfter(v) {
@@ -521,182 +534,283 @@ export class SportyBetGate {
   constructor(state, env) {
     this.state = state; this.env = env;
     this.cooldownUntil = 0; this.cooldownReason = null; this.eventCooldownUntil = 0;
-    this.inflight = new Map(); this.lastUp = 0; this.lastUpOther = 0;
-    this.gapMs = SB_GATE_GAP_DEFAULT_MS; this.consec = 0; this.okStreak = 0; this.lastEscAt = 0;
+    this.inflight = new Map(); this.activeKey = null; this.activeSince = 0; this.nextAllowedAt = 0;
+    this.lastUpstreamStartAt = 0; this.lastUpstreamEndAt = 0; this.lastUpstreamRoute = null;
+    this.lastSincePreviousStartMs = null; this.lastSincePreviousResponseEndMs = null;
+    this.gapMs = SB_GATE_GAP_DEFAULT_MS; this.consec = 0; this.okStreak = 0;
+    this.serial = Promise.resolve();
     this.stats = { upstream: 0, shared: 0, cooldownHits: 0, rateLimited: 0, errors: 0, lastIncident: null };
     this.ready = this.state.blockConcurrencyWhile(async () => {
-      try { const v = await this.state.storage.get("cooldown"); if (v) { if (Number(v.until) > Date.now()) { this.cooldownUntil = Number(v.until); this.cooldownReason = v.reason || null; } if (Number(v.eventUntil) > Date.now()) { this.eventCooldownUntil = Number(v.eventUntil); } } } catch (_e) {}
+      const saved = await this.state.storage.get("gate_state");
+      const legacy = await this.state.storage.get("cooldown");
+      const v = saved || legacy || {};
+      this.cooldownUntil = Number(v.cooldownUntil != null ? v.cooldownUntil : v.until) || 0;
+      this.eventCooldownUntil = Number(v.eventCooldownUntil != null ? v.eventCooldownUntil : v.eventUntil) || 0;
+      this.cooldownReason = v.cooldownReason || v.reason || null;
+      this.nextAllowedAt = Number(v.nextAllowedAt) || 0;
+      this.lastUpstreamStartAt = Number(v.lastUpstreamStartAt) || 0;
+      this.lastUpstreamEndAt = Number(v.lastUpstreamEndAt) || 0;
+      this.lastUpstreamRoute = v.lastUpstreamRoute || null;
+      this.lastSincePreviousStartMs = v.lastSincePreviousStartMs == null ? null : Number(v.lastSincePreviousStartMs);
+      this.lastSincePreviousResponseEndMs = v.lastSincePreviousResponseEndMs == null ? null : Number(v.lastSincePreviousResponseEndMs);
+      this.gapMs = Math.min(60000, Math.max(8000, Number(v.gapMs) || SB_GATE_GAP_DEFAULT_MS));
+      this.consec = Math.max(0, Number(v.consec) || 0);
+      this.okStreak = Math.max(0, Number(v.okStreak) || 0);
+      if (v.stats && typeof v.stats === "object") this.stats = Object.assign(this.stats, v.stats);
+      const activeAge = Date.now() - (Number(v.activeSince) || 0);
+      if (v.activeKey && v.activeSince && activeAge >= 0 && activeAge < SB_GATE_LEASE_TTL_MS) {
+        this.activeKey = String(v.activeKey);
+        this.activeSince = Number(v.activeSince);
+        this.inflight.set(this.activeKey, this.activeSince);
+      } else {
+        this.activeKey = null;
+        this.activeSince = 0;
+      }
     });
   }
-  json(o, st) { return new Response(JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json; charset=utf-8" } }); }
-  async setCooldown(ms, reason, kind) {
-    const b = Math.min(SB_GATE_MAX_COOLDOWN_MS, Math.max(1000, Math.round(ms)));
-    if (String(kind || "") === "event") { this.eventCooldownUntil = Date.now() + b; }
-    else { this.cooldownUntil = Date.now() + b; this.cooldownReason = reason || null; }
-    try { await this.state.storage.put("cooldown", { until: this.cooldownUntil, eventUntil: this.eventCooldownUntil, reason: this.cooldownReason }); } catch (_e) {}
-    return b;
+  json(o, st) { return new Response(JSON.stringify(o), { status: st || 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } }); }
+  async persistGateState() {
+    const saved = {
+      cooldownUntil: this.cooldownUntil, cooldownReason: this.cooldownReason,
+      eventCooldownUntil: this.eventCooldownUntil, nextAllowedAt: this.nextAllowedAt,
+      gapMs: this.gapMs, consec: this.consec, okStreak: this.okStreak,
+      lastUpstreamStartAt: this.lastUpstreamStartAt, lastUpstreamEndAt: this.lastUpstreamEndAt,
+      lastUpstreamRoute: this.lastUpstreamRoute, lastSincePreviousStartMs: this.lastSincePreviousStartMs,
+      lastSincePreviousResponseEndMs: this.lastSincePreviousResponseEndMs,
+      activeKey: this.activeKey, activeSince: this.activeSince, stats: this.stats
+    };
+    await this.state.storage.put("gate_state", saved);
+    // Preserve the old key so a rollback still sees the active cooldown.
+    await this.state.storage.put("cooldown", { until: this.cooldownUntil, eventUntil: this.eventCooldownUntil, reason: this.cooldownReason });
+  }
+  async noteRateLimit(ms, meta) {
+    const now = Date.now();
+    this.consec = Math.min(20, this.consec + 1);
+    this.okStreak = 0;
+    this.stats.rateLimited++;
+    this.stats.errors++;
+    const requested = Math.max(1000, Math.round(Number(ms) || SB_GATE_DEFAULT_COOLDOWN_MS));
+    const escalated = Math.min(SB_GATE_MAX_COOLDOWN_MS, SB_GATE_DEFAULT_COOLDOWN_MS * Math.pow(2, this.consec - 1));
+    const cooldownMs = Math.min(SB_GATE_MAX_COOLDOWN_MS, Math.max(requested, escalated));
+    this.cooldownUntil = Math.max(this.cooldownUntil, now + cooldownMs);
+    this.cooldownReason = "upstream_rate_limited";
+    this.stats.lastIncident = Object.assign({ at: now, cooldownMs: cooldownMs, consecutive: this.consec }, meta || {});
+    await this.persistGateState();
+    return Math.max(1000, this.cooldownUntil - now);
   }
   async noteOk() {
     this.stats.upstream++;
-    this.consec = 0;
     this.okStreak++;
-    if (this.gapMs > SB_GATE_GAP_DEFAULT_MS && this.okStreak >= 3) {
-      this.gapMs = Math.max(SB_GATE_GAP_DEFAULT_MS, Math.round(this.gapMs / 2));
+    if (this.okStreak >= 10 && this.consec > 0) {
+      this.consec--;
       this.okStreak = 0;
     }
-  }
-  async noteRateLimit(ms, meta) {
-    this.stats.rateLimited++;
-    this.consec++;
-    this.okStreak = 0;
-    this.lastIncident = { at: Date.now(), httpStatus: (meta && meta.httpStatus) || 429, appCode: meta && meta.appCode != null ? meta.appCode : null, route: (meta && meta.route) || "", key: (meta && meta.key) || "", kind: (meta && meta.kind) || "" };
-    this.gapMs = Math.min(SB_GATE_GAP_MAX_MS, Math.max(this.gapMs, SB_GATE_GAP_DEFAULT_MS * Math.pow(2, Math.min(Math.max(this.consec - 1, 0), 3))));
-    this.lastEscAt = Date.now();
-    return await this.setCooldown(ms, "upstream_rate_limit", meta && meta.kind);
+    await this.persistGateState();
   }
   async fetch(request) {
     await this.ready;
+    // Serialize state transitions inside the Durable Object. Without this queue,
+    // a report() storage write and a concurrent lease() could interleave.
+    const previous = this.serial;
+    let release;
+    this.serial = new Promise(resolve => { release = resolve; });
+    await previous;
+    try {
+      return await this.fetchLocked(request);
+    } finally {
+      release();
+    }
+  }
+  async fetchLocked(request) {
     let body = {};
     try { body = await request.json(); } catch (_e) {}
     const op = String(body.op || "lease");
     const now0 = Date.now();
-    if (op === "state") return this.json({ ok: true, cooldownUntil: this.cooldownUntil, eventCooldownUntil: this.eventCooldownUntil, cooldownRemainingMs: Math.max(0, this.cooldownUntil - now0), cooldownReason: this.cooldownReason, inflight: Array.from(this.inflight.keys()), gapMs: this.gapMs, consecutive429: this.consec, stats: this.stats });
+    if (op === "state") {
+      return this.json({ ok: true, cooldownUntil: this.cooldownUntil, cooldownRemainingMs: Math.max(0, this.cooldownUntil - now0), cooldownReason: this.cooldownReason, activeKey: this.activeKey, activeSince: this.activeSince, activeAgeMs: this.activeSince ? Math.max(0, now0 - this.activeSince) : 0, nextAllowedAt: this.nextAllowedAt, nextAllowedInMs: Math.max(0, this.nextAllowedAt - now0), gapMs: this.gapMs, lastUpstreamStartAt: this.lastUpstreamStartAt || null, lastUpstreamEndAt: this.lastUpstreamEndAt || null, lastUpstreamRoute: this.lastUpstreamRoute, lastSincePreviousStartMs: this.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: this.lastSincePreviousResponseEndMs, consecutive429: this.consec, okStreak: this.okStreak, stats: this.stats });
+    }
     if (op === "reset") {
-      this.cooldownUntil = 0; this.cooldownReason = null; this.eventCooldownUntil = 0; this.inflight.clear(); this.lastUp = 0; this.lastUpOther = 0;
+      this.cooldownUntil = 0; this.cooldownReason = null; this.eventCooldownUntil = 0;
+      this.inflight.clear(); this.activeKey = null; this.activeSince = 0; this.nextAllowedAt = 0;
+      this.lastUpstreamStartAt = 0; this.lastUpstreamEndAt = 0; this.lastUpstreamRoute = null;
+      this.lastSincePreviousStartMs = null; this.lastSincePreviousResponseEndMs = null;
       this.gapMs = SB_GATE_GAP_DEFAULT_MS; this.consec = 0; this.okStreak = 0;
       this.stats = { upstream: 0, shared: 0, cooldownHits: 0, rateLimited: 0, errors: 0, lastIncident: null };
-      try { await this.state.storage.delete("cooldown"); } catch (_e) {}
+      await this.state.storage.delete("gate_state");
+      await this.state.storage.delete("cooldown");
       return this.json({ ok: true, reset: true });
     }
     if (op === "report") {
       const rk = String(body.key || "");
-      if (rk) this.inflight.delete(rk);
+      const currentStart = Number(body.upstreamRequestStartEpochMs) || 0;
+      const currentEnd = Number(body.upstreamResponseEndEpochMs) || 0;
+      const previousStart = this.lastUpstreamStartAt;
+      const previousEnd = this.lastUpstreamEndAt;
+      const previousRoute = this.lastUpstreamRoute;
+      if (currentStart > 0) {
+        this.lastSincePreviousStartMs = previousStart > 0 ? currentStart - previousStart : null;
+        this.lastSincePreviousResponseEndMs = previousEnd > 0 ? currentStart - previousEnd : null;
+        this.lastUpstreamStartAt = currentStart;
+        this.lastUpstreamEndAt = currentEnd > 0 ? currentEnd : Date.now();
+        this.lastUpstreamRoute = body.route || null;
+      }
+      const owned = !!rk && this.activeKey === rk;
+      if (owned) {
+        this.inflight.delete(rk);
+        this.activeKey = null;
+        this.activeSince = 0;
+        // Pace from completion, not from lease reservation. This prevents overlap
+        // when a previous SportyBet response takes longer than the configured gap.
+        this.nextAllowedAt = Math.max(this.nextAllowedAt, Date.now() + this.gapMs);
+      }
       if (body.rateLimited) {
         const ms = await this.noteRateLimit(Number(body.retryAfterMs) || SB_GATE_DEFAULT_COOLDOWN_MS, { route: body.route, key: rk, httpStatus: body.httpStatus, appCode: body.appCode, kind: body.kind });
-        return this.json({ ok: true, cooldownUntil: this.cooldownUntil, eventCooldownUntil: this.eventCooldownUntil, retryAfter: Math.max(1, Math.ceil(ms / 1000)) });
+        return this.json({ ok: true, cooldownUntil: this.cooldownUntil, cooldownRemainingMs: Math.max(0, this.cooldownUntil - Date.now()), retryAfter: Math.max(1, Math.ceil(ms / 1000)), released: owned, nextAllowedAt: this.nextAllowedAt, previousUpstreamRequestStartEpochMs: previousStart || null, previousUpstreamResponseEndEpochMs: previousEnd || null, previousUpstreamRoute: previousRoute, sincePreviousStartMs: this.lastSincePreviousStartMs, sincePreviousResponseEndMs: this.lastSincePreviousResponseEndMs });
       }
-      this.stats.upstream++;
-      this.noteOk();
-      return this.json({ ok: true });
+      const status = Number(body.httpStatus) || 0;
+      const appCode = body.appCode == null ? null : Number(body.appCode);
+      if (status >= 200 && status < 400 && (appCode == null || appCode === 10000)) await this.noteOk();
+      else {
+        this.stats.errors++;
+        await this.persistGateState();
+      }
+      return this.json({ ok: true, released: owned, nextAllowedAt: this.nextAllowedAt, previousUpstreamRequestStartEpochMs: previousStart || null, previousUpstreamResponseEndEpochMs: previousEnd || null, previousUpstreamRoute: previousRoute, sincePreviousStartMs: this.lastSincePreviousStartMs, sincePreviousResponseEndMs: this.lastSincePreviousResponseEndMs });
     }
     if (op !== "lease") return this.json({ ok: false, error: "bad_op" }, 400);
 
     const key = String(body.key || "");
     if (!key) return this.json({ ok: false, error: "missing_key" }, 400);
     const now = Date.now();
-    const kind = String(body.kind || "");
-    const isEv = kind === "event";
-    const paced = kind === "event" || kind === "list";
-    /* User match fetches (list/event) are NEVER refused for a cooldown: cooldown state is recorded for
-       diagnostics only. Pacing (gap since last upstream hit) is the sole admission control, so a user
-       opening a match always reaches SportyBet immediately (after at most one gap interval). */
-    const blockUntil = this.cooldownUntil > now ? this.cooldownUntil : (isEv && this.eventCooldownUntil > now ? this.eventCooldownUntil : 0);
-    if (blockUntil > now && !paced) {
-      this.stats.cooldownHits++;
-      return this.json({ ok: false, status: "cooldown", retryAfter: Math.max(1, Math.ceil((blockUntil - now) / 1000)), cooldownUntil: blockUntil, cooldownReason: this.cooldownReason, waitMs: 0 });
-    }
-    const seen = this.inflight.get(key);
-    if (seen && now - seen < 15000) {
-      this.stats.shared++;
-      return this.json({ ok: false, status: "inflight", retryAfterMs: 150 });
-    }
-    if (this.inflight.size > 500) {
-      for (const k of Array.from(this.inflight.keys())) { if (now - this.inflight.get(k) > 15000) this.inflight.delete(k); }
-    }
-    let waitMs;
-    if (paced) {
-      const start = Math.max(now, this.lastUp + this.gapMs);
-      waitMs = start - now;
-      const maxWait = Math.max(0, Number(body.maxWaitMs) || 0);
-      if (maxWait > 0 && waitMs > maxWait) {
-        return this.json({ ok: false, status: "busy", retryAfter: Math.max(1, Math.ceil(waitMs / 1000)), waitMs: waitMs });
+    if (this.activeKey) {
+      const activeAge = now - this.activeSince;
+      if (activeAge < SB_GATE_LEASE_TTL_MS) {
+        this.stats.shared++;
+        return this.json({ ok: false, status: "busy", retryAfterMs: Math.max(250, SB_GATE_LEASE_TTL_MS - activeAge), activeKey: this.activeKey });
       }
-      this.lastUp = start;
-    } else {
-      const gapMs = body.minGapMs == null ? SB_GATE_MIN_GAP_MS : Math.max(0, Number(body.minGapMs) || 0);
-      const start = Math.max(now, this.lastUpOther + gapMs);
-      waitMs = start - now;
-      this.lastUpOther = start;
+      // Recover a lease whose Worker execution disappeared before reporting.
+      this.inflight.delete(this.activeKey);
+      this.activeKey = null;
+      this.activeSince = 0;
+      this.nextAllowedAt = Math.max(this.nextAllowedAt, now + this.gapMs);
+      this.stats.errors++;
     }
+    if (this.cooldownUntil > now) {
+      this.stats.cooldownHits++;
+      return this.json({ ok: false, status: "cooldown", retryAfter: Math.max(1, Math.ceil((this.cooldownUntil - now) / 1000)), cooldownUntil: this.cooldownUntil, cooldownReason: this.cooldownReason, waitMs: 0 });
+    }
+    const waitMs = Math.max(0, this.nextAllowedAt - now);
+    const maxWait = Math.max(0, Number(body.maxWaitMs) || 0);
+    if (maxWait > 0 && waitMs > maxWait) {
+      return this.json({ ok: false, status: "busy", retryAfter: Math.max(1, Math.ceil(waitMs / 1000)), waitMs: waitMs });
+    }
+    this.activeKey = key;
+    this.activeSince = now;
     this.inflight.set(key, now);
-    return this.json({ ok: true, status: "granted", waitMs: waitMs });
+    try {
+      await this.persistGateState();
+    } catch (e) {
+      this.inflight.delete(key);
+      this.activeKey = null;
+      this.activeSince = 0;
+      throw e;
+    }
+    return this.json({ ok: true, status: "granted", waitMs: waitMs, activeSince: now, nextAllowedAt: this.nextAllowedAt, gapMs: this.gapMs });
   }
 }
 
 function sbGateStub(env) {
   if (!env || !env.SB_GATE) return null;
-  try { return env.SB_GATE.get(env.SB_GATE.idFromName(SB_GATE_NAME)); } catch (_e) { return null; }
+  return env.SB_GATE.get(env.SB_GATE.idFromName(SB_GATE_NAME));
 }
 __name(sbGateStub, "sbGateStub");
 
 async function sbGateCall(env, payload) {
   const stub = sbGateStub(env);
-  if (!stub) return null;
-  try {
-    const r = await stub.fetch("https://sb-gate.internal/op", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    const j = await r.json();
-    if (j && typeof j === "object") return j;
-  } catch (_e) {}
-  return null;
+  if (!stub) throw new Error("SB_GATE binding unavailable");
+  const r = await stub.fetch("https://sb-gate.internal/op", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  let j;
+  try { j = await r.json(); } catch (e) { throw new Error("SB_GATE returned invalid JSON: " + String(e && e.message || e)); }
+  if (!r.ok) throw new Error("SB_GATE HTTP " + r.status + (j && j.error ? ": " + j.error : ""));
+  if (!j || typeof j !== "object") throw new Error("SB_GATE returned an invalid response");
+  if (j.error) throw new Error("SB_GATE " + String(j.error));
+  return j;
 }
 __name(sbGateCall, "sbGateCall");
 
-async function sbGateFetch(env, key, upstream, timeoutMs, kind, headers, maxWaitMs) {
+
+async function sbGateFetch(env, key, upstream, timeoutMs, kind, headers, maxWaitMs, init) {
   const ms = Math.max(1000, Number(timeoutMs) || SB_UP_TIMEOUT_MS);
   const hdrs = headers || BB_SPORTY_HEADERS;
   const k = String(kind || "");
-  const paced = k === "event" || k === "list";
   const gkey = String(key || (String(kind || "sb") + ":" + upstream));
-  const lease = await sbGateCall(env, { op: "lease", key: gkey, kind: k, minGapMs: SB_GATE_MIN_GAP_MS, maxWaitMs: paced ? (Number(maxWaitMs) || SB_USER_MAX_WAIT_MS) : 0, ignoreCooldown: paced });
-  const synth = function (ra, src, gate) {
-    return { res: { ok: false, status: 429, headers: { get: function (n) { return String(n).toLowerCase() === "retry-after" ? String(ra) : null; } } }, text: JSON.stringify({ bizCode: 19411, msg: "rate limit exceeded", source: src }), contentType: "application/json", status: 429, retries: 0, error: null, timedOut: false, gate: gate };
-  };
-  if (lease && lease.status === "cooldown") return synth(Math.max(1, Number(lease.retryAfter) || 1), "gate_cooldown", "cooldown");
-  if (lease && lease.status === "busy") return synth(Math.max(1, Number(lease.retryAfter) || 1), "gate_busy", "busy");
-  if (paced && lease && lease.status === "granted") {
-    const w = Number(lease.waitMs) || 0;
-    if (w > 0) await sbSleep(Math.min(w, 60000));
+  const gateCallStartedAt = Date.now();
+  const gateWaitBudgetMs = Math.max(1000, Number(maxWaitMs) || SB_USER_MAX_WAIT_MS);
+  const gateDeadline = gateCallStartedAt + gateWaitBudgetMs;
+  let lease;
+  try {
+    lease = await sbGateCall(env, { op: "lease", key: gkey, kind: k, maxWaitMs: gateWaitBudgetMs });
+    while (lease && lease.status === "busy" && Date.now() < gateDeadline) {
+      const retryMs = Math.max(100, Math.min(500, Number(lease.retryAfterMs || lease.waitMs) || 250));
+      await sbSleep(Math.min(retryMs, Math.max(0, gateDeadline - Date.now())));
+      const remainingBudgetMs = Math.max(0, gateDeadline - Date.now());
+      if (remainingBudgetMs <= 0) break;
+      lease = await sbGateCall(env, { op: "lease", key: gkey, kind: k, maxWaitMs: remainingBudgetMs });
+    }
+  } catch (e) {
+    return { res: null, text: "", contentType: null, status: 0, retries: 0, error: "gate_unavailable: " + String(e && e.message || e), timedOut: false, gate: "unavailable", gateStatus: "unavailable", gateError: String(e && e.message || e), gateWaitMs: Date.now() - gateCallStartedAt, upstreamRequestStartEpochMs: null, upstreamResponseEndEpochMs: null, upstreamDurationMs: null, upstreamAttempts: 0, upstreamAttemptDetails: [] };
   }
+  if (!lease || lease.status !== "granted") {
+    if (!lease || (lease.status !== "cooldown" && lease.status !== "busy")) {
+      return { res: null, text: "", contentType: null, status: 0, retries: 0, error: "gate_unavailable: invalid_lease_response", timedOut: false, gate: "unavailable", gateStatus: "unavailable", gateError: "invalid_lease_response", gateWaitMs: Date.now() - gateCallStartedAt, upstreamRequestStartEpochMs: null, upstreamResponseEndEpochMs: null, upstreamDurationMs: null, upstreamAttempts: 0, upstreamAttemptDetails: [] };
+    }
+    const gate = lease.status === "cooldown" ? "cooldown" : "busy";
+    const retryAfterSec = gate === "cooldown" ? Math.max(1, Number(lease.retryAfter) || 1) : Math.max(1, Math.ceil((Number(lease.retryAfterMs || lease.waitMs) || 1000) / 1000));
+    const gateSource = "worker_gate_" + gate;
+    return {
+      res: { ok: false, status: 429, headers: { get: function (n) { return String(n).toLowerCase() === "retry-after" ? String(retryAfterSec) : null; } } },
+      text: JSON.stringify({ error: "rate_limited", reason: gate, source: gateSource }),
+      contentType: "application/json", status: 429, retries: 0, error: null, timedOut: false,
+      gate: gate, gateStatus: gate, source: gateSource, gateWaitMs: Date.now() - gateCallStartedAt, gateError: null,
+      upstreamRequestStartEpochMs: null, upstreamResponseEndEpochMs: null, upstreamDurationMs: null, upstreamAttempts: 0, upstreamAttemptDetails: [], retryAfterSec: retryAfterSec
+    };
+  }
+  const reservedWaitMs = Math.max(0, Number(lease.waitMs) || 0);
+  if (reservedWaitMs > 0) await sbSleep(reservedWaitMs);
   let out;
-  try { out = await sbFetchWithBackoff(upstream, hdrs, ms, 2); }
-  catch (e) { const m = String(e && e.message || e); out = { res: null, text: "", contentType: null, status: 0, retries: 0, error: m, timedOut: /abort|timeout/i.test(m) }; }
-  const cls = sbClassifyUpstream(out.status, out.text);
-  if (!cls.rateLimited) {
-    try { await sbGateCall(env, { op: "report", key: gkey, kind: k, rateLimited: false, httpStatus: out.status }); } catch (_e) {}
+  try {
+    // Retries are disabled for this diagnostic phase: every upstream call must
+    // have its own visible gate lease and timing record.
+    out = await sbFetchWithBackoff(upstream, hdrs, ms, 0, init || {});
+  } catch (e) {
+    const m = String(e && e.message || e);
+    out = { res: null, text: "", contentType: null, status: 0, retries: 0, error: m, timedOut: /abort|timeout/i.test(m), upstreamRequestStartEpochMs: null, upstreamResponseEndEpochMs: Date.now(), upstreamDurationMs: null, upstreamAttempts: 0, upstreamAttemptDetails: [] };
   }
-  return out;
+  const cls = sbClassifyUpstream(out.status, out.text);
+  const retryAfterMs = cls.rateLimited ? (sbParseRetryAfter(out.res && out.res.headers ? out.res.headers.get("retry-after") : null) || sbRetryAfterSecs(out) * 1000) : 0;
+  let report = null, reportError = null;
+  try {
+    report = await sbGateCall(env, { op: "report", key: gkey, kind: k, route: upstream, rateLimited: cls.rateLimited, retryAfterMs: retryAfterMs, httpStatus: out.status, appCode: cls.appCode, upstreamRequestStartEpochMs: out.upstreamRequestStartEpochMs, upstreamResponseEndEpochMs: out.upstreamResponseEndEpochMs, upstreamDurationMs: out.upstreamDurationMs });
+  } catch (e) {
+    reportError = String(e && e.message || e);
+  }
+  const gateWaitMs = Math.max(0, Number(out.upstreamRequestStartEpochMs || Date.now()) - gateCallStartedAt);
+  return Object.assign({}, out, {
+    gate: "granted", gateStatus: reportError ? "report_failed" : "released", gateWaitMs: gateWaitMs,
+    gateLeaseAtEpochMs: gateCallStartedAt, gateGrantedAtEpochMs: Number(lease.activeSince) || gateCallStartedAt,
+    gateError: reportError, retryAfterSec: cls.rateLimited ? (Number(report && report.retryAfter) || Math.ceil(retryAfterMs / 1000)) : null,
+    source: "sportybet", upstreamHttpStatus: out.status, appCode: cls.appCode, upstreamAppCode: cls.appCode,
+    previousUpstreamRequestStartEpochMs: report && report.previousUpstreamRequestStartEpochMs,
+    previousUpstreamResponseEndEpochMs: report && report.previousUpstreamResponseEndEpochMs,
+    previousUpstreamRoute: report && report.previousUpstreamRoute,
+    sincePreviousStartMs: report && report.sincePreviousStartMs,
+    sincePreviousResponseEndMs: report && report.sincePreviousResponseEndMs,
+    upstreamAttempts: Array.isArray(out.upstreamAttemptDetails) ? out.upstreamAttemptDetails.length : 0
+  });
 }
-
 __name(sbGateFetch, "sbGateFetch");
 
-/* ---- shared cooldown + upstream concurrency (added) ---- */
-var SB_CD_DEFAULT_S = 30;
-var SB_CD_MAX_S = 120;
-var sbCooldownLocal = { until: 0 };
-var sbCooldownCheckedAt = 0;
-function sbCooldownRemainingLocal() { return Math.max(0, sbCooldownLocal.until - Date.now()); }
-async function sbCooldownRemaining(env) {
-  const local = sbCooldownRemainingLocal();
-  if (local > 0) return local;
-  if (Date.now() - sbCooldownCheckedAt < 3000) return 0;
-  sbCooldownCheckedAt = Date.now();
-  const st = await sbGateCall(env, { op: "state" });
-  if (st && Number(st.cooldownUntil) > Date.now()) {
-    sbCooldownLocal.until = Number(st.cooldownUntil);
-    return sbCooldownLocal.until - Date.now();
-  }
-  return 0;
-}
-__name(sbCooldownRemaining, "sbCooldownRemaining");
-async function sbCooldownSet(env, retryAfterSec, route, httpStatus, appCode) {
-  const secs = Math.min(SB_CD_MAX_S, Math.max(1, Math.round(Number(retryAfterSec) || SB_CD_DEFAULT_S)));
-  sbCooldownLocal.until = Date.now() + secs * 1000;
-  sbCooldownCheckedAt = Date.now();
-  try { sbRateCooldown.set("global", sbCooldownLocal.until); } catch (_e) {}
-  await sbGateCall(env, { op: "report", key: "", rateLimited: true, retryAfterMs: secs * 1000, kind: "", route: route || "", httpStatus: httpStatus || 429, appCode: appCode == null ? 19411 : appCode });
-  return secs;
-}
-__name(sbCooldownSet, "sbCooldownSet");
+/* The Durable Object is the sole source of truth for cooldown state. */
+
 function sbRetryAfterSecs(out) {
   let ra = null;
   try { ra = sbParseRetryAfter(out && out.res && out.res.headers ? out.res.headers.get("retry-after") : null); } catch (_e) { ra = null; }
@@ -707,15 +821,11 @@ function sbRetryAfterSecs(out) {
       if (v != null) { const n = Number(v); if (isFinite(n) && n > 0) ra = n * 1000; }
     } catch (_e) {}
   }
-  return ra == null ? SB_CD_DEFAULT_S : Math.min(SB_CD_MAX_S, Math.max(1, Math.round(ra / 1000)));
+  return ra == null ? SB_GATE_DEFAULT_COOLDOWN_MS / 1000 : Math.min(SB_GATE_MAX_COOLDOWN_MS / 1000, Math.max(1, Math.round(ra / 1000)));
 }
 __name(sbRetryAfterSecs, "sbRetryAfterSecs");
-function sbCooldownResponse(route, remainingMs, requestId) {
-  const secs = Math.max(1, Math.ceil(remainingMs / 1000));
-  return bbSportyJson({ ok: false, error: "rate_limited", reason: "cooldown_active", route: route, retryAfter: secs, requestId: requestId, _diag: sbDiag({ route: route, reason: "cooldown_active", requestId: requestId }) }, 429, Object.assign(sbCacheHeaders("miss", 0, { "X-Sporty-Upstream": "cooldown", "X-Request-Id": requestId }), { "Retry-After": String(secs) }));
-}
-__name(sbCooldownResponse, "sbCooldownResponse");
-var SB_MAX_UPSTREAM_CONCURRENCY = 2;
+
+var SB_MAX_UPSTREAM_CONCURRENCY = 1;
 var sbUpstreamActive = 0;
 var sbUpstreamQueue = [];
 function sbUpstreamPump() {
@@ -783,7 +893,8 @@ var BB_SPORTY_HEADERS = {
 var BB_SPORTY_CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Accept"
+  "Access-Control-Allow-Headers": "Content-Type, Accept",
+  "Access-Control-Expose-Headers": "X-Sporty-Upstream, X-Sporty-Upstream-Reason, X-Sporty-Upstream-Status, X-Sporty-Upstream-Request-Start, X-Sporty-Upstream-Response-End, X-Sporty-Upstream-Duration, X-Sporty-Upstream-Attempts, X-Sporty-Since-Previous-Start-Ms, X-Sporty-Since-Previous-Response-End-Ms, X-Sporty-Biz-Code, X-Sporty-Gate-Status, X-Sporty-Gate-Wait-Ms, X-Sporty-Cache, X-Request-Id, Server-Timing"
 };
 var SB_UP_TIMEOUT_MS = 8e3;
 var SB_BOOK_TIMEOUT_MS = 1e4;
@@ -810,10 +921,6 @@ function sbEventStaleMs(startMs) {
 __name(sbEventStaleMs, "sbEventStaleMs");
 var SB_STALE_MS = 216e5;
 var SB_CACHE_PREFIX = "sporty/v1/";
-var SB_MIN_GAP_MS = 0;
-var sbLastUpstreamAt = 0;
-var SB_RATE_COOLDOWN_MS = 6e4;
-var sbRateCooldown = /* @__PURE__ */ new Map();
 var sbInflight = /* @__PURE__ */ new Map();
 
 async function sbReadText(res, ms) {
@@ -831,30 +938,7 @@ async function sbReadText(res, ms) {
   }
 }
 __name(sbReadText, "sbReadText");
-async function sbFetchText(url, headers, ms, init) {
-  const gap = SB_MIN_GAP_MS - (Date.now() - sbLastUpstreamAt);
-  if (gap > 0)
-    await new Promise(function(r) {
-      setTimeout(r, gap);
-    });
-  sbLastUpstreamAt = Date.now();
-  const ctl = new AbortController();
-  const timer = setTimeout(function() {
-    try {
-      ctl.abort();
-    } catch (_e) {
-    }
-  }, ms);
-  try {
-    const opts = Object.assign({ headers, cf: { cacheTtl: 0 }, signal: ctl.signal }, init || {});
-    const res = await fetch(url, opts);
-    const text = await sbReadText(res, ms);
-    return { res, text };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-__name(sbFetchText, "sbFetchText");
+
 function sbCacheKey(kind, id) {
   return SB_CACHE_PREFIX + kind + "/" + id + ".json";
 }
@@ -921,8 +1005,34 @@ function sbCacheHeaders(state, ageMs, extra) {
   return Object.assign(h, extra || {});
 }
 __name(sbCacheHeaders, "sbCacheHeaders");
+function sbTimingHeaders(diag) {
+  const d = diag || {};
+  const h = {};
+  const source = d.source || (d.cached ? "cache" : (d.gateStatus ? "worker_gate" : "sportybet"));
+  h["X-Sporty-Upstream"] = String(source);
+  if (d.reason != null) h["X-Sporty-Upstream-Reason"] = String(d.reason);
+  if (d.upstreamHttpStatus != null || d.upstreamStatus != null) h["X-Sporty-Upstream-Status"] = String(d.upstreamHttpStatus != null ? d.upstreamHttpStatus : d.upstreamStatus);
+  if (d.upstreamRequestStartEpochMs != null) h["X-Sporty-Upstream-Request-Start"] = String(d.upstreamRequestStartEpochMs);
+  if (d.upstreamResponseEndEpochMs != null) h["X-Sporty-Upstream-Response-End"] = String(d.upstreamResponseEndEpochMs);
+  if (d.upstreamDurationMs != null) h["X-Sporty-Upstream-Duration"] = String(d.upstreamDurationMs);
+  if (d.upstreamAttempts != null) h["X-Sporty-Upstream-Attempts"] = String(d.upstreamAttempts);
+  if (d.sincePreviousStartMs != null) h["X-Sporty-Since-Previous-Start-Ms"] = String(d.sincePreviousStartMs);
+  if (d.sincePreviousResponseEndMs != null) h["X-Sporty-Since-Previous-Response-End-Ms"] = String(d.sincePreviousResponseEndMs);
+  if (d.appCode != null) h["X-Sporty-Biz-Code"] = String(d.appCode);
+  if (d.gateStatus != null) h["X-Sporty-Gate-Status"] = String(d.gateStatus);
+  if (d.gateWaitMs != null) h["X-Sporty-Gate-Wait-Ms"] = String(d.gateWaitMs);
+  if (d.cacheStatus != null) h["X-Sporty-Cache"] = String(d.cacheStatus);
+  if (d.requestId) h["X-Request-Id"] = String(d.requestId);
+  const timing = [];
+  if (d.gateWaitMs != null && Number.isFinite(Number(d.gateWaitMs))) timing.push("gate;dur=" + Math.max(0, Number(d.gateWaitMs)));
+  if (d.upstreamDurationMs != null && Number.isFinite(Number(d.upstreamDurationMs))) timing.push("sportybet;dur=" + Math.max(0, Number(d.upstreamDurationMs)));
+  if (timing.length) h["Server-Timing"] = timing.join(", ");
+  return h;
+}
+__name(sbTimingHeaders, "sbTimingHeaders");
 function bbSportyJson(obj, status, extra) {
-  return new Response(JSON.stringify(obj), { status, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, BB_SPORTY_CORS, extra || {}) });
+  const diagHeaders = obj && obj._diag ? sbTimingHeaders(obj._diag) : {};
+  return new Response(JSON.stringify(obj), { status, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, BB_SPORTY_CORS, diagHeaders, extra || {}) });
 }
 __name(bbSportyJson, "bbSportyJson");
 var SB_BOOK_URL = "https://www.sportybet.com/api/ng/orders/share";
@@ -934,14 +1044,16 @@ var SB_BOOK_HEADERS = {
   "platform": "web",
   "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36"
 };
-function bbBookJson(obj, status) {
-  return new Response(JSON.stringify(obj), { status, headers: {
+function bbBookJson(obj, status, extra) {
+  const diagHeaders = obj && obj._diag ? sbTimingHeaders(obj._diag) : {};
+  return new Response(JSON.stringify(obj), { status, headers: Object.assign({
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Accept"
-  } });
+    "Access-Control-Allow-Headers": "Content-Type, Accept",
+    "Access-Control-Expose-Headers": "X-Sporty-Upstream, X-Sporty-Upstream-Reason, X-Sporty-Upstream-Status, X-Sporty-Upstream-Request-Start, X-Sporty-Upstream-Response-End, X-Sporty-Upstream-Duration, X-Sporty-Upstream-Attempts, X-Sporty-Since-Previous-Start-Ms, X-Sporty-Since-Previous-Response-End-Ms, X-Sporty-Biz-Code, X-Sporty-Gate-Status, X-Sporty-Gate-Wait-Ms, X-Sporty-Cache, X-Request-Id, Server-Timing"
+  }, diagHeaders, extra || {}) });
 }
 __name(bbBookJson, "bbBookJson");
 function bbBookReason(bizCode, message) {
@@ -969,123 +1081,80 @@ var MAX_BOOK_SELECTIONS = 50;
 async function bbSportyBookRoute(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Accept"
+      "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Accept",
+      "Access-Control-Expose-Headers": "X-Sporty-Upstream, X-Sporty-Upstream-Reason, X-Sporty-Upstream-Status, X-Sporty-Upstream-Request-Start, X-Sporty-Upstream-Response-End, X-Sporty-Upstream-Duration, X-Sporty-Upstream-Attempts, X-Sporty-Since-Previous-Start-Ms, X-Sporty-Since-Previous-Response-End-Ms, X-Sporty-Biz-Code, X-Sporty-Gate-Status, X-Sporty-Gate-Wait-Ms, X-Sporty-Cache, X-Request-Id, Server-Timing"
     } });
   }
-  if (request.method !== "POST") {
-    return bbBookJson({ error: "method_not_allowed" }, 405);
-  }
+  if (request.method !== "POST") return bbBookJson({ error: "method_not_allowed" }, 405);
   let body;
-  try {
-    body = await request.json();
-  } catch (_e) {
-    return bbBookJson({ error: "invalid_json" }, 400);
-  }
-  if (!body || typeof body !== "object" || !Array.isArray(body.selections)) {
-    return bbBookJson({ error: "missing_selections" }, 400);
-  }
+  try { body = await request.json(); } catch (_e) { return bbBookJson({ error: "invalid_json" }, 400); }
+  if (!body || typeof body !== "object" || !Array.isArray(body.selections)) return bbBookJson({ error: "missing_selections" }, 400);
   const sels = body.selections;
-  if (sels.length < 1 || sels.length > MAX_BOOK_SELECTIONS) {
-    return bbBookJson({ error: "selections_must_be_1_to_" + MAX_BOOK_SELECTIONS }, 400);
-  }
+  if (sels.length < 1 || sels.length > MAX_BOOK_SELECTIONS) return bbBookJson({ error: "selections_must_be_1_to_" + MAX_BOOK_SELECTIONS }, 400);
   const cleaned = [];
   for (let i = 0; i < sels.length; i++) {
     const s = sels[i];
-    if (!s || typeof s !== "object") {
-      return bbBookJson({ error: "invalid_selection_at_index_" + i }, 400);
-    }
+    if (!s || typeof s !== "object") return bbBookJson({ error: "invalid_selection_at_index_" + i }, 400);
     let eventId = String(s.eventId || "");
     const marketId = String(s.marketId || "");
     const outcomeId = String(s.outcomeId || "");
     const specifier = s.specifier != null ? String(s.specifier) : "";
-    if (!eventId || !marketId || !outcomeId) {
-      return bbBookJson({ error: "selection_" + i + "_missing_required_field" }, 400);
-    }
-    if (/^\d+$/.test(eventId)) {
-      eventId = "sr:match:" + eventId;
-    }
+    if (!eventId || !marketId || !outcomeId) return bbBookJson({ error: "selection_" + i + "_missing_required_field" }, 400);
+    if (/^\d+$/.test(eventId)) eventId = "sr:match:" + eventId;
     const sel = { eventId, marketId, outcomeId, specifier };
-    if (s.productId != null && String(s.productId) !== "")
-      sel.productId = String(s.productId);
+    if (s.productId != null && String(s.productId) !== "") sel.productId = String(s.productId);
     cleaned.push(sel);
   }
+  const requestId = sbReqId();
   const payload = JSON.stringify({ selections: cleaned });
-  const bookKey = "book:" + cleaned.length + ":" + Math.floor(Date.now() / 10000);
-  const bookLease = await sbGateCall(env, { op: "lease", key: bookKey, kind: "book", minGapMs: SB_GATE_MIN_GAP_MS });
-  if (bookLease && bookLease.status === "cooldown") {
-    return bbBookJson({ ok: false, error: "rate_limited", reason: "cooldown_active", retryAfter: Math.max(1, Number(bookLease.retryAfter) || 1) }, 429);
-  }
-  const bookWait = bookLease && bookLease.status === "granted" ? Math.max(0, Number(bookLease.waitMs) || 0) : 0;
-  if (bookWait > 0) await new Promise(function (r) { setTimeout(r, bookWait); });
-  let res, text;
-  try {
-    const _r = await sbFetchText(SB_BOOK_URL, SB_BOOK_HEADERS, SB_BOOK_TIMEOUT_MS, { method: "POST", body: payload });
-    res = _r.res;
-    text = _r.text;
-  } catch (e) {
-    return bbBookJson({ error: "upstream_fetch_failed", detail: String(e && e.message || e) }, 502);
-  }
-  try { await sbGateCall(env, { op: "report", key: bookKey, kind: "book", rateLimited: false, httpStatus: res ? res.status : 0 }); } catch (_e) {}
+  const bookKey = "book:" + requestId;
+  const out = await sbGateFetch(env, bookKey, SB_BOOK_URL, SB_BOOK_TIMEOUT_MS, "book", SB_BOOK_HEADERS, SB_USER_MAX_WAIT_MS, { method: "POST", body: payload });
+  const diag = sbDiag({ route: "/sporty/book", upstream: SB_BOOK_URL, source: out.source || (out.gate === "unavailable" ? "worker_gate" : "sportybet"), upstreamStatus: out.status, upstreamHttpStatus: out.status, appCode: out.appCode, contentType: out.contentType, durationMs: out.upstreamDurationMs, upstreamRequestStartEpochMs: out.upstreamRequestStartEpochMs, upstreamResponseEndEpochMs: out.upstreamResponseEndEpochMs, upstreamDurationMs: out.upstreamDurationMs, upstreamAttempts: out.upstreamAttempts, previousUpstreamRequestStartEpochMs: out.previousUpstreamRequestStartEpochMs, previousUpstreamResponseEndEpochMs: out.previousUpstreamResponseEndEpochMs, previousUpstreamRoute: out.previousUpstreamRoute, sincePreviousStartMs: out.sincePreviousStartMs, sincePreviousResponseEndMs: out.sincePreviousResponseEndMs, upstreamAttemptDetails: out.upstreamAttemptDetails, gateStatus: out.gateStatus || out.gate, gateWaitMs: out.gateWaitMs, gateError: out.gateError, reportError: out.gateError, retryAfterSec: out.retryAfterSec, requestId: requestId, cacheStatus: "miss" });
+  if (out.gate === "unavailable") { diag.reason = "gate_unavailable"; return bbBookJson({ ok: false, error: "gate_unavailable", detail: out.error, requestId: requestId, _diag: diag }, 503); }
+  if (out.gate === "cooldown" || out.gate === "busy") { diag.reason = "gate_" + out.gate; return bbBookJson({ ok: false, error: "rate_limited", reason: out.gate, retryAfter: out.retryAfterSec, requestId: requestId, _diag: diag }, 429, { "Retry-After": String(out.retryAfterSec || 1) }); }
+  if (!out.res) { diag.reason = "upstream_fetch_failed"; return bbBookJson({ ok: false, error: "upstream_fetch_failed", detail: out.error || "no_response", requestId: requestId, _diag: diag }, 502); }
   let data = null;
-  try {
-    data = JSON.parse(text);
-  } catch (_e) {
-  }
-  if (!data) {
-    return bbBookJson({ error: "upstream_not_json", bizCode: null }, 502);
-  }
+  try { data = JSON.parse(out.text); } catch (_e) {}
+  if (!data) { diag.reason = "invalid_json"; return bbBookJson({ ok: false, error: "upstream_not_json", bizCode: null, requestId: requestId, _diag: diag }, 502); }
   const bizCode = data.bizCode != null ? Number(data.bizCode) : null;
   const message = data.message != null ? String(data.message) : "";
-  if (bizCode === 1e4 && data.data && data.data.shareCode) {
-    return bbBookJson({
-      ok: true,
-      bizCode: 1e4,
-      message: "Success",
-      data: {
-        shareCode: data.data.shareCode,
-        shareURL: data.data.shareURL || data.data.shareUrl || ""
-      }
-    }, 200);
+  if (out.status === 429 || bizCode === 19411 || /rate limit exceeded/i.test(out.text || "")) {
+    diag.reason = "rate_limited";
+    return bbBookJson({ ok: false, error: "rate_limited", reason: "upstream_19411", bizCode: data && data.bizCode != null ? Number(data.bizCode) : null, upstreamStatus: out.status, retryAfter: out.retryAfterSec, upstreamBody: String(out.text || "").slice(0, 200), requestId: requestId, _diag: diag }, 429, { "Retry-After": String(out.retryAfterSec || SB_GATE_DEFAULT_COOLDOWN_MS / 1000) });
   }
-  const status = res.ok ? 422 : 502;
-  return bbBookJson({
-    ok: false,
-    error: message || "upstream_error",
-    reason: bbBookReason(bizCode, message),
-    bizCode,
-    selections: cleaned.length
-  }, status);
+  if (bizCode === 10000 && data.data && data.data.shareCode) {
+    return bbBookJson({ ok: true, bizCode: 10000, message: "Success", data: { shareCode: data.data.shareCode, shareURL: data.data.shareURL || data.data.shareUrl || "" }, requestId: requestId, _diag: diag }, 200);
+  }
+  const status = out.res.ok ? 422 : 502;
+  return bbBookJson({ ok: false, error: message || "upstream_error", reason: bbBookReason(bizCode, message), bizCode, selections: cleaned.length, requestId: requestId, _diag: diag }, status);
 }
 __name(bbSportyBookRoute, "bbSportyBookRoute");
 var SB_BOOKING_URL = "https://www.sportybet.com/api/ng/orders/share/";
 async function bbSportyBookingRoute(request, url, env) {
-  if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
-  }
-  if (request.method !== "GET") {
-    return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
-  }
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
+  if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
   const code = String(url.searchParams.get("code") || "").toUpperCase();
-  if (!/^[A-Z0-9]{4,12}$/.test(code)) {
-    return bbSportyJson({ bizCode: 50200, error: "bad_code", hint: "code must be 4-12 alphanumeric chars" }, 400);
-  }
-  const _r = await sbGateFetch(env, "book:" + code, SB_BOOKING_URL + encodeURIComponent(code) + "?_t=" + sbCacheBuster(), SB_UP_TIMEOUT_MS, "book");
-  const res = _r.res;
-  const text = _r.text;
-  if (!res) {
-    return bbSportyJson({ bizCode: 50200, error: "upstream_fetch_failed: " + String(_r.error || "no_response") }, 502);
-  }
+  if (!/^[A-Z0-9]{4,12}$/.test(code)) return bbSportyJson({ bizCode: 50200, error: "bad_code", hint: "code must be 4-12 alphanumeric chars" }, 400);
+  const requestId = sbReqId();
+  const upstream = SB_BOOKING_URL + encodeURIComponent(code);
+  const out = await sbGateFetch(env, "booking:" + code, upstream, SB_UP_TIMEOUT_MS, "book", BB_SPORTY_HEADERS, SB_USER_MAX_WAIT_MS);
+  const diag = sbDiag({ route: "/sporty/booking", upstream: upstream, source: out.source || (out.gate === "unavailable" ? "worker_gate" : "sportybet"), upstreamStatus: out.status, upstreamHttpStatus: out.status, appCode: out.appCode, contentType: out.contentType, durationMs: out.upstreamDurationMs, upstreamRequestStartEpochMs: out.upstreamRequestStartEpochMs, upstreamResponseEndEpochMs: out.upstreamResponseEndEpochMs, upstreamDurationMs: out.upstreamDurationMs, upstreamAttempts: out.upstreamAttempts, previousUpstreamRequestStartEpochMs: out.previousUpstreamRequestStartEpochMs, previousUpstreamResponseEndEpochMs: out.previousUpstreamResponseEndEpochMs, previousUpstreamRoute: out.previousUpstreamRoute, sincePreviousStartMs: out.sincePreviousStartMs, sincePreviousResponseEndMs: out.sincePreviousResponseEndMs, upstreamAttemptDetails: out.upstreamAttemptDetails, gateStatus: out.gateStatus || out.gate, gateWaitMs: out.gateWaitMs, gateError: out.gateError, reportError: out.gateError, retryAfterSec: out.retryAfterSec, requestId: requestId, cacheStatus: "miss" });
+  if (out.gate === "unavailable") { diag.reason = "gate_unavailable"; return bbSportyJson({ ok: false, error: "gate_unavailable", detail: out.error, requestId: requestId, _diag: diag }, 503); }
+  if (out.gate === "cooldown" || out.gate === "busy") { diag.reason = "gate_" + out.gate; return bbSportyJson({ ok: false, error: "rate_limited", reason: out.gate, retryAfter: out.retryAfterSec, requestId: requestId, _diag: diag }, 429, { "Retry-After": String(out.retryAfterSec || 1) }); }
+  if (!out.res) { diag.reason = "upstream_fetch_failed"; return bbSportyJson({ bizCode: 50200, error: "upstream_fetch_failed: " + String(out.error || "no_response"), requestId: requestId, _diag: diag }, 502); }
   let data = null;
-  try {
-    data = JSON.parse(text);
-  } catch (_e) {
+  try { data = JSON.parse(out.text); } catch (_e) {}
+  const isRateLimited = out.status === 429 || (data && Number(data.bizCode) === 19411) || /rate limit exceeded/i.test(out.text || "");
+  if (isRateLimited) {
+    diag.reason = "rate_limited";
+    return bbSportyJson({ ok: false, error: "rate_limited", reason: "upstream_19411", bizCode: data && data.bizCode != null ? Number(data.bizCode) : null, upstreamStatus: out.status, retryAfter: out.retryAfterSec, upstreamBody: String(out.text || "").slice(0, 200), requestId: requestId, _diag: diag }, 429, { "Retry-After": String(out.retryAfterSec || SB_GATE_DEFAULT_COOLDOWN_MS / 1000) });
   }
-  if (!res.ok || !data) {
-    return bbSportyJson({ bizCode: 50200, error: "upstream " + res.status + ": " + String(text || "").slice(0, 300) }, 502);
+  if (!out.res.ok || !data) {
+    diag.reason = !out.res.ok ? "upstream_http_" + out.status : "invalid_json";
+    return bbSportyJson({ bizCode: 50200, error: "upstream " + out.status + ": " + String(out.text || "").slice(0, 300), requestId: requestId, _diag: diag }, 502);
   }
-  return bbSportyJson(data, 200, { "Cache-Control": "public, max-age=60" });
+  return bbSportyJson(Object.assign({}, data, { requestId: requestId, _diag: diag }), 200, { "Cache-Control": "public, max-age=60" });
 }
 __name(bbSportyBookingRoute, "bbSportyBookingRoute");
 
@@ -1097,9 +1166,29 @@ function sbDiag(o) {
   return {
     route: o.route,
     upstream: o.upstream,
+    source: o.source == null ? null : o.source,
     upstreamStatus: o.upstreamStatus == null ? null : o.upstreamStatus,
+    upstreamHttpStatus: o.upstreamHttpStatus == null ? (o.upstreamStatus == null ? null : o.upstreamStatus) : o.upstreamHttpStatus,
+    appCode: o.appCode == null ? (o.upstreamAppCode == null ? null : o.upstreamAppCode) : o.appCode,
     contentType: o.contentType == null ? null : o.contentType,
     durationMs: o.durationMs == null ? null : o.durationMs,
+    upstreamRequestStartEpochMs: o.upstreamRequestStartEpochMs == null ? null : o.upstreamRequestStartEpochMs,
+    upstreamResponseEndEpochMs: o.upstreamResponseEndEpochMs == null ? null : o.upstreamResponseEndEpochMs,
+    upstreamDurationMs: o.upstreamDurationMs == null ? null : o.upstreamDurationMs,
+    upstreamAttempts: o.upstreamAttempts == null ? 0 : o.upstreamAttempts,
+    previousUpstreamRequestStartEpochMs: o.previousUpstreamRequestStartEpochMs == null ? null : o.previousUpstreamRequestStartEpochMs,
+    previousUpstreamResponseEndEpochMs: o.previousUpstreamResponseEndEpochMs == null ? null : o.previousUpstreamResponseEndEpochMs,
+    previousUpstreamRoute: o.previousUpstreamRoute == null ? null : o.previousUpstreamRoute,
+    sincePreviousStartMs: o.sincePreviousStartMs == null ? null : o.sincePreviousStartMs,
+    sincePreviousResponseEndMs: o.sincePreviousResponseEndMs == null ? null : o.sincePreviousResponseEndMs,
+    upstreamAttemptDetails: Array.isArray(o.upstreamAttemptDetails) ? o.upstreamAttemptDetails : [],
+    gateStatus: o.gateStatus == null ? null : o.gateStatus,
+    gateWaitMs: o.gateWaitMs == null ? null : o.gateWaitMs,
+    gateError: o.gateError == null ? null : o.gateError,
+    reportError: o.reportError == null ? null : o.reportError,
+    cacheStatus: o.cacheStatus == null ? (o.cached ? (o.stale ? "stale" : "hit") : null) : o.cacheStatus,
+    serverTiming: o.serverTiming == null ? ((o.gateWaitMs != null || o.upstreamDurationMs != null) ? [o.gateWaitMs != null ? "gate;dur=" + Math.max(0, Number(o.gateWaitMs) || 0) : null, o.upstreamDurationMs != null ? "sportybet;dur=" + Math.max(0, Number(o.upstreamDurationMs) || 0) : null].filter(Boolean).join(", ") : null) : o.serverTiming,
+    retryAfterSec: o.retryAfterSec == null ? null : o.retryAfterSec,
     retries: o.retries || 0,
     requestId: o.requestId,
     reason: o.reason == null ? null : o.reason,
@@ -1110,46 +1199,64 @@ function sbDiag(o) {
     upstreamBody: o.upstreamBody == null ? null : o.upstreamBody
   };
 }
-async function sbFetchWithBackoff(upstream, headers, ms, maxRetries) {
-  const max = maxRetries == null ? 2 : maxRetries;
+async function sbFetchWithBackoff(upstream, headers, ms, maxRetries, init) {
+  const max = maxRetries == null ? 0 : maxRetries;
   let attempt = 0, lastErr = null, timedOut = false;
-  const sleep = function (n) { return new Promise(function (r) { setTimeout(r, n); }); };
+  const attempts = [];
+  const requestInit = init && typeof init === "object" ? init : {};
+  const method = String(requestInit.method || "GET").toUpperCase();
   while (attempt <= max) {
     const ctl = new AbortController();
+    const requestStartEpochMs = Date.now();
     const timer = setTimeout(function () { try { ctl.abort(); } catch (_e) {} }, ms);
     try {
-      const res = await fetch(upstream + (upstream.indexOf("?") >= 0 ? "&" : "?") + "_t=" + sbCacheBuster(), { headers: headers, cf: { cacheTtl: 0 }, signal: ctl.signal });
+      const requestUrl = (method === "GET" || method === "HEAD") ? (upstream + (upstream.indexOf("?") >= 0 ? "&" : "?") + "_t=" + sbCacheBuster()) : upstream;
+      const opts = Object.assign({}, requestInit, { headers: headers, cf: { cacheTtl: 0 }, signal: ctl.signal });
+      const res = await fetch(requestUrl, opts);
       const text = await sbReadText(res, ms);
+      const responseEndEpochMs = Date.now();
       const contentType = res.headers.get("content-type") || "";
+      attempts.push({ attempt: attempt + 1, requestStartEpochMs: requestStartEpochMs, responseEndEpochMs: responseEndEpochMs, durationMs: responseEndEpochMs - requestStartEpochMs, httpStatus: res.status });
+      const result = { res: res, text: text, contentType: contentType, status: res.status, retries: attempt, error: null, timedOut: false,
+        upstreamRequestStartEpochMs: attempts[0].requestStartEpochMs, upstreamResponseEndEpochMs: responseEndEpochMs,
+        upstreamDurationMs: responseEndEpochMs - attempts[0].requestStartEpochMs, upstreamAttempts: attempts.length, upstreamAttemptDetails: attempts };
       let biz = null;
       try { biz = text ? JSON.parse(text).bizCode : null; } catch (_e) {}
       const rateLimited = res.status === 429 || Number(biz) === 19411 || /rate limit exceeded/i.test(text || "");
-      const retryable = !rateLimited && (res.status === 403 || res.status >= 500);
+      // 403 and 429 are not blindly retried. Retries remain disabled in the
+      // diagnostic path until each attempt can receive its own gate lease.
+      const retryable = !rateLimited && res.status >= 500;
       if (retryable && attempt < max) {
-        const ra = sbParseRetryAfter(res.headers.get("retry-after"));
-        const jitter = 400 + Math.floor(Math.random() * 500);
-        const delay = ra == null ? jitter : Math.max(ra, jitter);
         attempt++;
-        await sleep(Math.min(30000, delay));
+        await sbSleep(1000);
         continue;
       }
-      return { res: res, text: text, contentType: contentType, status: res.status, retries: attempt, error: null, timedOut: false };
+      return result;
     } catch (e) {
       lastErr = String(e && e.message || e);
       timedOut = /abort|timeout/i.test(lastErr);
+      const responseEndEpochMs = Date.now();
+      attempts.push({ attempt: attempt + 1, requestStartEpochMs: requestStartEpochMs, responseEndEpochMs: responseEndEpochMs, durationMs: responseEndEpochMs - requestStartEpochMs, httpStatus: 0, error: lastErr });
       if (attempt < max) {
         attempt++;
-        await sleep(400 + Math.floor(Math.random() * 500));
+        await sbSleep(1000);
         continue;
       }
-      return { res: null, text: "", contentType: null, status: 0, retries: attempt, error: lastErr, timedOut: timedOut };
+      return { res: null, text: "", contentType: null, status: 0, retries: attempt, error: lastErr, timedOut: timedOut,
+        upstreamRequestStartEpochMs: attempts[0].requestStartEpochMs, upstreamResponseEndEpochMs: responseEndEpochMs,
+        upstreamDurationMs: responseEndEpochMs - attempts[0].requestStartEpochMs, upstreamAttempts: attempts.length, upstreamAttemptDetails: attempts };
     } finally {
       clearTimeout(timer);
     }
   }
-  return { res: null, text: "", contentType: null, status: 0, retries: attempt, error: lastErr, timedOut: timedOut };
+  return { res: null, text: "", contentType: null, status: 0, retries: attempt, error: lastErr, timedOut: timedOut,
+    upstreamRequestStartEpochMs: attempts.length ? attempts[0].requestStartEpochMs : null,
+    upstreamResponseEndEpochMs: attempts.length ? attempts[attempts.length - 1].responseEndEpochMs : null,
+    upstreamDurationMs: attempts.length ? attempts[attempts.length - 1].responseEndEpochMs - attempts[0].requestStartEpochMs : null,
+    upstreamAttempts: attempts.length, upstreamAttemptDetails: attempts };
 }
-function sbStaleResponse(cached, cachedAge, upstreamTag, requestId, upstreamStatus, retries) {
+
+function sbStaleResponse(cached, cachedAge, upstreamTag, requestId, upstreamStatus, retries, diagExtra) {
   let obj = null;
   try { obj = JSON.parse(cached.text); } catch (_e) {}
   if (obj && typeof obj === "object" && !Array.isArray(obj)) {
@@ -1157,13 +1264,20 @@ function sbStaleResponse(cached, cachedAge, upstreamTag, requestId, upstreamStat
     obj.source = "cache";
     obj.staleAgeMs = cachedAge;
     obj._diag = Object.assign({}, obj._diag || {}, {
-      stale: true, cached: true, ageMs: cachedAge, staleAgeMs: cachedAge,
-      upstreamStatus: upstreamStatus == null ? (obj._diag && obj._diag.upstreamStatus) : upstreamStatus,
-      retries: retries || 0, reason: "stale_if_error"
-    });
-    return bbSportyJson(obj, 200, sbCacheHeaders("stale", cachedAge, { "X-Sporty-Upstream": upstreamTag, "X-Sporty-Store": "stale-hit", "X-Request-Id": requestId }));
+      stale: true, cached: true, cacheStatus: "stale", ageMs: cachedAge, staleAgeMs: cachedAge,
+      source: "cache", upstreamStatus: upstreamStatus == null ? null : upstreamStatus,
+      upstreamHttpStatus: upstreamStatus == null ? null : upstreamStatus,
+      contentType: null, durationMs: null,
+      upstreamRequestStartEpochMs: null, upstreamResponseEndEpochMs: null, upstreamDurationMs: null,
+      upstreamAttempts: 0, upstreamAttemptDetails: [],
+      gateStatus: upstreamTag === "cooldown" ? "cooldown" : "not_requested", gateWaitMs: 0,
+      previousUpstreamRequestStartEpochMs: null, previousUpstreamResponseEndEpochMs: null,
+      previousUpstreamRoute: null, sincePreviousStartMs: null, sincePreviousResponseEndMs: null,
+      retries: retries || 0, reason: upstreamTag === "swr" ? "stale_while_revalidate" : (upstreamTag === "cooldown" ? "gate_cooldown_stale" : "stale_if_error")
+    }, diagExtra || {});
+    return bbSportyJson(obj, 200, sbCacheHeaders("stale", cachedAge, { "X-Sporty-Store": "stale-hit", "X-Request-Id": requestId }));
   }
-  return new Response(sbStaleBody(cached.text), { status: 200, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, BB_SPORTY_CORS, sbCacheHeaders("stale", cachedAge, { "X-Sporty-Upstream": upstreamTag, "X-Sporty-Store": "stale-hit", "X-Request-Id": requestId })) });
+  return new Response(sbStaleBody(cached.text), { status: 200, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, BB_SPORTY_CORS, sbCacheHeaders("stale", cachedAge, { "X-Sporty-Upstream": "cache", "X-Sporty-Upstream-Reason": upstreamTag, "X-Sporty-Store": "stale-hit", "X-Request-Id": requestId })) });
 }
 
 function sbNormName(s) {
@@ -1215,7 +1329,10 @@ async function sbListPage(env, page, hb) {
 async function sbCacheStatusRoute(request, url, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
-  const remaining = await sbCooldownRemaining(env);
+  let st;
+  try { st = await sbGateCall(env, { op: "state" }); }
+  catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: "bb-v4.3-shared-gate-diagnostics" }, 503); }
+  const remaining = Math.max(0, Number(st.cooldownUntil) - Date.now());
   let entries = 0;
   try {
     if (env && env.BRAIN_BUCKET) {
@@ -1223,10 +1340,9 @@ async function sbCacheStatusRoute(request, url, env) {
       entries = ((l && l.objects) || []).length;
     }
   } catch (_e) {}
-  const st = await sbGateCall(env, { op: "state" });
   return bbSportyJson({
     ok: true,
-    version: "bb-v4.2-do-alarm",
+    version: "bb-v4.3-shared-gate-diagnostics",
     cooldownUntil: remaining > 0 ? Date.now() + remaining : 0,
     cooldownRemainingSec: Math.ceil(remaining / 1000),
     entries: entries,
@@ -1237,34 +1353,17 @@ async function sbCacheStatusRoute(request, url, env) {
     eventFreshMs: SB_EVENT_FRESH_MS,
     staleMs: SB_STALE_MS,
     gate: st && st.stats ? st.stats : null,
+    gateState: st ? { cooldownUntil: st.cooldownUntil, cooldownRemainingMs: st.cooldownRemainingMs, cooldownReason: st.cooldownReason, activeKey: st.activeKey, activeAgeMs: st.activeAgeMs, nextAllowedAt: st.nextAllowedAt, nextAllowedInMs: st.nextAllowedInMs, gapMs: st.gapMs, lastUpstreamStartAt: st.lastUpstreamStartAt, lastUpstreamEndAt: st.lastUpstreamEndAt, lastUpstreamRoute: st.lastUpstreamRoute, lastSincePreviousStartMs: st.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: st.lastSincePreviousResponseEndMs, consecutive429: st.consecutive429, okStreak: st.okStreak } : null,
     at: Date.now()
   }, 200, sbCacheHeaders("miss", 0, { "X-Request-Id": sbReqId() }));
 }
 __name(sbCacheStatusRoute, "sbCacheStatusRoute");
-
-/* Gate control: GET /sporty/gate (live state) and GET /sporty/gate?op=reset&key=<SB_GATE_RESET_KEY>
-   to clear a persisted SportyBetGate cooldown without redeploying (the DO persists cooldown in storage,
-   so deploys do NOT clear it). Change SB_GATE_RESET_KEY below to any secret string you like. */
-var SB_GATE_RESET_KEY = "thebetceo-gate-reset-2026";
-async function sbGateRoute(request, url, env) {
-  const op = String(url.searchParams.get("op") || "state");
-  if (op === "reset") {
-    const key = String(url.searchParams.get("key") || "");
-    if (key !== SB_GATE_RESET_KEY) return bbSportyJson({ ok: false, error: "forbidden", hint: "pass ?op=reset&key=<SB_GATE_RESET_KEY>" }, 403);
-    const st = await sbGateCall(env, { op: "reset" });
-    return bbSportyJson({ ok: true, reset: true, gate: st, at: Date.now() }, 200, sbCacheHeaders("miss", 0, { "X-Request-Id": sbReqId() }));
-  }
-  const st = await sbGateCall(env, { op: "state" });
-  return bbSportyJson({ ok: true, gate: st, at: Date.now() }, 200, sbCacheHeaders("miss", 0, { "X-Request-Id": sbReqId() }));
-}
-__name(sbGateRoute, "sbGateRoute");
 
 async function bbSportyRoute(request, url, env, ctx) {
   const p = url.pathname;
   if (p === "/sporty/booking") return bbSportyBookingRoute(request, url, env);
   if (p === "/sporty/book") return bbSportyBookRoute(request, env);
   if (p === "/sporty/cache-status") return sbCacheStatusRoute(request, url, env);
-  if (p === "/sporty/gate") return sbGateRoute(request, url, env);
   if (p !== "/sporty/list" && p !== "/sporty/event") return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
@@ -1302,7 +1401,7 @@ async function bbSportyRoute(request, url, env, ctx) {
     const effFresh = isEvent ? sbEventTtlMs(hit && hit.data && (hit.data.estimateStartTime || hit.data.startTime)) : freshMs;
     if (cachedAge < effFresh) {
       if (hit && typeof hit === "object" && !Array.isArray(hit)) {
-        hit._diag = Object.assign({}, hit._diag || {}, { cached: true, stale: false, ageMs: cachedAge, retries: 0 });
+        hit._diag = Object.assign({}, hit._diag || {}, { source: "cache", cacheStatus: "hit", cached: true, stale: false, ageMs: cachedAge, durationMs: Date.now() - t0, contentType: null, retries: 0, upstreamStatus: null, upstreamHttpStatus: null, appCode: null, upstreamRequestStartEpochMs: null, upstreamResponseEndEpochMs: null, upstreamDurationMs: null, upstreamAttempts: 0, previousUpstreamRequestStartEpochMs: null, previousUpstreamResponseEndEpochMs: null, previousUpstreamRoute: null, sincePreviousStartMs: null, sincePreviousResponseEndMs: null, upstreamAttemptDetails: [], gateStatus: "not_requested", gateWaitMs: 0, gateError: null, reportError: null, serverTiming: null, reason: "cache_hit" });
         return bbSportyJson(hit, 200, sbCacheHeaders("hit", cachedAge, { "X-Sporty-Store": "read-hit", "X-Request-Id": requestId }));
       }
       return new Response(cached.text, { status: 200, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, BB_SPORTY_CORS, sbCacheHeaders("hit", cachedAge, { "X-Sporty-Store": "read-hit", "X-Request-Id": requestId })) });
@@ -1318,11 +1417,6 @@ async function bbSportyRoute(request, url, env, ctx) {
     return sbStaleResponse(cached, cachedAge, "swr", requestId, 200, 0);
   }
 
-  /* No cooldown gate on user routes: /sporty/list and /sporty/event always proceed to the gate lease.
-     A fresh cache copy was already served above; everything else goes to SportyBet immediately (paced
-     by the DO gate's gap). sbCooldownResponse is now unreachable from this route and kept only for
-     non-paced kinds. */
-
   if (sbInflight.size > 500) sbInflight.clear();
   let inflight = sbInflight.get(cacheKey);
   if (!inflight) {
@@ -1331,21 +1425,23 @@ async function bbSportyRoute(request, url, env, ctx) {
     inflight.then(function () { if (sbInflight.get(cacheKey) === inflight) sbInflight.delete(cacheKey); }, function () { if (sbInflight.get(cacheKey) === inflight) sbInflight.delete(cacheKey); });
   }
   const out = await inflight;
-  if (out && (out.gate === "busy" || out.gate === "cooldown")) {
-    /* the gate refused (pacing queue full or cooldown): this is NOT a new upstream 429, so it must not extend the cooldown.
-       Serve any cached copy first (any age); fabricate a 429 only when nothing cached exists. */
-    if (cached && cached.at) return sbStaleResponse(cached, cachedAge, "cooldown", requestId, 429, 0);
-    let _ra = 30;
-    try { _ra = Math.max(1, Number(out.res.headers.get("retry-after")) || 30); } catch (_re) {}
-    return bbSportyJson({ ok: false, error: "rate_limited", reason: out.gate === "busy" ? "busy" : "cooldown_active", retryAfter: _ra, requestId: requestId, _diag: sbDiag({ route: p, reason: "gate_" + out.gate, requestId: requestId }) }, 429, Object.assign(sbCacheHeaders("miss", 0, { "X-Sporty-Upstream": "gate_" + out.gate, "X-Request-Id": requestId }), { "Retry-After": String(_ra) }));
-  }
   const durationMs = Date.now() - t0;
-  const base = { route: p, upstream: upstream, upstreamStatus: out.status, contentType: out.contentType, durationMs: durationMs, retries: out.retries, requestId: requestId };
+  const base = { route: p, upstream: upstream, source: out.source || (out.gate === "unavailable" ? "worker_gate" : (out.gate === "busy" || out.gate === "cooldown" ? "worker_gate" : "sportybet")), upstreamStatus: out.status, upstreamHttpStatus: out.status, appCode: out.appCode, contentType: out.contentType, durationMs: durationMs, upstreamRequestStartEpochMs: out.upstreamRequestStartEpochMs, upstreamResponseEndEpochMs: out.upstreamResponseEndEpochMs, upstreamDurationMs: out.upstreamDurationMs, upstreamAttempts: out.upstreamAttempts, previousUpstreamRequestStartEpochMs: out.previousUpstreamRequestStartEpochMs, previousUpstreamResponseEndEpochMs: out.previousUpstreamResponseEndEpochMs, previousUpstreamRoute: out.previousUpstreamRoute, sincePreviousStartMs: out.sincePreviousStartMs, sincePreviousResponseEndMs: out.sincePreviousResponseEndMs, upstreamAttemptDetails: out.upstreamAttemptDetails, gateStatus: out.gateStatus || out.gate, gateWaitMs: out.gateWaitMs, gateError: out.gateError, reportError: out.gateError, retryAfterSec: out.retryAfterSec, retries: out.retries, requestId: requestId, cacheStatus: "miss" };
 
+  if (out.gate === "unavailable") {
+    const reason = "gate_unavailable";
+    return bbSportyJson({ ok: false, error: reason, detail: out.error, requestId: requestId, _diag: sbDiag(Object.assign({}, base, { upstreamStatus: null, upstreamHttpStatus: null, reason: reason })) }, 503, sbCacheHeaders("miss", 0, { "X-Request-Id": requestId }));
+  }
+  if (out.gate === "busy" || out.gate === "cooldown") {
+    const retry = Math.max(1, Number(out.retryAfterSec) || 1);
+    const gateDiag = sbDiag(Object.assign({}, base, { reason: "gate_" + out.gate, source: "worker_gate", upstreamStatus: null, upstreamHttpStatus: null }));
+    if (out.gate === "cooldown" && cached && cached.at && cachedAge < staleCeil) return sbStaleResponse(cached, cachedAge, "cooldown", requestId, null, 0, gateDiag);
+    return bbSportyJson({ ok: false, error: "rate_limited", reason: out.gate === "busy" ? "busy" : "cooldown_active", retryAfter: retry, requestId: requestId, _diag: gateDiag }, 429, Object.assign(sbCacheHeaders("miss", 0, { "X-Request-Id": requestId }), { "Retry-After": String(retry) }));
+  }
   if (!out.res) {
-    if (cached && cached.at && cachedAge < staleCeil) return sbStaleResponse(cached, cachedAge, out.timedOut ? "timeout" : "error", requestId, 0, out.retries);
+    if (cached && cached.at && cachedAge < staleCeil) return sbStaleResponse(cached, cachedAge, out.timedOut ? "timeout" : "error", requestId, 0, out.retries, base);
     const reason = out.timedOut ? "upstream_timeout" : "upstream_fetch_failed";
-    return bbSportyJson({ ok: false, error: reason, detail: out.error, requestId: requestId, _diag: sbDiag(Object.assign({}, base, { upstreamStatus: 0, reason: reason })) }, out.timedOut ? 504 : 502, sbCacheHeaders("miss", 0, { "X-Sporty-Upstream": "error", "X-Request-Id": requestId }));
+    return bbSportyJson({ ok: false, error: reason, detail: out.error, requestId: requestId, _diag: sbDiag(Object.assign({}, base, { upstreamStatus: 0, upstreamHttpStatus: 0, reason: reason })) }, out.timedOut ? 504 : 502, sbCacheHeaders("miss", 0, { "X-Request-Id": requestId }));
   }
 
   let data = null, parseErr = null;
@@ -1356,25 +1452,25 @@ async function bbSportyRoute(request, url, env, ctx) {
   const snippet = String(out.text || "").slice(0, 200);
 
   if (rateLimited) {
-    const cdSecs = await sbCooldownSet(env, sbRetryAfterSecs(out), p, out.status, biz);
-    if (cached && cached.at && cachedAge < staleCeil) return sbStaleResponse(cached, cachedAge, "19411", requestId, out.status, out.retries);
-    return bbSportyJson({ ok: false, error: "rate_limited", reason: "upstream_19411", upstreamStatus: out.status, retryAfter: cdSecs, requestId: requestId, upstreamBody: snippet, _diag: sbDiag(Object.assign({}, base, { reason: "rate_limited", upstreamBody: snippet })) }, 429, Object.assign(sbCacheHeaders("miss", 0, { "X-Sporty-Upstream": "19411", "X-Request-Id": requestId }), { "Retry-After": String(cdSecs) }));
+    const cdSecs = Math.max(1, Number(out.retryAfterSec) || sbRetryAfterSecs(out));
+    if (cached && cached.at && cachedAge < staleCeil) return sbStaleResponse(cached, cachedAge, "19411", requestId, out.status, out.retries, Object.assign({}, base, { source: "sportybet", reason: "rate_limited", retryAfterSec: cdSecs }));
+    return bbSportyJson({ ok: false, error: "rate_limited", reason: "upstream_19411", bizCode: biz, upstreamStatus: out.status, retryAfter: cdSecs, requestId: requestId, upstreamBody: snippet, _diag: sbDiag(Object.assign({}, base, { source: "sportybet", reason: "rate_limited", retryAfterSec: cdSecs, upstreamBody: snippet })) }, 429, Object.assign(sbCacheHeaders("miss", 0, { "X-Sporty-Upstream": "sportybet", "X-Request-Id": requestId }), { "Retry-After": String(cdSecs) }));
   }
 
   if (!out.res.ok) {
-    if (cached && cached.at && cachedAge < staleCeil) return sbStaleResponse(cached, cachedAge, "error", requestId, out.status, out.retries);
+    if (cached && cached.at && cachedAge < staleCeil) return sbStaleResponse(cached, cachedAge, "error", requestId, out.status, out.retries, base);
     const status = out.status === 403 ? 403 : 502;
-    return bbSportyJson({ ok: false, error: out.status === 403 ? "upstream_blocked_403" : "upstream_http_error", upstreamStatus: out.status, upstreamBody: snippet, requestId: requestId, _diag: sbDiag(Object.assign({}, base, { reason: "upstream_http_" + out.status, upstreamBody: snippet })) }, status, sbCacheHeaders("miss", 0, { "X-Sporty-Upstream": "error", "X-Request-Id": requestId }));
+    return bbSportyJson({ ok: false, error: out.status === 403 ? "upstream_blocked_403" : "upstream_http_error", upstreamStatus: out.status, upstreamBody: snippet, requestId: requestId, _diag: sbDiag(Object.assign({}, base, { reason: "upstream_http_" + out.status, upstreamBody: snippet })) }, status, sbCacheHeaders("miss", 0, { "X-Sporty-Upstream": "sportybet", "X-Sporty-Upstream-Reason": "upstream_http_" + out.status, "X-Request-Id": requestId }));
   }
 
   if (parseErr || data == null) {
-    if (cached && cached.at && cachedAge < staleCeil) return sbStaleResponse(cached, cachedAge, "error", requestId, out.status, out.retries);
-    return bbSportyJson({ ok: false, error: "upstream_not_json", upstreamStatus: out.status, upstreamBody: snippet, requestId: requestId, _diag: sbDiag(Object.assign({}, base, { reason: "invalid_json", upstreamBody: snippet })) }, 502, sbCacheHeaders("miss", 0, { "X-Sporty-Upstream": "error", "X-Request-Id": requestId }));
+    if (cached && cached.at && cachedAge < staleCeil) return sbStaleResponse(cached, cachedAge, "error", requestId, out.status, out.retries, base);
+    return bbSportyJson({ ok: false, error: "upstream_not_json", upstreamStatus: out.status, upstreamBody: snippet, requestId: requestId, _diag: sbDiag(Object.assign({}, base, { reason: "invalid_json", upstreamBody: snippet })) }, 502, sbCacheHeaders("miss", 0, { "X-Sporty-Upstream": "sportybet", "X-Sporty-Upstream-Reason": "invalid_json", "X-Request-Id": requestId }));
   }
 
   if (biz != null && biz !== 10000) {
     const reason = "upstream_biz_" + biz;
-    return bbSportyJson(Object.assign({}, data, { ok: false, requestId: requestId, _diag: sbDiag(Object.assign({}, base, { reason: reason })) }), 200, sbCacheHeaders("miss", 0, { "X-Sporty-Upstream": "biz_" + biz, "X-Request-Id": requestId }));
+    return bbSportyJson(Object.assign({}, data, { ok: false, requestId: requestId, _diag: sbDiag(Object.assign({}, base, { reason: reason })) }), 200, sbCacheHeaders("miss", 0, { "X-Sporty-Upstream": "sportybet", "X-Sporty-Upstream-Reason": "upstream_biz_" + biz, "X-Request-Id": requestId }));
   }
 
   if (!isEvent) {
@@ -1383,7 +1479,7 @@ async function bbSportyRoute(request, url, env, ctx) {
     const totalNum = (d && d.totalNum != null) ? Number(d.totalNum) : (data && data.totalNum != null ? Number(data.totalNum) : null);
     const hasMore = totalNum != null ? (page * pageSize < totalNum) : (events.length >= pageSize);
     const endOfData = events.length === 0 || (totalNum != null && page * pageSize >= totalNum);
-    const body = { bizCode: 10000, ok: true, route: p, page: page, pageSize: pageSize, totalNum: totalNum, eventCount: events.length, hasMore: !!hasMore, endOfData: !!endOfData, partial: false, data: d == null ? null : d, events: events, at: Date.now(), requestId: requestId, _diag: sbDiag(Object.assign({}, base, { reason: endOfData ? "empty_page" : "ok" })) };
+    const body = { bizCode: 10000, ok: true, route: p, page: page, pageSize: pageSize, totalNum: totalNum, eventCount: events.length, hasMore: !!hasMore, endOfData: !!endOfData, partial: false, data: d == null ? null : d, events: events, at: Date.now(), requestId: requestId, _diag: sbDiag(Object.assign({}, base, { reason: endOfData ? "empty_page" : "ok", cacheStatus: "miss" })) };
     await sbCachePut(env, cacheKey, JSON.stringify(body), false);
     return bbSportyJson(body, 200, sbCacheHeaders("miss", 0, { "X-Sporty-Store": "written", "X-Request-Id": requestId }));
   }
@@ -1394,7 +1490,7 @@ async function bbSportyRoute(request, url, env, ctx) {
   if (data.data == null) {
     return bbSportyJson({ ok: false, error: "event_unavailable", reason: "event_closed_or_not_found", bizCode: biz, requestId: requestId, _diag: sbDiag(Object.assign({}, base, { reason: "event_unavailable" })) }, 200, sbCacheHeaders("miss", 0, { "X-Request-Id": requestId }));
   }
-  const evBody = Object.assign({}, data, { ok: true, at: Date.now(), requestId: requestId, _diag: sbDiag(Object.assign({}, base, { reason: isLive ? "ok_live" : "ok" })) });
+  const evBody = Object.assign({}, data, { ok: true, at: Date.now(), requestId: requestId, _diag: sbDiag(Object.assign({}, base, { reason: isLive ? "ok_live" : "ok", cacheStatus: "miss" })) });
   if (isLive) { evBody.live = true; evBody.game = liveView.game; evBody.markets = liveView.game.markets; }
   await sbCachePut(env, cacheKey, JSON.stringify(evBody), isLive);
   return bbSportyJson(evBody, 200, sbCacheHeaders("miss", 0, { "X-Sporty-Store": "written", "X-Request-Id": requestId }));
@@ -2533,8 +2629,8 @@ var worker_v3_default = {
         return _sporty;
     }
     if (url.pathname === "/diag" && request.method === "GET") {
-      const out = { ok: true, at: Date.now(), worker: "bb-v4.2-do-alarm" };
-      try { const _cd = await sbCooldownRemaining(env); out.cooldown = { remainingSec: Math.ceil(_cd / 1e3) }; } catch (e) { out.cooldown = { error: String(e && e.message || e) }; }
+      const out = { ok: true, at: Date.now(), worker: "bb-v4.3-shared-gate-diagnostics" };
+      try { const st = await sbGateCall(env, { op: "state" }); out.cooldown = { remainingSec: Math.ceil(Math.max(0, Number(st.cooldownRemainingMs) || 0) / 1e3), until: st.cooldownUntil || 0, reason: st.cooldownReason || null }; out.gateState = { activeKey: st.activeKey, activeAgeMs: st.activeAgeMs, nextAllowedAt: st.nextAllowedAt, nextAllowedInMs: st.nextAllowedInMs, gapMs: st.gapMs, lastUpstreamStartAt: st.lastUpstreamStartAt, lastUpstreamEndAt: st.lastUpstreamEndAt, lastUpstreamRoute: st.lastUpstreamRoute, lastSincePreviousStartMs: st.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: st.lastSincePreviousResponseEndMs, consecutive429: st.consecutive429, okStreak: st.okStreak }; } catch (e) { out.cooldown = { error: String(e && e.message || e) }; out.gateState = { error: String(e && e.message || e) }; }
       try {
         const l = await env.BRAIN_BUCKET.list({ prefix: SB_CACHE_PREFIX, limit: 1000 });
         out.cache = { entries: ((l && l.objects) || []).length };
