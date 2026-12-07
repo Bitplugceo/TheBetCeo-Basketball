@@ -587,8 +587,11 @@ export class SportyBetGate {
     const kind = String(body.kind || "");
     const isEv = kind === "event";
     const paced = kind === "event" || kind === "list";
+    /* User match fetches (list/event) are NEVER refused for a cooldown: cooldown state is recorded for
+       diagnostics only. Pacing (gap since last upstream hit) is the sole admission control, so a user
+       opening a match always reaches SportyBet immediately (after at most one gap interval). */
     const blockUntil = this.cooldownUntil > now ? this.cooldownUntil : (isEv && this.eventCooldownUntil > now ? this.eventCooldownUntil : 0);
-    if (blockUntil > now) {
+    if (blockUntil > now && !paced) {
       this.stats.cooldownHits++;
       return this.json({ ok: false, status: "cooldown", retryAfter: Math.max(1, Math.ceil((blockUntil - now) / 1000)), cooldownUntil: blockUntil, cooldownReason: this.cooldownReason, waitMs: 0 });
     }
@@ -644,7 +647,7 @@ async function sbGateFetch(env, key, upstream, timeoutMs, kind, headers, maxWait
   const k = String(kind || "");
   const paced = k === "event" || k === "list";
   const gkey = String(key || (String(kind || "sb") + ":" + upstream));
-  const lease = await sbGateCall(env, { op: "lease", key: gkey, kind: k, minGapMs: SB_GATE_MIN_GAP_MS, maxWaitMs: paced ? (Number(maxWaitMs) || SB_USER_MAX_WAIT_MS) : 0 });
+  const lease = await sbGateCall(env, { op: "lease", key: gkey, kind: k, minGapMs: SB_GATE_MIN_GAP_MS, maxWaitMs: paced ? (Number(maxWaitMs) || SB_USER_MAX_WAIT_MS) : 0, ignoreCooldown: paced });
   const synth = function (ra, src, gate) {
     return { res: { ok: false, status: 429, headers: { get: function (n) { return String(n).toLowerCase() === "retry-after" ? String(ra) : null; } } }, text: JSON.stringify({ bizCode: 19411, msg: "rate limit exceeded", source: src }), contentType: "application/json", status: 429, retries: 0, error: null, timedOut: false, gate: gate };
   };
@@ -1315,20 +1318,10 @@ async function bbSportyRoute(request, url, env, ctx) {
     return sbStaleResponse(cached, cachedAge, "swr", requestId, 200, 0);
   }
 
-  const cdRemaining = await sbCooldownRemaining(env);
-  if (cdRemaining > 0) {
-    /* Cooldown policy: a cooldown means "do not contact SportyBet right now", NOT "fail the user".
-       1) Any cached copy (any age) is served instead of a fabricated 429.
-       2) A first-time fetch with no cached copy waits out a short cooldown (<=15s, inside the engine's 20s
-          fetch timeout) and then proceeds through the gate normally.
-       Only a long cooldown with no cached copy still returns the 429, with the true remaining seconds. */
-    if (cached && cached.at) return sbStaleResponse(cached, cachedAge, "cooldown", requestId, 429, 0);
-    if (cdRemaining <= 15000) {
-      await sbSleep(cdRemaining + 250);
-    } else {
-      return sbCooldownResponse(p, cdRemaining, requestId);
-    }
-  }
+  /* No cooldown gate on user routes: /sporty/list and /sporty/event always proceed to the gate lease.
+     A fresh cache copy was already served above; everything else goes to SportyBet immediately (paced
+     by the DO gate's gap). sbCooldownResponse is now unreachable from this route and kept only for
+     non-paced kinds. */
 
   if (sbInflight.size > 500) sbInflight.clear();
   let inflight = sbInflight.get(cacheKey);
