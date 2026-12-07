@@ -537,6 +537,7 @@ export class SportyBetGate {
     this.inflight = new Map(); this.activeKey = null; this.activeSince = 0; this.nextAllowedAt = 0;
     this.lastUpstreamStartAt = 0; this.lastUpstreamEndAt = 0; this.lastUpstreamRoute = null;
     this.lastSincePreviousStartMs = null; this.lastSincePreviousResponseEndMs = null;
+    this.lastUpstreamTrace = null;
     this.gapMs = SB_GATE_GAP_DEFAULT_MS; this.consec = 0; this.okStreak = 0;
     this.serial = Promise.resolve();
     this.stats = { upstream: 0, shared: 0, cooldownHits: 0, rateLimited: 0, errors: 0, lastIncident: null };
@@ -553,6 +554,7 @@ export class SportyBetGate {
       this.lastUpstreamRoute = v.lastUpstreamRoute || null;
       this.lastSincePreviousStartMs = v.lastSincePreviousStartMs == null ? null : Number(v.lastSincePreviousStartMs);
       this.lastSincePreviousResponseEndMs = v.lastSincePreviousResponseEndMs == null ? null : Number(v.lastSincePreviousResponseEndMs);
+      this.lastUpstreamTrace = v.lastUpstreamTrace && typeof v.lastUpstreamTrace === "object" ? v.lastUpstreamTrace : null;
       this.gapMs = Math.min(60000, Math.max(8000, Number(v.gapMs) || SB_GATE_GAP_DEFAULT_MS));
       this.consec = Math.max(0, Number(v.consec) || 0);
       this.okStreak = Math.max(0, Number(v.okStreak) || 0);
@@ -577,6 +579,7 @@ export class SportyBetGate {
       lastUpstreamStartAt: this.lastUpstreamStartAt, lastUpstreamEndAt: this.lastUpstreamEndAt,
       lastUpstreamRoute: this.lastUpstreamRoute, lastSincePreviousStartMs: this.lastSincePreviousStartMs,
       lastSincePreviousResponseEndMs: this.lastSincePreviousResponseEndMs,
+      lastUpstreamTrace: this.lastUpstreamTrace,
       activeKey: this.activeKey, activeSince: this.activeSince, stats: this.stats
     };
     await this.state.storage.put("gate_state", saved);
@@ -627,13 +630,14 @@ export class SportyBetGate {
     const op = String(body.op || "lease");
     const now0 = Date.now();
     if (op === "state") {
-      return this.json({ ok: true, cooldownUntil: this.cooldownUntil, cooldownRemainingMs: Math.max(0, this.cooldownUntil - now0), cooldownReason: this.cooldownReason, activeKey: this.activeKey, activeSince: this.activeSince, activeAgeMs: this.activeSince ? Math.max(0, now0 - this.activeSince) : 0, nextAllowedAt: this.nextAllowedAt, nextAllowedInMs: Math.max(0, this.nextAllowedAt - now0), gapMs: this.gapMs, lastUpstreamStartAt: this.lastUpstreamStartAt || null, lastUpstreamEndAt: this.lastUpstreamEndAt || null, lastUpstreamRoute: this.lastUpstreamRoute, lastSincePreviousStartMs: this.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: this.lastSincePreviousResponseEndMs, consecutive429: this.consec, okStreak: this.okStreak, stats: this.stats });
+      return this.json({ ok: true, cooldownUntil: this.cooldownUntil, cooldownRemainingMs: Math.max(0, this.cooldownUntil - now0), cooldownReason: this.cooldownReason, activeKey: this.activeKey, activeSince: this.activeSince, activeAgeMs: this.activeSince ? Math.max(0, now0 - this.activeSince) : 0, nextAllowedAt: this.nextAllowedAt, nextAllowedInMs: Math.max(0, this.nextAllowedAt - now0), gapMs: this.gapMs, lastUpstreamStartAt: this.lastUpstreamStartAt || null, lastUpstreamEndAt: this.lastUpstreamEndAt || null, lastUpstreamRoute: this.lastUpstreamRoute, lastSincePreviousStartMs: this.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: this.lastSincePreviousResponseEndMs, lastUpstreamTrace: this.lastUpstreamTrace, consecutive429: this.consec, okStreak: this.okStreak, stats: this.stats });
     }
     if (op === "reset") {
       this.cooldownUntil = 0; this.cooldownReason = null; this.eventCooldownUntil = 0;
       this.inflight.clear(); this.activeKey = null; this.activeSince = 0; this.nextAllowedAt = 0;
       this.lastUpstreamStartAt = 0; this.lastUpstreamEndAt = 0; this.lastUpstreamRoute = null;
       this.lastSincePreviousStartMs = null; this.lastSincePreviousResponseEndMs = null;
+      this.lastUpstreamTrace = null;
       this.gapMs = SB_GATE_GAP_DEFAULT_MS; this.consec = 0; this.okStreak = 0;
       this.stats = { upstream: 0, shared: 0, cooldownHits: 0, rateLimited: 0, errors: 0, lastIncident: null };
       await this.state.storage.delete("gate_state");
@@ -653,6 +657,7 @@ export class SportyBetGate {
         this.lastUpstreamStartAt = currentStart;
         this.lastUpstreamEndAt = currentEnd > 0 ? currentEnd : Date.now();
         this.lastUpstreamRoute = body.route || null;
+        if (body.requestTrace && typeof body.requestTrace === "object") this.lastUpstreamTrace = body.requestTrace;
       }
       const owned = !!rk && this.activeKey === rk;
       if (owned) {
@@ -664,7 +669,7 @@ export class SportyBetGate {
         this.nextAllowedAt = Math.max(this.nextAllowedAt, Date.now() + this.gapMs);
       }
       if (body.rateLimited) {
-        const ms = await this.noteRateLimit(Number(body.retryAfterMs) || SB_GATE_DEFAULT_COOLDOWN_MS, { route: body.route, key: rk, httpStatus: body.httpStatus, appCode: body.appCode, kind: body.kind });
+        const ms = await this.noteRateLimit(Number(body.retryAfterMs) || SB_GATE_DEFAULT_COOLDOWN_MS, { route: body.route, key: rk, httpStatus: body.httpStatus, appCode: body.appCode, kind: body.kind, requestId: body.requestId || null, requestTrace: body.requestTrace || null, upstreamBodySnippet: body.upstreamBodySnippet || null });
         return this.json({ ok: true, cooldownUntil: this.cooldownUntil, cooldownRemainingMs: Math.max(0, this.cooldownUntil - Date.now()), retryAfter: Math.max(1, Math.ceil(ms / 1000)), released: owned, nextAllowedAt: this.nextAllowedAt, previousUpstreamRequestStartEpochMs: previousStart || null, previousUpstreamResponseEndEpochMs: previousEnd || null, previousUpstreamRoute: previousRoute, sincePreviousStartMs: this.lastSincePreviousStartMs, sincePreviousResponseEndMs: this.lastSincePreviousResponseEndMs });
       }
       const status = Number(body.httpStatus) || 0;
@@ -738,7 +743,7 @@ async function sbGateCall(env, payload) {
 __name(sbGateCall, "sbGateCall");
 
 
-async function sbGateFetch(env, key, upstream, timeoutMs, kind, headers, maxWaitMs, init) {
+async function sbGateFetch(env, key, upstream, timeoutMs, kind, headers, maxWaitMs, init, requestTrace) {
   const ms = Math.max(1000, Number(timeoutMs) || SB_UP_TIMEOUT_MS);
   const hdrs = headers || BB_SPORTY_HEADERS;
   const k = String(kind || "");
@@ -789,7 +794,7 @@ async function sbGateFetch(env, key, upstream, timeoutMs, kind, headers, maxWait
   const retryAfterMs = cls.rateLimited ? (sbParseRetryAfter(out.res && out.res.headers ? out.res.headers.get("retry-after") : null) || sbRetryAfterSecs(out) * 1000) : 0;
   let report = null, reportError = null;
   try {
-    report = await sbGateCall(env, { op: "report", key: gkey, kind: k, route: upstream, rateLimited: cls.rateLimited, retryAfterMs: retryAfterMs, httpStatus: out.status, appCode: cls.appCode, upstreamRequestStartEpochMs: out.upstreamRequestStartEpochMs, upstreamResponseEndEpochMs: out.upstreamResponseEndEpochMs, upstreamDurationMs: out.upstreamDurationMs });
+    report = await sbGateCall(env, { op: "report", key: gkey, kind: k, route: upstream, rateLimited: cls.rateLimited, retryAfterMs: retryAfterMs, httpStatus: out.status, appCode: cls.appCode, upstreamRequestStartEpochMs: out.upstreamRequestStartEpochMs, upstreamResponseEndEpochMs: out.upstreamResponseEndEpochMs, upstreamDurationMs: out.upstreamDurationMs, requestId: requestTrace && requestTrace.requestId || null, requestTrace: requestTrace || null, upstreamBodySnippet: cls.rateLimited ? String(out.text || "").slice(0, 400) : null });
   } catch (e) {
     reportError = String(e && e.message || e);
   }
@@ -804,7 +809,9 @@ async function sbGateFetch(env, key, upstream, timeoutMs, kind, headers, maxWait
     previousUpstreamRoute: report && report.previousUpstreamRoute,
     sincePreviousStartMs: report && report.sincePreviousStartMs,
     sincePreviousResponseEndMs: report && report.sincePreviousResponseEndMs,
-    upstreamAttempts: Array.isArray(out.upstreamAttemptDetails) ? out.upstreamAttemptDetails.length : 0
+    upstreamAttempts: Array.isArray(out.upstreamAttemptDetails) ? out.upstreamAttemptDetails.length : 0,
+    requestTrace: requestTrace || null,
+    upstreamBodySnippet: cls.rateLimited ? String(out.text || "").slice(0, 400) : null
   });
 }
 __name(sbGateFetch, "sbGateFetch");
@@ -1191,6 +1198,7 @@ function sbDiag(o) {
     retryAfterSec: o.retryAfterSec == null ? null : o.retryAfterSec,
     retries: o.retries || 0,
     requestId: o.requestId,
+    requestTrace: o.requestTrace == null ? null : o.requestTrace,
     reason: o.reason == null ? null : o.reason,
     cached: !!o.cached,
     stale: !!o.stale,
@@ -1331,7 +1339,7 @@ async function sbCacheStatusRoute(request, url, env) {
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
   let st;
   try { st = await sbGateCall(env, { op: "state" }); }
-  catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: "bb-v4.3-shared-gate-diagnostics" }, 503); }
+  catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: "bb-v4.4-request-origin-trace" }, 503); }
   const remaining = Math.max(0, Number(st.cooldownUntil) - Date.now());
   let entries = 0;
   try {
@@ -1342,7 +1350,7 @@ async function sbCacheStatusRoute(request, url, env) {
   } catch (_e) {}
   return bbSportyJson({
     ok: true,
-    version: "bb-v4.3-shared-gate-diagnostics",
+    version: "bb-v4.4-request-origin-trace",
     cooldownUntil: remaining > 0 ? Date.now() + remaining : 0,
     cooldownRemainingSec: Math.ceil(remaining / 1000),
     entries: entries,
@@ -1353,11 +1361,36 @@ async function sbCacheStatusRoute(request, url, env) {
     eventFreshMs: SB_EVENT_FRESH_MS,
     staleMs: SB_STALE_MS,
     gate: st && st.stats ? st.stats : null,
-    gateState: st ? { cooldownUntil: st.cooldownUntil, cooldownRemainingMs: st.cooldownRemainingMs, cooldownReason: st.cooldownReason, activeKey: st.activeKey, activeAgeMs: st.activeAgeMs, nextAllowedAt: st.nextAllowedAt, nextAllowedInMs: st.nextAllowedInMs, gapMs: st.gapMs, lastUpstreamStartAt: st.lastUpstreamStartAt, lastUpstreamEndAt: st.lastUpstreamEndAt, lastUpstreamRoute: st.lastUpstreamRoute, lastSincePreviousStartMs: st.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: st.lastSincePreviousResponseEndMs, consecutive429: st.consecutive429, okStreak: st.okStreak } : null,
+    gateState: st ? { cooldownUntil: st.cooldownUntil, cooldownRemainingMs: st.cooldownRemainingMs, cooldownReason: st.cooldownReason, activeKey: st.activeKey, activeAgeMs: st.activeAgeMs, nextAllowedAt: st.nextAllowedAt, nextAllowedInMs: st.nextAllowedInMs, gapMs: st.gapMs, lastUpstreamStartAt: st.lastUpstreamStartAt, lastUpstreamEndAt: st.lastUpstreamEndAt, lastUpstreamRoute: st.lastUpstreamRoute, lastSincePreviousStartMs: st.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: st.lastSincePreviousResponseEndMs, lastUpstreamTrace: st.lastUpstreamTrace || null, consecutive429: st.consecutive429, okStreak: st.okStreak } : null,
     at: Date.now()
   }, 200, sbCacheHeaders("miss", 0, { "X-Request-Id": sbReqId() }));
 }
 __name(sbCacheStatusRoute, "sbCacheStatusRoute");
+
+function sbRequestTrace(request, url, requestId) {
+  const h = request && request.headers;
+  const get = (name) => { try { return h ? h.get(name) : null; } catch (_e) { return null; } };
+  const referer = get("referer") || "";
+  let refererOrigin = null;
+  try { if (referer) refererOrigin = new URL(referer).origin; } catch (_e) {}
+  const ua = String(get("user-agent") || "");
+  return {
+    requestId: requestId || null,
+    method: request && request.method || null,
+    incomingPath: url && url.pathname || null,
+    fresh: !!(url && url.searchParams && url.searchParams.get("fresh") === "1"),
+    origin: get("origin") || null,
+    refererOrigin: refererOrigin,
+    secFetchMode: get("sec-fetch-mode") || null,
+    secFetchDest: get("sec-fetch-dest") || null,
+    secFetchSite: get("sec-fetch-site") || null,
+    secFetchUser: get("sec-fetch-user") || null,
+    engineCallSite: get("x-engine-call-site") || null,
+    userAgent: ua ? ua.slice(0, 160) : null,
+    cfRay: get("cf-ray") || null
+  };
+}
+__name(sbRequestTrace, "sbRequestTrace");
 
 async function bbSportyRoute(request, url, env, ctx) {
   const p = url.pathname;
@@ -1369,6 +1402,7 @@ async function bbSportyRoute(request, url, env, ctx) {
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
 
   const requestId = sbReqId();
+  const requestTrace = sbRequestTrace(request, url, requestId);
   const t0 = Date.now();
   const isEvent = p === "/sporty/event";
   let upstream, cacheKey, freshMs, page = null, pageSize = 100;
@@ -1420,13 +1454,13 @@ async function bbSportyRoute(request, url, env, ctx) {
   if (sbInflight.size > 500) sbInflight.clear();
   let inflight = sbInflight.get(cacheKey);
   if (!inflight) {
-    inflight = sbWithUpstreamSlot(function () { return sbGateFetch(env, cacheKey, upstream, SB_UP_TIMEOUT_MS, isEvent ? "event" : "list", BB_SPORTY_HEADERS, SB_USER_MAX_WAIT_MS); });
+    inflight = sbWithUpstreamSlot(function () { return sbGateFetch(env, cacheKey, upstream, SB_UP_TIMEOUT_MS, isEvent ? "event" : "list", BB_SPORTY_HEADERS, SB_USER_MAX_WAIT_MS, null, requestTrace); });
     sbInflight.set(cacheKey, inflight);
     inflight.then(function () { if (sbInflight.get(cacheKey) === inflight) sbInflight.delete(cacheKey); }, function () { if (sbInflight.get(cacheKey) === inflight) sbInflight.delete(cacheKey); });
   }
   const out = await inflight;
   const durationMs = Date.now() - t0;
-  const base = { route: p, upstream: upstream, source: out.source || (out.gate === "unavailable" ? "worker_gate" : (out.gate === "busy" || out.gate === "cooldown" ? "worker_gate" : "sportybet")), upstreamStatus: out.status, upstreamHttpStatus: out.status, appCode: out.appCode, contentType: out.contentType, durationMs: durationMs, upstreamRequestStartEpochMs: out.upstreamRequestStartEpochMs, upstreamResponseEndEpochMs: out.upstreamResponseEndEpochMs, upstreamDurationMs: out.upstreamDurationMs, upstreamAttempts: out.upstreamAttempts, previousUpstreamRequestStartEpochMs: out.previousUpstreamRequestStartEpochMs, previousUpstreamResponseEndEpochMs: out.previousUpstreamResponseEndEpochMs, previousUpstreamRoute: out.previousUpstreamRoute, sincePreviousStartMs: out.sincePreviousStartMs, sincePreviousResponseEndMs: out.sincePreviousResponseEndMs, upstreamAttemptDetails: out.upstreamAttemptDetails, gateStatus: out.gateStatus || out.gate, gateWaitMs: out.gateWaitMs, gateError: out.gateError, reportError: out.gateError, retryAfterSec: out.retryAfterSec, retries: out.retries, requestId: requestId, cacheStatus: "miss" };
+  const base = { route: p, upstream: upstream, source: out.source || (out.gate === "unavailable" ? "worker_gate" : (out.gate === "busy" || out.gate === "cooldown" ? "worker_gate" : "sportybet")), upstreamStatus: out.status, upstreamHttpStatus: out.status, appCode: out.appCode, contentType: out.contentType, durationMs: durationMs, upstreamRequestStartEpochMs: out.upstreamRequestStartEpochMs, upstreamResponseEndEpochMs: out.upstreamResponseEndEpochMs, upstreamDurationMs: out.upstreamDurationMs, upstreamAttempts: out.upstreamAttempts, previousUpstreamRequestStartEpochMs: out.previousUpstreamRequestStartEpochMs, previousUpstreamResponseEndEpochMs: out.previousUpstreamResponseEndEpochMs, previousUpstreamRoute: out.previousUpstreamRoute, sincePreviousStartMs: out.sincePreviousStartMs, sincePreviousResponseEndMs: out.sincePreviousResponseEndMs, upstreamAttemptDetails: out.upstreamAttemptDetails, requestTrace: out.requestTrace || requestTrace, upstreamBodySnippet: out.upstreamBodySnippet || null, gateStatus: out.gateStatus || out.gate, gateWaitMs: out.gateWaitMs, gateError: out.gateError, reportError: out.gateError, retryAfterSec: out.retryAfterSec, retries: out.retries, requestId: requestId, cacheStatus: "miss" };
 
   if (out.gate === "unavailable") {
     const reason = "gate_unavailable";
@@ -2629,8 +2663,8 @@ var worker_v3_default = {
         return _sporty;
     }
     if (url.pathname === "/diag" && request.method === "GET") {
-      const out = { ok: true, at: Date.now(), worker: "bb-v4.3-shared-gate-diagnostics" };
-      try { const st = await sbGateCall(env, { op: "state" }); out.cooldown = { remainingSec: Math.ceil(Math.max(0, Number(st.cooldownRemainingMs) || 0) / 1e3), until: st.cooldownUntil || 0, reason: st.cooldownReason || null }; out.gateState = { activeKey: st.activeKey, activeAgeMs: st.activeAgeMs, nextAllowedAt: st.nextAllowedAt, nextAllowedInMs: st.nextAllowedInMs, gapMs: st.gapMs, lastUpstreamStartAt: st.lastUpstreamStartAt, lastUpstreamEndAt: st.lastUpstreamEndAt, lastUpstreamRoute: st.lastUpstreamRoute, lastSincePreviousStartMs: st.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: st.lastSincePreviousResponseEndMs, consecutive429: st.consecutive429, okStreak: st.okStreak }; } catch (e) { out.cooldown = { error: String(e && e.message || e) }; out.gateState = { error: String(e && e.message || e) }; }
+      const out = { ok: true, at: Date.now(), worker: "bb-v4.4-request-origin-trace" };
+      try { const st = await sbGateCall(env, { op: "state" }); out.cooldown = { remainingSec: Math.ceil(Math.max(0, Number(st.cooldownRemainingMs) || 0) / 1e3), until: st.cooldownUntil || 0, reason: st.cooldownReason || null }; out.gateState = { activeKey: st.activeKey, activeAgeMs: st.activeAgeMs, nextAllowedAt: st.nextAllowedAt, nextAllowedInMs: st.nextAllowedInMs, gapMs: st.gapMs, lastUpstreamStartAt: st.lastUpstreamStartAt, lastUpstreamEndAt: st.lastUpstreamEndAt, lastUpstreamRoute: st.lastUpstreamRoute, lastSincePreviousStartMs: st.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: st.lastSincePreviousResponseEndMs, lastUpstreamTrace: st.lastUpstreamTrace || null, consecutive429: st.consecutive429, okStreak: st.okStreak }; } catch (e) { out.cooldown = { error: String(e && e.message || e) }; out.gateState = { error: String(e && e.message || e) }; }
       try {
         const l = await env.BRAIN_BUCKET.list({ prefix: SB_CACHE_PREFIX, limit: 1000 });
         out.cache = { entries: ((l && l.objects) || []).length };
