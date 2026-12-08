@@ -68994,7 +68994,7 @@ logDebug("after-blank loader failed", e);
 /* AUTO MARKET LINES: when a match is opened (manually or by Auto Parley), its SportyBet market lines are fetched in
    parallel with the stat inputs and land in the same line inputs that are typed by hand. Only EMPTY, enabled inputs
    are filled, so anything typed manually (before or after) is never overwritten. Never rejects, never throws. */
-const BB_AUTO_LINES_TIMEOUT_MS = 45000;
+const BB_AUTO_LINES_TIMEOUT_MS = 130000; // must comfortably exceed the 60s event slot gap + fetch + headroom, or queued line jobs die before their slot opens
 function bbAutoLinesStatus(msg, kind) {
 try {
 const el = document.getElementById("sportyStatus");
@@ -82491,7 +82491,7 @@ if (!fp) {
 setErr(g, "Fetch did not start");
 return;
 }
-var fr = await withTimeout(fp, 1e5);
+var fr = await withTimeout(fp, 15e4);
 if (fr === "__timeout__") {
 setErr(g, "Fetch timed out");
 return;
@@ -82511,7 +82511,6 @@ if (!sameSelection(g)) {
 setErr(g, "Interrupted: the main screen was changed during the run. Tap Predict to retry.");
 return;
 }
-var linesOk = true, lineWhy = "";
 try {
 if (typeof bbEnsureH2HLoaded === "function") await withTimeout(bbEnsureH2HLoaded(), 6e4);
 } catch (_eH2h) {}
@@ -82589,10 +82588,13 @@ g.status = "play";
 g.best = res.best;
 g.alts = res.alts && res.alts.length ? res.alts : [ res.best ];
 } else {
-g.status = g.projections && g.projections.length ? "projection" : "noplay";
+var _allLineBlocked = g.projections.length > 0 && g.projections.every(function(pr) {
+return String(pr.pick || "").toUpperCase() === "NO PLAY" && /line/i.test(String(pr.reason || ""));
+});
+g.status = _allLineBlocked ? "noline" : (g.projections && g.projections.length ? "projection" : "noplay");
 g.best = null;
 g.alts = [];
-g.err = "No actionable pick cleared the engine's own eligibility rules";
+g.err = _allLineBlocked ? "Bookmaker lines were not loaded for this game (timeout or missing market lines)" : "No actionable pick cleared the engine's own eligibility rules";
 }
 }
 function pendingFor(dk) {
@@ -91871,6 +91873,15 @@ return /team_a$/.test(mk) === (role === "home") ? sH : sA;
 return null;
 }
 }
+function bbALMarkSettleBlock(m, reason) {
+if (!m || m.result || m.settlementNote) return false;
+const r = String(reason || "");
+if (!r || String(m.settleBlockReason || "") === r) return false;
+m.settleBlockReason = r;
+m.settleBlockCount = (Number(m.settleBlockCount) || 0) + 1;
+m.settleBlockAt = typeof bbALNowIso === "function" ? bbALNowIso() : new Date().toISOString();
+return true;
+}
 function bbALSettleFromCompetition(eventId, competition, gameFinal) {
 try {
 const final = !!(gameFinal || typeof bbIsCompetitionFinalStatus === "function" && bbIsCompetitionFinalStatus(competition));
@@ -91894,17 +91905,39 @@ const expectedCompetitionId = String(bbALBatchCompetitionId(b) || "");
 if (!expectedCompetitionId || !sourceCompetitionId || expectedCompetitionId !== sourceCompetitionId) return false;
 return b.markets.some(m => final ? !m.forecastErrorFinalVerified : !m.result);
 });
+try {
+g_bbAL.batches.forEach(b => {
+if (!b || String(b.eventId || "") !== eid || !Array.isArray(b.markets) || matching.indexOf(b) >= 0) return;
+const _bComp = String(bbALBatchCompetitionId(b) || "");
+const _sbReason = !_bComp || !sourceCompetitionId ? "competition_id_unverifiable" : "competition_id_mismatch";
+let _sc = false;
+b.markets.forEach(m => {
+if (m && !m.result && !m.settlementNote && bbALMarkSettleBlock(m, _sbReason)) _sc = true;
+});
+if (_sc) bbALSaveBatch(b);
+});
+} catch (_sbE) {}
 if (!matching.length) return false;
 const changed = [];
 matching.forEach(batch => {
 const scores = bbALCompetitionScores(batch, competition);
-if (!scores) return;
+if (!scores) {
+let _ns = false;
+batch.markets.forEach(m => {
+if (m && !m.result && !m.settlementNote && bbALMarkSettleBlock(m, "no_scores_in_feed")) _ns = true;
+});
+if (_ns) bbALSaveBatch(batch);
+return;
+}
 let batchChanged = false;
 batch.markets.forEach(m => {
 if (m.forecastErrorFinalVerified) return;
 if (!final && m.result) return;
 const _frozenMarket = bbALFrozenSnapshotMarket(batch, m);
-if (!_frozenMarket) return;
+if (!_frozenMarket) {
+if (bbALMarkSettleBlock(m, "snapshot_or_integrity_gate")) batchChanged = true;
+return;
+}
 if (m.line != null && _frozenMarket.line != null && Math.abs(Number(m.line) - Number(_frozenMarket.line)) > 1e-9) return;
 if (m.line == null && _frozenMarket.line != null) m.line = Number(_frozenMarket.line);
 let actual = final ? bbALActualForMarket(m, scores, competition) : bbALEarlyActual(m, batch, competition, false);
@@ -100774,6 +100807,16 @@ armed = Number(localStorage.getItem("BB_SETTLE_SERVER_ENABLE_AT_V1") || 0) > 0;
 } catch (_eL) {}
 let body = row("Events still waiting (past settle grace)", waitingEvents) + row("Market records waiting on a final result", waitingRecords) + row("Flagged unsettleable (kept, never faked)", noteRecords) + row("In settle grace window (kickoff under 4.5h ago)", inGraceEvents) + row("Oldest waiting kickoff", oldest ? esc(new Date(oldest).toLocaleString()) : "\u2013") + row("24/7 Worker settler", armed ? "armed on this device \u00b7 retries oldest-first \u00b7 works with the app closed" : "NOT ARMED \u2014 reload the app once to arm it");
 const lgRows = Array.from(leagues.entries()).sort((x, y) => y[1].records - x[1].records).slice(0, 12).map(pair => row(esc(pair[0]), pair[1].events + " game(s) \u00b7 " + pair[1].records + " record(s) \u00b7 oldest " + esc(new Date(pair[1].oldest).toLocaleString())));
+const blockReasons = {};
+(Array.isArray(batches) ? batches : []).forEach(b => {
+if (!b || !Array.isArray(b.markets)) return;
+b.markets.forEach(m => {
+const r = m && m.settleBlockReason;
+if (r) blockReasons[r] = (blockReasons[r] || 0) + 1;
+});
+});
+const blockRows = Object.entries(blockReasons).sort((x, y) => y[1] - x[1]).slice(0, 6).map(pair => row("gate: " + esc(pair[0]), pair[1])).join("");
+if (blockRows) body += '<div class="muted" style="margin-top:6px">Settlement gate blocks (diagnostic \u2014 nothing is closed or faked by these):</div>' + blockRows;
 if (lgRows.length) body += '<div class="muted" style="margin-top:6px">Waiting by league (top 12):</div>' + lgRows.join("");
 body += '<div class="muted" style="margin-top:6px">Pending records settle from ESPN/SportRadar final results via the browser settler (every 20 min) and the 24/7 Worker (3 events/20s). Records with no bookmaker line are deleted permanently by the no-line purge. Nothing is invented for games the feeds never cover.</div>';
 return sec("settleCoverage", "Settlement coverage (waiting games)", body, "Nothing is waiting for settlement.");
