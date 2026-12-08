@@ -507,6 +507,8 @@ __name(bbLiveRoute, "bbLiveRoute");
 var SB_GATE_NAME = "sportybet-provider";
 var SB_GATE_DEFAULT_COOLDOWN_MS = 60000;
 var SB_GATE_MAX_COOLDOWN_MS = 900000;
+var SB_GATE_LIST_DEEP_CONSEC = 5;
+var SB_GATE_LIST_MAX_COOLDOWN_MS = 14400000; // repeated list-kind 19411s: back off hours — every 15-min refresh risks extending SportyBet's IP penalty
 var SB_EVENT_PENALTY_CONSEC = 3;
 var SB_EVENT_PENALTY_MS = 21600000; // deep freeze: repeated upstream event 19411s mean SportyBet's own penalty is active; back off for hours, not minutes
 var SB_GATE_GAP_DEFAULT_MS = 9000; // configured pacing floor; NOT a proven SportyBet-safe interval.
@@ -729,8 +731,10 @@ export class SportyBetGate {
     this.stats.rateLimited++;
     this.stats.errors++;
     const requested = Math.max(1000, Math.round(Number(ms) || SB_GATE_DEFAULT_COOLDOWN_MS));
-    const escalated = Math.min(SB_GATE_MAX_COOLDOWN_MS, SB_GATE_DEFAULT_COOLDOWN_MS * Math.pow(2, this.consec - 1));
-    const cooldownMs = Math.min(SB_GATE_MAX_COOLDOWN_MS, Math.max(requested, escalated));
+    const isList = String((meta && meta.kind) || "") === "list";
+    const cap = isList && this.consec >= SB_GATE_LIST_DEEP_CONSEC ? SB_GATE_LIST_MAX_COOLDOWN_MS : SB_GATE_MAX_COOLDOWN_MS;
+    const escalated = Math.min(cap, SB_GATE_DEFAULT_COOLDOWN_MS * Math.pow(2, this.consec - 1));
+    const cooldownMs = Math.min(cap, Math.max(requested, escalated));
     this.cooldownUntil = Math.max(this.cooldownUntil, now + cooldownMs);
     this.cooldownReason = "upstream_rate_limited";
     if (String((meta && meta.kind) || "") === "event" && this.consec >= SB_EVENT_PENALTY_CONSEC) {

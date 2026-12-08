@@ -100707,6 +100707,77 @@ body += ch.length ? ch.map(c => row('<span class="muted">' + esc(when(c.at)) + "
 body += '<div class="muted" style="margin-top:6px">Rejected by the learner so far: ' + (ta.filter(t => t.status === "HOLDOUT_FAILED").map(t => esc(t.bucket)).join(", ") || "none") + " (threshold) · " + (S.core.last ? [ "ft", "h1" ].filter(m => S.core.last[m] && S.core.last[m].status === "KEEP").map(m => m.toUpperCase()).join(", ") || "none" : "none") + " (blend kept)</div>";
 return '<details class="sec" data-section="learningHub" open><summary class="sec-summary"><span class="sec-title">Learning Hub · progress &amp; everything it has learned</span><span class="sec-chevron" aria-hidden="true">▾</span></summary><div class="sec-body">' + body + "</div></details>";
 }
+function bbOmegaSettleCoverageSection(row, sec, esc) {
+const st = window.bbALGetState ? window.bbALGetState() : null;
+const batches = st && Array.isArray(st.batches) ? st.batches : [];
+const grace = typeof SETTLE_GRACE_MS === "number" ? SETTLE_GRACE_MS : 16200000;
+const now = Date.now();
+const byEv = new Map;
+let pendingRecords = 0, noteRecords = 0;
+(Array.isArray(batches) ? batches : []).forEach(b => {
+if (!b || !Array.isArray(b.markets)) return;
+b.markets.forEach(m => {
+if (!m || m.result) return;
+if (m.settlementNote) {
+noteRecords++;
+return;
+}
+pendingRecords++;
+const evKey = String(b.eventId || b.eventKey || b.id || "");
+const mk = String(m.marketKey || "");
+const ln = m.line != null && Number.isFinite(Number(m.line)) ? Number(m.line) : null;
+let ev = byEv.get(evKey);
+if (!ev) {
+ev = {
+league: String(b.league || "?"),
+a: String(b.teamAName || "?"),
+b: String(b.teamBName || "?"),
+t: Number(b.eventDateMs) || 0,
+seen: new Set,
+records: 0,
+noLine: 0
+};
+byEv.set(evKey, ev);
+}
+const dedupe = mk + "|" + ln;
+if (ev.seen.has(dedupe)) return;
+ev.seen.add(dedupe);
+ev.records++;
+if (ln == null) ev.noLine++;
+});
+});
+if (!pendingRecords && !noteRecords) return sec("settleCoverage", "Settlement coverage (waiting games)", "", "Nothing is waiting for settlement.");
+let waitingEvents = 0, inGraceEvents = 0, waitingRecords = 0, oldest = 0;
+const leagues = new Map;
+byEv.forEach(ev => {
+const past = ev.t > 0 && now - ev.t >= grace;
+if (!past) {
+inGraceEvents++;
+return;
+}
+waitingEvents++;
+waitingRecords += ev.records;
+if (!oldest || ev.t < oldest) oldest = ev.t;
+let L = leagues.get(ev.league);
+if (!L) leagues.set(ev.league, L = {
+events: 0,
+records: 0,
+oldest: 0
+});
+L.events++;
+L.records += ev.records;
+if (!L.oldest || ev.t < L.oldest) L.oldest = ev.t;
+});
+let armed = false;
+try {
+armed = Number(localStorage.getItem("BB_SETTLE_SERVER_ENABLE_AT_V1") || 0) > 0;
+} catch (_eL) {}
+let body = row("Events still waiting (past settle grace)", waitingEvents) + row("Market records waiting on a final result", waitingRecords) + row("Flagged unsettleable (kept, never faked)", noteRecords) + row("In settle grace window (kickoff under 4.5h ago)", inGraceEvents) + row("Oldest waiting kickoff", oldest ? esc(new Date(oldest).toLocaleString()) : "\u2013") + row("24/7 Worker settler", armed ? "armed on this device \u00b7 retries oldest-first \u00b7 works with the app closed" : "NOT ARMED \u2014 reload the app once to arm it");
+const lgRows = Array.from(leagues.entries()).sort((x, y) => y[1].records - x[1].records).slice(0, 12).map(pair => row(esc(pair[0]), pair[1].events + " game(s) \u00b7 " + pair[1].records + " record(s) \u00b7 oldest " + esc(new Date(pair[1].oldest).toLocaleString())));
+if (lgRows.length) body += '<div class="muted" style="margin-top:6px">Waiting by league (top 12):</div>' + lgRows.join("");
+body += '<div class="muted" style="margin-top:6px">Pending records settle from ESPN/SportRadar final results via the browser settler (every 20 min) and the 24/7 Worker (3 events/20s). Records with no bookmaker line are deleted permanently by the no-line purge. Nothing is invented for games the feeds never cover.</div>';
+return sec("settleCoverage", "Settlement coverage (waiting games)", body, "Nothing is waiting for settlement.");
+}
 function render() {
 const j = S.job || {}, rec = window.__bbOmegaHistoricalRecoveryState || {}, pct = j.running ? j.total ? Math.min(99, Math.round(100 * (j.i || 0) / j.total)) : 0 : j.error ? 0 : j.completedAt || S.lab.lastRunAt ? 100 : 0, rPct = String(rec.status || "").toUpperCase() === "COMPLETE" ? 100 : rec.sourceRecords ? Math.min(99, Math.floor(100 * (Number(rec.processed) || 0) / rec.sourceRecords)) : 0, lab = S.lab.last, cfg = S.cfg, er = S.eras[S.eras.length - 1];
 const row = (a, b) => '<div class="row"><span>' + a + "</span><span>" + b + "</span></div>";
@@ -100724,6 +100795,9 @@ h += learningHubHtml(row, sec, esc, pc);
 h += '<div class="muted">Learning Hub unavailable: ' + esc(_hubErr && _hubErr.message || _hubErr) + "</div>";
 }
 h += '<details class="sec" data-section="historicalRecovery" open><summary class="sec-summary"><span class="sec-title">Historical recovery &amp; backfill</span><span class="sec-chevron" aria-hidden="true">▾</span></summary><div class="sec-body">' + row("Recovery status", esc(rec.status || lab && lab.factDiagnostics && lab.factDiagnostics.recoveryStatus || "NOT STARTED")) + row("Ledger runs discovered", Number(rec.sourceRecords || lab && lab.factDiagnostics && lab.factDiagnostics.ledgerBatches || 0)) + row("Current records processed", Number(rec.processed || lab && lab.factDiagnostics && lab.factDiagnostics.recoveryProcessed || 0)) + row("Pending records", Number(rec.pending || lab && lab.factDiagnostics && lab.factDiagnostics.recoveryPending || 0)) + '<div class="bar"><i style="width:' + rPct + '%"></i></div>' + '<div class="muted">Recovery progress: ' + rPct + "% · Verified events: " + Number(rec.verifiedEvents || lab && lab.factDiagnostics && lab.factDiagnostics.ledgerEvents || 0) + " · Recovered team games: " + Number(rec.recoveredGames || lab && lab.factDiagnostics && lab.factDiagnostics.ledgerGamesAdded || 0) + " · Margin-blocked records: " + Number(rec.marginBlockedRecords || lab && lab.factDiagnostics && lab.factDiagnostics.marginBlockedRecords || 0) + " · Excluded: " + Number(rec.excluded || lab && lab.factDiagnostics && lab.factDiagnostics.excluded || 0) + "</div>" + (rec.exclusionReasons && Object.keys(rec.exclusionReasons).length ? '<div class="muted" style="margin-top:5px">Exclusions: ' + esc(Object.entries(rec.exclusionReasons).map(([k, v]) => k + " " + v).join(" · ")) + "</div>" : "") + (rec.lastError ? '<div class="muted" style="color:var(--red)">Recovery error: ' + esc(rec.lastError) + "</div>" : "") + '<div class="muted">Memory now holds ' + Number(lab && lab.factGames || 0) + " distinct games across " + Number(lab && lab.factTeams || 0) + " teams. Recovery excludes unverified event IDs, post-kickoff captures and conflicting score identities.</div></div></details>";
+try {
+h += bbOmegaSettleCoverageSection(row, sec, esc);
+} catch (_covE) {}
 const decisionCounts = {};
 try {
 allRowsRaw().forEach(({m: m}) => {
