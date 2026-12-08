@@ -45045,7 +45045,7 @@ const gameTs = safeParseDate(pick.eventDate) || safeParseDate(pick.createdAt) ||
 if (!gameTs) return false;
 if ((now - gameTs) / (1e3 * 60 * 60 * 24) > 7) return false;
 if (status === "pending") {
-return (now - gameTs) / (1e3 * 60 * 60) < 48;
+return (now - gameTs) / (1e3 * 60 * 60) < 10;
 }
 const settledTs = safeParseDate(pick.settledAt) || safeParseDate(pick.manualSettledAt) || gameTs;
 return now - settledTs < TRACKER_SETTLED_VISIBLE_MS;
@@ -45237,7 +45237,10 @@ if (!k || !_phPendKeys.has(k)) return;
 const cur = _phLive.get(k);
 if (!cur || !_phPending(cur) && _phPending(p)) _phLive.set(k, p);
 });
-const _phPendingRows = [ ..._phLive.values() ];
+const _phPendingRows = [ ..._phLive.values() ].filter(p => {
+const _phTs = safeParseDate(p && p.eventDate) || safeParseDate(p && p.createdAt) || 0;
+return !(_phTs > 0 && Date.now() - _phTs >= TRACKER_SETTLED_VISIBLE_MS);
+});
 const visiblePicks = [ ..._phPendingRows, ...Array.from(uniquePicksMap.values()).filter(p => !_phPending(p)).filter(isTrackedPickVisibleOnPage).filter(p => getAllowedMarketsForLeague(p && p.league).has(p && p.marketKey)) ];
 window.__trackerRenderLimit = Math.max(window.__trackerRenderLimit || 50, _phPendingRows.length + 10);
 const displayPicks = bbSortTrackedPicksByStatusAndStartTime(visiblePicks).slice(0, window.__trackerRenderLimit);
@@ -99762,6 +99765,7 @@ games: games
 }
 window.bbWaitingGamesRecapture = async function() {
 try {
+bbWaitingGamesEnabled = true;
 const snap = bbWaitingGamesCapture();
 if (!snap) {
 bbWaitingGamesCache = { v: 1, at: nowMs(), games: [], cleared: true };
@@ -99779,6 +99783,7 @@ return "capture failed: " + String(e && e.message || e);
 };
 window.bbWaitingGamesClear = async function() {
 try {
+bbWaitingGamesEnabled = false;
 bbWaitingGamesCache = { v: 1, at: nowMs(), games: [], cleared: true };
 await bbWaitingGamesSave(bbWaitingGamesCache);
 bbRenderWaitingGames(true);
@@ -99812,9 +99817,18 @@ lq: "Lowest Quarter O/U"
 const k = String(mk || "").toLowerCase().trim();
 return labels[k] || String(mk || "—").toUpperCase();
 }
+let bbWaitingGamesEnabled = false;
 async function bbRenderWaitingGames(force) {
 const body = document.getElementById("waitingGamesBody");
 if (!body) return;
+if (!bbWaitingGamesEnabled) {
+if (bbWaitingGamesRowsKey !== "off") {
+bbWaitingGamesRowsKey = "off";
+bbWaitingGamesRowsHtml = "";
+body.innerHTML = "";
+}
+return;
+}
 if (!bbWaitingGamesCache) bbWaitingGamesCache = await bbWaitingGamesLoad();
 if (!bbWaitingGamesCache) {
 try {
