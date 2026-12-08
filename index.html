@@ -14681,6 +14681,7 @@ title="Rolling engine performance"
 <tbody id="trackedPicksBody"></tbody>
 </table>
 </div>
+<div id="waitingGamesPanel" style="display:none;padding:8px 10px 14px 10px;"></div>
 </div>
 <div id="trackerDeleteConfirm" class="tracker-delete-confirm" aria-hidden="true">
 <div
@@ -45208,6 +45209,7 @@ const emptyEl = document.getElementById("trackerEmpty");
 const wrapEl = document.getElementById("trackedPicksWrap");
 const bodyEl = document.getElementById("trackedPicksBody");
 if (!summaryEl || !emptyEl || !wrapEl || !bodyEl) return;
+try { if (typeof bbRenderWaitingGames === "function") bbRenderWaitingGames(); } catch (_wgE) {}
 const active = (Array.isArray(AppState.tracker.state.activePicks) ? AppState.tracker.state.activePicks : []).filter(p => isRetainedMarketKey(p?.marketKey));
 const archived = (Array.isArray(AppState.tracker.state.archivedPicks) ? AppState.tracker.state.archivedPicks : []).filter(p => isRetainedMarketKey(p?.marketKey));
 const _recentArchivedSettled = archived.filter(p => {
@@ -99484,6 +99486,229 @@ error: String(e && e.message || e)
 };
 }
 };
+const BB_WAITING_GAMES_DURABLE_KEY = "BB_WAITING_GAMES_SNAPSHOT_V1";
+const BB_WAITING_GAMES_KV_KEY = "bbWaitingGamesSnapshotV1";
+let bbWaitingGamesCache = null;
+async function bbWaitingGamesSave(snap) {
+let ok = false;
+try {
+if (window.bbDurable && typeof window.bbDurable.setBig === "function") {
+ok = window.bbDurable.setBig(BB_WAITING_GAMES_DURABLE_KEY, JSON.stringify(snap)) === true;
+if (ok && typeof window.bbDurable.flush === "function") { try { ok = await window.bbDurable.flush() === true; } catch (_eFlush) {} }
+}
+} catch (_eBig) {}
+if (!ok) ok = await kvSet(BB_WAITING_GAMES_KV_KEY, snap);
+return ok;
+}
+async function bbWaitingGamesLoad() {
+try {
+if (window.bbDurable && typeof window.bbDurable.getBig === "function") {
+const raw = window.bbDurable.getBig(BB_WAITING_GAMES_DURABLE_KEY);
+if (raw) { const o = JSON.parse(raw); if (o && typeof o === "object" && Number(o.v) === 1 && Array.isArray(o.games)) return o; }
+}
+} catch (_eBig) {}
+try {
+const o = await kvGet(BB_WAITING_GAMES_KV_KEY);
+if (o && typeof o === "object" && Number(o.v) === 1 && Array.isArray(o.games)) return o;
+} catch (_eKv) {}
+return null;
+}
+function bbWaitingGamesCapture() {
+try { if (typeof alReady === "function" && !alReady()) return null; } catch (_eR) {}
+const st = AL();
+const batches = st && Array.isArray(st.batches) ? st.batches : [];
+if (batches.length < 3) return null;
+const lim = nowMs() - SETTLE_GRACE_MS;
+const byEv = new Map;
+batches.forEach(b => {
+if (!b || !b.eventId || !fin(b.eventDateMs) || b.eventDateMs >= lim || !Array.isArray(b.markets)) return;
+if (!b.markets.some(m => m && !m.result)) return;
+const k = norm(b.league) + ":" + String(b.eventId);
+let ev = byEv.get(k);
+if (!ev) {
+ev = {
+i: String(b.eventId),
+l: norm(b.league),
+n: String(b.league || ""),
+a: String(b.teamAName || ""),
+b: String(b.teamBName || ""),
+t: Number(b.eventDateMs) || 0,
+m: []
+};
+byEv.set(k, ev);
+}
+if (!ev.a && b.teamAName) ev.a = String(b.teamAName);
+if (!ev.b && b.teamBName) ev.b = String(b.teamBName);
+if (!ev.t && b.eventDateMs) ev.t = Number(b.eventDateMs) || 0;
+b.markets.forEach(m => {
+if (!m) return;
+ev.m.push({
+k: String(m.marketKey || ""),
+ln: m.line != null && Number.isFinite(Number(m.line)) ? Number(m.line) : null,
+av: m.actualValue != null && Number.isFinite(Number(m.actualValue)) ? Number(m.actualValue) : null,
+r: m.result ? String(m.result) : ""
+});
+});
+});
+if (!byEv.size) return null;
+const games = Array.from(byEv.values()).sort((x, y) => x.t - y.t);
+return {
+v: 1,
+at: nowMs(),
+games: games
+};
+}
+window.bbWaitingGamesRecapture = async function() {
+try {
+const snap = bbWaitingGamesCapture();
+if (!snap) {
+bbWaitingGamesCache = { v: 1, at: nowMs(), games: [], cleared: true };
+await bbWaitingGamesSave(bbWaitingGamesCache);
+bbRenderWaitingGames(true);
+return "nothing waiting right now";
+}
+await bbWaitingGamesSave(snap);
+bbWaitingGamesCache = snap;
+bbRenderWaitingGames(true);
+return "captured " + snap.games.length + " waiting game(s)";
+} catch (e) {
+return "capture failed: " + String(e && e.message || e);
+}
+};
+window.bbWaitingGamesClear = async function() {
+try {
+bbWaitingGamesCache = { v: 1, at: nowMs(), games: [], cleared: true };
+await bbWaitingGamesSave(bbWaitingGamesCache);
+bbRenderWaitingGames(true);
+return "cleared";
+} catch (e) {
+return "clear failed: " + String(e && e.message || e);
+}
+};
+function bbWaitingGamesScore(ev, liveMkts) {
+const src = liveMkts || ev.m || [];
+let a = null, b = null, ft = null;
+src.forEach(m => {
+if (!m || m.av == null || !Number.isFinite(Number(m.av))) return;
+const mk = String(m.k || "").toLowerCase();
+if (mk === "team_a") a = Number(m.av);
+else if (mk === "team_b") b = Number(m.av);
+else if (mk === "ft") ft = Number(m.av);
+});
+if (a == null && b == null && ft != null) return ft + " total";
+if (a == null && b == null) return "";
+if (a == null && ft != null && b != null) a = ft - b;
+if (b == null && ft != null && a != null) b = ft - a;
+if (a == null || b == null) return "";
+return a + " - " + b;
+}
+let bbWaitingGamesRowsHtml = "";
+let bbWaitingGamesRowsKey = "";
+async function bbRenderWaitingGames(force) {
+const panel = document.getElementById("waitingGamesPanel");
+if (!panel) return;
+if (!bbWaitingGamesCache) bbWaitingGamesCache = await bbWaitingGamesLoad();
+if (!bbWaitingGamesCache) {
+try {
+const snap = bbWaitingGamesCapture();
+if (snap && snap.games.length) {
+await bbWaitingGamesSave(snap);
+bbWaitingGamesCache = snap;
+}
+} catch (_cE) {}
+}
+if (!bbWaitingGamesCache || !Array.isArray(bbWaitingGamesCache.games) || !bbWaitingGamesCache.games.length) {
+panel.style.display = "none";
+panel.innerHTML = "";
+return;
+}
+const live = new Map;
+try {
+const st = AL();
+(st && Array.isArray(st.batches) ? st.batches : []).forEach(b => {
+if (!b || !b.eventId) return;
+const k = norm(b.league) + ":" + String(b.eventId);
+const mkts = Array.isArray(b.markets) ? b.markets : [];
+const prev = live.get(k);
+const entry = {
+unresolved: mkts.some(m => m && !m.result),
+raw: mkts.map(m => ({
+k: String(m && m.marketKey || ""),
+ln: m && m.line != null && Number.isFinite(Number(m.line)) ? Number(m.line) : null,
+av: m && m.actualValue != null && Number.isFinite(Number(m.actualValue)) ? Number(m.actualValue) : null,
+r: m && m.result ? String(m.result) : ""
+}))
+};
+if (!prev) live.set(k, entry);
+else {
+if (entry.unresolved) prev.unresolved = true;
+const scoreRank = raw => ((raw.some(m => m.k === "team_a" && m.av != null) && raw.some(m => m.k === "team_b" && m.av != null)) ? 2 : 0) + raw.filter(m => m.r).length;
+if (scoreRank(entry.raw) > scoreRank(prev.raw)) prev.raw = entry.raw;
+}
+});
+} catch (_lE) {}
+const games = bbWaitingGamesCache.games;
+let pending = 0, settled = 0, partial = 0;
+games.forEach(g => {
+const lv = live.get(String(g.l || norm(g.l)) + ":" + String(g.i));
+if (!lv) { pending++; return; }
+if (lv.unresolved) pending++;
+else if (lv.raw.some(m => m.r)) settled++;
+else partial++;
+});
+const det = document.getElementById("waitingGamesDetails");
+const open = force === true || !!(det && det.open);
+const headKey = games.length + ":" + pending + ":" + settled + ":" + partial + ":" + open + ":" + (bbWaitingGamesCache.at || 0);
+panel.style.display = "block";
+if (!open) {
+if (bbWaitingGamesRowsKey === headKey) return;
+bbWaitingGamesRowsKey = headKey;
+panel.innerHTML = '<details id="waitingGamesDetails"><summary style="cursor:pointer;color:#d4af37;font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:0.6px;">\u23f3 Waiting games \u2014 ' + pending + ' pending \u00b7 ' + settled + ' settled \u00b7 ' + partial + ' graded \u00b7 ' + games.length + ' total (tap to view)</summary></details>';
+return;
+}
+if (bbWaitingGamesRowsKey === headKey && panel.innerHTML) return;
+bbWaitingGamesRowsKey = headKey;
+const rowsHtml = games.map(g => {
+const lv = live.get(String(g.l || norm(g.l)) + ":" + String(g.i));
+const mkts = lv ? lv.raw : (g.m || []);
+const isPending = !lv || lv.unresolved;
+const isSettled = !!lv && !lv.unresolved && lv.raw.some(m => m.r);
+const statusCls = isPending ? "track-pending" : isSettled ? "track-win" : "track-push";
+const statusTxt = isPending ? "PENDING" : isSettled ? "SETTLED" : "GRADED";
+const unresolvedN = mkts.filter(m => m && !m.r).length;
+const score = bbWaitingGamesScore(g, mkts);
+const ko = Number(g.t) || 0;
+const mkDetail = (mkts || []).map(m => {
+if (!m) return "";
+const seg = [String(m.k || "?").toUpperCase()];
+if (m.ln != null) seg.push("line " + m.ln);
+if (m.av != null) seg.push("\u2192 " + m.av);
+if (m.r) seg.push(String(m.r).toUpperCase());
+return '<div style="font-size:10px;color:#9a9a9a;">' + esc(seg.join(" \u00b7 ")) + '</div>';
+}).join("");
+return '<tr>' +
+'<td style="padding:4px 6px;font-size:10px;color:#bbb;white-space:nowrap;">' + (ko ? esc(new Date(ko).toLocaleString()) : "\u2014") + '</td>' +
+'<td style="padding:4px 6px;font-size:10px;color:#bbb;">' + esc(String(g.n || g.l || "")) + '</td>' +
+'<td style="padding:4px 6px;font-size:11px;color:#eee;">' + esc(String(g.a || "Team A")) + ' vs ' + esc(String(g.b || "Team B")) + (score ? ' <span style="color:#d4af37;font-weight:700;">' + esc(score) + '</span>' : '') + '</td>' +
+'<td style="padding:4px 6px;font-size:10px;color:#bbb;text-align:center;">' + (mkts.length - unresolvedN) + '/' + mkts.length + '</td>' +
+'<td style="padding:4px 6px;"><span class="' + statusCls + '" style="font-size:9px;font-weight:900;padding:2px 6px;border-radius:8px;display:inline-block;">' + statusTxt + '</span></td>' +
+'</tr>' +
+'<tr><td colspan="5" style="padding:0 6px 6px 6px;border-bottom:1px solid #1a1a1a;"><details style="margin-left:8px;"><summary style="cursor:pointer;font-size:9px;color:#666;">markets</summary>' + mkDetail + '</details></td></tr>';
+}).join("");
+panel.innerHTML = '<details id="waitingGamesDetails" open><summary style="cursor:pointer;color:#d4af37;font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:6px;">\u23f3 Waiting games \u2014 ' + pending + ' pending \u00b7 ' + settled + ' settled \u00b7 ' + partial + ' graded \u00b7 ' + games.length + ' total</summary>' +
+'<div style="font-size:10px;color:#888;margin:4px 0 8px 0;">Snapshot captured ' + esc(new Date(Number(bbWaitingGamesCache.at) || Date.now()).toLocaleString()) + ' \u00b7 these stay listed after settlement until you clear them \u00b7 settled by the browser settler + the 24/7 Worker pre-fetch, never by hand.' +
+' <button type="button" onclick="bbWaitingGamesRecapture().then(t => alert(t))" style="font-size:9px;padding:2px 8px;margin-left:6px;">Update snapshot</button>' +
+' <button type="button" onclick="if (confirm(\'Remove the waiting-games list from this page? Ledger data is not touched.\')) bbWaitingGamesClear().then(t => alert(t))" style="font-size:9px;padding:2px 8px;margin-left:6px;">Clear list</button></div>' +
+'<div style="max-height:60vh;overflow-y:auto;"><table style="width:100%;border-collapse:collapse;">' +
+'<thead><tr>' +
+'<th style="text-align:left;font-size:9px;color:#777;padding:4px 6px;border-bottom:1px solid #222;">DATE</th>' +
+'<th style="text-align:left;font-size:9px;color:#777;padding:4px 6px;border-bottom:1px solid #222;">LEAGUE</th>' +
+'<th style="text-align:left;font-size:9px;color:#777;padding:4px 6px;border-bottom:1px solid #222;">MATCH</th>' +
+'<th style="text-align:center;font-size:9px;color:#777;padding:4px 6px;border-bottom:1px solid #222;">MARKETS</th>' +
+'<th style="text-align:left;font-size:9px;color:#777;padding:4px 6px;border-bottom:1px solid #222;">STATUS</th>' +
+'</tr></thead><tbody>' + rowsHtml + '</tbody></table></div></details>';
+};
+window.bbRenderWaitingGames = bbRenderWaitingGames;
 let lastStoreGuard = 0;
 function storageGuard(force) {
 if (!force && nowMs() - lastStoreGuard < 10 * 6e4) return;
