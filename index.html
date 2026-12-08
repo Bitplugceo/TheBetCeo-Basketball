@@ -14679,9 +14679,9 @@ title="Rolling engine performance"
 </tr>
 </thead>
 <tbody id="trackedPicksBody"></tbody>
+<tbody id="waitingGamesBody"></tbody>
 </table>
 </div>
-<div id="waitingGamesPanel" style="display:none;padding:8px 10px 14px 10px;"></div>
 </div>
 <div id="trackerDeleteConfirm" class="tracker-delete-confirm" aria-hidden="true">
 <div
@@ -99486,8 +99486,8 @@ error: String(e && e.message || e)
 };
 }
 };
-const BB_WAITING_GAMES_DURABLE_KEY = "BB_WAITING_GAMES_SNAPSHOT_V1";
-const BB_WAITING_GAMES_KV_KEY = "bbWaitingGamesSnapshotV1";
+const BB_WAITING_GAMES_DURABLE_KEY = "BB_WAITING_GAMES_SNAPSHOT_V2";
+const BB_WAITING_GAMES_KV_KEY = "bbWaitingGamesSnapshotV2";
 let bbWaitingGamesCache = null;
 async function bbWaitingGamesSave(snap) {
 let ok = false;
@@ -99504,12 +99504,12 @@ async function bbWaitingGamesLoad() {
 try {
 if (window.bbDurable && typeof window.bbDurable.getBig === "function") {
 const raw = window.bbDurable.getBig(BB_WAITING_GAMES_DURABLE_KEY);
-if (raw) { const o = JSON.parse(raw); if (o && typeof o === "object" && Number(o.v) === 1 && Array.isArray(o.games)) return o; }
+if (raw) { const o = JSON.parse(raw); if (o && typeof o === "object" && Number(o.v) === 2 && Array.isArray(o.games)) return o; }
 }
 } catch (_eBig) {}
 try {
 const o = await kvGet(BB_WAITING_GAMES_KV_KEY);
-if (o && typeof o === "object" && Number(o.v) === 1 && Array.isArray(o.games)) return o;
+if (o && typeof o === "object" && Number(o.v) === 2 && Array.isArray(o.games)) return o;
 } catch (_eKv) {}
 return null;
 }
@@ -99541,19 +99541,23 @@ if (!ev.a && b.teamAName) ev.a = String(b.teamAName);
 if (!ev.b && b.teamBName) ev.b = String(b.teamBName);
 if (!ev.t && b.eventDateMs) ev.t = Number(b.eventDateMs) || 0;
 b.markets.forEach(m => {
-if (!m) return;
+if (!m || m.result || m.settlementNote) return;
+const mk2 = String(m.marketKey || "");
+const ln2 = m.line != null && Number.isFinite(Number(m.line)) ? Number(m.line) : null;
+if (ev.m.some(x => x && x.k === mk2 && x.ln === ln2)) return;
 ev.m.push({
-k: String(m.marketKey || ""),
-ln: m.line != null && Number.isFinite(Number(m.line)) ? Number(m.line) : null,
-av: m.actualValue != null && Number.isFinite(Number(m.actualValue)) ? Number(m.actualValue) : null,
-r: m.result ? String(m.result) : ""
+k: mk2,
+ln: ln2,
+pk: String(m.pick || ""),
+av: null,
+r: ""
 });
 });
 });
 if (!byEv.size) return null;
 const games = Array.from(byEv.values()).sort((x, y) => x.t - y.t);
 return {
-v: 1,
+v: 2,
 at: nowMs(),
 games: games
 };
@@ -99570,7 +99574,7 @@ return "nothing waiting right now";
 await bbWaitingGamesSave(snap);
 bbWaitingGamesCache = snap;
 bbRenderWaitingGames(true);
-return "captured " + snap.games.length + " waiting game(s)";
+return "captured " + snap.games.reduce((n, g) => n + (g.m || []).length, 0) + " waiting record(s) across " + snap.games.length + " game(s)";
 } catch (e) {
 return "capture failed: " + String(e && e.message || e);
 }
@@ -99604,9 +99608,32 @@ return a + " - " + b;
 }
 let bbWaitingGamesRowsHtml = "";
 let bbWaitingGamesRowsKey = "";
+function bbWaitingGamesMarketLabel(mk) {
+const labels = {
+ft: "FT Total",
+h1: "1H Total",
+h2: "2H Total",
+team_a: "Team A Total",
+team_b: "Team B Total",
+h1_team_a: "Team A 1H",
+h1_team_b: "Team B 1H",
+handicap: "FT Handicap",
+w_ou: "Winner & Total",
+q1: "Q1 Total O/U",
+q2: "Q2 Total O/U",
+q3: "Q3 Total O/U",
+q4: "Q4 Total O/U",
+q1_team_a: "Team A Q1",
+q1_team_b: "Team B Q1",
+hq: "Highest Quarter O/U",
+lq: "Lowest Quarter O/U"
+};
+const k = String(mk || "").toLowerCase().trim();
+return labels[k] || String(mk || "—").toUpperCase();
+}
 async function bbRenderWaitingGames(force) {
-const panel = document.getElementById("waitingGamesPanel");
-if (!panel) return;
+const body = document.getElementById("waitingGamesBody");
+if (!body) return;
 if (!bbWaitingGamesCache) bbWaitingGamesCache = await bbWaitingGamesLoad();
 if (!bbWaitingGamesCache) {
 try {
@@ -99618,8 +99645,11 @@ bbWaitingGamesCache = snap;
 } catch (_cE) {}
 }
 if (!bbWaitingGamesCache || !Array.isArray(bbWaitingGamesCache.games) || !bbWaitingGamesCache.games.length) {
-panel.style.display = "none";
-panel.innerHTML = "";
+if (bbWaitingGamesRowsKey !== "empty") {
+bbWaitingGamesRowsKey = "empty";
+bbWaitingGamesRowsHtml = "";
+body.innerHTML = "";
+}
 return;
 }
 const live = new Map;
@@ -99630,83 +99660,72 @@ if (!b || !b.eventId) return;
 const k = norm(b.league) + ":" + String(b.eventId);
 const mkts = Array.isArray(b.markets) ? b.markets : [];
 const prev = live.get(k);
-const entry = {
-unresolved: mkts.some(m => m && !m.result),
-raw: mkts.map(m => ({
+const entry = prev || { raw: [] };
+mkts.forEach(m => {
+if (!m) return;
+const nm = {
 k: String(m && m.marketKey || ""),
 ln: m && m.line != null && Number.isFinite(Number(m.line)) ? Number(m.line) : null,
 av: m && m.actualValue != null && Number.isFinite(Number(m.actualValue)) ? Number(m.actualValue) : null,
 r: m && m.result ? String(m.result) : ""
-}))
 };
-if (!prev) live.set(k, entry);
+const idx = entry.raw.findIndex(x => x && x.k === nm.k);
+if (idx < 0) entry.raw.push(nm);
 else {
-if (entry.unresolved) prev.unresolved = true;
-const scoreRank = raw => ((raw.some(m => m.k === "team_a" && m.av != null) && raw.some(m => m.k === "team_b" && m.av != null)) ? 2 : 0) + raw.filter(m => m.r).length;
-if (scoreRank(entry.raw) > scoreRank(prev.raw)) prev.raw = entry.raw;
+const cur = entry.raw[idx];
+const curRank = (cur.r ? 2 : 0) + (cur.av != null ? 1 : 0);
+const nmRank = (nm.r ? 2 : 0) + (nm.av != null ? 1 : 0);
+if (nmRank > curRank) entry.raw[idx] = nm;
 }
+});
+if (!prev) live.set(k, entry);
 });
 } catch (_lE) {}
 const games = bbWaitingGamesCache.games;
-let pending = 0, settled = 0, partial = 0;
+let records = 0, pending = 0, resolved = 0;
+const rows = [];
 games.forEach(g => {
 const lv = live.get(String(g.l || norm(g.l)) + ":" + String(g.i));
-if (!lv) { pending++; return; }
-if (lv.unresolved) pending++;
-else if (lv.raw.some(m => m.r)) settled++;
-else partial++;
-});
-const det = document.getElementById("waitingGamesDetails");
-const open = force === true || !!(det && det.open);
-const headKey = games.length + ":" + pending + ":" + settled + ":" + partial + ":" + open + ":" + (bbWaitingGamesCache.at || 0);
-panel.style.display = "block";
-if (!open) {
-if (bbWaitingGamesRowsKey === headKey) return;
-bbWaitingGamesRowsKey = headKey;
-panel.innerHTML = '<details id="waitingGamesDetails"><summary style="cursor:pointer;color:#d4af37;font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:0.6px;">\u23f3 Waiting games \u2014 ' + pending + ' pending \u00b7 ' + settled + ' settled \u00b7 ' + partial + ' graded \u00b7 ' + games.length + ' total (tap to view)</summary></details>';
-return;
-}
-if (bbWaitingGamesRowsKey === headKey && panel.innerHTML) return;
-bbWaitingGamesRowsKey = headKey;
-const rowsHtml = games.map(g => {
-const lv = live.get(String(g.l || norm(g.l)) + ":" + String(g.i));
 const mkts = lv ? lv.raw : (g.m || []);
-const isPending = !lv || lv.unresolved;
-const isSettled = !!lv && !lv.unresolved && lv.raw.some(m => m.r);
-const statusCls = isPending ? "track-pending" : isSettled ? "track-win" : "track-push";
-const statusTxt = isPending ? "PENDING" : isSettled ? "SETTLED" : "GRADED";
-const unresolvedN = mkts.filter(m => m && !m.r).length;
 const score = bbWaitingGamesScore(g, mkts);
-const ko = Number(g.t) || 0;
-const mkDetail = (mkts || []).map(m => {
-if (!m) return "";
-const seg = [String(m.k || "?").toUpperCase()];
-if (m.ln != null) seg.push("line " + m.ln);
-if (m.av != null) seg.push("\u2192 " + m.av);
-if (m.r) seg.push(String(m.r).toUpperCase());
-return '<div style="font-size:10px;color:#9a9a9a;">' + esc(seg.join(" \u00b7 ")) + '</div>';
-}).join("");
-return '<tr>' +
-'<td style="padding:4px 6px;font-size:10px;color:#bbb;white-space:nowrap;">' + (ko ? esc(new Date(ko).toLocaleString()) : "\u2014") + '</td>' +
-'<td style="padding:4px 6px;font-size:10px;color:#bbb;">' + esc(String(g.n || g.l || "")) + '</td>' +
-'<td style="padding:4px 6px;font-size:11px;color:#eee;">' + esc(String(g.a || "Team A")) + ' vs ' + esc(String(g.b || "Team B")) + (score ? ' <span style="color:#d4af37;font-weight:700;">' + esc(score) + '</span>' : '') + '</td>' +
-'<td style="padding:4px 6px;font-size:10px;color:#bbb;text-align:center;">' + (mkts.length - unresolvedN) + '/' + mkts.length + '</td>' +
-'<td style="padding:4px 6px;"><span class="' + statusCls + '" style="font-size:9px;font-weight:900;padding:2px 6px;border-radius:8px;display:inline-block;">' + statusTxt + '</span></td>' +
-'</tr>' +
-'<tr><td colspan="5" style="padding:0 6px 6px 6px;border-bottom:1px solid #1a1a1a;"><details style="margin-left:8px;"><summary style="cursor:pointer;font-size:9px;color:#666;">markets</summary>' + mkDetail + '</details></td></tr>';
-}).join("");
-panel.innerHTML = '<details id="waitingGamesDetails" open><summary style="cursor:pointer;color:#d4af37;font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:6px;">\u23f3 Waiting games \u2014 ' + pending + ' pending \u00b7 ' + settled + ' settled \u00b7 ' + partial + ' graded \u00b7 ' + games.length + ' total</summary>' +
-'<div style="font-size:10px;color:#888;margin:4px 0 8px 0;">One-time frozen snapshot of the stagnant backlog, captured ' + esc(new Date(Number(bbWaitingGamesCache.at) || Date.now()).toLocaleString()) + ' \u00b7 new games are never added to this list automatically \u00b7 these stay listed after settlement until you clear them \u00b7 settled by the browser settler + the 24/7 Worker pre-fetch, never by hand.' +
-' <button type="button" onclick="bbWaitingGamesRecapture().then(t => alert(t))" style="font-size:9px;padding:2px 8px;margin-left:6px;">Update snapshot</button>' +
-' <button type="button" onclick="if (confirm(\'Remove the waiting-games list from this page? Ledger data is not touched.\')) bbWaitingGamesClear().then(t => alert(t))" style="font-size:9px;padding:2px 8px;margin-left:6px;">Clear list</button></div>' +
-'<div style="max-height:60vh;overflow-y:auto;"><table style="width:100%;border-collapse:collapse;">' +
-'<thead><tr>' +
-'<th style="text-align:left;font-size:9px;color:#777;padding:4px 6px;border-bottom:1px solid #222;">DATE</th>' +
-'<th style="text-align:left;font-size:9px;color:#777;padding:4px 6px;border-bottom:1px solid #222;">LEAGUE</th>' +
-'<th style="text-align:left;font-size:9px;color:#777;padding:4px 6px;border-bottom:1px solid #222;">MATCH</th>' +
-'<th style="text-align:center;font-size:9px;color:#777;padding:4px 6px;border-bottom:1px solid #222;">MARKETS</th>' +
-'<th style="text-align:left;font-size:9px;color:#777;padding:4px 6px;border-bottom:1px solid #222;">STATUS</th>' +
-'</tr></thead><tbody>' + rowsHtml + '</tbody></table></div></details>';
+(g.m || []).forEach(m => {
+if (!m) return;
+records++;
+const lm = lv && Array.isArray(lv.raw) ? (lv.raw.find(x => x && x.k === m.k && x.r) || lv.raw.find(x => x && x.k === m.k) || null) : null;
+const res = lm && lm.r ? String(lm.r) : (m.r || "");
+const av = lm && lm.av != null ? lm.av : m.av;
+if (res) resolved++;
+else pending++;
+const statusCls = !res ? "track-pending" : res === "WIN" ? "track-win" : res === "LOSS" ? "track-loss" : res === "PUSH" ? "track-push" : "track-pending";
+let statusHtml = '<div style="font-weight:900; font-size:10px;">' + esc(res ? res.toUpperCase() : "PENDING") + '</div>';
+if (res && av != null) {
+statusHtml += '<div class="tracker-status-score" style="font-size:9px; font-weight:800; line-height:1.15; margin-top:2px; color:inherit; opacity:0.95;">' + esc(String(av)) + '</div>';
+} else if (!res && score) {
+statusHtml += '<div class="tracker-status-score" style="font-size:9px; font-weight:800; line-height:1.15; margin-top:2px; color:inherit; opacity:0.95;">' + esc(score) + '</div>';
+}
+rows.push('<tr>' +
+'<td>' + esc(formatTrackedDate(Number(g.t) || 0)) + '</td>' +
+'<td style="font-weight:800; text-transform:uppercase; font-size:10px;">' + esc(String(typeof bbTrackerLeagueLabel === "function" && g.l ? bbTrackerLeagueLabel(g.l) : (g.n || g.l || "—")).toUpperCase()) + '</td>' +
+'<td style="font-weight:900; text-transform:uppercase;">' + esc(String(g.a || "A") + " vs " + String(g.b || "B")) + '</td>' +
+'<td style="font-weight:800;">' + esc(bbWaitingGamesMarketLabel(m.k)) + '</td>' +
+'<td>' + esc(typeof formatPickLine === "function" ? formatPickLine({ line: m.ln }) : (m.ln != null ? String(m.ln) : "—")) + '</td>' +
+'<td style="white-space: nowrap; font-size: 11px;">' + esc(typeof formatTotalsPickWithLine === "function" ? formatTotalsPickWithLine(m.pk || "—", m.k, m.ln) : (m.pk || "—")) + '</td>' +
+'<td class="conf-none">—</td>' +
+'<td class="' + statusCls + '"><div class="tracker-status-stack">' + statusHtml + '</div></td>' +
+'</tr>');
+});
+});
+const headKey = (bbWaitingGamesCache.at || 0) + ":" + records + ":" + pending + ":" + resolved;
+if (force !== true && headKey === bbWaitingGamesRowsKey && bbWaitingGamesRowsHtml) return;
+bbWaitingGamesRowsKey = headKey;
+const sep = '<tr><td colspan="8" style="padding:8px 10px;text-align:left;">' +
+'<span style="color:#d4af37;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:0.6px;">\u23f3 Waiting for result \u2014 ' + records + ' record(s) \u00b7 ' + pending + ' pending \u00b7 ' + resolved + ' settled \u00b7 ' + games.length + ' game(s)</span>' +
+'<span style="font-size:9px;color:#888;margin-left:8px;">one-time frozen snapshot of the stagnant backlog \u00b7 captured ' + esc(new Date(Number(bbWaitingGamesCache.at) || Date.now()).toLocaleString()) + ' \u00b7 new games are never added automatically \u00b7 rows stay listed after settlement until you clear them \u00b7 settled by the browser settler + the 24/7 Worker, never by hand</span>' +
+'<button type="button" onclick="bbWaitingGamesRecapture().then(t => alert(t))" style="font-size:9px;padding:2px 8px;margin-left:8px;">Update snapshot</button>' +
+'<button type="button" onclick="if (confirm(\'Remove the waiting records from this table? Ledger data is not touched.\')) bbWaitingGamesClear().then(t => alert(t))" style="font-size:9px;padding:2px 8px;margin-left:4px;">Clear list</button>' +
+'</td></tr>';
+bbWaitingGamesRowsHtml = sep + rows.join("");
+body.innerHTML = bbWaitingGamesRowsHtml;
 };
 window.bbRenderWaitingGames = bbRenderWaitingGames;
 let lastStoreGuard = 0;
