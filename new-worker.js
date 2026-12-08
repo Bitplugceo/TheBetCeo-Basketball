@@ -3836,6 +3836,13 @@ var worker_v3_default = {
       const userKey = sanitizeTrackerUser(request.headers.get("X-Engine-User")) || sanitizeTrackerUser(url.searchParams.get("user"));
       if (!userKey)
         return learnJson({ ok: false, v: 1, error: "missing_user" }, 400);
+      try {
+        const nowArm = Date.now();
+        if (!globalThis.__bbSettleAutoArmAt || nowArm - globalThis.__bbSettleAutoArmAt > 60000) {
+          globalThis.__bbSettleAutoArmAt = nowArm;
+          await sbGateCall(env, { op: "settlecfg", enabled: true, userKey: userKey });
+        }
+      } catch (_armE) {}
       const sub = url.pathname.slice("/learn-sync/v1/".length);
       if (request.method === "GET")
         return await learnHandleGet(env, userKey, sub, url);
