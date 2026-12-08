@@ -90293,6 +90293,7 @@ force: true
 return;
 }
 try { bbIRPullTwins(); } catch (_twE) {}
+try { if (typeof bbSettlePull === "function") bbSettlePull(); } catch (_spE) {}
 const n = (g_bbAL.batches || []).length;
 if (st.phase === "DONE" && Number(st.version) >= BB_INPUT_REPAIR_VERSION) {
 const doneN = Number(st.batchesAtDone || 0);
@@ -99373,6 +99374,116 @@ error: message
 settleBusy = false;
 }
 }
+const BB_SETTLE_SERVER_ENABLE_KEY = "BB_SETTLE_SERVER_ENABLE_AT_V1";
+async function bbSettleServerEnable(force) {
+try {
+if (!bbALVaultUser()) return false;
+const last = Number(localStorage.getItem(BB_SETTLE_SERVER_ENABLE_KEY) || 0);
+if (!force && Date.now() - last < 24 * 60 * 60 * 1000) return false;
+localStorage.setItem(BB_SETTLE_SERVER_ENABLE_KEY, String(Date.now()));
+await bbALVaultFetch("settle", {
+method: "POST",
+body: JSON.stringify({
+enabled: true
+})
+});
+window.__bbSettleServerEnabledAt = Date.now();
+return true;
+} catch (_e) {
+return false;
+}
+}
+window.__bbSettlePullBusy = false;
+window.bbSettlePull = async function() {
+try {
+if (window.__bbSettlePullBusy) return {
+ok: false,
+skipped: true,
+reason: "settle pull already running"
+};
+if (!bbALVaultUser() || !alReady()) return {
+ok: false,
+skipped: true
+};
+if (typeof window.bbALSettleFromCompetition !== "function") return {
+ok: false,
+skipped: true
+};
+if (window.__engineRunInProgress) return {
+ok: false,
+skipped: true
+};
+const pending = pendingLedgerEvents();
+if (!pending.length) return {
+ok: false,
+skipped: true
+};
+const pendingIds = new Set(pending.map(e => String(e.eventId)));
+window.__bbSettlePullBusy = true;
+try {
+bbSettleServerEnable(false);
+const list = await bbALVaultFetch("settle");
+const ids = ((list && Array.isArray(list.ids) ? list.ids : [])).map(String).filter(id => pendingIds.has(id));
+if (!ids.length) return {
+ok: true,
+applied: 0
+};
+let applied = 0;
+const ack = [];
+for (let i = 0; i < ids.length; i += 25) {
+const part = ids.slice(i, i + 25);
+let rows = [];
+try {
+const res = await bbALVaultFetch("settle?ids=" + encodeURIComponent(part.join(",")));
+rows = res && Array.isArray(res.rows) ? res.rows : [];
+} catch (_fe) {
+rows = [];
+}
+for (const row of rows) {
+try {
+if (!row || row.eventId == null || !row.payload) continue;
+const comp = String(row.source || "") === "sportradar" ? srMatchToEspnCompetition(row.payload, row.league || "") : row.payload;
+if (!comp) continue;
+if (window.bbALSettleFromCompetition(String(row.eventId), comp, true)) {
+applied++;
+ack.push(String(row.eventId));
+}
+} catch (_re) {}
+}
+}
+if (ack.length) {
+for (let i = 0; i < ack.length; i += 100) {
+try {
+await bbALVaultFetch("settleack", {
+method: "POST",
+body: JSON.stringify({
+ids: ack.slice(i, i + 100)
+})
+});
+} catch (_aE) {}
+}
+try {
+saveNow();
+} catch (_sE) {}
+try {
+refreshUi(true);
+} catch (_uE) {}
+log("Worker settle pull: applied " + applied + " pre-fetched result(s) — the Worker settled these while the app was closed.");
+}
+return {
+ok: true,
+applied: applied
+};
+} finally {
+window.__bbSettlePullBusy = false;
+}
+} catch (e) {
+return {
+ok: false,
+error: String(e && e.message || e)
+};
+}
+};
 let lastStoreGuard = 0;
 function storageGuard(force) {
 if (!force && nowMs() - lastStoreGuard < 10 * 6e4) return;
