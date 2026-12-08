@@ -3755,7 +3755,12 @@ var FBALL_PROBE_URLS = [
 ];
 var FBALL_PROBE_MARKERS = ["sr:match", "Over", "Under", "Handicap", "O/U", "Winner", "__NUXT_DATA__"];
 __name(bbFballExtractApiUrls, "bbFballExtractApiUrls");
-function bbFballExtractApiUrls(body) {
+function bbFballUnescape(body) {
+  return body.replace(/\\u002F/g, "/").replace(/\\u0026/g, "&");
+}
+__name(bbFballExtractApiUrls, "bbFballExtractApiUrls");
+function bbFballExtractApiUrls(bodyRaw) {
+  const body = bbFballUnescape(bodyRaw);
   const seen = {};
   const out = [];
   const re = /["'](https?:\/\/[^"'\\\s]{4,160})["']/g;
@@ -3819,7 +3824,8 @@ function bbFballExtractScriptSrcs(body) {
   return out;
 }
 __name(bbFballExtractJsUrls, "bbFballExtractJsUrls");
-function bbFballExtractJsUrls(body) {
+function bbFballExtractJsUrls(bodyRaw) {
+  const body = bbFballUnescape(bodyRaw);
   const seen = {};
   const out = [];
   const re = /["'](https?:\/\/[^"'\\\s]{4,200})["']/g;
@@ -3829,10 +3835,18 @@ function bbFballExtractJsUrls(body) {
     if (seen[u])
       continue;
     seen[u] = 1;
-    if (/football\.com|api\.|odds|sportsbook|gateway|graphql|sportserver/i.test(u) && !/gtm|google-analytics|googletagmanager|facebook|doubleclick|fonts|w3\.org|schemas|schema\./i.test(u))
+    if (/football\.com|api[.-]|odds|sportsbook|gateway|graphql|sportserver|wss:/i.test(u) && !/gtm|google-analytics|googletagmanager|facebook|doubleclick|fonts|w3\.org|schemas|schema\./i.test(u))
       out.push(u);
   }
-  return out;
+  const wss = [];
+  const wre = /["'](wss?:\/\/[^"'\\\s]{4,200})["']/g;
+  while ((m = wre.exec(body)) !== null && wss.length < 10) {
+    if (!seen[m[1]]) {
+      seen[m[1]] = 1;
+      wss.push(m[1]);
+    }
+  }
+  return out.concat(wss);
 }
 __name(bbFballProbeRoute, "bbFballProbeRoute");
 async function bbFballProbeRoute(request, url) {
@@ -3843,7 +3857,7 @@ async function bbFballProbeRoute(request, url) {
   if (custom) {
     let u = null;
     try { u = new URL(custom); } catch (_e) {}
-    if (!u || !(u.host === FBALL_HOST || u.host === "s.football.com") || u.protocol !== "https:")
+    if (!u || !/(^|\.)football\.com$/.test(u.host) || u.protocol !== "https:")
       return jsonResponse({ ok: false, error: "bad_host" }, 400);
     targets.push(u.toString());
   } else {
