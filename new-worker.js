@@ -1233,6 +1233,13 @@ export class SportyBetGate {
     const now0 = Date.now();
     const cfg = Object.assign({}, SB_REPAIR_DEFAULT, this.repCfg && typeof this.repCfg === "object" ? this.repCfg : {});
     this.repCfg = cfg;
+    if (cfg.enabled && cfg.userKey && this.env && this.env.BRAIN_BUCKET) {
+      const sc = this.settleCfg && typeof this.settleCfg === "object" ? this.settleCfg : null;
+      if (!sc || !sc.enabled || !sc.userKey) {
+        this.settleCfg = Object.assign({}, SB_SETTLE_DEFAULT, sc || {}, { enabled: true, userKey: cfg.userKey });
+        try { await this.settlePersist(); } catch (_eArm) {}
+      }
+    }
     let nextAt = now0 + (cfg.enabled && cfg.userKey ? Math.max(2000, Math.min(cfg.gapMs || SB_REPAIR_GAP_MS, SB_REPAIR_GAP_MS)) : SB_REPAIR_HEARTBEAT_MS);
     let outcome = "ok";
     let st = this.repSt && typeof this.repSt === "object" ? this.repSt : null;
@@ -3789,7 +3796,7 @@ var worker_v3_default = {
         return _sporty;
     }
     if (url.pathname === "/diag" && request.method === "GET") {
-      const out = { ok: true, at: Date.now(), worker: "bb-v4.6.1-noline-purge" };
+      const out = { ok: true, at: Date.now(), worker: "bb-v4.7.0-settle-autoarm" };
       const listP = env.BRAIN_BUCKET && env.BRAIN_BUCKET.list ? env.BRAIN_BUCKET.list({ prefix: SB_CACHE_PREFIX, limit: 1000 }).then(function (l) { return { entries: ((l && l.objects) || []).length }; }).catch(function (e) { return { error: String(e && e.message || e) }; }) : Promise.resolve({ error: "no_bucket" });
       try {
         const g = await sbGateCall(env, { op: "diag" });
