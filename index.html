@@ -89716,6 +89716,364 @@ batch.settledMarketCount = batch.markets.filter(m => !!m.result).length;
 batch.trainingEligibleCount = batch.markets.filter(m => bbALRecordPregameEligible(batch, m) && m.actualValue != null).length;
 batch.status = batch.markets.every(m => !!m.result || !!m.settlementNote) ? "SETTLED / REVIEWED" : batch.settledMarketCount ? "PARTLY SETTLED" : "PENDING";
 }
+const BB_INPUT_REPAIR_VERSION = 1;
+const BB_INPUT_REPAIR_STATE_KEY = "BB_INPUT_REPAIR_STATE_V1";
+const BB_INPUT_REPAIR_TOLERANCE_PTS = 1;
+const BB_INPUT_REPAIR_MIN_GAMES = 8;
+const BB_INPUT_REPAIR_MARKETS = [ "ft", "h1", "team_a", "team_b", "h1_team_a", "h1_team_b", "winner", "handicap" ];
+const BB_INPUT_REPAIR_FORM_KEYS = /scored|allowed|conced|against|for|form|series|values|pts|points|last5|last10|recent/i;
+function bbIRLoadState() {
+try {
+const s = JSON.parse(localStorage.getItem(BB_INPUT_REPAIR_STATE_KEY) || "null");
+if (s && typeof s === "object") return s;
+} catch (_e) {}
+return {
+phase: "idle",
+cursor: 0,
+counts: {},
+version: 0
+};
+}
+function bbIRPersistState(state) {
+try {
+localStorage.setItem(BB_INPUT_REPAIR_STATE_KEY, JSON.stringify(state));
+} catch (_e) {}
+}
+function bbIRNormLg(lg) {
+return typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(lg || "unknown") : String(lg || "unknown").toLowerCase().trim();
+}
+function bbIRTeamKey(league, id, name) {
+try {
+if (typeof bbTeamKey === "function") return bbTeamKey(league, id, name, null);
+} catch (_e) {}
+const lg = bbIRNormLg(league);
+const cid = id == null ? "" : String(id).trim();
+if (/^\d+$/.test(cid)) return lg + ":id:" + cid;
+const nm = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+return nm ? lg + ":n:" + nm : "";
+}
+function bbIRPushGame(idx, lg, key, game) {
+if (!key || !Number.isFinite(game.ts) || !Number.isFinite(game.scored) || !Number.isFinite(game.allowed)) return;
+let list = idx.get(key);
+if (!list) idx.set(key, list = []);
+list.push(game);
+}
+function bbIRAddBatchGames(idx, batch) {
+if (!batch || !batch.league) return;
+const lg = bbIRNormLg(batch.league);
+const ts = Number(batch.eventDateMs);
+if (!Number.isFinite(ts)) return;
+const keyA = bbIRTeamKey(batch.league, batch.teamAId, batch.teamAName);
+const keyB = bbIRTeamKey(batch.league, batch.teamBId, batch.teamBName);
+if (!keyA || !keyB || keyA === keyB) return;
+let actA = NaN, actB = NaN, total = NaN;
+(batch.markets || []).forEach(m => {
+const mk = String(m && m.marketKey || "").toLowerCase();
+const v = Number(m && m.actualValue);
+if (!Number.isFinite(v)) return;
+if (mk === "team_a") actA = v;
+else if (mk === "team_b") actB = v;
+else if (mk === "ft") total = v;
+});
+if (!Number.isFinite(actA) && Number.isFinite(actB) && Number.isFinite(total)) actA = total - actB;
+if (!Number.isFinite(actB) && Number.isFinite(actA) && Number.isFinite(total)) actB = total - actA;
+if (!Number.isFinite(actA) || !Number.isFinite(actB)) return;
+const gid = lg + "|" + String(batch.eventId || batch.eventKey || keyA + "|" + keyB + "|" + ts);
+bbIRPushGame(idx, lg, keyA, {
+ts: ts,
+scored: actA,
+allowed: actB,
+eventId: gid,
+lg: lg
+});
+bbIRPushGame(idx, lg, keyB, {
+ts: ts,
+scored: actB,
+allowed: actA,
+eventId: gid,
+lg: lg
+});
+}
+function bbIRBuildGameIndex() {
+const idx = new Map;
+try {
+(g_bbAL.batches || []).forEach(b => bbIRAddBatchGames(idx, b));
+} catch (_e) {}
+try {
+const picks = [].concat(Array.isArray(g_trackerState && g_trackerState.activePicks) ? g_trackerState.activePicks : [], Array.isArray(g_trackerState && g_trackerState.archivedPicks) ? g_trackerState.archivedPicks : []);
+if (typeof bbTmExtractGames === "function" && picks.length) {
+const aliases = typeof bbTmLoad === "function" ? bbTmLoad(BB_TM_ALIAS_KEY, {}) : null;
+bbTmExtractGames(picks, aliases).forEach(g => {
+bbIRPushGame(idx, g.league, g.keyA, {
+ts: g.ts,
+scored: g.actA,
+allowed: g.actB,
+eventId: g.league + "|" + g.eventId,
+lg: g.league
+});
+bbIRPushGame(idx, g.league, g.keyB, {
+ts: g.ts,
+scored: g.actB,
+allowed: g.actA,
+eventId: g.league + "|" + g.eventId,
+lg: g.league
+});
+});
+}
+} catch (_e2) {}
+idx.forEach(list => list.sort((a, b) => b.ts - a.ts));
+return idx;
+}
+function bbIRRecomputeTeamForm(idx, teamKey, asOfMs, excludeEventId, n) {
+const list = idx.get(teamKey);
+if (!list) return {
+games: [],
+n: 0
+};
+const cutoff = Number(asOfMs) - 2 * 3600 * 1e3;
+const games = [];
+for (let i = 0; i < list.length && games.length < n; i++) {
+const g = list[i];
+if (g.ts >= cutoff) continue;
+if (excludeEventId && String(g.eventId) === String(excludeEventId)) continue;
+games.push(g);
+}
+return {
+games: games,
+n: games.length
+};
+}
+function bbIRHarvestStoredSeries(obj, path, depth, out) {
+if (!obj || typeof obj !== "object" || depth > 3 || out.length > 24) return;
+if (Array.isArray(obj)) {
+if (obj.length >= 3 && obj.length <= 15 && obj.every(v => Number.isFinite(Number(v)))) out.push({
+path: path,
+values: obj.map(Number)
+});
+return;
+}
+Object.keys(obj).forEach(k => {
+try {
+bbIRHarvestStoredSeries(obj[k], path ? path + "." + k : k, depth + 1, out);
+} catch (_e) {}
+});
+}
+function bbIRSeriesDelta(stored, recomputed) {
+if (!stored.length || !recomputed.length) return Infinity;
+const top = stored.slice(0, 5);
+const rTop = recomputed.slice(0, 5);
+const mean = arr => arr.reduce((s, v) => s + v, 0) / arr.length;
+const direct = Math.abs(mean(top) - mean(rTop));
+const flipped = Math.abs(mean(top) - mean(recomputed.slice().reverse().slice(0, 5)));
+return Math.min(direct, flipped);
+}
+function bbIRRepairMarket(batch, m, idx, counts) {
+if (!batch || !m || m.repairedInputs && Number(m.repairedInputs.version) >= BB_INPUT_REPAIR_VERSION) return "ALREADY";
+const mk = String(m.marketKey || "").toLowerCase();
+if (!BB_INPUT_REPAIR_MARKETS.includes(mk)) return "SKIP_MARKET";
+const capturedAtMs = Number(batch.capturedAtMs), eventDateMs = Number(batch.eventDateMs);
+if (!Number.isFinite(capturedAtMs) || !Number.isFinite(eventDateMs) || capturedAtMs >= eventDateMs) return "SKIP_TIMING";
+const excludeEventId = bbIRNormLg(batch.league) + "|" + String(batch.eventId || batch.eventKey || "");
+const keyA = bbIRTeamKey(batch.league, batch.teamAId, batch.teamAName);
+const keyB = bbIRTeamKey(batch.league, batch.teamBId, batch.teamBName);
+if (!keyA || !keyB || keyA === keyB) return "SKIP_TEAMS";
+const fA = bbIRRecomputeTeamForm(idx, keyA, capturedAtMs, excludeEventId, 10);
+const fB = bbIRRecomputeTeamForm(idx, keyB, capturedAtMs, excludeEventId, 10);
+if (fA.n < BB_INPUT_REPAIR_MIN_GAMES || fB.n < BB_INPUT_REPAIR_MIN_GAMES) {
+counts.insufficientGames = (counts.insufficientGames || 0) + 1;
+return "INSUFFICIENT_GAMES";
+}
+const features = m.features && typeof m.features === "object" ? m.features : null;
+const harvested = [];
+if (features) {
+[ "form", "featureValues", "diagnostics", "formWindowDiagnostics" ].forEach(k => {
+if (features[k]) bbIRHarvestStoredSeries(features[k], k, 0, harvested);
+});
+}
+let best = null;
+harvested.forEach(h => {
+const dA = bbIRSeriesDelta(h.values, fA.games.map(g => g.scored));
+const dB = bbIRSeriesDelta(h.values, fB.games.map(g => g.scored));
+const d = Math.min(dA, dB);
+if (!best || d < best.delta) best = {
+path: h.path,
+delta: d
+};
+});
+let status = "NO_STORED_SERIES";
+if (best && Number.isFinite(best.delta)) status = best.delta <= BB_INPUT_REPAIR_TOLERANCE_PTS ? "OK" : "MISMATCH_CORRECTED";
+counts.marketsRepaired = (counts.marketsRepaired || 0) + 1;
+if (status === "MISMATCH_CORRECTED") counts.mismatches = (counts.mismatches || 0) + 1;
+m.repairedInputs = {
+version: BB_INPUT_REPAIR_VERSION,
+at: new Date().toISOString(),
+asOfMs: capturedAtMs,
+window: 10,
+teamA: {
+key: keyA,
+scored: fA.games.map(g => g.scored),
+allowed: fA.games.map(g => g.allowed)
+},
+teamB: {
+key: keyB,
+scored: fB.games.map(g => g.scored),
+allowed: fB.games.map(g => g.allowed)
+},
+complete: fA.n >= 10 && fB.n >= 10,
+storedComparison: best && Number.isFinite(best.delta) ? {
+path: best.path,
+delta: +best.delta.toFixed(2)
+} : null,
+status: status,
+source: "ledger_tracker_game_index"
+};
+return "REPAIRED";
+}
+function bbInputRepairStatus() {
+const st = bbIRLoadState();
+return {
+phase: st.phase || "idle",
+cursor: st.cursor || 0,
+counts: st.counts || {},
+startedAt: st.startedAt || null,
+finishedAt: st.finishedAt || null,
+lastError: st.lastError || null,
+repairVersion: BB_INPUT_REPAIR_VERSION
+};
+}
+async function bbInputRepairRun(opts) {
+opts = opts || {};
+const st = bbIRLoadState();
+if (st.phase === "running" && !opts.force) return bbInputRepairStatus();
+const runState = {
+phase: "running",
+cursor: 0,
+counts: {
+batchesScanned: 0,
+batchesRepaired: 0,
+marketsRepaired: 0,
+mismatches: 0,
+insufficientGames: 0,
+skipped: 0
+},
+version: BB_INPUT_REPAIR_VERSION,
+startedAt: new Date().toISOString(),
+finishedAt: null,
+lastError: null
+};
+bbIRPersistState(runState);
+window.__bbInputRepairRunning = true;
+const auditOnly = opts.auditOnly === true;
+const idx = bbIRBuildGameIndex();
+const batches = (g_bbAL.batches || []).slice();
+const CHUNK = 25;
+for (let i = 0; i < batches.length; i += CHUNK) {
+const dirty = [];
+for (let j = i; j < Math.min(i + CHUNK, batches.length); j++) {
+const batch = batches[j];
+runState.counts.batchesScanned++;
+if (!batch || !Array.isArray(batch.markets)) continue;
+let batchDirty = false;
+batch.markets.forEach(m => {
+try {
+const r = bbIRRepairMarket(batch, m, idx, runState.counts);
+if (r === "REPAIRED") {
+batchDirty = true;
+} else if (r !== "REPAIRED" && r !== "ALREADY") runState.counts.skipped++;
+} catch (_mErr) {
+runState.counts.skipped++;
+}
+});
+if (batchDirty && !auditOnly) dirty.push(batch);
+}
+if (dirty.length) {
+try {
+for (const b of dirty) await bbALSaveBatch(b);
+runState.counts.batchesRepaired += dirty.length;
+} catch (_sErr) {
+runState.lastError = String(_sErr && _sErr.message || _sErr);
+}
+}
+runState.cursor = Math.min(i + CHUNK, batches.length);
+bbIRPersistState(runState);
+await new Promise(resolve => setTimeout(resolve, 0));
+}
+runState.phase = auditOnly ? "AUDITED" : "DONE";
+runState.batchesAtDone = batches.length;
+runState.finishedAt = new Date().toISOString();
+bbIRPersistState(runState);
+window.__bbInputRepairRunning = false;
+if (!auditOnly) {
+try {
+if (typeof window.bbALRunAutonomousStep === "function") window.bbALRunAutonomousStep({
+silent: true,
+source: "input-repair-complete"
+});
+} catch (_e) {}
+try {
+if (window.bbOmega && typeof window.bbOmega.autonomousStep === "function") window.bbOmega.autonomousStep({
+silent: true
+});
+} catch (_e2) {}
+try {
+if (typeof window.renderConfigsPanel === "function") window.renderConfigsPanel();
+} catch (_e3) {}
+}
+return bbInputRepairStatus();
+}
+function bbIRPreferredFeatures(market) {
+if (!market || typeof market !== "object") return null;
+const rep = market.repairedInputs;
+if (!rep || Number(rep.version) < BB_INPUT_REPAIR_VERSION) return market.features || null;
+const base = market.features && typeof market.features === "object" ? market.features : {};
+return Object.assign({}, base, {
+repairedInputs: rep,
+formRepairedLast10: {
+teamA: rep.teamA,
+teamB: rep.teamB,
+asOfMs: rep.asOfMs,
+complete: rep.complete === true
+}
+});
+}
+window.bbInputRepair = {
+run: bbInputRepairRun,
+status: bbInputRepairStatus,
+reset: () => {
+try {
+localStorage.removeItem(BB_INPUT_REPAIR_STATE_KEY);
+} catch (_e) {}
+},
+preferredFeatures: bbIRPreferredFeatures
+};
+try {
+if (!window.__bbInputRepairAutoTimer) {
+let bbIRLastCount = -1, bbIRStable = 0;
+window.__bbInputRepairAutoTimer = setInterval(() => {
+try {
+const st = bbIRLoadState();
+if (st.phase === "running") return;
+const n = (g_bbAL.batches || []).length;
+if (st.phase === "DONE" && Number(st.version) >= BB_INPUT_REPAIR_VERSION) {
+const doneN = Number(st.batchesAtDone || 0);
+if (n <= doneN * 1.05 + 10) {
+clearInterval(window.__bbInputRepairAutoTimer);
+return;
+}
+}
+if (n < 20) return;
+if (n === bbIRLastCount) bbIRStable++; else {
+bbIRStable = 0;
+bbIRLastCount = n;
+}
+if (bbIRStable >= 2) {
+bbIRStable = 0;
+bbInputRepairRun({});
+}
+} catch (_e) {}
+}, 60000);
+}
+} catch (_autoErr) {}
 async function bbALDeleteBatches(ids) {
 const set = new Set((ids || []).filter(Boolean));
 if (!set.size) return 0;
@@ -91353,6 +91711,11 @@ const fm = bbALFrozenSnapshotMarket(b, m);
 if (!fm) return false;
 if (marketKey && String(fm.marketKey).toLowerCase() !== cacheKey) return false;
 return m.actualValue != null && bbALNum(fm.baseProjection) != null && !!m.settledAt && Number.isFinite(Date.parse(m.settledAt)) && /^(WIN|LOSS|PUSH)$/i.test(String(m.result || ""));
+});
+if (typeof bbIRPreferredFeatures === "function") rows.forEach(r => {
+try {
+r.preferredFeatures = bbIRPreferredFeatures(r.market);
+} catch (_ePref) {}
 });
 bbALTrainingRowsCache.set(cacheKey, rows);
 return rows;
@@ -96892,6 +97255,7 @@ teamA: b.teamAName,
 teamB: b.teamBName,
 roleA: b.roleA,
 relaxed: !!b.provenanceRelaxed || !(b.eventDateVerified && b.eventIdVerified && b.eventIdentityVerified === true && !b.homeAwayReversedWarning),
+rep: !!(m.repairedInputs && Number(m.repairedInputs.version) >= 1),
 cap: Number(b.capturedAtMs),
 league: b.league,
 competitionId: String(histCompetition(b).id)
@@ -99493,6 +99857,14 @@ body: edgeBody
 }
 h += sec("edgeLab", "Edge Lab (loss forensics · matchups · line bands · rest · tendencies)", _edgeCache.body, "No eligible settled rows yet.");
 } catch (_edgeErr) {}
+try {
+const rs = window.bbInputRepair && typeof window.bbInputRepair.status === "function" ? window.bbInputRepair.status() : null;
+if (rs) {
+const c = rs.counts || {};
+const repBody = row("Status", esc(String(rs.phase || "idle").toUpperCase()) + (rs.lastError ? " · last error: " + esc(rs.lastError) : "")) + row("Batches scanned / repaired", Number(c.batchesScanned || 0) + " / " + Number(c.batchesRepaired || 0)) + row("Markets given rebuilt last-10 inputs", Number(c.marketsRepaired || 0)) + row("Stored-input mismatches corrected", Number(c.mismatches || 0) + " (tolerance 1 pt)") + row("Rows without ≥8 rebuildable games", Number(c.insufficientGames || 0)) + row("Repair version", "v" + Number(rs.repairVersion || 1)) + row("Last run", rs.finishedAt ? esc(new Date(rs.finishedAt).toLocaleString()) : rs.startedAt ? esc(new Date(rs.startedAt).toLocaleString()) : "not run yet") + '<div class="muted">Repairs are written beside the sealed original (never over it), saved to R2 automatically, and the learner prefers them when present. Rows without enough rebuildable game history stay flagged instead of being faked.</div>';
+h += sec("inputRepair", "Input repair (last-10 completion & correction)", repBody, "Repair engine unavailable.");
+}
+} catch (_irErr) {}
 try {
 const hs = typeof getEngineHealthSnapshot === "function" ? getEngineHealthSnapshot() : null;
 if (hs) {
