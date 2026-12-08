@@ -1,0 +1,23 @@
+name: Worker ops
+
+on:
+  workflow_dispatch:
+    inputs:
+      sub:
+        description: "learn-sync sub path (e.g. repair, settle)"
+        required: true
+      body:
+        description: "JSON body"
+        required: true
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - name: POST to worker learn-sync
+        run: |
+          curl -sS -X POST \
+            -H "X-Engine-User: THE_BET_CEO_KEY_H" \
+            -H "Content-Type: application/json" \
+            -d '${{ github.event.inputs.body }}' \
+            "https://thebetceo-engine.ridwantunde636.workers.dev/learn-sync/v1/THE_BET_CEO_KEY_H/${{ github.event.inputs.sub }}"
