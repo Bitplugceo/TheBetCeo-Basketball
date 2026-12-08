@@ -14608,23 +14608,6 @@ onclick="triggerTrackerMilitaryRaid()"
 </button>
 <button
 type="button"
-id="trackerHealthBtn"
-class="tracker-insights-btn"
-title="Engine health dashboard"
->
-❤️
-</button>
-<button
-type="button"
-id="trackerEdgeLabBtn"
-class="tracker-insights-btn"
-title="Edge Lab: CLV, unit returns (proxy), calibration and automatic pause"
-aria-label="Edge Lab"
->
-📈
-</button>
-<button
-type="button"
 id="trackerConfigBtn"
 class="tracker-insights-btn"
 title="Self-learning engine (read-only)"
@@ -37162,7 +37145,7 @@ dataHtml = '<pre style="color:#888;font-size:9px;margin:4px 0 0 0;padding:6px;ba
 }
 return '<div style="padding:8px;border-bottom:1px solid #151515;"><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;"><span style="color:#555;font-size:9px;min-width:65px;flex-shrink:0;">' + esc(e.ts) + '</span><span style="color:' + def.color + ';font-size:10px;font-weight:900;min-width:75px;flex-shrink:0;">' + icon + " " + esc(e.level) + '</span><span style="color:#777;font-size:9px;min-width:80px;flex-shrink:0;">[' + esc(e.section) + ']</span><span style="color:' + def.color + ';font-size:11px;font-weight:700;flex:1;white-space:pre-wrap;">' + esc(e.msg) + "</span></div>" + dataHtml + "</div>";
 }).join("");
-const headerBtns = '<button onclick="AFDB.copy(this)" style="background:#111;border:1px solid #333;color:#49d45f;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📋 Copy Log</button><button onclick="AFDB.clear()" style="background:#111;border:1px solid #333;color:#ff5c61;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">🗑️ Clear</button><button onclick="if(window.bbClearEngineErrorPage)bbClearEngineErrorPage(this)" style="background:#2a1214;border:1px solid #6b171b;color:#ff767b;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">🧹 CLEAR EVERYTHING</button><button onclick="typeof triggerTrackerMilitaryRaid === \'function\' ? triggerTrackerMilitaryRaid() : AFDB.runTestFetch()" style="background:#2a0608;border:1px solid #d91f26;color:#fff;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;box-shadow:0 0 8px rgba(217,31,38,0.4);">🚨 MILITARY RAID</button><button onclick="window.openVisualReportFromDebug()" style="background:#111;border:1px solid #333;color:#d4af37;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📊 Tracker Report</button><button onclick="AFDB.close()" style="background:#111;border:1px solid #555;color:#ccc;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">✕ Close</button>';
+const headerBtns = '<button onclick="AFDB.copy(this)" style="background:#111;border:1px solid #333;color:#49d45f;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📋 Copy Log</button><button onclick="AFDB.clear()" style="background:#111;border:1px solid #333;color:#ff5c61;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">🗑️ Clear</button><button onclick="typeof triggerTrackerMilitaryRaid === \'function\' ? triggerTrackerMilitaryRaid() : AFDB.runTestFetch()" style="background:#2a0608;border:1px solid #d91f26;color:#fff;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;box-shadow:0 0 8px rgba(217,31,38,0.4);">🚨 MILITARY RAID</button><button onclick="window.openVisualReportFromDebug()" style="background:#111;border:1px solid #333;color:#d4af37;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📊 Tracker Report</button><button onclick="AFDB.close()" style="background:#111;border:1px solid #555;color:#ccc;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">✕ Close</button>';
 const emptyMsg = _showOnlyErrors ? "No suspects arrested. The code is clean." : "No log entries yet. Run a fetch.";
 const filterLabel = `🎯 LEVEL: ${_currentLogLevel}`;
 const knownIssuesHtml = '<details style="background:#0d0d0d;border-bottom:1px solid #1a1a1a;flex-shrink:0;"><summary style="padding:8px 12px;color:#d4af37;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:0.8px;cursor:pointer;list-style:none;">🛠️ KNOWN ISSUES — ARRESTED &amp; FIXED (tap to expand)</summary>' + '<div style="padding:2px 12px 10px 12px;color:#999;font-size:10px;line-height:1.6;">' + '<div><b style="color:#49d45f;">ISSUE-RAID-01</b> &mdash; Deleted/old picks resurrecting: local storage scanned multiple legacy snapshot keys and picked whichever had the most picks, which could be a stale copy from before a deletion. Fixed: deletions now filtered across every candidate before scoring, and losing keys are purged permanently.</div>' + '<div><b style="color:#49d45f;">ISSUE-RAID-02</b> &mdash; Settled picks never left the page: a missing settledAt used to fall back to "now", making an old pick look freshly-settled forever. Fixed: falls back to real historical dates only.</div>' + '<div><b style="color:#49d45f;">ISSUE-RAID-03</b> &mdash; Tracked Picks vs Engine Report count mismatch: header and report each rolled their own un-deduped pool, and the report\'s headline number was silently scoped to learning-eligible picks only (current model version, decisive results, no pushes). Fixed: both now read one canonical deduped pool, and the report shows an explicit retained-history figure matching the canonical tracker pool, labeled separately from the model-tuning figure; archive truncation means it is not a lifetime-complete total.</div>' + '<div><b style="color:#49d45f;">ISSUE-RAID-04</b> &mdash; 10h archive cutoff not enforced: archiving only ran as a side effect of background network syncs, which didn\'t fire while the page just sat open. Fixed: enforced on every render, every 60s while the tracker is open, and every 5 minutes globally &mdash; all local, no network required.</div>' + '<div><b style="color:#49d45f;">ISSUE-RAID-05</b> &mdash; Military Raid was cosmetic: one status flash + a single diagnostic fetch test, and the debug-panel copy of the button didn\'t even do that. Fixed: one tap now purges zombie storage, reconciles buckets, force-settles pending picks, force-syncs live games, archives expired picks, saves to every layer, re-hydrates, repairs count desyncs, re-renders, then runs the diagnostic sweep &mdash; from either button.</div>' + "</div></details>";
@@ -99316,6 +99299,104 @@ lines.push("findings:");
 S.findings.forEach(f => lines.push(" - [" + f.sev + "] " + f.title + (f.fix ? "  FIX: " + f.fix : "")));
 return lines.join("\n");
 }
+function bbLearnerChangeReport() {
+const L = [];
+const bar = "==================================================";
+const sec2 = t => { L.push("", bar, t, bar); };
+L.push("LEARNER CHANGE REPORT \u2014 everything the learner changed, and why");
+L.push("Generated: " + new Date().toISOString());
+try {
+sec2("[1] LEARNED POLICY (currently live)");
+L.push("status: " + (S.cfg && S.cfg.status));
+L.push("win multiplier (wm): " + (S.cfg && S.cfg.wm) + " \u2014 scales confidence when the engine is running hot/cold");
+L.push("evidence k (evK): " + (S.cfg && S.cfg.evK) + " \u2014 how much data a market needs before the learner trusts it");
+L.push("kernel (k): " + (S.cfg && S.cfg.k) + " \u2014 memory blend factor");
+L.push("half-life (half): " + (S.cfg && S.cfg.half));
+L.push("trap probability (trapP): " + (S.cfg && S.cfg.trapP) + " \u2014 would-veto trap rule");
+L.push("cold streak (coldN): " + (S.cfg && S.cfg.coldN) + " \u2014 losses before corrections are scaled back");
+L.push("probation: " + (S.probation ? "learned corrections at " + Math.round(S.probation.scale * 100) + "% until " + S.probation.needed + " new results" : "none (full strength)"));
+} catch (_e1) { L.push("(policy section unavailable: " + _e1 + ")"); }
+try {
+sec2("[2] PER-LEAGUE LEARNED SETTINGS (live overrides \u2014 this is the NBA != Germany BBL layer)");
+const ov = typeof g_tunableParamLeagueOverrides === "object" && g_tunableParamLeagueOverrides ? g_tunableParamLeagueOverrides : {};
+const lgKeys = Object.keys(ov).sort();
+if (!lgKeys.length) L.push("(no per-league overrides yet \u2014 all leagues still use the code defaults)");
+lgKeys.forEach(lg => {
+L.push("");
+L.push("LEAGUE: " + lg);
+const params = ov[lg];
+Object.keys(params).sort().forEach(pk => {
+const e = params[pk];
+let v = e && e.value;
+if (Array.isArray(v)) v = "[" + v.join(", ") + "]";
+let note = "";
+if (pk === "teamWeightBase" && Number.isFinite(Number(v))) note = "  \u2192 blending: " + Math.round(Number(v) * 100) + "% recent team form / " + Math.round((1 - Number(v)) * 100) + "% H2H";
+L.push("  " + pk + " = " + v + (e && e.lastVerifiedAt ? "  (last verified " + String(e.lastVerifiedAt).slice(0, 10) + ")" : "") + note);
+});
+});
+} catch (_e2) { L.push("(per-league section unavailable: " + _e2 + ")"); }
+try {
+sec2("[3] FULL CHANGE HISTORY \u2014 every automatic change, with the reason");
+let hist = [];
+try { hist = JSON.parse(localStorage.getItem("BB_TUNER_APPLY_HISTORY_V2") || "[]"); } catch (_h) { hist = []; }
+if (!Array.isArray(hist) || !hist.length) L.push("(no tuner apply history yet \u2014 nothing has been auto-applied so far)");
+hist.slice(-50).reverse().forEach((r, i) => {
+L.push("");
+L.push("[#" + (hist.length - i) + "] " + (r.appliedAt || "?") + " \u00b7 scope " + (r.scope || "?") + (r.league ? " " + r.league : "") + " \u00b7 market " + (r.marketKey || "multi") + " \u00b7 sample " + (r.sampleCount != null ? r.sampleCount : "?") + "/" + (r.requiredSample != null ? r.requiredSample : "?"));
+(r.parameters || []).forEach(pp => {
+let pv = pp.previousValue, nv = pp.newValue;
+if (Array.isArray(pv)) pv = "[" + pv.join(", ") + "]";
+if (Array.isArray(nv)) nv = "[" + nv.join(", ") + "]";
+L.push("    " + pp.key + ": " + pv + "  \u2192  " + nv);
+});
+if (r.reason) L.push("    WHY: " + r.reason);
+if (r.provenance) L.push("    SOURCE: " + r.provenance);
+if (r.proposalId) L.push("    proposal: " + r.proposalId);
+});
+} catch (_e3) { L.push("(change history section unavailable: " + _e3 + ")"); }
+try {
+sec2("[4] ENGINE SETTINGS TIMELINE (auto-detected config shifts)");
+if (Array.isArray(S.eras) && S.eras.length) {
+const er = S.eras[S.eras.length - 1];
+L.push("Current era: " + er.id + " \u00b7 since " + new Date(er.at).toISOString());
+(er.diffs || []).slice(0, 10).forEach(d => L.push("  diff: " + d));
+} else L.push("(no eras recorded)");
+if (Array.isArray(S.cfgChanges) && S.cfgChanges.length) {
+S.cfgChanges.slice(0, 15).forEach(c => {
+L.push("");
+L.push("  change at " + new Date(c.at).toISOString() + ":");
+(c.diffs || []).forEach(d => L.push("    " + d));
+});
+} else L.push("(no settings shifts recorded yet)");
+} catch (_e4) { L.push("(timeline section unavailable: " + _e4 + ")"); }
+try {
+sec2("[5] APPLIED SCOPED CORE SETTINGS (backtest-validated, in use now)");
+const app = S.core && S.core.applied ? S.core.applied : {};
+const keys = Object.keys(app);
+if (!keys.length) L.push("(nothing promoted to applied yet)");
+keys.forEach(k => {
+const a = app[k];
+L.push("  " + k + " \u2192 offense " + a.offense + " \u00b7 H2H " + a.h2h + " \u00b7 window " + a.window);
+});
+} catch (_e5) { L.push("(applied settings section unavailable: " + _e5 + ")"); }
+try {
+sec2("[6] WATCHDOG FINDINGS & SUGGESTED ACTIONS");
+if (!S.findings.length) L.push("(no open findings)");
+S.findings.forEach(f => L.push("  [" + f.sev + "] " + f.title + (f.detail ? " \u2014 " + f.detail : "") + (f.fix ? "\n     SUGGESTED: " + f.fix : "")));
+} catch (_e6) { L.push("(findings section unavailable: " + _e6 + ")"); }
+try {
+sec2("[7] HOW TO HARDCODE THIS INTO THE REAL CODE");
+L.push("Give this entire report to a model/engineer. Pointers:");
+L.push("  \u2022 Blending baseline 50/50 lives in FIXED_BLEND in index.html; the per-league override consumed by getDynamicWeights() is TUNABLE_PARAM_REGISTRY.teamWeightBase (min .2 / max .8).");
+L.push("  \u2022 Learned per-league values are persisted in localStorage under the tunable-param league overrides key and the tuner history key BB_TUNER_APPLY_HISTORY_V2.");
+L.push("  \u2022 To freeze a learned value permanently: set it as the TUNABLE_PARAM_REGISTRY default (or seed the league override) for that league + market.");
+L.push("  \u2022 The FT benchmark path intentionally stays 50/50 (diagnostic); the H1 path applies the learned offense weight live.");
+L.push("  \u2022 A second text snapshot of raw values is available on the same page: the Hardcode pack card.");
+} catch (_e7) { L.push("(hardcode section unavailable: " + _e7 + ")"); }
+L.push("");
+L.push("END OF REPORT \u2014 generated automatically by the learner.");
+return L.join("\n");
+}
 let LIVE = null;
 function liveWalk() {
 const t = nowMs();
@@ -99627,6 +99708,10 @@ log: {
 title: "Learner log",
 body: `<p>The log shows the most recent OMEGA events, such as completed backtests, policy state changes, settings promotions, repairs and job errors. The dashboard displays only the latest six entries to keep this panel compact.</p><p>Use it to understand what the learner just did and why a status changed. Detailed structured findings are in the Watchdog, and the policy’s latest comparison is in the Policy Lab.</p>`
 },
+learnerReport: {
+title: "Learner change report",
+body: `<p>A full, human-readable account of everything the learner changed automatically and why: the currently live policy, every per-league learned setting, the complete change history with the reason recorded for each automatic change, engine-settings timeline, applied scoped settings and open watchdog findings.</p><ul><li>Expand the panel to read it; use <strong>Copy report</strong> to paste it to a model to hardcode the changes into the real engine code (e.g. change the 50/50 blend to a learned 60/40 for a league).</li><li>Section 7 tells the model exactly where each value lives in the code.</li></ul><div class="bbom-info-note">Reading or copying this report never changes the engine by itself.</div>`
+},
 hardcodePack: {
 title: "Hardcode pack — configuration snapshot",
 body: `<p>The Hardcode pack displays a text snapshot of OMEGA’s current policy values, applied core settings, test results and engine metadata. It is intended for review and controlled source-code updates when you decide that a learned setting should be frozen into defaults.</p><ul><li>Expand the panel to inspect the generated text.</li><li>Use <strong>Copy</strong> to copy the current pack to the clipboard where browser permissions allow.</li><li>Copying the pack does not edit the application source, apply a setting, or change a prediction by itself.</li></ul><div class="bbom-info-note">Review the evidence and keep a backup before making any hard-coded change. Do not promote a setting just because it appears in this snapshot.</div>`
@@ -99921,7 +100006,7 @@ at: _nowEdge,
 body: edgeBody
 };
 }
-h += sec("edgeLab", "Edge Lab (loss forensics · matchups · line bands · rest · tendencies)", _edgeCache.body, "No eligible settled rows yet.");
+h += sec("edgeLab", "Edge Lab (loss forensics · matchups · line bands · rest · tendencies)", _edgeCache.body + '<button type="button" class="alt" onclick="window.bbEdgeLab&&window.bbEdgeLab.open()">Open full Edge Lab (CLV \u00b7 unit returns \u00b7 calibration \u00b7 auto-pause \u00b7 line watch)</button>', "No eligible settled rows yet.");
 } catch (_edgeErr) {}
 try {
 const rs = window.bbInputRepair && typeof window.bbInputRepair.status === "function" ? window.bbInputRepair.status() : null;
@@ -99936,7 +100021,7 @@ const hs = typeof getEngineHealthSnapshot === "function" ? getEngineHealthSnapsh
 if (hs) {
 let ehBody = row("Model health", esc(hs.modelHealth ? String(hs.modelHealth.status || "unknown") : "select a league to evaluate")) + row("Recent log errors / warnings", Number(hs.errorCount || 0) + " / " + Number(hs.warnCount || 0)) + row("localStorage used", (Number(hs.storageBytes || 0) / 1024).toFixed(1) + " KB") + row("Consecutive save failures", String(hs.saveFailureCount || 0)) + row("Tracker volume", Number(hs.settled || 0) + " settled · " + Number(hs.wins || 0) + "W-" + Number(hs.losses || 0) + "L · " + Number(hs.activeCount || 0) + " active") + row("Last retrain pass", hs.lastRetrain ? esc(bbFmt12DateTime(hs.lastRetrain.ts)) + " · after " + hs.lastRetrain.settledCount + " settled" : "never (needs 25+ settled)");
 if (hs.modelHealth) ehBody += row("Win-rate drift (last 5 vs retained)", hs.modelHealth.drift != null ? (hs.modelHealth.drift >= 0 ? "+" : "") + (100 * hs.modelHealth.drift).toFixed(1) + " pts over " + hs.modelHealth.n + " settled" : "–") + row("Probability calibration", hs.calibration ? "Brier " + Number(hs.calibration.brierScore).toFixed(4) + " · ECE " + Number(hs.calibration.ece).toFixed(4) + " (n " + hs.calibration.n + ")" : "needs 20+ graded probabilities");
-h += sec("engineHealthLearner", "Engine health (live diagnostics)", ehBody, "Health snapshot unavailable.");
+h += sec("engineHealthLearner", "Engine health (live diagnostics)", ehBody + '<button type="button" class="alt" onclick="typeof toggleTrackerHealthView===&quot;function&quot;&&toggleTrackerHealthView()">Open full Engine Health view</button>', "Health snapshot unavailable.");
 }
 } catch (_ehErr) {}
 h += sec("coreLab", "Core Lab (all captured markets · learned offense/defense + Last 5)", S.core.last ? Object.keys(S.core.last).filter(m => Object.prototype.hasOwnProperty.call(SID, m)).map(m => {
@@ -99950,6 +100035,7 @@ h += sec("engineDna", "Engine DNA", er ? row("Current era", esc(er.id) + " · " 
 h += sec("watchdog", "Watchdog (" + S.findings.length + ")", S.findings.map(f => '<div class="row watchdog-row"><span><strong>' + esc(f.title) + "</strong>" + (f.detail ? '<br><span class="muted">' + esc(f.detail) + "</span>" : "") + (f.fix ? '<div class="watchdog-fix"><b>Suggested action:</b> ' + esc(f.fix) + "</div>" : "") + '</span><span><span class="tag ' + esc(f.sev) + '">' + esc(f.sev) + "</span></span></div>").join(""), "No problems found.");
 if (S.forward && (S.forward.vetoN || S.forward.memN)) h += sec("liveEvidence", "Live (forward) evidence", row("Would-veto plays that settled", S.forward.vetoN + " (" + (S.forward.vetoN ? pc(S.forward.vetoWins / S.forward.vetoN) : "–") + " won)") + row("Memory vs engine error", (S.forward.memoryMae == null ? "–" : esc(S.forward.memoryMae)) + " vs " + (S.forward.engineMae == null ? "–" : esc(S.forward.engineMae)) + " pts (" + S.forward.memN + " games)"), "");
 h += sec("log", "Log", S.log.slice(0, 6).map(l => '<div class="row"><span class="muted">' + esc(l) + "</span></div>").join(""), "Empty.");
+h += '<details class="bbom-details">' + infoBtn("learnerReport", "Learner change report") + "<summary>Learner change report (everything it changed &amp; why \u2014 copy to hardcode)</summary><pre>" + esc(bbLearnerChangeReport()) + '</pre><button type="button" class="alt" onclick="navigator.clipboard&&navigator.clipboard.writeText(window.bbOmega.learnerReport())">Copy report</button></details>';
 h += '<details class="bbom-details">' + infoBtn("hardcodePack", "Hardcode pack") + "<summary>Hardcode pack (copy when you are ready to freeze what it learned)</summary><pre>" + esc(hardcodePack()) + '</pre><button type="button" class="alt" onclick="navigator.clipboard&&navigator.clipboard.writeText(window.bbOmega.hardcodePack())">Copy</button></details>';
 h += '<div class="bbom-info-overlay" id="bbomInfoOverlay" aria-hidden="true" onclick="if(event.target===this)window.bbOmega.closeInfo()"><section class="bbom-info-card" role="dialog" aria-modal="true" aria-labelledby="bbomInfoTitle"><div class="bbom-info-head"><h3 id="bbomInfoTitle">Information</h3><button type="button" class="bbom-info-close" onclick="window.bbOmega.closeInfo()">Close ✕</button></div><div class="bbom-info-body" id="bbomInfoBody"></div></section></div>';
 h += "</div>";
@@ -100124,6 +100210,7 @@ catchUpSettle: catchUpSettle,
 storageGuard: storageGuard,
 selfTest: selfTest,
 hardcodePack: hardcodePack,
+learnerReport: bbLearnerChangeReport,
 blendDelta: blendDelta,
 corrScale: corrScale,
 coreWeight: coreWeight,
