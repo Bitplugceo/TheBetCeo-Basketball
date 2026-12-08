@@ -3848,6 +3848,23 @@ function bbFballExtractJsUrls(bodyRaw) {
   }
   return out.concat(wss);
 }
+__name(bbFballExtractJsonScripts, "bbFballExtractJsonScripts");
+function bbFballExtractJsonScripts(body) {
+  const out = [];
+  const re = /<script[^>]*type=["']application\/(?:json|ld\+json)["'][^>]*>([\s\S]{0,120000}?)<\/script>/g;
+  let m;
+  while ((m = re.exec(body)) !== null && out.length < 6)
+    out.push({ len: m[1].length, head: m[1].slice(0, 1200) });
+  return out;
+}
+__name(bbFballNeedleWindows, "bbFballNeedleWindows");
+function bbFballNeedleWindows(body, needle) {
+  const out = [];
+  let idx = -1;
+  while (out.length < 4 && (idx = body.indexOf(needle, idx + 1)) !== -1)
+    out.push(body.slice(Math.max(0, idx - 200), idx + 600));
+  return out;
+}
 __name(bbFballProbeRoute, "bbFballProbeRoute");
 async function bbFballProbeRoute(request, url) {
   if (request.method !== "GET")
@@ -3891,7 +3908,8 @@ async function bbFballProbeRoute(request, url) {
         if (n)
           markers[marker] = n;
       }
-      results.push({ url: t, ok: true, status: resp.status, contentType: ct, bytes: body.length, ms: Date.now() - started, markers, scriptSrcs: bbFballExtractScriptSrcs(body), apiUrls: bbFballExtractApiUrls(body).concat(bbFballExtractJsUrls(body)), relApis: bbFballExtractRelApis(body), nuxtHead: bbFballExtractNuxtData(body) });
+      const needle = url.searchParams.get("needle");
+      results.push({ url: t, ok: true, status: resp.status, contentType: ct, bytes: body.length, ms: Date.now() - started, markers, needleWindows: needle ? bbFballNeedleWindows(bbFballUnescape(body), needle) : undefined, jsonScripts: bbFballExtractJsonScripts(body), scriptSrcs: bbFballExtractScriptSrcs(body), apiUrls: bbFballExtractApiUrls(body).concat(bbFballExtractJsUrls(body)), relApis: bbFballExtractRelApis(body), nuxtHead: bbFballExtractNuxtData(body) });
     } catch (e) {
       results.push({ url: t, ok: false, error: String(e && e.message || e), ms: Date.now() - started });
     }
