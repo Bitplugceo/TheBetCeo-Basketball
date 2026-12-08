@@ -98424,10 +98424,29 @@ o[mk] = s;
 });
 return o;
 }
-function extractSeries(b, mk) {
+function extractSeries(b, mk, m) {
 try {
-if (b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series[mk]) return b.omegaCtx.series[mk];
+if (b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series[mk]) {
+const st0 = b.omegaCtx.series[mk];
+const fourOk0 = st0 && [ "aS", "aA", "bS", "bA" ].every(k => Array.isArray(st0[k]) && st0[k].filter(Number.isFinite).length >= 3);
+const mismatch0 = m && m.repairedInputs && m.repairedInputs.status === "MISMATCH_CORRECTED";
+if (fourOk0 && !mismatch0) return st0;
+}
 } catch (_e) {}
+try {
+if (m && m.repairedInputs && Number(m.repairedInputs.version) >= 1 && [ "ft", "team_a", "team_b", "winner", "handicap" ].indexOf(mk) >= 0) {
+const ri = m.repairedInputs, tA = ri.teamA || {}, tB = ri.teamB || {};
+const ok = v => Array.isArray(v) && v.filter(Number.isFinite).length >= 3;
+if (ok(tA.scored) && ok(tA.allowed) && ok(tB.scored) && ok(tB.allowed)) return {
+aS: tA.scored.filter(Number.isFinite),
+aA: tA.allowed.filter(Number.isFinite),
+bS: tB.scored.filter(Number.isFinite),
+bA: tB.allowed.filter(Number.isFinite),
+aH: [],
+bH: []
+};
+}
+} catch (_eR) {}
 try {
 const vi = b.sourceSnapshots && b.sourceSnapshots.visibleModelInputs;
 if (!Array.isArray(vi)) return null;
@@ -98561,7 +98580,7 @@ return res;
 };
 for (const mkt of Object.keys(SID)) {
 const rows = latest.filter(r => r.m.marketKey === mkt).map(r => {
-const s = extractSeries(r.b, mkt);
+const s = extractSeries(r.b, mkt, r.m);
 if (!s || s.aS.length < 3 || s.bS.length < 3 || s.aA.length < 3 || s.bA.length < 3) return null;
 const p0 = fin(r.m.projection) ? Number(r.m.projection) : num(r.m.baseProjection);
 return p0 == null ? null : {
