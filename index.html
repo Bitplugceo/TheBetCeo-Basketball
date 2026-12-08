@@ -89990,6 +89990,99 @@ source: "ledger_tracker_game_index"
 };
 return "REPAIRED";
 }
+function bbIRMemoryMatchFor(batch, F) {
+try {
+if (!batch || !F || F.deferred || !Array.isArray(F.games) || !F.games.length) return null;
+const wantA = bbALNormalizeName(batch.teamAName || ""), wantB = bbALNormalizeName(batch.teamBName || "");
+if (!wantA || !wantB) return null;
+const glg = String(bbIRNormLg(batch.league)).toLowerCase();
+const expected = String(typeof bbALBatchCompetitionId === "function" ? bbALBatchCompetitionId(batch) || "" : "");
+const cap = Number(batch.capturedAtMs), ko = Number(batch.eventDateMs);
+const koKnown = Number.isFinite(ko) && ko > 0;
+const anchor = koKnown ? ko : cap;
+if (!Number.isFinite(anchor) || anchor <= 0) return null;
+const tLo = anchor - (koKnown ? 3 : 2) * 36e5, tHi = anchor + (koKnown ? 3 : 36) * 36e5;
+const cands = [];
+F.games.forEach(g => {
+if (!g || !g.c || !g.c.ft || !Number.isFinite(Number(g.c.ft[0])) || !Number.isFinite(Number(g.c.ft[1]))) return;
+if (Number(g.t) < tLo || Number(g.t) > tHi) return;
+const gut = String(g.ut || "").toLowerCase();
+if (glg && gut && gut !== glg) return;
+cands.push(g);
+});
+if (!cands.length) return null;
+let use = null, matchedBy = null;
+const strong = expected ? cands.filter(g => g.competitionId != null && String(g.competitionId) === expected) : [];
+if (strong.length === 1) {
+use = strong[0];
+matchedBy = "competitionId";
+} else {
+const byName = cands.filter(g => {
+const hn = bbALNormalizeName(F.teamNames && F.teamNames[g.h] || ""), an = bbALNormalizeName(F.teamNames && F.teamNames[g.a] || "");
+if (!hn || !an) return false;
+return hn === wantA && an === wantB || hn === wantB && an === wantA;
+});
+if (byName.length === 1) {
+use = byName[0];
+matchedBy = "name-pair";
+}
+}
+if (!use) return null;
+if (expected && use.competitionId != null && String(use.competitionId) !== expected && String(use.competitionId) !== "UNVERIFIED") return null;
+return {
+game: use,
+matchedBy: matchedBy
+};
+} catch (_eMM) {
+return null;
+}
+}
+function bbIRRecoverProvenance(batch, F, counts) {
+try {
+if (!batch || batch.roleARecovered || batch.eventDateRecovered) return false;
+let dirty = false;
+const mt = bbIRMemoryMatchFor(batch, F);
+if (mt && mt.game) {
+const g = mt.game;
+if (![ "home", "away" ].includes(String(batch.roleA || ""))) {
+const hn = bbALNormalizeName(F.teamNames && F.teamNames[g.h] || ""), an = bbALNormalizeName(F.teamNames && F.teamNames[g.a] || "");
+const wantA = bbALNormalizeName(batch.teamAName || "");
+if (wantA && hn && hn === wantA) {
+batch.roleA = "home";
+dirty = true;
+} else if (wantA && an && an === wantA) {
+batch.roleA = "away";
+dirty = true;
+}
+if (dirty) {
+batch.roleARecovered = {
+role: batch.roleA,
+matchedBy: mt.matchedBy,
+gameId: String(g.id || ""),
+at: new Date().toISOString(),
+version: 1
+};
+counts.rolesRecovered = (counts.rolesRecovered || 0) + 1;
+}
+}
+if (!(Number(batch.eventDateMs) > 0)) {
+batch.eventDateMs = Number(g.t);
+batch.eventDateRecovered = {
+ms: Number(g.t),
+matchedBy: mt.matchedBy,
+gameId: String(g.id || ""),
+at: new Date().toISOString(),
+version: 1
+};
+counts.kickoffsRecovered = (counts.kickoffsRecovered || 0) + 1;
+dirty = true;
+}
+}
+return dirty;
+} catch (_ePR) {
+return false;
+}
+}
 function bbInputRepairStatus() {
 const st = bbIRLoadState();
 return {
@@ -90015,7 +90108,9 @@ batchesRepaired: 0,
 marketsRepaired: 0,
 mismatches: 0,
 insufficientGames: 0,
-skipped: 0
+skipped: 0,
+rolesRecovered: 0,
+kickoffsRecovered: 0
 },
 version: BB_INPUT_REPAIR_VERSION,
 startedAt: new Date().toISOString(),
@@ -90026,6 +90121,7 @@ bbIRPersistState(runState);
 window.__bbInputRepairRunning = true;
 const auditOnly = opts.auditOnly === true;
 const idx = bbIRBuildGameIndex();
+const F = typeof loadFacts === "function" ? loadFacts() : null;
 const batches = (g_bbAL.batches || []).slice();
 const CHUNK = 25;
 for (let i = 0; i < batches.length; i += CHUNK) {
@@ -90035,6 +90131,9 @@ const batch = batches[j];
 runState.counts.batchesScanned++;
 if (!batch || !Array.isArray(batch.markets)) continue;
 let batchDirty = false;
+try {
+if (bbIRRecoverProvenance(batch, F, runState.counts)) batchDirty = true;
+} catch (_provErr) {}
 batch.markets.forEach(m => {
 try {
 const r = bbIRRepairMarket(batch, m, idx, runState.counts);
@@ -91728,7 +91827,8 @@ let provenanceRelaxed = false;
 if (!batch.eventDateVerified || !batch.eventIdVerified || batch.eventIdentityVerified !== true || batch.homeAwayReversedWarning) provenanceRelaxed = true;
 if (!bbALSnapshotHashValid(batch.originalPredictionSnapshot)) return false;
 const _frozenBatch = batch.originalPredictionSnapshot;
-if (String(_frozenBatch.teamAId || "") !== String(batch.teamAId || "") || String(_frozenBatch.teamBId || "") !== String(batch.teamBId || "") || String(_frozenBatch.roleA || "unknown") !== String(batch.roleA || "unknown")) return false;
+const _recoveredRole = batch.roleARecovered && batch.roleARecovered.role === batch.roleA && (batch.roleA === "home" || batch.roleA === "away");
+if (String(_frozenBatch.teamAId || "") !== String(batch.teamAId || "") || String(_frozenBatch.teamBId || "") !== String(batch.teamBId || "") || !_recoveredRole && String(_frozenBatch.roleA || "unknown") !== String(batch.roleA || "unknown")) return false;
 const _frozenMarket = bbALFrozenMarketIntegrity(batch, market);
 if (!_frozenMarket || bbALNum(_frozenMarket.baseProjection != null ? _frozenMarket.baseProjection : _frozenMarket.projection) == null) return false;
 if (!/^(winner)$/.test(String(market.marketKey || "").toLowerCase()) && _frozenMarket.line == null) return false;
@@ -100149,7 +100249,7 @@ repairVersion: 1,
 lastError: "repair module did not load (browser storage pressure likely) \u2014 Worker-side repair continues independently; see /diag"
 };
 const c = rs.counts || {};
-const repBody = row("Status", esc(String(rs.phase || "idle").toUpperCase()) + (rs.lastError ? " · last error: " + esc(rs.lastError) : "")) + row("Batches scanned / repaired", Number(c.batchesScanned || 0) + " / " + Number(c.batchesRepaired || 0)) + row("Markets given rebuilt last-10 inputs", Number(c.marketsRepaired || 0)) + row("Stored-input mismatches corrected", Number(c.mismatches || 0) + " (tolerance 1 pt)") + row("Rows without ≥8 rebuildable games", Number(c.insufficientGames || 0)) + row("Repair version", "v" + Number(rs.repairVersion || 1)) + row("Last run", rs.finishedAt ? esc(new Date(rs.finishedAt).toLocaleString()) : rs.startedAt ? esc(new Date(rs.startedAt).toLocaleString()) : "not run yet") + bbIRServerCardRow() + '<div class="muted">Repairs are written beside the sealed original (never over it), saved to R2 automatically, and the learner prefers them when present. Rows without enough rebuildable game history stay flagged instead of being faked.</div>';
+const repBody = row("Status", esc(String(rs.phase || "idle").toUpperCase()) + (rs.lastError ? " · last error: " + esc(rs.lastError) : "")) + row("Batches scanned / repaired", Number(c.batchesScanned || 0) + " / " + Number(c.batchesRepaired || 0)) + row("Home/away roles recovered from game memory", Number(c.rolesRecovered || 0)) + row("Kickoff times recovered from game memory", Number(c.kickoffsRecovered || 0)) + row("Markets given rebuilt last-10 inputs", Number(c.marketsRepaired || 0)) + row("Stored-input mismatches corrected", Number(c.mismatches || 0) + " (tolerance 1 pt)") + row("Rows without ≥8 rebuildable games", Number(c.insufficientGames || 0)) + row("Repair version", "v" + Number(rs.repairVersion || 1)) + row("Last run", rs.finishedAt ? esc(new Date(rs.finishedAt).toLocaleString()) : rs.startedAt ? esc(new Date(rs.startedAt).toLocaleString()) : "not run yet") + bbIRServerCardRow() + '<div class="muted">Repairs are written beside the sealed original (never over it), saved to R2 automatically, and the learner prefers them when present. Rows without enough rebuildable game history stay flagged instead of being faked.</div>';
 h += sec("inputRepair", "Input repair (last-10 completion & correction)", repBody, "Repair engine unavailable.");
 } catch (_irErr) {}
 try {

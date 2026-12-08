@@ -524,11 +524,11 @@ var SB_WARM_DEFAULT = { enabled: false, dryRun: true, dailyCap: 2400, gapMs: 600
 var SB_GATE_LEASE_TTL_MS = 60000;
 var SB_USER_MAX_WAIT_MS = 25000;
 var SB_REPAIR_VERSION = 1;
-var SB_REPAIR_GAP_MS = 12000; // one R2 batch processed per tick when active; zero SportyBet upstream traffic
+var SB_REPAIR_GAP_MS = 12000; // batches processed per tick bounded by synchronous CPU budget below; zero SportyBet upstream traffic
 var SB_REPAIR_HEARTBEAT_MS = 300000;
 var SB_REPAIR_RESCAN_MS = 1800000;
 var SB_REPAIR_CPU_BUDGET_MS = 6;
-var SB_REPAIR_MAX_BATCHES_PER_TICK = 4;
+var SB_REPAIR_MAX_BATCHES_PER_TICK = 16;
 var SB_REPAIR_SHARD_KEEP = 14;
 var SB_REPAIR_WINDOW = 10;
 var SB_REPAIR_MIN_GAMES = 8;
@@ -1154,9 +1154,10 @@ export class SportyBetGate {
       const cursorKey = isIndex ? "idxCursor" : "repCursor";
       const prefixB = LEARN_V1_PREFIX + cfg.userKey + "/b/";
       const prefixR = LEARN_V1_PREFIX + cfg.userKey + "/r/";
-      const t0 = Date.now();
-      let processed = 0;
-      while (processed < SB_REPAIR_MAX_BATCHES_PER_TICK && st[cursorKey] < st.queue.length && Date.now() - t0 < SB_REPAIR_CPU_BUDGET_MS) {
+      let processed = 0, cpuUsed = 0;
+      while (processed < SB_REPAIR_MAX_BATCHES_PER_TICK && st[cursorKey] < st.queue.length && cpuUsed < SB_REPAIR_CPU_BUDGET_MS) {
+        const tc0 = Date.now();
+        try {
         const id = String(st.queue[st[cursorKey]] || "");
         st[cursorKey] = (Number(st[cursorKey]) || 0) + 1;
         processed++;
@@ -1192,6 +1193,7 @@ export class SportyBetGate {
             catch (_ePut) { st.counts.writeErrors = (Number(st.counts.writeErrors) || 0) + 1; st.lastError = "put_failed:" + id; }
           } else { st.counts.tooLarge = (Number(st.counts.tooLarge) || 0) + 1; }
         }
+        } finally { cpuUsed += Date.now() - tc0; }
       }
       if (st[cursorKey] >= st.queue.length) {
         if (isIndex) { st.phase = "repair"; st.repCursor = 0; }
