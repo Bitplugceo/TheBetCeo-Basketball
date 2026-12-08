@@ -1544,7 +1544,7 @@ export class SportyBetGate {
     try {
       if (!active) { outcome = "disabled"; return; }
       if (!st) st = this.settleSt = sbSettleNewState();
-      if (st.lastTickAt && now0 - Number(st.lastTickAt) < gap) {
+      if (st.phase !== "scan" && st.lastTickAt && now0 - Number(st.lastTickAt) < gap) {
         outcome = "paced";
         nextAt = Number(st.lastTickAt) + gap;
         return;
@@ -1571,9 +1571,9 @@ export class SportyBetGate {
       }
     } finally {
       if (st) {
-        st.lastTickAt = Date.now();
+        if (outcome !== "paced") st.lastTickAt = Date.now();
         st.lastTickOutcome = outcome;
-        nextAt = Math.max(nextAt, Date.now() + gap);
+        nextAt = Math.max(nextAt, Date.now() + (st.phase === "scan" ? Math.max(2000, Math.min(gap, 12000)) : gap));
         st.nextAlarmAt = nextAt;
         try { await this.settlePersist(); } catch (_ePersist) {}
       }
@@ -3840,7 +3840,7 @@ var worker_v3_default = {
         const nowArm = Date.now();
         if (!globalThis.__bbSettleAutoArmAt || nowArm - globalThis.__bbSettleAutoArmAt > 60000) {
           globalThis.__bbSettleAutoArmAt = nowArm;
-          await sbGateCall(env, { op: "settlecfg", enabled: true, userKey: userKey });
+          await sbGateCall(env, { op: "settlecfg", enabled: true, userKey: userKey, gapMs: 10000 });
         }
       } catch (_armE) {}
       const sub = url.pathname.slice("/learn-sync/v1/".length);
