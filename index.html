@@ -99380,16 +99380,25 @@ const BB_SETTLE_SERVER_ENABLE_KEY = "BB_SETTLE_SERVER_ENABLE_AT_V1";
 async function bbSettleServerEnable(force) {
 try {
 if (!bbALVaultUser()) return false;
-const last = Number(localStorage.getItem(BB_SETTLE_SERVER_ENABLE_KEY) || 0);
-if (!force && Date.now() - last < 24 * 60 * 60 * 1000) return false;
-localStorage.setItem(BB_SETTLE_SERVER_ENABLE_KEY, String(Date.now()));
+const nowEn = Date.now();
+if (!force) {
+if (window.__bbSettleServerEnabledAt && nowEn - window.__bbSettleServerEnabledAt < 24 * 60 * 60 * 1000) return false;
+let last = 0;
+try {
+last = Number(localStorage.getItem(BB_SETTLE_SERVER_ENABLE_KEY) || 0);
+} catch (_eLs) {}
+if (nowEn - last < 24 * 60 * 60 * 1000) return false;
+}
 await bbALVaultFetch("settle", {
 method: "POST",
 body: JSON.stringify({
 enabled: true
 })
 });
-window.__bbSettleServerEnabledAt = Date.now();
+window.__bbSettleServerEnabledAt = nowEn;
+try {
+localStorage.setItem(BB_SETTLE_SERVER_ENABLE_KEY, String(nowEn));
+} catch (_eLs2) {}
 return true;
 } catch (_e) {
 return false;
@@ -99411,6 +99420,7 @@ if (typeof window.bbALSettleFromCompetition !== "function") return {
 ok: false,
 skipped: true
 };
+try { bbSettleServerEnable(false); } catch (_seE) {}
 if (window.__engineRunInProgress) return {
 ok: false,
 skipped: true
@@ -99423,7 +99433,6 @@ skipped: true
 const pendingIds = new Set(pending.map(e => String(e.eventId)));
 window.__bbSettlePullBusy = true;
 try {
-bbSettleServerEnable(false);
 const list = await bbALVaultFetch("settle");
 const ids = ((list && Array.isArray(list.ids) ? list.ids : [])).map(String).filter(id => pendingIds.has(id));
 if (!ids.length) return {
@@ -99486,8 +99495,8 @@ error: String(e && e.message || e)
 };
 }
 };
-const BB_WAITING_GAMES_DURABLE_KEY = "BB_WAITING_GAMES_SNAPSHOT_V2";
-const BB_WAITING_GAMES_KV_KEY = "bbWaitingGamesSnapshotV2";
+const BB_WAITING_GAMES_DURABLE_KEY = "BB_WAITING_GAMES_SNAPSHOT_V3";
+const BB_WAITING_GAMES_KV_KEY = "bbWaitingGamesSnapshotV3";
 let bbWaitingGamesCache = null;
 async function bbWaitingGamesSave(snap) {
 let ok = false;
@@ -99504,12 +99513,12 @@ async function bbWaitingGamesLoad() {
 try {
 if (window.bbDurable && typeof window.bbDurable.getBig === "function") {
 const raw = window.bbDurable.getBig(BB_WAITING_GAMES_DURABLE_KEY);
-if (raw) { const o = JSON.parse(raw); if (o && typeof o === "object" && Number(o.v) === 2 && Array.isArray(o.games)) return o; }
+if (raw) { const o = JSON.parse(raw); if (o && typeof o === "object" && Number(o.v) === 3 && Array.isArray(o.games)) return o; }
 }
 } catch (_eBig) {}
 try {
 const o = await kvGet(BB_WAITING_GAMES_KV_KEY);
-if (o && typeof o === "object" && Number(o.v) === 2 && Array.isArray(o.games)) return o;
+if (o && typeof o === "object" && Number(o.v) === 3 && Array.isArray(o.games)) return o;
 } catch (_eKv) {}
 return null;
 }
@@ -99549,6 +99558,8 @@ ev.m.push({
 k: mk2,
 ln: ln2,
 pk: String(m.pick || ""),
+op: m.originalPick && String(m.originalPick).toUpperCase() !== String(m.pick || "").toUpperCase() ? String(m.originalPick).toUpperCase() : "",
+g: m.confidence ? String(m.confidence) : "",
 av: null,
 r: ""
 });
@@ -99557,7 +99568,7 @@ r: ""
 if (!byEv.size) return null;
 const games = Array.from(byEv.values()).sort((x, y) => x.t - y.t);
 return {
-v: 2,
+v: 3,
 at: nowMs(),
 games: games
 };
@@ -99703,14 +99714,25 @@ statusHtml += '<div class="tracker-status-score" style="font-size:9px; font-weig
 } else if (!res && score) {
 statusHtml += '<div class="tracker-status-score" style="font-size:9px; font-weight:800; line-height:1.15; margin-top:2px; color:inherit; opacity:0.95;">' + esc(score) + '</div>';
 }
+const _npPk = /^NO\s*PLAY$/i.test(String(m.pk || ""));
+const _showPk = _npPk && m.op ? m.op : (m.pk || "—");
+const _pkMain = typeof formatTotalsPickWithLine === "function" ? formatTotalsPickWithLine(_showPk, m.k, m.ln) : _showPk;
+let _pickCell;
+if (_npPk && m.op) {
+const _pkWas = typeof formatTotalsPickWithLine === "function" ? formatTotalsPickWithLine(m.op, m.k, m.ln) : m.op;
+_pickCell = '<span style="font-weight:800;">NO PLAY</span> <span style="opacity:0.65;font-size:9px;">was ' + esc(_pkWas) + '</span>';
+} else {
+_pickCell = esc(_pkMain);
+}
+const _gradeCell = typeof bbNormalizeGradeLabel === "function" ? bbNormalizeGradeLabel(m.g || "—") : (m.g || "—");
 rows.push('<tr>' +
 '<td>' + esc(formatTrackedDate(Number(g.t) || 0)) + '</td>' +
 '<td style="font-weight:800; text-transform:uppercase; font-size:10px;">' + esc(String(typeof bbTrackerLeagueLabel === "function" && g.l ? bbTrackerLeagueLabel(g.l) : (g.n || g.l || "—")).toUpperCase()) + '</td>' +
 '<td style="font-weight:900; text-transform:uppercase;">' + esc(String(g.a || "A") + " vs " + String(g.b || "B")) + '</td>' +
 '<td style="font-weight:800;">' + esc(bbWaitingGamesMarketLabel(m.k)) + '</td>' +
 '<td>' + esc(typeof formatPickLine === "function" ? formatPickLine({ line: m.ln }) : (m.ln != null ? String(m.ln) : "—")) + '</td>' +
-'<td style="white-space: nowrap; font-size: 11px;">' + esc(typeof formatTotalsPickWithLine === "function" ? formatTotalsPickWithLine(m.pk || "—", m.k, m.ln) : (m.pk || "—")) + '</td>' +
-'<td class="conf-none">—</td>' +
+'<td style="white-space: nowrap; font-size: 11px;">' + _pickCell + '</td>' +
+'<td class="conf-none">' + esc(_gradeCell) + '</td>' +
 '<td class="' + statusCls + '"><div class="tracker-status-stack">' + statusHtml + '</div></td>' +
 '</tr>');
 });
