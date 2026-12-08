@@ -3754,6 +3754,34 @@ var FBALL_PROBE_URLS = [
   "https://www.football.com/ng/sport/basketball/USA/NBA/Atlanta_Hawks_vs_Boston_Celtics/sr:match:77536118"
 ];
 var FBALL_PROBE_MARKERS = ["sr:match", "Over", "Under", "Handicap", "O/U", "Winner", "__NUXT_DATA__"];
+var FBALL_CHUNKS = ["BWaJ3C7D.js", "D58YDw1x.js", "Di0k0gmg.js", "BxnOSP2Z.js", "Yw_SO69U.js", "DIr-g3WZ.js", "ByYZnUe1.js", "DnW03YVK.js", "Dv_6zFvH.js", "D7xQatmW.js", "DblCUyJ5.js", "C3DwtbvC.js", "D09J7nVc.js", "Bp7txJ4V.js", "8amMRSWJ.js", "CeA54qlt.js", "C2ZDztb-.js", "DNjAgRYC.js", "C4EVjcxR.js", "9cZ056ma.js", "CIgeXuA6.js", "D43qBjhN.js", "BI4Xu3Ny.js", "C-TodENE.js", "GiVq5DLA.js", "C5yw-k6c.js", "BMwdTyb9.js", "C0FCvvFF.js"].map(function (n) { return "https://s.football.com/global/main/6a0f7a70a1/_nuxt/" + n; });
+__name(bbFballSweep, "bbFballSweep");
+async function bbFballSweep() {
+  const deadline = Date.now() + 20000;
+  const urls = {};
+  const rels = {};
+  let fetched = 0, bytes = 0;
+  for (const t of FBALL_CHUNKS) {
+    if (Date.now() > deadline)
+      break;
+    try {
+      const ctl = new AbortController();
+      const to = setTimeout(() => { try { ctl.abort(); } catch (_e) {} }, 8000);
+      const resp = await fetch(t, { method: "GET", redirect: "follow", signal: ctl.signal, headers: { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1", "Accept": "*/*" } });
+      clearTimeout(to);
+      if (!resp.ok)
+        continue;
+      const body = await resp.text();
+      fetched++;
+      bytes += body.length;
+      for (const u of bbFballExtractApiUrls(body).concat(bbFballExtractJsUrls(body)))
+        urls[u] = 1;
+      for (const u of bbFballExtractRelApis(body))
+        rels[u] = 1;
+    } catch (_e) {}
+  }
+  return { fetched, bytes, apiUrls: Object.keys(urls).slice(0, 60), relApis: Object.keys(rels).slice(0, 60) };
+}
 __name(bbFballExtractApiUrls, "bbFballExtractApiUrls");
 function bbFballUnescape(body) {
   return body.replace(/\\u002F/g, "/").replace(/\\u0026/g, "&");
@@ -3869,6 +3897,10 @@ __name(bbFballProbeRoute, "bbFballProbeRoute");
 async function bbFballProbeRoute(request, url) {
   if (request.method !== "GET")
     return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
+  if (url.searchParams.get("sweep") === "1") {
+    const sweep = await bbFballSweep();
+    return jsonResponse({ ok: true, at: Date.now(), worker: "bb-v4.8.0-fball-probe", sweep }, 200, { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" });
+  }
   const targets = [];
   const custom = url.searchParams.get("u");
   if (custom) {
