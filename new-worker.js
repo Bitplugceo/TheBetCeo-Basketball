@@ -528,6 +528,8 @@ var SB_REPAIR_GAP_MS = 8000; // alarm spacing; per-tick batch count is bounded b
 var SB_REPAIR_HEARTBEAT_MS = 300000;
 var SB_REPAIR_RESCAN_MS = 1800000;
 var SB_REPAIR_CPU_BUDGET_MS = 8;
+var SB_REPAIR_BYTES_PER_TICK = 786432;
+var SB_REPAIR_HEAVY_BATCH_BYTES = 262144;
 var SB_REPAIR_MAX_BATCHES_PER_TICK = 16;
 var SB_REPAIR_SHARD_KEEP = 14;
 var SB_REPAIR_WINDOW = 10;
@@ -744,6 +746,9 @@ export class SportyBetGate {
     }
     if (op === "repair" || op === "repaircfg" || op === "repairtick") {
       return this.repairOp(Object.assign({}, body, { mode: op === "repair" ? "state" : op === "repaircfg" ? "cfg" : "tick" }));
+    }
+    if (op === "diag") {
+      return this.json({ ok: true, cooldownUntil: this.cooldownUntil, cooldownRemainingMs: Math.max(0, this.cooldownUntil - now0), cooldownReason: this.cooldownReason, activeKey: this.activeKey, activeSince: this.activeSince, activeAgeMs: this.activeSince ? Math.max(0, now0 - this.activeSince) : 0, nextAllowedAt: this.nextAllowedAt, nextAllowedInMs: Math.max(0, this.nextAllowedAt - now0), gapMs: this.gapMs, lastUpstreamStartAt: this.lastUpstreamStartAt || null, lastUpstreamEndAt: this.lastUpstreamEndAt || null, lastUpstreamRoute: this.lastUpstreamRoute, lastSincePreviousStartMs: this.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: this.lastSincePreviousResponseEndMs, lastUpstreamTrace: this.lastUpstreamTrace, consecutive429: this.consec, okStreak: this.okStreak, stats: this.stats, warm: this.warmSnapshot(), repair: this.repairSnapshot() });
     }
     if (op !== "lease") return this.json({ ok: false, error: "bad_op" }, 400);
 
@@ -1155,8 +1160,8 @@ export class SportyBetGate {
       const cursorKey = isIndex ? "idxCursor" : "repCursor";
       const prefixB = LEARN_V1_PREFIX + cfg.userKey + "/b/";
       const prefixR = LEARN_V1_PREFIX + cfg.userKey + "/r/";
-      let processed = 0, cpuUsed = 0;
-      while (processed < SB_REPAIR_MAX_BATCHES_PER_TICK && st[cursorKey] < st.queue.length && cpuUsed < SB_REPAIR_CPU_BUDGET_MS) {
+      let processed = 0, cpuUsed = 0, bytesLoaded = 0, heavyHit = false;
+      while (processed < SB_REPAIR_MAX_BATCHES_PER_TICK && st[cursorKey] < st.queue.length && cpuUsed < SB_REPAIR_CPU_BUDGET_MS && bytesLoaded < SB_REPAIR_BYTES_PER_TICK) {
         const id = String(st.queue[st[cursorKey]] || "");
         st[cursorKey] = (Number(st[cursorKey]) || 0) + 1;
         processed++;
@@ -1167,6 +1172,8 @@ export class SportyBetGate {
         catch (_eGet) { text = null; }
         if (!text) { st.counts.readErrors = (Number(st.counts.readErrors) || 0) + 1; st.lastError = "read_failed:" + id; continue; }
         if (text.length > LEARN_POST_MAX_BYTES) { st.counts.tooLarge = (Number(st.counts.tooLarge) || 0) + 1; continue; }
+        bytesLoaded += text.length;
+        if (text.length >= SB_REPAIR_HEAVY_BATCH_BYTES) heavyHit = true;
         const tp0 = Date.now();
         let batch = null;
         try { batch = JSON.parse(text); } catch (_eParse) { batch = null; }
@@ -1199,6 +1206,7 @@ export class SportyBetGate {
             catch (_ePut) { st.counts.writeErrors = (Number(st.counts.writeErrors) || 0) + 1; st.lastError = "put_failed:" + id; }
           } else { st.counts.tooLarge = (Number(st.counts.tooLarge) || 0) + 1; }
         }
+        if (heavyHit) break;
       }
       if (st[cursorKey] >= st.queue.length) {
         if (isIndex) { st.phase = "repair"; st.repCursor = 0; }
@@ -3402,15 +3410,17 @@ var worker_v3_default = {
     }
     if (url.pathname === "/diag" && request.method === "GET") {
       const out = { ok: true, at: Date.now(), worker: "bb-v4.5.0-line-warmer" };
-      try { const st = await sbGateCall(env, { op: "state" }); out.cooldown = { remainingSec: Math.ceil(Math.max(0, Number(st.cooldownRemainingMs) || 0) / 1e3), until: st.cooldownUntil || 0, reason: st.cooldownReason || null }; out.gateState = { activeKey: st.activeKey, activeAgeMs: st.activeAgeMs, nextAllowedAt: st.nextAllowedAt, nextAllowedInMs: st.nextAllowedInMs, gapMs: st.gapMs, eventNextAllowedAt: st.eventNextAllowedAt || 0, lastUpstreamStartAt: st.lastUpstreamStartAt, lastUpstreamEndAt: st.lastUpstreamEndAt, lastUpstreamRoute: st.lastUpstreamRoute, lastSincePreviousStartMs: st.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: st.lastSincePreviousResponseEndMs, lastUpstreamTrace: st.lastUpstreamTrace || null, consecutive429: st.consecutive429, okStreak: st.okStreak }; } catch (e) { out.cooldown = { error: String(e && e.message || e) }; out.gateState = { error: String(e && e.message || e) }; }
+      const listP = env.BRAIN_BUCKET && env.BRAIN_BUCKET.list ? env.BRAIN_BUCKET.list({ prefix: SB_CACHE_PREFIX, limit: 1000 }).then(function (l) { return { entries: ((l && l.objects) || []).length }; }).catch(function (e) { return { error: String(e && e.message || e) }; }) : Promise.resolve({ error: "no_bucket" });
       try {
-        const l = await env.BRAIN_BUCKET.list({ prefix: SB_CACHE_PREFIX, limit: 1000 });
-        out.cache = { entries: ((l && l.objects) || []).length };
-      } catch (e) { out.cache = { error: String(e && e.message || e) }; }
+        const g = await sbGateCall(env, { op: "diag" });
+        out.cooldown = { remainingSec: Math.ceil(Math.max(0, Number(g.cooldownRemainingMs) || 0) / 1e3), until: g.cooldownUntil || 0, reason: g.cooldownReason || null };
+        out.gateState = { activeKey: g.activeKey, activeAgeMs: g.activeAgeMs, nextAllowedAt: g.nextAllowedAt, nextAllowedInMs: g.nextAllowedInMs, gapMs: g.gapMs, eventNextAllowedAt: g.eventNextAllowedAt || 0, lastUpstreamStartAt: g.lastUpstreamStartAt, lastUpstreamEndAt: g.lastUpstreamEndAt, lastUpstreamRoute: g.lastUpstreamRoute, lastSincePreviousStartMs: g.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: g.lastSincePreviousResponseEndMs, lastUpstreamTrace: g.lastUpstreamTrace || null, consecutive429: g.consecutive429, okStreak: g.okStreak };
+        out.gate = g.stats || null;
+        out.warmer = g.warm || null;
+        out.repair = g.repair || null;
+      } catch (e) { out.cooldown = { error: String(e && e.message || e) }; out.gateState = { error: String(e && e.message || e) }; out.gate = { error: String(e && e.message || e) }; out.warmer = { error: String(e && e.message || e) }; out.repair = { error: String(e && e.message || e) }; }
+      try { out.cache = await listP; } catch (e) { out.cache = { error: String(e && e.message || e) }; }
       try { out.upstream = { active: sbUpstreamActive, queued: sbUpstreamQueue.length, inflight: sbInflight.size }; } catch (e) {}
-      try { const st = await sbGateCall(env, { op: "state" }); out.gate = st && st.stats ? st.stats : null; } catch (e) { out.gate = { error: String(e && e.message || e) }; }
-      try { const w = await sbGateCall(env, { op: "warm" }); out.warmer = w && w.warm ? w.warm : w; } catch (e) { out.warmer = { error: String(e && e.message || e) }; }
-      try { const rp = await sbGateCall(env, { op: "repair" }); out.repair = rp && rp.repair ? rp.repair : rp; } catch (e) { out.repair = { error: String(e && e.message || e) }; }
       return jsonResponse(out, 200, { "Cache-Control": "no-store" });
     }
     if (url.pathname === "/sporty/live") {
