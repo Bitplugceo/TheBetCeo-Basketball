@@ -56115,6 +56115,7 @@ count: Number.isFinite(_count) ? _count : _markets ? _markets.length : 0
    Measures requests sent by this page to the Worker. It does NOT claim to measure
    the Worker-to-SportyBet upstream interval; that requires matching Worker logs. */
 var BB_SP_EVENT_MIN_GAP_MS = 60000; // Event selection queue: one event request per 60s; superseded selections are cancelled. Lists are not affected.
+var BB_SB_QUIET_UNTIL_MS = 1796932800000; // SportyBet quiet mode: through Dec 10 2026 20:00 UTC (21:00 WAT). All /sporty/list + /sporty/event fetches fail fast locally; zero requests reach SportyBet. Manual line entry still works.
 function bbSportySelectionSnapshot() {
 try {
 var fs = document.getElementById("fixtureSelect"), ls = document.getElementById("leagueSelect");
@@ -56186,6 +56187,21 @@ var _selectionSnapshot = _routeKind === "event" && !window.__bbAutoParlayRunning
 var tries = _isMarketRoute ? 1 : Math.max(1, Number(opts.tries) || 1);
 if(_routeKind)bbLinesLog("FETCH","request → "+_routeKind,{url:_url,tries:tries,callSite:_callSite});
 if (_isMarketRoute) {
+var _quietUntil = BB_SB_QUIET_UNTIL_MS;
+try { _quietUntil = Math.max(_quietUntil, Number(localStorage.getItem("BB_SB_QUIET_UNTIL") || 0)); } catch (_qE) {}
+var _quietLift = false;
+try { _quietLift = localStorage.getItem("BB_SB_QUIET_LIFT") === "1"; } catch (_qE2) {}
+if (!_quietLift && Date.now() < _quietUntil) {
+bbLinesLog("WARN", "SportyBet quiet mode active \u2014 fetch blocked locally, no request left the page", {
+route: _routeKind,
+url: _url,
+quietUntilIso: new Date(_quietUntil).toISOString(),
+minutesLeft: Math.ceil((_quietUntil - Date.now()) / 60000)
+});
+var _quietErr = new Error("SportyBet quiet mode active until " + new Date(_quietUntil).toLocaleString() + " \u2014 enter lines manually; no request was sent.");
+_quietErr.bbQuietMode = true;
+throw _quietErr;
+}
 var _gateHold = __bbSpRateStore.__bbSpRateGate = __bbSpRateStore.__bbSpRateGate || {
 hits: 0,
 lastAt: 0,
