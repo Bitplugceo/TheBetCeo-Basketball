@@ -523,6 +523,20 @@ var SB_WARM_UNAVAILABLE_MS = 6 * 3600000;
 var SB_WARM_DEFAULT = { enabled: false, dryRun: true, dailyCap: 2400, gapMs: 60000 };
 var SB_GATE_LEASE_TTL_MS = 60000;
 var SB_USER_MAX_WAIT_MS = 25000;
+var SB_REPAIR_VERSION = 1;
+var SB_REPAIR_GAP_MS = 12000; // one R2 batch processed per tick when active; zero SportyBet upstream traffic
+var SB_REPAIR_HEARTBEAT_MS = 300000;
+var SB_REPAIR_RESCAN_MS = 1800000;
+var SB_REPAIR_CPU_BUDGET_MS = 6;
+var SB_REPAIR_MAX_BATCHES_PER_TICK = 4;
+var SB_REPAIR_SHARD_KEEP = 14;
+var SB_REPAIR_WINDOW = 10;
+var SB_REPAIR_MIN_GAMES = 8;
+var SB_REPAIR_TOLERANCE_PTS = 1;
+var SB_REPAIR_CUTOFF_MS = 2 * 3600000;
+var SB_REPAIR_MARKETS = ["ft", "h1", "team_a", "team_b", "h1_team_a", "h1_team_b", "winner", "handicap"];
+var SB_REPAIR_USER_RE = /^[a-zA-Z0-9_-]{8,120}$/;
+var SB_REPAIR_DEFAULT = { enabled: false, userKey: null, gapMs: SB_REPAIR_GAP_MS };
 
 function sbParseRetryAfter(v) {
   if (v == null) return null;
@@ -550,6 +564,7 @@ export class SportyBetGate {
     this.inflight = new Map(); this.activeKey = null; this.activeSince = 0; this.nextAllowedAt = 0; this.eventNextAllowedAt = 0;
     this.eventGapMs = SB_EVENT_GAP_MS;
     this.warmCfg = null; this.warmQ = []; this.warmList = {}; this.warmStats = {}; this.warmBudget = { day: "", used: 0 }; this.warmPauseUntil = 0;
+    this.repCfg = null; this.repSt = null;
     this.lastUpstreamStartAt = 0; this.lastUpstreamEndAt = 0; this.lastUpstreamRoute = null;
     this.lastSincePreviousStartMs = null; this.lastSincePreviousResponseEndMs = null;
     this.lastUpstreamTrace = null;
@@ -587,6 +602,13 @@ export class SportyBetGate {
           this.warmPauseUntil = Number(w.pauseUntil) || 0;
         }
       } catch (_e) {}
+      try {
+        const rp = await this.state.storage.get("rep_state");
+        if (rp && typeof rp === "object") {
+          this.repCfg = rp.cfg && typeof rp.cfg === "object" ? Object.assign({}, SB_REPAIR_DEFAULT, rp.cfg) : null;
+          this.repSt = rp.st && typeof rp.st === "object" ? rp.st : null;
+        }
+      } catch (_eRep) {}
       const activeAge = Date.now() - (Number(v.activeSince) || 0);
       if (v.activeKey && v.activeSince && activeAge >= 0 && activeAge < SB_GATE_LEASE_TTL_MS) {
         this.activeKey = String(v.activeKey);
@@ -720,6 +742,9 @@ export class SportyBetGate {
     if (op === "warm" || op === "warmcfg" || op === "ensurealarm") {
       return this.warmOp(Object.assign({}, body, { mode: op === "warm" ? "state" : op === "warmcfg" ? "cfg" : "ensurealarm" }));
     }
+    if (op === "repair" || op === "repaircfg" || op === "repairtick") {
+      return this.repairOp(Object.assign({}, body, { mode: op === "repair" ? "state" : op === "repaircfg" ? "cfg" : "tick" }));
+    }
     if (op !== "lease") return this.json({ ok: false, error: "bad_op" }, 400);
 
     const key = String(body.key || "");
@@ -775,7 +800,19 @@ export class SportyBetGate {
     let release;
     this.serial = new Promise(resolve => { release = resolve; });
     await previous;
-    try { await this.warmTick(); } finally { release(); }
+    const now0 = Date.now();
+    try {
+      try { await this.warmTick(); } catch (_eWarm) {}
+      try { await this.repairTick(); } catch (_eRep) {}
+    } finally {
+      let next = now0 + SB_WARM_TICK_HEARTBEAT_MS;
+      const wNext = Number(this.warmStats && this.warmStats.nextAlarmAt) || 0;
+      const rNext = Number(this.repSt && this.repSt.nextAlarmAt) || 0;
+      if (wNext > 0) next = wNext;
+      if (rNext > 0) next = Math.min(next, rNext);
+      try { await this.state.storage.setAlarm(next); } catch (_e) {}
+      release();
+    }
   }
   async warmPersist() {
     await this.state.storage.put("warm_state", { cfg: this.warmCfg, q: this.warmQ, list: this.warmList, stats: this.warmStats, budget: this.warmBudget, pauseUntil: this.warmPauseUntil || 0 });
@@ -814,10 +851,11 @@ export class SportyBetGate {
     }
     if (mode === "ensurealarm") {
       const cfg = this.warmCfg || SB_WARM_DEFAULT;
+      const rep = this.repCfg && typeof this.repCfg === "object" ? this.repCfg : SB_REPAIR_DEFAULT;
       let next = null;
       try { next = await this.state.storage.getAlarm(); } catch (_e) {}
       const at = Date.now();
-      if (cfg.enabled && (next == null || next > at + 600000)) { await this.state.storage.setAlarm(at + 1000); next = at + 1000; }
+      if ((cfg.enabled || (rep.enabled && rep.userKey)) && (next == null || next > at + 600000)) { await this.state.storage.setAlarm(at + 1000); next = at + 1000; }
       return this.json({ ok: true, nextAlarmAt: next, enabled: !!cfg.enabled });
     }
     return this.json({ ok: true, warm: this.warmSnapshot() });
@@ -933,7 +971,6 @@ export class SportyBetGate {
       this.warmStats.lastTickOutcome = outcome;
       this.warmStats.nextAlarmAt = nextAt;
       if (outcome !== "disabled") { try { await this.warmPersist(); } catch (_e) {} }
-      try { await this.state.storage.setAlarm(nextAt); } catch (_e) {}
     }
   }
   async warmPick(q, now) {
@@ -1015,8 +1052,353 @@ export class SportyBetGate {
     this.warmQ = q;
     return added;
   }
+  async repairPersist() {
+    await this.state.storage.put("rep_state", { cfg: this.repCfg, st: this.repSt });
+  }
+  repairSnapshot() {
+    const cfg = this.repCfg && typeof this.repCfg === "object" ? this.repCfg : SB_REPAIR_DEFAULT;
+    const st = this.repSt && typeof this.repSt === "object" ? this.repSt : null;
+    const now = Date.now();
+    return {
+      enabled: !!cfg.enabled, userKey: cfg.userKey || null, gapMs: cfg.gapMs || SB_REPAIR_GAP_MS,
+      phase: st ? st.phase || "idle" : "idle",
+      queueDepth: st && Array.isArray(st.queue) ? st.queue.length : 0,
+      batchesTotal: st ? Number(st.batchesTotal) || 0 : 0,
+      repairedTotal: st ? Number(st.repairedTotal) || 0 : 0,
+      idxCursor: st ? Number(st.idxCursor) || 0 : 0,
+      repCursor: st ? Number(st.repCursor) || 0 : 0,
+      counts: st && st.counts && typeof st.counts === "object" ? st.counts : {},
+      startedAt: st ? st.startedAt || null : null,
+      finishedAt: st ? st.finishedAt || null : null,
+      lastScanAt: st ? Number(st.lastScanAt) || 0 : 0,
+      lastTickAt: st ? Number(st.lastTickAt) || 0 : 0,
+      lastTickOutcome: st ? st.lastTickOutcome || null : null,
+      lastError: st ? st.lastError || null : null,
+      nextAlarmAt: st ? Number(st.nextAlarmAt) || 0 : 0,
+      nextTickInMs: st && st.nextAlarmAt ? Math.max(0, (Number(st.nextAlarmAt) || 0) - now) : null,
+      version: SB_REPAIR_VERSION
+    };
+  }
+  async repairOp(body) {
+    await this.ready;
+    const mode = String(body.mode || "state");
+    if (mode === "cfg") {
+      const c = Object.assign({}, SB_REPAIR_DEFAULT, this.repCfg && typeof this.repCfg === "object" ? this.repCfg : {});
+      if (body.enabled != null) c.enabled = !!body.enabled;
+      if (body.userKey != null) {
+        const uk = String(body.userKey);
+        c.userKey = SB_REPAIR_USER_RE.test(uk) ? uk : null;
+      }
+      if (body.gapMs != null) c.gapMs = Math.min(120000, Math.max(2000, Math.round(Number(body.gapMs) || SB_REPAIR_GAP_MS)));
+      this.repCfg = c;
+      await this.repairPersist();
+      let cur = null;
+      try { cur = await this.state.storage.getAlarm(); } catch (_e) {}
+      if (c.enabled && c.userKey && (cur == null || cur > Date.now() + 600000)) await this.state.storage.setAlarm(Date.now() + 1000);
+      return this.json({ ok: true, repair: this.repairSnapshot() });
+    }
+    if (mode === "tick") {
+      try { await this.state.storage.setAlarm(Date.now() + 500); } catch (_e) {}
+      return this.json({ ok: true, repair: this.repairSnapshot() });
+    }
+    return this.json({ ok: true, repair: this.repairSnapshot() });
+  }
+  async repShardGet(lg) {
+    try {
+      const v = await this.state.storage.get("rep:idx/" + lg);
+      if (v && typeof v === "object" && v.t && typeof v.t === "object") return v;
+    } catch (_e) {}
+    return { t: {} };
+  }
+  async repairRescan(now0) {
+    const cfg = this.repCfg && typeof this.repCfg === "object" ? this.repCfg : SB_REPAIR_DEFAULT;
+    const prefixB = LEARN_V1_PREFIX + cfg.userKey + "/b/";
+    const prefixR = LEARN_V1_PREFIX + cfg.userKey + "/r/";
+    const bIds = await sbRepListIds(this.env.BRAIN_BUCKET, prefixB);
+    const rIds = await sbRepListIds(this.env.BRAIN_BUCKET, prefixR);
+    const done = new Set(rIds);
+    const queue = bIds.filter(function (id) { return !done.has(id); });
+    const st = this.repSt && typeof this.repSt === "object" ? this.repSt : sbRepNewState();
+    st.queue = queue;
+    st.idxCursor = 0;
+    st.repCursor = 0;
+    st.phase = queue.length ? "index" : "done";
+    st.lastScanAt = now0;
+    st.batchesTotal = bIds.length;
+    st.repairedTotal = rIds.length;
+    if (queue.length && !st.startedAt) st.startedAt = new Date().toISOString();
+    if (!queue.length) st.finishedAt = new Date().toISOString();
+    st.lastError = null;
+    this.repSt = st;
+  }
+  async repairTick() {
+    const now0 = Date.now();
+    const cfg = Object.assign({}, SB_REPAIR_DEFAULT, this.repCfg && typeof this.repCfg === "object" ? this.repCfg : {});
+    this.repCfg = cfg;
+    let nextAt = now0 + (cfg.enabled && cfg.userKey ? Math.max(2000, cfg.gapMs || SB_REPAIR_GAP_MS) : SB_REPAIR_HEARTBEAT_MS);
+    let outcome = "ok";
+    let st = this.repSt && typeof this.repSt === "object" ? this.repSt : null;
+    const touchedShards = new Map();
+    try {
+      if (!cfg.enabled || !cfg.userKey || !this.env || !this.env.BRAIN_BUCKET) { outcome = "disabled"; return; }
+      if (!st) { st = this.repSt = sbRepNewState(); }
+      const bucket = this.env.BRAIN_BUCKET;
+      const scanDue = (st.phase === "idle" || st.phase === "done") && now0 - (Number(st.lastScanAt) || 0) >= (st.phase === "idle" ? 0 : SB_REPAIR_RESCAN_MS);
+      if (scanDue || !Array.isArray(st.queue)) {
+        await this.repairRescan(now0);
+        outcome = "scanned";
+        return;
+      }
+      if (st.phase !== "index" && st.phase !== "repair") { outcome = "done"; return; }
+      const isIndex = st.phase === "index";
+      const cursorKey = isIndex ? "idxCursor" : "repCursor";
+      const prefixB = LEARN_V1_PREFIX + cfg.userKey + "/b/";
+      const prefixR = LEARN_V1_PREFIX + cfg.userKey + "/r/";
+      const t0 = Date.now();
+      let processed = 0;
+      while (processed < SB_REPAIR_MAX_BATCHES_PER_TICK && st[cursorKey] < st.queue.length && Date.now() - t0 < SB_REPAIR_CPU_BUDGET_MS) {
+        const id = String(st.queue[st[cursorKey]] || "");
+        st[cursorKey] = (Number(st[cursorKey]) || 0) + 1;
+        processed++;
+        if (!id) continue;
+        st.counts.scanned = (Number(st.counts.scanned) || 0) + 1;
+        let text = null;
+        try { const obj = await bucket.get(prefixB + id); text = obj ? await obj.text() : null; }
+        catch (_eGet) { text = null; }
+        if (!text) { st.counts.readErrors = (Number(st.counts.readErrors) || 0) + 1; st.lastError = "read_failed:" + id; continue; }
+        if (text.length > LEARN_POST_MAX_BYTES) { st.counts.tooLarge = (Number(st.counts.tooLarge) || 0) + 1; continue; }
+        let batch = null;
+        try { batch = JSON.parse(text); } catch (_eParse) { batch = null; }
+        if (!batch || typeof batch !== "object" || !Array.isArray(batch.markets)) { st.counts.readErrors = (Number(st.counts.readErrors) || 0) + 1; continue; }
+        const lg = sbRepNormLg(batch.league || "unknown");
+        if (isIndex) {
+          let shard = touchedShards.get(lg);
+          if (!shard) { shard = await this.repShardGet(lg); touchedShards.set(lg, shard); }
+          sbRepAddBatchGames(shard, batch);
+          st.counts.indexed = (Number(st.counts.indexed) || 0) + 1;
+        } else {
+          const shard = await this.repShardGet(lg);
+          const r = sbRepRepairBatch(batch, shard);
+          st.counts.repaired = (Number(st.counts.repaired) || 0) + (r.repaired || 0);
+          st.counts.mismatches = (Number(st.counts.mismatches) || 0) + (r.mismatches || 0);
+          st.counts.insufficientGames = (Number(st.counts.insufficientGames) || 0) + (r.insufficient || 0);
+          st.counts.marketsSkipped = (Number(st.counts.marketsSkipped) || 0) + (r.skipped || 0);
+          st.counts.batchesRepaired = (Number(st.counts.batchesRepaired) || 0) + (r.dirty ? 1 : 0);
+          batch._rep = { v: SB_REPAIR_VERSION, at: new Date().toISOString(), dirty: r.dirty, repaired: r.repaired, mismatches: r.mismatches, insufficient: r.insufficient, skipped: r.skipped };
+          let out = null;
+          try { out = JSON.stringify(batch); } catch (_eStr) { out = null; }
+          if (out && out.length <= LEARN_POST_MAX_BYTES) {
+            try { await bucket.put(prefixR + id, out); st.counts.twinsWritten = (Number(st.counts.twinsWritten) || 0) + 1; }
+            catch (_ePut) { st.counts.writeErrors = (Number(st.counts.writeErrors) || 0) + 1; st.lastError = "put_failed:" + id; }
+          } else { st.counts.tooLarge = (Number(st.counts.tooLarge) || 0) + 1; }
+        }
+      }
+      if (st[cursorKey] >= st.queue.length) {
+        if (isIndex) { st.phase = "repair"; st.repCursor = 0; }
+        else { st.phase = "done"; st.finishedAt = new Date().toISOString(); }
+      }
+      outcome = isIndex ? "indexed" : "repaired";
+    } catch (e) {
+      outcome = "tick_error";
+      if (st) {
+        st.lastError = String(e && e.message || e);
+        st.counts.tickErrors = (Number(st.counts.tickErrors) || 0) + 1;
+      }
+    } finally {
+      for (const pair of touchedShards) {
+        try { await this.state.storage.put("rep:idx/" + pair[0], pair[1]); } catch (_eIdx) {}
+      }
+      if (st) {
+        st.lastTickAt = Date.now();
+        st.lastTickOutcome = outcome;
+        st.nextAlarmAt = nextAt;
+        try { await this.repairPersist(); } catch (_ePersist) {}
+      }
+    }
+  }
 }
 
+function sbRepNewState() {
+  return {
+    phase: "idle",
+    queue: [],
+    idxCursor: 0,
+    repCursor: 0,
+    lastScanAt: 0,
+    batchesTotal: 0,
+    repairedTotal: 0,
+    counts: {},
+    startedAt: null,
+    finishedAt: null,
+    lastTickAt: 0,
+    lastTickOutcome: null,
+    lastError: null,
+    nextAlarmAt: 0
+  };
+}
+__name(sbRepNewState, "sbRepNewState");
+function sbRepNormLg(lg) {
+  return String(lg || "unknown").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "unknown";
+}
+__name(sbRepNormLg, "sbRepNormLg");
+function sbRepTeamKey(league, id, name) {
+  const lg = sbRepNormLg(league);
+  const cid = id == null ? "" : String(id).trim();
+  if (/^\d+$/.test(cid)) return lg + ":id:" + cid;
+  const nm = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  return nm ? lg + ":n:" + nm : "";
+}
+__name(sbRepTeamKey, "sbRepTeamKey");
+function sbRepShardAddGame(teams, key, g) {
+  if (!teams || !key || !Number.isFinite(g.ts) || !Number.isFinite(g.scored) || !Number.isFinite(g.allowed)) return;
+  let list = teams[key];
+  if (!Array.isArray(list)) list = teams[key] = [];
+  list.push([g.ts, g.scored, g.allowed, g.gid]);
+  list.sort(function (a, b) { return (Number(b[0]) || 0) - (Number(a[0]) || 0); });
+  if (list.length > SB_REPAIR_SHARD_KEEP) list.length = SB_REPAIR_SHARD_KEEP;
+}
+__name(sbRepShardAddGame, "sbRepShardAddGame");
+function sbRepAddBatchGames(shard, batch) {
+  if (!shard || !batch || !batch.league) return null;
+  const lg = sbRepNormLg(batch.league);
+  const ts = Number(batch.eventDateMs);
+  if (!Number.isFinite(ts)) return lg;
+  const keyA = sbRepTeamKey(batch.league, batch.teamAId, batch.teamAName);
+  const keyB = sbRepTeamKey(batch.league, batch.teamBId, batch.teamBName);
+  if (!keyA || !keyB || keyA === keyB) return lg;
+  let actA = NaN, actB = NaN, total = NaN;
+  const mkts = Array.isArray(batch.markets) ? batch.markets : [];
+  for (const m of mkts) {
+    const mk = String(m && m.marketKey || "").toLowerCase();
+    const v = Number(m && m.actualValue);
+    if (!Number.isFinite(v)) continue;
+    if (mk === "team_a") actA = v;
+    else if (mk === "team_b") actB = v;
+    else if (mk === "ft") total = v;
+  }
+  if (!Number.isFinite(actA) && Number.isFinite(actB) && Number.isFinite(total)) actA = total - actB;
+  if (!Number.isFinite(actB) && Number.isFinite(actA) && Number.isFinite(total)) actB = total - actA;
+  if (!Number.isFinite(actA) || !Number.isFinite(actB)) return lg;
+  const gid = lg + "|" + String(batch.eventId || batch.eventKey || (keyA + "|" + keyB + "|" + ts));
+  let s = shard[lg];
+  if (!s || typeof s !== "object" || !s.t || typeof s.t !== "object") shard[lg] = s = { t: {} };
+  sbRepShardAddGame(s.t, keyA, { ts: ts, scored: actA, allowed: actB, gid: gid });
+  sbRepShardAddGame(s.t, keyB, { ts: ts, scored: actB, allowed: actA, gid: gid });
+  return lg;
+}
+__name(sbRepAddBatchGames, "sbRepAddBatchGames");
+function sbRepRecomputeForm(teams, teamKey, asOfMs, excludeEventId, n) {
+  const games = [];
+  const list = teams ? teams[teamKey] : null;
+  if (!Array.isArray(list)) return { games: games, n: 0 };
+  const cutoff = Number(asOfMs) - SB_REPAIR_CUTOFF_MS;
+  for (let i = 0; i < list.length && games.length < n; i++) {
+    const g = list[i];
+    if (!Array.isArray(g)) continue;
+    const ts = Number(g[0]);
+    if (!Number.isFinite(ts) || ts >= cutoff) continue;
+    if (excludeEventId && String(g[3]) === String(excludeEventId)) continue;
+    games.push({ ts: ts, scored: Number(g[1]), allowed: Number(g[2]) });
+  }
+  return { games: games, n: games.length };
+}
+__name(sbRepRecomputeForm, "sbRepRecomputeForm");
+function sbRepHarvest(obj, path, depth, out) {
+  if (!obj || typeof obj !== "object" || depth > 3 || out.length > 24) return;
+  if (Array.isArray(obj)) {
+    if (obj.length >= 3 && obj.length <= 15 && obj.every(function (v) { return Number.isFinite(Number(v)); })) out.push({ path: path, values: obj.map(Number) });
+    return;
+  }
+  Object.keys(obj).forEach(function (k) {
+    try { sbRepHarvest(obj[k], path ? path + "." + k : k, depth + 1, out); } catch (_e) {}
+  });
+}
+__name(sbRepHarvest, "sbRepHarvest");
+function sbRepDelta(stored, recomputed) {
+  if (!stored.length || !recomputed.length) return Infinity;
+  const top = stored.slice(0, 5);
+  const rTop = recomputed.slice(0, 5);
+  const mean = function (arr) { return arr.reduce(function (s, v) { return s + v; }, 0) / arr.length; };
+  const direct = Math.abs(mean(top) - mean(rTop));
+  const flipped = Math.abs(mean(top) - mean(recomputed.slice().reverse().slice(0, 5)));
+  return Math.min(direct, flipped);
+}
+__name(sbRepDelta, "sbRepDelta");
+function sbRepRepairBatch(batch, shard) {
+  let dirty = false, repaired = 0, mismatches = 0, insufficient = 0, skipped = 0;
+  const lg = sbRepNormLg(batch.league);
+  const shardLg = shard && typeof shard === "object" ? shard[lg] : null;
+  const teams = shardLg && typeof shardLg === "object" && shardLg.t && typeof shardLg.t === "object" ? shardLg.t : null;
+  const mkts = Array.isArray(batch.markets) ? batch.markets : [];
+  for (const m of mkts) {
+    try {
+      if (!m || typeof m !== "object") continue;
+      if (m.repairedInputs && Number(m.repairedInputs.version) >= SB_REPAIR_VERSION) continue;
+      const mk = String(m.marketKey || "").toLowerCase();
+      if (!SB_REPAIR_MARKETS.includes(mk)) { skipped++; continue; }
+      const capturedAtMs = Number(batch.capturedAtMs), eventDateMs = Number(batch.eventDateMs);
+      if (!Number.isFinite(capturedAtMs) || !Number.isFinite(eventDateMs) || capturedAtMs >= eventDateMs) { skipped++; continue; }
+      const excludeEventId = lg + "|" + String(batch.eventId || batch.eventKey || "");
+      const keyA = sbRepTeamKey(batch.league, batch.teamAId, batch.teamAName);
+      const keyB = sbRepTeamKey(batch.league, batch.teamBId, batch.teamBName);
+      if (!keyA || !keyB || keyA === keyB) { skipped++; continue; }
+      if (!teams) { skipped++; continue; }
+      const fA = sbRepRecomputeForm(teams, keyA, capturedAtMs, excludeEventId, SB_REPAIR_WINDOW);
+      const fB = sbRepRecomputeForm(teams, keyB, capturedAtMs, excludeEventId, SB_REPAIR_WINDOW);
+      if (fA.n < SB_REPAIR_MIN_GAMES || fB.n < SB_REPAIR_MIN_GAMES) { insufficient++; continue; }
+      const features = m.features && typeof m.features === "object" ? m.features : null;
+      const harvested = [];
+      if (features) {
+        for (const k of ["form", "featureValues", "diagnostics", "formWindowDiagnostics"]) {
+          if (features[k]) sbRepHarvest(features[k], k, 0, harvested);
+        }
+      }
+      let best = null;
+      for (const h of harvested) {
+        const dA = sbRepDelta(h.values, fA.games.map(function (g) { return g.scored; }));
+        const dB = sbRepDelta(h.values, fB.games.map(function (g) { return g.scored; }));
+        const d = Math.min(dA, dB);
+        if (!best || d < best.delta) best = { path: h.path, delta: d };
+      }
+      let status = "NO_STORED_SERIES";
+      if (best && Number.isFinite(best.delta)) status = best.delta <= SB_REPAIR_TOLERANCE_PTS ? "OK" : "MISMATCH_CORRECTED";
+      repaired++;
+      if (status === "MISMATCH_CORRECTED") mismatches++;
+      m.repairedInputs = {
+        version: SB_REPAIR_VERSION,
+        at: new Date().toISOString(),
+        asOfMs: capturedAtMs,
+        window: SB_REPAIR_WINDOW,
+        teamA: { key: keyA, scored: fA.games.map(function (g) { return g.scored; }), allowed: fA.games.map(function (g) { return g.allowed; }) },
+        teamB: { key: keyB, scored: fB.games.map(function (g) { return g.scored; }), allowed: fB.games.map(function (g) { return g.allowed; }) },
+        complete: fA.n >= SB_REPAIR_WINDOW && fB.n >= SB_REPAIR_WINDOW,
+        storedComparison: best && Number.isFinite(best.delta) ? { path: best.path, delta: +best.delta.toFixed(2) } : null,
+        status: status,
+        source: "worker_game_index"
+      };
+      dirty = true;
+    } catch (_e) { skipped++; }
+  }
+  return { dirty: dirty, repaired: repaired, mismatches: mismatches, insufficient: insufficient, skipped: skipped };
+}
+__name(sbRepRepairBatch, "sbRepRepairBatch");
+async function sbRepListIds(bucket, prefix) {
+  const ids = [];
+  let cursor;
+  for (let page = 0; page < 50; page++) {
+    const cur = await bucket.list(cursor ? { prefix: prefix, cursor: cursor, limit: 1000 } : { prefix: prefix, limit: 1000 });
+    for (const o of cur && cur.objects || []) {
+      const k = String(o.key || "");
+      if (!k.startsWith(prefix)) continue;
+      const id = k.slice(prefix.length);
+      if (id && LEARN_BATCH_ID_RE.test(id)) ids.push(id);
+    }
+    if (!cur || !cur.truncated) break;
+    cursor = cur.cursor;
+  }
+  return ids;
+}
+__name(sbRepListIds, "sbRepListIds");
 function sbGateStub(env) {
   if (!env || !env.SB_GATE) return null;
   return env.SB_GATE.get(env.SB_GATE.idFromName(SB_GATE_NAME));
@@ -2786,8 +3168,8 @@ function learnMetaTs(meta) {
   return Number.isFinite(v) ? v : -1;
 }
 __name(learnMetaTs, "learnMetaTs");
-async function learnListBatchIds(env, userKey, cap) {
-  const prefix = LEARN_V1_PREFIX + learnBatchKeyPrefix(userKey);
+async function learnListBatchIds(env, userKey, cap, kind) {
+  const prefix = LEARN_V1_PREFIX + userKey + "/" + (kind === "r" ? "r" : "b") + "/";
   const ids = [];
   let cursor;
   for (let page = 0; page < 40; page++) {
@@ -2810,9 +3192,9 @@ async function learnListBatchIds(env, userKey, cap) {
   return ids;
 }
 __name(learnListBatchIds, "learnListBatchIds");
-async function learnFetchRows(env, userKey, ids, cap) {
+async function learnFetchRows(env, userKey, ids, cap, kind) {
   const KV = r2AsKV2(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
-  const prefix = learnBatchKeyPrefix(userKey);
+  const prefix = userKey + "/" + (kind === "r" ? "r" : "b") + "/";
   const rows = [];
   for (let i = 0; i < ids.length && rows.length < cap; i += 40) {
     const part = ids.slice(i, i + 40);
@@ -2837,7 +3219,17 @@ async function learnHandleGet(env, userKey, sub, url) {
       return learnJson({ ok: true, v: 1, meta: null, savedAt: null });
     return learnJson({ ok: true, v: 1, meta: w.meta, savedAt: w.savedAt || null, rev: Number(w.rev) || 0 });
   }
+  if (sub === "repair") {
+    let repair = { error: "gate_unavailable" };
+    try { const r = await sbGateCall(env, { op: "repair" }); repair = r && r.repair ? r.repair : r; } catch (e) { repair = { error: String(e && e.message || e) }; }
+    return learnJson({ ok: true, v: 1, repair: repair });
+  }
   if (sub === "batches") {
+    if (url.searchParams.get("repaired")) {
+      const ids = await learnListBatchIds(env, userKey, LEARN_ALL_MAX, "r");
+      const rows = await learnFetchRows(env, userKey, ids, LEARN_ALL_MAX, "r");
+      return learnJson({ ok: true, v: 1, repaired: true, rows, truncated: ids.length > rows.length || !!ids.truncated });
+    }
     if (url.searchParams.get("list")) {
       const ids = await learnListBatchIds(env, userKey, LEARN_LIST_MAX);
       return learnJson({ ok: true, v: 1, ids, truncated: !!ids.truncated });
@@ -2922,6 +3314,15 @@ async function learnHandlePost(request, env, userKey, sub) {
     }
     return learnJson({ ok: true, v: 1, stored, skipped });
   }
+  if (sub === "repair") {
+    const enabled = body.enabled == null ? true : !!body.enabled;
+    try {
+      const r = await sbGateCall(env, { op: "repaircfg", enabled: enabled, userKey: userKey });
+      return learnJson({ ok: true, v: 1, repair: r && r.repair ? r.repair : r });
+    } catch (e) {
+      return learnJson({ ok: false, v: 1, error: String(e && e.message || e) }, 503);
+    }
+  }
   if (sub === "delete") {
     const ids = Array.isArray(body.ids) ? body.ids.map(String).filter((id) => LEARN_BATCH_ID_RE.test(id)) : [];
     if (!ids.length)
@@ -2994,6 +3395,7 @@ var worker_v3_default = {
       try { out.upstream = { active: sbUpstreamActive, queued: sbUpstreamQueue.length, inflight: sbInflight.size }; } catch (e) {}
       try { const st = await sbGateCall(env, { op: "state" }); out.gate = st && st.stats ? st.stats : null; } catch (e) { out.gate = { error: String(e && e.message || e) }; }
       try { const w = await sbGateCall(env, { op: "warm" }); out.warmer = w && w.warm ? w.warm : w; } catch (e) { out.warmer = { error: String(e && e.message || e) }; }
+      try { const rp = await sbGateCall(env, { op: "repair" }); out.repair = rp && rp.repair ? rp.repair : rp; } catch (e) { out.repair = { error: String(e && e.message || e) }; }
       return jsonResponse(out, 200, { "Cache-Control": "no-store" });
     }
     if (url.pathname === "/sporty/live") {

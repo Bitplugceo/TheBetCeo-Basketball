@@ -89207,6 +89207,55 @@ return json || {};
 if (to) clearTimeout(to);
 }
 }
+const BB_IR_SERVER_ENABLE_KEY = "BB_IR_SERVER_ENABLE_AT_V1";
+async function bbIRServerEnable(force) {
+try {
+if (!bbALVaultUser()) return false;
+const last = Number(localStorage.getItem(BB_IR_SERVER_ENABLE_KEY) || 0);
+if (!force && Date.now() - last < 24 * 60 * 60 * 1000) return false;
+localStorage.setItem(BB_IR_SERVER_ENABLE_KEY, String(Date.now()));
+await bbALVaultFetch("repair", {
+method: "POST",
+body: JSON.stringify({
+enabled: true
+})
+});
+window.__bbIRServerEnabledAt = Date.now();
+window.__bbIRServerStatusCache = null;
+return true;
+} catch (_e) {
+return false;
+}
+}
+function bbIRServerCardRow() {
+try {
+if (!bbALVaultUser()) return "";
+if (typeof bbIRServerStatus === "function") bbIRServerStatus();
+const cached = window.__bbIRServerStatusCache;
+const body = cached && cached.body && cached.body.repair ? cached.body.repair : null;
+if (!body) return row("Worker repair (24/7, runs app-closed)", "checking\u2026");
+if (body.error) return row("Worker repair (24/7, runs app-closed)", "unavailable: " + esc(body.error));
+const rc = body.counts || {};
+return row("Worker repair (24/7, runs app-closed)", esc(String(body.phase || "idle").toUpperCase()) + " \u00b7 " + esc(String(body.userKey || "")) + " \u00b7 queue " + Number(body.queueDepth || 0) + " \u00b7 twins written " + Number(rc.twinsWritten || 0) + " \u00b7 markets repaired " + Number(rc.repaired || 0) + " \u00b7 mismatches " + Number(rc.mismatches || 0) + (body.lastError ? " \u00b7 last error: " + esc(body.lastError) : ""));
+} catch (_e) {
+return "";
+}
+}
+async function bbIRServerStatus() {
+const cached = window.__bbIRServerStatusCache;
+if (cached && Date.now() - cached.at < 60000) return cached.body;
+try {
+if (!bbALVaultUser()) return null;
+const body = await bbALVaultFetch("repair");
+window.__bbIRServerStatusCache = {
+at: Date.now(),
+body: body
+};
+return body;
+} catch (_e) {
+return null;
+}
+}
 function bbALVaultQueueMeta(meta) {
 if (!bbALVaultUser()) return;
 bbALVaultMetaPending = meta || null;
@@ -89350,13 +89399,21 @@ const vaultIds = listRes && Array.isArray(listRes.ids) ? listRes.ids : [];
 const missing = vaultIds.filter(id => !localIds.has(id));
 let restored = 0;
 if (missing.length) {
+let repRows = null;
+try {
+const repRes = await bbALVaultFetch("batches?repaired=1");
+if (repRes && Array.isArray(repRes.rows)) repRows = repRes.rows;
+} catch (_eRep) {}
+const repById = new Map((repRows || []).map(r => [ r && r.id, r ]));
 const allRes = await bbALVaultFetch("batches?all=1");
 const rows = allRes && Array.isArray(allRes.rows) ? allRes.rows : [];
 rows.forEach(row => {
 if (!row || !row.id || localIds.has(row.id)) return;
 localIds.add(row.id);
-bbALAddBatch(row);
-bbALPutBatch(row);
+const twin = repById.get(row.id);
+const use = twin && twin._rep ? twin : row;
+bbALAddBatch(use);
+bbALPutBatch(use);
 restored++;
 });
 }
@@ -89385,6 +89442,9 @@ g_bbAL.vault.lastError = String(e && e.message || e);
 g_bbAL.vault.lastRestoreAt = bbALNowIso();
 g_bbAL.vault.lastRestoredCount = restored;
 g_bbAL.vault.status = restored ? "restored " + restored : "synced";
+try {
+bbIRServerEnable(false);
+} catch (_eSrv) {}
 if (restored) {
 bbALInvalidateCaches(true);
 bbALMarkSizeEstimateDirty();
@@ -99867,7 +99927,7 @@ try {
 const rs = window.bbInputRepair && typeof window.bbInputRepair.status === "function" ? window.bbInputRepair.status() : null;
 if (rs) {
 const c = rs.counts || {};
-const repBody = row("Status", esc(String(rs.phase || "idle").toUpperCase()) + (rs.lastError ? " · last error: " + esc(rs.lastError) : "")) + row("Batches scanned / repaired", Number(c.batchesScanned || 0) + " / " + Number(c.batchesRepaired || 0)) + row("Markets given rebuilt last-10 inputs", Number(c.marketsRepaired || 0)) + row("Stored-input mismatches corrected", Number(c.mismatches || 0) + " (tolerance 1 pt)") + row("Rows without ≥8 rebuildable games", Number(c.insufficientGames || 0)) + row("Repair version", "v" + Number(rs.repairVersion || 1)) + row("Last run", rs.finishedAt ? esc(new Date(rs.finishedAt).toLocaleString()) : rs.startedAt ? esc(new Date(rs.startedAt).toLocaleString()) : "not run yet") + '<div class="muted">Repairs are written beside the sealed original (never over it), saved to R2 automatically, and the learner prefers them when present. Rows without enough rebuildable game history stay flagged instead of being faked.</div>';
+const repBody = row("Status", esc(String(rs.phase || "idle").toUpperCase()) + (rs.lastError ? " · last error: " + esc(rs.lastError) : "")) + row("Batches scanned / repaired", Number(c.batchesScanned || 0) + " / " + Number(c.batchesRepaired || 0)) + row("Markets given rebuilt last-10 inputs", Number(c.marketsRepaired || 0)) + row("Stored-input mismatches corrected", Number(c.mismatches || 0) + " (tolerance 1 pt)") + row("Rows without ≥8 rebuildable games", Number(c.insufficientGames || 0)) + row("Repair version", "v" + Number(rs.repairVersion || 1)) + row("Last run", rs.finishedAt ? esc(new Date(rs.finishedAt).toLocaleString()) : rs.startedAt ? esc(new Date(rs.startedAt).toLocaleString()) : "not run yet") + bbIRServerCardRow() + '<div class="muted">Repairs are written beside the sealed original (never over it), saved to R2 automatically, and the learner prefers them when present. Rows without enough rebuildable game history stay flagged instead of being faked.</div>';
 h += sec("inputRepair", "Input repair (last-10 completion & correction)", repBody, "Repair engine unavailable.");
 }
 } catch (_irErr) {}
