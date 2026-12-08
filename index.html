@@ -99531,7 +99531,7 @@ const lim = nowMs() - SETTLE_GRACE_MS;
 const byEv = new Map;
 batches.forEach(b => {
 if (!b || !b.eventId || !fin(b.eventDateMs) || b.eventDateMs >= lim || !Array.isArray(b.markets)) return;
-if (!b.markets.some(m => m && !m.result)) return;
+if (!b.markets.some(m => m && !m.result && !m.settlementNote)) return;
 const k = norm(b.league) + ":" + String(b.eventId);
 let ev = byEv.get(k);
 if (!ev) {
@@ -99600,23 +99600,6 @@ return "cleared";
 return "clear failed: " + String(e && e.message || e);
 }
 };
-function bbWaitingGamesScore(ev, liveMkts) {
-const src = liveMkts || ev.m || [];
-let a = null, b = null, ft = null;
-src.forEach(m => {
-if (!m || m.av == null || !Number.isFinite(Number(m.av))) return;
-const mk = String(m.k || "").toLowerCase();
-if (mk === "team_a") a = Number(m.av);
-else if (mk === "team_b") b = Number(m.av);
-else if (mk === "ft") ft = Number(m.av);
-});
-if (a == null && b == null && ft != null) return ft + " total";
-if (a == null && b == null) return "";
-if (a == null && ft != null && b != null) a = ft - b;
-if (b == null && ft != null && a != null) b = ft - a;
-if (a == null || b == null) return "";
-return a + " - " + b;
-}
 let bbWaitingGamesRowsHtml = "";
 let bbWaitingGamesRowsKey = "";
 function bbWaitingGamesMarketLabel(mk) {
@@ -99694,11 +99677,11 @@ if (!prev) live.set(k, entry);
 } catch (_lE) {}
 const games = bbWaitingGamesCache.games;
 let records = 0, pending = 0, resolved = 0;
-const rows = [];
+const gameRows = [];
 games.forEach(g => {
 const lv = live.get(String(g.l || norm(g.l)) + ":" + String(g.i));
-const mkts = lv ? lv.raw : (g.m || []);
-const score = bbWaitingGamesScore(g, mkts);
+const recs = [];
+let hasPending = false;
 (g.m || []).forEach(m => {
 if (!m) return;
 records++;
@@ -99706,13 +99689,14 @@ const lm = lv && Array.isArray(lv.raw) ? (lv.raw.find(x => x && x.k === m.k && x
 const res = lm && lm.r ? String(lm.r) : (m.r || "");
 const av = lm && lm.av != null ? lm.av : m.av;
 if (res) resolved++;
-else pending++;
+else {
+pending++;
+hasPending = true;
+}
 const statusCls = !res ? "track-pending" : res === "WIN" ? "track-win" : res === "LOSS" ? "track-loss" : res === "PUSH" ? "track-push" : "track-pending";
 let statusHtml = '<div style="font-weight:900; font-size:10px;">' + esc(res ? res.toUpperCase() : "PENDING") + '</div>';
 if (res && av != null) {
 statusHtml += '<div class="tracker-status-score" style="font-size:9px; font-weight:800; line-height:1.15; margin-top:2px; color:inherit; opacity:0.95;">' + esc(String(av)) + '</div>';
-} else if (!res && score) {
-statusHtml += '<div class="tracker-status-score" style="font-size:9px; font-weight:800; line-height:1.15; margin-top:2px; color:inherit; opacity:0.95;">' + esc(score) + '</div>';
 }
 const _npPk = /^NO\s*PLAY$/i.test(String(m.pk || ""));
 const _showPk = _npPk && m.op ? m.op : (m.pk || "—");
@@ -99725,7 +99709,9 @@ _pickCell = '<span style="font-weight:800;">NO PLAY</span> <span style="opacity:
 _pickCell = esc(_pkMain);
 }
 const _gradeCell = typeof bbNormalizeGradeLabel === "function" ? bbNormalizeGradeLabel(m.g || "—") : (m.g || "—");
-rows.push('<tr>' +
+recs.push({
+isPend: !res,
+html: '<tr>' +
 '<td>' + esc(formatTrackedDate(Number(g.t) || 0)) + '</td>' +
 '<td style="font-weight:800; text-transform:uppercase; font-size:10px;">' + esc(String(typeof bbTrackerLeagueLabel === "function" && g.l ? bbTrackerLeagueLabel(g.l) : (g.n || g.l || "—")).toUpperCase()) + '</td>' +
 '<td style="font-weight:900; text-transform:uppercase;">' + esc(String(g.a || "A") + " vs " + String(g.b || "B")) + '</td>' +
@@ -99734,8 +99720,20 @@ rows.push('<tr>' +
 '<td style="white-space: nowrap; font-size: 11px;">' + _pickCell + '</td>' +
 '<td class="conf-none">' + esc(_gradeCell) + '</td>' +
 '<td class="' + statusCls + '"><div class="tracker-status-stack">' + statusHtml + '</div></td>' +
-'</tr>');
+'</tr>'
 });
+});
+gameRows.push({
+t: Number(g.t) || 0,
+hasPending: hasPending,
+recs: recs
+});
+});
+gameRows.sort((a, b) => (b.hasPending - a.hasPending) || (a.t - b.t));
+const rows = [];
+gameRows.forEach(gr => {
+gr.recs.filter(r => r.isPend).forEach(r => rows.push(r.html));
+gr.recs.filter(r => !r.isPend).forEach(r => rows.push(r.html));
 });
 const headKey = (bbWaitingGamesCache.at || 0) + ":" + records + ":" + pending + ":" + resolved;
 if (force !== true && headKey === bbWaitingGamesRowsKey && bbWaitingGamesRowsHtml) return;
