@@ -4832,6 +4832,23 @@ if (done()) return before - bbLsChars();
 tailArr("BB_SHADOW_BLOCKED", 80);
 tailArr("BB_LIVE_SNAPSHOTS", 30);
 trimTeamStore(1800);
+if (done()) return before - bbLsChars();
+try {
+var _tk = [];
+for (var _i = 0; _i < localStorage.length; _i++) {
+var _k = localStorage.key(_i);
+if (_k && _k.indexOf("bb_engine_tracker_state_") === 0) _tk.push(_k);
+}
+var _rungs = [ 600, 200, 60 ];
+for (var _r = 0; _r < _rungs.length && !done(); _r++) {
+_tk.forEach(function(_key) {
+try {
+var _pruned = typeof bbPruneTrackerJsonArchived === "function" ? bbPruneTrackerJsonArchived(localStorage.getItem(_key), _rungs[_r], false) : null;
+if (_pruned) localStorage.setItem(_key, _pruned);
+} catch (_pErr) {}
+});
+}
+} catch (_tErr) {}
 } catch (_e) {}
 return before - bbLsChars();
 }
@@ -97150,6 +97167,13 @@ Object.keys(cur.consts).forEach(k => {
 if (last.consts[k] !== cur.consts[k]) diffs.push("changed constant " + k);
 });
 }
+if (last && Array.isArray(last.diffs) && last.diffs.length && diffs.length && last.diffs.join("|") === diffs.join("|")) {
+last.sig = sig;
+last.fns = cur.fns;
+last.consts = cur.consts;
+last.at = nowMs();
+return false;
+}
 const gen = (document.querySelector('meta[name="generator"]') || {}).content || "";
 const era = {
 id: "E" + (S.eras.length + 1),
@@ -98907,6 +98931,69 @@ raw: Number(pRaw)
 };
 }
 let settleBusy = false;
+function bbALMemoryCompetitionFor(e) {
+try {
+const b0 = e && Array.isArray(e.batches) ? e.batches[0] : null;
+if (!b0) return null;
+const F = loadFacts();
+if (!F || F.deferred || !Array.isArray(F.games) || !F.games.length) return null;
+const expected = String(typeof bbALBatchCompetitionId === "function" ? bbALBatchCompetitionId(b0) || "" : "");
+const wantA = bbALNormalizeName(b0.teamAName || ""), wantB = bbALNormalizeName(b0.teamBName || "");
+if (!wantA || !wantB) return null;
+const glg = String(norm(b0.league || e.league || "?")).toLowerCase();
+const tLo = Number(e.t) - 3 * 36e5, tHi = Number(e.t) + 3 * 36e5;
+const cands = [];
+F.games.forEach(g => {
+if (!g || !g.c || !g.c.ft || !Number.isFinite(Number(g.c.ft[0])) || !Number.isFinite(Number(g.c.ft[1]))) return;
+if (Number(g.t) < tLo || Number(g.t) > tHi) return;
+const gut = String(g.ut || "").toLowerCase();
+if (glg && gut && gut !== glg) return;
+cands.push(g);
+});
+if (!cands.length) return null;
+let use = null;
+const strong = expected ? cands.filter(g => g.competitionId != null && String(g.competitionId) === expected) : [];
+if (strong.length === 1) use = strong[0];
+else {
+const byName = cands.filter(g => {
+const hn = bbALNormalizeName(F.teamNames && F.teamNames[g.h] || ""), an = bbALNormalizeName(F.teamNames && F.teamNames[g.a] || "");
+if (!hn || !an) return false;
+return hn === wantA && an === wantB || hn === wantB && an === wantA;
+});
+if (byName.length === 1) use = byName[0];
+}
+if (!use) return null;
+if (expected && use.competitionId != null && String(use.competitionId) !== expected && String(use.competitionId) !== "UNVERIFIED") return null;
+const lines = side => [ use.c.q1, use.c.q2, use.c.q3, use.c.q4 ].map(p => p ? Number(p[side]) : NaN).filter(Number.isFinite);
+const nm = id => String(F.teamNames && F.teamNames[id] || "");
+return {
+competitionId: use.competitionId != null && String(use.competitionId) !== "UNVERIFIED" ? String(use.competitionId) : expected,
+status: {
+type: {
+completed: true,
+state: "post",
+name: "STATUS_FINAL",
+description: "Final"
+}
+},
+competitors: [ {
+id: String(use.h),
+homeAway: "home",
+name: nm(use.h),
+score: Number(use.c.ft[0]),
+linescores: lines(0)
+}, {
+id: String(use.a),
+homeAway: "away",
+name: nm(use.a),
+score: Number(use.c.ft[1]),
+linescores: lines(1)
+} ]
+};
+} catch (_eMem) {
+return null;
+}
+}
 async function fetchCompetitionFor(lg, id) {
 let comp = null;
 try {
@@ -98984,8 +99071,9 @@ m.reopenedV9 = true;
 }
 }));
 } catch (_ro) {}
-const ev = pendingLedgerEvents().sort((a, b) => b.t - a.t), attempted = new Set;
-let settled = 0, i = 0, tried = 0, answered = 0;
+const ev = pendingLedgerEvents().sort((a, b) => a.t - b.t), attempted = new Set;
+let settled = 0, i = 0, tried = 0, answered = 0, memSettled = 0, feedMiss = 0;
+const missByLeague = new Map;
 const worker = async () => {
 while (i < ev.length) {
 const e = ev[i++];
@@ -98999,11 +99087,28 @@ final = !!comp && (typeof bbIsCompetitionFinalStatus === "function" ? bbIsCompet
 } catch (_e) {}
 if (!comp && a === 0) await sleepMs(1200);
 }
+if (!final) {
+try {
+const synth = bbALMemoryCompetitionFor(e);
+if (synth) {
+comp = synth;
+final = true;
+}
+} catch (_eM) {}
+}
 if (comp) attempted.add(e.k);
 if (final) {
 try {
-if (window.bbALSettleFromCompetition(e.eventId, comp, true)) settled++;
+if (window.bbALSettleFromCompetition(e.eventId, comp, true)) {
+settled++;
+if (comp && comp.status && comp.status.type && comp.status.type.name === "STATUS_FINAL" && !comp.league) memSettled++;
+}
 } catch (_e) {}
+}
+if (!comp) {
+feedMiss++;
+const lk = norm(e.league || "?");
+missByLeague.set(lk, (missByLeague.get(lk) || 0) + 1);
 }
 if (i % 40 === 0) {
 try {
@@ -99016,7 +99121,10 @@ await sleep0();
 await Promise.all([ worker(), worker(), worker(), worker() ]);
 const unresolved = allRowsRaw().filter(({b: b, m: m}) => !m.result && num(b && b.eventDateMs) != null && b.eventDateMs < nowMs() - SETTLE_GRACE_MS).length;
 S.settle.settled = (S.settle.settled || 0) + settled;
-if (settled || unresolved) log("Settle pass: settled " + settled + " game(s); retained " + unresolved + " unresolved market record(s) for retry/review. No prediction evidence was deleted.");
+S.settle.memorySettled = (S.settle.memorySettled || 0) + memSettled;
+S.settle.lastMissByLeague = Object.fromEntries(missByLeague);
+const missTxt = missByLeague.size ? " Events with no result source yet: " + Array.from(missByLeague.entries()).sort((x, y) => y[1] - x[1]).slice(0, 6).map(p => p[0] + " " + p[1]).join(" · ") + "." : "";
+if (settled || unresolved || feedMiss) log("Settle pass: settled " + settled + " game(s)" + (memSettled ? " (" + memSettled + " from stored game memory)" : "") + "; retained " + unresolved + " unresolved market record(s) for retry/review. No prediction evidence was deleted." + missTxt);
 saveNow();
 refreshUi(true);
 return {
@@ -100009,12 +100117,21 @@ body: edgeBody
 h += sec("edgeLab", "Edge Lab (loss forensics · matchups · line bands · rest · tendencies)", _edgeCache.body + '<button type="button" class="alt" onclick="window.bbEdgeLab&&window.bbEdgeLab.open()">Open full Edge Lab (CLV \u00b7 unit returns \u00b7 calibration \u00b7 auto-pause \u00b7 line watch)</button>', "No eligible settled rows yet.");
 } catch (_edgeErr) {}
 try {
-const rs = window.bbInputRepair && typeof window.bbInputRepair.status === "function" ? window.bbInputRepair.status() : null;
-if (rs) {
+let rs = null;
+try {
+rs = window.bbInputRepair && typeof window.bbInputRepair.status === "function" ? window.bbInputRepair.status() : null;
+} catch (_irSt) {
+rs = null;
+}
+if (!rs) rs = {
+phase: "unavailable",
+counts: {},
+repairVersion: 1,
+lastError: "repair module did not load (browser storage pressure likely) \u2014 Worker-side repair continues independently; see /diag"
+};
 const c = rs.counts || {};
 const repBody = row("Status", esc(String(rs.phase || "idle").toUpperCase()) + (rs.lastError ? " · last error: " + esc(rs.lastError) : "")) + row("Batches scanned / repaired", Number(c.batchesScanned || 0) + " / " + Number(c.batchesRepaired || 0)) + row("Markets given rebuilt last-10 inputs", Number(c.marketsRepaired || 0)) + row("Stored-input mismatches corrected", Number(c.mismatches || 0) + " (tolerance 1 pt)") + row("Rows without ≥8 rebuildable games", Number(c.insufficientGames || 0)) + row("Repair version", "v" + Number(rs.repairVersion || 1)) + row("Last run", rs.finishedAt ? esc(new Date(rs.finishedAt).toLocaleString()) : rs.startedAt ? esc(new Date(rs.startedAt).toLocaleString()) : "not run yet") + bbIRServerCardRow() + '<div class="muted">Repairs are written beside the sealed original (never over it), saved to R2 automatically, and the learner prefers them when present. Rows without enough rebuildable game history stay flagged instead of being faked.</div>';
 h += sec("inputRepair", "Input repair (last-10 completion & correction)", repBody, "Repair engine unavailable.");
-}
 } catch (_irErr) {}
 try {
 const hs = typeof getEngineHealthSnapshot === "function" ? getEngineHealthSnapshot() : null;
