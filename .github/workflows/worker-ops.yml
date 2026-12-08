@@ -1,23 +1,36 @@
 name: Worker ops
 
 on:
-  workflow_dispatch:
-    inputs:
-      sub:
-        description: "learn-sync sub path (e.g. repair, settle)"
-        required: true
-      body:
-        description: "JSON body"
-        required: true
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   post:
     runs-on: ubuntu-latest
+    if: >-
+      contains(github.event.head_commit.message, '[worker-ops]')
     steps:
-      - name: POST to worker learn-sync
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Read pending op and POST to worker
+        env:
+          WORKER_BASE: https://thebetceo-engine.ridwantunde636.workers.dev
+          USER_KEY: THE_BET_CEO_KEY_H
         run: |
+          set -eu
+          if [ ! -f .github/ops/pending-op.json ]; then
+            echo "No pending op file; nothing to do."
+            exit 0
+          fi
+          SUB=$(python3 -c "import json;print(json.load(open('.github/ops/pending-op.json'))['sub'])")
+          BODY=$(python3 -c "import json;print(json.dumps(json.load(open('.github/ops/pending-op.json'))['body']))")
+          echo "POST /learn-sync/v1/$USER_KEY/$SUB <- $BODY"
           curl -sS -X POST \
-            -H "X-Engine-User: THE_BET_CEO_KEY_H" \
+            -H "X-Engine-User: $USER_KEY" \
             -H "Content-Type: application/json" \
-            -d '${{ github.event.inputs.body }}' \
-            "https://thebetceo-engine.ridwantunde636.workers.dev/learn-sync/v1/THE_BET_CEO_KEY_H/${{ github.event.inputs.sub }}"
+            -d "$BODY" \
+            "$WORKER_BASE/learn-sync/v1/$USER_KEY/$SUB"
+          echo ""
