@@ -3781,6 +3781,36 @@ function bbFballExtractNuxtData(body) {
     return null;
   return body.slice(open + 1, Math.min(close, open + 1 + 2500));
 }
+__name(bbFballExtractScriptSrcs, "bbFballExtractScriptSrcs");
+function bbFballExtractScriptSrcs(body) {
+  const out = [];
+  const seen = {};
+  const re = /<script[^>]+src=["']([^"']+)["']/g;
+  let m;
+  while ((m = re.exec(body)) !== null && out.length < 20) {
+    if (!seen[m[1]]) {
+      seen[m[1]] = 1;
+      out.push(m[1]);
+    }
+  }
+  return out;
+}
+__name(bbFballExtractJsUrls, "bbFballExtractJsUrls");
+function bbFballExtractJsUrls(body) {
+  const seen = {};
+  const out = [];
+  const re = /["'](https?:\/\/[^"'\\\s]{4,200})["']/g;
+  let m;
+  while ((m = re.exec(body)) !== null && out.length < 40) {
+    const u = m[1];
+    if (seen[u])
+      continue;
+    seen[u] = 1;
+    if (/football\.com|api\.|odds|sportsbook|gateway|graphql|sportserver/i.test(u) && !/gtm|google-analytics|googletagmanager|facebook|doubleclick|fonts|w3\.org|schemas|schema\./i.test(u))
+      out.push(u);
+  }
+  return out;
+}
 __name(bbFballProbeRoute, "bbFballProbeRoute");
 async function bbFballProbeRoute(request, url) {
   if (request.method !== "GET")
@@ -3790,7 +3820,7 @@ async function bbFballProbeRoute(request, url) {
   if (custom) {
     let u = null;
     try { u = new URL(custom); } catch (_e) {}
-    if (!u || u.host !== FBALL_HOST || u.protocol !== "https:")
+    if (!u || !(u.host === FBALL_HOST || u.host === "s.football.com") || u.protocol !== "https:")
       return jsonResponse({ ok: false, error: "bad_host" }, 400);
     targets.push(u.toString());
   } else {
@@ -3824,7 +3854,7 @@ async function bbFballProbeRoute(request, url) {
         if (n)
           markers[marker] = n;
       }
-      results.push({ url: t, ok: true, status: resp.status, contentType: ct, bytes: body.length, ms: Date.now() - started, markers, apiUrls: bbFballExtractApiUrls(body), nuxtHead: bbFballExtractNuxtData(body) });
+      results.push({ url: t, ok: true, status: resp.status, contentType: ct, bytes: body.length, ms: Date.now() - started, markers, scriptSrcs: bbFballExtractScriptSrcs(body), apiUrls: bbFballExtractApiUrls(body).concat(bbFballExtractJsUrls(body)), nuxtHead: bbFballExtractNuxtData(body) });
     } catch (e) {
       results.push({ url: t, ok: false, error: String(e && e.message || e), ms: Date.now() - started });
     }
