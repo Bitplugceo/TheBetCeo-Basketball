@@ -89736,6 +89736,7 @@ version: 0
 }
 function bbIRPersistState(state) {
 try {
+state.lastPersistAt = Date.now();
 localStorage.setItem(BB_INPUT_REPAIR_STATE_KEY, JSON.stringify(state));
 } catch (_e) {}
 }
@@ -90052,7 +90053,12 @@ let bbIRLastCount = -1, bbIRStable = 0;
 window.__bbInputRepairAutoTimer = setInterval(() => {
 try {
 const st = bbIRLoadState();
-if (st.phase === "running") return;
+if (st.phase === "running") {
+if (Date.now() - Number(st.lastPersistAt || 0) > 3 * 60 * 1000) bbInputRepairRun({
+force: true
+});
+return;
+}
 const n = (g_bbAL.batches || []).length;
 if (st.phase === "DONE" && Number(st.version) >= BB_INPUT_REPAIR_VERSION) {
 const doneN = Number(st.batchesAtDone || 0);
