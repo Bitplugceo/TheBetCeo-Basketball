@@ -524,10 +524,10 @@ var SB_WARM_DEFAULT = { enabled: false, dryRun: true, dailyCap: 2400, gapMs: 600
 var SB_GATE_LEASE_TTL_MS = 60000;
 var SB_USER_MAX_WAIT_MS = 25000;
 var SB_REPAIR_VERSION = 1;
-var SB_REPAIR_GAP_MS = 12000; // batches processed per tick bounded by synchronous CPU budget below; zero SportyBet upstream traffic
+var SB_REPAIR_GAP_MS = 8000; // alarm spacing; per-tick batch count is bounded by the synchronous CPU budget below; zero SportyBet upstream traffic
 var SB_REPAIR_HEARTBEAT_MS = 300000;
 var SB_REPAIR_RESCAN_MS = 1800000;
-var SB_REPAIR_CPU_BUDGET_MS = 6;
+var SB_REPAIR_CPU_BUDGET_MS = 8;
 var SB_REPAIR_MAX_BATCHES_PER_TICK = 16;
 var SB_REPAIR_SHARD_KEEP = 14;
 var SB_REPAIR_WINDOW = 10;
@@ -1135,7 +1135,7 @@ export class SportyBetGate {
     const now0 = Date.now();
     const cfg = Object.assign({}, SB_REPAIR_DEFAULT, this.repCfg && typeof this.repCfg === "object" ? this.repCfg : {});
     this.repCfg = cfg;
-    let nextAt = now0 + (cfg.enabled && cfg.userKey ? Math.max(2000, cfg.gapMs || SB_REPAIR_GAP_MS) : SB_REPAIR_HEARTBEAT_MS);
+    let nextAt = now0 + (cfg.enabled && cfg.userKey ? Math.max(2000, Math.min(cfg.gapMs || SB_REPAIR_GAP_MS, SB_REPAIR_GAP_MS)) : SB_REPAIR_HEARTBEAT_MS);
     let outcome = "ok";
     let st = this.repSt && typeof this.repSt === "object" ? this.repSt : null;
     const touchedShards = new Map();
@@ -1156,8 +1156,6 @@ export class SportyBetGate {
       const prefixR = LEARN_V1_PREFIX + cfg.userKey + "/r/";
       let processed = 0, cpuUsed = 0;
       while (processed < SB_REPAIR_MAX_BATCHES_PER_TICK && st[cursorKey] < st.queue.length && cpuUsed < SB_REPAIR_CPU_BUDGET_MS) {
-        const tc0 = Date.now();
-        try {
         const id = String(st.queue[st[cursorKey]] || "");
         st[cursorKey] = (Number(st[cursorKey]) || 0) + 1;
         processed++;
@@ -1168,17 +1166,22 @@ export class SportyBetGate {
         catch (_eGet) { text = null; }
         if (!text) { st.counts.readErrors = (Number(st.counts.readErrors) || 0) + 1; st.lastError = "read_failed:" + id; continue; }
         if (text.length > LEARN_POST_MAX_BYTES) { st.counts.tooLarge = (Number(st.counts.tooLarge) || 0) + 1; continue; }
+        const tp0 = Date.now();
         let batch = null;
         try { batch = JSON.parse(text); } catch (_eParse) { batch = null; }
+        cpuUsed += Date.now() - tp0;
         if (!batch || typeof batch !== "object" || !Array.isArray(batch.markets)) { st.counts.readErrors = (Number(st.counts.readErrors) || 0) + 1; continue; }
         const lg = sbRepNormLg(batch.league || "unknown");
         if (isIndex) {
           let shard = touchedShards.get(lg);
           if (!shard) { shard = await this.repShardGet(lg); touchedShards.set(lg, shard); }
+          const tg0 = Date.now();
           sbRepAddBatchGames(shard, batch);
+          cpuUsed += Date.now() - tg0;
           st.counts.indexed = (Number(st.counts.indexed) || 0) + 1;
         } else {
           const shard = await this.repShardGet(lg);
+          const ts0 = Date.now();
           const r = sbRepRepairBatch(batch, shard);
           st.counts.repaired = (Number(st.counts.repaired) || 0) + (r.repaired || 0);
           st.counts.mismatches = (Number(st.counts.mismatches) || 0) + (r.mismatches || 0);
@@ -1188,12 +1191,12 @@ export class SportyBetGate {
           batch._rep = { v: SB_REPAIR_VERSION, at: new Date().toISOString(), dirty: r.dirty, repaired: r.repaired, mismatches: r.mismatches, insufficient: r.insufficient, skipped: r.skipped };
           let out = null;
           try { out = JSON.stringify(batch); } catch (_eStr) { out = null; }
+          cpuUsed += Date.now() - ts0;
           if (out && out.length <= LEARN_POST_MAX_BYTES) {
             try { await bucket.put(prefixR + id, out); st.counts.twinsWritten = (Number(st.counts.twinsWritten) || 0) + 1; }
             catch (_ePut) { st.counts.writeErrors = (Number(st.counts.writeErrors) || 0) + 1; st.lastError = "put_failed:" + id; }
           } else { st.counts.tooLarge = (Number(st.counts.tooLarge) || 0) + 1; }
         }
-        } finally { cpuUsed += Date.now() - tc0; }
       }
       if (st[cursorKey] >= st.queue.length) {
         if (isIndex) { st.phase = "repair"; st.repCursor = 0; }
