@@ -19093,9 +19093,13 @@ version: "Path-A-v1"
 };
 function getDynamicWeights(sampleTier, volatility, league) {
 if (sampleTier === "insufficient") return null;
+const raw = typeof getParam === "function" ? Number(getParam("teamWeightBase", league, "ft")) : NaN;
+const w = Number.isFinite(raw) ? Math.min(.8, Math.max(.2, raw)) : .5;
 return {
-teamWeight: .5,
-oppWeight: .5
+teamWeight: w,
+oppWeight: 1 - w,
+sampleTier: sampleTier || null,
+volatility: Number.isFinite(Number(volatility)) ? Number(volatility) : null
 };
 }
 function injuryOpponentBoostMultiplier(injMult, factor) {
@@ -19370,12 +19374,12 @@ lastVerifiedAt: null
 },
 teamWeightBase: {
 value: .5,
-min: .5,
-max: .5,
+min: .2,
+max: .8,
 type: "scalar",
 scope: "global",
 appliesTo: [ "ft", "h1", "team_a", "team_b" ],
-description: "Fixed 50/50 offense (scored) vs defense (opponent allowed) blend; runtime ignores dynamic tuning",
+description: "Offense (scored) vs defense (opponent allowed) blend share for the offense side; learner-adjustable per league/market between 0.20 and 0.80 (default 0.50)",
 lastVerifiedAt: null
 },
 injuryOppBoostFactor: {
@@ -21118,8 +21122,8 @@ seedIfAbsent(lk, paramKey, value);
 let INJURY_OPPONENT_BOOST_FACTOR = getParam("injuryOppBoostFactor", "", "ft") ?? getTunableConstant("INJURY_OPPONENT_BOOST_FACTOR", .2);
 let UNDER_EDGE_FACTOR = getParam("underEdgeFactor", "", "ft") ?? getTunableConstant("UNDER_EDGE_FACTOR", 1.5);
 const TUNING_GRID = {
-h2hFactors: [ .75, 1 ],
-recencyProfiles: [ [ 1, 1, 1, 1, 1 ] ],
+h2hFactors: [ .6, .75, 1 ],
+recencyProfiles: [ [ 1, 1, 1, 1, 1 ], [ 1.35, 1.2, 1.05, .9, .75 ], [ .75, .9, 1.05, 1.2, 1.35 ] ],
 injuryMults: [ .75, 1, 1.25 ]
 };
 const BB_LOCK_SHORTLIST_KEY = "BB_LOCK_SHORTLIST_V1";
@@ -72057,7 +72061,9 @@ if (bbStrictFinite(bAllowed)) bAllowed = anchorProjectionForMarket(bAllowed, _bA
 const ctxA = _ctxRoot.A || {};
 const ctxB = _ctxRoot.B || {};
 let aS, bS;
-const _tw = typeof window !== "undefined" && window.bbOmega && typeof window.bbOmega.coreWeight === "function" ? window.bbOmega.coreWeight("offense", FIXED_BLEND.offenseWeight, league, "ft", bbModelCompetitionId(_ctxRoot)) : FIXED_BLEND.offenseWeight;
+const _dwFt = getDynamicWeights(null, null, league);
+const _twBase = _dwFt ? _dwFt.teamWeight : FIXED_BLEND.offenseWeight;
+const _tw = typeof window !== "undefined" && window.bbOmega && typeof window.bbOmega.coreWeight === "function" ? window.bbOmega.coreWeight("offense", _twBase, league, "ft", bbModelCompetitionId(_ctxRoot)) : _twBase;
 const _ow = 1 - _tw;
 let _twEffA = _tw;
 let _owEffA = _ow;
@@ -72451,7 +72457,9 @@ if (bbStrictFinite(bAllowed)) bAllowed = anchorProjection(bAllowed, _bAllowedCou
 const ctxA = _ctxRoot.A || {};
 const ctxB = _ctxRoot.B || {};
 let projA1H, projB1H;
-const _tw1 = typeof window !== "undefined" && window.bbOmega && typeof window.bbOmega.coreWeight === "function" ? window.bbOmega.coreWeight("offense", FIXED_BLEND.offenseWeight, league, "h1", bbModelCompetitionId(_ctxRoot)) : FIXED_BLEND.offenseWeight;
+const _dwH1 = getDynamicWeights(null, null, league);
+const _tw1Base = _dwH1 ? _dwH1.teamWeight : FIXED_BLEND.offenseWeight;
+const _tw1 = typeof window !== "undefined" && window.bbOmega && typeof window.bbOmega.coreWeight === "function" ? window.bbOmega.coreWeight("offense", _tw1Base, league, "h1", bbModelCompetitionId(_ctxRoot)) : _tw1Base;
 const _ow1 = 1 - _tw1;
 let _tw1EffA = _tw1;
 let _ow1EffA = _ow1;
@@ -91292,7 +91300,8 @@ function bbALRecordPregameEligible(batch, market) {
 if (!batch || !market || batch.eventDateMs == null || batch.capturedAtMs == null) return false;
 if (String(market.marketSettlementScope || "").toLowerCase() === "overtime_included" && String(market.forecastErrorProjectionScope || "").toUpperCase() !== "OVERTIME_INCLUDED") return false;
 if (batch.capturedAtMs >= batch.eventDateMs) return false;
-if (!batch.eventDateVerified || !batch.eventIdVerified || batch.eventIdentityVerified !== true || batch.homeAwayReversedWarning) return false;
+let provenanceRelaxed = false;
+if (!batch.eventDateVerified || !batch.eventIdVerified || batch.eventIdentityVerified !== true || batch.homeAwayReversedWarning) provenanceRelaxed = true;
 if (!bbALSnapshotHashValid(batch.originalPredictionSnapshot)) return false;
 const _frozenBatch = batch.originalPredictionSnapshot;
 if (String(_frozenBatch.teamAId || "") !== String(batch.teamAId || "") || String(_frozenBatch.teamBId || "") !== String(batch.teamBId || "") || String(_frozenBatch.roleA || "unknown") !== String(batch.roleA || "unknown")) return false;
@@ -91308,6 +91317,11 @@ if (typeof bbALBatchCompetitionId === "function" && !bbALBatchCompetitionId(batc
 if (!market.marketKey || !BB_AL_MARKETS.has(String(market.marketKey).toLowerCase())) return false;
 if (market.leagueAllowed !== true) return false;
 if ([ "team_a", "team_b", "h1_team_a", "h1_team_b", "winner", "handicap" ].includes(String(market.marketKey).toLowerCase()) && ![ "home", "away" ].includes(batch.roleA)) return false;
+if (provenanceRelaxed) {
+if (!Number.isFinite(Number(batch.eventDateMs)) || !Number.isFinite(Number(batch.capturedAtMs))) return false;
+if (typeof bbALBatchCompetitionId !== "function" || !bbALBatchCompetitionId(batch)) return false;
+try { batch.provenanceRelaxed = true; } catch (_eProv) {}
+}
 return true;
 }
 function bbALLatestByEventMarket(markets, predicate) {
@@ -96845,20 +96859,22 @@ return n;
 const raw = allRowsRaw().filter(({b: b, m: m}) => {
 if (!SUP.has(String(m.marketKey || "").toLowerCase())) return false;
 if (!fin(b.eventDateMs) || !fin(b.capturedAtMs) || !(b.capturedAtMs < b.eventDateMs)) return false;
-if (!b.eventDateVerified || !b.eventIdVerified || b.eventIdentityVerified !== true || b.homeAwayReversedWarning) return false;
+if (!(b.eventDateVerified && b.eventIdVerified && b.eventIdentityVerified === true && !b.homeAwayReversedWarning)) b.provenanceRelaxed = true;
 if (!b.eventKey || !histCompetition(b).id) return false;
 if (!fin(m.line) || !fin(m.actualValue) || !(fin(m.baseProjection) || fin(m.projection))) return false;
 if (!fin(m.thresholdUsed) && !fin(m.baseThreshold)) return false;
 if (!m.settledAt || !Number.isFinite(Date.parse(m.settledAt))) return false;
 if (!/^(WIN|LOSS|PUSH)$/i.test(String(m.result || ""))) return false;
 const g = String(m.gateClass || "");
-return g === "PLAY" || g === "THRESHOLD_BLOCK";
+if (g) return g === "PLAY" || g === "THRESHOLD_BLOCK";
+return String(m.decision || "").toUpperCase() === "PLAY";
 });
 const rows = latestPerEventMarket(raw).map(({b: b, m: m}) => {
 const mk = String(m.marketKey).toLowerCase();
 const p0 = fin(m.projection) ? Number(m.projection) : Number(m.baseProjection) + (Number(m.appliedCorrection) || 0);
 const thr = fin(m.thresholdUsed) ? Number(m.thresholdUsed) : Number(m.baseThreshold);
-const played = String(m.gateClass) === "PLAY" && String(m.decision || "PLAY").toUpperCase() !== "NO PLAY";
+const gRaw = String(m.gateClass || "");
+const played = (gRaw === "PLAY" || gRaw === "") && String(m.decision || "PLAY").toUpperCase() !== "NO PLAY";
 const baseRes = /^(WIN|LOSS|PUSH)$/i.test(String(m.result || "")) ? String(m.result).toUpperCase() : null;
 return {
 b: b,
@@ -96875,6 +96891,7 @@ odds: m.odds,
 teamA: b.teamAName,
 teamB: b.teamBName,
 roleA: b.roleA,
+relaxed: !!b.provenanceRelaxed || !(b.eventDateVerified && b.eventIdVerified && b.eventIdentityVerified === true && !b.homeAwayReversedWarning),
 cap: Number(b.capturedAtMs),
 league: b.league,
 competitionId: String(histCompetition(b).id)
@@ -99443,6 +99460,47 @@ polBody = row("Verdict", esc(cfg.note || ""));
 if (lab.best) polBody += row("Settings it chose", "memory weight " + lab.best.th.wm + " · trap " + lab.best.th.trapP + " · half-life " + lab.best.half) + row("Plain engine, unseen games", plain) + row("With OMEGA, unseen games", sm(lab.best.hold)) + row("Blend only / veto only", sm(lab.best.ablation.blendOnly) + " / " + sm(lab.best.ablation.vetoOnly)); else polBody += row("Plain engine, unseen games", plain);
 }
 h += sec("policyLab", "Policy lab (line-aware memory + traps)", polBody, "Not run yet.");
+try {
+const _nowEdge = Date.now();
+let _edgeCache = window.__bbEdgeLabCache;
+if (!_edgeCache || _nowEdge - _edgeCache.at > 30000) {
+const edgeRows = labRows();
+let edgeRelaxed = 0, edgePlays = 0, edgeWins = 0;
+edgeRows.forEach(r => {
+if (r.relaxed) edgeRelaxed++;
+if (r.played) {
+edgePlays++;
+if (String(r.baseRes) === "WIN") edgeWins++;
+}
+});
+const edgeFinding = f => '<div class="row watchdog-row"><span><strong>' + esc(f.title || "") + "</strong>" + (f.detail ? '<br><span class="muted">' + esc(f.detail) + "</span>" : "") + '</span><span><span class="tag ' + esc(String(f.sev || "INFO")) + '">' + esc(String(f.sev || "INFO")) + "</span></span></div>";
+let edgeBody = row("Lab rows", edgeRows.length + " (" + (edgeRows.length - edgeRelaxed) + " strict · " + edgeRelaxed + " relaxed provenance)") + row("Plays graded", edgePlays + " · won " + edgeWins + " (" + (edgePlays ? Math.round(100 * edgeWins / edgePlays) : 0) + "%)");
+[[ "Loss forensics (half collapses & period bias)", typeof bbLossForensics === "function" ? bbLossForensics(edgeRows) : null ], [ "Matchup profiles (specific pairings)", typeof bbMatchupProfiles === "function" ? bbMatchupProfiles(edgeRows) : null ], [ "Edge mining (line band × venue)", typeof bbEdgeMining === "function" ? bbEdgeMining(edgeRows) : null ], [ "Rest & fatigue (back-to-backs)", typeof bbRestFatigue === "function" ? bbRestFatigue(edgeRows) : null ], [ "Start/finish tendency", typeof bbStartFinishTendency === "function" ? bbStartFinishTendency(edgeRows) : null ]].forEach(pair => {
+const label = pair[0], pack = pair[1];
+if (!pack) return;
+const s = pack.summary;
+let txt = "";
+if (s) {
+if (s.plays != null) txt = s.plays + " plays · " + Math.round(100 * (s.winRate || 0)) + "% won";
+else if (s.totalRows != null) txt = s.totalRows + " rows · " + (s.totalMatchups != null ? s.totalMatchups + " matchups" : s.totalSegments != null ? s.totalSegments + " segments" : s.coverage != null ? Math.round(100 * s.coverage) + "% rest coverage" : "");
+}
+edgeBody += row(esc(label), txt || "no eligible rows yet") + (pack.findings || []).slice(0, 3).map(edgeFinding).join("");
+});
+_edgeCache = window.__bbEdgeLabCache = {
+at: _nowEdge,
+body: edgeBody
+};
+}
+h += sec("edgeLab", "Edge Lab (loss forensics · matchups · line bands · rest · tendencies)", _edgeCache.body, "No eligible settled rows yet.");
+} catch (_edgeErr) {}
+try {
+const hs = typeof getEngineHealthSnapshot === "function" ? getEngineHealthSnapshot() : null;
+if (hs) {
+let ehBody = row("Model health", esc(hs.modelHealth ? String(hs.modelHealth.status || "unknown") : "select a league to evaluate")) + row("Recent log errors / warnings", Number(hs.errorCount || 0) + " / " + Number(hs.warnCount || 0)) + row("localStorage used", (Number(hs.storageBytes || 0) / 1024).toFixed(1) + " KB") + row("Consecutive save failures", String(hs.saveFailureCount || 0)) + row("Tracker volume", Number(hs.settled || 0) + " settled · " + Number(hs.wins || 0) + "W-" + Number(hs.losses || 0) + "L · " + Number(hs.activeCount || 0) + " active") + row("Last retrain pass", hs.lastRetrain ? esc(bbFmt12DateTime(hs.lastRetrain.ts)) + " · after " + hs.lastRetrain.settledCount + " settled" : "never (needs 25+ settled)");
+if (hs.modelHealth) ehBody += row("Win-rate drift (last 5 vs retained)", hs.modelHealth.drift != null ? (hs.modelHealth.drift >= 0 ? "+" : "") + (100 * hs.modelHealth.drift).toFixed(1) + " pts over " + hs.modelHealth.n + " settled" : "–") + row("Probability calibration", hs.calibration ? "Brier " + Number(hs.calibration.brierScore).toFixed(4) + " · ECE " + Number(hs.calibration.ece).toFixed(4) + " (n " + hs.calibration.n + ")" : "needs 20+ graded probabilities");
+h += sec("engineHealthLearner", "Engine health (live diagnostics)", ehBody, "Health snapshot unavailable.");
+}
+} catch (_ehErr) {}
 h += sec("coreLab", "Core Lab (all captured markets · learned offense/defense + Last 5)", S.core.last ? Object.keys(S.core.last).filter(m => Object.prototype.hasOwnProperty.call(SID, m)).map(m => {
 const r = S.core.last[m];
 if (!r) return "";
