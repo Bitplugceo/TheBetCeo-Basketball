@@ -3754,6 +3754,33 @@ var FBALL_PROBE_URLS = [
   "https://www.football.com/ng/sport/basketball/USA/NBA/Atlanta_Hawks_vs_Boston_Celtics/sr:match:77536118"
 ];
 var FBALL_PROBE_MARKERS = ["sr:match", "Over", "Under", "Handicap", "O/U", "Winner", "__NUXT_DATA__"];
+__name(bbFballExtractApiUrls, "bbFballExtractApiUrls");
+function bbFballExtractApiUrls(body) {
+  const seen = {};
+  const out = [];
+  const re = /["'](https?:\/\/[^"'\\\s]{4,160})["']/g;
+  let m;
+  while ((m = re.exec(body)) !== null && out.length < 25) {
+    const u = m[1];
+    if (seen[u])
+      continue;
+    seen[u] = 1;
+    if (/api|graphql|odds|feed|sport|gateway/i.test(u) && !/gtm|google|facebook|twitter|cdn-cgi|schemas/i.test(u))
+      out.push(u);
+  }
+  return out;
+}
+__name(bbFballExtractNuxtData, "bbFballExtractNuxtData");
+function bbFballExtractNuxtData(body) {
+  const idx = body.indexOf("__NUXT_DATA__");
+  if (idx === -1)
+    return null;
+  const open = body.indexOf(">", idx);
+  const close = body.indexOf("<", open);
+  if (open === -1 || close === -1)
+    return null;
+  return body.slice(open + 1, Math.min(close, open + 1 + 2500));
+}
 __name(bbFballProbeRoute, "bbFballProbeRoute");
 async function bbFballProbeRoute(request, url) {
   if (request.method !== "GET")
@@ -3797,7 +3824,7 @@ async function bbFballProbeRoute(request, url) {
         if (n)
           markers[marker] = n;
       }
-      results.push({ url: t, ok: true, status: resp.status, contentType: ct, bytes: body.length, ms: Date.now() - started, markers, snippet: body.slice(0, 300) });
+      results.push({ url: t, ok: true, status: resp.status, contentType: ct, bytes: body.length, ms: Date.now() - started, markers, apiUrls: bbFballExtractApiUrls(body), nuxtHead: bbFballExtractNuxtData(body) });
     } catch (e) {
       results.push({ url: t, ok: false, error: String(e && e.message || e), ms: Date.now() - started });
     }
