@@ -1139,6 +1139,7 @@ export class SportyBetGate {
     let outcome = "ok";
     let st = this.repSt && typeof this.repSt === "object" ? this.repSt : null;
     const touchedShards = new Map();
+    const shardCache = new Map();
     try {
       if (!cfg.enabled || !cfg.userKey || !this.env || !this.env.BRAIN_BUCKET) { outcome = "disabled"; return; }
       if (!st) { st = this.repSt = sbRepNewState(); }
@@ -1180,7 +1181,8 @@ export class SportyBetGate {
           cpuUsed += Date.now() - tg0;
           st.counts.indexed = (Number(st.counts.indexed) || 0) + 1;
         } else {
-          const shard = await this.repShardGet(lg);
+          let shard = shardCache.get(lg);
+          if (!shard) { shard = await this.repShardGet(lg); shardCache.set(lg, shard); }
           const ts0 = Date.now();
           const r = sbRepRepairBatch(batch, shard);
           st.counts.repaired = (Number(st.counts.repaired) || 0) + (r.repaired || 0);
@@ -1216,6 +1218,7 @@ export class SportyBetGate {
       if (st) {
         st.lastTickAt = Date.now();
         st.lastTickOutcome = outcome;
+        nextAt = Math.max(nextAt, Date.now() + (cfg.enabled && cfg.userKey ? Math.max(2000, Math.min(cfg.gapMs || SB_REPAIR_GAP_MS, SB_REPAIR_GAP_MS)) : SB_REPAIR_HEARTBEAT_MS));
         st.nextAlarmAt = nextAt;
         try { await this.repairPersist(); } catch (_ePersist) {}
       }
