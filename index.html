@@ -90319,7 +90319,9 @@ if (st.phase === "DONE" && Number(st.version) >= BB_INPUT_REPAIR_VERSION) {
 const doneN = Number(st.batchesAtDone || 0);
 let _settleArmed = false;
 try { _settleArmed = Number(localStorage.getItem("BB_SETTLE_SERVER_ENABLE_AT_V1") || 0) > 0; } catch (_saE) {}
-if (n <= doneN * 1.05 + 10 && _settleArmed) {
+let _noPending = false;
+try { _noPending = pendingLedgerEvents().length === 0; } catch (_plE) { _noPending = false; }
+if (n <= doneN * 1.05 + 10 && _settleArmed && _noPending) {
 clearInterval(window.__bbInputRepairAutoTimer);
 return;
 }
