@@ -89256,6 +89256,80 @@ return body;
 return null;
 }
 }
+function bbIRProgressStripHtml() {
+try {
+if (typeof bbIRServerStatus === "function") bbIRServerStatus();
+const cached = window.__bbIRServerStatusCache;
+const body = cached && cached.body && cached.body.repair ? cached.body.repair : null;
+let srv = "checking\u2026";
+if (body && !body.error) {
+const idx = Number(body.idxCursor || 0), q = Number(body.queueDepth || 0), pct = q > 0 ? Math.round(idx / q * 100) : 0;
+const rc = body.counts || {};
+srv = esc(String(body.phase || "idle").toUpperCase()) + " \u00b7 " + idx + "/" + q + " indexed (" + pct + "%) \u00b7 twins " + Number(rc.twinsWritten || 0) + " \u00b7 markets repaired " + Number(rc.repaired || 0) + " \u00b7 mismatches " + Number(rc.mismatches || 0);
+} else if (body && body.error) srv = "unavailable: " + esc(String(body.error));
+let loc = "";
+try {
+const st = typeof bbIRLoadState === "function" ? bbIRLoadState() : null;
+if (st) {
+const c = st.counts || {};
+loc = " \u00b7 This device: roles recovered " + Number(c.rolesRecovered || 0) + " \u00b7 kickoffs recovered " + Number(c.kickoffsRecovered || 0) + " \u00b7 inputs repaired " + Number(c.marketsRepaired || 0);
+}
+} catch (_lE) {}
+return '<div class="muted" data-bb-repair-strip><b>Data repair</b> \u2014 Worker 24/7: ' + srv + loc + "</div>";
+} catch (_e) {
+return "";
+}
+}
+window.bbIRProgressStripHtml = bbIRProgressStripHtml;
+let bbIRTwinBusy = false;
+async function bbIRPullTwins() {
+if (bbIRTwinBusy) return;
+try {
+if (typeof bbALVaultUser !== "function" || !bbALVaultUser()) return;
+bbIRTwinBusy = true;
+const idsRes = await bbALVaultFetch("batches?repairedids=1");
+const ids = idsRes && Array.isArray(idsRes.repairedIds) ? idsRes.repairedIds : [];
+if (!ids.length) return;
+const byId = new Map((g_bbAL.batches || []).map(b => [ b && b.id, b ]));
+const todo = [];
+ids.forEach(id => {
+const lb = byId.get(id);
+if (!lb || lb._twinMergedAt) return;
+todo.push(String(id));
+});
+if (!todo.length) return;
+const want = todo.slice(0, 40);
+const res = await bbALVaultFetch("batches?repaired=1&ids=" + encodeURIComponent(want.join(",")));
+const rows = res && Array.isArray(res.rows) ? res.rows : [];
+let merged = 0;
+rows.forEach(twin => {
+const lb = byId.get(twin && twin.id);
+if (!lb || !Array.isArray(twin.markets)) return;
+let touched = false;
+twin.markets.forEach(tm => {
+if (!tm || !tm.repairedInputs || Number(tm.repairedInputs.version || 0) < 1) return;
+const local = (Array.isArray(lb.markets) ? lb.markets : []).find(m => m && String(m.id || "") === String(tm.id || ""));
+if (!local) return;
+if (local.repairedInputs && Number(local.repairedInputs.version || 0) >= Number(tm.repairedInputs.version || 0)) return;
+local.repairedInputs = tm.repairedInputs;
+touched = true;
+merged++;
+});
+if (touched) {
+lb._twinMergedAt = new Date().toISOString();
+try { bbALSaveBatch(lb); } catch (_sE) {}
+}
+});
+if (merged > 0) {
+try { bbALInvalidateCaches(); } catch (_iE) {}
+try { if (typeof window.renderConfigsPanel === "function") window.renderConfigsPanel(); } catch (_rE) {}
+try { if (window.bbOmega && typeof window.bbOmega.autonomousStep === "function") window.bbOmega.autonomousStep({ silent: true }); } catch (_aE) {}
+}
+} catch (_e) {} finally {
+bbIRTwinBusy = false;
+}
+}
+window.bbIRPullTwins = bbIRPullTwins;
 function bbALVaultQueueMeta(meta) {
 if (!bbALVaultUser()) return;
 bbALVaultMetaPending = meta || null;
@@ -90218,6 +90292,7 @@ force: true
 });
 return;
 }
+try { bbIRPullTwins(); } catch (_twE) {}
 const n = (g_bbAL.batches || []).length;
 if (st.phase === "DONE" && Number(st.version) >= BB_INPUT_REPAIR_VERSION) {
 const doneN = Number(st.batchesAtDone || 0);
@@ -96226,7 +96301,7 @@ const seg = bbBr.seg || [], traps = seg.filter(s => s.status === "TRAP"), pocket
 const line = s => '<div class="row"><span>' + E(s.k.replace(/\|/g, " · ")) + '<br><span class="muted">' + s.w + "/" + s.n + " · 99% range " + pct(s.lo) + "–" + pct(s.hi) + " · early " + pct(s.er) + " / late " + pct(s.lr) + '</span></span><span class="tag ' + s.status + '">' + s.status + " " + pct(s.rate) + "</span></div>";
 const sec = (t, body, empty) => '<div class="sec"><h3>' + t + "</h3>" + (body || '<div class="muted">' + empty + "</div>") + "</div>";
 const pctDone = run.total ? Math.round(100 * (run.done || 0) / run.total) : run.completedAt ? 100 : 0, cr = bbBr.coldRule;
-return "<style>" + bbBrCss + '</style><div class="bbbr"><div class="hero"><div class="eyebrow">Basketball intelligence · autonomous brain v2</div><h2>Self-driving backtester</h2><p class="muted">Re-grades every settled decision, hunts traps and pockets by team, league, matchup, edge size and confidence, validates each on a chronological split, and applies only separately validated market-specific trap evidence; team betting-pick streaks are never treated as team form. Runs by itself, resumes after interruption.</p><div class="bar"><i style="width:' + pctDone + '%"></i></div><p class="muted">' + (run.running ? "Backtesting… " + (run.done || 0) + "/" + (run.total || 0) : run.error ? "Last run error: " + E(run.error) : run.completedAt ? "Last full backtest " + new Date(run.completedAt).toLocaleString() : "Waiting for the next automatic learning cycle") + '</p><button onclick="window.bbCopyEntireLearningPage&&window.bbCopyEntireLearningPage(this)">Copy entire Learning page</button> <button onclick="window.bbDownloadEntireLearningPage&&window.bbDownloadEntireLearningPage(this)">Download entire page (.txt)</button></div>' + '<div class="grid"><div class="k"><span>Decisions backtested</span><b>' + (st.rows || 0) + '</b></div><div class="k"><span>Overall hit rate</span><b>' + (st.rows ? pct(st.wins / st.rows) : "–") + '</b></div><div class="k"><span>Validated traps</span><b>' + traps.length + '</b></div><div class="k"><span>Validated pockets</span><b>' + pockets.length + "</b></div></div>" + function() {
+return "<style>" + bbBrCss + '</style><div class="bbbr"><div class="hero"><div class="eyebrow">Basketball intelligence · autonomous brain v2</div><h2>Self-driving backtester</h2><p class="muted">Re-grades every settled decision, hunts traps and pockets by team, league, matchup, edge size and confidence, validates each on a chronological split, and applies only separately validated market-specific trap evidence; team betting-pick streaks are never treated as team form. Runs by itself, resumes after interruption.</p><div class="bar"><i style="width:' + pctDone + '%"></i></div><p class="muted">' + (run.running ? "Backtesting… " + (run.done || 0) + "/" + (run.total || 0) : run.error ? "Last run error: " + E(run.error) : run.completedAt ? "Last full backtest " + new Date(run.completedAt).toLocaleString() : "Waiting for the next automatic learning cycle") + '</p>' + (window.bbIRProgressStripHtml ? window.bbIRProgressStripHtml() : "") + '<button onclick="window.bbCopyEntireLearningPage&&window.bbCopyEntireLearningPage(this)">Copy entire Learning page</button> <button onclick="window.bbDownloadEntireLearningPage&&window.bbDownloadEntireLearningPage(this)">Download entire page (.txt)</button></div>' + '<div class="grid"><div class="k"><span>Decisions backtested</span><b>' + (st.rows || 0) + '</b></div><div class="k"><span>Overall hit rate</span><b>' + (st.rows ? pct(st.wins / st.rows) : "–") + '</b></div><div class="k"><span>Validated traps</span><b>' + traps.length + '</b></div><div class="k"><span>Validated pockets</span><b>' + pockets.length + "</b></div></div>" + function() {
 const c = bbBrCapAudit();
 const row = (a, b) => '<div class="row"><span>' + a + "</span><span>" + b + "</span></div>";
 return sec("Recording check (live predictions)", c.runs ? row("Live runs saved", c.runs + " (" + c.events + " games)") + row("From Auto Parlay", c.parlay) + row("Saved in last 24h", c.last24) + row("Markets recorded", c.markets + " (" + c.noPlay + " NO PLAY)") + row("Saved before kickoff, verified", c.preKick) + row("Last saved", c.last ? new Date(c.last).toLocaleString() : "–") + row("Imported history (not live)", c.legacy) : "", "⚠ No live prediction runs are saved yet. " + c.legacy + " records are imported history only.");
@@ -100155,7 +100230,7 @@ const metric = (key, label, value) => '<div class="k">' + infoBtn(key, label) + 
 const sm = e => e ? e.plays + " plays · " + (e.plays ? Math.round(100 * e.wins / Math.max(1, e.wins + e.losses)) : 0) + "% · " + (e.units >= 0 ? "+" : "") + e.units + "u" : "–";
 const statusClass = String(cfg.status || "OFF").replace(/[^A-Za-z0-9_-]/g, "");
 let h = "<style>" + CSS + '</style><div class="bbom">';
-h += '<section class="hero">' + infoBtn("overview", "Autonomous learning brain") + '<div class="eyebrow">Basketball intelligence · OMEGA</div><h2>Autonomous learning brain</h2><p class="muted">Learns from eligible settled games, tests candidate settings on later unseen results, tracks engine changes and audits its own data. Historical backfill and backtesting run incrementally.</p><div class="bar"><i style="width:' + pct + '%"></i></div><div class="muted">' + (j.running ? "Backtest working · " + esc(j.phase || "") + " " + pct + "%" : j.error ? "Last error: " + esc(j.error) : S.lab.lastRunAt ? "Last backtest pass " + new Date(S.lab.lastRunAt).toLocaleString() : "Waiting for data") + " · Historical recovery " + esc(rec.status || "NOT STARTED") + " " + rPct + "% (" + Number(rec.processed || 0) + "/" + Number(rec.sourceRecords || 0) + ')</div><button type="button" class="alt" onclick="window.bbCopyEntireLearningPage&&window.bbCopyEntireLearningPage(this)">Copy entire Learning page</button><button type="button" class="alt" onclick="window.bbDownloadEntireLearningPage&&window.bbDownloadEntireLearningPage(this)">Download entire page (.txt)</button><div class="muted" id="bbCompleteSuiteStatus">' + esc(window.__bbLearningSuiteStatusText || "The learning suite runs automatically in the background while the engine runtime is active.") + '</div><div class="muted">Autopilot level ' + S.level + " of 3 (1 observe only · 2 policy + tuner · 3 also core blends)</div></section>";
+h += '<section class="hero">' + infoBtn("overview", "Autonomous learning brain") + '<div class="eyebrow">Basketball intelligence · OMEGA</div><h2>Autonomous learning brain</h2><p class="muted">Learns from eligible settled games, tests candidate settings on later unseen results, tracks engine changes and audits its own data. Historical backfill and backtesting run incrementally.</p><div class="bar"><i style="width:' + pct + '%"></i></div><div class="muted">' + (j.running ? "Backtest working · " + esc(j.phase || "") + " " + pct + "%" : j.error ? "Last error: " + esc(j.error) : S.lab.lastRunAt ? "Last backtest pass " + new Date(S.lab.lastRunAt).toLocaleString() : "Waiting for data") + " · Historical recovery " + esc(rec.status || "NOT STARTED") + " " + rPct + "% (" + Number(rec.processed || 0) + "/" + Number(rec.sourceRecords || 0) + ')</div>' + (window.bbIRProgressStripHtml ? window.bbIRProgressStripHtml() : "") + '<button type="button" class="alt" onclick="window.bbCopyEntireLearningPage&&window.bbCopyEntireLearningPage(this)">Copy entire Learning page</button><button type="button" class="alt" onclick="window.bbDownloadEntireLearningPage&&window.bbDownloadEntireLearningPage(this)">Download entire page (.txt)</button><div class="muted" id="bbCompleteSuiteStatus">' + esc(window.__bbLearningSuiteStatusText || "The learning suite runs automatically in the background while the engine runtime is active.") + '</div><div class="muted">Autopilot level ' + S.level + " of 3 (1 observe only · 2 policy + tuner · 3 also core blends)</div></section>";
 h += '<div class="grid">' + metric("settledRows", "Settled rows tested", lab ? lab.rows : 0) + metric("gamesMemory", "Games in memory", lab ? lab.factGames : 0) + metric("memoryCoverage", "Memory coverage", lab ? pc(lab.memCoverage) : "–") + metric("policy", "Policy", '<span class="tag ' + statusClass + '">' + esc(cfg.status || "OFF") + "</span>") + "</div>";
 try {
 h += learningHubHtml(row, sec, esc, pc);

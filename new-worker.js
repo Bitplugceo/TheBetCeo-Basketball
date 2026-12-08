@@ -3231,9 +3231,16 @@ async function learnHandleGet(env, userKey, sub, url) {
   }
   if (sub === "batches") {
     if (url.searchParams.get("repaired")) {
-      const ids = await learnListBatchIds(env, userKey, LEARN_ALL_MAX, "r");
+      const idsParam = url.searchParams.get("ids");
+      const ids = idsParam
+        ? String(idsParam).split(",").map((s) => String(s || "").trim()).filter((id) => LEARN_BATCH_ID_RE.test(id)).slice(0, 200)
+        : await learnListBatchIds(env, userKey, LEARN_ALL_MAX, "r");
       const rows = await learnFetchRows(env, userKey, ids, LEARN_ALL_MAX, "r");
       return learnJson({ ok: true, v: 1, repaired: true, rows, truncated: ids.length > rows.length || !!ids.truncated });
+    }
+    if (url.searchParams.get("repairedids")) {
+      const ids = await learnListBatchIds(env, userKey, LEARN_ALL_MAX, "r");
+      return learnJson({ ok: true, v: 1, repairedIds: ids, truncated: !!ids.truncated });
     }
     if (url.searchParams.get("list")) {
       const ids = await learnListBatchIds(env, userKey, LEARN_LIST_MAX);
