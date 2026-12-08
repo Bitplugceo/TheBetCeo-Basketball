@@ -3779,7 +3779,30 @@ function bbFballExtractNuxtData(body) {
   const close = body.indexOf("<", open);
   if (open === -1 || close === -1)
     return null;
-  return body.slice(open + 1, Math.min(close, open + 1 + 2500));
+  const payload = body.slice(open + 1, close);
+  const winRe = /market|odds|selection|betoffer|group/i;
+  const m = winRe.exec(payload);
+  const out = { len: payload.length, head: payload.slice(0, 500) };
+  if (m)
+    out.matchWindow = payload.slice(Math.max(0, m.index - 300), m.index + 1800);
+  return out;
+}
+__name(bbFballExtractRelApis, "bbFballExtractRelApis");
+function bbFballExtractRelApis(body) {
+  const seen = {};
+  const out = [];
+  const re = /["'](\/?[a-z0-9-]*(?:api|graphql|odds|sportsbook|feed|catalog)[a-z0-9-]*[^"'\\\s]{0,120})["']/gi;
+  let m;
+  while ((m = re.exec(body)) !== null && out.length < 40) {
+    const u = m[1];
+    if (seen[u] || u.length < 5)
+      continue;
+    seen[u] = 1;
+    if (/\.(js|css|png|svg|ico|json)$/i.test(u) && !/manifest/i.test(u))
+      continue;
+    out.push(u);
+  }
+  return out;
 }
 __name(bbFballExtractScriptSrcs, "bbFballExtractScriptSrcs");
 function bbFballExtractScriptSrcs(body) {
@@ -3854,7 +3877,7 @@ async function bbFballProbeRoute(request, url) {
         if (n)
           markers[marker] = n;
       }
-      results.push({ url: t, ok: true, status: resp.status, contentType: ct, bytes: body.length, ms: Date.now() - started, markers, scriptSrcs: bbFballExtractScriptSrcs(body), apiUrls: bbFballExtractApiUrls(body).concat(bbFballExtractJsUrls(body)), nuxtHead: bbFballExtractNuxtData(body) });
+      results.push({ url: t, ok: true, status: resp.status, contentType: ct, bytes: body.length, ms: Date.now() - started, markers, scriptSrcs: bbFballExtractScriptSrcs(body), apiUrls: bbFballExtractApiUrls(body).concat(bbFballExtractJsUrls(body)), relApis: bbFballExtractRelApis(body), nuxtHead: bbFballExtractNuxtData(body) });
     } catch (e) {
       results.push({ url: t, ok: false, error: String(e && e.message || e), ms: Date.now() - started });
     }
