@@ -3748,6 +3748,63 @@ async function learnHandlePost(request, env, userKey, sub) {
 }
 __name(learnHandlePost, "learnHandlePost");
 
+var FBALL_HOST = "www.football.com";
+var FBALL_PROBE_URLS = [
+  "https://www.football.com/ng/m/sport/basketball",
+  "https://www.football.com/ng/sport/basketball/USA/NBA/Atlanta_Hawks_vs_Boston_Celtics/sr:match:77536118"
+];
+var FBALL_PROBE_MARKERS = ["sr:match", "Over", "Under", "Handicap", "O/U", "Winner", "__NUXT_DATA__"];
+__name(bbFballProbeRoute, "bbFballProbeRoute");
+async function bbFballProbeRoute(request, url) {
+  if (request.method !== "GET")
+    return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
+  const targets = [];
+  const custom = url.searchParams.get("u");
+  if (custom) {
+    let u = null;
+    try { u = new URL(custom); } catch (_e) {}
+    if (!u || u.host !== FBALL_HOST || u.protocol !== "https:")
+      return jsonResponse({ ok: false, error: "bad_host" }, 400);
+    targets.push(u.toString());
+  } else {
+    for (const t of FBALL_PROBE_URLS)
+      targets.push(t);
+  }
+  const results = [];
+  for (const t of targets) {
+    const started = Date.now();
+    try {
+      const ctl = new AbortController();
+      const to = setTimeout(() => { try { ctl.abort(); } catch (_e) {} }, 10000);
+      const resp = await fetch(t, {
+        method: "GET",
+        redirect: "follow",
+        signal: ctl.signal,
+        headers: {
+          "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1",
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-NG,en;q=0.9"
+        }
+      });
+      clearTimeout(to);
+      const ct = resp.headers.get("content-type") || "";
+      const body = await resp.text();
+      const markers = {};
+      for (const marker of FBALL_PROBE_MARKERS) {
+        let n = 0, idx = -1;
+        while (n < 200 && (idx = body.indexOf(marker, idx + 1)) !== -1)
+          n++;
+        if (n)
+          markers[marker] = n;
+      }
+      results.push({ url: t, ok: true, status: resp.status, contentType: ct, bytes: body.length, ms: Date.now() - started, markers, snippet: body.slice(0, 300) });
+    } catch (e) {
+      results.push({ url: t, ok: false, error: String(e && e.message || e), ms: Date.now() - started });
+    }
+  }
+  return jsonResponse({ ok: true, at: Date.now(), worker: "bb-v4.8.0-fball-probe", results }, 200, { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" });
+}
+
 var worker_v3_default = {
   async scheduled(controller, env, ctx) {
     try { await sbGateCall(env, { op: "ensurealarm" }); } catch (_e) {}
@@ -3796,7 +3853,7 @@ var worker_v3_default = {
         return _sporty;
     }
     if (url.pathname === "/diag" && request.method === "GET") {
-      const out = { ok: true, at: Date.now(), worker: "bb-v4.7.0-settle-autoarm" };
+      const out = { ok: true, at: Date.now(), worker: "bb-v4.8.0-fball-probe" };
       const listP = env.BRAIN_BUCKET && env.BRAIN_BUCKET.list ? env.BRAIN_BUCKET.list({ prefix: SB_CACHE_PREFIX, limit: 1000 }).then(function (l) { return { entries: ((l && l.objects) || []).length }; }).catch(function (e) { return { error: String(e && e.message || e) }; }) : Promise.resolve({ error: "no_bucket" });
       try {
         const g = await sbGateCall(env, { op: "diag" });
@@ -3811,6 +3868,8 @@ var worker_v3_default = {
       try { out.upstream = { active: sbUpstreamActive, queued: sbUpstreamQueue.length, inflight: sbInflight.size }; } catch (e) {}
       return jsonResponse(out, 200, { "Cache-Control": "no-store" });
     }
+    if (url.pathname === "/fball/probe")
+      return await bbFballProbeRoute(request, url);
     if (url.pathname === "/sporty/live") {
       const _live = await bbLiveRoute(request, url, env);
       if (_live)
