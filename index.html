@@ -90317,7 +90317,9 @@ try { if (typeof bbSettlePull === "function") bbSettlePull(); } catch (_spE) {}
 const n = (g_bbAL.batches || []).length;
 if (st.phase === "DONE" && Number(st.version) >= BB_INPUT_REPAIR_VERSION) {
 const doneN = Number(st.batchesAtDone || 0);
-if (n <= doneN * 1.05 + 10) {
+let _settleArmed = false;
+try { _settleArmed = Number(localStorage.getItem("BB_SETTLE_SERVER_ENABLE_AT_V1") || 0) > 0; } catch (_saE) {}
+if (n <= doneN * 1.05 + 10 && _settleArmed) {
 clearInterval(window.__bbInputRepairAutoTimer);
 return;
 }
@@ -99541,6 +99543,7 @@ ok: false,
 skipped: true,
 reason: "settle pull already running"
 };
+try { bbSettleServerEnable(false); } catch (_seE) {}
 if (!bbALVaultUser() || !alReady()) return {
 ok: false,
 skipped: true
@@ -99549,7 +99552,6 @@ if (typeof window.bbALSettleFromCompetition !== "function") return {
 ok: false,
 skipped: true
 };
-try { bbSettleServerEnable(false); } catch (_seE) {}
 if (window.__engineRunInProgress) return {
 ok: false,
 skipped: true
