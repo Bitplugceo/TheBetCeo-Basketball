@@ -27,10 +27,10 @@ jobs:
           fi
           SUB=$(python3 -c "import json;print(json.load(open('.github/ops/pending-op.json'))['sub'])")
           BODY=$(python3 -c "import json;print(json.dumps(json.load(open('.github/ops/pending-op.json'))['body']))")
-          echo "POST /learn-sync/v1/$USER_KEY/$SUB <- $BODY"
+          echo "POST /learn-sync/v1/$SUB (X-Engine-User) <- $BODY"
           curl -sS -X POST \
             -H "X-Engine-User: $USER_KEY" \
             -H "Content-Type: application/json" \
             -d "$BODY" \
-            "$WORKER_BASE/learn-sync/v1/$USER_KEY/$SUB"
+            "$WORKER_BASE/learn-sync/v1/$SUB"
           echo ""
