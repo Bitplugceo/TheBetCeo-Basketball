@@ -90417,6 +90417,82 @@ batchesDeleted: 0,
 batchesTrimmed: touched.size
 };
 }
+function bbALRowHasNoLine(m) {
+if (!m || typeof m !== "object") return false;
+if (!(m.line == null || !Number.isFinite(Number(m.line)))) return false;
+const pick = String(m.pick || "").trim().toUpperCase();
+return pick === "NO PLAY" || pick === "NAN";
+}
+async function bbALPurgeNoLineRecords() {
+const doomed = [];
+let dropped = 0, trimmed = 0;
+(Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).forEach(b => {
+if (!b || !Array.isArray(b.markets) || !b.markets.length) return;
+const keep = b.markets.filter(m => {
+if (!bbALRowHasNoLine(m)) return true;
+if (m.result) return true;
+return false;
+});
+if (keep.length === b.markets.length) return;
+dropped += b.markets.length - keep.length;
+if (!keep.length) {
+doomed.push(String(b.id || ""));
+return;
+}
+b.markets = keep;
+try { bbALRecomputeBatch(b); } catch (_rE) {}
+try { bbALSaveBatch(b); } catch (_sE) {}
+trimmed++;
+});
+let deleted = 0;
+const delIds = doomed.filter(Boolean);
+if (delIds.length) {
+try { deleted = await bbALDeleteBatches(delIds) || 0; } catch (_dE) { deleted = 0; }
+}
+if (dropped) {
+g_bbAL.purgedNoLine = (Number(g_bbAL.purgedNoLine) || 0) + dropped;
+g_bbAL.lastNotice = "No-line purge: permanently deleted " + dropped + " market record(s) that had no bookmaker line (" + trimmed + " run(s) trimmed, " + deleted + " run(s) removed entirely). They are never saved again.";
+bbALInvalidateCaches(true);
+bbALSaveMeta();
+bbALNotify();
+try { if (typeof bbWaitingGamesRecapture === "function") bbWaitingGamesRecapture(); } catch (_wE) {}
+try { if (typeof engineDebug === "function") engineDebug("BBAL: no-line purge", {
+dropped: dropped,
+trimmed: trimmed,
+deleted: deleted
+}); } catch (_lE) {}
+}
+return {
+dropped: dropped,
+trimmed: trimmed,
+deleted: deleted
+};
+}
+window.bbALPurgeNoLineRecords = bbALPurgeNoLineRecords;
+(function() {
+try {
+const KEY = "BB_AL_NOLINE_PURGE_DONE_V1";
+let tries = 0;
+const attempt = function() {
+try {
+tries++;
+if (localStorage.getItem(KEY) === "1") return;
+if ((typeof bbALVaultUser !== "function" || !bbALVaultUser()) && tries < 6) {
+setTimeout(attempt, 5 * 60 * 1000);
+return;
+}
+Promise.resolve(bbALPurgeNoLineRecords()).then(function() {
+try {
+localStorage.setItem(KEY, "1");
+} catch (_sE) {}
+}).catch(function() {
+setTimeout(attempt, 15 * 60 * 1000);
+});
+} catch (_e) {}
+};
+setTimeout(attempt, 2 * 60 * 1000);
+} catch (_e) {}
+})();
 function bbALSettleNow(btn) {
 if (!window.bbOmega || typeof window.bbOmega.catchUpSettle !== "function") {
 alert("The settler is still starting. Try again in a few seconds.");
@@ -91332,7 +91408,7 @@ modelVersion: String(p.modelVersion || captureModelVersion),
 configFingerprint: String(p.configFingerprint || ""),
 price: _captureRound(p.marketPrice != null ? p.marketPrice : p.priceDecimal != null ? p.priceDecimal : p.odds != null ? p.odds : p.price)
 };
-}).sort((a, b) => String(a.marketKey).localeCompare(String(b.marketKey)) || bbALCanonicalJson(a).localeCompare(bbALCanonicalJson(b)));
+}).filter(m => !(m.line == null && (m.pick === "NO PLAY" || m.pick === "NAN"))).sort((a, b) => String(a.marketKey).localeCompare(String(b.marketKey)) || bbALCanonicalJson(a).localeCompare(bbALCanonicalJson(b)));
 const captureIdentity = bbALCanonicalJson({
 competitionId: String(meta.competitionId || meta.tournamentId || ""),
 event: String(verifiedEventId || eventKey),
@@ -91463,7 +91539,11 @@ configFingerprint: String(p.configFingerprint || ""),
 leagueAllowed: marketAllowed,
 features: features
 };
-}).filter(Boolean);
+}).filter(Boolean).filter(m => !(m.line == null && m.decision === "NO PLAY"));
+if (!marketRows.length) {
+g_bbAL.lastNotice = "Run not saved: no bookmaker lines were loaded for this game, so there was nothing to record.";
+return null;
+}
 const configSnapshot = {
 tunables: bbALConfigInventory(),
 thresholdMultipliers: Object.assign({}, g_bbAL.thresholdMultipliers),

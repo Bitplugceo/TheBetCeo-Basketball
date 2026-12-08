@@ -3728,8 +3728,9 @@ async function learnHandlePost(request, env, userKey, sub) {
     if (ids.length > LEARN_DELETE_MAX_IDS)
       return learnJson({ ok: false, v: 1, error: "too_many_ids", maxIds: LEARN_DELETE_MAX_IDS }, 400);
     const prefix = learnBatchKeyPrefix(userKey);
+    const twinPrefix = userKey + "/r/";
     for (let i = 0; i < ids.length; i += 40)
-      await Promise.all(ids.slice(i, i + 40).map((id) => KV.delete(prefix + id)));
+      await Promise.all(ids.slice(i, i + 40).map((id) => Promise.all([KV.delete(prefix + id), KV.delete(twinPrefix + id)])));
     return learnJson({ ok: true, v: 1, deleted: ids.length });
   }
   return learnJson({ ok: false, v: 1, error: "unknown_endpoint" }, 404);
@@ -3784,7 +3785,7 @@ var worker_v3_default = {
         return _sporty;
     }
     if (url.pathname === "/diag" && request.method === "GET") {
-      const out = { ok: true, at: Date.now(), worker: "bb-v4.6.0-settle-prefetch" };
+      const out = { ok: true, at: Date.now(), worker: "bb-v4.6.1-noline-purge" };
       const listP = env.BRAIN_BUCKET && env.BRAIN_BUCKET.list ? env.BRAIN_BUCKET.list({ prefix: SB_CACHE_PREFIX, limit: 1000 }).then(function (l) { return { entries: ((l && l.objects) || []).length }; }).catch(function (e) { return { error: String(e && e.message || e) }; }) : Promise.resolve({ error: "no_bucket" });
       try {
         const g = await sbGateCall(env, { op: "diag" });
