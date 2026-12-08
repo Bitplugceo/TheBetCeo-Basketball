@@ -100344,13 +100344,7 @@ button.dataset.bbCopyPrior = button.textContent;
 } catch (_e) {}
 }
 const prior = button ? button.dataset && button.dataset.bbCopyPrior != null ? button.dataset.bbCopyPrior : button.textContent : null;
-const buildPayload = async () => {
-const legacy = panel.querySelector("#bbLegacyLedgerDetails");
-if (legacy && window.bbLegacyLedgerEnsureLoaded) {
-const ok = await window.bbLegacyLedgerEnsureLoaded(legacy, true);
-if (!ok) throw new Error("The Legacy ledger could not be fully loaded for copying.");
-}
-await sleep(60);
+const captureCurrentPanel = () => {
 const clone = panel.cloneNode(true);
 clone.querySelectorAll("details").forEach(d => {
 d.open = true;
@@ -100373,8 +100367,38 @@ clone.querySelectorAll("script,style,input[type=file]").forEach(el => el.remove(
 clone.querySelectorAll("button").forEach(el => el.remove());
 clone.style.cssText += ";position:fixed!important;left:-100000px!important;top:0!important;width:" + Math.max(320, panel.clientWidth || 900) + "px!important;height:auto!important;max-height:none!important;overflow:visible!important;opacity:0!important;pointer-events:none!important";
 document.body.appendChild(clone);
-let body = String(clone.innerText || clone.textContent || "").trim();
+const text = String(clone.innerText || clone.textContent || "").trim();
 clone.remove();
+return text;
+};
+const buildPayload = async () => {
+const curView = String(typeof AppState !== "undefined" && AppState.ui && AppState.ui.modalView || "picks");
+const views = [ [ "configs", "LEARNING PAGE (OMEGA)" ], [ "health", "ENGINE HEALTH (full view)" ], [ "report", "ENGINE REPORT" ], [ "debug", "DEBUG BRAIN (logs + known issues)" ] ];
+const parts = [];
+for (const v of views) {
+try {
+if (typeof setTrackerModalView === "function") setTrackerModalView(v[0]);
+await sleep(200);
+if (v[0] === "configs" && window.bbLegacyLedgerEnsureLoaded) {
+const legacy = panel.querySelector("#bbLegacyLedgerDetails");
+if (legacy) {
+const ok = await window.bbLegacyLedgerEnsureLoaded(legacy, true);
+if (!ok) throw new Error("The Legacy ledger could not be fully loaded for copying.");
+}
+}
+await sleep(60);
+const t = captureCurrentPanel();
+if (t) parts.push("=".repeat(24) + " VIEW: " + v[1] + " " + "=".repeat(24) + "\n" + t);
+} catch (eV) {
+if (v[0] === "configs" && eV && /Legacy ledger/.test(String(eV.message || eV))) throw eV;
+}
+}
+try {
+if (typeof setTrackerModalView === "function") setTrackerModalView(curView);
+await sleep(120);
+} catch (_eRestore) {}
+let body = parts.join("\n\n");
+if (!body) body = captureCurrentPanel();
 if (!body) throw new Error("No copyable page text was found.");
 let edgeText = "";
 try {
