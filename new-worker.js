@@ -554,6 +554,7 @@ var SB_SETTLE_SCAN_MAX_BATCHES = 16;
 var SB_SETTLE_SCAN_BYTES_PER_TICK = 786432;
 var SB_SETTLE_SCAN_CPU_BUDGET_MS = 8;
 var SB_SETTLE_ACK_MAX_IDS = 100;
+var SB_SETTLE_DEAD_COOLDOWN_MS = 24 * 3600000;
 var SB_SETTLE_USER_RE = SB_REPAIR_USER_RE;
 var SB_SETTLE_DEFAULT = { enabled: false, userKey: null, gapMs: SB_SETTLE_GAP_MS };
 var SB_SR_GISMO_BASE = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/";
@@ -582,6 +583,7 @@ function sbSettleNewState() {
     scanIds: [],
     scanCursor: 0,
     queue: [],
+    dead: {},
     counts: {},
     startedAt: null,
     finishedAt: null,
@@ -1389,6 +1391,8 @@ export class SportyBetGate {
     st.scanIds = ids;
     st.scanCursor = 0;
     if (!Array.isArray(st.queue)) st.queue = [];
+    if (!st.dead || typeof st.dead !== "object") st.dead = {};
+    Object.keys(st.dead).forEach(function (k) { if (!(Number(st.dead[k]) > now0)) delete st.dead[k]; });
     st.phase = ids.length ? "scan" : "fetch";
     st.lastScanAt = now0;
     if (!st.startedAt) st.startedAt = new Date().toISOString();
@@ -1421,13 +1425,14 @@ export class SportyBetGate {
       if (!batch || typeof batch !== "object") { st.counts.readErrors = (Number(st.counts.readErrors) || 0) + 1; continue; }
       const c = sbSettleBatchCandidate(batch, now0);
       if (!c) continue;
+      if (st.dead && Number(st.dead[c.i]) > now0) { st.counts.skippedDead = (Number(st.counts.skippedDead) || 0) + 1; continue; }
       const ex = byId.get(c.i);
       if (ex) { if (c.k && (!ex.k || c.k < ex.k)) ex.k = c.k; continue; }
       byId.set(c.i, c);
       st.queue.push(c);
       st.counts.candidates = (Number(st.counts.candidates) || 0) + 1;
     }
-    st.queue.sort(function (a, b) { return (Number(a.k) || 0) - (Number(b.k) || 0); });
+    st.queue.sort(function (a, b) { return ((Number(a.a) || 0) - (Number(b.a) || 0)) || ((Number(b.k) || 0) - (Number(a.k) || 0)); });
     if (st.queue.length > SB_SETTLE_QUEUE_CAP) {
       st.counts.droppedOverCap = (Number(st.counts.droppedOverCap) || 0) + (st.queue.length - SB_SETTLE_QUEUE_CAP);
       st.queue.length = SB_SETTLE_QUEUE_CAP;
@@ -1439,10 +1444,18 @@ export class SportyBetGate {
     const bucket = this.env.BRAIN_BUCKET;
     const prefixS = LEARN_V1_PREFIX + cfg.userKey + "/settle/";
     let fetched = 0;
+    const seenThisTick = new Set();
     while (fetched < SB_SETTLE_MAX_EVENTS_PER_TICK && Array.isArray(st.queue) && st.queue.length) {
       const q = st.queue[0];
       if (!q || !q.i) { st.queue.shift(); continue; }
-      if ((Number(q.a) || 0) >= SB_SETTLE_ATTEMPT_MAX) { st.counts.gaveUp = (Number(st.counts.gaveUp) || 0) + 1; st.queue.shift(); continue; }
+      if (seenThisTick.has(String(q.i))) break;
+      seenThisTick.add(String(q.i));
+      if ((Number(q.a) || 0) >= SB_SETTLE_ATTEMPT_MAX) {
+        st.counts.gaveUp = (Number(st.counts.gaveUp) || 0) + 1;
+        if (!st.dead || typeof st.dead !== "object") st.dead = {};
+        st.dead[String(q.i)] = now0 + SB_SETTLE_DEAD_COOLDOWN_MS;
+        st.queue.shift(); continue;
+      }
       try {
         const existing = await bucket.get(prefixS + q.i);
         if (existing) { st.queue.shift(); continue; }
@@ -1463,6 +1476,7 @@ export class SportyBetGate {
       } else {
         st.counts.fetchErrors = (Number(st.counts.fetchErrors) || 0) + 1;
         q.a = (Number(q.a) || 0) + 1;
+        st.queue.push(st.queue.shift());
         if (r && r.reason) st.lastError = String(r.reason).slice(0, 200);
       }
       fetched++;
@@ -1549,7 +1563,7 @@ export class SportyBetGate {
         nextAt = Number(st.lastTickAt) + gap;
         return;
       }
-      if ((st.phase === "idle" || st.phase === "done") && now0 - (Number(st.lastScanAt) || 0) >= (st.phase === "idle" ? 0 : SB_SETTLE_RESCAN_MS)) {
+      if ((st.phase === "idle" || st.phase === "done" || st.phase === "fetch") && now0 - (Number(st.lastScanAt) || 0) >= (st.phase === "idle" ? 0 : SB_SETTLE_RESCAN_MS)) {
         await this.settleScanStart(now0);
         outcome = "scanned";
         return;
@@ -3748,207 +3762,6 @@ async function learnHandlePost(request, env, userKey, sub) {
 }
 __name(learnHandlePost, "learnHandlePost");
 
-var FBALL_HOST = "www.football.com";
-var FBALL_PROBE_URLS = [
-  "https://www.football.com/ng/m/sport/basketball",
-  "https://www.football.com/ng/sport/basketball/USA/NBA/Atlanta_Hawks_vs_Boston_Celtics/sr:match:77536118"
-];
-var FBALL_PROBE_MARKERS = ["sr:match", "Over", "Under", "Handicap", "O/U", "Winner", "__NUXT_DATA__"];
-var FBALL_CHUNKS = ["BWaJ3C7D.js", "D58YDw1x.js", "Di0k0gmg.js", "BxnOSP2Z.js", "Yw_SO69U.js", "DIr-g3WZ.js", "ByYZnUe1.js", "DnW03YVK.js", "Dv_6zFvH.js", "D7xQatmW.js", "DblCUyJ5.js", "C3DwtbvC.js", "D09J7nVc.js", "Bp7txJ4V.js", "8amMRSWJ.js", "CeA54qlt.js", "C2ZDztb-.js", "DNjAgRYC.js", "C4EVjcxR.js", "9cZ056ma.js", "CIgeXuA6.js", "D43qBjhN.js", "BI4Xu3Ny.js", "C-TodENE.js", "GiVq5DLA.js", "C5yw-k6c.js", "BMwdTyb9.js", "C0FCvvFF.js"].map(function (n) { return "https://s.football.com/global/main/6a0f7a70a1/_nuxt/" + n; });
-__name(bbFballSweep, "bbFballSweep");
-async function bbFballSweep() {
-  const deadline = Date.now() + 20000;
-  const urls = {};
-  const rels = {};
-  let fetched = 0, bytes = 0;
-  for (const t of FBALL_CHUNKS) {
-    if (Date.now() > deadline)
-      break;
-    try {
-      const ctl = new AbortController();
-      const to = setTimeout(() => { try { ctl.abort(); } catch (_e) {} }, 8000);
-      const resp = await fetch(t, { method: "GET", redirect: "follow", signal: ctl.signal, headers: { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1", "Accept": "*/*" } });
-      clearTimeout(to);
-      if (!resp.ok)
-        continue;
-      const body = await resp.text();
-      fetched++;
-      bytes += body.length;
-      for (const u of bbFballExtractApiUrls(body).concat(bbFballExtractJsUrls(body)))
-        urls[u] = 1;
-      for (const u of bbFballExtractRelApis(body))
-        rels[u] = 1;
-    } catch (_e) {}
-  }
-  return { fetched, bytes, apiUrls: Object.keys(urls).slice(0, 60), relApis: Object.keys(rels).slice(0, 60) };
-}
-__name(bbFballExtractApiUrls, "bbFballExtractApiUrls");
-function bbFballUnescape(body) {
-  return body.replace(/\\u002F/g, "/").replace(/\\u0026/g, "&");
-}
-__name(bbFballExtractApiUrls, "bbFballExtractApiUrls");
-function bbFballExtractApiUrls(bodyRaw) {
-  const body = bbFballUnescape(bodyRaw);
-  const seen = {};
-  const out = [];
-  const re = /["'](https?:\/\/[^"'\\\s]{4,160})["']/g;
-  let m;
-  while ((m = re.exec(body)) !== null && out.length < 25) {
-    const u = m[1];
-    if (seen[u])
-      continue;
-    seen[u] = 1;
-    if (/api|graphql|odds|feed|sport|gateway/i.test(u) && !/gtm|google|facebook|twitter|cdn-cgi|schemas/i.test(u))
-      out.push(u);
-  }
-  return out;
-}
-__name(bbFballExtractNuxtData, "bbFballExtractNuxtData");
-function bbFballExtractNuxtData(body) {
-  const idx = body.indexOf("__NUXT_DATA__");
-  if (idx === -1)
-    return null;
-  const open = body.indexOf(">", idx);
-  const close = body.indexOf("<", open);
-  if (open === -1 || close === -1)
-    return null;
-  const payload = body.slice(open + 1, close);
-  const winRe = /market|odds|selection|betoffer|group/i;
-  const m = winRe.exec(payload);
-  const out = { len: payload.length, head: payload.slice(0, 500) };
-  if (m)
-    out.matchWindow = payload.slice(Math.max(0, m.index - 300), m.index + 1800);
-  return out;
-}
-__name(bbFballExtractRelApis, "bbFballExtractRelApis");
-function bbFballExtractRelApis(body) {
-  const seen = {};
-  const out = [];
-  const re = /["'](\/?[a-z0-9-]*(?:api|graphql|odds|sportsbook|feed|catalog)[a-z0-9-]*[^"'\\\s]{0,120})["']/gi;
-  let m;
-  while ((m = re.exec(body)) !== null && out.length < 40) {
-    const u = m[1];
-    if (seen[u] || u.length < 5)
-      continue;
-    seen[u] = 1;
-    if (/\.(js|css|png|svg|ico|json)$/i.test(u) && !/manifest/i.test(u))
-      continue;
-    out.push(u);
-  }
-  return out;
-}
-__name(bbFballExtractScriptSrcs, "bbFballExtractScriptSrcs");
-function bbFballExtractScriptSrcs(body) {
-  const out = [];
-  const seen = {};
-  const re = /<script[^>]+src=["']([^"']+)["']/g;
-  let m;
-  while ((m = re.exec(body)) !== null && out.length < 20) {
-    if (!seen[m[1]]) {
-      seen[m[1]] = 1;
-      out.push(m[1]);
-    }
-  }
-  return out;
-}
-__name(bbFballExtractJsUrls, "bbFballExtractJsUrls");
-function bbFballExtractJsUrls(bodyRaw) {
-  const body = bbFballUnescape(bodyRaw);
-  const seen = {};
-  const out = [];
-  const re = /["'](https?:\/\/[^"'\\\s]{4,200})["']/g;
-  let m;
-  while ((m = re.exec(body)) !== null && out.length < 40) {
-    const u = m[1];
-    if (seen[u])
-      continue;
-    seen[u] = 1;
-    if (/football\.com|api[.-]|odds|sportsbook|gateway|graphql|sportserver|wss:/i.test(u) && !/gtm|google-analytics|googletagmanager|facebook|doubleclick|fonts|w3\.org|schemas|schema\./i.test(u))
-      out.push(u);
-  }
-  const wss = [];
-  const wre = /["'](wss?:\/\/[^"'\\\s]{4,200})["']/g;
-  while ((m = wre.exec(body)) !== null && wss.length < 10) {
-    if (!seen[m[1]]) {
-      seen[m[1]] = 1;
-      wss.push(m[1]);
-    }
-  }
-  return out.concat(wss);
-}
-__name(bbFballExtractJsonScripts, "bbFballExtractJsonScripts");
-function bbFballExtractJsonScripts(body) {
-  const out = [];
-  const re = /<script[^>]*type=["']application\/(?:json|ld\+json)["'][^>]*>([\s\S]{0,120000}?)<\/script>/g;
-  let m;
-  while ((m = re.exec(body)) !== null && out.length < 6)
-    out.push({ len: m[1].length, head: m[1].slice(0, 1200) });
-  return out;
-}
-__name(bbFballNeedleWindows, "bbFballNeedleWindows");
-function bbFballNeedleWindows(body, needle) {
-  const out = [];
-  let idx = -1;
-  while (out.length < 4 && (idx = body.indexOf(needle, idx + 1)) !== -1)
-    out.push(body.slice(Math.max(0, idx - 200), idx + 600));
-  return out;
-}
-__name(bbFballProbeRoute, "bbFballProbeRoute");
-async function bbFballProbeRoute(request, url) {
-  if (request.method !== "GET")
-    return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
-  if (url.searchParams.get("sweep") === "1") {
-    const sweep = await bbFballSweep();
-    return jsonResponse({ ok: true, at: Date.now(), worker: "bb-v4.8.0-fball-probe", sweep }, 200, { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" });
-  }
-  const targets = [];
-  const custom = url.searchParams.get("u");
-  if (custom) {
-    let u = null;
-    try { u = new URL(custom); } catch (_e) {}
-    if (!u || !/(^|\.)football\.com$/.test(u.host) || u.protocol !== "https:")
-      return jsonResponse({ ok: false, error: "bad_host" }, 400);
-    targets.push(u.toString());
-  } else {
-    for (const t of FBALL_PROBE_URLS)
-      targets.push(t);
-  }
-  const results = [];
-  for (const t of targets) {
-    const started = Date.now();
-    try {
-      const ctl = new AbortController();
-      const to = setTimeout(() => { try { ctl.abort(); } catch (_e) {} }, 10000);
-      const resp = await fetch(t, {
-        method: "GET",
-        redirect: "follow",
-        signal: ctl.signal,
-        headers: {
-          "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1",
-          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-          "Accept-Language": "en-NG,en;q=0.9"
-        }
-      });
-      clearTimeout(to);
-      const ct = resp.headers.get("content-type") || "";
-      const body = await resp.text();
-      const markers = {};
-      for (const marker of FBALL_PROBE_MARKERS) {
-        let n = 0, idx = -1;
-        while (n < 200 && (idx = body.indexOf(marker, idx + 1)) !== -1)
-          n++;
-        if (n)
-          markers[marker] = n;
-      }
-      const needle = url.searchParams.get("needle");
-      results.push({ url: t, ok: true, status: resp.status, contentType: ct, bytes: body.length, ms: Date.now() - started, markers, needleWindows: needle ? bbFballNeedleWindows(bbFballUnescape(body), needle) : undefined, jsonScripts: bbFballExtractJsonScripts(body), scriptSrcs: bbFballExtractScriptSrcs(body), apiUrls: bbFballExtractApiUrls(body).concat(bbFballExtractJsUrls(body)), relApis: bbFballExtractRelApis(body), nuxtHead: bbFballExtractNuxtData(body) });
-    } catch (e) {
-      results.push({ url: t, ok: false, error: String(e && e.message || e), ms: Date.now() - started });
-    }
-  }
-  return jsonResponse({ ok: true, at: Date.now(), worker: "bb-v4.8.0-fball-probe", results }, 200, { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" });
-}
-
 var worker_v3_default = {
   async scheduled(controller, env, ctx) {
     try { await sbGateCall(env, { op: "ensurealarm" }); } catch (_e) {}
@@ -3997,7 +3810,7 @@ var worker_v3_default = {
         return _sporty;
     }
     if (url.pathname === "/diag" && request.method === "GET") {
-      const out = { ok: true, at: Date.now(), worker: "bb-v4.8.0-fball-probe" };
+      const out = { ok: true, at: Date.now(), worker: "bb-v4.7.0-settle-autoarm" };
       const listP = env.BRAIN_BUCKET && env.BRAIN_BUCKET.list ? env.BRAIN_BUCKET.list({ prefix: SB_CACHE_PREFIX, limit: 1000 }).then(function (l) { return { entries: ((l && l.objects) || []).length }; }).catch(function (e) { return { error: String(e && e.message || e) }; }) : Promise.resolve({ error: "no_bucket" });
       try {
         const g = await sbGateCall(env, { op: "diag" });
@@ -4012,8 +3825,6 @@ var worker_v3_default = {
       try { out.upstream = { active: sbUpstreamActive, queued: sbUpstreamQueue.length, inflight: sbInflight.size }; } catch (e) {}
       return jsonResponse(out, 200, { "Cache-Control": "no-store" });
     }
-    if (url.pathname === "/fball/probe")
-      return await bbFballProbeRoute(request, url);
     if (url.pathname === "/sporty/live") {
       const _live = await bbLiveRoute(request, url, env);
       if (_live)
