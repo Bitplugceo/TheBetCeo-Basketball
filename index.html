@@ -91804,7 +91804,12 @@ const mk = String(m && m.marketKey || "").toLowerCase();
 if (!scores) return null;
 const scope = String(m && m.marketSettlementScope || "").trim().toLowerCase();
 const scopeSensitive = [ "ft", "team_a", "team_b", "h2", "winner", "handicap", "w_ou" ];
-if (scopeSensitive.includes(mk) && scope !== "regulation_only" && scope !== "overtime_included") return null;
+if (scopeSensitive.includes(mk) && scope !== "regulation_only" && scope !== "overtime_included") {
+const _scopeUnknown = !scope || scope === "unknown";
+const _regEndVerified = !!(scores.regulationVerified && !scores.overtimeObserved);
+if (!_scopeUnknown || !_regEndVerified) return null;
+try { m.scopeResolvedBy = "no_ot_verified"; } catch (_sE) {}
+}
 const useOT = scope === "overtime_included";
 if (mk === "ft") return useOT ? scores.fullTotal : scores.regulationVerified ? scores.regulationTotal : null;
 if (mk === "h1") return scores.h1Total;
@@ -92029,7 +92034,7 @@ m.forecastErrorFinalSource = "competition-final-status";
 let res;
 if (_settleMk === "w_ou") {
 const _wouScope = String(m.marketSettlementScope || "").toLowerCase();
-m.actualMargin = _wouScope === "regulation_only" ? scores.regulationVerified ? scores.regulationTeamAMargin : null : _wouScope === "overtime_included" ? scores.teamAMargin : null;
+m.actualMargin = _wouScope === "regulation_only" ? scores.regulationVerified ? scores.regulationTeamAMargin : null : _wouScope === "overtime_included" ? scores.teamAMargin : scores.regulationVerified && !scores.overtimeObserved ? scores.regulationTeamAMargin : null;
 if (!bbStrictFinite(m.actualMargin)) return;
 res = bbALScoreWinnerTotal(_frozenMarket, bbALNum(_frozenMarket.line), Number(actual), Number(m.actualMargin));
 } else res = bbALScoreResult(m, actual);
