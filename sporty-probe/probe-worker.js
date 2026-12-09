@@ -57,6 +57,10 @@ export class ProbeState {
     });
   }
 
+  fetch(request) {
+    return this.handle(request);
+  }
+
   async persist() {
     if (this.storageError) return;
     await this.state.storage.put("s", this.s);
