@@ -220,12 +220,30 @@ jobs:
                   params = [s.get("params", "") for s in sels]
                   print(f"  {k} [{sk}] n={len(sv.get('selections', []))} params={params}")
           PY
+          cat > /tmp/seldump.py <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          mk = d.get("markets", {})
+          want = ["basketball.moneyline", "basketball.handicap", "basketball.totals",
+                  "basketball.total_period_first_half", "basketball.total_period_second_half",
+                  "basketball.team_totals", "basketball.1st_half_team_total"]
+          for k in want:
+              v = mk.get(k)
+              if not v:
+                  print(f"  {k}: ABSENT")
+                  continue
+              for sk, sv in v.get("submarkets", {}).items():
+                  for s in sv.get("selections", []):
+                      print(f"  {k} [{sk}] status={s.get('status')!r} outcome={s.get('outcome')!r} price={s.get('price')!r} params={s.get('params')!r}")
+          PY
           ACB=37639366
           code=$(curl -sS --max-time 30 -o /tmp/ev_acb_default.json -w '%{http_code}' \
             "https://sports-api.cloudbet.com/pub/v2/odds/events/$ACB" \
             -H "X-API-Key: $CB_KEY" -H "accept: application/json")
           echo "ACB default -> HTTP $code"
           python3 /tmp/mkdump.py /tmp/ev_acb_default.json DEFAULT
+          echo "--- selection-level dump (mapped keys)"
+          python3 /tmp/seldump.py /tmp/ev_acb_default.json
           code=$(curl -sS --max-time 30 -o /tmp/ev_acb_explicit.json -w '%{http_code}' \
             "https://sports-api.cloudbet.com/pub/v2/odds/events/$ACB?markets=basketball.moneyline&markets=basketball.handicap&markets=basketball.totals&markets=basketball.team_totals&markets=basketball.total_period_first_half&markets=basketball.total_period_second_half&markets=basketball.quarter_totals" \
             -H "X-API-Key: $CB_KEY" -H "accept: application/json")
