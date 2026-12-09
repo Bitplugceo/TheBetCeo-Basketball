@@ -102,13 +102,15 @@ jobs:
           if evs is None:
               print("UNEXPECTED RESPONSE:", json.dumps(d)[:800]); raise SystemExit(0)
           print(f"NBA events returned: {len(evs)}")
-          for e in evs[:5]:
+          games = [e for e in evs if "basketball.moneyline" in e.get("markets", {}) and e.get("startTime")]
+          print(f"Actual games (with moneyline + start time): {len(games)}")
+          for e in games[:5]:
               mk = e.get("markets", {})
               counts = {k: sum(len(s.get("selections", [])) for s in v.get("submarkets", {}).values()) for k, v in mk.items()}
               print(f"- {e.get('name','?')} | start={e.get('startTime','?')} | markets={counts}")
-          if evs:
+          if games:
               with open("/tmp/event_id.txt", "w") as f:
-                  f.write(str(evs[0].get("id", "")))
+                  f.write(str(games[0].get("id", "")))
           else:
               open("/tmp/event_id.txt", "w").write("")
           PY
