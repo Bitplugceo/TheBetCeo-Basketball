@@ -313,8 +313,79 @@ jobs:
           print("integer (push) lines present:", "YES — BUG" if ints else "none ✓")
           PY
 
-      - name: Summary
-        if: always()
+      - name: End-to-end UI fill reproduction (real frontend parse on live worker)
+        run: |
+          cat > /tmp/extract_ui.js <<'EOF'
+          const fs = require("fs");
+          const src = fs.readFileSync("index.html", "utf8");
+          function extractFn(name) {
+            const i = src.indexOf("function " + name + "(");
+            if (i < 0) throw new Error("fn not found: " + name);
+            let depth = 0, started = false;
+            for (let j = i; j < src.length; j++) {
+              const c = src[j];
+              if (c === "{") { depth++; started = true; }
+              else if (c === "}") { depth--; if (started && depth === 0) return src.slice(i, j + 1); }
+            }
+            throw new Error("unbalanced: " + name);
+          }
+          function extractVar(name) {
+            const i = src.indexOf("var " + name + " =");
+            if (i < 0) throw new Error("var not found: " + name);
+            let depth = 0, started = false;
+            for (let j = i; j < src.length; j++) {
+              const c = src[j];
+              if (c === "{" || c === "[") { depth++; started = true; }
+              else if (c === "}" || c === "]") { depth--; if (started && depth === 0) { let end = src.indexOf(";", j); return src.slice(i, end + 1); } }
+            }
+            throw new Error("unbalanced var: " + name);
+          }
+          const fns = ["bbStrictFinite", "normalizeLeagueKey", "bbSportyNameIn", "bbSportyQxTeamish", "bbSportyDescMatch", "bbSportyOutcomePrices", "bbSportyOutcomeIds", "bbSportyOutcomeSide", "bbSportyPickLine", "bbSportyIsExplicitFtHandicapLabel", "bbSportyParseHandicapSpecifier", "bbSportySidePrices", "bbSportyHandicapLadder", "bbSportyResolveHandicapLine", "bbSportyH2Plausible", "bbSportyFieldAllowedForLeague", "bbSportyResolveField", "bbSportyParseEvent", "bbSportyWinnerPrices"].map(extractFn).join("\n");
+          const vars = ["BB_SPORTY_QX_IDS", "BB_SPORTY_KINDS", "BB_SPORTY_ALT_IDS", "BB_SPORTY_FIELDS"].map(extractVar).join("\n");
+          const runner = `
+          global.document = { getElementById: function () { return { value: "" }; } };
+          global.localStorage = { getItem: function () { return null; }, setItem: function () {} };
+          const fs = require("fs");
+          for (const f of process.argv.slice(2)) {
+            let d;
+            try { d = JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { console.log(f + ": unreadable"); continue; }
+            if (!d || !Array.isArray(d.markets)) { console.log(f + ": no markets array (" + JSON.stringify(d).slice(0, 120) + ")"); continue; }
+            console.log("=== " + f + " | " + (d.homeTeamName || "?") + " v " + (d.awayTeamName || "?") + " | market rows: " + d.markets.length);
+            let parsed;
+            try { parsed = bbSportyParseEvent(d); } catch (e) { console.log("  parse error: " + e.message); }
+            const want = ["FT total", "1H total", "2H total", "Team A total", "Team B total", "1H Team A", "1H Team B", "Q1 total", "Q2 total", "Q3 total", "Q4 total", "Team A Q1", "Team B Q1", "Highest Qtr", "Lowest Qtr"];
+            for (const k of want) {
+              const e = parsed && parsed[k];
+              console.log("  " + k.padEnd(14) + (e ? "line=" + e.r.line + "  over=" + e.r.over + " under=" + e.r.under : "-- MISSING"));
+            }
+            const wp = bbSportyWinnerPrices(d);
+            console.log("  " + "Moneyline".padEnd(14) + (wp ? "home=" + wp.home + " away=" + wp.away : "-- MISSING"));
+            const hc = bbSportyResolveHandicapLine(d.markets, d.homeTeamName, d.awayTeamName, NaN);
+            console.log("  " + "Handicap".padEnd(14) + (hc ? "line=" + hc.line + "  home=" + hc.homePrice + " away=" + hc.awayPrice : "-- MISSING"));
+          }
+          `;
+          fs.writeFileSync("/tmp/sbx.js", fns + "\n" + vars + "\n" + runner);
+          EOF
+          node /tmp/extract_ui.js && echo "extraction OK"
+          WORKER=https://thebetceo-engine.ridwantunde636.workers.dev
+          rm -f /tmp/ev_*.json
+          i=0
+          for COMP in basketball-spain-liga-acb basketball-usa-nba basketball-usa-ncaa basketball-international-euroleague; do
+            curl -sS --max-time 30 -o /tmp/list_$COMP.json "$WORKER/sporty/list?comp=$COMP"
+            for EID in $(python3 -c "
+          import json,sys
+          try: d=json.load(open('/tmp/list_$COMP.json'))
+          except Exception: sys.exit(0)
+          evs=d.get('events') or []
+          print(' '.join(e['id'] for e in evs[:2] if e.get('id')))" 2>/dev/null); do
+              i=$((i+1))
+              ENC=$(python3 -c "import urllib.parse;print(urllib.parse.quote('$EID', safe=''))")
+              code=$(curl -sS --max-time 30 -o /tmp/ev_$i.json -w '%{http_code}' "$WORKER/sporty/event?id=$ENC&fresh=1")
+              echo "event $i ($COMP / $EID) -> HTTP $code"
+              sleep 1
+            done
+          done
+          node /tmp/sbx.js /tmp/ev_*.json
         run: |
           {
             echo "## Cloudbet coverage test"
