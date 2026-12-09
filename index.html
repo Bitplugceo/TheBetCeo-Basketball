@@ -6348,17 +6348,17 @@ if (Math.abs(x.line - anchor) < Math.abs(_best.line - anchor)) _best = x;
 });
 list = [ _best ];
 } else if (list.length > 1) {
-var _bb = null, _bd = Infinity;
-list.forEach(function(x) {
-var pr = bbSportyOutcomePrices(x.m);
-if (!Number.isFinite(pr.over) || !Number.isFinite(pr.under) || !(pr.over > 1) || !(pr.under > 1)) return;
-var d = Math.abs(Math.log(pr.over / pr.under));
-if (d < _bd - 1e-12 || Math.abs(d - _bd) < 1e-12 && (!_bb || x.line < _bb.line)) {
-_bd = d;
-_bb = x;
+var _lo = list[Math.floor((list.length - 1) / 2)];
+var _hi = list[Math.floor(list.length / 2)];
+var _mid = _lo;
+if (_hi && _hi !== _lo) {
+var _plo = bbSportyOutcomePrices(_lo.m), _phi = bbSportyOutcomePrices(_hi.m);
+var _dlo = Number.isFinite(_plo.over) && Number.isFinite(_plo.under) && _plo.over > 1 && _plo.under > 1 ? Math.abs(Math.log(_plo.over / _plo.under)) : Infinity;
+var _dhi = Number.isFinite(_phi.over) && Number.isFinite(_phi.under) && _phi.over > 1 && _phi.under > 1 ? Math.abs(Math.log(_phi.over / _phi.under)) : Infinity;
+if (_dhi < _dlo) _mid = _hi;
 }
-});
-if (_bb) list = [ _bb ]; else return null;
+if (!_mid) return null;
+list = [ _mid ];
 }
 }
 var _pr = bbSportyOutcomePrices(list[0].m);

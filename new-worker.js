@@ -2574,9 +2574,13 @@ function cbMapMarkets(ev) {
           lineKey = "ml";
         } else if (cfg.group === "hcp") {
           if (p.handicap == null) return;
+          const h = cbNum(p.handicap);
+          if (h == null || h % 1 === 0) return;
           lineKey = "hcp=" + p.handicap;
         } else {
           if (p.total == null) return;
+          const t = cbNum(p.total);
+          if (t == null || t % 1 === 0) return;
           lineKey = "total=" + p.total;
         }
         const key = (cfg.group === "team_total" ? (isHome ? "H|" : "A|") : "") + lineKey;
