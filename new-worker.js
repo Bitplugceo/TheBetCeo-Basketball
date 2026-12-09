@@ -2622,9 +2622,104 @@ function cbMapMarkets(ev) {
       });
     });
   });
-  return out;
+  return cbDeriveMarkets(out, ev, homeName, awayName);
 }
 __name(cbMapMarkets, "cbMapMarkets");
+function cbMedian(nums) {
+  const a = nums.filter(function (n) { return n != null; }).sort(function (x, y) { return x - y; });
+  if (!a.length) return null;
+  const m = Math.floor(a.length / 2);
+  const v = a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+  return Math.round(v * 2) / 2;
+}
+__name(cbMedian, "cbMedian");
+function cbDeriveMarkets(out, ev, homeName, awayName) {
+  if (!ev || !ev.markets) return out;
+  const markets = ev.markets;
+  const has = function (id) { return out.some(function (r) { return String(r.id) === id; }); };
+  const enabledMid = function (id) {
+    const ts = [];
+    out.forEach(function (r) {
+      if (String(r.id) !== id) return;
+      const t = cbNum(cbParseKv(r.specifier).total);
+      if (t != null) ts.push(t);
+    });
+    return ts.length ? cbMedian(ts) : null;
+  };
+  const disabledMid = function (mkKey, paramKey, periodWanted) {
+    const m = markets[mkKey];
+    if (!m || !m.submarkets) return null;
+    const vals = [];
+    Object.keys(m.submarkets).forEach(function (sub) {
+      if (periodWanted) {
+        const periods = String(sub).split("&").filter(function (x) { return x.indexOf("period=") === 0; }).map(function (x) { return x.slice(7); });
+        if (periods.indexOf(periodWanted) < 0) return;
+      }
+      const sels = m.submarkets[sub] && m.submarkets[sub].selections || [];
+      sels.forEach(function (s) {
+        if (!s) return;
+        const v = cbNum(cbParseKv(s.params)[paramKey]);
+        if (v != null) vals.push(v);
+      });
+    });
+    return vals.length ? cbMedian(vals) : null;
+  };
+  const q = {};
+  out.forEach(function (r) {
+    if (String(r.id) !== "236") return;
+    const p = cbParseKv(r.specifier);
+    const qn = cbNum(p.quarternr);
+    const t = cbNum(p.total);
+    if (qn && qn >= 1 && qn <= 4 && t != null) (q[qn] = q[qn] || []).push(t);
+  });
+  const qm = {};
+  [1, 2, 3, 4].forEach(function (i) { qm[i] = q[i] && q[i].length ? cbMedian(q[i]) : null; });
+  const ttH = enabledMid("227"), ttA = enabledMid("228"), htH = enabledMid("69"), htA = enabledMid("70"), h2 = enabledMid("90");
+  const estOverUnder = function () {
+    return [
+      { id: "12", desc: "Over", odds: 1.9, status: 0, isActive: 1 },
+      { id: "13", desc: "Under", odds: 1.9, status: 0, isActive: 1 }
+    ];
+  };
+  const pushTotal = function (id, name, line) {
+    out.push({
+      id: id, name: name, desc: name + " (est)", specifier: "total=" + line, status: 0, group: "total",
+      outcomes: estOverUnder()
+    });
+  };
+  if (!has("68")) {
+    let h1 = disabledMid("basketball.total_period_first_half", "total", "1h");
+    if (h1 == null && qm[1] != null && qm[2] != null) h1 = qm[1] + qm[2];
+    if (h1 == null && htH != null && htA != null) h1 = htH + htA;
+    if (h1 != null) pushTotal("68", "1st half - total", h1);
+  }
+  if (!has("225")) {
+    let ft = disabledMid("basketball.totals", "total", null);
+    if (ft == null && qm[1] != null && qm[2] != null && qm[3] != null && qm[4] != null) ft = qm[1] + qm[2] + qm[3] + qm[4];
+    if (ft == null) {
+      const h1Row = out.filter(function (r) { return String(r.id) === "68"; })[0];
+      const h1Line = h1Row ? cbNum(cbParseKv(h1Row.specifier).total) : null;
+      if (h1Line != null && h2 != null) ft = h1Line + h2;
+    }
+    if (ft == null && ttH != null && ttA != null) ft = ttH + ttA;
+    if (ft != null) pushTotal("225", "Total", ft);
+  }
+  if (!has("223")) {
+    let hcp = disabledMid("basketball.handicap", "handicap", null);
+    if (hcp == null && ttH != null && ttA != null) hcp = -(ttH - ttA);
+    if (hcp != null) {
+      out.push({
+        id: "223", name: "Handicap", desc: "Handicap (est)", specifier: "hcp=" + hcp, status: 0, group: "hcp",
+        outcomes: [
+          { id: "1", desc: homeName, odds: 1.9, status: 0, isActive: 1 },
+          { id: "2", desc: awayName, odds: 1.9, status: 0, isActive: 1 }
+        ]
+      });
+    }
+  }
+  return out;
+}
+__name(cbDeriveMarkets, "cbDeriveMarkets");
 function cbCompsForRequest(url, env) {
   const compParam = String(url.searchParams.get("comp") || "").trim();
   const raw = compParam || (env && env.CB_COMPS ? String(env.CB_COMPS) : CB_DEFAULT_COMPS);
