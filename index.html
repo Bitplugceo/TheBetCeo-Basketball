@@ -94183,7 +94183,8 @@ if (old) old.remove();
 const box = document.createElement("div");
 box.id = "bbALExportBox";
 box.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.85);overflow:auto;padding:20px;color:#fff;font:15px -apple-system,sans-serif";
-let html = "<div style='max-width:520px;margin:auto'><h3>Export full brain</h3><p>" + n + " runs, split into " + parts + " small files so the phone does not run out of memory. Tap each part and save it to Files.</p>";
+let html = "<div style='max-width:520px;margin:auto'><h3>Export full brain</h3><p>" + n + " runs. Tap the first button to save everything as ONE file. If that fails on this phone, use the parts below instead.</p>";
+if (parts > 1) html += "<button data-single='1' style='display:block;width:100%;margin:6px 0;padding:14px;font-size:16px;font-weight:700'>Save everything as ONE file</button>";
 for (let p = 0; p < parts; p++) html += "<button data-p='" + p + "' style='display:block;width:100%;margin:6px 0;padding:12px;font-size:15px'>Part " + (p + 1) + " of " + parts + "</button>";
 box.innerHTML = html + "<button data-close='1' style='display:block;width:100%;margin:14px 0;padding:12px;font-size:15px'>Close</button></div>";
 box.addEventListener("click", async ev => {
@@ -94191,6 +94192,46 @@ const t = ev.target;
 if (!t || t.tagName !== "BUTTON") return;
 if (t.dataset.close) {
 box.remove();
+return;
+}
+if (t.dataset.single) {
+t.textContent = "Building ONE file…";
+t.disabled = true;
+try {
+await bbALYieldToBrowser();
+const f = bbALExportBuildSingle(day);
+let shared = false;
+try {
+if (navigator.canShare && navigator.canShare({
+files: [ f ]
+}) && navigator.share) {
+await navigator.share({
+files: [ f ]
+});
+shared = true;
+}
+} catch (e) {
+if (e && e.name === "AbortError") {
+t.disabled = false;
+t.textContent = "Save everything as ONE file";
+return;
+}
+}
+if (!shared) {
+const url = URL.createObjectURL(f), a = document.createElement("a");
+a.href = url;
+a.download = f.name;
+a.style.display = "none";
+document.body.appendChild(a);
+a.click();
+a.remove();
+setTimeout(() => URL.revokeObjectURL(url), 15e3);
+}
+t.textContent = "✓ ONE file done (" + Math.round(f.size / 1048576 * 10) / 10 + " MB) — tap to redo";
+} catch (e) {
+t.textContent = "ONE file failed (" + String(e && e.message || e) + ") — use the parts below";
+}
+t.disabled = false;
 return;
 }
 const p = Number(t.dataset.p), label = "Part " + (p + 1) + " of " + parts;
@@ -94233,6 +94274,46 @@ t.textContent = "Failed: " + String(e && e.message || e);
 t.disabled = false;
 });
 document.body.appendChild(box);
+}
+function bbALExportBuildSingle(day) {
+const reg = {}, rows = [];
+g_bbAL.batches.forEach(b => {
+const cs = b && b.configSnapshot;
+if (cs && Array.isArray(cs.tunables) && cs.tunables.length) {
+const j = JSON.stringify(cs.tunables), h = bbALHash(j) + "-" + j.length;
+reg[h] = cs.tunables;
+rows.push(JSON.stringify(Object.assign({}, b, {
+configSnapshot: Object.assign({}, cs, {
+tunables: undefined,
+tunablesHash: h
+})
+})));
+} else rows.push(JSON.stringify(b));
+});
+const head = {
+format: "BB_AUTONOMOUS_LEARNER_BACKUP",
+schemaVersion: BB_AL_SCHEMA_VERSION,
+exportedAt: bbALNowIso(),
+single: true,
+note: "Single-file full brain export (" + rows.length + " runs). Imports like any learner backup; duplicates are merged.",
+tunableRegistry: reg,
+learner: {
+mode: g_bbAL.mode,
+thresholdMultipliers: g_bbAL.thresholdMultipliers,
+models: g_bbAL.models,
+changes: g_bbAL.changes,
+canaries: g_bbAL.canaries,
+lastTrainingAt: g_bbAL.lastTrainingAt,
+lastTrainingSettledKeys: g_bbAL.lastTrainingSettledKeys,
+lastTrainingSummary: g_bbAL.lastTrainingSummary
+}
+};
+const headStr = JSON.stringify(head), blobParts = [ headStr.slice(0, -1) + ',"batches":[' ];
+rows.forEach((r, i) => blobParts.push(i ? "," + r : r));
+blobParts.push("]}");
+return new File(blobParts, "bb-learner-" + day + "-full.json", {
+type: "application/json"
+});
 }
 function bbALImportFileOld(input) {
 const file = input && input.files && input.files[0];
