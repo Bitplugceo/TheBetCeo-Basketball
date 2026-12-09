@@ -69338,6 +69338,31 @@ out.filled.push(id);
 const parsed = bbSportyParseEvent(data);
 if (r.swapped) bbSportySwapParsedTeamFields(parsed);
 out.skipped = bbSportyQxSanity(parsed) || [];
+try {
+const inv = {};
+Object.keys(parsed || {}).forEach(function(name) {
+const it = parsed[name], f = it && it.field, q = it && it.r;
+if (!f || !q) return;
+const pr = bbSportyOutcomePrices(q);
+if (!pr || pr.ambiguous || (pr.over == null && pr.under == null)) return;
+const ln = Number(q.line);
+if (!Number.isFinite(ln) || !(ln > 0)) return;
+inv[String(f[1])] = {
+line: ln,
+over: pr.over == null ? null : Number(pr.over),
+under: pr.under == null ? null : Number(pr.under)
+};
+});
+if (Object.keys(inv).length) {
+window.__bbSportyPriceStash = window.__bbSportyPriceStash || {};
+window.__bbSportyPriceStash[[league, engA, engB].map(function(s) {
+return String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+}).join("|||")] = {
+at: Date.now(),
+prices: inv
+};
+}
+} catch (_pe) {}
 Object.keys(parsed || {}).forEach(function(name) {
 const it = parsed[name], f = it && it.field, q = it && it.r;
 if (!f || !q) return;
@@ -91435,6 +91460,45 @@ checked: typeof el.checked === "boolean" ? el.checked : null
 } catch (_e) {}
 return out.slice(0, 140);
 }
+const BB_AL_STASH_MARKET_INPUTS = {
+ft: "ftMarket",
+h1: "h1Market",
+h2: "h2Market",
+team_a: "teamAMarket",
+team_b: "teamBMarket",
+h1_team_a: "h1TeamAMarket",
+h1_team_b: "h1TeamBMarket",
+q1: "q1Market",
+q2: "q2Market",
+q3: "q3Market",
+q4: "q4Market",
+q1_team_a: "teamAQ1Market",
+q1_team_b: "teamBQ1Market",
+hq: "hqMarket",
+lq: "lqMarket"
+};
+function bbALStashPrice(league, teamAName, teamBName, marketKey, line, pick) {
+try {
+const stash = window.__bbSportyPriceStash;
+if (!stash) return null;
+const key = [league, teamAName, teamBName].map(function(s) {
+return String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+}).join("|||");
+const entry = stash[key];
+const age = entry && Number(entry.at) ? Date.now() - Number(entry.at) : NaN;
+if (!entry || !entry.prices || !Number.isFinite(age) || age < 0 || age >= 43200000) return null;
+const id = BB_AL_STASH_MARKET_INPUTS[String(marketKey || "").toLowerCase()];
+if (!id) return null;
+const rec = entry.prices[id];
+if (!rec || !Number.isFinite(Number(rec.line)) || !Number.isFinite(Number(line)) || Math.abs(Number(rec.line) - Number(line)) > 1e-6) return null;
+const up = String(pick || "").toUpperCase();
+if (up.indexOf("OVER") >= 0 && Number(rec.over) > 1) return Number(rec.over);
+if (up.indexOf("UNDER") >= 0 && Number(rec.under) > 1) return Number(rec.under);
+return null;
+} catch (_e) {
+return null;
+}
+}
 function bbALCapturePredictionBatch(args) {
 try {
 args = args || {};
@@ -91518,6 +91582,7 @@ const projection = bbALNum((mk === "winner" || mk === "handicap") && p.marginPro
 const rawProjection = bbALNum(p.bbALRawProjection != null ? p.bbALRawProjection : projection);
 const edge = bbALNum(p.edge != null ? p.edge : p.rawEdge);
 const pick = String(p.pick || p.displayPick || "NO PLAY").trim() || "NO PLAY";
+const stashOdds = bbALStashPrice(league, names.teamAName, names.teamBName, mk, line, /^(NO PLAY|NAN)$/i.test(pick) ? String(p.blockedPick || p.displayPick || "") : pick);
 const side = bbALInferSide(Object.assign({}, p, {
 marketKey: mk
 }), names.teamAName, names.teamBName, roleA);
@@ -91585,7 +91650,7 @@ confidence: bbNormalizeGradeLabel(p.confidence || p.confidenceDisplay || "UNRATE
 winProbability: bbALNum(p.winProbability),
 winProbabilityRaw: bbALNum(p.winProbabilityRaw),
 pushProbability: bbALNum(p.pushProbability),
-odds: bbALNum(p.marketPrice != null ? p.marketPrice : p.priceDecimal != null ? p.priceDecimal : p.odds != null ? p.odds : p.price),
+odds: bbALNum(p.marketPrice != null ? p.marketPrice : p.priceDecimal != null ? p.priceDecimal : p.odds != null ? p.odds : p.price != null ? p.price : stashOdds),
 oppositeOdds: bbALNum(p.oppositePrice),
 betEligible: p.betEligible === true,
 betValueStatus: String(p.betValueStatus || "UNPRICED"),
@@ -97661,7 +97726,10 @@ if (!fin(m.thresholdUsed) && !fin(m.baseThreshold)) return false;
 if (!m.settledAt || !Number.isFinite(Date.parse(m.settledAt))) return false;
 if (!/^(WIN|LOSS|PUSH)$/i.test(String(m.result || ""))) return false;
 const g = String(m.gateClass || "");
-if (g) return g === "PLAY" || g === "THRESHOLD_BLOCK";
+if (g) {
+if (g === "PLAY" || g === "THRESHOLD_BLOCK") return true;
+return g === "MARGIN_BLOCK" || g === "FORM_H2H_BLOCK" || g === "GRADE_BLOCK" || g === "OTHER_NO_PLAY";
+}
 return String(m.decision || "").toUpperCase() === "PLAY";
 });
 const rows = latestPerEventMarket(raw).map(({b: b, m: m}) => {
@@ -100942,7 +101010,7 @@ decisionCounts[k] = (decisionCounts[k] || 0) + 1;
 });
 } catch (_eDecision) {}
 const decisionLabels = [ "PLAY", "THRESHOLD_BLOCK", "MARGIN_BLOCK", "FORM_H2H_BLOCK", "GRADE_BLOCK", "SAFETY_OR_DATA_BLOCK", "OTHER_NO_PLAY", "INPUT_OR_SIDE_MISSING" ];
-const decisionBody = decisionLabels.map(k => row(k.replace(/_/g, " "), Number(decisionCounts[k] || 0))).join("") + row("Regular OMEGA lab rows (PLAY + threshold blocks)", Number(lab && lab.rows || 0)) + row("Margin counterfactual rows", Number(window.bbALGetState && window.bbALGetState().marginGateLab && window.bbALGetState().marginGateLab.candidateRows || 0)) + row("Other gate counterfactuals", "Not yet independently backtested");
+const decisionBody = decisionLabels.map(k => row(k.replace(/_/g, " "), Number(decisionCounts[k] || 0))).join("") + row("Regular OMEGA lab rows (PLAY + graded block counterfactuals)", Number(lab && lab.rows || 0)) + row("Margin counterfactual rows", Number(window.bbALGetState && window.bbALGetState().marginGateLab && window.bbALGetState().marginGateLab.candidateRows || 0)) + row("Other gate counterfactuals", "Not yet independently backtested");
 h += sec("decisionInventory", "Decision categories &amp; counterfactual coverage", decisionBody, "No learner-ledger decisions found.");
 const marginLabState = window.bbALGetState && window.bbALGetState().marginGateLab || {};
 const marginGroups = Array.isArray(marginLabState.groups) ? marginLabState.groups : [];
