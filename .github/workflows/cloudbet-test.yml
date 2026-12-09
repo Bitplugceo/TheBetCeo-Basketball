@@ -380,7 +380,7 @@ jobs:
           try: d=json.load(open('/tmp/list_$COMP.json'))
           except Exception: sys.exit(0)
           evs=d.get('events') or []
-          print(' '.join(e['id'] for e in evs[:2] if e.get('id')))" 2>/dev/null); do
+          print(' '.join((e.get('eventId') or e.get('id') or '') for e in evs[:2] if e.get('eventId') or e.get('id')))" 2>/dev/null); do
               i=$((i+1))
               ENC=$(python3 -c "import urllib.parse;print(urllib.parse.quote('$EID', safe=''))")
               code=$(curl -sS --max-time 30 -o /tmp/ev_$i.json -w '%{http_code}' "$WORKER/sporty/event?id=$ENC&fresh=1")
