@@ -77,22 +77,20 @@ export class ProbeState {
       const url = new URL(request.url);
       if (url.pathname === "/tick") {
         await this.ready;
-        const perTick = Math.max(1, Number(this.env && this.env.PROBE_PER_TICK) || 1);
-        const entries = [];
-        for (let i = 0; i < perTick; i++) {
-          if (this.s.backoffUntil > Date.now()) break;
-          if (i > 0) await new Promise((resolve) => setTimeout(resolve, Math.round(60000 / perTick)));
-          const cycleEntries = await this.runCycle();
-          entries.push(...cycleEntries);
-        }
-        this.s.ticks++;
+        const entries = await this.runTick();
         await this.persist();
         return jsonPayload({ ok: true, entries });
       }
       if (url.pathname === "/status") {
         await this.ready;
+        const alarmMs = Number(this.env && this.env.PROBE_ALARM_MS) || 0;
+        if (alarmMs) {
+          const current = await this.state.storage.getAlarm();
+          if (current == null) await this.state.storage.setAlarm(Date.now() + 1000);
+        }
         const payload = this.statusPayload();
         if (this.storageError) payload.storageError = this.storageError;
+        if (alarmMs) payload.alarm = { armed: true, intervalSec: Math.round(alarmMs / 1000) };
         return jsonPayload(payload);
       }
       return new Response("not found\n", { status: 404 });
@@ -106,6 +104,37 @@ export class ProbeState {
     this.s.history.push(entry);
     if (this.s.history.length > HISTORY_CAP) this.s.history.splice(0, this.s.history.length - HISTORY_CAP);
     this.s.lastEvent = entry.kind + ":" + entry.event;
+  }
+
+  async runTick() {
+    const perTick = Math.max(1, Number(this.env && this.env.PROBE_PER_TICK) || 1);
+    const entries = [];
+    for (let i = 0; i < perTick; i++) {
+      if (this.s.backoffUntil > Date.now()) break;
+      if (i > 0) await new Promise((resolve) => setTimeout(resolve, Math.round(60000 / perTick)));
+      const cycleEntries = await this.runCycle();
+      entries.push(...cycleEntries);
+    }
+    this.s.ticks++;
+    return entries;
+  }
+
+  async alarm() {
+    try {
+      await this.ready;
+      await this.runTick();
+      await this.persist();
+    } catch (e) {
+      console.error("probe alarm failed:", String(e && e.message || e));
+    }
+    const interval = Math.max(5000, Number(this.env && this.env.PROBE_ALARM_MS) || 0);
+    if (interval) {
+      try {
+        await this.state.storage.setAlarm(Date.now() + interval);
+      } catch (e) {
+        console.error("probe rearm failed:", String(e && e.message || e));
+      }
+    }
   }
 
   async runCycle() {

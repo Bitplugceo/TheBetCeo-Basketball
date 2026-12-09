@@ -3,9 +3,6 @@ main = "probe-worker.js"
 compatibility_date = "2026-12-05"
 workers_dev = true
 
-[triggers]
-crons = ["* * * * *"]
-
 [[durable_objects.bindings]]
 name = "PROBE"
 class_name = "ProbeState"
@@ -16,5 +13,7 @@ new_sqlite_classes = ["ProbeState"]
 
 [vars]
 PROBE_EVERY_TICKS = "1"
-PROBE_PER_TICK = "6"
+PROBE_PER_TICK = "1"
+PROBE_EVENTS_PER_TICK = "2"
+PROBE_ALARM_MS = "10000"
 PROBE_LABEL = "probe-10s"

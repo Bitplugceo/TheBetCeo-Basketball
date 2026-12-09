@@ -1,0 +1,19 @@
+name = "thebetceo-sporty-probe-5min"
+main = "probe-worker.js"
+compatibility_date = "2026-12-05"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "PROBE"
+class_name = "ProbeState"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ProbeState"]
+
+[vars]
+PROBE_EVERY_TICKS = "1"
+PROBE_PER_TICK = "1"
+PROBE_EVENTS_PER_TICK = "2"
+PROBE_ALARM_MS = "300000"
+PROBE_LABEL = "probe-5min"
