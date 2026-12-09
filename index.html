@@ -1570,6 +1570,37 @@ document.body.appendChild(btn);
 } catch (_swBtnErr) {}
 });
 navigator.serviceWorker.register("sw.js?v=v41_error_report_dedupe_20261204").then(function(reg) {
+var _lastSwCheck = 0;
+window.__bbSwCheckUpdate = function() {
+try {
+var now = Date.now();
+if (now - _lastSwCheck < 300000) return Promise.resolve(false);
+_lastSwCheck = now;
+var p = reg.update().then(function() {
+var w = reg.waiting;
+if (w) {
+try {
+w.postMessage({
+type: "SKIP_WAITING"
+});
+} catch (_eW) {}
+}
+return true;
+}).catch(function() {
+return false;
+});
+return p;
+} catch (_eU) {
+return Promise.resolve(false);
+}
+};
+window.__bbSwCheckUpdate();
+document.addEventListener("visibilitychange", function() {
+if (document.visibilityState === "visible") window.__bbSwCheckUpdate();
+});
+window.addEventListener("pageshow", function(e) {
+if (e.persisted) window.__bbSwCheckUpdate();
+});
 if (reg.waiting) {
 try {
 reg.waiting.postMessage({
