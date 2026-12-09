@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        config: [wrangler.toml, wrangler-10s.toml, wrangler-15s.toml, wrangler-20s.toml, wrangler-30s.toml, wrangler-2min.toml, wrangler-5min.toml]
+        config: [wrangler.toml, wrangler-10s.toml, wrangler-15s.toml, wrangler-30s.toml]
     steps:
       - uses: actions/checkout@v4
 
