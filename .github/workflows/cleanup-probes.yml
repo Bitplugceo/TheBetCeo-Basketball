@@ -1,0 +1,36 @@
+name: Delete SportyBet probe workers
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cleanup-probes.yml"
+  workflow_dispatch:
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete probe workers via Cloudflare API
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: c5da7775c48475130285f1ebafd15c20
+        run: |
+          set -u
+          ACCOUNT="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID"
+          PROBES="thebetceo-sporty-probe thebetceo-sporty-probe-10s thebetceo-sporty-probe-15s thebetceo-sporty-probe-20s thebetceo-sporty-probe-30s thebetceo-sporty-probe-2min thebetceo-sporty-probe-5min"
+          for W in $PROBES; do
+            CODE=$(curl -s -o /tmp/del.json -w '%{http_code}' -X DELETE \
+              "$ACCOUNT/workers/scripts/$W" \
+              -H "Authorization: Bearer $CF_API_TOKEN")
+            echo "$W -> HTTP $CODE $(cat /tmp/del.json | head -c 200)"
+          done
+          echo "--- remaining workers ---"
+          curl -s "$ACCOUNT/workers/scripts" -H "Authorization: Bearer $CF_API_TOKEN" | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)
+          if d.get('success'):
+              for s in d['result']: print(' -', s.get('id'))
+          else: print(json.dumps(d)[:400])
+          "

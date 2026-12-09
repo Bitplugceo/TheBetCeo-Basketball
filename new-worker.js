@@ -2445,6 +2445,326 @@ function sbRequestTrace(request, url, requestId) {
 }
 __name(sbRequestTrace, "sbRequestTrace");
 
+/* ================= Cloudbet lines provider (replaces SportyBet lines) =================
+   Serves /sporty/list and /sporty/event from the Cloudbet Feed API using the same
+   response shapes the engine already consumes, so Edge Lab needs zero changes.
+   SportyBet is no longer fetched for lines. */
+var CB_BASE = "https://sports-api.cloudbet.com/pub/v2/odds";
+var CB_CACHE_PREFIX = "cloudbet/v1/";
+var CB_LIST_FRESH_MS = 5 * 60 * 1000;
+var CB_COMP_FRESH_MS = 3 * 60 * 1000;
+var CB_EVENT_FRESH_MS = 60 * 1000;
+var CB_STALE_MS = 24 * 60 * 60 * 1000;
+var CB_MAX_COMPS = 12;
+var CB_DEFAULT_COMPS = "basketball-usa-ncaa,basketball-usa-nba,basketball-international-euroleague,basketball-spain-liga-acb";
+
+function cbCacheKey(kind, id) {
+  return CB_CACHE_PREFIX + kind + "/" + id + ".json";
+}
+__name(cbCacheKey, "cbCacheKey");
+async function cbFetch(env, path, cacheKey, freshMs, staleMs) {
+  const now = Date.now();
+  if (freshMs > 0) {
+    const cached = await sbCacheGet(env, cacheKey);
+    const cachedAge = cached && cached.at ? now - cached.at : 0;
+    if (cached && cached.at && cachedAge < freshMs) {
+      try { return { body: JSON.parse(cached.text), cached: true, ageMs: cachedAge }; } catch (_e) {}
+    }
+  }
+  const key = env && env.CLOUDBET_API_KEY ? String(env.CLOUDBET_API_KEY).trim() : "";
+  if (!key) return { error: "missing_cloudbet_key" };
+  let res = null, text = "";
+  const t0 = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(function () { controller.abort(); }, 20000);
+  try {
+    res = await fetch(CB_BASE + path, { headers: { "X-API-Key": key, "accept": "application/json" }, signal: controller.signal });
+    text = await sbReadText(res, 20000);
+  } catch (e) {
+    if (freshMs > 0 && staleMs > 0) {
+      const cached = await sbCacheGet(env, cacheKey);
+      const cachedAge = cached && cached.at ? now - cached.at : 0;
+      if (cached && cached.at && cachedAge < staleMs) { try { return { body: JSON.parse(cached.text), cached: true, stale: true, ageMs: cachedAge }; } catch (_e) {} }
+    }
+    return { error: "cloudbet_fetch_failed", detail: String(e && e.message || e) };
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!res.ok) {
+    if (freshMs > 0 && staleMs > 0) {
+      const cached = await sbCacheGet(env, cacheKey);
+      const cachedAge = cached && cached.at ? now - cached.at : 0;
+      if (cached && cached.at && cachedAge < staleMs) { try { return { body: JSON.parse(cached.text), cached: true, stale: true, ageMs: cachedAge }; } catch (_e) {} }
+    }
+    return { error: "cloudbet_http_" + res.status, status: res.status, snippet: String(text || "").slice(0, 200) };
+  }
+  let data = null;
+  try { data = JSON.parse(text); } catch (_e) { return { error: "cloudbet_not_json" }; }
+  return { body: data, cached: false, ageMs: 0, durationMs: Date.now() - t0, status: res.status };
+}
+__name(cbFetch, "cbFetch");
+function cbParseKv(s) {
+  const out = {};
+  String(s || "").split("&").forEach(function (kv) {
+    const i = kv.indexOf("=");
+    if (i > 0) out[kv.slice(0, i)] = kv.slice(i + 1);
+  });
+  return out;
+}
+__name(cbParseKv, "cbParseKv");
+function cbNum(v) { const n = Number(v); return Number.isFinite(n) ? n : null; }
+__name(cbNum, "cbNum");
+var CB_MARKET_MAP = {
+  "basketball.moneyline": { sbId: "219", name: "Money Line", group: "ml" },
+  "basketball.handicap": { sbId: "223", name: "Handicap", group: "hcp" },
+  "basketball.totals": { sbId: "225", name: "Total", group: "total" },
+  "basketball.total_period_first_half": { sbId: "68", name: "1st half - total", group: "total" },
+  "basketball.total_period_second_half": { sbId: "90", name: "2nd half - total", group: "total" },
+  "basketball.team_totals": { sbId: "tt", name: "Team Total", group: "team_total" },
+  "basketball.1st_half_team_total": { sbId: "1htt", name: "1st half - team total", group: "team_total" },
+  "basketball.quarter_totals": { sbId: "236", name: "Quarter total", group: "quarter_total" }
+};
+__name(CB_MARKET_MAP, "CB_MARKET_MAP");
+function cbOutcome(outcomeKey, group, homeName, awayName) {
+  const k = String(outcomeKey || "").toLowerCase();
+  if (group === "ml" || group === "hcp") {
+    const isHome = k === "home";
+    return { id: isHome ? "1" : "2", desc: isHome ? homeName : awayName, side: isHome ? "home" : "away" };
+  }
+  const isOver = k === "over";
+  return { id: isOver ? "12" : "13", desc: isOver ? "Over" : "Under", side: isOver ? "over" : "under" };
+}
+__name(cbOutcome, "cbOutcome");
+function cbMapMarkets(ev) {
+  const out = [];
+  if (!ev || typeof ev !== "object") return out;
+  const homeName = ev.home && ev.home.name || "Home";
+  const awayName = ev.away && ev.away.name || "Away";
+  const homeKey = ev.home && ev.home.key || "";
+  const awayKey = ev.away && ev.away.key || "";
+  const homeNameKey = String(homeName).toLowerCase();
+  const awayNameKey = String(awayName).toLowerCase();
+  const markets = ev.markets && typeof ev.markets === "object" ? ev.markets : {};
+  Object.keys(markets).sort().forEach(function (mk) {
+    const cfg = CB_MARKET_MAP[mk];
+    if (!cfg) return;
+    const submarkets = markets[mk] && markets[mk].submarkets || {};
+    Object.keys(submarkets).forEach(function (sub) {
+      const subParams = cbParseKv(sub);
+      const period = subParams.period || "ft";
+      let quarterNr = null;
+      if (cfg.group === "quarter_total") {
+        const qm = /^q(\d)$/.exec(period);
+        if (!qm) return;
+        quarterNr = Number(qm[1]);
+      }
+      const sub = submarkets[sub] || {};
+      const selections = Array.isArray(sub.selections) ? sub.selections : [];
+      const lines = {};
+      selections.forEach(function (s) {
+        if (!s || (s.status && s.status !== "SELECTION_ENABLED")) return;
+        const price = cbNum(s.price);
+        if (!(price > 1 && price < 100)) return;
+        const p = cbParseKv(s.params);
+        const team = p.team || subParams.team || "";
+        const teamKey = String(team).toLowerCase();
+        const isHome = teamKey ? (teamKey === String(homeKey).toLowerCase() || teamKey === homeNameKey) : true;
+        let lineKey;
+        if (cfg.group === "hcp") {
+          if (p.handicap == null) return;
+          lineKey = "hcp=" + p.handicap;
+        } else {
+          if (p.total == null) return;
+          lineKey = "total=" + p.total;
+        }
+        const key = (cfg.group === "team_total" ? (isHome ? "H|" : "A|") : "") + lineKey;
+        if (!lines[key]) lines[key] = { params: p, isHome: isHome, outcomes: [] };
+        const o = cbOutcome(s.outcome, cfg.group, homeName, awayName);
+        lines[key].outcomes.push({ id: o.id, desc: o.desc, odds: price, status: 0, isActive: 1 });
+      });
+      Object.keys(lines).forEach(function (lk) {
+        const L = lines[lk];
+        if (L.outcomes.length < 2) return;
+        let sbId = cfg.sbId;
+        const specParts = [];
+        if (cfg.group === "quarter_total") {
+          if (L.params.total == null) return;
+          specParts.push("quarternr=" + quarterNr);
+          specParts.push("total=" + L.params.total);
+        } else if (cfg.group === "hcp") {
+          if (L.params.handicap == null) return;
+          specParts.push("hcp=" + L.params.handicap);
+        } else {
+          if (L.params.total == null) return;
+          specParts.push("total=" + L.params.total);
+        }
+        if (cfg.group === "team_total") sbId = mk === "basketball.1st_half_team_total" ? (L.isHome ? "69" : "70") : (L.isHome ? "227" : "228");
+        out.push({
+          id: sbId,
+          name: cfg.name,
+          desc: cfg.name,
+          specifier: specParts.join("&"),
+          status: 0,
+          group: cfg.group,
+          outcomes: L.outcomes
+        });
+      });
+    });
+  });
+  return out;
+}
+__name(cbMapMarkets, "cbMapMarkets");
+function cbCompsForRequest(url, env) {
+  const compParam = String(url.searchParams.get("comp") || "").trim();
+  const raw = compParam || (env && env.CB_COMPS ? String(env.CB_COMPS) : CB_DEFAULT_COMPS);
+  return raw.split(",").map(function (s) { return s.trim(); }).filter(Boolean).slice(0, CB_MAX_COMPS);
+}
+__name(cbCompsForRequest, "cbCompsForRequest");
+function cbEventFromCloudbet(e, compInfo) {
+  const id = String(e && e.id || "");
+  if (!/^\d+$/.test(id)) return null;
+  const name = String(e && e.name || "");
+  if (name.indexOf(" v ") < 0) return null;
+  if (e.status && !/TRADING/.test(String(e.status))) return null;
+  const startMs = e.startTime ? Date.parse(e.startTime) : NaN;
+  return {
+    eventId: "sr:match:" + id,
+    homeTeamName: e.home && e.home.name || "",
+    awayTeamName: e.away && e.away.name || "",
+    sport: { id: "sr:sport:2", name: "Basketball" },
+    sportId: "sr:sport:2",
+    category: { id: compInfo.catKey, name: compInfo.catName },
+    tournament: { id: compInfo.compKey, name: compInfo.compName },
+    estimateStartTime: Number.isFinite(startMs) ? startMs : null,
+    startTime: e.startTime || null,
+    status: e.status || "TRADING",
+    markets: cbMapMarkets(e)
+  };
+}
+__name(cbEventFromCloudbet, "cbEventFromCloudbet");
+async function cbAggregate(env, comps) {
+  const aggKey = cbCacheKey("agg", comps.join(","));
+  const cached = await sbCacheGet(env, aggKey);
+  const cachedAge = cached && cached.at ? Date.now() - cached.at : 0;
+  if (cached && cached.at && cachedAge < CB_LIST_FRESH_MS) {
+    try { return { tournaments: JSON.parse(cached.text), cached: true, ageMs: cachedAge }; } catch (_e) {}
+  }
+  const tournaments = [];
+  const errors = [];
+  for (const comp of comps) {
+    const r = await cbFetch(env, "/competitions/" + encodeURIComponent(comp), cbCacheKey("comp", comp), CB_COMP_FRESH_MS, CB_STALE_MS);
+    if (!r.body || !Array.isArray(r.body.events)) {
+      errors.push({ comp: comp, error: r.error || "no_events", detail: r.detail || r.snippet || null });
+      continue;
+    }
+    const d = r.body;
+    const compInfo = {
+      compKey: d.key || comp,
+      compName: d.name || comp,
+      catKey: d.category && d.category.key || "",
+      catName: d.category && d.category.name || ""
+    };
+    const events = [];
+    for (const e of d.events) {
+      const sbEv = cbEventFromCloudbet(e, compInfo);
+      if (sbEv) events.push(sbEv);
+    }
+    if (!events.length) continue;
+    events.sort(function (a, b) { return (a.estimateStartTime || 0) - (b.estimateStartTime || 0); });
+    tournaments.push({
+      id: compInfo.compKey,
+      name: compInfo.compName,
+      category: { id: compInfo.catKey, name: compInfo.catName },
+      sport: { id: "sr:sport:2", name: "Basketball" },
+      events: events
+    });
+  }
+  if (!tournaments.length && errors.length) return { error: errors[0].error, detail: errors[0].detail, errors: errors };
+  await sbCachePut(env, aggKey, JSON.stringify(tournaments), false);
+  return { tournaments: tournaments, cached: false, ageMs: 0 };
+}
+__name(cbAggregate, "cbAggregate");
+async function cbListRoute(request, url, env) {
+  const t0 = Date.now();
+  const page = Math.min(40, Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1));
+  const comps = cbCompsForRequest(url, env);
+  const agg = await cbAggregate(env, comps);
+  if (agg.error) {
+    return bbSportyJson({ ok: false, error: agg.error, detail: agg.detail || null, provider: "cloudbet" }, agg.error === "missing_cloudbet_key" ? 503 : 502, BB_SPORTY_CORS);
+  }
+  const flat = [];
+  for (const t of agg.tournaments) {
+    for (const e of t.events || []) {
+      e.__tn = t.name;
+      e.__tid = t.id;
+      e.__tcat = t.category && t.category.name || "";
+      e.__tsport = "Basketball";
+      flat.push(e);
+    }
+  }
+  flat.sort(function (a, b) { return (a.estimateStartTime || 0) - (b.estimateStartTime || 0); });
+  const pageSize = 100;
+  const start = (page - 1) * pageSize;
+  const pageEvents = flat.slice(start, start + pageSize);
+  const byComp = {};
+  for (const e of pageEvents) {
+    const k = String(e.__tid || "");
+    if (!byComp[k]) {
+      const t = agg.tournaments.find(function (x) { return String(x.id) === k; }) || { id: k, name: e.__tn, category: { id: "", name: e.__tcat }, sport: { id: "sr:sport:2", name: "Basketball" } };
+      byComp[k] = { id: t.id, name: t.name, category: t.category, sport: t.sport, events: [] };
+    }
+    byComp[k].events.push(e);
+  }
+  const body = {
+    bizCode: 10000, ok: true, route: "/sporty/list", provider: "cloudbet",
+    page: page, pageSize: pageSize, totalNum: flat.length, eventCount: pageEvents.length,
+    hasMore: start + pageEvents.length < flat.length, endOfData: pageEvents.length === 0 || start + pageEvents.length >= flat.length,
+    partial: false, cached: !!agg.cached,
+    data: { tournaments: Object.keys(byComp).map(function (k) { return byComp[k]; }) },
+    events: pageEvents, at: Date.now(), durationMs: Date.now() - t0
+  };
+  return bbSportyJson(body, 200, sbCacheHeaders(agg.cached ? "hit" : "miss", agg.cached ? agg.ageMs : 0, { "X-Sporty-Upstream": "cloudbet", "X-Sporty-Store": agg.cached ? "read-hit" : "miss" }));
+}
+__name(cbListRoute, "cbListRoute");
+async function cbEventRoute(request, url, env) {
+  const rawId = String(url.searchParams.get("id") || "");
+  const m = /^(?:sr:match:)?(\d{1,12})$/.exec(rawId);
+  if (!m) return bbSportyJson({ ok: false, error: "bad_id", hint: "id must be numeric or sr:match:12345", provider: "cloudbet" }, 400, BB_SPORTY_CORS);
+  const id = m[1];
+  const fresh = url.searchParams.get("fresh") === "1";
+  const cacheKey = cbCacheKey("event", id);
+  const out = await cbFetch(env, "/events/" + id, cacheKey, fresh ? 0 : CB_EVENT_FRESH_MS, CB_STALE_MS);
+  if (out.error) {
+    return bbSportyJson({ ok: false, error: out.error, detail: out.detail || out.snippet || null, provider: "cloudbet" }, out.error === "missing_cloudbet_key" ? 503 : 502, BB_SPORTY_CORS);
+  }
+  const ev = out.body || {};
+  const markets = cbMapMarkets(ev);
+  const compInfo = {
+    compKey: ev.competition && ev.competition.key || "",
+    compName: ev.competition && ev.competition.name || "",
+    catKey: ev.competition && ev.competition.category && ev.competition.category.key || "",
+    catName: ev.competition && ev.competition.category && ev.competition.category.name || ""
+  };
+  const startMs = ev.startTime ? Date.parse(ev.startTime) : NaN;
+  const data = {
+    eventId: "sr:match:" + id,
+    homeTeamName: ev.home && ev.home.name || "",
+    awayTeamName: ev.away && ev.away.name || "",
+    sport: { id: "sr:sport:2", name: ev.sport && ev.sport.name || "Basketball" },
+    sportId: "sr:sport:2",
+    category: { id: compInfo.catKey, name: compInfo.catName },
+    tournament: { id: compInfo.compKey, name: compInfo.compName },
+    estimateStartTime: Number.isFinite(startMs) ? startMs : null,
+    startTime: ev.startTime || null,
+    status: ev.status || "TRADING",
+    markets: markets
+  };
+  const body = { bizCode: 10000, ok: true, route: "/sporty/event", provider: "cloudbet", data: data, markets: markets, marketsUnavailable: markets.length === 0, at: Date.now() };
+  await sbCachePut(env, cacheKey, JSON.stringify(body), false);
+  return bbSportyJson(body, 200, sbCacheHeaders(out.cached ? "stale" : "miss", out.cached ? out.ageMs : 0, { "X-Sporty-Upstream": "cloudbet", "X-Sporty-Store": out.cached ? "stale-hit" : "miss" }));
+}
+__name(cbEventRoute, "cbEventRoute");
+
 async function bbSportyRoute(request, url, env, ctx) {
   const p = url.pathname;
   if (p === "/sporty/booking") return bbSportyBookingRoute(request, url, env);
@@ -2469,6 +2789,8 @@ async function bbSportyRoute(request, url, env, ctx) {
   if (p !== "/sporty/list" && p !== "/sporty/event") return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
+  if (p === "/sporty/list") return cbListRoute(request, url, env);
+  return cbEventRoute(request, url, env);
 
   const requestId = sbReqId();
   const requestTrace = sbRequestTrace(request, url, requestId);
