@@ -22605,8 +22605,8 @@ const segs = {};
 list.forEach(r => {
 const m = r && r.m ? r.m : null;
 if (!r || !m) return;
-if (!r.played || !/^LOSS$/i.test(String(m.result || ""))) {
-if (r.played && /^WIN$/i.test(String(m.result || ""))) {
+if (!/^LOSS$/i.test(String(m.result || ""))) {
+if (/^WIN$/i.test(String(m.result || ""))) {
 plays++;
 wins++;
 const sg = String(r.league || "?").toLowerCase() + "|" + String(r.mk || "?").toLowerCase();
@@ -22664,7 +22664,7 @@ const pct = Math.round(cats[topCat] / losses * 100);
 out.findings.push({
 sev: "INFO",
 id: "loss-forensics",
-title: "Loss forensics over " + plays + " played picks: " + losses + " losses; top pattern is " + topCat + " (" + pct + "% of losses)",
+title: "Loss forensics over " + plays + " settled rows (played + blocked counterfactuals): " + losses + " losses; top pattern is " + topCat + " (" + pct + "% of losses)",
 detail: "marginal (edge <= 1 pt at pick): " + cats.marginal + " · near-miss (within 2 pts of the line): " + cats.nearMiss + " · blowout (missed projection by 15+ pts): " + cats.blowout + " · trap model wanted a veto: " + cats.trapVetoed + ". Descriptive only — nothing is auto-changed.",
 fix: ""
 });
@@ -22817,7 +22817,7 @@ const buckets = {};
 let totalRows = 0, errSum = 0;
 list.forEach(r => {
 const m = r && r.m ? r.m : null;
-if (!r || !m || !r.played) return;
+if (!r || !m) return;
 const res = String(m.result || "").toUpperCase();
 if (res !== "WIN" && res !== "LOSS") return;
 const a = String(r.teamA || "").trim(), c = String(r.teamB || "").trim();
@@ -22867,7 +22867,7 @@ out.summary = {
 at: (new Date).toISOString(),
 totalRows: totalRows,
 totalMatchups: entries.length,
-meanErr: +(errSum / Math.max(1, list.filter(r => r && r.m && r.played && fin(r.p0) && fin(r.actual)).length)).toFixed(3),
+meanErr: +(errSum / Math.max(1, list.filter(r => r && r.m && fin(r.p0) && fin(r.actual)).length)).toFixed(3),
 buckets: entries.slice(0, 20),
 weak: entries.filter(e => e.n >= 8 && e.low < .4).slice(0, 5),
 strong: entries.filter(e => e.n >= 8 && e.high > .6).slice(0, 5),
@@ -22887,7 +22887,7 @@ out.findings.push({
 sev: "INFO",
 id: "matchup-skew-" + e.key,
 title: "Matchup skew: " + e.key.replace("::", " vs ").toUpperCase() + " (" + e.market + " " + e.side + ") actuals average " + (e.meanErr > 0 ? "+" : "") + e.meanErr + " pts vs projection",
-detail: "Across " + e.n + " settled plays. Descriptive profile only — projections are not adjusted from this finding.",
+detail: "Across " + e.n + " settled rows (played + blocked counterfactuals). Descriptive profile only — projections are not adjusted from this finding.",
 fix: ""
 });
 });
@@ -22923,7 +22923,7 @@ const buckets = {};
 let totalRows = 0;
 list.forEach(r => {
 const m = r && r.m ? r.m : null;
-if (!r || !m || !r.played) return;
+if (!r || !m) return;
 const res = String(m.result || "").toUpperCase();
 if (res !== "WIN" && res !== "LOSS") return;
 if (!fin(r.line) || !fin(r.actual)) return;
@@ -23049,7 +23049,7 @@ const buckets = {};
 let totalRows = 0, restRows = 0;
 list.forEach(r => {
 const m = r && r.m ? r.m : null;
-if (!r || !m || !r.played) return;
+if (!r || !m) return;
 const res = String(m.result || "").toUpperCase();
 if (res !== "WIN" && res !== "LOSS") return;
 if (!fin(r.line) || !fin(r.actual)) return;
@@ -23148,7 +23148,7 @@ const buckets = {};
 let totalRows = 0, tendRows = 0;
 list.forEach(r => {
 const m = r && r.m ? r.m : null;
-if (!r || !m || !r.played) return;
+if (!r || !m) return;
 const res = String(m.result || "").toUpperCase();
 if (res !== "WIN" && res !== "LOSS") return;
 if (!fin(r.line) || !fin(r.actual)) return;
@@ -97060,7 +97060,7 @@ return b && b.fixtureMeta && typeof b.fixtureMeta === "object" ? b.fixtureMeta :
 function histCompetition(b) {
 const f = histFixtureMeta(b), c = f.competition || f.comp || f.tournament || f.uniqueTournament || {};
 return {
-id: f.competitionId || f.competitionID || f.competition_id || f.tournamentId || f.uniqueTournamentId || c.id || c.uid || c.competitionId || b && (b.competitionId || b.competitionID || b.competition_id || b.tournamentId) || null,
+id: (v => v != null && v !== "" ? v : b && b.league && String(b.league).trim().toLowerCase() !== "unknown" ? "lg:" + String(b.league).trim().toLowerCase() : null)(f.competitionId || f.competitionID || f.competition_id || f.tournamentId || f.uniqueTournamentId || c.id || c.uid || c.competitionId || b && (b.competitionId || b.competitionID || b.competition_id || b.tournamentId)),
 name: f.competitionName || f.tournamentName || c.name || f.leagueName || b && (b.competitionName || b.tournamentName) || null,
 seasonId: f.seasonId || f.seasonCode || f.season && (f.season.id || f.season.code) || b && (b.seasonId || b.seasonCode) || null
 };
@@ -101062,7 +101062,7 @@ if (!pack) return;
 const s = pack.summary;
 let txt = "";
 if (s) {
-if (s.plays != null) txt = s.plays + " plays · " + Math.round(100 * (s.winRate || 0)) + "% won";
+if (s.plays != null) txt = s.plays + " graded rows · " + Math.round(100 * (s.winRate || 0)) + "% won";
 else if (s.totalRows != null) txt = s.totalRows + " rows · " + (s.totalMatchups != null ? s.totalMatchups + " matchups" : s.totalSegments != null ? s.totalSegments + " segments" : s.coverage != null ? Math.round(100 * s.coverage) + "% rest coverage" : "");
 }
 edgeBody += row(esc(label), txt || "no eligible rows yet") + (pack.findings || []).slice(0, 3).map(edgeFinding).join("");
