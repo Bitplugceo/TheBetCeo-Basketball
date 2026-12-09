@@ -181,7 +181,7 @@ export class ProbeState {
     const s = this.s;
     const now = Date.now();
     return {
-      worker: "thebetceo-sporty-probe",
+      worker: (this.env && this.env.PROBE_LABEL) || "thebetceo-sporty-probe",
       statusOk: true,
       now,
       startedAt: s.startedAt || null,
