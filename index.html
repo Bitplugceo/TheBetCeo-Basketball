@@ -92184,6 +92184,162 @@ eventId: eventId
 return false;
 }
 }
+function bbALQxStoreMatches(league, eventId) {
+try {
+if (typeof bbQxStoreLoad !== "function") return [];
+const store = bbQxStoreLoad();
+if (!store || !store.games) return [];
+const lg = String(league || "").trim().toLowerCase(), eid = String(eventId || "").trim();
+if (!lg || !eid || !/^\d+$/.test(eid)) return [];
+const suffix = ":" + lg + ":" + eid;
+const out = [];
+Object.keys(store.games).forEach(k => {
+if (!k.endsWith(suffix)) return;
+const g = store.games[k];
+if (!g || g.rv !== true) return;
+const gut = String(g.utn != null ? g.utn : "").trim().toLowerCase();
+if (gut && gut !== lg) return;
+out.push({
+key: k,
+game: g
+});
+});
+return out;
+} catch (_e) {
+return [];
+}
+}
+function bbALQxSyntheticCompetition(league, matches) {
+try {
+if (!matches || !matches.length) return null;
+const _fin = v => v != null && Number.isFinite(Number(v));
+let pick = null;
+for (let i = 0; i < matches.length; i++) {
+const g = matches[i] && matches[i].game;
+if (!g || !_fin(g.hr) || !_fin(g.ar) || Number(g.hr) < 0 || Number(g.ar) < 0) return null;
+if (!pick) pick = {
+key: matches[i].key,
+game: g,
+hr: Number(g.hr),
+ar: Number(g.ar)
+}; else if (Number(g.hr) !== pick.hr || Number(g.ar) !== pick.ar) return null;
+}
+if (!pick) return null;
+const g = pick.game;
+const store = typeof bbQxStoreLoad === "function" ? bbQxStoreLoad() : null;
+const nm = id => String(store && store.teams && (store.teams[id] != null ? store.teams[id] : "") || "");
+return {
+competitionId: g.competitionId != null && String(g.competitionId) !== "" ? String(g.competitionId) : null,
+league: String(league || ""),
+qxKey: pick.key,
+eventMs: Number(g.t) > 0 ? Number(g.t) * 1e3 : null,
+status: {
+type: {
+completed: true,
+state: "post",
+name: "STATUS_FINAL",
+description: "Final"
+}
+},
+competitors: [ {
+id: String(g.h || ""),
+homeAway: "home",
+name: nm(g.hKey) || nm(g.h),
+score: pick.hr,
+linescores: Array.isArray(g.hp) ? g.hp.map(Number) : []
+}, {
+id: String(g.a || ""),
+homeAway: "away",
+name: nm(g.aKey) || nm(g.a),
+score: pick.ar,
+linescores: Array.isArray(g.ap) ? g.ap.map(Number) : []
+} ]
+};
+} catch (_e) {
+return null;
+}
+}
+function bbALSettleFromQxStore() {
+try {
+const st = g_bbAL;
+if (!st || !Array.isArray(st.batches) || !st.batches.length) return 0;
+const byEvent = new Map;
+st.batches.forEach(b => {
+if (!b || !b.eventId || !Array.isArray(b.markets)) return;
+if (!b.markets.some(m => m && !m.result && !m.settlementNote)) return;
+const k = String(b.league || "?").toLowerCase() + ":" + String(b.eventId);
+if (!byEvent.has(k)) byEvent.set(k, {
+league: b.league,
+eventId: String(b.eventId),
+batches: []
+});
+byEvent.get(k).batches.push(b);
+});
+if (!byEvent.size) return 0;
+const changed = [];
+byEvent.forEach(e => {
+const comp = bbALQxSyntheticCompetition(e.league, bbALQxStoreMatches(e.league, e.eventId));
+if (!comp) return;
+e.batches.forEach(batch => {
+if (Number.isFinite(Number(batch.eventDateMs)) && comp.eventMs != null && Math.abs(Number(batch.eventDateMs) - comp.eventMs) >= 48 * 36e5) return;
+const scores = bbALCompetitionScores(batch, comp);
+if (!scores) return;
+let batchChanged = false;
+batch.markets.forEach(m => {
+if (!m || m.result || m.settlementNote || m.forecastErrorFinalVerified) return;
+const mk = String(m.marketKey || "").toLowerCase();
+const _frozenMarket = bbALFrozenSnapshotMarket(batch, m);
+const hasSnap = !!_frozenMarket;
+if (batch.originalPredictionSnapshot && !hasSnap) return;
+if (hasSnap && m.line != null && _frozenMarket.line != null && Math.abs(Number(m.line) - Number(_frozenMarket.line)) > 1e-9) return;
+if (hasSnap && m.line == null && _frozenMarket.line != null) m.line = Number(_frozenMarket.line);
+const _line = bbALNum(hasSnap ? _frozenMarket.line : m.line);
+if (_line == null && mk !== "winner") return;
+const actual = bbALActualForMarket(m, scores, comp);
+if (actual == null || !Number.isFinite(Number(actual))) return;
+if (!/^(winner|handicap)$/.test(mk) && (!Number.isFinite(Number(actual)) || Number(actual) < 0)) return;
+let actualMargin = null;
+if (mk === "w_ou") {
+const _wouScope = String(m.marketSettlementScope || "").toLowerCase();
+actualMargin = _wouScope === "regulation_only" ? scores.regulationVerified ? scores.regulationTeamAMargin : null : _wouScope === "overtime_included" ? scores.teamAMargin : scores.regulationVerified && !scores.overtimeObserved ? scores.regulationTeamAMargin : null;
+if (!bbStrictFinite(actualMargin)) return;
+}
+m.actualValue = Number(actual);
+m.settledAt = bbALNowIso();
+if (actualMargin != null) m.actualMargin = actualMargin;
+if (hasSnap) {
+m.forecastErrorFinalVerified = true;
+m.forecastErrorFinalSource = "qx-store-final";
+}
+let res;
+if (mk === "w_ou") res = bbALScoreWinnerTotal(hasSnap ? _frozenMarket : m, _line, Number(actual), Number(actualMargin)); else res = bbALScoreResult(m, actual);
+m.result = res || "OBSERVED";
+if (!res) m.settlementNote = "Actual market value recorded; no directional side/line was available to grade."; else m.settlementNote = null;
+m.settleSource = "qx-store";
+m.settleSourceKey = comp.qxKey;
+if (!hasSnap) m.settlementNote = "Settled from the verified game store (no frozen snapshot on this capture; graded from the stored line and side).";
+batchChanged = true;
+});
+if (!batchChanged) return;
+batch.settledMarketCount = batch.markets.filter(x => !!x.result).length;
+batch.trainingEligibleCount = batch.markets.filter(x => bbALRecordPregameEligible(batch, x) && x.actualValue != null).length;
+batch.status = batch.markets.every(x => !!x.result) ? "SETTLED" : batch.settledMarketCount ? "PARTLY SETTLED / NEEDS DATA" : "PENDING / NEEDS DATA";
+changed.push(batch);
+});
+});
+if (changed.length) bbALInvalidateCaches(true);
+changed.forEach(b => bbALSaveBatch(b));
+if (changed.length) {
+g_bbAL.lastNotice = "Recovered " + changed.length + " saved prediction run(s) from the verified game store. NO PLAY markets were graded too.";
+bbALSaveMeta();
+bbALScheduleTraining();
+bbALNotify();
+}
+return changed.length;
+} catch (_e) {
+return 0;
+}
+}
 function bbALFrozenMarketIntegrity(batch, market) {
 if (!batch || !market) return null;
 const snap = batch.originalPredictionSnapshot;
@@ -96170,6 +96326,7 @@ marginGateLab: g_bbAL.marginGateLab
 };
 };
 window.bbALSettleFromCompetition = bbALSettleFromCompetition;
+window.bbALSettleFromQxStore = bbALSettleFromQxStore;
 window.bbALExplicitVoid = bbALExplicitVoid;
 window.bbALCapturePredictionBatch = bbALCapturePredictionBatch;
 window.bbALSettleNow = bbALSettleNow;
@@ -99553,6 +99710,12 @@ m.reopenedV9 = true;
 }
 }));
 } catch (_ro) {}
+let qxSettled = 0;
+try {
+qxSettled = typeof window.bbALSettleFromQxStore === "function" ? window.bbALSettleFromQxStore() : 0;
+} catch (_qxErr) {
+qxSettled = 0;
+}
 const ev = pendingLedgerEvents().sort((a, b) => a.t - b.t), attempted = new Set;
 let settled = 0, i = 0, tried = 0, answered = 0, memSettled = 0, feedMiss = 0;
 const missByLeague = new Map;
@@ -99606,7 +99769,7 @@ S.settle.settled = (S.settle.settled || 0) + settled;
 S.settle.memorySettled = (S.settle.memorySettled || 0) + memSettled;
 S.settle.lastMissByLeague = Object.fromEntries(missByLeague);
 const missTxt = missByLeague.size ? " Events with no result source yet: " + Array.from(missByLeague.entries()).sort((x, y) => y[1] - x[1]).slice(0, 6).map(p => p[0] + " " + p[1]).join(" · ") + "." : "";
-if (settled || unresolved || feedMiss) log("Settle pass: settled " + settled + " game(s)" + (memSettled ? " (" + memSettled + " from stored game memory)" : "") + "; retained " + unresolved + " unresolved market record(s) for retry/review. No prediction evidence was deleted." + missTxt);
+if (settled || qxSettled || unresolved || feedMiss) log("Settle pass: settled " + settled + " game(s)" + (memSettled ? " (" + memSettled + " from stored game memory)" : "") + (qxSettled ? " (" + qxSettled + " from verified game store)" : "") + "; retained " + unresolved + " unresolved market record(s) for retry/review. No prediction evidence was deleted." + missTxt);
 saveNow();
 refreshUi(true);
 return {
