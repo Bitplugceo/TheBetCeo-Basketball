@@ -2500,6 +2500,7 @@ async function cbFetch(env, path, cacheKey, freshMs, staleMs) {
   }
   let data = null;
   try { data = JSON.parse(text); } catch (_e) { return { error: "cloudbet_not_json" }; }
+  await sbCachePut(env, cacheKey, JSON.stringify(data), false);
   return { body: data, cached: false, ageMs: 0, durationMs: Date.now() - t0, status: res.status };
 }
 __name(cbFetch, "cbFetch");
@@ -2772,7 +2773,6 @@ async function cbEventRoute(request, url, env) {
     markets: markets
   };
   const body = { bizCode: 10000, ok: true, route: "/sporty/event", provider: "cloudbet", data: data, markets: markets, marketsUnavailable: markets.length === 0, at: Date.now() };
-  await sbCachePut(env, cacheKey, JSON.stringify(body), false);
   return bbSportyJson(body, 200, sbCacheHeaders(out.cached ? "stale" : "miss", out.cached ? out.ageMs : 0, { "X-Sporty-Upstream": "cloudbet", "X-Sporty-Store": out.cached ? "stale-hit" : "miss" }));
 }
 __name(cbEventRoute, "cbEventRoute");
