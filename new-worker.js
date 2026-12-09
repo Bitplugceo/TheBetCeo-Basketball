@@ -2570,7 +2570,9 @@ function cbMapMarkets(ev) {
         const teamKey = String(team).toLowerCase();
         const isHome = teamKey ? (teamKey === String(homeKey).toLowerCase() || teamKey === homeNameKey) : true;
         let lineKey;
-        if (cfg.group === "hcp") {
+        if (cfg.group === "ml") {
+          lineKey = "ml";
+        } else if (cfg.group === "hcp") {
           if (p.handicap == null) return;
           lineKey = "hcp=" + p.handicap;
         } else {
@@ -2587,7 +2589,9 @@ function cbMapMarkets(ev) {
         if (L.outcomes.length < 2) return;
         let sbId = cfg.sbId;
         const specParts = [];
-        if (cfg.group === "quarter_total") {
+        if (cfg.group === "ml") {
+          specParts.push("");
+        } else if (cfg.group === "quarter_total") {
           if (L.params.total == null) return;
           specParts.push("quarternr=" + quarterNr);
           specParts.push("total=" + L.params.total);
