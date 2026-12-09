@@ -17,11 +17,14 @@ jobs:
         with:
           node-version: 22
 
-      - name: Clear crons on spare probes (free plan = 5 crons/account)
+      - name: Delete stale spare probe workers (free plan = 5 crons/account)
         run: |
-          npx --yes wrangler@latest deploy --config sporty-probe/wrangler-20s.toml
-          npx --yes wrangler@latest deploy --config sporty-probe/wrangler-2min.toml
-          npx --yes wrangler@latest deploy --config sporty-probe/wrangler-5min.toml
+          for NAME in thebetceo-sporty-probe-20s thebetceo-sporty-probe-2min thebetceo-sporty-probe-5min thebetceo-sporty-probe-10s; do
+            curl -sS -X DELETE \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$NAME" | head -c 300
+            echo ""
+          done
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: c5da7775c48475130285f1ebafd15c20
