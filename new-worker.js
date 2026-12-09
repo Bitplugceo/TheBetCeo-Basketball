@@ -2558,8 +2558,8 @@ function cbMapMarkets(ev) {
         if (!qm) return;
         quarterNr = Number(qm[1]);
       }
-      const sub = submarkets[sub] || {};
-      const selections = Array.isArray(sub.selections) ? sub.selections : [];
+      const subData = submarkets[sub] || {};
+      const selections = Array.isArray(subData.selections) ? subData.selections : [];
       const lines = {};
       selections.forEach(function (s) {
         if (!s || (s.status && s.status !== "SELECTION_ENABLED")) return;
