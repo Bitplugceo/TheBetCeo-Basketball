@@ -386,6 +386,9 @@ jobs:
             done
           done
           node /tmp/sbx.js /tmp/ev_*.json
+
+      - name: Summary
+        if: always()
         run: |
           {
             echo "## Cloudbet coverage test"
