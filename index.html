@@ -56222,7 +56222,7 @@ count: Number.isFinite(_count) ? _count : _markets ? _markets.length : 0
    Measures requests sent by this page to the Worker. It does NOT claim to measure
    the Worker-to-SportyBet upstream interval; that requires matching Worker logs. */
 var BB_SP_EVENT_MIN_GAP_MS = 60000; // Event selection queue: one event request per 60s; superseded selections are cancelled. Lists are not affected.
-var BB_SB_QUIET_UNTIL_MS = 1796932800000; // SportyBet quiet mode: through Dec 10 2026 20:00 UTC (21:00 WAT). All /sporty/list + /sporty/event fetches fail fast locally; zero requests reach SportyBet. Manual line entry still works.
+var BB_SB_QUIET_UNTIL_MS = 0; // SportyBet quiet mode DISABLED (was: through Dec 10 2026 20:00 UTC). Set an epoch-ms value here (or localStorage BB_SB_QUIET_UNTIL) to re-arm; localStorage BB_SB_QUIET_LIFT="1" bypasses.
 function bbSportySelectionSnapshot() {
 try {
 var fs = document.getElementById("fixtureSelect"), ls = document.getElementById("leagueSelect");
