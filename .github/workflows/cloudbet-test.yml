@@ -89,7 +89,7 @@ jobs:
         run: |
           echo "::add-mask::$CB_KEY"
           code=$(curl -sS --max-time 30 -o /tmp/nba.json -w '%{http_code}' \
-            "https://sports-api.cloudbet.com/pub/v2/odds/competitions/basketball-usa-nba?markets=basketball.moneyline&markets=basketball.handicap&markets=basketball.totals" \
+            "https://sports-api.cloudbet.com/pub/v2/odds/competitions/basketball-usa-nba" \
             -H "X-API-Key: $CB_KEY" -H "accept: application/json")
           echo "HTTP $code"
           python3 - <<'PY'
@@ -102,12 +102,10 @@ jobs:
           if evs is None:
               print("UNEXPECTED RESPONSE:", json.dumps(d)[:800]); raise SystemExit(0)
           print(f"NBA events returned: {len(evs)}")
-          games = [e for e in evs if "basketball.moneyline" in e.get("markets", {}) and e.get("startTime")]
-          print(f"Actual games (with moneyline + start time): {len(games)}")
-          for e in games[:5]:
-              mk = e.get("markets", {})
-              counts = {k: sum(len(s.get("selections", [])) for s in v.get("submarkets", {}).values()) for k, v in mk.items()}
-              print(f"- {e.get('name','?')} | start={e.get('startTime','?')} | markets={counts}")
+          for e in evs[:12]:
+              print(f"- {e.get('name','?')} | start={e.get('startTime','?')} | status={e.get('status','?')} | marketKeys={list(e.get('markets',{}).keys())[:5]}")
+          games = [e for e in evs if e.get("markets", {}) and e.get("startTime")]
+          print(f"Events with markets + start time: {len(games)}")
           if games:
               with open("/tmp/event_id.txt", "w") as f:
                   f.write(str(games[0].get("id", "")))
@@ -118,6 +116,34 @@ jobs:
           if [ -n "$EID" ]; then
             echo "First NBA event id: $EID"
           fi
+
+      - name: NCAAM competition check
+        env:
+          CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
+        run: |
+          echo "::add-mask::$CB_KEY"
+          code=$(curl -sS --max-time 30 -o /tmp/ncaam.json -w '%{http_code}' \
+            "https://sports-api.cloudbet.com/pub/v2/odds/competitions/basketball-usa-ncaa" \
+            -H "X-API-Key: $CB_KEY" -H "accept: application/json")
+          echo "HTTP $code"
+          python3 - <<'PY'
+          import json
+          try:
+              d = json.load(open("/tmp/ncaam.json"))
+          except Exception as e:
+              print("PARSE ERROR:", e); raise SystemExit(0)
+          evs = d.get("events")
+          if evs is None:
+              print("UNEXPECTED RESPONSE:", json.dumps(d)[:800]); raise SystemExit(0)
+          print(f"NCAAM events returned: {len(evs)}")
+          for e in evs[:10]:
+              print(f"- {e.get('name','?')} | start={e.get('startTime','?')} | status={e.get('status','?')} | marketKeys={list(e.get('markets',{}).keys())[:5]}")
+          games = [e for e in evs if e.get("markets", {}) and e.get("startTime")]
+          print(f"Events with markets + start time: {len(games)}")
+          if games and not open('/tmp/event_id.txt').read().strip():
+              with open("/tmp/event_id.txt", "w") as f:
+                  f.write(str(games[0].get("id", "")))
+          PY
 
       - name: Full menu of one live event (all markets)
         env:
