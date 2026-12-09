@@ -3,7 +3,7 @@ const LIST_PATH = "pcUpcomingEvents?sportId=sr%3Asport%3A2&marketId=219&pageSize
 const BACKOFF_MINUTES = [15, 30, 60, 120, 240];
 const HISTORY_CAP = 300;
 
-const state = {
+const DEFAULT_STATE = {
   startedAt: 0,
   ticks: 0,
   fetches: 0,
@@ -23,131 +23,166 @@ const state = {
   history: []
 };
 
-function pushHistory(entry) {
-  entry.at = Date.now();
-  state.history.push(entry);
-  if (state.history.length > HISTORY_CAP) state.history.splice(0, state.history.length - HISTORY_CAP);
-  state.lastEvent = entry.event;
-}
-
-async function probeTick(env) {
-  const now = Date.now();
-  state.ticks++;
-  if (!state.startedAt) state.startedAt = now;
-
-  if (now < state.backoffUntil) {
-    pushHistory({ event: "backoff_skip", remainingMin: Math.ceil((state.backoffUntil - now) / 60000) });
-    return;
-  }
-
-  const everyTicks = Math.max(1, Number(env && env.PROBE_EVERY_TICKS) || 1);
-  if (everyTicks > 1 && state.ticks % everyTicks !== 0) {
-    pushHistory({ event: "gap_skip" });
-    return;
-  }
-
-  state.fetches++;
-  if (!state.firstFetchAt) state.firstFetchAt = now;
-
-  const entry = { event: "fetch" };
-  const t0 = Date.now();
-  try {
-    const res = await fetch(SB_BASE + LIST_PATH, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1",
-        "Accept": "application/json, text/plain, */*"
-      },
-      cf: { cacheTtl: 0, cacheEverything: false }
+export class ProbeState {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.ready = state.storage.get("s").then((s) => {
+      this.s = Object.assign({}, DEFAULT_STATE, s || {});
+      if (!Array.isArray(this.s.history)) this.s.history = [];
     });
-    const text = await res.text();
-    entry.httpStatus = res.status;
-    entry.durationMs = Date.now() - t0;
-    entry.dataLen = text.length;
-
-    let biz = null;
-    try {
-      const j = JSON.parse(text);
-      biz = j && j.bizCode != null ? Number(j.bizCode) : null;
-      entry.bizCode = biz;
-    } catch (_e) {
-      entry.parseError = true;
-    }
-
-    if (res.status === 429 || biz === 19411 || /rate limit exceeded/i.test(text.slice(0, 300))) {
-      entry.event = "19411";
-      state.rl19411++;
-      if (!state.firstRlAt) state.firstRlAt = now;
-      state.lastRlAt = now;
-      state.okStreak = 0;
-      const level = Math.min(state.backoffLevel, BACKOFF_MINUTES.length - 1);
-      const minutes = BACKOFF_MINUTES[level];
-      state.backoffUntil = now + minutes * 60000;
-      state.backoffLevel++;
-      entry.backoffMin = minutes;
-    } else if (res.status >= 200 && res.status < 300 && biz === 10000) {
-      entry.event = "ok";
-      state.ok++;
-      if (!state.firstOkAt) state.firstOkAt = now;
-      state.okStreak++;
-      if (state.okStreak > state.bestOkStreak) state.bestOkStreak = state.okStreak;
-      state.backoffLevel = 0;
-      state.backoffUntil = 0;
-    } else {
-      entry.event = "http_error";
-      state.httpErr++;
-      state.okStreak = 0;
-    }
-  } catch (e) {
-    entry.event = "fetch_error";
-    entry.error = String((e && e.message) || e).slice(0, 200);
-    entry.durationMs = Date.now() - t0;
-    state.fetchErr++;
-    state.okStreak = 0;
   }
-  pushHistory(entry);
-}
 
-function statusPayload() {
-  const now = Date.now();
-  return {
-    ok: true,
-    worker: "thebetceo-sporty-probe",
-    now,
-    startedAt: state.startedAt || null,
-    uptimeMin: state.startedAt ? Math.round((now - state.startedAt) / 60000) : 0,
-    ticks: state.ticks,
-    fetches: state.fetches,
-    ok: state.ok,
-    rl19411: state.rl19411,
-    httpErr: state.httpErr,
-    fetchErr: state.fetchErr,
-    okStreak: state.okStreak,
-    bestOkStreak: state.bestOkStreak,
-    firstFetchAt: state.firstFetchAt || null,
-    firstOkAt: state.firstOkAt || null,
-    firstRlAt: state.firstRlAt || null,
-    lastRlAt: state.lastRlAt || null,
-    minutesToFirst19411: state.firstFetchAt && state.firstRlAt ? Math.round((state.firstRlAt - state.firstFetchAt) / 60000) : null,
-    fetchesToFirst19411: state.firstRlAt ? state.fetches : null,
-    backoff: {
-      active: now < state.backoffUntil,
-      until: state.backoffUntil || null,
-      remainingMin: state.backoffUntil ? Math.max(0, Math.ceil((state.backoffUntil - now) / 60000)) : 0,
-      level: state.backoffLevel
-    },
-    lastEvent: state.lastEvent,
-    history: state.history.slice(-60)
-  };
+  async persist() {
+    await this.state.storage.put("s", this.s);
+  }
+
+  async handle(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/tick") {
+      await this.ready;
+      const entry = await this.probe();
+      this.s.ticks++;
+      this.pushHistory(entry);
+      await this.persist();
+      return Response.json({ ok: true, entry });
+    }
+    if (url.pathname === "/status") {
+      await this.ready;
+      return Response.json(this.statusPayload());
+    }
+    return new Response("not found\n", { status: 404 });
+  }
+
+  pushHistory(entry) {
+    entry.at = Date.now();
+    this.s.history.push(entry);
+    if (this.s.history.length > HISTORY_CAP) this.s.history.splice(0, this.s.history.length - HISTORY_CAP);
+    this.s.lastEvent = entry.event;
+  }
+
+  async probe() {
+    const now = Date.now();
+    if (!this.s.startedAt) this.s.startedAt = now;
+
+    if (now < this.s.backoffUntil) {
+      return { event: "backoff_skip", remainingMin: Math.ceil((this.s.backoffUntil - now) / 60000) };
+    }
+
+    const everyTicks = Math.max(1, Number(this.env && this.env.PROBE_EVERY_TICKS) || 1);
+    if (everyTicks > 1 && this.s.ticks % everyTicks !== 0) {
+      return { event: "gap_skip" };
+    }
+
+    this.s.fetches++;
+    if (!this.s.firstFetchAt) this.s.firstFetchAt = now;
+
+    const entry = { event: "fetch" };
+    const t0 = Date.now();
+    try {
+      const res = await fetch(SB_BASE + LIST_PATH, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1",
+          "Accept": "application/json, text/plain, */*"
+        },
+        cf: { cacheTtl: 0, cacheEverything: false }
+      });
+      const text = await res.text();
+      entry.httpStatus = res.status;
+      entry.durationMs = Date.now() - t0;
+      entry.dataLen = text.length;
+
+      let biz = null;
+      try {
+        const j = JSON.parse(text);
+        biz = j && j.bizCode != null ? Number(j.bizCode) : null;
+        entry.bizCode = biz;
+      } catch (_e) {
+        entry.parseError = true;
+      }
+
+      if (res.status === 429 || biz === 19411 || /rate limit exceeded/i.test(text.slice(0, 300))) {
+        entry.event = "19411";
+        this.s.rl19411++;
+        if (!this.s.firstRlAt) this.s.firstRlAt = now;
+        this.s.lastRlAt = now;
+        this.s.okStreak = 0;
+        const level = Math.min(this.s.backoffLevel, BACKOFF_MINUTES.length - 1);
+        const minutes = BACKOFF_MINUTES[level];
+        this.s.backoffUntil = now + minutes * 60000;
+        this.s.backoffLevel++;
+        entry.backoffMin = minutes;
+      } else if (res.status >= 200 && res.status < 300 && biz === 10000) {
+        entry.event = "ok";
+        this.s.ok++;
+        if (!this.s.firstOkAt) this.s.firstOkAt = now;
+        this.s.okStreak++;
+        if (this.s.okStreak > this.s.bestOkStreak) this.s.bestOkStreak = this.s.okStreak;
+        this.s.backoffLevel = 0;
+        this.s.backoffUntil = 0;
+      } else {
+        entry.event = "http_error";
+        this.s.httpErr++;
+        this.s.okStreak = 0;
+      }
+    } catch (e) {
+      entry.event = "fetch_error";
+      entry.error = String((e && e.message) || e).slice(0, 200);
+      entry.durationMs = Date.now() - t0;
+      this.s.fetchErr++;
+      this.s.okStreak = 0;
+    }
+    return entry;
+  }
+
+  statusPayload() {
+    const s = this.s;
+    const now = Date.now();
+    return {
+      ok: true,
+      worker: "thebetceo-sporty-probe",
+      now,
+      startedAt: s.startedAt || null,
+      uptimeMin: s.startedAt ? Math.round((now - s.startedAt) / 60000) : 0,
+      ticks: s.ticks,
+      fetches: s.fetches,
+      ok: s.ok,
+      rl19411: s.rl19411,
+      httpErr: s.httpErr,
+      fetchErr: s.fetchErr,
+      okStreak: s.okStreak,
+      bestOkStreak: s.bestOkStreak,
+      firstFetchAt: s.firstFetchAt || null,
+      firstOkAt: s.firstOkAt || null,
+      firstRlAt: s.firstRlAt || null,
+      lastRlAt: s.lastRlAt || null,
+      minutesToFirst19411: s.firstFetchAt && s.firstRlAt ? Math.round((s.firstRlAt - s.firstFetchAt) / 60000) : null,
+      fetchesToFirst19411: s.firstRlAt ? s.fetches : null,
+      backoff: {
+        active: now < s.backoffUntil,
+        until: s.backoffUntil || null,
+        remainingMin: s.backoffUntil ? Math.max(0, Math.ceil((s.backoffUntil - now) / 60000)) : 0,
+        level: s.backoffLevel
+      },
+      lastEvent: s.lastEvent,
+      history: s.history.slice(-60)
+    };
+  }
 }
 
 export default {
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(probeTick(env));
+    const id = env.PROBE.idFromName("singleton");
+    const stub = env.PROBE.get(id);
+    ctx.waitUntil(stub.fetch("https://probe.internal/tick").then(() => undefined));
   },
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/probe/status") {
-      return new Response(JSON.stringify(statusPayload()), {
+      const id = env.PROBE.idFromName("singleton");
+      const res = await env.PROBE.get(id).fetch("https://probe.internal/status");
+      const body = await res.text();
+      return new Response(body, {
         headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }
       });
     }
