@@ -343,7 +343,8 @@ jobs:
             let d;
             try { d = JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { console.log(f + ": unreadable"); continue; }
             if (!d || !Array.isArray(d.markets)) { console.log(f + ": no markets array (" + JSON.stringify(d).slice(0, 120) + ")"); continue; }
-            console.log("=== " + f + " | " + (d.homeTeamName || "?") + " v " + (d.awayTeamName || "?") + " | market rows: " + d.markets.length);
+            const dd = d.data || d;
+            console.log("=== " + f + " | " + (dd.homeTeamName || "?") + " v " + (dd.awayTeamName || "?") + " | market rows: " + d.markets.length);
             let parsed;
             try { parsed = bbSportyParseEvent(d); } catch (e) { console.log("  parse error: " + e.message); }
             const want = ["FT total", "1H total", "2H total", "Team A total", "Team B total", "1H Team A", "1H Team B", "Q1 total", "Q2 total", "Q3 total", "Q4 total", "Team A Q1", "Team B Q1", "Highest Qtr", "Lowest Qtr"];
@@ -353,7 +354,7 @@ jobs:
             }
             const wp = bbSportyWinnerPrices(d);
             console.log("  " + "Moneyline".padEnd(14) + (wp ? "home=" + wp.home + " away=" + wp.away : "-- MISSING"));
-            const hc = bbSportyResolveHandicapLine(d.markets, d.homeTeamName, d.awayTeamName, NaN);
+            const hc = bbSportyResolveHandicapLine(d.markets, dd.homeTeamName, dd.awayTeamName, NaN);
             console.log("  " + "Handicap".padEnd(14) + (hc ? "line=" + hc.line + "  home=" + hc.homePrice + " away=" + hc.awayPrice : "-- MISSING"));
           }
           `;
