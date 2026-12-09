@@ -97733,7 +97733,9 @@ return String(m.decision || "").toUpperCase() === "PLAY";
 });
 const rows = latestPerEventMarket(raw).map(({b: b, m: m}) => {
 const mk = String(m.marketKey).toLowerCase();
-const p0 = fin(m.projection) ? Number(m.projection) : Number(m.baseProjection) + (Number(m.appliedCorrection) || 0);
+const _omBl = m.features && m.features.omega && m.features.omega.blend;
+const _omDelta = _omBl && Number.isFinite(Number(_omBl.delta)) ? Number(_omBl.delta) : 0;
+const p0 = (fin(m.projection) ? Number(m.projection) : Number(m.baseProjection) + (Number(m.appliedCorrection) || 0)) - _omDelta;
 const thr = fin(m.thresholdUsed) ? Number(m.thresholdUsed) : Number(m.baseThreshold);
 const gRaw = String(m.gateClass || "");
 const played = (gRaw === "PLAY" || gRaw === "") && String(m.decision || "PLAY").toUpperCase() !== "NO PLAY";
@@ -98515,7 +98517,9 @@ if (r.baseRes === "WIN") baseWins++;
 let proj = r.p0;
 if (M && M.ev[i] === M.ev[i]) {
 const w = th.wm * M.ev[i] / (M.ev[i] + th.evK);
-proj = r.p0 + w * (M.mean[i] - r.p0);
+let d = w * (M.mean[i] - r.p0);
+if (Number.isFinite(M.sd[i])) d = Math.max(-1.2 * M.sd[i], Math.min(1.2 * M.sd[i], d));
+proj = r.p0 + d;
 }
 const edge = proj - r.line, side = edge >= 0 ? "OVER" : "UNDER";
 let play = Math.abs(edge) >= r.thr;
@@ -98583,7 +98587,7 @@ stB: W.streak(r.teamB)
 const cfgs = [];
 KS.forEach(k => HALVES.forEach(h => cfgs.push([ k, h ])));
 const F = loadFacts();
-const sig = cyrb53(N + "|" + (rows[N - 1] ? rows[N - 1].t : 0) + "|" + F.key + "|v1");
+const sig = cyrb53(N + "|" + (rows[N - 1] ? rows[N - 1].t : 0) + "|" + F.key + "|" + (S.eras && S.eras.length ? S.eras[S.eras.length - 1].sig : "") + "|v2");
 let mem = null, ci0 = 0, i0 = 0;
 const ck = await kvGet("memtab");
 if (ck && ck.sig === sig && ck.mem && ck.mem.length === cfgs.length) {
@@ -98836,7 +98840,7 @@ add("winner", "FT", "FTH2H");
 add("handicap", "FT", "FTH2H");
 return out;
 }();
-const parseSeries = str => String(str || "").split(/[\s,;]+/).map(Number).filter(v => Number.isFinite(v) && v >= 0).slice(0, 5);
+const parseSeries = str => String(str || "").split(/[\s,;]+/).map(Number).filter(v => Number.isFinite(v) && v >= 0).slice(0, 10);
 function captureSeries() {
 const o = {};
 Object.keys(SID).forEach(mk => {
@@ -98890,12 +98894,29 @@ return null;
 }
 }
 function coreProj(s, wOff, hCap, rho, windowMode, marketKey) {
+const r = Number.isFinite(Number(rho)) && Number(rho) > 0 ? Number(rho) : 1;
 const wavg = (a, n) => {
 const v = (Array.isArray(a) ? a.slice(0, n) : []).filter(Number.isFinite);
-return v.length ? v.reduce((x, y) => x + y, 0) / v.length : NaN;
+if (!v.length) return NaN;
+if (r === 1) return v.reduce((x, y) => x + y, 0) / v.length;
+let ws = 0, vs = 0;
+v.forEach((x, i) => {
+const w = Math.pow(r, i);
+ws += w;
+vs += w * x;
+});
+return vs / ws;
 };
-const avgWindow = a => wavg(Array.isArray(a) ? a.slice(0, 5) : [], 5);
-const aS = avgWindow(s.aS), aA = avgWindow(s.aA), bS = avgWindow(s.bS), bA = avgWindow(s.bA);
+const mode = String(windowMode || "last5");
+const avg = a => {
+if (mode === "last10") return wavg(a, 10);
+if (mode === "blend10") {
+const v5 = wavg(a, 5), v10 = wavg(a, 10);
+return Number.isFinite(v5) && Number.isFinite(v10) ? (v5 + v10) / 2 : Number.isFinite(v10) ? v10 : v5;
+}
+return wavg(a, 5);
+};
+const aS = avg(s.aS), aA = avg(s.aA), bS = avg(s.bS), bA = avg(s.bA);
 if (![ aS, aA, bS, bA ].every(Number.isFinite)) return NaN;
 let A = wOff * aS + (1 - wOff) * bA, B = wOff * bS + (1 - wOff) * aA;
 const hn = Math.min((s.aH || []).length, (s.bH || []).length);
@@ -98924,22 +98945,29 @@ leagueProgress: {}
 const lgOf = b => norm(b && b.league) || "unknown";
 const raw = allRowsRaw().filter(({b: b, m: m}) => Object.prototype.hasOwnProperty.call(SID, String(m.marketKey || "").toLowerCase()) && fin(m.actualValue) && fin(b.eventDateMs) && fin(b.capturedAtMs) && b.capturedAtMs < b.eventDateMs && b.eventDateVerified && b.eventIdVerified && b.eventIdentityVerified === true && !b.homeAwayReversedWarning && m.settledAt && Number.isFinite(Date.parse(m.settledAt)) && /^(WIN|LOSS|PUSH)$/i.test(String(m.result || "")));
 const latest = latestPerEventMarket(raw);
-const MIN_GAMES = 120;
-const fitScope = (rows, scopeKey) => {
-const N = rows.length, res = {
+const FT_FAMILY = {
+ft: 1,
+team_a: 1,
+team_b: 1,
+winner: 1,
+handicap: 1
+};
+const minGamesFor = mkt => FT_FAMILY[String(mkt || "").toLowerCase()] ? 60 : 120;
+const fitScope = (rows, scopeKey, mkt) => {
+const N = rows.length, minGames = minGamesFor(mkt), res = {
 n: N,
 status: "GATHERING",
-note: "Need " + MIN_GAMES + "+ settled games with recorded score series; have " + N + "."
+note: "Need " + minGames + "+ settled games with recorded score series; have " + N + "."
 };
 if (N >= 40) {
 const cut = Math.floor(N * .6), grid = [];
 const h2hRows = rows.filter(r => Math.min(r.s.aH.length, r.s.bH.length) >= 3).length, hcGrid = h2hRows >= 60 ? [ .35, .27, .42, .2, .5, .6, .1 ] : [ .35 ];
-[ .5, .4, .6, .3, .7 ].forEach(wo => hcGrid.forEach(hc => [ "last5" ].forEach(window => grid.push({
+[ "last5", "last10", "blend10" ].forEach(window => [ 1, 0.85, 0.7 ].forEach(rho => [ .5, .4, .6, .3, .7 ].forEach(wo => hcGrid.forEach(hc => grid.push({
 wo: wo,
 hc: hc,
-rho: 1,
+rho: rho,
 window: window
-}))));
+})))));
 res.h2hRows = h2hRows;
 res.combos = grid.length + 1;
 const _holdRows = rows.slice(cut);
@@ -98956,11 +98984,13 @@ e.push(Number.isFinite(v) ? Math.abs(r.actual - v) : NaN);
 return e.filter(Number.isFinite);
 };
 const applied = S.core.applied[scopeKey] || {};
+const appWin = [ "last5", "last10", "blend10" ].indexOf(String(applied.window)) >= 0 ? String(applied.window) : "last5";
+const appRho = Number.isFinite(Number(applied.recency)) && Number(applied.recency) > 0 ? Number(applied.recency) : 1;
 const def = {
 wo: Number.isFinite(Number(applied.offense)) ? Number(applied.offense) : .5,
 hc: Number.isFinite(Number(applied.h2h)) ? Number(applied.h2h) : .35,
-rho: 1,
-window: String(applied.window) === "last5" ? "last5" : "last5"
+rho: appRho,
+window: appWin
 };
 const trainDef = mean(err(def, _trainRows));
 let best = {
@@ -98987,11 +99017,11 @@ mean: +ci.mean.toFixed(3),
 low: +ci.low.toFixed(3),
 high: +ci.high.toFixed(3)
 };
-const isDefault = best.th.wo === .5 && best.th.hc === .35 && best.th.rho === 1 && best.th.window === "last5";
+const isDefault = best.th.wo === def.wo && best.th.hc === def.hc && best.th.rho === def.rho && best.th.window === def.window;
 if (isDefault) {
 res.status = "KEEP";
-res.note = "Current equal-weight Last-5 baseline was already best of the tested offense/defense and H2H settings; no other game window or recency weights are used.";
-} else if (N >= MIN_GAMES && ci.low > 0 && ci.mean >= .15 && res.replica.fidelity <= 1.15) {
+res.note = "Current baseline was already best of the tested offense/defense, H2H, game-window (last-5/last-10/blended) and recency settings.";
+} else if (N >= minGames && ci.low > 0 && ci.mean >= .15 && res.replica.fidelity <= 1.15) {
 res.status = "PROVEN";
 res.note = "Beats the current blend on unseen later games by " + ci.mean.toFixed(2) + " pts MAE (95% range " + ci.low.toFixed(2) + " to " + ci.high.toFixed(2) + ").";
 } else if (ci.mean > 0) {
@@ -99021,7 +99051,7 @@ lg: lgOf(r.b),
 batch: r.b
 };
 }).filter(Boolean).sort((a, b) => a.t - b.t);
-out[mkt] = fitScope(rows, mkt);
+out[mkt] = fitScope(rows, mkt, mkt);
 const byComp = {};
 rows.forEach(r => {
 const comp = compOf(r.batch);
@@ -99032,8 +99062,8 @@ out.leagueProgress[mkt] = Object.keys(byComp).map(key => ({
 scope: key,
 n: byComp[key].length
 })).sort((a, b) => b.n - a.n);
-Object.keys(byComp).filter(key => byComp[key].length >= MIN_GAMES).sort((a, b) => byComp[b].length - byComp[a].length).forEach(scope => {
-out.leagues[scope + "|" + mkt] = Object.assign(fitScope(byComp[scope], scope + "|" + mkt), {
+Object.keys(byComp).filter(key => byComp[key].length >= minGamesFor(mkt)).sort((a, b) => byComp[b].length - byComp[a].length).forEach(scope => {
+out.leagues[scope + "|" + mkt] = Object.assign(fitScope(byComp[scope], scope + "|" + mkt, mkt), {
 scope: scope,
 mkt: mkt
 });
@@ -99043,7 +99073,7 @@ await sleep0();
 const tested = Object.keys(out.leagues).map(k => ({
 key: k,
 row: out.leagues[k]
-})).filter(x => x.row && Number(x.row.n) >= MIN_GAMES && x.row.gain && Number.isFinite(Number(x.row.gain.mean)));
+})).filter(x => x.row && Number(x.row.n) >= minGamesFor(x.row.mkt) && x.row.gain && Number.isFinite(Number(x.row.gain.mean)));
 tested.forEach(x => {
 const g = x.row.gain, se = Math.max(1e-9, (Number(g.high) - Number(g.low)) / 3.92), z = Number(g.mean) / se;
 x.p = g.low > 0 ? Math.max(1e-12, Math.min(1, Math.exp(-.717 * z - .416 * z * z))) : 1;
@@ -99073,7 +99103,13 @@ h2h: .35,
 recency: 1,
 window: "last5"
 };
-if (Math.abs(prev.offense - wo) < 1e-9 && Math.abs(prev.h2h - hc) < 1e-9 && Math.abs(Number(prev.recency || 1) - Number(r.best.rho || 1)) < 1e-9 && String(prev.window || "last5") === String(r.best.window || "last5")) continue;
+const sameWoHc = Math.abs(prev.offense - wo) < 1e-9 && Math.abs(prev.h2h - hc) < 1e-9;
+const sameRhoWin = Math.abs(Number(prev.recency || 1) - Number(r.best.rho || 1)) < 1e-9 && String(prev.window || "last5") === String(r.best.window || "last5");
+if (sameWoHc && sameRhoWin) continue;
+if (sameWoHc && !sameRhoWin) {
+log("CORE DISCOVERY (not applied): " + key.toUpperCase() + " \u2014 better game-window/recency found (window=" + String(r.best.window || "last5") + ", recency=" + Number(r.best.rho || 1) + ") but live engine call sites do not consume window/recency yet; recorded in the core lab only.");
+continue;
+}
 const base = latest.filter(x => x.m.marketKey === mkt && x.m.result && lgOf(x.b) === scopeLeague && compOf(x.b) === scopeComp).map(x => ({
 t: x.b.eventDateMs,
 e: Math.abs(Number(x.m.actualValue) - (fin(x.m.projection) ? Number(x.m.projection) : Number(x.m.baseProjection)))
