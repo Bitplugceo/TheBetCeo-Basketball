@@ -1,0 +1,9 @@
+name = "thebetceo-sporty-probe-5min"
+main = "probe-worker.js"
+compatibility_date = "2026-12-05"
+workers_dev = true
+
+[vars]
+PROBE_EVERY_TICKS = "5"
+PROBE_PER_TICK = "1"
+PROBE_LABEL = "probe-5min"
