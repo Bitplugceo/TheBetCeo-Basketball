@@ -7,3 +7,6 @@ workers_dev = true
 PROBE_EVERY_TICKS = "1"
 PROBE_PER_TICK = "3"
 PROBE_LABEL = "probe-20s"
+
+[triggers]
+crons = []
