@@ -1377,7 +1377,7 @@ h += row("Browser protection", st.persisted === true ? "Granted" : st.persisted 
 h += row("Last backup", esc(fmt(last)));
 if (st.restored.length) h += row("Recovered at start", st.restored.length + " items");
 if (st.error) h += '<div class="muted">' + esc(st.error) + "</div>";
-h += '<div style="margin-top:8px"><button type="button" onclick="window.bbDurable.backupNow()">Back up now</button> <button type="button" onclick="bbALVaultRestore && bbALVaultRestore(true)">Sync learner now</button> <button type="button" onclick="document.getElementById(\'bbDurFile\').click()">Restore backup</button><input id="bbDurFile" type="file" multiple accept=".json,application/json" style="display:none" onchange="window.bbDurable.restoreFromInput(this)"></div>';
+h += '<div style="margin-top:8px"><button type="button" onclick="window.bbDurable.backupNow()">Back up now</button> <button type="button" onclick="window.bbALVaultRestore && window.bbALVaultRestore(true)">Sync learner now</button> <button type="button" onclick="document.getElementById(\'bbDurFile\').click()">Restore backup</button><input id="bbDurFile" type="file" multiple accept=".json,application/json" style="display:none" onchange="window.bbDurable.restoreFromInput(this)"></div>';
 h += '<div class="muted" style="margin-top:6px">Saves to Files/iCloud via the share sheet. Restoring also accepts the old learner backup file.</div>';
 return h;
 }
@@ -96654,6 +96654,7 @@ window.bbALSettleFromQxStore = bbALSettleFromQxStore;
 window.bbALExplicitVoid = bbALExplicitVoid;
 window.bbALCapturePredictionBatch = bbALCapturePredictionBatch;
 window.bbALSettleNow = bbALSettleNow;
+window.bbALVaultRestore = bbALVaultRestore;
 window.__bbALBridge = {
 purgeUnsettled: bbALPurgeUnsettled,
 deleteBatches: bbALDeleteBatches,
