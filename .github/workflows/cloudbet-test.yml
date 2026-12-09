@@ -208,6 +208,29 @@ jobs:
           print("non-market body:", json.dumps(slim)[:1000])
           PY
           python3 /tmp/inspect.py /tmp/ev_raw.json
+          cat > /tmp/mkdump.py <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          mk = d.get("markets", {})
+          print(f"{sys.argv[2]}: {len(mk)} market keys")
+          for k in sorted(mk):
+              subs = mk[k].get("submarkets", {})
+              for sk, sv in subs.items():
+                  sels = sv.get("selections", [])[:2]
+                  params = [s.get("params", "") for s in sels]
+                  print(f"  {k} [{sk}] n={len(sv.get('selections', []))} params={params}")
+          PY
+          ACB=37639366
+          code=$(curl -sS --max-time 30 -o /tmp/ev_acb_default.json -w '%{http_code}' \
+            "https://sports-api.cloudbet.com/pub/v2/odds/events/$ACB" \
+            -H "X-API-Key: $CB_KEY" -H "accept: application/json")
+          echo "ACB default -> HTTP $code"
+          python3 /tmp/mkdump.py /tmp/ev_acb_default.json DEFAULT
+          code=$(curl -sS --max-time 30 -o /tmp/ev_acb_explicit.json -w '%{http_code}' \
+            "https://sports-api.cloudbet.com/pub/v2/odds/events/$ACB?markets=basketball.moneyline&markets=basketball.handicap&markets=basketball.totals&markets=basketball.team_totals&markets=basketball.total_period_first_half&markets=basketball.total_period_second_half&markets=basketball.quarter_totals" \
+            -H "X-API-Key: $CB_KEY" -H "accept: application/json")
+          echo "ACB explicit 7 markets -> HTTP $code"
+          python3 /tmp/mkdump.py /tmp/ev_acb_explicit.json EXPLICIT
           for URL in \
             "https://sports-api.cloudbet.com/pub/v2/odds/events?sport=basketball" \
             "https://sports-api.cloudbet.com/pub/v2/odds/events?sport=basketball&date=$TODAY" \
