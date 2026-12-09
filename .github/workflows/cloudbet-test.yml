@@ -373,6 +373,7 @@ jobs:
           print(' '.join((e.get('eventId') or e.get('id') or '') for e in evs[:2] if e.get('eventId') or e.get('id')))" 2>/dev/null); do
               i=$((i+1))
               ENC=$(python3 -c "import urllib.parse;print(urllib.parse.quote('$EID', safe=''))")
+              sleep 1
               code=$(curl -sS --max-time 30 -o /tmp/ev_$i.json -w '%{http_code}' "$WORKER/sporty/event?id=$ENC&fresh=1")
               echo "event $i ($COMP / $EID) -> HTTP $code"
               sleep 1
