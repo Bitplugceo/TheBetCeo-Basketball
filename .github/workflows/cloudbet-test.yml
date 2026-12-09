@@ -51,7 +51,7 @@ jobs:
           CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
         run: |
           echo "::add-mask::$CB_KEY"
-          code=$(curl -sS -o /tmp/comp.json -w '%{http_code}' \
+          code=$(curl -sS --max-time 30 -o /tmp/comp.json -w '%{http_code}' \
             "https://sports-api.cloudbet.com/pub/v2/odds/sports/basketball" \
             -H "X-API-Key: $CB_KEY" -H "accept: application/json")
           echo "HTTP $code"
@@ -88,7 +88,7 @@ jobs:
           CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
         run: |
           echo "::add-mask::$CB_KEY"
-          code=$(curl -sS -o /tmp/nba.json -w '%{http_code}' \
+          code=$(curl -sS --max-time 30 -o /tmp/nba.json -w '%{http_code}' \
             "https://sports-api.cloudbet.com/pub/v2/odds/competitions/basketball-usa-nba?markets=basketball.moneyline&markets=basketball.handicap&markets=basketball.totals" \
             -H "X-API-Key: $CB_KEY" -H "accept: application/json")
           echo "HTTP $code"
@@ -124,7 +124,7 @@ jobs:
           echo "::add-mask::$CB_KEY"
           EID=$(cat /tmp/event_id.txt 2>/dev/null || true)
           if [ -z "$EID" ]; then echo "no event id from previous step, skipping"; exit 0; fi
-          code=$(curl -sS -o /tmp/event.json -w '%{http_code}' \
+          code=$(curl -sS --max-time 30 -o /tmp/event.json -w '%{http_code}' \
             "https://sports-api.cloudbet.com/pub/v2/odds/events/$EID" \
             -H "X-API-Key: $CB_KEY" -H "accept: application/json")
           echo "HTTP $code"
