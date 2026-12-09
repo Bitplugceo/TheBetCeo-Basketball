@@ -247,6 +247,54 @@ jobs:
             fi
           done
 
+      - name: Live worker verification (deployed engine)
+        run: |
+          WORKER=https://thebetceo-engine.ridwantunde636.workers.dev
+          echo "--- worker list (ACB)"
+          code=$(curl -sS --max-time 30 -o /tmp/wlist.json -w '%{http_code}' \
+            "$WORKER/sporty/list?comp=basketball-spain-liga-acb")
+          echo "HTTP $code"
+          python3 - <<'PY'
+          import json
+          d = json.load(open("/tmp/wlist.json"))
+          evs = d.get("events", []) or []
+          print(f"list ok={d.get('ok')} events={len(evs)}")
+          for e in evs[:5]:
+              print("  ", e.get("id"), e.get("homeTeamName"), "v", e.get("awayTeamName"), e.get("estimateStartTime"))
+          ids = [e.get("id") for e in evs if e.get("id")]
+          open("/tmp/worker_event_id.txt", "w").write(ids[0] if ids else "")
+          PY
+          EID=$(cat /tmp/worker_event_id.txt 2>/dev/null || true)
+          if [ -z "$EID" ]; then EID=sr:match:37639366; fi
+          echo "--- worker event $EID"
+          code=$(curl -sS --max-time 30 -o /tmp/wevent.json -w '%{http_code}' \
+            "$WORKER/sporty/event?id=$(python3 -c "import urllib.parse;print(urllib.parse.quote('$EID', safe=''))")&fresh=1")
+          echo "HTTP $code"
+          python3 - <<'PY'
+          import json, collections
+          d = json.load(open("/tmp/wevent.json"))
+          print("ok=", d.get("ok"), "bizCode=", d.get("bizCode"), "provider=", d.get("provider"))
+          mk = d.get("markets") or []
+          if not mk:
+              print("NO MARKETS — body head:", json.dumps(d)[:600]); raise SystemExit(0)
+          by_id = collections.OrderedDict()
+          for m in mk:
+              mid = str(m.get("id"))
+              spec = m.get("specifier", "")
+              by_id.setdefault(mid, []).append(spec)
+          print(f"mapped market rows: {len(mk)}  distinct ids: {len(by_id)}")
+          for mid, specs in by_id.items():
+              nums = []
+              for s in specs:
+                  for part in s.split("&"):
+                      if part.startswith("total=") or part.startswith("hcp="):
+                          nums.append(part.split("=", 1)[1])
+              nums_sorted = sorted(nums, key=lambda x: float(x)) if nums else specs
+              print(f"  id={mid:>4}  lines={len(specs):>2}  {','.join(nums_sorted) if nums else specs}")
+          ints = [x for specs in by_id.values() for s in specs for x in s.split("=")[-1:] if x and x.isdigit()]
+          print("integer (push) lines present:", "YES — BUG" if ints else "none ✓")
+          PY
+
       - name: Summary
         if: always()
         run: |
