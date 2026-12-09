@@ -1578,6 +1578,40 @@ if (z === 0) return .5;
 return z > 0 ? 1 - .5 * _bbErfc(z / Math.SQRT2) : .5 * _bbErfc(-z / Math.SQRT2);
 }
 if ("serviceWorker" in navigator) {
+var _bbNavBadgeShown = false, _bbNavBadgePending = null;
+function bbShowNavBadge(fresh) {
+try {
+if (_bbNavBadgeShown) return;
+_bbNavBadgeShown = true;
+if (!document.body) {
+_bbNavBadgePending = !!fresh;
+document.addEventListener("DOMContentLoaded", function() {
+if (_bbNavBadgePending !== null) bbShowNavBadge(_bbNavBadgePending);
+});
+return;
+}
+var el = document.createElement("div");
+el.textContent = fresh ? "NEW PAGE ✓" : "SAVED COPY · NO NETWORK";
+el.style.cssText = "position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:50%;transform:translateX(-50%);z-index:999998;background:" + (fresh ? "#d4af37" : "#555") + ";color:#111;padding:6px 14px;border-radius:999px;font-weight:900;font-size:12px;letter-spacing:.5px;box-shadow:0 2px 10px rgba(0,0,0,.4);opacity:0;transition:opacity .15s";
+document.body.appendChild(el);
+requestAnimationFrame(function() {
+el.style.opacity = "1";
+});
+setTimeout(function() {
+el.style.opacity = "0";
+setTimeout(function() {
+try {
+el.remove();
+} catch (_eR) {}
+}, 250);
+}, fresh ? 1600 : 2200);
+} catch (_eB) {}
+}
+try {
+navigator.serviceWorker.addEventListener("message", function(e) {
+if (e && e.data && e.data.type === "BB_NAV_SOURCE") bbShowNavBadge(!!e.data.fresh);
+});
+} catch (_eL) {}
 window.addEventListener("load", function() {
 var _bbHadSwController = !!navigator.serviceWorker.controller;
 navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -1602,7 +1636,7 @@ document.body.appendChild(btn);
 }
 } catch (_swBtnErr) {}
 });
-navigator.serviceWorker.register("sw.js?v=v41_error_report_dedupe_20261204").then(function(reg) {
+navigator.serviceWorker.register("sw.js?v=v42_freshnav_20261209").then(function(reg) {
 var _lastSwCheck = 0;
 window.__bbSwCheckUpdate = function() {
 try {
@@ -1628,6 +1662,11 @@ return Promise.resolve(false);
 }
 };
 window.__bbSwCheckUpdate();
+try {
+if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({
+type: "BB_NAV_QUERY"
+});
+} catch (_eQ) {}
 document.addEventListener("visibilitychange", function() {
 if (document.visibilityState === "visible") window.__bbSwCheckUpdate();
 });
