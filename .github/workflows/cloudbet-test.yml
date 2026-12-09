@@ -104,8 +104,8 @@ jobs:
           print(f"NBA events returned: {len(evs)}")
           for e in evs[:12]:
               print(f"- {e.get('name','?')} | start={e.get('startTime','?')} | status={e.get('status','?')} | marketKeys={list(e.get('markets',{}).keys())[:5]}")
-          games = [e for e in evs if e.get("markets", {}) and e.get("startTime")]
-          print(f"Events with markets + start time: {len(games)}")
+          games = [e for e in evs if " v " in e.get("name", "")]
+          print(f"Actual games (name contains v): {len(games)}")
           if games:
               with open("/tmp/event_id.txt", "w") as f:
                   f.write(str(games[0].get("id", "")))
@@ -138,8 +138,8 @@ jobs:
           print(f"NCAAM events returned: {len(evs)}")
           for e in evs[:10]:
               print(f"- {e.get('name','?')} | start={e.get('startTime','?')} | status={e.get('status','?')} | marketKeys={list(e.get('markets',{}).keys())[:5]}")
-          games = [e for e in evs if e.get("markets", {}) and e.get("startTime")]
-          print(f"Events with markets + start time: {len(games)}")
+          games = [e for e in evs if " v " in e.get("name", "")]
+          print(f"NCAAM actual games: {len(games)} e.g. {[e.get('name') for e in games[:5]]}")
           if games and not open('/tmp/event_id.txt').read().strip():
               with open("/tmp/event_id.txt", "w") as f:
                   f.write(str(games[0].get("id", "")))
