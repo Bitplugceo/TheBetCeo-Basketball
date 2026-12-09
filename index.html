@@ -1361,11 +1361,23 @@ return '<div class="row"><span>' + a + "</span><span>" + b + "</span></div>";
 };
 var h = row("Durable copy (IndexedDB)", st.idbOk ? "ON · " + st.bigGames + " team games · " + st.bigQuarterGames + " quarter games · " + st.lsKeysMirrored + " saved items" : '<b style="color:#f59e0b">unavailable</b>');
 h += row("Ledger mirror", st.idbOk ? st.ledgerMirror + " runs" + (st.ledgerRecovered ? " · recovered " + st.ledgerRecovered : "") : "–");
+try {
+const v = g && g.vault ? g.vault : null;
+if (v) {
+let lc = "";
+try {
+const gst = window.bbALGetState ? window.bbALGetState() : null;
+if (gst && Array.isArray(gst.batches)) lc = " · local " + gst.batches.length;
+} catch (_le) {}
+h += row("Vault sync (Safari ↔ PWA)", esc(String(v.status || "idle")) + (Number.isFinite(Number(v.lastVaultCount)) ? " · vault " + v.lastVaultCount : "") + lc + (Number(v.lastRestoredCount) ? " · restored " + v.lastRestoredCount : "") + (Number(v.lastMergedBatches) ? " · merged " + v.lastMergedBatches : "") + (v.lastRestoreAt ? " · " + esc(fmt(Date.parse(v.lastRestoreAt))) : ""));
+if (v.lastError) h += '<div class="muted">' + esc(String(v.lastError)) + "</div>";
+}
+} catch (_ve) {}
 h += row("Browser protection", st.persisted === true ? "Granted" : st.persisted === false ? "Not granted" : "Checking…");
 h += row("Last backup", esc(fmt(last)));
 if (st.restored.length) h += row("Recovered at start", st.restored.length + " items");
 if (st.error) h += '<div class="muted">' + esc(st.error) + "</div>";
-h += '<div style="margin-top:8px"><button type="button" onclick="window.bbDurable.backupNow()">Back up now</button> <button type="button" onclick="document.getElementById(\'bbDurFile\').click()">Restore backup</button><input id="bbDurFile" type="file" multiple accept=".json,application/json" style="display:none" onchange="window.bbDurable.restoreFromInput(this)"></div>';
+h += '<div style="margin-top:8px"><button type="button" onclick="window.bbDurable.backupNow()">Back up now</button> <button type="button" onclick="bbALVaultRestore && bbALVaultRestore(true)">Sync learner now</button> <button type="button" onclick="document.getElementById(\'bbDurFile\').click()">Restore backup</button><input id="bbDurFile" type="file" multiple accept=".json,application/json" style="display:none" onchange="window.bbDurable.restoreFromInput(this)"></div>';
 h += '<div class="muted" style="margin-top:6px">Saves to Files/iCloud via the share sheet. Restoring also accepts the old learner backup file.</div>';
 return h;
 }
@@ -89446,6 +89458,13 @@ if (!bbALVaultUser() || !ids || !ids.length) return;
 ids.forEach(id => {
 if (id) bbALVaultDeleteQueue.push(String(id));
 });
+try {
+const tombs = bbALVaultIdSetLoad(BB_AL_VAULT_TOMBSTONE_KEY, BB_AL_VAULT_TOMBSTONE_CAP);
+ids.forEach(id => {
+if (id) tombs.add(String(id));
+});
+bbALVaultIdSetSave(BB_AL_VAULT_TOMBSTONE_KEY, tombs, BB_AL_VAULT_TOMBSTONE_CAP);
+} catch (_te) {}
 if (bbALVaultDeleteTimer == null) bbALVaultDeleteTimer = setTimeout(bbALVaultFlush, BB_AL_VAULT_META_DEBOUNCE_MS);
 }
 function bbALVaultPartitions(rows) {
@@ -89554,9 +89573,35 @@ g_bbAL.vault.lastError = String(e && e.message || e);
 }
 }
 }
-async function bbALVaultRestore() {
+const BB_AL_VAULT_TOMBSTONE_KEY = "BB_AL_VAULT_TOMBSTONES_V1";
+const BB_AL_VAULT_PUSHED_KEY = "BB_AL_VAULT_PUSHED_IDS_V1";
+const BB_AL_VAULT_MERGE_CHECKS_KEY = "BB_AL_VAULT_MERGE_CHECKS_V1";
+const BB_AL_VAULT_PULL_CHUNK = 40;
+const BB_AL_VAULT_PULL_MAX_CHUNKS = 60;
+const BB_AL_VAULT_MERGE_MAX_CHUNKS = 30;
+const BB_AL_VAULT_TOMBSTONE_CAP = 500;
+const BB_AL_VAULT_ID_SET_CAP = 6000;
+const BB_AL_VAULT_MERGE_COOLDOWN_MS = 36e5;
+let bbALVaultRestoreBusy = false;
+function bbALVaultIdSetLoad(key, cap) {
+let out = [];
 try {
-if (!bbALVaultUser()) return;
+const raw = JSON.parse(localStorage.getItem(key) || "[]");
+if (Array.isArray(raw)) out = raw.map(String).filter(Boolean);
+} catch (_e) {}
+return new Set(out.length > cap ? out.slice(out.length - cap) : out);
+}
+function bbALVaultIdSetSave(key, set, cap) {
+try {
+localStorage.setItem(key, JSON.stringify(Array.from(set).slice(-cap)));
+} catch (_e) {}
+}
+async function bbALVaultRestore(force) {
+if (bbALVaultRestoreBusy) return false;
+if (!bbALVaultUser()) return false;
+bbALVaultRestoreBusy = true;
+let ok = true;
+try {
 g_bbAL.vault.status = "checking";
 const metaRes = await bbALVaultFetch("meta");
 const remoteMeta = metaRes && metaRes.meta;
@@ -89568,77 +89613,189 @@ bbALMergeMeta(remoteMeta);
 bbALSaveMeta();
 }
 }
-const localIds = new Set((Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).map(b => b && b.id).filter(Boolean));
+const tombs = bbALVaultIdSetLoad(BB_AL_VAULT_TOMBSTONE_KEY, BB_AL_VAULT_TOMBSTONE_CAP);
+let mergeChecks = {};
+try {
+const mcRaw = JSON.parse(localStorage.getItem(BB_AL_VAULT_MERGE_CHECKS_KEY) || "{}");
+if (mcRaw && typeof mcRaw === "object") mergeChecks = mcRaw;
+} catch (_mcE) {}
+let localIds = new Set((Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).map(b => b && b.id).filter(Boolean));
+let byId = new Map((Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).map(b => [ b && b.id, b ]));
 const listRes = await bbALVaultFetch("batches?list=1");
 const vaultIds = listRes && Array.isArray(listRes.ids) ? listRes.ids : [];
-const missing = vaultIds.filter(id => !localIds.has(id));
+g_bbAL.vault.lastVaultCount = vaultIds.length;
+g_bbAL.vault.vaultTruncated = !!(listRes && listRes.truncated);
+const missing = vaultIds.filter(id => !localIds.has(id) && !tombs.has(id));
 let restored = 0;
-if (missing.length) {
-let repRows = null;
+let chunks = 0;
+for (let i = 0; i < missing.length && chunks < BB_AL_VAULT_PULL_MAX_CHUNKS; i += BB_AL_VAULT_PULL_CHUNK) {
+const part = missing.slice(i, i + BB_AL_VAULT_PULL_CHUNK);
+chunks++;
+let rows = [];
 try {
-const repRes = await bbALVaultFetch("batches?repaired=1");
-if (repRes && Array.isArray(repRes.rows)) repRows = repRes.rows;
-} catch (_eRep) {}
-const repById = new Map((repRows || []).map(r => [ r && r.id, r ]));
-const allRes = await bbALVaultFetch("batches?all=1");
-const rows = allRes && Array.isArray(allRes.rows) ? allRes.rows : [];
+const res = await bbALVaultFetch("batches?ids=" + encodeURIComponent(part.join(",")));
+rows = res && Array.isArray(res.rows) ? res.rows : [];
+} catch (e) {
+g_bbAL.vault.lastError = String(e && e.message || e);
+break;
+}
 rows.forEach(row => {
-if (!row || !row.id || localIds.has(row.id)) return;
+if (!row || !row.id || localIds.has(row.id) || tombs.has(String(row.id))) return;
 localIds.add(row.id);
-const twin = repById.get(row.id);
-const use = twin && twin._rep ? twin : row;
-bbALAddBatch(use);
-bbALPutBatch(use);
+byId.set(row.id, row);
+bbALAddBatch(row);
+bbALPutBatch(row);
 restored++;
 });
 }
+const nowMs = Date.now();
+const mergeIds = [];
+vaultIds.forEach(id => {
+const lb = byId.get(id);
+if (!lb || !Array.isArray(lb.markets) || !lb.markets.length) return;
+if (!lb.markets.some(m => m && !m.result && !m.settlementNote)) return;
+const evMs = Number(lb.eventDateMs || 0);
+if (evMs && evMs > nowMs - 2 * 36e5) return;
+if (!force && nowMs - (Number(mergeChecks[id]) || 0) < BB_AL_VAULT_MERGE_COOLDOWN_MS) return;
+mergeIds.push(id);
+});
+let mergedBatches = 0, mergedRows = 0;
+chunks = 0;
+for (let i = 0; i < mergeIds.length && chunks < BB_AL_VAULT_MERGE_MAX_CHUNKS; i += BB_AL_VAULT_PULL_CHUNK) {
+const part = mergeIds.slice(i, i + BB_AL_VAULT_PULL_CHUNK);
+chunks++;
+let rows = [];
+try {
+const res = await bbALVaultFetch("batches?ids=" + encodeURIComponent(part.join(",")));
+rows = res && Array.isArray(res.rows) ? res.rows : [];
+} catch (e) {
+g_bbAL.vault.lastError = String(e && e.message || e);
+break;
+}
+part.forEach(id => {
+mergeChecks[id] = nowMs;
+});
+rows.forEach(row => {
+const lb = byId.get(row && row.id);
+if (!lb || !Array.isArray(row.markets)) return;
+const vmById = new Map(row.markets.map(vm => [ String(vm && vm.id || ""), vm ]));
+let touched = false;
+lb.markets.forEach(lm => {
+if (!lm || lm.result) return;
+const vm = vmById.get(String(lm.id || ""));
+if (!vm || (!vm.result && !vm.settlementNote)) return;
+lm.result = vm.result;
+if (vm.settledAt) lm.settledAt = vm.settledAt;
+if (vm.actualValue != null) lm.actualValue = vm.actualValue;
+if (vm.actualMargin != null) lm.actualMargin = vm.actualMargin;
+if (vm.settleSource) lm.settleSource = vm.settleSource;
+if (vm.settleSourceKey) lm.settleSourceKey = vm.settleSourceKey;
+if (vm.settlementNote && !lm.settlementNote) lm.settlementNote = vm.settlementNote;
+if (vm.forecastErrorFinalVerified) {
+lm.forecastErrorFinalVerified = true;
+if (vm.forecastErrorFinalSource) lm.forecastErrorFinalSource = vm.forecastErrorFinalSource;
+}
+touched = true;
+mergedRows++;
+});
+if (touched) {
+try {
+bbALRecomputeBatch(lb);
+} catch (_rc) {}
+bbALSaveBatch(lb);
+mergedBatches++;
+}
+});
+}
+try {
+localStorage.setItem(BB_AL_VAULT_MERGE_CHECKS_KEY, JSON.stringify(mergeChecks));
+} catch (_mcS) {}
+const pushed = bbALVaultIdSetLoad(BB_AL_VAULT_PUSHED_KEY, BB_AL_VAULT_ID_SET_CAP);
 const extra = [];
 localIds.forEach(id => {
-if (!vaultIds.includes(id)) extra.push(id);
+if (vaultIds.includes(id) || tombs.has(id) || pushed.has(id)) return;
+extra.push(id);
 });
 if (extra.length) {
-const byId = new Map((Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).map(b => [ b && b.id, b ]));
-const parts = bbALVaultPartitions(extra.map(id => byId.get(id)).filter(Boolean));
-for (let i = 0; i < parts.length; i++) {
+byId = new Map((Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).map(b => [ b && b.id, b ]));
+const pushParts = bbALVaultPartitions(extra.map(id => byId.get(id)).filter(Boolean));
+for (let i = 0; i < pushParts.length; i++) {
 try {
 await bbALVaultFetch("batches", {
 method: "POST",
 body: JSON.stringify({
-rows: parts[i]
+rows: pushParts[i]
 })
 });
+pushParts[i].forEach(b => pushed.add(String(b.id)));
 g_bbAL.vault.lastPushAt = bbALNowIso();
 } catch (e) {
-parts[i].forEach(b => bbALVaultBatchQueue.add(b.id));
+pushParts[i].forEach(b => bbALVaultBatchQueue.add(b.id));
 g_bbAL.vault.lastError = String(e && e.message || e);
 }
 }
+bbALVaultIdSetSave(BB_AL_VAULT_PUSHED_KEY, pushed, BB_AL_VAULT_ID_SET_CAP);
 }
 g_bbAL.vault.lastRestoreAt = bbALNowIso();
 g_bbAL.vault.lastRestoredCount = restored;
-g_bbAL.vault.status = restored ? "restored " + restored : "synced";
+g_bbAL.vault.lastMergedBatches = mergedBatches;
+g_bbAL.vault.lastMergedRows = mergedRows;
+g_bbAL.vault.status = restored || mergedBatches ? "restored " + restored + " \u00b7 merged " + mergedBatches : "synced";
 try {
 bbIRServerEnable(false);
 } catch (_eSrv) {}
-if (restored) {
+if (restored || mergedBatches) {
 bbALInvalidateCaches(true);
 bbALMarkSizeEstimateDirty();
-g_bbAL.lastNotice = "Restored " + restored + " run(s) from the cloud vault.";
+const bits = [];
+if (restored) bits.push("Restored " + restored + " run(s)");
+if (mergedBatches) bits.push("merged results into " + mergedBatches + " run(s)");
+g_bbAL.lastNotice = bits.join(" and ") + " from the cloud vault.";
 try {
 if (typeof bbALScheduleTraining === "function") bbALScheduleTraining(false);
 } catch (_st) {}
 bbALNotify();
 }
 } catch (e) {
+ok = false;
 g_bbAL.vault.status = "unavailable";
 g_bbAL.vault.lastError = String(e && e.message || e);
+} finally {
+bbALVaultRestoreBusy = false;
 }
+return ok;
 }
 setInterval(function() {
 try {
 if (bbALVaultUser() && (bbALVaultMetaPending || bbALVaultBatchQueue.size || bbALVaultDeleteQueue.length)) bbALVaultFlush();
 } catch (_e) {}
 }, BB_AL_VAULT_SWEEP_MS);
+let bbALVaultRetryTimer = null;
+let bbALVaultRetryDelayMs = 0;
+function bbALVaultScheduleRestore(delayMs) {
+if (bbALVaultRetryTimer != null) return;
+bbALVaultRetryTimer = setTimeout(function() {
+bbALVaultRetryTimer = null;
+Promise.resolve(bbALVaultRestore(false)).then(function(ok) {
+if (!ok && !document.hidden) {
+bbALVaultRetryDelayMs = Math.min(9e5, (bbALVaultRetryDelayMs || 6e4) * 2);
+bbALVaultScheduleRestore(bbALVaultRetryDelayMs);
+} else if (ok) {
+bbALVaultRetryDelayMs = 0;
+}
+}).catch(function(_e) {});
+}, Math.max(0, Number(delayMs) || 0));
+}
+setInterval(function() {
+try {
+if (!document.hidden) bbALVaultScheduleRestore(0);
+} catch (_e) {}
+}, 6e5);
+document.addEventListener("visibilitychange", function() {
+try {
+if (document.visibilityState === "visible") bbALVaultScheduleRestore(2e3);
+} catch (_e) {}
+});
 function bbALSaveMeta() {
 const meta = {
 key: "main",
