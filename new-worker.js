@@ -2613,7 +2613,7 @@ function cbMapMarkets(ev) {
         out.push({
           id: sbId,
           name: cfg.name,
-          desc: cfg.name,
+          desc: cfg.group === "team_total" ? (L.isHome ? homeName : awayName) : cfg.name,
           specifier: specParts.join("&"),
           status: 0,
           group: cfg.group,
