@@ -187,13 +187,27 @@ jobs:
             "https://sports-api.cloudbet.com/pub/v2/odds/events/$EID" \
             -H "X-API-Key: $CB_KEY" -H "accept: application/json")
           echo "EVENT DETAIL /events/$EID -> HTTP $code"
-          python3 - <<'PY'
-          import json
-          d = json.load(open("/tmp/ev_raw.json"))
+          cat > /tmp/inspect.py <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
           print("top-level keys:", sorted(d.keys()))
-          slim = {k: v for k, v in d.items() if k != "markets"}
-          print("non-market body:", json.dumps(slim)[:1200])
+          for f in ("startTime", "cutoffTime", "endTime", "resultedTime", "gradingDuration"):
+              if f in d:
+                  print(f"{f} = {d[f]}")
+          for k in ("events", "fixtures"):
+              arr = d.get(k)
+              if isinstance(arr, list):
+                  print(f"{k}: {len(arr)} items")
+                  for e in arr[:5]:
+                      if isinstance(e, dict):
+                          print("  keys:", sorted(e.keys()))
+                          print("  sample:", json.dumps({x: e.get(x) for x in ("id", "name", "startTime", "cutoffTime", "status", "type", "competition", "sport")})[:400])
+                      else:
+                          print("  item:", json.dumps(e)[:300])
+          slim = {k: v for k, v in d.items() if k not in ("markets", "players")}
+          print("non-market body:", json.dumps(slim)[:1000])
           PY
+          python3 /tmp/inspect.py /tmp/ev_raw.json
           for URL in \
             "https://sports-api.cloudbet.com/pub/v2/odds/events?sport=basketball" \
             "https://sports-api.cloudbet.com/pub/v2/odds/events?sport=basketball&date=$TODAY" \
@@ -204,19 +218,7 @@ jobs:
               -H "X-API-Key: $CB_KEY" -H "accept: application/json")
             echo "HTTP $code"
             if [ "$code" = "200" ]; then
-              python3 - <<'PY'
-              import json
-              d = json.load(open("/tmp/probe.json"))
-              print("top-level keys:", sorted(d.keys()))
-              for k in ("events", "fixtures"):
-                  arr = d.get(k)
-                  if isinstance(arr, list):
-                      print(f"{k}: {len(arr)} items")
-                      for e in arr[:3]:
-                          print("  keys:", sorted(e.keys()) if isinstance(e, dict) else type(e))
-                          if isinstance(e, dict):
-                              print("  sample:", json.dumps({x: e.get(x) for x in ("id", "name", "startTime", "cutoffTime", "status", "competition", "sport")})[:400])
-              PY
+              python3 /tmp/inspect.py /tmp/probe.json
             else
               head -c 400 /tmp/probe.json; echo
             fi
