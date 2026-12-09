@@ -23,35 +23,66 @@ const DEFAULT_STATE = {
   history: []
 };
 
+function jsonPayload(obj, status) {
+  return new Response(JSON.stringify(obj), {
+    status: status || 200,
+    headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }
+  });
+}
+
+function errPayload(err, phase) {
+  return jsonPayload({
+    probeError: true,
+    phase: phase,
+    name: err && err.name || "Error",
+    message: String(err && err.message || err).slice(0, 500),
+    stack: String(err && err.stack || "").slice(0, 1200)
+  });
+}
+
 export class ProbeState {
   constructor(state, env) {
     this.state = state;
     this.env = env;
-    this.ready = state.storage.get("s").then((s) => {
-      this.s = Object.assign({}, DEFAULT_STATE, s || {});
-      if (!Array.isArray(this.s.history)) this.s.history = [];
+    this.s = Object.assign({}, DEFAULT_STATE);
+    this.s.history = [];
+    this.storageError = null;
+    this.ready = state.storage.get("s").then((stored) => {
+      if (stored && typeof stored === "object") {
+        this.s = Object.assign({}, DEFAULT_STATE, stored);
+        if (!Array.isArray(this.s.history)) this.s.history = [];
+      }
+    }).catch((e) => {
+      this.storageError = String(e && e.message || e).slice(0, 300);
     });
   }
 
   async persist() {
+    if (this.storageError) return;
     await this.state.storage.put("s", this.s);
   }
 
   async handle(request) {
-    const url = new URL(request.url);
-    if (url.pathname === "/tick") {
-      await this.ready;
-      const entry = await this.probe();
-      this.s.ticks++;
-      this.pushHistory(entry);
-      await this.persist();
-      return Response.json({ ok: true, entry });
+    try {
+      const url = new URL(request.url);
+      if (url.pathname === "/tick") {
+        await this.ready;
+        const entry = await this.probe();
+        this.s.ticks++;
+        this.pushHistory(entry);
+        await this.persist();
+        return jsonPayload({ ok: true, entry });
+      }
+      if (url.pathname === "/status") {
+        await this.ready;
+        const payload = this.statusPayload();
+        if (this.storageError) payload.storageError = this.storageError;
+        return jsonPayload(payload);
+      }
+      return new Response("not found\n", { status: 404 });
+    } catch (e) {
+      return errPayload(e, "do_handle");
     }
-    if (url.pathname === "/status") {
-      await this.ready;
-      return Response.json(this.statusPayload());
-    }
-    return new Response("not found\n", { status: 404 });
   }
 
   pushHistory(entry) {
@@ -139,8 +170,8 @@ export class ProbeState {
     const s = this.s;
     const now = Date.now();
     return {
-      ok: true,
       worker: "thebetceo-sporty-probe",
+      statusOk: true,
       now,
       startedAt: s.startedAt || null,
       uptimeMin: s.startedAt ? Math.round((now - s.startedAt) / 60000) : 0,
@@ -165,27 +196,37 @@ export class ProbeState {
         level: s.backoffLevel
       },
       lastEvent: s.lastEvent,
-      history: s.history.slice(-60)
+      history: (s.history || []).slice(-60)
     };
   }
 }
 
 export default {
   async scheduled(controller, env, ctx) {
-    const id = env.PROBE.idFromName("singleton");
-    const stub = env.PROBE.get(id);
-    ctx.waitUntil(stub.fetch("https://probe.internal/tick").then(() => undefined));
+    try {
+      const id = env.PROBE.idFromName("singleton");
+      const stub = env.PROBE.get(id);
+      ctx.waitUntil(stub.fetch("https://probe.internal/tick").then(() => undefined).catch((e) => {
+        console.error("probe tick failed:", String(e && e.message || e));
+      }));
+    } catch (e) {
+      console.error("probe scheduled failed:", String(e && e.message || e));
+    }
   },
   async fetch(request, env) {
-    const url = new URL(request.url);
-    if (url.pathname === "/probe/status") {
-      const id = env.PROBE.idFromName("singleton");
-      const res = await env.PROBE.get(id).fetch("https://probe.internal/status");
-      const body = await res.text();
-      return new Response(body, {
-        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }
-      });
+    try {
+      const url = new URL(request.url);
+      if (url.pathname === "/probe/status") {
+        const id = env.PROBE.idFromName("singleton");
+        const res = await env.PROBE.get(id).fetch("https://probe.internal/status");
+        const body = await res.text();
+        return new Response(body, {
+          headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" }
+        });
+      }
+      return new Response("not found\n", { status: 404 });
+    } catch (e) {
+      return errPayload(e, "worker_fetch");
     }
-    return new Response("not found\n", { status: 404 });
   }
 };
