@@ -1,0 +1,156 @@
+name: Cloudbet coverage test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/cloudbet-test.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudbet-test
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Decode key expiry (from JWT payload)
+        env:
+          CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
+        run: |
+          echo "::add-mask::$CB_KEY"
+          if [ -z "$CB_KEY" ]; then echo "SECRET CLOUDBET_API_KEY IS EMPTY"; exit 1; fi
+          python3 - <<'PY'
+          import os, base64, json, datetime
+          k = os.environ["CB_KEY"].strip()
+          try:
+              p = k.split(".")[1]
+              p += "=" * (-len(p) % 4)
+              d = json.loads(base64.urlsafe_b64decode(p))
+          except Exception as e:
+              print("NOT A DECODABLE JWT:", e)
+              print("key shape ok:", k.count(".") == 2, "len:", len(k))
+              raise SystemExit
+          for f in ("iat", "nbf", "exp"):
+              if f in d:
+                  v = datetime.datetime.fromtimestamp(int(d[f]), datetime.timezone.utc)
+                  print(f"{f} -> {v.isoformat()} ({'VALID' if f=='exp' and v > datetime.datetime.now(datetime.timezone.utc) else ''})")
+          print("payload fields:", sorted(d.keys()))
+          exp = d.get("exp")
+          if exp:
+              days = (int(exp) - datetime.datetime.now(datetime.timezone.utc).timestamp()) / 86400
+              print(f"KEY EXPIRES IN {days:.0f} DAYS")
+          PY
+
+      - name: List all basketball competitions
+        env:
+          CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
+        run: |
+          echo "::add-mask::$CB_KEY"
+          code=$(curl -sS -o /tmp/comp.json -w '%{http_code}' \
+            "https://sports-api.cloudbet.com/pub/v2/odds/sports/basketball" \
+            -H "X-API-Key: $CB_KEY" -H "accept: application/json")
+          echo "HTTP $code"
+          if [ "$code" != "200" ]; then head -c 600 /tmp/comp.json; echo; fi
+          python3 - <<'PY'
+          import json
+          try:
+              d = json.load(open("/tmp/comp.json"))
+          except Exception as e:
+              print("PARSE ERROR:", e); raise SystemExit(0)
+          if "categories" not in d:
+              print("UNEXPECTED RESPONSE:", json.dumps(d)[:800]); raise SystemExit(0)
+          total = 0
+          interesting = []
+          for cat in d["categories"]:
+              for comp in cat.get("competitions", []):
+                  total += 1
+                  line = f"{cat.get('key','?'):18} {comp.get('key','?'):50} {comp.get('name','?'):40} events={comp.get('eventCount','?')}"
+                  if total <= 200:
+                      print(line)
+                  key = (comp.get("key", "") + " " + comp.get("name", "")).lower()
+                  if any(t in key for t in ("nba", "ncaa", "college", "euroleague", "spain", "acb", "nigeria", "africa", "wnba")):
+                      interesting.append(line)
+          print(f"\nTOTAL basketball competitions with live events: {total}")
+          print("\n== LEAGUES WE CARE ABOUT ==")
+          for l in interesting:
+              print(l)
+          if not interesting:
+              print("(none matched)")
+          PY
+
+      - name: Pull NBA odds batch (moneyline, spread, totals)
+        env:
+          CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
+        run: |
+          echo "::add-mask::$CB_KEY"
+          code=$(curl -sS -o /tmp/nba.json -w '%{http_code}' \
+            "https://sports-api.cloudbet.com/pub/v2/odds/competitions/basketball-usa-nba?markets=basketball.moneyline&markets=basketball.handicap&markets=basketball.totals" \
+            -H "X-API-Key: $CB_KEY" -H "accept: application/json")
+          echo "HTTP $code"
+          python3 - <<'PY'
+          import json
+          try:
+              d = json.load(open("/tmp/nba.json"))
+          except Exception as e:
+              print("PARSE ERROR:", e); raise SystemExit(0)
+          evs = d.get("events")
+          if evs is None:
+              print("UNEXPECTED RESPONSE:", json.dumps(d)[:800]); raise SystemExit(0)
+          print(f"NBA events returned: {len(evs)}")
+          for e in evs[:5]:
+              mk = e.get("markets", {})
+              counts = {k: sum(len(s.get("selections", [])) for s in v.get("submarkets", {}).values()) for k, v in mk.items()}
+              print(f"- {e.get('name','?')} | start={e.get('startTime','?')} | markets={counts}")
+          if evs:
+              with open("/tmp/event_id.txt", "w") as f:
+                  f.write(str(evs[0].get("id", "")))
+          else:
+              open("/tmp/event_id.txt", "w").write("")
+          PY
+          EID=$(cat /tmp/event_id.txt)
+          if [ -n "$EID" ]; then
+            echo "First NBA event id: $EID"
+          fi
+
+      - name: Full menu of one live event (all markets)
+        env:
+          CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
+        run: |
+          echo "::add-mask::$CB_KEY"
+          EID=$(cat /tmp/event_id.txt 2>/dev/null || true)
+          if [ -z "$EID" ]; then echo "no event id from previous step, skipping"; exit 0; fi
+          code=$(curl -sS -o /tmp/event.json -w '%{http_code}' \
+            "https://sports-api.cloudbet.com/pub/v2/odds/events/$EID" \
+            -H "X-API-Key: $CB_KEY" -H "accept: application/json")
+          echo "HTTP $code"
+          python3 - <<'PY'
+          import json
+          try:
+              d = json.load(open("/tmp/event.json"))
+          except Exception as e:
+              print("PARSE ERROR:", e); raise SystemExit(0)
+          if "markets" not in d:
+              print("UNEXPECTED RESPONSE:", json.dumps(d)[:800]); raise SystemExit(0)
+          print(f"EVENT: {d.get('name')} | {d.get('competition',{}).get('name')}")
+          print(f"\nFULL MARKET MENU — {len(d['markets'])} market types:")
+          for k, v in sorted(d["markets"].items()):
+              for sub, sv in v.get("submarkets", {}).items():
+                  lines = sorted({s.get("params", "") for s in sv.get("selections", [])})
+                  print(f"  {k:55} [{sub}]  lines={len(lines)}  e.g. {lines[:4]}")
+          n_sel = sum(len(sv.get("selections", [])) for v in d["markets"].values() for sv in v.get("submarkets", {}).values())
+          print(f"\nTOTAL bettable selections on this single game: {n_sel}")
+          PY
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Cloudbet coverage test"
+            echo "- Expiry decoded from JWT payload (see first step)"
+            echo "- Full basketball competition list + market depth above"
+          } >> "$GITHUB_STEP_SUMMARY" || true
