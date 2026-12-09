@@ -2568,7 +2568,9 @@ function cbMapMarkets(ev) {
         const p = cbParseKv(s.params);
         const team = p.team || subParams.team || "";
         const teamKey = String(team).toLowerCase();
-        const isHome = teamKey ? (teamKey === String(homeKey).toLowerCase() || teamKey === homeNameKey) : true;
+        const isHome = teamKey === "home" ? true
+          : teamKey === "away" ? false
+          : teamKey ? (teamKey === String(homeKey).toLowerCase() || teamKey === homeNameKey) : true;
         let lineKey;
         if (cfg.group === "ml") {
           lineKey = "ml";
