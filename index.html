@@ -1369,7 +1369,7 @@ try {
 const gst = window.bbALGetState ? window.bbALGetState() : null;
 if (gst && Array.isArray(gst.batches)) lc = " · local " + gst.batches.length;
 } catch (_le) {}
-h += row("Vault sync (Safari ↔ PWA)", esc(String(v.status || "idle")) + (Number.isFinite(Number(v.lastVaultCount)) ? " · vault " + v.lastVaultCount : "") + lc + (Number(v.lastRestoredCount) ? " · restored " + v.lastRestoredCount : "") + (Number(v.lastMergedBatches) ? " · merged " + v.lastMergedBatches : "") + (v.lastRestoreAt ? " · " + esc(fmt(Date.parse(v.lastRestoreAt))) : ""));
+h += row("Vault sync (Safari ↔ PWA)", esc(String(v.status || "idle")) + (Number.isFinite(Number(v.lastVaultCount)) ? " · vault " + v.lastVaultCount : "") + lc + (Number(v.lastRestoredCount) ? " · restored " + v.lastRestoredCount : "") + (Number(v.lastMergedBatches) ? " · merged " + v.lastMergedBatches : "") + (Number(v.lastRemovedRows) ? " · removed " + v.lastRemovedRows : "") + (v.lastRestoreAt ? " · " + esc(fmt(Date.parse(v.lastRestoreAt))) : ""));
 if (v.lastError) h += '<div class="muted">' + esc(String(v.lastError)) + "</div>";
 }
 } catch (_ve) {}
@@ -89659,7 +89659,7 @@ if (evMs && evMs > nowMs - 2 * 36e5) return;
 if (!force && nowMs - (Number(mergeChecks[id]) || 0) < BB_AL_VAULT_MERGE_COOLDOWN_MS) return;
 mergeIds.push(id);
 });
-let mergedBatches = 0, mergedRows = 0;
+let mergedBatches = 0, mergedRows = 0, mergedRemoved = 0;
 chunks = 0;
 for (let i = 0; i < mergeIds.length && chunks < BB_AL_VAULT_MERGE_MAX_CHUNKS; i += BB_AL_VAULT_PULL_CHUNK) {
 const part = mergeIds.slice(i, i + BB_AL_VAULT_PULL_CHUNK);
@@ -89698,6 +89698,20 @@ if (vm.forecastErrorFinalSource) lm.forecastErrorFinalSource = vm.forecastErrorF
 touched = true;
 mergedRows++;
 });
+const vmIds = new Set(row.markets.map(vm => String(vm && vm.id || "")));
+let removed = 0;
+const keptMarkets = [];
+lb.markets.forEach(lm => {
+const lmId = String(lm && lm.id || "");
+if (lmId && !vmIds.has(lmId) && lm && !lm.result && !lm.settlementNote && !lm.settledAt) {
+removed++;
+mergedRemoved++;
+touched = true;
+return;
+}
+keptMarkets.push(lm);
+});
+if (removed) lb.markets = keptMarkets;
 if (touched) {
 try {
 bbALRecomputeBatch(lb);
@@ -89740,6 +89754,7 @@ g_bbAL.vault.lastRestoreAt = bbALNowIso();
 g_bbAL.vault.lastRestoredCount = restored;
 g_bbAL.vault.lastMergedBatches = mergedBatches;
 g_bbAL.vault.lastMergedRows = mergedRows;
+g_bbAL.vault.lastRemovedRows = mergedRemoved;
 g_bbAL.vault.status = restored || mergedBatches ? "restored " + restored + " \u00b7 merged " + mergedBatches : "synced";
 try {
 bbIRServerEnable(false);
@@ -89750,6 +89765,7 @@ bbALMarkSizeEstimateDirty();
 const bits = [];
 if (restored) bits.push("Restored " + restored + " run(s)");
 if (mergedBatches) bits.push("merged results into " + mergedBatches + " run(s)");
+if (mergedRemoved) bits.push("removed " + mergedRemoved + " stale record(s)");
 g_bbAL.lastNotice = bits.join(" and ") + " from the cloud vault.";
 try {
 if (typeof bbALScheduleTraining === "function") bbALScheduleTraining(false);
@@ -90810,6 +90826,98 @@ setTimeout(attempt, 15 * 60 * 1000);
 } catch (_e) {}
 };
 setTimeout(attempt, 2 * 60 * 1000);
+} catch (_e) {}
+})();
+async function bbALPurgeUnsettledRecords(graceMs) {
+const grace = bbStrictFinite(graceMs) && Number(graceMs) >= 0 ? Number(graceMs) : 0;
+const now = Date.now();
+const delIds = [];
+const editedBatches = [];
+let dropped = 0, edited = 0, keptWaiting = 0;
+(Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).forEach(b => {
+if (!b || !Array.isArray(b.markets) || !b.markets.length) return;
+const evMs = Number(b.eventDateMs || 0);
+if (!bbStrictFinite(evMs) || evMs <= 0) return;
+if (evMs > now - grace) {
+if (b.markets.some(m => m && !m.result && !m.settlementNote)) keptWaiting++;
+return;
+}
+if (b.markets.every(m => m && (m.result || m.settlementNote))) return;
+const keep = [];
+b.markets.forEach(m => {
+if (m && !m.result && !m.settlementNote) {
+dropped++;
+return;
+}
+keep.push(m);
+});
+if (!keep.length) {
+delIds.push(String(b.id || ""));
+return;
+}
+b.markets = keep;
+try {
+bbALRecomputeBatch(b);
+} catch (_rc) {}
+editedBatches.push(b);
+edited++;
+});
+let deleted = 0;
+if (delIds.length) {
+try { deleted = await bbALDeleteBatches(delIds.filter(Boolean)) || 0; } catch (_dE) { deleted = 0; }
+}
+editedBatches.forEach(b => {
+try { bbALSaveBatch(b); } catch (_sE) {}
+});
+if (deleted || dropped || edited) {
+g_bbAL.purgedUnsettled = (Number(g_bbAL.purgedUnsettled) || 0) + dropped;
+g_bbAL.lastNotice = "Unsettled purge: removed " + dropped + " ungraded record(s) and " + deleted + " run(s) with nothing left to grade for games already played. NO PLAY records were included; no graded or settled data was touched.";
+bbALInvalidateCaches(true);
+bbALSaveMeta();
+bbALNotify();
+try { if (typeof engineDebug === "function") engineDebug("BBAL: unsettled purge", {
+graceMs: grace,
+batches: deleted,
+edited: edited,
+rows: dropped,
+keptWaiting: keptWaiting
+}); } catch (_lE) {}
+}
+return {
+batches: deleted,
+edited: edited,
+rows: dropped,
+keptWaiting: keptWaiting
+};
+}
+window.bbALPurgeUnsettledRecords = bbALPurgeUnsettledRecords;
+(function() {
+try {
+const KEY = "BB_AL_UNSETTLED_PURGE_DONE_V2";
+let tries = 0;
+const attempt = function() {
+try {
+tries++;
+if (localStorage.getItem(KEY) === "1") return;
+if ((typeof bbALVaultUser !== "function" || !bbALVaultUser()) && tries < 6) {
+setTimeout(attempt, 5 * 60 * 1000);
+return;
+}
+Promise.resolve(function() {
+try {
+if (typeof window.bbALSettleFromQxStore === "function") window.bbALSettleFromQxStore();
+} catch (_qe) {}
+return bbALPurgeUnsettledRecords(6 * 36e5);
+}()).then(function() {
+try {
+localStorage.setItem(KEY, "1");
+} catch (_sE) {}
+}).catch(function() {
+setTimeout(attempt, 15 * 60 * 1000);
+});
+} catch (_e) {}
+};
+setTimeout(attempt, 10 * 60 * 1000);
 } catch (_e) {}
 })();
 function bbALSettleNow(btn) {
@@ -99932,6 +100040,14 @@ qxSettled = typeof window.bbALSettleFromQxStore === "function" ? window.bbALSett
 } catch (_qxErr) {
 qxSettled = 0;
 }
+try {
+if (typeof window.bbALPurgeUnsettledRecords === "function") {
+Promise.resolve(window.bbALPurgeUnsettledRecords(7 * 24 * 36e5)).then(function(pr) {
+const n = pr && Number(pr.rows) || 0;
+if (n) log("Settle pass: auto-removed " + n + " ungraded record(s) for games older than the 7-day settle window (NO PLAY included); nothing graded was touched.");
+}).catch(function(_pe) {});
+}
+} catch (_puErr) {}
 const ev = pendingLedgerEvents().sort((a, b) => a.t - b.t), attempted = new Set;
 let settled = 0, i = 0, tried = 0, answered = 0, memSettled = 0, feedMiss = 0;
 const missByLeague = new Map;
