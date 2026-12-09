@@ -1,20 +1,26 @@
 const SB_BASE = "https://www.sportybet.com/api/ng/factsCenter/";
 const LIST_PATH = "pcUpcomingEvents?sportId=sr%3Asport%3A2&marketId=219&pageSize=100&pageNum=1";
+const EVENT_PATH = (id) => "event?eventId=" + encodeURIComponent(id) + "&productId=3";
 const BACKOFF_MINUTES = [15, 30, 60, 120, 240];
 const HISTORY_CAP = 300;
+const EVENT_ID_RE = /sr:match:\d+/g;
 
 const DEFAULT_STATE = {
   startedAt: 0,
   ticks: 0,
   fetches: 0,
-  ok: 0,
-  rl19411: 0,
+  listOk: 0,
+  listRl: 0,
+  eventOk: 0,
+  eventRl: 0,
   httpErr: 0,
   fetchErr: 0,
   firstFetchAt: 0,
   firstOkAt: 0,
   firstRlAt: 0,
   lastRlAt: 0,
+  firstEventRlAt: 0,
+  lastEventRlAt: 0,
   okStreak: 0,
   bestOkStreak: 0,
   backoffUntil: 0,
@@ -76,11 +82,10 @@ export class ProbeState {
         for (let i = 0; i < perTick; i++) {
           if (this.s.backoffUntil > Date.now()) break;
           if (i > 0) await new Promise((resolve) => setTimeout(resolve, Math.round(60000 / perTick)));
-          const entry = await this.probe();
-          this.s.ticks++;
-          this.pushHistory(entry);
-          entries.push(entry);
+          const cycleEntries = await this.runCycle();
+          entries.push(...cycleEntries);
         }
+        this.s.ticks++;
         await this.persist();
         return jsonPayload({ ok: true, entries });
       }
@@ -100,29 +105,45 @@ export class ProbeState {
     entry.at = Date.now();
     this.s.history.push(entry);
     if (this.s.history.length > HISTORY_CAP) this.s.history.splice(0, this.s.history.length - HISTORY_CAP);
-    this.s.lastEvent = entry.event;
+    this.s.lastEvent = entry.kind + ":" + entry.event;
   }
 
-  async probe() {
+  async runCycle() {
     const now = Date.now();
     if (!this.s.startedAt) this.s.startedAt = now;
 
     if (now < this.s.backoffUntil) {
-      return { event: "backoff_skip", remainingMin: Math.ceil((this.s.backoffUntil - now) / 60000) };
+      const entry = { kind: "skip", event: "backoff_skip", remainingMin: Math.ceil((this.s.backoffUntil - now) / 60000) };
+      this.pushHistory(entry);
+      return [entry];
     }
 
-    const everyTicks = Math.max(1, Number(this.env && this.env.PROBE_EVERY_TICKS) || 1);
-    if (everyTicks > 1 && this.s.ticks % everyTicks !== 0) {
-      return { event: "gap_skip" };
-    }
+    const entries = [];
+    const listEntry = await this.fetchOne("list", SB_BASE + LIST_PATH);
+    entries.push(listEntry);
 
+    let eventIds = Array.isArray(listEntry.eventIdsSample) ? listEntry.eventIdsSample : [];
+    const eventsWanted = Math.max(0, Number(this.env && this.env.PROBE_EVENTS_PER_TICK) || 0);
+    if (eventsWanted > 0 && eventIds.length > 0 && this.s.backoffUntil <= Date.now()) {
+      for (let i = 0; i < Math.min(eventsWanted, eventIds.length); i++) {
+        if (this.s.backoffUntil > Date.now()) break;
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        entries.push(await this.fetchOne("event", SB_BASE + EVENT_PATH(eventIds[i])));
+      }
+    }
+    for (const entry of entries) this.pushHistory(entry);
+    return entries;
+  }
+
+  async fetchOne(kind, url) {
+    const now = Date.now();
     this.s.fetches++;
     if (!this.s.firstFetchAt) this.s.firstFetchAt = now;
 
-    const entry = { event: "fetch" };
+    const entry = { kind: kind, event: "fetch" };
     const t0 = Date.now();
     try {
-      const res = await fetch(SB_BASE + LIST_PATH, {
+      const res = await fetch(url, {
         headers: {
           "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1",
           "Accept": "application/json, text/plain, */*"
@@ -143,9 +164,29 @@ export class ProbeState {
         entry.parseError = true;
       }
 
-      if (res.status === 429 || biz === 19411 || /rate limit exceeded/i.test(text.slice(0, 300))) {
+      if (kind === "list") {
+        const seen = new Set();
+        const ids = [];
+        for (const m of text.match(EVENT_ID_RE) || []) {
+          if (!seen.has(m)) {
+            seen.add(m);
+            ids.push(m);
+          }
+          if (ids.length >= 20) break;
+        }
+        entry.eventIdsSample = ids;
+      }
+
+      const rateLimited = res.status === 429 || biz === 19411 || /rate limit exceeded/i.test(text.slice(0, 300));
+      if (rateLimited) {
         entry.event = "19411";
-        this.s.rl19411++;
+        if (kind === "event") {
+          this.s.eventRl++;
+          if (!this.s.firstEventRlAt) this.s.firstEventRlAt = now;
+          this.s.lastEventRlAt = now;
+        } else {
+          this.s.listRl++;
+        }
         if (!this.s.firstRlAt) this.s.firstRlAt = now;
         this.s.lastRlAt = now;
         this.s.okStreak = 0;
@@ -156,7 +197,11 @@ export class ProbeState {
         entry.backoffMin = minutes;
       } else if (res.status >= 200 && res.status < 300 && biz === 10000) {
         entry.event = "ok";
-        this.s.ok++;
+        if (kind === "event") {
+          this.s.eventOk++;
+        } else {
+          this.s.listOk++;
+        }
         if (!this.s.firstOkAt) this.s.firstOkAt = now;
         this.s.okStreak++;
         if (this.s.okStreak > this.s.bestOkStreak) this.s.bestOkStreak = this.s.okStreak;
@@ -188,8 +233,10 @@ export class ProbeState {
       uptimeMin: s.startedAt ? Math.round((now - s.startedAt) / 60000) : 0,
       ticks: s.ticks,
       fetches: s.fetches,
-      ok: s.ok,
-      rl19411: s.rl19411,
+      listOk: s.listOk,
+      listRl: s.listRl,
+      eventOk: s.eventOk,
+      eventRl: s.eventRl,
       httpErr: s.httpErr,
       fetchErr: s.fetchErr,
       okStreak: s.okStreak,
@@ -198,8 +245,10 @@ export class ProbeState {
       firstOkAt: s.firstOkAt || null,
       firstRlAt: s.firstRlAt || null,
       lastRlAt: s.lastRlAt || null,
+      firstEventRlAt: s.firstEventRlAt || null,
+      lastEventRlAt: s.lastEventRlAt || null,
       minutesToFirst19411: s.firstFetchAt && s.firstRlAt ? Math.round((s.firstRlAt - s.firstFetchAt) / 60000) : null,
-      fetchesToFirst19411: s.firstRlAt ? s.fetches : null,
+      minutesToFirstEvent19411: s.firstFetchAt && s.firstEventRlAt ? Math.round((s.firstEventRlAt - s.firstFetchAt) / 60000) : null,
       backoff: {
         active: now < s.backoffUntil,
         until: s.backoffUntil || null,
@@ -240,4 +289,4 @@ export default {
       return errPayload(e, "worker_fetch");
     }
   }
-};
+}

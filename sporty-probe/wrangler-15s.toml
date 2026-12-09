@@ -17,4 +17,5 @@ new_sqlite_classes = ["ProbeState"]
 [vars]
 PROBE_EVERY_TICKS = "1"
 PROBE_PER_TICK = "4"
+PROBE_EVENTS_PER_TICK = "2"
 PROBE_LABEL = "probe-15s"
