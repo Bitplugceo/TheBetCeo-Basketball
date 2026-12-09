@@ -71,11 +71,18 @@ export class ProbeState {
       const url = new URL(request.url);
       if (url.pathname === "/tick") {
         await this.ready;
-        const entry = await this.probe();
-        this.s.ticks++;
-        this.pushHistory(entry);
+        const perTick = Math.max(1, Number(this.env && this.env.PROBE_PER_TICK) || 1);
+        const entries = [];
+        for (let i = 0; i < perTick; i++) {
+          if (this.s.backoffUntil > Date.now()) break;
+          if (i > 0) await new Promise((resolve) => setTimeout(resolve, Math.round(60000 / perTick)));
+          const entry = await this.probe();
+          this.s.ticks++;
+          this.pushHistory(entry);
+          entries.push(entry);
+        }
         await this.persist();
-        return jsonPayload({ ok: true, entry });
+        return jsonPayload({ ok: true, entries });
       }
       if (url.pathname === "/status") {
         await this.ready;
