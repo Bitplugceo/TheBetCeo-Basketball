@@ -2630,7 +2630,8 @@ function cbEventFromCloudbet(e, compInfo) {
   const name = String(e && e.name || "");
   if (name.indexOf(" v ") < 0) return null;
   if (e.status && !/TRADING/.test(String(e.status))) return null;
-  const startMs = e.startTime ? Date.parse(e.startTime) : NaN;
+  const startRaw = e.startTime || e.cutoffTime || null;
+  const startMs = startRaw ? Date.parse(startRaw) : NaN;
   return {
     eventId: "sr:match:" + id,
     homeTeamName: e.home && e.home.name || "",
@@ -2640,7 +2641,7 @@ function cbEventFromCloudbet(e, compInfo) {
     category: { id: compInfo.catKey, name: compInfo.catName },
     tournament: { id: compInfo.compKey, name: compInfo.compName },
     estimateStartTime: Number.isFinite(startMs) ? startMs : null,
-    startTime: e.startTime || null,
+    startTime: startRaw,
     status: e.status || "TRADING",
     markets: cbMapMarkets(e)
   };
@@ -2749,7 +2750,8 @@ async function cbEventRoute(request, url, env) {
     catKey: ev.competition && ev.competition.category && ev.competition.category.key || "",
     catName: ev.competition && ev.competition.category && ev.competition.category.name || ""
   };
-  const startMs = ev.startTime ? Date.parse(ev.startTime) : NaN;
+  const startRaw = ev.startTime || ev.cutoffTime || null;
+  const startMs = startRaw ? Date.parse(startRaw) : NaN;
   const data = {
     eventId: "sr:match:" + id,
     homeTeamName: ev.home && ev.home.name || "",
@@ -2759,7 +2761,7 @@ async function cbEventRoute(request, url, env) {
     category: { id: compInfo.catKey, name: compInfo.catName },
     tournament: { id: compInfo.compKey, name: compInfo.compName },
     estimateStartTime: Number.isFinite(startMs) ? startMs : null,
-    startTime: ev.startTime || null,
+    startTime: startRaw,
     status: ev.status || "TRADING",
     markets: markets
   };
