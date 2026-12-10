@@ -1,12 +1,13 @@
-# STEP 3 — CANONICAL HISTORICAL BASKETBALL DATA LEDGER (REV 4)
+# STEP 3 — CANONICAL HISTORICAL BASKETBALL DATA LEDGER (REV 5)
 
-Status: IMPLEMENTED — DIRECTOR REV 4 CORRECTIONS APPLIED · Ledger schema `bb-hist-ledger-v1` · PR #13 (draft)
+Status: IMPLEMENTED — DIRECTOR REV 5 CORRECTIONS APPLIED · Ledger schema `bb-hist-ledger-v1` · PR #13 (draft)
 
 - Repository: `Bitplugceo/TheBetCeo-Basketball`, PR #13, branch `vibe/step3-hist-ledger-ca392e`.
 - Starting HEAD SHA (Step 2 tip): `b8cceec823ccbe53cff3a51051967575c07fb744`.
 - Rev 1 commit (preserved): `3e1f9237d4e4055b679daeefccef3a0c0b19aadf`.
 - Rev 2 commit (preserved): `b52188f5ee8950f95f8d266e8ce6db89aebcbd95`.
 - Rev 3 commit (preserved): `56d6d014c8324a2e374aa4e1f42248dde614e4da`.
+- Rev 4 commit (preserved): `2d485fd718cf4fe12b733eb037b3325198cedd39`.
 - Step 2 preservation point intact: freeze gate `OF-1` (`index.html`, `ENABLED = true`), tag
   `pre-engine-overhaul-step-1-20261210T083932Z` untouched.
 - Scope: Step 3 only. No Step 4 work was started.
@@ -49,6 +50,38 @@ Status: IMPLEMENTED — DIRECTOR REV 4 CORRECTIONS APPLIED · Ledger schema `bb-
 | 7 | res-8 must genuinely reverse ingestion order | Fixed: the doubleheader test now ingests x→y and y→x in two separate ledgers and compares the resulting ID sets; previously both ledgers ingested in the same order and only the output array was relabelled. |
 | 8 | Regression tests for every defect | Added sections 12–15 (34 new tests): ownership-first + order-invariant cross-date rescheduling (`own-1`–`own-11`), team renames/legacy adoption (`ren-1`–`ren-6`), stale/unknown-timestamp handling (`stale-1`–`stale-9`), claim history/snapshot immutability/tampered fingerprints (`hist-1`–`hist-4`, `fp-7`–`fp-9`) and period-vs-full-time eligibility (`per-1`–`per-4`). |
 | 9 | Documentation and real test count | This section; the suite now runs **196 tests, 196 passed, 0 failed** against the exact shipped `index.html` block (rev 3: 157). |
+
+
+## 0d. Director rev-5 findings — resolution summary
+
+| # | Requirement | Resolution |
+|---|---|---|
+| 1 | Freshness: missing timestamp on EITHER side is UNORDERABLE; authorized manual override | Fixed: `freshnessVsClaim` now returns `unorderable` when the prior claim's OR the observation's retrieval timestamp is missing — such an observation can never overwrite anything (tests `fresh-1`–`fresh-3`; both-known stale/fresh in `fresh-4`, `stale-1`). The ONLY override path is the public `applyCorrection` API, which passes `authorizedOverride` into `applyCorrectionVersion`: an override of an unorderable comparison still applies, and is recorded in the version reason (`…:manual-authorized-freshness-override`) and in the claim history (`note: "manual-authorized-override"` with the actual freshness) (`fresh-6`–`fresh-8`). A fresh manual correction carries no override label (`fresh-10`); unknown games are rejected (`fresh-9`). Stale/unorderable observations never affect canonical identity or schedule anchoring: the reanchor calls were REMOVED from both stale ingest branches, `applyCorrectionVersion` only reanchors on provably fresh claims, and `maybeReanchor` itself now excludes claim-history entries whose freshness is not `fresh` (`own-11` rewritten, `own-6` rewritten). The verified-reobservation upgrade path is freshness-gated too. |
+| 2 | Score reconciliation: one-sided components never "reconciled"; full-time results preserved | Fixed: `normalizeScores` separates CONTRADICTIONS (components that cannot coexist with the finals → `inconsistent`) from INCOMPLETENESS. One-sided finals / regulation / overtime / period-row components produce the new basis `components_incomplete`: never labelled `reconciled`, never `derivedProven`, but a valid complete full-time pair stays full-time ELIGIBLE (tests `scb-1`–`scb-5`). `eligibilityOf` accepts `reconciled | finals-only | components_incomplete`; `insufficient` / `inconsistent` stay ineligible. |
+| 3 | Period reconciliation: complete rows must mathematically reconcile | Fixed: complete period rows are checked against three bases — the finals, the regulation scores (regulation-only rows, e.g. 2-period or 4-period competitions), or regulation + overtime. Rows matching none are a contradiction (`inconsistent`, full-time ineligible, `pb-4`). New stored field `periodRowsReconciled` (carried through both merge paths); `periodEligibilityOf` now requires it, not merely complete arrays (`period_rows_unreconciled`, `pb-6`–`pb-8`). Two-period rows summing to finals (`pb-1`), 4-period + explicit OT row summing to finals (`pb-2`) and regulation rows + separate OT components (`pb-3`) are all period-eligible. |
+| 4 | Conflict resolution: reject VERIFIED claims with insufficient/inconsistent basis; no auto-resolution while period claims disagree | Fixed: `resolveScoreConflict` validates the evidence claim's ACTUAL reconciliation status and rejects `insufficient` / `inconsistent` bases with `evidence_claim_score_basis_invalid` (`crn-2`, `crn-3`), leaving the conflict open and the game untouched (`crn-4`). `claimsAgree` now includes period rows, so automatic resolution cannot fire while providers still disagree on period data even when full-time scores match (`crn-5`, `crn-6`); when all claims agree including rows, the conflict auto-resolves and `periodDataConflicted` clears (`crn-7`). A defined-rule resolution keeps both original claims and records who/why/what (`crn-8`). |
+| 5 | Audit integrity: audit metadata in snapshots; fail-safe legacy adoption; claim metadata | Fixed: version snapshots now embed `duplicateFlags`, `reanchors`, `reanchorBlocked` and `exclusions`; because the snapshot digest covers the whole record, integrity recomputation detects tampering with any of them (`aud-1`–`aud-4`, `pb-8`). `ensureTeam` legacy-key adoption now collects EVERY legacy mapping for a provider team ID and FAILS SAFELY when they disagree on the canonical team — the observation is rejected (`team_identity_conflict:legacy_alias_mapping`), no team is created, no merge happens (`aud-5`, `aud-6`). Claim-history entries now carry competition, season, league and normalized/raw team identity metadata, frozen in snapshots too (`aud-7`, `aud-8`). |
+| 6 | Regression tests for every defect | Added/rewritten sections 12 (rev-5 semantics), 16–20: freshness matrix + authorized override (`fresh-1`–`fresh-10`), one-sided components (`scb-1`–`scb-5`), period bases (`pb-1`–`pb-8`), conflict hardening (`crn-1`–`crn-8`), audit integrity (`aud-1`–`aud-8`), fresh-reanchor positive/block paths (`own-12`–`own-14`), and rewritten order-stability tests (`own-3`, `own-5`, `own-6`, `own-11`, `res-13`). |
+| 7 | Documentation and real test count | This section; the suite now runs **238 tests, 238 passed, 0 failed** against the exact shipped `index.html` block (rev 4: 196, rev 3: 157, rev 2: 109). |
+
+### Rev-5 test-fixture corrections found by the stricter reconciliation
+
+The new exact period-basis reconciliation exposed a REAL defect in the rev-4 test fixture for the
+`BB_TEAM_RESULTS_V1` adapter (section 8): its home period rows summed to 80 regardless of the
+game index while the finals were `80+i`, i.e. the fixture data itself was internally inconsistent
+and rev 4's weaker "rows exceed finals" check never noticed. The fixture was corrected
+(`hp: [20+i, 20, 20, 20]`), and `src-4` now passes with the honest basis. This is direct evidence
+that the rev-5 reconciliation catches inconsistencies the previous check missed.
+
+### Rev-5 semantics note: canonical IDs under stale redelivery
+
+Under rev 5 a stale (or unorderable) later observation NEVER reanchors a game. Therefore two
+ingestion orders of the same {original, rescheduled} pair resolve to one game each with the same
+final schedule, scores and verification, but each order keeps the canonical ID of the slot its
+FRESH claims anchor to (`own-3`, `res-13` rewritten to assert per-order stability under repeated
+re-ingestion instead of cross-order ID equality). A FRESH correction to an earlier start still
+reanchors with an alias (`own-12`, `own-13`), and a fresh reanchor into an occupied slot is still
+blocked and flagged, never merged (`own-14`).
 
 ## 1. Historical source inventory (unchanged from rev 1, plus QX adapter)
 
@@ -195,6 +228,18 @@ Rev-3 delta vs rev-2 commit `b52188f5ee8950f95f8d266e8ce6db89aebcbd95`:
 see the PR description for the exact per-file figures (index.html module block, test harness,
 this report, new CI workflow, regenerated coverage report).
 
+Rev-4 delta vs rev-3 commit `56d6d014c8324a2e374aa4e1f42248dde614e4da`: see the PR description.
+
+Rev-5 delta vs rev-4 commit `2d485fd718cf4fe12b733eb037b3325198cedd39` (`git diff --numstat`):
+
+| File | Insertions | Deletions |
+|---|---|---|
+| `index.html` | 142 | 56 |
+| `tests/run-step3-tests.js` | 351 | 21 |
+| `docs/engine-overhaul/STEP-3-HISTORICAL-LEDGER.md` | 51 | 5 |
+| `docs/engine-overhaul/STEP-3-COVERAGE-REPORT.json` | 1 | 1 |
+| **Total** | **545** | **83** |
+
 `index.html` remains purely additive vs the Step 2 tree (single appended script block; the
 freeze gate, guard sites and all serving code are byte-unchanged). No historical record was
 deleted or rewritten; no backup snapshot was merged; the Step 2 freeze remains active; no
@@ -213,7 +258,8 @@ prediction, model, market, settlement or venue-prediction code was touched.
 
 ## 10. Final status
 
-**STEP 3 PARTIAL — REV 2 CORRECTIONS APPLIED, awaiting director re-review.** All eight findings
-fixed with regression tests (109/109 executed against the exact shipped block); freeze and
-prediction-serving state preserved; PR #13 kept in draft. Not claimed PASS — independent
+**STEP 3 PARTIAL — REV 5 CORRECTIONS APPLIED, awaiting director re-review.** All rev-5 findings
+fixed with regression tests (238/238 executed against the exact shipped block); the Step 2 freeze
+(`OF-1`) and prediction-serving state are unchanged (`index.html` remains purely additive vs the
+Step 2 tree; zero deleted lines vs baseline); PR #13 kept in draft. Not claimed PASS — independent
 director review of the corrected implementation is required. No Step 4 work was started.

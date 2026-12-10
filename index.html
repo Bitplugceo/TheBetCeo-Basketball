@@ -110734,6 +110734,7 @@ else setTimeout(renderPanel, 300);
 })();</script> 
 <script id="bbHistLedgerStep3">
 /* === BB-HIST-LEDGER-V1 BEGIN === */
+/* === BB-HIST-LEDGER-V1 BEGIN === */
 /* STEP 3 (rev 2) — Canonical historical basketball game ledger (foundation only).
    Scope guards, enforced by construction in this block:
    - Read-only adapters over existing stores (BB_TEAM_RESULTS_V1 / BB_QX_STORE_V1): originals never written.
@@ -110903,6 +110904,18 @@ else setTimeout(renderPanel, 300);
     if (k.indexOf("|id:") !== -1) {
       var legacyPrefix = "bbt|" + String(providerName || "") + "|" + String(providerTeamId == null ? "" : providerTeamId) + "|";
       var legacyMap = data.meta.teamKeyToCanonical || {};
+      /* Director rev 5: collect EVERY legacy mapping for this provider team ID first. If the
+         legacy mappings disagree on the canonical team, adoption must FAIL SAFELY — no
+         silent adoption, no merge, no new team. The caller records the conflict. */
+      var legacyCanonicals = [];
+      Object.keys(legacyMap).forEach(function (lk) {
+        if (lk.indexOf(legacyPrefix) !== 0) return;
+        var lc = legacyMap[lk];
+        if (data.teams[lc] && legacyCanonicals.indexOf(lc) === -1) legacyCanonicals.push(lc);
+      });
+      if (legacyCanonicals.length > 1) {
+        return { canonicalId: null, created: false, teamKey: k, legacyConflict: true, conflicting: legacyCanonicals };
+      }
       Object.keys(legacyMap).some(function (lk) {
         if (lk.indexOf(legacyPrefix) !== 0) return false;
         var legacyCanonical = legacyMap[lk];
@@ -111047,46 +111060,65 @@ else setTimeout(renderPanel, 300);
         convention = { finalIncludesOvertime: false, evidence: "explicit-zero-overtime" };
       }
     }
-    /* Internal score reconciliation (director rev 3): components must agree with the finals
-       they claim to explain. Inconsistencies are preserved and flagged, never labelled proven. */
-    var issues = [];
+    /* Internal score reconciliation (director rev 3 + rev 5). Contradictions (components
+       that cannot coexist with the supplied finals) make a record INCONSISTENT. Incomplete
+       evidence (one-sided components) is recorded separately: it never invalidates a valid
+       full-time score, but it must never be labelled "reconciled" either — the record gets
+       the components_incomplete basis, which is full-time eligible and period-ineligible. */
+    var contradictions = [], incompleteness = [];
     var finalsComplete = fh !== null && fa !== null;
-    var oneSided = (fh === null) !== (fa === null);
+    var oneSidedFinals = (fh === null) !== (fa === null);
+    var oneSidedReg = (rh === null) !== (ra === null);
+    var oneSidedOT = (oh === null) !== (oa === null);
+    var oneSidedRows = (ph === null) !== (pa === null);
     var componentsSupplied = rh !== null || ra !== null || oh !== null || oa !== null || ph !== null || pa !== null;
-    if (oneSided) issues.push("one-sided final scores (one team total missing)");
+    if (oneSidedFinals) incompleteness.push("one-sided final scores (one team total missing)");
+    if (oneSidedReg) incompleteness.push("one-sided regulation components");
+    if (oneSidedOT) incompleteness.push("one-sided overtime components");
+    if (oneSidedRows) incompleteness.push("one-sided period rows");
     if (finalsComplete && rh !== null && ra !== null) {
       if (oh !== null && oa !== null) {
-        if (fh !== rh + oh) issues.push("final-home != regulation-home + overtime-home");
-        if (fa !== ra + oa) issues.push("final-away != regulation-away + overtime-away");
+        if (fh !== rh + oh) contradictions.push("final-home != regulation-home + overtime-home");
+        if (fa !== ra + oa) contradictions.push("final-away != regulation-away + overtime-away");
       } else if (oh === null && oa === null) {
-        if (fh !== rh) issues.push("final-home != regulation-home with no overtime supplied");
-        if (fa !== ra) issues.push("final-away != regulation-away with no overtime supplied");
+        if (fh !== rh) contradictions.push("final-home != regulation-home with no overtime supplied");
+        if (fa !== ra) contradictions.push("final-away != regulation-away with no overtime supplied");
       }
     }
-    if (finalsComplete && ph && pa && ph.length === pa.length &&
-        ph.every(function (v) { return v !== null; }) && pa.every(function (v) { return v !== null; })) {
+    /* Director rev 5: complete period rows must mathematically reconcile with one of the
+       supported bases — the finals themselves, the regulation scores (regulation-only rows,
+       e.g. two- or four-period competitions without overtime), or regulation + overtime
+       (rows that include an explicit overtime row). Rows matching none of these bases are
+       a contradiction, not silently accepted. */
+    var rowsComplete = !!(ph && pa && ph.length === pa.length &&
+      ph.every(function (v) { return v !== null; }) && pa.every(function (v) { return v !== null; }));
+    var rowsReconciled = false;
+    if (rowsComplete) {
       var sumH = 0, sumA = 0;
       for (var pi = 0; pi < ph.length; pi++) { sumH += ph[pi]; sumA += pa[pi]; }
-      if (oh !== null && oa !== null) {
-        if (sumH !== fh) issues.push("home period rows do not reconcile with final-home");
-        if (sumA !== fa) issues.push("away period rows do not reconcile with final-away");
-      } else if (rh === null && ra === null) {
-        /* Period-row semantics unknown (regulation-only rows vs rows including overtime):
-           only the impossible direction is flagged — rows can never exceed the final. */
-        if (sumH > fh || sumA > fa) issues.push("period rows exceed final scores");
+      var matchesFinal = finalsComplete && sumH === fh && sumA === fa;
+      var matchesReg = rh !== null && ra !== null && sumH === rh && sumA === ra;
+      var matchesRegPlusOT = rh !== null && ra !== null && oh !== null && oa !== null &&
+        sumH === rh + oh && sumA === ra + oa;
+      rowsReconciled = matchesFinal || matchesReg || matchesRegPlusOT;
+      if (finalsComplete && !rowsReconciled) {
+        contradictions.push("complete period rows do not reconcile with the final or regulation score basis");
       }
     }
-    var reconciliation;
-    if (!finalsComplete) reconciliation = { status: "insufficient", issues: issues };
-    else if (issues.length) reconciliation = { status: "inconsistent", issues: issues };
-    else if (componentsSupplied) reconciliation = { status: "reconciled", issues: [] };
-    else reconciliation = { status: "finals-only", issues: [] };
+    var recStatus;
+    if (!finalsComplete) recStatus = "insufficient";
+    else if (contradictions.length) recStatus = "inconsistent";
+    else if (incompleteness.length) recStatus = "components_incomplete";
+    else if (componentsSupplied) recStatus = "reconciled";
+    else recStatus = "finals-only";
+    var reconciliation = { status: recStatus, issues: contradictions.concat(incompleteness) };
     return {
       finalHome: fh, finalAway: fa,
       regulationHome: rh, regulationAway: ra,
       overtimeHome: oh, overtimeAway: oa,
       periodsHome: ph, periodsAway: pa,
       periodsComplete: !!allPeriods,
+      periodRowsReconciled: rowsReconciled,
       derivedTotalHome: derivedProven ? derivedHome : null,
       derivedTotalAway: derivedProven ? derivedAway : null,
       derivedMargin: derivedProven ? derivedHome - derivedAway : null,
@@ -111182,6 +111214,11 @@ else setTimeout(renderPanel, 300);
       at: root.Date.now(), retrievedAt: obs.retrievedAt,
       providerName: obs.providerName, providerRecordId: obs.providerRecordId,
       observationFingerprint: obsFp, verification: obs.verification, status: obs.status,
+      competitionId: obs.competitionId, competitionName: obs.competitionName,
+      leagueKey: obs.leagueKey, leagueKeyResolved: obs.leagueKeyResolved === true,
+      seasonId: obs.seasonId, seasonLabel: obs.seasonLabel,
+      homeTeam: { providerId: obs.homeTeam.providerId, nameRaw: obs.homeTeam.nameRaw, nameNormalized: obs.homeTeam.nameNormalized },
+      awayTeam: { providerId: obs.awayTeam.providerId, nameRaw: obs.awayTeam.nameRaw, nameNormalized: obs.awayTeam.nameNormalized },
       scheduledAt: obs.scheduledAt, completedAt: obs.completedAt, completionKnown: obs.completionKnown,
       scores: JSON.parse(JSON.stringify(obs.scores)), venue: JSON.parse(JSON.stringify(obs.venue)),
       freshness: freshness
@@ -111193,21 +111230,14 @@ else setTimeout(renderPanel, 300);
   /* Director rev 4 — staleness gate. An observation may only overwrite game state when it is
      provably at least as fresh as the state it would replace. An observation with an unknown
      retrieval time can never overwrite known-newer state; it is preserved as history only. */
+  /* Director rev 5: a missing timestamp on EITHER side makes the comparison UNORDERABLE —
+     such an observation can never overwrite anything. Only an explicitly authorized manual
+     correction (applyCorrection) may override, and the override is recorded. */
   function freshnessVsClaim(obs, priorClaim) {
     var priorT = priorClaim && isFiniteMs(priorClaim.retrievedAt) ? priorClaim.retrievedAt : null;
     var obsT = isFiniteMs(obs.retrievedAt) ? obs.retrievedAt : null;
-    if (priorT === null && obsT === null) return "unorderable";
-    if (priorT === null) return "fresh";
-    if (obsT === null) return "unorderable";
+    if (priorT === null || obsT === null) return "unorderable";
     return obsT >= priorT ? "fresh" : "stale";
-  }
-  function newestClaimRetrieval(game) {
-    var maxT = null;
-    Object.keys(game.providers || {}).forEach(function (p) {
-      var c = game.providers[p];
-      if (isFiniteMs(c.retrievedAt) && (maxT === null || c.retrievedAt > maxT)) maxT = c.retrievedAt;
-    });
-    return maxT;
   }
 
   /* Director rev 4 — canonical reanchoring. A rescheduled provider event must keep ONE
@@ -111217,8 +111247,14 @@ else setTimeout(renderPanel, 300);
      min-start slot ID; the previous ID is kept as an alias so every earlier reference still
      resolves. Nothing is deleted: the game record, versions and claims move intact. */
   function maybeReanchor(data, game, reasonLabel) {
+    /* Director rev 5: ONLY provably fresh claims may influence canonical identity or
+       schedule anchoring. Stale and unorderable claims are preserved as history but are
+       excluded from the anchor computation. */
     var starts = [];
-    (game.providerClaimHistory || []).forEach(function (c) { if (isFiniteMs(c.scheduledAt)) starts.push(c.scheduledAt); });
+    (game.providerClaimHistory || []).forEach(function (c) {
+      if (c.freshness && c.freshness !== "fresh") return;
+      if (isFiniteMs(c.scheduledAt)) starts.push(c.scheduledAt);
+    });
     Object.keys(game.providers || {}).forEach(function (p) {
       var c = game.providers[p];
       if (isFiniteMs(c.scheduledAt)) starts.push(c.scheduledAt);
@@ -111270,10 +111306,20 @@ else setTimeout(renderPanel, 300);
       if (!obs.providerRecordId) { result.reason = "provider_record_id_required"; return result; }
       if (!obs.homeTeam.canonicalId) {
         var ht = ensureTeam(data, obs.providerName, obs.homeTeam.providerId, obs.homeTeam.nameRaw);
+        if (ht.legacyConflict) {
+          result.reason = "team_identity_conflict:legacy_alias_mapping";
+          result.conflictingTeams = ht.conflicting;
+          return result;
+        }
         obs.homeTeam.canonicalId = ht.canonicalId;
       }
       if (!obs.awayTeam.canonicalId) {
         var at = ensureTeam(data, obs.providerName, obs.awayTeam.providerId, obs.awayTeam.nameRaw);
+        if (at.legacyConflict) {
+          result.reason = "team_identity_conflict:legacy_alias_mapping";
+          result.conflictingTeams = at.conflicting;
+          return result;
+        }
         obs.awayTeam.canonicalId = at.canonicalId;
       }
       var ident = resolveFixtureIdentity(data, obs);
@@ -111307,7 +111353,8 @@ else setTimeout(renderPanel, 300);
         var priorObs = game.providers[obs.providerName];
         if (priorObs.observationFingerprint === obsFp) {
           result.ok = true; result.action = "unchanged";
-          if (priorObs.verification === VERIFICATION.CONFLICTED && obs.verification === VERIFICATION.VERIFIED) {
+          if (priorObs.verification === VERIFICATION.CONFLICTED && obs.verification === VERIFICATION.VERIFIED &&
+              freshnessVsClaim(obs, priorObs) === "fresh") {
             /* An explicitly VERIFIED re-observation can upgrade an earlier conflicted claim
                from the SAME provider record — recorded as a correction version, never silent. */
             applyCorrectionVersion(data, game, obs, "same_provider_record_verified_reobservation", obsFp, result);
@@ -111323,9 +111370,9 @@ else setTimeout(renderPanel, 300);
         var freshness = freshnessVsClaim(obs, priorObs);
         if (freshness !== "fresh") {
           var appended = recordClaimHistory(game, obs, obsFp, freshness, "stale-or-unorderable-same-provider-record");
-          var ra = maybeReanchor(data, game, "min-schedule-anchor");
+          /* Director rev 5: a stale or unorderable observation is preserved as history only —
+             it must never affect canonical identity, schedule anchoring or any game state. */
           if (appended) pushVersion(game, "stale-observation-recorded:" + freshness, obsFp);
-          else if (ra.moved) pushVersion(game, "canonical-reanchor:min-schedule-anchor", null);
           result.ok = true; result.action = "stale_ignored"; result.reason = "observation_freshness:" + freshness;
           result.canonicalId = game.canonicalId;
           return result;
@@ -111341,9 +111388,7 @@ else setTimeout(renderPanel, 300);
         var freshness2 = freshnessVsClaim(obs, game.providers[obs.providerName]);
         if (freshness2 !== "fresh") {
           var appended2 = recordClaimHistory(game, obs, obsFp, freshness2, "stale-or-unorderable-same-provider-relist");
-          var ra2 = maybeReanchor(data, game, "min-schedule-anchor");
           if (appended2) pushVersion(game, "stale-observation-recorded:" + freshness2, obsFp);
-          else if (ra2.moved) pushVersion(game, "canonical-reanchor:min-schedule-anchor", null);
           result.ok = true; result.action = "stale_ignored"; result.reason = "observation_freshness:" + freshness2;
           result.canonicalId = game.canonicalId;
           return result;
@@ -111451,16 +111496,28 @@ else setTimeout(renderPanel, 300);
   }
 
   /* Immutable correction: original version preserved, new version appended, linked. */
-  function applyCorrectionVersion(data, game, obs, reason, obsFp, result) {
-    var prevVersion = game.currentVersion;
+  function applyCorrectionVersion(data, game, obs, reason, obsFp, result, opts) {
+    var o = opts || {};
+    var authorizedOverride = o.authorizedOverride === true;
     var priorClaim = game.providers[obs.providerName];
-    recordClaimHistory(game, obs, obsFp, "fresh", null);
+    var freshness = freshnessVsClaim(obs, priorClaim);
+    /* Director rev 5: every mutation entry point enforces the freshness rule. An automatic
+       correction requires provable freshness; only an explicitly authorized manual
+       correction may override an unorderable comparison, and the override is recorded. */
+    if (freshness !== "fresh" && !authorizedOverride) {
+      result.reason = "observation_freshness:" + freshness;
+      return false;
+    }
+    if (authorizedOverride && freshness !== "fresh") {
+      recordClaimHistory(game, obs, obsFp, freshness, "manual-authorized-override");
+    } else {
+      recordClaimHistory(game, obs, obsFp, "fresh", null);
+    }
     game.providers[obs.providerName] = providerClaim(obs, obsFp);
     /* Reschedule safety: a re-delivered OLDER observation (earlier retrievedAt) must not drag
        the schedule of an already-rescheduled fixture backwards. Ties and missing stamps
        preserve the stored schedule. */
-    var newerRetrieval = !priorClaim || !isFiniteMs(priorClaim.retrievedAt) ||
-      !isFiniteMs(obs.retrievedAt) || obs.retrievedAt >= priorClaim.retrievedAt;
+    var newerRetrieval = authorizedOverride || freshness === "fresh";
     if (newerRetrieval && obs.scheduledAt && (!game.scheduledAt || obs.scheduledAt !== game.scheduledAt)) {
       game.scheduledAt = obs.scheduledAt;
     }
@@ -111473,9 +111530,13 @@ else setTimeout(renderPanel, 300);
     if (obs.competitionName && !game.competitionName) game.competitionName = obs.competitionName;
     reconcileScores(game, obs);
     reevaluateConflicts(game);
-    maybeReanchor(data, game, "min-schedule-anchor");
-    pushVersion(game, reason, obsFp);
+    /* Director rev 5: a stale or unorderable observation must never affect canonical
+       identity or schedule anchoring — even under an authorized override, anchoring only
+       happens from provably fresh claims. */
+    if (freshness === "fresh") maybeReanchor(data, game, "min-schedule-anchor");
+    pushVersion(game, reason + (authorizedOverride && freshness !== "fresh" ? ":manual-authorized-freshness-override" : ""), obsFp);
     result.ok = true; result.action = "corrected"; result.version = game.currentVersion;
+    return true;
   }
 
   function reconcileScores(game, obs) {
@@ -111498,7 +111559,7 @@ else setTimeout(renderPanel, 300);
       periodsHome: cur.periodsHome, periodsAway: cur.periodsAway
     });
     var keep = ["finalHome", "finalAway", "regulationHome", "regulationAway", "overtimeHome", "overtimeAway",
-      "periodsHome", "periodsAway", "periodsComplete", "derivedTotalHome", "derivedTotalAway",
+      "periodsHome", "periodsAway", "periodsComplete", "periodRowsReconciled", "derivedTotalHome", "derivedTotalAway",
       "derivedMargin", "derivedProven", "convention", "reconciliation", "quarterScoresVerified", "scoresPresent"];
     for (var i = 0; i < keep.length; i++) cur[keep[i]] = merged[keep[i]];
   }
@@ -111524,7 +111585,7 @@ else setTimeout(renderPanel, 300);
     };
     var normalized = normalizeScores(merged);
     var keep = ["finalHome", "finalAway", "regulationHome", "regulationAway", "overtimeHome", "overtimeAway",
-      "periodsHome", "periodsAway", "periodsComplete", "derivedTotalHome", "derivedTotalAway",
+      "periodsHome", "periodsAway", "periodsComplete", "periodRowsReconciled", "derivedTotalHome", "derivedTotalAway",
       "derivedMargin", "derivedProven", "convention", "reconciliation", "quarterScoresVerified", "scoresPresent"];
     for (var i = 0; i < keep.length; i++) cur[keep[i]] = normalized[keep[i]];
     if (game.status === GAME_STATUS.UNKNOWN && obs.status !== GAME_STATUS.UNKNOWN) game.status = obs.status;
@@ -111546,8 +111607,12 @@ else setTimeout(renderPanel, 300);
     for (var i = 0; i < names.length; i++) {
       var c = game.providers[names[i]];
       var s = c.scores || {};
+      /* Director rev 5: period rows are part of the claim. Auto-resolution must NOT fire
+         while two providers still disagree on period data, even when their full-time
+         scores match. */
       var key = [s.finalHome, s.finalAway, s.regulationHome, s.regulationAway,
-        s.overtimeHome, s.overtimeAway].join("|");
+        s.overtimeHome, s.overtimeAway,
+        JSON.stringify(s.periodsHome || null), JSON.stringify(s.periodsAway || null)].join("|");
       if (base === null) base = key;
       else if (key !== base) return false;
     }
@@ -111565,6 +111630,8 @@ else setTimeout(renderPanel, 300);
       c.resolvedBy = "automatic-claims-agreement";
       c.resolutionRule = "all-provider-claims-agree";
     });
+    /* All claims agree including period rows: the period-data conflict flag can clear. */
+    if (game.scores) game.scores.periodDataConflicted = false;
     game.verification = deriveVerificationFromProviders(game);
   }
 
@@ -111586,6 +111653,15 @@ else setTimeout(renderPanel, 300);
       }
       if (claim.verification !== VERIFICATION.VERIFIED) {
         result.reason = "evidence_claim_not_verified"; return result;
+      }
+      /* Director rev 5: a VERIFIED label alone is not enough — the evidence claim's actual
+         score basis must be complete and internally consistent. A claim whose basis is
+         insufficient or inconsistent can never be the authoritative basis. */
+      var evRec = claim.scores && claim.scores.reconciliation ? claim.scores.reconciliation.status : null;
+      if (evRec === "insufficient" || evRec === "inconsistent") {
+        result.reason = "evidence_claim_score_basis_invalid";
+        result.evidenceScoreBasis = evRec;
+        return result;
       }
       var openConflicts = (g.conflicts || []).filter(function (c) { return !c.resolved; });
       if (!openConflicts.length) { result.reason = "no_open_conflict"; return result; }
@@ -111676,7 +111752,11 @@ else setTimeout(renderPanel, 300);
       providerIds: Object.keys(g.providers || {}).sort(),
       providers: g.providers || {},
       providerClaimHistory: g.providerClaimHistory || [],
-      conflicts: g.conflicts || []
+      conflicts: g.conflicts || [],
+      duplicateFlags: g.duplicateFlags || [],
+      reanchors: g.reanchors || [],
+      reanchorBlocked: g.reanchorBlocked || null,
+      exclusions: g.exclusions || []
     }));
   }
 
@@ -111750,10 +111830,11 @@ else setTimeout(renderPanel, 300);
     }
     else {
       var rec = g.scores && g.scores.reconciliation ? g.scores.reconciliation.status : null;
-      /* A complete, valid score basis is required: a reconciled component set, or a
-         complete finals pair with no components supplied. One team's score alone is
-         never sufficient; internally inconsistent components are flagged, not eligible. */
-      if (!g.scores || rec !== "reconciled" && rec !== "finals-only") {
+      /* A complete, valid score basis is required: a reconciled component set, a finals
+         pair with incomplete component evidence, or a complete finals pair with no
+         components supplied. One team's score alone is never sufficient; internally
+         inconsistent components are flagged, not eligible. */
+      if (!g.scores || rec !== "reconciled" && rec !== "finals-only" && rec !== "components_incomplete") {
         reason = rec === "inconsistent" ? "score_basis:inconsistent"
           : rec === "insufficient" ? "score_basis:insufficient"
           : "no_verified_scores";
@@ -111774,6 +111855,7 @@ else setTimeout(renderPanel, 300);
     var ft = eligibilityOf(g, Infinity);
     if (!ft.eligible) return { eligible: false, fullTimeEligible: false, reason: "full_time_not_eligible:" + ft.reason };
     if (!g.scores || !g.scores.periodsComplete) return { eligible: false, fullTimeEligible: true, reason: "period_rows_incomplete" };
+    if (!g.scores.periodRowsReconciled) return { eligible: false, fullTimeEligible: true, reason: "period_rows_unreconciled" };
     if (g.scores.periodDataConflicted) return { eligible: false, fullTimeEligible: true, reason: "period_data_conflicted" };
     return { eligible: true, fullTimeEligible: true, reason: null };
   }
@@ -112208,7 +112290,10 @@ else setTimeout(renderPanel, 300);
         }
         var obsFp = observationFingerprint(normalized);
         var result = { canonicalId: cid };
-        applyCorrectionVersion(data, g, normalized, String(reason || "explicit_correction"), obsFp, result);
+        /* A manual correction through the public API is the EXPLICITLY AUTHORIZED override
+           path (director rev 5): it may correct an unorderable comparison, and the override
+           is recorded in the claim history and the version reason. */
+        applyCorrectionVersion(data, g, normalized, String(reason || "explicit_correction"), obsFp, result, { authorizedOverride: true });
         persist();
         return { ok: true, canonicalId: cid, version: g.currentVersion, prevVersion: g.currentVersion - 1 };
       },
@@ -112297,6 +112382,7 @@ else setTimeout(renderPanel, 300);
   root.BBHistLedger = BBHistLedger;
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-LEDGER-V1 END === */
+  /* === BB-HIST-LEDGER-V1 END === */
 
 
 
