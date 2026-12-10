@@ -5878,7 +5878,7 @@ milan: "milano",
 athens: "athina",
 moscow: "moskva"
 };
-var BB_SPORTY_PHRASES = [ [ "niners chemnitz", "chemnitz" ], [ "bv chemnitz 99", "chemnitz" ], [ "chemnitz 99", "chemnitz" ], [ "south east melbourne phoenix", "semelbourne phoenix" ], [ "s e melbourne phoenix", "semelbourne phoenix" ], [ "melbourne phoenix", "semelbourne phoenix" ], [ "new zealand breakers", "nz breakers" ], [ "ratiopharm ulm", "ulm" ], [ "bahcesehir college istanbul", "bahcesehir koleji" ], [ "bahcesehir college", "bahcesehir koleji" ], [ "bahcesehir kolej", "bahcesehir koleji" ], [ "bahcesehir koleji istanbul", "bahcesehir koleji" ], [ "mhp riesen ludwigsburg", "ludwigsburg" ], [ "telekom baskets bonn", "bonn" ], [ "real madrid baloncesto", "real madrid" ], [ "olympiacos piraeus", "olympiacos" ], [ "panathinaikos athina", "panathinaikos" ], [ "crvena zvezda", "zvezda" ], [ "red star", "zvezda" ], [ "partizan mozzart bet", "partizan" ], [ "maccabi playtika tel aviv", "maccabi tel aviv" ], [ "michigan wolverines", "michigan" ], [ "kansas jayhawks", "kansas" ], [ "valencia basket", "valencia" ], [ "bayern munich", "bayern" ], [ "bayern munchen", "bayern" ], [ "olympiacos piraeus", "olympiacos" ], [ "fenerbahce beko", "fenerbahce" ], [ "la lakers", "los angeles lakers" ] ];
+var BB_SPORTY_PHRASES = [ [ "niners chemnitz", "chemnitz" ], [ "bv chemnitz 99", "chemnitz" ], [ "chemnitz 99", "chemnitz" ], [ "south east melbourne phoenix", "semelbourne phoenix" ], [ "s e melbourne phoenix", "semelbourne phoenix" ], [ "melbourne phoenix", "semelbourne phoenix" ], [ "new zealand breakers", "nz breakers" ], [ "ratiopharm ulm", "ulm" ], [ "bahcesehir college istanbul", "bahcesehir koleji" ], [ "bahcesehir college", "bahcesehir koleji" ], [ "bahcesehir kolej", "bahcesehir koleji" ], [ "bahcesehir koleji istanbul", "bahcesehir koleji" ], [ "mhp riesen ludwigsburg", "ludwigsburg" ], [ "telekom baskets bonn", "bonn" ], [ "real madrid baloncesto", "real madrid" ], [ "olympiacos piraeus", "olympiacos" ], [ "olympiakos piraeus", "olympiacos" ], [ "panathinaikos athina", "panathinaikos" ], [ "panathinaikos bc", "panathinaikos" ], [ "crvena zvezda", "zvezda" ], [ "red star", "zvezda" ], [ "partizan mozzart bet", "partizan" ], [ "maccabi playtika tel aviv", "maccabi tel aviv" ], [ "michigan wolverines", "michigan" ], [ "kansas jayhawks", "kansas" ], [ "valencia basket", "valencia" ], [ "bayern munich", "bayern" ], [ "bayern munchen", "bayern" ], [ "olympiacos piraeus", "olympiacos" ], [ "fenerbahce beko", "fenerbahce" ], [ "la lakers", "los angeles lakers" ] ];
 function bbNormTeam(s) {
 s = String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/[^a-z0-9 ]+/g, " ");
 var stop = {
@@ -5921,7 +5921,7 @@ if (!A.length || !B.length) return 0;
 var hit = 0;
 A.forEach(function(w) {
 if (B.some(function(x) {
-return x === w || w.length >= 4 && x.length >= 4 && (x.indexOf(w) === 0 || w.indexOf(x) === 0);
+return x === w || w.length >= 4 && x.length >= 4 && (x.indexOf(w) === 0 || w.indexOf(x) === 0) || w.length >= 6 && x.length >= 6 && w.replace(/c/g, "k") === x.replace(/c/g, "k");
 })) hit++;
 });
 return hit >= 2 ? hit / Math.min(A.length, B.length) : hit / Math.max(A.length, B.length);
@@ -5935,6 +5935,8 @@ hyundai: 0,
 mobis: 0,
 playtika: 1,
 mozzart: 1,
+aktor: 1,
+fuzul: 1,
 bet: 1,
 meridianbet: 1,
 soccerbet: 1,
@@ -6047,7 +6049,6 @@ var keep = function(w) {
 return BB_SPORTY_SPONSOR[w] !== 1;
 };
 var restA = A.slice(1).filter(keep), restB = B.slice(1).filter(keep);
-if (A[0] === B[0] && restA.length === 0 !== (restB.length === 0)) return false;
 if (A[0] === B[0] && restA.length && restB.length) {
 var sub = function(x, y) {
 return x.every(function(w) {
