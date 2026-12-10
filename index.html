@@ -110732,5 +110732,1149 @@ console.log("[OVERHAUL FREEZE] self-test report", r);
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", renderPanel);
 else setTimeout(renderPanel, 300);
 })();</script> 
+<script id="bbHistLedgerStep3">
+/* === BB-HIST-LEDGER-V1 BEGIN === */
+/* STEP 3 — Canonical historical basketball game ledger (foundation only).
+   Scope guards, enforced by construction in this block:
+   - Read-only adapters over existing stores (BB_TEAM_RESULTS_V1 / BB_QX_STORE_V1): originals never written.
+   - All ledger writes go to the NEW dedicated store only (IndexedDB BB_HIST_LEDGER_V1, localStorage fallback).
+   - No prediction formula, weight, market, settlement, line, eligibility or serving-path change.
+   - Append-only versioning: an original source version is never overwritten or deleted.
+   - No data is manufactured: absent completion timestamps, quarter scores, venue or scoring
+     conventions are preserved as unknown and stay flagged. */
+(function (root) {
+  "use strict";
+
+  var SCHEMA_VERSION = "bb-hist-ledger-v1";
+
+  var GAME_STATUS = {
+    SCHEDULED: "SCHEDULED",
+    IN_PROGRESS: "IN_PROGRESS",
+    COMPLETED: "COMPLETED",
+    POSTPONED: "POSTPONED",
+    CANCELLED: "CANCELLED",
+    ABANDONED: "ABANDONED",
+    UNKNOWN: "UNKNOWN"
+  };
+
+  var VERIFICATION = {
+    VERIFIED: "VERIFIED",
+    PROVIDER_OBSERVED: "PROVIDER_OBSERVED",
+    CONFLICTED: "CONFLICTED",
+    INCOMPLETE: "INCOMPLETE",
+    UNKNOWN: "UNKNOWN"
+  };
+
+  /* Two verified completed games of the same teams in the same competition/season cannot
+     be the same fixture if their starts are more than this far apart (doubleheader rule).
+     Starts within this window with identical identity keys are one fixture. */
+  var MERGE_WINDOW_MS = 5 * 3600 * 1000;
+  /* Conservative provable upper bound on wall-clock duration of a completed basketball game.
+     Used ONLY as an eligibility proof bound (never stored as a completion time): a game that
+     is verified complete and started more than this long before the cutoff must have
+     completed before the cutoff. */
+  var MAX_GAME_DURATION_MS = 6 * 3600 * 1000;
+
+  var VERIFICATIONS_ELIGIBLE = { VERIFIED: true, PROVIDER_OBSERVED: true };
+
+  /* ------------------------------------------------------------------ hashing */
+  function fnv1a(str) {
+    var h = 0x811c9dc5;
+    str = String(str);
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+    }
+    return h >>> 0;
+  }
+  function fnv1a32Pair(str) {
+    var a = fnv1a(str), b = fnv1a("rev2|" + str);
+    return ("0000000" + a.toString(16)).slice(-8) + ("0000000" + b.toString(16)).slice(-8);
+  }
+  /* Deterministic JSON: sorted keys, stable separators. */
+  function stableValue(v) {
+    if (v === null || typeof v !== "object") return JSON.stringify(v === undefined ? null : v);
+    if (Array.isArray(v)) return "[" + v.map(stableValue).join(",") + "]";
+    var keys = Object.keys(v).sort();
+    return "{" + keys.map(function (k) { return JSON.stringify(k) + ":" + stableValue(v[k]); }).join(",") + "}";
+  }
+  function checksumOf(v) {
+    return "fnv32p-" + fnv1a32Pair(stableValue(v === undefined ? null : v));
+  }
+
+  /* --------------------------------------------------------------- utilities */
+  function isFiniteMs(v) { return typeof v === "number" && isFinite(v) && v > 0; }
+  function normalizeName(name) {
+    return String(name == null ? "" : name)
+      .toLowerCase()
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, " ").trim();
+  }
+  function dateKeyOf(ms) {
+    if (!isFiniteMs(ms)) return null;
+    var d = new Date(ms);
+    return d.getUTCFullYear() + "-" + ("0" + (d.getUTCMonth() + 1)).slice(-2) + "-" + ("0" + d.getUTCDate()).slice(-2);
+  }
+  function emptyLedgerData() {
+    return { schemaVersion: SCHEMA_VERSION, games: {}, teams: {}, reconstructions: {}, meta: {} };
+  }
+
+  /* ------------------------------------------------------ canonical identity */
+  /* Team identity: explicit alias registration only. Two teams are merged ONLY through a
+     registered alias edge; look-alike names are never auto-merged. */
+  function teamKey(providerName, providerTeamId, rawName) {
+    return "bbt|" + String(providerName || "") + "|" + String(providerTeamId == null ? "" : providerTeamId) + "|" + normalizeName(rawName);
+  }
+  function registerTeamAlias(data, canonicalTeamId, providerName, providerTeamId, rawName, registeredBy) {
+    var k = teamKey(providerName, providerTeamId, rawName);
+    var t = data.teams[canonicalTeamId];
+    if (!t) return { ok: false, reason: "unknown_canonical_team" };
+    if (t.aliases[k] && t.aliases[k].providerTeamId !== String(providerTeamId == null ? "" : providerTeamId)) {
+      return { ok: false, reason: "alias_conflict", existing: t.aliases[k] };
+    }
+    t.aliases[k] = {
+      providerName: String(providerName || ""), providerTeamId: String(providerTeamId == null ? "" : providerTeamId),
+      nameNormalized: normalizeName(rawName), nameRaw: String(rawName == null ? "" : rawName),
+      registeredBy: String(registeredBy || ""), registeredAt: root.Date.now()
+    };
+    if (!data.meta.teamKeyToCanonical) data.meta.teamKeyToCanonical = {};
+    data.meta.teamKeyToCanonical[k] = canonicalTeamId;
+    return { ok: true, teamKey: k };
+  }
+  function ensureTeam(data, providerName, providerTeamId, rawName) {
+    var k = teamKey(providerName, providerTeamId, rawName);
+    var mapped = data.meta.teamKeyToCanonical && data.meta.teamKeyToCanonical[k];
+    if (mapped) return { canonicalId: mapped, created: false, teamKey: k };
+    var canonicalId = "bbteam-" + fnv1a32Pair(k);
+    data.teams[canonicalId] = {
+      canonicalId: canonicalId,
+      primaryName: String(rawName == null ? "" : rawName),
+      nameNormalized: normalizeName(rawName),
+      aliases: {},
+      createdAt: root.Date.now()
+    };
+    if (!data.meta.teamKeyToCanonical) data.meta.teamKeyToCanonical = {};
+    data.meta.teamKeyToCanonical[k] = canonicalId;
+    data.teams[canonicalId].aliases[k] = {
+      providerName: String(providerName || ""), providerTeamId: String(providerTeamId == null ? "" : providerTeamId),
+      nameNormalized: normalizeName(rawName), nameRaw: String(rawName == null ? "" : rawName),
+      registeredBy: "auto-first-sight", registeredAt: root.Date.now()
+    };
+    return { canonicalId: canonicalId, created: true, teamKey: k };
+  }
+
+  /* Canonical fixture key: provider-independent identity built from verified competition,
+     season, team and calendar-date identity. Calendar date alone never deduplicates: the
+     same key with start times more than MERGE_WINDOW_MS apart stays two separate games. */
+  function fixtureKeyString(f) {
+    return ["bbfix", String(f.competitionId == null ? "" : f.competitionId), String(f.seasonId == null ? "" : f.seasonId),
+      String(f.homeTeamCanonicalId || ""), String(f.awayTeamCanonicalId || ""), String(f.dateKey || "UNKNOWN-DATE")].join("|");
+  }
+  function canonicalIdOf(f) { return "bbg-" + fnv1a32Pair(fixtureKeyString(f)); }
+
+  /* ------------------------------------------------------------- observation */
+  /* An observation is one provider's claim about one fixture. It is normalized here and
+     never allowed to overwrite anything: ingest compares, appends versions or flags. */
+  function normalizeObservation(o) {
+    var prov = String(o.providerName || "");
+    var rec = {
+      providerName: prov,
+      providerRecordId: String(o.providerRecordId == null ? "" : o.providerRecordId),
+      competitionId: o.competitionId == null ? "" : String(o.competitionId),
+      leagueKey: o.leagueKey == null ? "" : String(o.leagueKey),
+      seasonId: o.seasonId == null ? "" : String(o.seasonId),
+      seasonLabel: o.seasonLabel == null ? "" : String(o.seasonLabel),
+      homeTeam: {
+        providerId: o.homeTeamId == null ? "" : String(o.homeTeamId),
+        nameRaw: o.homeTeamName == null ? "" : String(o.homeTeamName),
+        nameNormalized: normalizeName(o.homeTeamName),
+        canonicalId: o.homeTeamCanonicalId || null
+      },
+      awayTeam: {
+        providerId: o.awayTeamId == null ? "" : String(o.awayTeamId),
+        nameRaw: o.awayTeamName == null ? "" : String(o.awayTeamName),
+        nameNormalized: normalizeName(o.awayTeamName),
+        canonicalId: o.awayTeamCanonicalId || null
+      },
+      scheduledAt: isFiniteMs(o.scheduledAt) ? o.scheduledAt : null,
+      completedAt: isFiniteMs(o.completedAt) ? o.completedAt : null,
+      completionKnown: isFiniteMs(o.completedAt),
+      status: GAME_STATUS.hasOwnProperty(o.status) ? o.status : GAME_STATUS.UNKNOWN,
+      venue: {
+        known: o.venue && (o.venue.name || o.venue.id) ? true : false,
+        name: o.venue && o.venue.name ? String(o.venue.name) : null,
+        id: o.venue && o.venue.id ? String(o.venue.id) : null,
+        /* Neutral-site status is stored ONLY when the provider explicitly states it.
+           Unknown stays null and is never inferred as neutral or as home. */
+        neutralSite: o.venue && typeof o.venue.neutralSite === "boolean" ? o.venue.neutralSite : null
+      },
+      scores: normalizeScores(o.scores),
+      verification: VERIFICATION.hasOwnProperty(o.verification) ? o.verification : VERIFICATION.UNKNOWN,
+      retrievedAt: isFiniteMs(o.retrievedAt) ? o.retrievedAt : root.Date.now(),
+      payload: o.payload === undefined ? null : o.payload,
+      payloadRef: o.payloadRef == null ? null : String(o.payloadRef)
+    };
+    return rec;
+  }
+  function normalizeScores(s) {
+    s = s || {};
+    function intOrNull(v) {
+      if (v === null || v === undefined || v === "") return null;
+      var n = Number(v);
+      return Number.isFinite(n) && Number.isInteger(n) && n >= 0 ? n : null;
+    }
+    function periodArray(arr) {
+      if (!Array.isArray(arr)) return null;
+      var out = [], any = false;
+      for (var i = 0; i < arr.length; i++) {
+        var n = intOrNull(arr[i]);
+        if (n === null && arr[i] !== null && arr[i] !== undefined && arr[i] !== "") return null;
+        if (n !== null) any = true;
+        out.push(n);
+      }
+      return any ? out : null;
+    }
+    var fh = intOrNull(s.finalHome), fa = intOrNull(s.finalAway);
+    var rh = intOrNull(s.regulationHome), ra = intOrNull(s.regulationAway);
+    var oh = intOrNull(overtimeNull(s.overtimeHome)), oa = intOrNull(overtimeNull(s.overtimeAway));
+    var ph = periodArray(s.periodsHome), pa = periodArray(s.periodsAway);
+    var allPeriods = ph && pa && ph.length === pa.length && ph.every(function (v) { return v !== null; }) && pa.every(function (v) { return v !== null; });
+    /* Derived totals exist ONLY when verified components prove them. A final score is never
+       assumed to be regulation-only or overtime-inclusive on its own. */
+    var derivedHome = null, derivedAway = null, derivedProven = false;
+    if (rh !== null && ra !== null && oh !== null && oa !== null) {
+      derivedHome = rh + oh; derivedAway = ra + oa; derivedProven = true;
+    } else if (rh !== null && ra !== null && oh === null && oa === null && (fh === null || fa === null || (fh === rh && fa === ra))) {
+      derivedHome = rh; derivedAway = ra; derivedProven = true;
+    }
+    var convention = { finalIncludesOvertime: null, evidence: "unknown" };
+    if (fh !== null && rh !== null && fa !== null && ra !== null) {
+      if (fh > rh || fa > ra) { convention = { finalIncludesOvertime: true, evidence: "final-exceeds-regulation" }; }
+      else if (fh === rh && fa === ra && oh !== null && oa !== null && oh === 0 && oa === 0) {
+        convention = { finalIncludesOvertime: false, evidence: "explicit-zero-overtime" };
+      }
+    }
+    return {
+      finalHome: fh, finalAway: fa,
+      regulationHome: rh, regulationAway: ra,
+      overtimeHome: oh, overtimeAway: oa,
+      periodsHome: ph, periodsAway: pa,
+      periodsComplete: !!allPeriods,
+      derivedTotalHome: derivedProven ? derivedHome : null,
+      derivedTotalAway: derivedProven ? derivedAway : null,
+      derivedMargin: derivedProven ? derivedHome - derivedAway : null,
+      derivedProven: derivedProven,
+      convention: convention,
+      quarterScoresVerified: !!allPeriods,
+      scoresPresent: fh !== null || fa !== null || (rh !== null && ra !== null)
+    };
+  }
+  function overtimeNull(v) { return v === undefined ? null : v; }
+  /* Content-only checksum: retrieval timestamps and payload references must never make an
+     unchanged re-observation look like a change (idempotency). The observation content
+     itself (identity, schedule, status, scores, venue, verification) is what checksums. */
+  function observationChecksum(rec) {
+    var content = {};
+    Object.keys(rec).forEach(function (k) {
+      if (k === "retrievedAt" || k === "payload" || k === "payloadRef") return;
+      content[k] = rec[k];
+    });
+    return checksumOf(content);
+  }
+
+  /* --------------------------------------------------------------- fixture key resolution */
+  function resolveFixtureIdentity(data, obs) {
+    var home = obs.homeTeam.canonicalId;
+    var away = obs.awayTeam.canonicalId;
+    var unresolved = [];
+    if (!home || !away) unresolved.push("team_identity_unresolved");
+    var dateKey = dateKeyOf(obs.scheduledAt);
+    if (!dateKey) unresolved.push("scheduled_time_missing");
+    var keyStr = fixtureKeyString({
+      competitionId: obs.competitionId, seasonId: obs.seasonId,
+      homeTeamCanonicalId: home, awayTeamCanonicalId: away, dateKey: dateKey
+    });
+    return { keyString: keyStr, canonicalId: "bbg-" + fnv1a32Pair(keyStr), dateKey: dateKey, unresolved: unresolved };
+  }
+
+  /* Doubleheader / reschedule slot resolution: an identity slot can legitimately hold more
+     than one real game (same teams, same competition+season, same calendar date, starts more
+     than MERGE_WINDOW_MS apart). Occurrence numbers are derived deterministically from the
+     stored set by start-time order, so re-ingestion of the same observation always maps to
+     the same canonical game. Starts within MERGE_WINDOW_MS are one fixture. */
+  function resolveCanonicalGameId(data, ident, obs) {
+    var cid = ident.canonicalId;
+    var existing = data.games[cid];
+    if (!existing) return { cid: cid, keyString: ident.keyString };
+    if (obs.scheduledAt === null || existing.scheduledAt === null ||
+        Math.abs(obs.scheduledAt - existing.scheduledAt) <= MERGE_WINDOW_MS) {
+      return { cid: cid, keyString: ident.keyString };
+    }
+    var occ = 1;
+    Object.keys(data.games).forEach(function (id) {
+      var g = data.games[id];
+      if (String(g.canonicalKeyString || "").split("#")[0] !== ident.keyString) return;
+      if (g.scheduledAt !== null && g.scheduledAt < obs.scheduledAt) occ += 1;
+    });
+    var ks = ident.keyString + "#" + occ;
+    return { cid: "bbg-" + fnv1a32Pair(ks), keyString: ks };
+  }
+
+  /* ------------------------------------------------------------------ ingest */
+  /* Idempotent: an unchanged re-observation adds nothing. A changed observation of the same
+     fixture NEVER overwrites: it either creates a linked correction version (with reason)
+     or, when identity/score disagreement cannot be resolved, flags the game CONFLICTED and
+     leaves both provider claims intact. */
+  function ingest(data, obsInput) {
+    var result = { ok: false, canonicalId: null, action: null, reason: null, version: null };
+    try {
+      var obs = normalizeObservation(obsInput);
+      if (!obs.providerName) { result.reason = "provider_name_required"; return result; }
+      if (!obs.providerRecordId) { result.reason = "provider_record_id_required"; return result; }
+      if (obs.status !== GAME_STATUS.COMPLETED && obs.scores.scoresPresent) {
+        /* Scores on a non-completed fixture are preserved in the provider claim but the
+           game is INCOMPLETE, never a completed form game. */
+      }
+      if (!obs.homeTeam.canonicalId) {
+        var ht = ensureTeam(data, obs.providerName, obs.homeTeam.providerId, obs.homeTeam.nameRaw);
+        obs.homeTeam.canonicalId = ht.canonicalId;
+      }
+      if (!obs.awayTeam.canonicalId) {
+        var at = ensureTeam(data, obs.providerName, obs.awayTeam.providerId, obs.awayTeam.nameRaw);
+        obs.awayTeam.canonicalId = at.canonicalId;
+      }
+      var ident = resolveFixtureIdentity(data, obs);
+      var slot = resolveCanonicalGameId(data, ident, obs);
+      if (ident.unresolved.length && !data.games[slot.cid]) {
+        result.reason = "identity_unresolved:" + ident.unresolved.join("+");
+        return result;
+      }
+      var cid = slot.cid;
+      result.canonicalId = cid;
+      var obsChecksum = observationChecksum(obs);
+
+      if (!data.games[cid]) {
+        data.games[cid] = newCanonicalGame(cid, { keyString: slot.keyString }, obs);
+        result.ok = true; result.action = "created"; result.version = 1;
+        return result;
+      }
+      var game = data.games[cid];
+
+      /* Same provider record again? */
+      if (game.providers[obs.providerName] && game.providers[obs.providerName].providerRecordId === obs.providerRecordId) {
+        var priorObs = game.providers[obs.providerName];
+        if (priorObs.observationChecksum === obsChecksum) {
+          result.ok = true; result.action = "unchanged";
+          if (priorObs.verification === VERIFICATION.CONFLICTED && obs.verification === VERIFICATION.VERIFIED) {
+            /* An explicitly VERIFIED re-observation can upgrade an earlier unverified claim
+               from the SAME provider record — recorded as a correction version, never silent. */
+            applyCorrectionVersion(data, game, obs, "same_provider_record_verified_reobservation", obsChecksum, result);
+          } else {
+            if (priorObs.retrievalCount == null) priorObs.retrievalCount = 1;
+            priorObs.retrievalCount += 1;
+          }
+          return result;
+        }
+        /* Same provider record, different content = provider correction of its own record. */
+        applyCorrectionVersion(data, game, obs, "provider_record_changed", obsChecksum, result);
+        return result;
+      }
+
+      /* Different provider (or different provider record) on the same fixture key. */
+      var conflict = detectScoreConflict(game, obs);
+      if (conflict) {
+        game.providers[obs.providerName] = providerClaim(obs, obsChecksum);
+        game.verification = VERIFICATION.CONFLICTED;
+        game.conflicts = game.conflicts || [];
+        game.conflicts.push({
+          at: root.Date.now(), providerName: obs.providerName, providerRecordId: obs.providerRecordId,
+          type: conflict.type, detail: conflict.detail
+        });
+        pushVersion(data, game, "conflict-recorded:" + conflict.type, null, obsChecksum);
+        result.ok = true; result.action = "conflict_recorded"; result.reason = conflict.type;
+        return result;
+      }
+      /* Compatible second source: enrich without downgrading anything. */
+      game.providers[obs.providerName] = providerClaim(obs, obsChecksum);
+      mergeEnrichment(data, game, obs);
+      if (game.verification === VERIFICATION.UNKNOWN || game.verification === VERIFICATION.PROVIDER_OBSERVED) {
+        if (obs.verification === VERIFICATION.VERIFIED) game.verification = VERIFICATION.VERIFIED;
+      }
+      pushVersion(data, game, "second-source-enrichment:" + obs.providerName, null, obsChecksum);
+      result.ok = true; result.action = "enriched"; result.version = game.currentVersion;
+      return result;
+    } catch (e) {
+      result.reason = "ingest_error:" + String(e && e.message || e);
+      return result;
+    }
+  }
+
+  function providerClaim(obs, obsChecksum) {
+    return {
+      providerName: obs.providerName, providerRecordId: obs.providerRecordId,
+      retrievedAt: obs.retrievedAt, retrievalCount: 1,
+      status: obs.status, verification: obs.verification,
+      scores: obs.scores, completedAt: obs.completedAt, completionKnown: obs.completionKnown,
+      scheduledAt: obs.scheduledAt,
+      venue: obs.venue,
+      payload: obs.payload, payloadRef: obs.payloadRef,
+      observationChecksum: obsChecksum
+    };
+  }
+
+  function newCanonicalGame(cid, ident, obs) {
+    var now = root.Date.now();
+    var g = {
+      canonicalId: cid,
+      canonicalKeyString: ident.keyString,
+      competitionId: obs.competitionId,
+      leagueKey: obs.leagueKey,
+      seasonId: obs.seasonId,
+      seasonLabel: obs.seasonLabel,
+      homeTeam: {
+        canonicalId: obs.homeTeam.canonicalId,
+        providerId: obs.homeTeam.providerId, nameRaw: obs.homeTeam.nameRaw, nameNormalized: obs.homeTeam.nameNormalized
+      },
+      awayTeam: {
+        canonicalId: obs.awayTeam.canonicalId,
+        providerId: obs.awayTeam.providerId, nameRaw: obs.awayTeam.nameRaw, nameNormalized: obs.awayTeam.nameNormalized
+      },
+      scheduledAt: obs.scheduledAt,
+      completedAt: obs.completedAt,
+      completionKnown: obs.completionKnown,
+      status: obs.status,
+      venue: obs.venue,
+      scores: obs.scores,
+      verification: obs.verification,
+      providers: {},
+      versions: [],
+      currentVersion: 0,
+      conflicts: [],
+      duplicateFlags: [],
+      exclusions: [],
+      createdAt: now
+    };
+    g.providers[obs.providerName] = providerClaim(obs, observationChecksum(obs));
+    pushVersion(null, g, "initial-source:" + obs.providerName, null, observationChecksum(obs));
+    return g;
+  }
+
+  /* Immutable correction: original version preserved, new version appended, linked. */
+  function applyCorrectionVersion(data, game, obs, reason, obsChecksum, result) {
+    var prevVersion = game.currentVersion;
+    game.providers[obs.providerName] = providerClaim(obs, obsChecksum);
+    if (obs.completedAt && (!game.completedAt || obs.completedAt !== game.completedAt)) {
+      game.completedAt = obs.completedAt;
+      game.completionKnown = true;
+    }
+    if (obs.status !== GAME_STATUS.UNKNOWN) game.status = obs.status;
+    if (obs.venue.known && !game.venue.known) game.venue = obs.venue;
+    reconcileScores(game, obs);
+    pushVersion(data, game, reason, prevVersion, obsChecksum);
+    result.ok = true; result.action = "corrected"; result.version = game.currentVersion;
+  }
+
+  function reconcileScores(game, obs) {
+    var s = obs.scores, cur = game.scores;
+    if (s.finalHome !== null) cur.finalHome = s.finalHome;
+    if (s.finalAway !== null) cur.finalAway = s.finalAway;
+    if (s.regulationHome !== null) cur.regulationHome = s.regulationHome;
+    if (s.regulationAway !== null) cur.regulationAway = s.regulationAway;
+    if (s.overtimeHome !== null) cur.overtimeHome = s.overtimeHome;
+    if (s.overtimeAway !== null) cur.overtimeAway = s.overtimeAway;
+    if (s.periodsHome) cur.periodsHome = s.periodsHome;
+    if (s.periodsAway) cur.periodsAway = s.periodsAway;
+    cur.periodsComplete = !!(cur.periodsHome && cur.periodsAway && cur.periodsHome.length === cur.periodsAway.length &&
+      cur.periodsHome.every(function (v) { return v !== null; }) && cur.periodsAway.every(function (v) { return v !== null; }));
+    cur.quarterScoresVerified = cur.periodsComplete;
+    var rh = cur.regulationHome, ra = cur.regulationAway, oh = cur.overtimeHome, oa = cur.overtimeAway;
+    var proven = false, th = null, ta = null;
+    if (rh !== null && ra !== null && oh !== null && oa !== null) { th = rh + oh; ta = ra + oa; proven = true; }
+    else if (rh !== null && ra !== null && oh === null && oa === null && cur.finalHome === rh && cur.finalAway === ra) {
+      th = rh; ta = ra; proven = true;
+    }
+    cur.derivedTotalHome = proven ? th : null;
+    cur.derivedTotalAway = proven ? ta : null;
+    cur.derivedMargin = proven ? th - ta : null;
+    cur.derivedProven = proven;
+    var fh = cur.finalHome, fa = cur.finalAway;
+    if (fh !== null && rh !== null && fa !== null && ra !== null) {
+      if (fh > rh || fa > ra) cur.convention = { finalIncludesOvertime: true, evidence: "final-exceeds-regulation" };
+      else if (fh === rh && fa === ra && oh !== null && oa !== null && oh === 0 && oa === 0) {
+        cur.convention = { finalIncludesOvertime: false, evidence: "explicit-zero-overtime" };
+      }
+    }
+  }
+
+  function mergeEnrichment(data, game, obs) {
+    if (obs.completedAt && !game.completedAt) { game.completedAt = obs.completedAt; game.completionKnown = true; }
+    if (obs.venue.known && !game.venue.known) game.venue = obs.venue;
+    if (obs.scores.finalHome !== null && game.scores.finalHome === null) game.scores.finalHome = obs.scores.finalHome;
+    if (obs.scores.finalAway !== null && game.scores.finalAway === null) game.scores.finalAway = obs.scores.finalAway;
+    reconcileScores(game, obs);
+    if (game.status === GAME_STATUS.UNKNOWN && obs.status !== GAME_STATUS.UNKNOWN) game.status = obs.status;
+  }
+
+  function detectScoreConflict(game, obs) {
+    var cur = game.scores, s = obs.scores;
+    function disagree(a, b) { return a !== null && b !== null && a !== b; }
+    if (disagree(cur.finalHome, s.finalHome) || disagree(cur.finalAway, s.finalAway)) {
+      return { type: "final_score_disagreement", detail: { existing: { finalHome: cur.finalHome, finalAway: cur.finalAway }, incoming: { finalHome: s.finalHome, finalAway: s.finalAway } } };
+    }
+    if (disagree(cur.regulationHome, s.regulationHome) || disagree(cur.regulationAway, s.regulationAway)) {
+      return { type: "regulation_score_disagreement", detail: { existing: { rh: cur.regulationHome, ra: cur.regulationAway }, incoming: { rh: s.regulationHome, ra: s.regulationAway } } };
+    }
+    return null;
+  }
+
+  function pushVersion(data, game, reason, prevVersion, sourceObsChecksum) {
+    var prev = game.currentVersion > 0 ? (prevVersion === null || prevVersion === undefined ? game.currentVersion : prevVersion) : null;
+    game.currentVersion += 1;
+    var versionRecord = {
+      version: game.currentVersion,
+      at: root.Date.now(),
+      reason: String(reason || "unspecified"),
+      prevVersion: prev,
+      sourceObsChecksum: sourceObsChecksum || null,
+      providers: Object.keys(game.providers || {}),
+      recordChecksum: null
+    };
+    var snap = snapshotGame(game);
+    versionRecord.recordChecksum = checksumOf(snap);
+    versionRecord.record = snap;
+    game.versions.push(versionRecord);
+    return versionRecord;
+  }
+
+  function snapshotGame(g) {
+    /* Deep copy: a version snapshot must be frozen at the moment it is taken. Later
+       corrections mutate the live game, never any previously stored version. */
+    return JSON.parse(JSON.stringify({
+      canonicalId: g.canonicalId, canonicalKeyString: g.canonicalKeyString,
+      competitionId: g.competitionId, leagueKey: g.leagueKey, seasonId: g.seasonId, seasonLabel: g.seasonLabel,
+      homeTeam: g.homeTeam, awayTeam: g.awayTeam,
+      scheduledAt: g.scheduledAt, completedAt: g.completedAt, completionKnown: g.completionKnown,
+      status: g.status, venue: g.venue, scores: g.scores, verification: g.verification,
+      providerIds: Object.keys(g.providers || {}).sort()
+    }));
+  }
+
+  /* ------------------------------------------------- explicit duplicate flags */
+  /* Cross-fixture review: two DIFFERENT canonical games that may be the same real-world
+     fixture (e.g. one provider keyed a rescheduled game under its original date). Neither
+     is deleted and neither is silently merged; both stay flagged and are excluded from
+     verified form selection while flagged. */
+  function flagPotentialDuplicate(data, canonicalIdA, canonicalIdB, reason) {
+    var a = data.games[canonicalIdA], b = data.games[canonicalIdB];
+    if (!a || !b) return { ok: false, reason: "unknown_game" };
+    if (canonicalIdA === canonicalIdB) return { ok: false, reason: "same_game" };
+    a.duplicateFlags.push({ with: canonicalIdB, reason: String(reason || ""), at: root.Date.now() });
+    b.duplicateFlags.push({ with: canonicalIdA, reason: String(reason || ""), at: root.Date.now() });
+    a.verification = VERIFICATION.CONFLICTED;
+    b.verification = VERIFICATION.CONFLICTED;
+    pushVersion(data, a, "duplicate-flagged:" + String(reason || ""), null, null);
+    pushVersion(data, b, "duplicate-flagged:" + String(reason || ""), null, null);
+    return { ok: true };
+  }
+  function resolveDuplicateFlag(data, canonicalId, flagIndex, resolution, resolvedBy) {
+    var g = data.games[canonicalId];
+    if (!g || !g.duplicateFlags[flagIndex]) return { ok: false, reason: "unknown_flag" };
+    var flag = g.duplicateFlags[flagIndex];
+    if (resolution !== "distinct-fixtures" && resolution !== "same-fixture-exclude-other") {
+      return { ok: false, reason: "invalid_resolution" };
+    }
+    flag.resolved = resolution;
+    flag.resolvedBy = String(resolvedBy || "");
+    flag.resolvedAt = root.Date.now();
+    if (resolution === "distinct-fixtures") {
+      var stillFlagged = g.duplicateFlags.some(function (f) { return !f.resolved; });
+      if (!stillFlagged) {
+        g.verification = deriveVerificationFromProviders(g);
+      }
+    }
+    pushVersion(data, g, "duplicate-resolution:" + resolution, null, null);
+    return { ok: true };
+  }
+  function deriveVerificationFromProviders(g) {
+    var anyVerified = false, any = false;
+    Object.keys(g.providers || {}).forEach(function (p) {
+      any = true;
+      if (g.providers[p].verification === VERIFICATION.VERIFIED) anyVerified = true;
+    });
+    if (g.scores && !g.scores.scoresPresent) return VERIFICATION.INCOMPLETE;
+    if (anyVerified) return VERIFICATION.VERIFIED;
+    if (any) return VERIFICATION.PROVIDER_OBSERVED;
+    return VERIFICATION.UNKNOWN;
+  }
+
+  /* ------------------------------------------------------------- eligibility */
+  /* Strict as-of eligibility. A game counts for a team's pre-cutoff history only when ALL:
+     - explicit status COMPLETED,
+     - verification VERIFIED or PROVIDER_OBSERVED (never CONFLICTED / INCOMPLETE / UNKNOWN),
+     - not under an unresolved duplicate flag,
+     - provably completed BEFORE the cutoff:
+         (a) known actual completion timestamp strictly earlier than cutoff, or
+         (b) proven bound: verified complete + scheduled more than MAX_GAME_DURATION_MS
+             before the cutoff (its real completion must lie inside that bound).
+       A game completed exactly AT the cutoff is excluded. */
+  function eligibilityOf(g, cutoffMs) {
+    var reason = null;
+    if (!g || typeof g !== "object") return { eligible: false, proof: null, reason: "missing_game" };
+    if (g.status !== GAME_STATUS.COMPLETED) reason = "status_not_completed:" + g.status;
+    else if (!VERIFICATIONS_ELIGIBLE[g.verification]) reason = "verification_not_eligible:" + g.verification;
+    else if (g.duplicateFlags && g.duplicateFlags.some(function (f) { return !f.resolved; })) reason = "unresolved_duplicate_flag";
+    else if (!g.scores || !g.scores.scoresPresent) reason = "no_verified_scores";
+    if (reason) return { eligible: false, proof: null, reason: reason };
+    if (g.completionKnown && isFiniteMs(g.completedAt)) {
+      if (g.completedAt < cutoffMs) return { eligible: true, proof: "actual-completion-timestamp", reason: null };
+      return { eligible: false, proof: "actual-completion-timestamp", reason: "completed_at_or_after_cutoff" };
+    }
+    if (isFiniteMs(g.scheduledAt) && g.scheduledAt + MAX_GAME_DURATION_MS < cutoffMs) {
+      return { eligible: true, proof: "completed-start-plus-duration-bound", reason: null };
+    }
+    return { eligible: false, proof: null, reason: "completion_before_cutoff_not_provable" };
+  }
+
+  /* -------------------------------------------------- ordered team history */
+  /* One deterministic ordered history per team per cutoff. Newest first. Ties broken by
+     canonicalId ascending so the same data always yields the same order. */
+  function orderedTeamHistory(data, teamCanonicalId, cutoffMs) {
+    if (!teamCanonicalId) return { teamCanonicalId: teamCanonicalId, cutoffMs: cutoffMs, games: [], availableCount: 0 };
+    var rows = [];
+    Object.keys(data.games || {}).forEach(function (cid) {
+      var g = data.games[cid];
+      if (g.homeTeam.canonicalId !== teamCanonicalId && g.awayTeam.canonicalId !== teamCanonicalId) return;
+      var el = eligibilityOf(g, cutoffMs);
+      if (!el.eligible) return;
+      var orderMs = g.completionKnown ? g.completedAt : g.scheduledAt + MAX_GAME_DURATION_MS;
+      rows.push({
+        canonicalId: g.canonicalId,
+        version: g.currentVersion,
+        versionChecksum: g.versions[g.versions.length - 1] ? g.versions[g.versions.length - 1].recordChecksum : null,
+        verification: g.verification,
+        status: g.status,
+        leagueKey: g.leagueKey || null,
+        competitionId: g.competitionId || null,
+        seasonId: g.seasonId || null,
+        scheduledAt: g.scheduledAt,
+        completedAt: g.completionKnown ? g.completedAt : null,
+        completionKnown: !!g.completionKnown,
+        orderMs: orderMs,
+        eligibilityProof: el.proof,
+        scores: {
+          derivedTotalHome: g.scores.derivedTotalHome, derivedTotalAway: g.scores.derivedTotalAway,
+          derivedMargin: g.scores.derivedMargin, derivedProven: g.scores.derivedProven,
+          convention: g.scores.convention
+        },
+        homeTeamCanonicalId: g.homeTeam.canonicalId,
+        awayTeamCanonicalId: g.awayTeam.canonicalId
+      });
+    });
+    rows.sort(function (a, b) {
+      if (b.orderMs !== a.orderMs) return b.orderMs - a.orderMs;
+      return a.canonicalId < b.canonicalId ? -1 : (a.canonicalId > b.canonicalId ? 1 : 0);
+    });
+    return { teamCanonicalId: teamCanonicalId, cutoffMs: cutoffMs, games: rows, availableCount: rows.length };
+  }
+
+  /* Nested windows from ONE ordered history: L5 ⊂ L10 ⊂ L15 ⊂ L20. */
+  function deriveWindows(orderedHistory) {
+    var games = orderedHistory.games;
+    function slice(n) { return games.slice(0, n); }
+    return {
+      L5: slice(5), L10: slice(10), L15: slice(15), L20: slice(20),
+      availableCount: games.length,
+      windowCounts: {
+        L5: Math.min(5, games.length), L10: Math.min(10, games.length),
+        L15: Math.min(15, games.length), L20: Math.min(20, games.length)
+      },
+      note: games.length < 20 ? "only " + games.length + " eligible completed games available; smaller windows reported honestly, nothing fabricated" : "full"
+    };
+  }
+
+  /* ------------------------------------------------------ as-of reconstruction */
+  /* Reconstructs both teams' pre-cutoff histories for one stored prediction.
+     counterfactual: true whenever this reconstruction runs after the prediction's cutoff —
+     the engine did NOT possess these rows at prediction time. Never presented otherwise.
+     Never mutates any stored prediction. */
+  function reconstructAsOf(data, req) {
+    req = req || {};
+    var cutoffMs = req.cutoffMs;
+    if (!isFiniteMs(cutoffMs)) return { ok: false, reason: "cutoff_required" };
+    var now = root.Date.now();
+    var homeHist = orderedTeamHistory(data, req.homeTeamCanonicalId, cutoffMs);
+    var awayHist = orderedTeamHistory(data, req.awayTeamCanonicalId, cutoffMs);
+    var homeWindows = deriveWindows(homeHist), awayWindows = deriveWindows(awayHist);
+    var isCounterfactual = now > cutoffMs;
+    var rec = {
+      schemaVersion: SCHEMA_VERSION,
+      reconstructionType: isCounterfactual ? "COUNTERFACTUAL_RECONSTRUCTION" : "PRE_PREDICTION_RECONSTRUCTION",
+      counterfactual: isCounterfactual,
+      predictionId: req.predictionId == null ? null : String(req.predictionId),
+      predictionTimestamp: isFiniteMs(req.predictionTimestamp) ? req.predictionTimestamp : null,
+      reconstructionTimestamp: now,
+      historicalCutoffMs: cutoffMs,
+      leagueKey: req.leagueKey == null ? null : String(req.leagueKey),
+      home: { teamCanonicalId: req.homeTeamCanonicalId, orderedHistory: homeHist, windows: homeWindows },
+      away: { teamCanonicalId: req.awayTeamCanonicalId, orderedHistory: awayHist, windows: awayWindows },
+      missingDataExplanation: [],
+      deterministic: true
+    };
+    if (homeHist.availableCount < 20) rec.missingDataExplanation.push("home team has only " + homeHist.availableCount + " eligible completed games before cutoff (L20 truncated honestly)");
+    if (awayHist.availableCount < 20) rec.missingDataExplanation.push("away team has only " + awayHist.availableCount + " eligible completed games before cutoff (L20 truncated honestly)");
+    rec.reconstructionChecksum = checksumOf({
+      cutoffMs: cutoffMs, home: homeHist, away: awayHist,
+      predictionId: rec.predictionId, leagueKey: rec.leagueKey
+    });
+    return { ok: true, reconstruction: rec };
+  }
+
+  function storeReconstruction(data, rec) {
+    if (!rec || !rec.ok || !rec.reconstruction) return { ok: false, reason: "no_reconstruction" };
+    var r = rec.reconstruction;
+    var key = String(r.predictionId || "adhoc") + "|" + String(r.historicalCutoffMs) + "|" + String(r.home.teamCanonicalId) + "|" + String(r.away.teamCanonicalId);
+    data.reconstructions[key] = { key: key, storedAt: root.Date.now(), reconstruction: r, checksum: r.reconstructionChecksum };
+    return { ok: true, key: key };
+  }
+
+  /* ---------------------------------------------------------- league coverage */
+  function coverageReport(data, registry) {
+    var byLeague = {};
+    Object.keys(data.games || {}).forEach(function (cid) {
+      var g = data.games[cid];
+      var lk = String(g.leagueKey || "");
+      if (!lk) return;
+      var b = byLeague[lk] || (byLeague[lk] = {
+        historicalGameCount: 0, verifiedGameCount: 0, incompleteConflictedCount: 0,
+        teams: {}, providers: {}, depthPerTeam: {}, lastRetrievalAt: 0, gaps: []
+      });
+      b.historicalGameCount += 1;
+      var el = eligibilityOf(g, root.Date.now());
+      if (g.verification === VERIFICATION.CONFLICTED || g.verification === VERIFICATION.INCOMPLETE) b.incompleteConflictedCount += 1;
+      else if (el.eligible) b.verifiedGameCount += 1;
+      if (g.verification === VERIFICATION.INCOMPLETE) b.gaps.push({ canonicalId: cid, gap: "incomplete_scores" });
+      if (g.verification === VERIFICATION.CONFLICTED) b.gaps.push({ canonicalId: cid, gap: "score_conflict" });
+      if (g.verification === VERIFICATION.UNKNOWN) b.gaps.push({ canonicalId: cid, gap: "unknown_verification" });
+      [g.homeTeam.canonicalId, g.awayTeam.canonicalId].forEach(function (t) {
+        b.teams[t] = true;
+        b.depthPerTeam[t] = (b.depthPerTeam[t] || 0) + (el.eligible ? 1 : 0);
+      });
+      Object.keys(g.providers || {}).forEach(function (p) {
+        b.providers[p] = true;
+        b.lastRetrievalAt = Math.max(b.lastRetrievalAt, g.providers[p].retrievedAt || 0);
+      });
+    });
+    var rows = (registry || []).map(function (entry) {
+      var lk = String(entry.id || entry.leagueKey || "");
+      var b = byLeague[lk];
+      var teamsWithDepth20 = 0, teamsCount = 0;
+      if (b) {
+        Object.keys(b.depthPerTeam).forEach(function (t) { teamsCount += 1; if (b.depthPerTeam[t] >= 20) teamsWithDepth20 += 1; });
+      }
+      var coverage;
+      if (!b || b.historicalGameCount === 0) coverage = "NO_DATA";
+      else if (b.verifiedGameCount === 0) coverage = "NO_VERIFIED_DATA";
+      else if (teamsWithDepth20 > 0) coverage = "COVERED";
+      else coverage = "INSUFFICIENT_DEPTH";
+      return {
+        leagueId: lk,
+        label: entry.label || "",
+        coverage: coverage,
+        historicalGameCount: b ? b.historicalGameCount : 0,
+        verifiedGameCount: b ? b.verifiedGameCount : 0,
+        incompleteConflictedGameCount: b ? b.incompleteConflictedCount : 0,
+        teamCount: teamsCount,
+        teamsWithVerifiedDepth20: teamsWithDepth20,
+        providers: b ? Object.keys(b.providers).sort() : [],
+        lastRetrievalAt: b ? (b.lastRetrievalAt || null) : null,
+        recordedGaps: b ? b.gaps.length : 0
+      };
+    });
+    var summary = { registryLeagues: rows.length, NO_DATA: 0, NO_VERIFIED_DATA: 0, INSUFFICIENT_DEPTH: 0, COVERED: 0 };
+    rows.forEach(function (r) { summary[r.coverage] += 1; });
+    return { schemaVersion: SCHEMA_VERSION, generatedAt: root.Date.now(), summary: summary, leagues: rows,
+      note: "A league is COVERED only when stored evidence proves at least one team with 20 verified eligible completed games. Registry membership alone never implies coverage." };
+  }
+
+  /* -------------------------------------------------- existing-store ingestion */
+  /* Read-only translation of BB_TEAM_RESULTS_V1 records into canonical observations.
+     The source store is only ever READ here. Records missing hr/ar or with rv !== true are
+     ingested with honest verification status, never upgraded. */
+  function observationFromTeamResultsRecord(storeGameId, rec, leagueKey) {
+    if (!rec || typeof rec !== "object") return null;
+    function numOrNull(v) {
+      if (v === null || v === undefined || v === "") return null;
+      var n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? n : null;
+    }
+    var hasScores = (numOrNull(rec.fh) !== null && numOrNull(rec.fa) !== null) ||
+      (numOrNull(rec.hr) !== null && numOrNull(rec.ar) !== null);
+    return {
+      providerName: "sofascore-team-results-store",
+      providerRecordId: String(storeGameId),
+      competitionId: rec.ut == null ? "" : String(rec.ut),
+      leagueKey: leagueKey == null ? "" : String(leagueKey),
+      seasonId: rec.se == null ? "" : String(rec.se),
+      seasonLabel: rec.sy == null ? "" : String(rec.sy),
+      homeTeamId: rec.h, homeTeamName: null, homeTeamCanonicalId: null,
+      awayTeamId: rec.a, awayTeamName: null, awayTeamCanonicalId: null,
+      scheduledAt: Number(rec.t) > 0 ? Number(rec.t) * 1000 : null,
+      completedAt: null,
+      status: GAME_STATUS.COMPLETED,
+      venue: {},
+      scores: {
+        finalHome: rec.fh, finalAway: rec.fa,
+        regulationHome: rec.hr, regulationAway: rec.ar,
+        overtimeHome: null, overtimeAway: null,
+        periodsHome: Array.isArray(rec.hp) ? rec.hp : null,
+        periodsAway: Array.isArray(rec.ap) ? rec.ap : null
+      },
+      verification: !hasScores ? VERIFICATION.INCOMPLETE : (rec.rv === true ? VERIFICATION.VERIFIED : VERIFICATION.PROVIDER_OBSERVED),
+      payloadRef: "BB_TEAM_RESULTS_V1#" + String(storeGameId),
+      payload: null
+    };
+  }
+  function ingestFromTeamResults(data, teamResultsStore, leagueKey) {
+    var store = teamResultsStore && teamResultsStore.games ? teamResultsStore : null;
+    if (!store) return { ok: false, reason: "team_results_store_unreadable" };
+    var out = { ok: true, scanned: 0, created: 0, unchanged: 0, enriched: 0, corrected: 0, conflicts: 0, rejected: [], sourceMutated: false };
+    Object.keys(store.games || {}).forEach(function (id) {
+      out.scanned += 1;
+      var obs = observationFromTeamResultsRecord(id, store.games[id], leagueKey);
+      if (!obs) { out.rejected.push({ id: id, reason: "unnormalizable_record" }); return; }
+      var r = ingest(data, obs);
+      if (!r.ok) { out.rejected.push({ id: id, reason: r.reason }); return; }
+      if (r.action === "created") out.created += 1;
+      else if (r.action === "unchanged") out.unchanged += 1;
+      else if (r.action === "enriched") out.enriched += 1;
+      else if (r.action === "corrected") out.corrected += 1;
+      else if (r.action === "conflict_recorded") out.conflicts += 1;
+    });
+    return out;
+  }
+
+  /* ---------------------------------------------------------------- storage */
+  function memoryStorage() {
+    var payload = emptyLedgerData();
+    var writes = 0, failedWrites = 0, lastError = null;
+    return {
+      kind: "memory",
+      read: function () { return JSON.parse(JSON.stringify(payload)); },
+      write: function (d) { payload = JSON.parse(JSON.stringify(d)); writes += 1; return true; },
+      stats: function () { return { writes: writes, failedWrites: failedWrites, lastError: lastError }; },
+      failNextWrite: function (err) { failedWrites = 0; this.write = function () { failedWrites += 1; lastError = String(err || "forced"); return false; }; },
+      restoreWrite: function () { this.write = function (d) { payload = JSON.parse(JSON.stringify(d)); writes += 1; return true; }; }
+    };
+  }
+
+  function createLedger(opts) {
+    opts = opts || {};
+    var storage = opts.storage || memoryStorage();
+    var data = null;
+    var now = root.Date.now;
+    try {
+      var loaded = storage.read();
+      if (loaded && loaded.schemaVersion === SCHEMA_VERSION && loaded.games) data = loaded;
+    } catch (e) { data = null; }
+    if (!data) data = emptyLedgerData();
+    var persistence = { lastWriteOk: null, lastWriteError: null, writes: 0, failedWrites: 0 };
+    function persist() {
+      var ok = false;
+      var err = null;
+      try {
+        ok = storage.write(data) === true;
+        if (!ok) err = (storage && storage.lastError) || "storage write returned false";
+      } catch (e) { ok = false; err = String(e && e.message || e); }
+      persistence.writes += 1;
+      if (!ok) {
+        persistence.failedWrites += 1;
+        persistence.lastWriteError = err;
+      }
+      persistence.lastWriteOk = ok;
+      if (!ok && opts.onWriteFailure) { try { opts.onWriteFailure(persistence.lastWriteError); } catch (_e) {} }
+      return ok;
+    }
+    var api = {
+      schemaVersion: SCHEMA_VERSION,
+      constants: { GAME_STATUS: GAME_STATUS, VERIFICATION: VERIFICATION, MERGE_WINDOW_MS: MERGE_WINDOW_MS, MAX_GAME_DURATION_MS: MAX_GAME_DURATION_MS },
+      storageKind: storage.kind,
+      persistence: persistence,
+      data: data,
+      now: now,
+      registerTeamAlias: function (canonicalTeamId, providerName, providerTeamId, rawName, registeredBy) {
+        var r = registerTeamAlias(data, canonicalTeamId, providerName, providerTeamId, rawName, registeredBy);
+        if (r.ok) persist();
+        return r;
+      },
+      resolveTeamKey: function (providerName, providerTeamId, rawName) {
+        var k = teamKey(providerName, providerTeamId, rawName);
+        return { teamKey: k, canonicalId: (data.meta.teamKeyToCanonical && data.meta.teamKeyToCanonical[k]) || null };
+      },
+      ingest: function (obs) {
+        var r = ingest(data, obs);
+        if (r.ok || r.action) persist();
+        return r;
+      },
+      ingestFromTeamResults: function (store, leagueKey) {
+        var r = ingestFromTeamResults(data, store, leagueKey);
+        if (r.ok) persist();
+        return r;
+      },
+      flagPotentialDuplicate: function (a, b, reason) {
+        var r = flagPotentialDuplicate(data, a, b, reason);
+        if (r.ok) persist();
+        return r;
+      },
+      resolveDuplicateFlag: function (cid, idx, resolution, by) {
+        var r = resolveDuplicateFlag(data, cid, idx, resolution, by);
+        if (r.ok) persist();
+        return r;
+      },
+      getGame: function (cid) { return data.games[cid] ? JSON.parse(JSON.stringify(data.games[cid])) : null; },
+      getGameVersion: function (cid, v) {
+        var g = data.games[cid];
+        if (!g) return null;
+        if (v === undefined || v === null) v = g.currentVersion;
+        var vr = g.versions.filter(function (x) { return x.version === v; })[0];
+        return vr ? JSON.parse(JSON.stringify(vr)) : null;
+      },
+      applyCorrection: function (cid, obs, reason) {
+        var g = data.games[cid];
+        if (!g) return { ok: false, reason: "unknown_game" };
+        var normalized = normalizeObservation(obs);
+        normalized.homeTeam.canonicalId = g.homeTeam.canonicalId;
+        normalized.awayTeam.canonicalId = g.awayTeam.canonicalId;
+        var ident = resolveFixtureIdentity(data, normalized);
+        var sameProviderRecord = !!(g.providers[normalized.providerName] &&
+          g.providers[normalized.providerName].providerRecordId === normalized.providerRecordId);
+        if (ident.canonicalId !== cid && !sameProviderRecord) {
+          return { ok: false, reason: "canonical_id_mismatch", expected: ident.canonicalId };
+        }
+        var obsChecksum = observationChecksum(normalized);
+        var result = { canonicalId: cid };
+        applyCorrectionVersion(data, g, normalized, String(reason || "explicit_correction"), obsChecksum, result);
+        persist();
+        return { ok: true, canonicalId: cid, version: g.currentVersion, prevVersion: g.currentVersion - 1 };
+      },
+      orderedTeamHistory: function (teamCanonicalId, cutoffMs) { return orderedTeamHistory(data, teamCanonicalId, cutoffMs); },
+      deriveWindows: function (hist) { return deriveWindows(hist); },
+      reconstructAsOf: function (req) { return reconstructAsOf(data, req); },
+      storeReconstruction: function (rec) {
+        var r = storeReconstruction(data, rec);
+        if (r.ok) persist();
+        return r;
+      },
+      getReconstruction: function (key) { return data.reconstructions[key] ? JSON.parse(JSON.stringify(data.reconstructions[key])) : null; },
+      coverageReport: function (registry) { return coverageReport(data, registry || opts.leagueRegistry || []); },
+      recordCount: function () { return Object.keys(data.games).length; },
+      integrityReport: function () {
+        var out = { games: 0, versionsTotal: 0, conflicted: 0, incomplete: 0, unresolvedDuplicateFlags: 0, versionChainBreaks: [], checksumMismatches: [] };
+        Object.keys(data.games).forEach(function (cid) {
+          var g = data.games[cid];
+          out.games += 1;
+          out.versionsTotal += g.versions.length;
+          if (g.verification === VERIFICATION.CONFLICTED) out.conflicted += 1;
+          if (g.verification === VERIFICATION.INCOMPLETE) out.incomplete += 1;
+          if (g.duplicateFlags.some(function (f) { return !f.resolved; })) out.unresolvedDuplicateFlags += 1;
+          for (var i = 1; i < g.versions.length; i++) {
+            if (g.versions[i].prevVersion !== g.versions[i - 1].version) out.versionChainBreaks.push({ canonicalId: cid, version: g.versions[i].version });
+          }
+          var first = g.versions[0];
+          if (!first || first.version !== 1) out.versionChainBreaks.push({ canonicalId: cid, version: g.versions.length ? g.versions[0].version : null });
+        });
+        return out;
+      }
+    };
+    return api;
+  }
+
+  var BBHistLedger = {
+    schemaVersion: SCHEMA_VERSION,
+    constants: { GAME_STATUS: GAME_STATUS, VERIFICATION: VERIFICATION },
+    createLedger: createLedger,
+    memoryStorage: memoryStorage,
+    normalizeObservation: normalizeObservation,
+    normalizeScores: normalizeScores,
+    normalizeName: normalizeName,
+    teamKey: teamKey,
+    checksumOf: checksumOf,
+    eligibilityOf: eligibilityOf,
+    observationFromTeamResultsRecord: observationFromTeamResultsRecord
+  };
+
+  if (typeof module !== "undefined" && module.exports) module.exports = BBHistLedger;
+  root.BBHistLedger = BBHistLedger;
+})(typeof window !== "undefined" ? window : globalThis);
+/* === BB-HIST-LEDGER-V1 END === */
+
+
+
+
+/* === BB-HIST-LEDGER-WIRING BEGIN === */
+/* STEP 3 browser wiring. On-demand only: nothing here runs network requests, timers or
+   boot-time ingestion. Existing stores are only ever read. All ledger writes go to the
+   NEW dedicated store (localStorage key BB_HIST_LEDGER_V1, mirrored best-effort to
+   IndexedDB database BB_HIST_LEDGER_V1). No guarded/serving store is written. */
+(function (root) {
+  "use strict";
+  if (!root || root.__bbHistLedgerWiring) return;
+  var L = root.BBHistLedger;
+  if (!L) return;
+
+  /* 305-league registry extracted verbatim from the #leagueSelect selector (source of truth:
+     index.html select#leagueSelect options). Compact [id, label] pairs. */
+  var LEAGUE_REGISTRY_PACK = "albania_national_championship|Albania - National Championship;albania_superliga|Albania - Superliga;angola_league|Angola - Basketball League;argentina_liga_argentina|Argentina - Liga Argentina;argentina_lnb|Argentina - LNB;argentina_super_20|Argentina - Super 20;armenia_a_league|Armenia - Basketball League A;aus_big_v|Australia - Big V;ausnbl|Australia - NBL;australia_nbl1|Australia - NBL1;aus_nbl1_central|Australia - NBL1, Central;aus_nbl1_east|Australia - NBL1, East;aus_nbl1_north|Australia - NBL1, North;aus_nbl1_south|Australia - NBL1, South;aus_nbl1_west|Australia - NBL1, West;australia_nbl1_wildcard|Australia - NBL1, Wildcard;austria_cup|Austria - Cup;austria_super_cup|Austria - Super Cup;austria_superliga|Austria - Superliga;austria_zweite|Austria - Zweite Liga;azerbaijan_abl|Azerbaijan - Azerbaijan Basketball League (ABL);bahrain_premier|Bahrain - Premier League;belarus_premier|Belarus - Premier League;belgium_beker_van_belgie|Belgium - Beker van Belgie;belgium_top|Belgium - BNXT Belgian League;bolivia_libobasquet|Bolivia - Libobasquet;bih_1st|Bosnia and Herzegovina - 1st Division;brazil_catarinense|Brazil - Catarinense;brazil_copa_super_8|Brazil - Copa Super 8;brazil_nbb|Brazil - NBB;brazil_paulista_divisao_especial_a_1|Brazil - Paulista Divisao Especial A-1;bulgaria_cup|Bulgaria - Cup;bulgaria_nbl|Bulgaria - NBL;bulgaria_super_cup|Bulgaria - Super Cup;cebl|Canada - CEBL;canada_nbl|Canada - NBL;chile_lnb|Chile - LNB;chile_lnb2|Chile - LNB 2;cba|China - CBA;china_cba_club_cup|China - CBA Club Cup;china_cba_preseason|China - CBA Preseason;china_nbl|China - NBL;taipei_tpbl|Chinese Taipei - P League;chinese_taipei_sbl|Chinese Taipei - SBL;chinese_taipei_t1_league|Chinese Taipei - T1 League;colombia_wplay|Colombia - LBP;costarica_lsb|Costa Rica - LSB;croatia_croatian_cup|Croatia - Croatian Cup;croatia_premier|Croatia - Premijer liga;croatia_prva_liga|Croatia - Prva Liga;cuba_lsb|Cuba - LSB;cyprus_div_a|Cyprus - Division A;cyprus_super_cup|Cyprus - Super Cup;czechia_1_liga|Czechia - 1. Liga;czech_republic_cesky_pohar|Czechia - Cesky Pohar;nbl_cz|Czechia - NBL;denmark_bliga|Denmark - Basketligaen;dr_lnb|Dominican Republic - LNB;ecuador_basquetpro|Ecuador - LBP;egypt_premier|Egypt - Premier League;el_salvador_lmb|El Salvador - Liga Mayor;el_salvador_lnb_tercera|El Salvador - LNB Tercera;england_slb|England - SLB;england_slb_cup|England - SLB Cup;england_slb_trophy|England - SLB Trophy;estonia_kml|Estonia - KML;finland_1_division|Finland - 1 Division;finland_1_division_b|Finland - 1. Division B;finland_koris|Finland - Korisliiga;finland_suomen_cup|Finland - Suomen Cup;france_leaders_cup_lnb|France - Leaders Cup LNB;france_leaders_cup_lnb_elite_2|France - Leaders Cup LNB Elite 2;prob|France - LNB Elite 2;proa|France - LNB Elite;france_match_des_champions|France - Match des Champions;france_nationale_1|France - Nationale 1;france_supercoupe|France - SuperCoupe;france_u21_espoirs_elite|France - U21 Espoirs Elite;georgia_georgia_league_u22|Georgia - Georgia League U22;georgia_super|Georgia - Superleague;bbl|Germany - BBL;germany_bbl_pokal_26_27|Germany - BBL Pokal;germany_champions_cup|Germany - Champions Cup;germany_proa|Germany - Pro A;germany_pro_b|Germany - Pro B;bcl|Greece - Basketball League;greece_elite_league|Greece - Elite League;greece_greece_cup|Greece - Greece Cup;greece_super_cup|Greece - Super Cup;guatemala_national|Guatemala - Liga Nacional;hongkong_a1|Hong Kong - HKA1;hungary_magyar_kupa|Hungary - Magyar Kupa;hungary_nb1|Hungary - NB I. A;iceland_1st|Iceland - First Division;iceland_urvalsdeild|Iceland - Urvalsdeild;india_inbl|India - INBL;indonesia_ibl|Indonesia - IBL;indonesia_ibl_all_indonesian|Indonesia - IBL All Indonesian;international_aba_liga_2|International - ABA Liga 2;aba_pre|International - ABA Liga Preseason;international_alpe_adria_cup|International - Alpe Adria Cup;fiba_ac|International - AmeriCup;international_asean_basketball_league|International - ASEAN Basketball League;international_asia_cup_qualification|International - Asia Cup Qualification;fiba_asia_preq|International - Asia Cup, Pre-Qualification;international_asian_games|International - Asian Games;bal|International - Basketball Africa League;international_balkan_league|International - Balkan League;international_baltic_basketball_league|International - Baltic Basketball League;international_basketball_supercup|International - Basketball Supercup;bnxt|International - BNXT League;international_champions_league_americas|International - Champions League Americas;international_champions_league_asia_east|International - Champions League Asia - East;club_friendly|International - Club Friendly Games;international_commonwealth_games|International - Commonwealth Games;international_czech_slovak_cup|International - Czech-Slovak Cup;international_estonian_latvian_league|International - Estonian-Latvian League;fiba_eb|International - EuroBasket;fiba_eb_q|International - EuroBasket, Qualification;international_eurochallenge|International - Eurochallenge;eurocup|International - Eurocup;euroleague|International - Euroleague;international_euroleague_supercup_2026|International - Euroleague SuperCup;international_european_north_basketball_league|International - European North Basketball League;international_fiba_afrobasket|International - FIBA AfroBasket;international_fiba_afrobasket_qualification|International - FIBA AfroBasket, Qualification;international_fiba_afrocan|International - Fiba Afrocan;international_fiba_americas_league|International - FIBA Americas League;international_fiba_americup_qualifiers|International - FIBA Americup, Qualifiers;international_fiba_asia_champions_cup|International - FIBA Asia Champions Cup;international_fiba_asia_cup|International - FIBA Asia Cup;champions_league|International - FIBA Champions League;international_fiba_europe_cup|International - FIBA Europe Cup;fiba_intercontinental_cup|International - FIBA Intercontinental Cup;international_fiba_oceania_championship|International - FIBA Oceania Championship;international_fiba_s_american_ch_sh|International - FIBA S. American Ch.sh.;intl_friendly|International - International Friendly Games;aba|International - Liga ABA;international_liga_aba_super_cup|International - Liga ABA Super Cup;international_liga_sudamericana|International - Liga Sudamericana;international_olympic_games_qf|International - Olympic Games, QF;international_olympic_tournament|International - Olympic Tournament;international_pan_american_games|International - Pan American Games;international_sea_games|International - SEA Games;international_the_asian_tournament|International - The Asian Tournament;international_u17_world_cup|International - U17 World Cup;international_u18_ec_div_a|International - U18 EC Div. A;international_u18_ec_div_b|International - U18 EC Div. B;international_u18_european_challengers|International - U18 European Challengers;international_u18_fiba_americup|International - U18 FIBA Americup;international_u18_fiba_asia_cup|International - U18 FIBA Asia Cup;international_u18_next_generation_tournament|International - U18 Next Generation Tournament;international_u19_world_championship|International - U19 World Championship;international_u20_central_american_and_caribbean_games|International - U20 Central American and Caribbean Games;fiba_u20eb_a|International - U20 EuroBasket, Div. A;fiba_u20eb_b|International - U20 Eurobasket, Div. B;international_u20_european_challengers|International - U20 European Challengers;international_u20_international_friendly_games|International - U20 International Friendly Games;international_u22_torneo_interligas|International - U22 Torneo Interligas;international_united_cup|International - United Cup;united_league|International - United League;international_united_league_super_cup|International - United League Super Cup;international_united_youth_league|International - United Youth League;international_wasl_final_8|International - WASL Final 8;international_wasl_gulf_league|International - WASL Gulf League;international_wasl_west_asia|International - WASL West Asia;international_william_jones_cup|International - William Jones Cup;fiba_wc|International - World Cup;fiba_wc_q_africa|International - World Cup Qualification, Africa;fiba_wc_q_americas|International - World Cup Qualification, Americas;fiba_wc_q_asia|International - World Cup Qualification, Asia;fiba_wc_q_europe|International - World Cup Qualification, Europe;iran_super_league|Iran - Super League;ireland_super_league|Ireland - Super League;israel_league_cup|Israel - League Cup;israel_national_league|Israel - National League;isl|Israel - Super League;israel_supercup|Israel - Supercup;italy_final_eight|Italy - Final Eight;lba|Italy - Serie A;italy_a2|Italy - Serie A2;italy_serie_a2_lnp_cup|Italy - Serie A2, LNP Cup;italy_serb|Italy - Serie B;italy_supercoppa|Italy - Supercoppa;italy_supercoppa_lnp|Italy - Supercoppa LNP;italy_supercoppa_lnp_serie_b|Italy - Supercoppa LNP Serie B;japan_b_league_one|Japan - B League One;bleague|Japan - B League Premier;jordan_premier|Jordan - Premier League;kazakhstan_champ|Kazakhstan - Basketball Championship;kazakhstan_kazakhstan_cup|Kazakhstan - Kazakhstan Cup;kazakhstan_national_league|Kazakhstan - National League;kosovo_superleague|Kosovo - Basketball Superleague;kuwait_div1|Kuwait - Division I;latvia_lbl|Latvia - LBL;latvia_nbl|Latvia - NBL;lebanon_1st|Lebanon - First Division;lithuania_king_mindaugas_cup|Lithuania - King Mindaugas Cup;lkl|Lithuania - LKL;lithuania_nkl|Lithuania - NKL;luxembourg_total|Luxembourg - Total League;mali_coupe_de_mali|Mali - Coupe de Mali;malta_div1|Malta - Division 1;malta_shield_trophy|Malta - Shield Trophy;mexico_cibacopa|Mexico - CIBACOPA;mexico_lnbp|Mexico - LNBP;moldova_div1|Moldova - National Division;mongolia_league|Mongolia - The League;montenegro_i_b_mckl|Montenegro - I B MCKL;montenegro_montenegro_cup|Montenegro - Montenegro Cup;montenegro_liga|Montenegro - Prva A Liga;morocco_n1|Morocco - Nationale 1;netherlands_basketball_cup|Netherlands - Basketball Cup;netherlands_basketball_netherlands_super_cup|Netherlands - Basketball.Netherlands.Super Cup;netherlands_bnxt_dutch_league|Netherlands - BNXT Dutch League;nznbl|New Zealand - NBL;nicaragua_lsb|Nicaragua - LSB;nigeria_premier|Nigeria - NBBF Premier League;north_macedonia_super_cup|North Macedonia - Super Cup;macedonia_superleague|North Macedonia - Super League;norway_blno|Norway - BLNO;panama_lpb|Panama - LPB;paraguay_lnb|Paraguay - LNB;peru_lnb|Peru - LNB;phil_mpbl|Philippines - MPBL;philippines_pba_on_tour|Philippines - PBA on Tour;pba|Philippines - PBA, Commissioner Cup;poland_1liga|Poland - 1. Liga;poland_cup|Poland - Cup;plk|Poland - PLK;portugal_lpb|Portugal - LPB;portugal_proliga|Portugal - Proliga;portugal_super_cup|Portugal - Super Cup;portugal_taca|Portugal - Taca da Liga;portugal_taca_de_portugal|Portugal - Taca de Portugal;puerto_rico_bsn|Puerto Rico - BSN;qatar_league|Qatar - QBL;korea_kbl|Republic of Korea - KBL;republic_of_korea_kbl_cup|Republic of Korea - KBL Cup;romania_cupa_romaniei|Romania - Cupa Romaniei;romania_liga_i|Romania - Liga I;romania_ln|Romania - Liga Nationala;romania_supercupa|Romania - Supercupa;russia_russian_cup|Russia - Russian Cup;russia_super|Russia - Super League;rwanda|Rwanda - Basketball League;saudi_league|Saudi Arabia - Basketball League;senegal_n1|Senegal - Nationale 1;serbia_2_mls|Serbia - 2. MLS;serbia_cup|Serbia - Cup;serbia_kls|Serbia - KLS;singapore_nbl|Singapore - NBL Division 1;slovakia_cup|Slovakia - Cup;slovakia_sbl|Slovakia - Extraliga;slovenia_1a|Slovenia - 1. A SKL;slovenia_pokal|Slovenia - Pokal;slovenia_superpokal|Slovenia - Superpokal;safrica_bnl|South Africa - BNL;spain_copa_del_rey_2026|Spain - Copa del Rey;acb|Spain - Liga ACB;spain_primera|Spain - Primera FEB;spain_segunda|Spain - Segunda FEB;spain_supercopa|Spain - Supercopa;sweden_sbl|Sweden - SBL;sweden_superettan|Sweden - Superettan;switzerland_nlb|Switzerland - NLB;swiss_sbl|Switzerland - SB League;switzerland_swiss_cup|Switzerland - Swiss Cup;thailand_tbl|Thailand - TBL;tunisia_champ|Tunisia - Pro A;turkiye_federation_cup|Turkiye - Federation Cup;turkiye_super_cup|Turkiye - Super Cup;turkey_bsl|Turkiye - Super Lig;turkey_tb2l|Turkiye - TB2L;turkey_tbl|Turkiye - TBL;turkiye_turkiye_kupasi|Turkiye - Türkiye Kupasi;ukraine_acbu_superleague|Ukraine - ACBU Superleague;ukraine_fbu_superleague|Ukraine - FBU Superleague;ukraine_superleague|Ukraine - Superleague;uae_national_league|United Arab Emirates - National Basketball League;uruguay_liga_de_ascenso|Uruguay - Liga de Ascenso;uruguay_lub|Uruguay - LUB;usa_college_basketball_crown|USA - College Basketball Crown;usa_college_basketball_invitational|USA - College Basketball Invitational;usa_college_insider_tournament|USA - College Insider Tournament;usa_national_invitation_tournament|USA - National Invitation Tournament;nba|USA - NBA;usa_nba_cup_2026|USA - NBA Cup;nba_gl|USA - NBA G League;usa_nba_g_league_tip_off_tournament|USA - NBA G League Tip-Off Tournament;usa_nba_preseason|USA - NBA Preseason;nba_summer|USA - NBA Summer League;usa_ncaa_division_i_national_championship|USA - NCAA Division I, National Championship;usa_ncaa_division_i_national_championship_women|USA - NCAA Division I, National Championship Women;usa_ncaa_division_iii_national_championship|USA - NCAA Division III National Championship;ncaaw|USA - NCAA Women, Regular Season;ncaa|USA - NCAA, Regular Season;usa_the_basketball_classic|USA - The Basketball Classic;wnba|USA - WNBA;usa_wnba_commissioners_cup|USA - WNBA Commissioner’s Cup;wnba_pre|USA - WNBA Preseason;uzbekistan_super|Uzbekistan - Super League;venezuela_sl|Venezuela - SuperLiga;vietnam_vba|Vietnam - VBA;unknown|Other / Mixed League";
+
+  var LEAGUE_REGISTRY = LEAGUE_REGISTRY_PACK.split(";").map(function (s) {
+    var i = s.indexOf("|");
+    return { id: s.slice(0, i), label: s.slice(i + 1) };
+  });
+
+  var LS_KEY = "BB_HIST_LEDGER_V1";
+  var IDB_NAME = "BB_HIST_LEDGER_V1";
+  var IDB_STORE = "ledger";
+
+  function idbOpen() {
+    return new Promise(function (resolve) {
+      try {
+        if (typeof indexedDB === "undefined" || !indexedDB || typeof indexedDB.open !== "function") return resolve(null);
+        var req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = function () { try { req.result.createObjectStore(IDB_STORE); } catch (_e) {} };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { resolve(null); };
+      } catch (_e) { resolve(null); }
+    });
+  }
+  function idbGet(db, key) {
+    return new Promise(function (resolve) {
+      try {
+        var tx = db.transaction(IDB_STORE, "readonly");
+        var rq = tx.objectStore(IDB_STORE).get(key);
+        rq.onsuccess = function () { resolve(rq.result || null); };
+        rq.onerror = function () { resolve(null); };
+      } catch (_e) { resolve(null); }
+    });
+  }
+  function idbPut(db, key, val) {
+    return new Promise(function (resolve) {
+      try {
+        var tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put(val, key);
+        tx.oncomplete = function () { resolve(true); };
+        tx.onerror = function () { resolve(false); };
+      } catch (_e) { resolve(false); }
+    });
+  }
+
+  var _ledgerPromise = null;
+  var _lastIngestReport = null;
+
+  function lsSyncStorage() {
+    return {
+      kind: "localstorage",
+      read: function () {
+        try { var raw = root.localStorage.getItem(LS_KEY); return raw ? JSON.parse(raw) : null; } catch (_e) { return null; }
+      },
+      write: function (d) {
+        try { root.localStorage.setItem(LS_KEY, JSON.stringify(d)); return true; } catch (e) { this.lastError = String(e && e.message || e); return false; }
+      },
+      stats: function () { return {}; }
+    };
+  }
+
+  function ready() {
+    if (_ledgerPromise) return _ledgerPromise;
+    _ledgerPromise = (async function () {
+      var db = await idbOpen();
+      try {
+        var lsRaw = null;
+        try { lsRaw = root.localStorage.getItem(LS_KEY); } catch (_e) {}
+        if (!lsRaw && db) {
+          var durable = await idbGet(db, "state");
+          if (durable && durable.schemaVersion === L.schemaVersion) {
+            try { root.localStorage.setItem(LS_KEY, JSON.stringify(durable)); } catch (_e) {}
+          }
+        }
+      } catch (_e) {}
+      var led = L.createLedger({
+        storage: lsSyncStorage(),
+        leagueRegistry: LEAGUE_REGISTRY,
+        onWriteFailure: function (err) { try { console.warn("[BB-HIST-LEDGER] storage write failed:", err); } catch (_e) {} }
+      });
+      if (db) {
+        /* Best-effort durable mirror. Never blocks serving and never throws. */
+        led._mirrorToIdb = function () { return idbPut(db, "state", led.data); };
+      }
+      led._idb = !!db;
+      led._registrySize = LEAGUE_REGISTRY.length;
+      return led;
+    })();
+    return _ledgerPromise;
+  }
+
+  async function ingestFromStores() {
+    var led = await ready();
+    var report = { ok: true, sources: [], skipped: [], ingested: null };
+    try {
+      var store = null;
+      if (typeof root.bbStoreLoad === "function") { try { store = root.bbStoreLoad(); } catch (_e) { store = null; } }
+      if (!store || !store.games) {
+        try { store = JSON.parse(root.localStorage.getItem("BB_TEAM_RESULTS_V1") || "null"); } catch (_e) { store = null; }
+      }
+      if (!store || !store.games) report.skipped.push({ source: "BB_TEAM_RESULTS_V1", reason: "not readable" });
+      else {
+        var r = led.ingestFromTeamResults(store, null);
+        report.sources.push({ source: "BB_TEAM_RESULTS_V1", scanned: r.scanned, created: r.created, unchanged: r.unchanged, rejected: r.rejected.length });
+        report.ingested = r;
+      }
+      report.count = led.recordCount();
+      if (led._mirrorToIdb) { try { await led._mirrorToIdb(); } catch (_e) {} }
+    } catch (e) {
+      report.ok = false;
+      report.error = String(e && e.message || e);
+    }
+    _lastIngestReport = report;
+    return report;
+  }
+
+  root.__bbHistLedgerReady = ready;
+  root.__bbHistLedgerIngestFromStores = ingestFromStores;
+  root.__bbHistLedgerStatus = async function () {
+    var led = await ready();
+    var ir = led.integrityReport();
+    return {
+      schemaVersion: L.schemaVersion,
+      storage: { localStorageKey: LS_KEY, indexedDbName: IDB_NAME, indexedDbAvailable: led._idb },
+      registrySize: led._registrySize,
+      gameCount: led.recordCount(),
+      reconstructionCount: Object.keys(led.data.reconstructions).length,
+      integrity: ir,
+      persistence: led.persistence,
+      lastIngestReport: _lastIngestReport,
+      freezeVersion: (root.BB_ENGINE_OVERHAUL_FREEZE && typeof root.BB_ENGINE_OVERHAUL_FREEZE.version === "string") ? root.BB_ENGINE_OVERHAUL_FREEZE.version : null
+    };
+  };
+  root.__bbHistCoverage = async function () {
+    var led = await ready();
+    return led.coverageReport(LEAGUE_REGISTRY);
+  };
+  root.__bbHistReconstruct = async function (req) {
+    var led = await ready();
+    var r = led.reconstructAsOf(req);
+    if (r.ok) led.storeReconstruction(r);
+    return r;
+  };
+  root.__bbHistRegisterAlias = async function (canonicalTeamId, providerName, providerTeamId, rawName, registeredBy) {
+    var led = await ready();
+    var r = led.registerTeamAlias(canonicalTeamId, providerName, providerTeamId, rawName, registeredBy);
+    if (r.ok && led._mirrorToIdb) { try { await led._mirrorToIdb(); } catch (_e) {} }
+    return r;
+  };
+  root.__bbHistLedgerRegistry = LEAGUE_REGISTRY;
+  root.__bbHistLedgerWiring = true;
+})(typeof window !== "undefined" ? window : globalThis);
+/* === BB-HIST-LEDGER-WIRING END === */
+
+</script>
 </body>
 </html>
