@@ -404,6 +404,7 @@ jobs:
             if (!dd || !dd.homeTeamName || !dd.awayTeamName) continue;
             const t = Number(dd.estimateStartTime) || 0;
             const league = (JSON.parse(process.env.EV_META || "{}")["/tmp/" + f] || {}).league || "";
+            if (bbIsWomensCompetitionLabel(league + " " + dd.homeTeamName + " " + dd.awayTeamName) && !/wnba|ncaa/i.test(league)) { console.log("RESOLVE SKIP | " + league + " | " + dd.homeTeamName + " v " + dd.awayTeamName + " | women\u2019s comp excluded engine-side"); continue; }
             els["leagueSelect"] = { value: league, textContent: league, options: [], selectedIndex: -1 };
             let m = null;
             try { m = bbSportyMatchEvent(pool, dd.homeTeamName, dd.awayTeamName, t || null, { srMatchId: "", league: league }); } catch (e) { console.log("RESOLVE ERROR | " + league + " | " + f + " | " + e.message); fail++; continue; }
@@ -510,4 +511,5 @@ jobs:
             echo "- Expiry decoded from JWT payload (see first step)"
             echo "- Full basketball competition list + market depth above"
           } >> "$GITHUB_STEP_SUMMARY" || true
+
 
