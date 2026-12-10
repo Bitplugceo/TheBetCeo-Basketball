@@ -10,6 +10,13 @@ Correction round summary (director review of commit `7303c12`):
 4. Durable archive exports added — dedicated read-only IndexedDB archive downloads with per-archive schema version, timestamps, database/object-store identity, total/exported record counts, record keys, content-deterministic checksums, status and skipped/failed lists, plus a manifest.
 5. Self-test result is now attached to subsequent exports (`freezeSelfTest`).
 
+Final director correction round (applied on top of the above):
+
+6. Fail-closed gate VALIDATION — all 25 mutation guards no longer decide from `isActive()` alone. A single verified helper, `window.__bbOverhaulFreezeAllowsMutation` (published only through a verified non-writable, non-configurable descriptor alongside the gate), returns true ONLY when the legitimate immutable OF-1 gate is verified-installed AND `isActive() === false`. Guards block when the helper is missing, malformed, or returns false — so an already-existing permissive fake gate (`isActive: () => false`) that blocks legitimate installation cannot unfreeze anything. Failure or uncertainty means BLOCK.
+7. Storage-inventory status corrected — `BB_TEAM_RESULTS_V1` / `BB_QX_STORE_V1` / `BB_CROSSCHECK_V1` now report `PRESENT_INDEXEDDB` when the value exists only in IndexedDB (previously mislabeled `PRESENT_LOCALSTORAGE`); LocalStorage precedence applies only when the key actually exists in LocalStorage. The composite `BB_OMEGA_STATE_V1 + BB_OMEGA_DB_V1.kv` entry is split into two independent entries (`BB_OMEGA_STATE_V1`, `BB_OMEGA_DB_V1.kv`).
+8. Download messaging corrected — archive/state download results and panel text now distinguish "collection succeeded", "download triggered", and "owner verified the file exists" (`downloadTriggered: true, downloadVerified: false` + explicit verify note); a programmatic anchor click is never reported as a saved file.
+9. Regression tests for all required failure cases added (GATE-VM 32 checks; the mandatory pre-existing non-configurable fake-gate case included).
+
 Baseline references:
 
 - Repository: `Bitplugceo/TheBetCeo-Basketball`, branch `main`.
@@ -29,11 +36,11 @@ One source-controlled gate, defined in `<head>` at `index.html:1450–1495` (scr
 - API: `isActive()`, `blocked(system, action)` (200-entry ring buffer + `console.warn("[OVERHAUL FREEZE] blocked ...")`), `recentBlocked()`, `version`, `initAt`.
 - Not overridable by LocalStorage, query string, stale browser config, boot sequences, or any UI control. There is no unfreeze button. Release requires a reviewed source change flipping `ENABLED` in `index.html:1453`.
 
-Enforcement pattern (fail-closed) used at every guarded site:
+Enforcement pattern (fail-closed) used at every guarded site (final correction round):
 
 ```js
 var _frzGn = window.BB_ENGINE_OVERHAUL_FREEZE;
-if (!_frzGn || !_frzGn.isActive || _frzGn.isActive()) {
+if (!(typeof window.__bbOverhaulFreezeAllowsMutation === "function" && window.__bbOverhaulFreezeAllowsMutation())) {
   if (_frzGn && _frzGn.blocked) _frzGn.blocked("SYS", "action");
   /* blocked behaviour: no serving write; research retention where applicable */
 } else {
@@ -41,7 +48,7 @@ if (!_frzGn || !_frzGn.isActive || _frzGn.isActive()) {
 }
 ```
 
-A missing or defective gate therefore BLOCKS, never permits. 25 guard sites (`_frzG` … `_frzG25`) plus the GOD ledger promotion-truth fix.
+`window.__bbOverhaulFreezeAllowsMutation` is published (via a verified non-writable/non-configurable descriptor) ONLY when the legitimate gate installed successfully; at every call it re-validates that the global gate is still the verified immutable OF-1 object (descriptor value/writable/configurable re-checked) and returns `isActive() === false`. A missing helper, a malformed gate, a pre-existing permissive fake (`isActive: () => false`) that defeated installation, or any uncertainty therefore BLOCKS. The same single rule is applied at all 25 guard sites (`_frzG` … `_frzG25`) plus the GOD ledger promotion-truth fix.
 
 Inference vs learning: only state-writing points are gated. Every read path (`getLockedParam`, `getTunableParam`, BBAL serving wrappers, OMEGA `S` reads, calibration reads) is untouched.
 
@@ -170,14 +177,14 @@ Harnesses live in `/tmp/bbstep2/` (Node `vm` sandbox with stubbed `window`/`docu
 | Command | Result |
 |---|---|
 | `node --check blocks/allNN.js` (41 extracted script blocks) | 41/41 parse clean |
-| `node harness_gate.js` | 14/14 — base 9 (present, active, frozen, OF-1, assignment/delete refused, still active after tamper, blocked-log) + correction 5: with `Object.defineProperty` forced to fail for the gate property, no global is published, no writable fallback exists, `__BB_OVERHAUL_FREEZE_INSTALL_ERROR` is recorded non-writably, and a guarded mutation path still treats the missing gate as frozen (threshold unchanged, research retained) |
+| `node harness_gate.js` | 32/32 — base 9 (present, active, frozen, OF-1, assignment/delete refused, still active after tamper, blocked-log); fail-install 5 (no global published, no writable fallback, non-writable error sentinel, missing-gate blocks); final fail-closed validation 18: normal OF-1 install (helper present, allows=false while frozen, mutations blocked, no error sentinel), defineProperty failure with no prior gate, **defineProperty failure with a pre-existing non-configurable permissive fake gate (`isActive: () => false`) — fake not trusted, sentinel set, mutations blocked, research retained**, malformed brand-spoofed gate under the gate name, gate entirely unavailable; BBAL serving snapshot identical in every case |
 | `node harness_others.js` | 19/19 (all config/tuner/calibration blockers; read paths work; blocked systems logged: CONFIG-LOCK, TUNER, CALIBRATION) |
 | `node harness_bbal.js` | PASS (train/canary/schedule/margin-lab triggers leave BBAL serving JSON identical; setMode→OFF blocked; research/notice recorded) |
 | `node harness_omega.js` | PASS (setLevel(3) idempotent passes, setLevel(1) blocked; tick/run/calibrate/refit/recoverHistory leave OMEGA serving identical; GOD cannot re-assert BBAL mode; GOD scoped thresholds unchanged) |
 | `node harness_snippets.js` | 14/14 — each of 7 extracted guard regions proven load-bearing twice: frozen → no serving write + research retained; simulated unfreeze (`{isActive:()=>false}`) → original write happens |
 | `node harness_integration.js` | 14 ok incl. in-app `__bbRunOverhaulFreezeSelfTest` (now 18 checks) passing, `servingSnapshotEqual === true`, export schema/checksums/redaction/round-trip/no-mutation, `__bbOverhaulStatus` correct |
-| `node harness_correction.js` (new) | 37/37 — `complete === false` with reason; vault phase `NOT_VERIFIED`; archives phase `NOT_RUN_IN_THIS_EXPORT`; storeInventory populated with vault `NOT_VERIFIED`; `ok:false` + `runtimeStateIssues` when runtime capture throws; fake-IndexedDB inventory reports `PRESENT_INDEXEDDB` counts; archive collect returns records/keys/counts, content-deterministic checksum (two collects identical), `COMPLETE` status, source stores byte-unchanged; absent store → `ABSENT_FROM_INDEXEDDB`, archive `ok:false`/`FAILED`, never silent; `databases()` unavailable → `NOT_VERIFIED`; manifest lists 6 files, checksums for complete archives, `complete:false`; self-test report attached to export; counter notes present; BBAL/OMEGA serving state byte-identical; LocalStorage unchanged |
-| `git diff -U0 index.html` hunk audit | correction round: 18 hunks, all within the gate block (~1450–1511) and the final export block (~109585–110530); zero calculation-code hunks |
+| `node harness_correction.js` | 41/41 — `complete === false` with reason; vault phase `NOT_VERIFIED`; archives phase `NOT_RUN_IN_THIS_EXPORT`; storeInventory populated with vault `NOT_VERIFIED`; `ok:false` + `runtimeStateIssues` when runtime capture throws; fake-IndexedDB inventory reports `PRESENT_INDEXEDDB` counts; IndexedDB-only stores now correctly report `PRESENT_INDEXEDDB` (not `PRESENT_LOCALSTORAGE`) and LocalStorage presence takes precedence only when the key exists; `BB_OMEGA_STATE_V1` and `BB_OMEGA_DB_V1.kv` reported as independent entries; download results carry `downloadTriggered:true, downloadVerified:false` with a verify note; archive collect returns records/keys/counts, content-deterministic checksum (two collects identical), `COMPLETE` status, source stores byte-unchanged; absent store → `ABSENT_FROM_INDEXEDDB`, archive `ok:false`/`FAILED`, never silent; `databases()` unavailable → `NOT_VERIFIED`; manifest lists 6 files, checksums for complete archives, `complete:false`; self-test report attached to export; counter notes present; BBAL/OMEGA serving state byte-identical; LocalStorage unchanged |
+| `git diff -U0 index.html` hunk audit | final correction round: 40 hunks, all within the gate block (~1450–1530), the 25 guard-site condition lines, the storage-inventory block, the download functions and the panel/status code in the final export block; zero calculation-code hunks |
 
 Not run: live-browser prediction run (no browser in sandbox); `cloudbet-test.yml` cannot be triggered from the sandbox. All export/archive/inventory tests are Node vm simulations with a fake IndexedDB — real-browser behaviour must be confirmed by the owner-side run.
 
