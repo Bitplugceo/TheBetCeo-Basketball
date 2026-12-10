@@ -2554,6 +2554,7 @@ function cbMapMarkets(ev) {
     Object.keys(submarkets).forEach(function (sub) {
       const subParams = cbParseKv(sub);
       const period = subParams.period || "ft";
+      if (cfg.group === "team_total" && /^q\d$/i.test(String(subParams.period || ""))) return;
       let quarterNr = null;
       if (cfg.group === "quarter_total") {
         const qm = /^q(\d)$/.exec(period);
@@ -2717,6 +2718,17 @@ function cbDeriveMarkets(out, ev, homeName, awayName) {
         ]
       });
     }
+  }
+  if (!has("90")) {
+    let h2d = qm[3] != null && qm[4] != null ? qm[3] + qm[4] : null;
+    if (h2d == null) {
+      const ftRow = out.filter(function (r) { return String(r.id) === "225"; })[0];
+      const h1Row = out.filter(function (r) { return String(r.id) === "68"; })[0];
+      const ftLine = ftRow ? cbNum(cbParseKv(ftRow.specifier).total) : null;
+      const h1Line = h1Row ? cbNum(cbParseKv(h1Row.specifier).total) : null;
+      if (ftLine != null && h1Line != null) h2d = ftLine - h1Line;
+    }
+    if (h2d != null && h2d > 0) pushTotal("90", "2nd half - total", Math.round(h2d * 2) / 2);
   }
   return out;
 }
@@ -2935,6 +2947,7 @@ async function cbEventRoute(request, url, env) {
     markets: markets
   };
   const body = { bizCode: 10000, ok: true, route: "/sporty/event", provider: "cloudbet", data: data, markets: markets, marketsUnavailable: markets.length === 0, at: Date.now() };
+  if (url.searchParams.get("rawkeys") === "1") body.rawMarketKeys = Object.keys(ev.markets || {}).sort();
   return bbSportyJson(body, 200, sbCacheHeaders(out.cached ? "stale" : "miss", out.cached ? out.ageMs : 0, { "X-Sporty-Upstream": "cloudbet", "X-Sporty-Store": out.cached ? "stale-hit" : "miss" }));
 }
 __name(cbEventRoute, "cbEventRoute");

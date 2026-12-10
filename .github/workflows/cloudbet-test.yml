@@ -336,7 +336,19 @@ jobs:
             throw new Error("unbalanced var: " + name);
           }
           const fns = ["bbStrictFinite", "normalizeLeagueKey", "bbSportyNameIn", "bbSportyQxTeamish", "bbSportyDescMatch", "bbSportyOutcomePrices", "bbSportyOutcomeIds", "bbSportyOutcomeSide", "bbSportyPickLine", "bbSportyIsExplicitFtHandicapLabel", "bbSportyParseHandicapSpecifier", "bbSportySidePrices", "bbSportyHandicapLadder", "bbSportyResolveHandicapLine", "bbSportyH2Plausible", "bbSportyFieldAllowedForLeague", "bbSportyResolveField", "bbSportyParseEvent", "bbSportyWinnerPrices", "bbSportyQxSanity", "bbAutoInventory", "bbAutoElVisible", "bbAutoHandicapFallback", "bbAutoApplyEvent"].map(extractFn).join("\n");
-          const vars = ["BB_SPORTY_QX_IDS", "BB_SPORTY_KINDS", "BB_SPORTY_ALT_IDS", "BB_SPORTY_FIELDS", "BB_DEDUPED_LEAGUE_ALIASES"].map(extractVar).join("\n");
+          const wsrc = fs.readFileSync("new-worker.js", "utf8");
+          function extractWVar(name) {
+            const i = wsrc.indexOf("var " + name + " =");
+            if (i < 0) throw new Error("worker var not found: " + name);
+            let depth = 0, started = false;
+            for (let j = i; j < wsrc.length; j++) {
+              const c = wsrc[j];
+              if (c === "{" || c === "[") { depth++; started = true; }
+              else if (c === "}" || c === "]") { depth--; if (started && depth === 0) { let end = wsrc.indexOf(";", j); return wsrc.slice(i, end + 1); } }
+            }
+            throw new Error("unbalanced worker var: " + name);
+          }
+          const vars = ["BB_SPORTY_QX_IDS", "BB_SPORTY_KINDS", "BB_SPORTY_ALT_IDS", "BB_SPORTY_FIELDS", "BB_DEDUPED_LEAGUE_ALIASES"].map(extractVar).join("\n") + "\n" + extractWVar("CB_MARKET_MAP");
           const runner = `
           global.window = global;
           const els = {};
@@ -363,6 +375,8 @@ jobs:
             console.log("  UI filled : " + (uiState.join(", ") || "(none)"));
             console.log("  UI missing: " + ((ap.missing || []).join(", ") || "(none)") + (ap.error ? "  [apply error: " + ap.error + "]" : ""));
             console.log("  hcp resolver: " + (hc ? hc.line + " (home=" + hc.homePrice + " away=" + hc.awayPrice + ")" : "MISSING") + " | moneyline: " + (wp ? wp.home + "/" + wp.away : "MISSING"));
+            const unmapped = (d.rawMarketKeys || []).filter(function (k) { return !CB_MARKET_MAP[k]; });
+            console.log("  raw unmapped Cloudbet markets: " + (unmapped.join(", ") || "(none)"));
           }
           `;
           fs.writeFileSync("/tmp/sbx.js", fns + "\n" + vars + "\n" + runner);
@@ -409,7 +423,7 @@ jobs:
             i=$((i+1))
             ENC=$(python3 -c "import urllib.parse;print(urllib.parse.quote('$EID', safe=''))")
             sleep 1
-            code=$(curl -sS --max-time 30 -o /tmp/ev_$i.json -w '%{http_code}' "$WORKER/sporty/event?id=$ENC&fresh=1")
+            code=$(curl -sS --max-time 30 -o /tmp/ev_$i.json -w '%{http_code}' "$WORKER/sporty/event?id=$ENC&fresh=1&rawkeys=1")
             echo "event $i [$LGE] $EID -> HTTP $code"
           done < /tmp/leagues_pick.txt
           python3 - <<'PY' > /tmp/evmeta.json
