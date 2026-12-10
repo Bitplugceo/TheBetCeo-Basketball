@@ -6067,7 +6067,8 @@ var o = document.querySelector('#leagueSelect option[value="' + String(league).r
 if (o) lab = String(o.textContent || "").toLowerCase();
 var lb = (lab.split(" - ").slice(1).join(" - ") || lab).replace(/[^a-z0-9 ]+/g, " ").trim();
 if (!lb) return 0;
-if (lb === tn || lb.indexOf(tn) >= 0 || tn.indexOf(lb) >= 0) return .08;
+var lbc = lb.replace(/\s+/g, ""), tnc = tn.replace(/[^a-z0-9]+/g, "");
+if (lbc && tnc && (lbc === tnc || lbc.indexOf(tnc) >= 0 || tnc.indexOf(lbc) >= 0)) return .08;
 return 0;
 } catch (_e) {
 return 0;
@@ -49365,6 +49366,7 @@ const fails = [], assert = (cond, msg) => {
 if (!cond) fails.push(msg);
 };
 const _saveJson = window.bbSportyJson, _saveCache = _bbSpListCache, _saveInflight = _bbSpFastInflight, _saveListInflight = _bbSpListInflight;
+const _saveListPersist = (() => { try { return localStorage.getItem("BB_SP_LIST_CACHE_V1"); } catch (_e) { return null; } })();
 let calls = [], active = 0, maxActive = 0;
 const mk = (n, per, total, o) => {
 o = o || {};
@@ -49472,6 +49474,9 @@ window.bbSportyJson = _saveJson;
 _bbSpListCache = _saveCache;
 _bbSpFastInflight = _saveInflight;
 _bbSpListInflight = _saveListInflight;
+try {
+if (_saveListPersist == null) localStorage.removeItem("BB_SP_LIST_CACHE_V1"); else localStorage.setItem("BB_SP_LIST_CACHE_V1", _saveListPersist);
+} catch (_e) {}
 }
 return fails;
 };
@@ -56126,7 +56131,7 @@ ctrl.abort();
 var o = Object.assign({}, opts || {});
 if (ctrl) o.signal = ctrl.signal;
 function _timeoutError() {
-var te = new Error("SportyBet request timed out (" + Math.round(timeoutMs / 1e3) + "s) - check your connection");
+var te = new Error("Line feed request timed out (" + Math.round(timeoutMs / 1e3) + "s) - check your connection");
 te.bbExpectedNetwork = true;
 return te;
 }
@@ -56241,7 +56246,7 @@ if (!gap) return null;
 var state = window.__bbSportyEventSlot = window.__bbSportyEventSlot || { busy: false, lastDoneAt: 0, seq: 0 };
 while (true) {
 if (!bbSportySelectionStillCurrent(snapshot)) {
-var superseded = new Error("SportyBet event request superseded by a newer fixture selection");
+var superseded = new Error("Line feed event request superseded by a newer fixture selection");
 superseded.bbRequestSuperseded = true;
 bbLinesLog("INFO", "event request cancelled before dispatch — newer fixture selected", { url: String(url || ""), fixture: snapshot && snapshot.fixture || "", gen: snapshot && snapshot.gen });
 throw superseded;
@@ -56366,13 +56371,13 @@ lastErr.retryAfterSeconds = _retryAfter;
 break;
 }
 if (_status === 404 || _biz === 40400 || js && js.error === "event_unavailable") {
-lastErr = new Error("Skipped — SportyBet event closed or not found (genuine absence)");
+lastErr = new Error("Skipped — line feed event closed or not found (genuine absence)");
 lastErr.bbEventUnavailable = true;
 bbLinesLog("WARN","event unavailable — "+_routeKind,{url:_url,httpStatus:_status,bizCode:_biz,workerError:String(_rateText||"").slice(0,200)});
 break;
 }
 if (_status === 502 || _biz === 50200 || js && js.error === "upstream_unrecognized_envelope") {
-lastErr = new Error("SportyBet upstream response unreadable — logged and skipped (HTTP " + _status + (js && js.upstreamStatus != null ? "; upstreamStatus " + js.upstreamStatus : "") + (js && js.contentType ? "; contentType " + js.contentType : "") + (js && js.topLevelKeys != null ? "; topLevelKeys " + String(js.topLevelKeys).slice(0, 120) : "") + (js && js.responseBytes != null ? "; responseBytes " + js.responseBytes : "") + (js && js.reason ? "; reason " + js.reason : "") + ")");
+lastErr = new Error("Line feed upstream response unreadable — logged and skipped (HTTP " + _status + (js && js.upstreamStatus != null ? "; upstreamStatus " + js.upstreamStatus : "") + (js && js.contentType ? "; contentType " + js.contentType : "") + (js && js.topLevelKeys != null ? "; topLevelKeys " + String(js.topLevelKeys).slice(0, 120) : "") + (js && js.responseBytes != null ? "; responseBytes " + js.responseBytes : "") + (js && js.reason ? "; reason " + js.reason : "") + ")");
 lastErr.bbUpstreamUnrecognized = true;
 bbLinesLog("WARN","upstream response unreadable — "+_routeKind,{url:_url,httpStatus:_status,bizCode:_biz,reason:js && js.reason || null,upstreamStatus:js && js.upstreamStatus || null});
 break;
@@ -56411,17 +56416,17 @@ if(_routeKind==="list")bbLinesLog("FETCH","list page ok",{url:_url});
 return js;
 }
 if (_biz != null && _biz !== 1e4) {
-lastErr = new Error(_rateText || "SportyBet rejected the request (bizCode " + _biz + ")");
+lastErr = new Error(_rateText || "Line feed rejected the request (bizCode " + _biz + ")");
 } else if (Number(res.status) === 200 && !js) {
-lastErr = new Error("HTTP 200 returned an empty or non-JSON response from the SportyBet service");
+lastErr = new Error("HTTP 200 returned an empty or non-JSON response from the line feed service");
 } else if (Number(res.status) === 200 && _routeKind && !_routePayload) {
 lastErr = new Error(bbSportyResponseDiagnostic(js, res, _url) + "; expected " + (_routeKind === "list" ? "tournaments[]" : "markets[]"));
 } else if (Number(res.status) === 200 && !_acceptedEnvelope) {
 lastErr = new Error(bbSportyResponseDiagnostic(js, res, _url) + "; valid data envelope missing");
 } else if (Number(res.status) === 200 && !_hasRequiredData) {
-lastErr = new Error("HTTP 200 SportyBet response did not contain the required data object");
+lastErr = new Error("HTTP 200 line feed response did not contain the required data object");
 } else {
-lastErr = new Error(_rateText || "SportyBet HTTP " + res.status + (res.statusText ? " " + res.statusText : ""));
+lastErr = new Error(_rateText || "Line feed HTTP " + res.status + (res.statusText ? " " + res.statusText : ""));
 }
 if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) break;
 } catch (e) {
@@ -56433,7 +56438,7 @@ setTimeout(r, 700 * (i + 1));
 });
 }
 if (lastErr && !(lastErr.bbRateLimited || lastErr.bbEventUnavailable || lastErr.bbUpstreamUnrecognized || lastErr.bbMarketsUnavailable)) bbLinesLog("WARN","request failed — "+(_routeKind||"sporty"),{url:_url,message:String(lastErr && lastErr.message || lastErr).slice(0,300)});
-throw lastErr || new Error("SportyBet request failed");
+throw lastErr || new Error("Line feed request failed");
 }
 async function bbSportyGetList(base, maxPages, force, stopWhen) {
 maxPages = Math.max(1, Math.min(8, Number(maxPages || BB_SP_LOOKUP_PAGES) || 8));
@@ -56448,7 +56453,7 @@ return _bbSpListCache;
 }
 if (_bbSpListInflight) {
 var _joined = await _bbSpListInflight;
-/* [PATCH early-stop] a list that stopped early only proves the game its owner was looking for; reuse it only if this caller's game is in it too. */ if (!_joined || !_joined.early || typeof stopWhen === "function" && stopWhen(_joined.events)) return _joined;
+/* [PATCH early-stop] a list that stopped early only proves the game its owner was looking for; reuse it only if this caller's game is in it too. */ if (!force && (!_joined || !_joined.early || typeof stopWhen === "function" && stopWhen(_joined.events))) return _joined;
 }
 var _mine = async function() {
 var startedAt = Date.now(), all = [], total = 0, got = 0, complete = false, failedPages = [], early = false, staleAny = false, staleMaxMs = 0;
@@ -56456,7 +56461,7 @@ for (var page = 1; page <= maxPages; page++) {
 var js;
 try {
 /* Sequential pages match the proven selected-match flow. Each page is requested once; no retries or burst fan-out. */
-js = await bbSportyJson(base + "/sporty/list?page=" + page, {
+js = await bbSportyJson(base + "/sporty/list?page=" + page + (force && page === 1 ? "&fresh=1" : ""), {
 needData: false,
 tries: 1,
 timeout: 15e3,
@@ -56613,7 +56618,8 @@ incomplete: true,
 reason: "Line feed fixture list incomplete — this match could not be verified. No event lookup was made."
 };
 }
-if (!match && !lookupOpts.forceRefresh) {
+if (!match && !lookupOpts.forceRefresh && Date.now() - Number(window.__bbSpFreshListAt || 0) > 6e4) {
+window.__bbSpFreshListAt = Date.now();
 var _freshLst = await bbSportyGetList(base, BB_SP_LOOKUP_PAGES, true, _stop);
 var _freshAll = startMs ? _freshLst.events.slice() : _freshLst.events.filter(bbTodayTomorrow);
 pairs.forEach(function(pr) {
@@ -56678,7 +56684,7 @@ var _bbSpLiveCheckCache = {}, _bbSpLiveCheckInflight = {};
 var BB_SP_LIVE_CHECK_TTL = 30 * 1e3;
 async function bbSportyLiveCheckEvent(baseUrl, eventId, opts) {
 var eventKey = String(eventId || "").trim();
-if (!eventKey) throw new Error("SportyBet event identity is missing; no detail request was sent");
+if (!eventKey) throw new Error("Line feed event identity is missing; no detail request was sent");
 var key = String(baseUrl || "") + "|" + eventKey;
 var hit = _bbSpLiveCheckCache[key];
 if (hit && Date.now() - Number(hit.at || 0) < BB_SP_LIVE_CHECK_TTL && hit.js) return hit.js;
@@ -56696,7 +56702,7 @@ return task;
 async function bbSportyFetchEvent(ev, memKey, fetchOpts) {
 var base = bbWorkerBase();
 var eventKey = String(ev && ev.eventId || "").trim();
-if (!eventKey) throw new Error("SportyBet event identity is missing; no detail request was sent");
+if (!eventKey) throw new Error("Line feed event identity is missing; no detail request was sent");
 var _fresh = !!(fetchOpts && fetchOpts.fresh);
 var cached = _bbSpEventCache[eventKey], inflight = _bbSpEventInflight[eventKey], task;
 if (inflight && !_fresh) {
@@ -56717,10 +56723,10 @@ _uaErr.bbMarketsUnavailable = true;
 throw _uaErr;
 }
 if (!envelope || !envelope.data || typeof envelope.data !== "object") {
-throw new Error("SportyBet event detail did not contain a readable data object; no retry was made");
+throw new Error("Line feed event detail did not contain a readable data object; no retry was made");
 }
 if (!Array.isArray(envelope.data.markets)) {
-throw new Error("SportyBet event detail was read, but its markets array was missing or invalid; no retry was made");
+throw new Error("Line feed event detail was read, but its markets array was missing or invalid; no retry was made");
 }
 var fetchedAt = Date.now();
 bbSpEventStore(eventKey, {
@@ -69200,7 +69206,6 @@ eventId: String(eid || res && res.event && res.event.eventId || "")
 };
 const ids = [];
 const sr = String(o.srId || "").replace(/^sr:match:/, "").trim();
-if (/^\d{1,12}$/.test(sr)) ids.push("sr:match:" + sr);
 const sp = String(o.sportyId || "").trim();
 if (/^sr:match:\d{1,12}$/.test(sp) && ids.indexOf(sp) < 0) ids.push(sp);
 let lastReason = "";
@@ -69254,11 +69259,20 @@ reason: String(e.message || "line fetch failed").slice(0, 140)
 if (!_stillSelected()) return _superseded();
 if (!ids.length) bbWarmSportyList();
 if (!_stillSelected()) return _superseded();
-const r = await bbSportyLookup([ [ o.engA, o.engB ] ], null, o.startMs || null, {
+let r = null;
+try {
+r = await bbSportyLookup([ [ o.engA, o.engB ] ], null, o.startMs || null, {
 league: o.league,
 srMatchId: sr,
 forceRefresh: false
 });
+} catch (eLk) {
+if (eLk && eLk.bbRequestSuperseded || !_stillSelected()) return _superseded();
+return {
+ok: false,
+reason: String(eLk && eLk.message || eLk || "line feed request failed").slice(0, 140)
+};
+}
 if (!_stillSelected()) return _superseded();
 if (r && r.ok && r.data) {
 r.how = "list";
@@ -69333,6 +69347,20 @@ return true;
 return true;
 }
 }
+function bbAutoFieldShown(el) {
+try {
+if (!el || el.disabled || el.readOnly) return false;
+for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+if (n.classList && n.classList.contains("section")) return true;
+if (n.classList && n.classList.contains("section-body")) continue;
+if (n.hidden || getComputedStyle(n).display === "none") return false;
+}
+return true;
+} catch (_e) {
+return true;
+}
+}
+const BB_AUTO_MANUAL_ONLY = { teamAQ1Market: 1, teamBQ1Market: 1, hqMarket: 1, lqMarket: 1 };
 /* Parse one SportyBet event and write every line it offers into EMPTY inputs. Synchronous. Called again for a top-up. */
 function bbAutoApplyEvent(r, league, engA, engB) {
 const out = {
@@ -69378,6 +69406,7 @@ const inv = {};
 Object.keys(parsed || {}).forEach(function(name) {
 const it = parsed[name], f = it && it.field, q = it && it.r;
 if (!f || !q) return;
+if (/\(est\)\s*$/i.test(String(q.desc || ""))) return;
 const pr = bbSportyOutcomePrices(q);
 if (!pr || pr.ambiguous || (pr.over == null && pr.under == null)) return;
 const ln = Number(q.line);
@@ -69427,7 +69456,8 @@ labels[f[1]] = f[2];
 labels.hcpMarket = "FT handicap";
 Object.keys(labels).forEach(function(id) {
 const el = document.getElementById(id);
-if (!bbAutoElVisible(el) || String(el.value || "").trim()) return;
+if (!bbAutoFieldShown(el) || String(el.value || "").trim()) return;
+if (BB_AUTO_MANUAL_ONLY[id]) return;
 if (typeof bbSportyFieldAllowedForLeague === "function" && !bbSportyFieldAllowedForLeague(id, league)) return;
 out.missing.push(id);
 });
@@ -69638,7 +69668,16 @@ notInFeed: notInFeed,
 presentButUnread: diag
 });
 } catch (_d) {}
-bbAutoLinesStatus(ap.missing.length ? "Not on SportyBet for this game: " + bbAutoMissingLabels(ap.missing).join(", ") : "", "");
+if (!filled.length && !kept.length) {
+const none = "the line feed has this match but no open lines on it right now (" + ap.inventory.count + " markets)";
+bbAutoLinesStatus("Market lines not auto-filled: " + none + " — enter them manually.", "warn");
+return {
+ok: false,
+reason: none,
+missing: ap.missing
+};
+}
+bbAutoLinesStatus(ap.missing.length ? "Not in the Cloudbet line feed for this game: " + bbAutoMissingLabels(ap.missing).join(", ") : "", ap.missing.length ? "warn" : "");
 return {
 ok: true,
 filled: filled,
@@ -78433,6 +78472,7 @@ window.__bbLabelLeague = bbLabelCapture();
 bbAfterBlank(() => {
 if (window.__bbParlaySuppressAutoload) return;
 loadFixtures(0);
+bbWarmSportyList();
 if (typeof fetchLeagueStandings === "function") fetchLeagueStandings(league);
 });
 } else {

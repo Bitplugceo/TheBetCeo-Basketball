@@ -2666,7 +2666,7 @@ function cbDeriveMarkets(out, ev, homeName, awayName) {
       sels.forEach(function (s) {
         if (!s) return;
         const v = cbNum(cbParseKv(s.params)[paramKey]);
-        if (v != null) vals.push(v);
+        if (v != null && v % 1 !== 0) vals.push(v);
       });
     });
     return vals.length ? cbMedian(vals) : null;
@@ -2689,6 +2689,7 @@ function cbDeriveMarkets(out, ev, homeName, awayName) {
     ];
   };
   const pushTotal = function (id, name, line) {
+    if (line == null || line % 1 === 0) return;
     out.push({
       id: id, name: name, desc: name + " (est)", specifier: "total=" + line, status: 0, group: "total",
       outcomes: estOverUnder()
@@ -2714,7 +2715,7 @@ function cbDeriveMarkets(out, ev, homeName, awayName) {
   if (!has("223")) {
     let hcp = disabledMid("basketball.handicap", "handicap", null);
     if (hcp == null && ttH != null && ttA != null) hcp = -(ttH - ttA);
-    if (hcp != null) {
+    if (hcp != null && hcp % 1 !== 0) {
       out.push({
         id: "223", name: "Handicap", desc: "Handicap (est)", specifier: "hcp=" + hcp, status: 0, group: "hcp",
         outcomes: [
@@ -2749,19 +2750,20 @@ function cbUtcDate(ms) {
   return new Date(ms).toISOString().slice(0, 10);
 }
 __name(cbUtcDate, "cbUtcDate");
-async function cbAggregate(env, comps) {
+async function cbAggregate(env, comps, fresh) {
   const aggKey = cbCacheKey("agg", "all");
   const cached = await sbCacheGet(env, aggKey);
   const cachedAge = cached && cached.at ? Date.now() - cached.at : 0;
   let all = null;
-  if (cached && cached.at && cachedAge < CB_LIST_FRESH_MS) {
+  let staleAgeMs = 0;
+  if (!fresh && cached && cached.at && cachedAge < CB_LIST_FRESH_MS) {
     try { all = JSON.parse(cached.text); } catch (_e) {}
   }
   if (!all) {
     const now = Date.now();
     const dates = [cbUtcDate(now - 864e5), cbUtcDate(now), cbUtcDate(now + 864e5), cbUtcDate(now + 2 * 864e5)];
     const results = await Promise.all(dates.map(function (d) {
-      return cbFetch(env, "/fixtures?sport=basketball&date=" + d, cbCacheKey("fx", d), CB_FX_FRESH_MS, CB_STALE_MS);
+      return cbFetch(env, "/fixtures?sport=basketball&date=" + d, cbCacheKey("fx", d), fresh ? 1 : CB_FX_FRESH_MS, CB_STALE_MS);
     }));
     const byComp = {};
     const errors = [];
@@ -2770,6 +2772,7 @@ async function cbAggregate(env, comps) {
         if (r.error) errors.push({ error: r.error, detail: r.detail || null });
         return;
       }
+      if (r.stale) staleAgeMs = Math.max(staleAgeMs, Number(r.ageMs) || 0);
       r.body.competitions.forEach(function (c) {
         const key = String(c && c.key || "");
         if (!key) return;
@@ -2803,17 +2806,19 @@ async function cbAggregate(env, comps) {
         events: events
       });
     });
-    if (!tournaments.length && errors.length && comps.length) {
-      return cbAggregateComps(env, comps);
+    if (!tournaments.length && errors.length) {
+      if (comps.length) return cbAggregateComps(env, comps);
+      if (cached && cached.text) { try { return { tournaments: JSON.parse(cached.text), cached: true, stale: true, staleAgeMs: cachedAge, ageMs: cachedAge }; } catch (_e) {} }
+      return { error: errors[0].error, detail: errors[0].detail };
     }
     all = tournaments;
-    await sbCachePut(env, aggKey, JSON.stringify(all), false);
+    if (!staleAgeMs) await sbCachePut(env, aggKey, JSON.stringify(all), false);
   }
-  if (!comps.length) return { tournaments: all, cached: cachedAge < CB_LIST_FRESH_MS && !!cached, ageMs: cachedAge };
+  if (!comps.length) return { tournaments: all, cached: !fresh && cachedAge < CB_LIST_FRESH_MS && !!cached, ageMs: cachedAge, stale: staleAgeMs > 0, staleAgeMs: staleAgeMs };
   const want = {};
   comps.forEach(function (c) { want[String(c).toLowerCase()] = 1; });
   const filtered = all.filter(function (t) { return want[String(t.id || "").toLowerCase()]; });
-  return { tournaments: filtered, cached: cachedAge < CB_LIST_FRESH_MS && !!cached, ageMs: cachedAge };
+  return { tournaments: filtered, cached: !fresh && cachedAge < CB_LIST_FRESH_MS && !!cached, ageMs: cachedAge, stale: staleAgeMs > 0, staleAgeMs: staleAgeMs };
 }
 __name(cbAggregate, "cbAggregate");
 async function cbAggregateComps(env, comps) {
@@ -2879,7 +2884,7 @@ async function cbListRoute(request, url, env) {
   const page = Math.min(40, Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1));
   const compParam = String(url.searchParams.get("comp") || "").trim();
   const comps = compParam ? compParam.split(",").map(function (s) { return s.trim(); }).filter(Boolean) : [];
-  const agg = await cbAggregate(env, comps);
+  const agg = await cbAggregate(env, comps, url.searchParams.get("fresh") === "1");
   if (agg.error) {
     return bbSportyJson({ ok: false, error: agg.error, detail: agg.detail || null, provider: "cloudbet" }, agg.error === "missing_cloudbet_key" ? 503 : 502, BB_SPORTY_CORS);
   }
@@ -2910,7 +2915,7 @@ async function cbListRoute(request, url, env) {
     bizCode: 10000, ok: true, route: "/sporty/list", provider: "cloudbet",
     page: page, pageSize: pageSize, totalNum: flat.length, eventCount: pageEvents.length,
     hasMore: start + pageEvents.length < flat.length, endOfData: pageEvents.length === 0 || start + pageEvents.length >= flat.length,
-    partial: false, cached: !!agg.cached,
+    partial: false, cached: !!agg.cached, stale: !!agg.stale, staleAgeMs: Number(agg.staleAgeMs) || 0,
     data: { tournaments: Object.keys(byComp).map(function (k) { return byComp[k]; }) },
     events: pageEvents, at: Date.now(), durationMs: Date.now() - t0
   };
@@ -2951,7 +2956,7 @@ async function cbEventRoute(request, url, env) {
     status: ev.status || "TRADING",
     markets: markets
   };
-  const body = { bizCode: 10000, ok: true, route: "/sporty/event", provider: "cloudbet", data: data, markets: markets, marketsUnavailable: markets.length === 0, at: Date.now() };
+  const body = { bizCode: 10000, ok: true, route: "/sporty/event", provider: "cloudbet", data: data, markets: markets, marketsUnavailable: markets.length === 0, stale: !!out.stale, staleAgeMs: out.stale ? out.ageMs : 0, at: Date.now() };
   if (url.searchParams.get("rawkeys") === "1") body.rawMarketKeys = Object.keys(ev.markets || {}).sort();
   if (url.searchParams.get("rawsubkeys") === "1") {
     const rawSub = {};

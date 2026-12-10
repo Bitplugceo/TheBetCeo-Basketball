@@ -2,6 +2,8 @@ name: Cloudbet coverage test
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * *"
   push:
     paths:
       - ".github/workflows/cloudbet-test.yml"
@@ -47,6 +49,9 @@ jobs:
           if exp:
               days = (int(exp) - datetime.datetime.now(datetime.timezone.utc).timestamp()) / 86400
               print(f"KEY EXPIRES IN {days:.0f} DAYS")
+              if days < 14:
+                  print(f"::error::CLOUDBET_API_KEY expires in {days:.1f} days - generate a new token at cloudbet.com and update the secret")
+                  raise SystemExit(1)
           PY
 
       - name: List all basketball competitions
