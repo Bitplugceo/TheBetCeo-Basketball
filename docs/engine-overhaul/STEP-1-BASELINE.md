@@ -222,7 +222,7 @@ Built by `buildTrackedPickPayload` (73926) → payload literal (74208+), pushed 
 
 ### 9.3 Permanent-history requirements gap list (for a later step)
 
-1. No canonical, permanent, device-independent game record exists (game index is browser-local and trimmed). 2. No per-pick storage of the exact ordered 20 match records used. 3. No L5/L10/L15/L20 derivation stored from a single snapshot (repair layer covers L10 only). 4. No venue fields on game records (Section 11). 5. No explicit "fewer than 20 eligible" status artifact (repair uses `complete`/`insufficient` flags — pattern to reuse). 6. Worker game-index provenance NOT VERIFIED end-to-end.
+1. No canonical, permanent, device-independent game record exists (game index is browser-local and trimmed). 2. No per-pick storage of the exact ordered 20 match records used. 3. No L5/L10/L15/L20 derivation stored from a single snapshot (repair layer covers L10 only). 4. Venue: home/away team designation **is** currently stored on game records (`h`/`a`, `hKey`/`aKey`, derived tri-state `isHome` — see Section 11), but the provider's designation reliability is not independently verified, there is no explicit neutral-site flag, unknown-vs-neutral status cannot currently be reliably distinguished, and richer venue metadata (arena, city, country) is not stored; the future permanent archive must preserve and extend this venue information, overall last-20 histories must retain venue information for every available game, and separate home/away/neutral subsets may be derived where verified records permit. 5. No explicit "fewer than 20 eligible" status artifact (repair uses `complete`/`insufficient` flags — pattern to reuse). 6. Worker game-index provenance NOT VERIFIED end-to-end.
 
 ---
 
@@ -244,6 +244,7 @@ Built by `buildTrackedPickPayload` (73926) → payload literal (74208+), pushed 
 - **Source of designation:** the upstream feed's home/away ordering (ESPN, Sportradar, Incrowd, KBL, Cloudbet). Reliability of each provider's designation is NOT VERIFIED from source alone (no runtime evidence collected in this step).
 - **Inference policy:** the code does not infer venue when the feed lacks it; missing venue is explicitly filtered from error reports ("no venue in fixture data", ~6972).
 - **Future venue retention:** fields (`venue`, `city`, `country`, `neutral`, `venueSource`, `isHomeReliable`) would need to be added to the canonical game record; ESPN/Cloudbet feeds expose some venue data at the fixture level (Cloudbet `venue` fields NOT VERIFIED; Incrowd direct access blocked in this sandbox — UNKNOWN). No venue change was made in this step (scope).
+- **Future-archive venue requirements (documentation only):** the permanent historical game archive must preserve and extend venue information (existing home/away designation plus richer metadata where providers supply it); overall last-20 histories must retain venue information for every available game; separate home, away and neutral historical subsets may be derived where verified records permit; and retaining venue information does **not** automatically authorise venue adjustments in the champion prediction model — future backtests comparing venue-free and venue-aware candidates will determine its predictive usefulness.
 
 ---
 
