@@ -2,14 +2,14 @@
 
 Full inventory of every league in the engine dropdown and the market lines assigned to it. Generated from the shipped code, not hand-written: league list from `#leagueSelect`, per-league market eligibility from `getAllowedMarketsForLeague` / `getLeagueMarketEligibility` / `bbSportyFieldAllowedForLeague` (index.html), per-league period format from `BB_LEAGUE_FORMAT_REGISTRY`, Cloudbet feed coverage from the live probe run of `cloudbet-test.yml`.
 
-_Generated: 2026-12-10_
+_Generated: 2026-12-10 (coverage refreshed: 67 Cloudbet competitions with open odds)_
 
 ## Totals
 
 - **305 selectable leagues** in 22 A–Z groups; every one has an entry in `BB_LEAGUE_FORMAT_REGISTRY` (0 unregistered).
 - Registry composition: 270 leagues on the standard FIBA 4-period format, 35 individually VERIFIED (NBA/WNBA/NCAA families, G League, Summer League, etc.), plus the fails-closed `unknown` catch-all.
 - Format classes below: **A** = 4 periods (293 leagues) · **B** = 4 periods, WNBA family, no 1H team totals (3) · **C** = 2 periods (halves), non-NCAA (7) · **D** = NCAA men (1) · **E** = unknown format, period markets NO PLAY (1).
-- **Cloudbet line feed mapped to 52 of 305 leagues** (253 currently manual-only); 59 unique Cloudbet competitions were live in the probe window, 9 of them have no engine league key yet.
+- **Cloudbet line feed mapped to 58 of 305 leagues** (247 currently manual-only); 67 unique Cloudbet competitions have open odds in the current probe window, 13 of them have no engine league key yet.
 
 ## The 16 line fields (same UI fields for every league)
 
@@ -102,7 +102,7 @@ Column *Auto-fill fields* lists what the Cloudbet feed fills for that league (`Q
 | `china_cba_preseason` | China - CBA Preseason | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
 | `china_nbl` | China - NBL | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `china-nbl` |
 | `taipei_tpbl` | Chinese Taipei - P League | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
-| `chinese_taipei_sbl` | Chinese Taipei - SBL | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
+| `chinese_taipei_sbl` | Chinese Taipei - SBL | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `chinese-taipei-sbl` |
 | `chinese_taipei_t1_league` | Chinese Taipei - T1 League | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
 | `colombia_wplay` | Colombia - LBP | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
 | `costarica_lsb` | Costa Rica - LSB | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
@@ -112,9 +112,9 @@ Column *Auto-fill fields* lists what the Cloudbet feed fills for that league (`Q
 | `cuba_lsb` | Cuba - LSB | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
 | `cyprus_div_a` | Cyprus - Division A | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
 | `cyprus_super_cup` | Cyprus - Super Cup | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
-| `czechia_1_liga` | Czechia - 1. Liga | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
+| `czechia_1_liga` | Czechia - 1. Liga | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `czech-republic-1st-league` |
 | `czech_republic_cesky_pohar` | Czechia - Cesky Pohar | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
-| `nbl_cz` | Czechia - NBL | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
+| `nbl_cz` | Czechia - NBL | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `czech-republic-nbl` |
 
 ### ── D ──────────────────
 
@@ -141,7 +141,7 @@ Column *Auto-fill fields* lists what the Cloudbet feed fills for that league (`Q
 | Engine key | Label | Format | Basis | Auto-fill fields | Cloudbet competition |
 |---|---|---|---|---|---|
 | `finland_1_division` | Finland - 1 Division | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `finland-t7384-1-division` |
-| `finland_1_division_b` | Finland - 1. Division B | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
+| `finland_1_division_b` | Finland - 1. Division B | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `finland-t7581-1-division-b` |
 | `finland_koris` | Finland - Korisliiga | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `finland-korisliigan` |
 | `finland_suomen_cup` | Finland - Suomen Cup | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
 | `france_leaders_cup_lnb` | France - Leaders Cup LNB | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
@@ -174,7 +174,7 @@ Column *Auto-fill fields* lists what the Cloudbet feed fills for that league (`Q
 
 | Engine key | Label | Format | Basis | Auto-fill fields | Cloudbet competition |
 |---|---|---|---|---|---|
-| `hongkong_a1` | Hong Kong - HKA1 | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
+| `hongkong_a1` | Hong Kong - HKA1 | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `hong-kong-t77ff-division-1` |
 | `hungary_magyar_kupa` | Hungary - Magyar Kupa | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
 | `hungary_nb1` | Hungary - NB I. A | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `hungary-nb-i` |
 
@@ -366,7 +366,7 @@ Column *Auto-fill fields* lists what the Cloudbet feed fills for that league (`Q
 
 | Engine key | Label | Format | Basis | Auto-fill fields | Cloudbet competition |
 |---|---|---|---|---|---|
-| `korea_kbl` | Republic of Korea - KBL | 4 periods | VERIFIED | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
+| `korea_kbl` | Republic of Korea - KBL | 4 periods | VERIFIED | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `south-korea-kbl` |
 | `republic_of_korea_kbl_cup` | Republic of Korea - KBL Cup | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
 | `romania_cupa_romaniei` | Romania - Cupa Romaniei | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
 | `romania_liga_i` | Romania - Liga I | 4 periods | FIBA | FT · H1 · H2 · TeamA · TeamB · H1-TeamA · H1-TeamB · HCP · Q1–Q4* | `—` |
@@ -462,15 +462,19 @@ Column *Auto-fill fields* lists what the Cloudbet feed fills for that league (`Q
 
 ## Cloudbet competitions with no engine league key
 
-Live on Cloudbet in the probe window but not selectable in the engine (women's competitions other than WNBA/NCAA-W, youth, and lower divisions). Lines for these cannot be picked up until keys are added:
+Live on Cloudbet with open odds but not selectable in the engine (women's competitions other than WNBA/NCAA-W, development/lower divisions). Lines for these cannot be picked up until keys are added:
 
+- `argentina-tbd67-argentina-ldd`
 - `australia-t6c95-nbl1-women-south`
 - `brazil-t73f6-u20-campeonato-paulista`
 - `brazil-t853f-paulista-women`
+- `czech-republic-zbl`
 - `israel-t8db9-wbl-women`
 - `italy-a1-women`
+- `japan-t8882-w-league`
 - `lithuania-ta19e-moteru-lyga-division-a-women`
 - `portugal-campeonato-nacional-2-divisao`
+- `puerto-rico-t73ca-bsnf-women`
 - `switzerland-t738b-sb-league-women`
 - `turkey-super-lig-women`
 
