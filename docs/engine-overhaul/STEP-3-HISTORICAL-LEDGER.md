@@ -1,10 +1,11 @@
-# STEP 3 — CANONICAL HISTORICAL BASKETBALL DATA LEDGER (REV 2)
+# STEP 3 — CANONICAL HISTORICAL BASKETBALL DATA LEDGER (REV 3)
 
-Status: IMPLEMENTED — DIRECTOR REV 2 CORRECTIONS APPLIED · Ledger schema `bb-hist-ledger-v1` · PR #13 (draft)
+Status: IMPLEMENTED — DIRECTOR REV 3 CORRECTIONS APPLIED · Ledger schema `bb-hist-ledger-v1` · PR #13 (draft)
 
 - Repository: `Bitplugceo/TheBetCeo-Basketball`, PR #13, branch `vibe/step3-hist-ledger-ca392e`.
 - Starting HEAD SHA (Step 2 tip): `b8cceec823ccbe53cff3a51051967575c07fb744`.
 - Rev 1 commit (preserved): `3e1f9237d4e4055b679daeefccef3a0c0b19aadf`.
+- Rev 2 commit (preserved): `b52188f5ee8950f95f8d266e8ce6db89aebcbd95`.
 - Step 2 preservation point intact: freeze gate `OF-1` (`index.html`, `ENABLED = true`), tag
   `pre-engine-overhaul-step-1-20261210T083932Z` untouched.
 - Scope: Step 3 only. No Step 4 work was started.
@@ -21,6 +22,18 @@ Status: IMPLEMENTED — DIRECTOR REV 2 CORRECTIONS APPLIED · Ledger schema `bb-
 | 6 | Several eligibility tests effectively tested the same condition | CRITICAL — fixed: section 1 now asserts exact expected canonical-ID sets for every boundary (before/at/after cutoff, in-progress, postponed, abandoned, incomplete, PROVIDER_OBSERVED, unknown completion, suspended, delayed) plus explicit per-boundary reasons and the away-team mirror (tests `elig-exact`, `elig-x1`…`elig-x10`, `elig-proof*`). |
 | 7 | FNV fingerprints described too strongly | HIGH — fixed: every stored digest is renamed `*Fingerprint` with prefix `fnv1a32p-` and an explicit type field; `FINGERPRINT_NOTE` states they are non-cryptographic change-detection/identity digests, NOT cryptographic hashes and NOT tamper-evident; the shipped block makes no cryptographic-integrity claim (tests `fp-1`…`fp-6`). |
 | 8 | Documentation changed-file/line counts did not match GitHub | MEDIUM — corrected with exact `git diff --numstat` figures (§9). |
+
+## 0b. Director rev-3 findings — resolution summary
+
+| # | Requirement | Resolution |
+|---|---|---|
+| 1 | Documentation counts wrong | Fixed: `git diff --numstat b8cceec..b52188f` = 6 files, **7,243 insertions(+), 0 deletions(−)** (the rev-2 report's "7,283" was a mis-added total — its own per-file rows sum to 7,243). See §8. |
+| 2 | Provider-record identity must survive rescheduling | Fixed: before creating a new canonical game, `findProviderRecordOwner` resolves the incoming `(providerName, providerRecordId)` against existing claims, scoped by competitionId+seasonId (provider-ID reuse across seasons is safe, test `res-14`). A rescheduled same-provider event — same UTC date beyond the 5 h window (`res-1`…`res-3`) or across a UTC date boundary (`res-4`) — is versioned as a correction on its existing game, never forked. Repeated ingestion after each reschedule is `unchanged` with no new version (`res-5`, `res-6`). A retrieval-time guard prevents an older re-delivered observation from dragging a rescheduled fixture's schedule backwards (test `res-9`…`res-13` permutation stability). Genuine doubleheaders with different provider event IDs stay distinct in every order (`res-7`, `res-8`). |
+| 3 | Complete, internally consistent scores required | Fixed: eligibility now requires reconciliation status `reconciled` or `finals-only` — a truthy `scoresPresent` flag alone is never sufficient. One-sided scores are `score_basis:insufficient` (`sc-1`…`sc-3`); finals contradicting regulation+OT sums are `score_basis:inconsistent`, never `derivedProven` (`sc-4`…`sc-6`); provider disagreements on overtime (`sc-7`, `sc-8`) and period rows (`sc-9`, `sc-10`) are recorded as conflicts with both claims preserved. Incomplete period rows keep their nulls and are never manufactured (`sc-11`, `sc-12`). Valid regulation-only games reconcile (`sc-13`); finals-only bases stay eligible with the scoring convention explicitly unknown (`sc-14`, `sc-15`). Creation-time verification is derived, so an inconsistent/insufficient score set can never be stored VERIFIED. |
+| 4 | Auditable score-conflict resolution path | Fixed: every conflict carries a stable `cf-` id (`cr-1`). `resolveScoreConflict(canonicalId, {rule, resolvedBy, reason, evidence})` accepts only rule `authoritative-provider-correction` with a VERIFIED evidence claim; unsupported rule, missing authority/reason, unknown evidence, non-VERIFIED evidence and no-open-conflict are all rejected (`cr-4`…`cr-9`). Resolution supersedes (never deletes) other claims, records who/why/when/rule/evidence, appends a named version and recomputes verification (`cr-10`…`cr-16`). A provider correcting its own record triggers automatic re-evaluation: the conflict closes only when all claims now agree, and never while any claim still disagrees (`cr-2`, `cr-3`). |
+| 5 | Weak rel-4 reliability assertion | Fixed: replaced the count-based alternative with exact assertions — the original canonical ID remains retrievable (`rel-4a`), version history byte-identical (`rel-4b`), score contents identical (`rel-4c`), and the whole in-memory game deeply unchanged (`rel-4d`) after a failed storage write; the persistence-failure report itself stays separate (`rel-3`). |
+| 6 | DeepSource: JavaScript / DeepSource: Secrets failures | Genuine JS issues fixed (removed dead expressions `retrievedAt: o.retrievedAt ? undefined : undefined` and `const gA = l ? null : null` in the test harness; removed unused `data` parameters from `pushVersion`/`mergeEnrichment`; documented the intentional best-effort no-op catch). Secrets: all 7,243 added lines scanned — no credentials, tokens or keys; the only opaque 40-hex strings are Git commit SHAs quoted in this report (classic Secrets false-positive trigger). The check was NOT suppressed; exact findings require the DeepSource dashboard (owner-gated). A reproducible CI run was added: `.github/workflows/step3-tests.yml` executes `node tests/run-step3-tests.js` on every push/PR (the repo's existing workflows are deploy/ops-only, which is why no Actions run fired for this PR). |
+| 7 | Test the exact shipped code | The suite extracts the `BB-HIST-LEDGER-V1` block from the shipped `index.html` and runs it in a `vm` sandbox: **157 tests, 157 passed, 0 failed** (rev 2: 109). |
 
 ## 1. Historical source inventory (unchanged from rev 1, plus QX adapter)
 
@@ -144,6 +157,12 @@ Limitation: real-browser IndexedDB mirroring must be confirmed owner-side
 
 Whole PR vs starting HEAD `b8cceec823ccbe53cff3a51051967575c07fb744` (`git diff --numstat`):
 
+Whole-PR figures are quoted from GitHub's comparison (== `git diff --numstat b8cceec..b52188f`).
+NOTE: the rev-2 report printed "7,283" as the total — an addition error; its own per-file rows
+sum to 7,243, which matches GitHub. Corrected figures:
+
+Whole PR vs starting HEAD `b8cceec823ccbe53cff3a51051967575c07fb744` (at rev 2, `b52188f`):
+
 | File | Insertions | Deletions |
 |---|---|---|
 | `index.html` | 1,314 | 0 |
@@ -152,11 +171,14 @@ Whole PR vs starting HEAD `b8cceec823ccbe53cff3a51051967575c07fb744` (`git diff 
 | `tests/fixtures/step3-fixtures.json` (new) | 10 | 0 |
 | `docs/engine-overhaul/STEP-3-HISTORICAL-LEDGER.md` (new) | 222 | 0 |
 | `docs/engine-overhaul/STEP-3-COVERAGE-REPORT.json` (new) | 3,984 | 0 |
-| **Total** | **7,283** | **0** |
+| **Total** | **7,243** | **0** |
 
-6 files changed, 7,283 insertions(+), 0 deletions(-). Rev-2 delta vs rev-1 commit
-`3e1f9237d4e4055b679daeefccef3a0c0b19aadf`: 3 files changed, 602 insertions(+), 316 deletions(−)
-(`index.html` 332+/162−, `tests/run-step3-tests.js` 265+/150−, coverage report 5+/4−).
+Rev-2 delta vs rev-1 commit `3e1f9237d4e4055b679daeefccef3a0c0b19aadf`:
+4 files changed, 772 insertions(+), 526 deletions(−).
+
+Rev-3 delta vs rev-2 commit `b52188f5ee8950f95f8d266e8ce6db89aebcbd95`:
+see the PR description for the exact per-file figures (index.html module block, test harness,
+this report, new CI workflow, regenerated coverage report).
 
 `index.html` remains purely additive vs the Step 2 tree (single appended script block; the
 freeze gate, guard sites and all serving code are byte-unchanged). No historical record was

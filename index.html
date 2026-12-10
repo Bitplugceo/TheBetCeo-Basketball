@@ -110975,11 +110975,12 @@ else setTimeout(renderPanel, 300);
     var oh = intOrNull(overtimeNull(s.overtimeHome)), oa = intOrNull(overtimeNull(s.overtimeAway));
     var ph = periodArray(s.periodsHome), pa = periodArray(s.periodsAway);
     var allPeriods = ph && pa && ph.length === pa.length && ph.every(function (v) { return v !== null; }) && pa.every(function (v) { return v !== null; });
-    /* Derived totals exist ONLY when verified components prove them. A final score is never
-       assumed to be regulation-only or overtime-inclusive on its own. */
+    /* Derived totals exist ONLY when verified components prove them AND reconcile with any
+       supplied finals (director rev 3: an inconsistent component set is never "proven"). */
     var derivedHome = null, derivedAway = null, derivedProven = false;
     if (rh !== null && ra !== null && oh !== null && oa !== null) {
-      derivedHome = rh + oh; derivedAway = ra + oa; derivedProven = true;
+      derivedHome = rh + oh; derivedAway = ra + oa;
+      derivedProven = (fh === null || fa === null) ? true : (fh === derivedHome && fa === derivedAway);
     } else if (rh !== null && ra !== null && oh === null && oa === null && (fh === null || fa === null || (fh === rh && fa === ra))) {
       derivedHome = rh; derivedAway = ra; derivedProven = true;
     }
@@ -110990,6 +110991,40 @@ else setTimeout(renderPanel, 300);
         convention = { finalIncludesOvertime: false, evidence: "explicit-zero-overtime" };
       }
     }
+    /* Internal score reconciliation (director rev 3): components must agree with the finals
+       they claim to explain. Inconsistencies are preserved and flagged, never labelled proven. */
+    var issues = [];
+    var finalsComplete = fh !== null && fa !== null;
+    var oneSided = (fh === null) !== (fa === null);
+    var componentsSupplied = rh !== null || ra !== null || oh !== null || oa !== null || ph !== null || pa !== null;
+    if (oneSided) issues.push("one-sided final scores (one team total missing)");
+    if (finalsComplete && rh !== null && ra !== null) {
+      if (oh !== null && oa !== null) {
+        if (fh !== rh + oh) issues.push("final-home != regulation-home + overtime-home");
+        if (fa !== ra + oa) issues.push("final-away != regulation-away + overtime-away");
+      } else if (oh === null && oa === null) {
+        if (fh !== rh) issues.push("final-home != regulation-home with no overtime supplied");
+        if (fa !== ra) issues.push("final-away != regulation-away with no overtime supplied");
+      }
+    }
+    if (finalsComplete && ph && pa && ph.length === pa.length &&
+        ph.every(function (v) { return v !== null; }) && pa.every(function (v) { return v !== null; })) {
+      var sumH = 0, sumA = 0;
+      for (var pi = 0; pi < ph.length; pi++) { sumH += ph[pi]; sumA += pa[pi]; }
+      if (oh !== null && oa !== null) {
+        if (sumH !== fh) issues.push("home period rows do not reconcile with final-home");
+        if (sumA !== fa) issues.push("away period rows do not reconcile with final-away");
+      } else if (rh === null && ra === null) {
+        /* Period-row semantics unknown (regulation-only rows vs rows including overtime):
+           only the impossible direction is flagged — rows can never exceed the final. */
+        if (sumH > fh || sumA > fa) issues.push("period rows exceed final scores");
+      }
+    }
+    var reconciliation;
+    if (!finalsComplete) reconciliation = { status: "insufficient", issues: issues };
+    else if (issues.length) reconciliation = { status: "inconsistent", issues: issues };
+    else if (componentsSupplied) reconciliation = { status: "reconciled", issues: [] };
+    else reconciliation = { status: "finals-only", issues: [] };
     return {
       finalHome: fh, finalAway: fa,
       regulationHome: rh, regulationAway: ra,
@@ -111001,6 +111036,7 @@ else setTimeout(renderPanel, 300);
       derivedMargin: derivedProven ? derivedHome - derivedAway : null,
       derivedProven: derivedProven,
       convention: convention,
+      reconciliation: reconciliation,
       quarterScoresVerified: !!allPeriods,
       scoresPresent: fh !== null || fa !== null || (rh !== null && ra !== null)
     };
@@ -111030,6 +111066,24 @@ else setTimeout(renderPanel, 300);
       homeTeamCanonicalId: home, awayTeamCanonicalId: away, dateKey: dateKey
     });
     return { keyString: keyStr, dateKey: dateKey, unresolved: unresolved };
+  }
+
+  /* Provider-record identity survives rescheduling (director rev 3). Before a new canonical
+     game is created, check whether this provider event ID already claims a game in the same
+     competition/season scope. Competition/season scoping is what makes provider-ID reuse by
+     the same provider across seasons or competitions safe. If a claim exists, the rescheduled
+     observation is versioned against that existing game instead of forking a second game. */
+  function findProviderRecordOwner(data, obs) {
+    var owner = null;
+    Object.keys(data.games || {}).forEach(function (id) {
+      var g = data.games[id];
+      var claim = g.providers && g.providers[obs.providerName];
+      if (!claim || claim.providerRecordId !== obs.providerRecordId) return;
+      if (String(g.competitionId) !== String(obs.competitionId)) return;
+      if (String(g.seasonId) !== String(obs.seasonId)) return;
+      if (owner === null || id < owner) owner = id;
+    });
+    return owner;
   }
 
   /* Resolve the canonical game for an observation. Deterministic in every ingestion order:
@@ -111086,9 +111140,13 @@ else setTimeout(renderPanel, 300);
         result.reason = "identity_unresolved:" + ident.unresolved.join("+");
         return result;
       }
-      var cid = slot.cid;
-      result.canonicalId = cid;
       var obsFp = observationFingerprint(obs);
+      var cid = slot.cid;
+      if (!data.games[cid]) {
+        var ownerId = findProviderRecordOwner(data, obs);
+        if (ownerId !== null) cid = ownerId;
+      }
+      result.canonicalId = cid;
 
       if (!data.games[cid]) {
         data.games[cid] = newCanonicalGame(cid, ident, obs, slot);
@@ -111123,22 +111181,24 @@ else setTimeout(renderPanel, 300);
         game.providers[obs.providerName] = providerClaim(obs, obsFp);
         game.verification = VERIFICATION.CONFLICTED;
         game.conflicts = game.conflicts || [];
-        game.conflicts.push({
+        var conflictEntry = {
           at: root.Date.now(), providerName: obs.providerName, providerRecordId: obs.providerRecordId,
-          type: conflict.type, detail: conflict.detail
-        });
-        pushVersion(data, game, "conflict-recorded:" + conflict.type, obsFp);
+          type: conflict.type, detail: conflict.detail, resolved: false
+        };
+        conflictEntry.id = conflictId(conflictEntry);
+        game.conflicts.push(conflictEntry);
+        pushVersion(game, "conflict-recorded:" + conflict.type, obsFp);
         result.ok = true; result.action = "conflict_recorded"; result.reason = conflict.type;
         return result;
       }
       /* Compatible second source: enrich without downgrading anything. */
       game.providers[obs.providerName] = providerClaim(obs, obsFp);
-      mergeEnrichment(data, game, obs);
+      mergeEnrichment(game, obs);
       if ((game.verification === VERIFICATION.UNKNOWN || game.verification === VERIFICATION.PROVIDER_OBSERVED) &&
           obs.verification === VERIFICATION.VERIFIED) {
         game.verification = VERIFICATION.VERIFIED;
       }
-      pushVersion(data, game, "second-source-enrichment:" + obs.providerName, obsFp);
+      pushVersion(game, "second-source-enrichment:" + obs.providerName, obsFp);
       result.ok = true; result.action = "enriched"; result.version = game.currentVersion;
       return result;
     } catch (e) {
@@ -111187,7 +111247,7 @@ else setTimeout(renderPanel, 300);
       status: obs.status,
       venue: obs.venue,
       scores: obs.scores,
-      verification: obs.verification,
+      verification: null,
       providers: {},
       versions: [],
       currentVersion: 0,
@@ -111197,18 +111257,25 @@ else setTimeout(renderPanel, 300);
       createdAt: now
     };
     g.providers[obs.providerName] = providerClaim(obs, observationFingerprint(obs));
-    pushVersion(null, g, "initial-source:" + obs.providerName, observationFingerprint(obs));
+    g.verification = deriveVerificationFromProviders(g);
+    pushVersion(g, "initial-source:" + obs.providerName, observationFingerprint(obs));
     return g;
   }
 
   /* Immutable correction: original version preserved, new version appended, linked. */
   function applyCorrectionVersion(data, game, obs, reason, obsFp, result) {
     var prevVersion = game.currentVersion;
+    var priorClaim = game.providers[obs.providerName];
     game.providers[obs.providerName] = providerClaim(obs, obsFp);
-    if (obs.scheduledAt && (!game.scheduledAt || obs.scheduledAt !== game.scheduledAt)) {
+    /* Reschedule safety: a re-delivered OLDER observation (earlier retrievedAt) must not drag
+       the schedule of an already-rescheduled fixture backwards. Ties and missing stamps
+       preserve the stored schedule. */
+    var newerRetrieval = !priorClaim || !isFiniteMs(priorClaim.retrievedAt) ||
+      !isFiniteMs(obs.retrievedAt) || obs.retrievedAt >= priorClaim.retrievedAt;
+    if (newerRetrieval && obs.scheduledAt && (!game.scheduledAt || obs.scheduledAt !== game.scheduledAt)) {
       game.scheduledAt = obs.scheduledAt;
     }
-    if (obs.completedAt && (!game.completedAt || obs.completedAt !== game.completedAt)) {
+    if (newerRetrieval && obs.completedAt && (!game.completedAt || obs.completedAt !== game.completedAt)) {
       game.completedAt = obs.completedAt;
       game.completionKnown = true;
     }
@@ -111216,7 +111283,8 @@ else setTimeout(renderPanel, 300);
     if (obs.venue.known && !game.venue.known) game.venue = obs.venue;
     if (obs.competitionName && !game.competitionName) game.competitionName = obs.competitionName;
     reconcileScores(game, obs);
-    pushVersion(data, game, reason, obsFp);
+    pushVersion(game, reason, obsFp);
+    reevaluateConflicts(game);
     result.ok = true; result.action = "corrected"; result.version = game.currentVersion;
   }
 
@@ -111230,29 +111298,22 @@ else setTimeout(renderPanel, 300);
     if (s.overtimeAway !== null) cur.overtimeAway = s.overtimeAway;
     if (s.periodsHome) cur.periodsHome = s.periodsHome;
     if (s.periodsAway) cur.periodsAway = s.periodsAway;
-    cur.periodsComplete = !!(cur.periodsHome && cur.periodsAway && cur.periodsHome.length === cur.periodsAway.length &&
-      cur.periodsHome.every(function (v) { return v !== null; }) && cur.periodsAway.every(function (v) { return v !== null; }));
-    cur.quarterScoresVerified = cur.periodsComplete;
-    var rh = cur.regulationHome, ra = cur.regulationAway, oh = cur.overtimeHome, oa = cur.overtimeAway;
-    var proven = false, th = null, ta = null;
-    if (rh !== null && ra !== null && oh !== null && oa !== null) { th = rh + oh; ta = ra + oa; proven = true; }
-    else if (rh !== null && ra !== null && oh === null && oa === null && cur.finalHome === rh && cur.finalAway === ra) {
-      th = rh; ta = ra; proven = true;
-    }
-    cur.derivedTotalHome = proven ? th : null;
-    cur.derivedTotalAway = proven ? ta : null;
-    cur.derivedMargin = proven ? th - ta : null;
-    cur.derivedProven = proven;
-    var fh = cur.finalHome, fa = cur.finalAway;
-    if (fh !== null && rh !== null && fa !== null && ra !== null) {
-      if (fh > rh || fa > ra) cur.convention = { finalIncludesOvertime: true, evidence: "final-exceeds-regulation" };
-      else if (fh === rh && fa === ra && oh !== null && oa !== null && oh === 0 && oa === 0) {
-        cur.convention = { finalIncludesOvertime: false, evidence: "explicit-zero-overtime" };
-      }
-    }
+    /* Re-derive every computed score field through normalizeScores so reconciliation,
+       convention and proven-derivation rules stay in exactly one place. */
+    var merged = normalizeScores({
+      finalHome: cur.finalHome, finalAway: cur.finalAway,
+      regulationHome: cur.regulationHome, regulationAway: cur.regulationAway,
+      overtimeHome: cur.overtimeHome === undefined ? null : cur.overtimeHome,
+      overtimeAway: cur.overtimeAway === undefined ? null : cur.overtimeAway,
+      periodsHome: cur.periodsHome, periodsAway: cur.periodsAway
+    });
+    var keep = ["finalHome", "finalAway", "regulationHome", "regulationAway", "overtimeHome", "overtimeAway",
+      "periodsHome", "periodsAway", "periodsComplete", "derivedTotalHome", "derivedTotalAway",
+      "derivedMargin", "derivedProven", "convention", "reconciliation", "quarterScoresVerified", "scoresPresent"];
+    for (var i = 0; i < keep.length; i++) cur[keep[i]] = merged[keep[i]];
   }
 
-  function mergeEnrichment(data, game, obs) {
+  function mergeEnrichment(game, obs) {
     if (obs.scheduledAt && !game.scheduledAt) game.scheduledAt = obs.scheduledAt;
     if (obs.completedAt && !game.completedAt) { game.completedAt = obs.completedAt; game.completionKnown = true; }
     if (obs.venue.known && !game.venue.known) game.venue = obs.venue;
@@ -111261,6 +111322,93 @@ else setTimeout(renderPanel, 300);
     if (obs.competitionName && !game.competitionName) game.competitionName = obs.competitionName;
     reconcileScores(game, obs);
     if (game.status === GAME_STATUS.UNKNOWN && obs.status !== GAME_STATUS.UNKNOWN) game.status = obs.status;
+  }
+
+  /* Auditable score-conflict resolution (director rev 3). A conflict entry carries a stable
+     id; a conflict is closed either automatically, when all provider claims come to agree,
+     or explicitly through resolveScoreConflict under a defined rule with named authority,
+     reason, timestamp and selected evidence. The original claims are always preserved. */
+  function conflictId(entry) {
+    return "cf-" + fingerprintOf({ type: entry.type, providerName: entry.providerName,
+      providerRecordId: entry.providerRecordId, at: entry.at });
+  }
+
+  function claimsAgree(game) {
+    var names = Object.keys(game.providers || {});
+    if (names.length < 2) return false;
+    var base = null;
+    for (var i = 0; i < names.length; i++) {
+      var c = game.providers[names[i]];
+      var s = c.scores || {};
+      var key = [s.finalHome, s.finalAway, s.regulationHome, s.regulationAway,
+        s.overtimeHome, s.overtimeAway].join("|");
+      if (base === null) base = key;
+      else if (key !== base) return false;
+    }
+    return true;
+  }
+
+  function reevaluateConflicts(game) {
+    if (!game.conflicts || !game.conflicts.length) return;
+    if (!claimsAgree(game)) return;
+    var now = root.Date.now();
+    game.conflicts.forEach(function (c) {
+      if (c.resolved) return;
+      c.resolved = true;
+      c.resolvedAt = now;
+      c.resolvedBy = "automatic-claims-agreement";
+      c.resolutionRule = "all-provider-claims-agree";
+    });
+    game.verification = deriveVerificationFromProviders(game);
+  }
+
+  function resolveScoreConflict(data, canonicalId, opts) {
+    var result = { ok: false, canonicalId: canonicalId || null, action: null, reason: null, version: null };
+    try {
+      var g = data && data.games ? data.games[canonicalId] : null;
+      if (!g) { result.reason = "unknown_game"; return result; }
+      var o = opts || {};
+      if (o.rule !== "authoritative-provider-correction") {
+        result.reason = "unsupported_rule:" + String(o.rule || "none"); return result;
+      }
+      if (!o.resolvedBy) { result.reason = "resolved_by_required"; return result; }
+      if (!o.reason) { result.reason = "reason_required"; return result; }
+      var ev = o.evidence || {};
+      var claim = g.providers[ev.providerName];
+      if (!claim || claim.providerRecordId !== ev.providerRecordId) {
+        result.reason = "evidence_claim_not_found"; return result;
+      }
+      if (claim.verification !== VERIFICATION.VERIFIED) {
+        result.reason = "evidence_claim_not_verified"; return result;
+      }
+      var openConflicts = (g.conflicts || []).filter(function (c) { return !c.resolved; });
+      if (!openConflicts.length) { result.reason = "no_open_conflict"; return result; }
+      /* Apply the selected claim as the authoritative score basis; every other claim keeps its
+         original content but is marked superseded — nothing is deleted or overwritten. */
+      Object.keys(g.providers).forEach(function (p) {
+        if (p !== ev.providerName) g.providers[p].superseded = true;
+      });
+      g.scores = JSON.parse(JSON.stringify(claim.scores));
+      reconcileScores(g, { scores: claim.scores });
+      if (isFiniteMs(claim.completedAt)) { g.completedAt = claim.completedAt; g.completionKnown = true; }
+      if (claim.scheduledAt) g.scheduledAt = claim.scheduledAt;
+      var now = root.Date.now();
+      openConflicts.forEach(function (c) {
+        c.resolved = true;
+        c.resolvedAt = now;
+        c.resolvedBy = String(o.resolvedBy);
+        c.resolutionRule = o.rule;
+        c.resolutionReason = String(o.reason);
+        c.resolutionEvidence = { providerName: ev.providerName, providerRecordId: ev.providerRecordId };
+      });
+      g.verification = deriveVerificationFromProviders(g);
+      pushVersion(g, "score-conflict-resolved:" + o.rule, null);
+      result.ok = true; result.action = "conflict_resolved"; result.version = g.currentVersion;
+      return result;
+    } catch (e) {
+      result.reason = "resolve_error:" + String(e && e.message || e);
+      return result;
+    }
   }
 
   function detectScoreConflict(game, obs) {
@@ -111272,10 +111420,24 @@ else setTimeout(renderPanel, 300);
     if (disagree(cur.regulationHome, s.regulationHome) || disagree(cur.regulationAway, s.regulationAway)) {
       return { type: "regulation_score_disagreement", detail: { existing: { rh: cur.regulationHome, ra: cur.regulationAway }, incoming: { rh: s.regulationHome, ra: s.regulationAway } } };
     }
+    /* Overtime and period rows are provider claims too: a disagreement between two
+       providers must be recorded and both claims preserved, never silently overwritten. */
+    if (disagree(cur.overtimeHome, s.overtimeHome) || disagree(cur.overtimeAway, s.overtimeAway)) {
+      return { type: "overtime_score_disagreement", detail: { existing: { oh: cur.overtimeHome, oa: cur.overtimeAway }, incoming: { oh: s.overtimeHome, oa: s.overtimeAway } } };
+    }
+    var phE = cur.periodsHome, paE = cur.periodsAway, phI = s.periodsHome, paI = s.periodsAway;
+    if (phE && phI && paE && paI) {
+      var lenEq = phE.length === phI.length && paE.length === paI.length;
+      var rowsDisagree = lenEq && phE.some(function (v, i) { return v !== null && phI[i] !== null && v !== phI[i]; }) ||
+        lenEq && paE.some(function (v, i) { return v !== null && paI[i] !== null && v !== paI[i]; });
+      if (rowsDisagree || !lenEq) {
+        return { type: "period_row_disagreement", detail: { existing: { periodsHome: phE, periodsAway: paE }, incoming: { periodsHome: phI, periodsAway: paI }, rowCountsMatch: lenEq } };
+      }
+    }
     return null;
   }
 
-  function pushVersion(data, game, reason, sourceObsFp) {
+  function pushVersion(game, reason, sourceObsFp) {
     var prev = game.currentVersion > 0 ? game.currentVersion : null;
     game.currentVersion += 1;
     var versionRecord = {
@@ -111321,8 +111483,8 @@ else setTimeout(renderPanel, 300);
     b.duplicateFlags.push({ with: canonicalIdA, reason: String(reason || ""), at: root.Date.now() });
     a.verification = VERIFICATION.CONFLICTED;
     b.verification = VERIFICATION.CONFLICTED;
-    pushVersion(data, a, "duplicate-flagged:" + String(reason || ""), null);
-    pushVersion(data, b, "duplicate-flagged:" + String(reason || ""), null);
+    pushVersion(a, "duplicate-flagged:" + String(reason || ""), null);
+    pushVersion(b, "duplicate-flagged:" + String(reason || ""), null);
     return { ok: true };
   }
   function resolveDuplicateFlag(data, canonicalId, flagIndex, resolution, resolvedBy) {
@@ -111339,7 +111501,7 @@ else setTimeout(renderPanel, 300);
       var stillFlagged = g.duplicateFlags.some(function (f) { return !f.resolved; });
       if (!stillFlagged) g.verification = deriveVerificationFromProviders(g);
     }
-    pushVersion(data, g, "duplicate-resolution:" + resolution, null);
+    pushVersion(g, "duplicate-resolution:" + resolution, null);
     return { ok: true };
   }
   function deriveVerificationFromProviders(g) {
@@ -111348,6 +111510,8 @@ else setTimeout(renderPanel, 300);
       any = true;
       if (g.providers[p].verification === VERIFICATION.VERIFIED) anyVerified = true;
     });
+    var recStatus = g.scores && g.scores.reconciliation ? g.scores.reconciliation.status : null;
+    if (recStatus === "insufficient" || recStatus === "inconsistent") return VERIFICATION.INCOMPLETE;
     if (g.scores && !g.scores.scoresPresent) return VERIFICATION.INCOMPLETE;
     if (anyVerified) return VERIFICATION.VERIFIED;
     if (any) return VERIFICATION.PROVIDER_OBSERVED;
@@ -111370,9 +111534,22 @@ else setTimeout(renderPanel, 300);
     var reason = null;
     if (!g || typeof g !== "object") return { eligible: false, proof: null, reason: "missing_game" };
     if (g.status !== GAME_STATUS.COMPLETED) reason = "status_not_completed:" + g.status;
-    else if (!VERIFICATIONS_ELIGIBLE[g.verification]) reason = "verification_not_eligible:" + g.verification;
     else if (g.duplicateFlags && g.duplicateFlags.some(function (f) { return !f.resolved; })) reason = "unresolved_duplicate_flag";
-    else if (!g.scores || !g.scores.scoresPresent) reason = "no_verified_scores";
+    else if (!VERIFICATIONS_ELIGIBLE[g.verification] && (!g.scores || !g.scores.reconciliation ||
+        g.scores.reconciliation.status !== "insufficient" && g.scores.reconciliation.status !== "inconsistent")) {
+      reason = "verification_not_eligible:" + g.verification;
+    }
+    else {
+      var rec = g.scores && g.scores.reconciliation ? g.scores.reconciliation.status : null;
+      /* A complete, valid score basis is required: a reconciled component set, or a
+         complete finals pair with no components supplied. One team's score alone is
+         never sufficient; internally inconsistent components are flagged, not eligible. */
+      if (!g.scores || rec !== "reconciled" && rec !== "finals-only") {
+        reason = rec === "inconsistent" ? "score_basis:inconsistent"
+          : rec === "insufficient" ? "score_basis:insufficient"
+          : "no_verified_scores";
+      }
+    }
     if (reason) return { eligible: false, proof: null, reason: reason };
     if (!g.completionKnown || !isFiniteMs(g.completedAt)) {
       return { eligible: false, proof: null, reason: "completion_timestamp_unknown" };
@@ -111738,7 +111915,11 @@ else setTimeout(renderPanel, 300);
         persistence.lastWriteError = err;
       }
       persistence.lastWriteOk = ok;
-      if (!ok && opts.onWriteFailure) { try { opts.onWriteFailure(persistence.lastWriteError); } catch (_e) {} }
+      if (!ok && opts.onWriteFailure) {
+        /* Best-effort notification only: a callback crash must never mask the write failure
+           itself, which is already recorded in lastWriteError/failedWrites. */
+        try { opts.onWriteFailure(persistence.lastWriteError); } catch (_e) { /* intentional no-op */ }
+      }
       return ok;
     }
     var api = {
@@ -111810,6 +111991,11 @@ else setTimeout(renderPanel, 300);
         persist();
         return { ok: true, canonicalId: cid, version: g.currentVersion, prevVersion: g.currentVersion - 1 };
       },
+      resolveScoreConflict: function (canonicalId, resOpts) {
+        var r = resolveScoreConflict(data, canonicalId, resOpts);
+        if (r.ok) persist();
+        return r;
+      },
       mapProviderStatus: mapProviderStatus,
       orderedTeamHistory: function (teamCanonicalId, cutoffMs) { return orderedTeamHistory(data, teamCanonicalId, cutoffMs); },
       deriveWindows: function (hist) { return deriveWindows(hist); },
@@ -111856,6 +112042,8 @@ else setTimeout(renderPanel, 300);
     mapProviderStatus: mapProviderStatus,
     fingerprintOf: fingerprintOf,
     eligibilityOf: eligibilityOf,
+    resolveScoreConflict: resolveScoreConflict,
+    findProviderRecordOwner: findProviderRecordOwner,
     observationFromTeamResultsRecord: observationFromTeamResultsRecord,
     observationFromQxRecord: observationFromQxRecord
   };
@@ -111864,6 +112052,12 @@ else setTimeout(renderPanel, 300);
   root.BBHistLedger = BBHistLedger;
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-LEDGER-V1 END === */
+
+
+
+
+
+
 
 /* === BB-HIST-LEDGER-WIRING BEGIN === */
 /* STEP 3 browser wiring. On-demand only: nothing here runs network requests, timers or

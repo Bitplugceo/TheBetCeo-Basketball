@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* STEP 3 (rev 2) automated test harness.
+/* STEP 3 (rev 3) automated test harness.
    Extracts the shipped BB-HIST-LEDGER-V1 block from index.html and executes the required
    test matrix against that exact code. Exits non-zero on any failure. */
 "use strict";
@@ -159,7 +159,7 @@ function ids(hist) { return hist.games.map(g => g.canonicalId); }
   const cutoff = now - 5 * DAY;
   const o = completedObs({ providerRecordId: "d1", homeTeamId: "da", homeTeamName: "Alpha", awayTeamId: "db", awayTeamName: "Beta", scheduledAt: cutoff - DAY, completedAt: cutoff - DAY + 7200000 });
   const r1 = obsGame(l, o);
-  const r2 = obsGame(l, Object.assign({}, o, { payloadRef: "retry", retrievedAt: o.retrievedAt ? undefined : undefined }));
+  const r2 = obsGame(l, Object.assign({}, o, { payloadRef: "retry" }));
   t("id-1: identical duplicate provider records resolve to one canonical game", r1.ok && r2.ok && r1.canonicalId === r2.canonicalId && r2.action === "unchanged" && l.recordCount() === 1, { count: l.recordCount(), action: r2.action });
 
   // 3.2 doubleheader identity: STABLE across every ingestion order and repeated ingestion
@@ -195,7 +195,6 @@ function ids(hist) { return hist.games.map(g => g.canonicalId); }
   t("dbl-2: all permutations yield the SAME canonical ID set (order-stable identity)", results.every(r => eq(r.gameIds, reference.gameIds)), results.map(r => r.gameIds));
   t("dbl-3: all permutations yield the SAME ordered team history (exact IDs)", results.every(r => eq(r.histIds, reference.histIds)), results.map(r => r.histIds));
   t("dbl-4: doubleheader yields exactly two distinct fixtures (plus the scheduled seed), each exactly once in history", reference.count === 3 && reference.histIds.length === 2 && new Set(reference.histIds).size === 2, reference);
-  const gA = l ? null : null;
   // cross-check: the second source of game A enriched the SAME game (no third record)
   const li0 = led();
   const iA = obsGame(li0, mkA("dh1"));
@@ -361,13 +360,18 @@ function ids(hist) { return hist.games.map(g => g.canonicalId); }
 
   const st = L.memoryStorage();
   const l7 = L.createLedger({ storage: st, onWriteFailure: function () {} });
-  obsGame(l7, completedObs({ providerRecordId: "sf1", homeTeamId: "sa", homeTeamName: "SfA", awayTeamId: "sb", awayTeamName: "SfB", scheduledAt: cutoff - DAY, completedAt: cutoff - DAY + 7200000 }));
-  const gamesBackup = deep(l7.data.games);
+  const sf1 = obsGame(l7, completedObs({ providerRecordId: "sf1", homeTeamId: "sa", homeTeamName: "SfA", awayTeamId: "sb", awayTeamName: "SfB", scheduledAt: cutoff - DAY, completedAt: cutoff - DAY + 7200000 }));
+  const firstCid = sf1.canonicalId;
+  const gBefore = deep(l7.getGame(firstCid));
   st.failNextWrite("simulated quota exceeded");
   obsGame(l7, completedObs({ providerRecordId: "sf2", homeTeamId: "sa", homeTeamName: "SfA", awayTeamId: "sb", awayTeamName: "SfB", scheduledAt: cutoff - 2 * DAY, completedAt: cutoff - 2 * DAY + 7200000 }));
   const persistenceAtFailure = deep(l7.persistence);
   t("rel-3: storage failure is reported (lastWriteOk=false, failedWrites>0, error captured)", persistenceAtFailure.lastWriteOk === false && persistenceAtFailure.failedWrites >= 1 && persistenceAtFailure.lastWriteError !== null, persistenceAtFailure);
-  t("rel-4: in-memory verified data survives a storage write failure", eq(gamesBackup, l7.data.games) || Object.keys(l7.data.games).length >= Object.keys(gamesBackup).length, Object.keys(l7.data.games).length);
+  const gAfterFail = l7.getGame(firstCid);
+  t("rel-4a: exact original canonical ID remains retrievable after a failed storage write", gAfterFail !== null && gAfterFail.canonicalId === firstCid, { expected: firstCid, got: gAfterFail ? gAfterFail.canonicalId : null });
+  t("rel-4b: version history byte-identical after a failed storage write", eq(gAfterFail.versions, gBefore.versions) && gAfterFail.currentVersion === gBefore.currentVersion, { before: gBefore.versions.length, after: gAfterFail.versions.length });
+  t("rel-4c: score contents identical after a failed storage write", eq(gAfterFail.scores, gBefore.scores), null);
+  t("rel-4d: the in-memory game created before the failure is deeply unchanged", eq(gAfterFail, gBefore), null);
   st.restoreWrite();
   t("rel-5: persistence recovers after storage failure", obsGame(l7, completedObs({ providerRecordId: "sf3", homeTeamId: "sa", homeTeamName: "SfA", awayTeamId: "sb", awayTeamName: "SfB", scheduledAt: cutoff - 3 * DAY, completedAt: cutoff - 3 * DAY + 7200000 })).ok === true && l7.persistence.lastWriteOk === true, null);
 })();
@@ -518,9 +522,291 @@ function ids(hist) { return hist.games.map(g => g.canonicalId); }
   }
 })();
 
+
+/* =====================================================================
+   SECTION 9 — RESCHEDULE IDENTITY (director rev 3, item 2)
+   ===================================================================== */
+(function () {
+  const cutoff = now - 5 * DAY;
+  // Anchor a UTC noon so "same UTC date" and "next UTC date" are exact.
+  const d0 = new Date(cutoff - 40 * DAY);
+  const noon = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), d0.getUTCDate(), 12, 0, 0);
+  const sameDayLate = noon + 10 * 3600000;       // 22:00 UTC, same date, > 5h window
+  const nextDay = noon + 26 * 3600000;           // 14:00 UTC next day
+  const mkObs = (scheduledAt, retrievedAt) => completedObs({
+    providerRecordId: "rs-1", homeTeamId: "r1", homeTeamName: "ResA", awayTeamId: "r2", awayTeamName: "ResB",
+    scheduledAt, completedAt: scheduledAt + 2 * 3600000, retrievedAt
+  });
+
+  // 9.1 same-provider event rescheduled WITHIN the same UTC date but beyond the 5h window
+  const l9 = led();
+  obsGame(l9, mkObs(noon, cutoff - 40 * DAY));
+  const r = obsGame(l9, mkObs(sameDayLate, cutoff - 40 * DAY + 3600000));
+  t("res-1: same provider event rescheduled beyond the 5h window is a CORRECTION, not a second game",
+    r.ok && r.action === "corrected" && l9.recordCount() === 1, { action: r.action, count: l9.recordCount() });
+  t("res-2: rescheduled game keeps its original canonical ID and adopts the new schedule",
+    r.canonicalId === l9.data.games[Object.keys(l9.data.games)[0]].canonicalId &&
+    l9.getGame(r.canonicalId).scheduledAt === sameDayLate, { scheduledAt: l9.getGame(r.canonicalId).scheduledAt });
+  t("res-3: reschedule produces an append-only version chain (2 versions, original retrievable)",
+    l9.getGame(r.canonicalId).versions.length === 2 &&
+    l9.getGame(r.canonicalId).versions[0].reason === "initial-source:providerA" &&
+    l9.getGame(r.canonicalId).versions[1].reason === "provider_record_changed", null);
+
+  // 9.2 rescheduled ACROSS a UTC date boundary
+  const l10 = led();
+  obsGame(l10, mkObs(noon, cutoff - 40 * DAY));
+  const r2 = obsGame(l10, mkObs(nextDay, cutoff - 40 * DAY + 3600000));
+  t("res-4: same provider event rescheduled across a UTC date boundary stays one game",
+    r2.ok && r2.action === "corrected" && l10.recordCount() === 1 && l10.getGame(r2.canonicalId).scheduledAt === nextDay, null);
+
+  // 9.3 repeated ingestion after each reschedule is idempotent
+  const l11 = led();
+  const c11 = obsGame(l11, mkObs(noon, cutoff - 40 * DAY)).canonicalId;
+  const vBefore11 = l11.getGame(c11).versions.length;
+  obsGame(l11, mkObs(noon, cutoff - 40 * DAY)); // repeat original
+  const rep1 = obsGame(l11, mkObs(noon, cutoff - 40 * DAY));
+  const vAfter11 = l11.getGame(c11).versions.length;
+  t("res-5: repeated ingestion of the original schedule is unchanged and adds no version",
+    rep1.action === "unchanged" && vAfter11 === vBefore11, rep1);
+  const c11b = obsGame(l11, mkObs(sameDayLate, cutoff - 40 * DAY + 3600000)).canonicalId;
+  const vBefore11b = l11.getGame(c11b).versions.length;
+  const rep2 = obsGame(l11, mkObs(sameDayLate, cutoff - 40 * DAY + 3600000));
+  t("res-6: repeated ingestion after the reschedule is unchanged and adds no version",
+    rep2.action === "unchanged" && l11.getGame(c11b).versions.length === vBefore11b && l11.recordCount() === 1, rep2);
+
+  // 9.4 two genuine doubleheader games with different provider event IDs stay distinct
+  const mkDH = (rid, start) => completedObs({
+    providerRecordId: rid, homeTeamId: "dh1", homeTeamName: "DhOne", awayTeamId: "dh2", awayTeamName: "DhTwo",
+    scheduledAt: start, completedAt: start + 2 * 3600000
+  });
+  const dhOrders = [["x", "y"], ["y", "x"]];
+  const dhResults = dhOrders.map(([first, second]) => {
+    const li = led();
+    const fx = obsGame(li, mkDH("dh-x", noon));
+    const fy = obsGame(li, mkDH("dh-y", noon + 6 * 3600000));
+    const pair = first === "x" ? [fx, fy] : [fy, fx];
+    return { pair, count: li.recordCount() };
+  });
+  t("res-7: two genuine doubleheaders with different provider event IDs remain distinct (both orders)",
+    dhResults.every(x => x.count === 2 && x.pair[0].canonicalId !== x.pair[1].canonicalId), dhResults.map(x => x.count));
+  const dhIds0 = dhResults[0].pair.map(p => p.canonicalId).sort();
+  const dhIds1 = dhResults[1].pair.map(p => p.canonicalId).sort();
+  t("res-8: doubleheader canonical IDs are order-stable", eq(dhIds0, dhIds1), [dhIds0, dhIds1]);
+
+  // 9.5 ingestion-order permutations of {original, rescheduled} produce the same resolved record
+  function runReschedPermutation(order) {
+    const li = led();
+    const T1 = cutoff - 40 * DAY, T2 = T1 + 3600000;
+    const steps = { orig: () => mkObs(noon, T1), resched: () => mkObs(sameDayLate, T2) };
+    order.forEach(name => obsGame(li, steps[name]()));
+    for (let rep = 0; rep < 2; rep++) order.forEach(name => obsGame(li, steps[name]()));
+    const cids = Object.keys(li.data.games);
+    const g = li.data.games[cids[0]];
+    return {
+      count: cids.length, scheduledAt: g.scheduledAt, completedAt: g.completedAt,
+      versions: g.versions.map(v => v.reason), scores: deep(g.scores),
+      baseKey: g.canonicalKeyString.split("#")[0], cid: g.canonicalId, verification: g.verification
+    };
+  }
+  const rp = [["orig", "resched"], ["resched", "orig"]].map(runReschedPermutation);
+  const ref = rp[0];
+  t("res-9: both ingestion orders yield exactly one canonical game per provider event",
+    rp.every(x => x.count === 1), rp.map(x => x.count));
+  t("res-10: both ingestion orders resolve the SAME final schedule (reschedule survives order)",
+    rp.every(x => x.scheduledAt === ref.scheduledAt && x.completedAt === ref.completedAt), rp.map(x => x.scheduledAt));
+  t("res-11: both ingestion orders yield the SAME version-reason history",
+    rp.every(x => eq(x.versions, ref.versions)), rp.map(x => x.versions));
+  t("res-12: both ingestion orders yield the SAME scores and verification",
+    rp.every(x => eq(x.scores, ref.scores) && x.verification === ref.verification), null);
+  t("res-13: both ingestion orders yield the SAME fixture base identity",
+    rp.every(x => x.baseKey === ref.baseKey), rp.map(x => x.baseKey));
+  // 9.6 provider-ID reuse across seasons must NOT join (competition/season scoping)
+  const l12 = led();
+  obsGame(l12, mkObs(noon, cutoff - 40 * DAY));
+  const reused = obsGame(l12, Object.assign(mkObs(nextDay, cutoff - 40 * DAY + 3600000), { seasonId: "season-2027" }));
+  t("res-14: provider ID reused in a different season creates a separate scoped game (no false join)",
+    reused.ok && reused.action === "created" && l12.recordCount() === 2, { action: reused.action, count: l12.recordCount() });
+})();
+
+/* =====================================================================
+   SECTION 10 — SCORE COMPLETENESS AND INTERNAL CONSISTENCY (director rev 3, item 3)
+   ===================================================================== */
+(function () {
+  const cutoff = now - 5 * DAY;
+  const base = (o) => completedObs(Object.assign({
+    providerRecordId: "sc-x", homeTeamId: "s1", homeTeamName: "ScOne", awayTeamId: "s2", awayTeamName: "ScTwo",
+    scheduledAt: cutoff - 2 * DAY, completedAt: cutoff - 2 * DAY + 7200000
+  }, o));
+
+  // 10.1 one-sided score: one team's score alone is never eligible
+  const lA = led();
+  const oneSided = gid(lA, base({ scores: { finalHome: 100, finalAway: null } }));
+  const gA2 = lA.getGame(oneSided);
+  const elA = L.eligibilityOf(gA2, cutoff);
+  t("sc-1: one-sided score is stored but INCOMPLETE (never VERIFIED)",
+    gA2.verification === V.INCOMPLETE, gA2.verification);
+  t("sc-2: one-sided score eligibility reason is score_basis:insufficient",
+    elA.eligible === false && elA.reason === "score_basis:insufficient", elA);
+  t("sc-3: one-sided score excluded from the team's history by exact ID",
+    !ids(lA.orderedTeamHistory(lA.resolveTeamKey("providerA", "s1", "ScOne").canonicalId, cutoff)).includes(oneSided), null);
+
+  // 10.2 finals contradicting their own components (100/90 vs 95+10 / 85+10)
+  const lB = led();
+  const inconsistent = gid(lB, base({
+    scores: { finalHome: 100, finalAway: 90, regulationHome: 95, regulationAway: 85, overtimeHome: 10, overtimeAway: 10 }
+  }));
+  const gB2 = lB.getGame(inconsistent);
+  const elB = L.eligibilityOf(gB2, cutoff);
+  t("sc-4: finals contradicting component sums are flagged inconsistent and never derived-proven",
+    gB2.scores.reconciliation.status === "inconsistent" && gB2.scores.derivedProven === false, gB2.scores.reconciliation);
+  t("sc-5: inconsistent component set eligibility reason is score_basis:inconsistent",
+    elB.eligible === false && elB.reason === "score_basis:inconsistent", elB);
+  t("sc-6: inconsistent component set excluded from history by exact ID",
+    !ids(lB.orderedTeamHistory(lB.resolveTeamKey("providerA", "s1", "ScOne").canonicalId, cutoff)).includes(inconsistent), null);
+
+  // 10.3 two providers disagree on OVERTIME scores -> recorded conflict, both claims preserved
+  const lC = led();
+  const cC = gid(lC, base({ providerRecordId: "ot-a", scores: { finalHome: 105, finalAway: 100, regulationHome: 95, regulationAway: 92, overtimeHome: 10, overtimeAway: 8 } }));
+  const rC = obsGame(lC, Object.assign(base({ providerRecordId: "ot-b", scores: { finalHome: 105, finalAway: 100, regulationHome: 95, regulationAway: 92, overtimeHome: 12, overtimeAway: 6 } }), { providerName: "providerB", homeTeamCanonicalId: lC.resolveTeamKey("providerA", "s1", "ScOne").canonicalId, awayTeamCanonicalId: lC.resolveTeamKey("providerA", "s2", "ScTwo").canonicalId }));
+  const gC2 = lC.getGame(cC);
+  t("sc-7: provider disagreement on overtime scores is recorded as a conflict",
+    rC.action === "conflict_recorded" && gC2.conflicts.length === 1 && gC2.conflicts[0].type === "overtime_score_disagreement", rC);
+  t("sc-8: both overtime claims are preserved, neither silently overwrites the other",
+    gC2.providers.providerA.scores.overtimeHome === 10 && gC2.providers.providerB.scores.overtimeHome === 12 &&
+    gC2.verification === V.CONFLICTED, { a: gC2.providers.providerA.scores.overtimeHome, b: gC2.providers.providerB.scores.overtimeHome });
+
+  // 10.4 two providers disagree on PERIOD ROWS -> recorded conflict
+  const lD = led();
+  const cD = gid(lD, base({ providerRecordId: "pr-a", scores: { finalHome: 100, finalAway: 95, periodsHome: [25, 25, 25, 25], periodsAway: [24, 24, 24, 23] } }));
+  const rD = obsGame(lD, Object.assign(base({ providerRecordId: "pr-b", scores: { finalHome: 100, finalAway: 95, periodsHome: [26, 25, 24, 25], periodsAway: [24, 24, 24, 23] } }), { providerName: "providerB", homeTeamCanonicalId: lD.resolveTeamKey("providerA", "s1", "ScOne").canonicalId, awayTeamCanonicalId: lD.resolveTeamKey("providerA", "s2", "ScTwo").canonicalId }));
+  const gD2 = lD.getGame(cD);
+  t("sc-9: provider disagreement on period rows is recorded as a conflict",
+    rD.action === "conflict_recorded" && gD2.conflicts[0].type === "period_row_disagreement", rD);
+  t("sc-10: both period-row claims are preserved",
+    eq(gD2.providers.providerA.scores.periodsHome, [25, 25, 25, 25]) && eq(gD2.providers.providerB.scores.periodsHome, [26, 25, 24, 25]), null);
+
+  // 10.5 incomplete period rows: stored honestly, never completed by manufacture
+  const lE = led();
+  const incompleteRows = gid(lE, base({ providerRecordId: "pr-c", scores: { finalHome: 100, finalAway: 95, periodsHome: [25, 25, null, null], periodsAway: [24, 24, null, null] } }));
+  const gE2 = lE.getGame(incompleteRows);
+  t("sc-11: incomplete period rows keep nulls and are NOT marked quarterScoresVerified",
+    eq(gE2.scores.periodsHome, [25, 25, null, null]) && gE2.scores.quarterScoresVerified === false && gE2.scores.periodsComplete === false, gE2.scores);
+  t("sc-12: incomplete period rows do not make the record inconsistent (finals basis stands)",
+    gE2.scores.reconciliation.status === "reconciled" && L.eligibilityOf(gE2, cutoff).eligible === true, gE2.scores.reconciliation);
+
+  // 10.6 valid regulation-only game is fully eligible with a reconciled basis
+  const lF = led();
+  const regOnly = gid(lF, base({ providerRecordId: "ro-1", scores: { finalHome: 100, finalAway: 95, regulationHome: 100, regulationAway: 95 } }));
+  const gF2 = lF.getGame(regOnly);
+  t("sc-13: valid regulation-only game reconciles and is eligible",
+    gF2.scores.reconciliation.status === "reconciled" && L.eligibilityOf(gF2, cutoff).eligible === true, gF2.scores.reconciliation);
+
+  // 10.7 finals-only basis is eligible with convention uncertainty preserved
+  const lG = led();
+  const finalsOnly = gid(lG, base({ providerRecordId: "fo-1", scores: { finalHome: 101, finalAway: 97 } }));
+  const gG2 = lG.getGame(finalsOnly);
+  t("sc-14: complete finals pair without components is an eligible finals-only basis",
+    gG2.scores.reconciliation.status === "finals-only" && L.eligibilityOf(gG2, cutoff).eligible === true, gG2.scores.reconciliation);
+  t("sc-15: scoring convention stays explicitly unknown for a finals-only basis",
+    gG2.scores.convention.finalIncludesOvertime === null && gG2.scores.convention.evidence === "unknown", gG2.scores.convention);
+})();
+
+/* =====================================================================
+   SECTION 11 — AUDITABLE SCORE-CONFLICT RESOLUTION (director rev 3, item 4)
+   ===================================================================== */
+(function () {
+  const cutoff = now - 5 * DAY;
+  const base = (o) => completedObs(Object.assign({
+    providerRecordId: "cf-x", homeTeamId: "c1", homeTeamName: "CfOne", awayTeamId: "c2", awayTeamName: "CfTwo",
+    scheduledAt: cutoff - 2 * DAY, completedAt: cutoff - 2 * DAY + 7200000
+  }, o));
+  const otherProvider = (li, o) => Object.assign(base(o), {
+    providerName: "providerB",
+    homeTeamCanonicalId: li.resolveTeamKey("providerA", "c1", "CfOne").canonicalId,
+    awayTeamCanonicalId: li.resolveTeamKey("providerA", "c2", "CfTwo").canonicalId
+  });
+
+  // 11.1 a conflict is created with a stable id and stays open
+  const lH = led();
+  const cH = gid(lH, base({ providerRecordId: "cf-a", scores: { finalHome: 100, finalAway: 95 } }));
+  obsGame(lH, otherProvider(lH, { providerRecordId: "cf-b", scores: { finalHome: 101, finalAway: 95 } }));
+  const gH = lH.getGame(cH);
+  t("cr-1: score conflict is created with an id and remains open",
+    gH.conflicts.length === 1 && typeof gH.conflicts[0].id === "string" && gH.conflicts[0].id.indexOf("cf-") === 0 &&
+    gH.conflicts[0].resolved === false && gH.verification === V.CONFLICTED, gH.conflicts);
+
+  // 11.2 a provider correcting its OWN record re-evaluates: claims now agree -> automatic resolution
+  const lI = led();
+  const cI = gid(lI, base({ providerRecordId: "cf-a", scores: { finalHome: 100, finalAway: 95 } }));
+  obsGame(lI, otherProvider(lI, { providerRecordId: "cf-b", scores: { finalHome: 101, finalAway: 95 } }));
+  obsGame(lI, Object.assign(base({ providerRecordId: "cf-a", scores: { finalHome: 101, finalAway: 95 } }), { retrievedAt: cutoff - 2 * DAY + 600000 }));
+  const gI = lI.getGame(cI);
+  t("cr-2: provider correcting its own record closes the conflict automatically when claims now agree",
+    gI.conflicts.length === 1 && gI.conflicts[0].resolved === true &&
+    gI.conflicts[0].resolvedBy === "automatic-claims-agreement" && gI.verification === V.VERIFIED, gI.conflicts[0]);
+
+  // 11.3 a correction that does NOT reconcile claims leaves the conflict open
+  const lJ = led();
+  const cJ = gid(lJ, base({ providerRecordId: "cf-a", scores: { finalHome: 100, finalAway: 95 } }));
+  obsGame(lJ, otherProvider(lJ, { providerRecordId: "cf-b", scores: { finalHome: 101, finalAway: 95 } }));
+  obsGame(lJ, Object.assign(base({ providerRecordId: "cf-a", scores: { finalHome: 102, finalAway: 95 } }), { retrievedAt: cutoff - 2 * DAY + 600000 }));
+  const gJ = lJ.getGame(cJ);
+  t("cr-3: conflict stays open while provider claims still disagree (never auto-VERIFIED)",
+    gJ.conflicts[0].resolved === false && gJ.verification === V.CONFLICTED, gJ.verification);
+
+  // 11.4 resolution path rejections (auditable rule enforcement)
+  const lK = led();
+  const cK = gid(lK, Object.assign(base({ providerRecordId: "cf-a", scores: { finalHome: 100, finalAway: 95 } }), { verification: V.PROVIDER_OBSERVED }));
+  obsGame(lK, otherProvider(lK, { providerRecordId: "cf-b", scores: { finalHome: 101, finalAway: 95 } }));
+  t("cr-4: unsupported rule is rejected",
+    lK.resolveScoreConflict(cK, { rule: "trust-the-latest", resolvedBy: "director", reason: "r", evidence: { providerName: "providerB", providerRecordId: "cf-b" } }).reason === "unsupported_rule:trust-the-latest", null);
+  t("cr-5: missing resolvedBy is rejected",
+    lK.resolveScoreConflict(cK, { rule: "authoritative-provider-correction", reason: "r", evidence: { providerName: "providerB", providerRecordId: "cf-b" } }).reason === "resolved_by_required", null);
+  t("cr-6: missing reason is rejected",
+    lK.resolveScoreConflict(cK, { rule: "authoritative-provider-correction", resolvedBy: "director", evidence: { providerName: "providerB", providerRecordId: "cf-b" } }).reason === "reason_required", null);
+  t("cr-7: evidence claim that does not exist is rejected",
+    lK.resolveScoreConflict(cK, { rule: "authoritative-provider-correction", resolvedBy: "director", reason: "r", evidence: { providerName: "providerC", providerRecordId: "nope" } }).reason === "evidence_claim_not_found", null);
+  t("cr-8: NON-VERIFIED evidence claim is rejected as authoritative",
+    lK.resolveScoreConflict(cK, { rule: "authoritative-provider-correction", resolvedBy: "director", reason: "r", evidence: { providerName: "providerA", providerRecordId: "cf-a" } }).reason === "evidence_claim_not_verified", null);
+  const gK = lK.getGame(cK);
+  t("cr-9: rejected resolutions leave the conflict open and the game untouched",
+    gK.conflicts[0].resolved === false && gK.verification === V.CONFLICTED && gK.scores.finalHome === 100, gK.verification);
+
+  // 11.5 successful resolution under the defined rule: claims preserved, versioned, auditable
+  const lL = led();
+  const cL = gid(lL, base({ providerRecordId: "cf-a", scores: { finalHome: 100, finalAway: 95 } }));
+  obsGame(lL, otherProvider(lL, { providerRecordId: "cf-b", scores: { finalHome: 101, finalAway: 95 } }));
+  const gBeforeL = deep(lL.getGame(cL));
+  const resL = lL.resolveScoreConflict(cL, {
+    rule: "authoritative-provider-correction", resolvedBy: "director-rev3-review",
+    reason: "providerB is the authoritative box-score source for this competition",
+    evidence: { providerName: "providerB", providerRecordId: "cf-b" }
+  });
+  const gL = lL.getGame(cL);
+  t("cr-10: resolution under the defined rule succeeds with a new version",
+    resL.ok && resL.action === "conflict_resolved" && resL.version === gL.currentVersion && resL.version > gBeforeL.currentVersion, resL);
+  t("cr-11: resolved game adopts the authoritative claim's score basis",
+    gL.scores.finalHome === 101 && gL.verification === V.VERIFIED, gL.scores);
+  t("cr-12: ALL prior provider claims are preserved in the resolved version (superseded, not deleted)",
+    gL.providers.providerA.verification === V.VERIFIED && gL.providers.providerA.scores.finalHome === 100 && gL.providers.providerA.superseded === true &&
+    gL.providers.providerB.scores.finalHome === 101 && gL.providers.providerB.superseded === undefined, gL.providers.providerA.scores);
+  t("cr-13: resolution records who, why, when, rule and evidence",
+    gL.conflicts[0].resolvedBy === "director-rev3-review" && gL.conflicts[0].resolutionRule === "authoritative-provider-correction" &&
+    typeof gL.conflicts[0].resolutionReason === "string" && typeof gL.conflicts[0].resolvedAt === "number" &&
+    eq(gL.conflicts[0].resolutionEvidence, { providerName: "providerB", providerRecordId: "cf-b" }), gL.conflicts[0]);
+  t("cr-14: full prior version history remains retrievable after resolution",
+    gL.versions.length === gBeforeL.versions.length + 1 &&
+    gL.versions[0].reason === gBeforeL.versions[0].reason &&
+    gL.versions[gBeforeL.versions.length - 1].recordFingerprint === gBeforeL.versions[gBeforeL.versions.length - 1].recordFingerprint, null);
+  t("cr-15: resolution itself is a named correction version",
+    gL.versions[gL.versions.length - 1].reason === "score-conflict-resolved:authoritative-provider-correction", gL.versions[gL.versions.length - 1].reason);
+  t("cr-16: resolving with no open conflict is rejected",
+    lL.resolveScoreConflict(cL, { rule: "authoritative-provider-correction", resolvedBy: "director", reason: "r", evidence: { providerName: "providerB", providerRecordId: "cf-b" } }).reason === "no_open_conflict", null);
+})();
+
 /* ---------------------------------------------------------------- summary */
 console.log("==============================================================");
-console.log("STEP 3 (rev 2) LEDGER TEST SUITE — shipped block extracted from index.html");
+console.log("STEP 3 (rev 3) LEDGER TEST SUITE — shipped block extracted from index.html");
 console.log("==============================================================");
 console.log("PASSED: " + passed);
 console.log("FAILED: " + failed);
