@@ -1,6 +1,6 @@
 {
   "schemaVersion": "bb-hist-ledger-v1",
-  "generatedAt": 1796913306702,
+  "generatedAt": 1796918818399,
   "summary": {
     "registryLeagues": 305,
     "NO_DATA": 303,
@@ -3558,7 +3558,7 @@
       "providers": [
         "providerA"
       ],
-      "lastRetrievalAt": 1796913306701,
+      "lastRetrievalAt": null,
       "recordedGaps": 0
     },
     {
@@ -3742,7 +3742,7 @@
       "providers": [
         "providerA"
       ],
-      "lastRetrievalAt": 1796913306699,
+      "lastRetrievalAt": null,
       "recordedGaps": 0
     },
     {
