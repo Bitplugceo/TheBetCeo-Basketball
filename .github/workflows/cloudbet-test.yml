@@ -333,54 +333,91 @@ jobs:
             }
             throw new Error("unbalanced var: " + name);
           }
-          const fns = ["bbStrictFinite", "normalizeLeagueKey", "bbSportyNameIn", "bbSportyQxTeamish", "bbSportyDescMatch", "bbSportyOutcomePrices", "bbSportyOutcomeIds", "bbSportyOutcomeSide", "bbSportyPickLine", "bbSportyIsExplicitFtHandicapLabel", "bbSportyParseHandicapSpecifier", "bbSportySidePrices", "bbSportyHandicapLadder", "bbSportyResolveHandicapLine", "bbSportyH2Plausible", "bbSportyFieldAllowedForLeague", "bbSportyResolveField", "bbSportyParseEvent", "bbSportyWinnerPrices"].map(extractFn).join("\n");
+          const fns = ["bbStrictFinite", "normalizeLeagueKey", "bbSportyNameIn", "bbSportyQxTeamish", "bbSportyDescMatch", "bbSportyOutcomePrices", "bbSportyOutcomeIds", "bbSportyOutcomeSide", "bbSportyPickLine", "bbSportyIsExplicitFtHandicapLabel", "bbSportyParseHandicapSpecifier", "bbSportySidePrices", "bbSportyHandicapLadder", "bbSportyResolveHandicapLine", "bbSportyH2Plausible", "bbSportyFieldAllowedForLeague", "bbSportyResolveField", "bbSportyParseEvent", "bbSportyWinnerPrices", "bbSportyQxSanity", "bbAutoInventory", "bbAutoElVisible", "bbAutoHandicapFallback", "bbAutoApplyEvent"].map(extractFn).join("\n");
           const vars = ["BB_SPORTY_QX_IDS", "BB_SPORTY_KINDS", "BB_SPORTY_ALT_IDS", "BB_SPORTY_FIELDS"].map(extractVar).join("\n");
           const runner = `
-          global.document = { getElementById: function () { return { value: "" }; } };
+          global.window = global;
+          const els = {};
+          global.document = { getElementById: function (id) { return els[id] || (els[id] = { value: "", disabled: false, readOnly: false, dispatchEvent: function () {} }); } };
           global.localStorage = { getItem: function () { return null; }, setItem: function () {} };
           const fs = require("fs");
+          const META = JSON.parse(process.env.EV_META || "{}");
+          const FIELD_IDS = BB_SPORTY_FIELDS.map(function (f) { return f[1]; }).concat(["hcpMarket"]);
           for (const f of process.argv.slice(2)) {
             let d;
             try { d = JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { console.log(f + ": unreadable"); continue; }
             if (!d || !Array.isArray(d.markets)) { console.log(f + ": no markets array (" + JSON.stringify(d).slice(0, 120) + ")"); continue; }
             const dd = d.data || d;
-            console.log("=== " + f + " | " + (dd.homeTeamName || "?") + " v " + (dd.awayTeamName || "?") + " | market rows: " + d.markets.length);
-            let parsed;
-            try { parsed = bbSportyParseEvent(d); } catch (e) { console.log("  parse error: " + e.message); }
-            const want = ["FT total", "1H total", "2H total", "Team A total", "Team B total", "1H Team A", "1H Team B", "Q1 total", "Q2 total", "Q3 total", "Q4 total", "Team A Q1", "Team B Q1", "Highest Qtr", "Lowest Qtr"];
-            for (const k of want) {
-              const e = parsed && parsed[k];
-              console.log("  " + k.padEnd(14) + (e ? "line=" + e.r.line + "  over=" + e.r.over + " under=" + e.r.under : "-- MISSING"));
-            }
+            FIELD_IDS.forEach(function (id) { if (els[id]) els[id].value = ""; });
+            const league = (META[f] || {}).league || "";
+            const home = dd.homeTeamName || "", away = dd.awayTeamName || "";
+            const hc = bbSportyResolveHandicapLine(d.markets, home, away, NaN);
             const wp = bbSportyWinnerPrices(d);
-            console.log("  " + "Moneyline".padEnd(14) + (wp ? "home=" + wp.home + " away=" + wp.away : "-- MISSING"));
-            const hc = bbSportyResolveHandicapLine(d.markets, dd.homeTeamName, dd.awayTeamName, NaN);
-            console.log("  " + "Handicap".padEnd(14) + (hc ? "line=" + hc.line + "  home=" + hc.homePrice + " away=" + hc.awayPrice : "-- MISSING"));
+            let ap;
+            try { ap = bbAutoApplyEvent({ data: dd, swapped: false, eventId: String(dd.eventId || "") }, league, home, away); }
+            catch (e) { ap = { filled: [], missing: [], error: e.message }; }
+            const uiState = FIELD_IDS.map(function (id) { return els[id] && els[id].value ? id + "=" + els[id].value : null; }).filter(Boolean);
+            console.log("LEAGUE | " + league + " | " + home + " v " + away + " | rows=" + d.markets.length);
+            console.log("  UI filled : " + (uiState.join(", ") || "(none)"));
+            console.log("  UI missing: " + ((ap.missing || []).join(", ") || "(none)") + (ap.error ? "  [apply error: " + ap.error + "]" : ""));
+            console.log("  hcp resolver: " + (hc ? hc.line + " (home=" + hc.homePrice + " away=" + hc.awayPrice + ")" : "MISSING") + " | moneyline: " + (wp ? wp.home + "/" + wp.away : "MISSING"));
           }
           `;
           fs.writeFileSync("/tmp/sbx.js", fns + "\n" + vars + "\n" + runner);
           EOF
           node /tmp/extract_ui.js && echo "extraction OK"
           WORKER=https://thebetceo-engine.ridwantunde636.workers.dev
-          rm -f /tmp/ev_*.json
-          i=0
-          for COMP in basketball-spain-liga-acb basketball-usa-nba basketball-usa-ncaa basketball-international-euroleague; do
-            curl -sS --max-time 30 -o /tmp/list_$COMP.json "$WORKER/sporty/list?comp=$COMP"
-            for EID in $(python3 -c "
-          import json,sys
-          try: d=json.load(open('/tmp/list_$COMP.json'))
-          except Exception: sys.exit(0)
-          evs=d.get('events') or []
-          print(' '.join((e.get('eventId') or e.get('id') or '') for e in evs[:2] if e.get('eventId') or e.get('id')))" 2>/dev/null); do
-              i=$((i+1))
-              ENC=$(python3 -c "import urllib.parse;print(urllib.parse.quote('$EID', safe=''))")
-              sleep 1
-              code=$(curl -sS --max-time 30 -o /tmp/ev_$i.json -w '%{http_code}' "$WORKER/sporty/event?id=$ENC&fresh=1")
-              echo "event $i ($COMP / $EID) -> HTTP $code"
-              sleep 1
-            done
+          rm -f /tmp/ev_*.json /tmp/list_p*.json
+          t0=$(date +%s%N)
+          curl -sS --max-time 30 -o /tmp/list_p1.json "$WORKER/sporty/list?page=1"
+          t1=$(date +%s%N)
+          echo "list page1 wall ms: $(( (t1 - t0) / 1000000 ))"
+          python3 -c "import json; d=json.load(open('/tmp/list_p1.json')); print('page1 durationMs:', d.get('durationMs'), 'totalNum:', d.get('totalNum'), 'events:', len(d.get('events') or []), 'leagues:', len((d.get('data') or {}).get('tournaments') or []))"
+          page=2
+          while [ $page -le 20 ]; do
+            curl -sS --max-time 30 -o /tmp/list_p$page.json "$WORKER/sporty/list?page=$page" || true
+            stop=$(python3 -c "import json; d=json.load(open('/tmp/list_p$page.json')); evs=d.get('events') or []; print('yes' if (not evs or d.get('endOfData')) else 'no')" 2>/dev/null || echo yes)
+            [ "$stop" = "yes" ] && break
+            page=$((page+1))
           done
-          node /tmp/sbx.js /tmp/ev_*.json
+          python3 - <<'PY' 2> /tmp/leagues_stats.txt > /tmp/leagues_pick.txt
+          import json, glob, sys
+          tours = {}
+          for p in sorted(glob.glob("/tmp/list_p*.json")):
+              try: d = json.load(open(p))
+              except Exception: continue
+              for t in (d.get("data") or {}).get("tournaments") or []:
+                  evs = t.get("events") or []
+                  cur = tours.setdefault(t.get("name") or t.get("id") or "?", [])
+                  cur.extend((e.get("eventId") or e.get("id") or "") for e in evs)
+          total = 0
+          for name in sorted(tours):
+              ids = [i for i in tours[name] if i]
+              total += len(ids)
+              if ids:
+                  print(name + "\t" + ids[0])
+          print("TOTAL_LEAGUES=%d TOTAL_EVENTS=%d" % (len(tours), total), file=sys.stderr)
+          PY
+          cat /tmp/leagues_stats.txt
+          echo "leagues with events: $(wc -l < /tmp/leagues_pick.txt)"
+          i=0
+          while IFS=$'\t' read -r LGE EID; do
+            [ -z "$EID" ] && continue
+            i=$((i+1))
+            ENC=$(python3 -c "import urllib.parse;print(urllib.parse.quote('$EID', safe=''))")
+            sleep 1
+            code=$(curl -sS --max-time 30 -o /tmp/ev_$i.json -w '%{http_code}' "$WORKER/sporty/event?id=$ENC&fresh=1")
+            echo "event $i [$LGE] $EID -> HTTP $code"
+          done < /tmp/leagues_pick.txt
+          python3 - <<'PY' > /tmp/evmeta.json
+          import json
+          m = {}
+          for i, line in enumerate(open('/tmp/leagues_pick.txt').read().splitlines(), 1):
+              parts = line.split('\t')
+              if len(parts) == 2: m['/tmp/ev_%d.json' % i] = {'league': parts[0]}
+          print(json.dumps(m))
+          PY
+          EV_META=$(cat /tmp/evmeta.json) node /tmp/sbx.js /tmp/ev_*.json
 
       - name: Summary
         if: always()
