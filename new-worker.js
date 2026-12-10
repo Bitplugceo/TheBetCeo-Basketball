@@ -2951,7 +2951,11 @@ async function cbEventRoute(request, url, env) {
   if (url.searchParams.get("rawsubkeys") === "1") {
     const rawSub = {};
     Object.keys(ev.markets || {}).sort().forEach(function (mk) {
-      rawSub[mk] = Object.keys((ev.markets[mk] && ev.markets[mk].submarkets) || {}).sort();
+      const m = ev.markets[mk] || {};
+      rawSub[mk] = Object.keys(m.submarkets || {}).sort().map(function (sk) {
+        const sels = (m.submarkets[sk] && m.submarkets[sk].selections) || [];
+        return { sub: sk, firstSelectionParams: sels[0] && sels[0].params || null, n: sels.length };
+      });
     });
     body.rawSubmarketKeys = rawSub;
   }
