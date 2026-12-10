@@ -400,6 +400,7 @@ jobs:
           PY
           cat /tmp/leagues_stats.txt
           echo "leagues with events: $(wc -l < /tmp/leagues_pick.txt)"
+          sleep 5
           i=0
           while IFS=$'\t' read -r LGE EID; do
             [ -z "$EID" ] && continue
