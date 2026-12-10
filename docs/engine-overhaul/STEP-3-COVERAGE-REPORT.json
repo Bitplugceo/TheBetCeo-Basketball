@@ -1,6 +1,6 @@
 {
   "schemaVersion": "bb-hist-ledger-v1",
-  "generatedAt": 1796910358444,
+  "generatedAt": 1796911150267,
   "summary": {
     "registryLeagues": 305,
     "NO_DATA": 303,
@@ -8,6 +8,7 @@
     "INSUFFICIENT_DEPTH": 1,
     "COVERED": 1
   },
+  "unattributedGames": 0,
   "leagues": [
     {
       "leagueId": "albania_national_championship",
@@ -3557,7 +3558,7 @@
       "providers": [
         "providerA"
       ],
-      "lastRetrievalAt": 1796910358443,
+      "lastRetrievalAt": 1796911150266,
       "recordedGaps": 0
     },
     {
@@ -3741,7 +3742,7 @@
       "providers": [
         "providerA"
       ],
-      "lastRetrievalAt": 1796910358442,
+      "lastRetrievalAt": 1796911150265,
       "recordedGaps": 0
     },
     {
@@ -3979,5 +3980,5 @@
       "recordedGaps": 0
     }
   ],
-  "note": "A league is COVERED only when stored evidence proves at least one team with 20 verified eligible completed games. Registry membership alone never implies coverage."
+  "note": "A league is COVERED only when stored evidence proves at least one team with 20 VERIFIED completed games with KNOWN completion timestamps. Registry membership alone never implies coverage. Games without a resolved league mapping are counted as unattributed and never misattributed to another league."
 }
