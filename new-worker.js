@@ -2948,6 +2948,13 @@ async function cbEventRoute(request, url, env) {
   };
   const body = { bizCode: 10000, ok: true, route: "/sporty/event", provider: "cloudbet", data: data, markets: markets, marketsUnavailable: markets.length === 0, at: Date.now() };
   if (url.searchParams.get("rawkeys") === "1") body.rawMarketKeys = Object.keys(ev.markets || {}).sort();
+  if (url.searchParams.get("rawsubkeys") === "1") {
+    const rawSub = {};
+    Object.keys(ev.markets || {}).sort().forEach(function (mk) {
+      rawSub[mk] = Object.keys((ev.markets[mk] && ev.markets[mk].submarkets) || {}).sort();
+    });
+    body.rawSubmarketKeys = rawSub;
+  }
   return bbSportyJson(body, 200, sbCacheHeaders(out.cached ? "stale" : "miss", out.cached ? out.ageMs : 0, { "X-Sporty-Upstream": "cloudbet", "X-Sporty-Store": out.cached ? "stale-hit" : "miss" }));
 }
 __name(cbEventRoute, "cbEventRoute");
