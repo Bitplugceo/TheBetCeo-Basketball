@@ -110418,6 +110418,47 @@ error: String(e && e.message || e)
 };
 }
 };
+window.__bbOverhaulDownloadManifest = async function() {
+try {
+var stamp = new Date().toISOString().replace(/[:.]/g, "-");
+var files = [];
+for (var id in ARCHIVE_DB_SPECS) {
+var a = await window.__bbOverhaulCollectArchive(id);
+files.push({
+archiveId: id,
+ok: a.ok === true,
+status: a.status || null,
+recordCount: (a.objectStores || []).reduce(function(n, s) {
+return n + (s.exportedCount || 0);
+}, 0),
+checksum: a.checksum || null,
+checksumAlgo: a.checksumAlgo || null,
+error: a.ok ? null : (a.skippedOrFailed || []).join("; ") || a.error || null
+});
+}
+var manifest = {
+schemaVersion: ARCHIVE_SCHEMA,
+type: "archives-manifest",
+generatedAt: new Date().toISOString(),
+files: files,
+ok: files.every(function(f) {
+return f.ok;
+}),
+complete: false,
+note: "R2/Worker vault contents are NOT VERIFIED from the browser; a local vault count is not proof of server-side archive contents. Archive checksums are content-deterministic, so they match individually downloaded archive files even with different timestamps."
+};
+downloadJson(manifest, "basketball-pre-overhaul-archives-manifest-" + stamp + ".json");
+manifest.downloadTriggered = true;
+manifest.downloadVerified = false;
+manifest.ownerNote = "Manifest collected and download triggered; verify the file exists in Downloads and that each archive checksum matches.";
+return manifest;
+} catch (e) {
+return {
+ok: false,
+error: String(e && e.message || e)
+};
+}
+};
 window.__bbOverhaulStatus = function() {
 var _g = window.BB_ENGINE_OVERHAUL_FREEZE;
 var al = window.__bbALState || window.g_bbAL;
@@ -110606,7 +110647,19 @@ var st = window.__bbOverhaulStatus ? window.__bbOverhaulStatus() : null;
 var d = document.createElement("div");
 d.id = "bbOverhaulFreezePanel";
 d.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:2147483000;background:#0d1520;border:1px solid #2b3b50;border-top:3px solid #ffd28b;border-radius:8px;padding:8px 10px;font:11px/1.4 system-ui;color:#cdd8e6;max-width:270px;box-shadow:0 4px 14px rgba(0,0,0,.4)";
-d.innerHTML = '<div style="font-weight:800;color:#ffd28b;font-size:11px;letter-spacing:.4px">OVERHAUL FREEZE ' + (st && st.enabled ? "ACTIVE" : "STATE UNKNOWN") + '</div>' + '<div style="margin:3px 0 6px;color:#9cacc0">v' + (st && st.freezeVersion || "?") + " \u00b7 since " + (st && st.initAt ? String(st.initAt).slice(0, 16).replace("T", " ") : "?") + " \u00b7 blocked: " + (st && st.blockedAttemptsCount != null ? st.blockedAttemptsCount : "?") + '</div>' + '<button id="bbOhExportBtn" style="margin-right:6px;padding:4px 8px;font-size:11px;background:#142131;color:#e9eef6;border:1px solid #34465d;border-radius:5px;cursor:pointer">Export state</button>' + '<button id="bbOhArchivesBtn" style="margin-right:6px;padding:4px 8px;font-size:11px;background:#142131;color:#e9eef6;border:1px solid #34465d;border-radius:5px;cursor:pointer">Download archives</button>' + '<button id="bbOhBundleBtn" style="margin-right:6px;padding:4px 8px;font-size:11px;background:#142131;color:#e9eef6;border:1px solid #34465d;border-radius:5px;cursor:pointer">Download all (1 file)</button>' + '<button id="bbOhSelfTestBtn" style="padding:4px 8px;font-size:11px;background:#142131;color:#e9eef6;border:1px solid #34465d;border-radius:5px;cursor:pointer">Run freeze self-test</button>' + '<div id="bbOhPanelMsg" style="margin-top:6px;color:#8fd4ab;white-space:pre-wrap;max-height:150px;overflow:auto;display:none"></div>';
+var bStyle = "padding:4px 7px;font-size:11px;background:#142131;color:#e9eef6;border:1px solid #34465d;border-radius:5px;cursor:pointer";
+var ARC_LABELS = {
+"bb-durable-ls": "1 \u00b7 Durable LS",
+"bb-durable-ledger": "2 \u00b7 Ledger",
+"bbal-batches": "3 \u00b7 BBAL batches",
+"omega-kv": "4 \u00b7 OMEGA",
+"autoparlay-kv": "5 \u00b7 Autoparlay",
+"bbengine-trackerstore": "6 \u00b7 Tracker"
+};
+var arcBtns = Object.keys(ARCHIVE_DB_SPECS).map(function(id) {
+return '<button id="bbOhArc_' + id + '" style="' + bStyle + '">' + (ARC_LABELS[id] || id) + '</button>';
+}).join("");
+d.innerHTML = '<div style="font-weight:800;color:#ffd28b;font-size:11px;letter-spacing:.4px">OVERHAUL FREEZE ' + (st && st.enabled ? "ACTIVE" : "STATE UNKNOWN") + '</div>' + '<div style="margin:3px 0 6px;color:#9cacc0">v' + (st && st.freezeVersion || "?") + " \u00b7 since " + (st && st.initAt ? String(st.initAt).slice(0, 16).replace("T", " ") : "?") + " \u00b7 blocked: " + (st && st.blockedAttemptsCount != null ? st.blockedAttemptsCount : "?") + '</div>' + '<div style="display:flex;flex-wrap:wrap;gap:4px"><button id="bbOhExportBtn" style="' + bStyle + '">Export state</button>' + '<button id="bbOhSelfTestBtn" style="' + bStyle + '">Run freeze self-test</button></div>' + '<div style="margin-top:5px;color:#9cacc0;font-size:10px">Durable archives \u2014 tap one at a time:</div>' + '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px">' + arcBtns + '<button id="bbOhManifestBtn" style="' + bStyle + '">Manifest</button></div>' + '<div style="margin-top:5px;color:#9cacc0;font-size:10px">Or everything in one file:</div>' + '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px"><button id="bbOhBundleBtn" style="' + bStyle + '">Download all (1 file)</button>' + '<button id="bbOhArchivesBtn" style="' + bStyle + '">Download archives (7 files)</button></div>' + '<div id="bbOhPanelMsg" style="margin-top:6px;color:#8fd4ab;white-space:pre-wrap;max-height:150px;overflow:auto;display:none"></div>';
 document.body.appendChild(d);
 document.getElementById("bbOhExportBtn").onclick = async function() {
 var msg = document.getElementById("bbOhPanelMsg");
@@ -110636,6 +110689,29 @@ var fails = (r && r.manifest && r.manifest.files || []).filter(function(f) {
 return !f.ok;
 });
 msg.textContent = r && r.ok ? "Bundle collected (state export + " + Object.keys(r.archives).length + " archives + manifest); download triggered as ONE file. VERIFY it exists in Downloads." + (r.complete ? "" : " complete:" + r.complete + " (" + (r.completeReason || "vault not verified") + ")") : (r && r.error ? "Bundle failed: " + r.error : "Bundle FAILED for " + fails.length + " archive(s): " + fails.map(function(f) {
+return f.archiveId;
+}).join(", "));
+};
+Object.keys(ARCHIVE_DB_SPECS).forEach(function(id) {
+var btn = document.getElementById("bbOhArc_" + id);
+if (!btn) return;
+btn.onclick = async function() {
+var msg = document.getElementById("bbOhPanelMsg");
+msg.style.display = "block";
+msg.textContent = "Collecting " + id + "\u2026";
+var r = await window.__bbOverhaulDownloadArchive(id);
+msg.textContent = r && r.ok ? id + " collected; download triggered as ONE file. VERIFY it exists in Downloads." + (r.archive && r.archive.status ? " status: " + r.archive.status + ", " + r.archive.count + " records." : "") : (id + " FAILED: " + (r && r.error || "unknown"));
+};
+});
+document.getElementById("bbOhManifestBtn").onclick = async function() {
+var msg = document.getElementById("bbOhPanelMsg");
+msg.style.display = "block";
+msg.textContent = "Building manifest\u2026";
+var r = await window.__bbOverhaulDownloadManifest();
+var fails = (r && r.files || []).filter(function(f) {
+return !f.ok;
+});
+msg.textContent = r && r.ok ? "Manifest collected (" + r.files.length + " archives); download triggered as ONE file. VERIFY it exists in Downloads \u2014 checksums are content-deterministic and match individually downloaded archives." : (r && r.error ? "Manifest failed: " + r.error : "Manifest FAILED for " + fails.length + " archive(s): " + fails.map(function(f) {
 return f.archiveId;
 }).join(", "));
 };

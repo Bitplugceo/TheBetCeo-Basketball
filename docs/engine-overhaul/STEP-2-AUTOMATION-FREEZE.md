@@ -272,3 +272,15 @@ Owner-side testing found that iOS Safari silently drops most of the 7 programmat
 New regression harness `harness_bundle.js`: 16/16 \u2014 schema, all 6 archive IDs present and `COMPLETE` with checksums matching the embedded manifest, state export embedded, bundle checksum present and deterministic across two collects, `complete:false` with the vault reason, download flagged `downloadVerified:false`, no source-store mutation, JSON round-trip valid, and `ok:false` when an archive collection throws. Full suite after this addition: **208 checks, 0 failures** (GATE 32, HELPER 61, BUNDLE 16, OTHERS 19, BBAL 5, OMEGA 6, SNIPPETS 14, INTEGRATION 14, CORRECTION 41). Diff audit: 3 hunks, all within the final export/panel script block; zero calculation-code changes.
 
 Owner instruction: after refreshing the app, tap **"Download all (1 file)"** once \u2014 that single file contains everything the director needs (state export + 6 archives + manifest), and its embedded manifest checksums can be verified independently if the separate files are ever re-exported.
+
+### 16.5 One-button-per-archive download (owner request)
+
+The freeze panel was reorganised so every artifact downloads with a single tap (one programmatic download per tap, which Safari reliably saves):
+
+- Row 1: **Export state**, **Run freeze self-test** (unchanged behaviour).
+- Row 2 (new): six per-archive buttons \u2014 `1 \u00b7 Durable LS`, `2 \u00b7 Ledger`, `3 \u00b7 BBAL batches`, `4 \u00b7 OMEGA`, `5 \u00b7 Autoparlay`, `6 \u00b7 Tracker` \u2014 each calling the existing `__bbOverhaulDownloadArchive(id)` (collect + one download), plus a **Manifest** button backed by the new `__bbOverhaulDownloadManifest()` (collects all six archives, builds the manifest with content-deterministic per-archive checksums, downloads only the manifest).
+- Row 3: **Download all (1 file)** (bundle, \u00a716.4) and **Download archives (7 files)** (original batch path) remain available.
+
+Archive checksums are content-deterministic, so the manifest's checksums match individually downloaded archive files even though each download carries its own timestamp. Panel wiring, download semantics (`downloadTriggered` vs `downloadVerified:false` until the owner confirms the file exists) and the vault NOT-VERIFIED note are unchanged.
+
+Regression coverage extended in `harness_bundle.js` (+15 checks): the manifest function returns `ok:true` with 6 files whose checksums match the bundle's embedded archive checksums, is flagged `downloadTriggered/downloadVerified:false`; each of the six per-archive downloads returns `ok/collectionOk/downloadTriggered/downloadVerified:false` with the correct `bb-pre-overhaul-archive-<id>-` filename. Full suite: **223 checks, 0 failures**. Diff audit: all hunks within the final export/panel script block; zero calculation-code changes.
