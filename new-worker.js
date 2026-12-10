@@ -2554,7 +2554,12 @@ function cbMapMarkets(ev) {
     Object.keys(submarkets).forEach(function (sub) {
       const subParams = cbParseKv(sub);
       const period = subParams.period || "ft";
-      if (cfg.group === "team_total" && /^q\d$/i.test(String(subParams.period || ""))) return;
+      if (cfg.group === "team_total") {
+        const periods = String(sub || "").split("&").filter(function (x) { return x.indexOf("period=") === 0; }).map(function (x) { return x.slice(7); });
+        const hasQtr = periods.some(function (p) { return /^q\d$/i.test(p); });
+        const hasMain = periods.some(function (p) { return p === "1h" || p === "2h" || p === "ft"; });
+        if (hasQtr && !hasMain) return;
+      }
       let quarterNr = null;
       if (cfg.group === "quarter_total") {
         const qm = /^q(\d)$/.exec(period);
