@@ -36,11 +36,11 @@ One source-controlled gate, defined in `<head>` at `index.html:1450–1495` (scr
 - API: `isActive()`, `blocked(system, action)` (200-entry ring buffer + `console.warn("[OVERHAUL FREEZE] blocked ...")`), `recentBlocked()`, `version`, `initAt`.
 - Not overridable by LocalStorage, query string, stale browser config, boot sequences, or any UI control. There is no unfreeze button. Release requires a reviewed source change flipping `ENABLED` in `index.html:1453`.
 
-Enforcement pattern (fail-closed) used at every guarded site (final correction round):
+Enforcement pattern (fail-closed) used at every guarded site (final correction round, rev. 2):
 
 ```js
 var _frzGn = window.BB_ENGINE_OVERHAUL_FREEZE;
-if (!(typeof window.__bbOverhaulFreezeAllowsMutation === "function" && window.__bbOverhaulFreezeAllowsMutation())) {
+if (!((function(){try{var _fg=window.BB_ENGINE_OVERHAUL_FREEZE;if(!_fg||_fg.__brand!=="OVERHAUL-FREEZE-GATE"||typeof _fg.allowsMutation!=="function")return false;if(window.__BB_OVERHAUL_FREEZE_INSTALL_ERROR)return false;var _fd=Object.getOwnPropertyDescriptor(window,"BB_ENGINE_OVERHAUL_FREEZE");if(!_fd||_fd.value!==_fg||_fd.writable!==false||_fd.configurable!==false)return false;return _fg.allowsMutation()===true;}catch(_fe){return false;}})())) {
   if (_frzGn && _frzGn.blocked) _frzGn.blocked("SYS", "action");
   /* blocked behaviour: no serving write; research retention where applicable */
 } else {
@@ -48,7 +48,7 @@ if (!(typeof window.__bbOverhaulFreezeAllowsMutation === "function" && window.__
 }
 ```
 
-`window.__bbOverhaulFreezeAllowsMutation` is published (via a verified non-writable/non-configurable descriptor) ONLY when the legitimate gate installed successfully; at every call it re-validates that the global gate is still the verified immutable OF-1 object (descriptor value/writable/configurable re-checked) and returns `isActive() === false`. A missing helper, a malformed gate, a pre-existing permissive fake (`isActive: () => false`) that defeated installation, or any uncertainty therefore BLOCKS. The same single rule is applied at all 25 guard sites (`_frzG` … `_frzG25`) plus the GOD ledger promotion-truth fix.
+The trust anchor is the gate object itself, not any free-standing global helper. `allowsMutation` is a method OF the frozen OF-1 gate object (installed together with the gate under one verified non-writable/non-configurable descriptor). A guard authorises a write only when ALL of the following hold: the gate is present with the OF-1 brand and an `allowsMutation` function; `window.__BB_OVERHAUL_FREEZE_INSTALL_ERROR` is absent; the gate's own property descriptor is still `value === gate, writable:false, configurable:false`; and `gate.allowsMutation() === true`. The gate method itself re-checks its closure `installOk` flag and the descriptor, and returns `isActive() === false`. The standalone global `window.__bbOverhaulFreezeAllowsMutation` (=== the gate's own `allowsMutation` function) is still published for diagnostics, but it is NOT the authorisation path: a pre-existing non-configurable helper — permissive, malformed or otherwise — fails helper publication, which sets `installOk = false`, records the installation error and blocks every mutation. A pre-existing configurable helper is simply replaced by the legitimate publication. A missing, malformed, replaced, mismatched or unverifiable helper state therefore BLOCKS. The same single rule is applied at all 25 guard sites (`_frzG` … `_frzG25`) plus the GOD ledger promotion-truth fix, and `__bbOverhaulStatus().installVerified` uses the same validation (gate + descriptor + sentinel + helper identity), so it can no longer report success after helper-publication failure (§16).
 
 Inference vs learning: only state-writing points are gated. Every read path (`getLockedParam`, `getTunableParam`, BBAL serving wrappers, OMEGA `S` reads, calibration reads) is untouched.
 
@@ -181,10 +181,11 @@ Harnesses live in `/tmp/bbstep2/` (Node `vm` sandbox with stubbed `window`/`docu
 | `node harness_others.js` | 19/19 (all config/tuner/calibration blockers; read paths work; blocked systems logged: CONFIG-LOCK, TUNER, CALIBRATION) |
 | `node harness_bbal.js` | PASS (train/canary/schedule/margin-lab triggers leave BBAL serving JSON identical; setMode→OFF blocked; research/notice recorded) |
 | `node harness_omega.js` | PASS (setLevel(3) idempotent passes, setLevel(1) blocked; tick/run/calibrate/refit/recoverHistory leave OMEGA serving identical; GOD cannot re-assert BBAL mode; GOD scoped thresholds unchanged) |
-| `node harness_snippets.js` | 14/14 — each of 7 extracted guard regions proven load-bearing twice: frozen → no serving write + research retained; simulated unfreeze (`{isActive:()=>false}`) → original write happens |
+| `node harness_snippets.js` | 14/14 — each of 7 freshly re-extracted guard regions proven load-bearing twice: frozen → no serving write + research retained; simulated unfreeze (a legitimate-shape verified immutable gate with `isActive:()=>false` and `allowsMutation:()=>true`) → original write happens |
 | `node harness_integration.js` | 14 ok incl. in-app `__bbRunOverhaulFreezeSelfTest` (now 18 checks) passing, `servingSnapshotEqual === true`, export schema/checksums/redaction/round-trip/no-mutation, `__bbOverhaulStatus` correct |
 | `node harness_correction.js` | 41/41 — `complete === false` with reason; vault phase `NOT_VERIFIED`; archives phase `NOT_RUN_IN_THIS_EXPORT`; storeInventory populated with vault `NOT_VERIFIED`; `ok:false` + `runtimeStateIssues` when runtime capture throws; fake-IndexedDB inventory reports `PRESENT_INDEXEDDB` counts; IndexedDB-only stores now correctly report `PRESENT_INDEXEDDB` (not `PRESENT_LOCALSTORAGE`) and LocalStorage presence takes precedence only when the key exists; `BB_OMEGA_STATE_V1` and `BB_OMEGA_DB_V1.kv` reported as independent entries; download results carry `downloadTriggered:true, downloadVerified:false` with a verify note; archive collect returns records/keys/counts, content-deterministic checksum (two collects identical), `COMPLETE` status, source stores byte-unchanged; absent store → `ABSENT_FROM_INDEXEDDB`, archive `ok:false`/`FAILED`, never silent; `databases()` unavailable → `NOT_VERIFIED`; manifest lists 6 files, checksums for complete archives, `complete:false`; self-test report attached to export; counter notes present; BBAL/OMEGA serving state byte-identical; LocalStorage unchanged |
-| `git diff -U0 index.html` hunk audit | final correction round: 40 hunks, all within the gate block (~1450–1530), the 25 guard-site condition lines, the storage-inventory block, the download functions and the panel/status code in the final export block; zero calculation-code hunks |
+| `node harness_helper.js` | 61/61 — helper-collision and trust-validation regression (§16): normal legit install (helper === gate method, installVerified true, frozen blocks); pre-existing NON-CONFIGURABLE helper returning true (fake kept but not trusted, sentinel set, installVerified false, blocked, research kept, serving/other-state equal); pre-existing CONFIGURABLE helper returning true (legitimately replaced, installVerified true, frozen still blocks); malformed helper (42); helper publication failure via throwing defineProperty; helper silently missing (skipped defineProperty); gate installation failure; **pre-existing permissive fake gate + fake helper, both non-configurable (mandatory case — neither trusted, sentinel, blocked)**; cross-system sweep (BBAL threshold + projection blocked, research retained, no ledger writes, OMEGA/config/calibration fingerprint equal, installVerified true) |
+| `git diff -U0 index.html` hunk audit | final correction round: 40 hunks, all within the gate block (~1450–1530), the 25 guard-site condition lines, the storage-inventory block, the download functions and the panel/status code in the final export block; zero calculation-code hunks. Helper-collision round (§16): 30 hunks — gate object (1), the 25 guard condition lines, 2 storage-inventory note lines, `installVerified` (1) — zero calculation-code hunks |
 
 Not run: live-browser prediction run (no browser in sandbox); `cloudbet-test.yml` cannot be triggered from the sandbox. All export/archive/inventory tests are Node vm simulations with a fake IndexedDB — real-browser behaviour must be confirmed by the owner-side run.
 
@@ -225,3 +226,36 @@ Do not report the owner-side durable archive backup as complete until the actual
 - Director approval of Step 2, plus the completed owner-side export artifact (§13) as the reference snapshot of the learned state.
 - The freeze must remain `ENABLED = true` through subsequent steps unless the director explicitly approves a release change.
 - No Step 3 work (last-20 backfill, prediction redesign, league/venue changes) has been started; all remain out of scope.
+
+## 16. Final director correction — helper collision and trust validation
+
+Base commit `10814ed2cdf67a37bca9a2f9cdcb743c04808c5b`. The previous correction protected against a pre-existing fake `BB_ENGINE_OVERHAUL_FREEZE` gate but not against a pre-existing non-configurable `__bbOverhaulFreezeAllowsMutation` helper: the legitimate installer detected the collision (`installOk = false`, error recorded), yet every guard still trusted "any function at the helper name", so a stale permissive helper returning `true` could authorise writes, and `installVerified` could report `true` because it only checked the helper's type and the gate's brand.
+
+### 16.1 Correction
+
+1. `allowsMutation` is now a method OF the frozen OF-1 gate object itself (added to the frozen literal at `index.html:1483`). The gate object is installed under one verified non-writable/non-configurable descriptor, so the helper identity can no longer be separated from the gate identity.
+2. All 25 guard sites were rewritten to one identical trusted rule (§1): gate present with OF-1 brand AND `allowsMutation` function AND no installation-error sentinel AND descriptor re-verified (`value === gate`, `writable:false`, `configurable:false`) AND `gate.allowsMutation() === true`. Anything else BLOCKS.
+3. Helper publication semantics are unchanged and still fail-closed: the standalone global is published (as the gate's own function object) only after successful gate installation and only through a verified immutable descriptor; a publication failure flips `installOk = false`, records `window.__BB_OVERHAUL_FREEZE_INSTALL_ERROR = "freeze helper publication failed"` and blocks every mutation. A pre-existing configurable helper is replaced; a pre-existing non-configurable helper cannot be trusted and cannot authorise.
+4. `__bbOverhaulStatus().installVerified` now validates the full installation state (gate brand + `allowsMutation` + sentinel absent + descriptor + helper identity `window.__bbOverhaulFreezeAllowsMutation === gate.allowsMutation`). It reports `false` whenever the legitimate installation is not fully verified and `true` only after successful installation.
+5. Storage-inventory note fix: `BB_OMEGA_STATE_V1` with status `NOT_VERIFIED` now reports "value presence could not be verified in this browser" instead of "no value stored in this browser" (`index.html:110058`). The same false-absence wording was corrected for the enumerated configuration/calibration LocalStorage keys (`index.html:110088`), which share the identical `NOT_VERIFIED` path. No inventory status values, data or store contents were changed.
+
+### 16.2 Regression results (helper collision)
+
+`node harness_helper.js` — 61/61 (listed in §11). Highlights:
+
+- Normal legit install: helper === gate method, `installVerified === true`, frozen mutations blocked, research retained.
+- Pre-existing non-configurable permissive helper: fake still present and returns `true`, but is NOT trusted; sentinel `freeze helper publication failed`; `installVerified === false`; `gate.allowsMutation() === false`; BBAL threshold mutation blocked; research override retained; serving snapshot identical; OMEGA/config/calibration fingerprint identical.
+- Pre-existing configurable permissive helper: legitimately replaced by the gate's own function; `installVerified === true`; frozen mutation still blocked.
+- Malformed helper (non-function, non-configurable): sentinel; `installVerified === false`; blocked.
+- Helper publication failure via throwing `defineProperty`, and helper silently missing via a skipped `defineProperty`: gate installed, sentinel, `installVerified === false`, blocked.
+- Gate installation failure: no gate, no helper, sentinel, blocked.
+- Pre-existing permissive fake gate + fake helper (both non-configurable, mandatory case): neither trusted, sentinel set, mutation blocked, research retained, serving state identical.
+- Cross-system sweep: BBAL threshold promotion and BBAL projection-correction apply both blocked with research retention and empty change ledgers; OMEGA/configuration/calibration fingerprint byte-identical before/after; `installVerified === true` only in the normal case.
+
+Full suite after the correction (fresh re-extraction of all blocks and all 7 guard snippets from the current `index.html` — the stale-snippet problem the director identified is fixed; `snip_*.js` regions were re-cut by anchor from the current source): 192 checks, 0 failures (GATE-VM 32, HELPER-COLLISION-VM 61, OTHERS-VM 19, BBAL-VM 5, OMEGA-VM 6, SNIPPET-VM 14, INTEGRATION-VM 14, CORRECTION-VM 41). 41/41 script blocks parse clean. `git diff --check` clean.
+
+### 16.3 Scope audit and limitations
+
+- The diff touches only the gate object (1 line), the 25 guard condition lines, the 2 inventory note lines and `installVerified` (1 line). Zero prediction-calculation, model-value, market, settlement, venue or historical-record changes.
+- The SNIPPET-VM unfreeze simulation was updated to install a legitimate-shape unfrozen gate (verified immutable descriptor + brand + `allowsMutation`), because the new trusted rule correctly refuses the old simulation's freely-spoofable fake gate. This proves guards are still conditional and no write behaviour was silently removed.
+- Unchanged limitations: old open tabs run pre-freeze code until refreshed; R2/Worker vault contents remain NOT VERIFIED; owner-side fresh exports and archive downloads from this corrected build are still required before Step 2 final approval.
