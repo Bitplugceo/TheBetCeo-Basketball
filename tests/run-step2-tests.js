@@ -1,0 +1,321 @@
+#!/usr/bin/env node
+/* STEP 2 automated test harness.
+   Re-extracts every league identity / format / provider / market source from the shipped
+   index.html and verifies the committed Step 2 master registry against that exact code.
+   Exits non-zero on any failure. No historical or prediction code is modified or executed. */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+
+const ROOT = path.resolve(__dirname, "..");
+const INDEX = path.join(ROOT, "index.html");
+const REG = path.join(ROOT, "docs/engine-overhaul/STEP-2-MASTER-REGISTRY.json");
+const MATRIX = path.join(ROOT, "docs/engine-overhaul/STEP-2-LEAGUE-COVERAGE-MATRIX.md");
+const CHECKLIST = path.join(ROOT, "docs/engine-overhaul/MASTER-CHECKLIST.md");
+const html = fs.readFileSync(INDEX, "utf8");
+const registry = JSON.parse(fs.readFileSync(REG, "utf8"));
+
+/* ---------------------------------------------------- extraction from shipped code */
+function blockAfter(marker) {
+  const i = html.indexOf(marker);
+  if (i < 0) throw new Error("marker not found: " + marker);
+  const j = html.indexOf("{", i);
+  let depth = 0, k = j;
+  while (true) {
+    if (html[k] === "{") depth++;
+    else if (html[k] === "}") { depth--; if (depth === 0) break; }
+    k++;
+  }
+  return html.slice(j, k + 1);
+}
+function setOf(marker) {
+  const m = html.match(new RegExp(marker + " = new Set\\(\\[([^\\]]*)\\]\\)"));
+  if (!m) throw new Error("set not found: " + marker);
+  return new Set((m[1].match(/"([^"]+)"/g) || []).map(s => s.slice(1, -1)));
+}
+
+const selStart = html.indexOf('id="leagueSelect"');
+const selEnd = html.indexOf("</select>", selStart);
+const selHtml = html.slice(selStart, selEnd);
+const options = [];
+const optRe = /<option([^>]*)>([^<]*)<\/option>/g;
+let om;
+while ((om = optRe.exec(selHtml)) !== null) {
+  const attrs = om[1], label = om[2].trim();
+  const vm = attrs.match(/value="([^"]*)"/);
+  const value = vm ? vm[1] : "";
+  options.push({ value, label, placeholder: attrs.includes("disabled") || value === "" });
+}
+const optgroups = (selHtml.match(/<optgroup/g) || []).length;
+const realOptions = options.filter(o => !o.placeholder);
+const selectableIds = realOptions.map(o => o.value);
+const CATCHALL = "unknown";
+
+const frEntries = blockAfter("const BB_LEAGUE_FORMAT_REGISTRY = ").match(/([a-z0-9_]+):\s*\{\s*periods:\s*(\d+),\s*basis:\s*"([^"]+)",\s*source:\s*"([^"]+)"\s*\}/g) || [];
+const fmt = {};
+frEntries.forEach(e => {
+  const m = e.match(/([a-z0-9_]+):\s*\{\s*periods:\s*(\d+),\s*basis:\s*"([^"]+)",\s*source:\s*"([^"]+)"\s*\}/);
+  fmt[m[1]] = { periods: Number(m[2]), basis: m[3], source: m[4] };
+});
+
+const sofa = {};
+const sofaBlock = blockAfter("const SOFA_LEAGUE_MATCH = ");
+const sofaRe = /([a-z0-9_]+):\s*\{\s*ids:\s*\[([^\]]*)\],\s*tokens:\s*\[([^\]]*)\],\s*country:\s*\[([^\]]*)\],\s*reject:\s*\[([^\]]*)\]\s*\}/g;
+let sm;
+while ((sm = sofaRe.exec(sofaBlock)) !== null) {
+  sofa[sm[1]] = {
+    ids: (sm[2].match(/\d+/g) || []).map(Number),
+    tokens: (sm[3].match(/"([^"]+)"/g) || []).map(s => s.slice(1, -1)),
+    country: (sm[4].match(/"([^"]+)"/g) || []).map(s => s.slice(1, -1)),
+    reject: (sm[5].match(/"([^"]+)"/g) || []).map(s => s.slice(1, -1)),
+  };
+}
+
+const srMap = {};
+const srBlock = blockAfter("const SR_LEAGUES = ");
+const srRe = /([a-z0-9_]+):\s*\{\s*ut:\s*\[([^\]]*)\],\s*sids:\s*\[([^\]]*)\]\s*\}/g;
+let rm;
+while ((rm = srRe.exec(srBlock)) !== null) {
+  srMap[rm[1]] = {
+    ut: (rm[2].match(/\d+/g) || []).map(Number),
+    sids: (rm[3].match(/\d+/g) || []).map(Number),
+  };
+}
+
+const espnBlock = blockAfter("const ESPN_LEAGUE_SLUGS = ");
+const espnSlugs = {};
+espnBlock.replace(/([a-z0-9_]+):\s*"([^"]+)"/g, (m, k, v) => { espnSlugs[k] = v; return m; });
+const usEspnIdx = html.indexOf("const US_ESPN_LEAGUES");
+const usEspnEnd = html.indexOf("];", usEspnIdx);
+const usEspn = (html.slice(usEspnIdx, usEspnEnd).match(/"([^"]+)"/g) || []).map(s => s.slice(1, -1));
+const deadMatch = html.match(/ESPN_SITE_API_DEAD_KEYS = new Set\(\[([^\]]*)\]\)/);
+const espnDead = new Set((deadMatch[1].match(/"([^"]+)"/g) || []).map(s => s.slice(1, -1)));
+const aliasesIdx = html.indexOf("const ESPN_LEAGUE_ALIASES");
+const aliasesEnd = html.indexOf("};", aliasesIdx);
+const espnAliases = {};
+const aliasRe = /"?([a-z0-9-]+)"?:\s*\[([^\]]*)\]/g;
+let am;
+while ((am = aliasRe.exec(html.slice(aliasesIdx, aliasesEnd))) !== null) {
+  espnAliases[am[1]] = (am[2].match(/"([^"]+)"/g) || []).map(s => s.slice(1, -1));
+}
+
+const fetchRules = {};
+const lfrIdx = html.indexOf("const LEAGUE_FETCH_RULES");
+const lfrEnd = html.indexOf("\n};", lfrIdx);
+const lfrBlock = html.slice(lfrIdx, lfrEnd);
+const lfrRe = /([a-z0-9_]+):\s*\{([^{}]*)\}/g;
+let lm;
+while ((lm = lfrRe.exec(lfrBlock)) !== null) {
+  const b = lm[2];
+  fetchRules[lm[1]] = {
+    recentSeasons: b.match(/recentSeasons:\s*(\d+)/) ? Number(b.match(/recentSeasons:\s*(\d+)/)[1]) : null,
+    scheduleTypes: b.match(/scheduleTypes:\s*\[([^\]]*)\]/) ? (b.match(/scheduleTypes:\s*\[([^\]]*)\]/)[1].match(/"([^"]+)"/g) || []).map(s => s.slice(1, -1)) : [],
+    h2hScheduleTypes: b.match(/h2hScheduleTypes:\s*\[([^\]]*)\]/) ? (b.match(/h2hScheduleTypes:\s*\[([^\]]*)\]/)[1].match(/"([^"]+)"/g) || []).map(s => s.slice(1, -1)) : [],
+    regulationPeriods: b.match(/regulationPeriods:\s*(\d+)/) ? Number(b.match(/regulationPeriods:\s*(\d+)/)[1]) : null,
+  };
+}
+
+const womenKeep = setOf("const BB_WOMEN_KEEP_LEAGUES");
+const womenIrregular = setOf("WOMEN_LEAGUE_IRREGULAR_KEYS");
+const wnbaFamily = setOf("const BB_WNBA_FAMILY");
+const WTEX = /\b(women|womens|woman|ladies|femenina|feminina|femenino|feminine|femminile|damen|damligan|tauihi|wnbl|wcba|wkbl|kbsl|aswbl|bsnf|lnbf|dbbl|zckl|moteru|lsbl|wjbl|wsbl)\b/i;
+function isExcludedWomen(k, label) {
+  if (!k || womenKeep.has(k)) return false;
+  if (k.endsWith("_w") || womenIrregular.has(k)) return true;
+  if (/(^|_)(women|womens|woman)(_|$)/.test(k)) return true;
+  return WTEX.test(String(label || "") + " " + k.replace(/_/g, " "));
+}
+
+function resolvedPeriods(key) {
+  const e = fmt[key];
+  if (!e || (e.basis !== "STANDARD_FIBA" && e.basis !== "VERIFIED")) return null;
+  if (e.periods !== 2 && e.periods !== 4) return null;
+  const ruleP = fetchRules[key] ? Number(fetchRules[key].regulationPeriods) : NaN;
+  if ((ruleP === 2 || ruleP === 4) && ruleP !== e.periods) return null;
+  return e.periods;
+}
+function marketsFor(key) {
+  if (key === "ncaa") return ["ft", "h1", "h2", "team_a", "team_b", "handicap", "w_ou"];
+  const periods = resolvedPeriods(key);
+  const isWnba = wnbaFamily.has(key);
+  const mk = ["ft", "team_a", "team_b", "handicap", "w_ou"];
+  if (periods === 2 || periods === 4) {
+    mk.push("h1", "h2");
+    if (!isWnba) mk.push("h1_team_a", "h1_team_b");
+  }
+  if (periods === 4) mk.push("hq", "lq", "q1", "q2", "q3", "q4", "q1_team_a", "q1_team_b");
+  return mk;
+}
+function historyProvider(key) {
+  if (usEspn.indexOf(key) >= 0 || key === "ausnbl") {
+    const slug = espnDead.has(key) ? null : espnSlugs[key];
+    if (slug) return { provider: "espn", strict: true, slug, reason: null };
+    return { provider: "none", strict: false, slug: null, reason: "espn_slug_unavailable" };
+  }
+  if (key === "euroleague" || key === "eurocup") return { provider: "incrowd", strict: true, slug: null, reason: null };
+  if (key === "korea_kbl") return { provider: "kbl", strict: true, slug: null, reason: null };
+  if (Object.prototype.hasOwnProperty.call(srMap, key)) return { provider: "sportradar", strict: true, slug: null, reason: null };
+  return { provider: "none", strict: false, slug: null, reason: "no_authorized_history_provider" };
+}
+
+/* ------------------------------------------------------------------------- helpers */
+let passed = 0, failed = 0;
+const failures = [];
+function t(name, cond, detail) {
+  if (cond) passed++;
+  else { failed++; failures.push({ name, detail: detail === undefined ? null : detail }); }
+}
+function eq(x, y) { return JSON.stringify(x) === JSON.stringify(y); }
+const byId = {};
+registry.leagues.forEach(r => { byId[r.id] = r; });
+
+/* ============ S1 — shipped #leagueSelect shape ============ */
+t("s1-1: select carries exactly 306 option rows", options.length === 306, options.length);
+t("s1-2: exactly 1 placeholder option", options.filter(o => o.placeholder).length === 1, options.filter(o => o.placeholder).length);
+t("s1-3: exactly 305 selectable option entries", selectableIds.length === 305, selectableIds.length);
+t("s1-4: exactly 304 real (non-catch-all) selectable competitions", selectableIds.filter(v => v !== CATCHALL).length === 304, selectableIds.filter(v => v !== CATCHALL).length);
+t("s1-5: 22 A-Z optgroups", optgroups === 22, optgroups);
+t("s1-6: no duplicate option values", new Set(selectableIds).size === selectableIds.length);
+t("s1-7: no duplicate option labels", new Set(realOptions.map(o => o.label)).size === realOptions.map(o => o.label).length);
+const ca = realOptions.find(o => o.value === CATCHALL);
+t("s1-8: catch-all is 'unknown' / 'Other / Mixed League'", !!ca && ca.label === "Other / Mixed League", ca);
+
+/* ============ S2 — registry matches shipped extraction exactly ============ */
+const union = Array.from(new Set([].concat(Object.keys(sofa), Object.keys(fmt), selectableIds))).sort();
+t("s2-1: registry ids equal sofa ∪ format ∪ selectable exactly (306)", eq(Object.keys(byId).sort(), union) && union.length === 306, union.length);
+let labelMismatch = null, fmtMismatch = null, sofaMismatch = null, srMismatch = null, espnMismatch = null, frMismatch = null, mkMismatch = null, hpMismatch = null, exclMismatch = null;
+registry.leagues.forEach(r => {
+  const opt = realOptions.find(o => o.value === r.id);
+  if ((r.label || null) !== (opt ? opt.label : null) || r.selectable !== !!opt) labelMismatch = r.id;
+  const f = fmt[r.id];
+  const want = f ? { regulationPeriods: f.periods, basis: f.basis, source: f.source } : (r.isCatchAll ? { regulationPeriods: null, basis: null, source: null } : undefined);
+  if (r.isCatchAll) { if (r.format.basis !== null) fmtMismatch = r.id; }
+  else if (!f || !r.format || r.format.regulationPeriods !== f.periods || r.format.basis !== f.basis || r.format.source !== f.source) fmtMismatch = r.id;
+  const s = sofa[r.id];
+  if (!eq(r.providerCompetitions.sofaScore, s || null)) sofaMismatch = r.id;
+  const sr = srMap[r.id];
+  if (!eq(r.providerCompetitions.sportradar, sr || null)) srMismatch = r.id;
+  if (espnSlugs[r.id]) {
+    const e = r.providerCompetitions.espn;
+    if (!e || e.slug !== espnSlugs[r.id] || e.siteApiDead !== espnDead.has(r.id) || e.slugUsable !== !espnDead.has(r.id) || !eq(e.aliases, espnAliases[espnSlugs[r.id]] || [])) espnMismatch = r.id;
+  } else if (r.providerCompetitions.espn !== null) espnMismatch = r.id;
+  if (!eq(r.fetchRules, fetchRules[r.id] || null)) frMismatch = r.id;
+  if (!eq(r.supportedMarkets, marketsFor(r.id))) mkMismatch = r.id;
+  if (!eq(r.historyProvider, historyProvider(r.id))) hpMismatch = r.id;
+  if (r.autoFetchExcluded !== (r.selectable && isExcludedWomen(r.id, r.label))) exclMismatch = r.id;
+});
+t("s2-2: labels + selectable flags match #leagueSelect for all records", labelMismatch === null, labelMismatch);
+t("s2-3: format registry fields match for all records (catch-all has none)", fmtMismatch === null, fmtMismatch);
+t("s2-4: SOFA_LEAGUE_MATCH ids/tokens/country/reject match for all records", sofaMismatch === null, sofaMismatch);
+t("s2-5: SR_LEAGUES ut/sids match for all records", srMismatch === null, srMismatch);
+t("s2-6: ESPN slug/dead/aliases match for all records", espnMismatch === null, espnMismatch);
+t("s2-7: LEAGUE_FETCH_RULES match for all records", frMismatch === null, frMismatch);
+t("s2-8: supportedMarkets equal re-derived getAllowedMarketsForLeague for all records", mkMismatch === null, mkMismatch);
+t("s2-9: history-provider routing matches bbResolveHistoryProvider for all records", hpMismatch === null, hpMismatch);
+t("s2-10: autoFetchExcluded matches shipped women-exclusion filter", exclMismatch === null, exclMismatch);
+
+/* ============ S3 — count reconciliation ============ */
+const S = registry.summary;
+t("s3-1: summary counts match re-extraction", S.selectableOptionEntries === 305 && S.realSelectableCompetitions === 304 && S.registryEntries === 306, S);
+t("s3-2: el_salvador is the ONLY non-selectable registry entry and is flagged registry-only",
+  eq(S.nonSelectableRegistryEntries, ["el_salvador_liga_mayor_de_baloncesto_femenino"]) &&
+  byId.el_salvador_liga_mayor_de_baloncesto_femenino.selectable === false &&
+  /registry-only/.test(byId.el_salvador_liga_mayor_de_baloncesto_femenino.notes), S.nonSelectableRegistryEntries);
+t("s3-3: 270 STANDARD_FIBA (269 selectable + 1 registry-only) + 35 VERIFIED",
+  S.formatBasisCounts.STANDARD_FIBA === 270 && S.formatBasisCounts.VERIFIED === 35 &&
+  registry.leagues.filter(r => r.format && r.format.basis === "STANDARD_FIBA" && r.selectable).length === 269, S.formatBasisCounts);
+const evc = {};
+registry.leagues.forEach(r => { evc[r.evidenceStatus] = (evc[r.evidenceStatus] || 0) + 1; });
+t("s3-4: evidence taxonomy applied (VERIFIED 35 / CODE-OBSERVED 270 / UNKNOWN 1)",
+  evc.VERIFIED === 35 && evc["CODE-OBSERVED"] === 270 && evc.UNKNOWN === 1, evc);
+t("s3-5: countReconciliation documents 304+1+1 and the FIBA discrepancy",
+  registry.countReconciliation.shippedSelectableOptionsReal === 304 &&
+  registry.countReconciliation.shippedSelectableOptionsIncludingCatchAll === 305 &&
+  /269/.test(registry.countReconciliation.fibaDiscrepancy), registry.countReconciliation);
+
+/* ============ S4 — catch-all fails closed ============ */
+const U = byId[CATCHALL];
+t("s4-1: catch-all has no format basis, base markets only, no period markets, no history provider",
+  U.isCatchAll === true && U.format.basis === null && eq(U.supportedMarkets, ["ft", "team_a", "team_b", "handicap", "w_ou"]) &&
+  U.periodMarketsPlayable === false && U.historyProvider.provider === "none" &&
+  U.historyProvider.reason === "no_authorized_history_provider", U);
+t("s4-2: catch-all is not a real competition; every other record is",
+  U.isRealCompetition === false && registry.leagues.filter(r => !r.isRealCompetition).length === 1, null);
+t("s4-3: catch-all notes state it is not a real competition and fails closed",
+  /not a real competition/.test(U.notes) && /fails closed/.test(U.notes), U.notes);
+
+/* ============ S5 — women-exclusion filter ============ */
+t("s5-1: filter excludes 0 shipped selectable leagues and registry matches",
+  registry.leagues.filter(r => r.autoFetchExcluded).length === 0, null);
+const womenSelectable = selectableIds.filter(v => womenKeep.has(v)).sort();
+t("s5-2: the 5 women's competitions present are exactly the shipped keep-set",
+  eq(womenSelectable, ["ncaaw", "usa_ncaa_division_i_national_championship_women", "usa_wnba_commissioners_cup", "wnba", "wnba_pre"].sort()), womenSelectable);
+
+/* ============ S6 — format-class market boundaries ============ */
+t("s6-1: WNBA family (3) lack 1H team totals but keep Q1-Q4",
+  ["wnba", "wnba_pre", "usa_wnba_commissioners_cup"].every(k =>
+    !byId[k].supportedMarkets.includes("h1_team_a") && !byId[k].supportedMarkets.includes("h1_team_b") &&
+    ["q1", "q2", "q3", "q4"].every(q => byId[k].supportedMarkets.includes(q))), null);
+t("s6-2: exactly 8 two-period leagues, all VERIFIED, none with quarter markets",
+  eq(S.twoPeriodLeagues, ["ncaa", "usa_college_basketball_crown", "usa_college_basketball_invitational", "usa_college_insider_tournament", "usa_national_invitation_tournament", "usa_ncaa_division_i_national_championship", "usa_ncaa_division_iii_national_championship", "usa_the_basketball_classic"]) &&
+  S.twoPeriodLeagues.every(k => byId[k].evidenceStatus === "VERIFIED" && !byId[k].supportedMarkets.includes("q1")), S.twoPeriodLeagues);
+t("s6-3: ncaa carries its special market set exactly",
+  eq(byId.ncaa.supportedMarkets, ["ft", "h1", "h2", "team_a", "team_b", "handicap", "w_ou"]), byId.ncaa.supportedMarkets);
+t("s6-4: periodMarketsPlayable flag equals resolved-periods existence for every record",
+  registry.leagues.every(r => r.periodMarketsPlayable === (r.isCatchAll ? false : resolvedPeriods(r.id) !== null)), null);
+
+/* ============ S7 — history-provider coverage ============ */
+const hpc = {};
+registry.leagues.forEach(r => { hpc[r.historyProvider.provider] = (hpc[r.historyProvider.provider] || 0) + 1; });
+t("s7-1: provider routing counts (sportradar 244 / espn 9 / incrowd 2 / kbl 1 / none 50)",
+  hpc.sportradar === 244 && hpc.espn === 9 && hpc.incrowd === 2 && hpc.kbl === 1 && hpc.none === 50, hpc);
+t("s7-2: 11 ESPN league keys flagged site-API dead",
+  registry.leagues.filter(r => r.providerCompetitions.espn && r.providerCompetitions.espn.siteApiDead).length === 11, null);
+t("s7-3: every 'none' record carries no_authorized_history_provider (or espn_slug_unavailable)",
+  registry.leagues.filter(r => r.historyProvider.provider === "none").every(r =>
+    r.historyProvider.reason === "no_authorized_history_provider" || r.historyProvider.reason === "espn_slug_unavailable"), null);
+
+/* ============ S8 — Cloudbet line-feed coverage ============ */
+const cbIds = registry.leagues.filter(r => r.providerCompetitions.cloudbet).map(r => r.id);
+t("s8-1: 58 leagues carry a Cloudbet competition mapping", cbIds.length === S.cloudbetMappedLeagues && cbIds.length === 58, cbIds.length);
+t("s8-2: every Cloudbet-mapped league is a selectable real competition",
+  cbIds.every(id => byId[id].selectable && !byId[id].isCatchAll), null);
+
+/* ============ S9 — season identity ============ */
+t("s9-1: seasonIdentity present exactly where SR season ids exist",
+  registry.leagues.every(r => {
+    const sr = r.providerCompetitions.sportradar;
+    const want = sr && sr.sids.length > 0;
+    return want ? (r.seasonIdentity && r.seasonIdentity.provider === "sportradar" && eq(r.seasonIdentity.seasonIds, sr.sids)) : r.seasonIdentity === null;
+  }), null);
+t("s9-2: sportradar-routed leagues always have an SR entry with ut",
+  registry.leagues.filter(r => r.historyProvider.provider === "sportradar").every(r => r.providerCompetitions.sportradar && r.providerCompetitions.sportradar.ut.length > 0), null);
+
+/* ============ S10 — no invented data ============ */
+t("s10-1: every SofaScore id in the registry exists in shipped SOFA_LEAGUE_MATCH",
+  registry.leagues.every(r => !r.providerCompetitions.sofaScore || eq(r.providerCompetitions.sofaScore.ids, (sofa[r.id] || { ids: [] }).ids)), null);
+t("s10-2: every SR ut/sid exists in shipped SR_LEAGUES",
+  registry.leagues.every(r => !r.providerCompetitions.sportradar || eq(r.providerCompetitions.sportradar, srMap[r.id] || null)), null);
+t("s10-3: every Cloudbet key is a non-empty string (probe snapshot @521531a)",
+  cbIds.every(id => typeof byId[id].providerCompetitions.cloudbet === "string" && byId[id].providerCompetitions.cloudbet.length > 0), null);
+t("s10-4: verifiedAt is null everywhere (nothing claimed independently verified beyond format basis)",
+  registry.leagues.every(r => r.verifiedAt === null), null);
+
+/* ============ S11 — documentation state ============ */
+const cl = fs.readFileSync(CHECKLIST, "utf8");
+t("s11-1: MASTER-CHECKLIST marks Step 1 COMPLETE", /### Step 1[\s\S]{0,900}?\*\*Status:\*\* ✅ COMPLETE/.test(cl), null);
+t("s11-2: MASTER-CHECKLIST marks Step 2 IN PROGRESS", /### Step 2[\s\S]{0,900}?\*\*Status:\*\* 🔶 IN PROGRESS/.test(cl), null);
+t("s11-3: MASTER-CHECKLIST marks Step 3 paused/in-review, not advanced", /### Step 3[\s\S]{0,900}?\*\*Status:\*\* 🔶 IN REVIEW/.test(cl), null);
+t("s11-4: coverage matrix lists 306 rows", (fs.readFileSync(MATRIX, "utf8").match(/^\| `/gm) || []).length === 306, null);
+
+/* ---------------------------------------------------------------------- summary */
+console.log("==============================================================");
+console.log("STEP 2 MASTER REGISTRY TEST SUITE — shipped code extracted from index.html");
+console.log("==============================================================");
+console.log("PASSED: " + passed);
+console.log("FAILED: " + failed);
+if (failed > 0) {
+  failures.forEach(f => console.log("  FAIL: " + f.name + (f.detail !== null ? " :: " + JSON.stringify(f.detail) : "")));
+  process.exit(1);
+}
+console.log("ALL TESTS PASSED");
