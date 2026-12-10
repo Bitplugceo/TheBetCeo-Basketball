@@ -2759,7 +2759,7 @@ async function cbAggregate(env, comps) {
   }
   if (!all) {
     const now = Date.now();
-    const dates = [cbUtcDate(now - 864e5), cbUtcDate(now), cbUtcDate(now + 864e5)];
+    const dates = [cbUtcDate(now - 864e5), cbUtcDate(now), cbUtcDate(now + 864e5), cbUtcDate(now + 2 * 864e5)];
     const results = await Promise.all(dates.map(function (d) {
       return cbFetch(env, "/fixtures?sport=basketball&date=" + d, cbCacheKey("fx", d), CB_FX_FRESH_MS, CB_STALE_MS);
     }));

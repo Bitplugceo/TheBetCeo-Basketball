@@ -14022,7 +14022,7 @@ PREDICTIONS
 <h3>
 ⚡ Auto-Fetch
 <span style="font-size: 11px; color: #aaa"
->(NBA · WNBA · NCAA · G League · Summer · Aus NBL · EuroLeague · EuroCup · Korea KBL)</span
+>(Lines: Cloudbet feed · 50+ leagues — Stats: NBA · WNBA · NCAA · G League · Summer · Aus NBL · EuroLeague · EuroCup · Korea KBL)</span
 >
 </h3>
 <div id="fixtureToolbar" class="fixture-toolbar">
@@ -55400,7 +55400,7 @@ if (!validPrice) {
 p.priceIntegrityStatus = priceIntegrity.reason || "PRICE_NOT_VERIFIED";
 p.marketPrice = null;
 p.oppositePrice = null;
-p.betValueReason = "No fresh, fixture-matched SportyBet price for this exact market and line";
+p.betValueReason = "No fresh, fixture-matched feed price for this exact market and line";
 return;
 }
 p.priceIntegrityStatus = "VERIFIED";
@@ -56203,7 +56203,7 @@ var message = js && (js.message || js.msg || js.innerMsg || js.error || js.errMs
 var route = /\/sporty\/list(?:\?|$)/i.test(String(url)) ? "fixture-list" : /\/sporty\/event(?:\?|$)/i.test(String(url)) ? "event-detail" : "SportyBet";
 return route + " response schema not recognised; HTTP " + Number(res && res.status || 0) + "; keys=" + (keys.join(",") || "none") + (code != null ? "; code=" + String(code).slice(0, 40) : "") + (message != null ? "; message=" + String(message).slice(0, 140) : "");
 }
-var BB_SPORTY_RATE_LIMIT_MSG = "markets temporarily unavailable — SportyBet rate limit, retry shortly";
+var BB_SPORTY_RATE_LIMIT_MSG = "market lines temporarily unavailable — retry shortly";
 function bbLinesLog(level,msg,data){try{if(typeof AFDB!=="undefined"&&AFDB&&typeof AFDB.log==="function")AFDB.log(level,"LINES",String(msg||""),data===undefined?null:data)}catch(_linesLogE){}}
 function bbSportyEventFlags(js) {
 js = js && typeof js === "object" ? js : null;
@@ -56260,7 +56260,7 @@ state.lastDoneAt = Date.now();
 }
 var waitMs = state.busy ? Math.max(150, Math.min(300, remaining || 300)) : Math.max(1, Math.min(300, remaining));
 var seconds = Math.max(1, Math.ceil(remaining / 1000));
-var waitLabel = window.__bbAutoParlayRunning ? (state.busy ? "Auto Parley sequence preserved — waiting for the current SportyBet request to finish…" : "Auto Parley sequence preserved — next match remains in order; waiting " + seconds + "s for SportyBet pacing…") : (state.busy ? "Waiting for the current SportyBet request to finish — keeping only the latest manually selected match…" : "Waiting " + seconds + "s before the next SportyBet request — keeping only the latest manually selected match…");
+var waitLabel = window.__bbAutoParlayRunning ? (state.busy ? "Auto Parley sequence preserved — waiting for the current line request to finish…" : "Auto Parley sequence preserved — next match remains in order; waiting " + seconds + "s for line pacing…") : (state.busy ? "Waiting for the current line request to finish — keeping only the latest manually selected match…" : "Waiting " + seconds + "s before the next line request — keeping only the latest manually selected match…");
 try { bbAutoLinesStatus(waitLabel); } catch (_eStatus) {}
 await new Promise(function(resolve) { setTimeout(resolve, waitMs); });
 }
@@ -56302,7 +56302,7 @@ until: 0
 var _gateRemainMs = Number(_gateHold.until || 0) - Date.now();
 if (_gateRemainMs > 0) {
 var _holdSec = Math.min(Math.ceil(_gateRemainMs / 1000) + 1, 65) + Math.round(Math.random() * 20) / 10;
-bbLinesLog("WARN", "SportyBet rate-limit window active — holding this request until it clears", {route: _routeKind, holdSec: _holdSec, url: _url});
+bbLinesLog("WARN", "rate-limit window active — holding this request until it clears", {route: _routeKind, holdSec: _holdSec, url: _url});
 await new Promise(function(r) {
 setTimeout(r, _holdSec * 1000);
 });
@@ -56574,7 +56574,7 @@ var base = bbWorkerBase();
 var pairs = Array.isArray(home) ? home : [ [ home, away ] ], match = null;
 if (!pairs.length || !pairs[0] || !pairs[0][0] || !pairs[0][1]) return {
 ok: false,
-reason: "Both team names are required for SportyBet matching"
+reason: "Both team names are required for market-line matching"
 };
 var _srId = "";
 try {
@@ -56610,10 +56610,10 @@ return {
 ok: false,
 notListed: false,
 incomplete: true,
-reason: "SportyBet fixture list incomplete — this match could not be verified. No event-detail lookup was made."
+reason: "Line feed fixture list incomplete — this match could not be verified. No event lookup was made."
 };
 }
-if (!match && (Number(_lst.staleAgeMs) || 0) > BB_SP_LIST_MAX_VERIFY_AGE && !lookupOpts.forceRefresh) {
+if (!match && !lookupOpts.forceRefresh) {
 var _freshLst = await bbSportyGetList(base, BB_SP_LOOKUP_PAGES, true, _stop);
 var _freshAll = startMs ? _freshLst.events.slice() : _freshLst.events.filter(bbTodayTomorrow);
 pairs.forEach(function(pr) {
@@ -56632,12 +56632,12 @@ ok: false,
 notListed: false,
 incomplete: true,
 staleList: true,
-reason: "SportyBet board snapshot is " + Math.round(_staleAgeMs / 6e4) + " min old — this match could not be verified against live listings. No event lookup was made."
+reason: "Line feed snapshot is " + Math.round(_staleAgeMs / 6e4) + " min old — this match could not be verified against live listings. No event lookup was made."
 };
 return {
 ok: false,
 notListed: true,
-reason: "Skipped, not listed on SportyBet",
+reason: "Skipped — match not found in the Cloudbet line feed (lines may appear closer to kickoff — retry shortly)",
 diag: {
 scanned: (_lst.events || []).length,
 total: _lst.total,
@@ -56653,14 +56653,14 @@ ambiguous: match.top.map(function(x) {
 return x.event;
 }),
 memKey: match.memKey,
-reason: "Several SportyBet games match these teams — choose the correct fixture."
+reason: "Several feed games match these teams — choose the correct fixture."
 };
 if (!_lst.complete && !_lst.early && !match.exactFixtureId && !startMs) {
 return {
 ok: false,
 notListed: false,
 incomplete: true,
-reason: "SportyBet fixture list is incomplete — the match identity cannot yet be confirmed. No event-detail lookup was made."
+reason: "Line feed list is incomplete — the match identity cannot yet be confirmed. No event lookup was made."
 };
 }
 var result = await bbSportyFetchEvent(match.event, match.memKey);
@@ -68537,42 +68537,42 @@ srMatchId: o.dataset.srMatchId || "",
 league: league
 });
 if (!m || !m.event) return {
-reason: "not listed on SportyBet"
+reason: "not listed in the line feed"
 };
 if (m.ambiguous) return {
-reason: "several SportyBet games look alike"
+reason: "several feed games look alike"
 };
 var e = m.event, sh = String(e.homeTeamName || ""), sa = String(e.awayTeamName || "");
 var t = Number(e.estimateStartTime) || 0;
 if (!(t > 0)) return {
-reason: "SportyBet has no kickoff time"
+reason: "feed has no kickoff time"
 };
 if (t <= Date.now()) return {
-reason: "SportyBet shows it already started"
+reason: "feed shows it already started"
 };
 if (Math.abs(t - startMs) > BB_FIXTURE_MAX_KO_DIFF_MS) return {
-reason: "kickoff time differs from SportyBet"
+reason: "kickoff time differs from the feed"
 };
 var strictD = bbStrictTeamNameMatch(home, sh) && bbStrictTeamNameMatch(away, sa);
 var strictR = bbStrictTeamNameMatch(home, sa) && bbStrictTeamNameMatch(away, sh);
 if (!strictD && !strictR) return {
-reason: "not listed on SportyBet (no team-name match)"
+reason: "not listed in the line feed (no team-name match)"
 };
 if (strictR && !strictD) return {
-reason: "SportyBet has home and away swapped"
+reason: "feed has home and away swapped"
 };
 if (strictD && strictR) {
 var _dS = Math.min(bbSportyNameScore2(home, sh), bbSportyNameScore2(away, sa)), _rS = Math.min(bbSportyNameScore2(home, sa), bbSportyNameScore2(away, sh));
 if (_rS > _dS + .02) return {
-reason: "SportyBet has home and away swapped"
+reason: "feed has home and away swapped"
 };
 if (!(_dS > _rS + .05) && _dS < 1) return {
-reason: "home/away order cannot be confirmed on SportyBet"
+reason: "home/away order cannot be confirmed in the feed"
 };
 }
 var text = [ e.__tn, e.__tcat, sh, sa ].filter(Boolean).join(" ");
 if (BB_FIXTURE_NON_NORMAL_RE.test(text)) return {
-reason: "SportyBet lists it as a non-regular match (" + String(e.__tn || "special") + ")"
+reason: "feed lists it as a non-regular match (" + String(e.__tn || "special") + ")"
 };
 try {
 o.dataset.sportyEventId = String(e.eventId || "");
@@ -68595,7 +68595,7 @@ async function bbLoadEuroFixturesFromSporty() {
 return {
 ok: false,
 disabled: true,
-reason: "SportyBet fixture-detail preverification is disabled; the league fixture provider supplies the match list."
+reason: "fixture-detail preverification is disabled; the league fixture provider supplies the match list."
 };
 }
 function bbScheduleGateFixtureRetry() {
@@ -69173,7 +69173,7 @@ async function bbAutoResolveSportyEvent(o) {
 const now = Date.now();
 const _selection = bbSportySelectionSnapshot();
 const _stillSelected = () => bbSportySelectionStillCurrent(_selection);
-const _superseded = () => ({ ok: false, superseded: true, reason: "A newer fixture was selected before this SportyBet request was sent" });
+const _superseded = () => ({ ok: false, superseded: true, reason: "A newer fixture was selected before this line request was sent" });
 if (!_stillSelected()) return _superseded();
 if (o.startMs && o.startMs <= now) return {
 ok: false,
@@ -69216,12 +69216,12 @@ estimateStartTime: null
 if (!_stillSelected()) return _superseded();
 const v = verify(res, "id", ids[i]);
 if (v) return v;
-lastReason = "SportyBet event " + ids[i] + " does not match these teams";
+lastReason = "Line feed event " + ids[i] + " does not match these teams";
 } catch (e) {
 if (e && e.bbRequestSuperseded || !_stillSelected()) return _superseded();
 if (e && (e.bbRateLimited || e.bbMarketsUnavailable)) return {
 ok: false,
-reason: String(e.message || "SportyBet rate limit").slice(0, 140)
+reason: String(e.message || "line fetch failed").slice(0, 140)
 };
 lastReason = String(e && e.message || e).slice(0, 140);
 }
@@ -69248,7 +69248,7 @@ if (v) return v;
 if (e && e.bbRequestSuperseded || !_stillSelected()) return _superseded();
 if (e && (e.bbRateLimited || e.bbMarketsUnavailable)) return {
 ok: false,
-reason: String(e.message || "SportyBet rate limit").slice(0, 140)
+reason: String(e.message || "line fetch failed").slice(0, 140)
 };
 }
 if (!_stillSelected()) return _superseded();
@@ -69518,7 +69518,7 @@ const srId = String(opt.dataset && opt.dataset.srMatchId || "");
 const sportyId = String(opt.dataset && opt.dataset.sportyEventId || "");
 const stale = () => (window.__bbMatchGen || 0) !== gen || String(document.getElementById("fixtureSelect")?.value || "") !== fixtureVal || String(document.getElementById("leagueSelect")?.value || "") !== league;
 const label = engA + " vs " + engB;
-bbAutoLinesStatus("Fetching SportyBet market lines…");
+bbAutoLinesStatus("Fetching market lines (Cloudbet feed)…");
 const work = (async () => {
 const t0 = Date.now();
 const r = await bbAutoResolveSportyEvent({
@@ -69577,7 +69577,7 @@ return id === "h1Market" || id === "hcpMarket";
 }) && !(tried[evId] && Date.now() - tried[evId] < 6e5);
 for (let attempt = 0; attempt < 1 && worthRetry && evId && !stale(); attempt++) {
 tried[evId] = Date.now();
-bbAutoLinesStatus("Checking SportyBet for remaining lines…");
+bbAutoLinesStatus("Checking feed for remaining lines…");
 await new Promise(function(res) {
 setTimeout(res, 800);
 });

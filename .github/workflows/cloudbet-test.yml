@@ -335,7 +335,7 @@ jobs:
             }
             throw new Error("unbalanced var: " + name);
           }
-          const fns = ["bbStrictFinite", "normalizeLeagueKey", "bbSportyNameIn", "bbSportyQxTeamish", "bbSportyDescMatch", "bbSportyOutcomePrices", "bbSportyOutcomeIds", "bbSportyOutcomeSide", "bbSportyPickLine", "bbSportyIsExplicitFtHandicapLabel", "bbSportyParseHandicapSpecifier", "bbSportySidePrices", "bbSportyHandicapLadder", "bbSportyResolveHandicapLine", "bbSportyH2Plausible", "bbSportyFieldAllowedForLeague", "bbSportyResolveField", "bbSportyParseEvent", "bbSportyWinnerPrices", "bbSportyQxSanity", "bbAutoInventory", "bbAutoElVisible", "bbAutoHandicapFallback", "bbAutoApplyEvent"].map(extractFn).join("\n");
+          const fns = ["bbStrictFinite", "normalizeLeagueKey", "bbSportyNameIn", "bbSportyQxTeamish", "bbSportyDescMatch", "bbSportyOutcomePrices", "bbSportyOutcomeIds", "bbSportyOutcomeSide", "bbSportyPickLine", "bbSportyIsExplicitFtHandicapLabel", "bbSportyParseHandicapSpecifier", "bbSportySidePrices", "bbSportyHandicapLadder", "bbSportyResolveHandicapLine", "bbSportyH2Plausible", "bbSportyFieldAllowedForLeague", "bbSportyResolveField", "bbSportyParseEvent", "bbSportyWinnerPrices", "bbSportyQxSanity", "bbAutoInventory", "bbAutoElVisible", "bbAutoHandicapFallback", "bbAutoApplyEvent", "bbNormTeam", "bbNameScore", "bbSportyCompact", "bbSportyDice", "bbSportyCover", "bbSportyNameScore2", "bbStrictTeamNameMatch", "bbSportyLeagueBoost", "bbSportyMatchEvent", "bbIsWomensCompetitionLabel", "bbWomensLeagueAllowed"].map(extractFn).join("\n");
           const wsrc = fs.readFileSync("new-worker.js", "utf8");
           function extractWVar(name) {
             const i = wsrc.indexOf("var " + name + " =");
@@ -348,7 +348,7 @@ jobs:
             }
             throw new Error("unbalanced worker var: " + name);
           }
-          const vars = ["BB_SPORTY_QX_IDS", "BB_SPORTY_KINDS", "BB_SPORTY_ALT_IDS", "BB_SPORTY_FIELDS", "BB_DEDUPED_LEAGUE_ALIASES"].map(extractVar).join("\n") + "\n" + extractWVar("CB_MARKET_MAP");
+          const vars = ["BB_SPORTY_QX_IDS", "BB_SPORTY_KINDS", "BB_SPORTY_ALT_IDS", "BB_SPORTY_FIELDS", "BB_DEDUPED_LEAGUE_ALIASES", "BB_SPORTY_ALIASES", "BB_SPORTY_PHRASES", "BB_SPORTY_SPONSOR", "BB_WOMEN_ALLOWED_KEYS"].map(extractVar).join("\n") + "\n" + extractWVar("CB_MARKET_MAP");
           const runner = `
           global.window = global;
           const els = {};
@@ -382,6 +382,37 @@ jobs:
           fs.writeFileSync("/tmp/sbx.js", fns + "\n" + vars + "\n" + runner);
           EOF
           node /tmp/extract_ui.js && echo "extraction OK"
+          cat > /tmp/sbx_match_runner.txt <<'RUNNER_EOF'
+          const fs = require("fs");
+          const els = {};
+          global.window = global;
+          global.document = { getElementById: function (id) { return els[id] || (els[id] = { value: "", disabled: false, readOnly: false, textContent: "", dataset: {}, options: [], selectedIndex: -1, dispatchEvent: function () {}, style: {} }); }, querySelector: function () { return null; } };
+          global.localStorage = { getItem: function () { return null; }, setItem: function () {} };
+          const pool = [];
+          for (const p of fs.readdirSync("/tmp").filter(f => /^list_p\d+\.json$/.test(f)).sort()) {
+            try {
+              const d = JSON.parse(fs.readFileSync("/tmp/" + p, "utf8"));
+              for (const e of d.events || []) if (e && e.eventId) pool.push(e);
+            } catch (_e) {}
+          }
+          console.log("resolve pool: " + pool.length + " events");
+          let ok = 0, fail = 0;
+          for (const f of fs.readdirSync("/tmp").filter(f => /^ev_\d+\.json$/.test(f)).sort()) {
+            let d;
+            try { d = JSON.parse(fs.readFileSync("/tmp/" + f, "utf8")); } catch (e) { continue; }
+            const dd = d && d.data;
+            if (!dd || !dd.homeTeamName || !dd.awayTeamName) continue;
+            const t = Number(dd.estimateStartTime) || 0;
+            const league = (JSON.parse(process.env.EV_META || "{}")["/tmp/" + f] || {}).league || "";
+            els["leagueSelect"] = { value: league, textContent: league, options: [], selectedIndex: -1 };
+            let m = null;
+            try { m = bbSportyMatchEvent(pool, dd.homeTeamName, dd.awayTeamName, t || null, { srMatchId: "", league: league }); } catch (e) { console.log("RESOLVE ERROR | " + league + " | " + f + " | " + e.message); fail++; continue; }
+            if (m && m.event && !m.ambiguous && m.score >= .9) { ok++; console.log("RESOLVE OK | " + league + " | " + dd.homeTeamName + " v " + dd.awayTeamName + " | score=" + m.score.toFixed(3)); }
+            else { fail++; console.log("RESOLVE FAIL | " + league + " | " + dd.homeTeamName + " v " + dd.awayTeamName + " | " + (m ? (m.ambiguous ? "ambiguous" : "score=" + (m.score || 0).toFixed(3)) : "not found")); }
+          }
+          console.log("RESOLVE SUMMARY: ok=" + ok + " fail=" + fail);
+          if (fail > 0) process.exitCode = 1;
+          RUNNER_EOF
           WORKER=https://thebetceo-engine.ridwantunde636.workers.dev
           rm -f /tmp/ev_*.json /tmp/list_p*.json
           t0=$(date +%s%N)
@@ -435,6 +466,41 @@ jobs:
           print(json.dumps(m))
           PY
           EV_META=$(cat /tmp/evmeta.json) node /tmp/sbx.js /tmp/ev_*.json
+          node - <<'NODE'
+          const fs = require("fs");
+          const runner = fs.readFileSync("/tmp/sbx_match_runner.txt", "utf8");
+          const src = fs.readFileSync("index.html", "utf8");
+          function extractFn(name) {
+            const i = src.indexOf("function " + name + "(");
+            if (i < 0) throw new Error("fn not found: " + name);
+            let depth = 0, started = false;
+            for (let j = i; j < src.length; j++) {
+              const c = src[j];
+              if (c === "{") { depth++; started = true; }
+              else if (c === "}") { depth--; if (started && depth === 0) return src.slice(i, j + 1); }
+            }
+            throw new Error("unbalanced: " + name);
+          }
+          function extractVar(name) {
+            for (const kw of ["var", "const", "let"]) {
+              const i = src.indexOf(kw + " " + name + " =");
+              if (i >= 0) {
+                let depth = 0, started = false;
+                for (let j = i; j < src.length; j++) {
+                  const c = src[j];
+                  if (c === "{" || c === "[") { depth++; started = true; }
+                  else if (c === "}" || c === "]") { depth--; if (started && depth === 0) { const end = src.indexOf(";", j); return src.slice(i, end + 1); } }
+                }
+              }
+            }
+            throw new Error("var not found: " + name);
+          }
+          const fns = ["bbNormTeam", "bbNameScore", "bbSportyCompact", "bbSportyDice", "bbSportyCover", "bbSportyNameScore2", "bbStrictTeamNameMatch", "bbSportyLeagueBoost", "bbSportyMatchEvent", "bbIsWomensCompetitionLabel", "bbWomensLeagueAllowed"].map(extractFn).join("\n");
+          const vars = ["BB_SPORTY_ALIASES", "BB_SPORTY_PHRASES", "BB_SPORTY_SPONSOR", "BB_WOMEN_ALLOWED_KEYS"].map(extractVar).join("\n");
+          fs.writeFileSync("/tmp/match_sbx.js", fns + "\n" + vars + "\n" + runner);
+          console.log("match extraction OK");
+          NODE
+          EV_META=$(cat /tmp/evmeta.json) node /tmp/match_sbx.js
 
       - name: Summary
         if: always()
