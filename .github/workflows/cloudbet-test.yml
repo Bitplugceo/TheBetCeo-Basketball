@@ -323,7 +323,9 @@ jobs:
             throw new Error("unbalanced: " + name);
           }
           function extractVar(name) {
-            const i = src.indexOf("var " + name + " =");
+            let i = src.indexOf("var " + name + " =");
+            if (i < 0) i = src.indexOf("const " + name + " =");
+            if (i < 0) i = src.indexOf("let " + name + " =");
             if (i < 0) throw new Error("var not found: " + name);
             let depth = 0, started = false;
             for (let j = i; j < src.length; j++) {
@@ -334,7 +336,7 @@ jobs:
             throw new Error("unbalanced var: " + name);
           }
           const fns = ["bbStrictFinite", "normalizeLeagueKey", "bbSportyNameIn", "bbSportyQxTeamish", "bbSportyDescMatch", "bbSportyOutcomePrices", "bbSportyOutcomeIds", "bbSportyOutcomeSide", "bbSportyPickLine", "bbSportyIsExplicitFtHandicapLabel", "bbSportyParseHandicapSpecifier", "bbSportySidePrices", "bbSportyHandicapLadder", "bbSportyResolveHandicapLine", "bbSportyH2Plausible", "bbSportyFieldAllowedForLeague", "bbSportyResolveField", "bbSportyParseEvent", "bbSportyWinnerPrices", "bbSportyQxSanity", "bbAutoInventory", "bbAutoElVisible", "bbAutoHandicapFallback", "bbAutoApplyEvent"].map(extractFn).join("\n");
-          const vars = ["BB_SPORTY_QX_IDS", "BB_SPORTY_KINDS", "BB_SPORTY_ALT_IDS", "BB_SPORTY_FIELDS"].map(extractVar).join("\n");
+          const vars = ["BB_SPORTY_QX_IDS", "BB_SPORTY_KINDS", "BB_SPORTY_ALT_IDS", "BB_SPORTY_FIELDS", "BB_DEDUPED_LEAGUE_ALIASES"].map(extractVar).join("\n");
           const runner = `
           global.window = global;
           const els = {};
