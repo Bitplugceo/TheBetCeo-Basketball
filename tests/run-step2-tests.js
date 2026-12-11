@@ -529,7 +529,7 @@ t("s13-18: special formats cannot be misrepresented by inherited generic labels 
 const cl = fs.readFileSync(CHECKLIST, "utf8");
 t("s11-1: MASTER-CHECKLIST marks Step 1 COMPLETE", /### Step 1[\s\S]{0,900}?\*\*Status:\*\* ✅ COMPLETE/.test(cl), null);
 t("s11-2: MASTER-CHECKLIST marks Step 2 IN PROGRESS", /### Step 2[\s\S]{0,900}?\*\*Status:\*\* 🔶 IN PROGRESS/.test(cl), null);
-t("s11-3: MASTER-CHECKLIST marks Step 3 paused/in-review, not advanced", /### Step 3[\s\S]{0,900}?\*\*Status:\*\* 🔶 IN REVIEW/.test(cl), null);
+t("s11-3: MASTER-CHECKLIST marks Step 3 COMPLETE (director acceptance, 2026-12-11)", /### Step 3[\s\S]{0,900}?\*\*Status:\*\* ✅ COMPLETE/.test(cl), null);
 t("s11-4: coverage matrix lists 306 rows", (fs.readFileSync(MATRIX, "utf8").match(/^\| `/gm) || []).length === 306, null);
 
 /* ---------------------------------------------------------------------- summary */
