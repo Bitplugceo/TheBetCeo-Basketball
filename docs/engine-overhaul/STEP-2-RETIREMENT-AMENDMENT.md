@@ -1,7 +1,7 @@
 # Step 2 — Permanent no-history-provider league retirement
 
 **Directive date:** 2026-12-11  
-**Status:** implemented in the local Step 4 working tree; GitHub commit/deployment still pending.
+**Status:** implemented and deployed — commit `021000e3df31b9f311e16c0df5144649711516a2` on `main`, CI green, GitHub Pages deployed 2026-12-11.
 
 The owner directed that every league/entry whose baseline Step 2 `historyProvider.provider` is `none` be permanently removed from the active engine. This amendment is additive: the original Step 2 master registry and coverage matrix remain unchanged as historical audit evidence.
 
