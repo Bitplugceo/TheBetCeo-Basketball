@@ -113047,7 +113047,9 @@ else setTimeout(renderPanel, 300);
       leagueKey: rec.leagueKey == null ? null : String(rec.leagueKey),
       market: rec.market == null ? null : String(rec.market),
       capturedAt: isFiniteMs(rec.capturedAt) ? rec.capturedAt : null,
-      cutoffMs: isFiniteMs(rec.cutoffMs) ? rec.cutoffMs : (isFiniteMs(rec.capturedAt) ? rec.capturedAt : null)
+      cutoffMs: isFiniteMs(rec.cutoffMs) ? rec.cutoffMs : (isFiniteMs(rec.capturedAt) ? rec.capturedAt : null),
+      cutoffSource: isFiniteMs(rec.cutoffMs) ? "ORIGINAL" : (isFiniteMs(rec.capturedAt) ? "INFERRED_FROM_CAPTURE" : "UNRECOVERABLE"),
+      cutoffSourceReason: isFiniteMs(rec.cutoffMs) ? null : (isFiniteMs(rec.capturedAt) ? "cutoff inferred from capture time; no original cutoff stored" : "no usable prediction time stored")
     };
     if (!base.predictionId) return Object.assign(base, { dataStatus: "UNRECOVERABLE", reason: "prediction_id_missing", teams: {}, windows: null, availableCount: { home: 0, away: 0 }, reconstruction: null });
     if (!isFiniteMs(base.cutoffMs)) return Object.assign(base, { dataStatus: "UNRECOVERABLE", reason: "cutoff_missing_or_invalid", teams: {}, windows: null, availableCount: { home: 0, away: 0 }, reconstruction: null });
@@ -113075,13 +113077,74 @@ else setTimeout(renderPanel, 300);
       windows.away[w] = teamWindowStats(awayHist.games, n, resolved.away.canonicalId);
     });
     var usedAll = homeHist.games.concat(awayHist.games);
-    var anyUnverified = usedAll.some(function (g) { return g.verification !== "VERIFIED"; });
     var anyCorrected = usedAll.some(function (g) { return g.version > 1; });
-    var dataStatus = anyUnverified ? "UNVERIFIED" : anyCorrected ? "CORRECTED" : "VERIFIED";
+    /* Close-out order C5: only VERIFIED games are eligible, so an UNVERIFIED snapshot
+       cannot come from game verification. The reachable, honest definition: eligible
+       history exists but is insufficient for full L5 support on BOTH teams. */
+    var fullL5Support = homeHist.availableCount >= 5 && awayHist.availableCount >= 5;
+    var dataStatus = !fullL5Support ? "UNVERIFIED" : anyCorrected ? "CORRECTED" : "VERIFIED";
     if (homeHist.availableCount === 0 && awayHist.availableCount === 0) dataStatus = "UNRECOVERABLE";
+    /* Close-out order C6: per-game knownAtPrediction — was this game present in the
+       stores BEFORE the prediction was made? Evidence: the earliest preserved provider
+       claim retrieval time. No retrievable claim timestamps => "unknown" (never guessed). */
+    var snapGames = null;
+    try { snapGames = ledger.snapshot().games || {}; } catch (_e) { snapGames = {}; }
+    var ptMs = isFiniteMs(base.capturedAt) ? base.capturedAt : base.cutoffMs;
+    function knownAtPredictionOf(g) {
+      var f = snapGames[g.canonicalId] || null;
+      if (!f || !f.providers) return "unknown";
+      var times = [];
+      Object.keys(f.providers).forEach(function (k) {
+        var r = f.providers[k] && f.providers[k].retrievedAt;
+        if (isFiniteMs(r)) times.push(r);
+      });
+      if (!times.length) return "unknown";
+      return Math.min.apply(null, times) <= ptMs;
+    }
+    function kpSummary(games) {
+      var s = { trueCount: 0, falseCount: 0, unknownCount: 0 };
+      games.forEach(function (g) {
+        var k = knownAtPredictionOf(g);
+        if (k === true) s.trueCount++; else if (k === false) s.falseCount++; else s.unknownCount++;
+      });
+      return s;
+    }
+    var knownHome = homeHist.games.filter(function (g) { return knownAtPredictionOf(g) === true; });
+    var knownAway = awayHist.games.filter(function (g) { return knownAtPredictionOf(g) === true; });
+    function seasonOf(games) {
+      var counts = {};
+      var best = null, bestN = 0;
+      games.forEach(function (g) {
+        var s = g.seasonId == null ? "UNSPECIFIED" : String(g.seasonId);
+        counts[s] = (counts[s] || 0) + 1;
+        if (counts[s] > bestN) { bestN = counts[s]; best = s; }
+      });
+      return best || "UNSPECIFIED";
+    }
+    function periodAvailability(games, teamCanonicalId) {
+      var withPeriods = 0, partialPeriods = 0, withoutPeriods = 0;
+      games.forEach(function (g) {
+        var f = snapGames[g.canonicalId];
+        var ph = f && f.scores && Array.isArray(f.scores.periodsHome) ? f.scores.periodsHome : null;
+        var pa = f && f.scores && Array.isArray(f.scores.periodsAway) ? f.scores.periodsAway : null;
+        var mine = g.homeTeamCanonicalId === teamCanonicalId ? ph : pa;
+        var other = g.homeTeamCanonicalId === teamCanonicalId ? pa : ph;
+        if (mine && mine.length && mine.every(function (v) { return v !== null; }) && other && other.length && other.every(function (v) { return v !== null; })) withPeriods++;
+        else if ((mine && mine.some(function (v) { return v !== null; })) || (other && other.some(function (v) { return v !== null; }))) partialPeriods++;
+        else withoutPeriods++;
+      });
+      return { withPeriodScores: withPeriods, partialPeriodScores: partialPeriods, withoutPeriodScores: withoutPeriods };
+    }
     var stored = ledger.storeReconstruction(rec2);
     return Object.assign(base, {
       dataStatus: dataStatus,
+      seasonId: seasonOf(usedAll),
+      knownAtPrediction: { home: kpSummary(homeHist.games), away: kpSummary(awayHist.games) },
+      asKnownAtTheTime: {
+        home: { count: knownHome.length, avgPointsScored: knownHome.length ? teamWindowStats(knownHome, Math.min(knownHome.length, 20), resolved.home.canonicalId).avgPointsScored : null, avgPointsAllowed: knownHome.length ? teamWindowStats(knownHome, Math.min(knownHome.length, 20), resolved.home.canonicalId).avgPointsAllowed : null },
+        away: { count: knownAway.length, avgPointsScored: knownAway.length ? teamWindowStats(knownAway, Math.min(knownAway.length, 20), resolved.away.canonicalId).avgPointsScored : null, avgPointsAllowed: knownAway.length ? teamWindowStats(knownAway, Math.min(knownAway.length, 20), resolved.away.canonicalId).avgPointsAllowed : null }
+      },
+      periodAvailability: { home: periodAvailability(homeHist.games, resolved.home.canonicalId), away: periodAvailability(awayHist.games, resolved.away.canonicalId) },
       reason: homeHist.availableCount === 0 && awayHist.availableCount === 0 ? "no_eligible_history_before_cutoff" : (rec2.reconstruction.missingDataExplanation || []).join("; ") || null,
       teams: { home: resolved.home, away: resolved.away },
       windows: windows,
@@ -113093,7 +113156,9 @@ else setTimeout(renderPanel, 300);
 
   function buildReport(records, extra) {
     var byStatus = { VERIFIED: 0, CORRECTED: 0, UNVERIFIED: 0, UNRECOVERABLE: 0 };
-    var byLeague = {}, byTeam = {}, byWindow = {};
+    var byLeague = {}, byTeam = {}, byWindow = {}, bySeason = {}, byMarket = {};
+    var periodAvailability = { withPeriodScores: 0, partialPeriodScores: 0, withoutPeriodScores: 0, sides: 0 };
+    var byCutoffSource = { ORIGINAL: 0, INFERRED_FROM_CAPTURE: 0, UNRECOVERABLE: 0, unknown: 0 };
     WINDOWS.forEach(function (w) { byWindow[w] = { fullSupportBothTeams: 0, anySupport: 0 }; });
     Object.keys(records).forEach(function (pid) {
       var r = records[pid];
@@ -113101,6 +113166,26 @@ else setTimeout(renderPanel, 300);
       var lk = r.leagueKey || "UNATTRIBUTED";
       if (!byLeague[lk]) byLeague[lk] = { total: 0, VERIFIED: 0, CORRECTED: 0, UNVERIFIED: 0, UNRECOVERABLE: 0 };
       byLeague[lk].total++; byLeague[lk][r.dataStatus] = (byLeague[lk][r.dataStatus] || 0) + 1;
+      /* Close-out order C7: season, market, period-score availability and cutoff provenance. */
+      var sk = r.seasonId || "UNSPECIFIED";
+      if (!bySeason[sk]) bySeason[sk] = { total: 0, VERIFIED: 0, CORRECTED: 0, UNVERIFIED: 0, UNRECOVERABLE: 0 };
+      bySeason[sk].total++; bySeason[sk][r.dataStatus] = (bySeason[sk][r.dataStatus] || 0) + 1;
+      var mk = r.market || "UNSPECIFIED";
+      if (!byMarket[mk]) byMarket[mk] = { total: 0, VERIFIED: 0, CORRECTED: 0, UNVERIFIED: 0, UNRECOVERABLE: 0 };
+      byMarket[mk].total++; byMarket[mk][r.dataStatus] = (byMarket[mk][r.dataStatus] || 0) + 1;
+      if (r.periodAvailability) {
+        ["home", "away"].forEach(function (side) {
+          var pa = r.periodAvailability[side];
+          if (!pa) return;
+          periodAvailability.sides++;
+          periodAvailability.withPeriodScores += pa.withPeriodScores || 0;
+          periodAvailability.partialPeriodScores += pa.partialPeriodScores || 0;
+          periodAvailability.withoutPeriodScores += pa.withoutPeriodScores || 0;
+        });
+      }
+      var cs = r.cutoffSource;
+      if (cs === "ORIGINAL" || cs === "INFERRED_FROM_CAPTURE" || cs === "UNRECOVERABLE") byCutoffSource[cs]++;
+      else byCutoffSource.unknown++;
       ["home", "away"].forEach(function (side) {
         var t = r.teams && r.teams[side];
         if (t && t.canonicalId) {
@@ -113125,6 +113210,10 @@ else setTimeout(renderPanel, 300);
       byLeague: byLeague,
       byTeam: byTeam,
       byWindow: byWindow,
+      bySeason: bySeason,
+      byMarket: byMarket,
+      periodScoreAvailability: periodAvailability,
+      byCutoffSource: byCutoffSource,
       historical: extra && extra.historical || null,
       note: "counts are computed from the stored repair records; window support is honest (never exceeds available verified history)"
     };
@@ -113561,6 +113650,621 @@ else setTimeout(renderPanel, 300);
   root.__bbHistStorageSelfTest = storageSelfTest;
 })();
 /* === BB-HIST-CLOSEOUT-V1 END === */
+/* === BB-HIST-VERIFY-V1 BEGIN === */
+/* Close-out order Part C4: repair/verification checks over the Step 3 ledger snapshot.
+   READ-ONLY: never mutates the ledger or any store. Every finding records its evidence
+   (game ids / values); nothing is corrected or deleted here. */
+(function (root) {
+  "use strict";
+
+  function isFiniteMs(v) { return typeof v === "number" && isFinite(v) && v > 0; }
+  function snapOf(ledgerApi) {
+    if (ledgerApi && typeof ledgerApi.snapshot === "function") return ledgerApi.snapshot();
+    return null;
+  }
+
+  function verifyLedger(ledgerApi) {
+    var out = {
+      generatedAt: new Date().toISOString(),
+      readOnly: true,
+      scope: { games: 0, teams: 0 },
+      checks: {},
+      findings: []
+    };
+    var snap = snapOf(ledgerApi);
+    if (!snap || !snap.games) {
+      out.checks.ledgerReadable = { status: "FAIL", count: 0 };
+      out.findings.push({ check: "ledgerReadable", severity: "BLOCKER", evidence: "ledger snapshot unreadable" });
+      return out;
+    }
+    out.checks.ledgerReadable = { status: "PASS", count: 1 };
+    var games = snap.games, teams = snap.teams || {};
+    var ids = Object.keys(games);
+    out.scope.games = ids.length;
+    out.scope.teams = Object.keys(teams).length;
+    var now = Date.now();
+
+    /* v-1 duplicates: unresolved duplicate flags keep games out of history. */
+    var dupIds = ids.filter(function (cid) { return (games[cid].duplicateFlags || []).length > 0; });
+    out.checks.duplicates = { status: dupIds.length ? "FINDINGS" : "PASS", count: dupIds.length };
+    dupIds.forEach(function (cid) {
+      out.findings.push({ check: "duplicates", severity: "HIGH", gameId: cid, evidence: games[cid].duplicateFlags });
+    });
+
+    /* v-2 team identity: same normalized name across distinct canonical teams. */
+    var byName = {};
+    Object.keys(teams).forEach(function (tcid) {
+      var nn = teams[tcid].nameNormalized;
+      if (!nn) return;
+      (byName[nn] = byName[nn] || []).push(tcid);
+    });
+    var nameCollisions = Object.keys(byName).filter(function (nn) { return byName[nn].length > 1; });
+    out.checks.teamIdentityCandidates = { status: nameCollisions.length ? "FINDINGS" : "PASS", count: nameCollisions.length };
+    nameCollisions.forEach(function (nn) {
+      out.findings.push({ check: "teamIdentityCandidates", severity: "MEDIUM", evidence: { nameNormalized: nn, canonicalIds: byName[nn], basis: "fuzzy-name-only; explicit alias registration required, never auto-merged" } });
+    });
+
+    /* v-3 competition assignment. */
+    var compIds = ids.filter(function (cid) { return !games[cid].leagueKeyResolved || !String(games[cid].leagueKey || "").trim(); });
+    out.checks.competitionAssignment = { status: compIds.length ? "FINDINGS" : "PASS", count: compIds.length };
+    compIds.forEach(function (cid) {
+      out.findings.push({ check: "competitionAssignment", severity: "MEDIUM", gameId: cid, evidence: { leagueKey: games[cid].leagueKey, leagueKeyResolved: games[cid].leagueKeyResolved === true, competitionId: games[cid].competitionId, competitionName: games[cid].competitionName } });
+    });
+
+    /* v-4 season boundaries. */
+    var seasonIds = ids.filter(function (cid) { return !String(games[cid].seasonId || "").trim() || !String(games[cid].seasonLabel || "").trim(); });
+    out.checks.seasonBoundaries = { status: seasonIds.length ? "FINDINGS" : "PASS", count: seasonIds.length };
+    seasonIds.forEach(function (cid) {
+      out.findings.push({ check: "seasonBoundaries", severity: "LOW", gameId: cid, evidence: { seasonId: games[cid].seasonId, seasonLabel: games[cid].seasonLabel } });
+    });
+
+    /* v-5 final score vs sum of period scores (only where full period rows exist). */
+    function sumComplete(a) { return Array.isArray(a) && a.length > 0 && a.every(function (v) { return typeof v === "number" && isFinite(v); }) ? a.reduce(function (x, y) { return x + y; }, 0) : null; }
+    var periodMismatch = [];
+    ids.forEach(function (cid) {
+      var s = games[cid].scores || {};
+      var sh = sumComplete(s.periodsHome), sa = sumComplete(s.periodsAway);
+      [[sh, s.finalHome, "home"], [sa, s.finalAway, "away"]].forEach(function (pair) {
+        var sum = pair[0], fin = pair[1];
+        if (sum === null || typeof fin !== "number" || !isFinite(fin)) return;
+        if (sum !== fin) periodMismatch.push({ gameId: cid, side: pair[2], sumOfPeriods: sum, final: fin });
+      });
+    });
+    out.checks.finalVsPeriodSum = { status: periodMismatch.length ? "FINDINGS" : "PASS", count: periodMismatch.length };
+    periodMismatch.forEach(function (f) { out.findings.push({ check: "finalVsPeriodSum", severity: "HIGH", gameId: f.gameId, evidence: f }); });
+
+    /* v-6 regulation/OT separation: OT-length period rows without regulation scores. */
+    var otIssues = ids.filter(function (cid) {
+      var s = games[cid].scores || {};
+      var rows = Math.max(Array.isArray(s.periodsHome) ? s.periodsHome.length : 0, Array.isArray(s.periodsAway) ? s.periodsAway.length : 0);
+      return rows > 4 && (s.regulationHome == null || s.regulationAway == null);
+    });
+    out.checks.regulationOtSeparation = { status: otIssues.length ? "FINDINGS" : "PASS", count: otIssues.length };
+    otIssues.forEach(function (cid) {
+      out.findings.push({ check: "regulationOtSeparation", severity: "MEDIUM", gameId: cid, evidence: { periodRows: (games[cid].scores.periodsHome || []).length, regulationHome: games[cid].scores.regulationHome, regulationAway: games[cid].scores.regulationAway } });
+    });
+
+    /* v-7 suspicious dates. */
+    var dateIssues = [];
+    ids.forEach(function (cid) {
+      var g = games[cid];
+      if (isFiniteMs(g.completedAt) && isFiniteMs(g.scheduledAt) && g.completedAt < g.scheduledAt) {
+        dateIssues.push({ gameId: cid, kind: "completed_before_scheduled", completedAt: g.completedAt, scheduledAt: g.scheduledAt });
+      }
+      if (isFiniteMs(g.scheduledAt) && (g.scheduledAt < 631152000000 || g.scheduledAt > now + 2 * 365 * 86400000)) {
+        dateIssues.push({ gameId: cid, kind: "scheduled_outside_plausible_range", scheduledAt: g.scheduledAt });
+      }
+      if (isFiniteMs(g.completedAt) && g.completedAt > now + 86400000) {
+        dateIssues.push({ gameId: cid, kind: "completed_in_future", completedAt: g.completedAt });
+      }
+    });
+    out.checks.suspiciousDates = { status: dateIssues.length ? "FINDINGS" : "PASS", count: dateIssues.length };
+    dateIssues.forEach(function (f) { out.findings.push({ check: "suspiciousDates", severity: "HIGH", gameId: f.gameId, evidence: f }); });
+
+    /* v-8 provider corrections (version history > 1) — informational, evidence kept. */
+    var corrected = ids.filter(function (cid) { return (games[cid].currentVersion || 1) > 1 || (games[cid].versions || []).length > 1; });
+    out.checks.providerCorrections = { status: corrected.length ? "FINDINGS" : "PASS", count: corrected.length };
+    corrected.forEach(function (cid) {
+      out.findings.push({ check: "providerCorrections", severity: "INFO", gameId: cid, evidence: { currentVersion: games[cid].currentVersion, versionCount: (games[cid].versions || []).length } });
+    });
+
+    /* v-9 cross-provider disagreements: recorded conflicts. */
+    var conflictIds = ids.filter(function (cid) { return (games[cid].conflicts || []).length > 0; });
+    out.checks.crossProviderDisagreements = { status: conflictIds.length ? "FINDINGS" : "PASS", count: conflictIds.length };
+    conflictIds.forEach(function (cid) {
+      out.findings.push({ check: "crossProviderDisagreements", severity: "HIGH", gameId: cid, evidence: games[cid].conflicts });
+    });
+
+    /* v-10 suspected coverage gaps in a team's eligible history — HEURISTIC, labelled.
+       A gap is a consecutive-eligible-game interval exceeding max(2x median, 14 days).
+       Games for the same team inside the interval that are INELIGIBLE are listed with
+       their eligibility gap as evidence; nothing is inferred beyond that. */
+    var gapFindings = 0;
+    var teamGameMap = {};
+    ids.forEach(function (cid) {
+      var g = games[cid];
+      [g.homeTeam, g.awayTeam].forEach(function (t) {
+        if (!t || !t.canonicalId) return;
+        (teamGameMap[t.canonicalId] = teamGameMap[t.canonicalId] || []).push(g);
+      });
+    });
+    Object.keys(teamGameMap).forEach(function (tcid) {
+      var eligible = teamGameMap[tcid].filter(function (g) { return g.verification === "VERIFIED" && isFiniteMs(g.completedAt); });
+      if (eligible.length < 3) return;
+      eligible.sort(function (a, b) { return a.completedAt - b.completedAt; });
+      var intervals = [];
+      for (var i = 1; i < eligible.length; i++) intervals.push(eligible[i].completedAt - eligible[i - 1].completedAt);
+      var sorted = intervals.slice().sort(function (a, b) { return a - b; });
+      var median = sorted[Math.floor(sorted.length / 2)];
+      var threshold = Math.max(2 * median, 14 * 86400000);
+      for (var j = 1; j < eligible.length; j++) {
+        var delta = eligible[j].completedAt - eligible[j - 1].completedAt;
+        if (delta <= threshold) continue;
+        var start = eligible[j - 1].completedAt, end = eligible[j].completedAt;
+        var ineligibleInside = teamGameMap[tcid].filter(function (g) {
+          return isFiniteMs(g.completedAt) && g.completedAt > start && g.completedAt < end && g.verification !== "VERIFIED";
+        }).map(function (g) { return { gameId: g.canonicalId, verification: g.verification, completedAt: g.completedAt }; });
+        gapFindings++;
+        out.findings.push({
+          check: "suspectedHistoryGap", severity: "MEDIUM", teamCanonicalId: tcid,
+          evidence: { intervalDays: Math.round(delta / 86400000), thresholdDays: Math.round(threshold / 86400000), heuristic: true, ineligibleGamesInsideInterval: ineligibleInside }
+        });
+      }
+    });
+    out.checks.suspectedHistoryGaps = { status: gapFindings.length || gapFindings ? "FINDINGS" : "PASS", count: gapFindings, heuristic: true };
+
+    var counts = {};
+    out.findings.forEach(function (f) { counts[f.severity] = (counts[f.severity] || 0) + 1; });
+    out.summary = { totalFindings: out.findings.length, bySeverity: counts };
+    return out;
+  }
+
+  root.__bbHistVerifyLedger = verifyLedger;
+  root.BBHistVerify = { verifyLedger: verifyLedger, readOnly: true };
+})(typeof window !== "undefined" ? window : globalThis);
+/* === BB-HIST-VERIFY-V1 END === */
+/* === BB-HIST-REPAIR2-V1 BEGIN === */
+/* Close-out order Part C1 (saved-prediction source wiring) and C8 (export mechanism).
+   READ-ONLY against every production store: tracker (BB_AUTOPARLAY_V1), learner
+   IndexedDB (BB_AUTONOMOUS_LEARNER_DB_V1 / "batches"), learner localStorage fallback
+   (BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES). Originals are never modified.
+   The only key this block writes is its own export/wire bookkeeping key
+   (BB_HIST_REPAIR2_V1). No network access. */
+(function (root) {
+  "use strict";
+  var LS_KEY = "BB_HIST_REPAIR2_V1";
+  var AP_KEY = "BB_AUTOPARLAY_V1";
+  var AL_DB = "BB_AUTONOMOUS_LEARNER_DB_V1";
+  var AL_FALLBACK_KEY = "BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES";
+
+  function isFiniteMs(v) { return typeof v === "number" && isFinite(v) && v > 0; }
+  function readLS(key) {
+    try {
+      var raw = root.localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  function parseEventMs(v) {
+    if (v == null || v === "") return null;
+    var text = String(v).trim();
+    if (!text) return null;
+    var hasClock = /^\d{10,13}$/.test(text) || /(?:T|\s)\d{1,2}:\d{2}/.test(text);
+    if (!hasClock) return null;
+    if (/^\d{13}$/.test(text)) return Number(text);
+    if (/^\d{10}$/.test(text)) return Number(text) * 1000;
+    var t = Date.parse(text);
+    return isFinite(t) && t > 0 ? t : null;
+  }
+
+  /* ---------------- C1a: tracker source (BB_AUTOPARLAY_V1.S.games) ---------------- */
+  function trackerRows() {
+    var state = readLS(AP_KEY);
+    var games = state && state.S && state.S.games ? state.S.games : null;
+    if (!games) return { rows: [], skipped: [], error: null };
+    var rows = [], skipped = [];
+    Object.keys(games).forEach(function (k) {
+      var g = games[k];
+      if (!g) return;
+      var capturedAt = Number(g.at);
+      var cutoffMs = parseEventMs(g.eventDate);
+      /* No clock time is never guessed: the row is kept with cutoffMs null and the
+         repair job honestly classifies it UNRECOVERABLE (cutoff_missing_or_invalid). */
+      rows.push({
+        predictionId: "tracker:" + k,
+        leagueKey: g.league == null ? null : String(g.league),
+        market: null,
+        capturedAt: isFiniteMs(capturedAt) ? capturedAt : null,
+        cutoffMs: cutoffMs,
+        homeTeam: { nameRaw: g.home == null ? "" : String(g.home) },
+        awayTeam: { nameRaw: g.away == null ? "" : String(g.away) },
+        sourceMeta: { srMatchId: g.srMatchId || null, dayKey: g.dayKey || null, trackerStatus: g.status || null }
+      });
+    });
+    return { rows: rows, skipped: skipped, error: null };
+  }
+
+  /* ---------------- C1b: learner batch -> prediction records ---------------- */
+  function learnerBatchRows(batches, sourceName) {
+    var rows = [], skipped = [];
+    (Array.isArray(batches) ? batches : []).forEach(function (b) {
+      if (!b || !b.id) { skipped.push({ source: sourceName, reason: "batch_without_id" }); return; }
+      var capturedAt = Number(b.capturedAtMs);
+      var eventDateMs = Number(b.eventDateMs);
+      var markets = Array.isArray(b.markets) ? b.markets : [];
+      if (!markets.length) {
+        skipped.push({ source: sourceName, batchId: String(b.id), reason: "batch_without_market_rows" });
+        return;
+      }
+      markets.forEach(function (m) {
+        var mk = m && m.marketKey ? String(m.marketKey) : "";
+        if (!mk) { skipped.push({ source: sourceName, batchId: String(b.id), reason: "market_row_without_marketKey" }); return; }
+        rows.push({
+          predictionId: "learner:" + String(b.id) + ":" + mk,
+          leagueKey: b.league == null ? null : String(b.league),
+          market: mk,
+          capturedAt: isFiniteMs(capturedAt) ? capturedAt : null,
+          cutoffMs: isFiniteMs(eventDateMs) ? eventDateMs : null,
+          homeTeam: { nameRaw: b.teamAName == null ? "" : String(b.teamAName) },
+          awayTeam: { nameRaw: b.teamBName == null ? "" : String(b.teamBName) },
+          sourceMeta: { batchId: String(b.id), teamAId: b.teamAId || null, teamBId: b.teamBId || null, eventId: b.eventId || null, competitionId: b.competitionId || null, seasonId: b.seasonId || null }
+        });
+      });
+    });
+    return { rows: rows, skipped: skipped };
+  }
+
+  function learnerFallbackRows() {
+    var state = readLS(AL_FALLBACK_KEY);
+    if (!Array.isArray(state)) return { rows: [], skipped: [], error: Array.isArray(state) ? null : "fallback_store_missing_or_not_array" };
+    var r = learnerBatchRows(state, "learner-fallback");
+    return { rows: r.rows, skipped: r.skipped, error: null };
+  }
+
+  /* ---------------- C1c: learner IndexedDB source (async read, then sync registration) ---------------- */
+  function idbReadAllBatches() {
+    return new Promise(function (resolve) {
+      if (!root.indexedDB) { resolve({ ok: false, reason: "indexedDB_unavailable" }); return; }
+      var rq;
+      try { rq = root.indexedDB.open(AL_DB); } catch (e) { resolve({ ok: false, reason: "indexedDB_open_threw", error: String(e && e.message || e) }); return; }
+      rq.onerror = function () { resolve({ ok: false, reason: "indexedDB_open_failed" }); };
+      rq.onsuccess = function () {
+        var db = rq.result;
+        var tx, store;
+        try { tx = db.transaction(["batches"], "readonly"); store = tx.objectStore("batches"); }
+        catch (e) { db.close(); resolve({ ok: false, reason: "batches_store_missing" }); return; }
+        var req = typeof store.getAll === "function" ? store.getAll() : null;
+        if (!req) { db.close(); resolve({ ok: false, reason: "getAll_unsupported" }); return; }
+        req.onsuccess = function () { db.close(); resolve({ ok: true, batches: req.result || [] }); };
+        req.onerror = function () { db.close(); resolve({ ok: false, reason: "getAll_failed" }); };
+      };
+    });
+  }
+
+  var lastWire = null;
+  function registerRows(name, result) {
+    var reg = root.__bbHistRepairRegisterSource;
+    if (typeof reg !== "function") return { name: name, registered: false, error: "repair_source_registry_unavailable" };
+    var r = reg(name, function () { return result.rows; });
+    return { name: name, registered: !!(r && r.ok), count: result.rows.length, skipped: result.skipped.length, skippedDetail: result.skipped.slice(0, 20), error: result.error || (r && r.ok ? null : "registration_rejected") };
+  }
+
+  function wireSources() {
+    var summary = { generatedAt: new Date().toISOString(), readOnly: true, sources: [], skippedTotal: 0, note: "tracker predictions with a date-only eventDate are kept with cutoffMs null (never guessed) and classified UNRECOVERABLE by the repair job; learner batches without capturedAtMs fall back to cutoffSource=INFERRED_FROM_CAPTURE" };
+    var tracker = trackerRows();
+    summary.sources.push(registerRows("tracker-autoparlay", tracker));
+    var fallback = learnerFallbackRows();
+    summary.sources.push(registerRows("learner-fallback", fallback));
+    summary.skippedTotal = summary.sources.reduce(function (n, s) { return n + (s.skipped || 0); }, 0);
+    lastWire = summary;
+    persist({ lastWire: summary });
+    return Promise.resolve(summary);
+  }
+
+  function wireSourcesWithLearnerDb() {
+    return idbReadAllBatches().then(function (res) {
+      var summary = { generatedAt: new Date().toISOString(), readOnly: true, sources: [], skippedTotal: 0 };
+      var tracker = trackerRows();
+      summary.sources.push(registerRows("tracker-autoparlay", tracker));
+      var fallback = learnerFallbackRows();
+      summary.sources.push(registerRows("learner-fallback", fallback));
+      if (res.ok) {
+        var r = learnerBatchRows(res.batches, "learner-idb");
+        summary.sources.push(registerRows("learner-idb", { rows: r.rows, skipped: r.skipped, error: null }));
+      } else {
+        summary.sources.push({ name: "learner-idb", registered: false, count: 0, error: res.reason });
+      }
+      summary.skippedTotal = summary.sources.reduce(function (n, s) { return n + (s.skipped || 0); }, 0);
+      lastWire = summary;
+      persist({ lastWire: summary });
+      return summary;
+    });
+  }
+
+  /* ---------------- C8: export mechanism ---------------- */
+  function persist(patch) {
+    try {
+      var cur = readLS(LS_KEY) || {};
+      var next = Object.assign(cur, patch, { savedAt: Date.now() });
+      root.localStorage.setItem(LS_KEY, JSON.stringify(next));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function collectExport() {
+    var exp = {
+      schema: "bb-hist-repair-export-v1",
+      exportedAt: new Date().toISOString(),
+      readOnly: true,
+      repairReport: typeof root.__bbHistRepairReport === "function" ? root.__bbHistRepairReport() : null,
+      repairRecords: typeof root.__bbHistRepairRecords === "function" ? root.__bbHistRepairRecords() : null,
+      repairStatus: typeof root.__bbHistRepairStatus === "function" ? root.__bbHistRepairStatus() : null,
+      lastWire: lastWire || (readLS(LS_KEY) || {}).lastWire || null,
+      lastVerify: (readLS(LS_KEY) || {}).lastVerify || null
+    };
+    return exp;
+  }
+
+  function exportReport() {
+    var exp = collectExport();
+    var json = JSON.stringify(exp, null, 2);
+    var filename = "bb-hist-repair-export-" + new Date().toISOString().replace(/[:.]/g, "-") + ".json";
+    var delivered = "returned";
+    try {
+      if (typeof root.Blob === "function" && typeof root.document !== "undefined" && root.document && typeof root.document.createElement === "function") {
+        var a = root.document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+        a.download = filename;
+        root.document.body.appendChild(a);
+        a.click();
+        root.document.body.removeChild(a);
+        delivered = "download-started";
+      }
+    } catch (e) { delivered = "returned"; }
+    return { filename: filename, delivered: delivered, bytes: json.length, json: json };
+  }
+
+  /* Close-out order C4/C8: run the ledger verification and persist it for export. */
+  function verifyAndPersist(ledgerApi) {
+    var p = ledgerApi ? Promise.resolve(ledgerApi)
+      : (typeof root.__bbHistLedgerReady === "function" ? root.__bbHistLedgerReady() : Promise.reject(new Error("ledger_unavailable")));
+    return p.then(function (ledger) {
+      if (typeof root.__bbHistVerifyLedger !== "function") return { ok: false, reason: "verify_block_unavailable" };
+      var result = root.__bbHistVerifyLedger(ledger);
+      persist({ lastVerify: result });
+      lastVerify = result;
+      return { ok: true, result: result };
+    }, function (err) {
+      return { ok: false, reason: "ledger_unavailable", error: String(err && err.message || err) };
+    });
+  }
+  var lastVerify = null;
+
+  root.__bbHistRepair2Verify = verifyAndPersist;
+  root.__bbHistRepairWireSources = wireSources;
+  root.__bbHistRepairWireSourcesWithLearnerDb = wireSourcesWithLearnerDb;
+  root.__bbHistRepairExportReport = exportReport;
+  root.BBHistRepair2 = {
+    lsKey: LS_KEY,
+    trackerRows: trackerRows,
+    learnerBatchRows: learnerBatchRows,
+    learnerFallbackRows: learnerFallbackRows,
+    wireSources: wireSources,
+    wireSourcesWithLearnerDb: wireSourcesWithLearnerDb,
+    verifyAndPersist: verifyAndPersist,
+    exportReport: exportReport
+  };
+})(typeof window !== "undefined" ? window : globalThis);
+/* === BB-HIST-REPAIR2-V1 END === */
+/* === BB-HIST-BACKFILL-V1 BEGIN === */
+/* Close-out order Part C3: resumable, rate-limited, idempotent historical backfill.
+   Pulls each team's last played events from the SofaScore team-events endpoint already
+   used by this codebase's data flows, preserves the RAW provider response durably, and
+   ingests results ONLY through the Step 3 ledger APIs. This is the ONLY history block
+   with network access; tests inject fetchImpl, and no real-network run has happened in
+   CI (sandbox has no network) — real-browser/real-network execution is owner-side.
+   Completion timestamps are still unknown from this provider: observations keep
+   completedAt = null and therefore remain ineligible for as-of history until a genuine
+   completion-evidence path is authorized (Step 3 doc, Part B3). Nothing is fabricated.
+   Persistence uses ONLY its own keys: BB_HIST_BACKFILL_V1 (resume state) and
+   BB_HIST_BACKFILL_RAW_V1 (append-only raw response store). */
+(function (root) {
+  "use strict";
+  var STATE_KEY = "BB_HIST_BACKFILL_V1";
+  var RAW_KEY = "BB_HIST_BACKFILL_RAW_V1";
+  var MAX_PAGE = 3;
+
+  function readLS(key) {
+    try { var raw = root.localStorage.getItem(key); return raw ? JSON.parse(raw) : null; }
+    catch (e) { return null; }
+  }
+  function writeLS(key, value) {
+    try { root.localStorage.setItem(key, JSON.stringify(value)); return true; }
+    catch (e) { return false; }
+  }
+  function loadState() {
+    var s = readLS(STATE_KEY);
+    if (!s || s.schema !== "bb-hist-backfill-v1") {
+      return { schema: "bb-hist-backfill-v1", teams: {}, runs: [] };
+    }
+    return s;
+  }
+  function loadRawStore() {
+    var s = readLS(RAW_KEY);
+    if (!s || s.schema !== "bb-hist-backfill-raw-v1") {
+      return { schema: "bb-hist-backfill-raw-v1", events: {} };
+    }
+    return s;
+  }
+  function sleep(ms) {
+    return new Promise(function (resolve) {
+      var t0 = Date.now();
+      (function poll() { if (Date.now() - t0 >= ms) resolve(); else setTimeout(poll, Math.min(ms, 50)); })();
+    });
+  }
+
+  function eventToObservation(ev, fetchedAtMs) {
+    if (!ev || typeof ev !== "object") return null;
+    var statusType = ev.status && ev.status.type ? String(ev.status.type) : "";
+    if (statusType !== "finished") return { skip: "not_finished", statusType: statusType };
+    var home = ev.homeTeam || {}, away = ev.awayTeam || {};
+    var hs = ev.homeScore || {}, as = ev.awayScore || {};
+    if (typeof hs.current !== "number" || typeof as.current !== "number") return { skip: "missing_final_score" };
+    var ut = ev.tournament && ev.tournament.uniqueTournament ? ev.tournament.uniqueTournament : (ev.uniqueTournament || null);
+    function periodRow(scoreObj, keys) {
+      return keys.map(function (k) { return typeof scoreObj[k] === "number" ? scoreObj[k] : null; });
+    }
+    var PKEYS = ["period1", "period2", "period3", "period4"];
+    return {
+      providerName: "sofascore-api-backfill",
+      providerRecordId: "sofa-event-" + String(ev.id),
+      competitionId: ut && ut.id != null ? String(ut.id) : "",
+      competitionName: ut && ut.name ? String(ut.name) : "",
+      leagueKey: "",
+      leagueKeyResolved: false,
+      seasonId: ev.season && ev.season.id != null ? String(ev.season.id) : "",
+      seasonLabel: ev.season && ev.season.name ? String(ev.season.name) : "",
+      homeTeamId: home.id != null ? String(home.id) : "",
+      homeTeamName: home.name ? String(home.name) : null,
+      homeTeamCanonicalId: null,
+      awayTeamId: away.id != null ? String(away.id) : "",
+      awayTeamName: away.name ? String(away.name) : null,
+      awayTeamCanonicalId: null,
+      scheduledAt: typeof ev.startTimestamp === "number" ? ev.startTimestamp * 1000 : null,
+      /* Honest: this provider flow supplies no actual completion timestamp. */
+      completedAt: null,
+      retrievedAt: fetchedAtMs,
+      status: "COMPLETED",
+      verification: "PROVIDER_OBSERVED",
+      venue: {},
+      scores: {
+        finalHome: hs.current, finalAway: as.current,
+        regulationHome: null, regulationAway: null,
+        overtimeHome: null, overtimeAway: null,
+        periodsHome: periodRow(hs, PKEYS),
+        periodsAway: periodRow(as, PKEYS)
+      },
+      payloadRef: RAW_KEY + "#sofa-event-" + String(ev.id),
+      payload: { eventId: ev.id, startTimestamp: ev.startTimestamp, statusType: statusType, hasPeriodKeys: PKEYS.some(function (k) { return typeof hs[k] === "number"; }) }
+    };
+  }
+
+  function backfillRun(opts) {
+    opts = opts || {};
+    var startedAt = Date.now();
+    var fetchImpl = opts.fetchImpl || (typeof root.fetch === "function" ? root.fetch.bind(root) : null);
+    if (!fetchImpl) return Promise.resolve({ ok: false, reason: "fetch_unavailable" });
+    var delayMs = typeof opts.delayMs === "number" && opts.delayMs >= 0 ? opts.delayMs : 1500;
+    var pagesPerTeam = typeof opts.pagesPerTeam === "number" ? Math.max(0, Math.min(MAX_PAGE + 1, Math.floor(opts.pagesPerTeam))) : MAX_PAGE + 1;
+    var ledgerPromise = opts.ledger ? Promise.resolve(opts.ledger)
+      : (typeof root.__bbHistLedgerReady === "function" ? root.__bbHistLedgerReady() : Promise.reject(new Error("ledger_unavailable")));
+    var teams = Array.isArray(opts.teams) ? opts.teams : [];
+    var state = loadState();
+    var rawStore = loadRawStore();
+    var rateLimitEvents = 0;
+
+    return ledgerPromise.then(function (ledger) {
+      if (!ledger || typeof ledger.ingest !== "function") return { ok: false, reason: "ledger_ingest_unavailable" };
+      var teamSummaries = [];
+      var chain = Promise.resolve();
+      teams.forEach(function (team) {
+        chain = chain.then(function () {
+          var teamId = team && team.providerId != null ? String(team.providerId) : "";
+          if (!teamId) { teamSummaries.push({ teamId: null, error: "team_provider_id_missing" }); return Promise.resolve(); }
+          var tstate = state.teams[teamId] = state.teams[teamId] || { pagesDone: 0, eventsDone: {}, lastRunAt: null };
+          var summary = { teamId: teamId, nameRaw: team.nameRaw || null, pagesFetched: 0, eventsIngested: 0, eventsSkipped: 0, errors: [] };
+          var pageChain = Promise.resolve();
+          var _loopPage = function (page) {
+            pageChain = pageChain.then(function () {
+              if (summary.errors.length || summary.stop) return;
+              if (page <= tstate.pagesDone - 1 && !opts.refetchCompletedPages) { return; }
+              var url = "https://www.sofascore.com/api/v1/team/" + encodeURIComponent(teamId) + "/events/last/" + page;
+              return Promise.resolve().then(function () { return fetchImpl(url); }).then(function (resp) {
+                rateLimitEvents++;
+                if (!resp || !resp.ok) { summary.errors.push("http_" + (resp && resp.status)); return; }
+                return resp.text().then(function (text) {
+                  var fetchedAtMs = Date.now();
+                  var parsed;
+                  try { parsed = JSON.parse(text); } catch (e) { summary.errors.push("json_parse_failed"); return; }
+                  var events = parsed && Array.isArray(parsed.events) ? parsed.events : [];
+                  if (!events.length) {
+                    tstate.pagesDone = Math.max(tstate.pagesDone, page + 1);
+                    summary.stop = true;
+                    return;
+                  }
+                  var ingestChain = Promise.resolve();
+                  events.forEach(function (ev) {
+                    ingestChain = ingestChain.then(function () {
+                      var eid = ev && ev.id != null ? String(ev.id) : null;
+                      if (!eid) { summary.eventsSkipped++; return; }
+                      if (tstate.eventsDone[eid]) { summary.eventsSkipped++; return; }
+                      var obs = eventToObservation(ev, fetchedAtMs);
+                      if (!obs || obs.skip) { summary.eventsSkipped++; return; }
+                      rawStore.events["sofa-event-" + eid] = {
+                        teamId: teamId, page: page, fetchedAt: fetchedAtMs,
+                        raw: text.length > 200000 ? null : text,
+                        rawTruncated: text.length > 200000,
+                        rawBytes: text.length
+                      };
+                      var ing = ledger.ingest(obs);
+                      if (ing && ing.ok) {
+                        tstate.eventsDone[eid] = { at: fetchedAtMs, page: page };
+                        summary.eventsIngested++;
+                      } else {
+                        summary.errors.push("ingest_rejected:" + (ing && ing.reason || "unknown") + ":" + eid);
+                      }
+                      return;
+                    });
+                  });
+                  return ingestChain.then(function () {
+                    tstate.pagesDone = Math.max(tstate.pagesDone, page + 1);
+                    summary.pagesFetched++;
+                  });
+                });
+              }, function (err) {
+                summary.errors.push("fetch_failed:" + String(err && err.message || err));
+              }).then(function () {
+                return sleep(delayMs);
+              });
+            });
+          };
+          for (var page = 0; page < pagesPerTeam; page++) _loopPage(page);
+          return pageChain.then(function () {
+            tstate.lastRunAt = Date.now();
+            teamSummaries.push(summary);
+          });
+        });
+      });
+      return chain.then(function () {
+        state.runs = (state.runs || []).concat([{
+          at: startedAt, teams: teams.length,
+          eventsIngested: teamSummaries.reduce(function (n, s) { return n + (s.eventsIngested || 0); }, 0),
+          durationMs: Date.now() - startedAt
+        }]).slice(-50);
+        var stateOk = writeLS(STATE_KEY, state);
+        var rawOk = writeLS(RAW_KEY, rawStore);
+        return {
+          ok: true, startedAt: startedAt, durationMs: Date.now() - startedAt,
+          rateLimit: { delayMs: delayMs, requests: rateLimitEvents },
+          persistence: { stateSaved: stateOk, rawStoreSaved: rawOk },
+          resume: { stateKey: STATE_KEY, rawKey: RAW_KEY, pagesPerTeam: pagesPerTeam },
+          completionTimestampNote: "SofaScore team-events responses carry no actual completion timestamp in this flow; ingested observations keep completedAt=null and stay ineligible for as-of history until an authorized completion-evidence rule exists.",
+          teams: teamSummaries
+        };
+      });
+    }, function (err) {
+      return { ok: false, reason: "ledger_unavailable", error: String(err && err.message || err) };
+    });
+  }
+
+  root.__bbHistBackfillRun = backfillRun;
+  root.BBHistBackfill = {
+    stateKey: STATE_KEY, rawKey: RAW_KEY,
+    eventToObservation: eventToObservation,
+    backfillRun: backfillRun
+  };
+})(typeof window !== "undefined" ? window : globalThis);
+/* === BB-HIST-BACKFILL-V1 END === */
+
 
 </script>
 </body>

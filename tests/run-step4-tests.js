@@ -180,8 +180,8 @@ async function repairedLedgerWithHistory(gameCount, opts) {
     Object.assign({}, preds[0], { predictionId: "pred-5d", cutoffMs: null, capturedAt: null })
   ] });
   const r5 = sb5.__bbHistRepairRecords();
-  t("rj-5a: a tracker name uniquely matching the ingested history resolves through the name index",
-    r5["pred-5a"].dataStatus === "VERIFIED" && r5["pred-5a"].teams.home.resolvedBy === "unique-normalized-name", r5["pred-5a"].teams);
+  t("rj-5a: a tracker name uniquely matching the ingested history resolves through the name index (close-out C5: 1 eligible game < full L5 support is now honestly UNVERIFIED, previously VERIFIED)",
+    r5["pred-5a"].dataStatus === "UNVERIFIED" && r5["pred-5a"].teams.home.resolvedBy === "unique-normalized-name", r5["pred-5a"].teams);
   t("rj-5b: an unknown name is UNRECOVERABLE (identity_unresolved), never guessed",
     r5["pred-5b"].dataStatus === "UNRECOVERABLE" && r5["pred-5b"].reason.indexOf("home:identity_unresolved") === 0, r5["pred-5b"].reason);
   t("rj-5c: a missing team identity is UNRECOVERABLE (team_identity_missing)",

@@ -111,3 +111,78 @@ is `VERIFIED` with L10/L15/L20 honestly truncated at 8 and a
 - `docs/engine-overhaul/STEP-4-HISTORICAL-REPAIR.md` — this document
 - `docs/engine-overhaul/STEP-4-REPAIR-REPORT.json` — test-generated schema/fixtures
 - `docs/engine-overhaul/MASTER-CHECKLIST.md` — Step 4 status
+
+---
+
+## Close-out order Part C — delivered 2026-12-11 (Step 4 completion)
+
+### New shipped blocks in `index.html` (all read-only against production stores)
+
+- **`BB-HIST-VERIFY-V1` (C4)** — `__bbHistVerifyLedger(ledgerApi)`: read-only checks —
+  duplicates, team-identity candidates, competition assignment, season boundaries,
+  final-vs-period-sum, regulation/OT separation, suspicious dates, provider
+  corrections, cross-provider disagreements, and an explicitly HEURISTIC suspected-gap
+  detector. Every finding carries its evidence; nothing is auto-corrected.
+- **`BB-HIST-REPAIR2-V1` (C1, C8)** — `__bbHistRepairWireSources[WithLearnerDb]()`:
+  registers three read-only saved-prediction sources —
+  `tracker-autoparlay` (`BB_AUTOPARLAY_V1.S.games`), `learner-idb`
+  (`BB_AUTONOMOUS_LEARNER_DB_V1`, store `batches`), `learner-fallback`
+  (`BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES`) — one record per learner batch+market,
+  per-store counts, cross-store dedup by predictionId in the repair job.
+  `__bbHistRepairExportReport()` (C8) exports report + records + last verification.
+- **`BB-HIST-BACKFILL-V1` (C3)** — `__bbHistBackfillRun({ledger, teams, fetchImpl, ...})`:
+  resumable (per-team page cursor in `BB_HIST_BACKFILL_V1`), rate-limited (sequential,
+  default 1500 ms), idempotent (per-event done-set), raw provider responses preserved
+  append-only in `BB_HIST_BACKFILL_RAW_V1`, ingestion ONLY via `ledger.ingest`.
+  Covers SofaScore team-events pages 0..3 per team. **Network: NOT VERIFIED in CI
+  (sandbox has no network); tests inject a fake fetch. Real-network runs are
+  owner-side. Backfilled observations keep `completedAt: null` — no fabricated
+  completion timestamps.**
+
+### Changes to the repair job (`BB-HIST-REPAIR-V1`, additive)
+
+- **C2 cutoff provenance**: every record now carries `cutoffSource`
+  (`ORIGINAL` | `INFERRED_FROM_CAPTURE` | `UNRECOVERABLE`) + `cutoffSourceReason`.
+- **C5 snapshot statuses** — precise, all four reachable (game level: only VERIFIED
+  games are eligible, unchanged):
+  - `VERIFIED` — reconstruction from eligible VERIFIED games with full L5 support on
+    BOTH teams and no corrected (version > 1) games.
+  - `CORRECTED` — as VERIFIED but ≥ 1 used game has version > 1 (append-only
+    correction lineage present).
+  - `UNVERIFIED` — eligible history exists but is insufficient for full L5 support on
+    both teams (this is the previously-unreachable status; the old defensive
+    definition could never occur because only VERIFIED games are eligible).
+  - `UNRECOVERABLE` — zero eligible history, or identity/cutoff failure.
+- **C6 counterfactual precision**: each record carries per-side
+  `knownAtPrediction` summaries (`true`/`false`/`unknown` per game — was the game in
+  the stores before the prediction was made, evidenced by the earliest preserved
+  claim retrieval time) and an `asKnownAtTheTime` view computed ONLY from
+  known-before games. `COUNTERFACTUAL_RECONSTRUCTION` labelling unchanged.
+- **C7 report dimensions**: `bySeason`, `byMarket`, `periodScoreAvailability`,
+  `byCutoffSource` added; per-record `seasonId` and `periodAvailability` per side.
+
+### Real run (C8) — owner-side steps
+
+The real stores live in the owner's browser; CI/Node runs use fixtures only. In the
+live app console:
+
+1. `__bbHistRepairWireSourcesWithLearnerDb()` — registers all three sources, returns
+   per-store counts (this is the C1 report).
+2. `__bbHistRepairRun({})` — runs the full repair against the wired sources and the
+   live ledger.
+3. `__bbHistRepair2Verify()` — runs the C4 verification checks and stores the result.
+4. `__bbHistRepairExportReport()` — downloads `bb-hist-repair-export-<date>.json`
+   (report + records + verification). Send that file back for the committed
+   real-run report. **Real-run counts: NOT VERIFIED — awaiting the owner's export.**
+5. Backfill (optional, network): `__bbHistBackfillRun({ teams: [{providerId: "<sofa
+   team id>", nameRaw: "<name>"}] })` — resumable; rerun to continue.
+
+### Test results
+
+- `tests/run-closeout2-tests.js`: **59 passed / 0 failed** (new Part C suite + CI
+  workflow `.github/workflows/partc-tests.yml`).
+- `tests/run-step4-tests.js`: **47 passed / 0 failed** — one expectation updated:
+  **rj-5a** now expects `UNVERIFIED` instead of `VERIFIED` for a 1-eligible-game
+  ledger (close-out C5: full L5 support is required for VERIFIED; listed per the
+  director's changed-expectation rule).
+- Step 2 (77), Step 3 (319) and Part B (44) suites: unchanged, all passing.
