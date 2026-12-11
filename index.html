@@ -110753,7 +110753,9 @@ else setTimeout(renderPanel, 300);
    - No prediction formula, weight, market, settlement, line, eligibility or serving-path change.
    - Append-only versioning: an original source version is never overwritten or deleted.
    - No data is manufactured. No completion time is ever assumed from a schedule: only a
-     known actual completion timestamp can make a game eligible for a strict cutoff.
+     known actual completion timestamp, recorded finished-observation evidence, or the
+     director-authorized scheduled-start-plus-bound rule (a documented assumption, never
+     written into completedAt) can make a game eligible for a strict cutoff.
 
    Integrity labelling (director rev 2): all stored digests are paired 32-bit FNV-1a
    FINGERPRINTS. They are non-cryptographic change-detection and identity digests, suitable
@@ -110793,6 +110795,20 @@ else setTimeout(renderPanel, 300);
   /* Only VERIFIED completed games may enter completed-game form windows (director rev 2).
      PROVIDER_OBSERVED records are preserved in the ledger but never enter form windows. */
   var VERIFICATIONS_ELIGIBLE = { VERIFIED: true };
+
+  /* Director-authorized A+C eligibility rule (close-out B3, this revision).
+     Part A - legacy recovery: a COMPLETED game with a valid score basis and a KNOWN
+     scheduled start is eligible for as-of history from scheduledAt + COMPLETION_BOUND_MS,
+     and NEVER before its scheduled start. BOUND is a documented ASSUMPTION, not provider
+     evidence: it approximates the longest realistic basketball game including multiple
+     overtimes and delays. It never fabricates a completion timestamp: completedAt stays
+     null and the eligibility proof and ordering basis are labelled as bound-based.
+     Part C - forward capture: when the app observes a provider record in a finished state
+     (or a paste marked finished), the observation retrieval time is stored as completion
+     EVIDENCE (labelled as such), giving future games a genuine observed-finished proof.
+     Precedence: actual completion timestamp > observed-finished evidence >
+     scheduled-start-plus-bound. */
+  var COMPLETION_BOUND_MS = 3.5 * 3600 * 1000;
 
   /* ------------------------------------------------------------------ fingerprint */
   function fnv1a(str) {
@@ -111217,6 +111233,43 @@ else setTimeout(renderPanel, 300);
   }
 
   /* ------------------------------------------------------------------ ingest */
+  /* Director-authorized Part C — forward completion capture. When the app observes a
+     provider record in a finished state (or ingests a paste marked finished) and that
+     observation carries a KNOWN retrieval time and no actual completion timestamp, the
+     retrieval time is stored as completion EVIDENCE: proof that the game was already
+     finished at that moment. It is NEVER written into completedAt (no fabricated
+     completion timestamps) and is always labelled as evidence. The earliest such
+     observation is kept as the canonical evidence (it proves the most); every evidence
+     observation is appended to the log. Stale/unorderable observations do not create
+     evidence — only claims that pass the freshness gates do. */
+  function recordCompletionEvidence(game, obs, sourceLabel) {
+    if (!game || !obs) return false;
+    if (obs.status !== GAME_STATUS.COMPLETED) return false;
+    if (!isFiniteMs(obs.retrievedAt)) return false;
+    if (obs.completionKnown && isFiniteMs(obs.completedAt)) return false;
+    var entry = {
+      observedAt: obs.retrievedAt,
+      providerName: obs.providerName,
+      providerRecordId: obs.providerRecordId,
+      sourceLabel: String(sourceLabel || ""),
+      recordedAt: root.Date.now(),
+      note: "completion EVIDENCE (game observed in finished state at retrieval time); NOT an actual completion timestamp"
+    };
+    game.completionEvidenceLog = game.completionEvidenceLog || [];
+    game.completionEvidenceLog.push(entry);
+    if (!game.completionEvidence || !isFiniteMs(game.completionEvidence.observedAt) ||
+        obs.retrievedAt < game.completionEvidence.observedAt) {
+      game.completionEvidence = {
+        observedAt: entry.observedAt, providerName: entry.providerName,
+        providerRecordId: entry.providerRecordId, sourceLabel: entry.sourceLabel,
+        recordedAt: entry.recordedAt,
+        note: "completion EVIDENCE (game observed in finished state at retrieval time); NOT an actual completion timestamp"
+      };
+      return true;
+    }
+    return false;
+  }
+
   /* Director rev 4 — provider claim history: EVERY observation received for a game is
      appended here exactly once (deduplicated by content fingerprint), including stale and
      conflicting ones. It is immutable evidence and is included in version snapshots. */
@@ -111485,6 +111538,11 @@ else setTimeout(renderPanel, 300);
           obs.verification === VERIFICATION.VERIFIED) {
         game.verification = VERIFICATION.VERIFIED;
       }
+      /* Director-authorized Part C: a fresh finished observation records completion
+         evidence when the game has no actual completion timestamp. */
+      if (recordCompletionEvidence(game, obs, "cross-provider-observation-finished")) {
+        pushVersion(game, "completion-evidence-recorded:" + obs.providerName, obsFp);
+      }
       pushVersion(game, "second-source-enrichment:" + obs.providerName, obsFp);
       result.ok = true; result.action = "enriched"; result.version = game.currentVersion;
       return result;
@@ -111556,6 +111614,11 @@ else setTimeout(renderPanel, 300);
     recordClaimHistory(g, obs, initialFp, "fresh", "initial-claim");
     g.verification = deriveVerificationFromProviders(g);
     pushVersion(g, "initial-source:" + obs.providerName, initialFp);
+    /* Director-authorized Part C: a fresh finished observation of a NEW game records
+       completion evidence (when no actual completion timestamp was supplied). */
+    if (recordCompletionEvidence(g, obs, "initial-observation-finished")) {
+      pushVersion(g, "completion-evidence-recorded:initial", initialFp);
+    }
     return g;
   }
 
@@ -111595,6 +111658,11 @@ else setTimeout(renderPanel, 300);
     reconcileScores(game, obs);
     /* Director rev 6: a correction that changed a completion time re-derives the
        cross-provider completion-conflict state from the stored claims. */
+    /* Director-authorized Part C: a fresh finished correction also records completion
+       evidence when no actual completion timestamp is known. */
+    if (recordCompletionEvidence(game, obs, "provider-correction-finished")) {
+      pushVersion(game, "completion-evidence-recorded:" + obs.providerName, obsFp);
+    }
     reevaluateCompletionState(game);
     reevaluateConflicts(game);
     /* Director rev 6: the anchor is a pure function of the full preserved claim set, so it
@@ -111934,6 +112002,8 @@ else setTimeout(renderPanel, 300);
       homeTeam: g.homeTeam, awayTeam: g.awayTeam,
       scheduledAt: g.scheduledAt, completedAt: g.completedAt, completionKnown: g.completionKnown,
       completionConflicted: g.completionConflicted === true,
+      completionEvidence: g.completionEvidence || null,
+      completionEvidenceLog: g.completionEvidenceLog || [],
       status: g.status, venue: g.venue, scores: g.scores, verification: g.verification,
       providerIds: Object.keys(g.providers || {}).sort(),
       providers: g.providers || {},
@@ -112033,17 +112103,28 @@ else setTimeout(renderPanel, 300);
   }
 
   /* ------------------------------------------------------------- eligibility */
-  /* Strict as-of eligibility (director rev 2 — no duration assumptions). A game counts for
-     a team's pre-cutoff history only when ALL:
+  /* Strict as-of eligibility (director rev 2, extended by the director-authorized A+C
+     rule — see COMPLETION_BOUND_MS). A game counts for a team's pre-cutoff history only
+     when ALL:
      - explicit status COMPLETED,
      - verification VERIFIED (PROVIDER_OBSERVED is preserved in the ledger but never enters
        completed-game form windows),
-     - not under an unresolved duplicate flag,
-     - a KNOWN actual completion timestamp strictly earlier than the cutoff exists.
-       A game completed exactly AT the cutoff is excluded. A game whose completion time is
-       unknown is NEVER eligible, regardless of how old its scheduled start is: an elapsed
-       schedule slot is not proof of completion (delayed, suspended and abandoned games all
-       prove that). */
+     - not under an unresolved duplicate flag or exclusion,
+     - AND its completion before the cutoff is established by one of three proofs, in
+       precedence order:
+       1. a KNOWN actual completion timestamp strictly earlier than the cutoff
+          (proof "actual-completion-timestamp"; exactly-at-cutoff excluded);
+       2. completion EVIDENCE — the ledger observed the provider record in a finished
+          state at a retrieval time strictly earlier than the cutoff
+          (proof "observed-finished-before-cutoff"); this is evidence, not a fabricated
+          completion timestamp;
+       3. the authorized legacy-recovery bound: COMPLETED + valid score basis + known
+          scheduled start, with cutoff strictly after scheduledAt + COMPLETION_BOUND_MS
+          (proof "scheduled-start-plus-bound"; BOUND is a documented assumption and never
+          before the scheduled start). A game with unknown completion, no evidence and an
+          unknown scheduled start stays ineligible ("scheduled_start_unknown"); a game
+          whose bound window has not yet passed stays ineligible
+          ("within_completion_bound_window"). No completion timestamp is ever invented. */
   function eligibilityOf(g, cutoffMs) {
     var reason = null;
     if (!g || typeof g !== "object") return { eligible: false, proof: null, reason: "missing_game" };
@@ -112071,11 +112152,25 @@ else setTimeout(renderPanel, 300);
       }
     }
     if (reason) return { eligible: false, proof: null, reason: reason };
-    if (!g.completionKnown || !isFiniteMs(g.completedAt)) {
-      return { eligible: false, proof: null, reason: "completion_timestamp_unknown" };
+    if (g.completionKnown && isFiniteMs(g.completedAt)) {
+      if (g.completedAt < cutoffMs) return { eligible: true, proof: "actual-completion-timestamp", reason: null };
+      return { eligible: false, proof: "actual-completion-timestamp", reason: "completed_at_or_after_cutoff" };
     }
-    if (g.completedAt < cutoffMs) return { eligible: true, proof: "actual-completion-timestamp", reason: null };
-    return { eligible: false, proof: "actual-completion-timestamp", reason: "completed_at_or_after_cutoff" };
+    /* Director-authorized A+C: completion-evidence and scheduled-bound paths. Both require
+       the status/score-basis/verification gates already passed above. */
+    if (g.completionEvidence && isFiniteMs(g.completionEvidence.observedAt) &&
+        g.completionEvidence.observedAt < cutoffMs) {
+      return { eligible: true, proof: "observed-finished-before-cutoff", reason: null };
+    }
+    /* Evidence at or after the cutoff proves nothing yet; the authorized bound rule below
+       still applies on its own preconditions (COMPLETED + valid score basis + known start). */
+    if (!isFiniteMs(g.scheduledAt)) {
+      return { eligible: false, proof: null, reason: "scheduled_start_unknown" };
+    }
+    if (g.scheduledAt + COMPLETION_BOUND_MS < cutoffMs) {
+      return { eligible: true, proof: "scheduled-start-plus-bound", reason: null };
+    }
+    return { eligible: false, proof: "scheduled-start-plus-bound", reason: "within_completion_bound_window" };
   }
 
   /* Director rev 4 — period-market eligibility is DISTINCT from full-time eligibility.
@@ -112102,6 +112197,18 @@ else setTimeout(renderPanel, 300);
       if (g.homeTeam.canonicalId !== teamCanonicalId && g.awayTeam.canonicalId !== teamCanonicalId) return;
       var el = eligibilityOf(g, cutoffMs);
       if (!el.eligible) return;
+      /* Ordering basis follows the eligibility proof: known completion timestamp >
+         observed-finished evidence time > scheduled-start-plus-bound estimate (documented
+         assumption, never presented as an actual completion time). */
+      var orderMs, orderBasis;
+      if (g.completionKnown && isFiniteMs(g.completedAt)) {
+        orderMs = g.completedAt; orderBasis = "actual-completion";
+      } else if (g.completionEvidence && isFiniteMs(g.completionEvidence.observedAt)) {
+        orderMs = g.completionEvidence.observedAt; orderBasis = "finished-observed";
+      } else {
+        orderMs = isFiniteMs(g.scheduledAt) ? g.scheduledAt + COMPLETION_BOUND_MS : null;
+        orderBasis = "scheduled-plus-bound-estimate";
+      }
       rows.push({
         canonicalId: g.canonicalId,
         version: g.currentVersion,
@@ -112114,7 +112221,8 @@ else setTimeout(renderPanel, 300);
         scheduledAt: g.scheduledAt,
         completedAt: g.completedAt,
         completionKnown: !!g.completionKnown,
-        orderMs: g.completedAt,
+        orderMs: orderMs,
+        orderBasis: orderBasis,
         eligibilityProof: el.proof,
         scores: {
           derivedTotalHome: g.scores.derivedTotalHome, derivedTotalAway: g.scores.derivedTotalAway,
@@ -112143,7 +112251,7 @@ else setTimeout(renderPanel, 300);
         L5: Math.min(5, games.length), L10: Math.min(10, games.length),
         L15: Math.min(15, games.length), L20: Math.min(20, games.length)
       },
-      note: games.length < 20 ? "only " + games.length + " VERIFIED completed games with known completion timestamps available before cutoff; smaller windows reported honestly, nothing fabricated" : "full"
+      note: games.length < 20 ? "only " + games.length + " eligible VERIFIED completed games available before cutoff (completion proven by actual timestamp, finished-observation evidence, or the authorized scheduled+bound rule); smaller windows reported honestly, nothing fabricated" : "full"
     };
   }
 
@@ -112171,8 +112279,8 @@ else setTimeout(renderPanel, 300);
       missingDataExplanation: [],
       deterministic: true
     };
-    if (homeHist.availableCount < 20) rec.missingDataExplanation.push("home team has only " + homeHist.availableCount + " eligible (VERIFIED + known completion) games before cutoff (L20 truncated honestly)");
-    if (awayHist.availableCount < 20) rec.missingDataExplanation.push("away team has only " + awayHist.availableCount + " eligible (VERIFIED + known completion) games before cutoff (L20 truncated honestly)");
+    if (homeHist.availableCount < 20) rec.missingDataExplanation.push("home team has only " + homeHist.availableCount + " eligible (VERIFIED completed) games before cutoff (L20 truncated honestly)");
+    if (awayHist.availableCount < 20) rec.missingDataExplanation.push("away team has only " + awayHist.availableCount + " eligible (VERIFIED completed) games before cutoff (L20 truncated honestly)");
     rec.reconstructionFingerprint = fingerprintOf({
       cutoffMs: cutoffMs, home: homeHist, away: awayHist,
       predictionId: rec.predictionId, leagueKey: rec.leagueKey
@@ -112267,7 +112375,7 @@ else setTimeout(renderPanel, 300);
     var summary = { registryLeagues: rows.length, NO_DATA: 0, NO_VERIFIED_DATA: 0, INSUFFICIENT_DEPTH: 0, COVERED: 0 };
     rows.forEach(function (r) { summary[r.coverage] += 1; });
     return { schemaVersion: SCHEMA_VERSION, generatedAt: root.Date.now(), summary: summary, unattributedGames: unattributedGames, leagues: rows,
-      note: "A league is COVERED only when stored evidence proves at least one team with 20 VERIFIED completed games with KNOWN completion timestamps. Registry membership alone never implies coverage. Games without a resolved league mapping are counted as unattributed and never misattributed to another league." };
+      note: "A league is COVERED only when stored evidence proves at least one team with 20 eligible VERIFIED completed games (completion proven by actual timestamp, finished-observation evidence, or the authorized scheduled+bound rule). Registry membership alone never implies coverage. Games without a resolved league mapping are counted as unattributed and never misattributed to another league." };
   }
 
   /* -------------------------------------------------- existing-store ingestion */
@@ -112481,7 +112589,7 @@ else setTimeout(renderPanel, 300);
     }
     var api = {
       schemaVersion: SCHEMA_VERSION,
-      constants: { GAME_STATUS: GAME_STATUS, VERIFICATION: VERIFICATION, MERGE_WINDOW_MS: MERGE_WINDOW_MS, FINGERPRINT_NOTE: FINGERPRINT_NOTE },
+      constants: { GAME_STATUS: GAME_STATUS, VERIFICATION: VERIFICATION, MERGE_WINDOW_MS: MERGE_WINDOW_MS, COMPLETION_BOUND_MS: COMPLETION_BOUND_MS, FINGERPRINT_NOTE: FINGERPRINT_NOTE },
       storageKind: storage.kind,
       persistence: persistence,
       /* Director rev 6 — encapsulation: the mutable canonical state is PRIVATE. Production
@@ -114063,7 +114171,9 @@ else setTimeout(renderPanel, 300);
    with network access; tests inject fetchImpl, and no real-network run has happened in
    CI (sandbox has no network) — real-browser/real-network execution is owner-side.
    Completion timestamps are still unknown from this provider: observations keep
-   completedAt = null and therefore remain ineligible for as-of history until a genuine
+   completedAt = null (no fabricated completion). Under the director-authorized A+C
+   eligibility rule, each finished observation records completion EVIDENCE at its
+   retrieval time and legacy finished games become eligible from scheduled start + 3.5h;
    completion-evidence path is authorized (Step 3 doc, Part B3). Nothing is fabricated.
    Persistence uses ONLY its own keys: BB_HIST_BACKFILL_V1 (resume state) and
    BB_HIST_BACKFILL_RAW_V1 (append-only raw response store). */
@@ -114247,7 +114357,7 @@ else setTimeout(renderPanel, 300);
           rateLimit: { delayMs: delayMs, requests: rateLimitEvents },
           persistence: { stateSaved: stateOk, rawStoreSaved: rawOk },
           resume: { stateKey: STATE_KEY, rawKey: RAW_KEY, pagesPerTeam: pagesPerTeam },
-          completionTimestampNote: "SofaScore team-events responses carry no actual completion timestamp in this flow; ingested observations keep completedAt=null and stay ineligible for as-of history until an authorized completion-evidence rule exists.",
+          completionTimestampNote: "SofaScore team-events responses carry no actual completion timestamp in this flow; ingested observations keep completedAt=null (no fabricated completion). Under the director-authorized A+C rule each finished observation records completion EVIDENCE at its retrieval time (observed-finished-before-cutoff) and legacy finished games become eligible from scheduled start + 3.5h (scheduled-start-plus-bound); no completion timestamp is ever invented.",
           teams: teamSummaries
         };
       });

@@ -249,9 +249,9 @@ const abaLeague = registry.leagues.find(l => l.id === "aba");
     t("cl-15a: B3 completion-timestamp investigation section exists", doc.indexOf("Part B3 — completion-timestamp investigation") !== -1, null);
     t("cl-15b: findings table covers both stores + paste flow", doc.indexOf("BB_TEAM_RESULTS_V1") !== -1 && doc.indexOf("BB_QX_STORE_V1") !== -1 && doc.indexOf("ssSofaNormalizeEvent") !== -1, null);
     t("cl-15c: all three proposed options documented with trade-offs", doc.indexOf("Option A —") !== -1 && doc.indexOf("Option B —") !== -1 && doc.indexOf("Option C —") !== -1, null);
-    t("cl-15d: report stops for owner authorization and records that nothing was implemented", doc.indexOf("awaiting owner authorization") !== -1 && doc.indexOf("No implementation has been made") !== -1, null);
-    t("cl-15e: ledger adapters still set completedAt: null (no silent eligibility rule)", (ledgerSource.match(/completedAt: null/g) || []).length >= 2, null);
-    t("cl-15f: no scheduled-start-bound eligibility rule was added to the ledger", ledgerSource.indexOf("BOUND") === -1 && ledgerSource.indexOf("scheduledAt + 3.5") === -1, null);
+    t("cl-15d: report records the director-authorized A+C implementation (Options A and C, superseding the earlier stop-for-authorization state)", doc.indexOf("Implemented (director-authorized A+C)") !== -1 && doc.indexOf("awaiting owner authorization (NOT implemented)") === -1, null);
+    t("cl-15e: ledger adapters still set completedAt: null (no fabricated completion timestamps)", (ledgerSource.match(/completedAt: null/g) || []).length >= 2, null);
+    t("cl-15f: the scheduled-start-bound rule exists ONLY as the director-authorized, labelled COMPLETION_BOUND_MS constant (assumption documented; never fabricated into completedAt)", ledgerSource.indexOf("COMPLETION_BOUND_MS") !== -1 && ledgerSource.indexOf("documented ASSUMPTION") !== -1 && (ledgerSource.match(/completedAt: null/g) || []).length >= 2, null);
   }
 
   console.log(`\ncloseout tests: ${passed} passed, ${failed} failed`);

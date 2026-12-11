@@ -1,6 +1,6 @@
 {
   "schemaVersion": "bb-hist-ledger-v1",
-  "generatedAt": 1796979790177,
+  "generatedAt": 1796983594923,
   "summary": {
     "registryLeagues": 305,
     "NO_DATA": 303,
@@ -3980,5 +3980,5 @@
       "recordedGaps": 0
     }
   ],
-  "note": "A league is COVERED only when stored evidence proves at least one team with 20 VERIFIED completed games with KNOWN completion timestamps. Registry membership alone never implies coverage. Games without a resolved league mapping are counted as unattributed and never misattributed to another league."
+  "note": "A league is COVERED only when stored evidence proves at least one team with 20 eligible VERIFIED completed games (completion proven by actual timestamp, finished-observation evidence, or the authorized scheduled+bound rule). Registry membership alone never implies coverage. Games without a resolved league mapping are counted as unattributed and never misattributed to another league."
 }

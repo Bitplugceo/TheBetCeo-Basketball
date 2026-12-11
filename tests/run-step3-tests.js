@@ -82,7 +82,7 @@ function ids(hist) { return hist.games.map(g => g.canonicalId); }
 
   const hist = l.orderedTeamHistory(tk1, cutoff);
   const got = ids(hist);
-  t("elig-exact: ONLY e1 enters the pre-cutoff history (exact ID set)", eq(got, [inBefore]), got);
+  t("elig-exact: e1 (known completion) + e9 (authorized scheduled+bound legacy recovery) enter the pre-cutoff history (exact ID set)", eq(got, [inBefore, unknownCompletion]), got);
   t("elig-x1: game completed exactly at cutoff excluded by exact ID", !got.includes(atCutoff), null);
   t("elig-x2: game completed after cutoff excluded by exact ID", !got.includes(afterCutoff), null);
   t("elig-x3: in-progress game excluded by exact ID", !got.includes(inProgress), null);
@@ -90,16 +90,28 @@ function ids(hist) { return hist.games.map(g => g.canonicalId); }
   t("elig-x5: abandoned game excluded by exact ID", !got.includes(abandoned), null);
   t("elig-x6: incomplete-score game excluded by exact ID", !got.includes(incomplete), null);
   t("elig-x7: PROVIDER_OBSERVED game excluded from windows (VERIFIED-only rule)", !got.includes(providerObserved), null);
-  t("elig-x8: game with unknown completion timestamp excluded (no elapsed-schedule assumption)", !got.includes(unknownCompletion), null);
+  t("elig-x8: game with unknown completion but final scores and a scheduled start 9 days old is eligible via the director-authorized scheduled+bound rule", got.includes(unknownCompletion), null);
   t("elig-x9: suspended-status game excluded by exact ID", !got.includes(suspended), null);
   t("elig-x10: delayed-status game excluded by exact ID", !got.includes(delayedStatus), null);
   const el = L.eligibilityOf(l.getGame(inBefore), cutoff);
   t("elig-proof: eligible game proof is actual-completion-timestamp", el.eligible === true && el.proof === "actual-completion-timestamp", el);
   const elUnknown = L.eligibilityOf(l.getGame(unknownCompletion), cutoff);
-  t("elig-proof-unknown: unknown completion reason is explicit", elUnknown.eligible === false && elUnknown.reason === "completion_timestamp_unknown", elUnknown);
+  t("elig-proof-unknown: unknown-completion legacy game is eligible with the explicit scheduled-start-plus-bound proof", elUnknown.eligible === true && elUnknown.proof === "scheduled-start-plus-bound", elUnknown);
+  const elUnknownRow = l.orderedTeamHistory(tk1, cutoff).games.find(g => g.canonicalId === unknownCompletion);
+  t("elig-order-basis: bound-eligible game is ordered by the labelled scheduled-plus-bound estimate with completedAt still null", elUnknownRow.orderBasis === "scheduled-plus-bound-estimate" && elUnknownRow.orderMs === (cutoff - 9 * DAY) + L.createLedger({}).constants.COMPLETION_BOUND_MS && elUnknownRow.completionKnown === false && elUnknownRow.completedAt === null, elUnknownRow);
   const elAt = L.eligibilityOf(l.getGame(atCutoff), cutoff);
   t("elig-boundary: exactly-at-cutoff reason is explicit", elAt.eligible === false && elAt.reason === "completed_at_or_after_cutoff", elAt);
-  t("elig-away: away team's history mirrors home team's (same exact ID set)", eq(ids(l.orderedTeamHistory(tk2, cutoff)), [inBefore]), null);
+  const elBoundRecent = L.eligibilityOf(l.getGame(gid(l, completedObs({ providerRecordId: "eb1", homeTeamId: "t1", homeTeamName: "T1", awayTeamId: "t2", awayTeamName: "T2", scheduledAt: cutoff - 3600000 }))), cutoff);
+  t("elig-bound-recent: a game whose scheduled+3.5h bound has not passed stays ineligible", elBoundRecent.eligible === false && elBoundRecent.reason === "within_completion_bound_window", elBoundRecent);
+  const elBoundExact = L.eligibilityOf(l.getGame(gid(l, completedObs({ providerRecordId: "eb2", homeTeamId: "t1", homeTeamName: "T1", awayTeamId: "t2", awayTeamName: "T2", scheduledAt: cutoff - 3.5 * 3600000 }))), cutoff);
+  t("elig-bound-exact: exactly at scheduled+3.5h is still ineligible (strictly earlier required)", elBoundExact.eligible === false && elBoundExact.reason === "within_completion_bound_window", elBoundExact);
+  /* scheduled_time_missing observations cannot be ingested, so the unknown-schedule case is
+     exercised directly against the exported eligibilityOf with a synthetic canonical game. */
+  const elNoSched = L.eligibilityOf({ status: C.COMPLETED, verification: V.VERIFIED, completionKnown: false, completedAt: null, completionConflicted: false, scheduledAt: null, scores: { reconciliation: { status: "reconciled" } } }, cutoff);
+  t("elig-no-sched: unknown completion AND unknown scheduled start stays ineligible (scheduled_start_unknown)", elNoSched.eligible === false && elNoSched.reason === "scheduled_start_unknown", elNoSched);
+  const elNoScores = L.eligibilityOf(l.getGame(gid(l, Object.assign(completedObs({ providerRecordId: "eb4", homeTeamId: "n1", homeTeamName: "NbA", awayTeamId: "n2", awayTeamName: "NbB", scheduledAt: cutoff - 9 * DAY }), { scores: {}, verification: V.INCOMPLETE }))), cutoff);
+  t("elig-no-scores: unknown completion with NO final scores stays ineligible regardless of bound (unchanged)", elNoScores.eligible === false && elNoScores.reason !== null, elNoScores);
+  t("elig-away: away team's history mirrors home team's (same exact ID set)", eq(ids(l.orderedTeamHistory(tk2, cutoff)), [inBefore, unknownCompletion]), null);
 
   // Delayed completion: a game that FINISHED long after its scheduled start is eligible
   // because its actual completion timestamp is known and before the cutoff.
@@ -415,9 +427,12 @@ function ids(hist) { return hist.games.map(g => g.canonicalId); }
   const r2 = l.ingestFromTeamResults(src, null, { competitionToLeague: map });
   t("src-5: second ingestion pass unchanged (idempotent)", r2.created === 0 && r2.unchanged === 7, r2);
 
-  // existing store records carry no completion timestamp: they must NOT enter form windows
+  // existing store records carry no completion timestamp: under the director-authorized
+  // A+C rule they are eligible via scheduled-start-plus-bound (completedAt stays null)
   const tk = l.resolveTeamKey("sofascore-team-results-store", "11", "Omega BC").canonicalId;
-  t("src-6: store records have no completion timestamp and are excluded from form windows (exact empty history)", eq(ids(l.orderedTeamHistory(tk, now)), []), null);
+  const storeHist = l.orderedTeamHistory(tk, now);
+  t("src-6: all 6 store-derived VERIFIED games enter form windows via the authorized scheduled+bound proof with completedAt still null",
+    storeHist.games.length === 6 && storeHist.games.every(g => g.eligibilityProof === "scheduled-start-plus-bound" && g.orderBasis === "scheduled-plus-bound-estimate" && g.completionKnown === false), storeHist.games.map(g => [g.eligibilityProof, g.orderBasis, g.completedAt]));
 
   // no crosswalk supplied -> competition kept, league NOT misattributed, unattributed counted
   const l9 = led();
@@ -1658,8 +1673,12 @@ function ids(hist) { return hist.games.map(g => g.canonicalId); }
 
   const l3 = led();
   const c3 = obsGame(l3, mk({ providerRecordId: "ct-e", completedAt: null })).canonicalId;
-  t("ct-15 (boundary): an unknown completion timestamp remains ineligible — unchanged rule",
-    L.eligibilityOf(l3.getGame(c3), cutoff).reason === "completion_timestamp_unknown", null);
+  t("ct-15 (boundary): unknown completion + valid scores + old schedule is eligible via the authorized bound rule (completion still not fabricated)",
+    L.eligibilityOf(l3.getGame(c3), cutoff).eligible === true && l3.getGame(c3).completedAt === null && l3.getGame(c3).completionKnown === false, L.eligibilityOf(l3.getGame(c3), cutoff));
+  const l3b = led();
+  const c3b = obsGame(l3b, Object.assign(mk({ providerRecordId: "ct-e2", completedAt: null }), { scores: {}, verification: V.INCOMPLETE })).canonicalId;
+  t("ct-15b (boundary): unknown completion with NO valid score basis remains ineligible regardless of schedule age",
+    L.eligibilityOf(l3b.getGame(c3b), cutoff).eligible === false, L.eligibilityOf(l3b.getGame(c3b), cutoff));
   const l5 = led();
   const c5 = obsGame(l5, mk({ providerRecordId: "ct-g" })).canonicalId;
   obsGame(l5, mk({ providerRecordId: "ct-g", completedAt: cutoff - 2 * DAY + 4 * 3600000, retrievedAt: cutoff - 38 * DAY }));
@@ -2051,6 +2070,119 @@ async function runWiringMirrorTests() {
   t("mir-7: these are Node-side wiring tests against a FAKE IndexedDB — real-browser IndexedDB behaviour is reported NOT VERIFIED",
     typeof indexedDB === "undefined" || typeof vm !== "undefined", null);
 }
+
+
+/* =====================================================================
+   SECTION — DIRECTOR-AUTHORIZED A+C RULE (Part C: completion evidence)
+   ===================================================================== */
+(function () {
+  const cutoff = now - 5 * DAY;
+  const T_OBS = cutoff - DAY;                    // observation-of-finished retrieval time
+  const mk = (over) => completedObs(Object.assign({
+    providerRecordId: "ce-1", homeTeamId: "ce1", homeTeamName: "CeA", awayTeamId: "ce2", awayTeamName: "CeB",
+    scheduledAt: cutoff - 10 * DAY, completedAt: null, retrievedAt: T_OBS
+  }, over));
+
+  /* ce-1: a fresh finished observation with no completion timestamp records EVIDENCE */
+  const l1 = led();
+  const c1 = gid(l1, mk({}));
+  const g1 = l1.getGame(c1);
+  t("ce-1: a finished observation with known retrieval time and no completion timestamp records labelled completion EVIDENCE (never a completion timestamp)",
+    g1.completionEvidence && g1.completionEvidence.observedAt === T_OBS &&
+    g1.completionEvidence.providerName === "providerA" && g1.completedAt === null && g1.completionKnown === false &&
+    /NOT an actual completion timestamp/.test(g1.completionEvidence.note), g1.completionEvidence);
+  t("ce-2: evidence path is eligible strictly after the observed-finished time with the explicit proof",
+    L.eligibilityOf(g1, cutoff).eligible === true && L.eligibilityOf(g1, cutoff).proof === "observed-finished-before-cutoff", L.eligibilityOf(g1, cutoff));
+  /* ce-3 (precedence discriminator): a RECENTLY scheduled game proves nothing by the bound
+     rule yet, but its finished-observation evidence makes it eligible right after T_OBS. */
+  const l1b = led();
+  const c1b = gid(l1b, mk({ providerRecordId: "ce-1b", scheduledAt: T_OBS - 3600000 }));
+  const g1b = l1b.getGame(c1b);
+  t("ce-3a: at the observed-finished time the bound window has not passed, so the game is still ineligible",
+    L.eligibilityOf(g1b, T_OBS).eligible === false && L.eligibilityOf(g1b, T_OBS).reason === "within_completion_bound_window", L.eligibilityOf(g1b, T_OBS));
+  t("ce-3b: immediately after the observed-finished time the EVIDENCE (not the bound) makes it eligible",
+    L.eligibilityOf(g1b, T_OBS + 60000).eligible === true && L.eligibilityOf(g1b, T_OBS + 60000).proof === "observed-finished-before-cutoff", L.eligibilityOf(g1b, T_OBS + 60000));
+  t("ce-4: evidence is logged append-only with every observation",
+    Array.isArray(g1.completionEvidenceLog) && g1.completionEvidenceLog.length === 1, g1.completionEvidenceLog);
+  t("ce-5: the evidence recording is versioned",
+    g1.versions.some(v => v.reason.indexOf("completion-evidence-recorded") === 0), g1.versions.map(v => v.reason));
+
+  /* ce-6: a KNOWN completion timestamp never needs evidence */
+  const l2 = led();
+  const c2 = gid(l2, mk({ providerRecordId: "ce-2", completedAt: cutoff - 10 * DAY + 7200000 }));
+  const g2 = l2.getGame(c2);
+  t("ce-6: a known completion timestamp records NO evidence and keeps the actual-completion proof",
+    !g2.completionEvidence && (g2.completionEvidenceLog || []).length === 0 &&
+    L.eligibilityOf(g2, cutoff).proof === "actual-completion-timestamp", g2.completionEvidence);
+
+  /* ce-7: no retrieval time -> no evidence (falls back to the bound rule) */
+  const l3 = led();
+  const c3 = gid(l3, mk({ providerRecordId: "ce-3", retrievedAt: null }));
+  const g3 = l3.getGame(c3);
+  t("ce-7: an observation with unknown retrieval time records no evidence; the authorized bound rule applies instead",
+    !g3.completionEvidence && (g3.completionEvidenceLog || []).length === 0 &&
+    L.eligibilityOf(g3, cutoff).proof === "scheduled-start-plus-bound", L.eligibilityOf(g3, cutoff));
+
+  /* ce-8: earliest evidence wins across multiple fresh finished observations */
+  const l4 = led();
+  const c4 = gid(l4, mk({ providerRecordId: "ce-4a", retrievedAt: cutoff - 3600000 }));
+  obsGame(l4, Object.assign(mk({ providerRecordId: "ce-4b", homeTeamCanonicalId: l4.resolveTeamKey("providerA", "ce1", "CeA").canonicalId, awayTeamCanonicalId: l4.resolveTeamKey("providerA", "ce2", "CeB").canonicalId }), { providerName: "providerB", retrievedAt: cutoff - 2 * DAY }));
+  const g4 = l4.getGame(c4);
+  t("ce-8: the EARLIEST finished observation is kept as canonical evidence (it proves the most); both are logged",
+    g4.completionEvidence.observedAt === cutoff - 2 * DAY && g4.completionEvidence.providerName === "providerB" &&
+    g4.completionEvidenceLog.length === 2, g4.completionEvidence);
+
+  /* ce-9: non-VERIFIED finished observations keep evidence but stay OUT of form windows */
+  const l5 = led();
+  const c5 = gid(l5, mk({ providerRecordId: "ce-5", verification: V.PROVIDER_OBSERVED }));
+  const g5 = l5.getGame(c5);
+  t("ce-9: a PROVIDER_OBSERVED finished observation records evidence but never enters VERIFIED-only form windows",
+    g5.completionEvidence && g5.completionEvidence.observedAt === T_OBS &&
+    L.eligibilityOf(g5, cutoff).reason === "verification_not_eligible:PROVIDER_OBSERVED" &&
+    l5.orderedTeamHistory(l5.resolveTeamKey("providerA", "ce1", "CeA").canonicalId, cutoff).games.length === 0, L.eligibilityOf(g5, cutoff));
+
+  /* ce-10: evidence survives into version snapshots; integrity stays green */
+  const l6 = led();
+  const c6 = gid(l6, mk({ providerRecordId: "ce-6" }));
+  const vLast = l6.getGameVersion(c6);
+  t("ce-10: version snapshots include the completion evidence and the integrity recomputation agrees",
+    vLast.record.completionEvidence && vLast.record.completionEvidence.observedAt === T_OBS &&
+    l6.integrityReport().fingerprintMismatches.length === 0 && l6.integrityReport().currentStateDiverges.length === 0, l6.integrityReport());
+
+  /* ce-11: same-provider correction path also records evidence */
+  const l7 = led();
+  const c7 = gid(l7, mk({ providerRecordId: "ce-7", scores: { finalHome: 100, finalAway: 95 } }));
+  l7.applyCorrection(c7, mk({ providerRecordId: "ce-7", scores: { finalHome: 101, finalAway: 95 } }), "provider correction");
+  const g7 = l7.getGame(c7);
+  t("ce-11: a same-provider fresh correction of a finished game records evidence through the authorized-override path",
+    g7.completionEvidence && g7.completionEvidence.observedAt === T_OBS &&
+    g7.versions.some(v => v.reason.indexOf("completion-evidence-recorded") === 0), g7.versions.map(v => v.reason));
+
+  /* ce-12: a STALE finished observation is preserved as history only; the canonical evidence
+     (recorded by the fresh claim) is unchanged and no second evidence entry is created. */
+  const l8 = led();
+  const c8 = gid(l8, mk({ providerRecordId: "ce-8a", retrievedAt: cutoff - DAY }));
+  obsGame(l8, Object.assign(mk({ providerRecordId: "ce-8b", homeTeamCanonicalId: l8.resolveTeamKey("providerA", "ce1", "CeA").canonicalId, awayTeamCanonicalId: l8.resolveTeamKey("providerA", "ce2", "CeB").canonicalId }), { providerName: "providerB", retrievedAt: cutoff - 2 * DAY, scores: { finalHome: 88, finalAway: 80 } }));
+  const g8 = l8.getGame(c8);
+  t("ce-12: a stale cross-provider observation never overwrites or extends the canonical evidence (freshness gate unchanged)",
+    g8.providers.providerB && g8.completionEvidence && g8.completionEvidence.observedAt === cutoff - DAY &&
+    g8.completionEvidence.providerName === "providerA" && (g8.completionEvidenceLog || []).length === 1, g8.completionEvidence);
+
+  /* ce-13: ordering basis labels */
+  const h1 = l1.orderedTeamHistory(l1.resolveTeamKey("providerA", "ce1", "CeA").canonicalId, cutoff);
+  t("ce-13: an evidence-eligible history row carries the finished-observed ordering basis",
+    h1.games.length === 1 && h1.games[0].orderBasis === "finished-observed" && h1.games[0].orderMs === T_OBS, h1.games[0]);
+
+  /* ce-14: a reconstruction for a cutoff before ANY proof (bound not passed, evidence not
+     yet observed) excludes the game; after the proof time it enters (no future-data leakage) */
+  const tkCe = l1b.resolveTeamKey("providerA", "ce1", "CeA").canonicalId;
+  const tkCe2 = l1b.resolveTeamKey("providerA", "ce2", "CeB").canonicalId;
+  const recEarly = l1b.reconstructAsOf({ homeTeamCanonicalId: tkCe, awayTeamCanonicalId: tkCe2, cutoffMs: T_OBS, predictionId: "ce-early" });
+  const recLate = l1b.reconstructAsOf({ homeTeamCanonicalId: tkCe, awayTeamCanonicalId: tkCe2, cutoffMs: T_OBS + 60000, predictionId: "ce-late" });
+  t("ce-14: the same game is excluded from an earlier reconstruction and included after its proof time (no future-data leakage)",
+    recEarly.reconstruction.home.orderedHistory.games.length === 0 &&
+    recLate.reconstruction.home.orderedHistory.games.length === 1, [recEarly.reconstruction.home.orderedHistory.games.length, recLate.reconstruction.home.orderedHistory.games.length]);
+})();
 
 /* ---------------------------------------------------------------- summary */
 

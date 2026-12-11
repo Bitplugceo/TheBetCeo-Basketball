@@ -106,9 +106,14 @@ invariance, B completion-time conflict integrity, C partial period-row enrichmen
 D encapsulation, E IndexedDB mirror + startup recovery, F duplicate resolution,
 G raw observation preservation, H reconstruction revision history) implemented with
 negative regression tests. 319/319 Step 3 ledger tests + 77/77 Step 2 registry tests,
-local and CI. Honest limitations carried into Step 4: real-browser IndexedDB behaviour
-NOT VERIFIED (Node fake-IDB tests only); no completion timestamps in existing stores;
-no competition→league crosswalk; team alias tables need real provider data.
+local and CI. Close-out B3 carried limitation resolved by director-authorized A+C rule
+(committed after acceptance): COMPLETED games with valid scores and a known scheduled
+start are eligible from scheduled start + 3.5h (labelled scheduled-start-plus-bound
+proof), and fresh finished observations record labelled completion EVIDENCE — no
+completion timestamp is ever fabricated; see STEP-3-HISTORICAL-LEDGER.md "Implemented
+(director-authorized A+C)". Suite now 340/340. Remaining honest limitations: real-browser
+IndexedDB behaviour NOT VERIFIED (Node fake-IDB tests only); no competition→league
+crosswalk; team alias tables need real provider data.
 
 ### Step 4 — Retrieve, repair and verify the historical records
 Retrieve available history for all supplied leagues; check duplicates, missing games,
@@ -128,7 +133,8 @@ an L20 snapshot from which L5/L10/L15/L20 all derive (nested windows, one ordere
 history, via the Step 3 ledger's strict as-of machinery, append-only revisions,
 idempotent reruns). Data statuses VERIFIED / CORRECTED / UNVERIFIED / UNRECOVERABLE are
 recalculated honestly; coverage reports by league/team/window/status; 47/47 Step 4
-tests + 319/319 Step 3 + 77/77 Step 2, local and CI. Honest open items: production-
+tests + 340/340 Step 3 (after the director-authorized A+C eligibility rule) + 77/77
+Step 2, local and CI. Honest open items: production-
 browser execution NOT VERIFIED; saved-prediction source wiring and network backfill
 (SofaScore events pages) are the next Step 4 tasks; competition→league crosswalk still
 absent. NOT complete; Steps 5–23 NOT STARTED.

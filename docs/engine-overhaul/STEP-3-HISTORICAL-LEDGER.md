@@ -429,7 +429,10 @@ for as-of history**, so production reconstructions built only from these stores 
 empty L5/L10/L15/L20 windows. The stores' data is preserved; it is the eligibility gate
 that excludes it.
 
-### Proposed eligibility rules — awaiting owner authorization (NOT implemented)
+### Implemented (director-authorized A+C) — eligibility rule for games without an actual completion timestamp
+
+**Implementation status: IMPLEMENTED under explicit director authorization ("Go", close-out
+B3 decision, this revision). The earlier stop-for-authorization state is superseded.**
 
 **Option A — Scheduled start + bounded game-duration window.** A COMPLETED game whose
 provider record contains final scores is eligible from `scheduledAt + BOUND` where BOUND
@@ -456,11 +459,42 @@ genuinely eligible while all legacy history stays ineligible.
   with the new evidence path; the L20 saved-prediction repair goal is defeated for
   legacy snapshots.
 
-**Recommendation (owner decision required):** Option A with the final-scores requirement
-and a documented BOUND, optionally hardened with Option C's forward capture so new data
-gets genuine completion evidence. Options are mutually compatible; A+C recovers legacy
-history AND improves future integrity.
+**Decision (director): Option A + Option C combined, implemented in this revision.**
+A+C recovers legacy history AND improves future integrity.
 
-**No implementation has been made.** The shipped eligibility gate is untouched
-(`VERIFICATIONS_ELIGIBLE`, unknown-`completedAt` ineligibility, six-hour estimate
-remains removed). Awaiting owner authorization before any change.
+### What was implemented (this revision)
+
+- `COMPLETION_BOUND_MS = 3.5 h` (ledger constant, exposed via `api.constants`): documented
+  ASSUMPTION, never provider evidence. Comment-labelled in the shipped block.
+- **Part A (legacy recovery):** in `eligibilityOf`, when `completedAt` is unknown but the
+  game is COMPLETED with a valid score basis and a KNOWN `scheduledAt`, the game is
+  eligible from `scheduledAt + COMPLETION_BOUND_MS` (strictly earlier than the cutoff),
+  proof `"scheduled-start-plus-bound"`. Never eligible before the scheduled start; a game
+  with unknown scheduled start stays ineligible (`scheduled_start_unknown`); a game whose
+  bound window has not passed stays ineligible (`within_completion_bound_window`).
+  `completedAt` is NEVER written; history rows carry `orderBasis:
+  "scheduled-plus-bound-estimate"` and `orderMs = scheduledAt + COMPLETION_BOUND_MS`.
+- **Part C (forward capture):** `recordCompletionEvidence()` — a fresh observation of a
+  provider record in a finished state (creation, cross-provider enrichment, or correction)
+  with a KNOWN retrieval time and no actual completion timestamp stores
+  `completionEvidence` + append-only `completionEvidenceLog` (earliest observation kept as
+  canonical; every entry labelled "NOT an actual completion timestamp"). Eligibility proof
+  `"observed-finished-before-cutoff"` applies strictly after the observed time. Stale or
+  unorderable observations never create or extend evidence (documented limitation). The
+  VERIFIED-only gate is unchanged: PROVIDER_OBSERVED backfill games record evidence but
+  stay out of form windows.
+- **Precedence:** actual completion timestamp > observed-finished evidence >
+  scheduled-start-plus-bound. Evidence at/after the cutoff vetoes nothing: the bound rule
+  still applies on its own preconditions. The six-hour estimate remains removed; the
+  unknown-`completedAt` ineligibility path remains for games without final scores.
+- **Tests:** new section "DIRECTOR-AUTHORIZED A+C RULE" (ce-1..ce-14: evidence recording,
+  precedence discriminator, strict boundaries, no-leakage reconstructions, snapshot
+  integrity) plus reworked eligibility boundaries (elig-bound-recent/exact, elig-no-sched,
+  elig-no-scores, ct-15/ct-15b, src-6 legacy recovery). Changed expectations are listed in
+  the delivery report.
+- **Limitations (honest):** BOUND is an assumption — a postponed game whose OLD scheduled
+  slot carries final scores could be treated as finished before it actually was; this is
+  the authorized trade-off of Option A. Ordering for bound-eligible games uses the
+  documented estimate, so same-day ordering against known-completion games can be
+  imprecise. Forward evidence only accrues from observations made after this revision;
+  historical store data relies on the bound rule.
