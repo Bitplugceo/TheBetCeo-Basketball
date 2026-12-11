@@ -305,9 +305,9 @@ health. Challenger promotion only through the full controlled process with rollb
 | # | Step | Status | Evidence |
 |---|---|---|---|
 | 1 | Freeze & rollback | ✅ COMPLETE | tag `pre-engine-overhaul-step-1-20261210T083932Z`, gate `OF-1` |
-| 2 | 305-league master registry | ⏸️ DEFERRED — NOT ACCEPTED (director override; rev-4 evidence corrections on `main`; resumed under Part D) | `STEP-2-MASTER-REGISTRY.json` + suite |
-| 3 | Historical match ledger | 🔶 DELIVERED — AWAITING OWNER ACCEPTANCE (rev 6, `39c9bbf`/`fff43ea`; director acceptance recorded, close-out carried limitations in progress) | 319/319 tests, CI green |
-| 4 | Retrieve/repair/verify (+ R1 repair job) | 🔶 DELIVERED — AWAITING OWNER ACCEPTANCE (rev 1 `6c8c824`; close-out Parts B/C in progress) | 47/47 tests, CI green |
+| 2 | 305-league master registry | 🔶 DELIVERED — AWAITING OWNER ACCEPTANCE (close-out Part D batch 1 `e844ef7`: VERIFIED 86 / CODE-OBSERVED 211 / ASSUMED 8 / UNKNOWN 1; 219 real competitions honestly still non-VERIFIED with documented gaps) | `STEP-2-MASTER-REGISTRY.json` + 77/77 + 17/17 Part D tests, CI green |
+| 3 | Historical match ledger | 🔶 DELIVERED — AWAITING OWNER ACCEPTANCE (rev 6 + close-out Part B `5d70053`: crosswalk, alias candidates, B3 timestamps report, storage self-test) | 319/319 + 44/44 tests, CI green |
+| 4 | Retrieve/repair/verify (+ R1 repair job) | 🔶 DELIVERED — AWAITING OWNER ACCEPTANCE (close-out Part C `013941b`: source wiring, cutoff provenance, backfill, verification, statuses, knownAtPrediction, export) | 47/47 + 59/59 tests, CI green |
 | 5 | Market & settlement rules | ⛔ NOT STARTED | — |
 | 6 | Durable R2 research archive | ⛔ NOT STARTED | — |
 | 7 | Score-only input policy | ⛔ NOT STARTED | — |
