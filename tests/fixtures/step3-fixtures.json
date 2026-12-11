@@ -1,0 +1,10 @@
+{
+  "description": "Deterministic Step 3 ledger test fixtures. All times are ms epochs relative to BASE.",
+  "BASE_OFFSET_DAYS_FROM_NOW": 60,
+  "league": { "competitionId": "comp-1", "seasonId": "season-2026", "leagueKey": "nba" },
+  "teams": {
+    "T1": { "provider": "providerA", "providerTeamId": "101", "name": "North Tigers" },
+    "T2": { "provider": "providerA", "providerTeamId": "102", "name": "South Hawks" },
+    "T3": { "provider": "providerB", "providerTeamId": "501", "name": "East Eagles" }
+  }
+}
