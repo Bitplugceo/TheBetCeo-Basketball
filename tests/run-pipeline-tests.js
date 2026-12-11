@@ -301,6 +301,38 @@ function makeFakeTracker(sb, picks) {
     t("pl-21: explicit opts.predictions bypass chunking and reach the repair job per pass (2 passes, both ok)",
       single === 2 && repairPasses21.length === 2 && repairPasses21.every(r => r.ok === true), entry.results);
   }
+  {
+    /* pl-26: the permanent learner-page status card reflects the last run honestly */
+    const { sb } = makeSandbox();
+    const rows = Array.from({ length: 12 }, (_, i) => ({ predictionId: "u" + i, cutoffMs: 1, homeTeam: { nameRaw: "A" }, awayTeam: { nameRaw: "B" } }));
+    sb.__bbHistRepairWireSourcesWithLearnerDb = () => Promise.resolve({});
+    sb.__bbHistRepairCollectedRows = () => Promise.resolve({ rows, perSource: {}, duplicates: 0 });
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ teams: {} }) });
+    sb.__bbHistRepairRun = () => Promise.resolve({ ok: true });
+    sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    await sb.__bbHistPipelineRun({ skipBackfill: true });
+    const ui = sb.__bbHistPipelineUiState();
+    t("pl-26: pipeline exposes honest persistent UI state for the learner page card",
+      ui && typeof ui.cardText === "string" && ui.cardText.includes("Data engine finished") &&
+      ui.cardText.includes("Repaired predictions: 12 / 12") &&
+      ui.cardText.includes("R2 sync") === false && ui.lastOk === true && ui.lastFinishAt > 0, ui);
+  }
+  {
+    /* pl-27: a skipped backfill is named, never silent */
+    const { sb } = makeSandbox();
+    sb.__bbHistRepairWireSourcesWithLearnerDb = () => Promise.resolve({});
+    sb.__bbHistRepairCollectedRows = () => Promise.resolve({ rows: [], perSource: {}, duplicates: 0 });
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ teams: {} }) });
+    sb.__bbHistRepairRun = () => Promise.resolve({ ok: true });
+    sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    await sb.__bbHistPipelineRun({});
+    const ui = sb.__bbHistPipelineUiState();
+    t("pl-27: backfill skip reason is surfaced in the permanent status card",
+      typeof ui.cardText === "string" && ui.cardText.includes("Game histories:") &&
+      (ui.cardText.includes("skipped") || ui.cardText.includes("no teams")), ui.cardText);
+  }
 
   {
     const { sb } = makeSandbox();
