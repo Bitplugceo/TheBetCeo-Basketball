@@ -114453,6 +114453,14 @@ else setTimeout(renderPanel, 300);
           return pageChain.then(function () {
             tstate.lastRunAt = Date.now();
             teamSummaries.push(summary);
+            try {
+              if (typeof opts.onProgress === "function") {
+                opts.onProgress({ teamIndex: teamSummaries.length, teams: teams.length,
+                  teamId: teamId, nameRaw: team.nameRaw || null,
+                  pagesFetched: summary.pagesFetched, eventsIngested: summary.eventsIngested,
+                  errors: summary.errors.length });
+              }
+            } catch (_pe) {}
           });
         });
       });
@@ -114698,6 +114706,35 @@ else setTimeout(renderPanel, 300);
           return root.BBHistEvidence.run(ledger, { verifiedBy: "pipeline", dryRun: !!opts.dryRun });
         }, "evidence", results, emit);
       })
+      /* Director order: the repair's one-by-one progress must be visible IMMEDIATELY.
+         Pass 1 repairs from the ledger as it exists right now; the provider backfill
+         runs AFTER it; pass 2 then catches predictions the new games made recoverable. */
+      .then(function () {
+        return runRepairStep(emit, results, opts);
+      })
+      .then(function () {
+        if (opts.skipBackfill) { step("backfill", { skipped: true, reason: opts.backfillSkipReason || "skipBackfill" }); return null; }
+        var derived = ledger ? deriveBackfillTeams(ledger) : { teams: [], error: "ledger_unavailable" };
+        var teams = Array.isArray(opts.teams) && opts.teams.length ? opts.teams : derived.teams;
+        if (!teams.length) {
+          step("backfill", { skipped: true, reason: "no_sofascore_team_ids_in_ledger", deriveError: derived.error });
+          return null;
+        }
+        step("backfill", { started: true, teams: teams.length });
+        try { writeLog({ lastBackfillAt: Date.now() }); } catch (_e) {}
+        return callFn(function () {
+          if (typeof root.__bbHistBackfillRun !== "function") throw new Error("backfill_block_unavailable");
+          return root.__bbHistBackfillRun({
+            ledger: ledger,
+            teams: teams,
+            maxPage: typeof opts.maxPage === "number" ? opts.maxPage : 20,
+            pagesPerTeam: typeof opts.pagesPerTeam === "number" ? opts.pagesPerTeam : 21,
+            delayMs: typeof opts.delayMs === "number" ? opts.delayMs : undefined,
+            fetchImpl: opts.fetchImpl,
+            onProgress: function (prog) { if (emit) emit("backfill", prog); }
+          });
+        }, "backfill", results, emit);
+      })
       .then(function () {
         return runRepairStep(emit, results, opts);
       })
@@ -114713,10 +114750,10 @@ else setTimeout(renderPanel, 300);
         return null;
       })
       .then(function () {
-        var byStep = {};
-        results.forEach(function (r) { if (!byStep[r.step]) byStep[r.step] = r; });
         var critical = ["wire", "ledger", "evidence", "repair", "verify"];
-        var ok = critical.every(function (s) { return byStep[s] && byStep[s].ok; });
+        var ok = critical.every(function (s) {
+          return results.some(function (r) { return r.step === s && r.ok === true; });
+        });
         var entry = { startedAt: startedAt, durationMs: Date.now() - startedAt, ok: ok, results: results };
         pushLog(entry);
         return entry;
@@ -115160,6 +115197,10 @@ else setTimeout(renderPanel, 300);
     if (step === "repair" && info && info.total) {
       pct = Math.round((info.repaired / info.total) * 100);
       label.textContent = "Repairing predictions… " + info.repaired + " / " + info.total + "  (" + (info.total - info.repaired) + " to go)";
+    } else if (step === "backfill" && info && info.teams) {
+      pct = Math.round(((info.teamIndex || 0) / info.teams) * 100);
+      label.textContent = "Fetching game histories… team " + (info.teamIndex || 0) + " / " + info.teams +
+        "  (" + (info.eventsIngested || 0) + " games added)";
     } else if (info && info.skipped) {
       label.textContent = "Step " + step + ": skipped (" + (info.reason || "") + ")";
     } else {

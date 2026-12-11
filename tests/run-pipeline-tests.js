@@ -76,8 +76,8 @@ function makeFakeTracker(sb, picks) {
     sb.__bbHistRepairRun = o => { order.push("repair"); return Promise.resolve({ ok: true }); };
     sb.__bbHistRepair2Verify = () => { order.push("verify"); return Promise.resolve({ ok: true }); };
     const entry = await sb.__bbHistPipelineRun({});
-    t("pl-1: the pipeline runs wire, ledger, evidence, repair and verify (backfill honestly skipped without team ids)",
-      entry.ok === true && order.join(",") === "wire,ledger,evidence,repair,verify", { order, results: entry.results });
+    t("pl-1: the pipeline runs wire, ledger, evidence, repair (BEFORE backfill), repair again (after), then verify",
+      entry.ok === true && order.join(",") === "wire,ledger,evidence,repair,repair,verify", { order, results: entry.results });
     const backfillStep = entry.results.find(r => r.step === "backfill");
     t("pl-2: backfill without available sofa team ids is reported as skipped, not faked",
       backfillStep && backfillStep.skipped === true && backfillStep.reason === "no_sofascore_team_ids_in_ledger", backfillStep);
@@ -242,8 +242,8 @@ function makeFakeTracker(sb, picks) {
     sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
     const first = await sb.__bbHistPipelineAutoRun(false);
     const second = await sb.__bbHistPipelineAutoRun(false);
-    t("pl-18b: no throttle anywhere — backfill and repair both run again on every open",
-      first.ok === true && second.ok === true && backfillRuns === 2
+    t("pl-18b: no throttle anywhere — backfill and repair both run again on every open (backfill once per repair pass)",
+      first.ok === true && second.ok === true && backfillRuns === 4
       && second.results.some(r => r.step === "backfill" && r.ok === true)
       && second.results.some(r => r.step === "repair" && r.ok === true), { backfillRuns, second: second.results.filter(r => r.step === "backfill" || r.step === "repair") });
   }
@@ -263,10 +263,11 @@ function makeFakeTracker(sb, picks) {
       onStep: (name, info) => { if (name === "repair") lastRepairInfo = info; }
     });
     const repairStep = entry.results.find(r => r.step === "repair");
-    t("pl-19: with >chunk rows the repair is driven in chunks and reports repaired/total progress",
-      repairStep && repairStep.chunked === true && repairStep.repaired === 25 && repairStep.total === 25 && repairStep.ok === true &&
-      batches.join(",") === "10,10,5" && lastRepairInfo && lastRepairInfo.repaired === 25 && lastRepairInfo.total === 25,
-      { repairStep, batches, lastRepairInfo });
+    const chunkedPasses = entry.results.filter(r => r.step === "repair" && r.chunked === true);
+    t("pl-19: with >chunk rows the repair is driven in chunks (pass 1 before backfill) and reports repaired/total progress",
+      chunkedPasses.length === 2 && chunkedPasses[0].repaired === 25 && chunkedPasses[0].total === 25 && chunkedPasses[0].ok === true &&
+      batches.slice(0, 3).join(",") === "10,10,5" && lastRepairInfo && lastRepairInfo.repaired === 25 && lastRepairInfo.total === 25,
+      { chunkedPasses: chunkedPasses.length, batches, lastRepairInfo });
   }
   {
     const { sb } = makeSandbox();
@@ -279,10 +280,13 @@ function makeFakeTracker(sb, picks) {
     sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
     sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
     const entry = await sb.__bbHistPipelineRun({ skipBackfill: true });
-    const repairStep = entry.results.find(r => r.step === "repair");
-    t("pl-20: a failing chunk is reported honestly (failedChunks + error) and later chunks still run",
-      repairStep && repairStep.chunked === true && repairStep.ok === false && repairStep.failedChunks === 1 &&
-      repairStep.error === "chunk boom" && entry.ok === false && n === 2, { repairStep, n });
+    const repairPasses = entry.results.filter(r => r.step === "repair");
+    const firstPass = repairPasses[0];
+    const secondPass = repairPasses[1];
+    t("pl-20: a failing chunk is reported honestly (failedChunks + error), later chunks still run, and pass 2 retries the same rows and recovers",
+      firstPass && firstPass.chunked === true && firstPass.ok === false && firstPass.failedChunks === 1 &&
+      firstPass.error === "chunk boom" && secondPass && secondPass.ok === true && secondPass.failedChunks === 0 &&
+      secondPass.repaired === 12 && entry.ok === true && n === 4, { firstPass, secondPass, n });
   }
   {
     const { sb } = makeSandbox();
@@ -293,8 +297,9 @@ function makeFakeTracker(sb, picks) {
     sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
     sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
     const entry = await sb.__bbHistPipelineRun({ skipBackfill: true, predictions: [{ predictionId: "x", cutoffMs: 1, homeTeam: { nameRaw: "A" }, awayTeam: { nameRaw: "B" } }] });
-    t("pl-21: explicit opts.predictions bypass chunking and reach the repair job in a single call",
-      single === 1 && entry.results.find(r => r.step === "repair").ok === true, entry.results);
+    const repairPasses21 = entry.results.filter(r => r.step === "repair");
+    t("pl-21: explicit opts.predictions bypass chunking and reach the repair job per pass (2 passes, both ok)",
+      single === 2 && repairPasses21.length === 2 && repairPasses21.every(r => r.ok === true), entry.results);
   }
 
   {
