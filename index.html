@@ -115177,8 +115177,11 @@ else setTimeout(renderPanel, 300);
         entry.sofascoreDelete = delRes;
         pushLog({ kind: "auto-run", at: Date.now(), ok: entry.ok, sofascoreDelete: delRes });
         /* Step 6 (director order): everything durable lives in R2 — push the ledger
-           snapshot and the repair records after every pipeline run. */
-        if (entry.ok && typeof root.__bbHistR2Push === "function") {
+           snapshot and the repair records after every pipeline run. NOT gated on
+           entry.ok: a partially-failed run still produced real durable work, and R2
+           has nothing until at least one push succeeds. Failed pushes are never
+           marked done, so the next run retries them. */
+        if (typeof root.__bbHistR2Push === "function") {
           return Promise.resolve(root.__bbHistR2Push({ ledger: ledger })).then(function (r2res) {
             entry.r2Push = r2res;
             pushLog({ kind: "r2-push", at: Date.now(), ok: r2res.ok, ledger: r2res.ledger, repair: r2res.repair });
@@ -115234,7 +115237,17 @@ else setTimeout(renderPanel, 300);
       } else {
         lines.push("Game histories: no teams to fetch yet");
       }
-      if (entry && entry.r2Push) lines.push("R2 sync: " + (entry.r2Push.ok ? "OK" : "FAILED — " + (entry.r2Push.reason || entry.r2Push.error || "")));
+      if (entry && entry.r2Push) {
+        if (entry.r2Push.ok) {
+          lines.push("R2 backup: OK");
+        } else {
+          var _lg = entry.r2Push.ledger || {}, _rp = entry.r2Push.repair || {};
+          lines.push("R2 backup: FAILED — ledger: " + (_lg.ok === true ? "ok" : (_lg.reason || _lg.error || "failed") + (_lg.detail ? " (" + _lg.detail + ")" : "")) +
+            " · repair: " + (_rp.ok === true ? "ok" : (_rp.reason || _rp.error || "failed") + (_rp.detail ? " (" + _rp.detail + ")" : "")));
+        }
+      } else {
+        lines.push("R2 backup: not attempted this run");
+      }
     } catch (_e) {}
     return lines.join("\n");
   }
@@ -115308,6 +115321,22 @@ else setTimeout(renderPanel, 300);
     UI_STATE.lastFinishAt = Date.now();
     updateLearnerCard((entry && entry.ok ? "✔ Data engine finished " : "✖ Data engine finished WITH FAILURES ") +
       new Date().toISOString().slice(11, 16) + " UTC\n" + summarizeRun(entry));
+    /* Never trust a local "synced" claim alone: query the WORKER for what is actually
+       stored in R2 and pin that truth to the strip. Zero versions means NEVER. */
+    if (typeof root.__bbHistR2Status !== "function") return;
+    Promise.resolve().then(function () { return root.__bbHistR2Status(); }).then(function (res) {
+      if (!res || !res.ok || !res.status) return;
+      var lg = res.status.ledger || {}, rp = res.status.repair || {};
+      function kindLine(o) {
+        return (o.versions || 0) + " backup(s)" + (o.latest && o.latest.savedAt
+          ? " · latest " + String(o.latest.savedAt).replace("T", " ").slice(0, 16) + " UTC"
+          : " · NEVER backed up");
+      }
+      var extra = "R2 on server — ledger: " + kindLine(lg) + " | repair: " + kindLine(rp);
+      updateLearnerCard(UI_STATE.cardText + "\n" + extra);
+      var lab = root.document && root.document.getElementById ? root.document.getElementById("bbHistProgressLabel") : null;
+      if (lab) lab.textContent = UI_STATE.cardText;
+    }).catch(function () {});
   }
 
   /* ---------- UI: badge in the tracker header + compact overlay panel ---------- */
@@ -115343,6 +115372,7 @@ else setTimeout(renderPanel, 300);
         '<button type="button" id="bbHistPipelineRun" style="display:block;width:100%;margin:6px 0;background:#2e7d32;color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;cursor:pointer">Run repair pipeline</button>' +
         '<button type="button" id="bbHistPipelineExport" style="display:block;width:100%;margin:6px 0;background:#1565c0;color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;cursor:pointer">Export repair report</button>' +
         '<button type="button" id="bbHistPipelineDeleteSofa" style="display:block;width:100%;margin:6px 0;background:#c62828;color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;cursor:pointer">Delete SofaScore manual predictions</button>' +
+        '<button type="button" id="bbHistPipelineForceR2" style="display:block;width:100%;margin:6px 0;background:#455a64;color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;cursor:pointer">Force R2 backup now</button>' +
         '<div id="bbHistPipelineLog" style="margin-top:8px;max-height:160px;overflow:auto;font-size:11px;color:#aaa;white-space:pre-wrap"></div>';
       root.document.body.appendChild(panel);
 
@@ -115383,6 +115413,18 @@ else setTimeout(renderPanel, 300);
           if (typeof root.__bbHistRepairExportReport === "function") { root.__bbHistRepairExportReport(); status("Report exported (check downloads)."); }
           else status("Export unavailable.");
         } catch (e) { status("Export failed: " + String(e && e.message || e)); }
+      });
+      root.document.getElementById("bbHistPipelineForceR2").addEventListener("click", function () {
+        status("Backing up to R2 (ledger + repair)…");
+        if (typeof root.__bbHistR2Push !== "function") { status("✖ R2 push unavailable in this build."); return; }
+        root.__bbHistR2Push({ force: true }).then(function (res) {
+          if (res && res.ok) status("✔ R2 backup done — ledger + repair uploaded.");
+          else {
+            var lg = res && res.ledger || {}, rp = res && res.repair || {};
+            status("✖ R2 backup FAILED — ledger: " + (lg.ok === true ? "ok" : (lg.reason || lg.error || "failed") + (lg.detail ? " (" + lg.detail + ")" : "")) +
+              " · repair: " + (rp.ok === true ? "ok" : (rp.reason || rp.error || "failed") + (rp.detail ? " (" + rp.detail + ")" : "")));
+          }
+        }).catch(function (err) { status("✖ R2 backup error: " + String(err && err.message || err)); });
       });
       root.document.getElementById("bbHistPipelineDeleteSofa").addEventListener("click", function () {
         var found = sofascorePicks();
@@ -115522,10 +115564,12 @@ else setTimeout(renderPanel, 300);
   /* No fetch may hang silently: iOS Safari can leave a stalled request open for minutes.
      Every worker call is raced against a hard timeout and reports honestly. */
   var FETCH_TIMEOUT_MS = 15000;
-  function timedFetch(f, url, init) {
+  var PUSH_TIMEOUT_MS = 60000;
+  function timedFetch(f, url, init, timeoutMs) {
+    var ms = typeof timeoutMs === "number" ? timeoutMs : FETCH_TIMEOUT_MS;
     return Promise.race([
       Promise.resolve(f(url, init)),
-      new Promise(function (_res, rej) { setTimeout(function () { rej(new Error("fetch_timeout_" + FETCH_TIMEOUT_MS + "ms")); }, FETCH_TIMEOUT_MS); })
+      new Promise(function (_res, rej) { setTimeout(function () { rej(new Error("fetch_timeout_" + ms + "ms")); }, ms); })
     ]);
   }
   function postKind(kind, body, fetchImpl) {
@@ -115539,7 +115583,7 @@ else setTimeout(renderPanel, 300);
       method: "POST",
       headers: { "X-Engine-User": u, "Content-Type": "application/json" },
       body: JSON.stringify(body)
-    }).then(function (resp) {
+    }, PUSH_TIMEOUT_MS).then(function (resp) {
       return Promise.resolve(resp.text ? resp.text() : "").then(function (text) {
         var out = null;
         try { out = text ? JSON.parse(text) : null; } catch (e) { out = null; }
