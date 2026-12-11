@@ -75,8 +75,15 @@ country/classification, season identity, competition format + verification statu
 (VERIFIED / CODE-OBSERVED / ASSUMED / UNKNOWN), supported markets, historical sources.
 The non-selectable 306th registry entry is documented, not silently selectable.
 **Deliverable:** master league registry and league coverage matrix.
-**Status:** ✅ COMPLETE — 305 selectable leagues embedded as registry pack +
-`tests/fixtures/league-registry.json`; coverage-report honest per league.
+**Status:** 🔶 IN PROGRESS — reopened by director directive. Full master-registry
+investigation delivered on `vibe/step2-league-registry-ca392e`: shipped `#leagueSelect`
+audited at 304 real competitions + 1 `unknown` catch-all + 1 placeholder; 306 internal
+registry entries reconciled; registry-only `el_salvador_liga_mayor_de_baloncesto_femenino`
+documented; 270-vs-269 STANDARD_FIBA discrepancy resolved; master registry
+(`STEP-2-MASTER-REGISTRY.json`), coverage matrix, report and test suite delivered.
+The earlier "✅ COMPLETE" note was premature: the 305-row
+`tests/fixtures/league-registry.json` in PR #13 counts the catch-all as selectable —
+it is not 305 real leagues. Awaiting director acceptance.
 
 ### Step 3 — Build the master historical basketball data ledger
 One canonical, append-only, versioned game record: fixture identity (canonical +
