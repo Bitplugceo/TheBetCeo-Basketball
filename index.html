@@ -114671,7 +114671,7 @@ else setTimeout(renderPanel, 300);
         }, "ledger", results, emit);
       })
       .then(function () {
-        if (opts.skipBackfill) { step("backfill", { skipped: true, reason: "skipBackfill" }); return null; }
+        if (opts.skipBackfill) { step("backfill", { skipped: true, reason: opts.backfillSkipReason || "skipBackfill" }); return null; }
         var derived = ledger ? deriveBackfillTeams(ledger) : { teams: [], error: "ledger_unavailable" };
         var teams = Array.isArray(opts.teams) && opts.teams.length ? opts.teams : derived.teams;
         if (!teams.length) {
@@ -114679,6 +114679,7 @@ else setTimeout(renderPanel, 300);
           return null;
         }
         step("backfill", { started: true, teams: teams.length });
+        try { writeLog({ lastBackfillAt: Date.now() }); } catch (_e) {}
         return callFn(function () {
           if (typeof root.__bbHistBackfillRun !== "function") throw new Error("backfill_block_unavailable");
           return root.__bbHistBackfillRun({
@@ -115067,10 +115068,9 @@ else setTimeout(renderPanel, 300);
     return withTimeout(autoPurgeSofascoreBatches(), 20000, "learner_batch_purge_timeout").then(function (purgeRes) {
       return withTimeout(autoDeleteSofascore(), 30000, "sofascore_pick_delete_timeout").then(function (delRes) {
         return autoRun(false).then(function (runRes) {
-          if (runRes && runRes.skipped) {
-            flashBar("Data engine: nothing to do right now — next full run at " +
-              new Date(Date.now() + (runRes.nextRunInMs || AUTO_THROTTLE_MS)).toLocaleTimeString() +
-              " (or next page open)", 6000);
+          if (runRes && runRes.results && runRes.results.some(function (r) { return r.step === "backfill" && r.skipped; })) {
+            flashBar("Data engine: repair checked — provider refetch (backfill) resumes at " +
+              new Date(Date.now() + BACKFILL_THROTTLE_MS).toLocaleTimeString(), 6000);
           }
           pushLog({ kind: "startup", at: Date.now(), purge: purgeRes, delete: delRes, run: runRes });
           scheduleSecondPurgePass();
@@ -115109,16 +115109,21 @@ else setTimeout(renderPanel, 300);
       } catch (_e) {}
     }, SECOND_PURGE_MS);
   }
+  /* Director order: the repair must BEGIN on page open and grind through the saved
+     predictions one by one, visibly. The old 30-minute whole-pipeline throttle hid that
+     work, so it is GONE for everything local (restore, storage, ledger, evidence,
+     repair, verify — all idempotent). Only the network-heavy BACKFILL (provider pages
+     per team) stays throttled, so repeated opens cannot hammer the providers. */
+  var BACKFILL_THROTTLE_MS = 30 * 60 * 1000;
   function autoRun(force) {
     var log = readLog();
-    var last = Number(log.lastAutoRunAt || 0);
-    if (!force && Date.now() - last < AUTO_THROTTLE_MS) {
-      return Promise.resolve({ ok: true, skipped: true, reason: "throttled", nextRunInMs: AUTO_THROTTLE_MS - (Date.now() - last) });
+    var backfillSkip = null;
+    if (!force && Date.now() - Number(log.lastBackfillAt || 0) < BACKFILL_THROTTLE_MS) {
+      backfillSkip = { skipped: true, reason: "backfill_throttled", nextRunInMs: BACKFILL_THROTTLE_MS - (Date.now() - Number(log.lastBackfillAt || 0)) };
     }
-    writeLog({ lastAutoRunAt: Date.now() });
     ensureBar();
     return autoDeleteSofascore().then(function (delRes) {
-      return runPipeline({ export: false, onStep: onAutoStep }).then(function (entry) {
+      return runPipeline({ export: false, onStep: onAutoStep, skipBackfill: !!backfillSkip, backfillSkipReason: backfillSkip && backfillSkip.reason }).then(function (entry) {
         entry.sofascoreDelete = delRes;
         pushLog({ kind: "auto-run", at: Date.now(), ok: entry.ok, sofascoreDelete: delRes });
         /* Step 6 (director order): everything durable lives in R2 — push the ledger
@@ -115550,20 +115555,32 @@ else setTimeout(renderPanel, 300);
     });
   }
 
-  /* Director order: every completed repair run uploads its results to R2 immediately,
+  /* Director order: every completed repair work uploads its results to R2 immediately,
      not only at the next pipeline cadence. The push is fire-and-forget: it must never
-     alter the repair run's own result. */
+     alter the repair run's own result. The chunked driver calls the repair job once per
+     chunk, so the push is DEBOUNCED: one upload 8s after the last repair call, not one
+     per chunk. */
+  var REPAIR_PUSH_DEBOUNCE_MS = 8000;
+  var repairPushTimer = null;
+  function scheduleRepairPush() {
+    if (repairPushTimer) return;
+    repairPushTimer = root.setTimeout ? root.setTimeout(function () {
+      repairPushTimer = null;
+      try { push({}).catch(function () {}); } catch (_e) {}
+    }, REPAIR_PUSH_DEBOUNCE_MS) : null;
+    if (!repairPushTimer && typeof root.setTimeout !== "function") {
+      try { push({}).catch(function () {}); } catch (_e) {}
+    }
+  }
   (function wrapRepairRun() {
     var orig = root.__bbHistRepairRun;
     if (typeof orig !== "function" || orig.__bbR2Wrapped) return;
     var wrapped = function (opts) {
       return Promise.resolve().then(function () { return orig(opts); }).then(function (res) {
-        try {
-          if (res && res.ok === true) push({}).catch(function () {});
-        } catch (_e) {}
+        try { scheduleRepairPush(); } catch (_e) {}
         return res;
       }, function (err) {
-        try { push({}).catch(function () {}); } catch (_e) {}
+        try { scheduleRepairPush(); } catch (_e) {}
         throw err;
       });
     };

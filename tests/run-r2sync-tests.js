@@ -322,8 +322,9 @@ function goodRepair() {
     /* the wrap uses the block's internal push, which uses root.fetch — inject one */
     sb.fetch = f;
     const res = await sb.__bbHistRepairRun({});
-    await new Promise(r => setTimeout(r, 20));
-    t("r2-19: a successful repair run fires an immediate background push (both kinds)",
+    /* the push is debounced: one upload ~8s after the last repair call (chunked driver) */
+    await new Promise(r => setTimeout(r, 8600));
+    t("r2-19: a completed repair run fires a (debounced) background push of both kinds",
       res.ok === true && repairCalls === 1
       && f.calls.filter(c => c.url.indexOf("/hist-sync/v1/ledger") !== -1).length === 1
       && f.calls.filter(c => c.url.indexOf("/hist-sync/v1/repair") !== -1).length === 1, { res, calls: f.calls.length });

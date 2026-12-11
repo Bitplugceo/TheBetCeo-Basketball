@@ -217,16 +217,37 @@ function makeFakeTracker(sb, picks) {
       order[0] === "wire" && order.indexOf("repair") !== -1 &&
       sb.AppState.tracker.state.activePicks.map(p => p.pickId).join(",") === "e1", { entry1, order });
     const log1 = JSON.parse(sb.localStorage.getItem("BB_HIST_PIPELINE_V1"));
-    t("pl-16: autoRun records lastAutoRunAt and an auto-run log entry",
-      typeof log1.lastAutoRunAt === "number" && log1.runs.some(r => r.kind === "auto-run"), Object.keys(log1));
+    t("pl-16: autoRun records an auto-run log entry (no whole-pipeline throttle: repair always runs)",
+      log1.runs.some(r => r.kind === "auto-run"), Object.keys(log1));
     order.length = 0;
     const entry2 = await sb.__bbHistPipelineAutoRun(false);
-    t("pl-17: a second autoRun within the throttle window is skipped without touching anything",
-      entry2.skipped === true && entry2.reason === "throttled" && order.length === 0, { entry2, order });
+    t("pl-17: a second autoRun is NOT throttled — the repair pipeline runs again immediately",
+      entry2.ok === true && !entry2.skipped && order.indexOf("repair") !== -1, { entry2, order });
     order.length = 0;
     const entry3 = await sb.__bbHistPipelineAutoRun(true);
-    t("pl-18: force bypasses the throttle and reruns the pipeline",
+    t("pl-18: force still runs the full pipeline end to end",
       entry3.ok === true && !entry3.skipped && order.indexOf("repair") !== -1, { entry3, order });
+  }
+  {
+    /* pl-18b: only the network backfill is throttled, never the repair */
+    const { sb, ls } = makeSandbox();
+    makeFakeTracker(sb, []);
+    let backfillRuns = 0;
+    sb.__bbHistRepairWireSourcesWithLearnerDb = () => Promise.resolve({});
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ teams: { t1: { aliases: { "sofascore|123": { providerName: "sofascore", providerTeamId: "123" } } } } }) });
+    sb.__bbHistRepairCollectedRows = () => Promise.resolve({ rows: [], perSource: {}, duplicates: 0 });
+    sb.__bbHistBackfillRun = () => { backfillRuns++; return Promise.resolve({ ok: true }); };
+    sb.__bbHistRepairRun = () => Promise.resolve({ ok: true });
+    sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    const first = await sb.__bbHistPipelineAutoRun(false);
+    const second = await sb.__bbHistPipelineAutoRun(false);
+    t("pl-18b: backfill runs once then is throttled for 30 min, while the repair pipeline keeps running on every open",
+      first.ok === true && second.ok === true && backfillRuns === 1
+      && typeof ls.get("BB_HIST_PIPELINE_V1") === "string"
+      && JSON.parse(ls.get("BB_HIST_PIPELINE_V1")).lastBackfillAt > 0
+      && second.results.some(r => r.step === "backfill" && r.skipped && r.reason === "backfill_throttled")
+      && second.results.some(r => r.step === "repair" && r.ok === true), { backfillRuns, second: second.results.filter(r => r.step === "backfill" || r.step === "repair") });
   }
   {
     const { sb } = makeSandbox();
@@ -333,8 +354,11 @@ function makeFakeTracker(sb, picks) {
       !sb.AppState.tracker.state.activePicks.some(p => p.pickId === "s-new") &&
       sb.AppState.tracker.state.activePicks.some(p => p.pickId === "e1"), sweep);
     const sweep2 = await sb.__bbHistPipelineStartupSweep();
-    t("pl-25: a second sweep is an honest no-op (nothing left to delete), pipeline still throttled",
-      sweep2.delete && sweep2.delete.ok === true && sweep2.delete.removed === 0 && sweep2.run && sweep2.run.skipped === true, sweep2);
+    t("pl-25: a second sweep is an honest no-op for cleanup (nothing left to delete) and the repair pipeline still runs",
+      sweep2.delete && sweep2.delete.ok === true && sweep2.delete.removed === 0
+      && sweep2.purge && sweep2.purge.ok === true
+      && sweep2.run && sweep2.run.ok === true
+      && sweep2.run.results.some(r => r.step === "repair" && r.ok === true), sweep2);
   }
 
   /* pl-26..pl-29: SofaScore learner-batch purge */
