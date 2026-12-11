@@ -176,3 +176,79 @@ no provider ID exists in the registry that does not exist in shipped code (no in
 **STEP 2 — PARTIAL (deliverables complete, awaiting independent director acceptance).**
 No Step 3 work was advanced (PR #13 stays draft, untouched), no Step 4 work was started,
 no prediction/market/settlement/freeze code was modified.
+
+## 9. Rev 3 — exhaustive competition-rule evidence research (2026-12-11)
+
+Director directive Rev 3 required exhaustive evidence research across **every** real competition
+(not only the 16 downgraded / 35 formerly VERIFIED records), grouped by governing authority,
+official sources first, in local languages, with a per-record research log and no hard-coded
+evidence counts.
+
+### 9.1 Outcome (recalculated from the records)
+
+| Evidence status | Count | Change vs Rev 2 |
+|---|---|---|
+| `VERIFIED` | **62** | +43 (19 retained from Rev 2, 6 re-verified from the Rev 2 downgrades, 18 newly verified, plus the 25 FIBA-run international competitions verified via the shared FIBA rulebook chain) |
+| `CODE-OBSERVED` | **235** | -43 |
+| `ASSUMED` | **8** | unchanged (EuroLeague, EuroCup, WNBA preseason, 5 NCAA post-season tournaments — gaps documented per record) |
+| `UNKNOWN` | 1 | the catch-all (not a real competition) |
+
+Research outcomes: 62 VERIFIED_BY_OFFICIAL_EVIDENCE · 243 RESEARCH_GAP_DOCUMENTED ·
+1 NOT_A_REAL_COMPETITION. All 305 real competitions carry a `researchLog`.
+
+### 9.2 VERIFIED records and their evidence chains
+
+- **Shared rulebook chain A/B (FIBA):** FIBA Official Basketball Rules 2026 (Art. 8.1
+  "The game shall consist of 4 quarters of 10 minutes", Art. 8.7 five-minute overtimes —
+  text retrieved) + FIBA Internal Regulations Book 2 — Competitions (in force 22 April 2026;
+  hosts shall apply the FIBA OBR). Covers the 25 FIBA-run competitions (World Cup + qualifiers,
+  EuroBasket + qualifiers, AmeriCup, AfroBasket + qualifiers, AfroCan, Asia Cup, Oceania
+  Championship, South American Championship, Intercontinental Cup, Europe Cup, Asia Champions
+  Cup, U17/U19 World Championships, U18 AmeriCup/Asia Cup, U20 EuroBasket A/B) — recorded in
+  `sharedRulebooks` with per-record applicability.
+- **Chain C adoptions (competition regulations expressly adopting the FIBA OBR):**
+  `aba` (ABA League Bylaws 2021-22, Games provision), `international_aba_liga_2` (ABA2 Bylaws
+  Art. 23), `acb` + `spain_copa_del_rey_2026` + `spain_supercopa` (ACB Reglamento Art. 1
+  suppletory FEB rules, Art. 29 five-minute OT; FEB Reglas Oficiales Art. 8.1),
+  `bcl` (ESAKE GBL Regulations 2025-26 incorporating FIBA rules at national level),
+  `isl` + `israel_national_league` (IBBA official 2025-26 league-rules table: all senior men's
+  leagues 4×10, OT 5), `turkey_bsl` + `turkey_tb2l` + `turkey_tbl` (TBF BSL directive and the
+  general TBF Müsabaka Talimatı: "10'ar dakikalık dört periyot", "beşer dakikalık uzatma"),
+  `united_league` (VTB Regulations Art. 3.1), `plk` + `poland_cup` (PLK Regulamin: FIBA
+  provisions apply; Polish Cup covered), `germany_bbl_pokal_26_27` + `germany_champions_cup`
+  (BBL-Spielordnung 2026/27: all BBL competitions incl. cup games under the FIBA official rules),
+  `aus_nbl1_central` (NBL1 Central Rules of Operation 2025: FIBA rules precedence, 5-minute OT),
+  `aus_big_v` (Big V 2026 rules: Basketball Victoria rules of variation to FIBA).
+- **The 19 Rev 2 VERIFIED records** (NBA family, WNBA, NCAA, BBL, NBL Australia, CEBL, B.LEAGUE,
+  KBL, Basketball Champions League) were re-logged in Rev 3 and their evidence entries were
+  backfilled with article/section, applicability and overtime facts.
+
+### 9.3 Documented gaps (highlights — full per-record text in the JSON `researchLog`)
+
+- `euroleague` / `eurocup`: bylaws and officiating manual located on ftpserver.euroleague.net;
+  PDF text extraction blocked and the director-cited Article 23 text could not be independently
+  retrieved — remain ASSUMED, not upgraded.
+- `lba`: FIP Regolamento Tecnico (Art. 8.1, 4×10) retrieved, but the LBA clause subjecting LBA
+  games to it was not captured — remains CODE-OBSERVED.
+- `proa` + France LNB group: LNB Règlements des Compétitions 2025/26 retrieved; the game-rules
+  adoption clause was not captured — remain CODE-OBSERVED.
+- NCAA post-season tournaments, WNBA preseason, Israel cup/supercup, Turkey cups, Greece
+  A2/cup/supercup, Germany ProA/ProB, Poland 1 Liga, Spain Primera/Segunda, other NBL1
+  conferences: specific per-record gaps recorded.
+- Remaining ~200 records: governing-body or competition rules document not located/retrievable;
+  generic per-country searches (English + local language) logged; code classification retained
+  as a code observation only.
+
+### 9.4 Honesty rules applied
+
+No provider ID, SofaScore listing, old engine classification, bookmaker listing or generic FIBA
+assumption was treated as official evidence. Quarter structure was never inferred from total
+game length. Evidence retrieved only via the official-document search index (where direct PDF
+extraction was blocked) is explicitly marked
+`VERIFIED_OFFICIAL_PUBLICATION_TEXT_VIA_INDEXED_SNIPPET`. All counts are recalculated from the
+records and asserted against the summary by tests (S3-4, S13-8).
+
+### 9.5 Test suite
+
+70 automated tests pass (59 previous + 11 new S13 evidence-completeness checks; S12-5 and
+S12-10 updated for Rev 3 re-verification semantics).

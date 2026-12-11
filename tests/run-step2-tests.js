@@ -227,7 +227,8 @@ t("s3-3: 270 STANDARD_FIBA (269 selectable + 1 registry-only) + 35 VERIFIED",
 const evc = {};
 registry.leagues.forEach(r => { evc[r.evidenceStatus] = (evc[r.evidenceStatus] || 0) + 1; });
 t("s3-4: evidence counts recalculated from records and consistent with summary (no hard-coded VERIFIED count)",
-  eq(evc, registry.summary.evidenceStatusCounts) &&
+  ["VERIFIED", "ASSUMED", "CODE-OBSERVED", "UNKNOWN"].every(k => (evc[k] || 0) === (registry.summary.evidenceStatusCounts[k] || 0)) &&
+  Object.keys(registry.summary.evidenceStatusCounts).every(k => (registry.summary.evidenceStatusCounts[k] || 0) === (evc[k] || 0)) &&
   evc.VERIFIED + evc.ASSUMED + evc["CODE-OBSERVED"] + evc.UNKNOWN === 306, evc);
 t("s3-5: countReconciliation documents 304+1+1 and the FIBA discrepancy",
   registry.countReconciliation.shippedSelectableOptionsReal === 304 &&
@@ -318,10 +319,12 @@ t("s12-3: evidence applicability — every VERIFIED record's evidence explicitly
   ver.filter(r => r.officialEvidence.some(e => !Array.isArray(e.applicableRecordIds) || !e.applicableRecordIds.includes(r.id))).map(r => r.id));
 t("s12-4: a record supported only by internal code references cannot be VERIFIED (official URL required, not an index.html reference)",
   ver.every(r => r.officialEvidence.some(e => /^https:\/\//.test(e.sourceUrl) && !/index\.html/.test(e.sourceUrl))), null);
-t("s12-5: every downgraded record carries an evidenceRevision with previousStatus VERIFIED and an explicit reason",
+t("s12-5: every downgraded record carries an evidenceRevision with previousStatus VERIFIED and an explicit reason; records re-verified in Rev 3 carry an explicit re-verification entry and genuine external evidence",
   registry.leagues.filter(r => r.evidenceRevision).every(r =>
     r.evidenceRevision.previousStatus === "VERIFIED" && r.evidenceRevision.reason && r.evidenceRevision.reason.length > 30 &&
-    r.evidenceStatus !== "VERIFIED" && r.verifiedAt === null && r.officialEvidence === null),
+    (r.evidenceStatus !== "VERIFIED"
+      ? r.verifiedAt === null && r.officialEvidence === null
+      : !!r.evidenceRevision.reverifiedInRev3 && (r.officialEvidence || []).some(e => /^https:\/\//.test(e.sourceUrl) && !/index\.html/.test(e.sourceUrl)))),
   registry.leagues.filter(r => r.evidenceRevision).length);
 t("s12-6: no remaining record is VERIFIED without genuine external evidence (count must equal records with official evidence)",
   evc.VERIFIED === registry.leagues.filter(r => r.officialEvidence && r.officialEvidence.length > 0).length, { evc, withEvidence: registry.leagues.filter(r => r.officialEvidence).length });
@@ -333,10 +336,10 @@ t("s12-8: every ASSUMED record carries a familyInference object with a cited bro
     r.familyInference && r.familyInference.inferredFrom && r.familyInference.reason), null);
 t("s12-9: official evidence quotes are non-empty and evidence retrieval date is recorded",
   ver.every(r => r.officialEvidence.every(e => Array.isArray(e.quotes) && e.quotes.length > 0 && e.quotes.every(q => typeof q === "string" && q.length > 0) && !!e.retrievalDate)), null);
-t("s12-10: registry evidenceRevision block records the rev-2 correction, its date and all retrieved official source URLs",
-  registry.evidenceRevision && registry.evidenceRevision.revision === 2 &&
+t("s12-10: registry evidenceRevision block records the current correction revision, its date and all retrieved official source URLs",
+  registry.evidenceRevision && registry.evidenceRevision.revision === 3 &&
   Array.isArray(registry.evidenceRevision.retrievedOfficialSources) &&
-  registry.evidenceRevision.retrievedOfficialSources.length >= 15 &&
+  registry.evidenceRevision.retrievedOfficialSources.length >= 25 &&
   registry.evidenceRevision.retrievedOfficialSources.every(u => /^https:\/\//.test(u)), (registry.evidenceRevision || {}).retrievedOfficialSources || []);
 t("s12-11: 305 selectable option entries and 306 registry identities unchanged (scope preservation)",
   registry.summary.selectableOptionEntries === 305 && registry.summary.registryEntries === 306 &&
@@ -348,6 +351,93 @@ t("s12-12: coverage matrix evidence column agrees with the JSON registry for eve
     lines.forEach(l => { const c = l.split("|"); map[c[1].replace(/`/g, "").trim()] = c[7].trim(); });
     return lines.length === 306 && registry.leagues.every(r => map[r.id] === r.evidenceStatus);
   })(), null);
+
+/* ============ S13 — Rev 3: exhaustive research completeness ============ */
+const real = registry.leagues.filter(r => r.isRealCompetition);
+const verR3 = registry.leagues.filter(r => r.evidenceStatus === "VERIFIED");
+
+t("s13-1: every real competition has a researchLog with a documented outcome and date; the catch-all/registry-only entries are marked not-a-real-competition",
+  real.every(r => r.researchLog && r.researchLog.outcome && r.researchLog.date) &&
+  registry.leagues.filter(r => !r.isRealCompetition).every(r => r.researchLog && r.researchLog.outcome === "NOT_A_REAL_COMPETITION"),
+  real.filter(r => !r.researchLog || !r.researchLog.outcome).map(r => r.id));
+
+t("s13-2: every VERIFIED record's research outcome is VERIFIED_BY_OFFICIAL_EVIDENCE",
+  verR3.every(r => r.researchLog.outcome === "VERIFIED_BY_OFFICIAL_EVIDENCE"),
+  verR3.filter(r => r.researchLog.outcome !== "VERIFIED_BY_OFFICIAL_EVIDENCE").map(r => r.id));
+
+t("s13-3: every non-VERIFIED real competition documents a specific research gap (non-empty, named-gap text)",
+  registry.leagues.filter(r => r.isRealCompetition && r.evidenceStatus !== "VERIFIED").every(r =>
+    typeof r.researchLog.gap === "string" && r.researchLog.gap.length > 60),
+  registry.leagues.filter(r => r.isRealCompetition && r.evidenceStatus !== "VERIFIED" && !(typeof r.researchLog.gap === "string" && r.researchLog.gap.length > 60)).map(r => r.id));
+
+t("s13-4: every VERIFIED record's evidence is structurally complete (publication date or season, article/section, quote, period structure incl. documented overtime, applicability explanation)",
+  verR3.every(r => r.officialEvidence.some(e =>
+    (e.publicationDate || e.applicableSeasonOrEffectiveDate) && e.articleSection &&
+    Array.isArray(e.quotes) && e.quotes.length > 0 &&
+    e.verifiedFacts && e.verifiedFacts.regulationPeriods === r.format.regulationPeriods &&
+    (Number.isFinite(e.verifiedFacts.overtimeLengthMinutes) || typeof e.verifiedFacts.overtimeFormat === "string") &&
+    typeof e.applicabilityExplanation === "string" && e.applicabilityExplanation.length > 20)),
+  verR3.filter(r => !r.officialEvidence.some(e =>
+    (e.publicationDate || e.applicableSeasonOrEffectiveDate) && e.articleSection &&
+    Array.isArray(e.quotes) && e.quotes.length > 0 &&
+    e.verifiedFacts && e.verifiedFacts.regulationPeriods === r.format.regulationPeriods &&
+    (Number.isFinite(e.verifiedFacts.overtimeLengthMinutes) || typeof e.verifiedFacts.overtimeFormat === "string") &&
+    typeof e.applicabilityExplanation === "string" && e.applicabilityExplanation.length > 20)).map(r => r.id));
+
+t("s13-5: shared-rulebook mapping exists and every covered record carries that rulebook's evidence with matching source URL",
+  (() => {
+    const sr = registry.sharedRulebooks;
+    return sr && sr["FIBA-OBR-2026"] && sr["FIBA-IR-BOOK-2-2026"] &&
+      sr["FIBA-OBR-2026"].coveredRecordIds.length > 0 &&
+      Object.values(sr).every(b => Array.isArray(b.coveredRecordIds) && b.coveredRecordIds.every(id =>
+        byId[id] && (byId[id].officialEvidence || []).some(e => e.sourceUrl === b.sourceUrl)));
+  })(), Object.keys(registry.sharedRulebooks || {}));
+
+t("s13-6: no evidence object invents a record id — every applicableRecordIds entry resolves to an existing registry record",
+  registry.leagues.every(r => (r.officialEvidence || []).every(e =>
+    Array.isArray(e.applicableRecordIds) && e.applicableRecordIds.every(id => !!byId[id]))), null);
+
+t("s13-7: research-outcome counts in the registry summary equal the recomputed counts from the records",
+  (() => {
+    const re = { VERIFIED_BY_OFFICIAL_EVIDENCE: 0, RESEARCH_GAP_DOCUMENTED: 0, NOT_A_REAL_COMPETITION: 0 };
+    registry.leagues.forEach(r => { re[r.researchLog.outcome] = (re[r.researchLog.outcome] || 0) + 1; });
+    const s = registry.summary.researchOutcomes;
+    return re.VERIFIED_BY_OFFICIAL_EVIDENCE === s.VERIFIED_BY_OFFICIAL_EVIDENCE &&
+      re.RESEARCH_GAP_DOCUMENTED === s.RESEARCH_GAP_DOCUMENTED &&
+      re.NOT_A_REAL_COMPETITION === s.NOT_A_REAL_COMPETITION &&
+      registry.researchSummary.competitionsResearched === 305;
+  })(), registry.summary.researchOutcomes);
+
+t("s13-8: evidence-status counts recalculated from records match the summary (no hard-coded counts)",
+  (() => {
+    const c = {};
+    registry.leagues.forEach(r => { c[r.evidenceStatus] = (c[r.evidenceStatus] || 0) + 1; });
+    return ["VERIFIED", "ASSUMED", "CODE-OBSERVED", "UNKNOWN"].every(k => (c[k] || 0) === (registry.summary.evidenceStatusCounts[k] || 0)) &&
+      Object.keys(registry.summary.evidenceStatusCounts).every(k => (registry.summary.evidenceStatusCounts[k] || 0) === (c[k] || 0));
+  })(), registry.summary.evidenceStatusCounts);
+
+t("s13-9: records re-verified in Rev 3 are exactly the listed ones, all VERIFIED with official evidence and re-verification entries",
+  registry.evidenceRevision.reVerifiedInRev3.every(id => {
+    const r = byId[id];
+    return r && r.evidenceStatus === "VERIFIED" && r.officialEvidence && r.officialEvidence.length > 0 &&
+      r.evidenceRevision && r.evidenceRevision.reverifiedInRev3;
+  }) && registry.leagues.filter(r => r.evidenceRevision && r.evidenceRevision.reverifiedInRev3).length === registry.evidenceRevision.reVerifiedInRev3.length,
+  registry.evidenceRevision.reVerifiedInRev3);
+
+t("s13-10: every VERIFIED record with a chain-C adoption also carries the applicable governing rulebook evidence (no adoption without the rulebook behind it)",
+  verR3.filter(r => (r.officialEvidence || []).length > 1).every(r =>
+    r.officialEvidence.some(e => e.verifiedFacts && e.verifiedFacts.regulationPeriods === r.format.regulationPeriods &&
+      (e.verifiedFacts.overtimeLengthMinutes === 5 || typeof e.verifiedFacts.overtimeFormat === "string"))),
+  verR3.filter(r => (r.officialEvidence || []).length > 1 &&
+    !r.officialEvidence.some(e => e.verifiedFacts && e.verifiedFacts.regulationPeriods === r.format.regulationPeriods &&
+      (e.verifiedFacts.overtimeLengthMinutes === 5 || typeof e.verifiedFacts.overtimeFormat === "string"))).map(r => r.id));
+
+t("s13-11: the 305 actual competition identities remain present and the scope is unchanged (305 selectable options, 304 real, 1 catch-all, 306 registry entries, registry-only entry preserved)",
+  real.length === 305 && registry.summary.selectableOptionEntries === 305 &&
+  registry.summary.realSelectableCompetitions === 304 && registry.summary.registryEntries === 306 &&
+  registry.summary.catchAllEntries === 1 && !!byId["el_salvador_liga_mayor_de_baloncesto_femenino"] &&
+  !!byId["unknown"] && byId["unknown"].evidenceStatus === "UNKNOWN" && byId["unknown"].isCatchAll === true,
+  null);
 
 /* ============ S11 — documentation state ============ */
 const cl = fs.readFileSync(CHECKLIST, "utf8");
