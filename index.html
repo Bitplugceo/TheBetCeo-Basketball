@@ -36509,8 +36509,14 @@ return { ok: false, reason: String(e && e.message || e) };
 /* === BB-TRACKER-IMPORT-V1 BEGIN === */
 var BB_TRACKER_IMPORT_SCHEMA_MAIN = "bb-tracker-export-v1-repaired";
 var BB_TRACKER_IMPORT_SCHEMA_PLAIN = "bb-tracker-export-v1";
+function bbTrackerImportPickKey(p) {
+if (!p || typeof p !== "object") return null;
+if (typeof p.pickId === "string" && p.pickId.trim() !== "") return p.pickId;
+if (typeof p.id === "string" && p.id.trim() !== "") return p.id;
+return null;
+}
 function bbTrackerImportValidPick(p) {
-return !!(p && typeof p === "object" && typeof p.id === "string" && p.id.trim() !== "");
+return bbTrackerImportPickKey(p) !== null;
 }
 function bbTrackerImportValidate(doc) {
 if (!doc || typeof doc !== "object" || Array.isArray(doc)) return "Not a saved-picks JSON object.";
@@ -36560,20 +36566,21 @@ var curActive = Array.isArray(current.activePicks) ? current.activePicks : [];
 var curArchived = Array.isArray(current.archivedPicks) ? current.archivedPicks : [];
 var outActive = JSON.parse(JSON.stringify(curActive));
 var outArchived = JSON.parse(JSON.stringify(curArchived));
-function bucketOf(id) {
-for (var i = 0; i < outActive.length; i++) if (outActive[i] && outActive[i].id === id) return { list: outActive, idx: i };
-for (var j = 0; j < outArchived.length; j++) if (outArchived[j] && outArchived[j].id === id) return { list: outArchived, idx: j };
+function bucketOf(key) {
+for (var i = 0; i < outActive.length; i++) if (bbTrackerImportPickKey(outActive[i]) === key) return { list: outActive, idx: i };
+for (var j = 0; j < outArchived.length; j++) if (bbTrackerImportPickKey(outArchived[j]) === key) return { list: outArchived, idx: j };
 return null;
 }
 var report = { added: 0, updatedCorrected: 0, unchanged: 0, skippedInvalid: 0, existingTotal: curActive.length + curArchived.length };
-function mergeOne(p) {
+function mergeOne(p, fromArchived) {
 if (!bbTrackerImportValidPick(p)) { report.skippedInvalid++; return; }
-var slot = bucketOf(p.id);
+var key = bbTrackerImportPickKey(p);
+var slot = bucketOf(key);
 if (!slot) {
 var copy = JSON.parse(JSON.stringify(p));
 copy.bbRepair = p.bbRepair && typeof p.bbRepair === "object" ? JSON.parse(JSON.stringify(p.bbRepair)) : undefined;
 if (copy.bbRepair === undefined) delete copy.bbRepair;
-if (p.archived === true) outArchived.push(copy); else outActive.push(copy);
+if (fromArchived || p.archived === true) outArchived.push(copy); else outActive.push(copy);
 report.added++;
 return;
 }
@@ -36590,8 +36597,8 @@ return;
 if (!existing.bbRepair && rep) existing.bbRepair = JSON.parse(JSON.stringify(rep));
 report.unchanged++;
 }
-doc.activePicks.forEach(mergeOne);
-doc.archivedPicks.forEach(mergeOne);
+doc.activePicks.forEach(function (pk) { mergeOne(pk, false); });
+doc.archivedPicks.forEach(function (pk) { mergeOne(pk, true); });
 var ds = Array.isArray(current.deletedSignatures) ? current.deletedSignatures.slice() : [];
 var incomingDs = Array.isArray(doc.deletedSignatures) ? doc.deletedSignatures : [];
 incomingDs.forEach(function(s) { if (ds.indexOf(s) === -1) ds.push(s); });

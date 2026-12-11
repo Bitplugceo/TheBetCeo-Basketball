@@ -207,6 +207,31 @@ function doc(schema, activePicks, archivedPicks, extra) {
       recoveryCalls === 1 && r.ok !== false && r.report.added === 1, JSON.stringify(r));
   }
 
+  /* pickId-keyed rows (the tracker's REAL key — live picks use pickId, not id) */
+  {
+    const existing = { pickId: "c3482e4d-6d6b-4dde-b636-746ddf7366aa", league: "euroleague", marketKey: "h1_team_b", side: "over", resultStatus: "loss", actualScore: "41-38" };
+    const repaired = { pickId: "c3482e4d-6d6b-4dde-b636-746ddf7366aa", league: "euroleague", marketKey: "h1_team_b", side: "over", resultStatus: "loss", actualScore: "41-38", bbRepair: { status: "corrected", source: "espn", espnEventId: 401909302, recordedActualScore: "41-38", correctedActualScore: "44-38" } };
+    const { sb, log } = makeSandbox({ activePicks: [], archivedPicks: [existing] });
+    const r = await sb.bbTrackerImportApply(JSON.stringify(doc(null, [], [repaired])), { skipBackup: true });
+    const row = sb.g_trackerState.archivedPicks.length ? sb.g_trackerState.archivedPicks[0] : sb.g_trackerState.activePicks[0];
+    t("im-23: pickId-keyed existing row is matched and corrected (pickId is the tracker's real key)",
+      r.report.updatedCorrected === 1 && r.report.skippedInvalid === 0 && row.actualScore === "44-38" && row.bbRepair.espnEventId === 401909302, JSON.stringify({ r, row }));
+    t("im-24: corrected pickId row stays in its original bucket (archived stays archived)", sb.g_trackerState.archivedPicks.length === 1 && sb.g_trackerState.activePicks.length === 0, JSON.stringify({ a: sb.g_trackerState.activePicks.length, ar: sb.g_trackerState.archivedPicks.length }));
+  }
+  {
+    const freshArchived = { pickId: "fresh-arch-pickid", league: "nba", pick: "OVER 220" };
+    const { sb } = makeSandbox({ activePicks: [], archivedPicks: [] });
+    const r = await sb.bbTrackerImportApply(JSON.stringify(doc(null, [], [freshArchived])), { skipBackup: true });
+    t("im-25: pickId-keyed new pick from the archived array lands in archivedPicks",
+      r.report.added === 1 && sb.g_trackerState.archivedPicks.length === 1 && sb.g_trackerState.activePicks.length === 0, JSON.stringify(r));
+  }
+  {
+    const { sb } = makeSandbox({ activePicks: [], archivedPicks: [] });
+    const r = await sb.bbTrackerImportApply(JSON.stringify(doc(null, [{ league: "nba", pick: "OVER 220" }], [])), { skipBackup: true });
+    t("im-26: pick with neither pickId nor id is skipped and counted",
+      r.report.skippedInvalid === 1 && r.report.added === 0, JSON.stringify(r.report));
+  }
+
   console.log("tracker-import tests: " + passed + " passed, " + failed + " failed");
   if (failed) {
     failures.forEach(f => console.log("FAIL: " + f.name + (f.detail ? "\n  detail: " + f.detail : "")));
