@@ -115097,7 +115097,9 @@ else setTimeout(renderPanel, 300);
      pulls it. A wrong key decrypts to nothing: the Worker answers 403 and the
      UI stays honest. */
   var PICKS_RECOVERY_SOURCES = [
-    { url: "https://raw.githubusercontent.com/Bitplugceo/TheBetCeo-Basketball/main/picks-repair.enc.b64", sha256: "410f2214bc0a6b922d5a1cc04a2b0100ed401c70cc2348308e6bd103855b5207" }
+    /* The 2026-12-11 ESPN-repair blob was ingested into the owner's R2 and then
+       removed from the repo (repo bloat). The ingest path stays for future
+       repair files; sources are appended here when a new blob is committed. */
   ];
   function ingestPicks(sources, fetchImpl) {
     var base = workerBase(), u = userKey();
