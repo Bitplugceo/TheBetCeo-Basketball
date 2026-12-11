@@ -405,18 +405,26 @@ storage automatically — they no longer live only in the phone:
   open) the pipeline calls `__bbHistR2Push({ ledger })` and records `entry.r2Push`;
   failures are logged (`kind: "r2-push"`) and never block the pipeline result.
 
-Recovery rule: the phone (LocalStorage primary + IndexedDB mirror) remains the working
-copy; R2 is the durable backup. If the phone loses its LocalStorage, the latest
-mirrored state and the R2 backup both remain retrievable (`__bbHistR2Pull("ledger")` /
-`("repair")`). The backup push rides on the pipeline cadence (auto-run, 30-minute
-throttle); SofaScore deletion sweeps are never throttled.
+Recovery rule (tightened, director order 2026-12-11): **R2 is authoritative; the phone
+is a fast cache.** If the phone's ledger/repair stores are empty, unreadable or corrupt
+(cleared data, new device), the R2 backup is restored verbatim into their dedicated
+keys (`__bbHistR2Restore`, run automatically as the pipeline's FIRST step, before the
+ledger initializes). A VALID local store is always kept — it is the working copy and is
+pushed back up. Backup pushes are immediate: after every pipeline run AND after every
+completed repair run (wrapped `__bbHistRepairRun`, fire-and-forget, never alters the
+run's own result). The ledger backup body is the FULL ledger snapshot (schemaVersion,
+games, teams, reconstructions, meta) so a restore is byte-faithful; the repair backup
+is the full repair state (records, runs, report). An invalid or corrupt backup body is
+refused, never written. Failures are reported honestly per kind and recorded in
+`BB_HIST_R2SYNC_V1` (`lastRestore`, `lastPush`).
 
 NOT VERIFIED in the agent environment: a live push against the deployed Worker. The
 owner-side check is simply opening the app — the top progress bar completes and the
 tracker log shows a successful `r2-push` entry; `__bbHistR2Status()` (console) or the
 Worker's `GET /hist-sync/v1/status` confirms versions accumulating in R2.
 
-Tests: `tests/run-r2sync-tests.js` (21 tests, extracts the exact shipped block) covers
+Tests: `tests/run-r2sync-tests.js` (31 tests, extracts the exact shipped block) covers
 push/skip/force, honest failure reporting, failed-push fingerprint handling,
-status/pull round-trip, LS-key isolation and block hygiene; CI workflow
-`r2sync-tests.yml`.
+status/pull round-trip, restore (empty/corrupt/valid-local/invalid-backup/no-worker),
+immediate push after a completed repair run, LS-key isolation and block hygiene; CI
+workflow `r2sync-tests.yml`.

@@ -113493,6 +113493,9 @@ else setTimeout(renderPanel, 300);
   root.__bbHistRepairStatus = repairStatus;
   root.__bbHistRepairRecords = function () { return clone(readState().records); };
   root.__bbHistRepairReport = function () { return clone(readState().report); };
+  /* Read-only full-state clone for the durable R2 backup (BB-HIST-R2SYNC-V1).
+     Never hands out the live state object. */
+  root.__bbHistRepairSnapshot = function () { return clone(readState()); };
   root.__bbHistRepair = { schemaVersion: REPAIR_SCHEMA, lsKey: REPAIR_LS_KEY, windows: WINDOWS };
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-REPAIR-V1 END === */
@@ -114634,7 +114637,16 @@ else setTimeout(renderPanel, 300);
     var emit = typeof opts.onStep === "function" ? opts.onStep : function () {};
     function step(name, info) { results.push(Object.assign({ step: name, at: Date.now() - startedAt }, info || {})); emit(name, info || {}); }
     var ledger = null;
-    return callFn(opts.wireImpl || root.__bbHistRepairWireSourcesWithLearnerDb, "wire", results, emit)
+    /* Step 6 (director order): R2 is authoritative — restore ledger/repair from the R2
+       backup when the phone's local stores are empty or unreadable (e.g. cleared data).
+       Must run BEFORE the ledger initializes; a valid local store is always kept. */
+    return callFn(function () {
+      if (typeof root.__bbHistR2Restore !== "function") return { ok: false, skipped: true, reason: "r2sync_block_unavailable" };
+      return Promise.resolve(root.__bbHistR2Restore({ fetchImpl: opts.fetchImpl }));
+    }, "restore", results, emit)
+      .then(function () {
+        return callFn(opts.wireImpl || root.__bbHistRepairWireSourcesWithLearnerDb, "wire", results, emit);
+      })
       .then(function () {
         return callFn(function () {
           var p = typeof root.__bbHistLedgerReady === "function" ? root.__bbHistLedgerReady() : Promise.reject(new Error("ledger_unavailable"));
@@ -115055,11 +115067,19 @@ else setTimeout(renderPanel, 300);
      changed since the last successful push (own LS key BB_HIST_R2SYNC_V1).
    - __bbHistR2Status() — GET backup status (versions + latest) for both kinds.
    - __bbHistR2Pull(kind) — GET the latest backup body (diagnostic/recovery input).
-   The pipeline block calls __bbHistR2Push automatically after a successful run.
+   - __bbHistR2Restore(opts) — R2 IS AUTHORITATIVE (director order): when the phone's
+     ledger/repair stores are empty, unreadable or corrupt (e.g. cleared data), the R2
+     backup is restored verbatim into their dedicated keys. A VALID local store is
+     always kept (it is the working copy and is pushed back up). Runs automatically as
+     the pipeline's FIRST step, before the ledger initializes.
+   The pipeline block calls __bbHistR2Push automatically after a successful run, and
+   every completed __bbHistRepairRun fires an immediate background push (wrapped here).
    Block hygiene: this is a NETWORK block (like the backfill block) — fetch calls go
-   ONLY to the configured Worker base URL; the only store key this block writes is
-   its own (BB_HIST_R2SYNC_V1); production stores are read exclusively through the
-   shipped blocks' public APIs. */
+   ONLY to the configured Worker base URL; the only store keys this block writes are
+   its own state key (BB_HIST_R2SYNC_V1) and, ONLY through the restore path above, the
+   two dedicated hist keys (BB_HIST_LEDGER_V1 / BB_HIST_REPAIR_V1) when they are empty
+   or invalid; production stores are read exclusively through the shipped blocks'
+   public APIs. */
 (function (root) {
   "use strict";
   var LS_KEY = "BB_HIST_R2SYNC_V1";
@@ -115108,18 +115128,33 @@ else setTimeout(renderPanel, 300);
   function collectLedger(ledgerApi) {
     if (!ledgerApi || typeof ledgerApi.snapshot !== "function") return Promise.reject(new Error("ledger_unavailable"));
     return Promise.resolve().then(function () { return ledgerApi.snapshot(); }).then(function (snap) {
-      /* savedAt deliberately lives outside body so the content fingerprint is stable */
-      return { kind: "ledger", savedAt: new Date().toISOString(), body: { schema: "bb-hist-ledger-snapshot-v1", games: snap.games || {}, teams: snap.teams || {}, meta: snap.meta || {} } };
+      /* The body is the ledger's FULL snapshot (schemaVersion, games, teams,
+         reconstructions, meta) — exactly the shape the ledger store persists, so it can
+         be restored verbatim into BB_HIST_LEDGER_V1 when the phone loses its data.
+         savedAt deliberately lives outside body so the content fingerprint is stable. */
+      if (!snap || snap.schemaVersion !== "bb-hist-ledger-v1" || !snap.games) {
+        return Promise.reject(new Error("ledger_snapshot_invalid"));
+      }
+      return { kind: "ledger", savedAt: new Date().toISOString(), body: snap };
     });
   }
   function collectRepair() {
     return Promise.resolve().then(function () {
+      /* Preferred: the repair block's full read-only state (schemaVersion, records,
+         runs, report) — restorable verbatim into BB_HIST_REPAIR_V1. */
+      if (typeof root.__bbHistRepairSnapshot === "function") {
+        var st = root.__bbHistRepairSnapshot();
+        if (!st || st.schemaVersion !== "bb-hist-repair-v1" || !st.records || typeof st.records !== "object") {
+          throw new Error("repair_snapshot_invalid");
+        }
+        return { schemaVersion: st.schemaVersion, records: st.records, runs: st.runs || [], report: st.report || null };
+      }
       if (typeof root.__bbHistRepairRecords !== "function" || typeof root.__bbHistRepairReport !== "function") {
         throw new Error("repair_apis_unavailable");
       }
-      return { records: root.__bbHistRepairRecords(), report: root.__bbHistRepairReport(), status: typeof root.__bbHistRepairStatus === "function" ? root.__bbHistRepairStatus() : null };
-    }).then(function (payload) {
-      return { kind: "repair", savedAt: new Date().toISOString(), body: { schema: "bb-hist-repair-snapshot-v1", payload: payload } };
+      return { schemaVersion: "bb-hist-repair-v1", records: root.__bbHistRepairRecords(), runs: [], report: root.__bbHistRepairReport() };
+    }).then(function (state) {
+      return { kind: "repair", savedAt: new Date().toISOString(), body: state };
     });
   }
 
@@ -115215,10 +115250,88 @@ else setTimeout(renderPanel, 300);
     }, function (err) { return { ok: false, kind: kind, reason: "network_error", error: String(err && err.message || err) }; });
   }
 
+  /* ---- Restore (R2 is authoritative; the phone is a fast cache) ----
+     Director order: if the phone's data is cleared, everything reloads from R2. For each
+     kind, a VALID local state always wins (it is the working copy and will be pushed
+     back up); an EMPTY/UNREADABLE local store is restored from the R2 backup verbatim.
+     The ledger restore is only effective while the ledger has not yet initialized, so
+     the pipeline runs this BEFORE its ledger step. */
+  var RESTORE_LS_KEYS = { ledger: "BB_HIST_LEDGER_V1", repair: "BB_HIST_REPAIR_V1" };
+  function localValid(kind, raw) {
+    try {
+      var o = raw ? JSON.parse(raw) : null;
+      if (!o || typeof o !== "object") return false;
+      if (kind === "ledger") return o.schemaVersion === "bb-hist-ledger-v1" && o.games && typeof o.games === "object";
+      return o.schemaVersion === "bb-hist-repair-v1" && o.records && typeof o.records === "object";
+    } catch (e) { return false; }
+  }
+  function bodyValid(kind, body) {
+    if (!body || typeof body !== "object") return false;
+    if (kind === "ledger") return body.schemaVersion === "bb-hist-ledger-v1" && body.games && typeof body.games === "object";
+    return body.schemaVersion === "bb-hist-repair-v1" && body.records && typeof body.records === "object";
+  }
+  function restoreKind(kind, fetchImpl) {
+    var lsKey = RESTORE_LS_KEYS[kind];
+    var localRaw = null;
+    try { localRaw = root.localStorage.getItem(lsKey); } catch (e) { localRaw = null; }
+    if (localValid(kind, localRaw)) {
+      return Promise.resolve({ ok: true, kind: kind, action: "local_valid_kept" });
+    }
+    return pull(kind, fetchImpl).then(function (res) {
+      if (!res.ok) return { ok: false, kind: kind, action: "restore_skipped", reason: res.reason || "pull_failed" };
+      if (!bodyValid(kind, res.body)) return { ok: false, kind: kind, action: "restore_skipped", reason: "backup_body_invalid" };
+      try {
+        root.localStorage.setItem(lsKey, JSON.stringify(res.body));
+        return { ok: true, kind: kind, action: "restored_from_r2", savedAt: res.savedAt };
+      } catch (e) {
+        return { ok: false, kind: kind, action: "restore_failed", reason: "local_write_failed", error: String(e && e.message || e) };
+      }
+    });
+  }
+  function restore(opts) {
+    opts = opts || {};
+    var fetchImpl = opts.fetchImpl;
+    var base = workerBase(), u = userKey();
+    if (!base || !u) {
+      return Promise.resolve({ ok: false, reason: !base ? "worker_base_url_unavailable" : "user_key_unavailable", kinds: {} });
+    }
+    return Promise.all([restoreKind("ledger", fetchImpl), restoreKind("repair", fetchImpl)]).then(function (rs) {
+      var entry = { restoredAt: new Date().toISOString(), ledger: rs[0], repair: rs[1], ok: rs[0].ok === true && rs[1].ok === true };
+      try {
+        var st = readState();
+        st.lastRestore = entry;
+        writeState(st);
+      } catch (_e) {}
+      return entry;
+    });
+  }
+
+  /* Director order: every completed repair run uploads its results to R2 immediately,
+     not only at the next pipeline cadence. The push is fire-and-forget: it must never
+     alter the repair run's own result. */
+  (function wrapRepairRun() {
+    var orig = root.__bbHistRepairRun;
+    if (typeof orig !== "function" || orig.__bbR2Wrapped) return;
+    var wrapped = function (opts) {
+      return Promise.resolve().then(function () { return orig(opts); }).then(function (res) {
+        try {
+          if (res && res.ok === true) push({}).catch(function () {});
+        } catch (_e) {}
+        return res;
+      }, function (err) {
+        try { push({}).catch(function () {}); } catch (_e) {}
+        throw err;
+      });
+    };
+    wrapped.__bbR2Wrapped = true;
+    root.__bbHistRepairRun = wrapped;
+  })();
+
   root.__bbHistR2Push = push;
   root.__bbHistR2Status = getStatus;
   root.__bbHistR2Pull = pull;
-  root.BBHistR2Sync = { push: push, status: getStatus, pull: pull, lsKey: LS_KEY };
+  root.__bbHistR2Restore = restore;
+  root.BBHistR2Sync = { push: push, status: getStatus, pull: pull, restore: restore, lsKey: LS_KEY };
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-R2SYNC-V1 END === */
 
