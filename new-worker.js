@@ -4479,13 +4479,18 @@ async function bbEspnTeamsRoute(request, url) {
       const cs = Array.isArray(comp.competitors) ? comp.competitors : [];
       let home = null, away = null;
       for (const x of cs) {
-        const scoreNum = x.score != null && isFinite(parseInt(x.score, 10)) ? parseInt(x.score, 10) : null;
+        const rawScore = x.score;
+        let scoreStr = null;
+        if (typeof rawScore === "number") scoreStr = String(rawScore);
+        else if (typeof rawScore === "string") scoreStr = rawScore;
+        else if (rawScore && typeof rawScore === "object") scoreStr = (rawScore.displayValue != null ? String(rawScore.displayValue) : (rawScore.value != null ? String(rawScore.value) : null));
+        const scoreNum = scoreStr != null && isFinite(parseInt(scoreStr, 10)) ? parseInt(scoreStr, 10) : null;
         const rec = {
           id: x.team && x.team.id != null ? String(x.team.id) : null,
           name: x.team && x.team.displayName ? String(x.team.displayName) : null,
           abbr: x.team && x.team.abbreviation ? String(x.team.abbreviation) : null,
           score: scoreNum,
-          ls: Array.isArray(x.linescores) ? x.linescores.map((l) => (l && typeof l.value === "number") ? l.value : null) : []
+          ls: Array.isArray(x.linescores) ? x.linescores.map((l) => (l && typeof l.value === "number") ? l.value : ((l && typeof l === "object" && l.displayValue != null && isFinite(parseInt(l.displayValue, 10))) ? parseInt(l.displayValue, 10) : null)) : []
         };
         if (x.homeAway === "home" && !home) home = rec;
         else if (x.homeAway === "away" && !away) away = rec;
