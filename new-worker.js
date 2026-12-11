@@ -4386,6 +4386,68 @@ async function learnHandlePost(request, env, userKey, sub) {
 }
 __name(learnHandlePost, "learnHandlePost");
 
+/* Compact ESPN scoreboard for the Step 4 history repair pass. Read-only: fetches
+   the same site.api.espn.com scoreboard the settlement path already uses, server-side,
+   and returns ONLY the per-game essentials (id, date, teams, final score, period
+   lines, completed, season, venue). Bounded: max 40 dates/request, slug-validated,
+   ESPN-only upstream (never a general proxy). */
+var BB_ESPN_COMPACT_MAX_DATES = 40;
+var BB_ESPN_COMPACT_SLUG_RE = /^[a-z][a-z0-9-]{1,40}$/;
+async function bbEspnCompactRoute(request, url) {
+  if (request.method !== "GET") return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
+  const league = String(url.searchParams.get("league") || "").trim();
+  if (!BB_ESPN_COMPACT_SLUG_RE.test(league)) return jsonResponse({ ok: false, error: "bad_league" }, 400);
+  const datesRaw = String(url.searchParams.get("dates") || "").trim();
+  const dates = Array.from(new Set(datesRaw.split(/[^0-9]/).filter((s) => /^\d{8}$/.test(s)).sort())).slice(0, BB_ESPN_COMPACT_MAX_DATES);
+  if (!dates.length) return jsonResponse({ ok: false, error: "bad_dates" }, 400);
+  const games = [];
+  const errors = [];
+  for (const d of dates) {
+    let text = "";
+    try {
+      const ctl = new AbortController();
+      const to = setTimeout(function () { try { ctl.abort(); } catch (_e) {} }, 12000);
+      try {
+        const res = await fetch("https://site.api.espn.com/apis/site/v2/sports/basketball/" + league + "/scoreboard?dates=" + d + "&limit=500", { headers: { "Accept": "application/json" }, signal: ctl.signal });
+        if (res && res.ok) text = await res.text(); else errors.push(d + ":http_" + (res ? res.status : 0));
+      } finally { clearTimeout(to); }
+    } catch (e) { errors.push(d + ":fetch_failed"); continue; }
+    let j = null;
+    try { j = text ? JSON.parse(text) : null; } catch (_e) { errors.push(d + ":parse_failed"); continue; }
+    const evs = j && Array.isArray(j.events) ? j.events : [];
+    for (const ev of evs) {
+      const comp = ev.competitions && ev.competitions[0] || {};
+      const cs = Array.isArray(comp.competitors) ? comp.competitors : [];
+      let home = null, away = null;
+      for (const x of cs) {
+        const scoreNum = x.score != null && isFinite(parseInt(x.score, 10)) ? parseInt(x.score, 10) : null;
+        const rec = {
+          id: x.team && x.team.id != null ? String(x.team.id) : null,
+          name: x.team && x.team.displayName ? String(x.team.displayName) : null,
+          abbr: x.team && x.team.abbreviation ? String(x.team.abbreviation) : null,
+          score: scoreNum,
+          ls: Array.isArray(x.linescores) ? x.linescores.map((l) => (l && typeof l.value === "number") ? l.value : null) : []
+        };
+        if (x.homeAway === "home" && !home) home = rec;
+        else if (x.homeAway === "away" && !away) away = rec;
+      }
+      if (!home || !away) continue;
+      games.push({
+        id: String(ev.id),
+        date: ev.date || null,
+        day: d,
+        done: !!(ev.status && ev.status.type && (ev.status.type.completed === true || ev.status.type.state === "post")),
+        season: ev.season && ev.season.year != null ? { y: ev.season.year, t: ev.season.type != null ? ev.season.type : null } : null,
+        venue: comp.venue && comp.venue.fullName ? String(comp.venue.fullName) : null,
+        home: home,
+        away: away
+      });
+    }
+  }
+  return jsonResponse({ ok: true, league: league, dates: dates.length, games: games, errors: errors.slice(0, 20) }, 200, { "Cache-Control": "no-store" });
+}
+__name(bbEspnCompactRoute, "bbEspnCompactRoute");
+
 var worker_v3_default = {
   async scheduled(controller, env, ctx) {
     try { await sbGateCall(env, { op: "ensurealarm" }); } catch (_e) {}
@@ -4448,6 +4510,9 @@ var worker_v3_default = {
       try { out.cache = await listP; } catch (e) { out.cache = { error: String(e && e.message || e) }; }
       try { out.upstream = { active: sbUpstreamActive, queued: sbUpstreamQueue.length, inflight: sbInflight.size }; } catch (e) {}
       return jsonResponse(out, 200, { "Cache-Control": "no-store" });
+    }
+    if (url.pathname === "/espn-compact" && request.method === "GET") {
+      return bbEspnCompactRoute(request, url, env);
     }
     if (url.pathname === "/sporty/live") {
       const _live = await bbLiveRoute(request, url, env);
