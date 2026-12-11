@@ -44355,14 +44355,14 @@ return regP === 2 ? "H" + p : "Q" + p;
 function bbLiveClockText(info) {
 if (!info) return "LIVE";
 const tag = bbLivePeriodTag(info);
-if (tag === "HT" || tag === "LIVE" || tag === "1st break" || tag === "2nd break" || tag === "3rd break" || tag === "FT") return tag;
+if (tag === "HT" || tag === "LIVE" || tag === "1st break" || tag === "2nd break" || tag === "3rd break" || tag === "Ended") return tag;
 const regP = getLeagueRegulationPeriods(info.league || "");
 if (regP !== 2 && regP !== 4) return tag;
 const p = bbLiveEffectivePeriod(info);
 const clk = String(info.clock || "").trim();
 let secs = clk ? parseClockToSeconds(clk) : null;
 if (secs === 0) {
-if (p === regP) return "FT";
+if (p === regP) return "Ended";
 if (regP === 4 && p >= 1 && p < regP) return p === 1 ? "1st break" : p === 2 ? "2nd break" : "3rd break";
 if (p < regP) return "HT";
 return tag + " 0:00";
@@ -45572,7 +45572,7 @@ const isZombie = gameTs > 0 && Date.now() - gameTs > 36 * 60 * 60 * 1e3;
 const _liveClockLabel = _liveInfo ? (() => {
 const _pLabel = bbLivePeriodTag(_liveInfo);
 if (_pLabel === "LIVE") return "LIVE";
-if (_pLabel === "HT" || _pLabel === "1st break" || _pLabel === "2nd break" || _pLabel === "3rd break" || _pLabel === "FT") return _pLabel;
+if (_pLabel === "HT" || _pLabel === "1st break" || _pLabel === "2nd break" || _pLabel === "3rd break" || _pLabel === "Ended") return _pLabel;
 return `${_pLabel} ${_liveInfo.clock}`;
 })() : null;
 const _pendingLabel = isZombie ? "STALE" : _liveClockLabel ? "" : "PENDING";
@@ -51347,7 +51347,7 @@ league: "nba",
 period: 32,
 clock: "1:00"
 }) === "LIVE" && bbLivePeriodRowLabel(31, 4) === "28OT", "implausible period 32 is never displayed as 28OT; the pure row label stays correct for gated indices");
-assert(bbLiveClockText(bbLiveNormalizeInfo({ league: "nba", period: 1, clock: "0:00" })) === "1st break" && bbLiveClockText(bbLiveNormalizeInfo({ league: "nba", period: 2, clock: "0:00" })) === "2nd break" && bbLiveClockText(bbLiveNormalizeInfo({ league: "nba", period: 3, clock: "0:00" })) === "3rd break" && bbLiveClockText(bbLiveNormalizeInfo({ league: "nba", period: 4, clock: "0:00" })) === "FT", "quarter breaks are labelled 1st/2nd/3rd break and regulation end is FT");
+assert(bbLiveClockText(bbLiveNormalizeInfo({ league: "nba", period: 1, clock: "0:00" })) === "1st break" && bbLiveClockText(bbLiveNormalizeInfo({ league: "nba", period: 2, clock: "0:00" })) === "2nd break" && bbLiveClockText(bbLiveNormalizeInfo({ league: "nba", period: 3, clock: "0:00" })) === "3rd break" && bbLiveClockText(bbLiveNormalizeInfo({ league: "nba", period: 4, clock: "0:00" })) === "Ended", "quarter breaks are labelled 1st/2nd/3rd break and regulation end is Ended");
 assert(bbLivePeriodTag({ league: "cba", clock: "HALF" }) === "2nd break" && bbLivePeriodTag({ league: " ncaa ", clock: "HALF" }) === "HT", "HALF clock shows 2nd break in four-quarter leagues and HT in two-half leagues");
 const _garbageQ = { home: Array(31).fill(1), away: Array(31).fill(1) };
 assert(bbLiveEffectivePeriod({ league: "nba", period: 0, homeScore: 40, awayScore: 53, qScores: _garbageQ }) === 0 && bbLivePeriodTag({ league: "nba", period: 0, homeScore: 40, awayScore: 53, qScores: _garbageQ }) === "LIVE", "31-row garbage quarter arrays never produce OT labels in the middle of a regulation game");
