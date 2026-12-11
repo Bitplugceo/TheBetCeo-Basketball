@@ -27,10 +27,17 @@ function t(name, cond, detail) {
 
 function makeSandbox() {
   const ls = new Map();
+  const learnerProgress = { textContent: "" };
+  const learnerProgressHistory = [];
+  Object.defineProperty(learnerProgress, "textContent", {
+    get() { return this._textContent || ""; },
+    set(value) { this._textContent = String(value); learnerProgressHistory.push(this._textContent); }
+  });
   const sb = {
     console: { warn() {}, log() {}, error() {} },
     Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol,
-    setTimeout, clearTimeout
+    setTimeout, clearTimeout,
+    document: { getElementById: id => id === "bbHistLearnerProgressText" ? learnerProgress : null }
   };
   sb.globalThis = sb;
   const keys = () => Array.from(ls.keys());
@@ -43,7 +50,7 @@ function makeSandbox() {
   };
   vm.createContext(sb);
   vm.runInContext(pipelineSource, sb, { filename: "pipeline" });
-  return { sb, ls };
+  return { sb, ls, learnerProgress, learnerProgressHistory };
 }
 
 function makeFakeTracker(sb, picks) {
@@ -272,6 +279,61 @@ function makeFakeTracker(sb, picks) {
       { chunkedPasses: chunkedPasses.length, batches, lastRepairInfo });
   }
   {
+    t("pl-19d: the actual Learning page repair strip contains the persistent Step 4 status mount",
+    src.includes('id="bbHistLearnerProgressText"') &&
+    src.includes("window.__bbHistPipelineUiState") &&
+    src.includes("function bbIRProgressStripHtml()"),
+    { hasMount: src.includes('id="bbHistLearnerProgressText"'),
+      readsPipelineState: src.includes("window.__bbHistPipelineUiState") });
+
+  /* pl-19b: the shipped prepared-session route does not recollect rows or rebuild
+       preparation for every chunk; it prepares once per pass and then runs 10/10/5. */
+    const { sb, learnerProgress, learnerProgressHistory } = makeSandbox();
+    const rows = Array.from({ length: 25 }, (_, i) => ({ predictionId: "prepared-" + i, cutoffMs: 1, homeTeam: { nameRaw: "A" }, awayTeam: { nameRaw: "B" } }));
+    let prepareCalls = 0, collectCalls = 0;
+    sb.__bbHistRepairPrepare = () => { prepareCalls++; return Promise.resolve({ jobs: rows }); };
+    sb.__bbHistRepairCollectedRows = () => { collectCalls++; return Promise.reject(new Error("should_not_recollect")); };
+    const batches = [];
+    sb.__bbHistRepairRun = o => {
+      batches.push({ count: (o.predictions || []).length, hasSession: !!o.session, finalize: !!o.finalize });
+      return Promise.resolve({ ok: true, processed: batches.reduce((n, b) => n + b.count, 0), last20: {
+        uniqueGamesUsed: Math.min(24, batches.reduce((n, b) => n + b.count, 0)),
+        uniqueCorrectedGames: 7,
+        predictionsWithFull20BothTeams: batches.reduce((n, b) => n + b.count, 0),
+        predictionsProcessed: batches.reduce((n, b) => n + b.count, 0)
+      } });
+    };
+    sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    sb.__bbHistR2Restore = () => Promise.resolve({ ok: true });
+    sb.__bbHistDeleteSofascoreManual = () => Promise.resolve({ ok: true, removed: 0 });
+    sb.__bbHistR2Push = () => Promise.resolve({ ok: true, ledger: { ok: true }, repair: { ok: true } });
+    sb.__bbHistR2Status = () => Promise.resolve({ ok: true, status: {
+      ledger: { versions: 1, latest: { savedAt: "2026-12-11T17:00:00.000Z" } },
+      repair: { versions: 1, latest: { savedAt: "2026-12-11T17:00:01.000Z" } }
+    } });
+    const entry = await sb.__bbHistPipelineAutoRun(false);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const repairPasses = entry.results.filter(r => r.step === "repair" && r.chunked === true);
+    t("pl-19b: prepared-session pipeline prepares once per pass and processes 10/10/5 chunks without re-collecting the source rows",
+      prepareCalls === 2 && collectCalls === 0 && repairPasses.length === 2 &&
+      batches.length === 6 && batches.map(b => b.count).join(",") === "10,10,5,10,10,5" &&
+      batches.every(b => b.hasSession) && batches[2].finalize && batches[5].finalize &&
+      repairPasses.every(r => r.ok === true && r.repaired === 25 && r.total === 25 && r.last20 && r.last20.uniqueGamesUsed === 24),
+      { prepareCalls, collectCalls, batches, repairPasses });
+    t("pl-19c: live Learning-page DOM status updates after each prepared 10/10/5 chunk and contains L20 counters",
+      learnerProgressHistory.length >= 6 && learnerProgressHistory.some(x => x.includes("Repairing saved predictions… 10 / 25")) &&
+      learnerProgressHistory.some(x => x.includes("Repairing saved predictions… 20 / 25")) &&
+      learnerProgressHistory.some(x => x.includes("Repairing saved predictions… 25 / 25")) &&
+      learnerProgressHistory.some(x => x.includes("Last-20 history: 24 unique games")) &&
+      learnerProgress.textContent.includes("Data engine finished") &&
+      learnerProgress.textContent.includes("R2 backup: OK") &&
+      learnerProgress.textContent.includes("R2 on server — ledger: 1 backup(s)") &&
+      learnerProgress.textContent.includes("repair: 1 backup(s)"),
+      { learnerProgressHistory, final: learnerProgress.textContent });
+  }
+
+  {
     const { sb } = makeSandbox();
     const rows = Array.from({ length: 12 }, (_, i) => ({ predictionId: "q" + i, cutoffMs: 1, homeTeam: { nameRaw: "A" }, awayTeam: { nameRaw: "B" } }));
     sb.__bbHistRepairWireSourcesWithLearnerDb = () => Promise.resolve({});
@@ -317,7 +379,7 @@ function makeFakeTracker(sb, picks) {
     const ui = sb.__bbHistPipelineUiState();
     t("pl-26: pipeline exposes honest persistent UI state for the learner page card",
       ui && typeof ui.cardText === "string" && ui.cardText.includes("Data engine finished") &&
-      ui.cardText.includes("Repaired predictions: 12 / 12") &&
+      ui.cardText.includes("Saved prediction records processed: 12 / 12") &&
       ui.cardText.includes("R2 sync") === false && ui.lastOk === true && ui.lastFinishAt > 0, ui);
   }
   {

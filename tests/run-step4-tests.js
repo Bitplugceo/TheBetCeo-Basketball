@@ -290,6 +290,63 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   t("rj-10e: a prediction without an id is counted as an invalid record, never silently dropped or stored",
     run10c.ok === true && run10c.invalidRecords === 1 && !sb10.__bbHistRepairRecords()["null"], [run10c.invalidRecords]);
 
+  /* ---------------- rj-10f: one pass-level preparation, shared snapshot, bulk durability ---- */
+  const setupChunk = await repairedLedgerWithHistory(24);
+  const sbChunk = setupChunk.sb, ledChunk = setupChunk.led;
+  const chunkPredictions = Array.from({ length: 25 }, (_, i) => Object.assign({}, preds[0], { predictionId: "chunk-pred-" + i }));
+  let sourceCalls = 0, snapshotCalls = 0, coverageCalls = 0, repairStoreWrites = 0;
+  sbChunk.__bbHistRepairRegisterSource("chunk-source", () => { sourceCalls++; return chunkPredictions; });
+  const originalSnapshot = ledChunk.snapshot.bind(ledChunk);
+  ledChunk.snapshot = () => { snapshotCalls++; return originalSnapshot(); };
+  const originalCoverage = ledChunk.coverageReport.bind(ledChunk);
+  ledChunk.coverageReport = registry => { coverageCalls++; return originalCoverage(registry); };
+  ledChunk.persistence.writes = 0;
+  const originalSetItem = sbChunk.localStorage.setItem.bind(sbChunk.localStorage);
+  sbChunk.localStorage.setItem = (key, value) => {
+    if (key === "BB_HIST_REPAIR_V1") repairStoreWrites++;
+    return originalSetItem(key, value);
+  };
+  const prepared = await sbChunk.__bbHistRepairPrepare({ ledger: ledChunk });
+  const preparedOnce = sourceCalls === 1 && snapshotCalls === 1 && prepared.total === 25 && prepared.jobs.length === 25;
+  let progressCount = 0, lastChunkResult = null;
+  for (let i = 0; i < prepared.jobs.length; i += 10) {
+    const batch = prepared.jobs.slice(i, i + 10);
+    lastChunkResult = await sbChunk.__bbHistRepairRun({
+      session: prepared,
+      predictions: batch,
+      finalize: i + batch.length >= prepared.jobs.length,
+      onProgress: () => { progressCount++; }
+    });
+  }
+  t("rj-10f: 25 predictions use one source collection, one full ledger snapshot and one name-index preparation for the whole pass",
+    preparedOnce && snapshotCalls === 1 && sourceCalls === 1 && prepared.diagnostics.ledgerSnapshots === 1 && prepared.diagnostics.nameIndexBuilds === 1,
+    { preparedOnce, sourceCalls, snapshotCalls, diagnostics: prepared.diagnostics });
+  t("rj-10g: 10-row repair chunks reuse the prepared context and perform one coverage report + one repair-store write at pass end",
+    lastChunkResult && lastChunkResult.ok === true && lastChunkResult.processed === 25 && progressCount === 25 &&
+    coverageCalls === 1 && repairStoreWrites === 1 && ledChunk.persistence.writes === 1 &&
+    prepared.diagnostics.coverageReports === 1 && prepared.diagnostics.repairStoreWrites === 1,
+    { lastChunkResult, progressCount, coverageCalls, repairStoreWrites, ledgerWrites: ledChunk.persistence.writes });
+  t("rj-10h: chunked repair preserves the existing repair schema and writes all 25 prediction records",
+    sbChunk.__bbHistRepairStatus().records === 25 &&
+    JSON.parse(sbChunk.__lsStore.get("BB_HIST_REPAIR_V1")).schemaVersion === "bb-hist-repair-v1",
+    sbChunk.__bbHistRepairStatus());
+  t("rj-10i: last-20 metrics count distinct canonical games once across repeated predictions and both teams",
+    lastChunkResult && lastChunkResult.last20 &&
+    lastChunkResult.last20.uniqueGamesUsed === 20 &&
+    lastChunkResult.last20.uniqueCorrectedGames === 0 &&
+    lastChunkResult.last20.predictionsProcessed === 25,
+    lastChunkResult && lastChunkResult.last20);
+  t("rj-10j: full L20 support is counted only when BOTH teams have 20 eligible games",
+    lastChunkResult && lastChunkResult.last20 &&
+    lastChunkResult.last20.predictionsWithFull20BothTeams === 25,
+    lastChunkResult && lastChunkResult.last20);
+  const chunkState = JSON.parse(sbChunk.__lsStore.get("BB_HIST_REPAIR_V1"));
+  t("rj-10k: Last-20 pass metrics are persisted in the repair run history",
+    chunkState.runs && chunkState.runs.length === 1 && chunkState.runs[0].last20 &&
+    chunkState.runs[0].last20.uniqueGamesUsed === 20 &&
+    chunkState.runs[0].last20.predictionsWithFull20BothTeams === 25,
+    chunkState.runs && chunkState.runs[0]);
+
   /* ------------------ rj-11: wiring integration (production surface present) --------------- */
   const WB = "/* === BB-HIST-LEDGER-WIRING BEGIN === */";
   const WE = "/* === BB-HIST-LEDGER-WIRING END === */";
@@ -306,7 +363,7 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   t("rj-11d: the production wiring still exposes the six Step 3 API names (untouched by Step 4)",
     ["__bbHistLedgerReady", "__bbHistLedgerIngestFromStores", "__bbHistLedgerStatus", "__bbHistCoverage", "__bbHistReconstruct", "__bbHistRegisterAlias"].every(n => wiring.indexOf(n) >= 0), null);
   t("rj-11e: the repair API surface is exported",
-    typeof sb.__bbHistRepairRun === "function" && typeof sb.__bbHistRepairStatus === "function" &&
+    typeof sb.__bbHistRepairRun === "function" && typeof sb.__bbHistRepairPrepare === "function" && typeof sb.__bbHistRepairStatus === "function" &&
     typeof sb.__bbHistRepairRegisterSource === "function" && typeof sb.__bbHistRepairRecords === "function" &&
     typeof sb.__bbHistRepairReport === "function", null);
 

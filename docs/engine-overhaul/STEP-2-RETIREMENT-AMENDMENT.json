@@ -1,0 +1,481 @@
+{
+  "schema": "bb-step2-league-retirement-amendment",
+  "version": 1,
+  "directiveDate": "2026-12-11",
+  "reason": "Owner-directed permanent retirement of every registry entry whose Step 2 historyProvider.provider was none.",
+  "baselineRegistry": "docs/engine-overhaul/STEP-2-MASTER-REGISTRY.json",
+  "baselineRegistryVersion": 2,
+  "counts": {
+    "noHistoryProviderRecordsRetired": 50,
+    "realSelectableCompetitionsRemoved": 48,
+    "catchAllRemovedFromSelector": 1,
+    "registryOnlyRealCompetitionRetired": 1,
+    "activeSelectableRealCompetitionsRemaining": 256,
+    "activeHistoryProviderRoutesRemaining": 256,
+    "activeProviderRoutes": {
+      "sportradar": 244,
+      "espn": 9,
+      "incrowd": 2,
+      "kbl": 1,
+      "none": 0
+    }
+  },
+  "dataRetention": {
+    "savedPredictionsAndHistoricalRecords": "preserved unchanged",
+    "newSelection": "blocked",
+    "newFixtureFetching": "blocked",
+    "step4Reconstruction": "retired rows receive dataStatus EXCLUDED with reason league_retired_no_history_provider"
+  },
+  "retired": [
+    {
+      "id": "albania_national_championship",
+      "label": "Albania - National Championship",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "albania_superliga",
+      "label": "Albania - Superliga",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "angola_league",
+      "label": "Angola - Basketball League",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "armenia_a_league",
+      "label": "Armenia - Basketball League A",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "azerbaijan_abl",
+      "label": "Azerbaijan - Azerbaijan Basketball League (ABL)",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "bahrain_premier",
+      "label": "Bahrain - Premier League",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "bal",
+      "label": "International - Basketball Africa League",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "club_friendly",
+      "label": "International - Club Friendly Games",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "cuba_lsb",
+      "label": "Cuba - LSB",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "ecuador_basquetpro",
+      "label": "Ecuador - LBP",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "egypt_premier",
+      "label": "Egypt - Premier League",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "el_salvador_liga_mayor_de_baloncesto_femenino",
+      "label": null,
+      "selectableInBaseline": false,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "el_salvador_lnb_tercera",
+      "label": "El Salvador - LNB Tercera",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "fiba_asia_preq",
+      "label": "International - Asia Cup, Pre-Qualification",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "georgia_georgia_league_u22",
+      "label": "Georgia - Georgia League U22",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "guatemala_national",
+      "label": "Guatemala - Liga Nacional",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "hongkong_a1",
+      "label": "Hong Kong - HKA1",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "iceland_1st",
+      "label": "Iceland - First Division",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "india_inbl",
+      "label": "India - INBL",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "international_fiba_afrobasket_qualification",
+      "label": "International - FIBA AfroBasket, Qualification",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "international_olympic_games_qf",
+      "label": "International - Olympic Games, QF",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "international_u20_international_friendly_games",
+      "label": "International - U20 International Friendly Games",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "international_united_youth_league",
+      "label": "International - United Youth League",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "intl_friendly",
+      "label": "International - International Friendly Games",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "ireland_super_league",
+      "label": "Ireland - Super League",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "italy_supercoppa_lnp_serie_b",
+      "label": "Italy - Supercoppa LNP Serie B",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "kosovo_superleague",
+      "label": "Kosovo - Basketball Superleague",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "kuwait_div1",
+      "label": "Kuwait - Division I",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "luxembourg_total",
+      "label": "Luxembourg - Total League",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "mali_coupe_de_mali",
+      "label": "Mali - Coupe de Mali",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "malta_div1",
+      "label": "Malta - Division 1",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "malta_shield_trophy",
+      "label": "Malta - Shield Trophy",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "mexico_cibacopa",
+      "label": "Mexico - CIBACOPA",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "moldova_div1",
+      "label": "Moldova - National Division",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "mongolia_league",
+      "label": "Mongolia - The League",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "morocco_n1",
+      "label": "Morocco - Nationale 1",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "nicaragua_lsb",
+      "label": "Nicaragua - LSB",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "nigeria_premier",
+      "label": "Nigeria - NBBF Premier League",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "panama_lpb",
+      "label": "Panama - LPB",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "peru_lnb",
+      "label": "Peru - LNB",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "romania_liga_i",
+      "label": "Romania - Liga I",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "russia_russian_cup",
+      "label": "Russia - Russian Cup",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "rwanda",
+      "label": "Rwanda - Basketball League",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "saudi_league",
+      "label": "Saudi Arabia - Basketball League",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "senegal_n1",
+      "label": "Senegal - Nationale 1",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "singapore_nbl",
+      "label": "Singapore - NBL Division 1",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "slovenia_1a",
+      "label": "Slovenia - 1. A SKL",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "uae_national_league",
+      "label": "United Arab Emirates - National Basketball League",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "unknown",
+      "label": "Other / Mixed League",
+      "selectableInBaseline": true,
+      "isRealCompetition": false,
+      "isCatchAll": true,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    },
+    {
+      "id": "uzbekistan_super",
+      "label": "Uzbekistan - Super League",
+      "selectableInBaseline": true,
+      "isRealCompetition": true,
+      "isCatchAll": false,
+      "baselineProvider": "none",
+      "baselineReason": "no_authorized_history_provider"
+    }
+  ]
+}

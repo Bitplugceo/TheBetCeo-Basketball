@@ -12,8 +12,12 @@ const INDEX = path.join(ROOT, "index.html");
 const REG = path.join(ROOT, "docs/engine-overhaul/STEP-2-MASTER-REGISTRY.json");
 const MATRIX = path.join(ROOT, "docs/engine-overhaul/STEP-2-LEAGUE-COVERAGE-MATRIX.md");
 const CHECKLIST = path.join(ROOT, "docs/engine-overhaul/MASTER-CHECKLIST.md");
+const RETIREMENT = path.join(ROOT, "docs/engine-overhaul/STEP-2-RETIREMENT-AMENDMENT.json");
 const html = fs.readFileSync(INDEX, "utf8");
 const registry = JSON.parse(fs.readFileSync(REG, "utf8"));
+const retirement = JSON.parse(fs.readFileSync(RETIREMENT, "utf8"));
+const retiredIds = new Set(retirement.retired.map(r => r.id));
+const activeRegistryIds = registry.leagues.filter(r => !retiredIds.has(r.id)).map(r => r.id).sort();
 
 /* ---------------------------------------------------- extraction from shipped code */
 function blockAfter(marker) {
@@ -170,22 +174,26 @@ const byId = {};
 registry.leagues.forEach(r => { byId[r.id] = r; });
 
 /* ============ S1 — shipped #leagueSelect shape ============ */
-t("s1-1: select carries exactly 306 option rows", options.length === 306, options.length);
+t("s1-1: selector contains 256 active competitions plus its placeholder", options.length === 257, options.length);
 t("s1-2: exactly 1 placeholder option", options.filter(o => o.placeholder).length === 1, options.filter(o => o.placeholder).length);
-t("s1-3: exactly 305 selectable option entries", selectableIds.length === 305, selectableIds.length);
-t("s1-4: exactly 304 real (non-catch-all) selectable competitions", selectableIds.filter(v => v !== CATCHALL).length === 304, selectableIds.filter(v => v !== CATCHALL).length);
-t("s1-5: 22 A-Z optgroups", optgroups === 22, optgroups);
+t("s1-3: exactly 256 selectable real competitions remain", selectableIds.length === 256, selectableIds.length);
+t("s1-4: all active selector IDs equal the baseline registry minus exactly the 50 retired records", eq(selectableIds.slice().sort(), activeRegistryIds), selectableIds.length);
+t("s1-5: only optgroups containing active competitions remain", optgroups === 21, optgroups);
 t("s1-6: no duplicate option values", new Set(selectableIds).size === selectableIds.length);
 t("s1-7: no duplicate option labels", new Set(realOptions.map(o => o.label)).size === realOptions.map(o => o.label).length);
 const ca = realOptions.find(o => o.value === CATCHALL);
-t("s1-8: catch-all is 'unknown' / 'Other / Mixed League'", !!ca && ca.label === "Other / Mixed League", ca);
+t("s1-8: no catch-all, and no retired key is selectable", !ca && selectableIds.every(v => !retiredIds.has(v)), { catchAll: ca, retiredVisible: selectableIds.filter(v => retiredIds.has(v)) });
 
 /* ============ S2 — registry matches shipped extraction exactly ============ */
 const union = Array.from(new Set([].concat(Object.keys(sofa), Object.keys(fmt), selectableIds))).sort();
-t("s2-1: registry ids equal sofa ∪ format ∪ selectable exactly (306)", eq(Object.keys(byId).sort(), union) && union.length === 306, union.length);
+t("s2-1: active source/format/selector identity union equals the 256 non-retired baseline identities", eq(activeRegistryIds, union) && union.length === 256, union.length);
 let labelMismatch = null, fmtMismatch = null, sofaMismatch = null, srMismatch = null, espnMismatch = null, frMismatch = null, mkMismatch = null, hpMismatch = null, exclMismatch = null;
 registry.leagues.forEach(r => {
   const opt = realOptions.find(o => o.value === r.id);
+  if (retiredIds.has(r.id)) {
+    if (opt || fmt[r.id] || sofa[r.id]) labelMismatch = r.id;
+    return;
+  }
   if ((r.label || null) !== (opt ? opt.label : null) || r.selectable !== !!opt) labelMismatch = r.id;
   const f = fmt[r.id];
   const want = f ? { regulationPeriods: f.periods, basis: f.basis, source: f.source } : (r.isCatchAll ? { regulationPeriods: null, basis: null, source: null } : undefined);
@@ -214,7 +222,7 @@ t("s2-4: SOFA_LEAGUE_MATCH ids/tokens/country/reject match for all records", sof
 t("s2-5: SR_LEAGUES ut/sids match for all records", srMismatch === null, srMismatch);
 t("s2-6: ESPN slug/dead/aliases match for all records", espnMismatch === null, espnMismatch);
 t("s2-7: LEAGUE_FETCH_RULES match for all records", frMismatch === null, frMismatch);
-t("s2-8: supportedMarkets equal re-derived getAllowedMarketsForLeague for all records", mkMismatch === null, mkMismatch);
+t("s2-8: supportedMarkets equal re-derived getAllowedMarketsForLeague for all active records", mkMismatch === null, mkMismatch);
 t("s2-9: history-provider routing matches bbResolveHistoryProvider for all records", hpMismatch === null, hpMismatch);
 t("s2-10: autoFetchExcluded matches shipped women-exclusion filter", exclMismatch === null, exclMismatch);
 
@@ -273,8 +281,8 @@ t("s6-2: exactly 8 two-period leagues, all VERIFIED or NCAA-family ASSUMED, none
   S.twoPeriodLeagues.every(k => (byId[k].evidenceStatus === "VERIFIED" || byId[k].evidenceStatus === "ASSUMED") && !byId[k].supportedMarkets.includes("q1")), S.twoPeriodLeagues);
 t("s6-3: ncaa carries its special market set exactly",
   eq(byId.ncaa.supportedMarkets, ["ft", "h1", "h2", "team_a", "team_b", "handicap", "w_ou"]), byId.ncaa.supportedMarkets);
-t("s6-4: periodMarketsPlayable flag equals resolved-periods existence for every record",
-  registry.leagues.every(r => r.periodMarketsPlayable === (r.isCatchAll ? false : resolvedPeriods(r.id) !== null)), null);
+t("s6-4: periodMarketsPlayable flag equals resolved-periods existence for every active record",
+  registry.leagues.filter(r => !retiredIds.has(r.id)).every(r => r.periodMarketsPlayable === (r.isCatchAll ? false : resolvedPeriods(r.id) !== null)), null);
 
 /* ============ S7 — history-provider coverage ============ */
 const hpc = {};
@@ -305,7 +313,7 @@ t("s9-2: sportradar-routed leagues always have an SR entry with ut",
 
 /* ============ S10 — no invented data ============ */
 t("s10-1: every SofaScore id in the registry exists in shipped SOFA_LEAGUE_MATCH",
-  registry.leagues.every(r => !r.providerCompetitions.sofaScore || eq(r.providerCompetitions.sofaScore.ids, (sofa[r.id] || { ids: [] }).ids)), null);
+  registry.leagues.filter(r => !retiredIds.has(r.id)).every(r => !r.providerCompetitions.sofaScore || eq(r.providerCompetitions.sofaScore.ids, (sofa[r.id] || { ids: [] }).ids)), null);
 t("s10-2: every SR ut/sid exists in shipped SR_LEAGUES",
   registry.leagues.every(r => !r.providerCompetitions.sportradar || eq(r.providerCompetitions.sportradar, srMap[r.id] || null)), null);
 t("s10-3: every Cloudbet key is a non-empty string (probe snapshot @521531a)",
@@ -541,6 +549,39 @@ t("s11-4: coverage matrix lists 306 rows", (fs.readFileSync(MATRIX, "utf8").matc
 /* ---------------------------------------------------------------------- summary */
 console.log("==============================================================");
 console.log("STEP 2 MASTER REGISTRY TEST SUITE — shipped code extracted from index.html");
+/* ============ S14 — owner-directed permanent history-provider retirement ============ */
+t("s14-1: amendment identifies exactly the 50 baseline no-history-provider records",
+  retiredIds.size === 50 && registry.leagues.filter(r => r.historyProvider.provider === "none").every(r => retiredIds.has(r.id)) &&
+  Array.from(retiredIds).every(id => !!byId[id] && byId[id].historyProvider.provider === "none"), null);
+t("s14-2: retired entries are absent from all active selector, format and SofaScore maps",
+  Array.from(retiredIds).every(id => !selectableIds.includes(id) && !Object.prototype.hasOwnProperty.call(fmt, id) && !Object.prototype.hasOwnProperty.call(sofa, id)), null);
+t("s14-3: active selectable competitions have an authorized history provider (244 SR / 9 ESPN / 2 Incrowd / 1 KBL)",
+  activeRegistryIds.length === 256 && activeRegistryIds.every(id => byId[id].historyProvider.provider !== "none") &&
+  retirement.counts.activeProviderRoutes.sportradar === 244 && retirement.counts.activeProviderRoutes.espn === 9 &&
+  retirement.counts.activeProviderRoutes.incrowd === 2 && retirement.counts.activeProviderRoutes.kbl === 1 &&
+  retirement.counts.activeProviderRoutes.none === 0, retirement.counts.activeProviderRoutes);
+t("s14-4: historical Step 2 baseline is preserved rather than rewritten", registry.leagues.length === 306 && registry.summary.historyProviderCounts.none === 50, registry.leagues.length);
+const retiredListMatch = html.match(/var BB_RETIRED_NO_HISTORY_LEAGUES = Object\.freeze\((\[[^;]+\])\);/);
+const runtimeRetired = retiredListMatch ? new Set(JSON.parse(retiredListMatch[1])) : new Set();
+const providerResolver = blockAfter("function bbResolveHistoryProvider(league)");
+const fixtureLoader = blockAfter("async function loadFixtures(offsetOrDate = 0)");
+const formatResolver = blockAfter("function bbGetLeagueFormatRegistryEntry");
+const repairProcessor = blockAfter("function processPrediction(ledger, rec, nameIndex, snapGames, last20Stats)");
+t("s14-5: runtime retirement deny-list exactly matches all 50 baseline no-provider entries",
+  runtimeRetired.size === 50 && Array.from(retiredIds).every(id => runtimeRetired.has(id)) && Array.from(runtimeRetired).every(id => retiredIds.has(id)), runtimeRetired.size);
+t("s14-6: selector contains exactly 256 real routed competitions and no catch-all",
+  selectableIds.length === 256 && !selectableIds.includes(CATCHALL) && selectableIds.every(id => byId[id] && byId[id].historyProvider.provider !== "none"), selectableIds.length);
+t("s14-7: retired leagues are blocked at provider resolution, fixture fetch and format resolution",
+  providerResolver.includes("bbIsRetiredNoHistoryLeague(k)") && providerResolver.includes('provider: "none"') &&
+  fixtureLoader.includes("bbIsRetiredNoHistoryLeague(league)") && fixtureLoader.includes("permanently removed") &&
+  formatResolver.includes("bbIsRetiredNoHistoryLeague(key)"), null);
+t("s14-8: retired saved predictions are preserved but explicitly excluded from reconstruction",
+  repairProcessor.includes("bbIsRetiredNoHistoryLeague(base.leagueKey)") &&
+  repairProcessor.includes('dataStatus: "EXCLUDED"') &&
+  repairProcessor.includes('reason: "league_retired_no_history_provider"'), null);
+t("s14-9: old source registry and saved-data store names remain intact (no historical purge)",
+  registry.leagues.length === 306 && html.includes('"BB_HIST_LEDGER_V1"') && html.includes('"BB_TEAM_RESULTS_V1"'), null);
+
 console.log("==============================================================");
 console.log("PASSED: " + passed);
 console.log("FAILED: " + failed);

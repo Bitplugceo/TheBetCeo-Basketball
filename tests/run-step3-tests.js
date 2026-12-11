@@ -530,7 +530,11 @@ function ids(hist) { return hist.games.map(g => g.canonicalId); }
     if (m) {
       const dec = m[1].split(";").map(s => { const i = s.indexOf("|"); return { id: s.slice(0, i), label: s.slice(i + 1) }; });
       const ref = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "fixtures", "league-registry.json"), "utf8"));
-      t("wire-3: embedded registry decodes to exactly the 305 selector leagues (id+label)", dec.length === 305 && JSON.stringify(dec) === JSON.stringify(ref), dec.length);
+      const retirement = JSON.parse(fs.readFileSync(path.join(ROOT, "docs", "engine-overhaul", "STEP-2-RETIREMENT-AMENDMENT.json"), "utf8"));
+      const retired = new Set(retirement.retired.map(x => x.id));
+      const activeRef = ref.filter(x => !retired.has(x.id));
+      t("wire-3: embedded ledger registry contains exactly the 256 active provider-backed competitions (id+label)",
+        dec.length === 256 && JSON.stringify(dec) === JSON.stringify(activeRef), dec.length);
     }
     t("wire-4: wiring exposes the on-demand APIs", ["__bbHistLedgerReady", "__bbHistLedgerIngestFromStores", "__bbHistLedgerStatus", "__bbHistCoverage", "__bbHistReconstruct", "__bbHistRegisterAlias"].every(n => wiring.indexOf(n) >= 0), null);
     t("wire-5: wiring writes only the new store (no guarded store writes, read-only sources)",

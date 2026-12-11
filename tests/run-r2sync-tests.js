@@ -27,10 +27,20 @@ function t(name, cond, detail) {
 function makeSandbox(opts) {
   opts = opts || {};
   const ls = new Map();
+  const timerStats = { created: 0, cleared: 0 };
+  const nativeSetTimeout = setTimeout, nativeClearTimeout = clearTimeout;
   const sb = {
     console: { warn() {}, log() {}, error() {} },
     Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol,
-    setTimeout, clearTimeout
+    setTimeout: (fn, ms) => {
+      timerStats.created++;
+      const id = nativeSetTimeout(fn, ms);
+      // Sandbox watchdog timers are only safety nets. Once the tested promise settles,
+      // they must not keep the Node test process alive for 20–120 seconds.
+      if (ms > 10000 && id && typeof id.unref === "function") id.unref();
+      return id;
+    },
+    clearTimeout: id => { timerStats.cleared++; return nativeClearTimeout(id); }
   };
   sb.globalThis = sb;
   sb.localStorage = {
@@ -50,7 +60,7 @@ function makeSandbox(opts) {
   }
   vm.createContext(sb);
   vm.runInContext(r2syncSource, sb, { filename: "r2sync" });
-  return { sb, ls };
+  return { sb, ls, timerStats };
 }
 
 function fakeFetch(routes) {
@@ -81,7 +91,7 @@ function goodRepair() {
 
   /* r2-1/r2-2: successful push of both kinds */
   {
-    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const { sb, timerStats } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
     const f = fakeFetch(() => ({ body: { ok: true, savedAt: "2026-12-11T00:00:00.000Z", bytes: 10 } }));
     const res = await sb.__bbHistR2Push({ fetchImpl: f });
     t("r2-1: push reports ok with both kinds",
@@ -98,6 +108,8 @@ function goodRepair() {
       && JSON.parse(repairCalls[0].body).schemaVersion === "bb-hist-repair-v1"
       && (JSON.parse(repairCalls[0].body).records.length === 1 || JSON.parse(repairCalls[0].body).records.r1 != null),
       { ledgerCalls, repairCalls });
+    t("r2-2a: successful R2 requests clear their timeout watchdogs instead of leaving timers behind",
+      timerStats.created === timerStats.cleared && timerStats.created === 2, timerStats);
   }
 
   /* r2-3: fingerprint skip on unchanged data */
