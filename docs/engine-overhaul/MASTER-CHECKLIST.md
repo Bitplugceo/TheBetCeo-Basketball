@@ -125,19 +125,29 @@ Data statuses: VERIFIED / CORRECTED / UNVERIFIED / UNRECOVERABLE.
 every saved prediction so L5/L10/L15/L20 all work).**
 Coverage reports by league, season, team, window, market, period availability.
 **Deliverable:** verified and repairable historical database with coverage reports.
-**Status:** 🔶 IN PROGRESS — rev 1 repair-job engine delivered directly on `main`.
-Director requirement R1 implemented (`BB-HIST-REPAIR-V1` block in `index.html`): for
-every saved prediction, each team's latest 20 eligible completed games strictly before
-the prediction cutoff are re-derived from the verified historical archive and stored as
-an L20 snapshot from which L5/L10/L15/L20 all derive (nested windows, one ordered
-history, via the Step 3 ledger's strict as-of machinery, append-only revisions,
-idempotent reruns). Data statuses VERIFIED / CORRECTED / UNVERIFIED / UNRECOVERABLE are
-recalculated honestly; coverage reports by league/team/window/status; 47/47 Step 4
-tests + 340/340 Step 3 (after the director-authorized A+C eligibility rule) + 77/77
-Step 2, local and CI. Honest open items: production-
-browser execution NOT VERIFIED; saved-prediction source wiring and network backfill
-(SofaScore events pages) are the next Step 4 tasks; competition→league crosswalk still
-absent. NOT complete; Steps 5–23 NOT STARTED.
+**Status:** 🔶 IN PROGRESS — R1 enablement (evidence-based verification) delivered
+directly on `main` after rev 1 + Part C close-out. Director requirement R1 implemented
+(`BB-HIST-REPAIR-V1` block in `index.html`): for every saved prediction, each team's
+latest 20 eligible completed games strictly before the prediction cutoff are re-derived
+from the verified historical archive and stored as an L20 snapshot from which
+L5/L10/L15/L20 all derive (nested windows, one ordered history, via the Step 3 ledger's
+strict as-of machinery, append-only revisions, idempotent reruns). Data statuses
+VERIFIED / CORRECTED / UNVERIFIED / UNRECOVERABLE are recalculated honestly; coverage
+reports by league/team/window/status. **R1 enablement:** the PROVIDER_OBSERVED gap is
+closed — backfilled games can now reach the windows through an explicit, auditable
+evidence-verification path (`ledger.verifyFromEvidence` under the rule
+`internally-consistent-provider-evidence`, full audit object, supersede on any later
+score change, bulk pass via `BB-HIST-EVIDENCE-V1`, backfill `maxPage` option), never by
+fabricating completion timestamps or scores. Part C close-out delivered: source wiring
+(tracker + learner stores, read-only), cutoff provenance, verification checks
+(C4), precise snapshot statuses, counterfactual `knownAtPrediction` views, extended
+coverage reports, resumable/rate-limited/idempotent backfill with raw-response
+preservation, owner-side export command. 66/66 Step 4 tests + 340/340 Step 3 (after
+the director-authorized A+C eligibility rule) + 77/77 Step 2 + 17/17 Part D + 44/44
+Part B + 59/59 Part C, local and CI. Honest open items: production-browser execution
+NOT VERIFIED; real-network backfill NOT VERIFIED (sandbox has no network); real-run
+counts awaiting the owner's export file; competition→league crosswalk still absent.
+NOT complete — **DELIVERED — AWAITING OWNER ACCEPTANCE**; Steps 5–23 NOT STARTED.
 
 ### Step 5 — Establish the actual market and settlement rules for every league
 Full-game, half, quarter and derived markets; per-league/season verification of period

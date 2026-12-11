@@ -186,3 +186,100 @@ live app console:
   ledger (close-out C5: full L5 support is required for VERIFIED; listed per the
   director's changed-expectation rule).
 - Step 2 (77), Step 3 (319) and Part B (44) suites: unchanged, all passing.
+
+---
+
+## R1 enablement — evidence-based verification of backfilled games (2026-12-11)
+
+### The gap this closes
+
+Games ingested by the backfill (`BB-HIST-BACKFILL-V1`) arrive as
+`verification: "PROVIDER_OBSERVED"` with `completedAt: null` (no fabricated
+completion timestamps). The ledger's eligibility gate only admits VERIFIED games,
+so refetched last-20 data could never reach L5/L10/L15/L20 — making Step 4's core
+deliverable (the saved-prediction repair) impossible on backfilled data. This
+section adds an explicit, auditable, evidence-based verification path. It is NOT
+fabrication: the game's own reconciled provider evidence is what justifies the
+upgrade, every upgrade is versioned and audited, and any later change re-derives
+the status.
+
+### New ledger capability (`BB-HIST-LEDGER-V1`, additive)
+
+- **`ledger.verifyFromEvidence(canonicalId, opts)`** — upgrades a
+  `PROVIDER_OBSERVED` game to `VERIFIED` under the rule
+  `"internally-consistent-provider-evidence"`. Rejects (with explicit reasons,
+  nothing mutated): unsupported rule names, missing `verifiedBy`/`reason`,
+  non-COMPLETED status, non-PROVIDER_OBSERVED games (including already-VERIFIED),
+  completion-time conflicts, open score conflicts, unresolved duplicate flags,
+  active exclusions, non-`reconciled` score basis (e.g. finals-only),
+  `periodDataConflicted`, and missing final scores.
+- On success it records an immutable audit object on the game:
+  `evidenceVerification = { at, rule, verifiedBy, reason, supersededBy: null,
+  checks: { scoreBasis, derivedProven, finalsPresent, periodRowsComplete,
+  periodRowsReconciled, quartersVerified, providers, claimFingerprints } }`, sets
+  `verification: "VERIFIED"`, and pushes an append-only version
+  `"evidence-verification:<verifiedBy>"`. The game keeps `completedAt: null` and
+  stays eligible through the documented precedence rule
+  (`observed-finished-before-cutoff` proof from its own finished-observation
+  evidence — never from a fabricated timestamp).
+- **Supersede-on-change**: if an evidence-verified game's scores later change
+  (any correction/enrichment), the verification is automatically marked
+  `supersededBy` and re-derived from provider claims (back to PROVIDER_OBSERVED).
+  A stale verification can never silently survive new data.
+- `snapshotGame` includes `evidenceVerification` so reconstructions and exports
+  carry the full audit lineage.
+
+### New shipped block `BB-HIST-EVIDENCE-V1`
+
+`__bbHistEvidenceRun(ledgerApi, opts)` / `root.BBHistEvidence.run`: a bulk pass
+over the ledger snapshot that upgrades every qualifying
+PROVIDER_OBSERVED + COMPLETED game through `ledger.verifyFromEvidence` (never by
+touching internal state). Supports `dryRun` (counts candidates, mutates nothing)
+and reports `{ scanned, candidates, upgraded, failed, skippedByReason,
+upgradedIds, failures }`. Block hygiene: no network access, no direct store keys
+(tested).
+
+### Backfill `maxPage` option (`BB-HIST-BACKFILL-V1`, additive)
+
+`opts.maxPage` (clamped to `MAX_PAGE..20`) raises the per-team page ceiling so a
+team can backfill its full last-20 window in one pass; the shipped default
+(pages 0..3) is unchanged for compatibility.
+
+### Updated owner-side real-run sequence
+
+1. `__bbHistRepairWireSourcesWithLearnerDb()` — register saved-prediction sources.
+2. `__bbHistBackfillRun({ ledger, teams, maxPage: 20, pagesPerTeam: 21 })` — refetch
+   the last-20 games per team (resumable, rate-limited, raw responses preserved).
+3. `__bbHistEvidenceRun(ledgerApi)` — evidence-verify all qualifying backfilled
+   games (dry-run first: `__bbHistEvidenceRun(ledgerApi, { dryRun: true })`).
+4. `__bbHistRepairRun({})` — rebuild every saved prediction's L5/L10/L15/L20
+   snapshots from the now-eligible history.
+5. `__bbHistRepair2Verify()` then `__bbHistRepairExportReport()` — verify and export.
+   **Real-network/real-run counts remain NOT VERIFIED until the owner exports the
+   report.**
+
+### Test results (this revision)
+
+- `tests/run-step4-tests.js`: **66 passed / 0 failed** (was 47). New section
+  ev-1..ev-19, all additive — **no existing test expectation was changed**.
+  Covers: pre-verification ineligibility; every rejection reason; the successful
+  upgrade with full audit object; eligibility after upgrade; repeat-upgrade
+  rejection; supersede on later score change; dry run; bulk pass with honest skip
+  reporting; window entry; missing-API honesty; block hygiene (no network, no
+  direct store keys); END-TO-END R1 (24 backfilled games without completion
+  timestamps → evidence pass → repair job → full L20/L15/L10/L5 windows,
+  honestly CORRECTED status, real window averages); and the `maxPage` fake-fetch
+  ceiling test.
+- Two test-harness defects fixed while adding the section (implementation
+  unchanged): the e2e sandbox now persists localStorage writes (the repair job
+  reads records back through its documented storage path), and the e2e awaits the
+  async `__bbHistRepairRun`. One comment in `index.html` reworded so the EVIDENCE
+  block contains no literal `XMLHttpRequest` string (hygiene check).
+- Full suite run: Step 2 **77/77**, Part D **17/17**, Step 3 **340/340**, Step 4
+  **66/66**, Part B close-out **44/44**, Part C close-out **59/59**.
+
+### Remaining NOT VERIFIED (unchanged in kind)
+
+Production-browser execution; real-network backfill; real-browser IndexedDB
+behaviour; real-run counts (awaiting the owner's export file). Step 4 remains
+**DELIVERED — AWAITING OWNER ACCEPTANCE**; Steps 5–23 not started.

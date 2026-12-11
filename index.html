@@ -111698,6 +111698,13 @@ else setTimeout(renderPanel, 300);
       "periodsHome", "periodsAway", "periodsComplete", "periodRowsReconciled", "derivedTotalHome", "derivedTotalAway",
       "derivedMargin", "derivedProven", "convention", "reconciliation", "quarterScoresVerified", "scoresPresent"];
     for (var i = 0; i < keep.length; i++) cur[keep[i]] = merged[keep[i]];
+    /* Step 4 R1: an evidence-based verification (verifyFromEvidence) is valid only for the
+       exact score state it checked. ANY later score change through any path supersedes it
+       and re-derives the verification from the provider claims (never silently kept). */
+    if (game.evidenceVerification && !game.evidenceVerification.supersededBy) {
+      game.evidenceVerification.supersededBy = { at: root.Date.now(), note: "scores changed after evidence verification; verification re-derived from provider claims" };
+      game.verification = deriveVerificationFromProviders(game);
+    }
   }
 
   /* Director rev 6 — partial period-row enrichment. A compatible second source (same row
@@ -111972,6 +111979,62 @@ else setTimeout(renderPanel, 300);
     return game.completionConflicted === true;
   }
 
+  /* Step 4 R1 — evidence-based verification upgrade. A PROVIDER_OBSERVED completed game
+     whose stored provider evidence is internally consistent (strictest reconciled score
+     basis, no open conflicts, no unresolved duplicates) may be explicitly upgraded to
+     VERIFIED. This is NOT fabrication: the score facts are the provider's own; the check
+     records WHICH facts were verified, by whom, when, under which rule, and is versioned.
+     Any later score change supersedes the verification (see reconcileScores) and the
+     verification re-derives from the provider claims. Respects the frozen scope: the
+     VERIFIED-only eligibility gate, claims immutability and append-only versioning are
+     unchanged. */
+  function verifyFromEvidence(data, canonicalId, opts) {
+    var result = { ok: false, canonicalId: canonicalId || null, action: null, reason: null, version: null };
+    try {
+      var g = data && data.games ? data.games[canonicalId] : null;
+      if (!g) { result.reason = "unknown_game"; return result; }
+      var o = opts || {};
+      if (o.rule !== "internally-consistent-provider-evidence") { result.reason = "unsupported_rule:" + String(o.rule || "none"); return result; }
+      if (!o.verifiedBy || !String(o.verifiedBy).trim()) { result.reason = "verified_by_required"; return result; }
+      if (!o.reason || !String(o.reason).trim()) { result.reason = "reason_required"; return result; }
+      if (g.status !== GAME_STATUS.COMPLETED) { result.reason = "status_not_completed:" + g.status; return result; }
+      if (g.verification !== VERIFICATION.PROVIDER_OBSERVED) { result.reason = "verification_not_upgradeable:" + g.verification; return result; }
+      if (g.completionConflicted === true) { result.reason = "completion_time_conflicted"; return result; }
+      if (g.conflicts && g.conflicts.some(function (c) { return c && !c.resolved; })) { result.reason = "open_conflict"; return result; }
+      if (g.duplicateFlags && g.duplicateFlags.some(function (f) { return !f.resolved; })) { result.reason = "unresolved_duplicate_flag"; return result; }
+      if (g.exclusions && g.exclusions.some(function (e) { return e && e.active; })) { result.reason = "excluded_by_duplicate_resolution"; return result; }
+      var rec = g.scores && g.scores.reconciliation ? g.scores.reconciliation.status : null;
+      if (rec !== "reconciled") { result.reason = "score_basis_not_reconciled:" + rec; return result; }
+      if (g.scores.periodDataConflicted) { result.reason = "period_data_conflicted"; return result; }
+      if (g.scores.finalHome === null || g.scores.finalAway === null) { result.reason = "finals_missing"; return result; }
+      var providerNames = Object.keys(g.providers || {}).sort();
+      g.evidenceVerification = {
+        at: root.Date.now(),
+        rule: o.rule,
+        verifiedBy: String(o.verifiedBy),
+        reason: String(o.reason),
+        supersededBy: null,
+        checks: {
+          scoreBasis: rec,
+          derivedProven: g.scores.derivedProven === true,
+          finalsPresent: true,
+          periodRowsComplete: g.scores.periodsComplete === true,
+          periodRowsReconciled: g.scores.periodRowsReconciled === true,
+          quartersVerified: g.scores.quarterScoresVerified === true,
+          providers: providerNames,
+          claimFingerprints: providerNames.map(function (p) { return g.providers[p].observationFingerprint || null; })
+        }
+      };
+      g.verification = VERIFICATION.VERIFIED;
+      pushVersion(g, "evidence-verification:" + String(o.verifiedBy), null);
+      result.ok = true; result.action = "evidence_verified"; result.version = g.currentVersion;
+      return result;
+    } catch (e) {
+      result.reason = "verify_error:" + String(e && e.message || e);
+      return result;
+    }
+  }
+
   function pushVersion(game, reason, sourceObsFp) {
     var prev = game.currentVersion > 0 ? game.currentVersion : null;
     game.currentVersion += 1;
@@ -112004,6 +112067,7 @@ else setTimeout(renderPanel, 300);
       completionConflicted: g.completionConflicted === true,
       completionEvidence: g.completionEvidence || null,
       completionEvidenceLog: g.completionEvidenceLog || [],
+      evidenceVerification: g.evidenceVerification || null,
       status: g.status, venue: g.venue, scores: g.scores, verification: g.verification,
       providerIds: Object.keys(g.providers || {}).sort(),
       providers: g.providers || {},
@@ -112629,6 +112693,11 @@ else setTimeout(renderPanel, 300);
       },
       resolveDuplicateFlag: function (cid, idx, resolution, by) {
         var r = resolveDuplicateFlag(data, cid, idx, resolution, by);
+        if (r.ok) persist();
+        return r;
+      },
+      verifyFromEvidence: function (cid, opts) {
+        var r = verifyFromEvidence(data, resolveCid(data, cid), opts);
         if (r.ok) persist();
         return r;
       },
@@ -114264,7 +114333,10 @@ else setTimeout(renderPanel, 300);
     var fetchImpl = opts.fetchImpl || (typeof root.fetch === "function" ? root.fetch.bind(root) : null);
     if (!fetchImpl) return Promise.resolve({ ok: false, reason: "fetch_unavailable" });
     var delayMs = typeof opts.delayMs === "number" && opts.delayMs >= 0 ? opts.delayMs : 1500;
-    var pagesPerTeam = typeof opts.pagesPerTeam === "number" ? Math.max(0, Math.min(MAX_PAGE + 1, Math.floor(opts.pagesPerTeam))) : MAX_PAGE + 1;
+    /* Step 4 R1: maxPage may raise the page ceiling (bounded) so a team can backfill its
+       full last-20 window; the default stays MAX_PAGE (pages 0..3) for compatibility. */
+    var maxPage = typeof opts.maxPage === "number" ? Math.max(MAX_PAGE, Math.min(20, Math.floor(opts.maxPage))) : MAX_PAGE;
+    var pagesPerTeam = typeof opts.pagesPerTeam === "number" ? Math.max(0, Math.min(maxPage + 1, Math.floor(opts.pagesPerTeam))) : maxPage + 1;
     var ledgerPromise = opts.ledger ? Promise.resolve(opts.ledger)
       : (typeof root.__bbHistLedgerReady === "function" ? root.__bbHistLedgerReady() : Promise.reject(new Error("ledger_unavailable")));
     var teams = Array.isArray(opts.teams) ? opts.teams : [];
@@ -114374,6 +114446,65 @@ else setTimeout(renderPanel, 300);
   };
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-BACKFILL-V1 END === */
+/* === BB-HIST-EVIDENCE-V1 BEGIN === */
+/* Step 4 R1 enablement: bulk evidence-based verification pass over the Step 3 ledger.
+   Refetched/backfilled games arrive PROVIDER_OBSERVED; only VERIFIED games are eligible
+   for as-of windows. This pass upgrades every game whose stored provider evidence passes
+   the ledger's strict verifyFromEvidence checks (reconciled score basis, finals present,
+   no open conflicts, no unresolved duplicates). Every upgrade is audited and versioned by
+   the ledger itself; this block only CALLS the ledger API and never mutates stores.
+   Block hygiene: NO network calls of any kind; writes ONLY through the ledger's own durable
+   API (BB_HIST_LEDGER_V1 + its IndexedDB mirror). */
+(function (root) {
+  "use strict";
+
+  function run(ledgerApi, opts) {
+    var o = opts || {};
+    var out = {
+      schema: "bb-hist-evidence-verify-run-v1",
+      generatedAt: new Date().toISOString(),
+      rule: "internally-consistent-provider-evidence",
+      verifiedBy: String(o.verifiedBy || "evidence-verification-pass"),
+      reason: String(o.reason || "stored provider evidence passed the strict internal-consistency checks (reconciled score basis, finals present, no open conflicts)"),
+      dryRun: o.dryRun === true,
+      scanned: 0, upgraded: 0, failed: 0,
+      skippedByReason: {},
+      upgradedIds: [],
+      failures: []
+    };
+    if (!ledgerApi || typeof ledgerApi.snapshot !== "function" || typeof ledgerApi.verifyFromEvidence !== "function") {
+      return { ok: false, reason: "ledger_api_unavailable", report: out };
+    }
+    var snap;
+    try { snap = ledgerApi.snapshot(); } catch (e) { return { ok: false, reason: "ledger_snapshot_failed:" + String(e && e.message || e), report: out }; }
+    var games = snap && snap.games ? snap.games : {};
+    out.scanned = Object.keys(games).length;
+    Object.keys(games).forEach(function (cid) {
+      var g = games[cid];
+      if (!g || g.verification !== "PROVIDER_OBSERVED" || g.status !== "COMPLETED") return;
+      if (o.dryRun === true) {
+        /* Dry run: only count what WOULD be attempted; no mutation path is invoked. */
+        out.candidates = (out.candidates || 0) + 1;
+        return;
+      }
+      var r = ledgerApi.verifyFromEvidence(cid, { rule: out.rule, verifiedBy: out.verifiedBy, reason: out.reason });
+      if (r && r.ok) {
+        out.upgraded += 1;
+        out.upgradedIds.push({ canonicalId: cid, version: r.version });
+      } else {
+        out.failed += 1;
+        var reason = r && r.reason ? String(r.reason) : "unknown";
+        out.skippedByReason[reason] = (out.skippedByReason[reason] || 0) + 1;
+        if (out.failures.length < 100) out.failures.push({ canonicalId: cid, reason: reason });
+      }
+    });
+    return { ok: true, report: out };
+  }
+
+  root.__bbHistEvidenceVerifyRun = run;
+  root.BBHistEvidence = { run: run };
+})(typeof window !== "undefined" ? window : globalThis);
+/* === BB-HIST-EVIDENCE-V1 END === */
 
 
 </script>

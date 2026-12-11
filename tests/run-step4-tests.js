@@ -21,6 +21,8 @@ function extract(beginMarker, endMarker) {
 const blockSource = extract("/* === BB-HIST-LEDGER-V1 BEGIN === */", "/* === BB-HIST-LEDGER-V1 END === */");
 const wiringSource = extract("/* === BB-HIST-LEDGER-WIRING BEGIN === */", "/* === BB-HIST-LEDGER-WIRING END === */");
 const repairSource = extract("/* === BB-HIST-REPAIR-V1 BEGIN === */", "/* === BB-HIST-REPAIR-V1 END === */");
+const evidenceSource = extract("/* === BB-HIST-EVIDENCE-V1 BEGIN === */", "/* === BB-HIST-EVIDENCE-V1 END === */");
+const backfillSource = extract("/* === BB-HIST-BACKFILL-V1 BEGIN === */", "/* === BB-HIST-BACKFILL-V1 END === */");
 
 let passed = 0, failed = 0;
 const failures = [];
@@ -327,6 +329,149 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   };
   fs.writeFileSync(path.join(repoRoot, "docs/engine-overhaul/STEP-4-REPAIR-REPORT.json"), JSON.stringify(out, null, 2) + "\n");
   t("rj-13: the Step 4 repair report fixture file was written", fs.existsSync(path.join(repoRoot, "docs/engine-overhaul/STEP-4-REPAIR-REPORT.json")), null);
+})();
+
+/* =====================================================================
+   SECTION — STEP 4 R1 EVIDENCE-BASED VERIFICATION (PROVIDER_OBSERVED -> VERIFIED)
+   ===================================================================== */
+(function () {
+  const evSb = { console: { warn() {}, log() {} }, Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol };
+  evSb.globalThis = evSb;
+  vm.createContext(evSb);
+  vm.runInContext(blockSource, evSb, { filename: "ledger-ev" });
+  vm.runInContext(evidenceSource, evSb, { filename: "evidence" });
+
+  const NOWEV = Date.now();
+  function backfillObs(o) {
+    return Object.assign({
+      providerName: "sofascore-api-backfill", providerRecordId: "bf-" + Math.random().toString(36).slice(2, 9),
+      homeTeamId: "ba", homeTeamName: "BfA", awayTeamId: "bb", awayTeamName: "BfB",
+      competitionId: "ut-bf", seasonId: "s-bf",
+      scheduledAt: NOWEV - 9 * DAY, completedAt: null, retrievedAt: NOWEV - 3600000,
+      status: "COMPLETED", verification: "PROVIDER_OBSERVED",
+      scores: { finalHome: 100, finalAway: 95, regulationHome: 100, regulationAway: 95, periodsHome: [25, 25, 25, 25], periodsAway: [24, 24, 24, 23] }
+    }, o);
+  }
+
+  const l = evSb.BBHistLedger.createLedger({ __testOnlyExposeInternals: true });
+  const okGame = l.ingest(backfillObs({ providerRecordId: "ev-ok" })).canonicalId;
+  const finalsOnly = l.ingest(backfillObs({ providerRecordId: "ev-fo", homeTeamId: "bfo-h", homeTeamName: "BfOH", awayTeamId: "bfo-a", awayTeamName: "BfOA", scores: { finalHome: 90, finalAway: 85 } })).canonicalId;
+
+  t("ev-1: a backfill-style PROVIDER_OBSERVED game is NOT eligible before verification",
+    evSb.BBHistLedger.eligibilityOf(l.getGame(okGame), NOWEV).reason === "verification_not_eligible:PROVIDER_OBSERVED", evSb.BBHistLedger.eligibilityOf(l.getGame(okGame), NOWEV));
+
+  t("ev-2: an unsupported rule is rejected", l.verifyFromEvidence(okGame, { rule: "trust-me", verifiedBy: "x", reason: "y" }).reason === "unsupported_rule:trust-me", null);
+  t("ev-3: a missing verifiedBy / reason is rejected",
+    l.verifyFromEvidence(okGame, { rule: "internally-consistent-provider-evidence", reason: "y" }).reason === "verified_by_required" &&
+    l.verifyFromEvidence(okGame, { rule: "internally-consistent-provider-evidence", verifiedBy: "x" }).reason === "reason_required", null);
+  t("ev-4: a finals-only basis (no reconciled components) is rejected",
+    l.verifyFromEvidence(finalsOnly, { rule: "internally-consistent-provider-evidence", verifiedBy: "x", reason: "y" }).reason === "score_basis_not_reconciled:finals-only", null);
+
+  const up = l.verifyFromEvidence(okGame, { rule: "internally-consistent-provider-evidence", verifiedBy: "step4-suite", reason: "test upgrade" });
+  t("ev-5: the strict upgrade succeeds on a reconciled, conflict-free game and is versioned",
+    up.ok === true && up.action === "evidence_verified" && typeof up.version === "number" && up.version > 1, up);
+  const g = l.getGame(okGame);
+  t("ev-6: the upgrade records the full audit object (rule, by, reason, checks, not superseded)",
+    g.evidenceVerification && g.evidenceVerification.rule === "internally-consistent-provider-evidence" &&
+    g.evidenceVerification.verifiedBy === "step4-suite" && g.evidenceVerification.supersededBy === null &&
+    g.evidenceVerification.checks.scoreBasis === "reconciled" && g.evidenceVerification.checks.periodRowsComplete === true &&
+    Array.isArray(g.evidenceVerification.checks.claimFingerprints), g.evidenceVerification);
+  t("ev-7: after verification the game is eligible (proof observed-finished-before-cutoff) and enters the VERIFIED-only window",
+    evSb.BBHistLedger.eligibilityOf(g, NOWEV).eligible === true && evSb.BBHistLedger.eligibilityOf(g, NOWEV).proof === "observed-finished-before-cutoff" &&
+    l.orderedTeamHistory(l.resolveTeamKey("sofascore-api-backfill", "ba", "BfA").canonicalId, NOWEV).games.length === 1, null);
+  t("ev-8: a second upgrade attempt is rejected (already VERIFIED)",
+    l.verifyFromEvidence(okGame, { rule: "internally-consistent-provider-evidence", verifiedBy: "x", reason: "y" }).reason === "verification_not_upgradeable:VERIFIED", null);
+
+  /* supersede on any later score change */
+  l.applyCorrection(okGame, backfillObs({ providerRecordId: "ev-ok", scores: { finalHome: 101, finalAway: 95, regulationHome: 101, regulationAway: 95, periodsHome: [26, 25, 25, 25], periodsAway: [24, 24, 24, 23] } }), "provider correction");
+  const g2 = l.getGame(okGame);
+  t("ev-9: ANY later score change supersedes the evidence verification and re-derives from provider claims (never silently kept)",
+    g2.evidenceVerification && g2.evidenceVerification.supersededBy !== null &&
+    g2.verification === "PROVIDER_OBSERVED" &&
+    evSb.BBHistLedger.eligibilityOf(g2, NOWEV).reason === "verification_not_eligible:PROVIDER_OBSERVED", g2.evidenceVerification);
+
+  /* bulk pass */
+  const l2 = evSb.BBHistLedger.createLedger({ __testOnlyExposeInternals: true });
+  for (let i = 0; i < 3; i++) {
+    l2.ingest(backfillObs({ providerRecordId: "bulk-ok-" + i, homeTeamId: "h" + i, homeTeamName: "HA" + i, awayTeamId: "aw" + i, awayTeamName: "AWA" + i }));
+  }
+  l2.ingest(backfillObs({ providerRecordId: "bulk-fo", homeTeamId: "hx", homeTeamName: "HXX", awayTeamId: "awx", awayTeamName: "AWXX", scores: { finalHome: 90, finalAway: 85 } }));
+  const dry = evSb.BBHistEvidence.run(l2, { dryRun: true });
+  t("ev-10: dry run counts candidates without mutating anything",
+    dry.ok === true && dry.report.dryRun === true && dry.report.candidates === 4 && dry.report.upgraded === 0 &&
+    Object.keys(l2.snapshot().games).every(cid => l2.snapshot().games[cid].verification === "PROVIDER_OBSERVED"), dry.report);
+  const bulk = evSb.BBHistEvidence.run(l2, {});
+  t("ev-11: the bulk pass upgrades exactly the qualifying games and honestly reports the skipped one",
+    bulk.ok === true && bulk.report.upgraded === 3 && bulk.report.failed === 1 &&
+    bulk.report.skippedByReason["score_basis_not_reconciled:finals-only"] === 1, bulk.report);
+  t("ev-12: after the bulk pass all upgraded games enter VERIFIED-only windows",
+    ["h0", "h1", "h2"].every(h => l2.orderedTeamHistory(l2.resolveTeamKey("sofascore-api-backfill", h, "HA" + h.slice(1)).canonicalId, NOWEV).games.length === 1), null);
+  t("ev-13: a missing ledger API is reported honestly", evSb.BBHistEvidence.run(null, {}).ok === false && evSb.BBHistEvidence.run(null, {}).reason === "ledger_api_unavailable", null);
+
+  /* block hygiene */
+  t("ev-14: the EVIDENCE block performs no network access and never touches store keys directly",
+    evidenceSource.indexOf("fetch(") === -1 && evidenceSource.indexOf("XMLHttpRequest") === -1 &&
+    evidenceSource.indexOf("BB_TEAM_RESULTS_V1") === -1 && evidenceSource.indexOf("BB_QX_STORE_V1") === -1 && evidenceSource.indexOf("BB_AUTOPARLAY_V1") === -1, null);
+
+  /* end-to-end R1: backfill(20 games, no completion timestamps) -> evidence pass -> repair job */
+  const e2eP = (async () => {
+    const sb2 = { console: { warn() {}, log() {} }, Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol };
+    sb2.globalThis = sb2;
+    const e2eLs = new Map();
+    sb2.localStorage = { getItem: k => (e2eLs.has(k) ? e2eLs.get(k) : null), setItem: (k, v) => { e2eLs.set(k, String(v)); }, removeItem: k => { e2eLs.delete(k); } };
+    vm.createContext(sb2);
+    vm.runInContext(blockSource, sb2, { filename: "ledger-e2e" });
+    vm.runInContext(repairSource, sb2, { filename: "repair-e2e" });
+    vm.runInContext(evidenceSource, sb2, { filename: "evidence-e2e" });
+    const led = sb2.BBHistLedger.createLedger({ leagueRegistry: [] });
+    const N = 24;
+    for (let i = 0; i < N; i++) {
+      const sched = CUTOFF - (N - i + 2) * DAY;
+      const fh = 88 + (i * 7) % 30, fa = 78 + (i * 5) % 22;
+      led.ingest(backfillObs({
+        providerRecordId: "e2e-" + i, homeTeamId: "e2h", homeTeamName: "E2Home", awayTeamId: "e2a", awayTeamName: "E2Away",
+        competitionId: "ut-e2", seasonId: "s-e2",
+        scheduledAt: sched, retrievedAt: sched + 3 * 3600000,
+        scores: { finalHome: fh, finalAway: fa, regulationHome: fh, regulationAway: fa, periodsHome: [fh - 70, 24, 23, 23], periodsAway: [fa - 60, 20, 20, 20] }
+      }));
+    }
+    const run = await sb2.BBHistEvidence.run(led, { verifiedBy: "e2e-pass" });
+    await sb2.__bbHistRepairRun({ ledger: led, predictions: [{ predictionId: "e2e-pred", leagueKey: "ut-e2", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, homeTeam: { nameRaw: "E2Home" }, awayTeam: { nameRaw: "E2Away" } }] });
+    const rec = sb2.__bbHistRepairRecords()["e2e-pred"];
+    return { run, rec, led };
+  })();
+  e2eP.then(e2e => {
+    t("ev-15: END-TO-END R1 — 24 backfilled games (NO completion timestamps) become fully usable after the evidence pass",
+      e2e.run.ok === true && e2e.run.report.upgraded === 24, e2e.run.report);
+    t("ev-16: END-TO-END R1 — the repair job derives FULL L20 windows (L5/L10/L15/L20 all populated) from refetched data",
+      e2e.rec && e2e.rec.dataStatus === "CORRECTED" && e2e.rec.windows.home.L20.count === 20 &&
+      e2e.rec.windows.home.L5.count === 5 && e2e.rec.windows.home.L10.count === 10 && e2e.rec.windows.home.L15.count === 15 &&
+      e2e.rec.windows.away.L20.count === 20, e2e.rec && { status: e2e.rec.dataStatus, l20: e2e.rec.windows && e2e.rec.windows.home.L20 });
+    t("ev-17: END-TO-END R1 — snapshot status is honestly CORRECTED (append-only version lineage from verification), never silently VERIFIED",
+      e2e.rec && e2e.rec.dataStatus === "CORRECTED", e2e.rec && e2e.rec.dataStatus);
+    t("ev-18: END-TO-END R1 — window averages are computed from the refetched games",
+      typeof e2e.rec.windows.home.L20.avgPointsScored === "number" && e2e.rec.windows.home.L20.countedGames === 20, e2e.rec.windows.home.L20);
+  }).catch(err => {
+    t("ev-15: END-TO-END R1 — 24 backfilled games become usable after the evidence pass", false, String(err && err.message || err));
+    t("ev-16: END-TO-END R1 — the repair job derives FULL L20 windows", false, String(err && err.message || err));
+    t("ev-17: END-TO-END R1 — snapshot status honestly CORRECTED", false, String(err && err.message || err));
+    t("ev-18: END-TO-END R1 — window averages computed", false, String(err && err.message || err));
+  });
+
+  /* backfill maxPage option */
+  const mfSb = { console: { warn() {}, log() {} }, Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol, setTimeout, clearTimeout };
+  mfSb.globalThis = mfSb;
+  const mfLs = new Map();
+  mfSb.localStorage = { getItem: k => (mfLs.has(k) ? mfLs.get(k) : null), setItem: (k, v) => { mfLs.set(k, String(v)); }, removeItem: k => { mfLs.delete(k); } };
+  vm.createContext(mfSb);
+  vm.runInContext(blockSource, mfSb, { filename: "ledger-mf" });
+  vm.runInContext(backfillSource, mfSb, { filename: "backfill-mf" });
+  const calls = [];
+  const fakeFetch = (url) => { calls.push(String(url)); return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify({ events: [{ id: "e" + calls.length, status: { type: "finished" }, startTimestamp: Math.floor((NOWEV - DAY) / 1000), homeTeam: { id: 1, name: "A" }, awayTeam: { id: 2, name: "B" }, homeScore: { current: 90 }, awayScore: { current: 85 } }] })) }); };
+  return Promise.resolve(mfSb.__bbHistBackfillRun({ ledger: evSb.BBHistLedger.createLedger({ leagueRegistry: [] }), fetchImpl: fakeFetch, delayMs: 0, maxPage: 6, pagesPerTeam: 7, teams: [{ providerId: "77", nameRaw: "Alpha" }] })).then(res => {
+    t("ev-19: the backfill maxPage option raises the page ceiling so a team can backfill its full last-20 window",
+      res.ok === true && calls.length === 7 && calls.every((u, i) => u.indexOf("/events/last/" + i) !== -1), { calls: calls.length, ok: res.ok });
+  }).catch(err => { t("ev-19: the backfill maxPage option raises the page ceiling", false, String(err && err.message || err)); });
 })();
 
 /* ------------------------------------------------------------------------------ summary */
