@@ -310,6 +310,30 @@ function makeFakeTracker(sb, picks) {
       backfillTeams.length === 1 && backfillTeams[0].providerId === "55", { backfillTeams, entry: entry.results });
   }
 
+  {
+    const { sb } = makeSandbox();
+    makeFakeTracker(sb, [
+      { pickId: "s1", inputSource: "sofascore" },
+      { pickId: "e1", inputSource: "auto" }
+    ]);
+    sb.__bbHistRepairWireSourcesWithLearnerDb = () => Promise.resolve({});
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ teams: {} }) });
+    sb.__bbHistRepairCollectedRows = () => Promise.resolve({ rows: [], perSource: {}, duplicates: 0 });
+    sb.__bbHistRepairRun = () => Promise.resolve({ ok: true });
+    sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    await sb.__bbHistPipelineAutoRun(false);
+    sb.AppState.tracker.state.activePicks.push({ pickId: "s-new", inputSource: "sofascore" });
+    const sweep = await sb.__bbHistPipelineStartupSweep();
+    t("pl-24: the startup sweep deletes SofaScore picks EVEN when the pipeline is throttled (never throttled, idempotent)",
+      sweep.delete && sweep.delete.ok === true && sweep.delete.removed === 1 &&
+      !sb.AppState.tracker.state.activePicks.some(p => p.pickId === "s-new") &&
+      sb.AppState.tracker.state.activePicks.some(p => p.pickId === "e1"), sweep);
+    const sweep2 = await sb.__bbHistPipelineStartupSweep();
+    t("pl-25: a second sweep is an honest no-op (nothing left to delete), pipeline still throttled",
+      sweep2.delete && sweep2.delete.ok === true && sweep2.delete.removed === 0 && sweep2.run && sweep2.run.skipped === true, sweep2);
+  }
+
   t("pl-14: the pipeline block performs no network access and never names a production store key",
     pipelineSource.indexOf("fetch(") === -1 && pipelineSource.indexOf("XMLHttpRequest") === -1 &&
     pipelineSource.indexOf("BB_TEAM_RESULTS_V1") === -1 && pipelineSource.indexOf("BB_QX_STORE_V1") === -1 &&

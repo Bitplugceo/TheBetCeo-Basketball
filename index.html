@@ -114839,6 +114839,32 @@ else setTimeout(renderPanel, 300);
 
   /* ---------- auto-start: delete SofaScore-manual picks, then run the pipeline ---------- */
   var AUTO_THROTTLE_MS = 30 * 60 * 1000;
+  /* The director ordered the SofaScore manual-JSON predictions deleted permanently.
+     This sweep is NEVER throttled: it runs on every page open (idempotent — after a
+     successful sweep there is nothing left to delete), always with a full backup
+     first, through the tracker's own deletion machinery. */
+  function autoDeleteSofascore() {
+    if (typeof root.__bbHistDeleteSofascoreManual !== "function") {
+      return Promise.resolve({ ok: false, reason: "delete_api_unavailable" });
+    }
+    return Promise.resolve(root.__bbHistDeleteSofascoreManual({ confirmFn: function () { return true; } }))
+      .then(function (res) {
+        if (res && res.ok && res.removed) pushLog({ kind: "sofascore-delete", at: Date.now(), removed: res.removed, backedUp: res.backedUp, auto: true });
+        return res;
+      }, function (err) {
+        return { ok: false, reason: "delete_failed", error: String(err && err.message || err) };
+      });
+  }
+  function startupSweep() {
+    /* delete FIRST (unconditionally), then the throttled pipeline run */
+    return autoDeleteSofascore().then(function (delRes) {
+      return autoRun(false).then(function (runRes) {
+        return { delete: delRes, run: runRes };
+      }, function (err) {
+        return { delete: delRes, run: { ok: false, reason: "pipeline_failed", error: String(err && err.message || err) } };
+      });
+    });
+  }
   function autoRun(force) {
     var log = readLog();
     var last = Number(log.lastAutoRunAt || 0);
@@ -114847,12 +114873,7 @@ else setTimeout(renderPanel, 300);
     }
     writeLog({ lastAutoRunAt: Date.now() });
     ensureBar();
-    /* the director ordered the SofaScore manual-JSON predictions deleted; this runs
-       automatically (a full backup is kept first) and then the repair pipeline runs */
-    var del = typeof root.__bbHistDeleteSofascoreManual === "function"
-      ? root.__bbHistDeleteSofascoreManual({ confirmFn: function () { return true; } })
-      : Promise.resolve({ ok: false, reason: "delete_api_unavailable" });
-    return del.then(function (delRes) {
+    return autoDeleteSofascore().then(function (delRes) {
       return runPipeline({ export: false, onStep: onAutoStep }).then(function (entry) {
         entry.sofascoreDelete = delRes;
         pushLog({ kind: "auto-run", at: Date.now(), ok: entry.ok, sofascoreDelete: delRes });
@@ -114997,7 +115018,7 @@ else setTimeout(renderPanel, 300);
     } catch (e) { /* UI is best-effort; the APIs above remain available */ }
   }
   if (root.document && typeof root.document.addEventListener === "function") {
-    var start = function () { installUi(); try { autoRun(false); } catch (e) {} };
+    var start = function () { installUi(); try { startupSweep(); } catch (e) {} };
     if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", start);
     else start();
   } else if (typeof root.setTimeout === "function") {
@@ -115006,6 +115027,7 @@ else setTimeout(renderPanel, 300);
 
   root.__bbHistPipelineRun = runPipeline;
   root.__bbHistPipelineAutoRun = autoRun;
+  root.__bbHistPipelineStartupSweep = startupSweep;
   root.__bbHistDeleteSofascoreManual = deleteSofascoreManualPredictions;
   root.__bbHistPipelineSofascoreScan = sofascorePicks;
   root.BBHistPipeline = { run: runPipeline, deleteSofascoreManual: deleteSofascoreManualPredictions, logKey: LOG_KEY };
