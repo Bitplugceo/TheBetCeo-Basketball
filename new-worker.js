@@ -4059,14 +4059,16 @@ __name(learnJson, "learnJson");
 
 /* ---------------- hist-sync/v1: durable R2 storage for the historical engine ----------------
    Director order (Step 6 pulled forward): the historical ledger and the Step 4 repair
-   records must live in durable R2 storage, not only in the browser. Two kinds:
-   "ledger" (ledger snapshot) and "repair" (repair records/report). Every PUT stores a
-   timestamped version plus a latest pointer; the newest version is served on GET;
-   at most HIST_KEEP_VERSIONS versions are retained per user/kind. */
+   records must live in durable R2 storage, not only in the browser. Kinds:
+   "ledger" (ledger snapshot), "repair" (repair records/report), "picks" (tracker
+   recovery export) and "samples" (Step 4 Revision 2 stored last-N reconstruction
+   samples). Every PUT stores a timestamped version plus a latest pointer; the newest
+   version is served on GET; at most HIST_KEEP_VERSIONS versions are retained per
+   user/kind. */
 var HIST_V1_PREFIX = "hist/";
 var HIST_KEEP_VERSIONS = 5;
 var HIST_MAX_BYTES = 24 * 1024 * 1024;
-var HIST_KINDS = ["ledger", "repair", "picks"];
+var HIST_KINDS = ["ledger", "repair", "picks", "samples"];
 function histJson(data, status = 200) {
   return jsonResponse(data, status, TRACKER_NO_STORE_HEADERS);
 }

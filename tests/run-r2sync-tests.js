@@ -1,6 +1,6 @@
 /* Step 6 (pulled forward) R2 durable-storage suite — runs the EXACT
    BB-HIST-R2SYNC-V1 block from index.html in a Node vm sandbox. Covers: push of
-   both kinds (ledger + repair) to the Worker hist-sync endpoint, fingerprint
+   all three kinds (ledger + repair + samples) to the Worker hist-sync endpoint, fingerprint
    skip on unchanged data, force push, honest failure reporting (no worker base,
    no user key, network error, HTTP error), status/pull round-trip, LS key
    isolation, and block hygiene (fetch ONLY to the worker base, only its own LS
@@ -17,6 +17,7 @@ function extract(a, b) {
   return src.slice(i, j + b.length);
 }
 const r2syncSource = extract("/* === BB-HIST-R2SYNC-V1 BEGIN ===", "/* === BB-HIST-R2SYNC-V1 END === */");
+const samplesSource = extract("/* === BB-HIST-SAMPLES-V1 BEGIN === */", "/* === BB-HIST-SAMPLES-V1 END === */");
 
 let passed = 0, failed = 0;
 const failures = [];
@@ -61,6 +62,7 @@ function makeSandbox(opts) {
     sb.__bbHistRepairStatus = () => opts.repair.status;
   }
   vm.createContext(sb);
+  vm.runInContext(samplesSource, sb, { filename: "samples" });
   vm.runInContext(r2syncSource, sb, { filename: "r2sync" });
   return { sb, ls, timerStats };
 }
@@ -96,12 +98,15 @@ function goodRepair() {
     const { sb, timerStats } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
     const f = fakeFetch(() => ({ body: { ok: true, savedAt: "2026-12-11T00:00:00.000Z", bytes: 10 } }));
     const res = await sb.__bbHistR2Push({ fetchImpl: f });
-    t("r2-1: push reports ok with both kinds",
-      res.ok === true && res.ledger.ok === true && res.repair.ok === true, res);
+    t("r2-1: push reports ok with all three kinds",
+      res.ok === true && res.ledger.ok === true && res.repair.ok === true && res.samples.ok === true, res);
     const ledgerCalls = f.calls.filter(c => c.url.indexOf("/hist-sync/v1/ledger") !== -1);
     const repairCalls = f.calls.filter(c => c.url.indexOf("/hist-sync/v1/repair") !== -1);
-    t("r2-2: push posts ledger and repair bodies to the worker endpoint with the user header",
-      ledgerCalls.length === 1 && repairCalls.length === 1
+    const samplesCalls = f.calls.filter(c => c.url.indexOf("/hist-sync/v1/samples") !== -1);
+    t("r2-2: push posts ledger, repair and samples bodies to the worker endpoint with the user header",
+      ledgerCalls.length === 1 && repairCalls.length === 1 && samplesCalls.length === 1
+      && samplesCalls[0].headers["X-Engine-User"] === USER
+      && JSON.parse(samplesCalls[0].body).schemaVersion === "bb-hist-samples-v1"
       && ledgerCalls[0].headers["X-Engine-User"] === USER
       && repairCalls[0].headers["X-Engine-User"] === USER
       && JSON.parse(ledgerCalls[0].body).schemaVersion === "bb-hist-ledger-v1"
@@ -111,7 +116,7 @@ function goodRepair() {
       && (JSON.parse(repairCalls[0].body).records.length === 1 || JSON.parse(repairCalls[0].body).records.r1 != null),
       { ledgerCalls, repairCalls });
     t("r2-2a: successful R2 requests clear their timeout watchdogs instead of leaving timers behind",
-      timerStats.created === timerStats.cleared && timerStats.created === 2, timerStats);
+      timerStats.created === timerStats.cleared && timerStats.created === 3, timerStats);
   }
 
   /* r2-3: fingerprint skip on unchanged data */
@@ -141,7 +146,7 @@ function goodRepair() {
     const beforeForce = f.calls.length;
     const forced = await sb.__bbHistR2Push({ fetchImpl: f, force: true });
     t("r2-4b: force push re-uploads unchanged data",
-      forced.ok === true && f.calls.length === beforeForce + 2, { beforeForce, after: f.calls.length, forced });
+      forced.ok === true && f.calls.length === beforeForce + 3, { beforeForce, after: f.calls.length, forced });
     /* only the R2SYNC LS key was written */
     const lsKeys = Array.from(ls.keys());
     t("r2-4c: the push writes only its own LS key",
@@ -153,8 +158,9 @@ function goodRepair() {
     const { sb } = makeSandbox({ ledger: goodLedger(), repair: goodRepair() });
     const f = fakeFetch(() => ({ body: { ok: true } }));
     const res = await sb.__bbHistR2Push({ fetchImpl: f });
-    t("r2-5: push without a worker base URL fails honestly for both kinds",
+    t("r2-5: push without a worker base URL fails honestly for all kinds",
       res.ok === false && res.ledger.reason === "worker_base_url_unavailable" && res.repair.reason === "worker_base_url_unavailable"
+      && res.samples.reason === "worker_base_url_unavailable"
       && f.calls.length === 0, res);
   }
   {
@@ -163,6 +169,7 @@ function goodRepair() {
     const res = await sb.__bbHistR2Push({ fetchImpl: f });
     t("r2-6: push without a usable user key fails honestly and never sends a request",
       res.ok === false && res.ledger.reason === "user_key_unavailable" && res.repair.reason === "user_key_unavailable"
+      && res.samples.reason === "user_key_unavailable"
       && f.calls.length === 0, res);
   }
   {
@@ -176,8 +183,9 @@ function goodRepair() {
     const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
     const f = () => Promise.reject(new Error("offline"));
     const res = await sb.__bbHistR2Push({ fetchImpl: f });
-    t("r2-8: a network error is reported as network_error for both kinds",
-      res.ok === false && res.ledger.reason === "network_error" && res.repair.reason === "network_error", res);
+    t("r2-8: a network error is reported as network_error for all kinds",
+      res.ok === false && res.ledger.reason === "network_error" && res.repair.reason === "network_error"
+      && res.samples.reason === "network_error", res);
   }
 
   /* r2-9: failed push must not record a success fingerprint */
@@ -232,10 +240,12 @@ function goodRepair() {
       "BB_TRACKER_V1", "bbTk3QueueDelete", "AppState", "forceTrackerSaveNow",
       "XMLHttpRequest", "PredictionStore", "bbHistStores"
     ];
-    t("r2-12a0: the restore path only targets the two dedicated hist keys",
+    t("r2-12a0: the restore path only targets the three dedicated hist keys",
       r2syncSource.indexOf('BB_HIST_LEDGER_V1') !== -1 && r2syncSource.indexOf('BB_HIST_REPAIR_V1') !== -1
+      && r2syncSource.indexOf('BB_HIST_SAMPLES_V1') !== -1
       && (r2syncSource.match(/BB_HIST_LEDGER_V1/g) || []).length === 3
-      && (r2syncSource.match(/BB_HIST_REPAIR_V1/g) || []).length === 3, null);
+      && (r2syncSource.match(/BB_HIST_REPAIR_V1/g) || []).length === 3
+      && (r2syncSource.match(/BB_HIST_SAMPLES_V1/g) || []).length === 1, null);
     const hits = forbidden.filter(k => r2syncSource.indexOf(k) !== -1);
     t("r2-12a: the R2SYNC block contains no production store keys or tracker machinery",
       hits.length === 0, hits);
@@ -264,20 +274,26 @@ function goodRepair() {
     const { sb, ls } = makeSandbox({ workerBase: BASE, userKey: USER });
     const backupBody = { schemaVersion: "bb-hist-ledger-v1", games: { g7: { fixtureId: "g7" } }, teams: {}, reconstructions: {}, meta: {} };
     const repairBody = { schemaVersion: "bb-hist-repair-v1", records: { r9: { id: "r9" } }, runs: [], report: null };
+    const samplesBody = { schemaVersion: "bb-hist-samples-v1", records: { s9: { pid: "s9" } }, savedAt: null };
     const f = fakeFetch((c) => {
       if (c.url.endsWith("/hist-sync/v1/ledger")) return { body: { ok: true, savedAt: "s1", body: backupBody } };
       if (c.url.endsWith("/hist-sync/v1/repair")) return { body: { ok: true, savedAt: "s2", body: repairBody } };
+      if (c.url.endsWith("/hist-sync/v1/samples")) return { body: { ok: true, savedAt: "s3", body: samplesBody } };
       return { body: { ok: true } };
     });
     const res = await sb.__bbHistR2Restore({ fetchImpl: f });
-    t("r2-14a: an empty phone is restored from R2 for both kinds",
-      res.ok === true && res.ledger.action === "restored_from_r2" && res.repair.action === "restored_from_r2", res);
+    t("r2-14a: an empty phone is restored from R2 for all three kinds",
+      res.ok === true && res.ledger.action === "restored_from_r2" && res.repair.action === "restored_from_r2"
+      && res.samples.action === "restored_from_r2", res);
     t("r2-14b: the restored ledger body is written verbatim into the ledger store key",
       JSON.parse(ls.get("BB_HIST_LEDGER_V1")).schemaVersion === "bb-hist-ledger-v1"
       && JSON.parse(ls.get("BB_HIST_LEDGER_V1")).games.g7 != null, ls.get("BB_HIST_LEDGER_V1"));
     t("r2-14c: the restored repair state is written verbatim into the repair store key",
       JSON.parse(ls.get("BB_HIST_REPAIR_V1")).schemaVersion === "bb-hist-repair-v1"
       && JSON.parse(ls.get("BB_HIST_REPAIR_V1")).records.r9 != null, ls.get("BB_HIST_REPAIR_V1"));
+    t("r2-14d: the restored samples state is written verbatim into the samples store key",
+      JSON.parse(ls.get("BB_HIST_SAMPLES_V1")).schemaVersion === "bb-hist-samples-v1"
+      && JSON.parse(ls.get("BB_HIST_SAMPLES_V1")).records.s9 != null, ls.get("BB_HIST_SAMPLES_V1"));
   }
 
   /* r2-15: a valid local state always wins over the R2 backup */
@@ -285,13 +301,16 @@ function goodRepair() {
     const { sb, ls } = makeSandbox({ workerBase: BASE, userKey: USER });
     ls.set("BB_HIST_LEDGER_V1", JSON.stringify({ schemaVersion: "bb-hist-ledger-v1", games: { gLocal: {} }, teams: {}, reconstructions: {}, meta: {} }));
     ls.set("BB_HIST_REPAIR_V1", JSON.stringify({ schemaVersion: "bb-hist-repair-v1", records: { localRec: {} }, runs: [], report: null }));
+    ls.set("BB_HIST_SAMPLES_V1", JSON.stringify({ schemaVersion: "bb-hist-samples-v1", records: { localSamples: {} }, savedAt: null }));
     const f = fakeFetch(() => ({ body: { ok: true, savedAt: "cloud", body: { schemaVersion: "bb-hist-ledger-v1", games: { gCloud: {} } } } }));
     const res = await sb.__bbHistR2Restore({ fetchImpl: f });
     t("r2-15: a valid local store is kept and never overwritten by the backup",
       res.ok === true && res.ledger.action === "local_valid_kept" && res.repair.action === "local_valid_kept"
+      && res.samples.action === "local_valid_kept"
       && f.calls.length === 0
       && JSON.parse(ls.get("BB_HIST_LEDGER_V1")).games.gLocal != null
-      && JSON.parse(ls.get("BB_HIST_REPAIR_V1")).records.localRec != null, res);
+      && JSON.parse(ls.get("BB_HIST_REPAIR_V1")).records.localRec != null
+      && JSON.parse(ls.get("BB_HIST_SAMPLES_V1")).records.localSamples != null, res);
   }
 
   /* r2-16: an invalid local state (corrupt) is replaced by the backup */
@@ -365,7 +384,7 @@ function goodRepair() {
     const res = await sb.__bbHistR2Push({ fetchImpl: f });
     const posts = f.calls.filter(c => c.method === "POST");
     t("r2-21: with no CompressionStream the push sends plain JSON (no Content-Encoding) and still succeeds",
-      res.ok === true && posts.length === 2
+      res.ok === true && posts.length === 3
       && posts.every(c => c.headers["Content-Encoding"] === undefined)
       && posts.every(c => { try { JSON.parse(c.body); return true; } catch (e) { return false; } }),
       { res, posts: posts.map(c => c.headers) });
@@ -377,7 +396,9 @@ function goodRepair() {
     const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
     const attempts = { ledger: 0, repair: 0 };
     const f = (url) => {
-      const kind = String(url).indexOf("/hist-sync/v1/ledger") !== -1 ? "ledger" : "repair";
+      const u = String(url);
+      if (u.indexOf("/hist-sync/v1/samples") !== -1) return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify({ ok: true, savedAt: "x", bytes: 1 })) });
+      const kind = u.indexOf("/hist-sync/v1/ledger") !== -1 ? "ledger" : "repair";
       attempts[kind]++;
       if (attempts[kind] === 1) return Promise.reject(new Error("fetch_timeout_120000ms"));
       return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify({ ok: true, savedAt: "x", bytes: 1 })) });
@@ -394,7 +415,7 @@ function goodRepair() {
     const f = fakeFetch(() => ({ ok: false, status: 413, body: { ok: false, error: "body_too_large" } }));
     const res = await sb.__bbHistR2Push({ fetchImpl: f });
     t("r2-23: an HTTP error is reported once without a retry",
-      res.ok === false && res.ledger.reason === "http_413" && f.calls.filter(c => c.method === "POST").length === 2, res);
+      res.ok === false && res.ledger.reason === "http_413" && f.calls.filter(c => c.method === "POST").length === 3, res);
   }
 
 
@@ -447,7 +468,7 @@ function goodRepair() {
     const f = fakeFetch(() => ({ ok: true, status: 200, body: { ok: true } }));
     const res = await sb.__bbHistR2Push({ fetchImpl: f });
     const bodies = f.calls.filter(c => c.method === "POST").map(c => c.body);
-    const allPlainJson = bodies.length === 2 && bodies.every(b => {
+    const allPlainJson = bodies.length === 3 && bodies.every(b => {
       if (typeof b !== "string") return false;
       if (/\[object Promise\]/.test(b)) return false;
       try { return typeof JSON.parse(b) === "object"; } catch (e) { return false; }
@@ -480,6 +501,27 @@ function goodRepair() {
     t("r2-26: a 400 bad_gzip ledger response is never reported as a successful backup",
       ledgerOk || (res && res.ledger && res.ledger.reason && String(res.ledger.reason).includes("http_400")),
       res.ledger);
+  }
+
+  /* r2-27: samples kind round trip (put -> push -> pull -> restore into the samples key) */
+  {
+    const { sb, ls } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    sb.__bbHistSamplesPut({ "p1": { pid: "p1", lk: "nba", cut: 1, h: { t: "t", n: 1, w: {}, g: [{ g: "g1", v: 1, h: "H", o: "o", f: 2, a: 1, d: 5, s: "s", e: 0 }] }, a: { t: "o", n: 1, w: {}, g: [{ g: "g1", v: 1, h: "A", o: "t", f: 1, a: 2, d: 5, s: "s", e: 0 }] }, espn: { g: 0, of: 2 } } });
+    let lastSamplesBody = null;
+    const f = fakeFetch((c) => {
+      if (c.url.indexOf("/hist-sync/v1/samples") === -1) return { body: { ok: true, savedAt: "x", bytes: 1 } };
+      if (c.method === "POST") { lastSamplesBody = c.body; return { body: { ok: true, savedAt: "s9", bytes: 10 } }; }
+      return { body: { ok: true, savedAt: "s9", body: { schemaVersion: "bb-hist-samples-v1", records: { p1: { pid: "p1" } } } } };
+    });
+    const pushed = await sb.__bbHistR2Push({ fetchImpl: f });
+    t("r2-27a: the samples store is pushed as its own kind with the samples schema",
+      pushed.ok === true && pushed.samples.ok === true && lastSamplesBody != null
+      && JSON.parse(lastSamplesBody).schemaVersion === "bb-hist-samples-v1"
+      && JSON.parse(lastSamplesBody).records.p1 != null,
+      { samples: pushed.samples, calls: f.calls.map(c => ({ url: c.url, method: c.method, bodyKind: typeof c.body })) });
+    const pulled = await sb.__bbHistR2Pull("samples", f);
+    t("r2-27b: the samples backup can be pulled back",
+      pulled.ok === true && pulled.body && pulled.body.records && pulled.body.records.p1 != null, pulled);
   }
 
   console.log(`r2sync tests: ${passed} passed, ${failed} failed`);

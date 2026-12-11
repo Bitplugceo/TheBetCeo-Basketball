@@ -111920,7 +111920,7 @@ else setTimeout(renderPanel, 300);
     };
   }
 
-  function processPrediction(ledger, rec, nameIndex, snapGames, last20Stats) {
+  function processPrediction(ledger, rec, nameIndex, snapGames, last20Stats, session) {
     var base = {
       predictionId: rec.predictionId == null ? null : String(rec.predictionId),
       source: rec.source || null,
@@ -111954,8 +111954,23 @@ else setTimeout(renderPanel, 300);
     if (!rec2 || rec2.ok !== true) {
       return Object.assign(base, { dataStatus: "UNRECOVERABLE", reason: "reconstruction_failed:" + String(rec2 && rec2.reason || "unknown"), teams: { home: resolved.home, away: resolved.away }, windows: null, availableCount: { home: 0, away: 0 }, reconstruction: null });
     }
+    /* Step 4 Revision 2 (contract §5) — season identity. When the prediction row carries an
+       explicit seasonId (learner batches do), the windows are scoped STRICTLY to that season
+       and any truncation is reported honestly; without one the reconstruction stays
+       competition-scoped (season unresolved — never guessed) and the stored samples keep each
+       game's seasonId so the season composition stays measurable. The FULL competition-scoped
+       history is still what the ledger stores via storeReconstruction(rec2). */
+    var explicitSeasonId = rec.sourceMeta && rec.sourceMeta.seasonId != null && String(rec.sourceMeta.seasonId).trim() !== "" ? String(rec.sourceMeta.seasonId) : null;
     var homeHist = rec2.reconstruction.home.orderedHistory;
     var awayHist = rec2.reconstruction.away.orderedHistory;
+    var seasonScope = { mode: explicitSeasonId ? "EXPLICIT_SEASON_STRICT" : "COMPETITION_SCOPED_SEASON_UNRESOLVED", seasonId: explicitSeasonId || null };
+    if (explicitSeasonId) {
+      var seasonFilter = function (g) { return String(g.seasonId == null ? "" : g.seasonId) === explicitSeasonId; };
+      homeHist = Object.assign({}, homeHist, { games: homeHist.games.filter(seasonFilter), seasonScoped: true, seasonId: explicitSeasonId });
+      homeHist.availableCount = homeHist.games.length;
+      awayHist = Object.assign({}, awayHist, { games: awayHist.games.filter(seasonFilter), seasonScoped: true, seasonId: explicitSeasonId });
+      awayHist.availableCount = awayHist.games.length;
+    }
     /* Aggregate unique game identities across this pass's last-20 windows. A game
        shared by many predictions (or appearing in both teams' histories) counts once. */
     if (last20Stats) {
@@ -112039,8 +112054,23 @@ else setTimeout(renderPanel, 300);
       return { withPeriodScores: withPeriods, partialPeriodScores: partialPeriods, withoutPeriodScores: withoutPeriods };
     }
     var stored = ledger.storeReconstruction(rec2);
+    /* Task 2 — stored L5/L10/L15/L20 samples: actual prior-game rows in the dedicated
+       BB-HIST-SAMPLES-V1 store (merge-only, own key). The repair record itself keeps only a
+       tiny stored-flag reference; tracker rows are never touched. */
+    var samplesRef = null;
+    if (session && typeof root.__bbHistSamplesBuild === "function") {
+      try {
+        var sres = root.__bbHistSamplesBuild({ predictionId: base.predictionId, leagueKey: base.leagueKey, cutoffMs: base.cutoffMs, seasonScope: seasonScope, history: { home: homeHist, away: awayHist }, snapGames: snapGames });
+        if (sres && sres.ok === true && sres.record) {
+          session.samplesOut[base.predictionId] = sres.record;
+          samplesRef = { stored: true, homeGames: sres.record.h.g.length, awayGames: sres.record.a.g.length };
+        } else samplesRef = { stored: false, reason: (sres && sres.reason) || "samples_build_failed" };
+      } catch (_sbErr) { samplesRef = { stored: false, reason: "samples_build_error" }; }
+    }
     return Object.assign(base, {
       dataStatus: dataStatus,
+      seasonScope: seasonScope,
+      samples: samplesRef,
       seasonId: seasonOf(usedAll),
       knownAtPrediction: { home: kpSummary(homeHist.games), away: kpSummary(awayHist.games) },
       asKnownAtTheTime: {
@@ -112059,6 +112089,7 @@ else setTimeout(renderPanel, 300);
 
   function buildReport(records, extra) {
     var byStatus = { VERIFIED: 0, CORRECTED: 0, UNVERIFIED: 0, UNRECOVERABLE: 0, EXCLUDED: 0 };
+    var bySamples = { stored: 0, notStored: 0 };
     var byLeague = {}, byTeam = {}, byWindow = {}, bySeason = {}, byMarket = {};
     var periodAvailability = { withPeriodScores: 0, partialPeriodScores: 0, withoutPeriodScores: 0, sides: 0 };
     var byCutoffSource = { ORIGINAL: 0, INFERRED_FROM_CAPTURE: 0, UNRECOVERABLE: 0, unknown: 0 };
@@ -112066,6 +112097,7 @@ else setTimeout(renderPanel, 300);
     Object.keys(records).forEach(function (pid) {
       var r = records[pid];
       byStatus[r.dataStatus] = (byStatus[r.dataStatus] || 0) + 1;
+      if (r.samples && r.samples.stored === true) bySamples.stored++; else bySamples.notStored++;
       var lk = r.leagueKey || "UNATTRIBUTED";
       if (!byLeague[lk]) byLeague[lk] = { total: 0, VERIFIED: 0, CORRECTED: 0, UNVERIFIED: 0, UNRECOVERABLE: 0, EXCLUDED: 0 };
       byLeague[lk].total++; byLeague[lk][r.dataStatus] = (byLeague[lk][r.dataStatus] || 0) + 1;
@@ -112110,6 +112142,7 @@ else setTimeout(renderPanel, 300);
       schemaVersion: REPAIR_SCHEMA,
       totalPredictions: Object.keys(records).length,
       byDataStatus: byStatus,
+      bySamples: bySamples,
       byLeague: byLeague,
       byTeam: byTeam,
       byWindow: byWindow,
@@ -112188,6 +112221,9 @@ else setTimeout(renderPanel, 300);
         processingErrors: [],
         nameIndex: nameIndex,
         snapGames: snapGames,
+        samplesOut: Object.create(null),
+        samplesStored: 0,
+        samplesErrors: [],
         last20Stats: { gameIds: Object.create(null), correctedGameIds: Object.create(null), fullSupportPredictions: 0, processedPredictions: 0 },
         bulkStarted: bulkStarted,
         finalized: false,
@@ -112276,6 +112312,7 @@ else setTimeout(renderPanel, 300);
         total: session.total, invalidRecords: session.invalidRecords,
         duplicates: session.duplicates, last20: last20, sourceErrors: session.sourceErrors,
         processingErrors: session.processingErrors, byDataStatus: state.report.byDataStatus,
+        samples: { stored: session.samplesStored, pending: Object.keys(session.samplesOut).length, errors: session.samplesErrors },
         diagnostics: session.diagnostics, report: state.report
       };
       return session.result;
@@ -112293,6 +112330,7 @@ else setTimeout(renderPanel, 300);
       duplicates: session.duplicates, last20: last20, sourceErrors: session.sourceErrors,
       processingErrors: session.processingErrors,
       byDataStatus: state.report.byDataStatus,
+      samples: { stored: session.samplesStored, pending: Object.keys(session.samplesOut).length, errors: session.samplesErrors },
       storage: wr, diagnostics: session.diagnostics, report: state.report
     };
     return session.result;
@@ -112309,7 +112347,7 @@ else setTimeout(renderPanel, 300);
     rows.forEach(function (r) {
       var record = null;
       try {
-        record = processPrediction(session.ledger, r, session.nameIndex, session.snapGames, session.last20Stats);
+        record = processPrediction(session.ledger, r, session.nameIndex, session.snapGames, session.last20Stats, session);
         if (record && record.predictionId) session.processed[record.predictionId] = record;
       } catch (e) {
         session.processingErrors.push(String(r && r.predictionId || "unknown") + ":" + String(e && e.message || e));
@@ -112319,6 +112357,19 @@ else setTimeout(renderPanel, 300);
         try { opts.onProgress(session.done, session.total, record); } catch (_e) {}
       }
     });
+    /* Task 2 durability: samples are flushed to their own store after EVERY chunk, so an
+       interrupted run keeps everything it already processed (the store is the checkpoint;
+       put() is merge-only and idempotent per predictionId). */
+    if (typeof root.__bbHistSamplesPut === "function") {
+      var sampleIds = Object.keys(session.samplesOut);
+      if (sampleIds.length) {
+        var putRes = null;
+        try { putRes = root.__bbHistSamplesPut(session.samplesOut); }
+        catch (_spErr) { putRes = { ok: false, reason: "samples_put_error", error: String(_spErr && _spErr.message || _spErr) }; }
+        if (putRes && putRes.ok === true) { session.samplesStored += sampleIds.length; session.samplesOut = Object.create(null); }
+        else session.samplesErrors.push(String((putRes && (putRes.reason || putRes.error)) || "samples_put_failed"));
+      }
+    }
     if (opts.finalize === true) return Promise.resolve(finalizeRepairJob(session));
     return Promise.resolve({
       ok: true, startedAt: session.startedAt, chunkProcessed: session.done - chunkStart,
@@ -113142,6 +113193,179 @@ else setTimeout(renderPanel, 300);
   };
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-REPAIR2-V1 END === */
+/* === BB-HIST-SAMPLES-V1 BEGIN === */
+/* STEP 4 Revision 2 (Task 2) — stored last-N samples keyed by prediction.
+   For every successfully reconstructed prediction the repair job derives the ACTUAL
+   prior-game rows (not just averages) for both teams from the competition-scoped (and,
+   when an explicit seasonId exists, season-scoped) ordered history: source game id and
+   version, home/away side, opponent canonical id, points for/against, scheduled date,
+   season, venue, provider provenance (ESPN flagged FIRST per the director's source
+   order) and the provider record id. From these stored rows the L5/L10/L15/L20 windows
+   are derived here AND remain re-derivable for the later backtest without re-reading the
+   ledger. Rows use a compact field layout on purpose: 2,133+ predictions x up to 40 games
+   must stay small enough for iOS localStorage (the tracker state is never touched — the
+   repair record keeps only a tiny stored-flag reference).
+   Merge-only: records are written per predictionId and NEVER deleted. The block performs
+   NO network requests and writes ONLY its own key BB_HIST_SAMPLES_V1; put() is idempotent
+   per predictionId so the repair driver can flush after every chunk as a durable
+   checkpoint. */
+(function (root) {
+  "use strict";
+  if (!root || root.__bbHistSamples) return;
+  var SCHEMA = "bb-hist-samples-v1";
+  var LS_KEY = "BB_HIST_SAMPLES_V1";
+  var WINDOWS = ["L5", "L10", "L15", "L20"];
+
+  function isFiniteMs(v) { return typeof v === "number" && isFinite(v) && v > 0; }
+  function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
+
+  function readState() {
+    try {
+      var raw = root.localStorage ? root.localStorage.getItem(LS_KEY) : null;
+      if (raw) {
+        var o = JSON.parse(raw);
+        if (o && o.schemaVersion === SCHEMA && o.records && typeof o.records === "object") {
+          return { schemaVersion: SCHEMA, records: o.records, savedAt: o.savedAt || null };
+        }
+      }
+    } catch (_e) {}
+    return { schemaVersion: SCHEMA, records: {}, savedAt: null };
+  }
+  function writeState(state) {
+    state.schemaVersion = SCHEMA;
+    state.savedAt = Date.now();
+    try { root.localStorage.setItem(LS_KEY, JSON.stringify(state)); return { ok: true }; }
+    catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+  }
+
+  function isEspnProvider(name) { return String(name || "").toLowerCase().indexOf("espn") === 0; }
+  function basisCode(basis) {
+    var b = String(basis || "");
+    if (b === "actual-completion") return "a";
+    if (b === "finished-observed") return "o";
+    if (b === "scheduled-plus-bound-estimate") return "s";
+    return null;
+  }
+
+  /* Compact sample row (short keys, size-bounded): g=game canonicalId, v=version,
+     h=side "H"/"A", o=opponent canonicalId, f/a=points for/against, d=scheduled ms,
+     s=seasonId, e=1 when an ESPN provider claim exists (ESPN-first provenance),
+     x=1 when the game is not VERIFIED, m=order basis code (a/o/s; omitted for "a"),
+     w=venue name, r=provider record id (ESPN claim). */
+  function sampleRow(g, teamCanonicalId, snapGame) {
+    var isHome = g.homeTeamCanonicalId === teamCanonicalId;
+    var oppCid = isHome ? g.awayTeamCanonicalId : g.homeTeamCanonicalId;
+    var f = snapGame || null;
+    var opp = f ? (isHome ? f.awayTeam : f.homeTeam) : null;
+    var provs = f && f.providers ? Object.keys(f.providers).sort() : [];
+    var espn = false, recId = null;
+    for (var i = 0; i < provs.length; i++) {
+      var claim = f.providers[provs[i]];
+      if (isEspnProvider(provs[i])) espn = true;
+      if (!recId && claim && claim.providerRecordId) recId = String(claim.providerRecordId);
+    }
+    var row = {
+      g: String(g.canonicalId),
+      v: Number(g.version) || 1,
+      h: isHome ? "H" : "A",
+      o: oppCid == null ? null : String(oppCid),
+      f: isHome ? g.scores.derivedTotalHome : g.scores.derivedTotalAway,
+      a: isHome ? g.scores.derivedTotalAway : g.scores.derivedTotalHome,
+      d: isFiniteMs(g.scheduledAt) ? g.scheduledAt : null,
+      s: g.seasonId == null ? null : String(g.seasonId),
+      e: espn ? 1 : 0
+    };
+    if (g.verification !== "VERIFIED") row.x = 1;
+    var m = basisCode(g.orderBasis);
+    if (m && m !== "a") row.m = m;
+    if (f && f.venue && f.venue.name) row.w = String(f.venue.name);
+    if (espn && recId) row.r = recId;
+    return row;
+  }
+
+  function windowsOf(rows) {
+    var out = {};
+    WINDOWS.forEach(function (w) {
+      var n = Number(w.slice(1));
+      var used = rows.slice(0, n);
+      var scored = 0, allowed = 0, counted = 0, unverified = 0, corrected = 0;
+      used.forEach(function (r) {
+        if (r.x) unverified++;
+        if (Number(r.v) > 1) corrected++;
+        if (Number.isFinite(r.f) && Number.isFinite(r.a)) { scored += r.f; allowed += r.a; counted++; }
+      });
+      out[w] = {
+        count: used.length, countedGames: counted,
+        avgPointsScored: counted ? Math.round((scored / counted) * 100) / 100 : null,
+        avgPointsAllowed: counted ? Math.round((allowed / counted) * 100) / 100 : null,
+        unverifiedGames: unverified, correctedGames: corrected
+      };
+    });
+    return out;
+  }
+
+  /* Pure derivation from ONE ordered-history pair (already competition/season-scoped by
+     the repair job). Returns { ok, record } with the compact stored shape. */
+  function buildSampleRecord(args) {
+    args = args || {};
+    var hist = args.history || null;
+    if (!hist || !hist.home || !hist.away || !hist.home.games || !hist.away.games) return { ok: false, reason: "history_missing" };
+    var snap = args.snapGames || {};
+    function side(sideHist) {
+      var teamId = sideHist.teamCanonicalId == null ? null : String(sideHist.teamCanonicalId);
+      var rows = sideHist.games.slice(0, 20).map(function (g) { return sampleRow(g, sideHist.teamCanonicalId, snap[g.canonicalId]); });
+      return { t: teamId, n: sideHist.games.length, w: windowsOf(rows), g: rows };
+    }
+    var home = side(hist.home), away = side(hist.away);
+    var all = home.g.concat(away.g);
+    return { ok: true, record: {
+      pid: args.predictionId == null ? null : String(args.predictionId),
+      lk: args.leagueKey == null ? null : String(args.leagueKey),
+      cut: isFiniteMs(args.cutoffMs) ? args.cutoffMs : null,
+      ss: args.seasonScope || null,
+      h: home, a: away,
+      espn: { g: all.filter(function (r) { return r.e === 1; }).length, of: all.length },
+      at: Date.now()
+    } };
+  }
+
+  /* Merge-only, idempotent per predictionId; validation keeps malformed rows out. */
+  function put(records) {
+    if (!records || typeof records !== "object" || Array.isArray(records)) return { ok: false, reason: "records_map_required" };
+    var state = readState();
+    var n = 0;
+    Object.keys(records).forEach(function (pid) {
+      var r = records[pid];
+      if (r && r.h && r.a && Array.isArray(r.h.g) && Array.isArray(r.a.g)) { state.records[String(pid)] = r; n++; }
+    });
+    if (!n) return { ok: true, stored: 0 };
+    var wr = writeState(state);
+    return wr.ok ? { ok: true, stored: n } : { ok: false, reason: "samples_store_persistence_failed", error: wr.error };
+  }
+
+  function status() {
+    var s = readState();
+    var pids = Object.keys(s.records);
+    var predictions = 0, games = 0, espnGames = 0, full20 = 0;
+    pids.forEach(function (pid) {
+      var r = s.records[pid];
+      if (!r) return;
+      predictions++;
+      games += (r.h.g ? r.h.g.length : 0) + (r.a.g ? r.a.g.length : 0);
+      espnGames += r.espn && r.espn.g ? r.espn.g : 0;
+      if (r.h.n >= 20 && r.a.n >= 20) full20++;
+    });
+    return { schemaVersion: SCHEMA, lsKey: LS_KEY, predictions: predictions, games: games, espnGames: espnGames, predictionsWithFull20BothTeams: full20, savedAt: s.savedAt };
+  }
+
+  root.__bbHistSamplesBuild = buildSampleRecord;
+  root.__bbHistSamplesPut = put;
+  root.__bbHistSamplesRecords = function () { return clone(readState().records); };
+  root.__bbHistSamplesSnapshot = function () { return clone(readState()); };
+  root.__bbHistSamplesStatus = status;
+  root.__bbHistSamples = { schemaVersion: SCHEMA, lsKey: LS_KEY, windows: WINDOWS };
+})(typeof window !== "undefined" ? window : globalThis);
+/* === BB-HIST-SAMPLES-V1 END === */
 /* === BB-HIST-BACKFILL-V1 BEGIN === */
 /* Close-out order Part C3: resumable, rate-limited, idempotent historical backfill.
    Pulls each team's last played events from the SofaScore team-events endpoint already
@@ -113436,6 +113660,30 @@ else setTimeout(renderPanel, 300);
     if (!st) return false;
     return st.completed === true || st.name === "STATUS_FINAL" || st.state === "post";
   }
+  /* Step 4 Revision 2 (contract §15.3) — ESPN slugs are NOT registry ids. ESPN_LEAGUE_SLUGS
+     maps registry id -> ESPN slug (ncaa -> mens-college-basketball, ncaaw -> womens-college-basketball,
+     nba_gl -> nba-development, nba_summer -> nba-summer-las-vegas, ausnbl -> nbl, ...). Attributing
+     the raw slug left exactly those competitions' games leagueKeyResolved=false, so they were
+     fail-closed EXCLUDED from competition-scoped reconstruction. This reverse map resolves the
+     ESPN slug back to the canonical registry id: exact id==slug match preferred, then the
+     shortest registry id among the candidates present in the ACTIVE registry. */
+  function espnSlugToRegistryKey(slug) {
+    var s = String(slug || "").trim().toLowerCase();
+    if (!s) return null;
+    var map = null;
+    try { if (typeof ESPN_LEAGUE_SLUGS === "object" && ESPN_LEAGUE_SLUGS) map = ESPN_LEAGUE_SLUGS; } catch (_m) { map = null; }
+    if (!map) return null;
+    var cands = [];
+    Object.keys(map).forEach(function (k) { if (String(map[k]).toLowerCase() === s) cands.push(k); });
+    var reg = root.__bbHistLedgerRegistry;
+    if (Array.isArray(reg)) cands = cands.filter(function (k) { return reg.some(function (r) { return r && String(r.id) === k; }); });
+    if (!cands.length) return null;
+    var exact = cands.filter(function (k) { return k === s; });
+    if (exact.length) return exact[0];
+    cands.sort(function (a, b) { return a.length - b.length || (a < b ? -1 : 1); });
+    return cands[0];
+  }
+
   function espnEventToObservation(ev, slug, fetchedAtMs) {
     if (!ev || ev.id == null) return null;
     if (!espnIsFinished(ev)) return { skip: "not_finished" };
@@ -113468,17 +113716,18 @@ else setTimeout(renderPanel, 300);
     }
     var ht = home.team || {}, at = away.team || {};
     var scheduledAt = typeof ev.date === "string" ? Date.parse(ev.date) : null;
-    /* Step 4 Revision 2 (§15.3) — exact competition attribution. The ESPN slug is the
-       canonical registry id for ESPN-routed competitions; it is attributed ONLY when it
-       matches the active registry exactly. Unresolved slugs stay unattributed and are
-       therefore fail-closed excluded from scoped reconstruction. */
+    /* Step 4 Revision 2 (§15.3) — exact competition attribution. The ESPN slug is resolved
+       to the canonical REGISTRY id (espnSlugToRegistryKey) so NCAA/WNBA-preseason-adjacent/
+       G-League/Summer/NBL games attribute to the same competition key the tracker and the
+       repair job use; an exact registry id equal to the slug still wins. Unresolved slugs
+       stay unattributed and are therefore fail-closed excluded from scoped reconstruction. */
     var resolvedLeagueKey = "", resolvedLeague = false;
     try {
-      var reg = root.__bbHistLedgerRegistry;
       var slugKey = String(slug || "").trim().toLowerCase();
-      if (slugKey && Array.isArray(reg) && reg.some(function (r) { return r && String(r.id).toLowerCase() === slugKey; })) {
-        resolvedLeagueKey = slugKey; resolvedLeague = true;
-      }
+      var reg = root.__bbHistLedgerRegistry;
+      var rk = espnSlugToRegistryKey(slugKey);
+      if (!rk && slugKey && Array.isArray(reg) && reg.some(function (r) { return r && String(r.id).toLowerCase() === slugKey; })) rk = slugKey;
+      if (rk) { resolvedLeagueKey = rk; resolvedLeague = true; }
     } catch (_re) {}
     var seasonObj = ev.season || null;
     var seasonIdOut = seasonObj && seasonObj.year != null ? String(seasonObj.year) : "";
@@ -114744,9 +114993,9 @@ else setTimeout(renderPanel, 300);
 
 /* === BB-HIST-R2SYNC-V1 BEGIN ===
    Director order (Step 6 pulled forward): everything durable must live in R2, not
-   only in the phone. This block pushes the historical ledger snapshot and the Step 4
-   repair records to the Worker's /hist-sync/v1/ endpoints (R2 BRAIN_BUCKET) and can
-   read them back.
+   only in the phone. This block pushes the historical ledger snapshot, the Step 4
+   repair records and the Step 4 Revision 2 reconstruction samples to the Worker's
+   /hist-sync/v1/ endpoints (R2 BRAIN_BUCKET) and can read them back.
    - __bbHistR2Push(opts) — pushes BOTH kinds; each kind only when its fingerprint
      changed since the last successful push (own LS key BB_HIST_R2SYNC_V1).
    - __bbHistR2Status() — GET backup status (versions + latest) for both kinds.
@@ -114839,6 +115088,21 @@ else setTimeout(renderPanel, 300);
       return { schemaVersion: "bb-hist-repair-v1", records: root.__bbHistRepairRecords(), runs: [], report: root.__bbHistRepairReport() };
     }).then(function (state) {
       return { kind: "repair", savedAt: new Date().toISOString(), body: state };
+    });
+  }
+
+  function collectSamples() {
+    return Promise.resolve().then(function () {
+      /* Step 4 Revision 2 Task 2: the stored last-N samples are backed up as their own
+         kind so a cleared phone can restore them (restore path below). */
+      if (typeof root.__bbHistSamplesSnapshot !== "function") throw new Error("samples_apis_unavailable");
+      var st = root.__bbHistSamplesSnapshot();
+      if (!st || st.schemaVersion !== "bb-hist-samples-v1" || !st.records || typeof st.records !== "object") {
+        throw new Error("samples_snapshot_invalid");
+      }
+      return { schemaVersion: st.schemaVersion, records: st.records, savedAt: st.savedAt || null };
+    }).then(function (state) {
+      return { kind: "samples", savedAt: new Date().toISOString(), body: state };
     });
   }
 
@@ -114959,8 +115223,12 @@ else setTimeout(renderPanel, 300);
           if (typeof root.__bbHistLedgerReady !== "function") throw new Error("ledger_unavailable");
           return root.__bbHistLedgerReady();
         }).then(function (l) { return pushKind("ledger", function () { return collectLedger(l); }, fetchImpl, !!opts.force); });
-    return Promise.all([ledgerP, pushKind("repair", collectRepair, fetchImpl, !!opts.force)]).then(function (rs) {
-      var entry = { pushedAt: new Date().toISOString(), ledger: rs[0], repair: rs[1], ok: rs[0].ok === true && rs[1].ok === true };
+    return Promise.all([
+      ledgerP,
+      pushKind("repair", collectRepair, fetchImpl, !!opts.force),
+      pushKind("samples", collectSamples, fetchImpl, !!opts.force)
+    ]).then(function (rs) {
+      var entry = { pushedAt: new Date().toISOString(), ledger: rs[0], repair: rs[1], samples: rs[2], ok: rs[0].ok === true && rs[1].ok === true && rs[2].ok === true };
       var st = readState();
       st.lastPush = entry;
       writeState(st);
@@ -115001,18 +115269,20 @@ else setTimeout(renderPanel, 300);
      back up); an EMPTY/UNREADABLE local store is restored from the R2 backup verbatim.
      The ledger restore is only effective while the ledger has not yet initialized, so
      the pipeline runs this BEFORE its ledger step. */
-  var RESTORE_LS_KEYS = { ledger: "BB_HIST_LEDGER_V1", repair: "BB_HIST_REPAIR_V1" };
+  var RESTORE_LS_KEYS = { ledger: "BB_HIST_LEDGER_V1", repair: "BB_HIST_REPAIR_V1", samples: "BB_HIST_SAMPLES_V1" };
   function localValid(kind, raw) {
     try {
       var o = raw ? JSON.parse(raw) : null;
       if (!o || typeof o !== "object") return false;
       if (kind === "ledger") return o.schemaVersion === "bb-hist-ledger-v1" && o.games && typeof o.games === "object";
+      if (kind === "samples") return o.schemaVersion === "bb-hist-samples-v1" && o.records && typeof o.records === "object";
       return o.schemaVersion === "bb-hist-repair-v1" && o.records && typeof o.records === "object";
     } catch (e) { return false; }
   }
   function bodyValid(kind, body) {
     if (!body || typeof body !== "object") return false;
     if (kind === "ledger") return body.schemaVersion === "bb-hist-ledger-v1" && body.games && typeof body.games === "object";
+    if (kind === "samples") return body.schemaVersion === "bb-hist-samples-v1" && body.records && typeof body.records === "object";
     return body.schemaVersion === "bb-hist-repair-v1" && body.records && typeof body.records === "object";
   }
   function restoreKind(kind, fetchImpl) {
@@ -115040,8 +115310,8 @@ else setTimeout(renderPanel, 300);
     if (!base || !u) {
       return Promise.resolve({ ok: false, reason: !base ? "worker_base_url_unavailable" : "user_key_unavailable", kinds: {} });
     }
-    return Promise.all([restoreKind("ledger", fetchImpl), restoreKind("repair", fetchImpl)]).then(function (rs) {
-      var entry = { restoredAt: new Date().toISOString(), ledger: rs[0], repair: rs[1], ok: rs[0].ok === true && rs[1].ok === true };
+    return Promise.all([restoreKind("ledger", fetchImpl), restoreKind("repair", fetchImpl), restoreKind("samples", fetchImpl)]).then(function (rs) {
+      var entry = { restoredAt: new Date().toISOString(), ledger: rs[0], repair: rs[1], samples: rs[2], ok: rs[0].ok === true && rs[1].ok === true && rs[2].ok === true };
       try {
         var st = readState();
         st.lastRestore = entry;

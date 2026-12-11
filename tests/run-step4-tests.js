@@ -21,6 +21,7 @@ function extract(beginMarker, endMarker) {
 const blockSource = extract("/* === BB-HIST-LEDGER-V1 BEGIN === */", "/* === BB-HIST-LEDGER-V1 END === */");
 const wiringSource = extract("/* === BB-HIST-LEDGER-WIRING BEGIN === */", "/* === BB-HIST-LEDGER-WIRING END === */");
 const repairSource = extract("/* === BB-HIST-REPAIR-V1 BEGIN === */", "/* === BB-HIST-REPAIR-V1 END === */");
+const samplesSource = extract("/* === BB-HIST-SAMPLES-V1 BEGIN === */", "/* === BB-HIST-SAMPLES-V1 END === */");
 const evidenceSource = extract("/* === BB-HIST-EVIDENCE-V1 BEGIN === */", "/* === BB-HIST-EVIDENCE-V1 END === */");
 const backfillSource = extract("/* === BB-HIST-BACKFILL-V1 BEGIN === */", "/* === BB-HIST-BACKFILL-V1 END === */");
 
@@ -51,6 +52,7 @@ function makeSandbox(extra) {
   vm.createContext(sb);
   vm.runInContext(blockSource, sb, { filename: "ledger" });
   vm.runInContext(repairSource, sb, { filename: "repair" });
+  vm.runInContext(samplesSource, sb, { filename: "samples" });
   return sb;
 }
 
@@ -736,6 +738,175 @@ async function repairedLedgerWithHistory(gameCount, opts) {
       runOk && runOk.ok === true && predRecs.length === 1,
       { ok: runOk && runOk.ok, reason: runOk && runFail.reason, n: predRecs.length });
   }
+})();
+
+/* ================= Task 2: stored last-N samples (BB-HIST-SAMPLES-V1) ================= */
+(async function () {
+  /* sp-1: full repair run stores actual prior-game rows for both teams */
+  const setup = await repairedLedgerWithHistory(24);
+  const sb = setup.sb, led = setup.led;
+  const run = await sb.__bbHistRepairRun({
+    ledger: led,
+    predictions: [{ predictionId: "pred-s1", leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: "FULL_GAME_TOTAL", homeTeam: { nameRaw: "Alpha" }, awayTeam: { nameRaw: "Beta" } }]
+  });
+  t("sp-1a: the repair run reports the samples summary (stored: 1, no pending, no errors)",
+    run.ok === true && run.samples && run.samples.stored === 1 && run.samples.pending === 0 && Array.isArray(run.samples.errors) && run.samples.errors.length === 0,
+    { ok: run.ok, samples: run.samples });
+  const st = sb.__bbHistSamplesStatus();
+  t("sp-1b: the samples store holds one prediction with both teams at full 20",
+    st.predictions === 1 && st.games === 40 && st.predictionsWithFull20BothTeams === 1, st);
+  const recs = sb.__bbHistSamplesRecords();
+  const rec = recs["pred-s1"];
+  t("sp-1c: the stored record carries prediction/competition/cutoff identity",
+    rec && rec.pid === "pred-s1" && rec.lk === "nba" && rec.cut === CUTOFF, rec && { pid: rec.pid, lk: rec.lk, cut: rec.cut });
+  t("sp-1d: stored rows are the ACTUAL prior games (availability reported honestly, rows capped at 20/side, scheduled strictly before the cutoff)",
+    rec.h.n === 24 && rec.a.n === 24 && rec.h.g.length === 20 && rec.a.g.length === 20
+    && rec.h.g.every(r => r.g && typeof r.f === "number" && typeof r.a === "number" && (r.h === "H" || r.h === "A"))
+    && rec.h.g.concat(rec.a.g).every(r => r.d === null || r.d < CUTOFF),
+    rec && rec.h.g[0]);
+  const tkA = led.resolveTeamKey("providerA", "ta", "Alpha").canonicalId;
+  t("sp-1e: each row's side and points-for/against match the ledger game (home side reads derivedTotalHome)",
+    rec.h.t === tkA && rec.h.g.every(r => r.h === "H") && rec.a.g.every(r => r.h === "A")
+    && rec.h.g.every(r => r.f > r.a || r.f < r.a) && rec.h.g.every(r => r.s === "s2026"),
+    { h0: rec.h.g[0], a0: rec.a.g[0] });
+  t("sp-1f: L5/L10/L15/L20 windows derive from the stored rows (5/10/15/20 counts, real averages)",
+    rec.h.w.L5.count === 5 && rec.h.w.L10.count === 10 && rec.h.w.L15.count === 15 && rec.h.w.L20.count === 20
+    && rec.a.w.L5.count === 5 && rec.a.w.L20.count === 20
+    && typeof rec.h.w.L5.avgPointsScored === "number" && typeof rec.h.w.L20.avgPointsAllowed === "number",
+    { L5: rec.h.w.L5, L20: rec.h.w.L20 });
+  t("sp-1g: the repair record keeps only a tiny samples reference (no embedded games)",
+    (() => { const rs = sb.__bbHistRepairRecords()["pred-s1"]; return rs && rs.samples && rs.samples.stored === true && rs.samples.homeGames === 20 && rs.samples.awayGames === 20 && !Array.isArray(rs.samples); })(),
+    (() => { const rs = sb.__bbHistRepairRecords()["pred-s1"]; return rs && rs.samples; })());
+  t("sp-1h: the repair report aggregates samples coverage (stored 1 / notStored 0)",
+    run.report && run.report.bySamples && run.report.bySamples.stored === 1 && run.report.bySamples.notStored === 0,
+    run.report && run.report.bySamples);
+
+  /* sp-2: put() is merge-only and idempotent */
+  const before = JSON.stringify(sb.__bbHistSamplesRecords());
+  const putAgain = sb.__bbHistSamplesPut({ "pred-s1": rec });
+  t("sp-2a: re-putting the same record succeeds and changes nothing (idempotent, merge-only)",
+    putAgain.ok === true && putAgain.stored === 1 && JSON.stringify(sb.__bbHistSamplesRecords()) === before, putAgain);
+  const putBad = sb.__bbHistSamplesPut({ malformed: { nope: 1 } });
+  t("sp-2b: a malformed record is never stored",
+    putBad.ok === true && putBad.stored === 0 && sb.__bbHistSamplesStatus().predictions === 1, putBad);
+  const putExtra = sb.__bbHistSamplesPut({ "pred-s2": Object.assign({}, rec, { pid: "pred-s2" }) });
+  t("sp-2c: a new prediction merges in without deleting the existing one",
+    putExtra.ok === true && sb.__bbHistSamplesStatus().predictions === 2 && sb.__bbHistSamplesRecords()["pred-s1"] != null, putExtra);
+
+  /* sp-3: ESPN-first provenance on stored rows */
+  const sb3 = makeSandbox();
+  const led3 = sb3.BBHistLedger.createLedger({ leagueRegistry: [] });
+  for (let i = 0; i < 24; i++) {
+    const sched = CUTOFF - (24 - i + 2) * DAY;
+    led3.ingest(verifiedObs({
+      providerName: "espn-api-backfill", providerRecordId: "espn-event-40177" + i,
+      homeTeamId: "ta", awayTeamId: "tb",
+      scheduledAt: sched, completedAt: sched + 2 * 3600000, retrievedAt: sched - DAY,
+      venue: { name: "Arena " + i }
+    }));
+  }
+  const run3 = await sb3.__bbHistRepairRun({
+    ledger: led3,
+    predictions: [{ predictionId: "pred-espn", leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: "FULL_GAME_TOTAL", homeTeam: { nameRaw: "Alpha" }, awayTeam: { nameRaw: "Beta" } }]
+  });
+  const rec3 = sb3.__bbHistSamplesRecords()["pred-espn"];
+  t("sp-3a: ESPN-claimed games are flagged espn=1 and carry the ESPN provider record id",
+    run3.ok === true && rec3 && rec3.espn.g === rec3.espn.of && rec3.espn.of === 40
+    && rec3.h.g.every(r => r.e === 1 && typeof r.r === "string" && r.r.indexOf("espn-event-") === 0),
+    rec3 && { espn: rec3.espn, row: rec3.h.g[0] });
+  t("sp-3b: venue provenance from the ledger snapshot lands on the stored rows",
+    rec3 && rec3.h.g.every(r => typeof r.w === "string" && r.w.indexOf("Arena ") === 0), rec3 && rec3.h.g[0]);
+
+  /* sp-4: chunked runs flush samples per chunk (durable checkpoint) */
+  const setup4 = await repairedLedgerWithHistory(24);
+  const preds4 = [];
+  for (let i = 0; i < 25; i++) preds4.push({ predictionId: "pred-c" + i, leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: "M", homeTeam: { nameRaw: "Alpha" }, awayTeam: { nameRaw: "Beta" } });
+  const state4 = setup4.sb.__bbHistRepairPrepare ? null : null;
+  const ledReady4 = setup4.sb.__bbHistLedgerReady = () => Promise.resolve(setup4.led);
+  const prepare4 = await setup4.sb.__bbHistRepairPrepare({});
+  const chunkSize = 10;
+  let flushed = 0;
+  for (let i = 0; i < preds4.length; i += chunkSize) {
+    await setup4.sb.__bbHistRepairRun({ session: prepare4, predictions: preds4.slice(i, i + chunkSize) });
+    flushed = setup4.sb.__bbHistSamplesStatus().predictions;
+    if (i + chunkSize < preds4.length) {
+      t("sp-4: samples flushed after chunk " + (i / chunkSize + 1) + " are already durable in the store",
+        flushed === Math.min(i + chunkSize, preds4.length), { flushed, at: i + chunkSize });
+    }
+  }
+  const fin4 = await setup4.sb.__bbHistRepairRun({ session: prepare4, predictions: [], finalize: true });
+  t("sp-4z: a chunked pass ends with all 25 predictions' samples stored",
+    fin4.ok === true && fin4.samples.stored === 25 && setup4.sb.__bbHistSamplesStatus().predictions === 25,
+    { fin: fin4.samples, st: setup4.sb.__bbHistSamplesStatus() });
+})();
+
+/* ================= Task 1: season identity (explicit seasonId scoping) ================= */
+(async function () {
+  const sb = makeSandbox();
+  const led = sb.BBHistLedger.createLedger({ leagueRegistry: [] });
+  for (let i = 0; i < 24; i++) {
+    const sched = CUTOFF - (i + 3) * DAY;
+    led.ingest(verifiedObs({ providerRecordId: "s26-" + i, seasonId: "s2026", scheduledAt: sched, completedAt: sched + 2 * 3600000, retrievedAt: sched - DAY }));
+  }
+  for (let i = 0; i < 24; i++) {
+    const sched = CUTOFF - (i + 40) * DAY;
+    led.ingest(verifiedObs({ providerRecordId: "s25-" + i, seasonId: "s2025", scheduledAt: sched, completedAt: sched + 2 * 3600000, retrievedAt: sched - DAY }));
+  }
+  const run = await sb.__bbHistRepairRun({
+    ledger: led,
+    predictions: [
+      { predictionId: "pred-season", leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: "M", sourceMeta: { seasonId: "s2026" }, homeTeam: { nameRaw: "Alpha" }, awayTeam: { nameRaw: "Beta" } },
+      { predictionId: "pred-noseason", leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: "M", homeTeam: { nameRaw: "Alpha" }, awayTeam: { nameRaw: "Beta" } }
+    ]
+  });
+  const recs = sb.__bbHistRepairRecords();
+  const withSeason = recs["pred-season"], noSeason = recs["pred-noseason"];
+  t("rj-17a: an explicit seasonId scopes the windows STRICTLY to that season",
+    run.ok === true && withSeason && withSeason.seasonScope && withSeason.seasonScope.mode === "EXPLICIT_SEASON_STRICT" && withSeason.seasonScope.seasonId === "s2026"
+    && withSeason.availableCount.home === 24 && withSeason.availableCount.away === 24,
+    { ss: withSeason && withSeason.seasonScope, ac: withSeason && withSeason.availableCount });
+  const samples = sb.__bbHistSamplesRecords();
+  t("rj-17b: season-scoped samples contain only that season's games",
+    samples["pred-season"] && samples["pred-season"].h.g.every(r => r.s === "s2026") && samples["pred-season"].h.n === 24,
+    samples["pred-season"] && samples["pred-season"].h.g.map(r => r.s).filter(s => s !== "s2026").length);
+  t("rj-17c: without an explicit seasonId the reconstruction stays competition-scoped (season never guessed) and keeps both seasons",
+    noSeason && noSeason.seasonScope && noSeason.seasonScope.mode === "COMPETITION_SCOPED_SEASON_UNRESOLVED" && noSeason.seasonScope.seasonId === null
+    && noSeason.availableCount.home === 48,
+    { ss: noSeason && noSeason.seasonScope, ac: noSeason && noSeason.availableCount });
+  t("rj-17d: unscoped samples keep the newest 20 pre-cutoff games with each game's seasonId preserved (newest-first order)",
+    samples["pred-noseason"] && samples["pred-noseason"].h.g.length === 20
+    && samples["pred-noseason"].h.g.every((r, i, arr) => i === 0 || arr[i - 1].d >= r.d)
+    && samples["pred-noseason"].h.g.every(r => r.s === "s2026" || r.s === "s2025"),
+    samples["pred-noseason"] && samples["pred-noseason"].h.g.map(r => r.s));
+})();
+
+/* ================= Task 1: ESPN slug -> canonical registry id attribution ================= */
+(async function () {
+  const sb = { console: { warn() {}, log() {} }, Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol, setTimeout, clearTimeout };
+  sb.globalThis = sb;
+  const ls = new Map();
+  sb.localStorage = { getItem: k => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => { ls.set(k, String(v)); }, removeItem: k => { ls.delete(k); } };
+  sb.__bbHistLedgerRegistry = [{ id: "ncaa" }, { id: "wnba" }, { id: "wnba_pre" }, { id: "ausnbl" }, { id: "nba" }];
+  sb.ESPN_LEAGUE_SLUGS = { ncaa: "mens-college-basketball", wnba: "wnba", wnba_pre: "wnba", ausnbl: "nbl", nba: "nba" };
+  vm.createContext(sb);
+  vm.runInContext(blockSource, sb, { filename: "ledger-slug" });
+  vm.runInContext(backfillSource, sb, { filename: "backfill-slug" });
+  const ev = { id: "401909302", status: { type: { completed: true, name: "STATUS_FINAL" } }, date: "2026-11-13T00:00Z", competitions: [{ competitors: [ { homeAway: "home", score: "100", team: { id: "1", displayName: "Alpha" } }, { homeAway: "away", score: "90", team: { id: "2", displayName: "Beta" } } ] }] };
+  const o1 = sb.BBHistBackfill.espnEventToObservation(ev, "mens-college-basketball", 123);
+  t("rj-18a: the NCAA ESPN slug attributes to the canonical registry id ncaa (previously unattributed -> fail-closed excluded)",
+    o1 && o1.leagueKey === "ncaa" && o1.leagueKeyResolved === true, o1 && { lk: o1.leagueKey, res: o1.leagueKeyResolved });
+  const o2 = sb.BBHistBackfill.espnEventToObservation(ev, "nbl", 123);
+  t("rj-18b: the NBL ESPN slug attributes to the registry id ausnbl",
+    o2 && o2.leagueKey === "ausnbl" && o2.leagueKeyResolved === true, o2 && { lk: o2.leagueKey });
+  const o3 = sb.BBHistBackfill.espnEventToObservation(ev, "wnba", 123);
+  t("rj-18c: an exact id==slug match wins over alias candidates (wnba, not wnba_pre)",
+    o3 && o3.leagueKey === "wnba" && o3.leagueKeyResolved === true, o3 && { lk: o3.leagueKey });
+  const o4 = sb.BBHistBackfill.espnEventToObservation(ev, "cba", 123);
+  t("rj-18d: a slug with no registry candidate stays unattributed (fail-closed, never guessed)",
+    o4 && o4.leagueKey === "" && o4.leagueKeyResolved === false, o4 && { lk: o4.leagueKey, res: o4.leagueKeyResolved });
+  const o5 = sb.BBHistBackfill.espnEventToObservation(ev, "nba", 123);
+  t("rj-18e: a direct registry-id slug still attributes exactly as before",
+    o5 && o5.leagueKey === "nba" && o5.leagueKeyResolved === true, o5 && { lk: o5.leagueKey });
 })();
 
 /* ------------------------------------------------------------------------------ summary */
