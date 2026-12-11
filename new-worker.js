@@ -4452,7 +4452,7 @@ async function bbEspnTeamsRoute(request, url) {
   if (request.method !== "GET") return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
   const league = String(url.searchParams.get("league") || "").trim();
   if (!BB_ESPN_COMPACT_SLUG_RE.test(league)) return jsonResponse({ ok: false, error: "bad_league" }, 400);
-  const ids = Array.from(new Set(String(url.searchParams.get("ids") || "").split(/[^0-9]/).filter(Boolean))).slice(0, 3);
+  const ids = Array.from(new Set(String(url.searchParams.get("ids") || "").split(/[^0-9a-zA-Z-]/).filter((s) => /^[a-zA-Z0-9-]{1,64}$/.test(s)))).slice(0, 3);
   if (!ids.length) return jsonResponse({ ok: false, error: "bad_ids" }, 400);
   const season = String(url.searchParams.get("season") || "").trim();
   if (season && !/^\d{4}$/.test(season)) return jsonResponse({ ok: false, error: "bad_season" }, 400);
