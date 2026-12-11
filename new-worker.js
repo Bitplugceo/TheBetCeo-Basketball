@@ -4083,7 +4083,22 @@ async function histHandlePut(request, env, userKey, sub) {
   const len = Number(request.headers.get("Content-Length") || 0);
   if (len > HIST_MAX_BYTES)
     return histJson({ ok: false, v: 1, error: "body_too_large", maxBytes: HIST_MAX_BYTES }, 413);
-  const text = await request.text();
+  /* Multi-MB ledger snapshots time out on mobile uplink: the client may gzip the body
+     (Content-Encoding: gzip). Decompress before parsing; plain JSON stays supported. */
+  let text;
+  const encHeader = (request.headers.get("Content-Encoding") || "").toLowerCase();
+  if (encHeader.indexOf("gzip") !== -1) {
+    if (typeof DecompressionStream !== "function")
+      return histJson({ ok: false, v: 1, error: "compression_unsupported" }, 400);
+    try {
+      const decStream = request.body.pipeThrough(new DecompressionStream("gzip"));
+      text = await new Response(decStream).text();
+    } catch (_de) {
+      return histJson({ ok: false, v: 1, error: "bad_gzip" }, 400);
+    }
+  } else {
+    text = await request.text();
+  }
   if (text.length > HIST_MAX_BYTES)
     return histJson({ ok: false, v: 1, error: "body_too_large", maxBytes: HIST_MAX_BYTES }, 413);
   let body = null;

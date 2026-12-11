@@ -114385,6 +114385,18 @@ else setTimeout(renderPanel, 300);
     };
   }
 
+  /* Direct browser-to-SofaScore is CORS/anti-bot blocked (http 403): the Worker's
+     generic proxy (?url=) allowlists sofascore.com with proper Origin/Referer headers,
+     so every page fetch is routed through it. Direct is only a last-resort fallback
+     when no worker base is configured (e.g. test sandboxes). */
+  function sofaProxyUrl(sofaUrl) {
+    try {
+      var base = typeof root.bbWorkerBase === "function" ? String(root.bbWorkerBase()).replace(/\/+$/, "") : "";
+      if (base) return base + "/?url=" + encodeURIComponent(sofaUrl);
+    } catch (e) {}
+    return sofaUrl;
+  }
+
   function backfillRun(opts) {
     opts = opts || {};
     var startedAt = Date.now();
@@ -114417,7 +114429,8 @@ else setTimeout(renderPanel, 300);
             pageChain = pageChain.then(function () {
               if (summary.errors.length || summary.stop) return;
               if (page <= tstate.pagesDone - 1 && !opts.refetchCompletedPages) { return; }
-              var url = "https://www.sofascore.com/api/v1/team/" + encodeURIComponent(teamId) + "/events/last/" + page;
+              var sofaUrl = "https://www.sofascore.com/api/v1/team/" + encodeURIComponent(teamId) + "/events/last/" + page;
+              var url = sofaProxyUrl(sofaUrl);
               return Promise.resolve().then(function () { return fetchImpl(url); }).then(function (resp) {
                 rateLimitEvents++;
                 if (!resp || !resp.ok) { summary.errors.push("http_" + (resp && resp.status)); return; }
@@ -115421,8 +115434,8 @@ else setTimeout(renderPanel, 300);
           if (res && res.ok) status("✔ R2 backup done — ledger + repair uploaded.");
           else {
             var lg = res && res.ledger || {}, rp = res && res.repair || {};
-            status("✖ R2 backup FAILED — ledger: " + (lg.ok === true ? "ok" : (lg.reason || lg.error || "failed") + (lg.detail ? " (" + lg.detail + ")" : "")) +
-              " · repair: " + (rp.ok === true ? "ok" : (rp.reason || rp.error || "failed") + (rp.detail ? " (" + rp.detail + ")" : "")));
+            status("✖ R2 backup FAILED — ledger: " + (lg.ok === true ? "ok" : (lg.reason || lg.error || "failed") + (lg.error ? " [" + lg.error + "]" : "") + (lg.detail ? " (" + lg.detail + ")" : "")) +
+              " · repair: " + (rp.ok === true ? "ok" : (rp.reason || rp.error || "failed") + (rp.error ? " [" + rp.error + "]" : "") + (rp.detail ? " (" + rp.detail + ")" : "")));
           }
         }).catch(function (err) { status("✖ R2 backup error: " + String(err && err.message || err)); });
       });
@@ -115564,7 +115577,7 @@ else setTimeout(renderPanel, 300);
   /* No fetch may hang silently: iOS Safari can leave a stalled request open for minutes.
      Every worker call is raced against a hard timeout and reports honestly. */
   var FETCH_TIMEOUT_MS = 15000;
-  var PUSH_TIMEOUT_MS = 60000;
+  var PUSH_TIMEOUT_MS = 120000;
   function timedFetch(f, url, init, timeoutMs) {
     var ms = typeof timeoutMs === "number" ? timeoutMs : FETCH_TIMEOUT_MS;
     return Promise.race([
@@ -115572,17 +115585,43 @@ else setTimeout(renderPanel, 300);
       new Promise(function (_res, rej) { setTimeout(function () { rej(new Error("fetch_timeout_" + ms + "ms")); }, ms); })
     ]);
   }
-  function postKind(kind, body, fetchImpl) {
+  /* Multi-MB ledger snapshots die on mobile uplink (the 60s push kept timing out with
+     network_error while the 99-byte repair body succeeded instantly). When the browser
+     supports CompressionStream (Safari 16.4+) the JSON body is gzipped; the Worker
+     decompresses it. Anything missing -> plain JSON, exactly as before. */
+  function gzipJson(text) {
+    try {
+      if (typeof root.CompressionStream !== "function" || typeof root.TextEncoder !== "function" ||
+          typeof root.ReadableStream !== "function" || typeof root.Response !== "function") return null;
+      var bytes = new root.TextEncoder().encode(text);
+      var src = new root.ReadableStream({
+        start: function (c) { c.enqueue(bytes); c.close(); }
+      });
+      return new root.Response(src.pipeThrough(new root.CompressionStream("gzip"))).arrayBuffer();
+    } catch (e) { return null; }
+  }
+  function postKindOnce(kind, body, fetchImpl, useGzip) {
     var base = workerBase();
     var u = userKey();
     if (!base) return Promise.resolve({ ok: false, kind: kind, reason: "worker_base_url_unavailable" });
     if (!u) return Promise.resolve({ ok: false, kind: kind, reason: "user_key_unavailable" });
     var f = fetchImpl || (typeof root.fetch === "function" ? root.fetch.bind(root) : null);
     if (!f) return Promise.resolve({ ok: false, kind: kind, reason: "fetch_unavailable" });
+    var text = JSON.stringify(body);
+    var headers = { "X-Engine-User": u, "Content-Type": "application/json" };
+    var payload;
+    if (useGzip) {
+      var gz = gzipJson(text);
+      if (!gz) return postKindOnce(kind, body, fetchImpl, false);
+      headers["Content-Encoding"] = "gzip";
+      payload = gz;
+    } else {
+      payload = text;
+    }
     return timedFetch(f, base + "/hist-sync/v1/" + kind, {
       method: "POST",
-      headers: { "X-Engine-User": u, "Content-Type": "application/json" },
-      body: JSON.stringify(body)
+      headers: headers,
+      body: payload
     }, PUSH_TIMEOUT_MS).then(function (resp) {
       return Promise.resolve(resp.text ? resp.text() : "").then(function (text) {
         var out = null;
@@ -115595,6 +115634,17 @@ else setTimeout(renderPanel, 300);
       });
     }, function (err) {
       return { ok: false, kind: kind, reason: "network_error", error: String(err && err.message || err) };
+    });
+  }
+  /* A network-level failure (timeout/abort) is retried once UNCOMPRESSED: it must never
+     be a gzip-transport quirk that silently blocks the backup. HTTP errors are NOT
+     retried (the server already saw the request). */
+  function postKind(kind, body, fetchImpl) {
+    return postKindOnce(kind, body, fetchImpl, true).then(function (res) {
+      if (!res.ok && res.reason === "network_error") {
+        return postKindOnce(kind, body, fetchImpl, false);
+      }
+      return res;
     });
   }
 

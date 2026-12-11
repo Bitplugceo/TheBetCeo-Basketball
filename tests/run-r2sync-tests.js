@@ -342,6 +342,47 @@ function goodRepair() {
       caught && /repair_boom/.test(String(caught.message || caught)), caught);
   }
 
+  /* r2-21: without CompressionStream (older Safari / sandbox) the push falls back to
+     plain JSON with NO Content-Encoding header — the exact shape the Worker already
+     accepted, so the fallback can never break a backup */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const f = fakeFetch(() => ({ body: { ok: true, savedAt: "x", bytes: 1 } }));
+    const res = await sb.__bbHistR2Push({ fetchImpl: f });
+    const posts = f.calls.filter(c => c.method === "POST");
+    t("r2-21: with no CompressionStream the push sends plain JSON (no Content-Encoding) and still succeeds",
+      res.ok === true && posts.length === 2
+      && posts.every(c => c.headers["Content-Encoding"] === undefined)
+      && posts.every(c => { try { JSON.parse(c.body); return true; } catch (e) { return false; } }),
+      { res, posts: posts.map(c => c.headers) });
+  }
+
+  /* r2-22: a network-level failure (the owner's multi-MB ledger push kept dying with
+     network_error) is retried once; the retry succeeds and the push reports ok */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const attempts = { ledger: 0, repair: 0 };
+    const f = (url) => {
+      const kind = String(url).indexOf("/hist-sync/v1/ledger") !== -1 ? "ledger" : "repair";
+      attempts[kind]++;
+      if (attempts[kind] === 1) return Promise.reject(new Error("fetch_timeout_120000ms"));
+      return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify({ ok: true, savedAt: "x", bytes: 1 })) });
+    };
+    const res = await sb.__bbHistR2Push({ fetchImpl: f, force: true });
+    t("r2-22: a network error is retried once and the push then succeeds for both kinds",
+      res.ok === true && res.ledger.ok === true && res.repair.ok === true
+      && attempts.ledger === 2 && attempts.repair === 2, { res, attempts });
+  }
+
+  /* r2-23: an HTTP error is NOT retried (the server already saw the request) */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const f = fakeFetch(() => ({ ok: false, status: 413, body: { ok: false, error: "body_too_large" } }));
+    const res = await sb.__bbHistR2Push({ fetchImpl: f });
+    t("r2-23: an HTTP error is reported once without a retry",
+      res.ok === false && res.ledger.reason === "http_413" && f.calls.filter(c => c.method === "POST").length === 2, res);
+  }
+
   console.log(`r2sync tests: ${passed} passed, ${failed} failed`);
   if (failed) {
     for (const f of failures) console.log(`FAIL ${f.name}`, f.detail ? JSON.stringify(f.detail).slice(0, 300) : "");

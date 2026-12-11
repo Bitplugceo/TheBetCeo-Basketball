@@ -478,6 +478,33 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   }).catch(err => { t("ev-19: the backfill maxPage option raises the page ceiling", false, String(err && err.message || err)); });
 })();
 
+/* backfill SofaScore fetches MUST go through the Worker proxy when a worker base exists
+   (direct browser->SofaScore is CORS/anti-bot blocked, http 403 — that is why the
+   pipeline showed 0 games added on the owner's phone) */
+(async function () {
+  const pxSb = { console: { warn() {}, log() {} }, Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol, setTimeout, clearTimeout };
+  pxSb.globalThis = pxSb;
+  const pxLs = new Map();
+  pxSb.localStorage = { getItem: k => (pxLs.has(k) ? pxLs.get(k) : null), setItem: (k, v) => { pxLs.set(k, String(v)); }, removeItem: k => { pxLs.delete(k); } };
+  pxSb.bbWorkerBase = () => "https://worker.example";
+  vm.createContext(pxSb);
+  vm.runInContext(blockSource, pxSb, { filename: "ledger-px" });
+  vm.runInContext(backfillSource, pxSb, { filename: "backfill-px" });
+  const pxCalls = [];
+  const pxFetch = (url) => { pxCalls.push(String(url)); return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify({ events: [] })) }); };
+  try {
+    const res = await pxSb.__bbHistBackfillRun({ ledger: pxSb.BBHistLedger.createLedger({ leagueRegistry: [] }), fetchImpl: pxFetch, delayMs: 0, teams: [{ providerId: "77", nameRaw: "Alpha" }] });
+    const u = pxCalls[0] || "";
+    t("ev-20: the backfill routes SofaScore page fetches through the Worker proxy (?url= encoded) when a worker base exists",
+      res.ok === true && pxCalls.length === 1
+      && u.indexOf("https://worker.example/?url=") === 0
+      && u.indexOf("https%3A%2F%2Fwww.sofascore.com%2Fapi%2Fv1%2Fteam%2F77%2Fevents%2Flast%2F0") !== -1,
+      { calls: pxCalls, ok: res.ok });
+  } catch (err) {
+    t("ev-20: the backfill routes SofaScore fetches through the Worker proxy", false, String(err && err.message || err));
+  }
+})();
+
 /* ------------------------------------------------------------------------------ summary */
 setTimeout(() => {
   console.log("==============================================================");
