@@ -114526,11 +114526,251 @@ else setTimeout(renderPanel, 300);
     });
   }
 
+  /* ---------------- ESPN backfill (the app's normal input provider) ----------------
+     Director order: the historical backfill must fetch from the SAME source the app
+     fetches its normal inputs from — ESPN (site.api.espn.com scoreboards, the exact
+     route loadFixturesESPN uses) — NOT SofaScore. One request per (league, date) pulls
+     EVERY game of that league on that date, so no team IDs are needed. Finished games
+     are ingested into the Step 3 ledger with real ESPN team IDs and period linescores;
+     the repair job then matches predictions by team name + cutoff as always.
+     RESUMABLE: every completed (league, date) is persisted IMMEDIATELY, so minimizing
+     or closing the app never loses progress — the next open continues exactly where
+     this one stopped (a date interrupted mid-way is simply refetched; the ledger
+     dedupes provider records, so nothing forks). Direct fetch first (ESPN is the app's
+     allowlisted input host); on a direct failure the Worker proxy (?url=) is used.
+     Persistence uses ONLY its own key: BB_HIST_BACKFILL_ESPN_V1. */
+  var ESPN_STATE_KEY = "BB_HIST_BACKFILL_ESPN_V1";
+  var ESPN_DEFAULT_SLUGS = ["nba", "wnba", "mens-college-basketball", "womens-college-basketball", "nba-development", "nba-summer-las-vegas", "euroleague", "acb", "nbl"];
+  var ESPN_DEFAULT_DAYS_BACK = 60;
+  var ESPN_MAX_DAYS_BACK = 120;
+
+  function espnLoadState() {
+    var s = readLS(ESPN_STATE_KEY);
+    if (!s || s.schema !== "bb-hist-backfill-espn-v1" || !s.leagues || typeof s.leagues !== "object") {
+      return { schema: "bb-hist-backfill-espn-v1", leagues: {} };
+    }
+    return s;
+  }
+  function espnSlugs() {
+    try {
+      var map = null, dead = null;
+      try { if (typeof ESPN_LEAGUE_SLUGS === "object" && ESPN_LEAGUE_SLUGS) map = ESPN_LEAGUE_SLUGS; } catch (_e1) {}
+      try { if (typeof ESPN_SITE_API_DEAD_KEYS === "object" && ESPN_SITE_API_DEAD_KEYS && typeof ESPN_SITE_API_DEAD_KEYS.has === "function") dead = ESPN_SITE_API_DEAD_KEYS; } catch (_e2) {}
+      if (!map) return ESPN_DEFAULT_SLUGS.slice();
+      var out = [], seen = {};
+      Object.keys(map).forEach(function (k) {
+        if (dead && dead.has(k)) return;
+        var slug = map[k];
+        if (!slug || seen[slug]) return;
+        seen[slug] = true; out.push(slug);
+      });
+      return out.length ? out : ESPN_DEFAULT_SLUGS.slice();
+    } catch (e) { return ESPN_DEFAULT_SLUGS.slice(); }
+  }
+  function espnDateKey(ms) {
+    var d = new Date(ms);
+    function p2(n) { return (n < 10 ? "0" : "") + n; }
+    return "" + d.getUTCFullYear() + p2(d.getUTCMonth() + 1) + p2(d.getUTCDate());
+  }
+  function espnScoreOf(competitor) {
+    if (!competitor) return null;
+    var v = competitor.score;
+    if (typeof v === "number" && isFinite(v)) return v;
+    if (typeof v === "string") { var m = parseInt(v, 10); return isNaN(m) ? null : m; }
+    return null;
+  }
+  function espnIsFinished(ev) {
+    var st = ev && ev.status && ev.status.type ? ev.status.type : null;
+    if (!st) return false;
+    return st.completed === true || st.name === "STATUS_FINAL" || st.state === "post";
+  }
+  function espnEventToObservation(ev, slug, fetchedAtMs) {
+    if (!ev || ev.id == null) return null;
+    if (!espnIsFinished(ev)) return { skip: "not_finished" };
+    var comp = ev.competitions && ev.competitions.length ? ev.competitions[0] : null;
+    if (!comp || !Array.isArray(comp.competitors) || comp.competitors.length < 2) return { skip: "no_competitors" };
+    var home = null, away = null;
+    comp.competitors.forEach(function (c) {
+      if (!c) return;
+      if (c.homeAway === "home" && !home) home = c;
+      else if (c.homeAway === "away" && !away) away = c;
+    });
+    if (!home) home = comp.competitors[0];
+    if (!away) away = comp.competitors[1] || comp.competitors[0];
+    var fh = espnScoreOf(home), fa = espnScoreOf(away);
+    if (fh === null || fa === null) return { skip: "missing_final_score" };
+    function periodsOf(c) {
+      var ls = c && Array.isArray(c.linescores) ? c.linescores : [];
+      if (!ls.length) return null;
+      var vals = [], sum = 0, ok = true;
+      ls.forEach(function (x) {
+        if (x && typeof x.value === "number") { vals.push(x.value); sum += x.value; }
+        else { vals.push(null); ok = false; }
+      });
+      return ok ? { vals: vals, sum: sum } : null;
+    }
+    var ph = periodsOf(home), pa = periodsOf(away);
+    var periodsHome = null, periodsAway = null;
+    if (ph && pa && ph.vals.length === pa.vals.length && ph.sum === fh && pa.sum === fa) {
+      periodsHome = ph.vals; periodsAway = pa.vals;
+    }
+    var ht = home.team || {}, at = away.team || {};
+    var scheduledAt = typeof ev.date === "string" ? Date.parse(ev.date) : null;
+    return {
+      providerName: "espn-api-backfill",
+      providerRecordId: "espn-event-" + String(ev.id),
+      competitionId: String(slug || ""),
+      competitionName: (ev.league && (ev.league.name || ev.league.slug)) ? String(ev.league.name || ev.league.slug) : String(slug || ""),
+      leagueKey: "",
+      leagueKeyResolved: false,
+      seasonId: "",
+      seasonLabel: "",
+      homeTeamId: ht.id != null ? String(ht.id) : "",
+      homeTeamName: ht.displayName ? String(ht.displayName) : (ht.shortDisplayName ? String(ht.shortDisplayName) : null),
+      homeTeamCanonicalId: null,
+      awayTeamId: at.id != null ? String(at.id) : "",
+      awayTeamName: at.displayName ? String(at.displayName) : (at.shortDisplayName ? String(at.shortDisplayName) : null),
+      awayTeamCanonicalId: null,
+      scheduledAt: isFinite(scheduledAt) ? scheduledAt : null,
+      /* Honest: ESPN scoreboards carry no actual completion timestamp either. */
+      completedAt: null,
+      retrievedAt: fetchedAtMs,
+      status: "COMPLETED",
+      verification: "PROVIDER_OBSERVED",
+      venue: {},
+      scores: {
+        finalHome: fh, finalAway: fa,
+        regulationHome: null, regulationAway: null,
+        overtimeHome: null, overtimeAway: null,
+        periodsHome: periodsHome, periodsAway: periodsAway
+      },
+      payloadRef: ESPN_STATE_KEY + "#espn-event-" + String(ev.id),
+      payload: { eventId: String(ev.id), date: ev.date || null, statusName: ev.status && ev.status.type ? String(ev.status.type.name || "") : "", hasLinescores: !!(periodsHome && periodsHome.length) }
+    };
+  }
+
+  function espnBackfillRun(opts) {
+    opts = opts || {};
+    var startedAt = Date.now();
+    var fetchImpl = opts.fetchImpl || (typeof root.fetch === "function" ? root.fetch.bind(root) : null);
+    if (!fetchImpl) return Promise.resolve({ ok: false, reason: "fetch_unavailable" });
+    var delayMs = typeof opts.delayMs === "number" && opts.delayMs >= 0 ? opts.delayMs : 1500;
+    var daysBack = typeof opts.daysBack === "number" ? Math.max(1, Math.min(ESPN_MAX_DAYS_BACK, Math.floor(opts.daysBack))) : ESPN_DEFAULT_DAYS_BACK;
+    var ledgerPromise = opts.ledger ? Promise.resolve(opts.ledger)
+      : (typeof root.__bbHistLedgerReady === "function" ? root.__bbHistLedgerReady() : Promise.reject(new Error("ledger_unavailable")));
+    var slugs = Array.isArray(opts.leagues) && opts.leagues.length
+      ? opts.leagues.filter(function (x) { return x && typeof x === "string"; })
+      : espnSlugs();
+    var state = espnLoadState();
+    var DAY_MS = 86400000;
+    var todayUtc0 = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+    var totalDates = slugs.length * daysBack;
+    var processedDates = 0;
+
+    function fetchWithFallback(url) {
+      return Promise.resolve().then(function () { return fetchImpl(url); }).then(function (resp) {
+        return resp;
+      }, function (_directErr) {
+        var proxied = sofaProxyUrl(url);
+        if (proxied === url) throw new Error("direct_fetch_failed");
+        return fetchImpl(proxied);
+      });
+    }
+
+    return ledgerPromise.then(function (ledger) {
+      if (!ledger || typeof ledger.ingest !== "function") return { ok: false, reason: "ledger_ingest_unavailable" };
+      var leagueSummaries = [];
+      var chain = Promise.resolve();
+      slugs.forEach(function (slug, slugIndex) {
+        chain = chain.then(function () {
+          var lstate = state.leagues[slug] = state.leagues[slug] || { done: {} };
+          var summary = { slug: slug, datesFetched: 0, datesSkipped: 0, gamesIngested: 0, errors: [] };
+          var inner = Promise.resolve();
+          for (var i = daysBack - 1; i >= 0; i--) {
+            (function (i) {
+              inner = inner.then(function () {
+                var dayMs = todayUtc0 - i * DAY_MS;
+                var key = espnDateKey(dayMs);
+                if (lstate.done[key]) { summary.datesSkipped++; processedDates++; return Promise.resolve(); }
+                var url = "https://site.api.espn.com/apis/site/v2/sports/basketball/" + slug + "/scoreboard?dates=" + key + "&limit=500";
+                return fetchWithFallback(url).then(function (resp) {
+                  if (!resp || !resp.ok) {
+                    var status = resp && resp.status;
+                    summary.errors.push("http_" + (status == null ? "unknown" : status) + ":" + key);
+                    /* 4xx is permanent for this (league, date); 5xx/network is retried on the next open. */
+                    if (typeof status === "number" && status >= 400 && status < 500) {
+                      lstate.done[key] = { at: Date.now(), http: status };
+                      writeLS(ESPN_STATE_KEY, state);
+                    }
+                    processedDates++;
+                    return;
+                  }
+                  return resp.text().then(function (text) {
+                    var fetchedAtMs = Date.now();
+                    var parsed;
+                    try { parsed = JSON.parse(text); } catch (e) { summary.errors.push("json_parse_failed:" + key); return; }
+                    var events = parsed && Array.isArray(parsed.events) ? parsed.events : [];
+                    var ingested = 0;
+                    events.forEach(function (ev) {
+                      var obs = espnEventToObservation(ev, slug, fetchedAtMs);
+                      if (!obs || obs.skip) return;
+                      var ing = ledger.ingest(obs);
+                      if (ing && ing.ok) ingested++;
+                    });
+                    lstate.done[key] = { at: fetchedAtMs, games: ingested };
+                    writeLS(ESPN_STATE_KEY, state);
+                    summary.datesFetched++; summary.gamesIngested += ingested;
+                    processedDates++;
+                    try {
+                      if (typeof opts.onProgress === "function") {
+                        opts.onProgress({ slug: slug, leagueIndex: slugIndex + 1, leagues: slugs.length,
+                          dayIndex: processedDates, daysTotal: totalDates, dateKey: key,
+                          gamesIngested: summary.gamesIngested, errors: summary.errors.length });
+                      }
+                    } catch (_pe) {}
+                  });
+                }, function (err) {
+                  summary.errors.push("fetch_failed:" + key + ":" + String(err && err.message || err));
+                  processedDates++;
+                }).then(function () {
+                  return sleep(delayMs);
+                });
+              });
+            })(i);
+          }
+          return inner.then(function () { leagueSummaries.push(summary); });
+        });
+      });
+      return chain.then(function () {
+        state.runs = (state.runs || []).concat([{
+          at: startedAt, leagues: slugs.length,
+          gamesIngested: leagueSummaries.reduce(function (n, x) { return n + (x.gamesIngested || 0); }, 0),
+          durationMs: Date.now() - startedAt
+        }]).slice(-50);
+        writeLS(ESPN_STATE_KEY, state);
+        return {
+          ok: true, startedAt: startedAt, durationMs: Date.now() - startedAt,
+          provider: "espn-api-backfill",
+          rateLimit: { delayMs: delayMs, requests: totalDates },
+          persistence: { stateSaved: true, stateKey: ESPN_STATE_KEY },
+          resume: { stateKey: ESPN_STATE_KEY, daysBack: daysBack, datesTotal: totalDates },
+          leagues: leagueSummaries
+        };
+      });
+    }, function (err) {
+      return { ok: false, reason: "ledger_unavailable", error: String(err && err.message || err) };
+    });
+  }
+
   root.__bbHistBackfillRun = backfillRun;
   root.BBHistBackfill = {
     stateKey: STATE_KEY, rawKey: RAW_KEY,
+    espnStateKey: ESPN_STATE_KEY,
     eventToObservation: eventToObservation,
-    backfillRun: backfillRun
+    backfillRun: backfillRun,
+    espnRun: espnBackfillRun,
+    espnSlugs: espnSlugs,
+    espnEventToObservation: espnEventToObservation
   };
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-BACKFILL-V1 END === */
@@ -114664,6 +114904,53 @@ else setTimeout(renderPanel, 300);
     return { teams: teams, error: null };
   }
 
+  /* Director order: the backfill fetches from the app's NORMAL input source (ESPN
+     scoreboards), not SofaScore. The ESPN engine in BB-HIST-BACKFILL-V1 is preferred
+     whenever the block provides it; the SofaScore engine remains only as a fallback
+     for environments without it. */
+  function runBackfillStep(emit, results, opts, ledger) {
+    function skipped(reason) {
+      results.push({ step: "backfill", at: Date.now(), skipped: true, reason: reason });
+      if (emit) emit("backfill", { skipped: true, reason: reason });
+      return null;
+    }
+    if (opts.skipBackfill) return skipped(opts.backfillSkipReason || "skipBackfill");
+    if (root.BBHistBackfill && typeof root.BBHistBackfill.espnRun === "function") {
+      var leagues = Array.isArray(opts.leagues) && opts.leagues.length ? opts.leagues
+        : (typeof root.BBHistBackfill.espnSlugs === "function" ? root.BBHistBackfill.espnSlugs() : []);
+      if (!leagues.length) return skipped("no_espn_leagues_available");
+      results.push({ step: "backfill", at: Date.now(), started: true, espn: true, leagues: leagues.length });
+      if (emit) emit("backfill", { started: true, espn: true, leagues: leagues.length });
+      return callFn(function () {
+        return root.BBHistBackfill.espnRun({
+          ledger: ledger,
+          leagues: leagues,
+          daysBack: typeof opts.daysBack === "number" ? opts.daysBack : undefined,
+          delayMs: typeof opts.delayMs === "number" ? opts.delayMs : undefined,
+          fetchImpl: opts.fetchImpl,
+          onProgress: function (prog) { if (emit) emit("backfill", prog); }
+        });
+      }, "backfill", results, emit);
+    }
+    var derived = ledger ? deriveBackfillTeams(ledger) : { teams: [], error: "ledger_unavailable" };
+    var teams = Array.isArray(opts.teams) && opts.teams.length ? opts.teams : derived.teams;
+    if (!teams.length) return skipped("no_sofascore_team_ids_in_ledger");
+    results.push({ step: "backfill", at: Date.now(), started: true, teams: teams.length });
+    if (emit) emit("backfill", { started: true, teams: teams.length });
+    return callFn(function () {
+      if (typeof root.__bbHistBackfillRun !== "function") throw new Error("backfill_block_unavailable");
+      return root.__bbHistBackfillRun({
+        ledger: ledger,
+        teams: teams,
+        maxPage: typeof opts.maxPage === "number" ? opts.maxPage : 20,
+        pagesPerTeam: typeof opts.pagesPerTeam === "number" ? opts.pagesPerTeam : 21,
+        delayMs: typeof opts.delayMs === "number" ? opts.delayMs : undefined,
+        fetchImpl: opts.fetchImpl,
+        onProgress: function (prog) { if (emit) emit("backfill", prog); }
+      });
+    }, "backfill", results, emit);
+  }
+
   function callFn(fn, label, results, emit) {
     function done(info) { results.push(Object.assign({ step: label, at: Date.now() }, info)); if (emit) emit(label, info); }
     if (typeof fn !== "function") {
@@ -114719,26 +115006,8 @@ else setTimeout(renderPanel, 300);
         }, "ledger", results, emit);
       })
       .then(function () {
-        if (opts.skipBackfill) { step("backfill", { skipped: true, reason: opts.backfillSkipReason || "skipBackfill" }); return null; }
-        var derived = ledger ? deriveBackfillTeams(ledger) : { teams: [], error: "ledger_unavailable" };
-        var teams = Array.isArray(opts.teams) && opts.teams.length ? opts.teams : derived.teams;
-        if (!teams.length) {
-          step("backfill", { skipped: true, reason: "no_sofascore_team_ids_in_ledger", deriveError: derived.error });
-          return null;
-        }
-        step("backfill", { started: true, teams: teams.length });
         try { writeLog({ lastBackfillAt: Date.now() }); } catch (_e) {}
-        return callFn(function () {
-          if (typeof root.__bbHistBackfillRun !== "function") throw new Error("backfill_block_unavailable");
-          return root.__bbHistBackfillRun({
-            ledger: ledger,
-            teams: teams,
-            maxPage: typeof opts.maxPage === "number" ? opts.maxPage : 20,
-            pagesPerTeam: typeof opts.pagesPerTeam === "number" ? opts.pagesPerTeam : 21,
-            delayMs: typeof opts.delayMs === "number" ? opts.delayMs : undefined,
-            fetchImpl: opts.fetchImpl
-          });
-        }, "backfill", results, emit);
+        return runBackfillStep(emit, results, opts, ledger);
       })
       .then(function () {
         return callFn(function () {
@@ -114753,27 +115022,8 @@ else setTimeout(renderPanel, 300);
         return runRepairStep(emit, results, opts);
       })
       .then(function () {
-        if (opts.skipBackfill) { step("backfill", { skipped: true, reason: opts.backfillSkipReason || "skipBackfill" }); return null; }
-        var derived = ledger ? deriveBackfillTeams(ledger) : { teams: [], error: "ledger_unavailable" };
-        var teams = Array.isArray(opts.teams) && opts.teams.length ? opts.teams : derived.teams;
-        if (!teams.length) {
-          step("backfill", { skipped: true, reason: "no_sofascore_team_ids_in_ledger", deriveError: derived.error });
-          return null;
-        }
-        step("backfill", { started: true, teams: teams.length });
         try { writeLog({ lastBackfillAt: Date.now() }); } catch (_e) {}
-        return callFn(function () {
-          if (typeof root.__bbHistBackfillRun !== "function") throw new Error("backfill_block_unavailable");
-          return root.__bbHistBackfillRun({
-            ledger: ledger,
-            teams: teams,
-            maxPage: typeof opts.maxPage === "number" ? opts.maxPage : 20,
-            pagesPerTeam: typeof opts.pagesPerTeam === "number" ? opts.pagesPerTeam : 21,
-            delayMs: typeof opts.delayMs === "number" ? opts.delayMs : undefined,
-            fetchImpl: opts.fetchImpl,
-            onProgress: function (prog) { if (emit) emit("backfill", prog); }
-          });
-        }, "backfill", results, emit);
+        return runBackfillStep(emit, results, opts, ledger);
       })
       .then(function () {
         return runRepairStep(emit, results, opts);
@@ -115195,7 +115445,10 @@ else setTimeout(renderPanel, 300);
            has nothing until at least one push succeeds. Failed pushes are never
            marked done, so the next run retries them. */
         if (typeof root.__bbHistR2Push === "function") {
-          return Promise.resolve(root.__bbHistR2Push({ ledger: ledger })).then(function (r2res) {
+          /* No ledger arg: push() collects the ledger itself via __bbHistLedgerReady().
+             (The previous { ledger: ledger } referenced a name not in this scope, so the
+             automatic ledger backup silently never ran — repair only.) */
+          return Promise.resolve(root.__bbHistR2Push({})).then(function (r2res) {
             entry.r2Push = r2res;
             pushLog({ kind: "r2-push", at: Date.now(), ok: r2res.ok, ledger: r2res.ledger, repair: r2res.repair });
             return entry;
@@ -115293,6 +115546,10 @@ else setTimeout(renderPanel, 300);
     if (step === "repair" && info && info.total) {
       pct = Math.round((info.repaired / info.total) * 100);
       text = "Repairing predictions… " + info.repaired + " / " + info.total + "  (" + (info.total - info.repaired) + " to go)";
+    } else if (step === "backfill" && info && info.daysTotal != null) {
+      pct = Math.round(((info.dayIndex || 0) / info.daysTotal) * 100);
+      text = "Fetching game histories… " + (info.slug || "ESPN") + " · day " + (info.dayIndex || 0) + " / " + info.daysTotal +
+        "  (" + (info.gamesIngested || 0) + " games added)";
     } else if (step === "backfill" && info && info.teams) {
       if (info.page) {
         pct = Math.round(((((info.teamIndex || 1) - 1) + (info.page - 1) / (info.pagesPerTeam || 21)) / info.teams) * 100);

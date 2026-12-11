@@ -15,6 +15,8 @@ function extract(a, b) {
   return src.slice(i, j + b.length);
 }
 const pipelineSource = extract("/* === BB-HIST-PIPELINE-V1 BEGIN === */", "/* === BB-HIST-PIPELINE-V1 END === */");
+const backfillSource = extract("/* === BB-HIST-BACKFILL-V1 BEGIN === */", "/* === BB-HIST-BACKFILL-V1 END === */");
+const ledgerSource = extract("/* === BB-HIST-LEDGER-V1 BEGIN === */", "/* === BB-HIST-LEDGER-V1 END === */");
 
 let passed = 0, failed = 0;
 const failures = [];
@@ -461,6 +463,173 @@ function makeFakeTracker(sb, picks) {
       !ls.has("BB_HIST_LEDGER_V1")
       && JSON.parse(ls.get("BB_HIST_REPAIR_V1")).schemaVersion === "bb-hist-repair-v1", audit);
   }
+
+  /* ---------------- pb-1..pb-8: ESPN backfill engine (the app's NORMAL input source) ---------------- */
+  function espnEvent(id, opts) {
+    opts = opts || {};
+    return {
+      id, date: opts.date || "2026-12-10T19:30Z",
+      status: { type: opts.live ? { completed: false, name: "STATUS_IN_PROGRESS", state: "in" } : { completed: true, name: "STATUS_FINAL", state: "post" } },
+      competitions: [{
+        competitors: [
+          { homeAway: "home", team: { id: "12", displayName: "Los Angeles Lakers" }, score: "112", linescores: [{ value: 28 }, { value: 30 }, { value: 27 }, { value: 27 }] },
+          { homeAway: "away", team: { id: "13", displayName: "Boston Celtics" }, score: "105", linescores: [{ value: 26 }, { value: 25 }, { value: 28 }, { value: 26 }] }
+        ]
+      }]
+    };
+  }
+  function espnBody(events) {
+    return { ok: true, text: () => Promise.resolve(JSON.stringify({ events })) };
+  }
+  function makeEspnSandbox() {
+    const { sb, ls } = makeSandbox();
+    sb.bbWorkerBase = () => "https://worker.example";
+    vm.runInContext(ledgerSource, sb, { filename: "ledger-espn" });
+    vm.runInContext(backfillSource, sb, { filename: "backfill-espn" });
+    return { sb, ls };
+  }
+
+  /* pb-1: finished ESPN games are ingested into the REAL ledger; live games skipped */
+  {
+    const { sb } = makeEspnSandbox();
+    const led = sb.BBHistLedger.createLedger({ leagueRegistry: [] });
+    const calls = [];
+    const prog = [];
+    let n = 0;
+    const f = () => { n++; return Promise.resolve(espnBody([espnEvent("40" + n, { date: n === 1 ? "2026-12-10T19:30Z" : "2026-12-11T19:30Z" }), espnEvent("40" + n + "live", { live: true })])); };
+    const res = await sb.BBHistBackfill.espnRun({ ledger: led, leagues: ["nba"], daysBack: 2, delayMs: 0, fetchImpl: f, onProgress: p => prog.push(p) });
+    const games = Object.values(led.snapshot().games);
+    t("pb-1: the ESPN backfill ingests finished ESPN games into the ledger (live games skipped) via ESPN scoreboard URLs",
+      res.ok === true && calls.length === 0 && n === 2
+      && games.length === 2
+      && games.every(g => g.providers["espn-api-backfill"] && /^espn-event-\d+$/.test(g.providers["espn-api-backfill"].providerRecordId))
+      && games.every(g => g.homeTeam.nameRaw === "Los Angeles Lakers" && g.awayTeam.nameRaw === "Boston Celtics"),
+      { res: res.leagues, n, games: games.length, first: games[0] && { prov: games[0].providers && games[0].providers["espn-api-backfill"], h: games[0].homeTeam && games[0].homeTeam.nameRaw } });
+    t("pb-1b: scoreboard URLs are the exact ESPN route the app uses, period linescores are stored sum-validated, and progress fires per date",
+      games.every(g => g.scores.periodsHome && g.scores.periodsHome.join(",") === "28,30,27,27"
+        && g.scores.periodsAway && g.scores.periodsAway.join(",") === "26,25,28,26"
+        && g.scores.finalHome === 112 && g.scores.finalAway === 105)
+      && prog.length === 2 && prog[0].daysTotal === 2 && prog[0].dayIndex === 1 && prog[1].dayIndex === 2
+      && prog.every(p => p.slug === "nba" && p.errors === 0),
+      { p: games[0] && games[0].scores, prog });
+  }
+
+  /* pb-2: resume — done (league, date) pairs are never refetched */
+  {
+    const { sb } = makeEspnSandbox();
+    const led = sb.BBHistLedger.createLedger({ leagueRegistry: [] });
+    const calls = [];
+    const f = (url) => { calls.push(String(url)); return Promise.resolve(espnBody([espnEvent("401")])); };
+    const r1 = await sb.BBHistBackfill.espnRun({ ledger: led, leagues: ["nba"], daysBack: 2, delayMs: 0, fetchImpl: f });
+    const afterFirst = calls.length;
+    const res2 = await sb.BBHistBackfill.espnRun({ ledger: led, leagues: ["nba"], daysBack: 2, delayMs: 0, fetchImpl: f });
+    const summ = res2.leagues[0];
+    t("pb-2: completed (league, date) pairs are persisted immediately and never refetched on the next run",
+      r1.ok === true && afterFirst === 2 && calls.length === afterFirst
+      && res2.ok === true && summ.datesSkipped === 2 && summ.datesFetched === 0,
+      { afterFirst, afterSecond: calls.length, summ });
+  }
+
+  /* pb-3: direct-fetch failure falls back to the Worker proxy (?url=) */
+  {
+    const { sb } = makeEspnSandbox();
+    const led = sb.BBHistLedger.createLedger({ leagueRegistry: [] });
+    const calls = [];
+    const f = (url) => {
+      calls.push(String(url));
+      if (String(url).indexOf("https://worker.example") === 0) return espnBody([espnEvent("403")]);
+      return Promise.reject(new TypeError("blocked"));
+    };
+    const res = await sb.BBHistBackfill.espnRun({ ledger: led, leagues: ["nba"], daysBack: 1, delayMs: 0, fetchImpl: f });
+    t("pb-3: when the direct ESPN fetch fails, the backfill retries through the Worker proxy and still ingests",
+      res.ok === true && calls.length === 2
+      && calls[0].indexOf("https://site.api.espn.com") === 0
+      && calls[1].indexOf("https://worker.example/?url=") === 0
+      && calls[1].indexOf("site.api.espn.com") !== -1
+      && res.leagues[0].gamesIngested === 1,
+      { calls, summ: res.leagues });
+  }
+
+  /* pb-4: 4xx is permanent for the date; 5xx/network is retried on the next open */
+  {
+    const { sb } = makeEspnSandbox();
+    const led = sb.BBHistLedger.createLedger({ leagueRegistry: [] });
+    const calls404 = [];
+    const f404 = () => { calls404.push(1); return Promise.resolve({ ok: false, status: 404, text: () => Promise.resolve("{}") }); };
+    const r1 = await sb.BBHistBackfill.espnRun({ ledger: led, leagues: ["nba"], daysBack: 1, delayMs: 0, fetchImpl: f404 });
+    const r2 = await sb.BBHistBackfill.espnRun({ ledger: led, leagues: ["nba"], daysBack: 1, delayMs: 0, fetchImpl: f404 });
+    t("pb-4a: an HTTP 404 date is marked done (permanent) and never refetched",
+      r1.ok === true && r1.leagues[0].errors.length === 1 && calls404.length === 1
+      && r2.ok === true && r2.leagues[0].datesSkipped === 1 && calls404.length === 1,
+      { calls404: calls404.length, r1: r1.leagues, r2: r2.leagues });
+    const { sb: sb2 } = makeEspnSandbox();
+    const led2 = sb2.BBHistLedger.createLedger({ leagueRegistry: [] });
+    const calls500 = [];
+    const f500 = () => { calls500.push(1); return Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve("{}") }); };
+    await sb2.BBHistBackfill.espnRun({ ledger: led2, leagues: ["nba"], daysBack: 1, delayMs: 0, fetchImpl: f500 });
+    const resRetry = await sb2.BBHistBackfill.espnRun({ ledger: led2, leagues: ["nba"], daysBack: 1, delayMs: 0, fetchImpl: f500 });
+    t("pb-4b: an HTTP 5xx date is NOT marked done — it is retried on the next run",
+      calls500.length === 2 && resRetry.leagues[0].datesSkipped === 0, { calls500: calls500.length, resRetry: resRetry.leagues });
+  }
+
+  /* pb-5: mismatched linescores never fabricate periods — finals-only is stored */
+  {
+    const { sb } = makeEspnSandbox();
+    const led = sb.BBHistLedger.createLedger({ leagueRegistry: [] });
+    const bad = espnEvent("405");
+    bad.competitions[0].competitors[0].linescores = [{ value: 10 }, { value: 10 }];
+    const f = () => Promise.resolve(espnBody([bad]));
+    const res = await sb.BBHistBackfill.espnRun({ ledger: led, leagues: ["nba"], daysBack: 1, delayMs: 0, fetchImpl: f });
+    const games = Object.values(led.snapshot().games);
+    t("pb-5: linescores that do not sum to the final are stored as null (no fabricated periods), finals still ingested",
+      res.ok === true && games.length === 1 && games[0].scores.periodsHome === null
+      && games[0].scores.finalHome === 112 && games[0].scores.finalAway === 105,
+      { games: games.map(g => g.scores) });
+  }
+
+  /* pb-6: ESPN state key hygiene — the engine writes only its own key */
+  {
+    const { ls } = makeEspnSandbox();
+    t("pb-6: the ESPN engine persists only its own state key (BB_HIST_BACKFILL_ESPN_V1)",
+      backfillSource.indexOf("BB_HIST_BACKFILL_ESPN_V1") !== -1
+      && (backfillSource.match(/writeLS\("/g) || []).length === 0, null);
+    const s = makeEspnSandbox();
+    await s.sb.BBHistBackfill.espnRun({ ledger: s.sb.BBHistLedger.createLedger({ leagueRegistry: [] }), leagues: ["nba"], daysBack: 1, delayMs: 0, fetchImpl: () => Promise.resolve(espnBody([])) });
+    t("pb-6b: the ESPN state persists under its own key with the resume schema",
+      s.ls.has("BB_HIST_BACKFILL_ESPN_V1")
+      && JSON.parse(s.ls.get("BB_HIST_BACKFILL_ESPN_V1")).schema === "bb-hist-backfill-espn-v1"
+      && JSON.parse(s.ls.get("BB_HIST_BACKFILL_ESPN_V1")).leagues.nba.done != null, null);
+  }
+
+  /* pb-7: the pipeline prefers the ESPN engine (normal input source) and wires progress */
+  {
+    const { sb } = makeSandbox();
+    const espnCalls = [];
+    let sofaCalls = 0;
+    sb.BBHistBackfill = {
+      espnSlugs: () => ["nba", "wnba"],
+      espnRun: (o) => { espnCalls.push(o); return Promise.resolve({ ok: true, provider: "espn-api-backfill" }); }
+    };
+    sb.__bbHistBackfillRun = () => { sofaCalls++; return Promise.resolve({ ok: true }); };
+    sb.__bbHistRepairWireSourcesWithLearnerDb = () => Promise.resolve({});
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ teams: {} }) });
+    sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
+    sb.__bbHistRepairRun = () => Promise.resolve({ ok: true });
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    const backfillEmits = [];
+    const entry = await sb.__bbHistPipelineRun({ onStep: (name) => { if (name === "backfill") backfillEmits.push(1); } });
+    t("pb-7: the pipeline runs the ESPN engine (both passes) with the derived leagues, the ledger and an onProgress wiring — never the SofaScore engine",
+      entry.ok === true && espnCalls.length === 2 && sofaCalls === 0
+      && espnCalls.every(o => JSON.stringify(o.leagues) === JSON.stringify(["nba", "wnba"]) && o.ledger && typeof o.onProgress === "function"),
+      { espnCalls: espnCalls.length, sofaCalls, results: entry.results });
+    t("pb-7b: backfill progress emits flow through the pipeline's onStep",
+      backfillEmits.length >= 2, { backfillEmits: backfillEmits.length });
+  }
+
+  /* pb-8: the automatic post-run R2 push collects the ledger through the public API */
+  t("pb-8: autoRun's automatic R2 push no longer passes the broken out-of-scope ledger arg (ledger kind must actually upload)",
+    pipelineSource.indexOf("__bbHistR2Push({})") !== -1
+    && pipelineSource.indexOf("__bbHistR2Push({ ledger: ledger })") === -1, null);
 
   t("pl-14: the pipeline block performs no network access and never names a production store key",
     pipelineSource.indexOf("fetch(") === -1 && pipelineSource.indexOf("XMLHttpRequest") === -1 &&
