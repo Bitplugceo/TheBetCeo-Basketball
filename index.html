@@ -114634,7 +114634,11 @@ else setTimeout(renderPanel, 300);
     } catch (e) { /* UI is best-effort; the APIs above remain available */ }
   }
   if (root.document && typeof root.document.addEventListener === "function") {
-    var start = function () { installUi(); try { startupSweep(); } catch (e) {} };
+    /* Director order: the engine must NOT run the repair/backfill pipeline by itself
+       anymore. Page open only installs the Learning-page panel; the manual Run button
+       still works, and startupSweep/__bbHistPipelineStartupSweep remain available for
+       explicit programmatic runs. */
+    var start = function () { installUi(); };
     if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", start);
     else start();
   } else if (typeof root.setTimeout === "function") {

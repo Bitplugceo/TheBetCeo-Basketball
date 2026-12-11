@@ -24,6 +24,11 @@ function t(name, cond, detail) {
   if (cond) { passed++; }
   else { failed++; failures.push({ name, detail: detail === undefined ? null : detail }); }
 }
+t("pl-0z: page open must NOT auto-start the pipeline (director order: manual-only on the Learning page)",
+  !/var start = function \(\) \{ installUi\(\); try \{ startupSweep\(\);/.test(pipelineSource)
+  && pipelineSource.indexOf("root.__bbHistPipelineStartupSweep = startupSweep;") !== -1,
+  null);
+
 
 function makeSandbox() {
   const ls = new Map();
