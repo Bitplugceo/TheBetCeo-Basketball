@@ -631,6 +631,43 @@ function makeFakeTracker(sb, picks) {
     pipelineSource.indexOf("__bbHistR2Push({})") !== -1
     && pipelineSource.indexOf("__bbHistR2Push({ ledger: ledger })") === -1, null);
 
+  /* pb-9: bulk persistence sequencing — the ESPN engine opens bulk once, flushes
+     periodically (every 10 processed dates), and ALWAYS closes bulk, also on failure */
+  {
+    const { sb } = makeEspnSandbox();
+    const events = [];
+    const fakeLedger = {
+      ingest: () => ({ ok: true }),
+      beginBulk: () => events.push("begin"),
+      endBulk: () => { events.push("end"); return true; }
+    };
+    const f = () => Promise.resolve(espnBody([espnEvent("4200")]));
+    const res = await sb.BBHistBackfill.espnRun({ ledger: fakeLedger, leagues: ["nba"], daysBack: 12, delayMs: 0, fetchImpl: f });
+    t("pb-9: the ESPN engine opens bulk once, flushes every 10 processed dates, and closes bulk at the end",
+      res.ok === true && events.join(",") === "begin,end,begin,end", { events });
+  }
+  {
+    const { sb } = makeEspnSandbox();
+    const res = await sb.BBHistBackfill.espnRun({ ledger: { ingest: () => ({ ok: true }) }, leagues: ["nba"], daysBack: 1, delayMs: 0, fetchImpl: () => Promise.resolve(espnBody([espnEvent("4300")])) });
+    t("pb-9b: a ledger without bulk APIs still backfills (no bulk calls, no crash)",
+      res.ok === true && res.leagues[0].gamesIngested === 1, res.leagues);
+  }
+  {
+    const { sb } = makeEspnSandbox();
+    const events = [];
+    const fakeLedger = {
+      ingest: () => { throw new Error("ingest_boom"); },
+      beginBulk: () => events.push("begin"),
+      endBulk: () => { events.push("end"); return true; }
+    };
+    let threw = false;
+    try {
+      await sb.BBHistBackfill.espnRun({ ledger: fakeLedger, leagues: ["nba"], daysBack: 1, delayMs: 0, fetchImpl: () => Promise.resolve(espnBody([espnEvent("4400")])) });
+    } catch (e) { threw = /ingest_boom/.test(String(e && e.message || e)); }
+    t("pb-9c: a mid-run failure still closes bulk mode (the ledger keeps persisting) and reports the error",
+      threw && events.join(",") === "begin,end", { events, threw });
+  }
+
   t("pl-14: the pipeline block performs no network access and never names a production store key",
     pipelineSource.indexOf("fetch(") === -1 && pipelineSource.indexOf("XMLHttpRequest") === -1 &&
     pipelineSource.indexOf("BB_TEAM_RESULTS_V1") === -1 && pipelineSource.indexOf("BB_QX_STORE_V1") === -1 &&

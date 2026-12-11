@@ -505,6 +505,40 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   }
 })();
 
+/* ev-21: bulk persistence — the evidence pass writes the ledger ONCE for the whole
+   batch, not once per game (this per-game write was freezing the page once the
+   backfill really delivered) */
+(async function () {
+  const cb = { console: { warn() {}, log() {} }, Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol, setTimeout, clearTimeout };
+  cb.globalThis = cb;
+  const cbLs = new Map();
+  cb.localStorage = { getItem: k => (cbLs.has(k) ? cbLs.get(k) : null), setItem: (k, v) => { cbLs.set(k, String(v)); }, removeItem: k => { cbLs.delete(k); } };
+  vm.createContext(cb);
+  vm.runInContext(blockSource, cb, { filename: "ledger-bulk" });
+  vm.runInContext(evidenceSource, cb, { filename: "evidence-bulk" });
+  const writes = { n: 0 };
+  const led = cb.BBHistLedger.createLedger({ storage: { kind: "counting", read: () => null, write: () => { writes.n++; return true; } }, leagueRegistry: [] });
+  for (let i = 0; i < 3; i++) {
+    led.ingest({
+      providerName: "espn-api-backfill", providerRecordId: "espn-bulk-" + i,
+      competitionId: "nba", homeTeamId: "h" + i, homeTeamName: "BulkHome" + i,
+      awayTeamId: "a" + i, awayTeamName: "BulkAway" + i,
+      scheduledAt: CUTOFF - (10 + i) * DAY, completedAt: null, retrievedAt: CUTOFF - 3600000,
+      status: "COMPLETED", verification: "PROVIDER_OBSERVED",
+      scores: { finalHome: 101, finalAway: 98, regulationHome: 101, regulationAway: 98, periodsHome: [26, 25, 25, 25], periodsAway: [25, 25, 24, 24] }
+    });
+  }
+  const afterIngest = writes.n;
+  let run = null;
+  try { run = await cb.BBHistEvidence.run(led, { verifiedBy: "bulk-suite", reason: "test" }); } catch (err) { run = { ok: false, error: String(err && err.message || err) }; }
+  t("ev-21: the evidence pass persists the ledger ONCE for the whole batch (bulk flush), not once per game",
+    run.ok === true && run.report && run.report.upgraded === 3 && afterIngest === 3 && writes.n === 4,
+    { afterIngest, afterEvidence: writes.n, run: run.report });
+  t("ev-21b: outside bulk mode the ledger still persists per mutation (behavior unchanged)",
+    typeof led.beginBulk === "function" && typeof led.endBulk === "function"
+    && led._inBulk && led._inBulk() === false, null);
+})();
+
 /* ------------------------------------------------------------------------------ summary */
 setTimeout(() => {
   console.log("==============================================================");

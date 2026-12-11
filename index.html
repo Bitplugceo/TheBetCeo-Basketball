@@ -112650,7 +112650,14 @@ else setTimeout(renderPanel, 300);
     } catch (e) { data = null; }
     if (!data) data = emptyLedgerData();
     var persistence = { lastWriteOk: null, lastWriteError: null, writes: 0, failedWrites: 0 };
+    /* Bulk mode (freeze fix): serializing the whole ledger for EVERY single ingested game
+       froze the page once the backfill really delivered (hundreds of games per open, each
+       one a multi-MB stringify + localStorage write + IDB mirror). In bulk mode persist()
+       only marks the ledger dirty; endBulk() performs ONE real write for the whole batch.
+       Outside bulk mode behavior is EXACTLY as before (one write per mutation). */
+    var bulkDepth = 0, bulkDirty = false;
     function persist() {
+      if (bulkDepth > 0) { bulkDirty = true; return true; }
       var ok = false;
       var err = null;
       try {
@@ -112680,6 +112687,13 @@ else setTimeout(renderPanel, 300);
          object. The ONLY access to internals is the explicit test-only flag below, which
          the production browser wiring never sets (enforced by a wiring source test). */
       snapshot: function () { return JSON.parse(JSON.stringify(data)); },
+      beginBulk: function () { bulkDepth += 1; },
+      endBulk: function () {
+        if (bulkDepth > 0) bulkDepth -= 1;
+        if (bulkDepth === 0 && bulkDirty) { bulkDirty = false; return persist(); }
+        return true;
+      },
+      _inBulk: function () { return bulkDepth > 0; },
       reconstructionCount: function () { return Object.keys(data.reconstructions).length; },
       registerTeamAlias: function (canonicalTeamId, providerName, providerTeamId, rawName, registeredBy) {
         var r = registerTeamAlias(data, canonicalTeamId, providerName, providerTeamId, rawName, registeredBy);
@@ -113017,11 +113031,27 @@ else setTimeout(renderPanel, 300);
         led[name] = function () {
           var r = orig.apply(led, arguments);
           try {
-            if (r && (r.ok === true || r.action)) { var p = led._mirrorToIdb(); if (p && typeof p.catch === "function") p.catch(function () {}); }
+            if (r && (r.ok === true || r.action) && !(led._inBulk && led._inBulk())) { var p = led._mirrorToIdb(); if (p && typeof p.catch === "function") p.catch(function () {}); }
           } catch (_e) { mirror.failedWrites += 1; mirror.lastWriteOk = false; mirror.lastError = String(_e && _e.message || _e); }
           return r;
         };
       });
+      /* A flushed bulk write mirrors once for the whole batch (the per-call wrapper
+         above is suppressed while bulk mode is active). */
+      var endBulkOrig = led.endBulk;
+      if (typeof endBulkOrig === "function") {
+        led.endBulk = function () {
+          var wasInBulk = !!(led._inBulk && led._inBulk());
+          var r = endBulkOrig.apply(led, arguments);
+          try {
+            if (wasInBulk && !(led._inBulk && led._inBulk()) && led.persistence.lastWriteOk === true) {
+              var p = led._mirrorToIdb();
+              if (p && typeof p.catch === "function") p.catch(function () {});
+            }
+          } catch (_ebm) { mirror.failedWrites += 1; mirror.lastWriteOk = false; mirror.lastError = String(_ebm && _ebm.message || _ebm); }
+          return r;
+        };
+      }
       led._idb = !!db;
       led._startupRecovery = startupRecovery;
       led._registrySize = LEAGUE_REGISTRY.length;
@@ -114679,6 +114709,21 @@ else setTimeout(renderPanel, 300);
 
     return ledgerPromise.then(function (ledger) {
       if (!ledger || typeof ledger.ingest !== "function") return { ok: false, reason: "ledger_ingest_unavailable" };
+      /* Freeze fix: bulk mode. One ledger write per ~10 processed dates instead of one
+         per game; a crash mid-bulk loses only that batch (the affected dates are
+         refetched and the ledger dedupes). */
+      var canBulk = typeof ledger.beginBulk === "function" && typeof ledger.endBulk === "function";
+      function flushBulk(final) {
+        if (!canBulk) return;
+        try { ledger.endBulk(); } catch (_eb) {}
+        if (final) { canBulk = false; }
+        else { try { ledger.beginBulk(); } catch (_bb2) { canBulk = false; } }
+      }
+      if (canBulk) { try { ledger.beginBulk(); } catch (_bb) { canBulk = false; } }
+      function dateProcessed() {
+        processedDates++;
+        if (canBulk && processedDates % 10 === 0) flushBulk(false);
+      }
       var leagueSummaries = [];
       var chain = Promise.resolve();
       slugs.forEach(function (slug, slugIndex) {
@@ -114691,7 +114736,7 @@ else setTimeout(renderPanel, 300);
               inner = inner.then(function () {
                 var dayMs = todayUtc0 - i * DAY_MS;
                 var key = espnDateKey(dayMs);
-                if (lstate.done[key]) { summary.datesSkipped++; processedDates++; return Promise.resolve(); }
+                if (lstate.done[key]) { summary.datesSkipped++; dateProcessed(); return Promise.resolve(); }
                 var url = "https://site.api.espn.com/apis/site/v2/sports/basketball/" + slug + "/scoreboard?dates=" + key + "&limit=500";
                 return fetchWithFallback(url).then(function (resp) {
                   if (!resp || !resp.ok) {
@@ -114702,7 +114747,7 @@ else setTimeout(renderPanel, 300);
                       lstate.done[key] = { at: Date.now(), http: status };
                       writeLS(ESPN_STATE_KEY, state);
                     }
-                    processedDates++;
+                    dateProcessed();
                     return;
                   }
                   return resp.text().then(function (text) {
@@ -114720,7 +114765,7 @@ else setTimeout(renderPanel, 300);
                     lstate.done[key] = { at: fetchedAtMs, games: ingested };
                     writeLS(ESPN_STATE_KEY, state);
                     summary.datesFetched++; summary.gamesIngested += ingested;
-                    processedDates++;
+                    dateProcessed();
                     try {
                       if (typeof opts.onProgress === "function") {
                         opts.onProgress({ slug: slug, leagueIndex: slugIndex + 1, leagues: slugs.length,
@@ -114731,7 +114776,7 @@ else setTimeout(renderPanel, 300);
                   });
                 }, function (err) {
                   summary.errors.push("fetch_failed:" + key + ":" + String(err && err.message || err));
-                  processedDates++;
+                  dateProcessed();
                 }).then(function () {
                   return sleep(delayMs);
                 });
@@ -114742,6 +114787,7 @@ else setTimeout(renderPanel, 300);
         });
       });
       return chain.then(function () {
+        flushBulk(true);
         state.runs = (state.runs || []).concat([{
           at: startedAt, leagues: slugs.length,
           gamesIngested: leagueSummaries.reduce(function (n, x) { return n + (x.gamesIngested || 0); }, 0),
@@ -114756,6 +114802,10 @@ else setTimeout(renderPanel, 300);
           resume: { stateKey: ESPN_STATE_KEY, daysBack: daysBack, datesTotal: totalDates },
           leagues: leagueSummaries
         };
+      }, function (err) {
+        /* Never leave bulk mode open on a failure: the ledger must keep persisting. */
+        flushBulk(true);
+        throw err;
       });
     }, function (err) {
       return { ok: false, reason: "ledger_unavailable", error: String(err && err.message || err) };
@@ -114807,6 +114857,11 @@ else setTimeout(renderPanel, 300);
     try { snap = ledgerApi.snapshot(); } catch (e) { return { ok: false, reason: "ledger_snapshot_failed:" + String(e && e.message || e), report: out }; }
     var games = snap && snap.games ? snap.games : {};
     out.scanned = Object.keys(games).length;
+    /* Freeze fix: this pass verifies up to every game in the ledger; without bulk mode
+       each verification wrote the whole (multi-MB) ledger. One write for the batch. */
+    var canBulk = typeof ledgerApi.beginBulk === "function" && typeof ledgerApi.endBulk === "function";
+    if (canBulk) { try { ledgerApi.beginBulk(); } catch (_bb) { canBulk = false; } }
+    try {
     Object.keys(games).forEach(function (cid) {
       var g = games[cid];
       if (!g || g.verification !== "PROVIDER_OBSERVED" || g.status !== "COMPLETED") return;
@@ -114827,6 +114882,9 @@ else setTimeout(renderPanel, 300);
       }
     });
     return { ok: true, report: out };
+    } finally {
+      if (canBulk) { try { ledgerApi.endBulk(); } catch (_eb) {} }
+    }
   }
 
   root.__bbHistEvidenceVerifyRun = run;
