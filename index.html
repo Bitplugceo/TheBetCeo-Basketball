@@ -14845,6 +14845,14 @@ title="Download ALL saved picks as a full JSON file (active + archived, full mar
 >
 ⬇️
 </button>
+<button
+type="button"
+id="trackerImportBtn"
+class="tracker-insights-btn"
+title="Import a repaired saved-picks JSON file (merge-only: adds new picks, applies ESPN-corrected scores, never deletes)"
+>
+⬆️
+</button>
 <span
 class="engine-battery"
 id="engineHealthBatteryWrap"
@@ -36490,6 +36498,168 @@ return { ok: false, reason: String(e && e.message || e) };
 }
 }
 /* === BB-TRACKER-EXPORT-V1 END === */
+/* === BB-TRACKER-IMPORT-V1 BEGIN === */
+var BB_TRACKER_IMPORT_SCHEMA_MAIN = "bb-tracker-export-v1-repaired";
+var BB_TRACKER_IMPORT_SCHEMA_PLAIN = "bb-tracker-export-v1";
+function bbTrackerImportValidPick(p) {
+return !!(p && typeof p === "object" && typeof p.id === "string" && p.id.trim() !== "");
+}
+function bbTrackerImportValidate(doc) {
+if (!doc || typeof doc !== "object" || Array.isArray(doc)) return "Not a saved-picks JSON object.";
+if (doc.schema !== BB_TRACKER_IMPORT_SCHEMA_MAIN && doc.schema !== BB_TRACKER_IMPORT_SCHEMA_PLAIN) return "Unsupported schema: expected \"" + BB_TRACKER_IMPORT_SCHEMA_MAIN + "\" or \"" + BB_TRACKER_IMPORT_SCHEMA_PLAIN + "\".";
+if (!Array.isArray(doc.activePicks) || !Array.isArray(doc.archivedPicks)) return "File is missing the activePicks/archivedPicks arrays.";
+return null;
+}
+function bbTrackerImportSnapshot(state) {
+var src = state && typeof state === "object" ? state : {};
+var active = Array.isArray(src.activePicks) ? src.activePicks : [];
+var archived = Array.isArray(src.archivedPicks) ? src.archivedPicks : [];
+return {
+schema: BB_TRACKER_IMPORT_SCHEMA_PLAIN,
+snapshotAt: new Date().toISOString(),
+reason: "pre-import backup",
+counts: { activePicks: active.length, archivedPicks: archived.length, total: active.length + archived.length },
+stats: src.stats && typeof src.stats === "object" ? JSON.parse(JSON.stringify(src.stats)) : null,
+deletedSignatures: Array.isArray(src.deletedSignatures) ? src.deletedSignatures.slice() : [],
+activePicks: JSON.parse(JSON.stringify(active)),
+archivedPicks: JSON.parse(JSON.stringify(archived))
+};
+}
+function bbTrackerImportDownloadBackup(snapshot, opts) {
+opts = opts || {};
+if (opts.skipBackup) return { ok: false, skipped: true };
+try {
+var json = JSON.stringify(snapshot, null, 2);
+var d = new Date();
+function p2(n) { return (n < 10 ? "0" : "") + n; }
+var name = "betceo-picks-PRE-IMPORT-" + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + "-" + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) + ".json";
+var blob = new Blob([json], { type: "application/json" });
+var url = URL.createObjectURL(blob);
+var a = document.createElement("a");
+a.href = url;
+a.download = name;
+document.body.appendChild(a);
+a.click();
+document.body.removeChild(a);
+setTimeout(function() { try { URL.revokeObjectURL(url); } catch (_e) {} }, 30000);
+return { ok: true, filename: name };
+} catch (e) {
+return { ok: false, error: String(e && e.message || e) };
+}
+}
+function bbTrackerImportMerge(current, doc) {
+var curActive = Array.isArray(current.activePicks) ? current.activePicks : [];
+var curArchived = Array.isArray(current.archivedPicks) ? current.archivedPicks : [];
+var outActive = JSON.parse(JSON.stringify(curActive));
+var outArchived = JSON.parse(JSON.stringify(curArchived));
+function bucketOf(id) {
+for (var i = 0; i < outActive.length; i++) if (outActive[i] && outActive[i].id === id) return { list: outActive, idx: i };
+for (var j = 0; j < outArchived.length; j++) if (outArchived[j] && outArchived[j].id === id) return { list: outArchived, idx: j };
+return null;
+}
+var report = { added: 0, updatedCorrected: 0, unchanged: 0, skippedInvalid: 0, existingTotal: curActive.length + curArchived.length };
+function mergeOne(p) {
+if (!bbTrackerImportValidPick(p)) { report.skippedInvalid++; return; }
+var slot = bucketOf(p.id);
+if (!slot) {
+var copy = JSON.parse(JSON.stringify(p));
+copy.bbRepair = p.bbRepair && typeof p.bbRepair === "object" ? JSON.parse(JSON.stringify(p.bbRepair)) : undefined;
+if (copy.bbRepair === undefined) delete copy.bbRepair;
+if (p.archived === true) outArchived.push(copy); else outActive.push(copy);
+report.added++;
+return;
+}
+var existing = slot.list[slot.idx];
+var rep = p.bbRepair && typeof p.bbRepair === "object" ? p.bbRepair : null;
+if (rep && rep.correctedActualScore != null && rep.correctedActualScore !== existing.actualScore) {
+existing.actualScore = rep.correctedActualScore;
+if (rep.correctedResultStatus != null && (rep.correctedResultStatus === "win" || rep.correctedResultStatus === "loss" || rep.correctedResultStatus === "push")) existing.resultStatus = rep.correctedResultStatus;
+existing.bbRepair = JSON.parse(JSON.stringify(rep));
+existing.bbImportCorrectedAt = new Date().toISOString();
+report.updatedCorrected++;
+return;
+}
+if (!existing.bbRepair && rep) existing.bbRepair = JSON.parse(JSON.stringify(rep));
+report.unchanged++;
+}
+doc.activePicks.forEach(mergeOne);
+doc.archivedPicks.forEach(mergeOne);
+var ds = Array.isArray(current.deletedSignatures) ? current.deletedSignatures.slice() : [];
+var incomingDs = Array.isArray(doc.deletedSignatures) ? doc.deletedSignatures : [];
+incomingDs.forEach(function(s) { if (ds.indexOf(s) === -1) ds.push(s); });
+report.deletedSignatures = ds.length;
+return { activePicks: outActive, archivedPicks: outArchived, deletedSignatures: ds, report: report };
+}
+async function bbTrackerImportApply(jsonText, opts) {
+opts = opts || {};
+var say = opts.alertImpl || (typeof alert === "function" ? alert : function() {});
+var btn = document.getElementById("trackerImportBtn");
+var flash = function(ok) {
+if (!btn) return;
+var orig = btn.textContent;
+btn.textContent = ok ? "\u2705" : "\u274c";
+setTimeout(function() { btn.textContent = orig; }, 2000);
+};
+var doc;
+try {
+doc = JSON.parse(jsonText);
+} catch (e) {
+flash(false);
+say("Import failed: file is not valid JSON. " + String(e && e.message || e));
+return { ok: false, reason: "invalid_json" };
+}
+var vErr = bbTrackerImportValidate(doc);
+if (vErr) {
+flash(false);
+say("Import failed: " + vErr);
+return { ok: false, reason: vErr };
+}
+var state = typeof g_trackerState !== "undefined" && g_trackerState && typeof g_trackerState === "object" ? g_trackerState : { activePicks: [], archivedPicks: [] };
+var backup = bbTrackerImportDownloadBackup(bbTrackerImportSnapshot(state), opts);
+var merged = bbTrackerImportMerge(state, doc);
+state.activePicks = merged.activePicks;
+state.archivedPicks = merged.archivedPicks;
+state.deletedSignatures = merged.deletedSignatures;
+var saved = false;
+try {
+if (typeof saveTrackerStateToLocal === "function") { await saveTrackerStateToLocal(); saved = true; }
+else saved = null;
+} catch (e) {
+saved = false;
+}
+var r = merged.report;
+var msg = "Import " + (saved === false ? "FAILED TO SAVE" : "done") + ": added " + r.added + ", scores corrected from ESPN " + r.updatedCorrected + ", already present (kept as-is) " + r.unchanged + ", skipped invalid " + r.skippedInvalid + ". Total picks now " + (state.activePicks.length + state.archivedPicks.length) + ". Existing picks were never deleted." + (backup && backup.ok ? " Pre-import backup downloaded: " + backup.filename + "." : "");
+flash(saved !== false);
+say(msg);
+return { ok: saved !== false, saved: saved, backup: backup, report: r, totals: { activePicks: state.activePicks.length, archivedPicks: state.archivedPicks.length } };
+}
+function bbTrackerImportFile(file, opts) {
+opts = opts || {};
+return new Promise(function(resolve) {
+if (!file) { resolve({ ok: false, reason: "no_file" }); return; }
+var reader = new FileReader();
+reader.onload = function() {
+bbTrackerImportApply(String(reader.result || ""), opts).then(resolve);
+};
+reader.onerror = function() { resolve({ ok: false, reason: "read_error" }); };
+reader.readAsText(file);
+});
+}
+function bbTrackerImportPickFile(opts) {
+opts = opts || {};
+var input = document.createElement("input");
+input.type = "file";
+input.accept = "application/json,.json";
+input.style.display = "none";
+input.addEventListener("change", function() {
+var f = input.files && input.files[0];
+document.body.removeChild(input);
+if (f) bbTrackerImportFile(f, opts);
+});
+document.body.appendChild(input);
+input.click();
+}
+/* === BB-TRACKER-IMPORT-V1 END === */
 function copyTrackerData() {
 let text = _trackerPanelCopyText("Engine Report");
 if (!text) {
@@ -77098,6 +77268,10 @@ copyTextToClipboard(json, setFb);
 const trackerExportBtn = document.getElementById("trackerExportBtn");
 if (trackerExportBtn) trackerExportBtn.addEventListener("click", function() {
 bbTrackerExportAll();
+});
+const trackerImportBtn = document.getElementById("trackerImportBtn");
+if (trackerImportBtn) trackerImportBtn.addEventListener("click", function() {
+bbTrackerImportPickFile();
 });
 const trackerHeadTitle = document.getElementById("trackerHeadTitle");
 if (trackerHeadTitle) trackerHeadTitle.addEventListener("click", () => {
