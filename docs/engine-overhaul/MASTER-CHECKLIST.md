@@ -305,9 +305,9 @@ health. Challenger promotion only through the full controlled process with rollb
 | # | Step | Status | Evidence |
 |---|---|---|---|
 | 1 | Freeze & rollback | ✅ COMPLETE | tag `pre-engine-overhaul-step-1-20261210T083932Z`, gate `OF-1` |
-| 2 | 305-league master registry | ✅ COMPLETE | registry pack + `tests/fixtures/league-registry.json` |
-| 3 | Historical match ledger | 🔶 IN REVIEW | PR #13 draft, head `d07c502`, rev 5, 238/238 tests |
-| 4 | Retrieve/repair/verify (+ R1 repair job) | ⛔ NOT STARTED | — |
+| 2 | 305-league master registry | ⏸️ DEFERRED — NOT ACCEPTED (director override; rev-4 evidence corrections on `main`; resumed under Part D) | `STEP-2-MASTER-REGISTRY.json` + suite |
+| 3 | Historical match ledger | 🔶 DELIVERED — AWAITING OWNER ACCEPTANCE (rev 6, `39c9bbf`/`fff43ea`; director acceptance recorded, close-out carried limitations in progress) | 319/319 tests, CI green |
+| 4 | Retrieve/repair/verify (+ R1 repair job) | 🔶 DELIVERED — AWAITING OWNER ACCEPTANCE (rev 1 `6c8c824`; close-out Parts B/C in progress) | 47/47 tests, CI green |
 | 5 | Market & settlement rules | ⛔ NOT STARTED | — |
 | 6 | Durable R2 research archive | ⛔ NOT STARTED | — |
 | 7 | Score-only input policy | ⛔ NOT STARTED | — |
