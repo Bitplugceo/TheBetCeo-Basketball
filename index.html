@@ -92296,6 +92296,7 @@ const batch = {
 id: runId,
 schemaVersion: BB_AL_SCHEMA_VERSION,
 modelVersion: captureModelVersion,
+inputSource: function() { try { return typeof getTrackedInputSource === "function" ? String(getTrackedInputSource("ft") || "unknown") : "unknown"; } catch (_isE) { return "unknown"; } }(),
 competitionId: _batchCompetitionId,
 competitionName: _batchCompetitionName,
 eventId: verifiedEventId || null,
@@ -114645,6 +114646,9 @@ else setTimeout(renderPanel, 300);
       return Promise.resolve(root.__bbHistR2Restore({ fetchImpl: opts.fetchImpl }));
     }, "restore", results, emit)
       .then(function () {
+        return callFn(function () { return storageAudit(); }, "storage", results, emit);
+      })
+      .then(function () {
         return callFn(opts.wireImpl || root.__bbHistRepairWireSourcesWithLearnerDb, "wire", results, emit);
       })
       .then(function () {
@@ -114802,6 +114806,168 @@ else setTimeout(renderPanel, 300);
     });
   }
 
+  /* ---------- SofaScore-made learner-batch purge (director order: "yes purge them") ----------
+     The tracker picks made via the SofaScore manual JSON import are deleted by the sweep
+     above. The learner ALSO captured training batches for those same predictions; those
+     batches poison training with SofaScore-manual inputs, so they are purged too — locally
+     (IndexedDB / fallback store) and in the R2 vault, through the learner's own deletion
+     machinery (__bbALBridge.deleteBatches, which queues the vault delete).
+     Matching is evidence-based, never guessed:
+       1. SofaScore identities come from (a) the backed-up deleted picks recorded at sweep
+          time and (b) any surviving tracked picks with inputSource "sofascore".
+       2. A batch matches ONLY on a real event id (batch.eventId / batch.rawEventId) or on
+          an unordered normalized team-name pair plus the same event date (UTC day).
+     Batches that match nothing are never touched. Matches are counted by method. */
+  function normName(str) {
+    return String(str == null ? "" : str).toLowerCase().replace(/[^a-z0-9]+/g, "");
+  }
+  function dayOf(value) {
+    var t = Date.parse(value);
+    if (!isFinite(t)) {
+      var n = Number(value);
+      if (isFinite(n) && n > 0) t = n;
+      else return null;
+    }
+    try { return new Date(t).toISOString().slice(0, 10); } catch (e) { return null; }
+  }
+  function sofaIdentities() {
+    var ids = { eventIds: {}, pairs: {} };
+    var log = readLog();
+    var backups = Array.isArray(log.sofascoreBackups) ? log.sofascoreBackups : [];
+    var pools = [];
+    backups.forEach(function (b) { if (b && Array.isArray(b.picks)) pools = pools.concat(b.picks); });
+    try {
+      var st = root.AppState && root.AppState.tracker && root.AppState.tracker.state ? root.AppState.tracker.state : null;
+      if (st) {
+        [st.activePicks, st.archivedPicks].forEach(function (arr) {
+          (Array.isArray(arr) ? arr : []).forEach(function (pk) {
+            if (pk && String(pk.inputSource || "").trim().toLowerCase() === "sofascore") pools.push(pk);
+          });
+        });
+      }
+    } catch (_e) {}
+    pools.forEach(function (pk) {
+      if (!pk || typeof pk !== "object") return;
+      var ev = String(pk.eventId || pk.event_id || "").trim();
+      if (ev) ids.eventIds[ev] = true;
+      var a = normName(pk.teamAName || pk.teamA || (pk.snapshot && pk.snapshot.teamAName)),
+          b = normName(pk.teamBName || pk.teamB || (pk.snapshot && pk.snapshot.teamBName));
+      if (!a || !b) return;
+      var pair = a < b ? a + "|" + b : b + "|" + a;
+      var day = dayOf(pk.eventDate || pk.eventDateTime || (pk.snapshot && (pk.snapshot.eventDate || pk.snapshot.eventDateMs)) || pk.eventDateMs);
+      /* a dateless identity contributes NO pair key: the same teams meet repeatedly,
+         so a pair-only match would purge batches it cannot actually pin to the pick */
+      if (day) ids.pairs[pair + "@" + day] = true;
+    });
+    return ids;
+  }
+  function matchSofascoreBatches(ids, batches) {
+    var out = { byEventId: [], byPairDate: [], matched: {} };
+    (Array.isArray(batches) ? batches : []).forEach(function (b) {
+      if (!b || typeof b !== "object") return;
+      var bid = String(b.id || "");
+      if (!bid || out.matched[bid]) return;
+      /* exact provenance beats inference: batches captured after the inputSource stamp */
+      if (String(b.inputSource || "").trim().toLowerCase() === "sofascore") {
+        out.byEventId.push(bid); out.matched[bid] = "input_source";
+        return;
+      }
+      var evs = [ b.eventId, b.rawEventId ].map(function (v) { return String(v == null ? "" : v).trim(); }).filter(Boolean);
+      if (evs.some(function (v) { return ids.eventIds[v]; })) {
+        out.byEventId.push(bid); out.matched[bid] = "event_id";
+        return;
+      }
+      var a = normName(b.teamAName || b.teamA), c = normName(b.teamBName || b.teamB);
+      if (a && c) {
+        var pair = a < c ? a + "|" + c : c + "|" + a;
+        var day = dayOf(b.eventDateMs || b.eventDate);
+        if (day && ids.pairs[pair + "@" + day]) { out.byPairDate.push(bid); out.matched[bid] = "team_pair_date"; return; }
+      }
+    });
+    out.ids = Object.keys(out.matched);
+    return out;
+  }
+  function purgeSofascoreLearnerBatches(opts) {
+    opts = opts || {};
+    try {
+      var st = root.bbALGetState ? root.bbALGetState() : null;
+      var batches = st && Array.isArray(st.batches) ? st.batches : [];
+      var ids = sofaIdentities();
+      var m = matchSofascoreBatches(ids, batches);
+      var summary = { scanned: batches.length, sofaEventIds: Object.keys(ids.eventIds).length, sofaPairs: Object.keys(ids.pairs).length,
+        byEventId: m.byEventId.length, byPairDate: m.byPairDate.length, matched: m.ids.length };
+      if (!m.ids.length) return Promise.resolve(Object.assign({ ok: true, removed: 0, reason: "no_matching_batches" }, summary));
+      if (!root.__bbALBridge || typeof root.__bbALBridge.deleteBatches !== "function") {
+        return Promise.resolve(Object.assign({ ok: false, reason: "learner_delete_api_unavailable" }, summary));
+      }
+      return Promise.resolve(root.__bbALBridge.deleteBatches(m.ids)).then(function (removed) {
+        var res = Object.assign({ ok: true, removed: Number(removed) || 0, ids: m.ids }, summary);
+        pushLog({ kind: "sofascore-batch-purge", at: Date.now(), removed: res.removed, scanned: res.scanned });
+        return res;
+      }, function (err) {
+        return Object.assign({ ok: false, reason: "learner_delete_failed", error: String(err && err.message || err) }, summary);
+      });
+    } catch (e) {
+      return Promise.resolve({ ok: false, reason: "purge_failed", error: String(e && e.message || e) });
+    }
+  }
+  function autoPurgeSofascoreBatches() {
+    return purgeSofascoreLearnerBatches({}).then(function (res) {
+      return res;
+    }, function (err) { return { ok: false, reason: "purge_failed", error: String(err && err.message || err) }; });
+  }
+
+  /* ---------- storage audit: keep the phone's ~5MB localStorage from filling up ----------
+     Director order: everything durable lives in R2 / tk3 — the browser must stop filling
+     up. This step measures every localStorage key, TRIMS the safe, R2-backed bulk (the
+     pipeline's own SofaScore backups beyond the newest, old repair-run bookkeeping), and
+     reports the rest honestly. The ledger/repair states themselves are never trimmed
+     here: they are the working copies and are durable in R2; their sizes are reported so
+     over-budget growth is visible, not hidden. */
+  var LS_BUDGET_BYTES = 3.5 * 1024 * 1024;
+  function lsKeyBytes(k) {
+    try { var v = root.localStorage.getItem(k); return v == null ? 0 : k.length + v.length; } catch (e) { return 0; }
+  }
+  function storageAudit() {
+    var keys = [];
+    try { for (var i = 0; i < root.localStorage.length; i++) keys.push(root.localStorage.key(i)); } catch (e) {}
+    var total = 0, per = {};
+    keys.forEach(function (k) { var b = lsKeyBytes(k); per[k] = b; total += b; });
+    var trimmed = {};
+    /* safe trim 1: this block's own log — keep the newest 8 runs + newest 4 backups */
+    try {
+      var log = readLog();
+      var runs = Array.isArray(log.runs) ? log.runs : [];
+      var backups = Array.isArray(log.sofascoreBackups) ? log.sofascoreBackups : [];
+      if (runs.length > 8) { writeLog({ runs: runs.slice(-8), sofascoreBackups: backups.slice(-4) }); trimmed[LOG_KEY] = "log_runs_" + (runs.length - 8) + "_backups_to_4"; }
+      else if (backups.length > 4) { writeLog({ runs: runs, sofascoreBackups: backups.slice(-4) }); trimmed[LOG_KEY] = "sofascore_backups_to_4"; }
+    } catch (_e) {}
+    /* safe trim 2: repair run bookkeeping beyond the newest 2 (records/report untouched) */
+    try {
+      var rpRaw = root.localStorage.getItem("BB_HIST_REPAIR_V1");
+      if (rpRaw) {
+        var rp = JSON.parse(rpRaw);
+        if (rp && Array.isArray(rp.runs) && rp.runs.length > 2) {
+          rp.runs = rp.runs.slice(-2);
+          root.localStorage.setItem("BB_HIST_REPAIR_V1", JSON.stringify(rp));
+          trimmed["BB_HIST_REPAIR_V1"] = "runs_to_2";
+        }
+      }
+    } catch (_e) {}
+    /* re-measure after trims */
+    total = 0; per = {};
+    try { for (var j = 0; j < root.localStorage.length; j++) { var k2 = root.localStorage.key(j); var b2 = lsKeyBytes(k2); per[k2] = b2; total += b2; } } catch (_e2) {}
+    var top = Object.keys(per).map(function (k) { return { key: k, bytes: per[k] }; }).sort(function (a, b) { return b.bytes - a.bytes; }).slice(0, 6);
+    var ledgerBytes = lsKeyBytes("BB_HIST_LEDGER_V1"), repairBytes = lsKeyBytes("BB_HIST_REPAIR_V1");
+    return { ok: true, totalBytes: total, budgetBytes: LS_BUDGET_BYTES,
+      overBudget: total > LS_BUDGET_BYTES,
+      histEngineBytes: { ledger: ledgerBytes, repair: repairBytes, pipelineLog: lsKeyBytes(LOG_KEY), r2sync: lsKeyBytes("BB_HIST_R2SYNC_V1") },
+      topKeys: top, trimmed: trimmed,
+      note: total > LS_BUDGET_BYTES
+        ? "localStorage over budget: ledger/repair working copies stay intact and are durable in R2; the big local consumers (tracker, learner) are R2/tk3-synced — do NOT delete their local state silently"
+        : "within budget" };
+  }
+
   /* ---------- chunked repair driving: real UI progress on a phone ----------
      The repair job itself is synchronous and timer-free (hygiene rule); the
      pipeline splits the collected rows into chunks and calls the job once per
@@ -114868,12 +115034,15 @@ else setTimeout(renderPanel, 300);
       });
   }
   function startupSweep() {
-    /* delete FIRST (unconditionally), then the throttled pipeline run */
-    return autoDeleteSofascore().then(function (delRes) {
-      return autoRun(false).then(function (runRes) {
-        return { delete: delRes, run: runRes };
-      }, function (err) {
-        return { delete: delRes, run: { ok: false, reason: "pipeline_failed", error: String(err && err.message || err) } };
+    /* purge learner batches FIRST, then delete picks (unconditionally), then the
+       throttled pipeline run — all three on every page open, none throttled */
+    return autoPurgeSofascoreBatches().then(function (purgeRes) {
+      return autoDeleteSofascore().then(function (delRes) {
+        return autoRun(false).then(function (runRes) {
+          return { purge: purgeRes, delete: delRes, run: runRes };
+        }, function (err) {
+          return { purge: purgeRes, delete: delRes, run: { ok: false, reason: "pipeline_failed", error: String(err && err.message || err) } };
+        });
       });
     });
   }
@@ -115054,7 +115223,10 @@ else setTimeout(renderPanel, 300);
   root.__bbHistPipelineStartupSweep = startupSweep;
   root.__bbHistDeleteSofascoreManual = deleteSofascoreManualPredictions;
   root.__bbHistPipelineSofascoreScan = sofascorePicks;
-  root.BBHistPipeline = { run: runPipeline, deleteSofascoreManual: deleteSofascoreManualPredictions, logKey: LOG_KEY };
+  root.__bbHistPurgeSofascoreBatches = purgeSofascoreLearnerBatches;
+  root.BBHistPipeline = { run: runPipeline, deleteSofascoreManual: deleteSofascoreManualPredictions,
+    purgeSofascoreBatches: purgeSofascoreLearnerBatches, matchSofascoreBatches: matchSofascoreBatches,
+    sofaIdentities: sofaIdentities, storageAudit: storageAudit, logKey: LOG_KEY };
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-PIPELINE-V1 END === */
 

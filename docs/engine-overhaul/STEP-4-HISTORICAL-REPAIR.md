@@ -428,3 +428,34 @@ push/skip/force, honest failure reporting, failed-push fingerprint handling,
 status/pull round-trip, restore (empty/corrupt/valid-local/invalid-backup/no-worker),
 immediate push after a completed repair run, LS-key isolation and block hygiene; CI
 workflow `r2sync-tests.yml`.
+
+## SofaScore learner-batch purge + storage budget (director order 2026-12-11)
+
+**Purge (director confirmed "yes purge them"):** the learner captured training batches
+for the SofaScore-manual predictions that were already deleted; those batches are now
+purged too, automatically on every page open (before the pick sweep), locally
+(IndexedDB + fallback store) and in the R2 vault — through the learner's own deletion
+machinery (`__bbALBridge.deleteBatches`, which queues the vault delete). Matching is
+evidence-based only: a batch is removed only on (a) an exact `inputSource: "sofascore"`
+stamp (every newly captured batch now carries `inputSource` from the same fetch-meta
+that stamps tracker picks — forward protection), (b) an exact event id
+(`batch.eventId`/`rawEventId` vs the backed-up deleted picks), or (c) an unordered
+normalized team-name pair plus the same UTC event day. A dateless SofaScore identity
+contributes NO pair key (the same teams meet repeatedly; a pair-only match would purge
+batches it cannot pin to the pick). Batches matching nothing are never touched. Exposed
+as `__bbHistPurgeSofascoreBatches()`; results are logged (`kind:
+"sofascore-batch-purge"`).
+
+**Storage budget:** a new pipeline `storage` step (after restore, before wire) measures
+every localStorage key against a 3.5MB budget, reports the top consumers and the
+hist-engine keys' sizes, and trims ONLY safe, R2-backed bookkeeping bulk: the pipeline
+log (runs to 8, SofaScore backups to 4) and repair-run bookkeeping (runs to 2; records
+and report untouched). The ledger and repair working copies are never trimmed here —
+they are durable in R2 and their sizes are reported so over-budget growth is visible.
+The big local consumers (tracker picks, learner batches) are R2/tk3-synced and are
+deliberately NOT deleted silently.
+
+Tests: pipeline suite extended 26 → 32 (pl-26..pl-31): purge matching by event id /
+raw event id / pair+date / inputSource stamp, no invented matches, purge logging, no
+identities → no deletions, storage audit measurement/trims, ledger-and-records
+untouched.

@@ -31,7 +31,10 @@ function makeSandbox() {
     setTimeout, clearTimeout
   };
   sb.globalThis = sb;
+  const keys = () => Array.from(ls.keys());
   sb.localStorage = {
+    get length() { return ls.size; },
+    key: i => (keys()[i] != null ? keys()[i] : null),
     getItem: k => (ls.has(k) ? ls.get(k) : null),
     setItem: (k, v) => { ls.set(k, String(v)); },
     removeItem: k => { ls.delete(k); }
@@ -332,6 +335,72 @@ function makeFakeTracker(sb, picks) {
     const sweep2 = await sb.__bbHistPipelineStartupSweep();
     t("pl-25: a second sweep is an honest no-op (nothing left to delete), pipeline still throttled",
       sweep2.delete && sweep2.delete.ok === true && sweep2.delete.removed === 0 && sweep2.run && sweep2.run.skipped === true, sweep2);
+  }
+
+  /* pl-26..pl-29: SofaScore learner-batch purge */
+  {
+    const { sb, ls } = makeSandbox();
+    makeFakeTracker(sb, []); /* no surviving picks; identities come from the sweep backup */
+    ls.set("BB_HIST_PIPELINE_V1", JSON.stringify({ runs: [], sofascoreBackups: [
+      { deletedAt: 1, count: 2, picks: [
+        { pickId: "k1", eventId: "evt-777", teamAName: "Chicago Bulls!", teamBName: "Indiana Pacers", eventDate: "2026-12-01T00:00:00Z" },
+        { pickId: "k2", teamAName: "Lakers", teamBName: "Celtics" }
+      ] }
+    ] }));
+    sb.bbALGetState = () => ({ batches: [
+      { id: "b1", eventId: "evt-777" },
+      { id: "b2", rawEventId: "evt-777" },
+      { id: "b3", teamAName: "indiana  pacers", teamBName: "chicago bulls", eventDateMs: Date.parse("2026-12-01T03:00:00Z") },
+      { id: "b4", teamAName: "Lakers", teamBName: "Celtics", eventDateMs: Date.parse("2026-12-02T00:00:00Z") },
+      { id: "b5", teamAName: "Knicks", teamBName: "Nets" }
+    ] });
+    let deleted = null;
+    sb.__bbALBridge = { deleteBatches: ids => { deleted = ids; return Promise.resolve(ids.length); } };
+    const res = await sb.__bbHistPurgeSofascoreBatches({});
+    t("pl-26: purge matches batches by event id (both fields), team pair+date, and never invents matches",
+      res.ok === true && res.removed === 3 && deleted && deleted.slice().sort().join(",") === "b1,b2,b3"
+      && res.byEventId === 2 && res.byPairDate === 1 && res.scanned === 5, { res, deleted });
+    t("pl-27: the purge log entry records what was removed",
+      JSON.parse(ls.get("BB_HIST_PIPELINE_V1")).runs.some(r => r.kind === "sofascore-batch-purge" && r.removed === 3), null);
+  }
+  {
+    const { sb } = makeSandbox();
+    makeFakeTracker(sb, []);
+    sb.bbALGetState = () => ({ batches: [ { id: "x1", teamAName: "A", teamBName: "B" } ] });
+    sb.__bbALBridge = { deleteBatches: () => Promise.resolve(1) };
+    const res = await sb.__bbHistPurgeSofascoreBatches({});
+    t("pl-28: with no SofaScore identities at all, nothing is matched and nothing deleted",
+      res.ok === true && res.removed === 0 && res.reason === "no_matching_batches", res);
+  }
+  {
+    const { sb } = makeSandbox();
+    makeFakeTracker(sb, []);
+    sb.bbALGetState = () => ({ batches: [ { id: "n1", inputSource: "SofaScore" }, { id: "n2", inputSource: "auto" } ] });
+    let deleted = null;
+    sb.__bbALBridge = { deleteBatches: ids => { deleted = ids; return Promise.resolve(ids.length); } };
+    const res = await sb.__bbHistPurgeSofascoreBatches({});
+    t("pl-29: a batch carrying the inputSource stamp matches exactly, non-sofascore stamps never match",
+      res.ok === true && deleted && deleted.join(",") === "n1" && res.byEventId === 1, { res, deleted });
+  }
+
+  /* pl-30..pl-31: storage audit */
+  {
+    const { sb, ls } = makeSandbox();
+    ls.set("BIG_A", "x".repeat(1200));
+    ls.set("BB_HIST_PIPELINE_V1", JSON.stringify({ runs: Array.from({ length: 15 }, (_, i) => ({ i })), sofascoreBackups: Array.from({ length: 6 }, (_, i) => ({ picks: [] })) }));
+    ls.set("BB_HIST_REPAIR_V1", JSON.stringify({ schemaVersion: "bb-hist-repair-v1", records: { a: {} }, runs: Array.from({ length: 5 }, (_, i) => ({ i })), report: null }));
+    const audit = sb.BBHistPipeline.storageAudit();
+    t("pl-30: the storage audit measures usage, reports top keys and trims only safe R2-backed bulk",
+      audit.ok === true && typeof audit.totalBytes === "number" && audit.overBudget === false
+      && audit.trimmed["BB_HIST_PIPELINE_V1"] === "log_runs_7_backups_to_4"
+      && audit.trimmed["BB_HIST_REPAIR_V1"] === "runs_to_2"
+      && JSON.parse(ls.get("BB_HIST_PIPELINE_V1")).runs.length === 8
+      && JSON.parse(ls.get("BB_HIST_PIPELINE_V1")).sofascoreBackups.length === 4
+      && JSON.parse(ls.get("BB_HIST_REPAIR_V1")).runs.length === 2
+      && JSON.parse(ls.get("BB_HIST_REPAIR_V1")).records.a != null, audit);
+    t("pl-31: the audit never trims the ledger or repair records",
+      !ls.has("BB_HIST_LEDGER_V1")
+      && JSON.parse(ls.get("BB_HIST_REPAIR_V1")).schemaVersion === "bb-hist-repair-v1", audit);
   }
 
   t("pl-14: the pipeline block performs no network access and never names a production store key",

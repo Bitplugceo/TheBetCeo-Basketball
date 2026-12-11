@@ -349,12 +349,12 @@ health. Challenger promotion only through the full controlled process with rollb
 | 15 | Bookmaker lines/prices cleanup | ⛔ NOT STARTED | — |
 | 16 | Minimum Edge Threshold research | ⛔ NOT STARTED | — |
 | 17 | Other decision thresholds | ⛔ NOT STARTED | — |
-| 18 | Full chronological backtest (R2) | ⛔ NOT STARTED | — |
-| 19 | Champion configuration selection | ⛔ NOT STARTED | — |
-| 20 | Central learning architecture | ⛔ NOT STARTED | — |
-| 21 | Live integration | ⛔ NOT STARTED | — |
-| 22 | Research UI redesign | ⛔ NOT STARTED | — |
-| 23 | Continuous monitoring | ⛔ NOT STARTED | — |
+| 18 | Champion configuration selection | ⛔ NOT STARTED | — |
+| 19 | Central learning architecture | ⛔ NOT STARTED | — |
+| 20 | Live integration | ⛔ NOT STARTED | — |
+| 21 | Research UI redesign | ⛔ NOT STARTED | — |
+| 22 | Continuous monitoring | ⛔ NOT STARTED | — |
+| 23 | Full chronological backtest (R2) — DIRECTOR ORDER: LAST STEP | ⛔ NOT STARTED | — |
 
 ## The five governing rules
 
@@ -372,3 +372,11 @@ health. Challenger promotion only through the full controlled process with rollb
 Final calibration: 100% perfect predictions cannot be guaranteed. 100% mathematical
 consistency, no fabricated data, no hidden inputs, no future-data leakage, and no
 promotion without independent evidence CAN be guaranteed — and will be enforced.
+
+## Execution-order amendment (director order, 2026-12-11)
+
+The full chronological backtest (formerly Step 18) is now the LAST step (Step 23).
+Everything else — champion selection, central learning architecture, live integration,
+research UI redesign and continuous monitoring — must be completed first, so the
+backtest validates the finished engine once, at the end, on the verified historical
+ledger. No backtest may run before then.
