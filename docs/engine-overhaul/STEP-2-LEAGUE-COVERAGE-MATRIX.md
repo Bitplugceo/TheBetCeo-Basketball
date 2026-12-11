@@ -4,8 +4,14 @@ Generated from the shipped engine (`index.html`), not hand-written. One row per 
 registry entry (306 total = 305 selectable option entries + 1 registry-only entry).
 
 Legend: **Sel.** Y = selectable in `#leagueSelect`; Country `*` = provider-observed
-(`SOFA_LEAGUE_MATCH.country`), otherwise derived from the option label; **Basis** per
-`BB_LEAGUE_FORMAT_REGISTRY`; **Evidence** = record evidence status (VERIFIED / CODE-OBSERVED / UNKNOWN).
+(`SOFA_LEAGUE_MATCH.country`), otherwise derived from the option label; **Basis** = shipped
+`BB_LEAGUE_FORMAT_REGISTRY` classification (a **code observation**, never official evidence);
+**Evidence** = Rev-2 record evidence status:
+
+- `VERIFIED` — official competition-rule evidence retrieved and recorded in `officialEvidence` (see the JSON registry for authority, source URL, quotes, season, retrieval date and verified facts);
+- `ASSUMED` — format inferred from a broader competition family (`familyInference` records the family and the gap);
+- `CODE-OBSERVED` — shipped code classification only; independent evidence absent;
+- `UNKNOWN` — not established (the catch-all).
 
 Registries: 305 selectable option entries = 304 real competitions + 1 `unknown` catch-all (not a real
 competition, fails closed). Registry-only entry: `el_salvador_liga_mayor_de_baloncesto_femenino`
@@ -14,11 +20,13 @@ competition, fails closed). Registry-only entry: `el_salvador_liga_mayor_de_balo
 Cloudbet column from the archived probe snapshot
 (`docs/engine-overhaul/LEAGUES-AND-MARKETS.md` @ commit `521531a`, 2026-12-10; 58 mapped leagues).
 
+Evidence counts (recalculated from the records, Rev 2): VERIFIED 19 · ASSUMED 8 · CODE-OBSERVED 278 · UNKNOWN 1.
+
 | Engine key | Sel. | Label | Country (source) | Periods | Basis | Evidence | History provider | SofaScore IDs | SR ut | Cloudbet | Markets |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `aba` | Y | International - Liga ABA | International | 4 | VERIFIED | VERIFIED | sportradar | 235 | 235 | `—` | 17 |
+| `aba` | Y | International - Liga ABA | International | 4 | VERIFIED | CODE-OBSERVED | sportradar | 235 | 235 | `—` | 17 |
 | `aba_pre` | Y | International - ABA Liga Preseason | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 36655 | 49140 | `—` | 17 |
-| `acb` | Y | Spain - Liga ACB | spain* | 4 | VERIFIED | VERIFIED | sportradar | 264 | 264 | `spain-liga-acb` | 17 |
+| `acb` | Y | Spain - Liga ACB | spain* | 4 | VERIFIED | CODE-OBSERVED | sportradar | 264 | 264 | `spain-liga-acb` | 17 |
 | `albania_national_championship` | Y | Albania - National Championship | albania* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | — | — | `—` | 17 |
 | `albania_superliga` | Y | Albania - Superliga | albania* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 22624 | — | `—` | 17 |
 | `angola_league` | Y | Angola - Basketball League | angola* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 25608 | — | `—` | 17 |
@@ -43,7 +51,7 @@ Cloudbet column from the archived probe snapshot
 | `bahrain_premier` | Y | Bahrain - Premier League | bahrain* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 24412 | — | `bahrain-premier-league` | 17 |
 | `bal` | Y | International - Basketball Africa League | International | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 16968 | — | `—` | 17 |
 | `bbl` | Y | Germany - BBL | germany* | 4 | VERIFIED | VERIFIED | sportradar | 227 | 227 | `germany-bbl` | 17 |
-| `bcl` | Y | Greece - Basketball League | greece* | 4 | VERIFIED | VERIFIED | sportradar | 304 | 304 | `greece-a1` | 17 |
+| `bcl` | Y | Greece - Basketball League | greece* | 4 | VERIFIED | CODE-OBSERVED | sportradar | 304 | 304 | `greece-a1` | 17 |
 | `belarus_premier` | Y | Belarus - Premier League | belarus* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 26240 | 35815 | `—` | 17 |
 | `belgium_beker_van_belgie` | Y | Belgium - Beker van Belgie | belgium* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 2098 | `—` | 17 |
 | `belgium_top` | Y | Belgium - BNXT Belgian League | Belgium | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 18558,1492 | 1492,1934 | `belgium-blb` | 17 |
@@ -91,8 +99,8 @@ Cloudbet column from the archived probe snapshot
 | `england_slb_cup` | Y | England - SLB Cup | england* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 24566 | 44377 | `—` | 17 |
 | `england_slb_trophy` | Y | England - SLB Trophy | england* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 44379 | `—` | 17 |
 | `estonia_kml` | Y | Estonia - KML | estonia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 973,11479 | 973 | `—` | 17 |
-| `eurocup` | Y | International - Eurocup | International | 4 | VERIFIED | VERIFIED | incrowd | 141 | 141 | `international-eurocup` | 17 |
-| `euroleague` | Y | International - Euroleague | International | 4 | VERIFIED | VERIFIED | incrowd | 138 | 138 | `international-euroleague` | 17 |
+| `eurocup` | Y | International - Eurocup | International | 4 | VERIFIED | ASSUMED | incrowd | 141 | 141 | `international-eurocup` | 17 |
+| `euroleague` | Y | International - Euroleague | International | 4 | VERIFIED | ASSUMED | incrowd | 138 | 138 | `international-euroleague` | 17 |
 | `fiba_ac` | Y | International - AmeriCup | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 681 | 681 | `—` | 17 |
 | `fiba_asia_preq` | Y | International - Asia Cup, Pre-Qualification | International | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 37114 | — | `—` | 17 |
 | `fiba_eb` | Y | International - EuroBasket | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 285 | 285 | `—` | 17 |
@@ -188,7 +196,7 @@ Cloudbet column from the archived probe snapshot
 | `intl_friendly` | Y | International - International Friendly Games | International | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 871 | — | `—` | 17 |
 | `iran_super_league` | Y | Iran - Super League | iran* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 11511 | 26882 | `—` | 17 |
 | `ireland_super_league` | Y | Ireland - Super League | ireland* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 38647 | — | `—` | 17 |
-| `isl` | Y | Israel - Super League | israel* | 4 | VERIFIED | VERIFIED | sportradar | 1197 | 1197 | `—` | 17 |
+| `isl` | Y | Israel - Super League | israel* | 4 | VERIFIED | CODE-OBSERVED | sportradar | 1197 | 1197 | `—` | 17 |
 | `israel_league_cup` | Y | Israel - League Cup | israel* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 31841 | 1193 | `—` | 17 |
 | `israel_national_league` | Y | Israel - National League | israel* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 26864 | `israel-national-league` | 17 |
 | `israel_supercup` | Y | Israel - Supercup | israel* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 37741 | 50808 | `—` | 17 |
@@ -209,7 +217,7 @@ Cloudbet column from the archived probe snapshot
 | `kuwait_div1` | Y | Kuwait - Division I | kuwait* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 25531 | — | `—` | 17 |
 | `latvia_lbl` | Y | Latvia - LBL | latvia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 982,11479 | 982 | `—` | 17 |
 | `latvia_nbl` | Y | Latvia - NBL | latvia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 35338 | `—` | 17 |
-| `lba` | Y | Italy - Serie A | italy* | 4 | VERIFIED | VERIFIED | sportradar | 262 | 262 | `italy-serie-a` | 17 |
+| `lba` | Y | Italy - Serie A | italy* | 4 | VERIFIED | CODE-OBSERVED | sportradar | 262 | 262 | `italy-serie-a` | 17 |
 | `lebanon_1st` | Y | Lebanon - First Division | lebanon* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 14250 | 30580 | `lebanon-first-division` | 17 |
 | `lithuania_king_mindaugas_cup` | Y | Lithuania - King Mindaugas Cup | lithuania* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 11012 | 23877 | `—` | 17 |
 | `lithuania_nkl` | Y | Lithuania - NKL | lithuania* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 11432 | 26450 | `—` | 17 |
@@ -255,7 +263,7 @@ Cloudbet column from the archived probe snapshot
 | `portugal_super_cup` | Y | Portugal - Super Cup | portugal* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 14449 | `—` | 17 |
 | `portugal_taca` | Y | Portugal - Taca da Liga | portugal* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 21489 | 35647 | `—` | 17 |
 | `portugal_taca_de_portugal` | Y | Portugal - Taca de Portugal | portugal* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 35647 | `—` | 17 |
-| `proa` | Y | France - LNB Elite | france* | 4 | VERIFIED | VERIFIED | sportradar | 156 | 156 | `—` | 17 |
+| `proa` | Y | France - LNB Elite | france* | 4 | VERIFIED | CODE-OBSERVED | sportradar | 156 | 156 | `—` | 17 |
 | `prob` | Y | France - LNB Elite 2 | france* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 1189 | 1189 | `france-pro-b` | 17 |
 | `puerto_rico_bsn` | Y | Puerto Rico - BSN | puerto rico* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 17374 | 31943 | `—` | 17 |
 | `qatar_league` | Y | Qatar - QBL | qatar* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 24299,30401 | 49222 | `—` | 17 |
@@ -291,7 +299,7 @@ Cloudbet column from the archived probe snapshot
 | `taipei_tpbl` | Y | Chinese Taipei - P League | Chinese Taipei | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 23944 | 35817,44675 | `—` | 17 |
 | `thailand_tbl` | Y | Thailand - TBL | thailand* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 13683 | 29184,13683 | `—` | 17 |
 | `tunisia_champ` | Y | Tunisia - Pro A | tunisia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 14574 | 30881 | `—` | 17 |
-| `turkey_bsl` | Y | Turkiye - Super Lig | Turkiye | 4 | VERIFIED | VERIFIED | sportradar | 519 | 519 | `turkey-tbcaa-turkey-basketball-super-lig` | 17 |
+| `turkey_bsl` | Y | Turkiye - Super Lig | Turkiye | 4 | VERIFIED | CODE-OBSERVED | sportradar | 519 | 519 | `turkey-tbcaa-turkey-basketball-super-lig` | 17 |
 | `turkey_tb2l` | Y | Turkiye - TB2L | Turkiye | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 19844 | 38919 | `—` | 17 |
 | `turkey_tbl` | Y | Turkiye - TBL | Turkiye | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 19323 | 35430 | `—` | 17 |
 | `turkiye_federation_cup` | Y | Turkiye - Federation Cup | Turkiye | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 35344 | `—` | 17 |
@@ -301,24 +309,24 @@ Cloudbet column from the archived probe snapshot
 | `ukraine_acbu_superleague` | Y | Ukraine - ACBU Superleague | ukraine* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 2162 | 2400 | `—` | 17 |
 | `ukraine_fbu_superleague` | Y | Ukraine - FBU Superleague | ukraine* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 2162 | 2384 | `—` | 17 |
 | `ukraine_superleague` | Y | Ukraine - Superleague | ukraine* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 2162 | 1528 | `—` | 17 |
-| `united_league` | Y | International - United League | International | 4 | VERIFIED | VERIFIED | sportradar | 1438 | 1438 | `—` | 17 |
+| `united_league` | Y | International - United League | International | 4 | VERIFIED | CODE-OBSERVED | sportradar | 1438 | 1438 | `—` | 17 |
 | `unknown` | Y | Other / Mixed League | — | — | — | UNKNOWN | none | — | — | `—` | 5 |
 | `uruguay_liga_de_ascenso` | Y | Uruguay - Liga de Ascenso | uruguay* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 29075 | `—` | 17 |
 | `uruguay_lub` | Y | Uruguay - LUB | uruguay* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 10587 | 19980 | `uruguay-lub` | 17 |
-| `usa_college_basketball_crown` | Y | USA - College Basketball Crown | usa* | 2 | VERIFIED | VERIFIED | sportradar | — | 46585 | `—` | 9 |
-| `usa_college_basketball_invitational` | Y | USA - College Basketball Invitational | usa* | 2 | VERIFIED | VERIFIED | sportradar | — | 28372 | `—` | 9 |
-| `usa_college_insider_tournament` | Y | USA - College Insider Tournament | usa* | 2 | VERIFIED | VERIFIED | sportradar | — | 28374 | `—` | 9 |
-| `usa_national_invitation_tournament` | Y | USA - National Invitation Tournament | usa* | 2 | VERIFIED | VERIFIED | sportradar | — | 24135 | `—` | 9 |
+| `usa_college_basketball_crown` | Y | USA - College Basketball Crown | usa* | 2 | VERIFIED | ASSUMED | sportradar | — | 46585 | `—` | 9 |
+| `usa_college_basketball_invitational` | Y | USA - College Basketball Invitational | usa* | 2 | VERIFIED | ASSUMED | sportradar | — | 28372 | `—` | 9 |
+| `usa_college_insider_tournament` | Y | USA - College Insider Tournament | usa* | 2 | VERIFIED | ASSUMED | sportradar | — | 28374 | `—` | 9 |
+| `usa_national_invitation_tournament` | Y | USA - National Invitation Tournament | usa* | 2 | VERIFIED | ASSUMED | sportradar | — | 24135 | `—` | 9 |
 | `usa_nba_cup_2026` | Y | USA - NBA Cup | usa* | 4 | VERIFIED | VERIFIED | sportradar | — | 40401 | `usa-t91d7-nba-in-season-tournament` | 17 |
 | `usa_nba_g_league_tip_off_tournament` | Y | USA - NBA G League Tip-Off Tournament | usa* | 4 | VERIFIED | VERIFIED | sportradar | — | 41126 | `—` | 17 |
 | `usa_nba_preseason` | Y | USA - NBA Preseason | usa* | 4 | VERIFIED | VERIFIED | espn | 2329 | 2382 | `—` | 17 |
 | `usa_ncaa_division_i_national_championship` | Y | USA - NCAA Division I, National Championship | usa* | 2 | VERIFIED | VERIFIED | sportradar | — | 28370 | `—` | 9 |
 | `usa_ncaa_division_i_national_championship_women` | Y | USA - NCAA Division I, National Championship Women | usa* | 4 | VERIFIED | VERIFIED | sportradar | — | 33946 | `usa-t6b95-ncaa-division-i-national-championship-women` | 17 |
 | `usa_ncaa_division_iii_national_championship` | Y | USA - NCAA Division III National Championship | usa* | 2 | VERIFIED | VERIFIED | sportradar | — | 24129 | `—` | 9 |
-| `usa_the_basketball_classic` | Y | USA - The Basketball Classic | usa* | 2 | VERIFIED | VERIFIED | sportradar | — | 36427 | `—` | 9 |
+| `usa_the_basketball_classic` | Y | USA - The Basketball Classic | usa* | 2 | VERIFIED | ASSUMED | sportradar | — | 36427 | `—` | 9 |
 | `usa_wnba_commissioners_cup` | Y | USA - WNBA Commissioner’s Cup | usa* | 4 | VERIFIED | VERIFIED | sportradar | 18949 | 34992 | `—` | 15 |
 | `uzbekistan_super` | Y | Uzbekistan - Super League | uzbekistan* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | — | — | `—` | 17 |
 | `venezuela_sl` | Y | Venezuela - SuperLiga | venezuela* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 16764 | 34024 | `—` | 17 |
 | `vietnam_vba` | Y | Vietnam - VBA | vietnam* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 20590 | 34618 | `—` | 17 |
 | `wnba` | Y | USA - WNBA | USA | 4 | VERIFIED | VERIFIED | espn | 486 | 486 | `usa-wnba` | 15 |
-| `wnba_pre` | Y | USA - WNBA Preseason | USA | 4 | VERIFIED | VERIFIED | espn | 9509 | 14458 | `—` | 15 |
+| `wnba_pre` | Y | USA - WNBA Preseason | USA | 4 | VERIFIED | ASSUMED | espn | 9509 | 14458 | `—` | 15 |

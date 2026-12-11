@@ -44,16 +44,62 @@ registry entries**, with no contradictions in format periods between `BB_LEAGUE_
   `el_salvador_liga_mayor_de_baloncesto_femenino` is the 270th; the archived per-row count of 269
   covers selectable STANDARD_FIBA leagues only.
 
-## 3. Evidence status (director taxonomy)
+## 3. Evidence status (director taxonomy — corrected in Rev 2)
+
+Rev 2 applied the director's rule that a shipped `BB_LEAGUE_FORMAT_REGISTRY` basis value is a
+**code observation**, never official evidence. Every former VERIFIED record was re-researched
+against authoritative competition sources (official rulebooks / competition regulations / official
+league pages, retrieved 2026-12-10). Counts are recalculated from the completed records:
 
 | Status | Count | Meaning |
 |---|---|---|
-| `VERIFIED` | 35 | Format basis `VERIFIED` in `BB_LEAGUE_FORMAT_REGISTRY` (ausnbl, fiba, nba, nba_gl, ncaa_men, ncaa_women, wnba sources) |
-| `CODE-OBSERVED` | 270 | Format basis `STANDARD_FIBA` — a code-level classification, **not** independent competition verification |
+| `VERIFIED` | **19** | Official competition-rule evidence retrieved, structured in `officialEvidence` (authority, source URL, title, quotes, applicable season, retrieval date, verified facts, applicability) |
+| `ASSUMED` | **8** | Format inferred from a documented broader competition family (`familyInference` records the family and the evidence gap) |
+| `CODE-OBSERVED` | **278** | Shipped code classification only; independent competition evidence absent or not established |
 | `UNKNOWN` | 1 | The catch-all |
 
-`verifiedAt` is `null` on every record: no independent human verification has occurred in this
-step. `STANDARD_FIBA` is explicitly never presented as independently verified.
+### Records that remain VERIFIED (19) — authoritative sources
+
+| Record | Authority | Source |
+|---|---|---|
+| `nba` | NBA | official.nba.com Rule No. 5 ("All periods of regulation play in the NBA will be twelve minutes"; OT five minutes) |
+| `usa_nba_cup_2026` | NBA | NBA Cup FAQ / Cup 101 (Cup games are regular-season games; NBA rules apply) |
+| `usa_nba_preseason` | NBA | official Summer League playing rules ("rules ... that apply to NBA preseason, regular-season, and postseason games apply") + Rule 5 |
+| `nba_summer` | NBA | 2026 Summer League Format Summary & Playing Rules (4 regulation periods; 10-minute quarters; 2-minute OT) |
+| `nba_gl` | NBA G League | gleague.nba.com FAQ ("Like in the NBA, each quarter lasts 12 minutes"; Final Target Score OT) |
+| `usa_nba_g_league_tip_off_tournament` | NBA G League | same league-wide G League playing rules |
+| `wnba` | WNBA | 2026 WNBA Official Rule Book, Rule 5 §II (periods of ten minutes; OT five minutes) |
+| `usa_wnba_commissioners_cup` | WNBA | official Cup page (Cup games count as regular-season games) + WNBA rule book |
+| `ncaa` | NCAA | NCAA.com official article ("two 20-minute halves") + 2026-27 NCAA Men's Rules Book |
+| `usa_ncaa_division_i_national_championship` | NCAA | 2026-27 NCAA Men's Rules Book (NCAA contests conducted under these rules) |
+| `usa_ncaa_division_iii_national_championship` | NCAA | same rules book (covers NCAA men's intercollegiate contests) |
+| `ncaaw` | NCAA | NCAA.com official announcement (four 10-minute quarters, effective 2015-16) + 2026-27 women's rules publications |
+| `usa_ncaa_division_i_national_championship_women` | NCAA | same sources |
+| `champions_league` | Basketball Champions League S.A. / FIBA | BCL Competition Regulations 2026-27 (game conducted under the FIBA Official Basketball Rules) + FIBA OBR 2026 Art. 8.1/8.7 (4×10; OT 5) |
+| `bbl` | easyCredit BBL (Germany) | BBL Spielordnung 2025/26 (FIBA Official Basketball Rules adopted for all BBL competitions) + FIBA OBR |
+| `bleague` | B.LEAGUE (Japan) | official game-rules page (4×10-minute quarters; repeated 5-minute OTs) |
+| `korea_kbl` | KBL (Korea) | official game-operation rules page (4 quarters of 10 minutes) |
+| `cebl` | CEBL (Canada) | official FAQ (league plays FIBA rules; Target Score closing phase of Q4 documented as a deviation) + FIBA OBR |
+| `ausnbl` | NBL (Australia) | official quarter-by-quarter competition points (four quarters) + official "40-minute era" reference (quarter length derived, derivation recorded) |
+
+### Downgraded records (16) and reasons
+
+- **ASSUMED (8):** `euroleague`, `eurocup` (FIBA-family inference; official rules text establishing quarter structure not retrievable — Bylaws/Officiating Manual located but silent), `wnba_pre` (no official preseason-rules statement), and the five independent/NCAA-owned post-season tournaments `usa_college_basketball_crown`, `usa_college_basketball_invitational`, `usa_college_insider_tournament`, `usa_national_invitation_tournament` (NCAA-owned but historically carries experimental rules — NCAA.com 2017), `usa_the_basketball_classic` (family inference from NCAA men's rules; no per-competition official text).
+- **CODE-OBSERVED (8):** `aba`, `acb` (official ACB Reglamento retrieved — confirms 5-minute OT only; quarter structure not established), `bcl` (Greek league), `isl`, `lba`, `proa`, `turkey_bsl`, `united_league` (no official competition-rules evidence retrieved; shipped classification retained as code observation only).
+
+Every downgrade carries a structured `evidenceRevision` (previous status, new status, reason, date)
+in the registry. The count **19 is the evidence-derived result, not a preserved number**.
+
+## 3a. Rev 2 evidence structure
+
+Each VERIFIED record now carries `officialEvidence[]` with: authority, exact source URL, source
+title, verbatim quotes, applicable competition (`applicableRecordIds`), applicable season/effective
+date, retrieval date, verified rule facts (which must match the record's format), and verification
+status. `verifiedAt` is set only on these records. Internal code references are preserved separately
+in `codeObservation` and can never satisfy VERIFIED. Applicability is per-competition: a general
+FIBA rules document verifies a domestic league only where that competition's own regulations
+explicitly adopt the FIBA Official Basketball Rules (BCL, BBL) or the league's official rules page
+states the format (B.League, KBL, CEBL).
 
 ## 4. Coverage highlights
 
@@ -87,10 +133,17 @@ step. `STANDARD_FIBA` is explicitly never presented as independently verified.
 
 ```
 $ node tests/run-step2-tests.js
-PASSED: 47
+PASSED: 59
 FAILED: 0
 ALL TESTS PASSED
 ```
+
+Rev 2 additions (S12 series): every VERIFIED record must have a structured officialEvidence with
+an authoritative https source and retrieval date; the evidence must support the record's claimed
+regulation periods; applicability must explicitly cover the record; internal code references can
+never satisfy VERIFIED; every downgrade carries an explicit reason; evidence counts are
+recalculated from the records (no hard-coded VERIFIED count); the coverage matrix must agree with
+the JSON registry; and the 305/306 scope must remain unchanged.
 
 The harness verifies, among others: exact option/registry counts, no duplicate ids or labels,
 registry-vs-shipped field equality for all 306 records (format, SofaScore, Sportradar, ESPN,
@@ -103,8 +156,10 @@ no provider ID exists in the registry that does not exist in shipped code (no in
 
 1. **Cloudbet snapshot age:** the 58 mappings come from the `521531a` probe; a fresh probe
    (Step 6 / Edge Lab work) must refresh them before any odds-based research relies on them.
-2. **`CODE-OBSERVED` ≠ verified:** 270 leagues carry only the code-level STANDARD_FIBA
-   assumption. Independent per-competition rule verification remains outstanding (Step 5).
+2. **`CODE-OBSERVED` ≠ verified:** 278 leagues (incl. the 8 downgraded from the shipped
+   VERIFIED basis) carry only the code-level classification. Independent per-competition rule
+   verification remains outstanding (Step 5) — most European domestic leagues' official
+   competition regulations were not retrievable in this step.
 3. **SofaScore id coverage:** 223 of 306 records carry a numeric SofaScore id; 50 records have
    **no authorized history provider at all** — their historical coverage depends entirely on
    local durable stores until a provider is authorized (relevant to Step 4 scope honesty).

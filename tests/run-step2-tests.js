@@ -226,8 +226,9 @@ t("s3-3: 270 STANDARD_FIBA (269 selectable + 1 registry-only) + 35 VERIFIED",
   registry.leagues.filter(r => r.format && r.format.basis === "STANDARD_FIBA" && r.selectable).length === 269, S.formatBasisCounts);
 const evc = {};
 registry.leagues.forEach(r => { evc[r.evidenceStatus] = (evc[r.evidenceStatus] || 0) + 1; });
-t("s3-4: evidence taxonomy applied (VERIFIED 35 / CODE-OBSERVED 270 / UNKNOWN 1)",
-  evc.VERIFIED === 35 && evc["CODE-OBSERVED"] === 270 && evc.UNKNOWN === 1, evc);
+t("s3-4: evidence counts recalculated from records and consistent with summary (no hard-coded VERIFIED count)",
+  eq(evc, registry.summary.evidenceStatusCounts) &&
+  evc.VERIFIED + evc.ASSUMED + evc["CODE-OBSERVED"] + evc.UNKNOWN === 306, evc);
 t("s3-5: countReconciliation documents 304+1+1 and the FIBA discrepancy",
   registry.countReconciliation.shippedSelectableOptionsReal === 304 &&
   registry.countReconciliation.shippedSelectableOptionsIncludingCatchAll === 305 &&
@@ -256,9 +257,9 @@ t("s6-1: WNBA family (3) lack 1H team totals but keep Q1-Q4",
   ["wnba", "wnba_pre", "usa_wnba_commissioners_cup"].every(k =>
     !byId[k].supportedMarkets.includes("h1_team_a") && !byId[k].supportedMarkets.includes("h1_team_b") &&
     ["q1", "q2", "q3", "q4"].every(q => byId[k].supportedMarkets.includes(q))), null);
-t("s6-2: exactly 8 two-period leagues, all VERIFIED, none with quarter markets",
+t("s6-2: exactly 8 two-period leagues, all VERIFIED or NCAA-family ASSUMED, none with quarter markets",
   eq(S.twoPeriodLeagues, ["ncaa", "usa_college_basketball_crown", "usa_college_basketball_invitational", "usa_college_insider_tournament", "usa_national_invitation_tournament", "usa_ncaa_division_i_national_championship", "usa_ncaa_division_iii_national_championship", "usa_the_basketball_classic"]) &&
-  S.twoPeriodLeagues.every(k => byId[k].evidenceStatus === "VERIFIED" && !byId[k].supportedMarkets.includes("q1")), S.twoPeriodLeagues);
+  S.twoPeriodLeagues.every(k => (byId[k].evidenceStatus === "VERIFIED" || byId[k].evidenceStatus === "ASSUMED") && !byId[k].supportedMarkets.includes("q1")), S.twoPeriodLeagues);
 t("s6-3: ncaa carries its special market set exactly",
   eq(byId.ncaa.supportedMarkets, ["ft", "h1", "h2", "team_a", "team_b", "handicap", "w_ou"]), byId.ncaa.supportedMarkets);
 t("s6-4: periodMarketsPlayable flag equals resolved-periods existence for every record",
@@ -298,8 +299,55 @@ t("s10-2: every SR ut/sid exists in shipped SR_LEAGUES",
   registry.leagues.every(r => !r.providerCompetitions.sportradar || eq(r.providerCompetitions.sportradar, srMap[r.id] || null)), null);
 t("s10-3: every Cloudbet key is a non-empty string (probe snapshot @521531a)",
   cbIds.every(id => typeof byId[id].providerCompetitions.cloudbet === "string" && byId[id].providerCompetitions.cloudbet.length > 0), null);
-t("s10-4: verifiedAt is null everywhere (nothing claimed independently verified beyond format basis)",
-  registry.leagues.every(r => r.verifiedAt === null), null);
+t("s10-4: verifiedAt set exactly on VERIFIED records (never on downgraded or unverified ones)",
+  registry.leagues.every(r => r.evidenceStatus === "VERIFIED" ? !!r.verifiedAt : r.verifiedAt === null), null);
+
+/* ============ S12 — Rev 2: official-evidence integrity ============ */
+const ver = registry.leagues.filter(r => r.evidenceStatus === "VERIFIED");
+t("s12-1: every VERIFIED record has a structured officialEvidence object with authority, https source URL, title, season, retrieval date and verification status",
+  ver.length > 0 && ver.every(r => {
+    const e = r.officialEvidence && r.officialEvidence[0];
+    return e && e.authority && /^https:\/\//.test(e.sourceUrl) && e.sourceTitle &&
+      e.applicableSeasonOrEffectiveDate && e.retrievalDate && e.verificationStatus;
+  }), ver.filter(r => { const e = r.officialEvidence && r.officialEvidence[0]; return !e || !e.authority || !/^https:\/\//.test(e.sourceUrl || ""); }).map(r => r.id));
+t("s12-2: every VERIFIED record's evidence supports the actual claimed format (regulation periods match)",
+  ver.every(r => r.officialEvidence.some(e => e.verifiedFacts && e.verifiedFacts.regulationPeriods === r.format.regulationPeriods)),
+  ver.filter(r => !r.officialEvidence.some(e => e.verifiedFacts && e.verifiedFacts.regulationPeriods === r.format.regulationPeriods)).map(r => r.id));
+t("s12-3: evidence applicability — every VERIFIED record's evidence explicitly covers that record",
+  ver.every(r => r.officialEvidence.every(e => Array.isArray(e.applicableRecordIds) && e.applicableRecordIds.includes(r.id))),
+  ver.filter(r => r.officialEvidence.some(e => !Array.isArray(e.applicableRecordIds) || !e.applicableRecordIds.includes(r.id))).map(r => r.id));
+t("s12-4: a record supported only by internal code references cannot be VERIFIED (official URL required, not an index.html reference)",
+  ver.every(r => r.officialEvidence.some(e => /^https:\/\//.test(e.sourceUrl) && !/index\.html/.test(e.sourceUrl))), null);
+t("s12-5: every downgraded record carries an evidenceRevision with previousStatus VERIFIED and an explicit reason",
+  registry.leagues.filter(r => r.evidenceRevision).every(r =>
+    r.evidenceRevision.previousStatus === "VERIFIED" && r.evidenceRevision.reason && r.evidenceRevision.reason.length > 30 &&
+    r.evidenceStatus !== "VERIFIED" && r.verifiedAt === null && r.officialEvidence === null),
+  registry.leagues.filter(r => r.evidenceRevision).length);
+t("s12-6: no remaining record is VERIFIED without genuine external evidence (count must equal records with official evidence)",
+  evc.VERIFIED === registry.leagues.filter(r => r.officialEvidence && r.officialEvidence.length > 0).length, { evc, withEvidence: registry.leagues.filter(r => r.officialEvidence).length });
+t("s12-7: shipped basis-VERIFIED classification is preserved separately as codeObservation, never as official evidence",
+  registry.leagues.filter(r => r.format && r.format.basis === "VERIFIED").every(r =>
+    r.codeObservation && r.codeObservation.basis === "VERIFIED" && r.codeObservation.registry === "BB_LEAGUE_FORMAT_REGISTRY (shipped index.html)"), null);
+t("s12-8: every ASSUMED record carries a familyInference object with a cited broader family",
+  registry.leagues.filter(r => r.evidenceStatus === "ASSUMED").every(r =>
+    r.familyInference && r.familyInference.inferredFrom && r.familyInference.reason), null);
+t("s12-9: official evidence quotes are non-empty and evidence retrieval date is recorded",
+  ver.every(r => r.officialEvidence.every(e => Array.isArray(e.quotes) && e.quotes.length > 0 && e.quotes.every(q => typeof q === "string" && q.length > 0) && !!e.retrievalDate)), null);
+t("s12-10: registry evidenceRevision block records the rev-2 correction, its date and all retrieved official source URLs",
+  registry.evidenceRevision && registry.evidenceRevision.revision === 2 &&
+  Array.isArray(registry.evidenceRevision.retrievedOfficialSources) &&
+  registry.evidenceRevision.retrievedOfficialSources.length >= 15 &&
+  registry.evidenceRevision.retrievedOfficialSources.every(u => /^https:\/\//.test(u)), (registry.evidenceRevision || {}).retrievedOfficialSources || []);
+t("s12-11: 305 selectable option entries and 306 registry identities unchanged (scope preservation)",
+  registry.summary.selectableOptionEntries === 305 && registry.summary.registryEntries === 306 &&
+  registry.summary.realSelectableCompetitions === 304 && registry.summary.catchAllEntries === 1, registry.summary);
+t("s12-12: coverage matrix evidence column agrees with the JSON registry for every record",
+  (() => {
+    const lines = fs.readFileSync(MATRIX, "utf8").split("\n").filter(l => l.startsWith("| `"));
+    const map = {};
+    lines.forEach(l => { const c = l.split("|"); map[c[1].replace(/`/g, "").trim()] = c[7].trim(); });
+    return lines.length === 306 && registry.leagues.every(r => map[r.id] === r.evidenceStatus);
+  })(), null);
 
 /* ============ S11 — documentation state ============ */
 const cl = fs.readFileSync(CHECKLIST, "utf8");
