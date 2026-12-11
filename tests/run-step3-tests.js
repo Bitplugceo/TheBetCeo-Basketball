@@ -2188,6 +2188,70 @@ async function runWiringMirrorTests() {
     recLate.reconstruction.home.orderedHistory.games.length === 1, [recEarly.reconstruction.home.orderedHistory.games.length, recLate.reconstruction.home.orderedHistory.games.length]);
 })();
 
+/* =====================================================================
+   SECTION 22 — STEP 4 REVISION 2: COMPETITION-SCOPED RECONSTRUCTION (contract §15.1)
+   Regression proof: cross-competition games can never enter a scoped history,
+   default (unscoped) behavior is unchanged, unresolved competition fails closed.
+   ===================================================================== */
+(function () {
+  const l = led();
+  const cutoff = now - 10 * DAY;
+  const mk = (o) => Object.assign(completedObs({
+    providerRecordId: o.pr, homeTeamId: "t1", homeTeamName: "T1",
+    awayTeamId: "t2", awayTeamName: "T2",
+    scheduledAt: cutoff - o.d * DAY, completedAt: cutoff - o.d * DAY + 7200000
+  }), o.extra || {});
+
+  const nba1 = gid(l, mk({ pr: "cs-nba1", d: 1, extra: { leagueKey: "nba", competitionId: "comp-nba", seasonId: "s-nba" } }));
+  const nba2 = gid(l, mk({ pr: "cs-nba2", d: 3, extra: { leagueKey: "nba", competitionId: "comp-nba", seasonId: "s-nba-prev" } }));
+  const ncaam = gid(l, mk({ pr: "cs-ncaam", d: 2, extra: { leagueKey: "mens-college-basketball", competitionId: "comp-ncaam", seasonId: "s-ncaam" } }));
+  const noLeague = gid(l, mk({ pr: "cs-noleague", d: 4, extra: { leagueKey: null } }));
+  const tk1 = l.resolveTeamKey("providerA", "t1", "T1").canonicalId;
+  const tk2 = l.resolveTeamKey("providerA", "t2", "T2").canonicalId;
+
+  /* sc-1: scoped history keeps only same-canonical-competition games (exact ID set),
+     ordered newest-first; prior-season games of the SAME competition stay eligible. */
+  const scoped = l.orderedTeamHistory(tk1, cutoff, { competitionLeagueKey: "nba" });
+  t("sc-1: scoped history = same-competition games only (both seasons), cross-competition and null-league games excluded",
+    eq(ids(scoped), [nba1, nba2]), ids(scoped));
+  t("sc-1b: scoped history carries competitionScoped=true and the exact competition key",
+    scoped.competitionScoped === true && scoped.competitionLeagueKey === "nba", scoped);
+
+  /* sc-2: the default path is unchanged — the unscoped call still returns every
+     eligible game regardless of competition (accepted Step 3 behavior preserved). */
+  const unscoped = l.orderedTeamHistory(tk1, cutoff);
+  t("sc-2: default unscoped behavior unchanged (all eligible games, any competition)",
+    eq(ids(unscoped), [nba1, ncaam, nba2, noLeague]), ids(unscoped));
+  t("sc-2b: default history records competitionScoped=false",
+    unscoped.competitionScoped === false && unscoped.competitionLeagueKey === null, unscoped);
+
+  /* sc-3: scoped reconstruction embeds only scoped histories and records the scope. */
+  const rec = l.reconstructAsOf({
+    homeTeamCanonicalId: tk1, awayTeamCanonicalId: tk2, cutoffMs: cutoff,
+    predictionId: "cs-rec", leagueKey: "nba", competitionScoped: true
+  });
+  t("sc-3: scoped reconstructAsOf ok=true with scoped histories embedded",
+    rec.ok === true && rec.reconstruction.competitionScoped === true &&
+    rec.reconstruction.competitionLeagueKey === "nba" &&
+    eq(ids(rec.reconstruction.home.orderedHistory), [nba1, nba2]) &&
+    eq(ids(rec.reconstruction.away.orderedHistory), [nba1, nba2]),
+    rec.ok ? rec.reconstruction.competitionLeagueKey : rec.reason);
+
+  /* sc-4: fail-closed — scoped reconstruction with an unresolved competition is refused. */
+  const recNo = l.reconstructAsOf({
+    homeTeamCanonicalId: tk1, awayTeamCanonicalId: tk2, cutoffMs: cutoff,
+    predictionId: "cs-rec-null", leagueKey: null, competitionScoped: true
+  });
+  t("sc-4: scoped reconstruction with null leagueKey refused (competition_unresolved), nothing reconstructed",
+    recNo.ok === false && recNo.reason === "competition_unresolved" && !recNo.reconstruction, recNo);
+
+  /* sc-5: exactly-at-cutoff exclusion also holds under scoping (boundary preserved). */
+  const atCutoff = gid(l, mk({ pr: "cs-at", d: 0.4, extra: { leagueKey: "nba", competitionId: "comp-nba", seasonId: "s-nba", completedAt: cutoff } }));
+  const scopedAfter = l.orderedTeamHistory(tk1, cutoff, { competitionLeagueKey: "nba" });
+  t("sc-5: exactly-at-cutoff game still excluded in a scoped history",
+    atCutoff && !scopedAfter.games.some(g => g.canonicalId === atCutoff) && eq(ids(scopedAfter), [nba1, nba2]), ids(scopedAfter));
+})();
+
 /* ---------------------------------------------------------------- summary */
 
 (async function () {

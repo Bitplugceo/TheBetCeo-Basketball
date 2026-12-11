@@ -253,14 +253,16 @@ async function repairedLedgerWithHistory(gameCount, opts) {
     Object.assign({}, preds[0], { predictionId: "pred-9b", leagueKey: "euroleague" })
   ] });
   const rep9 = setup9.sb.__bbHistRepairReport();
-  t("rj-9a: the report counts every record exactly once",
-    rep9.totalPredictions === 2 && rep9.byDataStatus.VERIFIED === 2, rep9.byDataStatus);
+  /* Step 4 Revision 2 scoping: pred-9b (euroleague) can no longer leak pred-9a's nba history,
+     so it is honestly UNRECOVERABLE (no euroleague history before cutoff). */
+  t("rj-9a: the report counts every record exactly once; the cross-competition prediction is honestly UNRECOVERABLE",
+    rep9.totalPredictions === 2 && rep9.byDataStatus.VERIFIED === 1 && rep9.byDataStatus.UNRECOVERABLE === 1, rep9.byDataStatus);
   t("rj-9b: by-league attribution works, UNATTRIBUTED is never used when leagueKey exists",
     rep9.byLeague["nba"] && rep9.byLeague["nba"].total === 1 && rep9.byLeague["euroleague"].total === 1 && !rep9.byLeague["UNATTRIBUTED"], Object.keys(rep9.byLeague));
   t("rj-9c: by-team coverage counts both sides with best available counts",
     Object.keys(rep9.byTeam).length === 2 && Object.values(rep9.byTeam).every(x => x.predictions === 2 && x.bestAvailableCount === 24), rep9.byTeam);
-  t("rj-9d: window support aggregates are correct (L20 full for both predictions)",
-    rep9.byWindow.L20.fullSupportBothTeams === 2 && rep9.byWindow.L5.fullSupportBothTeams === 2, rep9.byWindow);
+  t("rj-9d: window support aggregates are correct (L20 full for the nba prediction only; euroleague scoped out)",
+    rep9.byWindow.L20.fullSupportBothTeams === 1 && rep9.byWindow.L5.fullSupportBothTeams === 1, rep9.byWindow);
   const st9 = setup9.sb.__bbHistRepairStatus();
   t("rj-9e: the repair state is durably persisted under BB_HIST_REPAIR_V1",
     st9.records === 2 && setup9.sb.__lsStore.has("BB_HIST_REPAIR_V1") &&
@@ -491,7 +493,7 @@ async function repairedLedgerWithHistory(gameCount, opts) {
       const fh = 88 + (i * 7) % 30, fa = 78 + (i * 5) % 22;
       led.ingest(backfillObs({
         providerRecordId: "e2e-" + i, homeTeamId: "e2h", homeTeamName: "E2Home", awayTeamId: "e2a", awayTeamName: "E2Away",
-        competitionId: "ut-e2", seasonId: "s-e2",
+        leagueKey: "ut-e2", competitionId: "ut-e2", seasonId: "s-e2",
         scheduledAt: sched, retrievedAt: sched + 3 * 3600000,
         scores: { finalHome: fh, finalAway: fa, regulationHome: fh, regulationAway: fa, periodsHome: [fh - 70, 24, 23, 23], periodsAway: [fa - 60, 20, 20, 20] }
       }));
@@ -594,6 +596,61 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   t("ev-21b: outside bulk mode the ledger still persists per mutation (behavior unchanged)",
     typeof led.beginBulk === "function" && typeof led.endBulk === "function"
     && led._inBulk && led._inBulk() === false, null);
+})();
+
+/* ================= rj-13: Step 4 Revision 2 — competition-scoped repair (contract §5/§15.1) ================= */
+(async function () {
+  /* Functional: a saved prediction's reconstruction must contain ONLY same-canonical-competition
+     games, even when the ledger holds pre-cutoff games of the same teams in other competitions
+     or with unresolved (null) competition identity. */
+  const setup = await repairedLedgerWithHistory(24);
+  const led = setup.led;
+  for (let i = 0; i < 5; i++) {
+    const sched = CUTOFF - (40 + i) * DAY;
+    led.ingest(verifiedObs({
+      providerRecordId: "cross-comp-" + i,
+      homeTeamId: "ta", awayTeamId: "tb",
+      leagueKey: "mens-college-basketball", competitionId: "comp-ncaam", seasonId: "s-ncaam",
+      scheduledAt: sched, completedAt: sched + 2 * 3600000,
+      retrievedAt: sched - DAY,
+      scores: { finalHome: 70 + i, finalAway: 60 + i, regulationHome: 70 + i, regulationAway: 60 + i }
+    }));
+  }
+  led.ingest(verifiedObs({
+    providerRecordId: "null-comp-1", homeTeamId: "ta", awayTeamId: "tb",
+    leagueKey: null, competitionId: null, seasonId: null,
+    scheduledAt: CUTOFF - 50 * DAY, completedAt: CUTOFF - 50 * DAY + 2 * 3600000,
+    retrievedAt: CUTOFF - 51 * DAY,
+    scores: { finalHome: 80, finalAway: 75, regulationHome: 80, regulationAway: 75 }
+  }));
+  const run = await setup.sb.__bbHistRepairRun({ ledger: led, predictions: [Object.assign({}, { predictionId: "pred-scope-1", leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: "FULL_GAME_TOTAL", homeTeam: { providerName: "providerA", providerId: "ta", nameRaw: "Alpha" }, awayTeam: { providerName: "providerA", providerId: "tb", nameRaw: "Beta" } })] });
+  t("rj-13a: scoped repair processes the prediction successfully", run.ok === true, run);
+  const rec = setup.sb.__bbHistRepairRecords()["pred-scope-1"];
+  t("rj-13b: scoped repair record is VERIFIED and all 24 same-competition games are available for both teams",
+    rec && rec.dataStatus === "VERIFIED" && rec.availableCount && rec.availableCount.home === 24 && rec.availableCount.away === 24, rec && { st: rec.dataStatus, ac: rec.availableCount });
+  const tkA = led.resolveTeamKey("providerA", "ta", "Alpha").canonicalId;
+  const tkB = led.resolveTeamKey("providerA", "tb", "Beta").canonicalId;
+  const stored = led.getReconstruction("pred-scope-1|" + CUTOFF + "|" + tkA + "|" + tkB);
+  const hist = stored && stored.reconstruction && stored.reconstruction.home.orderedHistory.games;
+  t("rj-13c: the stored scoped reconstruction embeds competitionScoped=true with the exact league key",
+    stored && stored.reconstruction && stored.reconstruction.competitionScoped === true &&
+    stored.reconstruction.competitionLeagueKey === "nba",
+    stored && stored.reconstruction && { cs: stored.reconstruction.competitionScoped, ck: stored.reconstruction.competitionLeagueKey });
+  t("rj-13d: every embedded history game is from the same canonical competition (no cross-competition leakage)",
+    Array.isArray(hist) && hist.length === 24 && hist.every(g => g.leagueKey === "nba"),
+    hist && hist.map(g => g.leagueKey).filter(k => k !== "nba"));
+
+  /* Functional: a prediction whose competition identity never resolved is quarantined. */
+  const setupQ = await repairedLedgerWithHistory(24);
+  const runQ = await setupQ.sb.__bbHistRepairRun({ ledger: setupQ.led, predictions: [Object.assign({}, { predictionId: "pred-scope-null", leagueKey: null, capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: "FULL_GAME_TOTAL", homeTeam: { providerName: "providerA", providerId: "ta", nameRaw: "Alpha" }, awayTeam: { providerName: "providerA", providerId: "tb", nameRaw: "Beta" } })] });
+  const recQ = setupQ.sb.__bbHistRepairRecords()["pred-scope-null"];
+  t("rj-13e: prediction with unresolved competition is quarantined UNRECOVERABLE (competition_unresolved_no_canonical_league), not reconstructed",
+    runQ.ok === true && recQ && recQ.dataStatus === "UNRECOVERABLE" && recQ.reason === "competition_unresolved_no_canonical_league" && recQ.reconstruction === null,
+    recQ && { st: recQ.dataStatus, reason: recQ.reason });
+
+  /* Source-level: the shipped repair block requests scoping explicitly. */
+  t("rj-13f: the shipped repair block passes competitionScoped:true to reconstructAsOf",
+    repairSource.indexOf("competitionScoped: true") >= 0, null);
 })();
 
 /* ------------------------------------------------------------------------------ summary */

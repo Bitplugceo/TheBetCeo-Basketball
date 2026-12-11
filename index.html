@@ -110510,12 +110510,19 @@ else setTimeout(renderPanel, 300);
   /* One deterministic ordered history per team per cutoff. Newest first (by actual
      completion time). Ties broken by canonicalId ascending so the same data always yields
      the same order. */
-  function orderedTeamHistory(data, teamCanonicalId, cutoffMs) {
-    if (!teamCanonicalId) return { teamCanonicalId: teamCanonicalId, cutoffMs: cutoffMs, games: [], availableCount: 0 };
+  function orderedTeamHistory(data, teamCanonicalId, cutoffMs, opts) {
+    /* Step 4 Revision 2 (contract §15.1) — competition-scoped reconstruction. When
+       opts.competitionLeagueKey is a non-empty string, only games whose canonical
+       leagueKey equals it are eligible; games with an unknown (null) leagueKey are
+       fail-closed excluded. Without the option the accepted default behavior is
+       unchanged for unrelated callers. */
+    var compKey = opts && typeof opts.competitionLeagueKey === "string" && opts.competitionLeagueKey ? opts.competitionLeagueKey : null;
+    if (!teamCanonicalId) return { teamCanonicalId: teamCanonicalId, cutoffMs: cutoffMs, competitionScoped: !!compKey, competitionLeagueKey: compKey, games: [], availableCount: 0 };
     var rows = [];
     Object.keys(data.games || {}).forEach(function (cid) {
       var g = data.games[cid];
       if (g.homeTeam.canonicalId !== teamCanonicalId && g.awayTeam.canonicalId !== teamCanonicalId) return;
+      if (compKey && (g.leagueKey || null) !== compKey) return;
       var el = eligibilityOf(g, cutoffMs);
       if (!el.eligible) return;
       /* Ordering basis follows the eligibility proof: known completion timestamp >
@@ -110558,7 +110565,7 @@ else setTimeout(renderPanel, 300);
       if (b.orderMs !== a.orderMs) return b.orderMs - a.orderMs;
       return a.canonicalId < b.canonicalId ? -1 : (a.canonicalId > b.canonicalId ? 1 : 0);
     });
-    return { teamCanonicalId: teamCanonicalId, cutoffMs: cutoffMs, games: rows, availableCount: rows.length };
+    return { teamCanonicalId: teamCanonicalId, cutoffMs: cutoffMs, competitionScoped: !!compKey, competitionLeagueKey: compKey, games: rows, availableCount: rows.length };
   }
 
   /* Nested windows from ONE ordered history: L5 ⊂ L10 ⊂ L15 ⊂ L20. */
@@ -110581,9 +110588,17 @@ else setTimeout(renderPanel, 300);
     req = req || {};
     var cutoffMs = req.cutoffMs;
     if (!isFiniteMs(cutoffMs)) return { ok: false, reason: "cutoff_required" };
+    /* Step 4 Revision 2 (contract §5/§15.1) — opt-in exact-competition scoping. When
+       competitionScoped is true the canonical leagueKey must resolve; otherwise the
+       reconstruction is refused (fail-closed quarantine) rather than mixing other
+       competitions into a saved prediction's history. */
+    var compScoped = req.competitionScoped === true;
+    var compKey = compScoped && typeof req.leagueKey === "string" && req.leagueKey ? req.leagueKey : null;
+    if (compScoped && !compKey) return { ok: false, reason: "competition_unresolved" };
     var now = root.Date.now();
-    var homeHist = orderedTeamHistory(data, req.homeTeamCanonicalId, cutoffMs);
-    var awayHist = orderedTeamHistory(data, req.awayTeamCanonicalId, cutoffMs);
+    var histOpts = compScoped ? { competitionLeagueKey: compKey } : undefined;
+    var homeHist = orderedTeamHistory(data, req.homeTeamCanonicalId, cutoffMs, histOpts);
+    var awayHist = orderedTeamHistory(data, req.awayTeamCanonicalId, cutoffMs, histOpts);
     var homeWindows = deriveWindows(homeHist), awayWindows = deriveWindows(awayHist);
     var isCounterfactual = now > cutoffMs;
     var rec = {
@@ -110595,6 +110610,8 @@ else setTimeout(renderPanel, 300);
       reconstructionTimestamp: now,
       historicalCutoffMs: cutoffMs,
       leagueKey: req.leagueKey == null ? null : String(req.leagueKey),
+      competitionScoped: compScoped,
+      competitionLeagueKey: compKey,
       home: { teamCanonicalId: req.homeTeamCanonicalId, orderedHistory: homeHist, windows: homeWindows },
       away: { teamCanonicalId: req.awayTeamCanonicalId, orderedHistory: awayHist, windows: awayWindows },
       missingDataExplanation: [],
@@ -111018,7 +111035,7 @@ else setTimeout(renderPanel, 300);
         return r;
       },
       mapProviderStatus: mapProviderStatus,
-      orderedTeamHistory: function (teamCanonicalId, cutoffMs) { return orderedTeamHistory(data, teamCanonicalId, cutoffMs); },
+      orderedTeamHistory: function (teamCanonicalId, cutoffMs, opts) { return orderedTeamHistory(data, teamCanonicalId, cutoffMs, opts); },
       deriveWindows: function (hist) { return deriveWindows(hist); },
       reconstructAsOf: function (req) { return reconstructAsOf(data, req); },
       storeReconstruction: function (rec) {
@@ -111522,13 +111539,18 @@ else setTimeout(renderPanel, 300);
     if (resolved.unresolved.length) {
       return Object.assign(base, { dataStatus: "UNRECOVERABLE", reason: resolved.unresolved.join(";"), teams: { home: resolved.home, away: resolved.away }, windows: null, availableCount: { home: 0, away: 0 }, reconstruction: null });
     }
+    /* Step 4 Revision 2 (contract §5) — exact-competition identity must resolve before
+       any strict history is built; unresolved competitions are quarantined, never
+       reconstructed with mixed-competition histories. */
+    if (!base.leagueKey) return Object.assign(base, { dataStatus: "UNRECOVERABLE", reason: "competition_unresolved_no_canonical_league", teams: { home: resolved.home, away: resolved.away }, windows: null, availableCount: { home: 0, away: 0 }, reconstruction: null });
     var rec2 = ledger.reconstructAsOf({
       predictionId: base.predictionId,
       predictionTimestamp: base.capturedAt,
       cutoffMs: base.cutoffMs,
       homeTeamCanonicalId: resolved.home.canonicalId,
       awayTeamCanonicalId: resolved.away.canonicalId,
-      leagueKey: base.leagueKey
+      leagueKey: base.leagueKey,
+      competitionScoped: true
     });
     if (!rec2 || rec2.ok !== true) {
       return Object.assign(base, { dataStatus: "UNRECOVERABLE", reason: "reconstruction_failed:" + String(rec2 && rec2.reason || "unknown"), teams: { home: resolved.home, away: resolved.away }, windows: null, availableCount: { home: 0, away: 0 }, reconstruction: null });
