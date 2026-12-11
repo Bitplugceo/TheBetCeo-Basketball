@@ -112912,6 +112912,316 @@ else setTimeout(renderPanel, 300);
   root.__bbHistLedgerWiring = true;
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-LEDGER-WIRING END === */
+
+/* === BB-HIST-REPAIR-V1 BEGIN === */
+/* STEP 4 — prediction-history repair job (director requirement R1).
+   For EVERY saved prediction, re-derive (refetch) each team's latest 20 eligible completed
+   games STRICTLY before the prediction cutoff from the verified historical archive and
+   store the L20 snapshot, from which L5, L10, L15 and L20 all derive (nested windows from
+   ONE ordered history). Nothing is invented: window counts are honest, smaller windows are
+   reported as smaller, unavailable history is reported UNRECOVERABLE, non-verified history
+   is reported UNVERIFIED, and histories that passed the correction pipeline are reported
+   CORRECTED. All reconstructions go through the Step 3 ledger (strict as-of eligibility,
+   completion-time integrity, append-only revision history) and are stored as append-only
+   reconstruction revisions. This block performs NO network requests: it consumes the
+   durable historical stores already ingested into the ledger, and consumes saved
+   predictions through registered sources. Existing raw stores are only ever read. */
+(function (root) {
+  "use strict";
+  if (!root || root.__bbHistRepair) return;
+  var L = root.BBHistLedger;
+  if (!L) return;
+
+  var REPAIR_SCHEMA = "bb-hist-repair-v1";
+  var REPAIR_LS_KEY = "BB_HIST_REPAIR_V1";
+  var WINDOWS = ["L5", "L10", "L15", "L20"];
+  var sources = {};
+
+  function isFiniteMs(v) { return typeof v === "number" && isFinite(v) && v > 0; }
+  function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
+  function fingerprintOf(o) {
+    var str = JSON.stringify(o);
+    var h = 0x811c9dc5;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = (h * 0x01000193) >>> 0; h >>>= 0; }
+    h = (h ^ (h >>> 15)) >>> 0; h = (h * 0x2545f491) >>> 0; h = (h ^ (h >>> 13)) >>> 0;
+    return ("0000000" + h.toString(16)).slice(-8) + ("0000000" + (h >>> 3).toString(16)).slice(-8);
+  }
+
+  function registerSource(name, fn) {
+    var n = String(name == null ? "" : name).trim();
+    if (!n) return { ok: false, reason: "source_name_required" };
+    if (typeof fn !== "function") return { ok: false, reason: "source_fn_required" };
+    sources[n] = fn;
+    return { ok: true, name: n };
+  }
+
+  function readState() {
+    try {
+      var raw = root.localStorage ? root.localStorage.getItem(REPAIR_LS_KEY) : null;
+      if (raw) {
+        var o = JSON.parse(raw);
+        if (o && o.schemaVersion === REPAIR_SCHEMA && o.records && typeof o.records === "object") {
+          return { schemaVersion: REPAIR_SCHEMA, records: o.records, runs: Array.isArray(o.runs) ? o.runs : [], report: o.report || null, savedAt: o.savedAt || null };
+        }
+      }
+    } catch (_e) {}
+    return { schemaVersion: REPAIR_SCHEMA, records: {}, runs: [], report: null, savedAt: null };
+  }
+
+  function writeState(state) {
+    state.schemaVersion = REPAIR_SCHEMA;
+    state.savedAt = Date.now();
+    try {
+      root.localStorage.setItem(REPAIR_LS_KEY, JSON.stringify(state));
+      return { ok: true, storage: "localStorage" };
+    } catch (e) {
+      return { ok: false, storage: "in-memory only; persistent write failed", error: String(e && e.message || e) };
+    }
+  }
+
+  /* Team-name index built ONLY from the ledger's own ingested games (read-only snapshot).
+     A tracker name resolves only when it maps to exactly one canonical team. */
+  function buildNameIndex(ledger) {
+    var idx = {};
+    var snap = ledger.snapshot();
+    Object.keys(snap.games || {}).forEach(function (cid) {
+      var g = snap.games[cid];
+      [g.homeTeam, g.awayTeam].forEach(function (t) {
+        if (!t || !t.nameNormalized) return;
+        var key = t.nameNormalized;
+        if (!idx[key]) idx[key] = {};
+        idx[key][t.canonicalId] = true;
+      });
+    });
+    Object.keys(idx).forEach(function (k) { idx[k] = Object.keys(idx[k]).sort(); });
+    return idx;
+  }
+
+  function resolvePredictionTeams(ledger, rec, nameIndex) {
+    var out = { home: null, away: null, unresolved: [] };
+    [["home", rec.homeTeam], ["away", rec.awayTeam]].forEach(function (pair) {
+      var side = pair[0], t = pair[1] || {};
+      if (t.canonicalId) { out[side] = { canonicalId: String(t.canonicalId), resolvedBy: "provided-canonical-id", nameRaw: t.nameRaw || null }; return; }
+      if (t.providerName && t.providerId != null && t.providerId !== "") {
+        var r = ledger.resolveTeamKey(String(t.providerName), String(t.providerId), t.nameRaw == null ? "" : String(t.nameRaw));
+        if (r && r.canonicalId) { out[side] = { canonicalId: r.canonicalId, resolvedBy: "provider-team-key", nameRaw: t.nameRaw || null }; return; }
+      }
+      if (t.nameRaw != null && String(t.nameRaw).trim() !== "") {
+        var norm = L.normalizeName(String(t.nameRaw));
+        var cands = (nameIndex && nameIndex[norm]) || [];
+        if (cands.length === 1) { out[side] = { canonicalId: cands[0], resolvedBy: "unique-normalized-name", nameRaw: String(t.nameRaw) }; return; }
+        if (cands.length > 1) { out.unresolved.push(side + ":identity_ambiguous(" + cands.length + " candidates)"); return; }
+        out.unresolved.push(side + ":identity_unresolved");
+        return;
+      }
+      out.unresolved.push(side + ":team_identity_missing");
+    });
+    return out;
+  }
+
+  function teamWindowStats(games, n, teamCanonicalId) {
+    var used = games.slice(0, n);
+    var scored = 0, allowed = 0, counted = 0, unverified = 0, corrected = 0;
+    used.forEach(function (g) {
+      if (g.verification !== "VERIFIED") unverified++;
+      if (g.version > 1) corrected++;
+      var isHome = g.homeTeamCanonicalId === teamCanonicalId;
+      var pf = isHome ? g.scores.derivedTotalHome : g.scores.derivedTotalAway;
+      var pa = isHome ? g.scores.derivedTotalAway : g.scores.derivedTotalHome;
+      if (Number.isFinite(pf) && Number.isFinite(pa)) { scored += pf; allowed += pa; counted++; }
+    });
+    return {
+      count: used.length,
+      countedGames: counted,
+      avgPointsScored: counted ? Math.round((scored / counted) * 100) / 100 : null,
+      avgPointsAllowed: counted ? Math.round((allowed / counted) * 100) / 100 : null,
+      unverifiedGames: unverified,
+      correctedGames: corrected
+    };
+  }
+
+  function processPrediction(ledger, rec, nameIndex) {
+    var base = {
+      predictionId: rec.predictionId == null ? null : String(rec.predictionId),
+      source: rec.source || null,
+      leagueKey: rec.leagueKey == null ? null : String(rec.leagueKey),
+      market: rec.market == null ? null : String(rec.market),
+      capturedAt: isFiniteMs(rec.capturedAt) ? rec.capturedAt : null,
+      cutoffMs: isFiniteMs(rec.cutoffMs) ? rec.cutoffMs : (isFiniteMs(rec.capturedAt) ? rec.capturedAt : null)
+    };
+    if (!base.predictionId) return Object.assign(base, { dataStatus: "UNRECOVERABLE", reason: "prediction_id_missing", teams: {}, windows: null, availableCount: { home: 0, away: 0 }, reconstruction: null });
+    if (!isFiniteMs(base.cutoffMs)) return Object.assign(base, { dataStatus: "UNRECOVERABLE", reason: "cutoff_missing_or_invalid", teams: {}, windows: null, availableCount: { home: 0, away: 0 }, reconstruction: null });
+    var resolved = resolvePredictionTeams(ledger, rec, nameIndex);
+    if (resolved.unresolved.length) {
+      return Object.assign(base, { dataStatus: "UNRECOVERABLE", reason: resolved.unresolved.join(";"), teams: { home: resolved.home, away: resolved.away }, windows: null, availableCount: { home: 0, away: 0 }, reconstruction: null });
+    }
+    var rec2 = ledger.reconstructAsOf({
+      predictionId: base.predictionId,
+      predictionTimestamp: base.capturedAt,
+      cutoffMs: base.cutoffMs,
+      homeTeamCanonicalId: resolved.home.canonicalId,
+      awayTeamCanonicalId: resolved.away.canonicalId,
+      leagueKey: base.leagueKey
+    });
+    if (!rec2 || rec2.ok !== true) {
+      return Object.assign(base, { dataStatus: "UNRECOVERABLE", reason: "reconstruction_failed:" + String(rec2 && rec2.reason || "unknown"), teams: { home: resolved.home, away: resolved.away }, windows: null, availableCount: { home: 0, away: 0 }, reconstruction: null });
+    }
+    var homeHist = rec2.reconstruction.home.orderedHistory;
+    var awayHist = rec2.reconstruction.away.orderedHistory;
+    var windows = { home: {}, away: {} };
+    WINDOWS.forEach(function (w) {
+      var n = Number(w.slice(1));
+      windows.home[w] = teamWindowStats(homeHist.games, n, resolved.home.canonicalId);
+      windows.away[w] = teamWindowStats(awayHist.games, n, resolved.away.canonicalId);
+    });
+    var usedAll = homeHist.games.concat(awayHist.games);
+    var anyUnverified = usedAll.some(function (g) { return g.verification !== "VERIFIED"; });
+    var anyCorrected = usedAll.some(function (g) { return g.version > 1; });
+    var dataStatus = anyUnverified ? "UNVERIFIED" : anyCorrected ? "CORRECTED" : "VERIFIED";
+    if (homeHist.availableCount === 0 && awayHist.availableCount === 0) dataStatus = "UNRECOVERABLE";
+    var stored = ledger.storeReconstruction(rec2);
+    return Object.assign(base, {
+      dataStatus: dataStatus,
+      reason: homeHist.availableCount === 0 && awayHist.availableCount === 0 ? "no_eligible_history_before_cutoff" : (rec2.reconstruction.missingDataExplanation || []).join("; ") || null,
+      teams: { home: resolved.home, away: resolved.away },
+      windows: windows,
+      availableCount: { home: homeHist.availableCount, away: awayHist.availableCount },
+      missingDataExplanation: rec2.reconstruction.missingDataExplanation || [],
+      reconstruction: { ok: true, key: stored && stored.key || null, revision: stored && stored.revision || null, unchanged: !!(stored && stored.unchanged), fingerprint: rec2.reconstruction.reconstructionFingerprint }
+    });
+  }
+
+  function buildReport(records, extra) {
+    var byStatus = { VERIFIED: 0, CORRECTED: 0, UNVERIFIED: 0, UNRECOVERABLE: 0 };
+    var byLeague = {}, byTeam = {}, byWindow = {};
+    WINDOWS.forEach(function (w) { byWindow[w] = { fullSupportBothTeams: 0, anySupport: 0 }; });
+    Object.keys(records).forEach(function (pid) {
+      var r = records[pid];
+      byStatus[r.dataStatus] = (byStatus[r.dataStatus] || 0) + 1;
+      var lk = r.leagueKey || "UNATTRIBUTED";
+      if (!byLeague[lk]) byLeague[lk] = { total: 0, VERIFIED: 0, CORRECTED: 0, UNVERIFIED: 0, UNRECOVERABLE: 0 };
+      byLeague[lk].total++; byLeague[lk][r.dataStatus] = (byLeague[lk][r.dataStatus] || 0) + 1;
+      ["home", "away"].forEach(function (side) {
+        var t = r.teams && r.teams[side];
+        if (t && t.canonicalId) {
+          if (!byTeam[t.canonicalId]) byTeam[t.canonicalId] = { predictions: 0, nameRaw: t.nameRaw, bestAvailableCount: 0 };
+          byTeam[t.canonicalId].predictions++;
+          var ac = r.availableCount ? r.availableCount[side] || 0 : 0;
+          if (ac > byTeam[t.canonicalId].bestAvailableCount) byTeam[t.canonicalId].bestAvailableCount = ac;
+        }
+      });
+      if (r.windows) {
+        WINDOWS.forEach(function (w) {
+          var h = r.windows.home[w], a = r.windows.away[w];
+          if (h && a && h.count === Number(w.slice(1)) && a.count === Number(w.slice(1))) byWindow[w].fullSupportBothTeams++;
+          if (h && a && (h.count > 0 || a.count > 0)) byWindow[w].anySupport++;
+        });
+      }
+    });
+    return {
+      schemaVersion: REPAIR_SCHEMA,
+      totalPredictions: Object.keys(records).length,
+      byDataStatus: byStatus,
+      byLeague: byLeague,
+      byTeam: byTeam,
+      byWindow: byWindow,
+      historical: extra && extra.historical || null,
+      note: "counts are computed from the stored repair records; window support is honest (never exceeds available verified history)"
+    };
+  }
+
+  function runRepairJob(opts) {
+    opts = opts || {};
+    var startedAt = Date.now();
+    var ledgerPromise = opts.ledger ? Promise.resolve(opts.ledger) : (typeof root.__bbHistLedgerReady === "function" ? root.__bbHistLedgerReady() : Promise.reject(new Error("ledger_unavailable")));
+    return ledgerPromise.then(function (ledger) {
+      var state = readState();
+      var collected = [];
+      var sourceErrors = [];
+      Object.keys(sources).forEach(function (name) {
+        try {
+          var rows = sources[name]() || [];
+          if (!Array.isArray(rows)) { sourceErrors.push(name + ":source_did_not_return_array"); return; }
+          rows.forEach(function (r) { collected.push(Object.assign({}, r, { source: r.source || name })); });
+        } catch (e) { sourceErrors.push(name + ":" + String(e && e.message || e)); }
+      });
+      if (Array.isArray(opts.predictions)) collected = collected.concat(opts.predictions.map(function (r) { return Object.assign({}, r, { source: r.source || "direct-call" }); }));
+      var seen = {};
+      var duplicates = [];
+      var jobs = [];
+      var invalidRecords = 0;
+      collected.forEach(function (r) {
+        var pid = r && r.predictionId != null ? String(r.predictionId) : null;
+        if (!pid) { invalidRecords++; return; }
+        if (seen[pid]) { duplicates.push(pid); return; }
+        seen[pid] = true;
+        jobs.push(r);
+      });
+      var nameIndex = buildNameIndex(ledger);
+      var processed = {};
+      jobs.forEach(function (r) { processed[r.predictionId] = processPrediction(ledger, r, nameIndex); });
+      /* Append-only repair records: an unchanged rerun keeps the prior record; a changed
+         history produces a new revision entry with the prior retained. */
+      Object.keys(processed).forEach(function (pid) {
+        var next = processed[pid];
+        var prev = state.records[pid];
+        var nextFp = fingerprintOf({ cutoffMs: next.cutoffMs, teams: next.teams, windows: next.windows, availableCount: next.availableCount, dataStatus: next.dataStatus, reconstruction: next.reconstruction && { key: next.reconstruction.key, fingerprint: next.reconstruction.fingerprint } });
+        next.fingerprint = nextFp;
+        if (prev && prev.fingerprint === nextFp) {
+          next.revisions = prev.revisions || [];
+          next.repairedAt = prev.repairedAt;
+          next.unchanged = true;
+        } else {
+          next.revisions = (prev && prev.revisions ? prev.revisions : []).concat([{
+            revision: (prev && prev.revisions ? prev.revisions.length : 0) + 1,
+            fingerprint: nextFp, repairedAt: startedAt,
+            prior: prev ? { fingerprint: prev.fingerprint, dataStatus: prev.dataStatus, availableCount: prev.availableCount } : null
+          }]);
+          next.repairedAt = startedAt;
+          next.unchanged = false;
+        }
+        state.records[pid] = next;
+      });
+      var historical = null;
+      try { historical = ledger.coverageReport(root.__bbHistLedgerRegistry || []); } catch (_e) { historical = { error: String(_e && _e.message || _e) }; }
+      state.report = buildReport(state.records, { historical: historical });
+      state.runs = (state.runs || []).concat([{ at: startedAt, processed: Object.keys(processed).length, invalidRecords: invalidRecords, duplicates: duplicates.length, sourceErrors: sourceErrors, durationMs: Date.now() - startedAt }]).slice(-50);
+      var wr = writeState(state);
+      return {
+        ok: true, startedAt: startedAt, durationMs: Date.now() - startedAt,
+        collected: collected.length, processed: Object.keys(processed).length, invalidRecords: invalidRecords, duplicates: duplicates,
+        sourceErrors: sourceErrors,
+        byDataStatus: state.report.byDataStatus,
+        storage: wr,
+        report: state.report
+      };
+    }, function (err) {
+      return { ok: false, reason: "ledger_unavailable", error: String(err && err.message || err) };
+    });
+  }
+
+  function repairStatus() {
+    var state = readState();
+    var lastRun = state.runs && state.runs.length ? state.runs[state.runs.length - 1] : null;
+    return {
+      schemaVersion: REPAIR_SCHEMA,
+      records: Object.keys(state.records).length,
+      runs: state.runs ? state.runs.length : 0,
+      lastRun: lastRun,
+      reportSummary: state.report ? { totalPredictions: state.report.totalPredictions, byDataStatus: state.report.byDataStatus, byWindow: state.report.byWindow } : null,
+      storageKey: REPAIR_LS_KEY,
+      sources: Object.keys(sources)
+    };
+  }
+
+  root.__bbHistRepairRegisterSource = registerSource;
+  root.__bbHistRepairRun = runRepairJob;
+  root.__bbHistRepairStatus = repairStatus;
+  root.__bbHistRepairRecords = function () { return clone(readState().records); };
+  root.__bbHistRepairReport = function () { return clone(readState().report); };
+  root.__bbHistRepair = { schemaVersion: REPAIR_SCHEMA, lsKey: REPAIR_LS_KEY, windows: WINDOWS };
+})(typeof window !== "undefined" ? window : globalThis);
+/* === BB-HIST-REPAIR-V1 END === */
 </script>
 </body>
 </html>

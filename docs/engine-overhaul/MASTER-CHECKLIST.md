@@ -120,7 +120,18 @@ Data statuses: VERIFIED / CORRECTED / UNVERIFIED / UNRECOVERABLE.
 every saved prediction so L5/L10/L15/L20 all work).**
 Coverage reports by league, season, team, window, market, period availability.
 **Deliverable:** verified and repairable historical database with coverage reports.
-**Status:** ⛔ NOT STARTED (blocked on Step 3 acceptance + director authorization).
+**Status:** 🔶 IN PROGRESS — rev 1 repair-job engine delivered directly on `main`.
+Director requirement R1 implemented (`BB-HIST-REPAIR-V1` block in `index.html`): for
+every saved prediction, each team's latest 20 eligible completed games strictly before
+the prediction cutoff are re-derived from the verified historical archive and stored as
+an L20 snapshot from which L5/L10/L15/L20 all derive (nested windows, one ordered
+history, via the Step 3 ledger's strict as-of machinery, append-only revisions,
+idempotent reruns). Data statuses VERIFIED / CORRECTED / UNVERIFIED / UNRECOVERABLE are
+recalculated honestly; coverage reports by league/team/window/status; 47/47 Step 4
+tests + 319/319 Step 3 + 77/77 Step 2, local and CI. Honest open items: production-
+browser execution NOT VERIFIED; saved-prediction source wiring and network backfill
+(SofaScore events pages) are the next Step 4 tasks; competition→league crosswalk still
+absent. NOT complete; Steps 5–23 NOT STARTED.
 
 ### Step 5 — Establish the actual market and settlement rules for every league
 Full-game, half, quarter and derived markets; per-league/season verification of period
