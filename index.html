@@ -111309,6 +111309,24 @@ else setTimeout(renderPanel, 300);
          object. The ONLY access to internals is the explicit test-only flag below, which
          the production browser wiring never sets (enforced by a wiring source test). */
       snapshot: function () { return JSON.parse(JSON.stringify(data)); },
+      /* Step 4 Rev 2 Task 0 (memory fix): read-only iteration over the canonical stores.
+         NEVER clones — callbacks receive the LIVE objects and must treat them as
+         read-only. Returning false from the callback stops the walk. Returns the number
+         of entries walked. These exist so the repair/backfill passes can index the
+         ledger without the full-snapshot JSON clone that OOM-killed the owner's Safari
+         tab at "Step: wire". */
+      forEachGame: function (cb) {
+        var ids = Object.keys(data.games || {});
+        var n = 0;
+        for (var i = 0; i < ids.length; i++) { n++; if (cb(data.games[ids[i]], ids[i]) === false) break; }
+        return n;
+      },
+      forEachTeam: function (cb) {
+        var ids = Object.keys(data.teams || {});
+        var n = 0;
+        for (var i = 0; i < ids.length; i++) { n++; if (cb(data.teams[ids[i]], ids[i]) === false) break; }
+        return n;
+      },
       beginBulk: function () { bulkDepth += 1; },
       endBulk: function () {
         if (bulkDepth > 0) bulkDepth -= 1;
@@ -111793,6 +111811,48 @@ else setTimeout(renderPanel, 300);
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-LEDGER-WIRING END === */
 
+/* === BB-HIST-CRUMB-V1 BEGIN === */
+/* Step 4 Revision 2 Task 0 — crash breadcrumbs. The owner's iOS Safari was killed by
+   memory at "Step: wire" and the page simply vanished: with no console there was NO way
+   to tell how far a run got. This block records a tiny append-only trail (last 60
+   stages, < 6KB) in its own key BB_HIST_CRUMB_V1 so the Learning panel can show exactly
+   where the last run died (a "start:" crumb with no matching "end:" = the crash point).
+   No network, no production stores, own key only, every write failure-silent: crumbs
+   must never break the run they are measuring. */
+(function (root) {
+  "use strict";
+  if (!root || root.__bbHistCrumb) return;
+  var SCHEMA = "bb-hist-crumb-v1";
+  var LS_KEY = "BB_HIST_CRUMB_V1";
+  var MAX_CRUMBS = 60;
+  function readCrumbs() {
+    try {
+      var raw = root.localStorage ? root.localStorage.getItem(LS_KEY) : null;
+      var o = raw ? JSON.parse(raw) : null;
+      if (o && o.schemaVersion === SCHEMA && Array.isArray(o.crumbs)) return o.crumbs;
+    } catch (_e) {}
+    return [];
+  }
+  function add(stage) {
+    try {
+      var crumbs = readCrumbs();
+      crumbs.push({ at: Date.now(), stage: String(stage == null ? "" : stage).slice(0, 80) });
+      if (crumbs.length > MAX_CRUMBS) crumbs = crumbs.slice(-MAX_CRUMBS);
+      root.localStorage.setItem(LS_KEY, JSON.stringify({ schemaVersion: SCHEMA, crumbs: crumbs }));
+    } catch (_e) {}
+  }
+  root.__bbHistCrumb = add;
+  root.__bbHistCrumbReport = function () {
+    var crumbs = readCrumbs();
+    var last = crumbs.length ? crumbs[crumbs.length - 1] : null;
+    var diedAt = null;
+    if (last && typeof last.stage === "string" && last.stage.indexOf("end:") !== 0) diedAt = last.stage;
+    return { schemaVersion: SCHEMA, lsKey: LS_KEY, crumbs: crumbs, lastCrumb: last, suspectedCrashAfter: diedAt };
+  };
+  root.__bbHistCrumbClear = function () { try { root.localStorage.removeItem(LS_KEY); } catch (_e) {} };
+})(typeof window !== "undefined" ? window : globalThis);
+/* === BB-HIST-CRUMB-V1 END === */
+
 /* === BB-HIST-REPAIR-V1 BEGIN === */
 /* STEP 4 — prediction-history repair job (director requirement R1).
    For EVERY saved prediction, re-derive (refetch) each team's latest 20 eligible completed
@@ -112195,12 +112255,56 @@ else setTimeout(renderPanel, 300);
         jobs.push(r);
       });
 
-      /* This is the only full ledger deep clone in a repair pass. Both the identity
-         index and known-at-prediction/period evidence read from this same snapshot. */
-      var snapshot = ledger.snapshot();
-      var nameIndex = buildNameIndex(snapshot);
-      var snapGames = snapshot && snapshot.games || {};
-      snapshot = null;
+      /* Task 0 memory fix: NEVER deep-clone the whole ledger on a phone — the full
+         JSON.clone of every game + claim history OOM-killed the owner's Safari tab right
+         after "Step: wire". Walk the live games once and keep ONLY the compact evidence
+         this pass needs: the normalized-name identity index and a per-game evidence map
+         (provider retrieval times + record ids, period rows, venue name, team raw
+         names). Deterministic and equivalent to the old snapshot path (tests assert
+         fingerprint equality). If the ledger predates forEachGame, fall back to it. */
+      if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:repair_walk");
+      var nameIndex = Object.create(null);
+      var snapGames = Object.create(null);
+      var walkedGames = 0;
+      var usedSnapshot = false;
+      if (typeof ledger.forEachGame === "function") {
+        ledger.forEachGame(function (g, cid) {
+          if (!g || !cid) return;
+          walkedGames++;
+          [g.homeTeam, g.awayTeam].forEach(function (t) {
+            if (!t || !t.nameNormalized) return;
+            var k = t.nameNormalized;
+            if (!nameIndex[k]) nameIndex[k] = {};
+            nameIndex[k][t.canonicalId] = true;
+          });
+          var ev = {};
+          var provs = g.providers || {};
+          var pk = Object.keys(provs);
+          if (pk.length) {
+            var pmap = {};
+            for (var pi = 0; pi < pk.length; pi++) {
+              var claim = provs[pk[pi]];
+              pmap[pk[pi]] = { retrievedAt: claim && claim.retrievedAt, providerRecordId: claim && claim.providerRecordId };
+            }
+            ev.providers = pmap;
+          }
+          var sc = g.scores || {};
+          if (sc.periodsHome || sc.periodsAway) ev.scores = { periodsHome: sc.periodsHome || null, periodsAway: sc.periodsAway || null };
+          if (g.venue && g.venue.name) ev.venue = { name: String(g.venue.name) };
+          if (g.homeTeam && g.homeTeam.nameRaw) ev.homeTeam = { nameRaw: String(g.homeTeam.nameRaw) };
+          if (g.awayTeam && g.awayTeam.nameRaw) ev.awayTeam = { nameRaw: String(g.awayTeam.nameRaw) };
+          snapGames[cid] = ev;
+        });
+      } else {
+        usedSnapshot = true;
+        var snapshot = ledger.snapshot();
+        var snapGamesFull = snapshot && snapshot.games || {};
+        nameIndex = buildNameIndex({ games: snapGamesFull });
+        snapGames = snapGamesFull;
+        snapshot = null;
+      }
+      Object.keys(nameIndex).forEach(function (k) { nameIndex[k] = Object.keys(nameIndex[k]).sort(); });
+      if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:repair_walk(" + walkedGames + ")");
       var bulkStarted = false;
       if (typeof ledger.beginBulk === "function" && typeof ledger.endBulk === "function") {
         ledger.beginBulk();
@@ -112229,7 +112333,8 @@ else setTimeout(renderPanel, 300);
         finalized: false,
         diagnostics: {
           sourceCollections: Object.keys(sources).length,
-          ledgerSnapshots: 1,
+          ledgerSnapshots: usedSnapshot ? 1 : 0,
+          gamesWalked: walkedGames,
           nameIndexBuilds: 1,
           coverageReports: 0,
           repairStoreWrites: 0
@@ -112318,7 +112423,9 @@ else setTimeout(renderPanel, 300);
       return session.result;
     }
 
+    if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:repair_store_write");
     var wr = writeState(state);
+    if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:repair_store_write");
     session.diagnostics.repairStoreWrites += 1;
     session.result = {
       ok: !!wr.ok && session.processingErrors.length === 0,
@@ -112364,10 +112471,12 @@ else setTimeout(renderPanel, 300);
       var sampleIds = Object.keys(session.samplesOut);
       if (sampleIds.length) {
         var putRes = null;
+        if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:samples_flush(" + sampleIds.length + ")");
         try { putRes = root.__bbHistSamplesPut(session.samplesOut); }
         catch (_spErr) { putRes = { ok: false, reason: "samples_put_error", error: String(_spErr && _spErr.message || _spErr) }; }
         if (putRes && putRes.ok === true) { session.samplesStored += sampleIds.length; session.samplesOut = Object.create(null); }
         else session.samplesErrors.push(String((putRes && (putRes.reason || putRes.error)) || "samples_put_failed"));
+        if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:samples_flush");
       }
     }
     if (opts.finalize === true) return Promise.resolve(finalizeRepairJob(session));
@@ -114033,9 +114142,16 @@ else setTimeout(renderPanel, 300);
   /* ---------- backfill team derivation (from the ledger's own team aliases) ---------- */
   function deriveBackfillTeams(ledger) {
     var teams = [], seen = {};
+    /* Task 0 memory fix: walk the live team store (forEachTeam) instead of the full
+       ledger snapshot clone; snapshot only as a last-resort fallback. */
     try {
-      var snap = typeof ledger.snapshot === "function" ? ledger.snapshot() : null;
-      var all = snap && snap.teams ? snap.teams : {};
+      var all = {};
+      if (typeof ledger.forEachTeam === "function") {
+        ledger.forEachTeam(function (t, cid) { if (t && cid) all[cid] = t; });
+      } else {
+        var snap = typeof ledger.snapshot === "function" ? ledger.snapshot() : null;
+        all = snap && snap.teams ? snap.teams : {};
+      }
       Object.keys(all).forEach(function (cid) {
         var t = all[cid];
         if (!t || !t.aliases) return;
@@ -114106,10 +114222,15 @@ else setTimeout(renderPanel, 300);
       done({ ok: false, reason: "api_unavailable" });
       return Promise.resolve(null);
     }
+    /* Task 0: breadcrumb every pipeline step start/end so a tab crash leaves the exact
+       stage on disk (the Learning panel reports the last unterminated "start:"). */
+    if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:" + label);
     return Promise.resolve().then(fn).then(function (out) {
+      if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:" + label);
       done({ ok: true, result: out });
       return out;
     }, function (err) {
+      if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:" + label + "(error:" + String(err && err.message || err).slice(0, 40) + ")");
       done({ ok: false, reason: "failed", error: String(err && err.message || err) });
       return null;
     });
@@ -114459,7 +114580,9 @@ else setTimeout(renderPanel, 300);
        re-reading sources, cloning/indexing the ledger and writing state per chunk. */
     if (!Array.isArray(opts.predictions) && !opts.repairImpl &&
         typeof root.__bbHistRepairPrepare === "function" && typeof root.__bbHistRepairRun === "function") {
+      if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:repair_prepare");
       return Promise.resolve().then(function () { return root.__bbHistRepairPrepare({}); }).then(function (session) {
+        if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:repair_prepare");
         var rows = session && Array.isArray(session.jobs) ? session.jobs : null;
         if (!rows) throw new Error("repair_prepare_returned_no_jobs");
         var total = rows.length;
@@ -114487,9 +114610,11 @@ else setTimeout(renderPanel, 300);
         for (var i = 0; i < rows.length; i += REPAIR_CHUNK) {
           (function (batch, isLast) {
             chain = chain.then(function () {
+              if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:repair_chunk(" + Math.min(i + REPAIR_CHUNK, rows.length) + "/" + rows.length + ")");
               return Promise.resolve().then(function () {
                 return root.__bbHistRepairRun({ session: session, predictions: batch, finalize: isLast });
               }).then(function (out) {
+                if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:repair_chunk");
                 lastOut = out;
                 if (out && out.ok === false) {
                   failedChunks++;
@@ -114522,6 +114647,7 @@ else setTimeout(renderPanel, 300);
           return entry;
         });
       }).catch(function (err) {
+        if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:repair_prepare(error:" + String(err && err.message || err).slice(0, 40) + ")");
         var entry = { step: "repair", ok: false, chunked: true, repaired: 0, total: 0,
           failedChunks: 1, error: String(err && err.message || err) };
         results.push(entry);
@@ -114917,6 +115043,15 @@ else setTimeout(renderPanel, 300);
         });
         var del = log.sofascoreBackups && log.sofascoreBackups.length;
         if (del) lines.push("SofaScore delete backups kept: " + del);
+        /* Task 0: show where the last run died, if it died (crash breadcrumbs). */
+        if (typeof root.__bbHistCrumbReport === "function") {
+          var cr = root.__bbHistCrumbReport();
+          if (cr && cr.suspectedCrashAfter) {
+            lines.push("⚠ Last run appears to have CRASHED at: " + cr.suspectedCrashAfter);
+          } else if (cr && cr.crumbs && cr.crumbs.length) {
+            lines.push("Last run completed all " + cr.crumbs.length + " tracked stages (no crash).");
+          }
+        }
         el.textContent = lines.join("\n") || "No runs yet.";
       }
       function togglePanel() {
@@ -114926,6 +115061,7 @@ else setTimeout(renderPanel, 300);
       }
       root.document.getElementById("bbHistPipelineClose").addEventListener("click", function () { panel.style.display = "none"; });
       root.document.getElementById("bbHistPipelineRun").addEventListener("click", function () {
+        if (typeof root.__bbHistCrumbClear === "function") root.__bbHistCrumbClear();
         status("Running…");
         runPipeline({ export: false, onStep: function (name, info) {
           status("Step: " + name + (info && info.skipped ? " (skipped)" : ""));

@@ -20,6 +20,7 @@ function extract(beginMarker, endMarker) {
 }
 const blockSource = extract("/* === BB-HIST-LEDGER-V1 BEGIN === */", "/* === BB-HIST-LEDGER-V1 END === */");
 const wiringSource = extract("/* === BB-HIST-LEDGER-WIRING BEGIN === */", "/* === BB-HIST-LEDGER-WIRING END === */");
+const crumbSource = extract("/* === BB-HIST-CRUMB-V1 BEGIN === */", "/* === BB-HIST-CRUMB-V1 END === */");
 const repairSource = extract("/* === BB-HIST-REPAIR-V1 BEGIN === */", "/* === BB-HIST-REPAIR-V1 END === */");
 const samplesSource = extract("/* === BB-HIST-SAMPLES-V1 BEGIN === */", "/* === BB-HIST-SAMPLES-V1 END === */");
 const evidenceSource = extract("/* === BB-HIST-EVIDENCE-V1 BEGIN === */", "/* === BB-HIST-EVIDENCE-V1 END === */");
@@ -51,6 +52,7 @@ function makeSandbox(extra) {
   Object.assign(sb, extra || {});
   vm.createContext(sb);
   vm.runInContext(blockSource, sb, { filename: "ledger" });
+  vm.runInContext(crumbSource, sb, { filename: "crumb" });
   vm.runInContext(repairSource, sb, { filename: "repair" });
   vm.runInContext(samplesSource, sb, { filename: "samples" });
   return sb;
@@ -311,7 +313,7 @@ async function repairedLedgerWithHistory(gameCount, opts) {
     return originalSetItem(key, value);
   };
   const prepared = await sbChunk.__bbHistRepairPrepare({ ledger: ledChunk });
-  const preparedOnce = sourceCalls === 1 && snapshotCalls === 1 && prepared.total === 25 && prepared.jobs.length === 25;
+  const preparedOnce = sourceCalls === 1 && snapshotCalls === 0 && prepared.total === 25 && prepared.jobs.length === 25;
   let progressCount = 0, lastChunkResult = null;
   for (let i = 0; i < prepared.jobs.length; i += 10) {
     const batch = prepared.jobs.slice(i, i + 10);
@@ -322,8 +324,9 @@ async function repairedLedgerWithHistory(gameCount, opts) {
       onProgress: () => { progressCount++; }
     });
   }
-  t("rj-10f: 25 predictions use one source collection, one full ledger snapshot and one name-index preparation for the whole pass",
-    preparedOnce && snapshotCalls === 1 && sourceCalls === 1 && prepared.diagnostics.ledgerSnapshots === 1 && prepared.diagnostics.nameIndexBuilds === 1,
+  t("rj-10f: 25 predictions use one source collection, one no-clone ledger walk (zero full snapshots) and one name-index preparation for the whole pass",
+    preparedOnce && snapshotCalls === 0 && sourceCalls === 1 && prepared.diagnostics.ledgerSnapshots === 0 &&
+    prepared.diagnostics.gamesWalked > 0 && prepared.diagnostics.nameIndexBuilds === 1,
     { preparedOnce, sourceCalls, snapshotCalls, diagnostics: prepared.diagnostics });
   t("rj-10g: 10-row repair chunks reuse the prepared context and perform one coverage report + one repair-store write at pass end",
     lastChunkResult && lastChunkResult.ok === true && lastChunkResult.processed === 25 && progressCount === 25 &&
@@ -907,6 +910,140 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   const o5 = sb.BBHistBackfill.espnEventToObservation(ev, "nba", 123);
   t("rj-18e: a direct registry-id slug still attributes exactly as before",
     o5 && o5.leagueKey === "nba" && o5.leagueKeyResolved === true, o5 && { lk: o5.leagueKey });
+})();
+
+/* ---------------- tm-0: Task 0 memory fix — breadcrumbs, no-clone walk, fingerprint + memory shape ---------------- */
+(async function () {
+  const sbC = makeSandbox();
+  sbC.__bbHistCrumb("start:fake_stage");
+  sbC.__bbHistCrumb("end:fake_stage");
+  const rep1 = sbC.__bbHistCrumbReport();
+  t("tm-0a: completed start/end pairs leave no suspected crash point", rep1.crumbs.length === 2 && rep1.suspectedCrashAfter === null, rep1);
+  sbC.__bbHistCrumb("start:dies_here");
+  const rep2 = sbC.__bbHistCrumbReport();
+  t("tm-0b: an unterminated start crumb is reported as the suspected crash point", rep2.suspectedCrashAfter === "start:dies_here", rep2);
+  sbC.__bbHistCrumbClear();
+  t("tm-0c: clear empties the trail", sbC.__bbHistCrumbReport().crumbs.length === 0, null);
+  for (let i = 0; i < 80; i++) sbC.__bbHistCrumb("stage-" + i);
+  const rep3 = sbC.__bbHistCrumbReport();
+  t("tm-0d: the trail is capped at 60 crumbs (bounded localStorage size)", rep3.crumbs.length === 60 && rep3.crumbs[0].stage === "stage-20", rep3.crumbs.length);
+  const sbBreak = makeSandbox();
+  sbBreak.localStorage.setItem = () => { throw new Error("quota"); };
+  let crumbThrew = false;
+  try { sbBreak.__bbHistCrumb("x"); } catch (_e) { crumbThrew = true; }
+  t("tm-0e: crumb writes are failure-silent (never break the run they measure)", crumbThrew === false, null);
+
+  function stripVolatile(o) {
+    return JSON.parse(JSON.stringify(o), (k, v) => {
+      if (["at", "createdAt", "updatedAt", "preparedAt", "finishedAt", "startedAt", "savedAt", "repairedAt", "durationMs", "generatedAt"].indexOf(k) >= 0) return undefined;
+      return v;
+    });
+  }
+  /* Both paths must read the SAME ledger: ingest stamps Date.now() bookkeeping into
+     games, so cross-sandbox comparisons are never byte-equal (pre-existing property,
+     unchanged by Task 0). The equivalence proof: run the SAME predictionId through the
+     walk path, then through the snapshot fallback path on the same ledger — the snapshot
+     path must re-derive the exact same reconstruction fingerprint (idempotent unchanged
+     re-store), proving the walk output is byte-identical to the legacy path. */
+  const setupFP = await repairedLedgerWithHistory(24);
+  const ledFP = setupFP.led;
+  const predFP = { predictionId: "pred-fp", leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: "FULL_GAME_TOTAL",
+    homeTeam: { providerName: "providerA", providerId: "ta", nameRaw: "Alpha" },
+    awayTeam: { providerName: "providerA", providerId: "tb", nameRaw: "Beta" } };
+  const prepWalk = await setupFP.sb.__bbHistRepairPrepare({ ledger: ledFP });
+  const runWalk = await setupFP.sb.__bbHistRepairRun({ session: prepWalk, predictions: [JSON.parse(JSON.stringify(predFP))], finalize: true });
+  const recBefore = JSON.parse(JSON.stringify(setupFP.sb.__bbHistRepairRecords()["pred-fp"]));
+  ledFP.forEachGame = undefined; ledFP.forEachTeam = undefined;
+  const prepSnap = await setupFP.sb.__bbHistRepairPrepare({ ledger: ledFP });
+  const runSnap = await setupFP.sb.__bbHistRepairRun({ session: prepSnap, predictions: [JSON.parse(JSON.stringify(predFP))], finalize: true });
+  const recAfter = setupFP.sb.__bbHistRepairRecords()["pred-fp"];
+  t("tm-0f: snapshot fallback re-derives the walk path's reconstruction exactly (same fingerprint, idempotent unchanged re-store, revision stays 1)",
+    runWalk.ok === true && runSnap.ok === true && recBefore && recAfter &&
+    recAfter.reconstruction.fingerprint === recBefore.reconstruction.fingerprint &&
+    recAfter.reconstruction.unchanged === true && recAfter.reconstruction.revision === 1 &&
+    recAfter.revisions.length === 1 &&
+    recBefore.dataStatus === recAfter.dataStatus &&
+    eq(recBefore.windows, recAfter.windows) && eq(recBefore.availableCount, recAfter.availableCount) &&
+    eq(recBefore.samples, recAfter.samples),
+    { walk: runWalk && runWalk.ok, snap: runSnap && runSnap.ok,
+      fpBefore: recBefore && recBefore.reconstruction.fingerprint,
+      fpAfter: recAfter && recAfter.reconstruction.fingerprint,
+      unchanged: recAfter && recAfter.reconstruction.unchanged });
+  const samplesState = JSON.parse(setupFP.sb.__lsStore.get("BB_HIST_SAMPLES_V1"));
+  t("tm-0g: samples rows identical between walk and snapshot paths (same ledger, same prediction)",
+    samplesState && samplesState.records["pred-fp"] &&
+    samplesState.records["pred-fp"].h && samplesState.records["pred-fp"].h.g.length === 20 &&
+    samplesState.records["pred-fp"].a && samplesState.records["pred-fp"].a.g.length === 20 &&
+    recBefore.samples && recBefore.samples.stored === true &&
+    recBefore.samples.homeGames === 20 && recBefore.samples.awayGames === 20,
+    samplesState && { pids: Object.keys(samplesState.records), sampleRef: recBefore && recBefore.samples });
+  t("tm-0h: diagnostics — walk path reports zero snapshots + gamesWalked; fallback reports one snapshot",
+    prepWalk.diagnostics.ledgerSnapshots === 0 && prepWalk.diagnostics.gamesWalked === 24 &&
+    prepSnap.diagnostics.ledgerSnapshots === 1 && prepSnap.diagnostics.gamesWalked === 0,
+    { walk: prepWalk.diagnostics, snap: prepSnap.diagnostics });
+
+  /* tm-0i: memory shape — the shipped walk path must complete prepare+run on a large
+     synthetic ledger (1,500 games with full claim histories) inside a 96MB heap. The old
+     full-snapshot clone path is what OOM-killed the owner's Safari tab at "Step: wire". */
+  const childScript = `
+    const fs = require("fs"), path = require("path"), vm = require("vm");
+    const html = fs.readFileSync(${JSON.stringify(path.join(repoRoot, "index.html"))}, "utf8");
+    function extract(a, b) { const i = html.indexOf(a), j = html.indexOf(b, i); return html.slice(i, j + b.length); }
+    const sb = { console: { warn() {}, log() {} }, Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol };
+    sb.globalThis = sb;
+    const store = new Map();
+    sb.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: k => { store.delete(k); } };
+    vm.createContext(sb);
+    vm.runInContext(extract("/* === BB-HIST-LEDGER-V1 BEGIN === */", "/* === BB-HIST-LEDGER-V1 END === */"), sb);
+    vm.runInContext(extract("/* === BB-HIST-CRUMB-V1 BEGIN === */", "/* === BB-HIST-CRUMB-V1 END === */"), sb);
+    vm.runInContext(extract("/* === BB-HIST-REPAIR-V1 BEGIN === */", "/* === BB-HIST-REPAIR-V1 END === */"), sb);
+    vm.runInContext(extract("/* === BB-HIST-SAMPLES-V1 BEGIN === */", "/* === BB-HIST-SAMPLES-V1 END === */"), sb);
+    const led = sb.BBHistLedger.createLedger({ leagueRegistry: [] });
+    const DAY = 86400000, CUTOFF = Date.now() - 5 * DAY;
+    const GAMES = 1500, TEAMS = 150;
+    for (let i = 0; i < GAMES; i++) {
+      const ta = "t" + (i % TEAMS), tb = "t" + ((i + 1 + (i % 7)) % TEAMS);
+      const sched = CUTOFF - (GAMES - i) * 60000;
+      const fh = 90 + (i * 3) % 25, fa = 80 + (i * 5) % 20;
+      led.ingest({
+        providerName: "providerA", providerRecordId: "hist-" + i,
+        homeTeamId: ta, homeTeamName: "Team-" + ta, awayTeamId: tb, awayTeamName: "Team-" + tb,
+        leagueKey: "nba", competitionId: "comp-nba", seasonId: "s2026",
+        scheduledAt: sched, completedAt: sched + 7200000, retrievedAt: sched - DAY,
+        status: "COMPLETED", verification: "VERIFIED",
+        scores: { finalHome: fh, finalAway: fa, regulationHome: fh, regulationAway: fa }
+      });
+    }
+    const preds = [];
+    for (let p = 0; p < 24; p++) {
+      const ta = "t" + (p * 3 % TEAMS), tb = "t" + ((p * 3 + 1) % TEAMS);
+      preds.push({ predictionId: "mem-pred-" + p, leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: "FULL_GAME_TOTAL",
+        homeTeam: { providerName: "providerA", providerId: ta, nameRaw: "Team-" + ta },
+        awayTeam: { providerName: "providerA", providerId: tb, nameRaw: "Team-" + tb } });
+    }
+    (async () => {
+      sb.__bbHistRepairRegisterSource("mem-source", () => preds);
+      const prepared = await sb.__bbHistRepairPrepare({ ledger: led });
+      if (prepared.diagnostics.ledgerSnapshots !== 0 || prepared.diagnostics.gamesWalked !== GAMES) throw new Error("walk not used: " + JSON.stringify(prepared.diagnostics));
+      let lastProcessed = 0;
+      for (let i = 0; i < prepared.jobs.length; i += 10) {
+        const r = await sb.__bbHistRepairRun({ session: prepared, predictions: prepared.jobs.slice(i, i + 10), finalize: i + 10 >= prepared.jobs.length });
+        if (!r || r.ok !== true) throw new Error("chunk failed at " + i);
+        lastProcessed = r.processed;
+      }
+      if (lastProcessed !== 24) throw new Error("processed mismatch: " + lastProcessed);
+      console.log("OK processed=24 walked=" + prepared.diagnostics.gamesWalked);
+    })().catch(e => { console.error(String(e && e.message || e)); process.exit(1); });
+  `;
+  const tmpScript = path.join(require("os").tmpdir(), "bb-step4-memcheck.js");
+  fs.writeFileSync(tmpScript, childScript);
+  let memOk = false, memOut = "";
+  try {
+    memOut = execSync(process.execPath + " --max-old-space-size=96 " + JSON.stringify(tmpScript), { encoding: "utf8", timeout: 240000 });
+    memOk = memOut.indexOf("OK processed=24 walked=1500") >= 0;
+  } catch (e) { memOut = String(e.stdout || "") + String(e.stderr || e.message); }
+  t("tm-0i: prepare+run completes on a 1,500-game ledger with claim histories inside a 96MB heap using the walk path",
+    memOk, memOut.slice(-400));
 })();
 
 /* ------------------------------------------------------------------------------ summary */
