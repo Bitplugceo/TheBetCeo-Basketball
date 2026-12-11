@@ -356,3 +356,22 @@ Research outcomes: VERIFIED_BY_OFFICIAL_EVIDENCE 72 · RESEARCH_GAP_DOCUMENTED 2
 - Local suite: 77/77 tests passing.
 
 Scope preserved: 305 selectable option entries, 304 real selectable competitions, 1 catch-all (UNKNOWN), 306 registry records, registry-only El Salvador entry. No index.html, prediction, market, settlement or freeze code touched. Step 3 ledger untouched (frozen). Status remains STEP 2 PARTIAL pending director acceptance.
+
+## Close-out Part D — evidence research batches (2026-12-11)
+
+Director's close-out order Part D (D1–D4): research every non-VERIFIED real competition against official sources; upgrade to VERIFIED only with a citation (URL, document name, exact clause, access date); record market-eligibility consequences; reconcile counts (306 registry / 305 selectable incl. catch-all / 304 selectable real + 1 registry-only real).
+
+### Batch 1 — FIBA-jurisdiction international competitions
+
+- Method: direct retrieval of two official FIBA documents from the official FIBA document host (assets.fiba.basketball):
+  - Official Basketball Rules 2024 (v1.0a) — Article 8 text retrieved (8.1 four 10-minute quarters; 8.3 two-minute quarter intervals; 8.4 15-minute half-time; 8.7 five-minute overtimes).
+  - Internal Regulations Book 2 — Competitions (edition in force 3 December 2026) — Chapter 1 scope enumeration retrieved: item 3(i) Olympic Basketball Tournaments; 3(m) all FIBA youth-category Continental Cups (U20/U18/U16); 3(n) all qualifying games and tournaments; point 4 FIBA Club Competitions = international club competitions organised by FIBA or its Regional Offices.
+- Upgraded (14): international_olympic_tournament, international_olympic_games_qf, international_u18_ec_div_a, international_u18_ec_div_b, international_u18_european_challengers, international_u20_european_challengers, international_asia_cup_qualification, international_champions_league_americas, international_liga_sudamericana, international_fiba_americas_league, international_eurochallenge, international_wasl_final_8, international_wasl_gulf_league, international_wasl_west_asia.
+- Scope-checked but NOT upgraded (22 international_* and friendly competitions outside the retrieved Book 2 scope: multisport games, invitational events, private regional leagues, Euroleague Basketball events): each now carries a closeoutScopeCheck research-log entry naming the exact reason the FIBA scope chain cannot verify it.
+- Counts before → after: VERIFIED 72 → 86; CODE-OBSERVED 225 → 211; ASSUMED 8 (unchanged); UNKNOWN 1 (catch-all, unchanged).
+- D3: every one of the 306 records now carries a marketEligibilityConsequence field stating the validation consequence of its evidence status.
+- D4: new suite `tests/run-partd-tests.js` (17 tests, CI workflow `.github/workflows/partd-tests.yml`) checks: every VERIFIED entry carries a genuine official citation (https URL, authority, title, article/section, quotes, retrieval date, applicableRecordIds including the record, facts matching the recorded format); every non-VERIFIED real competition keeps a documented research gap and no fabricated evidence; market-eligibility consequences present on all records; counts and the coverage matrix reconcile with the JSON registry.
+
+### Remaining non-VERIFIED: 219 real competitions (211 CODE-OBSERVED + 8 ASSUMED), each with an individual research gap
+
+Batch 2 (domestic leagues by region) and beyond remain outstanding. Web search for domestic-league regulations (BNXT League, NBL Australia, NBB Brasil) returned no results in the agent environment on 2026-12-11; these stay CODE-OBSERVED with recorded research gaps rather than being upgraded or guessed. Step 2 remains DELIVERED — AWAITING OWNER ACCEPTANCE, not complete.

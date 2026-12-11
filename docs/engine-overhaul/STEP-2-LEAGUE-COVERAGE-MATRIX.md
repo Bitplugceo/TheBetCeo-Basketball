@@ -144,23 +144,23 @@ Evidence counts (recalculated from the records, Rev 5): VERIFIED 72 · ASSUMED 8
 | `international_aba_liga_2` | Y | International - ABA Liga 2 | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 11469 | 26658 | `—` | 17 |
 | `international_alpe_adria_cup` | Y | International - Alpe Adria Cup | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 2156 | 2370 | `—` | 17 |
 | `international_asean_basketball_league` | Y | International - ASEAN Basketball League | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 1756 | 1756 | `—` | 17 |
-| `international_asia_cup_qualification` | Y | International - Asia Cup Qualification | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 14712 | 32001 | `—` | 17 |
+| `international_asia_cup_qualification` | Y | International - Asia Cup Qualification | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 14712 | 32001 | `—` | 17 |
 | `international_asian_games` | Y | International - Asian Games | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 10707 | 1918 | `—` | 17 |
 | `international_balkan_league` | Y | International - Balkan League | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 2003 | `—` | 17 |
 | `international_baltic_basketball_league` | Y | International - Baltic Basketball League | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 582 | 582 | `—` | 17 |
 | `international_basketball_supercup` | Y | International - Basketball Supercup | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 941 | `—` | 17 |
-| `international_champions_league_americas` | Y | International - Champions League Americas | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 14360 | 30754 | `international-champions-league-americas` | 17 |
+| `international_champions_league_americas` | Y | International - Champions League Americas | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 14360 | 30754 | `international-champions-league-americas` | 17 |
 | `international_champions_league_asia_east` | Y | International - Champions League Asia - East | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 25304 | 46157 | `—` | 17 |
 | `international_commonwealth_games` | Y | International - Commonwealth Games | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 11040 | 24217 | `—` | 17 |
 | `international_czech_slovak_cup` | Y | International - Czech-Slovak Cup | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 21959 | 42203 | `—` | 17 |
 | `international_estonian_latvian_league` | Y | International - Estonian-Latvian League | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 11479 | 26696 | `—` | 17 |
-| `international_eurochallenge` | Y | International - Eurochallenge | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 653 | `—` | 17 |
+| `international_eurochallenge` | Y | International - Eurochallenge | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | — | 653 | `—` | 17 |
 | `international_euroleague_supercup_2026` | Y | International - Euroleague SuperCup | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 37127 | 52954 | `—` | 17 |
 | `international_european_north_basketball_league` | Y | International - European North Basketball League | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 21144 | 41118 | `—` | 17 |
 | `international_fiba_afrobasket` | Y | International - FIBA AfroBasket | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 931 | 931 | `—` | 17 |
 | `international_fiba_afrobasket_qualification` | Y | International - FIBA AfroBasket, Qualification | International | 4 | STANDARD_FIBA | VERIFIED | none | 22040 | — | `—` | 17 |
 | `international_fiba_afrocan` | Y | International - Fiba Afrocan | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 13827 | 29628 | `—` | 17 |
-| `international_fiba_americas_league` | Y | International - FIBA Americas League | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 1242 | 1242 | `—` | 17 |
+| `international_fiba_americas_league` | Y | International - FIBA Americas League | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 1242 | 1242 | `—` | 17 |
 | `international_fiba_americup_qualifiers` | Y | International - FIBA Americup, Qualifiers | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 14711 | 31999 | `—` | 17 |
 | `international_fiba_asia_champions_cup` | Y | International - FIBA Asia Champions Cup | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | — | 949 | `—` | 17 |
 | `international_fiba_asia_cup` | Y | International - FIBA Asia Cup | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 943 | 943 | `—` | 17 |
@@ -168,30 +168,30 @@ Evidence counts (recalculated from the records, Rev 5): VERIFIED 72 · ASSUMED 8
 | `international_fiba_oceania_championship` | Y | International - FIBA Oceania Championship | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | — | 949 | `—` | 17 |
 | `international_fiba_s_american_ch_sh` | Y | International - FIBA S. American Ch.sh. | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | — | 1796 | `—` | 17 |
 | `international_liga_aba_super_cup` | Y | International - Liga ABA Super Cup | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 11468 | 26656 | `—` | 17 |
-| `international_liga_sudamericana` | Y | International - Liga Sudamericana | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 1936 | 1936 | `—` | 17 |
-| `international_olympic_games_qf` | Y | International - Olympic Games, QF | International | 4 | STANDARD_FIBA | CODE-OBSERVED | none | — | — | `—` | 17 |
-| `international_olympic_tournament` | Y | International - Olympic Tournament | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 276 | `—` | 17 |
+| `international_liga_sudamericana` | Y | International - Liga Sudamericana | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 1936 | 1936 | `—` | 17 |
+| `international_olympic_games_qf` | Y | International - Olympic Games, QF | International | 4 | STANDARD_FIBA | VERIFIED | none | — | — | `—` | 17 |
+| `international_olympic_tournament` | Y | International - Olympic Tournament | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | — | 276 | `—` | 17 |
 | `international_pan_american_games` | Y | International - Pan American Games | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 29650 | `—` | 17 |
 | `international_sea_games` | Y | International - SEA Games | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 31309 | `—` | 17 |
 | `international_the_asian_tournament` | Y | International - The Asian Tournament | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 31390 | 49334 | `—` | 17 |
 | `international_u17_world_cup` | Y | International - U17 World Cup | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 35726 | 52158 | `—` | 17 |
-| `international_u18_ec_div_a` | Y | International - U18 EC Div. A | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 895 | `—` | 17 |
-| `international_u18_ec_div_b` | Y | International - U18 EC Div. B | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 896 | `—` | 17 |
-| `international_u18_european_challengers` | Y | International - U18 European Challengers | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 17102 | 34754 | `—` | 17 |
+| `international_u18_ec_div_a` | Y | International - U18 EC Div. A | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | — | 895 | `—` | 17 |
+| `international_u18_ec_div_b` | Y | International - U18 EC Div. B | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | — | 896 | `—` | 17 |
+| `international_u18_european_challengers` | Y | International - U18 European Challengers | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 17102 | 34754 | `—` | 17 |
 | `international_u18_fiba_americup` | Y | International - U18 FIBA Americup | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 11119 | 24722 | `—` | 17 |
 | `international_u18_fiba_asia_cup` | Y | International - U18 FIBA Asia Cup | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 9343 | 14003 | `—` | 17 |
 | `international_u18_next_generation_tournament` | Y | International - U18 Next Generation Tournament | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 22416 | 42743 | `—` | 17 |
 | `international_u19_world_championship` | Y | International - U19 World Championship | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 887 | 887 | `—` | 17 |
 | `international_u20_central_american_and_caribbean_games` | Y | International - U20 Central American and Caribbean Games | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 36432 | 25739 | `—` | 17 |
-| `international_u20_european_challengers` | Y | International - U20 European Challengers | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 17050 | 34742 | `—` | 17 |
+| `international_u20_european_challengers` | Y | International - U20 European Challengers | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 17050 | 34742 | `—` | 17 |
 | `international_u20_international_friendly_games` | Y | International - U20 International Friendly Games | International | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 27251 | — | `—` | 17 |
 | `international_u22_torneo_interligas` | Y | International - U22 Torneo Interligas | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 14093 | 44097 | `—` | 17 |
 | `international_united_cup` | Y | International - United Cup | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 48987 | `—` | 17 |
 | `international_united_league_super_cup` | Y | International - United League Super Cup | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 17283 | 35262 | `—` | 17 |
 | `international_united_youth_league` | Y | International - United Youth League | International | 4 | STANDARD_FIBA | CODE-OBSERVED | none | — | — | `—` | 17 |
-| `international_wasl_final_8` | Y | International - WASL Final 8 | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 22534 | 41776 | `—` | 17 |
-| `international_wasl_gulf_league` | Y | International - WASL Gulf League | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 21612 | 41774 | `—` | 17 |
-| `international_wasl_west_asia` | Y | International - WASL West Asia | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 21611 | 41772 | `—` | 17 |
+| `international_wasl_final_8` | Y | International - WASL Final 8 | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 22534 | 41776 | `—` | 17 |
+| `international_wasl_gulf_league` | Y | International - WASL Gulf League | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 21612 | 41774 | `—` | 17 |
+| `international_wasl_west_asia` | Y | International - WASL West Asia | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 21611 | 41772 | `—` | 17 |
 | `international_william_jones_cup` | Y | International - William Jones Cup | International | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 22861 | 29450 | `—` | 17 |
 | `intl_friendly` | Y | International - International Friendly Games | International | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 871 | — | `—` | 17 |
 | `iran_super_league` | Y | Iran - Super League | iran* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 11511 | 26882 | `—` | 17 |
