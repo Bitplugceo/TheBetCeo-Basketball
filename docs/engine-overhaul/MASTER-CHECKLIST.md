@@ -337,7 +337,7 @@ health. Challenger promotion only through the full controlled process with rollb
 | 3 | Historical match ledger | 🔶 DELIVERED — AWAITING OWNER ACCEPTANCE (rev 6 + close-out Part B `5d70053`: crosswalk, alias candidates, B3 timestamps report, storage self-test) | 319/319 + 44/44 tests, CI green |
 | 4 | Retrieve/repair/verify (+ R1 repair job) | 🔶 DELIVERED — AWAITING OWNER ACCEPTANCE (close-out Part C `013941b`: source wiring, cutoff provenance, backfill, verification, statuses, knownAtPrediction, export) | 47/47 + 59/59 tests, CI green |
 | 5 | Market & settlement rules | ⛔ NOT STARTED | — |
-| 6 | Durable R2 research archive | ⛔ NOT STARTED | — |
+| 6 | Durable R2 research archive | 🔶 IN PROGRESS — director pulled forward: hist ledger + Step 4 repair snapshots now auto-pushed to R2 (`hist/<user>/{ledger,repair}/`, 5 versions retained) after every pipeline run via `BB-HIST-R2SYNC-V1` + Worker `/hist-sync/v1/`; full research-archive migration (Step 6 proper) still outstanding | 21/21 r2sync tests, CI green |
 | 7 | Score-only input policy | ⛔ NOT STARTED | — |
 | 8 | Chronological replay engine | ⛔ NOT STARTED | — |
 | 9 | Baseline score formula (w=0.5) | ⛔ NOT STARTED | — |

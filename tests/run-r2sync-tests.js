@@ -1,0 +1,248 @@
+/* Step 6 (pulled forward) R2 durable-storage suite — runs the EXACT
+   BB-HIST-R2SYNC-V1 block from index.html in a Node vm sandbox. Covers: push of
+   both kinds (ledger + repair) to the Worker hist-sync endpoint, fingerprint
+   skip on unchanged data, force push, honest failure reporting (no worker base,
+   no user key, network error, HTTP error), status/pull round-trip, LS key
+   isolation, and block hygiene (fetch ONLY to the worker base, only its own LS
+   key written, no production-store writes, no literal store keys). */
+const fs = require("fs");
+const vm = require("vm");
+
+const src = fs.readFileSync(`${__dirname}/../index.html`, "utf8");
+function extract(a, b) {
+  const i = src.indexOf(a);
+  if (i === -1) throw new Error(`marker not found: ${a}`);
+  const j = src.indexOf(b, i);
+  return src.slice(i, j + b.length);
+}
+const r2syncSource = extract("/* === BB-HIST-R2SYNC-V1 BEGIN ===", "/* === BB-HIST-R2SYNC-V1 END === */");
+
+let passed = 0, failed = 0;
+const failures = [];
+function t(name, cond, detail) {
+  if (cond) { passed++; }
+  else { failed++; failures.push({ name, detail: detail === undefined ? null : detail }); }
+}
+
+function makeSandbox(opts) {
+  opts = opts || {};
+  const ls = new Map();
+  const sb = {
+    console: { warn() {}, log() {}, error() {} },
+    Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol,
+    setTimeout, clearTimeout
+  };
+  sb.globalThis = sb;
+  sb.localStorage = {
+    getItem: k => (ls.has(k) ? ls.get(k) : null),
+    setItem: (k, v) => { ls.set(k, String(v)); },
+    removeItem: k => { ls.delete(k); }
+  };
+  if (opts.workerBase) sb.bbWorkerBase = () => opts.workerBase;
+  if (opts.userKey) {
+    sb.bbALVaultUser = () => opts.userKey;
+  }
+  if (opts.ledger) sb.__bbHistLedgerReady = () => Promise.resolve(opts.ledger);
+  if (opts.repair) {
+    sb.__bbHistRepairRecords = () => opts.repair.records;
+    sb.__bbHistRepairReport = () => opts.repair.report;
+    sb.__bbHistRepairStatus = () => opts.repair.status;
+  }
+  vm.createContext(sb);
+  vm.runInContext(r2syncSource, sb, { filename: "r2sync" });
+  return { sb, ls };
+}
+
+function fakeFetch(routes) {
+  const calls = [];
+  const f = (url, init) => {
+    calls.push({ url: String(url), method: init && init.method || "GET", headers: init && init.headers || {}, body: init && init.body || null });
+    const handler = routes(calls[calls.length - 1]);
+    return Promise.resolve({
+      ok: !handler || handler.ok !== false,
+      status: handler && handler.status || 200,
+      text: () => Promise.resolve(handler && handler.body != null ? JSON.stringify(handler.body) : JSON.stringify({ ok: true }))
+    });
+  };
+  f.calls = calls;
+  return f;
+}
+
+function goodLedger() {
+  return { snapshot: () => ({ games: { g1: { fixtureId: "g1" } }, teams: { t1: { teamId: "t1" } }, meta: { schema: "v1" } }) };
+}
+function goodRepair() {
+  return { records: [{ id: "r1", status: "CORRECTED" }], report: { totals: { records: 1 } }, status: { at: 1 } };
+}
+
+(async function main() {
+  const BASE = "https://worker.example";
+  const USER = "testuser1234567890";
+
+  /* r2-1/r2-2: successful push of both kinds */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const f = fakeFetch(() => ({ body: { ok: true, savedAt: "2026-12-11T00:00:00.000Z", bytes: 10 } }));
+    const res = await sb.__bbHistR2Push({ fetchImpl: f });
+    t("r2-1: push reports ok with both kinds",
+      res.ok === true && res.ledger.ok === true && res.repair.ok === true, res);
+    const ledgerCalls = f.calls.filter(c => c.url.indexOf("/hist-sync/v1/ledger") !== -1);
+    const repairCalls = f.calls.filter(c => c.url.indexOf("/hist-sync/v1/repair") !== -1);
+    t("r2-2: push posts ledger and repair bodies to the worker endpoint with the user header",
+      ledgerCalls.length === 1 && repairCalls.length === 1
+      && ledgerCalls[0].headers["X-Engine-User"] === USER
+      && repairCalls[0].headers["X-Engine-User"] === USER
+      && JSON.parse(ledgerCalls[0].body).schema === "bb-hist-ledger-snapshot-v1"
+      && JSON.parse(ledgerCalls[0].body).games && JSON.parse(ledgerCalls[0].body).games.g1
+      && JSON.parse(repairCalls[0].body).schema === "bb-hist-repair-snapshot-v1"
+      && JSON.parse(repairCalls[0].body).payload.records.length === 1,
+      { ledgerCalls, repairCalls });
+  }
+
+  /* r2-3: fingerprint skip on unchanged data */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const f = fakeFetch(() => ({ body: { ok: true, savedAt: "x", bytes: 1 } }));
+    const first = await sb.__bbHistR2Push({ fetchImpl: f });
+    const before = f.calls.length;
+    const second = await sb.__bbHistR2Push({ fetchImpl: f });
+    t("r2-3: a second push with unchanged data is skipped by fingerprint, not re-uploaded",
+      first.ok === true && second.ok === true && second.ledger.skipped === true && second.repair.skipped === true
+      && f.calls.length === before, { first, second, before, after: f.calls.length });
+  }
+
+  /* r2-4: changed data is re-uploaded; force pushes even when unchanged */
+  {
+    const { sb, ls } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const f = fakeFetch(() => ({ body: { ok: true, savedAt: "x", bytes: 1 } }));
+    await sb.__bbHistR2Push({ fetchImpl: f });
+    const afterFirst = f.calls.length;
+    /* ledger content changes -> new fingerprint -> re-upload */
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ games: { g1: { fixtureId: "g1", extra: 1 } }, teams: {}, meta: {} }) });
+    const second = await sb.__bbHistR2Push({ fetchImpl: f });
+    t("r2-4a: changed ledger data is re-uploaded",
+      second.ledger.ok === true && second.ledger.skipped !== true && f.calls.length > afterFirst, second);
+    /* force ignores the fingerprint match */
+    const beforeForce = f.calls.length;
+    const forced = await sb.__bbHistR2Push({ fetchImpl: f, force: true });
+    t("r2-4b: force push re-uploads unchanged data",
+      forced.ok === true && f.calls.length === beforeForce + 2, { beforeForce, after: f.calls.length, forced });
+    /* only the R2SYNC LS key was written */
+    const lsKeys = Array.from(ls.keys());
+    t("r2-4c: the push writes only its own LS key",
+      lsKeys.every(k => k === "BB_HIST_R2SYNC_V1"), lsKeys);
+  }
+
+  /* r2-5..r2-7: honest failure reporting */
+  {
+    const { sb } = makeSandbox({ ledger: goodLedger(), repair: goodRepair() });
+    const f = fakeFetch(() => ({ body: { ok: true } }));
+    const res = await sb.__bbHistR2Push({ fetchImpl: f });
+    t("r2-5: push without a worker base URL fails honestly for both kinds",
+      res.ok === false && res.ledger.reason === "worker_base_url_unavailable" && res.repair.reason === "worker_base_url_unavailable"
+      && f.calls.length === 0, res);
+  }
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, ledger: goodLedger(), repair: goodRepair() });
+    const f = fakeFetch(() => ({ body: { ok: true } }));
+    const res = await sb.__bbHistR2Push({ fetchImpl: f });
+    t("r2-6: push without a usable user key fails honestly and never sends a request",
+      res.ok === false && res.ledger.reason === "user_key_unavailable" && res.repair.reason === "user_key_unavailable"
+      && f.calls.length === 0, res);
+  }
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const f = fakeFetch(() => ({ ok: false, status: 413, body: { ok: false, error: "body_too_large" } }));
+    const res = await sb.__bbHistR2Push({ fetchImpl: f });
+    t("r2-7: an HTTP error from the worker is reported honestly and not marked ok",
+      res.ok === false && res.ledger.ok === false && res.ledger.reason === "http_413", res);
+  }
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const f = () => Promise.reject(new Error("offline"));
+    const res = await sb.__bbHistR2Push({ fetchImpl: f });
+    t("r2-8: a network error is reported as network_error for both kinds",
+      res.ok === false && res.ledger.reason === "network_error" && res.repair.reason === "network_error", res);
+  }
+
+  /* r2-9: failed push must not record a success fingerprint */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    let fail = true;
+    const f = fakeFetch(() => fail ? ({ ok: false, status: 500, body: { ok: false, error: "boom" } }) : ({ body: { ok: true } }));
+    const bad = await sb.__bbHistR2Push({ fetchImpl: f });
+    fail = false;
+    const good = await sb.__bbHistR2Push({ fetchImpl: f });
+    t("r2-9: a failed push is not treated as success on the next unchanged push",
+      bad.ok === false && good.ok === true && good.ledger.skipped !== true && good.repair.skipped !== true, { bad, good });
+  }
+
+  /* r2-10: status + pull round-trip */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER });
+    const f = fakeFetch((c) => {
+      if (c.url.indexOf("/status") !== -1) return { body: { ok: true, status: { ledger: { versions: 3, latest: { savedAt: "s" } }, repair: { versions: 5, latest: null } } } };
+      if (c.url.indexOf("/hist-sync/v1/ledger") !== -1) return { body: { ok: true, savedAt: "s", body: { schema: "bb-hist-ledger-snapshot-v1", games: { g9: {} } } } };
+      return { body: { ok: false, error: "no_backup" } };
+    });
+    const st = await sb.__bbHistR2Status(f);
+    t("r2-10a: status returns the worker's version report for both kinds",
+      st.ok === true && st.status.ledger.versions === 3 && st.status.repair.versions === 5, st);
+    const pulled = await sb.__bbHistR2Pull("ledger", f);
+    t("r2-10b: pull returns the latest ledger backup body",
+      pulled.ok === true && pulled.body.games.g9 != null && pulled.savedAt === "s", pulled);
+    const miss = await sb.__bbHistR2Pull("repair", f);
+    t("r2-10c: a missing repair backup is reported honestly (no_backup)",
+      miss.ok === false && miss.reason === "no_backup", miss);
+    const stCalls = f.calls.filter(c => c.url.indexOf("/status") !== -1);
+    t("r2-10d: status and pull send the user header",
+      stCalls.length === 1 && stCalls[0].headers["X-Engine-User"] === USER, stCalls);
+  }
+
+  /* r2-11: ledger API is accessed only through the public read path */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    let snapshotCalls = 0;
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => { snapshotCalls++; return { games: {}, teams: {}, meta: {} }; } });
+    const f = fakeFetch(() => ({ body: { ok: true } }));
+    await sb.__bbHistR2Push({ fetchImpl: f });
+    t("r2-11: the push uses the ledger's public snapshot() API (no direct store access)",
+      snapshotCalls === 1, { snapshotCalls });
+  }
+
+  /* r2-12: block hygiene — no production store keys, fetch only to worker base */
+  {
+    const forbidden = [
+      "BB_TEAM_RESULTS_V1", "BB_QX_STORE_V1", "BB_LEARN_V1", "BB_LEARNER_BATCHES_V1",
+      "BB_TRACKER_V1", "bbTk3QueueDelete", "AppState", "forceTrackerSaveNow",
+      "XMLHttpRequest", "PredictionStore", "bbHistStores"
+    ];
+    const hits = forbidden.filter(k => r2syncSource.indexOf(k) !== -1);
+    t("r2-12a: the R2SYNC block contains no production store keys or tracker machinery",
+      hits.length === 0, hits);
+    const fetchCount = (r2syncSource.match(/\bfetch\b/g) || []).length;
+    t("r2-12b: the network block's fetch usage stays within its own postKind/status/pull helpers",
+      fetchCount >= 3 && /fetchImpl \|\| \(typeof root\.fetch === "function"/.test(r2syncSource)
+      && r2syncSource.indexOf("XMLHttpRequest") === -1, { fetchCount });
+    const urls = (r2syncSource.match(/base \+ "[^"]+"/g) || []).map(s => s);
+    t("r2-12c: every fetch URL is built from the worker base + /hist-sync/v1/ path",
+      urls.length >= 3 && urls.every(u => u.indexOf("/hist-sync/v1/") !== -1), urls);
+    const lsWrites = (r2syncSource.match(/localStorage\.setItem/g) || []).length;
+    t("r2-12d: localStorage writes are limited to the block's own state helper",
+      lsWrites === 1, { lsWrites });
+  }
+
+  /* r2-13: BBHistR2Sync namespace exposes the same API */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    t("r2-13: the namespace exposes push, status and pull",
+      sb.BBHistR2Sync && typeof sb.BBHistR2Sync.push === "function"
+      && typeof sb.BBHistR2Sync.status === "function" && typeof sb.BBHistR2Sync.pull === "function", null);
+  }
+
+  console.log(`r2sync tests: ${passed} passed, ${failed} failed`);
+  if (failed) {
+    for (const f of failures) console.log(`FAIL ${f.name}`, f.detail ? JSON.stringify(f.detail).slice(0, 300) : "");
+    process.exit(1);
+  }
+})();

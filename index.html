@@ -114877,6 +114877,18 @@ else setTimeout(renderPanel, 300);
       return runPipeline({ export: false, onStep: onAutoStep }).then(function (entry) {
         entry.sofascoreDelete = delRes;
         pushLog({ kind: "auto-run", at: Date.now(), ok: entry.ok, sofascoreDelete: delRes });
+        /* Step 6 (director order): everything durable lives in R2 — push the ledger
+           snapshot and the repair records after every pipeline run. */
+        if (entry.ok && typeof root.__bbHistR2Push === "function") {
+          return Promise.resolve(root.__bbHistR2Push({ ledger: ledger })).then(function (r2res) {
+            entry.r2Push = r2res;
+            pushLog({ kind: "r2-push", at: Date.now(), ok: r2res.ok, ledger: r2res.ledger, repair: r2res.repair });
+            return entry;
+          }, function (err) {
+            entry.r2Push = { ok: false, reason: "push_failed", error: String(err && err.message || err) };
+            return entry;
+          }).then(function (e2) { finishBar(e2); return e2; });
+        }
         finishBar(entry);
         return entry;
       }, function (err) { finishBar({ ok: false }); throw err; });
@@ -115033,6 +115045,183 @@ else setTimeout(renderPanel, 300);
   root.BBHistPipeline = { run: runPipeline, deleteSofascoreManual: deleteSofascoreManualPredictions, logKey: LOG_KEY };
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-PIPELINE-V1 END === */
+
+/* === BB-HIST-R2SYNC-V1 BEGIN ===
+   Director order (Step 6 pulled forward): everything durable must live in R2, not
+   only in the phone. This block pushes the historical ledger snapshot and the Step 4
+   repair records to the Worker's /hist-sync/v1/ endpoints (R2 BRAIN_BUCKET) and can
+   read them back.
+   - __bbHistR2Push(opts) — pushes BOTH kinds; each kind only when its fingerprint
+     changed since the last successful push (own LS key BB_HIST_R2SYNC_V1).
+   - __bbHistR2Status() — GET backup status (versions + latest) for both kinds.
+   - __bbHistR2Pull(kind) — GET the latest backup body (diagnostic/recovery input).
+   The pipeline block calls __bbHistR2Push automatically after a successful run.
+   Block hygiene: this is a NETWORK block (like the backfill block) — fetch calls go
+   ONLY to the configured Worker base URL; the only store key this block writes is
+   its own (BB_HIST_R2SYNC_V1); production stores are read exclusively through the
+   shipped blocks' public APIs. */
+(function (root) {
+  "use strict";
+  var LS_KEY = "BB_HIST_R2SYNC_V1";
+
+  function readState() {
+    try {
+      var raw = root.localStorage ? root.localStorage.getItem(LS_KEY) : null;
+      var o = raw ? JSON.parse(raw) : null;
+      return o && typeof o === "object" ? o : {};
+    } catch (e) { return {}; }
+  }
+  function writeState(patch) {
+    try {
+      var next = Object.assign(readState(), patch, { savedAt: Date.now() });
+      root.localStorage.setItem(LS_KEY, JSON.stringify(next));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function workerBase() {
+    try {
+      if (typeof root.bbWorkerBase === "function") return String(root.bbWorkerBase()).replace(/\/+$/, "");
+    } catch (e) {}
+    return "";
+  }
+  function userKey() {
+    var cands = [];
+    try { if (typeof root.bbALVaultUser === "function") cands.push(root.bbALVaultUser()); } catch (e) {}
+    try { if (typeof root.getTrackerUserKey === "function") cands.push(root.getTrackerUserKey()); } catch (e) {}
+    for (var i = 0; i < cands.length; i++) {
+      var u = String(cands[i] || "");
+      if (/^[a-zA-Z0-9_-]{8,120}$/.test(u)) return u;
+    }
+    return null;
+  }
+
+  function fingerprintOf(obj) {
+    try { return simpleHash(JSON.stringify(obj)); } catch (e) { return null; }
+  }
+  function simpleHash(str) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
+    return ("00000000" + h.toString(16)).slice(-8);
+  }
+
+  function collectLedger(ledgerApi) {
+    if (!ledgerApi || typeof ledgerApi.snapshot !== "function") return Promise.reject(new Error("ledger_unavailable"));
+    return Promise.resolve().then(function () { return ledgerApi.snapshot(); }).then(function (snap) {
+      /* savedAt deliberately lives outside body so the content fingerprint is stable */
+      return { kind: "ledger", savedAt: new Date().toISOString(), body: { schema: "bb-hist-ledger-snapshot-v1", games: snap.games || {}, teams: snap.teams || {}, meta: snap.meta || {} } };
+    });
+  }
+  function collectRepair() {
+    return Promise.resolve().then(function () {
+      if (typeof root.__bbHistRepairRecords !== "function" || typeof root.__bbHistRepairReport !== "function") {
+        throw new Error("repair_apis_unavailable");
+      }
+      return { records: root.__bbHistRepairRecords(), report: root.__bbHistRepairReport(), status: typeof root.__bbHistRepairStatus === "function" ? root.__bbHistRepairStatus() : null };
+    }).then(function (payload) {
+      return { kind: "repair", savedAt: new Date().toISOString(), body: { schema: "bb-hist-repair-snapshot-v1", payload: payload } };
+    });
+  }
+
+  function postKind(kind, body, fetchImpl) {
+    var base = workerBase();
+    var u = userKey();
+    if (!base) return Promise.resolve({ ok: false, kind: kind, reason: "worker_base_url_unavailable" });
+    if (!u) return Promise.resolve({ ok: false, kind: kind, reason: "user_key_unavailable" });
+    var f = fetchImpl || (typeof root.fetch === "function" ? root.fetch.bind(root) : null);
+    if (!f) return Promise.resolve({ ok: false, kind: kind, reason: "fetch_unavailable" });
+    return Promise.resolve(f(base + "/hist-sync/v1/" + kind, {
+      method: "POST",
+      headers: { "X-Engine-User": u, "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    })).then(function (resp) {
+      return Promise.resolve(resp.text ? resp.text() : "").then(function (text) {
+        var out = null;
+        try { out = text ? JSON.parse(text) : null; } catch (e) { out = null; }
+        if (!resp || !resp.ok) {
+          return { ok: false, kind: kind, reason: "http_" + (resp && resp.status || "unknown"), detail: out && out.error || String(text || "").slice(0, 200) };
+        }
+        if (!out || out.ok !== true) return { ok: false, kind: kind, reason: (out && out.error) || "bad_response" };
+        return { ok: true, kind: kind, savedAt: out.savedAt, bytes: out.bytes };
+      });
+    }, function (err) {
+      return { ok: false, kind: kind, reason: "network_error", error: String(err && err.message || err) };
+    });
+  }
+
+  function pushKind(kind, collect, fetchImpl, force) {
+    return Promise.resolve().then(collect).then(function (payload) {
+      var fp = fingerprintOf(payload.body);
+      var st = readState();
+      var prev = st[kind] || {};
+      if (!force && prev.ok === true && prev.fingerprint === fp) {
+        return { ok: true, kind: kind, skipped: true, reason: "unchanged", fingerprint: fp };
+      }
+      return postKind(kind, Object.assign({ fingerprint: fp }, payload.body), fetchImpl).then(function (res) {
+        if (res.ok) {
+          st[kind] = { ok: true, at: Date.now(), fingerprint: fp, savedAt: res.savedAt, bytes: res.bytes };
+          writeState(st);
+        }
+        return Object.assign(res, { fingerprint: fp });
+      });
+    }, function (err) {
+      return { ok: false, kind: kind, reason: "collect_failed", error: String(err && err.message || err) };
+    });
+  }
+
+  function push(opts) {
+    opts = opts || {};
+    var fetchImpl = opts.fetchImpl;
+    var ledgerApi = opts.ledger || null;
+    var ledgerP = ledgerApi
+      ? pushKind("ledger", function () { return collectLedger(ledgerApi); }, fetchImpl, !!opts.force)
+      : Promise.resolve().then(function () {
+          if (typeof root.__bbHistLedgerReady !== "function") throw new Error("ledger_unavailable");
+          return root.__bbHistLedgerReady();
+        }).then(function (l) { return pushKind("ledger", function () { return collectLedger(l); }, fetchImpl, !!opts.force); });
+    return Promise.all([ledgerP, pushKind("repair", collectRepair, fetchImpl, !!opts.force)]).then(function (rs) {
+      var entry = { pushedAt: new Date().toISOString(), ledger: rs[0], repair: rs[1], ok: rs[0].ok === true && rs[1].ok === true };
+      var st = readState();
+      st.lastPush = entry;
+      writeState(st);
+      return entry;
+    });
+  }
+
+  function getStatus(fetchImpl) {
+    var base = workerBase(), u = userKey();
+    var f = fetchImpl || (typeof root.fetch === "function" ? root.fetch.bind(root) : null);
+    if (!base || !u || !f) return Promise.resolve({ ok: false, reason: !base ? "worker_base_url_unavailable" : !u ? "user_key_unavailable" : "fetch_unavailable" });
+    return Promise.resolve(f(base + "/hist-sync/v1/status", { headers: { "X-Engine-User": u } })).then(function (resp) {
+      return Promise.resolve(resp.text ? resp.text() : "").then(function (text) {
+        var out = null;
+        try { out = text ? JSON.parse(text) : null; } catch (e) { out = null; }
+        return out && out.ok === true ? { ok: true, status: out.status } : { ok: false, reason: (out && out.error) || "bad_response" };
+      });
+    }, function (err) { return { ok: false, reason: "network_error", error: String(err && err.message || err) }; });
+  }
+
+  function pull(kind, fetchImpl) {
+    var base = workerBase(), u = userKey();
+    var f = fetchImpl || (typeof root.fetch === "function" ? root.fetch.bind(root) : null);
+    if (!base || !u || !f) return Promise.resolve({ ok: false, reason: !base ? "worker_base_url_unavailable" : !u ? "user_key_unavailable" : "fetch_unavailable" });
+    return Promise.resolve(f(base + "/hist-sync/v1/" + kind, { headers: { "X-Engine-User": u } })).then(function (resp) {
+      return Promise.resolve(resp.text ? resp.text() : "").then(function (text) {
+        var out = null;
+        try { out = text ? JSON.parse(text) : null; } catch (e) { out = null; }
+        if (!out || out.ok !== true) return { ok: false, kind: kind, reason: (out && out.error) || "bad_response" };
+        return { ok: true, kind: kind, savedAt: out.savedAt, body: out.body };
+      });
+    }, function (err) { return { ok: false, kind: kind, reason: "network_error", error: String(err && err.message || err) }; });
+  }
+
+  root.__bbHistR2Push = push;
+  root.__bbHistR2Status = getStatus;
+  root.__bbHistR2Pull = pull;
+  root.BBHistR2Sync = { push: push, status: getStatus, pull: pull, lsKey: LS_KEY };
+})(typeof window !== "undefined" ? window : globalThis);
+/* === BB-HIST-R2SYNC-V1 END === */
+
 
 
 

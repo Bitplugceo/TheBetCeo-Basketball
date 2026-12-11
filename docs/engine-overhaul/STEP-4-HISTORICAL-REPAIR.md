@@ -384,3 +384,39 @@ pass verifies, and windows populate.
 - Full suite run: Step 2 **77/77**, Part D **17/17**, Step 3 **340/340**, Step 4
   **66/66**, Part B close-out **44/44**, Part C close-out **59/59**, pipeline
   **15/15**.
+
+## R2 durable backup (Step 6 pulled forward, director order 2026-12-11)
+
+The ledger snapshot and the Step 4 repair records are now backed up to durable R2
+storage automatically — they no longer live only in the phone:
+
+- **Worker endpoint** `POST/GET /hist-sync/v1/{ledger|repair|status}` (new-worker.js):
+  every POST stores a timestamped version plus a `latest.json` pointer under
+  `hist/<user>/<kind>/` in the R2 `BRAIN_BUCKET`; at most 5 versions per user/kind are
+  retained; GET serves the newest version. Auth uses the existing `X-Engine-User` key.
+  Deploys automatically via the existing deploy-worker workflow.
+- **App block `BB-HIST-R2SYNC-V1`** (index.html): `__bbHistR2Push(opts)` pushes both
+  kinds; each kind only when its content fingerprint changed since the last successful
+  push (fingerprint computed over content only — timestamps excluded so unchanged data
+  is genuinely skipped), `force: true` overrides. `__bbHistR2Status()` and
+  `__bbHistR2Pull(kind)` read the backup back. Failures are reported honestly per kind
+  (`worker_base_url_unavailable`, `user_key_unavailable`, `network_error`, `http_*`).
+- **Automatic**: after every successful pipeline run (including the auto-run on page
+  open) the pipeline calls `__bbHistR2Push({ ledger })` and records `entry.r2Push`;
+  failures are logged (`kind: "r2-push"`) and never block the pipeline result.
+
+Recovery rule: the phone (LocalStorage primary + IndexedDB mirror) remains the working
+copy; R2 is the durable backup. If the phone loses its LocalStorage, the latest
+mirrored state and the R2 backup both remain retrievable (`__bbHistR2Pull("ledger")` /
+`("repair")`). The backup push rides on the pipeline cadence (auto-run, 30-minute
+throttle); SofaScore deletion sweeps are never throttled.
+
+NOT VERIFIED in the agent environment: a live push against the deployed Worker. The
+owner-side check is simply opening the app — the top progress bar completes and the
+tracker log shows a successful `r2-push` entry; `__bbHistR2Status()` (console) or the
+Worker's `GET /hist-sync/v1/status` confirms versions accumulating in R2.
+
+Tests: `tests/run-r2sync-tests.js` (21 tests, extracts the exact shipped block) covers
+push/skip/force, honest failure reporting, failed-push fingerprint handling,
+status/pull round-trip, LS-key isolation and block hygiene; CI workflow
+`r2sync-tests.yml`.

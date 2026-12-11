@@ -4056,6 +4056,85 @@ function learnJson(data, status = 200) {
   return jsonResponse(data, status, TRACKER_NO_STORE_HEADERS);
 }
 __name(learnJson, "learnJson");
+
+/* ---------------- hist-sync/v1: durable R2 storage for the historical engine ----------------
+   Director order (Step 6 pulled forward): the historical ledger and the Step 4 repair
+   records must live in durable R2 storage, not only in the browser. Two kinds:
+   "ledger" (ledger snapshot) and "repair" (repair records/report). Every PUT stores a
+   timestamped version plus a latest pointer; the newest version is served on GET;
+   at most HIST_KEEP_VERSIONS versions are retained per user/kind. */
+var HIST_V1_PREFIX = "hist/";
+var HIST_KEEP_VERSIONS = 5;
+var HIST_MAX_BYTES = 24 * 1024 * 1024;
+var HIST_KINDS = ["ledger", "repair"];
+function histJson(data, status = 200) {
+  return jsonResponse(data, status, TRACKER_NO_STORE_HEADERS);
+}
+__name(histJson, "histJson");
+function histListVersions(bucket, userKey, kind) {
+  return bucket.list({ prefix: HIST_V1_PREFIX + userKey + "/" + kind + "/", limit: 1000 }).then((r) => {
+    const objs = (r && r.objects ? r.objects : []).filter((o) => o && o.key && /\/\d{13}\.json$/.test(o.key));
+    objs.sort((a, b) => a.key.localeCompare(b.key));
+    return objs;
+  });
+}
+__name(histListVersions, "histListVersions");
+async function histHandlePut(request, env, userKey, sub) {
+  const len = Number(request.headers.get("Content-Length") || 0);
+  if (len > HIST_MAX_BYTES)
+    return histJson({ ok: false, v: 1, error: "body_too_large", maxBytes: HIST_MAX_BYTES }, 413);
+  const text = await request.text();
+  if (text.length > HIST_MAX_BYTES)
+    return histJson({ ok: false, v: 1, error: "body_too_large", maxBytes: HIST_MAX_BYTES }, 413);
+  let body = null;
+  try { body = JSON.parse(text); } catch (e) { return histJson({ ok: false, v: 1, error: "bad_json" }, 400); }
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    return histJson({ ok: false, v: 1, error: "bad_body" }, 400);
+  const bucket = env.BRAIN_BUCKET;
+  const ts = Date.now();
+  const wrapper = { savedAt: new Date(ts).toISOString(), bytes: text.length, body };
+  const base = HIST_V1_PREFIX + userKey + "/" + sub + "/";
+  await bucket.put(base + ts + ".json", JSON.stringify(wrapper));
+  await bucket.put(base + "latest.json", JSON.stringify({ savedAt: wrapper.savedAt, bytes: text.length, versionTs: ts, fingerprint: body.fingerprint != null ? String(body.fingerprint) : null }));
+  try {
+    const objs = await histListVersions(bucket, userKey, sub);
+    const stale = objs.slice(0, Math.max(0, objs.length - HIST_KEEP_VERSIONS)).map((o) => o.key);
+    for (const k of stale)
+      await bucket.delete(k);
+  } catch (_cleanupE) {}
+  return histJson({ ok: true, v: 1, kind: sub, savedAt: wrapper.savedAt, bytes: text.length });
+}
+__name(histHandlePut, "histHandlePut");
+async function histHandleGet(env, userKey, sub) {
+  const bucket = env.BRAIN_BUCKET;
+  if (sub === "status") {
+    const out = {};
+    for (const kind of HIST_KINDS) {
+      const latestRaw = await bucket.get(HIST_V1_PREFIX + userKey + "/" + kind + "/latest.json");
+      let latest = null;
+      try { latest = latestRaw ? JSON.parse(await latestRaw.text()) : null; } catch (e) { latest = null; }
+      const objs = await histListVersions(bucket, userKey, kind);
+      out[kind] = { versions: objs.length, latest: latest };
+    }
+    return histJson({ ok: true, v: 1, user: userKey, status: out });
+  }
+  if (HIST_KINDS.indexOf(sub) !== -1) {
+    const obj = await bucket.get(HIST_V1_PREFIX + userKey + "/" + sub + "/latest.json");
+    if (!obj) return histJson({ ok: false, v: 1, error: "no_backup" }, 404);
+    let ptr = null;
+    try { ptr = JSON.parse(await obj.text()); } catch (e) { ptr = null; }
+    const ts = ptr && ptr.versionTs ? String(ptr.versionTs) : null;
+    if (!ts) return histJson({ ok: false, v: 1, error: "bad_pointer" }, 500);
+    const ver = await bucket.get(HIST_V1_PREFIX + userKey + "/" + sub + "/" + ts + ".json");
+    if (!ver) return histJson({ ok: false, v: 1, error: "version_missing" }, 500);
+    let wrapper = null;
+    try { wrapper = JSON.parse(await ver.text()); } catch (e) { wrapper = null; }
+    if (!wrapper || !wrapper.body) return histJson({ ok: false, v: 1, error: "bad_version" }, 500);
+    return histJson({ ok: true, v: 1, kind: sub, savedAt: wrapper.savedAt, bytes: wrapper.bytes, body: wrapper.body });
+  }
+  return histJson({ ok: false, v: 1, error: "bad_kind" }, 400);
+}
+__name(histHandleGet, "histHandleGet");
 function learnBatchKeyPrefix(userKey) {
   return userKey + "/b/";
 }
@@ -4393,6 +4472,19 @@ var worker_v3_default = {
       if (request.method === "POST")
         return await learnHandlePost(request, env, userKey, sub);
       return learnJson({ ok: false, v: 1, error: "method_not_allowed" }, 405);
+    }
+    if (url.pathname.startsWith("/hist-sync/v1/")) {
+      if (!env || !env.BRAIN_BUCKET)
+        return histJson({ ok: false, v: 1, error: "no_bucket" }, 503);
+      const userKey = sanitizeTrackerUser(request.headers.get("X-Engine-User")) || sanitizeTrackerUser(url.searchParams.get("user"));
+      if (!userKey)
+        return histJson({ ok: false, v: 1, error: "missing_user" }, 400);
+      const sub = url.pathname.slice("/hist-sync/v1/".length);
+      if ((request.method === "POST" || request.method === "PUT") && (sub === "ledger" || sub === "repair"))
+        return await histHandlePut(request, env, userKey, sub);
+      if (request.method === "GET")
+        return await histHandleGet(env, userKey, sub);
+      return histJson({ ok: false, v: 1, error: "method_not_allowed" }, 405);
     }
     if (url.pathname === "/cloud-sync") {
       const userKey = sanitizeTrackerUser(request.headers.get("X-Engine-User")) || sanitizeTrackerUser(url.searchParams.get("user"));
