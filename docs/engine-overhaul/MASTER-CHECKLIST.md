@@ -75,8 +75,9 @@ country/classification, season identity, competition format + verification statu
 (VERIFIED / CODE-OBSERVED / ASSUMED / UNKNOWN), supported markets, historical sources.
 The non-selectable 306th registry entry is documented, not silently selectable.
 **Deliverable:** master league registry and league coverage matrix.
-**Status:** ⏸️ DEFERRED / NOT ACCEPTED — director's explicit sequencing override
-(Step 3 Rev 6 directive): Step 2 work is paused and must be resumed later. The Rev 4
+**Status:** 🔶 IN PROGRESS — ⏸️ DEFERRED / NOT ACCEPTED by the director's explicit
+sequencing override (Step 3 Rev 6 directive): Step 2 work is paused, must be resumed
+later, and is not complete. The Rev 4
 evidence corrections were committed to `main` (commits through the Rev 4 correction
 round), but the director has NOT accepted Step 2. It is NOT complete. The registry,
 evidence, tests and coverage files are frozen untouched while Step 3 proceeds.
@@ -98,8 +99,8 @@ state, correction history. Strict as-of reconstruction with nested L5/L10/L15/L2
 one ordered history; counterfactual labelling; deduplication and identity integrity;
 idempotent safe writes.
 **Deliverable:** canonical historical match ledger.
-**Status:** 🔶 ACTIVE / IN PROGRESS — under the director's explicit sequencing override
-(Step 2 deferred). Rev 6 audit-correction round delivered directly on `main`: all eight
+**Status:** 🔶 IN REVIEW (rev 6 delivered) — 🔶 ACTIVE / IN PROGRESS under the
+director's explicit sequencing override (Step 2 deferred). Rev 6 audit-correction round delivered directly on `main`: all eight
 director findings (A canonical identity invariance across ingestion permutations, B
 completion-time conflict integrity, C partial period-row enrichment, D encapsulation of
 ledger internals, E IndexedDB mirror completeness + startup recovery, F safe/testable
