@@ -365,5 +365,7 @@ venue-prediction, freeze-gate or backup code was modified; existing raw stores
 5. Beyond-merge-window cross-provider matches split as a documented fail-safe; review
    workflow for such pairs is Step 4/5 scope.
 
-**Status: STEP 3 IN PROGRESS (rev 6 corrections delivered) — NOT complete; awaiting
-independent ChatGPT review and director acceptance. No Step 4 work started.**
+**Status: STEP 3 COMPLETE — director acceptance received 2026-12-11 ("no more
+reviews"). Honest limitations carried forward into Step 4: real-browser IndexedDB
+behaviour NOT VERIFIED (Node fake-IDB tests only); no completion timestamps in existing
+stores; no competition→league crosswalk; team alias tables need real provider data.**

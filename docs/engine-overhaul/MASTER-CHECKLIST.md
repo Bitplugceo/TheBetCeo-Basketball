@@ -99,16 +99,16 @@ state, correction history. Strict as-of reconstruction with nested L5/L10/L15/L2
 one ordered history; counterfactual labelling; deduplication and identity integrity;
 idempotent safe writes.
 **Deliverable:** canonical historical match ledger.
-**Status:** 🔶 IN REVIEW (rev 6 delivered) — 🔶 ACTIVE / IN PROGRESS under the
-director's explicit sequencing override (Step 2 deferred). Rev 6 audit-correction round delivered directly on `main`: all eight
-director findings (A canonical identity invariance across ingestion permutations, B
-completion-time conflict integrity, C partial period-row enrichment, D encapsulation of
-ledger internals, E IndexedDB mirror completeness + startup recovery, F safe/testable
-duplicate resolution, G raw provider-observation preservation, H immutable
-reconstruction revision history) implemented with negative regression tests — 319/319
-local tests against the exact shipped block (see `STEP-3-HISTORICAL-LEDGER.md` § Rev 6).
-Real-browser IndexedDB verification remains NOT VERIFIED (Node fake-IDB only).
-Awaiting independent ChatGPT review and director acceptance. DO NOT START STEP 4.
+**Status:** ✅ COMPLETE — director acceptance received ("no more reviews, complete
+Step 3, then move to Step 4"), 2026-12-11. Rev 6 audit-correction round delivered on
+`main` (commits `39c9bbf`, `fff43ea`): all eight director findings (A canonical identity
+invariance, B completion-time conflict integrity, C partial period-row enrichment,
+D encapsulation, E IndexedDB mirror + startup recovery, F duplicate resolution,
+G raw observation preservation, H reconstruction revision history) implemented with
+negative regression tests. 319/319 Step 3 ledger tests + 77/77 Step 2 registry tests,
+local and CI. Honest limitations carried into Step 4: real-browser IndexedDB behaviour
+NOT VERIFIED (Node fake-IDB tests only); no completion timestamps in existing stores;
+no competition→league crosswalk; team alias tables need real provider data.
 
 ### Step 4 — Retrieve, repair and verify the historical records
 Retrieve available history for all supplied leagues; check duplicates, missing games,
