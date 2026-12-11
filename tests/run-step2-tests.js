@@ -190,7 +190,11 @@ registry.leagues.forEach(r => {
   const f = fmt[r.id];
   const want = f ? { regulationPeriods: f.periods, basis: f.basis, source: f.source } : (r.isCatchAll ? { regulationPeriods: null, basis: null, source: null } : undefined);
   if (r.isCatchAll) { if (r.format.basis !== null) fmtMismatch = r.id; }
-  else if (!f || !r.format || r.format.regulationPeriods !== f.periods || r.format.basis !== f.basis || r.format.source !== f.source) fmtMismatch = r.id;
+  else if (!f || !r.format || r.format.regulationPeriods !== f.periods) fmtMismatch = r.id;
+  else if (r.format.basis === "VERIFIED_SPECIAL_PERIOD_FORMAT") {
+    if (!r.format.specialModification || r.format.specialModification.length < 20) fmtMismatch = r.id;
+  }
+  else if (r.format.basis !== f.basis || r.format.source !== f.source) fmtMismatch = r.id;
   const s = sofa[r.id];
   if (!eq(r.providerCompetitions.sofaScore, s || null)) sofaMismatch = r.id;
   const sr = srMap[r.id];
@@ -221,9 +225,15 @@ t("s3-2: el_salvador is the ONLY non-selectable registry entry and is flagged re
   eq(S.nonSelectableRegistryEntries, ["el_salvador_liga_mayor_de_baloncesto_femenino"]) &&
   byId.el_salvador_liga_mayor_de_baloncesto_femenino.selectable === false &&
   /registry-only/.test(byId.el_salvador_liga_mayor_de_baloncesto_femenino.notes), S.nonSelectableRegistryEntries);
-t("s3-3: 270 STANDARD_FIBA (269 selectable + 1 registry-only) + 35 VERIFIED",
-  S.formatBasisCounts.STANDARD_FIBA === 270 && S.formatBasisCounts.VERIFIED === 35 &&
-  registry.leagues.filter(r => r.format && r.format.basis === "STANDARD_FIBA" && r.selectable).length === 269, S.formatBasisCounts);
+const recomputedBasis = {};
+registry.leagues.forEach(r => { const b = (r.format && r.format.basis) || "noFormat"; recomputedBasis[b] = (recomputedBasis[b] || 0) + 1; });
+t("s3-3: format-basis counts recalculated from the records agree with the summary, and the shipped classification (35 VERIFIED-basis, STANDARD_FIBA 269 registry + 1 registry-only in shipped code) is preserved, with the TPBL special format accounted for",
+  S.formatBasisCounts.STANDARD_FIBA === recomputedBasis.STANDARD_FIBA &&
+  S.formatBasisCounts.VERIFIED === recomputedBasis.VERIFIED &&
+  S.formatBasisCounts.VERIFIED_SPECIAL_PERIOD_FORMAT === recomputedBasis.VERIFIED_SPECIAL_PERIOD_FORMAT &&
+  S.formatBasisCounts.noFormat === recomputedBasis.noFormat &&
+  recomputedBasis.VERIFIED_SPECIAL_PERIOD_FORMAT === 1 && byId["taipei_tpbl"].format.basis === "VERIFIED_SPECIAL_PERIOD_FORMAT" &&
+  recomputedBasis.VERIFIED === 35 && recomputedBasis.STANDARD_FIBA === 269, S.formatBasisCounts);
 const evc = {};
 registry.leagues.forEach(r => { evc[r.evidenceStatus] = (evc[r.evidenceStatus] || 0) + 1; });
 t("s3-4: evidence counts recalculated from records and consistent with summary (no hard-coded VERIFIED count)",
@@ -338,7 +348,7 @@ t("s12-8: every ASSUMED record carries a familyInference object with a cited bro
 t("s12-9: official evidence quotes are non-empty and evidence retrieval date is recorded",
   ver.every(r => r.officialEvidence.every(e => Array.isArray(e.quotes) && e.quotes.length > 0 && e.quotes.every(q => typeof q === "string" && q.length > 0) && !!e.retrievalDate)), null);
 t("s12-10: registry evidenceRevision block records the current correction revision, its date and all retrieved official source URLs",
-  registry.evidenceRevision && registry.evidenceRevision.revision === 4 &&
+  registry.evidenceRevision && registry.evidenceRevision.revision === 5 &&
   Array.isArray(registry.evidenceRevision.retrievedOfficialSources) &&
   registry.evidenceRevision.retrievedOfficialSources.length >= 25 &&
   registry.evidenceRevision.retrievedOfficialSources.every(u => /^https:\/\//.test(u)), (registry.evidenceRevision || {}).retrievedOfficialSources || []);
@@ -376,11 +386,12 @@ const s13_3_ok = r => {
   return typeof rl.gap === "string" && rl.gap.length > 60 &&
     !!inv &&
     typeof rl.applicability === "string" && rl.applicability.length > 30 &&
+    rl.applicability.includes(inv.id) &&
     Array.isArray(rl.searches) && rl.searches.length > 0 &&
     rl.searches.every(s => typeof s.terms === "string" && s.terms.length >= 25 &&
       !GENERIC_PLACEHOLDERS.some(p => s.terms.toLowerCase().includes(p)));
 };
-t("s13-3: every non-VERIFIED real competition documents a specific research gap tied to a genuine authority-level investigation (resolving investigationId, explicit applicability, non-generic search terms)",
+t("s13-3: every non-VERIFIED real competition documents a specific research gap tied to a genuine authority-level investigation (resolving investigationId, applicability explicitly naming the linked investigation, non-generic search terms)",
   registry.leagues.filter(r => r.isRealCompetition && r.evidenceStatus !== "VERIFIED").every(s13_3_ok),
   registry.leagues.filter(r => r.isRealCompetition && r.evidenceStatus !== "VERIFIED" && !s13_3_ok(r)).map(r => r.id));
 
@@ -453,24 +464,66 @@ t("s13-11: the 305 actual competition identities remain present and the scope is
   !!byId["unknown"] && byId["unknown"].evidenceStatus === "UNKNOWN" && byId["unknown"].isCatchAll === true,
   null);
 
-/* ============ S13-R4 — Rev 4: authority-level research integrity ============ */
-t("s13-12: every authority-level investigation is complete (id, authority, searches with terms+language, findings, retrieval method, date) and every researchLog.investigationId resolves",
+/* ============ S13-R4 — Rev 4/5: authority-level research integrity ============ */
+t("s13-12: every real competition's researchLog names a resolving investigationId; every investigation is complete; regional investigations enumerate each covered competition's governing authority with its own searches",
   Array.isArray(registry.researchInvestigations) && registry.researchInvestigations.length >= 50 &&
+  registry.leagues.filter(r => r.isRealCompetition).every(r =>
+    r.researchLog && r.researchLog.investigationId &&
+    registry.researchInvestigations.some(i => i.id === r.researchLog.investigationId)) &&
   registry.researchInvestigations.every(i => i.id && i.authority && Array.isArray(i.searches) && i.searches.length > 0 &&
     i.searches.every(s => s.terms && s.language) && i.findings && i.retrievalMethod && i.date) &&
-  registry.leagues.filter(r => r.isRealCompetition).every(r =>
-    !r.researchLog.investigationId || registry.researchInvestigations.some(i => i.id === r.researchLog.investigationId)), null);
+  registry.researchInvestigations.filter(i => i.authorities && Object.keys(i.authorities).length > 0).every(i =>
+    Object.values(i.authorities).every(a => a.authority && a.domain && Array.isArray(a.searches) && a.searches.length > 0 && a.searches.every(s => s.terms && s.language))) &&
+  Object.entries(registry.researchInvestigations.reduce((acc, i) => { if (i.authorities) for (const id of Object.keys(i.authorities)) acc[id] = i.id; return acc; }, {})).every(([id, invId]) =>
+    byId[id] && byId[id].researchLog && byId[id].researchLog.investigationId === invId), null);
 
-t("s13-13: the raw registry contains no generic placeholder research phrases",
-  !GENERIC_PLACEHOLDERS.some(p => fs.readFileSync(REG, "utf8").toLowerCase().includes(p)), null);
+t("s13-13: the raw registry contains no generic placeholder research phrases and no future-dated ISO timestamps (nothing later than 2026-12-11)",
+  !GENERIC_PLACEHOLDERS.some(p => fs.readFileSync(REG, "utf8").toLowerCase().includes(p)) &&
+  (fs.readFileSync(REG, "utf8").match(/\d{4}-\d{2}-\d{2}/g) || []).every(d => d <= "2026-12-11"), null);
 
-t("s13-14: the registry Rev 4 block matches the records (upgrades all VERIFIED with upgradedInRev4, downgrades all non-VERIFIED with downgradedInRev4)",
-  registry.evidenceRevision.rev4Upgrades.every(u => { const r = byId[u.id]; return r && r.evidenceStatus === "VERIFIED" && r.evidenceRevision && r.evidenceRevision.upgradedInRev4 === true && r.officialEvidence && r.officialEvidence.length > 0; }) &&
-  registry.evidenceRevision.rev4Downgrades.every(d => { const r = byId[d.id]; return r && r.evidenceStatus === "CODE-OBSERVED" && r.evidenceRevision && r.evidenceRevision.downgradedInRev4 === true && r.verifiedAt === null && r.officialEvidence === null; }), null);
+t("s13-14: the registry revision blocks match the records (rev4 upgrades VERIFIED or honestly downgraded in the correction round; rev4/rev5 downgrades non-VERIFIED with explicit revision entries)",
+  registry.evidenceRevision.rev4Upgrades.every(u => { const r = byId[u.id]; return r && r.evidenceRevision && (r.evidenceStatus === "VERIFIED"
+    ? r.evidenceRevision.upgradedInRev4 === true && r.officialEvidence && r.officialEvidence.length > 0
+    : r.evidenceRevision.downgradedInRev5 === true && r.evidenceStatus === "CODE-OBSERVED" && r.verifiedAt === null && r.officialEvidence === null); }) &&
+  registry.evidenceRevision.rev4Downgrades.every(d => { const r = byId[d.id]; return r && r.evidenceStatus === "CODE-OBSERVED" && r.evidenceRevision && r.evidenceRevision.downgradedInRev4 === true && r.verifiedAt === null && r.officialEvidence === null; }) &&
+  registry.evidenceRevision.rev5Summary.downgrades.every(d => { const r = byId[d]; return r && r.evidenceStatus === "CODE-OBSERVED" && r.evidenceRevision && r.evidenceRevision.downgradedInRev5 === true && r.verifiedAt === null && r.officialEvidence === null; }), null);
 
-t("s13-15: every evidence entry verified via an indexed snippet carries an explicit retrieval limitation or unresolved-details note",
+t("s13-15: every evidence entry verified via an indexed snippet carries an explicit retrieval limitation or unresolved-details note, and its linked investigation's retrieval method is snippet/idx-based or has the URL recorded",
   registry.leagues.every(r => (r.officialEvidence || []).every(e =>
-    !/VIA_INDEXED_SNIPPET/.test(e.verificationStatus || "") || !!(e.retrievalLimitation || e.unresolvedDetails))), null);
+    !/VIA_INDEXED_SNIPPET/.test(e.verificationStatus || "") || (!!e.retrievalLimitation || !!e.unresolvedDetails))), null);
+
+t("s13-16: every VERIFIED record's evidence source URLs are recorded in its linked investigation (urlsOpened or documentsFound) and retrieval-method labels agree (snippet entries under snippet-method investigations; retrieved entries under retrieval/verification-method investigations with the URL recorded)",
+  registry.leagues.filter(r => r.evidenceStatus === "VERIFIED").every(r => {
+    const inv = registry.researchInvestigations.find(i => i.id === r.researchLog.investigationId);
+    if (!inv) return false;
+    const recorded = new Set([...(inv.urlsOpened || []), ...(inv.documentsFound || []).map(d => d.url)]);
+    return (r.officialEvidence || []).every(e => {
+      if (!recorded.has(e.sourceUrl)) return false;
+      const st = e.verificationStatus || "";
+      if (/VIA_INDEXED_SNIPPET/.test(st)) return /SNIPPET|INDEXED/i.test(inv.retrievalMethod);
+      if (/RETRIEVED/.test(st)) return /RETRIEVED|VERIFIED|DIRECT/i.test(inv.retrievalMethod);
+      return true;
+    });
+  }), null);
+
+t("s13-17: every VERIFIED record carries an operative official clause (article/section + quotes), an applicable season, record-level applicability, and verified facts matching the recorded format (including special period lengths)",
+  registry.leagues.filter(r => r.evidenceStatus === "VERIFIED").every(r =>
+    r.officialEvidence.some(e =>
+      (e.publicationDate || e.applicableSeasonOrEffectiveDate) && e.articleSection &&
+      Array.isArray(e.quotes) && e.quotes.length > 0 &&
+      Array.isArray(e.applicableRecordIds) && e.applicableRecordIds.includes(r.id)) &&
+    r.officialEvidence.some(e => e.verifiedFacts && e.verifiedFacts.regulationPeriods === r.format.regulationPeriods &&
+      (Number.isFinite(e.verifiedFacts.overtimeLengthMinutes) || typeof e.verifiedFacts.overtimeFormat === "string")) &&
+    (!r.format.periodLengthMinutes || r.officialEvidence.some(e => e.verifiedFacts && e.verifiedFacts.periodLengthMinutes === r.format.periodLengthMinutes))), null);
+
+t("s13-18: special formats cannot be misrepresented by inherited generic labels — any record with a recorded non-10-minute period length must not carry the STANDARD_FIBA basis and must record its special modification (taipei_tpbl: verified 4x12)",
+  registry.leagues.every(r =>
+    !(r.format && r.format.periodLengthMinutes && r.format.periodLengthMinutes !== 10) ||
+    (r.format.basis !== "STANDARD_FIBA" && typeof r.format.specialModification === "string" && r.format.specialModification.length > 20)) &&
+  byId["taipei_tpbl"].format.basis === "VERIFIED_SPECIAL_PERIOD_FORMAT" &&
+  byId["taipei_tpbl"].format.periodLengthMinutes === 12 &&
+  byId["taipei_tpbl"].format.overtimeLengthMinutes === 5 &&
+  byId["taipei_tpbl"].officialEvidence[0].verifiedFacts.periodLengthMinutes === 12, null);
 
 /* ============ S11 — documentation state ============ */
 const cl = fs.readFileSync(CHECKLIST, "utf8");

@@ -6,7 +6,7 @@ registry entry (306 total = 305 selectable option entries + 1 registry-only entr
 Legend: **Sel.** Y = selectable in `#leagueSelect`; Country `*` = provider-observed
 (`SOFA_LEAGUE_MATCH.country`), otherwise derived from the option label; **Basis** = shipped
 `BB_LEAGUE_FORMAT_REGISTRY` classification (a **code observation**, never official evidence);
-**Evidence** = Rev-4 record evidence status:
+**Evidence** = Rev-5 record evidence status:
 
 - `VERIFIED` — official competition-rule evidence retrieved and recorded in `officialEvidence` (see the JSON registry for authority, source URL, quotes, season, retrieval date and verified facts);
 - `ASSUMED` — format inferred from a broader competition family (`familyInference` records the family and the gap);
@@ -20,7 +20,7 @@ competition, fails closed). Registry-only entry: `el_salvador_liga_mayor_de_balo
 Cloudbet column from the archived probe snapshot
 (`docs/engine-overhaul/LEAGUES-AND-MARKETS.md` @ commit `521531a`, 2026-12-10; 58 mapped leagues).
 
-Evidence counts (recalculated from the records, Rev 4): VERIFIED 76 · ASSUMED 8 · CODE-OBSERVED 221 · UNKNOWN 1.
+Evidence counts (recalculated from the records, Rev 5): VERIFIED 72 · ASSUMED 8 · CODE-OBSERVED 225 · UNKNOWN 1.
 
 | Engine key | Sel. | Label | Country (source) | Periods | Basis | Evidence | History provider | SofaScore IDs | SR ut | Cloudbet | Markets |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -43,10 +43,10 @@ Evidence counts (recalculated from the records, Rev 4): VERIFIED 76 · ASSUMED 8
 | `ausnbl` | Y | Australia - NBL | australia* | 4 | VERIFIED | CODE-OBSERVED | espn | 1524 | 1524 | `australia-nbl` | 17 |
 | `australia_nbl1` | Y | Australia - NBL1 | australia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 13487 | 28567 | `—` | 17 |
 | `australia_nbl1_wildcard` | Y | Australia - NBL1, Wildcard | australia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 18601 | 36459 | `—` | 17 |
-| `austria_cup` | Y | Austria - Cup | austria* | 4 | STANDARD_FIBA | VERIFIED | sportradar | — | 1470 | `—` | 17 |
-| `austria_super_cup` | Y | Austria - Super Cup | austria* | 4 | STANDARD_FIBA | VERIFIED | sportradar | — | 1498 | `—` | 17 |
-| `austria_superliga` | Y | Austria - Superliga | austria* | 4 | STANDARD_FIBA | VERIFIED | sportradar | 297 | 297 | `austria-bundesliga` | 17 |
-| `austria_zweite` | Y | Austria - Zweite Liga | austria* | 4 | STANDARD_FIBA | VERIFIED | sportradar | 20082 | 35466 | `—` | 17 |
+| `austria_cup` | Y | Austria - Cup | austria* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 1470 | `—` | 17 |
+| `austria_super_cup` | Y | Austria - Super Cup | austria* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 1498 | `—` | 17 |
+| `austria_superliga` | Y | Austria - Superliga | austria* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 297 | 297 | `austria-bundesliga` | 17 |
+| `austria_zweite` | Y | Austria - Zweite Liga | austria* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 20082 | 35466 | `—` | 17 |
 | `azerbaijan_abl` | Y | Azerbaijan - Azerbaijan Basketball League (ABL) | azerbaijan* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 24261 | — | `—` | 17 |
 | `bahrain_premier` | Y | Bahrain - Premier League | bahrain* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 24412 | — | `bahrain-premier-league` | 17 |
 | `bal` | Y | International - Basketball Africa League | International | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 16968 | — | `—` | 17 |

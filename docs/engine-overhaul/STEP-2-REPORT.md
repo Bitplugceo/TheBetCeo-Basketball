@@ -263,15 +263,6 @@ Directive: OPERATION GODFATHER — STEP 2 REVISION 4. Work committed directly to
 - All ~198 generic research-log placeholders replaced; every non-VERIFIED real competition now carries a per-competition research log referencing a specific investigation, with explicit applicability and a specific evidence gap.
 - All 62 existing VERIFIED records re-audited: 2 downgraded (evidence chain did not prove the claimed format), the rest retained with strengthened evidence where retrieval improved.
 
-### Revised evidence counts (recalculated from the records)
-
-- VERIFIED: 76
-- ASSUMED: 8
-- CODE-OBSERVED: 221
-- UNKNOWN: 1 (the selectable catch-all; not a real competition)
-
-Research outcomes: VERIFIED_BY_OFFICIAL_EVIDENCE 76 · RESEARCH_GAP_DOCUMENTED 229 · NOT_A_REAL_COMPETITION 1.
-
 ### Upgraded to VERIFIED in Rev 4 (16)
 
 - `slovenia_1a` — chain-C adoption via `inv.kzs_slovenia`: https://api-page.kzs.si/storage/files/9ccd682b-8bc6-43e8-9b60-41006c83fca8.pdf
@@ -306,3 +297,62 @@ Research outcomes: VERIFIED_BY_OFFICIAL_EVIDENCE 76 · RESEARCH_GAP_DOCUMENTED 2
 ### Scope preserved
 
 305 selectable option entries, 304 real selectable competitions, 1 catch-all (UNKNOWN), 306 registry records, registry-only El Salvador entry preserved. No provider IDs, aliases or market settings invented. No prediction, market, settlement or freeze code touched. Step 3 ledger untouched (frozen). Status remains STEP 2 PARTIAL pending director acceptance.
+
+## 11. Rev 5 — Rev 4 correction round (2026-12-11)
+
+Directive: OPERATION GODFATHER — STEP 2 REV 4 CORRECTION ROUND. Committed directly to main.
+
+### Dates and provenance
+
+All 1,179 Rev 4 work stamps dated 2026-12-12 were corrected to 2026-12-11, the date the research and retrievals genuinely occurred. Earlier Rev 2 (2026-12-10) and Rev 3 (2026-12-11) stamps were left untouched. Report, registry, investigations, research logs and evidence entries now agree.
+
+### Evidence retrieval reconciliations
+
+- `estonia_kml`: evidence entry relabelled VERIFIED_OFFICIAL_PUBLICATION_TEXT_VIA_INDEXED_SNIPPET to match the investigation; the official EKL Üldjuhend 2026/2027 (approved 09.07.2026) §10.1 chain attached and the 2026/27 KML võistlusjuhend (17.08.2026) recorded as located but not machine-readable.
+- `japan_b_league_one`: the official B.LEAGUE game-rules page was retrieved directly (full text with the four 10-minute quarters and five-minute overtime clauses); the indexed-snippet status was replaced by direct retrieval.
+
+### Exact operative clauses attached
+
+- `croatia_premier`, `croatia_prva_liga`: Članak 4 of the July 2026 HKS Pravilnik o natjecanju, captured verbatim by direct retrieval.
+- `morocco_n1`: the FRMBB Règlement Sportif scope clause ("Toutes ces compétitions se dérouleront conformément aux règlements de la FRMBB et selon les règles prévues au règlement officiel de la FIBA") plus Règlements Généraux Article 20 — VERIFIED retained on the verbatim official clauses.
+
+### Season chains
+
+- `sweden_sbl`/`sweden_superettan`: SBBF Tävlingsbestämmelser 2026-2027 (published 2026-09-23) located; official SBBF news confirms the FIBA framework applies from 2026/27; 2026-27 body-extraction truncation recorded.
+- `lba`: current 2026/27 FIP documents attached (Regolamento Tecnico 2026 in force 01.10.2026; official FIP news applying the 2026 rule changes to the 2026/27 Supercoppa of the Campionati; DOA 2026/27 governing Serie A participation); residual gap recorded.
+
+### Downgrades (4, honest)
+
+`austria_superliga`, `austria_zweite`, `austria_cup`, `austria_super_cup` → CODE-OBSERVED: the Wettspielordnung's § 1(1)/§ 2(2) scope clauses do not demonstrate that these competitions (run by Basketball Austria / cup organisers) fall under § 16(1) without competition-specific exceptions, and their own ausschreibungen were not retrievable.
+
+### TPBL format correction
+
+`taipei_tpbl` now records format.basis VERIFIED_SPECIAL_PERIOD_FORMAT, source tpbl, periodLengthMinutes 12, overtimeLengthMinutes 5 and an explicit specialModification note: the shipped STANDARD_FIBA classification survives only as codeObservation evidence and cannot describe the verified 4×12 format. Engine calculations were not touched.
+
+### Research coverage
+
+Regional investigations (Europe small federations, Nordics/West Europe, Americas, Asia/Gulf, Africa, Balkans domain traps, Czech/Slovak, USA postseason, exhibition, FIBA events) now enumerate every individual competition's governing authority, official domain (or its unconfirmed status), and its own specific search terms in the local language; each competition's research log links to its own per-authority entry. New authority-level investigations were added for the NBA, NCAA, VTB United League and CEBL research lines, and every VERIFIED record now names its linked investigation.
+
+### Revised evidence counts (recalculated from the records)
+
+- VERIFIED: 72
+- ASSUMED: 8
+- CODE-OBSERVED: 225
+- UNKNOWN: 1 (the selectable catch-all; not a real competition)
+
+Research outcomes: VERIFIED_BY_OFFICIAL_EVIDENCE 72 · RESEARCH_GAP_DOCUMENTED 233 · NOT_A_REAL_COMPETITION 1.
+
+### Test strengthening and residual corrections (same revision, 2026-12-11)
+
+- s13-12 now requires every real competition's research log to name a resolving investigation ID and every regional investigation to enumerate each covered competition's governing authority with its own searches.
+- s13-13 adds a future-date check: no ISO timestamp in the registry may be later than 2026-12-11.
+- s13-14 now accepts a Rev 4 upgrade record that was honestly downgraded again in this correction round (Austria × 4) and requires the full downgrade fields.
+- s13-16 requires every VERIFIED record's evidence URLs to be recorded in its linked investigation, with retrieval-method labels agreeing (snippet entries under snippet-method investigations; retrieved entries under retrieval/direct methods). This exposed and fixed a labelling disagreement: the shared FIBA Official Rules 2026 direct-PDF evidence carried by `estonia_kml`, `plk`/`poland_cup` and the `turkey_*` records sat under snippet-only investigation methods; those three investigations now record the mixed method explicitly.
+- s13-17 requires an operative official clause (article/section + quotation), applicable season, record-level applicability and verified facts matching the recorded format for every VERIFIED record.
+- s13-18 prevents special formats from being misrepresented by inherited generic labels (TPBL checks).
+- s2-3 now permits a record whose format basis is a verified special format to differ from the shipped generic classification, provided the special modification is recorded; s3-3 recalculates format-basis counts from the records instead of hard-coding (registry now: 269 STANDARD_FIBA + 1 VERIFIED_SPECIAL_PERIOD_FORMAT + 35 VERIFIED-basis + 1 no-format catch-all).
+- Provenance correction: `proa` (LNB Elite) and `prob` (LNB Elite 2) research logs were wrongly mapped to the German BBL investigation with BBL-Spielordnung gap text in the first Rev 5 pass; they are remapped to `inv.france_lnb` with honest LNB gap text (no LNB-specific regulation retrievable).
+- Every non-VERIFIED real competition's applicability text now explicitly names its linked investigation ID.
+- Local suite: 77/77 tests passing.
+
+Scope preserved: 305 selectable option entries, 304 real selectable competitions, 1 catch-all (UNKNOWN), 306 registry records, registry-only El Salvador entry. No index.html, prediction, market, settlement or freeze code touched. Step 3 ledger untouched (frozen). Status remains STEP 2 PARTIAL pending director acceptance.
