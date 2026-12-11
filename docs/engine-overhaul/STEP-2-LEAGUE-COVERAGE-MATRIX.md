@@ -40,10 +40,10 @@ Evidence counts (recalculated from the records, Rev 5): VERIFIED 72 · ASSUMED 8
 | `aus_nbl1_north` | Y | Australia - NBL1, North | australia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 16818 | 34098 | `—` | 17 |
 | `aus_nbl1_south` | Y | Australia - NBL1, South | australia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 16776 | 34056 | `—` | 17 |
 | `aus_nbl1_west` | Y | Australia - NBL1, West | australia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 16740 | 33986 | `—` | 17 |
-| `ausnbl` | Y | Australia - NBL | australia* | 4 | VERIFIED | CODE-OBSERVED | espn | 1524 | 1524 | `australia-nbl` | 17 |
+| `ausnbl` | Y | Australia - NBL | australia* | 4 | VERIFIED | VERIFIED | espn | 1524 | 1524 | `australia-nbl` | 17 |
 | `australia_nbl1` | Y | Australia - NBL1 | australia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 13487 | 28567 | `—` | 17 |
 | `australia_nbl1_wildcard` | Y | Australia - NBL1, Wildcard | australia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 18601 | 36459 | `—` | 17 |
-| `austria_cup` | Y | Austria - Cup | austria* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 1470 | `—` | 17 |
+| `austria_cup` | Y | Austria - Cup | austria* | 4 | STANDARD_FIBA | VERIFIED | sportradar | — | 1470 | `—` | 17 |
 | `austria_super_cup` | Y | Austria - Super Cup | austria* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 1498 | `—` | 17 |
 | `austria_superliga` | Y | Austria - Superliga | austria* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 297 | 297 | `austria-bundesliga` | 17 |
 | `austria_zweite` | Y | Austria - Zweite Liga | austria* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 20082 | 35466 | `—` | 17 |

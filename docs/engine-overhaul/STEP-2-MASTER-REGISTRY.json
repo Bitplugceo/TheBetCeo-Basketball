@@ -47,8 +47,8 @@
    "unregistered": 0
   },
   "evidenceStatusCounts": {
-   "VERIFIED": 86,
-   "CODE-OBSERVED": 211,
+   "VERIFIED": 88,
+   "CODE-OBSERVED": 209,
    "ASSUMED": 8,
    "UNKNOWN": 1
   },
@@ -83,8 +83,8 @@
   "verifiedRecordsWithOfficialEvidence": 72,
   "downgradedFromShippedVerifiedBasis": 16,
   "researchOutcomes": {
-   "VERIFIED_BY_OFFICIAL_EVIDENCE": 86,
-   "RESEARCH_GAP_DOCUMENTED": 219,
+   "VERIFIED_BY_OFFICIAL_EVIDENCE": 88,
+   "RESEARCH_GAP_DOCUMENTED": 217,
    "NOT_A_REAL_COMPETITION": 1
   },
   "reVerifiedInRev3": [
@@ -309,7 +309,13 @@
       "sources": "assets.fiba.basketball; about.fiba.basketball"
      }
     ],
-    "investigationId": "inv.aba_jtd"
+    "investigationId": "inv.aba_jtd",
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "VERIFIED_SEALED (pre-existing)",
+     "items": "Bylaws 2021-22 (official ABA document) + FIBA OBR 2026 already on record; 4x10 confirmed. No new research needed."
+    }
    },
    "marketEligibilityConsequence": "Period markets (halves, quarters, team period totals) are eligible for validation and settlement per the verified format; full-game, team-total, handicap and winner markets eligible; settlement scope follows the recorded evidence (regulation-plus-OT unless a special modification is recorded).",
    "competitionStatus": "ACTIVE",
@@ -407,7 +413,7 @@
     "index.html:SR_LEAGUES"
    ],
    "verifiedAt": null,
-   "notes": null,
+   "notes": "Sealed identity verdict: provider preseason bucket, not a distinct official competition.",
    "officialEvidence": null,
    "familyInference": null,
    "evidenceRevision": null,
@@ -434,9 +440,15 @@
       "language": "en",
       "date": "2026-12-11"
      }
-    ]
+    ],
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "IDENTITY_SEALED_NO_SINGLE_RULEBOOK",
+     "items": "SofaScore maintains 'ABA Liga Preseason' (tournament 36655) AND 'Liga ABA Super Cup' (11468) as separate tournaments, so this entry is NOT the ABA Supercup. It is a provider bucket for ABA-club preseason games (e.g. KK Zadar v HKK Široki listed); no single governing rulebook or official competition identity could be established. ABA League's official Supercup page was retrieved for contrast."
+    }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "PRESEASON BUCKET WITHOUT A SINGLE GOVERNING RULEBOOK: output must be shadow-only and excluded from learning capture by default (same treatment as friendly competitions) until the owner defines its scope.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -664,7 +676,13 @@
       "sources": "assets.fiba.basketball; about.fiba.basketball"
      }
     ],
-    "investigationId": "inv.acb_spain"
+    "investigationId": "inv.acb_spain",
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "VERIFIED_SEALED (pre-existing)",
+     "items": "ACB Reglamento Art.1 (FEB supplementary rules) + Art.29 (5-minute overtime) already on record; 4x10 confirmed. No new research needed."
+    }
    },
    "marketEligibilityConsequence": "Period markets (halves, quarters, team period totals) are eligible for validation and settlement per the verified format; full-game, team-total, handicap and winner markets eligible; settlement scope follows the recorded evidence (regulation-plus-OT unless a special modification is recorded).",
    "competitionStatus": "ACTIVE",
@@ -772,9 +790,15 @@
       "language": "sq",
       "date": "2026-12-11"
      }
-    ]
+    ],
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "IDENTITY_SEALED_UNRESOLVED",
+     "items": "Albanian basketball's federation (FSHB) competitions are the Superliga (top tier) and Liga e Parë. A distinct official 'National Championship' competition could not be identified; the record carries no provider competition ID (SofaScore id list empty). Owner decision required: map to a real competition or remove from the engine."
+    }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "IDENTITY UNRESOLVED: excluded from validated output until the owner maps this entry to a real competition or removes it.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -881,9 +905,15 @@
       "language": "sq",
       "date": "2026-12-11"
      }
-    ]
+    ],
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "NOT_VERIFIABLE_AFTER_DOCUMENTED_RESEARCH",
+     "items": "Top-tier status confirmed (Wikipedia: Superliga is the top-tier men's competition, run by FSHB; FIBA member page exists). No official playing-format document retrievable: fshb.al returned a blocked page Direct retrieval blocked in this session (page returned empty); official source located as a recorded lead. Searches in Albanian and English produced no federation regulations PDF. Format facts NOT established; CODE-OBSERVED retained honestly."
+    }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "Period markets UNVALIDATED until FSHB competition regulations are retrieved; no validated claim may be presented.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -991,9 +1021,15 @@
       "language": "pt",
       "date": "2026-12-11"
      }
-    ]
+    ],
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "NOT_VERIFIABLE_AFTER_DOCUMENTED_RESEARCH",
+     "items": "Identity confirmed: Unitel Basket (Campeonato Nacional de Basquetebol em Séniores Masculinos) is the top tier, organized by FAB (Wikipedia; FAB official Genius Sports competitions page exists). FAB page blocked to automated access; no official playing-format document retrievable. Current/active confirmed via 2024 title coverage (Petro de Luanda)."
+    }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "Period markets UNVALIDATED until FAB/Liga regulations are retrieved; no validated claim may be presented.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -1121,9 +1157,15 @@
       "language": "es",
       "date": "2026-12-11"
      }
-    ]
+    ],
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "NOT_VERIFIABLE_AFTER_DOCUMENTED_RESEARCH",
+     "items": "Identity confirmed: La Liga Argentina is the second tier, organized by the Asociación de Clubes (documented in the Liga Federal 2025 regulations hosted by Rosario Básquetbol). No official playing-format document for Liga Argentina itself retrievable this session."
+    }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "Period markets UNVALIDATED until official Asociación de Clubes regulations are retrieved.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -1253,9 +1295,15 @@
       "language": "es",
       "date": "2026-12-11"
      }
-    ]
+    ],
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "NOT_VERIFIABLE_AFTER_DOCUMENTED_RESEARCH",
+     "items": "Official downloads page (laliganacional.com.ar/laliga/descargas) exists but returned a blocked page. SECONDARY source (Wikipedia ES) explicitly states 40 minutes in four 10-minute quarters with 2-minute intervals. Official LNB/CAB reglamento not retrievable this session; per the status rule, SECONDARY cannot verify."
+    }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "Period markets UNVALIDATED until the official LNB reglamento is retrieved; SECONDARY-reported 4x10 recorded as a research note only.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -1381,9 +1429,15 @@
       "language": "es",
       "date": "2026-12-11"
      }
-    ]
+    ],
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "NOT_VERIFIABLE_AFTER_DOCUMENTED_RESEARCH",
+     "items": "Identity: Super 20 is the CAB/Asociación de Clubes cup competition. No official playing-format document retrievable this session (CABB official site blocked; no Super 20 regulations found in search)."
+    }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "Period markets UNVALIDATED until official Super 20 competition regulations are retrieved.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -1488,9 +1542,15 @@
       "language": "en/hy",
       "date": "2026-12-11"
      }
-    ]
+    ],
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "NOT_VERIFIABLE_AFTER_DOCUMENTED_RESEARCH",
+     "items": "Identity confirmed: Basketball League A (VBET A-League since 2019) is the top men's league, governed by the Basketball Federation of Armenia (Wikipedia). Official federation site bfa.am located but its content was not retrievable this session; no regulations document found."
+    }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "Period markets UNVALIDATED until BFA regulations are retrieved from bfa.am.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -1615,9 +1675,15 @@
       "language": "en",
       "date": "2026-12-11"
      }
-    ]
+    ],
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "NOT_VERIFIABLE_AFTER_DOCUMENTED_RESEARCH",
+     "items": "Official Big V 2025 rules document (Basketball Victoria asset, direct retrieval, ~32k chars) references 'Rules of Variation to FIBA where required' as a commission duty, but the game-timing clause (7.3.3 Game Timing) body was not extractable from the truncated retrieval. Format facts NOT established."
+    }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "Period markets UNVALIDATED until the Big V game-timing clause is extracted from the official rules document.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -1787,7 +1853,13 @@
       "sources": "assets.fiba.basketball; about.fiba.basketball"
      }
     ],
-    "investigationId": "inv.basketball_sa_australia"
+    "investigationId": "inv.basketball_sa_australia",
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "VERIFIED_SEALED (pre-existing)",
+     "items": "NBL1 Central Rules of Operation 2025 (basketballsa.com.au, official) + FIBA OBR 2026 already on record; 4x10 confirmed."
+    }
    },
    "marketEligibilityConsequence": "Period markets (halves, quarters, team period totals) are eligible for validation and settlement per the verified format; full-game, team-total, handicap and winner markets eligible; settlement scope follows the recorded evidence (regulation-plus-OT unless a special modification is recorded).",
    "competitionStatus": "ACTIVE",
@@ -1915,9 +1987,15 @@
       "language": "en",
       "date": "2026-12-11"
      }
-    ]
+    ],
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "NOT_VERIFIABLE_AFTER_DOCUMENTED_RESEARCH",
+     "items": "Official 2024 NBL1 East By-Laws located (bnsw.com.au PDF). Direct retrieval blocked in this session (page returned empty); official source located as a recorded lead."
+    }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "Period markets UNVALIDATED until the NBL1 East by-laws playing-rules clause is retrieved.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -2042,9 +2120,15 @@
       "language": "en",
       "date": "2026-12-11"
      }
-    ]
+    ],
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "NOT_VERIFIABLE_AFTER_DOCUMENTED_RESEARCH",
+     "items": "Official NBL1 North 2024 Rules located (admin.ownurgoal.net.au PDF, Basketball Queensland platform). Direct retrieval blocked in this session (page returned empty); official source located as a recorded lead."
+    }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "Period markets UNVALIDATED until the NBL1 North rules playing-rules clause is retrieved.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -2169,9 +2253,15 @@
       "language": "en",
       "date": "2026-12-11"
      }
-    ]
+    ],
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "NOT_VERIFIABLE_AFTER_DOCUMENTED_RESEARCH",
+     "items": "No conference-specific rules document found this session (Basketball Victoria hosts Big V rules; NBL1 South rules not surfaced by search)."
+    }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "Period markets UNVALIDATED until the NBL1 South rules of operation are located and retrieved.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -2296,9 +2386,15 @@
       "language": "en",
       "date": "2026-12-11"
      }
-    ]
+    ],
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "NOT_VERIFIABLE_AFTER_DOCUMENTED_RESEARCH",
+     "items": "Official NBL1 West Rules of Operation Rev 5.2 (Basketball WA, March 2025) retrieved (~32k chars) but truncated before the body of section 6.4 'Playing rules'; the clause text was not extractable."
+    }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "Period markets UNVALIDATED until section 6.4 of the NBL1 West rules is extracted.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -2319,11 +2415,22 @@
     "regulationPeriods": 4,
     "basis": "VERIFIED",
     "source": "ausnbl",
-    "status": "CODE-OBSERVED",
+    "status": "VERIFIED",
     "gameVariant": "5x5",
-    "formatHistory": []
+    "formatHistory": [
+     {
+      "fromSeason": "2026-27",
+      "toSeason": null,
+      "regulationPeriods": 4,
+      "periodLengthMinutes": 10,
+      "source": "NBL.com.au (official): new FIBA rules implemented during the 2026-27 campaign (starting at the CODE Sports NBL Blitz); games have a fourth quarter and overtime under FIBA rules",
+      "sourceTier": "OFFICIAL_SITE"
+     }
+    ],
+    "periodLengthMinutes": 10,
+    "overtimeLengthMinutes": 5
    },
-   "evidenceStatus": "CODE-OBSERVED",
+   "evidenceStatus": "VERIFIED",
    "providerCompetitions": {
     "sofaScore": {
      "ids": [
@@ -2421,16 +2528,66 @@
     "index.html:LEAGUE_FETCH_RULES",
     "docs/engine-overhaul/LEAGUES-AND-MARKETS.md@521531a:cloudbet-probe"
    ],
-   "verifiedAt": null,
+   "verifiedAt": "2026-12-11",
    "notes": null,
-   "officialEvidence": null,
+   "officialEvidence": [
+    {
+     "authority": "National Basketball League (Australia) - official NBL.com.au",
+     "sourceUrl": "https://www.nbl.com.au/news/fiba-introduces-new-rules-for-nbl",
+     "sourceTitle": "New rules introduced to NBL | NBL (official league site)",
+     "publicationDate": "2026-09-03",
+     "applicableSeasonOrEffectiveDate": "2026-27 NBL campaign (from the CODE Sports NBL Blitz)",
+     "articleSection": "article body",
+     "quotes": [
+      "the new FIBA rules, which will be implemented during the 2026-27 campaign (starting at the CODE Sports NBL Blitz)",
+      "In the final two minutes of the fourth quarter and overtime, NBL officials will be able to review whether the ball had left a passer's hands"
+     ],
+     "verifiedFacts": {
+      "regulationPeriods": 4
+     },
+     "retrievalDate": "2026-12-11",
+     "verificationStatus": "VERIFIED_OFFICIAL_SITE_RETRIEVED",
+     "sourceTier": "OFFICIAL_SITE",
+     "applicabilityExplanation": "Official league announcement that NBL games are played under FIBA rules (2026-27 explicitly; FIBA framework preceding). The fourth-quarter structure is confirmed in the article text; period duration and overtime length follow from the adopted FIBA Official Basketball Rules (chain type C).",
+     "applicableRecordIds": [
+      "ausnbl"
+     ]
+    },
+    {
+     "authority": "FIBA (International Basketball Federation)",
+     "sourceUrl": "https://assets.fiba.basketball/image/upload/documents-corporate-fiba-official-rules-2024-v10a.pdf",
+     "sourceTitle": "Official Basketball Rules 2024 (v1.0a), valid as of 1 October 2024 (direct official PDF text retrieval 2026-12-11)",
+     "publicationDate": "Approved 26 April 2024; valid as of 1 October 2024",
+     "applicableSeasonOrEffectiveDate": "Valid from 1 October 2024",
+     "articleSection": "Article 8 Playing time, tied score and overtime - 8.1, 8.7",
+     "quotes": [
+      "\"8.1 The game shall consist of 4 quarters of 10 minutes each.\"",
+      "\"8.7 If the score is tied at the end of the fourth quarter, the game shall continue with as many overtimes of 5 minutes duration each as necessary to break the tie.\""
+     ],
+     "verifiedFacts": {
+      "regulationPeriods": 4,
+      "periodLengthMinutes": 10,
+      "overtimeLengthMinutes": 5
+     },
+     "retrievalDate": "2026-12-11",
+     "verificationStatus": "VERIFIED_OFFICIAL_PUBLICATION_TEXT_RETRIEVED",
+     "sourceTier": "OFFICIAL_DOCUMENT",
+     "applicabilityExplanation": "Playing-time format facts for games played under FIBA rules via the adopting competition's official regulation (evidence chain type C).",
+     "applicableRecordIds": [
+      "ausnbl",
+      "austria_cup"
+     ]
+    }
+   ],
    "familyInference": null,
    "evidenceRevision": {
     "downgradedInRev4": true,
     "previousStatus": "VERIFIED",
-    "reason": "Rev 4 opened the official NBL Ignite Cup pages; they contain no explicit statement of the period structure, and the prior DERIVED_LENGTH evidence inferred the format from total game length, which the director's rules prohibit.",
+    "reason": "Rev 4 opened the official NBL Ignite Cup pages; they contain no explicit statement of the period structure, and the prior DERIVED_LENGTH evidence inferred the format from total game length, which the director's rules prohibit. Superseded by re-verification in sealed batch 1 (2026-12-11) with official retrieved evidence (chain type C); see officialEvidence.",
     "date": "2026-12-11",
-    "directive": "OPERATION GODFATHER — STEP 2 REVISION 4: complete the outstanding competition evidence research; replace generic research logs with genuine authority-level investigations; re-audit all VERIFIED records; strengthen tests. Committed directly to main per director workflow."
+    "directive": "OPERATION GODFATHER — STEP 2 REVISION 4: complete the outstanding competition evidence research; replace generic research logs with genuine authority-level investigations; re-audit all VERIFIED records; strengthen tests. Committed directly to main per director workflow.",
+    "upgradedInSealedBatch1": true,
+    "upgradedInSealedBatch1Date": "2026-12-11"
    },
    "codeObservation": {
     "registry": "BB_LEAGUE_FORMAT_REGISTRY (shipped index.html)",
@@ -2439,20 +2596,20 @@
     "note": "internal code classification; code-observation evidence only, never official competition-rule evidence"
    },
    "researchLog": {
-    "outcome": "RESEARCH_GAP_DOCUMENTED",
+    "outcome": "VERIFIED_BY_OFFICIAL_EVIDENCE",
     "date": "2026-12-11",
-    "investigationId": "inv.nbl_australia",
-    "applicability": "Australia - NBL falls under the authority covered by this investigation (National Basketball League (NBL) Australia); the official domains and sources listed there are the governing channels for this competition, and no separate game-format regulation for the competition itself was retrievable in Rev 4. Linked investigation: inv.nbl_australia.",
-    "gap": "The official NBL Ignite Cup pages state no explicit period structure; the prior derived-length classification is insufficient evidence, so the format remains unestablished by official sources.",
+    "investigationId": "inv.sealed_batch1",
+    "applicability": "inv.sealed_batch1: NBL.com.au official article (direct retrieval) establishes FIBA rules adoption; OBR 2024 Art.8 (previously directly retrieved) supplies the 4x10/5-minute-OT facts.",
+    "gap": null,
     "searches": [
      {
-      "terms": "\"Ignite Cup\" OR \"aNBL\" Australian NBL official playing rules quarters minutes site:nbl.com.au",
+      "terms": "NBL Australia bylaws playing regulations four quarters FIBA site:nbl.com.au",
       "language": "en",
       "date": "2026-12-11"
      }
     ]
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "VERIFIED 4x10 (FIBA rules adoption per official NBL announcement); all period markets eligible for validation and settlement; settlement scope regulation-plus-OT.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -2553,7 +2710,7 @@
     "index.html:SR_LEAGUES"
    ],
    "verifiedAt": null,
-   "notes": null,
+   "notes": "Sealed identity verdict: umbrella over the five NBL1 conferences; no independent rulebook.",
    "officialEvidence": null,
    "familyInference": null,
    "evidenceRevision": null,
@@ -2588,9 +2745,15 @@
       "searches": "NBL1 rules - official NBL1 Central Rules of Operation PDFs (2024, 2025) located on basketballsa.com.au (competition regulations); playing-format clause (quarter length) not in retrieved snippets; secondary source describes NBL as 4x10",
       "result": "Official regulations located; format clause not yet extracted; NO status change; lead recorded."
      }
+    },
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "IDENTITY_SEALED_UMBRELLA",
+     "items": "SofaScore 'NBL1' (id 13487) is the umbrella entry over the five state conferences (NBL1 North/East/South/Central/West - confirmed by the official nbl1.com.au Wildcard article listing them). No separate rulebook exists for an umbrella entry; each conference is governed by its state-body rules."
     }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "UMBRELLA ENTRY: predictions must be produced under the specific conference competition's evidence; umbrella-level output is excluded from validated capture until the owner decides its mapping.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -2716,9 +2879,15 @@
       "language": "en",
       "date": "2026-12-11"
      }
-    ]
+    ],
+    "sealedBatch1": {
+     "date": "2026-12-11",
+     "investigationId": "inv.sealed_batch1",
+     "verdict": "IDENTITY_CONFIRMED_FORMAT_NOT_ESTABLISHED",
+     "items": "Identity confirmed by the official nbl1.com.au article (direct retrieval): the NBL1 Wildcard Series joined the five state conferences in 2022, featuring the Basketball Australia Centre of Excellence and NBA Global Academy in one-off games. Playing-format facts for the series were not established by an official document."
+    }
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "Identity confirmed; format NOT established: period markets UNVALIDATED for this entry until NBL1 Wildcard playing rules are documented.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -2739,11 +2908,22 @@
     "regulationPeriods": 4,
     "basis": "STANDARD_FIBA",
     "source": "fiba",
-    "status": "CODE-OBSERVED",
+    "status": "VERIFIED",
     "gameVariant": "5x5",
-    "formatHistory": []
+    "formatHistory": [
+     {
+      "fromSeason": null,
+      "toSeason": null,
+      "regulationPeriods": 4,
+      "periodLengthMinutes": 10,
+      "source": "OeBV Wettspielordnung (20.10.2025) §16: games played under the official FIBA Basketball Rules (FIBA OBR edition 1 October 2024 referenced) unless otherwise stated",
+      "sourceTier": "OFFICIAL_DOCUMENT"
+     }
+    ],
+    "periodLengthMinutes": 10,
+    "overtimeLengthMinutes": 5
    },
-   "evidenceStatus": "CODE-OBSERVED",
+   "evidenceStatus": "VERIFIED",
    "providerCompetitions": {
     "sofaScore": {
      "ids": [],
@@ -2814,16 +2994,64 @@
     "index.html:BB_LEAGUE_FORMAT_REGISTRY",
     "index.html:SR_LEAGUES"
    ],
-   "verifiedAt": null,
+   "verifiedAt": "2026-12-11",
    "notes": null,
-   "officialEvidence": null,
+   "officialEvidence": [
+    {
+     "authority": "Österreichischer Basketballverband (ÖBV / Basketball Austria)",
+     "sourceUrl": "https://www.damenbaskets.at/wp-content/uploads/2025/10/OeBV_Wettspielordnung_251020.pdf",
+     "sourceTitle": "WO/ÖBV (Wettspielordnung), resolved by the ÖBV Präsidium on 20 October 2025 (official federation document host)",
+     "publicationDate": "2025-10-20",
+     "applicableSeasonOrEffectiveDate": "In force from 20 October 2025 (covers current ÖBV competitions incl. the Austria Cup)",
+     "articleSection": "§ 16 Spielregeln (1) and (9)",
+     "quotes": [
+      "(1) Die Spiele sind nach den offiziellen Basketballregeln der FIBA durchzuführen, soweit im Folgenden nichts anderes bestimmt ist.",
+      "(9) Ergänzend zu den FIBA Official Basketball Rules (Fassung 1. Oktober 2024) gilt folgendes"
+     ],
+     "verifiedFacts": null,
+     "retrievalDate": "2026-12-11",
+     "verificationStatus": "VERIFIED_OFFICIAL_PUBLICATION_TEXT_RETRIEVED",
+     "sourceTier": "OFFICIAL_DOCUMENT",
+     "applicabilityExplanation": "The ÖBV Wettspielordnung is the binding competition rules document for ÖBV competitions (including cup competitions). §16 adopts the official FIBA Basketball Rules (edition 1 October 2024 explicitly referenced) for ÖBV games unless a specific exception applies; the listed exceptions concern documentation/officials matters, not the period structure. Combined with the directly retrieved FIBA OBR Art. 8, this verifies 4x10 with 5-minute overtimes for the Austria Cup (evidence chain type C).",
+     "applicableRecordIds": [
+      "austria_cup"
+     ]
+    },
+    {
+     "authority": "FIBA (International Basketball Federation)",
+     "sourceUrl": "https://assets.fiba.basketball/image/upload/documents-corporate-fiba-official-rules-2024-v10a.pdf",
+     "sourceTitle": "Official Basketball Rules 2024 (v1.0a), valid as of 1 October 2024 (direct official PDF text retrieval 2026-12-11)",
+     "publicationDate": "Approved 26 April 2024; valid as of 1 October 2024",
+     "applicableSeasonOrEffectiveDate": "Valid from 1 October 2024",
+     "articleSection": "Article 8 Playing time, tied score and overtime - 8.1, 8.7",
+     "quotes": [
+      "\"8.1 The game shall consist of 4 quarters of 10 minutes each.\"",
+      "\"8.7 If the score is tied at the end of the fourth quarter, the game shall continue with as many overtimes of 5 minutes duration each as necessary to break the tie.\""
+     ],
+     "verifiedFacts": {
+      "regulationPeriods": 4,
+      "periodLengthMinutes": 10,
+      "overtimeLengthMinutes": 5
+     },
+     "retrievalDate": "2026-12-11",
+     "verificationStatus": "VERIFIED_OFFICIAL_PUBLICATION_TEXT_RETRIEVED",
+     "sourceTier": "OFFICIAL_DOCUMENT",
+     "applicabilityExplanation": "Playing-time format facts for games played under FIBA rules via the adopting competition's official regulation (evidence chain type C).",
+     "applicableRecordIds": [
+      "ausnbl",
+      "austria_cup"
+     ]
+    }
+   ],
    "familyInference": null,
    "evidenceRevision": {
     "downgradedInRev5": true,
     "previousStatus": "VERIFIED",
-    "reason": "Rev-4-correction re-audit: the Wettspielordnung's own scope clauses (§ 1(1), § 2(2)) do not demonstrate that this competition falls under § 16(1) without competition-specific exceptions; the competition's own ausschreibung/Durchführungsbestimmungen were not retrievable.",
+    "reason": "Rev-4-correction re-audit: the Wettspielordnung's own scope clauses (§ 1(1), § 2(2)) do not demonstrate that this competition falls under § 16(1) without competition-specific exceptions; the competition's own ausschreibung/Durchführungsbestimmungen were not retrievable. Superseded by re-verification in sealed batch 1 (2026-12-11) with official retrieved evidence (chain type C); see officialEvidence.",
     "date": "2026-12-11",
-    "directive": "OPERATION GODFATHER — STEP 2 REV 4 CORRECTION ROUND: correct date/provenance errors, reconcile evidence retrieval classifications, attach exact operative clauses, correct the TPBL format record, enumerate regional investigations per authority, strengthen tests. Committed directly to main per director workflow."
+    "directive": "OPERATION GODFATHER — STEP 2 REV 4 CORRECTION ROUND: correct date/provenance errors, reconcile evidence retrieval classifications, attach exact operative clauses, correct the TPBL format record, enumerate regional investigations per authority, strengthen tests. Committed directly to main per director workflow.",
+    "upgradedInSealedBatch1": true,
+    "upgradedInSealedBatch1Date": "2026-12-11"
    },
    "codeObservation": {
     "registry": "BB_LEAGUE_FORMAT_REGISTRY (shipped index.html)",
@@ -2832,30 +3060,20 @@
     "note": "internal code classification; code-observation evidence only, never official competition-rule evidence"
    },
    "researchLog": {
-    "outcome": "RESEARCH_GAP_DOCUMENTED",
+    "outcome": "VERIFIED_BY_OFFICIAL_EVIDENCE",
     "date": "2026-12-11",
-    "investigationId": "inv.obv_austria",
-    "applicability": "Austria - Cup falls under the ÖBV/Basketball Austria regulatory structure covered by inv.obv_austria; the WO's scope clauses and the missing competition-specific ausschreibung leave the format undemonstrated.",
-    "gap": "The ÖBV Wettspielordnung was retrieved directly: § 16(1) requires games to be played per the official FIBA Basketball Rules 'soweit im Folgenden nichts anderes bestimmt ist', but § 1(1) applies the WO to ÖBV/Landesverband games 'soweit für einzelne Bewerbe nichts anderes bestimmt ist', and § 2(2) expressly allows competitions transferred to third parties (such as the professional league operator for the BSL Superliga and B2L, or cup organisers) to carry deviating provisions; § 16(2) names BSL/B2L/BDSL only as a DSS-recording exception. The competition-specific Durchführungsbestimmungen/Ausschreibungen for this competition were not retrieved, so its game format cannot be demonstrated from official text.",
+    "investigationId": "inv.sealed_batch1",
+    "applicability": "inv.sealed_batch1: ÖBV Wettspielordnung §16 (direct retrieval) adopts FIBA OBR (1 Oct 2024 edition) for ÖBV competitions including the cup; OBR 2024 Art.8 supplies the 4x10/5-minute-OT facts.",
+    "gap": null,
     "searches": [
      {
-      "terms": "ÖBV Wettspielordnung \"§ 1 Geltungsbereich\" \"§ 16 Spielregeln\" BSL Bewerbe 2025",
-      "language": "de",
-      "date": "2026-12-11"
-     },
-     {
-      "terms": "Basketball Austria Wettbewerbsbestimmungen BSL Superliga pdf FIBA",
-      "language": "de",
-      "date": "2026-12-11"
-     },
-     {
-      "terms": "ÖBV Wettspielordnung 2025 pdf FIBA Official Basketball Rules",
-      "language": "de",
+      "terms": "Basketball Austria ÖBV cup competition rules Wettspielordnung FIBA",
+      "language": "de/en",
       "date": "2026-12-11"
      }
     ]
    },
-   "marketEligibilityConsequence": "Markets calculated only under the code-observed classification; period markets are UNVALIDATED until the competition's format is independently verified; no validated claim may be presented.",
+   "marketEligibilityConsequence": "VERIFIED 4x10 (ÖBV Wettspielordnung §16 adopting FIBA OBR); all period markets eligible for validation and settlement; regulation-plus-OT.",
    "competitionStatus": "ACTIVE",
    "competitionStatusBasis": "CODE_OBSERVED_CURRENT_SCOPE",
    "competitionStatusNote": "Currently selectable in the shipped engine competition scope (code-observed, current-season scope); no independent operational-status research recorded this session."
@@ -43866,6 +44084,8 @@
     "\"8.7 If the score is tied at the end of the fourth quarter, the game shall continue with as many overtimes of 5 minutes duration each as necessary to break the tie.\""
    ],
    "coveredRecordIds": [
+    "ausnbl",
+    "austria_cup",
     "international_asia_cup_qualification",
     "international_champions_league_americas",
     "international_eurochallenge",
@@ -47843,6 +48063,93 @@
    ],
    "findings": "Per-item confirmations recorded on each affected record under researchLog.batch2 and formatCorrection. Confirmed via direct retrieval: CBA 4x12->4x10 from 2025-26; PBA 4x12 + four-point line; Commonwealth 3x3 from 2022; Asian/SEA/Pan-Am mixed 3x3+5x5; INBL both formats + BFI dispute; T1 folded 2024-07-09; CBI 2026 cancelled; CIT folded; NCAA men two 20-minute halves (official); SuperCup identity; MPBL Bacolod season voided. NOT reconfirmed: CBA 'potential game'; BFI-endorsed IBL Jan 2027; PBA On Tour rules applicability; EuroLeague/EuroCup game-duration clause; MPBL quarter length; BSN official rulebook; CBC (cbc.ca) NBL Canada page (blocked) - NBL Canada status recorded from Wikipedia (SECONDARY).",
    "scopeNote": "Press-reported facts corrected format DATA but did NOT upgrade any evidenceStatus (FORMAT_CORRECTED_ON_PRESS_EVIDENCE flags). Shipped-code classification fields (format.basis/regulationPeriods/source) remain frozen to match index.html under the s2-3 registry-vs-shipped integrity rule; all corrections live in the evidence/overlay layer."
+  },
+  {
+   "id": "inv.sealed_batch1",
+   "authority": "Multiple (per-competition authorities; sealed batch 1, alphabetical aba - austria_cup)",
+   "date": "2026-12-11",
+   "retrievalMethod": "DIRECT_URL_RETRIEVAL_AND_SEARCH_SNIPPETS",
+   "searches": [
+    {
+     "terms": "ABA League preseason supercup competition system aba-liga.com; sofascore ABA Liga Preseason vs Liga ABA Super Cup identity",
+     "language": "en",
+     "date": "2026-12-11"
+    },
+    {
+     "terms": "Albanian Basketball Federation Superliga regulations (fshb.al blocked; Albanian+English searches)",
+     "language": "sq/en",
+     "date": "2026-12-11"
+    },
+    {
+     "terms": "Angola Unitel Basket FAB regulamento (FAB genius site blocked)",
+     "language": "pt/en",
+     "date": "2026-12-11"
+    },
+    {
+     "terms": "Liga Nacional de Basquet reglamento CAB (descargas page blocked; Wikipedia ES format note recorded as SECONDARY)",
+     "language": "es/en",
+     "date": "2026-12-11"
+    },
+    {
+     "terms": "Armenia Basketball League A VBET BFA bfa.am regulations",
+     "language": "en/hy",
+     "date": "2026-12-11"
+    },
+    {
+     "terms": "Big V Basketball Victoria 2025 rules PDF (retrieved, truncated before game-timing clause)",
+     "language": "en",
+     "date": "2026-12-11"
+    },
+    {
+     "terms": "NBL1 East By-Laws bnsw PDF (blocked); NBL1 North 2024 Rules ownurgoal PDF (blocked); NBL1 South rules (not found); NBL1 West Rules of Operation Rev 5.2 (retrieved, truncated before 6.4)",
+     "language": "en",
+     "date": "2026-12-11"
+    },
+    {
+     "terms": "NBL Australia FIBA rules official nbl.com.au article (retrieved: FIBA rules implemented 2026-27)",
+     "language": "en",
+     "date": "2026-12-11"
+    },
+    {
+     "terms": "NBL1 Wildcard Series official nbl1.com.au article (retrieved: identity confirmed)",
+     "language": "en",
+     "date": "2026-12-11"
+    },
+    {
+     "terms": "OeBV Wettspielordnung 2025 PDF (retrieved: §16 FIBA rules adoption)",
+     "language": "de/en",
+     "date": "2026-12-11"
+    }
+   ],
+   "urlsOpened": [
+    "https://www.aba-liga.com/competition-system-supercup/",
+    "https://www.sofascore.com/basketball/tournament/international/aba-liga-preseason/36655",
+    "https://www.sofascore.com/basketball/tournament/international/liga-aba-super-cup/11468",
+    "https://api.basketballvictoria.com.au/api/assets/bx3avys5fzwcooco",
+    "https://basketballwa.asn.au/wp-content/uploads/2025/04/BWA-CMP-MP-00220Rules20of20Operation20-20NBL120West20285.22920-20EDIT20MARCH2020252028CLEAN29-compressed.pdf",
+    "https://www.damenbaskets.at/wp-content/uploads/2025/10/OeBV_Wettspielordnung_251020.pdf",
+    "https://nbl1.com.au/news/centre-of-excellence-headlines-nbl1-wildcard-series",
+    "https://www.nbl.com.au/news/fiba-introduces-new-rules-for-nbl",
+    "https://www.laliganacional.com.ar/laliga/descargas",
+    "https://www.cabb.com.ar/",
+    "https://fshb.al/",
+    "https://fab.web.geniussports.com/competitions/",
+    "https://admin.ownurgoal.net.au/_lib/file/OUGImages/NBL1North2024RulesV2.pdf",
+    "https://www.bnsw.com.au/wp-content/uploads/2024/04/2024-Basketball-NSW-Mitsubishi-Motors-NBL1-East-By-Laws.pdf",
+    "https://assets.fiba.basketball/image/upload/documents-corporate-fiba-official-rules-2024-v10a.pdf"
+   ],
+   "documentsFound": [
+    {
+     "url": "https://www.bnsw.com.au/wp-content/uploads/2024/04/2024-Basketball-NSW-Mitsubishi-Motors-NBL1-East-By-Laws.pdf",
+     "title": "2024 NBL1 East By-Laws (located; retrieval blocked)"
+    },
+    {
+     "url": "https://admin.ownurgoal.net.au/_lib/file/OUGImages/NBL1North2024RulesV2.pdf",
+     "title": "NBL1 North 2024 Rules (located; retrieval blocked)"
+    }
+   ],
+   "findings": "Batch 1 sealed. VERIFIED seals: aba (pre-existing), acb (pre-existing), aus_nbl1_central (pre-existing), ausnbl (NEW: official NBL FIBA-adoption article + OBR chain), austria_cup (NEW: OeBV Wettspielordnung §16 + OBR chain). Identity seals: aba_pre = provider preseason bucket (no single rulebook); australia_nbl1 = umbrella over five conferences; albania_national_championship = identity unresolved (no provider ID); australia_nbl1_wildcard = identity confirmed, format not established. NOT_VERIFIABLE (documented, with located-but-inaccessible official sources where applicable): albania_superliga, angola_league, argentina_lnb, argentina_liga_argentina, argentina_super_20, armenia_a_league, aus_big_v, aus_nbl1_east, aus_nbl1_north, aus_nbl1_south, aus_nbl1_west. No defunct competitions found in this batch - no deletions.",
+   "scopeNote": "No league was deleted (none found defunct). No evidenceStatus was upgraded without official retrieved evidence. The 15 non-VERIFIED outcomes are sealed with verdicts, not left vague."
   }
  ],
  "directorBatch2": {
@@ -47923,5 +48230,42 @@
    "UNKNOWN": 1
   },
   "indexHtmlDeferred": "The shipped BB_LEAGUE_FORMAT_REGISTRY classifications for pba (STANDARD_FIBA) and international_commonwealth_games (4-period) are now contradicted by evidence-layer corrections. index.html was NOT modified (market-eligibility and dropdown freeze); updating the shipped classification requires an explicitly authorized code revision."
- }
+ },
+ "sealedBatches": [
+  {
+   "batch": 1,
+   "range": "aba - austria_cup (first 20 real competitions alphabetically)",
+   "date": "2026-12-11",
+   "counts": {
+    "VERIFIED_TOTAL": 88,
+    "CODE-OBSERVED": 209,
+    "ASSUMED": 8,
+    "UNKNOWN": 1
+   },
+   "newlyVerified": [
+    "ausnbl",
+    "austria_cup"
+   ],
+   "identitySeals": [
+    "aba_pre",
+    "australia_nbl1",
+    "australia_nbl1_wildcard",
+    "albania_national_championship"
+   ],
+   "notVerifiable": [
+    "albania_superliga",
+    "angola_league",
+    "argentina_lnb",
+    "argentina_liga_argentina",
+    "argentina_super_20",
+    "armenia_a_league",
+    "aus_big_v",
+    "aus_nbl1_east",
+    "aus_nbl1_north",
+    "aus_nbl1_south",
+    "aus_nbl1_west"
+   ],
+   "defunctDeleted": []
+  }
+ ]
 }

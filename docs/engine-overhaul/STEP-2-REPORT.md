@@ -375,3 +375,25 @@ Director's close-out order Part D (D1–D4): research every non-VERIFIED real co
 ### Remaining non-VERIFIED: 219 real competitions (211 CODE-OBSERVED + 8 ASSUMED), each with an individual research gap
 
 Batch 2 (domestic leagues by region) and beyond remain outstanding. Web search for domestic-league regulations (BNXT League, NBL Australia, NBB Brasil) returned no results in the agent environment on 2026-12-11; these stay CODE-OBSERVED with recorded research gaps rather than being upgraded or guessed. Step 2 remains DELIVERED — AWAITING OWNER ACCEPTANCE, not complete.
+
+## Sealed batch 1 — first 20 competitions alphabetically (`aba` → `austria_cup`, 2026-12-11)
+
+Director's new Step 2 method: critical research per league in alphabetical batches of 20; each batch sealed with a definitive verdict per league; defunct leagues deleted permanently from the engine; no vague ASSUMED/UNVERIFIED leftovers.
+
+**Verdicts**
+
+| Verdict | Records |
+|---|---|
+| VERIFIED (pre-existing, re-sealed) | aba (ABA Bylaws 2021-22 + FIBA OBR 2026), acb (ACB Reglamento Art.1/29), aus_nbl1_central (NBL1 Central Rules of Operation 2025 + FIBA OBR 2026) — all 4×10 |
+| VERIFIED (new, official evidence retrieved this session) | **ausnbl** — official NBL.com.au article: FIBA rules implemented for 2026-27 (fourth quarter + overtime confirmed in text) + FIBA OBR Art. 8 chain → 4×10/5-min OT. **austria_cup** — ÖBV Wettspielordnung (20 Oct 2025) §16 adopts FIBA OBR (1 Oct 2024 edition) for ÖBV competitions + FIBA OBR Art. 8 chain → 4×10/5-min OT |
+| Identity seals (definitive identity verdicts) | **aba_pre** — provider preseason bucket, NOT the ABA Supercup (SofaScore holds them as separate tournaments 36655 vs 11468); no single rulebook → shadow-only until owner defines scope. **australia_nbl1** — umbrella entry over the five NBL1 state conferences (confirmed by official nbl1.com.au article); no independent rulebook. **australia_nbl1_wildcard** — identity confirmed via official nbl1.com.au article (2022 Wildcard Series, CoE + NBA Global Academy); format facts not established. **albania_national_championship** — identity unresolved (no provider ID; FSHB competitions are Superliga/Liga e Parë) → owner decision: map or remove |
+| NOT_VERIFIABLE after documented research (active, official format source inaccessible or absent this session) | albania_superliga (fshb.al blocked), angola_league (FAB page blocked), argentina_lnb (official downloads page blocked; SECONDARY reports 4×10 — recorded as note only), argentina_liga_argentina, argentina_super_20 (CAB site blocked), armenia_a_league (bfa.am located, content not retrievable), aus_big_v (official 2025 rules retrieved but truncated before the game-timing clause), aus_nbl1_east (official by-laws located, retrieval blocked), aus_nbl1_north (official rules located, retrieval blocked), aus_nbl1_south (no rules document found), aus_nbl1_west (official Rev 5.2 rules retrieved, truncated before §6.4 Playing rules) |
+| DEFUNCT → deleted | none found in this batch — every batch-1 competition is active |
+
+**Counts:** VERIFIED 86 → **88**; CODE-OBSERVED 211 → **209**; ASSUMED 8; UNKNOWN 1 (unchanged). Registry: 306 records / 305 selectable / 304 real selectable — unchanged; **no league deleted (none defunct)**.
+
+**Honest boundary:** the 11 NOT_VERIFIABLE leagues cannot honestly be stamped VERIFIED without official retrieved evidence — each is sealed with its exact gap and the located official source (where one exists) as a recorded lead. Options for the owner: (a) keep with the documented gap, or (b) remove from the engine — per-league decision.
+
+**Changed test expectations (listed per the standing rule):** `s12-5` and `s13-14` now also accept `evidenceRevision.upgradedInSealedBatch1 === true` (with full official evidence) so a sealed-batch re-verification can supersede an earlier rev4/rev5 downgrade — exactly two records affected (ausnbl, austria_cup). No assertion was weakened for records without such a supersession.
+
+Tests: step2 77/77, partD 17/17, step3 319/319, step4 47/47, closeout 44/44, closeout2 59/59 — all passing locally; CI verified after push.

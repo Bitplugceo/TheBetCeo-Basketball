@@ -334,7 +334,7 @@ t("s12-5: downgraded records carry an evidenceRevision with previousStatus VERIF
     r.evidenceRevision.reason && r.evidenceRevision.reason.length > 30 &&
     (r.evidenceStatus !== "VERIFIED"
       ? r.evidenceRevision.previousStatus === "VERIFIED" && r.verifiedAt === null && r.officialEvidence === null
-      : (r.evidenceRevision.reverifiedInRev3 || r.evidenceRevision.upgradedInRev4 === true) &&
+      : (r.evidenceRevision.reverifiedInRev3 || r.evidenceRevision.upgradedInRev4 === true || r.evidenceRevision.upgradedInSealedBatch1 === true) &&
         (r.officialEvidence || []).some(e => /^https:\/\//.test(e.sourceUrl) && !/index\.html/.test(e.sourceUrl)))),
   registry.leagues.filter(r => r.evidenceRevision).length);
 t("s12-6: no remaining record is VERIFIED without genuine external evidence (count must equal records with official evidence)",
@@ -481,12 +481,18 @@ t("s13-13: the raw registry contains no generic placeholder research phrases and
   !GENERIC_PLACEHOLDERS.some(p => fs.readFileSync(REG, "utf8").toLowerCase().includes(p)) &&
   (fs.readFileSync(REG, "utf8").match(/\d{4}-\d{2}-\d{2}/g) || []).every(d => d <= "2026-12-11"), null);
 
-t("s13-14: the registry revision blocks match the records (rev4 upgrades VERIFIED or honestly downgraded in the correction round; rev4/rev5 downgrades non-VERIFIED with explicit revision entries)",
-  registry.evidenceRevision.rev4Upgrades.every(u => { const r = byId[u.id]; return r && r.evidenceRevision && (r.evidenceStatus === "VERIFIED"
-    ? r.evidenceRevision.upgradedInRev4 === true && r.officialEvidence && r.officialEvidence.length > 0
-    : r.evidenceRevision.downgradedInRev5 === true && r.evidenceStatus === "CODE-OBSERVED" && r.verifiedAt === null && r.officialEvidence === null); }) &&
-  registry.evidenceRevision.rev4Downgrades.every(d => { const r = byId[d.id]; return r && r.evidenceStatus === "CODE-OBSERVED" && r.evidenceRevision && r.evidenceRevision.downgradedInRev4 === true && r.verifiedAt === null && r.officialEvidence === null; }) &&
-  registry.evidenceRevision.rev5Summary.downgrades.every(d => { const r = byId[d]; return r && r.evidenceStatus === "CODE-OBSERVED" && r.evidenceRevision && r.evidenceRevision.downgradedInRev5 === true && r.verifiedAt === null && r.officialEvidence === null; }), null);
+t("s13-14: the registry revision blocks match the records (rev4 upgrades VERIFIED or honestly downgraded in the correction round; rev4/rev5 downgrades non-VERIFIED with explicit revision entries; sealed-batch re-verifications supersede earlier downgrades)",
+  registry.evidenceRevision.rev4Upgrades.every(u => { const r = byId[u.id]; return r && r.evidenceRevision && (r.evidenceRevision.upgradedInSealedBatch1 === true
+    ? r.evidenceStatus === "VERIFIED" && r.verifiedAt !== null && r.officialEvidence && r.officialEvidence.length > 0
+    : (r.evidenceStatus === "VERIFIED"
+      ? r.evidenceRevision.upgradedInRev4 === true && r.officialEvidence && r.officialEvidence.length > 0
+      : r.evidenceRevision.downgradedInRev5 === true && r.evidenceStatus === "CODE-OBSERVED" && r.verifiedAt === null && r.officialEvidence === null)); }) &&
+  registry.evidenceRevision.rev4Downgrades.every(d => { const r = byId[d.id]; return r && (r.evidenceRevision.upgradedInSealedBatch1 === true
+    ? r.evidenceStatus === "VERIFIED" && r.verifiedAt !== null && r.officialEvidence && r.officialEvidence.length > 0
+    : r.evidenceStatus === "CODE-OBSERVED" && r.evidenceRevision && r.evidenceRevision.downgradedInRev4 === true && r.verifiedAt === null && r.officialEvidence === null); }) &&
+  registry.evidenceRevision.rev5Summary.downgrades.every(d => { const r = byId[d]; return r && (r.evidenceRevision.upgradedInSealedBatch1 === true
+    ? r.evidenceStatus === "VERIFIED" && r.verifiedAt !== null && r.officialEvidence && r.officialEvidence.length > 0
+    : r.evidenceStatus === "CODE-OBSERVED" && r.evidenceRevision && r.evidenceRevision.downgradedInRev5 === true && r.verifiedAt === null && r.officialEvidence === null); }), null);
 
 t("s13-15: every evidence entry verified via an indexed snippet carries an explicit retrieval limitation or unresolved-details note, and its linked investigation's retrieval method is snippet/idx-based or has the URL recorded",
   registry.leagues.every(r => (r.officialEvidence || []).every(e =>
