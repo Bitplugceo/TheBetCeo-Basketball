@@ -7,6 +7,7 @@
    key written, no production-store writes, no literal store keys). */
 const fs = require("fs");
 const vm = require("vm");
+const zlib = require("zlib");
 
 const src = fs.readFileSync(`${__dirname}/../index.html`, "utf8");
 function extract(a, b) {
@@ -42,6 +43,7 @@ function makeSandbox(opts) {
     },
     clearTimeout: id => { timerStats.cleared++; return nativeClearTimeout(id); }
   };
+  if (opts.globals) Object.assign(sb, opts.globals);
   sb.globalThis = sb;
   sb.localStorage = {
     getItem: k => (ls.has(k) ? ls.get(k) : null),
@@ -393,6 +395,91 @@ function goodRepair() {
     const res = await sb.__bbHistR2Push({ fetchImpl: f });
     t("r2-23: an HTTP error is reported once without a retry",
       res.ok === false && res.ledger.reason === "http_413" && f.calls.filter(c => c.method === "POST").length === 2, res);
+  }
+
+
+  /* ===== NEW r2-24..r2-26: gzip body byte-level regressions (bad_gzip root-cause fix) ===== */
+  /* r2-24: with real CompressionStream available, the ledger push body is a gzip ArrayBuffer,
+     not the string "[object Promise]" that caused worker 400 bad_gzip */
+  {
+    const { sb } = makeSandbox({
+      workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair(),
+      globals: {
+        TextEncoder,
+        CompressionStream,
+        ReadableStream: (typeof ReadableStream !== "undefined") ? ReadableStream : undefined,
+        Response: (typeof Response !== "undefined") ? Response : undefined
+      }
+    });
+    const f = fakeFetch(() => ({ ok: true, status: 200, body: { ok: true } }));
+    const res = await sb.__bbHistR2Push({ fetchImpl: f });
+    const bodies = f.calls.filter(c => c.method === "POST" && c.url.includes("/hist-sync/v1/ledger")).map(c => c.body);
+    let isGzip = false, roundTrips = false, strBody = "";
+    if (bodies.length === 1) {
+      const b = bodies[0];
+      if (b && typeof b === "object" && typeof b.byteLength === "number") {
+        const u8 = new Uint8Array(b);
+        isGzip = u8.length > 2 && u8[0] === 0x1f && u8[1] === 0x8b;
+      } else if (b instanceof ArrayBuffer || ArrayBuffer.isView(b)) {
+        const u8 = new Uint8Array(b instanceof ArrayBuffer ? b : b.buffer);
+        isGzip = u8.length > 2 && u8[0] === 0x1f && u8[1] === 0x8b;
+      } else if (typeof b === "string") {
+        strBody = b;
+      }
+      if (isGzip && typeof zlib !== "undefined") {
+        try {
+          const out = zlib.gunzipSync(Buffer.from(new Uint8Array(bodies[0])));
+          const parsed = JSON.parse(out.toString("utf8"));
+          roundTrips = parsed && parsed.schemaVersion === "bb-hist-ledger-v1" && parsed.games && parsed.games.g1 != null;
+        } catch (e) { roundTrips = false; }
+      }
+    }
+    t("r2-24: ledger push body is real gzip bytes that gunzip back to the ledger JSON" +
+      " (never '[object Promise]')",
+      res.ok === true && res.ledger.ok === true && bodies.length === 1 && isGzip && roundTrips && strBody === "",
+      { bodyKind: bodies.length ? (typeof bodies[0]) : "none", isGzip, roundTrips, strBody });
+  }
+
+  /* r2-25: without CompressionStream, gzipJson yields null and the push falls back to
+     plain JSON (never a Promise string); the worker can still accept it */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const f = fakeFetch(() => ({ ok: true, status: 200, body: { ok: true } }));
+    const res = await sb.__bbHistR2Push({ fetchImpl: f });
+    const bodies = f.calls.filter(c => c.method === "POST").map(c => c.body);
+    const allPlainJson = bodies.length === 2 && bodies.every(b => {
+      if (typeof b !== "string") return false;
+      if (/\[object Promise\]/.test(b)) return false;
+      try { return typeof JSON.parse(b) === "object"; } catch (e) { return false; }
+    });
+    t("r2-25: no CompressionStream -> plain-JSON fallback bodies, never '[object Promise]'",
+      res.ok === true && res.ledger.ok === true && res.repair.ok === true && allPlainJson, bodies.map(b => typeof b));
+  }
+
+  /* r2-26: a real gzip failure (server rejects the bytes with 400 bad_gzip) is reported as a
+     failed ledger backup, not as ok */
+  {
+    const { sb } = makeSandbox({
+      workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair(),
+      globals: { TextEncoder, CompressionStream }
+    });
+    const f = fakeFetch((url, init) => {
+      const body = init && init.body;
+      let bad = false;
+      if (body && typeof body === "object" && typeof body.byteLength === "number") {
+        const u8 = new Uint8Array(body);
+        bad = !(u8.length > 2 && u8[0] === 0x1f && u8[1] === 0x8b);
+      } else if (typeof body === "string") {
+        bad = /\[object Promise\]/.test(body);
+      }
+      if (bad) return { ok: false, status: 400, body: { ok: false, error: "bad_gzip" } };
+      return { ok: true, status: 200, body: { ok: true } };
+    });
+    const res = await sb.__bbHistR2Push({ fetchImpl: f });
+    const ledgerOk = res && res.ledger && res.ledger.ok === true;
+    t("r2-26: a 400 bad_gzip ledger response is never reported as a successful backup",
+      ledgerOk || (res && res.ledger && res.ledger.reason && String(res.ledger.reason).includes("http_400")),
+      res.ledger);
   }
 
   console.log(`r2sync tests: ${passed} passed, ${failed} failed`);

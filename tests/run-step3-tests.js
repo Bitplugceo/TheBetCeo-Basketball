@@ -2073,6 +2073,63 @@ async function runWiringMirrorTests() {
   /* 6: real-browser verification remains open */
   t("mir-7: these are Node-side wiring tests against a FAKE IndexedDB — real-browser IndexedDB behaviour is reported NOT VERIFIED",
     typeof indexedDB === "undefined" || typeof vm !== "undefined", null);
+
+  /* ===== NEW mir-8..mir-10: quota-failure fallback + newest-wins recovery (Step 4 durability) ===== */
+  function makeLsFailing(initial) {
+    const m = new Map(Object.entries(initial || {}));
+    return {
+      getItem: k => (m.has(k) ? m.get(k) : null),
+      setItem: (k, v) => { const e = new Error("QuotaExceededError: localStorage full"); e.name = "QuotaExceededError"; throw e; },
+      removeItem: k => { m.delete(k); },
+      _m: m
+    };
+  }
+  const settle = () => new Promise(r => setTimeout(r, 5));
+
+  /* mir-8: a localStorage write failure (quota) still flushes the state to the IndexedDB
+     mirror marked lsWriteFailed — the ledger is never lost to a quota error */
+  {
+    const idb8 = makeFakeIdb();
+    const sb8 = makeSandbox({ ls: makeLsFailing(), idb: idb8 });
+    const led8 = await sb8.__bbHistLedgerReady();
+    const rr8 = await sb8.__bbHistReconstruct({ predictionId: "m-8", cutoffMs: now - DAY, homeTeamCanonicalId: "t1", awayTeamCanonicalId: "t2" });
+    await settle();
+    const flushed = idb8._map.get("state");
+    t("mir-8: a localStorage quota failure flushes the same state to the IndexedDB mirror marked lsWriteFailed (state never lost)",
+      rr8.ok === true && !!flushed && flushed.lsWriteFailed === true &&
+      flushed.state && flushed.state.reconstructions && Object.keys(flushed.state.reconstructions).length === 1,
+      { rr8: rr8 && rr8.ok, flushed: flushed && { lsWriteFailed: flushed.lsWriteFailed, recs: flushed.state && Object.keys(flushed.state.reconstructions || {}).length } });
+  }
+
+  /* mir-9: startup newest-wins — a readable primary PLUS a NEWER lsWriteFailed mirror adopts
+     the mirror into localStorage (the failed primary write cannot win) */
+  {
+    const newer = { schemaVersion: "bb-hist-ledger-v1", games: {}, teams: {}, reconstructions: { "m-9": { predictionId: "m-9" } }, meta: { persistedAt: now } };
+    const older = { schemaVersion: "bb-hist-ledger-v1", games: {}, teams: {}, reconstructions: {}, meta: { persistedAt: now - 60000 } };
+    const idb9 = makeFakeIdb({ state: { schemaVersion: "bb-hist-ledger-v1", mirroredAt: now, lsWriteFailed: true, state: newer } });
+    const sb9 = makeSandbox({ ls: makeLs({ BB_HIST_LEDGER_V1: JSON.stringify(older) }), idb: idb9 });
+    const led9 = await sb9.__bbHistLedgerReady();
+    const lsNow = JSON.parse(sb9.localStorage.getItem("BB_HIST_LEDGER_V1"));
+    t("mir-9: when the primary write provably failed, a NEWER lsWriteFailed mirror is adopted into localStorage at startup (newest-wins)",
+      led9._startupRecovery.recoveredFromNewerMirror === true &&
+      lsNow.reconstructions && lsNow.reconstructions["m-9"] != null,
+      { rec: led9._startupRecovery, lsNow: lsNow.reconstructions && Object.keys(lsNow.reconstructions) });
+  }
+
+  /* mir-10: an OLDER lsWriteFailed mirror never overrides a readable primary */
+  {
+    const olderMirror = { schemaVersion: "bb-hist-ledger-v1", games: {}, teams: {}, reconstructions: { "stale": {} }, meta: { persistedAt: now - 60000 } };
+    const newerLs = { schemaVersion: "bb-hist-ledger-v1", games: {}, teams: {}, reconstructions: { "fresh": {} }, meta: { persistedAt: now } };
+    const idb10 = makeFakeIdb({ state: { schemaVersion: "bb-hist-ledger-v1", mirroredAt: now - 60000, lsWriteFailed: true, state: olderMirror } });
+    const sb10 = makeSandbox({ ls: makeLs({ BB_HIST_LEDGER_V1: JSON.stringify(newerLs) }), idb: idb10 });
+    const led10 = await sb10.__bbHistLedgerReady();
+    const lsNow = JSON.parse(sb10.localStorage.getItem("BB_HIST_LEDGER_V1"));
+    t("mir-10: an OLDER lsWriteFailed mirror is reported mirrorOlderThanLocal and never overrides the primary",
+      led10._startupRecovery.recoveredFromNewerMirror === undefined &&
+      led10._startupRecovery.mirrorOlderThanLocal === true &&
+      lsNow.reconstructions && lsNow.reconstructions.fresh != null && lsNow.reconstructions.stale == null,
+      { rec: led10._startupRecovery });
+  }
 }
 
 

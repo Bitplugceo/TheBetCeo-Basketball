@@ -653,6 +653,91 @@ async function repairedLedgerWithHistory(gameCount, opts) {
     repairSource.indexOf("competitionScoped: true") >= 0, null);
 })();
 
+/* ==============================================================================
+   NEW — Step 4 Revision 2 regression tests
+   A) ESPN competition/season/venue attribution (exact-registry matching, fail-closed)
+   B) Repair finalize writes the repair-store checkpoint even when the ledger flush fails
+   ============================================================================== */
+(async function () {
+  /* ---------- A: ESPN attribution via the shipped espnRun path ---------- */
+  {
+    const REG = [{ id: "nba" }, { id: "wnba" }];
+    const sbE = makeSandbox({ __bbHistLedgerRegistry: REG, setTimeout: setTimeout, clearTimeout: clearTimeout });
+    vm.runInContext(backfillSource, sbE, { filename: "backfill-at" });
+    const ledE = sbE.BBHistLedger.createLedger({ leagueRegistry: REG });
+    const evOk = {
+      id: "e1",
+      date: new Date(CUTOFF - 10 * DAY).toISOString(),
+      status: { type: { name: "STATUS_FINAL", completed: true } },
+      season: { year: 2026, type: 2 },
+      competitions: [{
+        venue: { fullName: "Crypto.com Arena", address: { city: "Los Angeles" }, neutral: false },
+        competitors: [
+          { homeAway: "home", team: { id: "ta", displayName: "Alpha" }, score: "102", linescores: [{ value: 50 }, { value: 52 }] },
+          { homeAway: "away", team: { id: "tb", displayName: "Beta" }, score: "98", linescores: [{ value: 48 }, { value: 50 }] }
+        ]
+      }]
+    };
+    const evBadSlug = JSON.parse(JSON.stringify(evOk));
+    evBadSlug.id = "e2";
+    const fetches = [];
+    const fakeEspn = () => Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify({ events: [evOk] })) });
+    const resOk = await sbE.BBHistBackfill.espnRun({ ledger: ledE, fetchImpl: fakeEspn, leagues: ["nba"], daysBack: 1, delayMs: 0 });
+    fetches.length = 0;
+    const fakeEspn2 = () => Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify({ events: [evBadSlug] })) });
+    const resBad = await sbE.BBHistBackfill.espnRun({ ledger: ledE, fetchImpl: fakeEspn2, leagues: ["not-in-registry"], daysBack: 1, delayMs: 0 });
+    const snap = ledE.snapshot();
+    const games = Object.values(snap.games || {});
+    const byRec = id => g => g.providers && g.providers["espn-api-backfill"] && g.providers["espn-api-backfill"].providerRecordId === id;
+    const g1 = games.find(byRec("espn-event-e1"));
+    const g2 = games.find(byRec("espn-event-e2"));
+    t("at-1: ESPN attribution — a registry-matched slug ingests with leagueKey/season/venue provenance",
+      resOk.ok === true && resOk.leagues.length === 1 && resOk.leagues[0].gamesIngested === 1 && !!g1 &&
+      g1.leagueKey === "nba" && g1.leagueKeyResolved === true &&
+      g1.seasonId === "2026" && g1.seasonLabel === "2026-2" &&
+      g1.venue && g1.venue.known === true && g1.venue.name === "Crypto.com Arena" && g1.venue.neutralSite === false,
+      { resOk: resOk && { ok: resOk.ok, ing: resOk.leagues && resOk.leagues[0] }, g1: g1 && { lk: g1.leagueKey, res: g1.leagueKeyResolved, s: g1.seasonId, v: g1.venue } });
+    t("at-2: ESPN attribution fail-closed — an unmatched slug stays unattributed (leagueKeyResolved false, competitionId still recorded)",
+      resBad.ok === true && !!g2 && (g2.leagueKey === "" || g2.leagueKey === null) && g2.leagueKeyResolved === false && g2.competitionId === "not-in-registry",
+      { g2: g2 && { lk: g2.leagueKey, res: g2.leagueKeyResolved, comp: g2.competitionId } });
+    const g1b = games.find(byRec("espn-event-e1"));
+    t("at-3: ESPN periods preserved when linescores sum to the final score (L5/L10/L15/L20 windows need them)",
+      !!g1b && g1b.scores && g1b.scores.finalHome === 102 && g1b.scores.finalAway === 98 &&
+      Array.isArray(g1b.scores.periodsHome) && g1b.scores.periodsHome.length === 2,
+      g1b && g1b.scores);
+  }
+
+  /* ---------- B: repair-store checkpoint survives a ledger flush failure ---------- */
+  {
+    const setupB = await repairedLedgerWithHistory(24);
+    const ledB = setupB.led;
+    const realEndBulk = ledB.endBulk.bind(ledB);
+    ledB.endBulk = function () { throw new Error("Simulated QuotaExceededError (test)"); };
+    const pred = { predictionId: "pred-chk", leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: "FULL_GAME_TOTAL", homeTeam: { providerName: "providerA", providerId: "ta", nameRaw: "Alpha" }, awayTeam: { providerName: "providerA", providerId: "tb", nameRaw: "Beta" } };
+    const runFail = await setupB.sb.__bbHistRepairRun({ ledger: ledB, predictions: [pred] });
+    const chkStore = setupB.sb.__lsStore.get("BB_HIST_REPAIR_V1");
+    t("rj-chk-1: a ledger flush failure still writes the repair-store checkpoint and surfaces the real storage error",
+      runFail && runFail.ok === false && runFail.reason === "ledger_persistence_failed" &&
+      String(runFail.error || "").indexOf("Simulated QuotaExceededError") !== -1 &&
+      runFail.repairStoreCheckpoint === "written" && !!chkStore,
+      { reason: runFail && runFail.reason, err: runFail && runFail.error, chk: runFail && runFail.repairStoreCheckpoint, store: !!chkStore });
+    const recFail = setupB.sb.__bbHistRepairRecords()["pred-chk"];
+    t("rj-chk-2: the failed pass still recorded its per-prediction work in the repair store (resumable, not lost)",
+      !!recFail && !!recFail.predictionId,
+      recFail && { st: recFail.dataStatus });
+
+    /* idempotent retry: with the ledger flush restored, the same pass completes and
+       leaves exactly one repair record for the prediction (no duplicates) */
+    ledB.endBulk = realEndBulk;
+    const runOk = await setupB.sb.__bbHistRepairRun({ ledger: ledB, predictions: [pred] });
+    const recs = setupB.sb.__bbHistRepairRecords();
+    const predRecs = Object.values(recs).filter(r => r && r.predictionId === "pred-chk");
+    t("rj-chk-3: retry after a flush failure completes and leaves exactly ONE repair record (idempotent, no duplicates)",
+      runOk && runOk.ok === true && predRecs.length === 1,
+      { ok: runOk && runOk.ok, reason: runOk && runFail.reason, n: predRecs.length });
+  }
+})();
+
 /* ------------------------------------------------------------------------------ summary */
 setTimeout(() => {
   console.log("==============================================================");

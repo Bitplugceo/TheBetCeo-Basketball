@@ -735,6 +735,17 @@ function makeFakeTracker(sb, picks) {
     pipelineSource.indexOf("BB_TEAM_RESULTS_V1") === -1 && pipelineSource.indexOf("BB_QX_STORE_V1") === -1 &&
     pipelineSource.indexOf("BB_AUTOPARLAY_V1") === -1 && pipelineSource.indexOf("BB_AUTONOMOUS_LEARNER") === -1, null);
 
+  /* ===== NEW pl-30..pl-32: honest status labels and composed Step-4 verdict (source-level) ===== */
+  t("pl-30: the Last-20 banner line says 'predictions processed through reconstruction', never a misleading 'reconstructable' success count",
+    pipelineSource.indexOf("predictions processed through reconstruction") !== -1 &&
+    pipelineSource.indexOf("reconstructable predictions") === -1, null);
+  t("pl-31: the game-histories banner has an explicit ESPN branch (leagues) so the active fetcher is never misreported as 'no teams'",
+    pipelineSource.indexOf("\"Game histories: fetching \" + bfRun.leagues + \" ESPN league(s)\"") !== -1 &&
+    pipelineSource.indexOf("bfRun.espn && bfRun.leagues != null") !== -1, null);
+  t("pl-32: summarizeRun composes an overall Step-4 verdict line (COMPLETE only when no mandatory component failed)",
+    pipelineSource.indexOf("\"Step 4 overall: INCOMPLETE — \" + fails.join(\" · \")") !== -1 &&
+    pipelineSource.indexOf("\"Step 4 overall: COMPLETE\"") !== -1, null);
+
   /* summary */
   setTimeout(() => {
     console.log("==============================================================");

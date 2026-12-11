@@ -100242,7 +100242,7 @@ body += '<div class="muted" style="margin-top:6px">Pending records settle from E
 return sec("settleCoverage", "Settlement coverage (waiting games)", body, "Nothing is waiting for settlement.");
 }
 function render() {
-const j = S.job || {}, rec = window.__bbOmegaHistoricalRecoveryState || {}, pct = j.running ? j.total ? Math.min(99, Math.round(100 * (j.i || 0) / j.total)) : 0 : j.error ? 0 : j.completedAt || S.lab.lastRunAt ? 100 : 0, rPct = String(rec.status || "").toUpperCase() === "COMPLETE" ? 100 : rec.sourceRecords ? Math.min(99, Math.floor(100 * (Number(rec.processed) || 0) / rec.sourceRecords)) : 0, lab = S.lab.last, cfg = S.cfg, er = S.eras[S.eras.length - 1];
+const j = S.job || {}, rec = window.__bbOmegaHistoricalRecoveryState || {}, pct = j.running ? j.total ? Math.min(99, Math.round(100 * (j.i || 0) / j.total)) : 0 : j.error ? 0 : j.completedAt || S.lab.lastRunAt ? 100 : 0, rPct = String(rec.status || "").toUpperCase() === "COMPLETE" ? 100 : rec.sourceRecords ? Math.min(99, Math.floor(100 * (Number(rec.processed != null ? rec.processed : (S.lab && S.lab.last && S.lab.last.factDiagnostics && S.lab.last.factDiagnostics.recoveryProcessed) || 0) || 0) / rec.sourceRecords)) : 0, lab = S.lab.last, cfg = S.cfg, er = S.eras[S.eras.length - 1];
 const row = (a, b) => '<div class="row"><span>' + a + "</span><span>" + b + "</span></div>";
 const infoBtn = (key, label) => '<button class="bbom-info-btn" type="button" aria-label="Information about ' + esc(label) + '" title="Information about ' + esc(label) + '" onclick="window.bbOmega.showInfo(\'' + key + "')\">ℹ️</button>";
 const sec = (key, t, body, empty) => '<details class="sec" data-section="' + esc(key) + '" ' + (sectionOpen[key] !== false ? "open" : "") + " ontoggle=\"window.bbOmega&&window.bbOmega.rememberSection('" + esc(key) + "',this.open)\">" + infoBtn(key, t.replace(/<[^>]*>/g, "")) + '<summary class="sec-summary"><span class="sec-title">' + t + '</span><span class="sec-chevron" aria-hidden="true">▾</span></summary><div class="sec-body">' + (body || '<div class="muted">' + empty + "</div>") + "</div></details>";
@@ -110915,6 +110915,10 @@ else setTimeout(renderPanel, 300);
       if (bulkDepth > 0) { bulkDirty = true; return true; }
       var ok = false;
       var err = null;
+      /* Step 4 durability: every durable write stamps meta.persistedAt so a mirror can
+         provably be compared against the primary store at startup (newest-wins when the
+         primary write failed, e.g. localStorage quota). */
+      try { data.meta = data.meta || {}; data.meta.persistedAt = Date.now(); } catch (_pe) {}
       try {
         ok = storage.write(data) === true;
         if (!ok) err = (storage && storage.lastError) || "storage write returned false";
@@ -111204,16 +111208,31 @@ else setTimeout(renderPanel, 300);
   var _ledgerPromise = null;
   var _lastIngestReport = null;
 
-  function lsSyncStorage() {
+  function lsSyncStorage(db) {
     return {
       kind: "localstorage",
       read: function () {
         try { var raw = root.localStorage.getItem(LS_KEY); return raw ? JSON.parse(raw) : null; } catch (_e) { return null; }
       },
       write: function (d) {
-        try { root.localStorage.setItem(LS_KEY, JSON.stringify(d)); return true; } catch (e) { this.lastError = String(e && e.message || e); return false; }
+        try { root.localStorage.setItem(LS_KEY, JSON.stringify(d)); return true; } catch (e) {
+          this.lastError = String(e && e.message || e);
+          /* Step 4 durability fallback: when the primary localStorage write fails
+             (quota/size), flush the same state to the IndexedDB mirror marked
+             lsWriteFailed. Startup recovery then prefers this newer durable mirror
+             over the stale primary — the ledger is never lost to a quota error. */
+          if (db) {
+            try {
+              idbPut(db, "state", { schemaVersion: L.schemaVersion, mirroredAt: root.Date.now(), lsWriteFailed: true, state: JSON.parse(JSON.stringify(d)) })
+                .then(function (ok) { this.lastFallbackOk = ok === true; }.bind(this))
+                .catch(function () { this.lastFallbackOk = false; }.bind(this));
+              this.fallbackFlushes = (this.fallbackFlushes || 0) + 1;
+            } catch (_fe) { this.lastError = this.lastError + " · idb_fallback:" + String(_fe && _fe.message || _fe); }
+          }
+          return false;
+        }
       },
-      stats: function () { return {}; }
+      stats: function () { return { fallbackFlushes: this.fallbackFlushes || 0, lastFallbackOk: this.lastFallbackOk == null ? null : this.lastFallbackOk === true }; }
     };
   }
 
@@ -111234,21 +111253,36 @@ else setTimeout(renderPanel, 300);
         var lsRaw = null;
         try { lsRaw = root.localStorage.getItem(LS_KEY); } catch (_e) {}
         startupRecovery.localStorageReadable = !!lsRaw;
-        if (!lsRaw && db) {
-          var durable = await idbGet(db, "state");
-          var durableState = durable && durable.state ? durable.state : durable; /* legacy mirror format */
-          if (durableState) {
-            if (durableState.schemaVersion === L.schemaVersion && durableState.games) {
-              startupRecovery.mirrorReadable = true;
-              try { root.localStorage.setItem(LS_KEY, JSON.stringify(durableState)); startupRecovery.recoveredFromMirror = true; } catch (_e) {}
-            } else {
-              startupRecovery.staleMirrorDetected = true;
-            }
+        var durable = db ? await idbGet(db, "state") : null;
+        var durableState = durable && durable.state ? durable.state : (durable || null); /* legacy mirror format */
+        /* Step 4 durability — newest-wins when the primary write provably failed: a
+           fallback mirror (lsWriteFailed) whose meta.persistedAt is NEWER than the
+           readable primary adopts the mirror into localStorage. In every other case the
+           director-rev-6 precedence is unchanged: a valid primary always wins. */
+        if (lsRaw && durable && durable.lsWriteFailed === true && durableState &&
+            durableState.schemaVersion === L.schemaVersion && durableState.games) {
+          var lsState = null;
+          try { var _p = JSON.parse(lsRaw); if (_p && _p.schemaVersion === L.schemaVersion && _p.games) lsState = _p; } catch (_pe) { lsState = null; }
+          var lsAt = lsState && lsState.meta ? Number(lsState.meta.persistedAt) || 0 : 0;
+          var idbAt = durableState.meta ? Number(durableState.meta.persistedAt) || 0 : 0;
+          if (idbAt > lsAt) {
+            try { root.localStorage.setItem(LS_KEY, JSON.stringify(durableState)); startupRecovery.recoveredFromNewerMirror = true; lsRaw = null; }
+            catch (_we) { startupRecovery.recoveredFromNewerMirror = false; }
+          } else {
+            startupRecovery.mirrorOlderThanLocal = true;
+          }
+        }
+        if (!lsRaw && durableState) {
+          if (durableState.schemaVersion === L.schemaVersion && durableState.games) {
+            startupRecovery.mirrorReadable = true;
+            try { root.localStorage.setItem(LS_KEY, JSON.stringify(durableState)); startupRecovery.recoveredFromMirror = true; } catch (_e) {}
+          } else {
+            startupRecovery.staleMirrorDetected = true;
           }
         }
       } catch (_e) {}
       var led = L.createLedger({
-        storage: lsSyncStorage(),
+        storage: lsSyncStorage(db),
         leagueRegistry: LEAGUE_REGISTRY,
         onWriteFailure: function (err) { try { console.warn("[BB-HIST-LEDGER] storage write failed:", err); } catch (_e) {} }
       });
@@ -111261,7 +111295,9 @@ else setTimeout(renderPanel, 300);
       led.persistence.mirror = mirror;
       led._mirrorToIdb = function () {
         if (!db) return Promise.resolve(false);
-        return idbPut(db, "state", { schemaVersion: L.schemaVersion, mirroredAt: root.Date.now(), state: led.snapshot() }).then(function (ok) {
+        /* lsWriteFailed here reflects the LAST PRIMARY write: when it failed, the mirror
+           must carry the marker so newest-wins recovery prefers it over the stale primary. */
+        return idbPut(db, "state", { schemaVersion: L.schemaVersion, mirroredAt: root.Date.now(), lsWriteFailed: led.persistence.lastWriteOk === false, state: led.snapshot() }).then(function (ok) {
           mirror.writes += 1;
           mirror.lastWriteAt = root.Date.now();
           if (ok === true) { mirror.lastWriteOk = true; }
@@ -111859,8 +111895,18 @@ else setTimeout(renderPanel, 300);
     }
     session.finalized = true;
     if (!ledgerPersisted) {
+      /* Step 4 durability fix: the repair store IS the resume checkpoint. It must be
+         written even when the ledger flush fails, otherwise the entire pass (and the
+         underlying quota/storage error) is lost on every reload. The real error text
+         (e.g. QuotaExceededError) is surfaced so the banner never shows a bare reason. */
+      var lsErr = null;
+      try { lsErr = session.ledger.persistence && session.ledger.persistence.lastWriteError || null; } catch (_pe) {}
+      var wrFail = null;
+      try { wrFail = writeState(state); } catch (_we) { wrFail = { ok: false, error: String(_we && _we.message || _we) }; }
       session.result = {
-        ok: false, reason: "ledger_persistence_failed", error: ledgerPersistError,
+        ok: false, reason: "ledger_persistence_failed",
+        error: [ledgerPersistError, lsErr].filter(Boolean).join(" · ") || "ledger write returned false (storage quota or size)",
+        repairStoreCheckpoint: wrFail && wrFail.ok ? "written" : "failed:" + String(wrFail && wrFail.error || "unknown"),
         startedAt: startedAt, durationMs: Date.now() - startedAt,
         collected: session.jobs.length + session.invalidRecords + session.duplicates.length,
         processed: Object.keys(session.processed).length, attempted: session.done,
@@ -113059,15 +113105,36 @@ else setTimeout(renderPanel, 300);
     }
     var ht = home.team || {}, at = away.team || {};
     var scheduledAt = typeof ev.date === "string" ? Date.parse(ev.date) : null;
+    /* Step 4 Revision 2 (§15.3) — exact competition attribution. The ESPN slug is the
+       canonical registry id for ESPN-routed competitions; it is attributed ONLY when it
+       matches the active registry exactly. Unresolved slugs stay unattributed and are
+       therefore fail-closed excluded from scoped reconstruction. */
+    var resolvedLeagueKey = "", resolvedLeague = false;
+    try {
+      var reg = root.__bbHistLedgerRegistry;
+      var slugKey = String(slug || "").trim().toLowerCase();
+      if (slugKey && Array.isArray(reg) && reg.some(function (r) { return r && String(r.id).toLowerCase() === slugKey; })) {
+        resolvedLeagueKey = slugKey; resolvedLeague = true;
+      }
+    } catch (_re) {}
+    var seasonObj = ev.season || null;
+    var seasonIdOut = seasonObj && seasonObj.year != null ? String(seasonObj.year) : "";
+    var seasonLabelOut = seasonObj && seasonObj.type != null ? String(seasonObj.year != null ? seasonObj.year + "-" : "") + String(seasonObj.type) : seasonIdOut;
+    var venueOut = {};
+    try {
+      var v = comp.venue || ev.venue || null;
+      if (v && (v.fullName || v.displayName)) venueOut = { name: String(v.fullName || v.displayName), city: v.address && v.address.city ? String(v.address.city) : null, neutralSite: typeof v.neutral === "boolean" ? v.neutral : null };
+    } catch (_ve) {}
     return {
       providerName: "espn-api-backfill",
       providerRecordId: "espn-event-" + String(ev.id),
       competitionId: String(slug || ""),
       competitionName: (ev.league && (ev.league.name || ev.league.slug)) ? String(ev.league.name || ev.league.slug) : String(slug || ""),
-      leagueKey: "",
-      leagueKeyResolved: false,
-      seasonId: "",
-      seasonLabel: "",
+      leagueKey: resolvedLeagueKey,
+      leagueKeyResolved: resolvedLeague,
+      seasonId: seasonIdOut,
+      seasonLabel: seasonLabelOut,
+      venue: venueOut,
       homeTeamId: ht.id != null ? String(ht.id) : "",
       homeTeamName: ht.displayName ? String(ht.displayName) : (ht.shortDisplayName ? String(ht.shortDisplayName) : null),
       homeTeamCanonicalId: null,
@@ -113080,7 +113147,6 @@ else setTimeout(renderPanel, 300);
       retrievedAt: fetchedAtMs,
       status: "COMPLETED",
       verification: "PROVIDER_OBSERVED",
-      venue: {},
       scores: {
         finalHome: fh, finalAway: fa,
         regulationHome: null, regulationAway: null,
@@ -113400,7 +113466,7 @@ else setTimeout(renderPanel, 300);
           delayMs: typeof opts.delayMs === "number" ? opts.delayMs : undefined,
           fetchImpl: opts.fetchImpl,
           onProgress: function (prog) { if (emit) emit("backfill", prog); }
-        });
+        }).then(function (out) { return Object.assign({}, out || {}, { espn: true, leagues: leagues.length }); });
       }, "backfill", results, emit);
     }
     var derived = ledger ? deriveBackfillTeams(ledger) : { teams: [], error: "ledger_unavailable" };
@@ -113819,6 +113885,9 @@ else setTimeout(renderPanel, 300);
                 } else {
                   done += batch.length;
                 }
+                if (out && out.ok === false && out.error && firstErr && firstErr.indexOf(String(out.error)) < 0 && firstErr.indexOf("ledger_persistence_failed") >= 0) {
+                  firstErr = firstErr + " · " + String(out.error).slice(0, 160);
+                }
               }, function (err) {
                 failedChunks++;
                 if (!firstErr) firstErr = String(err && err.message || err);
@@ -114044,7 +114113,7 @@ else setTimeout(renderPanel, 300);
         var l20 = rep.last20 || rep.result && rep.result.last20 || null;
         if (l20) lines.push("Last-20 history: " + Number(l20.uniqueGamesUsed || 0) + " unique games used · " +
           Number(l20.uniqueCorrectedGames || 0) + " with corrected ledger versions · both teams full 20/20 for " +
-          Number(l20.predictionsWithFull20BothTeams || 0) + " / " + Number(l20.predictionsProcessed || rep.repaired || 0) + " reconstructable predictions");
+          Number(l20.predictionsWithFull20BothTeams || 0) + " / " + Number(l20.predictionsProcessed || rep.repaired || 0) + " predictions processed through reconstruction");
       } else {
         lines.push("Saved prediction records processed: 0 (no saved predictions found to repair)");
       }
@@ -114052,6 +114121,11 @@ else setTimeout(renderPanel, 300);
       res.forEach(function (b) { if (b.step !== "backfill") return; if (b.skipped) bfSkip = b; else bfRun = b; });
       if (bfRun && bfRun.teams != null) {
         lines.push("Game histories: " + bfRun.teams + " team(s)" +
+          (LAST_BACKFILL_PROG && LAST_BACKFILL_PROG.eventsIngested != null ? " · " + LAST_BACKFILL_PROG.eventsIngested + " game(s) added" : ""));
+      } else if (bfRun && bfRun.espn && bfRun.leagues != null) {
+        /* ESPN engine: entries carry leagues (there are no per-team pages); "no teams"
+           was a false report whenever ESPN was the active fetcher. */
+        lines.push("Game histories: fetching " + bfRun.leagues + " ESPN league(s)" +
           (LAST_BACKFILL_PROG && LAST_BACKFILL_PROG.eventsIngested != null ? " · " + LAST_BACKFILL_PROG.eventsIngested + " game(s) added" : ""));
       } else if (bfSkip) {
         lines.push("Game histories: skipped — " + (bfSkip.reason || "unknown reason") +
@@ -114070,6 +114144,17 @@ else setTimeout(renderPanel, 300);
       } else {
         lines.push("R2 backup: not attempted this run");
       }
+      /* Step 4 Revision 2 — one composed verdict. COMPLETE is only allowed when every
+         mandatory component actually succeeded; anything else reports INCOMPLETE with
+         the exact failed components. */
+      var fails = [];
+      if (rep && rep.total != null && (rep.failedChunks || rep.ok === false)) fails.push("repair " + (rep.error || "failed"));
+      if (rep && rep.total != null) {
+        var l20v = rep.last20 || rep.result && rep.result.last20 || null;
+        if (l20v && Number(l20v.predictionsProcessed || 0) > 0 && Number(l20v.predictionsWithFull20BothTeams || 0) === 0) fails.push("no prediction has full 20/20 history yet");
+      }
+      if (entry && entry.r2Push && entry.r2Push.ok !== true) fails.push("R2 backup incomplete");
+      lines.push(fails.length ? "Step 4 overall: INCOMPLETE — " + fails.join(" · ") : "Step 4 overall: COMPLETE");
     } catch (_e) {}
     return lines.join("\n");
   }
@@ -114104,7 +114189,7 @@ else setTimeout(renderPanel, 300);
       text = "Repairing saved predictions… " + info.repaired + " / " + info.total + "  (" + (info.total - info.repaired) + " to go)";
       if (info.last20) text += "\nLast-20 history: " + Number(info.last20.uniqueGamesUsed || 0) + " unique games · " +
         Number(info.last20.uniqueCorrectedGames || 0) + " with corrected ledger versions · both teams full 20/20 for " +
-        Number(info.last20.predictionsWithFull20BothTeams || 0) + " / " + Number(info.last20.predictionsProcessed || info.repaired || 0) + " reconstructable predictions";
+        Number(info.last20.predictionsWithFull20BothTeams || 0) + " / " + Number(info.last20.predictionsProcessed || info.repaired || 0) + " predictions processed through reconstruction";
     } else if (step === "backfill" && info && info.daysTotal != null) {
       pct = Math.round(((info.dayIndex || 0) / info.daysTotal) * 100);
       text = "Fetching game histories… " + (info.slug || "ESPN") + " · day " + (info.dayIndex || 0) + " / " + info.daysTotal +
@@ -114435,20 +114520,23 @@ else setTimeout(renderPanel, 300);
     if (!f) return Promise.resolve({ ok: false, kind: kind, reason: "fetch_unavailable" });
     var text = JSON.stringify(body);
     var headers = { "X-Engine-User": u, "Content-Type": "application/json" };
-    var payload;
-    if (useGzip) {
-      var gz = gzipJson(text);
-      if (!gz) return postKindOnce(kind, body, fetchImpl, false);
-      headers["Content-Encoding"] = "gzip";
-      payload = gz;
-    } else {
-      payload = text;
-    }
-    return timedFetch(f, base + "/hist-sync/v1/" + kind, {
-      method: "POST",
-      headers: headers,
-      body: payload
-    }, PUSH_TIMEOUT_MS).then(function (resp) {
+    /* Step 4 durability fix: gzipJson() returns a PROMISE of bytes. It must be awaited
+       before fetch — passing the promise itself as the body stringified it to
+       "[object Promise]" and the Worker answered 400 bad_gzip (ledger was NEVER backed up). */
+    return Promise.resolve().then(function () {
+      if (!useGzip) return { body: text, headers: headers };
+      return Promise.resolve().then(function () { return gzipJson(text); }).then(function (gz) {
+        if (!gz || typeof gz.byteLength !== "number") return { body: text, headers: headers };
+        var h = Object.assign({}, headers, { "Content-Encoding": "gzip" });
+        return { body: gz, headers: h };
+      });
+    }).then(function (req) {
+      return timedFetch(f, base + "/hist-sync/v1/" + kind, {
+        method: "POST",
+        headers: req.headers,
+        body: req.body
+      }, PUSH_TIMEOUT_MS);
+    }).then(function (resp) {
       return Promise.resolve(resp.text ? resp.text() : "").then(function (text) {
         var out = null;
         try { out = text ? JSON.parse(text) : null; } catch (e) { out = null; }
