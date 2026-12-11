@@ -114643,7 +114643,7 @@ else setTimeout(renderPanel, 300);
        Must run BEFORE the ledger initializes; a valid local store is always kept. */
     return callFn(function () {
       if (typeof root.__bbHistR2Restore !== "function") return { ok: false, skipped: true, reason: "r2sync_block_unavailable" };
-      return Promise.resolve(root.__bbHistR2Restore({ fetchImpl: opts.fetchImpl }));
+      return withTimeout(Promise.resolve(root.__bbHistR2Restore({ fetchImpl: opts.fetchImpl })), 20000, "r2_restore_timeout");
     }, "restore", results, emit)
       .then(function () {
         return callFn(function () { return storageAudit(); }, "storage", results, emit);
@@ -115017,6 +115017,31 @@ else setTimeout(renderPanel, 300);
 
   /* ---------- auto-start: delete SofaScore-manual picks, then run the pipeline ---------- */
   var AUTO_THROTTLE_MS = 30 * 60 * 1000;
+  /* No startup step may stall the page silently: every pre-pipeline step and the
+     restore step get a hard timeout and report honestly if it fires. */
+  function withTimeout(promise, ms, reason) {
+    return Promise.race([
+      Promise.resolve(promise),
+      new Promise(function (_res, rej) { setTimeout(function () { rej(new Error(reason || "timeout")); }, ms); })
+    ]);
+  }
+  function flashBar(label, ms) {
+    try {
+      var bar = ensureBar();
+      if (!bar) return;
+      bar.style.display = "block";
+      var labelEl = root.document.getElementById("bbHistProgressLabel");
+      var fill = root.document.getElementById("bbHistProgressFill");
+      if (labelEl) labelEl.textContent = label;
+      if (fill) { fill.style.width = "100%"; fill.style.background = "#2e7d32"; }
+      setTimeout(function () {
+        try {
+          bar.style.display = "none";
+          if (fill) { fill.style.width = "0%"; }
+        } catch (_e) {}
+      }, ms || 6000);
+    } catch (_e) {}
+  }
   /* The director ordered the SofaScore manual-JSON predictions deleted permanently.
      This sweep is NEVER throttled: it runs on every page open (idempotent — after a
      successful sweep there is nothing left to delete), always with a full backup
@@ -115035,16 +115060,54 @@ else setTimeout(renderPanel, 300);
   }
   function startupSweep() {
     /* purge learner batches FIRST, then delete picks (unconditionally), then the
-       throttled pipeline run — all three on every page open, none throttled */
-    return autoPurgeSofascoreBatches().then(function (purgeRes) {
-      return autoDeleteSofascore().then(function (delRes) {
+       throttled pipeline run — all three on every page open, none throttled.
+       Everything is TIMED and VISIBLE: a hung learner DB or tracker save can no
+       longer stall the page silently, and the bar always shows what is happening. */
+    flashBar("Data engine starting… (SofaScore cleanup + R2 backup check)", 8000);
+    return withTimeout(autoPurgeSofascoreBatches(), 20000, "learner_batch_purge_timeout").then(function (purgeRes) {
+      return withTimeout(autoDeleteSofascore(), 30000, "sofascore_pick_delete_timeout").then(function (delRes) {
         return autoRun(false).then(function (runRes) {
+          if (runRes && runRes.skipped) {
+            flashBar("Data engine: nothing to do right now — next full run at " +
+              new Date(Date.now() + (runRes.nextRunInMs || AUTO_THROTTLE_MS)).toLocaleTimeString() +
+              " (or next page open)", 6000);
+          }
+          pushLog({ kind: "startup", at: Date.now(), purge: purgeRes, delete: delRes, run: runRes });
+          scheduleSecondPurgePass();
           return { purge: purgeRes, delete: delRes, run: runRes };
         }, function (err) {
+          pushLog({ kind: "startup", at: Date.now(), purge: purgeRes, delete: delRes, run: { ok: false, reason: "pipeline_failed", error: String(err && err.message || err) } });
           return { purge: purgeRes, delete: delRes, run: { ok: false, reason: "pipeline_failed", error: String(err && err.message || err) } };
+        });
+      }, function (err) {
+        pushLog({ kind: "startup", at: Date.now(), delete: { ok: false, reason: String(err && err.message || err) } });
+        return autoRun(false).then(function (runRes) {
+          return { delete: { ok: false, reason: String(err && err.message || err) }, run: runRes };
+        });
+      });
+    }, function (err) {
+      pushLog({ kind: "startup", at: Date.now(), purge: { ok: false, reason: String(err && err.message || err) } });
+      return withTimeout(autoDeleteSofascore(), 30000, "sofascore_pick_delete_timeout").then(function (delRes) {
+        return autoRun(false).then(function (runRes) {
+          return { purge: { ok: false, reason: String(err && err.message || err) }, delete: delRes, run: runRes };
         });
       });
     });
+  }
+  /* The learner loads its batches from IndexedDB asynchronously — at page-open time its
+     store is often still empty, so the first purge scan can legitimately find nothing.
+     One delayed second pass (if the learner now has batches) closes that gap. */
+  var SECOND_PURGE_MS = 15000;
+  function scheduleSecondPurgePass() {
+    if (typeof root.setTimeout !== "function") return;
+    root.setTimeout(function () {
+      try {
+        var st = root.bbALGetState ? root.bbALGetState() : null;
+        var n = st && Array.isArray(st.batches) ? st.batches.length : 0;
+        if (!n) return;
+        autoPurgeSofascoreBatches();
+      } catch (_e) {}
+    }, SECOND_PURGE_MS);
   }
   function autoRun(force) {
     var log = readLog();
@@ -115330,6 +115393,15 @@ else setTimeout(renderPanel, 300);
     });
   }
 
+  /* No fetch may hang silently: iOS Safari can leave a stalled request open for minutes.
+     Every worker call is raced against a hard timeout and reports honestly. */
+  var FETCH_TIMEOUT_MS = 15000;
+  function timedFetch(f, url, init) {
+    return Promise.race([
+      Promise.resolve(f(url, init)),
+      new Promise(function (_res, rej) { setTimeout(function () { rej(new Error("fetch_timeout_" + FETCH_TIMEOUT_MS + "ms")); }, FETCH_TIMEOUT_MS); })
+    ]);
+  }
   function postKind(kind, body, fetchImpl) {
     var base = workerBase();
     var u = userKey();
@@ -115337,11 +115409,11 @@ else setTimeout(renderPanel, 300);
     if (!u) return Promise.resolve({ ok: false, kind: kind, reason: "user_key_unavailable" });
     var f = fetchImpl || (typeof root.fetch === "function" ? root.fetch.bind(root) : null);
     if (!f) return Promise.resolve({ ok: false, kind: kind, reason: "fetch_unavailable" });
-    return Promise.resolve(f(base + "/hist-sync/v1/" + kind, {
+    return timedFetch(f, base + "/hist-sync/v1/" + kind, {
       method: "POST",
       headers: { "X-Engine-User": u, "Content-Type": "application/json" },
       body: JSON.stringify(body)
-    })).then(function (resp) {
+    }).then(function (resp) {
       return Promise.resolve(resp.text ? resp.text() : "").then(function (text) {
         var out = null;
         try { out = text ? JSON.parse(text) : null; } catch (e) { out = null; }
@@ -115399,7 +115471,7 @@ else setTimeout(renderPanel, 300);
     var base = workerBase(), u = userKey();
     var f = fetchImpl || (typeof root.fetch === "function" ? root.fetch.bind(root) : null);
     if (!base || !u || !f) return Promise.resolve({ ok: false, reason: !base ? "worker_base_url_unavailable" : !u ? "user_key_unavailable" : "fetch_unavailable" });
-    return Promise.resolve(f(base + "/hist-sync/v1/status", { headers: { "X-Engine-User": u } })).then(function (resp) {
+    return timedFetch(f, base + "/hist-sync/v1/status", { headers: { "X-Engine-User": u } }).then(function (resp) {
       return Promise.resolve(resp.text ? resp.text() : "").then(function (text) {
         var out = null;
         try { out = text ? JSON.parse(text) : null; } catch (e) { out = null; }
@@ -115412,7 +115484,7 @@ else setTimeout(renderPanel, 300);
     var base = workerBase(), u = userKey();
     var f = fetchImpl || (typeof root.fetch === "function" ? root.fetch.bind(root) : null);
     if (!base || !u || !f) return Promise.resolve({ ok: false, reason: !base ? "worker_base_url_unavailable" : !u ? "user_key_unavailable" : "fetch_unavailable" });
-    return Promise.resolve(f(base + "/hist-sync/v1/" + kind, { headers: { "X-Engine-User": u } })).then(function (resp) {
+    return timedFetch(f, base + "/hist-sync/v1/" + kind, { headers: { "X-Engine-User": u } }).then(function (resp) {
       return Promise.resolve(resp.text ? resp.text() : "").then(function (text) {
         var out = null;
         try { out = text ? JSON.parse(text) : null; } catch (e) { out = null; }
