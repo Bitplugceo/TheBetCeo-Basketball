@@ -4066,7 +4066,7 @@ __name(learnJson, "learnJson");
 var HIST_V1_PREFIX = "hist/";
 var HIST_KEEP_VERSIONS = 5;
 var HIST_MAX_BYTES = 24 * 1024 * 1024;
-var HIST_KINDS = ["ledger", "repair"];
+var HIST_KINDS = ["ledger", "repair", "picks"];
 function histJson(data, status = 200) {
   return jsonResponse(data, status, TRACKER_NO_STORE_HEADERS);
 }
@@ -4670,7 +4670,7 @@ var worker_v3_default = {
       if (!userKey)
         return histJson({ ok: false, v: 1, error: "missing_user" }, 400);
       const sub = url.pathname.slice("/hist-sync/v1/".length);
-      if ((request.method === "POST" || request.method === "PUT") && (sub === "ledger" || sub === "repair"))
+      if ((request.method === "POST" || request.method === "PUT") && HIST_KINDS.indexOf(sub) !== -1)
         return await histHandlePut(request, env, userKey, sub);
       if (request.method === "GET")
         return await histHandleGet(env, userKey, sub);

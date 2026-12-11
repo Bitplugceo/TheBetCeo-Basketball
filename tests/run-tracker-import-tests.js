@@ -30,6 +30,8 @@ function t(name, cond, detail) {
 /* shipped-UI checks */
 t("im-0a: the tracker header ships an import button wired to bbTrackerImportPickFile",
   html.includes('id="trackerImportBtn"') && html.includes("bbTrackerImportPickFile();"), null);
+t("im-0c: the tracker header ships a cloud import button wired to bbTrackerImportFromCloud",
+  html.includes('id="trackerImportCloudBtn"') && html.includes("bbTrackerImportFromCloud();"), null);
 t("im-0b: the block performs no network access and names no production store keys",
   block.indexOf("fetch(") === -1 && block.indexOf("XMLHttpRequest") === -1 &&
   block.indexOf("localStorage") === -1 &&
@@ -69,6 +71,8 @@ function makeSandbox(state, opts) {
     },
     alert: msg => { alerts.push(String(msg)); log.push("alert"); },
     g_trackerState: state,
+    __bbHistR2Pull: opts.r2Pull === undefined ? null : opts.r2Pull,
+    __bbHistR2UserKey: () => "engine-user-key-abc123",
     saveTrackerStateToLocal: opts.saveFails
       ? () => { log.push("save"); return Promise.reject(new Error("Quota Exceeded (test)")); }
       : () => { log.push("save"); return Promise.resolve(true); }
@@ -171,6 +175,26 @@ function doc(schema, activePicks, archivedPicks, extra) {
     const r = await sb.bbTrackerImportApply(JSON.stringify(doc(null, [Object.assign({}, BASE_PICK, { id: "p-new" })], [])), { skipBackup: true });
     t("im-18: save failure is reported honestly (ok:false, FAILED TO SAVE)",
       r.ok === false && r.saved === false && /FAILED TO SAVE/.test(alerts[0]), JSON.stringify({ r, alert: alerts[0] }));
+  }
+
+  /* cloud import path */
+  {
+    const { sb, alerts } = makeSandbox({ activePicks: [Object.assign({}, BASE_PICK)], archivedPicks: [] }, { r2Pull: () => Promise.resolve({ ok: false, reason: "no_backup" }) });
+    const r = await sb.bbTrackerImportFromCloud({});
+    t("im-19: cloud 404 is honest and shows the engine backup key for the agent upload",
+      r.ok === false && r.reason === "no_backup" && r.userKey === "engine-user-key-abc123" && /engine backup key/.test(alerts[0]) && /engine-user-key-abc123/.test(alerts[0]), JSON.stringify({ r, alert: alerts[0] }));
+  }
+  {
+    const repairedDoc = doc(null, [Object.assign({}, BASE_PICK, { id: "p-cloud", bbRepair: { status: "corrected", source: "espn", correctedActualScore: "63-33" } })], []);
+    const { sb, log } = makeSandbox({ activePicks: [Object.assign({}, BASE_PICK)], archivedPicks: [] }, { r2Pull: () => Promise.resolve({ ok: true, kind: "picks", savedAt: "s", bytes: 10, body: repairedDoc }) });
+    const r = await sb.bbTrackerImportFromCloud({ skipBackup: true });
+    t("im-20: cloud success pulls the repair file and runs the same merge-only import",
+      r.ok !== false && r.report && r.report.added === 1 && sb.g_trackerState.activePicks.length === 2 && log.indexOf("save") !== -1, JSON.stringify({ r, n: sb.g_trackerState.activePicks.length }));
+  }
+  {
+    const { sb, alerts } = makeSandbox({ activePicks: [], archivedPicks: [] }, { r2Pull: null });
+    const r = await sb.bbTrackerImportFromCloud({});
+    t("im-21: missing R2 sync block is reported honestly", r.ok === false && r.reason === "r2sync_unavailable" && /unavailable/.test(alerts[0]), JSON.stringify(r));
   }
 
   console.log("tracker-import tests: " + passed + " passed, " + failed + " failed");

@@ -14853,6 +14853,14 @@ title="Import a repaired saved-picks JSON file (merge-only: adds new picks, appl
 >
 ⬆️
 </button>
+<button
+type="button"
+id="trackerImportCloudBtn"
+class="tracker-insights-btn"
+title="Fetch the ESPN-repaired picks file from your R2 backup space and import it (merge-only)"
+>
+☁️
+</button>
 <span
 class="engine-battery"
 id="engineHealthBatteryWrap"
@@ -36658,6 +36666,25 @@ if (f) bbTrackerImportFile(f, opts);
 });
 document.body.appendChild(input);
 input.click();
+}
+async function bbTrackerImportFromCloud(opts) {
+opts = opts || {};
+var say = opts.alertImpl || (typeof alert === "function" ? alert : function() {});
+if (typeof __bbHistR2Pull !== "function") {
+say("Cloud import unavailable: the R2 sync block is not loaded in this build.");
+return { ok: false, reason: "r2sync_unavailable" };
+}
+var res = null;
+try { res = await Promise.resolve(__bbHistR2Pull("picks")); } catch (e) { res = { ok: false, reason: String(e && e.message || e) }; }
+if (!res || res.ok !== true || !res.body) {
+var uk = null;
+try { if (typeof __bbHistR2UserKey === "function") uk = __bbHistR2UserKey(); } catch (_e) {}
+say("No ESPN-repair file in the cloud yet (" + ((res && res.reason) || "pull_failed") + ")." + (uk ? " Your engine backup key (send it to your agent once so the repaired file can be uploaded to your own backup space): " + uk : "") );
+return { ok: false, reason: (res && res.reason) || "pull_failed", userKey: uk };
+}
+var body = res.body;
+var text = typeof body === "string" ? body : JSON.stringify(body);
+return await bbTrackerImportApply(text, opts);
 }
 /* === BB-TRACKER-IMPORT-V1 END === */
 function copyTrackerData() {
@@ -77273,6 +77300,10 @@ const trackerImportBtn = document.getElementById("trackerImportBtn");
 if (trackerImportBtn) trackerImportBtn.addEventListener("click", function() {
 bbTrackerImportPickFile();
 });
+const trackerImportCloudBtn = document.getElementById("trackerImportCloudBtn");
+if (trackerImportCloudBtn) trackerImportCloudBtn.addEventListener("click", function() {
+bbTrackerImportFromCloud();
+});
 const trackerHeadTitle = document.getElementById("trackerHeadTitle");
 if (trackerHeadTitle) trackerHeadTitle.addEventListener("click", () => {
 if (!isTrackerPicksView()) setTrackerModalView("picks");
@@ -114965,6 +114996,7 @@ else setTimeout(renderPanel, 300);
   root.__bbHistR2Push = push;
   root.__bbHistR2Status = getStatus;
   root.__bbHistR2Pull = pull;
+  root.__bbHistR2UserKey = function () { return userKey(); };
   root.__bbHistR2Restore = restore;
   root.BBHistR2Sync = { push: push, status: getStatus, pull: pull, restore: restore, lsKey: LS_KEY };
 })(typeof window !== "undefined" ? window : globalThis);
