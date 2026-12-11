@@ -229,7 +229,7 @@ function makeFakeTracker(sb, picks) {
       entry3.ok === true && !entry3.skipped && order.indexOf("repair") !== -1, { entry3, order });
   }
   {
-    /* pl-18b: only the network backfill is throttled, never the repair */
+    /* pl-18b: NO throttle at all — backfill and repair both run on every open */
     const { sb, ls } = makeSandbox();
     makeFakeTracker(sb, []);
     let backfillRuns = 0;
@@ -242,11 +242,9 @@ function makeFakeTracker(sb, picks) {
     sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
     const first = await sb.__bbHistPipelineAutoRun(false);
     const second = await sb.__bbHistPipelineAutoRun(false);
-    t("pl-18b: backfill runs once then is throttled for 30 min, while the repair pipeline keeps running on every open",
-      first.ok === true && second.ok === true && backfillRuns === 1
-      && typeof ls.get("BB_HIST_PIPELINE_V1") === "string"
-      && JSON.parse(ls.get("BB_HIST_PIPELINE_V1")).lastBackfillAt > 0
-      && second.results.some(r => r.step === "backfill" && r.skipped && r.reason === "backfill_throttled")
+    t("pl-18b: no throttle anywhere — backfill and repair both run again on every open",
+      first.ok === true && second.ok === true && backfillRuns === 2
+      && second.results.some(r => r.step === "backfill" && r.ok === true)
       && second.results.some(r => r.step === "repair" && r.ok === true), { backfillRuns, second: second.results.filter(r => r.step === "backfill" || r.step === "repair") });
   }
   {

@@ -115068,10 +115068,6 @@ else setTimeout(renderPanel, 300);
     return withTimeout(autoPurgeSofascoreBatches(), 20000, "learner_batch_purge_timeout").then(function (purgeRes) {
       return withTimeout(autoDeleteSofascore(), 30000, "sofascore_pick_delete_timeout").then(function (delRes) {
         return autoRun(false).then(function (runRes) {
-          if (runRes && runRes.results && runRes.results.some(function (r) { return r.step === "backfill" && r.skipped; })) {
-            flashBar("Data engine: repair checked — provider refetch (backfill) resumes at " +
-              new Date(Date.now() + BACKFILL_THROTTLE_MS).toLocaleTimeString(), 6000);
-          }
           pushLog({ kind: "startup", at: Date.now(), purge: purgeRes, delete: delRes, run: runRes });
           scheduleSecondPurgePass();
           return { purge: purgeRes, delete: delRes, run: runRes };
@@ -115109,21 +115105,16 @@ else setTimeout(renderPanel, 300);
       } catch (_e) {}
     }, SECOND_PURGE_MS);
   }
-  /* Director order: the repair must BEGIN on page open and grind through the saved
-     predictions one by one, visibly. The old 30-minute whole-pipeline throttle hid that
-     work, so it is GONE for everything local (restore, storage, ledger, evidence,
-     repair, verify — all idempotent). Only the network-heavy BACKFILL (provider pages
-     per team) stays throttled, so repeated opens cannot hammer the providers. */
-  var BACKFILL_THROTTLE_MS = 30 * 60 * 1000;
+  /* Director order: NO THROTTLE AT ALL. The full pipeline — restore, storage, ledger,
+     evidence, repair, verify AND the provider backfill — begins immediately on every
+     page open. Safety comes from the pipeline's own design, not from gating: every step
+     is idempotent, and the backfill is internally rate-limited (1.5s between provider
+     requests) and resumable (BB_HIST_BACKFILL_V1), so repeated opens continue the work
+     where it left off instead of refetching from scratch. */
   function autoRun(force) {
-    var log = readLog();
-    var backfillSkip = null;
-    if (!force && Date.now() - Number(log.lastBackfillAt || 0) < BACKFILL_THROTTLE_MS) {
-      backfillSkip = { skipped: true, reason: "backfill_throttled", nextRunInMs: BACKFILL_THROTTLE_MS - (Date.now() - Number(log.lastBackfillAt || 0)) };
-    }
     ensureBar();
     return autoDeleteSofascore().then(function (delRes) {
-      return runPipeline({ export: false, onStep: onAutoStep, skipBackfill: !!backfillSkip, backfillSkipReason: backfillSkip && backfillSkip.reason }).then(function (entry) {
+      return runPipeline({ export: false, onStep: onAutoStep }).then(function (entry) {
         entry.sofascoreDelete = delRes;
         pushLog({ kind: "auto-run", at: Date.now(), ok: entry.ok, sofascoreDelete: delRes });
         /* Step 6 (director order): everything durable lives in R2 — push the ledger
