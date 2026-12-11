@@ -113425,7 +113425,15 @@ else setTimeout(renderPanel, 300);
       });
       var nameIndex = buildNameIndex(ledger);
       var processed = {};
-      jobs.forEach(function (r) { processed[r.predictionId] = processPrediction(ledger, r, nameIndex); });
+      /* onProgress(done, total, record) fires after every processed prediction so a UI
+         bar can show repaired vs remaining. The loop stays synchronous and timer-free
+         (hygiene rule rj-11a); chunked/progressive driving is the caller's job. */
+      jobs.forEach(function (r, ji) {
+        processed[r.predictionId] = processPrediction(ledger, r, nameIndex);
+        if (typeof opts.onProgress === "function") {
+          try { opts.onProgress(ji + 1, jobs.length, processed[r.predictionId]); } catch (e) {}
+        }
+      });
       /* Append-only repair records: an unchanged rerun keeps the prior record; a changed
          history produces a new revision entry with the prior retained. */
       Object.keys(processed).forEach(function (pid) {
@@ -114216,7 +114224,35 @@ else setTimeout(renderPanel, 300);
   }
   var lastVerify = null;
 
+  /* Read-only: return exactly the rows the repair job would collect from the wired
+     sources (tracker + learner fallback + learner IndexedDB), deduped by
+     predictionId, plus per-source counts. Writes nothing. Used by the pipeline
+     block to drive the repair run in UI-friendly chunks. */
+  function collectedRows() {
+    return idbReadAllBatches().then(function (res) {
+      var all = [];
+      var perSource = {};
+      function add(name, result) {
+        var rows = result && Array.isArray(result.rows) ? result.rows : [];
+        perSource[name] = rows.length;
+        rows.forEach(function (r) { all.push(Object.assign({}, r, { source: r.source || name })); });
+      }
+      add("tracker-autoparlay", trackerRows());
+      add("learner-fallback", learnerFallbackRows());
+      if (res && res.ok) add("learner-idb", learnerBatchRows(res.batches, "learner-idb"));
+      var seen = {}, rows = [], duplicates = 0;
+      all.forEach(function (r) {
+        var pid = r && r.predictionId != null ? String(r.predictionId) : null;
+        if (!pid || seen[pid]) { if (pid) duplicates++; return; }
+        seen[pid] = true;
+        rows.push(r);
+      });
+      return { rows: rows, perSource: perSource, duplicates: duplicates };
+    });
+  }
+
   root.__bbHistRepair2Verify = verifyAndPersist;
+  root.__bbHistRepairCollectedRows = collectedRows;
   root.__bbHistRepairWireSources = wireSources;
   root.__bbHistRepairWireSourcesWithLearnerDb = wireSourcesWithLearnerDb;
   root.__bbHistRepairExportReport = exportReport;
@@ -114633,7 +114669,7 @@ else setTimeout(renderPanel, 300);
         }, "evidence", results, emit);
       })
       .then(function () {
-        return callFn(opts.repairImpl || root.__bbHistRepairRun, "repair", results, emit);
+        return runRepairStep(emit, results, opts);
       })
       .then(function () {
         return callFn(function () {
@@ -114741,6 +114777,124 @@ else setTimeout(renderPanel, 300);
     });
   }
 
+  /* ---------- chunked repair driving: real UI progress on a phone ----------
+     The repair job itself is synchronous and timer-free (hygiene rule); the
+     pipeline splits the collected rows into chunks and calls the job once per
+     chunk, yielding between chunks so the progress bar can repaint. Results are
+     identical to a single run: records are append-only and idempotent. */
+  var REPAIR_CHUNK = 10;
+  function runRepairStep(emit, results, opts) {
+    if (Array.isArray(opts && opts.predictions) || typeof root.__bbHistRepairCollectedRows !== "function" ||
+        typeof root.__bbHistRepairRun !== "function") {
+      var singleFn = opts && opts.repairImpl
+        ? function () { return opts.repairImpl(opts.predictions || {}); }
+        : function () { return root.__bbHistRepairRun(opts && opts.predictions ? { predictions: opts.predictions } : {}); };
+      return callFn(singleFn, "repair", results, emit);
+    }
+    var collectP = Promise.resolve().then(function () { return root.__bbHistRepairCollectedRows(); });
+    return collectP.then(function (collected) {
+      if (!collected || !Array.isArray(collected.rows) || collected.rows.length <= REPAIR_CHUNK) {
+        var smallFn = function () { return root.__bbHistRepairRun({ predictions: collected && collected.rows ? collected.rows : [] }); };
+        return callFn(smallFn, "repair", results, emit);
+      }
+      var rows = collected.rows;
+      var total = rows.length, done = 0, failedChunks = 0, lastOut = null, firstErr = null;
+      var chain = Promise.resolve();
+      for (var i = 0; i < rows.length; i += REPAIR_CHUNK) {
+        (function (batch) {
+          chain = chain.then(function () {
+            return Promise.resolve().then(function () { return root.__bbHistRepairRun({ predictions: batch }); })
+              .then(function (out) { done += batch.length; lastOut = out; },
+                    function (err) { failedChunks++; if (!firstErr) firstErr = String(err && err.message || err); });
+          }).then(function () {
+            if (emit) emit("repair", { repaired: Math.min(done, total), total: total });
+            return new Promise(function (res) { setTimeout(res, 0); });
+          });
+        })(rows.slice(i, i + REPAIR_CHUNK));
+      }
+      return chain.then(function () {
+        if (emit) emit("repair", { repaired: Math.min(done, total), total: total });
+        var entry = { step: "repair", ok: failedChunks === 0, chunked: true,
+          repaired: Math.min(done, total), total: total, failedChunks: failedChunks,
+          error: firstErr, result: lastOut };
+        results.push(entry);
+        if (emit) emit("repair", entry);
+        return entry;
+      });
+    });
+  }
+
+  /* ---------- auto-start: delete SofaScore-manual picks, then run the pipeline ---------- */
+  var AUTO_THROTTLE_MS = 30 * 60 * 1000;
+  function autoRun(force) {
+    var log = readLog();
+    var last = Number(log.lastAutoRunAt || 0);
+    if (!force && Date.now() - last < AUTO_THROTTLE_MS) {
+      return Promise.resolve({ ok: true, skipped: true, reason: "throttled", nextRunInMs: AUTO_THROTTLE_MS - (Date.now() - last) });
+    }
+    writeLog({ lastAutoRunAt: Date.now() });
+    ensureBar();
+    /* the director ordered the SofaScore manual-JSON predictions deleted; this runs
+       automatically (a full backup is kept first) and then the repair pipeline runs */
+    var del = typeof root.__bbHistDeleteSofascoreManual === "function"
+      ? root.__bbHistDeleteSofascoreManual({ confirmFn: function () { return true; } })
+      : Promise.resolve({ ok: false, reason: "delete_api_unavailable" });
+    return del.then(function (delRes) {
+      return runPipeline({ export: false, onStep: onAutoStep }).then(function (entry) {
+        entry.sofascoreDelete = delRes;
+        pushLog({ kind: "auto-run", at: Date.now(), ok: entry.ok, sofascoreDelete: delRes });
+        finishBar(entry);
+        return entry;
+      }, function (err) { finishBar({ ok: false }); throw err; });
+    });
+  }
+  function onAutoStep(name, info) { updateBar(name, info); }
+
+  /* ---------- fixed top progress bar (visible over every page, incl. the learner) ---------- */
+  function ensureBar() {
+    if (!root.document || !root.document.getElementById || root.document.getElementById("bbHistProgressBar")) return null;
+    var bar = root.document.createElement("div");
+    bar.id = "bbHistProgressBar";
+    bar.setAttribute("style", "display:none;position:fixed;z-index:99999;top:0;left:0;right:0;background:#11151c;" +
+      "border-bottom:1px solid #3a404c;padding:6px 10px;font:12px/1.4 -apple-system,system-ui,sans-serif;color:#eee");
+    bar.innerHTML = '<div id="bbHistProgressLabel" style="margin-bottom:4px;white-space:pre-wrap"></div>' +
+      '<div style="height:6px;background:#2a303b;border-radius:3px;overflow:hidden">' +
+      '<div id="bbHistProgressFill" style="height:100%;width:0%;background:#2e7d32;transition:width .2s"></div></div>';
+    root.document.body.appendChild(bar);
+    return bar;
+  }
+  function updateBar(step, info) {
+    var bar = root.document && root.document.getElementById ? root.document.getElementById("bbHistProgressBar") : null;
+    if (!bar) return;
+    bar.style.display = "block";
+    var label = root.document.getElementById("bbHistProgressLabel");
+    var fill = root.document.getElementById("bbHistProgressFill");
+    if (!label || !fill) return;
+    var pct = 0;
+    if (step === "repair" && info && info.total) {
+      pct = Math.round((info.repaired / info.total) * 100);
+      label.textContent = "Repairing predictions… " + info.repaired + " / " + info.total + "  (" + (info.total - info.repaired) + " to go)";
+    } else if (info && info.skipped) {
+      label.textContent = "Step " + step + ": skipped (" + (info.reason || "") + ")";
+    } else {
+      label.textContent = "Step " + step + "…";
+    }
+    fill.style.width = pct + "%";
+  }
+  function finishBar(entry) {
+    var bar = root.document && root.document.getElementById ? root.document.getElementById("bbHistProgressBar") : null;
+    if (!bar) return;
+    var label = root.document.getElementById("bbHistProgressLabel");
+    var fill = root.document.getElementById("bbHistProgressFill");
+    if (label && fill) {
+      fill.style.width = "100%";
+      fill.style.background = entry && entry.ok ? "#2e7d32" : "#c62828";
+      label.textContent = (entry && entry.ok ? "✔ Repair finished" : "✖ Repair finished with failures") +
+        " — tap the 🧰 badge in the tracker for details.";
+      setTimeout(function () { bar.style.display = "none"; fill.style.background = "#2e7d32"; }, 8000);
+    }
+  }
+
   /* ---------- UI: badge in the tracker header + compact overlay panel ---------- */
   function installUi() {
     try {
@@ -114830,11 +114984,15 @@ else setTimeout(renderPanel, 300);
     } catch (e) { /* UI is best-effort; the APIs above remain available */ }
   }
   if (root.document && typeof root.document.addEventListener === "function") {
-    if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", installUi);
-    else installUi();
+    var start = function () { installUi(); try { autoRun(false); } catch (e) {} };
+    if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", start);
+    else start();
+  } else if (typeof root.setTimeout === "function") {
+    /* non-DOM (tests/headless): autoRun stays available programmatically */
   }
 
   root.__bbHistPipelineRun = runPipeline;
+  root.__bbHistPipelineAutoRun = autoRun;
   root.__bbHistDeleteSofascoreManual = deleteSofascoreManualPredictions;
   root.__bbHistPipelineSofascoreScan = sofascorePicks;
   root.BBHistPipeline = { run: runPipeline, deleteSofascoreManual: deleteSofascoreManualPredictions, logKey: LOG_KEY };

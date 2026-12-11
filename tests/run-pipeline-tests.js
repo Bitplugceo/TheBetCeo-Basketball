@@ -194,6 +194,87 @@ function makeFakeTracker(sb, picks) {
     t("pl-13: the scan counts only live (not already deleted) sofascore picks",
       scan.error === null && scan.picks.length === 1 && scan.picks[0].pick.pickId === "s1", scan);
   }
+  /* pl-15..pl-18: auto-run + chunked repair progress */
+  {
+    const { sb } = makeSandbox();
+    makeFakeTracker(sb, [
+      { pickId: "s1", inputSource: "sofascore" },
+      { pickId: "e1", inputSource: "auto" }
+    ]);
+    const order = [];
+    sb.__bbHistRepairWireSourcesWithLearnerDb = () => { order.push("wire"); return Promise.resolve({}); };
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ teams: {} }) });
+    sb.__bbHistRepairCollectedRows = () => Promise.resolve({ rows: [], perSource: {}, duplicates: 0 });
+    sb.__bbHistRepairRun = o => { order.push("repair"); return Promise.resolve({ ok: true }); };
+    sb.BBHistEvidence = { run: () => { order.push("evidence"); return Promise.resolve({ ok: true }); } };
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    const entry1 = await sb.__bbHistPipelineAutoRun(false);
+    t("pl-15: autoRun deletes SofaScore-manual picks first, then runs the full pipeline",
+      entry1.ok === true && entry1.sofascoreDelete && entry1.sofascoreDelete.removed === 1 &&
+      order[0] === "wire" && order.indexOf("repair") !== -1 &&
+      sb.AppState.tracker.state.activePicks.map(p => p.pickId).join(",") === "e1", { entry1, order });
+    const log1 = JSON.parse(sb.localStorage.getItem("BB_HIST_PIPELINE_V1"));
+    t("pl-16: autoRun records lastAutoRunAt and an auto-run log entry",
+      typeof log1.lastAutoRunAt === "number" && log1.runs.some(r => r.kind === "auto-run"), Object.keys(log1));
+    order.length = 0;
+    const entry2 = await sb.__bbHistPipelineAutoRun(false);
+    t("pl-17: a second autoRun within the throttle window is skipped without touching anything",
+      entry2.skipped === true && entry2.reason === "throttled" && order.length === 0, { entry2, order });
+    order.length = 0;
+    const entry3 = await sb.__bbHistPipelineAutoRun(true);
+    t("pl-18: force bypasses the throttle and reruns the pipeline",
+      entry3.ok === true && !entry3.skipped && order.indexOf("repair") !== -1, { entry3, order });
+  }
+  {
+    const { sb } = makeSandbox();
+    const rows = Array.from({ length: 25 }, (_, i) => ({ predictionId: "p" + i, cutoffMs: Date.now() - 86400000, homeTeam: { nameRaw: "A" }, awayTeam: { nameRaw: "B" } }));
+    sb.__bbHistRepairWireSourcesWithLearnerDb = () => Promise.resolve({});
+    sb.__bbHistRepairCollectedRows = () => Promise.resolve({ rows: rows, perSource: {}, duplicates: 0 });
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ teams: {} }) });
+    const batches = [];
+    sb.__bbHistRepairRun = o => { batches.push((o.predictions || []).length); return Promise.resolve({ ok: true }); };
+    sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    let lastRepairInfo = null;
+    const entry = await sb.__bbHistPipelineRun({
+      skipBackfill: true,
+      onStep: (name, info) => { if (name === "repair") lastRepairInfo = info; }
+    });
+    const repairStep = entry.results.find(r => r.step === "repair");
+    t("pl-19: with >chunk rows the repair is driven in chunks and reports repaired/total progress",
+      repairStep && repairStep.chunked === true && repairStep.repaired === 25 && repairStep.total === 25 && repairStep.ok === true &&
+      batches.join(",") === "10,10,5" && lastRepairInfo && lastRepairInfo.repaired === 25 && lastRepairInfo.total === 25,
+      { repairStep, batches, lastRepairInfo });
+  }
+  {
+    const { sb } = makeSandbox();
+    const rows = Array.from({ length: 12 }, (_, i) => ({ predictionId: "q" + i, cutoffMs: 1, homeTeam: { nameRaw: "A" }, awayTeam: { nameRaw: "B" } }));
+    sb.__bbHistRepairWireSourcesWithLearnerDb = () => Promise.resolve({});
+    sb.__bbHistRepairCollectedRows = () => Promise.resolve({ rows: rows, perSource: {}, duplicates: 0 });
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ teams: {} }) });
+    let n = 0;
+    sb.__bbHistRepairRun = () => { n++; if (n === 2) return Promise.reject(new Error("chunk boom")); return Promise.resolve({ ok: true }); };
+    sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    const entry = await sb.__bbHistPipelineRun({ skipBackfill: true });
+    const repairStep = entry.results.find(r => r.step === "repair");
+    t("pl-20: a failing chunk is reported honestly (failedChunks + error) and later chunks still run",
+      repairStep && repairStep.chunked === true && repairStep.ok === false && repairStep.failedChunks === 1 &&
+      repairStep.error === "chunk boom" && entry.ok === false && n === 2, { repairStep, n });
+  }
+  {
+    const { sb } = makeSandbox();
+    sb.__bbHistRepairWireSourcesWithLearnerDb = () => Promise.resolve({});
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ teams: {} }) });
+    let single = 0;
+    sb.__bbHistRepairRun = o => { single++; return Promise.resolve({ ok: true, gotPredictions: Array.isArray(o.predictions) }); };
+    sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    const entry = await sb.__bbHistPipelineRun({ skipBackfill: true, predictions: [{ predictionId: "x", cutoffMs: 1, homeTeam: { nameRaw: "A" }, awayTeam: { nameRaw: "B" } }] });
+    t("pl-21: explicit opts.predictions bypass chunking and reach the repair job in a single call",
+      single === 1 && entry.results.find(r => r.step === "repair").ok === true, entry.results);
+  }
+
   t("pl-14: the pipeline block performs no network access and never names a production store key",
     pipelineSource.indexOf("fetch(") === -1 && pipelineSource.indexOf("XMLHttpRequest") === -1 &&
     pipelineSource.indexOf("BB_TEAM_RESULTS_V1") === -1 && pipelineSource.indexOf("BB_QX_STORE_V1") === -1 &&

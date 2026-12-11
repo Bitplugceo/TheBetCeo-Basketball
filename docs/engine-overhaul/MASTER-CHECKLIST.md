@@ -153,7 +153,13 @@ owner a one-tap 🧰 badge in the tracker header that runs the whole pipeline
 (wire → backfill from ledger-derived SofaScore team aliases → evidence verify →
 repair → verify → export), exports the report, and bulk-deletes SofaScore
 manual-JSON predictions (inputSource "sofascore") through the tracker's own
-deletion machinery with a prior backup — 15/15 pipeline tests + all suites green.
+deletion machinery with a prior backup. Director zero-tap order (2026-12-11): the
+pipeline now auto-starts on page open (30-min throttle), SofaScore manual-JSON
+predictions are auto-deleted (backup kept) before each run, and a fixed top progress
+bar shows "Repairing… X / Y (Z to go)" via the repair job's new onProgress callback
+with chunked, phone-friendly driving — 22/22 pipeline tests + 67/67 Step 4 + all
+suites green. Honest limit: iOS Safari suspends closed pages, so true 24/7
+background operation would need a Worker-side scheduled fetch (not built yet).
 
 ### Step 5 — Establish the actual market and settlement rules for every league
 Full-game, half, quarter and derived markets; per-league/season verification of period

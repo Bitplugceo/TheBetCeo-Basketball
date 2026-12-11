@@ -320,11 +320,45 @@ console sequence above is unusable for them. New shipped block
   is its own `BB_HIST_PIPELINE_V1`; production stores are touched exclusively
   through the shipped blocks' public APIs and the tracker's own save path.
 
+### Fully automatic execution + live progress (director order, 2026-12-11)
+
+The director ordered zero-tap operation: the pipeline must start by itself when the
+page opens, the SofaScore manual-JSON predictions must be deleted by the system (not
+via a button), and a progress bar must show repaired vs remaining on top of the
+learner page.
+
+- **Auto-delete**: on every page open, SofaScore-manual predictions
+  (`inputSource === "sofascore"`) are deleted automatically BEFORE the pipeline runs
+  (full-clone backup kept first under `BB_HIST_PIPELINE_V1.sofascoreBackups`).
+- **Auto-start**: `autoRun(false)` runs on page load (throttled: at most once per
+  30 minutes; `lastAutoRunAt` in the block's log key), running the full pipeline —
+  wire → backfill → evidence → repair → verify. `__bbHistPipelineAutoRun(true)`
+  forces a run.
+- **Progress bar**: a slim fixed bar pinned to the top of the screen (visible over
+  every page including the learner page) shows the current step and, during the
+  repair phase, "Repairing predictions… X / Y (Z to go)". The repair job gained an
+  `onProgress(done, total, record)` callback (timer-free, per-prediction); the
+  pipeline drives the repair in chunks of 10 predictions, yielding between chunks so
+  the bar actually repaints on a phone. Records and fingerprints are identical to a
+  single run (append-only, idempotent) — tested.
+- **Background operation honesty**: iOS Safari suspends web pages when closed — no
+  web page can keep working while the app is not open. The pipeline is fully
+  resumable and re-runs automatically on every visit, so work accumulates across
+  visits, but a true 24/7 background run would require the Cloudflare Worker to
+  fetch providers on a schedule. That is a separate architecture change and has NOT
+  been built in this revision.
+- New repair2 read-only API: `__bbHistRepairCollectedRows()` returns exactly the
+  rows the repair job would collect (deduped by predictionId, per-source counts);
+  it writes nothing.
+
 ### Test results (this revision)
 
-- `tests/run-pipeline-tests.js`: **15 passed / 0 failed** (new suite, all
-  additive; CI workflow `.github/workflows/pipeline-tests.yml`). No existing
-  test expectation changed.
+- `tests/run-pipeline-tests.js`: **22 passed / 0 failed** (auto-run ordering +
+  throttling + force, chunked repair progress 10/10/5, honest failed-chunk
+  reporting, explicit-predictions single-call path, SofaScore auto-delete, block
+  hygiene; CI workflow `.github/workflows/pipeline-tests.yml`).
+- `tests/run-step4-tests.js`: **67 passed / 0 failed** (new `rj-2a-p` onProgress
+  test, additive).
 - Full suite run: Step 2 **77/77**, Part D **17/17**, Step 3 **340/340**, Step 4
   **66/66**, Part B close-out **44/44**, Part C close-out **59/59**, pipeline
   **15/15**.

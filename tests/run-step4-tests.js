@@ -111,8 +111,12 @@ async function repairedLedgerWithHistory(gameCount, opts) {
     homeTeam: { providerName: "providerA", providerId: "ta", nameRaw: "Alpha" },
     awayTeam: { providerName: "providerA", providerId: "tb", nameRaw: "Beta" }
   }];
-  const run1 = await sb.__bbHistRepairRun({ ledger: led2, predictions: preds });
+  const progressCalls = [];
+  const run1 = await sb.__bbHistRepairRun({ ledger: led2, predictions: preds, onProgress: (done, total, record) => progressCalls.push({ done, total, pid: record && record.predictionId }) });
   t("rj-2a: the repair job runs and processes the saved prediction", run1.ok === true && run1.processed === 1, run1);
+  t("rj-2a-p: onProgress fires once per processed prediction with (done, total, record)",
+    progressCalls.length === 1 && progressCalls[0].done === 1 && progressCalls[0].total === 1 &&
+    progressCalls[0].pid === "pred-1", progressCalls);
   const rec1 = sb.__bbHistRepairRecords()["pred-1"];
   t("rj-2b: full history repair is classified VERIFIED", rec1 && rec1.dataStatus === "VERIFIED", rec1 && rec1.dataStatus);
   t("rj-2c: L20 is fully supported for BOTH teams (24 eligible games available before cutoff)",
