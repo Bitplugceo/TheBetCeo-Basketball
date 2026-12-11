@@ -232,6 +232,31 @@ function doc(schema, activePicks, archivedPicks, extra) {
       r.report.skippedInvalid === 1 && r.report.added === 0, JSON.stringify(r.report));
   }
 
+  /* slim mode (cloud flow): corrections + one-object summary, NO per-row bloat */
+  {
+    const existing = { pickId: "c3482e4d", league: "nba", resultStatus: "win", actualScore: "60 - 33" };
+    const repaired = { pickId: "c3482e4d", league: "nba", resultStatus: "win", actualScore: "60 - 33", bbRepair: { status: "corrected", source: "espn", recordedActualScore: "60 - 33", correctedActualScore: "63-33" } };
+    const unv = { pickId: "unv-1", league: "bbl", bbRepair: { status: "unverified_no_espn_route", source: null } };
+    const { sb } = makeSandbox({ activePicks: [existing], archivedPicks: [] });
+    const r = await sb.bbTrackerImportApply(JSON.stringify(doc(null, [repaired, unv], [])), { skipBackup: true, slim: true });
+    const row = sb.g_trackerState.activePicks.find(p => p.pickId === "c3482e4d");
+    t("im-27: slim mode applies corrections with a tiny marker, no bbRepair bloat, and writes one summary object",
+      r.report.updatedCorrected === 1 && row.actualScore === "63-33" && row.bbFixed === "espn" && row.bbRepair === undefined &&
+      sb.g_trackerState.bbRepairSummary && sb.g_trackerState.bbRepairSummary.verified === 1 &&
+      sb.g_trackerState.bbRepairSummary.unverifiedNoRoute === 1 &&
+      sb.g_trackerState.bbRepairSummary.correctionsApplied === 1 &&
+      sb.g_trackerState.bbRepairSummary.corrections[0].to === "63-33", JSON.stringify({ r, row, sum: sb.g_trackerState.bbRepairSummary }));
+  }
+  {
+    const existing = { pickId: "c3482e4d", league: "nba", resultStatus: "win", actualScore: "60 - 33" };
+    const repaired = { pickId: "c3482e4d", league: "nba", resultStatus: "win", actualScore: "60 - 33", bbRepair: { status: "corrected", source: "espn", correctedActualScore: "63-33" } };
+    const { sb, alerts } = makeSandbox({ activePicks: [existing], archivedPicks: [] }, { saveFails: true });
+    const r = await sb.bbTrackerImportApply(JSON.stringify(doc(null, [repaired], [])), { skipBackup: true, slim: true });
+    t("im-28: failed save rolls the state back in memory and reports FAILED TO SAVE honestly",
+      r.ok === false && r.saved === false && sb.g_trackerState.activePicks[0].actualScore === "60 - 33" &&
+      sb.g_trackerState.bbRepairSummary === undefined && /FAILED TO SAVE/.test(alerts[0]), JSON.stringify({ r, st: sb.g_trackerState.activePicks[0], alert: alerts[0] }));
+  }
+
   console.log("tracker-import tests: " + passed + " passed, " + failed + " failed");
   if (failed) {
     failures.forEach(f => console.log("FAIL: " + f.name + (f.detail ? "\n  detail: " + f.detail : "")));
