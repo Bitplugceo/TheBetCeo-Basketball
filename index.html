@@ -36670,12 +36670,15 @@ input.click();
 async function bbTrackerImportFromCloud(opts) {
 opts = opts || {};
 var say = opts.alertImpl || (typeof alert === "function" ? alert : function() {});
-if (typeof __bbHistR2Pull !== "function") {
+var puller = null;
+if (typeof __bbHistR2PicksRecovery === "function") puller = function () { return __bbHistR2PicksRecovery(); };
+else if (typeof __bbHistR2Pull === "function") puller = function () { return __bbHistR2Pull("picks"); };
+if (!puller) {
 say("Cloud import unavailable: the R2 sync block is not loaded in this build.");
 return { ok: false, reason: "r2sync_unavailable" };
 }
 var res = null;
-try { res = await Promise.resolve(__bbHistR2Pull("picks")); } catch (e) { res = { ok: false, reason: String(e && e.message || e) }; }
+try { res = await Promise.resolve(puller()); } catch (e) { res = { ok: false, reason: String(e && e.message || e) }; }
 if (!res || res.ok !== true || !res.body) {
 var uk = null;
 try { if (typeof __bbHistR2UserKey === "function") uk = __bbHistR2UserKey(); } catch (_e) {}
@@ -114997,6 +115000,54 @@ else setTimeout(renderPanel, 300);
   root.__bbHistR2Status = getStatus;
   root.__bbHistR2Pull = pull;
   root.__bbHistR2UserKey = function () { return userKey(); };
+
+  /* ---- Picks recovery (one-time ESPN-repair file delivery) ----------------
+     The repaired picks file lives ENCRYPTED in the repo (AES-256-GCM, key =
+     SHA-256(engine backup user key)). If the phone's R2 has no "picks" backup
+     yet, this asks the Worker (picks-ingest) to fetch, verify, decrypt with the
+     CALLER's own key and store it in R2 under the caller's user space, then
+     pulls it. A wrong key decrypts to nothing: the Worker answers 403 and the
+     UI stays honest. */
+  var PICKS_RECOVERY_SOURCES = [
+    { url: "https://raw.githubusercontent.com/Bitplugceo/TheBetCeo-Basketball/main/picks-repair.enc.b64", sha256: "410f2214bc0a6b922d5a1cc04a2b0100ed401c70cc2348308e6bd103855b5207" }
+  ];
+  function ingestPicks(sources, fetchImpl) {
+    var base = workerBase(), u = userKey();
+    var f = fetchImpl || (typeof root.fetch === "function" ? root.fetch.bind(root) : null);
+    if (!base || !u || !f || !sources || !sources.length) return Promise.resolve({ ok: false, reason: "ingest_unavailable" });
+    var i = 0;
+    function tryNext(lastErr) {
+      if (i >= sources.length) return Promise.resolve({ ok: false, reason: lastErr || "ingest_failed" });
+      var src = sources[i++];
+      return timedFetch(f, base + "/hist-sync/v1/picks-ingest", {
+        method: "POST",
+        headers: { "X-Engine-User": u, "Content-Type": "application/json" },
+        body: JSON.stringify(src)
+      }, PUSH_TIMEOUT_MS).then(function (resp) {
+        return Promise.resolve(resp && resp.text ? resp.text() : "").then(function (text) {
+          var out = null;
+          try { out = text ? JSON.parse(text) : null; } catch (e) { out = null; }
+          if (resp && resp.ok && out && out.ok === true) return { ok: true, savedAt: out.savedAt, bytes: out.bytes, picks: out.picks };
+          return tryNext((out && out.error) || "http_" + (resp && resp.status || "unknown"));
+        });
+      }, function () { return tryNext("network_error"); });
+    }
+    return tryNext(null);
+  }
+  function pullPicksWithRecovery(fetchImpl) {
+    return pull("picks", fetchImpl).then(function (res) {
+      if (res && res.ok === true) return res;
+      return ingestPicks(PICKS_RECOVERY_SOURCES, fetchImpl).then(function (ing) {
+        if (!ing || ing.ok !== true) {
+          var out = res || { ok: false, reason: "pull_failed" };
+          out.recovery = (ing && ing.reason) || "ingest_failed";
+          return out;
+        }
+        return pull("picks", fetchImpl);
+      });
+    });
+  }
+  root.__bbHistR2PicksRecovery = pullPicksWithRecovery;
   root.__bbHistR2Restore = restore;
   root.BBHistR2Sync = { push: push, status: getStatus, pull: pull, restore: restore, lsKey: LS_KEY };
 })(typeof window !== "undefined" ? window : globalThis);

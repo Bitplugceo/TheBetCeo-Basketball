@@ -4150,6 +4150,79 @@ async function histHandleGet(env, userKey, sub) {
   return histJson({ ok: false, v: 1, error: "bad_kind" }, 400);
 }
 __name(histHandleGet, "histHandleGet");
+/* ---------------- hist-sync/v1/picks-ingest: one-time repair-file import ----------------
+   The sandbox/agent cannot POST to the Worker directly, and the repaired picks file must
+   never sit unencrypted in public. The blob is committed to the repo ENCRYPTED
+   (AES-256-GCM, key = SHA-256(userKey)); this endpoint fetches it server-side, verifies
+   its SHA-256, decrypts it with the CALLER's own key (wrong key => 403), validates the
+   bb-tracker-export schema, and stores it in R2 as a "picks" backup. Source hosts are
+   allowlisted to GitHub raw/release asset hosts. */
+var HIST_INGEST_MAX_BYTES = 30 * 1024 * 1024;
+var HIST_INGEST_SOURCE_RE = /^https:\/\/(raw\.githubusercontent\.com\/|github\.com\/[^/]+\/[^/]+\/releases\/download\/|objects\.githubusercontent\.com\/)/;
+function histIngestJson(data, status = 200) {
+  return jsonResponse(data, status, TRACKER_NO_STORE_HEADERS);
+}
+__name(histIngestJson, "histIngestJson");
+async function histSha256Hex(buf) {
+  const d = await crypto.subtle.digest("SHA-256", buf);
+  return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+__name(histSha256Hex, "histSha256Hex");
+async function histHandleIngest(request, env, userKey) {
+  let reqBody = null;
+  try { reqBody = await request.json(); } catch (_e) { return histIngestJson({ ok: false, v: 1, error: "bad_json" }, 400); }
+  const url = reqBody && typeof reqBody.url === "string" ? reqBody.url : "";
+  const wantSha = reqBody && typeof reqBody.sha256 === "string" ? reqBody.sha256.toLowerCase() : "";
+  if (!HIST_INGEST_SOURCE_RE.test(url) || !/^[0-9a-f]{64}$/.test(wantSha))
+    return histIngestJson({ ok: false, v: 1, error: "bad_source" }, 400);
+  let resp = null;
+  try { resp = await fetch(url, { redirect: "follow" }); }
+  catch (_fe) { return histIngestJson({ ok: false, v: 1, error: "source_unreachable" }, 502); }
+  if (!resp || !resp.ok) return histIngestJson({ ok: false, v: 1, error: "source_http_" + (resp && resp.status || "unknown") }, 502);
+  const declaredLen = Number(resp.headers.get("Content-Length") || 0);
+  if (declaredLen > HIST_INGEST_MAX_BYTES) return histIngestJson({ ok: false, v: 1, error: "source_too_large" }, 413);
+  const raw = new Uint8Array(await resp.arrayBuffer());
+  if (!raw.length || raw.length > HIST_INGEST_MAX_BYTES) return histIngestJson({ ok: false, v: 1, error: "source_too_large" }, 413);
+  const gotSha = await histSha256Hex(raw);
+  if (gotSha !== wantSha) return histIngestJson({ ok: false, v: 1, error: "sha_mismatch" }, 400);
+  let b64 = "";
+  try { b64 = new TextDecoder().decode(raw).trim(); } catch (_td) { return histIngestJson({ ok: false, v: 1, error: "bad_encoding" }, 400); }
+  let bin = null;
+  try { bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); } catch (_be) { return histIngestJson({ ok: false, v: 1, error: "bad_base64" }, 400); }
+  if (!bin || bin.length < 12 + 16) return histIngestJson({ ok: false, v: 1, error: "blob_too_small" }, 400);
+  const iv = bin.slice(0, 12);
+  let encKeyMaterial = null;
+  try { encKeyMaterial = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(userKey)); } catch (_ke) { return histIngestJson({ ok: false, v: 1, error: "key_derive_failed" }, 500); }
+  let plainBuf = null;
+  try {
+    const key = await crypto.subtle.importKey("raw", encKeyMaterial, "AES-GCM", false, ["decrypt"]);
+    plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, bin.slice(12));
+  } catch (_de) { return histIngestJson({ ok: false, v: 1, error: "decrypt_failed_wrong_key" }, 403); }
+  const text = new TextDecoder().decode(plainBuf);
+  if (text.length > HIST_MAX_BYTES) return histIngestJson({ ok: false, v: 1, error: "body_too_large", maxBytes: HIST_MAX_BYTES }, 413);
+  let body = null;
+  try { body = JSON.parse(text); } catch (_pe) { return histIngestJson({ ok: false, v: 1, error: "bad_json" }, 400); }
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    return histIngestJson({ ok: false, v: 1, error: "bad_body" }, 400);
+  if (body.schema !== "bb-tracker-export-v1-repaired" && body.schema !== "bb-tracker-export-v1")
+    return histIngestJson({ ok: false, v: 1, error: "bad_schema" }, 400);
+  if (!Array.isArray(body.activePicks) || !Array.isArray(body.archivedPicks))
+    return histIngestJson({ ok: false, v: 1, error: "bad_schema" }, 400);
+  const bucket = env.BRAIN_BUCKET;
+  if (!bucket) return histIngestJson({ ok: false, v: 1, error: "no_bucket" }, 503);
+  const ts = Date.now();
+  const wrapper = { savedAt: new Date(ts).toISOString(), bytes: text.length, body };
+  const base = HIST_V1_PREFIX + userKey + "/picks/";
+  await bucket.put(base + ts + ".json", JSON.stringify(wrapper));
+  await bucket.put(base + "latest.json", JSON.stringify({ savedAt: wrapper.savedAt, bytes: text.length, versionTs: ts, fingerprint: null }));
+  try {
+    const objs = await histListVersions(bucket, userKey, "picks");
+    const stale = objs.slice(0, Math.max(0, objs.length - HIST_KEEP_VERSIONS)).map((o) => o.key);
+    for (const k of stale) await bucket.delete(k);
+  } catch (_cleanupE) {}
+  return histIngestJson({ ok: true, v: 1, kind: "picks", savedAt: wrapper.savedAt, bytes: text.length, picks: body.activePicks.length + body.archivedPicks.length });
+}
+__name(histHandleIngest, "histHandleIngest");
 function learnBatchKeyPrefix(userKey) {
   return userKey + "/b/";
 }
@@ -4672,6 +4745,8 @@ var worker_v3_default = {
       const sub = url.pathname.slice("/hist-sync/v1/".length);
       if ((request.method === "POST" || request.method === "PUT") && HIST_KINDS.indexOf(sub) !== -1)
         return await histHandlePut(request, env, userKey, sub);
+      if (request.method === "POST" && sub === "picks-ingest")
+        return await histHandleIngest(request, env, userKey);
       if (request.method === "GET")
         return await histHandleGet(env, userKey, sub);
       return histJson({ ok: false, v: 1, error: "method_not_allowed" }, 405);

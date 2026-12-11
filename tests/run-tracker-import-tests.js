@@ -72,6 +72,7 @@ function makeSandbox(state, opts) {
     alert: msg => { alerts.push(String(msg)); log.push("alert"); },
     g_trackerState: state,
     __bbHistR2Pull: opts.r2Pull === undefined ? null : opts.r2Pull,
+    __bbHistR2PicksRecovery: opts.r2Recovery === undefined ? null : opts.r2Recovery,
     __bbHistR2UserKey: () => "engine-user-key-abc123",
     saveTrackerStateToLocal: opts.saveFails
       ? () => { log.push("save"); return Promise.reject(new Error("Quota Exceeded (test)")); }
@@ -195,6 +196,15 @@ function doc(schema, activePicks, archivedPicks, extra) {
     const { sb, alerts } = makeSandbox({ activePicks: [], archivedPicks: [] }, { r2Pull: null });
     const r = await sb.bbTrackerImportFromCloud({});
     t("im-21: missing R2 sync block is reported honestly", r.ok === false && r.reason === "r2sync_unavailable" && /unavailable/.test(alerts[0]), JSON.stringify(r));
+  }
+
+  {
+    const repairedDoc = doc(null, [Object.assign({}, BASE_PICK, { id: "p-rec" })], []);
+    let recoveryCalls = 0;
+    const { sb } = makeSandbox({ activePicks: [Object.assign({}, BASE_PICK)], archivedPicks: [] }, { r2Recovery: () => { recoveryCalls++; return Promise.resolve({ ok: true, kind: "picks", body: repairedDoc }); } });
+    const r = await sb.bbTrackerImportFromCloud({ skipBackup: true });
+    t("im-22: cloud import prefers the recovery puller (R2 404 -> ingest -> pull)",
+      recoveryCalls === 1 && r.ok !== false && r.report.added === 1, JSON.stringify(r));
   }
 
   console.log("tracker-import tests: " + passed + " passed, " + failed + " failed");
