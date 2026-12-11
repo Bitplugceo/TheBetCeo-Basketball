@@ -283,3 +283,48 @@ team can backfill its full last-20 window in one pass; the shipped default
 Production-browser execution; real-network backfill; real-browser IndexedDB
 behaviour; real-run counts (awaiting the owner's export file). Step 4 remains
 **DELIVERED — AWAITING OWNER ACCEPTANCE**; Steps 5–23 not started.
+
+---
+
+## Data-tools pipeline block — one-tap execution for a console-less owner (2026-12-11)
+
+The owner runs the app on iOS and has no JavaScript console, so the multi-command
+console sequence above is unusable for them. New shipped block
+`BB-HIST-PIPELINE-V1` (appended after `BB-HIST-EVIDENCE-V1`):
+
+- **`__bbHistPipelineRun(opts)` / `root.BBHistPipeline.run`** — one call runs the
+  full Step 4 sequence against the shipped public APIs: wire sources →
+  `__bbHistLedgerReady` → backfill (teams derived from the ledger's own
+  SofaScore team aliases, id-deduped; skippable via `skipBackfill`, overridable
+  via `opts.teams`) → `BBHistEvidence.run` (dry-run supported) →
+  `__bbHistRepairRun({})` → `__bbHistRepair2Verify` → optional export. Every
+  step's result is reported honestly (including `api_unavailable` and failures —
+  a failing step never blocks the remaining steps from being attempted), the
+  whole entry is persisted to the block's own log key `BB_HIST_PIPELINE_V1`
+  (last 50 runs), and `opts.onStep` streams progress.
+- **`__bbHistDeleteSofascoreManual(opts)`** — bulk-deletes tracked predictions
+  whose `inputSource` is exactly `sofascore` (the SofaScore manual JSON import
+  path, case-insensitive, active + archived pools, already-deleted picks
+  excluded). The removed picks are backed up first (full clones under
+  `BB_HIST_PIPELINE_V1.sofascoreBackups`, last 20 batches), deletion goes
+  through the tracker's own machinery (signature keys, delete queue, stats,
+  durable save, re-render) — never raw store edits. Requires explicit
+  confirmation (`opts.confirmFn` or the app's delete-confirm overlay). Picks
+  with any other inputSource are never touched.
+- **UI** — injects a small 🧰 badge into the tracker header; tapping it opens a
+  compact overlay panel (iOS-friendly) with status, a run log, and three
+  buttons: Run repair pipeline, Export repair report, Delete SofaScore manual
+  predictions.
+- Block hygiene (tested): no network access in the block itself (backfill does
+  its own fetching inside `BB-HIST-BACKFILL-V1`); the only store key it writes
+  is its own `BB_HIST_PIPELINE_V1`; production stores are touched exclusively
+  through the shipped blocks' public APIs and the tracker's own save path.
+
+### Test results (this revision)
+
+- `tests/run-pipeline-tests.js`: **15 passed / 0 failed** (new suite, all
+  additive; CI workflow `.github/workflows/pipeline-tests.yml`). No existing
+  test expectation changed.
+- Full suite run: Step 2 **77/77**, Part D **17/17**, Step 3 **340/340**, Step 4
+  **66/66**, Part B close-out **44/44**, Part C close-out **59/59**, pipeline
+  **15/15**.

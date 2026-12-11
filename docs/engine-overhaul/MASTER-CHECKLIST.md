@@ -148,6 +148,12 @@ Part B + 59/59 Part C, local and CI. Honest open items: production-browser execu
 NOT VERIFIED; real-network backfill NOT VERIFIED (sandbox has no network); real-run
 counts awaiting the owner's export file; competition→league crosswalk still absent.
 NOT complete — **DELIVERED — AWAITING OWNER ACCEPTANCE**; Steps 5–23 NOT STARTED.
+Console-less owner enablement: the `BB-HIST-PIPELINE-V1` block (2026-12-11) gives the
+owner a one-tap 🧰 badge in the tracker header that runs the whole pipeline
+(wire → backfill from ledger-derived SofaScore team aliases → evidence verify →
+repair → verify → export), exports the report, and bulk-deletes SofaScore
+manual-JSON predictions (inputSource "sofascore") through the tracker's own
+deletion machinery with a prior backup — 15/15 pipeline tests + all suites green.
 
 ### Step 5 — Establish the actual market and settlement rules for every league
 Full-game, half, quarter and derived markets; per-league/season verification of period

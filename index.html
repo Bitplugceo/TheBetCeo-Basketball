@@ -114506,6 +114506,342 @@ else setTimeout(renderPanel, 300);
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-EVIDENCE-V1 END === */
 
+/* === BB-HIST-PIPELINE-V1 BEGIN === */
+/*
+   Director data-tools block (the owner runs the app on iOS and has no console):
+   1. runPipeline(opts) — one-tap Step 4 run: wire saved-prediction sources ->
+      backfill last-20 per team (network is performed ONLY inside the existing
+      BB-HIST-BACKFILL-V1 block; this block never fetches) -> evidence-verify ->
+      repair run -> verification -> optional report export. Every step calls an
+      already-shipped public API; results are reported per step, honestly,
+      including failures. Progress is reported via opts.onStep and persisted to
+      this block's own log key (BB_HIST_PIPELINE_V1).
+   2. deleteSofascoreManualPredictions(opts) — bulk-deletes tracked predictions
+      whose inputSource is exactly "sofascore" (the SofaScore manual JSON import
+      path). Deletion goes through the tracker's own deletion machinery
+      (deleted signatures + server delete queue + tracker save); the removed
+      picks are first backed up to this block's own log key. Requires an
+      explicit confirmation (opts.confirmFn or the app's delete-confirm
+      overlay). Picks with any other inputSource are never touched.
+   3. UI: injects a small badge button into the tracker header; tapping it
+      opens a compact overlay panel with the three actions and a status log.
+   Block hygiene: no network access; the only store key this block writes is
+   its own (BB_HIST_PIPELINE_V1). Production stores are touched exclusively
+   through the shipped blocks' public APIs and the tracker's own save path. */
+(function (root) {
+  "use strict";
+  var LOG_KEY = "BB_HIST_PIPELINE_V1";
+
+  function readLog() {
+    try {
+      var raw = root.localStorage ? root.localStorage.getItem(LOG_KEY) : null;
+      var o = raw ? JSON.parse(raw) : null;
+      return o && typeof o === "object" ? o : {};
+    } catch (e) { return {}; }
+  }
+  function writeLog(patch) {
+    try {
+      var next = Object.assign(readLog(), patch, { savedAt: Date.now() });
+      root.localStorage.setItem(LOG_KEY, JSON.stringify(next));
+      return true;
+    } catch (e) { return false; }
+  }
+  function pushLog(entry) {
+    var log = readLog();
+    var runs = Array.isArray(log.runs) ? log.runs : [];
+    runs.push(entry);
+    writeLog({ runs: runs.slice(-50) });
+  }
+
+  /* ---------- backfill team derivation (from the ledger's own team aliases) ---------- */
+  function deriveBackfillTeams(ledger) {
+    var teams = [], seen = {};
+    try {
+      var snap = typeof ledger.snapshot === "function" ? ledger.snapshot() : null;
+      var all = snap && snap.teams ? snap.teams : {};
+      Object.keys(all).forEach(function (cid) {
+        var t = all[cid];
+        if (!t || !t.aliases) return;
+        Object.keys(t.aliases).forEach(function (k) {
+          var a = t.aliases[k];
+          var pn = String(a && a.providerName || "").toLowerCase();
+          if (pn.indexOf("sofa") === -1) return;
+          var pid = a && a.providerTeamId != null ? String(a.providerTeamId) : "";
+          if (!pid || seen[pid]) return;
+          seen[pid] = true;
+          teams.push({ providerId: pid, nameRaw: t.nameRaw || t.nameNormalized || null });
+        });
+      });
+    } catch (e) { return { teams: [], error: String(e && e.message || e) }; }
+    return { teams: teams, error: null };
+  }
+
+  function callFn(fn, label, results, emit) {
+    function done(info) { results.push(Object.assign({ step: label, at: Date.now() }, info)); if (emit) emit(label, info); }
+    if (typeof fn !== "function") {
+      done({ ok: false, reason: "api_unavailable" });
+      return Promise.resolve(null);
+    }
+    return Promise.resolve().then(fn).then(function (out) {
+      done({ ok: true, result: out });
+      return out;
+    }, function (err) {
+      done({ ok: false, reason: "failed", error: String(err && err.message || err) });
+      return null;
+    });
+  }
+
+  function runPipeline(opts) {
+    opts = opts || {};
+    var startedAt = Date.now();
+    var results = [];
+    var emit = typeof opts.onStep === "function" ? opts.onStep : function () {};
+    function step(name, info) { results.push(Object.assign({ step: name, at: Date.now() - startedAt }, info || {})); emit(name, info || {}); }
+    var ledger = null;
+    return callFn(opts.wireImpl || root.__bbHistRepairWireSourcesWithLearnerDb, "wire", results, emit)
+      .then(function () {
+        return callFn(function () {
+          var p = typeof root.__bbHistLedgerReady === "function" ? root.__bbHistLedgerReady() : Promise.reject(new Error("ledger_unavailable"));
+          return Promise.resolve(p).then(function (l) { ledger = l; return { ok: true }; });
+        }, "ledger", results, emit);
+      })
+      .then(function () {
+        if (opts.skipBackfill) { step("backfill", { skipped: true, reason: "skipBackfill" }); return null; }
+        var derived = ledger ? deriveBackfillTeams(ledger) : { teams: [], error: "ledger_unavailable" };
+        var teams = Array.isArray(opts.teams) && opts.teams.length ? opts.teams : derived.teams;
+        if (!teams.length) {
+          step("backfill", { skipped: true, reason: "no_sofascore_team_ids_in_ledger", deriveError: derived.error });
+          return null;
+        }
+        step("backfill", { started: true, teams: teams.length });
+        return callFn(function () {
+          if (typeof root.__bbHistBackfillRun !== "function") throw new Error("backfill_block_unavailable");
+          return root.__bbHistBackfillRun({
+            ledger: ledger,
+            teams: teams,
+            maxPage: typeof opts.maxPage === "number" ? opts.maxPage : 20,
+            pagesPerTeam: typeof opts.pagesPerTeam === "number" ? opts.pagesPerTeam : 21,
+            delayMs: typeof opts.delayMs === "number" ? opts.delayMs : undefined,
+            fetchImpl: opts.fetchImpl
+          });
+        }, "backfill", results, emit);
+      })
+      .then(function () {
+        return callFn(function () {
+          if (!root.BBHistEvidence || typeof root.BBHistEvidence.run !== "function") throw new Error("evidence_block_unavailable");
+          return root.BBHistEvidence.run(ledger, { verifiedBy: "pipeline", dryRun: !!opts.dryRun });
+        }, "evidence", results, emit);
+      })
+      .then(function () {
+        return callFn(opts.repairImpl || root.__bbHistRepairRun, "repair", results, emit);
+      })
+      .then(function () {
+        return callFn(function () {
+          if (typeof root.__bbHistRepair2Verify !== "function") throw new Error("verify_block_unavailable");
+          return root.__bbHistRepair2Verify(ledger);
+        }, "verify", results, emit);
+      })
+      .then(function () {
+        if (!opts.export) { step("export", { skipped: true, reason: "not_requested" }); }
+        else { return callFn(opts.exportImpl || root.__bbHistRepairExportReport, "export", results, emit); }
+        return null;
+      })
+      .then(function () {
+        var byStep = {};
+        results.forEach(function (r) { if (!byStep[r.step]) byStep[r.step] = r; });
+        var critical = ["wire", "ledger", "evidence", "repair", "verify"];
+        var ok = critical.every(function (s) { return byStep[s] && byStep[s].ok; });
+        var entry = { startedAt: startedAt, durationMs: Date.now() - startedAt, ok: ok, results: results };
+        pushLog(entry);
+        return entry;
+      });
+  }
+
+  /* ---------- SofaScore-manual bulk delete (through the tracker's own machinery) ---------- */
+  function sofascorePicks() {
+    var st = root.AppState && root.AppState.tracker && root.AppState.tracker.state ? root.AppState.tracker.state : null;
+    if (!st) return { error: "tracker_state_unavailable", picks: [] };
+    var pools = [ Array.isArray(st.activePicks) ? st.activePicks : [], Array.isArray(st.archivedPicks) ? st.archivedPicks : [] ];
+    var picks = [];
+    pools.forEach(function (arr, i) {
+      arr.forEach(function (p) {
+        if (!p) return;
+        var src = String(p.inputSource || "").trim().toLowerCase();
+        if (src !== "sofascore") return;
+        if (typeof isPickDeleted === "function") {
+          try { if (isPickDeleted(p, st.deletedSignatures || [])) return; } catch (e) {}
+        }
+        picks.push({ pick: p, pool: i === 0 ? "active" : "archived" });
+      });
+    });
+    return { error: null, picks: picks };
+  }
+
+  function deleteSofascoreManualPredictions(opts) {
+    opts = opts || {};
+    var st = root.AppState && root.AppState.tracker && root.AppState.tracker.state ? root.AppState.tracker.state : null;
+    if (!st) return Promise.resolve({ ok: false, reason: "tracker_state_unavailable" });
+    if (typeof makeTrackerActiveMergeKey !== "function" || typeof collectTrackedPickKeys !== "function" ||
+        typeof rebuildTrackerStats !== "function" || typeof forceTrackerSaveNow !== "function") {
+      return Promise.resolve({ ok: false, reason: "tracker_machinery_unavailable" });
+    }
+    var found = sofascorePicks();
+    if (found.error) return Promise.resolve({ ok: false, reason: found.error });
+    var targets = found.picks;
+    var count = targets.length;
+    function confirmText() {
+      return count + " SofaScore manual prediction" + (count === 1 ? "" : "s") + " will be deleted permanently (backed up first).";
+    }
+    var confirmed = Promise.resolve(opts.confirmFn ? !!opts.confirmFn(count, confirmText()) : false);
+    if (!opts.confirmFn && typeof showTrackerDeleteConfirm === "function") {
+      confirmed = Promise.resolve(showTrackerDeleteConfirm(confirmText(), "Bulk delete")).then(function (ok) { return !!ok; });
+    }
+    return confirmed.then(function (ok) {
+      if (!ok) return { ok: false, reason: "not_confirmed", candidates: count };
+      if (!count) return { ok: true, removed: 0, reason: "nothing_to_delete" };
+      /* backup first: full clones of the picks about to be removed */
+      var backup = {
+        deletedAt: Date.now(),
+        count: count,
+        picks: targets.map(function (t) { return JSON.parse(JSON.stringify(t.pick)); })
+      };
+      var log = readLog();
+      log.sofascoreBackups = Array.isArray(log.sofascoreBackups) ? log.sofascoreBackups : [];
+      log.sofascoreBackups.push(backup);
+      log.sofascoreBackups = log.sofascoreBackups.slice(-20);
+      writeLog({ sofascoreBackups: log.sofascoreBackups });
+      if (!Array.isArray(st.deletedSignatures)) st.deletedSignatures = [];
+      var removed = [];
+      targets.forEach(function (t) {
+        var p = t.pick;
+        var keys = collectTrackedPickKeys(p).filter(Boolean);
+        if (!keys.length) return;
+        if (typeof lockDeletedPickKeys === "function") { try { lockDeletedPickKeys(keys); } catch (e) {} }
+        if (typeof bbTk3QueueDelete === "function") { try { bbTk3QueueDelete(p, keys); } catch (e) {} }
+        keys.forEach(function (k) { if (st.deletedSignatures.indexOf(k) === -1) st.deletedSignatures.push(k); });
+        removed.push(keys);
+      });
+      st.activePicks = (st.activePicks || []).filter(function (p) {
+        var ks = [ makeTrackerActiveMergeKey(p), makeTrackedSignature(p), p.signature, p.pickId ].filter(Boolean);
+        return !ks.some(function (k) { return st.deletedSignatures.indexOf(k) !== -1; });
+      });
+      st.archivedPicks = (st.archivedPicks || []).filter(function (p) {
+        var ks = [ makeTrackerActiveMergeKey(p), makeTrackedSignature(p), p.signature, p.pickId ].filter(Boolean);
+        return !ks.some(function (k) { return st.deletedSignatures.indexOf(k) !== -1; });
+      });
+      st.updatedAt = new Date().toISOString();
+      rebuildTrackerStats();
+      return Promise.resolve(forceTrackerSaveNow()).then(function () {
+        if (typeof renderTrackedPicks === "function") { try { renderTrackedPicks(); } catch (e) {} }
+        pushLog({ kind: "sofascore-delete", at: Date.now(), removed: removed.length });
+        return { ok: true, removed: removed.length, backedUp: backup.count };
+      }, function (err) {
+        return { ok: false, reason: "save_failed", error: String(err && err.message || err), removedMarked: removed.length };
+      });
+    });
+  }
+
+  /* ---------- UI: badge in the tracker header + compact overlay panel ---------- */
+  function installUi() {
+    try {
+      if (!root.document || !root.document.getElementById) return;
+      var header = root.document.querySelector(".tracker-head-actions");
+      if (!header || root.document.getElementById("bbHistPipelineBadge")) return;
+      var btn = root.document.createElement("button");
+      btn.type = "button";
+      btn.id = "bbHistPipelineBadge";
+      btn.className = "tracker-insights-btn";
+      btn.title = "Data tools: repair pipeline + SofaScore cleanup";
+      btn.setAttribute("aria-label", "Data tools");
+      btn.textContent = "🧰";
+      btn.addEventListener("click", function (e) {
+        if (e && e.stopPropagation) e.stopPropagation();
+        togglePanel();
+      });
+      var closeBtn = root.document.getElementById("trackerCloseBtn");
+      header.insertBefore(btn, closeBtn || null);
+
+      var panel = root.document.createElement("div");
+      panel.id = "bbHistPipelinePanel";
+      panel.setAttribute("style", "display:none;position:fixed;z-index:99990;left:50%;top:50%;transform:translate(-50%,-50%);" +
+        "width:min(92vw,420px);max-height:70vh;overflow:auto;background:#1b1f27;color:#eee;border:1px solid #3a404c;" +
+        "border-radius:12px;padding:14px;font:13px/1.45 -apple-system,system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.5)");
+      panel.innerHTML =
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
+        '<strong style="font-size:14px">Data tools</strong>' +
+        '<button type="button" id="bbHistPipelineClose" style="background:#3a404c;color:#eee;border:none;border-radius:8px;padding:4px 10px;cursor:pointer">Close</button></div>' +
+        '<div id="bbHistPipelineStatus" style="margin:6px 0;color:#9fd49f;min-height:18px;white-space:pre-wrap"></div>' +
+        '<button type="button" id="bbHistPipelineRun" style="display:block;width:100%;margin:6px 0;background:#2e7d32;color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;cursor:pointer">Run repair pipeline</button>' +
+        '<button type="button" id="bbHistPipelineExport" style="display:block;width:100%;margin:6px 0;background:#1565c0;color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;cursor:pointer">Export repair report</button>' +
+        '<button type="button" id="bbHistPipelineDeleteSofa" style="display:block;width:100%;margin:6px 0;background:#c62828;color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;cursor:pointer">Delete SofaScore manual predictions</button>' +
+        '<div id="bbHistPipelineLog" style="margin-top:8px;max-height:160px;overflow:auto;font-size:11px;color:#aaa;white-space:pre-wrap"></div>';
+      root.document.body.appendChild(panel);
+
+      var status = function (msg) {
+        var el = root.document.getElementById("bbHistPipelineStatus");
+        if (el) el.textContent = msg;
+      };
+      function refreshLog() {
+        var el = root.document.getElementById("bbHistPipelineLog");
+        if (!el) return;
+        var log = readLog();
+        var runs = Array.isArray(log.runs) ? log.runs : [];
+        var lines = runs.slice(-5).map(function (r) {
+          return new Date(r.startedAt).toISOString().slice(0, 16).replace("T", " ") + " — " + (r.ok ? "OK" : "FAILED") +
+            (r.results ? " (" + r.results.map(function (x) { return x.step + ":" + (x.ok === false ? "fail" : x.ok === true ? "ok" : "skip"); }).join(", ") + ")" : "");
+        });
+        var del = log.sofascoreBackups && log.sofascoreBackups.length;
+        if (del) lines.push("SofaScore delete backups kept: " + del);
+        el.textContent = lines.join("\n") || "No runs yet.";
+      }
+      function togglePanel() {
+        var show = panel.style.display === "none";
+        panel.style.display = show ? "block" : "none";
+        if (show) refreshLog();
+      }
+      root.document.getElementById("bbHistPipelineClose").addEventListener("click", function () { panel.style.display = "none"; });
+      root.document.getElementById("bbHistPipelineRun").addEventListener("click", function () {
+        status("Running…");
+        runPipeline({ export: false, onStep: function (name, info) {
+          status("Step: " + name + (info && info.skipped ? " (skipped)" : ""));
+        } }).then(function (entry) {
+          status(entry.ok ? "✔ Pipeline finished OK" : "✖ Pipeline finished with failures — see log");
+          refreshLog();
+        }).catch(function (err) { status("✖ Error: " + String(err && err.message || err)); });
+      });
+      root.document.getElementById("bbHistPipelineExport").addEventListener("click", function () {
+        try {
+          if (typeof root.__bbHistRepairExportReport === "function") { root.__bbHistRepairExportReport(); status("Report exported (check downloads)."); }
+          else status("Export unavailable.");
+        } catch (e) { status("Export failed: " + String(e && e.message || e)); }
+      });
+      root.document.getElementById("bbHistPipelineDeleteSofa").addEventListener("click", function () {
+        var found = sofascorePicks();
+        if (found.error) { status("✖ " + found.error); return; }
+        if (!found.picks.length) { status("No SofaScore manual predictions found."); return; }
+        status("Deleting " + found.picks.length + "…");
+        deleteSofascoreManualPredictions({}).then(function (res) {
+          if (res.ok) status("✔ Deleted " + res.removed + " (backed up " + res.backedUp + ").");
+          else if (res.reason === "not_confirmed") status("Cancelled.");
+          else status("✖ " + res.reason + (res.error ? ": " + res.error : ""));
+          refreshLog();
+        }).catch(function (err) { status("✖ Error: " + String(err && err.message || err)); });
+      });
+    } catch (e) { /* UI is best-effort; the APIs above remain available */ }
+  }
+  if (root.document && typeof root.document.addEventListener === "function") {
+    if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", installUi);
+    else installUi();
+  }
+
+  root.__bbHistPipelineRun = runPipeline;
+  root.__bbHistDeleteSofascoreManual = deleteSofascoreManualPredictions;
+  root.__bbHistPipelineSofascoreScan = sofascorePicks;
+  root.BBHistPipeline = { run: runPipeline, deleteSofascoreManual: deleteSofascoreManualPredictions, logKey: LOG_KEY };
+})(typeof window !== "undefined" ? window : globalThis);
+/* === BB-HIST-PIPELINE-V1 END === */
+
+
 
 </script>
 </body>
