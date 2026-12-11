@@ -44311,11 +44311,17 @@ function bbLiveEffectivePeriod(info) {
 const regP = getLeagueRegulationPeriods(info && info.league || "");
 if (regP !== 2 && regP !== 4) return 0;
 const raw = Number(info && info.period || 0);
-if (Number.isInteger(raw) && raw > 0 && raw <= regP + 100) return raw;
+if (Number.isInteger(raw) && raw > 0 && raw <= regP + 10) return raw;
 const qs = g_bbLiveQ.get(String(info && info.eventId || "")) || info && info.qScores || {};
 const h = Array.isArray(qs.home) ? qs.home : [], a = Array.isArray(qs.away) ? qs.away : [];
 const n = Math.max(h.length, a.length);
-return n > 0 && n <= regP + 100 ? n : 0;
+if (n <= 0 || n > regP + 10) return 0;
+if (n <= regP) return n;
+const hs = Number(info && info.homeScore), as = Number(info && info.awayScore);
+if (!Number.isFinite(hs) || !Number.isFinite(as)) return 0;
+const sumH = h.reduce((s, v) => s + (bbStrictFinite(Number(v)) ? Number(v) : 0), 0);
+const sumA = a.reduce((s, v) => s + (bbStrictFinite(Number(v)) ? Number(v) : 0), 0);
+return Math.round(sumH) === Math.round(hs) && Math.round(sumA) === Math.round(as) ? n : 0;
 }
 function bbLiveNormalizeInfo(info) {
 if (!info || typeof info !== "object") return info;
@@ -44341,7 +44347,7 @@ const liveInfo = bbLiveNormalizeInfo(info);
 const regP = getLeagueRegulationPeriods(liveInfo && liveInfo.league || "");
 if (regP !== 2 && regP !== 4) return liveInfo && liveInfo.clock === "HALF" ? "HT" : "LIVE";
 const p = bbLiveEffectivePeriod(liveInfo);
-if (liveInfo && liveInfo.clock === "HALF") return "HT";
+if (liveInfo && liveInfo.clock === "HALF") return regP === 4 ? "2nd break" : "HT";
 if (p <= 0) return "LIVE";
 if (p > regP) return bbLiveOvertimeLabel(p - regP);
 return regP === 2 ? "H" + p : "Q" + p;
@@ -44349,15 +44355,16 @@ return regP === 2 ? "H" + p : "Q" + p;
 function bbLiveClockText(info) {
 if (!info) return "LIVE";
 const tag = bbLivePeriodTag(info);
-if (tag === "HT" || tag === "LIVE") return tag;
+if (tag === "HT" || tag === "LIVE" || tag === "1st break" || tag === "2nd break" || tag === "3rd break" || tag === "FT") return tag;
 const regP = getLeagueRegulationPeriods(info.league || "");
 if (regP !== 2 && regP !== 4) return tag;
 const p = bbLiveEffectivePeriod(info);
 const clk = String(info.clock || "").trim();
 let secs = clk ? parseClockToSeconds(clk) : null;
 if (secs === 0) {
-if (regP >= 4 && p === regP / 2) return "HT";
-if (p < regP) return "End " + tag;
+if (p === regP) return "FT";
+if (regP === 4 && p >= 1 && p < regP) return p === 1 ? "1st break" : p === 2 ? "2nd break" : "3rd break";
+if (p < regP) return "HT";
 return tag + " 0:00";
 }
 return clk && secs !== null ? tag + " " + (clk.includes(":") ? clk : secondsToClock(secs)) : tag;
@@ -45562,9 +45569,11 @@ const settleSig = p.signature || makeTrackedSignature(p) || "";
 const pId = "settle-" + Array.from(settleSig).reduce((h, ch) => (h << 5) - h + ch.charCodeAt(0) | 0, 0).toString(36).replace("-", "n");
 const gameTs = safeParseDate(p.eventDate || p.createdAt);
 const isZombie = gameTs > 0 && Date.now() - gameTs > 36 * 60 * 60 * 1e3;
-const _liveClockLabel = _liveInfo ? _liveInfo.clock === "HALF" ? "HALF" : (() => {
+const _liveClockLabel = _liveInfo ? (() => {
 const _pLabel = bbLivePeriodTag(_liveInfo);
-return _pLabel === "LIVE" ? "LIVE" : `${_pLabel} ${_liveInfo.clock}`;
+if (_pLabel === "LIVE") return "LIVE";
+if (_pLabel === "HT" || _pLabel === "1st break" || _pLabel === "2nd break" || _pLabel === "3rd break" || _pLabel === "FT") return _pLabel;
+return `${_pLabel} ${_liveInfo.clock}`;
 })() : null;
 const _pendingLabel = isZombie ? "STALE" : _liveClockLabel ? "" : "PENDING";
 const _liveScoreStr = _liveInfo && Number.isFinite(_liveInfo.homeScore) && Number.isFinite(_liveInfo.awayScore) ? `${Math.round(_liveInfo.homeScore)} : ${Math.round(_liveInfo.awayScore)}` : "";
@@ -45582,7 +45591,7 @@ const _lq = g_bbLiveQ.get(String(p.eventId)) || _liveInfo.qScores || {};
 const _qH2 = _lq.home || [], _qA2 = _lq.away || [];
 const _qH3 = _qH2.slice(), _qA3 = _qA2.slice();
 let _liveQi = -1;
-if (Number.isFinite(_liveInfo.homeScore) && Number.isFinite(_liveInfo.awayScore) && _curP2 > 0 && _curP2 <= _regP2 + 100) {
+if (Number.isFinite(_liveInfo.homeScore) && Number.isFinite(_liveInfo.awayScore) && _curP2 > 0 && _curP2 <= _regP2 + 10) {
 const _ci = _curP2 - 1;
 let _priorH = 0, _priorA = 0, _priorOk = true;
 for (let _pi = 0; _pi < _ci; _pi++) {
@@ -45601,7 +45610,7 @@ _qA3[_ci] = _dA;
 _liveQi = _ci;
 }
 }
-const _maxQ2 = Math.min(Math.max(_curP2, _qH3.length), _regP2 + 100);
+const _maxQ2 = Math.min(Math.max(_curP2, Math.min(_qH3.length, _regP2)), _regP2 + 10);
 let _qRowsHtml = "";
 for (let _qi = 0; _qi < _maxQ2; _qi++) {
 const _qHv = Number(_qH3[_qi]), _qAv = Number(_qA3[_qi]);
@@ -51337,7 +51346,13 @@ assert(bbLivePeriodTag({
 league: "nba",
 period: 32,
 clock: "1:00"
-}) === "28OT" && bbLivePeriodRowLabel(31, 4) === "28OT", "28th overtime label is 28OT, not the malformed OT28");
+}) === "LIVE" && bbLivePeriodRowLabel(31, 4) === "28OT", "implausible period 32 is never displayed as 28OT; the pure row label stays correct for gated indices");
+assert(bbLiveClockText(bbLiveNormalizeInfo({ league: "nba", period: 1, clock: "0:00" })) === "1st break" && bbLiveClockText(bbLiveNormalizeInfo({ league: "nba", period: 2, clock: "0:00" })) === "2nd break" && bbLiveClockText(bbLiveNormalizeInfo({ league: "nba", period: 3, clock: "0:00" })) === "3rd break" && bbLiveClockText(bbLiveNormalizeInfo({ league: "nba", period: 4, clock: "0:00" })) === "FT", "quarter breaks are labelled 1st/2nd/3rd break and regulation end is FT");
+assert(bbLivePeriodTag({ league: "cba", clock: "HALF" }) === "2nd break" && bbLivePeriodTag({ league: " ncaa ", clock: "HALF" }) === "HT", "HALF clock shows 2nd break in four-quarter leagues and HT in two-half leagues");
+const _garbageQ = { home: Array(31).fill(1), away: Array(31).fill(1) };
+assert(bbLiveEffectivePeriod({ league: "nba", period: 0, homeScore: 40, awayScore: 53, qScores: _garbageQ }) === 0 && bbLivePeriodTag({ league: "nba", period: 0, homeScore: 40, awayScore: 53, qScores: _garbageQ }) === "LIVE", "31-row garbage quarter arrays never produce OT labels in the middle of a regulation game");
+const _genuineOTQ = { home: [20, 27, 20, 26, 5], away: [18, 25, 24, 24, 5] };
+assert(bbLiveEffectivePeriod({ league: "nba", period: 0, homeScore: 98, awayScore: 96, qScores: _genuineOTQ }) === 5 && bbLivePeriodTag({ league: "nba", period: 0, homeScore: 98, awayScore: 96, qScores: _genuineOTQ }) === "OT", "genuine overtime is still labelled OT when the quarter rows reconcile with the live total");
 assert(bbLivePeriodRowLabel(3, 4) === "Q4" && bbLivePeriodRowLabel(4, 4) === "OT" && bbLivePeriodRowLabel(5, 4) === "2OT" && bbLivePeriodRowLabel(6, 4) === "3OT" && bbLivePeriodRowLabel(2, 2) === "OT", "period rows show Q4 followed by OT, 2OT, 3OT; two-half leagues use OT after H2");
 assert(38 - (9 + 18) === 11 && 45 - (14 + 29) === 2 && bbLivePeriodRowLabel(2, 4) === "Q3", "live Q3 row is derived immediately from running score minus completed Q1/Q2 totals");
 assert(bbLiveClockText(bbLiveNormalizeInfo({
