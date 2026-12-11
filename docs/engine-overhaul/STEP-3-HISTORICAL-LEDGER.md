@@ -358,9 +358,12 @@ venue-prediction, freeze-gate or backup code was modified; existing raw stores
 
 ### Unresolved gaps (unchanged or newly explicit)
 
-1. No completion timestamps in existing stores (by-design eligibility gap, Step 4 scope).
-2. Competition→league crosswalk absent (records stay honestly unattributed).
-3. Team alias tables require real provider data; never name-inferred.
+1. No completion timestamps in existing stores (by-design eligibility gap; Part B3
+   below investigates every source and proposes rules — owner authorization required).
+2. Competition→league crosswalk: tooling + coverage report DELIVERED (Part B1 below);
+   the real ledger-side counts require the owner-browser run.
+3. Team alias tables: candidate detector DELIVERED (Part B2 below); explicit merges
+   still require documented evidence via the alias API.
 4. Live provider backfill intentionally out of Step 3 scope.
 5. Beyond-merge-window cross-provider matches split as a documented fail-safe; review
    workflow for such pairs is Step 4/5 scope.
@@ -369,3 +372,95 @@ venue-prediction, freeze-gate or backup code was modified; existing raw stores
 reviews"). Honest limitations carried forward into Step 4: real-browser IndexedDB
 behaviour NOT VERIFIED (Node fake-IDB tests only); no completion timestamps in existing
 stores; no competition→league crosswalk; team alias tables need real provider data.**
+
+---
+
+## Close-out order Part B — delivered 2026-12-11 (shipped block `BB-HIST-CLOSEOUT-V1`)
+
+New shipped block in `index.html` (read-only; no network; no production-store writes):
+
+- **B1 Competition crosswalk** — `__bbHistCrosswalkBuild(ledgerApi, registryLeagues)`
+  and `__bbHistCrosswalkFromRegistryText(registryJsonText, ledgerApi)`. A mapping
+  requires a provider-competition-ID match AND a name match (competition name or token)
+  against the Step 2 master registry; registry reject tokens block; collisions and
+  mismatches are UNMAPPED with machine-readable reasons — never guessed. Coverage
+  report: `docs/engine-overhaul/STEP-3-CROSSWALK-REPORT.json` (registry side real:
+  306 leagues; ledger side must be produced by the owner-browser run below).
+- **B2 Team alias candidates** — `__bbHistAliasCandidates(ledgerApi)` detects
+  identical normalized names across different canonical teams and (defensively) a
+  shared provider team ID across canonical teams. Output is CANDIDATE-only with an
+  honest `fuzzy-name-only` evidence basis; nothing is ever auto-merged; explicit
+  registration stays with the existing alias API.
+- **B4 Storage self-test (real browser)** — two-phase console command using only its
+  own dedicated key/database (`BB_HIST_SELFTEST_V1`, `BB_HIST_SELFTEST_DB_V1`):
+  1. Open the live app, press F12 → Console, run:
+     `__bbHistStorageSelfTest({ phase: "write" })`
+  2. Reload the page (F5).
+  3. Run: `__bbHistStorageSelfTest({ phase: "verify" })`
+  It reports PASS/FAIL for: localStorage survival across reload, IndexedDB copy,
+  simulated localStorage loss, recovery from IndexedDB; then cleans up its own records.
+  **Real-browser result: NOT VERIFIED — owner must run the two commands above.**
+
+Registry-side finding (CONFIRMED, from the real registry): 3 SofaScore competition-ID
+collisions exist inside the registry itself; the crosswalk refuses to map any
+competition whose ID is one of them (recorded in the coverage report).
+
+## Close-out order Part B3 — completion-timestamp investigation (delivered 2026-12-11)
+
+Director's order: investigate exactly what each provider in the codebase supplies;
+report findings; if no genuine completion timestamp is available, propose a documented
+rule for establishing eligibility, show its trade-offs, and **STOP for owner
+authorization before implementing**. No rule has been implemented. Everything below is
+code inspection of the shipped `index.html` blocks — CONFIRMED by direct read.
+
+### What each source actually supplies
+
+| Source (storage key) | Start time | Completion time | Evidence (shipped code) |
+|---|---|---|---|
+| Team-results store (`BB_TEAM_RESULTS_V1`) | `rec.t` — unix **seconds**, scheduled start | **None.** Ledger adapter hard-sets `completedAt: null` | `observationFromTeamResultsRecord` in `BB-HIST-LEDGER-V1` |
+| Quarter store (`BB_QX_STORE_V1`, all `qx-*` namespaces) | `rec.t` — unix **seconds**, scheduled start | **None.** Adapter hard-sets `completedAt: null` | `observationFromQxRecord` in `BB-HIST-LEDGER-V1` |
+| SofaScore paste flow | `startTimestamp` (unix seconds) kept by `ssSofaNormalizeEvent` | **None.** No `changeTimestamp` / `endTimestamp` / `finishedTimestamp` / `completionTimestamp` field is read anywhere in `index.html` (grep-verified); the normalizer preserves unknown raw fields but no consumer derives a completion time | `ssSofaNormalizeEvent`; repo-wide grep for the four field names returns nothing |
+| Saved-prediction stores (`BB_AUTOPARLAY_V1`, learner ledger) | `eventDate` / capture time | n/a (predictions, not results) | Step 4 repair source registry |
+
+**Consequence (CONFIRMED):** no genuine actual-completion timestamp exists anywhere in
+the current data. Under the shipped eligibility rule (`completedAt` must be known and
+strictly before the cutoff), every game ingested from the existing stores is **ineligible
+for as-of history**, so production reconstructions built only from these stores have
+empty L5/L10/L15/L20 windows. The stores' data is preserved; it is the eligibility gate
+that excludes it.
+
+### Proposed eligibility rules — awaiting owner authorization (NOT implemented)
+
+**Option A — Scheduled start + bounded game-duration window.** A COMPLETED game whose
+provider record contains final scores is eligible from `scheduledAt + BOUND` where BOUND
+is a fixed ceiling (e.g. 3.5 h ≈ longest realistic basketball game incl. multiple OT +
+delays), and never eligible before the scheduled start.
+- Pros: recovers essentially all existing history; simple; deterministic.
+- Cons: a postponed/re-scheduled game under its OLD start time could become "eligible"
+  before it is actually played if a stale scores-bearing record existed (mitigated but
+  not eliminated by requiring final scores); BOUND is an assumption, not evidence.
+
+**Option B — Same-UTC-date rule.** Eligible only when the cutoff is on a strictly later
+UTC calendar date than the scheduled start (plus final scores present).
+- Pros: very conservative; a game cannot enter a reconstruction made the same day.
+- Cons: loses same-day recency (hurts L10 quality for back-to-back predictions);
+  still assumes scores present ⇒ game finished.
+
+**Option C — Strict status quo + forward capture.** Keep `completedAt` unknown ⇒
+ineligible. From now on, when the app observes a provider record transition to
+`finished` (or a user paste marked finished), record the observation retrieval time as
+completion *evidence* (labelled as such, never fabricated), making future games
+genuinely eligible while all legacy history stays ineligible.
+- Pros: zero leakage risk; evidence-based.
+- Cons: all existing ~stored history remains unusable for L10/L15/L20 until re-captured
+  with the new evidence path; the L20 saved-prediction repair goal is defeated for
+  legacy snapshots.
+
+**Recommendation (owner decision required):** Option A with the final-scores requirement
+and a documented BOUND, optionally hardened with Option C's forward capture so new data
+gets genuine completion evidence. Options are mutually compatible; A+C recovers legacy
+history AND improves future integrity.
+
+**No implementation has been made.** The shipped eligibility gate is untouched
+(`VERIFICATIONS_ELIGIBLE`, unknown-`completedAt` ineligibility, six-hour estimate
+remains removed). Awaiting owner authorization before any change.

@@ -113222,6 +113222,346 @@ else setTimeout(renderPanel, 300);
   root.__bbHistRepair = { schemaVersion: REPAIR_SCHEMA, lsKey: REPAIR_LS_KEY, windows: WINDOWS };
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-REPAIR-V1 END === */
+/* === BB-HIST-CLOSEOUT-V1 BEGIN === */
+/* Close-out order Part B utilities (B1 competition crosswalk, B2 alias candidates,
+   B4 storage self-test). Read-only with respect to the ledger and all source stores:
+   nothing here mutates ledger state, merges teams, or writes any production store.
+   The only writes are to the self-test's OWN dedicated localStorage key and IndexedDB
+   database (BB_HIST_SELFTEST_V1 / BB_HIST_SELFTEST_DB_V1), which it cleans up.
+   No network access. Registry data is supplied by the caller, never fetched. */
+(function () {
+  "use strict";
+  var root = typeof window !== "undefined" ? window : globalThis;
+
+  function normalize(name) {
+    var ledger = root.BBHistLedger;
+    if (ledger && typeof ledger.normalizeName === "function") return ledger.normalizeName(name);
+    return String(name == null ? "" : name).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  }
+
+  /* ---------------- B1: competition -> registry league crosswalk ---------------- */
+
+  function buildRegistryIndex(registryLeagues) {
+    var byId = {};
+    var idCollisions = {};
+    var leagues = Array.isArray(registryLeagues) ? registryLeagues : (registryLeagues && registryLeagues.leagues) || [];
+    leagues.forEach(function (lg) {
+      var pc = lg && lg.providerCompetitions && lg.providerCompetitions.sofaScore;
+      var ids = pc && Array.isArray(pc.ids) ? pc.ids : [];
+      ids.forEach(function (rawId) {
+        if (rawId === null || rawId === undefined || rawId === "") return;
+        var id = String(rawId);
+        if (byId[id] && byId[id].id !== lg.id) {
+          idCollisions[id] = (idCollisions[id] || []).concat([byId[id].id, lg.id]);
+          return;
+        }
+        byId[id] = lg;
+      });
+    });
+    return { byId: byId, idCollisions: idCollisions, leagueCount: leagues.length };
+  }
+
+  function nameMatchesToken(nameNorm, lg) {
+    var pc = lg.providerCompetitions && lg.providerCompetitions.sofaScore;
+    var tokens = pc && Array.isArray(pc.tokens) ? pc.tokens : [];
+    var reject = pc && Array.isArray(pc.reject) ? pc.reject : [];
+    var label = normalize(lg.competitionName || lg.label || "");
+    var i;
+    for (i = 0; i < reject.length; i++) {
+      var rej = normalize(reject[i]);
+      if (rej && (nameNorm === rej || nameNorm.indexOf(rej) !== -1)) return { match: false, rejectedBy: String(reject[i]) };
+    }
+    if (label && (nameNorm === label || nameNorm.indexOf(label) !== -1 || label.indexOf(nameNorm) !== -1 && nameNorm.length >= 4)) {
+      return { match: true, via: "competitionName" };
+    }
+    for (i = 0; i < tokens.length; i++) {
+      var tok = normalize(tokens[i]);
+      if (tok && (nameNorm === tok || nameNorm.indexOf(tok) !== -1)) return { match: true, via: "token:" + String(tokens[i]) };
+    }
+    return { match: false, rejectedBy: null };
+  }
+
+  function crosswalkBuild(ledgerApi, registryLeagues) {
+    var idx = buildRegistryIndex(registryLeagues);
+    var result = {
+      generatedAt: new Date().toISOString(),
+      readOnly: true,
+      mappings: [],
+      unmapped: [],
+      coverage: {
+        distinctLedgerCompetitions: 0, mappedCompetitions: 0, unmappedCompetitions: 0,
+        gamesCovered: 0, registryLeagues: idx.leagueCount,
+        registryLeaguesWithSofaScoreIds: Object.keys(idx.byId).length,
+        registryIdCollisions: Object.keys(idx.idCollisions).map(function (id) {
+          return { providerCompetitionId: id, leagues: Array.from(new Set(idx.idCollisions[id])) };
+        })
+      }
+    };
+    var snap = typeof ledgerApi.snapshot === "function" ? ledgerApi.snapshot() : null;
+    var games = snap && snap.games ? snap.games : {};
+    var seen = {};
+    Object.keys(games).forEach(function (gid) {
+      var g = games[gid];
+      var cid = g.competitionId == null ? "" : String(g.competitionId);
+      var key = cid + "||" + (g.competitionName == null ? "" : String(g.competitionName));
+      if (!seen[key]) seen[key] = { competitionId: cid, competitionName: g.competitionName == null ? "" : String(g.competitionName), gameCount: 0 };
+      seen[key].gameCount += 1;
+    });
+    result.coverage.distinctLedgerCompetitions = Object.keys(seen).length;
+    Object.keys(seen).sort().forEach(function (key) {
+      var entry = seen[key];
+      var nameNorm = normalize(entry.competitionName);
+      var lg = idx.byId[entry.competitionId];
+      if (!lg) {
+        result.unmapped.push({
+          competitionId: entry.competitionId, competitionName: entry.competitionName, gameCount: entry.gameCount,
+          reason: "provider_competition_id_not_in_registry"
+        });
+        return;
+      }
+      if (idx.idCollisions[entry.competitionId]) {
+        result.unmapped.push({
+          competitionId: entry.competitionId, competitionName: entry.competitionName, gameCount: entry.gameCount,
+          reason: "registry_id_collision", collidingLeagues: Array.from(new Set(idx.idCollisions[entry.competitionId]))
+        });
+        return;
+      }
+      var nm = nameMatchesToken(nameNorm, lg);
+      if (!nm.match) {
+        result.unmapped.push({
+          competitionId: entry.competitionId, competitionName: entry.competitionName, gameCount: entry.gameCount,
+          reason: nm.rejectedBy ? "name_matches_reject_token" : "id_match_but_name_not_confirmed",
+          registryLeagueId: lg.id
+        });
+        return;
+      }
+      result.mappings.push({
+        competitionId: entry.competitionId, competitionName: entry.competitionName, gameCount: entry.gameCount,
+        leagueId: lg.id, leagueLabel: lg.label,
+        evidence: { providerIdMatch: entry.competitionId, providerNameMatch: nm.via, registryLabel: lg.label },
+        country: lg.country && lg.country.value != null ? lg.country.value : null
+      });
+    });
+    result.mappings.sort(function (a, b) { return a.competitionId < b.competitionId ? -1 : 1; });
+    result.unmapped.sort(function (a, b) { return a.competitionId < b.competitionId ? -1 : 1; });
+    result.coverage.mappedCompetitions = result.mappings.length;
+    result.coverage.unmappedCompetitions = result.unmapped.length;
+    result.mappings.forEach(function (m) { result.coverage.gamesCovered += m.gameCount; });
+    return result;
+  }
+
+  function crosswalkFromRegistryText(registryJsonText, ledgerApi) {
+    var parsed;
+    try { parsed = JSON.parse(String(registryJsonText)); }
+    catch (e) { return { ok: false, reason: "registry_json_unparseable", error: String(e && e.message || e) }; }
+    var leagues = Array.isArray(parsed) ? parsed : parsed && parsed.leagues;
+    if (!Array.isArray(leagues)) return { ok: false, reason: "registry_json_missing_leagues_array" };
+    return crosswalkBuild(ledgerApi, leagues);
+  }
+
+  /* ---------------- B2: team alias candidates (never auto-merged) ---------------- */
+
+  function aliasCandidates(ledgerApi) {
+    var snap = typeof ledgerApi.snapshot === "function" ? ledgerApi.snapshot() : null;
+    var teams = snap && snap.teams ? snap.teams : {};
+    var byName = {};
+    var byAliasId = {};
+    var result = {
+      generatedAt: new Date().toISOString(),
+      readOnly: true, autoMergePerformed: false,
+      candidates: [],
+      note: "Candidates require human review. Merge ONLY via the ledger alias-registration API with documented evidence. Name-similarity alone is never sufficient evidence."
+    };
+    Object.keys(teams).forEach(function (cid) {
+      var t = teams[cid];
+      var nameNorm = t.nameNormalized != null ? String(t.nameNormalized) : "";
+      if (nameNorm) {
+        if (!byName[nameNorm]) byName[nameNorm] = [];
+        byName[nameNorm].push({ cid: cid, nameRaw: t.nameRaw != null ? String(t.nameRaw) : null });
+      }
+      var aliases = t.aliases || {};
+      Object.keys(aliases).forEach(function (k) {
+        var a = aliases[k];
+        var idKey = String(a.providerName || "") + "|id:" + String(a.providerTeamId == null ? "" : a.providerTeamId);
+        if (a.providerTeamId !== null && a.providerTeamId !== undefined && String(a.providerTeamId) !== "") {
+          if (!byAliasId[idKey]) byAliasId[idKey] = [];
+          byAliasId[idKey].push({ cid: cid, aliasKey: k, nameNormalized: a.nameNormalized });
+        }
+      });
+    });
+    Object.keys(byName).sort().forEach(function (nameNorm) {
+      var list = byName[nameNorm];
+      if (list.length > 1) {
+        result.candidates.push({
+          type: "same_normalized_name",
+          nameNormalized: nameNorm,
+          canonicalIds: list.map(function (x) { return x.cid; }),
+          evidence: { basis: "fuzzy-name-only", names: list.map(function (x) { return x.nameNormalized; }) },
+          status: "CANDIDATE_NOT_MERGED"
+        });
+      }
+    });
+    Object.keys(byAliasId).sort().forEach(function (idKey) {
+      var list = byAliasId[idKey];
+      var distinct = {};
+      list.forEach(function (x) { distinct[x.cid] = true; });
+      if (Object.keys(distinct).length > 1) {
+        result.candidates.push({
+          type: "same_provider_team_id_across_canonical_teams",
+          providerIdentity: idKey,
+          canonicalIds: Object.keys(distinct).sort(),
+          evidence: { basis: "shared provider team id", occurrences: list },
+          status: "CANDIDATE_NOT_MERGED"
+        });
+      }
+    });
+    return result;
+  }
+
+  /* ---------------- B4: real-browser storage self-test (two phases) ---------------- */
+
+  var LS_KEY = "BB_HIST_SELFTEST_V1";
+  var IDB_NAME = "BB_HIST_SELFTEST_DB_V1";
+  var IDB_STORE = "kv";
+
+  function idbOpen() {
+    return new Promise(function (resolve, reject) {
+      if (!root.indexedDB) { reject(new Error("indexedDB_unavailable")); return; }
+      var req = root.indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore(IDB_STORE); };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error || new Error("indexedDB_open_failed")); };
+    });
+  }
+  function idbPut(value) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put(value, "selftest");
+        tx.oncomplete = function () { db.close(); resolve(true); };
+        tx.onerror = function () { db.close(); reject(tx.error || new Error("indexedDB_put_failed")); };
+      });
+    });
+  }
+  function idbGet() {
+    return idbOpen().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(IDB_STORE, "readonly");
+        var req = tx.objectStore(IDB_STORE).get("selftest");
+        req.onsuccess = function () { db.close(); resolve(req.result == null ? null : req.result); };
+        req.onerror = function () { db.close(); reject(req.error || new Error("indexedDB_get_failed")); };
+      });
+    });
+  }
+  function idbDel() {
+    return idbOpen().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).delete("selftest");
+        tx.oncomplete = function () { db.close(); resolve(true); };
+        tx.onerror = function () { db.close(); reject(tx.error || new Error("indexedDB_delete_failed")); };
+      });
+    });
+  }
+
+  function storageSelfTest(opts) {
+    var phase = opts && opts.phase ? String(opts.phase) : "";
+    var log = [];
+    function say(line) { log.push(line); if (typeof console !== "undefined" && console.log) console.log("[bb-hist-selftest] " + line); }
+
+    if (phase === "write") {
+      var payload = {
+        marker: "BB_HIST_SELFTEST_V1",
+        token: "st-" + Math.floor(Math.random() * 1e9).toString(36),
+        writtenAt: new Date().toISOString()
+      };
+      var report = { phase: "write", localStorage: null, indexedDB: null, payload: payload, next: null, log: log };
+      var lsOk = false;
+      try { root.localStorage.setItem(LS_KEY, JSON.stringify(payload)); lsOk = true; } catch (e) { say("localStorage write FAILED: " + (e && e.message || e)); }
+      report.localStorage = lsOk ? "written" : "failed";
+      return idbPut(payload).then(function () {
+        report.indexedDB = "written";
+        report.next = 'Reload the page now, then run: __bbHistStorageSelfTest({ phase: "verify" })';
+        say("Phase 1 complete: test record written to localStorage and IndexedDB.");
+        say(report.next);
+        return report;
+      }, function (e) {
+        report.indexedDB = "failed: " + (e && e.message || e);
+        report.next = lsOk ? "IndexedDB write failed; reload and run phase verify to still test localStorage survival." : "Both writes failed; storage self-test cannot proceed.";
+        say(report.next);
+        return report;
+      });
+    }
+
+    if (phase === "verify") {
+      var rep = {
+        phase: "verify", checks: [], passed: 0, failed: 0,
+        overall: null, cleanedUp: false, log: log,
+        note: "Node/fake-browser runs are NOT real-browser verification."
+      };
+      function check(name, ok, detail) {
+        rep.checks.push({ check: name, result: ok ? "PASS" : "FAIL", detail: detail == null ? "" : String(detail) });
+        if (ok) rep.passed += 1; else rep.failed += 1;
+        say((ok ? "PASS" : "FAIL") + " " + name + (detail != null ? " (" + detail + ")" : ""));
+      }
+      var original = null;
+      try {
+        var raw = root.localStorage.getItem(LS_KEY);
+        if (raw) {
+          original = JSON.parse(raw);
+          check("localStorage_survived_reload", original && original.marker === "BB_HIST_SELFTEST_V1", original ? original.token : "marker missing");
+        } else {
+          check("localStorage_survived_reload", false, "no test record found; run phase write first");
+        }
+      } catch (e) { check("localStorage_survived_reload", false, e && e.message || e); }
+      return idbGet().then(function (idbVal) {
+        check("indexeddb_holds_test_record", !!(idbVal && idbVal.marker === "BB_HIST_SELFTEST_V1"), idbVal ? idbVal.token : "missing");
+        var lsRemoved = false;
+        try { root.localStorage.removeItem(LS_KEY); lsRemoved = !root.localStorage.getItem(LS_KEY); } catch (e) { say("localStorage removal failed: " + (e && e.message || e)); }
+        check("localStorage_loss_simulated", lsRemoved, "test key deleted");
+        var restored = false;
+        if (idbVal && lsRemoved) {
+          try { root.localStorage.setItem(LS_KEY, JSON.stringify(idbVal)); restored = true; } catch (e) { say("restore failed: " + (e && e.message || e)); }
+        }
+        check("recovered_from_indexeddb_after_localstorage_loss", restored && idbVal && JSON.stringify(root.localStorage.getItem(LS_KEY)) === JSON.stringify(JSON.stringify(idbVal)), "localStorage restored from IndexedDB copy");
+        var done = function () {
+          rep.overall = rep.failed === 0 && rep.passed > 0 ? "PASS" : "FAIL";
+          say("Self-test overall: " + rep.overall + " (" + rep.passed + " passed, " + rep.failed + " failed)");
+          return rep;
+        };
+        return Promise.all([idbDel().catch(function () { return false; }), Promise.resolve(true)]).then(function () {
+          try { root.localStorage.removeItem(LS_KEY); } catch (e) { /* already gone */ }
+          rep.cleanedUp = true;
+          return done();
+        }, done);
+      }, function (e) {
+        check("indexeddb_holds_test_record", false, e && e.message || e);
+        rep.overall = "FAIL";
+        return rep;
+      });
+    }
+
+    return Promise.resolve({
+      phase: null, overall: "INVALID_PHASE",
+      usage: '__bbHistStorageSelfTest({ phase: "write" }) then reload, then __bbHistStorageSelfTest({ phase: "verify" })',
+      log: log
+    });
+  }
+
+  var api = {
+    crosswalkBuild: crosswalkBuild,
+    crosswalkFromRegistryText: crosswalkFromRegistryText,
+    aliasCandidates: aliasCandidates,
+    storageSelfTest: storageSelfTest
+  };
+  root.BBHistCloseout = api;
+  root.__bbHistCrosswalkBuild = crosswalkBuild;
+  root.__bbHistCrosswalkFromRegistryText = crosswalkFromRegistryText;
+  root.__bbHistAliasCandidates = aliasCandidates;
+  root.__bbHistStorageSelfTest = storageSelfTest;
+})();
+/* === BB-HIST-CLOSEOUT-V1 END === */
+
 </script>
 </body>
 </html>

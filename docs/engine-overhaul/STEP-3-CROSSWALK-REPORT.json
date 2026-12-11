@@ -1,0 +1,54 @@
+{
+  "schema": "bb-hist-crosswalk-report-v1",
+  "generatedAt": "2026-12-11T08:46:27.424Z",
+  "purpose": "Close-out order Part B1: competition -> registry league crosswalk coverage report.",
+  "registrySide": {
+    "source": "docs/engine-overhaul/STEP-2-MASTER-REGISTRY.json",
+    "registryLeagues": 306,
+    "leaguesWithSofaScoreIds": 229,
+    "registryIdCollisions": [
+      {
+        "providerCompetitionId": "2162",
+        "leagues": [
+          "ukraine_acbu_superleague",
+          "ukraine_fbu_superleague",
+          "ukraine_superleague"
+        ]
+      },
+      {
+        "providerCompetitionId": "11479",
+        "leagues": [
+          "estonia_kml",
+          "international_estonian_latvian_league",
+          "latvia_lbl"
+        ]
+      },
+      {
+        "providerCompetitionId": "18558",
+        "leagues": [
+          "belgium_top",
+          "bnxt"
+        ]
+      }
+    ]
+  },
+  "ledgerSide": {
+    "status": "RUN_IN_OWNER_BROWSER",
+    "reason": "Real saved-prediction and quarter stores live in the owner browser, not in CI. In the app console run: __bbHistCrosswalkFromRegistryText(<STEP-2-MASTER-REGISTRY.json text>, __bbHistLedgerReady()). The function is read-only.",
+    "distinctLedgerCompetitions": 0,
+    "mappedCompetitions": 0,
+    "unmappedCompetitions": 0,
+    "note": "Counts above are placeholders (empty ledger in CI); real counts come from the owner-browser run and must replace them."
+  },
+  "evidencePolicy": {
+    "mappingRequires": "provider competition ID match AND provider competition name match (token or competition name) against the registry entry",
+    "ambiguousOrUnmatched": "UNMAPPED with a machine-readable reason; never guessed",
+    "rejectTokens": "a registry reject token match blocks the mapping"
+  },
+  "testFixtureResults": {
+    "suite": "tests/run-closeout-tests.js",
+    "tests": 44,
+    "passed": 44,
+    "label": "NODE FIXTURE DATA, not production data"
+  }
+}
