@@ -1669,14 +1669,17 @@ return z > 0 ? 1 - .5 * _bbErfc(z / Math.SQRT2) : .5 * _bbErfc(-z / Math.SQRT2);
 }
 if ("serviceWorker" in navigator) {
 var _bbNavBadgeShown = false, _bbNavBadgePending = null;
-function bbShowNavBadge(fresh) {
+function bbShowNavBadge(fresh, changed) {
 try {
+/* Director rule: the badge appears ONLY when the shipped file actually changed.
+   An unchanged fresh load is silent; the offline badge still shows. */
+if (fresh && !changed) return;
 if (_bbNavBadgeShown) return;
 _bbNavBadgeShown = true;
 if (!document.body) {
-_bbNavBadgePending = !!fresh;
+_bbNavBadgePending = fresh ? "changed" : "offline";
 document.addEventListener("DOMContentLoaded", function() {
-if (_bbNavBadgePending !== null) bbShowNavBadge(_bbNavBadgePending);
+if (_bbNavBadgePending !== null) bbShowNavBadge(_bbNavBadgePending === "changed", _bbNavBadgePending === "changed");
 });
 return;
 }
@@ -1699,7 +1702,7 @@ el.remove();
 }
 try {
 navigator.serviceWorker.addEventListener("message", function(e) {
-if (e && e.data && e.data.type === "BB_NAV_SOURCE") bbShowNavBadge(!!e.data.fresh);
+if (e && e.data && e.data.type === "BB_NAV_SOURCE") bbShowNavBadge(!!e.data.fresh, !!e.data.changed);
 });
 } catch (_eL) {}
 window.addEventListener("load", function() {
@@ -36543,7 +36546,7 @@ function bbTrackerImportDownloadBackup(snapshot, opts) {
 opts = opts || {};
 if (opts.skipBackup) return { ok: false, skipped: true };
 try {
-var json = JSON.stringify(snapshot, null, 2);
+var json = JSON.stringify(snapshot);
 var d = new Date();
 function p2(n) { return (n < 10 ? "0" : "") + n; }
 var name = "betceo-picks-PRE-IMPORT-" + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + "-" + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) + ".json";
@@ -36638,12 +36641,29 @@ say("IMPORT FAILED: " + vErr);
 return { ok: false, reason: vErr };
 }
 var state = typeof g_trackerState !== "undefined" && g_trackerState && typeof g_trackerState === "object" ? g_trackerState : { activePicks: [], archivedPicks: [] };
+var prog = function (text) {
+try {
+var lbl = document.getElementById("bbHistProgressLabel");
+if (!lbl && document.getElementById("trackerSummary") && document.getElementById("trackerSummary").parentNode) {
+var bar = document.createElement("div");
+bar.id = "bbHistProgressBar";
+bar.setAttribute("style", "padding:7px 12px;border-bottom:1px solid #3a404c;background:#11151c;font:11px/1.45 -apple-system,system-ui,sans-serif;color:#eee");
+bar.innerHTML = '<div id="bbHistProgressLabel" style="white-space:pre-wrap;font-weight:800"></div><div style="height:5px;background:#2a303b;border-radius:3px;overflow:hidden;margin-top:4px"><div id="bbHistProgressFill" style="height:100%;width:100%;background:#d4af37;transition:width .2s"></div></div>';
+document.getElementById("trackerSummary").parentNode.insertBefore(bar, document.getElementById("trackerSummary").nextSibling);
+lbl = document.getElementById("bbHistProgressLabel");
+}
+if (lbl) lbl.textContent = "IMPORT: " + text;
+} catch (_pe) {}
+};
+prog("downloading pre-import backup\u2026");
 var backup = bbTrackerImportDownloadBackup(bbTrackerImportSnapshot(state), opts);
+prog("merging\u2026");
 var merged = bbTrackerImportMerge(state, doc);
 state.activePicks = merged.activePicks;
 state.archivedPicks = merged.archivedPicks;
 state.deletedSignatures = merged.deletedSignatures;
 var saved = false;
+prog("saving\u2026");
 try {
 if (typeof saveTrackerStateToLocal === "function") { await saveTrackerStateToLocal(); saved = true; }
 else saved = null;
@@ -36651,7 +36671,7 @@ else saved = null;
 saved = false;
 }
 var r = merged.report;
-var msg = "IMPORT SUMMARY — " + (saved === false ? "FAILED TO SAVE" : "done") + ": added " + r.added + ", scores corrected from ESPN " + r.updatedCorrected + ", already present (kept as-is) " + r.unchanged + ", skipped invalid " + r.skippedInvalid + ". Total picks now " + (state.activePicks.length + state.archivedPicks.length) + ". Existing picks were never deleted." + (backup && backup.ok ? " Pre-import backup downloaded: " + backup.filename + "." : "");
+var msg = "IMPORT SUMMARY (build " + (typeof APP_BUILD_VERSION !== "undefined" ? APP_BUILD_VERSION : "?") + ") — " + (saved === false ? "FAILED TO SAVE" : "done") + ": added " + r.added + ", scores corrected from ESPN " + r.updatedCorrected + ", already present (kept as-is) " + r.unchanged + ", skipped invalid " + r.skippedInvalid + ". Total picks now " + (state.activePicks.length + state.archivedPicks.length) + ". Existing picks were never deleted." + (backup && backup.ok ? " Pre-import backup downloaded: " + backup.filename + "." : "");
 flash(saved !== false);
 say(msg);
 return { ok: saved !== false, saved: saved, backup: backup, report: r, totals: { activePicks: state.activePicks.length, archivedPicks: state.archivedPicks.length } };

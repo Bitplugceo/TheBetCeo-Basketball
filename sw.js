@@ -106,7 +106,7 @@ return null;
 }
 }
 let lastNavInfo = null;
-function notifyNav(event, fresh) {
+function notifyNav(event, fresh, changed) {
 try {
 lastNavInfo = {
 fresh: !!fresh,
@@ -118,6 +118,7 @@ return self.clients.get(cid).then(c => {
 if (c && c.postMessage) c.postMessage({
 type: "BB_NAV_SOURCE",
 fresh: !!fresh,
+changed: !!changed,
 at: lastNavInfo.at
 });
 }).catch(() => undefined);
@@ -138,8 +139,27 @@ cache: "reload"
 });
 if (res && res.ok && (res.type === "basic" || res.type === "default")) {
 const copy = res.clone();
-event.waitUntil(caches.open(CACHE_NAME).then(c => c.put(pageKey(req), copy)).catch(() => undefined));
-event.waitUntil(notifyNav(event, true));
+/* Director rule: the "NEW PAGE" badge must fire only when the shipped file actually
+   changed — compare the fresh HTML against the previously cached copy before overwriting. */
+event.waitUntil((async () => {
+let changed = false;
+try {
+const cache = await caches.open(CACHE_NAME);
+const prev = await cache.match(pageKey(req));
+if (prev) {
+const forPut = copy.clone();
+const [prevHtml, freshHtml] = await Promise.all([prev.text(), copy.text()]);
+changed = prevHtml !== freshHtml;
+await cache.put(pageKey(req), new Response(freshHtml, { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+void forPut;
+} else {
+await cache.put(pageKey(req), copy);
+}
+} catch (_cmpE) {
+try { await caches.open(CACHE_NAME).then(c => c.put(pageKey(req), copy)); } catch (_e2) {}
+}
+await notifyNav(event, true, changed);
+})());
 return res;
 }
 if (res && res.status < 500) {
