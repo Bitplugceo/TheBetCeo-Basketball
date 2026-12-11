@@ -263,3 +263,107 @@ fixed with regression tests (238/238 executed against the exact shipped block); 
 (`OF-1`) and prediction-serving state are unchanged (`index.html` remains purely additive vs the
 Step 2 tree; zero deleted lines vs baseline); PR #13 kept in draft. Not claimed PASS — independent
 director review of the corrected implementation is required. No Step 4 work was started.
+
+## 11. Rev 6 — director audit-correction round (Step 3, active)
+
+Scope: corrections only, on `main`, per the director's Step 3 Rev 6 directive. Step 2 is
+DEFERRED / NOT ACCEPTED (its files untouched); Step 4 NOT STARTED (no refetch, no L20
+saved-prediction repair job). No prediction, serving, market, odds, settlement,
+venue-prediction, freeze-gate or backup code was modified; existing raw stores
+(`BB_TEAM_RESULTS_V1`, `BB_QX_STORE_V1`) were never written.
+
+### Defects fixed (A–H)
+
+- **A — Canonical fixture identity invariance.** `maybeReanchor` now computes the
+  min-start anchor over the ENTIRE preserved claim set (fresh, stale, unorderable claims
+  and stored provider claims). The anchor is a pure function of the observation set, so
+  all 18 meaningful ingestion permutations of {original, rescheduled, stale,
+  cross-provider} converge to ONE canonical identity (tests `perm-0..9`). Stale claims
+  contribute to identity ONLY — never to schedule, scores, status, completion or
+  verification. Documented deterministic fail-safe: a cross-provider observation beyond
+  the 5-hour merge window is indistinguishable from a genuine doubleheader and is never
+  merged (`perm-10`); the occupied-min-start-slot block remains (own-11).
+- **B — Completion-time integrity.** New `detectCompletionConflict` /
+  `reevaluateCompletionState` / `resolveCompletionConflict` (rule
+  `authoritative-provider-correction`, requires a VERIFIED claim with a known
+  completion). Cross-provider disagreement over KNOWN values is an explicit, typed,
+  id'd conflict; both claims preserved; no silent first/earliest/latest pick. An open
+  conflict makes the game ineligible (`completion_time_conflicted`) even with VERIFIED
+  scores. Documented rule: a disagreement requires two differing KNOWN values — an
+  unknown claim neither conflicts nor vetoes a known completion, and never manufactures
+  one (`ct-1..18`, incl. before/at/after-cutoff boundaries, same-provider fresh
+  correction, claims-coming-to-agree auto-resolution).
+- **C — Partial period-row enrichment.** `mergePeriodRows` merges index-by-index only
+  when row counts are equal (same period representation); fills nulls only; never
+  overwrites non-null values; differing non-null values keep both claims and record a
+  conflict; regulation-only vs regulation+OT arrays (different row counts) never merge;
+  the merged basis is re-derived through `normalizeScores` so `periodsComplete`,
+  `periodRowsReconciled`, reconciliation and period-market eligibility are recomputed
+  (`pe-1..6`). Nothing manufactured.
+- **D — Encapsulation.** `api.data` removed; `snapshot()` deep-clone accessor,
+  `reconstructionCount()`, and a test-only `__testOnlyData` hatch gated by
+  `opts.__testOnlyExposeInternals === true` (never set by production wiring). Mutating
+  read-API results or snapshots cannot mutate the ledger (`enc-1..7`).
+- **E — IndexedDB mirror.** Every durable mutation path (ingest, both store adapters,
+  alias registration, corrections, score- and completion-conflict resolution, duplicate
+  flag/resolve, reconstruction store) mirrors `{schemaVersion, mirroredAt, state}` to
+  IndexedDB via the wiring; `persistence.mirror` reports writes/failedWrites/lastError;
+  startup precedence: LocalStorage primary; recovery from the mirror only when
+  LocalStorage is empty (legacy flat mirror format still readable); schema-mismatched
+  mirrors detected as stale and never loaded (`mir-1..7`, Node fake-IndexedDB only).
+- **F — Duplicate resolution.** `resolveDuplicateFlag` validates the counterpart flag
+  BEFORE any mutation; `distinct-fixtures` releases both records;
+  `same-fixture-exclude-other` keeps the selected record eligible and excludes the other
+  via an active, versioned exclusion entry; both records carry decision, operator, time,
+  reason and counterpart link; unresolved flags keep both records out of history; a
+  failed resolution leaves BOTH ineligible (`dup-0..14`).
+- **G — Raw observation preservation.** Every provider claim carries `rawScores` (deep
+  copy including invalid/unparseable values); both store adapters embed the COMPLETE raw
+  source record (`payload`) beside the stable `payloadRef`; normalization, corrections
+  and merges never alter the raw snapshot (`raw-1..8`); source stores remain read-only.
+- **H — Reconstruction revisions.** `storeReconstruction` is idempotent for identical
+  fingerprints; a changed underlying history stores a NEW revision with
+  `priorRevisions` lineage; `getReconstructionRevision` / `listReconstructionRevisions`
+  retrieve every prior revision with exact game IDs and version lineage; the prediction
+  snapshot is never overwritten (`rec-1..9`).
+
+### Additional defect fixed during self-review
+
+- Provider-claim aliasing: `newCanonicalGame` and `providerClaim` previously shared the
+  same `obs.scores` / `obs.venue` object references with the canonical game, so later
+  merges/enrichments mutated preserved claims in place. Both now deep-clone; claims are
+  immutable evidence (caught by `pe-2` / `raw-4`, fixed with negative coverage).
+
+### Tests and verification
+
+- `node tests/run-step3-tests.js`: **319 passed / 0 failed** against the exact shipped
+  block extracted from `index.html` (rev 5 baseline was 238; +81 rev 6 tests: perm-0..10,
+  ct-1..18, pe-1..6, enc-1..7, dup-0..14, raw-1..8, rec-1..9, mir-1..7, plus rewired
+  res-13/own-3/5/6/11 to rev 6 semantics).
+- `node tests/run-step2-tests.js`: **77 passed / 0 failed**, Step 2 files untouched.
+- `git diff --check`: clean.
+- FNV fingerprints remain labelled non-cryptographic identity/change-detection
+  fingerprints; no cryptographic-integrity claims added.
+
+### Storage / IndexedDB behavior and limitations
+
+- Primary store remains LocalStorage (`BB_HIST_LEDGER_V1`); the IndexedDB record is a
+  best-effort mirror written AFTER each successful mutation, non-blocking, with failures
+  surfaced in `persistence.mirror` (never reported as durable success).
+- Startup: LocalStorage primary when readable; otherwise recover the latest mirrored
+  state (including reconstructions) from IndexedDB; legacy flat mirror format readable;
+  schema-mismatched mirror → `staleMirrorDetected`, never loaded.
+- **NOT VERIFIED:** real-browser IndexedDB behaviour (quota, private mode, concurrent
+  tabs). `mir-*` tests run against a fake IndexedDB in Node.
+
+### Unresolved gaps (unchanged or newly explicit)
+
+1. No completion timestamps in existing stores (by-design eligibility gap, Step 4 scope).
+2. Competition→league crosswalk absent (records stay honestly unattributed).
+3. Team alias tables require real provider data; never name-inferred.
+4. Live provider backfill intentionally out of Step 3 scope.
+5. Beyond-merge-window cross-provider matches split as a documented fail-safe; review
+   workflow for such pairs is Step 4/5 scope.
+
+**Status: STEP 3 IN PROGRESS (rev 6 corrections delivered) — NOT complete; awaiting
+independent ChatGPT review and director acceptance. No Step 4 work started.**
