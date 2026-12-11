@@ -14837,6 +14837,14 @@ title="Copy tracker data as JSON"
 >
 🧾
 </button>
+<button
+type="button"
+id="trackerExportBtn"
+class="tracker-insights-btn"
+title="Download ALL saved picks as a full JSON file (active + archived, full market data)"
+>
+⬇️
+</button>
 <span
 class="engine-battery"
 id="engineHealthBatteryWrap"
@@ -36423,6 +36431,65 @@ const title = (titleEl && titleEl.textContent ? titleEl.textContent.trim() : "")
 const head = title + " - " + bbFmt12DateTime(new Date);
 return head + "\n" + "=".repeat(Math.min(head.length, 48)) + "\n" + body;
 }
+/* === BB-TRACKER-EXPORT-V1 BEGIN === */
+function bbTrackerExportBuildSnapshot(state) {
+var src = state && typeof state === "object" ? state : {};
+var active = Array.isArray(src.activePicks) ? src.activePicks : [];
+var archived = Array.isArray(src.archivedPicks) ? src.archivedPicks : [];
+return {
+schema: "bb-tracker-export-v1",
+exportedAt: new Date().toISOString(),
+source: "TheBetCeo-Basketball engine tracker",
+counts: { activePicks: active.length, archivedPicks: archived.length, total: active.length + archived.length },
+stats: src.stats && typeof src.stats === "object" ? JSON.parse(JSON.stringify(src.stats)) : null,
+deletedSignatures: Array.isArray(src.deletedSignatures) ? src.deletedSignatures.slice() : [],
+activePicks: JSON.parse(JSON.stringify(active)),
+archivedPicks: JSON.parse(JSON.stringify(archived))
+};
+}
+function bbTrackerExportFilename(nowMs) {
+var d = typeof nowMs === "number" ? new Date(nowMs) : new Date();
+function p2(n) { return (n < 10 ? "0" : "") + n; }
+return "betceo-picks-" + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + "-" + p2(d.getHours()) + p2(d.getMinutes()) + ".json";
+}
+function bbTrackerExportAll(opts) {
+opts = opts || {};
+var btn = document.getElementById("trackerExportBtn");
+var flash = function(ok) {
+if (!btn) return;
+var orig = btn.textContent;
+btn.textContent = ok ? "\u2705" : "\u274c";
+setTimeout(function() { btn.textContent = orig; }, 2000);
+};
+var say = opts.alertImpl || (typeof alert === "function" ? alert : function() {});
+try {
+var snapshot = bbTrackerExportBuildSnapshot(typeof g_trackerState !== "undefined" ? g_trackerState : null);
+if (!snapshot.counts.total) {
+flash(false);
+say("No saved picks to export yet.");
+return { ok: false, reason: "empty" };
+}
+var json = JSON.stringify(snapshot, null, 2);
+var name = bbTrackerExportFilename();
+var blob = new Blob([json], { type: "application/json" });
+var url = URL.createObjectURL(blob);
+var a = document.createElement("a");
+a.href = url;
+a.download = name;
+document.body.appendChild(a);
+a.click();
+document.body.removeChild(a);
+setTimeout(function() { try { URL.revokeObjectURL(url); } catch (_e) {} }, 30000);
+flash(true);
+say("Exported " + snapshot.counts.activePicks + " active + " + snapshot.counts.archivedPicks + " archived saved picks (" + snapshot.counts.total + " total), full market data included. Check Files/Downloads for " + name + ".");
+return { ok: true, filename: name, counts: snapshot.counts };
+} catch (e) {
+flash(false);
+say("Export failed: " + String(e && e.message || e));
+return { ok: false, reason: String(e && e.message || e) };
+}
+}
+/* === BB-TRACKER-EXPORT-V1 END === */
 function copyTrackerData() {
 let text = _trackerPanelCopyText("Engine Report");
 if (!text) {
@@ -77027,6 +77094,10 @@ trackerCopyDataJsonBtn.textContent = orig;
 }, 1500);
 };
 copyTextToClipboard(json, setFb);
+});
+const trackerExportBtn = document.getElementById("trackerExportBtn");
+if (trackerExportBtn) trackerExportBtn.addEventListener("click", function() {
+bbTrackerExportAll();
 });
 const trackerHeadTitle = document.getElementById("trackerHeadTitle");
 if (trackerHeadTitle) trackerHeadTitle.addEventListener("click", () => {

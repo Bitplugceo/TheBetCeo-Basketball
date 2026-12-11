@@ -1,0 +1,23 @@
+name: Tracker export tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tracker-export-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Parse all shipped inline JavaScript
+        run: node tests/run-inline-script-syntax.js
+      - name: Run tracker export test suite
+        run: node tests/run-tracker-export-tests.js
