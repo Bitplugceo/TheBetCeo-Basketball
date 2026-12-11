@@ -4508,6 +4508,45 @@ async function bbEspnTeamsRoute(request, url) {
 }
 __name(bbEspnTeamsRoute, "bbEspnTeamsRoute");
 
+async function bbEspnTeamsIndexRoute(request, url) {
+  if (request.method !== "GET") return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
+  const league = String(url.searchParams.get("league") || "").trim();
+  if (!BB_ESPN_COMPACT_SLUG_RE.test(league)) return jsonResponse({ ok: false, error: "bad_league" }, 400);
+  const pages = Array.from(new Set(String(url.searchParams.get("pages") || "1").split(/[^0-9]/).filter(Boolean)).values()).map(Number).filter((p) => p >= 1 && p <= 60).sort((a, b) => a - b).slice(0, 10);
+  if (!pages.length) return jsonResponse({ ok: false, error: "bad_pages" }, 400);
+  const teams = [];
+  const errors = [];
+  for (const p of pages) {
+    let text = "";
+    try {
+      const ctl = new AbortController();
+      const to = setTimeout(function () { try { ctl.abort(); } catch (_e) {} }, 12000);
+      try {
+        const res = await fetch("https://site.api.espn.com/apis/site/v2/sports/basketball/" + league + "/teams?page=" + p + "&limit=100", { headers: { "Accept": "application/json" }, signal: ctl.signal });
+        if (res && res.ok) text = await res.text(); else errors.push("page" + p + ":http_" + (res ? res.status : 0));
+      } finally { clearTimeout(to); }
+    } catch (e) { errors.push("page" + p + ":fetch_failed"); continue; }
+    let j = null;
+    try { j = text ? JSON.parse(text) : null; } catch (_e) { errors.push("page" + p + ":parse_failed"); continue; }
+    const groups = j && Array.isArray(j.sports) && j.sports.length && Array.isArray(j.sports[0].leagues) ? j.sports[0].leagues : [];
+    for (const lg of groups) {
+      const ts = Array.isArray(lg.teams) ? lg.teams : [];
+      for (const t of ts) {
+        const tm = t && t.team ? t.team : t;
+        if (!tm || tm.id == null) continue;
+        teams.push({
+          id: String(tm.id),
+          name: tm.displayName ? String(tm.displayName) : null,
+          abbr: tm.abbreviation ? String(tm.abbreviation) : null,
+          slug: tm.slug ? String(tm.slug) : null
+        });
+      }
+    }
+  }
+  return jsonResponse({ ok: true, league: league, pages: pages, count: teams.length, teams: teams, errors: errors.slice(0, 20) }, 200, { "Cache-Control": "no-store" });
+}
+__name(bbEspnTeamsIndexRoute, "bbEspnTeamsIndexRoute");
+
 var worker_v3_default = {
   async scheduled(controller, env, ctx) {
     try { await sbGateCall(env, { op: "ensurealarm" }); } catch (_e) {}
@@ -4576,6 +4615,9 @@ var worker_v3_default = {
     }
     if (url.pathname === "/espn-teams" && request.method === "GET") {
       return bbEspnTeamsRoute(request, url, env);
+    }
+    if (url.pathname === "/espn-teams-index" && request.method === "GET") {
+      return bbEspnTeamsIndexRoute(request, url, env);
     }
     if (url.pathname === "/sporty/live") {
       const _live = await bbLiveRoute(request, url, env);
