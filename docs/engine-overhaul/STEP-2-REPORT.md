@@ -252,3 +252,57 @@ records and asserted against the summary by tests (S3-4, S13-8).
 
 70 automated tests pass (59 previous + 11 new S13 evidence-completeness checks; S12-5 and
 S12-10 updated for Rev 3 re-verification semantics).
+
+## 10. Rev 4 — Complete outstanding competition evidence research (2026-12-12)
+
+Directive: OPERATION GODFATHER — STEP 2 REVISION 4. Work committed directly to main per the director's workflow (no vibe/ branch, no PR).
+
+### What was done
+
+- 59 authority-level investigations recorded in the registry (`researchInvestigations`), with exact search terms, languages, official domains, URLs opened, documents found, findings and retrieval method per authority.
+- All ~198 generic research-log placeholders replaced; every non-VERIFIED real competition now carries a per-competition research log referencing a specific investigation, with explicit applicability and a specific evidence gap.
+- All 62 existing VERIFIED records re-audited: 2 downgraded (evidence chain did not prove the claimed format), the rest retained with strengthened evidence where retrieval improved.
+
+### Revised evidence counts (recalculated from the records)
+
+- VERIFIED: 76
+- ASSUMED: 8
+- CODE-OBSERVED: 221
+- UNKNOWN: 1 (the selectable catch-all; not a real competition)
+
+Research outcomes: VERIFIED_BY_OFFICIAL_EVIDENCE 76 · RESEARCH_GAP_DOCUMENTED 229 · NOT_A_REAL_COMPETITION 1.
+
+### Upgraded to VERIFIED in Rev 4 (16)
+
+- `slovenia_1a` — chain-C adoption via `inv.kzs_slovenia`: https://api-page.kzs.si/storage/files/9ccd682b-8bc6-43e8-9b60-41006c83fca8.pdf
+- `croatia_premier` — chain-C adoption via `inv.hks_croatia`: https://www.hks-cbf.hr/slike/2026/07/Pravilnik-o-natjecanju-HKS-a-Procisceni-tekst-srpanj-2026.pdf
+- `croatia_prva_liga` — chain-C adoption via `inv.hks_croatia`: https://www.hks-cbf.hr/slike/2026/07/Prva-muska-liga-Propozicije-natjecanja-2026.-2027.pdf
+- `latvia_lbl` — chain-C adoption via `inv.lbs_latvia`: https://www.basket.lv/uploads/sites/5/2026/09/lbl_nolikums_2026_2027_.pdf
+- `estonia_kml` — chain-C adoption (indexed snippet of official document) via `inv.ekl_estonia`: https://www.basket.ee/ru/dokumendid?document_id=449&action=download
+- `hongkong_a1` — chain-C adoption via `inv.hkba_hongkong`: https://www.basketball.org.hk/vancheerfile/Files/2026/9/20260907162523345.pdf
+- `morocco_n1` — chain-C adoption via `inv.frmbb_morocco`: https://frmbb.ma/wp-content/uploads/2024/10/Re%CC%80glement_Sportif_2024-2025-FINAL.pdf
+- `austria_superliga` — chain-C adoption via `inv.obv_austria`: https://www.damenbaskets.at/wp-content/uploads/2025/10/OeBV_Wettspielordnung_251020.pdf
+- `austria_zweite` — chain-C adoption via `inv.obv_austria`: https://www.damenbaskets.at/wp-content/uploads/2025/10/OeBV_Wettspielordnung_251020.pdf
+- `austria_cup` — chain-C adoption via `inv.obv_austria`: https://www.damenbaskets.at/wp-content/uploads/2025/10/OeBV_Wettspielordnung_251020.pdf
+- `austria_super_cup` — chain-C adoption via `inv.obv_austria`: https://www.damenbaskets.at/wp-content/uploads/2025/10/OeBV_Wettspielordnung_251020.pdf
+- `sweden_sbl` — chain-C adoption via `inv.sbbf_sweden`: https://www.basket.se/wp-content/uploads/2025/08/SBBF-Tavlingsbestammelser-2025-2026_250811.pdf
+- `sweden_superettan` — chain-C adoption via `inv.sbbf_sweden`: https://www.basket.se/wp-content/uploads/2025/08/SBBF-Tavlingsbestammelser-2025-2026_250811.pdf
+- `lba` — chain-C adoption via `inv.fip_italy`: https://fip.it/wp-content/uploads/2024/11/Regolamento-Tecnico-della-Pallacanestro-2024_2025-2.pdf
+- `taipei_tpbl` — direct via `inv.tpbl_taiwan`: https://assets.tpbl.basketball/frontend/TPBL%E8%B3%BD%E5%8B%99%E8%A6%8F%E7%AB%A0.pdf
+- `japan_b_league_one` — direct (indexed snippet of official document) via `inv.bleague_japan`: https://www.bleague.jp/basketball_rule/
+
+### Downgraded in Rev 4 (2)
+
+- `aus_big_v` → CODE-OBSERVED — Rev 4 opened the Big V 2026 Rules document but captured only the 'Rules of Variation to FIBA' definitions sentence; the operative rules-of-variation documents were not inspected, so the claimed format is not proven by the evidence chain.
+- `ausnbl` → CODE-OBSERVED — Rev 4 opened the official NBL Ignite Cup pages; they contain no explicit statement of the period structure, and the prior DERIVED_LENGTH evidence inferred the format from total game length, which the director's rules prohibit.
+
+### Honest retrieval limitations recorded
+
+- tbf.org.tr PDFs: blocked stubs; official text via search-index snippets only (turkey_* records remain unverified).
+- pzkosz.pl, kss.rs, ffbb.com, lnb.com.br, basket.ee, FIBA Europe club regulations: extraction blocked/empty — recorded as gaps.
+- estonia_kml and japan_b_league_one verified on indexed-snippet text of official documents, with explicit retrieval-limitation and season-applicability notes.
+- Domain-confusion traps recorded: ctba.org.tw (baseball), ksbih.ba (skating), kscg.co.me (kennel club).
+
+### Scope preserved
+
+305 selectable option entries, 304 real selectable competitions, 1 catch-all (UNKNOWN), 306 registry records, registry-only El Salvador entry preserved. No provider IDs, aliases or market settings invented. No prediction, market, settlement or freeze code touched. Step 3 ledger untouched (frozen). Status remains STEP 2 PARTIAL pending director acceptance.

@@ -6,7 +6,7 @@ registry entry (306 total = 305 selectable option entries + 1 registry-only entr
 Legend: **Sel.** Y = selectable in `#leagueSelect`; Country `*` = provider-observed
 (`SOFA_LEAGUE_MATCH.country`), otherwise derived from the option label; **Basis** = shipped
 `BB_LEAGUE_FORMAT_REGISTRY` classification (a **code observation**, never official evidence);
-**Evidence** = Rev-3 record evidence status:
+**Evidence** = Rev-4 record evidence status:
 
 - `VERIFIED` — official competition-rule evidence retrieved and recorded in `officialEvidence` (see the JSON registry for authority, source URL, quotes, season, retrieval date and verified facts);
 - `ASSUMED` — format inferred from a broader competition family (`familyInference` records the family and the gap);
@@ -20,7 +20,7 @@ competition, fails closed). Registry-only entry: `el_salvador_liga_mayor_de_balo
 Cloudbet column from the archived probe snapshot
 (`docs/engine-overhaul/LEAGUES-AND-MARKETS.md` @ commit `521531a`, 2026-12-10; 58 mapped leagues).
 
-Evidence counts (recalculated from the records, Rev 3): VERIFIED 62 · ASSUMED 8 · CODE-OBSERVED 235 · UNKNOWN 1.
+Evidence counts (recalculated from the records, Rev 4): VERIFIED 76 · ASSUMED 8 · CODE-OBSERVED 221 · UNKNOWN 1.
 
 | Engine key | Sel. | Label | Country (source) | Periods | Basis | Evidence | History provider | SofaScore IDs | SR ut | Cloudbet | Markets |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -34,19 +34,19 @@ Evidence counts (recalculated from the records, Rev 3): VERIFIED 62 · ASSUMED 8
 | `argentina_lnb` | Y | Argentina - LNB | argentina* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 1680 | 1680 | `argentina-lnb` | 17 |
 | `argentina_super_20` | Y | Argentina - Super 20 | argentina* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 10701 | 22350 | `—` | 17 |
 | `armenia_a_league` | Y | Armenia - Basketball League A | armenia* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | — | — | `—` | 17 |
-| `aus_big_v` | Y | Australia - Big V | australia* | 4 | STANDARD_FIBA | VERIFIED | sportradar | 3084 | 2525 | `—` | 17 |
+| `aus_big_v` | Y | Australia - Big V | australia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 3084 | 2525 | `—` | 17 |
 | `aus_nbl1_central` | Y | Australia - NBL1, Central | australia* | 4 | STANDARD_FIBA | VERIFIED | sportradar | 16739 | 33984 | `—` | 17 |
 | `aus_nbl1_east` | Y | Australia - NBL1, East | australia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 18599,18403 | 36457 | `—` | 17 |
 | `aus_nbl1_north` | Y | Australia - NBL1, North | australia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 16818 | 34098 | `—` | 17 |
 | `aus_nbl1_south` | Y | Australia - NBL1, South | australia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 16776 | 34056 | `—` | 17 |
 | `aus_nbl1_west` | Y | Australia - NBL1, West | australia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 16740 | 33986 | `—` | 17 |
-| `ausnbl` | Y | Australia - NBL | australia* | 4 | VERIFIED | VERIFIED | espn | 1524 | 1524 | `australia-nbl` | 17 |
+| `ausnbl` | Y | Australia - NBL | australia* | 4 | VERIFIED | CODE-OBSERVED | espn | 1524 | 1524 | `australia-nbl` | 17 |
 | `australia_nbl1` | Y | Australia - NBL1 | australia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 13487 | 28567 | `—` | 17 |
 | `australia_nbl1_wildcard` | Y | Australia - NBL1, Wildcard | australia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 18601 | 36459 | `—` | 17 |
-| `austria_cup` | Y | Austria - Cup | austria* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 1470 | `—` | 17 |
-| `austria_super_cup` | Y | Austria - Super Cup | austria* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 1498 | `—` | 17 |
-| `austria_superliga` | Y | Austria - Superliga | austria* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 297 | 297 | `austria-bundesliga` | 17 |
-| `austria_zweite` | Y | Austria - Zweite Liga | austria* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 20082 | 35466 | `—` | 17 |
+| `austria_cup` | Y | Austria - Cup | austria* | 4 | STANDARD_FIBA | VERIFIED | sportradar | — | 1470 | `—` | 17 |
+| `austria_super_cup` | Y | Austria - Super Cup | austria* | 4 | STANDARD_FIBA | VERIFIED | sportradar | — | 1498 | `—` | 17 |
+| `austria_superliga` | Y | Austria - Superliga | austria* | 4 | STANDARD_FIBA | VERIFIED | sportradar | 297 | 297 | `austria-bundesliga` | 17 |
+| `austria_zweite` | Y | Austria - Zweite Liga | austria* | 4 | STANDARD_FIBA | VERIFIED | sportradar | 20082 | 35466 | `—` | 17 |
 | `azerbaijan_abl` | Y | Azerbaijan - Azerbaijan Basketball League (ABL) | azerbaijan* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 24261 | — | `—` | 17 |
 | `bahrain_premier` | Y | Bahrain - Premier League | bahrain* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 24412 | — | `bahrain-premier-league` | 17 |
 | `bal` | Y | International - Basketball Africa League | International | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 16968 | — | `—` | 17 |
@@ -81,8 +81,8 @@ Evidence counts (recalculated from the records, Rev 3): VERIFIED 62 · ASSUMED 8
 | `colombia_wplay` | Y | Colombia - LBP | colombia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 22376 | 34474 | `—` | 17 |
 | `costarica_lsb` | Y | Costa Rica - LSB | costa rica* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 25751 | 46431 | `—` | 17 |
 | `croatia_croatian_cup` | Y | Croatia - Croatian Cup | croatia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 14963 | `—` | 17 |
-| `croatia_premier` | Y | Croatia - Premijer liga | croatia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 579 | 579 | `croatia-premijer-liga` | 17 |
-| `croatia_prva_liga` | Y | Croatia - Prva Liga | croatia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 28752 | 48345 | `—` | 17 |
+| `croatia_premier` | Y | Croatia - Premijer liga | croatia* | 4 | STANDARD_FIBA | VERIFIED | sportradar | 579 | 579 | `croatia-premijer-liga` | 17 |
+| `croatia_prva_liga` | Y | Croatia - Prva Liga | croatia* | 4 | STANDARD_FIBA | VERIFIED | sportradar | 28752 | 48345 | `—` | 17 |
 | `cuba_lsb` | Y | Cuba - LSB | cuba* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | — | — | `—` | 17 |
 | `cyprus_div_a` | Y | Cyprus - Division A | cyprus* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 9557 | 14588 | `—` | 17 |
 | `cyprus_super_cup` | Y | Cyprus - Super Cup | cyprus* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 29778 | 48937 | `—` | 17 |
@@ -98,7 +98,7 @@ Evidence counts (recalculated from the records, Rev 3): VERIFIED 62 · ASSUMED 8
 | `england_slb` | Y | England - SLB | england* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 23722 | 44375 | `england-bbl` | 17 |
 | `england_slb_cup` | Y | England - SLB Cup | england* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 24566 | 44377 | `—` | 17 |
 | `england_slb_trophy` | Y | England - SLB Trophy | england* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 44379 | `—` | 17 |
-| `estonia_kml` | Y | Estonia - KML | estonia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 973,11479 | 973 | `—` | 17 |
+| `estonia_kml` | Y | Estonia - KML | estonia* | 4 | STANDARD_FIBA | VERIFIED | sportradar | 973,11479 | 973 | `—` | 17 |
 | `eurocup` | Y | International - Eurocup | International | 4 | VERIFIED | ASSUMED | incrowd | 141 | 141 | `international-eurocup` | 17 |
 | `euroleague` | Y | International - Euroleague | International | 4 | VERIFIED | ASSUMED | incrowd | 138 | 138 | `international-euroleague` | 17 |
 | `fiba_ac` | Y | International - AmeriCup | International | 4 | STANDARD_FIBA | VERIFIED | sportradar | 681 | 681 | `—` | 17 |
@@ -133,7 +133,7 @@ Evidence counts (recalculated from the records, Rev 3): VERIFIED 62 · ASSUMED 8
 | `greece_greece_cup` | Y | Greece - Greece Cup | greece* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 608 | 608 | `—` | 17 |
 | `greece_super_cup` | Y | Greece - Super Cup | greece* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 35266 | `—` | 17 |
 | `guatemala_national` | Y | Guatemala - Liga Nacional | guatemala* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | — | — | `—` | 17 |
-| `hongkong_a1` | Y | Hong Kong - HKA1 | Hong Kong | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 31336 | — | `hong-kong-t77ff-division-1` | 17 |
+| `hongkong_a1` | Y | Hong Kong - HKA1 | Hong Kong | 4 | STANDARD_FIBA | VERIFIED | none | 31336 | — | `hong-kong-t77ff-division-1` | 17 |
 | `hungary_magyar_kupa` | Y | Hungary - Magyar Kupa | hungary* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 39305 | `—` | 17 |
 | `hungary_nb1` | Y | Hungary - NB I. A | hungary* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 10594 | 20132 | `hungary-nb-i` | 17 |
 | `iceland_1st` | Y | Iceland - First Division | iceland* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 30073 | — | `iceland-tbac0-iceland-1st-division` | 17 |
@@ -207,7 +207,7 @@ Evidence counts (recalculated from the records, Rev 3): VERIFIED 62 · ASSUMED 8
 | `italy_supercoppa` | Y | Italy - Supercoppa | italy* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 1157 | 1157 | `—` | 17 |
 | `italy_supercoppa_lnp` | Y | Italy - Supercoppa LNP | italy* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 14339 | `—` | 17 |
 | `italy_supercoppa_lnp_serie_b` | Y | Italy - Supercoppa LNP Serie B | italy* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 29417 | — | `—` | 17 |
-| `japan_b_league_one` | Y | Japan - B League One | japan* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 1516 | `japan-b-league` | 17 |
+| `japan_b_league_one` | Y | Japan - B League One | japan* | 4 | STANDARD_FIBA | VERIFIED | sportradar | — | 1516 | `japan-b-league` | 17 |
 | `jordan_premier` | Y | Jordan - Premier League | jordan* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 26243 | 46809 | `—` | 17 |
 | `kazakhstan_champ` | Y | Kazakhstan - Basketball Championship | kazakhstan* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 29868 | 48717 | `—` | 17 |
 | `kazakhstan_kazakhstan_cup` | Y | Kazakhstan - Kazakhstan Cup | kazakhstan* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 48719 | `—` | 17 |
@@ -215,9 +215,9 @@ Evidence counts (recalculated from the records, Rev 3): VERIFIED 62 · ASSUMED 8
 | `korea_kbl` | Y | Republic of Korea - KBL | korea* | 4 | VERIFIED | VERIFIED | kbl | 1540 | 1540 | `south-korea-kbl` | 17 |
 | `kosovo_superleague` | Y | Kosovo - Basketball Superleague | kosovo* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 16731,29657 | — | `—` | 17 |
 | `kuwait_div1` | Y | Kuwait - Division I | kuwait* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 25531 | — | `—` | 17 |
-| `latvia_lbl` | Y | Latvia - LBL | latvia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 982,11479 | 982 | `—` | 17 |
+| `latvia_lbl` | Y | Latvia - LBL | latvia* | 4 | STANDARD_FIBA | VERIFIED | sportradar | 982,11479 | 982 | `—` | 17 |
 | `latvia_nbl` | Y | Latvia - NBL | latvia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 35338 | `—` | 17 |
-| `lba` | Y | Italy - Serie A | italy* | 4 | VERIFIED | CODE-OBSERVED | sportradar | 262 | 262 | `italy-serie-a` | 17 |
+| `lba` | Y | Italy - Serie A | italy* | 4 | VERIFIED | VERIFIED | sportradar | 262 | 262 | `italy-serie-a` | 17 |
 | `lebanon_1st` | Y | Lebanon - First Division | lebanon* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 14250 | 30580 | `lebanon-first-division` | 17 |
 | `lithuania_king_mindaugas_cup` | Y | Lithuania - King Mindaugas Cup | lithuania* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 11012 | 23877 | `—` | 17 |
 | `lithuania_nkl` | Y | Lithuania - NKL | lithuania* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 11432 | 26450 | `—` | 17 |
@@ -234,7 +234,7 @@ Evidence counts (recalculated from the records, Rev 3): VERIFIED 62 · ASSUMED 8
 | `montenegro_i_b_mckl` | Y | Montenegro - I B MCKL | montenegro* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 30547 | 49322 | `—` | 17 |
 | `montenegro_liga` | Y | Montenegro - Prva A Liga | montenegro* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 24093 | 44945 | `—` | 17 |
 | `montenegro_montenegro_cup` | Y | Montenegro - Montenegro Cup | montenegro* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 32373 | 49324 | `—` | 17 |
-| `morocco_n1` | Y | Morocco - Nationale 1 | morocco* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 32121 | — | `—` | 17 |
+| `morocco_n1` | Y | Morocco - Nationale 1 | morocco* | 4 | STANDARD_FIBA | VERIFIED | none | 32121 | — | `—` | 17 |
 | `nba` | Y | USA - NBA | USA | 4 | VERIFIED | VERIFIED | espn | 132 | 132 | `usa-nba` | 17 |
 | `nba_gl` | Y | USA - NBA G League | USA | 4 | VERIFIED | VERIFIED | espn | 1580 | — | `—` | 17 |
 | `nba_summer` | Y | USA - NBA Summer League | USA | 4 | VERIFIED | VERIFIED | espn | 10415 | 15822 | `—` | 17 |
@@ -284,19 +284,19 @@ Evidence counts (recalculated from the records, Rev 3): VERIFIED 62 · ASSUMED 8
 | `singapore_nbl` | Y | Singapore - NBL Division 1 | singapore* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 27960 | — | `—` | 17 |
 | `slovakia_cup` | Y | Slovakia - Cup | slovakia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 1636 | `—` | 17 |
 | `slovakia_sbl` | Y | Slovakia - Extraliga | slovakia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 1410 | 1410 | `—` | 17 |
-| `slovenia_1a` | Y | Slovenia - 1. A SKL | slovenia* | 4 | STANDARD_FIBA | CODE-OBSERVED | none | 745 | — | `slovenia-1-a-skl` | 17 |
+| `slovenia_1a` | Y | Slovenia - 1. A SKL | slovenia* | 4 | STANDARD_FIBA | VERIFIED | none | 745 | — | `slovenia-1-a-skl` | 17 |
 | `slovenia_pokal` | Y | Slovenia - Pokal | slovenia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 2500 | `—` | 17 |
 | `slovenia_superpokal` | Y | Slovenia - Superpokal | slovenia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 2314 | `—` | 17 |
 | `spain_copa_del_rey_2026` | Y | Spain - Copa del Rey | spain* | 4 | STANDARD_FIBA | VERIFIED | sportradar | 396 | 396 | `—` | 17 |
 | `spain_primera` | Y | Spain - Primera FEB | spain* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 1514 | 1514 | `spain-leb-oro` | 17 |
 | `spain_segunda` | Y | Spain - Segunda FEB | spain* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 24118 | 44949 | `—` | 17 |
 | `spain_supercopa` | Y | Spain - Supercopa | spain* | 4 | STANDARD_FIBA | VERIFIED | sportradar | 581 | 581 | `—` | 17 |
-| `sweden_sbl` | Y | Sweden - SBL | sweden* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 277 | 277 | `sweden-ligan` | 17 |
-| `sweden_superettan` | Y | Sweden - Superettan | sweden* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | — | 35330 | `—` | 17 |
+| `sweden_sbl` | Y | Sweden - SBL | sweden* | 4 | STANDARD_FIBA | VERIFIED | sportradar | 277 | 277 | `sweden-ligan` | 17 |
+| `sweden_superettan` | Y | Sweden - Superettan | sweden* | 4 | STANDARD_FIBA | VERIFIED | sportradar | — | 35330 | `—` | 17 |
 | `swiss_sbl` | Y | Switzerland - SB League | Switzerland | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 1938 | 1938 | `—` | 17 |
 | `switzerland_nlb` | Y | Switzerland - NLB | switzerland* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 29056 | 37973 | `—` | 17 |
 | `switzerland_swiss_cup` | Y | Switzerland - Swiss Cup | switzerland* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 25160 | 35641 | `—` | 17 |
-| `taipei_tpbl` | Y | Chinese Taipei - P League | Chinese Taipei | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 23944 | 35817,44675 | `—` | 17 |
+| `taipei_tpbl` | Y | Chinese Taipei - P League | Chinese Taipei | 4 | STANDARD_FIBA | VERIFIED | sportradar | 23944 | 35817,44675 | `—` | 17 |
 | `thailand_tbl` | Y | Thailand - TBL | thailand* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 13683 | 29184,13683 | `—` | 17 |
 | `tunisia_champ` | Y | Tunisia - Pro A | tunisia* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 14574 | 30881 | `—` | 17 |
 | `turkey_bsl` | Y | Turkiye - Super Lig | Turkiye | 4 | VERIFIED | VERIFIED | sportradar | 519 | 519 | `turkey-tbcaa-turkey-basketball-super-lig` | 17 |

@@ -319,12 +319,13 @@ t("s12-3: evidence applicability — every VERIFIED record's evidence explicitly
   ver.filter(r => r.officialEvidence.some(e => !Array.isArray(e.applicableRecordIds) || !e.applicableRecordIds.includes(r.id))).map(r => r.id));
 t("s12-4: a record supported only by internal code references cannot be VERIFIED (official URL required, not an index.html reference)",
   ver.every(r => r.officialEvidence.some(e => /^https:\/\//.test(e.sourceUrl) && !/index\.html/.test(e.sourceUrl))), null);
-t("s12-5: every downgraded record carries an evidenceRevision with previousStatus VERIFIED and an explicit reason; records re-verified in Rev 3 carry an explicit re-verification entry and genuine external evidence",
+t("s12-5: downgraded records carry an evidenceRevision with previousStatus VERIFIED and an explicit reason and no residual evidence; re-verified (Rev 3) and upgraded (Rev 4) records carry their explicit revision entries and genuine external evidence",
   registry.leagues.filter(r => r.evidenceRevision).every(r =>
-    r.evidenceRevision.previousStatus === "VERIFIED" && r.evidenceRevision.reason && r.evidenceRevision.reason.length > 30 &&
+    r.evidenceRevision.reason && r.evidenceRevision.reason.length > 30 &&
     (r.evidenceStatus !== "VERIFIED"
-      ? r.verifiedAt === null && r.officialEvidence === null
-      : !!r.evidenceRevision.reverifiedInRev3 && (r.officialEvidence || []).some(e => /^https:\/\//.test(e.sourceUrl) && !/index\.html/.test(e.sourceUrl)))),
+      ? r.evidenceRevision.previousStatus === "VERIFIED" && r.verifiedAt === null && r.officialEvidence === null
+      : (r.evidenceRevision.reverifiedInRev3 || r.evidenceRevision.upgradedInRev4 === true) &&
+        (r.officialEvidence || []).some(e => /^https:\/\//.test(e.sourceUrl) && !/index\.html/.test(e.sourceUrl)))),
   registry.leagues.filter(r => r.evidenceRevision).length);
 t("s12-6: no remaining record is VERIFIED without genuine external evidence (count must equal records with official evidence)",
   evc.VERIFIED === registry.leagues.filter(r => r.officialEvidence && r.officialEvidence.length > 0).length, { evc, withEvidence: registry.leagues.filter(r => r.officialEvidence).length });
@@ -337,7 +338,7 @@ t("s12-8: every ASSUMED record carries a familyInference object with a cited bro
 t("s12-9: official evidence quotes are non-empty and evidence retrieval date is recorded",
   ver.every(r => r.officialEvidence.every(e => Array.isArray(e.quotes) && e.quotes.length > 0 && e.quotes.every(q => typeof q === "string" && q.length > 0) && !!e.retrievalDate)), null);
 t("s12-10: registry evidenceRevision block records the current correction revision, its date and all retrieved official source URLs",
-  registry.evidenceRevision && registry.evidenceRevision.revision === 3 &&
+  registry.evidenceRevision && registry.evidenceRevision.revision === 4 &&
   Array.isArray(registry.evidenceRevision.retrievedOfficialSources) &&
   registry.evidenceRevision.retrievedOfficialSources.length >= 25 &&
   registry.evidenceRevision.retrievedOfficialSources.every(u => /^https:\/\//.test(u)), (registry.evidenceRevision || {}).retrievedOfficialSources || []);
@@ -365,10 +366,23 @@ t("s13-2: every VERIFIED record's research outcome is VERIFIED_BY_OFFICIAL_EVIDE
   verR3.every(r => r.researchLog.outcome === "VERIFIED_BY_OFFICIAL_EVIDENCE"),
   verR3.filter(r => r.researchLog.outcome !== "VERIFIED_BY_OFFICIAL_EVIDENCE").map(r => r.id));
 
-t("s13-3: every non-VERIFIED real competition documents a specific research gap (non-empty, named-gap text)",
-  registry.leagues.filter(r => r.isRealCompetition && r.evidenceStatus !== "VERIFIED").every(r =>
-    typeof r.researchLog.gap === "string" && r.researchLog.gap.length > 60),
-  registry.leagues.filter(r => r.isRealCompetition && r.evidenceStatus !== "VERIFIED" && !(typeof r.researchLog.gap === "string" && r.researchLog.gap.length > 60)).map(r => r.id));
+const GENERIC_PLACEHOLDERS = [
+  "national federation / league official sites via web search",
+  "basketball competition regulations official rules document"
+];
+const s13_3_ok = r => {
+  const rl = r.researchLog || {};
+  const inv = (registry.researchInvestigations || []).find(i => i.id === rl.investigationId);
+  return typeof rl.gap === "string" && rl.gap.length > 60 &&
+    !!inv &&
+    typeof rl.applicability === "string" && rl.applicability.length > 30 &&
+    Array.isArray(rl.searches) && rl.searches.length > 0 &&
+    rl.searches.every(s => typeof s.terms === "string" && s.terms.length >= 25 &&
+      !GENERIC_PLACEHOLDERS.some(p => s.terms.toLowerCase().includes(p)));
+};
+t("s13-3: every non-VERIFIED real competition documents a specific research gap tied to a genuine authority-level investigation (resolving investigationId, explicit applicability, non-generic search terms)",
+  registry.leagues.filter(r => r.isRealCompetition && r.evidenceStatus !== "VERIFIED").every(s13_3_ok),
+  registry.leagues.filter(r => r.isRealCompetition && r.evidenceStatus !== "VERIFIED" && !s13_3_ok(r)).map(r => r.id));
 
 t("s13-4: every VERIFIED record's evidence is structurally complete (publication date or season, article/section, quote, period structure incl. documented overtime, applicability explanation)",
   verR3.every(r => r.officialEvidence.some(e =>
@@ -438,6 +452,25 @@ t("s13-11: the 305 actual competition identities remain present and the scope is
   registry.summary.catchAllEntries === 1 && !!byId["el_salvador_liga_mayor_de_baloncesto_femenino"] &&
   !!byId["unknown"] && byId["unknown"].evidenceStatus === "UNKNOWN" && byId["unknown"].isCatchAll === true,
   null);
+
+/* ============ S13-R4 — Rev 4: authority-level research integrity ============ */
+t("s13-12: every authority-level investigation is complete (id, authority, searches with terms+language, findings, retrieval method, date) and every researchLog.investigationId resolves",
+  Array.isArray(registry.researchInvestigations) && registry.researchInvestigations.length >= 50 &&
+  registry.researchInvestigations.every(i => i.id && i.authority && Array.isArray(i.searches) && i.searches.length > 0 &&
+    i.searches.every(s => s.terms && s.language) && i.findings && i.retrievalMethod && i.date) &&
+  registry.leagues.filter(r => r.isRealCompetition).every(r =>
+    !r.researchLog.investigationId || registry.researchInvestigations.some(i => i.id === r.researchLog.investigationId)), null);
+
+t("s13-13: the raw registry contains no generic placeholder research phrases",
+  !GENERIC_PLACEHOLDERS.some(p => fs.readFileSync(REG, "utf8").toLowerCase().includes(p)), null);
+
+t("s13-14: the registry Rev 4 block matches the records (upgrades all VERIFIED with upgradedInRev4, downgrades all non-VERIFIED with downgradedInRev4)",
+  registry.evidenceRevision.rev4Upgrades.every(u => { const r = byId[u.id]; return r && r.evidenceStatus === "VERIFIED" && r.evidenceRevision && r.evidenceRevision.upgradedInRev4 === true && r.officialEvidence && r.officialEvidence.length > 0; }) &&
+  registry.evidenceRevision.rev4Downgrades.every(d => { const r = byId[d.id]; return r && r.evidenceStatus === "CODE-OBSERVED" && r.evidenceRevision && r.evidenceRevision.downgradedInRev4 === true && r.verifiedAt === null && r.officialEvidence === null; }), null);
+
+t("s13-15: every evidence entry verified via an indexed snippet carries an explicit retrieval limitation or unresolved-details note",
+  registry.leagues.every(r => (r.officialEvidence || []).every(e =>
+    !/VIA_INDEXED_SNIPPET/.test(e.verificationStatus || "") || !!(e.retrievalLimitation || e.unresolvedDetails))), null);
 
 /* ============ S11 — documentation state ============ */
 const cl = fs.readFileSync(CHECKLIST, "utf8");
