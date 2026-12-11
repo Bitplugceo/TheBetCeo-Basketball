@@ -110646,7 +110646,7 @@ if (document.getElementById("bbOverhaulFreezePanel")) return;
 var st = window.__bbOverhaulStatus ? window.__bbOverhaulStatus() : null;
 var d = document.createElement("div");
 d.id = "bbOverhaulFreezePanel";
-d.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:2147483000;background:#0d1520;border:1px solid #2b3b50;border-top:3px solid #ffd28b;border-radius:8px;padding:8px 10px;font:11px/1.4 system-ui;color:#cdd8e6;max-width:270px;box-shadow:0 4px 14px rgba(0,0,0,.4)";
+d.style.cssText = "position:fixed;left:8px;bottom:44px;z-index:2147483000;background:#0d1520;border:1px solid #2b3b50;border-top:3px solid #ffd28b;border-radius:8px;padding:8px 10px;font:11px/1.4 system-ui;color:#cdd8e6;max-width:270px;box-shadow:0 4px 14px rgba(0,0,0,.4);display:none";
 var bStyle = "padding:4px 7px;font-size:11px;background:#142131;color:#e9eef6;border:1px solid #34465d;border-radius:5px;cursor:pointer";
 var ARC_LABELS = {
 "bb-durable-ls": "1 \u00b7 Durable LS",
@@ -110661,6 +110661,17 @@ return '<button id="bbOhArc_' + id + '" style="' + bStyle + '">' + (ARC_LABELS[i
 }).join("");
 d.innerHTML = '<div style="font-weight:800;color:#ffd28b;font-size:11px;letter-spacing:.4px">OVERHAUL FREEZE ' + (st && st.enabled ? "ACTIVE" : "STATE UNKNOWN") + '</div>' + '<div style="margin:3px 0 6px;color:#9cacc0">v' + (st && st.freezeVersion || "?") + " \u00b7 since " + (st && st.initAt ? String(st.initAt).slice(0, 16).replace("T", " ") : "?") + " \u00b7 blocked: " + (st && st.blockedAttemptsCount != null ? st.blockedAttemptsCount : "?") + '</div>' + '<div style="display:flex;flex-wrap:wrap;gap:4px"><button id="bbOhExportBtn" style="' + bStyle + '">Export state</button>' + '<button id="bbOhSelfTestBtn" style="' + bStyle + '">Run freeze self-test</button></div>' + '<div style="margin-top:5px;color:#9cacc0;font-size:10px">Durable archives \u2014 tap one at a time:</div>' + '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px">' + arcBtns + '<button id="bbOhManifestBtn" style="' + bStyle + '">Manifest</button></div>' + '<div style="margin-top:5px;color:#9cacc0;font-size:10px">Or everything in one file:</div>' + '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px"><button id="bbOhBundleBtn" style="' + bStyle + '">Download all (1 file)</button>' + '<button id="bbOhArchivesBtn" style="' + bStyle + '">Download archives (7 files)</button></div>' + '<div id="bbOhPanelMsg" style="margin-top:6px;color:#8fd4ab;white-space:pre-wrap;max-height:150px;overflow:auto;display:none"></div>';
 document.body.appendChild(d);
+var badge = document.createElement("div");
+badge.id = "bbOverhaulFreezeBadge";
+var frozen = !!(st && st.enabled);
+badge.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:2147483000;background:#0d1520;border:1px solid #2b3b50;border-radius:999px;padding:3px 9px;font:10px/1.5 system-ui;color:#cdd8e6;box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer;user-select:none";
+badge.innerHTML = '<span style="color:' + (frozen ? "#8fd4ab" : "#ffd28b") + '">\u25cf</span> <span style="font-weight:700;letter-spacing:.4px">OF-1</span>';
+badge.title = "Overhaul freeze " + (frozen ? "ACTIVE" : "STATE UNKNOWN") + " \u2014 tap to open panel";
+badge.onclick = function() {
+var p = document.getElementById("bbOverhaulFreezePanel");
+if (p) p.style.display = p.style.display === "none" ? "" : "none";
+};
+document.body.appendChild(badge);
 document.getElementById("bbOhExportBtn").onclick = async function() {
 var msg = document.getElementById("bbOhPanelMsg");
 msg.style.display = "block";
