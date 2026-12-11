@@ -351,9 +351,31 @@ learner page.
   rows the repair job would collect (deduped by predictionId, per-source counts);
   it writes nothing.
 
+### REAL RUN #1 (owner's browser, 2026-12-11T10:40Z) — root cause found and fixed
+
+The owner exported the first real run: **3,280 predictions processed
+(learner-idb 3,280 wired; tracker 0; 14 duplicates deduped), cutoff provenance
+3,084 ORIGINAL + 196 INFERRED_FROM_CAPTURE, 0 cutoff failures — and ALL 3,280
+UNRECOVERABLE** (3,239 `home:identity_unresolved;away:identity_unresolved`,
+41 `team_identity_missing`).
+
+Root cause (evidence in the export's ledger coverage section): the browser ledger
+was **completely empty** — 0 games, 0 teams across all 305 leagues — because
+nothing ever called the wiring block's `__bbHistLedgerIngestFromStores()` at
+startup. With no teams, every identity failed and the backfill (which derives
+SofaScore team ids from ledger aliases) honestly skipped.
+
+Fix: the pipeline's ledger step now ingests the production stores (read-only
+adapters) immediately after opening the ledger and before anything consumes it,
+recording the ingest report (scanned/created/rejected, game count) in the run
+log. Regression tests pl-22 (ingest before consumption) and pl-23 (backfill
+teams derived after ingestion) added. Expected next real run: identities
+resolve against the store data, backfill fetches last-20 per team, evidence
+pass verifies, and windows populate.
+
 ### Test results (this revision)
 
-- `tests/run-pipeline-tests.js`: **22 passed / 0 failed** (auto-run ordering +
+- `tests/run-pipeline-tests.js`: **24 passed / 0 failed** (auto-run ordering +
   throttling + force, chunked repair progress 10/10/5, honest failed-chunk
   reporting, explicit-predictions single-call path, SofaScore auto-delete, block
   hygiene; CI workflow `.github/workflows/pipeline-tests.yml`).

@@ -114638,7 +114638,20 @@ else setTimeout(renderPanel, 300);
       .then(function () {
         return callFn(function () {
           var p = typeof root.__bbHistLedgerReady === "function" ? root.__bbHistLedgerReady() : Promise.reject(new Error("ledger_unavailable"));
-          return Promise.resolve(p).then(function (l) { ledger = l; return { ok: true }; });
+          return Promise.resolve(p).then(function (l) {
+            ledger = l;
+            /* Ingest the production result stores into the ledger before anything
+               consumes it — nothing else calls the wiring block's ingest at startup,
+               and without it the ledger is empty and every identity fails. The
+               ingest API is the wiring block's own read-only adapter; this block
+               never touches a store key directly. */
+            if (typeof root.__bbHistLedgerIngestFromStores === "function") {
+              return Promise.resolve(root.__bbHistLedgerIngestFromStores()).then(function (ir) {
+                return { ok: true, gameCount: typeof l.recordCount === "function" ? l.recordCount() : null, ingest: ir };
+              });
+            }
+            return { ok: true, gameCount: typeof l.recordCount === "function" ? l.recordCount() : null, ingest: "ingest_api_unavailable" };
+          });
         }, "ledger", results, emit);
       })
       .then(function () {

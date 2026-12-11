@@ -275,6 +275,41 @@ function makeFakeTracker(sb, picks) {
       single === 1 && entry.results.find(r => r.step === "repair").ok === true, entry.results);
   }
 
+  {
+    const { sb } = makeSandbox();
+    let ingestCalled = 0;
+    sb.__bbHistRepairWireSourcesWithLearnerDb = () => Promise.resolve({});
+    const recordCounts = [];
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ teams: {} }), recordCount: () => 42 });
+    sb.__bbHistLedgerIngestFromStores = () => { ingestCalled++; return Promise.resolve({ ok: true, sources: [{ source: "stores", scanned: 500, created: 42 }] }); };
+    sb.__bbHistRepairRun = () => Promise.resolve({ ok: true });
+    sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    const entry = await sb.__bbHistPipelineRun({ skipBackfill: true });
+    const ledgerStep = entry.results.find(r => r.step === "ledger");
+    t("pl-22: the pipeline ingests the production stores into the ledger BEFORE anything consumes it (regression: empty-ledger real run)",
+      ingestCalled === 1 && ledgerStep && ledgerStep.ok === true && ledgerStep.result &&
+      ledgerStep.result.gameCount === 42 && ledgerStep.result.ingest && ledgerStep.result.ingest.ok === true,
+      { ingestCalled, ledgerStep });
+  }
+  {
+    const { sb } = makeSandbox();
+    const teams = { t1: { nameRaw: "Alpha", aliases: { k: { providerName: "sofascore-team-results-store", providerTeamId: "55" } } } };
+    let backfillTeams = null;
+    sb.__bbHistRepairWireSourcesWithLearnerDb = () => Promise.resolve({});
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ teams }), recordCount: () => 7 });
+    sb.__bbHistLedgerIngestFromStores = () => Promise.resolve({ ok: true });
+    sb.__bbHistBackfillRun = o => { backfillTeams = o.teams; return Promise.resolve({ ok: true }); };
+    sb.__bbHistRepairRun = () => Promise.resolve({ ok: true });
+    sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    const entry = await sb.__bbHistPipelineRun({});
+    const backfillStep = entry.results.find(r => r.step === "backfill");
+    t("pl-23: backfill teams are derived AFTER store ingestion, so the real SofaScore ids are available",
+      entry.ok === true && backfillStep && backfillStep.ok !== false && backfillTeams &&
+      backfillTeams.length === 1 && backfillTeams[0].providerId === "55", { backfillTeams, entry: entry.results });
+  }
+
   t("pl-14: the pipeline block performs no network access and never names a production store key",
     pipelineSource.indexOf("fetch(") === -1 && pipelineSource.indexOf("XMLHttpRequest") === -1 &&
     pipelineSource.indexOf("BB_TEAM_RESULTS_V1") === -1 && pipelineSource.indexOf("BB_QX_STORE_V1") === -1 &&
