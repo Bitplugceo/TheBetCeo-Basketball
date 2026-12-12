@@ -95,7 +95,8 @@ function goodRepair() {
 
   /* r2-1/r2-2: successful push of both kinds */
   {
-    const { sb, timerStats } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const { sb, ls, timerStats } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    ls.set("BB_HIST_SAMPLES_V1", JSON.stringify({ schemaVersion: "bb-hist-samples-v2", records: { seed: {} }, savedAt: null }));
     const f = fakeFetch(() => ({ body: { ok: true, savedAt: "2026-12-11T00:00:00.000Z", bytes: 10 } }));
     const res = await sb.__bbHistR2Push({ fetchImpl: f });
     t("r2-1: push reports ok with all three kinds",
@@ -160,6 +161,8 @@ function goodRepair() {
   /* r2-4: changed data is re-uploaded; force pushes even when unchanged */
   {
     const { sb, ls } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    ls.set("BB_HIST_SAMPLES_V1", JSON.stringify({ schemaVersion: "bb-hist-samples-v2", records: { seed: {} }, savedAt: null }));
+    const keysAtStart = Array.from(ls.keys());
     const f = fakeFetch(() => ({ body: { ok: true, savedAt: "x", bytes: 1 } }));
     await sb.__bbHistR2Push({ fetchImpl: f });
     const afterFirst = f.calls.length;
@@ -173,10 +176,10 @@ function goodRepair() {
     const forced = await sb.__bbHistR2Push({ fetchImpl: f, force: true });
     t("r2-4b: force push re-uploads unchanged data",
       forced.ok === true && f.calls.length === beforeForce + 3, { beforeForce, after: f.calls.length, forced });
-    /* only the R2SYNC LS key was written */
+    /* only the R2SYNC LS key was written (the pre-seeded samples key existed before the push) */
     const lsKeys = Array.from(ls.keys());
     t("r2-4c: the push writes only its own LS key",
-      lsKeys.every(k => k === "BB_HIST_R2SYNC_V1"), lsKeys);
+      lsKeys.every(k => k === "BB_HIST_R2SYNC_V1" || keysAtStart.indexOf(k) !== -1), lsKeys);
   }
 
   /* r2-5..r2-7: honest failure reporting */
@@ -206,7 +209,8 @@ function goodRepair() {
       res.ok === false && res.ledger.ok === false && res.ledger.reason === "http_413", res);
   }
   {
-    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const { sb, ls } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    ls.set("BB_HIST_SAMPLES_V1", JSON.stringify({ schemaVersion: "bb-hist-samples-v2", records: { seed: {} }, savedAt: null }));
     const f = () => Promise.reject(new Error("offline"));
     const res = await sb.__bbHistR2Push({ fetchImpl: f });
     t("r2-8: a network error is reported as network_error for all kinds",
@@ -405,7 +409,8 @@ function goodRepair() {
      plain JSON with NO Content-Encoding header — the exact shape the Worker already
      accepted, so the fallback can never break a backup */
   {
-    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const { sb, ls } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    ls.set("BB_HIST_SAMPLES_V1", JSON.stringify({ schemaVersion: "bb-hist-samples-v2", records: { seed: {} }, savedAt: null }));
     const f = fakeFetch(() => ({ body: { ok: true, savedAt: "x", bytes: 1 } }));
     const res = await sb.__bbHistR2Push({ fetchImpl: f });
     const posts = f.calls.filter(c => c.method === "POST");
@@ -437,7 +442,8 @@ function goodRepair() {
 
   /* r2-23: an HTTP error is NOT retried (the server already saw the request) */
   {
-    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const { sb, ls } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    ls.set("BB_HIST_SAMPLES_V1", JSON.stringify({ schemaVersion: "bb-hist-samples-v2", records: { seed: {} }, savedAt: null }));
     const f = fakeFetch(() => ({ ok: false, status: 413, body: { ok: false, error: "body_too_large" } }));
     const res = await sb.__bbHistR2Push({ fetchImpl: f });
     t("r2-23: an HTTP error is reported once without a retry",
@@ -490,7 +496,8 @@ function goodRepair() {
   /* r2-25: without CompressionStream, gzipJson yields null and the push falls back to
      plain JSON (never a Promise string); the worker can still accept it */
   {
-    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    const { sb, ls } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    ls.set("BB_HIST_SAMPLES_V1", JSON.stringify({ schemaVersion: "bb-hist-samples-v2", records: { seed: {} }, savedAt: null }));
     const f = fakeFetch(() => ({ ok: true, status: 200, body: { ok: true } }));
     const res = await sb.__bbHistR2Push({ fetchImpl: f });
     const bodies = f.calls.filter(c => c.method === "POST").map(c => c.body);

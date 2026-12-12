@@ -114510,9 +114510,21 @@ else setTimeout(renderPanel, 300);
         }
         var collected = 0, sourceErrors = [];
         function drainSource(src, cursor) {
-          var getPage = src.paged ? src.raw.getPage : function (cur, limit) {
+          /* Two live source shapes must both work: the repair2 paged sources are flat
+             {name, paged, getPage}, while core-registered extras are {name, paged, raw}
+             where raw is either a paged object or an array-returning function. Assuming
+             only the {raw} shape crashed every real-device repair run
+             ("undefined is not an object (evaluating 'src.raw.getPage')"). */
+          var rawObj = src && src.raw && typeof src.raw === "object" && typeof src.raw.getPage === "function" ? src.raw
+            : (src && typeof src.getPage === "function" ? src : null);
+          var getPage = rawObj
+            ? function (cur, limit) { return Promise.resolve().then(function () { return rawObj.getPage.call(rawObj, cur, limit); }); }
+            : function (cur, limit) {
             var rows;
-            try { rows = src.raw() || []; } catch (e) { return Promise.resolve({ items: [], nextCursor: null, exhausted: true, error: String(e && e.message || e) }); }
+            try {
+              var fn = src && (typeof src.raw === "function" ? src.raw : src);
+              rows = typeof fn === "function" ? (fn() || []) : [];
+            } catch (e) { return Promise.resolve({ items: [], nextCursor: null, exhausted: true, error: String(e && e.message || e) }); }
             if (!Array.isArray(rows)) return Promise.resolve({ items: [], nextCursor: null, exhausted: true, error: "source_did_not_return_array" });
             var start = (cur && cur.lastIndex) | 0;
             var items = rows.slice(start, start + limit).map(function (r) { return Object.assign({}, r, { source: r.source || src.name }); });
@@ -117002,6 +117014,16 @@ else setTimeout(renderPanel, 300);
       if (!force && prev.ok === true && prev.fingerprint === fp) {
         return { ok: true, kind: kind, skipped: true, reason: "unchanged", fingerprint: fp };
       }
+      var bodyCount = kind === "ledger"
+        ? (payload.body && payload.body.games ? Object.keys(payload.body.games).length : 0)
+        : (payload.body && payload.body.records ? Object.keys(payload.body.records).length : 0);
+      var canAttempt = !!(workerBase() && userKey() && (fetchImpl || (typeof root.fetch === "function" && root.fetch)));
+      if (bodyCount === 0 && canAttempt) {
+        /* NEVER push an empty local store: Chrome and Safari share ONE R2 namespace, so
+           an empty samples/repair push from a freshly-wiped browser would overwrite the
+           other device's real backup with nothing. An empty store has nothing to back up. */
+        return { ok: true, kind: kind, skipped: true, reason: "empty_local_store", fingerprint: fp };
+      }
       var fullBytes = JSON.stringify(payload.body).length;
       if (kind === "ledger" && typeof chunkBytes === "number" && chunkBytes > 0 && fullBytes > chunkBytes) {
         return pushLedgerInChunks(payload.body, payload.savedAt, fp, fetchImpl, chunkBytes).then(function (res) {
@@ -117161,7 +117183,13 @@ else setTimeout(renderPanel, 300);
   function bodyValid(kind, body) {
     if (!body || typeof body !== "object") return false;
     if (kind === "ledger") return body.schemaVersion === "bb-hist-ledger-v1" && body.games && typeof body.games === "object";
-    if (kind === "samples") return (body.schemaVersion === SAMPLES_SCHEMAS.v1 || body.schemaVersion === SAMPLES_SCHEMAS.v2) && body.records && typeof body.records === "object";
+    if (kind === "samples") {
+      if (!(body.records && typeof body.records === "object")) return false;
+      /* v1/v2 are the real schemas. "bb-hist-queue-v1" is the legacy mislabel the
+         pre-fix producer stamped on already-pushed backups (collectSamples borrowed the
+         queue DB schema); the records inside are the v2 per-prediction shape. */
+      return body.schemaVersion === SAMPLES_SCHEMAS.v1 || body.schemaVersion === SAMPLES_SCHEMAS.v2 || body.schemaVersion === "bb-hist-queue-v1";
+    }
     return body.schemaVersion === "bb-hist-repair-v1" && body.records && typeof body.records === "object";
   }
   function bodyCount(kind, body) {
@@ -117195,7 +117223,13 @@ else setTimeout(renderPanel, 300);
         return { ok: true, kind: kind, action: "local_valid_kept", reason: "backup_empty" };
       }
       try {
-        root.localStorage.setItem(lsKey, JSON.stringify(res.body));
+        var toSave = res.body;
+        if (kind === "samples" && toSave.schemaVersion !== SAMPLES_SCHEMAS.v1 && toSave.schemaVersion !== SAMPLES_SCHEMAS.v2) {
+          /* a legacy-mislabeled backup is restored under its real v2 schema so the
+             local samples reader accepts it */
+          toSave = Object.assign({}, toSave, { schemaVersion: SAMPLES_SCHEMAS.v2 });
+        }
+        root.localStorage.setItem(lsKey, JSON.stringify(toSave));
         return { ok: true, kind: kind, action: "restored_from_r2", savedAt: res.savedAt };
       } catch (e) {
         return { ok: false, kind: kind, action: "restore_failed", reason: "local_write_failed", error: String(e && e.message || e) };
