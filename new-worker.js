@@ -4436,14 +4436,19 @@ async function bbMaintRead(env) {
   return bbMaintParseFlagText(text);
 }
 __name(bbMaintRead, "bbMaintRead");
-function bbMaintBlockedResponse(scope, code) {
-  return jsonResponse({ ok: false, v: 2, error: code, detail: code === "maintenance_freeze" ? "Data writers and cloud restore are frozen by the owner (Phase C1)." : "Maintenance state could not be verified; writers stay blocked (fail closed).", scope: String(scope || "sync"), at: Date.now() }, 503, TRACKER_NO_STORE_HEADERS);
+function bbMaintBlockedPayload(scope, state) {
+  const code = state === "frozen" ? "maintenance_freeze" : "maintenance_state_unavailable";
+  return { ok: false, error: code, detail: code === "maintenance_freeze" ? "Data writers and cloud restore are frozen by the owner (Phase C1)." : "Maintenance state could not be verified; writers stay blocked (fail closed).", scope: String(scope || "sync"), at: Date.now() };
+}
+__name(bbMaintBlockedPayload, "bbMaintBlockedPayload");
+function bbMaintBlockedResponse(scope, state) {
+  return jsonResponse(Object.assign({ v: 2 }, bbMaintBlockedPayload(scope, state)), 503, TRACKER_NO_STORE_HEADERS);
 }
 __name(bbMaintBlockedResponse, "bbMaintBlockedResponse");
 async function bbMaintGate(env, scope) {
   const m = await bbMaintRead(env);
   if (m.state === "disabled") return null;
-  return bbMaintBlockedResponse(scope, m.state === "frozen" ? "maintenance_freeze" : "maintenance_state_unavailable");
+  return bbMaintBlockedResponse(scope, m.state);
 }
 __name(bbMaintGate, "bbMaintGate");
 async function bbMaintNoteFrozenTick(kind, state) {
@@ -5171,8 +5176,8 @@ var worker_v3_default = {
       const userKey = sanitizeTrackerUser(request.headers.get("X-Engine-User")) || sanitizeTrackerUser(url.searchParams.get("user"));
       if (!userKey)
         return learnJson({ ok: false, v: 1, error: "missing_user" }, 400);
-      const _frozenLearn = await bbMaintGate(env, "learn_sync");
-      if (_frozenLearn) return learnJson({ ok: false, v: 1, error: "maintenance_freeze", detail: _frozenLearn.detail, scope: "learn_sync", at: Date.now() }, 503);
+      const _mLearn = await bbMaintRead(env);
+      if (_mLearn.state !== "disabled") return learnJson(Object.assign({ v: 1 }, bbMaintBlockedPayload("learn_sync", _mLearn.state)), 503);
       try {
         const nowArm = Date.now();
         if (!globalThis.__bbSettleAutoArmAt || nowArm - globalThis.__bbSettleAutoArmAt > 60000) {
@@ -5195,8 +5200,8 @@ var worker_v3_default = {
       const userKey = sanitizeTrackerUser(request.headers.get("X-Engine-User")) || sanitizeTrackerUser(url.searchParams.get("user"));
       if (!userKey)
         return histJson({ ok: false, v: 1, error: "missing_user" }, 400);
-      const _frozenHist = await bbMaintGate(env, "hist_sync");
-      if (_frozenHist) return histJson({ ok: false, v: 1, error: "maintenance_freeze", detail: _frozenHist.detail, scope: "hist_sync", at: Date.now() }, 503);
+      const _mHist = await bbMaintRead(env);
+      if (_mHist.state !== "disabled") return histJson(Object.assign({ v: 1 }, bbMaintBlockedPayload("hist_sync", _mHist.state)), 503);
       const sub = url.pathname.slice("/hist-sync/v1/".length);
       if ((request.method === "POST" || request.method === "PUT") && HIST_KINDS.indexOf(sub) !== -1)
         return await histHandlePut(request, env, userKey, sub);

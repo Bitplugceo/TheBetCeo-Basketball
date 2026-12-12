@@ -146,6 +146,7 @@ function mkReq(method, o) {
   };
   const gFrozen = await gateResult(FROZEN_FLAG);
   t("f1: verified frozen flag => 503 maintenance_freeze", !!gFrozen && gFrozen.status === 503 && gFrozen.data.error === "maintenance_freeze");
+  t("f1b: blocked payloads carry the accurate code for both states", s.bbMaintBlockedPayload("learn_sync", "frozen").error === "maintenance_freeze" && s.bbMaintBlockedPayload("hist_sync", "unavailable").error === "maintenance_state_unavailable");
   const gMiss = await gateResult(null);
   t("f2: missing flag => 503 maintenance_state_unavailable (fail closed)", !!gMiss && gMiss.status === 503 && gMiss.data.error === "maintenance_state_unavailable");
   const gMal = await gateResult("{not-json");
@@ -194,10 +195,12 @@ function mkReq(method, o) {
 
   /* ---- CORRECTION 3: every sync route calls the gate in fetch() ---- */
   const gateCount = (src.match(/await bbMaintGate\(env/g) || []).length;
-  t("r1: four sync route families call the freeze gate (tk3, legacy tk3, learn, hist)", gateCount >= 4);
+  const readGateCount = (src.match(/const _m(?:Learn|Hist) = await bbMaintRead\(env\)/g) || []).length;
+  t("r1: four sync route families check maintenance state (tk3+legacy via gate, learn+hist via read)", gateCount >= 2 && readGateCount === 2);
   const learnIdx = src.indexOf("/learn-sync/v1/");
-  t("r2: learn-sync gate sits before any settle auto-arm write", learnIdx > -1 && src.indexOf("_frozenLearn") > -1 && src.indexOf("_frozenLearn") < src.indexOf("settlecfg", learnIdx));
-  t("r3: hist-sync route is gated", /await bbMaintGate\(env, "hist_sync"\)/.test(src));
+  t("r2: learn-sync gate sits before any settle auto-arm write", learnIdx > -1 && src.indexOf('_mLearn.state !== "disabled"') > -1 && src.indexOf('_mLearn.state !== "disabled"') < src.indexOf("settlecfg", learnIdx));
+  t("r2b: learn/hist gates report the accurate error code (no hardcoded maintenance_freeze at the route)", !/_frozenLearn[\s\S]{0,200}error: "maintenance_freeze"/.test(src) && !/_frozenHist[\s\S]{0,200}error: "maintenance_freeze"/.test(src) && /bbMaintBlockedPayload\("learn_sync", _mLearn\.state\)/.test(src) && /bbMaintBlockedPayload\("hist_sync", _mHist\.state\)/.test(src));
+  t("r3: hist-sync route is gated", /_mHist\.state !== "disabled"[\s\S]{0,200}bbMaintBlockedPayload\("hist_sync"/.test(src));
   t("r4: tk3 and legacy tk3 routes are gated", /await bbMaintGate\(env, "tracker_sync"\)/.test(src) && /await bbMaintGate\(env, "tracker_sync_legacy"\)/.test(src));
 
   /* ---- CORRECTION 3: external bb-engine must not be claimed as covered ---- */
