@@ -167,7 +167,7 @@ structure, OT scope per market, half/quarter availability; bookmaker-offered ≠
 model-validated (shadow forecasts only when required data exists). Explicit per-market
 OT scope: regulation-only vs regulation+OT; never mixed.
 **Deliverable:** league-season-market eligibility and settlement registry.
-**Status:** ⛔ NOT STARTED.
+**Status:** 🟡 DELIVERED — AWAITING OWNER ACCEPTANCE (`BB-SETTLEMENT-REGISTRY-V1` shipped in `index.html`: 17-market catalog, fail-closed `bbSettlementRuleForMarket`, model OT scope REGULATION_ONLY for every market, official scope UNVERIFIED until verified overrides exist; generated registry `STEP-5-SETTLEMENT-REGISTRY.json`, 256 leagues × 17 markets = 4,352 rules; `tests/run-step5-tests.js` 28/28 + dedicated CI workflow).
 
 ### Step 6 — Move the complete historical research archive into durable R2 storage
 Raw fixtures/scores, verified scores, quarter + reg/OT data, historical lines and
@@ -333,10 +333,10 @@ health. Challenger promotion only through the full controlled process with rollb
 | # | Step | Status | Evidence |
 |---|---|---|---|
 | 1 | Freeze & rollback | ✅ COMPLETE | tag `pre-engine-overhaul-step-1-20261210T083932Z`, gate `OF-1` |
-| 2 | 305-league master registry | 🔶 DELIVERED — AWAITING OWNER ACCEPTANCE (close-out Part D batch 1 `e844ef7`: VERIFIED 86 / CODE-OBSERVED 211 / ASSUMED 8 / UNKNOWN 1; 219 real competitions honestly still non-VERIFIED with documented gaps) | `STEP-2-MASTER-REGISTRY.json` + 77/77 + 17/17 Part D tests, CI green |
+| 2 | 305-league master registry | 🟢 OWNER ACCEPTED (director order 2026-12-12). Evidence: close-out Part D batch 1 `e844ef7`: VERIFIED 86 / CODE-OBSERVED 211 / ASSUMED 8 / UNKNOWN 1; 219 real competitions honestly still non-VERIFIED with documented gaps | `STEP-2-MASTER-REGISTRY.json` + 77/77 + 17/17 Part D tests, CI green |
 | 3 | Historical match ledger | 🔶 DELIVERED — AWAITING OWNER ACCEPTANCE (rev 6 + close-out Part B `5d70053`: crosswalk, alias candidates, B3 timestamps report, storage self-test) | 319/319 + 44/44 tests, CI green |
-| 4 | Retrieve/repair/verify (+ R1 repair job) | 🔶 DELIVERED — AWAITING OWNER ACCEPTANCE (close-out Part C `013941b`: source wiring, cutoff provenance, backfill, verification, statuses, knownAtPrediction, export) | 47/47 + 59/59 tests, CI green |
-| 5 | Market & settlement rules | ⛔ NOT STARTED | — |
+| 4 | Retrieve/repair/verify (+ R1 repair job) | 🟢 OWNER ACCEPTED (director order 2026-12-12) with RECORDED CAVEAT: the live iPhone (Type D) verification of the strict L20 fetch/persist/read-back pipeline remains NOT RUN and unclaimed; all code-level suites green (strict-L20 25, last20 27, l20-core 28, godfather e2e 77, IDB 21+21) | 47/47 + 59/59 tests, CI green; fetch-failure repair commit `a170687` |
+| 5 | Market & settlement rules | 🟡 DELIVERED — AWAITING OWNER ACCEPTANCE (`BB-SETTLEMENT-REGISTRY-V1`: 17-market catalog, fail-closed resolver, REGULATION_ONLY model scope, UNVERIFIED official scope; 256×17 = 4,352 rules; 28/28 tests) | `STEP-5-SETTLEMENT-REGISTRY.json` + `tests/run-step5-tests.js`, CI green |
 | 6 | Durable R2 research archive | 🔶 IN PROGRESS — director pulled forward: hist ledger + Step 4 repair snapshots now auto-pushed to R2 (`hist/<user>/{ledger,repair}/`, 5 versions retained) after every pipeline run via `BB-HIST-R2SYNC-V1` + Worker `/hist-sync/v1/`; full research-archive migration (Step 6 proper) still outstanding | 21/21 r2sync tests, CI green |
 | 7 | Score-only input policy | ⛔ NOT STARTED | — |
 | 8 | Chronological replay engine | ⛔ NOT STARTED | — |

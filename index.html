@@ -42371,6 +42371,119 @@ unknownKeys: unknownKeys,
 rows: rows
 };
 }
+/* === BB-SETTLEMENT-REGISTRY-V1 (Step 5) BEGIN ===
+   League-season-market eligibility and settlement registry.
+   Eligibility derives only from the verified league format registry
+   (BB_LEAGUE_FORMAT_REGISTRY) plus the code-observed market gating in
+   bbApplyNcaaMen2HRestrictions. The model scope is REGULATION_ONLY for every
+   market: overtime is never blended into samples or projections and H2 is
+   regulation Q3+Q4. The official settlement scope defaults to UNVERIFIED for
+   every league-season: bookmaker-offered is never treated as model-validated
+   and no official OT scope is claimed without an explicit verified override.
+   An unknown league format or an unknown market fails closed. */
+const BB_SETTLEMENT_SEASON_OVERRIDES = Object.freeze({});
+const BB_SETTLEMENT_MARKET_CATALOG = Object.freeze({
+ft: { label: "Full-time total", requiredPeriods: ["REG"], minPeriods: 2, modelOtScope: "REGULATION_ONLY" },
+handicap: { label: "Full-time handicap", requiredPeriods: ["REG"], minPeriods: 2, modelOtScope: "REGULATION_ONLY" },
+winner: { label: "Money line", requiredPeriods: ["REG"], minPeriods: 2, modelOtScope: "REGULATION_ONLY" },
+team_a: { label: "Team A total", requiredPeriods: ["REG"], minPeriods: 2, modelOtScope: "REGULATION_ONLY" },
+team_b: { label: "Team B total", requiredPeriods: ["REG"], minPeriods: 2, modelOtScope: "REGULATION_ONLY" },
+h1: { label: "First-half total", requiredPeriods: ["H1"], minPeriods: 2, modelOtScope: "REGULATION_ONLY" },
+h2: { label: "Second-half total (regulation Q3+Q4)", requiredPeriods: ["H2"], minPeriods: 2, modelOtScope: "REGULATION_ONLY", compose: "Q3+Q4" },
+h1_team_a: { label: "First-half Team A total", requiredPeriods: ["H1"], minPeriods: 2, modelOtScope: "REGULATION_ONLY", halfTeam: true },
+h1_team_b: { label: "First-half Team B total", requiredPeriods: ["H1"], minPeriods: 2, modelOtScope: "REGULATION_ONLY", halfTeam: true },
+q1: { label: "Q1 total", requiredPeriods: ["Q1"], minPeriods: 4, modelOtScope: "REGULATION_ONLY" },
+q2: { label: "Q2 total", requiredPeriods: ["Q2"], minPeriods: 4, modelOtScope: "REGULATION_ONLY" },
+q3: { label: "Q3 total", requiredPeriods: ["Q3"], minPeriods: 4, modelOtScope: "REGULATION_ONLY" },
+q4: { label: "Q4 total", requiredPeriods: ["Q4"], minPeriods: 4, modelOtScope: "REGULATION_ONLY" },
+q1_team_a: { label: "Q1 Team A total", requiredPeriods: ["Q1"], minPeriods: 4, modelOtScope: "REGULATION_ONLY" },
+q1_team_b: { label: "Q1 Team B total", requiredPeriods: ["Q1"], minPeriods: 4, modelOtScope: "REGULATION_ONLY" },
+hq: { label: "Highest quarter total", requiredPeriods: ["Q1", "Q2", "Q3", "Q4"], minPeriods: 4, modelOtScope: "REGULATION_ONLY", derived: true },
+lq: { label: "Lowest quarter total", requiredPeriods: ["Q1", "Q2", "Q3", "Q4"], minPeriods: 4, modelOtScope: "REGULATION_ONLY", derived: true }
+});
+function bbSettlementCanonicalMarketKey(raw) {
+const k = String(raw || "").toLowerCase().trim().replace(/[\s-]+/g, "_");
+const canon = typeof bbALLegacyMarketKey === "function" ? bbALLegacyMarketKey(k) : k;
+return canon;
+}
+function bbSettlementRuleForMarket(league, marketKey, seasonKey) {
+const key = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league) : String(league || "").trim().toLowerCase();
+const catKey = bbSettlementCanonicalMarketKey(marketKey);
+const cat = Object.prototype.hasOwnProperty.call(BB_SETTLEMENT_MARKET_CATALOG, catKey) ? BB_SETTLEMENT_MARKET_CATALOG[catKey] : null;
+const season = String(seasonKey || "").trim();
+const base = {
+league: key,
+season: season || null,
+market: catKey,
+eligible: false,
+status: "UNKNOWN_MARKET",
+reason: "",
+periods: null,
+formatBasis: null,
+requiredPeriods: cat ? cat.requiredPeriods : null,
+modelOtScope: cat ? cat.modelOtScope : null,
+compose: cat && cat.compose ? cat.compose : null,
+derived: !!(cat && cat.derived),
+halfTeam: !!(cat && cat.halfTeam),
+officialOtScope: "UNVERIFIED",
+officialSource: null,
+modelValidated: false,
+bookmakerOfferedEqualsModelValidated: false
+};
+if (!cat) {
+base.reason = "market is not in the settlement catalog";
+return base;
+}
+const entry = bbGetLeagueFormatRegistryEntry(key);
+const periods = entry && (entry.periods === 2 || entry.periods === 4) ? entry.periods : null;
+base.periods = periods;
+base.formatBasis = entry ? entry.basis : null;
+if (!periods) {
+base.status = "UNKNOWN_FORMAT";
+base.reason = "league regulation format is not verified (fail closed)";
+return base;
+}
+let override = null;
+if (season && Object.prototype.hasOwnProperty.call(BB_SETTLEMENT_SEASON_OVERRIDES, key + "::" + season)) override = BB_SETTLEMENT_SEASON_OVERRIDES[key + "::" + season];
+else if (Object.prototype.hasOwnProperty.call(BB_SETTLEMENT_SEASON_OVERRIDES, key + "::default")) override = BB_SETTLEMENT_SEASON_OVERRIDES[key + "::default"];
+if (override && typeof override === "object" && (override.officialOtScope === "REGULATION_ONLY" || override.officialOtScope === "REGULATION_PLUS_OT")) {
+base.officialOtScope = override.officialOtScope;
+base.officialSource = override.source ? String(override.source) : "verified-override";
+}
+if (periods < cat.minPeriods) {
+base.status = "INELIGIBLE";
+base.reason = "market requires " + cat.minPeriods + " regulation periods; league has " + periods;
+return base;
+}
+const wnbaFamily = typeof BB_WNBA_FAMILY !== "undefined" && BB_WNBA_FAMILY && typeof BB_WNBA_FAMILY.has === "function" && BB_WNBA_FAMILY.has(key);
+if (cat.halfTeam && (wnbaFamily || key === "ncaa")) {
+base.status = "INELIGIBLE";
+base.reason = "half team market unavailable for this league (code-observed gating)";
+return base;
+}
+base.status = "ELIGIBLE";
+base.eligible = true;
+return base;
+}
+function bbSettlementRegistryReport() {
+const markets = Object.keys(BB_SETTLEMENT_MARKET_CATALOG);
+const leagues = Object.keys(BB_LEAGUE_FORMAT_REGISTRY);
+const rows = [];
+const counts = { total: 0, eligible: 0, ineligible: 0, unknownFormat: 0, unknownMarket: 0 };
+leagues.forEach(lg => {
+markets.forEach(mk => {
+const rule = bbSettlementRuleForMarket(lg, mk, "");
+counts.total++;
+if (rule.status === "ELIGIBLE") counts.eligible++;
+else if (rule.status === "INELIGIBLE") counts.ineligible++;
+else if (rule.status === "UNKNOWN_FORMAT") counts.unknownFormat++;
+else counts.unknownMarket++;
+rows.push(rule);
+});
+});
+return { version: "BB-SETTLEMENT-REGISTRY-V1", marketCount: markets.length, leagueCount: leagues.length, counts: counts, rows: rows };
+}
+/* === BB-SETTLEMENT-REGISTRY-V1 (Step 5) END === */
 function bbRepairImplausibleSettledPicks(active, archived) {
 let n = 0;
 const now = (new Date).toISOString();
@@ -90961,6 +91074,8 @@ function bbALLegacyMarketKey(raw) {
 const k = String(raw || "other").toLowerCase().trim().replace(/[\s-]+/g, "_");
 const aliases = {
 full_game_total: "ft",
+full_time_total: "ft",
+ft_total: "ft",
 game_total: "ft",
 full_total: "ft",
 total: "ft",
