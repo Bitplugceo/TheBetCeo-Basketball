@@ -572,6 +572,161 @@ function goodRepair() {
       && Date.now() - t0 >= 11000, { repairCalls, midCalls, calls: f.calls.length, elapsed: Date.now() - t0, timerStats });
   }
 
+  /* ===== rs-30..rs-36: chunked ledger backup (http_413 fix) + restore honesty ===== */
+  function bigLedger(n) {
+    const games = {};
+    for (let i = 0; i < n; i++) games["g" + i] = { fixtureId: "g" + i, pad: "x".repeat(150), observations: [{ p: "espn", id: "e" + i }] };
+    return { snapshot: () => ({ schemaVersion: "bb-hist-ledger-v1", games, teams: { t1: { teamId: "t1" } }, reconstructions: {}, meta: {} }) };
+  }
+  /* rs-30: a ledger larger than the chunk budget is split into bounded parts, uploaded
+     sequentially to /ledger-chunk, and reports chunked success */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: bigLedger(40), repair: goodRepair() });
+    const partBodies = [];
+    const f = fakeFetch((c) => {
+      if (c.url.indexOf("/hist-sync/v1/ledger-chunk") !== -1) {
+        partBodies.push(JSON.parse(c.body));
+        return { body: { ok: true, savedAt: "chunk-" + partBodies.length, bytes: c.body.length } };
+      }
+      return { body: { ok: true, savedAt: "x", bytes: 1 } };
+    });
+    const res = await sb.__bbHistR2Push({ fetchImpl: f, ledgerChunkBytes: 1200 });
+    const seqs = partBodies.map(p => p.seq);
+    t("rs-30a: a >budget ledger pushes as N sequential chunk parts, not one giant request",
+      res.ok === true && res.ledger.ok === true && res.ledger.chunked === true && res.ledger.parts === partBodies.length
+      && partBodies.length >= 3 && f.calls.filter(c => c.url.indexOf("/hist-sync/v1/ledger-chunk") !== -1).length === partBodies.length
+      && seqs.every((s, i) => s === i), { parts: partBodies.length, ledger: res.ledger });
+    t("rs-30b: part 0 carries the versioned schema, runId and the snapshot head; later parts carry only games bins",
+      partBodies[0].chunkSchema === "bb-hist-ledger-chunks-v1" && partBodies[0].head && partBodies[0].head.schemaVersion === "bb-hist-ledger-v1"
+      && partBodies[0].head.games === undefined && partBodies[0].total === partBodies.length
+      && partBodies.slice(1).every(p => p.head === undefined && p.games && Object.keys(p.games).length > 0), null);
+    t("rs-30c: every part stays within the chunk budget (bounded memory + under the Worker body limit)",
+      partBodies.every(p => JSON.stringify(p).length <= 2400), partBodies.map(p => JSON.stringify(p).length));
+    const callsBefore = f.calls.length;
+    const res2 = await sb.__bbHistR2Push({ fetchImpl: f, ledgerChunkBytes: 1200 });
+    t("rs-30d: the fingerprint skip still works for chunked backups (unchanged ledger = no re-upload)",
+      res2.ok === true && res2.ledger.skipped === true && f.calls.length === callsBefore, res2.ledger);
+  }
+  /* rs-31: chunked pull reassembles the exact snapshot client-side */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER });
+    const stored = { run1: [null,
+      { chunkSchema: "bb-hist-ledger-chunks-v1", seq: 0, total: 3, savedAt: "cs", head: { schemaVersion: "bb-hist-ledger-v1", teams: { t1: {} } }, games: { g0: { fixtureId: "g0" }, g1: { fixtureId: "g1" } } },
+      { chunkSchema: "bb-hist-ledger-chunks-v1", seq: 1, total: 3, savedAt: "cs", games: { g2: { fixtureId: "g2" } } },
+      { chunkSchema: "bb-hist-ledger-chunks-v1", seq: 2, total: 3, savedAt: "cs", games: { g3: { fixtureId: "g3" } } }
+    ] };
+    const f = fakeFetch((c) => {
+      if (c.url.indexOf("/hist-sync/v1/ledger?") !== -1 || /\/hist-sync\/v1\/ledger$/.test(c.url))
+        return { body: { ok: true, kind: "ledger", chunked: true, runId: "run1", total: 3, savedAt: "cs", bytes: 999 } };
+      const m = c.url.match(/ledger-chunk\?run=run1&seq=(\d+)/);
+      if (m) return { body: { ok: true, kind: "ledger-chunk", body: stored.run1[Number(m[1]) + 1] } };
+      return { body: { ok: false, error: "no_backup" } };
+    });
+    const pulled = await sb.__bbHistR2Pull("ledger", f);
+    t("rs-31a: a chunked pointer pull reassembles the full snapshot (head + all games bins in order)",
+      pulled.ok === true && pulled.chunked === true && pulled.parts === 3
+      && pulled.body.schemaVersion === "bb-hist-ledger-v1" && pulled.body.teams.t1 != null
+      && pulled.body.games && pulled.body.games.g0 != null && pulled.body.games.g1 != null
+      && pulled.body.games.g2 != null && pulled.body.games.g3 != null, pulled && { games: pulled.body && Object.keys(pulled.body.games || {}) });
+    t("rs-31b: chunk part fetches are sequential with the right run/seq query",
+      f.calls.filter(c => c.url.indexOf("ledger-chunk?run=run1&seq=") !== -1).length === 3
+      && f.calls[1].url.indexOf("seq=0") !== -1 && f.calls[2].url.indexOf("seq=1") !== -1 && f.calls[3].url.indexOf("seq=2") !== -1, f.calls.map(c => c.url));
+  }
+  /* rs-32: a failed part fails the whole push honestly and records no success */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: bigLedger(40), repair: goodRepair() });
+    let n = 0;
+    const f = fakeFetch((c) => {
+      if (c.url.indexOf("/hist-sync/v1/ledger-chunk") !== -1) {
+        n++;
+        return n === 2 ? { ok: false, status: 500, body: { ok: false, error: "r2_error" } } : { body: { ok: true, savedAt: "x", bytes: 1 } };
+      }
+      return { body: { ok: true, savedAt: "x", bytes: 1 } };
+    });
+    const res = await sb.__bbHistR2Push({ fetchImpl: f, ledgerChunkBytes: 1200 });
+    t("rs-32a: a failed chunk part fails the push with its seq detail (no partial success claim)",
+      res.ok === false && res.ledger.ok === false && res.ledger.reason === "http_500"
+      && String(res.ledger.detail || "").indexOf("seq=1") === 0, res.ledger);
+    const res2 = await sb.__bbHistR2Push({ fetchImpl: f, ledgerChunkBytes: 1200 });
+    t("rs-32b: after a failed chunked push, the next unchanged push is NOT skipped (no false fingerprint)",
+      res2.ok === true && res2.ledger.skipped !== true, res2.ledger);
+  }
+  /* rs-33: an OLD worker without the chunk endpoint falls back to the single-shot path */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: bigLedger(40), repair: goodRepair() });
+    const f = fakeFetch((c) => {
+      if (c.url.indexOf("/hist-sync/v1/ledger-chunk") !== -1) return { ok: false, status: 404, body: { ok: false, error: "bad_kind" } };
+      return { ok: false, status: 413, body: { ok: false, error: "body_too_large", maxBytes: 25165824 } };
+    });
+    const res = await sb.__bbHistR2Push({ fetchImpl: f, ledgerChunkBytes: 1200 });
+    t("rs-33: an old worker (404/bad_kind on ledger-chunk) falls back to single-shot and reports its http_413 honestly",
+      res.ok === false && res.ledger.ok === false && res.ledger.reason === "http_413"
+      && f.calls.some(c => c.url === BASE + "/hist-sync/v1/ledger"), { reason: res.ledger.reason, calls: f.calls.map(c => c.url) });
+  }
+  /* rs-34: restore with NO backup at all on an empty phone is a completed no-op, not a failure */
+  {
+    const { sb, ls } = makeSandbox({ workerBase: BASE, userKey: USER });
+    const f = fakeFetch(() => ({ ok: false, status: 404, body: { ok: false, error: "no_backup" } }));
+    const res = await sb.__bbHistR2Restore({ fetchImpl: f });
+    t("rs-34: no_backup on an empty phone => restore ok with nothing_to_restore (fresh install is not red)",
+      res.ok === true && res.ledger.action === "nothing_to_restore" && res.repair.action === "nothing_to_restore"
+      && res.samples.action === "nothing_to_restore", res);
+  }
+  /* rs-35: a REAL pull failure carries the kind + reason on the entry (callFn logs it, never "?") */
+  {
+    const { sb } = makeSandbox({ workerBase: BASE, userKey: USER });
+    const f = fakeFetch((c) => {
+      if (c.url.indexOf("/hist-sync/v1/ledger") !== -1) return { body: { ok: true, savedAt: "s", body: { schemaVersion: "bb-hist-ledger-v1", games: { g: {} }, teams: {}, reconstructions: {}, meta: {} } } };
+      if (c.url.indexOf("/hist-sync/v1/repair") !== -1) return { body: { ok: true, savedAt: "s", body: { schemaVersion: "bb-hist-repair-v1", records: { r: {} }, runs: [], report: null } } };
+      return { ok: false, status: 500, body: { ok: false, error: "r2_down" } };
+    });
+    const res = await sb.__bbHistR2Restore({ fetchImpl: f });
+    t("rs-35: a failed samples restore surfaces 'samples:<real reason>' as the entry reason (never a bare '?')",
+      res.ok === false && typeof res.reason === "string" && res.reason.indexOf("samples:") === 0 && res.reason !== "samples:?", res.reason);
+  }
+  /* rs-36: full chunked round trip — push chunked into a fake worker, restore on a cleared phone */
+  {
+    const makeSnap = () => {
+      const s = { schemaVersion: "bb-hist-ledger-v1", games: {}, teams: { t1: { teamId: "t1" } }, reconstructions: {}, meta: {} };
+      for (let i = 0; i < 40; i++) s.games["g" + i] = { fixtureId: "g" + i, pad: "y".repeat(120) };
+      return s;
+    };
+    const store = new Map();
+    let pointer = null;
+    const f = fakeFetch((c) => {
+      const u = c.url;
+      if (c.method === "POST" && u.indexOf("/hist-sync/v1/ledger-chunk") !== -1) {
+        const part = JSON.parse(c.body);
+        store.set(part.runId + ":" + part.seq, part);
+        if (part.seq === part.total - 1) pointer = { chunked: true, runId: part.runId, total: part.total, savedAt: part.savedAt, bytes: 1 };
+        return { body: { ok: true, savedAt: part.savedAt, bytes: c.body.length } };
+      }
+      if (c.method === "GET" && /\/hist-sync\/v1\/ledger$/.test(u)) {
+        if (!pointer) return { ok: false, status: 404, body: { ok: false, error: "no_backup" } };
+        return { body: Object.assign({ ok: true, kind: "ledger" }, pointer) };
+      }
+      if (c.method === "GET" && u.indexOf("/hist-sync/v1/ledger-chunk?") !== -1) {
+        const m = u.match(/run=([^&]+)&seq=(\d+)/);
+        const part = store.get(decodeURIComponent(m[1]) + ":" + Number(m[2]));
+        return part ? { body: { ok: true, kind: "ledger-chunk", body: part } } : { ok: false, status: 404, body: { ok: false, error: "no_chunk" } };
+      }
+      if (c.method === "POST" && /hist-sync\/v1\/(repair|samples)$/.test(u)) return { body: { ok: true, savedAt: "x", bytes: 1 } };
+      return { ok: false, status: 404, body: { ok: false, error: "no_backup" } };
+    });
+    const { sb, ls } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: { snapshot: makeSnap }, repair: goodRepair() });
+    const pushed = await sb.__bbHistR2Push({ fetchImpl: f, ledgerChunkBytes: 1200 });
+    ls.delete("BB_HIST_LEDGER_V1");
+    const res = await sb.__bbHistR2Restore({ fetchImpl: f });
+    const restored = JSON.parse(ls.get("BB_HIST_LEDGER_V1") || "null");
+    t("rs-36: push(chunked) -> cleared phone -> restore reassembles the full ledger verbatim",
+      pushed.ok === true && pushed.ledger.ok === true && pushed.ledger.chunked === true
+      && res.ok === true && res.ledger.action === "restored_from_r2"
+      && restored && restored.schemaVersion === "bb-hist-ledger-v1"
+      && restored.teams.t1 != null && Object.keys(restored.games).length === 40
+      && restored.games.g0.fixtureId === "g0" && restored.games.g39.fixtureId === "g39",
+      { pushed: pushed.ledger, res: res.ledger, restoredGames: restored && Object.keys(restored.games || {}).length });
+  }
+
   console.log(`r2sync tests: ${passed} passed, ${failed} failed`);
   if (failed) {
     for (const f of failures) console.log(`FAIL ${f.name}`, f.detail ? JSON.stringify(f.detail).slice(0, 300) : "");

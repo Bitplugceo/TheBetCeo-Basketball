@@ -116794,7 +116794,71 @@ else setTimeout(renderPanel, 300);
       return new root.Response(src.pipeThrough(new root.CompressionStream("gzip"))).arrayBuffer();
     } catch (e) { return null; }
   }
-  function postKindOnce(kind, body, fetchImpl, useGzip) {
+  /* ---- Chunked ledger backup (HTTP 413 fix) ----
+     The ledger grows without bound (ESPN backfill ingests every game of 9 leagues ×
+      60 days), and a full snapshot eventually exceeds the Worker's single-request
+     body limit (413 body_too_large) — repair + samples kept pushing OK while the
+     ledger backup silently died. Large ledger snapshots are therefore split into
+     bounded parts (head + games bins) uploaded SEQUENTIALLY to a dedicated
+     /hist-sync/v1/ledger-chunk endpoint; the Worker stores each part and, when the
+     last part arrives, writes a versioned chunked pointer into ledger/latest.json.
+     Pull reassembles the parts client-side (the Worker never builds the full body
+     in memory). Format is versioned (bb-hist-ledger-chunks-v1); small ledgers keep
+     the exact previous single-shot format; an old Worker (404/bad_kind) falls back
+     to the single-shot path so the client never becomes incompatible first. */
+  var LEDGER_CHUNK_SCHEMA = "bb-hist-ledger-chunks-v1";
+  var LEDGER_CHUNK_DEFAULT_BYTES = 6 * 1024 * 1024;
+  var LEDGER_CHUNK_MAX_PARTS = 500;
+  var LEDGER_PART_HARD_MAX_BYTES = 20 * 1024 * 1024;
+  function chunkLedgerBody(snap, chunkBytes) {
+    var head = {};
+    Object.keys(snap).forEach(function (k) { if (k !== "games") head[k] = snap[k]; });
+    var games = snap.games && typeof snap.games === "object" ? snap.games : {};
+    var keys = Object.keys(games);
+    var bins = [], cur = {}, curBytes = JSON.stringify(head).length + 40;
+    for (var i = 0; i < keys.length; i++) {
+      var gv = games[keys[i]];
+      var gb = JSON.stringify(gv).length + 12;
+      if (curBytes + gb > chunkBytes && Object.keys(cur).length) { bins.push(cur); cur = {}; curBytes = 0; }
+      cur[keys[i]] = gv;
+      curBytes += gb;
+    }
+    bins.push(cur);
+    return { head: head, bins: bins };
+  }
+  function pushLedgerInChunks(payloadBody, savedAt, fp, fetchImpl, chunkBytes) {
+    var split = chunkLedgerBody(payloadBody, chunkBytes);
+    var total = split.bins.length;
+    if (total > LEDGER_CHUNK_MAX_PARTS) return Promise.resolve({ ok: false, kind: "ledger", reason: "too_many_chunks", detail: "parts=" + total });
+    var runId = "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    var seq = 0, bytesTotal = 0, lastSavedAt = savedAt || null;
+    function next() {
+      if (seq >= total) {
+        return Promise.resolve({ ok: true, kind: "ledger", chunked: true, parts: total, savedAt: lastSavedAt, bytes: bytesTotal });
+      }
+      var partBody = { chunkSchema: LEDGER_CHUNK_SCHEMA, runId: runId, seq: seq, total: total, savedAt: savedAt, fingerprint: fp };
+      if (seq === 0) partBody.head = split.head;
+      partBody.games = split.bins[seq];
+      var partText = JSON.stringify(partBody);
+      if (partText.length > LEDGER_PART_HARD_MAX_BYTES) {
+        return Promise.resolve({ ok: false, kind: "ledger", reason: "chunk_too_large", detail: "seq=" + seq + " bytes=" + partText.length });
+      }
+      if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("r2push", "ledger chunk " + (seq + 1) + "/" + total + " (" + Math.round(partText.length / 1024) + " KB)");
+      return postKind("ledger-chunk", partBody, fetchImpl).then(function (res) {
+        if (!res.ok) {
+          var unsupported = res.reason === "http_404" || res.reason === "bad_kind";
+          return { ok: false, kind: "ledger", reason: unsupported ? "chunk_unsupported" : res.reason,
+            detail: "seq=" + seq + (res.detail ? " " + String(res.detail).slice(0, 80) : ""), fallback: unsupported };
+        }
+        bytesTotal += partText.length;
+        lastSavedAt = res.savedAt || lastSavedAt;
+        seq++;
+        return next();
+      });
+    }
+    return next();
+  }
+  function postKindOnce(kind, body, fetchImpl, useGzip, pathSuffix) {
     var base = workerBase();
     var u = userKey();
     if (!base) return Promise.resolve({ ok: false, kind: kind, reason: "worker_base_url_unavailable" });
@@ -116814,7 +116878,7 @@ else setTimeout(renderPanel, 300);
         return { body: gz, headers: h };
       });
     }).then(function (req) {
-      return timedFetch(f, base + "/hist-sync/v1/" + kind, {
+      return timedFetch(f, base + "/hist-sync/v1/" + kind + (pathSuffix || ""), {
         method: "POST",
         headers: req.headers,
         body: req.body
@@ -116836,22 +116900,42 @@ else setTimeout(renderPanel, 300);
   /* A network-level failure (timeout/abort) is retried once UNCOMPRESSED: it must never
      be a gzip-transport quirk that silently blocks the backup. HTTP errors are NOT
      retried (the server already saw the request). */
-  function postKind(kind, body, fetchImpl) {
-    return postKindOnce(kind, body, fetchImpl, true).then(function (res) {
+  function postKind(kind, body, fetchImpl, pathSuffix) {
+    return postKindOnce(kind, body, fetchImpl, true, pathSuffix).then(function (res) {
       if (!res.ok && res.reason === "network_error") {
-        return postKindOnce(kind, body, fetchImpl, false);
+        return postKindOnce(kind, body, fetchImpl, false, pathSuffix);
       }
       return res;
     });
   }
 
-  function pushKind(kind, collect, fetchImpl, force) {
+  function pushKind(kind, collect, fetchImpl, force, chunkBytes) {
     return Promise.resolve().then(collect).then(function (payload) {
       var fp = fingerprintOf(payload.body);
       var st = readState();
       var prev = st[kind] || {};
       if (!force && prev.ok === true && prev.fingerprint === fp) {
         return { ok: true, kind: kind, skipped: true, reason: "unchanged", fingerprint: fp };
+      }
+      var fullBytes = JSON.stringify(payload.body).length;
+      if (kind === "ledger" && typeof chunkBytes === "number" && chunkBytes > 0 && fullBytes > chunkBytes) {
+        return pushLedgerInChunks(payload.body, payload.savedAt, fp, fetchImpl, chunkBytes).then(function (res) {
+          if (!res.ok && res.fallback) {
+            /* old Worker without the chunk endpoint: exact previous single-shot path */
+            return postKind("ledger", Object.assign({ fingerprint: fp }, payload.body), fetchImpl).then(function (res2) {
+              if (res2.ok) {
+                st[kind] = { ok: true, at: Date.now(), fingerprint: fp, savedAt: res2.savedAt, bytes: res2.bytes };
+                writeState(st);
+              }
+              return Object.assign(res2, { fingerprint: fp });
+            });
+          }
+          if (res.ok) {
+            st[kind] = { ok: true, at: Date.now(), fingerprint: fp, savedAt: res.savedAt, bytes: res.bytes, chunked: true, parts: res.parts };
+            writeState(st);
+          }
+          return Object.assign(res, { fingerprint: fp });
+        });
       }
       return postKind(kind, Object.assign({ fingerprint: fp }, payload.body), fetchImpl).then(function (res) {
         if (res.ok) {
@@ -116869,19 +116953,23 @@ else setTimeout(renderPanel, 300);
     opts = opts || {};
     var fetchImpl = opts.fetchImpl;
     var ledgerApi = opts.ledger || null;
+    var chunkBytes = opts.ledgerChunkBytes === undefined ? LEDGER_CHUNK_DEFAULT_BYTES : opts.ledgerChunkBytes;
     var ledgerP = ledgerApi
-      ? pushKind("ledger", function () { return collectLedger(ledgerApi); }, fetchImpl, !!opts.force)
+      ? pushKind("ledger", function () { return collectLedger(ledgerApi); }, fetchImpl, !!opts.force, chunkBytes)
       : Promise.resolve().then(function () {
           if (typeof root.__bbHistLedgerReady !== "function") throw new Error("ledger_unavailable");
           return root.__bbHistLedgerReady();
-        }).then(function (l) { return pushKind("ledger", function () { return collectLedger(l); }, fetchImpl, !!opts.force); });
+        }).then(function (l) { return pushKind("ledger", function () { return collectLedger(l); }, fetchImpl, !!opts.force, chunkBytes); });
     return Promise.all([
       ledgerP,
       pushKind("repair", collectRepair, fetchImpl, !!opts.force),
       pushKind("samples", collectSamples, fetchImpl, !!opts.force)
     ]).then(function (rs) {
       var entry = { pushedAt: new Date().toISOString(), ledger: rs[0], repair: rs[1], samples: rs[2], ok: rs[0].ok === true && rs[1].ok === true && rs[2].ok === true };
-      if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("r2push", entry.ok ? "ok ledger/repair/samples" : "fail ledger=" + String(rs[0].reason || "ok").slice(0, 30) + " repair=" + String(rs[1].reason || "ok").slice(0, 30) + " samples=" + String(rs[2].reason || "ok").slice(0, 30));
+      if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("r2push", entry.ok
+        ? (rs[0].chunked ? "ok ledger=chunked(" + rs[0].parts + " parts) repair/samples ok" : "ok ledger/repair/samples")
+        : "fail ledger=" + String(rs[0].reason || "ok").slice(0, 30) + (rs[0].detail ? "[" + String(rs[0].detail).slice(0, 40) + "]" : "") +
+          " repair=" + String(rs[1].reason || "ok").slice(0, 30) + " samples=" + String(rs[2].reason || "ok").slice(0, 30));
       var st = readState();
       st.lastPush = entry;
       writeState(st);
@@ -116911,9 +116999,51 @@ else setTimeout(renderPanel, 300);
         var out = null;
         try { out = text ? JSON.parse(text) : null; } catch (e) { out = null; }
         if (!out || out.ok !== true) return { ok: false, kind: kind, reason: (out && out.error) || "bad_response" };
+        if (out.chunked === true) return pullLedgerChunks(out, fetchImpl, base, u, f);
         return { ok: true, kind: kind, savedAt: out.savedAt, body: out.body };
       });
     }, function (err) { return { ok: false, kind: kind, reason: "network_error", error: String(err && err.message || err) }; });
+  }
+
+  /* Chunked-backup reassembly: the Worker stores bounded parts and a chunked pointer;
+     the FULL ledger body is never built server-side (Worker memory limit). Parts are
+     fetched sequentially and merged client-side into the original snapshot shape. */
+  function pullLedgerChunks(ptr, fetchImpl, base, u, f) {
+    var total = typeof ptr.total === "number" ? ptr.total : 0;
+    var runId = typeof ptr.runId === "string" ? ptr.runId : "";
+    if (!runId || total < 1 || total > LEDGER_CHUNK_MAX_PARTS) {
+      return Promise.resolve({ ok: false, kind: "ledger", reason: "bad_chunk_pointer" });
+    }
+    var body = null, seq = 0, savedAt = ptr.savedAt || null;
+    function next() {
+      if (body !== null && seq >= total) {
+        return Promise.resolve({ ok: true, kind: "ledger", chunked: true, parts: total, savedAt: savedAt, body: body });
+      }
+      return timedFetch(f, base + "/hist-sync/v1/ledger-chunk?run=" + encodeURIComponent(runId) + "&seq=" + seq,
+        { headers: { "X-Engine-User": u } }).then(function (resp) {
+        return Promise.resolve(resp.text ? resp.text() : "").then(function (text) {
+          var out = null;
+          try { out = text ? JSON.parse(text) : null; } catch (e) { out = null; }
+          if (!resp || !resp.ok || !out || out.ok !== true || !out.body || typeof out.body !== "object") {
+            return { ok: false, kind: "ledger", reason: "chunk_fetch_failed", detail: "seq=" + seq + " http_" + (resp && resp.status || "unknown") };
+          }
+          var part = out.body;
+          if (seq === 0) {
+            body = part.head && typeof part.head === "object" ? part.head : {};
+            body.games = {};
+          }
+          if (part.games && typeof part.games === "object") {
+            Object.keys(part.games).forEach(function (k) { body.games[k] = part.games[k]; });
+          }
+          if (part.savedAt) savedAt = part.savedAt;
+          seq++;
+          return next();
+        });
+      }, function (err) {
+        return { ok: false, kind: "ledger", reason: "network_error", error: String(err && err.message || err) };
+      });
+    }
+    return next();
   }
 
   /* ---- Restore (R2 is authoritative; the phone is a fast cache) ----
@@ -116967,6 +117097,10 @@ else setTimeout(renderPanel, 300);
     }
     return pull(kind, fetchImpl).then(function (res) {
       if (!res.ok) {
+        /* nothing has EVER been backed up for this kind: there is genuinely nothing to
+           restore — that is a completed no-op, not a failure (a fresh install must not
+           paint the pipeline's restore step red). Real network/pull failures stay failures. */
+        if (res.reason === "no_backup") return { ok: true, kind: kind, action: "nothing_to_restore" };
         if (local.valid) return { ok: true, kind: kind, action: "local_valid_kept", reason: res.reason || "pull_failed" };
         return { ok: false, kind: kind, action: "restore_skipped", reason: res.reason || "pull_failed" };
       }
@@ -116992,7 +117126,18 @@ else setTimeout(renderPanel, 300);
     }
     return Promise.all([restoreKind("ledger", fetchImpl), restoreKind("repair", fetchImpl), restoreKind("samples", fetchImpl)]).then(function (rs) {
       var entry = { restoredAt: new Date().toISOString(), ledger: rs[0], repair: rs[1], samples: rs[2], ok: rs[0].ok === true && rs[1].ok === true && rs[2].ok === true };
-      if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("r2restore", ["ledger", "repair", "samples"].map(function (k, i) { return k + "=" + String(rs[i].action || rs[i].reason || "?"); }).join(" "));
+      if (!entry.ok) {
+        /* every failed kind's REAL reason is propagated — the pipeline's callFn logs
+           "reported_failure: <reason>", so "?" (a reason-less entry) must never happen */
+        var bad = [];
+        ["ledger", "repair", "samples"].forEach(function (k, i) {
+          if (rs[i].ok !== true) bad.push(k + ":" + String(rs[i].reason || rs[i].action || "failed"));
+        });
+        entry.reason = bad.join(" ");
+      }
+      if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("r2restore", entry.ok
+        ? ["ledger", "repair", "samples"].map(function (k, i) { return k + "=" + String(rs[i].action || (rs[i].chunked ? "restored_from_r2(chunked)" : "ok")); }).join(" ")
+        : "fail " + String(entry.reason || "?"));
       try {
         var st = readState();
         st.lastRestore = entry;

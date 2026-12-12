@@ -511,12 +511,32 @@ Worker's `GET /hist-sync/v1/status` confirms versions accumulating in R2.
   call while a multi-chunk run is still writing (a mid-run upload would push partial
   state). Push failures are logged and retryable; they never alter or destroy local
   repair progress.
+- **Chunked ledger backup (http_413 fix, current implementation)**: the ledger grows
+  without bound (ESPN backfill ingests every game of 9 leagues × 60 days), so a full
+  single-request snapshot eventually exceeds the Worker's `HIST_MAX_BYTES` body limit
+  — live evidence: `r2push — fail ledger=http_413 repair=ok samples=ok`. Snapshots
+  larger than the chunk budget (default 6 MB) are split into a versioned chunk format
+  (`bb-hist-ledger-chunks-v1`: seq 0 = snapshot head, every part = a bounded games
+  bin) and uploaded SEQUENTIALLY to `/hist-sync/v1/ledger-chunk`. The Worker stores
+  each part and, when the last arrives, writes a chunked pointer (manifest: runId,
+  total, per-part bytes, fingerprint) into `ledger/latest.json`; `GET /ledger` then
+  returns the pointer WITHOUT a body and the client reassembles the parts (the Worker
+  never materializes the full ledger in memory). Small ledgers keep the exact
+  previous single-shot format; an old Worker (404/bad_kind) falls back to single-shot
+  so the client never becomes incompatible first. Old chunk run dirs are cleaned up
+  (newest 2 kept).
+- **Restore honesty**: a `no_backup` pull against an empty local store is a completed
+  no-op (`nothing_to_restore`), not a failure — a fresh install must not paint the
+  pipeline's restore step red. Real pull failures stay failures, and the restore
+  entry carries every failed kind's REAL reason (e.g. `samples:fetch_timeout_15000ms`)
+  so `reported_failure: ?` can never appear in the engine debug log again.
 
-Tests: `tests/run-r2sync-tests.js` (43 tests, extracts the exact shipped block) covers
+Tests: `tests/run-r2sync-tests.js` (55 tests, extracts the exact shipped block) covers
 push/skip/force, honest failure reporting, failed-push fingerprint handling,
 status/pull round-trip, restore (empty/corrupt/valid-local/invalid-backup/no-worker),
-immediate push after a completed repair run, LS-key isolation and block hygiene; CI
-workflow `r2sync-tests.yml`.
+immediate push after a completed repair run, chunked push/pull/round-trip/failure/
+old-worker-fallback, restore honesty (no_backup + real reasons), LS-key isolation and
+block hygiene; CI workflow `r2sync-tests.yml`.
 
 ## SofaScore learner-batch purge + storage budget (director order 2026-12-11)
 
