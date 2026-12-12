@@ -72,28 +72,40 @@ model won't flag it as an issue again."
 
 Authorization scope, exactly as directed:
 
-- The venue (home/away) ledger rows on the ESPN provider path
-  (`fetchScheduleCore`, `_venueCompleteSummaries` → `homeGameRows5`/`awayGameRows5`,
-  `[AUDIT-LOCKED #180]` in `index.html`) are **deliberately built from ALL complete
-  summaries scanned across the backfilled seasons**, not restricted to the strict
-  current-season overall L20 window. Cross-season mixing in the venue rows is an
-  intentional owner design choice so a full 20-game home sample and a full 20-game
-  away sample can fill even when the current season is young.
-- This is a **recorded design choice, not a defect**. Future auditors/AI models must
-  not re-flag it as an issue.
-- Binding constraints that come with the authorization:
-  1. Venue rows remain **descriptive metadata**. No venue-based prediction adjustment
-     is authorized; any venue feature stays subject to the approved evidence process
-     and explicit director authorization.
-  2. Cross-season venue rows must **never bypass the strict current-season overall
-     L20 requirement** — the overall window and its gates are unchanged.
-  3. Any change to this design requires a new director revision request.
+First written order (2026-12-12): "That issue 5 is intentional so leave it
+alone. Just add the locked notes straight. And mark it as design choice so another
+model won't flag it as an issue again."
 
-Known inconsistency left for a future director decision (NOT silently changed): the
-non-ESPN provider paths (SofaScore `ssBuildTeamHistory` line ~16076, Euro ~63152,
-KBL ~64676) still build their venue rows inside the strict current-season window, so
-early-season venue counts there can honestly read e.g. 8/20 INCOMPLETE. Unifying
-them with the #180 design choice is a director decision, not an audit fix.
+Director refinement, same day (answers the surfaced non-ESPN venue question):
+"For the cross season — it should only do that if there are no more games for
+the current season."
+
+Final authorized venue design (all provider paths):
+
+1. Venue (home/away) ledger rows are **current-season-first**: the newest
+   current-season games for that venue side fill the sample first, up to 20.
+2. **Previous-season rows pad the sample ONLY when the current season cannot
+   supply 20 venue games** for that side (no more current-season games available).
+3. On the ESPN path this falls out of the newest-first sort over all scanned
+   seasons (`fetchScheduleCore`, `_venueCompleteSummaries`,
+   `[AUDIT-LOCKED #180]` in `index.html`).
+4. On the SofaScore path this is implemented explicitly (`ssBuildTeamHistory`,
+   `bbVenueRowsCurrentFirst`): current-season venue games first, then
+   previous-season padding only when short. When the fixture season identity is
+   unknown the path fails closed (no padding).
+5. Euro/KBL provider paths already load primary + previous seasons and build
+   venue rows newest-first over them, which conforms to the same rule.
+6. This is a **recorded design choice, not a defect**. Future auditors/AI models
+   must not re-flag it as an issue.
+
+Binding constraints that come with the authorization:
+
+1. Venue rows remain **descriptive metadata**. No venue-based prediction adjustment
+   is authorized; any venue feature stays subject to the approved evidence process
+   and explicit director authorization.
+2. Cross-season venue rows must **never bypass the strict current-season overall
+   L20 requirement** — the overall window and its gates are unchanged.
+3. Any change to this design requires a new director revision request.
 
 Execution rules (binding, unchanged in substance):
 

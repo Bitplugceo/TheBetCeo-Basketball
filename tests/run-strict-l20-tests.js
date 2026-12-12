@@ -108,7 +108,9 @@ const mk = (i, season) => ({ eventId: "g" + i, ts: 1700000000 + i * 86400, seaso
   t("FT rows derive from the strict window", /const ftRows = _bbWindow\.filter\(_sofaBaseValid\);/.test(buildSrc));
   t("H1/H2 rows derive from the strict window (no substitution from older games)", /const h1Rows = _bbWindow\.filter\(_sofaHalfValid\);/.test(buildSrc) && /const h2Rows = h1Rows;/.test(buildSrc));
   t("quarter rows derive from the strict window", /_sofaRegPeriods === 4 \? _bbWindow\.filter\(_sofaQuarterValid\) : \[\];/.test(buildSrc));
-  t("venue rows derive from the strict window", /const venueRows = \(validFn, home\) => _bbWindow\.filter/.test(buildSrc));
+  t("venue rows are current-season-first, cross-season padded only when the current season cannot fill 20 (director order 2026-12-12)", /_seasonOf\(g\) === _bbFixtureSeasonId/.test(buildSrc) && /bbVenueRowsCurrentFirst\(current, pad, 20\)/.test(buildSrc));
+  t("venue rows fail closed on unknown fixture season — no cross-season padding", /current\.length >= 20 \|\| !_bbFixtureSeasonId/.test(buildSrc));
+  t("venue padding never touches the strict overall L20 window", /const ftRows = _bbWindow\.filter\(_sofaBaseValid\);/.test(buildSrc) && !/_bbWindow\.filter\(g => validFn\(g\) && g\.isHome === home && _seasonOf\(g\) !== _bbFixtureSeasonId/.test(buildSrc));
   t("no per-market row set is filtered from the full game list anymore", !/games\.filter\(_sofaBaseValid\)\.slice/.test(buildSrc) && !/games\.filter\(_sofaHalfValid\)\.slice/.test(buildSrc) && !/games\.filter\(_sofaQuarterValid\)\.slice/.test(buildSrc));
   t("fetched game records carry season identity", /seasonId: ev\.season && ev\.season\.id != null \? String\(ev\.season\.id\) : ""/.test(buildSrc));
   t("market rows propagate season identity downstream", /seasonId: g\.seasonId \|\| "",/.test(buildSrc));

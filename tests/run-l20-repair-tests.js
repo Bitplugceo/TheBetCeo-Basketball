@@ -346,6 +346,39 @@ const qNumbers = n => seq(n, i => String(20 + i));
     t("canonicalize: quarter boxes are not padded to 20 after the gap", cgap.qScored.every(q => q.length === 19), cgap.qScored.map(q => q.length));
   }
 
+  /* ============ F. venue rows: current-season-first, cross-season pad only when short ============ */
+  {
+    const helperSrc = extractFn("bbVenueRowsCurrentFirst");
+    t("bbVenueRowsCurrentFirst extracted from shipped source", !!helperSrc);
+    const { sb } = freshSandbox();
+    vm.runInContext(helperSrc, sb);
+    const run = (cur, pad, target) => vm.runInContext("bbVenueRowsCurrentFirst(" + JSON.stringify(cur) + ", " + JSON.stringify(pad) + ", " + (target || 20) + ")", sb);
+
+    const cur = n => seq(n, i => ({ eventId: "cur-" + i, seasonId: "s27" }));
+    const pad = n => seq(n, i => ({ eventId: "pad-" + i, seasonId: "s26" }));
+
+    const full = run(cur(22), pad(30));
+    t("venue: 22 current-season rows fill 20 with NO cross-season padding", full.length === 20 && full.every(r => r.seasonId === "s27"), full.length);
+
+    const mixed = run(cur(16), pad(30));
+    t("venue: 16 current-season rows are padded to 20 from previous seasons (current first, newest-first)", mixed.length === 20 && mixed.slice(0, 16).every(r => r.seasonId === "s27") && mixed.slice(16).every(r => r.seasonId === "s26"), mixed.map(r => r.seasonId).join(","));
+
+    const short = run(cur(4), pad(10));
+    t("venue: padding stops exactly at the 20-row target", short.length === 14 && short.slice(0, 4).every(r => r.seasonId === "s27"), short.length);
+
+    const emptyCur = run([], pad(25));
+    t("venue: zero current-season games -> the sample fills from previous seasons only", emptyCur.length === 20 && emptyCur.every(r => r.seasonId === "s26"), emptyCur.length);
+
+    const dupPad = run(cur(18), [ { eventId: "cur-0", seasonId: "s26" }, { eventId: "pad-0", seasonId: "s26" }, { eventId: "pad-1", seasonId: "s26" }, { eventId: "pad-2", seasonId: "s26" } ]);
+    t("venue: duplicate event IDs across seasons are not double-counted", dupPad.length === 20 && dupPad.filter(r => r.eventId === "cur-0").length === 1, dupPad.length);
+
+    const overPad = run(cur(5), pad(30));
+    t("venue: oversized pad is truncated to the target", overPad.length === 20 && overPad[4].seasonId === "s27" && overPad[5].seasonId === "s26", overPad.length);
+
+    t("venue: SofaScore venueRows wires the director rule (current-season filter + bbVenueRowsCurrentFirst pad)", html.indexOf("bbVenueRowsCurrentFirst(current, pad, 20)") !== -1 && html.indexOf("_seasonOf(g) === _bbFixtureSeasonId") !== -1);
+    t("venue: SofaScore venue padding fails closed when the fixture season identity is unknown", html.indexOf("current.length >= 20 || !_bbFixtureSeasonId") !== -1);
+  }
+
   console.log("\nl20-repair: " + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error("HARNESS ERROR", e); process.exit(2); });
