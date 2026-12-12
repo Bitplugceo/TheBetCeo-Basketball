@@ -111343,6 +111343,16 @@ else setTimeout(renderPanel, 300);
         if (bulkDepth === 0 && bulkDirty) { bulkDirty = false; return persist(); }
         return true;
       },
+      /* Awaitable form: if the primary localStorage write failed but the IDB mirror
+         fallback succeeded, this resolves true. Used by evidence and backfill so a
+         phone quota error does not permanently mark the ledger unavailable. */
+      endBulkAsync: function () {
+        var sync = this.endBulk();
+        if (sync !== false) return Promise.resolve(true);
+        var fb = storage && storage.lastFallbackPromise;
+        if (fb && typeof fb.then === "function") return fb.then(function (ok) { return ok === true; });
+        return Promise.resolve(false);
+      },
       _inBulk: function () { return bulkDepth > 0; },
       reconstructionCount: function () { return Object.keys(data.reconstructions).length; },
       registerTeamAlias: function (canonicalTeamId, providerName, providerTeamId, rawName, registeredBy) {
@@ -111606,17 +111616,21 @@ else setTimeout(renderPanel, 300);
         try { var raw = root.localStorage.getItem(LS_KEY); return raw ? JSON.parse(raw) : null; } catch (_e) { return null; }
       },
       write: function (d) {
-        try { root.localStorage.setItem(LS_KEY, JSON.stringify(d)); return true; } catch (e) {
+        try { root.localStorage.setItem(LS_KEY, JSON.stringify(d)); this.lastFallbackPromise = null; return true; } catch (e) {
           this.lastError = String(e && e.message || e);
           /* Step 4 durability fallback: when the primary localStorage write fails
              (quota/size), flush the same state to the IndexedDB mirror marked
              lsWriteFailed. Startup recovery then prefers this newer durable mirror
-             over the stale primary — the ledger is never lost to a quota error. */
+             over the stale primary — the ledger is never lost to a quota error.
+             The promise is retained so endBulkAsync can treat a successful mirror
+             as a durable write (fixes endBulk_returned_false on phone quota). */
+          this.lastFallbackPromise = null;
           if (db) {
             try {
-              idbPut(db, "state", { schemaVersion: L.schemaVersion, mirroredAt: root.Date.now(), lsWriteFailed: true, state: JSON.parse(JSON.stringify(d)) })
-                .then(function (ok) { this.lastFallbackOk = ok === true; }.bind(this))
-                .catch(function () { this.lastFallbackOk = false; }.bind(this));
+              var self = this;
+              this.lastFallbackPromise = idbPut(db, "state", { schemaVersion: L.schemaVersion, mirroredAt: root.Date.now(), lsWriteFailed: true, state: JSON.parse(JSON.stringify(d)) })
+                .then(function (ok) { self.lastFallbackOk = ok === true; return ok === true; })
+                .catch(function () { self.lastFallbackOk = false; return false; });
               this.fallbackFlushes = (this.fallbackFlushes || 0) + 1;
             } catch (_fe) { this.lastError = this.lastError + " · idb_fallback:" + String(_fe && _fe.message || _fe); }
           }
@@ -115430,7 +115444,9 @@ else setTimeout(renderPanel, 300);
     if (canBulk) {
       bulkClosed = true;
       try {
-        var eb = ledgerApi.endBulk();
+        var eb = (typeof ledgerApi.endBulkAsync === "function")
+          ? await ledgerApi.endBulkAsync()
+          : ledgerApi.endBulk();
         if (eb === false) bulkFail = "ledger_persistence_failed:endBulk_returned_false";
       } catch (ebErr) { bulkFail = "ledger_persistence_failed:" + String(ebErr && ebErr.message || ebErr); }
     }
