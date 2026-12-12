@@ -116506,13 +116506,20 @@ else setTimeout(renderPanel, 300);
         });
         var del = log.sofascoreBackups && log.sofascoreBackups.length;
         if (del) lines.push("SofaScore delete backups kept: " + del);
-        /* Task 0: show where the last run died, if it died (crash breadcrumbs). */
+        /* Task 0: show where the last run died, if it died (crash breadcrumbs).
+           During an ACTIVE backfill the last crumb is a progress crumb (bf:<slug>:<date>
+           or start:backfill(...)), not an "end:" — that is not a crash, so it is
+           reported as a live/interrupted position, never as a scary false "CRASHED". */
         if (typeof root.__bbHistCrumbReport === "function") {
           var cr = root.__bbHistCrumbReport();
-          if (cr && cr.suspectedCrashAfter) {
+          var lastStage = cr && cr.lastCrumb ? String(cr.lastCrumb.stage || "") : "";
+          var midBackfill = lastStage.indexOf("bf:") === 0 || /^start:backfill\(/.test(lastStage);
+          if (cr && cr.suspectedCrashAfter && !midBackfill) {
             lines.push("⚠ Last run appears to have CRASHED at: " + cr.suspectedCrashAfter);
           } else if (cr && cr.crumbs && cr.crumbs.length) {
-            lines.push("Last run completed all " + cr.crumbs.length + " tracked stages (no crash).");
+            lines.push(midBackfill
+              ? "Backfill in progress or interrupted at: " + lastStage + " (safe — resumable from checkpoint)"
+              : "Last run completed all " + cr.crumbs.length + " tracked stages (no crash).");
           }
         }
         el.textContent = lines.join("\n") || "No runs yet.";

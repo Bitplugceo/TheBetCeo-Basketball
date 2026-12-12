@@ -1662,6 +1662,10 @@ suiteBegin();
     && pipeBlock.indexOf('info.dayIndex + "/" + info.daysTotal') !== -1, null);
   t("dl-0l: R2 push and restore outcomes are logged to the debug page",
     pipeBlock.indexOf('root.__bbHistDebugLog("r2push"') !== -1 && pipeBlock.indexOf('root.__bbHistDebugLog("r2restore"') !== -1, null);
+  t("dl-0m: a live mid-backfill crumb (bf:/start:backfill) is never reported as CRASHED — it is shown as in-progress/resumable",
+    /midBackfill = lastStage\.indexOf\("bf:"\) === 0/.test(pipeBlock)
+    && /cr && cr\.suspectedCrashAfter && !midBackfill/.test(pipeBlock)
+    && pipeBlock.indexOf("Backfill in progress or interrupted at:") !== -1, null);
 })().catch(suiteCrash("dl-suite")).then(suiteEnd);
 
 /* ------------------------------------------------------------------------------ summary */
