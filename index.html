@@ -23,7 +23,7 @@ try {
     try {
       var cls = null;
       try { cls = window.localStorage; } catch (_cl) { cls = null; }
-      if (cls && cls.getItem("bb_step4_cloud_purged_v1") === "1") return;
+      if (cls && cls.getItem("bb_step4_cloud_purged_v2") === "1") return;
       var uk = null;
       try { uk = cls && cls.getItem("bb_engine_tracker_user_key"); } catch (_uk) {}
       uk = String(uk || "THE_BET_CEO_KEY_H");
@@ -38,15 +38,17 @@ try {
         method: "POST",
         body: "{\"confirm\":\"purge-everything-step4\"}"
       }).then(function (r) { return r && r.ok ? r.json() : null; })
-        .then(function (j) { try { if (j && j.ok === true && cls) cls.setItem("bb_step4_cloud_purged_v1", "1"); } catch (_f1) {} })
+        .then(function (j) { try { if (j && j.ok === true && cls) cls.setItem("bb_step4_cloud_purged_v2", "1"); } catch (_f1) {} })
         .catch(function () {});
     } catch (_cloud) {}
   }
   if (document.readyState === "complete") setTimeout(bbPurgeCloud, 250);
   else if (window.addEventListener) window.addEventListener("load", function () { setTimeout(bbPurgeCloud, 250); });
   else setTimeout(bbPurgeCloud, 3000);
-  if (ls && ls.getItem("bb_step4_retired_v1") === "1") return;
-  var prefixes = ["BB_HIST", "bb_engine_tracker_state_"];
+  /* v2: re-run the local sweep on devices that already ran v1 — v1 did not cover the
+     bb_tk3:* pick caches, which the boot hydrator used to resurrect old picks. */
+  if (ls && ls.getItem("bb_step4_retired_v2") === "1") return;
+  var prefixes = ["BB_HIST", "bb_engine_tracker_state_", "bb_tk3"];
   if (ls) {
     var doomed = [];
     for (var i = 0; i < ls.length; i++) {
@@ -59,7 +61,7 @@ try {
     try { var rq = indexedDB.deleteDatabase(name); rq.onsuccess = rq.onerror = rq.onblocked = function () {}; } catch (_db) {}
   });
   var flagged = { done: false };
-  function setFlag() { if (flagged.done) return; flagged.done = true; try { if (ls) ls.setItem("bb_step4_retired_v1", "1"); } catch (_fl) {} }
+  function setFlag() { if (flagged.done) return; flagged.done = true; try { if (ls) ls.setItem("bb_step4_retired_v2", "1"); } catch (_fl) {} }
   try {
     var rq = indexedDB.open("BBEngineData");
     rq.onerror = function () { setFlag(); };

@@ -4380,14 +4380,22 @@ async function bbPurgeV1Route(request, env) {
   try { body = await request.json(); } catch (_e) { body = null; }
   if (!body || body.confirm !== BB_PURGE_CONFIRM)
     return jsonResponse({ ok: false, error: "confirm_required" }, 403);
+  /* Multi-pass: concurrent writers (cron settle jobs, a device still syncing) can
+     re-add objects between list and delete. Repeat list+delete until a pass comes
+     back empty or the pass cap is hit, so the reported counts are real residue. */
   const deleted = {};
   for (const p of prefixes) {
+    let total = 0, lastError = null;
     try {
-      const keys = await bbPurgeListAll(env.BRAIN_BUCKET, p);
-      for (let i = 0; i < keys.length; i += 500)
-        await env.BRAIN_BUCKET.delete(keys.slice(i, i + 500));
-      deleted[p] = keys.length;
-    } catch (e) { deleted[p] = "error: " + String(e && e.message || e); }
+      for (let pass = 0; pass < 3; pass++) {
+        const keys = await bbPurgeListAll(env.BRAIN_BUCKET, p);
+        if (!keys.length) break;
+        total += keys.length;
+        for (let i = 0; i < keys.length; i += 500)
+          await env.BRAIN_BUCKET.delete(keys.slice(i, i + 500));
+      }
+    } catch (e) { lastError = String(e && e.message || e); }
+    deleted[p] = lastError ? "error: " + lastError : total;
   }
   return jsonResponse({ ok: true, user: userKey, deleted }, 200, TRACKER_NO_STORE_HEADERS);
 }
