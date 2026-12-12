@@ -81,7 +81,8 @@ function makeMockIdb(opts) {
                 return r;
               }
             };
-            setTimeout(() => { if (tx.oncomplete) tx.oncomplete.call(tx, {}); }, 0);
+            /* real IDB completes the transaction only after its requests; longer timer keeps ordering deterministic under load */
+            setTimeout(() => { if (tx.oncomplete) tx.oncomplete.call(tx, {}); }, 25);
             tx.objectStore = () => store;
             return tx;
           }

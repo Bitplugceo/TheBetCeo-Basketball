@@ -206,8 +206,13 @@ if (fnGate) {
   t("B", "verified evidence from a previous fetch generation -> NO PLAY", bGen[0].pick === "NO PLAY" && /previous fetch/.test(bGen[0].noPlayReason || ""));
   const bLeague = runGate(baseFields, pick(), Object.assign({}, verifiedOk, { league: "euroleague" }));
   t("B", "verified evidence for a different league -> NO PLAY", bLeague[0].pick === "NO PLAY" && /different league|belongs to league/.test(bLeague[0].noPlayReason || ""));
-  const bTeam = runGate(baseFields, pick(), Object.assign({}, verifiedOk, { teamIds: { A: "111", B: "222" } }), undefined, { selectedTeamIds: { a: "1610612747", b: "1610612751" } });
-  t("B", "verified evidence for different team IDs -> NO PLAY", bTeam[0].pick === "NO PLAY" && /does not match current team ID/.test(bTeam[0].noPlayReason || ""));
+  /* live runtime shape: selectedTeamIds uses UPPERCASE A/B keys (lowercase is only a legacy fallback) */
+  const bTeam = runGate(baseFields, pick(), Object.assign({}, verifiedOk, { teamIds: { A: "111", B: "222" } }), undefined, { selectedTeamIds: { A: "1610612747", B: "1610612751" } });
+  t("B", "verified evidence for different team IDs (uppercase live shape) -> NO PLAY", bTeam[0].pick === "NO PLAY" && /does not match current team ID/.test(bTeam[0].noPlayReason || ""));
+  const okTeamUpper = runGate(baseFields, pick(), Object.assign({}, verifiedOk, { teamIds: { A: "1610612747", B: "1610612751" } }), undefined, { selectedTeamIds: { A: "1610612747", B: "1610612751" } });
+  t("B", "verified evidence matching the uppercase selectedTeamIds shape survives", okTeamUpper[0].pick === "OVER 220.5");
+  const okTeamLower = runGate(baseFields, pick(), Object.assign({}, verifiedOk, { teamIds: { A: "1610612747", B: "1610612751" } }), undefined, { selectedTeamIds: { a: "1610612747", b: "1610612751" } });
+  t("B", "verified evidence matching the lowercase legacy shape still survives", okTeamLower[0].pick === "OVER 220.5");
   const bFixture = runGate(baseFields, pick(), Object.assign({}, verifiedOk, { fixtureEventId: "old-game" }), undefined, { fixtureEventId: "new-game" });
   t("B", "verified evidence from a different fixture -> NO PLAY", bFixture[0].pick === "NO PLAY" && /different fixture/.test(bFixture[0].noPlayReason || ""));
 } else {
@@ -231,6 +236,38 @@ t("A", "ESPN verified state records its own provider name", espnV20At > -1 && /p
 t("A", "both provider builders expose the full eligible strictPool", (html.match(/strictPool: eligiblePool,/g) || []).length === 2);
 t("A", "bbPersistL20WindowESPN stores the provider name on every mapped game", /provider: String\(providerName \|\| "espn"\)/.test(fnPersist || ""));
 t("A", "provider strict-L20 helpers are shipped", !!fnFromRows && !!fnPersistProv && !!fnSideState && !!fnWriteState);
+
+/* --- five-game bottleneck + UI retirement checks (fetch-failure audit) --- */
+const fnIntegrityTag = extractFn("setTeamInputIntegrityTag");
+t("A", "integrity accounting no longer caps the aligned count at five", !html.includes("completeOverall: Math.min(5,") && !html.includes("Math.min(5, count) + \"/5 aligned\""));
+t("A", "the integrity tag no longer displays a five-game 5/5 label", !html.includes("/5 aligned"));
+t("A", "canonical-ledger fallbacks use the full window, not a five-game substitute", (html.match(/bbP3SelectCanonicalLedgerSeries\([^)]*, 20\)/g) || []).length === 3 && !/bbP3SelectCanonicalLedgerSeries\([^)]*, 5\)/.test(html));
+t("A", "tracker JSON export and Military Raid buttons are permanently removed", !html.includes('id="trackerExportBtn"') && !html.includes('id="trackerMilitaryRaidBtn"'));
+const rpAt = html.indexOf("function renderPanel()");
+t("A", "the OF-1 freeze badge/panel no longer renders on the normal screen while the freeze stays active", rpAt > -1 && /return;/.test(html.slice(rpAt, rpAt + 400)) && html.indexOf("bbOverhaulFreezePanel", rpAt) > html.indexOf("return;", rpAt));
+t("A", "KBL/Sportradar rows keep the provider real season and competition identities", html.includes('g.seasonCategory != null && String(g.seasonCategory) !== "" ? String(g.seasonCategory)') && html.includes('String(g.feedScopeKey || "kbl:domestic-regular")'));
+t("A", "console-only live fetch diagnostics accessor is shipped", html.includes("window.bbLast20FetchReport = function"));
+
+if (fnIntegrityTag) {
+  const ictx = { document: { getElementById: (id) => ictx._els[id] || null } };
+  ictx._els = {};
+  const mkEl = () => ({ style: {}, textContent: "" });
+  const runTag = (count, ok) => {
+    ictx._els = { aIntegrityTag: mkEl() };
+    vm.createContext(ictx);
+    vm.runInContext(fnIntegrityTag, ictx);
+    vm.runInContext("setTeamInputIntegrityTag(\"A\", { inputIntegrity: { ok: " + ok + ", completeOverall: " + count + " } })", ictx);
+    return ictx._els.aIntegrityTag;
+  };
+  const e20 = runTag(20, true);
+  t("B", "integrity tag reports the real 20/20 aligned count", e20.textContent === "· 20/20 aligned");
+  const e7 = runTag(7, false);
+  t("B", "integrity tag reports the real 7/20 aligned count (never capped at 5)", e7.textContent === "· 7/20 aligned");
+  const e0 = runTag(0, false);
+  t("B", "integrity tag hides at zero", e0.style.display === "none");
+} else {
+  t("B", "setTeamInputIntegrityTag extracted", false);
+}
 
 if (fnFromRows && fnL20Window) {
   const pctx = { Date, Number, String, Array, Math, Set, console };
@@ -333,6 +370,12 @@ if (bbStoreSrc && fnPersist) {
     const c5 = mkStoreCtx();
     const p5 = await runPersist(c5, stats(rows20), { getWindow: (orig, lk, tid) => orig(lk, tid).slice(1) });
     t("C", "read-back missing one canonical ID -> verification fails", p5.ok === false && /does not contain every verified window game/.test(p5.error || ""));
+    /* a selected window ID with no storable record must fail persistence, never shrink the set */
+    const c6 = mkStoreCtx();
+    const statsShort = stats(rows20.slice(1));
+    statsShort.strictL20.windowEventIds = rows20.map(r => r.eventId);
+    const p6 = await runPersist(c6, statsShort);
+    t("C", "selected window ID without a canonical record -> ok:false, nothing stored, real count reported", p6.ok === false && p6.attempted === false && /only 19 map to storable records/.test(p6.error || "") && (c6.window.BBLast20.getWindow("nba", "1610612747") || []).length === 0);
 
     /* ---- provider equivalence persistence (Blocker 2): the ACTUAL shipped
        bbPersistProviderL20Window -> bbPersistL20WindowESPN -> BBLast20 chain ---- */

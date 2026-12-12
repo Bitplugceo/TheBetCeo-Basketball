@@ -13142,7 +13142,6 @@ display: none !important;
 .tracker-panel:not(.health-view) #engineHealthBatteryWrap {
 display: none !important;
 }
-.tracker-panel.health-view #trackerMilitaryRaidBtn,
 .tracker-panel.health-view #trackerEdgeLabBtn,
 .tracker-panel.health-view #trackerHealthBtn,
 .tracker-panel.health-view #trackerConfigBtn,
@@ -14888,15 +14887,6 @@ aria-label="Auto Parlay"
 </button>
 <button
 type="button"
-id="trackerMilitaryRaidBtn"
-class="tracker-insights-btn"
-title="Single-click: Military Raid · Double-click: Toggle debug view"
-onclick="triggerTrackerMilitaryRaid()"
->
-🚨
-</button>
-<button
-type="button"
 id="trackerConfigBtn"
 class="tracker-insights-btn"
 title="Self-learning engine (read-only)"
@@ -14918,14 +14908,6 @@ class="tracker-insights-btn"
 title="Copy tracker data as JSON"
 >
 🧾
-</button>
-<button
-type="button"
-id="trackerExportBtn"
-class="tracker-insights-btn"
-title="Download ALL saved picks as a full JSON file (active + archived, full market data)"
->
-⬇️
 </button>
 <span
 class="engine-battery"
@@ -36816,14 +36798,10 @@ function updateTrackerInsightsButton() {
 const copyBtn = document.getElementById("trackerCopyDataBtn");
 const copyJsonBtn = document.getElementById("trackerCopyDataJsonBtn");
 const configBtn = document.getElementById("trackerConfigBtn");
-const militaryBtn = document.getElementById("trackerMilitaryRaidBtn");
 const healthBtn = document.getElementById("trackerHealthBtn");
 const titleEl = document.getElementById("trackerHeadTitle");
 if (titleEl) {
 if (isTrackerPicksView()) titleEl.textContent = "Tracked Picks"; else if (isTrackerReportView()) titleEl.textContent = "Engine Report"; else if (isTrackerConfigsView()) titleEl.textContent = "Self-Learning Engine"; else if (isTrackerHealthView()) titleEl.textContent = "Engine Health";
-}
-if (militaryBtn) {
-militaryBtn.style.display = isTrackerConfigsView() || isTrackerHealthView() ? "none" : "";
 }
 if (healthBtn) {
 healthBtn.style.display = isTrackerReportView() ? "" : "none";
@@ -40397,9 +40375,11 @@ if (_v.matchGen != null && _gateCurGen != null && Number(_v.matchGen) !== Number
 if (_v.league != null && String(_v.league) !== _gateLeague) missing.push("verified L20 evidence belongs to league \"" + String(_v.league) + "\", current league is \"" + (_gateLeague || "(none)") + "\" (re-run Fetch Stats)");
 const _gateSel = typeof selectedTeamIds !== "undefined" && selectedTeamIds ? selectedTeamIds : null;
 if (_gateSel && _v.teamIds && typeof _v.teamIds === "object") {
-[["A", "a"], ["B", "b"]].forEach(pair => {
+/* the live app stores selected team IDs under uppercase A/B keys; accept the
+   lowercase legacy shape only as a fallback, never as a silent skip */
+[["A"], ["B"]].forEach(pair => {
 const vId = String(_v.teamIds[pair[0]] || "");
-const sId = String(_gateSel[pair[1]] || "");
+const sId = String(_gateSel[pair[0]] != null && _gateSel[pair[0]] !== "" ? _gateSel[pair[0]] : _gateSel[pair[0].toLowerCase()] || "");
 if (vId && sId && vId !== sId) missing.push("verified L20 evidence team " + pair[0] + " ID " + vId + " does not match current team ID " + sId + " (re-run Fetch Stats)");
 });
 }
@@ -54073,12 +54053,13 @@ const el = document.getElementById(id);
 if (!el) return;
 const q = stats?.inputIntegrity || null;
 const count = Number(q?.completeOverall || 0);
-if (q?.ok && count >= 5) {
+/* real counts against the L20 requirement of 20, never a five-game cap */
+if (q?.ok && count >= 20) {
 el.style.color = "#2f8f4a";
-el.textContent = "· 5/5 aligned";
+el.textContent = "· " + count + "/20 aligned";
 } else if (q && count > 0) {
 el.style.color = "#d98a00";
-el.textContent = "· " + Math.min(5, count) + "/5 aligned";
+el.textContent = "· " + count + "/20 aligned";
 } else {
 el.style.display = "none";
 }
@@ -54096,7 +54077,7 @@ const values = raw.slice(0, 20), dateValues = dates.slice(0, 20), tags = bbTagsF
 const selected = bbP3SelectValidatedHistory(values, dateValues, tags, root, 20, "ft", bbP3ResolveTeamId(root, side), bbP3ResolveCompetitionId(root, side));
 if (selected.length) return selected;
 }
-const ledger = typeof bbP3SelectCanonicalLedgerSeries === "function" ? bbP3SelectCanonicalLedgerSeries(side, ctx, root, "ft", "scored", 5) : [];
+const ledger = typeof bbP3SelectCanonicalLedgerSeries === "function" ? bbP3SelectCanonicalLedgerSeries(side, ctx, root, "ft", "scored", 20) : [];
 if (ledger.length) return ledger;
 if (typeof engineDebug === "function") engineDebug("P3 overall history refused: five-game canonical history unavailable or identity/cutoff mismatch", {
 side: side,
@@ -59420,7 +59401,7 @@ ok: _ftLedgerAligned && overallGameRows.length >= 5,
 overallAligned: _ftLedgerAligned,
 h1Aligned: _h1Aligned && _periodLedgerAligned,
 quartersAligned: _quartersAligned,
-completeOverall: Math.min(5, overallGameRows.length),
+completeOverall: overallGameRows.length,
 completeOverall5: overallGameRows.length,
 completeHome: homeGameRows5.length,
 completeAway: awayGameRows5.length,
@@ -61272,7 +61253,7 @@ schedulePartial: ctx.bundle.partial === true,
 h1Aligned: h1Scored.length === h1Allowed.length,
 h2Aligned: h2Scored.length === h2Allowed.length,
 quartersAligned: false,
-completeOverall: Math.min(5, selected.length),
+completeOverall: selected.length,
 completeOverall5: selected5.length,
 overallGameRows: canonical,
 overallGameRows5: canonical5,
@@ -64303,9 +64284,12 @@ teamId: tCode,
 opponentId: String(opp?.code || ""),
 completed: true,
 provider: provider,
-competitionId: String(bbH2HEventCompetitionId(g) || ""),
+/* real identities only: the provider competition id when the source supplies one,
+   otherwise the verified canonical feed-scope key; the season is the provider own
+   season label (seasonCategory) when no numeric season id exists in the feed */
+competitionId: String(bbH2HEventCompetitionId(g) || (g.feedScopeVerified === true ? String(g.feedScopeKey || "kbl:domestic-regular") : "")),
 competitionName: bbH2HEventCompetitionId(g) ? "Sportradar competition " + String(g.utid || "") : "KBL domestic regular season (verified feed scope)",
-seasonId: g.seasonId == null ? null : String(g.seasonId),
+seasonId: g.seasonId != null && String(g.seasonId) !== "" ? String(g.seasonId) : (g.seasonCategory != null && String(g.seasonCategory) !== "" ? String(g.seasonCategory) : null),
 seasonCategory: String(g.seasonCategory || "").toUpperCase(),
 feedScopeVerified: isKblScope,
 feedScopeProvider: isKblScope ? "kbl-official-domestic-regular" : "",
@@ -69547,6 +69531,13 @@ if (!games.length) {
 result.error = "no verified window games to store";
 return result;
 }
+/* fail closed when any selected window ID has no canonical record: the stored set
+   must be exactly the selected window, never a silently reduced subset */
+const _expectedWindowIds = ((stats && stats.strictL20 && stats.strictL20.windowEventIds) || []).map(x => String(x));
+if (_expectedWindowIds.length && games.length !== _expectedWindowIds.length) {
+result.error = "selected L20 window has " + _expectedWindowIds.length + " canonical IDs but only " + games.length + " map to storable records (missing: " + _expectedWindowIds.filter(id => !games.some(g => g.id === id)).slice(0, 5).join(", ") + ")";
+return result;
+}
 result.attempted = true;
 const write = store.recordGames(String(leagueKey || ""), String(teamId), games);
 if (!write || write.ok !== true) {
@@ -69717,6 +69708,15 @@ window.__bbL20StoreState.B = Object.assign({
 teamId: String(teamBId),
 leagueKey: String(league || "")
 }, _l20StoreB);
+if (typeof window.bbLast20FetchReport !== "function") {
+window.bbLast20FetchReport = function() {
+return {
+verified: window.__bbL20Verified || null,
+store: window.__bbL20StoreState || null,
+diagnostics: window.__bbSummaryFetchDiag || null
+};
+};
+}
 if (_l20StoreA.attempted && !_l20StoreA.ok) engineDebug("BBLast20 persistence failed for team A", {
 teamId: teamAId,
 error: _l20StoreA.error
@@ -70439,13 +70439,13 @@ break;
 if (!Array.isArray(arr)) arr = metric === "allowed" ? ctx?.[marketKey + "Allowed"] : ctx?.[marketKey + "Scored"] || ctx?.scored5 || ctx?.scored;
 if (!Array.isArray(dates)) dates = ctx?.[marketKey + (metric === "allowed" ? "AllowedDates" : "ScoredDates")] || (metric === "scored" ? ctx?.scoredDates : null);
 if (!Array.isArray(arr) || !arr.length || !Array.isArray(dates) || dates.length !== arr.length) {
-const fallback = bbP3SelectCanonicalLedgerSeries(side, ctx, root, marketKey, metric, 5);
+const fallback = bbP3SelectCanonicalLedgerSeries(side, ctx, root, marketKey, metric, 20);
 return fallback.length ? fallback : [];
 }
 const values = arr.slice(0, 20), dateValues = dates.slice(0, 20), tags = bbTagsForSeries(ctx, values, dateValues, marketKey);
 let out = bbP3SelectValidatedHistory(values, dateValues, tags, root, 20, marketKey, bbP3ResolveTeamId(root, side), bbP3ResolveCompetitionId(root, side));
 if (!out.length) {
-const ledger = bbP3SelectCanonicalLedgerSeries(side, ctx, root, marketKey, metric, 5);
+const ledger = bbP3SelectCanonicalLedgerSeries(side, ctx, root, marketKey, metric, 20);
 if (ledger.length) out = ledger;
 }
 if (!out.length && typeof engineDebug === "function") engineDebug("P3 fetched history refused: five-game cutoff, exact competition, completed-event identity or aligned source metadata missing", {
@@ -78125,11 +78125,6 @@ headerErrorBtn.classList.remove("active");
 }
 const trackerToggleBtn = document.getElementById("trackerToggleBtn");
 if (trackerToggleBtn) trackerToggleBtn.addEventListener("click", withErrorBoundary(openTrackerModal, "openTrackerModal"));
-const trackerMilitaryRaidBtn = document.getElementById("trackerMilitaryRaidBtn");
-if (trackerMilitaryRaidBtn) trackerMilitaryRaidBtn.addEventListener("dblclick", e => {
-e.stopImmediatePropagation();
-toggleTrackerDebugView();
-});
 const trackerConfigBtn = document.getElementById("trackerConfigBtn");
 if (trackerConfigBtn) trackerConfigBtn.addEventListener("click", toggleTrackerConfigsView);
 const trackerHealthBtn = document.getElementById("trackerHealthBtn");
@@ -78178,10 +78173,6 @@ trackerCopyDataJsonBtn.textContent = orig;
 }, 1500);
 };
 copyTextToClipboard(json, setFb);
-});
-const trackerExportBtn = document.getElementById("trackerExportBtn");
-if (trackerExportBtn) trackerExportBtn.addEventListener("click", function() {
-bbTrackerExportAll();
 });
 const trackerHeadTitle = document.getElementById("trackerHeadTitle");
 if (trackerHeadTitle) trackerHeadTitle.addEventListener("click", () => {
@@ -110054,6 +110045,10 @@ window.__BB_OVERHAUL_LAST_SELF_TEST = report;
 return report;
 };
 function renderPanel() {
+/* visible owner/backup UI retired by owner directive: no badge, no panel, no archive
+   buttons on the normal screen. The freeze itself, its protections, the internal
+   self-test and every window.__bbOverhaul* recovery/export function stay active. */
+return;
 try {
 if (document.getElementById("bbOverhaulFreezePanel")) return;
 var st = window.__bbOverhaulStatus ? window.__bbOverhaulStatus() : null;

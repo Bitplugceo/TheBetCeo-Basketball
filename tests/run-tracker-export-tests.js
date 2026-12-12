@@ -27,8 +27,8 @@ function t(name, cond, detail) {
 }
 
 /* shipped-UI checks */
-t("ex-0a: the tracker header ships an export button wired to bbTrackerExportAll",
-  html.includes('id="trackerExportBtn"') && html.includes('bbTrackerExportAll();'), null);
+t("ex-0a: the tracker JSON export button is permanently removed from the header (owner directive), while the export implementation stays shipped",
+  !html.includes('id="trackerExportBtn"') && !html.includes('bbTrackerExportAll();\n') && html.includes("function bbTrackerExportAll"), null);
 t("ex-0b: the block performs no network access and names no production store keys",
   block.indexOf("fetch(") === -1 && block.indexOf("XMLHttpRequest") === -1 &&
   block.indexOf("localStorage") === -1 &&

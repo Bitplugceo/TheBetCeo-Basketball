@@ -72,7 +72,9 @@ function makeDeviceIdb() {
           return r;
         }
       };
-      setTimeout(() => { if (tx.oncomplete) tx.oncomplete.call(tx, {}); }, 2);
+      /* real IDB fires transaction complete only after every request completes;
+         a longer timer keeps that ordering deterministic even under CPU load */
+      setTimeout(() => { if (tx.oncomplete) tx.oncomplete.call(tx, {}); }, 25);
       tx.objectStore = () => obj;
       return tx;
     }
