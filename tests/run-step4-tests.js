@@ -27,6 +27,7 @@ const evidenceSource = extract("/* === BB-HIST-EVIDENCE-V1 BEGIN === */", "/* ==
 const backfillSource = extract("/* === BB-HIST-BACKFILL-V1 BEGIN === */", "/* === BB-HIST-BACKFILL-V1 END === */");
 const queueSource = extract("/* === BB-HIST-QUEUE-V1 BEGIN === */", "/* === BB-HIST-QUEUE-V1 END === */");
 const repair2Source = extract("/* === BB-HIST-REPAIR2-V1 BEGIN === */", "/* === BB-HIST-REPAIR2-V1 END === */");
+const debugLogSource = extract("/* === BB-HIST-DEBUGLOG-V1 BEGIN === */", "/* === BB-HIST-DEBUGLOG-V1 END === */");
 
 let passed = 0, failed = 0;
 const failures = [];
@@ -82,6 +83,7 @@ function makeSandbox(extra) {
   vm.createContext(sb);
   vm.runInContext(blockSource, sb, { filename: "ledger" });
   vm.runInContext(crumbSource, sb, { filename: "crumb" });
+  vm.runInContext(debugLogSource, sb, { filename: "debuglog" });
   vm.runInContext(repairSource, sb, { filename: "repair" });
   vm.runInContext(samplesSource, sb, { filename: "samples" });
   return sb;
@@ -1111,6 +1113,7 @@ suiteBegin();
     vm.createContext(sb);
     vm.runInContext(blockSource, sb, { filename: "ledger" });
     vm.runInContext(crumbSource, sb, { filename: "crumb" });
+    vm.runInContext(debugLogSource, sb, { filename: "debuglog" });
     vm.runInContext(repairSource, sb, { filename: "repair" });
     vm.runInContext(samplesSource, sb, { filename: "samples" });
     vm.runInContext(queueSource, sb, { filename: "queue" });
@@ -1612,5 +1615,53 @@ suiteBegin();
     stressOk, stressOut.slice(-600));
   if (stressOk) console.log("    [measured] " + stressOut.trim());
 })().catch(suiteCrash("async-suite")).then(suiteEnd);
+
+/* -------------- dl-0: engine debug log (director demand: everything logs to the debug page) -------------- */
+suiteBegin();
+(async function () {
+  const sb = makeSandbox();
+  t("dl-0a: the debug log API exists after the shipped blocks load (log / entries / clear)",
+    typeof sb.__bbHistDebugLog === "function" && typeof sb.__bbHistDebugLogEntries === "function" && typeof sb.__bbHistDebugLogClear === "function", null);
+  sb.__bbHistDebugLog("backfill", "start slugs=9 daysBack=60 dates=540");
+  sb.__bbHistDebugLog("queue", "pred-1 -> COMPLETE_LOCKED");
+  const entries = sb.__bbHistDebugLogEntries(10);
+  t("dl-0b: entries(n) returns {at, stage, msg} records in insertion order",
+    entries.length === 2 && entries[0].stage === "backfill" && entries[0].msg === "start slugs=9 daysBack=60 dates=540" && typeof entries[0].at === "number", entries);
+  for (let i = 0; i < 450; i++) sb.__bbHistDebugLog("s" + i, "m" + i);
+  const capped = sb.__bbHistDebugLogEntries(1000);
+  t("dl-0c: the ring is capped at 400 entries (bounded localStorage, never grows unbounded)",
+    capped.length === 400 && capped[capped.length - 1].msg === "m449" && capped[0].msg === "m50", capped.length);
+  const long = "x".repeat(500);
+  sb.__bbHistDebugLog(long, long);
+  const trunc = sb.__bbHistDebugLogEntries(1)[0];
+  t("dl-0d: stage is truncated to 40 chars and msg to 140 chars (write size is hard-bounded)",
+    trunc.stage.length === 40 && trunc.msg.length === 140, { stage: trunc.stage.length, msg: trunc.msg.length });
+  sb.__bbHistDebugLogClear();
+  t("dl-0e: clear empties the log", sb.__bbHistDebugLogEntries(10).length === 0, null);
+  const sbBreak = makeSandbox();
+  sbBreak.localStorage.setItem = () => { throw new Error("quota"); };
+  let logThrew = false;
+  try { sbBreak.__bbHistDebugLog("stage", "msg"); } catch (_e) { logThrew = true; }
+  t("dl-0f: debug-log writes are failure-silent (never break the run they measure)", logThrew === false, null);
+  /* the panel source renders the debug entries and the export carries them */
+  const pipeBlock = fs.readFileSync(path.join(repoRoot, "index.html"), "utf8");
+  t("dl-0g: the Data-tools panel has an 'Engine debug log' toggle backed by __bbHistDebugLogEntries",
+    pipeBlock.indexOf('id="bbHistPipelineDebug"') !== -1 && pipeBlock.indexOf('id="bbHistPipelineDebugLog"') !== -1
+    && /bbHistPipelineDebug"\)\.addEventListener/.test(pipeBlock) && pipeBlock.indexOf("__bbHistDebugLogEntries(150)") !== -1, null);
+  t("dl-0h: collectExport() includes the debug log and the crash point in every exported report",
+    /debugLog: typeof root\.__bbHistDebugLogEntries === "function" \? root\.__bbHistDebugLogEntries\(400\) : null/.test(pipeBlock)
+    && /crumbReport: typeof root\.__bbHistCrumbReport === "function"/.test(pipeBlock), null);
+  t("dl-0i: the repair block logs per-fixture queue outcomes and batch checkpoints",
+    /root\.__bbHistDebugLog\("queue", String\(job\.predictionId \|\| job\.jobKey\)/.test(pipeBlock)
+    && pipeBlock.indexOf('root.__bbHistDebugLog("queue", "batch " + totals.batches + " checkpointed') !== -1, null);
+  t("dl-0j: ESPN backfill writes a per-date crumb + debug entry naming the exact league/date processed",
+    pipeBlock.indexOf('root.__bbHistCrumb("bf:" + slug + ":" + key') !== -1
+    && pipeBlock.indexOf('root.__bbHistDebugLog("backfill", slug + " " + key') !== -1, null);
+  t("dl-0k: the Run button shows live backfill progress (league, date, dayIndex/daysTotal, games) instead of a frozen step name",
+    /name === "backfill" && info && typeof info\.dayIndex === "number"/.test(pipeBlock)
+    && pipeBlock.indexOf('info.dayIndex + "/" + info.daysTotal') !== -1, null);
+  t("dl-0l: R2 push and restore outcomes are logged to the debug page",
+    pipeBlock.indexOf('root.__bbHistDebugLog("r2push"') !== -1 && pipeBlock.indexOf('root.__bbHistDebugLog("r2restore"') !== -1, null);
+})().catch(suiteCrash("dl-suite")).then(suiteEnd);
 
 /* ------------------------------------------------------------------------------ summary */

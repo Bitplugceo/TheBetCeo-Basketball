@@ -17,6 +17,7 @@ function extract(a, b) {
 const pipelineSource = extract("/* === BB-HIST-PIPELINE-V1 BEGIN === */", "/* === BB-HIST-PIPELINE-V1 END === */");
 const backfillSource = extract("/* === BB-HIST-BACKFILL-V1 BEGIN === */", "/* === BB-HIST-BACKFILL-V1 END === */");
 const ledgerSource = extract("/* === BB-HIST-LEDGER-V1 BEGIN === */", "/* === BB-HIST-LEDGER-V1 END === */");
+const debugLogSource = extract("/* === BB-HIST-DEBUGLOG-V1 BEGIN === */", "/* === BB-HIST-DEBUGLOG-V1 END === */");
 
 let passed = 0, failed = 0;
 const failures = [];
@@ -54,6 +55,7 @@ function makeSandbox() {
     removeItem: k => { ls.delete(k); }
   };
   vm.createContext(sb);
+  vm.runInContext(debugLogSource, sb, { filename: "debuglog" });
   vm.runInContext(pipelineSource, sb, { filename: "pipeline" });
   return { sb, ls, learnerProgress, learnerProgressHistory };
 }
@@ -750,6 +752,51 @@ function makeFakeTracker(sb, picks) {
   t("pl-32: summarizeRun composes an overall Step-4 verdict line (COMPLETE only when no mandatory component failed)",
     pipelineSource.indexOf("\"Step 4 overall: INCOMPLETE — \" + fails.join(\" · \")") !== -1 &&
     pipelineSource.indexOf("\"Step 4 overall: COMPLETE\"") !== -1, null);
+
+  /* ===== NEW pl-dl: engine debug log wiring in callFn (everything logs to the debug page) ===== */
+  {
+    const { sb } = makeSandbox();
+    sb.__bbHistRepairWireSourcesWithLearnerDb = () => Promise.resolve({ sources: [] });
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ teams: {} }) });
+    sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
+    sb.__bbHistRepairRun = () => Promise.resolve({ ok: true });
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    const entry = await sb.__bbHistPipelineRun({});
+    const entries = sb.__bbHistDebugLogEntries(400);
+    const stages = entries.map(e => e.stage);
+    t("pl-dl-a: every pipeline step start is logged to the debug page before it runs",
+      entry.ok === true && stages.indexOf("wire") !== -1 && stages.indexOf("ledger") !== -1
+      && stages.indexOf("evidence") !== -1 && stages.indexOf("repair") !== -1 && stages.indexOf("verify") !== -1,
+      { stages: stages.join(",") });
+    t("pl-dl-b: each successful step logs an 'ok' outcome entry",
+      entries.some(e => e.stage === "verify" && e.msg === "ok"), entries.filter(e => e.stage === "verify"));
+  }
+  {
+    const { sb } = makeSandbox();
+    sb.__bbHistRepairWireSourcesWithLearnerDb = () => Promise.resolve({ ok: false, reason: "wire_reported_failure" });
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ teams: {} }) });
+    sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
+    sb.__bbHistRepairRun = () => Promise.resolve({ ok: true });
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    await sb.__bbHistPipelineRun({});
+    const entries = sb.__bbHistDebugLogEntries(400);
+    t("pl-dl-c: a step resolving {ok:false} is logged as 'reported_failure' with its real reason (never as ok)",
+      entries.some(e => e.stage === "wire" && e.msg.indexOf("reported_failure: wire_reported_failure") === 0)
+      && !entries.some(e => e.stage === "wire" && e.msg === "ok"),
+      entries.filter(e => e.stage === "wire"));
+  }
+  {
+    const { sb } = makeSandbox();
+    sb.__bbHistRepairWireSourcesWithLearnerDb = () => Promise.reject(new Error("boom_in_wire"));
+    sb.__bbHistLedgerReady = () => Promise.resolve({ snapshot: () => ({ teams: {} }) });
+    sb.BBHistEvidence = { run: () => Promise.resolve({ ok: true }) };
+    sb.__bbHistRepairRun = () => Promise.resolve({ ok: true });
+    sb.__bbHistRepair2Verify = () => Promise.resolve({ ok: true });
+    await sb.__bbHistPipelineRun({});
+    const entries = sb.__bbHistDebugLogEntries(400);
+    t("pl-dl-d: a thrown step error is logged as 'error: <message>' on the debug page",
+      entries.some(e => e.stage === "wire" && e.msg === "error: boom_in_wire"), entries.filter(e => e.stage === "wire"));
+  }
 
   /* summary */
   setTimeout(() => {

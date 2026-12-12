@@ -398,6 +398,17 @@ The repair is a chunked, resumable queue — never one full-database operation.
   page creation, provider fetch, ledger ingestion, ledger flush, sample
   transaction, repair checkpoint, R2 backup) from the Learning page, and small
   counters report pages processed and batch sizes.
+- **Engine debug log** (`BB-HIST-DEBUGLOG-V1`, `BB_HIST_DEBUGLOG_V1`): a bounded
+  ring (400 entries, stage ≤ 40 chars, message ≤ 140 chars, failure-silent writes)
+  recording the full journey, not just the crash point: every pipeline step
+  start/ok/reported-failure, every ESPN backfill date (`slug dateKey games=N (n/total)`),
+  every queue batch start/checkpoint and per-fixture outcome, and every R2
+  push/restore result. Viewed from the 🧰 panel's **Engine debug log** toggle;
+  included in every exported repair report (`debugLog` + `crumbReport`). The
+  backfill's per-date entries pinpoint exactly which league/date was being
+  committed when a page was killed during the ≥15-minute sequential fetch run, and
+  the Run button shows live backfill progress (league, date, day/total, games)
+  instead of a frozen step name.
 - **Learning-page progress UI**: reads aggregate counters only (never all sample
   rows): total discovered / completed+locked / incomplete / remaining, current
   batch number and size, current fixture, per-team overall/home/away progress,

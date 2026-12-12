@@ -111867,6 +111867,52 @@ else setTimeout(renderPanel, 300);
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-CRUMB-V1 END === */
 
+/* === BB-HIST-DEBUGLOG-V1 BEGIN === */
+/* STEP 4 — engine debug log (director demand: "anything we do, let it log in the
+   engine debug page"). A bounded, human-readable event ring in localStorage that
+   survives tab crashes, viewable from the Data-tools panel without a console.
+   Unlike crumbs (crash-point marker only), this records the journey: every pipeline
+   step outcome, every backfill date processed, every queue batch, every R2 push.
+   Own key only, every write failure-silent, hard caps so it can never grow unbounded:
+   400 entries, stage ≤ 40 chars, message ≤ 140 chars (~60 KB worst case). */
+(function (root) {
+  "use strict";
+  if (!root || root.__bbHistDebugLog) return;
+  var SCHEMA = "bb-hist-debuglog-v1";
+  var LS_KEY = "BB_HIST_DEBUGLOG_V1";
+  var MAX_ENTRIES = 400;
+  var MAX_STAGE_CHARS = 40;
+  var MAX_MSG_CHARS = 140;
+  function readAll() {
+    try {
+      var raw = root.localStorage ? root.localStorage.getItem(LS_KEY) : null;
+      var o = raw ? JSON.parse(raw) : null;
+      if (o && o.schemaVersion === SCHEMA && Array.isArray(o.entries)) return o.entries;
+    } catch (_e) {}
+    return [];
+  }
+  function log(stage, msg) {
+    try {
+      var entries = readAll();
+      entries.push({
+        at: Date.now(),
+        stage: String(stage == null ? "" : stage).slice(0, MAX_STAGE_CHARS),
+        msg: String(msg == null ? "" : msg).slice(0, MAX_MSG_CHARS)
+      });
+      if (entries.length > MAX_ENTRIES) entries = entries.slice(-MAX_ENTRIES);
+      root.localStorage.setItem(LS_KEY, JSON.stringify({ schemaVersion: SCHEMA, entries: entries }));
+    } catch (_e) {}
+  }
+  root.__bbHistDebugLog = log;
+  root.__bbHistDebugLogEntries = function (n) {
+    var entries = readAll();
+    var take = typeof n === "number" && n > 0 ? n : entries.length;
+    return entries.slice(-take);
+  };
+  root.__bbHistDebugLogClear = function () { try { root.localStorage.removeItem(LS_KEY); } catch (_e) {} };
+})(typeof window !== "undefined" ? window : globalThis);
+/* === BB-HIST-DEBUGLOG-V1 END === */
+
 /* === BB-HIST-REPAIR-V1 BEGIN === */
 /* STEP 4 — prediction-history repair job (director requirement R1).
    For EVERY saved prediction, re-derive (refetch) each team's latest 20 eligible completed
@@ -113583,7 +113629,9 @@ else setTimeout(renderPanel, 300);
       repairRecords: typeof root.__bbHistRepairRecords === "function" ? root.__bbHistRepairRecords() : null,
       repairStatus: typeof root.__bbHistRepairStatus === "function" ? root.__bbHistRepairStatus() : null,
       lastWire: lastWire || (readLS(LS_KEY) || {}).lastWire || null,
-      lastVerify: (readLS(LS_KEY) || {}).lastVerify || null
+      lastVerify: (readLS(LS_KEY) || {}).lastVerify || null,
+      debugLog: typeof root.__bbHistDebugLogEntries === "function" ? root.__bbHistDebugLogEntries(400) : null,
+      crumbReport: typeof root.__bbHistCrumbReport === "function" ? root.__bbHistCrumbReport().suspectedCrashAfter : null
     };
     return exp;
   }
@@ -114460,6 +114508,7 @@ else setTimeout(renderPanel, 300);
         return nextBatch(batchSize, function (j) { return evaluated[j.jobKey] === true; }).then(function (jobs) {
           if (!jobs.length) return null;
           totals.batches++;
+          if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("queue", "batch " + totals.batches + " start: " + jobs.length + " fixture(s)");
           return setMeta({ currentBatch: totals.batches, batchJobs: jobs.length, stage: "batch" + totals.batches }).then(function () {
             var outcomes = [];
             var chain = Promise.resolve();
@@ -114519,6 +114568,7 @@ else setTimeout(renderPanel, 300);
                     record.samples = { stored: true, homeGames: sample.h && sample.h.g ? sample.h.g.length : 0, awayGames: sample.a && sample.a.g ? sample.a.g.length : 0 };
                   }
                   if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:fixture");
+                  if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("queue", String(job.predictionId || job.jobKey).slice(0, 24) + " -> " + status + (complete ? "" : " (" + JSON.stringify(counts) + ")"));
                 }, function (err) {
                   totals.incomplete++;
                   job.status = STATUS.HISTORY_INCOMPLETE;
@@ -114527,6 +114577,7 @@ else setTimeout(renderPanel, 300);
                   job.checkpointAt = Date.now();
                   outcomes.push({ jobKey: job.jobKey, job: job, result: null, sample: null, prevStatus: prevStatus });
                   if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:fixture(error)");
+                  if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("queue", String(job.predictionId || job.jobKey).slice(0, 24) + " error: " + job.lastError.slice(0, 90));
                 }).then(function () {
                   return yieldToBrowser();
                 });
@@ -114568,6 +114619,7 @@ else setTimeout(renderPanel, 300);
                   }).then(function () { return { next: true }; });
                 }
                 return setMeta({ lastCheckpointAt: Date.now(), stage: "checkpoint", lockedTotal: totals.locked }).then(function () {
+                  if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("queue", "batch " + totals.batches + " checkpointed: locked=" + totals.locked + " incomplete=" + totals.incomplete + " storageErr=" + totals.storageErrors);
                   if (typeof opts.onBatchComplete === "function") {
                     try { opts.onBatchComplete({ batch: totals.batches, jobs: jobs.length, locked: totals.locked, incomplete: totals.incomplete, storageErrors: totals.storageErrors, totals: totals }); } catch (_e) {}
                   }
@@ -115126,6 +115178,8 @@ else setTimeout(renderPanel, 300);
     var todayUtc0 = Math.floor(Date.now() / DAY_MS) * DAY_MS;
     var totalDates = slugs.length * daysBack;
     var processedDates = 0;
+    if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:backfill(" + totalDates + " dates)");
+    if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("backfill", "start slugs=" + slugs.length + " daysBack=" + daysBack + " dates=" + totalDates + " delay=" + delayMs + "ms");
 
     function fetchWithFallback(url) {
       return Promise.resolve().then(function () { return fetchImpl(url); }).then(function (resp) {
@@ -115233,6 +115287,11 @@ else setTimeout(renderPanel, 300);
                     });
                     summary.datesFetched++; summary.gamesIngested += ingested;
                     markAndCheckpoint(key, { at: fetchedAtMs, games: ingested, rejected: rejected });
+                    /* Per-date trail: after a Safari kill mid-backfill (a >=15-minute
+                       540-fetch run), the crumb names the exact league/date that was
+                       being committed, and the debug log records the whole journey. */
+                    if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("bf:" + slug + ":" + key + " " + processedDates + "/" + totalDates);
+                    if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("backfill", slug + " " + key + " games=" + ingested + " rejected=" + rejected + " total=" + summary.gamesIngested + " (" + processedDates + "/" + totalDates + ")");
                     try {
                       if (typeof opts.onProgress === "function") {
                         opts.onProgress({ slug: slug, leagueIndex: slugIndex + 1, leagues: slugs.length,
@@ -115521,19 +115580,24 @@ else setTimeout(renderPanel, 300);
     /* Task 0: breadcrumb every pipeline step start/end so a tab crash leaves the exact
        stage on disk (the Learning panel reports the last unterminated "start:"). */
     if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:" + label);
+    if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog(label, "start");
     return Promise.resolve().then(fn).then(function (out) {
       if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:" + label);
       /* A resolved promise that itself carries {ok:false} is a FAILED operation, not a
          successful one: the step must report the failure the operation declared. */
       if (out && typeof out === "object" && out.ok === false) {
+        if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog(label, "reported_failure: " + String(out.reason || out.error || "?").slice(0, 100));
         done({ ok: false, reason: String(out.reason || out.error || "operation_reported_failure"), result: out });
         return out;
       }
+      if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog(label, "ok");
       done({ ok: true, result: out });
       return out;
     }, function (err) {
-      if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:" + label + "(error:" + String(err && err.message || err).slice(0, 40) + ")");
-      done({ ok: false, reason: "failed", error: String(err && err.message || err) });
+      var msg = String(err && err.message || err);
+      if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:" + label + "(error:" + msg.slice(0, 40) + ")");
+      if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog(label, "error: " + msg.slice(0, 100));
+      done({ ok: false, reason: "failed", error: msg });
       return null;
     });
   }
@@ -116422,7 +116486,9 @@ else setTimeout(renderPanel, 300);
         '<button type="button" id="bbHistPipelineExport" style="display:block;width:100%;margin:6px 0;background:#1565c0;color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;cursor:pointer">Export repair report</button>' +
         '<button type="button" id="bbHistPipelineDeleteSofa" style="display:block;width:100%;margin:6px 0;background:#c62828;color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;cursor:pointer">Delete SofaScore manual predictions</button>' +
         '<button type="button" id="bbHistPipelineForceR2" style="display:block;width:100%;margin:6px 0;background:#455a64;color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;cursor:pointer">Force R2 backup now</button>' +
-        '<div id="bbHistPipelineLog" style="margin-top:8px;max-height:160px;overflow:auto;font-size:11px;color:#aaa;white-space:pre-wrap"></div>';
+        '<button type="button" id="bbHistPipelineDebug" style="display:block;width:100%;margin:6px 0;background:#37474f;color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;cursor:pointer">Engine debug log</button>' +
+        '<div id="bbHistPipelineLog" style="margin-top:8px;max-height:160px;overflow:auto;font-size:11px;color:#aaa;white-space:pre-wrap"></div>' +
+        '<div id="bbHistPipelineDebugLog" style="display:none;margin-top:8px;max-height:220px;overflow:auto;font-size:11px;color:#9fd49f;white-space:pre-wrap"></div>';
       root.document.body.appendChild(panel);
 
       var status = function (msg) {
@@ -116474,7 +116540,13 @@ else setTimeout(renderPanel, 300);
         if (typeof root.__bbHistCrumbClear === "function") root.__bbHistCrumbClear();
         status("Running…");
         runPipeline({ export: false, onStep: function (name, info) {
-          status("Step: " + name + (info && info.skipped ? " (skipped)" : ""));
+          /* backfill is a >=15-minute sequential fetch run: show the live league/date
+             so the user SEES movement instead of a frozen "Step: backfill". */
+          var extra = "";
+          if (name === "backfill" && info && typeof info.dayIndex === "number") {
+            extra = " — " + (info.slug || "espn") + " " + (info.dateKey || "") + " (" + info.dayIndex + "/" + info.daysTotal + " dates, " + (info.gamesIngested || 0) + " games)";
+          }
+          status("Step: " + name + extra + (info && info.skipped ? " (skipped)" : ""));
         } }).then(function (entry) {
           status(entry.ok ? "✔ Pipeline finished OK" : "✖ Pipeline finished with failures — see log");
           refreshLog();
@@ -116498,6 +116570,22 @@ else setTimeout(renderPanel, 300);
               (sm ? " · samples: " + (sm.ok === true ? "ok" : (sm.reason || sm.error || "failed") + (sm.error ? " [" + sm.error + "]" : "") + (sm.detail ? " (" + sm.detail + ")" : "")) : ""));
           }
         }).catch(function (err) { status("✖ R2 backup error: " + String(err && err.message || err)); });
+      });
+      root.document.getElementById("bbHistPipelineDebug").addEventListener("click", function () {
+        var el = root.document.getElementById("bbHistPipelineDebugLog");
+        if (!el) return;
+        var show = el.style.display === "none";
+        el.style.display = show ? "block" : "none";
+        if (show && typeof root.__bbHistDebugLogEntries === "function") {
+          var entries = root.__bbHistDebugLogEntries(150);
+          el.textContent = entries.length
+            ? entries.map(function (en) {
+                var d = new Date(en.at);
+                var t = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2);
+                return t + " " + en.stage + " — " + en.msg;
+              }).join("\n")
+            : "No debug entries yet.";
+        }
       });
       root.document.getElementById("bbHistPipelineDeleteSofa").addEventListener("click", function () {
         var found = sofascorePicks();
@@ -116793,6 +116881,7 @@ else setTimeout(renderPanel, 300);
       pushKind("samples", collectSamples, fetchImpl, !!opts.force)
     ]).then(function (rs) {
       var entry = { pushedAt: new Date().toISOString(), ledger: rs[0], repair: rs[1], samples: rs[2], ok: rs[0].ok === true && rs[1].ok === true && rs[2].ok === true };
+      if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("r2push", entry.ok ? "ok ledger/repair/samples" : "fail ledger=" + String(rs[0].reason || "ok").slice(0, 30) + " repair=" + String(rs[1].reason || "ok").slice(0, 30) + " samples=" + String(rs[2].reason || "ok").slice(0, 30));
       var st = readState();
       st.lastPush = entry;
       writeState(st);
@@ -116903,6 +116992,7 @@ else setTimeout(renderPanel, 300);
     }
     return Promise.all([restoreKind("ledger", fetchImpl), restoreKind("repair", fetchImpl), restoreKind("samples", fetchImpl)]).then(function (rs) {
       var entry = { restoredAt: new Date().toISOString(), ledger: rs[0], repair: rs[1], samples: rs[2], ok: rs[0].ok === true && rs[1].ok === true && rs[2].ok === true };
+      if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("r2restore", ["ledger", "repair", "samples"].map(function (k, i) { return k + "=" + String(rs[i].action || rs[i].reason || "?"); }).join(" "));
       try {
         var st = readState();
         st.lastRestore = entry;
