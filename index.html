@@ -69458,6 +69458,41 @@ window.__bbL20StoreState.A = Object.assign({
 teamId: String(teamAId),
 leagueKey: String(league || "")
 }, _l20StoreA);
+try {
+const _fxMeta20 = typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() || {} : {};
+const _verifiedSide20 = (stats, storeState) => {
+const sl = stats && stats.strictL20 || {};
+const compSet = [];
+((stats && stats.overallGameRows) || []).forEach(r => {
+const c = String(r.competitionId || "");
+if (c && compSet.indexOf(c) < 0) compSet.push(c);
+});
+return {
+ids: (sl.windowEventIds || []).map(x => String(x)),
+status: sl.status || "unknown",
+seasonId: sl.seasonId || "",
+seasonResolution: sl.seasonResolution || "unknown",
+competitionIds: compSet,
+ftCount: sl.ftVerified || 0,
+h1Count: sl.h1Verified || 0,
+qCount: sl.qVerified,
+storeOk: !!(storeState && storeState.ok === true),
+storeSize: storeState ? Number(storeState.size) || 0 : 0
+};
+};
+window.__bbL20Verified = {
+at: Date.now(),
+matchGen: _espnFetchGen,
+league: String(league || ""),
+fixtureEventId: String(_fxMeta20.eventId || ""),
+teamIds: {
+A: String(teamAId),
+B: String(teamBId)
+},
+A: _verifiedSide20(aStats, _l20StoreA),
+B: _verifiedSide20(bStats, _l20StoreB)
+};
+} catch (_eV20) {}
 window.__bbL20StoreState.B = Object.assign({
 teamId: String(teamBId),
 leagueKey: String(league || "")
