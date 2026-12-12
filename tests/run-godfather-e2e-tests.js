@@ -214,6 +214,64 @@ if (fnGate) {
   t("B", "bbApplyL20CompletenessGate extracted", false);
 }
 
+/* ---------------- TYPE B/A: provider equivalence (Blocker 2) ------------- */
+const fnFromRows = extractFn("bbStrictL20FromProviderRows");
+const fnPersistProv = extractFn("bbPersistProviderL20Window");
+const fnSideState = extractFn("bbProviderL20SideState");
+const fnWriteState = extractFn("bbWriteProviderL20VerifiedState");
+const coreSlice = (name) => { const i = html.indexOf("async function " + name + "("); return i === -1 ? "" : html.slice(i, i + 120000); };
+const euroCore = coreSlice("fetchEuroleagueCore");
+const kblCore = coreSlice("fetchKblCore");
+const srCore = coreSlice("fetchSportradarCore");
+t("A", "fetchEuroleagueCore runs the strict provider L20 persist + verified-state writer for incrowd", euroCore.includes('bbPersistProviderL20Window("incrowd"') && euroCore.includes('bbWriteProviderL20VerifiedState("incrowd"'));
+t("A", "fetchKblCore runs the strict provider L20 persist + verified-state writer for kbl", kblCore.includes('bbPersistProviderL20Window("kbl"') && kblCore.includes('bbWriteProviderL20VerifiedState("kbl"'));
+t("A", "fetchSportradarCore runs the strict provider L20 persist + verified-state writer for sportradar", srCore.includes('bbPersistProviderL20Window("sportradar"') && srCore.includes('bbWriteProviderL20VerifiedState("sportradar"'));
+const espnV20At = html.indexOf("matchGen: _espnFetchGen");
+t("A", "ESPN verified state records its own provider name", espnV20At > -1 && /provider: "espn"/.test(html.slice(espnV20At, espnV20At + 200)));
+t("A", "both provider builders expose the full eligible strictPool", (html.match(/strictPool: eligiblePool,/g) || []).length === 2);
+t("A", "bbPersistL20WindowESPN stores the provider name on every mapped game", /provider: String\(providerName \|\| "espn"\)/.test(fnPersist || ""));
+t("A", "provider strict-L20 helpers are shipped", !!fnFromRows && !!fnPersistProv && !!fnSideState && !!fnWriteState);
+
+if (fnFromRows && fnL20Window) {
+  const pctx = { Date, Number, String, Array, Math, Set, console };
+  vm.createContext(pctx);
+  vm.runInContext(fnL20Window, pctx);
+  vm.runInContext(fnFromRows, pctx);
+  pctx.getCurrentFixtureMeta = () => ({ seasonId: "2026", eventId: "fx-1" });
+  const prow = (i, season, daysAgo) => ({ id: "p" + i, date: new Date(Date.now() - daysAgo * 864e5).toISOString(), seasonId: season });
+  const runFromRows = (rows) => vm.runInContext("bbStrictL20FromProviderRows(" + JSON.stringify(rows) + ")", pctx);
+  const pr20 = Array.from({ length: 20 }, (_, i) => prow(i, "2026", i + 1));
+  const prr1 = runFromRows(pr20);
+  t("B", "provider rows: 20 current-season rows -> CURRENT_SEASON_ONLY via fixture-meta season", prr1.strict.status === "CURRENT_SEASON_ONLY" && prr1.strict.window.length === 20 && prr1.seasonResolution === "fixture_meta_season_id");
+  const prr2 = runFromRows(Array.from({ length: 20 }, (_, i) => prow(i, "9999", i + 1)));
+  t("B", "provider rows: fixture season outside provider ID space -> provider-active-season resolution, window still 20", prr2.strict.status === "CURRENT_SEASON_ONLY" && prr2.strict.window.length === 20 && prr2.seasonResolution === "provider_active_season_fixture_id_not_in_provider_space");
+  const prr3 = runFromRows(pr20.slice(0, 5).concat(Array.from({ length: 15 }, (_, i) => prow(100 + i, "2025", 100 + i))));
+  t("B", "provider rows: 5 current + 15 previous -> CURRENT_SEASON_INCOMPLETE, no previous-season padding", prr3.strict.status === "CURRENT_SEASON_INCOMPLETE" && prr3.strict.window.length === 0);
+  const prr4 = runFromRows(pr20.map(r => ({ id: r.id, date: r.date, seasonId: "" })));
+  t("B", "provider rows: unresolvable season identity -> fail-closed empty window, resolution unknown", prr4.strict.window.length === 0 && prr4.seasonResolution === "unknown" && prr4.strict.status !== "CURRENT_SEASON_ONLY");
+} else {
+  t("B", "bbStrictL20FromProviderRows extracted", false);
+}
+
+if (fnSideState && fnWriteState) {
+  const sctx = { Date, Number, String, Array, Math, Set, console, window: {} };
+  vm.createContext(sctx);
+  vm.runInContext(fnSideState, sctx);
+  vm.runInContext(fnWriteState, sctx);
+  sctx.getCurrentFixtureMeta = () => ({ eventId: "fx-9" });
+  const okRes = { strict: { status: "CURRENT_SEASON_ONLY", seasonId: "2026", window: [ { eventId: "w1" }, { eventId: "w2" } ] }, seasonResolution: "provider_active_season", ftCount: 2, h1Count: 2, qCount: 2, ok: true, store: { size: 2 } };
+  const pool = [ { id: "w1", competitionId: "comp-eu" }, { id: "w2", competitionId: "comp-eu" } ];
+  const st = vm.runInContext("bbProviderL20SideState(" + JSON.stringify(okRes) + "," + JSON.stringify(pool) + ")", sctx);
+  t("B", "provider side state maps window IDs, competition IDs and store status from provider rows", st.ids.length === 2 && st.competitionIds.length === 1 && st.competitionIds[0] === "comp-eu" && st.storeOk === true && st.status === "CURRENT_SEASON_ONLY" && st.seasonResolution === "provider_active_season");
+  const stBad = vm.runInContext("bbProviderL20SideState(null, [])", sctx);
+  t("B", "provider side state fails closed to PROVIDER_STRICT_L20_UNAVAILABLE", stBad.status === "PROVIDER_STRICT_L20_UNAVAILABLE" && stBad.ids.length === 0 && stBad.storeOk === false);
+  vm.runInContext('bbWriteProviderL20VerifiedState("incrowd","euroleague",42,"ta","tb",null,null,[],[])', sctx);
+  const vs = sctx.window.__bbL20Verified;
+  t("B", "provider verified-state writer binds league, fetch gen, team IDs, fixture and provider", !!vs && vs.provider === "incrowd" && vs.league === "euroleague" && vs.matchGen === 42 && vs.teamIds.A === "ta" && vs.teamIds.B === "tb" && vs.fixtureEventId === "fx-9" && vs.A.status === "PROVIDER_STRICT_L20_UNAVAILABLE");
+} else {
+  t("B", "provider verified-state helpers extracted", false);
+}
+
 /* ---------------- TYPE C: persistence integration ----------------------- */
 if (bbStoreSrc && fnPersist) {
   const mkStoreCtx = () => {
@@ -275,6 +333,70 @@ if (bbStoreSrc && fnPersist) {
     const c5 = mkStoreCtx();
     const p5 = await runPersist(c5, stats(rows20), { getWindow: (orig, lk, tid) => orig(lk, tid).slice(1) });
     t("C", "read-back missing one canonical ID -> verification fails", p5.ok === false && /does not contain every verified window game/.test(p5.error || ""));
+
+    /* ---- provider equivalence persistence (Blocker 2): the ACTUAL shipped
+       bbPersistProviderL20Window -> bbPersistL20WindowESPN -> BBLast20 chain ---- */
+    if (fnPersistProv && fnFromRows && fnPersist) {
+      const mkProvCtx = () => {
+        const ls = { store: new Map(), setItem(k, v) { this.store.set(k, v); }, getItem(k) { return this.store.has(k) ? this.store.get(k) : null; }, removeItem(k) { this.store.delete(k); } };
+        const ctx = { console, Date, JSON, Math, Number, String, Object, Array, Boolean, Error, Set, isFinite, localStorage: ls, window: null };
+        ctx.globalThis = ctx;
+        ctx.window = ctx;
+        ctx.window.localStorage = ls;
+        ctx.getLeagueRegulationPeriods = (lk) => ({ four_period_league: 4, two_period_league: 2 })[String(lk)] || null;
+        ctx.getCurrentFixtureMeta = () => ({ seasonId: "2026", eventId: "fx-p" });
+        vm.createContext(ctx);
+        vm.runInContext(bbStoreSrc, ctx);
+        vm.runInContext(fnL20Window, ctx);
+        vm.runInContext(fnFromRows, ctx);
+        vm.runInContext(fnPersist, ctx);
+        vm.runInContext(fnPersistProv, ctx);
+        return ctx;
+      };
+      const prowFull = (i, daysAgo, season, withQuarters) => ({
+        id: "pp" + i, eventId: "pp" + i, date: new Date(Date.now() - daysAgo * 864e5).toISOString(),
+        seasonId: season || "2026", competitionId: "comp-eu", isHome: i % 2 === 0,
+        myFT: 80 + i, oppFT: 70 + i, opponentId: "opp" + i, regulationVerified: true,
+        ms: 80 + i, os: 70 + i, h1m: 40 + i, h1o: 35 + i, h2m: 40 + i, h2o: 35 + i,
+        qm: withQuarters === false ? null : [20 + (i % 4), 20 + (i % 3), 20, 20],
+        qo: withQuarters === false ? null : [18, 17, 18, 17]
+      });
+      const provStats = (rows) => ({ strictPool: rows, overallGameRows: rows });
+      /* four-period league: full verified window persists under the provider name */
+      const q1 = mkProvCtx();
+      const rowsQ1 = Array.from({ length: 20 }, (_, i) => prowFull(i, i + 1));
+      const pq1 = await q1.bbPersistProviderL20Window("kbl", "four_period_league", "ta", provStats(rowsQ1));
+      const storedQ1 = q1.window.BBLast20.getWindow("four_period_league", "ta") || [];
+      t("C", "provider persist (kbl, four-period): 20 games written, read-back verified, rows carry provider name", pq1.ok === true && pq1.strict && pq1.strict.status === "CURRENT_SEASON_ONLY" && pq1.ftCount === 20 && pq1.h1Count === 20 && pq1.qCount === 20 && storedQ1.length === 20 && storedQ1.every(g => g.provider === "kbl"));
+      /* two-period league: no quarters required, rows persist under the provider name */
+      const q2 = mkProvCtx();
+      const rowsQ2 = Array.from({ length: 20 }, (_, i) => prowFull(i, i + 1, "2026", false));
+      const pq2 = await q2.bbPersistProviderL20Window("incrowd", "two_period_league", "tb", provStats(rowsQ2));
+      const storedQ2 = q2.window.BBLast20.getWindow("two_period_league", "tb") || [];
+      t("C", "provider persist (incrowd, two-period): window persists without quarters, provider name stored", pq2.ok === true && pq2.qCount === 0 && storedQ2.length === 20 && storedQ2.every(g => g.provider === "incrowd"));
+      /* newer game missing quarter data: window keeps it, persistence fails closed */
+      const q3 = mkProvCtx();
+      const rowsQ3 = Array.from({ length: 20 }, (_, i) => prowFull(i, i + 1, "2026", i === 0 ? false : true));
+      const pq3 = await q3.bbPersistProviderL20Window("kbl", "four_period_league", "tc", provStats(rowsQ3));
+      const storedQ3 = q3.window.BBLast20.getWindow("four_period_league", "tc") || [];
+      t("C", "provider persist: newest game missing quarters -> fail-closed, nothing stored, window keeps the newer game", pq3.ok === false && /incomplete required period data/.test(pq3.error || "") && /Q1-Q4 19\/20/.test(pq3.error || "") && storedQ3.length === 0 && pq3.strict.window.length === 20 && pq3.strict.window[0].eventId === "pp0");
+      /* mixed seasons: never padded, never persisted */
+      const q4 = mkProvCtx();
+      const rowsQ4 = Array.from({ length: 20 }, (_, i) => i < 5 ? prowFull(i, i + 1) : prowFull(100 + i, 100 + i, "2025"));
+      const pq4 = await q4.bbPersistProviderL20Window("sportradar", "four_period_league", "td", provStats(rowsQ4));
+      t("C", "provider persist: 5 current + 15 previous -> not current-season-only, nothing stored", pq4.ok === false && /not current-season-only \(CURRENT_SEASON_INCOMPLETE\)/.test(pq4.error || "") && (q4.window.BBLast20.getWindow("four_period_league", "td") || []).length === 0);
+      /* empty pool fails closed */
+      const q5 = mkProvCtx();
+      const pq5 = await q5.bbPersistProviderL20Window("kbl", "four_period_league", "te", { strictPool: [], overallGameRows: [] });
+      t("C", "provider persist: no eligible rows -> explicit fail-closed error", pq5.ok === false && /no eligible provider rows/.test(pq5.error || ""));
+      /* store write failure surfaces through the provider path */
+      const q6 = mkProvCtx();
+      q6.window.BBLast20.recordGames = function () { return { ok: false, error: "quota_exceeded", added: 0, updated: 0, size: 0 }; };
+      const pq6 = await q6.bbPersistProviderL20Window("incrowd", "two_period_league", "tf", provStats(Array.from({ length: 20 }, (_, i) => prowFull(i, i + 1, "2026", false))));
+      t("C", "provider persist: store write failure -> ok:false with the store error surfaced", pq6.ok === false && pq6.attempted === true && pq6.store && pq6.store.error === "quota_exceeded");
+    } else {
+      t("C", "provider strict-L20 persistence helpers extracted", false);
+    }
   })().then(() => {
     /* case 13/14: the dedicated IDB migration suite executes the actual shipped
        writeAsyncStorage/readAsyncStorage/initBBDatabase/_bbIdbTx path against a

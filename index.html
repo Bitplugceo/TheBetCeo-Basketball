@@ -15665,6 +15665,171 @@ return meta;
 meta.status = current.length ? "CURRENT_SEASON_INCOMPLETE" : "NO_CURRENT_SEASON_GAMES";
 return meta;
 }
+/* GODFATHER provider equivalence: the same strict L20 season resolution for every
+   provider, computed over that provider actual retrieved rows (fixture-meta season
+   when it exists in the provider ID space, else the provider-proven active season).
+   Unprovable season identity stays unknown -> empty window -> NO PLAY. */
+function bbStrictL20FromProviderRows(rows) {
+const list = (Array.isArray(rows) ? rows : []).map(r => ({
+eventId: String(r && r.id || ""),
+ts: Date.parse(String(r && r.date || "")),
+seasonId: String(r && r.seasonId || "")
+})).filter(g => g.eventId && Number.isFinite(g.ts));
+let fixtureSeasonId = "";
+try {
+fixtureSeasonId = String((typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() : {}).seasonId || "").trim();
+} catch (_eFxSeasonP) {}
+let target = fixtureSeasonId;
+let resolution = "unknown";
+const _pSeasonSet = new Set(list.map(g => g.seasonId).filter(Boolean));
+if (target && _pSeasonSet.has(target)) {
+resolution = "fixture_meta_season_id";
+} else {
+let newest = null, newestMs = -Infinity;
+list.forEach(g => {
+if (g.ts > newestMs) { newestMs = g.ts; newest = g; }
+});
+const active = newest ? newest.seasonId : "";
+if (active) {
+target = active;
+resolution = fixtureSeasonId ? "provider_active_season_fixture_id_not_in_provider_space" : "provider_active_season";
+}
+}
+return { strict: bbStrictL20Window(list, target), seasonResolution: resolution };
+}
+/* Strict L20 write/read-back/verify for a provider stats object carrying its full
+   eligible row pool in stats.strictPool. Never skips a newer incomplete game for an
+   older complete one: the window is selected first, then per-market verified counts
+   are measured inside that window. */
+async function bbPersistProviderL20Window(providerName, leagueKey, teamId, stats) {
+const result = {
+attempted: false,
+ok: false,
+error: null,
+strict: null,
+seasonResolution: "unknown",
+ftCount: 0,
+h1Count: 0,
+qCount: 0,
+store: null
+};
+try {
+if (!stats || !Array.isArray(stats.strictPool) || !stats.strictPool.length) {
+result.error = "no eligible provider rows for strict L20 selection";
+return result;
+}
+const sel = bbStrictL20FromProviderRows(stats.strictPool);
+result.strict = sel.strict;
+result.seasonResolution = sel.seasonResolution;
+const winIds = sel.strict.window.map(g => String(g.eventId));
+const rowById = new Map(stats.strictPool.map(r => [ String(r.id), r ]));
+const winRows = winIds.map(id => rowById.get(id)).filter(Boolean);
+result.ftCount = winRows.filter(r => r.regulationVerified === true).length;
+result.h1Count = winRows.filter(r => Number.isInteger(r.h1m) && Number.isInteger(r.h1o) && Number.isInteger(r.h2m) && Number.isInteger(r.h2o)).length;
+result.qCount = winRows.filter(r => Array.isArray(r.qm) && r.qm.length === 4 && Array.isArray(r.qo) && r.qo.length === 4 && r.qm.every(Number.isInteger) && r.qo.every(Number.isInteger)).length;
+stats.strictL20 = {
+status: sel.strict.status,
+seasonId: sel.strict.seasonId,
+seasonResolution: sel.seasonResolution,
+windowEventIds: winIds,
+ftVerified: result.ftCount,
+h1Verified: result.h1Count,
+qVerified: result.qCount
+};
+if (sel.strict.status !== "CURRENT_SEASON_ONLY") {
+result.error = "strict L20 window not current-season-only (" + sel.strict.status + ")";
+return result;
+}
+/* Fail closed on incomplete period data inside the window. The window keeps the
+   newer incomplete game (never substituted for an older complete one), so the
+   required per-format counts must cover the whole window or persistence stops. */
+const _winLen = winIds.length;
+const _periodsP = typeof getLeagueRegulationPeriods === "function" ? getLeagueRegulationPeriods(String(leagueKey || "")) : null;
+const _periodGaps = [];
+if (_periodsP !== 2 && _periodsP !== 4) _periodGaps.push("regulation period format unknown (fail-closed)");
+if (result.ftCount < _winLen) _periodGaps.push("FT " + result.ftCount + "/" + _winLen);
+if (result.h1Count < _winLen) _periodGaps.push("1H/2H " + result.h1Count + "/" + _winLen);
+if (_periodsP === 4 && result.qCount < _winLen) _periodGaps.push("Q1-Q4 " + result.qCount + "/" + _winLen);
+if (_periodGaps.length) {
+result.error = "strict L20 window incomplete required period data: " + _periodGaps.join(", ");
+return result;
+}
+const storeResult = await bbPersistL20WindowESPN(leagueKey, teamId, stats, providerName);
+result.attempted = storeResult.attempted === true;
+result.ok = storeResult.ok === true;
+result.store = storeResult;
+if (!result.ok) result.error = storeResult.error || "BBLast20 persistence failed";
+} catch (e) {
+result.error = String(e && e.message || e);
+}
+return result;
+}
+/* Shared verified-state writer for every non-ESPN provider core. Competition IDs
+   are looked up per window row in that provider strictPool, so the evidence always
+   originates from the provider actual retrieved records. */
+function bbProviderL20SideState(persistResult, pool) {
+if (!persistResult || !persistResult.strict) {
+return {
+ids: [],
+status: "PROVIDER_STRICT_L20_UNAVAILABLE",
+seasonId: "",
+seasonResolution: persistResult && persistResult.seasonResolution || "unknown",
+competitionIds: [],
+ftCount: 0,
+h1Count: 0,
+qCount: 0,
+storeOk: false,
+storeSize: 0
+};
+}
+const _rowById = new Map(((Array.isArray(pool) ? pool : [])).map(r => [ String(r.id), r ]));
+const _compSet = [];
+persistResult.strict.window.forEach(g => {
+const row = _rowById.get(String(g.eventId));
+const c = row ? String(row.competitionId || "") : "";
+if (c && _compSet.indexOf(c) < 0) _compSet.push(c);
+});
+return {
+ids: persistResult.strict.window.map(g => String(g.eventId)),
+status: persistResult.strict.status,
+seasonId: persistResult.strict.seasonId || "",
+seasonResolution: persistResult.seasonResolution || "unknown",
+competitionIds: _compSet,
+ftCount: persistResult.ftCount || 0,
+h1Count: persistResult.h1Count || 0,
+qCount: persistResult.qCount || 0,
+storeOk: persistResult.ok === true,
+storeSize: persistResult.store ? Number(persistResult.store.size) || 0 : 0
+};
+}
+function bbWriteProviderL20VerifiedState(providerName, league, fetchGen, teamAId, teamBId, resA, resB, poolA, poolB) {
+try {
+if (typeof window === "undefined" || !window) return;
+const _fxMetaL20p = typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() || {} : {};
+window.__bbL20Verified = {
+at: Date.now(),
+matchGen: fetchGen,
+league: String(league || ""),
+provider: String(providerName || ""),
+fixtureEventId: String(_fxMetaL20p.eventId || ""),
+teamIds: {
+A: String(teamAId),
+B: String(teamBId)
+},
+A: bbProviderL20SideState(resA, poolA),
+B: bbProviderL20SideState(resB, poolB)
+};
+window.__bbL20StoreState = window.__bbL20StoreState || {};
+window.__bbL20StoreState.A = Object.assign({
+teamId: String(teamAId),
+leagueKey: String(league || "")
+}, resA && resA.store || { attempted: false, ok: false, error: resA && resA.error || "provider strict L20 unavailable" });
+window.__bbL20StoreState.B = Object.assign({
+teamId: String(teamBId),
+leagueKey: String(league || "")
+}, resB && resB.store || { attempted: false, ok: false, error: resB && resB.error || "provider strict L20 unavailable" });
+} catch (_eL20p) {}
+}
 function ssProcessTeamEvents(events, teamId, label, fixtureTournamentId, predictionAsOf) {
 const _bbNormalizedEvents = (Array.isArray(events) ? events : []).map(ev => ssSofaNormalizeEvent(ev, teamId)).filter(ev => ev && ev.id != null);
 try {
@@ -62948,6 +63113,7 @@ h1GameRows: h1GameRows,
 h1GamesFound: h1Chosen.length,
 eventIds: eventIds.slice(0, 20),
 overallGameRows: overallGameRows,
+strictPool: eligiblePool,
 paceAuditRows: paceAuditRows,
 source: _paceProvider,
 feedScopeKey: _feedScopeKey,
@@ -63519,6 +63685,11 @@ if (typeof engineDebug === "function") engineDebug("EuroLeague historical boxsco
 if (!_stillValid(teamAId, teamBId)) return;
 const aStats = buildEuroleagueTeamStats(teamAId, allGames, _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league);
 const bStats = buildEuroleagueTeamStats(teamBId, allGames, _asOfFixture, _fixtureGameId, _ledgerCompetitionId, league);
+try {
+const _l20A = await bbPersistProviderL20Window("incrowd", league, teamAId, aStats);
+const _l20B = await bbPersistProviderL20Window("incrowd", league, teamBId, bStats);
+bbWriteProviderL20VerifiedState("incrowd", league, _fetchGen, teamAId, teamBId, _l20A, _l20B, aStats && aStats.strictPool, bStats && bStats.strictPool);
+} catch (_eL20p) {}
 if (aStats?.scored?.length) updateLeagueVolCache(league, aStats.scored, aStats.eventIds || null, teamAId);
 if (bStats?.scored?.length) updateLeagueVolCache(league, bStats.scored, bStats.eventIds || null, teamBId);
 if (aStats?.ftScoredDates?.length) stashSeriesDates("A", "ft", aStats.ftScoredDates, "scored");
@@ -64463,6 +64634,7 @@ h1GameRows: h1GameRows,
 h1GamesFound: h1Chosen.length,
 eventIds: eventIds.slice(0, 20),
 overallGameRows: overallGameRows,
+strictPool: eligiblePool,
 inputIntegrity: {
 ok: overallGameRows.length === scored.length && scored.length === allowed.length && overallGameRows.length >= 5,
 overallAligned: overallGameRows.length === scored.length && scored.length === allowed.length,
@@ -64865,6 +65037,11 @@ if (!_stillValid(teamAId, teamBId)) return;
 const selectedFixture = getSelectedFixtureOption();
 const aStats = buildKblTeamStats(teamAId, allGames);
 const bStats = buildKblTeamStats(teamBId, allGames);
+try {
+const _l20A = await bbPersistProviderL20Window("kbl", league, teamAId, aStats);
+const _l20B = await bbPersistProviderL20Window("kbl", league, teamBId, bStats);
+bbWriteProviderL20VerifiedState("kbl", league, _fetchGen, teamAId, teamBId, _l20A, _l20B, aStats && aStats.strictPool, bStats && bStats.strictPool);
+} catch (_eL20p) {}
 if (aStats?.scored?.length) updateLeagueVolCache(league, aStats.scored, aStats.eventIds || null, teamAId);
 if (bStats?.scored?.length) updateLeagueVolCache(league, bStats.scored, bStats.eventIds || null, teamBId);
 if (aStats?.ftScoredDates?.length) stashSeriesDates("A", "ft", aStats.ftScoredDates, "scored");
@@ -65097,6 +65274,11 @@ if (!_stillValid(teamAId, teamBId)) return;
 const selectedFixture = getSelectedFixtureOption();
 const aStats = buildKblTeamStats(teamAId, allGames);
 const bStats = buildKblTeamStats(teamBId, allGames);
+try {
+const _l20A = await bbPersistProviderL20Window("sportradar", league, teamAId, aStats);
+const _l20B = await bbPersistProviderL20Window("sportradar", league, teamBId, bStats);
+bbWriteProviderL20VerifiedState("sportradar", league, _fetchGen, teamAId, teamBId, _l20A, _l20B, aStats && aStats.strictPool, bStats && bStats.strictPool);
+} catch (_eL20p) {}
 const _srKeepSide = String(window.__bbSrFallbackKeepSide || "");
 if (_srKeepSide !== "A" && aStats?.scored?.length) updateLeagueVolCache(league, aStats.scored, aStats.eventIds || null, teamAId);
 if (_srKeepSide !== "B" && bStats?.scored?.length) updateLeagueVolCache(league, bStats.scored, bStats.eventIds || null, teamBId);
@@ -69329,7 +69511,7 @@ return null;
    Writes the strict L20 window's verified games, checks the recordGames return,
    reads the window back through getWindow() and verifies every canonical ID is
    present. Failures are reported, never swallowed. */
-async function bbPersistL20WindowESPN(leagueKey, teamId, stats) {
+async function bbPersistL20WindowESPN(leagueKey, teamId, stats, providerName) {
 const result = {
 attempted: false,
 ok: false,
@@ -69358,7 +69540,7 @@ awayScore: r.isHome === false ? r.myFT : r.oppFT,
 opponent: String(r.opponentId || ""),
 leagueKey: String(leagueKey || ""),
 seasonId: String(r.seasonId || ""),
-provider: "espn",
+provider: String(providerName || "espn"),
 verified: true
 }));
 if (!games.length) {
@@ -69521,6 +69703,7 @@ window.__bbL20Verified = {
 at: Date.now(),
 matchGen: _espnFetchGen,
 league: String(league || ""),
+provider: "espn",
 fixtureEventId: String(_fxMeta20.eventId || ""),
 teamIds: {
 A: String(teamAId),
