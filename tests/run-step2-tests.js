@@ -152,7 +152,8 @@ function marketsFor(key) {
   return mk;
 }
 function historyProvider(key) {
-  if (usEspn.indexOf(key) >= 0 || key === "ausnbl") {
+  /* Director order 2026-12-12: ESPN only for the NBA/WNBA/NCAA family; ausnbl is served by the Sportradar-backed feed (SR_LEAGUES.ausnbl). */
+  if (usEspn.indexOf(key) >= 0) {
     const slug = espnDead.has(key) ? null : espnSlugs[key];
     if (slug) return { provider: "espn", strict: true, slug, reason: null };
     return { provider: "none", strict: false, slug: null, reason: "espn_slug_unavailable" };
@@ -288,8 +289,8 @@ t("s6-4: periodMarketsPlayable flag equals resolved-periods existence for every 
 /* ============ S7 — history-provider coverage ============ */
 const hpc = {};
 registry.leagues.forEach(r => { hpc[r.historyProvider.provider] = (hpc[r.historyProvider.provider] || 0) + 1; });
-t("s7-1: provider routing counts (sportradar 244 / espn 9 / incrowd 2 / kbl 1 / none 50)",
-  hpc.sportradar === 244 && hpc.espn === 9 && hpc.incrowd === 2 && hpc.kbl === 1 && hpc.none === 50, hpc);
+t("s7-1: provider routing counts (sportradar 245 / espn 8 / incrowd 2 / kbl 1 / none 50) — director order 2026-12-12 moved ausnbl from espn to sportradar",
+  hpc.sportradar === 245 && hpc.espn === 8 && hpc.incrowd === 2 && hpc.kbl === 1 && hpc.none === 50, hpc);
 t("s7-2: 11 ESPN league keys flagged site-API dead",
   registry.leagues.filter(r => r.providerCompetitions.espn && r.providerCompetitions.espn.siteApiDead).length === 11, null);
 t("s7-3: every 'none' record carries no_authorized_history_provider (or espn_slug_unavailable)",

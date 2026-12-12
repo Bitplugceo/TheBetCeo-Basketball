@@ -31364,7 +31364,8 @@ leagueKey: "",
 provider: "none",
 reason: "missing_league"
 };
-if (Array.isArray(US_ESPN_LEAGUES) && US_ESPN_LEAGUES.indexOf(k) >= 0 || k === "ausnbl") {
+/* Director order 2026-12-12: ESPN is eligible ONLY for NBA/WNBA/NCAA family leagues (US_ESPN_LEAGUES). ausnbl was removed from the ESPN route — it is served by the Sportradar-backed feed (SR_LEAGUES.ausnbl, UT 1524) like every other non-NBA/NCAA league. */
+if (Array.isArray(US_ESPN_LEAGUES) && US_ESPN_LEAGUES.indexOf(k) >= 0) {
 const slug = typeof getEspnLeagueSlug === "function" ? getEspnLeagueSlug(k) : null;
 if (slug) return {
 leagueKey: k,
@@ -36272,7 +36273,7 @@ totalSuspects++;
 const league = document.getElementById("leagueSelect") && document.getElementById("leagueSelect").value;
 const tA = document.getElementById("teamAName") && document.getElementById("teamAName").value;
 const tB = document.getElementById("teamBName") && document.getElementById("teamBName").value;
-const isEspnLeague = typeof isEspnAutoFetchLeague === "function" ? isEspnAutoFetchLeague(league) : [ "nba", "usa_nba_preseason", "ncaa", "wnba", "wnba_pre", "ncaaw", "nba_gl", "nba_summer", "ausnbl" ].includes(typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim());
+const isEspnLeague = typeof isEspnAutoFetchLeague === "function" ? isEspnAutoFetchLeague(league) : [ "nba", "usa_nba_preseason", "ncaa", "wnba", "wnba_pre", "ncaaw", "nba_gl", "nba_summer" ].includes(typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim());
 if (isEspnLeague && tA && tB) {
 try {
 await fetchESPN();
@@ -59128,7 +59129,7 @@ const _validSummaries = Array.from(_validSummaryById.values());
    never from only the games that happened to be complete. A newer game with missing
    period data therefore occupies its slot in the window and lowers that market's
    verified count (-> NO PLAY) instead of being skipped for an older convenient game. */
-/* [VERIFIED-BB-SEASON-CAL-V1 2026-12-12] Target season is resolved from the league calendar, never from the newest fetched game. Live-verified against ESPN for every ESPN-provider league (nba, usa_nba_preseason, wnba/wnba_pre, ncaa, ncaaw, nba_gl, nba_summer, ausnbl): ESPN's own season year for the current 2026-27/2027 envelope equals getCurrentSeasonYear(leagueKey) in every case, so a season opener can no longer adopt the previous season as CURRENT_SEASON_ONLY. Fail-closed: with no current-season games the strict L20 window is empty -> NO PLAY. */
+/* [VERIFIED-BB-SEASON-CAL-V1 2026-12-12] Target season is resolved from the league calendar, never from the newest fetched game. Live-verified against ESPN for every ESPN-provider league (nba, usa_nba_preseason, wnba/wnba_pre, ncaa, ncaaw, nba_gl, nba_summer): ESPN's own season year for the current 2026-27/2027 envelope equals getCurrentSeasonYear(leagueKey) in every case, so a season opener can no longer adopt the previous season as CURRENT_SEASON_ONLY. ausnbl was removed from the ESPN route by director order 2026-12-12 (Sportradar-backed feed now). Fail-closed: with no current-season games the strict L20 window is empty -> NO PLAY. */
 const _bbTargetSeason = String(getCurrentSeasonYear(leagueKey));
 const _bbSeasonResolution = "league_calendar";
 const _bbStrictL20 = bbStrictL20Window(chosen.map(r => ({
@@ -78072,7 +78073,7 @@ const teamMarketSection = document.getElementById("teamMarketSection");
 if (teamMarketSection) {
 teamMarketSection.style.gridTemplateColumns = "1fr 1fr";
 }
-const _isEspnAuto = typeof isAutoFetchLeague === "function" ? isAutoFetchLeague(league) : typeof isEspnAutoFetchLeague === "function" ? isEspnAutoFetchLeague(league) : _isBig5 || league === "ausnbl" || league === "euroleague" || league === "eurocup";
+const _isEspnAuto = typeof isAutoFetchLeague === "function" ? isAutoFetchLeague(league) : typeof isEspnAutoFetchLeague === "function" ? isEspnAutoFetchLeague(league) : _isBig5 || league === "euroleague" || league === "eurocup";
 const _espnEl = document.getElementById("espnSection");
 if (_espnEl) _espnEl.style.display = _isEspnAuto ? "block" : "none";
 const _sofaEl = document.getElementById("sofascoreManualSection");
@@ -108563,8 +108564,24 @@ if (status) status.setAttribute("role", "alert");
 function surfaceMissingNotice(report, retried) {
 try {
 const labels = (report.missing || []).map(m => m && m.label).filter(Boolean);
-if (!labels.length) return;
-const msg = "⚠️ Provider data incomplete after auto-fetch" + (retried ? " and one clean retry" : "") + ". " + labels.length + " required series need manual entry: " + labels.join(", ") + ".";
+const venueLabels = [];
+[ "a", "b" ].forEach(pre => {
+const sideName = pre === "a" ? "Team A" : "Team B";
+[ "FT", "1H", "2H", "Q1", "Q2", "Q3", "Q4" ].forEach(mkt => {
+[ "Scored", "Allowed" ].forEach(kind => {
+[ "Home", "Away" ].forEach(venue => {
+const el = document.getElementById(pre + mkt + kind + venue);
+if (!el) return;
+const n = String(el.value || "").split(/[,;\s]+/).filter(x => x.trim() !== "" && Number.isFinite(Number(x))).length;
+if (n > 0 && n < 20) venueLabels.push(sideName + " " + venue + " " + mkt + " " + kind + " " + n + "/20");
+});
+});
+});
+});
+if (!labels.length && !venueLabels.length) return;
+let msg = "⚠️ Provider data incomplete after auto-fetch" + (retried ? " and one clean retry" : "");
+if (labels.length) msg += ". " + labels.length + " required series need manual entry: " + labels.join(", ") + ".";
+if (venueLabels.length) msg += " Venue series incomplete (auto-filled from the provider pool, read-only): " + venueLabels.join(", ") + ".";
 if (typeof setStatusHTML === "function") setStatusHTML('<div style="font-weight:700;color:#b54708">' + safeText(msg) + "</div>", ""); else if (typeof setStatusText === "function") setStatusText(msg, "");
 } catch (_warnMissing) {}
 }
@@ -112745,21 +112762,79 @@ else setTimeout(renderPanel, 300);
 /* === BB-L20-UI-V1 END === */
 
 /* === BB-INPUT-SCROLL-V1 BEGIN === */
-/* Director request: a 20-value series is longer than the box. The text now scrolls
-   inside the same input: focusing a long value input places the caret at the END so
-   the tail of the newest→oldest series is immediately visible, and drag / arrow-left
-   pans back to the start. Enhancement only — input values are never changed. */
+/* Director request: a 20-value series is longer than the box. The VALUES scroll inside
+   the box itself — swiping on the box pans its own content (page stays still), focusing
+   a long box jumps to the END so the tail of the newest→oldest series is immediately
+   visible. Enhancement only — input values are never changed. */
 (function (root) {
   "use strict";
   var THRESHOLD = 30;
+  var CLASS = "bb-scroll-input";
   function isLongValueInput(el) {
     if (!el || el.tagName !== "INPUT" || el.disabled) return false;
     var t = String(el.type || "text").toLowerCase();
     if (t !== "text" && t !== "tel" && t !== "search" && t !== "") return false;
     return String(el.value || "").length >= THRESHOLD;
   }
+  function rescan() {
+    var doc = root.document;
+    if (!doc || !doc.querySelectorAll) return;
+    var inputs = doc.querySelectorAll("input");
+    for (var i = 0; i < inputs.length; i++) {
+      var el = inputs[i];
+      if (isLongValueInput(el)) {
+        if (!el.classList.contains(CLASS)) el.classList.add(CLASS);
+      } else if (el.classList.contains(CLASS)) el.classList.remove(CLASS);
+    }
+  }
+  function installStyle(doc) {
+    if (doc.getElementById("bbInputScrollStyle")) return;
+    var st = doc.createElement("style");
+    st.id = "bbInputScrollStyle";
+    st.textContent = "/* Director order 2026-12-12: no zoom on double-tap; pinch zoom stays available. */" +
+      "* { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }" +
+      "/* Long value boxes: the box itself consumes the horizontal swipe and pans its own content. */" +
+      ".bb-scroll-input { touch-action: none; }";
+    (doc.head || doc.documentElement).appendChild(st);
+  }
+  function installPan(doc) {
+    if (doc.__bbInputPanInstalled) return;
+    doc.__bbInputPanInstalled = true;
+    var active = null;
+    doc.addEventListener("touchstart", function (e) {
+      var el = e.target;
+      if (!el || !el.classList || !el.classList.contains(CLASS)) { active = null; return; }
+      var t = e.touches && e.touches[0];
+      if (!t) { active = null; return; }
+      var startCaret = 0;
+      try { startCaret = typeof el.selectionStart === "number" ? el.selectionStart : String(el.value).length; } catch (_eSel) { startCaret = String(el.value).length; }
+      var fs = 12;
+      try { fs = parseFloat(root.getComputedStyle(el).fontSize) || 12; } catch (_eCs) {}
+      active = { el: el, x: t.clientX, caret: startCaret, charW: Math.max(4, fs * 0.6) };
+      try { el.setSelectionRange(active.caret, active.caret); } catch (_eCaret) {}
+    }, { passive: true });
+    doc.addEventListener("touchmove", function (e) {
+      if (!active) return;
+      var t = e.touches && e.touches[0];
+      if (!t) return;
+      e.preventDefault();
+      var el = active.el;
+      var len = String(el.value || "").length;
+      var deltaChars = Math.round((active.x - t.clientX) / active.charW);
+      var caret = Math.min(len, Math.max(0, active.caret + deltaChars));
+      try { el.setSelectionRange(caret, caret); } catch (_eCaret2) {}
+    }, { passive: false });
+    doc.addEventListener("touchend", function () { active = null; }, { passive: true });
+    doc.addEventListener("touchcancel", function () { active = null; }, { passive: true });
+  }
   if (typeof root.document !== "undefined" && root.document.addEventListener) {
+    installStyle(root.document);
+    installPan(root.document);
+    var schedule = function () { try { rescan(); } catch (_eRescan) {} };
+    root.document.addEventListener("input", schedule, true);
+    root.document.addEventListener("change", schedule, true);
     root.document.addEventListener("focusin", function (e) {
+      schedule();
       var el = e.target;
       if (!isLongValueInput(el)) return;
       try {
@@ -112767,6 +112842,8 @@ else setTimeout(renderPanel, 300);
         el.setSelectionRange(n, n);
       } catch (_eScroll) {}
     }, true);
+    setInterval(schedule, 1500);
+    schedule();
   }
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-INPUT-SCROLL-V1 END === */

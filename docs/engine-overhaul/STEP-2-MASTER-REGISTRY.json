@@ -53,9 +53,9 @@
    "UNKNOWN": 1
   },
   "historyProviderCounts": {
-   "sportradar": 244,
+   "sportradar": 245,
    "none": 50,
-   "espn": 9,
+   "espn": 8,
    "incrowd": 2,
    "kbl": 1
   },
@@ -2469,9 +2469,9 @@
     "cloudbet": "australia-nbl"
    },
    "historyProvider": {
-    "provider": "espn",
+    "provider": "sportradar",
     "strict": true,
-    "slug": "nbl",
+    "slug": null,
     "reason": null
    },
    "seasonIdentity": {
@@ -2515,7 +2515,7 @@
    "periodMarketsPlayable": true,
    "dataSources": {
     "lines": "cloudbet-via-worker",
-    "history": "espn",
+    "history": "sportradar",
     "scores": "local-durable-stores",
     "sofaScoreMatching": true
    },
@@ -2529,7 +2529,7 @@
     "docs/engine-overhaul/LEAGUES-AND-MARKETS.md@521531a:cloudbet-probe"
    ],
    "verifiedAt": "2026-12-11",
-   "notes": null,
+   "notes": "Director order of December 12, 2026: ESPN is eligible only for the NBA/WNBA/NCAA family; ausnbl history routing moved from espn to the Sportradar-backed feed (SR_LEAGUES.ausnbl, UT 1524, season 142578).",
    "officialEvidence": [
     {
      "authority": "National Basketball League (Australia) - official NBL.com.au",

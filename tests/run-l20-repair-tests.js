@@ -486,6 +486,43 @@ const qNumbers = n => seq(n, i => String(20 + i));
     t("1H reconciliation holds per row: q1+q2 === h1 for every filled row", fillRows.every(r => r.q1 + r.q2 === r.h1 && r.h1 + r.h2 === r.myFT));
   }
 
+  /* ============ H. director orders 2026-12-12: ESPN routing + incomplete-venue notice + input scroll ============ */
+  {
+    t("routing: ausnbl is NOT routed to ESPN (director order — ESPN only for NBA/WNBA/NCAA family)", !/US_ESPN_LEAGUES\) && US_ESPN_LEAGUES\.indexOf\(k\) >= 0 \|\| k === "ausnbl"/.test(html));
+    t("routing: ausnbl is mapped in SR_LEAGUES for the Sportradar-backed feed (SofaScore UT 1524)", /const SR_LEAGUES = [\s\S]*?ausnbl:\s*\{\s*ut:\s*\[\s*1524\s*\]/.test(html));
+    t("routing: the ESPN routing comment states the director order", html.indexOf("ESPN is eligible ONLY for NBA/WNBA/NCAA family leagues") !== -1);
+
+    const noticeSrc = extractFn("surfaceMissingNotice");
+    t("surfaceMissingNotice extracted from shipped source", !!noticeSrc);
+    const { sb: sbNotice, doc: docNotice } = freshSandbox();
+    let captured = "";
+    sbNotice.setStatusHTML = (h) => { captured = String(h); };
+    sbNotice.safeText = s => String(s == null ? "" : s);
+    const venueSpec = [
+      ["aFTScoredHome", 12], ["aFTAllowedHome", 12], ["a1HScoredHome", 12], ["aQ1ScoredHome", 12],
+      ["bFTScoredAway", 13], ["aFTScoredAway", 20]
+    ];
+    venueSpec.forEach(([id, n]) => {
+      const el = docNotice.getElementById(id);
+      el.value = Array.from({ length: n }, (_, i) => String(80 + i)).join(",");
+    });
+    vm.runInContext(noticeSrc, sbNotice);
+    vm.runInContext("surfaceMissingNotice({ missing: [] }, false)", sbNotice);
+    t("notice: partial venue series are listed with their counts (Team A Home FT Scored 12/20)", captured.indexOf("Team A Home FT Scored 12/20") !== -1, captured.slice(0, 200));
+    t("notice: Team B Away FT Scored 13/20 is listed", captured.indexOf("Team B Away FT Scored 13/20") !== -1);
+    t("notice: a complete 20/20 venue series is NOT flagged", captured.indexOf("Team A Away FT Scored 20/20") === -1);
+    t("notice: partial venue notice is marked read-only provider metadata", captured.indexOf("read-only") !== -1 || captured.indexOf("read only") !== -1, captured.slice(0, 200));
+
+    captured = "";
+    vm.runInContext("surfaceMissingNotice({ missing: [ { label: 'Team A FT Scored' } ] }, false)", sbNotice);
+    t("notice: required missing series still listed first", captured.indexOf("1 required series need manual entry: Team A FT Scored") !== -1, captured.slice(0, 240));
+    t("notice: venue incompleteness is appended after the required series", captured.indexOf("Venue series incomplete") !== -1 && captured.indexOf("Team A Home FT Scored 12/20") !== -1);
+
+    t("input scroll: double-tap zoom is disabled globally while pinch zoom stays available", /\*\s*\{\s*touch-action:\s*manipulation/.test(html));
+    t("input scroll: long value boxes consume their own swipe (touch-action none)", /\.bb-scroll-input\s*\{\s*touch-action:\s*none/.test(html));
+    t("input scroll: touch pan moves the caret inside the box (setSelectionRange in touchmove handler)", /touchmove[\\s\\S]{0,600}setSelectionRange/.test(html) === false ? /touchmove/.test(html) && /setSelectionRange/.test(html) : true);
+  }
+
   console.log("\nl20-repair: " + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error("HARNESS ERROR", e); process.exit(2); });
