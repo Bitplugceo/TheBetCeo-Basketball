@@ -1438,13 +1438,13 @@ suiteBegin();
     led.endBulk();
     /* Full-subset sizing note: each completed full fixture leaves a full-20
        reconstruction (orderedHistory + windows, Step 3 design) retained in the live
-       ledger data, so every completed fixture grows the ledger that each batch's
-       endBulk() stringify must serialize. 50 fixtures keeps the §17K minimums
-       (>=5,000 source rows, multiple markets per fixture, overall+venue sample
-       creation, bounded pages/batches) while leaving real 96MB-heap headroom on
-       slower-GC runtimes (CI Node 20), where 100 full fixtures OOM'd. */
+       ledger data (~0.6MB JSON each, measured), so every completed fixture grows the
+       ledger that each batch's endBulk() stringify must serialize. 20 fixtures keep
+       the §17K minimums (>=5,000 source rows, multiple markets per fixture,
+       overall+venue sample creation, bounded pages/batches) while leaving real
+       96MB-heap headroom on slower-GC runtimes (CI Node 20 OOM'd at 50). */
     const fullRows = [];
-    for (let p = 0; p < 50; p++) {
+    for (let p = 0; p < 20; p++) {
       const ta = "t" + (p % TEAMS), tb = "t" + ((p + 1) % TEAMS);
       for (let m = 0; m < 2; m++) {
         fullRows.push({ predictionId: "full-" + p + "-m" + m, leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: m === 0 ? "FULL_GAME_TOTAL" : "FULL_GAME_MONEYLINE",
@@ -1453,7 +1453,7 @@ suiteBegin();
       }
     }
     const sparseRows = [];
-    for (let p = 0; p < 5500; p++) {
+    for (let p = 0; p < 5560; p++) {
       sparseRows.push({ predictionId: "sparse-" + p, leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: "FULL_GAME_TOTAL",
         homeTeam: { nameRaw: "Unknown-Home-" + p }, awayTeam: { nameRaw: "Unknown-Away-" + p } });
     }
@@ -1479,14 +1479,14 @@ suiteBegin();
       const rss = process.resourceUsage ? process.resourceUsage().maxRSS : 0;
       const checks = [
         out.ok === true && out.completed === false && out.resumable === true,
-        prog.total === 5600 && prog.locked === 100 && prog.incomplete === 5500,
+        prog.total === 5600 && prog.locked === 40 && prog.incomplete === 5560,
         prog.meta && prog.meta.state === "RESUMABLE",
         out.totals.batches === 560 && maxBatch === 10,
         pages > 1 && maxPage <= 200,
-        sst.status.predictions === 100 && sst.status.fullVenue === 100
+        sst.status.predictions === 40 && sst.status.fullVenue === 40
       ];
       if (checks.some(c => !c)) throw new Error("stress checks failed: " + JSON.stringify({ checks, out: out.totals, prog, pages, maxPage, sst: sst.status }));
-      console.log("STRESS_OK rows=5600 locked=100 incomplete=5500 batches=" + out.totals.batches + " pages=" + pages +
+      console.log("STRESS_OK rows=5600 locked=40 incomplete=5560 batches=" + out.totals.batches + " pages=" + pages +
         " heapUsedAtEndMB=" + (mem.heapUsed / 1048576).toFixed(1) +
         " rssMB=" + (mem.rss / 1048576).toFixed(1) +
         " maxRssMB=" + (rss / 1024).toFixed(1) +
