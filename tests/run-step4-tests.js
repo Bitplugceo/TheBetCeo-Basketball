@@ -1635,8 +1635,8 @@ suiteBegin();
   const long = "x".repeat(500);
   sb.__bbHistDebugLog(long, long);
   const trunc = sb.__bbHistDebugLogEntries(1)[0];
-  t("dl-0d: stage is truncated to 40 chars and msg to 140 chars (write size is hard-bounded)",
-    trunc.stage.length === 40 && trunc.msg.length === 140, { stage: trunc.stage.length, msg: trunc.msg.length });
+  t("dl-0d: stage is truncated to 40 chars and msg to 200 chars (write size is hard-bounded)",
+    trunc.stage.length === 40 && trunc.msg.length === 200, { stage: trunc.stage.length, msg: trunc.msg.length });
   sb.__bbHistDebugLogClear();
   t("dl-0e: clear empties the log", sb.__bbHistDebugLogEntries(10).length === 0, null);
   const sbBreak = makeSandbox();

@@ -111919,7 +111919,7 @@ else setTimeout(renderPanel, 300);
    Unlike crumbs (crash-point marker only), this records the journey: every pipeline
    step outcome, every backfill date processed, every queue batch, every R2 push.
    Own key only, every write failure-silent, hard caps so it can never grow unbounded:
-   400 entries, stage ≤ 40 chars, message ≤ 140 chars (~60 KB worst case). */
+   400 entries, stage ≤ 40 chars, message ≤ 200 chars (~85 KB worst case). */
 (function (root) {
   "use strict";
   if (!root || root.__bbHistDebugLog) return;
@@ -111927,7 +111927,7 @@ else setTimeout(renderPanel, 300);
   var LS_KEY = "BB_HIST_DEBUGLOG_V1";
   var MAX_ENTRIES = 400;
   var MAX_STAGE_CHARS = 40;
-  var MAX_MSG_CHARS = 140;
+  var MAX_MSG_CHARS = 200;
   function readAll() {
     try {
       var raw = root.localStorage ? root.localStorage.getItem(LS_KEY) : null;
@@ -114649,10 +114649,18 @@ else setTimeout(renderPanel, 300);
                   if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:fixture");
                   /* Honest reason: a 0/0/0 job must say WHICH gate stopped it
                      (identity_unresolved / competition_unresolved / reconstruction_failed),
-                     not just show zero counts on the debug page. */
+                     not just show zero counts on the debug page. The reason gets its OWN
+                     compact line (with the failing team names for identity/competition
+                     gates) because the counts JSON alone can crowd it out of the ring. */
                   var why = !complete && record && record.dataStatus && record.dataStatus !== "UNVERIFIED"
-                    ? String(record.dataStatus) + (record.reason ? ":" + String(record.reason).slice(0, 90) : "") : null;
-                  if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("queue", String(job.predictionId || job.jobKey).slice(0, 24) + " -> " + status + (complete ? "" : " (" + JSON.stringify(counts) + ")" + (why ? " " + why : "")));
+                    ? String(record.dataStatus) + (record.reason ? ":" + String(record.reason).slice(0, 120) : "") : null;
+                  if (why && (why.indexOf("identity") !== -1 || why.indexOf("competition") !== -1) && job.row && job.row.homeTeam) {
+                    var nmH = String(job.row.homeTeam.nameRaw == null ? "" : job.row.homeTeam.nameRaw).slice(0, 30);
+                    var nmA = String(job.row.awayTeam && job.row.awayTeam.nameRaw == null ? "" : job.row.awayTeam.nameRaw).slice(0, 30);
+                    if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("queue", String(job.predictionId || job.jobKey).slice(0, 24) + " names[h=" + nmH + " a=" + nmA + " lk=" + String(job.leagueKey == null ? "" : job.leagueKey).slice(0, 24) + "]");
+                  }
+                  if (why && typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("queue", String(job.predictionId || job.jobKey).slice(0, 24) + " " + why);
+                  if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("queue", String(job.predictionId || job.jobKey).slice(0, 24) + " -> " + status + (complete ? "" : " (" + JSON.stringify(counts) + ")"));
                 }, function (err) {
                   totals.incomplete++;
                   job.status = STATUS.HISTORY_INCOMPLETE;
