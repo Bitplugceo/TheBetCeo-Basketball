@@ -434,7 +434,8 @@ suiteBegin();
 /* =====================================================================
    SECTION — STEP 4 R1 EVIDENCE-BASED VERIFICATION (PROVIDER_OBSERVED -> VERIFIED)
    ===================================================================== */
-(function () {
+(async function () {
+  suiteBegin();
   const evSb = { console: { warn() {}, log() {} }, Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol };
   evSb.globalThis = evSb;
   vm.createContext(evSb);
@@ -496,17 +497,17 @@ suiteBegin();
     l2.ingest(backfillObs({ providerRecordId: "bulk-ok-" + i, homeTeamId: "h" + i, homeTeamName: "HA" + i, awayTeamId: "aw" + i, awayTeamName: "AWA" + i }));
   }
   l2.ingest(backfillObs({ providerRecordId: "bulk-fo", homeTeamId: "hx", homeTeamName: "HXX", awayTeamId: "awx", awayTeamName: "AWXX", scores: { finalHome: 90, finalAway: 85 } }));
-  const dry = evSb.BBHistEvidence.run(l2, { dryRun: true });
+  const dry = await evSb.BBHistEvidence.run(l2, { dryRun: true });
   t("ev-10: dry run counts candidates without mutating anything",
     dry.ok === true && dry.report.dryRun === true && dry.report.candidates === 4 && dry.report.upgraded === 0 &&
     Object.keys(l2.snapshot().games).every(cid => l2.snapshot().games[cid].verification === "PROVIDER_OBSERVED"), dry.report);
-  const bulk = evSb.BBHistEvidence.run(l2, {});
+  const bulk = await evSb.BBHistEvidence.run(l2, {});
   t("ev-11: the bulk pass upgrades exactly the qualifying games and honestly reports the skipped one",
     bulk.ok === true && bulk.report.upgraded === 3 && bulk.report.failed === 1 &&
     bulk.report.skippedByReason["score_basis_not_reconciled:finals-only"] === 1, bulk.report);
   t("ev-12: after the bulk pass all upgraded games enter VERIFIED-only windows",
     ["h0", "h1", "h2"].every(h => l2.orderedTeamHistory(l2.resolveTeamKey("sofascore-api-backfill", h, "HA" + h.slice(1)).canonicalId, NOWEV).games.length === 1), null);
-  t("ev-13: a missing ledger API is reported honestly", evSb.BBHistEvidence.run(null, {}).ok === false && evSb.BBHistEvidence.run(null, {}).reason === "ledger_api_unavailable", null);
+  t("ev-13: a missing ledger API is reported honestly", (await evSb.BBHistEvidence.run(null, {})).ok === false && (await evSb.BBHistEvidence.run(null, {})).reason === "ledger_api_unavailable", null);
 
   /* block hygiene */
   t("ev-14: the EVIDENCE block performs no network access and never touches store keys directly",
@@ -572,7 +573,7 @@ suiteBegin();
     t("ev-19: the backfill maxPage option raises the page ceiling so a team can backfill its full last-20 window",
       res.ok === true && calls.length === 7 && calls.every((u, i) => u.indexOf("/events/last/" + i) !== -1), { calls: calls.length, ok: res.ok });
   }).catch(err => { t("ev-19: the backfill maxPage option raises the page ceiling", false, String(err && err.message || err)); });
-})();
+})().catch(suiteCrash("ev-suite")).then(suiteEnd);
 
 /* backfill SofaScore fetches MUST go through the Worker proxy when a worker base exists
    (direct browser->SofaScore is CORS/anti-bot blocked, http 403 — that is why the

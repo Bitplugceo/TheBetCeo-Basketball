@@ -111348,6 +111348,9 @@ else setTimeout(renderPanel, 300);
          phone quota error does not permanently mark the ledger unavailable. */
       endBulkAsync: function () {
         var sync = this.endBulk();
+        /* The endBulk wrapper itself returns a Promise<boolean> when the primary write
+           failed and the IDB fallback is pending — its resolution IS the tx result. */
+        if (sync && typeof sync.then === "function") return sync.then(function (ok) { return ok === true; });
         if (sync !== false) return Promise.resolve(true);
         var fb = storage && storage.lastFallbackPromise;
         if (fb && typeof fb.then === "function") return fb.then(function (ok) { return ok === true; });
@@ -115435,7 +115438,10 @@ else setTimeout(renderPanel, 300);
 (function (root) {
   "use strict";
 
-  function run(ledgerApi, opts) {
+  /* Async: the durable bulk write is part of the verdict (§13), and on a phone whose
+     ledger outgrew localStorage quota the flush completes through the awaited IndexedDB
+     fallback — an awaitable endBulkAsync() is therefore the production path. */
+  async function run(ledgerApi, opts) {
     var o = opts || {};
     var out = {
       schema: "bb-hist-evidence-verify-run-v1",
