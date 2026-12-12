@@ -1179,6 +1179,63 @@ suiteBegin();
       fd && fd.rows === 30 && fd.pages >= 3 && fallbackReads === 1, Object.assign({ fallbackReads }, fd));
   }
 
+  /* qu-0c (§5/§15): wire counts stores CHEAPLY — it never expands every batch into row
+     objects just to length-count them, and with a healthy learner IndexedDB it never
+     parses the fallback store at all. Both were real wire-stage Safari killers with
+     phone data volumes (owner crash at "Step: wire", panel showed no crash crumb). */
+  {
+    const lsStore = new Map();
+    let trackerReads = 0, fallbackReads = 0;
+    const sb = makeSandbox({
+      localStorage: {
+        getItem: k => {
+          if (k === "BB_AUTOPARLAY_V1") trackerReads++;
+          if (k === "BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES") fallbackReads++;
+          return lsStore.has(k) ? lsStore.get(k) : null;
+        },
+        setItem: (k, v) => { lsStore.set(k, String(v)); },
+        removeItem: k => { lsStore.delete(k); }
+      },
+      setTimeout, clearTimeout,
+      indexedDB: {
+        open: () => {
+          const db = {
+            transaction: () => ({
+              objectStore: () => ({
+                count: () => { const r = { result: 1234, onsuccess: null }; queueMicrotask(() => r.onsuccess && r.onsuccess()); return r; }
+              })
+            }),
+            close() {}
+          };
+          const req = { result: db, onsuccess: null, onerror: null, onblocked: null };
+          queueMicrotask(() => req.onsuccess && req.onsuccess());
+          return req;
+        }
+      }
+    });
+    const games = {};
+    for (let i = 0; i < 40; i++) {
+      games["g" + i] = { at: CUTOFF - 3600000, eventDate: String(CUTOFF), home: "Alpha", away: "Beta", league: "nba" };
+    }
+    lsStore.set("BB_AUTOPARLAY_V1", JSON.stringify({ S: { games } }));
+    lsStore.set("BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES", JSON.stringify([{ id: "fb0", markets: [{ marketKey: "ft" }] }]));
+    vm.runInContext(repair2Source, sb, { filename: "repair2" });
+    const wire = await sb.__bbHistRepairWireSourcesWithLearnerDb();
+    const idbSrc = wire.sources.find(s => s.name === "learner-idb");
+    const fbSrc = wire.sources.find(s => s.name === "learner-fallback");
+    t("qu-0c-a: wire with healthy learner IDB registers all 3 sources with cheap counts (tracker 40, idb batches 1234)",
+      wire.sources.length === 3 && idbSrc && idbSrc.registered === true && idbSrc.count === 1234
+      && wire.sources.find(s => s.name === "tracker-autoparlay").count === 40, wire.sources);
+    t("qu-0c-b: wire with healthy learner IDB NEVER parses the fallback store (lazy paged registration, count unknown)",
+      fallbackReads === 0 && fbSrc && fbSrc.registered === true && fbSrc.count === null, { fallbackReads, sources: wire.sources });
+    const wire2 = await sb.__bbHistRepairWireSources();
+    t("qu-0c-c: legacy wire path (no IDB count) reads each store exactly once for its count and reports honest counts",
+      trackerReads === 2 && fallbackReads === 1
+      && wire2.sources.find(s => s.name === "tracker-autoparlay").count === 40
+      && wire2.sources.find(s => s.name === "learner-fallback").count === 1,
+      { trackerReads, fallbackReads, sources: wire2.sources });
+  }
+
   /* qu-1 (§17 B1/B2): default batch 10, hard max 20, 25 fixtures -> 10/10/5 */
   {
     const sb = makeQueueSandbox(new Map());

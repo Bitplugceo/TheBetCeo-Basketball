@@ -113473,16 +113473,49 @@ else setTimeout(renderPanel, 300);
     return { name: source.name, registered: !!(r && r.ok), paged: true, error: r && r.ok ? null : "registration_rejected" };
   }
 
+  /* Wire-summary counts must be CHEAP: counting a localStorage store requires one
+     JSON.parse, but building EVERY market row object just to length-count it was a real
+     wire-stage memory spike on the owner's phone (Safari died at "Step: wire" while
+     expanding the full fallback store for a summary count). Rows are only ever
+     materialized lazily by the paged sources; wire only counts. */
+  function trackerCountRows() {
+    var state = readLS(AP_KEY);
+    var games = state && state.S && state.S.games ? state.S.games : null;
+    if (!games) return { count: 0, skipped: 0, error: "tracker_store_missing_or_not_object" };
+    return { count: Object.keys(games).length, skipped: 0, error: null };
+  }
+  function learnerFallbackCountRows() {
+    var state = readLS(AL_FALLBACK_KEY);
+    if (!Array.isArray(state)) return { count: 0, skipped: 0, error: "fallback_store_missing_or_not_array" };
+    var count = 0, skipped = 0;
+    for (var i = 0; i < state.length; i++) {
+      var b = state[i];
+      if (!b || !b.id) { skipped++; continue; }
+      var mk = Array.isArray(b.markets) ? b.markets : [];
+      if (!mk.length) { skipped++; continue; }
+      for (var j = 0; j < mk.length; j++) { if (mk[j] && mk[j].marketKey) count++; }
+    }
+    return { count: count, skipped: skipped, error: null };
+  }
+  function crumbStage(name, fn) {
+    var c = root.__bbHistCrumb;
+    if (typeof c === "function") c("start:" + name);
+    var r = fn();
+    if (typeof c === "function") c("end:" + name);
+    return r;
+  }
+
   function wireSources() {
     var summary = { generatedAt: new Date().toISOString(), readOnly: true, sources: [], skippedTotal: 0, note: "sources are registered as BOUNDED page sources (getPage cursor contract); tracker predictions with a date-only eventDate are kept with cutoffMs null (never guessed) and classified UNRECOVERABLE by the repair job; learner batches without capturedAtMs fall back to cutoffSource=INFERRED_FROM_CAPTURE" };
-    var tracker = trackerRows();
+    var tracker = crumbStage("wire_tracker_count", trackerCountRows);
     summary.sources.push(registerPagedSource(trackerSource()));
-    summary.sources[summary.sources.length - 1].count = tracker.rows.length;
-    summary.sources[summary.sources.length - 1].skipped = tracker.skipped.length;
-    var fallback = learnerFallbackRows();
+    summary.sources[summary.sources.length - 1].count = tracker.count;
+    summary.sources[summary.sources.length - 1].skipped = tracker.skipped;
+    if (tracker.error) summary.sources[summary.sources.length - 1].error = tracker.error;
+    var fallback = crumbStage("wire_fallback_count", learnerFallbackCountRows);
     summary.sources.push(registerPagedSource(learnerFallbackSource()));
-    summary.sources[summary.sources.length - 1].count = fallback.rows.length;
-    summary.sources[summary.sources.length - 1].skipped = fallback.skipped.length;
+    summary.sources[summary.sources.length - 1].count = fallback.count;
+    summary.sources[summary.sources.length - 1].skipped = fallback.skipped;
     summary.sources[summary.sources.length - 1].error = fallback.error;
     summary.skippedTotal = summary.sources.reduce(function (n, s) { return n + (s.skipped || 0); }, 0);
     lastWire = summary;
@@ -113495,15 +113528,26 @@ else setTimeout(renderPanel, 300);
     return idbCountBatches().then(function (cnt) {
       if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:wire_learner_db_open(" + (cnt && cnt.ok ? cnt.count : String(cnt && cnt.reason || "?")) + ")");
       var summary = { generatedAt: new Date().toISOString(), readOnly: true, sources: [], skippedTotal: 0 };
-      var tracker = trackerRows();
+      var tracker = crumbStage("wire_tracker_count", trackerCountRows);
       summary.sources.push(registerPagedSource(trackerSource()));
-      summary.sources[summary.sources.length - 1].count = tracker.rows.length;
-      summary.sources[summary.sources.length - 1].skipped = tracker.skipped.length;
-      var fallback = learnerFallbackRows();
-      summary.sources.push(registerPagedSource(learnerFallbackSource()));
-      summary.sources[summary.sources.length - 1].count = fallback.rows.length;
-      summary.sources[summary.sources.length - 1].skipped = fallback.skipped.length;
-      summary.sources[summary.sources.length - 1].error = fallback.error;
+      summary.sources[summary.sources.length - 1].count = tracker.count;
+      summary.sources[summary.sources.length - 1].skipped = tracker.skipped;
+      if (tracker.error) summary.sources[summary.sources.length - 1].error = tracker.error;
+      if (cnt && cnt.ok) {
+        /* Learner IndexedDB is healthy: the fallback store is NEVER parsed at wire —
+           it is registered as a lazy paged source with an unknown count (it is only
+           drained, lazily, if it actually holds rows; prediction-identity dedupe keeps
+           any overlap with the IDB batches from double-counting). Parsing the whole
+           fallback store just for a summary count was the wire-stage Safari killer. */
+        summary.sources.push(registerPagedSource(learnerFallbackSource()));
+        summary.sources[summary.sources.length - 1].count = null;
+      } else {
+        var fallback = crumbStage("wire_fallback_count", learnerFallbackCountRows);
+        summary.sources.push(registerPagedSource(learnerFallbackSource()));
+        summary.sources[summary.sources.length - 1].count = fallback.count;
+        summary.sources[summary.sources.length - 1].skipped = fallback.skipped;
+        summary.sources[summary.sources.length - 1].error = fallback.error;
+      }
       if (cnt && cnt.ok) {
         if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:wire_register_paged_sources");
         var reg = registerPagedSource(learnerIdbSource());
@@ -113622,6 +113666,8 @@ else setTimeout(renderPanel, 300);
   root.BBHistRepair2 = {
     lsKey: LS_KEY,
     trackerRows: trackerRows,
+    trackerCountRows: trackerCountRows,
+    learnerFallbackCountRows: learnerFallbackCountRows,
     learnerBatchRows: learnerBatchRows,
     learnerBatchToRows: learnerBatchToRows,
     learnerFallbackRows: learnerFallbackRows,
