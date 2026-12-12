@@ -566,7 +566,6 @@ const runtimeRetired = retiredListMatch ? new Set(JSON.parse(retiredListMatch[1]
 const providerResolver = blockAfter("function bbResolveHistoryProvider(league)");
 const fixtureLoader = blockAfter("async function loadFixtures(offsetOrDate = 0)");
 const formatResolver = blockAfter("function bbGetLeagueFormatRegistryEntry");
-const repairProcessor = blockAfter("function processPrediction(ledger, rec, nameIndex, getGame, last20Stats, session)");
 t("s14-5: runtime retirement deny-list exactly matches all 50 baseline no-provider entries",
   runtimeRetired.size === 50 && Array.from(retiredIds).every(id => runtimeRetired.has(id)) && Array.from(runtimeRetired).every(id => retiredIds.has(id)), runtimeRetired.size);
 t("s14-6: selector contains exactly 256 real routed competitions and no catch-all",
@@ -575,10 +574,9 @@ t("s14-7: retired leagues are blocked at provider resolution, fixture fetch and 
   providerResolver.includes("bbIsRetiredNoHistoryLeague(k)") && providerResolver.includes('provider: "none"') &&
   fixtureLoader.includes("bbIsRetiredNoHistoryLeague(league)") && fixtureLoader.includes("permanently removed") &&
   formatResolver.includes("bbIsRetiredNoHistoryLeague(key)"), null);
-t("s14-8: retired saved predictions are preserved but explicitly excluded from reconstruction",
-  repairProcessor.includes("bbIsRetiredNoHistoryLeague(base.leagueKey)") &&
-  repairProcessor.includes('dataStatus: "EXCLUDED"') &&
-  repairProcessor.includes('reason: "league_retired_no_history_provider"'), null);
+t("s14-8: with Step 4 retired, the repair processor is gone and retired-league exclusion lives only in the active provider-resolver path",
+  html.indexOf("function processPrediction(ledger, rec, nameIndex, getGame, last20Stats, session)") === -1 &&
+  providerResolver.includes("bbIsRetiredNoHistoryLeague(k)") && providerResolver.includes('provider: "none"'), null);
 t("s14-9: old source registry and saved-data store names remain intact (no historical purge)",
   registry.leagues.length === 306 && html.includes('"BB_HIST_LEDGER_V1"') && html.includes('"BB_TEAM_RESULTS_V1"'), null);
 

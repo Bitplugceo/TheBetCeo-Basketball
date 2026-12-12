@@ -1,8 +1,30 @@
 # Step 4 — Retrieve, Repair and Verify the Historical Records (incl. R1)
 
-Status: **IN PROGRESS — repair-job engine delivered (rev 1), direct on `main`.**
-Not complete: production-browser execution and network backfill remain open (see
-"Unresolved" below). Steps 5–23 NOT STARTED.
+> ## ⚠️ RETIRED BY OWNER DECISION (2026-12-12)
+>
+> Step 4 was **abandoned, not completed**. After extended live testing the owner
+> chose to remove the entire historical-repair engine rather than continue
+> provider-by-provider backfill. This document is retained for history only.
+>
+> What this means in the code:
+> - The `BB-HIST-REPAIR/REPAIR2/SAMPLES/QUEUE/BACKFILL/EVIDENCE/PIPELINE/R2SYNC/
+>   CRUMB/DEBUGLOG` blocks, the 🧰 Data-tools panel and the Step 4 progress strip
+>   were **removed** from `index.html`.
+> - The Step 3 ledger (`BB-HIST-LEDGER-V1` + wiring) and the read-only close-out
+>   utilities (`BB-HIST-CLOSEOUT-V1`, `BB-HIST-VERIFY-V1`) remain (Step 3 scope).
+> - On first load after retirement, a one-time purge (`bbStep4RetirePurge`)
+>   permanently deletes from the device: every `BB_HIST*` store, all saved tracker
+>   picks (`bb_engine_tracker_state_*`), and the `BB_HIST_LEDGER_V1`,
+>   `BB_HIST_REPAIR_QUEUE_V1` and `BB_AUTONOMOUS_LEARNER_DB_V1` IndexedDB
+>   databases. A flag key (`bb_step4_retired_v1`) guarantees new picks are never
+>   purged.
+> - Test suites/workflows retired with it: Step 4 repair-job, data-tools pipeline,
+>   R2 sync, close-out Part C.
+> - Going forward the engine uses rolling last-20 history computed live (Step 5
+>   direction), not a retro-repair archive.
+
+Status: **RETIRED — owner decision 2026-12-12. Never marked complete.**
+Historical status below is preserved as delivered before retirement.
 
 ## What was delivered
 
