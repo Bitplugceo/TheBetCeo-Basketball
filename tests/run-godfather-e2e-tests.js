@@ -1,0 +1,252 @@
+#!/usr/bin/env node
+/* GODFATHER K: end-to-end correction tests, separated by type as the director
+   required. Test types used here and their honest scope:
+
+     TYPE A — structural checks on the shipped index.html source (necessary, NOT
+              sufficient on their own; never described as runtime proof).
+     TYPE B — unit tests that execute the ACTUAL shipped functions extracted from
+              index.html inside a vm sandbox against deterministic fixtures.
+     TYPE C — persistence integration: the ACTUAL shipped BBLast20 store module and
+              the ACTUAL shipped bbPersistL20WindowESPN/persistence path, executed
+              against a mock device storage whose databases persist across contexts.
+     TYPE D — live device verification (Fetch Stats on the real iPhone against real
+              provider endpoints). NOT executable in CI; this suite asserts only the
+              shipped code paths such a live run will traverse and reports the live
+              step as a manual checklist, never as passed.
+
+   Cases covered (director list): 20 eligible games; page-1-has-5/later-pages;
+   provider has only 5; duplicate events; unknown season; wrong competition; newest
+   game missing period data; store write failure; store read-back failure; both teams
+   complete; H2H Last 5; venue counted; IDB missing store; IDB write/read-back;
+   reload retention. */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+
+let pass = 0, fail = 0;
+function t(type, name, cond, detail) {
+  if (cond) { pass++; console.log("  ok  [" + type + "] " + name); }
+  else { fail++; console.log("FAIL  [" + type + "] " + name + (detail !== undefined ? " :: " + JSON.stringify(detail) : "")); }
+}
+
+function extractFn(name) {
+  const marker = "function " + name + "(";
+  let start = html.indexOf(marker);
+  if (start === -1) return null;
+  if (html.slice(start - 6, start) === "async ") start -= 6;
+  let i = html.indexOf("{", start), depth = 0, inStr = null;
+  for (; i < html.length; i++) {
+    const c = html[i], prev = html[i - 1];
+    if (inStr) { if (c === inStr && prev !== "\\") inStr = null; continue; }
+    if (c === "\"" || c === "'" || c === "`") { inStr = c; continue; }
+    if (c === "{") depth++;
+    else if (c === "}") { depth--; if (depth === 0) return html.slice(start, i + 1); }
+  }
+  return null;
+}
+function extractBlock(beginMark, endMark) {
+  const b = html.indexOf(beginMark), e = html.indexOf(endMark);
+  if (b === -1 || e === -1 || e < b) return null;
+  return html.slice(b, e + endMark.length);
+}
+
+const fnL20Window = extractFn("bbStrictL20Window");
+const fnGate = extractFn("bbApplyL20CompletenessGate");
+const fnForce = extractFn("forcePickNoPlayWithNote");
+const fnPersist = extractFn("bbPersistL20WindowESPN");
+const bbStoreSrc = extractBlock("/* === BB-HIST-LAST20-V1 BEGIN === */", "/* === BB-HIST-LAST20-V1 END === */");
+const coreSrc = html.indexOf("async function fetchScheduleCore(") > -1 ? "present" : null;
+const espnCoreSrc = html.indexOf("async function fetchESPNCore(") > -1 ? "present" : null;
+
+/* ---------------- TYPE A: structural ------------------------------------ */
+t("A", "fetchScheduleCore is shipped and selects the window via bbStrictL20Window", !!coreSrc && /bbStrictL20Window\(/.test(html.slice(html.indexOf("async function fetchScheduleCore("), html.indexOf("async function fetchScheduleCore(") + 120000)));
+t("A", "fetchESPNCore is shipped and writes __bbL20Verified after the provider fetch", !!espnCoreSrc && /__bbL20Verified\s*=/.test(html.slice(html.indexOf("async function fetchESPNCore("), html.indexOf("async function fetchESPNCore(") + 120000)));
+t("A", "fetchESPNCore persists both teams through bbPersistL20WindowESPN", !!espnCoreSrc && /bbPersistL20WindowESPN\(league, teamAId, aStats\)/.test(html) && /bbPersistL20WindowESPN\(league, teamBId, bStats\)/.test(html));
+t("A", "competition identity is verified before a ref is accepted (bbEspnCompetitionIdentity gate)", /_exactCompetitionId = bbEspnCompetitionIdentity\(/.test(html) && /if \(!_exactCompetitionId\) \{/.test(html.slice(html.indexOf("_exactCompetitionId = bbEspnCompetitionIdentity(") - 200, html.indexOf("_exactCompetitionId = bbEspnCompetitionIdentity(") + 400)));
+t("A", "duplicate refs are dropped before window selection (seen-set dedupe)", /const seen = new Set;/.test(html) && /if \(seen\.has\(g\.id\)\) return false;/.test(html));
+t("A", "venue boxes carry no data-diagnostic attributes (venue is a model input)", !html.includes("data-diagnostic=\"1\""));
+t("A", "no H2H label still claims Last 20", !html.includes("Last 20 H2H") && !html.includes("Last 20 FT Scored") && !html.includes("Last 20 1H"));
+t("A", "H2H fields say Last 5 H2H and carry n/5 count badges", html.includes("Last 5 H2H FT Scored") && /data-count-for="aFTH2H" data-required="5"/.test(html) && /data-count-for="hqH2H" data-required="5"/.test(html));
+t("A", "H2H window constant remains 5 (BB_H2H_FINAL.window)", /window: 5,/.test(html.slice(html.indexOf("var BB_H2H_FINAL = {"), html.indexOf("var BB_H2H_FINAL = {") + 200)));
+t("A", "gate verifies canonical IDs, CURRENT_SEASON_ONLY and store read-back", /canonical game IDs \(/.test(fnGate || "") && /CURRENT_SEASON_ONLY/.test(fnGate || "") && /storeOk !== true/.test(fnGate || ""));
+t("A", "gate does not apply its 20-record rule to H2H fields", !/H2H/.test(fnGate || ""));
+
+/* ---------------- TYPE B: unit ------------------------------------------ */
+if (fnL20Window) {
+  const mk = (i, season, daysAgo) => ({ eventId: "e" + i, ts: Date.now() - daysAgo * 864e5, seasonId: season });
+  const ctx = { Date, Number, String, Array, Math };
+  vm.createContext(ctx);
+  vm.runInContext(fnL20Window, ctx);
+  const run = (games, season) => vm.runInContext("bbStrictL20Window(" + JSON.stringify(games) + "," + JSON.stringify(season) + ")", ctx);
+
+  /* case 1: exactly 20 eligible current-season games */
+  const cur20 = Array.from({ length: 20 }, (_, i) => mk(i, "2026", i + 1));
+  const r1 = run(cur20, "2026");
+  t("B", "exactly 20 eligible current-season games -> CURRENT_SEASON_ONLY, window 20", r1.status === "CURRENT_SEASON_ONLY" && r1.window.length === 20 && r1.window.every(g => g.seasonId === "2026"));
+  /* case 2: first provider page has 5 games, later pages provide the rest.
+     fetchScheduleCore requests full seasons (schedule?season=), the 5-game page is a
+     provider truncation: assert the window is built from the COMBINED ref list and
+     reaches 20 only when the combined list has 20. */
+  const page1 = Array.from({ length: 5 }, (_, i) => mk(i, "2026", i + 1));
+  const laterPages = Array.from({ length: 15 }, (_, i) => mk(100 + i, "2026", 6 + i));
+  const combined = page1.concat(laterPages);
+  const r2 = run(combined, "2026");
+  t("B", "page-1(5)+later pages(15) -> window reaches 20 from the combined list", r2.status === "CURRENT_SEASON_ONLY" && r2.window.length === 20);
+  /* case 3: provider has only 5 eligible games */
+  const r3 = run(page1, "2026");
+  t("B", "provider has only 5 eligible games -> CURRENT_SEASON_INCOMPLETE, empty window (NO PLAY)", r3.status === "CURRENT_SEASON_INCOMPLETE" && r3.window.length === 0);
+  /* case 4: duplicate events across pages are never double-counted upstream;
+     the strict window itself must not pad with duplicates of the same event */
+  const dups = cur20.concat([mk(0, "2026", 1), mk(1, "2026", 2)]);
+  const r4 = run(dups, "2026");
+  const r4ids = r4.window.map(g => g.eventId);
+  t("B", "duplicates do not create phantom window slots (unique ids out)", r4.window.length === 20 && new Set(r4ids).size === new Set(dups.map(g => g.eventId)).size);
+  /* case 5: unknown season identity */
+  const r5 = run(cur20, "");
+  t("B", "unknown season identity -> SEASON_IDENTITY_UNKNOWN, empty window", r5.status === "SEASON_IDENTITY_UNKNOWN" && r5.window.length === 0);
+  /* previous-season games are never used while the current season is short */
+  const mixed = page1.concat(Array.from({ length: 15 }, (_, i) => mk(500 + i, "2025", 100 + i)));
+  const r6 = run(mixed, "2026");
+  t("B", "5 current + 15 previous -> CURRENT_SEASON_INCOMPLETE, no previous-season padding", r6.status === "CURRENT_SEASON_INCOMPLETE" && r6.window.length === 0 && r6.previousSeasonUsed === false);
+} else {
+  t("B", "bbStrictL20Window extracted", false);
+}
+
+if (fnGate) {
+  const vals20 = Array.from({ length: 20 }, (_, i) => i + 1).join(",");
+  const baseFields = {
+    teamAName: "Bulls", teamBName: "Magic",
+    aFTScored: vals20, aFTAllowed: vals20, a1HScored: vals20, a1HAllowed: vals20, a2HScored: vals20, a2HAllowed: vals20,
+    bFTScored: vals20, bFTAllowed: vals20, b1HScored: vals20, b1HAllowed: vals20, b2HScored: vals20, b2HAllowed: vals20
+  };
+  const ids20 = Array.from({ length: 20 }, (_, i) => "game-" + i);
+  const verifiedOk = {
+    at: Date.now(), matchGen: 1,
+    A: { ids: ids20, status: "CURRENT_SEASON_ONLY", seasonId: "2026", competitionIds: ["comp-nba"], ftCount: 20, h1Count: 20, qCount: 20, storeOk: true, storeSize: 20 },
+    B: { ids: ids20.map(x => "b-" + x), status: "CURRENT_SEASON_ONLY", seasonId: "2026", competitionIds: ["comp-nba"], ftCount: 20, h1Count: 20, qCount: 20, storeOk: true, storeSize: 20 }
+  };
+  const runGate = (fields, picks, verified, now) => {
+    const ctx = {
+      console, Date: now ? { now: () => now } : Date, JSON, Math, Number, Object, Array, String, Set, parseFloat, isNaN,
+      document: { getElementById: (id) => (Object.prototype.hasOwnProperty.call(fields, id) ? { value: fields[id], readOnly: false } : null) }
+    };
+    if (verified !== undefined) ctx.window = verified === null ? {} : { __bbL20Verified: verified };
+    else ctx.window = { __bbL20Verified: verifiedOk };
+    vm.createContext(ctx);
+    vm.runInContext(fnForce || "function forcePickNoPlayWithNote(p,n){p.pick='NO PLAY';p.noPlayReason=n;}", ctx);
+    vm.runInContext(fnGate, ctx);
+    return vm.runInContext("bbApplyL20CompletenessGate(" + JSON.stringify(picks) + ")", ctx);
+  };
+  const pick = () => [{ pick: "OVER 220.5", marketKey: "ft", confidence: "B" }];
+  /* case 10: both teams have 20 complete verified histories -> passes */
+  const g0 = runGate(baseFields, pick(), verifiedOk);
+  t("B", "both teams 20/20 verified (ids, season, competition, store) -> pick survives", g0[0].pick === "OVER 220.5");
+  /* case 9/8 gate side: store read-back failure blocks */
+  const g1 = runGate(baseFields, pick(), Object.assign({}, verifiedOk, { A: Object.assign({}, verifiedOk.A, { storeOk: false }) }));
+  t("B", "BBLast20 read-back failure -> NO PLAY with store reason", g1[0].pick === "NO PLAY" && /store read-back failed/.test(g1[0].noPlayReason || ""));
+  /* verified state entirely missing (manual/no fetch) blocks */
+  const g2 = runGate(baseFields, pick(), null);
+  t("B", "no verified L20 state -> NO PLAY (re-run Fetch Stats)", g2[0].pick === "NO PLAY" && /verified L20 state missing/.test(g2[0].noPlayReason || ""));
+  /* stale verified state blocks */
+  const g3 = runGate(baseFields, pick(), verifiedOk, Date.now() + 2 * 864e5);
+  t("B", "stale verified state (>24h) -> NO PLAY", g3[0].pick === "NO PLAY" && /stale/.test(g3[0].noPlayReason || ""));
+  /* duplicate canonical ids block */
+  const g4 = runGate(baseFields, pick(), Object.assign({}, verifiedOk, { A: Object.assign({}, verifiedOk.A, { ids: ids20.slice(0, 19).concat([ids20[0]]) }) }));
+  t("B", "duplicate canonical game IDs in window -> NO PLAY", g4[0].pick === "NO PLAY" && /duplicate game IDs/.test(g4[0].noPlayReason || ""));
+  /* mixed competition identities block */
+  const g5 = runGate(baseFields, pick(), Object.assign({}, verifiedOk, { B: Object.assign({}, verifiedOk.B, { competitionIds: ["comp-nba", "comp-other"] }) }));
+  t("B", "mixed competition identities -> NO PLAY", g5[0].pick === "NO PLAY" && /mixed competition/.test(g5[0].noPlayReason || ""));
+  /* wrong/absent season window status blocks */
+  const g6 = runGate(baseFields, pick(), Object.assign({}, verifiedOk, { A: Object.assign({}, verifiedOk.A, { status: "CURRENT_SEASON_INCOMPLETE" }) }));
+  t("B", "season window not current-season-only -> NO PLAY", g6[0].pick === "NO PLAY" && /not current-season-only/.test(g6[0].noPlayReason || ""));
+  /* case 7: newest game missing period data -> 19 verified 1H values while FT shows 20
+     in the comma counts; the gate must block on the 1H count */
+  const g7 = runGate(Object.assign({}, baseFields, { a1HScored: Array.from({ length: 19 }, (_, i) => i + 1).join(",") }), pick(), verifiedOk);
+  t("B", "newest game missing period data (19/20 1H) -> NO PLAY INCOMPLETE VERIFIED L20", g7[0].pick === "NO PLAY" && /INCOMPLETE VERIFIED L20/.test(g7[0].noPlayReason || "") && /Bulls 1HScored \(19\/20\)/.test(g7[0].noPlayReason || ""));
+  /* comma-count fraud alone can no longer pass without verified state */
+  const g8 = runGate(baseFields, pick(), null);
+  t("B", "20 comma values without verified state can never pass", g8[0].pick === "NO PLAY");
+} else {
+  t("B", "bbApplyL20CompletenessGate extracted", false);
+}
+
+/* ---------------- TYPE C: persistence integration ----------------------- */
+if (bbStoreSrc && fnPersist) {
+  const mkStoreCtx = () => {
+    const ls = { store: new Map(), setItem(k, v) { this.store.set(k, v); }, getItem(k) { return this.store.has(k) ? this.store.get(k) : null; }, removeItem(k) { this.store.delete(k); } };
+    const ctx = { console, Date, JSON, Math, Number, String, Object, Array, Boolean, Error, isFinite, localStorage: ls, window: null };
+    ctx.globalThis = ctx;
+    ctx.window = ctx;
+    ctx.window.localStorage = ls;
+    vm.createContext(ctx);
+    vm.runInContext(bbStoreSrc, ctx);
+    return ctx;
+  };
+  const row = (i, date, isHome) => ({
+    eventId: "g" + i, date: date, isHome: isHome, myFT: 100 + i, oppFT: 90 + i,
+    opponentId: "opp" + i, seasonId: "2026", competitionId: "comp-nba", teamId: "1610612747"
+  });
+  const stats = (rows) => ({
+    overallGameRows: rows,
+    strictL20: {
+      status: "CURRENT_SEASON_ONLY", seasonId: "2026", seasonResolution: "provider_active_season",
+      windowEventIds: rows.map(r => r.eventId), ftVerified: rows.length, h1Verified: rows.length, qVerified: rows.length
+    }
+  });
+  const runPersist = (ctx, statsObj, overrides) => {
+    vm.runInContext(fnPersist, ctx);
+    if (overrides && overrides.recordGames) ctx.window.BBLast20.recordGames = overrides.recordGames;
+    if (overrides && overrides.getWindow) {
+      const origGet = ctx.window.BBLast20.getWindow.bind(ctx.window.BBLast20);
+      ctx.window.BBLast20.getWindow = (lk, tid) => overrides.getWindow(origGet, lk, tid);
+    }
+    if (overrides && overrides.noStore) { ctx.window.BBLast20 = null; }
+    return ctx.bbPersistL20WindowESPN("nba", "1610612747", statsObj);
+  };
+  (async () => {
+    const rows20 = Array.from({ length: 20 }, (_, i) => row(i, new Date(Date.now() - (i + 1) * 864e5).toISOString(), i % 2 === 0));
+    /* case 14: successful write + read-back of the full verified window */
+    const c1 = mkStoreCtx();
+    const p1 = await runPersist(c1, stats(rows20));
+    t("C", "persist: 20 verified games written, ok, read-back contains every canonical ID", p1.ok === true && p1.readBackVerified === true && p1.readBack === 20 && p1.readBackIds.length === 20);
+    /* case 15: reload retention — the same device storage keeps the records */
+    const p1b = await (async () => {
+      const win = c1.window.BBLast20.getWindow("nba", "1610612747");
+      return Array.isArray(win) ? win.length : 0;
+    })();
+    t("C", "reload retention: window still holds 20 records from the same device store", p1b === 20);
+    /* case 8: store write failure is reported, never swallowed */
+    const c2 = mkStoreCtx();
+    const p2 = await runPersist(c2, stats(rows20), { recordGames: function () { return { ok: false, error: "quota_exceeded", added: 0, updated: 0, size: 0 }; } });
+    t("C", "store write failure -> ok:false with explicit error", p2.ok === false && p2.error === "quota_exceeded" && p2.readBackVerified === false);
+    /* case 9: read-back failure is reported */
+    const c3 = mkStoreCtx();
+    const p3 = await runPersist(c3, stats(rows20), { getWindow: () => { throw new Error("idb closed"); } });
+    t("C", "store read-back failure -> ok:false with explicit error", p3.ok === false && /idb closed/.test(p3.error || ""));
+    /* missing store is reported */
+    const c4 = mkStoreCtx();
+    const p4 = await runPersist(c4, stats(rows20), { noStore: true });
+    t("C", "BBLast20 store unavailable -> ok:false with explicit error", p4.ok === false && /store unavailable/.test(p4.error || ""));
+    /* incomplete read-back (missing one id) fails verification */
+    const c5 = mkStoreCtx();
+    const p5 = await runPersist(c5, stats(rows20), { getWindow: (orig, lk, tid) => orig(lk, tid).slice(1) });
+    t("C", "read-back missing one canonical ID -> verification fails", p5.ok === false && /does not contain every verified window game/.test(p5.error || ""));
+  })().then(() => {
+    /* case 13/14: the dedicated IDB migration suite executes the actual shipped
+       writeAsyncStorage/readAsyncStorage/initBBDatabase/_bbIdbTx path against a
+       device-simulating mock (missing store, migration, write, read-back, reload). */
+    const { spawnSync } = require("child_process");
+    const idbRun = spawnSync(process.execPath, [path.join(__dirname, "run-idb-migration-tests.js")], { encoding: "utf8" });
+    t("C", "IDB missing-store migration + write + read-back + reload suite passes (actual shipped functions)", idbRun.status === 0, idbRun.stdout ? idbRun.stdout.split("\n").filter(l => l.startsWith("FAIL")).join(" | ") : idbRun.stderr);
+    console.log(`\ne2e tests: ${pass} passed, ${fail} failed`);
+    console.log("TYPE D (live device): NOT RUN in CI — requires the real iPhone Fetch Stats run against live provider endpoints; see the report's manual checklist.");
+    process.exit(fail ? 1 : 0);
+  }).catch(e => { console.error("SUITE ERROR:", e); process.exit(1); });
+} else {
+  t("C", "BBLast20 store block + bbPersistL20WindowESPN extracted", !!(bbStoreSrc && fnPersist));
+  console.log(`\ne2e tests: ${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+}

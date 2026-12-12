@@ -101,9 +101,18 @@ vm.runInContext(helpers + "\n" + core, sandbox);
     const mkDoc = (fields) => ({
       getElementById: (id) => (Object.prototype.hasOwnProperty.call(fields, id) ? { value: fields[id], readOnly: false } : null)
     });
+    /* the gate now also verifies the provider-written verified state; the harness
+       supplies a valid one (as a real browser would have after a Fetch Stats run) so
+       the F3 cases isolate the comma-count behaviour. Verified-state cases live in
+       tests/run-godfather-e2e-tests.js. */
+    const verifiedFixture = {
+      at: Date.now(),
+      A: { ids: Array.from({ length: 20 }, (_, i) => "a" + i), status: "CURRENT_SEASON_ONLY", seasonId: "2026", competitionIds: ["comp"], ftCount: 20, h1Count: 20, qCount: 20, storeOk: true, storeSize: 20 },
+      B: { ids: Array.from({ length: 20 }, (_, i) => "b" + i), status: "CURRENT_SEASON_ONLY", seasonId: "2026", competitionIds: ["comp"], ftCount: 20, h1Count: 20, qCount: 20, storeOk: true, storeSize: 20 }
+    };
     const runGate = (fields, picks) => {
       const vm2 = require("vm");
-      const ctx = { console, Date, JSON, Math, Number, Object, Array, String, parseFloat, isNaN, document: mkDoc(fields) };
+      const ctx = { console, Date, JSON, Math, Number, Object, Array, String, Set, parseFloat, isNaN, document: mkDoc(fields), window: { __bbL20Verified: verifiedFixture } };
       vm2.createContext(ctx);
       if (forceSrc) vm2.runInContext(forceSrc, ctx);
       else { ctx.forcePickNoPlayWithNote = (p, n) => { p.pick = "NO PLAY"; p.noPlayReason = n; }; }

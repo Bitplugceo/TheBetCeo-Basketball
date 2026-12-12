@@ -15667,7 +15667,14 @@ verifiedField: "missing"
    current-season window stays incomplete (never padded with older convenient games). */
 function bbStrictL20Window(games, fixtureSeasonId) {
 const REQUIRED = 20;
-const list = (Array.isArray(games) ? games : []).filter(g => g && g.eventId != null && Number.isFinite(Number(g.ts))).slice();
+const _bbSeen20 = new Set;
+const list = (Array.isArray(games) ? games : []).filter(g => {
+if (!g || g.eventId == null || !Number.isFinite(Number(g.ts))) return false;
+const _id = String(g.eventId);
+if (_bbSeen20.has(_id)) return false;
+_bbSeen20.add(_id);
+return true;
+}).slice();
 list.sort((a, b) => Number(b.ts) - Number(a.ts));
 const meta = {
 required: REQUIRED,
@@ -40230,6 +40237,39 @@ const n = _countOf(prefix + field[0], field[1]);
 if (n != null && n < required) missing.push(teamName + " " + field[0] + " (" + n + "/20)");
 });
 });
+/* DIRECTIVE D: comma counts are necessary but not sufficient. The gate also verifies
+   the provider-written verified state: 20 unique canonical game IDs per team, exact
+   competition identity, exact eligible season (current-season-only), and a successful
+   BBLast20 store read-back. Anything missing or stale is INCOMPLETE VERIFIED L20. */
+try {
+if (typeof window !== "undefined" && window && window.__bbL20Verified) {
+const _v = window.__bbL20Verified;
+const _age = Number.isFinite(Number(_v.at)) ? Date.now() - Number(_v.at) : NaN;
+if (!Number.isFinite(_age) || _age > 864e5) missing.push("verified L20 state stale (re-run Fetch Stats)");
+[["A", "teamAName"], ["B", "teamBName"]].forEach(pair => {
+const nameEl = _doc.getElementById(pair[1]);
+const teamName = nameEl && nameEl.value ? String(nameEl.value).trim() : "Team " + pair[0];
+const s = _v[pair[0]];
+if (!s || typeof s !== "object") {
+missing.push(teamName + ": verified L20 record missing");
+return;
+}
+const ids = Array.isArray(s.ids) ? s.ids.map(x => String(x)).filter(Boolean) : [];
+if (ids.length < 20) missing.push(teamName + " canonical game IDs (" + ids.length + "/20)");
+else if (new Set(ids).size !== ids.length) missing.push(teamName + " duplicate game IDs in verified window");
+if (!s.seasonId) missing.push(teamName + " season identity unverified");
+if (s.status !== "CURRENT_SEASON_ONLY") missing.push(teamName + " season window not current-season-only (" + String(s.status || "unknown") + ")");
+const comps = Array.isArray(s.competitionIds) ? s.competitionIds.filter(Boolean) : [];
+if (!comps.length) missing.push(teamName + " competition identity unverified");
+else if (new Set(comps).size !== 1) missing.push(teamName + " mixed competition identities in window");
+if (s.storeOk !== true) missing.push(teamName + " BBLast20 store read-back failed");
+});
+} else {
+missing.push("verified L20 state missing (re-run Fetch Stats)");
+}
+} catch (_eGateV) {
+missing.push("verified L20 state could not be read");
+}
 if (!missing.length) return picks;
 const note = "NO PLAY \u2014 INCOMPLETE VERIFIED L20: " + missing.join(", ");
 picks.forEach(p => {
