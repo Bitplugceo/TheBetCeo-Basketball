@@ -465,8 +465,16 @@ suiteBegin();
   t("ev-3: a missing verifiedBy / reason is rejected",
     l.verifyFromEvidence(okGame, { rule: "internally-consistent-provider-evidence", reason: "y" }).reason === "verified_by_required" &&
     l.verifyFromEvidence(okGame, { rule: "internally-consistent-provider-evidence", verifiedBy: "x" }).reason === "reason_required", null);
-  t("ev-4: a finals-only basis (no reconciled components) is rejected",
-    l.verifyFromEvidence(finalsOnly, { rule: "internally-consistent-provider-evidence", verifiedBy: "x", reason: "y" }).reason === "score_basis_not_reconciled:finals-only", null);
+  /* Step 4 live-data policy: a complete finals pair with NO components contradicts
+     nothing, so a finals-only basis upgrades (basis recorded in the audit checks).
+     Only genuinely insufficient (one-sided finals) or inconsistent bases stay rejected. */
+  const upFo = l.verifyFromEvidence(finalsOnly, { rule: "internally-consistent-provider-evidence", verifiedBy: "x", reason: "y" });
+  t("ev-4: a finals-only basis upgrades and records its basis (single-provider scoreboard history is verifiable)",
+    upFo.ok === true && upFo.action === "evidence_verified" && l.getGame(finalsOnly).evidenceVerification.checks.scoreBasis === "finals-only", upFo);
+  const insuffGame = l.ingest(backfillObs({ providerRecordId: "ev-insuff", homeTeamId: "bin-h", homeTeamName: "BInH", awayTeamId: "bin-a", awayTeamName: "BInA", scores: { finalHome: 90 } })).canonicalId;
+  t("ev-4b: a genuinely insufficient basis (one-sided finals) is still rejected (ingest classified it INCOMPLETE)",
+    l.getGame(insuffGame).verification === "INCOMPLETE" &&
+    l.verifyFromEvidence(insuffGame, { rule: "internally-consistent-provider-evidence", verifiedBy: "x", reason: "y" }).reason === "verification_not_upgradeable:INCOMPLETE", null);
 
   const up = l.verifyFromEvidence(okGame, { rule: "internally-consistent-provider-evidence", verifiedBy: "step4-suite", reason: "test upgrade" });
   t("ev-5: the strict upgrade succeeds on a reconciled, conflict-free game and is versioned",
@@ -502,9 +510,10 @@ suiteBegin();
     dry.ok === true && dry.report.dryRun === true && dry.report.candidates === 4 && dry.report.upgraded === 0 &&
     Object.keys(l2.snapshot().games).every(cid => l2.snapshot().games[cid].verification === "PROVIDER_OBSERVED"), dry.report);
   const bulk = await evSb.BBHistEvidence.run(l2, {});
-  t("ev-11: the bulk pass upgrades exactly the qualifying games and honestly reports the skipped one",
-    bulk.ok === true && bulk.report.upgraded === 3 && bulk.report.failed === 1 &&
-    bulk.report.skippedByReason["score_basis_not_reconciled:finals-only"] === 1, bulk.report);
+  t("ev-11: the bulk pass upgrades every conflict-free game including the finals-only one",
+    bulk.ok === true && bulk.report.upgraded === 4 && bulk.report.failed === 0, bulk.report);
+  t("ev-11b: the upgraded finals-only game is VERIFIED and eligible",
+    l2.snapshot().games[Object.keys(l2.snapshot().games).find(cid => l2.getGame(cid).providers["sofascore-api-backfill"].providerRecordId === "bulk-fo")].verification === "VERIFIED", null);
   t("ev-12: after the bulk pass all upgraded games enter VERIFIED-only windows",
     ["h0", "h1", "h2"].every(h => l2.orderedTeamHistory(l2.resolveTeamKey("sofascore-api-backfill", h, "HA" + h.slice(1)).canonicalId, NOWEV).games.length === 1), null);
   t("ev-13: a missing ledger API is reported honestly", (await evSb.BBHistEvidence.run(null, {})).ok === false && (await evSb.BBHistEvidence.run(null, {})).reason === "ledger_api_unavailable", null);

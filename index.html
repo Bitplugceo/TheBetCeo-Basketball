@@ -110624,7 +110624,15 @@ else setTimeout(renderPanel, 300);
       if (g.duplicateFlags && g.duplicateFlags.some(function (f) { return !f.resolved; })) { result.reason = "unresolved_duplicate_flag"; return result; }
       if (g.exclusions && g.exclusions.some(function (e) { return e && e.active; })) { result.reason = "excluded_by_duplicate_resolution"; return result; }
       var rec = g.scores && g.scores.reconciliation ? g.scores.reconciliation.status : null;
-      if (rec !== "reconciled") { result.reason = "score_basis_not_reconciled:" + rec; return result; }
+      /* Step 4 live-data fix: ESPN scoreboard history frequently supplies a complete finals
+         pair WITHOUT period rows (finals-only) or with one-sided components
+         (components_incomplete). Neither can contradict anything, so requiring strictly
+         "reconciled" made every single-provider game permanently unverifiable — 1,409
+         ingested games produced ZERO eligible history (no_eligible_history_before_cutoff
+         on every job). The exact basis is recorded in the audit checks either way;
+         "insufficient" (one-sided finals) and "inconsistent" (real contradictions)
+         stay rejected. */
+      if (rec !== "reconciled" && rec !== "finals-only" && rec !== "components_incomplete") { result.reason = "score_basis_not_reconciled:" + rec; return result; }
       if (g.scores.periodDataConflicted) { result.reason = "period_data_conflicted"; return result; }
       if (g.scores.finalHome === null || g.scores.finalAway === null) { result.reason = "finals_missing"; return result; }
       var providerNames = Object.keys(g.providers || {}).sort();
@@ -114496,7 +114504,7 @@ else setTimeout(renderPanel, 300);
          ledger, unattributed competitions (leagueKeyResolved=false), or team identity. */
       if (typeof root.__bbHistDebugLog === "function") {
         try {
-          var census = { games: 0, leagueResolved: 0, byLeague: Object.create(null), teams: 0 };
+          var census = { games: 0, leagueResolved: 0, byLeague: Object.create(null), teams: 0, verif: Object.create(null), rec: Object.create(null) };
           if (typeof ledger.forEachGame === "function") {
             ledger.forEachGame(function (g) {
               census.games++;
@@ -114504,13 +114512,21 @@ else setTimeout(renderPanel, 300);
                 census.leagueResolved++;
                 census.byLeague[g.leagueKey] = (census.byLeague[g.leagueKey] || 0) + 1;
               }
+              var v = g && g.verification ? String(g.verification) : "null";
+              census.verif[v] = (census.verif[v] || 0) + 1;
+              var rc = g && g.scores && g.scores.reconciliation && g.scores.reconciliation.status ? String(g.scores.reconciliation.status) : "none";
+              census.rec[rc] = (census.rec[rc] || 0) + 1;
             });
           }
           if (typeof ledger.forEachTeam === "function") census.teams = ledger.forEachTeam(function () {});
-          var top = Object.keys(census.byLeague).sort(function (a, b) { return census.byLeague[b] - census.byLeague[a]; }).slice(0, 8)
-            .map(function (k) { return k + "=" + census.byLeague[k]; }).join(" ");
+          function topOf(store, n) {
+            return Object.keys(store).sort(function (a, b) { return store[b] - store[a]; }).slice(0, n)
+              .map(function (k) { return k + "=" + store[k]; }).join(" ");
+          }
+          var top = topOf(census.byLeague, 8), ver = topOf(census.verif, 4), rc = topOf(census.rec, 4);
           root.__bbHistDebugLog("queue", "ledger census: games=" + census.games + " teams=" + census.teams
-            + " leagueResolved=" + census.leagueResolved + (top ? " top[" + top + "]" : ""));
+            + " leagueResolved=" + census.leagueResolved + (top ? " top[" + top + "]" : "")
+            + " verif[" + ver + "] rec[" + rc + "]");
         } catch (_ce) {}
       }
       return setMeta({ runId: runId, state: "RUNNING", batchSize: batchSize, startedAt: startedAt, lastError: null, pausedAt: null });
@@ -115798,7 +115814,18 @@ else setTimeout(renderPanel, 300);
       .then(function () {
         return callFn(function () {
           if (!root.BBHistEvidence || typeof root.BBHistEvidence.run !== "function") throw new Error("evidence_block_unavailable");
-          return root.BBHistEvidence.run(ledger, { verifiedBy: "pipeline", dryRun: !!opts.dryRun });
+          return Promise.resolve(root.BBHistEvidence.run(ledger, { verifiedBy: "pipeline", dryRun: !!opts.dryRun })).then(function (ev) {
+            /* the pass always computed upgraded/failed/skip reasons — now the engine
+               debug page actually shows them (a 0-upgraded pass is the #1 reason a
+               full ledger still yields no eligible history). */
+            if (ev && ev.report && typeof root.__bbHistDebugLog === "function") {
+              var rep = ev.report;
+              var skips = Object.keys(rep.skippedByReason || {}).sort(function (a, b) { return rep.skippedByReason[b] - rep.skippedByReason[a]; }).slice(0, 3)
+                .map(function (k) { return k + "=" + rep.skippedByReason[k]; }).join(" ");
+              root.__bbHistDebugLog("evidence", "scanned=" + rep.scanned + " upgraded=" + rep.upgraded + " failed=" + rep.failed + (skips ? " skip[" + skips + "]" : ""));
+            }
+            return ev;
+          });
         }, "evidence", results, emit);
       })
       /* Documented stage order: backfill -> evidence -> repair pass 1 -> backfill
