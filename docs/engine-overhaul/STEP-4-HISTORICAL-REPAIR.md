@@ -328,9 +328,12 @@ console sequence above is unusable for them. New shipped block
 > enforces the manual-only behaviour.
 
 - **Manual-only execution**: the pipeline runs ONLY when the owner taps
-  **Run repair pipeline** in the Learning page's 🧰 Data-tools panel (or calls the
-  block API explicitly). There is no auto-start and no auto-delete; the SofaScore
-  manual-pick deletion remains an explicit, confirmed, backed-up button action.
+  **Run repair pipeline** in the 🧰 Data-tools panel — the 🧰 badge sits in the
+  TRACKER page header (`.tracker-head-actions`), and the panel is a floating
+  overlay; the Learning page's data-engine card shows the live progress strip
+  (or calls the block API explicitly). There is no auto-start and no
+  auto-delete; the SofaScore manual-pick deletion remains an explicit,
+  confirmed, backed-up button action.
 - **Background honesty**: iOS Safari suspends web pages when closed — no web page
   keeps working in the background. Progress is durable and the queue resumes from
   its last committed checkpoint the next time the app is opened and the pipeline is
