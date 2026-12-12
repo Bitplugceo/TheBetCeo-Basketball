@@ -15843,10 +15843,10 @@ if (_sofaRegPeriods !== 4) return true;
 const mine = [ g.q1, g.q2, g.q3, g.q4 ], opp = [ g.oppQ1, g.oppQ2, g.oppQ3, g.oppQ4 ];
 return mine.every(Number.isInteger) && opp.every(Number.isInteger) && mine.every(v => v >= 0) && opp.every(v => v >= 0) && mine.reduce((a, v) => a + v, 0) === g.myFT && opp.reduce((a, v) => a + v, 0) === g.oppFT && mine[0] + mine[1] === g.h1 && mine[2] + mine[3] === g.h2 && opp[0] + opp[1] === g.oh1 && opp[2] + opp[3] === g.oh2;
 };
-const ftRows = games.filter(_sofaBaseValid).slice(0, 5);
-const h1Rows = games.filter(_sofaHalfValid).slice(0, 5);
+const ftRows = games.filter(_sofaBaseValid).slice(0, 20);
+const h1Rows = games.filter(_sofaHalfValid).slice(0, 20);
 const h2Rows = h1Rows;
-const qRows = _sofaRegPeriods === 4 ? games.filter(_sofaQuarterValid).slice(0, 5) : [];
+const qRows = _sofaRegPeriods === 4 ? games.filter(_sofaQuarterValid).slice(0, 20) : [];
 const makeRow = g => ({
 eventId: g.eventId,
 date: g.date,
@@ -15878,7 +15878,7 @@ completed: true,
 provider: "sofascore"
 });
 const overallRows = ftRows.map(makeRow), h1GameRows = h1Rows.map(makeRow), h2GameRows = h2Rows.map(makeRow), qGameRows = qRows.map(makeRow);
-const venueRows = (validFn, home) => games.filter(g => validFn(g) && g.isHome === home).slice(0, 5).map(makeRow);
+const venueRows = (validFn, home) => games.filter(g => validFn(g) && g.isHome === home).slice(0, 20).map(makeRow);
 const homeGameRows5 = venueRows(_sofaBaseValid, true), awayGameRows5 = venueRows(_sofaBaseValid, false);
 const homeH1GameRows5 = venueRows(_sofaHalfValid, true), awayH1GameRows5 = venueRows(_sofaHalfValid, false);
 const homeH2GameRows5 = homeH1GameRows5.slice(), awayH2GameRows5 = awayH1GameRows5.slice();
@@ -40497,12 +40497,12 @@ return "";
 function bbLastWindowMode(league, market) {
 void league;
 void market;
-return "last5_equal_per_game";
+return "last20_equal_per_game";
 }
 function bbWeightedWindow(clean, weights, rho, maxN) {
 void weights;
 void rho;
-const selected = Array.isArray(clean) ? clean.slice(0, 5) : [];
+const selected = Array.isArray(clean) ? clean.slice(0, maxN || 20) : [];
 const values = selected.map(x => x && bbStrictFinite(x.value) ? Number(x.value) : NaN).filter(Number.isFinite);
 return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : NaN;
 }
@@ -40510,7 +40510,7 @@ function bbCombineRecentWindows(clean, weights, league, market) {
 void weights;
 void league;
 void market;
-return bbWeightedWindow(clean, null, 1, 5);
+return bbWeightedWindow(clean, null, 1, 20);
 }
 function avg(arr) {
 if (!Array.isArray(arr) || arr.length === 0) return NaN;
@@ -40949,13 +40949,13 @@ date: new Date(cutoff - 40 * 864e5).toISOString()
 } : t), root, 5, "ft", "team-1", "comp-1").length === 5);
 check("identical duplicate event is counted once", () => bbP3SelectValidatedHistory([ 10, 10 ], [ dates[0], dates[0] ], [ tags[0], tags[0] ], root, 5, "ft", "team-1", "comp-1").length === 1);
 check("conflicting duplicate event is quarantined", () => bbP3SelectValidatedHistory([ 10, 11 ], [ dates[0], dates[0] ], [ tags[0], tags[0] ], root, 5, "ft", "team-1", "comp-1").length === 0);
-check("Last-5 profile retains all five values with equal weighting", () => {
+check("Last-20 window profile consumes up to twenty values with equal weighting", () => {
 const p = bbBuildMultiHorizonProfile([ 1e3, 1, 1, 1, 1, 999 ]);
-return p.last5.n === 5 && Math.abs(p.last5.mean - 200.8) < 1e-9 && p.weighting === "equal_per_game_no_recency_weights" && p.extremes === "none_removed" && Object.keys(p).filter(key => /^last\d+$/i.test(key)).join(",") === "last5";
+return p.window.n === 6 && Math.abs(p.window.mean - 2003 / 6) < 1e-9 && p.weighting === "equal_per_game_no_recency_weights" && p.extremes === "none_removed" && p.last5.diagnosticOnly === true && p.last5.n === 5;
 });
-check("Last-5 profile never adds older observations", () => {
+check("Last-20 window profile consumes the newest observations newest-first", () => {
 const p = bbBuildMultiHorizonProfile([ 8, 7, 6, 5, 4, 300, 400 ]);
-return p.last5.values.join(",") === "8,7,6,5,4" && p.last5.n === 5;
+return p.window.values.join(",") === "8,7,6,5,4,300,400" && p.window.n === 7 && p.last5.values.join(",") === "8,7,6,5,4";
 });
 check("Last-5 series row selector caps direct and fallback row arrays", () => {
 const rows = Array.from({
@@ -40974,7 +40974,7 @@ overallGameRows5: rows
 });
 check("manual history is marked unverified without claiming fetched provenance", () => {
 const p = bbBuildMultiHorizonProfile([ 5, 4, 3, 2, 1, 0 ], null, "scored", "USER_ASSERTED_UNVERIFIED");
-return p.last5.values.join(",") === "5,4,3,2,1" && p.last5.status === "USER_ASSERTED_UNVERIFIED" && p.provenance.strictLast5 === false && p.provenance.cutoffCompliance === false;
+return p.window.values.join(",") === "5,4,3,2,1,0" && p.window.status === "USER_ASSERTED_UNVERIFIED" && p.provenance.strictWindow === false && p.provenance.cutoffCompliance === false;
 });
 check("effective sample size remains descriptive and never changes the five selected games", () => bbP3EstimateEffectiveSampleSize([ 1, 2, 3 ]).status === "INSUFFICIENT_SAMPLE" && bbP3EstimateEffectiveSampleSize([ 2, 2, 2, 2 ]).status === "ZERO_VARIANCE");
 return {
@@ -41041,23 +41041,32 @@ ms: bbParseEventTimeMs(dates[i]),
 originalIndex: i
 })).filter(row => Number.isFinite(row.value)).sort((a, b) => b.ms - a.ms || a.originalIndex - b.originalIndex).map(row => row.value);
 } else clean = clean.filter(Number.isFinite);
-clean = clean.slice(0, 5);
-const values5 = clean.slice();
+clean = clean.slice(0, 20);
+const valuesW = clean.slice();
+const values5 = valuesW.slice(0, 5);
 const ess = unverified ? {
 value: null,
-n: values5.length,
+n: valuesW.length,
 method: "lag1_ar1_approximation",
 status: "ORDER_UNVERIFIED",
 usedForProjection: false
-} : bbP3EstimateEffectiveSampleSize(values5);
+} : bbP3EstimateEffectiveSampleSize(valuesW);
 const pack = {
+n: valuesW.length,
+required: 20,
+mean: valuesW.length ? bbArithmeticMean(valuesW) : NaN,
+min: valuesW.length ? Math.min.apply(null, valuesW) : NaN,
+max: valuesW.length ? Math.max.apply(null, valuesW) : NaN,
+values: valuesW.slice(),
+effectiveSampleSize: ess,
+status: unverified ? "USER_ASSERTED_UNVERIFIED" : valuesW.length === 20 ? "AVAILABLE" : valuesW.length ? "PARTIAL" : "UNAVAILABLE"
+};
+const pack5 = {
 n: values5.length,
 required: 5,
+diagnosticOnly: true,
 mean: values5.length ? bbArithmeticMean(values5) : NaN,
-min: values5.length ? Math.min.apply(null, values5) : NaN,
-max: values5.length ? Math.max.apply(null, values5) : NaN,
 values: values5.slice(),
-effectiveSampleSize: ess,
 status: unverified ? "USER_ASSERTED_UNVERIFIED" : values5.length === 5 ? "AVAILABLE" : values5.length ? "PARTIAL" : "UNAVAILABLE"
 };
 const season = seasonStats && bbStrictFinite(seasonStats.n) && Number(seasonStats.n) > 0 ? {
@@ -41082,11 +41091,14 @@ extremes: "none_removed",
 provenance: {
 status: _provenance,
 strictLast5: !unverified,
+strictWindow: !unverified,
 cutoffCompliance: !unverified,
-note: unverified ? "Manual or mixed numeric history has no verified event identity, order, settlement or cutoff; strict Last 5 and cutoff compliance are not claimed." : "History is supplied through the validated event-ledger path."
+note: unverified ? "Manual or mixed numeric history has no verified event identity, order, settlement or cutoff; strict Last-20 window and cutoff compliance are not claimed." : "History is supplied through the validated event-ledger path."
 },
-last5: pack,
+window: pack,
+last5: pack5,
 effectiveSampleSize: {
+window: ess,
 last5: ess
 },
 season: {
@@ -41115,7 +41127,7 @@ function bbP3HorizonBlendMean(series, side, marketKey, root, metric) {
 return {
 applied: false,
 value: NaN,
-reason: "LAST5_ONLY_POLICY"
+reason: "SINGLE_WINDOW_L20_POLICY"
 };
 }
 function bbP3HorizonProjectionMeanLabel(root, side, marketKey, legacyText) {
@@ -41124,19 +41136,19 @@ void side;
 void legacyText;
 try {
 const ssw = typeof getTunableParam === "function" ? Number(getTunableParam("schedStrengthWeight", null, marketKey)) : NaN;
-if (bbStrictFinite(ssw) && ssw > 0) return "equal per-game mean of the latest five valid games; separate schedule-strength adjustment active";
+if (bbStrictFinite(ssw) && ssw > 0) return "equal per-game mean of the latest verified games (Last-20 window); separate schedule-strength adjustment active";
 } catch (_e) {}
-return "equal per-game mean of the latest five valid games; no recency decay or high/low trimming";
+return "equal per-game mean of the latest verified games (Last-20 window); no recency decay or high/low trimming";
 }
 function bbP3HorizonRating(ratings, paces, ownEventKeys, seasonSeries, kind, root, marketKey, side, legacyValue) {
 return {
 value: legacyValue,
 applied: false,
-reason: "LAST5_ONLY_POLICY"
+reason: "SINGLE_WINDOW_L20_POLICY"
 };
 }
 function bbP3LegacyEqualWeightAverage(series, side, marketKey, contextData, league, recencyWeights = null, scope = "overall", metric = null) {
-const raw = Array.isArray(series) ? series.slice(0, 5).map(v => bbStrictFinite(v) ? Number(v) : NaN) : [];
+const raw = Array.isArray(series) ? series.slice(0, 20).map(v => bbStrictFinite(v) ? Number(v) : NaN) : [];
 const _rw = typeof bbResolveRecencyWeights === "function" ? bbResolveRecencyWeights(recencyWeights, league, marketKey) : null;
 const _wmean = (vals, ws) => typeof bbRecencyWeightedMean === "function" ? bbRecencyWeightedMean(vals, ws || _rw) : bbArithmeticMean(vals);
 const root = contextData || (typeof AppState !== "undefined" ? AppState.context?.data : null) || {};
@@ -41152,7 +41164,7 @@ metric: metric
 });
 return NaN;
 }
-let dates = Array.isArray(series?.__bbDates) ? series.__bbDates.slice(0, 5) : null;
+let dates = Array.isArray(series?.__bbDates) ? series.__bbDates.slice(0, 20) : null;
 if (!dates) {
 const sideObj = root?.[side] || {};
 const scoped = sideObj?.overall || {};
@@ -41236,7 +41248,7 @@ const blend = bbP3HorizonBlendMean(series, side, marketKey, root, metric);
 return blend.applied ? blend.value : base;
 }
 function stdDev(arr) {
-const clean = cleanSeries(arr).slice(0, 5).map(x => x.value);
+const clean = cleanSeries(arr).slice(0, 20).map(x => x.value);
 if (clean.length < 2) return NaN;
 const mean = clean.reduce((a, b) => a + b, 0) / clean.length;
 const variance = clean.reduce((s, v) => s + Math.pow(v - mean, 2), 0) / (clean.length - 1);
@@ -49835,7 +49847,7 @@ assert(pushPass.ok && pushPass.info.H2H.requiredHits === 3 && !pushFail.ok && pu
 const h = bbBuildMultiHorizonProfile(Array.from({
 length: 8
 }, (_, i) => 20 - i));
-assert(h.last5.n === 5 && h.last5.mean === 18 && h.last5.values.join(",") === "20,19,18,17,16" && Object.keys(h).filter(key => /^last\d+$/i.test(key)).join(",") === "last5", "Priority 3 exposes only the newest five observations with equal per-game contribution");
+assert(h.window.n === 8 && h.window.mean === 16.5 && h.window.values.join(",") === "20,19,18,17,16,15,14,13" && h.window.required === 20 && h.last5.diagnosticOnly === true && h.last5.values.join(",") === "20,19,18,17,16", "Priority 3 exposes the newest observations up to twenty with equal per-game contribution; last5 is a diagnostic-only view");
 assert(h.weighting === "equal_per_game_no_recency_weights" && h.extremes === "none_removed" && h.trend.usesForProjection === false, "Priority 3 applies no recency weighting and removes no high or low result");
 const oldRecent = bb710RecentQualification([ 230, 220, 210, 240, 225, 215, 205, 235 ], 220.5, "OVER");
 assert(oldRecent.status === "DIAGNOSTIC_ONLY" && oldRecent.gateApplied === false && oldRecent.last5.used === 5 && oldRecent.last5.status === "AVAILABLE" && !Object.prototype.hasOwnProperty.call(oldRecent, "horizons"), "recent-form qualification is diagnostic only and reports the same five-game sample without a hit gate");
@@ -51995,7 +52007,7 @@ check("P2: raw-points benchmark is exactly 50/50 offense and opponent-allowed", 
 check("P2: raw-points benchmark never fabricates a missing opposing input", Number.isNaN(raw50Partial.a) && raw50Partial.b === 105);
 const factorsA = p && p.featureEvidence;
 check("P2: Four Factors are cross-matched for diagnostics only", !!(factorsA && p.fourFactorMethod === "cross_matched_offense_and_opponent_defensive_allowance" && Math.abs(p.featureEvidence.matchupA.efg - .52) < 1e-9));
-check("P2: Team B multi-horizon feature profile uses Team B history", p.eligible && Math.abs(p.multiHorizon.featuresB.efg.last5.mean - .48) < 1e-9 && Math.abs(p.multiHorizon.featuresA.efg.last5.mean - .55) < 1e-9);
+check("P2: Team B multi-horizon feature profile uses Team B history", p.eligible && Math.abs(p.multiHorizon.featuresB.efg.window.mean - .48) < 1e-9 && Math.abs(p.multiHorizon.featuresA.efg.window.mean - .55) < 1e-9);
 check("P2: Four Factors do not add unvalidated point adjustments", p.eligible && Math.abs(p.projA - p.expectedPossessions * p.matchupOrtgA / 100) < 1e-9);
 const q1Bundle = {
 eligible: true,
@@ -52250,7 +52262,7 @@ length: 8
 }, (_, i) => "2026-10-" + String(20 - i).padStart(2, "0"))
 };
 const longP = bbComputePaceAdjustedMatchupProjection(longA, longB, 48, stage9Root);
-check("Priority 3 advanced efficiency and pace retain unweighted Last 5 profiles and average the latest five without trimming", longP.eligible && longP.multiHorizon.A.ortg.last5.n === 5 && !Object.keys(longP.multiHorizon.A.ortg).some(k => /^last\d+$/.test(k) && k !== "last5") && Math.abs(longP.offenseA - 120) < 1e-9 && longP.multiHorizon.A.ortg.extremes === "none_removed");
+check("Priority 3 advanced efficiency and pace retain unweighted Last-20 window profiles and average the newest games without trimming", longP.eligible && longP.multiHorizon.A.ortg.window.n === 8 && !Object.keys(longP.multiHorizon.A.ortg).some(k => /^last\d+$/.test(k) && k !== "last5") && Math.abs(longP.offenseA - 120) < 1e-9 && longP.multiHorizon.A.ortg.extremes === "none_removed");
 check("missing advanced series cannot create zero-valued fake features", !bbComputePaceAdjustedMatchupProjection({}, b, 48).eligible);
 return {
 version: "BB-STAGE9-ADVANCED-STATS-1",

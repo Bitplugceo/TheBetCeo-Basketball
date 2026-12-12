@@ -1,0 +1,18 @@
+name: L20 core tests
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  l20-core-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run L20 calculation-core suite (no hidden Last-5 caps on the prediction path)
+        run: node tests/run-l20-core-tests.js
