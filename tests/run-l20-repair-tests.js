@@ -1,0 +1,351 @@
+#!/usr/bin/env node
+/* OPERATION GODFATHER — direct behavioral regression tests for the Last-20 repair.
+   These tests execute the REAL shipped production functions extracted from index.html
+   (not source-regex checks) and prove the observable L20 behaviour:
+     - parseGames accepts 1..20 values, rejects 21 and invalid tokens, preserves empty-input behaviour.
+     - bbQxParseBox accepts 1..20 quarter values, rejects 21, keeps numeric/domain validation.
+     - bbQxFillQuarterInputs fills every Q1..Q4 scored/allowed box from a verified 20-game series,
+       never pads incomplete data, never manufactures quarters, stays honest when unavailable.
+     - bbPrimeFromWorker refuses a worker cache pack with fewer than 20 verified overall games
+       (5 and 19 rejected; duplicates, wrong competition and missing payloads rejected);
+       a fully valid 20-game pack may pass.
+     - canonicalize (BB Stage 10 canonical history) keeps exactly 20 verified same-event rows,
+       rejects 19 as incomplete, never silently accepts 21, enforces newest-first order,
+       preserves identity, rejects unverified regulation scores, and does not substitute
+       older convenient games into the same L20 window when period data is missing.
+   Run: node tests/run-l20-repair-tests.js */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+
+let pass = 0, fail = 0;
+function t(name, cond, detail) {
+  if (cond) { pass++; console.log("  ok  " + name); }
+  else { fail++; console.log("FAIL  " + name + (detail !== undefined ? " :: " + JSON.stringify(detail) : "")); }
+}
+
+function extractFn(name) {
+  const marker = "function " + name + "(";
+  let start = html.indexOf(marker);
+  if (start === -1) return null;
+  if (html.slice(start - 6, start) === "async ") start -= 6;
+  let i = html.indexOf("{", start), depth = 0, inStr = null;
+  for (; i < html.length; i++) {
+    const c = html[i], prev = html[i - 1];
+    if (inStr) { if (c === inStr && prev !== "\\") inStr = null; continue; }
+    if (c === "\"" || c === "'" || c === "`") { inStr = c; continue; }
+    if (c === "{") depth++;
+    else if (c === "}") { depth--; if (depth === 0) return html.slice(start, i + 1); }
+  }
+  return null;
+}
+
+function extractBlock(beginMarker, endMarker) {
+  const b = html.indexOf(beginMarker);
+  if (b === -1) return null;
+  const e = html.indexOf(endMarker, b);
+  if (e === -1) return null;
+  return html.slice(b, e + endMarker.length);
+}
+
+/* Minimal DOM stub: every getElementById returns a stable element object. */
+function makeDocStub() {
+  const els = new Map();
+  const makeEl = () => ({ value: "", style: {}, remove() {}, textContent: "" });
+  return {
+    getElementById(id) {
+      if (!els.has(id)) els.set(id, makeEl());
+      return els.get(id);
+    },
+    _els: els
+  };
+}
+
+function freshSandbox(extra) {
+  const doc = makeDocStub();
+  const sb = {
+    console: { log() {}, warn() {}, error() {}, debug() {} },
+    Date, JSON, Math, Number, Object, Array, String, Boolean, RegExp, Error, Promise, Set, Map, Symbol, isNaN, isFinite, parseInt, parseFloat, setTimeout, clearTimeout, AbortController,
+    document: doc,
+    window: {}
+  };
+  sb.globalThis = sb;
+  sb.window = sb;
+  Object.assign(sb, extra || {});
+  vm.createContext(sb);
+  return { sb, doc };
+}
+
+const parseGamesSrc = extractFn("parseGames");
+const bbQxParseBoxSrc = extractFn("bbQxParseBox");
+const bbQxFillQuarterInputsSrc = extractFn("bbQxFillQuarterInputs");
+const bbPrimeFromWorkerSrc = extractFn("bbPrimeFromWorker");
+const stage10Block = extractBlock("(function installBBStage10CanonicalHistory() {", "})();</script>").replace(/<\/script>$/, "");
+
+t("production functions extracted from shipped index.html", !!parseGamesSrc && !!bbQxParseBoxSrc && !!bbQxFillQuarterInputsSrc && !!bbPrimeFromWorkerSrc && !!stage10Block);
+
+const seq = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+const numbers = n => seq(n, i => String(90 + i));
+const qNumbers = n => seq(n, i => String(20 + i));
+
+(async () => {
+  /* ============ A. parseGames (normal manual history parser) ============ */
+  {
+    const { sb } = freshSandbox();
+    vm.runInContext(parseGamesSrc, sb);
+    const run = input => vm.runInContext("parseGames(\"manualFT\")", sb, { timeout: 5000 });
+    const setInput = v => { sb.document.getElementById("manualFT").value = v; };
+
+    setInput("");
+    t("parseGames: empty input preserves existing behaviour (null)", run() === null);
+    setInput("100");
+    t("parseGames: 1 value accepted", Array.isArray(run()) && run().length === 1);
+    setInput(numbers(5).join(","));
+    t("parseGames: 5 values accepted", Array.isArray(run()) && run().length === 5);
+    setInput(numbers(19).join(","));
+    t("parseGames: 19 values accepted", Array.isArray(run()) && run().length === 19);
+    setInput(numbers(20).join(","));
+    const r20 = run();
+    t("parseGames: 20 values accepted", Array.isArray(r20) && r20.length === 20, r20);
+    t("parseGames: 20 values keep order and values", r20[0] === 90 && r20[19] === 109);
+    setInput(numbers(21).join(","));
+    const r21 = run();
+    t("parseGames: 21 values rejected", !Array.isArray(r21) && !!r21 && typeof r21.err === "string", r21);
+    setInput("100,abc,102");
+    const rInv = run();
+    t("parseGames: invalid token rejected", !Array.isArray(rInv) && !!rInv && typeof rInv.err === "string", rInv);
+    setInput("-5,100");
+    const rNeg = run();
+    t("parseGames: negative value rejected", !Array.isArray(rNeg) && !!(rNeg && rNeg.err), rNeg);
+  }
+
+  /* ============ B. bbQxParseBox (quarter manual parser) ============ */
+  {
+    const { sb } = freshSandbox();
+    vm.runInContext(bbQxParseBoxSrc, sb);
+    const setInput = v => { sb.document.getElementById("aQ1Scored").value = v; };
+    const run = () => vm.runInContext("bbQxParseBox(\"aQ1Scored\")", sb);
+
+    setInput("");
+    t("bbQxParseBox: empty input returns null", run() === null);
+    setInput(qNumbers(5).join(","));
+    t("bbQxParseBox: 5 values accepted", Array.isArray(run()) && run().length === 5);
+    setInput(qNumbers(19).join(","));
+    t("bbQxParseBox: 19 values accepted", Array.isArray(run()) && run().length === 19);
+    setInput(qNumbers(20).join(","));
+    const q20 = run();
+    t("bbQxParseBox: 20 values accepted", Array.isArray(q20) && q20.length === 20, q20);
+    setInput(numbers(21).join(","));
+    const q21 = run();
+    t("bbQxParseBox: 21 values rejected with max-20 message", !Array.isArray(q21) && q21 && q21.err === "max 20 values (newest first)", q21);
+    setInput("25,30,xx,28");
+    const qInv = run();
+    t("bbQxParseBox: invalid numeric rejected", !Array.isArray(qInv) && !!(qInv && qInv.err), qInv);
+    setInput("25,130,28");
+    const qRange = run();
+    t("bbQxParseBox: out-of-domain value (>100) still rejected", !Array.isArray(qRange) && !!(qRange && qRange.err), qRange);
+  }
+
+  /* ============ C. bbQxFillQuarterInputs (automatic quarter filling) ============ */
+  {
+    const mkRow = i => ({
+      q1: 25 + (i % 3), q2: 30 + (i % 2), q3: 24 + (i % 4), q4: 26 + (i % 5),
+      oppQ1: 20 + (i % 3), oppQ2: 28 + (i % 2), oppQ3: 22 + (i % 4), oppQ4: 25 + (i % 5)
+    });
+    const ids = ["aQ1Scored", "aQ1Allowed", "aQ2Scored", "aQ2Allowed", "aQ3Scored", "aQ3Allowed", "aQ4Scored", "aQ4Allowed",
+                 "bQ1Scored", "bQ1Allowed", "bQ2Scored", "bQ2Allowed", "bQ3Scored", "bQ3Allowed", "bQ4Scored", "bQ4Allowed"];
+
+    const runFill = rows => {
+      const { sb } = freshSandbox({
+        AppState: { context: { data: { league: "nba", A: { overall: { overallGameRows5: rows } }, B: { overall: { overallGameRows5: rows } } } } },
+        getLeagueRegulationPeriods: () => 4
+      });
+      vm.runInContext(bbQxFillQuarterInputsSrc, sb);
+      const ok = vm.runInContext("bbQxFillQuarterInputs()", sb);
+      const vals = {};
+      ids.forEach(id => { vals[id] = sb.document.getElementById(id).value; });
+      return { ok, vals };
+    };
+
+    const full = runFill(seq(20, mkRow));
+    t("bbQxFillQuarterInputs: valid 20-game series fills (returns true)", full.ok === true);
+    t("bbQxFillQuarterInputs: all 16 quarter boxes populated", ids.every(id => full.vals[id] && full.vals[id].split(",").length === 20), full.vals);
+    t("bbQxFillQuarterInputs: values preserved in order (no truncation to 5)", full.vals.aQ1Scored.split(",").length === 20 && full.vals.bQ4Allowed.split(",").length === 20);
+
+    const incomplete = runFill(seq(19, mkRow));
+    t("bbQxFillQuarterInputs: 19-game quarter series fills its 19 genuine values without padding to 20", ids.every(id => incomplete.vals[id].split(",").length === 19), incomplete.vals);
+
+    const gap = runFill(seq(20, i => i === 7 ? { q1: 20, q2: 21, q3: 22, oppQ1: 10, oppQ2: 11, oppQ3: 12 } : mkRow(i)));
+    t("bbQxFillQuarterInputs: missing q4 empties the q4 boxes instead of fabricating values", gap.vals.aQ4Scored === "" && gap.vals.aQ4Allowed === "" && gap.vals.bQ4Scored === "" && gap.vals.bQ4Allowed === "", gap.vals);
+    t("bbQxFillQuarterInputs: quarters with complete data keep their genuine 20 values", gap.vals.aQ1Scored.split(",").length === 20 && gap.vals.aQ3Allowed.split(",").length === 20, gap.vals);
+
+    const twoPeriod = (() => {
+      const { sb } = freshSandbox({
+        AppState: { context: { data: { league: "fiba", A: { overall: { overallGameRows5: seq(20, mkRow) } }, B: { overall: { overallGameRows5: seq(20, mkRow) } } } } },
+        getLeagueRegulationPeriods: () => 2
+      });
+      vm.runInContext(bbQxFillQuarterInputsSrc, sb);
+      const ok = vm.runInContext("bbQxFillQuarterInputs()", sb);
+      const vals = {};
+      ids.forEach(id => { vals[id] = sb.document.getElementById(id).value; });
+      return { ok, vals };
+    })();
+    t("bbQxFillQuarterInputs: two-period league does not manufacture quarters from totals", twoPeriod.ok === true && ids.every(id => twoPeriod.vals[id] === ""), twoPeriod.vals);
+  }
+
+  /* ============ D. bbPrimeFromWorker (worker cache acceptance gate) ============ */
+  {
+    const SEASON = 2027;
+    const TYPE = "reg";
+    const packGame = (id, s, t) => ({ ev: { id: String(id) }, sum: { id: String(id) }, s: s, t: t });
+    const makePack = (nOverall, nHome, nAway, opts) => {
+      opts = opts || {};
+      const build = teamId => {
+        const games = {};
+        const overall = [], home = [], away = [];
+        for (let i = 0; i < nOverall; i++) {
+          const id = (opts.dupAt === i && opts.dupId) ? opts.dupId : teamId + "-o" + i;
+          games[id] = packGame(id, SEASON, opts.wrongType && i === 0 ? "other" : TYPE);
+          overall.push(id);
+        }
+        for (let i = 0; i < nHome; i++) { const id = teamId + "-h" + i; games[id] = packGame(id, SEASON, TYPE); home.push(id); }
+        for (let i = 0; i < nAway; i++) { const id = teamId + "-a" + i; games[id] = packGame(id, SEASON, TYPE); away.push(id); }
+        if (opts.dropSum && overall.length) games[overall[0]].sum = null;
+        if (opts.dropEv && overall.length) games[overall[0]].ev = null;
+        return { teamId: teamId, games: games, overall: overall, home: home, away: away };
+      };
+      return {
+        ok: true,
+        fresh: true,
+        a: build("29"),
+        b: build("15")
+      };
+    };
+
+    const runPrime = (j, extra) => {
+      const { sb } = freshSandbox(Object.assign({
+        WORKER_BASE_URL: "https://worker.example",
+        getLeagueFetchRulesForLeague: () => ({ recentSeasons: 2, scheduleTypes: [TYPE] }),
+        getCurrentSeasonYear: () => SEASON,
+        normalizeLeagueKey: k => String(k || "").toLowerCase().trim(),
+        bbPackGet: () => j,
+        cacheSet: () => {},
+        _summaryCache: {},
+        engineDebug: () => {},
+        getParam: () => null
+      }, extra || {}));
+      vm.runInContext(bbPrimeFromWorkerSrc, sb);
+      return vm.runInContext("bbPrimeFromWorker(\"nba\", \"nba\", \"29\", \"15\")", sb).then(r => ({ r, sb }));
+    };
+
+    const short5 = await runPrime(makePack(5, 3, 2));
+    t("bbPrimeFromWorker: 5-overall-game pack rejected (falls back to live schedule)", short5.r === false && !short5.sb.__bbPrimedSched, short5.r);
+
+    const short19 = await runPrime(makePack(19, 10, 9));
+    t("bbPrimeFromWorker: 19-overall-game pack rejected", short19.r === false && !short19.sb.__bbPrimedSched, short19.r);
+
+    const full20 = await runPrime(makePack(20, 10, 10));
+    t("bbPrimeFromWorker: valid 20-overall-game pack passes all identity/completion/provenance checks", full20.r === true && !!full20.sb.__bbPrimedSched, full20.r);
+    t("bbPrimeFromWorker: accepted pack primes the schedule map for both teams", full20.r === true && Object.keys(full20.sb.__bbPrimedSched.map).length > 0);
+
+    const dup = await runPrime(makePack(20, 10, 10, { dupAt: 5, dupId: "29-o0" }));
+    t("bbPrimeFromWorker: duplicate game IDs do not inflate the count (20 entries, 19 unique -> rejected)", dup.r === false && !dup.sb.__bbPrimedSched, dup.r);
+
+    const wrongType = await runPrime(makePack(20, 10, 10, { wrongType: true }));
+    t("bbPrimeFromWorker: wrong competition/type identity rejected", wrongType.r === false && !wrongType.sb.__bbPrimedSched, wrongType.r);
+
+    const noSum = await runPrime(makePack(20, 10, 10, { dropSum: true }));
+    t("bbPrimeFromWorker: game missing summary payload rejected", noSum.r === false && !noSum.sb.__bbPrimedSched, noSum.r);
+
+    const noEv = await runPrime(makePack(20, 10, 10, { dropEv: true }));
+    t("bbPrimeFromWorker: game missing event payload rejected", noEv.r === false && !noEv.sb.__bbPrimedSched, noEv.r);
+
+    const bShort = await runPrime({ ok: true, a: makePack(20, 10, 10).a, b: (() => { const p = makePack(19, 10, 9); return p.b; })() });
+    t("bbPrimeFromWorker: incomplete cache (team B has 19) cannot replace the live schedule", bShort.r === false && !bShort.sb.__bbPrimedSched, bShort.r);
+  }
+
+  /* ============ E. canonicalize (BB Stage 10 canonical history) ============ */
+  {
+    const DAY = 86400000, BASE = Date.UTC(2026, 10, 1);
+    const mkRow = (i, extra) => Object.assign({
+      eventId: "ev-" + i,
+      teamId: "team-1",
+      opponentId: "opp",
+      isHome: i % 2 === 0,
+      completed: true,
+      provider: "espn",
+      regulationScoreVerified: true,
+      regulationScore: 100 + (i % 5),
+      opponentRegulationScore: 90 + (i % 4),
+      myFT: 100 + (i % 5),
+      oppFT: 90 + (i % 4),
+      date: new Date(BASE + i * DAY).toISOString(),
+      seasonId: "2027",
+      competitionId: "nba"
+    }, extra || {});
+    const qRow = i => Object.assign(mkRow(i), {
+      h1: 50 + (i % 5), oh1: 45 + (i % 4), h2: 50 + ((i + 1) % 5), oh2: 45 + ((i + 1) % 4),
+      q1: 25 + (i % 3), q2: 25 + ((i + 1) % 3), q3: 25 + ((i + 2) % 3), q4: 25 + ((i + 3) % 3),
+      oppQ1: 22 + (i % 2), oppQ2: 23 + ((i + 1) % 2), oppQ3: 22 + ((i + 2) % 2), oppQ4: 23 + ((i + 3) % 2)
+    });
+    /* keep halves/quarters arithmetically consistent with myFT/oppFT */
+    const consistent = r => {
+      r.h2 = r.myFT - r.h1; r.oh2 = r.oppFT - r.oh1;
+      r.q3 = r.h2 - r.q4; r.oppQ3 = r.oh2 - r.oppQ4;
+      r.q1 = r.h1 - r.q2; r.oppQ1 = r.oh1 - r.oppQ2;
+      return r;
+    };
+    const rows = n => seq(n, i => consistent(qRow(i)));
+
+    const runCanon = (stats, side, league, expectedId) => {
+      const { sb } = freshSandbox({ getLeagueRegulationPeriods: () => 4 });
+      vm.runInContext(stage10Block, sb);
+      return vm.runInContext("window.bb10CanonicalizeStats(" + JSON.stringify(stats) + ", " + JSON.stringify(side) + ", " + JSON.stringify(league) + ", " + JSON.stringify(expectedId) + ")", sb);
+    };
+    const statsWith = rowsArr => ({ teamId: "team-1", overallGameRows: rowsArr });
+
+    const c20 = runCanon(statsWith(rows(20)), "A", "nba", "team-1");
+    t("canonicalize: exactly 20 valid same-team event IDs accepted", c20.inputIntegrity.ok === true && c20.overallGameRows.length === 20, { ok: c20.inputIntegrity.ok, n: c20.overallGameRows.length });
+    t("canonicalize: reason reports the full 20 verified event IDs", c20.inputIntegrity.reason === "all markets share the same 20 verified event IDs", c20.inputIntegrity.reason);
+    t("canonicalize: window is newest-first", c20.overallGameRows[0].date >= c20.overallGameRows[19].date && c20.eventIds[0] === "ev-19");
+    t("canonicalize: identity preserved (team, season, competition, provider)", c20.overallGameRows.every(r => r.teamId === "team-1" && String(r.seasonId) === "2027" && r.competitionId === "nba" && r.provider === "espn"));
+
+    const c19 = runCanon(statsWith(rows(19)), "A", "nba", "team-1");
+    t("canonicalize: 19 verified records rejected as incomplete (ok=false)", c19.inputIntegrity.ok === false, c19.inputIntegrity);
+    t("canonicalize: 19-game reason is honest about the shortage", String(c19.inputIntegrity.reason).indexOf("only 19") === 0, c19.inputIntegrity.reason);
+
+    const c21rows = rows(21);
+    const c21 = runCanon(statsWith(c21rows), "A", "nba", "team-1");
+    t("canonicalize: 21 rows are not silently accepted as the L20 window (newest 20 kept)", c21.overallGameRows.length === 20 && c21.eventIds.indexOf("ev-0") === -1, c21.overallGameRows.length);
+    t("canonicalize: the 21-row window keeps the NEWEST 20, dropping the oldest", c21.eventIds[0] === "ev-20" && c21.eventIds[19] === "ev-1", c21.eventIds.slice(0, 3));
+
+    const dupRows = rows(20); dupRows[19] = Object.assign({}, dupRows[0], { date: dupRows[0].date });
+    const cdup = runCanon(statsWith(dupRows), "A", "nba", "team-1");
+    t("canonicalize: duplicate event IDs deduplicated (19 unique -> incomplete)", cdup.inputIntegrity.ok === false && cdup.overallGameRows.length === 19, { ok: cdup.inputIntegrity.ok, n: cdup.overallGameRows.length });
+
+    const unverified = rows(20); unverified[3].regulationScoreVerified = false; unverified[3].q2 = 999; unverified[3].h1 = 999;
+    const cuv = runCanon(statsWith(unverified), "A", "nba", "team-1");
+    t("canonicalize: unverified, non-reconciling regulation score rejected from the window", cuv.overallGameRows.length === 19 && cuv.inputIntegrity.ok === false, { n: cuv.overallGameRows.length });
+    const recon = rows(20); recon[3].regulationScoreVerified = false;
+    const crec = runCanon(statsWith(recon), "A", "nba", "team-1");
+    t("canonicalize: row without explicit verified flag but fully reconciling period data retains provider-reconciliation provenance", crec.overallGameRows.length === 20 && crec.overallGameRows.every(r => r.regulationScoreVerified === true), { n: crec.overallGameRows.length });
+
+    const wrongTeam = rows(20); wrongTeam[5].teamId = "team-2";
+    const cwt = runCanon(statsWith(wrongTeam), "A", "nba", "team-1");
+    t("canonicalize: wrong-team record rejected", cwt.overallGameRows.length === 19 && cwt.inputIntegrity.ok === false, { n: cwt.overallGameRows.length });
+
+    /* period-gap: one row lacks quarter data -> it cannot join the quarter series,
+       and no older convenient game is substituted into the same window */
+    const gapRows = rows(20); delete gapRows[2].q4;
+    const cgap = runCanon(statsWith(gapRows), "A", "nba", "team-1");
+    t("canonicalize: period-data gap does not substitute older games into the same L20 window (overall stays the same 20 events)", cgap.overallGameRows.length === 20 && cgap.inputIntegrity.sameEventSample === true, { n: cgap.overallGameRows.length });
+    t("canonicalize: quarter series honestly covers 19/20 verified games after the gap", cgap.inputIntegrity.completeQuarters === 19 && String(cgap.inputIntegrity.reason).indexOf("period series cover 19/20") !== -1, cgap.inputIntegrity.reason);
+    t("canonicalize: quarter boxes are not padded to 20 after the gap", cgap.qScored.every(q => q.length === 19), cgap.qScored.map(q => q.length));
+  }
+
+  console.log("\nl20-repair: " + pass + " passed, " + fail + " failed");
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.error("HARNESS ERROR", e); process.exit(2); });

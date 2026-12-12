@@ -63,6 +63,38 @@ commit `f10f189`). No further Phase 1 work.
 
 ## ACTIVE ROADMAP (re-rendered 2026-12-12)
 
+### DIRECTOR AUTHORIZATION RECORD — venue (home/away) ledger design choice (review Issue 5)
+
+Recorded 2026-12-12 at the director's explicit instruction (quoted from the director's
+written order during the Last-20 review): "That issue 5 is intentional so leave it
+alone. Just add the locked notes straight. And mark it as design choice so another
+model won't flag it as an issue again."
+
+Authorization scope, exactly as directed:
+
+- The venue (home/away) ledger rows on the ESPN provider path
+  (`fetchScheduleCore`, `_venueCompleteSummaries` → `homeGameRows5`/`awayGameRows5`,
+  `[AUDIT-LOCKED #180]` in `index.html`) are **deliberately built from ALL complete
+  summaries scanned across the backfilled seasons**, not restricted to the strict
+  current-season overall L20 window. Cross-season mixing in the venue rows is an
+  intentional owner design choice so a full 20-game home sample and a full 20-game
+  away sample can fill even when the current season is young.
+- This is a **recorded design choice, not a defect**. Future auditors/AI models must
+  not re-flag it as an issue.
+- Binding constraints that come with the authorization:
+  1. Venue rows remain **descriptive metadata**. No venue-based prediction adjustment
+     is authorized; any venue feature stays subject to the approved evidence process
+     and explicit director authorization.
+  2. Cross-season venue rows must **never bypass the strict current-season overall
+     L20 requirement** — the overall window and its gates are unchanged.
+  3. Any change to this design requires a new director revision request.
+
+Known inconsistency left for a future director decision (NOT silently changed): the
+non-ESPN provider paths (SofaScore `ssBuildTeamHistory` line ~16076, Euro ~63152,
+KBL ~64676) still build their venue rows inside the strict current-season window, so
+early-season venue counts there can honestly read e.g. 8/20 INCOMPLETE. Unifying
+them with the #180 design choice is a director decision, not an audit fix.
+
 Execution rules (binding, unchanged in substance):
 
 1. **Sequential, no skipping.** Active steps run strictly in order 1 → 8. A step must
@@ -89,10 +121,17 @@ director's Decision 7 requirement: every accepted prediction stores its complete
 reproducible input snapshot in R2, read back and checksum-verified before the pick is
 treated as accepted — otherwise it remains an unpersisted preview.
 **Deliverable:** one durable historical and research archive; browser becomes a cache.
-**Status:** 🟡 IN PROGRESS — hist ledger + repair snapshots auto-push to R2
-(`hist/<user>/{ledger,repair}/`, 5 versions retained) via `BB-HIST-R2SYNC-V1` +
-Worker `/hist-sync/v1/` (21/21 r2sync tests); the full archive migration and the
-Decision 7 prediction-snapshot requirement are still outstanding.
+**Status:** 🟡 IN PROGRESS — **corrected 2026-12-12 (Step 1 gap reconciliation):**
+the current shipped `index.html` contains **no browser-side R2 writer** — the
+`BB-HIST-R2SYNC-V1` block and its `__bbHistR2Push()` were retired with old Step 4 by
+owner decision 2026-12-12 (see `STEP-4-HISTORICAL-REPAIR.md`; the app's cloud-import
+path honestly reports "the R2 sync block is not loaded in this build"). The
+`/hist-sync/v1/` Worker endpoints (kinds: ledger, repair, picks, samples) still exist
+server-side in `new-worker.js` but nothing in the shipped app pushes to them. The
+earlier claim of "ledger + repair snapshots auto-push to R2 (21/21 r2sync tests)"
+was therefore unsubstantiated and is withdrawn. See
+`STEP-1-GAP-REPORT.md` for the full factual gap analysis. The full archive migration
+and the Decision 7 prediction-snapshot requirement remain outstanding.
 
 ### Active Step 2 — Score distribution and probability model (old Step 13)
 Paired Team A/B simulation (never independent contradictory samples); total, margin,
@@ -189,7 +228,7 @@ director when opened.
 
 | # | Step | Old # | Status | Evidence |
 |---|---|---|---|---|
-| 1 | Durable R2 research archive (+ Decision 7 prediction snapshots) | 6 | 🟡 IN PROGRESS (r2sync partial; full migration + snapshots outstanding) | 21/21 r2sync tests, CI green |
+| 1 | Durable R2 research archive (+ Decision 7 prediction snapshots) | 6 | 🟡 IN PROGRESS (no browser-side R2 writer in the shipped build — Worker endpoints only; full migration + snapshots outstanding; see STEP-1-GAP-REPORT.md) | STEP-1-GAP-REPORT.md (2026-12-12) |
 | 2 | Score distribution & probability model | 13 | ⛔ NOT STARTED | — |
 | 3 | Connected market invariants | 14 | ⛔ NOT STARTED | — |
 | 4 | Bookmaker lines/prices cleanup | 15 | ⛔ NOT STARTED | — |

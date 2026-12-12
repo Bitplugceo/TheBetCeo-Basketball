@@ -1,0 +1,108 @@
+{
+  "artifact": "BB-SEASON-CAL-V1 provider-season verification evidence (review Issue 6)",
+  "engineFix": "_bbTargetSeason = String(getCurrentSeasonYear(leagueKey)) with _bbSeasonResolution = \"league_calendar\"; the newest-fetched-previous-season-game fallback was removed",
+  "retrievalWindowUTC": "2026-12-12",
+  "method": "ESPN public APIs fetched live: site.api.espn.com scoreboard (leagues[0].season) for nba/wnba; sports.core.api.espn.com season documents for the other slugs. No credentials, no sandbox egress beyond the provider APIs.",
+  "engineLeagueKeysCovered": ["nba", "usa_nba_preseason", "wnba", "wnba_pre", "ncaa", "ncaaw", "nba_gl", "nba_summer", "ausnbl"],
+  "comparisons": [
+    {
+      "leagueKey": "nba",
+      "espnSlug": "nba",
+      "sourceUrl": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
+      "retrievedUTC": "2026-12-12",
+      "providerSeason": { "year": 2027, "displayName": "2026-27", "seasonStartUTC": "2026-09-30T07:00Z", "seasonEndUTC": "2027-06-26T06:59Z", "type": "reg" },
+      "providerDayUTC": "2026-12-12",
+      "engineExpected": 2027,
+      "match": true
+    },
+    {
+      "leagueKey": "usa_nba_preseason",
+      "espnSlug": "nba",
+      "sourceUrl": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
+      "retrievedUTC": "2026-12-12",
+      "providerSeason": { "year": 2027, "displayName": "2026-27" },
+      "providerDayUTC": "2026-12-12",
+      "engineExpected": 2027,
+      "match": true,
+      "note": "engine key usa_nba_preseason maps to ESPN slug nba (ESPN_LEAGUE_SLUGS); preseason shares the league calendar season."
+    },
+    {
+      "leagueKey": "wnba",
+      "espnSlug": "wnba",
+      "sourceUrl": "https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/scoreboard",
+      "retrievedUTC": "2026-12-12",
+      "providerSeason": { "year": 2026, "displayName": "2026", "seasonStartUTC": "2026-04-03T07:00Z", "seasonEndUTC": "2026-11-05T07:59Z", "type": "post" },
+      "providerDayUTC": "2026-10-31",
+      "engineExpected": 2026,
+      "match": true,
+      "note": "December 2026: WNBA 2026 season has ended and 2027 has not started; engine rule (month >= 4 -> current year) returns 2026. Fail-closed: a season opener with zero 2027 games cannot be filled by 2026 data."
+    },
+    {
+      "leagueKey": "wnba_pre",
+      "espnSlug": "wnba",
+      "sourceUrl": "https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/scoreboard",
+      "retrievedUTC": "2026-12-12",
+      "providerSeason": { "year": 2026, "displayName": "2026" },
+      "providerDayUTC": "2026-10-31",
+      "engineExpected": 2026,
+      "match": true,
+      "note": "engine key wnba_pre maps to ESPN slug wnba (ESPN_LEAGUE_SLUGS)."
+    },
+    {
+      "leagueKey": "ncaa",
+      "espnSlug": "mens-college-basketball",
+      "sourceUrl": "https://sports.core.api.espn.com/v2/sports/basketball/leagues/mens-college-basketball/seasons/2027?lang=en",
+      "retrievedUTC": "2026-12-12",
+      "providerSeason": { "year": 2027, "displayName": "2026-27", "seasonStartUTC": "2026-07-13T07:00Z", "seasonEndUTC": "2027-04-07T06:59Z", "regSeasonStartUTC": "2026-11-01T07:00Z" },
+      "providerDayUTC": "2026-12-12",
+      "engineExpected": 2027,
+      "match": true,
+      "note": "provider season 2027 exists and its regular season is active (provider week 6 ending 2026-12-14), confirming 2027 is the live season at retrieval time."
+    },
+    {
+      "leagueKey": "ncaaw",
+      "espnSlug": "womens-college-basketball",
+      "sourceUrl": "https://sports.core.api.espn.com/v2/sports/basketball/leagues/womens-college-basketball/seasons/2027?lang=en",
+      "retrievedUTC": "2026-12-12",
+      "providerSeason": { "year": 2027, "displayName": "2026-27", "seasonStartUTC": "2026-07-13T07:00Z", "seasonEndUTC": "2027-04-07T06:59Z", "regSeasonStartUTC": "2026-11-01T07:00Z" },
+      "providerDayUTC": "2026-12-12",
+      "engineExpected": 2027,
+      "match": true
+    },
+    {
+      "leagueKey": "nba_gl",
+      "espnSlug": "nba-development",
+      "sourceUrl": "https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba-development/seasons/2027?lang=en",
+      "retrievedUTC": "2026-12-12",
+      "providerSeason": { "year": 2027, "displayName": "2026-27", "seasonStartUTC": "2026-09-01T07:00Z", "seasonEndUTC": "2027-05-01T06:59Z" },
+      "providerDayUTC": "2026-12-12",
+      "engineExpected": 2027,
+      "match": true
+    },
+    {
+      "leagueKey": "nba_summer",
+      "espnSlug": "nba-summer-las-vegas",
+      "sourceUrl": "https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba-summer-las-vegas/seasons/2026?lang=en",
+      "retrievedUTC": "2026-12-12",
+      "providerSeason": { "year": 2026, "displayName": "2026", "seasonStartUTC": "2026-06-09T07:00Z", "seasonEndUTC": "2026-07-20T06:59Z" },
+      "providerDayUTC": "2026-12-12",
+      "engineExpected": 2026,
+      "match": true,
+      "note": "single-year summer league; the newest provider season at retrieval is 2026 (June-July). Engine rule returns 2026 in December 2026."
+    },
+    {
+      "leagueKey": "ausnbl",
+      "espnSlug": "nbl",
+      "sourceUrl": "https://sports.core.api.espn.com/v2/sports/basketball/leagues/nbl/seasons/2027?lang=en",
+      "retrievedUTC": "2026-12-12",
+      "providerSeason": { "year": 2027, "displayName": "2026-27", "seasonStartUTC": "2026-07-25T07:00Z", "seasonEndUTC": "2027-06-01T06:59Z", "regSeasonStartUTC": "2026-09-19T07:00Z" },
+      "providerDayUTC": "2026-12-12",
+      "engineExpected": 2027,
+      "match": true,
+      "note": "engine key ausnbl maps to ESPN slug nbl (ESPN_LEAGUE_SLUGS); NBL 2027 is the live season at retrieval time."
+    }
+  ],
+  "sanitized": true,
+  "sanitizationNote": "Only league/season identity fields are retained. No team/player/betting data, no event payloads, no credentials.",
+  "auditLockNote": "getCurrentSeasonYear() is AUDIT-LOCKED #111 and was NOT modified; this evidence verifies the Issue 6 call-site fix against it."
+}

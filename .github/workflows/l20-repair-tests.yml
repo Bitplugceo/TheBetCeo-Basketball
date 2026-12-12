@@ -1,0 +1,20 @@
+name: L20 repair tests
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  l20-repair-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run direct behavioral L20 repair suite (parsers, quarter auto-fill, worker-cache gate, canonical history)
+        run: node tests/run-l20-repair-tests.js
+      - name: Run ESPN season-verification fixture suite (Issue 6 evidence)
+        run: node tests/run-espn-season-verification-tests.js
