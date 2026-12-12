@@ -1128,6 +1128,57 @@ suiteBegin();
   t("qu-0: neither the paged learner-source block nor the queue block ever calls .getAll( (regression: unbounded wire read)",
     !/\.getAll\(/.test(repair2Source) && !/\.getAll\(/.test(queueSource), null);
 
+  /* qu-0b (§5/§15): tracker + learner-fallback paged sources parse their store ONCE for a
+     whole multi-page drain — never one full-store JSON.parse per page (real phone data
+     volumes made the per-page re-parse an O(pages × store) allocation spike). */
+  {
+    const lsStore = new Map();
+    let trackerReads = 0, fallbackReads = 0;
+    const sb = makeSandbox({
+      localStorage: {
+        getItem: k => {
+          if (k === "BB_AUTOPARLAY_V1") trackerReads++;
+          if (k === "BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES") fallbackReads++;
+          return lsStore.has(k) ? lsStore.get(k) : null;
+        },
+        setItem: (k, v) => { lsStore.set(k, String(v)); },
+        removeItem: k => { lsStore.delete(k); }
+      }
+    });
+    const games = {};
+    for (let i = 0; i < 60; i++) {
+      games["g" + i] = { at: CUTOFF - 3600000, eventDate: String(CUTOFF), home: "Alpha", away: "Beta", league: "nba" };
+    }
+    lsStore.set("BB_AUTOPARLAY_V1", JSON.stringify({ S: { games } }));
+    const fb = [];
+    for (let i = 0; i < 30; i++) {
+      fb.push({ id: "fb" + i, inputSource: "auto", capturedAtMs: CUTOFF - 3600000, eventDateMs: CUTOFF,
+        teamAName: "Alpha", teamBName: "Beta", teamAId: "a" + i, teamBId: "b" + i,
+        markets: [{ marketKey: "FULL_GAME_TOTAL" }] });
+    }
+    lsStore.set("BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES", JSON.stringify(fb));
+    vm.runInContext(repair2Source, sb, { filename: "repair2" });
+    const srcs = sb.BBHistRepair2.pagedSources();
+    async function drainPaged(src) {
+      let cursor = null, pages = 0, rows = 0;
+      for (;;) {
+        const p = await src.getPage(cursor, 10);
+        pages++; rows += (p.items || []).length;
+        if (p.exhausted || pages > 100) break;
+        cursor = p.nextCursor;
+      }
+      return { pages, rows };
+    }
+    const tsrc = srcs.find(s => s.name === "tracker-autoparlay");
+    const fsrc = srcs.find(s => s.name === "learner-fallback");
+    const td = tsrc ? await drainPaged(tsrc) : null;
+    const fd = fsrc ? await drainPaged(fsrc) : null;
+    t("qu-0b-a: tracker paged source drains all 60 rows across >=6 pages with exactly ONE store parse",
+      td && td.rows === 60 && td.pages >= 6 && trackerReads === 1, Object.assign({ trackerReads }, td));
+    t("qu-0b-b: learner-fallback paged source drains all 30 rows across >=3 pages with exactly ONE store parse",
+      fd && fd.rows === 30 && fd.pages >= 3 && fallbackReads === 1, Object.assign({ fallbackReads }, fd));
+  }
+
   /* qu-1 (§17 B1/B2): default batch 10, hard max 20, 25 fixtures -> 10/10/5 */
   {
     const sb = makeQueueSandbox(new Map());

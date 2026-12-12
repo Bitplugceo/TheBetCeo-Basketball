@@ -113410,13 +113410,16 @@ else setTimeout(renderPanel, 300);
     };
   }
   function learnerFallbackSource() {
+    /* Parse the fallback store ONCE per source instance — never once per page. */
+    var stateCache, stateRead = false;
     return {
       name: "learner-fallback",
       paged: true,
       getPage: function (cursor, limit) {
         cursor = cursor && typeof cursor === "object" ? cursor : {};
         var rowLimit = Math.max(1, Math.min(AL_PAGE_MAX_ROWS, Math.floor(Number(limit) || AL_PAGE_DEFAULT_ROWS)));
-        var state = readLS(AL_FALLBACK_KEY);
+        if (!stateRead) { stateCache = readLS(AL_FALLBACK_KEY); stateRead = true; }
+        var state = stateCache;
         if (!Array.isArray(state)) return Promise.resolve({ items: [], nextCursor: cursor, exhausted: true, error: "fallback_store_missing_or_not_array" });
         var rows = [], skipped = [], i = cursor.lastIndex | 0;
         for (; i < state.length && rows.length < rowLimit; i++) {
@@ -113429,13 +113432,19 @@ else setTimeout(renderPanel, 300);
     };
   }
   function trackerSource() {
+    /* Parse the tracker store ONCE per source instance: with real phone data volumes
+       re-reading BB_AUTOPARLAY_V1 from localStorage on EVERY page fetch is
+       O(pages × full-store JSON.parse) — allocation churn that can get the tab
+       killed on iOS. Source rows are read-only during a run, so the cache is safe. */
+    var rowsCache = null;
     return {
       name: "tracker-autoparlay",
       paged: true,
       getPage: function (cursor, limit) {
         cursor = cursor && typeof cursor === "object" ? cursor : {};
         var rowLimit = Math.max(1, Math.min(AL_PAGE_MAX_ROWS, Math.floor(Number(limit) || AL_PAGE_DEFAULT_ROWS)));
-        var all = trackerRows();
+        if (!rowsCache) rowsCache = trackerRows();
+        var all = rowsCache;
         var start = cursor.lastIndex | 0;
         var items = all.rows.slice(start, start + rowLimit).map(function (r) { return Object.assign({}, r, { source: r.source || "tracker-autoparlay" }); });
         var next = start + items.length;
