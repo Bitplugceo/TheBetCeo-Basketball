@@ -92,6 +92,40 @@ vm.runInContext(helpers + "\n" + core, sandbox);
   t("bbBuildMultiHorizonProfile required is 20", /required: 20/.test(profileSrc));
   t("LAST5_ONLY_POLICY is gone from the shipped file", !html.includes("LAST5_ONLY_POLICY"));
 
+
+  /* ---- GODFATHER Part F3: L20 completeness gate executes shipped code with a DOM stub ---- */
+  const gateSrc = extractFn("bbApplyL20CompletenessGate");
+  t("F3 gate function present in shipped source", !!gateSrc && gateSrc.includes("INCOMPLETE VERIFIED L20"));
+  if (gateSrc) {
+    const forceSrc = extractFn("forcePickNoPlayWithNote");
+    const mkDoc = (fields) => ({
+      getElementById: (id) => (Object.prototype.hasOwnProperty.call(fields, id) ? { value: fields[id], readOnly: false } : null)
+    });
+    const runGate = (fields, picks) => {
+      const vm2 = require("vm");
+      const ctx = { console, Date, JSON, Math, Number, Object, Array, String, parseFloat, isNaN, document: mkDoc(fields) };
+      vm2.createContext(ctx);
+      if (forceSrc) vm2.runInContext(forceSrc, ctx);
+      else { ctx.forcePickNoPlayWithNote = (p, n) => { p.pick = "NO PLAY"; p.noPlayReason = n; }; }
+      vm2.runInContext(gateSrc, ctx);
+      return vm2.runInContext("bbApplyL20CompletenessGate(" + JSON.stringify(picks) + ")", ctx);
+    };
+    const okFields = { teamAName: "Bulls", teamBName: "Magic", aFTScored: "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20", aFTAllowed: "2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2", a1HScored: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", a1HAllowed: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", a2HScored: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", a2HAllowed: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", bFTScored: "3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3", bFTAllowed: "4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4", b1HScored: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", b1HAllowed: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", b2HScored: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", b2HAllowed: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1" };
+    const complete = runGate(okFields, [{ pick: "OVER 220.5", marketKey: "ft" }]);
+    t("F3 complete 20/20 windows do not block", complete[0].pick === "OVER 220.5");
+    const five = Object.assign({}, okFields, { bFTScored: "5,4,3,2,1" });
+    const blocked = runGate(five, [{ pick: "OVER 220.5", marketKey: "ft", confidence: "B" }]);
+    t("F3 five values never pass as L20 \u2014 pick forced NO PLAY with exact note", blocked[0].pick === "NO PLAY" && /INCOMPLETE VERIFIED L20/.test(blocked[0].noPlayReason) && /Magic FTScored \(5\/20\)/.test(blocked[0].noPlayReason) && blocked[0].confidence === null);
+    const partial = Object.assign({}, okFields, { a1HAllowed: "1,1,1,1,1,1,1,1,1,1,1,1,1,1" });
+    const blocked2 = runGate(partial, [{ pick: "UNDER 108.5", marketKey: "h1" }]);
+    t("F3 fourteen values cannot display as complete \u2014 blocked with 14/20 note", blocked2[0].pick === "NO PLAY" && /Bulls 1HAllowed \(14\/20\)/.test(blocked2[0].noPlayReason));
+    const quarterMissing = Object.assign({}, okFields, { aQ1Scored: "1,2,3" });
+    const blocked3 = runGate(quarterMissing, [{ pick: "OVER 55.5", marketKey: "q1" }]);
+    t("F3 existing quarter input below 20 blocks quarter markets", blocked3[0].pick === "NO PLAY" && /Bulls Q1Scored \(3\/20\)/.test(blocked3[0].noPlayReason));
+    const t2 = runGate(okFields, [{ pick: "OVER 220.5", marketKey: "ft" }, { pick: "NO PLAY", marketKey: "q2" }]);
+    t("F3 already-NO-PLAY picks are untouched by the gate", t2[1].pick === "NO PLAY" && t2[0].pick === "OVER 220.5");
+  }
+
   console.log(`\nl20-core tests: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error("SUITE ERROR:", e); process.exit(1); });
