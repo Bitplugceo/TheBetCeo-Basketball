@@ -33296,6 +33296,17 @@ const BB_DB_NAME = "BBEngineData";
 const BB_STORE_NAME = "trackerStore";
 let _bbDbPromise = null;
 let _bbDbHandle = null;
+const __bbIdbFailures = [];
+function _bbNoteIdbFailure(stage, err) {
+const rec = { stage: String(stage || "unknown"), name: (err && err.name) || null, message: (err && err.message) || String(err || "unknown"), at: new Date().toISOString() };
+try { __bbIdbFailures.push(rec); if (__bbIdbFailures.length > 20) __bbIdbFailures.shift(); } catch (_e) {}
+try { window.__bbIdbLastFailure = rec; } catch (_w) { try { globalThis.__bbIdbLastFailure = rec; } catch (_g) {} }
+return rec;
+}
+function bbIdbDiagnostics() {
+return { failures: __bbIdbFailures.slice(), last: __bbIdbFailures.length ? __bbIdbFailures[__bbIdbFailures.length - 1] : null, open: !!_bbDbHandle };
+}
+try { window.bbIdbDiagnostics = bbIdbDiagnostics; } catch (_w2) { try { globalThis.bbIdbDiagnostics = bbIdbDiagnostics; } catch (_g2) {} }
 function _bbResetDb() {
 try {
 if (_bbDbHandle) _bbDbHandle.close();
@@ -33303,22 +33314,21 @@ if (_bbDbHandle) _bbDbHandle.close();
 _bbDbHandle = null;
 _bbDbPromise = null;
 }
-function initBBDatabase() {
-if (_bbDbPromise) return _bbDbPromise;
-const p = new Promise((resolve, reject) => {
+function _bbIdbOpenOnce(versionOrNull, timeoutMs) {
+return new Promise((resolve, reject) => {
 let settled = false;
 const timer = setTimeout(() => {
 if (settled) return;
 settled = true;
-reject(new Error("IndexedDB open timeout"));
-}, 4e3);
+reject(_bbNoteIdbFailure("open-timeout", new Error("IndexedDB open timeout (" + (timeoutMs || 4e3) + "ms, version=" + versionOrNull + ")")));
+}, timeoutMs || 4e3);
 let request;
 try {
-request = indexedDB.open(BB_DB_NAME, 1);
+request = versionOrNull == null ? indexedDB.open(BB_DB_NAME) : indexedDB.open(BB_DB_NAME, versionOrNull);
 } catch (e) {
 clearTimeout(timer);
 settled = true;
-reject(e);
+reject(_bbNoteIdbFailure("open-throw", e));
 return;
 }
 request.onupgradeneeded = e => {
@@ -33352,9 +33362,21 @@ request.onerror = () => {
 clearTimeout(timer);
 if (settled) return;
 settled = true;
-reject(request.error || new Error("IndexedDB open failed"));
+reject(_bbNoteIdbFailure("open", request.error || new Error("IndexedDB open failed")));
 };
 request.onblocked = () => {};
+});
+}
+function initBBDatabase() {
+if (_bbDbPromise) return _bbDbPromise;
+const p = _bbIdbOpenOnce(1).catch(err => {
+if (err && err.name === "VersionError") {
+return _bbIdbOpenOnce(null).then(db => {
+engineDebug("IndexedDB VersionError recovered via versionless open", { db: BB_DB_NAME });
+return db;
+});
+}
+throw err;
 });
 _bbDbPromise = p;
 p.catch(() => {
@@ -33362,7 +33384,7 @@ if (_bbDbPromise === p) _bbDbPromise = null;
 });
 return p;
 }
-function _bbIdbTx(mode, work, timeoutMs) {
+function _bbIdbTxOnce(mode, work, timeoutMs) {
 return initBBDatabase().then(db => new Promise((resolve, reject) => {
 let done = false;
 let result;
@@ -33374,33 +33396,44 @@ fn(v);
 };
 const t = setTimeout(() => {
 _bbResetDb();
-finish(reject, new Error("IndexedDB " + mode + " timeout"));
+finish(reject, _bbNoteIdbFailure("tx-timeout", new Error("IndexedDB " + mode + " timeout (" + (timeoutMs || 5e3) + "ms)")));
 }, timeoutMs || 5e3);
 let tx;
 try {
 tx = db.transaction(BB_STORE_NAME, mode);
 } catch (e) {
 _bbResetDb();
-finish(reject, e);
+finish(reject, _bbNoteIdbFailure("tx-create", e));
 return;
 }
 tx.oncomplete = () => finish(resolve, result);
-tx.onabort = () => finish(reject, tx.error || new Error("IndexedDB transaction aborted"));
-tx.onerror = () => finish(reject, tx.error || new Error("IndexedDB transaction error"));
+tx.onabort = () => finish(reject, _bbNoteIdbFailure("tx-abort", tx.error || new Error("IndexedDB transaction aborted")));
+tx.onerror = () => finish(reject, _bbNoteIdbFailure("tx-error", tx.error || new Error("IndexedDB transaction error")));
 try {
 const req = work(tx.objectStore(BB_STORE_NAME));
 if (req) {
 req.onsuccess = () => {
 result = req.result;
 };
+req.onerror = () => _bbNoteIdbFailure("request", req.error || new Error("IndexedDB request failed"));
 }
 } catch (e) {
-finish(reject, e);
+finish(reject, _bbNoteIdbFailure("request-throw", e));
 try {
 tx.abort();
 } catch (_a) {}
 }
 }));
+}
+function _bbIdbTx(mode, work, timeoutMs) {
+return _bbIdbTxOnce(mode, work, timeoutMs).catch(err => {
+const _name = (err && err.name) || "";
+const _msg = String((err && err.message) || err || "");
+const _retryable = _name === "InvalidStateError" || /connection is closing|database connection is closing|already closed/i.test(_msg);
+if (!_retryable) throw err;
+_bbResetDb();
+return _bbIdbTxOnce(mode, work, timeoutMs);
+});
 }
 function bbWithTimeout(promise, ms, label, fallbackValue) {
 return new Promise(resolve => {
@@ -33496,7 +33529,11 @@ try {
 let serialized = typeof value === "string" ? value : JSON.stringify(value);
 if (serialized.length > 45e5 && serialized.includes('"archivedPicks"')) serialized = bbLeanTrackerJson(serialized, false) || serialized;
 localStorage.setItem(key, serialized);
-console.warn("[BB Engine] writeAsyncStorage: IndexedDB unavailable, using localStorage fallback.", {
+var _idbErrName = (err && err.name) || "UnknownError";
+var _idbErrMsg = String((err && err.message) || err || "unknown");
+var _idbStage = "unknown";
+try { var _diag = bbIdbDiagnostics(); if (_diag.last && _diag.last.stage) _idbStage = _diag.last.stage; } catch (_dg) {}
+console.warn("[BB Engine] writeAsyncStorage: IndexedDB unavailable (" + _idbErrName + " at " + _idbStage + "), using localStorage fallback.", {
 key: key
 });
 try {
@@ -33505,7 +33542,7 @@ if (!ban) {
 ban = document.createElement("div");
 ban.id = "bbSaveFailedBanner";
 ban.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:100000;background:#8b1a1a;color:#fff;padding:10px 14px;font-weight:900;text-align:center;cursor:pointer";
-ban.textContent = "⚠ IndexedDB unavailable — tracker saved to localStorage only; click to dismiss";
+ban.textContent = "⚠ IndexedDB write failed (" + _idbErrName + " · " + _idbStage + ") — tracker saved to localStorage only; click to dismiss";
 ban.onclick = function() {
 ban.style.display = "none";
 };
@@ -33513,7 +33550,7 @@ ban.style.display = "none";
 } else {
 ban.style.display = "block";
 }
-if (typeof reportSoftFailure === "function") reportSoftFailure("writeAsyncStorage-idb", err);
+if (typeof reportSoftFailure === "function") reportSoftFailure("writeAsyncStorage-idb", new Error("IndexedDB write failed [scope=writeAsyncStorage-idb stage=" + _idbStage + " name=" + _idbErrName + " msg=" + _idbErrMsg + " key=" + key + " fallback=localStorage at=" + new Date().toISOString() + "]"));
 } catch (_ban) {
 if (typeof reportSoftFailure === "function") reportSoftFailure("empty-catch", _ban);
 }
