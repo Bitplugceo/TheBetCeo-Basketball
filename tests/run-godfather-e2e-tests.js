@@ -128,13 +128,26 @@ if (fnGate) {
     A: { ids: ids20, status: "CURRENT_SEASON_ONLY", seasonId: "2026", competitionIds: ["comp-nba"], ftCount: 20, h1Count: 20, qCount: 20, storeOk: true, storeSize: 20 },
     B: { ids: ids20.map(x => "b-" + x), status: "CURRENT_SEASON_ONLY", seasonId: "2026", competitionIds: ["comp-nba"], ftCount: 20, h1Count: 20, qCount: 20, storeOk: true, storeSize: 20 }
   };
-  const runGate = (fields, picks, verified, now) => {
+  const runGate = (fields, picks, verified, now, env) => {
+    /* real-page shape: leagueSelect present, the eight quarter inputs exist even when
+       hidden and empty, and the shipped period resolver is available */
+    const pageFields = Object.assign({
+      leagueSelect: "two_period_league",
+      aQ1Scored: "", aQ1Allowed: "", aQ2Scored: "", aQ2Allowed: "", aQ3Scored: "", aQ3Allowed: "", aQ4Scored: "", aQ4Allowed: "",
+      bQ1Scored: "", bQ1Allowed: "", bQ2Scored: "", bQ2Allowed: "", bQ3Scored: "", bQ3Allowed: "", bQ4Scored: "", bQ4Allowed: ""
+    }, fields);
     const ctx = {
       console, Date: now ? { now: () => now } : Date, JSON, Math, Number, Object, Array, String, Set, parseFloat, isNaN,
-      document: { getElementById: (id) => (Object.prototype.hasOwnProperty.call(fields, id) ? { value: fields[id], readOnly: false } : null) }
+      document: { getElementById: (id) => (Object.prototype.hasOwnProperty.call(pageFields, id) ? { value: pageFields[id], readOnly: false } : null) }
     };
+    ctx.getLeagueRegulationPeriods = (lk) => ({ two_period_league: 2, four_period_league: 4, unknown_format_league: null })[String(lk)] || null;
     if (verified !== undefined) ctx.window = verified === null ? {} : { __bbL20Verified: verified };
     else ctx.window = { __bbL20Verified: verifiedOk };
+    if (env) {
+      if (env.espnCoreFetchGen !== undefined) ctx.window.__espnCoreFetchGen = env.espnCoreFetchGen;
+      if (env.selectedTeamIds) ctx.selectedTeamIds = env.selectedTeamIds;
+      if (env.fixtureEventId) ctx.getCurrentFixtureMeta = () => ({ eventId: env.fixtureEventId });
+    }
     vm.createContext(ctx);
     vm.runInContext(fnForce || "function forcePickNoPlayWithNote(p,n){p.pick='NO PLAY';p.noPlayReason=n;}", ctx);
     vm.runInContext(fnGate, ctx);
@@ -169,6 +182,34 @@ if (fnGate) {
   /* comma-count fraud alone can no longer pass without verified state */
   const g8 = runGate(baseFields, pick(), null);
   t("B", "20 comma values without verified state can never pass", g8[0].pick === "NO PLAY");
+  /* two-period league with the REAL page DOM (hidden empty quarter inputs): an FT
+     prediction with a valid verified L20 record must survive the gate */
+  const tpFt = runGate(baseFields, pick(), verifiedOk);
+  t("B", "two-period league: valid verified record + hidden empty quarter inputs -> FT prediction survives", tpFt[0].pick === "OVER 220.5");
+  const tpH1 = runGate(baseFields, [{ pick: "UNDER 108.5", marketKey: "h1" }], verifiedOk);
+  t("B", "two-period league: H1/H2 prediction survives when required histories are verified", tpH1[0].pick === "UNDER 108.5");
+  /* four-period league: the same hidden empty quarter inputs must block */
+  const fpFields = Object.assign({}, baseFields, { leagueSelect: "four_period_league" });
+  const fpEmpty = runGate(fpFields, pick(), verifiedOk);
+  t("B", "four-period league: empty (hidden) quarter inputs -> NO PLAY", fpEmpty[0].pick === "NO PLAY" && /Q1Scored \(0\/20\)/.test(fpEmpty[0].noPlayReason || ""));
+  const q20 = "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20";
+  const fpFull = Object.assign({}, fpFields);
+  ["a", "b"].forEach(p => ["Q1Scored", "Q1Allowed", "Q2Scored", "Q2Allowed", "Q3Scored", "Q3Allowed", "Q4Scored", "Q4Allowed"].forEach(q => { fpFull[p + q] = q20; }));
+  const fpOk = runGate(fpFull, pick(), verifiedOk);
+  t("B", "four-period league: complete verified quarters -> prediction survives", fpOk[0].pick === "OVER 220.5");
+  const fpPartial = runGate(Object.assign({}, fpFields, { aQ3Scored: "1,2,3" }), pick(), verifiedOk);
+  t("B", "four-period league: incomplete quarter input -> NO PLAY", fpPartial[0].pick === "NO PLAY" && /Q3Scored \(3\/20\)/.test(fpPartial[0].noPlayReason || ""));
+  const unknownFmt = runGate(Object.assign({}, baseFields, { leagueSelect: "unknown_format_league" }), pick(), verifiedOk);
+  t("B", "unknown period format fails closed (never assumed two- or four-period)", unknownFmt[0].pick === "NO PLAY" && /period format unknown/.test(unknownFmt[0].noPlayReason || ""));
+  /* fixture binding: evidence from a previous fetch/league/team/fixture never qualifies */
+  const bGen = runGate(baseFields, pick(), Object.assign({}, verifiedOk, { matchGen: 99 }), undefined, { espnCoreFetchGen: 7 });
+  t("B", "verified evidence from a previous fetch generation -> NO PLAY", bGen[0].pick === "NO PLAY" && /previous fetch/.test(bGen[0].noPlayReason || ""));
+  const bLeague = runGate(baseFields, pick(), Object.assign({}, verifiedOk, { league: "euroleague" }));
+  t("B", "verified evidence for a different league -> NO PLAY", bLeague[0].pick === "NO PLAY" && /different league|belongs to league/.test(bLeague[0].noPlayReason || ""));
+  const bTeam = runGate(baseFields, pick(), Object.assign({}, verifiedOk, { teamIds: { A: "111", B: "222" } }), undefined, { selectedTeamIds: { a: "1610612747", b: "1610612751" } });
+  t("B", "verified evidence for different team IDs -> NO PLAY", bTeam[0].pick === "NO PLAY" && /does not match current team ID/.test(bTeam[0].noPlayReason || ""));
+  const bFixture = runGate(baseFields, pick(), Object.assign({}, verifiedOk, { fixtureEventId: "old-game" }), undefined, { fixtureEventId: "new-game" });
+  t("B", "verified evidence from a different fixture -> NO PLAY", bFixture[0].pick === "NO PLAY" && /different fixture/.test(bFixture[0].noPlayReason || ""));
 } else {
   t("B", "bbApplyL20CompletenessGate extracted", false);
 }

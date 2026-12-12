@@ -40194,11 +40194,24 @@ return n;
 };
 const required = 20;
 const missing = [];
+/* The actual period format of the league decides whether quarter inputs are required.
+   The quarter inputs exist in the page even when hidden, so presence/visibility must
+   never decide this. Unknown formats fail closed. */
+const _gateLeagueEl = _doc.getElementById("leagueSelect");
+const _gateLeague = _gateLeagueEl && _gateLeagueEl.value ? String(_gateLeagueEl.value) : "";
+const _gatePeriods = typeof getLeagueRegulationPeriods === "function" ? getLeagueRegulationPeriods(_gateLeague) : null;
+if (_gatePeriods !== 2 && _gatePeriods !== 4) {
+missing.push("regulation period format unknown for league \"" + (_gateLeague || "(none)") + "\" (fail-closed)");
+}
+const _gateFields = [["FTScored", true], ["FTAllowed", true], ["1HScored", true], ["1HAllowed", true], ["2HScored", true], ["2HAllowed", true]];
+if (_gatePeriods === 4) {
+[["Q1Scored", true], ["Q1Allowed", true], ["Q2Scored", true], ["Q2Allowed", true], ["Q3Scored", true], ["Q3Allowed", true], ["Q4Scored", true], ["Q4Allowed", true]].forEach(f => _gateFields.push(f));
+}
 [["a", "teamAName"], ["b", "teamBName"]].forEach(pair => {
 const prefix = pair[0];
 const nameEl = _doc.getElementById(pair[1]);
 const teamName = nameEl && nameEl.value ? String(nameEl.value).trim() : "Team " + prefix.toUpperCase();
-[["FTScored", true], ["FTAllowed", true], ["1HScored", true], ["1HAllowed", true], ["2HScored", true], ["2HAllowed", true], ["Q1Scored", false], ["Q1Allowed", false], ["Q2Scored", false], ["Q2Allowed", false], ["Q3Scored", false], ["Q3Allowed", false], ["Q4Scored", false], ["Q4Allowed", false]].forEach(field => {
+_gateFields.forEach(field => {
 const n = _countOf(prefix + field[0], field[1]);
 if (n != null && n < required) missing.push(teamName + " " + field[0] + " (" + n + "/20)");
 });
@@ -40212,6 +40225,24 @@ if (typeof window !== "undefined" && window && window.__bbL20Verified) {
 const _v = window.__bbL20Verified;
 const _age = Number.isFinite(Number(_v.at)) ? Date.now() - Number(_v.at) : NaN;
 if (!Number.isFinite(_age) || _age > 864e5) missing.push("verified L20 state stale (re-run Fetch Stats)");
+/* Fixture binding: the evidence must belong to the CURRENT league, fetch generation,
+   team IDs and fixture. A fresh timestamp alone never qualifies a different fixture. */
+const _gateCurGen = typeof window.__espnCoreFetchGen === "number" ? window.__espnCoreFetchGen : null;
+if (_v.matchGen != null && _gateCurGen != null && Number(_v.matchGen) !== Number(_gateCurGen)) missing.push("verified L20 evidence belongs to a previous fetch (re-run Fetch Stats)");
+if (_v.league != null && String(_v.league) !== _gateLeague) missing.push("verified L20 evidence belongs to league \"" + String(_v.league) + "\", current league is \"" + (_gateLeague || "(none)") + "\" (re-run Fetch Stats)");
+const _gateSel = typeof selectedTeamIds !== "undefined" && selectedTeamIds ? selectedTeamIds : null;
+if (_gateSel && _v.teamIds && typeof _v.teamIds === "object") {
+[["A", "a"], ["B", "b"]].forEach(pair => {
+const vId = String(_v.teamIds[pair[0]] || "");
+const sId = String(_gateSel[pair[1]] || "");
+if (vId && sId && vId !== sId) missing.push("verified L20 evidence team " + pair[0] + " ID " + vId + " does not match current team ID " + sId + " (re-run Fetch Stats)");
+});
+}
+try {
+const _gateFx = typeof getCurrentFixtureMeta === "function" ? (getCurrentFixtureMeta() || {}) : {};
+const _gateFxEv = String(_gateFx.eventId || "");
+if (_gateFxEv && _v.fixtureEventId && String(_v.fixtureEventId) !== _gateFxEv) missing.push("verified L20 evidence belongs to a different fixture (re-run Fetch Stats)");
+} catch (_eGateFx) {}
 [["A", "teamAName"], ["B", "teamBName"]].forEach(pair => {
 const nameEl = _doc.getElementById(pair[1]);
 const teamName = nameEl && nameEl.value ? String(nameEl.value).trim() : "Team " + pair[0];

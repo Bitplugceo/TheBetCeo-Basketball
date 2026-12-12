@@ -112,14 +112,22 @@ vm.runInContext(helpers + "\n" + core, sandbox);
     };
     const runGate = (fields, picks) => {
       const vm2 = require("vm");
-      const ctx = { console, Date, JSON, Math, Number, Object, Array, String, Set, parseFloat, isNaN, document: mkDoc(fields), window: { __bbL20Verified: verifiedFixture } };
+      /* real-page shape: the eight quarter inputs exist even when hidden and empty */
+      const pageFields = Object.assign({
+        aQ1Scored: "", aQ1Allowed: "", aQ2Scored: "", aQ2Allowed: "", aQ3Scored: "", aQ3Allowed: "", aQ4Scored: "", aQ4Allowed: "",
+        bQ1Scored: "", bQ1Allowed: "", bQ2Scored: "", bQ2Allowed: "", bQ3Scored: "", bQ3Allowed: "", bQ4Scored: "", bQ4Allowed: ""
+      }, fields);
+      const ctx = { console, Date, JSON, Math, Number, Object, Array, String, Set, parseFloat, isNaN, document: mkDoc(pageFields), window: { __bbL20Verified: verifiedFixture } };
+      ctx.getLeagueRegulationPeriods = (lk) => ({ two_period_league: 2, four_period_league: 4, unknown_format_league: null })[String(lk)] || null;
       vm2.createContext(ctx);
       if (forceSrc) vm2.runInContext(forceSrc, ctx);
       else { ctx.forcePickNoPlayWithNote = (p, n) => { p.pick = "NO PLAY"; p.noPlayReason = n; }; }
       vm2.runInContext(gateSrc, ctx);
       return vm2.runInContext("bbApplyL20CompletenessGate(" + JSON.stringify(picks) + ")", ctx);
     };
-    const okFields = { teamAName: "Bulls", teamBName: "Magic", aFTScored: "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20", aFTAllowed: "2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2", a1HScored: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", a1HAllowed: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", a2HScored: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", a2HAllowed: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", bFTScored: "3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3", bFTAllowed: "4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4", b1HScored: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", b1HAllowed: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", b2HScored: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", b2HAllowed: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1" };
+    const okFields = { teamAName: "Bulls", teamBName: "Magic", aFTScored: "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20", aFTAllowed: "2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2", a1HScored: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", a1HAllowed: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", a2HScored: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", a2HAllowed: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", bFTScored: "3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3", bFTAllowed: "4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4", b1HScored: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", b1HAllowed: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", b2HScored: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", b2HAllowed: "1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1", leagueSelect: "four_period_league" };
+    const q20 = "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20";
+    ["a", "b"].forEach(p => ["Q1Scored", "Q1Allowed", "Q2Scored", "Q2Allowed", "Q3Scored", "Q3Allowed", "Q4Scored", "Q4Allowed"].forEach(q => { okFields[p + q] = q20; }));
     const complete = runGate(okFields, [{ pick: "OVER 220.5", marketKey: "ft" }]);
     t("F3 complete 20/20 windows do not block", complete[0].pick === "OVER 220.5");
     const five = Object.assign({}, okFields, { bFTScored: "5,4,3,2,1" });
@@ -133,6 +141,15 @@ vm.runInContext(helpers + "\n" + core, sandbox);
     t("F3 existing quarter input below 20 blocks quarter markets", blocked3[0].pick === "NO PLAY" && /Bulls Q1Scored \(3\/20\)/.test(blocked3[0].noPlayReason));
     const t2 = runGate(okFields, [{ pick: "OVER 220.5", marketKey: "ft" }, { pick: "NO PLAY", marketKey: "q2" }]);
     t("F3 already-NO-PLAY picks are untouched by the gate", t2[1].pick === "NO PLAY" && t2[0].pick === "OVER 220.5");
+    /* two-period league: the hidden empty quarter inputs must NOT block; FT/1H/2H remain required */
+    const twoPeriod = Object.assign({}, okFields, { leagueSelect: "two_period_league" });
+    ["a", "b"].forEach(p => ["Q1Scored", "Q1Allowed", "Q2Scored", "Q2Allowed", "Q3Scored", "Q3Allowed", "Q4Scored", "Q4Allowed"].forEach(q => { twoPeriod[p + q] = ""; }));
+    const twoFt = runGate(twoPeriod, [{ pick: "OVER 220.5", marketKey: "ft" }]);
+    t("F3 two-period league: empty hidden quarter inputs do not block an FT prediction", twoFt[0].pick === "OVER 220.5");
+    const twoH1 = runGate(twoPeriod, [{ pick: "UNDER 108.5", marketKey: "h1" }]);
+    t("F3 two-period league: H1 prediction survives when required histories are verified", twoH1[0].pick === "UNDER 108.5");
+    const unknownFormat = runGate(Object.assign({}, okFields, { leagueSelect: "unknown_format_league" }), [{ pick: "OVER 220.5", marketKey: "ft" }]);
+    t("F3 unknown period format fails closed", unknownFormat[0].pick === "NO PLAY" && /period format unknown/.test(unknownFormat[0].noPlayReason || ""));
   }
 
   console.log(`\nl20-core tests: ${pass} passed, ${fail} failed`);
