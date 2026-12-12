@@ -111672,6 +111672,185 @@ else setTimeout(renderPanel, 300);
 
 
 
+/* === BB-HIST-LAST20-V1 BEGIN === */
+/* STEP 5 (owner-approved Last-20 rebuild): one ordered window of the most recent 20
+   finished games per (league, team), collected from the providers the app already
+   fetches. L5/L10/L15/L20 are pure views of this single window — nothing is stored
+   or fetched four times. Merge-only and idempotent by game id; games are ordered by
+   WHEN THEY WERE PLAYED (completedAt, else scheduledAt), never by download time.
+   Cross-season by design: the window rolls across season boundaries. */
+(function (root) {
+  "use strict";
+  var LS_KEY = "BB_LAST20_V1";
+  var MAX_WINDOW = 20;
+  var SCHEMA = "bb-last20-v1";
+
+  function emptyState() { return { schema: SCHEMA, teams: {} }; }
+
+  var state = (function load() {
+    try {
+      var raw = root.localStorage ? root.localStorage.getItem(LS_KEY) : null;
+      var s = raw ? JSON.parse(raw) : null;
+      if (s && typeof s === "object" && s.schema === SCHEMA && s.teams && typeof s.teams === "object" && !Array.isArray(s.teams)) return s;
+    } catch (e) { /* corrupt store: start clean, never throw at boot */ }
+    return emptyState();
+  })();
+
+  function persist() {
+    try { root.localStorage.setItem(LS_KEY, JSON.stringify(state)); return true; }
+    catch (e) { return false; }
+  }
+
+  function slotKey(leagueKey, teamId) {
+    return String(leagueKey || "") + "|" + String(teamId || "");
+  }
+
+  function isFiniteMs(t) { return typeof t === "number" && isFinite(t); }
+
+  /* A record is only kept if it is a finished game with a final score and a playable
+     date. Games without scores (postponed/canceled listings, TBD fixtures) can never
+     enter the window; a future-dated game cannot either. */
+  function normalizeGame(g) {
+    if (!g || typeof g !== "object") return null;
+    var id = g.id != null ? String(g.id) : "";
+    if (!id) return null;
+    var hs = Number(g.homeScore), as = Number(g.awayScore);
+    if (!isFinite(hs) || !isFinite(as) || hs < 0 || as < 0) return null;
+    if (hs === 0 && as === 0) return null; /* 0-0 "final" is not a played basketball game */
+    var playedAt = isFiniteMs(g.completedAt) ? g.completedAt : (isFiniteMs(g.scheduledAt) ? g.scheduledAt : null);
+    if (!isFiniteMs(playedAt)) return null;
+    if (isFiniteMs(g.completedAt) && g.completedAt > Date.now() + 60000) return null;
+    if (!isFiniteMs(g.completedAt) && playedAt > Date.now() + 60000) return null;
+    return {
+      id: id,
+      playedAt: playedAt,
+      completedAtKnown: isFiniteMs(g.completedAt),
+      homeAway: g.homeAway === "home" ? "home" : (g.homeAway === "away" ? "away" : "neutral"),
+      homeScore: hs,
+      awayScore: as,
+      opponent: String(g.opponent || ""),
+      leagueKey: String(g.leagueKey || ""),
+      seasonId: g.seasonId != null ? String(g.seasonId) : null,
+      provider: String(g.provider || ""),
+      verified: g.verified === true
+    };
+  }
+
+  function playedMsOf(g) { return isFiniteMs(g.playedAt) ? g.playedAt : (isFiniteMs(g.completedAt) ? g.completedAt : g.scheduledAt); }
+
+  function slot(leagueKey, teamId) {
+    var k = slotKey(leagueKey, teamId);
+    if (!state.teams[k]) state.teams[k] = [];
+    return state.teams[k];
+  }
+
+  /* Merge-only: existing records are never overwritten destructively; a re-delivered
+     game with a known completion time upgrades an estimated one (idempotent). No disallowed
+   history providers: this block only consumes what the app's existing fetchers deliver. */
+  function recordGames(leagueKey, teamId, games) {
+    if (!leagueKey || teamId == null || String(teamId) === "" || !Array.isArray(games)) {
+      return { ok: false, error: "invalid_arguments", added: 0, updated: 0, size: 0 };
+    }
+    var arr = slot(leagueKey, teamId);
+    var byId = Object.create(null);
+    arr.forEach(function (g) { byId[g.id] = g; });
+    var added = 0, updated = 0, considered = 0;
+    games.forEach(function (raw) {
+      considered++;
+      var g = normalizeGame(raw);
+      if (!g) return;
+      var prev = byId[g.id];
+      if (!prev) { arr.push(g); byId[g.id] = g; added++; return; }
+      if (!prev.completedAtKnown && g.completedAtKnown) {
+        prev.playedAt = g.playedAt; prev.completedAtKnown = true;
+        prev.homeScore = g.homeScore; prev.awayScore = g.awayScore;
+        prev.homeAway = g.homeAway; prev.opponent = g.opponent;
+        prev.provider = g.provider || prev.provider;
+        prev.verified = g.verified || prev.verified;
+        updated++;
+      } else if (g.verified && !prev.verified) {
+        prev.verified = true; updated++;
+      }
+    });
+    arr.sort(function (a, b) { return playedMsOf(b) - playedMsOf(a); });
+    if (arr.length > MAX_WINDOW) arr.length = MAX_WINDOW;
+    var ok = persist();
+    return { ok: ok, considered: considered, added: added, updated: updated, size: arr.length, dropped: Math.max(0, (added + (arr.length - added)) > MAX_WINDOW ? 0 : 0) };
+  }
+
+  function getWindow(leagueKey, teamId) {
+    var arr = state.teams[slotKey(leagueKey, teamId)];
+    return Array.isArray(arr) ? arr.slice() : [];
+  }
+
+  function countWhere(arr, pred) {
+    var n = 0;
+    for (var i = 0; i < arr.length; i++) if (pred(arr[i])) n++;
+    return n;
+  }
+
+  function viewOf(arr, n) {
+    var games = arr.slice(0, n);
+    var wins = 0, losses = 0, pf = 0, pa = 0;
+    games.forEach(function (g) {
+      var my = g.homeAway === "home" ? g.homeScore : g.awayScore;
+      var opp = g.homeAway === "home" ? g.awayScore : g.homeScore;
+      if (g.homeAway === "neutral") { my = g.homeScore; opp = g.awayScore; }
+      pf += my; pa += opp;
+      if (my > opp) wins++; else losses++;
+    });
+    return {
+      label: "L" + n,
+      size: games.length,
+      wins: wins, losses: losses,
+      pointsFor: pf, pointsAgainst: pa,
+      home: countWhere(games, function (g) { return g.homeAway === "home"; }),
+      away: countWhere(games, function (g) { return g.homeAway === "away"; }),
+      neutral: countWhere(games, function (g) { return g.homeAway === "neutral"; }),
+      games: games
+    };
+  }
+
+  /* All four views come from the SAME 20-game window. size < n means the provider
+     genuinely supplied fewer games — reported honestly, never padded. */
+  function views(leagueKey, teamId) {
+    var arr = getWindow(leagueKey, teamId);
+    return { l5: viewOf(arr, 5), l10: viewOf(arr, 10), l15: viewOf(arr, 15), l20: viewOf(arr, 20) };
+  }
+
+  function coverage(leagueKey, teamId) {
+    return { leagueKey: String(leagueKey || ""), teamId: String(teamId || ""), size: getWindow(leagueKey, teamId).length, target: MAX_WINDOW, complete: getWindow(leagueKey, teamId).length >= MAX_WINDOW };
+  }
+
+  function status() {
+    var teams = 0, complete = 0, games = 0;
+    Object.keys(state.teams).forEach(function (k) {
+      var n = Array.isArray(state.teams[k]) ? state.teams[k].length : 0;
+      if (n > 0) teams++;
+      if (n >= MAX_WINDOW) complete++;
+      games += n;
+    });
+    return { schema: SCHEMA, localStorageKey: LS_KEY, maxWindow: MAX_WINDOW, teams: teams, completeTeams: complete, games: games };
+  }
+
+  var api = {
+    constants: { MAX_WINDOW: MAX_WINDOW, SCHEMA: SCHEMA, LS_KEY: LS_KEY },
+    recordGames: recordGames,
+    getWindow: getWindow,
+    views: views,
+    coverage: coverage,
+    status: status,
+    _state: function () { return state; },
+    _persist: persist
+  };
+
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  root.BBLast20 = api;
+})(typeof window !== "undefined" ? window : globalThis);
+/* === BB-HIST-LAST20-V1 END === */
+
+
+
 
 
 
