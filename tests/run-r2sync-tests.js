@@ -119,6 +119,32 @@ function goodRepair() {
       timerStats.created === timerStats.cleared && timerStats.created === 3, timerStats);
   }
 
+  /* rs-37: the queue-path samples backup must carry the SAMPLES schema. Regression:
+     collectSamples() stamped the body with the queue DB's schema ("bb-hist-queue-v1"),
+     which restore validation rejects — every real device restore failed with
+     samples:backup_body_invalid while the legacy-snapshot test path kept passing. */
+  {
+    const queuePage = { items: [{ id: "pid-1", value: { pid: "pid-1", h: { g: [] }, a: { g: [] } } }], nextCursor: null, exhausted: true, error: null };
+    const { sb } = makeSandbox({
+      workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair(),
+      globals: {
+        BBHistQueue: {
+          schema: "bb-hist-queue-v1",
+          allSamplesPage: (cursor, limit) => Promise.resolve(queuePage)
+        }
+      }
+    });
+    const f = fakeFetch(() => ({ body: { ok: true, savedAt: "x", bytes: 1 } }));
+    const res = await sb.__bbHistR2Push({ fetchImpl: f });
+    const samplesCalls = f.calls.filter(c => c.url.indexOf("/hist-sync/v1/samples") !== -1);
+    const body = samplesCalls.length ? JSON.parse(samplesCalls[0].body) : null;
+    t("rs-37: queue-path samples push carries schemaVersion bb-hist-samples-v2 (never the queue DB schema)",
+      res.ok === true && res.samples.ok === true && body != null
+      && body.schemaVersion === "bb-hist-samples-v2"
+      && body.records && body.records["pid-1"] != null,
+      { res, body });
+  }
+
   /* r2-3: fingerprint skip on unchanged data */
   {
     const { sb } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });

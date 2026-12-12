@@ -111740,9 +111740,37 @@ else setTimeout(renderPanel, 300);
           var wasInBulk = !!(led._inBulk && led._inBulk());
           var r = endBulkOrig.apply(led, arguments);
           try {
-            if (wasInBulk && !(led._inBulk && led._inBulk()) && led.persistence.lastWriteOk === true) {
-              var p = led._mirrorToIdb();
-              if (p && typeof p.catch === "function") p.catch(function () {});
+            if (wasInBulk && !(led._inBulk && led._inBulk())) {
+              if (led.persistence.lastWriteOk === true) {
+                var p = led._mirrorToIdb();
+                if (p && typeof p.catch === "function") p.catch(function () {});
+              } else if (r === false && db) {
+                /* The ledger outgrew localStorage quota (thousands of backfilled ESPN
+                   games): the primary write fails, but the state is NOT lost — it is
+                   durable in the IndexedDB mirror. Await THAT transaction and report the
+                   flush as durable only when it actually completed (tx.oncomplete),
+                   never on a bare put() call. Callers only compare the result against
+                   false, so a resolved Promise<boolean> preserves every call site. */
+                return idbPut(db, "state", { schemaVersion: L.schemaVersion, mirroredAt: root.Date.now(), lsWriteFailed: true, state: led.snapshot() }).then(function (ok) {
+                  mirror.writes += 1;
+                  mirror.lastWriteAt = root.Date.now();
+                  if (ok === true) {
+                    mirror.lastWriteOk = true;
+                    led.persistence.lastWriteOk = true;
+                    led.persistence.lastWriteError = null;
+                    return true;
+                  }
+                  mirror.failedWrites += 1;
+                  mirror.lastWriteOk = false;
+                  mirror.lastError = "indexeddb write failed";
+                  return false;
+                }, function (e) {
+                  mirror.failedWrites += 1;
+                  mirror.lastWriteOk = false;
+                  mirror.lastError = String(e && e.message || e);
+                  return false;
+                });
+              }
             }
           } catch (_ebm) { mirror.failedWrites += 1; mirror.lastWriteOk = false; mirror.lastError = String(_ebm && _ebm.message || _ebm); }
           return r;
@@ -114695,8 +114723,12 @@ else setTimeout(renderPanel, 300);
       return loop();
     }, function (err) {
       running = false;
-      return setMeta({ state: "RESUMABLE", lastError: String(err && err.message || err) }).then(function () {
-        return { ok: false, reason: "ledger_unavailable", error: String(err && err.message || err) };
+      var qErr = String(err && err.message || err);
+      /* Honest reason: this handler catches EVERY rejection in the queue run (ledger
+         init, queue DB writes, source drain) — hardcoding "ledger_unavailable" masked
+         the real cause. Only an actual ledger-unavailable rejection keeps that name. */
+      return setMeta({ state: "RESUMABLE", lastError: qErr }).then(function () {
+        return { ok: false, reason: qErr.indexOf("ledger_unavailable") === 0 ? "ledger_unavailable" : "queue_failed", error: qErr };
       });
     });
   }
@@ -115349,8 +115381,19 @@ else setTimeout(renderPanel, 300);
         var retryableErrors = leagueSummaries.some(function (l) {
           return (l.errors || []).some(function (e) { return String(e).indexOf("closed_http_") !== 0; });
         });
+        /* Honest failure reason: callFn used to log "reported_failure: ?" because this
+           result carried ok:false with no reason — the debug page could not say WHY. */
+        var bfReason = null;
+        if (retryableErrors) {
+          bfReason = "backfill_errors:" + leagueSummaries.reduce(function (n, x) { return n + (x.errors || []).filter(function (e) { return String(e).indexOf("closed_http_") !== 0; }).length; }, 0);
+        } else if (finalFlush.ok === false) {
+          bfReason = "ledger_flush_failed:" + String(finalFlush.error || "unknown");
+        } else if (runStateSaved !== true) {
+          bfReason = "checkpoint_state_write_failed";
+        }
         return {
           ok: !retryableErrors && finalFlush.ok !== false && runStateSaved === true,
+          reason: bfReason,
           startedAt: startedAt, durationMs: Date.now() - startedAt,
           provider: "espn-api-backfill",
           rateLimit: { delayMs: delayMs, requests: totalDates },
@@ -115602,7 +115645,12 @@ else setTimeout(renderPanel, 300);
       /* A resolved promise that itself carries {ok:false} is a FAILED operation, not a
          successful one: the step must report the failure the operation declared. */
       if (out && typeof out === "object" && out.ok === false) {
-        if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog(label, "reported_failure: " + String(out.reason || out.error || "?").slice(0, 100));
+        if (typeof root.__bbHistDebugLog === "function") {
+          var rfR = String((out && out.reason) || "");
+          var rfE = String((out && out.error) || "");
+          var rfLine = rfR && rfE && rfE.indexOf(rfR) !== 0 ? rfR + ":" + rfE : (rfR || rfE || "?");
+          root.__bbHistDebugLog(label, "reported_failure: " + rfLine.slice(0, 160));
+        }
         done({ ok: false, reason: String(out.reason || out.error || "operation_reported_failure"), result: out });
         return out;
       }
@@ -116771,7 +116819,11 @@ else setTimeout(renderPanel, 300);
         return Promise.resolve(q.allSamplesPage(null, 200)).then(function (first) {
           return absorb(first, {});
         }).then(function (records) {
-          return { schemaVersion: q.schema || "bb-hist-samples-v2", records: records, savedAt: null };
+          /* The samples backup body must carry the SAMPLES schema (restore validates
+             bb-hist-samples-v1/v2 only). q.schema is the QUEUE DB's schema
+             ("bb-hist-queue-v1") and stamped every pushed backup with it, so every
+             restore rejected the samples backup (samples:backup_body_invalid). */
+          return { schemaVersion: "bb-hist-samples-v2", records: records, savedAt: null };
         });
       }
       if (typeof root.__bbHistSamplesSnapshot !== "function") throw new Error("samples_apis_unavailable");
