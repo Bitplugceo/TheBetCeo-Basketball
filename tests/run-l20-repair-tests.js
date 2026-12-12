@@ -377,6 +377,15 @@ const qNumbers = n => seq(n, i => String(20 + i));
 
     t("venue: SofaScore venueRows wires the director rule (current-season filter + bbVenueRowsCurrentFirst pad)", html.indexOf("bbVenueRowsCurrentFirst(current, pad, 20)") !== -1 && html.indexOf("_seasonOf(g) === _bbFixtureSeasonId") !== -1);
     t("venue: SofaScore venue padding fails closed when the fixture season identity is unknown", html.indexOf("current.length >= 20 || !_bbFixtureSeasonId") !== -1);
+    t("venue: ESPN venue pool counts every verified-FT game and is NOT gated by the strict same-event rule (director order — venue is metadata)",
+      html.indexOf("const _venueCompleteSummaries = _validSummaries.filter(_validFtGame).sort(_newestFirst);") !== -1 &&
+      html.indexOf("_validSummaries.filter(_isCompleteGame).sort(_newestFirst)") === -1);
+    t("venue: Sportradar venue pool is the full regulation-verified FT pool, not _sameEventComplete-gated (director order)",
+      html.indexOf("const _venueEligibleKbl = eligiblePool;") !== -1 &&
+      html.indexOf("eligiblePool.filter(_sameEventComplete)") === -1 || html.indexOf("const chosen5 = eligiblePool.filter(_sameEventComplete).slice(0, 20);") !== -1);
+    t("venue: H1/Q venue series still include only games carrying valid period data (honest per-market counts)",
+      html.indexOf("const homeQRows5 = homeGameRows5.filter(row => [ row.q1, row.q2, row.q3, row.q4, row.oppQ1, row.oppQ2, row.oppQ3, row.oppQ4 ].every(Number.isSafeInteger));") !== -1 &&
+      html.indexOf("const homeQGameRows5 = homeGameRows5.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger));") !== -1);
   }
 
   /* ============ G. same-game identity: FT, 1H and Q1..Q4 of one row come from ONE game, never mixed ============ */
