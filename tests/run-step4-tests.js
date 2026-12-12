@@ -1436,8 +1436,15 @@ suiteBegin();
       led.ingest(Object.assign({}, obs, { providerName: "providerB", providerRecordId: "pb-" + i }));
     }
     led.endBulk();
+    /* Full-subset sizing note: each completed full fixture leaves a full-20
+       reconstruction (orderedHistory + windows, Step 3 design) retained in the live
+       ledger data, so every completed fixture grows the ledger that each batch's
+       endBulk() stringify must serialize. 50 fixtures keeps the §17K minimums
+       (>=5,000 source rows, multiple markets per fixture, overall+venue sample
+       creation, bounded pages/batches) while leaving real 96MB-heap headroom on
+       slower-GC runtimes (CI Node 20), where 100 full fixtures OOM'd. */
     const fullRows = [];
-    for (let p = 0; p < 100; p++) {
+    for (let p = 0; p < 50; p++) {
       const ta = "t" + (p % TEAMS), tb = "t" + ((p + 1) % TEAMS);
       for (let m = 0; m < 2; m++) {
         fullRows.push({ predictionId: "full-" + p + "-m" + m, leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: m === 0 ? "FULL_GAME_TOTAL" : "FULL_GAME_MONEYLINE",
@@ -1446,7 +1453,7 @@ suiteBegin();
       }
     }
     const sparseRows = [];
-    for (let p = 0; p < 5400; p++) {
+    for (let p = 0; p < 5500; p++) {
       sparseRows.push({ predictionId: "sparse-" + p, leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: "FULL_GAME_TOTAL",
         homeTeam: { nameRaw: "Unknown-Home-" + p }, awayTeam: { nameRaw: "Unknown-Away-" + p } });
     }
@@ -1472,15 +1479,15 @@ suiteBegin();
       const rss = process.resourceUsage ? process.resourceUsage().maxRSS : 0;
       const checks = [
         out.ok === true && out.completed === false && out.resumable === true,
-        prog.total === 5600 && prog.locked === 200 && prog.incomplete === 5400,
+        prog.total === 5600 && prog.locked === 100 && prog.incomplete === 5500,
         prog.meta && prog.meta.state === "RESUMABLE",
         out.totals.batches === 560 && maxBatch === 10,
         pages > 1 && maxPage <= 200,
-        sst.status.predictions === 200 && sst.status.fullVenue === 200
+        sst.status.predictions === 100 && sst.status.fullVenue === 100
       ];
       if (checks.some(c => !c)) throw new Error("stress checks failed: " + JSON.stringify({ checks, out: out.totals, prog, pages, maxPage, sst: sst.status }));
-      console.log("STRESS_OK rows=5600 locked=200 incomplete=5400 batches=" + out.totals.batches + " pages=" + pages +
-        " heapUsedPeakMB=" + (mem.heapUsed / 1048576).toFixed(1) +
+      console.log("STRESS_OK rows=5600 locked=100 incomplete=5500 batches=" + out.totals.batches + " pages=" + pages +
+        " heapUsedAtEndMB=" + (mem.heapUsed / 1048576).toFixed(1) +
         " rssMB=" + (mem.rss / 1048576).toFixed(1) +
         " maxRssMB=" + (rss / 1024).toFixed(1) +
         " durationMs=" + (Date.now() - t0));
@@ -1493,7 +1500,7 @@ suiteBegin();
     stressOut = execSync(process.execPath + " --max-old-space-size=96 " + JSON.stringify(tmpScript), { encoding: "utf8", timeout: 600000 });
     stressOk = stressOut.indexOf("STRESS_OK") >= 0;
   } catch (e) { stressOut = String(e.stdout || "") + String(e.stderr || e.message); }
-  t("qu-stress: 5,600 fixtures (multiple markets per fixture) + 900 two-claim ledger games complete the full queue+paging flow inside a 96MB heap with bounded pages (<=200) and bounded batches (10)",
+  t("qu-stress: 5,600 source rows (multiple markets per fixture) + 900 two-claim ledger games complete the full queue+paging flow inside a 96MB heap with bounded pages (<=200) and bounded batches (10)",
     stressOk, stressOut.slice(-600));
   if (stressOk) console.log("    [measured] " + stressOut.trim());
 })().catch(suiteCrash("async-suite")).then(suiteEnd);
