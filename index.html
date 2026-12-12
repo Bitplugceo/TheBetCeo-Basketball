@@ -58723,7 +58723,54 @@ const eventId = String(game.eventId || "").trim();
 if (eventId && !_validSummaryById.has(eventId)) _validSummaryById.set(eventId, game);
 });
 const _validSummaries = Array.from(_validSummaryById.values());
-const summaries = _validSummaries.filter(_isCompleteGame).sort(_newestFirst).slice(0, 20);
+/* STRICT L20 (Step 4, live provider path): the 20-game window is selected from ALL
+   eligible completed refs (exact competition, strict cutoff, deduped) by season —
+   never from only the games that happened to be complete. A newer game with missing
+   period data therefore occupies its slot in the window and lowers that market's
+   verified count (-> NO PLAY) instead of being skipped for an older convenient game. */
+let _bbFixtureSeasonId = "";
+try {
+_bbFixtureSeasonId = String((typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() : {}).seasonId || "").trim();
+} catch (_eFxSeason) {}
+let _bbTargetSeason = _bbFixtureSeasonId;
+let _bbSeasonResolution = "unknown";
+const _bbRefSeasonIds = new Set(chosen.map(r => String(r && r.seasonId || "").trim()).filter(Boolean));
+if (_bbTargetSeason && _bbRefSeasonIds.has(_bbTargetSeason)) {
+_bbSeasonResolution = "fixture_meta_season_id";
+} else {
+let _bbNewestRef = null, _bbNewestMs = -Infinity;
+chosen.forEach(r => {
+const t = Date.parse(String(r && r.date || ""));
+if (Number.isFinite(t) && t > _bbNewestMs) {
+_bbNewestMs = t;
+_bbNewestRef = r;
+}
+});
+const _bbActiveSeason = _bbNewestRef ? String(_bbNewestRef.seasonId || "").trim() : "";
+if (_bbActiveSeason) {
+_bbTargetSeason = _bbActiveSeason;
+_bbSeasonResolution = _bbFixtureSeasonId ? "provider_active_season_fixture_id_not_in_provider_space" : "provider_active_season";
+}
+}
+const _bbStrictL20 = bbStrictL20Window(chosen.map(r => ({
+eventId: String(r.id),
+ts: Date.parse(String(r.date || "")),
+seasonId: String(r.seasonId || "")
+})), _bbTargetSeason);
+const _bbRefById = new Map(chosen.map(r => [String(r.id), r]));
+const _bbUnexaminedWindow = _bbStrictL20.window.filter(r => !_validSummaryById.has(String(r.eventId)));
+if (_bbUnexaminedWindow.length) {
+try {
+const _bbTopUp = await Promise.all(_bbUnexaminedWindow.map(r => _summarizeRef(_bbRefById.get(String(r.eventId)) || {
+id: r.eventId,
+date: null
+})));
+_bbTopUp.forEach(g => {
+if (g && g.eventId && !_validSummaryById.has(String(g.eventId))) _validSummaryById.set(String(g.eventId), g);
+});
+} catch (_eTopUp) {}
+}
+const summaries = _bbStrictL20.window.map(r => _validSummaryById.get(String(r.eventId))).filter(Boolean);
 const advancedSummaries = _validSummaries.filter(s => _isCompleteGame(s) && s.advanced && [ s.advanced.ortg, s.advanced.drtg, s.advanced.pace ].every(v => bbStrictFinite(v) && Number(v) > 0)).sort(_newestFirst).slice(0, 20);
 const _bbOldestSelMs = summaries.reduce((m, g) => {
 const t = Date.parse(String(g && g.date || ""));
@@ -58741,7 +58788,17 @@ window.__bbSummaryFetchDiag = window.__bbSummaryFetchDiag || {};
 window.__bbSummaryFetchDiag[_historyDiagKey] = {
 teamId: tId,
 league: leagueKey,
-requiredCompleteGames: 5,
+requiredCompleteGames: 20,
+strictL20: {
+status: _bbStrictL20.status,
+seasonId: _bbStrictL20.seasonId,
+seasonResolution: _bbSeasonResolution,
+windowSize: _bbStrictL20.window.length,
+currentSeasonRefs: _bbStrictL20.currentSeasonGames,
+otherSeasonRefs: _bbStrictL20.previousSeasonGames,
+selectedEventIds: summaries.map(g => String(g.eventId || "")),
+windowEventIds: _bbStrictL20.window.map(r => String(r.eventId))
+},
 completeFound: _completeCount,
 h1CompleteFound: _h1CompleteCount,
 quarterCompleteFound: _qCompleteCount,
@@ -58756,7 +58813,7 @@ _diag.selectedEventIds = summaries.map(g => String(g.eventId || ""));
 engineDebug("fetchScheduleCore complete-game sample", {
 teamId: tId,
 league: leagueKey,
-requiredCompleteGames: 5,
+requiredCompleteGames: 20,
 completeFound: _completeCount,
 h1CompleteFound: _h1CompleteCount,
 quarterCompleteFound: _qCompleteCount,
@@ -58837,6 +58894,23 @@ const _h1Aligned = !_needH1Complete || h1Scored5.length === scored5.length && h1
 const _quartersAligned = !_needQComplete || qScored5.every(a => a.length === scored5.length) && qAllowed5.every(a => a.length === scored5.length);
 const _ftLedgerAligned = overallGameRows.length === scored5.length && scored5.length === allowed5.length && overallGameRows.every((r, i) => r.myFT === scored5[i] && r.oppFT === allowed5[i]);
 const _periodLedgerAligned = !_needH1Complete || overallGameRows.every((r, i) => Number.isInteger(r.h1) && Number.isInteger(r.oh1) && r.h1 === h1Scored5[i] && r.oh1 === h1Allowed5[i]);
+try {
+const _bbDiagEntry = (window.__bbSummaryFetchDiag || {})[_historyDiagKey];
+if (_bbDiagEntry) {
+_bbDiagEntry.windowInputCounts = {
+windowSize: _bbStrictL20.window.length,
+summarizedWindowGames: summaries.length,
+ft: scored5.length,
+h1: h1Scored5.length,
+q: _needQComplete ? qScored5[0].length : null,
+quartersRequired: _needQComplete
+};
+_bbDiagEntry.windowGamesWithoutVerifiedScores = _bbStrictL20.window.filter(r => {
+const g = _validSummaryById.get(String(r.eventId));
+return !g || !_validFtGame(g);
+}).map(r => String(r.eventId));
+}
+} catch (_eDiagW) {}
 const _seasonLedger = function() {
 const out = {
 complete: false,
@@ -59091,6 +59165,21 @@ overallGameRows5: overallGameRows.slice(0, 20)
 summariesExamined: _allSummaries.length,
 completeGames: overallGameRows.length,
 selectedCompleteEventIds: overallGameRows.slice(0, 20).map(r => r.eventId),
+strictL20: {
+status: _bbStrictL20.status,
+seasonId: _bbStrictL20.seasonId,
+seasonResolution: _bbSeasonResolution,
+required: 20,
+windowSize: _bbStrictL20.window.length,
+currentSeasonRefs: _bbStrictL20.currentSeasonGames,
+otherSeasonRefs: _bbStrictL20.previousSeasonGames,
+windowEventIds: _bbStrictL20.window.map(r => String(r.eventId)),
+selectedEventIds: summaries.map(g => String(g.eventId || "")),
+ftVerified: scored5.length,
+h1Verified: h1Scored5.length,
+qVerified: _needQComplete ? qScored5[0].length : null,
+quartersRequired: _needQComplete
+},
 summaryDiagnostics: _summaryDiagnostics.slice(),
 qHistoryAuthoritative: true,
 competitionTags: overallGameRows.slice(0, 20).map(g => ({
@@ -69261,7 +69350,7 @@ bbWriteH2InputSeries("a2HScored", Array.isArray(aStats.h2Scored) ? aStats.h2Scor
 bbWriteH2InputSeries("a2HAllowed", Array.isArray(aStats.h2Allowed) ? aStats.h2Allowed.slice(0, 20) : []);
 const aTag = document.getElementById("aAutoTag");
 if (aTag) aTag.style.display = aStats.scored.length >= 20 ? "inline" : "none";
-messages.push(`${safeText(teamAName)}: ${aStats.scored.length}/20 complete aligned games` + (Number.isFinite(aStats.completeGames) && aStats.completeGames < 20 ? ` ⚠ valid completed-game sample ${aStats.completeGames}/5 after checking ${aStats.summariesExamined} events` : " ✅"));
+messages.push(`${safeText(teamAName)}: ${aStats.scored.length}/20 complete aligned games` + (Number.isFinite(aStats.completeGames) && aStats.completeGames < 20 ? ` ⚠ verified completed-game sample ${aStats.completeGames}/20 after checking ${aStats.summariesExamined} events — NO PLAY until 20/20` : " ✅"));
 } else {
 const _aTagNone = document.getElementById("aAutoTag");
 if (_aTagNone) _aTagNone.style.display = "none";
@@ -69276,7 +69365,7 @@ bbWriteH2InputSeries("b2HScored", Array.isArray(bStats.h2Scored) ? bStats.h2Scor
 bbWriteH2InputSeries("b2HAllowed", Array.isArray(bStats.h2Allowed) ? bStats.h2Allowed.slice(0, 20) : []);
 const bTag = document.getElementById("bAutoTag");
 if (bTag) bTag.style.display = bStats.scored && bStats.scored.length >= 20 ? "inline" : "none";
-messages.push(`${safeText(teamBName)}: ${bStats.scored.length}/20 complete aligned games` + (Number.isFinite(bStats.completeGames) && bStats.completeGames < 20 ? ` ⚠ valid completed-game sample ${bStats.completeGames}/5 after checking ${bStats.summariesExamined} events` : " ✅"));
+messages.push(`${safeText(teamBName)}: ${bStats.scored.length}/20 complete aligned games` + (Number.isFinite(bStats.completeGames) && bStats.completeGames < 20 ? ` ⚠ verified completed-game sample ${bStats.completeGames}/20 after checking ${bStats.summariesExamined} events — NO PLAY until 20/20` : " ✅"));
 } else {
 const _bTagNone = document.getElementById("bAutoTag");
 if (_bTagNone) _bTagNone.style.display = "none";
