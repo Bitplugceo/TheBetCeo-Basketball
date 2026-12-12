@@ -1664,6 +1664,7 @@ suiteBegin();
     pipeBlock.indexOf('root.__bbHistDebugLog("r2push"') !== -1 && pipeBlock.indexOf('root.__bbHistDebugLog("r2restore"') !== -1, null);
   t("dl-0m: a live mid-backfill crumb (bf:/start:backfill) is never reported as CRASHED — it is shown as in-progress/resumable",
     /midBackfill = lastStage\.indexOf\("bf:"\) === 0/.test(pipeBlock)
+    && pipeBlock.indexOf("/^start:backfill/") !== -1
     && /cr && cr\.suspectedCrashAfter && !midBackfill/.test(pipeBlock)
     && pipeBlock.indexOf("Backfill in progress or interrupted at:") !== -1, null);
 })().catch(suiteCrash("dl-suite")).then(suiteEnd);

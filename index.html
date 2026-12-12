@@ -116513,7 +116513,7 @@ else setTimeout(renderPanel, 300);
         if (typeof root.__bbHistCrumbReport === "function") {
           var cr = root.__bbHistCrumbReport();
           var lastStage = cr && cr.lastCrumb ? String(cr.lastCrumb.stage || "") : "";
-          var midBackfill = lastStage.indexOf("bf:") === 0 || /^start:backfill\(/.test(lastStage);
+          var midBackfill = lastStage.indexOf("bf:") === 0 || /^start:backfill/.test(lastStage);
           if (cr && cr.suspectedCrashAfter && !midBackfill) {
             lines.push("⚠ Last run appears to have CRASHED at: " + cr.suspectedCrashAfter);
           } else if (cr && cr.crumbs && cr.crumbs.length) {
