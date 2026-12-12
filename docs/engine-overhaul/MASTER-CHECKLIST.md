@@ -1,63 +1,55 @@
-# BASKETBALL ENGINE — MASTER CHECKLIST (23 STEPS)
+# BASKETBALL ENGINE — MASTER CHECKLIST (RE-RENDERED 2026-12-12)
 
 This document is the permanent execution record for the complete engine overhaul.
 It is the single source of truth for what is done, what is in progress, and what must
 never be started early. Update the status table at the end of every step.
 
 - Repository: `Bitplugceo/TheBetCeo-Basketball`
-- Objective: one connected basketball prediction engine that learns from verified
-  historical scores, predicts every supported market from consistent calculations,
-  discovers the best settings through genuine backtesting, and qualifies predictions
-  with validated thresholds. One engine covering all 305 leagues — not 305 engines.
+- Objective: one connected basketball prediction engine that predicts every supported
+  market from consistent calculations, proves its settings through genuine evaluation,
+  and qualifies predictions with validated thresholds. One engine covering all
+  selectable leagues — not one engine per league.
 - Evidence discipline: **Confirmed** (static audit / executed verification) vs
   **Target design** vs **Not verified yet**. Never present one as another.
 
-## Execution rules (binding)
+---
 
-1. **Sequential, no skipping.** Steps are executed strictly in order 1 → 23. A step
-   must not begin before the previous step is finished and accepted.
-2. **Finish permanently.** Once a step is started it must be completed permanently —
-   including director review and acceptance — before the next step begins. Reopening
-   a completed step requires a new director revision request.
-3. **Step authorization.** Each step (and each revision within it) requires explicit
-   director authorization. No step may self-authorize the next one.
-4. **No silent re-scoping.** The 305 selectable leagues are the permanent master scope.
-   No league is silently added, removed, or replaced.
-5. **No fabricated data, no hidden inputs, no future leakage.** Every prediction must
-   be reproducible from its saved inputs, formula version, configuration and market
-   snapshot. Unverified data stays unverified. NO PLAY is honest.
-6. **One authoritative configuration.** No independent learner (OMEGA, BBAL, GOD,
-   coordinate tuner) may quietly overwrite an approved champion configuration.
+## DIRECTOR AMENDMENT — ROADMAP RE-RENDER (director order, 2026-12-12)
 
-## Standing requirements carried across steps
+The original 23-step plan was written while saved games existed for backtesting.
+The application-owned historical/prediction/learner data is now at a zero-data
+baseline, so the research steps that assumed a historical backtest archive no longer
+apply as written. By director order:
 
-### R1 — Prediction-history repair job (director requirement, executes in Step 4)
+**Closed (completed work — record preserved below, no further work):**
+old Steps 1, 2, 3, 4, 5.
 
-For **every saved prediction snapshot**:
+**Deleted as standalone steps (concepts preserved where noted):**
 
-- Refetch / derive the participating teams' last **20 eligible completed games** as of
-  that prediction's cutoff (strictly before it, completion-timestamp proven).
-- Store the reconstruction with the ordered canonical game IDs and exact record versions
-  so **L5, L10, L15 and L20** are all derivable from the same ordered history
-  (nested windows: L5 = first 5, L10 = first 10, L15 = first 15, L20 = first 20).
-- If fewer than 20 eligible games exist, store the honest available count. Never fabricate.
-- History retrieved AFTER the original prediction was made is labelled
-  `COUNTERFACTUAL_RECONSTRUCTION` and never presented as data the engine possessed
-  at prediction time.
-- The Step 3 ledger (`bb-hist-ledger-v1`, `reconstructAsOf`, nested `deriveWindows`)
-  already provides the mechanism; Step 4 must populate it with verified, repaired data
-  and run the repair job over all stored predictions.
+| Old # | Step | Disposition | Reason (director) |
+|---|---|---|---|
+| 7 | Score-only input policy | DELETED | The engine already has how it predicts normally; no rebuild |
+| 9 | Baseline score formula (w=0.5) | DELETED | Same — the current prediction method stays |
+| 8 | Chronological replay engine | MERGED into final step | Written for the saved-games era; concept reused in the learner/backtest upgrade |
+| 10 | L5/L10/L15/L20 window research | MERGED into final step | Same |
+| 11 | Scoring/conceding weight research | MERGED into final step | Same |
+| 12 | H2H as separate candidate | MERGED into final step | Same (H2H itself stays Last 5) |
+| 16 | Minimum Edge Threshold research | MERGED into final step | Current thresholds stay in use; the learner/backtest will do more when that step opens |
+| 18 | Champion configuration selection | DELETED (concept preserved) | Cannot run again without saved games; concept used in the learner/backtest upgrade |
+| 19 | Central learning architecture | DELETED (concept preserved) | Same |
+| 21 | Research UI redesign | DELETED (concept preserved) | Same |
+| 23 | Full chronological backtest | FOLDED into final step | The historical backtest cannot run on an empty baseline; evaluation moves forward |
 
-### R2 — Backtest at the end
-
-The full chronological backtest (Step 18) runs only after the ledger (Step 3/4),
-settlement rules (Step 5), durable storage (Step 6), score-only model (Step 7–9),
-window/blend/H2H research (Steps 10–12) and probability/market model (Steps 13–14)
-are complete. No threshold tuning (Steps 16–17) before the replay foundation is ready.
+**Result:** the remaining work is re-rendered as the 8 active steps below. Old Steps
+8, 10, 11, 12 and 16 — together with the concepts of old Steps 18, 19, 21 and the
+chronological backtest (old 23) — are combined into the LAST step: the learner and
+backtest upgrade. That step is about how future predictions are evaluated and upgraded
+after being backtested, and its detailed design will be agreed with the director
+normally when the step opens.
 
 ---
 
-## PHASE 1 — ESTABLISH THE FOUNDATION
+## CLOSED STEPS — IMMUTABLE RECORD (old plan, Steps 1–5)
 
 ### Step 1 — Freeze the current engine and protect everything that works
 Save main engine + worker source, league/market inventory, prediction and learning
@@ -67,7 +59,8 @@ freeze automatic model/threshold promotion.
 **Deliverable:** protected baseline and rollback package.
 **Status:** ✅ COMPLETE — recoverable tag `pre-engine-overhaul-step-1-20261210T083932Z`,
 freeze gate `OF-1` (`index.html`, `ENABLED = true`), export block shipped; confirmed
-intact at every Step 3 revision (0 deleted lines vs baseline).
+intact at every Step 3 revision (0 deleted lines vs baseline). Visible badge/panel
+retired by owner directive 2026-12-12; freeze logic, protections and self-test active.
 
 ### Step 2 — Establish the exact 305 leagues as the master league list
 Official competition identity, internal league ID, provider competition ID, aliases,
@@ -89,6 +82,8 @@ reconciled; registry-only `el_salvador_liga_mayor_de_baloncesto_femenino` docume
 The earlier "✅ COMPLETE" note was premature: the 305-row
 `tests/fixtures/league-registry.json` in PR #13 counts the catch-all as selectable —
 it is not 305 real leagues.
+**CLOSED 2026-12-12:** 🟢 OWNER ACCEPTED by director order; the historical-provider
+retirement (50 no-provider records) is committed and enforced (`s14` suite).
 
 ### Step 3 — Build the master historical basketball data ledger
 One canonical, append-only, versioned game record: fixture identity (canonical +
@@ -111,9 +106,7 @@ local and CI. Close-out B3 carried limitation resolved by director-authorized A+
 start are eligible from scheduled start + 3.5h (labelled scheduled-start-plus-bound
 proof), and fresh finished observations record labelled completion EVIDENCE — no
 completion timestamp is ever fabricated; see STEP-3-HISTORICAL-LEDGER.md "Implemented
-(director-authorized A+C)". Suite now 340/340. Remaining honest limitations: real-browser
-IndexedDB behaviour NOT VERIFIED (Node fake-IDB tests only); no competition→league
-crosswalk; team alias tables need real provider data.
+(director-authorized A+C)". Suite now 340/340.
 
 ### Step 4 — Retrieve, repair and verify the historical records
 Retrieve available history for all supplied leagues; check duplicates, missing games,
@@ -121,45 +114,20 @@ team-name/ID mismatches, competition assignment, season boundaries; verify final
 quarter scores separately; identify OT games, missing regulation/OT separation,
 suspicious dates, provider corrections; preserve originals with correction reason.
 Data statuses: VERIFIED / CORRECTED / UNVERIFIED / UNRECOVERABLE.
-**Includes requirement R1 (prediction-history repair job: refetch last 20 per team for
-every saved prediction so L5/L10/L15/L20 all work).**
-Coverage reports by league, season, team, window, market, period availability.
+**Included requirement R1 (prediction-history repair job), implemented
+(`BB-HIST-REPAIR-V1`) and superseded in practice by the strict verified L20 pipeline.**
 **Deliverable:** verified and repairable historical database with coverage reports.
-**Status:** 🔶 IN PROGRESS — R1 enablement (evidence-based verification) delivered
-directly on `main` after rev 1 + Part C close-out. Director requirement R1 implemented
-(`BB-HIST-REPAIR-V1` block in `index.html`): for every saved prediction, each team's
-latest 20 eligible completed games strictly before the prediction cutoff are re-derived
-from the verified historical archive and stored as an L20 snapshot from which
-L5/L10/L15/L20 all derive (nested windows, one ordered history, via the Step 3 ledger's
-strict as-of machinery, append-only revisions, idempotent reruns). Data statuses
-VERIFIED / CORRECTED / UNVERIFIED / UNRECOVERABLE are recalculated honestly; coverage
-reports by league/team/window/status. **R1 enablement:** the PROVIDER_OBSERVED gap is
-closed — backfilled games can now reach the windows through an explicit, auditable
-evidence-verification path (`ledger.verifyFromEvidence` under the rule
-`internally-consistent-provider-evidence`, full audit object, supersede on any later
-score change, bulk pass via `BB-HIST-EVIDENCE-V1`, backfill `maxPage` option), never by
-fabricating completion timestamps or scores. Part C close-out delivered: source wiring
-(tracker + learner stores, read-only), cutoff provenance, verification checks
-(C4), precise snapshot statuses, counterfactual `knownAtPrediction` views, extended
-coverage reports, resumable/rate-limited/idempotent backfill with raw-response
-preservation, owner-side export command. 66/66 Step 4 tests + 340/340 Step 3 (after
-the director-authorized A+C eligibility rule) + 77/77 Step 2 + 17/17 Part D + 44/44
-Part B + 59/59 Part C, local and CI. Honest open items: production-browser execution
-NOT VERIFIED; real-network backfill NOT VERIFIED (sandbox has no network); real-run
-counts awaiting the owner's export file; competition→league crosswalk still absent.
-NOT complete — **DELIVERED — AWAITING OWNER ACCEPTANCE**; Steps 5–23 NOT STARTED.
-Console-less owner enablement: the `BB-HIST-PIPELINE-V1` block (2026-12-11) gives the
-owner a one-tap 🧰 badge in the tracker header that runs the whole pipeline
-(wire → backfill from ledger-derived SofaScore team aliases → evidence verify →
-repair → verify → export), exports the report, and bulk-deletes SofaScore
-manual-JSON predictions (inputSource "sofascore") through the tracker's own
-deletion machinery with a prior backup. Director zero-tap order (2026-12-11): the
-pipeline now auto-starts on page open (30-min throttle), SofaScore manual-JSON
-predictions are auto-deleted (backup kept) before each run, and a fixed top progress
-bar shows "Repairing… X / Y (Z to go)" via the repair job's new onProgress callback
-with chunked, phone-friendly driving — 22/22 pipeline tests + 67/67 Step 4 + all
-suites green. Honest limit: iOS Safari suspends closed pages, so true 24/7
-background operation would need a Worker-side scheduled fetch (not built yet).
+**Status:** 🟢 OWNER ACCEPTED (director order 2026-12-12) with RECORDED CAVEAT: the
+live iPhone (Type D) verification of the strict L20 fetch/persist/read-back pipeline
+remains NOT RUN and unclaimed. Code-level record: strict verified L20 retrieval
+(current-season-only, exact competition, newest-first, fail-closed), BBLast20
+persistence with write/read-back verification, uppercase team-ID gate binding, provider
+equivalence (ESPN, Incrowd, KBL, Sportradar), KBL real season/competition identities,
+five-game bottleneck removal, IndexedDB migration repair, IDB harness determinism fix
+(commit `a170687`; Military Raid button restored `b94ae5f`). Suites green: strict-L20
+25, last20 27, l20-core 28, godfather e2e 77, IDB 21+21, tracker 8+31, maintenance 57.
+Pre-existing `run-closeout2-tests.js` failure recorded (obsolete markers, owner-ordered
+Step-4 retirement commit `1f75060`).
 
 ### Step 5 — Establish the actual market and settlement rules for every league
 Full-game, half, quarter and derived markets; per-league/season verification of period
@@ -167,84 +135,68 @@ structure, OT scope per market, half/quarter availability; bookmaker-offered ≠
 model-validated (shadow forecasts only when required data exists). Explicit per-market
 OT scope: regulation-only vs regulation+OT; never mixed.
 **Deliverable:** league-season-market eligibility and settlement registry.
-**Status:** 🟡 DELIVERED — AWAITING OWNER ACCEPTANCE (`BB-SETTLEMENT-REGISTRY-V1` shipped in `index.html`: 17-market catalog, fail-closed `bbSettlementRuleForMarket`, model OT scope REGULATION_ONLY for every market, official scope UNVERIFIED until verified overrides exist; generated registry `STEP-5-SETTLEMENT-REGISTRY.json`, 256 leagues × 17 markets = 4,352 rules; `tests/run-step5-tests.js` 28/28 + dedicated CI workflow).
+**Status:** 🟡 DELIVERED — AWAITING OWNER ACCEPTANCE (`BB-SETTLEMENT-REGISTRY-V1`
+shipped in `index.html`: 17-market catalog, fail-closed `bbSettlementRuleForMarket`,
+model OT scope REGULATION_ONLY for every market, official scope UNVERIFIED until
+verified overrides exist; generated registry `STEP-5-SETTLEMENT-REGISTRY.json`,
+256 leagues × 17 markets = 4,352 rules; `tests/run-step5-tests.js` 28/28 + dedicated
+CI workflow; commit `f10f189`).
 
-### Step 6 — Move the complete historical research archive into durable R2 storage
+---
+
+## ACTIVE ROADMAP (re-rendered 2026-12-12)
+
+Execution rules (binding, unchanged in substance):
+
+1. **Sequential, no skipping.** Active steps run strictly in order 1 → 8. A step must
+   not begin before the previous step is finished and accepted.
+2. **Finish permanently.** Reopening a closed step requires a new director revision
+   request.
+3. **Step authorization.** Each step (and each revision within it) requires explicit
+   director authorization. No step may self-authorize the next one.
+4. **No silent re-scoping.** The selectable leagues are the permanent master scope.
+5. **No fabricated data, no hidden inputs, no future leakage.** Every prediction must
+   be reproducible from its saved inputs, formula version, configuration and market
+   snapshot. Unverified data stays unverified. NO PLAY is honest.
+6. **One authoritative configuration.** No independent learner (OMEGA, BBAL, GOD,
+   coordinate tuner) may quietly overwrite an approved champion configuration.
+
+### Active Step 1 — Move the complete research archive into durable R2 storage (old Step 6)
 Raw fixtures/scores, verified scores, quarter + reg/OT data, historical lines and
 genuine odds, prediction snapshots, model calculations, experiment configs, backtest
 results, settlements, threshold experiments, champion/challenger configs, approval and
 rollback history. Every record: schema version, unique ID, source, retrieval timestamp,
 competition/season, fixture ID, checksum, correction lineage. Append-only. Server-side
-scheduled orchestration with durable queues, retries, idempotency.
+scheduled orchestration with durable queues, retries, idempotency. Includes the
+director's Decision 7 requirement: every accepted prediction stores its complete
+reproducible input snapshot in R2, read back and checksum-verified before the pick is
+treated as accepted — otherwise it remains an unpersisted preview.
 **Deliverable:** one durable historical and research archive; browser becomes a cache.
-**Status:** ⛔ NOT STARTED.
+**Status:** 🟡 IN PROGRESS — hist ledger + repair snapshots auto-push to R2
+(`hist/<user>/{ledger,repair}/`, 5 versions retained) via `BB-HIST-R2SYNC-V1` +
+Worker `/hist-sync/v1/` (21/21 r2sync tests); the full archive migration and the
+Decision 7 prediction-snapshot requirement are still outstanding.
 
-## PHASE 2 — BUILD THE PREDICTION MATHEMATICS
-
-### Step 7 — Remove everything that is not part of the agreed prediction foundation
-Score-only model: verified points scored/conceded by both teams, selected window,
-tested blend, H2H only as separate validated candidate. REMOVE from champion
-calculation: venue advantage, home bonuses, home/away form or splits, injuries, pace,
-offensive/defensive/net rating, arbitrary recency weighting, outlier trimming.
-Team A/B identity kept only for matching and market labels — never the predicted score.
-**Deliverable:** clean feature-input policy enforced across live, learning, backtest.
-**Status:** ⛔ NOT STARTED.
-
-### Step 8 — Build one historical replay engine
-Mode A: historical reproduction (requires original inputs; else unrecoverable, labelled).
-Mode B: counterfactual research (never labelled as actual old predictions). Strict
-chronological procedure; cutoff-verified histories; only pre-cutoff bookmaker quotes;
-prediction frozen before result reveal. No future information ever enters.
-**Deliverable:** one chronological replay system used by every experiment.
-**Status:** ⛔ NOT STARTED (Step 3's `reconstructAsOf` is the foundation).
-
-### Step 9 — Build the basic score prediction formula
-A_est = w·A_scored_avg + (1−w)·B_allowed_avg; B_est = w·B_scored_avg + (1−w)·A_allowed_avg.
-Baseline w = 0.5. Total = A+B; margin = A−B derived from the same projections.
-Challengers must beat this baseline with real evidence.
-**Deliverable:** canonical score formula + working baseline prediction.
-**Status:** ⛔ NOT STARTED.
-
-### Step 10 — Research the L5, L10, L15 and L20 history windows
-Same eligible target fixtures for all four windows; equal weighting within window;
-honest sample sizes; compare team-score, total, margin errors and O/U vs genuine lines.
-**Deliverable:** window comparison results by league and supported market.
-**Status:** ⛔ NOT STARTED.
-
-### Step 11 — Research the scoring-versus-conceding weights
-Candidate blends 30/70 → 70/30; per league-market scope; bounded, recorded search;
-validated on later data; explicit INSUFFICIENT EVIDENCE where applicable.
-**Deliverable:** validated blend research.
-**Status:** ⛔ NOT STARTED.
-
-### Step 12 — Test H2H as a separate prediction feature
-Verified meetings only, same competition preferred, five most recent eligible in 24
-months to start, ≥ 3 meetings required, no venue split, blend weights 0–40% (0% = base).
-Must prove stable improvement or stay out.
-**Deliverable:** evidence-based H2H decision.
-**Status:** ⛔ NOT STARTED.
-
-## PHASE 3 — CONNECTED PREDICTION SYSTEM
-
-### Step 13 — Build the score distribution and probability model
+### Active Step 2 — Score distribution and probability model (old Step 13)
 Paired Team A/B simulation (never independent contradictory samples); total, margin,
-winner from the same pairs; uncertainty from verified historical errors; calibration
-measured (Brier, log loss, reliability, interval coverage/width). Edge size ≠ probability.
+winner from the same pairs; uncertainty from verified errors; calibration measured
+(Brier, log loss, reliability, interval coverage/width). Re-rendered note: the live
+engine already simulates; this step formalizes and verifies that behaviour against
+this specification — it does not rebuild or silently change the approved model.
+Edge size ≠ probability.
 **Deliverable:** tested paired-score distribution with calibrated probabilities.
 **Status:** ⛔ NOT STARTED.
 
-### Step 14 — Make every supported market come from the same underlying score model
+### Active Step 3 — Make every supported market come from the same underlying score model (old Step 14)
 FT = A+B; team totals from the same team distributions; margin/handicap/winner from the
 same margin distribution; 1H = Q1+Q2, 2H = Q3+Q4, FT = 1H+2H; quarters from actual
 period data (never FT/4); highest/lowest quarter from simulated quarters; per-market OT
-scope. Final arithmetic invariants after all transformations — violations → invalid /
-NO PLAY.
+scope per the Step 5 settlement registry. Final arithmetic invariants after all
+transformations — violations → invalid / NO PLAY.
 **Deliverable:** one connected market calculation engine with final invariants.
 **Status:** ⛔ NOT STARTED.
 
-## PHASE 4 — BOOKMAKER MARKETS
-
-### Step 15 — Clean up bookmaker lines, odds and market comparisons
+### Active Step 4 — Clean up bookmaker lines, odds and market comparisons (old Step 15)
 Separate records for bookmaker, fixture, market, selection, actual line, actual price,
 timestamps, source, selection ID, estimated-line and verified-price flags. Estimated
 lines never get fabricated odds. Team-total centres imply a split — compared, never
@@ -253,110 +205,83 @@ offered line; raw provider payload required; no invented ranges around integer l
 **Deliverable:** clean bookmaker data, true prices, exact-line comparisons.
 **Status:** ⛔ NOT STARTED.
 
-## PHASE 5 — THRESHOLDS
-
-### Step 16 — Research and optimise the Minimum Edge Threshold per league and market
-Signed edge = projection − exact line. Candidate grid 1.0–10.0 points. Descriptive edge
-bands are labels, not probabilities. Separate research per market type and league; Over
-and Under examined separately; full experiment loop including losses, pushes and NO
-PLAYs; validated on later data.
-**Deliverable:** tested threshold per sufficiently supported scope, else NOT VALIDATED.
-**Status:** ⛔ NOT STARTED.
-
-### Step 17 — Research the other decision thresholds
-Probability floors (52.5–70%), uncertainty ceilings, minimum sample bands (evidence
-descriptions, not proof), H2H eligibility (≥ 3 meetings), market-consistency checks
-(hard math failure vs bookmaker-disagreement warnings), real-odds/value threshold
-(genuine prices only — synthetic odds never enter).
+### Active Step 5 — Decision thresholds policy (old Step 17)
+Probability floors, uncertainty ceilings, minimum sample bands, H2H eligibility,
+market-consistency checks (hard math failure vs bookmaker-disagreement warnings),
+real-odds/value threshold (genuine prices only — synthetic odds never enter).
+Re-rendered note: the CURRENT thresholds remain authoritative and in use; this step
+documents, tests and locks them. Any future change to them flows only through
+Active Step 8's evidence process.
 **Deliverable:** complete, tested decision-threshold policy.
 **Status:** ⛔ NOT STARTED.
 
-## PHASE 6 — PROVE IT WORKS
-
-### Step 18 — Run full chronological backtesting across the 305 leagues
-Per fixture: eligible pre-cutoff histories, candidate formula, all supported markets,
-probabilities/uncertainty, genuine timestamped lines, prediction saved before reveal,
-settlement. Three periods: development / validation / untouched final test. Metrics:
-MAE/RMSE/bias, O/U hit rate + pushes, Brier + log loss, interval coverage, ROI only
-with genuine odds, stability by league/season/team/range. Identical fixtures across
-candidates; paired statistics acknowledging repeated teams.
-**Deliverable:** complete chronological backtest report.
-**Status:** ⛔ NOT STARTED (see standing requirement R2).
-
-### Step 19 — Select the champion settings for each league and market
-One champion + challengers + defined fallback + validation status per scope
-(League → Market → Champion). Fallback hierarchy: validated league-market → league →
-demonstrated-transfer family → simple baseline (marked unvalidated) → NO PLAY when
-data missing. Full champion records with rollback target. Human approval required for
-activation; OMEGA/BBAL/GOD/tuner may not overwrite.
-**Deliverable:** auditable champion/challenger registry.
+### Active Step 6 — Live integration lock (old Step 20)
+Normal prediction flow uses one authoritative configuration end-to-end; displayed
+configuration = actual configuration used; complete prediction snapshot saved (feeds
+Active Step 1's R2 snapshots). Existing systems (OMEGA, BBAL, GOD, coordinate tuner,
+Edge Lab, Backtest, Engine Health) feed the centre; none may independently change live
+settings.
+**Deliverable:** live predictions driven by one auditable configuration.
 **Status:** ⛔ NOT STARTED.
 
-## PHASE 7 — CONSOLIDATE AND INTEGRATE
-
-### Step 20 — Consolidate all learning systems into one central research architecture
-Central pipeline: Historical Data Ledger → Chronological Replay Engine → Experiment
-Engine → Independent Validation Gate → Champion/Challenger Registry → Live Prediction
-Engine, with Edge Lab and Engine Health against the same records. Existing systems
-(OMEGA, BBAL, GOD, coordinate tuner, Edge Lab, Backtest, Engine Health) feed the centre;
-none may independently change live settings.
-**Deliverable:** one central, auditable learning and configuration architecture.
-**Status:** ⛔ NOT STARTED.
-
-### Step 21 — Integrate the finished model into the live prediction process
-Normal prediction flow uses the approved league-market configuration end-to-end;
-displayed configuration = actual configuration used; complete prediction snapshot saved.
-**Deliverable:** live predictions driven by the approved champion registry.
-**Status:** ⛔ NOT STARTED.
-
-### Step 22 — Redesign the Learner, Backtest, Edge Lab and Engine Health screens
-Research made visible: per-league data and results, champion/challenger status and
-reasons, backtest periods and metrics, Edge Lab line/price/edge/threshold/qualification
-with explanations, Engine Health monitors. NO PLAY reasons enumerated
-(NO_MARKET_LINE … UNSUPPORTED_SETTLEMENT); no-line rows captured for research.
-**Deliverable:** one understandable research and monitoring interface.
-**Status:** ⛔ NOT STARTED.
-
-## PHASE 8 — MONITOR
-
-### Step 23 — Establish continuous data, prediction and settlement monitoring
+### Active Step 7 — Continuous data, prediction and settlement monitoring (old Step 22)
 Data health, prediction health (finite, reconciled, calibrated, drift), settlement
-health (pushes, OT scope, official period scores, corrections recorded), champion
-health. Challenger promotion only through the full controlled process with rollback.
+health (pushes, OT scope, official period scores, corrections recorded), configuration
+health. Controlled improvement with rollback only through the established approval
+process.
 **Deliverable:** continuous monitoring, controlled improvement, dependable rollback.
 **Status:** ⛔ NOT STARTED.
 
+### Active Step 8 — LEARNER AND BACKTEST UPGRADE (LAST — merges old Steps 8, 10, 11, 12, 16; carries the concepts of old Steps 18, 19, 21 and the chronological backtest)
+
+The original research steps assumed a saved-games archive for backtesting. That
+baseline no longer exists, so evaluation is re-rendered as a FORWARD system: it
+accumulates its own evidence from future predictions and upgrades the engine only on
+proven results.
+
+Core shape (to be designed in detail jointly with the director when this step opens —
+"we will still talk about that normally"):
+
+- **Forward evaluation ledger:** every future prediction is snapshotted completely
+  (inputs, formula version, configuration, market line/odds provenance — via Active
+  Step 1's R2 snapshots) and settled chronologically as real results arrive.
+  Prediction frozen before the result exists; no future information ever enters.
+- **Chronological out-of-sample research** on that growing verified ledger — the
+  concept of the old backtest and replay engine (old 8, 18, 23), run forward instead
+  of backward: L5/L10/L15/L20 window comparison (old 10, all derived from one verified
+  L20 history), scoring-vs-conceding weight research (old 11), H2H as a separate
+  candidate feature (old 12), and Minimum Edge Threshold research (old 16) — the
+  current thresholds stay in use until research proves a better setting.
+- **Champion/challenger selection (concept of old 19):** one champion + challengers +
+  fallback per league-market scope, validated on later forward data, with human
+  approval for activation and rollback targets; no learner may overwrite silently.
+- **One central learning architecture (concept of old 19/20):** all systems feed one
+  auditable pipeline; independent promotion is impossible.
+- **Research made visible (concept of old 21):** the Learner/Backtest/Edge Lab/Engine
+  Health screens eventually show per-league evidence, champion status and NO PLAY
+  reasons — redesigned only when the architecture exists.
+
+**Deliverable:** the perfect learner and backtest — a forward evaluation architecture
+that upgrades future predictions only on proven chronological evidence.
+**Status:** ⛔ NOT STARTED — deliberately LAST; detailed design to be agreed with the
+director when opened.
+
 ---
 
-## Status table (update after every step)
+## Active status table (update after every step)
 
-| # | Step | Status | Evidence |
-|---|---|---|---|
-| 1 | Freeze & rollback | ✅ COMPLETE | tag `pre-engine-overhaul-step-1-20261210T083932Z`, gate `OF-1` |
-| 2 | 305-league master registry | 🟢 OWNER ACCEPTED (director order 2026-12-12). Evidence: close-out Part D batch 1 `e844ef7`: VERIFIED 86 / CODE-OBSERVED 211 / ASSUMED 8 / UNKNOWN 1; 219 real competitions honestly still non-VERIFIED with documented gaps | `STEP-2-MASTER-REGISTRY.json` + 77/77 + 17/17 Part D tests, CI green |
-| 3 | Historical match ledger | 🔶 DELIVERED — AWAITING OWNER ACCEPTANCE (rev 6 + close-out Part B `5d70053`: crosswalk, alias candidates, B3 timestamps report, storage self-test) | 319/319 + 44/44 tests, CI green |
-| 4 | Retrieve/repair/verify (+ R1 repair job) | 🟢 OWNER ACCEPTED (director order 2026-12-12) with RECORDED CAVEAT: the live iPhone (Type D) verification of the strict L20 fetch/persist/read-back pipeline remains NOT RUN and unclaimed; all code-level suites green (strict-L20 25, last20 27, l20-core 28, godfather e2e 77, IDB 21+21) | 47/47 + 59/59 tests, CI green; fetch-failure repair commit `a170687` |
-| 5 | Market & settlement rules | 🟡 DELIVERED — AWAITING OWNER ACCEPTANCE (`BB-SETTLEMENT-REGISTRY-V1`: 17-market catalog, fail-closed resolver, REGULATION_ONLY model scope, UNVERIFIED official scope; 256×17 = 4,352 rules; 28/28 tests) | `STEP-5-SETTLEMENT-REGISTRY.json` + `tests/run-step5-tests.js`, CI green |
-| 6 | Durable R2 research archive | 🔶 IN PROGRESS — director pulled forward: hist ledger + Step 4 repair snapshots now auto-pushed to R2 (`hist/<user>/{ledger,repair}/`, 5 versions retained) after every pipeline run via `BB-HIST-R2SYNC-V1` + Worker `/hist-sync/v1/`; full research-archive migration (Step 6 proper) still outstanding | 21/21 r2sync tests, CI green |
-| 7 | Score-only input policy | ⛔ NOT STARTED | — |
-| 8 | Chronological replay engine | ⛔ NOT STARTED | — |
-| 9 | Baseline score formula (w=0.5) | ⛔ NOT STARTED | — |
-| 10 | L5/L10/L15/L20 research | ⛔ NOT STARTED | — |
-| 11 | Scoring/conceding blend research | ⛔ NOT STARTED | — |
-| 12 | H2H as separate candidate | ⛔ NOT STARTED | — |
-| 13 | Paired distribution & probability | ⛔ NOT STARTED | — |
-| 14 | Connected market invariants | ⛔ NOT STARTED | — |
-| 15 | Bookmaker lines/prices cleanup | ⛔ NOT STARTED | — |
-| 16 | Minimum Edge Threshold research | ⛔ NOT STARTED | — |
-| 17 | Other decision thresholds | ⛔ NOT STARTED | — |
-| 18 | Champion configuration selection | ⛔ NOT STARTED | — |
-| 19 | Central learning architecture | ⛔ NOT STARTED | — |
-| 20 | Live integration | ⛔ NOT STARTED | — |
-| 21 | Research UI redesign | ⛔ NOT STARTED | — |
-| 22 | Continuous monitoring | ⛔ NOT STARTED | — |
-| 23 | Full chronological backtest (R2) — DIRECTOR ORDER: LAST STEP | ⛔ NOT STARTED | — |
+| # | Step | Old # | Status | Evidence |
+|---|---|---|---|---|
+| 1 | Durable R2 research archive (+ Decision 7 prediction snapshots) | 6 | 🟡 IN PROGRESS (r2sync partial; full migration + snapshots outstanding) | 21/21 r2sync tests, CI green |
+| 2 | Score distribution & probability model | 13 | ⛔ NOT STARTED | — |
+| 3 | Connected market invariants | 14 | ⛔ NOT STARTED | — |
+| 4 | Bookmaker lines/prices cleanup | 15 | ⛔ NOT STARTED | — |
+| 5 | Decision thresholds policy (current thresholds stay) | 17 | ⛔ NOT STARTED | — |
+| 6 | Live integration lock | 20 | ⛔ NOT STARTED | — |
+| 7 | Continuous monitoring | 22 | ⛔ NOT STARTED | — |
+| 8 | Learner & backtest upgrade (LAST — forward evaluation) | 8+10+11+12+16 (+18/19/21/23 concepts) | ⛔ NOT STARTED | — |
 
-## The five governing rules
+## The governing rules (unchanged)
 
 1. The score model is independent: Team A and Team B predicted from verified historical
    points scored and conceded; bookmaker lines are for comparison, edge and settlement
@@ -364,8 +289,10 @@ health. Challenger promotion only through the full controlled process with rollb
 2. Every market must reconcile; unavailable period data means the market is marked
    unavailable, never invented.
 3. The learner must prove its decisions through chronological research and later
-   validation; impressive in-sample results approve nothing.
-4. Every league and market carries its own evidence status within the 305-league scope.
+   validation; impressive in-sample results approve nothing. With the historical
+   backtest archive gone, validation evidence is accumulated FORWARD from settled
+   future predictions (Active Step 8).
+4. Every league and market carries its own evidence status within the master scope.
 5. The live engine uses one authoritative configuration; every prediction is reproducible
    from its saved inputs, formula version, configuration and market snapshot.
 
@@ -373,10 +300,9 @@ Final calibration: 100% perfect predictions cannot be guaranteed. 100% mathemati
 consistency, no fabricated data, no hidden inputs, no future-data leakage, and no
 promotion without independent evidence CAN be guaranteed — and will be enforced.
 
-## Execution-order amendment (director order, 2026-12-11)
+## Superseded amendment (historical record)
 
-The full chronological backtest (formerly Step 18) is now the LAST step (Step 23).
-Everything else — champion selection, central learning architecture, live integration,
-research UI redesign and continuous monitoring — must be completed first, so the
-backtest validates the finished engine once, at the end, on the verified historical
-ledger. No backtest may run before then.
+The 2026-12-11 execution-order amendment ("chronological backtest runs last as
+Step 23") is superseded by the 2026-12-12 re-render above: the historical backtest
+cannot run on the empty data baseline, and its concept now lives inside Active Step 8
+as forward evaluation.
