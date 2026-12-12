@@ -2229,10 +2229,14 @@ async function runWiringMirrorTests() {
     g8.providers.providerB && g8.completionEvidence && g8.completionEvidence.observedAt === cutoff - DAY &&
     g8.completionEvidence.providerName === "providerA" && (g8.completionEvidenceLog || []).length === 1, g8.completionEvidence);
 
-  /* ce-13: ordering basis labels */
+  /* ce-13: ordering basis labels (rev: chronology order is completedAt -> scheduledAt +
+     completion bound -> observedAt fallback; observation time only PROVES eligibility,
+     it never orders the history, so a completedAt-null game carries the bound estimate) */
   const h1 = l1.orderedTeamHistory(l1.resolveTeamKey("providerA", "ce1", "CeA").canonicalId, cutoff);
-  t("ce-13: an evidence-eligible history row carries the finished-observed ordering basis",
-    h1.games.length === 1 && h1.games[0].orderBasis === "finished-observed" && h1.games[0].orderMs === T_OBS, h1.games[0]);
+  const ce13Game = l1.getGame(h1.games[0] && h1.games[0].canonicalId);
+  t("ce-13: an evidence-eligible completedAt-null history row orders by the scheduled-plus-bound estimate (never by observation time)",
+    h1.games.length === 1 && h1.games[0].orderBasis === "scheduled-plus-bound-estimate" &&
+    h1.games[0].orderMs === ce13Game.scheduledAt + l1.constants.COMPLETION_BOUND_MS, h1.games[0]);
 
   /* ce-14: a reconstruction for a cutoff before ANY proof (bound not passed, evidence not
      yet observed) excludes the game; after the proof time it enters (no future-data leakage) */

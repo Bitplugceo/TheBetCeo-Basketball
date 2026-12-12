@@ -110899,14 +110899,21 @@ else setTimeout(renderPanel, 300);
       /* Ordering basis follows the eligibility proof: known completion timestamp >
          observed-finished evidence time > scheduled-start-plus-bound estimate (documented
          assumption, never presented as an actual completion time). */
+      /* Chronology fix (Step 4 live-data): backfilled games have completedAt = null and
+         an observedAt equal to the DOWNLOAD time — ordering by it ranked a 100-day-old
+         game as recent just because its page was fetched later. Real chronology for the
+         window is: actual completion, else the scheduled start plus the documented
+         completion bound. Observation time stays where it belongs: proving ELIGIBILITY
+         (eligibilityOf), never ordering the window. */
       var orderMs, orderBasis;
       if (g.completionKnown && isFiniteMs(g.completedAt)) {
         orderMs = g.completedAt; orderBasis = "actual-completion";
+      } else if (isFiniteMs(g.scheduledAt)) {
+        orderMs = g.scheduledAt + COMPLETION_BOUND_MS; orderBasis = "scheduled-plus-bound-estimate";
       } else if (g.completionEvidence && isFiniteMs(g.completionEvidence.observedAt)) {
         orderMs = g.completionEvidence.observedAt; orderBasis = "finished-observed";
       } else {
-        orderMs = isFiniteMs(g.scheduledAt) ? g.scheduledAt + COMPLETION_BOUND_MS : null;
-        orderBasis = "scheduled-plus-bound-estimate";
+        orderMs = null; orderBasis = "unorderable";
       }
       rows.push({
         canonicalId: g.canonicalId,
@@ -111282,8 +111289,7 @@ else setTimeout(renderPanel, 300);
        only marks the ledger dirty; endBulk() performs ONE real write for the whole batch.
        Outside bulk mode behavior is EXACTLY as before (one write per mutation). */
     var bulkDepth = 0, bulkDirty = false;
-    function persist() {
-      if (bulkDepth > 0) { bulkDirty = true; return true; }
+    function persistForced() {
       var ok = false;
       var err = null;
       /* Step 4 durability: every durable write stamps meta.persistedAt so a mirror can
@@ -111306,6 +111312,10 @@ else setTimeout(renderPanel, 300);
         try { opts.onWriteFailure(persistence.lastWriteError); } catch (_e) { /* intentional no-op */ }
       }
       return ok;
+    }
+    function persist() {
+      if (bulkDepth > 0) { bulkDirty = true; return true; }
+      return persistForced();
     }
     var api = {
       schemaVersion: SCHEMA_VERSION,
@@ -111351,6 +111361,16 @@ else setTimeout(renderPanel, 300);
         if (bulkDepth === 0 && bulkDirty) { bulkDirty = false; return persist(); }
         return true;
       },
+      /* Nested-bulk durability (queue opens an outer bulk around per-fixture backfill
+         runs): inside an outer bulk, endBulk() only decrements the depth and returns
+         true WITHOUT writing — so the backfill's date markers must never be committed
+         on that return value alone. bulkActive() tells the caller a flush was deferred,
+         and persistNow() writes for real regardless of nesting. */
+      bulkActive: function () { return bulkDepth > 0; },
+      /* persistNow is a FORCED write: it bypasses the bulk deferral on purpose (the nested
+         flushBulk path needs the ledger durable BEFORE its date markers are committed) and
+         keeps bulkDirty set so the outer endBulk still writes the final accumulated state. */
+      persistNow: function () { bulkDirty = true; return persistForced(); },
       /* Awaitable form: if the primary localStorage write failed but the IDB mirror
          fallback succeeded, this resolves true. Used by evidence and backfill so a
          phone quota error does not permanently mark the ledger unavailable. */
@@ -114466,7 +114486,13 @@ else setTimeout(renderPanel, 300);
     try {
       var map = typeof ESPN_LEAGUE_SLUGS === "object" && ESPN_LEAGUE_SLUGS ? ESPN_LEAGUE_SLUGS : null;
       if (map && ctx.leagueKey) {
-        Object.keys(map).forEach(function (k) { if (String(map[k]).toLowerCase() === String(ctx.leagueKey).toLowerCase()) slug = k; });
+        /* ESPN_LEAGUE_SLUGS maps registry id -> ESPN slug and ctx.leagueKey IS the
+           registry id: look it up DIRECTLY. The old code searched for a key whose SLUG
+           equaled the leagueKey, which only matched when id==slug (nba) and silently
+           fell back to ALL 10 leagues otherwise (ncaa -> a 1200-date backfill per fixture). */
+        var lk = String(ctx.leagueKey);
+        if (map[lk]) slug = map[lk];
+        else { Object.keys(map).forEach(function (k) { if (k.toLowerCase() === lk.toLowerCase()) slug = map[k]; }); }
       }
     } catch (_e) {}
     var leagues = slug ? [slug] : (typeof root.BBHistBackfill.espnSlugs === "function" ? root.BBHistBackfill.espnSlugs() : []);
@@ -114480,7 +114506,10 @@ else setTimeout(renderPanel, 300);
       fetchImpl: ctx.fetchImpl
     })).then(function (out) {
       var ingested = out && out.leagues ? out.leagues.reduce(function (n, l) { return n + (l.gamesIngested || 0); }, 0) : 0;
-      return { ok: out && out.ok === true, ingested: ingested, provider: "espn-api-backfill", daysBack: daysBack, result: out };
+      var fetched = out && out.leagues ? out.leagues.reduce(function (n, l) { return n + (l.datesFetched || 0); }, 0) : 0;
+      /* cachedOnly: every date in the window was already checkpointed — nothing was
+         fetched, so zero ingested does NOT mean the provider is exhausted. */
+      return { ok: out && out.ok === true, ingested: ingested, cachedOnly: out && out.ok === true && fetched === 0, provider: "espn-api-backfill", daysBack: daysBack, result: out };
     }, function (err) {
       return { ok: false, reason: "provider_fetch_failed", error: String(err && err.message || err) };
     });
@@ -114620,7 +114649,7 @@ else setTimeout(renderPanel, 300);
                 job.status = STATUS.FETCHING;
                 job.stage = "reconstruct";
                 var session = { samplesOut: Object.create(null), samplesPending: Object.create(null), last20Stats: { gameIds: Object.create(null), correctedGameIds: Object.create(null), fullSupportPredictions: 0, processedPredictions: 0 } };
-                var record = null, sampleRecord = null, counts = null, providerExhausted = false, providerInfo = null;
+                var record = null, sampleRecord = null, counts = null, providerExhausted = false, providerFetchFailed = false, lastRoundCached = false, providerInfo = null;
                 function attempt(round) {
                   record = core.processPrediction(ledger, job.row, nameIndex, getGame, session.last20Stats, session);
                   sampleRecord = session.samplesOut[job.predictionId] || null;
@@ -114635,7 +114664,14 @@ else setTimeout(renderPanel, 300);
                   ).then(function (res) {
                     totals.pagesFetched += res && res.daysBack ? 1 : 0;
                     if (res && res.ingested) totals.gamesIngested += res.ingested;
-                    if (!res || res.ok !== true || !res.ingested) { providerExhausted = true; providerInfo = res || null; return; }
+                    if (!res || res.ok !== true) { providerFetchFailed = true; providerInfo = res || null; return; }
+                    /* A fully cached round (all dates checkpointed, nothing fetched) is
+                       NOT provider exhaustion: the next wider window (120 -> 240 -> 360
+                       days) may still hold the missing home/away history. Only a round
+                       that actually fetched provider pages and still added zero games
+                       ends retrieval as exhausted. */
+                    if (!res.ingested && res.cachedOnly === false) { providerExhausted = true; providerInfo = res || null; return; }
+                    lastRoundCached = !res.ingested;
                     if (root.BBHistEvidence && typeof root.BBHistEvidence.run === "function") {
                       try { root.BBHistEvidence.run(ledger, { verifiedBy: "queue-round-" + round }); } catch (_ev) {}
                     }
@@ -114646,10 +114682,14 @@ else setTimeout(renderPanel, 300);
                   var complete = countsComplete(counts);
                   var status = complete ? STATUS.COMPLETE_LOCKED : STATUS.HISTORY_INCOMPLETE;
                   job.status = status;
-                  job.stage = complete ? "complete" : (providerExhausted ? "provider_exhausted" : "history_incomplete");
+                  job.stage = complete ? "complete"
+                    : providerFetchFailed ? "provider_fetch_failed"
+                    : providerExhausted ? "provider_exhausted"
+                    : (!providerExhausted && lastRoundCached) ? "provider_window_searched"
+                    : "history_incomplete";
                   job.checkpointAt = Date.now();
                   if (complete) { job.completedAt = Date.now(); totals.locked++; }
-                  else { totals.incomplete++; job.lastError = providerExhausted ? "provider_history_exhausted" : "history_incomplete"; if (providerInfo && providerInfo.reason) job.providerReason = String(providerInfo.reason); }
+                  else { totals.incomplete++; job.lastError = providerFetchFailed ? "provider_fetch_failed" : (providerExhausted || lastRoundCached ? "provider_history_exhausted" : "history_incomplete"); if (providerInfo && providerInfo.reason) job.providerReason = String(providerInfo.reason); }
                   var result = record ? {
                     predictionId: job.predictionId,
                     source: job.source,
@@ -115161,7 +115201,12 @@ else setTimeout(renderPanel, 300);
   function espnIsFinished(ev) {
     var st = ev && ev.status && ev.status.type ? ev.status.type : null;
     if (!st) return false;
-    return st.completed === true || st.name === "STATUS_FINAL" || st.state === "post";
+    /* ESPN's state "post" also covers POSTPONED / CANCELED / SUSPENDED / FORFEIT —
+       those must never become history (a postponed 0-0 would ingest as a real result).
+       Only an explicitly completed status or a STATUS_FINAL* name qualifies. */
+    if (st.completed === true) return true;
+    var nm = String(st.name || "");
+    return nm.indexOf("STATUS_FINAL") === 0;
   }
   /* Step 4 Revision 2 (contract §15.3) — ESPN slugs are NOT registry ids. ESPN_LEAGUE_SLUGS
      maps registry id -> ESPN slug (ncaa -> mens-college-basketball, ncaaw -> womens-college-basketball,
@@ -115214,7 +115259,12 @@ else setTimeout(renderPanel, 300);
     }
     var ph = periodsOf(home), pa = periodsOf(away);
     var periodsHome = null, periodsAway = null;
-    if (ph && pa && ph.vals.length === pa.vals.length && ph.sum === fh && pa.sum === fa) {
+    /* Send every complete equal-length row pair to the ledger EVEN when the sums do not
+       match the finals: dropping contradictory rows silently converted a real data
+       contradiction into a clean "finals-only" basis that passed verification. The
+       ledger's own reconciliation classifies non-matching rows as inconsistent, which
+       stays ineligible — honest, not lost. */
+    if (ph && pa && ph.vals.length === pa.vals.length) {
       periodsHome = ph.vals; periodsAway = pa.vals;
     }
     var ht = home.team || {}, at = away.team || {};
@@ -115321,6 +115371,15 @@ else setTimeout(renderPanel, 300);
         try {
           var r = ledger.endBulk();
           if (r === false) { res.ok = false; res.error = "endBulk_returned_false"; }
+          /* Checkpoint-ordering rule §8: when this run is nested inside the queue's
+             outer bulk, endBulk() above only decremented the depth and wrote NOTHING.
+             Marking dates done on that would let a Safari kill skip uncommitted games.
+             A nested flush therefore persists for real before any marker is written. */
+          if (res.ok && r !== false && typeof ledger.bulkActive === "function" && ledger.bulkActive()) {
+            res.nested = true;
+            var pr = typeof ledger.persistNow === "function" ? ledger.persistNow() : true;
+            if (pr === false) { res.ok = false; res.error = "nested_persist_returned_false"; }
+          }
         } catch (e) { res.ok = false; res.error = String(e && e.message || e); }
         if (final) { canBulk = false; }
         else { try { ledger.beginBulk(); } catch (_bb2) { canBulk = false; if (res.ok) { res.ok = false; res.error = "rebulk_failed"; } } }

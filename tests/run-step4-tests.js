@@ -518,6 +518,48 @@ suiteBegin();
     ["h0", "h1", "h2"].every(h => l2.orderedTeamHistory(l2.resolveTeamKey("sofascore-api-backfill", h, "HA" + h.slice(1)).canonicalId, NOWEV).games.length === 1), null);
   t("ev-13: a missing ledger API is reported honestly", (await evSb.BBHistEvidence.run(null, {})).ok === false && (await evSb.BBHistEvidence.run(null, {})).reason === "ledger_api_unavailable", null);
 
+  /* Step 4 chronology regression (reviewer finding 1): backfilled games carry
+     completedAt=null and an observedAt equal to DOWNLOAD time — the window must order
+     by real game date (scheduledAt), never by when the page happened to be fetched. */
+  {
+    const lOrd = evSb.BBHistLedger.createLedger({ __testOnlyExposeInternals: true });
+    const oldGame = lOrd.ingest(backfillObs({
+      providerRecordId: "ord-old", homeTeamId: "o-h", homeTeamName: "OrdH", awayTeamId: "o-a", awayTeamName: "OrdA",
+      scheduledAt: NOWEV - 100 * DAY, retrievedAt: NOWEV - 1000
+    })).canonicalId;
+    const recentGame = lOrd.ingest(backfillObs({
+      providerRecordId: "ord-new", homeTeamId: "n-h", homeTeamName: "NewH", awayTeamId: "n-a", awayTeamName: "NewA",
+      scheduledAt: NOWEV - 10 * DAY, retrievedAt: NOWEV - 5000
+    })).canonicalId;
+    await evSb.BBHistEvidence.run(lOrd, { verifiedBy: "ord-suite" });
+    const hist = lOrd.orderedTeamHistory(lOrd.resolveTeamKey("sofascore-api-backfill", "o-h", "OrdH").canonicalId, NOWEV);
+    const awayHist = lOrd.orderedTeamHistory(lOrd.resolveTeamKey("sofascore-api-backfill", "n-a", "NewA").canonicalId, NOWEV);
+    t("ev-20: the 10-days-ago game ranks NEWEST even though the 100-days-ago game was downloaded later (order by game date, not fetch time)",
+      hist.games.length === 1 && awayHist.games.length === 1
+      && hist.games[0].canonicalId === oldGame && awayHist.games[0].canonicalId === recentGame
+      && awayHist.games[0].orderMs > hist.games[0].orderMs,
+      { hist: hist.games.map(g => ({ id: g.canonicalId, orderMs: g.orderMs, basis: g.orderBasis })), recentGame, oldGame });
+  }
+
+  /* Step 4 nested-bulk durability regression (reviewer finding 3): the queue holds an
+     outer bulk open around per-fixture backfill runs; inside it, endBulk() only
+     decrements and writes NOTHING, so a date checkpoint committed on that return value
+     could skip uncommitted games after a Safari kill. */
+  {
+    let writes = 0;
+    const spy = { read: () => null, write: () => { writes++; return true; } };
+    const lNb = evSb.BBHistLedger.createLedger({ storage: spy });
+    lNb.beginBulk(); /* the queue's outer per-batch bulk */
+    lNb.beginBulk(); /* espnRun's own inner bulk */
+    const gNb = lNb.ingest(backfillObs({ providerRecordId: "nb-1" })).canonicalId;
+    const inner = lNb.endBulk(); /* espnRun's flushBulk inside the still-open outer bulk */
+    t("ev-21a: inside an outer bulk, the inner endBulk() is deferred (true, no write) and bulkActive() is still true",
+      inner === true && writes === 0 && lNb.bulkActive() === true, { inner, writes, active: lNb.bulkActive() });
+    const pr = lNb.persistNow();
+    t("ev-21b: persistNow() writes for real inside the outer bulk — the backfill can commit its date markers only after this",
+      pr !== false && writes >= 1 && lNb.getGame(gNb) != null, { pr, writes });
+  }
+
   /* block hygiene */
   t("ev-14: the EVIDENCE block performs no network access and never touches store keys directly",
     evidenceSource.indexOf("fetch(") === -1 && evidenceSource.indexOf("XMLHttpRequest") === -1 &&
@@ -963,6 +1005,14 @@ suiteBegin();
   const o5 = sb.BBHistBackfill.espnEventToObservation(ev, "nba", 123);
   t("rj-18e: a direct registry-id slug still attributes exactly as before",
     o5 && o5.leagueKey === "nba" && o5.leagueKeyResolved === true, o5 && { lk: o5.leagueKey });
+  /* espnIsFinished regression: ESPN state "post" also covers POSTPONED/CANCELED —
+     a postponed 0-0 must never ingest as a real result (reviewer-reproduced). */
+  const postp = sb.BBHistBackfill.espnEventToObservation(Object.assign({}, ev, { status: { type: { completed: false, state: "post", name: "STATUS_POSTPONED" } }, competitions: [{ competitors: [ { homeAway: "home", score: "0", team: { id: "1", displayName: "Alpha" } }, { homeAway: "away", score: "0", team: { id: "2", displayName: "Beta" } } ] }] }), "nba", 123);
+  t("rj-18f: a POSTPONED event (state post, not completed) is never ingested as a finished game",
+    postp && postp.skip === "not_finished", postp);
+  const finalOt = sb.BBHistBackfill.espnEventToObservation(Object.assign({}, ev, { status: { type: { completed: false, state: "post", name: "STATUS_FINAL_OT" } } }), "nba", 123);
+  t("rj-18g: a STATUS_FINAL_OT event (completed flag absent) is still a finished game",
+    finalOt && !finalOt.skip, finalOt);
 })().catch(suiteCrash("async-suite")).then(suiteEnd);
 
 /* ---------------- tm-0: Task 0 memory fix — breadcrumbs, no-clone walk, fingerprint + memory shape ---------------- */
@@ -1474,6 +1524,58 @@ suiteBegin();
     const retryable = await sb.BBHistQueue.nextBatch(10);
     t("qu-10b: an incomplete job remains in the retryable queue for the next run",
       retryable.length === 1 && retryable[0].jobKey === "q-pred-INC", retryable.map(j => j.jobKey));
+  }
+
+  /* qu-10c/d/e (reviewer finding: zero-new-games ≠ provider exhaustion) — a fully cached
+     round must WIDEN the window (next round), a real fetched-but-empty round ends as
+     provider_exhausted, and a failed fetch is its own honest label. */
+  {
+    const sb = makeQueueSandbox(new Map());
+    const led = sb.BBHistLedger.createLedger({ leagueRegistry: [] });
+    for (let i = 0; i < 3; i++) {
+      const sched = CUTOFF - (3 - i + 2) * DAY;
+      led.ingest(verifiedObs({ providerRecordId: "qu10c-" + i, scheduledAt: sched, completedAt: sched + 2 * 3600000, retrievedAt: sched - DAY }));
+    }
+    await sb.BBHistQueue.enqueue([qrow("WID", {})]);
+    const rounds = [];
+    const out = await sb.BBHistQueue.run({ ledger: led, batchSize: 10, fetchMoreHistory: (ctx) => {
+      rounds.push(ctx.attempt);
+      return Promise.resolve({ ok: true, ingested: 0, cachedOnly: true, daysBack: ctx.attempt * 120 });
+    } });
+    const job = await sb.BBHistQueue.getJob("q-pred-WID");
+    t("qu-10c: a fully cached round widens the window instead of stopping (3 retrieval rounds, honest provider_window_searched stage)",
+      rounds.length === 3 && rounds[0] === 1 && rounds[2] === 3
+      && job && job.status === "HISTORY_INCOMPLETE" && job.stage === "provider_window_searched"
+      && out.totals.pagesFetched === 3,
+      { rounds, job: job && { status: job.status, stage: job.stage, lastError: job.lastError }, pages: out.totals.pagesFetched });
+  }
+  {
+    const sb = makeQueueSandbox(new Map());
+    const led = sb.BBHistLedger.createLedger({ leagueRegistry: [] });
+    for (let i = 0; i < 3; i++) {
+      const sched = CUTOFF - (3 - i + 2) * DAY;
+      led.ingest(verifiedObs({ providerRecordId: "qu10d-" + i, scheduledAt: sched, completedAt: sched + 2 * 3600000, retrievedAt: sched - DAY }));
+    }
+    await sb.BBHistQueue.enqueue([qrow("EXH", {})]);
+    await sb.BBHistQueue.run({ ledger: led, batchSize: 10, fetchMoreHistory: () => Promise.resolve({ ok: true, ingested: 0, cachedOnly: false, daysBack: 120 }) });
+    const job = await sb.BBHistQueue.getJob("q-pred-EXH");
+    t("qu-10d: a round that FETCHED real pages and still added zero games ends as provider_exhausted",
+      job && job.status === "HISTORY_INCOMPLETE" && job.stage === "provider_exhausted" && job.lastError === "provider_history_exhausted",
+      job && { stage: job.stage, lastError: job.lastError });
+  }
+  {
+    const sb = makeQueueSandbox(new Map());
+    const led = sb.BBHistLedger.createLedger({ leagueRegistry: [] });
+    for (let i = 0; i < 3; i++) {
+      const sched = CUTOFF - (3 - i + 2) * DAY;
+      led.ingest(verifiedObs({ providerRecordId: "qu10e-" + i, scheduledAt: sched, completedAt: sched + 2 * 3600000, retrievedAt: sched - DAY }));
+    }
+    await sb.BBHistQueue.enqueue([qrow("FAIL", {})]);
+    await sb.BBHistQueue.run({ ledger: led, batchSize: 10, fetchMoreHistory: () => Promise.resolve({ ok: false, reason: "provider_fetch_failed", error: "offline" }) });
+    const job = await sb.BBHistQueue.getJob("q-pred-FAIL");
+    t("qu-10e: a failed provider fetch is its own honest stage (provider_fetch_failed), never labelled exhausted",
+      job && job.status === "HISTORY_INCOMPLETE" && job.stage === "provider_fetch_failed" && job.lastError === "provider_fetch_failed",
+      job && { stage: job.stage, lastError: job.lastError });
   }
 })().catch(suiteCrash("async-suite")).then(suiteEnd);
 
