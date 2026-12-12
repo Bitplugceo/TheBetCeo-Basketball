@@ -115616,7 +115616,11 @@ else setTimeout(renderPanel, 300);
       if (typeof root.__bbHistR2Restore !== "function") return { skipped: true, reason: "r2sync_block_unavailable" };
       /* An unconfigured R2 worker (no base URL / user key) is "not set up", not a
          pipeline failure: report it as an explicit skip so the run verdict stays honest. */
-      return withTimeout(Promise.resolve(root.__bbHistR2Restore({ fetchImpl: opts.fetchImpl })), 20000, "r2_restore_timeout")
+      /* A full chunked ledger backup is ~100MB across many parts: over mobile
+         networks the pull legitimately takes minutes, so the guard is 3 minutes —
+         a 20s cap killed the restore (r2_restore_timeout) before a single chunk
+         finished on LTE. */
+      return withTimeout(Promise.resolve(root.__bbHistR2Restore({ fetchImpl: opts.fetchImpl })), 180000, "r2_restore_timeout")
         .then(function (out) {
           if (out && (out.reason === "worker_base_url_unavailable" || out.reason === "user_key_unavailable")) {
             return { skipped: true, reason: out.reason };

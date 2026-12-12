@@ -1667,6 +1667,9 @@ suiteBegin();
     && pipeBlock.indexOf("/^start:backfill/") !== -1
     && /cr && cr\.suspectedCrashAfter && !midBackfill/.test(pipeBlock)
     && pipeBlock.indexOf("Backfill in progress or interrupted at:") !== -1, null);
+  t("dl-0n: the pipeline restore guard allows a full chunked-ledger pull on mobile networks (>= 3 minutes, not 20 seconds)",
+    /withTimeout\(Promise\.resolve\(root\.__bbHistR2Restore\(\{ fetchImpl: opts\.fetchImpl \}\)\), 180000, "r2_restore_timeout"\)/.test(pipeBlock)
+    && pipeBlock.indexOf("20000, \"r2_restore_timeout\"") === -1, null);
 })().catch(suiteCrash("dl-suite")).then(suiteEnd);
 
 /* ------------------------------------------------------------------------------ summary */
