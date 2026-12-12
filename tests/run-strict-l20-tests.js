@@ -123,6 +123,15 @@ const mk = (i, season) => ({ eventId: "g" + i, ts: 1700000000 + i * 86400, seaso
   /* 8. structural: the strict selector itself never pads */
   t("selector has no cross-season merge and caps at exactly 20", !/previousSeasonUsed = true/.test(fnSrc) && /meta\.window = current\.slice\(0, REQUIRED\)/.test(fnSrc));
 
+  /* 9. structural: the live ESPN path resolves the target season from the league calendar only
+     (VERIFIED-BB-SEASON-CAL-V1) - the newest-fetched-game fallback that could adopt the previous
+     season as CURRENT_SEASON_ONLY at a season opener must never return. */
+  const schedCoreSrc = extractFn("fetchScheduleCore");
+  t("shipped fetchScheduleCore extracted", !!schedCoreSrc);
+  t("target season is resolved from the league calendar", /const _bbTargetSeason = String\(getCurrentSeasonYear\(leagueKey\)\);/.test(schedCoreSrc || "") && /_bbSeasonResolution = "league_calendar"/.test(schedCoreSrc || ""));
+  t("no newest-game season fallback remains in fetchScheduleCore", !/_bbRefSeasonIds/.test(schedCoreSrc || "") && !/provider_active_season/.test(schedCoreSrc || ""));
+  t("season calendar verification marker is present", /VERIFIED-BB-SEASON-CAL-V1/.test(schedCoreSrc || ""));
+
   console.log(`\nstrict-l20 tests: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error("SUITE ERROR:", e); process.exit(1); });

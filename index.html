@@ -59101,30 +59101,9 @@ const _validSummaries = Array.from(_validSummaryById.values());
    never from only the games that happened to be complete. A newer game with missing
    period data therefore occupies its slot in the window and lowers that market's
    verified count (-> NO PLAY) instead of being skipped for an older convenient game. */
-let _bbFixtureSeasonId = "";
-try {
-_bbFixtureSeasonId = String((typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() : {}).seasonId || "").trim();
-} catch (_eFxSeason) {}
-let _bbTargetSeason = _bbFixtureSeasonId;
-let _bbSeasonResolution = "unknown";
-const _bbRefSeasonIds = new Set(chosen.map(r => String(r && r.seasonId || "").trim()).filter(Boolean));
-if (_bbTargetSeason && _bbRefSeasonIds.has(_bbTargetSeason)) {
-_bbSeasonResolution = "fixture_meta_season_id";
-} else {
-let _bbNewestRef = null, _bbNewestMs = -Infinity;
-chosen.forEach(r => {
-const t = Date.parse(String(r && r.date || ""));
-if (Number.isFinite(t) && t > _bbNewestMs) {
-_bbNewestMs = t;
-_bbNewestRef = r;
-}
-});
-const _bbActiveSeason = _bbNewestRef ? String(_bbNewestRef.seasonId || "").trim() : "";
-if (_bbActiveSeason) {
-_bbTargetSeason = _bbActiveSeason;
-_bbSeasonResolution = _bbFixtureSeasonId ? "provider_active_season_fixture_id_not_in_provider_space" : "provider_active_season";
-}
-}
+/* [VERIFIED-BB-SEASON-CAL-V1 2026-12-12] Target season is resolved from the league calendar, never from the newest fetched game. Live-verified against ESPN for every ESPN-provider league (nba, usa_nba_preseason, wnba/wnba_pre, ncaa, ncaaw, nba_gl, nba_summer, ausnbl): ESPN's own season year for the current 2026-27/2027 envelope equals getCurrentSeasonYear(leagueKey) in every case, so a season opener can no longer adopt the previous season as CURRENT_SEASON_ONLY. Fail-closed: with no current-season games the strict L20 window is empty -> NO PLAY. */
+const _bbTargetSeason = String(getCurrentSeasonYear(leagueKey));
+const _bbSeasonResolution = "league_calendar";
 const _bbStrictL20 = bbStrictL20Window(chosen.map(r => ({
 eventId: String(r.id),
 ts: Date.parse(String(r.date || "")),
