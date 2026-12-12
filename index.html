@@ -15649,6 +15649,39 @@ slug: slug,
 verifiedField: "missing"
 };
 }
+/* STRICT L20 WINDOW (Step 4 replacement): newest-first, deduped upstream by canonical
+   event id, strict cutoff applied upstream, exact competition enforced upstream.
+   Season rule: current season ONLY. Previous-season games are permitted only with
+   authoritative proof that the current season is finished with no remaining games —
+   no provenance source exists yet, so the fallback never fires and a partial
+   current-season window stays incomplete (never padded with older convenient games). */
+function bbStrictL20Window(games, fixtureSeasonId) {
+const REQUIRED = 20;
+const list = (Array.isArray(games) ? games : []).filter(g => g && g.eventId != null && Number.isFinite(Number(g.ts))).slice();
+list.sort((a, b) => Number(b.ts) - Number(a.ts));
+const meta = {
+required: REQUIRED,
+seasonId: String(fixtureSeasonId == null ? "" : fixtureSeasonId).trim(),
+status: "SEASON_IDENTITY_UNKNOWN",
+window: [],
+currentSeasonGames: 0,
+previousSeasonGames: 0,
+previousSeasonUsed: false,
+previousSeasonProvenComplete: false
+};
+if (!meta.seasonId) return meta;
+const current = list.filter(g => String(g.seasonId || "") === meta.seasonId);
+const previous = list.filter(g => String(g.seasonId || "") !== meta.seasonId);
+meta.currentSeasonGames = current.length;
+meta.previousSeasonGames = previous.length;
+if (current.length >= REQUIRED) {
+meta.status = "CURRENT_SEASON_ONLY";
+meta.window = current.slice(0, REQUIRED);
+return meta;
+}
+meta.status = current.length ? "CURRENT_SEASON_INCOMPLETE" : "NO_CURRENT_SEASON_GAMES";
+return meta;
+}
 function ssProcessTeamEvents(events, teamId, label, fixtureTournamentId, predictionAsOf) {
 const _bbNormalizedEvents = (Array.isArray(events) ? events : []).map(ev => ssSofaNormalizeEvent(ev, teamId)).filter(ev => ev && ev.id != null);
 try {
@@ -15808,6 +15841,7 @@ competitionId: comp.id == null ? null : String(comp.id),
 competitionName: String(comp.name || ""),
 competitionIdentityLevel: comp.level,
 competitionIdentityField: comp.verifiedField,
+seasonId: ev.season && ev.season.id != null ? String(ev.season.id) : "",
 teamId: tid,
 opponentId: teamIsHome ? awayId : homeId,
 isHome: teamIsHome,
@@ -15847,10 +15881,25 @@ if (_sofaRegPeriods !== 4) return true;
 const mine = [ g.q1, g.q2, g.q3, g.q4 ], opp = [ g.oppQ1, g.oppQ2, g.oppQ3, g.oppQ4 ];
 return mine.every(Number.isInteger) && opp.every(Number.isInteger) && mine.every(v => v >= 0) && opp.every(v => v >= 0) && mine.reduce((a, v) => a + v, 0) === g.myFT && opp.reduce((a, v) => a + v, 0) === g.oppFT && mine[0] + mine[1] === g.h1 && mine[2] + mine[3] === g.h2 && opp[0] + opp[1] === g.oh1 && opp[2] + opp[3] === g.oh2;
 };
-const ftRows = games.filter(_sofaBaseValid).slice(0, 20);
-const h1Rows = games.filter(_sofaHalfValid).slice(0, 20);
+/* STRICT L20 (Step 4): all market rows derive from ONE season-verified window.
+   A newer game missing period data is never skipped in favour of an older
+   convenient game — it simply lowers that market's verified count, which the
+   L20 completeness gate turns into NO PLAY. */
+let _bbFixtureSeasonId = "";
+try {
+_bbFixtureSeasonId = String((typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() : {}).seasonId || "").trim();
+} catch (_eS1) {}
+if (!_bbFixtureSeasonId) {
+try {
+_bbFixtureSeasonId = String(typeof bbModelSeasonId === "function" ? bbModelSeasonId(typeof AppState !== "undefined" ? AppState.context?.data : null) : "").trim();
+} catch (_eS2) {}
+}
+const _bbStrictL20 = bbStrictL20Window(games, _bbFixtureSeasonId);
+const _bbWindow = _bbStrictL20.window;
+const ftRows = _bbWindow.filter(_sofaBaseValid);
+const h1Rows = _bbWindow.filter(_sofaHalfValid);
 const h2Rows = h1Rows;
-const qRows = _sofaRegPeriods === 4 ? games.filter(_sofaQuarterValid).slice(0, 20) : [];
+const qRows = _sofaRegPeriods === 4 ? _bbWindow.filter(_sofaQuarterValid) : [];
 const makeRow = g => ({
 eventId: g.eventId,
 date: g.date,
@@ -15875,6 +15924,7 @@ competitionId: g.competitionId,
 competitionName: g.competitionName,
 competitionIdentityLevel: g.competitionIdentityLevel,
 competitionIdentityField: g.competitionIdentityField,
+seasonId: g.seasonId || "",
 teamId: g.teamId,
 opponentId: g.opponentId,
 isHome: g.isHome,
@@ -15882,7 +15932,7 @@ completed: true,
 provider: "sofascore"
 });
 const overallRows = ftRows.map(makeRow), h1GameRows = h1Rows.map(makeRow), h2GameRows = h2Rows.map(makeRow), qGameRows = qRows.map(makeRow);
-const venueRows = (validFn, home) => games.filter(g => validFn(g) && g.isHome === home).slice(0, 20).map(makeRow);
+const venueRows = (validFn, home) => _bbWindow.filter(g => validFn(g) && g.isHome === home).map(makeRow);
 const homeGameRows5 = venueRows(_sofaBaseValid, true), awayGameRows5 = venueRows(_sofaBaseValid, false);
 const homeH1GameRows5 = venueRows(_sofaHalfValid, true), awayH1GameRows5 = venueRows(_sofaHalfValid, false);
 const homeH2GameRows5 = homeH1GameRows5.slice(), awayH2GameRows5 = awayH1GameRows5.slice();
@@ -15978,6 +16028,37 @@ h2Aligned: h2GameRows.length === out.h2ScoredList.length && h2GameRows.length ==
 overallGameRows: overallRows,
 label: label || ""
 };
+out.strictL20 = {
+status: _bbStrictL20.status,
+required: _bbStrictL20.required,
+seasonId: _bbStrictL20.seasonId,
+currentSeasonGames: _bbStrictL20.currentSeasonGames,
+previousSeasonGames: _bbStrictL20.previousSeasonGames,
+windowSize: _bbWindow.length,
+ftVerified: ftRows.length,
+h1Verified: h1Rows.length,
+qVerified: qRows.length,
+previousSeasonUsed: false,
+previousSeasonProvenComplete: false
+};
+try {
+const _bbRoot = typeof window !== "undefined" ? window : globalThis;
+if (_bbRoot.BBLast20 && typeof _bbRoot.BBLast20.recordGames === "function" && games.length && tid) {
+_bbRoot.BBLast20.recordGames(leagueKey || "", tid, games.map(g => ({
+id: g.eventId,
+completedAt: Number(g.ts) > 0 ? Number(g.ts) * 1e3 : null,
+scheduledAt: Number(g.ts) > 0 ? Number(g.ts) * 1e3 : null,
+homeAway: g.isHome === true ? "home" : g.isHome === false ? "away" : "neutral",
+homeScore: g.isHome ? g.myFT : g.oppFT,
+awayScore: g.isHome ? g.oppFT : g.myFT,
+opponent: String(g.opponentId || ""),
+leagueKey: String(leagueKey || ""),
+seasonId: g.seasonId || "",
+provider: "sofascore",
+verified: true
+})));
+}
+} catch (_bb20Error) {}
 try {
 if (typeof engineDebug === "function") engineDebug("SofaScore overall regulation history built", Object.assign({}, compAudit, {
 acceptedGames: games.length,
@@ -111773,7 +111854,8 @@ else setTimeout(renderPanel, 300);
    fetches. L5/L10/L15/L20 are pure views of this single window — nothing is stored
    or fetched four times. Merge-only and idempotent by game id; games are ordered by
    WHEN THEY WERE PLAYED (completedAt, else scheduledAt), never by download time.
-   Cross-season by design: the window rolls across season boundaries. */
+   The store keeps the rolling window; season strictness is enforced at SELECTION
+   time by bbStrictL20Window (current-season-only, proven previous-season fallback). */
 (function (root) {
   "use strict";
   var LS_KEY = "BB_LAST20_V1";
@@ -112009,7 +112091,7 @@ else setTimeout(renderPanel, 300);
       return "<div><b>" + esc(name || "(unnamed)") + "</b> \u2014 FT " + c.ftScored + "/" + REQUIRED + " scored, " + c.ftAllowed + "/" + REQUIRED + " allowed \u00b7 1H " + c.h1Scored + "/" + REQUIRED + ", " + c.h1Allowed + "/" + REQUIRED + " \u00b7 2H " + c.h2Scored + "/" + REQUIRED + ", " + c.h2Allowed + "/" + REQUIRED + " \u2192 " + (min >= REQUIRED ? "\u2705 20/20 VERIFIED" : "\u26a0\ufe0f " + min + "/20 INCOMPLETE") + "</div>";
     }
     var html = row(aName, aC, aMin) + row(bName, bC, bMin);
-    html += "<div style=\"margin-top:4px;color:#666\">Canonical BBLast20 store: " + (storeStatus ? esc(storeStatus.teams + " team window(s), " + storeStatus.completeTeams + " complete, " + storeStatus.games + " game record(s)") : "unavailable") + " \u00b7 store\u2194team identity link: pending strict-L20 Step 4 integration</div>";
+    html += "<div style=\"margin-top:4px;color:#666\">Canonical BBLast20 store: " + (storeStatus ? esc(storeStatus.teams + " team window(s), " + storeStatus.completeTeams + " complete, " + storeStatus.games + " game record(s)") : "unavailable") + " \u00b7 store\u2194team identity link: wired to the provider fetch path (season-strict selection active)</div>";
     panel.innerHTML = html;
     section.style.display = anyTeam ? "" : "none";
     var statusEl = doc.getElementById("bbL20IntegrityStatus");

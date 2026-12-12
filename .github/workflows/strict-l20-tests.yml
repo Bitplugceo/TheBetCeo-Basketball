@@ -1,0 +1,18 @@
+name: Strict L20 tests
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  strict-l20-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run strict L20 retrieval suite (current-season-only, no previous-season padding, one window for all markets)
+        run: node tests/run-strict-l20-tests.js
