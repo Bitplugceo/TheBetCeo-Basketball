@@ -111327,6 +111327,16 @@ else setTimeout(renderPanel, 300);
         for (var i = 0; i < ids.length; i++) { n++; if (cb(data.teams[ids[i]], ids[i]) === false) break; }
         return n;
       },
+      /* Task 0 memory fix (single-game access): per-prediction evidence (provider
+         retrieval times, venue, period rows) is looked up per selected game instead of
+         building a pass-level evidence map over every ledger game. Same read-only
+         contract as forEachGame: the LIVE object is handed out and must never be
+         mutated. Returns null for an unknown id — never a fabricated game. */
+      getGame: function (cid) {
+        if (cid == null) return null;
+        return (data.games && data.games[String(cid)]) || null;
+      },
+      gameCount: function () { return Object.keys(data.games || {}).length; },
       beginBulk: function () { bulkDepth += 1; },
       endBulk: function () {
         if (bulkDepth > 0) bulkDepth -= 1;
@@ -111814,9 +111824,12 @@ else setTimeout(renderPanel, 300);
 /* === BB-HIST-CRUMB-V1 BEGIN === */
 /* Step 4 Revision 2 Task 0 — crash breadcrumbs. The owner's iOS Safari was killed by
    memory at "Step: wire" and the page simply vanished: with no console there was NO way
-   to tell how far a run got. This block records a tiny append-only trail (last 60
-   stages, < 6KB) in its own key BB_HIST_CRUMB_V1 so the Learning panel can show exactly
-   where the last run died (a "start:" crumb with no matching "end:" = the crash point).
+   to tell how far a run got. This block records a tiny append-only trail (last 40
+   stages, < 2KB serialized: stage text is capped at 80 chars) in its own key
+   BB_HIST_CRUMB_V1 so the Learning panel can show exactly where the last run died (a
+   "start:" crumb with no matching "end:" = the crash point). Sub-stage crumbs make the
+   precise interruption point visible (learner-db open vs cursor page vs market
+   expansion vs source registration) without opening a console.
    No network, no production stores, own key only, every write failure-silent: crumbs
    must never break the run they are measuring. */
 (function (root) {
@@ -111824,7 +111837,8 @@ else setTimeout(renderPanel, 300);
   if (!root || root.__bbHistCrumb) return;
   var SCHEMA = "bb-hist-crumb-v1";
   var LS_KEY = "BB_HIST_CRUMB_V1";
-  var MAX_CRUMBS = 60;
+  var MAX_CRUMBS = 40;
+  var MAX_STAGE_CHARS = 80;
   function readCrumbs() {
     try {
       var raw = root.localStorage ? root.localStorage.getItem(LS_KEY) : null;
@@ -111836,7 +111850,7 @@ else setTimeout(renderPanel, 300);
   function add(stage) {
     try {
       var crumbs = readCrumbs();
-      crumbs.push({ at: Date.now(), stage: String(stage == null ? "" : stage).slice(0, 80) });
+      crumbs.push({ at: Date.now(), stage: String(stage == null ? "" : stage).slice(0, MAX_STAGE_CHARS) });
       if (crumbs.length > MAX_CRUMBS) crumbs = crumbs.slice(-MAX_CRUMBS);
       root.localStorage.setItem(LS_KEY, JSON.stringify({ schemaVersion: SCHEMA, crumbs: crumbs }));
     } catch (_e) {}
@@ -111890,9 +111904,26 @@ else setTimeout(renderPanel, 300);
   function registerSource(name, fn) {
     var n = String(name == null ? "" : name).trim();
     if (!n) return { ok: false, reason: "source_name_required" };
-    if (typeof fn !== "function") return { ok: false, reason: "source_fn_required" };
+    /* Task 0 (bounded sources): a source is either a legacy array-returning function or
+       a paged object { getPage(cursor, limit) -> { items, nextCursor, exhausted, error } }.
+       Large stores MUST use the paged contract; the legacy array form stays for small
+       compatibility callers only. */
+    var isFn = typeof fn === "function";
+    var isPaged = !!fn && typeof fn === "object" && typeof fn.getPage === "function";
+    if (!isFn && !isPaged) return { ok: false, reason: "source_fn_required" };
     sources[n] = fn;
     return { ok: true, name: n };
+  }
+  function sourceIsPaged(s) { return !!s && typeof s === "object" && typeof s.getPage === "function"; }
+  function sourcePage(source, cursor, limit) {
+    return Promise.resolve().then(function () { return source.getPage(cursor, limit); }).then(function (page) {
+      if (!page || typeof page !== "object" || !Array.isArray(page.items)) {
+        return { items: [], nextCursor: null, exhausted: true, error: "source_page_invalid" };
+      }
+      return { items: page.items, nextCursor: page.nextCursor || null, exhausted: page.exhausted === true, error: page.error || null, skipped: page.skipped || [] };
+    }, function (err) {
+      return { items: [], nextCursor: null, exhausted: true, error: String(err && err.message || err) };
+    });
   }
 
   function readState() {
@@ -111919,20 +111950,34 @@ else setTimeout(renderPanel, 300);
     }
   }
 
-  /* Team-name index built from the ONE pass-level ledger snapshot. A tracker name
+  /* Team-name index built from the ledger's TEAM store (bounded by team count, never by
+     game count) with nameHistory and alias names included. A tracker/learner name
      resolves only when it maps to exactly one canonical team. */
-  function buildNameIndex(snapshot) {
-    var idx = {};
-    var games = snapshot && snapshot.games || {};
-    Object.keys(games).forEach(function (cid) {
-      var g = games[cid];
-      [g.homeTeam, g.awayTeam].forEach(function (t) {
-        if (!t || !t.nameNormalized) return;
-        var key = t.nameNormalized;
-        if (!idx[key]) idx[key] = {};
-        idx[key][t.canonicalId] = true;
+  function buildNameIndex(ledger) {
+    var idx = Object.create(null);
+    function addName(norm, cid) {
+      if (!norm || !cid) return;
+      if (!idx[norm]) idx[norm] = {};
+      idx[norm][cid] = true;
+    }
+    function addTeam(t) {
+      if (!t) return;
+      var cid = t.canonicalId;
+      addName(t.nameNormalized, cid);
+      (Array.isArray(t.nameHistory) ? t.nameHistory : []).forEach(function (h) { addName(h && h.nameNormalized, cid); });
+      Object.keys(t.aliases || {}).forEach(function (k) { addName(t.aliases[k] && t.aliases[k].nameNormalized, cid); });
+    }
+    if (ledger && typeof ledger.forEachTeam === "function") {
+      ledger.forEachTeam(function (t, cid) {
+        if (!t) return;
+        if (!t.canonicalId && cid) t = Object.assign({}, t, { canonicalId: cid });
+        addTeam(t);
       });
-    });
+    } else {
+      var snapshot = ledger && typeof ledger.snapshot === "function" ? ledger.snapshot() : null;
+      var teams = snapshot && snapshot.teams || {};
+      Object.keys(teams).forEach(function (cid) { addTeam(teams[cid]); });
+    }
     Object.keys(idx).forEach(function (k) { idx[k] = Object.keys(idx[k]).sort(); });
     return idx;
   }
@@ -111980,7 +112025,11 @@ else setTimeout(renderPanel, 300);
     };
   }
 
-  function processPrediction(ledger, rec, nameIndex, snapGames, last20Stats, session) {
+  /* Signature note (Task 0 memory fix): `getGame` replaces the pass-level evidence map.
+     Evidence (provider retrieval times, venue, period rows) is looked up per selected
+     game through ledger.getGame() instead of walking/cloning the whole ledger once per
+     pass. `session` carries per-pass accumulators (samples out-box, last-20 stats). */
+  function processPrediction(ledger, rec, nameIndex, getGame, last20Stats, session) {
     var base = {
       predictionId: rec.predictionId == null ? null : String(rec.predictionId),
       source: rec.source || null,
@@ -112014,23 +112063,31 @@ else setTimeout(renderPanel, 300);
     if (!rec2 || rec2.ok !== true) {
       return Object.assign(base, { dataStatus: "UNRECOVERABLE", reason: "reconstruction_failed:" + String(rec2 && rec2.reason || "unknown"), teams: { home: resolved.home, away: resolved.away }, windows: null, availableCount: { home: 0, away: 0 }, reconstruction: null });
     }
-    /* Step 4 Revision 2 (contract §5) — season identity. When the prediction row carries an
-       explicit seasonId (learner batches do), the windows are scoped STRICTLY to that season
-       and any truncation is reported honestly; without one the reconstruction stays
-       competition-scoped (season unresolved — never guessed) and the stored samples keep each
-       game's seasonId so the season composition stays measurable. The FULL competition-scoped
-       history is still what the ledger stores via storeReconstruction(rec2). */
-    var explicitSeasonId = rec.sourceMeta && rec.sourceMeta.seasonId != null && String(rec.sourceMeta.seasonId).trim() !== "" ? String(rec.sourceMeta.seasonId) : null;
+    /* Operation Godfather (Step 4 §4C) — ROLLING cross-season history. The previous
+       strict single-season filter dropped valid previous-season games whenever the
+       current season had fewer than 20 eligible games, permanently truncating L20. The
+       rolling scope is: same canonical competition, same canonical team, strictly before
+       the prediction cutoff, verified completed games, newest first — ACROSS season
+       boundaries. Every sample row keeps its TRUE seasonId and the season composition is
+       reported honestly; the requested seasonId (when the source row carries one) is
+       recorded but NEVER used to remove eligible games. */
+    var requestedSeasonId = rec.sourceMeta && rec.sourceMeta.seasonId != null && String(rec.sourceMeta.seasonId).trim() !== "" ? String(rec.sourceMeta.seasonId) : null;
     var homeHist = rec2.reconstruction.home.orderedHistory;
     var awayHist = rec2.reconstruction.away.orderedHistory;
-    var seasonScope = { mode: explicitSeasonId ? "EXPLICIT_SEASON_STRICT" : "COMPETITION_SCOPED_SEASON_UNRESOLVED", seasonId: explicitSeasonId || null };
-    if (explicitSeasonId) {
-      var seasonFilter = function (g) { return String(g.seasonId == null ? "" : g.seasonId) === explicitSeasonId; };
-      homeHist = Object.assign({}, homeHist, { games: homeHist.games.filter(seasonFilter), seasonScoped: true, seasonId: explicitSeasonId });
-      homeHist.availableCount = homeHist.games.length;
-      awayHist = Object.assign({}, awayHist, { games: awayHist.games.filter(seasonFilter), seasonScoped: true, seasonId: explicitSeasonId });
-      awayHist.availableCount = awayHist.games.length;
+    function seasonCompositionOf(games) {
+      var counts = {};
+      (games || []).forEach(function (g) {
+        var s = g.seasonId == null ? "UNSPECIFIED" : String(g.seasonId);
+        counts[s] = (counts[s] || 0) + 1;
+      });
+      return counts;
     }
+    var seasonScope = {
+      mode: "COMPETITION_SCOPED_ROLLING",
+      requestedSeasonId: requestedSeasonId,
+      seasonFilterApplied: false,
+      seasons: { home: seasonCompositionOf(homeHist.games), away: seasonCompositionOf(awayHist.games) }
+    };
     /* Aggregate unique game identities across this pass's last-20 windows. A game
        shared by many predictions (or appearing in both teams' histories) counts once. */
     if (last20Stats) {
@@ -112064,12 +112121,12 @@ else setTimeout(renderPanel, 300);
     /* Close-out order C6: per-game knownAtPrediction — was this game present in the
        stores BEFORE the prediction was made? Evidence: the earliest preserved provider
        claim retrieval time. No retrievable claim timestamps => "unknown" (never guessed). */
-    /* The pass-level snapshot is shared by every prediction in this repair pass.
-       Never deep-clone the full ledger from inside this per-prediction function. */
-    snapGames = snapGames || {};
+    /* Evidence is read per selected game through getGame() — never a pass-level
+       snapshot or per-game clone from inside this per-prediction function. */
+    getGame = typeof getGame === "function" ? getGame : function () { return null; };
     var ptMs = isFiniteMs(base.capturedAt) ? base.capturedAt : base.cutoffMs;
     function knownAtPredictionOf(g) {
-      var f = snapGames[g.canonicalId] || null;
+      var f = getGame(g.canonicalId);
       if (!f || !f.providers) return "unknown";
       var times = [];
       Object.keys(f.providers).forEach(function (k) {
@@ -112102,7 +112159,7 @@ else setTimeout(renderPanel, 300);
     function periodAvailability(games, teamCanonicalId) {
       var withPeriods = 0, partialPeriods = 0, withoutPeriods = 0;
       games.forEach(function (g) {
-        var f = snapGames[g.canonicalId];
+        var f = getGame(g.canonicalId);
         var ph = f && f.scores && Array.isArray(f.scores.periodsHome) ? f.scores.periodsHome : null;
         var pa = f && f.scores && Array.isArray(f.scores.periodsAway) ? f.scores.periodsAway : null;
         var mine = g.homeTeamCanonicalId === teamCanonicalId ? ph : pa;
@@ -112120,10 +112177,15 @@ else setTimeout(renderPanel, 300);
     var samplesRef = null;
     if (session && typeof root.__bbHistSamplesBuild === "function") {
       try {
-        var sres = root.__bbHistSamplesBuild({ predictionId: base.predictionId, leagueKey: base.leagueKey, cutoffMs: base.cutoffMs, seasonScope: seasonScope, history: { home: homeHist, away: awayHist }, snapGames: snapGames });
+        var sres = root.__bbHistSamplesBuild({ predictionId: base.predictionId, leagueKey: base.leagueKey, cutoffMs: base.cutoffMs, seasonScope: seasonScope, history: { home: homeHist, away: awayHist }, getGame: getGame });
         if (sres && sres.ok === true && sres.record) {
           session.samplesOut[base.predictionId] = sres.record;
-          samplesRef = { stored: true, homeGames: sres.record.h.g.length, awayGames: sres.record.a.g.length };
+          /* Persistence honesty (Step 4 §10): a built sample is NOT a stored sample.
+             The stored flag is set ONLY after the durable write is confirmed (see the
+             samples flush in the chunk/queue drivers); until then the row reports
+             pending, so a failed write can never be reported as durable coverage. */
+          samplesRef = { stored: false, pending: true, homeGames: sres.record.h.g.length, awayGames: sres.record.a.g.length };
+          if (session.samplesPending) session.samplesPending[base.predictionId] = samplesRef;
         } else samplesRef = { stored: false, reason: (sres && sres.reason) || "samples_build_failed" };
       } catch (_sbErr) { samplesRef = { stored: false, reason: "samples_build_error" }; }
     }
@@ -112225,8 +112287,12 @@ else setTimeout(renderPanel, 300);
     };
   }
 
-  /* Prepare once per pass: source collection, durable state read, ledger snapshot,
-     team-name index and ledger bulk mode are all shared by every 10-row UI chunk. */
+  /* Prepare once per pass: durable state read, team-name index and ledger bulk mode are
+     shared by every 10-row UI chunk. Source collection is BOUNDED: paged sources are
+     drained page-by-page (sourcePage contract); the legacy array form stays for small
+     compatibility callers. The old full-ledger evidence walk is GONE: per-game evidence
+     is looked up through ledger.getGame() inside processPrediction. */
+  var SOURCE_PAGE_ROWS = 200;
   function prepareRepairJob(opts) {
     opts = opts || {};
     var startedAt = Date.now();
@@ -112235,18 +112301,40 @@ else setTimeout(renderPanel, 300);
       var state = readState();
       var collected = [];
       var sourceErrors = [];
+      function absorb(name, rows) {
+        (Array.isArray(rows) ? rows : []).forEach(function (r) { collected.push(Object.assign({}, r, { source: r.source || name })); });
+      }
+      var collectChain = Promise.resolve();
       Object.keys(sources).forEach(function (name) {
-        try {
-          var rows = sources[name]() || [];
-          if (!Array.isArray(rows)) { sourceErrors.push(name + ":source_did_not_return_array"); return; }
-          rows.forEach(function (r) { collected.push(Object.assign({}, r, { source: r.source || name })); });
-        } catch (e) { sourceErrors.push(name + ":" + String(e && e.message || e)); }
+        var s = sources[name];
+        if (sourceIsPaged(s)) {
+          collectChain = collectChain.then(function () {
+            function drain(cursor) {
+              return sourcePage(s, cursor, SOURCE_PAGE_ROWS).then(function (page) {
+                if (page.error) { sourceErrors.push(name + ":" + page.error); return; }
+                absorb(name, page.items);
+                (page.skipped || []).forEach(function (sk) { sourceErrors.push(name + ":skipped:" + String(sk && sk.reason || "unknown")); });
+                if (!page.exhausted && page.nextCursor) return drain(page.nextCursor);
+              });
+            }
+            return drain(null);
+          }, function (e) { sourceErrors.push(name + ":" + String(e && e.message || e)); });
+        } else {
+          collectChain = collectChain.then(function () {
+            try {
+              var rows = s() || [];
+              if (!Array.isArray(rows)) { sourceErrors.push(name + ":source_did_not_return_array"); return; }
+              absorb(name, rows);
+            } catch (e) { sourceErrors.push(name + ":" + String(e && e.message || e)); }
+          });
+        }
       });
-      if (Array.isArray(opts.predictions)) collected = collected.concat(opts.predictions.map(function (r) { return Object.assign({}, r, { source: r.source || "direct-call" }); }));
-      var seen = Object.create(null);
-      var duplicates = [];
-      var jobs = [];
-      var invalidRecords = 0;
+      return collectChain.then(function () {
+        if (Array.isArray(opts.predictions)) collected = collected.concat(opts.predictions.map(function (r) { return Object.assign({}, r, { source: r.source || "direct-call" }); }));
+        var seen = Object.create(null);
+        var duplicates = [];
+        var jobs = [];
+        var invalidRecords = 0;
       collected.forEach(function (r) {
         var pid = r && r.predictionId != null ? String(r.predictionId) : null;
         if (!pid) { invalidRecords++; return; }
@@ -112255,56 +112343,26 @@ else setTimeout(renderPanel, 300);
         jobs.push(r);
       });
 
-      /* Task 0 memory fix: NEVER deep-clone the whole ledger on a phone — the full
-         JSON.clone of every game + claim history OOM-killed the owner's Safari tab right
-         after "Step: wire". Walk the live games once and keep ONLY the compact evidence
-         this pass needs: the normalized-name identity index and a per-game evidence map
-         (provider retrieval times + record ids, period rows, venue name, team raw
-         names). Deterministic and equivalent to the old snapshot path (tests assert
-         fingerprint equality). If the ledger predates forEachGame, fall back to it. */
-      if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:repair_walk");
-      var nameIndex = Object.create(null);
-      var snapGames = Object.create(null);
-      var walkedGames = 0;
+      /* Task 0 memory fix (final form): the pass-level per-game evidence walk is gone.
+         The name index is built from the ledger's bounded TEAM store, and per-game
+         evidence (provider retrieval times, venue, period rows) is read per selected
+         game through ledger.getGame() inside processPrediction. No pass allocates an
+         object per ledger game any more. If the ledger predates getGame, a snapshot
+         fallback keeps old ledgers working (never taken on current code). */
+      if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:repair_name_index");
+      var nameIndex = buildNameIndex(ledger);
       var usedSnapshot = false;
-      if (typeof ledger.forEachGame === "function") {
-        ledger.forEachGame(function (g, cid) {
-          if (!g || !cid) return;
-          walkedGames++;
-          [g.homeTeam, g.awayTeam].forEach(function (t) {
-            if (!t || !t.nameNormalized) return;
-            var k = t.nameNormalized;
-            if (!nameIndex[k]) nameIndex[k] = {};
-            nameIndex[k][t.canonicalId] = true;
-          });
-          var ev = {};
-          var provs = g.providers || {};
-          var pk = Object.keys(provs);
-          if (pk.length) {
-            var pmap = {};
-            for (var pi = 0; pi < pk.length; pi++) {
-              var claim = provs[pk[pi]];
-              pmap[pk[pi]] = { retrievedAt: claim && claim.retrievedAt, providerRecordId: claim && claim.providerRecordId };
-            }
-            ev.providers = pmap;
-          }
-          var sc = g.scores || {};
-          if (sc.periodsHome || sc.periodsAway) ev.scores = { periodsHome: sc.periodsHome || null, periodsAway: sc.periodsAway || null };
-          if (g.venue && g.venue.name) ev.venue = { name: String(g.venue.name) };
-          if (g.homeTeam && g.homeTeam.nameRaw) ev.homeTeam = { nameRaw: String(g.homeTeam.nameRaw) };
-          if (g.awayTeam && g.awayTeam.nameRaw) ev.awayTeam = { nameRaw: String(g.awayTeam.nameRaw) };
-          snapGames[cid] = ev;
-        });
+      var getGame;
+      if (typeof ledger.getGame === "function") {
+        getGame = function (cid) { return ledger.getGame(cid); };
       } else {
         usedSnapshot = true;
         var snapshot = ledger.snapshot();
         var snapGamesFull = snapshot && snapshot.games || {};
-        nameIndex = buildNameIndex({ games: snapGamesFull });
-        snapGames = snapGamesFull;
-        snapshot = null;
+        nameIndex = buildNameIndex({ snapshot: function () { return { teams: snapshot && snapshot.teams || {} }; } });
+        getGame = function (cid) { return snapGamesFull[cid] || null; };
       }
-      Object.keys(nameIndex).forEach(function (k) { nameIndex[k] = Object.keys(nameIndex[k]).sort(); });
-      if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:repair_walk(" + walkedGames + ")");
+      if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:repair_name_index");
       var bulkStarted = false;
       if (typeof ledger.beginBulk === "function" && typeof ledger.endBulk === "function") {
         ledger.beginBulk();
@@ -112324,8 +112382,9 @@ else setTimeout(renderPanel, 300);
         processed: Object.create(null),
         processingErrors: [],
         nameIndex: nameIndex,
-        snapGames: snapGames,
+        getGame: getGame,
         samplesOut: Object.create(null),
+        samplesPending: Object.create(null),
         samplesStored: 0,
         samplesErrors: [],
         last20Stats: { gameIds: Object.create(null), correctedGameIds: Object.create(null), fullSupportPredictions: 0, processedPredictions: 0 },
@@ -112334,12 +112393,13 @@ else setTimeout(renderPanel, 300);
         diagnostics: {
           sourceCollections: Object.keys(sources).length,
           ledgerSnapshots: usedSnapshot ? 1 : 0,
-          gamesWalked: walkedGames,
+          gamesWalked: 0,
           nameIndexBuilds: 1,
           coverageReports: 0,
           repairStoreWrites: 0
         }
       };
+      });
     });
   }
 
@@ -112417,7 +112477,7 @@ else setTimeout(renderPanel, 300);
         total: session.total, invalidRecords: session.invalidRecords,
         duplicates: session.duplicates, last20: last20, sourceErrors: session.sourceErrors,
         processingErrors: session.processingErrors, byDataStatus: state.report.byDataStatus,
-        samples: { stored: session.samplesStored, pending: Object.keys(session.samplesOut).length, errors: session.samplesErrors },
+        samples: { stored: session.samplesStored, pending: Object.keys(session.samplesPending).length, errors: session.samplesErrors },
         diagnostics: session.diagnostics, report: state.report
       };
       return session.result;
@@ -112427,9 +112487,15 @@ else setTimeout(renderPanel, 300);
     var wr = writeState(state);
     if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:repair_store_write");
     session.diagnostics.repairStoreWrites += 1;
+    /* Persistence honesty (Step 4 §10/§13): a run is NOT successful when required
+       samples failed to persist. samplesErrors participates in the verdict, and pending
+       (built-but-unpersisted) samples are reported separately. */
+    var samplesFailed = session.samplesErrors.length > 0;
     session.result = {
-      ok: !!wr.ok && session.processingErrors.length === 0,
-      reason: !wr.ok ? "repair_store_persistence_failed" : (session.processingErrors.length ? "prediction_processing_errors" : null),
+      ok: !!wr.ok && session.processingErrors.length === 0 && !samplesFailed,
+      reason: !wr.ok ? "repair_store_persistence_failed"
+        : samplesFailed ? "samples_persistence_failed"
+        : (session.processingErrors.length ? "prediction_processing_errors" : null),
       startedAt: startedAt, durationMs: Date.now() - startedAt,
       collected: session.jobs.length + session.invalidRecords + session.duplicates.length,
       processed: Object.keys(session.processed).length, attempted: session.done,
@@ -112437,7 +112503,7 @@ else setTimeout(renderPanel, 300);
       duplicates: session.duplicates, last20: last20, sourceErrors: session.sourceErrors,
       processingErrors: session.processingErrors,
       byDataStatus: state.report.byDataStatus,
-      samples: { stored: session.samplesStored, pending: Object.keys(session.samplesOut).length, errors: session.samplesErrors },
+      samples: { stored: session.samplesStored, pending: Object.keys(session.samplesPending).length, errors: session.samplesErrors },
       storage: wr, diagnostics: session.diagnostics, report: state.report
     };
     return session.result;
@@ -112454,7 +112520,7 @@ else setTimeout(renderPanel, 300);
     rows.forEach(function (r) {
       var record = null;
       try {
-        record = processPrediction(session.ledger, r, session.nameIndex, session.snapGames, session.last20Stats, session);
+        record = processPrediction(session.ledger, r, session.nameIndex, session.getGame, session.last20Stats, session);
         if (record && record.predictionId) session.processed[record.predictionId] = record;
       } catch (e) {
         session.processingErrors.push(String(r && r.predictionId || "unknown") + ":" + String(e && e.message || e));
@@ -112466,25 +112532,46 @@ else setTimeout(renderPanel, 300);
     });
     /* Task 2 durability: samples are flushed to their own store after EVERY chunk, so an
        interrupted run keeps everything it already processed (the store is the checkpoint;
-       put() is merge-only and idempotent per predictionId). */
+       put() is merge-only and idempotent per predictionId). The flush is
+       transaction-confirmed: `stored` counts ONLY what the store actually reported, and
+       the repair record's samples reference flips to stored:true only after the durable
+       write succeeded — never merely because the sample was built in memory. */
+    var flushP = Promise.resolve();
     if (typeof root.__bbHistSamplesPut === "function") {
       var sampleIds = Object.keys(session.samplesOut);
       if (sampleIds.length) {
-        var putRes = null;
         if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:samples_flush(" + sampleIds.length + ")");
+        var putRes = null;
         try { putRes = root.__bbHistSamplesPut(session.samplesOut); }
-        catch (_spErr) { putRes = { ok: false, reason: "samples_put_error", error: String(_spErr && _spErr.message || _spErr) }; }
-        if (putRes && putRes.ok === true) { session.samplesStored += sampleIds.length; session.samplesOut = Object.create(null); }
-        else session.samplesErrors.push(String((putRes && (putRes.reason || putRes.error)) || "samples_put_failed"));
-        if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:samples_flush");
+        catch (_spErr) { putRes = Promise.reject(_spErr); }
+        flushP = Promise.resolve(putRes).then(function (res) {
+          if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:samples_flush");
+          var storedCount = res && typeof res.stored === "number" ? res.stored : (res && res.ok === true ? sampleIds.length : 0);
+          if (res && res.ok === true) {
+            session.samplesStored += storedCount;
+            sampleIds.forEach(function (pid) {
+              var rec = session.processed[pid];
+              if (rec && rec.samples && rec.samples.pending) { rec.samples.stored = true; rec.samples.pending = false; }
+              delete session.samplesPending[pid];
+            });
+            session.samplesOut = Object.create(null);
+          } else {
+            session.samplesErrors.push(String((res && (res.reason || res.error)) || "samples_put_failed"));
+          }
+        }, function (err) {
+          if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:samples_flush(error)");
+          session.samplesErrors.push("samples_put_error:" + String(err && err.message || err));
+        });
       }
     }
-    if (opts.finalize === true) return Promise.resolve(finalizeRepairJob(session));
-    return Promise.resolve({
-      ok: true, startedAt: session.startedAt, chunkProcessed: session.done - chunkStart,
-      processed: Object.keys(session.processed).length, attempted: session.done,
-      total: session.total, progress: { done: session.done, total: session.total },
-      last20: repairLast20Summary(session)
+    return flushP.then(function () {
+      if (opts.finalize === true) return finalizeRepairJob(session);
+      return {
+        ok: true, startedAt: session.startedAt, chunkProcessed: session.done - chunkStart,
+        processed: Object.keys(session.processed).length, attempted: session.done,
+        total: session.total, progress: { done: session.done, total: session.total },
+        last20: repairLast20Summary(session)
+      };
     });
   }
 
@@ -112522,6 +112609,19 @@ else setTimeout(renderPanel, 300);
   root.__bbHistRepairPrepare = prepareRepairJob;
   root.__bbHistRepairRun = runRepairJob;
   root.__bbHistRepairStatus = repairStatus;
+  /* Durable-queue integration (BB-HIST-QUEUE-V1): the queue drives the SAME production
+     processPrediction per bounded fixture batch, with per-game evidence through
+     ledger.getGame() and the shared team-name index. Nothing here changes the ledger's
+     identity or verification rules. */
+  root.__bbHistRepairCore = {
+    buildNameIndex: buildNameIndex,
+    processPrediction: processPrediction,
+    fingerprintOf: fingerprintOf,
+    sourceIsPaged: sourceIsPaged,
+    sourcePage: sourcePage,
+    sourceNames: function () { return Object.keys(sources); }
+  };
+  root.__bbHistRepairGetSource = function (n) { return sources[n] || null; };
   root.__bbHistRepairRecords = function () { return clone(readState().records); };
   root.__bbHistRepairReport = function () { return clone(readState().report); };
   /* Read-only full-state clone for the durable R2 backup (BB-HIST-R2SYNC-V1).
@@ -113103,31 +113203,58 @@ else setTimeout(renderPanel, 300);
   }
 
   /* ---------------- C1b: learner batch -> prediction records ---------------- */
+  /* Task 0 (team identity): learner batches carry the input provider's own team IDs
+     (teamAId/teamBId) alongside the names. The provider namespace is known from the
+     batch's own inputSource ("auto" = the app's normal ESPN input path); the ID is
+     attached to the team object ONLY with that exact provider namespace and is kept in
+     sourceMeta as well. With an unknown namespace the row stays name-only — an ID is
+     never silently assumed to belong to another provider. */
+  function learnerProviderNamespace(batch) {
+    var src = String(batch && batch.inputSource || "").trim().toLowerCase();
+    if (src === "auto" || src.indexOf("espn") === 0) return "espn-api-backfill";
+    return null;
+  }
+  function learnerTeamSide(batch, which) {
+    var nameRaw = which === "A" ? batch.teamAName : batch.teamBName;
+    var pid = which === "A" ? batch.teamAId : batch.teamBId;
+    var ns = learnerProviderNamespace(batch);
+    var t = { nameRaw: nameRaw == null ? "" : String(nameRaw) };
+    if (ns && pid != null && String(pid).trim() !== "") { t.providerName = ns; t.providerId = String(pid); }
+    return t;
+  }
+  function learnerBatchToRows(b, sourceName) {
+    var rows = [], skipped = [];
+    if (!b || !b.id) { skipped.push({ source: sourceName, reason: "batch_without_id" }); return { rows: rows, skipped: skipped };
+    }
+    var capturedAt = Number(b.capturedAtMs);
+    var eventDateMs = Number(b.eventDateMs);
+    var markets = Array.isArray(b.markets) ? b.markets : [];
+    if (!markets.length) {
+      skipped.push({ source: sourceName, batchId: String(b.id), reason: "batch_without_market_rows" });
+      return { rows: rows, skipped: skipped };
+    }
+    markets.forEach(function (m) {
+      var mk = m && m.marketKey ? String(m.marketKey) : "";
+      if (!mk) { skipped.push({ source: sourceName, batchId: String(b.id), reason: "market_row_without_marketKey" }); return; }
+      rows.push({
+        predictionId: "learner:" + String(b.id) + ":" + mk,
+        leagueKey: b.league == null ? null : String(b.league),
+        market: mk,
+        capturedAt: isFiniteMs(capturedAt) ? capturedAt : null,
+        cutoffMs: isFiniteMs(eventDateMs) ? eventDateMs : null,
+        homeTeam: learnerTeamSide(b, "A"),
+        awayTeam: learnerTeamSide(b, "B"),
+        sourceMeta: { batchId: String(b.id), inputSource: b.inputSource || null, teamAId: b.teamAId || null, teamBId: b.teamBId || null, eventId: b.eventId || null, competitionId: b.competitionId || null, seasonId: b.seasonId || null }
+      });
+    });
+    return { rows: rows, skipped: skipped };
+  }
   function learnerBatchRows(batches, sourceName) {
     var rows = [], skipped = [];
     (Array.isArray(batches) ? batches : []).forEach(function (b) {
-      if (!b || !b.id) { skipped.push({ source: sourceName, reason: "batch_without_id" }); return; }
-      var capturedAt = Number(b.capturedAtMs);
-      var eventDateMs = Number(b.eventDateMs);
-      var markets = Array.isArray(b.markets) ? b.markets : [];
-      if (!markets.length) {
-        skipped.push({ source: sourceName, batchId: String(b.id), reason: "batch_without_market_rows" });
-        return;
-      }
-      markets.forEach(function (m) {
-        var mk = m && m.marketKey ? String(m.marketKey) : "";
-        if (!mk) { skipped.push({ source: sourceName, batchId: String(b.id), reason: "market_row_without_marketKey" }); return; }
-        rows.push({
-          predictionId: "learner:" + String(b.id) + ":" + mk,
-          leagueKey: b.league == null ? null : String(b.league),
-          market: mk,
-          capturedAt: isFiniteMs(capturedAt) ? capturedAt : null,
-          cutoffMs: isFiniteMs(eventDateMs) ? eventDateMs : null,
-          homeTeam: { nameRaw: b.teamAName == null ? "" : String(b.teamAName) },
-          awayTeam: { nameRaw: b.teamBName == null ? "" : String(b.teamBName) },
-          sourceMeta: { batchId: String(b.id), teamAId: b.teamAId || null, teamBId: b.teamBId || null, eventId: b.eventId || null, competitionId: b.competitionId || null, seasonId: b.seasonId || null }
-        });
-      });
+      var r = learnerBatchToRows(b, sourceName);
+      rows = rows.concat(r.rows);
+      skipped = skipped.concat(r.skipped);
     });
     return { rows: rows, skipped: skipped };
   }
@@ -113139,24 +113266,187 @@ else setTimeout(renderPanel, 300);
     return { rows: r.rows, skipped: r.skipped, error: null };
   }
 
-  /* ---------------- C1c: learner IndexedDB source (async read, then sync registration) ---------------- */
-  function idbReadAllBatches() {
+  /* ---------------- C1c: learner IndexedDB source (BOUNDED cursor paging) ----------------
+     Task 0 memory fix — this was the Safari crash at "Step: wire". The old reader used
+     getAll() to pull EVERY learner batch into one array and then expanded every market
+     row of every batch into one global array. It now reads a bounded page of batches via
+     openCursor() with a stable continuation cursor { lastBatchId, partial }, expands at
+     most `limit` market rows per page, resumes mid-batch via store.get(partial.id),
+     opens/closes the connection per page, and reports open/transaction/cursor errors
+     (including blocked upgrades and timeouts) honestly without losing the continuation
+     point. The database key schema is unchanged: store "batches", key path "id". */
+  var AL_PAGE_DEFAULT_ROWS = 50;
+  var AL_PAGE_MAX_ROWS = 200;
+  var AL_OPEN_TIMEOUT_MS = 10000;
+  function idbKeyRange() {
+    if (typeof root.IDBKeyRange === "function") return root.IDBKeyRange;
+    if (typeof IDBKeyRange === "function") return IDBKeyRange;
+    return null;
+  }
+  function idbOpenLearnerDb() {
     return new Promise(function (resolve) {
       if (!root.indexedDB) { resolve({ ok: false, reason: "indexedDB_unavailable" }); return; }
+      var settled = false, timer = null;
+      function finish(res) {
+        if (settled) return;
+        settled = true;
+        if (timer !== null) { try { root.clearTimeout(timer); } catch (_ct) {} }
+        resolve(res);
+      }
       var rq;
-      try { rq = root.indexedDB.open(AL_DB); } catch (e) { resolve({ ok: false, reason: "indexedDB_open_threw", error: String(e && e.message || e) }); return; }
-      rq.onerror = function () { resolve({ ok: false, reason: "indexedDB_open_failed" }); };
-      rq.onsuccess = function () {
-        var db = rq.result;
+      try { rq = root.indexedDB.open(AL_DB); } catch (e) { finish({ ok: false, reason: "indexedDB_open_threw", error: String(e && e.message || e) }); return; }
+      if (rq && typeof rq === "object") {
+        rq.onblocked = function () { finish({ ok: false, reason: "indexedDB_open_blocked" }); };
+        rq.onerror = function () { finish({ ok: false, reason: "indexedDB_open_failed", error: rq.error ? String(rq.error) : null }); };
+        rq.onsuccess = function () { finish({ ok: true, db: rq.result }); };
+      }
+      if (typeof root.setTimeout === "function") {
+        timer = root.setTimeout(function () { finish({ ok: false, reason: "indexedDB_open_timeout" }); }, AL_OPEN_TIMEOUT_MS);
+      }
+    });
+  }
+  /* Expands ONE batch into market rows starting at marketOffset, stopping at the row
+     budget. Returns { rows, skipped, consumedAll, nextOffset }. */
+  function expandBatchPage(b, sourceName, marketOffset, rowBudget) {
+    var rows = [], skipped = [];
+    var full = learnerBatchToRows(b, sourceName);
+    skipped = full.skipped;
+    var start = Math.max(0, marketOffset | 0);
+    for (var i = start; i < full.rows.length && rows.length < rowBudget; i++) rows.push(full.rows[i]);
+    var nextOffset = start + rows.length;
+    return { rows: rows, skipped: skipped, consumedAll: nextOffset >= full.rows.length, nextOffset: nextOffset, totalRows: full.rows.length };
+  }
+  function idbReadMarketRowPage(cursor, limit) {
+    cursor = cursor && typeof cursor === "object" ? cursor : {};
+    var rowLimit = Math.max(1, Math.min(AL_PAGE_MAX_ROWS, Math.floor(Number(limit) || AL_PAGE_DEFAULT_ROWS)));
+    return idbOpenLearnerDb().then(function (opened) {
+      if (!opened.ok) return { items: [], nextCursor: cursor, exhausted: false, error: opened.reason, errorDetail: opened.error || null };
+      var db = opened.db;
+      return new Promise(function (resolve) {
         var tx, store;
         try { tx = db.transaction(["batches"], "readonly"); store = tx.objectStore("batches"); }
-        catch (e) { db.close(); resolve({ ok: false, reason: "batches_store_missing" }); return; }
-        var req = typeof store.getAll === "function" ? store.getAll() : null;
-        if (!req) { db.close(); resolve({ ok: false, reason: "getAll_unsupported" }); return; }
-        req.onsuccess = function () { db.close(); resolve({ ok: true, batches: req.result || [] }); };
-        req.onerror = function () { db.close(); resolve({ ok: false, reason: "getAll_failed" }); };
-      };
+        catch (e) { try { db.close(); } catch (_c1) {} resolve({ items: [], nextCursor: cursor, exhausted: false, error: "batches_store_missing" }); return; }
+        var pos = { lastBatchId: cursor.lastBatchId != null ? cursor.lastBatchId : null, partial: cursor.partial || null };
+        var items = [], skipped = [], failed = null, exhausted = false, done = false;
+        function finish() {
+          if (done) return;
+          done = true;
+          try { db.close(); } catch (_c2) {}
+          resolve({ items: items, skipped: skipped, nextCursor: pos, exhausted: exhausted, error: failed });
+        }
+        function expandWithBudget(b) {
+          var off = pos.partial && pos.partial.id != null && String(pos.partial.id) === String(b.id) ? (pos.partial.marketOffset | 0) : 0;
+          var exp = expandBatchPage(b, "learner-idb", off, rowLimit - items.length);
+          items = items.concat(exp.rows);
+          skipped = skipped.concat(exp.skipped);
+          if (exp.consumedAll) { pos.lastBatchId = b.id; pos.partial = null; }
+          else { pos.lastBatchId = b.id; pos.partial = { id: b.id, marketOffset: exp.nextOffset }; }
+        }
+        function readCursorPage() {
+          var range = null;
+          if (pos.lastBatchId != null) {
+            var KR = idbKeyRange();
+            if (!KR) { failed = "idbkeyrange_unavailable"; return; }
+            try { range = KR.lowerBound(pos.lastBatchId, true); } catch (e) { failed = "cursor_range_failed"; return; }
+          }
+          var rq;
+          try { rq = typeof store.openCursor === "function" ? store.openCursor(range) : null; }
+          catch (e) { failed = "cursor_open_failed:" + String(e && e.message || e); return; }
+          if (!rq) { failed = "openCursor_unsupported"; return; }
+          rq.onsuccess = function () {
+            var c = rq.result;
+            if (!c) { exhausted = true; return; }
+            var b = c.value;
+            if (b && b.id != null && items.length < rowLimit) expandWithBudget(b);
+            if (items.length >= rowLimit || failed) return;
+            try { c.continue(); } catch (e) { failed = "cursor_continue_failed"; }
+          };
+          rq.onerror = function () { failed = "cursor_read_failed"; };
+        }
+        if (pos.partial && pos.partial.id != null) {
+          var gr;
+          try { gr = store.get(pos.partial.id); }
+          catch (e) { failed = "partial_get_failed:" + String(e && e.message || e); finish(); return; }
+          gr.onsuccess = function () {
+            var b = gr.result;
+            if (b && b.id != null && items.length < rowLimit) expandWithBudget(b);
+            if (items.length >= rowLimit || failed) return;
+            readCursorPage();
+          };
+          gr.onerror = function () { failed = "partial_get_failed"; };
+        } else {
+          readCursorPage();
+        }
+        tx.oncomplete = function () { finish(); };
+        tx.onerror = function () { if (!failed) failed = "transaction_failed"; finish(); };
+        tx.onabort = function () { failed = failed || "transaction_aborted"; finish(); };
+      });
     });
+  }
+  function idbCountBatches() {
+    return idbOpenLearnerDb().then(function (opened) {
+      if (!opened.ok) return { ok: false, reason: opened.reason };
+      var db = opened.db;
+      return new Promise(function (resolve) {
+        var tx, store;
+        try { tx = db.transaction(["batches"], "readonly"); store = tx.objectStore("batches"); }
+        catch (e) { try { db.close(); } catch (_c) {} resolve({ ok: false, reason: "batches_store_missing" }); return; }
+        var rq = typeof store.count === "function" ? store.count() : null;
+        if (!rq) { try { db.close(); } catch (_c2) {} resolve({ ok: false, reason: "count_unsupported" }); return; }
+        rq.onsuccess = function () { try { db.close(); } catch (_c3) {} resolve({ ok: true, count: rq.result || 0 }); };
+        rq.onerror = function () { try { db.close(); } catch (_c4) {} resolve({ ok: false, reason: "count_failed" }); };
+      });
+    });
+  }
+  /* Bounded page source for the repair registry: getPage(cursor, limit) returns at most
+     `limit` market rows with a stable continuation cursor. The queue block consumes this
+     directly; the legacy array path is kept only for small compatibility callers. */
+  function learnerIdbSource() {
+    return {
+      name: "learner-idb",
+      paged: true,
+      getPage: function (cursor, limit) { return idbReadMarketRowPage(cursor, limit); },
+      count: function () { return idbCountBatches(); }
+    };
+  }
+  function learnerFallbackSource() {
+    return {
+      name: "learner-fallback",
+      paged: true,
+      getPage: function (cursor, limit) {
+        cursor = cursor && typeof cursor === "object" ? cursor : {};
+        var rowLimit = Math.max(1, Math.min(AL_PAGE_MAX_ROWS, Math.floor(Number(limit) || AL_PAGE_DEFAULT_ROWS)));
+        var state = readLS(AL_FALLBACK_KEY);
+        if (!Array.isArray(state)) return Promise.resolve({ items: [], nextCursor: cursor, exhausted: true, error: "fallback_store_missing_or_not_array" });
+        var rows = [], skipped = [], i = cursor.lastIndex | 0;
+        for (; i < state.length && rows.length < rowLimit; i++) {
+          var r = learnerBatchToRows(state[i], "learner-fallback");
+          rows = rows.concat(r.rows);
+          skipped = skipped.concat(r.skipped);
+        }
+        return Promise.resolve({ items: rows, skipped: skipped, nextCursor: { lastIndex: i }, exhausted: i >= state.length, error: null });
+      }
+    };
+  }
+  function trackerSource() {
+    return {
+      name: "tracker-autoparlay",
+      paged: true,
+      getPage: function (cursor, limit) {
+        cursor = cursor && typeof cursor === "object" ? cursor : {};
+        var rowLimit = Math.max(1, Math.min(AL_PAGE_MAX_ROWS, Math.floor(Number(limit) || AL_PAGE_DEFAULT_ROWS)));
+        var all = trackerRows();
+        var start = cursor.lastIndex | 0;
+        var items = all.rows.slice(start, start + rowLimit).map(function (r) { return Object.assign({}, r, { source: r.source || "tracker-autoparlay" }); });
+        var next = start + items.length;
+        return Promise.resolve({ items: items, skipped: all.skipped.slice(0, 20), nextCursor: { lastIndex: next }, exhausted: next >= all.rows.length, error: all.error });
+      }
+    };
+  }
+  var PAGED_SOURCES = null;
+  function pagedSources() {
+    if (!PAGED_SOURCES) PAGED_SOURCES = [trackerSource(), learnerFallbackSource(), learnerIdbSource()];
+    return PAGED_SOURCES;
   }
 
   var lastWire = null;
@@ -113167,12 +113457,24 @@ else setTimeout(renderPanel, 300);
     return { name: name, registered: !!(r && r.ok), count: result.rows.length, skipped: result.skipped.length, skippedDetail: result.skipped.slice(0, 20), error: result.error || (r && r.ok ? null : "registration_rejected") };
   }
 
+  function registerPagedSource(source) {
+    var reg = root.__bbHistRepairRegisterSource;
+    if (typeof reg !== "function") return { name: source.name, registered: false, error: "repair_source_registry_unavailable" };
+    var r = reg(source.name, source);
+    return { name: source.name, registered: !!(r && r.ok), paged: true, error: r && r.ok ? null : "registration_rejected" };
+  }
+
   function wireSources() {
-    var summary = { generatedAt: new Date().toISOString(), readOnly: true, sources: [], skippedTotal: 0, note: "tracker predictions with a date-only eventDate are kept with cutoffMs null (never guessed) and classified UNRECOVERABLE by the repair job; learner batches without capturedAtMs fall back to cutoffSource=INFERRED_FROM_CAPTURE" };
+    var summary = { generatedAt: new Date().toISOString(), readOnly: true, sources: [], skippedTotal: 0, note: "sources are registered as BOUNDED page sources (getPage cursor contract); tracker predictions with a date-only eventDate are kept with cutoffMs null (never guessed) and classified UNRECOVERABLE by the repair job; learner batches without capturedAtMs fall back to cutoffSource=INFERRED_FROM_CAPTURE" };
     var tracker = trackerRows();
-    summary.sources.push(registerRows("tracker-autoparlay", tracker));
+    summary.sources.push(registerPagedSource(trackerSource()));
+    summary.sources[summary.sources.length - 1].count = tracker.rows.length;
+    summary.sources[summary.sources.length - 1].skipped = tracker.skipped.length;
     var fallback = learnerFallbackRows();
-    summary.sources.push(registerRows("learner-fallback", fallback));
+    summary.sources.push(registerPagedSource(learnerFallbackSource()));
+    summary.sources[summary.sources.length - 1].count = fallback.rows.length;
+    summary.sources[summary.sources.length - 1].skipped = fallback.skipped.length;
+    summary.sources[summary.sources.length - 1].error = fallback.error;
     summary.skippedTotal = summary.sources.reduce(function (n, s) { return n + (s.skipped || 0); }, 0);
     lastWire = summary;
     persist({ lastWire: summary });
@@ -113180,17 +113482,27 @@ else setTimeout(renderPanel, 300);
   }
 
   function wireSourcesWithLearnerDb() {
-    return idbReadAllBatches().then(function (res) {
+    if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:wire_learner_db_open");
+    return idbCountBatches().then(function (cnt) {
+      if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:wire_learner_db_open(" + (cnt && cnt.ok ? cnt.count : String(cnt && cnt.reason || "?")) + ")");
       var summary = { generatedAt: new Date().toISOString(), readOnly: true, sources: [], skippedTotal: 0 };
       var tracker = trackerRows();
-      summary.sources.push(registerRows("tracker-autoparlay", tracker));
+      summary.sources.push(registerPagedSource(trackerSource()));
+      summary.sources[summary.sources.length - 1].count = tracker.rows.length;
+      summary.sources[summary.sources.length - 1].skipped = tracker.skipped.length;
       var fallback = learnerFallbackRows();
-      summary.sources.push(registerRows("learner-fallback", fallback));
-      if (res.ok) {
-        var r = learnerBatchRows(res.batches, "learner-idb");
-        summary.sources.push(registerRows("learner-idb", { rows: r.rows, skipped: r.skipped, error: null }));
+      summary.sources.push(registerPagedSource(learnerFallbackSource()));
+      summary.sources[summary.sources.length - 1].count = fallback.rows.length;
+      summary.sources[summary.sources.length - 1].skipped = fallback.skipped.length;
+      summary.sources[summary.sources.length - 1].error = fallback.error;
+      if (cnt && cnt.ok) {
+        if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:wire_register_paged_sources");
+        var reg = registerPagedSource(learnerIdbSource());
+        reg.count = cnt.count;
+        if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:wire_register_paged_sources");
+        summary.sources.push(reg);
       } else {
-        summary.sources.push({ name: "learner-idb", registered: false, count: 0, error: res.reason });
+        summary.sources.push({ name: "learner-idb", registered: false, count: 0, error: cnt && cnt.reason || "learner_db_unavailable" });
       }
       summary.skippedTotal = summary.sources.reduce(function (n, s) { return n + (s.skipped || 0); }, 0);
       lastWire = summary;
@@ -113260,28 +113572,36 @@ else setTimeout(renderPanel, 300);
 
   /* Read-only: return exactly the rows the repair job would collect from the wired
      sources (tracker + learner fallback + learner IndexedDB), deduped by
-     predictionId, plus per-source counts. Writes nothing. Used by the pipeline
-     block to drive the repair run in UI-friendly chunks. */
+     predictionId, plus per-source counts. Writes nothing. COMPATIBILITY path only:
+     reads are made through the bounded page contract (never getAll), but the result is
+     still a full array — the production pipeline consumes the paged sources through the
+     durable queue block instead of materializing this array. */
   function collectedRows() {
-    return idbReadAllBatches().then(function (res) {
-      var all = [];
-      var perSource = {};
-      function add(name, result) {
-        var rows = result && Array.isArray(result.rows) ? result.rows : [];
-        perSource[name] = rows.length;
-        rows.forEach(function (r) { all.push(Object.assign({}, r, { source: r.source || name })); });
-      }
-      add("tracker-autoparlay", trackerRows());
-      add("learner-fallback", learnerFallbackRows());
-      if (res && res.ok) add("learner-idb", learnerBatchRows(res.batches, "learner-idb"));
-      var seen = {}, rows = [], duplicates = 0;
-      all.forEach(function (r) {
+    var seen = Object.create(null), rows = [], perSource = {}, duplicates = 0, errors = [];
+    function absorb(name, page) {
+      var items = page && Array.isArray(page.items) ? page.items : [];
+      perSource[name] = (perSource[name] || 0) + items.length;
+      if (page && page.error) errors.push(name + ":" + page.error);
+      items.forEach(function (r) {
         var pid = r && r.predictionId != null ? String(r.predictionId) : null;
         if (!pid || seen[pid]) { if (pid) duplicates++; return; }
         seen[pid] = true;
-        rows.push(r);
+        rows.push(Object.assign({}, r, { source: r.source || name }));
       });
-      return { rows: rows, perSource: perSource, duplicates: duplicates };
+    }
+    function drain(source, cursor) {
+      return Promise.resolve().then(function () { return source.getPage(cursor, AL_PAGE_MAX_ROWS); }).then(function (page) {
+        absorb(source.name, page);
+        if (page && page.error) return;
+        if (page && page.nextCursor && page.exhausted !== true) return drain(source, page.nextCursor);
+      });
+    }
+    var chain = Promise.resolve();
+    pagedSources().forEach(function (src) {
+      chain = chain.then(function () { return drain(src, null); }, function (e) { errors.push(src.name + ":" + String(e && e.message || e)); });
+    });
+    return chain.then(function () {
+      return { rows: rows, perSource: perSource, duplicates: duplicates, errors: errors };
     });
   }
 
@@ -113294,7 +113614,11 @@ else setTimeout(renderPanel, 300);
     lsKey: LS_KEY,
     trackerRows: trackerRows,
     learnerBatchRows: learnerBatchRows,
+    learnerBatchToRows: learnerBatchToRows,
     learnerFallbackRows: learnerFallbackRows,
+    pagedSources: pagedSources,
+    idbReadMarketRowPage: idbReadMarketRowPage,
+    idbCountBatches: idbCountBatches,
     wireSources: wireSources,
     wireSourcesWithLearnerDb: wireSourcesWithLearnerDb,
     verifyAndPersist: verifyAndPersist,
@@ -113303,25 +113627,31 @@ else setTimeout(renderPanel, 300);
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-REPAIR2-V1 END === */
 /* === BB-HIST-SAMPLES-V1 BEGIN === */
-/* STEP 4 Revision 2 (Task 2) — stored last-N samples keyed by prediction.
+/* STEP 4 Revision 2 (Task 2) + Operation Godfather (§4B/§9/§10) — stored last-N samples
+   keyed by prediction, now with VENUE history and durable IndexedDB storage.
    For every successfully reconstructed prediction the repair job derives the ACTUAL
-   prior-game rows (not just averages) for both teams from the competition-scoped (and,
-   when an explicit seasonId exists, season-scoped) ordered history: source game id and
-   version, home/away side, opponent canonical id, points for/against, scheduled date,
-   season, venue, provider provenance (ESPN flagged FIRST per the director's source
-   order) and the provider record id. From these stored rows the L5/L10/L15/L20 windows
-   are derived here AND remain re-derivable for the later backtest without re-reading the
-   ledger. Rows use a compact field layout on purpose: 2,133+ predictions x up to 40 games
-   must stay small enough for iOS localStorage (the tracker state is never touched — the
-   repair record keeps only a tiny stored-flag reference).
-   Merge-only: records are written per predictionId and NEVER deleted. The block performs
-   NO network requests and writes ONLY its own key BB_HIST_SAMPLES_V1; put() is idempotent
-   per predictionId so the repair driver can flush after every chunk as a durable
-   checkpoint. */
+   prior-game rows for both teams from the competition-scoped ROLLING ordered history
+   (across season boundaries; every row keeps its true seasonId):
+     - overall: the latest 20 eligible verified games (L5 ⊂ L10 ⊂ L15 ⊂ L20 from ONE list)
+     - atHome:  the latest 20 eligible games in which the team had the HOME role
+     - away:    the latest 20 eligible games in which the team had the AWAY role
+     - neutral: games with no reliable home/away role stay in overall but never in the
+                venue collections (never misclassified)
+   Rows carry full provenance: game id/version, opponent, points for/against (oriented),
+   scheduled ms, season, venue name, home/away role, verification, and per-provider
+   attribution (provider name + provider record id for EVERY provider claim, not just the
+   first). Schema bb-hist-samples-v2; v1 records are migrated verbatim (no silent
+   reinterpretation).
+   Storage: when the durable queue database (BB-HIST-QUEUE-V1) is available each record
+   is ONE IndexedDB record written per prediction with transaction-completion
+   acknowledgement + read-back; put() then resolves asynchronously. Without IndexedDB the
+   legacy localStorage path stays (bounded, own key only). Merge-only: records are
+   written per predictionId and NEVER deleted. NO network requests. */
 (function (root) {
   "use strict";
   if (!root || root.__bbHistSamples) return;
-  var SCHEMA = "bb-hist-samples-v1";
+  var SCHEMA = "bb-hist-samples-v2";
+  var LEGACY_SCHEMA = "bb-hist-samples-v1";
   var LS_KEY = "BB_HIST_SAMPLES_V1";
   var WINDOWS = ["L5", "L10", "L15", "L20"];
 
@@ -113333,8 +113663,9 @@ else setTimeout(renderPanel, 300);
       var raw = root.localStorage ? root.localStorage.getItem(LS_KEY) : null;
       if (raw) {
         var o = JSON.parse(raw);
-        if (o && o.schemaVersion === SCHEMA && o.records && typeof o.records === "object") {
-          return { schemaVersion: SCHEMA, records: o.records, savedAt: o.savedAt || null };
+        if (o && o.records && typeof o.records === "object" &&
+            (o.schemaVersion === SCHEMA || o.schemaVersion === LEGACY_SCHEMA)) {
+          return { schemaVersion: o.schemaVersion, records: o.records, savedAt: o.savedAt || null };
         }
       }
     } catch (_e) {}
@@ -113357,26 +113688,31 @@ else setTimeout(renderPanel, 300);
   }
 
   /* Compact sample row (short keys, size-bounded): g=game canonicalId, v=version,
-     h=side "H"/"A", o=opponent canonicalId, f/a=points for/against, d=scheduled ms,
-     s=seasonId, e=1 when an ESPN provider claim exists (ESPN-first provenance),
-     x=1 when the game is not VERIFIED, m=order basis code (a/o/s; omitted for "a"),
-     w=venue name, r=provider record id (ESPN claim). */
-  function sampleRow(g, teamCanonicalId, snapGame) {
+     h=side "H"/"A"/"N" (N = neutral/unclassifiable venue role), o=opponent canonicalId,
+     f/a=points for/against (always team-oriented), d=scheduled ms, s=seasonId,
+     e=1 when an ESPN provider claim exists, x=1 when the game is not VERIFIED,
+     m=order basis code (a/o/s; omitted for "a"), w=venue name,
+     p=full provider attribution: [{n:providerName, r:providerRecordId}] for EVERY
+     provider claim on the game (no cross-provider record-id mixing). */
+  function sampleRow(g, teamCanonicalId, f) {
     var isHome = g.homeTeamCanonicalId === teamCanonicalId;
     var oppCid = isHome ? g.awayTeamCanonicalId : g.homeTeamCanonicalId;
-    var f = snapGame || null;
-    var opp = f ? (isHome ? f.awayTeam : f.homeTeam) : null;
+    f = f || null;
     var provs = f && f.providers ? Object.keys(f.providers).sort() : [];
-    var espn = false, recId = null;
+    var espn = false, attribution = [];
     for (var i = 0; i < provs.length; i++) {
       var claim = f.providers[provs[i]];
       if (isEspnProvider(provs[i])) espn = true;
-      if (!recId && claim && claim.providerRecordId) recId = String(claim.providerRecordId);
+      if (claim && claim.providerRecordId != null) {
+        attribution.push({ n: String(provs[i]), r: String(claim.providerRecordId) });
+      }
     }
+    var role = isHome ? "H" : "A";
+    if (f && f.venue && f.venue.neutral === true) role = "N";
     var row = {
       g: String(g.canonicalId),
       v: Number(g.version) || 1,
-      h: isHome ? "H" : "A",
+      h: role,
       o: oppCid == null ? null : String(oppCid),
       f: isHome ? g.scores.derivedTotalHome : g.scores.derivedTotalAway,
       a: isHome ? g.scores.derivedTotalAway : g.scores.derivedTotalHome,
@@ -113388,7 +113724,7 @@ else setTimeout(renderPanel, 300);
     var m = basisCode(g.orderBasis);
     if (m && m !== "a") row.m = m;
     if (f && f.venue && f.venue.name) row.w = String(f.venue.name);
-    if (espn && recId) row.r = recId;
+    if (attribution.length) row.p = attribution;
     return row;
   }
 
@@ -113413,17 +113749,40 @@ else setTimeout(renderPanel, 300);
     return out;
   }
 
-  /* Pure derivation from ONE ordered-history pair (already competition/season-scoped by
-     the repair job). Returns { ok, record } with the compact stored shape. */
+  /* Pure derivation from ONE ordered-history pair (competition-scoped, rolling across
+     seasons by the repair job). Venue collections are built from the SAME ordered
+     history: atHome = games with the team in the HOME role, away = AWAY role, neutral
+     games never enter the venue lists. Each collection reports its true availability
+     (capped at 20 stored rows; `n` reports what the ledger actually has). */
   function buildSampleRecord(args) {
     args = args || {};
     var hist = args.history || null;
     if (!hist || !hist.home || !hist.away || !hist.home.games || !hist.away.games) return { ok: false, reason: "history_missing" };
-    var snap = args.snapGames || {};
+    var getGame = typeof args.getGame === "function" ? args.getGame : (args.snapGames ? function (cid) { return args.snapGames[cid] || null; } : function () { return null; });
     function side(sideHist) {
       var teamId = sideHist.teamCanonicalId == null ? null : String(sideHist.teamCanonicalId);
-      var rows = sideHist.games.slice(0, 20).map(function (g) { return sampleRow(g, sideHist.teamCanonicalId, snap[g.canonicalId]); });
-      return { t: teamId, n: sideHist.games.length, w: windowsOf(rows), g: rows };
+      var all = sideHist.games;
+      var rows = all.slice(0, 20).map(function (g) { return sampleRow(g, teamId, getGame(g.canonicalId)); });
+      var homeRows = all.filter(function (g) { return g.homeTeamCanonicalId === teamId; });
+      var awayRows = all.filter(function (g) { return g.homeTeamCanonicalId !== teamId; });
+      function venueRows(games) {
+        return games.slice(0, 20).map(function (g) { return sampleRow(g, teamId, getGame(g.canonicalId)); });
+      }
+      var hh = venueRows(homeRows), aa = venueRows(awayRows);
+      var neutral = all.slice(0, 20).filter(function (g) { var r = sampleRow(g, teamId, getGame(g.canonicalId)); return r.h === "N"; }).length;
+      return {
+        t: teamId,
+        n: all.length,
+        w: windowsOf(rows),
+        g: rows,
+        hn: homeRows.length,
+        an: awayRows.length,
+        hh: hh,
+        aa: aa,
+        wh: windowsOf(hh),
+        wa: windowsOf(aa),
+        nn: neutral
+      };
     }
     var home = side(hist.home), away = side(hist.away);
     var all = home.g.concat(away.g);
@@ -113432,22 +113791,41 @@ else setTimeout(renderPanel, 300);
       lk: args.leagueKey == null ? null : String(args.leagueKey),
       cut: isFiniteMs(args.cutoffMs) ? args.cutoffMs : null,
       ss: args.seasonScope || null,
+      schema: 2,
       h: home, a: away,
       espn: { g: all.filter(function (r) { return r.e === 1; }).length, of: all.length },
       at: Date.now()
     } };
   }
 
-  /* Merge-only, idempotent per predictionId; validation keeps malformed rows out. */
+  /* Merge-only, idempotent per predictionId; validation keeps malformed rows out.
+     Preferred path: the durable queue database — ONE IndexedDB record per prediction,
+     resolved only on transaction completion (oncomplete) with a read-back check. The
+     legacy localStorage path remains for environments without IndexedDB and returns
+     synchronously as before. The return value is a Promise on the IDB path. */
+  function queueBackend() {
+    return root.BBHistQueue && typeof root.BBHistQueue.putSamples === "function" ? root.BBHistQueue : null;
+  }
   function put(records) {
     if (!records || typeof records !== "object" || Array.isArray(records)) return { ok: false, reason: "records_map_required" };
-    var state = readState();
+    var valid = {};
     var n = 0;
     Object.keys(records).forEach(function (pid) {
       var r = records[pid];
-      if (r && r.h && r.a && Array.isArray(r.h.g) && Array.isArray(r.a.g)) { state.records[String(pid)] = r; n++; }
+      if (r && r.h && r.a && Array.isArray(r.h.g) && Array.isArray(r.a.g)) { valid[String(pid)] = r; n++; }
     });
     if (!n) return { ok: true, stored: 0 };
+    var qb = queueBackend();
+    if (qb) {
+      return Promise.resolve(qb.putSamples(valid)).then(function (res) {
+        if (res && res.ok) return { ok: true, stored: typeof res.stored === "number" ? res.stored : n, storage: "idb" };
+        return { ok: false, reason: (res && res.reason) || "samples_store_persistence_failed", error: (res && res.error) || null };
+      }, function (err) {
+        return { ok: false, reason: "samples_store_persistence_failed", error: String(err && err.message || err) };
+      });
+    }
+    var state = readState();
+    Object.keys(valid).forEach(function (pid) { state.records[pid] = valid[pid]; });
     var wr = writeState(state);
     return wr.ok ? { ok: true, stored: n } : { ok: false, reason: "samples_store_persistence_failed", error: wr.error };
   }
@@ -113455,7 +113833,7 @@ else setTimeout(renderPanel, 300);
   function status() {
     var s = readState();
     var pids = Object.keys(s.records);
-    var predictions = 0, games = 0, espnGames = 0, full20 = 0;
+    var predictions = 0, games = 0, espnGames = 0, full20 = 0, fullVenue = 0;
     pids.forEach(function (pid) {
       var r = s.records[pid];
       if (!r) return;
@@ -113463,8 +113841,22 @@ else setTimeout(renderPanel, 300);
       games += (r.h.g ? r.h.g.length : 0) + (r.a.g ? r.a.g.length : 0);
       espnGames += r.espn && r.espn.g ? r.espn.g : 0;
       if (r.h.n >= 20 && r.a.n >= 20) full20++;
+      if (r.h && Array.isArray(r.h.hh) && Array.isArray(r.h.aa) && Array.isArray(r.a.hh) && Array.isArray(r.a.aa) &&
+          r.h.hh.length >= 20 && r.h.aa.length >= 20 && r.a.hh.length >= 20 && r.a.aa.length >= 20) fullVenue++;
     });
-    return { schemaVersion: SCHEMA, lsKey: LS_KEY, predictions: predictions, games: games, espnGames: espnGames, predictionsWithFull20BothTeams: full20, savedAt: s.savedAt };
+    return { schemaVersion: SCHEMA, lsKey: LS_KEY, predictions: predictions, games: games, espnGames: espnGames, predictionsWithFull20BothTeams: full20, predictionsWithFullVenueBothTeams: fullVenue, savedAt: s.savedAt };
+  }
+  /* Durable-queue status (async): reads the IDB samples store without loading sample
+     rows into the UI — aggregate counters only. */
+  function statusAsync() {
+    var qb = queueBackend();
+    if (qb && typeof qb.samplesStatus === "function") {
+      return Promise.resolve(qb.samplesStatus()).then(function (st) {
+        if (st && st.ok) return st.status;
+        return status();
+      }, function () { return status(); });
+    }
+    return Promise.resolve(status());
   }
 
   root.__bbHistSamplesBuild = buildSampleRecord;
@@ -113472,9 +113864,789 @@ else setTimeout(renderPanel, 300);
   root.__bbHistSamplesRecords = function () { return clone(readState().records); };
   root.__bbHistSamplesSnapshot = function () { return clone(readState()); };
   root.__bbHistSamplesStatus = status;
+  root.__bbHistSamplesStatusAsync = statusAsync;
   root.__bbHistSamples = { schemaVersion: SCHEMA, lsKey: LS_KEY, windows: WINDOWS };
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-HIST-SAMPLES-V1 END === */
+/* === BB-HIST-QUEUE-V1 BEGIN === */
+/* Operation Godfather (Step 4 §6/§12) — the DURABLE, RESUMABLE repair queue.
+   The old repair pass held every collected prediction job in RAM and restarted from
+   zero whenever Safari killed the page. This block replaces that with:
+
+   - IndexedDB database BB_HIST_REPAIR_QUEUE_V1 (stores: jobs / results / samples /
+     meta; per-prediction records, transaction-completion acknowledgement + read-back
+     verification). A per-record localStorage fallback keeps the same contract on
+     browsers without IndexedDB. Legacy localStorage stores (BB_HIST_REPAIR_V1 /
+     BB_HIST_SAMPLES_V1) are MIGRATED (idempotent, small batches, never deleted).
+   - Bounded batches: DEFAULT 10 fixtures, hard maximum 20 — the whole queue is never
+     one batch and never fully materialized in RAM.
+   - Fixture grouping: markets of the exact same fixture (same canonical competition,
+     same canonical teams, same cutoff) share one history retrieval; every market keeps
+     its own predictionId and repair record.
+   - Statuses: PENDING / FETCHING / HISTORY_INCOMPLETE / STORAGE_ERROR /
+     COMPLETE_LOCKED. A job locks ONLY when overall 20 AND home 20 AND away 20 are
+     verified for both teams AND the ledger flush, result, sample and checkpoint writes
+     all succeeded. Anything shorter is honestly reported with exact counts and stays
+     retryable. COMPLETE_LOCKED jobs are skipped by every normal run.
+   - Resume: everything survives reload; the next run continues from the last committed
+     checkpoint. No background processing is claimed after the page is killed.
+   Block hygiene: no network of its own (provider retrieval is delegated to the existing
+   BB-HIST-BACKFILL-V1 ESPN engine and evidence verification to BB-HIST-EVIDENCE-V1);
+   the only stores it writes are its own database and — through the shipped blocks'
+   public APIs — the ledger. */
+(function (root) {
+  "use strict";
+  if (!root || root.BBHistQueue) return;
+
+  var DB_NAME = "BB_HIST_REPAIR_QUEUE_V1";
+  var DB_VERSION = 1;
+  var SCHEMA = "bb-hist-queue-v1";
+  var LOCAL_PREFIX = "BB_HIST_QUEUE_V1|";
+  var STATUS = { PENDING: "PENDING", FETCHING: "FETCHING", HISTORY_INCOMPLETE: "HISTORY_INCOMPLETE", STORAGE_ERROR: "STORAGE_ERROR", COMPLETE_LOCKED: "COMPLETE_LOCKED" };
+  var RETRYABLE = [STATUS.PENDING, STATUS.FETCHING, STATUS.HISTORY_INCOMPLETE, STATUS.STORAGE_ERROR];
+  var DEFAULT_BATCH = 10;
+  var MAX_BATCH = 20;
+  var REQUIRED = 20;
+  var META_KEY = "run";
+
+  /* ---------------- storage backends ---------------- */
+  var dbPromise = null;
+  function openDb() {
+    if (!root.indexedDB) return Promise.resolve(null);
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise(function (resolve) {
+      var settled = false;
+      function finish(v) { if (!settled) { settled = true; resolve(v); } }
+      var rq;
+      try { rq = root.indexedDB.open(DB_NAME, DB_VERSION); } catch (e) { finish(null); return; }
+      var timer = typeof root.setTimeout === "function" ? root.setTimeout(function () { finish(null); }, 10000) : null;
+      function clear() { if (timer !== null) { try { root.clearTimeout(timer); } catch (_ct) {} } }
+      rq.onupgradeneeded = function () {
+        var db = rq.result;
+        if (!db.objectStoreNames.contains("jobs")) db.createObjectStore("jobs", { keyPath: "jobKey" });
+        if (!db.objectStoreNames.contains("results")) db.createObjectStore("results", { keyPath: "predictionId" });
+        if (!db.objectStoreNames.contains("samples")) db.createObjectStore("samples", { keyPath: "predictionId" });
+        if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", { keyPath: "k" });
+      };
+      rq.onblocked = function () { clear(); finish(null); };
+      rq.onerror = function () { clear(); finish(null); };
+      rq.onsuccess = function () { clear(); finish(rq.result); };
+    });
+    return dbPromise;
+  }
+
+  var localCache = null;
+  function localScan() {
+    if (localCache) return localCache;
+    localCache = { jobs: {}, results: {}, samples: {}, meta: {} };
+    try {
+      var ls = root.localStorage;
+      for (var i = 0; i < ls.length; i++) {
+        var k = ls.key(i);
+        if (typeof k !== "string" || k.indexOf(LOCAL_PREFIX) !== 0) continue;
+        var rest = k.slice(LOCAL_PREFIX.length);
+        var sep = rest.indexOf("|");
+        if (sep < 0) continue;
+        var store = rest.slice(0, sep), id = rest.slice(sep + 1);
+        if (!localCache[store]) continue;
+        try { localCache[store][id] = JSON.parse(ls.getItem(k)); } catch (_e) {}
+      }
+    } catch (_e2) {}
+    return localCache;
+  }
+  function localPut(store, id, value) {
+    var c = localScan();
+    c[store][id] = value;
+    try { root.localStorage.setItem(LOCAL_PREFIX + store + "|" + id, JSON.stringify(value)); return true; }
+    catch (e) { delete c[store][id]; return false; }
+  }
+  function localGet(store, id) { var c = localScan(); return c[store] && c[store][id] !== undefined ? c[store][id] : null; }
+
+  function idbTx(db, stores, mode, fn) {
+    return new Promise(function (resolve, reject) {
+      var tx;
+      try { tx = db.transaction(stores, mode); } catch (e) { reject(new Error("transaction_open_failed:" + String(e && e.message || e))); return; }
+      var out = null, failed = null;
+      try { out = fn(tx) || null; } catch (e) { failed = new Error("transaction_setup_failed:" + String(e && e.message || e)); }
+      tx.oncomplete = function () { if (failed) reject(failed); else resolve(out); };
+      tx.onerror = function () { reject(new Error("transaction_error")); };
+      tx.onabort = function () { reject(new Error("transaction_aborted")); };
+    });
+  }
+  function reqToPromise(req) {
+    return new Promise(function (resolve, reject) {
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(new Error("request_error")); };
+    });
+  }
+
+  function putRecords(store, entries) {
+    entries = entries || [];
+    if (!entries.length) return Promise.resolve({ ok: true, stored: 0 });
+    return openDb().then(function (db) {
+      if (db) {
+        return idbTx(db, [store], "readwrite", function (tx) {
+          var os = tx.objectStore(store);
+          entries.forEach(function (e) { os.put(e.value); });
+          return store;
+        }).then(function () {
+          /* read-back: the FIRST record must be readable before the write counts */
+          return idbTx(db, [store], "readonly", function (tx) { return reqToPromise(tx.objectStore(store).get(entries[0].id)); });
+        }).then(function (back) {
+          var first = entries[0].value;
+          var ok = back != null && JSON.stringify(Object.keys(back).length > 0 ? back : {}) !== "{}";
+          if (!ok) return { ok: false, reason: "readback_failed", store: store };
+          return { ok: true, stored: entries.length, storage: "idb" };
+        }, function (err) {
+          return { ok: false, reason: "transaction_failed", store: store, error: String(err && err.message || err) };
+        });
+      }
+      var failedId = null;
+      for (var i = 0; i < entries.length; i++) {
+        if (!localPut(store, entries[i].id, entries[i].value)) { failedId = entries[i].id; break; }
+      }
+      if (failedId != null) return { ok: false, reason: "local_write_failed", store: store, error: failedId };
+      var back = localGet(store, entries[0].id);
+      if (!back) return { ok: false, reason: "readback_failed", store: store };
+      return { ok: true, stored: entries.length, storage: "local" };
+    });
+  }
+  function getRecord(store, id) {
+    return openDb().then(function (db) {
+      if (db) {
+        return idbTx(db, [store], "readonly", function (tx) { return reqToPromise(tx.objectStore(store).get(id)); })
+          .then(function (v) { return v || null; }, function () { return null; });
+      }
+      return localGet(store, id);
+    });
+  }
+  function pageRecords(store, cursor, limit) {
+    cursor = cursor && typeof cursor === "object" ? cursor : {};
+    limit = Math.max(1, Math.min(500, Math.floor(Number(limit) || 100)));
+    return openDb().then(function (db) {
+      if (db) {
+        return new Promise(function (resolve) {
+          var tx, os;
+          try { tx = db.transaction([store], "readonly"); os = tx.objectStore(store); }
+          catch (e) { resolve({ items: [], nextCursor: null, exhausted: true, error: "transaction_open_failed" }); return; }
+          var items = [], lastKey = cursor.lastKey != null ? cursor.lastKey : null, exhausted = false, failed = null;
+          var range = null;
+          if (lastKey != null && typeof root.IDBKeyRange === "function") {
+            try { range = root.IDBKeyRange.lowerBound(lastKey, true); } catch (e) { range = null; }
+          }
+          var rq;
+          try { rq = os.openCursor(range || null); } catch (e) { resolve({ items: [], nextCursor: null, exhausted: true, error: "cursor_open_failed" }); return; }
+          rq.onsuccess = function () {
+            var c = rq.result;
+            if (!c) { exhausted = true; return; }
+            items.push({ id: c.key, value: c.value });
+            lastKey = c.key;
+            if (items.length >= limit) return;
+            try { c.continue(); } catch (e) { failed = "cursor_continue_failed"; }
+          };
+          rq.onerror = function () { failed = "cursor_read_failed"; };
+          tx.oncomplete = function () { resolve({ items: items, nextCursor: { lastKey: lastKey }, exhausted: exhausted, error: failed }); };
+          tx.onerror = function () { resolve({ items: [], nextCursor: null, exhausted: false, error: "transaction_failed" }); };
+          tx.onabort = function () { resolve({ items: [], nextCursor: null, exhausted: false, error: "transaction_aborted" }); };
+        });
+      }
+      var c = localScan();
+      var ids = Object.keys(c[store] || {}).sort();
+      var start = cursor.lastIndex | 0;
+      var items = ids.slice(start, start + limit).map(function (id) { return { id: id, value: c[store][id] }; });
+      var next = start + items.length;
+      return Promise.resolve({ items: items, nextCursor: { lastIndex: next }, exhausted: next >= ids.length, error: null });
+    });
+  }
+
+  /* ---------------- job records ---------------- */
+  function fixtureKeyOf(row) {
+    function norm(v) { return v == null ? "" : String(v).trim().toLowerCase(); }
+    var comp = norm(row && row.leagueKey);
+    var cut = row && typeof row.cutoffMs === "number" ? row.cutoffMs : null;
+    var h = row && row.homeTeam, a = row && row.awayTeam;
+    var hk = (h && h.canonicalId) || (h && h.providerName && h.providerId != null ? norm(h.providerName) + ":" + norm(h.providerId) : "") || norm(h && h.nameRaw);
+    var ak = (a && a.canonicalId) || (a && a.providerName && a.providerId != null ? norm(a.providerName) + ":" + norm(a.providerId) : "") || norm(a && a.nameRaw);
+    return comp + "|" + hk + "|" + ak + "|" + (cut == null ? "nocutoff" : String(cut));
+  }
+  function jobKeyOf(row) { return row && row.predictionId != null ? String(row.predictionId) : null; }
+
+  function makeJob(row) {
+    var now = Date.now();
+    return {
+      schema: SCHEMA,
+      jobKey: jobKeyOf(row),
+      fixtureKey: fixtureKeyOf(row),
+      predictionId: row && row.predictionId != null ? String(row.predictionId) : null,
+      source: row && row.source || null,
+      market: row && row.market != null ? String(row.market) : null,
+      leagueKey: row && row.leagueKey != null ? String(row.leagueKey) : null,
+      cutoffMs: row && typeof row.cutoffMs === "number" ? row.cutoffMs : null,
+      capturedAt: row && typeof row.capturedAt === "number" ? row.capturedAt : null,
+      homeTeam: row && row.homeTeam || null,
+      awayTeam: row && row.awayTeam || null,
+      sourceMeta: row && row.sourceMeta || null,
+      row: row || null,
+      status: STATUS.PENDING,
+      counts: { home: { overall: 0, atHome: 0, away: 0 }, away: { overall: 0, atHome: 0, away: 0 } },
+      stage: "queued",
+      cursor: null,
+      retries: 0,
+      lastError: null,
+      checkpointAt: null,
+      completedAt: null,
+      createdAt: now,
+      updatedAt: now
+    };
+  }
+
+  function enqueue(rows) {
+    var list = Array.isArray(rows) ? rows : [];
+    var jobs = [];
+    var skipped = 0;
+    var seen = Object.create(null);
+    for (var i = 0; i < list.length; i++) {
+      var row = list[i];
+      var jk = jobKeyOf(row);
+      if (!jk || seen[jk]) { skipped++; continue; }
+      seen[jk] = true;
+      jobs.push(makeJob(row));
+    }
+    return Promise.all(jobs.map(function (j) { return getRecord("jobs", j.jobKey); })).then(function (existing) {
+      var toPut = [];
+      for (var i2 = 0; i2 < jobs.length; i2++) {
+        var prev = existing[i2];
+        if (prev && prev.status === STATUS.COMPLETE_LOCKED) { skipped++; continue; }
+        var merged = jobs[i2];
+        if (prev) {
+          merged.createdAt = prev.createdAt;
+          merged.retries = prev.retries || 0;
+          if (prev.status === STATUS.COMPLETE_LOCKED) merged.status = STATUS.COMPLETE_LOCKED;
+        }
+        toPut.push({ id: merged.jobKey, value: merged });
+      }
+      return putRecords("jobs", toPut).then(function (res) {
+        if (!res.ok) return res;
+        return setMeta({ discovered: (getMetaSync().discovered || 0) }).then(function () {
+          return { ok: true, enqueued: toPut.length, skipped: skipped, storage: res.storage };
+        });
+      });
+    });
+  }
+
+  function nextBatch(size, skipFn) {
+    var n = Math.max(1, Math.min(MAX_BATCH, Math.floor(Number(size) || DEFAULT_BATCH)));
+    return pageRecords("jobs", null, 500).then(function collect(page) {
+      var out = [];
+      var items = page.items || [];
+      for (var i = 0; i < items.length && out.length < n; i++) {
+        var j = items[i].value;
+        if (j && j.status !== STATUS.COMPLETE_LOCKED && RETRYABLE.indexOf(j.status) >= 0
+          && !(typeof skipFn === "function" && skipFn(j))) out.push(j);
+      }
+      if (out.length >= n || page.exhausted || page.error) return out;
+      return pageRecords("jobs", page.nextCursor, 500).then(collect);
+    });
+  }
+
+  function allJobsStatusCounts() {
+    var counts = {};
+    Object.keys(STATUS).forEach(function (k) { counts[STATUS[k]] = 0; });
+    function absorb(page) {
+      (page.items || []).forEach(function (it) {
+        var s = it.value && it.value.status;
+        if (counts[s] == null) counts[s] = 0;
+        counts[s]++;
+      });
+      if (page.exhausted || page.error) return Promise.resolve(counts);
+      return pageRecords("jobs", page.nextCursor, 500).then(absorb);
+    }
+    return pageRecords("jobs", null, 500).then(absorb);
+  }
+
+  /* One transaction: repair result + sample record + job status, with read-back. The
+     job may only report COMPLETE_LOCKED after THIS resolves ok. */
+  function saveOutcomes(outcomes) {
+    outcomes = Array.isArray(outcomes) ? outcomes : [];
+    if (!outcomes.length) return Promise.resolve({ ok: true, stored: 0 });
+    var resEntries = [], sampleEntries = [], jobEntries = [];
+    outcomes.forEach(function (o) {
+      if (o.result) resEntries.push({ id: o.result.predictionId, value: o.result });
+      if (o.sample) sampleEntries.push({ id: o.sample.predictionId, value: o.sample });
+      jobEntries.push({ id: o.jobKey, value: o.job });
+    });
+    return openDb().then(function (db) {
+      if (db) {
+        return idbTx(db, ["results", "samples", "jobs"], "readwrite", function (tx) {
+          if (resEntries.length) { var r = tx.objectStore("results"); resEntries.forEach(function (e) { r.put(e.value); }); }
+          if (sampleEntries.length) { var s = tx.objectStore("samples"); sampleEntries.forEach(function (e) { s.put(e.value); }); }
+          var j = tx.objectStore("jobs"); jobEntries.forEach(function (e) { j.put(e.value); });
+          return true;
+        }).then(function () {
+          return idbTx(db, ["jobs", "results"], "readonly", function (tx) {
+            return Promise.all([
+              reqToPromise(tx.objectStore("jobs").get(jobEntries[0].id)),
+              resEntries.length ? reqToPromise(tx.objectStore("results").get(resEntries[0].id)) : Promise.resolve(true)
+            ]);
+          });
+        }).then(function (back) {
+          if (!back || !back[0]) return { ok: false, reason: "readback_failed" };
+          return { ok: true, stored: outcomes.length, storage: "idb" };
+        }, function (err) {
+          return { ok: false, reason: "transaction_failed", error: String(err && err.message || err) };
+        });
+      }
+      var all = resEntries.map(function (e) { return { store: "results", e: e }; })
+        .concat(sampleEntries.map(function (e) { return { store: "samples", e: e }; }))
+        .concat(jobEntries.map(function (e) { return { store: "jobs", e: e }; }));
+      for (var i = 0; i < all.length; i++) {
+        if (!localPut(all[i].store, all[i].e.id, all[i].e.value)) {
+          return Promise.resolve({ ok: false, reason: "local_write_failed", error: all[i].e.id });
+        }
+      }
+      if (!localGet("jobs", jobEntries[0].id)) return Promise.resolve({ ok: false, reason: "readback_failed" });
+      return Promise.resolve({ ok: true, stored: outcomes.length, storage: "local" });
+    });
+  }
+
+  /* ---------------- run metadata (checkpoint) ---------------- */
+  function metaSyncLocal() { return localGet("meta", META_KEY); }
+  function getMetaSync() { return metaSyncLocal() || { schema: SCHEMA, state: "IDLE" }; }
+  function getMeta() {
+    return openDb().then(function (db) {
+      if (!db) return getMetaSync();
+      return idbTx(db, ["meta"], "readonly", function (tx) { return reqToPromise(tx.objectStore("meta").get(META_KEY)); })
+        .then(function (v) { return v && v.value ? v.value : { schema: SCHEMA, state: "IDLE" }; }, function () { return getMetaSync(); });
+    });
+  }
+  function setMeta(patch) {
+    return getMeta().then(function (cur) {
+      var next = Object.assign({ schema: SCHEMA, k: META_KEY }, cur, patch, { savedAt: Date.now() });
+      return putRecords("meta", [{ id: META_KEY, value: next }]).then(function (res) {
+        return res.ok ? next : cur;
+      });
+    });
+  }
+
+  /* ---------------- legacy localStorage migration (idempotent, never deletes) ---------------- */
+  function readLS(key) {
+    try { var raw = root.localStorage ? root.localStorage.getItem(key) : null; return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+  var MIGRATE_BATCH = 50;
+  function migrateLegacy(opts) {
+    opts = opts || {};
+    var repair = readLS("BB_HIST_REPAIR_V1");
+    var samples = readLS("BB_HIST_SAMPLES_V1");
+    var repairRecords = repair && repair.records && typeof repair.records === "object" ? repair.records : {};
+    var sampleRecords = samples && samples.records && typeof samples.records === "object" ? samples.records : {};
+    function migrateStore(store, records, build) {
+      var ids = Object.keys(records);
+      var migrated = 0;
+      function step(i) {
+        if (i >= ids.length) return Promise.resolve(migrated);
+        var slice = ids.slice(i, i + MIGRATE_BATCH);
+        return Promise.all(slice.map(function (id) { return getRecord(store, id); })).then(function (existing) {
+          var entries = [];
+          slice.forEach(function (id, k) {
+            if (existing[k]) return; /* idempotent: never rewrite an existing record */
+            entries.push({ id: id, value: build(id, records[id]) });
+            migrated++;
+          });
+          if (!entries.length) return step(i + MIGRATE_BATCH);
+          return putRecords(store, entries).then(function (res) {
+            if (!res.ok) return Promise.reject(new Error("migrate_write_failed:" + store + ":" + String(res.error || res.reason)));
+            return step(i + MIGRATE_BATCH);
+          });
+        });
+      }
+      return step(0);
+    }
+    return migrateStore("results", repairRecords, function (id, rec) {
+      return { predictionId: id, source: "legacy-localstorage", record: rec, migratedAt: Date.now() };
+    }).then(function (n1) {
+      return migrateStore("samples", sampleRecords, function (id, rec) {
+        return Object.assign({}, rec, { pid: rec && rec.pid != null ? rec.pid : id, migratedFromSchema: samples.schemaVersion || "bb-hist-samples-v1", migratedAt: Date.now() });
+      }).then(function (n2) {
+        return { ok: true, resultsMigrated: n1, samplesMigrated: n2, legacyKeysKept: true };
+      });
+    }, function (err) {
+      return { ok: false, reason: "migration_failed", error: String(err && err.message || err), legacyKeysKept: true };
+    });
+  }
+
+  /* ---------------- venue counting and completion rules (§11) ---------------- */
+  function countsOfSample(record) {
+    function side(s) {
+      if (!s) return { overall: 0, atHome: 0, away: 0 };
+      return {
+        overall: typeof s.n === "number" ? s.n : (s.g ? s.g.length : 0),
+        atHome: typeof s.hn === "number" ? s.hn : (s.hh ? s.hh.length : 0),
+        away: typeof s.an === "number" ? s.an : (s.aa ? s.aa.length : 0)
+      };
+    }
+    return { home: side(record && record.h), away: side(record && record.a) };
+  }
+  function countsComplete(c) {
+    return !!c && [c.home.overall, c.home.atHome, c.home.away, c.away.overall, c.away.atHome, c.away.away]
+      .every(function (n) { return typeof n === "number" && n >= REQUIRED; });
+  }
+
+  /* ---------------- the bounded batch runner ---------------- */
+  var running = false;
+  var paused = false;
+  function yieldToBrowser() {
+    return new Promise(function (res) {
+      if (typeof root.setTimeout === "function") root.setTimeout(res, 0);
+      else res();
+    });
+  }
+  function clampBatch(n) { return Math.max(1, Math.min(MAX_BATCH, Math.floor(Number(n) || DEFAULT_BATCH))); }
+
+  function defaultFetchMoreHistory(ctx) {
+    if (!root.BBHistBackfill || typeof root.BBHistBackfill.espnRun !== "function") {
+      return Promise.resolve({ ok: false, reason: "no_history_provider_for_competition" });
+    }
+    var slug = null;
+    try {
+      var map = typeof ESPN_LEAGUE_SLUGS === "object" && ESPN_LEAGUE_SLUGS ? ESPN_LEAGUE_SLUGS : null;
+      if (map && ctx.leagueKey) {
+        Object.keys(map).forEach(function (k) { if (String(map[k]).toLowerCase() === String(ctx.leagueKey).toLowerCase()) slug = k; });
+      }
+    } catch (_e) {}
+    var leagues = slug ? [slug] : (typeof root.BBHistBackfill.espnSlugs === "function" ? root.BBHistBackfill.espnSlugs() : []);
+    if (!leagues.length) return Promise.resolve({ ok: false, reason: "no_history_provider_for_competition" });
+    var daysBack = Math.max(30, Math.min(730, (ctx.attempt || 1) * 120));
+    return Promise.resolve(root.BBHistBackfill.espnRun({
+      ledger: ctx.ledger,
+      leagues: leagues,
+      daysBack: daysBack,
+      delayMs: typeof ctx.delayMs === "number" ? ctx.delayMs : undefined,
+      fetchImpl: ctx.fetchImpl
+    })).then(function (out) {
+      var ingested = out && out.leagues ? out.leagues.reduce(function (n, l) { return n + (l.gamesIngested || 0); }, 0) : 0;
+      return { ok: out && out.ok === true, ingested: ingested, provider: "espn-api-backfill", daysBack: daysBack, result: out };
+    }, function (err) {
+      return { ok: false, reason: "provider_fetch_failed", error: String(err && err.message || err) };
+    });
+  }
+
+  function runQueue(opts) {
+    opts = opts || {};
+    if (running) return Promise.resolve({ ok: false, reason: "queue_already_running" });
+    running = true; paused = false;
+    var batchSize = clampBatch(opts.batchSize);
+    var maxRounds = Math.max(1, Math.min(6, Math.floor(Number(opts.maxRetrievalRounds) || 3)));
+    var core = root.__bbHistRepairCore || null;
+    var startedAt = Date.now();
+    var runId = "run-" + startedAt;
+    var ledger = null;
+
+    return Promise.resolve(opts.ledger || (typeof root.__bbHistLedgerReady === "function" ? root.__bbHistLedgerReady() : Promise.reject(new Error("ledger_unavailable")))).then(function (l) {
+      ledger = l;
+      return setMeta({ runId: runId, state: "RUNNING", batchSize: batchSize, startedAt: startedAt, lastError: null, pausedAt: null });
+    }).then(function () {
+      return migrateLegacy();
+    }).then(function () {
+      /* bounded source collection: drain paged sources page-by-page into the queue */
+      return setMeta({ stage: "source_collection" }).then(function () {
+        var srcs = [];
+        if (root.BBHistRepair2 && typeof root.BBHistRepair2.pagedSources === "function") {
+          srcs = root.BBHistRepair2.pagedSources();
+        }
+        var extra = [];
+        if (core && typeof core.sourceNames === "function") {
+          core.sourceNames().forEach(function (n) {
+            var s = root.__bbHistRepairGetSource ? root.__bbHistRepairGetSource(n) : null;
+            if (s) extra.push({ name: n, paged: core.sourceIsPaged(s), raw: s });
+          });
+        }
+        var collected = 0, sourceErrors = [];
+        function drainSource(src, cursor) {
+          var getPage = src.paged ? src.raw.getPage : function (cur, limit) {
+            var rows;
+            try { rows = src.raw() || []; } catch (e) { return Promise.resolve({ items: [], nextCursor: null, exhausted: true, error: String(e && e.message || e) }); }
+            if (!Array.isArray(rows)) return Promise.resolve({ items: [], nextCursor: null, exhausted: true, error: "source_did_not_return_array" });
+            var start = (cur && cur.lastIndex) | 0;
+            var items = rows.slice(start, start + limit).map(function (r) { return Object.assign({}, r, { source: r.source || src.name }); });
+            var next = start + items.length;
+            return Promise.resolve({ items: items, nextCursor: { lastIndex: next }, exhausted: next >= rows.length, error: null });
+          };
+          function page(cur) {
+            return Promise.resolve().then(function () { return getPage(cur, 200); }).then(function (p) {
+              if (p && p.error) { sourceErrors.push(src.name + ":" + p.error); return; }
+              var items = p && Array.isArray(p.items) ? p.items : [];
+              if (items.length) collected += items.length;
+              return enqueue(items).then(function () {
+                if (p && p.nextCursor && p.exhausted !== true) return page(p.nextCursor);
+              });
+            }, function (e) { sourceErrors.push(src.name + ":" + String(e && e.message || e)); });
+          }
+          return page(null);
+        }
+        var chain = Promise.resolve();
+        srcs.concat(extra).forEach(function (src) { chain = chain.then(function () { return drainSource(src, null); }); });
+        return chain.then(function () {
+          return setMeta({ discovered: collected, sourceErrors: sourceErrors.slice(0, 20), stage: "queue_ready" });
+        });
+      });
+    }).then(function () {
+      if (!core) return { ok: false, reason: "repair_core_unavailable" };
+      if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:queue_name_index");
+      var nameIndex = core.buildNameIndex(ledger);
+      if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:queue_name_index");
+      var getGame = typeof ledger.getGame === "function" ? function (cid) { return ledger.getGame(cid); } : function () { return null; };
+      var totals = { batches: 0, processed: 0, locked: 0, incomplete: 0, storageErrors: 0, pagesFetched: 0, gamesIngested: 0, corrected: 0 };
+      /* every job is EVALUATED at most once per run: an honestly incomplete job stays
+         retryable for the NEXT run, but re-processing it inside the same run would spin
+         forever (and re-hit the provider) without ever changing the outcome */
+      var evaluated = Object.create(null);
+
+      function processBatch() {
+        return nextBatch(batchSize, function (j) { return evaluated[j.jobKey] === true; }).then(function (jobs) {
+          if (!jobs.length) return null;
+          totals.batches++;
+          return setMeta({ currentBatch: totals.batches, batchJobs: jobs.length, stage: "batch" + totals.batches }).then(function () {
+            var outcomes = [];
+            var chain = Promise.resolve();
+            /* ONE ledger bulk per batch: storeReconstruction/ingest persist on every call
+               outside bulk mode, so open the bulk BEFORE the fixture loop and only close
+               it in the flush section (§8/§10). */
+            if (typeof ledger.beginBulk === "function") { try { ledger.beginBulk(); } catch (_bb) {} }
+            jobs.forEach(function (job) {
+              chain = chain.then(function () {
+                if (paused) return;
+                evaluated[job.jobKey] = true;
+                var prevStatus = job.status;
+                if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:fixture(" + String(job.predictionId || job.jobKey).slice(0, 24) + ")");
+                job.status = STATUS.FETCHING;
+                job.stage = "reconstruct";
+                var session = { samplesOut: Object.create(null), samplesPending: Object.create(null), last20Stats: { gameIds: Object.create(null), correctedGameIds: Object.create(null), fullSupportPredictions: 0, processedPredictions: 0 } };
+                var record = null, sampleRecord = null, counts = null, providerExhausted = false, providerInfo = null;
+                function attempt(round) {
+                  record = core.processPrediction(ledger, job.row, nameIndex, getGame, session.last20Stats, session);
+                  sampleRecord = session.samplesOut[job.predictionId] || null;
+                  counts = sampleRecord ? countsOfSample(sampleRecord) : job.counts;
+                  job.counts = counts;
+                  if (countsComplete(counts)) return Promise.resolve();
+                  if (round > maxRounds) return Promise.resolve();
+                  job.stage = "provider_history";
+                  return Promise.resolve(typeof opts.fetchMoreHistory === "function"
+                    ? opts.fetchMoreHistory({ ledger: ledger, leagueKey: job.leagueKey, cutoffMs: job.cutoffMs, counts: counts, attempt: round, fetchImpl: opts.fetchImpl, delayMs: opts.delayMs })
+                    : defaultFetchMoreHistory({ ledger: ledger, leagueKey: job.leagueKey, cutoffMs: job.cutoffMs, counts: counts, attempt: round, fetchImpl: opts.fetchImpl, delayMs: opts.delayMs })
+                  ).then(function (res) {
+                    totals.pagesFetched += res && res.daysBack ? 1 : 0;
+                    if (res && res.ingested) totals.gamesIngested += res.ingested;
+                    if (!res || res.ok !== true || !res.ingested) { providerExhausted = true; providerInfo = res || null; return; }
+                    if (root.BBHistEvidence && typeof root.BBHistEvidence.run === "function") {
+                      try { root.BBHistEvidence.run(ledger, { verifiedBy: "queue-round-" + round }); } catch (_ev) {}
+                    }
+                    return yieldToBrowser().then(function () { return attempt(round + 1); });
+                  });
+                }
+                return Promise.resolve().then(function () { return attempt(1); }).then(function () {
+                  var complete = countsComplete(counts);
+                  var status = complete ? STATUS.COMPLETE_LOCKED : STATUS.HISTORY_INCOMPLETE;
+                  job.status = status;
+                  job.stage = complete ? "complete" : (providerExhausted ? "provider_exhausted" : "history_incomplete");
+                  job.checkpointAt = Date.now();
+                  if (complete) { job.completedAt = Date.now(); totals.locked++; }
+                  else { totals.incomplete++; job.lastError = providerExhausted ? "provider_history_exhausted" : "history_incomplete"; if (providerInfo && providerInfo.reason) job.providerReason = String(providerInfo.reason); }
+                  var result = record ? {
+                    predictionId: job.predictionId,
+                    source: job.source,
+                    record: record,
+                    savedAt: Date.now()
+                  } : null;
+                  var sample = sampleRecord ? Object.assign({}, sampleRecord, { predictionId: job.predictionId }) : null;
+                  outcomes.push({ jobKey: job.jobKey, job: job, result: result, sample: sample, record: record, prevStatus: prevStatus });
+                  totals.processed++;
+                  if (record && record.samples && record.samples.stored !== true && sample) {
+                    record.samples = { stored: true, homeGames: sample.h && sample.h.g ? sample.h.g.length : 0, awayGames: sample.a && sample.a.g ? sample.a.g.length : 0 };
+                  }
+                  if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:fixture");
+                }, function (err) {
+                  totals.incomplete++;
+                  job.status = STATUS.HISTORY_INCOMPLETE;
+                  job.stage = "processing_error";
+                  job.lastError = String(err && err.message || err);
+                  job.checkpointAt = Date.now();
+                  outcomes.push({ jobKey: job.jobKey, job: job, result: null, sample: null, prevStatus: prevStatus });
+                  if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:fixture(error)");
+                }).then(function () {
+                  return yieldToBrowser();
+                });
+              });
+            });
+            return chain.then(function () {
+              /* pause never abandons a write halfway (§12): the batch's completed
+                 fixtures are still flushed, saved and checkpointed below before the
+                 paused verdict is reported */
+              /* durable ledger flush BEFORE the queue commit: the checkpoint must never
+                 claim committed data that the ledger does not have (§8/§10) */
+              var ledgerOk = true, ledgerErr = null;
+              try {
+                if (typeof ledger.endBulk === "function") {
+                  ledgerOk = ledger.endBulk() !== false;
+                  if (!ledgerOk) ledgerErr = (ledger.persistence && ledger.persistence.lastWriteError) || "ledger write returned false";
+                }
+              } catch (e) { ledgerOk = false; ledgerErr = String(e && e.message || e); }
+              outcomes.forEach(function (o) {
+                if (!ledgerOk && o.job.status === STATUS.COMPLETE_LOCKED) {
+                  o.job.status = STATUS.STORAGE_ERROR;
+                  o.job.stage = "ledger_flush_failed";
+                  o.job.lastError = ledgerErr || "ledger_persistence_failed";
+                  o.job.completedAt = null;
+                  totals.locked--; totals.storageErrors++;
+                }
+              });
+              var saveRes = outcomes.length ? null : { ok: true, stored: 0 };
+              return Promise.resolve(saveRes || saveOutcomes(outcomes)).then(function (res) {
+                if (res && !res.ok) {
+                  outcomes.forEach(function (o) {
+                    o.job.status = STATUS.STORAGE_ERROR;
+                    o.job.stage = "queue_write_failed";
+                    o.job.lastError = String(res.error || res.reason || "queue_write_failed");
+                    totals.storageErrors++;
+                  });
+                  return saveOutcomes(outcomes.map(function (o) { return { jobKey: o.jobKey, job: o.job, result: null, sample: null }; })).then(function () {
+                    return setMeta({ lastError: "queue_write_failed:" + String(res.error || res.reason), lastCheckpointAt: Date.now() });
+                  }).then(function () { return { next: true }; });
+                }
+                return setMeta({ lastCheckpointAt: Date.now(), stage: "checkpoint", lockedTotal: totals.locked }).then(function () {
+                  if (typeof opts.onBatchComplete === "function") {
+                    try { opts.onBatchComplete({ batch: totals.batches, jobs: jobs.length, locked: totals.locked, incomplete: totals.incomplete, storageErrors: totals.storageErrors, totals: totals }); } catch (_e) {}
+                  }
+                  /* a committed batch means CONTINUE, not done — but only while the
+                     batch made forward progress (some job's status actually changed,
+                     e.g. PENDING -> HISTORY_INCOMPLETE or -> COMPLETE_LOCKED). A batch
+                     that changes nothing would otherwise spin forever over the same
+                     retryable incomplete jobs; the run stops honestly and stays
+                     resumable. Only nextBatch() returning zero jobs (null) means the
+                     queue is exhausted. */
+                  var changed = outcomes.some(function (o) { return o.job.status !== o.prevStatus; });
+                  if (paused) {
+                    return setMeta({ state: "PAUSED", pausedAt: Date.now() }).then(function () { return { paused: true }; });
+                  }
+                  return { next: changed };
+                });
+              });
+            });
+          });
+        });
+      }
+
+      function loop() {
+        if (paused) {
+          return setMeta({ state: "PAUSED", pausedAt: Date.now() }).then(function () {
+            running = false;
+            return { ok: true, paused: true, totals: totals, meta: getMetaSync() };
+          });
+        }
+        return processBatch().then(function (stop) {
+          if (stop === null) {
+            /* the retryable set is drained: COMPLETE only when nothing is left
+               incomplete — unfinished jobs keep the run honestly RESUMABLE (§11/§16) */
+            var unfinished = totals.incomplete + totals.storageErrors;
+            return setMeta({ state: unfinished > 0 ? "RESUMABLE" : "COMPLETED", completedAt: Date.now(), stage: "done" }).then(function () {
+              running = false;
+              return unfinished > 0
+                ? { ok: true, completed: false, resumable: true, totals: totals, durationMs: Date.now() - startedAt }
+                : { ok: true, completed: true, totals: totals, durationMs: Date.now() - startedAt };
+            });
+          }
+          if (stop && stop.paused) return { ok: true, paused: true, totals: totals };
+          if (stop && stop.next === false) {
+            /* no forward progress this batch: the remaining jobs are honestly
+               incomplete/retryable — stop the run, keep everything resumable */
+            return setMeta({ state: "RESUMABLE", pausedAt: Date.now(), stage: "no_forward_progress" }).then(function () {
+              running = false;
+              return { ok: true, completed: false, resumable: true, totals: totals, durationMs: Date.now() - startedAt };
+            });
+          }
+          return yieldToBrowser().then(loop);
+        }, function (err) {
+          running = false;
+          return setMeta({ state: "RESUMABLE", lastError: String(err && err.message || err) }).then(function () {
+            return { ok: false, reason: "queue_failed", error: String(err && err.message || err), totals: totals };
+          });
+        });
+      }
+      return loop();
+    }, function (err) {
+      running = false;
+      return setMeta({ state: "RESUMABLE", lastError: String(err && err.message || err) }).then(function () {
+        return { ok: false, reason: "ledger_unavailable", error: String(err && err.message || err) };
+      });
+    });
+  }
+
+  function pause() { paused = true; return Promise.resolve({ ok: true, pauseRequested: true }); }
+  function isRunning() { return running; }
+
+  /* ---------------- samples-store integration ---------------- */
+  function putSamples(records) {
+    if (!records || typeof records !== "object" || Array.isArray(records)) return Promise.resolve({ ok: false, reason: "records_map_required" });
+    var entries = Object.keys(records).map(function (pid) {
+      var r = Object.assign({}, records[pid], { pid: records[pid] && records[pid].pid != null ? records[pid].pid : pid });
+      return { id: String(pid), value: r };
+    });
+    return putRecords("samples", entries);
+  }
+  function samplesStatus() {
+    var agg = { schema: SCHEMA, predictions: 0, games: 0, full20: 0, fullVenue: 0 };
+    function absorb(page) {
+      (page.items || []).forEach(function (it) {
+        var r = it.value;
+        if (!r) return;
+        agg.predictions++;
+        agg.games += (r.h && r.h.g ? r.h.g.length : 0) + (r.a && r.a.g ? r.a.g.length : 0);
+        if (r.h && r.a && (r.h.n >= 20 || (r.h.g && r.h.g.length >= 20)) && (r.a.n >= 20 || (r.a.g && r.a.g.length >= 20))) agg.full20++;
+        if (r.h && r.a && Array.isArray(r.h.hh) && Array.isArray(r.h.aa) && Array.isArray(r.a.hh) && Array.isArray(r.a.aa) &&
+            r.h.hh.length >= 20 && r.h.aa.length >= 20 && r.a.hh.length >= 20 && r.a.aa.length >= 20) agg.fullVenue++;
+      });
+      if (page.exhausted || page.error) return Promise.resolve({ ok: true, status: agg });
+      return pageRecords("samples", page.nextCursor, 200).then(absorb);
+    }
+    return pageRecords("samples", null, 200).then(absorb);
+  }
+  function allSamplesPage(cursor, limit) { return pageRecords("samples", cursor, limit); }
+
+  function progress() {
+    return Promise.all([getMeta(), allJobsStatusCounts()]).then(function (rs) {
+      var meta = rs[0], counts = rs[1];
+      var total = 0, locked = 0, incomplete = 0;
+      Object.keys(counts).forEach(function (k) { total += counts[k]; if (k === STATUS.COMPLETE_LOCKED) locked = counts[k]; if (k === STATUS.HISTORY_INCOMPLETE || k === STATUS.STORAGE_ERROR) incomplete += counts[k]; });
+      return { ok: true, meta: meta, counts: counts, total: total, locked: locked, incomplete: incomplete, remaining: Math.max(0, total - locked), running: running, paused: paused };
+    });
+  }
+
+  root.BBHistQueue = {
+    schema: SCHEMA,
+    dbName: DB_NAME,
+    STATUS: STATUS,
+    DEFAULT_BATCH: DEFAULT_BATCH,
+    MAX_BATCH: MAX_BATCH,
+    enqueue: enqueue,
+    nextBatch: nextBatch,
+    saveOutcomes: saveOutcomes,
+    getJob: function (jobKey) { return getRecord("jobs", jobKey); },
+    getMeta: getMeta,
+    setMeta: setMeta,
+    migrateLegacy: migrateLegacy,
+    run: runQueue,
+    pause: pause,
+    isRunning: isRunning,
+    counts: allJobsStatusCounts,
+    progress: progress,
+    putSamples: putSamples,
+    samplesStatus: samplesStatus,
+    allSamplesPage: allSamplesPage
+  };
+  root.__bbHistQueueRun = runQueue;
+  root.__bbHistQueueProgress = progress;
+  root.__bbHistQueuePause = pause;
+})(typeof window !== "undefined" ? window : globalThis);
+/* === BB-HIST-QUEUE-V1 END === */
 /* === BB-HIST-BACKFILL-V1 BEGIN === */
 /* Close-out order Part C3: resumable, rate-limited, idempotent historical backfill.
    Pulls each team's last played events from the SofaScore team-events endpoint already
@@ -113727,7 +114899,10 @@ else setTimeout(renderPanel, 300);
   var ESPN_STATE_KEY = "BB_HIST_BACKFILL_ESPN_V1";
   var ESPN_DEFAULT_SLUGS = ["nba", "wnba", "mens-college-basketball", "womens-college-basketball", "nba-development", "nba-summer-las-vegas", "euroleague", "acb", "nbl"];
   var ESPN_DEFAULT_DAYS_BACK = 60;
-  var ESPN_MAX_DAYS_BACK = 120;
+  /* Godfather Step 4 (§7): a 60/120-day lookback cannot guarantee 20 overall + 20 home
+     + 20 away per team. The retrieval driver now walks back up to 730 days; the DEFAULT
+     stays 60 for the pipeline cadence, and the queue raises daysBack per retry round. */
+  var ESPN_MAX_DAYS_BACK = 730;
 
   function espnLoadState() {
     var s = readLS(ESPN_STATE_KEY);
@@ -113909,63 +115084,100 @@ else setTimeout(renderPanel, 300);
 
     return ledgerPromise.then(function (ledger) {
       if (!ledger || typeof ledger.ingest !== "function") return { ok: false, reason: "ledger_ingest_unavailable" };
-      /* Freeze fix: bulk mode. One ledger write per ~10 processed dates instead of one
-         per game; a crash mid-bulk loses only that batch (the affected dates are
-         refetched and the ledger dedupes). */
+      /* Godfather Step 4 (§8) — CHECKPOINT ORDERING, permanently:
+         a date's done-marker may be written ONLY AFTER the ledger bulk containing that
+         date's ingested games is durably committed (endBulk() result checked). Dates are
+         therefore BUFFERED (pendingKeys) and marked in one state write per successful
+         flush. A Safari kill between ingestion and the flush leaves the dates unmarked ->
+         they are refetched and the idempotent ledger dedupes; a kill after the marker can
+         never skip uncommitted games because the marker only exists after the commit.
+         flushBulk() returns the REAL endBulk() result — failures stop the run honestly
+         instead of being swallowed. Transient HTTP (408/429/5xx) is retryable: no marker. */
       var canBulk = typeof ledger.beginBulk === "function" && typeof ledger.endBulk === "function";
       function flushBulk(final) {
-        if (!canBulk) return;
-        try { ledger.endBulk(); } catch (_eb) {}
+        if (!canBulk) return { ok: true, skipped: true };
+        var res = { ok: true, error: null };
+        try {
+          var r = ledger.endBulk();
+          if (r === false) { res.ok = false; res.error = "endBulk_returned_false"; }
+        } catch (e) { res.ok = false; res.error = String(e && e.message || e); }
         if (final) { canBulk = false; }
-        else { try { ledger.beginBulk(); } catch (_bb2) { canBulk = false; } }
+        else { try { ledger.beginBulk(); } catch (_bb2) { canBulk = false; if (res.ok) { res.ok = false; res.error = "rebulk_failed"; } } }
+        return res;
       }
       if (canBulk) { try { ledger.beginBulk(); } catch (_bb) { canBulk = false; } }
-      function dateProcessed() {
-        processedDates++;
-        if (canBulk && processedDates % 10 === 0) flushBulk(false);
+      function commitPending(lstate, pending, flushRes) {
+        if (flushRes && flushRes.ok === false) return flushRes;
+        pending.forEach(function (p) { lstate.done[p.key] = p.mark; });
+        pending.length = 0;
+        flushRes.stateSaved = writeLS(ESPN_STATE_KEY, state);
+        if (!flushRes.stateSaved) { flushRes.ok = false; flushRes.error = "checkpoint_state_write_failed"; }
+        return flushRes;
       }
       var leagueSummaries = [];
+      var leftovers = [];
       var chain = Promise.resolve();
       slugs.forEach(function (slug, slugIndex) {
         chain = chain.then(function () {
           var lstate = state.leagues[slug] = state.leagues[slug] || { done: {} };
           var summary = { slug: slug, datesFetched: 0, datesSkipped: 0, gamesIngested: 0, errors: [] };
+          var pending = [];
+          var sinceFlush = 0;
+          var fatal = null;
+          function markAndCheckpoint(key, mark) {
+            pending.push({ key: key, mark: mark });
+            sinceFlush++;
+            processedDates++;
+            if (sinceFlush >= 10) {
+              var fr = commitPending(lstate, pending, flushBulk(false));
+              sinceFlush = 0;
+              if (fr && fr.ok === false) fatal = "ledger_flush_failed:" + String(fr.error || "unknown");
+            }
+          }
           var inner = Promise.resolve();
           for (var i = daysBack - 1; i >= 0; i--) {
             (function (i) {
               inner = inner.then(function () {
+                if (fatal) return;
                 var dayMs = todayUtc0 - i * DAY_MS;
                 var key = espnDateKey(dayMs);
-                if (lstate.done[key]) { summary.datesSkipped++; dateProcessed(); return Promise.resolve(); }
+                if (lstate.done[key]) { summary.datesSkipped++; processedDates++; return Promise.resolve(); }
                 var url = "https://site.api.espn.com/apis/site/v2/sports/basketball/" + slug + "/scoreboard?dates=" + key + "&limit=500";
                 return fetchWithFallback(url).then(function (resp) {
                   if (!resp || !resp.ok) {
                     var status = resp && resp.status;
-                    summary.errors.push("http_" + (status == null ? "unknown" : status) + ":" + key);
-                    /* 4xx is permanent for this (league, date); 5xx/network is retried on the next open. */
-                    if (typeof status === "number" && status >= 400 && status < 500) {
-                      lstate.done[key] = { at: Date.now(), http: status };
-                      writeLS(ESPN_STATE_KEY, state);
+                    /* Only a DEFINITIVE provider answer may close a date permanently:
+                       generic 4xx (e.g. 404) means no scoreboard for that date and is
+                       recorded as a CLOSED date (not a run failure); 408/429 (timeouts/
+                       rate limits) and 5xx/network are transient -> retryable, NO marker,
+                       NO cursor advance, reported as a real error. */
+                    if (typeof status === "number" && status >= 400 && status < 500 && status !== 408 && status !== 429) {
+                      summary.errors.push("closed_http_" + status + ":" + key);
+                      markAndCheckpoint(key, { at: Date.now(), http: status });
+                    } else {
+                      processedDates++;
                     }
-                    dateProcessed();
                     return;
                   }
                   return resp.text().then(function (text) {
                     var fetchedAtMs = Date.now();
                     var parsed;
-                    try { parsed = JSON.parse(text); } catch (e) { summary.errors.push("json_parse_failed:" + key); return; }
+                    try { parsed = JSON.parse(text); } catch (e) {
+                      summary.errors.push("json_parse_failed:" + key);
+                      processedDates++;
+                      return;
+                    }
                     var events = parsed && Array.isArray(parsed.events) ? parsed.events : [];
-                    var ingested = 0;
+                    var ingested = 0, rejected = 0;
                     events.forEach(function (ev) {
                       var obs = espnEventToObservation(ev, slug, fetchedAtMs);
                       if (!obs || obs.skip) return;
                       var ing = ledger.ingest(obs);
                       if (ing && ing.ok) ingested++;
+                      else { rejected++; summary.errors.push("ingest_rejected:" + key + ":" + (ev && ev.id != null ? String(ev.id) : "unknown")); }
                     });
-                    lstate.done[key] = { at: fetchedAtMs, games: ingested };
-                    writeLS(ESPN_STATE_KEY, state);
                     summary.datesFetched++; summary.gamesIngested += ingested;
-                    dateProcessed();
+                    markAndCheckpoint(key, { at: fetchedAtMs, games: ingested, rejected: rejected });
                     try {
                       if (typeof opts.onProgress === "function") {
                         opts.onProgress({ slug: slug, leagueIndex: slugIndex + 1, leagues: slugs.length,
@@ -113976,29 +115188,45 @@ else setTimeout(renderPanel, 300);
                   });
                 }, function (err) {
                   summary.errors.push("fetch_failed:" + key + ":" + String(err && err.message || err));
-                  dateProcessed();
+                  processedDates++;
                 }).then(function () {
                   return sleep(delayMs);
                 });
               });
             })(i);
           }
-          return inner.then(function () { leagueSummaries.push(summary); });
+          return inner.then(function () {
+            if (fatal) summary.errors.push(fatal);
+            summary.ok = summary.errors.every(function (e) { return String(e).indexOf("closed_http_") === 0; });
+            leagueSummaries.push(summary);
+            leftovers.push({ lstate: lstate, pending: pending });
+          });
         });
       });
       return chain.then(function () {
-        flushBulk(true);
+        /* final flush + ONE checkpoint write committing every still-pending date marker:
+           the markers exist only AFTER their ledger bulk is durably committed (§8). */
+        var finalFlush = flushBulk(true);
+        var commitRes = null;
+        if (finalFlush.ok !== false) {
+          commitRes = { ok: true };
+          leftovers.forEach(function (entry) { commitPending(entry.lstate, entry.pending, commitRes); });
+        }
         state.runs = (state.runs || []).concat([{
           at: startedAt, leagues: slugs.length,
           gamesIngested: leagueSummaries.reduce(function (n, x) { return n + (x.gamesIngested || 0); }, 0),
           durationMs: Date.now() - startedAt
         }]).slice(-50);
-        writeLS(ESPN_STATE_KEY, state);
+        var runStateSaved = commitRes ? commitRes.ok !== false : writeLS(ESPN_STATE_KEY, state);
+        var retryableErrors = leagueSummaries.some(function (l) {
+          return (l.errors || []).some(function (e) { return String(e).indexOf("closed_http_") !== 0; });
+        });
         return {
-          ok: true, startedAt: startedAt, durationMs: Date.now() - startedAt,
+          ok: !retryableErrors && finalFlush.ok !== false && runStateSaved === true,
+          startedAt: startedAt, durationMs: Date.now() - startedAt,
           provider: "espn-api-backfill",
           rateLimit: { delayMs: delayMs, requests: totalDates },
-          persistence: { stateSaved: true, stateKey: ESPN_STATE_KEY },
+          persistence: { stateSaved: runStateSaved === true, ledgerFlushOk: finalFlush.ok !== false, flushError: finalFlush.error || null, stateKey: ESPN_STATE_KEY },
           resume: { stateKey: ESPN_STATE_KEY, daysBack: daysBack, datesTotal: totalDates },
           leagues: leagueSummaries
         };
@@ -114061,6 +115289,7 @@ else setTimeout(renderPanel, 300);
        each verification wrote the whole (multi-MB) ledger. One write for the batch. */
     var canBulk = typeof ledgerApi.beginBulk === "function" && typeof ledgerApi.endBulk === "function";
     if (canBulk) { try { ledgerApi.beginBulk(); } catch (_bb) { canBulk = false; } }
+    var bulkFail = null, bulkClosed = false;
     try {
     Object.keys(games).forEach(function (cid) {
       var g = games[cid];
@@ -114081,9 +115310,21 @@ else setTimeout(renderPanel, 300);
         if (out.failures.length < 100) out.failures.push({ canonicalId: cid, reason: reason });
       }
     });
+    /* Godfather Step 4 (§13): the durable write is part of the verdict. A failed endBulk()
+       means the in-memory upgrades were NEVER committed — reporting ok:true would claim
+       verified games the ledger does not have. */
+    if (canBulk) {
+      bulkClosed = true;
+      try {
+        var eb = ledgerApi.endBulk();
+        if (eb === false) bulkFail = "ledger_persistence_failed:endBulk_returned_false";
+      } catch (ebErr) { bulkFail = "ledger_persistence_failed:" + String(ebErr && ebErr.message || ebErr); }
+    }
+    if (bulkFail) { out.persistenceError = bulkFail; return { ok: false, reason: bulkFail, report: out }; }
     return { ok: true, report: out };
     } finally {
-      if (canBulk) { try { ledgerApi.endBulk(); } catch (_eb) {} }
+      /* the loop itself threw: still leave bulk mode so the ledger keeps persisting */
+      if (canBulk && !bulkClosed) { try { ledgerApi.endBulk(); } catch (_eb) {} }
     }
   }
 
@@ -114227,6 +115468,12 @@ else setTimeout(renderPanel, 300);
     if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("start:" + label);
     return Promise.resolve().then(fn).then(function (out) {
       if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:" + label);
+      /* A resolved promise that itself carries {ok:false} is a FAILED operation, not a
+         successful one: the step must report the failure the operation declared. */
+      if (out && typeof out === "object" && out.ok === false) {
+        done({ ok: false, reason: String(out.reason || out.error || "operation_reported_failure"), result: out });
+        return out;
+      }
       done({ ok: true, result: out });
       return out;
     }, function (err) {
@@ -114247,14 +115494,38 @@ else setTimeout(renderPanel, 300);
        backup when the phone's local stores are empty or unreadable (e.g. cleared data).
        Must run BEFORE the ledger initializes; a valid local store is always kept. */
     return callFn(function () {
-      if (typeof root.__bbHistR2Restore !== "function") return { ok: false, skipped: true, reason: "r2sync_block_unavailable" };
-      return withTimeout(Promise.resolve(root.__bbHistR2Restore({ fetchImpl: opts.fetchImpl })), 20000, "r2_restore_timeout");
+      if (typeof root.__bbHistR2Restore !== "function") return { skipped: true, reason: "r2sync_block_unavailable" };
+      /* An unconfigured R2 worker (no base URL / user key) is "not set up", not a
+         pipeline failure: report it as an explicit skip so the run verdict stays honest. */
+      return withTimeout(Promise.resolve(root.__bbHistR2Restore({ fetchImpl: opts.fetchImpl })), 20000, "r2_restore_timeout")
+        .then(function (out) {
+          if (out && (out.reason === "worker_base_url_unavailable" || out.reason === "user_key_unavailable")) {
+            return { skipped: true, reason: out.reason };
+          }
+          return out;
+        });
     }, "restore", results, emit)
       .then(function () {
         return callFn(function () { return storageAudit(); }, "storage", results, emit);
       })
       .then(function () {
-        return callFn(opts.wireImpl || root.__bbHistRepairWireSourcesWithLearnerDb, "wire", results, emit);
+        if (!opts.wireImpl && typeof root.__bbHistRepairWireSourcesWithLearnerDb !== "function") {
+          return callFn(undefined, "wire", results, emit);
+        }
+        /* Every source registration result is validated: if sources exist and EVERY
+           one failed to register, the wire step failed (a silent zero-source wire
+           would otherwise produce an empty repair queue and a green pipeline). */
+        return callFn(function () {
+          var fn = opts.wireImpl || root.__bbHistRepairWireSourcesWithLearnerDb;
+          return Promise.resolve(fn()).then(function (summary) {
+            var srcs = summary && Array.isArray(summary.sources) ? summary.sources : [];
+            var failed = srcs.filter(function (s) { return s && s.registered === false; });
+            if (srcs.length && failed.length === srcs.length) {
+              return { ok: false, reason: "all_sources_failed_to_register", failedSources: failed.map(function (s) { return s.name || "?"; }), summary: summary };
+            }
+            return summary;
+          });
+        }, "wire", results, emit);
       })
       .then(function () {
         return callFn(function () {
@@ -114268,6 +115539,11 @@ else setTimeout(renderPanel, 300);
                never touches a store key directly. */
             if (typeof root.__bbHistLedgerIngestFromStores === "function") {
               return Promise.resolve(root.__bbHistLedgerIngestFromStores()).then(function (ir) {
+                /* A failed store ingest must fail the ledger step, not hide behind
+                   the wrapper's own ok:true. */
+                if (ir && ir.ok === false) {
+                  return { ok: false, reason: "ledger_ingest_failed", gameCount: typeof l.recordCount === "function" ? l.recordCount() : null, ingest: ir };
+                }
                 return { ok: true, gameCount: typeof l.recordCount === "function" ? l.recordCount() : null, ingest: ir };
               });
             }
@@ -114285,9 +115561,12 @@ else setTimeout(renderPanel, 300);
           return root.BBHistEvidence.run(ledger, { verifiedBy: "pipeline", dryRun: !!opts.dryRun });
         }, "evidence", results, emit);
       })
-      /* Director order: the repair's one-by-one progress must be visible IMMEDIATELY.
-         Pass 1 repairs from the ledger as it exists right now; the provider backfill
-         runs AFTER it; pass 2 then catches predictions the new games made recoverable. */
+      /* Documented stage order: backfill -> evidence -> repair pass 1 -> backfill
+         (bounded retry: dates already checkpointed by the first pass are skipped by
+         the provider's own done-markers, so this only fetches dates that failed or
+         had not been reached) -> repair pass 2 (catches predictions the newly ingested
+         games made recoverable) -> verify. The second backfill is a retry of the same
+         resumable operation, not duplicate work. */
       .then(function () {
         return runRepairStep(emit, results, opts);
       })
@@ -114310,9 +115589,30 @@ else setTimeout(renderPanel, 300);
         return null;
       })
       .then(function () {
-        var critical = ["wire", "ledger", "evidence", "repair", "verify"];
+        /* Completion is defined by ALL occurrences of every required step: one
+           successful repair pass can no longer hide a failed second pass, and
+           restore/storage/backfill are now required too (explicit, honestly-reported
+           skips still count as handled). */
+        var critical = ["restore", "storage", "wire", "ledger", "backfill", "evidence", "repair", "verify"];
         var ok = critical.every(function (s) {
-          return results.some(function (r) { return r.step === s && r.ok === true; });
+          var rs = results.filter(function (r) { return r.step === s; });
+          if (!rs.length) return false;
+          /* repair runs twice as a documented retry: pass 2 re-processes the same
+             rows, so its verdict is the final outcome for the step. A failed FINAL
+             pass can never be hidden by an earlier successful one (and vice versa an
+             earlier failure recovered by the retry does not permanently fail the
+             run). Every other step: all occurrences must succeed or skip. */
+          if (s === "repair") {
+            var last = rs[rs.length - 1];
+            return last.ok === true || last.skipped === true;
+          }
+          return rs.every(function (r) {
+            /* progress markers (started:true, no verdict yet) do not block; every
+               entry that carries an explicit verdict must have succeeded or been an
+               honest skip */
+            if (r.ok === undefined && r.skipped === undefined) return true;
+            return r.ok === true || r.skipped === true;
+          });
         });
         var entry = { startedAt: startedAt, durationMs: Date.now() - startedAt, ok: ok, results: results };
         pushLog(entry);
@@ -114524,8 +115824,21 @@ else setTimeout(renderPanel, 300);
      here: they are the working copies and are durable in R2; their sizes are reported so
      over-budget growth is visible, not hidden. */
   var LS_BUDGET_BYTES = 3.5 * 1024 * 1024;
+  /* UTF-8 byte-accurate size (String.length counts UTF-16 code units, which
+     under-reports non-ASCII content — the audit must measure real storage bytes). */
+  function utf8Bytes(str) {
+    var n = 0;
+    for (var i = 0; i < str.length; i++) {
+      var c = str.charCodeAt(i);
+      if (c < 0x80) n += 1;
+      else if (c < 0x800) n += 2;
+      else if (c >= 0xd800 && c <= 0xdbff) { n += 4; i++; }
+      else n += 3;
+    }
+    return n;
+  }
   function lsKeyBytes(k) {
-    try { var v = root.localStorage.getItem(k); return v == null ? 0 : k.length + v.length; } catch (e) { return 0; }
+    try { var v = root.localStorage.getItem(k); return v == null ? 0 : utf8Bytes(k) + utf8Bytes(v); } catch (e) { return 0; }
   }
   function storageAudit() {
     var keys = [];
@@ -114560,7 +115873,7 @@ else setTimeout(renderPanel, 300);
     var ledgerBytes = lsKeyBytes("BB_HIST_LEDGER_V1"), repairBytes = lsKeyBytes("BB_HIST_REPAIR_V1");
     return { ok: true, totalBytes: total, budgetBytes: LS_BUDGET_BYTES,
       overBudget: total > LS_BUDGET_BYTES,
-      histEngineBytes: { ledger: ledgerBytes, repair: repairBytes, pipelineLog: lsKeyBytes(LOG_KEY), r2sync: lsKeyBytes("BB_HIST_R2SYNC_V1") },
+      histEngineBytes: { ledger: ledgerBytes, repair: repairBytes, samples: lsKeyBytes("BB_HIST_SAMPLES_V1"), pipelineLog: lsKeyBytes(LOG_KEY), r2sync: lsKeyBytes("BB_HIST_R2SYNC_V1") },
       topKeys: top, trimmed: trimmed,
       note: total > LS_BUDGET_BYTES
         ? "localStorage over budget: ledger/repair working copies stay intact and are durable in R2; the big local consumers (tracker, learner) are R2/tk3-synced — do NOT delete their local state silently"
@@ -114575,6 +115888,22 @@ else setTimeout(renderPanel, 300);
   var REPAIR_CHUNK = 10;
   function runRepairStep(emit, results, opts) {
     opts = opts || {};
+    /* Queue-driven production path: the durable repair queue (BB-HIST-QUEUE-V1) owns
+       batching (10 fixtures default, hard max 20), per-fixture resumable checkpoints
+       and honest PENDING/HISTORY_INCOMPLETE/STORAGE_ERROR/COMPLETE_LOCKED statuses.
+       The legacy prepared/chunked paths below remain for environments without the
+       queue block (e.g. isolated pipeline tests). */
+    if (!Array.isArray(opts.predictions) && !opts.repairImpl &&
+        root.BBHistQueue && typeof root.BBHistQueue.run === "function") {
+      return callFn(function () {
+        return root.BBHistQueue.run({
+          batchSize: typeof opts.queueBatchSize === "number" ? opts.queueBatchSize : undefined,
+          fetchImpl: opts.fetchImpl,
+          delayMs: typeof opts.delayMs === "number" ? opts.delayMs : undefined,
+          onBatchComplete: function (prog) { if (emit) emit("repair", prog); }
+        });
+      }, "repair", results, emit);
+    }
     /* Production path: the repair block prepares one pass exactly once, then the
        UI driver sends only 10-row slices to the already-prepared session. This avoids
        re-reading sources, cloning/indexing the ledger and writing state per chunk. */
@@ -114873,15 +116202,27 @@ else setTimeout(renderPanel, 300);
       }
       if (entry && entry.r2Push) {
         if (entry.r2Push.ok) {
-          lines.push("R2 backup: OK");
+          lines.push("R2 backup: OK (ledger + repair + samples)");
         } else {
-          var _lg = entry.r2Push.ledger || {}, _rp = entry.r2Push.repair || {};
+          var _lg = entry.r2Push.ledger || {}, _rp = entry.r2Push.repair || {}, _sm = entry.r2Push.samples || null;
           lines.push("R2 backup: FAILED — ledger: " + (_lg.ok === true ? "ok" : (_lg.reason || _lg.error || "failed") + (_lg.detail ? " (" + _lg.detail + ")" : "")) +
-            " · repair: " + (_rp.ok === true ? "ok" : (_rp.reason || _rp.error || "failed") + (_rp.detail ? " (" + _rp.detail + ")" : "")));
+            " · repair: " + (_rp.ok === true ? "ok" : (_rp.reason || _rp.error || "failed") + (_rp.detail ? " (" + _rp.detail + ")" : "")) +
+            (_sm ? " · samples: " + (_sm.ok === true ? "ok" : (_sm.reason || _sm.error || "failed") + (_sm.detail ? " (" + _sm.detail + ")" : "")) : ""));
         }
       } else {
         lines.push("R2 backup: not attempted this run");
       }
+      /* Samples coverage is reported independently of the R2 verdict (aggregate
+         counters only — the full sample rows are never loaded to render this). */
+      try {
+        if (typeof root.__bbHistSamplesStatus === "function") {
+          var sst = root.__bbHistSamplesStatus();
+          if (sst && sst.predictions) {
+            lines.push("Last-20 sample store: " + sst.predictions + " prediction(s) · " + sst.games + " game row(s) · full 20/20 both teams: " +
+              Number(sst.predictionsWithFull20BothTeams || 0) + " · full venue 20+20: " + Number(sst.predictionsWithFullVenueBothTeams || 0));
+          }
+        }
+      } catch (_se) {}
       /* Step 4 Revision 2 — one composed verdict. COMPLETE is only allowed when every
          mandatory component actually succeeded; anything else reports INCOMPLETE with
          the exact failed components. */
@@ -114978,13 +116319,14 @@ else setTimeout(renderPanel, 300);
     if (typeof root.__bbHistR2Status !== "function") return;
     Promise.resolve().then(function () { return root.__bbHistR2Status(); }).then(function (res) {
       if (!res || !res.ok || !res.status) return;
-      var lg = res.status.ledger || {}, rp = res.status.repair || {};
+      var lg = res.status.ledger || {}, rp = res.status.repair || {}, sm = res.status.samples || null;
       function kindLine(o) {
         return (o.versions || 0) + " backup(s)" + (o.latest && o.latest.savedAt
           ? " · latest " + String(o.latest.savedAt).replace("T", " ").slice(0, 16) + " UTC"
           : " · NEVER backed up");
       }
       var extra = "R2 on server — ledger: " + kindLine(lg) + " | repair: " + kindLine(rp);
+      if (sm) extra += " | samples: " + kindLine(sm);
       updateLearnerCard(UI_STATE.cardText + "\n" + extra);
       var lab = root.document && root.document.getElementById ? root.document.getElementById("bbHistProgressLabel") : null;
       if (lab) lab.textContent = UI_STATE.cardText;
@@ -115053,6 +116395,19 @@ else setTimeout(renderPanel, 300);
           }
         }
         el.textContent = lines.join("\n") || "No runs yet.";
+        /* Live queue progress: aggregate counters only — no sample rows are loaded
+           to render this. A resumable saved run is surfaced with its own line. */
+        if (typeof root.__bbHistQueueProgress === "function") {
+          Promise.resolve().then(function () { return root.__bbHistQueueProgress(); }).then(function (qp) {
+            if (!qp || !qp.ok) return;
+            var q = "Repair queue: " + qp.total + " fixture(s) · " + qp.locked + " complete+locked · " +
+              qp.incomplete + " incomplete · " + qp.remaining + " remaining" +
+              (qp.meta && qp.meta.lastCheckpointAt ? " · last checkpoint " + new Date(qp.meta.lastCheckpointAt).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "") +
+              (qp.running ? " · RUNNING" : qp.paused ? " · PAUSED (resumable)" : " · idle" + (qp.total > qp.locked ? " (resumable)" : "")) +
+              (qp.meta && qp.meta.lastError ? " · last storage error: " + String(qp.meta.lastError).slice(0, 80) : "");
+            el.textContent = (el.textContent ? el.textContent + "\n" : "") + q;
+          }).catch(function () {});
+        }
       }
       function togglePanel() {
         var show = panel.style.display === "none";
@@ -115080,11 +116435,12 @@ else setTimeout(renderPanel, 300);
         status("Backing up to R2 (ledger + repair)…");
         if (typeof root.__bbHistR2Push !== "function") { status("✖ R2 push unavailable in this build."); return; }
         root.__bbHistR2Push({ force: true }).then(function (res) {
-          if (res && res.ok) status("✔ R2 backup done — ledger + repair uploaded.");
+          if (res && res.ok) status("✔ R2 backup done — ledger + repair + samples uploaded.");
           else {
-            var lg = res && res.ledger || {}, rp = res && res.repair || {};
+            var lg = res && res.ledger || {}, rp = res && res.repair || {}, sm = res && res.samples || null;
             status("✖ R2 backup FAILED — ledger: " + (lg.ok === true ? "ok" : (lg.reason || lg.error || "failed") + (lg.error ? " [" + lg.error + "]" : "") + (lg.detail ? " (" + lg.detail + ")" : "")) +
-              " · repair: " + (rp.ok === true ? "ok" : (rp.reason || rp.error || "failed") + (rp.error ? " [" + rp.error + "]" : "") + (rp.detail ? " (" + rp.detail + ")" : "")));
+              " · repair: " + (rp.ok === true ? "ok" : (rp.reason || rp.error || "failed") + (rp.error ? " [" + rp.error + "]" : "") + (rp.detail ? " (" + rp.detail + ")" : "")) +
+              (sm ? " · samples: " + (sm.ok === true ? "ok" : (sm.reason || sm.error || "failed") + (sm.error ? " [" + sm.error + "]" : "") + (sm.detail ? " (" + sm.detail + ")" : "")) : ""));
           }
         }).catch(function (err) { status("✖ R2 backup error: " + String(err && err.message || err)); });
       });
@@ -115230,10 +116586,27 @@ else setTimeout(renderPanel, 300);
   function collectSamples() {
     return Promise.resolve().then(function () {
       /* Step 4 Revision 2 Task 2: the stored last-N samples are backed up as their own
-         kind so a cleared phone can restore them (restore path below). */
+         kind so a cleared phone can restore them (restore path below). Godfather Step 4:
+         the preferred read is the durable queue's BOUNDED page reader (one small page in
+         memory at a time -- never a second full-size samples clone just for the upload);
+         the legacy snapshot is only a fallback for pre-queue installs. Both schema
+         versions (v1 legacy merged store, v2 per-prediction records) are valid bodies. */
+      var q = root.BBHistQueue;
+      if (q && typeof q.allSamplesPage === "function") {
+        function absorb(page, records) {
+          (page.items || []).forEach(function (it) { if (it && it.id != null && it.value) records[String(it.id)] = it.value; });
+          if (page.exhausted || page.error) return Promise.resolve(records);
+          return Promise.resolve(q.allSamplesPage(page.nextCursor, 200)).then(function (next) { return absorb(next, records); });
+        }
+        return Promise.resolve(q.allSamplesPage(null, 200)).then(function (first) {
+          return absorb(first, {});
+        }).then(function (records) {
+          return { schemaVersion: q.schema || "bb-hist-samples-v2", records: records, savedAt: null };
+        });
+      }
       if (typeof root.__bbHistSamplesSnapshot !== "function") throw new Error("samples_apis_unavailable");
       var st = root.__bbHistSamplesSnapshot();
-      if (!st || st.schemaVersion !== "bb-hist-samples-v1" || !st.records || typeof st.records !== "object") {
+      if (!st || (st.schemaVersion !== "bb-hist-samples-v1" && st.schemaVersion !== "bb-hist-samples-v2") || !st.records || typeof st.records !== "object") {
         throw new Error("samples_snapshot_invalid");
       }
       return { schemaVersion: st.schemaVersion, records: st.records, savedAt: st.savedAt || null };
@@ -115406,31 +116779,58 @@ else setTimeout(renderPanel, 300);
      The ledger restore is only effective while the ledger has not yet initialized, so
      the pipeline runs this BEFORE its ledger step. */
   var RESTORE_LS_KEYS = { ledger: "BB_HIST_LEDGER_V1", repair: "BB_HIST_REPAIR_V1", samples: "BB_HIST_SAMPLES_V1" };
-  function localValid(kind, raw) {
+  var SAMPLES_SCHEMAS = { v1: "bb-hist-samples-v1", v2: "bb-hist-samples-v2" };
+  function localStateOf(kind, raw) {
     try {
       var o = raw ? JSON.parse(raw) : null;
-      if (!o || typeof o !== "object") return false;
-      if (kind === "ledger") return o.schemaVersion === "bb-hist-ledger-v1" && o.games && typeof o.games === "object";
-      if (kind === "samples") return o.schemaVersion === "bb-hist-samples-v1" && o.records && typeof o.records === "object";
-      return o.schemaVersion === "bb-hist-repair-v1" && o.records && typeof o.records === "object";
-    } catch (e) { return false; }
+      if (!o || typeof o !== "object") return { valid: false, count: 0 };
+      var okSchema, n = 0;
+      if (kind === "ledger") {
+        okSchema = o.schemaVersion === "bb-hist-ledger-v1" && o.games && typeof o.games === "object";
+        n = okSchema ? Object.keys(o.games).length : 0;
+      } else if (kind === "samples") {
+        okSchema = (o.schemaVersion === SAMPLES_SCHEMAS.v1 || o.schemaVersion === SAMPLES_SCHEMAS.v2) && o.records && typeof o.records === "object";
+        n = okSchema ? Object.keys(o.records).length : 0;
+      } else {
+        okSchema = o.schemaVersion === "bb-hist-repair-v1" && o.records && typeof o.records === "object";
+        n = okSchema ? Object.keys(o.records).length : 0;
+      }
+      return { valid: okSchema === true, count: n };
+    } catch (e) { return { valid: false, count: 0 }; }
   }
+  function localValid(kind, raw) { return localStateOf(kind, raw).valid; }
   function bodyValid(kind, body) {
     if (!body || typeof body !== "object") return false;
     if (kind === "ledger") return body.schemaVersion === "bb-hist-ledger-v1" && body.games && typeof body.games === "object";
-    if (kind === "samples") return body.schemaVersion === "bb-hist-samples-v1" && body.records && typeof body.records === "object";
+    if (kind === "samples") return (body.schemaVersion === SAMPLES_SCHEMAS.v1 || body.schemaVersion === SAMPLES_SCHEMAS.v2) && body.records && typeof body.records === "object";
     return body.schemaVersion === "bb-hist-repair-v1" && body.records && typeof body.records === "object";
+  }
+  function bodyCount(kind, body) {
+    if (!body || typeof body !== "object") return 0;
+    if (kind === "ledger") return body.games ? Object.keys(body.games).length : 0;
+    return body.records ? Object.keys(body.records).length : 0;
   }
   function restoreKind(kind, fetchImpl) {
     var lsKey = RESTORE_LS_KEYS[kind];
     var localRaw = null;
     try { localRaw = root.localStorage.getItem(lsKey); } catch (e) { localRaw = null; }
-    if (localValid(kind, localRaw)) {
+    var local = localStateOf(kind, localRaw);
+    /* Godfather Step 4 (restore honesty): an EMPTY-but-schema-valid local store must not
+       suppress a non-empty R2 backup. Only a local store with actual records is treated
+       as authoritative; an empty one falls through to the remote comparison below. */
+    if (local.valid && local.count > 0) {
       return Promise.resolve({ ok: true, kind: kind, action: "local_valid_kept" });
     }
     return pull(kind, fetchImpl).then(function (res) {
-      if (!res.ok) return { ok: false, kind: kind, action: "restore_skipped", reason: res.reason || "pull_failed" };
+      if (!res.ok) {
+        if (local.valid) return { ok: true, kind: kind, action: "local_valid_kept", reason: res.reason || "pull_failed" };
+        return { ok: false, kind: kind, action: "restore_skipped", reason: res.reason || "pull_failed" };
+      }
       if (!bodyValid(kind, res.body)) return { ok: false, kind: kind, action: "restore_skipped", reason: "backup_body_invalid" };
+      if (local.valid && bodyCount(kind, res.body) === 0) {
+        /* an empty backup must never wipe a valid local store */
+        return { ok: true, kind: kind, action: "local_valid_kept", reason: "backup_empty" };
+      }
       try {
         root.localStorage.setItem(lsKey, JSON.stringify(res.body));
         return { ok: true, kind: kind, action: "restored_from_r2", savedAt: res.savedAt };
@@ -115464,8 +116864,15 @@ else setTimeout(renderPanel, 300);
      per chunk. */
   var REPAIR_PUSH_DEBOUNCE_MS = 8000;
   var repairPushTimer = null;
+  /* TRAILING-EDGE debounce: every eligible call RESTARTS the timer, so the upload runs
+     REPAIR_PUSH_DEBOUNCE_MS after the LAST repair activity, never 8s after the first
+     call while a multi-chunk run is still writing (a mid-run upload would push a
+     partial state). The upload only fires once the run has gone quiet. */
   function scheduleRepairPush() {
-    if (repairPushTimer) return;
+    if (repairPushTimer && typeof root.clearTimeout === "function") {
+      try { root.clearTimeout(repairPushTimer); } catch (_ce) {}
+      repairPushTimer = null;
+    }
     repairPushTimer = root.setTimeout ? root.setTimeout(function () {
       repairPushTimer = null;
       try { push({}).catch(function () {}); } catch (_e) {}

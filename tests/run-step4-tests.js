@@ -25,6 +25,8 @@ const repairSource = extract("/* === BB-HIST-REPAIR-V1 BEGIN === */", "/* === BB
 const samplesSource = extract("/* === BB-HIST-SAMPLES-V1 BEGIN === */", "/* === BB-HIST-SAMPLES-V1 END === */");
 const evidenceSource = extract("/* === BB-HIST-EVIDENCE-V1 BEGIN === */", "/* === BB-HIST-EVIDENCE-V1 END === */");
 const backfillSource = extract("/* === BB-HIST-BACKFILL-V1 BEGIN === */", "/* === BB-HIST-BACKFILL-V1 END === */");
+const queueSource = extract("/* === BB-HIST-QUEUE-V1 BEGIN === */", "/* === BB-HIST-QUEUE-V1 END === */");
+const repair2Source = extract("/* === BB-HIST-REPAIR2-V1 BEGIN === */", "/* === BB-HIST-REPAIR2-V1 END === */");
 
 let passed = 0, failed = 0;
 const failures = [];
@@ -33,6 +35,33 @@ function t(name, cond, detail) {
   else { failed++; failures.push({ name: name, detail: detail === undefined ? null : detail }); }
 }
 function eq(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+
+/* The heavy async suites (durable-queue regression + stress child) take longer than a
+   fixed timer, so the summary is gated on suite completion instead of racing them. */
+let pendingSuites = 0, summaryShown = false;
+function suiteBegin() { pendingSuites++; }
+function suiteEnd() { pendingSuites--; if (pendingSuites <= 0) printSummary(); }
+function suiteCrash(which) {
+  return function (e) { failed++; failures.push({ name: which + " suite crashed", detail: String(e && e.stack || e) }); };
+}
+function printSummary() {
+  if (summaryShown) return;
+  summaryShown = true;
+  if (summaryFallbackTimer) clearTimeout(summaryFallbackTimer);
+  console.log("==============================================================");
+  console.log("STEP 4 (rev 1) REPAIR-JOB TEST SUITE — shipped blocks extracted from index.html");
+  console.log("==============================================================");
+  console.log("PASSED: " + passed);
+  console.log("FAILED: " + failed);
+  if (failed > 0) {
+    failures.forEach(f => console.log("  FAIL: " + f.name + (f.detail !== null ? " :: " + JSON.stringify(f.detail) : "")));
+    process.exitCode = 1;
+    return;
+  }
+  console.log("ALL TESTS PASSED");
+}
+const summaryFallbackTimer = setTimeout(printSummary, 600000);
+if (typeof summaryFallbackTimer.unref === "function") summaryFallbackTimer.unref();
 function deep(o) { return JSON.parse(JSON.stringify(o)); }
 
 function makeSandbox(extra) {
@@ -95,6 +124,7 @@ async function repairedLedgerWithHistory(gameCount, opts) {
 }
 
 /* ------------------------------- rj-1: source registration and validation ---------------- */
+suiteBegin();
 (async function () {
   const sb = makeSandbox();
   const led = sb.BBHistLedger.createLedger({ leagueRegistry: [] });
@@ -324,9 +354,9 @@ async function repairedLedgerWithHistory(gameCount, opts) {
       onProgress: () => { progressCount++; }
     });
   }
-  t("rj-10f: 25 predictions use one source collection, one no-clone ledger walk (zero full snapshots) and one name-index preparation for the whole pass",
+  t("rj-10f: 25 predictions use one source collection, zero full-ledger snapshots, zero per-game walking and one name-index preparation for the whole pass",
     preparedOnce && snapshotCalls === 0 && sourceCalls === 1 && prepared.diagnostics.ledgerSnapshots === 0 &&
-    prepared.diagnostics.gamesWalked > 0 && prepared.diagnostics.nameIndexBuilds === 1,
+    prepared.diagnostics.gamesWalked === 0 && prepared.diagnostics.nameIndexBuilds === 1,
     { preparedOnce, sourceCalls, snapshotCalls, diagnostics: prepared.diagnostics });
   t("rj-10g: 10-row repair chunks reuse the prepared context and perform one coverage report + one repair-store write at pass end",
     lastChunkResult && lastChunkResult.ok === true && lastChunkResult.processed === 25 && progressCount === 25 &&
@@ -397,7 +427,7 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   };
   fs.writeFileSync(path.join(repoRoot, "docs/engine-overhaul/STEP-4-REPAIR-REPORT.json"), JSON.stringify(out, null, 2) + "\n");
   t("rj-13: the Step 4 repair report fixture file was written", fs.existsSync(path.join(repoRoot, "docs/engine-overhaul/STEP-4-REPAIR-REPORT.json")), null);
-})();
+})().catch(suiteCrash("async-suite")).then(suiteEnd);
 
 /* =====================================================================
    SECTION — STEP 4 R1 EVIDENCE-BASED VERIFICATION (PROVIDER_OBSERVED -> VERIFIED)
@@ -545,6 +575,7 @@ async function repairedLedgerWithHistory(gameCount, opts) {
 /* backfill SofaScore fetches MUST go through the Worker proxy when a worker base exists
    (direct browser->SofaScore is CORS/anti-bot blocked, http 403 — that is why the
    pipeline showed 0 games added on the owner's phone) */
+suiteBegin();
 (async function () {
   const pxSb = { console: { warn() {}, log() {} }, Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol, setTimeout, clearTimeout };
   pxSb.globalThis = pxSb;
@@ -567,11 +598,12 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   } catch (err) {
     t("ev-20: the backfill routes SofaScore fetches through the Worker proxy", false, String(err && err.message || err));
   }
-})();
+})().catch(suiteCrash("async-suite")).then(suiteEnd);
 
 /* ev-21: bulk persistence — the evidence pass writes the ledger ONCE for the whole
    batch, not once per game (this per-game write was freezing the page once the
    backfill really delivered) */
+suiteBegin();
 (async function () {
   const cb = { console: { warn() {}, log() {} }, Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol, setTimeout, clearTimeout };
   cb.globalThis = cb;
@@ -601,9 +633,10 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   t("ev-21b: outside bulk mode the ledger still persists per mutation (behavior unchanged)",
     typeof led.beginBulk === "function" && typeof led.endBulk === "function"
     && led._inBulk && led._inBulk() === false, null);
-})();
+})().catch(suiteCrash("async-suite")).then(suiteEnd);
 
 /* ================= rj-13: Step 4 Revision 2 — competition-scoped repair (contract §5/§15.1) ================= */
+suiteBegin();
 (async function () {
   /* Functional: a saved prediction's reconstruction must contain ONLY same-canonical-competition
      games, even when the ledger holds pre-cutoff games of the same teams in other competitions
@@ -656,13 +689,14 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   /* Source-level: the shipped repair block requests scoping explicitly. */
   t("rj-13f: the shipped repair block passes competitionScoped:true to reconstructAsOf",
     repairSource.indexOf("competitionScoped: true") >= 0, null);
-})();
+})().catch(suiteCrash("async-suite")).then(suiteEnd);
 
 /* ==============================================================================
    NEW — Step 4 Revision 2 regression tests
    A) ESPN competition/season/venue attribution (exact-registry matching, fail-closed)
    B) Repair finalize writes the repair-store checkpoint even when the ledger flush fails
    ============================================================================== */
+suiteBegin();
 (async function () {
   /* ---------- A: ESPN attribution via the shipped espnRun path ---------- */
   {
@@ -741,9 +775,10 @@ async function repairedLedgerWithHistory(gameCount, opts) {
       runOk && runOk.ok === true && predRecs.length === 1,
       { ok: runOk && runOk.ok, reason: runOk && runFail.reason, n: predRecs.length });
   }
-})();
+})().catch(suiteCrash("async-suite")).then(suiteEnd);
 
 /* ================= Task 2: stored last-N samples (BB-HIST-SAMPLES-V1) ================= */
+suiteBegin();
 (async function () {
   /* sp-1: full repair run stores actual prior-game rows for both teams */
   const setup = await repairedLedgerWithHistory(24);
@@ -813,9 +848,9 @@ async function repairedLedgerWithHistory(gameCount, opts) {
     predictions: [{ predictionId: "pred-espn", leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: "FULL_GAME_TOTAL", homeTeam: { nameRaw: "Alpha" }, awayTeam: { nameRaw: "Beta" } }]
   });
   const rec3 = sb3.__bbHistSamplesRecords()["pred-espn"];
-  t("sp-3a: ESPN-claimed games are flagged espn=1 and carry the ESPN provider record id",
+  t("sp-3a: ESPN-claimed games are flagged espn=1 and carry full provider attribution (provider name + ESPN record id in the provenance list)",
     run3.ok === true && rec3 && rec3.espn.g === rec3.espn.of && rec3.espn.of === 40
-    && rec3.h.g.every(r => r.e === 1 && typeof r.r === "string" && r.r.indexOf("espn-event-") === 0),
+    && rec3.h.g.every(r => r.e === 1 && Array.isArray(r.p) && r.p.some(x => x && x.n === "espn-api-backfill" && typeof x.r === "string" && x.r.indexOf("espn-event-") === 0)),
     rec3 && { espn: rec3.espn, row: rec3.h.g[0] });
   t("sp-3b: venue provenance from the ledger snapshot lands on the stored rows",
     rec3 && rec3.h.g.every(r => typeof r.w === "string" && r.w.indexOf("Arena ") === 0), rec3 && rec3.h.g[0]);
@@ -841,9 +876,10 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   t("sp-4z: a chunked pass ends with all 25 predictions' samples stored",
     fin4.ok === true && fin4.samples.stored === 25 && setup4.sb.__bbHistSamplesStatus().predictions === 25,
     { fin: fin4.samples, st: setup4.sb.__bbHistSamplesStatus() });
-})();
+})().catch(suiteCrash("async-suite")).then(suiteEnd);
 
 /* ================= Task 1: season identity (explicit seasonId scoping) ================= */
+suiteBegin();
 (async function () {
   const sb = makeSandbox();
   const led = sb.BBHistLedger.createLedger({ leagueRegistry: [] });
@@ -864,16 +900,20 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   });
   const recs = sb.__bbHistRepairRecords();
   const withSeason = recs["pred-season"], noSeason = recs["pred-noseason"];
-  t("rj-17a: an explicit seasonId scopes the windows STRICTLY to that season",
-    run.ok === true && withSeason && withSeason.seasonScope && withSeason.seasonScope.mode === "EXPLICIT_SEASON_STRICT" && withSeason.seasonScope.seasonId === "s2026"
-    && withSeason.availableCount.home === 24 && withSeason.availableCount.away === 24,
+  t("rj-17a: rolling cross-season scope — the requested seasonId is recorded but NEVER removes eligible games (both seasons kept, newest 20 pre-cutoff)",
+    run.ok === true && withSeason && withSeason.seasonScope && withSeason.seasonScope.mode === "COMPETITION_SCOPED_ROLLING" && withSeason.seasonScope.seasonFilterApplied === false
+    && withSeason.seasonScope.requestedSeasonId === "s2026"
+    && withSeason.availableCount.home === 48 && withSeason.availableCount.away === 48,
     { ss: withSeason && withSeason.seasonScope, ac: withSeason && withSeason.availableCount });
   const samples = sb.__bbHistSamplesRecords();
-  t("rj-17b: season-scoped samples contain only that season's games",
-    samples["pred-season"] && samples["pred-season"].h.g.every(r => r.s === "s2026") && samples["pred-season"].h.n === 24,
-    samples["pred-season"] && samples["pred-season"].h.g.map(r => r.s).filter(s => s !== "s2026").length);
-  t("rj-17c: without an explicit seasonId the reconstruction stays competition-scoped (season never guessed) and keeps both seasons",
-    noSeason && noSeason.seasonScope && noSeason.seasonScope.mode === "COMPETITION_SCOPED_SEASON_UNRESOLVED" && noSeason.seasonScope.seasonId === null
+  t("rj-17b: rolling samples keep every row's TRUE seasonId, newest first, and the season composition reports BOTH seasons honestly",
+    samples["pred-season"] && samples["pred-season"].h.g.length === 20
+    && samples["pred-season"].h.g.every((r, i, arr) => i === 0 || arr[i - 1].d >= r.d)
+    && withSeason && withSeason.seasonScope && withSeason.seasonScope.seasons
+    && withSeason.seasonScope.seasons.home.s2026 === 24 && withSeason.seasonScope.seasons.home.s2025 === 24,
+    samples["pred-season"] && samples["pred-season"].h.g.map(r => r.s));
+  t("rj-17c: without a requested seasonId the reconstruction stays competition-scoped rolling (requestedSeasonId null, both seasons kept)",
+    noSeason && noSeason.seasonScope && noSeason.seasonScope.mode === "COMPETITION_SCOPED_ROLLING" && noSeason.seasonScope.requestedSeasonId === null && noSeason.seasonScope.seasonFilterApplied === false
     && noSeason.availableCount.home === 48,
     { ss: noSeason && noSeason.seasonScope, ac: noSeason && noSeason.availableCount });
   t("rj-17d: unscoped samples keep the newest 20 pre-cutoff games with each game's seasonId preserved (newest-first order)",
@@ -881,9 +921,10 @@ async function repairedLedgerWithHistory(gameCount, opts) {
     && samples["pred-noseason"].h.g.every((r, i, arr) => i === 0 || arr[i - 1].d >= r.d)
     && samples["pred-noseason"].h.g.every(r => r.s === "s2026" || r.s === "s2025"),
     samples["pred-noseason"] && samples["pred-noseason"].h.g.map(r => r.s));
-})();
+})().catch(suiteCrash("async-suite")).then(suiteEnd);
 
 /* ================= Task 1: ESPN slug -> canonical registry id attribution ================= */
+suiteBegin();
 (async function () {
   const sb = { console: { warn() {}, log() {} }, Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol, setTimeout, clearTimeout };
   sb.globalThis = sb;
@@ -910,9 +951,10 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   const o5 = sb.BBHistBackfill.espnEventToObservation(ev, "nba", 123);
   t("rj-18e: a direct registry-id slug still attributes exactly as before",
     o5 && o5.leagueKey === "nba" && o5.leagueKeyResolved === true, o5 && { lk: o5.leagueKey });
-})();
+})().catch(suiteCrash("async-suite")).then(suiteEnd);
 
 /* ---------------- tm-0: Task 0 memory fix — breadcrumbs, no-clone walk, fingerprint + memory shape ---------------- */
+suiteBegin();
 (async function () {
   const sbC = makeSandbox();
   sbC.__bbHistCrumb("start:fake_stage");
@@ -926,7 +968,7 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   t("tm-0c: clear empties the trail", sbC.__bbHistCrumbReport().crumbs.length === 0, null);
   for (let i = 0; i < 80; i++) sbC.__bbHistCrumb("stage-" + i);
   const rep3 = sbC.__bbHistCrumbReport();
-  t("tm-0d: the trail is capped at 60 crumbs (bounded localStorage size)", rep3.crumbs.length === 60 && rep3.crumbs[0].stage === "stage-20", rep3.crumbs.length);
+  t("tm-0d: the trail is capped at 40 crumbs (bounded localStorage size, <2KB writes)", rep3.crumbs.length === 40 && rep3.crumbs[0].stage === "stage-40", rep3.crumbs.length);
   const sbBreak = makeSandbox();
   sbBreak.localStorage.setItem = () => { throw new Error("quota"); };
   let crumbThrew = false;
@@ -953,7 +995,7 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   const prepWalk = await setupFP.sb.__bbHistRepairPrepare({ ledger: ledFP });
   const runWalk = await setupFP.sb.__bbHistRepairRun({ session: prepWalk, predictions: [JSON.parse(JSON.stringify(predFP))], finalize: true });
   const recBefore = JSON.parse(JSON.stringify(setupFP.sb.__bbHistRepairRecords()["pred-fp"]));
-  ledFP.forEachGame = undefined; ledFP.forEachTeam = undefined;
+  ledFP.forEachGame = undefined; ledFP.forEachTeam = undefined; ledFP.getGame = undefined;
   const prepSnap = await setupFP.sb.__bbHistRepairPrepare({ ledger: ledFP });
   const runSnap = await setupFP.sb.__bbHistRepairRun({ session: prepSnap, predictions: [JSON.parse(JSON.stringify(predFP))], finalize: true });
   const recAfter = setupFP.sb.__bbHistRepairRecords()["pred-fp"];
@@ -977,8 +1019,8 @@ async function repairedLedgerWithHistory(gameCount, opts) {
     recBefore.samples && recBefore.samples.stored === true &&
     recBefore.samples.homeGames === 20 && recBefore.samples.awayGames === 20,
     samplesState && { pids: Object.keys(samplesState.records), sampleRef: recBefore && recBefore.samples });
-  t("tm-0h: diagnostics — walk path reports zero snapshots + gamesWalked; fallback reports one snapshot",
-    prepWalk.diagnostics.ledgerSnapshots === 0 && prepWalk.diagnostics.gamesWalked === 24 &&
+  t("tm-0h: diagnostics — per-game getGame path reports zero snapshots and zero per-game walking; snapshot fallback reports one snapshot",
+    prepWalk.diagnostics.ledgerSnapshots === 0 && prepWalk.diagnostics.gamesWalked === 0 &&
     prepSnap.diagnostics.ledgerSnapshots === 1 && prepSnap.diagnostics.gamesWalked === 0,
     { walk: prepWalk.diagnostics, snap: prepSnap.diagnostics });
 
@@ -1003,7 +1045,7 @@ async function repairedLedgerWithHistory(gameCount, opts) {
     const GAMES = 1500, TEAMS = 150;
     for (let i = 0; i < GAMES; i++) {
       const ta = "t" + (i % TEAMS), tb = "t" + ((i + 1 + (i % 7)) % TEAMS);
-      const sched = CUTOFF - (GAMES - i) * 60000;
+      const sched = CUTOFF - (GAMES - i) * 7200000;
       const fh = 90 + (i * 3) % 25, fa = 80 + (i * 5) % 20;
       led.ingest({
         providerName: "providerA", providerRecordId: "hist-" + i,
@@ -1024,7 +1066,7 @@ async function repairedLedgerWithHistory(gameCount, opts) {
     (async () => {
       sb.__bbHistRepairRegisterSource("mem-source", () => preds);
       const prepared = await sb.__bbHistRepairPrepare({ ledger: led });
-      if (prepared.diagnostics.ledgerSnapshots !== 0 || prepared.diagnostics.gamesWalked !== GAMES) throw new Error("walk not used: " + JSON.stringify(prepared.diagnostics));
+      if (prepared.diagnostics.ledgerSnapshots !== 0 || prepared.diagnostics.gamesWalked !== 0) throw new Error("full-snapshot or per-game walk used: " + JSON.stringify(prepared.diagnostics));
       let lastProcessed = 0;
       for (let i = 0; i < prepared.jobs.length; i += 10) {
         const r = await sb.__bbHistRepairRun({ session: prepared, predictions: prepared.jobs.slice(i, i + 10), finalize: i + 10 >= prepared.jobs.length });
@@ -1032,7 +1074,7 @@ async function repairedLedgerWithHistory(gameCount, opts) {
         lastProcessed = r.processed;
       }
       if (lastProcessed !== 24) throw new Error("processed mismatch: " + lastProcessed);
-      console.log("OK processed=24 walked=" + prepared.diagnostics.gamesWalked);
+      console.log("OK processed=24 snapshots=" + prepared.diagnostics.ledgerSnapshots);
     })().catch(e => { console.error(String(e && e.message || e)); process.exit(1); });
   `;
   const tmpScript = path.join(require("os").tmpdir(), "bb-step4-memcheck.js");
@@ -1040,22 +1082,420 @@ async function repairedLedgerWithHistory(gameCount, opts) {
   let memOk = false, memOut = "";
   try {
     memOut = execSync(process.execPath + " --max-old-space-size=96 " + JSON.stringify(tmpScript), { encoding: "utf8", timeout: 240000 });
-    memOk = memOut.indexOf("OK processed=24 walked=1500") >= 0;
+    memOk = memOut.indexOf("OK processed=24 snapshots=0") >= 0;
   } catch (e) { memOut = String(e.stdout || "") + String(e.stderr || e.message); }
-  t("tm-0i: prepare+run completes on a 1,500-game ledger with claim histories inside a 96MB heap using the walk path",
+  t("tm-0i: prepare+run completes on a 1,500-game ledger with claim histories inside a 96MB heap with zero full-ledger snapshots",
     memOk, memOut.slice(-400));
-})();
+})().catch(suiteCrash("async-suite")).then(suiteEnd);
+
+/* ============ Operation Godfather §17: DURABLE RESUMABLE REPAIR QUEUE ============
+   Exercises the shipped BB-HIST-QUEUE-V1 block (localStorage backend — the queue's own
+   per-record fallback contract, since Node has no IndexedDB) end to end: bounded
+   batches, fixture grouping, locking/skipping, migration, persistence honesty and
+   resume-after-reload. */
+suiteBegin();
+(async function () {
+  function makeQueueSandbox(lsStore, extra) {
+    const sb = { console: { warn() {}, log() {} }, Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol, setTimeout, clearTimeout };
+    sb.globalThis = sb;
+    const keys = () => Array.from(lsStore.keys());
+    const ls = {
+      getItem: k => (lsStore.has(k) ? lsStore.get(k) : null),
+      setItem: (k, v) => { lsStore.set(k, String(v)); },
+      removeItem: k => { lsStore.delete(k); }
+    };
+    Object.defineProperty(ls, "length", { get: () => lsStore.size });
+    ls.key = i => (keys()[i] != null ? keys()[i] : null);
+    sb.localStorage = ls;
+    Object.assign(sb, extra || {});
+    vm.createContext(sb);
+    vm.runInContext(blockSource, sb, { filename: "ledger" });
+    vm.runInContext(crumbSource, sb, { filename: "crumb" });
+    vm.runInContext(repairSource, sb, { filename: "repair" });
+    vm.runInContext(samplesSource, sb, { filename: "samples" });
+    vm.runInContext(queueSource, sb, { filename: "queue" });
+    return sb;
+  }
+  function qrow(i, over) {
+    return Object.assign({
+      predictionId: "q-pred-" + i, source: "q-test", leagueKey: "nba", market: "FULL_GAME_TOTAL",
+      capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF,
+      homeTeam: { nameRaw: "Alpha" }, awayTeam: { nameRaw: "Beta" }
+    }, over || {});
+  }
+
+  /* qu-0 (§17 A1): the production learner path never calls getAll() */
+  t("qu-0: neither the paged learner-source block nor the queue block ever calls .getAll( (regression: unbounded wire read)",
+    !/\.getAll\(/.test(repair2Source) && !/\.getAll\(/.test(queueSource), null);
+
+  /* qu-1 (§17 B1/B2): default batch 10, hard max 20, 25 fixtures -> 10/10/5 */
+  {
+    const sb = makeQueueSandbox(new Map());
+    t("qu-1a: queue constants — default batch 10, hard maximum 20",
+      sb.BBHistQueue.DEFAULT_BATCH === 10 && sb.BBHistQueue.MAX_BATCH === 20, sb.BBHistQueue.DEFAULT_BATCH);
+    const rows = Array.from({ length: 25 }, (_, i) => qrow(i));
+    const enq = await sb.BBHistQueue.enqueue(rows);
+    t("qu-1b: 25 fixtures enqueue without loss",
+      enq.ok === true && enq.enqueued === 25, enq);
+    const sizes = [];
+    for (;;) {
+      const batch = await sb.BBHistQueue.nextBatch();
+      if (!batch.length) break;
+      sizes.push(batch.length);
+      batch.forEach(j => { j.status = "COMPLETE_LOCKED"; });
+      await sb.BBHistQueue.saveOutcomes(batch.map(j => ({ jobKey: j.jobKey, job: j })));
+    }
+    t("qu-1c: 25 fixtures process as multiple bounded batches of exactly 10/10/5 (never one giant batch)",
+      sizes.join(",") === "10,10,5", sizes);
+    const b20 = await sb.BBHistQueue.nextBatch(500);
+    t("qu-1d: an oversized requested batch is clamped to the hard maximum of 20",
+      b20.length <= 20, b20.length);
+  }
+
+  /* qu-2 (§17 B6 + dedupe): same-fixture markets keep their own predictionIds; duplicate ids collapse */
+  {
+    const sb = makeQueueSandbox(new Map());
+    const fixture = { leagueKey: "nba", cutoffMs: CUTOFF, homeTeam: { nameRaw: "Alpha" }, awayTeam: { nameRaw: "Beta" } };
+    const enq1 = await sb.BBHistQueue.enqueue([
+      qrow(100, Object.assign({}, fixture, { market: "FULL_GAME_TOTAL" })),
+      qrow(101, Object.assign({}, fixture, { market: "FULL_GAME_MONEYLINE" }))
+    ]);
+    const j100 = await sb.BBHistQueue.getJob("q-pred-100");
+    const j101 = await sb.BBHistQueue.getJob("q-pred-101");
+    t("qu-2a: two markets of the exact same fixture group under one fixtureKey but keep separate predictionIds/jobs",
+      enq1.ok === true && enq1.enqueued === 2 && j100 && j101 && j100.fixtureKey === j101.fixtureKey && j100.jobKey !== j101.jobKey,
+      { enq: enq1, f100: j100 && j100.fixtureKey, f101: j101 && j101.fixtureKey });
+    const enq2 = await sb.BBHistQueue.enqueue([qrow(100, fixture), qrow(102, fixture)]);
+    const progAfter = await sb.BBHistQueue.progress();
+    const stillOne = await sb.BBHistQueue.getJob("q-pred-100");
+    t("qu-2b: re-enqueueing an existing predictionId never duplicates the job (same durable record, total stays 3)",
+      enq2.ok === true && progAfter.total === 3 && stillOne && stillOne.createdAt === j100.createdAt,
+      { enq2, total: progAfter.total });
+    const enq3 = await sb.BBHistQueue.enqueue([qrow(103, Object.assign({}, fixture, { cutoffMs: CUTOFF + 86400000 }))]);
+    const j103 = await sb.BBHistQueue.getJob("q-pred-103");
+    t("qu-2c: a different prediction cutoff produces a different fixture group (history never reused across cutoffs)",
+      enq3.ok === true && j103 && j103.fixtureKey !== j100.fixtureKey, { f100: j100.fixtureKey, f103: j103.fixtureKey });
+  }
+
+  /* qu-3 (§17 G8 + §11): locked predictions are skipped and stay locked on re-enqueue */
+  {
+    const sb = makeQueueSandbox(new Map());
+    await sb.BBHistQueue.enqueue(Array.from({ length: 6 }, (_, i) => qrow(i)));
+    for (const i of [0, 1, 2]) {
+      const j = await sb.BBHistQueue.getJob("q-pred-" + i);
+      j.status = "COMPLETE_LOCKED"; j.completedAt = Date.now();
+      const r = await sb.BBHistQueue.saveOutcomes([{ jobKey: j.jobKey, job: j }]);
+      if (!r.ok) throw new Error("saveOutcomes failed: " + JSON.stringify(r));
+    }
+    const batch = await sb.BBHistQueue.nextBatch(10);
+    t("qu-3a: COMPLETE_LOCKED jobs are excluded from every normal nextBatch (skip locked)",
+      batch.length === 3 && batch.every(j => ["q-pred-3", "q-pred-4", "q-pred-5"].indexOf(j.jobKey) >= 0),
+      batch.map(j => j.jobKey));
+    const reenq = await sb.BBHistQueue.enqueue(Array.from({ length: 6 }, (_, i) => qrow(i)));
+    const stillLocked = await sb.BBHistQueue.getJob("q-pred-0");
+    t("qu-3b: re-enqueueing a locked prediction never reopens it (COMPLETE_LOCKED survives enqueue merge)",
+      reenq.enqueued === 3 && reenq.skipped === 3 && stillLocked.status === "COMPLETE_LOCKED", { reenq, status: stillLocked.status });
+  }
+
+  /* qu-4 (§17 G9): legacy localStorage migration is idempotent and never deletes the originals */
+  {
+    const lsStore = new Map();
+    lsStore.set("BB_HIST_REPAIR_V1", JSON.stringify({ schemaVersion: "bb-hist-repair-v1", records: { "legacy-p1": { predictionId: "legacy-p1", repairState: "COMPLETE" } }, runs: [] }));
+    lsStore.set("BB_HIST_SAMPLES_V1", JSON.stringify({ schemaVersion: "bb-hist-samples-v1", records: { "legacy-p1": { h: { n: 5, g: [], hh: [], aa: [] }, a: { n: 5, g: [], hh: [], aa: [] } } }, savedAt: 1 }));
+    const sb = makeQueueSandbox(lsStore);
+    const m1 = await sb.BBHistQueue.migrateLegacy();
+    const m2 = await sb.BBHistQueue.migrateLegacy();
+    const legacyRepairKept = lsStore.has("BB_HIST_REPAIR_V1");
+    const legacySamplesKept = lsStore.has("BB_HIST_SAMPLES_V1");
+    t("qu-4: legacy repair+samples records migrate once (idempotent second pass = 0), originals are never deleted",
+      m1.ok === true && m1.resultsMigrated === 1 && m1.samplesMigrated === 1 && m2.resultsMigrated === 0 && m2.samplesMigrated === 0
+      && m1.legacyKeysKept === true && legacyRepairKept && legacySamplesKept,
+      { m1, m2 });
+  }
+
+  /* qu-5 (§17 G10): a migration failure must not delete the original store */
+  {
+    const lsStore = new Map();
+    const legacyRepair = { schemaVersion: "bb-hist-repair-v1", records: { "legacy-p2": { predictionId: "legacy-p2" } } };
+    lsStore.set("BB_HIST_REPAIR_V1", JSON.stringify(legacyRepair));
+    const sb = makeQueueSandbox(lsStore, {});
+    const realSetItem = sb.localStorage.setItem.bind(sb.localStorage);
+    sb.localStorage.setItem = (k, v) => { if (String(k).indexOf("BB_HIST_QUEUE_V1|") === 0) throw new Error("quota_exceeded"); return realSetItem(k, v); };
+    const m = await sb.BBHistQueue.migrateLegacy();
+    const original = JSON.parse(lsStore.get("BB_HIST_REPAIR_V1"));
+    t("qu-5: a failed migration write reports failure honestly and the legacy store remains untouched",
+      m.ok === false && m.legacyKeysKept === true && original.records && original.records["legacy-p2"], m);
+  }
+
+  /* qu-6 (§17 G1/G2/G3 + §11/F): persistence honesty — counts, full-20 vs full-venue, no padding */
+  {
+    const sb = makeQueueSandbox(new Map());
+    function sampleOf(nOverall, nHome, nAway) {
+      function arr(n) { return Array.from({ length: n }, (_, i) => ({ id: "g" + i })); }
+      function side(n, hh, aa) { return { n: n, hn: hh, an: aa, g: arr(n), hh: arr(hh), aa: arr(aa) }; }
+      return { pid: "qu-6", h: side(nOverall, nHome, nAway), a: side(nOverall, nHome, nAway), espn: { g: 0, of: 0 } };
+    }
+    const put1 = await sb.BBHistQueue.putSamples({ "qu-6": sampleOf(20, 13, 20) });
+    const st1 = await sb.BBHistQueue.samplesStatus();
+    t("qu-6a: a sample is stored only after the transaction-completion + read-back path returns ok",
+      put1.ok === true && put1.stored === 1 && st1.ok === true && st1.status.predictions === 1, { put1, st1 });
+    t("qu-6b: 20/13/20 is reported honestly — full20 by overall counts, fullVenue false (13 home-role is NOT padded)",
+      st1.status.full20 === 1 && st1.status.fullVenue === 0, st1.status);
+    await sb.BBHistQueue.putSamples({ "qu-6b": sampleOf(20, 20, 20) });
+    const st2 = await sb.BBHistQueue.samplesStatus();
+    t("qu-6c: 20 overall + 20 home + 20 away for both sides satisfies the full venue requirement",
+      st2.status.predictions === 2 && st2.status.full20 === 2 && st2.status.fullVenue === 1, st2.status);
+  }
+
+  /* qu-7 (§17 G3/G4): a failed persistence transaction can never produce a locked prediction */
+  {
+    const lsStore = new Map();
+    const sb = makeQueueSandbox(lsStore, {});
+    const realSetItem = sb.localStorage.setItem.bind(sb.localStorage);
+    sb.localStorage.setItem = (k, v) => { if (String(k).indexOf("BB_HIST_QUEUE_V1|") === 0) throw new Error("quota_exceeded"); return realSetItem(k, v); };
+    const failingJob = Object.assign({ schema: "bb-hist-queue-v1", jobKey: "qu-7-job", fixtureKey: "f", predictionId: "qu-7-job", status: "COMPLETE_LOCKED", counts: { home: { overall: 20, atHome: 20, away: 20 }, away: { overall: 20, atHome: 20, away: 20 } } });
+    const r1 = await sb.BBHistQueue.saveOutcomes([{ jobKey: failingJob.jobKey, job: failingJob }]);
+    const r2 = await sb.BBHistQueue.putSamples({ "qu-7": { h: { n: 20 }, a: { n: 20 } } });
+    const gone = await sb.BBHistQueue.getJob("qu-7-job");
+    t("qu-7: a storage failure fails saveOutcomes AND putSamples, and the job is not persisted as COMPLETE_LOCKED (remains retryable)",
+      r1.ok === false && r2.ok === false && (gone === null || gone.status !== "COMPLETE_LOCKED"), { r1, r2, gone });
+  }
+
+  /* qu-8 (§17 H): resume after reload — a fresh queue instance over the SAME durable store continues, never restarts */
+  {
+    const lsStore = new Map();
+    const sbA = makeQueueSandbox(lsStore);
+    await sbA.BBHistQueue.enqueue(Array.from({ length: 12 }, (_, i) => qrow("A" + i)));
+    for (const i of [0, 1]) {
+      const j = await sbA.BBHistQueue.getJob("q-pred-A" + i);
+      j.status = "COMPLETE_LOCKED";
+      await sbA.BBHistQueue.saveOutcomes([{ jobKey: j.jobKey, job: j }]);
+    }
+    const sbB = makeQueueSandbox(lsStore); /* "reload": brand-new block instance, same durable store */
+    const prog = await sbB.BBHistQueue.progress();
+    const resumeBatch = await sbB.BBHistQueue.nextBatch(10);
+    t("qu-8: after a simulated reload the new instance sees the same totals (12/2 locked) and resumes with the 10 unfinished jobs",
+      prog.ok === true && prog.total === 12 && prog.locked === 2 && prog.remaining === 10
+      && resumeBatch.length === 10 && resumeBatch.every(j => j.jobKey !== "q-pred-A0" && j.jobKey !== "q-pred-A1"),
+      { prog, resumed: resumeBatch.map(j => j.jobKey).join(",") });
+  }
+
+  /* qu-9 (§17 A paged source + end-to-end run): paged source drains fully; full history locks; incomplete stays retryable */
+  {
+    const sb = makeQueueSandbox(new Map());
+    const led = sb.BBHistLedger.createLedger({ leagueRegistry: [] });
+    /* Team Alpha (ta) home in even games, away in odd games -> both teams reach 20/20/20.
+       Names always match the IDs they are paired with: a claim carrying {id:"tb", name:"Alpha"}
+       would be recorded as a Beta rename and fail-closed the name index as ambiguous. */
+    for (let i = 0; i < 50; i++) {
+      const taHome = i % 2 === 0;
+      const sched = CUTOFF - (50 - i + 2) * DAY;
+      led.ingest(verifiedObs({
+        providerRecordId: "qu9-" + i,
+        homeTeamId: taHome ? "ta" : "tb", awayTeamId: taHome ? "tb" : "ta",
+        homeTeamName: taHome ? "Alpha" : "Beta", awayTeamName: taHome ? "Beta" : "Alpha",
+        scheduledAt: sched, completedAt: sched + 2 * 3600000, retrievedAt: sched - DAY,
+        venue: { name: "Arena " + i }
+      }));
+    }
+    let pageCalls = 0;
+    const bigRows = Array.from({ length: 420 }, (_, i) => qrow("S" + i));
+    sb.__bbHistRepairRegisterSource("qu9-paged", {
+      name: "qu9-paged",
+      getPage: (cursor, limit) => {
+        pageCalls++;
+        const start = cursor && typeof cursor.lastIndex === "number" ? cursor.lastIndex : 0;
+        const items = bigRows.slice(start, start + limit);
+        return Promise.resolve({ items, nextCursor: { lastIndex: start + items.length }, exhausted: start + items.length >= bigRows.length, error: null });
+      }
+    });
+    const out = await sb.BBHistQueue.run({ ledger: led, batchSize: 10, fetchMoreHistory: () => Promise.resolve({ ok: false, reason: "not_needed_in_this_test" }) });
+    const prog = await sb.BBHistQueue.progress();
+    const meta = await sb.BBHistQueue.getMeta();
+    t("qu-9a: runQueue drains a paged source across multiple bounded getPage calls (never one giant array)",
+      pageCalls >= 3 && prog.total === 420, { pageCalls, total: prog.total });
+    t("qu-9b: with full 20+20+20 ledger history every job reaches COMPLETE_LOCKED and the run completes",
+      out.ok === true && out.completed === true && out.totals && out.totals.locked === 420
+      && prog.locked === 420 && prog.incomplete === 0 && meta.state === "COMPLETED",
+      { out: { ok: out.ok, completed: out.completed, totals: out.totals }, prog, meta });
+    const sst = await sb.BBHistQueue.samplesStatus();
+    t("qu-9c: all 420 sample records are durable with full overall+venue coverage",
+      sst.ok === true && sst.status.predictions === 420 && sst.status.full20 === 420 && sst.status.fullVenue === 420, sst.status);
+    const replay = await sb.BBHistQueue.run({ ledger: led, batchSize: 10 });
+    t("qu-9d: a replayed run does zero work (locked jobs skipped) and does not duplicate ledger games",
+      replay.ok === true && replay.totals.batches === 0 && replay.totals.processed === 0, replay.totals);
+  }
+
+  /* qu-10 (§17 F): provider-exhausted history stays incomplete, retryable and honestly counted */
+  {
+    const sb = makeQueueSandbox(new Map());
+    const led = sb.BBHistLedger.createLedger({ leagueRegistry: [] });
+    /* Only 13 games where ta is at home (ta away in 20) -> home venue history 13/20. */
+    for (let i = 0; i < 33; i++) {
+      const taHome = i < 13;
+      const sched = CUTOFF - (33 - i + 2) * DAY;
+      led.ingest(verifiedObs({
+        providerRecordId: "qu10-" + i,
+        homeTeamId: taHome ? "ta" : "tb", awayTeamId: taHome ? "tb" : "ta",
+        homeTeamName: taHome ? "Alpha" : "Beta", awayTeamName: taHome ? "Beta" : "Alpha",
+        scheduledAt: sched, completedAt: sched + 2 * 3600000, retrievedAt: sched - DAY
+      }));
+    }
+    await sb.BBHistQueue.enqueue([qrow("INC", { homeTeam: { nameRaw: "Alpha" }, awayTeam: { nameRaw: "Beta" } })]);
+    const out = await sb.BBHistQueue.run({ ledger: led, batchSize: 10, fetchMoreHistory: () => Promise.resolve({ ok: false, reason: "provider_history_exhausted" }) });
+    const job = await sb.BBHistQueue.getJob("q-pred-INC");
+    const prog = await sb.BBHistQueue.progress();
+    t("qu-10a: 13/20 venue history is reported with exact counts, HISTORY_INCOMPLETE status and retryable=true — never padded, never locked",
+      out.ok === true && job && job.status === "HISTORY_INCOMPLETE" && job.counts.home.atHome === 13 && job.counts.home.away === 20
+      && job.counts.home.overall === 33 && job.counts.away.atHome === 20 && job.counts.away.away === 13
+      && prog.incomplete === 1 && prog.locked === 0,
+      { job: job && { status: job.status, counts: job.counts }, prog });
+    const retryable = await sb.BBHistQueue.nextBatch(10);
+    t("qu-10b: an incomplete job remains in the retryable queue for the next run",
+      retryable.length === 1 && retryable[0].jobKey === "q-pred-INC", retryable.map(j => j.jobKey));
+  }
+})().catch(suiteCrash("async-suite")).then(suiteEnd);
+
+/* ============ Operation Godfather §17 K: 5,000-fixture bounded-memory stress ============
+   Full queue + paging flow in a child process: 5,600 source rows drained through a
+   bounded paged source (200/page), 5,600 jobs processed in 10-fixture batches against
+   a 900-game ledger with TWO provider claims per game (joined through explicit provider
+   alias registration). 200 rows (100 fixtures, two markets each) get real full
+   20+20+20 samples; 5,400 are honestly HISTORY_INCOMPLETE. Runs under a constrained
+   heap and reports the measured figures (the parent test only asserts completion,
+   bounded paging and honest counters — never an invented memory number). */
+suiteBegin();
+(async function () {
+  const childScript = `
+    const fs = require("fs"), path = require("path"), vm = require("vm");
+    const html = fs.readFileSync(${JSON.stringify(path.join(repoRoot, "index.html"))}, "utf8");
+    function extract(a, b) { const i = html.indexOf(a), j = html.indexOf(b, i); return html.slice(i, j + b.length); }
+    const sb = { console: { warn() {}, log() {} }, Date, JSON, Math, Object, Array, Number, String, RegExp, Error, Promise, isFinite, parseInt, parseFloat, Symbol, setTimeout, clearTimeout };
+    sb.globalThis = sb;
+    const store = new Map();
+    const ls = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: k => { store.delete(k); } };
+    Object.defineProperty(ls, "length", { get: () => store.size });
+    ls.key = i => Array.from(store.keys())[i] || null;
+    sb.localStorage = ls;
+    vm.createContext(sb);
+    vm.runInContext(extract("/* === BB-HIST-LEDGER-V1 BEGIN === */", "/* === BB-HIST-LEDGER-V1 END === */"), sb);
+    vm.runInContext(extract("/* === BB-HIST-CRUMB-V1 BEGIN === */", "/* === BB-HIST-CRUMB-V1 END === */"), sb);
+    vm.runInContext(extract("/* === BB-HIST-REPAIR-V1 BEGIN === */", "/* === BB-HIST-REPAIR-V1 END === */"), sb);
+    vm.runInContext(extract("/* === BB-HIST-SAMPLES-V1 BEGIN === */", "/* === BB-HIST-SAMPLES-V1 END === */"), sb);
+    vm.runInContext(extract("/* === BB-HIST-QUEUE-V1 BEGIN === */", "/* === BB-HIST-QUEUE-V1 END === */"), sb);
+    const DAY = 86400000, CUTOFF = Date.now() - 5 * DAY;
+    /* The ledger sink keeps the production write allocation profile — ONE full stringify
+       per durable write, handed to the storage layer and then garbage, exactly what
+       localStorage.setItem does in the browser — without the memoryStorage() read-back
+       clone. The stress target here is the QUEUE/paging memory model, not the ledger
+       storage clone. */
+    const led = sb.BBHistLedger.createLedger({
+      leagueRegistry: [],
+      storage: { kind: "stress-stringify-sink", read: () => null, write: d => { void JSON.stringify(d); return true; }, stats: () => ({ writes: 0, failedWrites: 0, lastError: null }) }
+    });
+    /* Round-robin over 15 teams, 60 rounds: every team plays twice per round and hosts in
+       half of its games (home role alternates with (round + slot) parity), so every team
+       ends with 60 home-role and 60 away-role eligible games — enough for the full
+       20 overall + 20 at-home + 20 away requirement on BOTH sides of every fixture. */
+    const TEAMS = 15, GAMES = 900;
+    led.beginBulk();
+    for (let i = 0; i < GAMES; i++) {
+      const round = Math.floor(i / TEAMS), slot = i % TEAMS;
+      const other = (slot + 1 + (round % (TEAMS - 1))) % TEAMS;
+      const slotHome = (round + slot) % 2 === 0;
+      const hid = slotHome ? slot : other, aid = slotHome ? other : slot;
+      const sched = CUTOFF - (GAMES - i) * 7200000;
+      const fh = 90 + (i * 3) % 25, fa = 80 + (i * 5) % 20;
+      const obs = { homeTeamId: "t" + hid, awayTeamId: "t" + aid,
+        homeTeamName: "Team-t" + hid, awayTeamName: "Team-t" + aid,
+        leagueKey: "nba", competitionId: "comp-nba", seasonId: "s2026",
+        scheduledAt: sched, completedAt: sched + 7200000, retrievedAt: sched - DAY,
+        status: "COMPLETED", verification: "VERIFIED",
+        scores: { finalHome: fh, finalAway: fa, regulationHome: fh, regulationAway: fa } };
+      led.ingest(Object.assign({}, obs, { providerName: "providerA", providerRecordId: "pa-" + i }));
+    }
+    /* providerB claims the SAME fixtures under its own provider namespace; explicit alias
+       registration (provider name + provider team ID) is the only sanctioned way those
+       identities join providerA's canonical teams, and the joined game then carries TWO
+       provider claims per game as the stress contract requires. */
+    for (let k = 0; k < TEAMS; k++) {
+      const cidA = led.resolveTeamKey("providerA", "t" + k, "Team-t" + k);
+      if (cidA && cidA.canonicalId) led.registerTeamAlias(cidA.canonicalId, "providerB", "t" + k, "Team-t" + k, "stress-test-alias");
+    }
+    for (let i = 0; i < GAMES; i++) {
+      const round = Math.floor(i / TEAMS), slot = i % TEAMS;
+      const other = (slot + 1 + (round % (TEAMS - 1))) % TEAMS;
+      const slotHome = (round + slot) % 2 === 0;
+      const sched = CUTOFF - (GAMES - i) * 7200000;
+      const obs = { homeTeamId: slotHome ? "t" + slot : "t" + other, awayTeamId: slotHome ? "t" + other : "t" + slot,
+        homeTeamName: "Team-t" + (slotHome ? slot : other), awayTeamName: "Team-t" + (slotHome ? other : slot),
+        leagueKey: "nba", competitionId: "comp-nba", seasonId: "s2026",
+        scheduledAt: sched, completedAt: sched + 7200000, retrievedAt: sched - DAY,
+        status: "COMPLETED", verification: "VERIFIED",
+        scores: { finalHome: 90 + (i * 3) % 25, finalAway: 80 + (i * 5) % 20, regulationHome: 90 + (i * 3) % 25, regulationAway: 80 + (i * 5) % 20 } };
+      led.ingest(Object.assign({}, obs, { providerName: "providerB", providerRecordId: "pb-" + i }));
+    }
+    led.endBulk();
+    const fullRows = [];
+    for (let p = 0; p < 100; p++) {
+      const ta = "t" + (p % TEAMS), tb = "t" + ((p + 1) % TEAMS);
+      for (let m = 0; m < 2; m++) {
+        fullRows.push({ predictionId: "full-" + p + "-m" + m, leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: m === 0 ? "FULL_GAME_TOTAL" : "FULL_GAME_MONEYLINE",
+          homeTeam: { providerName: "providerA", providerId: ta, nameRaw: "Team-" + ta },
+          awayTeam: { providerName: "providerA", providerId: tb, nameRaw: "Team-" + tb } });
+      }
+    }
+    const sparseRows = [];
+    for (let p = 0; p < 5400; p++) {
+      sparseRows.push({ predictionId: "sparse-" + p, leagueKey: "nba", capturedAt: CUTOFF - 3600000, cutoffMs: CUTOFF, market: "FULL_GAME_TOTAL",
+        homeTeam: { nameRaw: "Unknown-Home-" + p }, awayTeam: { nameRaw: "Unknown-Away-" + p } });
+    }
+    const allRows = fullRows.concat(sparseRows);
+    let maxPage = 0, pages = 0;
+    sb.__bbHistRepairRegisterSource("stress-paged", {
+      name: "stress-paged",
+      getPage: (cursor, limit) => {
+        const start = cursor && typeof cursor.lastIndex === "number" ? cursor.lastIndex : 0;
+        const items = allRows.slice(start, start + limit);
+        pages++; if (items.length > maxPage) maxPage = items.length;
+        return Promise.resolve({ items, nextCursor: { lastIndex: start + items.length }, exhausted: start + items.length >= allRows.length, error: null });
+      }
+    });
+    let maxBatch = 0, batches = 0;
+    (async () => {
+      const t0 = Date.now();
+      const out = await sb.BBHistQueue.run({ ledger: led, batchSize: 10, fetchMoreHistory: () => Promise.resolve({ ok: false, reason: "provider_history_exhausted" }),
+        onBatchComplete: prog => { batches++; if (prog.jobs > maxBatch) maxBatch = prog.jobs; } });
+      const prog = await sb.BBHistQueue.progress();
+      const sst = await sb.BBHistQueue.samplesStatus();
+      const mem = process.memoryUsage();
+      const rss = process.resourceUsage ? process.resourceUsage().maxRSS : 0;
+      const checks = [
+        out.ok === true && out.completed === false && out.resumable === true,
+        prog.total === 5600 && prog.locked === 200 && prog.incomplete === 5400,
+        prog.meta && prog.meta.state === "RESUMABLE",
+        out.totals.batches === 560 && maxBatch === 10,
+        pages > 1 && maxPage <= 200,
+        sst.status.predictions === 200 && sst.status.fullVenue === 200
+      ];
+      if (checks.some(c => !c)) throw new Error("stress checks failed: " + JSON.stringify({ checks, out: out.totals, prog, pages, maxPage, sst: sst.status }));
+      console.log("STRESS_OK rows=5600 locked=200 incomplete=5400 batches=" + out.totals.batches + " pages=" + pages +
+        " heapUsedPeakMB=" + (mem.heapUsed / 1048576).toFixed(1) +
+        " rssMB=" + (mem.rss / 1048576).toFixed(1) +
+        " maxRssMB=" + (rss / 1024).toFixed(1) +
+        " durationMs=" + (Date.now() - t0));
+    })().catch(e => { console.error(String(e && e.message || e)); process.exit(1); });
+  `;
+  const tmpScript = path.join(require("os").tmpdir(), "bb-step4-queue-stress.js");
+  fs.writeFileSync(tmpScript, childScript);
+  let stressOk = false, stressOut = "";
+  try {
+    stressOut = execSync(process.execPath + " --max-old-space-size=96 " + JSON.stringify(tmpScript), { encoding: "utf8", timeout: 600000 });
+    stressOk = stressOut.indexOf("STRESS_OK") >= 0;
+  } catch (e) { stressOut = String(e.stdout || "") + String(e.stderr || e.message); }
+  t("qu-stress: 5,600 fixtures (multiple markets per fixture) + 900 two-claim ledger games complete the full queue+paging flow inside a 96MB heap with bounded pages (<=200) and bounded batches (10)",
+    stressOk, stressOut.slice(-600));
+  if (stressOk) console.log("    [measured] " + stressOut.trim());
+})().catch(suiteCrash("async-suite")).then(suiteEnd);
 
 /* ------------------------------------------------------------------------------ summary */
-setTimeout(() => {
-  console.log("==============================================================");
-  console.log("STEP 4 (rev 1) REPAIR-JOB TEST SUITE — shipped blocks extracted from index.html");
-  console.log("==============================================================");
-  console.log("PASSED: " + passed);
-  console.log("FAILED: " + failed);
-  if (failed > 0) {
-    failures.forEach(f => console.log("  FAIL: " + f.name + (f.detail !== null ? " :: " + JSON.stringify(f.detail) : "")));
-    process.exit(1);
-  }
-  console.log("ALL TESTS PASSED");
-}, 400);

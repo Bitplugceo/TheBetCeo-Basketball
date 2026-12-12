@@ -566,7 +566,7 @@ const runtimeRetired = retiredListMatch ? new Set(JSON.parse(retiredListMatch[1]
 const providerResolver = blockAfter("function bbResolveHistoryProvider(league)");
 const fixtureLoader = blockAfter("async function loadFixtures(offsetOrDate = 0)");
 const formatResolver = blockAfter("function bbGetLeagueFormatRegistryEntry");
-const repairProcessor = blockAfter("function processPrediction(ledger, rec, nameIndex, snapGames, last20Stats, session)");
+const repairProcessor = blockAfter("function processPrediction(ledger, rec, nameIndex, getGame, last20Stats, session)");
 t("s14-5: runtime retirement deny-list exactly matches all 50 baseline no-provider entries",
   runtimeRetired.size === 50 && Array.from(retiredIds).every(id => runtimeRetired.has(id)) && Array.from(runtimeRetired).every(id => retiredIds.has(id)), runtimeRetired.size);
 t("s14-6: selector contains exactly 256 real routed competitions and no catch-all",

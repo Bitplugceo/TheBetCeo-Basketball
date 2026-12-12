@@ -106,7 +106,7 @@ function goodRepair() {
     t("r2-2: push posts ledger, repair and samples bodies to the worker endpoint with the user header",
       ledgerCalls.length === 1 && repairCalls.length === 1 && samplesCalls.length === 1
       && samplesCalls[0].headers["X-Engine-User"] === USER
-      && JSON.parse(samplesCalls[0].body).schemaVersion === "bb-hist-samples-v1"
+      && JSON.parse(samplesCalls[0].body).schemaVersion === "bb-hist-samples-v2"
       && ledgerCalls[0].headers["X-Engine-User"] === USER
       && repairCalls[0].headers["X-Engine-User"] === USER
       && JSON.parse(ledgerCalls[0].body).schemaVersion === "bb-hist-ledger-v1"
@@ -514,14 +514,62 @@ function goodRepair() {
       return { body: { ok: true, savedAt: "s9", body: { schemaVersion: "bb-hist-samples-v1", records: { p1: { pid: "p1" } } } } };
     });
     const pushed = await sb.__bbHistR2Push({ fetchImpl: f });
-    t("r2-27a: the samples store is pushed as its own kind with the samples schema",
+    t("r2-27a: the samples store is pushed as its own kind with the samples schema (v2 per-prediction records)",
       pushed.ok === true && pushed.samples.ok === true && lastSamplesBody != null
-      && JSON.parse(lastSamplesBody).schemaVersion === "bb-hist-samples-v1"
+      && JSON.parse(lastSamplesBody).schemaVersion === "bb-hist-samples-v2"
       && JSON.parse(lastSamplesBody).records.p1 != null,
       { samples: pushed.samples, calls: f.calls.map(c => ({ url: c.url, method: c.method, bodyKind: typeof c.body })) });
     const pulled = await sb.__bbHistR2Pull("samples", f);
     t("r2-27b: the samples backup can be pulled back",
       pulled.ok === true && pulled.body && pulled.body.records && pulled.body.records.p1 != null, pulled);
+  }
+
+  /* r2-28 (Godfather Step 4, restore honesty): a schema-valid but EMPTY local store must
+     not suppress a non-empty R2 backup — record counts are compared, not just schema. */
+  {
+    const { sb, ls } = makeSandbox({ workerBase: BASE, userKey: USER });
+    ls.set("BB_HIST_LEDGER_V1", JSON.stringify({ schemaVersion: "bb-hist-ledger-v1", games: {}, teams: {}, reconstructions: {}, meta: {} }));
+    ls.set("BB_HIST_REPAIR_V1", JSON.stringify({ schemaVersion: "bb-hist-repair-v1", records: {}, runs: [], report: null }));
+    ls.set("BB_HIST_SAMPLES_V1", JSON.stringify({ schemaVersion: "bb-hist-samples-v2", records: {}, savedAt: null }));
+    const f = fakeFetch((c) => {
+      const u = c.url;
+      if (u.indexOf("/hist-sync/v1/ledger") !== -1) return { body: { ok: true, savedAt: "c1", body: { schemaVersion: "bb-hist-ledger-v1", games: { gCloud: {} }, teams: {}, reconstructions: {}, meta: {} } } };
+      if (u.indexOf("/hist-sync/v1/repair") !== -1) return { body: { ok: true, savedAt: "c2", body: { schemaVersion: "bb-hist-repair-v1", records: { cloudRec: {} }, runs: [], report: null } } };
+      return { body: { ok: true, savedAt: "c3", body: { schemaVersion: "bb-hist-samples-v2", records: { cloudPid: {} }, savedAt: null } } };
+    });
+    const res = await sb.__bbHistR2Restore({ fetchImpl: f });
+    t("r2-28: an empty-but-schema-valid local store is replaced by the non-empty R2 backup",
+      res.ok === true && res.ledger.action === "restored_from_r2" && res.repair.action === "restored_from_r2"
+      && res.samples.action === "restored_from_r2"
+      && JSON.parse(ls.get("BB_HIST_LEDGER_V1")).games.gCloud != null
+      && JSON.parse(ls.get("BB_HIST_REPAIR_V1")).records.cloudRec != null
+      && JSON.parse(ls.get("BB_HIST_SAMPLES_V1")).records.cloudPid != null, res);
+  }
+
+  /* r2-29 (Godfather Step 4): the push debounce is TRAILING-EDGE — every new eligible
+     repair call RESTARTS the pending timer, so the upload fires only after the LAST
+     activity, never 8s after the first call while later chunks are still running. */
+  {
+    const { sb, timerStats } = makeSandbox({ workerBase: BASE, userKey: USER, ledger: goodLedger(), repair: goodRepair() });
+    let repairCalls = 0;
+    sb.__bbHistRepairRun = () => { repairCalls++; return Promise.resolve({ ok: true, records: 3 }); };
+    vm.runInContext(r2syncSource, sb, { filename: "r2sync-wrap3" });
+    const f = fakeFetch(() => ({ body: { ok: true, savedAt: "x", bytes: 1 } }));
+    sb.fetch = f;
+    const t0 = Date.now();
+    await sb.__bbHistRepairRun({});
+    await new Promise(r => setTimeout(r, 3000));
+    await sb.__bbHistRepairRun({});
+    await new Promise(r => setTimeout(r, 3000));
+    await sb.__bbHistRepairRun({});
+    /* if the debounce were leading-edge the push would already have fired ~8s after the
+       FIRST call; the trailing edge must still be pending here (only 6s since call 3) */
+    const midCalls = f.calls.length;
+    await new Promise(r => setTimeout(r, 8600));
+    t("r2-29: the push debounce resets on every repair call (upload only after the LAST one, one upload total)",
+      repairCalls === 3 && midCalls === 0
+      && f.calls.filter(c => c.url.indexOf("/hist-sync/v1/ledger") !== -1).length === 1
+      && Date.now() - t0 >= 11000, { repairCalls, midCalls, calls: f.calls.length, elapsed: Date.now() - t0, timerStats });
   }
 
   console.log(`r2sync tests: ${passed} passed, ${failed} failed`);

@@ -320,36 +320,94 @@ console sequence above is unusable for them. New shipped block
   is its own `BB_HIST_PIPELINE_V1`; production stores are touched exclusively
   through the shipped blocks' public APIs and the tracker's own save path.
 
-### Fully automatic execution + live progress (director order, 2026-12-11)
+### Manual-only pipeline execution + durable resumable queue (current implementation)
 
-The director ordered zero-tap operation: the pipeline must start by itself when the
-page opens, the SofaScore manual-JSON predictions must be deleted by the system (not
-via a button), and a progress bar must show repaired vs remaining on top of the
-learner page.
+> Supersedes the earlier "fully automatic execution" revision described below in the
+> run log: the pipeline no longer starts by itself on page open and SofaScore manual
+> predictions are no longer deleted automatically. `tests/run-pipeline-tests.js`
+> enforces the manual-only behaviour.
 
-- **Auto-delete**: on every page open, SofaScore-manual predictions
-  (`inputSource === "sofascore"`) are deleted automatically BEFORE the pipeline runs
-  (full-clone backup kept first under `BB_HIST_PIPELINE_V1.sofascoreBackups`).
-- **Auto-start**: `autoRun(false)` runs on page load (throttled: at most once per
-  30 minutes; `lastAutoRunAt` in the block's log key), running the full pipeline —
-  wire → backfill → evidence → repair → verify. `__bbHistPipelineAutoRun(true)`
-  forces a run.
-- **Progress bar**: a slim fixed bar pinned to the top of the screen (visible over
-  every page including the learner page) shows the current step and, during the
-  repair phase, "Repairing predictions… X / Y (Z to go)". The repair job gained an
-  `onProgress(done, total, record)` callback (timer-free, per-prediction); the
-  pipeline drives the repair in chunks of 10 predictions, yielding between chunks so
-  the bar actually repaints on a phone. Records and fingerprints are identical to a
-  single run (append-only, idempotent) — tested.
-- **Background operation honesty**: iOS Safari suspends web pages when closed — no
-  web page can keep working while the app is not open. The pipeline is fully
-  resumable and re-runs automatically on every visit, so work accumulates across
-  visits, but a true 24/7 background run would require the Cloudflare Worker to
-  fetch providers on a schedule. That is a separate architecture change and has NOT
-  been built in this revision.
-- New repair2 read-only API: `__bbHistRepairCollectedRows()` returns exactly the
-  rows the repair job would collect (deduped by predictionId, per-source counts);
-  it writes nothing.
+- **Manual-only execution**: the pipeline runs ONLY when the owner taps
+  **Run repair pipeline** in the Learning page's 🧰 Data-tools panel (or calls the
+  block API explicitly). There is no auto-start and no auto-delete; the SofaScore
+  manual-pick deletion remains an explicit, confirmed, backed-up button action.
+- **Background honesty**: iOS Safari suspends web pages when closed — no web page
+  keeps working in the background. Progress is durable and the queue resumes from
+  its last committed checkpoint the next time the app is opened and the pipeline is
+  run again; a true 24/7 background run would require a scheduled Worker and has
+  NOT been built.
+
+#### The durable repair queue (`BB-HIST-QUEUE-V1`)
+
+The repair is a chunked, resumable queue — never one full-database operation.
+
+- **Storage**: IndexedDB database `BB_HIST_REPAIR_QUEUE_V1` with four stores
+  (`jobs`, `results`, `samples`, `meta`); per-record localStorage fallback keys
+  (`BB_HIST_QUEUE_V1|<store>|<id>`) when IndexedDB is unavailable. Records are
+  written inside transactions that are acknowledged on `oncomplete` (never on a
+  bare `put()` success) and verified by read-back before a job may lock.
+- **Job statuses**: `PENDING` → `FETCHING` → `HISTORY_INCOMPLETE` (retryable, exact
+  counts reported) / `STORAGE_ERROR` (retryable) / `COMPLETE_LOCKED` (terminal).
+  A job locks ONLY when both teams have 20 overall + 20 home-role + 20 away-role
+  eligible verified games AND the ledger reconstruction, repair result, sample
+  record and queue checkpoint have all been durably written and read back.
+  `COMPLETE_LOCKED` jobs are skipped by every normal run; `HISTORY_INCOMPLETE`
+  reports the honest availability (e.g. overall 20/20, home 13/20, away 20/20)
+  and is never padded, duplicated or fabricated.
+- **Batching**: default batch is **10 fixtures**; the hard maximum is **20**
+  (`DEFAULT_BATCH`/`MAX_BATCH` in the block). The queue never processes the whole
+  prediction set as one batch; each batch runs one active fixture operation at a
+  time, ingests history through the Step 3 ledger inside a `beginBulk()/endBulk()`
+  window, confirms the ledger flush BEFORE committing the batch checkpoint, then
+  yields to the browser between batches.
+- **Bounded source paging**: repair sources expose
+  `getPage(cursor, limit) -> { items, nextCursor, exhausted, error }` instead of
+  returning unbounded arrays. The learner IndexedDB source reads
+  `BB_AUTONOMOUS_LEARNER_DB_V1/batches` with `openCursor()` — production code never
+  calls `getAll()` for learner batches — using a stable continuation cursor
+  `{ lastBatchId, partial: { id, marketOffset } }` so a page can resume in the
+  middle of a batch's market-row list; the DB connection is opened per page and
+  closed after it. Tracker and learner-fallback sources use the same paged
+  contract. Rows are deduped by prediction identity; separate markets of the same
+  match are never collapsed, and markets sharing the exact fixture (same canonical
+  competition, teams and cutoff) share one history retrieval while keeping their
+  own prediction IDs and repair records.
+- **Rolling cross-season history**: the strict single-season filter is removed.
+  History selection is scoped by canonical competition + canonical team + prediction
+  cutoff + verified completion, rolling backwards across season boundaries. Every
+  sample row keeps its true `seasonId` and the result reports the season mix. The
+  overall list is ONE chronologically ordered newest-first 20-game history from
+  which L5 ⊂ L10 ⊂ L15 ⊂ L20 are sliced; the home-role and away-role lists are
+  independent 20-game collections (retrieval continues past the first 20 overall
+  games until both venue lists are filled or the provider history is exhausted);
+  neutral-site games stay in overall only and are never misclassified as home/away.
+- **Checkpoint ordering**: provider/backfill checkpoints (date done-markers) are
+  written only AFTER `ledger.endBulk()` has confirmed the durable ledger write;
+  transient HTTP failures (408/429/timeouts) stay retryable and never advance a
+  cursor. Ledger ingestion is idempotent, so replaying a page after a crash cannot
+  create duplicate games.
+- **Resume**: jobs, results, samples and run metadata survive reload. A reopened
+  app shows saved progress and a Resume action; interrupted batches resume at the
+  last committed checkpoint (an in-flight provider page may be re-fetched — that is
+  safe because ingestion is idempotent).
+- **Diagnostics**: bounded crash breadcrumbs (capped entries) identify the precise
+  interruption stage (learner DB open, cursor page read, market expansion, queue
+  page creation, provider fetch, ledger ingestion, ledger flush, sample
+  transaction, repair checkpoint, R2 backup) from the Learning page, and small
+  counters report pages processed and batch sizes.
+- **Learning-page progress UI**: reads aggregate counters only (never all sample
+  rows): total discovered / completed+locked / incomplete / remaining, current
+  batch number and size, current fixture, per-team overall/home/away progress,
+  current stage, last checkpoint time, last storage error, and R2 backup status —
+  with distinct Running / Paused / Resumable / Complete / Incomplete / Storage
+  error / Locked states, a Resume action and a safe Pause that stops only at a
+  committed checkpoint.
+
+Current test status (Operation Godfather Step 4): `tests/run-step4-tests.js`
+**146 passed / 0 failed** (including the §17K memory stress run: 5,600 source rows,
+560 batches, 28 paged pages, under a 96 MB old-space budget), pipeline **57/0**,
+close-out 2 **59/0**, R2 sync **43/0**, Step 2 **86/0**; Step 3, part D, close-out,
+tracker export/import and inline-script-syntax suites all green.
 
 ### REAL RUN #1 (owner's browser, 2026-12-11T10:40Z) — root cause found and fixed
 
@@ -387,8 +445,8 @@ pass verifies, and windows populate.
 
 ## R2 durable backup (Step 6 pulled forward, director order 2026-12-11)
 
-The ledger snapshot and the Step 4 repair records are now backed up to durable R2
-storage automatically — they no longer live only in the phone:
+The ledger snapshot, the Step 4 repair records and the Step 4 samples store are now
+backed up to durable R2 storage automatically — they no longer live only in the phone:
 
 - **Worker endpoint** `POST/GET /hist-sync/v1/{ledger|repair|status}` (new-worker.js):
   every POST stores a timestamped version plus a `latest.json` pointer under
@@ -409,8 +467,10 @@ Recovery rule (tightened, director order 2026-12-11): **R2 is authoritative; the
 is a fast cache.** If the phone's ledger/repair stores are empty, unreadable or corrupt
 (cleared data, new device), the R2 backup is restored verbatim into their dedicated
 keys (`__bbHistR2Restore`, run automatically as the pipeline's FIRST step, before the
-ledger initializes). A VALID local store is always kept — it is the working copy and is
-pushed back up. Backup pushes are immediate: after every pipeline run AND after every
+ledger initializes). Local validity is decided by ACTUAL record counts, not schema
+shape alone: a schema-valid but EMPTY local store does not suppress a non-empty R2
+restore — the remote backup is recovered; a non-empty valid local store is always kept
+(it is the working copy and is pushed back up). Backup pushes are immediate: after every pipeline run AND after every
 completed repair run (wrapped `__bbHistRepairRun`, fire-and-forget, never alters the
 run's own result). The ledger backup body is the FULL ledger snapshot (schemaVersion,
 games, teams, reconstructions, meta) so a restore is byte-faithful; the repair backup
@@ -423,7 +483,22 @@ owner-side check is simply opening the app — the top progress bar completes an
 tracker log shows a successful `r2-push` entry; `__bbHistR2Status()` (console) or the
 Worker's `GET /hist-sync/v1/status` confirms versions accumulating in R2.
 
-Tests: `tests/run-r2sync-tests.js` (31 tests, extracts the exact shipped block) covers
+### Samples backup + debounced pushes (Operation Godfather, current implementation)
+
+- **Samples are a first-class backup kind**: the Worker's `/hist-sync/v1/` endpoints
+  and the app's push/pull/restore paths include the samples store alongside ledger and
+  repair, so a cleared phone can recover the Last-20/venue sample records from R2.
+  The Data-tools R2 status panel reports the samples backup independently (counts,
+  full-20-both-teams coverage via `__bbHistSamplesStatus()`, failed/pending samples,
+  samples R2 version) instead of reading only the ledger/repair statuses.
+- **Trailing-edge debounce**: after every completed repair call the R2 push is
+  scheduled with a trailing-edge debounce (8 s) — every call RESTARTS the timer, so
+  the upload fires only after the LAST repair activity, never 8 s after the first
+  call while a multi-chunk run is still writing (a mid-run upload would push partial
+  state). Push failures are logged and retryable; they never alter or destroy local
+  repair progress.
+
+Tests: `tests/run-r2sync-tests.js` (43 tests, extracts the exact shipped block) covers
 push/skip/force, honest failure reporting, failed-push fingerprint handling,
 status/pull round-trip, restore (empty/corrupt/valid-local/invalid-backup/no-worker),
 immediate push after a completed repair run, LS-key isolation and block hygiene; CI

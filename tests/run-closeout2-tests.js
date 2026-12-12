@@ -88,13 +88,15 @@ function historyLedger(sb, count, opts) {
 }
 
 function fakeIDB(batches) {
-  const stores = new Map([["batches", batches]]);
+  const stores = new Map([["batches", batches.map(b => JSON.parse(JSON.stringify(b)))]]);
+  function byIdKey(st, key) { return st.filter(rec => rec && rec.id != null && String(rec.id) === String(key)); }
   return {
     open(name) {
       void name;
       const db = {
         transaction(names) {
-          const st = stores.get(names[0]) || [];
+          const storeName = names[0];
+          const st = stores.get(storeName) || [];
           const tx = {
             objectStore() {
               return {
@@ -102,11 +104,37 @@ function fakeIDB(batches) {
                   const req = { result: JSON.parse(JSON.stringify(st)), onsuccess: null, onerror: null };
                   queueMicrotask(() => { if (req.onsuccess) req.onsuccess(); });
                   return req;
+                },
+                count() {
+                  const req = { result: st.length, onsuccess: null, onerror: null };
+                  queueMicrotask(() => { if (req.onsuccess) req.onsuccess(); });
+                  return req;
+                },
+                get(key) {
+                  const rec = byIdKey(st, key)[0] || null;
+                  const req = { result: rec ? JSON.parse(JSON.stringify(rec)) : null, onsuccess: null, onerror: null };
+                  queueMicrotask(() => { if (req.onsuccess) req.onsuccess(); });
+                  return req;
+                },
+                openCursor(range) {
+                  let lower = null, exclusive = false;
+                  if (range && typeof range === "object") { lower = range.lower != null ? range.lower : null; exclusive = range.lowerOpen === true; }
+                  let idx = st.findIndex(rec => rec && rec.id != null && (lower == null || String(rec.id) > String(lower) || (!exclusive && String(rec.id) === String(lower))));
+                  if (idx < 0) idx = st.length;
+                  const cursorReq = { result: null, onsuccess: null, onerror: null };
+                  function fire() {
+                    if (idx >= st.length) { cursorReq.result = null; }
+                    else { const rec = st[idx]; cursorReq.result = { key: rec.id, value: JSON.parse(JSON.stringify(rec)), continue() { idx++; queueMicrotask(fire); } }; }
+                    if (cursorReq.onsuccess) cursorReq.onsuccess();
+                  }
+                  queueMicrotask(fire);
+                  return cursorReq;
                 }
               };
             },
-            oncomplete: null, onerror: null
+            oncomplete: null, onerror: null, onabort: null
           };
+          setTimeout(() => { if (tx.oncomplete) tx.oncomplete(); }, 0);
           return tx;
         },
         close() {}
@@ -115,6 +143,11 @@ function fakeIDB(batches) {
       queueMicrotask(() => { if (req.onsuccess) req.onsuccess(); });
       return req;
     }
+  };
+}
+function fakeIDBKeyRange() {
+  return {
+    lowerBound(x, exclusive) { return { lower: x, lowerOpen: exclusive === true }; }
   };
 }
 
@@ -158,9 +191,12 @@ function fakeIDB(batches) {
     sb.__lsStore.set("BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES", JSON.stringify(batches));
     const fb = sb.BBHistRepair2.learnerFallbackRows();
     t("pc-2e: learner localStorage fallback store read as a source", fb.rows.length === 2, fb.rows.length);
-    const sb2 = makeSandbox({ indexedDB: fakeIDB(batches) });
+    const sb2 = makeSandbox({ indexedDB: fakeIDB(batches), IDBKeyRange: fakeIDBKeyRange(), setTimeout, clearTimeout });
     const wire = await sb2.__bbHistRepairWireSourcesWithLearnerDb();
-    t("pc-2f: learner IndexedDB (store 'batches') registered as a source", wire.sources.some(s => s.name === "learner-idb" && s.registered && s.count === 2), wire.sources);
+    /* paged source: the reported count is the durable BATCH count (3 stored batches —
+       the row total is only known by expanding pages, which wiring must never do) */
+    t("pc-2f: learner IndexedDB (store 'batches') registered as a bounded paged source with the durable batch count",
+      wire.sources.some(s => s.name === "learner-idb" && s.registered && s.paged === true && s.count === 3), wire.sources);
   }
   {
     const sb = makeSandbox();
