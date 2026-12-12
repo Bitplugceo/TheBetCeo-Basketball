@@ -845,7 +845,8 @@ export class SportyBetGate {
       try {
         do {
           const page = await this.state.storage.list(cursor ? { startAfter: cursor, limit: 500 } : { limit: 500 });
-          const keys = Array.from((page && page.keys) || []);
+          const pageKeys = page && typeof page.keys === "function" ? Array.from(page.keys()) : page instanceof Map ? Array.from(page.keys()) : Array.isArray(page) ? page.map(e => e.key) : [];
+          const keys = pageKeys;
           for (const k of keys) {
             const v = await this.state.storage.get(k);
             let bytes = null, kind = typeof v;
@@ -4531,6 +4532,19 @@ async function bbInventoryRoute(request, env) {
         try { detail[p] = (await bbPurgeListAllKeys(env.BRAIN_BUCKET, p, 100000)).length; } catch (e) { detail[p] = "error: " + String(e && e.message || e); }
       }
       out.userDetail = { user: userKey, counts: detail };
+    }
+    try {
+      const kvKeys = await bbPurgeListAllKeys(env.BRAIN_BUCKET, "kv/", 5000);
+      out.kvKeys = kvKeys;
+      const rootKeys = [];
+      const fullList = await bbPurgeListAllKeys(env.BRAIN_BUCKET, "", 200000);
+      for (const k of fullList) if (k.indexOf("/") === -1) rootKeys.push(k);
+      out.rootKeys = rootKeys;
+      const tk3Other = kvKeys.filter(k => k.startsWith("kv/tk3:") && userKey && !k.startsWith("kv/tk3:" + userKey + ":"));
+      const tsv2Other = kvKeys.filter(k => k.startsWith("kv/tracker_state_v2:") && userKey && k !== "kv/tracker_state_v2:" + userKey);
+      out.otherTenantKeys = { kvTk3: tk3Other, kvTrackerStateV2: tsv2Other, note: "keys under the same family but scoped to a different user key — outside this owner's deletion boundary" };
+    } catch (e) {
+      out.kvKeys = "error: " + String(e && e.message || e);
     }
     out.versioning = { bucketVersioning: "Cloudflare R2 has no S3-style object versioning; objects are single-version", lifecycleRules: "none defined in wrangler.toml (no retention/persistence configuration inspected beyond it)" };
     try {
