@@ -12,6 +12,7 @@ const INDEX = path.join(ROOT, "index.html");
 const REG = path.join(ROOT, "docs/engine-overhaul/STEP-2-MASTER-REGISTRY.json");
 const MATRIX = path.join(ROOT, "docs/engine-overhaul/STEP-2-LEAGUE-COVERAGE-MATRIX.md");
 const CHECKLIST = path.join(ROOT, "docs/engine-overhaul/MASTER-CHECKLIST.md");
+const PHASE1 = path.join(ROOT, "docs/engine-overhaul/PHASE-1-CLOSED-RECORD.md");
 const RETIREMENT = path.join(ROOT, "docs/engine-overhaul/STEP-2-RETIREMENT-AMENDMENT.json");
 const html = fs.readFileSync(INDEX, "utf8");
 const registry = JSON.parse(fs.readFileSync(REG, "utf8"));
@@ -539,11 +540,17 @@ t("s13-18: special formats cannot be misrepresented by inherited generic labels 
   byId["taipei_tpbl"].format.overtimeLengthMinutes === 5 &&
   byId["taipei_tpbl"].officialEvidence[0].verifiedFacts.periodLengthMinutes === 12, null);
 
-/* ============ S11 — documentation state ============ */
+/* ============ S11 — documentation state ============
+   Director order 2026-12-12: the closed Phase 1 record was moved verbatim out of
+   MASTER-CHECKLIST.md into PHASE-1-CLOSED-RECORD.md; the assertions now verify the
+   archived record and that the checklist references it. */
 const cl = fs.readFileSync(CHECKLIST, "utf8");
-t("s11-1: MASTER-CHECKLIST marks Step 1 COMPLETE", /### Step 1[\s\S]{0,900}?\*\*Status:\*\* ✅ COMPLETE/.test(cl), null);
-t("s11-2: MASTER-CHECKLIST marks Step 2 IN PROGRESS", /### Step 2[\s\S]{0,900}?\*\*Status:\*\* 🔶 IN PROGRESS/.test(cl), null);
-t("s11-3: MASTER-CHECKLIST marks Step 3 COMPLETE (director acceptance, 2026-12-11)", /### Step 3[\s\S]{0,900}?\*\*Status:\*\* ✅ COMPLETE/.test(cl), null);
+const p1 = fs.readFileSync(PHASE1, "utf8");
+t("s11-1: PHASE-1-CLOSED-RECORD marks Step 1 COMPLETE", /### Step 1[\s\S]{0,900}?\*\*Status:\*\* ✅ COMPLETE/.test(p1), null);
+t("s11-2: PHASE-1-CLOSED-RECORD preserves the Step 2 historical status line", /### Step 2[\s\S]{0,900}?\*\*Status:\*\* 🔶 IN PROGRESS/.test(p1), null);
+t("s11-3: PHASE-1-CLOSED-RECORD marks Step 3 COMPLETE (director acceptance, 2026-12-11)", /### Step 3[\s\S]{0,900}?\*\*Status:\*\* ✅ COMPLETE/.test(p1), null);
+t("s11-3b: the closed Phase 1 record also carries the final director dispositions", /🟢 OWNER ACCEPTED/.test(p1) && /DELIVERED — AWAITING OWNER ACCEPTANCE/.test(p1), null);
+t("s11-4: MASTER-CHECKLIST no longer carries the closed record and points at the archive", !/### Step 1 — Freeze the current engine/.test(cl) && cl.includes("PHASE-1-CLOSED-RECORD.md"), null);
 t("s11-4: coverage matrix lists 306 rows", (fs.readFileSync(MATRIX, "utf8").match(/^\| `/gm) || []).length === 306, null);
 
 /* ---------------------------------------------------------------------- summary */
