@@ -4331,6 +4331,65 @@ async function histHandleIngest(request, env, userKey) {
   return histIngestJson({ ok: true, v: 1, kind: "picks", savedAt: wrapper.savedAt, bytes: text.length, picks: body.activePicks.length + body.archivedPicks.length });
 }
 __name(histHandleIngest, "histHandleIngest");
+/* ---------------- purge/v1: one-time owner-approved total wipe ----------------
+   Step 4 retirement: permanently deletes every R2 object belonging to one backup
+   key across the three prefixes that ever held user data:
+     hist/{user}/        ledger, repair, samples, picks backups + ledger chunks
+     learn/{user}/       learner-vault batches, twins, settle acks
+     kv/tk3:{user}:      tracker cloud-sync state (chunks, line memory, manifest)
+   GET  = dry run, reports object counts per prefix, deletes NOTHING.
+   POST = requires { confirm: "purge-everything-step4" } in the JSON body, then
+   deletes every object under those prefixes and reports per-prefix counts.
+   Scoped strictly to the caller's user key — never touches other keys, the
+   sb-cache, Durable Object storage or any other bucket content. */
+var BB_PURGE_CONFIRM = "purge-everything-step4";
+function bbPurgePrefixes(userKey) {
+  return ["hist/" + userKey + "/", "learn/" + userKey + "/", "kv/tk3:" + userKey + ":"];
+}
+async function bbPurgeListAll(bucket, prefix) {
+  const keys = [];
+  let cursor = undefined;
+  do {
+    const l = await bucket.list(cursor ? { prefix: prefix, cursor: cursor, limit: 1000 } : { prefix: prefix, limit: 1000 });
+    for (const o of ((l && l.objects) || [])) keys.push(o.key);
+    cursor = l && l.truncated ? l.cursor : undefined;
+  } while (cursor);
+  return keys;
+}
+async function bbPurgeV1Route(request, env) {
+  if (!env || !env.BRAIN_BUCKET)
+    return jsonResponse({ ok: false, error: "no_bucket" }, 503);
+  const url = new URL(request.url);
+  const userKey = sanitizeTrackerUser(request.headers.get("X-Engine-User")) || sanitizeTrackerUser(url.searchParams.get("user"));
+  if (!userKey)
+    return jsonResponse({ ok: false, error: "missing_user" }, 400);
+  const prefixes = bbPurgePrefixes(userKey);
+  if (request.method === "GET") {
+    const counts = {};
+    for (const p of prefixes) {
+      try { counts[p] = (await bbPurgeListAll(env.BRAIN_BUCKET, p)).length; }
+      catch (e) { counts[p] = "error: " + String(e && e.message || e); }
+    }
+    return jsonResponse({ ok: true, dryRun: true, user: userKey, counts }, 200, TRACKER_NO_STORE_HEADERS);
+  }
+  if (request.method !== "POST")
+    return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
+  let body = null;
+  try { body = await request.json(); } catch (_e) { body = null; }
+  if (!body || body.confirm !== BB_PURGE_CONFIRM)
+    return jsonResponse({ ok: false, error: "confirm_required" }, 403);
+  const deleted = {};
+  for (const p of prefixes) {
+    try {
+      const keys = await bbPurgeListAll(env.BRAIN_BUCKET, p);
+      for (let i = 0; i < keys.length; i += 500)
+        await env.BRAIN_BUCKET.delete(keys.slice(i, i + 500));
+      deleted[p] = keys.length;
+    } catch (e) { deleted[p] = "error: " + String(e && e.message || e); }
+  }
+  return jsonResponse({ ok: true, user: userKey, deleted }, 200, TRACKER_NO_STORE_HEADERS);
+}
+__name(bbPurgeV1Route, "bbPurgeV1Route");
 function learnBatchKeyPrefix(userKey) {
   return userKey + "/b/";
 }
@@ -4844,6 +4903,8 @@ var worker_v3_default = {
         return await learnHandlePost(request, env, userKey, sub);
       return learnJson({ ok: false, v: 1, error: "method_not_allowed" }, 405);
     }
+    if (url.pathname === "/purge/v1")
+      return await bbPurgeV1Route(request, env);
     if (url.pathname.startsWith("/hist-sync/v1/")) {
       if (!env || !env.BRAIN_BUCKET)
         return histJson({ ok: false, v: 1, error: "no_bucket" }, 503);
