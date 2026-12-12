@@ -7514,13 +7514,6 @@ if (e && e.target && (e.target.id === "teamAName" || e.target.id === "teamBName"
 });
 document.addEventListener("DOMContentLoaded", function() {
 relabel();
-var lk = bbCurLeague();
-var lookup = document.getElementById("sportyLinesSection");
-var isAuto = lk && typeof isAutoFetchLeague === "function" && isAutoFetchLeague(lk);
-if (lookup) {
-lookup.hidden = !!isAuto;
-lookup.style.display = isAuto ? "none" : "block";
-}
 });
 })();
 function bbIsAutoLeague(lk) {
@@ -14604,10 +14597,6 @@ style="display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px"
 </div>
 </div>
 </div>
-<div class="section" id="bbL20IntegritySection" style="display:none">
-<h3>History Integrity <span class="autofill-indicator" id="bbL20IntegrityStatus"></span></h3>
-<div id="bbL20IntegrityPanel" style="font-size:12px;line-height:1.5"></div>
-</div>
 <div class="section" id="teamASection">
 <h3>Team A - Overall <span class="autofill-indicator" id="aAutoTag">✅ Auto-filled</span><span class="autofill-indicator" id="aIntegrityTag" style="margin-left:4px"></span></h3>
 <div class="market-history-block">
@@ -14768,13 +14757,6 @@ style="display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px"
  
 </div>
 </div>
-</div>
-</div>
-<div class="section" id="sportyLinesSection">
-<h3>Market Line Lookup <span class="autofill-indicator" id="marketLinesOnlyTag">EDGE + THRESHOLD ONLY</span></h3>
-<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-<span id="sportyStatus" style="font-size:12px;opacity:.85">Find the fixture and fill market line fields only.</span>
-<select id="sportyPick" style="display:none;max-width:100%;font-size:12px" aria-label="Choose fixture for market-line lookup"></select>
 </div>
 </div>
 <div class="section" id="h2hSection">
@@ -14944,22 +14926,6 @@ class="tracker-insights-btn"
 title="Download ALL saved picks as a full JSON file (active + archived, full market data)"
 >
 ⬇️
-</button>
-<button
-type="button"
-id="trackerImportBtn"
-class="tracker-insights-btn"
-title="Import a repaired saved-picks JSON file (merge-only: adds new picks, applies ESPN-corrected scores, never deletes)"
->
-⬆️
-</button>
-<button
-type="button"
-id="trackerImportCloudBtn"
-class="tracker-insights-btn"
-title="Fetch the ESPN-repaired picks file from your R2 backup space and import it (merge-only)"
->
-☁️
 </button>
 <span
 class="engine-battery"
@@ -77763,12 +77729,6 @@ const _espnEl = document.getElementById("espnSection");
 if (_espnEl) _espnEl.style.display = _isEspnAuto ? "block" : "none";
 const _sofaEl = document.getElementById("sofascoreManualSection");
 if (_sofaEl) _sofaEl.style.display = !league || _isEspnAuto ? "none" : "block";
-const _marketLookupEl = document.getElementById("sportyLinesSection");
-const _allAutoFetch = !!(league && typeof isAutoFetchLeague === "function" && isAutoFetchLeague(league));
-if (_marketLookupEl) {
-_marketLookupEl.hidden = _allAutoFetch;
-_marketLookupEl.style.display = _allAutoFetch ? "none" : "block";
-}
 [ "a1HSection", "b1HSection", "h2h1HSection" ].forEach(id => {
 const el = document.getElementById(id);
 const _periods = getLeagueRegulationPeriods(leagueVal);
@@ -78008,14 +77968,6 @@ copyTextToClipboard(json, setFb);
 const trackerExportBtn = document.getElementById("trackerExportBtn");
 if (trackerExportBtn) trackerExportBtn.addEventListener("click", function() {
 bbTrackerExportAll();
-});
-const trackerImportBtn = document.getElementById("trackerImportBtn");
-if (trackerImportBtn) trackerImportBtn.addEventListener("click", function() {
-bbTrackerImportPickFile();
-});
-const trackerImportCloudBtn = document.getElementById("trackerImportCloudBtn");
-if (trackerImportCloudBtn) trackerImportCloudBtn.addEventListener("click", function() {
-bbTrackerImportFromCloud();
 });
 const trackerHeadTitle = document.getElementById("trackerHeadTitle");
 if (trackerHeadTitle) trackerHeadTitle.addEventListener("click", () => {
@@ -112406,8 +112358,7 @@ else setTimeout(renderPanel, 300);
    VERIFIED when n parsed values exist; partial windows read n/20 INCOMPLETE. Venue
    home/away boxes are model inputs (directive E): their readonly state no longer
    forces a DIAGNOSTIC label and their counts reflect the real number of qualifying
-   venue games — a smaller venue subset is never labelled as 20. The integrity panel
-   reports the real per-team input counts plus the canonical BBLast20 store state. */
+   venue games — a smaller venue subset is never labelled as 20. */
 (function (root) {
   "use strict";
   var REQUIRED = 20;
@@ -112417,7 +112368,6 @@ else setTimeout(renderPanel, 300);
     for (var i = 0; i < parts.length; i++) { var v = parseFloat(parts[i]); if (Number.isFinite(v)) n++; }
     return n;
   }
-  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function updateLabels() {
     var doc = root.document; if (!doc || !doc.querySelectorAll) return 0;
     var nodes = doc.querySelectorAll(".last5-label-note[data-count-for]"), updated = 0;
@@ -112433,50 +112383,8 @@ else setTimeout(renderPanel, 300);
     }
     return updated;
   }
-  function inputCount(id) {
-    var doc = root.document; if (!doc) return 0;
-    var el = doc.getElementById(id);
-    return el ? parseCount(el.value) : 0;
-  }
-  function teamCounts(prefix) {
-    return {
-      ftScored: inputCount(prefix + "FTScored"),
-      ftAllowed: inputCount(prefix + "FTAllowed"),
-      h1Scored: inputCount(prefix + "1HScored"),
-      h1Allowed: inputCount(prefix + "1HAllowed"),
-      h2Scored: inputCount(prefix + "2HScored"),
-      h2Allowed: inputCount(prefix + "2HAllowed")
-    };
-  }
-  function minCount(c) { return Math.min(c.ftScored, c.ftAllowed, c.h1Scored, c.h1Allowed, c.h2Scored, c.h2Allowed); }
-  function updatePanel() {
-    var doc = root.document; if (!doc || !doc.getElementById) return;
-    var panel = doc.getElementById("bbL20IntegrityPanel");
-    var section = doc.getElementById("bbL20IntegritySection");
-    if (!panel || !section) return;
-    var store = root.BBLast20 || null;
-    var storeStatus = null;
-    try { storeStatus = store && store.status ? store.status() : null; } catch (_e) { storeStatus = null; }
-    var aName = (doc.getElementById("teamAName") || {}).value || "";
-    var bName = (doc.getElementById("teamBName") || {}).value || "";
-    var aC = teamCounts("a"), bC = teamCounts("b");
-    var aMin = minCount(aC), bMin = minCount(bC);
-    var anyTeam = !!(aName || bName || aC.ftScored || bC.ftScored);
-    var allVerified = aMin >= REQUIRED && bMin >= REQUIRED;
-    function row(name, c, min) {
-      return "<div><b>" + esc(name || "(unnamed)") + "</b> \u2014 FT " + c.ftScored + "/" + REQUIRED + " scored, " + c.ftAllowed + "/" + REQUIRED + " allowed \u00b7 1H " + c.h1Scored + "/" + REQUIRED + ", " + c.h1Allowed + "/" + REQUIRED + " \u00b7 2H " + c.h2Scored + "/" + REQUIRED + ", " + c.h2Allowed + "/" + REQUIRED + " \u2192 " + (min >= REQUIRED ? "\u2705 20/20 VERIFIED" : "\u26a0\ufe0f " + min + "/20 INCOMPLETE") + "</div>";
-    }
-    var html = row(aName, aC, aMin) + row(bName, bC, bMin);
-    html += "<div style=\"margin-top:4px;color:#666\">Canonical BBLast20 store: " + (storeStatus ? esc(storeStatus.teams + " team window(s), " + storeStatus.completeTeams + " complete, " + storeStatus.games + " game record(s)") : "unavailable") + " \u00b7 store\u2194team identity link: wired to the provider fetch path (season-strict selection active)</div>";
-    panel.innerHTML = html;
-    section.style.display = anyTeam ? "" : "none";
-    var statusEl = doc.getElementById("bbL20IntegrityStatus");
-    if (statusEl) statusEl.textContent = anyTeam ? (allVerified ? "\u2705 20/20 VERIFIED (both teams)" : "\u26a0\ufe0f L20 INCOMPLETE \u2014 accepted predictions blocked") : "";
-    root.__bbL20Integrity = { anyTeam: anyTeam, allVerified: allVerified, minA: aMin, minB: bMin, checkedAt: Date.now() };
-  }
-  function updateAll() { try { updateLabels(); } catch (_e1) {} try { updatePanel(); } catch (_e2) {} }
+  function updateAll() { try { updateLabels(); } catch (_e1) {} }
   root.bbUpdateSampleCountLabels = updateLabels;
-  root.bbUpdateHistoryIntegrityPanel = updatePanel;
   root.bbUpdateL20Ui = updateAll;
   if (typeof root.document !== "undefined" && root.document.addEventListener) {
     root.document.addEventListener("input", function () { updateAll(); }, true);

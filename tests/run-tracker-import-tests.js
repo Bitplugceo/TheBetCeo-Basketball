@@ -27,11 +27,12 @@ function t(name, cond, detail) {
   else { failed++; failures.push({ name, detail: detail === undefined ? null : detail }); }
 }
 
-/* shipped-UI checks */
-t("im-0a: the tracker header ships an import button wired to bbTrackerImportPickFile",
-  html.includes('id="trackerImportBtn"') && html.includes("bbTrackerImportPickFile();"), null);
-t("im-0c: the tracker header ships a cloud import button wired to bbTrackerImportFromCloud",
-  html.includes('id="trackerImportCloudBtn"') && html.includes("bbTrackerImportFromCloud();"), null);
+/* shipped-UI checks (owner directive: the Step-4 repair import icons are permanently
+   removed from the tracker header; the underlying merge-only functions stay for tests) */
+t("im-0a: the tracker header no longer ships the Step-4 import arrow button",
+  !html.includes('id="trackerImportBtn"') && !html.includes("bbTrackerImportPickFile();"), null);
+t("im-0c: the tracker header no longer ships the Step-4 cloud import button",
+  !html.includes('id="trackerImportCloudBtn"') && !html.includes("bbTrackerImportFromCloud();"), null);
 t("im-0b: the block performs no network access and names no production store keys",
   block.indexOf("fetch(") === -1 && block.indexOf("XMLHttpRequest") === -1 &&
   block.indexOf("localStorage") === -1 &&
