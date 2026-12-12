@@ -13142,6 +13142,7 @@ display: none !important;
 .tracker-panel:not(.health-view) #engineHealthBatteryWrap {
 display: none !important;
 }
+.tracker-panel.health-view #trackerMilitaryRaidBtn,
 .tracker-panel.health-view #trackerEdgeLabBtn,
 .tracker-panel.health-view #trackerHealthBtn,
 .tracker-panel.health-view #trackerConfigBtn,
@@ -14884,6 +14885,15 @@ title="Auto Parlay: let the engine build a parlay for you"
 aria-label="Auto Parlay"
 >
 🎯
+</button>
+<button
+type="button"
+id="trackerMilitaryRaidBtn"
+class="tracker-insights-btn"
+title="Single-click: Military Raid · Double-click: Toggle debug view"
+onclick="triggerTrackerMilitaryRaid()"
+>
+🚨
 </button>
 <button
 type="button"
@@ -36798,10 +36808,14 @@ function updateTrackerInsightsButton() {
 const copyBtn = document.getElementById("trackerCopyDataBtn");
 const copyJsonBtn = document.getElementById("trackerCopyDataJsonBtn");
 const configBtn = document.getElementById("trackerConfigBtn");
+const militaryBtn = document.getElementById("trackerMilitaryRaidBtn");
 const healthBtn = document.getElementById("trackerHealthBtn");
 const titleEl = document.getElementById("trackerHeadTitle");
 if (titleEl) {
 if (isTrackerPicksView()) titleEl.textContent = "Tracked Picks"; else if (isTrackerReportView()) titleEl.textContent = "Engine Report"; else if (isTrackerConfigsView()) titleEl.textContent = "Self-Learning Engine"; else if (isTrackerHealthView()) titleEl.textContent = "Engine Health";
+}
+if (militaryBtn) {
+militaryBtn.style.display = isTrackerConfigsView() || isTrackerHealthView() ? "none" : "";
 }
 if (healthBtn) {
 healthBtn.style.display = isTrackerReportView() ? "" : "none";
@@ -78125,6 +78139,11 @@ headerErrorBtn.classList.remove("active");
 }
 const trackerToggleBtn = document.getElementById("trackerToggleBtn");
 if (trackerToggleBtn) trackerToggleBtn.addEventListener("click", withErrorBoundary(openTrackerModal, "openTrackerModal"));
+const trackerMilitaryRaidBtn = document.getElementById("trackerMilitaryRaidBtn");
+if (trackerMilitaryRaidBtn) trackerMilitaryRaidBtn.addEventListener("dblclick", e => {
+e.stopImmediatePropagation();
+toggleTrackerDebugView();
+});
 const trackerConfigBtn = document.getElementById("trackerConfigBtn");
 if (trackerConfigBtn) trackerConfigBtn.addEventListener("click", toggleTrackerConfigsView);
 const trackerHealthBtn = document.getElementById("trackerHealthBtn");
