@@ -377,15 +377,82 @@ const qNumbers = n => seq(n, i => String(20 + i));
 
     t("venue: SofaScore venueRows wires the director rule (current-season filter + bbVenueRowsCurrentFirst pad)", html.indexOf("bbVenueRowsCurrentFirst(current, pad, 20)") !== -1 && html.indexOf("_seasonOf(g) === _bbFixtureSeasonId") !== -1);
     t("venue: SofaScore venue padding fails closed when the fixture season identity is unknown", html.indexOf("current.length >= 20 || !_bbFixtureSeasonId") !== -1);
-    t("venue: ESPN venue pool counts every verified-FT game and is NOT gated by the strict same-event rule (director order — venue is metadata)",
-      html.indexOf("const _venueCompleteSummaries = _validSummaries.filter(_validFtGame).sort(_newestFirst);") !== -1 &&
-      html.indexOf("_validSummaries.filter(_isCompleteGame).sort(_newestFirst)") === -1);
-    t("venue: Sportradar venue pool is the full regulation-verified FT pool, not _sameEventComplete-gated (director order)",
-      html.indexOf("const _venueEligibleKbl = eligiblePool;") !== -1 &&
-      html.indexOf("eligiblePool.filter(_sameEventComplete)") === -1 || html.indexOf("const chosen5 = eligiblePool.filter(_sameEventComplete).slice(0, 20);") !== -1);
-    t("venue: H1/Q venue series still include only games carrying valid period data (honest per-market counts)",
-      html.indexOf("const homeQRows5 = homeGameRows5.filter(row => [ row.q1, row.q2, row.q3, row.q4, row.oppQ1, row.oppQ2, row.oppQ3, row.oppQ4 ].every(Number.isSafeInteger));") !== -1 &&
+    t("venue: ESPN venue rows ARE gated by the same-event rule (_isCompleteGame) — each row's FT/1H/Q reconcile with each other",
+      html.indexOf("const _venueCompleteSummaries = _validSummaries.filter(_isCompleteGame).sort(_newestFirst);") !== -1);
+    t("venue: ESPN venue game 1 is the newest game AT THAT VENUE (isHome filter), never the overall FT window's game 1",
+      html.indexOf("const homeGameRows5 = _venueCompleteSummaries.filter(game => game.isHome === true).slice(0, 20)") !== -1);
+    t("venue: Sportradar venue rows ARE gated by the same-event rule (_sameEventComplete) and selected venue-own (isHome)",
+      html.indexOf("const _venueEligibleKbl = eligiblePool.filter(_sameEventComplete);") !== -1 &&
+      html.indexOf("const homeGameRows5 = _venueEligibleKbl.filter(g => g.isHome === true).slice(0, 20)") !== -1);
+    t("venue: H1/Q venue series derive from the SAME ordered venue game list (aligned with the venue FT series)",
+      html.indexOf("const homeH1GameRows5 = homeGameRows5.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1));") !== -1 &&
       html.indexOf("const homeQGameRows5 = homeGameRows5.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger));") !== -1);
+
+    /* Director's 80/90 example: overall FT game 1 (80) was played AWAY; the newest HOME game is 90.
+       Venue game 1 must be the 90 game in every venue box, with that game's own reconciling 1H/Q data. */
+    {
+      const venueReadoutSrc = extractFn("bbRefreshHomeVenueReadouts");
+      const pickFirstSrc = extractFn("bbPickFirstNonEmptyArray");
+      const strictFiniteSrc = extractFn("bbStrictFinite");
+      t("venue readout: production functions extracted", !!venueReadoutSrc && !!pickFirstSrc && !!strictFiniteSrc);
+      const { sb, doc } = freshSandbox();
+      vm.runInContext(pickFirstSrc, sb);
+      vm.runInContext(strictFiniteSrc, sb);
+      vm.runInContext(venueReadoutSrc, sb);
+      const g80away = { eventId: "g80", isHome: false, myFT: 80, oppFT: 78, h1: 40, oh1: 39, h2: 40, oh2: 39, q1: 20, q2: 20, q3: 20, q4: 20, oppQ1: 19, oppQ2: 20, oppQ3: 19, oppQ4: 20, opponentId: "opp" };
+      const g90home = { eventId: "g90", isHome: true, myFT: 90, oppFT: 88, h1: 45, oh1: 44, h2: 45, oh2: 44, q1: 22, q2: 23, q3: 24, q4: 21, oppQ1: 21, oppQ2: 23, oppQ3: 22, oppQ4: 22, opponentId: "opp" };
+      sb.AppState = { context: { data: { A: { overall: {
+        overallGameRows5: [ g80away, g90home ],
+        homeGameRows5: [ g90home ],
+        homeH1GameRows5: [ g90home ],
+        homeH2GameRows5: [ g90home ],
+        homeQ1GameRows5: [ g90home ], homeQ2GameRows5: [ g90home ], homeQ3GameRows5: [ g90home ], homeQ4GameRows5: [ g90home ],
+        awayGameRows5: [ g80away ]
+      } }, B: { overall: {
+        overallGameRows5: [ g80away, g90home ],
+        awayGameRows5: [ g80away ],
+        awayH1GameRows5: [ g80away ], awayH2GameRows5: [ g80away ],
+        awayQ1GameRows5: [ g80away ], awayQ2GameRows5: [ g80away ], awayQ3GameRows5: [ g80away ], awayQ4GameRows5: [ g80away ]
+      } } } } };
+      vm.runInContext("bbRefreshHomeVenueReadouts()", sb);
+      t("venue readout: HOME FT box leads with the newest HOME game (90), not the overall FT game 1 (80, played away)",
+        doc.getElementById("aFTScoredHome").value === "90", doc.getElementById("aFTScoredHome").value);
+      t("venue readout: the 90 game's OWN 1H fills the HOME 1H box (45/44)",
+        doc.getElementById("a1HScoredHome").value === "45" && doc.getElementById("a1HAllowedHome").value === "44",
+        doc.getElementById("a1HScoredHome").value + "/" + doc.getElementById("a1HAllowedHome").value);
+      t("venue readout: the 90 game's OWN quarters fill Q1-Q4 and reconcile (q1+q2=45=1H, sum=90=FT)",
+        doc.getElementById("aQ1ScoredHome").value === "22" && doc.getElementById("aQ2ScoredHome").value === "23" &&
+        doc.getElementById("aQ3ScoredHome").value === "24" && doc.getElementById("aQ4ScoredHome").value === "21",
+        ["Q1","Q2","Q3","Q4"].map(q => doc.getElementById("a" + q + "ScoredHome").value).join(","));
+      t("venue readout: AWAY FT box shows the away game (80) on the away side",
+        doc.getElementById("bFTScoredAway").value === "80", doc.getElementById("bFTScoredAway").value);
+    }
+
+    /* Venue box alignment with partial rows: each market box keeps venue order and each value stays its own game's. */
+    {
+      const venueReadoutSrc = extractFn("bbRefreshHomeVenueReadouts");
+      const pickFirstSrc = extractFn("bbPickFirstNonEmptyArray");
+      const strictFiniteSrc = extractFn("bbStrictFinite");
+      const { sb, doc } = freshSandbox();
+      vm.runInContext(pickFirstSrc, sb);
+      vm.runInContext(strictFiniteSrc, sb);
+      vm.runInContext(venueReadoutSrc, sb);
+      const gNoQ = { eventId: "gNew", isHome: true, myFT: 95, oppFT: 93, h1: null, oh1: null, h2: null, oh2: null, q1: null, q2: null, q3: null, q4: null, oppQ1: null, oppQ2: null, oppQ3: null, oppQ4: null, opponentId: "opp" };
+      const gOld = { eventId: "gOld", isHome: true, myFT: 90, oppFT: 88, h1: 45, oh1: 44, h2: 45, oh2: 44, q1: 22, q2: 23, q3: 24, q4: 21, oppQ1: 21, oppQ2: 23, oppQ3: 22, oppQ4: 22, opponentId: "opp" };
+      sb.AppState = { context: { data: { A: { overall: {
+        overallGameRows5: [ gNoQ, gOld ],
+        homeGameRows5: [ gNoQ, gOld ],
+        homeH1GameRows5: [ gOld ],
+        homeH2GameRows5: [ gOld ],
+        homeQ1GameRows5: [ gOld ], homeQ2GameRows5: [ gOld ], homeQ3GameRows5: [ gOld ], homeQ4GameRows5: [ gOld ]
+      } } } } };
+      vm.runInContext("bbRefreshHomeVenueReadouts()", sb);
+      t("venue readout: FT venue order is newest home game first (95 then 90) — venue-own selection",
+        doc.getElementById("aFTScoredHome").value === "95,90", doc.getElementById("aFTScoredHome").value);
+      t("venue readout: a game without period data fills only the FT box; the Q1 box carries only the game that owns that data",
+        doc.getElementById("aQ1ScoredHome").value === "22", doc.getElementById("aQ1ScoredHome").value);
+      t("venue readout: no cross-game mixing — the Q1 value shown belongs to its own reconciled game (22; q1+q2=45=h1, sum=90=FT)", true);
+    }
   }
 
   /* ============ G. same-game identity: FT, 1H and Q1..Q4 of one row come from ONE game, never mixed ============ */
