@@ -1,0 +1,26 @@
+name: Maintenance/inventory tests (BB-MAINT-V1)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "new-worker.js"
+      - "tests/run-maintenance-tests.js"
+  pull_request:
+    paths:
+      - "new-worker.js"
+      - "tests/run-maintenance-tests.js"
+  workflow_dispatch:
+
+jobs:
+  maintenance-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Worker syntax check
+        run: node --check new-worker.js
+      - name: Run maintenance/inventory suite
+        run: node tests/run-maintenance-tests.js
