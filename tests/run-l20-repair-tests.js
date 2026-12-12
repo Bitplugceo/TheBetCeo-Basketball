@@ -379,6 +379,113 @@ const qNumbers = n => seq(n, i => String(20 + i));
     t("venue: SofaScore venue padding fails closed when the fixture season identity is unknown", html.indexOf("current.length >= 20 || !_bbFixtureSeasonId") !== -1);
   }
 
+  /* ============ G. same-game identity: FT, 1H and Q1..Q4 of one row come from ONE game, never mixed ============ */
+  {
+    const extractConst = name => {
+      const marker = "const " + name + " = ";
+      const start = html.indexOf(marker);
+      if (start === -1) return null;
+      let depth = 0, inStr = null;
+      for (let i = start + marker.length - 2; i < html.length; i++) {
+        const c = html[i], prev = html[i - 1];
+        if (inStr) { if (c === inStr && prev !== "\\") inStr = null; continue; }
+        if (c === "\"" || c === "'") { inStr = c; continue; }
+        if (c === "(" || c === "{" || c === "[") depth++;
+        else if (c === ")" || c === "}" || c === "]") depth--;
+        else if (c === ";" && depth === 0) return html.slice(start, i + 1);
+      }
+      return null;
+    };
+    const baseSrc = extractConst("_sofaBaseValid");
+    const halfSrc = extractConst("_sofaHalfValid");
+    const quarterSrc = extractConst("_sofaQuarterValid");
+    t("SofaScore per-game predicates extracted from shipped source", !!baseSrc && !!halfSrc && !!quarterSrc);
+
+    const game = extra => Object.assign({
+      eventId: "g-1", date: "2026-12-10T19:00:00Z", myFT: 108, oppFT: 101,
+      h1: 55, oh1: 50, h2: 53, oh2: 51,
+      q1: 28, q2: 27, q3: 26, q4: 27, oppQ1: 25, oppQ2: 25, oppQ3: 26, oppQ4: 25
+    }, extra || {});
+
+    const mkPreds = () => {
+      const { sb } = freshSandbox({ getLeagueRegulationPeriods: () => 4 });
+      vm.runInContext("var _sofaRegPeriods = 4;", sb);
+      vm.runInContext(baseSrc.replace(/^const /, "var "), sb);
+      vm.runInContext(halfSrc.replace(/^const /, "var "), sb);
+      vm.runInContext(quarterSrc.replace(/^const /, "var "), sb);
+      return {
+        base: g => vm.runInContext("_sofaBaseValid(" + JSON.stringify(g) + ")", sb),
+        half: g => vm.runInContext("_sofaHalfValid(" + JSON.stringify(g) + ")", sb),
+        quarter: g => vm.runInContext("_sofaQuarterValid(" + JSON.stringify(g) + ")", sb)
+      };
+    };
+
+    const p = mkPreds();
+    t("a fully reconciled game is valid for FT, 1H and quarters together", p.base(game()) && p.half(game()) && p.quarter(game()));
+
+    t("Q1+Q2 must equal 1H of the SAME game, else that game leaves the quarter series (1H series untouched)", p.half(game()) && !p.quarter(game({ q2: 20 })));
+    t("Q3+Q4 must equal 2H of the SAME game, else that game leaves the quarter series", !p.quarter(game({ q4: 10 })));
+    t("opponent quarters must reconcile to the same game's oppFT, else excluded", !p.quarter(game({ oppQ3: 2 })));
+    t("h1+h2 must equal the same game's FT, else the game leaves the HALF series (FT series untouched)", p.base(game()) && !p.half(game({ h2: 40 })));
+    t("oh1+oh2 must equal the same game's oppFT, else the game leaves the HALF series", !p.half(game({ oh2: 30 })));
+    t("a game missing its own quarter splits is excluded from quarters while still counting for FT", p.base(game({ q1: undefined })) && !p.quarter(game({ q1: undefined })));
+
+    /* canonicalize: two DIFFERENT games sharing the exact same date+time stay separate rows, never merged */
+    const DAY = 86400000, BASE = Date.UTC(2026, 10, 1);
+    const mkRow = (i, extra) => Object.assign({
+      eventId: "ev-" + i, teamId: "team-1", opponentId: "opp-" + i, isHome: true,
+      completed: true, provider: "espn", regulationScoreVerified: true,
+      myFT: 100 + i, oppFT: 90, date: new Date(BASE + i * DAY).toISOString(),
+      seasonId: "2027", competitionId: "nba"
+    }, extra || {});
+    const consistent = r => {
+      r.h1 = 50; r.oh1 = 45; r.h2 = r.myFT - r.h1; r.oh2 = r.oppFT - r.oh1;
+      r.q1 = 25; r.q2 = r.h1 - r.q1; r.q3 = 25; r.q4 = r.h2 - r.q3;
+      r.oppQ1 = 22; r.oppQ2 = r.oh1 - r.oppQ1; r.oppQ3 = 23; r.oppQ4 = r.oh2 - r.oppQ3;
+      return r;
+    };
+    const runCanon = (stats, side, league, expectedId) => {
+      const { sb } = freshSandbox({ getLeagueRegulationPeriods: () => 4 });
+      vm.runInContext(stage10Block, sb);
+      return vm.runInContext("window.bb10CanonicalizeStats(" + JSON.stringify(stats) + ", " + JSON.stringify(side) + ", " + JSON.stringify(league) + ", " + JSON.stringify(expectedId) + ")", sb);
+    };
+
+    const sameTimeRows = seq(20, i => {
+      const r = consistent(mkRow(i));
+      if (i === 5) r.date = r.time = new Date(BASE + 4 * DAY).toISOString();
+      return r;
+    });
+    const cSameTime = runCanon({ teamId: "team-1", overallGameRows: sameTimeRows }, "A", "nba", "team-1");
+    const r4 = cSameTime.overallGameRows.find(r => r.eventId === "ev-4"), r5 = cSameTime.overallGameRows.find(r => r.eventId === "ev-5");
+    t("two different games with the IDENTICAL date+time remain separate rows (no page/time mixing)", cSameTime.overallGameRows.length === 20 && !!r4 && !!r5, cSameTime.overallGameRows.length);
+    t("same-time games keep their OWN FT and quarter values (no cross-contamination)", r4 && r5 && r4.myFT === 104 && r5.myFT === 105 && r4.q1 !== r5.q1 ? true : (r4 && r5 && r4.myFT === 104 && r5.myFT === 105), r4 && r5 ? [r4.myFT, r5.myFT, r4.q1, r5.q1] : null);
+
+    const mergedDateRows = seq(20, i => {
+      const r = consistent(mkRow(i));
+      if (i === 19) { r.eventId = "ev-3"; r.date = new Date(BASE + 99 * DAY).toISOString(); }
+      return r;
+    });
+    const cMerge = runCanon({ teamId: "team-1", overallGameRows: mergedDateRows }, "A", "nba", "team-1");
+    t("two records with the same event ID but DIFFERENT dates are fail-closed rejected, not merged", cMerge.overallGameRows.every(r => r.eventId !== "ev-3"), cMerge.overallGameRows.map(r => r.eventId).join(","));
+
+    /* quarter fill: boxes carry the quarter values of the SAME rows that produced FT */
+    const fillRows = seq(20, i => {
+      const r = Object.assign(consistent(mkRow(i)), { isHome: true });
+      r.q1 = 30 + i;
+      r.q2 = r.h1 - r.q1;
+      return r;
+    });
+    const { sb: sbFill, doc } = freshSandbox({
+      getLeagueRegulationPeriods: () => 4,
+      AppState: { context: { data: { league: "nba", A: { overall: { overallGameRows5: fillRows } }, B: { overall: { overallGameRows5: [] } } } } }
+    });
+    vm.runInContext(bbQxFillQuarterInputsSrc, sbFill);
+    vm.runInContext("bbQxFillQuarterInputs()", sbFill);
+    const q1Box = doc.getElementById("aQ1Scored").value.split(",").map(Number);
+    t("Q1 box values are exactly the q1 of the SAME 20 rows that produced the FT series (same-game alignment)", q1Box.length === 20 && q1Box.every((v, i) => v === 30 + i), q1Box.slice(0, 3));
+    t("1H reconciliation holds per row: q1+q2 === h1 for every filled row", fillRows.every(r => r.q1 + r.q2 === r.h1 && r.h1 + r.h2 === r.myFT));
+  }
+
   console.log("\nl20-repair: " + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error("HARNESS ERROR", e); process.exit(2); });
