@@ -114491,6 +114491,28 @@ else setTimeout(renderPanel, 300);
 
     return Promise.resolve(opts.ledger || (typeof root.__bbHistLedgerReady === "function" ? root.__bbHistLedgerReady() : Promise.reject(new Error("ledger_unavailable")))).then(function (l) {
       ledger = l;
+      /* Engine-debug census (bounded: counters only, never a game array): when every
+         job lands 0/0/0 this one line separates the three possible gates -- empty
+         ledger, unattributed competitions (leagueKeyResolved=false), or team identity. */
+      if (typeof root.__bbHistDebugLog === "function") {
+        try {
+          var census = { games: 0, leagueResolved: 0, byLeague: Object.create(null), teams: 0 };
+          if (typeof ledger.forEachGame === "function") {
+            ledger.forEachGame(function (g) {
+              census.games++;
+              if (g && g.leagueKeyResolved === true && g.leagueKey) {
+                census.leagueResolved++;
+                census.byLeague[g.leagueKey] = (census.byLeague[g.leagueKey] || 0) + 1;
+              }
+            });
+          }
+          if (typeof ledger.forEachTeam === "function") census.teams = ledger.forEachTeam(function () {});
+          var top = Object.keys(census.byLeague).sort(function (a, b) { return census.byLeague[b] - census.byLeague[a]; }).slice(0, 8)
+            .map(function (k) { return k + "=" + census.byLeague[k]; }).join(" ");
+          root.__bbHistDebugLog("queue", "ledger census: games=" + census.games + " teams=" + census.teams
+            + " leagueResolved=" + census.leagueResolved + (top ? " top[" + top + "]" : ""));
+        } catch (_ce) {}
+      }
       return setMeta({ runId: runId, state: "RUNNING", batchSize: batchSize, startedAt: startedAt, lastError: null, pausedAt: null });
     }).then(function () {
       return migrateLegacy();
@@ -114625,7 +114647,12 @@ else setTimeout(renderPanel, 300);
                     record.samples = { stored: true, homeGames: sample.h && sample.h.g ? sample.h.g.length : 0, awayGames: sample.a && sample.a.g ? sample.a.g.length : 0 };
                   }
                   if (typeof root.__bbHistCrumb === "function") root.__bbHistCrumb("end:fixture");
-                  if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("queue", String(job.predictionId || job.jobKey).slice(0, 24) + " -> " + status + (complete ? "" : " (" + JSON.stringify(counts) + ")"));
+                  /* Honest reason: a 0/0/0 job must say WHICH gate stopped it
+                     (identity_unresolved / competition_unresolved / reconstruction_failed),
+                     not just show zero counts on the debug page. */
+                  var why = !complete && record && record.dataStatus && record.dataStatus !== "UNVERIFIED"
+                    ? String(record.dataStatus) + (record.reason ? ":" + String(record.reason).slice(0, 90) : "") : null;
+                  if (typeof root.__bbHistDebugLog === "function") root.__bbHistDebugLog("queue", String(job.predictionId || job.jobKey).slice(0, 24) + " -> " + status + (complete ? "" : " (" + JSON.stringify(counts) + ")" + (why ? " " + why : "")));
                 }, function (err) {
                   totals.incomplete++;
                   job.status = STATUS.HISTORY_INCOMPLETE;
