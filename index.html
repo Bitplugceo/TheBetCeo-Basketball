@@ -16053,8 +16053,22 @@ previousSeasonProvenComplete: false
 };
 try {
 const _bbRoot = typeof window !== "undefined" ? window : globalThis;
-if (_bbRoot.BBLast20 && typeof _bbRoot.BBLast20.recordGames === "function" && games.length && tid) {
-_bbRoot.BBLast20.recordGames(leagueKey || "", tid, games.map(g => ({
+var _bbL20Store = {
+attempted: false,
+ok: false,
+error: null,
+added: 0,
+updated: 0,
+size: 0,
+readBack: null,
+readBackIds: []
+};
+if (_bbRoot.BBLast20 && typeof _bbRoot.BBLast20.recordGames === "function" && typeof _bbRoot.BBLast20.getWindow === "function") {
+if (!games.length || !tid) {
+_bbL20Store.error = !tid ? "canonical team id missing" : "no verified games to store";
+} else {
+_bbL20Store.attempted = true;
+const _l20Write = _bbRoot.BBLast20.recordGames(leagueKey || "", tid, games.map(g => ({
 id: g.eventId,
 completedAt: Number(g.ts) > 0 ? Number(g.ts) * 1e3 : null,
 scheduledAt: Number(g.ts) > 0 ? Number(g.ts) * 1e3 : null,
@@ -16067,8 +16081,57 @@ seasonId: g.seasonId || "",
 provider: "sofascore",
 verified: true
 })));
+if (!_l20Write || _l20Write.ok !== true) {
+_bbL20Store.error = _l20Write && _l20Write.error ? String(_l20Write.error) : "recordGames did not return ok:true";
+} else {
+_bbL20Store.added = Number(_l20Write.added) || 0;
+_bbL20Store.updated = Number(_l20Write.updated) || 0;
+_bbL20Store.size = Number(_l20Write.size) || 0;
+try {
+const _l20Win = _bbRoot.BBLast20.getWindow(leagueKey || "", tid);
+_bbL20Store.readBack = Array.isArray(_l20Win) ? _l20Win.length : null;
+_bbL20Store.readBackIds = (Array.isArray(_l20Win) ? _l20Win : []).map(g => String(g.id));
+const _l20Expected = games.map(g => String(g.eventId));
+const _l20Verified = _l20Expected.every(id => _bbL20Store.readBackIds.indexOf(id) >= 0);
+if (!_l20Verified) _bbL20Store.error = "read-back window does not contain every verified window game";
+_bbL20Store.ok = _l20Verified;
+} catch (_l20Rb) {
+_bbL20Store.error = String(_l20Rb && _l20Rb.message || _l20Rb);
 }
-} catch (_bb20Error) {}
+}
+}
+} else {
+_bbL20Store.error = "BBLast20 store unavailable";
+}
+try {
+window.__bbL20StoreState = window.__bbL20StoreState || {};
+window.__bbL20StoreState[String(label || "")] = Object.assign({
+teamId: String(tid || ""),
+leagueKey: String(leagueKey || "")
+}, _bbL20Store);
+} catch (_bb20State) {}
+if (_bbL20Store.attempted && !_bbL20Store.ok && typeof engineDebug === "function") {
+engineDebug("BBLast20 persistence failed (SofaScore path)", {
+teamId: tid,
+leagueKey: leagueKey,
+error: _bbL20Store.error
+});
+}
+out.bbL20Store = _bbL20Store;
+} catch (_bb20Error) {
+out.bbL20Store = {
+attempted: false,
+ok: false,
+error: String(_bb20Error && _bb20Error.message || _bb20Error)
+};
+try {
+window.__bbL20StoreState = window.__bbL20StoreState || {};
+window.__bbL20StoreState[String(label || "")] = Object.assign({
+teamId: String(tid || ""),
+leagueKey: String(leagueKey || "")
+}, out.bbL20Store);
+} catch (_bb20State2) {}
+}
 try {
 if (typeof engineDebug === "function") engineDebug("SofaScore overall regulation history built", Object.assign({}, compAudit, {
 acceptedGames: games.length,
@@ -69225,6 +69288,70 @@ logDebug("resolveAutoFetchEventMeta failed", e);
 }
 return null;
 }
+/* GODFATHER C: canonical BBLast20 persistence for the live provider path.
+   Writes the strict L20 window's verified games, checks the recordGames return,
+   reads the window back through getWindow() and verifies every canonical ID is
+   present. Failures are reported, never swallowed. */
+async function bbPersistL20WindowESPN(leagueKey, teamId, stats) {
+const result = {
+attempted: false,
+ok: false,
+added: 0,
+updated: 0,
+size: 0,
+readBack: null,
+readBackIds: [],
+readBackVerified: false,
+error: null
+};
+try {
+const store = window.BBLast20;
+if (!store || typeof store.recordGames !== "function" || typeof store.getWindow !== "function") {
+result.error = "BBLast20 store unavailable";
+return result;
+}
+const rowById = new Map(((stats && stats.overallGameRows) || []).map(r => [String(r.eventId), r]));
+const games = (((stats && stats.strictL20 && stats.strictL20.windowEventIds) || []).map(id => rowById.get(String(id))).filter(Boolean)).map(r => ({
+id: String(r.eventId),
+completedAt: Number.isFinite(Date.parse(String(r.date || ""))) ? Date.parse(String(r.date)) : null,
+scheduledAt: Number.isFinite(Date.parse(String(r.date || ""))) ? Date.parse(String(r.date)) : null,
+homeAway: r.isHome === true ? "home" : r.isHome === false ? "away" : "neutral",
+homeScore: r.isHome === false ? r.oppFT : r.myFT,
+awayScore: r.isHome === false ? r.myFT : r.oppFT,
+opponent: String(r.opponentId || ""),
+leagueKey: String(leagueKey || ""),
+seasonId: String(r.seasonId || ""),
+provider: "espn",
+verified: true
+}));
+if (!games.length) {
+result.error = "no verified window games to store";
+return result;
+}
+result.attempted = true;
+const write = store.recordGames(String(leagueKey || ""), String(teamId), games);
+if (!write || write.ok !== true) {
+result.error = write && write.error ? String(write.error) : "recordGames did not return ok:true";
+result.added = Number(write && write.added) || 0;
+result.updated = Number(write && write.updated) || 0;
+result.size = Number(write && write.size) || 0;
+return result;
+}
+result.added = Number(write.added) || 0;
+result.updated = Number(write.updated) || 0;
+result.size = Number(write.size) || 0;
+const win = store.getWindow(String(leagueKey || ""), String(teamId));
+result.readBack = Array.isArray(win) ? win.length : null;
+result.readBackIds = (Array.isArray(win) ? win : []).map(g => String(g.id));
+const expectedIds = games.map(g => String(g.id));
+result.readBackVerified = expectedIds.every(id => result.readBackIds.indexOf(id) >= 0);
+if (!result.readBackVerified) result.error = "read-back window does not contain every verified window game";
+result.ok = result.readBackVerified;
+} catch (e) {
+result.error = String(e && e.message || e);
+}
+return result;
+}
 async function fetchESPNCore(league, teamAName, teamBName) {
 const btn = document.getElementById("fetchBtn");
 if (typeof window.__espnCoreFetchGen !== "number") window.__espnCoreFetchGen = 0;
@@ -69316,6 +69443,33 @@ return [];
 });
 const [aStats, bStats] = await Promise.all([ fetchScheduleCore(espnBase, teamAId, league, true), fetchScheduleCore(espnBase, teamBId, league, true) ]);
 if (!_espnFetchStillValid(teamAId, teamBId)) return;
+window.__bbL20StoreState = window.__bbL20StoreState || {};
+const _l20StoreA = aStats && aStats.strictL20 ? await bbPersistL20WindowESPN(league, teamAId, aStats) : {
+attempted: false,
+ok: false,
+error: "no strict L20 window returned by provider fetch"
+};
+const _l20StoreB = bStats && bStats.strictL20 ? await bbPersistL20WindowESPN(league, teamBId, bStats) : {
+attempted: false,
+ok: false,
+error: "no strict L20 window returned by provider fetch"
+};
+window.__bbL20StoreState.A = Object.assign({
+teamId: String(teamAId),
+leagueKey: String(league || "")
+}, _l20StoreA);
+window.__bbL20StoreState.B = Object.assign({
+teamId: String(teamBId),
+leagueKey: String(league || "")
+}, _l20StoreB);
+if (_l20StoreA.attempted && !_l20StoreA.ok) engineDebug("BBLast20 persistence failed for team A", {
+teamId: teamAId,
+error: _l20StoreA.error
+});
+if (_l20StoreB.attempted && !_l20StoreB.ok) engineDebug("BBLast20 persistence failed for team B", {
+teamId: teamBId,
+error: _l20StoreB.error
+});
 if (aStats?.scored?.length) updateLeagueVolCache(league, aStats.scored, aStats.eventIds || null, teamAId);
 if (bStats?.scored?.length) updateLeagueVolCache(league, bStats.scored, bStats.eventIds || null, teamBId);
 if (aStats?.ftScoredDates?.length) stashSeriesDates("A", "ft", aStats.ftScoredDates, "scored");
@@ -69371,6 +69525,11 @@ const _bTagNone = document.getElementById("bAutoTag");
 if (_bTagNone) _bTagNone.style.display = "none";
 messages.push(`${safeText(teamBName)}: no data ❌`);
 }
+[["A", teamAName, _l20StoreA], ["B", teamBName, _l20StoreB]].forEach(([ _sideKey, _sideName, _l20State ]) => {
+if (_l20State && _l20State.attempted && !_l20State.ok) {
+messages.push(`${safeText(_sideName)}: canonical BBLast20 persistence FAILED (${_l20State.error}) — history is not verified until the store read-back succeeds`);
+}
+});
 g_fetchMeta.A = {
 ft: {
 source: _useNcaaPath ? "ncaa-api" : "espn"
