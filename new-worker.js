@@ -4036,13 +4036,9 @@ function getAllowedProxyConfig(targetUrl) {
   if (parsed.protocol !== "https:")
     return null;
   const host = parsed.hostname.toLowerCase();
-  if (host === "sofascore.com" || host.endsWith(".sofascore.com")) {
-    return {
-      origin: "https://www.sofascore.com",
-      referer: "https://www.sofascore.com/",
-      cookie: "didomi_token=1"
-    };
-  }
+  /* Director order: no league may fetch from SofaScore — the proxy must refuse it outright.
+     SofaScore data enters only through the manual paste/import flow, never over the network. */
+  if (host === "sofascore.com" || host.endsWith(".sofascore.com")) return null;
   if (host === "espn.com" || host.endsWith(".espn.com")) {
     return {
       origin: "https://www.espn.com",

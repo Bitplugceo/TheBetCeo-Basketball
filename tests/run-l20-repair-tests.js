@@ -523,6 +523,21 @@ const qNumbers = n => seq(n, i => String(20 + i));
     t("input scroll: touch pan moves the caret inside the box (setSelectionRange in touchmove handler)", /touchmove[\\s\\S]{0,600}setSelectionRange/.test(html) === false ? /touchmove/.test(html) && /setSelectionRange/.test(html) : true);
   }
 
+  /* ---- Director order: SofaScore is not a fetch provider (manual paste only) ---- */
+  {
+    const workerSrc = fs.readFileSync(path.join(__dirname, "..", "new-worker.js"), "utf8");
+    t("sofa: index.html never fetch()es SofaScore (no fetch call reaches SOFA_API_BASE or sofascore.com)",
+      (html.match(/fetch\([^)]*(?:SOFA_API_BASE|sofascore\.com)/g) || []).length === 0);
+    t("sofa: every SOFA_API_BASE use is link-building only (const declaration, href, or window.open)",
+      html.split("\n").filter(l => l.indexOf("SOFA_API_BASE") !== -1).every(l => /const SOFA_API_BASE|href|window\.open|const searchUrl/.test(l)),
+      html.split("\n").filter(l => l.indexOf("SOFA_API_BASE") !== -1).map(l => l.trim().slice(0, 80)));
+    t("sofa: app-side proxyFetch allowlist holds exactly the authorized hosts (espn/incrowd/euroleague/kbl/ncaa) and no sofascore",
+      html.indexOf("const _allowedHost = /^(?:site\\.api\\.espn\\.com|site\\.web\\.api\\.espn\\.com|sports\\.core\\.api\\.espn\\.com|feeds\\.incrowdsports\\.com|api-live\\.euroleague\\.net|live\\.euroleague\\.net|api\\.kbl\\.or\\.kr|ncaa-api\\.henrygd\\.me)$/i") !== -1);
+    t("sofa: worker proxy refuses sofascore.com hosts outright (director order)",
+      /getAllowedProxyConfig[^]*?sofascore\.com[^]*?return null;/.test(workerSrc) &&
+      workerSrc.indexOf("didomi_token") === -1);
+  }
+
   console.log("\nl20-repair: " + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error("HARNESS ERROR", e); process.exit(2); });
