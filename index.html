@@ -64,6 +64,16 @@ try {
   function setFlag() { if (flagged.done) return; flagged.done = true; try { if (ls) ls.setItem("bb_step4_retired_v2", "1"); } catch (_fl) {} }
   try {
     var rq = indexedDB.open("BBEngineData");
+    /* A versionless open CREATES the database when it does not exist; without an
+       upgrade handler that leaves an empty v1 DB with no trackerStore, which made
+       every later transaction fail with NotFoundError. Create the store here so the
+       database this script touches is always schema-valid. */
+    rq.onupgradeneeded = function (ev) {
+      try {
+        var upDb = ev && ev.target && ev.target.result;
+        if (upDb && !upDb.objectStoreNames.contains("trackerStore")) upDb.createObjectStore("trackerStore");
+      } catch (_upg) {}
+    };
     rq.onerror = function () { setFlag(); };
     rq.onsuccess = function () {
       var db = rq.result;
@@ -33395,7 +33405,7 @@ if (_bbDbHandle) _bbDbHandle.close();
 _bbDbHandle = null;
 _bbDbPromise = null;
 }
-function _bbIdbOpenOnce(versionOrNull, timeoutMs) {
+function _bbIdbOpenOnce(versionOrNull, timeoutMs, createIfMissing) {
 return new Promise((resolve, reject) => {
 let settled = false;
 const timer = setTimeout(() => {
@@ -33413,6 +33423,7 @@ reject(_bbNoteIdbFailure("open-throw", e));
 return;
 }
 request.onupgradeneeded = e => {
+if (createIfMissing === false) return;
 if (!e.target.result.objectStoreNames.contains(BB_STORE_NAME)) {
 e.target.result.createObjectStore(BB_STORE_NAME);
 }
@@ -33445,20 +33456,53 @@ if (settled) return;
 settled = true;
 reject(_bbNoteIdbFailure("open", request.error || new Error("IndexedDB open failed")));
 };
-request.onblocked = () => {};
+request.onblocked = () => {
+_bbNoteIdbFailure("open-blocked", new Error("IndexedDB open/upgrade blocked by another open connection (tab or window holding an older version)"));
+};
 });
 }
 function initBBDatabase() {
 if (_bbDbPromise) return _bbDbPromise;
-const p = _bbIdbOpenOnce(1).catch(err => {
+const p = (async () => {
+let db = null;
+let migrated = false;
+try {
+db = await _bbIdbOpenOnce(1, undefined, true);
+} catch (err) {
 if (err && err.name === "VersionError") {
-return _bbIdbOpenOnce(null).then(db => {
-engineDebug("IndexedDB VersionError recovered via versionless open", { db: BB_DB_NAME });
-return db;
+db = await _bbIdbOpenOnce(null, undefined, false);
+if (!db.objectStoreNames.contains(BB_STORE_NAME)) {
+const v = Number(db.version) || 1;
+try {
+db.close();
+} catch (_c0) {}
+if (_bbDbHandle === db) _bbDbHandle = null;
+db = await _bbIdbOpenOnce(v + 1, undefined, true);
+migrated = true;
+}
+} else throw err;
+}
+if (db && !db.objectStoreNames.contains(BB_STORE_NAME)) {
+const v = Number(db.version) || 1;
+try {
+db.close();
+} catch (_c1) {}
+if (_bbDbHandle === db) _bbDbHandle = null;
+db = await _bbIdbOpenOnce(v + 1, undefined, true);
+migrated = true;
+}
+if (!db || !db.objectStoreNames.contains(BB_STORE_NAME)) {
+throw _bbNoteIdbFailure("schema", new Error("IndexedDB " + BB_STORE_NAME + " store missing after schema migration (db version " + (db && db.version) + ")"));
+}
+if (migrated) {
+engineDebug("IndexedDB schema migration applied: created missing object store without touching existing stores or data", {
+db: BB_DB_NAME,
+store: BB_STORE_NAME,
+version: db.version
 });
 }
-throw err;
-});
+return db;
+})();
 _bbDbPromise = p;
 p.catch(() => {
 if (_bbDbPromise === p) _bbDbPromise = null;
@@ -108612,7 +108656,14 @@ done = true;
 resolve(null);
 }
 }, 6000);
-rq.onupgradeneeded = function() {};
+/* Read-only prober: never create a database. A versionless open on a missing DB
+   fires upgradeneeded; aborting the upgrade transaction fails the open cleanly
+   instead of leaving an empty schema-less database behind. */
+rq.onupgradeneeded = function(ev) {
+try {
+if (ev && ev.target && ev.target.transaction) ev.target.transaction.abort();
+} catch (_ab) {}
+};
 rq.onsuccess = function() {
 if (done) {
 try {
