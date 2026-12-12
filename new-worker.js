@@ -4357,6 +4357,8 @@ async function bbPurgeListAll(bucket, prefix) {
   return keys;
 }
 async function bbPurgeV1Route(request, env) {
+  if (request.method === "OPTIONS")
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (!env || !env.BRAIN_BUCKET)
     return jsonResponse({ ok: false, error: "no_bucket" }, 503);
   const url = new URL(request.url);

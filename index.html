@@ -31,9 +31,11 @@ try {
       try { base = typeof bbWorkerBase === "function" ? bbWorkerBase() : null; } catch (_bw) {}
       base = base || "https://thebetceo-engine.ridwantunde636.workers.dev";
       if (typeof fetch !== "function") return;
-      fetch(base + "/purge/v1", {
+      /* SIMPLE request on purpose: no custom headers at all (user key rides in the
+         URL, body stays text/plain) means NO CORS preflight — the Worker 405s
+         OPTIONS, which would block this fetch forever. */
+      fetch(base + "/purge/v1?user=" + encodeURIComponent(uk), {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Engine-User": uk },
         body: "{\"confirm\":\"purge-everything-step4\"}"
       }).then(function (r) { return r && r.ok ? r.json() : null; })
         .then(function (j) { try { if (j && j.ok === true && cls) cls.setItem("bb_step4_cloud_purged_v1", "1"); } catch (_f1) {} })
