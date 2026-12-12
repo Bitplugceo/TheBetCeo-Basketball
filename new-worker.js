@@ -840,14 +840,17 @@ export class SportyBetGate {
       return this.settleOp(Object.assign({}, body, { mode: op === "settle" ? "state" : op === "settlecfg" ? "cfg" : "tick" }));
     }
     if (op === "storageInventory") {
+      const viewerUser = body && body.viewerUser ? String(body.viewerUser) : "";
+      const DO_INV_CAP = 100000;
       const entries = [];
-      let cursor = undefined;
+      let cursor = undefined, pages = 0, truncated = false;
       try {
-        do {
+        for (;;) {
           const page = await this.state.storage.list(cursor ? { startAfter: cursor, limit: 500 } : { limit: 500 });
+          pages++;
           const pageKeys = page && typeof page.keys === "function" ? Array.from(page.keys()) : page instanceof Map ? Array.from(page.keys()) : Array.isArray(page) ? page.map(e => e.key) : [];
-          const keys = pageKeys;
-          for (const k of keys) {
+          if (!pageKeys.length) break;
+          for (const k of pageKeys) {
             const v = await this.state.storage.get(k);
             let bytes = null, kind = typeof v;
             if (v !== null && typeof v === "object") {
@@ -855,15 +858,22 @@ export class SportyBetGate {
             } else if (v !== undefined) { try { bytes = String(v).length; } catch (_e2) { bytes = null; } }
             entries.push({ key: k, kind: kind, bytes: bytes, dataBearing: !(k === "gate_state" || k === "cooldown") });
           }
-          cursor = keys.length ? keys[keys.length - 1] : undefined;
-        } while (cursor && entries.length < 2000);
+          if (pageKeys.length < 500) break;
+          const nextCursor = pageKeys[pageKeys.length - 1];
+          if (nextCursor === cursor) break;
+          cursor = nextCursor;
+          if (entries.length >= DO_INV_CAP) { truncated = true; break; }
+        }
       } catch (_eList) {
-        return this.json({ ok: false, error: "storage_list_failed", detail: String(_eList && _eList.message || _eList) }, 500);
+        return this.json({ ok: false, error: "storage_list_failed", detail: String(_eList && _eList.message || _eList), note: "an enumeration error is never reported as a complete inventory" }, 500);
       }
       let alarm = null;
       try { alarm = await this.state.storage.getAlarm(); } catch (_eA) {}
       const rep = this.repairSnapshot(), settle = this.settleSnapshot(), warm = this.warmSnapshot();
-      return this.json({ ok: true, readOnly: true, doName: SB_GATE_NAME, entries: entries, alarm: alarm, counts: { total: entries.length, dataBearing: entries.filter(e => e.dataBearing).length, operational: entries.filter(e => !e.dataBearing).length }, writers: { repair: { enabled: !!(this.repCfg && this.repCfg.enabled), queueDepth: Array.isArray(this.repSt && this.repSt.queue) ? this.repSt.queue.length : null, counts: (this.repSt && this.repSt.counts) || null }, settle: { enabled: !!(this.settleCfg && this.settleCfg.enabled), state: this.settleSt ? { phase: this.settleSt.phase || null } : null }, warm: { enabled: !!(this.warmCfg && this.warmCfg.enabled) }, warmQueueDepth: Array.isArray(this.warmQ) ? this.warmQ.length : 0 }, snapshots: { warm: { enabled: warm.enabled, queueDepth: warm.queueDepth }, repair: rep, settle: settle } });
+      const _redactUser = (u) => (!u ? null : (viewerUser && u === viewerUser ? u : "<redacted>"));
+      const repRed = Object.assign({}, rep, { userKey: _redactUser(rep.userKey) });
+      const settleRed = Object.assign({}, settle, { userKey: _redactUser(settle.userKey) });
+      return this.json({ ok: true, readOnly: true, doName: SB_GATE_NAME, entries: entries, alarm: alarm, counts: { total: entries.length, dataBearing: entries.filter(e => e.dataBearing).length, operational: entries.filter(e => !e.dataBearing).length }, pagination: { pages: pages, truncated: truncated, cap: DO_INV_CAP, complete: !truncated }, writers: { repair: { enabled: !!(this.repCfg && this.repCfg.enabled), queueDepth: Array.isArray(this.repSt && this.repSt.queue) ? this.repSt.queue.length : null, counts: (this.repSt && this.repSt.counts) || null }, settle: { enabled: !!(this.settleCfg && this.settleCfg.enabled), state: this.settleSt ? { phase: this.settleSt.phase || null } : null }, warm: { enabled: !!(this.warmCfg && this.warmCfg.enabled) }, warmQueueDepth: Array.isArray(this.warmQ) ? this.warmQ.length : 0 }, snapshots: { warm: { enabled: warm.enabled, queueDepth: warm.queueDepth }, repair: repRed, settle: settleRed } });
     }
     if (op === "diag") {
       return this.json({ ok: true, cooldownUntil: this.cooldownUntil, cooldownRemainingMs: Math.max(0, this.cooldownUntil - now0), cooldownReason: this.cooldownReason, activeKey: this.activeKey, activeSince: this.activeSince, activeAgeMs: this.activeSince ? Math.max(0, now0 - this.activeSince) : 0, nextAllowedAt: this.nextAllowedAt, nextAllowedInMs: Math.max(0, this.nextAllowedAt - now0), gapMs: this.gapMs, lastUpstreamStartAt: this.lastUpstreamStartAt || null, lastUpstreamEndAt: this.lastUpstreamEndAt || null, lastUpstreamRoute: this.lastUpstreamRoute, lastSincePreviousStartMs: this.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: this.lastSincePreviousResponseEndMs, lastUpstreamTrace: this.lastUpstreamTrace, consecutive429: this.consec, okStreak: this.okStreak, stats: this.stats, warm: this.warmSnapshot(), repair: this.repairSnapshot(), settle: this.settleSnapshot() });
@@ -1261,10 +1271,9 @@ export class SportyBetGate {
     const now0 = Date.now();
     const cfg = Object.assign({}, SB_REPAIR_DEFAULT, this.repCfg && typeof this.repCfg === "object" ? this.repCfg : {});
     this.repCfg = cfg;
-    try {
-      const _mf = await bbMaintRead(this.env, false);
-      if (_mf && _mf.enabled) { bbMaintNoteFrozenTick("repair"); return; }
-    } catch (_mfE) {}
+    let _mm = null;
+    try { _mm = await bbMaintRead(this.env); } catch (_mfE) { _mm = { state: "unavailable", reason: "flag_read_failed" }; }
+    if (!_mm || _mm.state !== "disabled") { bbMaintNoteFrozenTick("repair", _mm && _mm.state || "unavailable"); return; }
     if (cfg.enabled && cfg.userKey && this.env && this.env.BRAIN_BUCKET) {
       const sc = this.settleCfg && typeof this.settleCfg === "object" ? this.settleCfg : null;
       if (!sc || !sc.enabled || !sc.userKey) {
@@ -1578,10 +1587,9 @@ export class SportyBetGate {
   }
   async settleTick() {
     const now0 = Date.now();
-    try {
-      const _mf = await bbMaintRead(this.env, false);
-      if (_mf && _mf.enabled) { bbMaintNoteFrozenTick("settle"); return; }
-    } catch (_mfE) {}
+    let _mm = null;
+    try { _mm = await bbMaintRead(this.env); } catch (_mfE) { _mm = { state: "unavailable", reason: "flag_read_failed" }; }
+    if (!_mm || _mm.state !== "disabled") { bbMaintNoteFrozenTick("settle", _mm && _mm.state || "unavailable"); return; }
     const cfg = Object.assign({}, SB_SETTLE_DEFAULT, this.settleCfg && typeof this.settleCfg === "object" ? this.settleCfg : {});
     this.settleCfg = cfg;
     const active = !!(cfg.enabled && cfg.userKey && this.env && this.env.BRAIN_BUCKET);
@@ -4365,91 +4373,108 @@ async function histHandleIngest(request, env, userKey) {
   return histIngestJson({ ok: true, v: 1, kind: "picks", savedAt: wrapper.savedAt, bytes: text.length, picks: body.activePicks.length + body.archivedPicks.length });
 }
 __name(histHandleIngest, "histHandleIngest");
-/* === BB-MAINT-V1 BEGIN === */
-/* ---------------- maintenance/v1 + inventory/v1 (Phase C1/C2, owner-authorized) ----------------
-   maintenance/v1: a server-side data-writer freeze. When enabled, every user-data
-   sync endpoint (tracker tk3, learn vault, hist ledger) and the Durable Object
-   repair/settle ticks refuse to read-from-cloud-restore or write, and clients get
-   an explicit maintenance_freeze response. Operational safety state (gate leases,
-   cooldowns, rate limits), provider caches and the live fetch proxies stay up.
-   inventory/v1: READ-ONLY full-bucket and Durable-Object inventory for the
-   Phase C2 deletion manifest. Never deletes anything.
-   Flag storage: maintenance/v1/flag.json in R2 so every isolate and the DO see the
-   same state; a short in-isolate cache (15s) keeps the hot paths cheap. */
+/* === BB-MAINT-V2 BEGIN === */
+/* ---------------- maintenance/v1 + inventory/v1 (Phase C1/C2, security-corrected) ----------------
+   CORRECTION-1: no hardcoded confirmation strings anywhere. Both admin routes require
+   the BB_ADMIN_TOKEN Worker secret (X-Admin-Token header or Bearer). Missing secret or
+   wrong token => reject. Fail closed for administrative access too.
+   CORRECTION-2: fail-closed freeze. Only an explicitly verified flag
+   { schema: bb-maintenance-v1, enabled: false } permits writers. Missing / malformed /
+   unknown-schema / invalid-enabled / unreadable flag / unavailable bucket all BLOCK
+   writers with 503 maintenance_state_unavailable. No in-isolate cache: every protected
+   write/restore re-reads the authoritative flag, so a stale disabled state can never
+   survive the owner activating the freeze. DO ticks no-op (no writes, no auto-arm) on
+   frozen OR unverifiable state.
+   CORRECTION-4/5: inventory/v1 is admin-only, redacts other tenants' key identities,
+   and paginates to exhaustion with explicit pages/truncated/cap reporting. Read-only. */
 var BB_MAINT_KEY = "maintenance/v1/flag.json";
-var BB_MAINT_CONFIRM_ON = "freeze-data-writers-godfather";
-var BB_MAINT_CONFIRM_OFF = "resume-data-writers-godfather";
-var BB_MAINT_CACHE_TTL_MS = 15000;
-var __bbMaintCache = { at: 0, flag: null };
-var __bbMaintFrozenTicks = { repair: 0, settle: 0, warm: 0, lastAt: 0 };
-function bbMaintNoteFrozenTick(kind) {
-  if (__bbMaintFrozenTicks[kind] != null) __bbMaintFrozenTicks[kind]++;
-  __bbMaintFrozenTicks.lastAt = Date.now();
+var BB_MAINT_SCHEMA = "bb-maintenance-v1";
+var BB_INV_SAFETY_CAP = 1000000;
+function bbMaintTimingSafeEq(a, b) {
+  const ab = String(a == null ? "" : a), bb = String(b == null ? "" : b);
+  if (ab.length !== bb.length || ab.length === 0) return false;
+  let diff = 0;
+  for (let i = 0; i < ab.length; i++) diff |= ab.charCodeAt(i) ^ bb.charCodeAt(i);
+  return diff === 0;
 }
-__name(bbMaintNoteFrozenTick, "bbMaintNoteFrozenTick");
-function bbMaintParseFlagText(text) {
-  let flag = { enabled: false };
-  if (text) {
-    try {
-      const j = JSON.parse(text);
-      if (j && typeof j === "object" && !Array.isArray(j))
-        flag = { enabled: !!j.enabled, reason: String(j.reason || ""), at: Number(j.at) || 0, by: String(j.by || "owner") };
-    } catch (_e) { flag = { enabled: false, error: "unparseable_flag" }; }
+__name(bbMaintTimingSafeEq, "bbMaintTimingSafeEq");
+function bbAdminTokenOk(provided, expected) {
+  return bbMaintTimingSafeEq(provided, expected);
+}
+__name(bbAdminTokenOk, "bbAdminTokenOk");
+function bbAdminAuth(request, env) {
+  const expected = env && env.BB_ADMIN_TOKEN ? String(env.BB_ADMIN_TOKEN).trim() : "";
+  if (!expected) return { ok: false, reason: "admin_token_not_configured" };
+  let provided = request && request.headers ? request.headers.get("X-Admin-Token") : null;
+  if (!provided) {
+    const auth = request.headers.get("Authorization") || "";
+    provided = /^Bearer\s+/i.test(auth) ? auth.replace(/^Bearer\s+/i, "").trim() : null;
   }
-  return flag;
+  if (!provided) return { ok: false, reason: "admin_token_missing" };
+  return bbAdminTokenOk(provided, expected) ? { ok: true } : { ok: false, reason: "admin_token_invalid" };
+}
+__name(bbAdminAuth, "bbAdminAuth");
+function bbMaintParseFlagText(text) {
+  if (text == null) return { state: "unavailable", reason: "flag_missing" };
+  let j = null;
+  try { j = JSON.parse(text); } catch (_e) { return { state: "unavailable", reason: "flag_malformed" }; }
+  if (!j || typeof j !== "object" || Array.isArray(j)) return { state: "unavailable", reason: "flag_malformed" };
+  if (j.schema !== BB_MAINT_SCHEMA) return { state: "unavailable", reason: "flag_schema_unknown" };
+  if (typeof j.enabled !== "boolean") return { state: "unavailable", reason: "flag_enabled_invalid" };
+  return j.enabled ? { state: "frozen", flag: j } : { state: "disabled", flag: j };
 }
 __name(bbMaintParseFlagText, "bbMaintParseFlagText");
-async function bbMaintRead(env, force) {
-  if (!env || !env.BRAIN_BUCKET) return { enabled: false, error: "no_bucket" };
-  const now = Date.now();
-  if (!force && __bbMaintCache.flag && now - __bbMaintCache.at < BB_MAINT_CACHE_TTL_MS) return __bbMaintCache.flag;
-  let flag;
+async function bbMaintRead(env) {
+  if (!env || !env.BRAIN_BUCKET) return { state: "unavailable", reason: "no_bucket" };
+  let text = null;
   try {
     const o = await env.BRAIN_BUCKET.get(BB_MAINT_KEY);
-    flag = bbMaintParseFlagText(o ? await o.text() : null);
-  } catch (e) { flag = { enabled: false, error: String(e && e.message || e) }; }
-  __bbMaintCache.at = now;
-  __bbMaintCache.flag = flag;
-  return flag;
+    text = o ? await o.text() : null;
+  } catch (e) {
+    return { state: "unavailable", reason: "flag_read_failed", error: String(e && e.message || e) };
+  }
+  return bbMaintParseFlagText(text);
 }
 __name(bbMaintRead, "bbMaintRead");
-function bbMaintFrozenResponse(scope) {
-  return jsonResponse({ ok: false, v: 1, error: "maintenance_freeze", detail: "Data writers and cloud restore are frozen by the owner (Phase C1). Reads needed for the audit remain available.", scope: String(scope || "sync"), at: Date.now() }, 503, TRACKER_NO_STORE_HEADERS);
+function bbMaintBlockedResponse(scope, code) {
+  return jsonResponse({ ok: false, v: 2, error: code, detail: code === "maintenance_freeze" ? "Data writers and cloud restore are frozen by the owner (Phase C1)." : "Maintenance state could not be verified; writers stay blocked (fail closed).", scope: String(scope || "sync"), at: Date.now() }, 503, TRACKER_NO_STORE_HEADERS);
 }
-__name(bbMaintFrozenResponse, "bbMaintFrozenResponse");
+__name(bbMaintBlockedResponse, "bbMaintBlockedResponse");
 async function bbMaintGate(env, scope) {
-  const f = await bbMaintRead(env, false);
-  return f.enabled ? bbMaintFrozenResponse(scope) : null;
+  const m = await bbMaintRead(env);
+  if (m.state === "disabled") return null;
+  return bbMaintBlockedResponse(scope, m.state === "frozen" ? "maintenance_freeze" : "maintenance_state_unavailable");
 }
 __name(bbMaintGate, "bbMaintGate");
+async function bbMaintNoteFrozenTick(kind, state) {
+  return { kind: kind, state: state, at: Date.now() };
+}
+__name(bbMaintNoteFrozenTick, "bbMaintNoteFrozenTick");
 async function bbMaintRoute(request, env) {
   if (request.method === "OPTIONS")
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
+    return new Response(null, { status: 204, headers: { "Allow": "GET, POST" } });
+  const auth = bbAdminAuth(request, env);
+  if (!auth.ok)
+    return jsonResponse({ ok: false, error: "admin_unauthorized", reason: auth.reason }, 401);
   if (!env || !env.BRAIN_BUCKET)
     return jsonResponse({ ok: false, error: "no_bucket" }, 503);
   if (request.method === "GET") {
-    const flag = await bbMaintRead(env, true);
-    return jsonResponse({ ok: true, maintenance: flag, frozenTicks: { repair: __bbMaintFrozenTicks.repair, settle: __bbMaintFrozenTicks.settle, warm: __bbMaintFrozenTicks.warm, lastFrozenTickAt: __bbMaintFrozenTicks.lastAt || null, note: "per-isolate counters; the Durable Object reports its own state via /inventory/v1" }, flagKey: BB_MAINT_KEY }, 200, TRACKER_NO_STORE_HEADERS);
+    const m = await bbMaintRead(env);
+    return jsonResponse({ ok: true, maintenance: { state: m.state, reason: m.flag && m.flag.reason || null, at: m.flag && m.flag.at || null, schema: m.flag && m.flag.schema || null }, unverifiable: m.state === "unavailable" ? { reason: m.reason } : null, flagKey: BB_MAINT_KEY }, 200);
   }
   if (request.method !== "POST")
     return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
   let body = null;
   try { body = await request.json(); } catch (_e) { body = null; }
-  if (!body || typeof body !== "object")
-    return jsonResponse({ ok: false, error: "bad_json" }, 400);
-  const enable = body.confirm === BB_MAINT_CONFIRM_ON;
-  const disable = body.confirm === BB_MAINT_CONFIRM_OFF;
-  if (!enable && !disable)
-    return jsonResponse({ ok: false, error: "confirm_required", hint: "POST { confirm: freeze-data-writers-godfather } to freeze, resume-data-writers-godfather to resume" }, 403);
-  const flag = { enabled: enable, reason: String(body.reason || (enable ? "Phase C1 owner-authorized writer freeze" : "Owner resume")), at: Date.now(), by: "owner" };
+  if (!body || typeof body !== "object" || typeof body.enabled !== "boolean")
+    return jsonResponse({ ok: false, error: "bad_request", detail: "POST { enabled: true|false, reason } with the X-Admin-Token header" }, 400);
+  const flag = { schema: BB_MAINT_SCHEMA, enabled: body.enabled, reason: String(body.reason || (body.enabled ? "Phase C1 owner-authorized writer freeze" : "Owner-authenticated resume")), at: Date.now(), by: "owner-authenticated" };
   try {
     await env.BRAIN_BUCKET.put(BB_MAINT_KEY, JSON.stringify(flag));
   } catch (e) {
     return jsonResponse({ ok: false, error: "flag_write_failed", detail: String(e && e.message || e) }, 500);
   }
-  __bbMaintCache.at = 0;
-  __bbMaintCache.flag = null;
-  return jsonResponse({ ok: true, maintenance: flag }, 200, TRACKER_NO_STORE_HEADERS);
+  return jsonResponse({ ok: true, maintenance: { state: body.enabled ? "frozen" : "disabled", reason: flag.reason, at: flag.at, schema: flag.schema } }, 200);
 }
 __name(bbMaintRoute, "bbMaintRoute");
 function bbInventoryNamespaceOf(key) {
@@ -4459,10 +4484,7 @@ function bbInventoryNamespaceOf(key) {
   const top = k.slice(0, first + 1);
   if (top === "kv/") {
     const rest = k.slice(first + 1);
-    if (rest.startsWith("tk3:")) {
-      const u = rest.indexOf(":", 5);
-      return "kv/tk3:{user}" + (u === -1 ? "" : ":suffix");
-    }
+    if (rest.startsWith("tk3:")) return "kv/tk3:{user}";
     if (rest.startsWith("tracker_state_v2:")) return "kv/tracker_state_v2:{user}";
     const slash = rest.indexOf("/");
     return "kv/" + (slash === -1 ? rest : rest.slice(0, slash));
@@ -4479,6 +4501,17 @@ function bbInventoryNamespaceOf(key) {
   return top + (second === -1 ? "(objects)" : rest.slice(0, second) + "/");
 }
 __name(bbInventoryNamespaceOf, "bbInventoryNamespaceOf");
+function bbRedactKeyForViewer(key, viewerUser) {
+  const k = String(key || "");
+  const tk3 = k.match(/^kv\/tk3:([^:]+):(.*)$/);
+  if (tk3) return tk3[1] === viewerUser ? k : "kv/tk3:<other-user>:<redacted>";
+  const tsv2 = k.match(/^kv\/tracker_state_v2:(.+)$/);
+  if (tsv2) return tsv2[1] === viewerUser ? k : "kv/tracker_state_v2:<other-user>";
+  const lu = k.match(/^(?:hist|learn)\/([^/]+)\/(.*)$/);
+  if (lu) return lu[1] === viewerUser ? k : k.slice(0, k.indexOf("/") + 1) + "<other-user>/" + lu[2];
+  return k;
+}
+__name(bbRedactKeyForViewer, "bbRedactKeyForViewer");
 function bbInventoryClassify(ns) {
   const userScoped = ns.startsWith("hist/") || ns.startsWith("learn/") || ns.startsWith("kv/tk3:") || ns.startsWith("kv/tracker_state_v2:");
   const operational = ns === "maintenance/";
@@ -4500,67 +4533,69 @@ function bbInventorySummarize(keys) {
   return Array.from(groups.values()).sort((a, b) => a.namespace.localeCompare(b.namespace));
 }
 __name(bbInventorySummarize, "bbInventorySummarize");
-async function bbPurgeListAllKeys(bucket, prefix, cap) {
+async function bbInventoryListAll(bucket, prefix, cap) {
   const keys = [];
-  let cursor = undefined;
+  let cursor = undefined, pages = 0, truncated = false;
   do {
     const l = await bucket.list(cursor ? { prefix, cursor, limit: 1000 } : { prefix, limit: 1000 });
+    pages++;
     for (const o of ((l && l.objects) || [])) keys.push(o.key);
     cursor = l && l.truncated ? l.cursor : undefined;
-  } while (cursor && (!cap || keys.length < cap));
-  return keys;
+    if (cap && keys.length >= cap) { truncated = true; break; }
+  } while (cursor);
+  return { keys: keys, pages: pages, truncated: truncated, cap: cap || null };
 }
-__name(bbPurgeListAllKeys, "bbPurgeListAllKeys");
+__name(bbInventoryListAll, "bbInventoryListAll");
 async function bbInventoryRoute(request, env) {
   if (request.method === "OPTIONS")
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
+    return new Response(null, { status: 204, headers: { "Allow": "GET" } });
+  const auth = bbAdminAuth(request, env);
+  if (!auth.ok)
+    return jsonResponse({ ok: false, error: "admin_unauthorized", reason: auth.reason }, 401);
   if (request.method !== "GET")
     return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
   if (!env || !env.BRAIN_BUCKET)
     return jsonResponse({ ok: false, error: "no_bucket" }, 503);
   const url = new URL(request.url);
   const userKey = sanitizeTrackerUser(url.searchParams.get("user")) || sanitizeTrackerUser(request.headers.get("X-Engine-User")) || "";
-  const out = { ok: true, readOnly: true, at: Date.now(), maintenance: await bbMaintRead(env, true), bucket: "thebetceobrain", namespaces: [], ownership: {}, userDetail: null, durableObject: null, versioning: null, limitations: [] };
+  const out = { ok: true, readOnly: true, at: Date.now(), maintenance: await bbMaintRead(env), bucket: "thebetceobrain", namespaces: [], ownership: {}, userDetail: null, durableObject: null, versioning: null, limitations: [] };
   try {
-    const all = await bbPurgeListAllKeys(env.BRAIN_BUCKET, "", 200000);
-    out.totalObjects = all.length;
-    out.truncated = all.length >= 200000;
-    out.namespaces = bbInventorySummarize(all);
+    const all = await bbInventoryListAll(env.BRAIN_BUCKET, "", BB_INV_SAFETY_CAP);
+    out.totalObjects = all.keys.length;
+    out.pagination = { pages: all.pages, truncated: all.truncated, cap: all.cap, complete: !all.truncated };
+    out.namespaces = bbInventorySummarize(all.keys);
     if (userKey) {
       const detail = {};
       for (const p of ["hist/" + userKey + "/", "learn/" + userKey + "/b/", "learn/" + userKey + "/r/", "learn/" + userKey + "/settle/", "kv/tk3:" + userKey + ":", "kv/tracker_state_v2:" + userKey]) {
-        try { detail[p] = (await bbPurgeListAllKeys(env.BRAIN_BUCKET, p, 100000)).length; } catch (e) { detail[p] = "error: " + String(e && e.message || e); }
+        const r = await bbInventoryListAll(env.BRAIN_BUCKET, p, BB_INV_SAFETY_CAP);
+        detail[p] = { count: r.keys.length, pages: r.pages, truncated: r.truncated, complete: !r.truncated };
       }
       out.userDetail = { user: userKey, counts: detail };
+      const kvAll = await bbInventoryListAll(env.BRAIN_BUCKET, "kv/", BB_INV_SAFETY_CAP);
+      const mine = kvAll.keys.filter(k => bbRedactKeyForViewer(k, userKey) === k);
+      const other = kvAll.keys.filter(k => bbRedactKeyForViewer(k, userKey) !== k);
+      out.kvKeys = { mine: mine, otherUsers: { count: other.length, note: "other tenants' key identities redacted; outside this owner's deletion scope" }, pagination: { pages: kvAll.pages, truncated: kvAll.truncated, complete: !kvAll.truncated } };
+      const fullRedacted = all.keys.map(k => bbRedactKeyForViewer(k, userKey));
+      const otherUserKeys = all.keys.filter(k => bbRedactKeyForViewer(k, userKey) !== k);
+      out.otherTenantKeySummary = { count: otherUserKeys.length, namespaces: bbInventorySummarize(otherUserKeys.map(k => bbRedactKeyForViewer(k, userKey))) };
+      void fullRedacted;
     }
+    out.versioning = { bucketVersioning: "Cloudflare R2 has no S3-style object versioning; objects are single-version", lifecycleRules: "NOT VERIFIED FROM WORKER — actual bucket lifecycle rules must be read via the authenticated Cloudflare API/dashboard (see Phase C2 investigation report)" };
     try {
-      const kvKeys = await bbPurgeListAllKeys(env.BRAIN_BUCKET, "kv/", 5000);
-      out.kvKeys = kvKeys;
-      const rootKeys = [];
-      const fullList = await bbPurgeListAllKeys(env.BRAIN_BUCKET, "", 200000);
-      for (const k of fullList) if (k.indexOf("/") === -1) rootKeys.push(k);
-      out.rootKeys = rootKeys;
-      const tk3Other = kvKeys.filter(k => k.startsWith("kv/tk3:") && userKey && !k.startsWith("kv/tk3:" + userKey + ":"));
-      const tsv2Other = kvKeys.filter(k => k.startsWith("kv/tracker_state_v2:") && userKey && k !== "kv/tracker_state_v2:" + userKey);
-      out.otherTenantKeys = { kvTk3: tk3Other, kvTrackerStateV2: tsv2Other, note: "keys under the same family but scoped to a different user key — outside this owner's deletion boundary" };
-    } catch (e) {
-      out.kvKeys = "error: " + String(e && e.message || e);
-    }
-    out.versioning = { bucketVersioning: "Cloudflare R2 has no S3-style object versioning; objects are single-version", lifecycleRules: "none defined in wrangler.toml (no retention/persistence configuration inspected beyond it)" };
-    try {
-      out.durableObject = await sbGateCall(env, { op: "storageInventory" });
+      out.durableObject = await sbGateCall(env, { op: "storageInventory", viewerUser: userKey });
     } catch (e) {
       out.durableObject = { ok: false, error: String(e && e.message || e) };
       out.limitations.push("durable_object_inventory_failed");
     }
     out.limitations.push("browser localStorage/sessionStorage/IndexedDB/service-worker caches are on-device only and cannot be counted from the Worker");
+    out.limitations.push("the separate bb-engine Worker deployment is outside this repository; see the writer map for its status");
   } catch (e) {
-    return jsonResponse({ ok: false, error: "inventory_failed", detail: String(e && e.message || e) }, 500);
+    return jsonResponse({ ok: false, error: "inventory_failed", detail: String(e && e.message || e), pagination: out.pagination || null, note: "an enumeration error is never reported as a complete inventory" }, 500);
   }
-  return jsonResponse(out, 200, TRACKER_NO_STORE_HEADERS);
+  return jsonResponse(out, 200);
 }
 __name(bbInventoryRoute, "bbInventoryRoute");
-/* === BB-MAINT-V1 END === */
+/* === BB-MAINT-V2 END === */
 
 /* ---------------- purge/v1: one-time owner-approved total wipe ----------------
    Step 4 retirement: permanently deletes every R2 object belonging to one backup
