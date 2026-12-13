@@ -822,10 +822,10 @@ const qNumbers = n => seq(n, i => String(20 + i));
         const out = await vm.runInContext("(async () => {\n" + loopSrc + "\nreturn { res: res, data: data };\n})()", sb, { timeout: 5000 });
         return { calls: calls.length, res: out.res, data: out.data };
       };
-      const kvFail = { ok: false, status: 503, data: { ok: false, v: 3, error: "kv_write_failed", detail: "write batch failed" } };
+      const kvFail = { ok: false, status: 503, data: { ok: false, v: 3, error: "r2_write_failed", detail: "write batch failed" } };
       const okResp = { ok: true, status: 200, data: { ok: true, v: 3, accepted: [], kept: [], chunks: {} } };
       const retried = await runLoop(legacyLoop, [kvFail, okResp]);
-      t("sync 503: a transient 503 kv_write_failed is retried and the push then succeeds (2 worker calls, ok)",
+      t("sync 503: a transient 503 r2_write_failed is retried and the push then succeeds (2 worker calls, ok)",
         retried.calls === 2 && retried.res.ok === true && retried.res.status === 200, retried);
       const stuck = await runLoop(legacyLoop, [kvFail]);
       t("sync 503: a persistent 503 gives up after 3 attempts (bounded retry) and reports the server reason",

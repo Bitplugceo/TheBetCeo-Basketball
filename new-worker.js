@@ -3288,7 +3288,7 @@ __name(tk3Lean, "tk3Lean");
 
 // src/bb-prepared.mjs
 
-function r2AsKV2(r2, prefix, kvFallback) {
+function r2KvAdapter(r2, prefix, fallbackStore) {
   const p = prefix || "";
   const ck = /* @__PURE__ */ __name((key) => new Request("https://r2cache.local/" + encodeURIComponent(p + key)), "ck");
   return {
@@ -3317,8 +3317,8 @@ function r2AsKV2(r2, prefix, kvFallback) {
           return await resp.arrayBuffer();
         return await resp.text();
       }
-      if (kvFallback)
-        return await kvFallback.get(key, opts);
+      if (fallbackStore)
+        return await fallbackStore.get(key, opts);
       return null;
     },
     async put(key, value) {
@@ -3333,7 +3333,7 @@ function r2AsKV2(r2, prefix, kvFallback) {
     }
   };
 }
-__name(r2AsKV2, "r2AsKV");
+__name(r2KvAdapter, "r2KvAdapter");
 var TRACKER_STATE_PREFIX = "tracker_state_v2:";
 var CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -3621,7 +3621,7 @@ function mergeTrackerStates(currentState, incomingState) {
 }
 __name(mergeTrackerStates, "mergeTrackerStates");
 async function readTrackerState(env, userKey) {
-  const raw = await r2AsKV2(env.BRAIN_BUCKET, "kv/").get(getTrackerStateKey(userKey));
+  const raw = await r2KvAdapter(env.BRAIN_BUCKET, "kv/").get(getTrackerStateKey(userKey));
   if (!raw)
     return cloneDefaultTrackerState();
   try {
@@ -3654,7 +3654,7 @@ async function writeTrackerState(env, userKey, incomingState) {
       Date.now()
     )).toISOString()
   });
-  await r2AsKV2(env.BRAIN_BUCKET, "kv/").put(
+  await r2KvAdapter(env.BRAIN_BUCKET, "kv/").put(
     getTrackerStateKey(userKey),
     JSON.stringify(nextState)
   );
@@ -3676,7 +3676,7 @@ function tk3Err(status, error, extra = {}) {
 }
 __name(tk3Err, "tk3Err");
 async function tk3HasV2(env, userKey) {
-  const s = await r2AsKV2(env.BRAIN_BUCKET, "kv/").get(getTrackerStateKey(userKey), { type: "stream" });
+  const s = await r2KvAdapter(env.BRAIN_BUCKET, "kv/").get(getTrackerStateKey(userKey), { type: "stream" });
   if (!s)
     return false;
   try {
@@ -3694,9 +3694,9 @@ function tk3IdList(raw, re, max) {
 }
 __name(tk3IdList, "tk3IdList");
 async function tk3HandleGet(env, userKey, sub, url) {
-  const KV = r2AsKV2(env.BRAIN_BUCKET, "kv/");
+  const r2Store = r2KvAdapter(env.BRAIN_BUCKET, "kv/");
   if (sub === "manifest") {
-    const m = await KV.get(tk3Key(userKey, "m"));
+    const m = await r2Store.get(tk3Key(userKey, "m"));
     if (m)
       return tk3Text(m);
     if (await tk3HasV2(env, userKey))
@@ -3708,19 +3708,19 @@ async function tk3HandleGet(env, userKey, sub, url) {
     const ids = tk3IdList(url.searchParams.get(isChunk ? "ids" : "days"), isChunk ? TK3_CHUNK_ID_RE : TK3_DAY_RE, TK3_MAX_IDS_PER_GET);
     if (!ids)
       return tk3Err(400, "bad_ids");
-    const texts = await Promise.all(ids.map((id) => KV.get(tk3Key(userKey, (isChunk ? "c:" : "s:") + id))));
+    const texts = await Promise.all(ids.map((id) => r2Store.get(tk3Key(userKey, (isChunk ? "c:" : "s:") + id))));
     const parts = ids.map((id, i) => JSON.stringify(id) + ":" + (texts[i] || (isChunk ? "[]" : "{}")));
     return tk3Text('{"ok":true,"v":3,"' + sub + '":{' + parts.join(",") + "}}");
   }
   if (sub === "linememory") {
-    const lm = await KV.get(tk3Key(userKey, "lm"));
+    const lm = await r2Store.get(tk3Key(userKey, "lm"));
     return tk3Text('{"ok":true,"v":3,"lineMemory":' + (lm || "{}") + "}");
   }
   return tk3Err(404, "unknown_endpoint");
 }
 __name(tk3HandleGet, "tk3HandleGet");
 async function tk3HandleDelta(request, env, userKey) {
-  const KV = r2AsKV2(env.BRAIN_BUCKET, "kv/");
+  const r2Store = r2KvAdapter(env.BRAIN_BUCKET, "kv/");
   const len = Number(request.headers.get("Content-Length") || 0);
   if (len > TK3_MAX_BODY)
     return tk3Err(413, "delta_too_large", { maxBytes: TK3_MAX_BODY });
@@ -3739,8 +3739,8 @@ async function tk3HandleDelta(request, env, userKey) {
     return tk3Err(413, "too_many_picks", { maxPicks: TK3_MAX_PICKS });
   const _needLM = body.lineMemory && typeof body.lineMemory === "object" && Object.keys(body.lineMemory).length;
   const [mText, _lmText] = await Promise.all([
-    KV.get(tk3Key(userKey, "m")),
-    _needLM ? KV.get(tk3Key(userKey, "lm")) : Promise.resolve(null)
+    r2Store.get(tk3Key(userKey, "m")),
+    _needLM ? r2Store.get(tk3Key(userKey, "lm")) : Promise.resolve(null)
   ]);
   let manifest;
   if (mText) {
@@ -3782,8 +3782,8 @@ async function tk3HandleDelta(request, env, userKey) {
     return tk3Err(413, "too_many_days", { maxDays: TK3_MAX_DAYS_PER_POST });
   const dayList = [...days];
   const loaded = await Promise.all(dayList.map((day) => Promise.all([
-    KV.get(tk3Key(userKey, "c:a:" + day)),
-    KV.get(tk3Key(userKey, "c:r:" + day))
+    r2Store.get(tk3Key(userKey, "c:a:" + day)),
+    r2Store.get(tk3Key(userKey, "c:r:" + day))
   ])));
   const kept = [];
   const accepted = [];
@@ -3854,19 +3854,19 @@ async function tk3HandleDelta(request, env, userKey) {
       if (!arr.length) {
         delete manifest.chunks[id];
         if (orig[b])
-          writes.push(KV.delete(tk3Key(userKey, "c:" + id)));
+          writes.push(r2Store.delete(tk3Key(userKey, "c:" + id)));
         changedChunks[id] = { rev: prevRev + 1, text: "[]" };
         continue;
       }
       const t = JSON.stringify(arr);
       manifest.chunks[id] = tk3ChunkMeta(arr, t, prevRev + 1);
-      writes.push(KV.put(tk3Key(userKey, "c:" + id), t));
+      writes.push(r2Store.put(tk3Key(userKey, "c:" + id), t));
       changedChunks[id] = { rev: prevRev + 1, text: t };
     }
   }
   if (snapAdds.size) {
     const sdays = [...snapAdds.keys()];
-    const packs = await Promise.all(sdays.map((d) => KV.get(tk3Key(userKey, "s:" + d))));
+    const packs = await Promise.all(sdays.map((d) => r2Store.get(tk3Key(userKey, "s:" + d))));
     sdays.forEach((d, i) => {
       let pack = packs[i] && packs[i].length >= 2 ? packs[i] : "{}";
       let n = manifest.snaps[d] && manifest.snaps[d].n || 0;
@@ -3882,7 +3882,7 @@ async function tk3HandleDelta(request, env, userKey) {
       if (!changed)
         return;
       manifest.snaps[d] = { rev: (manifest.snaps[d] && manifest.snaps[d].rev || 0) + 1, n, b: pack.length };
-      writes.push(KV.put(tk3Key(userKey, "s:" + d), pack));
+      writes.push(r2Store.put(tk3Key(userKey, "s:" + d), pack));
     });
   }
   if (body.lineMemory && typeof body.lineMemory === "object" && Object.keys(body.lineMemory).length) {
@@ -3896,7 +3896,7 @@ async function tk3HandleDelta(request, env, userKey) {
     const next = { ...lm, ...body.lineMemory };
     const nt = JSON.stringify(next);
     if (nt !== lmText) {
-      writes.push(KV.put(tk3Key(userKey, "lm"), nt));
+      writes.push(r2Store.put(tk3Key(userKey, "lm"), nt));
       manifest.lmRev = (manifest.lmRev || 0) + 1;
     }
   }
@@ -3912,19 +3912,19 @@ async function tk3HandleDelta(request, env, userKey) {
   try {
     await Promise.all(writes);
     if (anyChange)
-      await KV.put(tk3Key(userKey, "m"), mOut);
+      await r2Store.put(tk3Key(userKey, "m"), mOut);
   } catch (e) {
-    return tk3Err(503, "kv_write_failed", { detail: String(e && e.message || e).slice(0, 120) });
+    return tk3Err(503, "r2_write_failed", { detail: String(e && e.message || e).slice(0, 120) });
   }
   const cParts = Object.entries(changedChunks).map(([id, c]) => JSON.stringify(id) + ":" + c.rev);
   return tk3Text('{"ok":true,"v":3,"accepted":' + JSON.stringify(accepted) + ',"kept":' + JSON.stringify(kept) + ',"chunks":{' + cParts.join(",") + '},"manifest":' + mOut + "}");
 }
 __name(tk3HandleDelta, "tk3HandleDelta");
 async function tk3LegacyGet(env, userKey) {
-  const KV = r2AsKV2(env.BRAIN_BUCKET, "kv/");
-  const mText = await KV.get(tk3Key(userKey, "m"));
+  const r2Store = r2KvAdapter(env.BRAIN_BUCKET, "kv/");
+  const mText = await r2Store.get(tk3Key(userKey, "m"));
   if (!mText) {
-    const stored = await KV.get(getTrackerStateKey(userKey), { type: "stream" });
+    const stored = await r2Store.get(getTrackerStateKey(userKey), { type: "stream" });
     if (!stored)
       return jsonResponse({ ok: true, state: cloneDefaultTrackerState() }, 200, TRACKER_NO_STORE_HEADERS);
     const ts2 = typeof IdentityTransformStream !== "undefined" ? new IdentityTransformStream() : new TransformStream();
@@ -3959,7 +3959,7 @@ async function tk3LegacyGet(env, userKey) {
           await wr.write(enc.encode('],"archivedPicks":['));
         let first = true;
         for (const id of groups[g]) {
-          const s = await KV.get(tk3Key(userKey, "c:" + id), { type: "stream" });
+          const s = await r2Store.get(tk3Key(userKey, "c:" + id), { type: "stream" });
           if (!s)
             continue;
           const rd = s.getReader();
@@ -4711,12 +4711,12 @@ async function learnListBatchIds(env, userKey, cap, kind) {
 }
 __name(learnListBatchIds, "learnListBatchIds");
 async function learnFetchRows(env, userKey, ids, cap, kind) {
-  const KV = r2AsKV2(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
+  const r2Store = r2KvAdapter(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
   const prefix = userKey + "/" + (kind === "r" ? "r" : "b") + "/";
   const rows = [];
   for (let i = 0; i < ids.length && rows.length < cap; i += 40) {
     const part = ids.slice(i, i + 40);
-    const texts = await Promise.all(part.map((id) => KV.get(prefix + id)));
+    const texts = await Promise.all(part.map((id) => r2Store.get(prefix + id)));
     for (const t of texts) {
       const row = learnParseJsonCap(t, LEARN_POST_MAX_BYTES);
       if (row && typeof row === "object" && row.id && LEARN_BATCH_ID_RE.test(String(row.id)))
@@ -4730,8 +4730,8 @@ async function learnFetchRows(env, userKey, ids, cap, kind) {
 __name(learnFetchRows, "learnFetchRows");
 async function learnHandleGet(env, userKey, sub, url) {
   if (sub === "meta") {
-    const KV = r2AsKV2(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
-    const raw = await KV.get(userKey + "/meta.json");
+    const r2Store = r2KvAdapter(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
+    const raw = await r2Store.get(userKey + "/meta.json");
     const w = learnParseJsonCap(raw, LEARN_META_MAX_BYTES);
     if (!w || typeof w !== "object" || !w.meta || typeof w.meta !== "object")
       return learnJson({ ok: true, v: 1, meta: null, savedAt: null });
@@ -4748,8 +4748,8 @@ async function learnHandleGet(env, userKey, sub, url) {
       const ids = tk3IdList(idsParam, LEARN_BATCH_ID_RE, 25);
       if (!ids)
         return learnJson({ ok: false, v: 1, error: "bad_ids" }, 400);
-      const KV = r2AsKV2(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
-      const texts = await Promise.all(ids.map((id) => KV.get(userKey + "/settle/" + id)));
+      const r2Store = r2KvAdapter(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
+      const texts = await Promise.all(ids.map((id) => r2Store.get(userKey + "/settle/" + id)));
       const rows = [];
       for (let i = 0; i < ids.length; i++) {
         const row = learnParseJsonCap(texts[i], LEARN_POST_MAX_BYTES);
@@ -4803,12 +4803,12 @@ async function learnHandlePost(request, env, userKey, sub) {
   const body = learnParseJsonCap(text, LEARN_POST_MAX_BYTES);
   if (!body || typeof body !== "object")
     return learnJson({ ok: false, v: 1, error: "bad_json" }, 400);
-  const KV = r2AsKV2(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
+  const r2Store = r2KvAdapter(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
   if (sub === "meta") {
     const meta = body.meta;
     if (!meta || typeof meta !== "object" || Array.isArray(meta))
       return learnJson({ ok: false, v: 1, error: "bad_meta" }, 400);
-    const rawStored = await KV.get(userKey + "/meta.json");
+    const rawStored = await r2Store.get(userKey + "/meta.json");
     const stored = learnParseJsonCap(rawStored, LEARN_META_MAX_BYTES);
     const storedMeta = stored && typeof stored === "object" ? stored.meta : null;
     if (!body.force && storedMeta && typeof storedMeta === "object" && learnMetaTs(storedMeta) > learnMetaTs(meta)) {
@@ -4819,7 +4819,7 @@ async function learnHandlePost(request, env, userKey, sub) {
       savedAt: new Date().toISOString(),
       meta
     };
-    await KV.put(userKey + "/meta.json", JSON.stringify(wrapper));
+    await r2Store.put(userKey + "/meta.json", JSON.stringify(wrapper));
     return learnJson({ ok: true, v: 1, rev: wrapper.rev, savedAt: wrapper.savedAt });
   }
   if (sub === "batches") {
@@ -4852,7 +4852,7 @@ async function learnHandlePost(request, env, userKey, sub) {
         outs.push([prefix + String(row.id), text]);
       }
       if (outs.length) {
-        await Promise.all(outs.map(([k, v]) => KV.put(k, v)));
+        await Promise.all(outs.map(([k, v]) => r2Store.put(k, v)));
         stored += outs.length;
       }
     }
@@ -4882,9 +4882,9 @@ async function learnHandlePost(request, env, userKey, sub) {
       return learnJson({ ok: false, v: 1, error: "no_ids" }, 400);
     if (ids.length > SB_SETTLE_ACK_MAX_IDS)
       return learnJson({ ok: false, v: 1, error: "too_many_ids", maxIds: SB_SETTLE_ACK_MAX_IDS }, 400);
-    const KV = r2AsKV2(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
+    const r2Store = r2KvAdapter(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
     for (let i = 0; i < ids.length; i += 40)
-      await Promise.all(ids.slice(i, i + 40).map((id) => KV.delete(userKey + "/settle/" + id)));
+      await Promise.all(ids.slice(i, i + 40).map((id) => r2Store.delete(userKey + "/settle/" + id)));
     return learnJson({ ok: true, v: 1, deleted: ids.length });
   }
   if (sub === "delete") {
@@ -4896,7 +4896,7 @@ async function learnHandlePost(request, env, userKey, sub) {
     const prefix = learnBatchKeyPrefix(userKey);
     const twinPrefix = userKey + "/r/";
     for (let i = 0; i < ids.length; i += 40)
-      await Promise.all(ids.slice(i, i + 40).map((id) => Promise.all([KV.delete(prefix + id), KV.delete(twinPrefix + id)])));
+      await Promise.all(ids.slice(i, i + 40).map((id) => Promise.all([r2Store.delete(prefix + id), r2Store.delete(twinPrefix + id)])));
     return learnJson({ ok: true, v: 1, deleted: ids.length });
   }
   return learnJson({ ok: false, v: 1, error: "unknown_endpoint" }, 404);
@@ -5226,7 +5226,7 @@ var worker_v3_default = {
         return tk3LegacyGet(env, userKey);
       }
       if (request.method === "POST") {
-        const _m = await r2AsKV2(env.BRAIN_BUCKET, "kv/").get(tk3Key(userKey, "m"), { type: "stream" });
+        const _m = await r2KvAdapter(env.BRAIN_BUCKET, "kv/").get(tk3Key(userKey, "m"), { type: "stream" });
         if (_m) {
           try {
             await _m.cancel();
