@@ -644,6 +644,132 @@ const qNumbers = n => seq(n, i => String(20 + i));
       workerSrc.indexOf("didomi_token") === -1);
   }
 
+  /* ============ J. director orders 2026-12-13: AFDB alert logging + red incomplete counts + venue 10/10 depth ============ */
+  {
+    /* ---- J1. every engine alert reason is logged into the AFDB debug page ---- */
+    const fnTriggerAlert = extractFn("triggerGlobalEngineAlert");
+    const fnSyncErr = extractFn("bbSetTrackerSyncError");
+    t("afdb log: triggerGlobalEngineAlert / bbSetTrackerSyncError extracted", !!fnTriggerAlert && !!fnSyncErr);
+    {
+      const { sb } = freshSandbox();
+      const afdbCalls = [];
+      sb.AFDB = { log: (level, section, msg, data) => { afdbCalls.push({ level: level, section: section, msg: String(msg) }); } };
+      sb.AppState = { ui: {} };
+      vm.runInContext(fnTriggerAlert, sb);
+      vm.runInContext('triggerGlobalEngineAlert("optional feed diagnostic: 2 game(s) were excluded")', sb);
+      t("afdb log: an engine alert logs its exact reason into the AFDB debug page (ERROR/ALERT)",
+        afdbCalls.length === 1 && afdbCalls[0].level === "ERROR" && afdbCalls[0].section === "ALERT" && afdbCalls[0].msg.indexOf("optional feed diagnostic") !== -1, afdbCalls);
+      t("afdb log: the alert state itself is unchanged by the logging", sb.AppState.ui.alertNeedsReview === true && sb.AppState.ui.alertLastLine === "optional feed diagnostic: 2 game(s) were excluded");
+    }
+    {
+      const { sb } = freshSandbox();
+      const afdbCalls = [];
+      sb.AFDB = { log: (level, section, msg) => { afdbCalls.push({ level: level, section: section, msg: String(msg) }); } };
+      sb.bbRenderTrackerSummaryHeader = () => {};
+      sb.g_bbSyncRetryNeeded = false;
+      sb.g_bbSyncRetryAttempt = 0;
+      sb.g_bbSyncRetryTimer = null;
+      sb.clearTimeout = clearTimeout;
+      vm.runInContext(fnSyncErr, sb);
+      vm.runInContext('bbSetTrackerSyncError("server rejected the upload (HTTP 503)")', sb);
+      t("afdb log: a tracker cloud-sync rejection (HTTP 503) is logged into AFDB (WARN/TRACKER)",
+        afdbCalls.length === 1 && afdbCalls[0].level === "WARN" && afdbCalls[0].section === "TRACKER" && afdbCalls[0].msg.indexOf("503") !== -1, afdbCalls);
+      vm.runInContext("bbSetTrackerSyncError(null)", sb);
+      t("afdb log: clearing the sync error does not log a new AFDB line", afdbCalls.length === 1);
+    }
+
+    /* ---- J2. incomplete input counts render in red (the short count stands out) ---- */
+    {
+      const l10Block = extractBlock("/* === BB-L10-UI-V1 BEGIN === */", "/* === BB-L10-UI-V1 END === */");
+      t("red count: BB-L10-UI-V1 block extracted from shipped source", !!l10Block);
+      const { sb } = freshSandbox();
+      const mkEl = () => {
+        const el = { value: "", style: {}, attrs: {}, classes: new Set(), _text: "", _html: "" };
+        Object.defineProperty(el, "textContent", { get() { return el._text; }, set(v) { el._text = String(v); el._html = ""; } });
+        Object.defineProperty(el, "innerHTML", { get() { return el._html; }, set(v) { el._html = String(v); el._text = String(v).replace(/<[^>]*>/g, ""); } });
+        el.getAttribute = k => el.attrs[k];
+        el.classList = {
+          toggle(c, on) { if (on) el.classes.add(c); else el.classes.delete(c); },
+          add(c) { el.classes.add(c); },
+          remove(c) { el.classes.delete(c); }
+        };
+        return el;
+      };
+      const input = mkEl(), span = mkEl();
+      span.attrs["data-count-for"] = "aFTScoredHome";
+      sb.document.getElementById = id => (id === "aFTScoredHome" ? input : mkEl());
+      sb.document.querySelectorAll = () => [span];
+      vm.runInContext(l10Block, sb);
+      input.value = "80,81,82,83,84,85,86,87";
+      vm.runInContext("bbUpdateSampleCountLabels()", sb);
+      t("red count: an 8/10 field renders its short count in a red span (l10-count-short)",
+        span.innerHTML.indexOf("l10-count-short") !== -1 && span.innerHTML.indexOf(">8<") !== -1 && span.textContent === "8/10 INCOMPLETE", span.innerHTML);
+      t("red count: the incomplete note carries the red l10-incomplete class", span.classes.has("l10-incomplete"));
+      input.value = numbers(10).join(",");
+      vm.runInContext("bbUpdateSampleCountLabels()", sb);
+      t("red count: a 10/10 field reads VERIFIED with no red count markup",
+        span.textContent === "10/10 VERIFIED" && span.innerHTML.indexOf("l10-count-short") === -1 && !span.classes.has("l10-incomplete"), span.textContent);
+    }
+
+    /* ---- J3. venue depth: previous seasons pad a short Home/Away side (current season first) ---- */
+    {
+      const fnSeasonMatches = extractFn("srSeasonMatches");
+      t("venue depth: srSeasonMatches extracted from shipped source", !!fnSeasonMatches);
+      const mk = (id, home, away, hs, as) => ({ id: String(id), isEnded: 1, date: "2026-12-01", home: { code: home, name: home, shortName: home, score: hs }, away: { code: away, name: away, shortName: away, score: as } });
+      const buildSb = seasonPlan => {
+        const { sb } = freshSandbox();
+        vm.runInContext(fnSeasonMatches, sb);
+        const calls = [];
+        sb.normalizeTeamName = v => String(v || "").toLowerCase();
+        sb.srDiagNote = () => {};
+        sb.srSeasonIds = async () => ["111", "222"];
+        sb.srNormalizeMatch = (m, league, sid) => Object.assign({ seasonId: String(sid) }, m);
+        sb.srGet = async name => {
+          calls.push(String(name));
+          const sid = String(name).split("/").pop();
+          return { matches: (seasonPlan[sid] || []).slice() };
+        };
+        return { sb, calls };
+      };
+      const season222fill = [];
+      for (let i = 0; i < 4; i++) season222fill.push(mk("c" + i, "Alpha", "Beta", 88, 84));
+      {
+        const season111short = [];
+        for (let i = 0; i < 8; i++) season111short.push(mk("a" + i, "Alpha", "Beta", 90, 80));
+        for (let i = 0; i < 10; i++) season111short.push(mk("b" + i, "Beta", "Alpha", 95, 85));
+        const { sb, calls } = buildSb({ "111": season111short, "222": season222fill });
+        const rows = await vm.runInContext('srSeasonMatches("acb", "", { minValidRows: 10, maxSeasons: 4, minValidRowsPerVenue: 10, targetTeamNames: ["Alpha", "Beta"] })', sb);
+        t("venue depth: a venue side short of 10 (8 home this season) keeps walking into the previous season",
+          Array.isArray(rows) && calls.some(c => c.indexOf("222") !== -1), calls);
+        const alphaHome = rows.filter(g => g.home.name === "Alpha").length;
+        const betaAway = rows.filter(g => g.away.name === "Beta").length;
+        t("venue depth: the previous season supplies the missing venue games (Alpha home and Beta away exceed 10)",
+          alphaHome >= 12 && betaAway >= 12, { alphaHome: alphaHome, betaAway: betaAway });
+      }
+      {
+        const season111shortOnly = [];
+        for (let i = 0; i < 8; i++) season111shortOnly.push(mk("a" + i, "Alpha", "Beta", 90, 80));
+        for (let i = 0; i < 10; i++) season111shortOnly.push(mk("b" + i, "Beta", "Alpha", 95, 85));
+        const { sb, calls } = buildSb({ "111": season111shortOnly });
+        const rows = await vm.runInContext('srSeasonMatches("acb", "", { minValidRows: 10, maxSeasons: 4, minValidRowsPerVenue: 10, targetTeamNames: ["Alpha", "Beta"] })', sb);
+        const cov = rows.bbTeamCoverage && rows.bbTeamCoverage["alpha"];
+        t("venue depth: when the seasons run out short, coverage reports per-venue counts (home 8 / away 10) and venueComplete=false",
+          !!cov && cov.homeGames === 8 && cov.awayGames === 10 && cov.venueComplete === false, cov);
+      }
+      {
+        const season111full = [];
+        for (let i = 0; i < 10; i++) season111full.push(mk("a" + i, "Alpha", "Beta", 90, 80));
+        for (let i = 0; i < 10; i++) season111full.push(mk("b" + i, "Beta", "Alpha", 95, 85));
+        const { sb, calls } = buildSb({ "111": season111full, "222": season222fill });
+        await vm.runInContext('srSeasonMatches("acb", "", { minValidRows: 10, maxSeasons: 4, minValidRowsPerVenue: 10, targetTeamNames: ["Alpha", "Beta"] })', sb);
+        t("venue depth: a full 10-home/10-away current season is NOT padded with previous-season requests",
+          !calls.some(c => c.indexOf("222") !== -1), calls);
+      }
+      t("venue depth: stats loading runs the per-venue top-up only when a venue side is short (director venue ruling)",
+        html.indexOf("minValidRowsPerVenue: 10") !== -1 && html.indexOf("sportradar venue depth top-up") !== -1);
+    }
+  }
+
   console.log("\nl20-repair: " + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error("HARNESS ERROR", e); process.exit(2); });

@@ -13805,7 +13805,7 @@ document.body.classList.add("dark-mode");
 }
 } catch (e) {}
 })();</script> 
- <style>.last5-label-note{font-size:10px;color:#777;font-weight:600;margin-left:3px;white-space:nowrap;}</style> 
+ <style>.last5-label-note{font-size:10px;color:#777;font-weight:600;margin-left:3px;white-space:nowrap;}.last5-label-note.l10-incomplete{color:#e02020;}.l10-count-short{color:#e02020;font-weight:900;font-size:12px;}</style> 
 </head>
 <body>
 <div id="engineLockOverlay">
@@ -36393,6 +36393,11 @@ if (!/UNHANDLED PROMISE REJECTION/.test(String(line || "")) && /fetch|summary|pr
 if (line) AppState.ui.alertLastLine = String(line);
 AppState.ui.alertNeedsReview = true;
 try {
+if (typeof AFDB !== "undefined" && AFDB && typeof AFDB.log === "function") AFDB.log("ERROR", "ALERT", String(line || "Engine alert — review"), {
+source: "triggerGlobalEngineAlert"
+});
+} catch (_eAlertLog) {}
+try {
 document.body.classList.add("engine-alert");
 const btn = document.getElementById("headerErrorBtn");
 if (btn) {
@@ -45110,6 +45115,11 @@ g_bbTrackerSyncError = msg ? {
 msg: String(msg),
 at: (new Date).toISOString()
 } : null;
+try {
+if (msg && typeof AFDB !== "undefined" && AFDB && typeof AFDB.log === "function") AFDB.log("WARN", "TRACKER", "tracker cloud sync rejected: " + String(msg), {
+source: "bbSetTrackerSyncError"
+});
+} catch (_eSyncLog) {}
 if (!msg) {
 g_bbSyncRetryNeeded = false;
 g_bbSyncRetryAttempt = 0;
@@ -67296,6 +67306,11 @@ const seenSeasonGameIds = new Set;
 targetNames.forEach(name => {
 targetCounts[name] = 0;
 });
+const minPerVenue = Number.isFinite(o.minValidRowsPerVenue) && o.minValidRowsPerVenue > 0 ? Number(o.minValidRowsPerVenue) : 0;
+const targetVenueCounts = Object.create(null);
+targetNames.forEach(name => {
+targetVenueCounts[name] = { home: 0, away: 0 };
+});
 const isValidCompletedGame = g => !!(g && g.isEnded === 1 && Number.isSafeInteger(Number(g.home && g.home.score)) && Number.isSafeInteger(Number(g.away && g.away.score)) && Number(g.home.score) > 0 && Number(g.away.score) > 0);
 const targetDepthReached = () => {
 if (minValidRows <= 0) return true;
@@ -67303,7 +67318,13 @@ if (minValidRows <= 0) return true;
 // the selected season contains the requested upcoming slate. Scan the full configured
 // season window (bounded by maxSeasons) instead of stopping on the first normalized row.
 if (!targetNames.length) return false;
-return targetNames.every(name => targetCounts[name] >= minValidRows);
+if (!targetNames.every(name => targetCounts[name] >= minValidRows)) return false;
+// Venue depth: the Home/Away input rows need up to 10 games PER VENUE side. A season
+// walk stops only when every target team has enough home AND away games; otherwise
+// older seasons are walked (in the provider's newest-first season order) so the
+// current season is exhausted before any previous-season game is used.
+if (minPerVenue > 0 && !targetNames.every(name => targetVenueCounts[name].home >= minPerVenue && targetVenueCounts[name].away >= minPerVenue)) return false;
+return true;
 };
 const failedSeasons = [];
 let seasonsQueried = 0;
@@ -67326,6 +67347,8 @@ targetNames.forEach(name => {
 const home = [ g.home && g.home.name, g.home && g.home.shortName ].filter(Boolean).some(v => (typeof normalizeTeamName === "function" ? normalizeTeamName(v) : String(v).toLowerCase()) === name);
 const away = [ g.away && g.away.name, g.away && g.away.shortName ].filter(Boolean).some(v => (typeof normalizeTeamName === "function" ? normalizeTeamName(v) : String(v).toLowerCase()) === name);
 if (home || away) targetCounts[name]++;
+if (home) targetVenueCounts[name].home++;
+if (away) targetVenueCounts[name].away++;
 });
 }
 });
@@ -67340,7 +67363,11 @@ targetNames.forEach(name => {
 _teamCoverage[name] = {
 validGames: targetCounts[name],
 required: minValidRows,
-complete: targetCounts[name] >= minValidRows
+complete: targetCounts[name] >= minValidRows,
+homeGames: targetVenueCounts[name].home,
+awayGames: targetVenueCounts[name].away,
+requiredPerVenue: minPerVenue,
+venueComplete: minPerVenue <= 0 || targetVenueCounts[name].home >= minPerVenue && targetVenueCounts[name].away >= minPerVenue
 };
 });
 if (failedSeasons.length || _coverageLimited) {
@@ -67773,6 +67800,61 @@ srDiagNote("season identity enrichment", e);
 }
 await Promise.all(jobs);
 let games = Array.from(byId.values());
+/* Venue depth top-up (director venue ruling): the Home/Away input rows need up to 10
+   games PER VENUE side. The pool above can stop at ~10 overall current-season games,
+   leaving a venue side short (e.g. 8 home games so far this season). Only when a side
+   is short is the season walk re-run with a per-venue requirement; seasons are walked
+   newest-first (bounded by maxSeasons), so previous-season games are used only after
+   the current season has no more games for that venue, and the venue rows themselves
+   stay newest-first (most recent last-season games fill the gap first). */
+const _srVenueNeed = (() => {
+const _valid = g => !!(g && g.isEnded === 1 && Number.isSafeInteger(Number(g.home && g.home.score)) && Number.isSafeInteger(Number(g.away && g.away.score)) && Number(g.home.score) > 0 && Number(g.away.score) > 0);
+const need = [];
+[ [ "A", idA ], [ "B", idB ] ].forEach(pair => {
+const side = pair[0], id = pair[1];
+if (!id) return;
+const counts = { home: 0, away: 0 };
+games.forEach(g => {
+if (!_valid(g) || !_sameComp(g)) return;
+if (String(g.home && g.home.code) === String(id)) counts.home++;
+else if (String(g.away && g.away.code) === String(id)) counts.away++;
+});
+if (counts.home < 10 || counts.away < 10) need.push({
+side: side,
+id: id,
+counts: counts
+});
+});
+return need;
+})();
+if (_srVenueNeed.length) {
+try {
+const _venueRows = await srSeasonMatches(league, _preferredSeasonId, {
+minValidRows: 10,
+maxSeasons: 4,
+minValidRowsPerVenue: 10,
+targetTeamNames: [ nameA, nameB ]
+});
+let _venueAdded = 0;
+(_venueRows || []).forEach(g => {
+if (!g || !g.id) return;
+if (!byId.has(String(g.id))) {
+put(g);
+games.push(g);
+_venueAdded++;
+}
+});
+try {
+if (typeof engineDebug === "function") engineDebug("sportradar venue depth top-up", {
+league: _requestedKey,
+shortSides: _srVenueNeed.map(n => ({ side: n.side, home: n.counts.home, away: n.counts.away })),
+rowsAdded: _venueAdded
+});
+} catch (_eVd) {}
+} catch (_eVenue) {
+srDiagNote("venue depth season walk", _eVenue);
+}
+}
 try {
 window.__srQuarterEnrich = await srEnrichQuarters(games.filter(_sameComp), idA, idB, league);
 } catch (_qen) {
@@ -112815,7 +112897,14 @@ else setTimeout(renderPanel, 300);
       var req = parseInt(span.getAttribute("data-required"), 10) || REQUIRED;
       var diagnostic = span.getAttribute("data-diagnostic") === "1";
       var label = diagnostic ? (n + "/" + req + " DIAGNOSTIC") : n >= req ? (n + "/" + req + " VERIFIED") : (n + "/" + req + " INCOMPLETE");
-      if (span.textContent !== label) { span.textContent = label; updated++; }
+      if (span.textContent !== label) {
+        if (!diagnostic && n < req) {
+          span.innerHTML = '<span class="l10-count-short">' + n + '</span>/' + req + ' INCOMPLETE';
+        } else {
+          span.textContent = label;
+        }
+        updated++;
+      }
       span.classList.toggle("l10-incomplete", !diagnostic && n < req);
     }
     return updated;
