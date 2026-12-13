@@ -107,3 +107,31 @@ identities (§8); (d) append-only lineage, retries, idempotency and durable
 orchestration for the full archive (§9); (e) live verification of actual R2 contents
 and recovery (§5). Until then, no prediction may be treated as Decision 7-accepted
 for archive purposes, and Step 2 must not start.
+
+## 11. Resolution status — 2026-12-12 (BB-ARCHIVE-V1 shipped)
+
+Mandatory work (a)–(c) and the retry/idempotency part of (d) are now shipped in
+`index.html` (block `BB-ARCHIVE-V1`) and test-verified by
+`tests/run-archive-tests.js` (31/31):
+
+- **(a) Browser-side writer:** `bbArchivePush`/`bbArchivePull` against the existing
+  `/hist-sync/v1/` endpoints (`samples`, `picks`, `ledger` kinds), user-scoped via the
+  `X-Engine-User` tracker key, canonical-JSON bodies, gzip over 60 KB, transient-only
+  retries (502/503/504/429, 3 attempts), fail-closed on `maintenance_*` and 4xx.
+- **(b) Read-back + checksum verification (Decision 7):** queued pick snapshots
+  (`bb-archive-pick-v1`, queue cap 400) are pushed as `samples`, pulled back, and
+  canonical-checksum-compared before `archive.status` moves `preview` → `r2_verified`;
+  mismatch/no_backup keeps the queue and retries (boot + 10-minute interval).
+- **(c) Per-prediction snapshots with exact ordered game identities:** every accepted
+  non-shadow pick embeds its full config snapshot plus `windowIdentities` — the exact
+  ordered L5/L10 overall rows, venue rows and H2H gate rows (eventId, date,
+  competitionId, seasonId, venue side, scores) actually used at prediction time.
+- **(d, partial) Retries/idempotency:** tracker (`picks` kind) and device game-index
+  (`ledger` kind) backups fingerprint-skip unchanged content; fingerprints cover stable
+  content only (wall-clock fields excluded). Full append-only lineage and durable
+  server-side orchestration for the remaining archive categories remain open.
+
+**Still open:** archiving for the remaining §4 categories (raw fixtures, historical
+lines/odds, experiment configs, backtest results, champion/challenger configs,
+approval/rollback history) and live verification of actual `thebetceobrain` contents
+(§5). Step 2 must not start on the strength of this alone.

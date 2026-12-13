@@ -151,17 +151,28 @@ director's Decision 7 requirement: every accepted prediction stores its complete
 reproducible input snapshot in R2, read back and checksum-verified before the pick is
 treated as accepted — otherwise it remains an unpersisted preview.
 **Deliverable:** one durable historical and research archive; browser becomes a cache.
-**Status:** 🟡 IN PROGRESS — **corrected 2026-12-12 (Step 1 gap reconciliation):**
-the current shipped `index.html` contains **no browser-side R2 writer** — the
-`BB-HIST-R2SYNC-V1` block and its `__bbHistR2Push()` were retired with old Step 4 by
-owner decision 2026-12-12 (see `STEP-4-HISTORICAL-REPAIR.md`; the app's cloud-import
-path honestly reports "the R2 sync block is not loaded in this build"). The
-`/hist-sync/v1/` Worker endpoints (kinds: ledger, repair, picks, samples) still exist
-server-side in `new-worker.js` but nothing in the shipped app pushes to them. The
-earlier claim of "ledger + repair snapshots auto-push to R2 (21/21 r2sync tests)"
-was therefore unsubstantiated and is withdrawn. See
-`STEP-1-GAP-REPORT.md` for the full factual gap analysis. The full archive migration
-and the Decision 7 prediction-snapshot requirement remain outstanding.
+**Status:** 🟡 IN PROGRESS — **updated 2026-12-12 (BB-ARCHIVE-V1 shipped):** the
+browser-side R2 writer is restored in `index.html` (block `BB-ARCHIVE-V1`, replacing the
+retired `BB-HIST-R2SYNC-V1`), pushed through the existing `/hist-sync/v1/` Worker
+endpoints (kinds: ledger, repair, picks, samples). Shipped and test-verified
+(`tests/run-archive-tests.js`, 31/31):
+- **Decision 7 gate:** every accepted non-shadow pick is stored as a full reproducible
+  snapshot (schema `bb-archive-pick-v1`) with its complete config, event identity and the
+  **exact ordered game identities** of every input window (L5/L10 overall + venue rows,
+  H2H gate rows — eventId, date, competitionId, seasonId, venue side, scores). Queued
+  picks (cap 400) are pushed to R2 as `samples`, read back, and canonical-checksum
+  compared before `archive.status` moves from `preview` to `r2_verified`; a tampered or
+  missing read-back keeps the queue and retry (boot + every 10 minutes).
+- **Tracker backup** (`picks` kind) and **device game-index ledger backup** (`ledger`
+  kind) auto-push with fingerprint idempotency over stable content (no wall-clock
+  fields), debounced/scheduled from `saveTrackedPicks`.
+- Pushes retry transient failures (502/503/504/429) only; `maintenance_*` blocks and 4xx
+  rejections fail closed without retries; gzip for bodies over 60 KB.
+**Still outstanding (honest gaps):** the remaining archive categories below (raw
+fixtures, historical lines/odds, experiment configs, backtest results,
+champion/challenger configs, approval/rollback history) still have no writer, and the
+live contents of the `thebetceobrain` bucket have not yet been verified from this repo
+(§5 of `STEP-1-GAP-REPORT.md`). The full archive migration remains outstanding.
 
 ### Active Step 2 — Score distribution and probability model (old Step 13)
 Paired Team A/B simulation (never independent contradictory samples); total, margin,

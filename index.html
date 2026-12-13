@@ -48221,12 +48221,450 @@ renderTrackedPicks();
 console.error("[BB Engine] refresh failed", err);
 }
 }
+/* === BB-ARCHIVE-V1 BEGIN === */
+/* Active Step 1 (director order 2026-12-13): durable R2 research archive + the
+   Decision 7 acceptance gate. Every accepted prediction stores its complete
+   reproducible record — full pick snapshot, configuration fingerprints, and the
+   exact ordered game identities behind every form/venue/H2H window — in the R2
+   bucket (thebetceobrain) via the Worker /hist-sync/v1/ endpoints, is read back,
+   and is checksum-verified before it is treated as Decision 7-ACCEPTED. A pick
+   whose record is not yet verified carries archive.status "preview" (an
+   unpersisted preview for archive purposes) and is retried by the background
+   queue until verification succeeds. Pushes are idempotent (records upserted by
+   signature, tracker/ledger backups skipped when the stored fingerprint matches)
+   and retried on transient failures (never on maintenance_* blocks). The device
+   game index (BB_TEAM_RESULTS_V1) is archived as the historical ledger. */
+const BB_ARCHIVE_SCHEMA_PICK = "bb-archive-pick-v1";
+const BB_ARCHIVE_SCHEMA_SAMPLES = "bb-archive-samples-v1";
+const BB_ARCHIVE_SCHEMA_TRACKER = "bb-archive-tracker-v1";
+const BB_ARCHIVE_SCHEMA_LEDGER = "bb-archive-ledger-v1";
+const BB_ARCHIVE_QUEUE_KEY = "BB_ARCHIVE_QUEUE_V1";
+const BB_ARCHIVE_LEDGER_FP_KEY = "BB_ARCHIVE_LEDGER_FP_V1";
+const BB_ARCHIVE_TRACKER_FP_KEY = "BB_ARCHIVE_TRACKER_FP_V1";
+const BB_ARCHIVE_MAX_QUEUE = 400;
+const BB_ARCHIVE_MAX_BODY_BYTES = 20 * 1024 * 1024;
+const BB_ARCHIVE_GZIP_MIN = 60000;
+let BB_ARCHIVE_RETRY_MS = 1500;
+let g_bbArchiveFlushInFlight = false;
+let g_bbArchiveTrackerTimer = null;
+let g_bbArchiveLedgerInFlight = false;
+function bbArchiveUser() {
+  try {
+    const u = typeof getTrackerUserKey === "function" ? String(getTrackerUserKey() || "") : "";
+    return /^[a-zA-Z0-9_-]{8,120}$/.test(u) ? u : "";
+  } catch (_e) {
+    return "";
+  }
+}
+function bbArchiveUrl(sub) {
+  let base = "";
+  try {
+    base = String(typeof BB_WORKER_BASE_URL !== "undefined" && BB_WORKER_BASE_URL || "");
+  } catch (_e) {}
+  return base.replace(/\/+$/, "") + "/hist-sync/v1/" + sub;
+}
+function bbArchiveLog(msg, detail) {
+  try {
+    if (typeof engineDebug === "function") engineDebug("[archive] " + msg, detail || null);
+  } catch (_e) {}
+}
+function bbArchiveCanonical(value) {
+  if (value === undefined) return "null";
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(bbArchiveCanonical).join(",") + "]";
+  const keys = Object.keys(value).sort();
+  return "{" + keys.map(k => JSON.stringify(k) + ":" + bbArchiveCanonical(value[k])).join(",") + "}";
+}
+async function bbArchiveChecksum(value) {
+  const text = bbArchiveCanonical(value);
+  try {
+    if (typeof crypto !== "undefined" && crypto.subtle && typeof crypto.subtle.digest === "function" && typeof TextEncoder !== "undefined") {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      let hex = "";
+      new Uint8Array(buf).forEach(b => {
+        hex += b.toString(16).padStart(2, "0");
+      });
+      return "sha256-" + hex;
+    }
+  } catch (_e) {}
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = (h * 33 + text.charCodeAt(i)) >>> 0;
+  return "djb2-" + h.toString(16).padStart(8, "0");
+}
+async function bbArchiveMaybeGzip(text) {
+  if (text.length < BB_ARCHIVE_GZIP_MIN) return { body: text, encoding: "" };
+  try {
+    if (typeof CompressionStream === "function" && typeof Blob === "function") {
+      const stream = new Blob([ text ]).stream().pipeThrough(new CompressionStream("gzip"));
+      const buf = await new Response(stream).arrayBuffer();
+      return { body: buf, encoding: "gzip" };
+    }
+  } catch (_e) {}
+  return { body: text, encoding: "" };
+}
+async function bbArchiveFetch(url, init, timeoutMs) {
+  const ctl = typeof AbortController === "function" ? new AbortController() : null;
+  let to = null;
+  if (ctl) {
+    to = setTimeout(() => ctl.abort(), timeoutMs || 20000);
+    init.signal = ctl.signal;
+  }
+  try {
+    return await fetch(url, init);
+  } finally {
+    if (to) clearTimeout(to);
+  }
+}
+async function bbArchivePush(kind, bodyObj) {
+  const user = bbArchiveUser();
+  if (!user) return { ok: false, reason: "no_user" };
+  const payloadText = bbArchiveCanonical(bodyObj);
+  if (payloadText.length > BB_ARCHIVE_MAX_BODY_BYTES) return { ok: false, reason: "body_too_large", bytes: payloadText.length };
+  const checksum = await bbArchiveChecksum(bodyObj);
+  const gz = await bbArchiveMaybeGzip(payloadText);
+  const headers = { "X-Engine-User": user, "Content-Type": "text/plain" };
+  if (gz.encoding) headers["Content-Encoding"] = "gzip";
+  let res = null, data = null, lastErr = "";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      res = await bbArchiveFetch(bbArchiveUrl(kind), { method: "POST", headers: headers, body: gz.body });
+      data = await res.json().catch(() => null);
+    } catch (e) {
+      lastErr = String(e && e.message || e);
+      res = null;
+      data = null;
+    }
+    if (res && res.ok) return { ok: true, kind, savedAt: data && data.savedAt || null, bytes: data && data.bytes || null, checksum };
+    const err = data && data.error ? String(data.error) : "";
+    const transient = !!res && (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 429) && err.indexOf("maintenance_") !== 0;
+    if (res && !transient) return { ok: false, reason: err || "http_" + res.status, status: res.status };
+    lastErr = err || lastErr;
+    if (attempt < 2) await new Promise(r => setTimeout(r, BB_ARCHIVE_RETRY_MS * (attempt + 1)));
+  }
+  return { ok: false, reason: lastErr || "transient_exhausted" };
+}
+async function bbArchivePull(sub) {
+  const user = bbArchiveUser();
+  if (!user) return { ok: false, reason: "no_user" };
+  try {
+    const res = await bbArchiveFetch(bbArchiveUrl(sub), { method: "GET", headers: { "X-Engine-User": user } });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || data.ok !== true) return { ok: false, reason: data && data.error || "http_" + res.status };
+    return { ok: true, body: data.body || null, savedAt: data.savedAt || null, status: data.status || null };
+  } catch (e) {
+    return { ok: false, reason: String(e && e.message || e) };
+  }
+}
+const _bbArchiveFin = v => typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null;
+function bbArchiveRowIdentity(r) {
+  if (!r || typeof r !== "object") return null;
+  const id = r.eventId == null ? "" : String(r.eventId);
+  if (!id) return null;
+  return {
+    eventId: id,
+    date: r.date || null,
+    competitionId: r.competitionId == null ? null : String(r.competitionId),
+    seasonId: r.seasonId == null ? null : String(r.seasonId),
+    isHome: r.isHome === true ? true : r.isHome === false ? false : null,
+    myFT: _bbArchiveFin(Number(r.myFT)),
+    oppFT: _bbArchiveFin(Number(r.oppFT))
+  };
+}
+function bbArchiveCaptureWindowIdentities() {
+  const out = { capturedAtMs: Date.now(), A: null, B: null, h2h: null };
+  try {
+    const root = typeof AppState !== "undefined" && AppState.context && AppState.context.data ? AppState.context.data : null;
+    [ "A", "B" ].forEach(side => {
+      const ov = root && root[side] && root[side].overall;
+      if (!ov) return;
+      out[side] = {
+        eventIds: Array.isArray(ov.eventIds5) ? ov.eventIds5.slice(0, 20).map(v => v == null ? null : String(v)) : [],
+        overall: Array.isArray(ov.overallGameRows5) ? ov.overallGameRows5.slice(0, 20).map(bbArchiveRowIdentity).filter(Boolean) : [],
+        venueHome: Array.isArray(ov.homeGameRows5) ? ov.homeGameRows5.slice(0, 20).map(bbArchiveRowIdentity).filter(Boolean) : [],
+        venueAway: Array.isArray(ov.awayGameRows5) ? ov.awayGameRows5.slice(0, 20).map(bbArchiveRowIdentity).filter(Boolean) : []
+      };
+    });
+  } catch (_e) {}
+  try {
+    const gate = Array.isArray(window.__h2hGateRows) ? window.__h2hGateRows : [];
+    out.h2h = {
+      n: Number(window.__bbAutoH2H && window.__bbAutoH2H.n || gate.length),
+      sameCompetitionCount: Number(window.__bbAutoH2H && window.__bbAutoH2H.sameCompetitionCount || 0),
+      games: gate.slice(0, 20).map(e => ({
+        eventId: String(e && (e.eventId || e.id) || ""),
+        ts: e && e.ts || null,
+        aFT: e ? _bbArchiveFin(Number(e.aFT)) : null,
+        bFT: e ? _bbArchiveFin(Number(e.bFT)) : null
+      })).filter(g => g.eventId)
+    };
+  } catch (_e2) {}
+  return out;
+}
+function bbArchiveBuildPickRecord(p) {
+  if (!p || typeof p !== "object") return null;
+  const sig = String(p.signature || p.pickId || "");
+  if (!sig) return null;
+  return {
+    schema: BB_ARCHIVE_SCHEMA_PICK,
+    signature: sig,
+    pickId: p.pickId || null,
+    archivedAt: new Date().toISOString(),
+    event: {
+      eventId: p.eventId || null,
+      eventDate: p.eventDate || null,
+      league: p.league || null,
+      competitionId: p.competitionId == null ? null : String(p.competitionId),
+      tournamentId: p.tournamentId == null ? null : String(p.tournamentId)
+    },
+    market: {
+      marketKey: p.marketKey || null,
+      line: p.line == null ? null : p.line,
+      pick: p.pick || null,
+      side: p.side || null,
+      edgePct: _bbArchiveFin(Number(p.edgePct)),
+      resultStatus: p.resultStatus || "pending"
+    },
+    config: {
+      configFingerprint: p.configFingerprint || p.snapshot && p.snapshot.configFingerprint || null,
+      dataSnapshotId: p.dataSnapshotId || p.snapshot && p.snapshot.dataSnapshotId || null,
+      capturedAt: p.snapshot && p.snapshot.capturedAt || null
+    },
+    snapshot: p.snapshot || null,
+    windowIdentities: p.windowIdentities || bbArchiveCaptureWindowIdentities()
+  };
+}
+function bbArchiveLoadQueue() {
+  try {
+    const raw = localStorage.getItem(BB_ARCHIVE_QUEUE_KEY);
+    const v = raw ? JSON.parse(raw) : null;
+    if (v && typeof v === "object" && v.records && typeof v.records === "object") return v;
+  } catch (_e) {}
+  return { records: {} };
+}
+function bbArchiveSaveQueue(q) {
+  try {
+    localStorage.setItem(BB_ARCHIVE_QUEUE_KEY, JSON.stringify(q));
+  } catch (_e) {}
+}
+function bbArchiveQueueRecord(record) {
+  if (!record || !record.signature) return false;
+  const q = bbArchiveLoadQueue();
+  q.records[record.signature] = record;
+  const sigs = Object.keys(q.records);
+  if (sigs.length > BB_ARCHIVE_MAX_QUEUE) {
+    sigs.map(s => ({ s, at: q.records[s] && q.records[s].archivedAt || "" })).sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, sigs.length - BB_ARCHIVE_MAX_QUEUE).forEach(({ s }) => {
+      delete q.records[s];
+    });
+  }
+  bbArchiveSaveQueue(q);
+  return true;
+}
+function bbArchiveFlagPreview(p) {
+  if (!p || p.isShadow) return;
+  if (p.archive && p.archive.status === "r2_verified") return;
+  if (!p.archive || p.archive.status !== "preview") p.archive = { status: "preview", attempts: Number(p.archive && p.archive.attempts || 0) };
+}
+function bbArchiveMarkSignaturesVerified(sigs, checksum) {
+  try {
+    const st = typeof g_trackerState !== "undefined" ? g_trackerState : null;
+    if (!st) return;
+    const done = new Set(sigs);
+    let changed = false;
+    [ st.activePicks, st.archivedPicks ].forEach(list => (Array.isArray(list) ? list : []).forEach(p => {
+      const s = String(p && (p.signature || p.pickId) || "");
+      if (s && done.has(s) && (!p.archive || p.archive.status !== "r2_verified")) {
+        p.archive = { status: "r2_verified", checksum: checksum, verifiedAt: new Date().toISOString() };
+        changed = true;
+      }
+    }));
+    if (changed && typeof saveTrackedPicks === "function" && Array.isArray(st.activePicks)) saveTrackedPicks(st.activePicks);
+  } catch (_e) {}
+}
+async function bbArchiveFlushSamples() {
+  if (g_bbArchiveFlushInFlight) return { ok: false, reason: "in_flight" };
+  const q = bbArchiveLoadQueue();
+  const sigs = Object.keys(q.records || {});
+  if (!sigs.length) return { ok: true, skipped: true, verified: 0 };
+  g_bbArchiveFlushInFlight = true;
+  try {
+    const records = sigs.map(s => q.records[s]).filter(Boolean);
+    const body = { schema: BB_ARCHIVE_SCHEMA_SAMPLES, savedAt: new Date().toISOString(), count: records.length, records: records };
+    const push = await bbArchivePush("samples", body);
+    if (!push.ok) {
+      bbArchiveLog("samples push failed — queue kept for retry", { reason: push.reason, pending: sigs.length });
+      return push;
+    }
+    const pull = await bbArchivePull("samples");
+    if (!pull.ok) {
+      bbArchiveLog("samples read-back failed — queue kept for retry", { reason: pull.reason, pending: sigs.length });
+      return { ok: false, reason: "readback_" + pull.reason };
+    }
+    const pullChecksum = await bbArchiveChecksum(pull.body);
+    if (pullChecksum !== push.checksum) {
+      bbArchiveLog("Decision 7 read-back checksum MISMATCH — records stay unverified", { expected: push.checksum, got: pullChecksum, pending: sigs.length });
+      return { ok: false, reason: "readback_checksum_mismatch" };
+    }
+    const q2 = bbArchiveLoadQueue();
+    sigs.forEach(s => {
+      delete q2.records[s];
+    });
+    bbArchiveSaveQueue(q2);
+    bbArchiveMarkSignaturesVerified(sigs, pullChecksum);
+    bbArchiveLog("Decision 7 verified in R2", { verified: sigs.length, checksum: pullChecksum, savedAt: pull.savedAt });
+    return { ok: true, verified: sigs.length, checksum: pullChecksum };
+  } finally {
+    g_bbArchiveFlushInFlight = false;
+  }
+}
+async function bbArchiveVerifyPendingPicks() {
+  if (!bbArchiveUser()) return { ok: false, reason: "no_user" };
+  const st = typeof g_trackerState !== "undefined" ? g_trackerState : null;
+  const q = bbArchiveLoadQueue();
+  let added = 0;
+  [ st && st.activePicks, st && st.archivedPicks ].forEach(list => (Array.isArray(list) ? list : []).forEach(p => {
+    if (!p || p.isShadow) return;
+    const s = String(p.signature || p.pickId || "");
+    if (!s || q.records[s]) return;
+    if (p.archive && p.archive.status === "r2_verified") return;
+    const rec = bbArchiveBuildPickRecord(p);
+    if (rec) {
+      q.records[s] = rec;
+      added++;
+    }
+  }));
+  if (added) bbArchiveSaveQueue(q);
+  const r = await bbArchiveFlushSamples();
+  return Object.assign({ queued: added }, r);
+}
+async function bbArchiveOnPicksChanged(newPicks) {
+  try {
+    if (!bbArchiveUser()) return;
+    const q = bbArchiveLoadQueue();
+    let added = 0;
+    (Array.isArray(newPicks) ? newPicks : []).forEach(p => {
+      if (!p || p.isShadow) return;
+      const s = String(p.signature || p.pickId || "");
+      if (!s || q.records[s]) return;
+      const rec = bbArchiveBuildPickRecord(p);
+      if (rec) {
+        q.records[s] = rec;
+        added++;
+      }
+    });
+    if (added) {
+      bbArchiveSaveQueue(q);
+      await bbArchiveFlushSamples();
+    }
+    bbArchiveScheduleTrackerBackup();
+  } catch (_e) {}
+}
+function bbArchiveBodyFromTrackerState(st) {
+  return {
+    schema: BB_ARCHIVE_SCHEMA_TRACKER,
+    savedAt: new Date().toISOString(),
+    stats: st && st.stats || null,
+    activePicks: st && Array.isArray(st.activePicks) ? st.activePicks : [],
+    archivedPicks: st && Array.isArray(st.archivedPicks) ? st.archivedPicks : [],
+    lifetimeLedger: st && st.lifetimeLedger || null,
+    lineMemory: st && st.lineMemory || {}
+  };
+}
+function bbArchiveStableTrackerBody(st) {
+  return {
+    schema: BB_ARCHIVE_SCHEMA_TRACKER,
+    stats: st && st.stats || null,
+    activePicks: st && Array.isArray(st.activePicks) ? st.activePicks : [],
+    archivedPicks: st && Array.isArray(st.archivedPicks) ? st.archivedPicks : [],
+    lifetimeLedger: st && st.lifetimeLedger || null,
+    lineMemory: st && st.lineMemory || {}
+  };
+}
+async function bbArchivePushTrackerState(force) {
+  const st = typeof g_trackerState !== "undefined" ? g_trackerState : null;
+  if (!st) return { ok: false, reason: "no_state" };
+  const body = bbArchiveBodyFromTrackerState(st);
+  const fp = await bbArchiveChecksum(bbArchiveStableTrackerBody(st));
+  if (!force) {
+    let storedFp = "";
+    try {
+      storedFp = String(localStorage.getItem(BB_ARCHIVE_TRACKER_FP_KEY) || "");
+    } catch (_e) {}
+    if (storedFp === fp) return { ok: true, skipped: true, reason: "unchanged" };
+    const status = await bbArchivePull("status");
+    const srvFp = status.ok && status.status && status.status.picks && status.status.picks.latest ? String(status.status.picks.latest.fingerprint || "") : "";
+    if (srvFp && srvFp === fp) {
+      try {
+        localStorage.setItem(BB_ARCHIVE_TRACKER_FP_KEY, fp);
+      } catch (_e) {}
+      return { ok: true, skipped: true, reason: "server_unchanged" };
+    }
+  }
+  const push = await bbArchivePush("picks", Object.assign({}, body, { fingerprint: fp }));
+  if (push.ok) {
+    try {
+      localStorage.setItem(BB_ARCHIVE_TRACKER_FP_KEY, fp);
+    } catch (_e) {}
+  }
+  return push;
+}
+function bbArchiveScheduleTrackerBackup() {
+  if (g_bbArchiveTrackerTimer) return;
+  g_bbArchiveTrackerTimer = setTimeout(() => {
+    g_bbArchiveTrackerTimer = null;
+    bbArchivePushTrackerState(false).then(r => {
+      if (!r.ok && !r.skipped) bbArchiveLog("tracker R2 backup failed — will retry on next change", { reason: r.reason });
+    }).catch(() => {});
+  }, 12000);
+}
+async function bbArchiveBackupLedger(force) {
+  if (g_bbArchiveLedgerInFlight) return { ok: false, reason: "in_flight" };
+  let games = null;
+  try {
+    if (typeof bbStoreLoad === "function") games = bbStoreLoad(); else games = JSON.parse(localStorage.getItem("BB_TEAM_RESULTS_V1") || "{}");
+  } catch (_e) {
+    games = null;
+  }
+  if (!games || typeof games !== "object" || !Object.keys(games).length) return { ok: true, skipped: true, reason: "no_ledger" };
+  g_bbArchiveLedgerInFlight = true;
+  try {
+    const body = { schema: BB_ARCHIVE_SCHEMA_LEDGER, savedAt: new Date().toISOString(), source: "BB_TEAM_RESULTS_V1", games: games };
+    const fp = await bbArchiveChecksum({ schema: BB_ARCHIVE_SCHEMA_LEDGER, source: "BB_TEAM_RESULTS_V1", games: games });
+    if (!force) {
+      const status = await bbArchivePull("status");
+      const srvFp = status.ok && status.status && status.status.ledger && status.status.ledger.latest ? String(status.status.ledger.latest.fingerprint || "") : "";
+      if (srvFp && srvFp === fp) return { ok: true, skipped: true, reason: "server_unchanged" };
+    }
+    const push = await bbArchivePush("ledger", Object.assign({}, body, { fingerprint: fp }));
+    if (push.ok) {
+      try {
+        localStorage.setItem(BB_ARCHIVE_LEDGER_FP_KEY, fp);
+      } catch (_e) {}
+    } else bbArchiveLog("ledger R2 backup failed", { reason: push.reason });
+    return push;
+  } finally {
+    g_bbArchiveLedgerInFlight = false;
+  }
+}
+async function bbArchiveStatus() {
+  return bbArchivePull("status");
+}
+function bbArchiveBoot() {
+  if (!bbArchiveUser()) return;
+  bbArchiveVerifyPendingPicks().catch(() => {});
+  bbArchiveBackupLedger(false).catch(() => {});
+}
+/* === BB-ARCHIVE-V1 END === */
+
+setTimeout(function () { try { bbArchiveBoot(); } catch (_eBoot) {} }, 8000);
+setInterval(function () { try { if (bbArchiveUser()) bbArchiveVerifyPendingPicks().catch(() => {}); } catch (_eTick) {} }, 600000);
+
 function loadTrackedPicks() {
 return Array.isArray(AppState.tracker.state.activePicks) ? AppState.tracker.state.activePicks : [];
 }
 function saveTrackedPicks(picksArray) {
 AppState.tracker.state.activePicks = picksArray;
 AppState.tracker.state.updatedAt = (new Date).toISOString();
+bbArchiveScheduleTrackerBackup();
 return saveTrackerStateToLocal();
 }
 async function addTrackedPicks(newPicks) {
@@ -48267,6 +48705,7 @@ delete p.trackerFeedback;
 delete p.teamMemory;
 }
 if (!p.signature) p.signature = makeTrackedSignature(p);
+bbArchiveFlagPreview(p);
 if (p.isShadow) {
 engineDebug("addTrackedPicks: shadow pick not saved (no-play or unmatched event)", {
 market: p.marketKey,
@@ -48310,6 +48749,7 @@ let persistencePromise = null;
 if (changed) persistencePromise = saveTrackedPicks(current);
 renderTrackedPicks();
 if (persistencePromise) await persistencePromise;
+bbArchiveOnPicksChanged(newPicks);
 return changed;
 }
 function h2hGameTimeMs(g) {
