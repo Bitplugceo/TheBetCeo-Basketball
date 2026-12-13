@@ -7,6 +7,11 @@ on:
   push:
     paths:
       - ".github/workflows/cloudbet-test.yml"
+      - "new-worker.js"
+      - "index.html"
+      - "wrangler.toml"
+      - "docs/engine-overhaul/STEP-2-LEAGUE-COVERAGE-MATRIX.md"
+      - "docs/engine-overhaul/STEP-2-CLOUDBET-COVERAGE-STATUS.json"
 
 permissions:
   contents: read
@@ -39,7 +44,7 @@ jobs:
           except Exception as e:
               print("NOT A DECODABLE JWT:", e)
               print("key shape ok:", k.count(".") == 2, "len:", len(k))
-              raise SystemExit
+              raise SystemExit(1)
           for f in ("iat", "nbf", "exp"):
               if f in d:
                   v = datetime.datetime.fromtimestamp(int(d[f]), datetime.timezone.utc)
@@ -69,9 +74,9 @@ jobs:
           try:
               d = json.load(open("/tmp/comp.json"))
           except Exception as e:
-              print("PARSE ERROR:", e); raise SystemExit(0)
+              print("PARSE ERROR:", e); raise SystemExit(1)
           if "categories" not in d:
-              print("UNEXPECTED RESPONSE:", json.dumps(d)[:800]); raise SystemExit(0)
+              print("UNEXPECTED RESPONSE:", json.dumps(d)[:800]); raise SystemExit(1)
           total = 0
           interesting = []
           for cat in d["categories"]:
@@ -105,10 +110,10 @@ jobs:
           try:
               d = json.load(open("/tmp/nba.json"))
           except Exception as e:
-              print("PARSE ERROR:", e); raise SystemExit(0)
+              print("PARSE ERROR:", e); raise SystemExit(1)
           evs = d.get("events")
           if evs is None:
-              print("UNEXPECTED RESPONSE:", json.dumps(d)[:800]); raise SystemExit(0)
+              print("UNEXPECTED RESPONSE:", json.dumps(d)[:800]); raise SystemExit(1)
           print(f"NBA events returned: {len(evs)}")
           for e in evs[:12]:
               print(f"- {e.get('name','?')} | start={e.get('startTime','?')} | status={e.get('status','?')} | marketKeys={list(e.get('markets',{}).keys())[:5]}")
@@ -139,10 +144,10 @@ jobs:
           try:
               d = json.load(open("/tmp/ncaam.json"))
           except Exception as e:
-              print("PARSE ERROR:", e); raise SystemExit(0)
+              print("PARSE ERROR:", e); raise SystemExit(1)
           evs = d.get("events")
           if evs is None:
-              print("UNEXPECTED RESPONSE:", json.dumps(d)[:800]); raise SystemExit(0)
+              print("UNEXPECTED RESPONSE:", json.dumps(d)[:800]); raise SystemExit(1)
           print(f"NCAAM events returned: {len(evs)}")
           for e in evs[:10]:
               print(f"- {e.get('name','?')} | start={e.get('startTime','?')} | status={e.get('status','?')} | marketKeys={list(e.get('markets',{}).keys())[:5]}")
@@ -169,9 +174,9 @@ jobs:
           try:
               d = json.load(open("/tmp/event.json"))
           except Exception as e:
-              print("PARSE ERROR:", e); raise SystemExit(0)
+              print("PARSE ERROR:", e); raise SystemExit(1)
           if "markets" not in d:
-              print("UNEXPECTED RESPONSE:", json.dumps(d)[:800]); raise SystemExit(0)
+              print("UNEXPECTED RESPONSE:", json.dumps(d)[:800]); raise SystemExit(1)
           print(f"EVENT: {d.get('name')} | {d.get('competition',{}).get('name')}")
           print(f"\nFULL MARKET MENU — {len(d['markets'])} market types:")
           for k, v in sorted(d["markets"].items()):
@@ -292,7 +297,7 @@ jobs:
           print("ok=", d.get("ok"), "bizCode=", d.get("bizCode"), "provider=", d.get("provider"))
           mk = d.get("markets") or []
           if not mk:
-              print("NO MARKETS — body head:", json.dumps(d)[:600]); raise SystemExit(0)
+              print("NO MARKETS — body head:", json.dumps(d)[:600]); raise SystemExit(1)
           by_id = collections.OrderedDict()
           for m in mk:
               mid = str(m.get("id"))
@@ -353,7 +358,7 @@ jobs:
             }
             throw new Error("unbalanced worker var: " + name);
           }
-          const vars = ["BB_SPORTY_QX_IDS", "BB_SPORTY_KINDS", "BB_SPORTY_ALT_IDS", "BB_SPORTY_FIELDS", "BB_DEDUPED_LEAGUE_ALIASES", "BB_SPORTY_ALIASES", "BB_SPORTY_PHRASES", "BB_SPORTY_SPONSOR", "BB_WOMEN_ALLOWED_KEYS"].map(extractVar).join("\n") + "\n" + extractWVar("CB_MARKET_MAP");
+          const vars = ["BB_SPORTY_QX_IDS", "BB_SPORTY_KINDS", "BB_SPORTY_ALT_IDS", "BB_SPORTY_FIELDS", "BB_DEDUPED_LEAGUE_ALIASES", "BB_SPORTY_ALIASES", "BB_SPORTY_PHRASES", "BB_SPORTY_SPONSOR", "BB_WOMEN_ALLOWED_KEYS"].map(extractVar).join("\n") + "\n" + extractWVar("CB_MARKET_MAP") + "\n" + extractWVar("CB_EXPLICITLY_UNSUPPORTED_MARKETS");
           const runner = `
           global.window = global;
           const els = {};
@@ -380,8 +385,17 @@ jobs:
             console.log("  UI filled : " + (uiState.join(", ") || "(none)"));
             console.log("  UI missing: " + ((ap.missing || []).join(", ") || "(none)") + (ap.error ? "  [apply error: " + ap.error + "]" : ""));
             console.log("  hcp resolver: " + (hc ? hc.line + " (home=" + hc.homePrice + " away=" + hc.awayPrice + ")" : "MISSING") + " | moneyline: " + (wp ? wp.home + "/" + wp.away : "MISSING"));
-            const unmapped = (d.rawMarketKeys || []).filter(function (k) { return !CB_MARKET_MAP[k]; });
+            const diag = d.marketKeyDiagnostic || null;
+            const unmapped = diag && Array.isArray(diag.unknown)
+              ? diag.unknown
+              : (d.rawMarketKeys || []).filter(function (k) { return !CB_MARKET_MAP[k] && !CB_EXPLICITLY_UNSUPPORTED_MARKETS.has(k); });
+            if (unmapped.length) global.__bbUnmappedMarkets = (global.__bbUnmappedMarkets || []).concat(unmapped.map(function (k) { return f + ": " + k; }));
             console.log("  raw unmapped Cloudbet markets: " + (unmapped.join(", ") || "(none)"));
+          }
+          if (global.__bbUnmappedMarkets && global.__bbUnmappedMarkets.length) {
+            console.error("UNMAPPED CLOUDBET MARKETS (neither CB_MARKET_MAP nor CB_EXPLICITLY_UNSUPPORTED_MARKETS):");
+            global.__bbUnmappedMarkets.forEach(function (u) { console.error("  " + u); });
+            process.exitCode = 1;
           }
           `;
           fs.writeFileSync("/tmp/sbx.js", fns + "\n" + vars + "\n" + runner);
