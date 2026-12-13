@@ -36219,7 +36219,7 @@ dataHtml = '<pre style="color:#888;font-size:9px;margin:4px 0 0 0;padding:6px;ba
 }
 return '<div style="padding:8px;border-bottom:1px solid #151515;"><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;"><span style="color:#555;font-size:9px;min-width:65px;flex-shrink:0;">' + esc(e.ts) + '</span><span style="color:' + def.color + ';font-size:10px;font-weight:900;min-width:75px;flex-shrink:0;">' + icon + " " + esc(e.level) + '</span><span style="color:#777;font-size:9px;min-width:80px;flex-shrink:0;">[' + esc(e.section) + ']</span><span style="color:' + def.color + ';font-size:11px;font-weight:700;flex:1;white-space:pre-wrap;">' + esc(e.msg) + "</span></div>" + dataHtml + "</div>";
 }).join("");
-const headerBtns = '<button onclick="AFDB.copy(this)" style="background:#111;border:1px solid #333;color:#49d45f;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📋 Copy Log</button><button onclick="AFDB.clear()" style="background:#111;border:1px solid #333;color:#ff5c61;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">🗑️ Clear</button><button onclick="typeof triggerTrackerMilitaryRaid === \'function\' ? triggerTrackerMilitaryRaid() : AFDB.runTestFetch()" style="background:#2a0608;border:1px solid #d91f26;color:#fff;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;box-shadow:0 0 8px rgba(217,31,38,0.4);">🚨 MILITARY RAID</button><button onclick="window.openVisualReportFromDebug()" style="background:#111;border:1px solid #333;color:#d4af37;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📊 Tracker Report</button><button onclick="AFDB.close()" style="background:#111;border:1px solid #555;color:#ccc;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">✕ Close</button>';
+const headerBtns = '<button onclick="AFDB.copy(this)" style="background:#111;border:1px solid #333;color:#49d45f;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📋 Copy Log</button><button onclick="AFDB.clear()" style="background:#111;border:1px solid #333;color:#ff5c61;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">🗑️ Clear</button><button onclick="typeof triggerTrackerMilitaryRaid === \'function\' ? triggerTrackerMilitaryRaid() : AFDB.runTestFetch()" style="background:#2a0608;border:1px solid #d91f26;color:#fff;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;box-shadow:0 0 8px rgba(217,31,38,0.4);">🚨 MILITARY RAID</button><button onclick="window.openVisualReportFromDebug()" style="background:#111;border:1px solid #333;color:#d4af37;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📊 Tracker Report</button><button onclick="typeof bbArchiveLiveRoundTripProbe === \'function\' && bbArchiveLiveRoundTripProbe()" style="background:#111;border:1px solid #333;color:#4ea9ff;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">☁️ R2 Round-Trip</button><button onclick="AFDB.close()" style="background:#111;border:1px solid #555;color:#ccc;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">✕ Close</button>';
 const emptyMsg = _showOnlyErrors ? "No suspects arrested. The code is clean." : "No log entries yet. Run a fetch.";
 const filterLabel = `🎯 LEVEL: ${_currentLogLevel}`;
 const knownIssuesHtml = '<details style="background:#0d0d0d;border-bottom:1px solid #1a1a1a;flex-shrink:0;"><summary style="padding:8px 12px;color:#d4af37;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:0.8px;cursor:pointer;list-style:none;">🛠️ KNOWN ISSUES — ARRESTED &amp; FIXED (tap to expand)</summary>' + '<div style="padding:2px 12px 10px 12px;color:#999;font-size:10px;line-height:1.6;">' + '<div><b style="color:#49d45f;">ISSUE-429-01</b> &mdash; SportyBet event-detail 19411 (Rate Limit Exceeded with HTTP 200): root cause was SportyBet penalising the shared egress IP of the Worker (poisoned by bot/link-preview traffic plus a multi-day retry storm), not the engine pacing. Arrested: every upstream call now carries an engine call-site trace, unmarked external traffic is served cache-only, event details get a dedicated 60s slot, repeated 19411s trigger a multi-hour event freeze, and retries on the event path are disabled. Recovery is by quiet period; the background line warmer stays dark until the penalty probe clears.</div>' + '<div><b style="color:#49d45f;">ISSUE-LEARN-01</b> &mdash; The learner was starved: hard provenance checks (event date / event id / identity verification) silently excluded most settled runs from training and the Edge Lab, and NO PLAY rows looked ungraded. Arrested: settled rows with a valid event date and competition id are admitted with a relaxed-provenance flag, and NO PLAY markets were confirmed already graded by settlement.</div>' + '<div><b style="color:#49d45f;">ISSUE-LEARN-02</b> &mdash; Per-league learning was locked out: teamWeightBase was pinned min=max=0.5, so the engine could never learn that NBA and Germany BBL need different blends. Arrested: unlocked to a 0.2&ndash;0.8 range, wired into the dynamic weights (live on H1 blending; FT stays a deliberate 50/50 diagnostic benchmark), and the tuning grid widened to 27 configurations including recency profiles and H2H factors.</div>' + '<div><b style="color:#49d45f;">ISSUE-REPAIR-01</b> &mdash; Stored inputs could be incomplete or wrong (some predictions only ever captured last-5 form): an input repair engine now rebuilds the true as-of last-10 from the game index and writes a repairedInputs layer beside the sealed original snapshot (never over it), auto-synced to R2. Rows without at least 8 rebuildable games are flagged, never faked.</div>' + '<div><b style="color:#49d45f;">ISSUE-REPAIR-02</b> &mdash; Closing the app mid-repair left the repair state stuck at running forever, blocking auto-resume. Arrested: a heartbeat timestamp plus a 3-minute staleness timeout force-restarts stale runs.</div>' + '<div><b style="color:#49d45f;">ISSUE-REPAIR-03</b> &mdash; Repair only ran while the app was open: the Worker now runs the same repair 24/7 on a Durable Object alarm (R2-only, zero SportyBet traffic), writing repaired twins to a separate r/ namespace; the app prefers repaired twins when restoring batches from the cloud vault.</div>' + '<div><b style="color:#49d45f;">ISSUE-WARM-01</b> &mdash; No background line warming existed: a DO-alarm warmer now refreshes lines around the clock, leased through the same gate as user traffic, zero retries, self-pausing on any 19411, and remains disabled until the penalty probe says the coast is clear.</div>' + '<div><b style="color:#49d45f;">ISSUE-UI-01</b> &mdash; Learner visibility and header clutter: Edge Lab and Engine Health moved fully into the learner cards (header buttons removed; the full views stay one tap away inside those cards), the debug CLEAR EVERYTHING button was removed, and a Learner change report card now explains every automatic change and why, copyable for hardcoding into the real code.</div>' + '<div><b style="color:#49d45f;">ISSUE-RAID-01</b> &mdash; Deleted/old picks resurrecting: local storage scanned multiple legacy snapshot keys and picked whichever had the most picks, which could be a stale copy from before a deletion. Fixed: deletions now filtered across every candidate before scoring, and losing keys are purged permanently.</div>' + '<div><b style="color:#49d45f;">ISSUE-RAID-02</b> &mdash; Settled picks never left the page: a missing settledAt used to fall back to "now", making an old pick look freshly-settled forever. Fixed: falls back to real historical dates only.</div>' + '<div><b style="color:#49d45f;">ISSUE-RAID-03</b> &mdash; Tracked Picks vs Engine Report count mismatch: header and report each rolled their own un-deduped pool, and the report\'s headline number was silently scoped to learning-eligible picks only (current model version, decisive results, no pushes). Fixed: both now read one canonical deduped pool, and the report shows an explicit retained-history figure matching the canonical tracker pool, labeled separately from the model-tuning figure; archive truncation means it is not a lifetime-complete total.</div>' + '<div><b style="color:#49d45f;">ISSUE-RAID-04</b> &mdash; 10h archive cutoff not enforced: archiving only ran as a side effect of background network syncs, which didn\'t fire while the page just sat open. Fixed: enforced on every render, every 60s while the tracker is open, and every 5 minutes globally &mdash; all local, no network required.</div>' + '<div><b style="color:#49d45f;">ISSUE-RAID-05</b> &mdash; Military Raid was cosmetic: one status flash + a single diagnostic fetch test, and the debug-panel copy of the button didn\'t even do that. Fixed: one tap now purges zombie storage, reconciles buckets, force-settles pending picks, force-syncs live games, archives expired picks, saves to every layer, re-hydrates, repairs count desyncs, re-renders, then runs the diagnostic sweep &mdash; from either button.</div>' + "</div></details>";
@@ -48242,6 +48242,12 @@ const BB_ARCHIVE_QUEUE_KEY = "BB_ARCHIVE_QUEUE_V1";
 const BB_ARCHIVE_LEDGER_FP_KEY = "BB_ARCHIVE_LEDGER_FP_V1";
 const BB_ARCHIVE_TRACKER_FP_KEY = "BB_ARCHIVE_TRACKER_FP_V1";
 const BB_ARCHIVE_MAX_QUEUE = 400;
+const BB_ARCHIVE_MAX_OVERFLOW = 800;
+const BB_ARCHIVE_MAX_QUEUE_BYTES = 4500000;
+const BB_ARCHIVE_FLUSH_CHUNK = 100;
+const BB_ARCHIVE_SCHEMA_CONFIGS = "bb-archive-configs-v1";
+const BB_ARCHIVE_SCHEMA_PROBE = "bb-archive-probe-v1";
+const BB_ARCHIVE_CONFIGS_FP_KEY = "BB_ARCHIVE_CONFIGS_FP_V1";
 const BB_ARCHIVE_MAX_BODY_BYTES = 20 * 1024 * 1024;
 const BB_ARCHIVE_GZIP_MIN = 60000;
 let BB_ARCHIVE_RETRY_MS = 1500;
@@ -48437,27 +48443,52 @@ function bbArchiveLoadQueue() {
   try {
     const raw = localStorage.getItem(BB_ARCHIVE_QUEUE_KEY);
     const v = raw ? JSON.parse(raw) : null;
-    if (v && typeof v === "object" && v.records && typeof v.records === "object") return v;
+    if (v && typeof v === "object" && v.records && typeof v.records === "object") {
+      if (!Array.isArray(v.overflow)) v.overflow = [];
+      return v;
+    }
   } catch (_e) {}
-  return { records: {} };
+  return { records: {}, overflow: [] };
 }
 function bbArchiveSaveQueue(q) {
   try {
-    localStorage.setItem(BB_ARCHIVE_QUEUE_KEY, JSON.stringify(q));
-  } catch (_e) {}
+    const text = JSON.stringify(q);
+    if (text.length > BB_ARCHIVE_MAX_QUEUE_BYTES) {
+      bbArchiveLog("PENDING-SNAPSHOT STORE AT CAPACITY — save refused so nothing is silently truncated", { bytes: text.length, cap: BB_ARCHIVE_MAX_QUEUE_BYTES });
+      try { if (typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[archive] pending-snapshot store full (" + text.length + " bytes) — flush blocked; open the app online so the queue can drain to R2"); } catch (_eA) {}
+      return false;
+    }
+    localStorage.setItem(BB_ARCHIVE_QUEUE_KEY, text);
+    return true;
+  } catch (_eQuota) {
+    bbArchiveLog("PENDING-SNAPSHOT store write failed (storage quota?) — nothing was saved", { error: String(_eQuota && _eQuota.message || _eQuota) });
+    try { if (typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[archive] pending-snapshot store write failed — unverified snapshots are NOT saved; check device storage"); } catch (_eA) {}
+    return false;
+  }
+}
+function bbArchiveQueueInsert(q, record) {
+  if (!q || !record || !record.signature) return false;
+  q.records[record.signature] = record;
+  const sigs = Object.keys(q.records);
+  if (sigs.length > BB_ARCHIVE_MAX_QUEUE) {
+    const evict = sigs.map(s => ({ s, at: q.records[s] && q.records[s].archivedAt || "" })).sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, sigs.length - BB_ARCHIVE_MAX_QUEUE);
+    const room = Math.max(0, BB_ARCHIVE_MAX_OVERFLOW - (Array.isArray(q.overflow) ? q.overflow.length : 0));
+    evict.slice(0, room).forEach(({ s }) => {
+      q.overflow.push(q.records[s]);
+      delete q.records[s];
+    });
+    if (evict.length > room) {
+      bbArchiveLog("QUEUE AT CAPACITY — oldest snapshots stay queued in place; nothing is dropped", { pending: sigs.length, overflow: Array.isArray(q.overflow) ? q.overflow.length : 0, cap: BB_ARCHIVE_MAX_QUEUE + BB_ARCHIVE_MAX_OVERFLOW });
+      try { if (typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[archive] pending-snapshot queue at capacity (" + (BB_ARCHIVE_MAX_QUEUE + BB_ARCHIVE_MAX_OVERFLOW) + ") — R2 has been unreachable too long; new snapshots queue in place, nothing dropped"); } catch (_eA) {}
+    }
+  }
+  return true;
 }
 function bbArchiveQueueRecord(record) {
   if (!record || !record.signature) return false;
   const q = bbArchiveLoadQueue();
-  q.records[record.signature] = record;
-  const sigs = Object.keys(q.records);
-  if (sigs.length > BB_ARCHIVE_MAX_QUEUE) {
-    sigs.map(s => ({ s, at: q.records[s] && q.records[s].archivedAt || "" })).sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, sigs.length - BB_ARCHIVE_MAX_QUEUE).forEach(({ s }) => {
-      delete q.records[s];
-    });
-  }
-  bbArchiveSaveQueue(q);
-  return true;
+  if (!bbArchiveQueueInsert(q, record)) return false;
+  return bbArchiveSaveQueue(q);
 }
 function bbArchiveFlagPreview(p) {
   if (!p || p.isShadow) return;
@@ -48482,36 +48513,59 @@ function bbArchiveMarkSignaturesVerified(sigs, checksum) {
 }
 async function bbArchiveFlushSamples() {
   if (g_bbArchiveFlushInFlight) return { ok: false, reason: "in_flight" };
-  const q = bbArchiveLoadQueue();
+  let q = bbArchiveLoadQueue();
   const sigs = Object.keys(q.records || {});
-  if (!sigs.length) return { ok: true, skipped: true, verified: 0 };
+  if (!sigs.length && !(Array.isArray(q.overflow) && q.overflow.length)) return { ok: true, skipped: true, verified: 0 };
   g_bbArchiveFlushInFlight = true;
+  let verifiedTotal = 0, lastResult = null;
   try {
-    const records = sigs.map(s => q.records[s]).filter(Boolean);
-    const body = { schema: BB_ARCHIVE_SCHEMA_SAMPLES, savedAt: new Date().toISOString(), count: records.length, records: records };
-    const push = await bbArchivePush("samples", body);
-    if (!push.ok) {
-      bbArchiveLog("samples push failed — queue kept for retry", { reason: push.reason, pending: sigs.length });
-      return push;
+    while (true) {
+      q = bbArchiveLoadQueue();
+      const batch = (Array.isArray(q.overflow) ? q.overflow : []).slice(0, BB_ARCHIVE_FLUSH_CHUNK).filter(r => r && r.signature);
+      if (batch.length < BB_ARCHIVE_FLUSH_CHUNK) {
+        const recSigs = Object.keys(q.records).map(s => ({ s, at: q.records[s] && q.records[s].archivedAt || "" })).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+        for (const { s } of recSigs) {
+          if (batch.length >= BB_ARCHIVE_FLUSH_CHUNK) break;
+          const rec = q.records[s];
+          if (rec && rec.signature) batch.push(rec);
+        }
+      }
+      if (!batch.length) break;
+      const sigs = batch.map(r => String(r.signature));
+      const body = { schema: BB_ARCHIVE_SCHEMA_SAMPLES, savedAt: new Date().toISOString(), count: batch.length, records: batch };
+      const push = await bbArchivePush("samples", body);
+      if (!push.ok) {
+        bbArchiveLog("samples push failed — queue kept for retry", { reason: push.reason, pending: sigs.length });
+        lastResult = push;
+        break;
+      }
+      const pull = await bbArchivePull("samples");
+      if (!pull.ok) {
+        bbArchiveLog("samples read-back failed — queue kept for retry", { reason: pull.reason, pending: sigs.length });
+        lastResult = { ok: false, reason: "readback_" + pull.reason };
+        break;
+      }
+      const pullChecksum = await bbArchiveChecksum(pull.body);
+      if (pullChecksum !== push.checksum) {
+        bbArchiveLog("Decision 7 read-back checksum MISMATCH — records stay unverified", { expected: push.checksum, got: pullChecksum, pending: sigs.length });
+        lastResult = { ok: false, reason: "readback_checksum_mismatch" };
+        break;
+      }
+      q = bbArchiveLoadQueue();
+      if (Array.isArray(q.overflow) && q.overflow.length) q.overflow = q.overflow.filter(r => !r || sigs.indexOf(String(r.signature)) === -1);
+      sigs.forEach(s => {
+        delete q.records[s];
+      });
+      bbArchiveSaveQueue(q);
+      bbArchiveMarkSignaturesVerified(sigs, pullChecksum);
+      verifiedTotal += batch.length;
+      lastResult = { ok: true, verified: batch.length, checksum: pullChecksum, savedAt: pull.savedAt };
     }
-    const pull = await bbArchivePull("samples");
-    if (!pull.ok) {
-      bbArchiveLog("samples read-back failed — queue kept for retry", { reason: pull.reason, pending: sigs.length });
-      return { ok: false, reason: "readback_" + pull.reason };
+    if (verifiedTotal) {
+      bbArchiveLog("Decision 7 verified in R2", { verified: verifiedTotal, checksum: lastResult && lastResult.checksum, savedAt: lastResult && lastResult.savedAt });
+      return { ok: true, verified: verifiedTotal, checksum: lastResult && lastResult.checksum, savedAt: lastResult && lastResult.savedAt };
     }
-    const pullChecksum = await bbArchiveChecksum(pull.body);
-    if (pullChecksum !== push.checksum) {
-      bbArchiveLog("Decision 7 read-back checksum MISMATCH — records stay unverified", { expected: push.checksum, got: pullChecksum, pending: sigs.length });
-      return { ok: false, reason: "readback_checksum_mismatch" };
-    }
-    const q2 = bbArchiveLoadQueue();
-    sigs.forEach(s => {
-      delete q2.records[s];
-    });
-    bbArchiveSaveQueue(q2);
-    bbArchiveMarkSignaturesVerified(sigs, pullChecksum);
-    bbArchiveLog("Decision 7 verified in R2", { verified: sigs.length, checksum: pullChecksum, savedAt: pull.savedAt });
-    return { ok: true, verified: sigs.length, checksum: pullChecksum };
+    return lastResult || { ok: true, skipped: true, verified: 0 };
   } finally {
     g_bbArchiveFlushInFlight = false;
   }
@@ -48527,12 +48581,9 @@ async function bbArchiveVerifyPendingPicks() {
     if (!s || q.records[s]) return;
     if (p.archive && p.archive.status === "r2_verified") return;
     const rec = bbArchiveBuildPickRecord(p);
-    if (rec) {
-      q.records[s] = rec;
-      added++;
-    }
+    if (rec && bbArchiveQueueInsert(q, rec)) added++;
   }));
-  if (added) bbArchiveSaveQueue(q);
+  if (added && !bbArchiveSaveQueue(q)) added = 0;
   const r = await bbArchiveFlushSamples();
   return Object.assign({ queued: added }, r);
 }
@@ -48546,14 +48597,10 @@ async function bbArchiveOnPicksChanged(newPicks) {
       const s = String(p.signature || p.pickId || "");
       if (!s || q.records[s]) return;
       const rec = bbArchiveBuildPickRecord(p);
-      if (rec) {
-        q.records[s] = rec;
-        added++;
-      }
+      if (rec && bbArchiveQueueInsert(q, rec)) added++;
     });
     if (added) {
-      bbArchiveSaveQueue(q);
-      await bbArchiveFlushSamples();
+      if (bbArchiveSaveQueue(q)) await bbArchiveFlushSamples();
     }
     bbArchiveScheduleTrackerBackup();
   } catch (_e) {}
@@ -48652,11 +48699,114 @@ function bbArchiveBoot() {
   if (!bbArchiveUser()) return;
   bbArchiveVerifyPendingPicks().catch(() => {});
   bbArchiveBackupLedger(false).catch(() => {});
+  bbArchiveBackupConfigs(false).catch(() => {});
+}
+/* Experiment/tunable configuration archive: the resolved TUNABLE_PARAM_REGISTRY
+   (defaults + bounds + learned flags), the device's stored overrides and the live
+   config fingerprints, so any archived prediction can later be tied to the exact
+   configuration that produced it. Fingerprint-idempotent like the tracker backup. */
+function bbArchiveBuildConfigSnapshot() {
+  const tunables = {};
+  try {
+    const reg = typeof TUNABLE_PARAM_REGISTRY === "object" ? TUNABLE_PARAM_REGISTRY : {};
+    Object.keys(reg).sort().forEach(k => {
+      const e = reg[k];
+      if (!e || typeof e !== "object") return;
+      let resolved = e.value;
+      try { if (typeof getParam === "function") { const r = getParam(k, "default", "ft"); if (r !== undefined && r !== null) resolved = r; } } catch (_eP) {}
+      tunables[k] = { value: resolved === undefined ? null : resolved, min: e.min === undefined ? null : e.min, max: e.max === undefined ? null : e.max, learned: e.learned === true, appliesTo: Array.isArray(e.appliesTo) ? e.appliesTo.slice() : null };
+    });
+  } catch (_eReg) {}
+  let overrides = null;
+  try { overrides = JSON.parse(localStorage.getItem("BB_TUNABLE_PARAM_REGISTRY_V1") || "null"); } catch (_eOv) { overrides = null; }
+  const fps = {};
+  try { if (typeof getLiveConfigFingerprint === "function") fps.default_ft = String(getLiveConfigFingerprint("default", "ft") || ""); } catch (_eFp) {}
+  return { schema: BB_ARCHIVE_SCHEMA_CONFIGS, tunables: tunables, overrides: overrides && typeof overrides === "object" ? overrides : null, configFingerprints: fps };
+}
+function bbArchiveStableConfigsBody(body) {
+  return { schema: body.schema, tunables: body.tunables, overrides: body.overrides, configFingerprints: body.configFingerprints };
+}
+async function bbArchiveBackupConfigs(force) {
+  if (!bbArchiveUser()) return { ok: false, reason: "no_user" };
+  const body = bbArchiveBuildConfigSnapshot();
+  const fp = await bbArchiveChecksum(bbArchiveStableConfigsBody(body));
+  if (!force) {
+    let storedFp = "";
+    try { storedFp = String(localStorage.getItem(BB_ARCHIVE_CONFIGS_FP_KEY) || ""); } catch (_e) {}
+    if (storedFp === fp) return { ok: true, skipped: true, reason: "unchanged" };
+    const status = await bbArchivePull("status");
+    const srvFp = status.ok && status.status && status.status.configs && status.status.configs.latest ? String(status.status.configs.latest.fingerprint || "") : "";
+    if (srvFp && srvFp === fp) {
+      try { localStorage.setItem(BB_ARCHIVE_CONFIGS_FP_KEY, fp); } catch (_e) {}
+      return { ok: true, skipped: true, reason: "server_unchanged" };
+    }
+  }
+  const push = await bbArchivePush("configs", Object.assign({}, body, { savedAt: new Date().toISOString(), fingerprint: fp }));
+  if (push.ok) {
+    try { localStorage.setItem(BB_ARCHIVE_CONFIGS_FP_KEY, fp); } catch (_e) {}
+  }
+  return push;
+}
+/* Live R2 round-trip probe (director order: real runtime evidence, not a simulated
+   fake server). Pushes a uniquely-tagged probe record through the REAL Worker into
+   R2, reads it back, checksum-compares it, then reads it a second time to prove it
+   persisted. Every step is logged to the AFDB debug page. */
+async function bbArchiveLiveRoundTripProbe() {
+  const started = Date.now();
+  const result = { ok: false, probeId: null, steps: {}, ms: 0 };
+  try {
+    if (!bbArchiveUser()) {
+      result.reason = "no_user";
+      bbArchiveLog("R2 probe: no valid engine user — load the app normally first", null);
+      return result;
+    }
+    result.probeId = "probe-" + Date.now() + "-" + Math.floor(Math.random() * 1e9).toString(36);
+    const body = { schema: BB_ARCHIVE_SCHEMA_PROBE, probeId: result.probeId, savedAt: new Date().toISOString(), payload: { sentinel: "thebetceo-live-r2-round-trip", value: 27315 } };
+    const push = await bbArchivePush("probe", body);
+    result.steps.push = { ok: push.ok === true, reason: push.ok === true ? null : String(push.reason || "unknown"), checksum: push.checksum || null };
+    if (!push.ok) {
+      result.reason = "push_failed";
+      bbArchiveLog("R2 probe FAILED at push — nothing reached R2", result.steps.push);
+      return result;
+    }
+    const pull = await bbArchivePull("probe");
+    result.steps.readback = { ok: pull.ok === true, reason: pull.ok === true ? null : String(pull.reason || "unknown") };
+    if (!pull.ok) {
+      result.reason = "readback_failed";
+      bbArchiveLog("R2 probe FAILED at read-back — the Worker could not return the stored record", result.steps.readback);
+      return result;
+    }
+    const c1 = await bbArchiveChecksum(pull.body);
+    result.steps.checksum = { expected: push.checksum, got: c1, match: c1 === push.checksum };
+    if (c1 !== push.checksum) {
+      result.reason = "checksum_mismatch";
+      bbArchiveLog("R2 probe FAILED checksum — the stored bytes differ from what was sent", result.steps.checksum);
+      return result;
+    }
+    const pull2 = await bbArchivePull("probe");
+    const c2 = pull2.ok ? await bbArchiveChecksum(pull2.body) : null;
+    result.steps.persistence = { ok: pull2.ok === true, checksumStable: c2 === c1 };
+    if (!pull2.ok || c2 !== c1) {
+      result.reason = "persistence_failed";
+      bbArchiveLog("R2 probe FAILED persistence — the record did not survive a second independent read", result.steps.persistence);
+      return result;
+    }
+    result.ok = true;
+    bbArchiveLog("R2 probe SUCCESS — real round trip verified: push, read-back, checksum match, second independent read", { probeId: result.probeId });
+    return result;
+  } catch (e) {
+    result.reason = "exception";
+    result.error = String(e && e.message || e);
+    bbArchiveLog("R2 probe threw an exception", { error: result.error });
+    return result;
+  } finally {
+    result.ms = Date.now() - started;
+  }
 }
 /* === BB-ARCHIVE-V1 END === */
 
 setTimeout(function () { try { bbArchiveBoot(); } catch (_eBoot) {} }, 8000);
-setInterval(function () { try { if (bbArchiveUser()) bbArchiveVerifyPendingPicks().catch(() => {}); } catch (_eTick) {} }, 600000);
+setInterval(function () { try { if (bbArchiveUser()) { bbArchiveVerifyPendingPicks().catch(() => {}); bbArchiveBackupConfigs(false).catch(() => {}); } } catch (_eTick) {} }, 600000);
 
 function loadTrackedPicks() {
 return Array.isArray(AppState.tracker.state.activePicks) ? AppState.tracker.state.activePicks : [];

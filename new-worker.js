@@ -4106,7 +4106,7 @@ __name(learnJson, "learnJson");
 var HIST_V1_PREFIX = "hist/";
 var HIST_KEEP_VERSIONS = 5;
 var HIST_MAX_BYTES = 24 * 1024 * 1024;
-var HIST_KINDS = ["ledger", "repair", "picks", "samples"];
+var HIST_KINDS = ["ledger", "repair", "picks", "samples", "configs", "probe"];
 function histJson(data, status = 200) {
   return jsonResponse(data, status, TRACKER_NO_STORE_HEADERS);
 }

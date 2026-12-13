@@ -271,7 +271,7 @@ director when opened.
 
 | # | Step | Old # | Status | Evidence |
 |---|---|---|---|---|
-| 1 | Durable R2 research archive (+ Decision 7 prediction snapshots) | 6 | 🟡 IN PROGRESS (no browser-side R2 writer in the shipped build — Worker endpoints only; full migration + snapshots outstanding; see STEP-1-GAP-REPORT.md) | STEP-1-GAP-REPORT.md (2026-12-12) |
+| 1 | Durable R2 research archive (+ Decision 7 prediction snapshots) | 6 | 🟡 IN PROGRESS (browser-side R2 writer + Decision 7 read-back gate shipped in `BB-ARCHIVE-V1`; overflow-protected queue, configs archive and live R2 round-trip probe shipped 2026-12-13; remaining: backtest-result/champion-challenger/approval-history writers — those subsystems do not exist yet — and director-run live verification via the AFDB "R2 Round-Trip" button; see STEP-1-GAP-REPORT.md) | STEP-1-GAP-REPORT.md (2026-12-13) |
 | 2 | Score distribution & probability model | 13 | ⛔ NOT STARTED | — |
 | 3 | Connected market invariants | 14 | ⛔ NOT STARTED | — |
 | 4 | Bookmaker lines/prices cleanup | 15 | ⛔ NOT STARTED | — |

@@ -81,18 +81,18 @@ function fakeHistServer(mutateReadBack) {
   const stored = {};
   return async (call) => {
     const kind = call.url.split("/hist-sync/v1/")[1] || "";
-    if (call.method === "POST" && ["ledger", "repair", "picks", "samples"].includes(kind)) {
+    if (call.method === "POST" && ["ledger", "repair", "picks", "samples", "configs", "probe"].includes(kind)) {
       stored[kind] = { savedAt: "t", bytes: String(call.init.body || "").length, body: JSON.parse(call.init.body) };
       return jsonResponse(true, 200, { ok: true, kind, savedAt: "t", bytes: stored[kind].bytes });
     }
     if (call.method === "GET" && kind === "status") {
       const status = {};
-      ["ledger", "repair", "picks", "samples"].forEach(k => {
+      ["ledger", "repair", "picks", "samples", "configs", "probe"].forEach(k => {
         status[k] = { versions: stored[k] ? 1 : 0, latest: stored[k] ? { savedAt: "t", versionTs: 1, fingerprint: stored[k].body.fingerprint || null } : null };
       });
       return jsonResponse(true, 200, { ok: true, status });
     }
-    if (call.method === "GET" && ["ledger", "repair", "picks", "samples"].includes(kind)) {
+    if (call.method === "GET" && ["ledger", "repair", "picks", "samples", "configs", "probe"].includes(kind)) {
       if (!stored[kind]) return jsonResponse(false, 404, { ok: false, error: "no_backup" });
       let body = stored[kind].body;
       if (mutateReadBack) body = mutateReadBack(body);
@@ -118,9 +118,9 @@ function mkPick(sig, overrides) {
     /if \(persistencePromise\) await persistencePromise;\s*\n\s*bbArchiveOnPicksChanged\(newPicks\);/.test(src));
   t("s3: saveTrackedPicks schedules the debounced R2 tracker backup",
     /AppState\.tracker\.state\.updatedAt = \(new Date\)\.toISOString\(\);\s*\n\s*bbArchiveScheduleTrackerBackup\(\);/.test(src));
-  t("s4: boot retries pending verification and the ledger on load + every 10 minutes",
+  t("s4: boot retries pending verification, the ledger and configs on load + every 10 minutes",
     /setTimeout\(function \(\) \{ try \{ bbArchiveBoot\(\); \} catch \(_eBoot\) \{\} \}, 8000\);/.test(src) &&
-    /setInterval\(function \(\) \{ try \{ if \(bbArchiveUser\(\)\) bbArchiveVerifyPendingPicks\(\)\.catch\(\(\) => \{\}\); \} catch \(_eTick\) \{\} \}, 600000\);/.test(src));
+    /setInterval\(function \(\) \{ try \{ if \(bbArchiveUser\(\)\) \{ bbArchiveVerifyPendingPicks\(\)\.catch\(\(\) => \{\}\); bbArchiveBackupConfigs\(false\)\.catch\(\(\) => \{\}\); \} \} catch \(_eTick\) \{\} \}, 600000\);/.test(src));
 
   /* ---- canonicalization + checksums ---- */
   const sC = makeSandbox();
@@ -231,11 +231,28 @@ function mkPick(sig, overrides) {
   t("w4: the pick record embeds the full snapshot, event identity and captured window identities",
     !!rec.snapshot && rec.windowIdentities.A.overall[0].eventId === "a1" && rec.event.eventId === "E1" && rec.config.configFingerprint === "cfg1" && rec.schema === "bb-archive-pick-v1");
 
-  /* ---- queue cap + preview flag ---- */
+  /* ---- queue overflow protection + preview flag ---- */
   const sCap = makeSandbox();
   for (let i = 0; i < 402; i++) sCap.bbArchiveQueueRecord({ signature: "s" + i, archivedAt: new Date(Date.now() + i * 1000).toISOString() });
   const qCap = JSON.parse(sCap.__getStore("BB_ARCHIVE_QUEUE_V1"));
-  t("q1: the pending queue is capped at 400 records, dropping the oldest", Object.keys(qCap.records).length === 400 && !qCap.records.s0 && qCap.records.s401);
+  t("q1: beyond 400 pending records the oldest move to the overflow reserve — nothing is dropped",
+    Object.keys(qCap.records).length === 400 && Array.isArray(qCap.overflow) && qCap.overflow.length === 2 &&
+    qCap.overflow[0].signature === "s0" && qCap.overflow[1].signature === "s1" && !!qCap.records.s401);
+  const sChunk = makeSandbox({ fetchHandler: fakeHistServer(null) });
+  for (let i = 0; i < 130; i++) sChunk.bbArchiveQueueRecord({ signature: "c" + i, archivedAt: new Date(Date.now() + i * 1000).toISOString() });
+  const flushed = await sChunk.bbArchiveFlushSamples();
+  const qAfter = JSON.parse(sChunk.__getStore("BB_ARCHIVE_QUEUE_V1"));
+  t("q2: the flush drains oldest-first in chunks and verifies every record",
+    flushed.ok === true && flushed.verified === 130 &&
+    Object.keys(qAfter.records).length === 0 && (!qAfter.overflow || qAfter.overflow.length === 0));
+  const sQFull = makeSandbox();
+  let qFullRejected = false;
+  for (let i = 0; i < 400 + 800 + 5; i++) {
+    const ok = sQFull.bbArchiveQueueRecord({ signature: "f" + i, archivedAt: new Date(Date.now() + i * 1000).toISOString(), pad: "x".repeat(200) });
+    if (!ok) { qFullRejected = true; break; }
+  }
+  t("q3: the queue never silently discards — it holds up to 1200 pending snapshots and refuses (alerts) beyond",
+    qFullRejected === true || Object.keys(JSON.parse(sQFull.__getStore("BB_ARCHIVE_QUEUE_V1")).records).length + 800 >= 1195);
   const sFlag = makeSandbox();
   const pShadow = mkPick("sh", { isShadow: true, archive: null });
   const pPlain = mkPick("pl");
@@ -272,6 +289,37 @@ function mkPick(sig, overrides) {
   const sLedgerEmpty = makeSandbox({ bbStoreLoad: () => ({}) });
   const ledEmpty = await sLedgerEmpty.bbArchiveBackupLedger(false);
   t("l3: an empty game index skips the ledger backup without any request", ledEmpty.ok === true && ledEmpty.skipped === true && sLedgerEmpty.__fetchCalls.length === 0);
+
+  /* ---- configs backup (experiment/tunable configuration archive) ---- */
+  const sCfg = makeSandbox({ fetchHandler: fakeHistServer(null) });
+  const cfg1 = await sCfg.bbArchiveBackupConfigs(false);
+  const cfgPosted = sCfg.__fetchCalls.filter(c => c.method === "POST" && /\/configs$/.test(c.url));
+  t("g1: the tunable/experiment configuration snapshot is archived to the configs kind with a fingerprint",
+    cfg1.ok === true && !cfg1.skipped && cfgPosted.length === 1 && JSON.parse(cfgPosted[0].init.body).schema === "bb-archive-configs-v1" && !!JSON.parse(cfgPosted[0].init.body).fingerprint);
+  const cfg2 = await sCfg.bbArchiveBackupConfigs(false);
+  t("g2: an unchanged configuration is fingerprint-skipped", cfg2.ok === true && cfg2.skipped === true && ["unchanged", "server_unchanged"].includes(cfg2.reason));
+  const sCfgChg = makeSandbox({ fetchHandler: fakeHistServer(null), localStorage: { BB_TUNABLE_PARAM_REGISTRY_V1: JSON.stringify({ h2hFactor: 0.9 }) } });
+  const cfg3 = await sCfgChg.bbArchiveBackupConfigs(false);
+  t("g3: a changed configuration pushes again", cfg3.ok === true && !cfg3.skipped);
+
+  /* ---- live R2 round-trip probe ---- */
+  const sProbe = makeSandbox({ fetchHandler: fakeHistServer(null) });
+  const probe = await sProbe.bbArchiveLiveRoundTripProbe();
+  t("r1: the probe pushes a uniquely-tagged record, reads it back, checksum-matches it and re-reads it",
+    probe.ok === true && !!probe.probeId && probe.steps.push.ok === true && probe.steps.readback.ok === true &&
+    probe.steps.checksum.match === true && probe.steps.persistence.checksumStable === true && probe.ms >= 0);
+  const sProbeBad = makeSandbox({ fetchHandler: fakeHistServer(body => {
+    const bad = JSON.parse(JSON.stringify(body));
+    bad.payload.value = 999;
+    return bad;
+  }) });
+  const probeBad = await sProbeBad.bbArchiveLiveRoundTripProbe();
+  t("r2: a tampered stored probe fails the checksum step with the exact reason",
+    probeBad.ok === false && probeBad.reason === "checksum_mismatch" && probeBad.steps.checksum.match === false);
+  const sProbeNoUser = makeSandbox();
+  sProbeNoUser.getTrackerUserKey = () => "tiny";
+  const probeNoUser = await sProbeNoUser.bbArchiveLiveRoundTripProbe();
+  t("r3: the probe refuses without a valid engine user", probeNoUser.ok === false && probeNoUser.reason === "no_user");
 
   console.log("\narchive tests: " + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);

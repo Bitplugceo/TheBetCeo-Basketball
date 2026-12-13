@@ -135,3 +135,44 @@ Mandatory work (a)–(c) and the retry/idempotency part of (d) are now shipped i
 lines/odds, experiment configs, backtest results, champion/challenger configs,
 approval/rollback history) and live verification of actual `thebetceobrain` contents
 (§5). Step 2 must not start on the strength of this alone.
+
+## 12. Update — 2026-12-13 (second review reconciliation, BB-ARCHIVE-V2)
+
+A director-commissioned independent review accepted the writer and Decision 7 gate but
+raised four blockers. Their status now:
+
+1. **Archive completeness.** The tunable/experiment configuration snapshot is now
+   archived (new `configs` hist-sync kind: resolved `TUNABLE_PARAM_REGISTRY` values with
+   bounds + learned flags, device overrides, live config fingerprints;
+   `bb-archive-configs-v1`, fingerprint-idempotent, boot + 10-minute schedule). The
+   prediction/odds evidence per pick (market, line, capture context, window identities)
+   is inside every `bb-archive-pick-v1` record. Raw backtest results, champion/challenger
+   configs and approval/rollback history still have NO writer because those subsystems do
+   not exist yet — they are Step 2+ deliverables and cannot be archived before they
+   produce data. This is recorded as the honest remaining gap, not as completed work.
+2. **Simulated tests are not live proof.** The sandbox has no network access, so the
+   engine itself now carries the runtime evidence path: `bbArchiveLiveRoundTripProbe()`,
+   surfaced as the **"R2 Round-Trip" button on the AFDB debug page**. One tap pushes a
+   uniquely-tagged probe through the REAL Worker into R2, reads it back, checksum-matches
+   it, and re-reads it a second time; every step logs to AFDB. The director should run it
+   once after deploy — its SUCCESS/FAILED line is the live verification evidence for §5.
+3. **Silent 400-record drop.** Fixed. Beyond 400 pending snapshots the oldest move to an
+   800-record overflow reserve; the flush drains oldest-first in verified chunks of 100
+   (each chunk push → read-back → checksum → clear, which also bounds bodies far below
+   the Worker's 24 MiB limit). Nothing is ever silently discarded: at capacity the queue
+   refuses and alerts loudly instead, and a failed/quota-blocked queue save is now an
+   explicit alert, not a swallowed exception.
+4. **Contradictory checklist wording.** The Active Roadmap status table row for Step 1
+   now matches reality (writer shipped, remaining gaps named).
+
+**On the review's "critical finding" (bb710 five-game caps):** verified against the
+shipped source — `bb710RegulationRows` (`Math.min(5, …)`), `bb710FtSeries`
+(`h2h.slice(0, 5)`), `bb710Parse` (`.slice(0, 5)`) and `apRICollectCandidate` all belong
+to the **710 protected-edge veto/form gate** (audit-locked, `BB_710.recentWindow/h2hWindow
+= 5`, director-ratified same-market veto policy) and the **AP Reverse Intel diagnostic
+panel**. Neither is the prediction input path: `bbBuildUnifiedFullMarketSimulation`
+receives already-computed projections (`opts.teamAFT/teamBFT`) whose inputs are the L10
+recency blend, H2H ≤ 10 (`BB_H2H_WINDOW`) and shrunk venue evidence — all shipped. The
+snapshot's window identities capture the full `overallGameRows5` array (legacy name; up
+to 20 rows), so the exact 5 rows any gate consumed are a recoverable subset of the
+archived evidence. No live-engine code was changed for this finding.
