@@ -29,7 +29,8 @@ var LIVE_NO_STORE = {
 };
 var LIVE_TIMEOUT_MS = 1e4;
 var LIVE_MAX_GAMES = 60;
-var LIVE_HYDRATE_MAX = 12;
+var LIVE_HYDRATE_MAX = 4;
+var LIVE_HYDRATE_CACHE_MS = 60000;
 var LIVE_MARKETS = "219,225,223,68,90,227,228,69,70,236";
 function liveJson(obj, status, extra) {
   return new Response(JSON.stringify(obj), {
@@ -426,7 +427,12 @@ function bbLiveGameFromEvent(payload) {
   return { live: !!game, game };
 }
 __name(bbLiveGameFromEvent, "bbLiveGameFromEvent");
+var LIVE_HYDRATE_CACHE = new Map();
 async function hydrate(game, env) {
+  const hid = String(game && game.eventId || "");
+  const hc = LIVE_HYDRATE_CACHE.get(hid);
+  if (hc && Date.now() - hc.at < LIVE_HYDRATE_CACHE_MS)
+    return hc.game;
   try {
     const r = await sbFetchJson(env, "event?eventId=" + encodeURIComponent(game.eventId) + "&productId=3");
     if (!r.ok || !r.json)
@@ -435,7 +441,16 @@ async function hydrate(game, env) {
     const ev = d && (d.eventId ? d : d.event && d.event.eventId ? d.event : null);
     if (!ev)
       return null;
-    return normalizeGame(ev);
+    const normalized = normalizeGame(ev);
+    if (normalized) {
+      LIVE_HYDRATE_CACHE.set(hid, { at: Date.now(), game: normalized });
+      if (LIVE_HYDRATE_CACHE.size > 200) {
+        const cutoff = Date.now() - LIVE_HYDRATE_CACHE_MS;
+        for (const [k2, v2] of LIVE_HYDRATE_CACHE)
+          if (v2.at < cutoff) LIVE_HYDRATE_CACHE.delete(k2);
+      }
+    }
+    return normalized;
   } catch (_e) {
     return null;
   }
@@ -477,10 +492,10 @@ async function bbLiveRoute(request, url, env) {
     games = games.slice(0, LIVE_MAX_GAMES);
     if (full && games.length) {
       const head = games.slice(0, LIVE_HYDRATE_MAX);
-      const hydrated = await Promise.all(head.map(function (g) { return hydrate(g, env); }));
-      games = games.map(function(g, i) {
-        return i < LIVE_HYDRATE_MAX && hydrated[i] ? hydrated[i] : g;
-      });
+      for (let hi = 0; hi < head.length; hi++) {
+        const h = await hydrate(head[hi], env);
+        if (h) games[hi] = h;
+      }
     }
     const body = { ok: true, at: Date.now(), count: games.length, games };
     if (debug) {
