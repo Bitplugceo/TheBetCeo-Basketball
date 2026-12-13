@@ -40,7 +40,7 @@ old Steps 1, 2, 3, 4, 5.
 | 21 | Research UI redesign | DELETED (concept preserved) | Same |
 | 23 | Full chronological backtest | FOLDED into final step | The historical backtest cannot run on an empty baseline; evaluation moves forward |
 
-**Result:** the remaining work is re-rendered as the 8 active steps below. Old Steps
+**Result:** the remaining work is re-rendered as the 7 active steps below. Old Steps
 8, 10, 11, 12 and 16 — together with the concepts of old Steps 18, 19, 21 and the
 chronological backtest (old 23) — are combined into the LAST step: the learner and
 backtest upgrade. That step is about how future predictions are evaluated and upgraded
@@ -76,7 +76,7 @@ Authorized scope, exactly as directed:
    L10 is the verified input contract and window size. L10/L15/L20 are never blended
    into live output.
 3. L5 and L10 are kept as separate averages for study; L15 and L20 are retired
-   everywhere. The learner (Active Step 8) will later choose the best window from
+   everywhere. The learner (Active Step 7) will later choose the best window from
    accumulated settled picks.
 4. H2H stays Last 5. The BB-HIST-LAST20-V1 store markers (`BB-HIST-LAST20-V1`,
    `bb-last20-v1`, `BB_LAST20_V1`) are intentionally unchanged for data compatibility.
@@ -140,6 +140,18 @@ Execution rules (binding, unchanged in substance):
 6. **One authoritative configuration.** No independent learner (OMEGA, BBAL, GOD,
    coordinate tuner) may quietly overwrite an approved champion configuration.
 
+### DIRECTOR ORDER RECORD — simulation roadmap step retired (2026-12-13)
+
+Recorded at the director's explicit instruction ("delete step 2 also then renumber the
+list"): the roadmap's Active Step 2 (Score distribution and probability model, old
+Step 13) is deleted, together with `STEP-2-SIMULATION-AUDIT.md`. The live engine's
+existing paired-score simulation stays exactly as shipped — this order changes no live
+model behaviour. The step's outstanding verification concerns (executable simulation
+invariant tests; probability calibration once the Decision 7 archive has accumulated
+settled picks) fold into the learner and backtest step (now Active Step 7). Active
+Steps 3–8 were renumbered 2–7. The old Phase 1 `STEP-2-*` records are closed history
+and are untouched.
+
 ### Active Step 1 — Move the complete research archive into durable R2 storage (old Step 6)
 Raw fixtures/scores, verified scores, quarter + reg/OT data, historical lines and
 genuine odds, prediction snapshots, model calculations, experiment configs, backtest
@@ -174,17 +186,7 @@ champion/challenger configs, approval/rollback history) still have no writer, an
 live contents of the `thebetceobrain` bucket have not yet been verified from this repo
 (§5 of `STEP-1-GAP-REPORT.md`). The full archive migration remains outstanding.
 
-### Active Step 2 — Score distribution and probability model (old Step 13)
-Paired Team A/B simulation (never independent contradictory samples); total, margin,
-winner from the same pairs; uncertainty from verified errors; calibration measured
-(Brier, log loss, reliability, interval coverage/width). Re-rendered note: the live
-engine already simulates; this step formalizes and verifies that behaviour against
-this specification — it does not rebuild or silently change the approved model.
-Edge size ≠ probability.
-**Deliverable:** tested paired-score distribution with calibrated probabilities.
-**Status:** ⛔ NOT STARTED.
-
-### Active Step 3 — Make every supported market come from the same underlying score model (old Step 14)
+### Active Step 2 — Make every supported market come from the same underlying score model (old Step 14)
 FT = A+B; team totals from the same team distributions; margin/handicap/winner from the
 same margin distribution; 1H = Q1+Q2, 2H = Q3+Q4, FT = 1H+2H; quarters from actual
 period data (never FT/4); highest/lowest quarter from simulated quarters; per-market OT
@@ -193,7 +195,7 @@ transformations — violations → invalid / NO PLAY.
 **Deliverable:** one connected market calculation engine with final invariants.
 **Status:** ⛔ NOT STARTED.
 
-### Active Step 4 — Clean up bookmaker lines, odds and market comparisons (old Step 15)
+### Active Step 3 — Clean up bookmaker lines, odds and market comparisons (old Step 15)
 Separate records for bookmaker, fixture, market, selection, actual line, actual price,
 timestamps, source, selection ID, estimated-line and verified-price flags. Estimated
 lines never get fabricated odds. Team-total centres imply a split — compared, never
@@ -202,17 +204,17 @@ offered line; raw provider payload required; no invented ranges around integer l
 **Deliverable:** clean bookmaker data, true prices, exact-line comparisons.
 **Status:** ⛔ NOT STARTED.
 
-### Active Step 5 — Decision thresholds policy (old Step 17)
+### Active Step 4 — Decision thresholds policy (old Step 17)
 Probability floors, uncertainty ceilings, minimum sample bands, H2H eligibility,
 market-consistency checks (hard math failure vs bookmaker-disagreement warnings),
 real-odds/value threshold (genuine prices only — synthetic odds never enter).
 Re-rendered note: the CURRENT thresholds remain authoritative and in use; this step
 documents, tests and locks them. Any future change to them flows only through
-Active Step 8's evidence process.
+Active Step 7's evidence process.
 **Deliverable:** complete, tested decision-threshold policy.
 **Status:** ⛔ NOT STARTED.
 
-### Active Step 6 — Live integration lock (old Step 20)
+### Active Step 5 — Live integration lock (old Step 20)
 Normal prediction flow uses one authoritative configuration end-to-end; displayed
 configuration = actual configuration used; complete prediction snapshot saved (feeds
 Active Step 1's R2 snapshots). Existing systems (OMEGA, BBAL, GOD, coordinate tuner,
@@ -221,7 +223,7 @@ settings.
 **Deliverable:** live predictions driven by one auditable configuration.
 **Status:** ⛔ NOT STARTED.
 
-### Active Step 7 — Continuous data, prediction and settlement monitoring (old Step 22)
+### Active Step 6 — Continuous data, prediction and settlement monitoring (old Step 22)
 Data health, prediction health (finite, reconciled, calibrated, drift), settlement
 health (pushes, OT scope, official period scores, corrections recorded), configuration
 health. Controlled improvement with rollback only through the established approval
@@ -229,7 +231,7 @@ process.
 **Deliverable:** continuous monitoring, controlled improvement, dependable rollback.
 **Status:** ⛔ NOT STARTED.
 
-### Active Step 8 — LEARNER AND BACKTEST UPGRADE (LAST — merges old Steps 8, 10, 11, 12, 16; carries the concepts of old Steps 18, 19, 21 and the chronological backtest)
+### Active Step 7 — LEARNER AND BACKTEST UPGRADE (LAST — merges old Steps 8, 10, 11, 12, 16; carries the concepts of old Steps 18, 19, 21 and the chronological backtest)
 
 The original research steps assumed a saved-games archive for backtesting. That
 baseline no longer exists, so evaluation is re-rendered as a FORWARD system: it
@@ -290,7 +292,7 @@ director when opened.
 3. The learner must prove its decisions through chronological research and later
    validation; impressive in-sample results approve nothing. With the historical
    backtest archive gone, validation evidence is accumulated FORWARD from settled
-   future predictions (Active Step 8).
+   future predictions (Active Step 7).
 4. Every league and market carries its own evidence status within the master scope.
 5. The live engine uses one authoritative configuration; every prediction is reproducible
    from its saved inputs, formula version, configuration and market snapshot.
@@ -303,5 +305,5 @@ promotion without independent evidence CAN be guaranteed — and will be enforce
 
 The 2026-12-11 execution-order amendment ("chronological backtest runs last as
 Step 23") is superseded by the 2026-12-12 re-render above: the historical backtest
-cannot run on the empty data baseline, and its concept now lives inside Active Step 8
+cannot run on the empty data baseline, and its concept now lives inside Active Step 7
 as forward evaluation.
