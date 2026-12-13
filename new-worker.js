@@ -4420,7 +4420,7 @@ function bbMaintParseFlagText(text) {
   let j = null;
   try { j = JSON.parse(text); } catch (_e) { return { state: "unavailable", reason: "flag_malformed" }; }
   if (!j || typeof j !== "object" || Array.isArray(j)) return { state: "unavailable", reason: "flag_malformed" };
-  if (j.schema !== BB_MAINT_SCHEMA) return { state: "unavailable", reason: "flag_schema_unknown" };
+  if (j.schema !== BB_MAINT_SCHEMA) return { state: "unavailable", reason: "flag_schema_unknown", foundSchema: j.schema == null ? null : String(j.schema).slice(0, 60) };
   if (typeof j.enabled !== "boolean") return { state: "unavailable", reason: "flag_enabled_invalid" };
   return j.enabled ? { state: "frozen", flag: j } : { state: "disabled", flag: j };
 }
@@ -4443,7 +4443,30 @@ async function bbMaintRead(env) {
     }
     return { state: "disabled", flag: seed, bootstrapped: true };
   }
-  return bbMaintParseFlagText(text);
+  const parsed = bbMaintParseFlagText(text);
+  /* Self-heal (2026-12-13): a flag whose schema is not bb-maintenance-v1 permanently
+     blocked every gated route (flag_schema_unknown), and nothing in this Worker ever
+     writes such an object. If the stored object cannot possibly be an owner freeze
+     (enabled is not truthy), back the original up for inspection and replace it with
+     the default disabled flag, mirroring the missing-flag bootstrap. Anything that
+     could be a freeze (enabled truthy in any spelling), a non-object, or malformed
+     JSON still fails closed exactly as before. */
+  if (parsed.state === "unavailable" && parsed.reason === "flag_schema_unknown") {
+    let found = null;
+    try { found = JSON.parse(text); } catch (_pe) { found = null; }
+    const notAFreeze = !!found && typeof found === "object" && !Array.isArray(found) && found.enabled !== true && found.enabled !== "true" && found.enabled !== 1;
+    if (notAFreeze) {
+      const healed = { schema: BB_MAINT_SCHEMA, enabled: false, reason: "self-heal: unrecognised flag schema replaced with the default disabled flag (original backed up)", at: Date.now(), by: "self-heal" };
+      try {
+        await env.BRAIN_BUCKET.put("maintenance/v1/flag.unrecognised-" + Date.now() + ".json", text);
+        await env.BRAIN_BUCKET.put(BB_MAINT_KEY, JSON.stringify(healed));
+      } catch (_eHeal) {
+        return { state: "unavailable", reason: "flag_schema_unknown_heal_failed" };
+      }
+      return { state: "disabled", flag: healed, healed: true, healedFrom: parsed.foundSchema || null };
+    }
+  }
+  return parsed;
 }
 __name(bbMaintRead, "bbMaintRead");
 function bbMaintBlockedPayload(scope, state, reason) {
@@ -4477,7 +4500,7 @@ async function bbMaintRoute(request, env) {
     return jsonResponse({ ok: false, error: "no_bucket" }, 503);
   if (request.method === "GET") {
     const m = await bbMaintRead(env);
-    return jsonResponse({ ok: true, maintenance: { state: m.state, reason: m.flag && m.flag.reason || null, at: m.flag && m.flag.at || null, schema: m.flag && m.flag.schema || null }, unverifiable: m.state === "unavailable" ? { reason: m.reason } : null, flagKey: BB_MAINT_KEY }, 200);
+    return jsonResponse({ ok: true, maintenance: { state: m.state, reason: m.flag && m.flag.reason || null, at: m.flag && m.flag.at || null, schema: m.flag && m.flag.schema || null }, unverifiable: m.state === "unavailable" ? { reason: m.reason, foundSchema: m.foundSchema || null } : null, flagKey: BB_MAINT_KEY }, 200);
   }
   if (request.method !== "POST")
     return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
