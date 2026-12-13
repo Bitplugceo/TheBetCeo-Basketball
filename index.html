@@ -2755,7 +2755,8 @@ if (typeof _origSettle === "function") return _origSettle.apply(this, arguments)
 } catch (_e) {}
 })();
 const BB_H2H_FROM_ISO = "2024-01-01";
-const BB_H2H_WINDOW = 5;
+/* Director order 2026-12-13 (model adoption): H2H uses up to the 10 most recent eligible meetings inside the accepted season range — newest first, never padded or duplicated; the actual verified count is recorded and drives the reliability ramp. */
+const BB_H2H_WINDOW = 10;
 const BB_H2H_MIN_MEETINGS = 2;
 const BB_H2H_SUPPORT_SHARE = .6;
 var BB_710 = {
@@ -19309,7 +19310,7 @@ return true;
 const tA = a.startTimestamp || 0;
 const tB = b.startTimestamp || 0;
 return tB - tA;
-}).slice(0, 20);
+}).slice(0, BB_H2H_WINDOW);
 if (h2hMatches.length >= 2) {
 const newEntries = [];
 h2hMatches.forEach(m => {
@@ -19371,11 +19372,11 @@ const h2hB = merged.map(e => e.bFT);
 const h2hA1H = merged.filter(e => e.hasH1).map(e => e.aH1);
 const h2hB1H = merged.filter(e => e.hasH1).map(e => e.bH1);
 if (h2hA.length >= 2) {
-document.getElementById("aFTH2H").value = h2hA.slice(0, 20).join(",");
-document.getElementById("bFTH2H").value = h2hB.slice(0, 20).join(",");
+document.getElementById("aFTH2H").value = h2hA.slice(0, BB_H2H_WINDOW).join(",");
+document.getElementById("bFTH2H").value = h2hB.slice(0, BB_H2H_WINDOW).join(",");
 if (h2hA1H.length >= 2) {
-document.getElementById("a1HH2H").value = h2hA1H.slice(0, 20).join(",");
-document.getElementById("b1HH2H").value = h2hB1H.slice(0, 20).join(",");
+document.getElementById("a1HH2H").value = h2hA1H.slice(0, BB_H2H_WINDOW).join(",");
+document.getElementById("b1HH2H").value = h2hB1H.slice(0, BB_H2H_WINDOW).join(",");
 }
 bb710FillQuarterBoxes(merged);
 syncAllH2HCheckboxes(false);
@@ -19647,6 +19648,16 @@ type: "scalar",
 scope: "global",
 appliesTo: [ "ft", "h1" ],
 description: "Venue signal reliability constant (director order 2026-12-13, model adoption): the venue-vs-overall difference is shrunk by n/(n+K) using the verified venue game count n. Default 5 is provisional — the learner/backtest should select K per league from out-of-sample improvement.",
+lastVerifiedAt: null
+},
+h2hReliabilityK: {
+value: 5,
+min: 2,
+max: 20,
+type: "scalar",
+scope: "global",
+appliesTo: [ "ft", "h1", "h2" ],
+description: "H2H signal reliability constant (director order 2026-12-13, model adoption): the H2H blend share is R = n/(n+K) on the verified meeting count n, rising through the agreed 10-game maximum (2 -> 28.6%, 5 -> 50%, 10 -> 66.7% of the 35% cap). Default 5 is provisional — the learner/backtest should select K per league from out-of-sample improvement.",
 lastVerifiedAt: null
 },
 recencyBlendLambda: {
@@ -48729,7 +48740,7 @@ return isTeamA(g.teamAId) ? g[a] : g[b];
 };
 const setBox = function(id, arr) {
 const el = document.getElementById(id);
-if (el) el.value = arr.slice(0, 20).join(",");
+if (el) el.value = arr.slice(0, BB_H2H_WINDOW).join(",");
 };
 const pairs = function(aKey, bKey, bKeyOpp) {
 const A = [], B = [];
@@ -48871,11 +48882,17 @@ default:
 return null;
 }
 }
-function bbH2HRampShare(n) {
+/* Director order 2026-12-13 (model adoption): H2H influence now rises continuously with the verified meeting count through the agreed 10-game maximum instead of saturating at 5. Share = R = n/(n+K) with the learner-tunable h2hReliabilityK (default 5, provisional — the learner/backtest must validate K out of sample): 2 -> 28.6%, 5 -> 50%, 8 -> 61.5%, 10 -> 66.7%. Even a full 10-game H2H sample never applies the raw difference in full; the h2hMaxWeight cap still bounds the blend on top, and all existing risk penalties are untouched. */
+function bbH2HRampShare(n, league, marketKey) {
 const m = Math.floor(Number(n));
 if (!Number.isFinite(m) || m < 2) return 0;
-if (m >= 5) return 1;
-return m === 4 ? 27 / 35 : m === 3 ? 20 / 35 : 13 / 35;
+let k = 5;
+try {
+const raw = typeof getTunableParam === "function" ? getTunableParam("h2hReliabilityK", league, marketKey) : null;
+const num = raw == null ? NaN : Number(raw);
+if (bbStrictFinite(num)) k = Math.min(20, Math.max(2, num));
+} catch (_eK) {}
+return m / (m + k);
 }
 function getH2HWeight(lenA, lenB, context = {}) {
 const nA = bbStrictFinite(lenA) ? Math.max(0, Number(lenA)) : 0;
@@ -48929,7 +48946,7 @@ const contextContinuityFactor = bbStrictFinite(context.contextContinuityFactor) 
 const riskPenalty = divergencePenalty * volatilityPenalty * injuryGapPenalty;
 const capRaw = typeof window !== "undefined" && window.bbOmega && typeof window.bbOmega.coreWeight === "function" ? window.bbOmega.coreWeight("h2h", Number(getParam("h2hMaxWeight", league, marketKey) ?? FIXED_BLEND.h2hWeight), league, marketKey) : Number(getParam("h2hMaxWeight", league, marketKey) ?? FIXED_BLEND.h2hWeight);
 const maxWeight = Number.isFinite(capRaw) ? Math.max(0, Math.min(1, capRaw)) : Math.max(0, Math.min(1, FIXED_BLEND.h2hWeight));
-const raw = maxWeight * bbH2HRampShare(n) / riskPenalty;
+const raw = maxWeight * bbH2HRampShare(n, league, marketKey) / riskPenalty;
 return Math.max(0, Math.min(maxWeight, raw * factor * baseScale * tierFactor * blowoutFactor * paceFactor * temporalFactor * contextContinuityFactor));
 }
 function getCombinedOffDefVolatilityRatio(scoredSeries, allowedSeries, leagueVolLimit) {
@@ -50523,10 +50540,10 @@ marketKey: "ft",
 divergence: 0,
 volRatio: 1
 }, risk || {})), _near = (a, b) => Math.abs(a - b) < 1e-6;
-assert(_w(1) === 0 && _w(0) === 0 && _near(_w(2), .13) && _near(_w(3), .2) && _near(_w(4), .27) && _near(_w(5), .35) && _near(_w(8), .35), "H2H weight ramp: under 2 meetings 0, then 13% / 20% / 27% / 35%");
+assert(_w(1) === 0 && _w(0) === 0 && _near(_w(2), .35 * 2 / 7) && _near(_w(3), .35 * 3 / 8) && _near(_w(4), .35 * 4 / 9) && _near(_w(5), .35 * 5 / 10) && _near(_w(8), .35 * 8 / 13) && _near(_w(10), .35 * 10 / 15), "H2H weight ramp: under 2 meetings 0, then R = n/(n+5) rising through the 10-game maximum (10% / 13.1% / 15.6% / 17.5% / 21.5% / 23.3%)");
 assert(_w(5, {
 divergence: 40
-}) < _w(5) && _w(2) < _w(3) && _w(3) < _w(4) && _w(4) < _w(5), "H2H ramp rises with meetings and falls when H2H disagrees with form");
+}) < _w(5) && _w(2) < _w(3) && _w(3) < _w(4) && _w(4) < _w(5) && _w(5) < _w(8) && _w(8) < _w(10), "H2H ramp rises with meetings through the 10-game maximum and falls when H2H disagrees with form");
 }
 {
 const _g = (h2h, dir) => bb710Evaluate([], [], 220.5, dir || "OVER", h2h, []);
@@ -50703,13 +50720,14 @@ const _h2hMin = Number(BB_PROTECTED_EDGE_POLICY.h2h.minValid);
 const _wBelow = getH2HWeight(_h2hMin - 1, _h2hMin - 1, _h2hTestCtx);
 const _wAt = getH2HWeight(_h2hMin, _h2hMin, _h2hTestCtx);
 const _w5 = getH2HWeight(5, 5, _h2hTestCtx);
+const _w10 = getH2HWeight(10, 10, _h2hTestCtx);
 const _wTime = getH2HWeight(5, 5, Object.assign({}, _h2hTestCtx, {
 temporalFactor: .5
 }));
 const _wContinuity = getH2HWeight(5, 5, Object.assign({}, _h2hTestCtx, {
 contextContinuityFactor: .5
 }));
-assert(_wBelow === 0 && Math.abs(_wAt - .13) < 1e-9 && Math.abs(_w5 - .35) < 1e-9, "H2H weight retains its 2-to-5 sample ramp and 35% maximum");
+assert(_wBelow === 0 && Math.abs(_wAt - .1) < 1e-9 && Math.abs(_w5 - .175) < 1e-9 && Math.abs(_w10 - .35 * 10 / 15) < 1e-9 && _w10 > _w5, "H2H weight follows the n/(n+5) reliability ramp through the 10-game maximum under the 35% cap");
 assert(_wTime < _w5 && _wContinuity < _w5, "H2H blending is attenuated by elapsed-time and any supplied continuity evidence");
 assert(bbSignalProbability(2, "nba", "ft", 220.5) < bbSignalProbability(3, "nba", "ft", 220.5), "selected-side probability increases with edge");
 const _outLow = bbSignalOutcomeProbabilities(1, "nba", "ft", 220);
@@ -70848,15 +70866,15 @@ if (asOfOn) {
 try {
 const root = contextRoot || (typeof AppState !== "undefined" ? AppState.context?.data : null) || {};
 const safe = getMassacreH2HSeries(marketKey, root.fixtureMeta || (typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() : null), parsed, root, null);
-return (side === "A" ? safeArr(safe?.A) : safeArr(safe?.B)).slice(0, 20);
+return (side === "A" ? safeArr(safe?.A) : safeArr(safe?.B)).slice(0, BB_H2H_WINDOW);
 } catch (_safeH2H) {
 return [];
 }
 }
-if (side === "A" && marketKey === "ft") return (safeArr(parsed.aFTH2H) || []).slice(0, 20);
-if (side === "B" && marketKey === "ft") return (safeArr(parsed.bFTH2H) || []).slice(0, 20);
-if (side === "A" && marketKey === "h1") return (safeArr(parsed.a1HH2H) || []).slice(0, 20);
-if (side === "B" && marketKey === "h1") return (safeArr(parsed.b1HH2H) || []).slice(0, 20);
+if (side === "A" && marketKey === "ft") return (safeArr(parsed.aFTH2H) || []).slice(0, BB_H2H_WINDOW);
+if (side === "B" && marketKey === "ft") return (safeArr(parsed.bFTH2H) || []).slice(0, BB_H2H_WINDOW);
+if (side === "A" && marketKey === "h1") return (safeArr(parsed.a1HH2H) || []).slice(0, BB_H2H_WINDOW);
+if (side === "B" && marketKey === "h1") return (safeArr(parsed.b1HH2H) || []).slice(0, BB_H2H_WINDOW);
 return [];
 }
 function getPredictionClass(pick, recommendationTier = "") {
@@ -73561,10 +73579,10 @@ var bVolRatio = getCombinedOffDefVolatilityRatio(bScored, aAllowed, volLimit);
 var h2VolRatio = bbCombineCorrelatedTotalVolatilityRatio(aVolRatio, bVolRatio);
 var h2Volatility = Number.isFinite(h2VolRatio) && Number.isFinite(volLimit) ? h2VolRatio * volLimit : NaN;
 var h2h = getMassacreH2HSeries("h2", root.fixtureMeta || (typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() : null), parsed, root, null);
-var h2hA = h2h && h2h.competitionVerified === true && Array.isArray(h2h.A) ? h2h.A.slice(0, 20).filter(function(v) {
+var h2hA = h2h && h2h.competitionVerified === true && Array.isArray(h2h.A) ? h2h.A.slice(0, BB_H2H_WINDOW).filter(function(v) {
 return bbStrictFinite(v) && Number(v) >= 0;
 }).map(Number) : [];
-var h2hB = h2h && h2h.competitionVerified === true && Array.isArray(h2h.B) ? h2h.B.slice(0, 20).filter(function(v) {
+var h2hB = h2h && h2h.competitionVerified === true && Array.isArray(h2h.B) ? h2h.B.slice(0, BB_H2H_WINDOW).filter(function(v) {
 return bbStrictFinite(v) && Number(v) >= 0;
 }).map(Number) : [];
 var h2hWeights = h2h && Array.isArray(h2h.weights) ? h2h.weights.slice(0, h2hA.length) : null;
@@ -99639,9 +99657,10 @@ if (![ aS, aA, bS, bA ].every(Number.isFinite)) return NaN;
 let A = wOff * aS + (1 - wOff) * bA, B = wOff * bS + (1 - wOff) * aA;
 const hn = Math.min((s.aH || []).length, (s.bH || []).length);
 if (hn >= 3) {
-const hs = hCap * (hn >= 5 ? 1 : hn === 4 ? 27 / 35 : 20 / 35);
-A = (1 - hs) * A + hs * mean(s.aH.slice(0, Math.min(5, hn)));
-B = (1 - hs) * B + hs * mean(s.bH.slice(0, Math.min(5, hn)));
+/* Mirrors the live bbH2HRampShare reliability ramp (director order 2026-12-13): R = n/(n+5), rising through the 10-game H2H maximum instead of saturating at 5. */
+const hs = hCap * (hn / (hn + 5));
+A = (1 - hs) * A + hs * mean(s.aH.slice(0, Math.min(10, hn)));
+B = (1 - hs) * B + hs * mean(s.bH.slice(0, Math.min(10, hn)));
 }
 const mk = String(marketKey || "ft").toLowerCase();
 if (/_team_a$/.test(mk) || mk === "team_a") return A;
