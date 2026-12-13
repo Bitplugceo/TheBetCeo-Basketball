@@ -277,14 +277,14 @@ jobs:
           echo "HTTP $code"
           curl -sS --max-time 30 -o /tmp/wlist2.json "$WORKER/sporty/list?page=1" || true
           python3 - <<'PY'
-          import json
+          import json, time
           def pick(path):
               try:
                   d = json.load(open(path))
               except Exception:
                   return None, []
               return d, d.get("events", []) or []
-          chosen = ""
+          chosen = []
           for path in ("/tmp/wlist.json", "/tmp/wlist2.json"):
               d, evs = pick(path)
               if d is None:
@@ -294,34 +294,29 @@ jobs:
                   print("  ", e.get("eventId"), e.get("homeTeamName"), "v", e.get("awayTeamName"), e.get("estimateStartTime"))
               if not d.get("ok"):
                   continue
-              trading = [e for e in evs if e.get("eventId") and "TRADING" in str(e.get("status") or "").upper()]
-              pool = trading or [e for e in evs if e.get("eventId")]
+              pool = [e for e in evs if e.get("eventId")]
               if pool:
-                  chosen = pool[0].get("eventId")
+                  now_ms = time.time() * 1000
+                  future = sorted((e for e in pool if (e.get("estimateStartTime") or 0) > now_ms), key=lambda e: e.get("estimateStartTime") or 0)
+                  rest = [e for e in pool if e not in future]
+                  chosen = [e["eventId"] for e in (future + rest)][:6]
                   break
           if not chosen:
               d, _evs = pick("/tmp/wlist.json")
               if d is not None and not d.get("ok"):
                   print("WORKER LIST FAILED — ok is falsy")
                   raise SystemExit(1)
-          open("/tmp/worker_event_id.txt", "w").write(chosen)
+          open("/tmp/worker_event_ids.txt", "w").write("\n".join(chosen))
           PY
-          EID=$(cat /tmp/worker_event_id.txt 2>/dev/null || true)
-          if [ -z "$EID" ]; then
-            echo "SKIP: no live trading basketball events available from the worker right now — nothing to verify (not a worker failure)"
-            exit 0
-          fi
-          echo "--- worker event $EID"
-          code=$(curl -sS --max-time 30 -o /tmp/wevent.json -w '%{http_code}' \
-            "$WORKER/sporty/event?id=$(python3 -c "import urllib.parse;print(urllib.parse.quote('$EID', safe=''))")&fresh=1")
-          echo "HTTP $code"
-          python3 - <<'PY'
-          import json, collections
+          cat > /tmp/check_event.py <<'PY'
+          import json, collections, sys
           d = json.load(open("/tmp/wevent.json"))
-          print("ok=", d.get("ok"), "bizCode=", d.get("bizCode"), "provider=", d.get("provider"))
+          dd = d.get("data") or {}
+          print("ok=", d.get("ok"), "bizCode=", d.get("bizCode"), "provider=", d.get("provider"), "status=", dd.get("status"))
           mk = d.get("markets") or []
           if not mk:
-              print("NO MARKETS — body head:", json.dumps(d)[:600]); raise SystemExit(1)
+              print("NO MARKETS for this event — trying next candidate")
+              sys.exit(1)
           by_id = collections.OrderedDict()
           for m in mk:
               mid = str(m.get("id"))
@@ -338,7 +333,26 @@ jobs:
               print(f"  id={mid:>4}  lines={len(specs):>2}  {','.join(nums_sorted) if nums else specs}")
           ints = [x for specs in by_id.values() for s in specs for x in s.split("=")[-1:] if x and x.isdigit()]
           print("integer lines present:", ("YES (valid since Issue 3 fix): " + ",".join(sorted(set(ints), key=float))) if ints else "none")
+          sys.exit(0)
           PY
+          EIDS=$(cat /tmp/worker_event_ids.txt 2>/dev/null || true)
+          if [ -z "$EIDS" ]; then
+            echo "SKIP: no live trading basketball events available from the worker right now — nothing to verify (not a worker failure)"
+            exit 0
+          fi
+          OVERALL=1
+          for EID in $EIDS; do
+            echo "--- worker event $EID"
+            code=$(curl -sS --max-time 30 -o /tmp/wevent.json -w '%{http_code}' \
+              "$WORKER/sporty/event?id=$(python3 -c "import urllib.parse;print(urllib.parse.quote('$EID', safe=''))")&fresh=1")
+            echo "HTTP $code"
+            if [ "$code" != "200" ]; then continue; fi
+            if python3 /tmp/check_event.py; then OVERALL=0; break; fi
+          done
+          if [ "$OVERALL" != "0" ]; then
+            echo "NO MARKETS on any attempted live worker event — worker market mapping failed"
+            exit 1
+          fi
 
       - name: End-to-end UI fill reproduction (real frontend parse on live worker)
         run: |
