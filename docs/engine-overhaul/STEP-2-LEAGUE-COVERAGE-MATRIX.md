@@ -330,3 +330,16 @@ Evidence counts (recalculated from the records, Rev 5): VERIFIED 72 · ASSUMED 8
 | `vietnam_vba` | Y | Vietnam - VBA | vietnam* | 4 | STANDARD_FIBA | CODE-OBSERVED | sportradar | 20590 | 34618 | `—` | 17 |
 | `wnba` | Y | USA - WNBA | USA | 4 | VERIFIED | VERIFIED | espn | 486 | 486 | `usa-wnba` | 15 |
 | `wnba_pre` | Y | USA - WNBA Preseason | USA | 4 | VERIFIED | ASSUMED | espn | 9509 | 14458 | `—` | 15 |
+
+## Live key-spelling register (CI unclassified-key gate evidence)
+
+Live CI runs on 2026-12-13 proved the Cloudbet Sports API emits these exact key
+spellings, which differ from the catalog-snapshot spellings first registered:
+
+- `basketball.winning_margin` (full game; the registry previously held only `basketball.1st_half_winning_margin`)
+- `basketball.team_to_lead_by_points` (registry previously held only `basketball.any_team_to_lead_by_points`)
+- `basketball.team_total_maximum_consecutive_points` (registry previously held only `basketball.any_team_total_maximum_consecutive_points`)
+
+All three are registered in `CB_EXPLICITLY_UNSUPPORTED_MARKETS` in `new-worker.js`
+(no frontend input exists for them). They are recorded here so the unclassified-key
+CI gate (Issue 12) stays green and future catalog refreshes keep both spellings.
