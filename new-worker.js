@@ -3015,8 +3015,13 @@ async function bbSportyRoute(request, url, env, ctx) {
   if (p !== "/sporty/list" && p !== "/sporty/event") return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
-  if (p === "/sporty/list") return cbListRoute(request, url, env);
-  return cbEventRoute(request, url, env);
+  /* src=sportybet opts back into the legacy SportyBet feed below (gated, cached, stale-while-revalidate).
+     Default (no src) stays Cloudbet, so the engine's primary line source is unchanged. */
+  const sbSrc = String(url.searchParams.get("src") || "").toLowerCase();
+  if (sbSrc !== "sportybet" && sbSrc !== "sb") {
+    if (p === "/sporty/list") return cbListRoute(request, url, env);
+    return cbEventRoute(request, url, env);
+  }
 
   const requestId = sbReqId();
   const requestTrace = sbRequestTrace(request, url, requestId);

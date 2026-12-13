@@ -56757,6 +56757,17 @@ state.lastDoneAt = Math.max(Number(state.lastDoneAt || 0), now);
 var header = function(name) { try { return headers && headers.get ? headers.get(name) : null; } catch (_e) { return null; } };
 bbLinesLog("TIMING", "worker response ← " + mark.route, { requestId: mark.id, requestStartEpochMs: mark.startAt, responseEpochMs: now, workerRoundTripMs: now - mark.startAt, httpStatus: status, sincePrevStartMs: mark.sincePrevStartMs, sincePrevResponseMs: mark.sincePrevResponseMs, inFlight: state.inFlight, xSportyUpstream: header("X-Sporty-Upstream"), upstreamHttpStatus: header("X-Sporty-Upstream-Status"), upstreamRequestStartEpochMs: Number(header("X-Sporty-Request-Start")) || null, upstreamResponseEndEpochMs: Number(header("X-Sporty-Response-End")) || null, upstreamDurationMs: Number(header("X-Sporty-Duration-Ms")) || null, upstreamAttempts: Number(header("X-Sporty-Attempts")) || null, cacheStatus: header("X-Cache"), serverTiming: header("Server-Timing"), error: error ? String(error && error.message || error).slice(0, 160) : null, measurement: "engine page → Worker plus Worker-reported upstream SportyBet timing when present" });
 }
+function bbLineSource() {
+try { return localStorage.getItem("bb_line_source") === "sportybet" ? "sportybet" : "cloudbet"; } catch (_e) { return "cloudbet"; }
+}
+function bbLineSrcQS() {
+return bbLineSource() === "sportybet" ? "&src=sportybet" : "";
+}
+function bbSetLineSource(src) {
+try { localStorage.setItem("bb_line_source", src === "sportybet" ? "sportybet" : "cloudbet"); } catch (_e) {}
+try { _bbSpListCache = null; _bbSpListInflight = null; _bbSpEventCache = {}; _bbSpEventInflight = Object.create(null); } catch (_e) {}
+try { localStorage.removeItem("BB_SP_LIST_CACHE_V1"); } catch (_e) {}
+}
 async function bbSportyJson(url, opts) {
 opts = opts || {};
 var _url = String(url || "");
@@ -56930,7 +56941,7 @@ for (var page = 1; page <= maxPages; page++) {
 var js;
 try {
 /* Sequential pages match the proven selected-match flow. Each page is requested once; no retries or burst fan-out. */
-js = await bbSportyJson(base + "/sporty/list?page=" + page + (force && page === 1 ? "&fresh=1" : ""), {
+js = await bbSportyJson(base + "/sporty/list?page=" + page + (force && page === 1 ? "&fresh=1" : "") + bbLineSrcQS(), {
 needData: false,
 tries: 1,
 timeout: 15e3,
@@ -57159,7 +57170,7 @@ var hit = _bbSpLiveCheckCache[key];
 if (hit && Date.now() - Number(hit.at || 0) < BB_SP_LIVE_CHECK_TTL && hit.js) return hit.js;
 var running = _bbSpLiveCheckInflight[key];
 if (running) return running;
-var task = bbSportyJson(String(baseUrl || "") + "/sporty/event?id=" + encodeURIComponent(eventKey), opts).then(function(js) {
+var task = bbSportyJson(String(baseUrl || "") + "/sporty/event?id=" + encodeURIComponent(eventKey) + bbLineSrcQS(), opts).then(function(js) {
 _bbSpLiveCheckCache[key] = { at: Date.now(), js: js };
 return js;
 });
@@ -57180,7 +57191,7 @@ task = inflight;
 task = Promise.resolve(cached.js);
 } else {
 task = async function() {
-var envelope = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(eventKey) + (_fresh ? "&fresh=1" : ""), {
+var envelope = await bbSportyJson(base + "/sporty/event?id=" + encodeURIComponent(eventKey) + (_fresh ? "&fresh=1" : "") + bbLineSrcQS(), {
 tries: 1,
 timeout: 15e3,
 callSite: "bbSportyFetchEvent"
@@ -81697,6 +81708,12 @@ background:var(--panel-soft,#f6f7f9);color:inherit;text-align:center;display:blo
 <button type="button" data-r="TIME">Kickoff</button>
 </div>
 </div>
+<div class="apSetRow"><label>Line source</label>
+<div class="apSeg" id="apSrcSeg">
+<button type="button" data-src="cloudbet">Cloudbet</button>
+<button type="button" data-src="sportybet">SportyBet</button>
+</div>
+</div>
 </div>
 <div id="apBody">
 <div id="apParlayWrap"></div>
@@ -84109,6 +84126,9 @@ return b.dataset.g === S.cfg.minGrade;
 });
 markSeg("apRankSeg", function(b) {
 return b.dataset.r === (S.cfg.rankBy || "WIN");
+});
+markSeg("apSrcSeg", function(b) {
+return b.dataset.src === bbLineSource();
 });
 $("apLeaguesBtn").textContent = S.cfg.leagues.length ? "Leagues (" + S.cfg.leagues.length + ")" : "Leagues";
 $("apStart").disabled = running || !S.cfg.leagues.length;
@@ -87249,6 +87269,9 @@ S.cfg.minGrade = b.dataset.g;
 });
 seg("apRankSeg", function(b) {
 S.cfg.rankBy = b.dataset.r === "EV" || b.dataset.r === "TIME" ? b.dataset.r : "WIN";
+});
+seg("apSrcSeg", function(b) {
+bbSetLineSource(b.dataset.src);
 });
 $("apSortTime").addEventListener("click", function() {
 ctx.sortTime = ctx.sortTime !== true;
