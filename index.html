@@ -13805,7 +13805,7 @@ document.body.classList.add("dark-mode");
 }
 } catch (e) {}
 })();</script> 
- <style>.last5-label-note{font-size:10px;color:#777;font-weight:600;margin-left:3px;white-space:nowrap;}.last5-label-note.l10-incomplete{color:#e02020;}.l10-count-short{color:#e02020;font-weight:900;font-size:12px;}</style> 
+ <style>.last5-label-note{font-size:10px;color:#777;font-weight:600;margin-left:3px;white-space:nowrap;}.l10-count-short{color:#e02020;}</style> 
 </head>
 <body>
 <div id="engineLockOverlay">
@@ -112897,15 +112897,16 @@ else setTimeout(renderPanel, 300);
       var req = parseInt(span.getAttribute("data-required"), 10) || REQUIRED;
       var diagnostic = span.getAttribute("data-diagnostic") === "1";
       var label = diagnostic ? (n + "/" + req + " DIAGNOSTIC") : n >= req ? (n + "/" + req + " VERIFIED") : (n + "/" + req + " INCOMPLETE");
+      var short = !diagnostic && n > 0 && n < req;
       if (span.textContent !== label) {
-        if (!diagnostic && n < req) {
+        if (short) {
           span.innerHTML = '<span class="l10-count-short">' + n + '</span>/' + req + ' INCOMPLETE';
         } else {
           span.textContent = label;
         }
         updated++;
       }
-      span.classList.toggle("l10-incomplete", !diagnostic && n < req);
+      span.classList.toggle("l10-incomplete", short);
     }
     return updated;
   }

@@ -700,6 +700,10 @@ const qNumbers = n => seq(n, i => String(20 + i));
       sb.document.getElementById = id => (id === "aFTScoredHome" ? input : mkEl());
       sb.document.querySelectorAll = () => [span];
       vm.runInContext(l10Block, sb);
+      input.value = "";
+      vm.runInContext("bbUpdateSampleCountLabels()", sb);
+      t("red count: a pristine empty field (no fetch yet) reads plain 0/10 INCOMPLETE with no red markup and no red class",
+        span.textContent === "0/10 INCOMPLETE" && span.innerHTML.indexOf("l10-count-short") === -1 && !span.classes.has("l10-incomplete"), span.innerHTML);
       input.value = "80,81,82,83,84,85,86,87";
       vm.runInContext("bbUpdateSampleCountLabels()", sb);
       t("red count: an 8/10 field renders its short count in a red span (l10-count-short)",
@@ -709,6 +713,19 @@ const qNumbers = n => seq(n, i => String(20 + i));
       vm.runInContext("bbUpdateSampleCountLabels()", sb);
       t("red count: a 10/10 field reads VERIFIED with no red count markup",
         span.textContent === "10/10 VERIFIED" && span.innerHTML.indexOf("l10-count-short") === -1 && !span.classes.has("l10-incomplete"), span.textContent);
+      input.value = "80,81,82,83,84,85,86,87";
+      vm.runInContext("bbUpdateSampleCountLabels()", sb);
+      input.value = "";
+      vm.runInContext("bbUpdateSampleCountLabels()", sb);
+      t("red count: a field whose values are cleared reverts to plain grey with no red markup or class",
+        span.textContent === "0/10 INCOMPLETE" && span.innerHTML.indexOf("l10-count-short") === -1 && !span.classes.has("l10-incomplete"), span.innerHTML);
+      const cssRule = (html.match(/<style>\.last5-label-note\{[^<]*<\/style>/) || [""])[0];
+      t("red count: CSS colors only the short count digit, with no font-size or font-weight change",
+        cssRule.indexOf(".l10-count-short{color:#e02020;}") !== -1 &&
+        cssRule.indexOf("l10-count-short{color:#e02020;font-weight") === -1 &&
+        cssRule.indexOf("l10-count-short{color:#e02020;font-size") === -1, cssRule);
+      t("red count: CSS no longer colors the whole incomplete note red",
+        cssRule.indexOf(".last5-label-note.l10-incomplete{color") === -1, cssRule);
     }
 
     /* ---- J3. venue depth: previous seasons pad a short Home/Away side (current season first) ---- */
