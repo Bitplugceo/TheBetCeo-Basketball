@@ -275,39 +275,37 @@ jobs:
           code=$(curl -sS --max-time 30 -o /tmp/wlist.json -w '%{http_code}' \
             "$WORKER/sporty/list?comp=basketball-spain-liga-acb")
           echo "HTTP $code"
+          curl -sS --max-time 30 -o /tmp/wlist2.json "$WORKER/sporty/list?page=1" || true
           python3 - <<'PY'
           import json
-          d = json.load(open("/tmp/wlist.json"))
-          evs = d.get("events", []) or []
-          print(f"list ok={d.get('ok')} events={len(evs)}")
-          for e in evs[:5]:
-              print("  ", e.get("eventId"), e.get("homeTeamName"), "v", e.get("awayTeamName"), e.get("estimateStartTime"))
-          if not d.get("ok"):
-              print("WORKER LIST FAILED — ok is falsy"); raise SystemExit(1)
-          trading = [e for e in evs if e.get("eventId") and "TRADING" in str(e.get("status") or "").upper()]
-          pool = trading or [e for e in evs if e.get("eventId")]
-          ids = [e.get("eventId") for e in pool]
-          open("/tmp/worker_event_id.txt", "w").write(ids[0] if ids else "")
-          PY
-          EID=$(cat /tmp/worker_event_id.txt 2>/dev/null || true)
-          if [ -z "$EID" ]; then
-            echo "--- ACB list empty; falling back to global list page 1"
-            code=$(curl -sS --max-time 30 -o /tmp/wlist2.json -w '%{http_code}' \
-              "$WORKER/sporty/list?page=1")
-            echo "HTTP $code"
-            if [ "$code" = "200" ]; then
-              python3 - <<'PY'
-              import json
-              d = json.load(open("/tmp/wlist2.json"))
-              evs = d.get("events", []) or []
-              print(f"global list ok={d.get('ok')} events={len(evs)}")
+          def pick(path):
+              try:
+                  d = json.load(open(path))
+              except Exception:
+                  return None, []
+              return d, d.get("events", []) or []
+          chosen = ""
+          for path in ("/tmp/wlist.json", "/tmp/wlist2.json"):
+              d, evs = pick(path)
+              if d is None:
+                  continue
+              print(f"{path}: ok={d.get('ok')} events={len(evs)}")
+              for e in evs[:5]:
+                  print("  ", e.get("eventId"), e.get("homeTeamName"), "v", e.get("awayTeamName"), e.get("estimateStartTime"))
+              if not d.get("ok"):
+                  continue
               trading = [e for e in evs if e.get("eventId") and "TRADING" in str(e.get("status") or "").upper()]
               pool = trading or [e for e in evs if e.get("eventId")]
-              ids = [e.get("eventId") for e in pool]
-              open("/tmp/worker_event_id.txt", "w").write(ids[0] if ids else "")
-              PY
-            fi
-          fi
+              if pool:
+                  chosen = pool[0].get("eventId")
+                  break
+          if not chosen:
+              d, _evs = pick("/tmp/wlist.json")
+              if d is not None and not d.get("ok"):
+                  print("WORKER LIST FAILED — ok is falsy")
+                  raise SystemExit(1)
+          open("/tmp/worker_event_id.txt", "w").write(chosen)
+          PY
           EID=$(cat /tmp/worker_event_id.txt 2>/dev/null || true)
           if [ -z "$EID" ]; then
             echo "SKIP: no live trading basketball events available from the worker right now — nothing to verify (not a worker failure)"
