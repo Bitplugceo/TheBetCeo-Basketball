@@ -89750,6 +89750,7 @@ let bbALFallbackWriteRetries = 0;
 let bbALFallbackBatchWriteQueue = new Map;
 let bbALFallbackBatchWriteResolvers = [];
 let bbALMarketRowsCache = null;
+let bbALSettledGateIndexCache = null;
 let bbALForecastErrorRowsCache = new Map;
 let bbALForecastErrorProfileCache = new Map;
 let bbALTrainingRowsCache = new Map;
@@ -89803,6 +89804,7 @@ return new Promise(resolve => setTimeout(resolve, 12));
 function bbALInvalidateCaches(includeRows) {
 if (includeRows !== false) {
 bbALMarketRowsCache = null;
+bbALSettledGateIndexCache = null;
 bbALForecastErrorRowsCache.clear();
 bbALForecastErrorProfileCache.clear();
 bbALTrainingRowsCache.clear();
@@ -93928,6 +93930,59 @@ const result = Array.from(by.values()).sort((a, b) => a.eventDateMs - b.eventDat
 bbALThresholdEventsCache.set(bucket, result);
 return result;
 }
+function bbALSettledGateIndex() {
+if (bbALSettledGateIndexCache) return bbALSettledGateIndexCache;
+const events = new Map;
+const addEvent = (key, bucket) => {
+if (!key || !bucket) return;
+let e = events.get(key);
+if (!e) {
+e = new Set;
+events.set(key, e);
+}
+e.add(bucket);
+};
+bbALAllMarketRows().forEach(({batch: b, market: m}) => {
+if (!b || !m) return;
+if (!/^(WIN|LOSS|PUSH)$/i.test(String(m.result || ""))) return;
+const bucket = bbALBucket(m.marketKey);
+if (!bucket) return;
+const dateMs = Number(b.eventDateMs);
+if (!Number.isFinite(dateMs) || dateMs <= 0) return;
+const idOk = b.eventIdVerified && b.eventId;
+const key = idOk ? "id:" + String(b.eventId) : "n|" + String(b.league || "").toLowerCase() + "|" + bbALNormalizeName(b.homeTeam || "") + "|" + bbALNormalizeName(b.awayTeam || "") + "|" + new Date(dateMs).toISOString().slice(0, 10);
+addEvent(key, bucket);
+});
+try {
+const st = typeof bbALGetLegacyTrackerState === "function" ? bbALGetLegacyTrackerState() : null;
+[ "activePicks", "archivedPicks" ].forEach(k => {
+const list = st && Array.isArray(st[k]) ? st[k] : [];
+list.forEach(p => {
+if (!p) return;
+if (!/^(win|loss|push)$/i.test(String(p.resultStatus || ""))) return;
+const bucket = bbALBucket(typeof bbALLegacyMarketKey === "function" ? bbALLegacyMarketKey(p.marketKey) : p.marketKey);
+if (!bucket) return;
+const dateMs = bbALDateMs(p.eventDate || p.startTime || p.kickoffTime || p.scheduledAt || p.eventTimestamp);
+if (!dateMs) return;
+const eid = String(p.eventId || "").trim();
+const lg = String(p.league || "").toLowerCase().trim();
+const idOk = eid && !/^manual-/i.test(eid);
+const key = idOk ? "id:" + eid : "n|" + lg + "|" + bbALNormalizeName(p.homeTeam || "") + "|" + bbALNormalizeName(p.awayTeam || "") + "|" + new Date(dateMs).toISOString().slice(0, 10);
+addEvent(key, bucket);
+});
+});
+} catch (_trk) {}
+const bucketCounts = {};
+events.forEach(e => e.forEach(bucket => {
+bucketCounts[bucket] = (bucketCounts[bucket] || 0) + 1;
+}));
+bbALSettledGateIndexCache = {
+eventCount: events.size,
+bucketCounts: bucketCounts
+};
+return bbALSettledGateIndexCache;
+}
+
 function bbALReturnForOutcome(outcome, odds) {
 const r = String(outcome || "").toUpperCase(), d = Number(odds);
 if (!(Number.isFinite(d) && d > 1.01 && d < 15)) return null;
@@ -93995,20 +94050,22 @@ eventScores: eventScores
 function bbALAnalyzeThresholdBucket(bucket) {
 const events = bbALGetThresholdEvents(bucket);
 const current = bbALActiveMultiplier(bucket);
-if (events.length < BB_AL_MIN_THRESHOLD_EVENTS) return {
+const _gateEvents = typeof bbALSettledGateIndex === "function" ? bbALSettledGateIndex() : null;
+const gateEventCount = _gateEvents && Number.isFinite(Number(_gateEvents.bucketCounts[bucket])) ? Number(_gateEvents.bucketCounts[bucket]) : events.length;
+if (gateEventCount < BB_AL_MIN_THRESHOLD_EVENTS) return {
 bucket: bucket,
 status: "GATHERING",
-eventCount: events.length,
+eventCount: gateEventCount,
 required: BB_AL_MIN_THRESHOLD_EVENTS,
 currentMultiplier: current,
-reason: "Guard needs " + BB_AL_MIN_THRESHOLD_EVENTS + " distinct, pre-game settled events in this market family."
+reason: "Guard needs " + BB_AL_MIN_THRESHOLD_EVENTS + " distinct settled events in this market family; have " + gateEventCount + " (every settled game counts, from the ledger and the tracker)."
 };
 const cut = Math.max(1, Math.min(events.length - 1, Math.floor(events.length * .7)));
 const train = events.slice(0, cut), test = events.slice(cut);
 if (test.length < 25) return {
 bucket: bucket,
 status: "GATHERING",
-eventCount: events.length,
+eventCount: gateEventCount,
 required: BB_AL_MIN_THRESHOLD_EVENTS,
 currentMultiplier: current,
 reason: "Not enough chronological holdout events."
@@ -94029,7 +94086,7 @@ multiplier: mult,
 if (Math.abs(best.multiplier - current) < .001) return {
 bucket: bucket,
 status: "NO_CHANGE",
-eventCount: events.length,
+eventCount: gateEventCount,
 trainCount: train.length,
 testCount: test.length,
 currentMultiplier: current,
@@ -94045,7 +94102,7 @@ const promote = enoughSelections && ci.mean >= .035 && ci.low > 0;
 return {
 bucket: bucket,
 status: promote ? "PROVEN" : "HOLDOUT_FAILED",
-eventCount: events.length,
+eventCount: gateEventCount,
 trainCount: train.length,
 testCount: test.length,
 currentMultiplier: current,
@@ -97285,7 +97342,14 @@ t: now
 const fd = bboFdr(cells), nl = bboNull(rows, 30), led = bboLedgerRead();
 const state = c => c.e.ne >= BBO.UP_MIN_N && c.e.pGood >= BBO.UP_P && c.e.evLo > 0 ? "PROMOTE-ELIGIBLE (shadow)" : c.e.ne >= BBO.DOWN_MIN_N && c.e.pBad >= BBO.DOWN_P ? "DOWNGRADE-ELIGIBLE (shadow)" : c.n >= BBO.MIN_CELL ? "SHADOW" : "OBSERVE";
 const cellRows = cells.slice(0, BBO.MAX_ROWS).map(c => "<tr><td><b>" + E(c.league) + "</b><small>" + E(c.mk) + " · " + E(c.grp) + "</small></td><td>" + c.n + "</td><td>" + pc(c.w, c.n) + "</td><td>" + (c.e.pGood * 100).toFixed(0) + "%</td><td>" + state(c) + "</td><td>" + Math.max(0, Math.ceil(BBO.DOWN_MIN_N - c.e.ne)) + "</td><td>" + Math.max(0, Math.ceil(BBO.UP_MIN_N - c.e.ne)) + "</td></tr>").join("") || '<tr><td colspan="7" class="bbal-empty">No eligible graded games yet.</td></tr>';
-const famRows = [ "ft", "h1", "team", "h1team", "quarter", "qext", "winner" ].map(k => "<tr><td>" + k + "</td><td>" + (F.fam[k] || 0) + "</td><td>" + Math.max(0, BB_AL_MIN_THRESHOLD_EVENTS - (F.fam[k] || 0)) + "</td></tr>").join("");
+let _settledFam = {};
+try {
+_settledFam = (typeof bbALSettledGateIndex === "function" ? bbALSettledGateIndex() : {}).bucketCounts || {};
+} catch (_sfE) {}
+const famRows = [ "ft", "h1", "team", "h1team", "quarter", "qext", "winner" ].map(k => {
+const n = Math.max(F.fam[k] || 0, _settledFam[k] || 0);
+return "<tr><td>" + k + "</td><td>" + n + "</td><td>" + Math.max(0, BB_AL_MIN_THRESHOLD_EVENTS - n) + "</td></tr>";
+}).join("");
 const whyRows = Object.keys(F.why).sort((a, b) => F.why[b] - F.why[a]).map(k => "<tr><td>" + E(k) + "</td><td>" + F.why[k] + "</td></tr>").join("");
 return bboPowersHtml() + '<section class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Overseer evidence tracker</div><div class="bbal-card-sub">Learns from PLAY and threshold-blocked NO PLAY picks. Replays what the Overseer would have done and grades it against the baseline. A live power appears in the card above only after every evidence bar passes.</div></div></div><div class="bbal-tablewrap"><table><thead><tr><th>Walk-forward replay</th><th>Picks</th><th>Hit</th><th>Unit ROI @1.85 (proxy)</th></tr></thead><tbody>' + "<tr><td>Baseline engine PLAYs</td><td>" + bt.base.n + "</td><td>" + pc(bt.base.w, bt.base.n) + "</td><td>" + roi(bt.base) + "</td></tr>" + "<tr><td>With Overseer (shadow)</td><td>" + bt.shadow.n + "</td><td>" + pc(bt.shadow.w, bt.shadow.n) + "</td><td>" + roi(bt.shadow) + "</td></tr>" + "<tr><td>Would downgrade</td><td>" + bt.down.n + "</td><td>" + pc(bt.down.w, bt.down.n) + "</td><td>" + roi(bt.down) + "</td></tr>" + "<tr><td>Would promote</td><td>" + bt.up.n + "</td><td>" + pc(bt.up.w, bt.up.n) + "</td><td>" + roi(bt.up) + "</td></tr></tbody></table></div>" + '<div class="bbal-notice"><b>Luck guard:</b> ' + fd.pass + " of " + fd.tested + " league-markets (" + BBO.MIN_CELL + "+ games) beat break-even after false-discovery control; shuffled outcomes pass about " + nl.toFixed(2) + ". Real passes must clearly exceed that before any power is switched on.<br><b>Ledger:</b> " + led.length + " cycles, chain " + (bboLedgerOk(led) ? "intact" : "BROKEN") + ".</div>" + '<div class="bbal-tablewrap"><table><thead><tr><th>Threshold family</th><th>Distinct games</th><th>Needed to 90</th></tr></thead><tbody>' + famRows + "</tbody></table></div>" + '<div class="bbal-tablewrap"><table><thead><tr><th>Why settled rows are not usable (' + F.f.settled + " settled → " + F.f.pregame + " pre-game → " + F.f.usable + " usable → " + F.uniq + " unique)</th><th>Rows</th></tr></thead><tbody>" + whyRows + "</tbody></table></div>" + '<div class="bbal-tablewrap"><table><thead><tr><th>League · market</th><th>Games</th><th>Win%</th><th>P(beats BE)</th><th>State</th><th>To 20</th><th>To 40</th></tr></thead><tbody>' + cellRows + "</tbody></table></div></section>";
 } catch (e) {
@@ -100351,6 +100415,51 @@ leagueProgress: {}
 const lgOf = b => norm(b && b.league) || "unknown";
 const raw = allRowsRaw().filter(({b: b, m: m}) => Object.prototype.hasOwnProperty.call(SID, String(m.marketKey || "").toLowerCase()) && fin(m.actualValue) && fin(b.eventDateMs) && fin(b.capturedAtMs) && b.capturedAtMs < b.eventDateMs && b.eventDateVerified && b.eventIdVerified && b.eventIdentityVerified === true && !b.homeAwayReversedWarning && m.settledAt && Number.isFinite(Date.parse(m.settledAt)) && /^(WIN|LOSS|PUSH)$/i.test(String(m.result || "")));
 const latest = latestPerEventMarket(raw);
+const settledByMkt = new Map;
+const settledAdd = (mkt, scope, id) => {
+const mkKey = String(mkt || "").toLowerCase();
+if (!Object.prototype.hasOwnProperty.call(SID, mkKey) || !scope) return;
+const byScope = settledByMkt.get(mkKey) || new Map;
+settledByMkt.set(mkKey, byScope);
+const set = byScope.get(scope) || new Set;
+byScope.set(scope, set);
+if (id) {
+set.add(id);
+const all = byScope.get("__all") || new Set;
+byScope.set("__all", all);
+all.add(id);
+}
+};
+allRowsRaw().forEach(({b: b, m: m}) => {
+if (!b || !m) return;
+if (!/^(WIN|LOSS|PUSH)$/i.test(String(m.result || ""))) return;
+const dateMs = Number(b.eventDateMs);
+if (!Number.isFinite(dateMs) || dateMs <= 0) return;
+const id = b.eventIdVerified && b.eventId ? String(b.eventId) : norm(b.league) + "|" + norm(b.homeTeam) + "|" + norm(b.awayTeam) + "|" + new Date(dateMs).toISOString().slice(0, 10);
+settledAdd(m.marketKey, lgOf(b) + (compOf(b) ? "|COMP:" + compOf(b) : ""), id);
+});
+try {
+const _tst = typeof bbALGetLegacyTrackerState === "function" ? bbALGetLegacyTrackerState() : null;
+[ "activePicks", "archivedPicks" ].forEach(k => {
+const list = _tst && Array.isArray(_tst[k]) ? _tst[k] : [];
+list.forEach(p => {
+if (!p || !/^(win|loss|push)$/i.test(String(p.resultStatus || ""))) return;
+const mk = typeof bbALLegacyMarketKey === "function" ? bbALLegacyMarketKey(p.marketKey) : String(p.marketKey || "").toLowerCase();
+const dateMs = Date.parse(String(p.eventDate || "")) || 0;
+if (!dateMs) return;
+const lg = norm(p.league) || "unknown";
+const eid = String(p.eventId || "").trim();
+const id = eid && !/^manual-/i.test(eid) ? eid : lg + "|" + norm(p.homeTeam) + "|" + norm(p.awayTeam) + "|" + new Date(dateMs).toISOString().slice(0, 10);
+settledAdd(mk, lg, id);
+});
+});
+} catch (_sgTrk) {}
+const settledCountFor = (mkt, scope) => {
+const byScope = settledByMkt.get(String(mkt || "").toLowerCase());
+if (!byScope) return 0;
+if (scope == null) return byScope.has("__all") ? byScope.get("__all").size : 0;
+return (byScope.get(scope) || new Set).size;
+};
 const FT_FAMILY = {
 ft: 1,
 team_a: 1,
@@ -100359,14 +100468,16 @@ winner: 1,
 handicap: 1
 };
 const minGamesFor = mkt => FT_FAMILY[String(mkt || "").toLowerCase()] ? 60 : 120;
-const fitScope = (rows, scopeKey, mkt) => {
+const fitScope = (rows, scopeKey, mkt, gateN) => {
 const N = rows.length, minGames = minGamesFor(mkt);
+const settledN = Number.isFinite(Number(gateN)) ? Number(gateN) : N;
 const qxN = rows.filter(r => r.s && r.s.src === "qx-store").length;
 const srcTxt = qxN ? " " + qxN + " of these use score series rebuilt from the verified game store (strictly pre-game results only)." : "";
 const res = {
-n: N,
+n: settledN,
+fitN: N,
 status: "GATHERING",
-note: "Need " + minGames + "+ settled games with recorded score series; have " + N + "." + srcTxt
+note: "Need " + minGames + "+ settled games; have " + settledN + " settled (" + N + " with full replay inputs)." + srcTxt
 };
 if (N >= 40) {
 const cut = Math.floor(N * .6), grid = [];
@@ -100428,7 +100539,7 @@ const isDefault = best.th.wo === def.wo && best.th.hc === def.hc && best.th.rho 
 if (isDefault) {
 res.status = "KEEP";
 res.note = "Current baseline was already best of the tested offense/defense, H2H and recency settings.";
-} else if (N >= minGames && ci.low > 0 && ci.mean >= .15 && res.replica.fidelity <= 1.15) {
+} else if (settledN >= minGames && ci.low > 0 && ci.mean >= .15 && res.replica.fidelity <= 1.15) {
 res.status = "PROVEN";
 res.note = "Beats the current blend on unseen later games by " + ci.mean.toFixed(2) + " pts MAE (95% range " + ci.low.toFixed(2) + " to " + ci.high.toFixed(2) + ").";
 } else if (ci.mean > 0) {
@@ -100459,18 +100570,20 @@ lg: lgOf(r.b),
 batch: r.b
 };
 }).filter(Boolean).sort((a, b) => a.t - b.t);
-out[mkt] = fitScope(rows, mkt, mkt);
+out[mkt] = fitScope(rows, mkt, mkt, settledCountFor(mkt, null));
 const byComp = {};
 rows.forEach(r => {
 const comp = compOf(r.batch);
 const key = r.lg + "|COMP:" + comp;
 (byComp[key] = byComp[key] || []).push(r);
 });
-out.leagueProgress[mkt] = Object.keys(byComp).map(key => ({
+const _settledByScope = settledByMkt.get(mkt) || new Map;
+const _scopeKeys = new Set([ ...Object.keys(byComp), ...Array.from(_settledByScope.keys()).filter(k => k !== "__all") ]);
+out.leagueProgress[mkt] = Array.from(_scopeKeys).map(key => ({
 scope: key,
-n: byComp[key].length
+n: settledCountFor(mkt, key)
 })).sort((a, b) => b.n - a.n);
-Object.keys(byComp).filter(key => byComp[key].length >= minGamesFor(mkt)).sort((a, b) => byComp[b].length - byComp[a].length).forEach(scope => {
+Object.keys(byComp).filter(key => settledCountFor(mkt, key) >= minGamesFor(mkt)).sort((a, b) => settledCountFor(mkt, b) - settledCountFor(mkt, a)).forEach(scope => {
 out.leagues[scope + "|" + mkt] = Object.assign(fitScope(byComp[scope], scope + "|" + mkt, mkt), {
 scope: scope,
 mkt: mkt
@@ -102308,7 +102421,7 @@ body += bar(Math.min(1, (t.eventCount || 0) / 120), esc(String(t.bucket)) + " ·
 const lp = S.core.last && S.core.last.leagueProgress || {};
 [ "ft", "h1" ].forEach(m => {
 const c = S.core.last && S.core.last[m];
-if (c) body += bar(Math.min(1, (c.n || 0) / 120), "Blend lab " + m.toUpperCase() + " (all leagues) · " + (c.n || 0) + " / 120 games with score series · " + esc(c.status));
+if (c) body += bar(Math.min(1, (c.n || 0) / 120), "Blend lab " + m.toUpperCase() + " (all leagues) · " + (c.n || 0) + " / 120 settled games (fit uses the " + (c.fitN != null ? c.fitN : c.n) + " with full replay inputs) · " + esc(c.status));
 (lp[m] || []).slice(0, 4).forEach(x => {
 body += bar(Math.min(1, x.n / 120), "&nbsp;&nbsp;" + m.toUpperCase() + " · " + esc(x.league) + " · " + x.n + " / 120 games (own blend unlocks at 120)");
 });
