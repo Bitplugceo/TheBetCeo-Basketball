@@ -313,7 +313,7 @@ jobs:
               nums_sorted = sorted(nums, key=lambda x: float(x)) if nums else specs
               print(f"  id={mid:>4}  lines={len(specs):>2}  {','.join(nums_sorted) if nums else specs}")
           ints = [x for specs in by_id.values() for s in specs for x in s.split("=")[-1:] if x and x.isdigit()]
-          print("integer (push) lines present:", "YES — BUG" if ints else "none ✓")
+          print("integer lines present:", ("YES (valid since Issue 3 fix): " + ",".join(sorted(set(ints), key=float))) if ints else "none")
           PY
 
       - name: End-to-end UI fill reproduction (real frontend parse on live worker)
