@@ -4375,9 +4375,14 @@ __name(histHandleIngest, "histHandleIngest");
    the BB_ADMIN_TOKEN Worker secret (X-Admin-Token header or Bearer). Missing secret or
    wrong token => reject. Fail closed for administrative access too.
    CORRECTION-2: fail-closed freeze. Only an explicitly verified flag
-   { schema: bb-maintenance-v1, enabled: false } permits writers. Missing / malformed /
+   { schema: bb-maintenance-v1, enabled: false } permits writers. Malformed /
    unknown-schema / invalid-enabled / unreadable flag / unavailable bucket all BLOCK
-   writers with 503 maintenance_state_unavailable. No in-isolate cache: every protected
+   writers with 503 maintenance_state_unavailable. One deliberate exception (director
+   order 2026-12-13, "fix the real issue so it never comes up again"): a DEFINITIVELY
+   ABSENT flag (clean R2 read, object missing) self-seeds the default disabled flag
+   once and permits writers — a fresh bucket must not brick every sync. An owner
+   freeze is always an existing written object, so absence can never mask a freeze;
+   read failures and malformed flags still fail closed. No in-isolate cache: every protected
    write/restore re-reads the authoritative flag, so a stale disabled state can never
    survive the owner activating the freeze. DO ticks no-op (no writes, no auto-arm) on
    frozen OR unverifiable state.
@@ -4429,22 +4434,33 @@ async function bbMaintRead(env) {
   } catch (e) {
     return { state: "unavailable", reason: "flag_read_failed", error: String(e && e.message || e) };
   }
+  if (text == null) {
+    const seed = { schema: BB_MAINT_SCHEMA, enabled: false, reason: "bootstrap: fresh bucket seeded with the default disabled flag so writers are never permanently blocked (an owner freeze is always an existing written object, so absence can never mask one)", at: Date.now(), by: "bootstrap" };
+    try {
+      await env.BRAIN_BUCKET.put(BB_MAINT_KEY, JSON.stringify(seed));
+    } catch (_eSeed) {
+      return { state: "unavailable", reason: "flag_missing_seed_failed" };
+    }
+    return { state: "disabled", flag: seed, bootstrapped: true };
+  }
   return bbMaintParseFlagText(text);
 }
 __name(bbMaintRead, "bbMaintRead");
-function bbMaintBlockedPayload(scope, state) {
+function bbMaintBlockedPayload(scope, state, reason) {
   const code = state === "frozen" ? "maintenance_freeze" : "maintenance_state_unavailable";
-  return { ok: false, error: code, detail: code === "maintenance_freeze" ? "Data writers and cloud restore are frozen by the owner (Phase C1)." : "Maintenance state could not be verified; writers stay blocked (fail closed).", scope: String(scope || "sync"), at: Date.now() };
+  const base = code === "maintenance_freeze" ? "Data writers and cloud restore are frozen by the owner (Phase C1)." : "Maintenance state could not be verified; writers stay blocked (fail closed).";
+  const detail = reason ? base + " [" + String(reason).slice(0, 80) + "]" : base;
+  return { ok: false, error: code, detail: detail, scope: String(scope || "sync"), at: Date.now() };
 }
 __name(bbMaintBlockedPayload, "bbMaintBlockedPayload");
-function bbMaintBlockedResponse(scope, state) {
-  return jsonResponse(Object.assign({ v: 2 }, bbMaintBlockedPayload(scope, state)), 503, TRACKER_NO_STORE_HEADERS);
+function bbMaintBlockedResponse(scope, state, reason) {
+  return jsonResponse(Object.assign({ v: 2 }, bbMaintBlockedPayload(scope, state, reason)), 503, TRACKER_NO_STORE_HEADERS);
 }
 __name(bbMaintBlockedResponse, "bbMaintBlockedResponse");
 async function bbMaintGate(env, scope) {
   const m = await bbMaintRead(env);
   if (m.state === "disabled") return null;
-  return bbMaintBlockedResponse(scope, m.state);
+  return bbMaintBlockedResponse(scope, m.state, m.reason);
 }
 __name(bbMaintGate, "bbMaintGate");
 async function bbMaintNoteFrozenTick(kind, state) {

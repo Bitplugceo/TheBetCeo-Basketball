@@ -598,33 +598,24 @@ const qNumbers = n => seq(n, i => String(20 + i));
     t("tap zoom: the scroll-freezing caret-pan machinery is REVERTED (no bb-scroll-input class, no BB-INPUT-SCROLL-V1 block)", !/\.bb-scroll-input/.test(html) && !/BB-INPUT-SCROLL-V1/.test(html));
     t("tap zoom: no touchmove listener calls preventDefault (page scroll is never trapped; A-Z strips stay passive)", !/touchmove[\s\S]{0,200}\.preventDefault\(\)/.test(html));
     t("tap zoom: the shipped viewport meta keeps pinch zoom available (locks only inside settlement/reverse dialogs)", (() => { const m = html.match(/name="viewport"[\s\S]{0,120}content="([^"]*)"/); return !!m && !/maximum-scale|user-scalable/i.test(m[1]); })());
-    /* ---- I. director order 2026-12-13: the alert reason is never hidden ---- */
+    /* ---- I. director order 2026-12-13 (revised): NO banner strip anywhere — alert reasons live in AFDB ---- */
     const fnHeaderState = extractFn("renderHeaderErrorState");
     const fnSetAudit = extractFn("setFetchAuditIssues");
     const fnSetInput = extractFn("setFetchInputErrors");
-    const fnDismiss = extractFn("dismissEngineAlertBanner");
-    t("alert banner: renderHeaderErrorState / setFetchAuditIssues / setFetchInputErrors / dismissEngineAlertBanner extracted", !!fnHeaderState && !!fnSetAudit && !!fnSetInput && !!fnDismiss);
-    t("alert banner: the shipped page carries the banner element and the dismiss wiring", html.includes('id="engineAlertBanner"') && html.includes('id="engineAlertBannerText"') && html.includes('onclick="dismissEngineAlertBanner()"'));
-    if (fnHeaderState && fnSetAudit && fnSetInput && fnDismiss) {
+    t("alerts: renderHeaderErrorState / setFetchAuditIssues / setFetchInputErrors extracted", !!fnHeaderState && !!fnSetAudit && !!fnSetInput);
+    t("alerts: the banner strip is fully removed from the shipped page (markup, CSS, wiring)", !html.includes("engineAlertBanner") && !html.includes("dismissEngineAlertBanner"));
+    t("alerts: the tracker sync error is never displayed on the tracked picks page", !html.includes("server sync:"));
+    if (fnHeaderState && fnSetAudit && fnSetInput) {
       const { sb: sbA, doc: docA } = freshSandbox();
       sbA.AppState = { ui: { alertNeedsReview: false, alertLastLine: "", auditIssues: [], inputErrors: [] } };
       sbA.updateTrackerInsightsButton = () => {};
       const btnEl = Object.assign(docA.getElementById("headerErrorBtn"), { classList: { add() { this._on = true; }, remove() { this._on = false; }, contains() { return false; } }, setAttribute() {}, title: "" });
-      const bannerEl = Object.assign(docA.getElementById("engineAlertBanner"), { hidden: true });
-      const bannerTextEl = docA.getElementById("engineAlertBannerText");
-      vm.runInContext(fnHeaderState + "\n" + fnSetAudit + "\n" + fnSetInput + "\n" + fnDismiss, sbA);
+      vm.runInContext(fnHeaderState + "\n" + fnSetAudit + "\n" + fnSetInput, sbA);
       vm.runInContext("setFetchAuditIssues(['Team A: 2 game(s) were excluded because regulation scoring could not be verified.'])", sbA);
-      t("alert banner: an audit issue makes the banner VISIBLE with the exact reason (nothing hidden)", bannerEl.hidden === false && String(bannerTextEl.textContent).indexOf("2 game(s) were excluded") !== -1, bannerTextEl.textContent);
-      t("alert banner: the header button is active while an issue is pending", btnEl.classList._on === true && String(btnEl.title).indexOf("excluded") !== -1);
-      vm.runInContext("dismissEngineAlertBanner()", sbA);
-      t("alert banner: dismissing clears every alert source and hides the banner again", bannerEl.hidden === true && btnEl.classList._on === false && sbA.AppState.ui.auditIssues.length === 0 && sbA.AppState.ui.inputErrors.length === 0 && sbA.AppState.ui.alertNeedsReview === false);
-      sbA.AppState.ui.alertNeedsReview = true;
-      sbA.AppState.ui.alertLastLine = "[ENGINE-X] optional feed diagnostic logged as error";
-      vm.runInContext("renderHeaderErrorState()", sbA);
-      t("alert banner: an engine alert shows its exact stored line in the banner", bannerEl.hidden === false && String(bannerTextEl.textContent).indexOf("optional feed diagnostic") !== -1, bannerTextEl.textContent);
+      t("alerts: an audit issue still lights the tiny header button with the reason (AFDB holds the detail)", btnEl.classList._on === true && String(btnEl.title).indexOf("excluded") !== -1);
       sbA.window.__bbFetchBusy = 1;
       vm.runInContext("renderHeaderErrorState()", sbA);
-      t("alert banner: no banner while a fetch is in flight (deferred, not lost)", bannerEl.hidden === true && btnEl.classList._on === false);
+      t("alerts: the header button stays dark while a fetch is in flight (deferred, not lost)", btnEl.classList._on === false);
     }
 
   }
@@ -838,6 +829,39 @@ const qNumbers = n => seq(n, i => String(20 + i));
         tk3Retried.calls === 3 && tk3Retried.res.ok === true, tk3Retried.calls);
       t("sync 503: the server's error reason and detail reach the sync error line (AFDB) in both push paths",
         (html.match(/bbSetTrackerSyncError\("server rejected the upload \(HTTP " \+ res\.status \+ " " \+ _srvDetail \+ "\)"\)/g) || []).length === 2);
+    }
+
+    /* ---- J5. venue reliability shrink (model adoption) + maintenance-flag bootstrap ---- */
+    {
+      const shrinkSrc = extractFn("bbVenueReliabilityShrink");
+      t("venue shrink: bbVenueReliabilityShrink extracted from shipped source", !!shrinkSrc);
+      if (shrinkSrc) {
+        const { sb } = freshSandbox();
+        const strictFiniteSrc = extractFn("bbStrictFinite");
+        vm.runInContext(strictFiniteSrc + "\n" + shrinkSrc, sb);
+        const near = (a, b) => Math.abs(a - b) < 1e-9;
+        t("venue shrink: R = n/(n+5) by default (model table: 4->0.4444, 8->0.6154, 10->0.6667)",
+          near(vm.runInContext("bbVenueReliabilityShrink(4)", sb), 4 / 9) &&
+          near(vm.runInContext("bbVenueReliabilityShrink(8)", sb), 8 / 13) &&
+          near(vm.runInContext("bbVenueReliabilityShrink(10)", sb), 10 / 15));
+        t("venue shrink: a full 10/10 venue sample never applies its raw edge in full",
+          vm.runInContext("bbVenueReliabilityShrink(10)", sb) < 1);
+        t("venue shrink: K is learner-tunable per league (K=3 -> 8/11; clamped to [2,20])",
+          (() => { sb.getTunableParam = () => 3; const v = vm.runInContext("bbVenueReliabilityShrink(8, 'acb', 'ft')", sb); sb.getTunableParam = null; return near(v, 8 / 11); })() &&
+          (() => { sb.getTunableParam = () => 99; const v = vm.runInContext("bbVenueReliabilityShrink(8)", sb); sb.getTunableParam = null; return near(v, 8 / 28); })());
+        t("venue shrink: no venue games -> zero influence", vm.runInContext("bbVenueReliabilityShrink(0)", sb) === 0 && vm.runInContext("bbVenueReliabilityShrink(null)", sb) === 0);
+      }
+      t("venue shrink: the home-court adjustment uses the shrunk signal and reports venueN + the conceded-side diagnostic (not applied live)",
+        html.includes("bbVenueReliabilityShrink(venueVals.length, league, marketKey)") && html.includes("venueDefDiff: venueDefDiff") && html.includes("venueN: venueVals.length"));
+      t("venue shrink: registry carries venueReliabilityK (default 5, bounds [2,20], learner/backtest owns it)",
+        /venueReliabilityK: \{[\s\S]{0,200}value: 5,[\s\S]{0,120}min: 2,[\s\S]{0,40}max: 20,/.test(html));
+      const workerSrc2 = fs.readFileSync(path.join(__dirname, "..", "new-worker.js"), "utf8");
+      t("maint bootstrap: a definitively missing maintenance flag self-seeds the default disabled flag (fresh bucket never bricks sync)",
+        workerSrc2.includes("if (text == null) {") && workerSrc2.includes("by: \"bootstrap\"") && workerSrc2.indexOf("flag_missing_seed_failed") !== -1);
+      t("maint bootstrap: read failures and malformed flags still fail closed",
+        workerSrc2.indexOf("flag_read_failed") !== -1 && workerSrc2.indexOf("flag_malformed") !== -1);
+      t("maint bootstrap: blocked 503s carry the exact internal reason (client AFDB shows why)",
+        workerSrc2.includes("bbMaintBlockedResponse(scope, m.state, m.reason)") && workerSrc2.includes('const detail = reason ? base + " [" + String(reason).slice(0, 80) + "]" : base;'));
     }
   }
 

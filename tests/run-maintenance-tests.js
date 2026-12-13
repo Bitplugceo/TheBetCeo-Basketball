@@ -130,7 +130,8 @@ function mkReq(method, o) {
   t("s3c: correct token => authorized, reports frozen state", rGood.status === 200 && rGood.data.ok === true && rGood.data.maintenance.state === "frozen");
   const sBearer = makeSandbox(null);
   const rBearer = await sBearer.bbMaintRoute(mkReq("GET", { bearer: TOKEN }), sBearer.env);
-  t("s3d: Bearer auth also accepted; missing flag reported unverifiable", rBearer.status === 200 && rBearer.data.maintenance.state === "unavailable" && rBearer.data.unverifiable.reason === "flag_missing");
+  const seeded = JSON.parse(sBearer.__getFlag());
+  t("s3d: Bearer auth also accepted; a missing flag self-seeds the default disabled flag (bootstrap)", rBearer.status === 200 && rBearer.data.maintenance.state === "disabled" && seeded.schema === "bb-maintenance-v1" && seeded.enabled === false && seeded.by === "bootstrap");
   const rBadBody = await s.bbMaintRoute(mkReq("POST", { token: TOKEN, body: { enabled: "yes" } }), s.env);
   t("s3e: POST with non-boolean enabled is rejected 400", rBadBody.status === 400);
   const off = await s.bbMaintRoute(mkReq("POST", { token: TOKEN, body: { enabled: false, reason: "resume" } }), s.env);
@@ -147,8 +148,17 @@ function mkReq(method, o) {
   const gFrozen = await gateResult(FROZEN_FLAG);
   t("f1: verified frozen flag => 503 maintenance_freeze", !!gFrozen && gFrozen.status === 503 && gFrozen.data.error === "maintenance_freeze");
   t("f1b: blocked payloads carry the accurate code for both states", s.bbMaintBlockedPayload("learn_sync", "frozen").error === "maintenance_freeze" && s.bbMaintBlockedPayload("hist_sync", "unavailable").error === "maintenance_state_unavailable");
-  const gMiss = await gateResult(null);
-  t("f2: missing flag => 503 maintenance_state_unavailable (fail closed)", !!gMiss && gMiss.status === 503 && gMiss.data.error === "maintenance_state_unavailable");
+  const sMiss = makeSandbox(null);
+  const gMiss = await sMiss.bbMaintGate(sMiss.env, "learn_sync");
+  const seededFlag = JSON.parse(sMiss.__getFlag());
+  t("f2: missing flag => bootstrapped default disabled flag written, gate allows writers (fresh bucket never bricks sync)",
+    gMiss === null && seededFlag.schema === "bb-maintenance-v1" && seededFlag.enabled === false);
+  const gMissAgain = await sMiss.bbMaintGate(sMiss.env, "hist_sync");
+  t("f2b: the bootstrap writes exactly once — the second gate call reads the seeded flag", gMissAgain === null);
+  const sSeedFail = makeSandbox(null, { putThrows: true });
+  const gSeedFail = await sSeedFail.bbMaintGate(sSeedFail.env, "learn_sync");
+  t("f2c: bootstrap write failure still fails closed, with the exact reason surfaced",
+    !!gSeedFail && gSeedFail.status === 503 && gSeedFail.data.error === "maintenance_state_unavailable" && String(gSeedFail.data.detail).indexOf("flag_missing_seed_failed") !== -1);
   const gMal = await gateResult("{not-json");
   t("f3: malformed flag => blocked", !!gMal && gMal.data.error === "maintenance_state_unavailable");
   const gLegacy = await gateResult(LEGACY_FLAG);
@@ -156,7 +166,7 @@ function mkReq(method, o) {
   const gBadEn = await gateResult(JSON.stringify({ schema: "bb-maintenance-v1", enabled: "true" }));
   t("f5: invalid enabled value => blocked", !!gBadEn && gBadEn.data.error === "maintenance_state_unavailable");
   const gRead = await gateResult(FROZEN_FLAG, { bucketFail: true });
-  t("f6: R2 read failure => blocked", !!gRead && gRead.data.error === "maintenance_state_unavailable");
+  t("f6: R2 read failure => blocked, with the internal reason in the detail", !!gRead && gRead.data.error === "maintenance_state_unavailable" && String(gRead.data.detail).indexOf("flag_read_failed") !== -1);
   const noBucketSandbox = makeSandbox(FROZEN_FLAG);
   noBucketSandbox.env = {};
   const gNoBucket = await noBucketSandbox.bbMaintGate(noBucketSandbox.env, "hist_sync");
