@@ -11121,6 +11121,39 @@ background: #f4f4f5;
 body {
 background: #f4f4f5;
 }
+#engineAlertBanner {
+display: flex;
+align-items: center;
+gap: 8px;
+padding: 7px 14px;
+background: #7b0007;
+color: #ffe1e2;
+font-size: 11px;
+font-weight: 700;
+letter-spacing: .3px;
+line-height: 1.45;
+border-bottom: 1px solid #a3121c;
+}
+#engineAlertBanner[hidden] {
+display: none;
+}
+#engineAlertBannerText {
+flex: 1;
+min-width: 0;
+word-break: break-word;
+}
+#engineAlertBannerClose {
+flex-shrink: 0;
+border: 0;
+background: rgba(255, 255, 255, 0.14);
+color: #fff;
+border-radius: 50%;
+width: 22px;
+height: 22px;
+line-height: 1;
+font-size: 12px;
+cursor: pointer;
+}
 .app-header {
 position: relative;
 z-index: 50;
@@ -13784,6 +13817,10 @@ document.body.classList.add("dark-mode");
 <button type="button" class="engine-lock-btn" id="engineLockBtn">Unlock</button>
 <div class="engine-lock-error" id="engineLockError"></div>
 </div>
+</div>
+<div id="engineAlertBanner" hidden>
+<span id="engineAlertBannerText"></span>
+<button type="button" id="engineAlertBannerClose" aria-label="Dismiss alert" onclick="dismissEngineAlertBanner()">✕</button>
 </div>
 <header class="app-header">
 <span class="brand-name">TheBetCeo ⚡️</span>
@@ -37316,6 +37353,19 @@ const input = Array.isArray(ui.inputErrors) ? ui.inputErrors : [];
 const _scanLeague = String(document.getElementById("leagueSelect")?.value || "").toLowerCase();
 const _hasReviewableEuroScan = !!(window.__bbEuroFixtureScan && (_scanLeague === "euroleague" || _scanLeague === "eurocup") && String(window.__bbEuroFixtureScan.league || "").toLowerCase() === _scanLeague);
 const on = !(window.__bbFetchBusy > 0) && !!(ui.alertNeedsReview || audit.length || input.length || _hasReviewableEuroScan);
+try {
+const banner = document.getElementById("engineAlertBanner");
+if (banner) {
+if (on) {
+const reason = String(ui.alertLastLine || audit[0] || input[0] || (_hasReviewableEuroScan ? "EuroLeague/Cup fixture scan is ready for review" : "Engine alert — review"));
+const bannerText = document.getElementById("engineAlertBannerText");
+if (bannerText) bannerText.textContent = "⚠️ " + reason;
+banner.hidden = false;
+} else {
+banner.hidden = true;
+}
+}
+} catch (_eBanner) {}
 if (btn) {
 if (on) {
 btn.classList.add("active");
@@ -37340,6 +37390,18 @@ renderHeaderErrorState();
 }
 function setFetchAuditIssues(issues = []) {
 AppState.ui.auditIssues = [ ...new Set((issues || []).filter(Boolean)) ];
+renderHeaderErrorState();
+}
+function dismissEngineAlertBanner() {
+try {
+AppState.ui.alertNeedsReview = false;
+AppState.ui.auditIssues = [];
+AppState.ui.inputErrors = [];
+window.__bbEuroFixtureScan = null;
+} catch (_eDismiss) {}
+try {
+document.body.classList.remove("engine-alert");
+} catch (_eBody) {}
 renderHeaderErrorState();
 }
 function extractSourceEventTimestamp(eventLike) {

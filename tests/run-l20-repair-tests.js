@@ -598,6 +598,35 @@ const qNumbers = n => seq(n, i => String(20 + i));
     t("tap zoom: the scroll-freezing caret-pan machinery is REVERTED (no bb-scroll-input class, no BB-INPUT-SCROLL-V1 block)", !/\.bb-scroll-input/.test(html) && !/BB-INPUT-SCROLL-V1/.test(html));
     t("tap zoom: no touchmove listener calls preventDefault (page scroll is never trapped; A-Z strips stay passive)", !/touchmove[\s\S]{0,200}\.preventDefault\(\)/.test(html));
     t("tap zoom: the shipped viewport meta keeps pinch zoom available (locks only inside settlement/reverse dialogs)", (() => { const m = html.match(/name="viewport"[\s\S]{0,120}content="([^"]*)"/); return !!m && !/maximum-scale|user-scalable/i.test(m[1]); })());
+    /* ---- I. director order 2026-12-13: the alert reason is never hidden ---- */
+    const fnHeaderState = extractFn("renderHeaderErrorState");
+    const fnSetAudit = extractFn("setFetchAuditIssues");
+    const fnSetInput = extractFn("setFetchInputErrors");
+    const fnDismiss = extractFn("dismissEngineAlertBanner");
+    t("alert banner: renderHeaderErrorState / setFetchAuditIssues / setFetchInputErrors / dismissEngineAlertBanner extracted", !!fnHeaderState && !!fnSetAudit && !!fnSetInput && !!fnDismiss);
+    t("alert banner: the shipped page carries the banner element and the dismiss wiring", html.includes('id="engineAlertBanner"') && html.includes('id="engineAlertBannerText"') && html.includes('onclick="dismissEngineAlertBanner()"'));
+    if (fnHeaderState && fnSetAudit && fnSetInput && fnDismiss) {
+      const { sb: sbA, doc: docA } = freshSandbox();
+      sbA.AppState = { ui: { alertNeedsReview: false, alertLastLine: "", auditIssues: [], inputErrors: [] } };
+      sbA.updateTrackerInsightsButton = () => {};
+      const btnEl = Object.assign(docA.getElementById("headerErrorBtn"), { classList: { add() { this._on = true; }, remove() { this._on = false; }, contains() { return false; } }, setAttribute() {}, title: "" });
+      const bannerEl = Object.assign(docA.getElementById("engineAlertBanner"), { hidden: true });
+      const bannerTextEl = docA.getElementById("engineAlertBannerText");
+      vm.runInContext(fnHeaderState + "\n" + fnSetAudit + "\n" + fnSetInput + "\n" + fnDismiss, sbA);
+      vm.runInContext("setFetchAuditIssues(['Team A: 2 game(s) were excluded because regulation scoring could not be verified.'])", sbA);
+      t("alert banner: an audit issue makes the banner VISIBLE with the exact reason (nothing hidden)", bannerEl.hidden === false && String(bannerTextEl.textContent).indexOf("2 game(s) were excluded") !== -1, bannerTextEl.textContent);
+      t("alert banner: the header button is active while an issue is pending", btnEl.classList._on === true && String(btnEl.title).indexOf("excluded") !== -1);
+      vm.runInContext("dismissEngineAlertBanner()", sbA);
+      t("alert banner: dismissing clears every alert source and hides the banner again", bannerEl.hidden === true && btnEl.classList._on === false && sbA.AppState.ui.auditIssues.length === 0 && sbA.AppState.ui.inputErrors.length === 0 && sbA.AppState.ui.alertNeedsReview === false);
+      sbA.AppState.ui.alertNeedsReview = true;
+      sbA.AppState.ui.alertLastLine = "[ENGINE-X] optional feed diagnostic logged as error";
+      vm.runInContext("renderHeaderErrorState()", sbA);
+      t("alert banner: an engine alert shows its exact stored line in the banner", bannerEl.hidden === false && String(bannerTextEl.textContent).indexOf("optional feed diagnostic") !== -1, bannerTextEl.textContent);
+      sbA.window.__bbFetchBusy = 1;
+      vm.runInContext("renderHeaderErrorState()", sbA);
+      t("alert banner: no banner while a fetch is in flight (deferred, not lost)", bannerEl.hidden === true && btnEl.classList._on === false);
+    }
+
   }
 
   /* ---- Director order: SofaScore is not a fetch provider (manual paste only) ---- */
