@@ -112769,92 +112769,28 @@ else setTimeout(renderPanel, 300);
 })(typeof window !== "undefined" ? window : globalThis);
 /* === BB-L10-UI-V1 END === */
 
-/* === BB-INPUT-SCROLL-V1 BEGIN === */
-/* Director request: a 10-value series is longer than the box. The VALUES scroll inside
-   the box itself — swiping on the box pans its own content (page stays still), focusing
-   a long box jumps to the END so the tail of the newest→oldest series is immediately
-   visible. Enhancement only — input values are never changed. */
+/* === BB-TAP-ZOOM-V1 BEGIN === */
+/* Director order 2026-12-12 (revised): the input caret-pan block was REVERTED after the
+   director reported page-scroll freezing — touch-action:none plus a preventDefault
+   touchmove handler on long value boxes trapped every swipe that started on an input.
+   What stays: no zoom on double-tap (touch-action: manipulation globally); pinch zoom
+   stays fully available (viewport meta is untouched). Long values scroll inside their
+   box with the browser's native input scrolling. */
 (function (root) {
   "use strict";
-  var THRESHOLD = 30;
-  var CLASS = "bb-scroll-input";
-  function isLongValueInput(el) {
-    if (!el || el.tagName !== "INPUT" || el.disabled) return false;
-    var t = String(el.type || "text").toLowerCase();
-    if (t !== "text" && t !== "tel" && t !== "search" && t !== "") return false;
-    return String(el.value || "").length >= THRESHOLD;
-  }
-  function rescan() {
-    var doc = root.document;
-    if (!doc || !doc.querySelectorAll) return;
-    var inputs = doc.querySelectorAll("input");
-    for (var i = 0; i < inputs.length; i++) {
-      var el = inputs[i];
-      if (isLongValueInput(el)) {
-        if (!el.classList.contains(CLASS)) el.classList.add(CLASS);
-      } else if (el.classList.contains(CLASS)) el.classList.remove(CLASS);
-    }
-  }
   function installStyle(doc) {
     if (doc.getElementById("bbInputScrollStyle")) return;
     var st = doc.createElement("style");
     st.id = "bbInputScrollStyle";
     st.textContent = "/* Director order 2026-12-12: no zoom on double-tap; pinch zoom stays available. */" +
-      "* { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }" +
-      "/* Long value boxes: the box itself consumes the horizontal swipe and pans its own content. */" +
-      ".bb-scroll-input { touch-action: none; }";
+      "* { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }";
     (doc.head || doc.documentElement).appendChild(st);
-  }
-  function installPan(doc) {
-    if (doc.__bbInputPanInstalled) return;
-    doc.__bbInputPanInstalled = true;
-    var active = null;
-    doc.addEventListener("touchstart", function (e) {
-      var el = e.target;
-      if (!el || !el.classList || !el.classList.contains(CLASS)) { active = null; return; }
-      var t = e.touches && e.touches[0];
-      if (!t) { active = null; return; }
-      var startCaret = 0;
-      try { startCaret = typeof el.selectionStart === "number" ? el.selectionStart : String(el.value).length; } catch (_eSel) { startCaret = String(el.value).length; }
-      var fs = 12;
-      try { fs = parseFloat(root.getComputedStyle(el).fontSize) || 12; } catch (_eCs) {}
-      active = { el: el, x: t.clientX, caret: startCaret, charW: Math.max(4, fs * 0.6) };
-      try { el.setSelectionRange(active.caret, active.caret); } catch (_eCaret) {}
-    }, { passive: true });
-    doc.addEventListener("touchmove", function (e) {
-      if (!active) return;
-      var t = e.touches && e.touches[0];
-      if (!t) return;
-      e.preventDefault();
-      var el = active.el;
-      var len = String(el.value || "").length;
-      var deltaChars = Math.round((active.x - t.clientX) / active.charW);
-      var caret = Math.min(len, Math.max(0, active.caret + deltaChars));
-      try { el.setSelectionRange(caret, caret); } catch (_eCaret2) {}
-    }, { passive: false });
-    doc.addEventListener("touchend", function () { active = null; }, { passive: true });
-    doc.addEventListener("touchcancel", function () { active = null; }, { passive: true });
   }
   if (typeof root.document !== "undefined" && root.document.addEventListener) {
     installStyle(root.document);
-    installPan(root.document);
-    var schedule = function () { try { rescan(); } catch (_eRescan) {} };
-    root.document.addEventListener("input", schedule, true);
-    root.document.addEventListener("change", schedule, true);
-    root.document.addEventListener("focusin", function (e) {
-      schedule();
-      var el = e.target;
-      if (!isLongValueInput(el)) return;
-      try {
-        var n = String(el.value).length;
-        el.setSelectionRange(n, n);
-      } catch (_eScroll) {}
-    }, true);
-    setInterval(schedule, 1500);
-    schedule();
   }
 })(typeof window !== "undefined" ? window : globalThis);
-/* === BB-INPUT-SCROLL-V1 END === */
+/* === BB-TAP-ZOOM-V1 END === */
 
 
 

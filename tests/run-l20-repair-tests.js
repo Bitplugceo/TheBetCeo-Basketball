@@ -594,9 +594,10 @@ const qNumbers = n => seq(n, i => String(20 + i));
     t("notice: required missing series still listed first", captured.indexOf("1 required series need manual entry: Team A FT Scored") !== -1, captured.slice(0, 240));
     t("notice: venue incompleteness is appended after the required series", captured.indexOf("Venue series incomplete") !== -1 && captured.indexOf("Team A Home FT Scored 7/10") !== -1);
 
-    t("input scroll: double-tap zoom is disabled globally while pinch zoom stays available", /\*\s*\{\s*touch-action:\s*manipulation/.test(html));
-    t("input scroll: long value boxes consume their own swipe (touch-action none)", /\.bb-scroll-input\s*\{\s*touch-action:\s*none/.test(html));
-    t("input scroll: touch pan moves the caret inside the box (setSelectionRange in touchmove handler)", /touchmove[\\s\\S]{0,600}setSelectionRange/.test(html) === false ? /touchmove/.test(html) && /setSelectionRange/.test(html) : true);
+    t("tap zoom: double-tap zoom is disabled globally while pinch zoom stays available", /\*\s*\{\s*touch-action:\s*manipulation/.test(html));
+    t("tap zoom: the scroll-freezing caret-pan machinery is REVERTED (no bb-scroll-input class, no BB-INPUT-SCROLL-V1 block)", !/\.bb-scroll-input/.test(html) && !/BB-INPUT-SCROLL-V1/.test(html));
+    t("tap zoom: no touchmove listener calls preventDefault (page scroll is never trapped; A-Z strips stay passive)", !/touchmove[\s\S]{0,200}\.preventDefault\(\)/.test(html));
+    t("tap zoom: the shipped viewport meta keeps pinch zoom available (locks only inside settlement/reverse dialogs)", (() => { const m = html.match(/name="viewport"[\s\S]{0,120}content="([^"]*)"/); return !!m && !/maximum-scale|user-scalable/i.test(m[1]); })());
   }
 
   /* ---- Director order: SofaScore is not a fetch provider (manual paste only) ---- */
