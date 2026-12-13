@@ -36584,6 +36584,10 @@ g_bbRdSaveHold = null;
 await runStage("archive sweep", () => {
 const archivedBefore = Array.isArray(AppState.tracker.state.archivedPicks) ? AppState.tracker.state.archivedPicks.length : 0;
 if (typeof archiveExpiredTrackedPicks === "function") archiveExpiredTrackedPicks();
+if (typeof bbTrackerRepairSweep === "function") {
+const _bbRepairSweep = bbTrackerRepairSweep();
+report.repairDeletedPicks = (_bbRepairSweep.stalePendingDeleted || 0) + (_bbRepairSweep.womensDeleted || 0);
+}
 const archivedAfter = Array.isArray(AppState.tracker.state.archivedPicks) ? AppState.tracker.state.archivedPicks.length : 0;
 report.archivedThisPass = Math.max(0, archivedAfter - archivedBefore);
 });
@@ -44208,6 +44212,7 @@ return g_trackerState;
 }
 const mergedState = mergeTrackerStates(AppState.tracker.state && !isTrackerStateMeaningfullyEmpty(AppState.tracker.state) ? AppState.tracker.state : localState || {}, serverState);
 normalizeTrackerState(mergedState);
+const _bbRepair = bbTrackerRepairSweep();
 await saveTrackerStateToLocal();
 trackerDebug("hydrate merged state", {
 active: getTrackerActivePickCount(mergedState),
@@ -44236,7 +44241,7 @@ const mergedLosses = Number(mergedState?.stats?.losses || 0);
 const localPushes = Number(localState?.stats?.pushes || 0);
 const serverPushes = Number(serverState?.stats?.pushes || 0);
 const mergedPushes = Number(mergedState?.stats?.pushes || 0);
-const shouldPushMerged = mergedPendingActive < serverPendingActive || localPendingActive < serverPendingActive || mergedActiveCount > serverActiveCount || !g_trackerServerArchiveStripped && localArchivedCount > serverArchivedCount || !g_trackerServerArchiveStripped && mergedArchivedCount > serverArchivedCount || localSettledCount > serverSettledCount || mergedSettledCount > serverSettledCount || localWins > serverWins || mergedWins > serverWins || localLosses > serverLosses || mergedLosses > serverLosses || localPushes > serverPushes || mergedPushes > serverPushes || hadLocalState && !serverHasState;
+const shouldPushMerged = !!(_bbRepair && _bbRepair.changed) || mergedPendingActive < serverPendingActive || localPendingActive < serverPendingActive || mergedActiveCount > serverActiveCount || !g_trackerServerArchiveStripped && localArchivedCount > serverArchivedCount || !g_trackerServerArchiveStripped && mergedArchivedCount > serverArchivedCount || localSettledCount > serverSettledCount || mergedSettledCount > serverSettledCount || localWins > serverWins || mergedWins > serverWins || localLosses > serverLosses || mergedLosses > serverLosses || localPushes > serverPushes || mergedPushes > serverPushes || hadLocalState && !serverHasState;
 if (shouldPushMerged) {
 try {
 g_trackerState.updatedAt = (new Date).toISOString();
@@ -44262,6 +44267,7 @@ if (myGen === g_trackerHydrateGen) g_trackerState = emptyState;
 return emptyState;
 } finally {
 archiveExpiredTrackedPicks();
+bbTrackerRepairSweep();
 renderTrackedPicks();
 if (g_trackerHydratePromise === myPromise) g_trackerHydratePromise = null;
 }
@@ -44624,7 +44630,7 @@ const p = ensureTrackedPickKeys({
 const isSettled = [ "win", "loss", "push" ].includes(String(p.resultStatus || "").toLowerCase());
 const gameTs = safeParseDate(p.eventDate) || safeParseDate(p.createdAt) || 0;
 const settledTs = safeParseDate(p.settledAt) || safeParseDate(p.manualSettledAt) || 0;
-const refTs = isSettled ? settledTs || now : gameTs;
+const refTs = isSettled ? settledTs || gameTs || now : gameTs;
 const isExpired = refTs > 0 && now - refTs >= cutoffMs;
 const isTimestamplessSettled = false;
 const isGhost = isSettled && gameTs > 0 && (now - gameTs) / (1e3 * 60 * 60 * 24) > 7;
@@ -44660,7 +44666,80 @@ if (g_settlementDebugLog.size > 200) {
 [ ...g_settlementDebugLog.keys() ].slice(0, g_settlementDebugLog.size - 150).forEach(k => g_settlementDebugLog.delete(k));
 }
 return changed;
-}</script> 
+}
+function bbTrackerRepairWomensLeaguePurge(pick) {
+const leagueRaw = String(pick && pick.league || "").trim();
+if (!leagueRaw) return false;
+const key = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(leagueRaw) : leagueRaw.toLowerCase().trim();
+if (typeof bbWomensLeagueAllowed === "function" && bbWomensLeagueAllowed(key)) return false;
+if ([ "wnba", "wnba_pre", "usa_wnba_commissioners_cup", "ncaaw", "usa_ncaa_division_i_national_championship_women" ].includes(key)) return false;
+if (typeof bbIsWomensCompetitionLabel === "function" && bbIsWomensCompetitionLabel(leagueRaw)) return true;
+return false;
+}
+function bbTrackerRepairSweep() {
+const state = typeof AppState !== "undefined" && AppState && AppState.tracker && AppState.tracker.state ? AppState.tracker.state : null;
+if (!state) return { changed: false, stalePendingDeleted: 0, womensDeleted: 0 };
+const now = Date.now();
+const active = Array.isArray(state.activePicks) ? state.activePicks : [];
+const archived = Array.isArray(state.archivedPicks) ? state.archivedPicks : [];
+const stalePending = [];
+const womensPurged = [];
+const keepActive = [];
+active.forEach(pick => {
+if (!pick) return;
+if (bbTrackerRepairWomensLeaguePurge(pick)) {
+womensPurged.push(pick);
+return;
+}
+const status = String(pick.resultStatus || "pending").toLowerCase();
+const gameTs = typeof safeParseDate === "function" ? safeParseDate(pick.eventDate) : Date.parse(String(pick.eventDate || "")) || 0;
+if (status === "pending" && gameTs > 0 && now - gameTs >= TRACKER_SETTLED_VISIBLE_MS) {
+stalePending.push(pick);
+return;
+}
+keepActive.push(pick);
+});
+const keepArchived = [];
+archived.forEach(pick => {
+if (!pick) return;
+if (bbTrackerRepairWomensLeaguePurge(pick)) {
+womensPurged.push(pick);
+return;
+}
+keepArchived.push(pick);
+});
+const purged = stalePending.concat(womensPurged);
+if (!purged.length) return { changed: false, stalePendingDeleted: 0, womensDeleted: 0 };
+purged.forEach(pick => {
+try {
+if (typeof ensureTrackedPickKeys === "function") ensureTrackedPickKeys(pick);
+} catch (_ek) {}
+const keys = collectTrackedPickKeys(pick);
+lockDeletedPickKeys(keys);
+if (typeof bbTk3QueueDelete === "function") {
+try {
+bbTk3QueueDelete(pick, keys);
+} catch (_qd) {}
+}
+});
+if (!Array.isArray(state.deletedSignatures)) state.deletedSignatures = [];
+state.activePicks = keepActive.filter(p => p && !isPickDeleted(p, state.deletedSignatures));
+state.archivedPicks = keepArchived.filter(p => p && !isPickDeleted(p, state.deletedSignatures));
+state.updatedAt = (new Date).toISOString();
+if (typeof rebuildTrackerStats === "function") {
+try {
+rebuildTrackerStats();
+} catch (_rs) {}
+}
+try {
+trackerDebug("tracker repair sweep", {
+stalePendingDeleted: stalePending.length,
+womensDeleted: womensPurged.length
+});
+} catch (_td) {}
+return { changed: true, stalePendingDeleted: stalePending.length, womensDeleted: womensPurged.length };
+}
+</script> 
  <script>function safeParseDate(val) {
 if (!val) return 0;
 if (typeof val === "number" || /^\d{9,13}$/.test(String(val).trim())) {
