@@ -268,6 +268,35 @@ jobs:
             fi
           done
 
+      - name: SportyBet upstream gate status (diag, report-only)
+        run: |
+          WORKER=https://thebetceo-engine.ridwantunde636.workers.dev
+          code=$(curl -sS --max-time 30 -o /tmp/diag.json -w '%{http_code}' "$WORKER/diag")
+          echo "HTTP $code"
+          python3 - <<'PY'
+          import json, time
+          try:
+              d = json.load(open("/tmp/diag.json"))
+          except Exception as e:
+              print("diag unreadable:", e)
+              raise SystemExit(0)
+          now = time.time() * 1000
+          cd = d.get("cooldown") or {}
+          gs = d.get("gateState") or {}
+          g = d.get("gate") or {}
+          rem = cd.get("remainingSec") or 0
+          print("cooldown active:", bool(rem and rem > 0), "| remainingSec:", rem, "| reason:", cd.get("reason"))
+          print("consecutive429:", gs.get("consecutive429"), "| okStreak:", gs.get("okStreak"))
+          ls = gs.get("lastUpstreamStartAt")
+          if ls:
+              print("last SportyBet upstream call: route=", gs.get("lastUpstreamRoute"), " ageMin=", round(max(0, now - ls) / 60000, 1))
+          inc = g.get("lastIncident") or {}
+          if inc:
+              age = round(max(0, now - inc.get("at", 0)) / 60000, 1) if inc.get("at") else "?"
+              print("lastIncident: ageMin=", age, " cooldownMs=", inc.get("cooldownMs"), " consecutive=", inc.get("consecutive"))
+          print("gate stats:", {k: g.get(k) for k in ("upstream", "shared", "cooldownHits", "rateLimited", "errors")})
+          PY
+
       - name: Live worker verification (deployed engine)
         run: |
           WORKER=https://thebetceo-engine.ridwantunde636.workers.dev
