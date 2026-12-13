@@ -2447,7 +2447,10 @@ var CB_EXPLICITLY_UNSUPPORTED_MARKETS = new Set([
   "basketball.points_odd_even_in_quarter",
   "basketball.points_team_total_in_quarter",
   "basketball.quarter_1x2",
-  "basketball.quarter_handicap"
+  "basketball.quarter_handicap",
+  "basketball.team_to_lead_by_points",
+  "basketball.team_total_maximum_consecutive_points",
+  "basketball.winning_margin"
 ]);
 /* Classify every provider market key: supported (CB_MARKET_MAP), explicitly unsupported, or unknown. */
 function cbClassifyMarketKeys(ev) {
