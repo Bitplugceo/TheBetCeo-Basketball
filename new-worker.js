@@ -3831,44 +3831,103 @@ __name(learnJson, "learnJson");
    "ledger" (ledger snapshot), "repair" (repair records/report), "picks" (tracker
    recovery export) and "samples" (Step 4 Revision 2 stored last-N reconstruction
    samples). Every PUT stores a timestamped version plus a latest pointer; the newest
-   version is served on GET; at most HIST_KEEP_VERSIONS versions are retained per
-   user/kind. */
+   version is served on GET.
+   APPEND-ONLY ARCHIVE: nothing in hist/ is ever pruned. Version keys are written with
+   create-if-absent semantics (a same-millisecond write takes the next free key, never
+   overwrites). Verified research evidence (picks, configs, fixtures, settlements, ...)
+   goes through the immutable content-addressed record store (records/<kind>/<sha256>). */
 var HIST_V1_PREFIX = "hist/";
-var HIST_KEEP_VERSIONS = 5;
 var HIST_MAX_BYTES = 24 * 1024 * 1024;
 var HIST_KINDS = ["ledger", "repair", "picks", "samples", "configs", "probe"];
+var HIST_REC_MAX_BYTES = 4 * 1024 * 1024;
+var HIST_REC_KINDS = ["pick", "samples-batch", "config", "fixture", "score", "odds", "settlement", "experiment", "backtest", "champion", "approval", "rollback", "ledger-manifest", "probe"];
+var HIST_KEY_RE = /^[A-Za-z0-9._:|-]{1,160}$/;
+var HIST_SHA_RE = /^[0-9a-f]{64}$/;
 function histJson(data, status = 200) {
   return jsonResponse(data, status, TRACKER_NO_STORE_HEADERS);
 }
 __name(histJson, "histJson");
+/* Pages through the whole prefix with the R2 cursor (a single list call is capped at
+   1000 keys and used to silently truncate). maxPages bounds the work per request. */
+async function histListAll(bucket, prefix, opts) {
+  opts = opts || {};
+  const maxPages = opts.maxPages || 50;
+  const out = [];
+  let cursor = undefined, truncated = false;
+  for (let page = 0; page < maxPages; page++) {
+    const arg = { prefix, limit: 1000 };
+    if (cursor) arg.cursor = cursor;
+    if (opts.include) arg.include = opts.include;
+    const r = await bucket.list(arg);
+    for (const o of (r && r.objects) || []) out.push(o);
+    if (!r || !r.truncated) { truncated = false; break; }
+    cursor = r.cursor;
+    truncated = true;
+  }
+  return { objects: out, truncated };
+}
+__name(histListAll, "histListAll");
 function histListVersions(bucket, userKey, kind) {
-  return bucket.list({ prefix: HIST_V1_PREFIX + userKey + "/" + kind + "/", limit: 1000 }).then((r) => {
-    const objs = (r && r.objects ? r.objects : []).filter((o) => o && o.key && /\/\d{13}\.json$/.test(o.key));
+  return histListAll(bucket, HIST_V1_PREFIX + userKey + "/" + kind + "/").then((r) => {
+    const objs = r.objects.filter((o) => o && o.key && /\/\d{13}\.json$/.test(o.key));
     objs.sort((a, b) => a.key.localeCompare(b.key));
     return objs;
   });
 }
 __name(histListVersions, "histListVersions");
+/* Writes <base><ts>.json with create-if-absent; a taken key moves to the next ms so two
+   writes in the same millisecond can never overwrite each other. */
+async function histPutVersion(bucket, base, makeText) {
+  let ts = Date.now();
+  for (let i = 0; i < 500; i++, ts++) {
+    const text = makeText(ts);
+    const put = await bucket.put(base + ts + ".json", text, { onlyIf: { etagDoesNotMatch: "*" } });
+    if (put) return { ts, put, text };
+  }
+  throw new Error("version_key_exhausted");
+}
+__name(histPutVersion, "histPutVersion");
 /* Shared hist-sync request-body reader: the client may gzip the body
    (Content-Encoding: gzip) because multi-MB ledger snapshots time out on mobile
    uplink. Decompress before parsing; plain JSON stays supported. */
-async function histReadBodyText(request) {
+/* The size cap is enforced WHILE STREAMING (after decompression), so a tiny gzip
+   "bomb" is rejected as soon as it inflates past maxBytes and never materialises in
+   memory. A missing/lying Content-Length cannot bypass it either. */
+async function histReadBodyText(request, maxBytes) {
+  const limit = Number(maxBytes) > 0 ? Number(maxBytes) : HIST_MAX_BYTES;
+  const tooLarge = () => ({ error: histJson({ ok: false, v: 1, error: "body_too_large", maxBytes: limit }, 413) });
   const encHeader = (request.headers.get("Content-Encoding") || "").toLowerCase();
-  if (encHeader.indexOf("gzip") !== -1) {
-    if (typeof DecompressionStream !== "function")
-      return { error: histJson({ ok: false, v: 1, error: "compression_unsupported" }, 400) };
-    try {
-      const decStream = request.body.pipeThrough(new DecompressionStream("gzip"));
-      return { text: await new Response(decStream).text() };
-    } catch (_de) {
-      return { error: histJson({ ok: false, v: 1, error: "bad_gzip" }, 400) };
-    }
-  }
+  const gz = encHeader.indexOf("gzip") !== -1;
+  if (gz && typeof DecompressionStream !== "function")
+    return { error: histJson({ ok: false, v: 1, error: "compression_unsupported" }, 400) };
+  if (!request.body) return { text: "" };
+  let reader = null;
   try {
-    return { text: await request.text() };
-  } catch (_re) {
-    return { error: histJson({ ok: false, v: 1, error: "bad_body" }, 400) };
+    const src = gz ? request.body.pipeThrough(new DecompressionStream("gzip")) : request.body;
+    reader = src.getReader();
+  } catch (_se) {
+    return { error: histJson({ ok: false, v: 1, error: gz ? "bad_gzip" : "bad_body" }, 400) };
   }
+  const chunks = [];
+  let n = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      n += value.length;
+      if (n > limit) {
+        try { await reader.cancel(); } catch (_c) {}
+        return tooLarge();
+      }
+      chunks.push(value);
+    }
+  } catch (_re) {
+    return { error: histJson({ ok: false, v: 1, error: gz ? "bad_gzip" : "bad_body" }, 400) };
+  }
+  const buf = new Uint8Array(n);
+  let o = 0;
+  for (const c of chunks) { buf.set(c, o); o += c.length; }
+  return { text: new TextDecoder().decode(buf), byteLength: n };
 }
 __name(histReadBodyText, "histReadBodyText");
 
@@ -3876,30 +3935,81 @@ async function histHandlePut(request, env, userKey, sub) {
   const len = Number(request.headers.get("Content-Length") || 0);
   if (len > HIST_MAX_BYTES)
     return histJson({ ok: false, v: 1, error: "body_too_large", maxBytes: HIST_MAX_BYTES }, 413);
-  const rb = await histReadBodyText(request);
+  const rb = await histReadBodyText(request, HIST_MAX_BYTES);
   if (rb.error) return rb.error;
   const text = rb.text;
-  if (text.length > HIST_MAX_BYTES)
-    return histJson({ ok: false, v: 1, error: "body_too_large", maxBytes: HIST_MAX_BYTES }, 413);
   let body = null;
   try { body = JSON.parse(text); } catch (e) { return histJson({ ok: false, v: 1, error: "bad_json" }, 400); }
   if (!body || typeof body !== "object" || Array.isArray(body))
     return histJson({ ok: false, v: 1, error: "bad_body" }, 400);
   const bucket = env.BRAIN_BUCKET;
-  const ts = Date.now();
-  const wrapper = { savedAt: new Date(ts).toISOString(), bytes: text.length, body };
   const base = HIST_V1_PREFIX + userKey + "/" + sub + "/";
-  await bucket.put(base + ts + ".json", JSON.stringify(wrapper));
-  await bucket.put(base + "latest.json", JSON.stringify({ savedAt: wrapper.savedAt, bytes: text.length, versionTs: ts, fingerprint: body.fingerprint != null ? String(body.fingerprint) : null }));
-  try {
-    const objs = await histListVersions(bucket, userKey, sub);
-    const stale = objs.slice(0, Math.max(0, objs.length - HIST_KEEP_VERSIONS)).map((o) => o.key);
-    for (const k of stale)
-      await bucket.delete(k);
-  } catch (_cleanupE) {}
-  return histJson({ ok: true, v: 1, kind: sub, savedAt: wrapper.savedAt, bytes: text.length });
+  const written = await histPutVersion(bucket, base, (ts) => JSON.stringify({ savedAt: new Date(ts).toISOString(), bytes: text.length, body }));
+  const ts = written.ts;
+  const savedAt = new Date(ts).toISOString();
+  await bucket.put(base + "latest.json", JSON.stringify({ savedAt, bytes: text.length, versionTs: ts, fingerprint: body.fingerprint != null ? String(body.fingerprint) : null }));
+  return histJson({ ok: true, v: 1, kind: sub, savedAt, bytes: text.length, versionTs: ts, r2: { etag: written.put.etag || null, size: written.text.length } });
 }
 __name(histHandlePut, "histHandlePut");
+
+/* ---- immutable content-addressed record store ----
+   POST /hist-sync/v1/records/<kind>   body = the record envelope (JSON text), header
+        X-Content-SHA256 = sha256 hex of the exact body text. The record id IS that hash;
+        the object is written create-if-absent, so nothing is ever overwritten or pruned.
+   GET  /hist-sync/v1/records/<kind>/<id>   returns the record after re-hashing it.
+   GET  /hist-sync/v1/records/<kind>[?key=<recordKey>&cursor=&limit=]   pages the index.
+   Corrections are NEW records carrying supersedes:<priorRecordId>. */
+async function histHandleRecordPut(request, env, userKey, kind) {
+  if (HIST_REC_KINDS.indexOf(kind) === -1) return histJson({ ok: false, v: 1, error: "bad_kind" }, 400);
+  const len = Number(request.headers.get("Content-Length") || 0);
+  if (len > HIST_REC_MAX_BYTES) return histJson({ ok: false, v: 1, error: "body_too_large", maxBytes: HIST_REC_MAX_BYTES }, 413);
+  const rb = await histReadBodyText(request, HIST_REC_MAX_BYTES);
+  if (rb.error) return rb.error;
+  const id = await histSha256Hex(new TextEncoder().encode(rb.text));
+  if (String(request.headers.get("X-Content-SHA256") || "").toLowerCase() !== id)
+    return histJson({ ok: false, v: 1, error: "checksum_mismatch", actual: id }, 400);
+  let rec = null;
+  try { rec = JSON.parse(rb.text); } catch (_e) { return histJson({ ok: false, v: 1, error: "bad_json" }, 400); }
+  if (!rec || typeof rec !== "object" || Array.isArray(rec) || !rec.schema || !HIST_KEY_RE.test(String(rec.recordKey || ""))
+    || !rec.provenance || !rec.provenance.source || !rec.provenance.retrievedAt)
+    return histJson({ ok: false, v: 1, error: "bad_envelope" }, 400);
+  if (rec.supersedes != null && !HIST_SHA_RE.test(String(rec.supersedes)))
+    return histJson({ ok: false, v: 1, error: "bad_supersedes" }, 400);
+  const base = HIST_V1_PREFIX + userKey + "/";
+  const bucket = env.BRAIN_BUCKET;
+  const put = await bucket.put(base + "records/" + kind + "/" + id + ".json", rb.text, { onlyIf: { etagDoesNotMatch: "*" }, customMetadata: { sha256: id } });
+  await bucket.put(base + "records-index/" + kind + "/" + String(rec.recordKey) + "/" + id, "");
+  return histJson({ ok: true, v: 1, kind, recordId: id, created: put !== null, r2: { etag: put ? put.etag || null : null, size: rb.text.length } });
+}
+__name(histHandleRecordPut, "histHandleRecordPut");
+async function histHandleRecordGet(env, userKey, kind, id) {
+  if (HIST_REC_KINDS.indexOf(kind) === -1) return histJson({ ok: false, v: 1, error: "bad_kind" }, 400);
+  if (!HIST_SHA_RE.test(String(id))) return histJson({ ok: false, v: 1, error: "bad_record_id" }, 400);
+  const o = await env.BRAIN_BUCKET.get(HIST_V1_PREFIX + userKey + "/records/" + kind + "/" + id + ".json");
+  if (!o) return histJson({ ok: false, v: 1, error: "no_record" }, 404);
+  const text = await o.text();
+  if (await histSha256Hex(new TextEncoder().encode(text)) !== id)
+    return histJson({ ok: false, v: 1, error: "stored_corrupt" }, 500);
+  return histJson({ ok: true, v: 1, kind, recordId: id, body: JSON.parse(text), r2: { etag: o.etag || null, size: text.length } });
+}
+__name(histHandleRecordGet, "histHandleRecordGet");
+async function histHandleRecordList(env, userKey, kind, searchParams) {
+  if (HIST_REC_KINDS.indexOf(kind) === -1) return histJson({ ok: false, v: 1, error: "bad_kind" }, 400);
+  const key = searchParams.get("key");
+  if (key != null && !HIST_KEY_RE.test(key)) return histJson({ ok: false, v: 1, error: "bad_key" }, 400);
+  const limit = Math.min(1000, Math.max(1, Number(searchParams.get("limit")) || 500));
+  const prefix = HIST_V1_PREFIX + userKey + "/records-index/" + kind + "/" + (key != null ? key + "/" : "");
+  const arg = { prefix, limit };
+  const cursor = searchParams.get("cursor");
+  if (cursor) arg.cursor = cursor;
+  const r = await env.BRAIN_BUCKET.list(arg);
+  const items = ((r && r.objects) || []).map((o) => {
+    const rest = o.key.slice((HIST_V1_PREFIX + userKey + "/records-index/" + kind + "/").length).split("/");
+    return { recordKey: rest[0], recordId: rest[1] };
+  }).filter((x) => x.recordKey && HIST_SHA_RE.test(x.recordId || ""));
+  return histJson({ ok: true, v: 1, kind, items, truncated: !!(r && r.truncated), cursor: r && r.truncated ? r.cursor : null });
+}
+__name(histHandleRecordList, "histHandleRecordList");
 async function histHandleGet(env, userKey, sub) {
   const bucket = env.BRAIN_BUCKET;
   if (sub === "status") {
@@ -3932,7 +4042,7 @@ async function histHandleGet(env, userKey, sub) {
     let wrapper = null;
     try { wrapper = JSON.parse(await ver.text()); } catch (e) { wrapper = null; }
     if (!wrapper || !wrapper.body) return histJson({ ok: false, v: 1, error: "bad_version" }, 500);
-    return histJson({ ok: true, v: 1, kind: sub, savedAt: wrapper.savedAt, bytes: wrapper.bytes, body: wrapper.body });
+    return histJson({ ok: true, v: 1, kind: sub, savedAt: wrapper.savedAt, bytes: wrapper.bytes, body: wrapper.body, r2: { etag: ver.etag || null, versionTs: Number(ts) } });
   }
   return histJson({ ok: false, v: 1, error: "bad_kind" }, 400);
 }
@@ -3948,22 +4058,28 @@ __name(histHandleGet, "histHandleGet");
    when the LAST part arrives, a versioned chunked pointer (the manifest) is written
    into ledger/latest.json. GET /hist-sync/v1/ledger then returns the pointer WITHOUT
    a body; the client reassembles via GET /ledger-chunk?run=&seq= so the Worker never
-   materializes the full ledger in memory (Workers have a 128MB limit). Old run dirs
-   are cleaned up, keeping the newest HIST_CHUNK_KEEP_RUNS. */
+   materializes the full ledger in memory (Workers have a 128MB limit).
+   APPEND-ONLY: run directories are NEVER deleted (ledger snapshots are research
+   evidence). Every part must carry X-Content-SHA256 (verified on write, stored, returned
+   on read). When the last missing part arrives, an immutable manifest
+   hist/<user>/ledger-manifests/<runId>.json ({runId,total,parts:[{seq,bytes,sha256}],
+   fingerprint}) is written BEFORE ledger/latest.json is updated, so the pointer always
+   references a complete, intact run. */
 const HIST_CHUNK_SCHEMA = "bb-hist-ledger-chunks-v1";
 const HIST_CHUNK_MAX_BYTES = 12 * 1024 * 1024;
 const HIST_CHUNK_MAX_PARTS = 500;
-const HIST_CHUNK_KEEP_RUNS = 2;
 const HIST_CHUNK_RUN_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 async function histHandleChunkPut(request, env, userKey) {
   const len = Number(request.headers.get("Content-Length") || 0);
   if (len > HIST_CHUNK_MAX_BYTES)
     return histJson({ ok: false, v: 1, error: "chunk_too_large", maxBytes: HIST_CHUNK_MAX_BYTES }, 413);
-  const rb = await histReadBodyText(request);
-  if (rb.error) return rb.error;
-  if (rb.text.length > HIST_CHUNK_MAX_BYTES)
-    return histJson({ ok: false, v: 1, error: "chunk_too_large", maxBytes: HIST_CHUNK_MAX_BYTES }, 413);
+  const rb = await histReadBodyText(request, HIST_CHUNK_MAX_BYTES);
+  if (rb.error) return rb.error.status === 413 ? histJson({ ok: false, v: 1, error: "chunk_too_large", maxBytes: HIST_CHUNK_MAX_BYTES }, 413) : rb.error;
+  const sha = await histSha256Hex(new TextEncoder().encode(rb.text));
+  const claimed = String(request.headers.get("X-Content-SHA256") || "").toLowerCase();
+  if (!claimed) return histJson({ ok: false, v: 1, error: "checksum_required" }, 400);
+  if (claimed !== sha) return histJson({ ok: false, v: 1, error: "checksum_mismatch", actual: sha }, 400);
   let body = null;
   try { body = JSON.parse(rb.text); } catch (e) { return histJson({ ok: false, v: 1, error: "bad_json" }, 400); }
   if (!body || typeof body !== "object" || Array.isArray(body) || body.chunkSchema !== HIST_CHUNK_SCHEMA)
@@ -3978,36 +4094,61 @@ async function histHandleChunkPut(request, env, userKey) {
   if (body.games == null || typeof body.games !== "object" || Array.isArray(body.games))
     return histJson({ ok: false, v: 1, error: "bad_games" }, 400);
   const bucket = env.BRAIN_BUCKET;
-  const runBase = HIST_V1_PREFIX + userKey + "/ledger-chunks/" + runId + "/";
+  const userBase = HIST_V1_PREFIX + userKey + "/";
+  const runBase = userBase + "ledger-chunks/" + runId + "/";
+  const manifestKey = userBase + "ledger-manifests/" + runId + ".json";
+  const sealed = await bucket.get(manifestKey);
+  if (sealed) {
+    /* A completed run is immutable. Re-sending an identical part is idempotent. */
+    const same = await bucket.get(runBase + String(seq).padStart(4, "0") + ".json");
+    let prevSha = null;
+    try { prevSha = same ? JSON.parse(await same.text()).sha256 : null; } catch (_pe) {}
+    if (prevSha === sha)
+      return histJson({ ok: true, v: 1, kind: "ledger-chunk", seq, total, bytes: rb.text.length, sha256: sha, chunkCompleted: true, created: false });
+    return histJson({ ok: false, v: 1, error: "run_sealed" }, 409);
+  }
   const savedAt = typeof body.savedAt === "string" ? body.savedAt : new Date().toISOString();
-  await bucket.put(runBase + String(seq).padStart(4, "0") + ".json",
-    JSON.stringify({ savedAt, bytes: rb.text.length, seq, total, body }));
+  const partKey = runBase + String(seq).padStart(4, "0") + ".json";
+  await bucket.put(partKey, JSON.stringify({ savedAt, bytes: rb.text.length, seq, total, sha256: sha, body }), { customMetadata: { sha256: sha, bytes: String(rb.text.length) } });
+  /* Completion is checked after EVERY part, so out-of-order or resumed uploads still
+     seal the run as soon as the last missing part lands. */
+  const listed = await histListAll(bucket, runBase, { include: ["customMetadata"] });
+  const have = new Map();
+  for (const o of listed.objects) {
+    const m = /\/(\d{4})\.json$/.exec(o.key || "");
+    if (m) have.set(Number(m[1]), o);
+  }
   let chunkCompleted = false;
-  if (seq === total - 1) {
-    const listed = await bucket.list({ prefix: runBase, limit: 1000 });
-    const objs = ((listed && listed.objects) || []).filter((o) => o && o.key && o.key.endsWith(".json"));
-    if (objs.length !== total)
-      return histJson({ ok: false, v: 1, error: "missing_parts", have: objs.length, total }, 500);
-    objs.sort((a, b) => a.key.localeCompare(b.key));
-    const parts = objs.map((o, i) => ({ seq: i, bytes: o.size }));
+  const missing = [];
+  for (let i = 0; i < total; i++) if (!have.has(i)) missing.push(i);
+  if (!missing.length) {
+    const parts = [];
+    for (let i = 0; i < total; i++) {
+      const o = have.get(i);
+      let psha = o.customMetadata && o.customMetadata.sha256 || null;
+      let pbytes = o.customMetadata && o.customMetadata.bytes ? Number(o.customMetadata.bytes) : null;
+      if (!psha || pbytes == null) {
+        const got = await bucket.get(o.key);
+        let w = null;
+        try { w = got ? JSON.parse(await got.text()) : null; } catch (_we) {}
+        psha = w && w.sha256 || null;
+        pbytes = w && w.bytes != null ? Number(w.bytes) : o.size;
+      }
+      if (!psha || !HIST_SHA_RE.test(psha))
+        return histJson({ ok: false, v: 1, error: "part_unverified", seq: i }, 500);
+      parts.push({ seq: i, bytes: pbytes, sha256: psha });
+    }
+    const fingerprint = body.fingerprint != null ? String(body.fingerprint) : null;
     const partsTotalBytes = parts.reduce((n, p) => n + p.bytes, 0);
+    await bucket.put(manifestKey, JSON.stringify({ schema: "bb-hist-ledger-manifest-v1", runId, total, parts, fingerprint, savedAt, bytes: partsTotalBytes }), { onlyIf: { etagDoesNotMatch: "*" } });
     const ts = Date.now();
-    await bucket.put(HIST_V1_PREFIX + userKey + "/ledger/latest.json", JSON.stringify({
+    await bucket.put(userBase + "ledger/latest.json", JSON.stringify({
       savedAt, bytes: partsTotalBytes, versionTs: ts, chunked: true,
-      runId, total, fingerprint: body.fingerprint != null ? String(body.fingerprint) : null, parts
+      runId, total, fingerprint, parts, manifest: "ledger-manifests/" + runId + ".json"
     }));
     chunkCompleted = true;
-    try {
-      const runs = await bucket.list({ prefix: HIST_V1_PREFIX + userKey + "/ledger-chunks/", delimiter: "/", limit: 1000 });
-      const dirs = ((runs && runs.delimitedPrefixes) || []).sort().reverse();
-      for (const d of dirs.slice(HIST_CHUNK_KEEP_RUNS)) {
-        const old = await bucket.list({ prefix: d, limit: 1000 });
-        for (const o of (old && old.objects) || [])
-          await bucket.delete(o.key);
-      }
-    } catch (_cleanupE) {}
   }
-  return histJson({ ok: true, v: 1, kind: "ledger-chunk", seq, total, savedAt, bytes: rb.text.length, chunkCompleted });
+  return histJson({ ok: true, v: 1, kind: "ledger-chunk", seq, total, savedAt, bytes: rb.text.length, sha256: sha, chunkCompleted, missing: chunkCompleted ? [] : missing, r2: { size: rb.text.length } });
 }
 __name(histHandleChunkPut, "histHandleChunkPut");
 
@@ -4023,7 +4164,7 @@ async function histHandleChunkGet(env, userKey, searchParams) {
   try { wrapper = JSON.parse(await obj.text()); } catch (e) { wrapper = null; }
   if (!wrapper || !wrapper.body) return histJson({ ok: false, v: 1, error: "bad_chunk" }, 500);
   return histJson({ ok: true, v: 1, kind: "ledger-chunk", seq: wrapper.seq, total: wrapper.total,
-    savedAt: wrapper.savedAt, bytes: wrapper.bytes, body: wrapper.body });
+    savedAt: wrapper.savedAt, bytes: wrapper.bytes, sha256: wrapper.sha256 || null, body: wrapper.body, r2: { etag: obj.etag || null } });
 }
 __name(histHandleChunkGet, "histHandleChunkGet");
 /* ---------------- hist-sync/v1/picks-ingest: one-time repair-file import ----------------
@@ -4086,17 +4227,11 @@ async function histHandleIngest(request, env, userKey) {
     return histIngestJson({ ok: false, v: 1, error: "bad_schema" }, 400);
   const bucket = env.BRAIN_BUCKET;
   if (!bucket) return histIngestJson({ ok: false, v: 1, error: "no_bucket" }, 503);
-  const ts = Date.now();
-  const wrapper = { savedAt: new Date(ts).toISOString(), bytes: text.length, body };
   const base = HIST_V1_PREFIX + userKey + "/picks/";
-  await bucket.put(base + ts + ".json", JSON.stringify(wrapper));
-  await bucket.put(base + "latest.json", JSON.stringify({ savedAt: wrapper.savedAt, bytes: text.length, versionTs: ts, fingerprint: null }));
-  try {
-    const objs = await histListVersions(bucket, userKey, "picks");
-    const stale = objs.slice(0, Math.max(0, objs.length - HIST_KEEP_VERSIONS)).map((o) => o.key);
-    for (const k of stale) await bucket.delete(k);
-  } catch (_cleanupE) {}
-  return histIngestJson({ ok: true, v: 1, kind: "picks", savedAt: wrapper.savedAt, bytes: text.length, picks: body.activePicks.length + body.archivedPicks.length });
+  const written = await histPutVersion(bucket, base, (ts) => JSON.stringify({ savedAt: new Date(ts).toISOString(), bytes: text.length, body }));
+  const savedAtIng = new Date(written.ts).toISOString();
+  await bucket.put(base + "latest.json", JSON.stringify({ savedAt: savedAtIng, bytes: text.length, versionTs: written.ts, fingerprint: null }));
+  return histIngestJson({ ok: true, v: 1, kind: "picks", savedAt: savedAtIng, bytes: text.length, picks: body.activePicks.length + body.archivedPicks.length });
 }
 __name(histHandleIngest, "histHandleIngest");
 /* === BB-MAINT-V2 BEGIN === */
@@ -4965,6 +5100,17 @@ var worker_v3_default = {
       const _mHist = await bbMaintRead(env);
       if (_mHist.state !== "disabled") return histJson(Object.assign({ v: 1 }, bbMaintBlockedPayload("hist_sync", _mHist.state)), 503);
       const sub = url.pathname.slice("/hist-sync/v1/".length);
+      if ((request.method === "POST" || request.method === "PUT") && sub.indexOf("records/") === 0) {
+        const recKind = sub.slice("records/".length);
+        if (recKind.indexOf("/") === -1) return await histHandleRecordPut(request, env, userKey, recKind);
+        return histJson({ ok: false, v: 1, error: "bad_kind" }, 400);
+      }
+      if (request.method === "GET" && sub.indexOf("records/") === 0) {
+        const recParts = sub.slice("records/".length).split("/");
+        if (recParts.length === 1) return await histHandleRecordList(env, userKey, recParts[0], url.searchParams);
+        if (recParts.length === 2) return await histHandleRecordGet(env, userKey, recParts[0], recParts[1]);
+        return histJson({ ok: false, v: 1, error: "bad_kind" }, 400);
+      }
       if ((request.method === "POST" || request.method === "PUT") && HIST_KINDS.indexOf(sub) !== -1)
         return await histHandlePut(request, env, userKey, sub);
       if ((request.method === "POST" || request.method === "PUT") && sub === "ledger-chunk")

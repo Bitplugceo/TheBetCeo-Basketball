@@ -5161,6 +5161,7 @@ if (window.bbDurable && window.bbDurable.setBig(BB_STORE_KEY, JSON.stringify(s))
 var durableStatus = window.bbDurable.status && window.bbDurable.status();
 if (durableStatus && durableStatus.idbOk) {
 if (typeof window.bbDurable.flushBig === "function") window.bbDurable.flushBig();
+try { if (typeof bbArchiveScheduleLedgerBackup === "function") bbArchiveScheduleLedgerBackup(); } catch (_eArch) {}
 return true;
 }
 }
@@ -5185,6 +5186,7 @@ delete s.games[id];
 }
 }
 localStorage.setItem(BB_STORE_KEY, JSON.stringify(s));
+try { if (typeof bbArchiveScheduleLedgerBackup === "function") bbArchiveScheduleLedgerBackup(); } catch (_eArch) {}
 return true;
 } catch (_e) {}
 }
@@ -48333,6 +48335,15 @@ let BB_ARCHIVE_RETRY_MS = 1500;
 let g_bbArchiveFlushInFlight = false;
 let g_bbArchiveTrackerTimer = null;
 let g_bbArchiveLedgerInFlight = false;
+let g_bbArchiveLedgerTimer = null;
+const BB_ARCHIVE_LEDGER_PART_BYTES = 3 * 1024 * 1024;
+const BB_ARCHIVE_LEDGER_MAX_PARTS = 500;
+const BB_ARCHIVE_LEDGER_SCHEDULE_MS = 30000;
+const BB_ARCHIVE_FLUSH_CONCURRENCY = 4;
+/* Record categories of the immutable content-addressed store (Worker records/<kind>).
+   "probe" is the diagnostic round-trip record; the other 11 are the research categories. */
+const BB_ARCHIVE_RECORD_KINDS = [ "pick", "config", "fixture", "score", "odds", "settlement", "experiment", "backtest", "champion", "approval", "rollback", "probe" ];
+const BB_ARCHIVE_KEY_RE = /^[A-Za-z0-9._:|-]{1,160}$/;
 function bbArchiveUser() {
   try {
     const u = typeof getTrackerUserKey === "function" ? String(getTrackerUserKey() || "") : "";
@@ -48400,15 +48411,25 @@ async function bbArchiveFetch(url, init, timeoutMs) {
     if (to) clearTimeout(to);
   }
 }
+function bbArchiveHexOf(checksum) {
+  const m = /^sha256-([0-9a-f]{64})$/.exec(String(checksum || ""));
+  return m ? m[1] : null;
+}
 async function bbArchivePush(kind, bodyObj) {
   const user = bbArchiveUser();
   if (!user) return { ok: false, reason: "no_user" };
   const payloadText = bbArchiveCanonical(bodyObj);
   if (payloadText.length > BB_ARCHIVE_MAX_BODY_BYTES) return { ok: false, reason: "body_too_large", bytes: payloadText.length };
   const checksum = await bbArchiveChecksum(bodyObj);
+  /* Immutable records and ledger parts are content-addressed: the Worker re-hashes the
+     body and rejects a mismatch. A 32-bit djb2 fallback is NEVER acceptable for them. */
+  const needsSha = kind === "ledger-chunk" || String(kind).indexOf("records/") === 0;
+  const hex = bbArchiveHexOf(checksum);
+  if (needsSha && !hex) return { ok: false, reason: "sha256_unavailable" };
   const gz = await bbArchiveMaybeGzip(payloadText);
   const headers = { "X-Engine-User": user, "Content-Type": "text/plain" };
   if (gz.encoding) headers["Content-Encoding"] = "gzip";
+  if (needsSha) headers["X-Content-SHA256"] = hex;
   let res = null, data = null, lastErr = "";
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -48419,7 +48440,11 @@ async function bbArchivePush(kind, bodyObj) {
       res = null;
       data = null;
     }
-    if (res && res.ok) return { ok: true, kind, savedAt: data && data.savedAt || null, bytes: data && data.bytes || null, checksum };
+    if (res && res.ok) {
+      return { ok: true, kind, savedAt: data && data.savedAt || null, bytes: data && data.bytes || null, checksum,
+        recordId: data && data.recordId || null, created: data && typeof data.created === "boolean" ? data.created : null,
+        r2: data && data.r2 || null, chunkCompleted: data && data.chunkCompleted === true };
+    }
     const err = data && data.error ? String(data.error) : "";
     const transient = !!res && (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 429) && err.indexOf("maintenance_") !== 0;
     if (res && !transient) return { ok: false, reason: err || "http_" + res.status, status: res.status };
@@ -48435,10 +48460,36 @@ async function bbArchivePull(sub) {
     const res = await bbArchiveFetch(bbArchiveUrl(sub), { method: "GET", headers: { "X-Engine-User": user } });
     const data = await res.json().catch(() => null);
     if (!res.ok || !data || data.ok !== true) return { ok: false, reason: data && data.error || "http_" + res.status };
-    return { ok: true, body: data.body || null, savedAt: data.savedAt || null, status: data.status || null };
+    return { ok: true, body: data.body || null, savedAt: data.savedAt || null, status: data.status || null,
+      r2: data.r2 || null, recordId: data.recordId || null, sha256: data.sha256 || null, items: data.items || null,
+      pointer: data.chunked === true ? { runId: data.runId || null, total: data.total, fingerprint: data.fingerprint || null, parts: data.parts || null } : null };
   } catch (e) {
     return { ok: false, reason: String(e && e.message || e) };
   }
+}
+/* The one envelope writer for every archive category (immutable, content-addressed:
+   the record id is the SHA-256 of the exact bytes). Corrections are NEW records with
+   meta.supersedes = <prior recordId>; nothing is ever overwritten. */
+async function bbArchiveWriteRecord(kind, recordKey, payload, meta) {
+  meta = meta || {};
+  if (BB_ARCHIVE_RECORD_KINDS.indexOf(kind) === -1) return { ok: false, reason: "bad_kind" };
+  if (!meta.source) return { ok: false, reason: "provenance_required" };
+  let key = String(recordKey == null ? "" : recordKey);
+  if (!BB_ARCHIVE_KEY_RE.test(key)) {
+    if (!key) return { ok: false, reason: "record_key_required" };
+    const hx = bbArchiveHexOf(await bbArchiveChecksum({ recordKey: key }));
+    if (!hx) return { ok: false, reason: "sha256_unavailable" };
+    key = "k-" + hx;
+  }
+  const env = {
+    schema: "bb-archive-" + kind + "-v1", kind: kind, recordKey: key, supersedes: meta.supersedes || null,
+    provenance: { source: String(meta.source), retrievedAt: meta.retrievedAt || new Date().toISOString() },
+    competitionId: meta.competitionId == null ? null : String(meta.competitionId),
+    seasonId: meta.seasonId == null ? null : String(meta.seasonId),
+    fixtureId: meta.fixtureId == null ? null : String(meta.fixtureId),
+    payload: payload
+  };
+  return bbArchivePush("records/" + kind, env);
 }
 const _bbArchiveFin = v => typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null;
 function bbArchiveRowIdentity(r) {
@@ -48455,8 +48506,25 @@ function bbArchiveRowIdentity(r) {
     oppFT: _bbArchiveFin(Number(r.oppFT))
   };
 }
-function bbArchiveCaptureWindowIdentities() {
-  const out = { capturedAtMs: Date.now(), A: null, B: null, h2h: null };
+/* Captured at pick CREATION from the same context the model just read (see
+   buildTrackedPickPayload) and frozen on the pick. pickMeta ({eventId, homeId, awayId})
+   is recorded, and when the on-screen side team ids are known they are compared with the
+   pick's own fixture: a mismatch is flagged (contextMatchesPick:false) so the record is
+   never labelled reproducible. */
+function bbArchiveCaptureWindowIdentities(pickMeta) {
+  const out = { capturedAtMs: Date.now(), A: null, B: null, h2h: null, forEvent: null, sideTeamIds: null, contextMatchesPick: null };
+  try {
+    if (pickMeta && typeof pickMeta === "object") {
+      out.forEvent = pickMeta.eventId == null ? null : String(pickMeta.eventId);
+      const st = typeof selectedTeamIds !== "undefined" && selectedTeamIds ? selectedTeamIds : null;
+      const sa = st && st.A != null && String(st.A) !== "" ? String(st.A) : null;
+      const sb = st && st.B != null && String(st.B) !== "" ? String(st.B) : null;
+      out.sideTeamIds = { A: sa, B: sb };
+      const ph = pickMeta.homeId != null && String(pickMeta.homeId) !== "" ? String(pickMeta.homeId) : null;
+      const pa = pickMeta.awayId != null && String(pickMeta.awayId) !== "" ? String(pickMeta.awayId) : null;
+      if (sa && sb && ph && pa) out.contextMatchesPick = (sa === ph && sb === pa) || (sa === pa && sb === ph);
+    }
+  } catch (_eId) {}
   try {
     const root = typeof AppState !== "undefined" && AppState.context && AppState.context.data ? AppState.context.data : null;
     [ "A", "B" ].forEach(side => {
@@ -48512,10 +48580,15 @@ function bbArchiveBuildPickRecord(p) {
     config: {
       configFingerprint: p.configFingerprint || p.snapshot && p.snapshot.configFingerprint || null,
       dataSnapshotId: p.dataSnapshotId || p.snapshot && p.snapshot.dataSnapshotId || null,
-      capturedAt: p.snapshot && p.snapshot.capturedAt || null
+      capturedAt: p.snapshot && p.snapshot.capturedAt || null,
+      resolved: p.resolvedConfig || null
     },
     snapshot: p.snapshot || null,
-    windowIdentities: p.windowIdentities || bbArchiveCaptureWindowIdentities()
+    /* Frozen at pick creation. NEVER re-read from the on-screen match at archive time
+       (that was the drift bug): a pick without stored windows is archived honestly with
+       windowIdentities:null and reproducible:false. */
+    windowIdentities: p.windowIdentities || null,
+    reproducible: !!(p.windowIdentities && p.resolvedConfig && p.windowIdentities.contextMatchesPick !== false)
   };
 }
 function bbArchiveLoadQueue() {
@@ -48545,21 +48618,30 @@ function bbArchiveSaveQueue(q) {
     return false;
   }
 }
+function bbArchiveQueueHas(q, sig) {
+  return !!(q && q.records && q.records[sig]) || !!(q && Array.isArray(q.overflow) && q.overflow.some(r => r && String(r.signature) === String(sig)));
+}
+/* Cap = BB_ARCHIVE_MAX_QUEUE (active) + BB_ARCHIVE_MAX_OVERFLOW (reserve), enforced
+   exactly. Idempotent: a signature already queued (active OR overflow) is a no-op that
+   returns true. At the cap the new record is REFUSED (returns false, alert raised) and the
+   pick stays an honest unverified preview — nothing queued is ever dropped. */
 function bbArchiveQueueInsert(q, record) {
   if (!q || !record || !record.signature) return false;
-  q.records[record.signature] = record;
+  const sig = String(record.signature);
+  if (!q.records || typeof q.records !== "object") q.records = {};
+  if (!Array.isArray(q.overflow)) q.overflow = [];
+  if (bbArchiveQueueHas(q, sig)) return true;
+  const total = Object.keys(q.records).length + q.overflow.length;
+  if (total >= BB_ARCHIVE_MAX_QUEUE + BB_ARCHIVE_MAX_OVERFLOW) {
+    bbArchiveLog("QUEUE FULL — new snapshot REFUSED; stays an unverified preview", { total: total });
+    try { if (typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[archive] pending-snapshot queue full (" + total + ") — new pick NOT archived (preview only); open the app online to drain to R2"); } catch (_eA) {}
+    return false;
+  }
+  q.records[sig] = record;
   const sigs = Object.keys(q.records);
   if (sigs.length > BB_ARCHIVE_MAX_QUEUE) {
-    const evict = sigs.map(s => ({ s, at: q.records[s] && q.records[s].archivedAt || "" })).sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, sigs.length - BB_ARCHIVE_MAX_QUEUE);
-    const room = Math.max(0, BB_ARCHIVE_MAX_OVERFLOW - (Array.isArray(q.overflow) ? q.overflow.length : 0));
-    evict.slice(0, room).forEach(({ s }) => {
-      q.overflow.push(q.records[s]);
-      delete q.records[s];
-    });
-    if (evict.length > room) {
-      bbArchiveLog("QUEUE AT CAPACITY — oldest snapshots stay queued in place; nothing is dropped", { pending: sigs.length, overflow: Array.isArray(q.overflow) ? q.overflow.length : 0, cap: BB_ARCHIVE_MAX_QUEUE + BB_ARCHIVE_MAX_OVERFLOW });
-      try { if (typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[archive] pending-snapshot queue at capacity (" + (BB_ARCHIVE_MAX_QUEUE + BB_ARCHIVE_MAX_OVERFLOW) + ") — R2 has been unreachable too long; new snapshots queue in place, nothing dropped"); } catch (_eA) {}
-    }
+    sigs.map(s => ({ s: s, at: String(q.records[s] && q.records[s].archivedAt || "") })).sort((a, b) => a.at.localeCompare(b.at))
+      .slice(0, sigs.length - BB_ARCHIVE_MAX_QUEUE).forEach(({ s }) => { q.overflow.push(q.records[s]); delete q.records[s]; });
   }
   return true;
 }
@@ -48574,21 +48656,40 @@ function bbArchiveFlagPreview(p) {
   if (p.archive && p.archive.status === "r2_verified") return;
   if (!p.archive || p.archive.status !== "preview") p.archive = { status: "preview", attempts: Number(p.archive && p.archive.attempts || 0) };
 }
-function bbArchiveMarkSignaturesVerified(sigs, checksum) {
+function bbArchiveMarkSignaturesVerified(sigs, info) {
   try {
     const st = typeof g_trackerState !== "undefined" ? g_trackerState : null;
     if (!st) return;
     const done = new Set(sigs);
+    const infoFor = s => (info && typeof info === "object" ? info[s] : null) || {};
     let changed = false;
     [ st.activePicks, st.archivedPicks ].forEach(list => (Array.isArray(list) ? list : []).forEach(p => {
       const s = String(p && (p.signature || p.pickId) || "");
       if (s && done.has(s) && (!p.archive || p.archive.status !== "r2_verified")) {
-        p.archive = { status: "r2_verified", checksum: checksum, verifiedAt: new Date().toISOString() };
+        const i = infoFor(s);
+        p.archive = { status: "r2_verified", checksum: typeof info === "string" ? info : i.checksum || null, recordId: i.recordId || null, verifiedAt: new Date().toISOString() };
         changed = true;
       }
     }));
     if (changed && typeof saveTrackedPicks === "function" && Array.isArray(st.activePicks)) saveTrackedPicks(st.activePicks);
   } catch (_e) {}
+}
+/* Writes ONE immutable pick record (record id = SHA-256 of its bytes) and verifies it
+   by reading back THAT EXACT id — never "latest" — and comparing checksums. */
+async function bbArchiveWriteAndVerifyPick(rec) {
+  const sig = String(rec.signature);
+  const w = await bbArchiveWriteRecord("pick", sig, rec, {
+    source: "bb-engine/pick-archiver", retrievedAt: rec.archivedAt || undefined,
+    competitionId: rec.event && rec.event.competitionId, fixtureId: rec.event && rec.event.eventId
+  });
+  if (!w.ok) return { ok: false, sig: sig, reason: w.reason };
+  const expectId = bbArchiveHexOf(w.checksum);
+  if (!w.recordId || w.recordId !== expectId) return { ok: false, sig: sig, reason: "record_id_mismatch" };
+  const pull = await bbArchivePull("records/pick/" + w.recordId);
+  if (!pull.ok) return { ok: false, sig: sig, reason: "readback_" + pull.reason };
+  const got = await bbArchiveChecksum(pull.body);
+  if (got !== w.checksum || pull.recordId !== w.recordId) return { ok: false, sig: sig, reason: "readback_checksum_mismatch", expected: w.checksum, got: got };
+  return { ok: true, sig: sig, recordId: w.recordId, checksum: got, created: w.created, etag: pull.r2 && pull.r2.etag || null };
 }
 async function bbArchiveFlushSamples() {
   if (g_bbArchiveFlushInFlight) return { ok: false, reason: "in_flight" };
@@ -48606,44 +48707,42 @@ async function bbArchiveFlushSamples() {
         for (const { s } of recSigs) {
           if (batch.length >= BB_ARCHIVE_FLUSH_CHUNK) break;
           const rec = q.records[s];
-          if (rec && rec.signature) batch.push(rec);
+          if (rec && rec.signature && !batch.some(b => String(b.signature) === String(rec.signature))) batch.push(rec);
         }
       }
       if (!batch.length) break;
-      const sigs = batch.map(r => String(r.signature));
-      const body = { schema: BB_ARCHIVE_SCHEMA_SAMPLES, savedAt: new Date().toISOString(), count: batch.length, records: batch };
-      const push = await bbArchivePush("samples", body);
-      if (!push.ok) {
-        bbArchiveLog("samples push failed — queue kept for retry", { reason: push.reason, pending: sigs.length });
-        lastResult = push;
+      const results = [];
+      for (let i = 0; i < batch.length; i += BB_ARCHIVE_FLUSH_CONCURRENCY) {
+        const group = batch.slice(i, i + BB_ARCHIVE_FLUSH_CONCURRENCY);
+        const part = await Promise.all(group.map(rec => bbArchiveWriteAndVerifyPick(rec).catch(e => ({ ok: false, sig: String(rec.signature), reason: "exception_" + String(e && e.message || e) }))));
+        part.forEach(r => results.push(r));
+      }
+      const okRes = results.filter(r => r.ok);
+      const failRes = results.filter(r => !r.ok);
+      if (okRes.length) {
+        const doneSigs = okRes.map(r => r.sig);
+        q = bbArchiveLoadQueue();
+        if (Array.isArray(q.overflow) && q.overflow.length) q.overflow = q.overflow.filter(r => !r || doneSigs.indexOf(String(r.signature)) === -1);
+        doneSigs.forEach(s => { delete q.records[s]; });
+        bbArchiveSaveQueue(q);
+        const info = {};
+        okRes.forEach(r => { info[r.sig] = { checksum: r.checksum, recordId: r.recordId }; });
+        bbArchiveMarkSignaturesVerified(doneSigs, info);
+        verifiedTotal += okRes.length;
+        lastResult = { ok: true, verified: okRes.length, checksum: okRes[okRes.length - 1].checksum, savedAt: new Date().toISOString() };
+      }
+      if (failRes.length) {
+        const f = failRes[0];
+        bbArchiveLog(f.reason === "readback_checksum_mismatch" ? "Decision 7 read-back checksum MISMATCH — records stay unverified" : "pick record write/read-back failed — queue kept for retry", { reason: f.reason, failed: failRes.length, pending: batch.length });
+        lastResult = { ok: false, reason: f.reason, verified: okRes.length };
         break;
       }
-      const pull = await bbArchivePull("samples");
-      if (!pull.ok) {
-        bbArchiveLog("samples read-back failed — queue kept for retry", { reason: pull.reason, pending: sigs.length });
-        lastResult = { ok: false, reason: "readback_" + pull.reason };
-        break;
-      }
-      const pullChecksum = await bbArchiveChecksum(pull.body);
-      if (pullChecksum !== push.checksum) {
-        bbArchiveLog("Decision 7 read-back checksum MISMATCH — records stay unverified", { expected: push.checksum, got: pullChecksum, pending: sigs.length });
-        lastResult = { ok: false, reason: "readback_checksum_mismatch" };
-        break;
-      }
-      q = bbArchiveLoadQueue();
-      if (Array.isArray(q.overflow) && q.overflow.length) q.overflow = q.overflow.filter(r => !r || sigs.indexOf(String(r.signature)) === -1);
-      sigs.forEach(s => {
-        delete q.records[s];
-      });
-      bbArchiveSaveQueue(q);
-      bbArchiveMarkSignaturesVerified(sigs, pullChecksum);
-      verifiedTotal += batch.length;
-      lastResult = { ok: true, verified: batch.length, checksum: pullChecksum, savedAt: pull.savedAt };
     }
-    if (verifiedTotal) {
-      bbArchiveLog("Decision 7 verified in R2", { verified: verifiedTotal, checksum: lastResult && lastResult.checksum, savedAt: lastResult && lastResult.savedAt });
-      return { ok: true, verified: verifiedTotal, checksum: lastResult && lastResult.checksum, savedAt: lastResult && lastResult.savedAt };
+    if (verifiedTotal && lastResult && lastResult.ok) {
+      bbArchiveLog("Decision 7 verified in R2", { verified: verifiedTotal, checksum: lastResult.checksum, savedAt: lastResult.savedAt });
+      return { ok: true, verified: verifiedTotal, checksum: lastResult.checksum, savedAt: lastResult.savedAt };
     }
+    if (verifiedTotal && lastResult && !lastResult.ok) return Object.assign({}, lastResult, { verified: verifiedTotal });
     return lastResult || { ok: true, skipped: true, verified: 0 };
   } finally {
     g_bbArchiveFlushInFlight = false;
@@ -48657,7 +48756,7 @@ async function bbArchiveVerifyPendingPicks() {
   [ st && st.activePicks, st && st.archivedPicks ].forEach(list => (Array.isArray(list) ? list : []).forEach(p => {
     if (!p || p.isShadow) return;
     const s = String(p.signature || p.pickId || "");
-    if (!s || q.records[s]) return;
+    if (!s || bbArchiveQueueHas(q, s)) return;
     if (p.archive && p.archive.status === "r2_verified") return;
     const rec = bbArchiveBuildPickRecord(p);
     if (rec && bbArchiveQueueInsert(q, rec)) added++;
@@ -48674,7 +48773,7 @@ async function bbArchiveOnPicksChanged(newPicks) {
     (Array.isArray(newPicks) ? newPicks : []).forEach(p => {
       if (!p || p.isShadow) return;
       const s = String(p.signature || p.pickId || "");
-      if (!s || q.records[s]) return;
+      if (!s || bbArchiveQueueHas(q, s)) return;
       const rec = bbArchiveBuildPickRecord(p);
       if (rec && bbArchiveQueueInsert(q, rec)) added++;
     });
@@ -48742,6 +48841,20 @@ function bbArchiveScheduleTrackerBackup() {
     }).catch(() => {});
   }, 12000);
 }
+/* Debounced: any change to the device game index schedules ONE chunked ledger backup
+   ~30s later, so new games are archived shortly after ingest, not only at page load. */
+function bbArchiveScheduleLedgerBackup() {
+  if (g_bbArchiveLedgerTimer) return;
+  g_bbArchiveLedgerTimer = setTimeout(() => {
+    g_bbArchiveLedgerTimer = null;
+    try { if (!bbArchiveUser()) return; } catch (_e) { return; }
+    bbArchiveBackupLedger(false).catch(() => {});
+  }, BB_ARCHIVE_LEDGER_SCHEDULE_MS);
+}
+/* Chunked, verified ledger backup. The game index is split into bounded parts
+   (BB_ARCHIVE_LEDGER_PART_BYTES), each pushed with its SHA-256 and read back; success means
+   the COMPLETE ledger was reassembled from R2, matched the local fingerprint, and the
+   server pointer references this run. A failed run leaves the previous pointer valid. */
 async function bbArchiveBackupLedger(force) {
   if (g_bbArchiveLedgerInFlight) return { ok: false, reason: "in_flight" };
   let games = null;
@@ -48750,23 +48863,52 @@ async function bbArchiveBackupLedger(force) {
   } catch (_e) {
     games = null;
   }
+  if (games && typeof games === "object" && games.games && typeof games.games === "object" && !Array.isArray(games.games) && Object.keys(games).length <= 4) games = games.games;
   if (!games || typeof games !== "object" || !Object.keys(games).length) return { ok: true, skipped: true, reason: "no_ledger" };
   g_bbArchiveLedgerInFlight = true;
   try {
-    const body = { schema: BB_ARCHIVE_SCHEMA_LEDGER, savedAt: new Date().toISOString(), source: "BB_TEAM_RESULTS_V1", games: games };
     const fp = await bbArchiveChecksum({ schema: BB_ARCHIVE_SCHEMA_LEDGER, source: "BB_TEAM_RESULTS_V1", games: games });
     if (!force) {
       const status = await bbArchivePull("status");
-      const srvFp = status.ok && status.status && status.status.ledger && status.status.ledger.latest ? String(status.status.ledger.latest.fingerprint || "") : "";
-      if (srvFp && srvFp === fp) return { ok: true, skipped: true, reason: "server_unchanged" };
+      const lt = status.ok && status.status && status.status.ledger && status.status.ledger.latest;
+      if (lt && String(lt.fingerprint || "") === fp) return { ok: true, skipped: true, reason: "server_unchanged" };
     }
-    const push = await bbArchivePush("ledger", Object.assign({}, body, { fingerprint: fp }));
-    if (push.ok) {
-      try {
-        localStorage.setItem(BB_ARCHIVE_LEDGER_FP_KEY, fp);
-      } catch (_e) {}
-    } else bbArchiveLog("ledger R2 backup failed", { reason: push.reason });
-    return push;
+    const bins = [];
+    let cur = {}, size = 0;
+    Object.keys(games).sort().forEach(k => {
+      const n = JSON.stringify(games[k]).length + k.length + 8;
+      if (size + n > BB_ARCHIVE_LEDGER_PART_BYTES && Object.keys(cur).length) { bins.push(cur); cur = {}; size = 0; }
+      cur[k] = games[k];
+      size += n;
+    });
+    bins.push(cur);
+    if (bins.length > BB_ARCHIVE_LEDGER_MAX_PARTS) {
+      try { if (typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[archive] ledger needs more than " + BB_ARCHIVE_LEDGER_MAX_PARTS + " parts — backup refused"); } catch (_a) {}
+      return { ok: false, reason: "too_many_parts" };
+    }
+    const runId = "L" + Date.now().toString(36) + "-" + fp.slice(7, 15);
+    const sums = [];
+    const savedAt = new Date().toISOString();
+    for (let seq = 0; seq < bins.length; seq++) {
+      const part = { chunkSchema: "bb-hist-ledger-chunks-v1", runId: runId, seq: seq, total: bins.length, savedAt: savedAt, fingerprint: fp, games: bins[seq] };
+      if (seq === 0) part.head = { schema: BB_ARCHIVE_SCHEMA_LEDGER, source: "BB_TEAM_RESULTS_V1", gameCount: Object.keys(games).length };
+      const p = await bbArchivePush("ledger-chunk", part);
+      if (!p.ok) { bbArchiveLog("ledger part upload failed — previous pointer stays valid", { seq: seq, reason: p.reason }); return { ok: false, reason: "part_" + seq + "_" + p.reason }; }
+      sums.push(p.checksum);
+    }
+    const merged = {};
+    for (let seq = 0; seq < bins.length; seq++) {
+      const r = await bbArchivePull("ledger-chunk?run=" + runId + "&seq=" + seq);
+      if (!r.ok || !r.body || await bbArchiveChecksum(r.body) !== sums[seq] || (r.sha256 && r.sha256 !== bbArchiveHexOf(sums[seq]))) return { ok: false, reason: "readback_part_" + seq };
+      Object.assign(merged, r.body.games);
+    }
+    const back = await bbArchiveChecksum({ schema: BB_ARCHIVE_SCHEMA_LEDGER, source: "BB_TEAM_RESULTS_V1", games: merged });
+    if (back !== fp) return { ok: false, reason: "reassembly_fingerprint_mismatch" };
+    const ptr = await bbArchivePull("ledger");
+    if (!ptr.ok || !ptr.pointer || ptr.pointer.runId !== runId || Number(ptr.pointer.total) !== bins.length || String(ptr.pointer.fingerprint || "") !== fp)
+      return { ok: false, reason: "pointer_not_updated" };
+    try { localStorage.setItem(BB_ARCHIVE_LEDGER_FP_KEY, fp); } catch (_e) {}
+    return { ok: true, runId: runId, parts: bins.length, fingerprint: fp, checksum: fp };
   } finally {
     g_bbArchiveLedgerInFlight = false;
   }
@@ -48784,6 +48926,26 @@ function bbArchiveBoot() {
    (defaults + bounds + learned flags), the device's stored overrides and the live
    config fingerprints, so any archived prediction can later be tied to the exact
    configuration that produced it. Fingerprint-idempotent like the tracker backup. */
+/* The exact resolved parameters for ONE league + market (mirrors the inputs of
+   getLiveConfigFingerprint). Stamped on every pick at creation so a pick can always be tied
+   to the parameters that produced it — the 32-bit liveFingerprint alone cannot. */
+function bbArchiveResolveConfig(league, marketKey) {
+  const lg = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "default") : String(league || "default").toLowerCase().trim();
+  const mk = String(marketKey || "ft").toLowerCase().trim();
+  let keys = [];
+  try { keys = [ ...new Set([ ...Object.keys(typeof TUNABLE_PARAM_REGISTRY === "object" && TUNABLE_PARAM_REGISTRY || {}), "edgeH1TeamPointThreshold" ]) ].sort(); } catch (_eK) {}
+  const params = {};
+  keys.forEach(k => {
+    let v = null;
+    try { v = typeof getParam === "function" ? getParam(k, lg, mk) : null; } catch (_e) {}
+    params[k] = v === undefined ? null : v;
+  });
+  let vol = null;
+  try { const g = Number(getMarketVolLimit(lg, mk)); vol = Number.isFinite(g) && g > 0 ? g : null; } catch (_eV) {}
+  let live = null;
+  try { live = typeof getLiveConfigFingerprint === "function" ? String(getLiveConfigFingerprint(lg, mk) || "") : null; } catch (_eL) {}
+  return { league: lg, market: mk, params: params, volatilityLimit: vol, liveFingerprint: live };
+}
 function bbArchiveBuildConfigSnapshot() {
   const tunables = {};
   try {
@@ -48832,7 +48994,7 @@ async function bbArchiveBackupConfigs(force) {
    persisted. Every step is logged to the AFDB debug page. */
 async function bbArchiveLiveRoundTripProbe() {
   const started = Date.now();
-  const result = { ok: false, probeId: null, steps: {}, ms: 0 };
+  const result = { ok: false, real: false, probeId: null, steps: {}, evidence: null, ms: 0 };
   try {
     if (!bbArchiveUser()) {
       result.reason = "no_user";
@@ -48841,15 +49003,17 @@ async function bbArchiveLiveRoundTripProbe() {
     }
     result.probeId = "probe-" + Date.now() + "-" + Math.floor(Math.random() * 1e9).toString(36);
     const body = { schema: BB_ARCHIVE_SCHEMA_PROBE, probeId: result.probeId, savedAt: new Date().toISOString(), payload: { sentinel: "thebetceo-live-r2-round-trip", value: 27315 } };
-    const push = await bbArchivePush("probe", body);
-    result.steps.push = { ok: push.ok === true, reason: push.ok === true ? null : String(push.reason || "unknown"), checksum: push.checksum || null };
+    const push = await bbArchiveWriteRecord("probe", result.probeId, body, { source: "bb-archive-probe" });
+    result.steps.push = { ok: push.ok === true, reason: push.ok === true ? null : String(push.reason || "unknown"), checksum: push.checksum || null, recordId: push.recordId || null, etag: push.r2 && push.r2.etag || null };
     if (!push.ok) {
       result.reason = "push_failed";
       bbArchiveLog("R2 probe FAILED at push — nothing reached R2", result.steps.push);
       return result;
     }
-    const pull = await bbArchivePull("probe");
-    result.steps.readback = { ok: pull.ok === true, reason: pull.ok === true ? null : String(pull.reason || "unknown") };
+    /* Read back by the EXACT record id (never "latest"), twice, independently. */
+    const rid = push.recordId;
+    const pull = await bbArchivePull("records/probe/" + rid);
+    result.steps.readback = { ok: pull.ok === true, reason: pull.ok === true ? null : String(pull.reason || "unknown"), etag: pull.r2 && pull.r2.etag || null };
     if (!pull.ok) {
       result.reason = "readback_failed";
       bbArchiveLog("R2 probe FAILED at read-back — the Worker could not return the stored record", result.steps.readback);
@@ -48862,16 +49026,22 @@ async function bbArchiveLiveRoundTripProbe() {
       bbArchiveLog("R2 probe FAILED checksum — the stored bytes differ from what was sent", result.steps.checksum);
       return result;
     }
-    const pull2 = await bbArchivePull("probe");
+    const pull2 = await bbArchivePull("records/probe/" + rid);
     const c2 = pull2.ok ? await bbArchiveChecksum(pull2.body) : null;
-    result.steps.persistence = { ok: pull2.ok === true, checksumStable: c2 === c1 };
+    result.steps.persistence = { ok: pull2.ok === true, checksumStable: c2 === c1, etag: pull2.r2 && pull2.r2.etag || null };
     if (!pull2.ok || c2 !== c1) {
       result.reason = "persistence_failed";
       bbArchiveLog("R2 probe FAILED persistence — the record did not survive a second independent read", result.steps.persistence);
       return result;
     }
+    let workerUrl = "";
+    try { workerUrl = bbArchiveUrl("records/probe/" + rid); } catch (_eU) {}
+    const e0 = push.r2 && push.r2.etag || null, e1 = result.steps.readback.etag, e2 = result.steps.persistence.etag;
+    result.evidence = { pushEtag: e0, read1Etag: e1, read2Etag: e2, recordId: rid, workerUrl: workerUrl };
+    result.real = !!(e0 && e1 && e2 && e0 === e1 && e1 === e2);
     result.ok = true;
-    bbArchiveLog("R2 probe SUCCESS — real round trip verified: push, read-back, checksum match, second independent read", { probeId: result.probeId });
+    if (result.real) bbArchiveLog("R2 probe SUCCESS — REAL R2 EVIDENCE: pushed, read back by exact id twice, checksum + etag match", result.evidence);
+    else bbArchiveLog("R2 probe round trip passed but is SIMULATED / UNVERIFIED — the Worker returned no matching R2 etags", result.evidence);
     return result;
   } catch (e) {
     result.reason = "exception";
@@ -48885,7 +49055,7 @@ async function bbArchiveLiveRoundTripProbe() {
 /* === BB-ARCHIVE-V1 END === */
 
 setTimeout(function () { try { bbArchiveBoot(); } catch (_eBoot) {} }, 8000);
-setInterval(function () { try { if (bbArchiveUser()) { bbArchiveVerifyPendingPicks().catch(() => {}); bbArchiveBackupConfigs(false).catch(() => {}); } } catch (_eTick) {} }, 600000);
+setInterval(function () { try { if (bbArchiveUser()) { bbArchiveVerifyPendingPicks().catch(() => {}); bbArchiveBackupConfigs(false).catch(() => {}); bbArchiveBackupLedger(false).catch(() => {}); } } catch (_eTick) {} }, 600000);
 
 function loadTrackedPicks() {
 return Array.isArray(AppState.tracker.state.activePicks) ? AppState.tracker.state.activePicks : [];
@@ -74803,6 +74973,24 @@ const payload = {
 pickId: typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `pick_${String(fixtureMeta.eventId || "noevent")}_${String(marketKey || "market")}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}_${++_trackedPickFallbackSeq}`,
 snapshot: snapshot,
 eventId: fixtureMeta.eventId || "",
+windowIdentities: (() => {
+try {
+return typeof bbArchiveCaptureWindowIdentities === "function" ? bbArchiveCaptureWindowIdentities({
+eventId: fixtureMeta.eventId,
+homeId: fixtureMeta.homeId,
+awayId: fixtureMeta.awayId
+}) : null;
+} catch (_eWin) {
+return null;
+}
+})(),
+resolvedConfig: (() => {
+try {
+return typeof bbArchiveResolveConfig === "function" ? bbArchiveResolveConfig(league, marketKey) : null;
+} catch (_eCfg) {
+return null;
+}
+})(),
 eventDate: fixtureMeta.eventDate || "",
 league: league,
 competitionId: fixtureMeta.competitionId == null || String(fixtureMeta.competitionId).trim() === "" ? null : String(fixtureMeta.competitionId).trim(),
