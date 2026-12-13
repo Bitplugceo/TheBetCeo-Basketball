@@ -281,12 +281,38 @@ jobs:
           evs = d.get("events", []) or []
           print(f"list ok={d.get('ok')} events={len(evs)}")
           for e in evs[:5]:
-              print("  ", e.get("id"), e.get("homeTeamName"), "v", e.get("awayTeamName"), e.get("estimateStartTime"))
-          ids = [e.get("id") for e in evs if e.get("id")]
+              print("  ", e.get("eventId"), e.get("homeTeamName"), "v", e.get("awayTeamName"), e.get("estimateStartTime"))
+          if not d.get("ok"):
+              print("WORKER LIST FAILED — ok is falsy"); raise SystemExit(1)
+          trading = [e for e in evs if e.get("eventId") and "TRADING" in str(e.get("status") or "").upper()]
+          pool = trading or [e for e in evs if e.get("eventId")]
+          ids = [e.get("eventId") for e in pool]
           open("/tmp/worker_event_id.txt", "w").write(ids[0] if ids else "")
           PY
           EID=$(cat /tmp/worker_event_id.txt 2>/dev/null || true)
-          if [ -z "$EID" ]; then EID=sr:match:37639366; fi
+          if [ -z "$EID" ]; then
+            echo "--- ACB list empty; falling back to global list page 1"
+            code=$(curl -sS --max-time 30 -o /tmp/wlist2.json -w '%{http_code}' \
+              "$WORKER/sporty/list?page=1")
+            echo "HTTP $code"
+            if [ "$code" = "200" ]; then
+              python3 - <<'PY'
+              import json
+              d = json.load(open("/tmp/wlist2.json"))
+              evs = d.get("events", []) or []
+              print(f"global list ok={d.get('ok')} events={len(evs)}")
+              trading = [e for e in evs if e.get("eventId") and "TRADING" in str(e.get("status") or "").upper()]
+              pool = trading or [e for e in evs if e.get("eventId")]
+              ids = [e.get("eventId") for e in pool]
+              open("/tmp/worker_event_id.txt", "w").write(ids[0] if ids else "")
+              PY
+            fi
+          fi
+          EID=$(cat /tmp/worker_event_id.txt 2>/dev/null || true)
+          if [ -z "$EID" ]; then
+            echo "SKIP: no live trading basketball events available from the worker right now — nothing to verify (not a worker failure)"
+            exit 0
+          fi
           echo "--- worker event $EID"
           code=$(curl -sS --max-time 30 -o /tmp/wevent.json -w '%{http_code}' \
             "$WORKER/sporty/event?id=$(python3 -c "import urllib.parse;print(urllib.parse.quote('$EID', safe=''))")&fresh=1")
