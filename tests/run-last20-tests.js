@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-/* Step 5 Last-20 test harness. Extracts the EXACT shipped BB-HIST-LAST20-V1 block
-   from index.html. Run: node tests/run-last20-tests.js */
+/* Step 5 Last-10 test harness. Extracts the EXACT shipped BB-HIST-LAST20-V1 block
+   from index.html. Run: node tests/run-last10-tests.js */
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -14,7 +14,7 @@ function extract(beginMarker, endMarker) {
   if (a < 0 || b < 0) throw new Error("markers not found: " + beginMarker);
   return html.slice(a, b + endMarker.length);
 }
-const last20Source = extract("/* === BB-HIST-LAST20-V1 BEGIN === */", "/* === BB-HIST-LAST20-V1 END === */");
+const last10Source = extract("/* === BB-HIST-LAST20-V1 BEGIN === */", "/* === BB-HIST-LAST20-V1 END === */");
 
 let passed = 0, failed = 0;
 const failures = [];
@@ -42,8 +42,8 @@ function makeSandbox() {
 function freshApi() {
   const { sb } = makeSandbox();
   vm.createContext(sb);
-  vm.runInContext(last20Source, sb);
-  return { api: sb.BBLast20, sb };
+  vm.runInContext(last10Source, sb);
+  return { api: sb.BBLast10, sb };
 }
 
 const DAY = 86400000;
@@ -109,7 +109,7 @@ function suite2() {
   t("l2-2: an away game with a real score is kept", ok.added === 1, ok);
 }
 
-/* ---- l3: one 20-game window, L5/L10/L15/L20 are views of it ---- */
+/* ---- l3: one 10-game window, L5/L10 are views of it ---- */
 suite3();
 function suite3() {
   const { api } = freshApi();
@@ -117,20 +117,20 @@ function suite3() {
   const games = [];
   for (let i = 0; i < 25; i++) games.push(game("g" + i, 30 - i, i % 2 === 0 ? 100 : 80, i % 2 === 0 ? 90 : 110));
   const r = api.recordGames("nba", "t1", games);
-  t("l3-1: more than 20 delivered games are capped at exactly 20", r.ok === true && api.getWindow("nba", "t1").length === 20, r);
+  t("l3-1: more than 10 delivered games are capped at exactly 10", r.ok === true && api.getWindow("nba", "t1").length === 10, r);
 
   const w = api.getWindow("nba", "t1");
-  t("l3-2: the cap keeps the NEWEST 20 (g5..g24), oldest delivered games fall off", w[0].id === "g24" && w[19].id === "g5", w.map(g => g.id));
+  t("l3-2: the cap keeps the NEWEST 10 (g15..g24), oldest delivered games fall off", w[0].id === "g24" && w[9].id === "g15", w.map(g => g.id));
 
   const v = api.views("nba", "t1");
-  t("l3-3: all four views come from the same window", v.l5.size === 5 && v.l10.size === 10 && v.l15.size === 15 && v.l20.size === 20, { l5: v.l5.size, l10: v.l10.size, l15: v.l15.size, l20: v.l20.size });
-  t("l3-4: L5 is the newest slice of L20", JSON.stringify(v.l5.games.map(g => g.id)) === JSON.stringify(v.l20.games.slice(0, 5).map(g => g.id)), null);
+  t("l3-3: both views come from the same window", v.l5.size === 5 && v.l10.size === 10, { l5: v.l5.size, l10: v.l10.size });
+  t("l3-4: L5 is the newest slice of L10", JSON.stringify(v.l5.games.map(g => g.id)) === JSON.stringify(v.l10.games.slice(0, 5).map(g => g.id)), null);
 
-  t("l3-5: view win/loss math is correct", v.l20.wins === 10 && v.l20.losses === 10 && v.l5.wins === 3 && v.l5.losses === 2, { w: v.l20.wins, l: v.l20.losses, w5: v.l5.wins, l5: v.l5.losses });
-  t("l3-6: points for/against are oriented to the team, not the home side", v.l20.pointsFor === 100 * 10 + 80 * 10 && v.l20.pointsAgainst === 90 * 10 + 110 * 10, { pf: v.l20.pointsFor, pa: v.l20.pointsAgainst });
+  t("l3-5: view win/loss math is correct", v.l10.wins === 5 && v.l10.losses === 5 && v.l5.wins === 3 && v.l5.losses === 2, { w: v.l10.wins, l: v.l10.losses, w5: v.l5.wins, l5: v.l5.losses });
+  t("l3-6: points for/against are oriented to the team, not the home side", v.l10.pointsFor === 100 * 5 + 80 * 5 && v.l10.pointsAgainst === 90 * 5 + 110 * 5, { pf: v.l10.pointsFor, pa: v.l10.pointsAgainst });
 
   const homeSplit = api.getWindow("nba", "t1").filter(g => g.homeAway === "home").length;
-  t("l3-7: home/away/neutral counts are tracked per view", v.l20.home === homeSplit && v.l20.home + v.l20.away + v.l20.neutral === 20, v.l20);
+  t("l3-7: home/away/neutral counts are tracked per view", v.l10.home === homeSplit && v.l10.home + v.l10.away + v.l10.neutral === 10, v.l10);
 }
 
 /* ---- l4: cross-season rolling + honest incompleteness ---- */
@@ -149,7 +149,7 @@ function suite4() {
   t("l4-2: every game keeps its true season id", w.find(g => g.id === "old1").seasonId === "2026" && w.find(g => g.id === "new1").seasonId === "2027", null);
 
   const v = api.views("ncaa", "t1");
-  t("l4-3: fewer than 20 real games is reported honestly (L20 size=4, complete=false)", v.l20.size === 4 && api.coverage("ncaa", "t1").complete === false && api.coverage("ncaa", "t1").size === 4, api.coverage("ncaa", "t1"));
+  t("l4-3: fewer than 10 real games is reported honestly (L10 size=4, complete=false)", v.l10.size === 4 && api.coverage("ncaa", "t1").complete === false && api.coverage("ncaa", "t1").size === 4, api.coverage("ncaa", "t1"));
 
   const r = api.recordGames("", "", [game("z", 1, 1, 0)]);
   t("l4-4: a record with no league/team identity is rejected, not guessed", r.ok === false, r);
@@ -160,8 +160,8 @@ suite5();
 function suite5() {
   const { sb } = makeSandbox();
   vm.createContext(sb);
-  vm.runInContext(last20Source, sb);
-  const api = sb.BBLast20;
+  vm.runInContext(last10Source, sb);
+  const api = sb.BBLast10;
   api.recordGames("nba", "t1", [game("p1", 1, 100, 90)]);
   const saved = JSON.parse(sb.localStorage.getItem("BB_LAST20_V1"));
   t("l5-1: the window is persisted to localStorage", saved && saved.schema === "bb-last20-v1" && saved.teams["nba|t1"].length === 1, saved);
@@ -170,8 +170,8 @@ function suite5() {
     const { sb: sb2 } = makeSandbox();
     sb2.localStorage.setItem("BB_LAST20_V1", sb.localStorage.getItem("BB_LAST20_V1"));
     vm.createContext(sb2);
-    vm.runInContext(last20Source, sb2);
-    return sb2.BBLast20;
+    vm.runInContext(last10Source, sb2);
+    return sb2.BBLast10;
   })();
   const w2 = api2.getWindow("nba", "t1");
   t("l5-2: a fresh page load reads the persisted window back", w2.length === 1 && w2[0].id === "p1", w2);
@@ -179,22 +179,22 @@ function suite5() {
   const { sb: sb3 } = makeSandbox();
   sb3.localStorage.setItem("BB_LAST20_V1", "{corrupt json!!");
   vm.createContext(sb3);
-  vm.runInContext(last20Source, sb3);
-  t("l5-3: a corrupt store starts clean instead of crashing at boot", Array.isArray(sb3.BBLast20.getWindow("nba", "t1")) && sb3.BBLast20.getWindow("nba", "t1").length === 0, null);
+  vm.runInContext(last10Source, sb3);
+  t("l5-3: a corrupt store starts clean instead of crashing at boot", Array.isArray(sb3.BBLast10.getWindow("nba", "t1")) && sb3.BBLast10.getWindow("nba", "t1").length === 0, null);
 
   const { sb: sb4 } = makeSandbox();
   sb4.localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
   vm.createContext(sb4);
-  vm.runInContext(last20Source, sb4);
-  const r4 = sb4.BBLast20.recordGames("nba", "t1", [game("q1", 1, 50, 40)]);
+  vm.runInContext(last10Source, sb4);
+  const r4 = sb4.BBLast10.recordGames("nba", "t1", [game("q1", 1, 50, 40)]);
   t("l5-4: a failed durable write is reported ok=false, never silently accepted", r4.ok === false, r4);
 }
 
 /* ---- l6: no SofaScore, no step-4 engine references ---- */
 suite6();
 function suite6() {
-  t("l6-1: the Last-20 block never references the banned history provider", /sofascore/i.test(last20Source) === false, null);
-  t("l6-2: the Last-20 block performs no network fetch of its own", last20Source.indexOf("fetch(") === -1 && last20Source.indexOf("XMLHttpRequest") === -1, null);
+  t("l6-1: the Last-10 block never references the banned history provider", /sofascore/i.test(last10Source) === false, null);
+  t("l6-2: the Last-10 block performs no network fetch of its own", last10Source.indexOf("fetch(") === -1 && last10Source.indexOf("XMLHttpRequest") === -1, null);
 }
 
 console.log("");
@@ -203,4 +203,4 @@ if (failed) {
   failures.forEach(f => console.log("  - " + f.name + (f.detail !== null ? " :: " + JSON.stringify(f.detail).slice(0, 300) : "")));
   process.exit(1);
 }
-console.log("last20 tests: " + passed + " passed, " + failed + " failed");
+console.log("last10 tests: " + passed + " passed, " + failed + " failed");

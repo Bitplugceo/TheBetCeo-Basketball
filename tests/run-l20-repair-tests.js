@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-/* OPERATION GODFATHER — direct behavioral regression tests for the Last-20 repair.
+/* OPERATION GODFATHER — direct behavioral regression tests for the Last-10 repair.
    These tests execute the REAL shipped production functions extracted from index.html
-   (not source-regex checks) and prove the observable L20 behaviour:
-     - parseGames accepts 1..20 values, rejects 21 and invalid tokens, preserves empty-input behaviour.
-     - bbQxParseBox accepts 1..20 quarter values, rejects 21, keeps numeric/domain validation.
-     - bbQxFillQuarterInputs fills every Q1..Q4 scored/allowed box from a verified 20-game series,
+   (not source-regex checks) and prove the observable L10 behaviour:
+     - parseGames accepts 1..10 values, rejects 11 and invalid tokens, preserves empty-input behaviour.
+     - bbQxParseBox accepts 1..10 quarter values, rejects 11, keeps numeric/domain validation.
+     - bbQxFillQuarterInputs fills every Q1..Q4 scored/allowed box from a verified 10-game series,
        never pads incomplete data, never manufactures quarters, stays honest when unavailable.
-     - bbPrimeFromWorker refuses a worker cache pack with fewer than 20 verified overall games
-       (5 and 19 rejected; duplicates, wrong competition and missing payloads rejected);
-       a fully valid 20-game pack may pass.
-     - canonicalize (BB Stage 10 canonical history) keeps exactly 20 verified same-event rows,
-       rejects 19 as incomplete, never silently accepts 21, enforces newest-first order,
+     - bbPrimeFromWorker refuses a worker cache pack with fewer than 10 verified overall games
+       (5 and 9 rejected; duplicates, wrong competition and missing payloads rejected);
+       a fully valid 10-game pack may pass.
+     - canonicalize (BB Stage 10 canonical history) keeps exactly 10 verified same-event rows,
+       rejects 9 as incomplete, never silently accepts 11, enforces newest-first order,
        preserves identity, rejects unverified regulation scores, and does not substitute
-       older convenient games into the same L20 window when period data is missing.
+       older convenient games into the same L10 window when period data is missing.
    Run: node tests/run-l20-repair-tests.js */
 "use strict";
 const fs = require("fs");
@@ -105,15 +105,15 @@ const qNumbers = n => seq(n, i => String(20 + i));
     t("parseGames: 1 value accepted", Array.isArray(run()) && run().length === 1);
     setInput(numbers(5).join(","));
     t("parseGames: 5 values accepted", Array.isArray(run()) && run().length === 5);
-    setInput(numbers(19).join(","));
-    t("parseGames: 19 values accepted", Array.isArray(run()) && run().length === 19);
-    setInput(numbers(20).join(","));
-    const r20 = run();
-    t("parseGames: 20 values accepted", Array.isArray(r20) && r20.length === 20, r20);
-    t("parseGames: 20 values keep order and values", r20[0] === 90 && r20[19] === 109);
-    setInput(numbers(21).join(","));
+    setInput(numbers(9).join(","));
+    t("parseGames: 9 values accepted", Array.isArray(run()) && run().length === 9);
+    setInput(numbers(10).join(","));
+    const r10 = run();
+    t("parseGames: 10 values accepted", Array.isArray(r10) && r10.length === 10, r10);
+    t("parseGames: 10 values keep order and values", r10[0] === 90 && r10[9] === 99);
+    setInput(numbers(11).join(","));
     const r21 = run();
-    t("parseGames: 21 values rejected", !Array.isArray(r21) && !!r21 && typeof r21.err === "string", r21);
+    t("parseGames: 11 values rejected", !Array.isArray(r21) && !!r21 && typeof r21.err === "string", r21);
     setInput("100,abc,102");
     const rInv = run();
     t("parseGames: invalid token rejected", !Array.isArray(rInv) && !!rInv && typeof rInv.err === "string", rInv);
@@ -133,14 +133,14 @@ const qNumbers = n => seq(n, i => String(20 + i));
     t("bbQxParseBox: empty input returns null", run() === null);
     setInput(qNumbers(5).join(","));
     t("bbQxParseBox: 5 values accepted", Array.isArray(run()) && run().length === 5);
-    setInput(qNumbers(19).join(","));
-    t("bbQxParseBox: 19 values accepted", Array.isArray(run()) && run().length === 19);
-    setInput(qNumbers(20).join(","));
-    const q20 = run();
-    t("bbQxParseBox: 20 values accepted", Array.isArray(q20) && q20.length === 20, q20);
-    setInput(numbers(21).join(","));
+    setInput(qNumbers(9).join(","));
+    t("bbQxParseBox: 9 values accepted", Array.isArray(run()) && run().length === 9);
+    setInput(qNumbers(10).join(","));
+    const q10 = run();
+    t("bbQxParseBox: 10 values accepted", Array.isArray(q10) && q10.length === 10, q10);
+    setInput(numbers(11).join(","));
     const q21 = run();
-    t("bbQxParseBox: 21 values rejected with max-20 message", !Array.isArray(q21) && q21 && q21.err === "max 20 values (newest first)", q21);
+    t("bbQxParseBox: 11 values rejected with max-10 message", !Array.isArray(q21) && q21 && q21.err === "max 10 values (newest first)", q21);
     setInput("25,30,xx,28");
     const qInv = run();
     t("bbQxParseBox: invalid numeric rejected", !Array.isArray(qInv) && !!(qInv && qInv.err), qInv);
@@ -170,21 +170,21 @@ const qNumbers = n => seq(n, i => String(20 + i));
       return { ok, vals };
     };
 
-    const full = runFill(seq(20, mkRow));
-    t("bbQxFillQuarterInputs: valid 20-game series fills (returns true)", full.ok === true);
-    t("bbQxFillQuarterInputs: all 16 quarter boxes populated", ids.every(id => full.vals[id] && full.vals[id].split(",").length === 20), full.vals);
-    t("bbQxFillQuarterInputs: values preserved in order (no truncation to 5)", full.vals.aQ1Scored.split(",").length === 20 && full.vals.bQ4Allowed.split(",").length === 20);
+    const full = runFill(seq(10, mkRow));
+    t("bbQxFillQuarterInputs: valid 10-game series fills (returns true)", full.ok === true);
+    t("bbQxFillQuarterInputs: all 16 quarter boxes populated", ids.every(id => full.vals[id] && full.vals[id].split(",").length === 10), full.vals);
+    t("bbQxFillQuarterInputs: values preserved in order (no truncation to 5)", full.vals.aQ1Scored.split(",").length === 10 && full.vals.bQ4Allowed.split(",").length === 10);
 
-    const incomplete = runFill(seq(19, mkRow));
-    t("bbQxFillQuarterInputs: 19-game quarter series fills its 19 genuine values without padding to 20", ids.every(id => incomplete.vals[id].split(",").length === 19), incomplete.vals);
+    const incomplete = runFill(seq(9, mkRow));
+    t("bbQxFillQuarterInputs: 9-game quarter series fills its 9 genuine values without padding to 10", ids.every(id => incomplete.vals[id].split(",").length === 9), incomplete.vals);
 
-    const gap = runFill(seq(20, i => i === 7 ? { q1: 20, q2: 21, q3: 22, oppQ1: 10, oppQ2: 11, oppQ3: 12 } : mkRow(i)));
+    const gap = runFill(seq(10, i => i === 7 ? { q1: 20, q2: 21, q3: 22, oppQ1: 10, oppQ2: 11, oppQ3: 12 } : mkRow(i)));
     t("bbQxFillQuarterInputs: missing q4 empties the q4 boxes instead of fabricating values", gap.vals.aQ4Scored === "" && gap.vals.aQ4Allowed === "" && gap.vals.bQ4Scored === "" && gap.vals.bQ4Allowed === "", gap.vals);
-    t("bbQxFillQuarterInputs: quarters with complete data keep their genuine 20 values", gap.vals.aQ1Scored.split(",").length === 20 && gap.vals.aQ3Allowed.split(",").length === 20, gap.vals);
+    t("bbQxFillQuarterInputs: quarters with complete data keep their genuine 10 values", gap.vals.aQ1Scored.split(",").length === 10 && gap.vals.aQ3Allowed.split(",").length === 10, gap.vals);
 
     const twoPeriod = (() => {
       const { sb } = freshSandbox({
-        AppState: { context: { data: { league: "fiba", A: { overall: { overallGameRows5: seq(20, mkRow) } }, B: { overall: { overallGameRows5: seq(20, mkRow) } } } } },
+        AppState: { context: { data: { league: "fiba", A: { overall: { overallGameRows5: seq(10, mkRow) } }, B: { overall: { overallGameRows5: seq(10, mkRow) } } } } },
         getLeagueRegulationPeriods: () => 2
       });
       vm.runInContext(bbQxFillQuarterInputsSrc, sb);
@@ -244,27 +244,27 @@ const qNumbers = n => seq(n, i => String(20 + i));
     const short5 = await runPrime(makePack(5, 3, 2));
     t("bbPrimeFromWorker: 5-overall-game pack rejected (falls back to live schedule)", short5.r === false && !short5.sb.__bbPrimedSched, short5.r);
 
-    const short19 = await runPrime(makePack(19, 10, 9));
-    t("bbPrimeFromWorker: 19-overall-game pack rejected", short19.r === false && !short19.sb.__bbPrimedSched, short19.r);
+    const short9 = await runPrime(makePack(9, 5, 4));
+    t("bbPrimeFromWorker: 9-overall-game pack rejected", short9.r === false && !short9.sb.__bbPrimedSched, short9.r);
 
-    const full20 = await runPrime(makePack(20, 10, 10));
-    t("bbPrimeFromWorker: valid 20-overall-game pack passes all identity/completion/provenance checks", full20.r === true && !!full20.sb.__bbPrimedSched, full20.r);
-    t("bbPrimeFromWorker: accepted pack primes the schedule map for both teams", full20.r === true && Object.keys(full20.sb.__bbPrimedSched.map).length > 0);
+    const full10 = await runPrime(makePack(10, 5, 5));
+    t("bbPrimeFromWorker: valid 10-overall-game pack passes all identity/completion/provenance checks", full10.r === true && !!full10.sb.__bbPrimedSched, full10.r);
+    t("bbPrimeFromWorker: accepted pack primes the schedule map for both teams", full10.r === true && Object.keys(full10.sb.__bbPrimedSched.map).length > 0);
 
-    const dup = await runPrime(makePack(20, 10, 10, { dupAt: 5, dupId: "29-o0" }));
-    t("bbPrimeFromWorker: duplicate game IDs do not inflate the count (20 entries, 19 unique -> rejected)", dup.r === false && !dup.sb.__bbPrimedSched, dup.r);
+    const dup = await runPrime(makePack(10, 5, 5, { dupAt: 5, dupId: "29-o0" }));
+    t("bbPrimeFromWorker: duplicate game IDs do not inflate the count (10 entries, 9 unique -> rejected)", dup.r === false && !dup.sb.__bbPrimedSched, dup.r);
 
-    const wrongType = await runPrime(makePack(20, 10, 10, { wrongType: true }));
+    const wrongType = await runPrime(makePack(10, 5, 5, { wrongType: true }));
     t("bbPrimeFromWorker: wrong competition/type identity rejected", wrongType.r === false && !wrongType.sb.__bbPrimedSched, wrongType.r);
 
-    const noSum = await runPrime(makePack(20, 10, 10, { dropSum: true }));
+    const noSum = await runPrime(makePack(10, 5, 5, { dropSum: true }));
     t("bbPrimeFromWorker: game missing summary payload rejected", noSum.r === false && !noSum.sb.__bbPrimedSched, noSum.r);
 
-    const noEv = await runPrime(makePack(20, 10, 10, { dropEv: true }));
+    const noEv = await runPrime(makePack(10, 5, 5, { dropEv: true }));
     t("bbPrimeFromWorker: game missing event payload rejected", noEv.r === false && !noEv.sb.__bbPrimedSched, noEv.r);
 
-    const bShort = await runPrime({ ok: true, a: makePack(20, 10, 10).a, b: (() => { const p = makePack(19, 10, 9); return p.b; })() });
-    t("bbPrimeFromWorker: incomplete cache (team B has 19) cannot replace the live schedule", bShort.r === false && !bShort.sb.__bbPrimedSched, bShort.r);
+    const bShort = await runPrime({ ok: true, a: makePack(10, 5, 5).a, b: (() => { const p = makePack(9, 5, 4); return p.b; })() });
+    t("bbPrimeFromWorker: incomplete cache (team B has 9) cannot replace the live schedule", bShort.r === false && !bShort.sb.__bbPrimedSched, bShort.r);
   }
 
   /* ============ E. canonicalize (BB Stage 10 canonical history) ============ */
@@ -307,43 +307,43 @@ const qNumbers = n => seq(n, i => String(20 + i));
     };
     const statsWith = rowsArr => ({ teamId: "team-1", overallGameRows: rowsArr });
 
-    const c20 = runCanon(statsWith(rows(20)), "A", "nba", "team-1");
-    t("canonicalize: exactly 20 valid same-team event IDs accepted", c20.inputIntegrity.ok === true && c20.overallGameRows.length === 20, { ok: c20.inputIntegrity.ok, n: c20.overallGameRows.length });
-    t("canonicalize: reason reports the full 20 verified event IDs", c20.inputIntegrity.reason === "all markets share the same 20 verified event IDs", c20.inputIntegrity.reason);
-    t("canonicalize: window is newest-first", c20.overallGameRows[0].date >= c20.overallGameRows[19].date && c20.eventIds[0] === "ev-19");
-    t("canonicalize: identity preserved (team, season, competition, provider)", c20.overallGameRows.every(r => r.teamId === "team-1" && String(r.seasonId) === "2027" && r.competitionId === "nba" && r.provider === "espn"));
+    const c10 = runCanon(statsWith(rows(10)), "A", "nba", "team-1");
+    t("canonicalize: exactly 10 valid same-team event IDs accepted", c10.inputIntegrity.ok === true && c10.overallGameRows.length === 10, { ok: c10.inputIntegrity.ok, n: c10.overallGameRows.length });
+    t("canonicalize: reason reports the full 10 verified event IDs", c10.inputIntegrity.reason === "all markets share the same 10 verified event IDs", c10.inputIntegrity.reason);
+    t("canonicalize: window is newest-first", c10.overallGameRows[0].date >= c10.overallGameRows[9].date && c10.eventIds[0] === "ev-9");
+    t("canonicalize: identity preserved (team, season, competition, provider)", c10.overallGameRows.every(r => r.teamId === "team-1" && String(r.seasonId) === "2027" && r.competitionId === "nba" && r.provider === "espn"));
 
-    const c19 = runCanon(statsWith(rows(19)), "A", "nba", "team-1");
-    t("canonicalize: 19 verified records rejected as incomplete (ok=false)", c19.inputIntegrity.ok === false, c19.inputIntegrity);
-    t("canonicalize: 19-game reason is honest about the shortage", String(c19.inputIntegrity.reason).indexOf("only 19") === 0, c19.inputIntegrity.reason);
+    const c9 = runCanon(statsWith(rows(9)), "A", "nba", "team-1");
+    t("canonicalize: 9 verified records rejected as incomplete (ok=false)", c9.inputIntegrity.ok === false, c9.inputIntegrity);
+    t("canonicalize: 9-game reason is honest about the shortage", String(c9.inputIntegrity.reason).indexOf("only 9") === 0, c9.inputIntegrity.reason);
 
-    const c21rows = rows(21);
-    const c21 = runCanon(statsWith(c21rows), "A", "nba", "team-1");
-    t("canonicalize: 21 rows are not silently accepted as the L20 window (newest 20 kept)", c21.overallGameRows.length === 20 && c21.eventIds.indexOf("ev-0") === -1, c21.overallGameRows.length);
-    t("canonicalize: the 21-row window keeps the NEWEST 20, dropping the oldest", c21.eventIds[0] === "ev-20" && c21.eventIds[19] === "ev-1", c21.eventIds.slice(0, 3));
+    const c11rows = rows(11);
+    const c11 = runCanon(statsWith(c11rows), "A", "nba", "team-1");
+    t("canonicalize: 11 rows are not silently accepted as the L10 window (newest 10 kept)", c11.overallGameRows.length === 10 && c11.eventIds.indexOf("ev-0") === -1, c11.overallGameRows.length);
+    t("canonicalize: the 11-row window keeps the NEWEST 10, dropping the oldest", c11.eventIds[0] === "ev-10" && c11.eventIds[9] === "ev-1", c11.eventIds.slice(0, 3));
 
-    const dupRows = rows(20); dupRows[19] = Object.assign({}, dupRows[0], { date: dupRows[0].date });
+    const dupRows = rows(10); dupRows[9] = Object.assign({}, dupRows[0], { date: dupRows[0].date });
     const cdup = runCanon(statsWith(dupRows), "A", "nba", "team-1");
-    t("canonicalize: duplicate event IDs deduplicated (19 unique -> incomplete)", cdup.inputIntegrity.ok === false && cdup.overallGameRows.length === 19, { ok: cdup.inputIntegrity.ok, n: cdup.overallGameRows.length });
+    t("canonicalize: duplicate event IDs deduplicated (9 unique -> incomplete)", cdup.inputIntegrity.ok === false && cdup.overallGameRows.length === 9, { ok: cdup.inputIntegrity.ok, n: cdup.overallGameRows.length });
 
-    const unverified = rows(20); unverified[3].regulationScoreVerified = false; unverified[3].q2 = 999; unverified[3].h1 = 999;
+    const unverified = rows(10); unverified[3].regulationScoreVerified = false; unverified[3].q2 = 999; unverified[3].h1 = 999;
     const cuv = runCanon(statsWith(unverified), "A", "nba", "team-1");
-    t("canonicalize: unverified, non-reconciling regulation score rejected from the window", cuv.overallGameRows.length === 19 && cuv.inputIntegrity.ok === false, { n: cuv.overallGameRows.length });
-    const recon = rows(20); recon[3].regulationScoreVerified = false;
+    t("canonicalize: unverified, non-reconciling regulation score rejected from the window", cuv.overallGameRows.length === 9 && cuv.inputIntegrity.ok === false, { n: cuv.overallGameRows.length });
+    const recon = rows(10); recon[3].regulationScoreVerified = false;
     const crec = runCanon(statsWith(recon), "A", "nba", "team-1");
-    t("canonicalize: row without explicit verified flag but fully reconciling period data retains provider-reconciliation provenance", crec.overallGameRows.length === 20 && crec.overallGameRows.every(r => r.regulationScoreVerified === true), { n: crec.overallGameRows.length });
+    t("canonicalize: row without explicit verified flag but fully reconciling period data retains provider-reconciliation provenance", crec.overallGameRows.length === 10 && crec.overallGameRows.every(r => r.regulationScoreVerified === true), { n: crec.overallGameRows.length });
 
-    const wrongTeam = rows(20); wrongTeam[5].teamId = "team-2";
+    const wrongTeam = rows(10); wrongTeam[5].teamId = "team-2";
     const cwt = runCanon(statsWith(wrongTeam), "A", "nba", "team-1");
-    t("canonicalize: wrong-team record rejected", cwt.overallGameRows.length === 19 && cwt.inputIntegrity.ok === false, { n: cwt.overallGameRows.length });
+    t("canonicalize: wrong-team record rejected", cwt.overallGameRows.length === 9 && cwt.inputIntegrity.ok === false, { n: cwt.overallGameRows.length });
 
     /* period-gap: one row lacks quarter data -> it cannot join the quarter series,
        and no older convenient game is substituted into the same window */
-    const gapRows = rows(20); delete gapRows[2].q4;
+    const gapRows = rows(10); delete gapRows[2].q4;
     const cgap = runCanon(statsWith(gapRows), "A", "nba", "team-1");
-    t("canonicalize: period-data gap does not substitute older games into the same L20 window (overall stays the same 20 events)", cgap.overallGameRows.length === 20 && cgap.inputIntegrity.sameEventSample === true, { n: cgap.overallGameRows.length });
-    t("canonicalize: quarter series honestly covers 19/20 verified games after the gap", cgap.inputIntegrity.completeQuarters === 19 && String(cgap.inputIntegrity.reason).indexOf("period series cover 19/20") !== -1, cgap.inputIntegrity.reason);
-    t("canonicalize: quarter boxes are not padded to 20 after the gap", cgap.qScored.every(q => q.length === 19), cgap.qScored.map(q => q.length));
+    t("canonicalize: period-data gap does not substitute older games into the same L10 window (overall stays the same 10 events)", cgap.overallGameRows.length === 10 && cgap.inputIntegrity.sameEventSample === true, { n: cgap.overallGameRows.length });
+    t("canonicalize: quarter series honestly covers 9/10 verified games after the gap", cgap.inputIntegrity.completeQuarters === 9 && String(cgap.inputIntegrity.reason).indexOf("period series cover 9/10") !== -1, cgap.inputIntegrity.reason);
+    t("canonicalize: quarter boxes are not padded to 10 after the gap", cgap.qScored.every(q => q.length === 9), cgap.qScored.map(q => q.length));
   }
 
   /* ============ F. venue rows: current-season-first, cross-season pad only when short ============ */
@@ -352,38 +352,38 @@ const qNumbers = n => seq(n, i => String(20 + i));
     t("bbVenueRowsCurrentFirst extracted from shipped source", !!helperSrc);
     const { sb } = freshSandbox();
     vm.runInContext(helperSrc, sb);
-    const run = (cur, pad, target) => vm.runInContext("bbVenueRowsCurrentFirst(" + JSON.stringify(cur) + ", " + JSON.stringify(pad) + ", " + (target || 20) + ")", sb);
+    const run = (cur, pad, target) => vm.runInContext("bbVenueRowsCurrentFirst(" + JSON.stringify(cur) + ", " + JSON.stringify(pad) + ", " + (target || 10) + ")", sb);
 
     const cur = n => seq(n, i => ({ eventId: "cur-" + i, seasonId: "s27" }));
     const pad = n => seq(n, i => ({ eventId: "pad-" + i, seasonId: "s26" }));
 
     const full = run(cur(22), pad(30));
-    t("venue: 22 current-season rows fill 20 with NO cross-season padding", full.length === 20 && full.every(r => r.seasonId === "s27"), full.length);
+    t("venue: 22 current-season rows fill 10 with NO cross-season padding", full.length === 10 && full.every(r => r.seasonId === "s27"), full.length);
 
-    const mixed = run(cur(16), pad(30));
-    t("venue: 16 current-season rows are padded to 20 from previous seasons (current first, newest-first)", mixed.length === 20 && mixed.slice(0, 16).every(r => r.seasonId === "s27") && mixed.slice(16).every(r => r.seasonId === "s26"), mixed.map(r => r.seasonId).join(","));
+    const mixed = run(cur(6), pad(30));
+    t("venue: 6 current-season rows are padded to 10 from previous seasons (current first, newest-first)", mixed.length === 10 && mixed.slice(0, 6).every(r => r.seasonId === "s27") && mixed.slice(6).every(r => r.seasonId === "s26"), mixed.map(r => r.seasonId).join(","));
 
     const short = run(cur(4), pad(10));
-    t("venue: padding stops exactly at the 20-row target", short.length === 14 && short.slice(0, 4).every(r => r.seasonId === "s27"), short.length);
+    t("venue: padding stops exactly at the 10-row target", short.length === 10 && short.slice(0, 4).every(r => r.seasonId === "s27"), short.length);
 
     const emptyCur = run([], pad(25));
-    t("venue: zero current-season games -> the sample fills from previous seasons only", emptyCur.length === 20 && emptyCur.every(r => r.seasonId === "s26"), emptyCur.length);
+    t("venue: zero current-season games -> the sample fills from previous seasons only", emptyCur.length === 10 && emptyCur.every(r => r.seasonId === "s26"), emptyCur.length);
 
-    const dupPad = run(cur(18), [ { eventId: "cur-0", seasonId: "s26" }, { eventId: "pad-0", seasonId: "s26" }, { eventId: "pad-1", seasonId: "s26" }, { eventId: "pad-2", seasonId: "s26" } ]);
-    t("venue: duplicate event IDs across seasons are not double-counted", dupPad.length === 20 && dupPad.filter(r => r.eventId === "cur-0").length === 1, dupPad.length);
+    const dupPad = run(cur(8), [ { eventId: "cur-0", seasonId: "s26" }, { eventId: "pad-0", seasonId: "s26" }, { eventId: "pad-1", seasonId: "s26" }, { eventId: "pad-2", seasonId: "s26" } ]);
+    t("venue: duplicate event IDs across seasons are not double-counted", dupPad.length === 10 && dupPad.filter(r => r.eventId === "cur-0").length === 1, dupPad.length);
 
     const overPad = run(cur(5), pad(30));
-    t("venue: oversized pad is truncated to the target", overPad.length === 20 && overPad[4].seasonId === "s27" && overPad[5].seasonId === "s26", overPad.length);
+    t("venue: oversized pad is truncated to the target", overPad.length === 10 && overPad[4].seasonId === "s27" && overPad[5].seasonId === "s26", overPad.length);
 
-    t("venue: SofaScore venueRows wires the director rule (current-season filter + bbVenueRowsCurrentFirst pad)", html.indexOf("bbVenueRowsCurrentFirst(current, pad, 20)") !== -1 && html.indexOf("_seasonOf(g) === _bbFixtureSeasonId") !== -1);
-    t("venue: SofaScore venue padding fails closed when the fixture season identity is unknown", html.indexOf("current.length >= 20 || !_bbFixtureSeasonId") !== -1);
+    t("venue: SofaScore venueRows wires the director rule (current-season filter + bbVenueRowsCurrentFirst pad)", html.indexOf("bbVenueRowsCurrentFirst(current, pad, 10)") !== -1 && html.indexOf("_seasonOf(g) === _bbFixtureSeasonId") !== -1);
+    t("venue: SofaScore venue padding fails closed when the fixture season identity is unknown", html.indexOf("current.length >= 10 || !_bbFixtureSeasonId") !== -1);
     t("venue: ESPN venue rows ARE gated by the same-event rule (_isCompleteGame) — each row's FT/1H/Q reconcile with each other",
       html.indexOf("const _venueCompleteSummaries = _validSummaries.filter(_isCompleteGame).sort(_newestFirst);") !== -1);
     t("venue: ESPN venue game 1 is the newest game AT THAT VENUE (isHome filter), never the overall FT window's game 1",
-      html.indexOf("const homeGameRows5 = _venueCompleteSummaries.filter(game => game.isHome === true).slice(0, 20)") !== -1);
+      html.indexOf("const homeGameRows5 = _venueCompleteSummaries.filter(game => game.isHome === true).slice(0, 10)") !== -1);
     t("venue: Sportradar venue rows ARE gated by the same-event rule (_sameEventComplete) and selected venue-own (isHome)",
       html.indexOf("const _venueEligibleKbl = eligiblePool.filter(_sameEventComplete);") !== -1 &&
-      html.indexOf("const homeGameRows5 = _venueEligibleKbl.filter(g => g.isHome === true).slice(0, 20)") !== -1);
+      html.indexOf("const homeGameRows5 = _venueEligibleKbl.filter(g => g.isHome === true).slice(0, 10)") !== -1);
     t("venue: H1/Q venue series derive from the SAME ordered venue game list (aligned with the venue FT series)",
       html.indexOf("const homeH1GameRows5 = homeGameRows5.filter(r => Number.isInteger(r.h1) && Number.isInteger(r.oh1));") !== -1 &&
       html.indexOf("const homeQGameRows5 = homeGameRows5.filter(r => [ r.q1, r.q2, r.q3, r.q4, r.oppQ1, r.oppQ2, r.oppQ3, r.oppQ4 ].every(Number.isInteger));") !== -1);
@@ -526,26 +526,26 @@ const qNumbers = n => seq(n, i => String(20 + i));
       return vm.runInContext("window.bb10CanonicalizeStats(" + JSON.stringify(stats) + ", " + JSON.stringify(side) + ", " + JSON.stringify(league) + ", " + JSON.stringify(expectedId) + ")", sb);
     };
 
-    const sameTimeRows = seq(20, i => {
+    const sameTimeRows = seq(10, i => {
       const r = consistent(mkRow(i));
       if (i === 5) r.date = r.time = new Date(BASE + 4 * DAY).toISOString();
       return r;
     });
     const cSameTime = runCanon({ teamId: "team-1", overallGameRows: sameTimeRows }, "A", "nba", "team-1");
     const r4 = cSameTime.overallGameRows.find(r => r.eventId === "ev-4"), r5 = cSameTime.overallGameRows.find(r => r.eventId === "ev-5");
-    t("two different games with the IDENTICAL date+time remain separate rows (no page/time mixing)", cSameTime.overallGameRows.length === 20 && !!r4 && !!r5, cSameTime.overallGameRows.length);
+    t("two different games with the IDENTICAL date+time remain separate rows (no page/time mixing)", cSameTime.overallGameRows.length === 10 && !!r4 && !!r5, cSameTime.overallGameRows.length);
     t("same-time games keep their OWN FT and quarter values (no cross-contamination)", r4 && r5 && r4.myFT === 104 && r5.myFT === 105 && r4.q1 !== r5.q1 ? true : (r4 && r5 && r4.myFT === 104 && r5.myFT === 105), r4 && r5 ? [r4.myFT, r5.myFT, r4.q1, r5.q1] : null);
 
-    const mergedDateRows = seq(20, i => {
+    const mergedDateRows = seq(10, i => {
       const r = consistent(mkRow(i));
-      if (i === 19) { r.eventId = "ev-3"; r.date = new Date(BASE + 99 * DAY).toISOString(); }
+      if (i === 9) { r.eventId = "ev-3"; r.date = new Date(BASE + 99 * DAY).toISOString(); }
       return r;
     });
     const cMerge = runCanon({ teamId: "team-1", overallGameRows: mergedDateRows }, "A", "nba", "team-1");
     t("two records with the same event ID but DIFFERENT dates are fail-closed rejected, not merged", cMerge.overallGameRows.every(r => r.eventId !== "ev-3"), cMerge.overallGameRows.map(r => r.eventId).join(","));
 
     /* quarter fill: boxes carry the quarter values of the SAME rows that produced FT */
-    const fillRows = seq(20, i => {
+    const fillRows = seq(10, i => {
       const r = Object.assign(consistent(mkRow(i)), { isHome: true });
       r.q1 = 30 + i;
       r.q2 = r.h1 - r.q1;
@@ -558,7 +558,7 @@ const qNumbers = n => seq(n, i => String(20 + i));
     vm.runInContext(bbQxFillQuarterInputsSrc, sbFill);
     vm.runInContext("bbQxFillQuarterInputs()", sbFill);
     const q1Box = doc.getElementById("aQ1Scored").value.split(",").map(Number);
-    t("Q1 box values are exactly the q1 of the SAME 20 rows that produced the FT series (same-game alignment)", q1Box.length === 20 && q1Box.every((v, i) => v === 30 + i), q1Box.slice(0, 3));
+    t("Q1 box values are exactly the q1 of the SAME 10 rows that produced the FT series (same-game alignment)", q1Box.length === 10 && q1Box.every((v, i) => v === 30 + i), q1Box.slice(0, 3));
     t("1H reconciliation holds per row: q1+q2 === h1 for every filled row", fillRows.every(r => r.q1 + r.q2 === r.h1 && r.h1 + r.h2 === r.myFT));
   }
 
@@ -575,8 +575,8 @@ const qNumbers = n => seq(n, i => String(20 + i));
     sbNotice.setStatusHTML = (h) => { captured = String(h); };
     sbNotice.safeText = s => String(s == null ? "" : s);
     const venueSpec = [
-      ["aFTScoredHome", 12], ["aFTAllowedHome", 12], ["a1HScoredHome", 12], ["aQ1ScoredHome", 12],
-      ["bFTScoredAway", 13], ["aFTScoredAway", 20]
+      ["aFTScoredHome", 7], ["aFTAllowedHome", 7], ["a1HScoredHome", 7], ["aQ1ScoredHome", 7],
+      ["bFTScoredAway", 8], ["aFTScoredAway", 10]
     ];
     venueSpec.forEach(([id, n]) => {
       const el = docNotice.getElementById(id);
@@ -584,15 +584,15 @@ const qNumbers = n => seq(n, i => String(20 + i));
     });
     vm.runInContext(noticeSrc, sbNotice);
     vm.runInContext("surfaceMissingNotice({ missing: [] }, false)", sbNotice);
-    t("notice: partial venue series are listed with their counts (Team A Home FT Scored 12/20)", captured.indexOf("Team A Home FT Scored 12/20") !== -1, captured.slice(0, 200));
-    t("notice: Team B Away FT Scored 13/20 is listed", captured.indexOf("Team B Away FT Scored 13/20") !== -1);
-    t("notice: a complete 20/20 venue series is NOT flagged", captured.indexOf("Team A Away FT Scored 20/20") === -1);
+    t("notice: partial venue series are listed with their counts (Team A Home FT Scored 7/10)", captured.indexOf("Team A Home FT Scored 7/10") !== -1, captured.slice(0, 200));
+    t("notice: Team B Away FT Scored 8/10 is listed", captured.indexOf("Team B Away FT Scored 8/10") !== -1);
+    t("notice: a complete 10/10 venue series is NOT flagged", captured.indexOf("Team A Away FT Scored 10/10") === -1);
     t("notice: partial venue notice is marked read-only provider metadata", captured.indexOf("read-only") !== -1 || captured.indexOf("read only") !== -1, captured.slice(0, 200));
 
     captured = "";
     vm.runInContext("surfaceMissingNotice({ missing: [ { label: 'Team A FT Scored' } ] }, false)", sbNotice);
     t("notice: required missing series still listed first", captured.indexOf("1 required series need manual entry: Team A FT Scored") !== -1, captured.slice(0, 240));
-    t("notice: venue incompleteness is appended after the required series", captured.indexOf("Venue series incomplete") !== -1 && captured.indexOf("Team A Home FT Scored 12/20") !== -1);
+    t("notice: venue incompleteness is appended after the required series", captured.indexOf("Venue series incomplete") !== -1 && captured.indexOf("Team A Home FT Scored 7/10") !== -1);
 
     t("input scroll: double-tap zoom is disabled globally while pinch zoom stays available", /\*\s*\{\s*touch-action:\s*manipulation/.test(html));
     t("input scroll: long value boxes consume their own swipe (touch-action none)", /\.bb-scroll-input\s*\{\s*touch-action:\s*none/.test(html));

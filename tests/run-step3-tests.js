@@ -121,7 +121,7 @@ function ids(hist) { return hist.games.map(g => g.canonicalId); }
 })();
 
 /* =====================================================================
-   SECTION 2 — WINDOW CONSTRUCTION (nested L5/L10/L15/L20, exact IDs)
+   SECTION 2 — WINDOW CONSTRUCTION (nested L5/L10, exact IDs)
    ===================================================================== */
 (function () {
   const l = led();
@@ -145,11 +145,10 @@ function ids(hist) { return hist.games.map(g => g.canonicalId); }
   t("win-2: history order is exact newest-first ID sequence", eq(ids(hist), expectedOrder), null);
   t("win-3: L5 contains exactly the 5 newest eligible games (exact IDs)", eq(w.L5.map(g => g.canonicalId), expectedOrder.slice(0, 5)), null);
   t("win-4: L10 contains exactly the 10 newest eligible games (exact IDs)", eq(w.L10.map(g => g.canonicalId), expectedOrder.slice(0, 10)), null);
-  t("win-5: L15 contains exactly the 15 newest eligible games (exact IDs)", eq(w.L15.map(g => g.canonicalId), expectedOrder.slice(0, 15)), null);
-  t("win-6: L20 contains exactly the 20 newest eligible games (exact IDs)", eq(w.L20.map(g => g.canonicalId), expectedOrder.slice(0, 20)), null);
-  t("win-7: windows nested from the same ordered history (L5===L10.slice(0,5), etc.)",
-    eq(w.L5, w.L10.slice(0, 5)) && eq(w.L10, w.L15.slice(0, 10)) && eq(w.L15, w.L20.slice(0, 15)), null);
-  t("win-8: windowCounts report honest actual sizes", eq(w.windowCounts, { L5: 5, L10: 10, L15: 15, L20: 20 }), w.windowCounts);
+  t("win-5: L10 contains exactly the 10 newest eligible games (exact IDs)", eq(w.L10.map(g => g.canonicalId), expectedOrder.slice(0, 10)), null);
+  t("win-6: windows nested from the same ordered history (L5===L10.slice(0,5))",
+    eq(w.L5, w.L10.slice(0, 5)), null);
+  t("win-7: windowCounts report honest actual sizes", eq(w.windowCounts, { L5: 5, L10: 10 }), w.windowCounts);
 
   const l2 = led();
   for (let i = 0; i < 7; i++) {
@@ -158,13 +157,13 @@ function ids(hist) { return hist.games.map(g => g.canonicalId); }
   }
   const tc = l2.resolveTeamKey("providerA", "tc", "TC").canonicalId;
   const w2 = l2.deriveWindows(l2.orderedTeamHistory(tc, cutoff));
-  t("win-9: fewer than 20 games produces honest smaller sample", w2.availableCount === 7 && w2.windowCounts.L20 === 7 && w2.windowCounts.L15 === 7 && w2.windowCounts.L10 === 7 && w2.windowCounts.L5 === 5, w2.windowCounts);
-  t("win-10: short-history note recorded, nothing fabricated", /only 7/.test(w2.note), w2.note);
+  t("win-8: fewer than 10 games produces honest smaller sample", w2.availableCount === 7 && w2.windowCounts.L10 === 7 && w2.windowCounts.L5 === 5, w2.windowCounts);
+  t("win-9: short-history note recorded, nothing fabricated", /only 7/.test(w2.note), w2.note);
 
   const rec = l.reconstructAsOf({ homeTeamCanonicalId: ta, awayTeamCanonicalId: tb, cutoffMs: cutoff, predictionId: "p-win" });
-  const allIds = rec.reconstruction.home.windows.L20.map(g => g.canonicalId);
-  t("win-11: no game counted twice in one team's history", new Set(allIds).size === allIds.length, allIds.length);
-  t("win-12: each history row carries its exact version and fingerprint", rec.reconstruction.home.orderedHistory.games.every(g => typeof g.version === "number" && /^fnv1a32p-/.test(g.versionFingerprint || "")), null);
+  const allIds = rec.reconstruction.home.windows.L10.map(g => g.canonicalId);
+  t("win-10: no game counted twice in one team's history", new Set(allIds).size === allIds.length, allIds.length);
+  t("win-11: each history row carries its exact version and fingerprint", rec.reconstruction.home.orderedHistory.games.every(g => typeof g.version === "number" && /^fnv1a32p-/.test(g.versionFingerprint || "")), null);
 })();
 
 /* =====================================================================

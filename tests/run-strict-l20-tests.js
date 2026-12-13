@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-/* GODFATHER Phase 5 tests: STRICT L20 retrieval (Step 4 replacement).
-   Executes the shipped bbStrictL20Window selector from index.html and proves:
-     - Current-season-only: the L20 window is built exclusively from the fixture's
+/* GODFATHER Phase 5 tests: STRICT L10 retrieval (Step 4 replacement).
+   Executes the shipped bbStrictL10Window selector from index.html and proves:
+     - Current-season-only: the L10 window is built exclusively from the fixture's
        exact season; previous-season games never pad a short window.
      - Unknown season identity is treated as NOT PROVEN (empty window -> the L20
        completeness gate turns this into NO PLAY, never a weakened rule).
@@ -9,7 +9,7 @@
        and never skips a newer game to manufacture completeness.
      - The shipped ssBuildTeamHistory derives EVERY market row set from that one
        window (no independent per-market filter over the full game list) and
-       propagates seasonId + strict metadata + BBLast20 wiring. */
+       propagates seasonId + strict metadata + BBLast10 wiring. */
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -47,14 +47,14 @@ function extractBlock(beginMarker, endMarker) {
   return html.slice(b, e + endMarker.length);
 }
 
-const fnSrc = extractFn("bbStrictL20Window");
-t("shipped bbStrictL20Window extracted", !!fnSrc);
+const fnSrc = extractFn("bbStrictL10Window");
+t("shipped bbStrictL10Window extracted", !!fnSrc);
 
 function runWindow(games, seasonId) {
   const sandbox = { console, Date, JSON, Math, Number, Array, String, Boolean, isFinite };
   vm.createContext(sandbox);
   vm.runInContext(fnSrc, sandbox);
-  return vm.runInContext("bbStrictL20Window(" + JSON.stringify(games) + ", " + JSON.stringify(seasonId) + ")", sandbox);
+  return vm.runInContext("bbStrictL10Window(" + JSON.stringify(games) + ", " + JSON.stringify(seasonId) + ")", sandbox);
 }
 
 const mk = (i, season) => ({ eventId: "g" + i, ts: 1700000000 + i * 86400, seasonId: season, myFT: 100, oppFT: 90 });
@@ -64,7 +64,7 @@ const mk = (i, season) => ({ eventId: "g" + i, ts: 1700000000 + i * 86400, seaso
   {
     const r = runWindow([mk(1, "s1"), mk(2, "s1")], "");
     t("unknown season identity is treated as NOT PROVEN (empty window)", r.status === "SEASON_IDENTITY_UNKNOWN" && r.window.length === 0);
-    t("unknown-season meta still reports the 20 requirement", r.required === 20);
+    t("unknown-season meta still reports the 10 requirement", r.required === 10);
   }
 
   /* 2. current-season-only selection */
@@ -72,19 +72,19 @@ const mk = (i, season) => ({ eventId: "g" + i, ts: 1700000000 + i * 86400, seaso
     const games = [];
     for (let i = 0; i < 25; i++) games.push(mk(i, "cur"));
     const r = runWindow(games, "cur");
-    t("25 current-season games yield a CURRENT_SEASON_ONLY window of 20", r.status === "CURRENT_SEASON_ONLY" && r.window.length === 20);
-    t("window is newest-first", r.window[0].eventId === "g24" && r.window[19].eventId === "g5");
+    t("25 current-season games yield a CURRENT_SEASON_ONLY window of 10", r.status === "CURRENT_SEASON_ONLY" && r.window.length === 10);
+    t("window is newest-first", r.window[0].eventId === "g24" && r.window[9].eventId === "g15");
     t("all window games carry the fixture season id", r.window.every(g => g.seasonId === "cur"));
   }
 
   /* 3. previous-season games never pad a short current-season window */
   {
     const games = [];
-    for (let i = 0; i < 15; i++) games.push(mk(i, "cur"));
+    for (let i = 0; i < 9; i++) games.push(mk(i, "cur"));
     for (let i = 15; i < 30; i++) games.push(mk(i, "prev"));
     const r = runWindow(games, "cur");
-    t("15 current + 15 previous stays INCOMPLETE — no previous-season padding", r.status === "CURRENT_SEASON_INCOMPLETE" && r.window.length === 0);
-    t("meta reports both pools honestly", r.currentSeasonGames === 15 && r.previousSeasonGames === 15);
+    t("9 current + 15 previous stays INCOMPLETE — no previous-season padding", r.status === "CURRENT_SEASON_INCOMPLETE" && r.window.length === 0);
+    t("meta reports both pools honestly", r.currentSeasonGames === 9 && r.previousSeasonGames === 15);
     t("previous-season fallback never fires without proven completion", r.previousSeasonUsed === false && r.previousSeasonProvenComplete === false);
   }
 
@@ -98,32 +98,32 @@ const mk = (i, season) => ({ eventId: "g" + i, ts: 1700000000 + i * 86400, seaso
   {
     const games = [mk(1, "cur"), { ts: 123, seasonId: "cur" }, { eventId: "x", seasonId: "cur" }, null].concat(Array.from({ length: 25 }, (_, i) => mk(i + 10, "cur")));
     const r = runWindow(games, "cur");
-    t("records without event id or timestamp are excluded from the window", r.status === "CURRENT_SEASON_ONLY" && r.window.length === 20 && r.window.every(g => g.eventId && Number.isFinite(Number(g.ts))));
+    t("records without event id or timestamp are excluded from the window", r.status === "CURRENT_SEASON_ONLY" && r.window.length === 10 && r.window.every(g => g.eventId && Number.isFinite(Number(g.ts))));
   }
 
   /* 6. structural: the shipped fetch path derives every market row set from ONE strict window */
   const buildSrc = extractFn("ssBuildTeamHistory");
   t("shipped ssBuildTeamHistory extracted", !!buildSrc);
-  t("ssBuildTeamHistory selects the window via bbStrictL20Window", /const _bbStrictL20 = bbStrictL20Window\(games, _bbFixtureSeasonId\);/.test(buildSrc));
+  t("ssBuildTeamHistory selects the window via bbStrictL10Window", /const _bbStrictL10 = bbStrictL10Window\(games, _bbFixtureSeasonId\);/.test(buildSrc));
   t("FT rows derive from the strict window", /const ftRows = _bbWindow\.filter\(_sofaBaseValid\);/.test(buildSrc));
   t("H1/H2 rows derive from the strict window (no substitution from older games)", /const h1Rows = _bbWindow\.filter\(_sofaHalfValid\);/.test(buildSrc) && /const h2Rows = h1Rows;/.test(buildSrc));
   t("quarter rows derive from the strict window", /_sofaRegPeriods === 4 \? _bbWindow\.filter\(_sofaQuarterValid\) : \[\];/.test(buildSrc));
-  t("venue rows are current-season-first, cross-season padded only when the current season cannot fill 20 (director order 2026-12-12)", /_seasonOf\(g\) === _bbFixtureSeasonId/.test(buildSrc) && /bbVenueRowsCurrentFirst\(current, pad, 20\)/.test(buildSrc));
-  t("venue rows fail closed on unknown fixture season — no cross-season padding", /current\.length >= 20 \|\| !_bbFixtureSeasonId/.test(buildSrc));
-  t("venue padding never touches the strict overall L20 window", /const ftRows = _bbWindow\.filter\(_sofaBaseValid\);/.test(buildSrc) && !/_bbWindow\.filter\(g => validFn\(g\) && g\.isHome === home && _seasonOf\(g\) !== _bbFixtureSeasonId/.test(buildSrc));
+  t("venue rows are current-season-first, cross-season padded only when the current season cannot fill 10 (director order 2026-12-12)", /_seasonOf\(g\) === _bbFixtureSeasonId/.test(buildSrc) && /bbVenueRowsCurrentFirst\(current, pad, 10\)/.test(buildSrc));
+  t("venue rows fail closed on unknown fixture season — no cross-season padding", /current\.length >= 10 \|\| !_bbFixtureSeasonId/.test(buildSrc));
+  t("venue padding never touches the strict overall L10 window", /const ftRows = _bbWindow\.filter\(_sofaBaseValid\);/.test(buildSrc) && !/_bbWindow\.filter\(g => validFn\(g\) && g\.isHome === home && _seasonOf\(g\) !== _bbFixtureSeasonId/.test(buildSrc));
   t("no per-market row set is filtered from the full game list anymore", !/games\.filter\(_sofaBaseValid\)\.slice/.test(buildSrc) && !/games\.filter\(_sofaHalfValid\)\.slice/.test(buildSrc) && !/games\.filter\(_sofaQuarterValid\)\.slice/.test(buildSrc));
   t("fetched game records carry season identity", /seasonId: ev\.season && ev\.season\.id != null \? String\(ev\.season\.id\) : ""/.test(buildSrc));
   t("market rows propagate season identity downstream", /seasonId: g\.seasonId \|\| "",/.test(buildSrc));
-  t("strict metadata is exposed on the stats object", /out\.strictL20 = \{/.test(buildSrc) && /status: _bbStrictL20\.status/.test(buildSrc) && /previousSeasonUsed: false/.test(buildSrc));
+  t("strict metadata is exposed on the stats object", /out\.strictL10 = \{/.test(buildSrc) && /status: _bbStrictL10\.status/.test(buildSrc) && /previousSeasonUsed: false/.test(buildSrc));
   t("fixture season identity is resolved from fixture meta with model fallback", /getCurrentFixtureMeta/.test(buildSrc) && /bbModelSeasonId/.test(buildSrc));
 
-  /* 7. structural: the canonical BBLast20 store is wired to the fetch path */
-  t("fetch path records games into BBLast20 with season identity", /BBLast20\.recordGames\(/.test(buildSrc) && /provider: "sofascore"/.test(buildSrc));
+  /* 7. structural: the canonical BBLast10 store is wired to the fetch path */
+  t("fetch path records games into BBLast10 with season identity", /BBLast10\.recordGames\(/.test(buildSrc) && /provider: "sofascore"/.test(buildSrc));
   const storeBlock = extractBlock("/* === BB-HIST-LAST20-V1 BEGIN === */", "/* === BB-HIST-LAST20-V1 END === */");
-  t("BBLast20 store exposes recordGames/getWindow/views/status", !!storeBlock && /recordGames: recordGames/.test(storeBlock) && /views: views/.test(storeBlock) && /status: status/.test(storeBlock));
+  t("BBLast10 store exposes recordGames/getWindow/views/status", !!storeBlock && /recordGames: recordGames/.test(storeBlock) && /views: views/.test(storeBlock) && /status: status/.test(storeBlock));
 
   /* 8. structural: the strict selector itself never pads */
-  t("selector has no cross-season merge and caps at exactly 20", !/previousSeasonUsed = true/.test(fnSrc) && /meta\.window = current\.slice\(0, REQUIRED\)/.test(fnSrc));
+  t("selector has no cross-season merge and caps at exactly 10", !/previousSeasonUsed = true/.test(fnSrc) && /meta\.window = current\.slice\(0, REQUIRED\)/.test(fnSrc));
 
   /* 9. structural: the live ESPN path resolves the target season from the league calendar only
      (VERIFIED-BB-SEASON-CAL-V1) - the newest-fetched-game fallback that could adopt the previous

@@ -63,6 +63,24 @@ commit `f10f189`). No further Phase 1 work.
 
 ## ACTIVE ROADMAP (re-rendered 2026-12-12)
 
+### DIRECTOR ORDER RECORD — input contract reduced to Last-10 (L15/L20 retired)
+
+Recorded 2026-12-12 at the director's explicit instruction: "Let's make it last 5 and
+last 10 alone... It will be the entire thing even labels."
+
+Authorized scope, exactly as directed:
+
+1. The entire system converts from L20 to L10 — identifiers, labels, validators,
+   canonical history, worker cache gate, venue selection, parsers, store, tests.
+2. Live predictions use the L5 window alone for output (unchanged approved formula);
+   L10 is the verified input contract and window size. L10/L15/L20 are never blended
+   into live output.
+3. L5 and L10 are kept as separate averages for study; L15 and L20 are retired
+   everywhere. The learner (Active Step 8) will later choose the best window from
+   accumulated settled picks.
+4. H2H stays Last 5. The BB-HIST-LAST20-V1 store markers (`BB-HIST-LAST20-V1`,
+   `bb-last20-v1`, `BB_LAST20_V1`) are intentionally unchanged for data compatibility.
+
 ### DIRECTOR AUTHORIZATION RECORD — venue (home/away) ledger design choice (review Issue 5)
 
 Recorded 2026-12-12 at the director's explicit instruction (quoted from the director's
@@ -83,9 +101,9 @@ the current season."
 Final authorized venue design (all provider paths):
 
 1. Venue (home/away) ledger rows are **current-season-first**: the newest
-   current-season games for that venue side fill the sample first, up to 20.
+   current-season games for that venue side fill the sample first, up to 10.
 2. **Previous-season rows pad the sample ONLY when the current season cannot
-   supply 20 venue games** for that side (no more current-season games available).
+   supply 10 venue games** for that side (no more current-season games available).
 3. On the ESPN path this falls out of the newest-first sort over all scanned
    seasons (`fetchScheduleCore`, `_venueCompleteSummaries`,
    `[AUDIT-LOCKED #180]` in `index.html`).
@@ -104,7 +122,7 @@ Binding constraints that come with the authorization:
    is authorized; any venue feature stays subject to the approved evidence process
    and explicit director authorization.
 2. Cross-season venue rows must **never bypass the strict current-season overall
-   L20 requirement** — the overall window and its gates are unchanged.
+   L10 requirement** — the overall window and its gates are unchanged.
 3. Any change to this design requires a new director revision request.
 
 Execution rules (binding, unchanged in substance):
@@ -216,10 +234,12 @@ Core shape (to be designed in detail jointly with the director when this step op
   Prediction frozen before the result exists; no future information ever enters.
 - **Chronological out-of-sample research** on that growing verified ledger — the
   concept of the old backtest and replay engine (old 8, 18, 23), run forward instead
-  of backward: L5/L10/L15/L20 window comparison (old 10, all derived from one verified
-  L20 history), scoring-vs-conceding weight research (old 11), H2H as a separate
-  candidate feature (old 12), and Minimum Edge Threshold research (old 16) — the
-  current thresholds stay in use until research proves a better setting.
+  of backward: L5/L10 window comparison (old 10, both derived from one verified L10
+  history; L15/L20 retired by director order 2026-12-12 — live predictions run on L5
+  alone, L5 and L10 are kept as separate study averages), scoring-vs-conceding weight
+  research (old 11), H2H as a separate candidate feature (old 12), and Minimum Edge
+  Threshold research (old 16) — the current thresholds stay in use until research
+  proves a better setting.
 - **Champion/challenger selection (concept of old 19):** one champion + challengers +
   fallback per league-market scope, validated on later forward data, with human
   approval for activation and rollback targets; no learner may overwrite silently.
