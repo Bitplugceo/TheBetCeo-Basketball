@@ -42864,16 +42864,29 @@ return {
 ok: false
 };
 }
-const {res: res, data: data} = await fetchTrackerJson(TRACKER_API_URL, {
+let res = null, data = null;
+for (let _pushAttempt = 0; ; _pushAttempt++) {
+({res: res, data: data} = await fetchTrackerJson(TRACKER_API_URL, {
 method: "POST",
 body: payload,
 headers: getTrackerHeaders(true),
 keepalive: !!isExit
+}));
+const _srvErr = data && data.error ? String(data.error) : "";
+const _transient = (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 429) && _srvErr.indexOf("maintenance_") !== 0;
+if (res.ok || !_transient || _pushAttempt >= 2 || isExit) break;
+trackerDebug("Cloudflare push transient rejection (HTTP " + res.status + " " + (_srvErr || "no reason") + ") — retrying", {
+attempt: _pushAttempt + 1
 });
+await new Promise(r => setTimeout(r, 1500 * (_pushAttempt + 1)));
+}
 if (!res.ok) {
 if (res.status === 409) g_bbTk3Mode = null;
-trackerDebug("Cloudflare push rejected: " + res.status + " — local copy preserved");
-bbSetTrackerSyncError("server rejected the upload (HTTP " + res.status + ")");
+const _srvDetail = data && data.error ? (String(data.error) + (data.detail ? " — " + String(data.detail).slice(0, 100) : "")) : "no reason given";
+trackerDebug("Cloudflare push rejected: " + res.status + " — local copy preserved", {
+serverError: _srvDetail
+});
+bbSetTrackerSyncError("server rejected the upload (HTTP " + res.status + " " + _srvDetail + ")");
 return {
 ok: false
 };
@@ -57026,19 +57039,28 @@ if (_rdGap > 0) await new Promise(r => setTimeout(r, _rdGap));
 _rdLastPostAt = Date.now();
 g_bbTk3Stats.deltaPosts++;
 g_bbTk3Stats.picksPosted += body.picks.length;
-const {res: res, data: data} = await fetchTrackerJson(BB_TK3_BASE + "/delta", {
+let res = null, data = null;
+for (let _pushAttempt = 0; ; _pushAttempt++) {
+({res: res, data: data} = await fetchTrackerJson(BB_TK3_BASE + "/delta", {
 method: "POST",
 body: JSON.stringify(body),
 headers: getTrackerHeaders(true),
 keepalive: !!isExit
-});
+}));
+const _srvErr = data && data.error ? String(data.error) : "";
+const _transient = (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 429) && _srvErr.indexOf("maintenance_") !== 0;
+if (res.ok || !_transient || _pushAttempt >= 2 || isExit) break;
+g_bbTk3Stats.lastError = "HTTP " + res.status + " " + (_srvErr || "no reason") + " (retry " + (_pushAttempt + 1) + ")";
+await new Promise(r => setTimeout(r, 1500 * (_pushAttempt + 1)));
+}
 if (res.status === 409 && data && data.error === "not_migrated") {
 g_bbTk3Mode = "legacy";
 return null;
 }
 if (!res.ok || !data || !data.ok) {
-g_bbTk3Stats.lastError = "HTTP " + res.status + " " + (data && data.error || "");
-bbSetTrackerSyncError("server rejected the upload (HTTP " + res.status + ")");
+const _srvDetail = data && data.error ? (String(data.error) + (data.detail ? " — " + String(data.detail).slice(0, 100) : "")) : "no reason given";
+g_bbTk3Stats.lastError = "HTTP " + res.status + " " + _srvDetail;
+bbSetTrackerSyncError("server rejected the upload (HTTP " + res.status + " " + _srvDetail + ")");
 return {
 ok: false
 };

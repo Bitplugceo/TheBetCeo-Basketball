@@ -785,6 +785,60 @@ const qNumbers = n => seq(n, i => String(20 + i));
       t("venue depth: stats loading runs the per-venue top-up only when a venue side is short (director venue ruling)",
         html.indexOf("minValidRowsPerVenue: 10") !== -1 && html.indexOf("sportradar venue depth top-up") !== -1);
     }
+
+    /* ---- J4. tracker cloud-sync 503: transient rejections retry, and the server's reason is surfaced ---- */
+    {
+      const extractRetryLoop = (untilMarker, occurrence) => {
+        const startMarker = "let res = null, data = null;\nfor (let _pushAttempt = 0; ; _pushAttempt++) {";
+        let start = -1;
+        for (let n = 0; n <= occurrence; n++) {
+          start = html.indexOf(startMarker, start + 1);
+          if (start === -1) return null;
+        }
+        const end = html.indexOf(untilMarker, start);
+        if (end === -1) return null;
+        return html.slice(start, end);
+      };
+      const legacyLoop = extractRetryLoop("\nif (!res.ok) {", 0);
+      const tk3Loop = extractRetryLoop("\nif (res.status === 409", 1);
+      t("sync 503: the shipped retry loop is present in both push paths (legacy cloud-sync and tk3 delta)", !!legacyLoop && !!tk3Loop);
+      const runLoop = async (loopSrc, responses, extra) => {
+        const { sb } = freshSandbox();
+        const calls = [];
+        sb.fetchTrackerJson = async () => {
+          calls.push(1);
+          const r = responses[Math.min(calls.length - 1, responses.length - 1)];
+          return { res: { ok: r.ok, status: r.status }, data: r.data || null };
+        };
+        sb.getTrackerHeaders = () => ({});
+        sb.trackerDebug = () => {};
+        sb.isExit = false;
+        sb.payload = {};
+        sb.body = {};
+        sb.BB_TK3_BASE = "/cloud-sync/v3";
+        sb.TRACKER_API_URL = "/cloud-sync";
+        sb.g_bbTk3Stats = {};
+        Object.assign(sb, extra || {});
+        const out = await vm.runInContext("(async () => {\n" + loopSrc + "\nreturn { res: res, data: data };\n})()", sb, { timeout: 5000 });
+        return { calls: calls.length, res: out.res, data: out.data };
+      };
+      const kvFail = { ok: false, status: 503, data: { ok: false, v: 3, error: "kv_write_failed", detail: "write batch failed" } };
+      const okResp = { ok: true, status: 200, data: { ok: true, v: 3, accepted: [], kept: [], chunks: {} } };
+      const retried = await runLoop(legacyLoop, [kvFail, okResp]);
+      t("sync 503: a transient 503 kv_write_failed is retried and the push then succeeds (2 worker calls, ok)",
+        retried.calls === 2 && retried.res.ok === true && retried.res.status === 200, retried);
+      const stuck = await runLoop(legacyLoop, [kvFail]);
+      t("sync 503: a persistent 503 gives up after 3 attempts (bounded retry) and reports the server reason",
+        stuck.calls === 3 && stuck.res.ok === false, stuck.calls);
+      const frozen = await runLoop(legacyLoop, [{ ok: false, status: 503, data: { ok: false, error: "maintenance_freeze", detail: "frozen by the owner" } }]);
+      t("sync 503: a maintenance_freeze 503 is NOT retried (deliberate freeze, fail closed)",
+        frozen.calls === 1 && frozen.res.ok === false, frozen.calls);
+      const tk3Retried = await runLoop(tk3Loop, [kvFail, kvFail, okResp]);
+      t("sync 503: the tk3 delta push also retries a transient 503 and succeeds on the third attempt",
+        tk3Retried.calls === 3 && tk3Retried.res.ok === true, tk3Retried.calls);
+      t("sync 503: the server's error reason and detail reach the sync error line (AFDB) in both push paths",
+        (html.match(/bbSetTrackerSyncError\("server rejected the upload \(HTTP " \+ res\.status \+ " " \+ _srvDetail \+ "\)"\)/g) || []).length === 2);
+    }
   }
 
   console.log("\nl20-repair: " + pass + " passed, " + fail + " failed");
