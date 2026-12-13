@@ -1367,7 +1367,7 @@ export class SportyBetGate {
       if (st) {
         st.lastTickAt = Date.now();
         st.lastTickOutcome = outcome;
-        nextAt = Math.max(nextAt, Date.now() + (cfg.enabled && cfg.userKey ? Math.max(2000, Math.min(cfg.gapMs || SB_REPAIR_GAP_MS, SB_REPAIR_GAP_MS)) : SB_REPAIR_HEARTBEAT_MS));
+        nextAt = Math.max(nextAt, Date.now() + (cfg.enabled && cfg.userKey ? Math.max(30000, cfg.gapMs || SB_REPAIR_GAP_MS) : SB_REPAIR_HEARTBEAT_MS));
         st.nextAlarmAt = nextAt;
         try { await this.repairPersist(); } catch (_ePersist) {}
       }
@@ -1629,7 +1629,7 @@ export class SportyBetGate {
       if (st) {
         if (outcome !== "paced") st.lastTickAt = Date.now();
         st.lastTickOutcome = outcome;
-        nextAt = Math.max(nextAt, Date.now() + (st.phase === "scan" ? Math.max(2000, Math.min(gap, 12000)) : gap));
+        nextAt = Math.max(nextAt, Date.now() + (st.phase === "scan" ? Math.max(30000, Math.min(gap, 12000)) : gap));
         st.nextAlarmAt = nextAt;
         try { await this.settlePersist(); } catch (_ePersist) {}
       }
@@ -1850,7 +1850,7 @@ async function sbGateFetch(env, key, upstream, timeoutMs, kind, headers, maxWait
   try {
     lease = await sbGateCall(env, { op: "lease", key: gkey, kind: k, maxWaitMs: gateWaitBudgetMs });
     while (lease && lease.status === "busy" && Date.now() < gateDeadline) {
-      const retryMs = Math.max(100, Math.min(500, Number(lease.retryAfterMs || lease.waitMs) || 250));
+      const retryMs = Math.max(1000, Math.min(2000, Number(lease.retryAfterMs || lease.waitMs) || 1500));
       await sbSleep(Math.min(retryMs, Math.max(0, gateDeadline - Date.now())));
       const remainingBudgetMs = Math.max(0, gateDeadline - Date.now());
       if (remainingBudgetMs <= 0) break;
