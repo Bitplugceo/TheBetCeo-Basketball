@@ -19675,6 +19675,16 @@ appliesTo: [ "ft", "h1" ],
 description: "Positional recency decay across the newest five games (weight = decay^age, newest first). 1.0 preserves the equal-per-game policy; only the learner may lower it, within these hard bounds and only with verified evidence.",
 lastVerifiedAt: null
 },
+recencyBlendLambda: {
+value: .8,
+min: 0,
+max: .95,
+type: "scalar",
+scope: "global",
+appliesTo: [ "ft", "h1" ],
+description: "Last-10 projection blend (director order 2026-12-13): exponential recency weight (lambda^age, newest first) blended into the flat last-10 mean with small-sample shrinkage n/(n+2). Blends last-5 recent form with the last-10 base in one number; 0 restores the flat equal-per-game mean. Learner-tunable per league/market.",
+lastVerifiedAt: null
+},
 schedStrengthWeight: {
 value: 0,
 min: 0,
@@ -41052,23 +41062,75 @@ return value == null || String(value).trim() === "" ? "" : String(value).trim();
 return "";
 }
 }
+function bbRecencyBlendLambdaFor(league, market) {
+try {
+const raw = typeof getTunableParam === "function" ? getTunableParam("recencyBlendLambda", league, market) : null;
+const num = raw == null ? NaN : Number(raw);
+if (bbStrictFinite(num)) return Math.min(.95, Math.max(0, num));
+} catch (_eLam) {}
+return .8;
+}
 function bbLastWindowMode(league, market) {
-void league;
-void market;
-return "last10_equal_per_game";
+return bbRecencyBlendLambdaFor(league, market) > 0 ? "last10_recency_blend" : "last10_equal_per_game";
+}
+function bbL10RecencyBlendMean(values, league, market) {
+const clean = Array.isArray(values) ? values.filter(v => bbStrictFinite(v)).map(Number) : [];
+const n = clean.length;
+if (!n) return NaN;
+const flat = n === 1 ? clean[0] : clean.reduce((s, v) => s + v, 0) / n;
+const lam = bbRecencyBlendLambdaFor(league, market);
+if (!(lam > 0) || n < 2) return flat;
+let num = 0, den = 0;
+for (let i = 0; i < n; i++) {
+const w = Math.pow(lam, i);
+num += clean[i] * w;
+den += w;
+}
+const rec = den > 0 ? num / den : flat;
+const k = n / (n + 2);
+const blended = flat + (rec - flat) * k;
+bbL10RecencyBlendMean.last = {
+n: n,
+lam: lam,
+flat: flat,
+blended: blended,
+at: Date.now()
+};
+return blended;
 }
 function bbWeightedWindow(clean, weights, rho, maxN) {
-void weights;
-void rho;
 const selected = Array.isArray(clean) ? clean.slice(0, maxN || 10) : [];
 const values = selected.map(x => x && bbStrictFinite(x.value) ? Number(x.value) : NaN).filter(Number.isFinite);
-return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : NaN;
+const n = values.length;
+if (!n) return NaN;
+if (Array.isArray(weights) && weights.length) {
+if (typeof bbRecencyWeightedMean === "function") return bbRecencyWeightedMean(values, weights);
+let wNum = 0, wDen = 0;
+for (let i = 0; i < n; i++) {
+const w = bbStrictFinite(weights[i]) && Number(weights[i]) >= 0 ? Number(weights[i]) : 1;
+wNum += values[i] * w;
+wDen += w;
+}
+return wDen > 0 ? wNum / wDen : values.reduce((s, v) => s + v, 0) / n;
+}
+const lam = bbStrictFinite(rho) ? Number(rho) : 0;
+if (lam > 0 && lam < 1 && n >= 2) {
+let num = 0, den = 0;
+for (let i = 0; i < n; i++) {
+const w = Math.pow(lam, i);
+num += values[i] * w;
+den += w;
+}
+const flat = values.reduce((s, v) => s + v, 0) / n;
+const rec = den > 0 ? num / den : flat;
+const k = n / (n + 2);
+return flat + (rec - flat) * k;
+}
+return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 function bbCombineRecentWindows(clean, weights, league, market) {
-void weights;
-void league;
-void market;
-return bbWeightedWindow(clean, null, 1, 10);
+if (Array.isArray(weights) && weights.length) return bbWeightedWindow(clean, weights, 1, 10);
+return bbWeightedWindow(clean, null, bbRecencyBlendLambdaFor(league, market), 10);
 }
 function avg(arr) {
 if (!Array.isArray(arr) || arr.length === 0) return NaN;
@@ -41694,7 +41756,9 @@ void side;
 void legacyText;
 try {
 const ssw = typeof getTunableParam === "function" ? Number(getTunableParam("schedStrengthWeight", null, marketKey)) : NaN;
-if (bbStrictFinite(ssw) && ssw > 0) return "equal per-game mean of the latest verified games (Last-10 window); separate schedule-strength adjustment active";
+const lam = typeof getTunableParam === "function" ? Number(getTunableParam("recencyBlendLambda", null, marketKey)) : NaN;
+if (bbStrictFinite(ssw) && ssw > 0 && !(bbStrictFinite(lam) && lam > 0)) return "equal per-game mean of the latest verified games (Last-10 window); separate schedule-strength adjustment active";
+if (bbStrictFinite(lam) && lam > 0) return "recency-blended mean of the latest verified games (Last-10 window, lambda=" + Number(lam).toFixed(2) + "): recent form weighs more, small samples fall back toward the flat mean";
 } catch (_e) {}
 return "equal per-game mean of the latest verified games (Last-10 window); no recency decay or high/low trimming";
 }
@@ -41712,6 +41776,8 @@ const _wmean = (vals, ws) => typeof bbRecencyWeightedMean === "function" ? bbRec
 const root = contextData || (typeof AppState !== "undefined" ? AppState.context?.data : null) || {};
 const _ssw = typeof bbScheduleStrengthGameWeights === "function" ? bbScheduleStrengthGameWeights(series, side, marketKey, root, league, metric) : null;
 const _cw = Array.isArray(_ssw) ? raw.map((v, i) => (Array.isArray(_rw) && bbStrictFinite(_rw[i]) ? Number(_rw[i]) : 1) * (bbStrictFinite(_ssw[i]) ? Number(_ssw[i]) : 1)) : null;
+const _blendEligible = !Array.isArray(_cw) && (!Array.isArray(_rw) || _rw.every(w => Number(w) === 1));
+const _finalMean = vals => _blendEligible && typeof bbL10RecencyBlendMean === "function" ? bbL10RecencyBlendMean(vals.slice(0, 10), league, marketKey) : _wmean(vals, _cw);
 const sourceIsFetched = isFetchedAuthoritative(side, root, marketKey);
 if (sourceIsFetched && series?.__bbP3Eligible !== true) {
 if (typeof engineDebug === "function") engineDebug("P3 fetched-series mean refused: series lacks strict cutoff/competition/identity validation", {
@@ -41757,7 +41823,7 @@ asOf = m && (m.eventDate || m.predictionDate || m.asOf || m.date) || null;
 const replayMode = typeof AppState !== "undefined" && !!(AppState.replayMode || AppState.ui?.replayMode);
 const cutoff = asOf ? typeof normalizeAsOfCutoff === "function" ? normalizeAsOfCutoff(asOf) : bbParseEventTimeMs(asOf) : NaN;
 if (!sourceIsFetched) {
-return replayMode ? NaN : _wmean(raw, _cw);
+return replayMode ? NaN : _finalMean(raw);
 }
 if (replayMode && (!Array.isArray(dates) || dates.length !== raw.length || !Number.isFinite(cutoff))) {
 if (typeof engineDebug === "function") engineDebug("[REPLAY] historical arithmetic mean refused: cutoff/date lineage unavailable", {
@@ -41780,7 +41846,7 @@ metric: metric,
 seriesLen: raw.length,
 datesLen: Array.isArray(dates) ? dates.length : 0
 });
-return replayMode ? NaN : _wmean(raw, _cw);
+return replayMode ? NaN : _finalMean(raw);
 }
 if (asOf) {
 if (!Number.isFinite(cutoff) || !Array.isArray(dates) || dates.length !== raw.length) return NaN;
@@ -41794,7 +41860,7 @@ eligible.push(value);
 eligibleW.push(_bw);
 }
 }
-return _wmean(eligible, eligibleW);
+return _finalMean(eligible);
 }
 return _wmean(raw, _cw);
 }

@@ -5,7 +5,8 @@
        no recency weights, no trimming; last5 is a diagnostic-only 5-view.
      - No hidden slice(0, 5) remains on the P3 mean / stdDev / weighted-window path.
      - Horizon blend stubs no longer report LAST5_ONLY_POLICY.
-     - bbLastWindowMode reports last10_equal_per_game.
+     - bbLastWindowMode reports last10_recency_blend (director L5/L10 blend order);
+       equal-per-game remains available when recencyBlendLambda is 0.
    Executes the actual shipped functions extracted from index.html. */
 "use strict";
 const fs = require("fs");
@@ -38,7 +39,7 @@ function extractFn(name) {
 
 const helpers = ["bbStrictFinite", "bbParseEventTimeMs", "bbP3EstimateEffectiveSampleSize", "bbArithmeticMean", "cleanSeries"]
   .map(n => extractFn(n)).filter(Boolean).join("\n");
-const core = ["bbBuildMultiHorizonProfile", "bbP3LegacyEqualWeightAverage", "stdDev", "bbWeightedWindow", "bbCombineRecentWindows", "bbLastWindowMode", "bbP3HorizonBlendMean", "bbP3HorizonProjectionMeanLabel", "bbP3HorizonRating", "bbGetVerifiedSeasonTeamStats", "bbP3ResolveHorizonBlendPolicy"]
+const core = ["bbBuildMultiHorizonProfile", "bbP3LegacyEqualWeightAverage", "stdDev", "bbRecencyBlendLambdaFor", "bbL10RecencyBlendMean", "bbWeightedWindow", "bbCombineRecentWindows", "bbLastWindowMode", "bbP3HorizonBlendMean", "bbP3HorizonProjectionMeanLabel", "bbP3HorizonRating", "bbGetVerifiedSeasonTeamStats", "bbP3ResolveHorizonBlendPolicy"]
   .map(n => extractFn(n)).filter(Boolean).join("\n");
 t("core functions extracted from shipped source", core.includes("function bbBuildMultiHorizonProfile(") && core.includes("function bbP3LegacyEqualWeightAverage(") && core.includes("function stdDev("));
 
@@ -76,8 +77,25 @@ vm.runInContext(helpers + "\n" + core, sandbox);
 
   const objs = (a) => a.map(v => ({ value: v }));
   t("bbWeightedWindow consumes up to maxN (10 default)", sandbox.bbWeightedWindow(objs([1, 2, 3, 4, 5, 6]), null, 1) === 3.5 && sandbox.bbWeightedWindow(objs([1, 2, 3, 4, 5, 6]), null, 1, 5) === 3);
-  t("bbCombineRecentWindows uses the 10 window", sandbox.bbCombineRecentWindows(objs([2, 2, 2, 2, 2, 12]), null, "nba", "ft") === 22 / 6);
-  t("bbLastWindowMode reports last10_equal_per_game", sandbox.bbLastWindowMode("nba", "ft") === "last10_equal_per_game");
+  {
+    /* director L5/L10 blend (2026-12-13): lambda=0.8 recency over the newest-first window,
+       shrunk toward the flat mean by n/(n+2); sandbox getTunableParam returns null -> default 0.8 */
+    const vals = [2, 2, 2, 2, 2, 12];
+    const lam = 0.8, n = vals.length;
+    const flat = vals.reduce((a, b) => a + b, 0) / n;
+    let num = 0, den = 0;
+    vals.forEach((v, i) => { const w = Math.pow(lam, i); num += v * w; den += w; });
+    const expected = flat + ((num / den) - flat) * (n / (n + 2));
+    const got = sandbox.bbCombineRecentWindows(objs(vals), null, "nba", "ft");
+    t("bbCombineRecentWindows blends recency into the 10 window (last-5 form weighs more)", Math.abs(got - expected) < 1e-9 && got < 22 / 6, { got: got, expected: expected, flat: 22 / 6 });
+    t("bbL10RecencyBlendMean matches the same blend math", Math.abs(sandbox.bbL10RecencyBlendMean(vals, "nba", "ft") - expected) < 1e-9);
+    t("blend shrinks toward the flat mean on small samples (n=3 closer to flat than n=6)",
+      Math.abs(sandbox.bbL10RecencyBlendMean([12, 2, 2], "nba", "ft") - 16 / 3) < Math.abs(sandbox.bbL10RecencyBlendMean(vals, "nba", "ft") - 22 / 6));
+    t("blend is the flat mean when lambda is 0 (learner can disable)", sandbox.bbL10RecencyBlendMean(vals, "nba", "ft") !== NaN && (() => { sandbox.getTunableParam = () => 0; const v = sandbox.bbL10RecencyBlendMean(vals, "nba", "ft"); sandbox.getTunableParam = () => null; return v === 22 / 6; })());
+    t("explicit weights are honored verbatim (flat profile stays the plain mean)", sandbox.bbWeightedWindow(objs([100, 110, 105]), [1, 1, 1, 1, 1], 1) === (100 + 110 + 105) / 3);
+    t("bbLastWindowMode reports last10_recency_blend by default and equal_per_game when lambda=0",
+      sandbox.bbLastWindowMode("nba", "ft") === "last10_recency_blend" && (() => { sandbox.getTunableParam = () => 0; const m = sandbox.bbLastWindowMode("nba", "ft"); sandbox.getTunableParam = () => null; return m === "last10_equal_per_game"; })());
+  }
   t("horizon blend stub no longer reports LAST5_ONLY_POLICY", sandbox.bbP3HorizonBlendMean([], "A", "ft", {}, null).reason === "SINGLE_WINDOW_L10_POLICY");
   t("horizon rating stub no longer reports LAST5_ONLY_POLICY", sandbox.bbP3HorizonRating(null, null, null, null, null, null, null, "A", 5).reason === "SINGLE_WINDOW_L10_POLICY");
   t("mean label describes the Last-10 window", /Last-10 window/.test(sandbox.bbP3HorizonProjectionMeanLabel({}, "A", "ft", "x")));
