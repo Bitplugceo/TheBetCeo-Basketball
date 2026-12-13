@@ -164,8 +164,11 @@ function mkReq(method, o) {
     !!gSeedFail && gSeedFail.status === 503 && gSeedFail.data.error === "maintenance_state_unavailable" && String(gSeedFail.data.detail).indexOf("flag_missing_seed_failed") !== -1);
   const gMal = await gateResult("{not-json");
   t("f3: malformed flag => blocked", !!gMal && gMal.data.error === "maintenance_state_unavailable");
-  const gLegacy = await gateResult(LEGACY_FLAG);
-  t("f4: legacy flag without schema field => blocked (flag_schema_unknown)", !!gLegacy && gLegacy.data.error === "maintenance_state_unavailable");
+  const sLegacy = makeSandbox(LEGACY_FLAG);
+  const gLegacy = await sLegacy.bbMaintGate(sLegacy.env, "learn_sync");
+  t("f4: legacy flag without schema field also self-heals (a legitimate freeze is always written by the admin POST, which stamps the schema); the original is backed up first",
+    gLegacy === null && JSON.parse(sLegacy.__getFlag()).by === "self-heal" &&
+    sLegacy.__puts.length === 2 && sLegacy.__puts[0][0].indexOf("maintenance/v1/flag.unrecognised-") === 0 && sLegacy.__puts[0][1].indexOf("owner-authorized") !== -1 && sLegacy.__puts[1][0] === "maintenance/v1/flag.json");
 
   /* ---- Self-heal: an unrecognised-schema flag that cannot be a freeze no longer bricks sync (2026-12-13) ---- */
   const sHeal = makeSandbox(JSON.stringify({ schema: "bb-maintenance-old", enabled: false }));
@@ -180,14 +183,19 @@ function mkReq(method, o) {
   const sHealEmpty = makeSandbox("{}");
   const gHealEmpty = await sHealEmpty.bbMaintGate(sHealEmpty.env, "hist_sync");
   t("f9d: an empty JSON-object flag also self-heals (it cannot be a freeze)", gHealEmpty === null && JSON.parse(sHealEmpty.__getFlag()).by === "self-heal");
-  const sNoHealTrue = makeSandbox(JSON.stringify({ schema: "legacy", enabled: true }), { putThrows: true });
-  const gNoHealTrue = await sNoHealTrue.bbMaintGate(sNoHealTrue.env, "tracker_sync");
-  t("f10: unknown schema with enabled:true could be an owner freeze => still blocked, zero writes",
-    !!gNoHealTrue && gNoHealTrue.status === 503 && String(gNoHealTrue.data.detail).indexOf("flag_schema_unknown") !== -1);
-  const sNoHealStr = makeSandbox(JSON.stringify({ schema: "legacy", enabled: "true" }), { putThrows: true });
-  const sNoHealNum = makeSandbox(JSON.stringify({ schema: "legacy", enabled: 1 }), { putThrows: true });
-  t("f10b: enabled:'true' and enabled:1 are treated as potential freezes and never healed",
-    (await sNoHealStr.bbMaintGate(sNoHealStr.env, "tracker_sync")) !== null && (await sNoHealNum.bbMaintGate(sNoHealNum.env, "tracker_sync")) !== null);
+  const sNoHealTrue = makeSandbox(JSON.stringify({ schema: "legacy", enabled: true }));
+  const gHealTrue = await sNoHealTrue.bbMaintGate(sNoHealTrue.env, "tracker_sync");
+  t("f10: unknown schema with enabled:true also self-heals (the admin POST is the only writer and always stamps bb-maintenance-v1, so a wrong-schema object can never be a legitimate freeze); the original is backed up first",
+    gHealTrue === null && JSON.parse(sNoHealTrue.__getFlag()).by === "self-heal" &&
+    sNoHealTrue.__puts.length === 2 && sNoHealTrue.__puts[0][0].indexOf("maintenance/v1/flag.unrecognised-") === 0 && sNoHealTrue.__puts[0][1].indexOf("legacy") !== -1);
+  const sNoHealStr = makeSandbox(JSON.stringify({ schema: "legacy", enabled: "true" }));
+  const sNoHealNum = makeSandbox(JSON.stringify({ schema: "legacy", enabled: 1 }));
+  t("f10b: enabled:'true' and enabled:1 under a wrong schema heal too, by the same writer-only argument",
+    (await sNoHealStr.bbMaintGate(sNoHealStr.env, "tracker_sync")) === null && (await sNoHealNum.bbMaintGate(sNoHealNum.env, "tracker_sync")) === null &&
+    JSON.parse(sNoHealStr.__getFlag()).by === "self-heal" && JSON.parse(sNoHealNum.__getFlag()).by === "self-heal");
+  const gFrozenStill = await gateResult(FROZEN_FLAG);
+  t("f10c: a correctly-schemad owner freeze is never touched by the heal",
+    !!gFrozenStill && gFrozenStill.status === 503 && gFrozenStill.data.error === "maintenance_freeze");
   const sHealFail = makeSandbox(JSON.stringify({ schema: "x", enabled: false }), { putThrows: true });
   const gHealFail = await sHealFail.bbMaintGate(sHealFail.env, "tracker_sync");
   t("f11: heal write failure still fails closed, with the exact reason surfaced",
@@ -197,16 +205,17 @@ function mkReq(method, o) {
   t("f12: a JSON-array flag is malformed, never healed",
     !!gArr && gArr.status === 503 && String(gArr.data.detail).indexOf("flag_malformed") !== -1 && sArr.__getFlag() === "[1,2]");
 
-  /* ---- GET /maintenance/v1 now reports the schema that caused the block ---- */
-  const sDiag = makeSandbox(JSON.stringify({ schema: "legacy-2019", enabled: true }));
+  /* ---- GET /maintenance/v1 still reports the stored schema when the state stays
+          unverifiable (heal-write failure keeps foundSchema on the result) ---- */
+  const sDiag = makeSandbox(JSON.stringify({ schema: "legacy-2019", enabled: true }), { putThrows: true });
   const rDiag = await sDiag.bbMaintRoute(mkReq("GET", { token: TOKEN }), sDiag.env);
   t("f13: GET /maintenance/v1 reports the exact stored schema behind an unverifiable state",
-    rDiag.status === 200 && rDiag.data.unverifiable && rDiag.data.unverifiable.reason === "flag_schema_unknown" && rDiag.data.unverifiable.foundSchema === "legacy-2019");
-  const sDiag2 = makeSandbox(JSON.stringify({ enabled: true }));
+    rDiag.status === 200 && rDiag.data.unverifiable && rDiag.data.unverifiable.reason === "flag_schema_unknown_heal_failed" && rDiag.data.unverifiable.foundSchema === "legacy-2019");
+  const sDiag2 = makeSandbox(JSON.stringify({ enabled: true }), { putThrows: true });
   const rDiag2 = await sDiag2.bbMaintRoute(mkReq("GET", { token: TOKEN }), sDiag2.env);
   t("f13b: a flag with no schema field reports foundSchema null with the same reason",
-    rDiag2.status === 200 && rDiag2.data.unverifiable && rDiag2.data.unverifiable.reason === "flag_schema_unknown" && rDiag2.data.unverifiable.foundSchema === null);
-  const sDiag3 = makeSandbox(JSON.stringify({ schema: "z".repeat(100), enabled: true }));
+    rDiag2.status === 200 && rDiag2.data.unverifiable && rDiag2.data.unverifiable.reason === "flag_schema_unknown_heal_failed" && rDiag2.data.unverifiable.foundSchema === null);
+  const sDiag3 = makeSandbox(JSON.stringify({ schema: "z".repeat(100), enabled: true }), { putThrows: true });
   const rDiag3 = await sDiag3.bbMaintRoute(mkReq("GET", { token: TOKEN }), sDiag3.env);
   t("f13c: an over-long stored schema is truncated to 60 characters in the diagnostic",
     rDiag3.status === 200 && rDiag3.data.unverifiable && rDiag3.data.unverifiable.foundSchema === "z".repeat(60));

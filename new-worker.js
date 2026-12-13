@@ -4444,27 +4444,25 @@ async function bbMaintRead(env) {
     return { state: "disabled", flag: seed, bootstrapped: true };
   }
   const parsed = bbMaintParseFlagText(text);
-  /* Self-heal (2026-12-13): a flag whose schema is not bb-maintenance-v1 permanently
-     blocked every gated route (flag_schema_unknown), and nothing in this Worker ever
-     writes such an object. If the stored object cannot possibly be an owner freeze
-     (enabled is not truthy), back the original up for inspection and replace it with
-     the default disabled flag, mirroring the missing-flag bootstrap. Anything that
-     could be a freeze (enabled truthy in any spelling), a non-object, or malformed
-     JSON still fails closed exactly as before. */
+  /* Self-heal (2026-12-13, widened after live confirmation): a flag whose schema is not
+     bb-maintenance-v1 permanently blocked every gated route (flag_schema_unknown). The
+     ONLY writer of this key in the entire codebase is the admin POST, which always
+     stamps schema bb-maintenance-v1 — so ANY JSON object stored here under a different
+     schema is garbage by definition and can never be a legitimate owner freeze, even
+     with enabled truthy. The original text is always backed up to R2 before the
+     replacement, so nothing is destroyed and a genuine out-of-band freeze remains
+     inspectable. Malformed JSON and non-object JSON still fail closed exactly as
+     before (flag_malformed), and a heal-write failure fails closed with its exact
+     reason (flag_schema_unknown_heal_failed). */
   if (parsed.state === "unavailable" && parsed.reason === "flag_schema_unknown") {
-    let found = null;
-    try { found = JSON.parse(text); } catch (_pe) { found = null; }
-    const notAFreeze = !!found && typeof found === "object" && !Array.isArray(found) && found.enabled !== true && found.enabled !== "true" && found.enabled !== 1;
-    if (notAFreeze) {
-      const healed = { schema: BB_MAINT_SCHEMA, enabled: false, reason: "self-heal: unrecognised flag schema replaced with the default disabled flag (original backed up)", at: Date.now(), by: "self-heal" };
-      try {
-        await env.BRAIN_BUCKET.put("maintenance/v1/flag.unrecognised-" + Date.now() + ".json", text);
-        await env.BRAIN_BUCKET.put(BB_MAINT_KEY, JSON.stringify(healed));
-      } catch (_eHeal) {
-        return { state: "unavailable", reason: "flag_schema_unknown_heal_failed" };
-      }
-      return { state: "disabled", flag: healed, healed: true, healedFrom: parsed.foundSchema || null };
+    const healed = { schema: BB_MAINT_SCHEMA, enabled: false, reason: "self-heal: unrecognised flag schema replaced with the default disabled flag (original backed up)", at: Date.now(), by: "self-heal" };
+    try {
+      await env.BRAIN_BUCKET.put("maintenance/v1/flag.unrecognised-" + Date.now() + ".json", text);
+      await env.BRAIN_BUCKET.put(BB_MAINT_KEY, JSON.stringify(healed));
+    } catch (_eHeal) {
+      return { state: "unavailable", reason: "flag_schema_unknown_heal_failed", foundSchema: parsed.foundSchema || null };
     }
+    return { state: "disabled", flag: healed, healed: true, healedFrom: parsed.foundSchema || null };
   }
   return parsed;
 }
