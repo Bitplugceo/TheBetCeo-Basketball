@@ -513,16 +513,6 @@ var SB_EVENT_PENALTY_CONSEC = 3;
 var SB_EVENT_PENALTY_MS = 21600000; // deep freeze: repeated upstream event 19411s mean SportyBet's own penalty is active; back off for hours, not minutes
 var SB_GATE_GAP_DEFAULT_MS = 9000; // configured pacing floor; NOT a proven SportyBet-safe interval.
 var SB_EVENT_GAP_MS = 60000; // per-kind event-detail floor: one event request per 60s; lists/book keep the shared 9s gap.
-var SB_WARM_QUEUE_CAP = 1200;
-var SB_WARM_HORIZON_MS = 36 * 3600000;
-var SB_WARM_KO_DROP_MS = 120000; // drop matches starting within 2 minutes
-var SB_WARM_TICK_HEARTBEAT_MS = 300000;
-var SB_WARM_LIST_GAP_MS = 180000; // one list page refreshed at most every 3 minutes (10-page sweep ~= 30 min)
-var SB_WARM_LIST_PAGES = 10;
-var SB_WARM_PAUSE_FIRST_MS = 1800000; // warmer-only hold after a warm 19411 (the gate's own cooldown/deep-freeze still apply)
-var SB_WARM_FAIL_DEAD_MS = 3600000;
-var SB_WARM_UNAVAILABLE_MS = 6 * 3600000;
-var SB_WARM_DEFAULT = { enabled: false, dryRun: true, dailyCap: 2400, gapMs: 60000 };
 var SB_GATE_LEASE_TTL_MS = 60000;
 var SB_USER_MAX_WAIT_MS = 25000;
 var SB_REPAIR_VERSION = 1;
@@ -644,7 +634,6 @@ export class SportyBetGate {
     this.cooldownUntil = 0; this.cooldownReason = null; this.eventCooldownUntil = 0;
     this.inflight = new Map(); this.activeKey = null; this.activeSince = 0; this.nextAllowedAt = 0; this.eventNextAllowedAt = 0;
     this.eventGapMs = SB_EVENT_GAP_MS;
-    this.warmCfg = null; this.warmQ = []; this.warmList = {}; this.warmStats = {}; this.warmBudget = { day: "", used: 0 }; this.warmPauseUntil = 0;
     this.repCfg = null; this.repSt = null;
     this.settleCfg = null; this.settleSt = null;
     this.lastUpstreamStartAt = 0; this.lastUpstreamEndAt = 0; this.lastUpstreamRoute = null;
@@ -673,17 +662,6 @@ export class SportyBetGate {
       this.okStreak = Math.max(0, Number(v.okStreak) || 0);
       if (v.stats && typeof v.stats === "object") this.stats = Object.assign(this.stats, v.stats);
       this.eventGapMs = Math.min(60000, Math.max(10000, Number(v.eventGapMs) || SB_EVENT_GAP_MS));
-      try {
-        const w = await this.state.storage.get("warm_state");
-        if (w && typeof w === "object") {
-          this.warmCfg = Object.assign({}, SB_WARM_DEFAULT, w.cfg && typeof w.cfg === "object" ? w.cfg : {});
-          this.warmQ = Array.isArray(w.q) ? w.q : [];
-          this.warmList = w.list && typeof w.list === "object" ? w.list : {};
-          this.warmStats = w.stats && typeof w.stats === "object" ? w.stats : {};
-          this.warmBudget = w.budget && typeof w.budget === "object" ? w.budget : { day: "", used: 0 };
-          this.warmPauseUntil = Number(w.pauseUntil) || 0;
-        }
-      } catch (_e) {}
       try {
         const rp = await this.state.storage.get("rep_state");
         if (rp && typeof rp === "object") {
@@ -830,8 +808,8 @@ export class SportyBetGate {
       }
       return this.json({ ok: true, released: owned, nextAllowedAt: this.nextAllowedAt, previousUpstreamRequestStartEpochMs: previousStart || null, previousUpstreamResponseEndEpochMs: previousEnd || null, previousUpstreamRoute: previousRoute, sincePreviousStartMs: this.lastSincePreviousStartMs, sincePreviousResponseEndMs: this.lastSincePreviousResponseEndMs });
     }
-    if (op === "warm" || op === "warmcfg" || op === "ensurealarm") {
-      return this.warmOp(Object.assign({}, body, { mode: op === "warm" ? "state" : op === "warmcfg" ? "cfg" : "ensurealarm" }));
+    if (op === "ensurealarm") {
+      return this.ensureAlarmOp();
     }
     if (op === "repair" || op === "repaircfg" || op === "repairtick") {
       return this.repairOp(Object.assign({}, body, { mode: op === "repair" ? "state" : op === "repaircfg" ? "cfg" : "tick" }));
@@ -869,14 +847,14 @@ export class SportyBetGate {
       }
       let alarm = null;
       try { alarm = await this.state.storage.getAlarm(); } catch (_eA) {}
-      const rep = this.repairSnapshot(), settle = this.settleSnapshot(), warm = this.warmSnapshot();
+      const rep = this.repairSnapshot(), settle = this.settleSnapshot();
       const _redactUser = (u) => (!u ? null : (viewerUser && u === viewerUser ? u : "<redacted>"));
       const repRed = Object.assign({}, rep, { userKey: _redactUser(rep.userKey) });
       const settleRed = Object.assign({}, settle, { userKey: _redactUser(settle.userKey) });
-      return this.json({ ok: true, readOnly: true, doName: SB_GATE_NAME, entries: entries, alarm: alarm, counts: { total: entries.length, dataBearing: entries.filter(e => e.dataBearing).length, operational: entries.filter(e => !e.dataBearing).length }, pagination: { pages: pages, truncated: truncated, cap: DO_INV_CAP, complete: !truncated }, writers: { repair: { enabled: !!(this.repCfg && this.repCfg.enabled), queueDepth: Array.isArray(this.repSt && this.repSt.queue) ? this.repSt.queue.length : null, counts: (this.repSt && this.repSt.counts) || null }, settle: { enabled: !!(this.settleCfg && this.settleCfg.enabled), state: this.settleSt ? { phase: this.settleSt.phase || null } : null }, warm: { enabled: !!(this.warmCfg && this.warmCfg.enabled) }, warmQueueDepth: Array.isArray(this.warmQ) ? this.warmQ.length : 0 }, snapshots: { warm: { enabled: warm.enabled, queueDepth: warm.queueDepth }, repair: repRed, settle: settleRed } });
+      return this.json({ ok: true, readOnly: true, doName: SB_GATE_NAME, entries: entries, alarm: alarm, counts: { total: entries.length, dataBearing: entries.filter(e => e.dataBearing).length, operational: entries.filter(e => !e.dataBearing).length }, pagination: { pages: pages, truncated: truncated, cap: DO_INV_CAP, complete: !truncated }, writers: { repair: { enabled: !!(this.repCfg && this.repCfg.enabled), queueDepth: Array.isArray(this.repSt && this.repSt.queue) ? this.repSt.queue.length : null, counts: (this.repSt && this.repSt.counts) || null }, settle: { enabled: !!(this.settleCfg && this.settleCfg.enabled), state: this.settleSt ? { phase: this.settleSt.phase || null } : null } }, snapshots: { repair: repRed, settle: settleRed } });
     }
     if (op === "diag") {
-      return this.json({ ok: true, cooldownUntil: this.cooldownUntil, cooldownRemainingMs: Math.max(0, this.cooldownUntil - now0), cooldownReason: this.cooldownReason, activeKey: this.activeKey, activeSince: this.activeSince, activeAgeMs: this.activeSince ? Math.max(0, now0 - this.activeSince) : 0, nextAllowedAt: this.nextAllowedAt, nextAllowedInMs: Math.max(0, this.nextAllowedAt - now0), gapMs: this.gapMs, lastUpstreamStartAt: this.lastUpstreamStartAt || null, lastUpstreamEndAt: this.lastUpstreamEndAt || null, lastUpstreamRoute: this.lastUpstreamRoute, lastSincePreviousStartMs: this.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: this.lastSincePreviousResponseEndMs, lastUpstreamTrace: this.lastUpstreamTrace, consecutive429: this.consec, okStreak: this.okStreak, stats: this.stats, warm: this.warmSnapshot(), repair: this.repairSnapshot(), settle: this.settleSnapshot() });
+      return this.json({ ok: true, cooldownUntil: this.cooldownUntil, cooldownRemainingMs: Math.max(0, this.cooldownUntil - now0), cooldownReason: this.cooldownReason, activeKey: this.activeKey, activeSince: this.activeSince, activeAgeMs: this.activeSince ? Math.max(0, now0 - this.activeSince) : 0, nextAllowedAt: this.nextAllowedAt, nextAllowedInMs: Math.max(0, this.nextAllowedAt - now0), gapMs: this.gapMs, lastUpstreamStartAt: this.lastUpstreamStartAt || null, lastUpstreamEndAt: this.lastUpstreamEndAt || null, lastUpstreamRoute: this.lastUpstreamRoute, lastSincePreviousStartMs: this.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: this.lastSincePreviousResponseEndMs, lastUpstreamTrace: this.lastUpstreamTrace, consecutive429: this.consec, okStreak: this.okStreak, stats: this.stats, repair: this.repairSnapshot(), settle: this.settleSnapshot() });
     }
     if (op !== "lease") return this.json({ ok: false, error: "bad_op" }, 400);
 
@@ -935,258 +913,26 @@ export class SportyBetGate {
     await previous;
     const now0 = Date.now();
     try {
-      try { await this.warmTick(); } catch (_eWarm) {}
       try { await this.repairTick(); } catch (_eRep) {}
       try { await this.settleTick(); } catch (_eSettle) {}
     } finally {
-      let next = now0 + SB_WARM_TICK_HEARTBEAT_MS;
-      const wNext = Number(this.warmStats && this.warmStats.nextAlarmAt) || 0;
+      let next = now0 + SB_REPAIR_HEARTBEAT_MS;
       const rNext = Number(this.repSt && this.repSt.nextAlarmAt) || 0;
       const sNext = Number(this.settleSt && this.settleSt.nextAlarmAt) || 0;
-      if (wNext > 0 && rNext <= 0 && sNext <= 0) next = wNext;
       if (rNext > 0) next = Math.min(next, rNext);
       if (sNext > 0) next = Math.min(next, sNext);
       try { await this.state.storage.setAlarm(next); } catch (_e) {}
       release();
     }
   }
-  async warmPersist() {
-    await this.state.storage.put("warm_state", { cfg: this.warmCfg, q: this.warmQ, list: this.warmList, stats: this.warmStats, budget: this.warmBudget, pauseUntil: this.warmPauseUntil || 0 });
-  }
-  warmSnapshot() {
-    const now = Date.now();
-    const cfg = this.warmCfg && typeof this.warmCfg === "object" ? this.warmCfg : SB_WARM_DEFAULT;
-    const q = Array.isArray(this.warmQ) ? this.warmQ : [];
-    return {
-      enabled: !!cfg.enabled, dryRun: !!cfg.dryRun, gapMs: cfg.gapMs, eventGapMs: this.eventGapMs, dailyCap: cfg.dailyCap,
-      pauseUntil: this.warmPauseUntil || 0, pausedForMs: Math.max(0, (this.warmPauseUntil || 0) - now),
-      queueDepth: q.length, queueCap: SB_WARM_QUEUE_CAP,
-      neverWarmed: q.filter(function (e) { return !e[2]; }).length,
-      budget: { day: (this.warmBudget && this.warmBudget.day) || "", used: (this.warmBudget && this.warmBudget.used) || 0 },
-      list: this.warmList || {}, stats: this.warmStats || {},
-      nextEventAllowedAt: this.eventNextAllowedAt || 0, nextAllowedAt: this.nextAllowedAt || 0,
-      cooldownUntil: this.cooldownUntil || 0, eventCooldownUntil: this.eventCooldownUntil || 0
-    };
-  }
-  async warmOp(body) {
+  async ensureAlarmOp() {
     await this.ready;
-    const mode = String(body.mode || "state");
-    if (mode === "cfg") {
-      const c = Object.assign({}, SB_WARM_DEFAULT, this.warmCfg && typeof this.warmCfg === "object" ? this.warmCfg : {});
-      if (body.enabled != null) c.enabled = !!body.enabled;
-      if (body.dryRun != null) c.dryRun = !!body.dryRun;
-      if (body.dailyCap != null) c.dailyCap = Math.min(10000, Math.max(0, Math.round(Number(body.dailyCap) || 0)));
-      if (body.gapMs != null) c.gapMs = Math.min(60000, Math.max(10000, Math.round(Number(body.gapMs) || 60000)));
-      this.warmCfg = c;
-      if (body.gapMs != null && c.gapMs !== this.eventGapMs) { this.eventGapMs = c.gapMs; await this.persistGateState(); }
-      let cur = null;
-      try { cur = await this.state.storage.getAlarm(); } catch (_e) {}
-      if (c.enabled && (cur == null || cur > Date.now() + 600000)) await this.state.storage.setAlarm(Date.now() + 1000);
-      await this.warmPersist();
-      return this.json({ ok: true, warm: this.warmSnapshot() });
-    }
-    if (mode === "ensurealarm") {
-      const cfg = this.warmCfg || SB_WARM_DEFAULT;
-      const rep = this.repCfg && typeof this.repCfg === "object" ? this.repCfg : SB_REPAIR_DEFAULT;
-      let next = null;
-      try { next = await this.state.storage.getAlarm(); } catch (_e) {}
-      const at = Date.now();
-      if ((cfg.enabled || (rep.enabled && rep.userKey)) && (next == null || next > at + 600000)) { await this.state.storage.setAlarm(at + 1000); next = at + 1000; }
-      return this.json({ ok: true, nextAlarmAt: next, enabled: !!cfg.enabled });
-    }
-    return this.json({ ok: true, warm: this.warmSnapshot() });
-  }
-  async warmTick() {
-    const now0 = Date.now();
-    const cfg = Object.assign({}, SB_WARM_DEFAULT, this.warmCfg && typeof this.warmCfg === "object" ? this.warmCfg : {});
-    this.warmCfg = cfg;
-    let nextAt = now0 + (cfg.enabled ? Math.max(1000, cfg.gapMs) : SB_WARM_TICK_HEARTBEAT_MS);
-    let outcome = "ok";
-    try {
-      if (!cfg.enabled) { outcome = "disabled"; return; }
-      const blockedAt = Math.max(this.cooldownUntil || 0, this.eventCooldownUntil || 0, this.eventNextAllowedAt || 0, this.nextAllowedAt || 0, this.warmPauseUntil || 0);
-      if (now0 < blockedAt) { outcome = "skipped_gate"; nextAt = Math.max(now0 + cfg.gapMs, blockedAt + 1000); return; }
-      const day = new Date(now0).toISOString().slice(0, 10);
-      if (!this.warmBudget || this.warmBudget.day !== day) this.warmBudget = { day: day, used: 0 };
-      if ((this.warmBudget.used || 0) >= cfg.dailyCap) {
-        outcome = "skipped_budget";
-        nextAt = Math.max(nextAt, Date.parse(day + "T00:00:00.000Z") + 86400000 + 1000);
-        return;
-      }
-      const horizon = now0 + SB_WARM_HORIZON_MS;
-      let q = (Array.isArray(this.warmQ) ? this.warmQ : []).filter(function (e) {
-        return Array.isArray(e) && e[0] && e[1] > now0 + SB_WARM_KO_DROP_MS && e[1] < horizon && (!e[4] || e[4] < now0);
-      });
-      q.sort(function (a, b) { return a[1] - b[1]; });
-      if (q.length > SB_WARM_QUEUE_CAP) q = q.slice(0, SB_WARM_QUEUE_CAP);
-      this.warmQ = q;
-      const list = this.warmList && typeof this.warmList === "object" ? this.warmList : {};
-      if (now0 - (Number(list.lastAt) || 0) >= SB_WARM_LIST_GAP_MS) {
-        const r = await this.warmListPage(now0);
-        if (r && r.error) { list.errors = (Number(list.errors) || 0) + 1; outcome = "list_" + r.error; }
-        else { list.ok = (Number(list.ok) || 0) + 1; outcome = "list_refreshed"; }
-        list.lastAt = now0;
-        list.lastPage = (r && r.page) || 0;
-        list.lastMerged = (r && r.merged) || 0;
-        this.warmList = list;
-        return;
-      }
-      const pick = await this.warmPick(q, now0);
-      if (!pick) { outcome = "idle"; return; }
-      if (cfg.dryRun) {
-        outcome = "dry";
-        this.warmStats.lastTarget = { id: "sr:match:" + pick.e[0], cls: pick.cls, copyAgeMs: pick.ageMs, koInMs: pick.e[1] - now0, at: now0 };
-        return;
-      }
-      const id = "sr:match:" + pick.e[0];
-      const cacheKey = sbCacheKey("event", id);
-      const upstream = BB_SPORTY_BASE + "event?eventId=" + encodeURIComponent(id) + "&productId=3";
-      const gkey = "warm:" + cacheKey;
-      const lease = await this.gateOp({ op: "lease", key: gkey, kind: "event", maxWaitMs: 1000 });
-      if (!lease || lease.status !== "granted") {
-        outcome = "skipped_lease_" + ((lease && lease.status) || "none");
-        if (!lease || lease.status === "busy") nextAt = now0 + 5000;
-        return;
-      }
-      if (Number(lease.waitMs) > 0) await sbSleep(Number(lease.waitMs));
-      let out;
-      try { out = await sbFetchWithBackoff(upstream, BB_SPORTY_HEADERS, SB_UP_TIMEOUT_MS, 0, {}); }
-      catch (e) { out = { res: null, text: "", status: 0, retries: 0, upstreamRequestStartEpochMs: null, upstreamResponseEndEpochMs: Date.now(), upstreamDurationMs: null }; }
-      const cls = sbClassifyUpstream(out.status, out.text);
-      try {
-        await this.gateOp({ op: "report", key: gkey, kind: "event", route: upstream, rateLimited: cls.rateLimited, retryAfterMs: cls.rateLimited ? (sbParseRetryAfter(out.res && out.res.headers ? out.res.headers.get("retry-after") : null) || sbRetryAfterSecs(out) * 1000) : 0, httpStatus: out.status, appCode: cls.appCode, upstreamRequestStartEpochMs: out.upstreamRequestStartEpochMs, upstreamResponseEndEpochMs: out.upstreamResponseEndEpochMs, upstreamDurationMs: out.upstreamDurationMs, requestId: "warmer", requestTrace: null, upstreamBodySnippet: cls.rateLimited ? String(out.text || "").slice(0, 400) : null });
-      } catch (_e) {}
-      this.warmBudget.used = (this.warmBudget.used || 0) + 1;
-      if (cls.rateLimited) {
-        this.warmPauseUntil = now0 + SB_WARM_PAUSE_FIRST_MS;
-        this.warmStats.fail19411 = (Number(this.warmStats.fail19411) || 0) + 1;
-        outcome = "warm_19411";
-        nextAt = now0 + SB_WARM_PAUSE_FIRST_MS + 1000;
-        return;
-      }
-      if (!out.res || !out.res.ok) {
-        pick.e[3] = (Number(pick.e[3]) || 0) + 1;
-        if ((Number(pick.e[3]) || 0) >= 3) pick.e[4] = now0 + SB_WARM_FAIL_DEAD_MS;
-        this.warmStats.failOther = (Number(this.warmStats.failOther) || 0) + 1;
-        outcome = "warm_error_" + out.status;
-        return;
-      }
-      let data = null;
-      try { data = out.text ? JSON.parse(out.text) : null; } catch (_e) {}
-      data = sbNormalizeEnvelope(data);
-      const biz = data && data.bizCode != null ? Number(data.bizCode) : null;
-      if (biz != null && biz !== 10000) {
-        pick.e[3] = (Number(pick.e[3]) || 0) + 1;
-        if ((Number(pick.e[3]) || 0) >= 3) pick.e[4] = now0 + SB_WARM_FAIL_DEAD_MS;
-        this.warmStats.failOther = (Number(this.warmStats.failOther) || 0) + 1;
-        outcome = "warm_biz_" + biz;
-        return;
-      }
-      if (data == null || data.data == null) {
-        pick.e[4] = now0 + SB_WARM_UNAVAILABLE_MS;
-        this.warmStats.unavailable = (Number(this.warmStats.unavailable) || 0) + 1;
-        outcome = "warm_unavailable";
-        return;
-      }
-      let live = false;
-      try { if (typeof bbLiveGameFromEvent === "function") { const lv = bbLiveGameFromEvent(data); live = !!(lv && lv.live && lv.game); } } catch (_e) {}
-      const body = Object.assign({}, data, { ok: true, at: now0, requestId: "warmer" });
-      const put = await sbCachePut(this.env, cacheKey, JSON.stringify(body), live);
-      this.warmStats.ok = (Number(this.warmStats.ok) || 0) + 1;
-      this.warmStats.lastOkAt = now0;
-      this.warmStats.lastEventId = id;
-      if (put === "ok") { pick.e[2] = now0; pick.e[3] = 0; this.warmStats.lastResult = "stored"; }
-      else { this.warmStats.putFail = (Number(this.warmStats.putFail) || 0) + 1; this.warmStats.lastResult = "put_" + put; }
-      outcome = "warmed";
-    } catch (e) {
-      outcome = "tick_error";
-      this.warmStats.tickError = (Number(this.warmStats.tickError) || 0) + 1;
-      this.warmStats.lastError = String(e && e.message || e);
-    } finally {
-      this.warmStats.lastTickAt = now0;
-      this.warmStats.lastTickOutcome = outcome;
-      this.warmStats.nextAlarmAt = nextAt;
-      if (outcome !== "disabled") { try { await this.warmPersist(); } catch (_e) {} }
-    }
-  }
-  async warmPick(q, now) {
-    const classes = [[], [], [], [], [], []];
-    for (const e of q) {
-      const ko = Number(e[1]) || 0, lw = Number(e[2]) || 0, tk = ko - now;
-      const age = lw ? now - lw : Infinity;
-      if (!lw && tk <= 3 * 3600000) classes[0].push(e);
-      else if (tk <= 90 * 60000 && age >= 40 * 60000) classes[1].push(e);
-      else if (!lw && tk <= 24 * 3600000) classes[2].push(e);
-      else if (tk > 90 * 60000 && tk <= 6 * 3600000 && age >= 3 * 3600000) classes[3].push(e);
-      else if (!lw) classes[4].push(e);
-      else if (tk > 6 * 3600000 && age >= 12 * 3600000) classes[5].push(e);
-    }
-    for (let ci = 0; ci < classes.length; ci++) {
-      const list = classes[ci];
-      if (!list.length) continue;
-      list.sort(ci === 1 ? function (a, b) { return (Number(a[2]) || 0) - (Number(b[2]) || 0); } : function (a, b) { return a[1] - b[1]; });
-      for (let i = 0; i < Math.min(5, list.length); i++) {
-        const e = list[i];
-        const c = await sbCacheGet(this.env, sbCacheKey("event", "sr:match:" + e[0]));
-        const at = c && Number(c.at) || 0;
-        if (at && now - at < 40 * 60000) { e[2] = at; continue; }
-        return { e: e, cls: ci, ageMs: at ? now - at : -1 };
-      }
-    }
-    return null;
-  }
-  async warmListPage(now) {
-    const list = this.warmList || {};
-    let page = Number(list.nextPage) || 1;
-    if (page < 1 || page > SB_WARM_LIST_PAGES) page = 1;
-    const cacheKey = sbCacheKey("list", "bb-page-" + page);
-    const upstream = BB_SPORTY_BASE + "pcUpcomingEvents?sportId=sr%3Asport%3A2&marketId=219&pageSize=100&pageNum=" + page;
-    const lease = await this.gateOp({ op: "lease", key: "warm:" + cacheKey, kind: "list", maxWaitMs: 1000 });
-    if (!lease || lease.status !== "granted") return { page: page, error: "lease_" + ((lease && lease.status) || "none") };
-    if (Number(lease.waitMs) > 0) await sbSleep(Number(lease.waitMs));
-    let out;
-    try { out = await sbFetchWithBackoff(upstream, BB_SPORTY_HEADERS, SB_UP_TIMEOUT_MS, 0, {}); }
-    catch (e) { out = { res: null, text: "", status: 0, retries: 0, upstreamRequestStartEpochMs: null, upstreamResponseEndEpochMs: Date.now(), upstreamDurationMs: null }; }
-    const cls = sbClassifyUpstream(out.status, out.text);
-    try {
-      await this.gateOp({ op: "report", key: "warm:" + cacheKey, kind: "list", route: upstream, rateLimited: cls.rateLimited, retryAfterMs: cls.rateLimited ? (sbParseRetryAfter(out.res && out.res.headers ? out.res.headers.get("retry-after") : null) || sbRetryAfterSecs(out) * 1000) : 0, httpStatus: out.status, appCode: cls.appCode, upstreamRequestStartEpochMs: out.upstreamRequestStartEpochMs, upstreamResponseEndEpochMs: out.upstreamResponseEndEpochMs, upstreamDurationMs: out.upstreamDurationMs, requestId: "warmer", requestTrace: null, upstreamBodySnippet: cls.rateLimited ? String(out.text || "").slice(0, 400) : null });
-    } catch (_e) {}
-    if (cls.rateLimited) { this.warmPauseUntil = now + SB_WARM_PAUSE_FIRST_MS; return { page: page, error: "19411" }; }
-    if (!out.res || !out.res.ok) return { page: page, error: "http_" + out.status };
-    let data = null;
-    try { data = out.text ? JSON.parse(out.text) : null; } catch (_e) {}
-    data = sbNormalizeEnvelope(data);
-    const biz = data && data.bizCode != null ? Number(data.bizCode) : null;
-    if (biz != null && biz !== 10000) return { page: page, error: "biz_" + biz };
-    const d = data ? data.data : null;
-    const events = sbExtractEvents(d);
-    const totalNum = d && d.totalNum != null ? Number(d.totalNum) : null;
-    const body = { bizCode: 10000, ok: true, route: "/sporty/list", page: page, pageSize: 100, totalNum: totalNum, eventCount: events.length, hasMore: events.length >= 100, endOfData: events.length === 0, partial: false, data: d == null ? null : d, events: events, at: now };
-    await sbCachePut(this.env, cacheKey, JSON.stringify(body), false);
-    const merged = this.warmMergeQueue(events, now);
-    this.warmList = Object.assign({}, list, { nextPage: events.length >= 100 ? page + 1 : 1 });
-    return { page: page, merged: merged };
-  }
-  warmMergeQueue(events, now) {
-    const q = Array.isArray(this.warmQ) ? this.warmQ : [];
-    const byId = {};
-    for (const e of q) byId[e[0]] = e;
-    let added = 0;
-    for (const ev of events) {
-      const idRaw = ev && (ev.eventId != null ? String(ev.eventId) : (ev.id != null ? String(ev.id) : ""));
-      const m = idRaw.match(/(\d{1,12})$/);
-      if (!m) continue;
-      const ko = Number(ev.estimateStartTime) || Number(ev.startTime) || 0;
-      if (!ko || ko < now - 600000 || ko > now + 7 * 86400000) continue;
-      const id = m[1];
-      if (byId[id]) { if (ko && !byId[id][1]) byId[id][1] = ko; continue; }
-      const e = [id, ko, 0, 0, 0];
-      byId[id] = e; q.push(e); added++;
-    }
-    q.sort(function (a, b) { return a[1] - b[1]; });
-    if (q.length > SB_WARM_QUEUE_CAP) q.length = SB_WARM_QUEUE_CAP;
-    this.warmQ = q;
-    return added;
+    const rep = this.repCfg && typeof this.repCfg === "object" ? this.repCfg : SB_REPAIR_DEFAULT;
+    let next = null;
+    try { next = await this.state.storage.getAlarm(); } catch (_e) {}
+    const at = Date.now();
+    if (rep.enabled && rep.userKey && (next == null || next > at + 600000)) { await this.state.storage.setAlarm(at + 1000); next = at + 1000; }
+    return this.json({ ok: true, nextAlarmAt: next, enabled: !!(rep.enabled && rep.userKey) });
   }
   async repairPersist() {
     await this.state.storage.put("rep_state", { cfg: this.repCfg, st: this.repSt });
@@ -2434,7 +2180,7 @@ async function sbCacheStatusRoute(request, url, env) {
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
   let st;
   try { st = await sbGateCall(env, { op: "state" }); }
-  catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: "bb-v4.5.0-line-warmer" }, 503); }
+  catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: "bb-v4.5.0" }, 503); }
   const remaining = Math.max(0, Number(st.cooldownUntil) - Date.now());
   let entries = 0;
   try {
@@ -2445,7 +2191,7 @@ async function sbCacheStatusRoute(request, url, env) {
   } catch (_e) {}
   return bbSportyJson({
     ok: true,
-    version: "bb-v4.5.0-line-warmer",
+    version: "bb-v4.5.0",
     cooldownUntil: remaining > 0 ? Date.now() + remaining : 0,
     cooldownRemainingSec: Math.ceil(remaining / 1000),
     entries: entries,
@@ -3020,22 +2766,6 @@ async function bbSportyRoute(request, url, env, ctx) {
   if (p === "/sporty/booking") return bbSportyBookingRoute(request, url, env);
   if (p === "/sporty/book") return bbSportyBookRoute(request, env);
   if (p === "/sporty/cache-status") return sbCacheStatusRoute(request, url, env);
-  if (p === "/sporty/warm") {
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
-    if (request.method === "GET") {
-      try { const w = await sbGateCall(env, { op: "warm" }); return bbSportyJson(Object.assign({ ok: true, version: "bb-v4.5.0-line-warmer" }, w), 200, BB_SPORTY_CORS); }
-      catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: "bb-v4.5.0-line-warmer" }, 503, BB_SPORTY_CORS); }
-    }
-    if (request.method === "POST") {
-      const requestTrace = sbRequestTrace(request, url, sbReqId());
-      if (!(requestTrace && requestTrace.engineCallSite)) return bbSportyJson({ ok: false, error: "external_traffic_cache_only", detail: "engine marker required", requestId: requestTrace && requestTrace.requestId }, 429, BB_SPORTY_CORS);
-      let body = {};
-      try { body = await request.json(); } catch (_e) {}
-      try { const w = await sbGateCall(env, Object.assign({ op: "warmcfg" }, body)); return bbSportyJson(Object.assign({ ok: true, version: "bb-v4.5.0-line-warmer" }, w), 200, BB_SPORTY_CORS); }
-      catch (e) { return bbSportyJson({ ok: false, error: "gate_unavailable", detail: String(e && e.message || e), version: "bb-v4.5.0-line-warmer" }, 503, BB_SPORTY_CORS); }
-    }
-    return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405, BB_SPORTY_CORS);
-  }
   if (p !== "/sporty/list" && p !== "/sporty/event") return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
@@ -5148,7 +4878,7 @@ var worker_v3_default = {
         return jsonResponse({ ok: false, error: "bb_engine_unreachable" }, 502);
       }
     }
-    if (url.pathname === "/sporty/list" || url.pathname === "/sporty/event" || url.pathname === "/sporty/find" || url.pathname === "/sporty/health" || url.pathname === "/sporty/book" || url.pathname === "/sporty/booking" || url.pathname === "/sporty/cache-status" || url.pathname === "/sporty/warm") {
+    if (url.pathname === "/sporty/list" || url.pathname === "/sporty/event" || url.pathname === "/sporty/find" || url.pathname === "/sporty/health" || url.pathname === "/sporty/book" || url.pathname === "/sporty/booking" || url.pathname === "/sporty/cache-status") {
       const _sporty = await bbSportyRoute(request, url, env, ctx);
       if (_sporty)
         return _sporty;
@@ -5165,10 +4895,9 @@ var worker_v3_default = {
         out.cooldown = { remainingSec: Math.ceil(Math.max(0, Number(g.cooldownRemainingMs) || 0) / 1e3), until: g.cooldownUntil || 0, reason: g.cooldownReason || null };
         out.gateState = { activeKey: g.activeKey, activeAgeMs: g.activeAgeMs, nextAllowedAt: g.nextAllowedAt, nextAllowedInMs: g.nextAllowedInMs, gapMs: g.gapMs, eventNextAllowedAt: g.eventNextAllowedAt || 0, lastUpstreamStartAt: g.lastUpstreamStartAt, lastUpstreamEndAt: g.lastUpstreamEndAt, lastUpstreamRoute: g.lastUpstreamRoute, lastSincePreviousStartMs: g.lastSincePreviousStartMs, lastSincePreviousResponseEndMs: g.lastSincePreviousResponseEndMs, lastUpstreamTrace: g.lastUpstreamTrace || null, consecutive429: g.consecutive429, okStreak: g.okStreak };
         out.gate = g.stats || null;
-        out.warmer = g.warm || null;
         out.repair = g.repair || null;
         out.settle = g.settle || null;
-      } catch (e) { out.cooldown = { error: String(e && e.message || e) }; out.gateState = { error: String(e && e.message || e) }; out.gate = { error: String(e && e.message || e) }; out.warmer = { error: String(e && e.message || e) }; out.repair = { error: String(e && e.message || e) }; }
+      } catch (e) { out.cooldown = { error: String(e && e.message || e) }; out.gateState = { error: String(e && e.message || e) }; out.gate = { error: String(e && e.message || e) }; out.repair = { error: String(e && e.message || e) }; }
       try { out.cache = await listP; } catch (e) { out.cache = { error: String(e && e.message || e) }; }
       try { out.upstream = { active: sbUpstreamActive, queued: sbUpstreamQueue.length, inflight: sbInflight.size }; } catch (e) {}
       return jsonResponse(out, 200, { "Cache-Control": "no-store" });
