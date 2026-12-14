@@ -172,9 +172,31 @@ async function main() {
       }
       row.fields[f] = { picked: got ? got.line : null, rawMid: L.mid, rawLines: L.priced.length };
     });
+    /* FT spread: listed = basketball.handicap has at least one home/away pair (paused or priced). */
+    {
+      const hs = stats.__hcp = stats.__hcp || { listed: 0, filled: 0, missingButListed: 0, notMain: 0, examples: [] };
+      const sm = raw.markets && raw.markets["basketball.handicap"];
+      let first = null, listed = false;
+      Object.keys(sm && sm.submarkets || {}).forEach(sub => {
+        const sels = sm.submarkets[sub].selections || [];
+        const anyEnabled = sels.some(x => x && (!x.status || x.status === "SELECTION_ENABLED"));
+        const byLine = {}, order = [];
+        sels.forEach(x => { if (anyEnabled && x.status && x.status !== "SELECTION_ENABLED") return; const h = kv(x.params).handicap; if (h == null) return; if (!byLine[h]) { byLine[h] = {}; order.push(h); } byLine[h][x.outcome] = 1; });
+        order.forEach(h => { if (byLine[h].home && byLine[h].away) { listed = true; if (first == null) first = Number(h); } });
+      });
+      const got = p && p.hcpMarket;
+      if (listed) hs.listed++;
+      if (got) hs.filled++;
+      if (listed && !got) { hs.missingButListed++; if (hs.examples.length < 6) hs.examples.push({ game: row.game, id: e.id, first }); }
+      if (got && first != null && Number(got.line) !== first) { hs.notMain++; if (hs.examples.length < 6) hs.examples.push({ game: row.game, id: e.id, picked: got.line, first }); }
+      row.fields.hcpMarket = { picked: got ? got.line : null, cloudbetFirst: first };
+    }
     row.unknownMarketKeys = (w && w.marketKeyDiagnostic && w.marketKeyDiagnostic.unknown) || [];
     report.push(row);
   });
+  const hs = stats.__hcp || { listed: 0, filled: 0, missingButListed: 0, examples: [] };
+  delete stats.__hcp;
+  console.log("\nFT spread       listed " + hs.listed + "  filled " + hs.filled + "  MISSING-but-listed " + hs.missingButListed + (hs.examples.length ? "  " + JSON.stringify(hs.examples) : ""));
   console.log("\nField           listed  filled  MISSING-but-listed  NOT-mid");
   fields.forEach(f => { const s = stats[f]; console.log(f.padEnd(15) + String(s.listed).padStart(7) + String(s.filled).padStart(8) + String(s.missingButListed).padStart(20) + String(s.notMid).padStart(9)); });
   fields.forEach(f => {
