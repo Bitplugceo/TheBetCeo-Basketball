@@ -55,7 +55,7 @@ const FIELD_SOURCES = {
 };
 function rawLadder(ev, field) {
   const src = FIELD_SOURCES[field];
-  const lines = {}, subsSeen = [];
+  const lines = {}, subsSeen = [], order = [];
   src.keys.forEach(mk => {
     const m = ev.markets && ev.markets[mk];
     if (!m || !m.submarkets) return;
@@ -76,6 +76,7 @@ function rawLadder(ev, field) {
         }
         const total = Number(p.total);
         if (!Number.isFinite(total)) return;
+        if (!lines[total]) order.push(total);
         const L = lines[total] = lines[total] || {};
         if (s.outcome === "over") L.over = Number(s.price);
         if (s.outcome === "under") L.under = Number(s.price);
@@ -85,7 +86,11 @@ function rawLadder(ev, field) {
   const priced = Object.keys(lines).map(Number).filter(t => lines[t].over > 1 && lines[t].under > 1).sort((a, b) => a - b);
   let mid = null, best = Infinity;
   priced.forEach(t => { const d = Math.abs(Math.log(lines[t].over / lines[t].under)); if (d < best - 1e-12) { best = d; mid = t; } });
-  return { priced, mid, lines, subsSeen };
+  /* BB-CB-MAIN-LINE-V1: a suspended (price-0) ladder still counts as listed; its main line is
+     the first line Cloudbet lists, which is what cloudbet.com shows. */
+  const listed = order.filter(t => lines[t].over !== undefined && lines[t].under !== undefined).sort((a, b) => a - b);
+  if (mid == null && listed.length) mid = order.find(t => listed.indexOf(t) >= 0);
+  return { priced: listed, pricedOnly: priced, mid, lines, subsSeen };
 }
 
 async function main() {
