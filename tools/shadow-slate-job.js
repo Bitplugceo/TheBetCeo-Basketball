@@ -162,7 +162,7 @@ async function main() {
     const sum = { legacyGames: 0, alreadyDone: 0, attempted: 0, uploaded: 0, stored: 0, refused: {} };
     /* unique games refused in this run: later chunks skip them (the next scheduled run retries) */
     const refusedKeys = {}, refusedDiag = {};
-    const add = ["complete10", "partial", "complete10_h1", "complete10_q1", "complete10_q4", "venueFull", "venuePartial", "venueSeasonPadded", "competitionStrict", "competitionByLeagueOnly", "currentSeasonFull", "currentSeasonIncomplete"];
+    const add = ["complete10", "partial", "complete10_h1", "complete10_q1", "complete10_q4", "venueFull", "venuePartial", "venueSeasonPadded", "competitionStrict", "competitionByLeagueOnly", "currentSeasonFull", "currentSeasonIncomplete", "actualsFilled", "actualsConflicts", "actualsUnsupported"];
     let chunks = 0, emptyChunks = 0;
     while (sum.attempted < max && Date.now() - tAll < budgetMs - 10 * 60000) {
       if (runCap - wk.sent < 300) { console.log("Worker request budget for this run used (" + wk.sent + " of " + runCap + "); stopping. The next run continues."); break; }
@@ -208,12 +208,13 @@ async function main() {
   if (!status) { console.log("Shadow slate: the app never reported a status (boot failure). Page errors: " + JSON.stringify(pageErrors.slice(0, 5))); return 1; }
   if (status.reconstruct) {
     const R = status.reconstruct;
-    console.log("Last-10 reconstruction: legacy games " + R.legacyGames + " · already rebuilt (venue/strict V2) before this run " + R.alreadyDone + " · attempted this run " + R.attempted + " · rebuilt " + R.uploaded + " · stored in R2 " + (R.stored || 0));
+    console.log("Last-10 reconstruction: legacy games " + R.legacyGames + " · already rebuilt (V3) before this run " + R.alreadyDone + " · attempted this run " + R.attempted + " · rebuilt " + R.uploaded + " · stored in R2 " + (R.stored || 0));
     console.log("Refused (never uploaded, reason): " + JSON.stringify(R.refused) + (R.refusedUniqueGames != null ? " · unique games " + R.refusedUniqueGames : ""));
     Object.keys(R.refusedByLeague || {}).sort().forEach(lg => console.log("  refused in " + lg + ": " + JSON.stringify(R.refusedByLeague[lg])));
     Object.keys(R.refusedDiagSample || {}).sort().forEach(id => console.log("  diagnostic " + id + ": " + JSON.stringify(R.refusedDiagSample[id])));
     console.log("Strict overall window: current season full 10 " + (R.currentSeasonFull || 0) + " · current season incomplete (live would give NO PLAY) " + (R.currentSeasonIncomplete || 0) + " · exact competition " + (R.competitionStrict || 0) + " · competition by league only (no competition id) " + (R.competitionByLeagueOnly || 0));
     console.log("Venue windows (side each team played in the game, cut at the prediction): both full 10 " + (R.venueFull || 0) + " · partial " + (R.venuePartial || 0) + " · games using previous-season padding (#180 rule) " + (R.venueSeasonPadded || 0));
+    console.log("Final values filled from the stored final (only where the saved result agrees): " + (R.actualsFilled || 0) + " · disagreed (left unfilled, flagged) " + (R.actualsConflicts || 0) + " · not derivable (overtime full-time totals, missing periods) " + (R.actualsUnsupported || 0));
     console.log("Window completeness: full Last-10 (FT) " + (R.complete10 || 0) + " · partial (fewer games existed before the prediction) " + (R.partial || 0) + " · full 1H " + (R.complete10_h1 || 0) + " · full Q1 " + (R.complete10_q1 || 0) + " · full Q4 " + (R.complete10_q4 || 0));
   }
   const leagues = Object.keys(status.leagues || {});

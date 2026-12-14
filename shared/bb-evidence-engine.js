@@ -241,9 +241,14 @@
   /* When did this game's FINAL result become available? Precedence mirrors the Step 3
      ledger: actual completion > observed finished > scheduled start + completion bound.
      Returns null when nothing proves availability (the game can then never be used). */
+  /* Times may arrive in seconds (the app's game store keeps Unix seconds) or milliseconds.
+     Anything below 1e11 is seconds (1e11 ms is 1973; 1e11 s is year 5138). Without this, a
+     time in seconds looks older than every cutoff and later games leak into a window
+     (found 2026-12-14 in the Last-10 rebuild and the input-repair path). */
+  function asMs(v) { var x = num(v); return x === null || !(x > 0) ? null : x < 1e11 ? x * 1000 : x; }
   function finalAvailableAt(game) {
     if (!game) return { ms: null, basis: "missing_game" };
-    var c = num(game.completedAt), o = num(game.observedFinishedAt), s = num(game.scheduledAt);
+    var c = asMs(game.completedAt), o = asMs(game.observedFinishedAt), s = asMs(game.scheduledAt);
     if (isMs(c)) return { ms: c, basis: "actual-completion" };
     if (isMs(o)) return { ms: o, basis: "observed-finished" };
     if (isMs(s)) return { ms: s + COMPLETION_BOUND_MS, basis: "scheduled-start-plus-bound" };
@@ -280,7 +285,7 @@
         sc = p ? num(p[0]) : null; al = p ? num(p[1]) : null;
       }
       if (sc === null || al === null) { excluded.push({ id: id, reason: period === "ft" ? "score_missing" : "period_score_missing" }); return; }
-      var order = isMs(num(g.completedAt)) ? num(g.completedAt) : isMs(num(g.scheduledAt)) ? num(g.scheduledAt) : av.ms;
+      var order = isMs(asMs(g.completedAt)) ? asMs(g.completedAt) : isMs(asMs(g.scheduledAt)) ? asMs(g.scheduledAt) : av.ms;
       eligible.push({ id: id, orderMs: order, availableAt: av.ms, availabilityBasis: av.basis, scored: sc, allowed: al, competitionId: g.competitionId == null ? null : String(g.competitionId) });
     });
     eligible.sort(function (a, b) { return b.orderMs - a.orderMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); });
@@ -372,11 +377,21 @@
 
   /* Flatten saved BBAL batches into one evidence row per market record. Only the latest
      capture per event+market is kept (re-runs of the same game are not independent). */
+  /* Rebuilt records before V3 cut their windows with store times in seconds against a cutoff
+     in milliseconds, so later games could leak in. Only V3 rebuilds are evidence; the legacy
+     record of the same game stays in use until its V3 rebuild exists. */
+  var RECON_OK = { "BB-L10-RECONSTRUCT-V3": 1 };
+  function reconstructionUsable(b) {
+    if (!b || b.reconstructed !== true) return true;
+    var v = b.reconstructionVersion || (b.reconstruction && b.reconstruction.version) || "";
+    return RECON_OK[v] === 1;
+  }
   function flatten(batches, opts) {
     opts = opts || {};
     var latest = {};
     (Array.isArray(batches) ? batches : []).forEach(function (b) {
       if (!b || !Array.isArray(b.markets)) return;
+      if (!reconstructionUsable(b)) return;
       var ek = eventKeyOf(b);
       b.markets.forEach(function (m) {
         if (!m) return;
@@ -1012,6 +1027,7 @@
       competitionId: competitionOf(b), teamAName: b.teamAName || null, teamBName: b.teamBName || null,
       homeAwayReversedWarning: !!b.homeAwayReversedWarning, eventIdentityVerified: b.eventIdentityVerified === true,
       modelVersion: b.modelVersion || null, shadowSlate: b.shadowSlate === true, reconstructed: b.reconstructed === true,
+      reconstructionVersion: b.reconstructionVersion || (b.reconstruction && b.reconstruction.version) || null,
       omegaCtx: Object.keys(keep).length ? (b.omegaCtx && b.omegaCtx.venue ? { series: keep, venue: b.omegaCtx.venue } : { series: keep }) : null,
       markets: b.markets.filter(Boolean).map(function (m) {
         return {

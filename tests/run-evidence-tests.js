@@ -151,9 +151,21 @@ console.log("# record quality + coverage");
   const foRow = E.flatten([fo])[0];
   t("line-less OBSERVED NO PLAY counts for accuracy, never for betting", foRow.observed === true && foRow.settled === false && foRow.forecastOnly === true && foRow.quality !== "QUARANTINED", foRow);
   const legacy = JSON.parse(JSON.stringify(b[2])); legacy.id = "LEG"; delete legacy.omegaCtx; legacy.source = "legacy-tracker-import";
-  const recon = JSON.parse(JSON.stringify(b[2])); recon.id = "RECON"; recon.reconstructed = true;
+  const recon = JSON.parse(JSON.stringify(b[2])); recon.id = "RECON"; recon.reconstructed = true; recon.reconstruction = { version: "BB-L10-RECONSTRUCT-V3" };
   const pickA = E.flatten([recon, legacy]).find(r => r.market === "ft"), pickB = E.flatten([legacy, recon]).find(r => r.market === "ft");
   t("a reconstructed Last-10 record beats the series-less legacy record of the same prediction (either order)", !!pickA.series && pickA.reconstructed === true && !!pickB.series && pickB.reconstructed === true);
+  const reconOld = JSON.parse(JSON.stringify(recon)); reconOld.reconstruction = { version: "BB-L10-RECONSTRUCT-V2" };
+  const pickOld = E.flatten([reconOld, legacy]).find(r => r.market === "ft");
+  t("a rebuild older than V3 (possible later-game leak) is ignored; the legacy record stays in use", !!pickOld && pickOld.reconstructed === false && !pickOld.series);
+  const reconSlim = { reconstructed: true, reconstructionVersion: "BB-L10-RECONSTRUCT-V3", markets: recon.markets, eventKey: recon.eventKey, eventDateMs: recon.eventDateMs, capturedAtMs: recon.capturedAtMs, omegaCtx: recon.omegaCtx, league: recon.league, teamAName: recon.teamAName, teamBName: recon.teamBName };
+  t("a slimmed V3 rebuild (evidence job) is still accepted", E.flatten([reconSlim]).some(r => r.reconstructed === true));
+  /* store times in seconds must cut exactly like milliseconds (the 2026-12-14 leak) */
+  const H = 3600e3, P = Date.UTC(2026, 10, 20, 18);
+  const sec = [{ id: "before", scheduledAt: (P - 30 * H) / 1000, final: true, scored: 90, allowed: 80 }, { id: "after", scheduledAt: (P + 30 * H) / 1000, final: true, scored: 140, allowed: 60 }, { id: "tooLate", scheduledAt: (P - 2 * H) / 1000, final: true, scored: 120, allowed: 70 }];
+  const w = E.pointInTimeWindow(sec, { cutoffMs: P, n: 10 });
+  t("times in seconds: a game played after the prediction never enters the window", w.games.length === 1 && w.games[0].id === "before", w);
+  const wms = E.pointInTimeWindow(sec.map(g => Object.assign({}, g, { scheduledAt: g.scheduledAt * 1000 })), { cutoffMs: P, n: 10 });
+  t("times in seconds and in milliseconds give the same window", JSON.stringify(w.games.map(g => g.id)) === JSON.stringify(wms.games.map(g => g.id)));
   t("no date and no id is UNREPAIRABLE", E.classifyRecord({ capturedAtMs: 1 }, { marketKey: "ft" }).status === "UNREPAIRABLE");
 
   /* coverage: one game with 3 markets = 1 event, 3 rows; a re-run of the same event keeps only the latest */

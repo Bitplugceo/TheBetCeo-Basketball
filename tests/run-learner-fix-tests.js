@@ -32,7 +32,7 @@ function slice(a, b) {
 
 /* ------------------------------------------------------------- repair v2 */
 console.log("# BB-INPUT-REPAIR-V2");
-const repairSrc = slice("const BB_INPUT_REPAIR_VERSION = 2;", "function bbIRMemoryMatchFor(batch, F) {");
+const repairSrc = slice("const BB_INPUT_REPAIR_VERSION = 3;", "function bbIRMemoryMatchFor(batch, F) {");
 const store = new Map();
 const ctx = {
   window: { BBEvidence: E }, console, Date, JSON, Math, Map, Set, Number, String, Array, Object, isFinite,
@@ -42,7 +42,7 @@ const ctx = {
 vm.createContext(ctx);
 vm.runInContext(repairSrc + "\nthis.__api = { bbIRRepairMarket, bbIRBuildFactsIndex, bbIRBuildGameIndex, BB_INPUT_REPAIR_VERSION };", ctx);
 const api = ctx.__api;
-t("repair version bumped to 2", api.BB_INPUT_REPAIR_VERSION === 2);
+t("repair version bumped to 3 (redoes repairs cut with times in seconds)", api.BB_INPUT_REPAIR_VERSION === 3);
 
 const H = 3600e3, cap = Date.UTC(2026, 9, 10, 18, 0), ko = cap + 2 * H;
 function factsGame(id, t, home, away, hs, as, h1) {
@@ -305,6 +305,42 @@ console.log("# BB-L10-RECONSTRUCT-V1");
   t("period windows come from period scores, never full-game scores", out.series.q1.aS[0] === 36 && out.series.h1.bA[0] === 44 && out.series.q4.bS[0] === 41);
   t("H2H uses only meetings before the prediction", out.series.ft.aH.length === 1 && out.series.ft.aH[0] === 112 && out.series.ft.bH[0] === 84);
   t("ambiguous or unknown teams are refused", ctx.__r({ homeTeam: "Nobody", awayTeam: "Beta" }, "nba", pred).error === "TEAM_NOT_IN_STORE");
+  /* the real game store keeps Unix SECONDS: the same games in seconds must give the same windows
+     (before 2026-12-14 every stored game looked older than the cutoff and later games leaked in) */
+  {
+    const secStore = { teams: store.teams, games: {} };
+    Object.keys(store.games).forEach(k => { secStore.games[k] = Object.assign({}, store.games[k], { t: Math.floor(store.games[k].t / 1000) }); });
+    const c2 = Object.assign({}, ctx, { bbQxStoreLoad: () => secStore, window: {} });
+    vm.createContext(c2);
+    vm.runInContext(engineSrc, c2);
+    c2.window.BBEvidence = c2.BBEvidence;
+    vm.runInContext(["lk", "rNorm", "rStoreSeries"].map(grab).join("\n") + "\nthis.__r = rStoreSeries;", c2);
+    const o2 = c2.__r({ homeTeam: "Alpha", awayTeam: "Beta", eventId: "T1" }, "nba", pred);
+    t("store times in seconds: a game that finished after the prediction never enters the window", !o2.error && o2.series.ft.aS.indexOf(396) === -1 && o2.series.q1.aS.indexOf(99) === -1, o2.error);
+    t("store times in seconds give exactly the same windows as milliseconds", !o2.error && JSON.stringify(o2.series) === JSON.stringify(out.series));
+  }
+
+  /* ---- V3: missing final values filled from the stored final, only when the saved result agrees ---- */
+  {
+    const grabSrc = name => { const i = src.indexOf("function " + name + "("); let d = 0, k = src.indexOf("{", i); for (; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (!d) break; } } return src.slice(i, k + 1); };
+    const fctx = { console, Math, JSON, Object, Array, String, Number, isFinite, bbALNum: v => (v == null || v === "" || !isFinite(Number(v)) ? null : Number(v)) };
+    vm.createContext(fctx);
+    vm.runInContext([grabSrc("bbALActualForMarket"), grabSrc("bbALScoreResult"), grab("rStoreScores"), grab("rFillActuals")].join("\n") + "\nthis.__s = rStoreScores; this.__f = rFillActuals;", fctx);
+    /* home 1 (Team A) 100-90 in regulation: quarters 25/22, 25/23, 25/22, 25/23 */
+    const fin = { h: "1", a: "2", rv: true, rp: 4, hr: 100, ar: 90, hp: [25, 25, 25, 25], ap: [22, 23, 22, 23], ot: false };
+    const sc = fctx.__s(fin, "1");
+    const mk = (marketKey, side, line, result) => ({ marketKey, side, line, result, actualValue: null });
+    const ms = [mk("ft", "OVER", 185.5, "WIN"), mk("h1", "UNDER", 96.5, "WIN"), mk("q1", "OVER", 48.5, "LOSS"), mk("team_a", "OVER", 95.5, "WIN"), mk("ft", "UNDER", 185.5, "WIN")];
+    const r1 = fctx.__f(ms, sc);
+    t("final values: filled where the stored final grades to the saved result (FT 190, 1H 95, Q1 47, Team A 100)", ms[0].actualValue === 190 && ms[1].actualValue === 95 && ms[2].actualValue === 47 && ms[3].actualValue === 100 && r1.filled === 4);
+    t("final values: a saved result the stored final disagrees with is flagged, never filled", ms[4].actualValue === null && ms[4].actualValueConflict && ms[4].actualValueConflict.gradedResult === "LOSS" && r1.conflicts === 1);
+    const otGame = Object.assign({}, fin, { ot: true });
+    const ms2 = [mk("ft", "OVER", 185.5, "WIN"), mk("h1", "UNDER", 96.5, "WIN")];
+    const r2 = fctx.__f(ms2, fctx.__s(otGame, "1"));
+    t("final values: an overtime game never fills a full-time market (its OT points are not stored); halves still fill", ms2[0].actualValue === null && ms2[1].actualValue === 95 && r2.unsupported === 1);
+    t("final values: Team A is the away side when the store has it away", fctx.__s(fin, "2").regulationTeamAScore === 90 && fctx.__s(fin, "2").roleA === "away");
+    t("final values: a stored game whose periods don't add up is not used", fctx.__s(Object.assign({}, fin, { hp: [25, 25, 25, 24] }), "1") === null);
+  }
 
   /* ---- strict overall window: exact competition + current season only (live bbStrictL10Window) ---- */
   const ss = { teams: { "1": "Alpha", "2": "Beta", "9": "Other" }, games: {} };

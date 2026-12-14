@@ -909,3 +909,21 @@ How it works:
 - **Tests:**
   - `tests/run-auto-picks-tests.js` runs the real app headless and makes 7 checks: import, NO PLAY excluded, owner pick kept, no duplicates, badge, filter rows, no page errors.
   - `tests/run-learner-fix-tests.js` has 2 static checks.
+
+### 12.10 Later-game leak in rebuilt and repaired windows (F-074, fixed: V3, input repair v3)
+
+- **Defect:** the app's game store keeps start times in Unix **seconds**. The Last-10 rebuild (`rStoreSeries`) and the input-repair path (`bbIRFactsTeamGames`, repair v2) passed them to `pointInTimeWindow`, whose cutoff is in **milliseconds**. Every stored game therefore looked finished long before the prediction, so a window could include games played after the pick.
+- **Affected:** every rebuilt record (V1, V2; about 463 games) and every input repair v2.
+- **Fix:**
+  - The Evidence Engine converts any time below 1e11 from seconds to milliseconds (`asMs`) for both availability and ordering. The shared file and its inline copy stay byte-identical.
+  - The rebuild converts store times explicitly too.
+  - The engine accepts only `BB-L10-RECONSTRUCT-V3` rebuilds. V1/V2 records are ignored and the legacy record of the same game stays in use until its V3 rebuild exists.
+  - `BB_INPUT_REPAIR_VERSION` is now 3, so every older repair is ignored and redone.
+- **Settled rows without a final value (884 rows were quarantined for `result_without_actual_value`):**
+  - The V3 rebuild fills the missing final value from the stored final of the same game (`rStoreScores`, `rFillActuals`). It uses the learner's own settlement functions (`bbALActualForMarket`, `bbALScoreResult`).
+  - A value is filled only when its grade equals the saved result. A disagreement is recorded as `actualValueConflict` and never filled.
+  - Full-time totals of overtime games are never filled, because the store has no OT points.
+  - The rebuilt record also gets the exact competition id when the rebuild has it.
+- **Tests:**
+  - Evidence: seconds and milliseconds give the same window; a later game never enters; pre-V3 rebuilds are ignored; slimmed V3 rebuilds are accepted.
+  - Learner fix: a store in seconds gives exactly the same windows; 5 final-value checks (fill, conflict, overtime, away side, inconsistent periods).
