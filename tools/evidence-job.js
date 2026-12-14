@@ -125,6 +125,9 @@ async function main() {
   const c = report.coverage.totals;
   console.log("Coverage: " + c.rows + " market rows, " + c.uniqueEvents + " unique games, " + c.settledEvents + " settled games, " + c.verifiedSettledEvents + " fully VERIFIED settled games.");
   console.log("Experiments: " + JSON.stringify(report.summary.byStatus));
+  if (report.reconstructedInputs) console.log("Rebuilt (reconstructed) games in R2: " + JSON.stringify(report.reconstructedInputs));
+  const v2 = slim.filter(b => b && b.reconstructed === true && b.omegaCtx && b.omegaCtx.venue).length;
+  console.log("Rebuilt records with venue windows (V2): " + v2 + " · without (V1): " + slim.filter(b => b && b.reconstructed === true && !(b.omegaCtx && b.omegaCtx.venue)).length);
   const live = report.promotions ? Object.values(report.promotions.entries).filter(e => e.state === "CANARY" || e.state === "CHAMPION") : [];
   console.log("Live promotions: " + live.length + (live.length ? " (" + live.map(e => e.key + "=" + e.state).join(", ") + ")" : ""));
   (report.promotionChanges || []).forEach(c => console.log("Promotion change: " + c.key + " " + c.from + " -> " + c.to + ": " + c.why));
