@@ -850,3 +850,19 @@ Each chunk (a fresh browser) retried the games refused by earlier chunks, so the
 - **No zoom on tap or double tap (#203):** iOS Safari zooms into any input whose text is smaller than 16 px, and old code had 7 such inputs. On touch devices every input, select and textarea is now at least 16 px. Inputs, buttons, links and sections get `touch-action: manipulation`, which turns off double-tap zoom. Pinch zoom still works.
 - **Handicap box keyboard (#204):** `#hcpMarket` used a numbers-only keyboard with no minus or plus sign. It now opens the normal text keyboard (`inputmode="text"`), with autocorrect and autocapitalise off.
 - Checked in an iPhone 13 emulation: 0 inputs under 16 px, and the handicap box opens the text keyboard.
+
+### 12.7 Workers daily request limit (F-073, fixed: BB-WORKER-BUDGET-V1, #205)
+
+- **Symptom:** at 11:02 UTC on 2026-12-14, Cloudflare warned that the account had used 94% of the Workers free plan's 100,000 daily requests.
+- **Cause:** the new headless jobs. Each game load fetches the teams' stats through the Worker's provider proxy (`/?url=`, `/bb/c?url=`) and looks up Cloudbet lines (`/sporty/*`). Each fresh browser also restores the learner vault (about 90 requests).
+- **Today's main user:** the rebuild runs, with about 1,700 game loads between 07:11 and 11:04 UTC. About 940 of those loads were the same refused games being retried by later chunks; that was fixed at 10:46 UTC (9eaf8d2).
+- **Also wasted:** headless pages polled `/sporty/live`, and the rebuild looked up lines for past games that never use them.
+- **Fix:**
+  - The shadow guard counts every Worker request by route and caps each page session (`?workerCap`).
+  - The job counts in the browser too and caps each run (`BB_WORKER_RUN_CAP`): rebuild 5,000, slate 4,000.
+  - Finished learner uploads are never cut off by the cap.
+  - A game whose fetch the cap interrupted is refused (rebuild) or not uploaded (slate), so no partial inputs reach the learner.
+  - `/sporty/live` is never polled in headless runs, and `/sporty/*` is skipped when rebuilding.
+  - The slate runs every 6 h (was 3 h) and the rebuild once a day at 02:11 UTC (was twice). That is at most about 21,000 requests a day for the headless jobs.
+- **Today only:** both headless workflows were paused at 11:05 UTC until the 00:00 UTC reset.
+- **Partial result from the cancelled retry run 49268480378:** it rebuilt 98 games that the V2 pass had refused (temporary fetch failures), so about 463 of 559 games are now rebuilt.
