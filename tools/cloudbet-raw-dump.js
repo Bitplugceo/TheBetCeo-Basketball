@@ -81,6 +81,16 @@ async function main() {
     (row.worker.markets || []).forEach(x => console.log("      " + x));
     await new Promise(r => setTimeout(r, 300));
   }
+  /* BB-SLATE-PREFETCH-V1 check: one batched Worker request for all the ids (/sporty/events). */
+  const t0 = Date.now();
+  const b = await getJson(base + "/sporty/events?fresh=1&ids=" + IDS.join(","));
+  const bev = b.body && b.body.events || {};
+  console.log("\n==== batch /sporty/events: http " + (b.status || b.error) + " · games " + Object.keys(bev).length + "/" + IDS.length + " · missing " + JSON.stringify(b.body && b.body.missing || []) + " · " + (Date.now() - t0) + " ms (Worker reports " + (b.body && b.body.durationMs) + " ms)");
+  Object.keys(bev).forEach(k => {
+    const one = dump.find(d => "sr:match:" + d.id === k);
+    const ms = bev[k].data.markets.length;
+    console.log("  " + k + " markets " + ms + " (single-event route served " + (one && one.worker && one.worker.markets ? one.worker.markets.length : "?") + ") quoteAgeMs " + bev[k].quoteAgeMs);
+  });
   fs.writeFileSync(OUT, JSON.stringify(dump, null, 1));
   return 0;
 }

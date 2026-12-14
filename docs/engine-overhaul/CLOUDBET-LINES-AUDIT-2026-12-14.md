@@ -218,3 +218,22 @@ After 00:00 UTC, when the Worker request limit resets, I'll run the full engine 
    - **Highest/lowest quarter:** Cloudbet has no points line for these, so they stay manual.
 
 **Marker numbers:** another session also used #206–#208 today. To avoid clashes, the Cloudbet line fixes are numbered #210 (equal-balance tie), #211 (whole-to-half design choice) and #212 (NCAA spread).
+
+## Select match speed: the slate is loaded ahead (BB-SLATE-PREFETCH-V1, [AUDIT-LOCKED #213] app / Worker [AUDIT-LOCKED #13])
+
+**Why it was slow.** Picking a match always made its own fresh Worker request for that game's lines. In your log these took between 0.5 s and 1.1 s, and one took 14.8 s (Caxias v Corinthians). That one was Cloudbet answering slowly to the Worker. The stats load ran at the same time and added its own wait.
+
+**What changed:**
+
+- **New Worker route.** `GET /sporty/events?ids=a,b,c` returns up to 15 games in one Worker request.
+  - Every game is built by the same single-game route, so the mapping and freshness fields are identical.
+  - It runs 5 games in parallel.
+  - A game slower than 9 s is left out and listed as missing. It never holds up the rest.
+- **The app loads the whole match list's lines ahead.**
+  - When does it load? As soon as the list appears, and every time you tap the Select match box.
+  - How much does it cost? 15 games per request, 3 requests at a time. That's about 9 Worker requests for 135 games, instead of one request each.
+  - Where do the lines go? They're stored in the same in-memory event cache that a normal pick reads.
+  - How often can it run? At most once every 40 s, and only while the page is visible.
+- **Result.** Picking a match within 60 s of a load uses lines that are already in memory, with no network wait.
+- **Freshness is unchanged.** The existing 60 s quote-freshness gate still applies. Lines older than 60 s are never applied, and the normal single-game fetch runs instead.
+- **Tests.** In tests/run-cloudbet-lines-tests.js, the batch route and the slate-id reader each have their own checks. 34 passed, 0 failed.
