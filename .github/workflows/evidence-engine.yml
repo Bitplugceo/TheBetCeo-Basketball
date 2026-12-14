@@ -26,6 +26,7 @@ on:
       - "tests/run-archive-tests.js"
       - "tests/run-fast-repredict-tests.js"
       - "tests/run-auto-picks-tests.js"
+      - "tests/run-pin-lock-tests.js"
       - "tools/shadow-slate-job.js"
       - "index.html"
       - "new-worker.js"
@@ -67,6 +68,7 @@ jobs:
           npx playwright install --with-deps chromium
           node tests/run-fast-repredict-tests.js
           node tests/run-auto-picks-tests.js
+          node tests/run-pin-lock-tests.js
 
   run:
     needs: test

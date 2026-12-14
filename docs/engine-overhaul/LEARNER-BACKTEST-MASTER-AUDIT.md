@@ -945,3 +945,18 @@ How it works:
   - The manual "☁️ R2 Round-Trip" button was removed (owner order). The probe function stays for tests.
   - An offline headless boot logs no non-network errors.
   - Service-worker registration no longer reports an error when the browser gives no registration object.
+
+### 12.12 A real PIN lock (BB-PIN-LOCK-V2; Worker #15, index.html #209)
+
+- **Before:**
+  - The PIN's salted SHA-256 sat in index.html, so anyone could brute-force it offline in under a second (at most 10^6 PINs).
+  - Setting `engineUnlocked=yes` in browser storage skipped the lock.
+- **Now:**
+  - **Where the PIN lives:** the PIN is a Worker secret (`BB_ENGINE_PIN`, synced from the GitHub secret of the same name by `deploy-worker.yml`) and never appears in the page.
+  - **Checking a PIN:** `POST /lock/v1/unlock` compares it in constant time.
+  - **Lockout:** after 4 free wrong tries, each wrong PIN doubles a wait, from 30 s up to 1 h. The counter is kept in R2 by hashed IP.
+  - **Unlock token:** a correct PIN returns a 12 h HMAC-signed token (`v2.<exp>.<hmac>`, keyed by the PIN, so changing the PIN revokes every token).
+  - **Every app open:** the app re-checks its token with `GET /lock/v1/check`, one Worker request. A storage flag alone never unlocks.
+  - **No connection:** if the lock server can't be reached, only a still-unexpired Worker token or legacy session opens the app.
+  - **Until the secret is set:** the Worker answers `configured:false` and the earlier local lock stays in force.
+- **Tests:** `tests/run-pin-lock-tests.js` has 11 Worker checks and 6 app checks (real app, headless).
