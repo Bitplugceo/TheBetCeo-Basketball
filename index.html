@@ -110914,7 +110914,7 @@ var q = {};
 try { String(location.search || "").replace(/^\?/, "").split("&").forEach(function (kv) { var i = kv.indexOf("="); if (i > 0) q[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1)); }); } catch (_q) {}
 var OPT = {
   leagues: q.leagues ? q.leagues.split(",").map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean) : null,
-  max: Math.max(1, Math.min(200, Number(q.max) || 60)),
+  max: Math.max(1, Math.min(q.reconstruct === "1" ? 1500 : 200, Number(q.max) || 60)),
   horizonMs: Math.max(1, Math.min(48, Number(q.horizonH) || 8)) * 3600000,
   minLeadMs: Math.max(0, Number(q.minLeadMin) || 10) * 60000,
   dryRun: q.dryRun === "1",
