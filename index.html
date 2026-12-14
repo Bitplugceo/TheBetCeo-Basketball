@@ -111160,7 +111160,12 @@ function rStoreSeries(b0, leagueVal, cutoffMs) {
     if (lk(g.utn) !== L && lk(g.ut) !== L) return;
     games.push({ key: key, g: g, id: String(key.split(":").pop()) });
   });
-  if (!games.length) return { error: "STORE_HAS_NO_GAMES_FOR_LEAGUE" };
+  if (!games.length) {
+    /* diagnostic (league tags only, no team or pick details): which league tags the store holds */
+    var tags = {}, total = 0;
+    Object.keys(st.games).forEach(function (key) { var g = st.games[key]; if (!g) return; total++; var t = lk(g.utn) || String(g.ut || "?"); tags[t] = (tags[t] || 0) + 1; });
+    return { error: "STORE_HAS_NO_GAMES_FOR_LEAGUE", diag: { wanted: L, storeGames: total, storeLeagueTags: Object.keys(tags).sort(function (a, b) { return tags[b] - tags[a]; }).slice(0, 6).map(function (t) { return t + ":" + tags[t]; }) } };
+  }
   /* Team A / Team B are the ENGINE's sides (b0.teamAName/teamBName); roleA says whether
      Team A was home or away. Identity is by exact normalized name in the store; the
      fetch-selected ids are used only when the name is not unique and side A is home. */
@@ -111181,7 +111186,7 @@ function rStoreSeries(b0, leagueVal, cutoffMs) {
     return k.length > 1 ? "AMBIGUOUS" : "";
   }
   var cA = codeFor("A", nameA), cB = codeFor("B", nameB);
-  if (!cA || !cB) return { error: "TEAM_NOT_IN_STORE" };
+  if (!cA || !cB) return { error: "TEAM_NOT_IN_STORE", diag: { leagueGames: games.length, missing: (!cA ? "A" : "") + (!cB ? "B" : "") } };
   if (cA === "AMBIGUOUS" || cB === "AMBIGUOUS" || cA === cB) return { error: "AMBIGUOUS_TEAM_IDENTITY" };
   function rows(code) {
     return games.filter(function (x) { return String(x.g.h) === code || String(x.g.a) === code; }).map(function (x) {
@@ -111344,7 +111349,8 @@ async function reconstruct() {
     var k = keys[i], g = groups[k], b0 = g[0];
     R.attempted++;
     var leagueVal = Array.prototype.map.call(ls.options, function (o) { return o.value; }).filter(function (v) { return lk(v) === lk(b0.league); })[0];
-    if (!leagueVal || !providerFor(leagueVal)) { refuse(k, "NO_AUTOMATIC_PROVIDER_FOR_LEAGUE"); continue; }
+    if (!leagueVal) { refuse(k, "LEAGUE_NOT_IN_PICKER"); continue; }
+    if (!providerFor(leagueVal)) { refuse(k, "NO_AUTOMATIC_PROVIDER_FOR_LEAGUE"); continue; }
     try {
       if (ls.value !== leagueVal) { ls.value = leagueVal; ls.dispatchEvent(new Event("change", { bubbles: true })); await sleep(800); }
       var evMs = Number(b0.eventDateMs), found = null;
@@ -111377,12 +111383,13 @@ async function reconstruct() {
         srcFixtureId = "direct:" + (b0.eventId || "");
       }
       await waitFor(function () { return !!window.__bbFixtureFetchP; }, 20000);
-      if (window.__bbFixtureFetchP) { try { await withTimeout(window.__bbFixtureFetchP, 90000, "stats fetch"); } catch (_sf) {} }
+      var fetchErr = window.__bbFixtureFetchP ? "" : "NO_FETCH_STARTED";
+      if (window.__bbFixtureFetchP) { try { await withTimeout(window.__bbFixtureFetchP, 90000, "stats fetch"); } catch (_sf) { fetchErr = String(_sf && _sf.message || _sf).slice(0, 120); } }
       await waitFor(function () { return !(window.__bbFetchBusy > 0); }, 60000);
       var predMs = Math.min.apply(null, g.map(function (b) { return Number(b.capturedAtMs) || Number(b.eventDateMs); }));
       if (!(predMs <= evMs)) predMs = evMs;
       var built = rStoreSeries(b0, leagueVal, predMs);
-      if (built.error) { refuse(k, built.error); continue; }
+      if (built.error) { refuse(k, built.error); if (built.diag || fetchErr) { built.diag = built.diag || {}; built.diag.fetchErr = fetchErr; built.diag.provider = providerFor(leagueVal); R.refusedDiag = R.refusedDiag || {}; R.refusedDiag[k] = built.diag; } continue; }
       var series = built.series;
       if (!(built.depth.ft >= 3)) { refuse(k, "FEWER_THAN_3_GAMES_BEFORE_PREDICTION"); continue; }
       var markets = [];
