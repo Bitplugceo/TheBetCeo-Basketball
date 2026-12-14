@@ -86314,7 +86314,7 @@ if (window.__bbShadowRun === true) window.__bbApProbe = async function(offset, o
   }
   out.boardDay.forEach(function(g) {
     var hit = kept.some(function(p) { return (bbStrictTeamNameMatch(g.home, p[0]) && bbStrictTeamNameMatch(g.away, p[1])) || (bbStrictTeamNameMatch(g.home, p[1]) && bbStrictTeamNameMatch(g.away, p[0])); });
-    if (!hit) out.uncollected.push(Object.assign({ women: typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague("probe_women_check", g.comp) }, g));
+    if (!hit) out.uncollected.push(Object.assign({ women: typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague("probe_x", g.comp) }, g));
   });
   return out;
 };
