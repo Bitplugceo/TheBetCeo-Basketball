@@ -95,7 +95,8 @@ t("FT total: Cloudbet's main line is 177, so the engine uses 177.5 (owner's whol
 t("1H total: app takes 88.5 (cloudbet.com main)", (r => r && r.line === 88.5)(ctx.bbSportyPickLine(mOut.filter(m => m.id === "68"), "68")));
 t("enabled 2H line keeps its real prices and is not suspended", mOut.filter(m => m.id === "90").every(m => m.suspended === false && m.outcomes[0].odds > 1));
 t("team totals: each team gets its own main line (home 90.5, away 86.5)", (ctx.bbSportyPickLine(mOut.filter(m => m.id === "227"), "227") || {}).line === 90.5 && (ctx.bbSportyPickLine(mOut.filter(m => m.id === "228"), "228") || {}).line === 86.5);
-t("a suspended ladder with no cbMain flag still returns nothing (no guessing)", ctx.bbSportyPickLine(mFt.map(m => Object.assign({}, m, { cbMain: false })), "225") === null);
+t("owner rule (BB-LISTED-ALWAYS-FILLS-V1): a listed suspended ladder with no cbMain flag still fills, with the line Cloudbet lists first (177 -> 177.5)", (r => r && r.line === 177.5 && r.suspended === true)(ctx.bbSportyPickLine(mFt.map(m => Object.assign({}, m, { cbMain: false })), "225")));
+t("owner rule: a market that is not listed at all still returns nothing (never invented)", ctx.bbSportyPickLine([], "225") === null);
 const both2h = JSON.parse(JSON.stringify(maccabi));
 both2h.markets["basketball.total_period_second_half"] = { submarkets: { "period=ot&period=2h&period=q1&period=q2": { selections: [{ outcome: "over", params: "total=88.5", price: 1.85, status: "SELECTION_ENABLED" }, { outcome: "under", params: "total=88.5", price: 1.89, status: "SELECTION_ENABLED" }, { outcome: "over", params: "total=86.5", price: 1.84, status: "SELECTION_ENABLED" }, { outcome: "under", params: "total=86.5", price: 1.88, status: "SELECTION_ENABLED" }] } } };
 both2h.markets["basketball.2nd_half_total"].submarkets["period=2h"].selections = [{ outcome: "over", params: "total=87.5", price: 1.85, status: "SELECTION_ENABLED" }, { outcome: "under", params: "total=87.5", price: 1.92, status: "SELECTION_ENABLED" }];
@@ -108,6 +109,9 @@ if (typeof h.bbSportyResolveHandicapLine === "function" && typeof h.bbSportySide
   let hc = null, err = null;
   try { hc = h.bbSportyResolveHandicapLine(mOut, "Maccabi Tel-Aviv", "BC Zalgiris Kaunas", NaN); } catch (e) { err = String(e); }
   t("suspended spread: app takes Cloudbet's main spread 1.5 with no prices", hc && hc.line === 1.5 && hc.suspended === true && hc.homePrice === null, hc || err);
+  let hc2 = null;
+  try { hc2 = h.bbSportyResolveHandicapLine(mOut.map(m => Object.assign({}, m, { cbMain: false })), "Maccabi Tel-Aviv", "BC Zalgiris Kaunas", NaN); } catch (e) { hc2 = String(e); }
+  t("owner rule: a suspended spread with no cbMain flag still fills with a listed spread, no prices", hc2 && Number.isFinite(hc2.line) && hc2.suspended === true && hc2.homePrice === null, hc2);
 } else t("handicap resolver extractable", false);
 
 /* UT Martin v Northwestern State (37705531), raw dump run 49276578287: -8.5 (1.80/1.94) and -9.5
