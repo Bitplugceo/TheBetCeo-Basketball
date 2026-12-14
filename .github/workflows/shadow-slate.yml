@@ -36,7 +36,7 @@ concurrency:
 jobs:
   shadow:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,7 +52,7 @@ jobs:
           BB_SHADOW_HORIZON_H: ${{ github.event.inputs.horizon_h || '8' }}
           BB_SHADOW_LEAGUES: ${{ github.event.inputs.leagues || '' }}
           BB_SHADOW_DRY: ${{ github.event.inputs.dry_run || '0' }}
-          BB_SHADOW_TIMEOUT_MIN: "50"
+          BB_SHADOW_TIMEOUT_MIN: "105"
           BB_SHADOW_OUT: shadow-slate-status.json
         run: node tools/shadow-slate-job.js
       - name: Keep the run status as an artifact

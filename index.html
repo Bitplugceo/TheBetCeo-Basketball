@@ -110905,13 +110905,16 @@ async function main() {
     if (Date.now() > deadline) { status.stoppedByTimeBudget = true; status.leaguesNotReached = leagues.length - li; break; }
     var league = leagues[li], prov = providerFor(league);
     if (!prov) continue;
-    var L = status.leagues[league] = { provider: prov, fixtures: 0, inWindow: 0, captured: 0, noStats: 0, errors: 0 };
+    var L = status.leagues[league] = { provider: prov, fixtures: 0, inWindow: 0, captured: 0, noStats: 0, errors: 0, ms: 0 };
+    var lt0 = Date.now();
     try {
       ls.value = league;
       ls.dispatchEvent(new Event("change", { bubbles: true }));
       await sleep(800);
       var fx = [];
-      for (var off = 0; off <= 1; off++) {
+      /* tomorrow's list only when the prediction window crosses (local) midnight */
+      var lastDay = new Date(Date.now() + OPT.horizonMs).toDateString() !== new Date().toDateString() ? 1 : 0;
+      for (var off = 0; off <= lastDay; off++) {
         try { fx = fx.concat((await loadDay(league, off)).map(function (x) { x.fromDay = off; return x; })); } catch (e) { L.errors++; status.errors.push(league + " fixtures +" + off + ": " + e.message); }
       }
       var byId = {};
@@ -110922,7 +110925,7 @@ async function main() {
       /* predict day by day so each fixture list is loaded once and its options exist */
       due.forEach(function (f) { f.day = f.fromDay; });
       due.sort(function (x, y) { return x.day - y.day || x.startMs - y.startMs; });
-      var loadedDay = 1;
+      var loadedDay = lastDay;
       for (var gi = 0; gi < due.length && budget > 0; gi++) {
         if (Date.now() > deadline) { status.stoppedByTimeBudget = true; break; }
         var f = due[gi];
@@ -110940,6 +110943,8 @@ async function main() {
         await sleep(1500);
       }
     } catch (e) { L.errors++; status.errors.push(league + ": " + e.message); }
+    L.ms = Date.now() - lt0;
+    log(league + " [" + prov + "] fixtures " + L.fixtures + ", due " + L.inWindow + ", captured " + L.captured + (L.errors ? ", errors " + L.errors : "") + " (" + Math.round(L.ms / 1000) + " s)");
     save();
   }
   if (!OPT.dryRun && typeof window.bbALVaultFlushNow === "function") {
