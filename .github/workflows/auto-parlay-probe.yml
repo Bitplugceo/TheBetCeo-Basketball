@@ -1,0 +1,33 @@
+name: Auto Parlay coverage check
+
+# BB-AP-PROBE-V1: read-only. Opens the real app headless (shadow page, no writes) and checks that
+# the Auto Parlay collects every Cloudbet game of the chosen day, except removed leagues and
+# women's leagues other than WNBA / NCAA women. About 150-300 Worker requests per run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "0 = today, 1 = tomorrow (Lagos time)"
+        default: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install headless Chromium
+        run: |
+          npm i --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+      - name: Check Auto Parlay coverage
+        env:
+          BB_AP_DAY: ${{ github.event.inputs.day || '1' }}
+        run: node tools/auto-parlay-probe.js

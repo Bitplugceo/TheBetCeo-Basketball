@@ -86276,6 +86276,46 @@ _apBoardCache = { at: Date.now(), keys: keys, pairs: pairs, count: keys.size, co
 if (_trusted) _apBoardCacheGood = _apBoardCache;
 return _apBoardCache;
 }
+/* BB-AP-PROBE-V1 (2026-12-14, read-only diagnostic for the GitHub check tools/auto-parlay-probe.js):
+   for a day offset, every Cloudbet board game of that local day next to what the Auto Parlay
+   collects league by league (fixtures, kept after the board filter, dropped), and the board games
+   no league collected. Shadow pages only; changes nothing the owner sees. */
+if (window.__bbShadowRun === true) window.__bbApProbe = async function(offset) {
+  var out = { day: dayKeyOf(offset), leagues: [], board: null, boardDay: [], uncollected: [] };
+  var b = await apSportyBoard(8);
+  out.board = { count: b && b.count, complete: !!(b && b.complete) };
+  var evs = (typeof _bbSpListCache !== "undefined" && _bbSpListCache && _bbSpListCache.events) || [];
+  var dk = out.day;
+  evs.forEach(function(e) {
+    var t = Number(e && e.estimateStartTime) || 0;
+    if (!t) return;
+    var d = new Date(t), k = "" + d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+    if (k !== dk || t <= Date.now()) return;
+    var tn = e.__tn || e.tournament && (e.tournament.name || e.tournament) || "", cn = e.__tcat || e.category && (e.category.name || e.category) || "";
+    out.boardDay.push({ home: String(e.homeTeamName || ""), away: String(e.awayTeamName || ""), comp: String(cn) + " · " + String(tn), t: t });
+  });
+  var kept = [];
+  var all = leagueOptions();
+  for (var i = 0; i < all.length; i++) {
+    var rec = { league: all[i].v, label: all[i].t, fixtures: 0, kept: 0, dropped: [], error: null };
+    try {
+      await ensureFixtures(all[i].v, offset, true);
+      var fx = readFixtureOptions().filter(function(o) { var s = Date.parse(o.eventDate); return !isFinite(s) || s > Date.now(); });
+      rec.fixtures = fx.length;
+      var k2 = await apBoardFilter(fx);
+      rec.kept = k2.length;
+      var ks = {};
+      k2.forEach(function(o) { ks[o.value] = 1; kept.push([o.home, o.away]); });
+      fx.forEach(function(o) { if (!ks[o.value]) rec.dropped.push(o.home + " v " + o.away); });
+    } catch (e) { rec.error = String(e && e.message || e).slice(0, 120); }
+    out.leagues.push(rec);
+  }
+  out.boardDay.forEach(function(g) {
+    var hit = kept.some(function(p) { return (bbStrictTeamNameMatch(g.home, p[0]) && bbStrictTeamNameMatch(g.away, p[1])) || (bbStrictTeamNameMatch(g.home, p[1]) && bbStrictTeamNameMatch(g.away, p[0])); });
+    if (!hit) out.uncollected.push(Object.assign({ women: typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague("", g.comp) }, g));
+  });
+  return out;
+};
 async function apBoardFilter(opts) {
 var list = Array.prototype.slice.call(opts || []);
 try {
