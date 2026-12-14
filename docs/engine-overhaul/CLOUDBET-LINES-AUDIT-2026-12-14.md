@@ -192,3 +192,27 @@ You asked for every league and every match, so I checked all of them, not just a
 ### Still to do
 
 After 00:00 UTC, when the Worker request limit resets, I'll run the full engine in a real browser on games from every league (Fetch Stats, lines, Run). That run measures any freezing (long main-thread tasks and the time from tap to result), and I'll fix whatever is slow.
+
+## Design choice: whole-number lines become .5 lines (BB-WHOLE-TO-HALF-V1, [AUDIT-LOCKED #207])
+
+**This is the owner's rule, set on 2026-12-14. It is not a bug, and audits must not flag it.**
+
+- **The rule:** when Cloudbet's main line is a whole number, such as an FT total of 167, the engine shows and uses the .5 line above it, 167.5.
+- **Where it applies:** every total field (FT, 1H, 2H, both team totals, both 1H team totals, Q1 to Q4) and the FT spread. A whole spread moves up by .5 for Team A, so -5 becomes -4.5 and +5 becomes +5.5.
+- **Prices:** when Cloudbet lists the .5 line, the engine uses Cloudbet's own prices for it. When Cloudbet doesn't list it, the line is shown with no prices.
+- **Typed lines:** a line you type yourself is never changed.
+- **Audit tool:** tools/cloudbet-lines-audit.js expects the .5 line whenever Cloudbet's main line is whole.
+
+## Fixes from the owner's phone check (2026-12-14, 11:40 UTC)
+
+1. **Sacred Heart v Queens (NCAA): FT handicap empty.**
+   - **Cause:** NCAA games had a field list that left the FT handicap out, so it was never filled. This was true even though the NCAA model uses the spread and the field is shown on screen.
+   - **Fix:** BB-NCAA-HCP-FILL-V1 ([AUDIT-LOCKED #208]).
+   - **Why the every-game audit missed it:** the audit called the spread picker directly, so it skipped the league field list. The real fill path checks that list first.
+2. **Hapoel Galil Elyon v Hapoel Beer Sheva and Caxias do Sul v Uniao Corinthians: FT total, 1H total, 2H total and spread all empty.**
+   - **What happened at 11:41 UTC:** the Worker sent the app only 64 markets for each game. The Worker passes on every line Cloudbet lists, paused ones included. So at that moment Cloudbet's feed had only the team totals, 1H team totals and quarters for these two games. The message "Not in the Cloudbet line feed" was correct then.
+   - **What the feed shows now (15:15 UTC, raw dump run 49318306754):** Cloudbet has added the FT total, 1H total and spread for both games, and the engine fills them:
+     - Hapoel: FT 174 becomes 174.5, 1H 87 becomes 87.5, spread -5 becomes -4.5.
+     - Caxias: FT 143.5, 1H 72 becomes 72.5, spread +5 becomes +5.5.
+   - **2H total:** Cloudbet still lists no 2H total for either game, so that field stays empty.
+   - **Highest/lowest quarter:** Cloudbet has no points line for these, so they stay manual.
