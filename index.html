@@ -110889,7 +110889,12 @@ async function main() {
     return ls && ls.options.length > 1 && typeof runEngine === "function" && typeof loadFixtures === "function" && typeof onFixtureSelect === "function" && !!window.__bbALState;
   }, 120000, 500);
   if (!ready) { status.errors.push("app did not finish booting"); return; }
-  await sleep(3000);
+  /* a fresh profile must first restore the learner vault, so games captured by earlier runs
+     (or by the user) are recognised and not predicted twice */
+  status.vaultRestored = await waitFor(function () { var v = window.__bbALState && window.__bbALState.vault; return !!(v && v.lastRestoreAt); }, 240000, 1000);
+  status.knownBatchesAtStart = batchCount();
+  log("learner vault restored: " + status.vaultRestored + " (" + status.knownBatchesAtStart + " batches known)");
+  await sleep(2000);
   var ls = document.getElementById("leagueSelect");
   var leagues = Array.prototype.map.call(ls.options, function (o) { return String(o.value || ""); }).filter(Boolean);
   var seen = {};
@@ -110947,9 +110952,44 @@ async function main() {
     log(league + " [" + prov + "] fixtures " + L.fixtures + ", due " + L.inWindow + ", captured " + L.captured + (L.errors ? ", errors " + L.errors : "") + " (" + Math.round(L.ms / 1000) + " s)");
     save();
   }
-  if (!OPT.dryRun && typeof window.bbALVaultFlushNow === "function") {
-    try { status.vault = await withTimeout(window.bbALVaultFlushNow(), 120000, "vault flush"); } catch (e) { status.errors.push("vault flush: " + e.message); }
+  if (!OPT.dryRun) status.vault = await uploadShadowBatches();
+}
+/* Upload this run's captured batches straight to the learner vault (POST /learn-sync/v1/
+   batches, the one write the shadow guard allows). Independent of the learner's own sync
+   chain, which a fresh headless profile may still be busy restoring. */
+async function uploadShadowBatches() {
+  var out = { batches: 0, uploaded: 0, failed: 0, lastError: "" };
+  var st = window.__bbALState;
+  var mine = (st && Array.isArray(st.batches) ? st.batches : []).filter(function (b) { return b && b.shadowSlate === true && String(b.shadowSlateRunId || "") === runId; });
+  out.batches = mine.length;
+  if (!mine.length) return out;
+  var base = typeof BB_WORKER_BASE_URL === "string" ? BB_WORKER_BASE_URL.replace(/\/+$/, "") : "";
+  var user = "";
+  try { user = typeof getTrackerUserKey === "function" ? String(getTrackerUserKey() || "") : ""; } catch (_u) {}
+  if (!base || !/^[a-zA-Z0-9_-]{8,120}$/.test(user)) { out.lastError = "no worker base or user key"; out.failed = mine.length; return out; }
+  var parts = [], cur = [], bytes = 0;
+  mine.forEach(function (b) {
+    var n = 0; try { n = JSON.stringify(b).length; } catch (_j) { n = 0; }
+    if (!n || n > 1400000) { out.failed++; return; }
+    if (cur.length && (cur.length >= 20 || bytes + n > 1400000)) { parts.push(cur); cur = []; bytes = 0; }
+    cur.push(b); bytes += n;
+  });
+  if (cur.length) parts.push(cur);
+  for (var i = 0; i < parts.length; i++) {
+    var ok = false;
+    for (var attempt = 0; attempt < 3 && !ok; attempt++) {
+      try {
+        var res = await withTimeout(fetch(base + "/learn-sync/v1/batches", { method: "POST", headers: { "X-Engine-User": user, "Content-Type": "application/json" }, body: JSON.stringify({ rows: parts[i] }) }), 60000, "batch upload");
+        var j = await res.json().catch(function () { return null; });
+        ok = !!(res.ok && j && j.ok !== false);
+        if (!ok) out.lastError = "HTTP " + res.status + " " + (j && j.error || "");
+      } catch (e) { out.lastError = String(e && e.message || e); }
+      if (!ok) await sleep(2000 * (attempt + 1));
+    }
+    if (ok) out.uploaded += parts[i].length; else out.failed += parts[i].length;
   }
+  log("uploaded " + out.uploaded + "/" + out.batches + " shadow batches" + (out.failed ? " (" + out.failed + " failed: " + out.lastError + ")" : ""));
+  return out;
 }
 setTimeout(function () {
   main().catch(function (e) { status.errors.push("fatal: " + (e && e.message || e)); }).then(function () {
