@@ -85,12 +85,16 @@ function rawLadder(ev, field) {
     });
   });
   const priced = Object.keys(lines).map(Number).filter(t => lines[t].over > 1 && lines[t].under > 1).sort((a, b) => a - b);
-  let mid = null, best = Infinity;
-  priced.forEach(t => { const d = Math.abs(Math.log(lines[t].over / lines[t].under)); if (d < best - 1e-12) { best = d; mid = t; } });
-  /* BB-CB-MAIN-LINE-V1: a suspended (price-0) ladder still counts as listed; its main line is
-     the first line Cloudbet lists, which is what cloudbet.com shows. */
+  /* BB-MIDRANGE-MAIN-LINE-V1 (owner's rule, [AUDIT-LOCKED #222] in index.html): the main line is
+     the middle of the listed range, (lowest + highest) / 2, as a .5 line; open lines are used when
+     any exist (the Worker then serves only those), otherwise every listed (paused) line. */
   const listed = order.filter(t => lines[t].over !== undefined && lines[t].under !== undefined).sort((a, b) => a - b);
-  if (mid == null && listed.length) mid = order.find(t => listed.indexOf(t) >= 0);
+  const pool = priced.length ? priced : listed;
+  let mid = null;
+  if (pool.length) {
+    const m = (pool[0] + pool[pool.length - 1]) / 2;
+    mid = Math.abs(m * 2 - Math.round(m * 2)) < 1e-9 && !Number.isInteger(m) ? m : Math.floor(m + 1e-9) + 0.5;
+  }
   return { priced: listed, pricedOnly: priced, mid, lines, subsSeen };
 }
 
@@ -194,7 +198,7 @@ async function main() {
       }
       if (got && L.mid != null && Number(got.line) !== halfRule(L.mid)) {
         s.notMid++;
-        if (s.examplesNotMid.length < 6) s.examplesNotMid.push({ game: row.game, id: e.id, picked: got.line, pickedPrices: [got.over, got.under], rawMid: L.mid, midPrices: [L.lines[L.mid].over, L.lines[L.mid].under], ladder: L.priced });
+        if (s.examplesNotMid.length < 6) s.examplesNotMid.push({ game: row.game, id: e.id, picked: got.line, pickedPrices: [got.over, got.under], rawMid: L.mid, midPrices: L.lines[L.mid] ? [L.lines[L.mid].over, L.lines[L.mid].under] : [null, null], ladder: L.priced });
       }
       row.fields[f] = { picked: got ? got.line : null, rawMid: L.mid == null ? null : halfRule(L.mid), rawLines: L.priced.length };
     });

@@ -30,7 +30,7 @@ function varObj(src, name) {
 console.log("# BB-MIDLINE-V2 (app picker)");
 const ctx = {};
 vm.createContext(ctx);
-vm.runInContext("function bbStrictFinite(v){return (typeof v===\"number\"||typeof v===\"string\"&&v.trim()!==\"\")&&Number.isFinite(Number(v));}\n" + ["bbSportyOutcomePrices", "bbSportyIsEstimatedMarket", "bbSportyOutcomeIds", "bbSportyPickLine"].map(n => fn(html, n)).join("\n"), ctx);
+vm.runInContext("function bbStrictFinite(v){return (typeof v===\"number\"||typeof v===\"string\"&&v.trim()!==\"\")&&Number.isFinite(Number(v));}\n" + ["bbSportyOutcomePrices", "bbSportyIsEstimatedMarket", "bbSportyOutcomeIds", "bbSportyMidRangeLine", "bbSportyPickLine"].map(n => fn(html, n)).join("\n"), ctx);
 const mk = (line, over, under) => ({ id: "225", status: 0, specifier: "total=" + line, outcomes: [{ id: "12", desc: "Over", odds: over, status: 0, isActive: 1 }, { id: "13", desc: "Under", odds: under, status: 0, isActive: 1 }] });
 /* Cloudbet "Total - Alternative lines", BG Gottingen v Giessen 46ers, 2026-12-13 (owner screenshot) */
 const gottingen = [[155.5, 1.55, 2.20], [156, 1.58, 2.15], [156.5, 1.62, 2.09], [157, 1.66, 2.03], [157.5, 1.70, 1.98], [158, 1.75, 1.92], [158.5, 1.79, 1.86], [159.5, 1.89, 1.77], [160, 1.95, 1.72], [160.5, 2.00, 1.69]].map(x => mk(x[0], x[1], x[2]));
@@ -43,7 +43,10 @@ t("SportyBet 1H ladder: 86.5 is the main line", ctx.bbSportyPickLine(jov, "225")
 const mersin = [[69, 1.75, 2.02], [69.5, 1.80, 1.96], [70, 1.87, 1.90], [70.5, 1.95, 1.83], [71, 2.00, 1.78]].map(x => mk(x[0], x[1], x[2]));
 t("audit case: balanced main is the whole 70 (1.87/1.90), so by the owner's whole-to-half rule the engine uses 70.5 with its real prices", (r => r && r.line === 70.5 && r.over === 1.95 && r.under === 1.83)(ctx.bbSportyPickLine(mersin, "225")));
 const tie = [[83.5, 1.75, 1.82], [84.5, 1.82, 1.75]].map(x => mk(x[0], x[1], x[2]));
-t("a perfectly symmetric pair resolves deterministically to the lower line", ctx.bbSportyPickLine(tie, "225").line === 83.5);
+t("owner mid-range rule: 83.5 ... 84.5 -> middle 84 -> 84.5", ctx.bbSportyPickLine(tie, "225").line === 84.5);
+t("owner mid-range rule: 160.5 ... 180.5 -> 170.5, no odds needed", ctx.bbSportyPickLine([160.5, 165.5, 170.5, 175.5, 180.5].map(l => mk(l, null, null)), "225").line === 170.5);
+t("owner mid-range rule: a single whole line 150 -> 150.5", ctx.bbSportyPickLine([mk(150, null, null)], "225").line === 150.5);
+t("owner mid-range rule: a single .5 line is used as is (150.5)", ctx.bbSportyPickLine([mk(150.5, null, null)], "225").line === 150.5);
 t("an explicit wanted line still wins", ctx.bbSportyPickLine(gottingen, "225", 157).line === 157);
 t("a single priced line is returned as is", ctx.bbSportyPickLine([mk(160.5, 1.9, 1.9)], "225").line === 160.5);
 
@@ -64,7 +67,7 @@ const ft = out.filter(m => m.id === "225");
 t("a market whose selections are ALL disabled is still served (3 listed lines), marked suspended", ft.length === 3 && ft.every(m => m.suspended === true && m.providerStatus === "SELECTION_DISABLED"), ft.map(m => m.specifier));
 t("enabled markets are served unsuspended", out.filter(m => m.id === "68").every(m => m.suspended === false));
 t("suspended lines carry no price (odds null)", ft.every(m => m.outcomes.every(o => o.odds === null)));
-t("the first listed suspended line (157.5) is flagged cbMain and the app picks it", (r => r && r.line === 157.5 && r.suspended === true)(ctx.bbSportyPickLine(ft, "225")) && ft.filter(m => m.cbMain).length === 1);
+t("suspended ladder 157.5 ... 159.5 fills with the middle 158.5 (no odds used)", (r => r && r.line === 158.5 && r.suspended === true && r.over === null)(ctx.bbSportyPickLine(ft, "225")) && ft.filter(m => m.cbMain).length === 1);
 const evMixed = JSON.parse(JSON.stringify(evDisabled));
 evMixed.markets["basketball.totals"].submarkets["period=ft"].selections.push(sel(160.5, "over", 1.90, "SELECTION_ENABLED"), sel(160.5, "under", 1.85, "SELECTION_ENABLED"));
 const ftMixed = w.cbMapMarkets(evMixed).filter(m => m.id === "225");
@@ -91,11 +94,11 @@ const maccabi = { home: { name: "Maccabi Tel-Aviv", key: "h" }, away: { name: "B
 const mOut = w.cbMapMarkets(maccabi);
 const mFt = mOut.filter(m => m.id === "225");
 t("price-0 disabled FT ladder is served (11 lines), not dropped", mFt.length === 11, mFt.length);
-t("FT total: Cloudbet's main line is 177, so the engine uses 177.5 (owner's whole-to-half rule)", (r => r && r.line === 177.5 && r.suspended === true)(ctx.bbSportyPickLine(mFt, "225")), ctx.bbSportyPickLine(mFt, "225"));
+t("FT total: paused ladder 174 ... 179 -> middle 176.5 (owner mid-range rule)", (r => r && r.line === 176.5 && r.suspended === true)(ctx.bbSportyPickLine(mFt, "225")), ctx.bbSportyPickLine(mFt, "225"));
 t("1H total: app takes 88.5 (cloudbet.com main)", (r => r && r.line === 88.5)(ctx.bbSportyPickLine(mOut.filter(m => m.id === "68"), "68")));
 t("enabled 2H line keeps its real prices and is not suspended", mOut.filter(m => m.id === "90").every(m => m.suspended === false && m.outcomes[0].odds > 1));
 t("team totals: each team gets its own main line (home 90.5, away 86.5)", (ctx.bbSportyPickLine(mOut.filter(m => m.id === "227"), "227") || {}).line === 90.5 && (ctx.bbSportyPickLine(mOut.filter(m => m.id === "228"), "228") || {}).line === 86.5);
-t("owner rule (BB-LISTED-ALWAYS-FILLS-V1): a listed suspended ladder with no cbMain flag still fills, with the line Cloudbet lists first (177 -> 177.5)", (r => r && r.line === 177.5 && r.suspended === true)(ctx.bbSportyPickLine(mFt.map(m => Object.assign({}, m, { cbMain: false })), "225")));
+t("owner rule: a listed paused ladder fills with or without main-line flags (174 ... 179 -> 176.5)", (r => r && r.line === 176.5 && r.suspended === true)(ctx.bbSportyPickLine(mFt.map(m => Object.assign({}, m, { cbMain: false })), "225")));
 t("owner rule: a market that is not listed at all still returns nothing (never invented)", ctx.bbSportyPickLine([], "225") === null);
 const both2h = JSON.parse(JSON.stringify(maccabi));
 both2h.markets["basketball.total_period_second_half"] = { submarkets: { "period=ot&period=2h&period=q1&period=q2": { selections: [{ outcome: "over", params: "total=88.5", price: 1.85, status: "SELECTION_ENABLED" }, { outcome: "under", params: "total=88.5", price: 1.89, status: "SELECTION_ENABLED" }, { outcome: "over", params: "total=86.5", price: 1.84, status: "SELECTION_ENABLED" }, { outcome: "under", params: "total=86.5", price: 1.88, status: "SELECTION_ENABLED" }] } } };
@@ -135,7 +138,7 @@ const wh = { home: { name: "Hapoel Galil Elyon", key: "h" }, away: { name: "Hapo
   "basketball.handicap": { submarkets: { "period=ot&period=ft": { selections: [hs("home", -5, 1.86), hs("away", -5, 1.92), hs("home", -5.5, 1.94), hs("away", -5.5, 1.84), hs("home", -4.5, 1.79), hs("away", -4.5, 2.0)] } } } } };
 const whOut = w.cbMapMarkets(wh);
 t("whole main total 174 -> engine uses 174.5 with Cloudbet's 174.5 prices", (r => r && r.line === 174.5 && r.over === 1.95 && r.under === 1.82)(ctx.bbSportyPickLine(whOut.filter(m => m.id === "225"), "225")));
-t("whole main total with no .5 line listed -> 167.5 shown, no prices", (r => r && r.line === 167.5 && r.over === null && r.halfFromWhole === 167)(ctx.bbSportyPickLine([mk(167, 1.9, 1.9)], "225")));
+t("whole main total with no .5 line listed -> 167.5 shown, no prices", (r => r && r.line === 167.5 && r.over === null)(ctx.bbSportyPickLine([mk(167, 1.9, 1.9)], "225")));
 t("a typed (wanted) whole line is never changed", ctx.bbSportyPickLine([mk(167, 1.9, 1.9), mk(167.5, 1.95, 1.85)], "225", 167).line === 167);
 const whh = h.bbSportyResolveHandicapLine(whOut, "Hapoel Galil Elyon", "Hapoel Beer Sheva", NaN);
 t("whole main spread -5 -> engine uses -4.5 with its prices", whh && whh.line === -4.5 && whh.homePrice === 1.79, whh);
