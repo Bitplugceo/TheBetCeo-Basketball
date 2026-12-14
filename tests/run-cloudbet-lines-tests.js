@@ -63,13 +63,48 @@ const out = w.cbMapMarkets(evDisabled);
 const ft = out.filter(m => m.id === "225");
 t("a market whose selections are ALL disabled is still served (3 listed lines), marked suspended", ft.length === 3 && ft.every(m => m.suspended === true && m.providerStatus === "SELECTION_DISABLED"), ft.map(m => m.specifier));
 t("enabled markets are served unsuspended", out.filter(m => m.id === "68").every(m => m.suspended === false));
-t("the app picks the balanced suspended FT line 158.5 and flags it", (r => r && r.line === 158.5 && r.suspended === true)(ctx.bbSportyPickLine(ft, "225")));
+t("suspended lines carry no price (odds null)", ft.every(m => m.outcomes.every(o => o.odds === null)));
+t("the first listed suspended line (157.5) is flagged cbMain and the app picks it", (r => r && r.line === 157.5 && r.suspended === true)(ctx.bbSportyPickLine(ft, "225")) && ft.filter(m => m.cbMain).length === 1);
 const evMixed = JSON.parse(JSON.stringify(evDisabled));
 evMixed.markets["basketball.totals"].submarkets["period=ft"].selections.push(sel(160.5, "over", 1.90, "SELECTION_ENABLED"), sel(160.5, "under", 1.85, "SELECTION_ENABLED"));
 const ftMixed = w.cbMapMarkets(evMixed).filter(m => m.id === "225");
 t("when any selection is enabled, only enabled lines are served (disabled never mixed in)", ftMixed.length === 1 && ftMixed[0].specifier === "total=160.5" && ftMixed[0].suspended === false, ftMixed.map(m => m.specifier));
 const html2 = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
 t("suspended prices are never stashed as betting prices", /const overPrice = q\.suspended !== true && q\.over != null/.test(html2));
+
+console.log("# BB-CB-SUSPENDED-LINES-V2 + BB-CB-MAIN-LINE-V1 (real Cloudbet shape: disabled = price 0)");
+/* Maccabi Tel-Aviv v Zalgiris (37704134), raw dump run 49271009142: every FT selection disabled,
+   price 0, maxStake 0; Cloudbet lists the main line first. cloudbet.com shows O/U 177 and spread +1.5. */
+const sel0 = (k, v, outcome) => ({ outcome, params: k + "=" + v, price: 0, status: "SELECTION_DISABLED", maxStake: 0 });
+const pairT = v => [sel0("total", v, "over"), sel0("total", v, "under")];
+const pairH = v => [sel0("handicap", v, "home"), sel0("handicap", v, "away")];
+const maccabi = { home: { name: "Maccabi Tel-Aviv", key: "h" }, away: { name: "BC Zalgiris Kaunas", key: "a" }, markets: {
+  "basketball.totals": { submarkets: { "period=ot&period=ft": { selections: [177, 174, 174.5, 175, 175.5, 176, 176.5, 177.5, 178, 178.5, 179].flatMap(pairT) } } },
+  "basketball.handicap": { submarkets: { "period=ot&period=ft": { selections: [1.5, -3, -2.5, -2, -1.5, -1, 1, 2, 2.5, 3, 3.5].flatMap(pairH) } } },
+  "basketball.total_period_first_half": { submarkets: { "period=1h&period=q1&period=q2": { selections: [88.5, 87, 87.5, 88, 89].flatMap(pairT) } } },
+  "basketball.moneyline": { submarkets: { "period=ot&period=ft": { selections: [{ outcome: "home", params: "", price: 0, status: "SELECTION_DISABLED" }, { outcome: "away", params: "", price: 0, status: "SELECTION_DISABLED" }] } } },
+  "basketball.2nd_half_total": { submarkets: { "period=2h": { selections: [{ outcome: "over", params: "total=87.5", price: 1.86, status: "SELECTION_ENABLED" }, { outcome: "under", params: "total=87.5", price: 1.88, status: "SELECTION_ENABLED" }] } } },
+  "basketball.team_totals": { submarkets: {
+    "period=ot&period=ft&team=home": { selections: [sel0("team=home&total", 90.5, "over"), sel0("team=home&total", 90.5, "under"), sel0("team=home&total", 89.5, "over"), sel0("team=home&total", 89.5, "under")] },
+    "period=ot&period=ft&team=away": { selections: [sel0("team=away&total", 86.5, "over"), sel0("team=away&total", 86.5, "under"), sel0("team=away&total", 85.5, "over"), sel0("team=away&total", 85.5, "under")] } } }
+} };
+const mOut = w.cbMapMarkets(maccabi);
+const mFt = mOut.filter(m => m.id === "225");
+t("price-0 disabled FT ladder is served (11 lines), not dropped", mFt.length === 11, mFt.length);
+t("FT total: app takes Cloudbet's main line 177 (what cloudbet.com shows)", (r => r && r.line === 177 && r.suspended === true)(ctx.bbSportyPickLine(mFt, "225")));
+t("1H total: app takes 88.5 (cloudbet.com main)", (r => r && r.line === 88.5)(ctx.bbSportyPickLine(mOut.filter(m => m.id === "68"), "68")));
+t("enabled 2H line keeps its real prices and is not suspended", mOut.filter(m => m.id === "90").every(m => m.suspended === false && m.outcomes[0].odds > 1));
+t("team totals: each team gets its own main line (home 90.5, away 86.5)", (ctx.bbSportyPickLine(mOut.filter(m => m.id === "227"), "227") || {}).line === 90.5 && (ctx.bbSportyPickLine(mOut.filter(m => m.id === "228"), "228") || {}).line === 86.5);
+t("a suspended ladder with no cbMain flag still returns nothing (no guessing)", ctx.bbSportyPickLine(mFt.map(m => Object.assign({}, m, { cbMain: false })), "225") === null);
+/* app handicap resolver on the same suspended spread */
+const h = {};
+vm.createContext(h);
+vm.runInContext("function bbStrictFinite(v){return (typeof v===\"number\"||typeof v===\"string\"&&v.trim()!==\"\")&&Number.isFinite(Number(v));}\n" + ["bbSportyIsEstimatedMarket", "bbSportyIsExplicitFtHandicapLabel", "bbSportyParseHandicapSpecifier", "bbSportySidePrices", "bbSportyHandicapLadder", "bbSportyResolveHandicapLine"].map(n => { try { return fn(html, n); } catch (e) { return ""; } }).join("\n"), h);
+if (typeof h.bbSportyResolveHandicapLine === "function" && typeof h.bbSportySidePrices === "function") {
+  let hc = null, err = null;
+  try { hc = h.bbSportyResolveHandicapLine(mOut, "Maccabi Tel-Aviv", "BC Zalgiris Kaunas", NaN); } catch (e) { err = String(e); }
+  t("suspended spread: app takes Cloudbet's main spread 1.5 with no prices", hc && hc.line === 1.5 && hc.suspended === true && hc.homePrice === null, hc || err);
+} else t("handicap resolver extractable", false);
 
 console.log("\ncloudbet line tests: " + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);
