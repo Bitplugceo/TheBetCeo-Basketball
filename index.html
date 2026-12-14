@@ -48421,6 +48421,46 @@ const BB_ARCHIVE_LEDGER_PART_BYTES = 3 * 1024 * 1024;
 const BB_ARCHIVE_LEDGER_MAX_PARTS = 500;
 const BB_ARCHIVE_LEDGER_SCHEDULE_MS = 30000;
 const BB_ARCHIVE_FLUSH_CONCURRENCY = 4;
+/* BB-ARCHIVE-QUEUE-V2 (2026-12-14). The debug page showed hundreds of identical
+   "[archive] pending-snapshot queue full (1200)" alerts per second: the periodic backlog
+   sweep tried to queue every unverified tracker pick (~1,900) and raised one alert PER
+   refused pick, and the queue never drained because one permanently rejected record at the
+   head of the queue stopped every flush. Now: (1) alerts are throttled per kind (one per
+   30 min, with a count); (2) the backlog of OLD picks trickles in (at most
+   BB_ARCHIVE_BACKLOG_STEP per sweep, only while the queue is below BB_ARCHIVE_BACKLOG_LOW),
+   so the localStorage queue no longer fills itself; new picks are still always queued;
+   (3) a record the Worker permanently rejects (4xx other than 408/429) moves to a capped
+   dead-letter list instead of blocking the queue; (4) a queue save that SHRINKS the queue is
+   always allowed, so draining can never be blocked by the byte cap. */
+const BB_ARCHIVE_BACKLOG_LOW = 150;
+const BB_ARCHIVE_BACKLOG_STEP = 100;
+const BB_ARCHIVE_ALERT_EVERY_MS = 30 * 60 * 1000;
+const BB_ARCHIVE_DEAD_KEY = "BB_ARCHIVE_DEAD_LETTER_V1";
+const BB_ARCHIVE_DEAD_KEEP = 50;
+const g_bbArchiveAlertAt = {};
+function bbArchiveAlertThrottled(code, message) {
+  const now = Date.now();
+  const last = g_bbArchiveAlertAt[code];
+  if (last && now - last.at < BB_ARCHIVE_ALERT_EVERY_MS) { last.suppressed = (last.suppressed || 0) + 1; return false; }
+  const extra = last && last.suppressed ? " (+" + last.suppressed + " similar in the last 30 min)" : "";
+  g_bbArchiveAlertAt[code] = { at: now, suppressed: 0 };
+  try { if (typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert(message + extra); } catch (_eA) {}
+  return true;
+}
+function bbArchiveDeadLetter(rec, reason, status) {
+  try {
+    const raw = localStorage.getItem(BB_ARCHIVE_DEAD_KEY);
+    const d = raw ? JSON.parse(raw) : { count: 0, items: [] };
+    d.count = (Number(d.count) || 0) + 1;
+    d.items = (Array.isArray(d.items) ? d.items : []).concat([{ signature: String(rec && rec.signature || ""), reason: String(reason || ""), status: status || null, at: new Date().toISOString() }]).slice(-BB_ARCHIVE_DEAD_KEEP);
+    localStorage.setItem(BB_ARCHIVE_DEAD_KEY, JSON.stringify(d));
+  } catch (_eD) {}
+}
+function bbArchivePermanentFailure(r) {
+  const st = Number(r && r.status);
+  if (Number.isFinite(st) && st >= 400 && st < 500 && st !== 408 && st !== 429) return true;
+  return /^(bad_envelope|bad_json|bad_kind|body_too_large|record_key_required|checksum_mismatch)$/.test(String(r && r.reason || ""));
+}
 /* Record categories of the immutable content-addressed store (Worker records/<kind>).
    "probe" is the diagnostic round-trip record; the other 11 are the research categories. */
 const BB_ARCHIVE_RECORD_KINDS = [ "pick", "config", "fixture", "score", "odds", "settlement", "experiment", "backtest", "champion", "approval", "rollback", "probe" ];
@@ -48686,9 +48726,11 @@ function bbArchiveLoadQueue() {
 function bbArchiveSaveQueue(q) {
   try {
     const text = JSON.stringify(q);
-    if (text.length > BB_ARCHIVE_MAX_QUEUE_BYTES) {
+    let prevLen = Infinity;
+    try { const prev = localStorage.getItem(BB_ARCHIVE_QUEUE_KEY); prevLen = prev == null ? Infinity : prev.length; } catch (_eP) {}
+    if (text.length > BB_ARCHIVE_MAX_QUEUE_BYTES && !(text.length <= prevLen)) {
       bbArchiveLog("PENDING-SNAPSHOT STORE AT CAPACITY — save refused so nothing is silently truncated", { bytes: text.length, cap: BB_ARCHIVE_MAX_QUEUE_BYTES });
-      try { if (typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[archive] pending-snapshot store full (" + text.length + " bytes) — flush blocked; open the app online so the queue can drain to R2"); } catch (_eA) {}
+      try { bbArchiveAlertThrottled("store_full", "[archive] pending-snapshot store full (" + text.length + " bytes) — flush blocked; open the app online so the queue can drain to R2"); } catch (_eA) {}
       return false;
     }
     localStorage.setItem(BB_ARCHIVE_QUEUE_KEY, text);
@@ -48706,7 +48748,7 @@ function bbArchiveQueueHas(q, sig) {
    exactly. Idempotent: a signature already queued (active OR overflow) is a no-op that
    returns true. At the cap the new record is REFUSED (returns false, alert raised) and the
    pick stays an honest unverified preview — nothing queued is ever dropped. */
-function bbArchiveQueueInsert(q, record) {
+function bbArchiveQueueInsert(q, record, opts) {
   if (!q || !record || !record.signature) return false;
   const sig = String(record.signature);
   if (!q.records || typeof q.records !== "object") q.records = {};
@@ -48714,8 +48756,9 @@ function bbArchiveQueueInsert(q, record) {
   if (bbArchiveQueueHas(q, sig)) return true;
   const total = Object.keys(q.records).length + q.overflow.length;
   if (total >= BB_ARCHIVE_MAX_QUEUE + BB_ARCHIVE_MAX_OVERFLOW) {
+    if (opts && opts.backlog) return false;
     bbArchiveLog("QUEUE FULL — new snapshot REFUSED; stays an unverified preview", { total: total });
-    try { if (typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[archive] pending-snapshot queue full (" + total + ") — new pick NOT archived (preview only); open the app online to drain to R2"); } catch (_eA) {}
+    bbArchiveAlertThrottled("queue_full", "[archive] pending-snapshot queue full (" + total + ") — new pick NOT archived (preview only); open the app online to drain to R2");
     return false;
   }
   q.records[sig] = record;
@@ -48763,7 +48806,7 @@ async function bbArchiveWriteAndVerifyPick(rec) {
     source: "bb-engine/pick-archiver", retrievedAt: rec.archivedAt || undefined,
     competitionId: rec.event && rec.event.competitionId, fixtureId: rec.event && rec.event.eventId
   });
-  if (!w.ok) return { ok: false, sig: sig, reason: w.reason };
+  if (!w.ok) return { ok: false, sig: sig, reason: w.reason, status: w.status || null };
   const expectId = bbArchiveHexOf(w.checksum);
   if (!w.recordId || w.recordId !== expectId) return { ok: false, sig: sig, reason: "record_id_mismatch" };
   const pull = await bbArchivePull("records/pick/" + w.recordId);
@@ -48812,8 +48855,27 @@ async function bbArchiveFlushSamples() {
         verifiedTotal += okRes.length;
         lastResult = { ok: true, verified: okRes.length, checksum: okRes[okRes.length - 1].checksum, savedAt: new Date().toISOString() };
       }
+      /* BB-ARCHIVE-QUEUE-V2: a permanently rejected record leaves the queue (dead letter)
+         instead of blocking every record behind it; transient failures still stop the
+         flush and are retried later. */
+      const permanent = failRes.filter(bbArchivePermanentFailure);
+      if (permanent.length) {
+        const deadSigs = permanent.map(r => r.sig);
+        q = bbArchiveLoadQueue();
+        permanent.forEach(r => {
+          const rec = q.records[r.sig] || (Array.isArray(q.overflow) ? q.overflow.find(x => x && String(x.signature) === String(r.sig)) : null);
+          bbArchiveDeadLetter(rec || { signature: r.sig }, r.reason, r.status);
+        });
+        if (Array.isArray(q.overflow)) q.overflow = q.overflow.filter(r => !r || deadSigs.indexOf(String(r.signature)) === -1);
+        deadSigs.forEach(s => { delete q.records[s]; });
+        bbArchiveSaveQueue(q);
+        bbArchiveLog("pick record permanently rejected — moved to the dead-letter list so the queue keeps draining", { count: permanent.length, reason: permanent[0].reason });
+        bbArchiveAlertThrottled("dead_letter", "[archive] " + permanent.length + " pick record(s) were rejected by the server (" + permanent[0].reason + ") and set aside; the rest of the queue keeps uploading");
+      }
+      const transientFails = failRes.filter(r => !bbArchivePermanentFailure(r));
+      if (!transientFails.length && (okRes.length || permanent.length)) continue;
       if (failRes.length) {
-        const f = failRes[0];
+        const f = transientFails[0] || failRes[0];
         bbArchiveLog(f.reason === "readback_checksum_mismatch" ? "Decision 7 read-back checksum MISMATCH — records stay unverified" : "pick record write/read-back failed — queue kept for retry", { reason: f.reason, failed: failRes.length, pending: batch.length });
         lastResult = { ok: false, reason: f.reason, verified: okRes.length };
         break;
@@ -48834,13 +48896,18 @@ async function bbArchiveVerifyPendingPicks() {
   const st = typeof g_trackerState !== "undefined" ? g_trackerState : null;
   const q = bbArchiveLoadQueue();
   let added = 0;
+  /* BB-ARCHIVE-QUEUE-V2: old unverified picks trickle in only while the queue is nearly
+     empty, so the backlog can never fill the localStorage queue or raise alerts. */
+  const queued = Object.keys(q.records || {}).length + (Array.isArray(q.overflow) ? q.overflow.length : 0);
+  let room = queued < BB_ARCHIVE_BACKLOG_LOW ? BB_ARCHIVE_BACKLOG_STEP : 0;
   [ st && st.activePicks, st && st.archivedPicks ].forEach(list => (Array.isArray(list) ? list : []).forEach(p => {
+    if (room <= 0) return;
     if (!p || p.isShadow) return;
     const s = String(p.signature || p.pickId || "");
     if (!s || bbArchiveQueueHas(q, s)) return;
     if (p.archive && p.archive.status === "r2_verified") return;
     const rec = bbArchiveBuildPickRecord(p);
-    if (rec && bbArchiveQueueInsert(q, rec)) added++;
+    if (rec && bbArchiveQueueInsert(q, rec, { backlog: true })) { added++; room--; }
   }));
   if (added && !bbArchiveSaveQueue(q)) added = 0;
   const r = await bbArchiveFlushSamples();

@@ -50,7 +50,7 @@ function makeSandbox(opts) {
       if (fetchHandler) return fetchHandler(call, fetchCalls);
       return jsonResponse(true, 200, { ok: true, status: {} });
     },
-    crypto: opts.crypto !== undefined ? opts.crypto : undefined,
+    crypto: opts.crypto !== undefined ? opts.crypto : require("crypto").webcrypto,
     BB_WORKER_BASE_URL: "https://worker.test",
     engineDebug: () => {},
     getTrackerUserKey: () => "archive-test-user-01",
@@ -77,10 +77,52 @@ function jsonResponse(ok, status, data) {
 }
 
 /* Fake /hist-sync/v1 server reproducing the real Worker contract. */
-function fakeHistServer(mutateReadBack) {
+function fakeHistServer(mutateReadBack, opts) {
+  opts = opts || {};
   const stored = {};
+  const records = {};
+  const chunks = {};
+  const sha = t => require("crypto").createHash("sha256").update(String(t)).digest("hex");
   return async (call) => {
     const kind = call.url.split("/hist-sync/v1/")[1] || "";
+    const hdr = (call.init && call.init.headers) || {};
+    /* content-addressed record store (POST records/<kind>, GET records/<kind>/<id>) */
+    if (call.method === "POST" && /^records\/[a-z-]+$/.test(kind)) {
+      const text = String(call.init.body || "");
+      if (opts.rejectRecord && opts.rejectRecord(JSON.parse(text))) return jsonResponse(false, 400, { ok: false, error: "bad_envelope" });
+      const id = sha(text);
+      if (String(hdr["X-Content-SHA256"] || "").toLowerCase() !== id) return jsonResponse(false, 400, { ok: false, error: "checksum_mismatch", actual: id });
+      const created = !records[id];
+      records[id] = text;
+      return jsonResponse(true, 200, { ok: true, kind: kind.slice(8), recordId: id, created, r2: { etag: "e-" + id.slice(0, 8), size: text.length } });
+    }
+    if (call.method === "GET" && /^records\/[a-z-]+\/[0-9a-f]{64}$/.test(kind)) {
+      const id = kind.split("/")[2];
+      if (!records[id]) return jsonResponse(false, 404, { ok: false, error: "no_record" });
+      let body = JSON.parse(records[id]);
+      if (mutateReadBack) body = mutateReadBack(body);
+      return jsonResponse(true, 200, { ok: true, recordId: id, body, r2: { etag: "e-" + id.slice(0, 8), size: records[id].length } });
+    }
+    /* chunked ledger (POST ledger-chunk, GET ledger-chunk?run&seq, GET ledger pointer) */
+    if (call.method === "POST" && kind === "ledger-chunk") {
+      const text = String(call.init.body || "");
+      const body = JSON.parse(text);
+      const run = chunks[body.runId] = chunks[body.runId] || { total: body.total, fingerprint: body.fingerprint, parts: {} };
+      run.parts[body.seq] = { body, sha256: sha(text) };
+      if (Object.keys(run.parts).length === run.total) stored.ledger = { savedAt: "t", body: { fingerprint: body.fingerprint }, pointer: { runId: body.runId, total: body.total, fingerprint: body.fingerprint } };
+      return jsonResponse(true, 200, { ok: true, kind: "ledger-chunk", seq: body.seq, total: body.total, sha256: run.parts[body.seq].sha256, chunkCompleted: Object.keys(run.parts).length === run.total });
+    }
+    if (call.method === "GET" && kind.indexOf("ledger-chunk?") === 0) {
+      const q = new URLSearchParams(kind.split("?")[1]);
+      const run = chunks[q.get("run")];
+      const part = run && run.parts[Number(q.get("seq"))];
+      if (!part) return jsonResponse(false, 404, { ok: false, error: "no_chunk" });
+      return jsonResponse(true, 200, { ok: true, body: part.body, sha256: part.sha256 });
+    }
+    if (call.method === "GET" && kind === "ledger" && stored.ledger && stored.ledger.pointer) {
+      const pt = stored.ledger.pointer;
+      return jsonResponse(true, 200, { ok: true, chunked: true, runId: pt.runId, total: pt.total, fingerprint: pt.fingerprint, parts: [] });
+    }
     if (call.method === "POST" && ["ledger", "repair", "picks", "samples", "configs", "probe"].includes(kind)) {
       stored[kind] = { savedAt: "t", bytes: String(call.init.body || "").length, body: JSON.parse(call.init.body) };
       return jsonResponse(true, 200, { ok: true, kind, savedAt: "t", bytes: stored[kind].bytes });
@@ -120,10 +162,10 @@ function mkPick(sig, overrides) {
     /AppState\.tracker\.state\.updatedAt = \(new Date\)\.toISOString\(\);\s*\n\s*bbArchiveScheduleTrackerBackup\(\);/.test(src));
   t("s4: boot retries pending verification, the ledger and configs on load + every 10 minutes",
     /setTimeout\(function \(\) \{ try \{ bbArchiveBoot\(\); \} catch \(_eBoot\) \{\} \}, 8000\);/.test(src) &&
-    /setInterval\(function \(\) \{ try \{ if \(bbArchiveUser\(\)\) \{ bbArchiveVerifyPendingPicks\(\)\.catch\(\(\) => \{\}\); bbArchiveBackupConfigs\(false\)\.catch\(\(\) => \{\}\); \} \} catch \(_eTick\) \{\} \}, 600000\);/.test(src));
+    /setInterval\(function \(\) \{ try \{ if \(bbArchiveUser\(\)\) \{ bbArchiveVerifyPendingPicks\(\)\.catch\(\(\) => \{\}\); bbArchiveBackupConfigs\(false\)\.catch\(\(\) => \{\}\); bbArchiveBackupLedger\(false\)\.catch\(\(\) => \{\}\); \} \} catch \(_eTick\) \{\} \}, 600000\);/.test(src));
 
   /* ---- canonicalization + checksums ---- */
-  const sC = makeSandbox();
+  const sC = makeSandbox({ crypto: null });
   const canonA = await sC.bbArchiveChecksum({ b: 1, a: [ 2, { y: 1, x: 2 } ] });
   const canonB = await sC.bbArchiveChecksum({ a: [ 2, { x: 2, y: 1 } ], b: 1 });
   t("c1: checksums are key-order independent (canonical JSON)", canonA === canonB && typeof canonA === "string");
@@ -180,13 +222,13 @@ function mkPick(sig, overrides) {
     sVerify.g_trackerState.activePicks.every(p => p.archive && p.archive.status === "r2_verified" && /^(djb2|sha256)-/.test(p.archive.checksum) && !!p.archive.verifiedAt));
   t("d3: the verification persists the tracker state", sVerify.saveTrackedPicksCalls.length === 1);
   t("d4: verification is idempotent — verified picks are not re-queued",
-    (await sVerify.bbArchiveVerifyPendingPicks()).skipped === true && sVerify.__fetchCalls.filter(c => c.method === "POST").length === 1);
+    (await sVerify.bbArchiveVerifyPendingPicks()).skipped === true && sVerify.__fetchCalls.filter(c => c.method === "POST").length === 2);
 
   const sTamper = makeSandbox({
     trackerState: { activePicks: [ mkPick("sigT") ], archivedPicks: [], stats: {} },
     fetchHandler: fakeHistServer(body => {
       const bad = JSON.parse(JSON.stringify(body));
-      bad.records[0].market.line = 999;
+      bad.payload.market.line = 999;
       return bad;
     })
   });
@@ -199,14 +241,17 @@ function mkPick(sig, overrides) {
   const sNoBackup = makeSandbox({
     trackerState: { activePicks: [ mkPick("sigN") ], archivedPicks: [], stats: {} },
     fetchHandler: async (call) => {
-      if (call.method === "POST" && /\/samples$/.test(call.url)) return jsonResponse(true, 200, { ok: true });
-      if (call.method === "GET" && /\/samples$/.test(call.url)) return jsonResponse(false, 404, { ok: false, error: "no_backup" });
+      if (call.method === "POST" && /\/records\/pick$/.test(call.url)) {
+        const id = require("crypto").createHash("sha256").update(String(call.init.body)).digest("hex");
+        return jsonResponse(true, 200, { ok: true, recordId: id, created: true });
+      }
+      if (call.method === "GET" && /\/records\/pick\//.test(call.url)) return jsonResponse(false, 404, { ok: false, error: "no_record" });
       return jsonResponse(true, 200, { ok: true, status: {} });
     }
   });
   const noBackup = await sNoBackup.bbArchiveVerifyPendingPicks();
   t("d6: a missing read-back (no_backup) keeps the queue and the pick stays preview",
-    noBackup.ok === false && noBackup.reason === "readback_no_backup" &&
+    noBackup.ok === false && noBackup.reason === "readback_no_record" &&
     sNoBackup.g_trackerState.activePicks[0].archive.status === "preview");
 
   /* ---- window identities (gap report section 8) ---- */
@@ -227,7 +272,8 @@ function mkPick(sig, overrides) {
   t("w3: H2H identities capture gate rows with scores, dropping id-less rows; floats are rounded",
     win.h2h.games.length === 2 && win.h2h.games[0].eventId === "h1" && win.h2h.games[1].eventId === "h2" &&
     win.h2h.games[1].aFT === 105 && win.h2h.games[1].bFT === 97 && win.h2h.n === 2);
-  const rec = sWin.bbArchiveBuildPickRecord(mkPick("sigW"));
+  /* Window identities are frozen on the pick at creation (drift fix); the record copies them. */
+  const rec = sWin.bbArchiveBuildPickRecord(mkPick("sigW", { windowIdentities: win, resolvedConfig: { ok: true } }));
   t("w4: the pick record embeds the full snapshot, event identity and captured window identities",
     !!rec.snapshot && rec.windowIdentities.A.overall[0].eventId === "a1" && rec.event.eventId === "E1" && rec.config.configFingerprint === "cfg1" && rec.schema === "bb-archive-pick-v1");
 
@@ -283,7 +329,7 @@ function mkPick(sig, overrides) {
   const sLedger = makeSandbox({ bbStoreLoad: () => ({ g1: { eventId: "g1", myFT: 10 } }), fetchHandler: fakeHistServer(null) });
   const led1 = await sLedger.bbArchiveBackupLedger(false);
   t("l1: the device game index (BB_TEAM_RESULTS_V1) is archived to the ledger kind",
-    led1.ok === true && !led1.skipped && sLedger.__fetchCalls.some(c => c.method === "POST" && /\/ledger$/.test(c.url)));
+    led1.ok === true && !led1.skipped && sLedger.__fetchCalls.some(c => c.method === "POST" && /\/ledger-chunk$/.test(c.url)));
   const led2 = await sLedger.bbArchiveBackupLedger(false);
   t("l2: an unchanged ledger is fingerprint-skipped on the server", led2.ok === true && led2.skipped === true && led2.reason === "server_unchanged");
   const sLedgerEmpty = makeSandbox({ bbStoreLoad: () => ({}) });
@@ -320,6 +366,33 @@ function mkPick(sig, overrides) {
   sProbeNoUser.getTrackerUserKey = () => "tiny";
   const probeNoUser = await sProbeNoUser.bbArchiveLiveRoundTripProbe();
   t("r3: the probe refuses without a valid engine user", probeNoUser.ok === false && probeNoUser.reason === "no_user");
+
+  /* ---- BB-ARCHIVE-QUEUE-V2: no alert storm, backlog trickle, dead letter, shrink-safe saves ---- */
+  {
+    const many = [];
+    for (let i = 0; i < 1900; i++) many.push(mkPick("bk" + i, { archive: { status: "preview" } }));
+    const sStorm = makeSandbox({ trackerState: { activePicks: [], archivedPicks: many, stats: {} }, fetchHandler: async () => jsonResponse(false, 503, { ok: false, error: "maintenance_frozen" }) });
+    const alerts = [];
+    sStorm.triggerGlobalEngineAlert = m => alerts.push(m);
+    for (let k = 0; k < 3; k++) await sStorm.bbArchiveVerifyPendingPicks();
+    const qS = JSON.parse(sStorm.__getStore("BB_ARCHIVE_QUEUE_V1"));
+    const queuedS = Object.keys(qS.records).length + qS.overflow.length;
+    t("v1: a 1,900-pick backlog trickles in (at most 100 per sweep, only while the queue is below 150)", queuedS === 200, queuedS);
+    t("v2: the backlog sweep never raises queue-full alerts", alerts.filter(a => /queue full/.test(a)).length === 0, alerts.slice(0, 3));
+    const sFull = makeSandbox({ fetchHandler: async () => jsonResponse(false, 503, { ok: false, error: "x" }) });
+    const fullAlerts = [];
+    sFull.triggerGlobalEngineAlert = m => fullAlerts.push(m);
+    for (let i = 0; i < 1260; i++) sFull.bbArchiveQueueRecord({ signature: "f" + i, archivedAt: new Date(1e12 + i).toISOString() });
+    t("v3: 60 refused new picks raise ONE throttled alert, not 60", fullAlerts.filter(a => /queue full/.test(a)).length === 1, fullAlerts.length);
+    const sDead = makeSandbox({ trackerState: { activePicks: [ mkPick("bad1"), mkPick("good1") ], archivedPicks: [], stats: {} }, fetchHandler: fakeHistServer(null, { rejectRecord: env => env.payload && env.payload.signature === "bad1" }) });
+    const dead = await sDead.bbArchiveVerifyPendingPicks();
+    const qD = JSON.parse(sDead.__getStore("BB_ARCHIVE_QUEUE_V1"));
+    const dl = JSON.parse(sDead.__getStore("BB_ARCHIVE_DEAD_LETTER_V1") || "null");
+    t("v4: a permanently rejected record is set aside and the rest of the queue still uploads", Object.keys(qD.records).length === 0 && qD.overflow.length === 0 && dl && dl.count === 1 && dl.items[0].signature === "bad1" &&
+      sDead.g_trackerState.activePicks.find(p => p.signature === "good1").archive.status === "r2_verified", { dead, dl });
+    const src2 = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+    t("v5: a queue save that shrinks the queue is always allowed (draining never blocked by the byte cap)", /if \(text\.length > BB_ARCHIVE_MAX_QUEUE_BYTES && !\(text\.length <= prevLen\)\)/.test(src2));
+  }
 
   console.log("\narchive tests: " + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
