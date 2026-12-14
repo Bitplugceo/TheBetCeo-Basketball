@@ -413,7 +413,7 @@ console.log("# BB-L10-RECONSTRUCT-V1");
 /* ------------------------------------------------------------- iPhone input UX (owner order 2026-12-14) */
 console.log("# no tap zoom + handicap keyboard");
 {
-  t("touch screens: inputs are at least 16px (iOS auto-zooms smaller focused inputs)", /@media \(hover: none\) and \(pointer: coarse\) \{\n  input, select, textarea \{ font-size: max\(16px, 1em\) !important; \}/.test(src));
+  t("owner order: inputs keep their original size (no 16px minimum); iPhone/iPad stop tap zoom with maximum-scale=1 instead (pinch still works on iOS)", !/font-size:\s*max\(16px/.test(src) && /bb-ios-no-focus-zoom-v1/.test(src) && /maximum-scale=1, viewport-fit=cover"\);/.test(src));
   t("double-tap zoom blocked on every control (touch-action: manipulation)", /input, select, textarea, button, label, a, \[role="button"\], \.section, summary \{ touch-action: manipulation; \}/.test(src));
   const vp = (src.match(/<meta\s+name="viewport"\s+content="([^"]+)"/) || [])[1] || "";
   t("pinch-zoom stays enabled (no maximum-scale / user-scalable=no in the viewport)", !!vp && !/maximum-scale|user-scalable\s*=\s*no/i.test(vp), vp);
