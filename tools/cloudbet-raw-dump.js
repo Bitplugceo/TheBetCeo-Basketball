@@ -15,7 +15,11 @@ const path = require("path");
 const ROOT = path.join(__dirname, "..");
 const KEY = String(process.env.CLOUDBET_API_KEY || "").trim();
 const CB = "https://sports-api.cloudbet.com/pub/v2/odds";
-const IDS = String(process.env.BB_DUMP_IDS || "").split(/[\s,]+/).map(s => s.replace(/\D/g, "")).filter(Boolean);
+/* ids, or "comp:<competition key>" (e.g. comp:basketball-usa-nba) to dump every event of that
+   competition (up to 20) */
+const RAW_IDS = String(process.env.BB_DUMP_IDS || "").split(/[\s,]+/).filter(Boolean);
+const COMPS = RAW_IDS.filter(s => /^comp:/.test(s)).map(s => s.slice(5));
+const IDS = RAW_IDS.filter(s => !/^comp:/.test(s)).map(s => s.replace(/\D/g, "")).filter(Boolean);
 const OUT = process.env.BB_DUMP_OUT || "cloudbet-raw-dump.json";
 
 function workerBase() {
@@ -45,6 +49,12 @@ function slim(ev) {
 
 async function main() {
   if (!KEY) { console.log("CLOUDBET_API_KEY missing; dump not run."); return 0; }
+  for (const c of COMPS) {
+    const r = await getJson(CB + "/competitions/" + encodeURIComponent(c), { "X-API-Key": KEY, accept: "application/json" });
+    const evs = (r.body && r.body.events || []).slice(0, 20);
+    console.log("competition " + c + ": HTTP " + (r.status || r.error) + ", events " + evs.length);
+    evs.forEach(e => { console.log("  " + e.id + " " + (e.home && e.home.name) + " v " + (e.away && e.away.name) + " " + e.cutoffTime + " status " + e.status); IDS.push(String(e.id)); });
+  }
   if (!IDS.length) { console.log("BB_DUMP_IDS empty; nothing to dump."); return 0; }
   /* Only the claim NAMES of the API key are printed, never their values. */
   try {
