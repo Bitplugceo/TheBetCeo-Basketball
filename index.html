@@ -111296,6 +111296,8 @@ async function reconstruct() {
       };
       uploads.push(rb);
       R.uploaded++;
+      if (depth >= 10) R.complete10 = (R.complete10 || 0) + 1; else R.partial = (R.partial || 0) + 1;
+      ["h1", "q1", "q4"].forEach(function (per) { if (built.depth[per] >= 10) R["complete10_" + per] = (R["complete10_" + per] || 0) + 1; });
       if (uploads.length >= 15) { await rUpload(uploads.splice(0)); }
       save();
       await sleep(800);

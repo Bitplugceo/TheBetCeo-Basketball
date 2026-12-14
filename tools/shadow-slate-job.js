@@ -84,6 +84,7 @@ async function main() {
     const R = status.reconstruct;
     console.log("Last-10 reconstruction: legacy games " + R.legacyGames + " · already rebuilt " + R.alreadyDone + " · attempted this run " + R.attempted + " · rebuilt " + R.uploaded + " · stored in R2 " + (R.stored || 0));
     console.log("Refused (never uploaded, reason): " + JSON.stringify(R.refused));
+    console.log("Window completeness: full Last-10 (FT) " + (R.complete10 || 0) + " · partial (fewer games existed before the prediction) " + (R.partial || 0) + " · full 1H " + (R.complete10_h1 || 0) + " · full Q1 " + (R.complete10_q1 || 0) + " · full Q4 " + (R.complete10_q4 || 0));
   }
   const leagues = Object.keys(status.leagues || {});
   console.log("Leagues with a fixture provider: " + (status.leagueCount || "?") + " · scanned this run: " + leagues.length + (status.stoppedByTimeBudget ? " (time budget reached; " + (status.leaguesNotReached || 0) + " leagues left for the next run)" : ""));
