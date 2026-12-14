@@ -51,7 +51,7 @@ async function main() {
   if (!KEY) { console.log("CLOUDBET_API_KEY missing; dump not run."); return 0; }
   for (const c of COMPS) {
     const r = await getJson(CB + "/competitions/" + encodeURIComponent(c), { "X-API-Key": KEY, accept: "application/json" });
-    const evs = (r.body && r.body.events || []).slice(0, 20);
+    const evs = (r.body && r.body.events || []).filter(e => e && e.home && e.away).slice(0, 20);
     console.log("competition " + c + ": HTTP " + (r.status || r.error) + ", events " + evs.length);
     evs.forEach(e => { console.log("  " + e.id + " " + (e.home && e.home.name) + " v " + (e.away && e.away.name) + " " + e.cutoffTime + " status " + e.status); IDS.push(String(e.id)); });
   }
