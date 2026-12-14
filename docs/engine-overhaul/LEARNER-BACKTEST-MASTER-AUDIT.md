@@ -975,3 +975,11 @@ How it works:
 - **Core Lab:** its title now says "Last 10" (the live engine uses Last 10).
 - **Result:** the page is 3,976 px tall on a phone, down from 8,188.
 - **Display only:** every box still computes and runs exactly as before.
+
+### 12.14 Permanent deletion of unrepairable records (BB-PURGE-UNREPAIRABLE-V1, #219)
+
+- **Owner order (2026-12-14):** "delete all 137 truly unfixable records permanently".
+- **What counts as unrepairable:** a learner record whose every market the Evidence Engine classifies `UNREPAIRABLE`. That means no game date and no game ID, so it can never be placed in time, rebuilt or settled.
+- **How it is deleted:** on the owner's device, 3 min after boot and then daily, through `bbALDeleteBatches`. That removes the record locally, tombstones it, and deletes it from R2.
+- **Kept deleted:** the legacy tracker importer now skips tombstoned ids, so a deleted record never returns.
+- **Never touched:** anything repairable or gradable. The pass never runs in shadow pages.

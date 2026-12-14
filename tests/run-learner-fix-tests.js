@@ -273,6 +273,22 @@ console.log("# BB-SHADOW-SLATE-V1");
   t("auto picks: a shadow run keeps only real picks for import and still writes no tracker picks itself", /const _bbTrackablePicks = trackedToSave\.filter\(p => p && p\.pick !== "NO PLAY" && !p\.isShadow && p\.eventId\);/.test(src) && /const persistableTrackedPicks = window\.__bbShadowRun === true \? \[\] : _bbTrackablePicks;/.test(src));
   t("auto picks: the importer never runs inside a shadow page", /\(function bbAutoPicksInstall\(\) \{\n"use strict";\nif \(window\.__bbShadowRun === true\) return;/.test(src));
   t("headless settle: every slate run settles finished games first and uploads only changed records", /if \(q\.settle !== "0"\) \{ status\.settle = await settleHeadless\(\);/.test(src) && /var changed = L\.batches\.filter\(function \(b\) \{ return b && b\.id && before\[b\.id\] !== undefined && before\[b\.id\] !== sig\(b\); \}\);/.test(src));
+  {
+    const grabS = name => { const i = src.indexOf("function " + name + "("); let d = 0, k = src.indexOf("{", i); for (; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (!d) break; } } return src.slice(i, k + 1); };
+    const engineSrc2 = fs.readFileSync(path.join(__dirname, "..", "shared", "bb-evidence-engine.js"), "utf8");
+    const uctx = { console, Math, JSON, Object, Array, String, Number, isFinite, window: {} };
+    vm.createContext(uctx); vm.runInContext(engineSrc2, uctx); uctx.window.BBEvidence = uctx.BBEvidence;
+    vm.runInContext(grabS("bbALUnrepairableIds") + "\nthis.__u = bbALUnrepairableIds;", uctx);
+    const mk = { marketKey: "ft", line: 210.5, side: "OVER", result: "WIN", actualValue: 215 };
+    const ids = uctx.__u([
+      { id: "NO-TIME", markets: [mk, Object.assign({}, mk, { marketKey: "h1" })] },
+      { id: "HAS-ID", eventId: "123", markets: [mk] },
+      { id: "HAS-DATE", eventDateMs: Date.UTC(2026, 10, 1), capturedAtMs: Date.UTC(2026, 10, 1) - 3600e3, markets: [mk] },
+      { id: "EMPTY", markets: [] }
+    ]);
+    t("unrepairable purge: deletes only records with no game date and no game id (every market UNREPAIRABLE)", JSON.stringify(ids) === JSON.stringify(["NO-TIME"]));
+    t("unrepairable purge: goes through the tombstoned delete path and never re-imports a deleted legacy record", /deleted = await bbALDeleteBatches\(ids\)/.test(src) && /bbALVaultIdSetLoad\(BB_AL_VAULT_TOMBSTONE_KEY, BB_AL_VAULT_TOMBSTONE_CAP\)\.has\(id\)\) return false;/.test(src));
+  }
   t("shadow runs never persist tracker picks", /const persistableTrackedPicks = window\.__bbShadowRun === true \? \[\] :/.test(src));
   t("shadow captures are marked shadowSlate", /batch\.shadowSlate = true;/.test(src));
   t("shadow runner only activates in shadow instances", /if \(window\.__bbShadowRun !== true\) return;/.test(slice("/* === BB-SHADOW-SLATE-V1 BEGIN === */", "/* === BB-SHADOW-SLATE-V1 END === */")));
