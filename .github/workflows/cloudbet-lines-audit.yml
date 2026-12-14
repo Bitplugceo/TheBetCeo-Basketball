@@ -14,6 +14,9 @@ on:
       horizon_h:
         description: "Games starting within this many hours"
         default: "36"
+      local_worker:
+        description: "1 = run the shipped Worker mapping locally (0 Worker requests)"
+        default: "0"
   schedule:
     - cron: "23 11 * * *"
 
@@ -43,6 +46,7 @@ jobs:
           BB_AUDIT_MAX_EVENTS: ${{ github.event.inputs.max_events || '150' }}
           BB_AUDIT_HORIZON_H: ${{ github.event.inputs.horizon_h || '36' }}
           BB_AUDIT_OUT: cloudbet-lines-audit.json
+          BB_AUDIT_LOCAL_WORKER: ${{ github.event.inputs.local_worker || '0' }}
         run: |
           echo "::add-mask::$CLOUDBET_API_KEY"
           node tools/cloudbet-lines-audit.js

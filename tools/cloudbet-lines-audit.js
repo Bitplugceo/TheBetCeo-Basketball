@@ -43,7 +43,7 @@ function kv(s) { const o = {}; String(s || "").split("&").forEach(p => { const i
 const FIELD_SOURCES = {
   ftMarket: { keys: ["basketball.totals"], periods: null },
   h1Market: { keys: ["basketball.total_period_first_half"], periods: null },
-  h2Market: { keys: ["basketball.total_period_second_half", "basketball.2nd_half_total"], periods: null },
+  h2Market: { keys: ["basketball.2nd_half_total", "basketball.total_period_second_half"], periods: null, firstKeyWins: true },
   teamAMarket: { keys: ["basketball.team_totals"], team: "home", periods: ["ft", "ot", null] },
   teamBMarket: { keys: ["basketball.team_totals"], team: "away", periods: ["ft", "ot", null] },
   h1TeamAMarket: { keys: ["basketball.1st_half_team_total"], team: "home" },
@@ -56,7 +56,8 @@ const FIELD_SOURCES = {
 function rawLadder(ev, field) {
   const src = FIELD_SOURCES[field];
   const lines = {}, subsSeen = [], order = [];
-  src.keys.forEach(mk => {
+  const keys = src.firstKeyWins ? [src.keys.find(k => ev.markets && ev.markets[k]) || src.keys[0]] : src.keys;
+  keys.forEach(mk => {
     const m = ev.markets && ev.markets[mk];
     if (!m || !m.submarkets) return;
     Object.keys(m.submarkets).forEach(sub => {
@@ -115,14 +116,36 @@ async function main() {
   const sample = events.slice(0, MAX_EVENTS);
   console.log("Upcoming events within the horizon: " + events.length + " · audited: " + sample.length);
 
+  /* BB_AUDIT_LOCAL_WORKER=1: run the SHIPPED Worker mapping (new-worker.js cbMapMarkets) on the
+     raw Cloudbet event here instead of calling the deployed Worker, so a full audit of every game
+     costs 0 Worker requests. Same code as production; only the HTTP hop is skipped. */
+  const LOCAL = process.env.BB_AUDIT_LOCAL_WORKER === "1";
+  let localMap = null;
+  if (LOCAL) {
+    const vm = require("vm");
+    const wsrc = fs.readFileSync(path.join(ROOT, "new-worker.js"), "utf8");
+    const grab = name => { const i = wsrc.indexOf("function " + name + "("); let j = wsrc.indexOf("{", i), d = 0, k = j; for (; k < wsrc.length; k++) { const c = wsrc[k]; if (c === "{") d++; else if (c === "}") { d--; if (!d) break; } } return wsrc.slice(i, k + 1); };
+    const gv = name => { const i = wsrc.indexOf("var " + name + " = "); let j = wsrc.indexOf("{", i), d = 0, k = j; for (; k < wsrc.length; k++) { const c = wsrc[k]; if (c === "{") d++; else if (c === "}") { d--; if (!d) break; } } return wsrc.slice(i, k + 1) + ";"; };
+    const ctx = {}; vm.createContext(ctx);
+    vm.runInContext(gv("CB_MARKET_MAP") + "\n" + ["cbParseKv", "cbNum", "cbLineNum", "cbResolveTeamSide", "cbOutcome", "cbMapMarkets"].map(grab).join("\n"), ctx);
+    localMap = ctx.cbMapMarkets;
+  }
+  let workerRequests = 0;
   const raws = [], served = [];
   for (const e of sample) {
-    raws.push(await cb("/events/" + e.id));
+    const raw = await cb("/events/" + e.id);
+    raws.push(raw);
     let w = null;
-    try { const r = await fetch(base + "/sporty/event?id=" + e.id + "&fresh=1"); w = await r.json(); } catch (_e) { w = null; }
+    if (LOCAL) {
+      w = raw && !raw.error ? { ok: true, local: true, data: { homeTeamName: raw.home && raw.home.name || "", awayTeamName: raw.away && raw.away.name || "", markets: localMap(raw) } } : null;
+    } else {
+      workerRequests++;
+      try { const r = await fetch(base + "/sporty/event?id=" + e.id + "&fresh=1"); w = await r.json(); } catch (_e) { w = null; }
+    }
     served.push(w);
-    await sleep(150);
+    await sleep(LOCAL ? 60 : 150);
   }
+  console.log("Mode: " + (LOCAL ? "local Worker mapping (shipped new-worker.js)" : "deployed Worker") + " · Worker requests used: " + workerRequests);
 
   /* run the real app's resolver */
   const { chromium } = require("playwright");
@@ -204,6 +227,34 @@ async function main() {
     if (s.examplesMissing.length) console.log("\n[" + f + "] missing although Cloudbet lists it:\n" + s.examplesMissing.map(x => "  " + JSON.stringify(x)).join("\n"));
     if (s.examplesNotMid.length) console.log("\n[" + f + "] picked line is not the balanced line:\n" + s.examplesNotMid.map(x => "  " + JSON.stringify(x)).join("\n"));
   });
+  /* Per league: games, and listed/filled/missing/not-mid summed over every market field + spread. */
+  const byLeague = {};
+  report.forEach(r => {
+    const L = byLeague[r.comp] = byLeague[r.comp] || { games: 0, listed: 0, filled: 0, missing: 0, notMid: 0, markets: {} };
+    L.games++;
+    Object.keys(r.fields || {}).forEach(f => {
+      const x = r.fields[f];
+      const listed = f === "hcpMarket" ? x.cloudbetFirst != null : x.rawLines > 0;
+      const filled = x.picked != null;
+      const notMid = f === "hcpMarket" ? (filled && listed && Number(x.picked) !== x.cloudbetFirst) : (filled && x.rawMid != null && Number(x.picked) !== x.rawMid);
+      if (listed) { L.listed++; L.markets[f] = (L.markets[f] || 0) + 1; }
+      if (filled && listed) L.filled++;
+      if (listed && !filled) L.missing++;
+      if (notMid) L.notMid++;
+    });
+  });
+  const issues = [];
+  report.forEach(r => Object.keys(r.fields || {}).forEach(f => {
+    const x = r.fields[f];
+    const listed = f === "hcpMarket" ? x.cloudbetFirst != null : x.rawLines > 0;
+    const exp = f === "hcpMarket" ? x.cloudbetFirst : x.rawMid;
+    if (listed && x.picked == null) issues.push(["MISSING", r.comp, r.game, r.id, f, "cloudbet " + exp]);
+    else if (listed && exp != null && Number(x.picked) !== exp) issues.push(["NOT-MID", r.comp, r.game, r.id, f, "engine " + x.picked + " vs cloudbet " + exp]);
+  }));
+  console.log("\nEvery issue (" + issues.length + "):");
+  issues.slice(0, 300).forEach(x => console.log("  " + x.join(" | ")));
+  console.log("\nPer league (all markets incl. FT spread): games | listed | filled | missing | not-mid");
+  Object.keys(byLeague).sort().forEach(k => { const L = byLeague[k]; console.log("  " + k + " | " + L.games + " | " + L.listed + " | " + L.filled + " | " + L.missing + " | " + L.notMid); });
   /* FT-total availability diagnosis: key present? selections enabled/disabled? */
   const ftDiag = { events: 0, keyPresent: 0, enabledLines: 0, onlyDisabled: 0, teamTotalsButNoFt: 0, statuses: {}, periods: {}, examples: [] };
   raws.forEach((raw, i) => {
@@ -235,7 +286,7 @@ async function main() {
   if (Object.keys(unknown).length) console.log("\nUnclassified Cloudbet market keys seen: " + JSON.stringify(unknown));
   const workerFails = report.filter(r => !r.workerOk).length;
   console.log("\nWorker /sporty/event failures: " + workerFails + " of " + report.length);
-  if (process.env.BB_AUDIT_OUT) fs.writeFileSync(process.env.BB_AUDIT_OUT, JSON.stringify({ stats, report }, null, 2));
+  if (process.env.BB_AUDIT_OUT) fs.writeFileSync(process.env.BB_AUDIT_OUT, JSON.stringify({ stats, byLeague, report }, null, 2));
   return 0;
 }
 main().then(c => process.exit(c || 0)).catch(e => { console.error("audit failed: " + (e && e.stack || e)); process.exit(0); });
