@@ -193,6 +193,10 @@ async function main() {
         (tm.submarkets[sub].selections || []).forEach(sel => { const st = sel.status || "(none)"; ftDiag.statuses[st] = (ftDiag.statuses[st] || 0) + 1; if (st === "SELECTION_ENABLED" || st === "(none)") en++; else dis++; });
       });
       if (en) ftDiag.enabledLines++; else if (dis) ftDiag.onlyDisabled++;
+      if (!en && dis && (ftDiag.disabledSamples = ftDiag.disabledSamples || []).length < 3) {
+        const sub0 = Object.keys(tm.submarkets || {})[0];
+        ftDiag.disabledSamples.push({ game: sample[i].home + " v " + sample[i].away, start: sample[i].start, eventStatus: raw.status, sub: sub0, selections: (tm.submarkets[sub0].selections || []).slice(0, 4) });
+      }
     }
     if (hasTeam && !(tm && Object.keys(tm.submarkets || {}).length)) {
       ftDiag.teamTotalsButNoFt++;
