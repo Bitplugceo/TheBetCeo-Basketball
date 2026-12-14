@@ -96,6 +96,10 @@ t("1H total: app takes 88.5 (cloudbet.com main)", (r => r && r.line === 88.5)(ct
 t("enabled 2H line keeps its real prices and is not suspended", mOut.filter(m => m.id === "90").every(m => m.suspended === false && m.outcomes[0].odds > 1));
 t("team totals: each team gets its own main line (home 90.5, away 86.5)", (ctx.bbSportyPickLine(mOut.filter(m => m.id === "227"), "227") || {}).line === 90.5 && (ctx.bbSportyPickLine(mOut.filter(m => m.id === "228"), "228") || {}).line === 86.5);
 t("a suspended ladder with no cbMain flag still returns nothing (no guessing)", ctx.bbSportyPickLine(mFt.map(m => Object.assign({}, m, { cbMain: false })), "225") === null);
+const both2h = JSON.parse(JSON.stringify(maccabi));
+both2h.markets["basketball.total_period_second_half"] = { submarkets: { "period=ot&period=2h&period=q1&period=q2": { selections: [{ outcome: "over", params: "total=88.5", price: 1.85, status: "SELECTION_ENABLED" }, { outcome: "under", params: "total=88.5", price: 1.89, status: "SELECTION_ENABLED" }, { outcome: "over", params: "total=86.5", price: 1.84, status: "SELECTION_ENABLED" }, { outcome: "under", params: "total=86.5", price: 1.88, status: "SELECTION_ENABLED" }] } } };
+both2h.markets["basketball.2nd_half_total"].submarkets["period=2h"].selections = [{ outcome: "over", params: "total=87.5", price: 1.85, status: "SELECTION_ENABLED" }, { outcome: "under", params: "total=87.5", price: 1.92, status: "SELECTION_ENABLED" }];
+t("2H field uses Cloudbet's regulation (excl. OT) ladder, never the incl.-OT one", (r => r && r.line === 87.5)(ctx.bbSportyPickLine(w.cbMapMarkets(both2h).filter(m => m.id === "90"), "90")));
 /* app handicap resolver on the same suspended spread */
 const h = {};
 vm.createContext(h);
