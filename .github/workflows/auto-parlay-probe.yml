@@ -10,6 +10,9 @@ on:
       day:
         description: "0 = today, 1 = tomorrow (Lagos time)"
         default: "1"
+      only:
+        description: "Optional comma list of league words to check (empty = all leagues)"
+        default: ""
 
 permissions:
   contents: read
@@ -30,4 +33,5 @@ jobs:
       - name: Check Auto Parlay coverage
         env:
           BB_AP_DAY: ${{ github.event.inputs.day || '1' }}
+          BB_AP_ONLY: ${{ github.event.inputs.only || '' }}
         run: node tools/auto-parlay-probe.js

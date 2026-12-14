@@ -86280,7 +86280,7 @@ return _apBoardCache;
    for a day offset, every Cloudbet board game of that local day next to what the Auto Parlay
    collects league by league (fixtures, kept after the board filter, dropped), and the board games
    no league collected. Shadow pages only; changes nothing the owner sees. */
-if (window.__bbShadowRun === true) window.__bbApProbe = async function(offset) {
+if (window.__bbShadowRun === true) window.__bbApProbe = async function(offset, only) {
   var out = { day: dayKeyOf(offset), leagues: [], board: null, boardDay: [], uncollected: [] };
   var b = await apSportyBoard(8);
   out.board = { count: b && b.count, complete: !!(b && b.complete) };
@@ -86296,12 +86296,14 @@ if (window.__bbShadowRun === true) window.__bbApProbe = async function(offset) {
   });
   var kept = [];
   var all = leagueOptions();
+  if (Array.isArray(only) && only.length) all = all.filter(function(o) { var t = (o.v + " " + o.t).toLowerCase(); return only.some(function(w) { return t.indexOf(String(w).toLowerCase()) >= 0; }); });
   for (var i = 0; i < all.length; i++) {
-    var rec = { league: all[i].v, label: all[i].t, fixtures: 0, kept: 0, dropped: [], error: null };
+    var rec = { league: all[i].v, label: all[i].t, fixtures: 0, kept: 0, dropped: [], error: null, listText: "", status: "" };
     try {
       await ensureFixtures(all[i].v, offset, true);
       var fx = readFixtureOptions().filter(function(o) { var s = Date.parse(o.eventDate); return !isFinite(s) || s > Date.now(); });
       rec.fixtures = fx.length;
+      try { var _fs = $("fixtureSelect"); rec.listText = _fs && _fs.options[0] ? String(_fs.options[0].textContent || "").slice(0, 120) : ""; var _st = $("fetchStatus") || $("status"); rec.status = _st ? String(_st.textContent || "").trim().slice(0, 160) : ""; } catch (_lt) {}
       var k2 = await apBoardFilter(fx);
       rec.kept = k2.length;
       var ks = {};
@@ -86312,7 +86314,7 @@ if (window.__bbShadowRun === true) window.__bbApProbe = async function(offset) {
   }
   out.boardDay.forEach(function(g) {
     var hit = kept.some(function(p) { return (bbStrictTeamNameMatch(g.home, p[0]) && bbStrictTeamNameMatch(g.away, p[1])) || (bbStrictTeamNameMatch(g.home, p[1]) && bbStrictTeamNameMatch(g.away, p[0])); });
-    if (!hit) out.uncollected.push(Object.assign({ women: typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague("", g.comp) }, g));
+    if (!hit) out.uncollected.push(Object.assign({ women: typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague("probe_women_check", g.comp) }, g));
   });
   return out;
 };
