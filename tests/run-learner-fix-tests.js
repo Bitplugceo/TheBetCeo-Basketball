@@ -235,7 +235,7 @@ console.log("# BB-L10-RECONSTRUCT-V1");
   const grab = name => { const i = block.indexOf("function " + name + "("); let d = 0, k = block.indexOf("{", i); for (; k < block.length; k++) { if (block[k] === "{") d++; else if (block[k] === "}") { d--; if (!d) break; } } return block.slice(i, k + 1); };
   const H = 3600e3, T0 = Date.UTC(2026, 10, 1);
   const store = { teams: { "1": "Alpha", "2": "Beta", "3": "Gamma" }, games: {} };
-  const add = (id, t, h, a, hq, aq) => { store.games["qx:espn:C:2026:nba:" + id] = { t, h, a, utn: "nba", ut: "nba", rv: true, hr: hq.reduce((x, y) => x + y), ar: aq.reduce((x, y) => x + y), hp: hq, ap: aq, competitionId: "C" }; };
+  const add = (id, t, h, a, hq, aq) => { store.games["qx:espn:C:2026:nba:" + id] = { t, h, a, se: "S26", utn: "nba", ut: "nba", rv: true, hr: hq.reduce((x, y) => x + y), ar: aq.reduce((x, y) => x + y), hp: hq, ap: aq, competitionId: "C" }; };
   for (let i = 0; i < 12; i++) add("a" + i, T0 + i * 48 * H, "1", "3", [25 + i, 25, 25, 25], [20, 20, 20, 20]);
   for (let i = 0; i < 12; i++) add("b" + i, T0 + i * 48 * H, "3", "2", [22, 22, 22, 22], [30, 30, 30, 30 + i]);
   add("h1", T0 + 3 * 48 * H + 6 * H, "1", "2", [28, 28, 28, 28], [21, 21, 21, 21]);
@@ -254,6 +254,28 @@ console.log("# BB-L10-RECONSTRUCT-V1");
   t("period windows come from period scores, never full-game scores", out.series.q1.aS[0] === 36 && out.series.h1.bA[0] === 44 && out.series.q4.bS[0] === 41);
   t("H2H uses only meetings before the prediction", out.series.ft.aH.length === 1 && out.series.ft.aH[0] === 112 && out.series.ft.bH[0] === 84);
   t("ambiguous or unknown teams are refused", ctx.__r({ homeTeam: "Nobody", awayTeam: "Beta" }, "nba", pred).error === "TEAM_NOT_IN_STORE");
+
+  /* ---- strict overall window: exact competition + current season only (live bbStrictL10Window) ---- */
+  const ss = { teams: { "1": "Alpha", "2": "Beta", "9": "Other" }, games: {} };
+  const sadd = (id, t, h, a, se, comp, hs) => { ss.games["qx:espn:" + comp + ":" + se + ":nba:" + id] = { t, h, a, se, competitionId: comp, utn: "nba", ut: "nba", rv: true, rp: 4, hr: hs, ar: 90, hp: [hs / 4, hs / 4, hs / 4, hs / 4], ap: [22.5, 22.5, 22.5, 22.5] }; };
+  for (let i = 0; i < 7; i++) sadd("cur" + i, T0 + (200 + i) * 24 * H, "1", "9", "S2", "LIGA", 100);
+  for (let i = 0; i < 6; i++) sadd("old" + i, T0 + (50 + i) * 24 * H, "1", "9", "S1", "LIGA", 140);
+  sadd("cup", T0 + 208 * 24 * H, "1", "9", "S2", "CUP", 200);
+  for (let i = 0; i < 12; i++) sadd("bb" + i, T0 + (195 + i) * 24 * H, "9", "2", "S2", "LIGA", 80);
+  sadd("tgt", T0 + 220 * 24 * H, "1", "2", "S2", "LIGA", 100);
+  const sctx = { console, Math, JSON, Object, Array, String, Number, isFinite, window: {}, selectedTeamIds: {}, bbQxStoreLoad: () => ss };
+  vm.createContext(sctx);
+  vm.runInContext(engineSrc, sctx);
+  sctx.window.BBEvidence = sctx.BBEvidence;
+  vm.runInContext(["lk", "rNorm", "rStoreSeries"].map(grab).join("\n") + "\nthis.__r = rStoreSeries;", sctx);
+  const so = sctx.__r({ teamAName: "Alpha", teamBName: "Beta", homeTeam: "Alpha", awayTeam: "Beta", roleA: "home", eventId: "tgt" }, "nba", T0 + 220 * 24 * H - 5 * H);
+  t("strict season: last season's games never fill the overall window (7 current only)", !so.error && so.series.ft.aS.length === 7 && so.series.ft.aS.every(v => v === 100), so.error || so.series.ft.aS);
+  t("strict season: a short current season is labelled CURRENT_SEASON_INCOMPLETE (live gives NO PLAY)", so.strict.status === "CURRENT_SEASON_INCOMPLETE" && so.strict.seasonId === "S2" && so.strict.currentSeasonGamesA === 7);
+  t("strict competition: a cup game (other competition) is excluded from the window", so.series.ft.aS.indexOf(200) === -1 && so.strict.competitionId === "LIGA" && so.strict.competitionStrict === true);
+  t("venue windows keep their own #180 rule: previous-season games pad the venue side", so.venue.A.home.n === 10 && so.venue.A.home.seasonPadded.ft === 3 && so.venue.A.home.ft.scored.indexOf(200) === -1);
+  const noSeason = JSON.parse(JSON.stringify(ss)); Object.values(noSeason.games).forEach(g => { delete g.se; });
+  sctx.bbQxStoreLoad = () => noSeason;
+  t("unknown season identity is refused (live: empty window)", sctx.__r({ teamAName: "Alpha", teamBName: "Beta", homeTeam: "Alpha", awayTeam: "Beta", roleA: "home", eventId: "tgt" }, "nba", T0 + 220 * 24 * H - 5 * H).error === "SEASON_IDENTITY_UNKNOWN");
 
   /* ---- venue (home/away) windows: AUDIT-LOCKED #180 current-season-first + #148 cohorts ---- */
   const vs = { teams: { "1": "Alpha", "2": "Beta", "9": "Other" }, games: {} };
@@ -282,6 +304,16 @@ console.log("# BB-L10-RECONSTRUCT-V1");
   t("formEligibleN = venue games inside the overall Last-10 (what the live home-court form uses): Alpha's last 10 were all away", v.venue.A.away.formEligibleN === 10 && v.venue.A.home.formEligibleN === 0);
   const vAway = vctx.__r({ teamAName: "Beta", teamBName: "Alpha", homeTeam: "Alpha", awayTeam: "Beta", roleA: "away", eventId: "T9" }, "nba", vpred);
   t("when Team A was the away side, A uses its away window and B its home window", !vAway.error && vAway.venue.used.A === "away" && vAway.venue.used.B === "home" && vAway.series.ft.aS.length === 10);
+}
+
+/* ------------------------------------------------------------- iPhone input UX (owner order 2026-12-14) */
+console.log("# no tap zoom + handicap keyboard");
+{
+  t("touch screens: inputs are at least 16px (iOS auto-zooms smaller focused inputs)", /@media \(hover: none\) and \(pointer: coarse\) \{\n  input, select, textarea \{ font-size: max\(16px, 1em\) !important; \}/.test(src));
+  t("double-tap zoom blocked on every control (touch-action: manipulation)", /input, select, textarea, button, label, a, \[role="button"\], \.section, summary \{ touch-action: manipulation; \}/.test(src));
+  const vp = (src.match(/<meta\s+name="viewport"\s+content="([^"]+)"/) || [])[1] || "";
+  t("pinch-zoom stays enabled (no maximum-scale / user-scalable=no in the viewport)", !!vp && !/maximum-scale|user-scalable\s*=\s*no/i.test(vp), vp);
+  t("FT handicap opens the full keyboard (minus/plus signs available)", /<input id="hcpMarket"[^>]*inputmode="text"/.test(src) && !/<input id="hcpMarket"[^>]*inputmode="decimal"/.test(src));
 }
 
 /* ------------------------------------------------------------- runner */
