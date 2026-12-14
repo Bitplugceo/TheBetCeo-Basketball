@@ -621,7 +621,7 @@ The statistical requirements (§7.3, §7.5) are the evidence gates; these eight 
 
 | R-17 | Promote the shadow-slate runner into an in-app option for desktop/Android (hidden instance), if the 3-hourly server runs prove insufficient | §11.5 |
 | R-18 | Threshold canary monitoring is on ROI, which is noisy; consider a minimum of 80 fresh plays before CHAMPION for thresholds | §11.4 |
-| R-20 | **Import the ~2,000 settled tracker picks as RECONSTRUCTED evidence rows** (point-in-time Last-10 rebuilt from facts/ledger; tracked line and result) | F-068: the fastest way to real evidence |
+| R-20 | **Turn the ~1,900 legacy tracker batches into RECONSTRUCTED evidence rows** (point-in-time Last-10 rebuilt from facts/ledger, tracked line and result) and upload them to the vault so the 24/7 job sees them | F-068: the fastest way to real evidence |
 | R-19 | The stray `H` before `<!DOCTYPE html>` (line 1 of `index.html`) puts the page in quirks mode; remove it after a visual check | new finding F-060 |
 
 ---
@@ -709,7 +709,11 @@ ROLLED_BACK — removed from live immediately; the same setting can't return for
 - **What it does:** for every league with an automatic fixture provider (ESPN, Incrowd, KBL, Sportradar), it loads today's and tomorrow's fixtures. For every game starting 10 minutes to 8 hours ahead that has not been captured yet (max 60 per run), it does exactly what a user does: select the match → the app fetches stats and lines → Run. The learner captures the prediction marked `shadowSlate: true` (PLAY and NO PLAY, enabled and disabled markets) and uploads it to R2.
 - **Protection for your tracker (first script on the page):** in a shadow instance every Worker write is blocked except `POST /learn-sync/v1/batches` (the learner upload) and the stats-pack reads. Tracker saves are skipped, so a shadow run can't add, change or delete a tracked pick or the learner's settings. `alert`/`confirm` are silenced. Tested.
 - **Report:** the evidence report gets a `shadowSlate` summary (rows, games, leagues, observed, NO PLAY).
-- **Verification status:** the runner boots, scans leagues and finishes cleanly in this container, where ESPN is blocked so no fixtures load. The first real run is on GitHub, and its log lists every league, fixture count, games captured and any write the guard blocked.
+- **Verified on GitHub with the live providers (2026-12-14):**
+  - **Dry run:** all **256** leagues with a fixture provider were scanned, with real fixtures found (e.g. NBA 12, NCAA 16, CBA 8, Russia 6, KBL 2, Japan B1 4).
+  - **Real run 1:** 4 games predicted and captured. The guard blocked **311 writes** that would have hit your data: tracker cloud-sync, pick-history records and learner settings. Its sync-chain upload timed out, so the runner now uploads directly.
+  - **Real run 2:** the vault restored (1,900 batches known), the 2 KBL games from run 1 were recognised and skipped, 4 new NBA games were predicted, and **4 of 4 were uploaded to R2**.
+- **Speed:** listing is about 5 s per league; prediction is about 6–12 s per game. Tomorrow's list is loaded only when the window crosses midnight. Each run has a 105-minute budget (free on a public repo) and rotates its starting league, so every league is reached across runs.
 
 ### 11.6 The engine user key
 
@@ -724,7 +728,9 @@ Experiments: {"INSUFFICIENT_EVIDENCE":61}
 Live promotions: 0
 ```
 
-**The learner's server store holds 25 games, not 2,000** (F-068). A likely contributor is F-069: until this fix, every new browser that opened the app re-ran the Step 4 cloud purge. The ~2,000 settled games are your **tracked picks** (tracker), which store league, teams, line, side, result and usually the projection, but **not the input series** the engine needs to replay alternative settings. The Step 4 purge also removed the older on-device learner records.
+**The learner's server store holds 25 games, not 2,000** (F-068). A likely contributor is F-069: until this fix, every new browser that opened the app re-ran the Step 4 cloud purge.
+
+**Where the ~2,000 games are:** a shadow run's restored profile held **1,900 learner batches**. The app imports your **tracked picks** into the learner on every device ("legacy tracker import", `bbALTryLegacyMigration`), so the in-app Evidence card sees them, but they are not in the server vault the 24/7 job reads. They carry league, teams, line, side, result and usually the projection, but **not the input series**, so they can feed the threshold, calibration and NO PLAY labs, but not projection replay until R-20 rebuilds their inputs.
 
 What this means:
 - Nothing can be promoted yet (every scope is below 60 games). That is the correct, safe outcome.
@@ -743,5 +749,5 @@ What this means:
 | F-065 | S1 | Every prediction run auto-saves picks to the tracker, so any automated run would have polluted it | shadow runs skip persistence; guard blocks tracker writes |
 | F-066 | S3 | The engine's first `flatten` kept the latest capture even after tip-off (fixed in the first pass) | fixed + test |
 | F-069 | **S1** | **The retired Step 4 cloud purge re-ran from every new browser.** `POST /purge/v1` deleted `learn/`, `hist/` and `kv/tk3:` (tracker cloud state) with no server-side "already done" check; the app called it from every browser lacking a local flag (new phone, cleared cache, private window, reinstall). Found when the shadow guard blocked it in the first headless run. Likely why the learner store holds only 25 games. | **fixed** (BB-PURGE-RETIRED-V1): the Worker returns 410 and deletes nothing; the app no longer calls it; 3 tests |
-| F-068 | S2 | The R2 learner store holds 52 batches / 25 games; the ~2,000 settled games are tracker picks without input series | R-20 |
+| F-068 | S2 | The R2 learner store holds 52 batches / 25 games; the ~2,000 settled games exist only on devices as legacy tracker imports (1,900 batches), without input series | R-20 |
 | F-067 | S3 | Engine evidence comparisons used the stored projection as the incumbent; after a promotion the incumbent is the champion replay | fixed: experiments compare against `deltaReplay(row, champion)` |
