@@ -325,6 +325,21 @@ function mkPick(sig, overrides) {
   t("b3: a changed tracker state pushes again",
     push3.ok === true && !push3.skipped && sBk.__fetchCalls.filter(c => c.method === "POST" && /\/picks$/.test(c.url)).length === 2);
 
+  /* ---- #217 lean tracker backup ---- */
+  {
+    const heavy = mkPick("lean1", { snapshot: { big: "x".repeat(5000) }, diagnostics: { d: 1 }, teamMemory: { m: 1 } });
+    const sLean = makeSandbox({
+      trackerState: { activePicks: [ heavy ], archivedPicks: [], stats: { total: 1 }, lifetimeLedger: null, lineMemory: {} },
+      fetchHandler: fakeHistServer(null)
+    });
+    const pl = await sLean.bbArchivePushTrackerState(true);
+    const post = sLean.__fetchCalls.filter(c => c.method === "POST" && /\/picks$/.test(c.url))[0];
+    const sent = post && typeof post.init.body === "string" ? JSON.parse(post.init.body) : null;
+    t("k1: the tracker backup drops snapshots and diagnostics (they live in the pick records)",
+      pl.ok === true && sent && sent.activePicks[0].pickId === heavy.pickId && !("snapshot" in sent.activePicks[0]) && !("diagnostics" in sent.activePicks[0]) && !("teamMemory" in sent.activePicks[0]));
+    t("k2: the live tracker state keeps its snapshot (only the upload is lean)", !!sLean.g_trackerState.activePicks[0].snapshot);
+  }
+
   /* ---- ledger backup idempotency ---- */
   const sLedger = makeSandbox({ bbStoreLoad: () => ({ g1: { eventId: "g1", myFT: 10 } }), fetchHandler: fakeHistServer(null) });
   const led1 = await sLedger.bbArchiveBackupLedger(false);
