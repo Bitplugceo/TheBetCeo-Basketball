@@ -820,3 +820,33 @@ The other line, `tracker cloud sync rejected: offline / network error — will r
 | `new-worker.js` | Own sequence from #1: the stray **#18** (it continued index.html's numbering) is now **#7**; new #8 DO budget, #9 evidence route, #10 purge retired, #11 Cloudbet suspended lines | Worker #1–#11 are contiguous |
 
 `index.html` keeps its historical numbers. Its duplicates (15, 61, 111, 148, 178, 180, 183, 185, 187) are the same item noted at several code sites, not collisions. Its gaps (#1, 29, 32, 91, 101–103, 121) are left alone because docs, tests and director records cite existing numbers (e.g. #111, #180).
+
+### 12.5 Rebuild V2: venue windows, strict current season, exact competition (BB-L10-RECONSTRUCT-V2, #199)
+
+The second pass rebuilt every saved game again, so the rebuilt inputs match the live engine's strict rules:
+
+- **Overall Last-10:** current season only (the live `bbStrictL10Window`), filtered to the game's exact competition id. A team with fewer than 10 current-season games before the prediction is marked `CURRENT_SEASON_INCOMPLETE`; the live engine gives NO PLAY in that case. Last season's games never fill the overall window.
+- **Venue (home/away) windows:** one per team, for the side it actually played in that game. They are built like the live venue rows: current season first, topped up from the previous season only when there are fewer than 10 ([AUDIT-LOCKED #180]), with the FT/half/quarter cohorts ([AUDIT-LOCKED #148]) and the same point-in-time cut. `formEligibleN` (venue rows inside the overall window) is stored for the home-court form.
+
+**Results of run 49245957870 (2026-12-14, 08:37–10:45 UTC):**
+
+| Measure | Games |
+|---|---|
+| Legacy settled games | 559 |
+| Rebuilt and stored in R2 (V2) | **365** |
+| Full current-season Last-10 (FT) | 279 |
+| Current season incomplete (live would give NO PLAY) | 86 |
+| Exact competition match | 365 (0 by league only) |
+| Both venue windows full (10 each) | 307 |
+| Venue windows partial | 58 |
+| Venue windows topped up from the previous season (#180 rule) | 267 |
+| Full 1H / Q1 / Q4 windows | 279 / 211 / 211 |
+| Refused (never uploaded) | 194 |
+
+Each chunk (a fresh browser) retried the games refused by earlier chunks, so the run's refusal counts (627 / 348 / 142 / 18) count the same games several times. Since commit 9eaf8d2, later chunks skip games already refused in the same run, and the job reports unique refusals by league. The next scheduled run still retries them.
+
+### 12.6 iPhone input fixes (#203, #204)
+
+- **No zoom on tap or double tap (#203):** iOS Safari zooms into any input whose text is smaller than 16 px, and old code had 7 such inputs. On touch devices every input, select and textarea is now at least 16 px. Inputs, buttons, links and sections get `touch-action: manipulation`, which turns off double-tap zoom. Pinch zoom still works.
+- **Handicap box keyboard (#204):** `#hcpMarket` used a numbers-only keyboard with no minus or plus sign. It now opens the normal text keyboard (`inputmode="text"`), with autocorrect and autocapitalise off.
+- Checked in an iPhone 13 emulation: 0 inputs under 16 px, and the handicap box opens the text keyboard.
