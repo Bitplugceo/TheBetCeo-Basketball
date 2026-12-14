@@ -174,6 +174,29 @@ async function main() {
     if (s.examplesMissing.length) console.log("\n[" + f + "] missing although Cloudbet lists it:\n" + s.examplesMissing.map(x => "  " + JSON.stringify(x)).join("\n"));
     if (s.examplesNotMid.length) console.log("\n[" + f + "] picked line is not the balanced line:\n" + s.examplesNotMid.map(x => "  " + JSON.stringify(x)).join("\n"));
   });
+  /* FT-total availability diagnosis: key present? selections enabled/disabled? */
+  const ftDiag = { events: 0, keyPresent: 0, enabledLines: 0, onlyDisabled: 0, teamTotalsButNoFt: 0, statuses: {}, periods: {}, examples: [] };
+  raws.forEach((raw, i) => {
+    if (!raw || raw.error) return;
+    ftDiag.events++;
+    const tm = raw.markets && raw.markets["basketball.totals"];
+    const hasTeam = !!(raw.markets && raw.markets["basketball.team_totals"]);
+    if (tm) {
+      ftDiag.keyPresent++;
+      let en = 0, dis = 0;
+      Object.keys(tm.submarkets || {}).forEach(sub => {
+        const per = kv(sub).period || "(none)";
+        ftDiag.periods[per] = (ftDiag.periods[per] || 0) + 1;
+        (tm.submarkets[sub].selections || []).forEach(sel => { const st = sel.status || "(none)"; ftDiag.statuses[st] = (ftDiag.statuses[st] || 0) + 1; if (st === "SELECTION_ENABLED" || st === "(none)") en++; else dis++; });
+      });
+      if (en) ftDiag.enabledLines++; else if (dis) ftDiag.onlyDisabled++;
+    }
+    if (hasTeam && !(tm && Object.keys(tm.submarkets || {}).length)) {
+      ftDiag.teamTotalsButNoFt++;
+      if (ftDiag.examples.length < 8) ftDiag.examples.push({ game: sample[i].home + " v " + sample[i].away, comp: sample[i].compName, start: sample[i].start, keys: Object.keys(raw.markets || {}).sort() });
+    }
+  });
+  console.log("\nFT total diagnosis: " + JSON.stringify(ftDiag, null, 1));
   const unknown = {}; report.forEach(r => (r.unknownMarketKeys || []).forEach(k => { unknown[k] = (unknown[k] || 0) + 1; }));
   if (Object.keys(unknown).length) console.log("\nUnclassified Cloudbet market keys seen: " + JSON.stringify(unknown));
   const workerFails = report.filter(r => !r.workerOk).length;
