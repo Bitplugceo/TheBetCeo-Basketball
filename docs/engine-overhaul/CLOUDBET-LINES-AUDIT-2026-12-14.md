@@ -116,7 +116,7 @@ You asked for every league and every match, so I checked all of them, not just a
 - **How:** the audit ran the shipped Worker mapping code (new-worker.js) and the app's own line picker (index.html) against Cloudbet's live feed. It ran in local mode, so it used **0 Worker requests**, which kept the Cloudflare daily limit safe.
 - **First run** (run 49275905011, 288 games): every listed line in every market was filled. There was one issue. The UT Martin Skyhawks v Northwestern State spread showed -9.5, but Cloudbet's main spread was -8.5.
 - **Cause:** the two lines were exactly as balanced: -8.5 at 1.80/1.94 and -9.5 at 1.94/1.80 (raw dump run 49276578287). A rounding difference in the computer's arithmetic decided between them.
-- **Fix:** BB-CB-MAIN-TIE-V1 ([AUDIT-LOCKED #206]). When two lines are equally balanced, the engine now takes Cloudbet's own main line, the one Cloudbet lists first. This applies to spreads and to every total. Two new tests fail on the old code and pass on the new code (22 passed, 0 failed).
+- **Fix:** BB-CB-MAIN-TIE-V1 ([AUDIT-LOCKED #210]). When two lines are equally balanced, the engine now takes Cloudbet's own main line, the one Cloudbet lists first. This applies to spreads and to every total. Two new tests fail on the old code and pass on the new code (22 passed, 0 failed).
 - **Rerun after the fix** (run 49276991271, 282 games that had not yet started, commit 4c38be2): **0 missing, 0 off the main line, 0 issues.**
 
 | Market | Lines Cloudbet listed | Lines the engine filled | Missing | Not at Cloudbet's main line |
@@ -193,7 +193,7 @@ You asked for every league and every match, so I checked all of them, not just a
 
 After 00:00 UTC, when the Worker request limit resets, I'll run the full engine in a real browser on games from every league (Fetch Stats, lines, Run). That run measures any freezing (long main-thread tasks and the time from tap to result), and I'll fix whatever is slow.
 
-## Design choice: whole-number lines become .5 lines (BB-WHOLE-TO-HALF-V1, [AUDIT-LOCKED #207])
+## Design choice: whole-number lines become .5 lines (BB-WHOLE-TO-HALF-V1, [AUDIT-LOCKED #211])
 
 **This is the owner's rule, set on 2026-12-14. It is not a bug, and audits must not flag it.**
 
@@ -207,7 +207,7 @@ After 00:00 UTC, when the Worker request limit resets, I'll run the full engine 
 
 1. **Sacred Heart v Queens (NCAA): FT handicap empty.**
    - **Cause:** NCAA games had a field list that left the FT handicap out, so it was never filled. This was true even though the NCAA model uses the spread and the field is shown on screen.
-   - **Fix:** BB-NCAA-HCP-FILL-V1 ([AUDIT-LOCKED #208]).
+   - **Fix:** BB-NCAA-HCP-FILL-V1 ([AUDIT-LOCKED #212]).
    - **Why the every-game audit missed it:** the audit called the spread picker directly, so it skipped the league field list. The real fill path checks that list first.
 2. **Hapoel Galil Elyon v Hapoel Beer Sheva and Caxias do Sul v Uniao Corinthians: FT total, 1H total, 2H total and spread all empty.**
    - **What happened at 11:41 UTC:** the Worker sent the app only 64 markets for each game. The Worker passes on every line Cloudbet lists, paused ones included. So at that moment Cloudbet's feed had only the team totals, 1H team totals and quarters for these two games. The message "Not in the Cloudbet line feed" was correct then.
@@ -216,3 +216,5 @@ After 00:00 UTC, when the Worker request limit resets, I'll run the full engine 
      - Caxias: FT 143.5, 1H 72 becomes 72.5, spread +5 becomes +5.5.
    - **2H total:** Cloudbet still lists no 2H total for either game, so that field stays empty.
    - **Highest/lowest quarter:** Cloudbet has no points line for these, so they stay manual.
+
+**Marker numbers:** another session also used #206–#208 today. To avoid clashes, the Cloudbet line fixes are numbered #210 (equal-balance tie), #211 (whole-to-half design choice) and #212 (NCAA spread).

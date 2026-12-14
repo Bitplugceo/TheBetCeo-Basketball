@@ -94,7 +94,7 @@ function rawLadder(ev, field) {
   return { priced: listed, pricedOnly: priced, mid, lines, subsSeen };
 }
 
-/* BB-WHOLE-TO-HALF-V1 (owner's design choice, AUDIT-LOCKED #207): a whole-number Cloudbet main
+/* BB-WHOLE-TO-HALF-V1 (owner's design choice, AUDIT-LOCKED #211): a whole-number Cloudbet main
    line (167) is shown and used as the .5 line above it (167.5), so that is the expected value. */
 function halfRule(x) { return Number.isInteger(x) ? x + 0.5 : x; }
 async function main() {
