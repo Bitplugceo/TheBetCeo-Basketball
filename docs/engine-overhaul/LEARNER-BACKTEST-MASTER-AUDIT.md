@@ -751,3 +751,72 @@ What this means:
 | F-069 | **S1** | **The retired Step 4 cloud purge re-ran from every new browser.** `POST /purge/v1` deleted `learn/`, `hist/` and `kv/tk3:` (tracker cloud state) with no server-side "already done" check; the app called it from every browser lacking a local flag (new phone, cleared cache, private window, reinstall). Found when the shadow guard blocked it in the first headless run. Likely why the learner store holds only 25 games. | **fixed** (BB-PURGE-RETIRED-V1): the Worker returns 410 and deletes nothing; the app no longer calls it; 3 tests |
 | F-068 | S2 | The R2 learner store holds 52 batches / 25 games; the ~2,000 settled games exist only on devices as legacy tracker imports (1,900 batches), without input series | R-20 |
 | F-067 | S3 | Engine evidence comparisons used the stored projection as the incumbent; after a promotion the incumbent is the champion replay | fixed: experiments compare against `deltaReplay(row, champion)` |
+
+---
+
+## 12. Third pass (2026-12-14): debug errors, Cloudbet lines, rebuilding the saved games, locked notes
+
+### 12.1 The "[archive] pending-snapshot queue full (1200)" flood (F-070, fixed)
+
+**What the debug page showed:** hundreds of identical `[ERROR] [ALERT] [archive] pending-snapshot queue full (1200) — new pick NOT archived` lines within two seconds.
+
+**Cause:**
+1. The 10-minute archive sweep (`bbArchiveVerifyPendingPicks`) tries to queue every tracker pick not yet verified in R2 (~1,900).
+2. The queue caps at 1,200, and `bbArchiveQueueInsert` raised one alert **per refused pick**.
+3. The queue never drained: a flush stopped at the first failed record, so during the 12–13 Dec maintenance-flag outage (when every hist-sync write was refused) it filled, and anything permanently rejected at the head blocked it for good.
+4. The queue lives in iPhone localStorage (~5 MB), so 1,200 full pick records can also starve the tracker's own saves.
+
+**Fix (BB-ARCHIVE-QUEUE-V2, locked #201):**
+- Alerts are throttled: one per 30 minutes, with a count of suppressed repeats.
+- Old picks trickle in: at most 100 per sweep, and only while fewer than 150 are queued. New picks are always queued.
+- A record the Worker permanently rejects (4xx other than 408/429) goes to a 50-item dead-letter list instead of blocking the rest.
+- A save that shrinks the queue is always allowed, so draining can't be blocked by the byte cap.
+
+**Tests:** `tests/run-archive-tests.js` crashed before this pass. It was written against an older archive design, and its fake server didn't implement the current content-addressed record store or chunked ledger. It's now brought up to the real Worker contract and passes **44/0**, including 5 new checks: a 1,900-pick backlog queues 200 over 3 sweeps with zero queue-full alerts; 60 refused new picks produce one alert; dead-letter; shrink-safe save.
+
+The other line, `tracker cloud sync rejected: offline / network error — will retry`, is a single transient warning (the phone was offline at that moment), not a defect.
+
+### 12.2 Cloudbet market lines: live audit of every league / match / market
+
+**Tool:** `tools/cloudbet-lines-audit.js` with `.github/workflows/cloudbet-lines-audit.yml` (daily, and on demand). For every upcoming Cloudbet basketball game in all 49 competitions with events, it compares three things:
+1. Cloudbet's **raw** API markets;
+2. what the **deployed Worker** serves (`/sporty/event`);
+3. what the **real app's picker** chooses for every engine field (index.html run headless).
+
+**Findings (150 games, 36 h; and 38 games, 12 h):**
+
+| Finding | Evidence | Status |
+|---|---|---|
+| Every line Cloudbet's API lists **with prices** is filled | 0 "missing but listed" across all 11 fields, both runs | ✓ |
+| **Mid-line picker defect (F-071)** | It compared only the two lines at the ladder's positional middle. On lopsided ladders it picked 158 instead of 158.5 (Göttingen v Giessen, your screenshot) and 70.5 instead of 70 (live case) | **fixed** (BB-MIDLINE-V2, #202): most balanced line of the whole ladder, min \|ln(over/under)\|; ties go to the lower line |
+| **FT total "not in the Cloudbet line feed" (F-072)** | The `basketball.totals` market exists in 36 of 38 games, but in 33 every selection is `SELECTION_DISABLED` with **price 0, probability 0, maxStake 0** (698 disabled vs 70 enabled) | The API sends **no price**, so no main line can be identified. Code cannot recover it; see the options below |
+| Disabled selections that still carry prices were dropped | Worker filtered every non-enabled selection | **fixed** (BB-CB-SUSPENDED-LINES-V1, Worker #11 + app #202): a submarket with no enabled selection is served as lines marked `suspended`; enabled lines always win; suspended prices are never betting prices; the status line names such fields |
+| 2H total missing in the Göttingen screenshot | Same root as F-072 (the 2H market was disabled/unpriced at fetch time); the 2H plausibility check passes when FT is unknown | Covered by the fix above when priced; otherwise same as F-072 |
+
+**F-072, why the website shows lines the API doesn't:** with `maxStake 0` on every disabled selection, the most likely cause is that Cloudbet closes these markets to this API key's account (or opens them to the API later than on the website). Two ways forward need an owner decision:
+- **(a)** Check the Cloudbet account/key behind `CLOUDBET_API_KEY` (betting limits, market access), or ask Cloudbet support why `basketball.totals` comes as disabled with price 0 while the site shows it priced.
+- **(b)** Fill a missing FT total from the two team-total main lines (A + B, both balanced lines Cloudbet does price; Göttingen 80.5 + 77.5 = 158, matching SportyBet's 157.5/158.5), clearly labelled "derived". This needs your approval: the current recorded policy forbids estimated lines in production (`cbDeriveMarkets` is diagnostic-only).
+
+**Tests:** `tests/run-cloudbet-lines-tests.js`, 11 checks. They run the shipped functions on your screenshot ladders and on the live audit cases, and fail on the old code.
+
+### 12.3 Rebuilding the saved settled games' Last-10 inputs (BB-L10-RECONSTRUCT-V1, #199)
+
+- **Source:** the learner's legacy tracker import holds **559 settled games** (from the 1,904 settled picks: several markets per game).
+- **Method (run headless on GitHub, `.github/workflows/reconstruct-last10.yml`):**
+  1. Select each past game the way a fixture tap does, with its original date. Fixture lists only show games that haven't started, so past games are selected directly.
+  2. The app fetches both teams from the original provider into its game store.
+  3. The Evidence Engine's `pointInTimeWindow` builds every market's window at the **original prediction time**: only games whose final was available (start + 3.5 h) before the prediction; newest 10 (games 11–20 stripped); no padding; periods only from period scores; H2H only from earlier meetings.
+- **Output:** a `RECONSTRUCTED` learner record per game, carrying the pick's original line, projection, price and result, uploaded to R2. The engine prefers it over the series-less legacy record of the same prediction.
+- **Refusals** are counted and never uploaded: no provider for the league, team not in the store, ambiguous identity, fewer than 3 games before the prediction.
+- **First tries:** reading the input boxes failed the point-in-time check for every game (for a past game the boxes show today's latest 10); the store-based method passed 11 of 12 in a dry run.
+- **Tests:** 6 unit checks in `tests/run-learner-fix-tests.js`, including a game that finished 1.5 h after the prediction never entering the window.
+- **Resumable:** runs twice daily until every game is rebuilt.
+
+### 12.4 Locked notes
+
+| File | Numbers | Notes |
+|---|---|---|
+| `index.html` | #189–#202 added for every fix of this session (repair v2, brain-veto shadow, evidence engine, runner, live L10, 10-game recency weights, Live polling, forecast-only NO PLAY, promotion applier, shadow guard, shadow runner + rebuild, purge retired, archive queue v2, mid line/suspended lines) | #194 explicitly supersedes the unnumbered 2026-12-03 "last-five recency weighting" lock, by your Last-10 order |
+| `new-worker.js` | Own sequence from #1: the stray **#18** (it continued index.html's numbering) is now **#7**; new #8 DO budget, #9 evidence route, #10 purge retired, #11 Cloudbet suspended lines | Worker #1–#11 are contiguous |
+
+`index.html` keeps its historical numbers. Its duplicates (15, 61, 111, 148, 178, 180, 183, 185, 187) are the same item noted at several code sites, not collisions. Its gaps (#1, 29, 32, 91, 101–103, 121) are left alone because docs, tests and director records cite existing numbers (e.g. #111, #180).
