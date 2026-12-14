@@ -41,7 +41,7 @@ const jov = [[81.5, 1.39, 3.00], [82.5, 1.46, 2.75], [83.5, 1.54, 2.50], [84.5, 
 t("SportyBet 1H ladder: 86.5 is the main line", ctx.bbSportyPickLine(jov, "225").line === 86.5);
 /* live audit case 2026-12-14: Mersin (w) v Gallardo 1H ladder, balanced 70 (1.87/1.90) */
 const mersin = [[69, 1.75, 2.02], [69.5, 1.80, 1.96], [70, 1.87, 1.90], [70.5, 1.95, 1.83], [71, 2.00, 1.78]].map(x => mk(x[0], x[1], x[2]));
-t("audit case: 70 (1.87/1.90) not 70.5 (1.95/1.83)", ctx.bbSportyPickLine(mersin, "225").line === 70);
+t("audit case: balanced main is the whole 70 (1.87/1.90), so by the owner's whole-to-half rule the engine uses 70.5 with its real prices", (r => r && r.line === 70.5 && r.over === 1.95 && r.under === 1.83)(ctx.bbSportyPickLine(mersin, "225")));
 const tie = [[83.5, 1.75, 1.82], [84.5, 1.82, 1.75]].map(x => mk(x[0], x[1], x[2]));
 t("a perfectly symmetric pair resolves deterministically to the lower line", ctx.bbSportyPickLine(tie, "225").line === 83.5);
 t("an explicit wanted line still wins", ctx.bbSportyPickLine(gottingen, "225", 157).line === 157);
@@ -91,7 +91,7 @@ const maccabi = { home: { name: "Maccabi Tel-Aviv", key: "h" }, away: { name: "B
 const mOut = w.cbMapMarkets(maccabi);
 const mFt = mOut.filter(m => m.id === "225");
 t("price-0 disabled FT ladder is served (11 lines), not dropped", mFt.length === 11, mFt.length);
-t("FT total: app takes Cloudbet's main line 177 (what cloudbet.com shows)", (r => r && r.line === 177 && r.suspended === true)(ctx.bbSportyPickLine(mFt, "225")));
+t("FT total: Cloudbet's main line is 177, so the engine uses 177.5 (owner's whole-to-half rule)", (r => r && r.line === 177.5 && r.suspended === true)(ctx.bbSportyPickLine(mFt, "225")), ctx.bbSportyPickLine(mFt, "225"));
 t("1H total: app takes 88.5 (cloudbet.com main)", (r => r && r.line === 88.5)(ctx.bbSportyPickLine(mOut.filter(m => m.id === "68"), "68")));
 t("enabled 2H line keeps its real prices and is not suspended", mOut.filter(m => m.id === "90").every(m => m.suspended === false && m.outcomes[0].odds > 1));
 t("team totals: each team gets its own main line (home 90.5, away 86.5)", (ctx.bbSportyPickLine(mOut.filter(m => m.id === "227"), "227") || {}).line === 90.5 && (ctx.bbSportyPickLine(mOut.filter(m => m.id === "228"), "228") || {}).line === 86.5);
@@ -103,7 +103,7 @@ t("2H field uses Cloudbet's regulation (excl. OT) ladder, never the incl.-OT one
 /* app handicap resolver on the same suspended spread */
 const h = {};
 vm.createContext(h);
-vm.runInContext("function bbStrictFinite(v){return (typeof v===\"number\"||typeof v===\"string\"&&v.trim()!==\"\")&&Number.isFinite(Number(v));}\n" + ["bbSportyIsEstimatedMarket", "bbSportyIsExplicitFtHandicapLabel", "bbSportyParseHandicapSpecifier", "bbSportyNameIn", "bbSportyOutcomeSide", "bbSportySidePrices", "bbSportyHandicapLadder", "bbSportyResolveHandicapLine"].map(n => { try { return fn(html, n); } catch (e) { return ""; } }).join("\n"), h);
+vm.runInContext("function bbStrictFinite(v){return (typeof v===\"number\"||typeof v===\"string\"&&v.trim()!==\"\")&&Number.isFinite(Number(v));}\n" + ["bbSportyIsEstimatedMarket", "bbSportyIsExplicitFtHandicapLabel", "bbSportyParseHandicapSpecifier", "bbSportyNameIn", "bbSportyOutcomeSide", "bbSportySidePrices", "bbSportyHandicapLadder", "bbSportyHcpWholeToHalf", "bbSportyResolveHandicapLine"].map(n => { try { return fn(html, n); } catch (e) { return ""; } }).join("\n"), h);
 if (typeof h.bbSportyResolveHandicapLine === "function" && typeof h.bbSportySidePrices === "function") {
   let hc = null, err = null;
   try { hc = h.bbSportyResolveHandicapLine(mOut, "Maccabi Tel-Aviv", "BC Zalgiris Kaunas", NaN); } catch (e) { err = String(e); }
@@ -125,5 +125,18 @@ const tieT = { home: { name: "H", key: "h" }, away: { name: "A", key: "a" }, mar
   "basketball.totals": { submarkets: { "period=ot&period=ft": { selections: [].concat(tt(161.5, 1.8, 1.94), tt(160.5, 1.94, 1.8), tt(162.5, 2.1, 1.68)) } } } } };
 t("total tie: app takes Cloudbet's main 161.5 (listed first), not the lower 160.5", (r => r && r.line === 161.5 && r.over === 1.8)(ctx.bbSportyPickLine(w.cbMapMarkets(tieT).filter(m => m.id === "225"), "225")));
 
+console.log("# BB-WHOLE-TO-HALF-V1 (owner's design choice) + BB-NCAA-HCP-FILL-V1");
+const wh = { home: { name: "Hapoel Galil Elyon", key: "h" }, away: { name: "Hapoel Beer Sheva", key: "a" }, markets: {
+  "basketball.totals": { submarkets: { "period=ot&period=ft": { selections: [].concat(tt(174, 1.9, 1.87), tt(173.5, 1.84, 1.93), tt(174.5, 1.95, 1.82), tt(175, 1.99, 1.78)) } } },
+  "basketball.handicap": { submarkets: { "period=ot&period=ft": { selections: [hs("home", -5, 1.86), hs("away", -5, 1.92), hs("home", -5.5, 1.94), hs("away", -5.5, 1.84), hs("home", -4.5, 1.79), hs("away", -4.5, 2.0)] } } } } };
+const whOut = w.cbMapMarkets(wh);
+t("whole main total 174 -> engine uses 174.5 with Cloudbet's 174.5 prices", (r => r && r.line === 174.5 && r.over === 1.95 && r.under === 1.82)(ctx.bbSportyPickLine(whOut.filter(m => m.id === "225"), "225")));
+t("whole main total with no .5 line listed -> 167.5 shown, no prices", (r => r && r.line === 167.5 && r.over === null && r.halfFromWhole === 167)(ctx.bbSportyPickLine([mk(167, 1.9, 1.9)], "225")));
+t("a typed (wanted) whole line is never changed", ctx.bbSportyPickLine([mk(167, 1.9, 1.9), mk(167.5, 1.95, 1.85)], "225", 167).line === 167);
+const whh = h.bbSportyResolveHandicapLine(whOut, "Hapoel Galil Elyon", "Hapoel Beer Sheva", NaN);
+t("whole main spread -5 -> engine uses -4.5 with its prices", whh && whh.line === -4.5 && whh.homePrice === 1.79, whh);
+t("half lines are untouched (UT Martin spread stays -8.5)", (x => x && x.line === -8.5)(h.bbSportyResolveHandicapLine(w.cbMapMarkets(utm), "UT Martin Skyhawks", "Northwestern State", NaN)));
+{ const f = {}; vm.createContext(f); vm.runInContext(fn(html, "bbSportyFieldAllowedForLeague"), f);
+  t("NCAA fills the FT handicap (Sacred Heart v Queens was left empty)", f.bbSportyFieldAllowedForLeague("hcpMarket", "ncaa") === true && f.bbSportyFieldAllowedForLeague("q1Market", "ncaa") === false); }
 console.log("\ncloudbet line tests: " + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

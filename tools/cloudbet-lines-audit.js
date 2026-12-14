@@ -94,6 +94,9 @@ function rawLadder(ev, field) {
   return { priced: listed, pricedOnly: priced, mid, lines, subsSeen };
 }
 
+/* BB-WHOLE-TO-HALF-V1 (owner's design choice, AUDIT-LOCKED #211): a whole-number Cloudbet main
+   line (167) is shown and used as the .5 line above it (167.5), so that is the expected value. */
+function halfRule(x) { return Number.isInteger(x) ? x + 0.5 : x; }
 async function main() {
   if (!KEY) { console.log("CLOUDBET_API_KEY missing; audit not run."); return 0; }
   const base = workerBase();
@@ -189,11 +192,11 @@ async function main() {
         s.missingButListed++;
         if (s.examplesMissing.length < 6) s.examplesMissing.push({ game: row.game, comp: e.compName, id: e.id, rawLines: L.priced.length, rawMid: L.mid, rawSubs: L.subsSeen.slice(0, 6), workerMarketIds: (w && w.data && w.data.markets || []).map(m => m.id + ":" + m.specifier).filter((x, k, a) => a.indexOf(x) === k).slice(0, 30), workerOk: !!(w && w.ok), workerError: w && w.error || null });
       }
-      if (got && L.mid != null && Number(got.line) !== L.mid) {
+      if (got && L.mid != null && Number(got.line) !== halfRule(L.mid)) {
         s.notMid++;
         if (s.examplesNotMid.length < 6) s.examplesNotMid.push({ game: row.game, id: e.id, picked: got.line, pickedPrices: [got.over, got.under], rawMid: L.mid, midPrices: [L.lines[L.mid].over, L.lines[L.mid].under], ladder: L.priced });
       }
-      row.fields[f] = { picked: got ? got.line : null, rawMid: L.mid, rawLines: L.priced.length };
+      row.fields[f] = { picked: got ? got.line : null, rawMid: L.mid == null ? null : halfRule(L.mid), rawLines: L.priced.length };
     });
     /* FT spread: listed = basketball.handicap has at least one home/away pair (paused or priced). */
     {
@@ -211,8 +214,8 @@ async function main() {
       if (listed) hs.listed++;
       if (got) hs.filled++;
       if (listed && !got) { hs.missingButListed++; if (hs.examples.length < 6) hs.examples.push({ game: row.game, id: e.id, first }); }
-      if (got && first != null && Number(got.line) !== first) { hs.notMain++; if (hs.examples.length < 6) hs.examples.push({ game: row.game, id: e.id, picked: got.line, first }); }
-      row.fields.hcpMarket = { picked: got ? got.line : null, cloudbetFirst: first };
+      if (got && first != null && Number(got.line) !== halfRule(first)) { hs.notMain++; if (hs.examples.length < 6) hs.examples.push({ game: row.game, id: e.id, picked: got.line, first }); }
+      row.fields.hcpMarket = { picked: got ? got.line : null, cloudbetFirst: first == null ? null : halfRule(first) };
     }
     row.unknownMarketKeys = (w && w.marketKeyDiagnostic && w.marketKeyDiagnostic.unknown) || [];
     report.push(row);
