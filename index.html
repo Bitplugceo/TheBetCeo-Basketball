@@ -111130,16 +111130,73 @@ function rSeries() {
   return o;
 }
 /* newest game date used by the fetched windows (both sides), for the point-in-time check */
-function rNewestWindowMs() {
-  var root = (typeof AppState !== "undefined" && AppState.context && AppState.context.data) || {}, newest = 0, seen = 0;
-  ["A", "B"].forEach(function (side) {
-    var ov = root[side] && root[side].overall || {};
-    Object.keys(ov).forEach(function (k) {
-      if (!/Dates5?$/.test(k) || !Array.isArray(ov[k])) return;
-      ov[k].forEach(function (d) { var t = Date.parse(String(d)); if (isFinite(t)) { seen++; if (t > newest) newest = t; } });
-    });
+/* Point-in-time Last-10 windows for every market, computed from the provider game store
+   (bbQxStoreLoad: full results with quarter scores, filled by the app's own fetch) with the
+   Evidence Engine's tested pointInTimeWindow: only games whose final was available before
+   the original prediction time, newest first, capped at 10, never padded, never mixing a
+   period from the full-game score. */
+function rStoreSeries(b0, leagueVal, cutoffMs) {
+  var E = window.BBEvidence;
+  var st = typeof bbQxStoreLoad === "function" ? bbQxStoreLoad() : null;
+  if (!E || !st || !st.games) return { error: "STORE_UNAVAILABLE" };
+  var L = lk(leagueVal), names = st.teams || {}, games = [];
+  Object.keys(st.games).forEach(function (key) {
+    var g = st.games[key];
+    if (!g || !isFinite(Number(g.t))) return;
+    if (lk(g.utn) !== L && lk(g.ut) !== L) return;
+    games.push({ key: key, g: g, id: String(key.split(":").pop()) });
   });
-  return { newest: newest, seen: seen };
+  if (!games.length) return { error: "STORE_HAS_NO_GAMES_FOR_LEAGUE" };
+  function codeFor(side, name) {
+    var ids = typeof selectedTeamIds !== "undefined" && selectedTeamIds ? selectedTeamIds : {};
+    var sel = ids[side] != null ? String(ids[side]) : "";
+    if (sel && games.some(function (x) { return String(x.g.h) === sel || String(x.g.a) === sel; })) return sel;
+    var want = rNorm(name), hits = {};
+    games.forEach(function (x) {
+      [x.g.h, x.g.a].forEach(function (c) { if (rNorm(names[c] || names[String(c)] || "") === want) hits[String(c)] = 1; });
+    });
+    var k = Object.keys(hits);
+    return k.length === 1 ? k[0] : (k.length > 1 ? "AMBIGUOUS" : "");
+  }
+  var cA = codeFor("A", b0.homeTeam || b0.teamAName), cB = codeFor("B", b0.awayTeam || b0.teamBName);
+  if (!cA || !cB) return { error: "TEAM_NOT_IN_STORE" };
+  if (cA === "AMBIGUOUS" || cB === "AMBIGUOUS" || cA === cB) return { error: "AMBIGUOUS_TEAM_IDENTITY" };
+  function rows(code) {
+    return games.filter(function (x) { return String(x.g.h) === code || String(x.g.a) === code; }).map(function (x) {
+      var g = x.g, home = String(g.h) === code;
+      var my = home ? g.hr : g.ar, op = home ? g.ar : g.hr;
+      var hp = Array.isArray(g.hp) ? g.hp : null, ap = Array.isArray(g.ap) ? g.ap : null;
+      var mq = home ? hp : ap, oq = home ? ap : hp, per = {};
+      if (g.rv && mq && oq) {
+        if (mq.length >= 4 && oq.length >= 4) {
+          [0, 1, 2, 3].forEach(function (i) { per["q" + (i + 1)] = [Number(mq[i]), Number(oq[i])]; });
+          per.h1 = [Number(mq[0]) + Number(mq[1]), Number(oq[0]) + Number(oq[1])];
+          per.h2 = [Number(mq[2]) + Number(mq[3]), Number(oq[2]) + Number(oq[3])];
+        } else if (mq.length >= 2 && oq.length >= 2) {
+          per.h1 = [Number(mq[0]), Number(oq[0])];
+          per.h2 = [Number(mq[1]), Number(oq[1])];
+        }
+      }
+      return { id: x.id, opp: home ? String(g.a) : String(g.h), scheduledAt: Number(g.t), final: isFinite(Number(my)) && isFinite(Number(op)), competitionId: g.competitionId || null, scored: Number(my), allowed: Number(op), periods: per };
+    });
+  }
+  var rA = rows(cA), rB = rows(cB), series = {}, depth = {};
+  var targetId = b0.eventId ? String(b0.eventId) : null;
+  ["ft", "h1", "h2", "q1", "q2", "q3", "q4"].forEach(function (per) {
+    var wA = E.pointInTimeWindow(rA, { cutoffMs: cutoffMs, n: 10, period: per, excludeEventId: targetId });
+    var wB = E.pointInTimeWindow(rB, { cutoffMs: cutoffMs, n: 10, period: per, excludeEventId: targetId });
+    if (!wA.n && !wB.n) return;
+    /* H2H: the two teams' own scores in their meetings before the cutoff (newest first) */
+    var h2 = per === "ft" || per === "h1" || per === "h2" || /^q[1-4]$/.test(per) ? E.pointInTimeWindow(rA.filter(function (r) { return r.opp === cB; }), { cutoffMs: cutoffMs, n: 10, period: per, excludeEventId: targetId }) : { scored: [], allowed: [] };
+    series[per] = { aS: wA.scored, aA: wA.allowed, bS: wB.scored, bA: wB.allowed, aH: h2.scored, bH: h2.allowed };
+    depth[per] = Math.min(wA.n, wB.n);
+  });
+  if (!series.ft) return { error: "NO_WINDOW_BEFORE_PREDICTION" };
+  var ft = series.ft;
+  series.team_a = series.ft; series.team_b = series.ft; series.winner = series.ft; series.handicap = series.ft;
+  if (series.h1) { series.h1_team_a = series.h1; series.h1_team_b = series.h1; }
+  if (series.q1) { series.q1_team_a = series.q1; series.q1_team_b = series.q1; }
+  return { series: series, depth: depth, teamCodes: [cA, cB] };
 }
 function rDayKeys(ms) {
   var out = [];
@@ -111215,23 +111272,21 @@ async function reconstruct() {
       await waitFor(function () { return !!window.__bbFixtureFetchP; }, 20000);
       if (window.__bbFixtureFetchP) { try { await withTimeout(window.__bbFixtureFetchP, 90000, "stats fetch"); } catch (_sf) {} }
       await waitFor(function () { return !(window.__bbFetchBusy > 0); }, 60000);
-      var series = rSeries();
-      if (!series.ft || series.ft.aS.length < 5 || series.ft.bS.length < 5) { refuse(k, "SOURCE_RETURNED_FEWER_THAN_5_GAMES"); continue; }
       var predMs = Math.min.apply(null, g.map(function (b) { return Number(b.capturedAtMs) || Number(b.eventDateMs); }));
-      var win = rNewestWindowMs();
-      if (!win.seen) { refuse(k, "WINDOW_DATES_UNAVAILABLE"); continue; }
-      if (win.newest >= evMs - 60000) { refuse(k, "WINDOW_CONTAINS_THE_GAME_OR_LATER"); continue; }
-      /* every window game must have finished (start + 3.5 h bound) before the original prediction */
-      if (win.newest + 3.5 * 3600000 > predMs) { refuse(k, "WINDOW_NEWER_THAN_PREDICTION_TIME"); continue; }
+      if (!(predMs <= evMs)) predMs = evMs;
+      var built = rStoreSeries(b0, leagueVal, predMs);
+      if (built.error) { refuse(k, built.error); continue; }
+      var series = built.series;
+      if (!(built.depth.ft >= 3)) { refuse(k, "FEWER_THAN_3_GAMES_BEFORE_PREDICTION"); continue; }
       var markets = [];
       g.forEach(function (b) { (b.markets || []).forEach(function (m) { if (m) markets.push(JSON.parse(JSON.stringify(m))); }); });
-      var depth = Math.min(series.ft.aS.length, series.ft.bS.length);
+      var depth = built.depth.ft;
       var rb = {
         id: "BBAL-RECON-L10-" + (typeof bbALHash === "function" ? bbALHash(k) : k.replace(/[^A-Za-z0-9]/g, "").slice(0, 60)),
         source: "l10-reconstruction",
         reconstructed: true,
         reconstructionKey: k,
-        reconstruction: { version: "BB-L10-RECONSTRUCT-V1", at: new Date().toISOString(), runId: runId, sourceFixtureId: srcFixtureId, provider: providerFor(leagueVal), cutoffRule: "app point-in-time windows end before the game start; every window game finished >= 3.5 h before the original prediction time", newestWindowGameMs: win.newest, predictionMs: predMs, ftDepth: depth, complete10: depth >= 10 },
+        reconstruction: { version: "BB-L10-RECONSTRUCT-V1", at: new Date().toISOString(), runId: runId, sourceFixtureId: srcFixtureId, provider: providerFor(leagueVal), cutoffRule: "Evidence Engine pointInTimeWindow over the provider game store: only games whose final was available (start + 3.5 h) before the original prediction time; newest 10; no padding; periods never taken from full-game scores", predictionMs: predMs, depthByPeriod: built.depth, ftDepth: depth, complete10: depth >= 10 },
         league: b0.league, eventId: b0.eventId, rawEventId: b0.rawEventId, eventKey: b0.eventKey, eventIdVerified: b0.eventIdVerified === true, eventIdentityVerified: b0.eventIdentityVerified === true,
         eventDate: b0.eventDate, eventDateMs: evMs, capturedAt: new Date(predMs).toISOString(), capturedAtMs: predMs,
         homeTeam: b0.homeTeam, awayTeam: b0.awayTeam, teamAName: b0.teamAName, teamBName: b0.teamBName, roleA: b0.roleA,

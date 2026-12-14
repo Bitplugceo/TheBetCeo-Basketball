@@ -227,6 +227,35 @@ console.log("# BB-SHADOW-SLATE-V1");
   t("evidence runner does not run inside shadow instances", /if \(window\.__bbShadowRun !== true\) \{\n  setTimeout\(function \(\) \{ run\(false\); \}, 120000\);/.test(src));
 }
 
+/* ------------------------------------------------------------- Last-10 rebuild from the game store */
+console.log("# BB-L10-RECONSTRUCT-V1");
+{
+  const engineSrc = fs.readFileSync(path.join(__dirname, "..", "shared", "bb-evidence-engine.js"), "utf8");
+  const block = slice("/* === BB-SHADOW-SLATE-V1 BEGIN === */", "/* === BB-SHADOW-SLATE-V1 END === */");
+  const grab = name => { const i = block.indexOf("function " + name + "("); let d = 0, k = block.indexOf("{", i); for (; k < block.length; k++) { if (block[k] === "{") d++; else if (block[k] === "}") { d--; if (!d) break; } } return block.slice(i, k + 1); };
+  const H = 3600e3, T0 = Date.UTC(2026, 10, 1);
+  const store = { teams: { "1": "Alpha", "2": "Beta", "3": "Gamma" }, games: {} };
+  const add = (id, t, h, a, hq, aq) => { store.games["qx:espn:C:2026:nba:" + id] = { t, h, a, utn: "nba", ut: "nba", rv: true, hr: hq.reduce((x, y) => x + y), ar: aq.reduce((x, y) => x + y), hp: hq, ap: aq, competitionId: "C" }; };
+  for (let i = 0; i < 12; i++) add("a" + i, T0 + i * 48 * H, "1", "3", [25 + i, 25, 25, 25], [20, 20, 20, 20]);
+  for (let i = 0; i < 12; i++) add("b" + i, T0 + i * 48 * H, "3", "2", [22, 22, 22, 22], [30, 30, 30, 30 + i]);
+  add("h1", T0 + 3 * 48 * H + 6 * H, "1", "2", [28, 28, 28, 28], [21, 21, 21, 21]);
+  const target = T0 + 11 * 48 * H + 12 * H;
+  const pred = target - 4 * H;
+  add("leak", pred - 2 * H, "1", "3", [99, 99, 99, 99], [1, 1, 1, 1]);
+  const ctx = { console, Math, JSON, Object, Array, String, Number, isFinite, window: {}, selectedTeamIds: {}, bbQxStoreLoad: () => store };
+  vm.createContext(ctx);
+  vm.runInContext(engineSrc, ctx);
+  ctx.window.BBEvidence = ctx.BBEvidence;
+  vm.runInContext(["lk", "rNorm", "rStoreSeries"].map(grab).join("\n") + "\nthis.__r = rStoreSeries;", ctx);
+  const out = ctx.__r({ homeTeam: "Alpha", awayTeam: "Beta", eventId: "T1" }, "nba", pred);
+  t("rebuild builds every market's window from the game store", !out.error && ["ft", "h1", "h2", "q1", "q2", "q3", "q4"].every(p => out.series[p]), out.error);
+  t("Last-10 is capped at 10 and newest first (games 11-12 stripped)", out.series.ft.aS.length === 10 && out.series.ft.bS.length === 10 && out.series.ft.aS[0] > out.series.ft.aS[9]);
+  t("a game that finished after the prediction time never enters the window", out.series.ft.aS.indexOf(396) === -1 && out.series.q1.aS.indexOf(99) === -1);
+  t("period windows come from period scores, never full-game scores", out.series.q1.aS[0] === 36 && out.series.h1.bA[0] === 44 && out.series.q4.bS[0] === 41);
+  t("H2H uses only meetings before the prediction", out.series.ft.aH.length === 1 && out.series.ft.aH[0] === 112 && out.series.ft.bH[0] === 84);
+  t("ambiguous or unknown teams are refused", ctx.__r({ homeTeam: "Nobody", awayTeam: "Beta" }, "nba", pred).error === "TEAM_NOT_IN_STORE");
+}
+
 /* ------------------------------------------------------------- runner */
 console.log("# BB-EVIDENCE-RUNNER-V1");
 {
