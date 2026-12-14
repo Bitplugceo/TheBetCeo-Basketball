@@ -138,5 +138,28 @@ t("whole main spread -5 -> engine uses -4.5 with its prices", whh && whh.line ==
 t("half lines are untouched (UT Martin spread stays -8.5)", (x => x && x.line === -8.5)(h.bbSportyResolveHandicapLine(w.cbMapMarkets(utm), "UT Martin Skyhawks", "Northwestern State", NaN)));
 { const f = {}; vm.createContext(f); vm.runInContext(fn(html, "bbSportyFieldAllowedForLeague"), f);
   t("NCAA fills the FT handicap (Sacred Heart v Queens was left empty)", f.bbSportyFieldAllowedForLeague("hcpMarket", "ncaa") === true && f.bbSportyFieldAllowedForLeague("q1Market", "ncaa") === false); }
-console.log("\ncloudbet line tests: " + pass + " passed, " + fail + " failed");
-process.exit(fail ? 1 : 0);
+console.log("# BB-SLATE-PREFETCH-V1 (Worker /sporty/events + app slate ids)");
+(async () => {
+  const b = { URL, setTimeout, clearTimeout, Promise, JSON, Object, String, Date, calls: [] };
+  vm.createContext(b);
+  vm.runInContext("var BB_SPORTY_CORS = {};\nfunction bbSportyJson(o, st){ return { status: st, json: async () => o }; }\n" +
+    "async function cbEventRoute(req, u, env){ calls.push(u.search); var id = u.searchParams.get('id'); if (id === '3') return { status: 502, json: async () => ({ ok: false }) }; if (id === '4') return new Promise(function(){}); return { status: 200, json: async () => ({ ok: true, data: { markets: [{ id: '225' }] }, quoteAgeMs: 0 }) }; }\n" +
+    fn(worker, "cbEventsBatchRoute").replace("function cbEventsBatchRoute", "var CB_BATCH_MAX_IDS = 15;\nasync function cbEventsBatchRoute"), b);
+  const ids = Array.from({ length: 20 }, (_, i) => String(i + 1)).join(",");
+  const t0 = Date.now();
+  const r = await b.cbEventsBatchRoute({}, new URL("https://w.example/sporty/events?fresh=1&ids=sr:match:1,1,2,3,4,bad," + ids), {});
+  const js = await r.json();
+  t("batch: one request returns many games, keyed sr:match:<id>, duplicates and bad ids dropped", r.status === 200 && js.events["sr:match:1"] && js.events["sr:match:2"] && !js.events["sr:match:3"]);
+  t("batch: at most 15 games per request", b.calls.length === 15, b.calls.length);
+  t("batch: a failed or slow game is listed as missing, never blocks the rest", js.missing.indexOf("sr:match:3") >= 0 && js.missing.indexOf("sr:match:4") >= 0 && Date.now() - t0 < 12000);
+  t("batch: each game is built by the same single-event route with fresh passed through", b.calls.every(q => /fresh=1/.test(q)));
+  const a = {}; vm.createContext(a);
+  vm.runInContext("var BB_SLATE_PREFETCH_HORIZON_MS = 48 * 36e5;\n" + fn(html, "bbSportySlateIds"), a);
+  const now = Date.now() / 1e3;
+  const opts = [{ value: "" , dataset: {} }, { value: "x", dataset: { srMatchId: "37707239", eventTimestamp: String(now + 3600) } }, { value: "y", dataset: { sportyEventId: "sr:match:37689824", eventTimestamp: String(now + 7200) } }, { value: "z", dataset: { srMatchId: "37707239", eventTimestamp: String(now + 3600) } }, { value: "old", dataset: { srMatchId: "1", eventTimestamp: String(now - 7200) } }];
+  const got = a.bbSportySlateIds({ options: opts });
+  t("app: slate ids come from the match list (sr:match keys, no duplicates, started games skipped)", JSON.stringify(got) === JSON.stringify(["sr:match:37707239", "sr:match:37689824"]), got);
+  t("app: Select match is wired to load the slate ahead", /fixtureSelect\.addEventListener\(t, function\(\) \{\nbbSportyPrefetchSlate\("open-list"\)/.test(html) && /bbSpEventStore\(k, \{/.test(html));
+  console.log("\ncloudbet line tests: " + pass + " passed, " + fail + " failed");
+  process.exit(fail ? 1 : 0);
+})();
