@@ -50,39 +50,80 @@ async function main() {
   if (process.env.BB_SHADOW_LEAGUES) qs.set("leagues", process.env.BB_SHADOW_LEAGUES);
   if (process.env.BB_SHADOW_DRY === "1") qs.set("dryRun", "1");
   if (process.env.BB_SHADOW_RECONSTRUCT === "1") qs.set("reconstruct", "1");
-  /* the page stops starting new work 8 minutes before the job budget so it can upload */
-  qs.set("budgetMin", String(Math.max(2, Math.round(budgetMs / 60000) - 8)));
 
   const srv = await serve();
   const port = srv.address().port;
-  const browser = await chromium.launch(process.env.BB_CHROMIUM_PATH ? { executablePath: process.env.BB_CHROMIUM_PATH } : {});
-  const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
-  const page = await ctx.newPage();
   const pageErrors = [];
-  page.on("pageerror", e => { if (pageErrors.length < 50) pageErrors.push(String(e && e.message || e).slice(0, 300)); });
-  page.on("console", m => { const t = m.text(); if (/^\[shadow-slate\]/.test(t)) console.log(t); });
-  const url = "http://127.0.0.1:" + port + "/index.html?" + qs.toString();
-  console.log("Shadow slate: opening the app headless (" + qs.toString() + ")");
-  await page.goto(url, { waitUntil: "load", timeout: 180000 });
-
-  const t0 = Date.now();
-  let status = null, lastPrint = 0;
-  while (Date.now() - t0 < budgetMs) {
-    await page.waitForTimeout(5000);
-    status = await page.evaluate(() => window.__bbShadowSlateStatus || null).catch(() => null);
-    if (status && Date.now() - lastPrint > 60000) {
-      lastPrint = Date.now();
-      console.log("progress: predicted " + status.predicted + ", captured " + status.captured + ", no stats " + status.noStats + ", errors " + status.errors.length);
+  /* One page session. A crashed page (out of memory on long runs) returns its last status. */
+  async function runOnce(params, sessionBudgetMs) {
+    const browser = await chromium.launch(process.env.BB_CHROMIUM_PATH ? { executablePath: process.env.BB_CHROMIUM_PATH } : {});
+    let st = null;
+    try {
+      const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
+      const page = await ctx.newPage();
+      page.on("pageerror", e => { if (pageErrors.length < 50) pageErrors.push(String(e && e.message || e).slice(0, 300)); });
+      page.on("console", m => { const t = m.text(); if (/^\[shadow-slate\]/.test(t)) console.log(t); });
+      const q2 = new URLSearchParams(params);
+      q2.set("budgetMin", String(Math.max(2, Math.round(sessionBudgetMs / 60000) - 6)));
+      console.log("Shadow slate: opening the app headless (" + q2.toString() + ")");
+      await page.goto("http://127.0.0.1:" + port + "/index.html?" + q2.toString(), { waitUntil: "load", timeout: 180000 });
+      const t0 = Date.now();
+      let lastPrint = 0;
+      while (Date.now() - t0 < sessionBudgetMs) {
+        await page.waitForTimeout(5000);
+        const cur = await page.evaluate(() => window.__bbShadowSlateStatus || null).catch(() => null);
+        if (cur) st = cur;
+        if (st && Date.now() - lastPrint > 60000) {
+          lastPrint = Date.now();
+          console.log("progress: predicted " + st.predicted + ", captured " + st.captured + ", no stats " + st.noStats + ", errors " + st.errors.length + (st.reconstruct ? ", rebuilt " + st.reconstruct.uploaded + "/" + st.reconstruct.attempted : ""));
+        }
+        if (st && st.done) break;
+      }
+    } catch (e) {
+      console.log("Page session ended early: " + String(e && e.message || e).slice(0, 160) + " (the next session continues; uploaded games are kept)");
+      if (st) st.crashed = true;
+    } finally {
+      await browser.close().catch(() => {});
     }
-    if (status && status.done) break;
+    return st;
   }
-  await browser.close();
+
+  let status = null;
+  if (process.env.BB_SHADOW_RECONSTRUCT === "1") {
+    /* Rebuild in chunks, each in a fresh browser, so memory never accumulates across hundreds
+       of games (a single page crashed on 2026-12-14). Every chunk restores the vault first, so
+       games already rebuilt are skipped. */
+    const chunk = Math.max(5, Number(process.env.BB_SHADOW_CHUNK) || 40);
+    const tAll = Date.now();
+    const sum = { legacyGames: 0, alreadyDone: 0, attempted: 0, uploaded: 0, stored: 0, refused: {} };
+    const add = ["complete10", "partial", "complete10_h1", "complete10_q1", "complete10_q4", "venueFull", "venuePartial", "venueSeasonPadded", "competitionStrict", "competitionByLeagueOnly", "currentSeasonFull", "currentSeasonIncomplete"];
+    let chunks = 0, emptyChunks = 0;
+    while (sum.attempted < max && Date.now() - tAll < budgetMs - 10 * 60000) {
+      const remaining = budgetMs - (Date.now() - tAll);
+      const params = Object.fromEntries(qs.entries());
+      params.max = String(Math.min(chunk, max - sum.attempted));
+      const st = await runOnce(params, Math.min(remaining - 5 * 60000, 45 * 60000));
+      chunks++;
+      if (!st || !st.reconstruct) { emptyChunks++; if (emptyChunks >= 2) break; continue; }
+      status = st;
+      const R = st.reconstruct;
+      if (chunks === 1 || !sum.legacyGames) { sum.legacyGames = R.legacyGames; sum.alreadyDone = R.alreadyDone; }
+      sum.attempted += R.attempted; sum.uploaded += R.uploaded; sum.stored += R.stored || 0;
+      Object.keys(R.refused || {}).forEach(k => { sum.refused[k] = (sum.refused[k] || 0) + R.refused[k]; });
+      add.forEach(k => { sum[k] = (sum[k] || 0) + (R[k] || 0); });
+      console.log("chunk " + chunks + ": attempted " + R.attempted + ", rebuilt " + R.uploaded + ", stored " + (R.stored || 0) + (st.crashed ? " (page crashed; continuing)" : ""));
+      if (R.attempted === 0) break;
+    }
+    if (status) status.reconstruct = sum;
+  } else {
+    status = await runOnce(Object.fromEntries(qs.entries()), budgetMs);
+  }
   srv.close();
 
   if (!status) { console.log("Shadow slate: the app never reported a status (boot failure). Page errors: " + JSON.stringify(pageErrors.slice(0, 5))); return 1; }
   if (status.reconstruct) {
     const R = status.reconstruct;
-    console.log("Last-10 reconstruction: legacy games " + R.legacyGames + " · already rebuilt " + R.alreadyDone + " · attempted this run " + R.attempted + " · rebuilt " + R.uploaded + " · stored in R2 " + (R.stored || 0));
+    console.log("Last-10 reconstruction: legacy games " + R.legacyGames + " · already rebuilt (venue/strict V2) before this run " + R.alreadyDone + " · attempted this run " + R.attempted + " · rebuilt " + R.uploaded + " · stored in R2 " + (R.stored || 0));
     console.log("Refused (never uploaded, reason): " + JSON.stringify(R.refused));
     console.log("Strict overall window: current season full 10 " + (R.currentSeasonFull || 0) + " · current season incomplete (live would give NO PLAY) " + (R.currentSeasonIncomplete || 0) + " · exact competition " + (R.competitionStrict || 0) + " · competition by league only (no competition id) " + (R.competitionByLeagueOnly || 0));
     console.log("Venue windows (side each team played in the game, cut at the prediction): both full 10 " + (R.venueFull || 0) + " · partial " + (R.venuePartial || 0) + " · games using previous-season padding (#180 rule) " + (R.venueSeasonPadded || 0));
