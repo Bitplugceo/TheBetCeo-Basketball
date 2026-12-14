@@ -171,20 +171,37 @@ console.log("# replay");
   const m = indexSrc.match(/function coreProj\(s, wOff, hCap, rho, marketKey\) \{[\s\S]*?return A \+ B;\n\}\n/);
   t("OMEGA coreProj found in index.html", !!m);
   if (m) {
-    const omega = new Function("mean", m[0] + "\nreturn coreProj;")(a => a.reduce((x, y) => x + y, 0) / a.length);
+    const omega = new Function("mean", "BB_LIVE_FORM_WINDOW", m[0] + "\nreturn coreProj;")(a => a.reduce((x, y) => x + y, 0) / a.length, 10);
     const r = E.rng(7);
     let maxDiff = 0;
     for (let i = 0; i < 400; i++) {
       const s = { aS: series10(r, 80), aA: series10(r, 78), bS: series10(r, 76), bA: series10(r, 82), aH: i % 2 ? series10(r, 80).slice(0, 3 + (i % 7)) : [], bH: [] };
       s.bH = s.aH.map(v => v - 4);
-      const cfg = { window: 5, wOff: [0.3, 0.5, 0.7][i % 3], hCap: [0, 0.35, 0.5][i % 3], rho: [1, 0.9, 0.8][i % 3] };
+      const cfg = { window: 10, wOff: [0.3, 0.5, 0.7][i % 3], hCap: [0, 0.35, 0.5][i % 3], lam: 0 };
       ["ft", "team_a", "team_b", "winner"].forEach(mk => {
-        const a = omega(s, cfg.wOff, cfg.hCap, cfg.rho, mk), b = E.coreProjection(s, mk, cfg);
+        const a = omega(s, cfg.wOff, cfg.hCap, 1, mk), b = E.coreProjection(s, mk, cfg);
         maxDiff = Math.max(maxDiff, Math.abs(a - b));
       });
     }
-    t("replica equals OMEGA coreProj at window 5 (400 cases x 4 markets)", maxDiff < 1e-9, maxDiff);
+    t("flat replica equals the OMEGA coreProj mirror at the live 10-game window (400 cases x 4 markets)", maxDiff < 1e-9, maxDiff);
   }
+  /* The replica's per-side mean must equal the LIVE bbL10RecencyBlendMean shipped in index.html. */
+  const lm = indexSrc.match(/function bbL10RecencyBlendMean\(values, league, market\) \{[\s\S]*?\nreturn blended;\n\}\n/);
+  t("live bbL10RecencyBlendMean found in index.html", !!lm);
+  if (lm) {
+    const r = E.rng(11);
+    let maxDiff = 0;
+    [0, 0.7, 0.8, 0.9].forEach(lam => {
+      const live = new Function("bbStrictFinite", "bbRecencyBlendLambdaFor", lm[0] + "\nreturn bbL10RecencyBlendMean;")(v => typeof v === "number" && isFinite(v), () => lam);
+      for (let i = 0; i < 200; i++) {
+        const v = series10(r, 80).slice(0, 1 + (i % 10));
+        maxDiff = Math.max(maxDiff, Math.abs(live(v, "nba", "ft") - E.recencyBlendMean(v, lam)));
+      }
+    });
+    t("replica mean equals the live Last-10 recency blend (800 cases, lambda 0/0.7/0.8/0.9)", maxDiff < 1e-9, maxDiff);
+  }
+  t("live baseline is the Last-10 window with lambda 0.8", E.LIVE_BASELINE.window === 10 && E.LIVE_BASELINE.lam === 0.8);
+  t("index.html declares the live window as 10", /var BB_LIVE_FORM_WINDOW = 10;/.test(indexSrc));
   const b = makeBatches({ seed: "d", n: 5 });
   const rows = E.flatten(b);
   t("delta replay of the live baseline reproduces stored projection", rows.every(r => near(E.deltaReplay(r, E.LIVE_BASELINE), r.baseProjection, 1e-9)));
@@ -195,10 +212,10 @@ console.log("# replay");
 /* ---------------------------------------------------------------- projection lab */
 console.log("# projection experiments");
 {
-  const truth = { window: 10, wOff: 0.7, hCap: 0.35, rho: 1 };
+  const truth = { window: 5, wOff: 0.7, hCap: 0.35, lam: 0 };
   const real = E.projectionExperiment(E.flatten(makeBatches({ seed: "real", n: 420, truth })), "nba|ft");
-  t("planted effect (L10, 70/30) is VALIDATED", real.status === "VALIDATED", { status: real.status, reasons: real.reasons, cand: real.candidate });
-  t("chosen candidate uses the 10-game window", real.candidateCfg && real.candidateCfg.window === 10, real.candidate);
+  t("planted effect (L5 flat, 70/30 vs live L10) is VALIDATED", real.status === "VALIDATED", { status: real.status, reasons: real.reasons, cand: real.candidate });
+  t("chosen candidate uses the planted 5-game window", real.candidateCfg && real.candidateCfg.window === 5, real.candidate);
   let falseValidated = 0;
   for (let k = 0; k < 6; k++) {
     const noise = E.projectionExperiment(E.flatten(makeBatches({ seed: "noise" + k, n: 300 })), "noise|ft");
@@ -224,10 +241,13 @@ console.log("# threshold experiments");
     if (r() < 0.3) { const off = 7 + r() * 3; return Math.round(truth + (r() < 0.5 ? -off : off)) + 0.5; }
     return Math.round(truth + (r() - 0.5)) + 0.5;
   };
-  const truth = { window: 5, wOff: 0.5, hCap: 0.35, rho: 1 };
+  const truth = { window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8 };
   const res = E.thresholdExperiment(E.flatten(makeBatches({ seed: "thr", n: 900, truth, lineFn, priced: true, hiddenAmp: 8 })), "nba|ft");
   /* real edges in this world are >= ~3 points (stale by 7-10, minus up to 4 of hidden info) */
-  t("threshold lab skips the noise region and picks 3..7", res.chosenThreshold >= 3 && res.chosenThreshold <= 7, { chosen: res.chosenThreshold, curve: res.trainCurve && res.trainCurve.slice(8, 14) });
+  /* Sharp-line edges (|edge| <= 4) are zero-EV noise here; stale-line edges (>= 3) are the profit. Thresholds
+     2..4 differ by ~1% of total profit, so sampling decides among them; 0..1.5 must never win. */
+  t("threshold lab skips the pure-noise region and picks 2..7", res.chosenThreshold >= 2 && res.chosenThreshold <= 7, { chosen: res.chosenThreshold, curve: res.trainCurve && res.trainCurve.slice(2, 14) });
+  t("chosen threshold is profitable on unseen validation games", res.validation && res.validation.roi > 0.2, res.validation);
   t("threshold lab VALIDATED on unseen data at actual prices", res.status === "VALIDATED", { status: res.status, reasons: res.reasons, val: res.validation, fwd: res.forward });
   let flatValidated = 0;
   for (let k = 0; k < 5; k++) {

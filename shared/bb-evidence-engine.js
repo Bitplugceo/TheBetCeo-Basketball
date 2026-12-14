@@ -426,7 +426,13 @@
         seriesDepth: seriesDepth(series),
         quality: q.status,
         qualityReasons: q.reasons,
-        shadowVeto: m.features && m.features.bbBrShadowVeto ? String(m.features.bbBrShadowVeto) : null
+        shadowVeto: m.features && m.features.bbBrShadowVeto ? String(m.features.bbBrShadowVeto) : null,
+        /* The evidence-promoted setting that was live for this pick (canary/champion arm), if
+           any. Replay subtracts THIS, not the default baseline, so promoted picks replay
+           correctly. */
+        liveCfg: parseCfg(m.features && m.features.bbEvLiveCfg),
+        liveArm: m.features && m.features.bbEvArm ? String(m.features.bbEvArm) : null,
+        shadowSlate: !!(b && b.shadowSlate === true)
       });
     });
     return rows;
@@ -511,20 +517,28 @@
 
   /* ------------------------------------------------------------------ replay */
 
-  /* Counterfactual core projection. Mirrors the OMEGA Core Lab replica of the live
-     recent-form blend, with the window, recency decay, offense weight and H2H share as
-     explicit, testable parameters.
-     cfg: {window:5|10, wOff:0..1, hCap:0..1, rho:(0,1]} */
+  /* Counterfactual core projection. Mirrors the LIVE recent-form formula (verified in a
+     headless run of index.html on 2026-12-14): per-side mean over the newest `window`
+     games using bbL10RecencyBlendMean — flat mean pulled toward a lambda^i recency mean by
+     n/(n+2) (lambda 0 = flat mean) — then a 50/50 offence/opponent-defence blend and the
+     H2H share ramp n/(n+5). Window, lambda, offence weight and H2H cap are the testable
+     parameters.  cfg: {window:5|10, wOff:0..1, hCap:0..1, lam:[0,0.95]} */
+  function recencyBlendMean(values, lam) {
+    var v = values.filter(isFinite), n = v.length;
+    if (!n) return NaN;
+    var flat = 0;
+    for (var i = 0; i < n; i++) flat += v[i];
+    flat /= n;
+    if (!(lam > 0) || n < 2) return flat;
+    var num = 0, den = 0;
+    for (var j = 0; j < n; j++) { var w = Math.pow(lam, j); num += v[j] * w; den += w; }
+    var rec = den > 0 ? num / den : flat;
+    return flat + (rec - flat) * (n / (n + 2));
+  }
   function coreProjection(series, market, cfg) {
     if (!series) return NaN;
-    var win = cfg.window || 5, r = cfg.rho > 0 ? cfg.rho : 1;
-    function wavg(a) {
-      var v = a.slice(0, win);
-      if (!v.length) return NaN;
-      var ws = 0, vs = 0;
-      for (var i = 0; i < v.length; i++) { var w = Math.pow(r, i); ws += w; vs += w * v[i]; }
-      return vs / ws;
-    }
+    var win = cfg.window || 10, lam = cfg.lam > 0 ? cfg.lam : 0;
+    function wavg(a) { return recencyBlendMean(a.slice(0, win), lam); }
     var aS = wavg(series.aS), aA = wavg(series.aA), bS = wavg(series.bS), bA = wavg(series.bA);
     if (![aS, aA, bS, bA].every(isFinite)) return NaN;
     var A = cfg.wOff * aS + (1 - cfg.wOff) * bA, B = cfg.wOff * bS + (1 - cfg.wOff) * aA;
@@ -541,18 +555,29 @@
     return A + B;
   }
 
-  /* The live champion as the replica knows it (director-approved live formula: L5 window,
-     50/50 offense/defence, H2H cap 0.35 with the n/(n+5) ramp, equal recency weights). */
-  var LIVE_BASELINE = Object.freeze({ window: 5, wOff: 0.5, hCap: 0.35, rho: 1 });
+  /* The live champion as the replica knows it: Last-10 window (owner order 2026-12-14,
+     BB_LIVE_FORM_WINDOW), recency blend lambda 0.8 (bbRecencyBlendLambdaFor default),
+     50/50 offence/defence, H2H cap 0.35 with the n/(n+5) ramp. A promoted CHAMPION
+     replaces this via opts.baseline. */
+  var LIVE_BASELINE = Object.freeze({ window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8 });
 
   /* Replay mode B (counterfactual) uses DELTA replay: candidate projection =
      stored live projection + (replica(candidate) - replica(baseline)). Every other live
      adjustment (home court, injuries, pace, schedule strength, learner corrections) stays
      exactly as it was at prediction time; only the tested parameter changes. */
+  function parseCfg(v) {
+    if (!v) return null;
+    var o = v;
+    if (typeof v === "string") { try { o = JSON.parse(v); } catch (_e) { return null; } }
+    if (!o || typeof o !== "object") return null;
+    var w = Number(o.window), off = Number(o.wOff), h = Number(o.hCap), lam = Number(o.lam || 0);
+    if (!(w === 5 || w === 10) || !(off >= 0 && off <= 1) || !(h >= 0 && h <= 1) || !(lam >= 0 && lam <= 0.95)) return null;
+    return { window: w, wOff: off, hCap: h, lam: lam };
+  }
   function deltaReplay(row, cfg) {
     var base = row.baseProjection;
     if (base === null) return NaN;
-    var rb = coreProjection(row.series, row.market, LIVE_BASELINE), rc = coreProjection(row.series, row.market, cfg);
+    var rb = coreProjection(row.series, row.market, row.liveCfg || LIVE_BASELINE), rc = coreProjection(row.series, row.market, cfg);
     if (!isFinite(rb) || !isFinite(rc)) return NaN;
     return base + (rc - rb);
   }
@@ -614,14 +639,14 @@
     [5, 10].forEach(function (w) {
       [0.3, 0.4, 0.5, 0.6, 0.7].forEach(function (o) {
         [0, 0.15, 0.25, 0.35, 0.5].forEach(function (h) {
-          [1, 0.9, 0.8].forEach(function (rho) { out.push({ window: w, wOff: o, hCap: h, rho: rho }); });
+          [0, 0.7, 0.8, 0.9].forEach(function (lam) { out.push({ window: w, wOff: o, hCap: h, lam: lam }); });
         });
       });
     });
     return out;
   }
-  function cfgId(c) { return "w" + c.window + "_off" + c.wOff + "_h2h" + c.hCap + "_rho" + c.rho; }
-  function sameCfg(a, b) { return a.window === b.window && a.wOff === b.wOff && a.hCap === b.hCap && a.rho === b.rho; }
+  function cfgId(c) { return "w" + c.window + "_off" + c.wOff + "_h2h" + c.hCap + "_lam" + (c.lam || 0); }
+  function sameCfg(a, b) { return a.window === b.window && a.wOff === b.wOff && a.hCap === b.hCap && (a.lam || 0) === (b.lam || 0); }
 
   /* Forecast experiment for one scope: does any candidate blend reduce absolute error on
      unseen later games? Selection on TRAIN, confirmation on VALIDATION with Holm across the
@@ -633,15 +658,15 @@
         TOTAL_MARKETS.indexOf(r.market) >= 0 && r.series && r.seriesDepth >= 5 && r.baseProjection !== null;
     });
     var nEvents = Object.keys(usable.reduce(function (a, r) { a[r.eventKey] = 1; return a; }, {})).length;
-    var result = { scope: scopeLabel, experiment: "projection_blend", events: nEvents, rows: usable.length, baseline: cfgId(LIVE_BASELINE), status: PROMOTION.INSUFFICIENT_EVIDENCE, reasons: [] };
+    var result = { scope: scopeLabel, experiment: "projection_blend", events: nEvents, rows: usable.length, baseline: cfgId(opts.baseline || LIVE_BASELINE), status: PROMOTION.INSUFFICIENT_EVIDENCE, reasons: [] };
     if (nEvents < TIERS.research) { result.reasons.push("needs >= " + TIERS.research + " settled events with captured inputs (has " + nEvents + ")"); return result; }
     var split = chronoSplit(usable);
-    var grid = (opts.grid || candidateGrid()).filter(function (c) { return !sameCfg(c, LIVE_BASELINE); });
+    var champion = opts.baseline || LIVE_BASELINE;
+    var grid = (opts.grid || candidateGrid()).filter(function (c) { return !sameCfg(c, champion); });
     var needs10 = split.train.filter(function (r) { return r.seriesDepth >= 10; }).length;
     function absErr(r, c) { var p = deltaReplay(r, c); return isFinite(p) ? Math.abs(p - r.actual) : NaN; }
     function pairedDiffs(part, c) {
       return perEvent(part, function (r) {
-        if (c.window === 10 && r.seriesDepth < 10) return NaN;
         var e1 = absErr(r, c), e0 = Math.abs(r.baseProjection - r.actual);
         return isFinite(e1) && isFinite(e0) ? e1 - e0 : NaN;
       });
@@ -1128,7 +1153,7 @@
     /* intake */
     classifyRecord: classifyRecord, flatten: flatten, coverageMatrix: coverageMatrix, eventKeyOf: eventKeyOf,
     /* replay */
-    coreProjection: coreProjection, deltaReplay: deltaReplay, replayParity: replayParity,
+    coreProjection: coreProjection, recencyBlendMean: recencyBlendMean, deltaReplay: deltaReplay, replayParity: replayParity,
     /* labs */
     chronoSplit: chronoSplit, candidateGrid: candidateGrid, projectionExperiment: projectionExperiment,
     sideOutcome: sideOutcome, policyStats: policyStats, thresholdExperiment: thresholdExperiment,

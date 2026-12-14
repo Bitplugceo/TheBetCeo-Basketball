@@ -31,6 +31,7 @@ var LIVE_TIMEOUT_MS = 1e4;
 var LIVE_MAX_GAMES = 60;
 var LIVE_HYDRATE_MAX = 4;
 var LIVE_HYDRATE_CACHE_MS = 60000;
+var LIVE_FEED_SHARE_MS = 12000; // BB-DO-BUDGET-V1
 var LIVE_MARKETS = "219,225,223,68,90,227,228,69,70,236";
 function liveJson(obj, status, extra) {
   return new Response(JSON.stringify(obj), {
@@ -467,7 +468,22 @@ async function bbLiveRoute(request, url, env) {
     }
     const debug = url.searchParams.get("debug") === "1";
     const full = url.searchParams.get("full") === "1";
-    const feed = await fetchLiveEvents(env);
+    /* BB-DO-BUDGET-V1: every upstream live call costs at least two Durable Object requests
+       (lease + report), and a feed poll can try four endpoints. Viewers polling within
+       LIVE_FEED_SHARE_MS of each other (same isolate) now share one upstream fetch, and
+       concurrent requests wait on the same in-flight promise instead of queueing on the gate. */
+    let feed;
+    const cacheSlot = globalThis.__bbLiveFeedCache || (globalThis.__bbLiveFeedCache = { at: 0, feed: null, inflight: null });
+    if (!debug && cacheSlot.feed && cacheSlot.feed.ok && Date.now() - cacheSlot.at < LIVE_FEED_SHARE_MS) {
+      feed = cacheSlot.feed;
+    } else if (!debug && cacheSlot.inflight) {
+      feed = await cacheSlot.inflight;
+    } else {
+      const p = fetchLiveEvents(env);
+      if (!debug) cacheSlot.inflight = p;
+      try { feed = await p; } finally { if (!debug) cacheSlot.inflight = null; }
+      if (feed && feed.ok) { cacheSlot.feed = feed; cacheSlot.at = Date.now(); }
+    }
     if (!feed.ok) {
       return liveJson({
         ok: false,
@@ -555,6 +571,7 @@ var SB_SETTLE_GRACE_MS = 16200000; // 4.5h, mirrors the browser SETTLE_GRACE_MS 
 var SB_SETTLE_PAYLOAD_MAX_BYTES = 524288;
 var SB_SETTLE_QUEUE_CAP = 600;
 var SB_SETTLE_RESCAN_MS = 3600000;
+var SB_ALARM_MIN_GAP_MS = 10000; // BB-DO-BUDGET-V1: hard floor between DO alarm invocations
 var SB_SETTLE_SCAN_MAX_BATCHES = 16;
 var SB_SETTLE_SCAN_BYTES_PER_TICK = 786432;
 var SB_SETTLE_SCAN_CPU_BUDGET_MS = 8;
@@ -931,11 +948,18 @@ export class SportyBetGate {
       try { await this.repairTick(); } catch (_eRep) {}
       try { await this.settleTick(); } catch (_eSettle) {}
     } finally {
-      let next = now0 + SB_REPAIR_HEARTBEAT_MS;
+      /* BB-DO-BUDGET-V1: a stale nextAlarmAt (left in the past by a tick that returned early,
+         e.g. while the maintenance flag was unreadable) used to schedule the alarm in the
+         past, so it re-fired immediately in a tight loop and burned the free-tier daily
+         Durable Object request budget. Past values are ignored and every alarm is at least
+         SB_ALARM_MIN_GAP_MS away. */
+      const nowEnd = Date.now();
+      let next = nowEnd + SB_REPAIR_HEARTBEAT_MS;
       const rNext = Number(this.repSt && this.repSt.nextAlarmAt) || 0;
       const sNext = Number(this.settleSt && this.settleSt.nextAlarmAt) || 0;
-      if (rNext > 0) next = Math.min(next, rNext);
-      if (sNext > 0) next = Math.min(next, sNext);
+      if (rNext > nowEnd) next = Math.min(next, rNext);
+      if (sNext > nowEnd) next = Math.min(next, sNext);
+      next = Math.max(next, nowEnd + SB_ALARM_MIN_GAP_MS);
       try { await this.state.storage.setAlarm(next); } catch (_e) {}
       release();
     }
@@ -1034,7 +1058,7 @@ export class SportyBetGate {
     this.repCfg = cfg;
     let _mm = null;
     try { _mm = await bbMaintRead(this.env); } catch (_mfE) { _mm = { state: "unavailable", reason: "flag_read_failed" }; }
-    if (!_mm || _mm.state !== "disabled") { bbMaintNoteFrozenTick("repair", _mm && _mm.state || "unavailable"); return; }
+    if (!_mm || _mm.state !== "disabled") { bbMaintNoteFrozenTick("repair", _mm && _mm.state || "unavailable"); if (this.repSt && typeof this.repSt === "object") this.repSt.nextAlarmAt = now0 + SB_REPAIR_HEARTBEAT_MS; return; }
     if (cfg.enabled && cfg.userKey && this.env && this.env.BRAIN_BUCKET) {
       const sc = this.settleCfg && typeof this.settleCfg === "object" ? this.settleCfg : null;
       if (!sc || !sc.enabled || !sc.userKey) {
@@ -1129,6 +1153,9 @@ export class SportyBetGate {
         st.lastTickAt = Date.now();
         st.lastTickOutcome = outcome;
         nextAt = Math.max(nextAt, Date.now() + (cfg.enabled && cfg.userKey ? Math.max(30000, cfg.gapMs || SB_REPAIR_GAP_MS) : SB_REPAIR_HEARTBEAT_MS));
+        /* BB-DO-BUDGET-V1: nothing to do until the next rescan, so sleep until then
+           instead of waking every 30 s (2,880 idle DO requests a day). */
+        if (outcome === "done") nextAt = Math.max(nextAt, (Number(st.lastScanAt) || 0) + SB_REPAIR_RESCAN_MS);
         st.nextAlarmAt = nextAt;
         try { await this.repairPersist(); } catch (_ePersist) {}
       }
@@ -1350,7 +1377,7 @@ export class SportyBetGate {
     const now0 = Date.now();
     let _mm = null;
     try { _mm = await bbMaintRead(this.env); } catch (_mfE) { _mm = { state: "unavailable", reason: "flag_read_failed" }; }
-    if (!_mm || _mm.state !== "disabled") { bbMaintNoteFrozenTick("settle", _mm && _mm.state || "unavailable"); return; }
+    if (!_mm || _mm.state !== "disabled") { bbMaintNoteFrozenTick("settle", _mm && _mm.state || "unavailable"); if (this.settleSt && typeof this.settleSt === "object") this.settleSt.nextAlarmAt = now0 + SB_SETTLE_HEARTBEAT_MS; return; }
     const cfg = Object.assign({}, SB_SETTLE_DEFAULT, this.settleCfg && typeof this.settleCfg === "object" ? this.settleCfg : {});
     this.settleCfg = cfg;
     const active = !!(cfg.enabled && cfg.userKey && this.env && this.env.BRAIN_BUCKET);
@@ -1391,6 +1418,9 @@ export class SportyBetGate {
         if (outcome !== "paced") st.lastTickAt = Date.now();
         st.lastTickOutcome = outcome;
         nextAt = Math.max(nextAt, Date.now() + (st.phase === "scan" ? Math.max(30000, Math.min(gap, 12000)) : gap));
+        /* BB-DO-BUDGET-V1: settle "done" means waiting for the hourly rescan; waking every
+           10 s for that cost 8,640 DO requests a day. */
+        if (outcome === "done") nextAt = Math.max(nextAt, (Number(st.lastScanAt) || 0) + SB_SETTLE_RESCAN_MS);
         st.nextAlarmAt = nextAt;
         try { await this.settlePersist(); } catch (_ePersist) {}
       }
