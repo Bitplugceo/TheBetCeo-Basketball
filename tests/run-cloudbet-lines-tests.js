@@ -103,12 +103,27 @@ t("2H field uses Cloudbet's regulation (excl. OT) ladder, never the incl.-OT one
 /* app handicap resolver on the same suspended spread */
 const h = {};
 vm.createContext(h);
-vm.runInContext("function bbStrictFinite(v){return (typeof v===\"number\"||typeof v===\"string\"&&v.trim()!==\"\")&&Number.isFinite(Number(v));}\n" + ["bbSportyIsEstimatedMarket", "bbSportyIsExplicitFtHandicapLabel", "bbSportyParseHandicapSpecifier", "bbSportySidePrices", "bbSportyHandicapLadder", "bbSportyResolveHandicapLine"].map(n => { try { return fn(html, n); } catch (e) { return ""; } }).join("\n"), h);
+vm.runInContext("function bbStrictFinite(v){return (typeof v===\"number\"||typeof v===\"string\"&&v.trim()!==\"\")&&Number.isFinite(Number(v));}\n" + ["bbSportyIsEstimatedMarket", "bbSportyIsExplicitFtHandicapLabel", "bbSportyParseHandicapSpecifier", "bbSportyNameIn", "bbSportyOutcomeSide", "bbSportySidePrices", "bbSportyHandicapLadder", "bbSportyResolveHandicapLine"].map(n => { try { return fn(html, n); } catch (e) { return ""; } }).join("\n"), h);
 if (typeof h.bbSportyResolveHandicapLine === "function" && typeof h.bbSportySidePrices === "function") {
   let hc = null, err = null;
   try { hc = h.bbSportyResolveHandicapLine(mOut, "Maccabi Tel-Aviv", "BC Zalgiris Kaunas", NaN); } catch (e) { err = String(e); }
   t("suspended spread: app takes Cloudbet's main spread 1.5 with no prices", hc && hc.line === 1.5 && hc.suspended === true && hc.homePrice === null, hc || err);
 } else t("handicap resolver extractable", false);
+
+/* UT Martin v Northwestern State (37705531), raw dump run 49276578287: -8.5 (1.80/1.94) and -9.5
+   (1.94/1.80) are exactly as balanced; Cloudbet lists -8.5 first (its main). BB-CB-MAIN-TIE-V1. */
+const hs = (o, l, p) => ({ outcome: o, params: "handicap=" + l, price: p, status: "SELECTION_ENABLED" });
+const utm = { home: { name: "UT Martin Skyhawks", key: "h" }, away: { name: "Northwestern State", key: "a" }, markets: {
+  "basketball.handicap": { submarkets: { "period=ot&period=ft": { selections: [hs("home", -8.5, 1.8), hs("away", -8.5, 1.94), hs("home", -11.5, 2.3), hs("away", -11.5, 1.57), hs("home", -10.5, 2.12), hs("away", -10.5, 1.67), hs("home", -9.5, 1.94), hs("away", -9.5, 1.8), hs("home", -7.5, 1.68), hs("away", -7.5, 2.1)] } } } } };
+if (typeof h.bbSportyResolveHandicapLine === "function") {
+  const uOut = w.cbMapMarkets(utm);
+  const uh = h.bbSportyResolveHandicapLine(uOut, "UT Martin Skyhawks", "Northwestern State", NaN);
+  t("spread tie: app takes Cloudbet's main -8.5, not -9.5", uh && uh.line === -8.5 && uh.homePrice === 1.8, uh);
+}
+const tt = (l, o, u) => [{ outcome: "over", params: "total=" + l, price: o, status: "SELECTION_ENABLED" }, { outcome: "under", params: "total=" + l, price: u, status: "SELECTION_ENABLED" }];
+const tieT = { home: { name: "H", key: "h" }, away: { name: "A", key: "a" }, markets: {
+  "basketball.totals": { submarkets: { "period=ot&period=ft": { selections: [].concat(tt(161.5, 1.8, 1.94), tt(160.5, 1.94, 1.8), tt(162.5, 2.1, 1.68)) } } } } };
+t("total tie: app takes Cloudbet's main 161.5 (listed first), not the lower 160.5", (r => r && r.line === 161.5 && r.over === 1.8)(ctx.bbSportyPickLine(w.cbMapMarkets(tieT).filter(m => m.id === "225"), "225")));
 
 console.log("\ncloudbet line tests: " + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

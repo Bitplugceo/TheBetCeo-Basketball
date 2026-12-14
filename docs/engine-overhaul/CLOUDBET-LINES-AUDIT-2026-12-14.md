@@ -108,3 +108,87 @@ Cloudbet, because estimated lines are not allowed.
 - tests/run-inline-script-syntax.js: all inline scripts parse.
 - Worker deploy run 49271708917: success. Raw dump after deploy (run 49272051901) shows the paused FT
   total, spread and 1H ladders now served by the Worker.
+
+## Every game, every league (today and tomorrow), 2026-12-14
+
+You asked for every league and every match, so I checked all of them, not just a sample.
+
+- **How:** the audit ran the shipped Worker mapping code (new-worker.js) and the app's own line picker (index.html) against Cloudbet's live feed. It ran in local mode, so it used **0 Worker requests**, which kept the Cloudflare daily limit safe.
+- **First run** (run 49275905011, 288 games): every listed line in every market was filled. There was one issue. The UT Martin Skyhawks v Northwestern State spread showed -9.5, but Cloudbet's main spread was -8.5.
+- **Cause:** the two lines were exactly as balanced: -8.5 at 1.80/1.94 and -9.5 at 1.94/1.80 (raw dump run 49276578287). A rounding difference in the computer's arithmetic decided between them.
+- **Fix:** BB-CB-MAIN-TIE-V1 ([AUDIT-LOCKED #206]). When two lines are equally balanced, the engine now takes Cloudbet's own main line, the one Cloudbet lists first. This applies to spreads and to every total. Two new tests fail on the old code and pass on the new code (22 passed, 0 failed).
+- **Rerun after the fix** (run 49276991271, 282 games that had not yet started, commit 4c38be2): **0 missing, 0 off the main line, 0 issues.**
+
+| Market | Lines Cloudbet listed | Lines the engine filled | Missing | Not at Cloudbet's main line |
+|---|---|---|---|---|
+| FT total | 123 | 123 | 0 | 0 |
+| FT spread | 124 | 124 | 0 | 0 |
+| 1H total | 80 | 80 | 0 | 0 |
+| 2H total | 39 | 39 | 0 | 0 |
+| Home team total | 55 | 55 | 0 | 0 |
+| Away team total | 55 | 55 | 0 | 0 |
+| Home 1H team total | 52 | 52 | 0 | 0 |
+| Away 1H team total | 52 | 52 | 0 | 0 |
+| Q1 total | 43 | 43 | 0 | 0 |
+| Q2 total | 43 | 43 | 0 | 0 |
+| Q3 total | 43 | 43 | 0 | 0 |
+| Q4 total | 32 | 32 | 0 | 0 |
+
+### Per league (all markets, including the FT spread)
+
+| League | Games | Lines listed | Lines filled | Missing | Not at main |
+|---|---|---|---|---|---|
+| Argentina · LNB | 4 | 9 | 9 | 0 | 0 |
+| Argentina · La Liga Federal, Women | 2 | 4 | 4 | 0 | 0 |
+| Australia · NBL | 7 | 12 | 12 | 0 | 0 |
+| Australia · NBL1 South, Women | 2 | 3 | 3 | 0 | 0 |
+| Belgium · BNXT League | 1 | 6 | 6 | 0 | 0 |
+| Belgium · Belgium Division 1 Women | 1 | 3 | 3 | 0 | 0 |
+| Bosnia & Herzegovina · 1st Division | 1 | 3 | 3 | 0 | 0 |
+| Brazil · NBB | 3 | 33 | 33 | 0 | 0 |
+| Bulgaria · NBL | 1 | 12 | 12 | 0 | 0 |
+| China · NBL | 2 | 8 | 8 | 0 | 0 |
+| Chinese Taipei · P League | 1 | 3 | 3 | 0 | 0 |
+| Cyprus · Division A | 1 | 12 | 12 | 0 | 0 |
+| Czechia · 1. Liga | 1 | 3 | 3 | 0 | 0 |
+| Czechia · NBL | 1 | 11 | 11 | 0 | 0 |
+| Denmark · Basketligaen | 2 | 10 | 10 | 0 | 0 |
+| Finland · 1 Division | 1 | 2 | 2 | 0 | 0 |
+| Finland · Korisliiga | 1 | 5 | 5 | 0 | 0 |
+| France · Nationale 1 | 11 | 22 | 22 | 0 | 0 |
+| France · Pro B | 1 | 5 | 5 | 0 | 0 |
+| Georgia · Superleague | 1 | 2 | 2 | 0 | 0 |
+| Greece · Elite League | 1 | 4 | 4 | 0 | 0 |
+| Iceland · Cup | 3 | 6 | 6 | 0 | 0 |
+| Iceland · Urvalsdeild, Women | 3 | 6 | 6 | 0 | 0 |
+| International · Africa League, Women | 1 | 2 | 2 | 0 | 0 |
+| International · Champions League | 1 | 1 | 1 | 0 | 0 |
+| International · Estonian-Latvian League | 1 | 3 | 3 | 0 | 0 |
+| International · Eurocup | 7 | 54 | 54 | 0 | 0 |
+| International · Euroleague | 9 | 77 | 77 | 0 | 0 |
+| Israel · National League | 7 | 14 | 14 | 0 | 0 |
+| Israel · Super League | 3 | 33 | 33 | 0 | 0 |
+| Israel · WBL, Women | 4 | 8 | 8 | 0 | 0 |
+| Lebanon · First Division | 2 | 4 | 4 | 0 | 0 |
+| Morocco · Morocco Basketball League | 1 | 2 | 2 | 0 | 0 |
+| Philippines · NCAA, Seniors | 1 | 3 | 3 | 0 | 0 |
+| Philippines · UAAP, Senior | 1 | 3 | 3 | 0 | 0 |
+| Portugal · LPB | 1 | 5 | 5 | 0 | 0 |
+| Republic Of Korea · KBL | 1 | 12 | 12 | 0 | 0 |
+| Romania · Liga I | 1 | 3 | 3 | 0 | 0 |
+| Russia · Superleague, 1st Division | 6 | 66 | 66 | 0 | 0 |
+| Slovenia · 1. A SKL | 1 | 2 | 2 | 0 | 0 |
+| Sweden · SBL | 4 | 44 | 44 | 0 | 0 |
+| Switzerland · LNA | 1 | 3 | 3 | 0 | 0 |
+| Turkey · Super Lig, Women | 2 | 13 | 13 | 0 | 0 |
+| USA · NBA | 127 | 121 | 121 | 0 | 0 |
+| USA · NCAA Women's Division I Tournament | 1 | 0 | 0 | 0 | 0 |
+| USA · NCAAM | 42 | 62 | 62 | 0 | 0 |
+| United Arab Emirates · Division I | 1 | 2 | 2 | 0 | 0 |
+| Uruguay · LUB | 4 | 20 | 20 | 0 | 0 |
+
+**Why some leagues show few lines:** Cloudbet genuinely lists only a few markets for some leagues. For example, France NM1 and Argentina LNB get only the FT total, spread and moneyline, and one NCAA Women's tournament game had no markets at all. These are not engine gaps.
+
+### Still to do
+
+After 00:00 UTC, when the Worker request limit resets, I'll run the full engine in a real browser on games from every league (Fetch Stats, lines, Run). That run measures any freezing (long main-thread tasks and the time from tap to result), and I'll fix whatever is slow.
