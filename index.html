@@ -15358,7 +15358,8 @@ delete storageMemory[key];
 }
 };
 }();
-const ENGINE_LOCK_PIN_HASH = "dc69839a54b801d7badf5c5d5a64ad5800f49c2cb4cca4f99a1767940240b711";
+/* 2026-12-14: the PIN now lives only in the Worker (BB_ENGINE_PIN secret, BB-PIN-LOCK-V2); its old hash is no longer kept in this public page */
+const ENGINE_LOCK_PIN_HASH = "";
 const ENGINE_LOCK_SALT = "bb_engine_lock_v1";
 const overlay = document.getElementById("engineLockOverlay");
 const LOCKOUT_KEY = "engineLockFails";
@@ -15451,6 +15452,10 @@ window.__bbLockMode = "legacy";
 }
 if (!window.crypto || !window.crypto.subtle) {
 err.textContent = "Secure crypto unavailable — open in HTTPS / modern browser";
+return;
+}
+if (!ENGINE_LOCK_PIN_HASH) {
+err.textContent = "The lock server isn't set up — try again shortly";
 return;
 }
 const salted = await _sha256Hex(ENGINE_LOCK_SALT + ":" + val);
