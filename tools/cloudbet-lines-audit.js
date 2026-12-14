@@ -196,7 +196,7 @@ async function main() {
   });
   const hs = stats.__hcp || { listed: 0, filled: 0, missingButListed: 0, examples: [] };
   delete stats.__hcp;
-  console.log("\nFT spread       listed " + hs.listed + "  filled " + hs.filled + "  MISSING-but-listed " + hs.missingButListed + (hs.examples.length ? "  " + JSON.stringify(hs.examples) : ""));
+  console.log("\nFT spread       listed " + hs.listed + "  filled " + hs.filled + "  MISSING-but-listed " + hs.missingButListed + "  not-Cloudbet-main " + (hs.notMain || 0) + (hs.examples.length ? "  " + JSON.stringify(hs.examples) : ""));
   console.log("\nField           listed  filled  MISSING-but-listed  NOT-mid");
   fields.forEach(f => { const s = stats[f]; console.log(f.padEnd(15) + String(s.listed).padStart(7) + String(s.filled).padStart(8) + String(s.missingButListed).padStart(20) + String(s.notMid).padStart(9)); });
   fields.forEach(f => {
