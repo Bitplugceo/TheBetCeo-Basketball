@@ -25,6 +25,7 @@ on:
       - "tests/run-cloudbet-lines-tests.js"
       - "tests/run-archive-tests.js"
       - "tests/run-fast-repredict-tests.js"
+      - "tests/run-auto-picks-tests.js"
       - "tools/shadow-slate-job.js"
       - "index.html"
       - "new-worker.js"
@@ -65,6 +66,7 @@ jobs:
           npm i --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
           node tests/run-fast-repredict-tests.js
+          node tests/run-auto-picks-tests.js
 
   run:
     needs: test

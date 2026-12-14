@@ -890,3 +890,22 @@ Owner order (2026-12-14): re-predicting a game the shadow job already predicted 
   - `tests/run-fast-repredict-tests.js` runs the real app headless. A snapshot from one page, opened through the fixture tap on a fresh page, skips the stats fetch and gives identical picks; stale, unchecked and started-game snapshots are refused.
   - `tests/run-learner-fix-tests.js` has 5 guard and flow checks.
   - A manual run of the check page passed a good snapshot and rejected a tampered one with the first difference.
+
+### 12.9 Auto picks in Tracked Picks (BB-AUTO-PICKS-V1, #208)
+
+The owner's orders (2026-12-14):
+- "show normally in tracked picks page and engine as normal predictions";
+- "Let it count";
+- "Don't let No play games show in the tracked picks page … It should be known to the learner only".
+
+How it works:
+- **Shadow run:** it still writes nothing to the tracker. With each learner record it keeps the picks a normal tap would have tracked (`autoTrackedPicks`), using the same filter as a normal run: real picks only, never NO PLAY.
+- **Owner's device:** `bbAutoPicks.importAuto` runs 90 s after boot and then every 10 min, in step with the learner vault sweep. It adds those picks through `addTrackedPicks` and `forceTrackerSaveNow`, the path every normal prediction uses, so they sync, settle and count in the main record like any pick.
+  - Each pick is marked `autoPick`, shown with an **AUTO** badge, and covered by an **All / My picks / Auto** filter.
+  - A game and market the owner already holds a pick for is never replaced.
+  - A learner record is imported once.
+  - Records older than 7 days are not imported.
+- **NO PLAY** rows stay in the learner only.
+- **Tests:**
+  - `tests/run-auto-picks-tests.js` runs the real app headless and makes 7 checks: import, NO PLAY excluded, owner pick kept, no duplicates, badge, filter rows, no page errors.
+  - `tests/run-learner-fix-tests.js` has 2 static checks.
