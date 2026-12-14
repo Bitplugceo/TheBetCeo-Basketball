@@ -168,7 +168,7 @@ async function main() {
       }
       if (got && L.mid != null && Number(got.line) !== L.mid) {
         s.notMid++;
-        if (s.examplesNotMid.length < 6) s.examplesNotMid.push({ game: row.game, picked: got.line, pickedPrices: [got.over, got.under], rawMid: L.mid, midPrices: [L.lines[L.mid].over, L.lines[L.mid].under], ladder: L.priced });
+        if (s.examplesNotMid.length < 6) s.examplesNotMid.push({ game: row.game, id: e.id, picked: got.line, pickedPrices: [got.over, got.under], rawMid: L.mid, midPrices: [L.lines[L.mid].over, L.lines[L.mid].under], ladder: L.priced });
       }
       row.fields[f] = { picked: got ? got.line : null, rawMid: L.mid, rawLines: L.priced.length };
     });
