@@ -63,8 +63,11 @@ function rawLadder(ev, field) {
       const sp = kv(sub);
       subsSeen.push(mk + "{" + sub + "}");
       if (src.periods && src.periods.indexOf(sp.period || null) < 0 && !(src.periods.indexOf(null) >= 0 && !sp.period)) return;
-      (m.submarkets[sub].selections || []).forEach(s => {
-        if (s.status && s.status !== "SELECTION_ENABLED") return;
+      const sels = m.submarkets[sub].selections || [];
+      const anyEnabled = sels.some(x => x && (!x.status || x.status === "SELECTION_ENABLED"));
+      sels.forEach(s => {
+        /* listed = enabled, or disabled when the submarket has no enabled line (BB-CB-SUSPENDED-LINES-V1) */
+        if (anyEnabled ? (s.status && s.status !== "SELECTION_ENABLED") : s.status !== "SELECTION_DISABLED") return;
         const p = kv(s.params);
         if (src.team) {
           const t = String(p.team || sp.team || "").toLowerCase();

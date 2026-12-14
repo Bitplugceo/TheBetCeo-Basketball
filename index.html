@@ -6538,6 +6538,12 @@ m: m
 return !!x && Number.isFinite(x.line);
 });
 if (!list.length) return null;
+/* BB-CB-SUSPENDED-LINES-V1: enabled Cloudbet lines always win; lines from a suspended
+   (all-selections-disabled) market are used only when no enabled line exists. */
+var _enabledOnly = list.filter(function(x) {
+return x.m.suspended !== true;
+});
+if (_enabledOnly.length) list = _enabledOnly;
 var _ladder = [];
 list.forEach(function(x) {
 var pr = bbSportyOutcomePrices(x.m);
@@ -6572,15 +6578,22 @@ if (Math.abs(x.line - anchor) < Math.abs(_best.line - anchor)) _best = x;
 });
 list = [ _best ];
 } else if (list.length > 1) {
-var _lo = list[Math.floor((list.length - 1) / 2)];
-var _hi = list[Math.floor(list.length / 2)];
-var _mid = _lo;
-if (_hi && _hi !== _lo) {
-var _plo = bbSportyOutcomePrices(_lo.m), _phi = bbSportyOutcomePrices(_hi.m);
-var _dlo = Number.isFinite(_plo.over) && Number.isFinite(_plo.under) && _plo.over > 1 && _plo.under > 1 ? Math.abs(Math.log(_plo.over / _plo.under)) : Infinity;
-var _dhi = Number.isFinite(_phi.over) && Number.isFinite(_phi.under) && _phi.over > 1 && _phi.under > 1 ? Math.abs(Math.log(_phi.over / _phi.under)) : Infinity;
-if (_dhi < _dlo) _mid = _hi;
+/* BB-MIDLINE-V2 (2026-12-14): the main ("mid") line is the most balanced line of the WHOLE
+   ladder — the one whose over and under prices are closest (min |ln(over/under)|), which is
+   how the bookmaker sets its main line and what SportyBet shows as the main line. The old
+   rule only compared the two lines at the ladder's positional middle, so a lopsided
+   Cloudbet ladder (e.g. 155.5…160.5 around a 158.5 main line) returned the wrong line.
+   Ties (a perfectly symmetric pair) resolve to the lower line, deterministically. */
+var _mid = null, _best = Infinity;
+list.forEach(function(x) {
+var _px = bbSportyOutcomePrices(x.m);
+var _dx = Number.isFinite(_px.over) && Number.isFinite(_px.under) && _px.over > 1 && _px.under > 1 ? Math.abs(Math.log(_px.over / _px.under)) : Infinity;
+if (_dx < _best - 1e-12 || _dx <= _best + 1e-12 && _mid && x.line < _mid.line) {
+if (_dx < _best - 1e-12) _best = _dx;
+_mid = x;
 }
+});
+if (!_mid) _mid = list[Math.floor((list.length - 1) / 2)];
 if (!_mid) return null;
 list = [ _mid ];
 }
@@ -6595,7 +6608,8 @@ mid: String(list[0].m._rid != null ? list[0].m._rid : list[0].m.id),
 oids: bbSportyOutcomeIds(list[0].m),
 ladder: _ladder,
 desc: String(list[0].m.desc || list[0].m.name || list[0].m.description || ""),
-estimated: bbSportyIsEstimatedMarket(list[0].m)
+estimated: bbSportyIsEstimatedMarket(list[0].m),
+suspended: list[0].m.suspended === true
 };
 }
 function bbPickSide(p) {
@@ -70231,8 +70245,10 @@ if (q.estimated === true || bbSportyIsEstimatedMarket(q)) return;
 /* q is the flattened pick-line object: it carries over/under directly (no status/outcomes), so validate those fields. */
 const overValue = Number(q.over);
 const underValue = Number(q.under);
-const overPrice = q.over != null && Number.isFinite(overValue) && overValue > 1 && overValue < 100 ? overValue : null;
-const underPrice = q.under != null && Number.isFinite(underValue) && underValue > 1 && underValue < 100 ? underValue : null;
+/* BB-CB-SUSPENDED-LINES-V1: a line read from a suspended Cloudbet market fills the input but
+   its prices are never stashed as betting prices. */
+const overPrice = q.suspended !== true && q.over != null && Number.isFinite(overValue) && overValue > 1 && overValue < 100 ? overValue : null;
+const underPrice = q.suspended !== true && q.under != null && Number.isFinite(underValue) && underValue > 1 && underValue < 100 ? underValue : null;
 if (overPrice == null && underPrice == null) return;
 const ln = Number(q.line);
 if (!Number.isFinite(ln) || !(ln > 0)) return;
@@ -70271,6 +70287,7 @@ if (q.estimated === true || bbSportyIsEstimatedMarket(q)) return;
 const line = Number(q.line);
 if (!(Number.isFinite(line) && line > 0)) return;
 put(f[1], String(line));
+if (q.suspended === true) (out.suspendedFields = out.suspendedFields || []).push(f[2]);
 });
 try {
 if (typeof bbSportyFieldAllowedForLeague !== "function" || bbSportyFieldAllowedForLeague("hcpMarket", league)) {
@@ -70553,7 +70570,8 @@ reason: none,
 missing: ap.missing
 };
 }
-bbAutoLinesStatus(ap.missing.length ? "Not in the Cloudbet line feed for this game: " + bbAutoMissingLabels(ap.missing).join(", ") : "", ap.missing.length ? "warn" : "");
+const _susp = ap.suspendedFields && ap.suspendedFields.length ? "Line read from a suspended Cloudbet market (line only, prices not used): " + ap.suspendedFields.join(", ") : "";
+bbAutoLinesStatus([ ap.missing.length ? "Not in the Cloudbet line feed for this game: " + bbAutoMissingLabels(ap.missing).join(", ") : "", _susp ].filter(Boolean).join(" · "), ap.missing.length || _susp ? "warn" : "");
 return {
 ok: true,
 filled: filled,

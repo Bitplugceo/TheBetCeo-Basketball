@@ -2502,9 +2502,19 @@ function cbMapMarkets(ev) {
       }
       const subData = submarkets[sub] || {};
       const selections = Array.isArray(subData.selections) ? subData.selections : [];
+      /* BB-CB-SUSPENDED-LINES-V1 (2026-12-14): the live audit showed Cloudbet's API carrying
+         the FT total in 36 of 38 upcoming games but with EVERY selection SELECTION_DISABLED
+         in 33 of them (698 disabled vs 70 enabled), while the Cloudbet site lists those lines.
+         Dropping disabled selections left "FT total" empty. When a submarket has no enabled
+         selection, its listed (disabled) lines are served marked suspended:true so the app can
+         fill the LINE; suspended prices are never used as betting prices. Enabled selections
+         always win when present. */
+      const anyEnabled = selections.some(function (s) { return s && (!s.status || s.status === "SELECTION_ENABLED"); });
+      const useSuspended = !anyEnabled && selections.some(function (s) { return s && s.status === "SELECTION_DISABLED"; });
       const lines = {};
       selections.forEach(function (s) {
-        if (!s || (s.status && s.status !== "SELECTION_ENABLED")) return;
+        if (!s) return;
+        if (useSuspended ? s.status !== "SELECTION_DISABLED" : (s.status && s.status !== "SELECTION_ENABLED")) return;
         const price = cbNum(s.price);
         if (!(price > 1 && price < 100)) return;
         const p = cbParseKv(s.params);
@@ -2560,6 +2570,8 @@ function cbMapMarkets(ev) {
           specifier: specParts.join("&"),
           status: 0,
           group: cfg.group,
+          suspended: useSuspended === true,
+          providerStatus: useSuspended ? "SELECTION_DISABLED" : "SELECTION_ENABLED",
           outcomes: L.outcomes
         });
       });
