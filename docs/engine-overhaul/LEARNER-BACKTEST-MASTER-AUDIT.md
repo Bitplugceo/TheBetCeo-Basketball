@@ -6,6 +6,7 @@ Scope: every learning, tuning, calibration, backtest and post-game-review path i
 
 This document has four jobs:
 
+0. **Second pass, 2026-12-14:** the owner's answers, the Durable Object limit email, live Last-10, the promotion path and shadow slates are in **§11**.
 1. Check every claim in the earlier analysis against the code as it stands in this repository (§2).
 2. List every additional finding, numbered so each can be reviewed and ticked off one at a time (§3, §4, §5).
 3. Answer the director's direct questions plainly (§1).
@@ -34,7 +35,7 @@ The Last-10 "repair" (v1) could leak the result of the very game being predicted
   - splits data chronologically by game;
   - corrects for testing many settings at once;
   - assigns every candidate change a state (RESEARCH → PROMISING → VALIDATED → CANARY → CHAMPION / REJECTED / ROLLED_BACK).
-- It has **no write path into live settings**. It only produces a report. That is deliberate (see §7.4 on why "maximum power" has to be earned in stages).
+- **Update 2026-12-14 (second pass):** after the owner's go-ahead, proven settings now go live through CANARY (20% of games) → CHAMPION with automatic rollback. §11.4 has the details; everything else in the report stays research only.
 - **Report storage**: a new Worker route `/evidence/v1/report` stores the report in R2, keeping the latest plus full history.
 - **Learning card**: the Tracker → Analytics/Configs panel now shows a "Learning Evidence" card with coverage, experiments, calibration/grades, the NO PLAY lab, shadow veto, replay parity, teams struggling and the hard gates.
 - **Repair v2**: Last-10 point-in-time, period-correct, team-correct, refuses ambiguous identities.
@@ -484,7 +485,7 @@ The coverage matrix shows league × market: unique games, rows, settled games, V
 - **Verdict:** see the table in §1.8.
 - **Output per scope:** status, reasons, chosen candidate and its settings, the validation table (n, mean Δ, CI, p, Holm p for each shortlisted candidate), and the forward result.
 
-### 7.4 Why the engine does not write live settings yet
+### 7.4 Why the engine did not write live settings in the first pass (superseded by §11.4)
 
 - The freeze is a director decision, and the checklist orders learner promotion last.
 - The real data hasn't been seen yet. The first report may show large QUARANTINED counts that need fixing first.
@@ -583,20 +584,17 @@ The statistical requirements (§7.3, §7.5) are the evidence gates; these eight 
 
 ---
 
-## 9. Owner decisions needed
+## 9. Owner decisions (answered 2026-12-14) and what was built for each
 
-1. **Live L5 → L10?** The director order says live = L5. You said "we're using last 10 from now on". Options:
-   - **(a)** switch `coreProj` to L10 now for all leagues;
-   - **(b)** let the engine validate L10 per league and switch only where it is VALIDATED;
-   - **(c)** keep L5 live and use L10 only as the input contract.
-
-   Recommendation: **(b)**.
-2. **Add the GitHub secret `BB_ENGINE_USER`** (repository → Settings → Secrets and variables → Actions). Use the same engine user key the app uses for learn-sync. Without it the scheduled job does nothing.
-3. **Line-less NO PLAY capture.** Keep these rows for projection-accuracy research (needs a schema flag and a change to `bbALPurgeNoLineRecords`), or keep purging them?
-4. **Automatic slate prediction** for shadow research on disabled leagues. This needs a background predictor that runs the engine on upcoming fixtures without user interaction. It is a substantial build and touches the freeze.
-5. **Freeze lifting path.** Approve that a system may leave the freeze only through CANARY with automatic rollback, one system at a time.
-6. **EV price validator.** Approve replacing the `[AUDIT-LOCKED #141]` stub with a real price-integrity check once actual prices are captured reliably.
-7. **Merge to `main`** to deploy the Worker route.
+| # | Question | Owner answer | What was built |
+|---|---|---|---|
+| 9.1 | Live L5 → L10? | "Let live predictions switch to last 10 for every league" | §11.2 |
+| 9.2 | `BB_ENGINE_USER` secret | "I will use my tracker key" | Not needed any more: the jobs read the tracker key pinned in `index.html` (`TRACKER_FIXED_USER_KEY`), which every device already uses. The secret, if added, overrides it. §11.6 |
+| 9.3 | Keep line-less NO PLAY rows? | "Yes, keep for accuracy" | §11.3 |
+| 9.4 | Automatic whole-slate shadow predictions? | "Yes" | §11.5 |
+| 9.5 | Let proven settings go live? | "Yes" | §11.4 |
+| 9.6 | EV price validator | not yet answered | still open (R-7) |
+| 9.7 | Commit to `main` | "Always commit to main from now on, never PR" | Everything is on `main`; the Worker deploys on push. |
 
 ---
 
@@ -604,12 +602,12 @@ The statistical requirements (§7.3, §7.5) are the evidence gates; these eight 
 
 | ID | Item | Why |
 |---|---|---|
-| R-1 | CANARY write path: deterministic subset, arm recorded on each pick, automatic rollback | Gives the learner real, safe power |
+| R-1 | ~~CANARY write path~~ **DONE 2026-12-14** (§11.4) | — |
 | R-2 | Persisted per-row evidence ledger in R2 (one record per game × market with quality, PIT window ids, replay values) | Auditable history; faster reruns |
 | R-3 | Fold BBAL corrections, P10, GOD and the tuner into one applier that reads only CHAMPION/CANARY settings | One source of truth (F-001) |
 | R-4 | Wire or delete the 14 dead tunables; extend the snapshot to all 56 | F-043, F-044 |
 | R-5 | Unpin `h2hMaxWeight`; replace `max(floor, tuned)` with evidence-bounded steps | F-040, F-045 |
-| R-6 | Automatic slate predictor (shadow) | F-010, decision 9.4 |
+| R-6 | ~~Automatic slate predictor (shadow)~~ **DONE 2026-12-14** (§11.5) | — |
 | R-7 | Price capture plus integrity validator → EV-based grades | F-041, F-042 |
 | R-8 | Network refetch of missing team histories for PIT repair | A3e |
 | R-9 | Capture pace and Four Factors per game | §5.1–5.2 |
@@ -620,3 +618,129 @@ The statistical requirements (§7.3, §7.5) are the evidence gates; these eight 
 | R-14 | League → global shrinkage of learned settings (small leagues inherit the pooled setting until their own evidence is strong) | §1.1 |
 | R-15 | Feed facts-store game lists into the report: match-up margin profiles, per-team quarter residuals (period-share patterns), PIT coverage of every league | §7.10 |
 | R-16 | Use replay parity to filter rows if the first real report shows low parity | F-030b |
+
+| R-17 | Promote the shadow-slate runner into an in-app option for desktop/Android (hidden instance), if the 3-hourly server runs prove insufficient | §11.5 |
+| R-18 | Threshold canary monitoring is on ROI, which is noisy; consider a minimum of 80 fresh plays before CHAMPION for thresholds | §11.4 |
+| R-20 | **Import the ~2,000 settled tracker picks as RECONSTRUCTED evidence rows** (point-in-time Last-10 rebuilt from facts/ledger; tracked line and result) | F-068: the fastest way to real evidence |
+| R-19 | The stray `H` before `<!DOCTYPE html>` (line 1 of `index.html`) puts the page in quirks mode; remove it after a visual check | new finding F-060 |
+
+---
+
+## 11. Second pass (2026-12-14, after the owner's answers)
+
+### 11.1 Why the "Durable Objects daily operation limit exceeded" email arrived
+
+**It was not R2.** R2 storage is a separate product with its own large free allowance. The email is about **Durable Object requests**: the free plan allows 100,000 per day, and requests "return errors until the limit resets" (the 2026-12-13 email).
+
+The Worker has one Durable Object, `SportyBetGate`. Every one of these counts as one Durable Object request:
+
+| Source | Volume before the fix |
+|---|---|
+| **The DO alarm re-firing in a loop** (root cause, F-061) | When a repair or settle tick returned early because the maintenance flag could not be read (the 2026-12-12/13 bad-flag-schema incident, self-healed on the 13th), it never refreshed its `nextAlarmAt`. `alarm()` then took the minimum of "5 minutes from now" and the **stale past time**, scheduled the alarm in the past, and Cloudflare fired it again immediately — an unbounded loop. Reproduced by `tests/run-do-budget-tests.js`: on the old code 20 of 20 consecutive alarms were scheduled in the past. A loop like this alone can burn 100,000 requests in hours. |
+| Settle timer while idle | Once any device synced learner data, settle was armed with a 10 s gap and kept waking every 10 s even with nothing to do: 8,640 a day. |
+| Repair timer while idle | Every 30 s while enabled: 2,880 a day. |
+| Live page | Every SportyBet live call costs a lease + a report request (2), a feed poll can try 4 endpoints, polls run every 15 s while the Live page is open (also in background tabs), and a waiting request polls the gate every 1–2 s. One open Live page could cost tens of thousands a day. |
+| Cron `*/5` | 288 a day (harmless). |
+
+**Fixes (live on `main` since commit `e5391de`, Worker deployed successfully):**
+
+1. The alarm ignores stale times and is never scheduled less than 10 s ahead (`SB_ALARM_MIN_GAP_MS`).
+2. Frozen ticks refresh their next wake-up.
+3. Idle repair and settle sleep until their next rescan (30 min / 60 min) instead of every 10–30 s.
+4. `/sporty/live` shares one upstream fetch between polls within 12 s, and concurrent requests wait on the same in-flight fetch.
+5. The Live page stops polling while hidden.
+
+**What I could not check:** the separate `bb-engine` Worker (the `/bb/` routes proxy to it) is not in this repository, so I can't tell whether it uses Durable Objects too. Cloudflare's dashboard (Workers & Pages → Durable Objects → Metrics) shows per-object request counts if the email returns.
+
+### 11.2 Live Last-10 everywhere (owner order)
+
+**Finding F-062:** a headless run of the real app showed the live full-game projection **already averaged all 10 games**:
+- 10 games of 100 → 100;
+- 5 games of 110 → 110;
+- 110×5 then 90×5 → 104.22. That is the `bbL10RecencyBlendMean` with λ = 0.8: a flat mean pulled toward a recency-weighted mean by n/(n+2).
+
+So the "live = L5" record in the checklist was out of date, and so was the engine's first replica (OMEGA's L5 flat mirror).
+
+**What still used 5 games live, now 10** (one constant: `BB_LIVE_FORM_WINDOW = 10`):
+
+| Site | What it does live |
+|---|---|
+| `bbTrapSample` + `bbSampleStats` | trap gates T1/T2/T3 that can turn a pick into NO PLAY |
+| `filterSeriesForCurrentCompetition` (manual path) | feeds the trap sample |
+| `bb710BuildRecentFormComponents(limit)` | now honours its `limit` argument (it was hard-coded to 5); diagnostics still ask for 5 |
+| booking-code recommender (`apRICollectCandidate`, `apRIMean`) | recent projection for ladder lines |
+| OMEGA `coreProj` and `bbOmegaQxSeriesFor` | the learner's mirror of the live formula |
+| `bbResolveRecencyWeights` | **bug fix:** with `recencyDecay` set, the weight vector had 5 entries, so games 6–10 got weight 1 and outweighed decayed games 2–5. It now has 10 decaying weights; legacy 5-entry vectors carry the 5th weight forward. |
+
+H2H keeps its own window (unchanged director order). Verified in the browser: trap sample length 10, statistics n = 10, recency weights 10, projection unchanged, no page errors.
+
+**Engine:** the replica now mirrors the live formula exactly. A test extracts the shipped `bbL10RecencyBlendMean` from `index.html` and matches it on 800 cases. The live baseline is `window 10, λ 0.8, offence 0.5, H2H cap 0.35`, and the grid searches window {5, 10} × λ {0, 0.7, 0.8, 0.9} × offence × H2H (199 candidates).
+
+### 11.3 Forecast-only NO PLAY rows (owner order)
+
+NO PLAY rows without a bookmaker line are now captured when they have a projection (`forecastOnly: true`), and the no-line purge keeps them. They settle as `OBSERVED`: the final value is recorded, but they are never graded WIN/LOSS, so they never touch betting statistics (31 explicit WIN/LOSS checks in the app; OBSERVED is counted separately). The engine counts them as `observed` for projection-accuracy experiments and residuals only.
+
+### 11.4 Proven settings go live — the promotion path (owner order)
+
+```
+experiment VALIDATED (Holm p ≤ 0.05, 95% CI excludes 0, forward holds, ≥150 games, thresholds need real prices)
+      │  24/7 evidence job (every 6 h)
+      ▼
+CANARY   — applied to a fixed 20% of games (event-hash arm, identical on every device);
+           the other 80% keep the previous setting.
+      │  ≥ 40 fresh games after promotion, candidate not worse (event-clustered bootstrap)
+      ▼
+CHAMPION — applied to every game; the next experiments use it as the baseline to beat.
+      │  fresh games significantly worse (CI entirely worse)
+      ▼
+ROLLED_BACK — removed from live immediately; the same setting can't return for 30 days.
+```
+
+- **Who decides:** only the evidence engine's `advancePromotions`, run by the 24/7 job. Each run it continues from the stored registry. The Worker saves the registry beside the report (`evidence/v1/<user>/promotions.json`, `GET /evidence/v1/promotions`). Devices only read it; the in-app runner never advances promotions.
+- **How a projection setting is applied:** before the market simulation, through the same pre-simulation path P10 uses. The correction is `replica(promoted) − replica(live)` on the game's own input boxes, capped at ±12 pts. Simulation, edges, probabilities and picks are then re-derived by the normal pipeline, and team and half projections are reconciled. Verified in the browser: a CHAMPION `L5 flat` setting moved a 208.4 projection to 219.9 and stamped the pick.
+- **How a threshold is applied:** at the decision layer. It may always block a play whose edge is below it. It may revive a NO PLAY only when the threshold was the sole blocker, the pick is not simulation-finalized, the line exists, and market integrity is not blocked; the probability is then recomputed.
+- **Explanation:** every touched pick carries `evidencePromotion` (setting, arm, correction, plain-language reason). The Learning card shows "Live changes made by the learner" with each setting, its state, the fresh-game check and the last change. The capture stores `bbEvLiveCfg`/`bbEvArm`, so replay subtracts the setting that was really live (tested).
+- **Emergency off:** the button on the card (or `localStorage BB_EVIDENCE_PROMOTIONS_OFF = "1"`) stops every live change on that device immediately.
+- **Tests:** a planted real effect goes CANARY → CHAMPION; when the world reverts, it is ROLLED_BACK; pure noise never creates a promotion (4 datasets); the applier's correction equals the replica difference; ROLLED_BACK and kill-switch states apply nothing; simulation-final NO PLAYs are never revived.
+
+### 11.5 Whole-slate shadow predictions (owner order)
+
+- **Where it runs:** `.github/workflows/shadow-slate.yml` runs every 3 hours on GitHub (the repo is public, so Actions minutes are free). It opens the real app headless as a **shadow instance** (`index.html?bbShadowSlate=1`) using `tools/shadow-slate-job.js`.
+- **What it does:** for every league with an automatic fixture provider (ESPN, Incrowd, KBL, Sportradar), it loads today's and tomorrow's fixtures. For every game starting 10 minutes to 8 hours ahead that has not been captured yet (max 60 per run), it does exactly what a user does: select the match → the app fetches stats and lines → Run. The learner captures the prediction marked `shadowSlate: true` (PLAY and NO PLAY, enabled and disabled markets) and uploads it to R2.
+- **Protection for your tracker (first script on the page):** in a shadow instance every Worker write is blocked except `POST /learn-sync/v1/batches` (the learner upload) and the stats-pack reads. Tracker saves are skipped, so a shadow run can't add, change or delete a tracked pick or the learner's settings. `alert`/`confirm` are silenced. Tested.
+- **Report:** the evidence report gets a `shadowSlate` summary (rows, games, leagues, observed, NO PLAY).
+- **Verification status:** the runner boots, scans leagues and finishes cleanly in this container, where ESPN is blocked so no fixtures load. The first real run is on GitHub, and its log lists every league, fixture count, games captured and any write the guard blocked.
+
+### 11.6 The engine user key
+
+The app pins its tracker key in the code (`TRACKER_FIXED_USER_KEY` in `index.html`), and every device uses that same key for the tracker and the learner vault. The repository is public and the key ships to every browser, so it is not a secret. Both jobs now read it from `index.html` (like the Worker URL), so **no GitHub secret is needed**. A `BB_ENGINE_USER` secret, if you add one, overrides it.
+
+### 11.6b First real evidence run (2026-12-14, GitHub job on the live R2 data)
+
+```
+Saved learner batches listed: 52
+Coverage: 52 market rows, 25 unique games, 14 settled games, 0 fully VERIFIED settled games.
+Experiments: {"INSUFFICIENT_EVIDENCE":61}
+Live promotions: 0
+```
+
+**The learner's server store holds 25 games, not 2,000** (F-068). The ~2,000 settled games are your **tracked picks** (tracker), which store league, teams, line, side, result and usually the projection, but **not the input series** the engine needs to replay alternative settings. The Step 4 purge also removed the older on-device learner records.
+
+What this means:
+- Nothing can be promoted yet (every scope is below 60 games). That is the correct, safe outcome.
+- From now on the learner fills quickly: every manual prediction, plus every shadow-slate game (up to 60 per 3-hour run). Expect the first scopes (NBA and the largest European leagues) to reach 150 games within a few weeks.
+- **Biggest single unlock (R-20):** turn the 2,000 settled tracker picks into evidence rows by rebuilding each game's Last-10 inputs point-in-time from the facts store / Step 3 ledger (the same rule as repair v2). Scores are recoverable that way; injuries and the exact line at prediction time are not (the tracked line is used). That gives projection-accuracy and threshold evidence immediately, clearly labelled `RECONSTRUCTED`.
+
+### 11.7 New findings in this pass
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| F-060 | S4 | `index.html` line 1 is a stray `H` before `<!DOCTYPE html>`, which puts browsers in quirks mode | open (R-19), needs a visual check before removal |
+| F-061 | S1 | DO alarm re-fire loop on a stale `nextAlarmAt` (root cause of the 100k-request lockout) | fixed + test |
+| F-062 | S2 | Live projection already used L10; the checklist's "live = L5" record and the engine's L5 replica were wrong | fixed (engine), recorded here |
+| F-063 | S2 | 5-entry recency-decay weights made games 6–10 outweigh games 2–5 whenever `recencyDecay` was set | fixed |
+| F-064 | S2 | `bb710BuildRecentFormComponents(mk, limit)` ignored `limit` (always 5) | fixed |
+| F-065 | S1 | Every prediction run auto-saves picks to the tracker, so any automated run would have polluted it | shadow runs skip persistence; guard blocks tracker writes |
+| F-066 | S3 | The engine's first `flatten` kept the latest capture even after tip-off (fixed in the first pass) | fixed + test |
+| F-068 | S2 | The R2 learner store holds 52 batches / 25 games; the ~2,000 settled games are tracker picks without input series | R-20 |
+| F-067 | S3 | Engine evidence comparisons used the stored projection as the incumbent; after a promotion the incumbent is the champion replay | fixed: experiments compare against `deltaReplay(row, champion)` |
