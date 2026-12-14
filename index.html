@@ -86307,13 +86307,13 @@ if (window.__bbShadowRun === true) window.__bbApProbe = async function(offset, o
       var k2 = await apBoardFilter(fx);
       rec.kept = k2.length;
       var ks = {};
-      k2.forEach(function(o) { ks[o.value] = 1; kept.push([o.home, o.away]); });
+      k2.forEach(function(o) { ks[o.value] = 1; kept.push([o.home, o.away, Date.parse(o.eventDate)]); });
       fx.forEach(function(o) { if (!ks[o.value]) rec.dropped.push(o.home + " v " + o.away); });
     } catch (e) { rec.error = String(e && e.message || e).slice(0, 120); }
     out.leagues.push(rec);
   }
   out.boardDay.forEach(function(g) {
-    var hit = kept.some(function(p) { return (bbStrictTeamNameMatch(g.home, p[0]) && bbStrictTeamNameMatch(g.away, p[1])) || (bbStrictTeamNameMatch(g.home, p[1]) && bbStrictTeamNameMatch(g.away, p[0])); });
+    var hit = kept.some(function(p) { return (bbStrictTeamNameMatch(g.home, p[0]) && bbStrictTeamNameMatch(g.away, p[1])) || (bbStrictTeamNameMatch(g.home, p[1]) && bbStrictTeamNameMatch(g.away, p[0])) || (isFinite(p[2]) && Math.abs(p[2] - g.t) <= 10 * 60000 && (bbStrictTeamNameMatch(g.home, p[0]) || bbStrictTeamNameMatch(g.away, p[1]) || bbStrictTeamNameMatch(g.home, p[1]) || bbStrictTeamNameMatch(g.away, p[0]))); });
     if (!hit) out.uncollected.push(Object.assign({ women: typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague("probe_x", g.comp) }, g));
   });
   return out;
