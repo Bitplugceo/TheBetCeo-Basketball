@@ -272,6 +272,7 @@ console.log("# BB-SHADOW-SLATE-V1");
   }
   t("auto picks: a shadow run keeps only real picks for import and still writes no tracker picks itself", /const _bbTrackablePicks = trackedToSave\.filter\(p => p && p\.pick !== "NO PLAY" && !p\.isShadow && p\.eventId\);/.test(src) && /const persistableTrackedPicks = window\.__bbShadowRun === true \? \[\] : _bbTrackablePicks;/.test(src));
   t("auto picks: the importer never runs inside a shadow page", /\(function bbAutoPicksInstall\(\) \{\n"use strict";\nif \(window\.__bbShadowRun === true\) return;/.test(src));
+  t("headless settle: every slate run settles finished games first and uploads only changed records", /if \(q\.settle !== "0"\) \{ status\.settle = await settleHeadless\(\);/.test(src) && /var changed = L\.batches\.filter\(function \(b\) \{ return b && b\.id && before\[b\.id\] !== undefined && before\[b\.id\] !== sig\(b\); \}\);/.test(src));
   t("shadow runs never persist tracker picks", /const persistableTrackedPicks = window\.__bbShadowRun === true \? \[\] :/.test(src));
   t("shadow captures are marked shadowSlate", /batch\.shadowSlate = true;/.test(src));
   t("shadow runner only activates in shadow instances", /if \(window\.__bbShadowRun !== true\) return;/.test(slice("/* === BB-SHADOW-SLATE-V1 BEGIN === */", "/* === BB-SHADOW-SLATE-V1 END === */")));

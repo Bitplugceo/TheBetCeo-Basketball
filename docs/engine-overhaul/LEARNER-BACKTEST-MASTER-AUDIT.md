@@ -927,3 +927,21 @@ How it works:
 - **Tests:**
   - Evidence: seconds and milliseconds give the same window; a later game never enters; pre-V3 rebuilds are ignored; slimmed V3 rebuilds are accepted.
   - Learner fix: a store in seconds gives exactly the same windows; 5 final-value checks (fill, conflict, overtime, away side, inconsistent periods).
+
+### 12.11 Settlement while the app is closed; paused markets; debug page
+
+- **Finished games "waiting for result":** the Worker's settler (DO `settleTick`) only *fetches and stages* final results in R2 (`settle/<eventId>`). Applying them to the learner records happened only in the owner's open app (`bbSettlePull` and `bbOmega.catchUpSettle`), so finished games waited while the app was closed.
+  - Now every whole-slate run (every 6 h) runs those same settle passes headless before it predicts (`settleHeadless`, BB-HEADLESS-SETTLE-V1):
+    - the staged Worker results;
+    - provider result feeds;
+    - the game store.
+  - It uploads only the records whose results changed, through marked uploads. The job logs how many records were settled and how many finished games are still waiting.
+  - Games no source can settle within 7 days are still removed by the existing 7-day purge (`bbALPurgeUnsettledRecords`), so nothing waits forever.
+- **Paused markets (verified, no change needed):** a paused pick becomes NO PLAY for the owner, but the learner records it as `gateClass: AUTO_PAUSE` and grades it after settlement.
+  - The scope recovers by itself after 20 decided paused picks reach at least 55% (or break-even + 2%), or after a 28-day cooldown (probation).
+  - No step asks for permission.
+  - Headless settlement now keeps this running while the app is closed.
+- **Debug page:**
+  - The manual "☁️ R2 Round-Trip" button was removed (owner order). The probe function stays for tests.
+  - An offline headless boot logs no non-network errors.
+  - Service-worker registration no longer reports an error when the browser gives no registration object.

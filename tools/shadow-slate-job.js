@@ -220,6 +220,10 @@ async function main() {
   const leagues = Object.keys(status.leagues || {});
   console.log("Leagues with a fixture provider: " + (status.leagueCount || "?") + " · scanned this run: " + leagues.length + (status.stoppedByTimeBudget ? " (time budget reached; " + (status.leaguesNotReached || 0) + " leagues left for the next run)" : ""));
   leagues.forEach(k => { const L = status.leagues[k]; if (L.inWindow || L.errors) console.log("  " + k + " [" + L.provider + "]: fixtures " + L.fixtures + ", due " + L.inWindow + ", captured " + L.captured + ", no stats " + L.noStats + ", errors " + L.errors); });
+  if (status.settle && !status.reconstruct) {
+    const S = status.settle, cu = S.catchUp || {};
+    console.log("Settle pass (headless, before predicting): records settled or updated " + (S.changed || 0) + " · uploaded " + (S.upload ? S.upload.uploaded : 0) + " · finished games still waiting " + (S.waitingAfter == null ? "?" : S.waitingAfter) + (cu.requests != null ? " · result lookups " + cu.requests + " (answered " + cu.responses + ")" : "") + (S.pullError ? " · pull error: " + S.pullError : "") + (S.catchUpError ? " · settle error: " + S.catchUpError : ""));
+  }
   if (status.fast && !status.reconstruct) console.log("Fast re-predict snapshots: saved " + status.fast.captured + " · usable (identical on the clean page) " + status.fast.verified + " · removed " + status.fast.rejected + (status.fast.verifyTimedOut ? " (check timed out)" : "") + (status.fast.noSnapshot ? " · no snapshot " + status.fast.noSnapshot : ""));
   console.log("Games predicted: " + status.predicted + " · captured for the learner: " + status.captured + " · already captured earlier: " + status.skippedAlreadyCaptured + " · no stats: " + status.noStats);
   console.log("Learner upload: " + JSON.stringify(status.vault));
