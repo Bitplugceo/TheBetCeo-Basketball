@@ -72,7 +72,11 @@ const FN_NAMES = [
   "bbIsWomensCompetitionLabel",
   "bbWomensLeagueAllowed",
   "bbTrackerRepairWomensLeaguePurge",
-  "bbTrackerRepairSweep"
+  "bbTrackerRepairIsStalePending",
+  "bbTrackerRepairSweep",
+  "bbTrackerStatusCategory",
+  "bbTrackerPickAgeRefMs",
+  "bbTrackerPickOnPage"
 ];
 const extracted = {};
 FN_NAMES.forEach(n => { extracted[n] = extractFn(n, n === "bbIsWomensCompetitionLabel" ? "\nvar BB_WOMEN_ALLOWED_KEYS" : null); });
@@ -97,6 +101,7 @@ function makeSandbox(stateOverrides) {
     Date, JSON, Math, Number, Object, Array, String, Boolean, RegExp, Error, Promise, Set, Map,
     isNaN, isFinite, parseInt, parseFloat,
     TRACKER_SETTLED_VISIBLE_MS: 10 * 60 * 60 * 1000,
+    BB_TRACKER_STALE_PENDING_DELETE_MS: 36 * 60 * 60 * 1000,
     g_deletedSigLock: null,
     g_trackerState: null,
     AppState: { tracker: { state: null } },
@@ -144,8 +149,8 @@ function hoursAhead(h) { return new Date(Date.now() + h * 60 * 60 * 1000).toISOS
 
 (async () => {
   /* ---- wiring: shipped source contains the fix and every hook site ---- */
-  t("w1: archiveExpiredTrackedPicks refTs falls back to the game time, not now",
-    html.includes("const refTs = isSettled ? settledTs || gameTs || now : gameTs;"));
+  t("w1: archiveExpiredTrackedPicks measures a settled pick's 10h from its game start (#216)",
+    html.includes("const refTs = isSettled ? gameTs || settledTs || now : gameTs;"));
   t("w2: hydrateTrackedPicks runs the repair sweep on the merged state before saving",
     html.includes("normalizeTrackerState(mergedState);\nconst _bbRepair = bbTrackerRepairSweep();\nawait saveTrackerStateToLocal();"));
   t("w3: a changed repair sweep forces the hydrate merge push",
@@ -158,19 +163,43 @@ function hoursAhead(h) { return new Date(Date.now() + h * 60 * 60 * 1000).toISOS
   /* ---- stale pending deletion ---- */
   {
     const sb = makeSandbox();
-    const stale = mkPick({ pickId: "stale-1", resultStatus: "pending", eventDate: hoursAgo(11) });
-    const recent = mkPick({ pickId: "recent-1", resultStatus: "pending", eventDate: hoursAgo(5) });
+    const stale = mkPick({ pickId: "stale-1", resultStatus: "pending", eventDate: hoursAgo(37) });
+    const recent = mkPick({ pickId: "recent-1", resultStatus: "pending", eventDate: hoursAgo(11) });
     const future = mkPick({ pickId: "future-1", resultStatus: "pending", eventDate: hoursAhead(20) });
     sb.AppState.tracker.state.activePicks = [stale, recent, future];
     const res = vm.runInContext("bbTrackerRepairSweep()", sb);
     const st = sb.AppState.tracker.state;
-    t("s1: stale pending pick (game >10h ago, never settled) is deleted", res.changed === true && res.stalePendingDeleted === 1);
-    t("s2: recent (<10h) and future pending picks survive", st.activePicks.length === 2 && st.activePicks.includes(recent) && st.activePicks.includes(future));
+    t("s1: stale pending pick (game >36h ago, never settled) is deleted", res.changed === true && res.stalePendingDeleted === 1);
+    t("s2: an 11h-old pending pick (still being settled) and a future one survive", st.activePicks.length === 2 && st.activePicks.includes(recent) && st.activePicks.includes(future));
     const staleSig = vm.runInContext("makeTrackedSignature(AppState.tracker.state && { eventId:'E1', eventDate: " + JSON.stringify(stale.eventDate) + ", league:'Spain - Liga ACB', homeTeam:'CB Malaga', awayTeam:'Valencia Basket', marketKey:'ft', line:158.5, side:'OVER' })", sb);
     t("s3: the stale pick is tombstoned in deletedSignatures", st.deletedSignatures.includes(staleSig) || st.deletedSignatures.length === 1);
     t("s4: the stale pick is queued for server deletion (tk3)", sb.__tk3Deletes.length === 1);
     t("s5: isPickDeleted confirms the tombstone", vm.runInContext("isPickDeleted(" + JSON.stringify(stale) + ", AppState.tracker.state.deletedSignatures)", sb) === true);
     t("s6: stats rebuilt once for the batch", sb.__statsCalls.length === 1);
+  }
+
+  /* ---- #216 page window + archived stale pending ---- */
+  {
+    const sb = makeSandbox();
+    const arcStale = mkPick({ pickId: "arc-stale", resultStatus: "pending", eventDate: hoursAgo(40) });
+    const arcOld = mkPick({ pickId: "arc-old", resultStatus: "pending", eventDate: hoursAgo(20) });
+    sb.AppState.tracker.state.archivedPicks = [arcStale, arcOld];
+    const res = vm.runInContext("bbTrackerRepairSweep()", sb);
+    t("p1: a never-settled ARCHIVED pick past 36h is also removed; a 20h one is kept for settlement",
+      res.stalePendingDeleted === 1 && sb.AppState.tracker.state.archivedPicks.length === 1 && sb.AppState.tracker.state.archivedPicks[0].pickId === "arc-old");
+    sb.__probe = [
+      mkPick({ resultStatus: "pending", eventDate: hoursAgo(3) }),
+      mkPick({ resultStatus: "pending", eventDate: hoursAgo(11) }),
+      mkPick({ resultStatus: "win", eventDate: hoursAgo(9), settledAt: hoursAgo(1) }),
+      mkPick({ resultStatus: "loss", eventDate: hoursAgo(12), settledAt: hoursAgo(1) }),
+      mkPick({ resultStatus: "pending", eventDate: "", createdAt: "" })
+    ];
+    const on = vm.runInContext("__probe.map(p => bbTrackerPickOnPage(p))", sb);
+    t("p2: on the page = game started under 10h ago, for pending and settled alike",
+      on[0] === true && on[1] === false && on[2] === true && on[3] === false, JSON.stringify(on));
+    t("p3: a pending pick with no time stays on the page", on[4] === true);
+    t("p4: the header counts on-page pending and shows the rest as awaiting a final score",
+      html.includes("${s.pendingOnPage} pending") && html.includes("awaiting final score"));
   }
 
   /* ---- no timestamp -> never assumed stale ---- */
@@ -225,7 +254,7 @@ function hoursAhead(h) { return new Date(Date.now() + h * 60 * 60 * 1000).toISOS
   {
     const sb = makeSandbox();
     sb.AppState.tracker.state.activePicks = [
-      mkPick({ pickId: "stale-2", resultStatus: "pending", eventDate: hoursAgo(12) }),
+      mkPick({ pickId: "stale-2", resultStatus: "pending", eventDate: hoursAgo(40) }),
       mkPick({ pickId: "keep-2", resultStatus: "pending", eventDate: hoursAhead(2) })
     ];
     const first = vm.runInContext("bbTrackerRepairSweep()", sb);

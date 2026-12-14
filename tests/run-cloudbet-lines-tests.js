@@ -159,6 +159,7 @@ console.log("# BB-SLATE-PREFETCH-V1 (Worker /sporty/events + app slate ids)");
   const opts = [{ value: "" , dataset: {} }, { value: "x", dataset: { srMatchId: "37707239", eventTimestamp: String(now + 3600) } }, { value: "y", dataset: { sportyEventId: "sr:match:37689824", eventTimestamp: String(now + 7200) } }, { value: "z", dataset: { srMatchId: "37707239", eventTimestamp: String(now + 3600) } }, { value: "old", dataset: { srMatchId: "1", eventTimestamp: String(now - 7200) } }];
   const got = a.bbSportySlateIds({ options: opts });
   t("app: slate ids come from the match list (sr:match keys, no duplicates, started games skipped)", JSON.stringify(got) === JSON.stringify(["sr:match:37707239", "sr:match:37689824"]), got);
+  t("Worker: the main router sends /sporty/events to the batch route (a 400 on the first deploy)", /url\.pathname === "\/sporty\/events" \|\|/.test(worker));
   t("app: Select match is wired to load the slate ahead", /fixtureSelect\.addEventListener\(t, function\(\) \{\nbbSportyPrefetchSlate\("open-list"\)/.test(html) && /bbSpEventStore\(k, \{/.test(html));
   console.log("\ncloudbet line tests: " + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);

@@ -808,6 +808,7 @@ const qNumbers = n => seq(n, i => String(20 + i));
         sb.body = {};
         sb.BB_TK3_BASE = "/cloud-sync/v3";
         sb.TRACKER_API_URL = "/cloud-sync";
+        sb.BB_TRACKER_UPLOAD_TIMEOUT_MS = 30000;
         sb.g_bbTk3Stats = {};
         Object.assign(sb, extra || {});
         const out = await vm.runInContext("(async () => {\n" + loopSrc + "\nreturn { res: res, data: data };\n})()", sb, { timeout: 5000 });
