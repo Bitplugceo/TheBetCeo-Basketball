@@ -960,3 +960,18 @@ How it works:
   - **No connection:** if the lock server can't be reached, only a still-unexpired Worker token or legacy session opens the app.
   - **Until the secret is set:** the Worker answers `configured:false` and the earlier local lock stays in force.
 - **Tests:** `tests/run-pin-lock-tests.js` has 11 Worker checks and 6 app checks (real app, headless).
+
+### 12.13 Learning & Backtest page redesign (BB-LEARN-TIDY-V1, #214)
+
+- **"At a glance" card at the top:**
+  - predictions saved (NO PLAY included);
+  - settled;
+  - games waiting for results (settled automatically every 6 h);
+  - distinct games;
+  - a line saying everything runs automatically and nothing needs permission.
+- **Detail boxes collapsed by default:** the OMEGA `sec()` boxes now default closed, and the observer collapses any other box once. A box the owner opens stays open on later visits.
+- **No duplicates:** the Copy/Download buttons appear once.
+- **Lighter cards:** card spacing and radius are softened.
+- **Core Lab:** its title now says "Last 10" (the live engine uses Last 10).
+- **Result:** the page is 3,976 px tall on a phone, down from 8,188.
+- **Display only:** every box still computes and runs exactly as before.
