@@ -233,7 +233,8 @@ After 00:00 UTC, when the Worker request limit resets, I'll run the full engine 
   - When does it load? As soon as the list appears, and every time you tap the Select match box.
   - How much does it cost? 15 games per request, 3 requests at a time. That's about 9 Worker requests for 135 games, instead of one request each.
   - Where do the lines go? They're stored in the same in-memory event cache that a normal pick reads.
-  - How often can it run? At most once every 40 s, and only while the page is visible.
+  - How often can it run? At most once every 55 s, and only while the page is visible. Games loaded in the last 50 s are skipped, so opening the list again soon after costs nothing.
+  - Daily cap: 300 prefetch requests per day per device (about 33 full loads of 135 games), kept in localStorage. After that, picking a match fetches just that game, as before.
 - **Result.** Picking a match within 60 s of a load uses lines that are already in memory, with no network wait.
 - **Freshness is unchanged.** The existing 60 s quote-freshness gate still applies. Lines older than 60 s are never applied, and the normal single-game fetch runs instead.
 - **Tests.** In tests/run-cloudbet-lines-tests.js, the batch route and the slate-id reader each have their own checks. 34 passed, 0 failed.
