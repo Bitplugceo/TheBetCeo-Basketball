@@ -1,0 +1,56 @@
+name: Cloudbet lines audit (live, every league / match / market)
+
+# BB-CLOUDBET-LINES-AUDIT-V1: compares Cloudbet's raw markets, the deployed Worker's
+# /sporty/event response and the real app's line picker for every upcoming game, and
+# reports every field left empty although Cloudbet lists it and every picked line that
+# is not the balanced (mid) line. Read-only: it writes nothing anywhere.
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_events:
+        description: "Games to audit"
+        default: "150"
+      horizon_h:
+        description: "Games starting within this many hours"
+        default: "36"
+  schedule:
+    - cron: "23 11 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudbet-lines-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install headless Chromium
+        run: |
+          npm i --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+      - name: Audit every upcoming game
+        env:
+          CLOUDBET_API_KEY: ${{ secrets.CLOUDBET_API_KEY }}
+          BB_AUDIT_MAX_EVENTS: ${{ github.event.inputs.max_events || '150' }}
+          BB_AUDIT_HORIZON_H: ${{ github.event.inputs.horizon_h || '36' }}
+          BB_AUDIT_OUT: cloudbet-lines-audit.json
+        run: |
+          echo "::add-mask::$CLOUDBET_API_KEY"
+          node tools/cloudbet-lines-audit.js
+      - name: Keep the audit as an artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudbet-lines-audit
+          path: cloudbet-lines-audit.json
+          if-no-files-found: ignore
+          retention-days: 14
