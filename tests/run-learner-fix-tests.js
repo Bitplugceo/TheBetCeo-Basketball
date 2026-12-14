@@ -120,8 +120,111 @@ console.log("# BB-BRAIN-VETO-SHADOW-V1");
   t("mode is SHADOW", c3.__mode === "SHADOW");
   t("live pick unchanged by the veto", picks[0].pick === "OVER 160.5" && picks[0].displayPick === "OVER 160.5" && !picks[0].noPlay && picks[0].confidence === "A");
   t("veto recorded as shadow evidence", picks[0].bbBrShadowVeto === "validated trap Team|paris|ft|OVER" && picks[0].bbBrShadowMode === "SHADOW");
-  t("call site uses the shadow evaluator", /bbALApplyProjectionCorrectionsCore\(picks, league, meta\);\ntry \{\nbbBrShadowEvaluate\(picks, league, meta\);/.test(src));
-  t("shadow veto captured with the prediction", /"bbBrShadowVeto", "bbBrShadowMode" \]/.test(src));
+  t("call site uses the shadow evaluator", /bbALApplyProjectionCorrectionsCore\(picks, league, meta\);\ntry \{\nif \(window\.bbEvPromotions[^\n]*\n\} catch \(_evPostErr\) \{\}\ntry \{\nbbBrShadowEvaluate\(picks, league, meta\);/.test(src));
+  t("shadow veto captured with the prediction", /"bbBrShadowVeto", "bbBrShadowMode", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold" \]/.test(src));
+}
+
+/* ------------------------------------------------------------- forecast-only NO PLAY rows */
+console.log("# BB-FORECAST-ONLY-V1");
+{
+  const m = src.match(/function bbALRowHasNoLine\(m\) \{[\s\S]*?\n\}\n/);
+  t("purge predicate found", !!m);
+  if (m) {
+    const f = new Function(m[0] + "\nreturn bbALRowHasNoLine;")();
+    t("line-less NO PLAY with a projection is kept (not purged)", f({ line: null, pick: "NO PLAY", projection: 161.4 }) === false);
+    t("line-less forecastOnly row is kept", f({ line: null, pick: "NO PLAY", forecastOnly: true }) === false);
+    t("line-less NO PLAY without projection is still purged", f({ line: null, pick: "NO PLAY", projection: null }) === true);
+    t("rows with a line are never purged", f({ line: 160.5, pick: "NO PLAY" }) === false);
+  }
+  t("capture keeps projection-bearing line-less NO PLAY rows", /\.filter\(m => !\(m\.line == null && m\.decision === "NO PLAY" && m\.projection == null\)\)/.test(src));
+  t("capture marks them forecastOnly", /forecastOnly: line == null && \(pick\.toUpperCase\(\) === "NO PLAY"/.test(src));
+  t("settlement records line-less rows as OBSERVED, never WIN/LOSS", /m\.result = res \|\| "OBSERVED";/.test(src));
+}
+
+/* ------------------------------------------------------------- live promotion applier */
+console.log("# BB-EVIDENCE-PROMOTION-APPLY-V1");
+{
+  const engineSrc = fs.readFileSync(path.join(__dirname, "..", "shared", "bb-evidence-engine.js"), "utf8");
+  const applier = slice("/* === BB-EVIDENCE-PROMOTION-APPLY-V1 BEGIN === */", "/* === BB-EVIDENCE-PROMOTION-APPLY-V1 END === */");
+  const store = {};
+  const inputs = { aFTScored: "100,100,100,100,100,80,80,80,80,80", aFTAllowed: "100,100,100,100,100,80,80,80,80,80", bFTScored: "100,100,100,100,100,80,80,80,80,80", bFTAllowed: "100,100,100,100,100,80,80,80,80,80", teamAName: "A", teamBName: "B" };
+  const ctx = {
+    console, Math, JSON, Object, Array, String, Number, Date, isFinite, setTimeout: () => 0, setInterval: () => 0,
+    localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
+    document: { hidden: false, getElementById: id => (id in inputs ? { value: inputs[id] } : null) },
+    bbALCanReviveNoPlay: p => /edge|threshold/.test(String(p.noPlayReason || "")),
+    bbALBuildPickForEdge: (p, e) => (e > 0 ? "OVER " : "UNDER ") + p.line,
+    bbALRecalcProbability: p => { p.recalc = true; },
+    getFixtureSideRole: () => "home"
+  };
+  ctx.window = ctx; ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(engineSrc, ctx);
+  vm.runInContext("(function(){" + applier + "})();", ctx);
+  const E = ctx.BBEvidence, api = ctx.bbEvPromotions;
+  t("applier installs", !!api && typeof api.preSim === "function");
+  const cfg = { window: 5, wOff: 0.5, hCap: 0.35, lam: 0 };
+  const reg = { v: 1, entries: { "projection:nba|ft": { key: "projection:nba|ft", kind: "projection", scope: "nba|ft", state: "CHAMPION", cfg, explanation: "test evidence" },
+    "threshold:nba|ft": { key: "threshold:nba|ft", kind: "threshold", scope: "nba|ft", state: "CHAMPION", value: 7, previous: 6, explanation: "thr evidence" } } };
+  api.state.registry = reg;
+  const cands = [{ marketKey: "ft", proj: 180, line: 175.5 }, { marketKey: "h1", proj: 90 }];
+  const n = api.preSim(cands, "NBA", { fixtureMeta: { eventId: "123" } });
+  const expect = E.coreProjection({ aS: [100,100,100,100,100,80,80,80,80,80], aA: [100,100,100,100,100,80,80,80,80,80], bS: [100,100,100,100,100,80,80,80,80,80], bA: [100,100,100,100,100,80,80,80,80,80], aH: [], bH: [] }, "ft", cfg) - E.coreProjection({ aS: [100,100,100,100,100,80,80,80,80,80], aA: [100,100,100,100,100,80,80,80,80,80], bS: [100,100,100,100,100,80,80,80,80,80], bA: [100,100,100,100,100,80,80,80,80,80], aH: [], bH: [] }, "ft", E.LIVE_BASELINE);
+  t("champion projection applied pre-simulation as replica(cfg) - replica(live)", n === 1 && Math.abs(cands[0].bbEvCorrection - Math.round(expect * 1000) / 1000) < 1e-9 && cands[0].bbEvCorrection > 0, { c: cands[0].bbEvCorrection, expect });
+  t("markets without a promotion are untouched", cands[1].bbEvCorrection === undefined);
+  const picks = [{ marketKey: "ft", pick: "OVER 175.5", line: 175.5, edge: 6.5 }, { marketKey: "ft", pick: "NO PLAY", line: 175.5, edge: 9, noPlayReason: "edge below required threshold" }];
+  api.postSim(picks, "nba", { fixtureMeta: { eventId: "123" } });
+  t("provenance stamped on the pick (cfg, arm, explanation)", JSON.parse(picks[0].bbEvLiveCfg).window === 5 && picks[0].bbEvArm === "CHAMPION" && /Evidence-promoted setting/.test(picks[0].note));
+  t("promoted threshold blocks a play below it", picks[0].pick === "NO PLAY" && /Evidence-promoted edge threshold 7/.test(picks[0].noPlayReason));
+  t("promoted threshold revives a threshold-only NO PLAY and recomputes probability", picks[1].pick === "OVER 175.5" && picks[1].recalc === true);
+  const sim = [{ marketKey: "ft", pick: "NO PLAY", line: 175.5, edge: 9, noPlayReason: "edge below required threshold", fullMarketSimulation: {} }];
+  api.postSim(sim, "nba", {});
+  t("simulation-finalized NO PLAY is never revived", sim[0].pick === "NO PLAY");
+  api.kill(true);
+  const c2 = [{ marketKey: "ft", proj: 180 }];
+  t("kill switch stops every live change", api.preSim(c2, "nba", {}) === 0 && c2[0].bbEvCorrection === undefined);
+  api.kill(false);
+  api.state.registry = { v: 1, entries: { "projection:nba|ft": Object.assign({}, reg.entries["projection:nba|ft"], { state: "ROLLED_BACK" }) } };
+  const c3 = [{ marketKey: "ft", proj: 180 }];
+  t("ROLLED_BACK settings are not applied", api.preSim(c3, "nba", {}) === 0);
+  t("pre-simulation hook wired after P10", /window\.bbEvPromotions\.preSim\(_p10PreSimCandidates, league, _p10PreSimMeta\)/.test(src) && /return _p10OnlyDelta\(mk\) \+ \(v && bbStrictFinite\(v\.bbEvCorrection\)/.test(src));
+}
+
+/* ------------------------------------------------------------- shadow slate */
+console.log("# BB-SHADOW-SLATE-V1");
+{
+  const g = src.match(/<script id="bb-shadow-slate-guard-v1">\(function bbShadowSlateGuard\(\) \{([\s\S]*?)\}\)\(\);<\/script>/);
+  t("shadow guard is the first script in <head>", !!g && src.indexOf("<script", src.indexOf("<head>")) === src.indexOf('<script id="bb-shadow-slate-guard-v1">'));
+  if (g) {
+    const mk = (search) => {
+      const calls = [];
+      const ctx = { location: { search }, navigator: {}, console: { log() {} }, String, Promise, Error };
+      ctx.window = ctx;
+      ctx.fetch = (u, i) => { calls.push([u, i && i.method || "GET"]); return Promise.resolve("ok"); };
+      vm.createContext(ctx);
+      vm.runInContext("(function(){" + g[1] + "})();", ctx);
+      return { ctx, calls };
+    };
+    const normal = mk("");
+    t("normal pages are not shadow instances (fetch untouched)", normal.ctx.__bbShadowRun === false && normal.ctx.fetch("https://w/cloud-sync/v3/delta", { method: "POST" }) && normal.calls.length === 1);
+    const sh = mk("?bbShadowSlate=1&max=5");
+    t("?bbShadowSlate=1 turns the shadow guard on", sh.ctx.__bbShadowRun === true);
+    let blockedTracker = false, blockedMeta = false;
+    sh.ctx.fetch("https://w/cloud-sync/v3/delta", { method: "POST" }).catch(() => { blockedTracker = true; });
+    sh.ctx.fetch("https://w/learn-sync/v1/meta", { method: "POST" }).catch(() => { blockedMeta = true; });
+    sh.ctx.fetch("https://w/learn-sync/v1/batches", { method: "POST" });
+    sh.ctx.fetch("https://site.api.espn.com/x");
+    setTimeout(() => {}, 0);
+    Promise.resolve().then(() => Promise.resolve()).then(() => {
+      t("shadow instance cannot write the tracker", blockedTracker);
+      t("shadow instance cannot overwrite learner settings (meta)", blockedMeta);
+      t("shadow instance can upload learner batches and read data", sh.calls.some(c => /learn-sync\/v1\/batches/.test(c[0]) && c[1] === "POST") && sh.calls.some(c => /espn/.test(c[0])));
+    });
+  }
+  t("shadow runs never persist tracker picks", /const persistableTrackedPicks = window\.__bbShadowRun === true \? \[\] :/.test(src));
+  t("shadow captures are marked shadowSlate", /batch\.shadowSlate = true;/.test(src));
+  t("shadow runner only activates in shadow instances", /if \(window\.__bbShadowRun !== true\) return;/.test(slice("/* === BB-SHADOW-SLATE-V1 BEGIN === */", "/* === BB-SHADOW-SLATE-V1 END === */")));
+  t("evidence runner does not run inside shadow instances", /if \(window\.__bbShadowRun !== true\) \{\n  setTimeout\(function \(\) \{ run\(false\); \}, 120000\);/.test(src));
 }
 
 /* ------------------------------------------------------------- runner */
@@ -135,5 +238,7 @@ console.log("# BB-EVIDENCE-RUNNER-V1");
   t("engine inline block precedes the runner", src.indexOf('<script id="bb-evidence-engine-v1">') < src.indexOf('<script id="bb-evidence-runner-v1">'));
 }
 
-console.log("\n" + pass + " passed, " + fail + " failed");
-process.exit(fail ? 1 : 0);
+setTimeout(() => {
+  console.log("\n" + pass + " passed, " + fail + " failed");
+  process.exit(fail ? 1 : 0);
+}, 50);

@@ -419,6 +419,11 @@
         result: resultOf(m),
         actual: num(m.actualValue),
         settled: !!resultOf(m) && num(m.actualValue) !== null,
+        /* observed = the final value is known, graded or not. Line-less NO PLAY rows (kept
+           since 2026-12-14 for accuracy research) settle as OBSERVED: they count for
+           projection accuracy, never for betting outcomes. */
+        observed: num(m.actualValue) !== null && (!!resultOf(m) || String(m.result || "").toUpperCase() === "OBSERVED"),
+        forecastOnly: m.forecastOnly === true || (num(m.line) === null && String(m.decision || "").toUpperCase() === "NO PLAY"),
         leagueAllowed: m.leagueAllowed !== false,
         modelVersion: m.modelVersion || b.modelVersion || null,
         configFingerprint: m.configFingerprint || null,
@@ -654,7 +659,7 @@
   function projectionExperiment(rows, scopeLabel, opts) {
     opts = opts || {};
     var usable = rows.filter(function (r) {
-      return r.settled && r.quality !== STATUS.QUARANTINED && r.quality !== STATUS.UNREPAIRABLE &&
+      return r.observed && r.quality !== STATUS.QUARANTINED && r.quality !== STATUS.UNREPAIRABLE &&
         TOTAL_MARKETS.indexOf(r.market) >= 0 && r.series && r.seriesDepth >= 5 && r.baseProjection !== null;
     });
     var nEvents = Object.keys(usable.reduce(function (a, r) { a[r.eventKey] = 1; return a; }, {})).length;
@@ -667,11 +672,11 @@
     function absErr(r, c) { var p = deltaReplay(r, c); return isFinite(p) ? Math.abs(p - r.actual) : NaN; }
     function pairedDiffs(part, c) {
       return perEvent(part, function (r) {
-        var e1 = absErr(r, c), e0 = Math.abs(r.baseProjection - r.actual);
+        var e1 = absErr(r, c), e0 = absErr(r, champion);
         return isFinite(e1) && isFinite(e0) ? e1 - e0 : NaN;
       });
     }
-    var baseTrainMae = mean(perEvent(split.train, function (r) { return Math.abs(r.baseProjection - r.actual); }));
+    var baseTrainMae = mean(perEvent(split.train, function (r) { return absErr(r, champion); }));
     var scored = grid.map(function (c) {
       var d = pairedDiffs(split.train, c);
       return { cfg: c, id: cfgId(c), trainN: d.length, trainDelta: mean(d) };
@@ -898,7 +903,7 @@
 
   /* Scope residual statistics with an event-clustered CI on the bias. */
   function residualProfile(rows) {
-    var res = rows.filter(function (r) { return r.settled && r.projection !== null && r.actual !== null && TOTAL_MARKETS.indexOf(r.market) >= 0; });
+    var res = rows.filter(function (r) { return r.observed && r.projection !== null && r.actual !== null && TOTAL_MARKETS.indexOf(r.market) >= 0; });
     var perEv = perEvent(res, function (r) { return r.actual - r.projection; });
     var bs = clusteredBootstrap(perEv, { seed: "bias|" + perEv.length });
     var all = res.map(function (r) { return r.actual - r.projection; });
@@ -980,6 +985,14 @@
   /* Compact copy of a saved BBAL batch holding exactly the fields this engine reads. Used by
      the in-app runner (background thread) and by the scheduled server job, so both feed
      runAll() identical inputs. */
+  function slimFeatures(f) {
+    if (!f || typeof f !== "object") return null;
+    var out = {}, any = false;
+    ["bbBrShadowVeto", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold"].forEach(function (k) {
+      if (f[k] != null && f[k] !== "") { out[k] = typeof f[k] === "object" ? JSON.stringify(f[k]) : f[k]; any = true; }
+    });
+    return any ? out : null;
+  }
   function slimBatch(b) {
     if (!b || typeof b !== "object" || !Array.isArray(b.markets)) return null;
     var keep = {};
@@ -993,7 +1006,7 @@
       eventKey: b.eventKey || null, eventDateMs: num(b.eventDateMs), capturedAtMs: num(b.capturedAtMs),
       competitionId: competitionOf(b), teamAName: b.teamAName || null, teamBName: b.teamBName || null,
       homeAwayReversedWarning: !!b.homeAwayReversedWarning, eventIdentityVerified: b.eventIdentityVerified === true,
-      modelVersion: b.modelVersion || null,
+      modelVersion: b.modelVersion || null, shadowSlate: b.shadowSlate === true,
       omegaCtx: Object.keys(keep).length ? { series: keep } : null,
       markets: b.markets.filter(Boolean).map(function (m) {
         return {
@@ -1003,7 +1016,8 @@
           winProbability: num(m.winProbability), confidence: m.confidence || null, odds: num(m.odds),
           result: m.result || null, actualValue: num(m.actualValue), leagueAllowed: m.leagueAllowed !== false,
           modelVersion: m.modelVersion || null, configFingerprint: m.configFingerprint || null,
-          features: m.features && m.features.bbBrShadowVeto ? { bbBrShadowVeto: String(m.features.bbBrShadowVeto) } : null
+          forecastOnly: m.forecastOnly === true,
+          features: slimFeatures(m.features)
         };
       })
     };
@@ -1060,6 +1074,137 @@
     return { verdict: "WATCH", n: bs.n, mean: round(bs.mean, 3), ci: [round(bs.lo, 3), round(bs.hi, 3)] };
   }
 
+
+  /* ------------------------------------------------------------------ live promotion (BB-EVIDENCE-PROMOTION-V1) */
+
+  /* Owner order 2026-12-14: "let proven settings be allowed into live use". A setting goes
+     live ONLY through this state machine, decided by the scheduled job from the full
+     evidence set:
+       VALIDATED experiment  -> CANARY (applied to a fixed 20% of games, chosen by event hash)
+       CANARY  + >= 40 fresh games after promotion, not worse          -> CHAMPION (all games)
+       CANARY/CHAMPION significantly worse on fresh games (CI excludes 0) -> ROLLED_BACK
+     Fresh-game monitoring replays every observed game after the promotion, so it does not
+     wait for the 20% arm alone. A rolled-back setting cannot return for 30 days. One canary
+     per scope at a time. Thresholds need real captured prices (thresholdExperiment). */
+  var PROMOTION_POLICY = Object.freeze({ canaryShare: 0.2, canaryMinEvents: 40, rollbackCooldownMs: 30 * 86400000, maxHistory: 12 });
+  var PROMOTION_AUTHORITY = "owner order 2026-12-14: proven settings may go live (CANARY then CHAMPION, automatic rollback)";
+
+  function hash32(str) {
+    var h = 2166136261 >>> 0;
+    str = String(str);
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return h >>> 0;
+  }
+  /* Deterministic canary arm: the same game is always in the same arm on every device. */
+  function canaryArm(eventKey, share) {
+    var s = share == null ? PROMOTION_POLICY.canaryShare : share;
+    return (hash32("bb-canary|" + String(eventKey)) % 10000) < Math.round(s * 10000) ? "CANARY" : "CONTROL";
+  }
+  function rowReturn(r, t) {
+    if (!(Math.abs(r.edge) >= t)) return 0;
+    var o = sideOutcome(r);
+    if (!o || o === "PUSH") return 0;
+    var odds = r.odds !== null && r.odds > 1 ? r.odds : REFERENCE_ODDS;
+    return o === "WIN" ? odds - 1 : -1;
+  }
+  function scopeRows(rows, scope) {
+    var parts = String(scope).split("|"), lg = parts[0], mk = parts[1];
+    return rows.filter(function (r) { return r.market === mk && (lg === "ALL" || r.league === lg); });
+  }
+  /* Per-event (candidate loss minus incumbent loss) on games observed after sinceMs.
+     Negative = candidate better, the convention canaryMonitor expects. */
+  function freshDiffs(rows, entry, sinceMs) {
+    var fresh = scopeRows(rows, entry.scope).filter(function (r) { return r.eventMs > sinceMs; });
+    if (entry.kind === "threshold") {
+      var oldT = entry.previous == null ? null : Number(entry.previous);
+      if (!(oldT >= 0)) return [];
+      return perEvent(fresh.filter(function (r) { return r.settled && sideOutcome(r) !== null; }), function (r) { return -rowReturn(r, entry.value) + rowReturn(r, oldT); });
+    }
+    var inc = entry.previous || LIVE_BASELINE;
+    return perEvent(fresh.filter(function (r) { return r.observed && r.series && r.baseProjection !== null && r.quality !== STATUS.QUARANTINED; }), function (r) {
+      var a = deltaReplay(r, entry.cfg), b = deltaReplay(r, inc);
+      return isFinite(a) && isFinite(b) ? Math.abs(a - r.actual) - Math.abs(b - r.actual) : NaN;
+    });
+  }
+  function promotionExplain(entry) {
+    var ev = entry.evidence || {};
+    if (entry.kind === "threshold") {
+      return "Edge threshold for " + entry.scope + " changed " + (entry.previous == null ? "(table)" : entry.previous) + " -> " + entry.value +
+        " pts: validation ROI " + (ev.validationRoi != null ? (ev.validationRoi * 100).toFixed(1) + "%" : "?") + " on " + (ev.validationN || "?") + " unseen plays at real prices, forward ROI " +
+        (ev.forwardRoi != null ? (ev.forwardRoi * 100).toFixed(1) + "%" : "?") + ".";
+    }
+    var c = entry.cfg || {};
+    return "Projection blend for " + entry.scope + " set to Last-" + c.window + ", offence weight " + c.wOff + ", H2H cap " + c.hCap + ", recency lambda " + (c.lam || 0) +
+      ": cut absolute error by " + (ev.valDelta != null ? Math.abs(ev.valDelta).toFixed(2) : "?") + " pts per game on " + (ev.valN || "?") + " unseen games (95% CI " +
+      (ev.valCI ? ev.valCI.join(" to ") : "?") + ", Holm p=" + (ev.pHolm != null ? ev.pHolm : "?") + ") and held on " + (ev.forwardN || "?") + " later games.";
+  }
+  function advancePromotions(prev, experiments, rows, opts) {
+    opts = opts || {};
+    var now = isMs(opts.nowMs) ? opts.nowMs : Date.now();
+    var reg = prev && typeof prev === "object" && prev.entries ? JSON.parse(JSON.stringify(prev)) : { v: 1, entries: {} };
+    reg.v = 1; reg.policy = PROMOTION_POLICY; reg.authority = PROMOTION_AUTHORITY;
+    var changes = [];
+    function log(entry, from, to, why) {
+      entry.history = (entry.history || []).concat([{ atMs: now, from: from, to: to, why: why }]).slice(-PROMOTION_POLICY.maxHistory);
+      changes.push({ key: entry.key, scope: entry.scope, kind: entry.kind, from: from, to: to, why: why });
+    }
+    /* 1. monitor what is live */
+    Object.keys(reg.entries).sort().forEach(function (key) {
+      var e = reg.entries[key];
+      if (e.state === "CANARY") {
+        var cm = canaryMonitor(freshDiffs(rows, e, e.sinceMs), { minEvents: PROMOTION_POLICY.canaryMinEvents, seed: key + "|canary" });
+        e.monitor = cm;
+        var v = evaluatePromotion({ current: "CANARY", canary: cm, authorizedForChampion: true });
+        if (v.status !== "CANARY") { var from = e.state; e.state = v.status; e.stateAtMs = now; if (v.status === "CHAMPION") e.championSinceMs = now; log(e, from, v.status, v.reasons.join("; ")); }
+      } else if (e.state === "CHAMPION") {
+        var mon = canaryMonitor(freshDiffs(rows, e, e.championSinceMs || e.sinceMs), { minEvents: PROMOTION_POLICY.canaryMinEvents, seed: key + "|champion" });
+        e.monitor = mon;
+        var v2 = evaluatePromotion({ current: "CHAMPION", monitor: mon });
+        if (v2.status === "ROLLED_BACK") { e.state = "ROLLED_BACK"; e.stateAtMs = now; log(e, "CHAMPION", "ROLLED_BACK", v2.reasons.join("; ")); }
+      }
+    });
+    /* 2. promote newly VALIDATED evidence */
+    (experiments || []).forEach(function (ex) {
+      if (!ex || ex.status !== PROMOTION.VALIDATED) return;
+      var kind = ex.experiment === "edge_threshold" ? "threshold" : ex.experiment === "projection_blend" ? "projection" : null;
+      if (!kind) return;
+      var key = kind + ":" + ex.scope;
+      var e = reg.entries[key];
+      var cand = kind === "threshold" ? ex.chosenThreshold : ex.candidateCfg;
+      if (cand == null) return;
+      if (e && e.state === "CANARY") return;
+      var same = e && (kind === "threshold" ? Number(e.value) === Number(cand) : sameCfg(e.cfg, cand));
+      if (e && e.state === "CHAMPION" && same) return;
+      if (e && e.state === "ROLLED_BACK" && same && now - (e.stateAtMs || 0) < PROMOTION_POLICY.rollbackCooldownMs) return;
+      var champion = e && e.state === "CHAMPION";
+      var entry = {
+        key: key, kind: kind, scope: ex.scope, state: "CANARY", sinceMs: now, stateAtMs: now, canaryShare: PROMOTION_POLICY.canaryShare,
+        authority: PROMOTION_AUTHORITY, history: e && e.history ? e.history.slice() : [],
+        evidence: kind === "threshold"
+          ? { events: ex.events, validationN: ex.validation && ex.validation.n, validationRoi: ex.validation && ex.validation.roi, roiStrictLower: ex.validation && ex.validation.roiStrictLower, forwardN: ex.forward && ex.forward.n, forwardRoi: ex.forward && ex.forward.roi, priceBasis: ex.priceBasis }
+          : (function () { var best = (ex.validation || []).filter(function (x) { return x.id === ex.candidate; })[0] || {}; return { events: ex.events, valN: best.valN, valDelta: best.valDelta, valCI: best.valCI, pHolm: best.pHolm, forwardN: ex.forward && ex.forward.n, forwardDelta: ex.forward && ex.forward.delta }; })()
+      };
+      if (kind === "threshold") { entry.value = Number(cand); entry.previous = champion ? Number(e.value) : (ex.currentThreshold == null ? null : Number(ex.currentThreshold)); }
+      else { entry.cfg = cand; entry.previous = champion ? e.cfg : null; }
+      entry.explanation = promotionExplain(entry);
+      reg.entries[key] = entry;
+      log(entry, e ? e.state : "VALIDATED", "CANARY", entry.explanation);
+    });
+    reg.updatedAtMs = now;
+    return { registry: reg, changes: changes };
+  }
+  /* The setting a live pick in this scope should use, or null. League scope beats ALL. */
+  function livePromotionFor(registry, league, market, eventKey, kind) {
+    if (!registry || !registry.entries) return null;
+    var k = kind || "projection";
+    var e = registry.entries[k + ":" + league + "|" + market] || registry.entries[k + ":ALL|" + market];
+    if (!e || (e.state !== "CANARY" && e.state !== "CHAMPION")) return null;
+    if (e.state === "CHAMPION") return { entry: e, arm: "CHAMPION", cfg: e.cfg, value: e.value };
+    var arm = canaryArm(eventKey, e.canaryShare);
+    if (arm === "CANARY") return { entry: e, arm: "CANARY", cfg: e.cfg, value: e.value };
+    return e.previous != null ? { entry: e, arm: "CONTROL", cfg: k === "projection" ? e.previous : null, value: k === "threshold" ? e.previous : null } : null;
+  }
+
   /* ------------------------------------------------------------------ full run */
 
   function groupBy(rows, keyFn) {
@@ -1082,16 +1227,22 @@
     var thresholdOf = typeof opts.currentThreshold === "function" ? opts.currentThreshold
       : opts.currentThreshold && typeof opts.currentThreshold === "object" ? function (lg, mk) { var v = num(opts.currentThreshold[lg + "|" + mk]); return v; }
       : function () { return null; };
+    var prevReg = opts.promotions && opts.promotions.entries ? opts.promotions : null;
+    function championFor(scope) {
+      var e = prevReg && prevReg.entries["projection:" + scope];
+      return e && e.state === "CHAMPION" && e.cfg ? e.cfg : null;
+    }
     Object.keys(byMarket).sort().forEach(function (k) {
       var mk = k.split("|")[1];
       if (TOTAL_MARKETS.indexOf(mk) < 0) return;
-      experiments.push(projectionExperiment(byMarket[k], "ALL|" + mk));
+      experiments.push(projectionExperiment(byMarket[k], "ALL|" + mk, { baseline: championFor("ALL|" + mk) }));
     });
     Object.keys(byLeagueMarket).sort().forEach(function (k) {
       var parts = k.split("|"), lg = parts[0], mk = parts[1];
       if (TOTAL_MARKETS.indexOf(mk) < 0) return;
-      experiments.push(projectionExperiment(byLeagueMarket[k], lg + "|" + mk));
-      experiments.push(thresholdExperiment(byLeagueMarket[k], lg + "|" + mk, { currentThreshold: thresholdOf(lg, mk) }));
+      experiments.push(projectionExperiment(byLeagueMarket[k], lg + "|" + mk, { baseline: championFor(lg + "|" + mk) || championFor("ALL|" + mk) }));
+      var thrChamp = prevReg && prevReg.entries["threshold:" + lg + "|" + mk];
+      experiments.push(thresholdExperiment(byLeagueMarket[k], lg + "|" + mk, { currentThreshold: thrChamp && thrChamp.state === "CHAMPION" ? thrChamp.value : thresholdOf(lg, mk) }));
     });
     var residuals = {};
     Object.keys(byLeagueMarket).sort().forEach(function (k) {
@@ -1104,6 +1255,7 @@
         var p = residuals[r.league + "|" + r.market] || {};
         return forensics(r, { scopeResidualSd: p.residualSd, scopeBias: p.bias, scopeBiasCI: p.biasCI });
       });
+    var promo = opts.advancePromotions === false ? null : advancePromotions(prevReg, experiments, rows, { nowMs: opts.nowMs });
     var report = {
       engine: VERSION,
       generatedAtMs: opts.nowMs || Date.now(),
@@ -1125,7 +1277,14 @@
       residuals: residuals,
       teamMarketMemory: teamMarketMemory(rows).sort(function (a, b) { return a.pWorseThanLeague - b.pWorseThanLeague; }).slice(0, opts.teamLimit || 80),
       forensics: forensicSample,
-      liveEffect: "NONE — research report only. Live settings change only through evaluatePromotion() and the approved promotion path."
+      shadowSlate: (function () {
+        var sr = rows.filter(function (r) { return r.shadowSlate; }), ev = {}, lg = {};
+        sr.forEach(function (r) { ev[r.eventKey] = 1; lg[r.league] = 1; });
+        return { rows: sr.length, games: Object.keys(ev).length, leagues: Object.keys(lg).length, observedRows: sr.filter(function (r) { return r.observed; }).length, noPlayRows: sr.filter(function (r) { return r.decision === "NO PLAY"; }).length };
+      })(),
+      promotions: promo ? promo.registry : null,
+      promotionChanges: promo ? promo.changes : [],
+      liveEffect: "Live settings change ONLY through the promotion registry: VALIDATED -> CANARY (20% of games) -> CHAMPION, with automatic rollback. Everything else in this report is research."
     };
     report.runtimeMs = Date.now() - t0;
     return report;
@@ -1164,6 +1323,7 @@
     /* governance */
     shadowVetoLab: shadowVetoLab, slimBatch: slimBatch,
     evaluatePromotion: evaluatePromotion, canaryMonitor: canaryMonitor,
+    PROMOTION_POLICY: PROMOTION_POLICY, canaryArm: canaryArm, advancePromotions: advancePromotions, livePromotionFor: livePromotionFor, promotionExplain: promotionExplain, sameCfg: sameCfg, cfgId: cfgId,
     runAll: runAll
   };
 });

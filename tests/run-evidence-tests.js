@@ -147,6 +147,9 @@ console.log("# record quality + coverage");
   t("L5-only inputs are PARTIAL", c5.status === "PARTIAL" && c5.reasons.includes("series_last5_only"), c5);
   const nl = JSON.parse(JSON.stringify(b[2])); nl.markets[0].line = null;
   t("missing line is PARTIAL", E.classifyRecord(nl, nl.markets[0]).reasons.includes("no_market_line"));
+  const fo = JSON.parse(JSON.stringify(b[2])); Object.assign(fo.markets[0], { line: null, decision: "NO PLAY", pick: "NO PLAY", side: null, result: "OBSERVED", odds: null });
+  const foRow = E.flatten([fo])[0];
+  t("line-less OBSERVED NO PLAY counts for accuracy, never for betting", foRow.observed === true && foRow.settled === false && foRow.forecastOnly === true && foRow.quality !== "QUARANTINED", foRow);
   t("no date and no id is UNREPAIRABLE", E.classifyRecord({ capturedAtMs: 1 }, { marketKey: "ft" }).status === "UNREPAIRABLE");
 
   /* coverage: one game with 3 markets = 1 event, 3 rows; a re-run of the same event keeps only the latest */
@@ -336,7 +339,50 @@ console.log("# runAll");
   t("runAll deterministic", JSON.stringify(a) === JSON.stringify(b));
   t("runAll has every section", ["coverage", "replayParity", "experiments", "calibration", "noPlay", "residuals", "teamMarketMemory", "forensics"].every(k => k in a));
   t("runAll experiments cover league scopes", a.experiments.some(e => e.scope === "nba|ft") && a.experiments.some(e => e.scope === "germany_bbl|ft"));
-  t("runAll declares no live effect", /NONE/.test(a.liveEffect));
+  t("runAll states the only live path is the promotion registry", /ONLY through the promotion registry/.test(a.liveEffect) && a.promotions && a.promotions.v === 1);
+}
+
+console.log("# live promotion (CANARY -> CHAMPION / ROLLED_BACK)");
+{
+  /* Planted real effect: L5 flat 70/30 beats the live L10 blend. */
+  const truth = { window: 5, wOff: 0.7, hCap: 0.35, lam: 0 };
+  const hist = makeBatches({ seed: "promo-hist", n: 420, truth });
+  const t0 = hist[hist.length - 1].eventDateMs + 3600e3;
+  const r1 = E.runAll(hist, { nowMs: t0 });
+  const canary = r1.promotions.entries["projection:nba|ft"];
+  t("VALIDATED evidence becomes a CANARY", canary && canary.state === "CANARY" && canary.cfg.window === 5 && canary.canaryShare === 0.2, canary && canary.state);
+  t("promotion carries a plain-language explanation", canary && /cut absolute error by/.test(canary.explanation) && r1.promotionChanges.some(c => c.to === "CANARY"));
+  /* deterministic arms: ~20% canary, identical on every call */
+  let arms = 0; for (let i = 0; i < 2000; i++) if (E.canaryArm("ev" + i) === "CANARY") arms++;
+  t("canary arm is ~20% and deterministic", arms > 340 && arms < 460 && E.canaryArm("ev7") === E.canaryArm("ev7"), arms);
+  const lp = E.livePromotionFor(r1.promotions, "nba", "ft", "E-some-event");
+  t("live lookup returns the canary cfg or null (control, no previous champion)", lp === null || (lp.arm === "CANARY" && lp.cfg.window === 5));
+  t("other leagues are untouched", E.livePromotionFor(r1.promotions, "euroleague", "ft", "x") === null || r1.promotions.entries["projection:ALL|ft"]);
+  /* Fresh games keep confirming -> CHAMPION */
+  const fresh = makeBatches({ seed: "promo-fresh", n: 120, truth }).map((b, i) => Object.assign(b, { id: "F" + i, eventId: "F" + i, eventDateMs: t0 + (i + 1) * 3600e3, capturedAtMs: t0 + (i + 1) * 3600e3 - 600e3 }));
+  const r2 = E.runAll(hist.concat(fresh), { nowMs: t0 + 200 * 3600e3, promotions: r1.promotions });
+  const champ = r2.promotions.entries["projection:nba|ft"];
+  t("canary confirmed on >= 40 fresh games becomes CHAMPION", champ.state === "CHAMPION" && champ.monitor && champ.monitor.verdict === "PASS", champ && { s: champ.state, m: champ.monitor });
+  const r2b = E.runAll(hist.concat(fresh), { nowMs: t0 + 201 * 3600e3, promotions: r2.promotions });
+  t("the next run compares candidates against the champion, which stays champion", r2b.experiments.find(e => e.scope === "nba|ft" && e.experiment === "projection_blend").baseline === E.cfgId(champ.cfg) && r2b.promotions.entries["projection:nba|ft"].state === "CHAMPION");
+  /* The world reverts (old live formula is right again) -> rollback */
+  const worse = makeBatches({ seed: "promo-worse", n: 160, truth: E.LIVE_BASELINE }).map((b, i) => Object.assign(b, { id: "W" + i, eventId: "W" + i, eventDateMs: t0 + 300 * 3600e3 + (i + 1) * 3600e3, capturedAtMs: t0 + 300 * 3600e3 + (i + 1) * 3600e3 - 600e3 }));
+  const r3 = E.runAll(hist.concat(fresh, worse), { nowMs: t0 + 600 * 3600e3, promotions: r2.promotions });
+  const rb = r3.promotions.entries["projection:nba|ft"];
+  t("champion significantly worse on fresh games is ROLLED_BACK", rb.state === "ROLLED_BACK", rb && { s: rb.state, m: rb.monitor });
+  t("a rolled-back scope is no longer applied live", E.livePromotionFor(r3.promotions, "nba", "ft", "any") === null);
+  /* Noise never reaches live */
+  let noisePromoted = 0;
+  for (let k = 0; k < 4; k++) {
+    const rn = E.runAll(makeBatches({ seed: "promo-noise" + k, n: 300 }), { nowMs: Date.UTC(2027, 0, 1) });
+    if (Object.keys(rn.promotions.entries).length) noisePromoted++;
+  }
+  t("pure noise never creates a live promotion (4 datasets)", noisePromoted === 0, noisePromoted);
+  /* Replay honours the setting that was live for a pick */
+  const row = E.flatten([hist[0]])[0];
+  const cfg = { window: 5, wOff: 0.7, hCap: 0.35, lam: 0 };
+  const applied = Object.assign({}, row, { baseProjection: row.baseProjection + E.coreProjection(row.series, "ft", cfg) - E.coreProjection(row.series, "ft", E.LIVE_BASELINE), liveCfg: cfg });
+  t("replay of a promoted pick subtracts the live setting it used", near(E.deltaReplay(applied, E.LIVE_BASELINE), row.baseProjection, 1e-9) && near(E.deltaReplay(applied, cfg), applied.baseProjection, 1e-9));
 }
 
 console.log("\n" + pass + " passed, " + fail + " failed");

@@ -4,10 +4,11 @@ name: Evidence Engine (24/7 learner research)
 # closed. The free-plan Worker cannot run the statistics (~8 ms CPU per tick); this job runs
 # the SAME shared/bb-evidence-engine.js in Node, reads saved learner batches from R2 through
 # the Worker, and stores the report back in R2 (evidence/v1/<user>/) for the app to show.
-# It changes no live setting.
+# It also advances the live promotion registry (BB-EVIDENCE-PROMOTION-V1): VALIDATED ->
+# CANARY (20% of games) -> CHAMPION, with automatic rollback on fresh games.
 #
-# Owner setup (one time): add the repository secret BB_ENGINE_USER = the app's engine user
-# key. Without it the scheduled run reports "not configured" and exits green.
+# The engine user key defaults to the tracker key pinned in index.html (it ships to every
+# browser); an optional BB_ENGINE_USER repository secret overrides it.
 
 on:
   schedule:
@@ -20,6 +21,8 @@ on:
       - "tools/evidence-job.js"
       - "tests/run-evidence-tests.js"
       - "tests/run-learner-fix-tests.js"
+      - "tests/run-do-budget-tests.js"
+      - "tools/shadow-slate-job.js"
       - "index.html"
       - "new-worker.js"
       - ".github/workflows/evidence-engine.yml"
@@ -48,6 +51,8 @@ jobs:
         run: node tests/run-learner-fix-tests.js
       - name: Worker syntax
         run: node --check new-worker.js
+      - name: Durable Object budget tests (alarm loop, idle back-off, live sharing)
+        run: node tests/run-do-budget-tests.js
 
   run:
     needs: test

@@ -3943,6 +3943,19 @@ async function bbEvidenceRoute(request, env, url) {
   const _mEv = await bbMaintRead(env);
   if (_mEv.state !== "disabled") return learnJson(Object.assign({ v: 1 }, bbMaintBlockedPayload("evidence", _mEv.state)), 503);
   const base = BB_EVIDENCE_PREFIX + userKey + "/";
+  /* BB-EVIDENCE-PROMOTION-V1: the live promotion registry (CANARY/CHAMPION settings) is
+     stored beside the report as a small file so every device can apply it cheaply. It is
+     written only from a stored report, i.e. only by the evidence engine's state machine. */
+  if (url.pathname === "/evidence/v1/promotions") {
+    if (request.method !== "GET") return learnJson({ ok: false, v: 1, error: "method_not_allowed" }, 405);
+    const pobj = await env.BRAIN_BUCKET.get(base + "promotions.json");
+    if (!pobj) return learnJson({ ok: true, v: 1, promotions: null });
+    const ptext = await pobj.text();
+    return new Response('{"ok":true,"v":1,"promotions":' + ptext + "}", {
+      status: 200,
+      headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8", ...TRACKER_NO_STORE_HEADERS }
+    });
+  }
   if (request.method === "GET") {
     const obj = await env.BRAIN_BUCKET.get(base + "latest.json");
     if (!obj) return learnJson({ ok: true, v: 1, report: null });
@@ -3965,7 +3978,12 @@ async function bbEvidenceRoute(request, env, url) {
     const prior = await env.BRAIN_BUCKET.head(histKey);
     if (!prior) await env.BRAIN_BUCKET.put(histKey, text, { httpMetadata: { contentType: "application/json" } });
     await env.BRAIN_BUCKET.put(base + "latest.json", text, { httpMetadata: { contentType: "application/json" } });
-    return learnJson({ ok: true, v: 1, stored: true, bytes: text.length, historyKey: histKey.slice(base.length), historyExisted: !!prior });
+    let promotionsStored = false;
+    if (report.promotions && typeof report.promotions === "object" && report.promotions.v === 1 && report.promotions.entries && typeof report.promotions.entries === "object") {
+      await env.BRAIN_BUCKET.put(base + "promotions.json", JSON.stringify(report.promotions), { httpMetadata: { contentType: "application/json" } });
+      promotionsStored = true;
+    }
+    return learnJson({ ok: true, v: 1, stored: true, bytes: text.length, historyKey: histKey.slice(base.length), historyExisted: !!prior, promotionsStored: promotionsStored });
   }
   return learnJson({ ok: false, v: 1, error: "method_not_allowed" }, 405);
 }
@@ -5214,7 +5232,7 @@ var worker_v3_default = {
         return tk3HandleDelta(request, env, userKey);
       return tk3Err(405, "method_not_allowed");
     }
-    if (url.pathname === "/evidence/v1/report")
+    if (url.pathname === "/evidence/v1/report" || url.pathname === "/evidence/v1/promotions")
       return await bbEvidenceRoute(request, env, url);
     if (url.pathname.startsWith("/learn-sync/v1/")) {
       if (!env || !env.BRAIN_BUCKET)
