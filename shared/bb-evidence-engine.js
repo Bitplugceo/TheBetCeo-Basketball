@@ -388,7 +388,7 @@
         var pre = isMs(ev) && cap > 0 && cap < ev ? 1 : 0;
         /* a record carrying captured/reconstructed input series beats a series-less record of
            the same prediction (BB-L10-RECONSTRUCT-V1 rebuilds legacy tracker games) */
-        var ser = b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series[mk] ? 1 : 0;
+        var ser = b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series[mk] ? (b.omegaCtx.venue ? 2 : 1) : 0;
         var cur = latest[key];
         if (!cur || pre > cur.pre || (pre === cur.pre && (ser > cur.ser || (ser === cur.ser && cap > cur.cap)))) latest[key] = { b: b, m: m, cap: cap, pre: pre, ser: ser };
       });
@@ -441,7 +441,8 @@
         liveCfg: parseCfg(m.features && m.features.bbEvLiveCfg),
         liveArm: m.features && m.features.bbEvArm ? String(m.features.bbEvArm) : null,
         shadowSlate: !!(b && b.shadowSlate === true),
-        reconstructed: !!(b && b.reconstructed === true)
+        reconstructed: !!(b && b.reconstructed === true),
+        venue: b && b.omegaCtx && b.omegaCtx.venue ? b.omegaCtx.venue : null
       });
     });
     return rows;
@@ -1011,7 +1012,7 @@
       competitionId: competitionOf(b), teamAName: b.teamAName || null, teamBName: b.teamBName || null,
       homeAwayReversedWarning: !!b.homeAwayReversedWarning, eventIdentityVerified: b.eventIdentityVerified === true,
       modelVersion: b.modelVersion || null, shadowSlate: b.shadowSlate === true, reconstructed: b.reconstructed === true,
-      omegaCtx: Object.keys(keep).length ? { series: keep } : null,
+      omegaCtx: Object.keys(keep).length ? (b.omegaCtx && b.omegaCtx.venue ? { series: keep, venue: b.omegaCtx.venue } : { series: keep }) : null,
       markets: b.markets.filter(Boolean).map(function (m) {
         return {
           marketKey: m.marketKey, line: num(m.line), projection: num(m.projection), baseProjection: num(m.baseProjection),
@@ -1284,7 +1285,9 @@
       reconstructedInputs: (function () {
         var rr = rows.filter(function (r) { return r.reconstructed; }), ev = {};
         rr.forEach(function (r) { ev[r.eventKey] = 1; });
-        return { rows: rr.length, games: Object.keys(ev).length, observedRows: rr.filter(function (r) { return r.observed; }).length, complete10Rows: rr.filter(function (r) { return r.seriesDepth >= 10; }).length };
+        var vg = {}, vf = {};
+        rr.forEach(function (r) { if (r.venue) { vg[r.eventKey] = 1; if (r.venue.used && r.venue.used.full) vf[r.eventKey] = 1; } });
+        return { rows: rr.length, games: Object.keys(ev).length, observedRows: rr.filter(function (r) { return r.observed; }).length, complete10Rows: rr.filter(function (r) { return r.seriesDepth >= 10; }).length, gamesWithVenueWindows: Object.keys(vg).length, gamesWithFullVenueWindows: Object.keys(vf).length };
       })(),
       shadowSlate: (function () {
         var sr = rows.filter(function (r) { return r.shadowSlate; }), ev = {}, lg = {};

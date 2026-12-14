@@ -254,6 +254,34 @@ console.log("# BB-L10-RECONSTRUCT-V1");
   t("period windows come from period scores, never full-game scores", out.series.q1.aS[0] === 36 && out.series.h1.bA[0] === 44 && out.series.q4.bS[0] === 41);
   t("H2H uses only meetings before the prediction", out.series.ft.aH.length === 1 && out.series.ft.aH[0] === 112 && out.series.ft.bH[0] === 84);
   t("ambiguous or unknown teams are refused", ctx.__r({ homeTeam: "Nobody", awayTeam: "Beta" }, "nba", pred).error === "TEAM_NOT_IN_STORE");
+
+  /* ---- venue (home/away) windows: AUDIT-LOCKED #180 current-season-first + #148 cohorts ---- */
+  const vs = { teams: { "1": "Alpha", "2": "Beta", "9": "Other" }, games: {} };
+  const vadd = (id, t, h, a, se, hq, aq) => { vs.games["qx:espn:C:" + se + ":nba:" + id] = { t, h, a, se, utn: "nba", ut: "nba", rv: !!hq, rp: 4, hr: hq ? hq.reduce((x, y) => x + y) : 100, ar: aq ? aq.reduce((x, y) => x + y) : 90, hp: hq, ap: aq }; };
+  const Q = [25, 25, 25, 25], O = [20, 20, 20, 20];
+  /* Alpha at HOME: 6 games this season (S2) + 8 last season (S1); away: 12 this season */
+  for (let i = 0; i < 6; i++) vadd("ch" + i, T0 + (100 + i) * 24 * H, "1", "9", "S2", Q, O);
+  for (let i = 0; i < 8; i++) vadd("ph" + i, T0 + (10 + i) * 24 * H, "1", "9", "S1", Q, O);
+  for (let i = 0; i < 12; i++) vadd("ca" + i, T0 + (110 + i) * 24 * H, "9", "1", "S2", O, i === 11 ? null : Q);
+  /* Beta away: 11 this season; one finishes after the prediction (must be excluded) */
+  for (let i = 0; i < 11; i++) vadd("ba" + i, T0 + (100 + i) * 24 * H, "9", "2", "S2", O, Q);
+  const vtarget = T0 + 130 * 24 * H, vpred = vtarget - 5 * H;
+  vadd("late", vpred - 1 * H, "9", "2", "S2", O, [90, 90, 90, 90]);
+  const vctx = { console, Math, JSON, Object, Array, String, Number, isFinite, window: {}, selectedTeamIds: {}, bbQxStoreLoad: () => vs };
+  vm.createContext(vctx);
+  vm.runInContext(engineSrc, vctx);
+  vctx.window.BBEvidence = vctx.BBEvidence;
+  vm.runInContext(["lk", "rNorm", "rStoreSeries"].map(grab).join("\n") + "\nthis.__r = rStoreSeries;", vctx);
+  const v = vctx.__r({ teamAName: "Alpha", teamBName: "Beta", homeTeam: "Alpha", awayTeam: "Beta", roleA: "home", eventId: "T9" }, "nba", vpred);
+  t("venue windows are built for both teams and both venue sides", !v.error && v.venue && v.venue.A.home && v.venue.A.away && v.venue.B.away, v.error);
+  t("#180: current season first, previous season pads ONLY up to 10 (6 current + 4 padded)", v.venue.A.home.n === 10 && v.venue.A.home.seasonPadded.ft === 4 && v.venue.A.home.ids.slice(0, 6).every(id => /^ch/.test(id)), v.venue.A.home);
+  t("#180: a side the current season fills to 10 is never padded", v.venue.A.away.n === 10 && v.venue.A.away.seasonPadded.ft === 0);
+  t("#148: FT cohort keeps the newest FT-only game; the half/quarter cohort skips it and still fills 10", v.venue.A.away.ids[0] === "ca11" && v.venue.A.away.quarterN === 10 && v.venue.A.away.halfN === 10 && v.venue.A.away.q1.scored.length === 10);
+  t("venue windows are cut at the original prediction time", v.venue.B.away.n === 10 && v.venue.B.away.ids.indexOf("late") === -1 && v.venue.B.away.ft.scored.indexOf(360) === -1);
+  t("the sides used for this game follow roleA (A home, B away) and report full 10/10", v.venue.used.A === "home" && v.venue.used.B === "away" && v.venue.used.full === true);
+  t("formEligibleN = venue games inside the overall Last-10 (what the live home-court form uses): Alpha's last 10 were all away", v.venue.A.away.formEligibleN === 10 && v.venue.A.home.formEligibleN === 0);
+  const vAway = vctx.__r({ teamAName: "Beta", teamBName: "Alpha", homeTeam: "Alpha", awayTeam: "Beta", roleA: "away", eventId: "T9" }, "nba", vpred);
+  t("when Team A was the away side, A uses its away window and B its home window", !vAway.error && vAway.venue.used.A === "away" && vAway.venue.used.B === "home" && vAway.series.ft.aS.length === 10);
 }
 
 /* ------------------------------------------------------------- runner */
