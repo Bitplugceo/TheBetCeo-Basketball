@@ -150,6 +150,10 @@ console.log("# record quality + coverage");
   const fo = JSON.parse(JSON.stringify(b[2])); Object.assign(fo.markets[0], { line: null, decision: "NO PLAY", pick: "NO PLAY", side: null, result: "OBSERVED", odds: null });
   const foRow = E.flatten([fo])[0];
   t("line-less OBSERVED NO PLAY counts for accuracy, never for betting", foRow.observed === true && foRow.settled === false && foRow.forecastOnly === true && foRow.quality !== "QUARANTINED", foRow);
+  const legacy = JSON.parse(JSON.stringify(b[2])); legacy.id = "LEG"; delete legacy.omegaCtx; legacy.source = "legacy-tracker-import";
+  const recon = JSON.parse(JSON.stringify(b[2])); recon.id = "RECON"; recon.reconstructed = true;
+  const pickA = E.flatten([recon, legacy]).find(r => r.market === "ft"), pickB = E.flatten([legacy, recon]).find(r => r.market === "ft");
+  t("a reconstructed Last-10 record beats the series-less legacy record of the same prediction (either order)", !!pickA.series && pickA.reconstructed === true && !!pickB.series && pickB.reconstructed === true);
   t("no date and no id is UNREPAIRABLE", E.classifyRecord({ capturedAtMs: 1 }, { marketKey: "ft" }).status === "UNREPAIRABLE");
 
   /* coverage: one game with 3 markets = 1 event, 3 rows; a re-run of the same event keeps only the latest */

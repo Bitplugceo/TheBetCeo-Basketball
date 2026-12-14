@@ -386,8 +386,11 @@
         /* A re-run after tip-off must not displace the last genuine pregame capture:
            pregame captures always rank above in-game ones, then the latest wins. */
         var pre = isMs(ev) && cap > 0 && cap < ev ? 1 : 0;
+        /* a record carrying captured/reconstructed input series beats a series-less record of
+           the same prediction (BB-L10-RECONSTRUCT-V1 rebuilds legacy tracker games) */
+        var ser = b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series[mk] ? 1 : 0;
         var cur = latest[key];
-        if (!cur || pre > cur.pre || (pre === cur.pre && cap > cur.cap)) latest[key] = { b: b, m: m, cap: cap, pre: pre };
+        if (!cur || pre > cur.pre || (pre === cur.pre && (ser > cur.ser || (ser === cur.ser && cap > cur.cap)))) latest[key] = { b: b, m: m, cap: cap, pre: pre, ser: ser };
       });
     });
     var rows = [];
@@ -437,7 +440,8 @@
            correctly. */
         liveCfg: parseCfg(m.features && m.features.bbEvLiveCfg),
         liveArm: m.features && m.features.bbEvArm ? String(m.features.bbEvArm) : null,
-        shadowSlate: !!(b && b.shadowSlate === true)
+        shadowSlate: !!(b && b.shadowSlate === true),
+        reconstructed: !!(b && b.reconstructed === true)
       });
     });
     return rows;
@@ -1006,7 +1010,7 @@
       eventKey: b.eventKey || null, eventDateMs: num(b.eventDateMs), capturedAtMs: num(b.capturedAtMs),
       competitionId: competitionOf(b), teamAName: b.teamAName || null, teamBName: b.teamBName || null,
       homeAwayReversedWarning: !!b.homeAwayReversedWarning, eventIdentityVerified: b.eventIdentityVerified === true,
-      modelVersion: b.modelVersion || null, shadowSlate: b.shadowSlate === true,
+      modelVersion: b.modelVersion || null, shadowSlate: b.shadowSlate === true, reconstructed: b.reconstructed === true,
       omegaCtx: Object.keys(keep).length ? { series: keep } : null,
       markets: b.markets.filter(Boolean).map(function (m) {
         return {
@@ -1277,6 +1281,11 @@
       residuals: residuals,
       teamMarketMemory: teamMarketMemory(rows).sort(function (a, b) { return a.pWorseThanLeague - b.pWorseThanLeague; }).slice(0, opts.teamLimit || 80),
       forensics: forensicSample,
+      reconstructedInputs: (function () {
+        var rr = rows.filter(function (r) { return r.reconstructed; }), ev = {};
+        rr.forEach(function (r) { ev[r.eventKey] = 1; });
+        return { rows: rr.length, games: Object.keys(ev).length, observedRows: rr.filter(function (r) { return r.observed; }).length, complete10Rows: rr.filter(function (r) { return r.seriesDepth >= 10; }).length };
+      })(),
       shadowSlate: (function () {
         var sr = rows.filter(function (r) { return r.shadowSlate; }), ev = {}, lg = {};
         sr.forEach(function (r) { ev[r.eventKey] = 1; lg[r.league] = 1; });

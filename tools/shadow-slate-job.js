@@ -49,6 +49,7 @@ async function main() {
   const qs = new URLSearchParams({ bbShadowSlate: "1", max: String(max), horizonH: String(horizon) });
   if (process.env.BB_SHADOW_LEAGUES) qs.set("leagues", process.env.BB_SHADOW_LEAGUES);
   if (process.env.BB_SHADOW_DRY === "1") qs.set("dryRun", "1");
+  if (process.env.BB_SHADOW_RECONSTRUCT === "1") qs.set("reconstruct", "1");
   /* the page stops starting new work 8 minutes before the job budget so it can upload */
   qs.set("budgetMin", String(Math.max(2, Math.round(budgetMs / 60000) - 8)));
 
@@ -79,6 +80,11 @@ async function main() {
   srv.close();
 
   if (!status) { console.log("Shadow slate: the app never reported a status (boot failure). Page errors: " + JSON.stringify(pageErrors.slice(0, 5))); return 1; }
+  if (status.reconstruct) {
+    const R = status.reconstruct;
+    console.log("Last-10 reconstruction: legacy games " + R.legacyGames + " · already rebuilt " + R.alreadyDone + " · attempted this run " + R.attempted + " · rebuilt " + R.uploaded + " · stored in R2 " + (R.stored || 0));
+    console.log("Refused (never uploaded, reason): " + JSON.stringify(R.refused));
+  }
   const leagues = Object.keys(status.leagues || {});
   console.log("Leagues with a fixture provider: " + (status.leagueCount || "?") + " · scanned this run: " + leagues.length + (status.stoppedByTimeBudget ? " (time budget reached; " + (status.leaguesNotReached || 0) + " leagues left for the next run)" : ""));
   leagues.forEach(k => { const L = status.leagues[k]; if (L.inWindow || L.errors) console.log("  " + k + " [" + L.provider + "]: fixtures " + L.fixtures + ", due " + L.inWindow + ", captured " + L.captured + ", no stats " + L.noStats + ", errors " + L.errors); });

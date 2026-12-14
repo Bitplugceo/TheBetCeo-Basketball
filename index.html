@@ -109527,8 +109527,11 @@ versionOf: versionOf
         /* A re-run after tip-off must not displace the last genuine pregame capture:
            pregame captures always rank above in-game ones, then the latest wins. */
         var pre = isMs(ev) && cap > 0 && cap < ev ? 1 : 0;
+        /* a record carrying captured/reconstructed input series beats a series-less record of
+           the same prediction (BB-L10-RECONSTRUCT-V1 rebuilds legacy tracker games) */
+        var ser = b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series[mk] ? 1 : 0;
         var cur = latest[key];
-        if (!cur || pre > cur.pre || (pre === cur.pre && cap > cur.cap)) latest[key] = { b: b, m: m, cap: cap, pre: pre };
+        if (!cur || pre > cur.pre || (pre === cur.pre && (ser > cur.ser || (ser === cur.ser && cap > cur.cap)))) latest[key] = { b: b, m: m, cap: cap, pre: pre, ser: ser };
       });
     });
     var rows = [];
@@ -109578,7 +109581,8 @@ versionOf: versionOf
            correctly. */
         liveCfg: parseCfg(m.features && m.features.bbEvLiveCfg),
         liveArm: m.features && m.features.bbEvArm ? String(m.features.bbEvArm) : null,
-        shadowSlate: !!(b && b.shadowSlate === true)
+        shadowSlate: !!(b && b.shadowSlate === true),
+        reconstructed: !!(b && b.reconstructed === true)
       });
     });
     return rows;
@@ -110147,7 +110151,7 @@ versionOf: versionOf
       eventKey: b.eventKey || null, eventDateMs: num(b.eventDateMs), capturedAtMs: num(b.capturedAtMs),
       competitionId: competitionOf(b), teamAName: b.teamAName || null, teamBName: b.teamBName || null,
       homeAwayReversedWarning: !!b.homeAwayReversedWarning, eventIdentityVerified: b.eventIdentityVerified === true,
-      modelVersion: b.modelVersion || null, shadowSlate: b.shadowSlate === true,
+      modelVersion: b.modelVersion || null, shadowSlate: b.shadowSlate === true, reconstructed: b.reconstructed === true,
       omegaCtx: Object.keys(keep).length ? { series: keep } : null,
       markets: b.markets.filter(Boolean).map(function (m) {
         return {
@@ -110418,6 +110422,11 @@ versionOf: versionOf
       residuals: residuals,
       teamMarketMemory: teamMarketMemory(rows).sort(function (a, b) { return a.pWorseThanLeague - b.pWorseThanLeague; }).slice(0, opts.teamLimit || 80),
       forensics: forensicSample,
+      reconstructedInputs: (function () {
+        var rr = rows.filter(function (r) { return r.reconstructed; }), ev = {};
+        rr.forEach(function (r) { ev[r.eventKey] = 1; });
+        return { rows: rr.length, games: Object.keys(ev).length, observedRows: rr.filter(function (r) { return r.observed; }).length, complete10Rows: rr.filter(function (r) { return r.seriesDepth >= 10; }).length };
+      })(),
       shadowSlate: (function () {
         var sr = rows.filter(function (r) { return r.shadowSlate; }), ev = {}, lg = {};
         sr.forEach(function (r) { ev[r.eventKey] = 1; lg[r.league] = 1; });
@@ -111076,8 +111085,157 @@ async function uploadShadowBatches() {
   log("uploaded " + out.uploaded + "/" + out.batches + " shadow batches" + (out.failed ? " (" + out.failed + " failed: " + out.lastError + ")" : ""));
   return out;
 }
+/* ---------------- BB-L10-RECONSTRUCT-V1 (owner order 2026-12-14) ----------------
+   ?bbShadowSlate=1&reconstruct=1 : rebuild the complete Last-10 inputs of every settled
+   game in the learner's legacy tracker import (~1,900 picks). For each game it reloads that
+   day's fixture list from the ORIGINAL source, selects the match, lets the app fetch stats
+   exactly as for a live prediction (point-in-time: the app's windows end before the game's
+   start), reads every market's Last-10 series from the inputs (FT, 1H, 2H, Q1-Q4 scored and
+   allowed, H2H; capped at 10 — games 11-20 are stripped), validates that every game in the
+   window finished before the original prediction time, and uploads a RECONSTRUCTED
+   learner record carrying the pick's original line, projection, price and result. A game
+   whose window cannot be proven point-in-time is NOT uploaded (reason recorded). */
+var RSID = (function () {
+  var out = {};
+  function add(mk, p, h2) { out[mk] = { aS: "a" + p + "Scored", aA: "a" + p + "Allowed", bS: "b" + p + "Scored", bA: "b" + p + "Allowed", aH: h2 ? "a" + h2 : null, bH: h2 ? "b" + h2 : null }; }
+  add("ft", "FT", "FTH2H"); add("h1", "1H", "1HH2H"); add("h2", "2H", "2HH2H");
+  [1, 2, 3, 4].forEach(function (k) { add("q" + k, "Q" + k, "Q" + k + "H2H"); });
+  add("team_a", "FT", null); add("team_b", "FT", null); add("h1_team_a", "1H", null); add("h1_team_b", "1H", null);
+  add("q1_team_a", "Q1", null); add("q1_team_b", "Q1", null); add("winner", "FT", "FTH2H"); add("handicap", "FT", "FTH2H");
+  return out;
+})();
+function rParse(v) { return String(v || "").split(/[\s,;]+/).map(Number).filter(function (x) { return isFinite(x) && x >= 0; }).slice(0, 10); }
+function rSeries() {
+  var o = {};
+  Object.keys(RSID).forEach(function (mk) {
+    var s = {};
+    Object.keys(RSID[mk]).forEach(function (k) { var id = RSID[mk][k]; var el = id ? document.getElementById(id) : null; s[k] = rParse(el ? el.value : ""); });
+    if (["aS", "aA", "bS", "bA"].some(function (k) { return s[k].length; })) o[mk] = s;
+  });
+  return o;
+}
+/* newest game date used by the fetched windows (both sides), for the point-in-time check */
+function rNewestWindowMs() {
+  var root = (typeof AppState !== "undefined" && AppState.context && AppState.context.data) || {}, newest = 0, seen = 0;
+  ["A", "B"].forEach(function (side) {
+    var ov = root[side] && root[side].overall || {};
+    Object.keys(ov).forEach(function (k) {
+      if (!/Dates5?$/.test(k) || !Array.isArray(ov[k])) return;
+      ov[k].forEach(function (d) { var t = Date.parse(String(d)); if (isFinite(t)) { seen++; if (t > newest) newest = t; } });
+    });
+  });
+  return { newest: newest, seen: seen };
+}
+function rDayKeys(ms) {
+  var out = [];
+  [-1, 0, 1].forEach(function (d) { var x = new Date(ms + d * 86400000); out.push(x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0")); });
+  return [out[1], out[0], out[2]];
+}
+function rNorm(v) { return typeof normalizeTeamName === "function" ? normalizeTeamName(v || "") : String(v || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+async function reconstruct() {
+  status.mode = "reconstruct";
+  var ready = await waitFor(function () {
+    var ls = document.getElementById("leagueSelect");
+    return ls && ls.options.length > 1 && typeof runEngine === "function" && typeof loadFixtures === "function" && typeof onFixtureSelect === "function" && !!window.__bbALState;
+  }, 120000, 500);
+  if (!ready) { status.errors.push("app did not finish booting"); return; }
+  status.vaultRestored = await waitFor(function () { var v = window.__bbALState && window.__bbALState.vault; return !!(v && v.lastRestoreAt); }, 300000, 1000);
+  /* the legacy tracker import runs on its own schedule after boot; give it time */
+  await waitFor(function () { return (window.__bbALState.batches || []).some(function (b) { return b && b.source === "legacy-tracker-import"; }); }, 120000, 1000);
+  await sleep(5000);
+  var all = window.__bbALState.batches || [];
+  var done = {};
+  all.forEach(function (b) { if (b && b.reconstructed === true && b.reconstructionKey) done[b.reconstructionKey] = 1; });
+  var groups = {};
+  all.forEach(function (b) {
+    if (!b || b.source !== "legacy-tracker-import" || !isFinite(Number(b.eventDateMs))) return;
+    var settled = (b.markets || []).some(function (m) { return m && m.result && m.actualValue != null; });
+    if (!settled) return;
+    var key = String(b.league || "").toLowerCase() + "|" + String(b.eventKey || b.eventId || "");
+    (groups[key] = groups[key] || []).push(b);
+  });
+  var keys = Object.keys(groups).filter(function (k) { return !done[k]; });
+  status.reconstruct = { legacyGames: Object.keys(groups).length, alreadyDone: Object.keys(groups).length - keys.length, attempted: 0, uploaded: 0, refused: {}, examples: [] };
+  keys.sort(function (a, b) { return Number(groups[b][0].eventDateMs) - Number(groups[a][0].eventDateMs); });
+  var deadline = status.startedAtMs + OPT.budgetMs, ls = document.getElementById("leagueSelect"), sel = document.getElementById("fixtureSelect");
+  var R = status.reconstruct, uploads = [];
+  function refuse(k, why) { R.refused[why] = (R.refused[why] || 0) + 1; if (R.examples.length < 25) R.examples.push({ key: k, why: why }); }
+  for (var i = 0; i < keys.length && R.attempted < OPT.max; i++) {
+    if (Date.now() > deadline) { status.stoppedByTimeBudget = true; break; }
+    var k = keys[i], g = groups[k], b0 = g[0];
+    R.attempted++;
+    var leagueVal = Array.prototype.map.call(ls.options, function (o) { return o.value; }).filter(function (v) { return lk(v) === lk(b0.league); })[0];
+    if (!leagueVal || !providerFor(leagueVal)) { refuse(k, "NO_AUTOMATIC_PROVIDER_FOR_LEAGUE"); continue; }
+    try {
+      if (ls.value !== leagueVal) { ls.value = leagueVal; ls.dispatchEvent(new Event("change", { bubbles: true })); await sleep(800); }
+      var evMs = Number(b0.eventDateMs), found = null;
+      var days = rDayKeys(evMs);
+      for (var d = 0; d < days.length && !found; d++) {
+        try { await withTimeout(loadFixtures(days[d]), 45000, "loadFixtures"); } catch (_lf) {}
+        await waitFor(function () { return sel && !/Loading/i.test(sel.options[0] && sel.options[0].text || ""); }, 4000);
+        found = Array.prototype.find.call(sel.options, function (o) {
+          if (!o || !o.value) return false;
+          if (b0.eventId && String(o.value) === String(b0.eventId)) return true;
+          var h = rNorm(o.dataset.home), a = rNorm(o.dataset.away), H = rNorm(b0.homeTeam || b0.teamAName), A = rNorm(b0.awayTeam || b0.teamBName);
+          return !!(h && a && ((h === H && a === A) || (h === A && a === H)));
+        }) || null;
+      }
+      if (!found) { refuse(k, "FIXTURE_NOT_IN_SOURCE_LIST"); continue; }
+      sel.value = found.value;
+      window.__bbFixtureFetchP = null;
+      onFixtureSelect();
+      await waitFor(function () { return !!window.__bbFixtureFetchP; }, 20000);
+      if (window.__bbFixtureFetchP) { try { await withTimeout(window.__bbFixtureFetchP, 90000, "stats fetch"); } catch (_sf) {} }
+      await waitFor(function () { return !(window.__bbFetchBusy > 0); }, 60000);
+      var series = rSeries();
+      if (!series.ft || series.ft.aS.length < 5 || series.ft.bS.length < 5) { refuse(k, "SOURCE_RETURNED_FEWER_THAN_5_GAMES"); continue; }
+      var predMs = Math.min.apply(null, g.map(function (b) { return Number(b.capturedAtMs) || Number(b.eventDateMs); }));
+      var win = rNewestWindowMs();
+      if (!win.seen) { refuse(k, "WINDOW_DATES_UNAVAILABLE"); continue; }
+      if (win.newest >= evMs - 60000) { refuse(k, "WINDOW_CONTAINS_THE_GAME_OR_LATER"); continue; }
+      /* every window game must have finished (start + 3.5 h bound) before the original prediction */
+      if (win.newest + 3.5 * 3600000 > predMs) { refuse(k, "WINDOW_NEWER_THAN_PREDICTION_TIME"); continue; }
+      var markets = [];
+      g.forEach(function (b) { (b.markets || []).forEach(function (m) { if (m) markets.push(JSON.parse(JSON.stringify(m))); }); });
+      var depth = Math.min(series.ft.aS.length, series.ft.bS.length);
+      var rb = {
+        id: "BBAL-RECON-L10-" + (typeof bbALHash === "function" ? bbALHash(k) : k.replace(/[^A-Za-z0-9]/g, "").slice(0, 60)),
+        source: "l10-reconstruction",
+        reconstructed: true,
+        reconstructionKey: k,
+        reconstruction: { version: "BB-L10-RECONSTRUCT-V1", at: new Date().toISOString(), runId: runId, sourceFixtureId: String(found.value), provider: providerFor(leagueVal), cutoffRule: "app point-in-time windows end before the game start; every window game finished >= 3.5 h before the original prediction time", newestWindowGameMs: win.newest, predictionMs: predMs, ftDepth: depth, complete10: depth >= 10 },
+        league: b0.league, eventId: b0.eventId, rawEventId: b0.rawEventId, eventKey: b0.eventKey, eventIdVerified: b0.eventIdVerified === true, eventIdentityVerified: b0.eventIdentityVerified === true,
+        eventDate: b0.eventDate, eventDateMs: evMs, capturedAt: new Date(predMs).toISOString(), capturedAtMs: predMs,
+        homeTeam: b0.homeTeam, awayTeam: b0.awayTeam, teamAName: b0.teamAName, teamBName: b0.teamBName, roleA: b0.roleA,
+        competitionId: b0.competitionId || null, schemaVersion: b0.schemaVersion,
+        omegaCtx: { series: series },
+        markets: markets
+      };
+      uploads.push(rb);
+      R.uploaded++;
+      if (uploads.length >= 15) { await rUpload(uploads.splice(0)); }
+      save();
+      await sleep(800);
+    } catch (e) { refuse(k, "ERROR"); status.errors.push(k + ": " + (e && e.message || e)); }
+  }
+  if (uploads.length) await rUpload(uploads.splice(0));
+}
+async function rUpload(rows) {
+  var base = typeof BB_WORKER_BASE_URL === "string" ? BB_WORKER_BASE_URL.replace(/\/+$/, "") : "", user = "";
+  try { user = typeof getTrackerUserKey === "function" ? String(getTrackerUserKey() || "") : ""; } catch (_u) {}
+  if (OPT.dryRun || !base || !/^[a-zA-Z0-9_-]{8,120}$/.test(user)) return;
+  for (var attempt = 0; attempt < 3; attempt++) {
+    try {
+      var res = await withTimeout(fetch(base + "/learn-sync/v1/batches", { method: "POST", headers: { "X-Engine-User": user, "Content-Type": "application/json" }, body: JSON.stringify({ rows: rows }) }), 60000, "upload");
+      if (res.ok) { status.reconstruct.stored = (status.reconstruct.stored || 0) + rows.length; return; }
+      status.errors.push("upload HTTP " + res.status);
+    } catch (e) { status.errors.push("upload: " + (e && e.message || e)); }
+    await sleep(2000 * (attempt + 1));
+  }
+}
+var MODE_RECONSTRUCT = q.reconstruct === "1";
 setTimeout(function () {
-  main().catch(function (e) { status.errors.push("fatal: " + (e && e.message || e)); }).then(function () {
+  (MODE_RECONSTRUCT ? reconstruct() : main()).catch(function (e) { status.errors.push("fatal: " + (e && e.message || e)); }).then(function () {
     status.done = true;
     status.finishedAtMs = Date.now();
     save();

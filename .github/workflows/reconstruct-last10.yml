@@ -1,0 +1,56 @@
+name: Rebuild Last-10 inputs for saved settled games
+
+# BB-L10-RECONSTRUCT-V1 (owner order 2026-12-14): rebuilds the complete point-in-time
+# Last-10 inputs (all markets) of every settled game in the learner's legacy tracker import
+# from the original stats sources, and stores them in R2 as RECONSTRUCTED learner records.
+# Resumable: already rebuilt games are skipped, so repeated runs finish the whole backlog.
+# Runs as a shadow instance: it cannot write the tracker or learner settings.
+
+on:
+  workflow_dispatch:
+    inputs:
+      max:
+        description: "Games per run"
+        default: "400"
+      dry_run:
+        description: "1 = rebuild but do not upload"
+        default: "0"
+  schedule:
+    - cron: "11 2,14 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shadow-slate
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install headless Chromium
+        run: |
+          npm i --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+      - name: Rebuild Last-10 inputs from the original sources
+        env:
+          BB_SHADOW_RECONSTRUCT: "1"
+          BB_SHADOW_MAX: ${{ github.event.inputs.max || '400' }}
+          BB_SHADOW_DRY: ${{ github.event.inputs.dry_run || '0' }}
+          BB_SHADOW_TIMEOUT_MIN: "285"
+          BB_SHADOW_OUT: reconstruct-status.json
+        run: node tools/shadow-slate-job.js
+      - name: Keep the run status as an artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconstruct-status
+          path: reconstruct-status.json
+          if-no-files-found: ignore
+          retention-days: 14
