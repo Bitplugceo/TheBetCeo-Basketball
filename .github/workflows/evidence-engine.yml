@@ -1,0 +1,74 @@
+name: Evidence Engine (24/7 learner research)
+
+# The unified Evidence Engine runs here, server-side, so learning continues while the app is
+# closed. The free-plan Worker cannot run the statistics (~8 ms CPU per tick); this job runs
+# the SAME shared/bb-evidence-engine.js in Node, reads saved learner batches from R2 through
+# the Worker, and stores the report back in R2 (evidence/v1/<user>/) for the app to show.
+# It changes no live setting.
+#
+# Owner setup (one time): add the repository secret BB_ENGINE_USER = the app's engine user
+# key. Without it the scheduled run reports "not configured" and exits green.
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    paths:
+      - "shared/bb-evidence-engine.js"
+      - "tools/evidence-job.js"
+      - "tests/run-evidence-tests.js"
+      - "tests/run-learner-fix-tests.js"
+      - "index.html"
+      - "new-worker.js"
+      - ".github/workflows/evidence-engine.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evidence-engine
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Parse all shipped inline JavaScript
+        run: node tests/run-inline-script-syntax.js
+      - name: Evidence Engine test suite
+        run: node tests/run-evidence-tests.js
+      - name: Learner overhaul fix tests (repair v2, brain-veto shadow, runner)
+        run: node tests/run-learner-fix-tests.js
+      - name: Worker syntax
+        run: node --check new-worker.js
+
+  run:
+    needs: test
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run the Evidence Engine over every saved learner record
+        env:
+          BB_ENGINE_USER: ${{ secrets.BB_ENGINE_USER }}
+          BB_EVIDENCE_OUT: evidence-report.json
+        run: node tools/evidence-job.js
+      - name: Keep the report as a run artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-report
+          path: evidence-report.json
+          if-no-files-found: ignore
+          retention-days: 30

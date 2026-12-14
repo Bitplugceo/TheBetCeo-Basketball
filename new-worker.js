@@ -3893,6 +3893,55 @@ function learnJson(data, status = 200) {
 }
 __name(learnJson, "learnJson");
 
+/* === BB-EVIDENCE-ROUTE-V1 BEGIN === */
+/* evidence/v1: durable home of the unified Evidence Engine report (learner overhaul
+   2026-12-14). The statistics themselves do NOT run here: the free-plan Worker budgets
+   ~8 ms CPU per tick, far below what chronological experiments with event-clustered
+   bootstraps need. The scheduled server job (.github/workflows/evidence-engine.yml running
+   tools/evidence-job.js over shared/bb-evidence-engine.js) computes the report 24/7 while the
+   app is closed and stores it here; the app reads it back. CPU-cheap by construction: the
+   report text is size-capped, shape-checked without a full re-serialisation, stored as-is.
+   R2 layout (append-only history + latest pointer):
+     evidence/v1/<user>/latest.json
+     evidence/v1/<user>/history/<generatedAtMs>.json   (never overwritten, never pruned) */
+var BB_EVIDENCE_PREFIX = "evidence/v1/";
+var BB_EVIDENCE_MAX_BYTES = 4 * 1024 * 1024;
+async function bbEvidenceRoute(request, env, url) {
+  if (!env || !env.BRAIN_BUCKET) return learnJson({ ok: false, v: 1, error: "no_bucket" }, 503);
+  const userKey = sanitizeTrackerUser(request.headers.get("X-Engine-User")) || sanitizeTrackerUser(url.searchParams.get("user"));
+  if (!userKey) return learnJson({ ok: false, v: 1, error: "missing_user" }, 400);
+  const _mEv = await bbMaintRead(env);
+  if (_mEv.state !== "disabled") return learnJson(Object.assign({ v: 1 }, bbMaintBlockedPayload("evidence", _mEv.state)), 503);
+  const base = BB_EVIDENCE_PREFIX + userKey + "/";
+  if (request.method === "GET") {
+    const obj = await env.BRAIN_BUCKET.get(base + "latest.json");
+    if (!obj) return learnJson({ ok: true, v: 1, report: null });
+    const text = await obj.text();
+    return new Response('{"ok":true,"v":1,"report":' + text + "}", {
+      status: 200,
+      headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8", ...TRACKER_NO_STORE_HEADERS }
+    });
+  }
+  if (request.method === "POST" || request.method === "PUT") {
+    const len = Number(request.headers.get("Content-Length") || 0);
+    if (len > BB_EVIDENCE_MAX_BYTES) return learnJson({ ok: false, v: 1, error: "body_too_large", maxBytes: BB_EVIDENCE_MAX_BYTES }, 413);
+    const text = await request.text();
+    if (text.length > BB_EVIDENCE_MAX_BYTES) return learnJson({ ok: false, v: 1, error: "body_too_large", maxBytes: BB_EVIDENCE_MAX_BYTES }, 413);
+    let report = null;
+    try { report = JSON.parse(text); } catch (_e) { report = null; }
+    if (!report || typeof report !== "object" || !/^bb-evidence-v\d/.test(String(report.engine || "")) || !(Number(report.generatedAtMs) > 0) || !report.coverage)
+      return learnJson({ ok: false, v: 1, error: "bad_report" }, 400);
+    const histKey = base + "history/" + Math.floor(Number(report.generatedAtMs)) + ".json";
+    const prior = await env.BRAIN_BUCKET.head(histKey);
+    if (!prior) await env.BRAIN_BUCKET.put(histKey, text, { httpMetadata: { contentType: "application/json" } });
+    await env.BRAIN_BUCKET.put(base + "latest.json", text, { httpMetadata: { contentType: "application/json" } });
+    return learnJson({ ok: true, v: 1, stored: true, bytes: text.length, historyKey: histKey.slice(base.length), historyExisted: !!prior });
+  }
+  return learnJson({ ok: false, v: 1, error: "method_not_allowed" }, 405);
+}
+__name(bbEvidenceRoute, "bbEvidenceRoute");
+/* === BB-EVIDENCE-ROUTE-V1 END === */
+
 /* ---------------- hist-sync/v1: durable R2 storage for the historical engine ----------------
    Director order (Step 6 pulled forward): the historical ledger and the Step 4 repair
    records must live in durable R2 storage, not only in the browser. Kinds:
@@ -5135,6 +5184,8 @@ var worker_v3_default = {
         return tk3HandleDelta(request, env, userKey);
       return tk3Err(405, "method_not_allowed");
     }
+    if (url.pathname === "/evidence/v1/report")
+      return await bbEvidenceRoute(request, env, url);
     if (url.pathname.startsWith("/learn-sync/v1/")) {
       if (!env || !env.BRAIN_BUCKET)
         return learnJson({ ok: false, v: 1, error: "no_bucket" }, 503);

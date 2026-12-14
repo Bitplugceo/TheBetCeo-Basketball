@@ -1,0 +1,119 @@
+#!/usr/bin/env node
+/* BB-EVIDENCE-JOB-V1 — the 24/7 server-side run of the unified Evidence Engine.
+
+   Runs on a schedule (.github/workflows/evidence-engine.yml), independent of whether the app
+   is open. It:
+     1. lists every saved learner batch in R2 through the Worker (/learn-sync/v1/batches),
+     2. downloads them in pages of 40 (the Worker's per-request cap) and slims them,
+     3. runs shared/bb-evidence-engine.js (the SAME file the app inlines) over them,
+     4. stores the report through the Worker at /evidence/v1/report (R2: evidence/v1/<user>/),
+        where the app's Evidence Centre reads it.
+
+   It changes no live setting. The report states liveEffect: NONE.
+
+   Environment:
+     BB_ENGINE_USER   required — the engine user key (same value as the app's X-Engine-User).
+                      Stored as a GitHub Actions secret; never printed.
+     BB_WORKER_URL    optional — defaults to the BB_WORKER_BASE_URL constant in index.html.
+     BB_EVIDENCE_OUT  optional — local path for a copy of the report (workflow artifact).
+     BB_EVIDENCE_DRY  optional — "1" computes the report without uploading it.
+
+   Exit codes: 0 success or "not configured" (missing secret is reported, not failed);
+   1 on any fetch/compute/upload failure so the scheduled run shows red. */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const BBEvidence = require(path.join(__dirname, "..", "shared", "bb-evidence-engine.js"));
+
+const root = path.join(__dirname, "..");
+const PAGE = 40;
+
+function workerBase() {
+  if (process.env.BB_WORKER_URL) return String(process.env.BB_WORKER_URL).replace(/\/+$/, "");
+  const src = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const m = src.match(/var BB_WORKER_BASE_URL = "([^"]+)"/);
+  if (!m) throw new Error("BB_WORKER_BASE_URL not found in index.html");
+  return m[1].replace(/\/+$/, "");
+}
+
+/* The league edge-threshold table the live engine starts from (protected floors). Read from
+   index.html so the report can show "current vs evidence" per league × market. */
+function leagueThresholdTable() {
+  const src = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const start = src.indexOf("const LEAGUE_EDGE_POINT_THRESHOLDS = {");
+  if (start < 0) return null;
+  let i = src.indexOf("{", start), depth = 0;
+  for (let j = i; j < src.length; j++) {
+    const c = src[j];
+    if (c === "{") depth++;
+    else if (c === "}") { depth--; if (depth === 0) { try { return new Function("return " + src.slice(i, j + 1))(); } catch (_e) { return null; } } }
+  }
+  return null;
+}
+function thresholdMap(table, rows) {
+  const out = {};
+  if (!table) return out;
+  const col = mk => mk === "ft" ? "ft" : mk === "h1" ? "h1" : mk === "h2" ? "h2" : mk === "team_a" || mk === "team_b" ? "team" : /^h1_team_/.test(mk) ? "h1t" : /^q[1-4]$/.test(mk) ? "q" : /^q1_team_/.test(mk) ? "q1t" : null;
+  rows.forEach(r => {
+    const k = r.league + "|" + r.market;
+    if (k in out) return;
+    const c = col(r.market), row = table[r.league] || table.default || {};
+    const v = c ? Number(row[c]) : NaN;
+    out[k] = Number.isFinite(v) && v > 0 ? v : null;
+  });
+  return out;
+}
+
+async function getJson(url, user) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await fetch(url, { headers: { "X-Engine-User": user, Accept: "application/json" } });
+    if (res.status === 429 || res.status >= 500) { await new Promise(r => setTimeout(r, 1500 * (attempt + 1))); continue; }
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body || body.ok === false) throw new Error("GET " + url.split("?")[0] + " failed: HTTP " + res.status + " " + (body && body.error || ""));
+    return body;
+  }
+  throw new Error("GET " + url.split("?")[0] + " failed after retries");
+}
+
+async function main() {
+  const user = process.env.BB_ENGINE_USER || "";
+  if (!/^[a-zA-Z0-9_-]{8,120}$/.test(user)) {
+    console.log("Evidence job not configured: add the BB_ENGINE_USER repository secret (the app's engine user key). Nothing was run.");
+    return 0;
+  }
+  const base = workerBase();
+  const list = await getJson(base + "/learn-sync/v1/batches?list=1", user);
+  const ids = Array.isArray(list.ids) ? list.ids : [];
+  console.log("Saved learner batches listed: " + ids.length + (list.truncated ? " (listing truncated by the Worker cap)" : ""));
+  const slim = [];
+  for (let i = 0; i < ids.length; i += PAGE) {
+    const page = ids.slice(i, i + PAGE);
+    const body = await getJson(base + "/learn-sync/v1/batches?ids=" + page.map(encodeURIComponent).join(","), user);
+    (body.rows || []).forEach(r => {
+      const b = r && r.batch ? r.batch : r;
+      const s = BBEvidence.slimBatch(b);
+      if (s) slim.push(s);
+    });
+  }
+  console.log("Batches downloaded and slimmed: " + slim.length);
+  const rows = BBEvidence.flatten(slim);
+  const report = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows) });
+  report.source = { runner: "github-actions/evidence-job", batchesListed: ids.length, batchesUsed: slim.length, listingTruncated: !!list.truncated };
+  const text = JSON.stringify(report);
+  const c = report.coverage.totals;
+  console.log("Coverage: " + c.rows + " market rows, " + c.uniqueEvents + " unique games, " + c.settledEvents + " settled games, " + c.verifiedSettledEvents + " fully VERIFIED settled games.");
+  console.log("Experiments: " + JSON.stringify(report.summary.byStatus));
+  console.log("Report size: " + text.length + " bytes; compute " + report.runtimeMs + " ms");
+  if (process.env.BB_EVIDENCE_OUT) fs.writeFileSync(process.env.BB_EVIDENCE_OUT, JSON.stringify(report, null, 2));
+  if (process.env.BB_EVIDENCE_DRY === "1") { console.log("Dry run: report not uploaded."); return 0; }
+  const res = await fetch(base + "/evidence/v1/report", { method: "POST", headers: { "X-Engine-User": user, "Content-Type": "application/json" }, body: text });
+  const out = await res.json().catch(() => null);
+  if (!res.ok || !out || out.ok !== true) throw new Error("upload failed: HTTP " + res.status + " " + (out && out.error || ""));
+  console.log("Report stored in R2 (" + out.bytes + " bytes, history " + out.historyKey + ").");
+  return 0;
+}
+
+if (require.main === module) {
+  main().then(code => process.exit(code || 0)).catch(e => { console.error("Evidence job failed: " + (e && e.message || e)); process.exit(1); });
+}
+module.exports = { thresholdMap, leagueThresholdTable };

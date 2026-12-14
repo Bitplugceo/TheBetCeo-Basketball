@@ -1,0 +1,622 @@
+# Learner & Backtest Master Audit and Rebuild Record
+
+Date: 2026-12-14
+Branch: `claude/nifty-hopper-xuqfm5`
+Scope: every learning, tuning, calibration, backtest and post-game-review path in `index.html` and `new-worker.js`. Two inputs: the earlier model's analysis (the `index-fixed.zip` / `new-worker-fixed.zip` review) and the director's request to make every config, blend, grade and edge threshold discoverable from evidence instead of guessed.
+
+This document has four jobs:
+
+1. Check every claim in the earlier analysis against the code as it stands in this repository (§2).
+2. List every additional finding, numbered so each can be reviewed and ticked off one at a time (§3, §4, §5).
+3. Answer the director's direct questions plainly (§1).
+4. Record exactly what was built and changed in this pass, what it may and may not do, how it is tested, and what is still open (§6–§10).
+
+Line numbers refer to `index.html` at the commit this file was added in. They drift with every edit, so search for the quoted symbol if a number no longer matches.
+
+---
+
+## 0. Executive summary (read this first)
+
+**The short version.** The engine has six separate things that "learn" (§3.1). None of them shares a data model, a validation method or a promotion rule with the others. One of them was quietly changing live picks with no multiple-testing control (the bbBr "brain veto"). That one is now shadow-only. The main learner store (BBAL) only receives a row when someone opens the app and runs a prediction by hand. That means:
+
+- there is no learning while the app is closed;
+- there is no data at all for leagues or markets nobody clicks;
+- NO PLAY rows without a line are thrown away, so the engine can never learn whether its NO PLAY decisions were right.
+
+The Last-10 "repair" (v1) could leak the result of the very game being predicted, mixed periods, and could not tell the two teams apart. It has been rewritten (v2).
+
+**What was built in this pass.**
+
+- **One Evidence Engine** (`shared/bb-evidence-engine.js`). The same code runs in three places: in the browser (inside a background Web Worker), in Node (a GitHub Actions job every 6 hours, so it works with the app closed), and in the test suite. It:
+  - grades every stored prediction VERIFIED / PARTIAL / QUARANTINED / UNREPAIRABLE;
+  - rebuilds the point-in-time Last-10 window;
+  - replays candidate settings against the exact stored predictions;
+  - splits data chronologically by game;
+  - corrects for testing many settings at once;
+  - assigns every candidate change a state (RESEARCH → PROMISING → VALIDATED → CANARY → CHAMPION / REJECTED / ROLLED_BACK).
+- It has **no write path into live settings**. It only produces a report. That is deliberate (see §7.4 on why "maximum power" has to be earned in stages).
+- **Report storage**: a new Worker route `/evidence/v1/report` stores the report in R2, keeping the latest plus full history.
+- **Learning card**: the Tracker → Analytics/Configs panel now shows a "Learning Evidence" card with coverage, experiments, calibration/grades, the NO PLAY lab, shadow veto, replay parity, teams struggling and the hard gates.
+- **Repair v2**: Last-10 point-in-time, period-correct, team-correct, refuses ambiguous identities.
+- **bbBr veto** moved to SHADOW. It is still computed and stored on every pick (`bbBrShadowVeto`) so its value can be measured, but it no longer removes live picks.
+- **Tests**: 114 new checks (88 engine, 26 learner fixes). They plant real effects and confirm they are found, and plant pure noise and confirm it is never promoted.
+
+**What could not be done from this container, and why.**
+
+- The real R2 data could not be read, so the "2,000 settled games" count could not be verified. The engine counts it for you (unique games, not market rows) on its first run.
+- The scheduled job needs one GitHub secret, `BB_ENGINE_USER`. Until it is added, the job exits cleanly and says "not configured".
+- The Worker deploys only on push to `main`. The new route goes live only when this branch is merged.
+
+**Owner decisions needed** are listed in §9. The biggest one: whether the *live* projection should switch from L5 to L10 now (a standing director order says live = L5) or only once the evidence engine validates L10 for each league.
+
+---
+
+## 1. Direct answers to the director's questions
+
+### 1.1 "I have over 2,000 settled games. Is that enough?"
+
+It depends what you want to learn. The honest answer is **enough for some global questions, far too little for per-league-per-market settings.**
+
+The quantity that matters is **independent games per scope**, not market rows. One game produces up to 13 total markets (FT, H1, H2, Q1–Q4, team A/B, H1 team A/B, Q1 team A/B), and their outcomes are strongly correlated: if FT goes over, H2 and team totals usually do too. 2,000 games × 13 markets is not 26,000 independent tests. It behaves like roughly 2,000–4,000 effective samples. The engine therefore counts and resamples **by game** (event-clustered bootstrap), never by row.
+
+What sample size buys (two-sided, 80% power, α = 0.05; standard binomial and normal approximations):
+
+| Question | Effect you're trying to detect | Independent games needed in that scope |
+|---|---|---|
+| Is the hit rate above 52.4% (−110 break-even)? | true 55% vs 52.4% | ~1,400 |
+| Is the hit rate above 52.4%? | true 57% vs 52.4% | ~450 |
+| Does setting X lower MAE by 0.5 pt (FT total SD ≈ 17)? | Δ = 0.5 pt, paired | ~600–900 (paired designs are cheaper) |
+| Does setting X lower MAE by 0.2 pt? | Δ = 0.2 pt | ~4,000+ |
+| Is the edge threshold 7 better than 6 (ROI)? | ±3% ROI | ~2,000+ per league |
+| Calibration: is the 70% bucket actually 70%? | ±4% | ~500 picks in that bucket |
+
+The engine uses three tiers (`TIERS` in the engine), counted in unique settled games per scope:
+
+- **60 games** (research): below this an experiment isn't run at all (`INSUFFICIENT_EVIDENCE`).
+- **150 games** (validation): the minimum for a VALIDATED verdict. This is enforced in both the projection and threshold experiments: a scope that passes every statistical test with fewer games stays PROMISING, and the report says why.
+- **240 games** (promotion): the coverage matrix labels a scope `PROMOTION_READY`. This is the size the director should expect before authorising a CANARY.
+
+These are floors, not guarantees. Above them, a candidate must still pass the significance and forward tests (§7.3).
+
+**Practical consequence.** With 2,000 games spread over many leagues:
+
+- NBA and maybe 2–4 other leagues will have enough evidence for their own FT settings.
+- Every experiment runs twice: once on **all leagues pooled** (scope `ALL|<market>`) and once **per league**. A small league that is `INSUFFICIENT_EVIDENCE` on its own should follow the pooled result. Team and team-pair records are shrunk toward the league rate (`shrink(local, n, parent, k)`: the estimate is the league rate nudged toward the team's own record by n/(n+k)). Automatic league→global shrinkage of the *settings themselves* is not built yet (roadmap R-14).
+- Quarter markets per league per team will almost never have enough data on their own. They should be learned pooled or per league tier.
+
+**Also important:** after Step 4 was retired (2026-12-12), the local learner DBs were purged (the "zero-data baseline"). If the 2,000 games are in R2 learn-sync, the job reads them. If they exist only in a device's old IndexedDB that was purged, they are gone from the learner's point of view. The first scheduled run prints the exact count (`coverage.uniqueEvents`, `coverage.settledEvents`).
+
+### 1.2 "Can stored Last-5 records be refetched as of the original prediction time to complete Last 10?"
+
+**Scores: yes. Everything else: mostly no.**
+
+- **Scores (team totals, halves, quarters).** These are historical facts that never change once a game is final. Given a stored prediction with its timestamp, the engine can rebuild "the 10 most recent games for team A that had *finished* before that timestamp" from the facts store or the Step 3 ledger. "Finished" is defined conservatively: the recorded completion time; else the observed-finished time; else scheduled start + 3.5 h (`COMPLETION_BOUND_MS`). Repair v2 now does exactly this, and the evidence engine's `pointInTimeWindow` is the reference implementation, tested against late-finishing games, competitions, periods and duplicates.
+- **Lines and odds at prediction time.** Cannot be refetched. Bookmakers don't publish historical line snapshots through the APIs this app uses, and SportyBet line fetching has been permanently removed (`BB-NOSBLINES-V1`). The stored line is the only line we will ever have for that prediction. If it is missing, that row can be replayed for projection accuracy but never for edge or ROI.
+- **Injuries and lineups at prediction time.** Cannot be reconstructed reliably. "Who was injured on 3 March at 18:00" is not recoverable from end-of-season data. Rows replayed with repaired L10 inputs therefore keep their *stored* injury adjustments. That is why the engine uses **delta replay** (§7.2) instead of rebuilding the whole prediction.
+- **Team identity.** Recoverable only when the team name maps to exactly one team in that league. If two teams normalise to the same key (e.g. reserve or women's sides), repair v2 refuses with `AMBIGUOUS_TEAM_IDENTITY` and does not guess.
+
+Each repaired row records its result in `repairedInputs.quality`: COMPLETE_LAST10 when both teams have 10 eligible games; PARTIAL when fewer exist (e.g. early season), with the exact count; or the refusal reason.
+
+### 1.3 "Why is 60% = grade A?"
+
+**In the current code it isn't.** Grades are computed against a fixed reference price (around `index.html:55945`):
+
+```
+BB_GRADE_DEFAULT_ODDS = 1.5          → 1/1.5 = 66.7%
+breakEven = min(0.65, max(0.45, 0.667)) = 0.65
+grade B  ≥ breakEven + gradeBandB (0.02) = 67%
+grade A  ≥ breakEven + gradeBandA (0.05) = 70%
+```
+
+The result is then capped by `applyD13EceGradeCap` when calibration (ECE) isn't proven. So a 60% pick is grade **C** today.
+
+Neither 60% nor 70% is evidence-based:
+
+- At real totals prices (~1.87–1.95 decimal), break-even is **51.3–53.5%**, not 65%. A *calibrated* 60% at 1.91 has +14.6% EV; a 70% pick at 1.50 has +5% EV. Grade should come from **calibrated probability × actual price** (EV), not probability alone.
+- Even then it only means something if the probability is calibrated: when the engine says 60%, the pick must win about 60% of the time. The new calibration lab (§7.6) measures exactly this, per probability bucket: Brier score, log-loss, ECE and the actual hit rate per grade.
+- EV-based betting eligibility is **permanently switched off** in `bbRegradeWithPrice`. The price-integrity check is a stub that always fails, by recorded design choice `[AUDIT-LOCKED #141]`. So even when a price exists, no EV is used. The engine's threshold lab separates `ACTUAL_PRICES` from `REFERENCE_PRICE` (−110) results for this reason. A threshold can only reach VALIDATED on actual prices.
+
+What the learner should do (and the engine now measures): grade A means "calibrated probability gives EV ≥ X at the actual price, *and* historically A-grade picks hit at a rate consistent with that". X is learned from the grade table, not typed in.
+
+### 1.4 "Why is NBA FT edge 7+? Why 60/40 vs 20/80 per league?"
+
+**Edge thresholds.** They come from a hand-typed table, `LEAGUE_EDGE_POINT_THRESHOLDS` (`index.html:24766`, 257 leagues). For NBA: FT 6, H1/H2 4.5, team 4.5, quarters 3, and "strong" FT 9.5. The default row is FT 6.5. The "7+" you see in practice comes from those values plus the protected floor.
+
+Crucially, `bbProtectedEdgeFloor` (`:30598`) returns the table value, and tuned values are applied as `max(floor, tuned)`. So **the learner can only ever raise a threshold, never lower it**. If the truth is "NBA FT edges of 4 are already profitable", the current system cannot discover it.
+
+The threshold lab (§7.5) scans 0–12 points per league×market, maximises ROI × coverage on training data, and tests the winner on later validation data with a Bonferroni-corrected interval. It reports the learned threshold next to the current one.
+
+**Blend weights** (recent vs H2H, offense vs defense). `FIXED_BLEND` (`:19478`) is recent 0.65 / H2H 0.35 / off 0.5 / def 0.5. `getDynamicWeights` (`:19445`) reads `teamWeightBase`, clamped to 0.2–0.8. Nothing in the code derives 65/35 from data. The projection experiment (§7.3) varies window (5/10), offense weight, H2H cap and a shrink factor (149 candidates). It finds the best combination per league×market on training data, then must beat the live baseline on held-out data after a multiple-testing correction.
+
+### 1.5 "30% recent / 70% H2H fixing 50 NBA FT losses while keeping the wins"
+
+This is the textbook overfitting trap. With enough knobs you can always find a setting that flips 50 specific past losses. The question is whether it flips *future* losses. The engine guards against it in four ways:
+
+1. **Chronological split.** Settings are chosen on the oldest 60% of games, checked on the next 20%, and confirmed on the most recent 20%. A setting that only fixes the 50 losses it was fitted on fails on games it never saw.
+2. **Paired comparison on the same games.** Candidate and baseline are scored on identical rows. "Keeps the wins" is measured directly: wins lost, losses fixed, and net.
+3. **Multiple-testing correction.** Testing 149 settings and keeping the best inflates false positives roughly 149×. The engine shortlists 3 on training data and applies Holm's correction across them on validation data.
+4. **Forward check.** Even after validation, the newest 20% must show the candidate still improving (at least 20 games, mean paired improvement in the right direction). If it doesn't, the candidate stays PROMISING.
+5. **Minimum size.** Fewer than 150 settled games in the scope means PROMISING at best.
+
+If 30/70 is genuinely better for NBA FT, it passes all four, and the report shows it with its confidence interval. If it doesn't, the report says so, which is just as valuable.
+
+### 1.6 "Shadow mode: keep researching NO PLAY and disabled leagues/markets"
+
+Agreed, and partly built:
+
+- **NO PLAY lab** (§7.7). Every stored NO PLAY row that has a line is scored as a counterfactual ("if we had played the side the projection pointed to, would it have won?"). Results are grouped into 11 reason categories (brain veto, threshold, grade, volatility, injury, disabled scope, data quality, identity, settlement, market integrity, line missing). Each category is marked learnable or not: data-quality, identity, settlement, integrity and missing-line blocks are never proposed for unblocking, whatever their counterfactual record.
+- **Shadow veto lab.** The bbBr veto is now recorded but not applied. The lab measures whether picks it *would* have vetoed actually lost more than picks it left alone.
+- **Gap (owner decision §9.3).** NO PLAY rows *without* a line are dropped at capture and purged by `bbALPurgeNoLineRecords`. Without a line there is no side to score, but the projection can still be scored for accuracy (MAE vs final). Keeping them needs a schema decision.
+- **Gap (owner decision §9.4).** Disabled leagues get no shadow data at all, because predictions are only captured when a human runs one. Real shadow research on disabled leagues requires an automatic slate predictor (§10, item R-6).
+
+### 1.7 "Must work 24/7 even with the app closed"
+
+The Cloudflare Worker runs every 5 minutes but has a CPU budget of about 8 ms per tick on the current plan. A bootstrap over 2,000 games × 149 candidates is billions of operations. **It cannot run on the Worker.**
+
+The solution built here:
+
+- A GitHub Actions workflow (`.github/workflows/evidence-engine.yml`) runs every 6 hours (`17 */6 * * *`) and can also be started manually.
+- It downloads all learn-sync batches from the Worker, runs the full evidence engine in Node, and uploads the report to R2 through the new `/evidence/v1/report` route.
+- The app reads that report on open, so research continues with every device closed.
+- The browser also runs the engine locally (2 minutes after boot, then every 30 minutes while visible) and shows whichever report is newer.
+
+### 1.8 "Give the learner maximum power, but only backed by ultra-strong evidence"
+
+That is the design. Power is granted in stages, each with its own gate (§7.8, §7.9):
+
+| State | Live effect | Gate to enter (as coded in `projectionExperiment`, `thresholdExperiment`, `evaluatePromotion`, `canaryMonitor`) |
+|---|---|---|
+| RESEARCH / INSUFFICIENT_EVIDENCE | none | scope has < 60 games, or the experiment hasn't run |
+| PROMISING | none | improved on training and survived part of the checks: not significant after Holm, forward not yet confirming, or < 150 games |
+| VALIDATED | none | top-3 training candidates tested on unseen validation; best has ≥ 20 validation games, mean improvement, 95% clustered CI entirely on the improving side, Holm-adjusted p ≤ 0.05; forward period ≥ 20 games and still improving; scope ≥ 150 games. Thresholds additionally need ≥ 90% real prices. |
+| CANARY | applied to a small share of picks, compared live | VALIDATED + explicit authorisation (`authorizedForCanary`) + no hard gate failed (§7.9). Recommended: scope `PROMOTION_READY` (≥ 240 games). |
+| CHAMPION | full live | canary monitor PASS: ≥ 40 fresh games after promotion, mean paired difference not worse; plus explicit authorisation (`authorizedForChampion`) |
+| ROLLED_BACK | reverted | canary or champion monitor: candidate *significantly* worse than the previous champion on fresh games (clustered CI lower bound > 0) |
+| REJECTED | none | no candidate improved training, the shortlist failed validation, evidence contradicted it, or a hard gate failed |
+
+REJECTED and ROLLED_BACK are terminal: a new idea has to start again in RESEARCH.
+
+In this pass the engine computes states up to VALIDATED and evaluates CANARY eligibility, but **writes nothing live**. The freeze (`BB_ENGINE_OVERHAUL_FREEZE`, Step 2, OF-1) is a director decision, and the step order in `MASTER-CHECKLIST.md` puts learner promotion last. Wiring CANARY into live settings is item R-1 in §10, and should happen once the first real report shows VALIDATED candidates.
+
+---
+
+## 2. Verification of the earlier analysis, claim by claim
+
+Legend: ✅ confirmed, ⚠️ confirmed with correction or nuance, ❌ not accurate.
+
+| # | Claim | Verdict | Evidence / correction |
+|---|---|---|---|
+| A1 | The global freeze `BB_ENGINE_OVERHAUL_FREEZE` blocks learner promotion | ⚠️ | True (`index.html:1543–1632`, `ENABLED = true`, about 30 guard pairs). But it is **intentional**: installed by the director in Step 2 (`STEP-2-AUTOMATION-FREEZE.md`, OF-1) to stop flawed learners writing live while the overhaul is in progress. It is not a bug, and it should only be lifted per system, with evidence. |
+| A2 | Multiple separate learners (BBAL, OMEGA, bbBr, GOD, old tuner, a disabled legacy page) | ⚠️ | Confirmed, and there is a **sixth live one** the analysis missed: **P10 independent ledger calibration** (`bb-priority-10-independent-prediction-ledger-calibration`, `:107851`). It applies projection corrections before simulation (`:77274`, `:94962`) and is **not** behind the freeze. Unlike bbBr it is well-gated: chronological holdout, BH-FDR at q = 0.05, exact competition+season+model-version scope, `maxAbs` 3 pt, and it blocks direction reversals. After the purge it is in GATHERING state. See §3.1. |
+| A3 | Last-10 repair `BB_INPUT_REPAIR_VERSION=1` is untrustworthy | ✅ | All five defects confirmed in code (§3.3). Fixed in v2. |
+| A3a | 8-game minimum | ✅ | `BB_INPUT_REPAIR_MIN_GAMES = 8` meant teams with 1–7 eligible games were silently unrepaired. v2 repairs with what exists and labels it PARTIAL with the exact count. |
+| A3b | 2 h cutoff using the scheduled date | ✅ | It used the *scheduled tip-off* and admitted any game scheduled < 2 h before the cutoff, including a game still in progress or one that went to overtime. v2 uses `completion < cutoff`, where completion = recorded completion > observed finished > scheduled + 3.5 h. |
+| A3c | Period markets use full-game scores | ✅ | H1 markets got FT histories. v2 uses the H1 period for h1 markets. For markets whose period isn't in the source, it refuses with `PERIOD_UNAVAILABLE`. |
+| A3d | Either-team comparison | ✅ | The stored-vs-repaired comparison could match team A's stored series against team B's repaired one. v2 compares team-to-team. |
+| A3e | No refetch | ⚠️ | True of v1. v2 doesn't refetch from the network either; it rebuilds from the **facts store** (full team histories) and falls back to the **Step 3 ledger** (FT only). Both were already on the device and simply unused. Network refetch of missing history is roadmap R-8. |
+| A4 | OMEGA `coreProj` uses `slice(0,5)` | ✅ | `:100917`. The live projection uses L5. Note the standing director order: "live = L5; L10 = verified input contract". The engine treats the window as a learnable dimension (5 vs 10), with a test proving its replica matches `coreProj` exactly (400 random cases). |
+| A5 | Worker alarm only runs `repairTick`/`settleTick` | ✅ | `new-worker.js:931–932`. No learning, tuning or backtest server-side. Partly addressed by the scheduled job (§1.7); the Worker only stores and serves. |
+| A6 | Tuner snapshot covers 24 of ~61 params | ⚠️ | Snapshot = 24 keys (`getTunerConfigSnapshot`, `:20517`). The registry `TUNABLE_PARAM_REGISTRY` has **56** real parameters (the 62 object keys include market sub-objects). So 32 tunables are not in the snapshot, and **14 are never read by any engine code** (§4.2). |
+| A7 | R2 split between learn-sync and hist-sync with a 3000 cap | ✅ | `LEARN_LIST_MAX 5000` for the id list, `LEARN_ALL_MAX 3000` for bulk, `HIST_MAX_BYTES 24 MB`. The evidence job lists with `?list=1` (5000) and fetches in pages of 40, so it isn't hit by the 3000 cap until 5000 batches. |
+| A8 | bbBr backtester traps are contaminated and veto live picks in GUARD mode | ✅ | `bbBrApply` (`:98386`) was called from `bbALApplyProjectionCorrections` in default GUARD mode, **outside the freeze**, so it was the only learner actively removing live picks. Its trap selection uses late-period rates inside the selection itself (look-ahead within the period) and applies no multiple-testing correction across the traps it scans. **Now SHADOW** (§6.2). `bbBrApply` itself is unchanged (`[AUDIT-LOCKED #15]`). |
+| A9 | 14-step roadmap (ledger, PIT repair, replay, registry, chrono validation, pooling, calibration lab, edge lab, NO PLAY/shadow, forensics, promotion states, safety gates, 24/7 jobs, command centre) | ✅ direction | Items 1–3, 5–11, 13 and 14 now exist in a first version inside one engine (§6). Item 4 (experiment registry) exists as the report's experiment list but isn't persisted as a separate registry. Item 12 (hard gates) exists as evaluation, not enforcement, because nothing writes live yet. See the mapping in §8. |
+
+---
+
+## 3. Findings — learning system architecture
+
+Each finding has an ID, severity (S1 = can damage live picks, S2 = makes learning wrong or impossible, S3 = wastes data or hides information, S4 = hygiene), and status.
+
+### 3.1 Learner inventory
+
+| ID | Learner | Where | Live effect today | Validation quality | Finding |
+|---|---|---|---|---|---|
+| L-01 | **BBAL** (active learner, capture + projection corrections) | `bbALCapturePredictionBatch` `:93047`, `bbALApplyProjectionCorrections` `:94931` | Corrections are behind the freeze | Per-scope means, no chronological holdout across the whole set | Main data store. All other learners read its batches. Capture only happens on a manual prediction (F-010). |
+| L-02 | **OMEGA** | `coreProj` `:100917`, series in `omegaCtx.series[mk]` | Projection core: always live | n/a (it is the model) | Captures up to 10 values per series at prediction time. That is the basis for delta replay. |
+| L-03 | **bbBr** (brain backtester and veto) | `bbBrApply` `:98386` | **Was removing live picks (GUARD); now SHADOW** | Look-ahead in trap selection, no FDR | S1, fixed this pass (§6.2). |
+| L-04 | **GOD / Godfather** | Operation Godfather blocks (AUDIT-LOCKED) | Behind the freeze | Has e2e tests (77 passing) | Overlaps with P10 and BBAL. |
+| L-05 | **Old tuner** (`TUNABLE_PARAM_REGISTRY` + `getParam`) | `:19484–20516` | Behind the freeze; the registry values are what is live | No out-of-sample validation | 14 params dead (§4.2); snapshot incomplete. |
+| L-06 | **P10 ledger calibration** | `:107851` | **Live, not frozen** | Good: chronological expanding folds, BH-FDR, exact scope, 3 pt cap, reversal block | Missed by the earlier analysis. Gated well enough that leaving it live is defensible, but it is a sixth source of truth and must be folded into the same promotion ledger (R-3). |
+| L-07 | Legacy disabled page | — | none | — | Dead code; candidate for removal once R-3 is done. |
+
+**F-001 (S2).** Six learners, six data shapes, six validation methods. Two learners can each correct the same projection for the same scope; the order of application then decides the result. *Status:* the evidence engine is now the single place that measures everything. Merging the appliers is roadmap R-3.
+
+**F-002 (S1, fixed).** bbBr veto active outside the freeze (A8).
+
+**F-003 (S3).** P10 is outside the freeze but sound; it should report into the same promotion ledger so the director sees every live correction in one place.
+
+### 3.2 Data capture
+
+**F-010 (S2).** BBAL capture runs only inside the `buildResultRows` wrapper, i.e. when a user runs a prediction in the browser. No automatic slate prediction exists. Consequences: no data for leagues nobody opens; no shadow data for disabled leagues; sample sizes bound by human clicks; selection bias, because users open games they already find interesting.
+
+**F-011 (S3).** NO PLAY rows without a line are dropped at capture, and `bbALPurgeNoLineRecords` (`:91901`) deletes any that slipped in. That makes the NO PLAY decision unauditable for line-less rows. *Owner decision §9.3.*
+
+**F-012 (S3).** A game can be captured several times (re-runs). The engine keeps one row per game × market: the latest *pregame* capture; an in-game capture is used only when no pregame one exists, and is then QUARANTINED (`captured_at_or_after_start`). Earlier captures with a different line are not compared, so closing-line value isn't measured yet (R-11).
+
+**F-015 (S2, fixed while writing this audit).** The engine's first version kept simply the latest capture, so re-running a prediction after tip-off would have replaced a valid pregame row with an in-game one that is then quarantined, silently deleting good evidence. `flatten` now ranks pregame captures first. Covered by two tests.
+
+**F-013 (S3).** Box-score-level inputs (possessions/pace, eFG%, TOV%, ORB%, FT rate, player minutes) are not captured per prediction. Without them the learner can tell *that* a prediction missed but not *why* (forensics is limited to period-level patterns). Roadmap R-9.
+
+**F-014 (S3).** The prediction timestamp is present on batches, but some older batches lack a reliable `predictionAsOfMs`. Without it, point-in-time repair can't run and the row is QUARANTINED (`NO_PREDICTION_TIME`).
+
+### 3.3 Last-10 repair
+
+**F-020–F-024 (S2, fixed in v2):** the five defects in A3a–A3e.
+
+**F-025 (S2, fixed).** v1 ignored the facts store (`loadFacts` `:99703`, built from BB_QX_STORE_V1, which has full team histories with quarter scores) and the Step 3 ledger (`BB-HIST-LEDGER-V1`, `:113228`, with correct as-of eligibility). It used only the series stored on other predictions. v2 reads the facts store first, then the ledger.
+
+**F-026 (S3, fixed).** The OMEGA repaired-series fallback ignored the period, so H1 markets could read repaired FT series. It now honours `repairedInputs.period`.
+
+**F-027 (S3, open).** The Worker has its own repair (`repairTick`, `new-worker.js:1031`) that is v1-era logic. It fixes stored *settlement* data, not inputs, so it doesn't leak, but it should get the same completion-bound rule. Roadmap R-10.
+
+**F-028 (S4).** The now-unused v1 helpers `bbIRHarvestStoredSeries` and `bbIRSeriesDelta` are left in place (not deleted) to keep the diff reviewable. Remove them after one release.
+
+### 3.4 Replay and backtest
+
+**F-030 (S2).** There was no replay that reproduces a stored prediction exactly. bbBr "backtests" recompute from current state, not from what the engine knew at the time. *Fixed:* the engine's `deltaReplay` takes the stored projection and adds `replica(candidate) − replica(baseline)`. The parts of the prediction we can't replicate (injuries, market corrections, simulation) cancel out. `replayParity` reports, per market, how often `replica(baseline)` lands within 1.5 pts of the stored *final* projection. A low parity share means the non-core layers move projections a lot, which is itself a finding.
+
+**F-030b (S3, open).** Parity is reported but not yet used to filter rows out of experiments. Because delta replay only applies the *difference* between candidate and baseline, a low-parity row is still a fair paired comparison as long as the layers on top are additive. If the first real report shows low parity, the next step is to exclude rows above a parity tolerance from projection experiments (one line in `projectionExperiment`).
+
+**F-031 (S2).** Splits were random or by row, never by time and game. *Fixed:* `chronoSplit` 60/20/20 by game start time; all markets of a game stay in the same fold.
+
+**F-032 (S2).** No multiple-testing control anywhere except P10. *Fixed* in the engine: Holm on the shortlist, Bonferroni intervals on threshold scans, BH available for scope-level families.
+
+**F-033 (S2).** A design bug found while building the engine: a bootstrap p-value can never be smaller than 1/(B+1) ≈ 0.001. With Holm over 149 candidates, the bar is 0.05/149 = 0.00034, so **nothing could ever pass**. *Fixed:* analytic one-sided p-value (`pNotBetter`, normal approximation on the paired differences), with Holm applied across the 3-candidate shortlist on independent validation data. The bootstrap is still used for confidence intervals.
+
+### 3.5 Parameters, thresholds, grades, EV
+
+**F-040 (S2).** Edge floors can only rise (`max(floor, tuned)`). See §1.4.
+
+**F-041 (S2).** EV and betting eligibility are permanently disabled (`[AUDIT-LOCKED #141]`, the price-integrity stub). Without them grades can't reflect price. A price validator is roadmap R-7.
+
+**F-042 (S2).** Grades use a fixed 1.5 reference price → A ≥ 70%, B ≥ 67%. See §1.3.
+
+**F-043 (S3).** 14 tunables are never read (§4.2). Tuning them changes nothing, so any "improvement" the old tuner reported for them was noise.
+
+**F-044 (S3).** The tuner snapshot captures 24 of 56 parameters, so a stored prediction can't be fully replayed from its snapshot.
+
+**F-045 (S3).** `h2hMaxWeight` has min = max = 0.35, so it is registered as tunable but pinned.
+
+### 3.6 Infrastructure
+
+**F-050 (S2).** The Worker CPU budget (~8 ms per tick) rules out statistics on the Worker. *Addressed* by the GitHub Actions job.
+
+**F-051 (S3).** The Worker deploys only on push to `main` (deploy-worker.yml). The new route is not live until merge.
+
+**F-052 (S3).** learn-sync is authenticated only by `X-Engine-User` (an 8–120 character key). The evidence route uses the same scheme. The job reads it from a GitHub secret, never from the repository.
+
+**F-053 (S4).** Two pre-existing test failures, identical on the base commit: `tests/run-archive-tests.js` (TypeError at line 232) and `tests/run-closeout2-tests.js` (looks for the retired Step 4 markers). Neither is in CI.
+
+---
+
+## 4. Parameter call-site map
+
+### 4.1 Live parameters (read through `getParam` or registry lookups)
+
+Reference counts are occurrences of the quoted name outside the registry block.
+
+| Parameter | Refs | What it controls |
+|---|---|---|
+| h2hFactor | 8 | overall H2H blend scale |
+| h2hMaxWeight | 5 | H2H cap (pinned at 0.35, F-045) |
+| h2hTierInsufficientPenalty / h2hTierThinPenalty | 4 / 1 | penalty when H2H sample is thin |
+| h2hDivergenceThreshold / Slope | 1 / 1 | H2H vs form divergence risk (via local `param()` at `:49775`) |
+| h2hInjuryRiskSlope, h2hVolRiskSlope | 1 / 1 | H2H risk multipliers (`:49791–49794`) |
+| h2hBlowoutGapThreshold / h2hBlowoutRisk / h2hPaceRisk | 2 / 1 / 1 | H2H blowout and pace risk |
+| pickBlowoutGapThreshold / pickBlowoutThresholdMult | 2 / 2 | blowout handling on picks |
+| trapVolRatioThreshold / trapEdgePctMin / trapEdgePctMax | 1 each | trap detection |
+| h2hLookbackSeasons | 2 | H2H depth |
+| recencyWeights / recencyDecay / recencyBlendLambda | 5 / 1 / 2 | recency weighting |
+| venueReliabilityK / h2hReliabilityK | 1 / 1 | shrinkage constants |
+| schedStrengthWeight / schedStrengthMaxTilt | 2 / 1 | strength of schedule |
+| marketCalibrationCorrection | 1 | market correction |
+| teamWeightBase | 2 | recent/H2H blend base (clamped 0.2–0.8) |
+| injuryOppBoostFactor / injuryUsageRedistribution / injuryMult | 6 / 1 / 2 | injury model |
+| underEdgeFactor | 6 | under-side edge factor |
+| gradeBandA / gradeBandB | 1 / 1 | grade margins above break-even |
+| homeCourtPoints / homeCourtFormWeight / homeCourtFormMaxPoints | 1 each | home court |
+| edgeFT/H1/Team/WinnerPointThreshold | 4/4/4/2 | tuned thresholds (can only raise, F-040) |
+| maxVolRatioOver | 2 | volatility cap |
+
+### 4.2 Dead parameters (registered, never read)
+
+`h2hContextFloor`, `halfShareH1`, `paceClampMinNbaNcaa`, `paceClampMaxNbaNcaa`, `paceClampMinOther`, `paceClampMaxOther`, `advancedBlendWeight`, `advBetaOffense`, `advBetaDefense`, `edgeMult`, `teamVolScale`, `fatigueShortRestPenalty`, `fatigueMarketScale`, `fatigueB2BPenalty`.
+
+These are exactly the basketball concepts the engine most lacks: pace clamping, advanced-stat blending, fatigue/back-to-back, first-half share. They were designed, registered and never wired. Each should either be wired behind an experiment (so the engine can test whether it helps) or removed. Roadmap R-4.
+
+Note: an earlier internal count during this audit put the dead set at about 22 by treating the H2H risk slopes as unread. They are read, through the local `param()` helper at `:49775`, which calls `getParam`. The correct count is 14.
+
+---
+
+## 5. Basketball research inventory — what the engine knows vs what moves totals
+
+The engine is essentially "recent points scored/allowed + H2H + home court + injuries + volatility gates". Below is what basketball analytics says drives totals and period totals, and where the engine stands. Each line is a candidate experiment, not a recommendation to hard-code anything.
+
+### 5.1 Possession and pace (the biggest single driver of totals)
+
+| ID | Factor | Engine today | Gap |
+|---|---|---|---|
+| B-01 | Possessions per 40/48 min (pace) | Not captured; `paceClamp*` dead | Totals = pace × efficiency × 2. Without pace, a fast team against a slow team is averaged blindly. |
+| B-02 | Pace interaction (fast vs slow; the slower team usually controls more) | none | Needs pace per team (B-01). |
+| B-03 | Pace by period (Q4 fouling, garbage time, Q3 adjustments) | Quarter scores exist in the facts store | The engine can learn period shares per team (the "Paris slow in Q3 vs Monaco" example) from the facts store **now**; see the team-market memory (§7.10). |
+| B-04 | Overtime probability and OT points | Handled in margin markets (`_p10OTTeamA/B`) | FT totals include OT in most books; the variance of close games is underpriced. |
+
+### 5.2 Efficiency (Four Factors)
+
+| ID | Factor | Engine | Gap |
+|---|---|---|---|
+| B-10 | Offensive/defensive rating (points per 100 possessions) | Points only | Points conflate pace and efficiency. |
+| B-11 | eFG% | none | |
+| B-12 | Turnover rate | none | |
+| B-13 | Offensive rebounding rate | none | |
+| B-14 | Free-throw rate and FT% | none | Matters most in late Q4 (fouling) and for H2 totals. |
+| B-15 | 3PA rate and 3P% variance | none | High 3PA teams have higher total variance, which affects thresholds. |
+| B-16 | Regression of shooting to the mean | none | Hot-shooting L5 windows overstate; L10 plus shrinkage helps. Testable now. |
+
+### 5.3 Opponent adjustment and schedule
+
+| ID | Factor | Engine | Gap |
+|---|---|---|---|
+| B-20 | Opponent-adjusted form (scored vs opponents' allowed average) | Partly (Q1 team markets: `p1OpponentAdjustedProjectionUsed`) | Not for FT/H1 in the core. |
+| B-21 | Strength of schedule | `schedStrengthWeight` live | Not validated. |
+| B-22 | Home/away splits | home court constants | Venue current-season-first is a recorded design choice; learnable per league. |
+| B-23 | Competition context (league vs cup vs European) | `competitionId` in facts | PIT window filters by competition; whether to mix competitions is learnable. |
+
+### 5.4 Fatigue, rest, travel
+
+| ID | Factor | Engine | Gap |
+|---|---|---|---|
+| B-30 | Back-to-back | `fatigueB2BPenalty` dead | Well-documented effect on totals in the NBA. |
+| B-31 | Rest days difference | dead (`fatigueShortRestPenalty`) | |
+| B-32 | Travel distance / time zones | none | |
+| B-33 | Schedule density (3 games in 4 nights, EuroLeague double weeks) | none | Big in Europe. |
+
+### 5.5 Players and lineups
+
+| ID | Factor | Engine | Gap |
+|---|---|---|---|
+| B-40 | Injury impact weighted by usage/minutes | `injuryUsageRedistribution`, `injuryOppBoostFactor` | Injury lists at prediction time can't be reconstructed for replay (§1.2). |
+| B-41 | Starting lineup confirmation timing | none | Lines move at lineup release. |
+| B-42 | Minutes restrictions, load management | none | |
+| B-43 | Rotation depth (bench scoring) | none | |
+
+### 5.6 Game state and match-up
+
+| ID | Factor | Engine | Gap |
+|---|---|---|---|
+| B-50 | Expected margin → blowout → garbage time → Q4 pace | `pickBlowoutGapThreshold` etc. | Learnable per league (the "Chicago by 15+ vs Houston" example → `matchupMarginProfile`, §7.10). |
+| B-51 | Close game → fouling → Q4 inflation | none | |
+| B-52 | Style match-ups (pace, 3PT, size) | H2H only | |
+| B-53 | Motivation (tanking, clinched seeds, dead rubbers) | none | |
+
+### 5.7 Market intelligence
+
+| ID | Factor | Engine | Gap |
+|---|---|---|---|
+| B-60 | Closing line value | not captured (F-012) | The best single test of whether a model has an edge. |
+| B-61 | Line movement direction | none | |
+| B-62 | Price per side (vig, asymmetric pricing) | EV disabled (F-041) | |
+| B-63 | Market-derived pace (total ÷ efficiency) | none | |
+
+### 5.8 Statistical method
+
+| ID | Item | Status |
+|---|---|---|
+| B-70 | Hierarchical shrinkage (league → global) | Partial: experiments run pooled and per league; team and team-pair records are shrunk (`shrink`). Settings-level shrinkage is R-14. |
+| B-71 | Distribution of totals (normal vs skewed; per-league SD) | `sdFT` hand-typed per league; learnable from residuals (`residualProfile`). |
+| B-72 | Calibration (Brier, log-loss, ECE) | Built. |
+| B-73 | Event-clustered resampling | Built. |
+| B-74 | Multiple-testing correction | Built. |
+| B-75 | Concept drift (season-start, rule changes) | Forward check plus canary monitor; per-season effects are not modelled yet. |
+
+---
+
+## 6. What was implemented in this pass
+
+### 6.1 Files
+
+| File | Status | Purpose |
+|---|---|---|
+| `shared/bb-evidence-engine.js` | new | The engine (UMD: Node `module.exports`, browser `window.BBEvidence`). Source of truth. |
+| `index.html` | changed | Repair v2; bbBr veto → shadow; inline copy of the engine (`#bb-evidence-engine-v1`, `:108965`) and runner/UI (`#bb-evidence-runner-v1`, `:110102`). |
+| `new-worker.js` | changed | `BB-EVIDENCE-ROUTE-V1`: `/evidence/v1/report` GET/POST to R2. |
+| `tools/evidence-job.js` | new | Node job: download → slim → `runAll` → upload. |
+| `.github/workflows/evidence-engine.yml` | new | Tests on push; scheduled job every 6 h. |
+| `tests/run-evidence-tests.js` | new | 88 engine checks. |
+| `tests/run-learner-fix-tests.js` | new | 26 checks: repair v2, shadow veto, runner safety. |
+
+### 6.2 Live-behaviour changes (exactly two)
+
+1. **bbBr veto → SHADOW.** `const BB_BRAIN_VETO_MODE = "SHADOW"` (`:94916`). `bbBrShadowEvaluate` runs `bbBrApply` on *clones* of the picks and stores `bbBrShadowVeto` / `bbBrShadowMode` on the real picks; nothing is removed. Setting the constant to `"LIVE"` restores the old behaviour exactly. The two new fields are added to the BBAL capture feature list, so the shadow lab can score them.
+   *Effect you may notice:* picks the brain used to veto will now show. That is intended: the veto had never been validated (A8), and the shadow lab will now tell us whether it should come back.
+2. **Repair v2** changes what `repairedInputs` contains for stored predictions. The OMEGA fallback reads repaired series only when the stored series is missing, so new live predictions with a complete stored series are not affected.
+
+Everything else (the engine, runner, card, route and job) is read-only with respect to live settings. A test enforces that the runner never calls a live setter.
+
+### 6.3 Tests and results (run in this container)
+
+- `run-evidence-tests.js`: **88 passed, 0 failed.** Covers: inline copy byte-identical to `shared/`; statistics primitives; PIT window (late-finishing game excluded, 10 vs 9, Q3 period, competition filter, duplicates); record quality; dedup and coverage (a re-run after tip-off never displaces the pregame capture); replica == OMEGA `coreProj` on 400 random cases; **a planted L10 + 70/30 effect is VALIDATED; pure noise is never validated over 6 seeds; the same real effect on only 130 games is not VALIDATED (tier floor)**; the threshold lab finds 3–7 in a stale-line world and validates only with real prices; no-information edges never validated; EV examples; NO PLAY lab; match-up shrinkage; promotion and canary rules; slim == full; shadow veto lab; threshold map from `index.html`; `runAll` deterministic.
+- `run-learner-fix-tests.js`: **26 passed, 0 failed.** Repair v2 against fake facts: a game finishing after the cutoff is excluded; A = 10 COMPLETE; B = 9 PARTIAL; H1 rows use H1; PERIOD_UNAVAILABLE; AMBIGUOUS; SKIP_TIMING; ledger fallback. Also: shadow veto leaves picks intact; runner wired and has no live setters.
+- Existing suites: inline-syntax (46 scripts), closeout, espn-season, gate-sample, godfather-e2e, idb-migration, idb, l20-core, l20-repair, last20, maintenance, partd, step2, step3, step5, strict-l20, tracker-export, tracker-import and tracker-repair all pass. `archive` and `closeout2` fail identically on the base commit (F-053).
+- `node --check new-worker.js`: OK.
+- End-to-end mock: the job ran against a local mock Worker (95 batches), produced a 37.5 KB report in 14 ms of compute, and posted it. Without the secret it prints "not configured" and exits 0.
+
+---
+
+## 7. How the Evidence Engine works
+
+### 7.1 Record quality (`classifyRecord`)
+
+Every flattened row (one game × market; the latest capture before tip-off) gets one label:
+
+- **UNREPAIRABLE**: no event date and no event id, so it can't be placed in time.
+- **QUARANTINED**: any hard problem:
+  - `capture_time_missing`;
+  - `captured_at_or_after_start` (not a pregame prediction);
+  - `home_away_reversed_warning`;
+  - `team_a_equals_team_b`;
+  - `market_unknown`;
+  - `result_without_actual_value`;
+  - `grading_mismatch` (the stored WIN/LOSS disagrees with the line and the actual score).
+
+  These rows are excluded from every experiment and counted in the report with their reasons.
+- **PARTIAL**: honest gaps that don't make the row wrong: `event_identity_unverified`, `competition_id_missing`, `no_market_line`, `no_captured_input_series`, `series_last5_only` (5–9 games), `series_short` (< 5). PARTIAL rows still take part in experiments where the missing piece isn't needed (e.g. a row without a line still counts for MAE).
+- **VERIFIED**: none of the above. A missing price (`no_price`) is recorded but doesn't block VERIFIED, because prices only matter to the threshold and EV labs, which check for them separately.
+
+The coverage matrix shows league × market: unique games, rows, settled games, VERIFIED settled games, the tier reached (`RESEARCH`, `VALIDATION_READY`, `PROMOTION_READY`), and the top reasons.
+
+### 7.2 Delta replay and parity
+
+`replay = stored projection + replica(candidate settings) − replica(live baseline settings)`
+
+- The replica (`coreProjection`) is an exact copy of OMEGA's `coreProj`, proved identical on 400 random cases by a test that extracts the live function from `index.html`.
+- It runs on the series that were captured with the prediction (`omegaCtx.series`, up to 10 values per team side). That is why the L10 window can be tested on old predictions: the stored series already holds up to 10 games, and the live engine only used the first 5.
+- The live baseline is `window 5, offense weight 0.5, H2H cap 0.35, ρ 1` (`LIVE_BASELINE`).
+- Parity: per market, the share of rows where `replica(baseline)` is within 1.5 pts of the stored final projection, plus the median gap.
+
+### 7.3 Projection experiments (`projectionExperiment`)
+
+- **Rows:** settled, not QUARANTINED, total markets only, with a captured series, a stored projection and an actual result.
+- **Grid:** window {5, 10} × offense weight × H2H cap × shrink ρ. That is 150 combinations minus the live baseline = 149 candidates.
+- **Split:** chronological by game start, 60% train / 20% validation / 20% forward; all markets of a game stay in one fold.
+- **Train:** each candidate's paired absolute-error difference vs the baseline per game; keep candidates with ≥ 30 training games and a mean improvement; shortlist the best 3.
+- **Validation:** for each of the 3, the paired differences on unseen games; one-sided p-value (`pNotBetter`); Holm across the 3; 95% event-clustered bootstrap CI (1,000 resamples, seeded, so reruns give the same answer).
+- **Verdict:** see the table in §1.8.
+- **Output per scope:** status, reasons, chosen candidate and its settings, the validation table (n, mean Δ, CI, p, Holm p for each shortlisted candidate), and the forward result.
+
+### 7.4 Why the engine does not write live settings yet
+
+- The freeze is a director decision, and the checklist orders learner promotion last.
+- The real data hasn't been seen yet. The first report may show large QUARANTINED counts that need fixing first.
+- It is a one-way door: once a learner writes live, a bad promotion costs real picks. `evaluatePromotion` and `canaryMonitor` already define the safe path. The missing piece is a small write path that applies a CANARY setting to a deterministic subset of picks (e.g. a hash of the event id mod 10 == 0) and records which arm each pick was in (R-1).
+
+### 7.5 Threshold lab (`thresholdExperiment`)
+
+- **Rows:** settled plays (not NO PLAY) with a line, an edge and an actual result.
+- **Grid:** 0, 0.5, … 7.5, 8, 9, 10, 12 points (20 values).
+- **Train:** for each threshold, play only picks whose |edge| ≥ threshold; utility = ROI × coverage. A threshold needs a minimum number of training plays to count, so the lab can't win by picking two lucky bets.
+- **Validation:** ROI of the chosen threshold on unseen games with an event-clustered CI at α / (number of thresholds tried) (Bonferroni). The lower bound must be above zero, with ≥ 20 validation plays.
+- **Forward:** ≥ 15 plays and positive ROI.
+- **Prices:** each result is labelled `ACTUAL_PRICES` (≥ 90% priced), `MIXED_ACTUAL_AND_REFERENCE_1.909` or `REFERENCE_1.909_ONLY`. **Only ACTUAL_PRICES can reach VALIDATED.** Everything else tops out at PROMISING with an explicit reason.
+- **Size:** ≥ 150 games for VALIDATED.
+- **The current threshold** is shown next to the learned one: from `getLeagueEdgePointThreshold` in the browser, and from the parsed `LEAGUE_EDGE_POINT_THRESHOLDS` table in the scheduled job.
+
+### 7.6 Calibration and grade lab (`calibrationLab`)
+
+- Brier score and log-loss of `winProbability`.
+- ECE over 10 equal-width bins.
+- A reliability table: per bin, n, mean predicted, actual hit rate.
+- A grade table: per stored grade, n, hit rate, Wilson CI, ROI at actual price or reference.
+
+This is how "is 70% really 70%" and "does grade A really beat grade B" get answered.
+
+### 7.7 NO PLAY lab and shadow veto lab
+
+- **NO PLAY lab:** settled NO PLAY rows are scored as if the side the projection pointed to had been played.
+  - Per reason category it reports blocked count, gradable count, counterfactual wins/losses/pushes, hit rate and Wilson CI.
+  - Verdict, against −110 break-even (52.38%):
+    - `COLLECTING` (< 30 graded);
+    - `BLOCK_IS_PROTECTIVE` (CI entirely below break-even);
+    - `BLOCK_MAY_BE_COSTING_WINS` (CI entirely above, learnable category);
+    - `HARD_GATE_KEPT_REGARDLESS` (CI above, but a non-learnable category);
+    - `INCONCLUSIVE`.
+- **Shadow veto lab:** picks the bbBr veto *would* have removed (now recorded as `bbBrShadowVeto`) are scored against break-even. If vetoed picks win at or above break-even, the veto was destroying value. If they lose clearly, the veto earns a path back through CANARY.
+
+### 7.8 Promotion (`evaluatePromotion`) and canary (`canaryMonitor`)
+
+Pure functions with no side effects. Rules as in the §1.8 table. `canaryMonitor` takes per-game paired differences collected **only after** promotion:
+
+- fewer than 40 games → `COLLECTING`;
+- clustered CI entirely worse → `ROLLBACK`;
+- mean not worse → `PASS`;
+- otherwise → `WATCH`.
+
+### 7.9 Hard gates (`HARD_GATES`) — never learnable
+
+These are integrity invariants. No amount of evidence lets the learner relax them; a failed gate forces REJECTED.
+
+1. `identity_verified`: team, competition and event identities must be verified; reversed or equal teams block.
+2. `pregame_capture`: a prediction captured at or after the scheduled start is never a pregame record.
+3. `pit_inputs`: no input may come from a game whose final result wasn't available before the prediction cutoff.
+4. `settlement_rules`: unsupported settlement scopes (split lines, unknown OT scope) are never graded or traded.
+5. `critical_inputs`: missing critical inputs (scores, lines for betting decisions) can't be imputed by the learner.
+6. `price_provenance`: only fixture-, market- and line-matched prices may enter EV decisions.
+7. `market_math`: market arithmetic must hold (FT = A + B, 1H = Q1 + Q2, …).
+8. `no_source_rewrite`: the learner controls versioned configuration values only, never source code.
+
+The statistical requirements (§7.3, §7.5) are the evidence gates; these eight are the safety gates. Both must pass.
+
+**Recommended extra gates for the CANARY write path (R-1), not yet coded:**
+
+- bounded step size per promotion (e.g. threshold ±2 pts, weight ±0.15);
+- no single team supplying more than ~10% of the scope's validation games;
+- at most one live canary per league × market at a time.
+
+### 7.10 Forensics, team memory, match-up profile
+
+- **Forensics** (`forensics`, newest 60 settled plays). Labels only from measurable facts; it never invents pace or shooting causes it has no data for:
+  - `CONFIRMED_CAUSE` when the record failed a hard check, or the league × market has a systematic bias whose CI excludes zero;
+  - `POSSIBLE_CAUSE` when the prediction used fewer than 10 games, the game was an outlier (> 2 typical errors: "check lineup, overtime and pace"), or the bookmaker line was closer to the result than the model (the market may have priced something the model lacks);
+  - `DATA_MISSING` / `NO_EVIDENCE` otherwise.
+- **Team-market memory** (`teamMarketMemory`). Per team × market × side, the record of played picks, shrunk toward the league × market rate (strength 20 games), with a Wilson CI. "How bad are we on Houston FT unders?" without letting 4 games create a rule. Reported only, never applied.
+- **Match-up margin profile** (`matchupMarginProfile`). For a team pair, P(margin ≥ 1, 6, 11, 15, 20) from completed games, with Beta shrinkage toward league-wide margin frequencies (strength 8). That answers "Chicago beats Houston by 15+". It is available as `BBEvidence.matchupMarginProfile(games, teamA, teamB)` but **not yet run inside the report**, because it needs completed-game lists from the facts store rather than learner batches (R-15).
+- **Period-share patterns** ("Paris slow in Q3 vs Monaco") need per-team quarter residuals from the facts store. That isn't in the report yet either (R-15).
+
+## 8. Mapping to the earlier 14-step roadmap
+
+| Step | Status |
+|---|---|
+| 1 Evidence Ledger | ✅ v1: report-level ledger (coverage, quality, reasons). A persisted per-row ledger is R-2. |
+| 2 PIT L10 repair | ✅ repair v2 plus the engine's `pointInTimeWindow` |
+| 3 Deterministic replay | ✅ delta replay plus parity. The three modes are STORED / REPAIRED / CANDIDATE. |
+| 4 Experiment registry | ⚠️ in the report; not persisted separately |
+| 5 Chrono validation, clustered bootstrap, multiple testing | ✅ |
+| 6 Hierarchical pooling | ⚠️ pooled + per-league experiments; team/match-up shrinkage; settings-level shrinkage is R-14 |
+| 7 Calibration/grade/EV lab | ✅ measurement; EV live blocked by #141 |
+| 8 Edge threshold lab | ✅ |
+| 9 NO PLAY / shadow | ✅ for rows with lines; gaps F-010, F-011 |
+| 10 Forensics | ✅ v1 (scope bias, outliers, short windows, market-vs-model); period-level causes are R-15 |
+| 11 Promotion states | ✅ evaluation |
+| 12 Hard gates | ✅ 8 integrity invariants plus statistical gates; extra canary gates in §7.9 are for R-1 |
+| 13 24/7 jobs | ✅ GitHub Actions plus R2 (needs secret) |
+| 14 Command centre UI | ✅ v1 card in Tracker → Analytics |
+
+---
+
+## 9. Owner decisions needed
+
+1. **Live L5 → L10?** The director order says live = L5. You said "we're using last 10 from now on". Options:
+   - **(a)** switch `coreProj` to L10 now for all leagues;
+   - **(b)** let the engine validate L10 per league and switch only where it is VALIDATED;
+   - **(c)** keep L5 live and use L10 only as the input contract.
+
+   Recommendation: **(b)**.
+2. **Add the GitHub secret `BB_ENGINE_USER`** (repository → Settings → Secrets and variables → Actions). Use the same engine user key the app uses for learn-sync. Without it the scheduled job does nothing.
+3. **Line-less NO PLAY capture.** Keep these rows for projection-accuracy research (needs a schema flag and a change to `bbALPurgeNoLineRecords`), or keep purging them?
+4. **Automatic slate prediction** for shadow research on disabled leagues. This needs a background predictor that runs the engine on upcoming fixtures without user interaction. It is a substantial build and touches the freeze.
+5. **Freeze lifting path.** Approve that a system may leave the freeze only through CANARY with automatic rollback, one system at a time.
+6. **EV price validator.** Approve replacing the `[AUDIT-LOCKED #141]` stub with a real price-integrity check once actual prices are captured reliably.
+7. **Merge to `main`** to deploy the Worker route.
+
+---
+
+## 10. Remaining roadmap (ordered)
+
+| ID | Item | Why |
+|---|---|---|
+| R-1 | CANARY write path: deterministic subset, arm recorded on each pick, automatic rollback | Gives the learner real, safe power |
+| R-2 | Persisted per-row evidence ledger in R2 (one record per game × market with quality, PIT window ids, replay values) | Auditable history; faster reruns |
+| R-3 | Fold BBAL corrections, P10, GOD and the tuner into one applier that reads only CHAMPION/CANARY settings | One source of truth (F-001) |
+| R-4 | Wire or delete the 14 dead tunables; extend the snapshot to all 56 | F-043, F-044 |
+| R-5 | Unpin `h2hMaxWeight`; replace `max(floor, tuned)` with evidence-bounded steps | F-040, F-045 |
+| R-6 | Automatic slate predictor (shadow) | F-010, decision 9.4 |
+| R-7 | Price capture plus integrity validator → EV-based grades | F-041, F-042 |
+| R-8 | Network refetch of missing team histories for PIT repair | A3e |
+| R-9 | Capture pace and Four Factors per game | §5.1–5.2 |
+| R-10 | Worker repair completion-bound rule | F-027 |
+| R-11 | Capture every line seen per game (closing-line value) | F-012, B-60 |
+| R-12 | Remove the v1 repair helpers and the legacy learner page | F-028, L-07 |
+| R-13 | Fix or retire the `archive` and `closeout2` test suites | F-053 |
+| R-14 | League → global shrinkage of learned settings (small leagues inherit the pooled setting until their own evidence is strong) | §1.1 |
+| R-15 | Feed facts-store game lists into the report: match-up margin profiles, per-team quarter residuals (period-share patterns), PIT coverage of every league | §7.10 |
+| R-16 | Use replay parity to filter rows if the first real report shows low parity | F-030b |
