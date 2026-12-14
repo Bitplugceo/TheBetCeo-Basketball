@@ -51,6 +51,22 @@ async function main() {
   if (process.env.BB_SHADOW_DRY === "1") qs.set("dryRun", "1");
   if (process.env.BB_SHADOW_RECONSTRUCT === "1") qs.set("reconstruct", "1");
 
+  /* BB-WORKER-BUDGET-V1: the Workers free plan allows 100,000 requests a day for the whole
+     account, and the owner's live app needs most of them. Every request this run sends to the
+     Worker is counted (by the browser, so nothing is missed) and the run stops at
+     BB_WORKER_RUN_CAP (default 5000). */
+  const runCap = Math.max(200, Number(process.env.BB_WORKER_RUN_CAP) || 5000);
+  const wk = { sent: 0, byRoute: {} };
+  function wkRoute(u) {
+    const m = String(u || "").match(/^https?:\/\/[^\/]*\.workers\.dev(\/[^?#]*)?(\?[^#]*)?/i);
+    if (!m) return null;
+    const path = m[1] || "/", q = m[2] || "";
+    if ((path === "/" || path === "/bb/c") && /[?&]url=/.test(q)) {
+      let t = ""; try { t = decodeURIComponent((q.match(/[?&]url=([^&]*)/) || [])[1] || ""); } catch (_d) {}
+      return (path === "/" ? "proxy " : "cache ") + ((t.match(/^https?:\/\/([^\/?#]+)/i) || [])[1] || "?");
+    }
+    return path.split("/").slice(0, 3).join("/") || "/";
+  }
   const srv = await serve();
   const port = srv.address().port;
   const pageErrors = [];
@@ -62,10 +78,12 @@ async function main() {
       const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
       if (skipKeys && skipKeys.length) await ctx.addInitScript(list => { window.__bbReconSkip = list; }, skipKeys);
       const page = await ctx.newPage();
+      page.on("request", r => { const rt = wkRoute(r.url()); if (rt && r.method() !== "OPTIONS") { wk.sent++; wk.byRoute[rt] = (wk.byRoute[rt] || 0) + 1; } });
       page.on("pageerror", e => { if (pageErrors.length < 50) pageErrors.push(String(e && e.message || e).slice(0, 300)); });
       page.on("console", m => { const t = m.text(); if (/^\[shadow-slate\]/.test(t)) console.log(t); });
       const q2 = new URLSearchParams(params);
       q2.set("budgetMin", String(Math.max(2, Math.round(sessionBudgetMs / 60000) - 6)));
+      q2.set("workerCap", String(Math.max(50, runCap - wk.sent)));
       console.log("Shadow slate: opening the app headless (" + q2.toString() + ")");
       await page.goto("http://127.0.0.1:" + port + "/index.html?" + q2.toString(), { waitUntil: "load", timeout: 180000 });
       const t0 = Date.now();
@@ -102,6 +120,7 @@ async function main() {
     const add = ["complete10", "partial", "complete10_h1", "complete10_q1", "complete10_q4", "venueFull", "venuePartial", "venueSeasonPadded", "competitionStrict", "competitionByLeagueOnly", "currentSeasonFull", "currentSeasonIncomplete"];
     let chunks = 0, emptyChunks = 0;
     while (sum.attempted < max && Date.now() - tAll < budgetMs - 10 * 60000) {
+      if (runCap - wk.sent < 300) { console.log("Worker request budget for this run used (" + wk.sent + " of " + runCap + "); stopping. The next run continues."); break; }
       const remaining = budgetMs - (Date.now() - tAll);
       const params = Object.fromEntries(qs.entries());
       params.max = String(Math.min(chunk, max - sum.attempted));
@@ -117,7 +136,7 @@ async function main() {
       Object.keys(R.refusedDiag || {}).forEach(k => { refusedDiag[k] = R.refusedDiag[k]; });
       add.forEach(k => { sum[k] = (sum[k] || 0) + (R[k] || 0); });
       console.log("chunk " + chunks + ": attempted " + R.attempted + ", rebuilt " + R.uploaded + ", stored " + (R.stored || 0) + (st.crashed ? " (page crashed; continuing)" : ""));
-      if (R.attempted === 0) break;
+      if (R.attempted === 0 || st.stoppedByWorkerBudget) break;
     }
     /* refused by league (league name only; no pick details) */
     const byLeague = {};
@@ -136,6 +155,10 @@ async function main() {
     status = await runOnce(Object.fromEntries(qs.entries()), budgetMs);
   }
   srv.close();
+  console.log("Worker requests this run: " + wk.sent + " (cap " + runCap + ")" + (status && status.stoppedByWorkerBudget ? " · stopped by the cap" : ""));
+  Object.keys(wk.byRoute).sort((a, b) => wk.byRoute[b] - wk.byRoute[a]).slice(0, 20).forEach(k => console.log("  " + k + ": " + wk.byRoute[k]));
+  if (status && status.reconstruct && status.reconstruct.uploaded) console.log("Worker requests per rebuilt game (all requests / rebuilt): " + Math.round(wk.sent / status.reconstruct.uploaded));
+  if (status && !status.reconstruct && status.predicted) console.log("Worker requests per predicted game (all requests / predicted): " + Math.round(wk.sent / status.predicted));
 
   if (!status) { console.log("Shadow slate: the app never reported a status (boot failure). Page errors: " + JSON.stringify(pageErrors.slice(0, 5))); return 1; }
   if (status.reconstruct) {

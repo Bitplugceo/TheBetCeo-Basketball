@@ -15,8 +15,13 @@ on:
       dry_run:
         description: "1 = rebuild but do not upload"
         default: "0"
+      worker_cap:
+        description: "Max Worker requests this run"
+        default: "5000"
   schedule:
-    - cron: "11 2,14 * * *"
+    # once a day, just after the Workers daily request count resets at 00:00 UTC, capped at
+    # BB_WORKER_RUN_CAP requests (BB-WORKER-BUDGET-V1)
+    - cron: "11 2 * * *"
 
 permissions:
   contents: read
@@ -44,6 +49,7 @@ jobs:
           BB_SHADOW_MAX: ${{ github.event.inputs.max || '400' }}
           BB_SHADOW_DRY: ${{ github.event.inputs.dry_run || '0' }}
           BB_SHADOW_TIMEOUT_MIN: "285"
+          BB_WORKER_RUN_CAP: ${{ github.event.inputs.worker_cap || '5000' }}
           BB_SHADOW_OUT: reconstruct-status.json
         run: node tools/shadow-slate-job.js
       - name: Keep the run status as an artifact

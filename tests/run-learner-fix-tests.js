@@ -221,6 +221,44 @@ console.log("# BB-SHADOW-SLATE-V1");
       t("shadow instance can upload learner batches and read data", sh.calls.some(c => /learn-sync\/v1\/batches/.test(c[0]) && c[1] === "POST") && sh.calls.some(c => /espn/.test(c[0])));
     });
   }
+  if (g) {
+    /* BB-WORKER-BUDGET-V1 */
+    const mk2 = (search) => {
+      const calls = [];
+      const ctx = { location: { search }, navigator: {}, console: { log() {} }, String, Promise, Error, Number, Math, decodeURIComponent };
+      ctx.window = ctx;
+      ctx.fetch = (u, i) => { calls.push([u, i && i.method || "GET"]); return Promise.resolve("ok"); };
+      vm.createContext(ctx);
+      vm.runInContext("(function(){" + g[1] + "})();", ctx);
+      return { ctx, calls };
+    };
+    const W = "https://thebetceo-engine.x.workers.dev";
+    const rb = mk2("?bbShadowSlate=1&reconstruct=1&workerCap=60");
+    const B = rb.ctx.__bbWorkerBudget;
+    let liveRefused = false, linesRefused = false, overCap = false;
+    rb.ctx.fetch(W + "/sporty/live?_=1").catch(() => { liveRefused = true; });
+    rb.ctx.fetch(W + "/sporty/event?id=5").catch(() => { linesRefused = true; });
+    t("budget: Live polling and (when rebuilding) Cloudbet lines are refused without a request", rb.calls.length === 0 && B.refusedUnneeded === 2 && B.sent === 0);
+    rb.ctx.fetch(W + "/?url=" + encodeURIComponent("https://api.sportradar.com/x?y=1"));
+    rb.ctx.fetch(W + "/bb/c?url=" + encodeURIComponent("https://site.api.espn.com/a"));
+    rb.ctx.fetch(W + "/learn-sync/v1/batches?ids=a,b");
+    rb.ctx.fetch("https://site.api.espn.com/direct");
+    t("budget: Worker requests are counted by route (proxy/cache by target host); other hosts are not counted", B.sent === 3 && B.byRoute["proxy api.sportradar.com"] === 1 && B.byRoute["cache site.api.espn.com"] === 1 && B.byRoute["/learn-sync/v1"] === 1 && rb.calls.length === 4);
+    for (let i = 0; i < 60; i++) rb.ctx.fetch(W + "/?url=" + encodeURIComponent("https://api.sportradar.com/p" + i)).catch(() => { overCap = true; });
+    const sentAtCap = B.sent;
+    rb.ctx.fetch(W + "/learn-sync/v1/batches", { method: "POST" });
+    t("budget: the per-session cap stops further Worker reads (cap 60)", sentAtCap === 60 && B.refusedOverCap === 3);
+    t("budget: finished learner uploads still go through after the cap", rb.calls.some(c => /learn-sync\/v1\/batches$/.test(c[0]) && c[1] === "POST") && B.sent === 61);
+    const sl = mk2("?bbShadowSlate=1");
+    let slLive = false;
+    sl.ctx.fetch(W + "/sporty/live").catch(() => { slLive = true; });
+    sl.ctx.fetch(W + "/sporty/event?id=5");
+    t("budget: whole-slate runs keep Cloudbet line reads, never poll Live, default cap 3000", sl.calls.length === 1 && sl.ctx.__bbWorkerBudget.cap === 3000 && sl.ctx.__bbWorkerBudget.refusedUnneeded === 1);
+    Promise.resolve().then(() => Promise.resolve()).then(() => t("budget: refused requests reject (callers see a failure, not data)", liveRefused && linesRefused && overCap));
+    const blk = slice("/* === BB-SHADOW-SLATE-V1 BEGIN === */", "/* === BB-SHADOW-SLATE-V1 END === */");
+    t("budget: rebuild never builds a window from a fetch the cap cut off", /if \(WB && WB\.refusedOverCap > 0\) \{ refuse\(k, "WORKER_BUDGET_REACHED"\);/.test(blk));
+    t("budget: a slate capture whose fetch the cap cut is not uploaded", /cut-by-worker-budget/.test(blk) && /function nearWorkerCap\(\)/.test(blk));
+  }
   t("shadow runs never persist tracker picks", /const persistableTrackedPicks = window\.__bbShadowRun === true \? \[\] :/.test(src));
   t("shadow captures are marked shadowSlate", /batch\.shadowSlate = true;/.test(src));
   t("shadow runner only activates in shadow instances", /if \(window\.__bbShadowRun !== true\) return;/.test(slice("/* === BB-SHADOW-SLATE-V1 BEGIN === */", "/* === BB-SHADOW-SLATE-V1 END === */")));

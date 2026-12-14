@@ -1,6 +1,6 @@
 name: Shadow slate (24/7 whole-slate predictions for the learner)
 
-# BB-SHADOW-SLATE-V1 (owner order 2026-12-14). Every 3 hours the real app runs headless as a
+# BB-SHADOW-SLATE-V1 (owner order 2026-12-14). Every 6 hours the real app runs headless as a
 # SHADOW instance (index.html?bbShadowSlate=1) and predicts every upcoming game of every
 # league with an automatic fixture provider, PLAY and NO PLAY, enabled and disabled markets.
 # Each prediction is captured by the learner (marked shadowSlate) and uploaded to R2 so the
@@ -10,7 +10,9 @@ name: Shadow slate (24/7 whole-slate predictions for the learner)
 
 on:
   schedule:
-    - cron: "41 */3 * * *"
+    # every 6 h (was 3 h): with BB_WORKER_RUN_CAP this keeps the job to at most ~16,000 of the
+    # Workers free plan's 100,000 requests a day (BB-WORKER-BUDGET-V1)
+    - cron: "41 */6 * * *"
   workflow_dispatch:
     inputs:
       max:
@@ -25,6 +27,9 @@ on:
       dry_run:
         description: "1 = list due games only"
         default: "0"
+      worker_cap:
+        description: "Max Worker requests this run"
+        default: "4000"
 
 permissions:
   contents: read
@@ -53,6 +58,7 @@ jobs:
           BB_SHADOW_LEAGUES: ${{ github.event.inputs.leagues || '' }}
           BB_SHADOW_DRY: ${{ github.event.inputs.dry_run || '0' }}
           BB_SHADOW_TIMEOUT_MIN: "105"
+          BB_WORKER_RUN_CAP: ${{ github.event.inputs.worker_cap || '4000' }}
           BB_SHADOW_OUT: shadow-slate-status.json
         run: node tools/shadow-slate-job.js
       - name: Keep the run status as an artifact
