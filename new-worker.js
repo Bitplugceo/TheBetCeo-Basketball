@@ -4710,6 +4710,14 @@ async function bbPurgeV1Route(request, env) {
   }
   if (request.method !== "POST")
     return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
+  /* BB-PURGE-RETIRED-V1 (2026-12-14): the owner-approved Step 4 wipe was a ONE-TIME action
+     (performed 2026-12-12), but nothing on the server remembered that it had run. The app
+     calls this route from every browser that has not purged before, so every new phone,
+     cleared cache, private window or reinstall wiped the user's learner vault, history and
+     tracker cloud state again. The owner's standing order is that data is kept permanently
+     in R2, so the destructive POST is retired for good. GET (dry-run counts) still works. */
+  if (!env.BB_PURGE_REENABLE_ONCE)
+    return jsonResponse({ ok: false, error: "purge_retired", detail: "The one-time Step 4 purge already ran on 2026-12-12. Repeating it would destroy data saved since, so this route no longer deletes anything." }, 410, TRACKER_NO_STORE_HEADERS);
   let body = null;
   try { body = await request.json(); } catch (_e) { body = null; }
   if (!body || body.confirm !== BB_PURGE_CONFIRM)

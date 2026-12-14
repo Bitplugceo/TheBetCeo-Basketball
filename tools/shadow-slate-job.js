@@ -49,6 +49,8 @@ async function main() {
   const qs = new URLSearchParams({ bbShadowSlate: "1", max: String(max), horizonH: String(horizon) });
   if (process.env.BB_SHADOW_LEAGUES) qs.set("leagues", process.env.BB_SHADOW_LEAGUES);
   if (process.env.BB_SHADOW_DRY === "1") qs.set("dryRun", "1");
+  /* the page stops starting new work 8 minutes before the job budget so it can upload */
+  qs.set("budgetMin", String(Math.max(2, Math.round(budgetMs / 60000) - 8)));
 
   const srv = await serve();
   const port = srv.address().port;
@@ -78,7 +80,7 @@ async function main() {
 
   if (!status) { console.log("Shadow slate: the app never reported a status (boot failure). Page errors: " + JSON.stringify(pageErrors.slice(0, 5))); return 1; }
   const leagues = Object.keys(status.leagues || {});
-  console.log("Leagues scanned: " + leagues.length);
+  console.log("Leagues with a fixture provider: " + (status.leagueCount || "?") + " · scanned this run: " + leagues.length + (status.stoppedByTimeBudget ? " (time budget reached; " + (status.leaguesNotReached || 0) + " leagues left for the next run)" : ""));
   leagues.forEach(k => { const L = status.leagues[k]; if (L.inWindow || L.errors) console.log("  " + k + " [" + L.provider + "]: fixtures " + L.fixtures + ", due " + L.inWindow + ", captured " + L.captured + ", no stats " + L.noStats + ", errors " + L.errors); });
   console.log("Games predicted: " + status.predicted + " · captured for the learner: " + status.captured + " · already captured earlier: " + status.skippedAlreadyCaptured + " · no stats: " + status.noStats);
   console.log("Learner upload: " + JSON.stringify(status.vault));

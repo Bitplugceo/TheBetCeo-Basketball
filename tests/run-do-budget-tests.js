@@ -93,6 +93,28 @@ function bucket(flagMode) {
     t("live page stops polling while hidden", /async function lvTick\(\) \{\n[\s\S]{0,300}document\.hidden\) return;/.test(html));
   }
 
+  console.log("# purge retired (BB-PURGE-RETIRED-V1)");
+  {
+    const objects = new Map([["learn/THE_USER_KEY_1/b/x.json", "{}"], ["hist/THE_USER_KEY_1/a.json", "{}"], ["kv/tk3:THE_USER_KEY_1:m", "{}"]]);
+    let deletes = 0;
+    const bucketP = {
+      get: async k => (objects.has(k) ? { text: async () => objects.get(k) } : null),
+      put: async (k, v) => { objects.set(k, v); },
+      delete: async ks => { deletes++; (Array.isArray(ks) ? ks : [ks]).forEach(k => objects.delete(k)); },
+      list: async o => ({ objects: Array.from(objects.keys()).filter(k => k.startsWith(o.prefix)).map(key => ({ key })), truncated: false }),
+      head: async () => null
+    };
+    const env = { BRAIN_BUCKET: bucketP };
+    const post = await mod.default.fetch(new Request("https://w.example/purge/v1?user=THE_USER_KEY_1", { method: "POST", body: JSON.stringify({ confirm: "purge-everything-step4" }) }), env, { waitUntil() {} });
+    const pj = await post.json();
+    t("POST /purge/v1 is retired (410) and deletes nothing", post.status === 410 && pj.error === "purge_retired" && deletes === 0 && objects.size === 3, { status: post.status, deletes, left: objects.size });
+    const get = await mod.default.fetch(new Request("https://w.example/purge/v1?user=THE_USER_KEY_1"), env, { waitUntil() {} });
+    const gj = await get.json();
+    t("GET /purge/v1 dry run still reports counts", get.status === 200 && gj.dryRun === true);
+    const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+    t("the app never calls the cloud purge any more", /function bbPurgeCloud\(\) \{\n    \/\* BB-PURGE-RETIRED-V1[\s\S]{0,700}?return;\n/.test(html));
+  }
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log("\ndo-budget tests: " + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);

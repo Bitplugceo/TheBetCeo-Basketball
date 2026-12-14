@@ -724,7 +724,7 @@ Experiments: {"INSUFFICIENT_EVIDENCE":61}
 Live promotions: 0
 ```
 
-**The learner's server store holds 25 games, not 2,000** (F-068). The ~2,000 settled games are your **tracked picks** (tracker), which store league, teams, line, side, result and usually the projection, but **not the input series** the engine needs to replay alternative settings. The Step 4 purge also removed the older on-device learner records.
+**The learner's server store holds 25 games, not 2,000** (F-068). A likely contributor is F-069: until this fix, every new browser that opened the app re-ran the Step 4 cloud purge. The ~2,000 settled games are your **tracked picks** (tracker), which store league, teams, line, side, result and usually the projection, but **not the input series** the engine needs to replay alternative settings. The Step 4 purge also removed the older on-device learner records.
 
 What this means:
 - Nothing can be promoted yet (every scope is below 60 games). That is the correct, safe outcome.
@@ -742,5 +742,6 @@ What this means:
 | F-064 | S2 | `bb710BuildRecentFormComponents(mk, limit)` ignored `limit` (always 5) | fixed |
 | F-065 | S1 | Every prediction run auto-saves picks to the tracker, so any automated run would have polluted it | shadow runs skip persistence; guard blocks tracker writes |
 | F-066 | S3 | The engine's first `flatten` kept the latest capture even after tip-off (fixed in the first pass) | fixed + test |
+| F-069 | **S1** | **The retired Step 4 cloud purge re-ran from every new browser.** `POST /purge/v1` deleted `learn/`, `hist/` and `kv/tk3:` (tracker cloud state) with no server-side "already done" check; the app called it from every browser lacking a local flag (new phone, cleared cache, private window, reinstall). Found when the shadow guard blocked it in the first headless run. Likely why the learner store holds only 25 games. | **fixed** (BB-PURGE-RETIRED-V1): the Worker returns 410 and deletes nothing; the app no longer calls it; 3 tests |
 | F-068 | S2 | The R2 learner store holds 52 batches / 25 games; the ~2,000 settled games are tracker picks without input series | R-20 |
 | F-067 | S3 | Engine evidence comparisons used the stored projection as the incumbent; after a promotion the incumbent is the champion replay | fixed: experiments compare against `deltaReplay(row, champion)` |

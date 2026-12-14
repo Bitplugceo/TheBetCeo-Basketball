@@ -56,6 +56,12 @@ try {
   /* Cloud wipe FIRST and OUTSIDE the local-purge flag: it must retry on every load
      until the Worker confirms success, even after the local purge is done. */
   function bbPurgeCloud() {
+    /* BB-PURGE-RETIRED-V1 (2026-12-14): the cloud wipe ran once on 2026-12-12 as approved.
+       Calling it from every browser that had not purged before re-wiped the user's cloud data
+       whenever a new device, cleared cache or private window opened the app. It is retired
+       here and on the Worker (POST /purge/v1 now returns 410 and deletes nothing). */
+    try { var _rls = window.localStorage; if (_rls) _rls.setItem("bb_step4_cloud_purged_v2", "1"); } catch (_rf) {}
+    return;
     try {
       var cls = null;
       try { cls = window.localStorage; } catch (_cl) { cls = null; }
@@ -110803,7 +110809,8 @@ var OPT = {
   horizonMs: Math.max(1, Math.min(48, Number(q.horizonH) || 8)) * 3600000,
   minLeadMs: Math.max(0, Number(q.minLeadMin) || 10) * 60000,
   dryRun: q.dryRun === "1",
-  perGameTimeoutMs: 120000
+  perGameTimeoutMs: 120000,
+  budgetMs: Math.max(2, Math.min(240, Number(q.budgetMin) || 40)) * 60000
 };
 var runId = "SS-" + Date.now().toString(36);
 window.__bbShadowSlateRunId = runId;
@@ -110852,8 +110859,9 @@ function haveStats() {
 }
 async function loadDay(league, offset) {
   var sel = document.getElementById("fixtureSelect");
-  await withTimeout(loadFixtures(offset), 60000, "loadFixtures " + league + " +" + offset);
-  await waitFor(function () { return sel && !/Loading/i.test(sel.options[0] && sel.options[0].text || ""); }, 30000);
+  await withTimeout(loadFixtures(offset), 45000, "loadFixtures " + league + " +" + offset);
+  /* loadFixtures has resolved; give the list a moment to render, never 30 s per league */
+  await waitFor(function () { return sel && !/Loading/i.test(sel.options[0] && sel.options[0].text || ""); }, 4000);
   return Array.prototype.slice.call(sel && sel.options || []).filter(function (o) { return o && o.value; }).map(function (o) {
     return { id: String(o.value), startMs: optionStartMs(o), home: o.dataset.home || "", away: o.dataset.away || "" };
   });
@@ -110886,8 +110894,15 @@ async function main() {
   var leagues = Array.prototype.map.call(ls.options, function (o) { return String(o.value || ""); }).filter(Boolean);
   var seen = {};
   leagues = leagues.filter(function (v) { var k = lk(v); if (seen[k]) return false; seen[k] = 1; return !OPT.leagues || OPT.leagues.indexOf(k) >= 0 || OPT.leagues.indexOf(v.toLowerCase()) >= 0; });
-  var now = Date.now(), budget = OPT.max;
+  /* only leagues with an automatic fixture provider; rotate the starting league every run so
+     every league is reached across runs even when a run's time budget ends early */
+  leagues = leagues.filter(function (v) { return !!providerFor(v); });
+  var rot = leagues.length ? Math.floor(Date.now() / 3600000) % leagues.length : 0;
+  leagues = leagues.slice(rot).concat(leagues.slice(0, rot));
+  status.leagueCount = leagues.length;
+  var now = Date.now(), budget = OPT.max, deadline = status.startedAtMs + OPT.budgetMs;
   for (var li = 0; li < leagues.length && budget > 0; li++) {
+    if (Date.now() > deadline) { status.stoppedByTimeBudget = true; status.leaguesNotReached = leagues.length - li; break; }
     var league = leagues[li], prov = providerFor(league);
     if (!prov) continue;
     var L = status.leagues[league] = { provider: prov, fixtures: 0, inWindow: 0, captured: 0, noStats: 0, errors: 0 };
@@ -110909,6 +110924,7 @@ async function main() {
       due.sort(function (x, y) { return x.day - y.day || x.startMs - y.startMs; });
       var loadedDay = 1;
       for (var gi = 0; gi < due.length && budget > 0; gi++) {
+        if (Date.now() > deadline) { status.stoppedByTimeBudget = true; break; }
         var f = due[gi];
         if (alreadyCaptured(f.id)) { status.skippedAlreadyCaptured++; continue; }
         if (OPT.dryRun) { status.games.push({ league: league, id: f.id, home: f.home, away: f.away, startMs: f.startMs, outcome: "DRY_RUN" }); continue; }
