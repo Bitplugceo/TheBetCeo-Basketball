@@ -851,7 +851,7 @@ Each chunk (a fresh browser) retried the games refused by earlier chunks, so the
 - **Handicap box keyboard (#204):** `#hcpMarket` used a numbers-only keyboard with no minus or plus sign. It now opens the normal text keyboard (`inputmode="text"`), with autocorrect and autocapitalise off.
 - Checked in an iPhone 13 emulation: 0 inputs under 16 px, and the handicap box opens the text keyboard.
 
-### 12.7 Workers daily request limit (F-073, fixed: BB-WORKER-BUDGET-V1, #205)
+### 12.7 Workers daily request limit (F-073, fixed: BB-WORKER-BUDGET-V1, #206)
 
 - **Symptom:** at 11:02 UTC on 2026-12-14, Cloudflare warned that the account had used 94% of the Workers free plan's 100,000 daily requests.
 - **Cause:** the new headless jobs. Each game load fetches the teams' stats through the Worker's provider proxy (`/?url=`, `/bb/c?url=`) and looks up Cloudbet lines (`/sporty/*`). Each fresh browser also restores the learner vault (about 90 requests).
@@ -866,3 +866,27 @@ Each chunk (a fresh browser) retried the games refused by earlier chunks, so the
   - The slate runs every 6 h (was 3 h) and the rebuild once a day at 02:11 UTC (was twice). That is at most about 21,000 requests a day for the headless jobs.
 - **Today only:** both headless workflows were paused at 11:05 UTC until the 00:00 UTC reset.
 - **Partial result from the cancelled retry run 49268480378:** it rebuilt 98 games that the V2 pass had refused (temporary fetch failures), so about 463 of 559 games are now rebuilt.
+
+### 12.8 Fast re-predict from the shadow job's saved inputs (BB-FAST-REPREDICT-V1, #207)
+
+Owner order (2026-12-14): re-predicting a game the shadow job already predicted should not start from scratch.
+
+- **Capture (shadow page):** the snapshot is taken after the stats fetch and before the engine runs. It holds:
+  - every stats input box (both sides, H2H, quarters, checkboxes);
+  - the match state the fetch set: team ids, fetch meta, fetch context, injuries, and every `window.__*` value that changed from the fresh page (e.g. the strict L10 verification);
+  - the two teams' games from the quarter store (≤ 250);
+  - the fixture option;
+  - for the check only: the lines and the resulting pick signature (market, pick, line, projection, edge, grade).
+- **Check (clean page, `verifyFast=1`):** before upload, the job opens a separate page that has no fetched data, uploads nothing and looks up no lines. That page applies each snapshot through the normal fixture tap, sets the same lines, runs the engine and compares signatures. Only identical results are marked `verified`; anything else is removed before upload, and the job logs the first difference.
+- **Use (owner's device):** `pickFixture` applies a snapshot instead of the stats fetch only when all of these hold:
+  - it is verified;
+  - it is under 18 h old (no team plays twice within 18 h, so neither team can have played since);
+  - the game has not started.
+
+  The lines are still fetched at that moment. The status shows when the stats were saved, with a **Refresh stats** button that forces a full fetch.
+- **Housekeeping:** snapshots are capped at 200 KB. Expired snapshots are pruned from the device's saved learner records.
+- **One upload per record:** shadow pages upload only through the runner's own calls, which carry a marker the guard strips before sending. The learner's background sync can't upload, so no record is uploaded before its snapshot is checked.
+- **Tests:**
+  - `tests/run-fast-repredict-tests.js` runs the real app headless. A snapshot from one page, opened through the fixture tap on a fresh page, skips the stats fetch and gives identical picks; stale, unchecked and started-game snapshots are refused.
+  - `tests/run-learner-fix-tests.js` has 5 guard and flow checks.
+  - A manual run of the check page passed a good snapshot and rejected a tampered one with the first difference.

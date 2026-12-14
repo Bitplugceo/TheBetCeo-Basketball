@@ -70,6 +70,35 @@ async function main() {
   const srv = await serve();
   const port = srv.address().port;
   const pageErrors = [];
+  /* BB-FAST-REPREDICT-V1: a slate run saves each game's inputs; before they are uploaded, a
+     separate clean page (no fetched data, no uploads) rebuilds every prediction from its
+     snapshot alone. Only identical results make a snapshot usable by the app. */
+  const FAST = process.env.BB_SHADOW_RECONSTRUCT !== "1" && process.env.BB_FAST_VERIFY !== "0";
+  const VERIFY_MS = 22 * 60000;
+  async function verifySnapshots(browser, snaps, deadlineMs) {
+    const verdicts = {};
+    if (!snaps.length) return verdicts;
+    const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
+    try {
+      await ctx.addInitScript(list => { window.__bbFastVerifyInput = list; }, snaps);
+      const vp = await ctx.newPage();
+      vp.on("request", r => { const rt = wkRoute(r.url()); if (rt && r.method() !== "OPTIONS") { wk.sent++; wk.byRoute[rt] = (wk.byRoute[rt] || 0) + 1; } });
+      const q3 = new URLSearchParams({ bbShadowSlate: "1", verifyFast: "1", budgetMin: String(Math.max(2, Math.round((deadlineMs - Date.now()) / 60000))), workerCap: String(Math.max(50, runCap - wk.sent)) });
+      await vp.goto("http://127.0.0.1:" + port + "/index.html?" + q3.toString(), { waitUntil: "load", timeout: 180000 });
+      while (Date.now() < deadlineMs) {
+        await vp.waitForTimeout(3000);
+        const r = await vp.evaluate(() => window.__bbFastVerifyResult || null).catch(() => null);
+        if (r && r.done) { Object.assign(verdicts, r.verdicts || {}); break; }
+      }
+      if (!Object.keys(verdicts).length) {
+        const partial = await vp.evaluate(() => (window.__bbShadowSlateStatus && window.__bbShadowSlateStatus.fastPartial) || null).catch(() => null);
+        if (partial) Object.assign(verdicts, partial);
+      }
+    } catch (e) {
+      console.log("Snapshot check page ended early: " + String(e && e.message || e).slice(0, 160));
+    } finally { await ctx.close().catch(() => {}); }
+    return verdicts;
+  }
   /* One page session. A crashed page (out of memory on long runs) returns its last status. */
   async function runOnce(params, sessionBudgetMs, skipKeys) {
     const browser = await chromium.launch(process.env.BB_CHROMIUM_PATH ? { executablePath: process.env.BB_CHROMIUM_PATH } : {});
@@ -82,16 +111,32 @@ async function main() {
       page.on("pageerror", e => { if (pageErrors.length < 50) pageErrors.push(String(e && e.message || e).slice(0, 300)); });
       page.on("console", m => { const t = m.text(); if (/^\[shadow-slate\]/.test(t)) console.log(t); });
       const q2 = new URLSearchParams(params);
-      q2.set("budgetMin", String(Math.max(2, Math.round(sessionBudgetMs / 60000) - 6)));
+      /* a slate run keeps time for the snapshot check and the upload after it */
+      q2.set("budgetMin", String(Math.max(2, Math.round(sessionBudgetMs / 60000) - (FAST ? 30 : 6))));
       q2.set("workerCap", String(Math.max(50, runCap - wk.sent)));
       console.log("Shadow slate: opening the app headless (" + q2.toString() + ")");
       await page.goto("http://127.0.0.1:" + port + "/index.html?" + q2.toString(), { waitUntil: "load", timeout: 180000 });
       const t0 = Date.now();
-      let lastPrint = 0;
-      while (Date.now() - t0 < sessionBudgetMs) {
+      let lastPrint = 0, verifyStarted = false;
+      /* after the snapshot check, the page still needs a few minutes to upload */
+      while (Date.now() - t0 < sessionBudgetMs || (verifyStarted && st && !st.done && Date.now() - t0 < sessionBudgetMs + 6 * 60000)) {
         await page.waitForTimeout(5000);
         const cur = await page.evaluate(() => window.__bbShadowSlateStatus || null).catch(() => null);
         if (cur) st = cur;
+        if (FAST && st && st.phase === "awaiting-verify" && !verifyStarted) {
+          verifyStarted = true;
+          const snaps = await page.evaluate(rid => (window.__bbALState && window.__bbALState.batches || []).filter(b => b && b.shadowSlate === true && String(b.shadowSlateRunId || "") === rid && b.fastInputs).map(b => ({ eventId: String(b.eventId || ""), snap: b.fastInputs })), st.runId).catch(() => []);
+          console.log("Fast re-predict: checking " + snaps.length + " saved input snapshots on a clean page");
+          const verdicts = await verifySnapshots(browser, snaps, Math.min(Date.now() + VERIFY_MS, t0 + sessionBudgetMs + 60000));
+          const vals = Object.values(verdicts);
+          console.log("Fast re-predict: identical " + vals.filter(v => v && v.ok).length + " · different or not checked " + (snaps.length - vals.filter(v => v && v.ok).length));
+          const reasons = {};
+          vals.forEach(v => { if (v && !v.ok) reasons[v.reason || "?"] = (reasons[v.reason || "?"] || 0) + 1; });
+          if (Object.keys(reasons).length) console.log("  not usable, by reason: " + JSON.stringify(reasons));
+          const diffs = vals.filter(v => v && v.diff).slice(0, 3);
+          diffs.forEach(v => console.log("  first difference (market, pick, line, projection, edge, grade): expected " + JSON.stringify(v.diff.expected) + " got " + JSON.stringify(v.diff.got)));
+          await page.evaluate(v => { window.__bbFastVerdicts = v; }, verdicts).catch(() => {});
+        }
         if (st && Date.now() - lastPrint > 60000) {
           lastPrint = Date.now();
           console.log("progress: predicted " + st.predicted + ", captured " + st.captured + ", no stats " + st.noStats + ", errors " + st.errors.length + (st.reconstruct ? ", rebuilt " + st.reconstruct.uploaded + "/" + st.reconstruct.attempted : ""));
@@ -174,6 +219,7 @@ async function main() {
   const leagues = Object.keys(status.leagues || {});
   console.log("Leagues with a fixture provider: " + (status.leagueCount || "?") + " · scanned this run: " + leagues.length + (status.stoppedByTimeBudget ? " (time budget reached; " + (status.leaguesNotReached || 0) + " leagues left for the next run)" : ""));
   leagues.forEach(k => { const L = status.leagues[k]; if (L.inWindow || L.errors) console.log("  " + k + " [" + L.provider + "]: fixtures " + L.fixtures + ", due " + L.inWindow + ", captured " + L.captured + ", no stats " + L.noStats + ", errors " + L.errors); });
+  if (status.fast && !status.reconstruct) console.log("Fast re-predict snapshots: saved " + status.fast.captured + " · usable (identical on the clean page) " + status.fast.verified + " · removed " + status.fast.rejected + (status.fast.verifyTimedOut ? " (check timed out)" : "") + (status.fast.noSnapshot ? " · no snapshot " + status.fast.noSnapshot : ""));
   console.log("Games predicted: " + status.predicted + " · captured for the learner: " + status.captured + " · already captured earlier: " + status.skippedAlreadyCaptured + " · no stats: " + status.noStats);
   console.log("Learner upload: " + JSON.stringify(status.vault));
   console.log("Writes blocked by the shadow guard (expected, protects the tracker): " + status.blockedWrites);
