@@ -715,3 +715,59 @@ check("blank expected competition falls back to the root competition identity", 
 Lines 41751, 41755 and 41763: BEFORE `} : t), root, 5, "ft", "team-1", "comp-1").length === 5);` AFTER `} : t), root, 5, "ft", "team-1", "comp-1").length === 7);`
 (d) Application steps: 1. Replace the six lines as shown. 2. Change nothing in `bbP3SelectValidatedHistory`. (e) Related items: Issue 16 (another exported self-test still asserting the retired Last-5 window); `bbP3ComputeDisjointHorizonShadow` keeps its fixed status `"DISABLED_LAST5_ONLY"`, which check 41733 still asserts. (f) Test procedure (network blocked): 1. Run `node evidence/p3-selftest.js index.html` on the edited file; expected `passed: 21  failed: 0`. 2. Run `node tests/run-inline-script-syntax.js`; expected: all inline scripts parse. (g) Adjacent behaviour: no engine code changes; only the self-test's expectations change.
     * Improvement after the fix: Before: `bbPriority3DataIntegritySelfTest()` returns 15 passed and 6 failed on correct code. After: it returns 21 passed and 0 failed, and any future change to the selector's limit or exclusions makes it fail.
+
+Issue 25:
+Name: Tracker repair sweep permanently deletes picks whose game finished while the app was closed, because it runs on load before the settlement pass
+1. [High] [CONFIRMED BUG] Tracker repair sweep permanently deletes picks whose game finished while the app was closed, because it runs on load before the settlement pass
+
+    * Location: >> index.html, `bbTrackerRepairSweep` line(s) 44909–44971 (stale-pending rule at 44924–44929, tombstones and cloud delete queue at 44943–44957); call sites in `hydrateTrackedPicks` line(s) 44445 (after the server merge) and 44500 (`finally`); `refreshTrackerInBackground` line(s) 43872–43910 (hydrate at 43888, settlement `refreshTrackedPickResults()` at 43892); settlement candidate filter line(s) 47924; boot call line(s) 79913–79915; `openTrackerModal` line(s) 45154–45169; constant `TRACKER_SETTLED_VISIBLE_MS` (10 h) line(s) 33867
+    * Why it’s an issue: Classification CONFIRMED BUG. (1) What the code does now: `bbTrackerRepairSweep` treats every active pick that is still `pending` 10 hours after its tip-off as a "stale never-settled" pick. It removes the pick, writes its keys into `deletedSignatures` and `g_deletedSigLock`, and queues it for deletion from the cloud tracker (`bbTk3QueueDelete`). (2) How it executes: only the client settles picks (`refreshTrackedPickResults`; the Worker's tracker routes merge state and do not settle). On every app start (line 79914) and every tracker open (line 45164), `refreshTrackerInBackground` first awaits `hydrateTrackedPicks` (line 43888), which runs the sweep on the merged state (line 44445) and again in its `finally` (line 44500). Only afterwards does it call `refreshTrackedPickResults()` (line 43892), whose candidates are the pending picks still in the buckets (line 47924). A pick saved before an evening game, when the app stays closed until the next morning (10 h or more after tip-off), is therefore deleted and tombstoned before the settlement pass can fetch its final score. (3) What it should do: a pending pick may only be treated as never-settled after a settlement pass has had the chance to settle it. (4) Why it matters: the tracked record, the win/loss statistics, the lifetime ledger and every learning input built from settled picks lose real wins and losses, permanently and on every device: the tombstone blocks the pick from being merged back from the cloud, and the cloud copy is deleted. (5) Affected: every tracked pick, auto or manual, whose game ends while the app is closed for at least 10 hours after tip-off; with D11, auto picks count in the main record. (6) Dependencies: `hydrateTrackedPicks`, `refreshTrackedPickResults`, `bbTk3QueueDelete`, `lockDeletedPickKeys`, `isPickDeleted`.
+    * Proof: Executed. Script `evidence/sweep-order.js` extracts the shipped `bbTrackerRepairSweep` and its helpers with the same extraction rules as `tests/run-tracker-repair-tests.js`. It builds the state a device has on opening the app the morning after: two pending picks whose games tipped off 11 h and 13 h ago (never settled, because the app was closed) and one pick for tonight. It then runs the sweep as `hydrateTrackedPicks` does (line 44445) and applies the settlement candidate filter of line 47924. Output (`evidence/sweep-order.out`): `hydrate sweep result: {"changed":true,"stalePendingDeleted":2,"womensDeleted":0}`; `after sweep: active = p3 | tombstones = 4 | queued for cloud delete = p1, p2`; `settlement candidates afterwards: E103`; `p1 still deleted if it reappears from cloud: true`. Expected: last night's picks E101 and E102 remain candidates for the settlement pass that runs next. The ordering itself is static code proof: line 43888 (`await _bbLimit(hydrateTrackedPicks(forceHydrate), 25e3);`) precedes line 43892 (`await _bbLimit(refreshTrackedPickResults(), 9e4);`).
+    * Damage to the engine: Real picks, each with a final result available, are erased from the tracker, from its statistics and from the cloud copy instead of being settled. The engine's own performance record silently loses part of every slate that finished while the app was closed. The repair exists to clean picks that can never settle, but its only test of "never settled" is elapsed time, measured before any settlement attempt.
+    * Permanent fix: (a) index.html, `bbTrackerRepairSweep`: lines 44917–44918, 44926–44930 and 44942. A stale pending pick is first flagged, and deleted only if it is still pending one further visibility window later, so at least one app open with a settlement pass happens in between. (b) BEFORE (44917–44918):
+```
+const keepActive = [];
+active.forEach(pick => {
+```
+AFTER (44917–44918):
+```
+const keepActive = [];
+let staleFlagged = 0;
+active.forEach(pick => {
+```
+BEFORE (44926–44930):
+```
+if (status === "pending" && gameTs > 0 && now - gameTs >= TRACKER_SETTLED_VISIBLE_MS) {
+stalePending.push(pick);
+return;
+}
+keepActive.push(pick);
+```
+(c) AFTER (44926–44930):
+```
+if (status === "pending" && gameTs > 0 && now - gameTs >= TRACKER_SETTLED_VISIBLE_MS) {
+const staleSeenAt = Number(pick.stalePendingSeenAt) || 0;
+if (staleSeenAt > 0 && now - staleSeenAt >= TRACKER_SETTLED_VISIBLE_MS) {
+stalePending.push(pick);
+return;
+}
+if (!staleSeenAt) {
+pick.stalePendingSeenAt = now;
+staleFlagged++;
+}
+}
+keepActive.push(pick);
+```
+BEFORE (44942):
+```
+if (!purged.length) return { changed: false, stalePendingDeleted: 0, womensDeleted: 0 };
+```
+AFTER (44942):
+```
+if (!purged.length) {
+if (staleFlagged) state.updatedAt = (new Date).toISOString();
+return { changed: staleFlagged > 0, stalePendingDeleted: 0, womensDeleted: 0, stalePendingFlagged: staleFlagged };
+}
+```
+(d) Application steps: 1. Apply the three replacements. 2. Update `tests/run-tracker-repair-tests.js` case s1–s6: the first sweep now flags (`stalePendingFlagged: 1`, nothing deleted); give the stale pick a `stalePendingSeenAt` older than 10 h to assert the deletion, tombstone and tk3 queue. (e) Related items: design decision D12 (forecast-only NO PLAY rows are never purged and settle as OBSERVED) is also at risk from the same rule while such a row is pending; the women's-league purge in the same function is unchanged. (f) Test procedure (network blocked): 1. Run `node evidence/sweep-order.js <edited index.html> phase2`; expected: first sweep `stalePendingDeleted: 0, stalePendingFlagged: 2`, settlement candidates `E101, E102, E103`, no tombstones; after the settlement pass settles p1 and a later sweep, `p1:win` is kept and only the still-unsettled p2 is deleted (verified on the scratch copy `evidence/fixcheck/index-sweep.html`, output `evidence/sweep-order-fixed.out`). 2. Run the updated `node tests/run-tracker-repair-tests.js`; expected: all pass. (g) Adjacent behaviour: the women's-league purge, `archiveExpiredTrackedPicks` and the Military Raid stage order are unchanged; recent and future pending picks are untouched as before.
+    * Improvement after the fix: Before: opening the app 11–13 hours after an evening slate deletes the slate's unsettled picks (2 of 3 in the example) and tombstones them everywhere. After: those picks stay pending, the settlement pass that runs next settles them, and only a pick still unsettled a full window later is removed.
