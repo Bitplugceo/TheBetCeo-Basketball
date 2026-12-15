@@ -10,6 +10,7 @@ name: Evidence Engine (24/7 learner research)
 # The engine user key defaults to the tracker key pinned in index.html (it ships to every
 # browser); an optional BB_ENGINE_USER repository secret overrides it.
 
+# schedule re-registered 2026-12-15 (GitHub had not started these scheduled runs)
 on:
   schedule:
     - cron: "17 */6 * * *"

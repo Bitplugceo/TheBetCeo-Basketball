@@ -8,6 +8,7 @@ name: Shadow slate (24/7 whole-slate predictions for the learner)
 # upload, so nothing reaches the user's tracker. Games already captured are skipped, so each
 # game is predicted once, a few hours before tip-off.
 
+# schedule re-registered 2026-12-15 (GitHub had not started these scheduled runs)
 on:
   schedule:
     # every 6 h (was 3 h): with BB_WORKER_RUN_CAP this keeps the job to at most ~16,000 of the

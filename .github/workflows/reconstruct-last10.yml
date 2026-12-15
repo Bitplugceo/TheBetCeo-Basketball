@@ -6,6 +6,7 @@ name: Rebuild Last-10 inputs for saved settled games
 # Resumable: already rebuilt games are skipped, so repeated runs finish the whole backlog.
 # Runs as a shadow instance: it cannot write the tracker or learner settings.
 
+# schedule re-registered 2026-12-15 (GitHub had not started these scheduled runs)
 on:
   workflow_dispatch:
     inputs:
