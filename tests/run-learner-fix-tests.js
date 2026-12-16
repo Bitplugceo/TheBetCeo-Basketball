@@ -272,7 +272,7 @@ console.log("# BB-SHADOW-SLATE-V1");
   }
   t("auto picks: a shadow run keeps only real picks for import and still writes no tracker picks itself", /const _bbTrackablePicks = trackedToSave\.filter\(p => p && p\.pick !== "NO PLAY" && !p\.isShadow && p\.eventId\);/.test(src) && /const persistableTrackedPicks = window\.__bbShadowRun === true \? \[\] : _bbTrackablePicks;/.test(src));
   t("auto picks: the importer never runs inside a shadow page", /\(function bbAutoPicksInstall\(\) \{\n"use strict";\nif \(window\.__bbShadowRun === true\) return;/.test(src));
-  t("headless settle: every slate run settles finished games first and uploads only changed records", /if \(q\.settle !== "0"\) \{ status\.settle = await settleHeadless\(\);/.test(src) && /var changed = L\.batches\.filter\(function \(b\) \{ return b && b\.id && before\[b\.id\] !== undefined && before\[b\.id\] !== sig\(b\); \}\);/.test(src));
+  t("headless settle: every slate run settles finished games first and uploads only changed records", /if \(q\.settle !== "0"\) \{ status\.settle = await settleHeadless\(\);/.test(src) && /var changed = L\.batches\.filter\(function \(b\) \{ return b && b\.id && before\[b\.id\] !== undefined && \(before\[b\.id\] !== sig\(b\) \|\| stripped\.indexOf\(b\) >= 0\); \}\);/.test(src) && /delete b\.fastInputs; stripped\.push\(b\);/.test(src));
   {
     const grabS = name => { const i = src.indexOf("function " + name + "("); let d = 0, k = src.indexOf("{", i); for (; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (!d) break; } } return src.slice(i, k + 1); };
     const engineSrc2 = fs.readFileSync(path.join(__dirname, "..", "shared", "bb-evidence-engine.js"), "utf8");
