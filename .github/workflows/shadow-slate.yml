@@ -54,7 +54,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Predict the slate in shadow mode
         env:
-          BB_SHADOW_MAX: ${{ github.event.inputs.max || '60' }}
+          BB_SHADOW_MAX: ${{ github.event.inputs.max || '150' }}
           BB_SHADOW_HORIZON_H: ${{ github.event.inputs.horizon_h || '8' }}
           BB_SHADOW_LEAGUES: ${{ github.event.inputs.leagues || '' }}
           BB_SHADOW_DRY: ${{ github.event.inputs.dry_run || '0' }}

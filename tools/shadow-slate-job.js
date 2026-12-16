@@ -118,7 +118,9 @@ async function main() {
     const browser = await chromium.launch(process.env.BB_CHROMIUM_PATH ? { executablePath: process.env.BB_CHROMIUM_PATH } : {});
     let st = null;
     try {
-      const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
+      /* BB-SHADOW-SLATE-V2: slate runs use Nigerian time (Africa/Lagos), so "today" and the
+         end-of-day window match the owner's day, which starts at 12:00 AM WAT */
+      const ctx = await browser.newContext(Object.assign({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } }, params.reconstruct === "1" ? {} : { timezoneId: process.env.BB_SHADOW_TZ || "Africa/Lagos" }));
       await withLock(ctx);
       if (skipKeys && skipKeys.length) await ctx.addInitScript(list => { window.__bbReconSkip = list; }, skipKeys);
       const page = await ctx.newPage();
@@ -243,7 +245,7 @@ async function main() {
   console.log("Games predicted: " + status.predicted + " · captured for the learner: " + status.captured + " · already captured earlier: " + status.skippedAlreadyCaptured + " · no stats: " + status.noStats);
   console.log("Learner upload: " + JSON.stringify(status.vault));
   console.log("Writes blocked by the shadow guard (expected, protects the tracker): " + status.blockedWrites);
-  (status.blockedSample || []).forEach(b => console.log("  blocked: " + b.method + " " + String(b.url).replace(/^https?:\/\/[^/]+/, "")));
+  (status.blockedSample || []).forEach(b => console.log("  blocked: " + b.method + " " + String(b.url).replace(/^https?:\/\/[^/]+/, "").split("?")[0]));
   if (status.errors.length) console.log("Errors (" + status.errors.length + "): " + status.errors.slice(0, 15).join(" | "));
   if (pageErrors.length) console.log("Page errors (" + pageErrors.length + "): " + pageErrors.slice(0, 5).join(" | "));
   if (!status.done) console.log("Run budget reached before the slate finished; the next run continues (captured games are skipped).");
