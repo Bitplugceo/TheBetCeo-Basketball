@@ -69,8 +69,8 @@ t("A", "competition identity is verified before a ref is accepted (bbEspnCompeti
 t("A", "duplicate refs are dropped before window selection (seen-set dedupe)", /const seen = new Set;/.test(html) && /if \(seen\.has\(g\.id\)\) return false;/.test(html));
 t("A", "venue boxes carry no data-diagnostic attributes (venue is a model input)", !html.includes("data-diagnostic=\"1\""));
 t("A", "no H2H label still claims Last 20/15", !html.includes("Last 20 H2H") && !html.includes("Last 20 FT Scored") && !html.includes("Last 20 1H") && !html.includes("Last 15"));
-t("A", "H2H fields say Last 5 H2H and carry n/5 count badges", html.includes("Last 5 H2H FT Scored") && /data-count-for="aFTH2H" data-required="5"/.test(html) && /data-count-for="hqH2H" data-required="5"/.test(html));
-t("A", "H2H window constant remains 5 (BB_H2H_FINAL.window)", /window: 5,/.test(html.slice(html.indexOf("var BB_H2H_FINAL = {"), html.indexOf("var BB_H2H_FINAL = {") + 200)));
+t("A", "H2H fields say up to 10 and carry n/10 USED count badges (owner order 2026-12-16)", html.includes("H2H FT Scored (up to 10)") && /data-count-for="aFTH2H" data-required="10" data-h2h="1"/.test(html) && /data-count-for="hqH2H" data-required="10" data-h2h="1"/.test(html) && !html.includes("Last 5 H2H"));
+t("A", "H2H qualification window uses up to 10 meetings (BB_H2H_FINAL.window = BB_H2H_WINDOW, owner order 2026-12-16)", /window: BB_H2H_WINDOW,/.test(html.slice(html.indexOf("var BB_H2H_FINAL = {"), html.indexOf("var BB_H2H_FINAL = {") + 200)) && /const BB_H2H_WINDOW = 10;/.test(html));
 t("A", "gate verifies canonical IDs, CURRENT_SEASON_ONLY and store read-back", /canonical game IDs \(/.test(fnGate || "") && /CURRENT_SEASON_ONLY/.test(fnGate || "") && /storeOk !== true/.test(fnGate || ""));
 t("A", "gate does not apply its 20-record rule to H2H fields", !/H2H/.test(fnGate || ""));
 

@@ -48,6 +48,35 @@ function r2() {
   t("the wrong-try counter is stored by hashed IP, never the IP itself", [...bucket.m.keys()].every(k => /^lock\/v1\/fails\/[0-9a-f]{32}$/.test(k)));
   t("the PIN never appears in index.html", !fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8").includes("BB_ENGINE_PIN ="));
 
+  console.log("# Worker gate (BB-PIN-LOCK-V3)");
+  {
+    const os = require("os");
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bb-lock-"));
+    const file = path.join(tmp, "worker.mjs");
+    fs.copyFileSync(path.join(__dirname, "..", "new-worker.js"), file);
+    const mod = await import("file://" + file);
+    const genv = { BB_ENGINE_PIN: "482913", BRAIN_BUCKET: r2() };
+    const call = (p, init) => mod.default.fetch(new Request("https://w.example" + p, init), genv, { waitUntil() {} });
+    const tokRes = await (await call("/lock/v1/unlock", { method: "POST", body: JSON.stringify({ pin: "482913" }), headers: { "CF-Connecting-IP": "5.5.5.5" } })).json();
+    const tok = tokRes.token;
+    const noTok = await call("/learn-sync/v1/meta?user=THE_USER_KEY_1");
+    const ntj = await noTok.json();
+    t("without a PIN token every data route is refused (401 pin_required)", noTok.status === 401 && ntj.error === "pin_required" && noTok.headers.get("Access-Control-Allow-Origin") === "*");
+    const feeds = await call("/espn-compact?league=nba");
+    t("provider feeds are refused too without a token", feeds.status === 401);
+    t("a forged token is refused", (await call("/diag?lk=v2." + (Date.now() + 1e6) + "." + "0".repeat(64))).status === 401);
+    t("/lock/v1/check stays open", (await call("/lock/v1/check?token=x")).status === 200);
+    t("CORS preflights stay open", (await call("/learn-sync/v1/meta", { method: "OPTIONS" })).status !== 401);
+    const withTok = await call("/diag?lk=" + encodeURIComponent(tok));
+    t("the token in lk= opens the route", withTok.status !== 401);
+    const viaHeader = await call("/diag", { headers: { "X-Engine-Proxy-Token": tok } });
+    t("the token in the X-Engine-Proxy-Token header opens the route", viaHeader.status !== 401);
+    const openEnv = { BRAIN_BUCKET: r2() };
+    t("without the PIN secret the Worker stays open (no lockout before the secret exists)", (await mod.default.fetch(new Request("https://w.example/diag"), openEnv, { waitUntil() {} })).status !== 401);
+    const src = fs.readFileSync(path.join(__dirname, "..", "new-worker.js"), "utf8");
+    t("lk is removed from the URL before any route sees it", /url\.searchParams\.delete\("lk"\);\n\s*request = new Request\(url\.toString\(\), request\);/.test(src));
+  }
+
   console.log("# App");
   let chromium;
   try { ({ chromium } = require("playwright")); } catch (_e) { console.log("  (Playwright not installed: app checks skipped)"); return done(); }
