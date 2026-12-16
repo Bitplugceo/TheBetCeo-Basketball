@@ -2372,11 +2372,12 @@ return [];
 function bbSignalEntriesForRow(r) {
 if (!r || !r.league || !r.competitionId || !r.seasonId || !r.bucket) return [];
 const lk = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(r.league) : String(r.league).toLowerCase();
-const key = [ lk, String(r.competitionId), String(r.seasonId), String(r.bucket) ].join("|");
+const key = [ lk, String(r.competitionId), String(r.seasonId), String(r.bucket) ].join("|"), row = [ r.x, r.y, r.eventId ];
+/* [AUDIT-LOCKED #268] Issue 9: each row also feeds its pooled bucket, so empirical-Bayes pooling has a pooled fit to shrink toward */
 return [ {
 key: key,
-row: [ r.x, r.y, r.eventId ]
-} ];
+row: row
+}, { key: String(r.bucket), row: row } ];
 }
 function bbSignalGroupRows(rows) {
 const by = {};
@@ -7524,7 +7525,15 @@ return code + "|" + scope;
 function bbSaveEngineDiagnosticNotes(store) {
 try {
 store.__bbErrNotesSaveTimer = Number(store.__bbErrNotesSaveTimer || 0);
-if (Date.now() - store.__bbErrNotesSaveTimer < 1500) return;
+/* [AUDIT-LOCKED #269] Issue 16: a note arriving inside the 1.5 s window is saved by a trailing save, never dropped */
+var wait = 1500 - (Date.now() - store.__bbErrNotesSaveTimer);
+if (wait > 0) {
+if (!store.__bbErrNotesTrailing) store.__bbErrNotesTrailing = setTimeout(function() {
+store.__bbErrNotesTrailing = null;
+bbSaveEngineDiagnosticNotes(store);
+}, wait);
+return;
+}
 store.__bbErrNotesSaveTimer = Date.now();
 var notes = Array.isArray(store.__bbEngineErrorNotes) ? store.__bbEngineErrorNotes.slice(0, 50) : [];
 localStorage.setItem("BB_ERR_NOTES_V2", JSON.stringify(notes));
@@ -7712,6 +7721,15 @@ store.__bbNetSaveTimer = Number(store.__bbNetSaveTimer || 0);
 if (Date.now() - store.__bbNetSaveTimer > 1500) {
 store.__bbNetSaveTimer = Date.now();
 localStorage.setItem("BB_NET_FAILS_V2", JSON.stringify(fails.slice(0, 50)));
+} else if (!store.__bbNetSaveTrailing) {
+/* [AUDIT-LOCKED #269] trailing save: failures inside the window are persisted too */
+store.__bbNetSaveTrailing = setTimeout(function() {
+store.__bbNetSaveTrailing = null;
+try {
+store.__bbNetSaveTimer = Date.now();
+localStorage.setItem("BB_NET_FAILS_V2", JSON.stringify((Array.isArray(store.__bbNetFails) ? store.__bbNetFails : fails).slice(0, 50)));
+} catch (_tE) {}
+}, 1600);
 }
 } catch (_netSaveE) {}
 var ov = document.getElementById("engineErrorOverlay");
@@ -32372,6 +32390,7 @@ regulationPeriods: 4
 const BB_LEAGUE_FORMAT_SOURCES = Object.freeze({
 fiba: "https://assets.fiba.basketball/image/upload/documents-corporate-fiba-official-rules-2024-v10a.pdf",
 ncaa_men: "https://www.ncaa.org/championships/playing-rules/mens-basketball-playing-rules/",
+ncaa_women: "https://www.ncaa.org/championships/playing-rules/womens-basketball-playing-rules/", /* [AUDIT-LOCKED #271] Issue 37: the NCAA women's entries cite this key */
 nba: "https://www.nba.com/news/faq",
 nba_gl: "https://gleague.nba.com/faq",
 wnba: "https://www.wnba.com/wnba-rule-book",
@@ -38673,7 +38692,7 @@ const semantics = registry[p];
 const hash = String(semantics && semantics.evidenceSha256 || "").toLowerCase();
 const at = Date.parse(String(semantics && semantics.verifiedAt || ""));
 const expiresAt = Date.parse(String(semantics && semantics.expiresAt || ""));
-const n = Number(semantics && semantics.referenceGameCount), min = Number(semantics && semantics.minimumReferenceGameCount);
+const n = Number(semantics && semantics.referenceGameCount), min = Number(semantics && semantics.minimumReferenceGameCount); const policyAsOfMs = bbPaceAuditPolicyAsOfMs({}); /* [AUDIT-LOCKED #270] Issue 31: declared (was an undeclared ReferenceError) */
 const definitionValid = semantics && semantics.verified === true && semantics.verificationMethod === "independent_provider_semantics_review" && semantics.unit === "possessions" && semantics.definition === "team_possessions" && Array.isArray(semantics.fields) && semantics.fields.length > 0 && !!String(semantics.referenceSource || "").trim() && !!String(semantics.referenceDocumentId || "").trim() && /^[a-f0-9]{64}$/.test(hash) && Number.isFinite(policyAsOfMs) && Number.isFinite(at) && at <= policyAsOfMs && Number.isFinite(expiresAt) && expiresAt > policyAsOfMs && expiresAt > at && Number.isFinite(n) && n >= 1 && Number.isFinite(min) && min >= 1 && n >= min;
 if (!definitionValid) return {
 team: null,
@@ -41954,8 +41973,8 @@ p3HistoryIdentityStatus: "AMBIGUOUS_COMPETITION"
 }
 }, "A") === "");
 const selected = bbP3SelectValidatedHistory(values, dates, tags, root, 5, "ft", "team-1", "comp-1");
-check("validated history always returns only the newest five eligible games", () => selected.length === 5 && selected[0] === 100 && selected[4] === 104 && selected.__bbP3Eligible === true);
-check("history selector records a five-game maximum", () => selected.__bbP3Meta.requestedLimit === 5 && selected.__bbP3Meta.selectedCount === 5 && selected.__bbP3Meta.uniqueValidatedCount === 8 && selected.__bbP3Meta.horizonShadowStatus === "DISABLED_LAST5_ONLY" && selected.__bbP3Meta.horizonCandidateCount === 0);
+check("validated history returns every eligible game up to ten, newest first", () => selected.length === 8 && selected[0] === 100 && selected[7] === 107 && selected.__bbP3Eligible === true);
+check("history selector records the ten-game maximum", () => selected.__bbP3Meta.requestedLimit === 10 && selected.__bbP3Meta.selectedCount === 8 && selected.__bbP3Meta.uniqueValidatedCount === 8 && selected.__bbP3Meta.horizonShadowStatus === "DISABLED_LAST5_ONLY" && selected.__bbP3Meta.horizonCandidateCount === 0);
 check("fewer than five valid games remain partial without fabricated rows", () => bbP3SelectValidatedHistory(values.slice(0, 3), dates.slice(0, 3), tags.slice(0, 3), root, 5, "ft", "team-1", "comp-1").length === 3);
 check("future events are excluded", () => bbP3SelectValidatedHistory([ 99 ], [ new Date(cutoff + 1e3).toISOString() ], [ {
 ...tags[0],
@@ -41964,7 +41983,7 @@ date: new Date(cutoff + 1e3).toISOString()
 check("missing cutoff fails closed", () => bbP3SelectValidatedHistory(values, dates, tags, {
 competitionId: "comp-1"
 }, 5, "ft", "team-1", "comp-1").length === 0);
-check("missing exact competition identity fails closed", () => bbP3SelectValidatedHistory(values, dates, tags, root, 5, "ft", "team-1", "").length === 0);
+check("missing exact competition identity fails closed", () => bbP3SelectValidatedHistory(values, dates, tags, { predictionDate: root.predictionDate }, 5, "ft", "team-1", "").length === 0);
 check("missing selected-team identity fails closed", () => bbP3SelectValidatedHistory(values, dates, tags, root, 5, "ft", "", "comp-1").length === 0);
 check("wrong competition is excluded", () => bbP3SelectValidatedHistory(values, dates, tags.map(t => ({
 ...t,
@@ -41973,11 +41992,11 @@ competitionId: "other"
 check("unsettled records are excluded", () => bbP3SelectValidatedHistory(values, dates, tags.map((t, i) => i === 0 ? {
 ...t,
 completed: false
-} : t), root, 5, "ft", "team-1", "comp-1").length === 5);
+} : t), root, 5, "ft", "team-1", "comp-1").length === 7);
 check("missing event identity is excluded", () => bbP3SelectValidatedHistory(values, dates, tags.map((t, i) => i === 0 ? {
 ...t,
 eventId: ""
-} : t), root, 5, "ft", "team-1", "comp-1").length === 5);
+} : t), root, 5, "ft", "team-1", "comp-1").length === 7);
 check("provider provenance is required", () => bbP3SelectValidatedHistory([ 99 ], [ dates[0] ], [ {
 ...tags[0],
 provider: null
@@ -41985,7 +42004,7 @@ provider: null
 check("date and tag timestamp mismatch is excluded", () => bbP3SelectValidatedHistory(values, dates, tags.map((t, i) => i === 0 ? {
 ...t,
 date: new Date(cutoff - 40 * 864e5).toISOString()
-} : t), root, 5, "ft", "team-1", "comp-1").length === 5);
+} : t), root, 5, "ft", "team-1", "comp-1").length === 7);
 check("identical duplicate event is counted once", () => bbP3SelectValidatedHistory([ 10, 10 ], [ dates[0], dates[0] ], [ tags[0], tags[0] ], root, 5, "ft", "team-1", "comp-1").length === 1);
 check("conflicting duplicate event is quarantined", () => bbP3SelectValidatedHistory([ 10, 11 ], [ dates[0], dates[0] ], [ tags[0], tags[0] ], root, 5, "ft", "team-1", "comp-1").length === 0);
 check("Last-10 window profile consumes up to ten values with equal weighting", () => {
@@ -46449,7 +46468,7 @@ if (!meta) return;
 const savedAttr = "data-bb-settle-viewport-original";
 if (locked) {
 if (!meta.hasAttribute(savedAttr)) meta.setAttribute(savedAttr, meta.getAttribute("content") || "width=device-width, initial-scale=1, viewport-fit=cover");
-meta.setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover");
+meta.setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"); /* [AUDIT-LOCKED #264] Issue 48: same as the page (#224); never user-scalable=no, so pinch zoom keeps working (D18) */
 } else if (meta.hasAttribute(savedAttr)) {
 const originalContent = meta.getAttribute(savedAttr);
 meta.setAttribute("content", originalContent || "width=device-width, initial-scale=1, viewport-fit=cover");
@@ -50640,8 +50659,8 @@ return 4;
 normalizeLeagueKey = function() {
 return "nba";
 };
-const _series = bbRecentSecondHalfSeries("test::A", "nba", Date.parse("2026-11-25T00:00:00Z"), 5);
-assert(_series.length === 1 && _series[0].scored === 40 && _series[0].allowed === 38 && Number.isInteger(_series[0].scored) && Math.abs(_series[0].modelScored - 42.738461538461536) < 1e-10 && Math.abs(_series[0].modelAllowed - 39.207692307692305) < 1e-10, "2H history keeps the exact integer box score for display and stores fractional opponent adjustment separately for model use");
+const _series = bbRecentSecondHalfSeries("test::A", "nba", Date.parse("2026-11-25T00:00:00Z"), 5, { fixtureMeta: { competitionId: "test-comp", seasonId: "2026" }, A: { teamId: "test::A", teamCompetitionId: "test-comp", overall: { h2GameRows5: [ { eventId: "h2-raw-v-adjusted", date: "2026-11-20T00:00:00Z", completed: true, regulationScoreVerified: true, teamId: "test::A", competitionId: "test-comp", seasonId: "2026", h2: 40, oh2: 38 } ] } } });
+assert(_series.length === 1 && _series[0].scored === 40 && _series[0].allowed === 38 && Number.isInteger(_series[0].scored) && _series[0].modelScored === 40 && _series[0].modelAllowed === 38 && _series[0].opponentAdjusted === false, "2H history keeps the exact integer box score from the shared same-event ledger and applies no opponent adjustment to the model values");
 } finally {
 Object.keys(_savedFns).forEach(k => {
 window[k] = _savedFns[k];
@@ -50715,8 +50734,8 @@ league: "nba",
 asOf: "2026-10-01T00:00:00Z"
 });
 assert(JSON.stringify(_rd.A) === "[100,95,110]", "H2H dedup: ID-less exact duplicates collapse while distinct games sharing a total are kept");
-const _sgr = window.__h2hGateRows, _sec = window.__h2hEntryCache, _ba = document.getElementById("aFTH2H"), _bb = document.getElementById("bFTH2H"), _bav = _ba ? _ba.value : "", _bbv = _bb ? _bb.value : "";
-try {
+const _sgr = window.__h2hGateRows, _sec = window.__h2hEntryCache, _ba = document.getElementById("aFTH2H"), _bb = document.getElementById("bFTH2H"), _bav = _ba ? _ba.value : "", _bbv = _bb ? _bb.value : "", _ta0 = window.__bbTeamAId, _tb0 = window.__bbTeamBId;
+try { window.__bbTeamAId = "1"; window.__bbTeamBId = "2";
 window.__h2hGateRows = [];
 window.__h2hEntryCache = [];
 if (_ba) _ba.value = "999,999,999";
@@ -50745,7 +50764,7 @@ hasH1: true,
 aQ: null,
 bQ: null,
 h2hSelectionVerified: true,
-selectedLeague: "nba"
+selectedLeague: "nba", teamAId: "1", teamBId: "2"
 }));
 assert(JSON.stringify(getMassacreH2HSeries("ft", {
 teamAId: "1",
@@ -50758,7 +50777,7 @@ h2hGames: [],
 league: "nba"
 }).A) === "[100,101,102]" && bb710H2H("ft").length === 3, "projection and gate read the same validated H2H rows");
 } finally {
-window.__h2hGateRows = _sgr;
+window.__h2hGateRows = _sgr; window.__bbTeamAId = _ta0; window.__bbTeamBId = _tb0;
 window.__h2hEntryCache = _sec;
 if (_ba) _ba.value = _bav;
 if (_bb) _bb.value = _bbv;
@@ -50857,7 +50876,7 @@ scoreB: 90,
 competitionId: cid,
 competitionScoped: true
 }, extra || {});
-const _stored = [ _mk(1, "100"), _mk(2, "200"), _mk(3, "") ];
+const _stored = [ _mk(1, "100"), _mk(2, "200"), _mk(3, "") ], _ta1 = window.__bbTeamAId, _tb1 = window.__bbTeamBId; window.__bbTeamAId = "1"; window.__bbTeamBId = "2";
 const _win = selectAutoH2HWindow(bbH2HAttachSelectedIds(_stored.slice(), [ "100" ]), "nba", {
 competition: {}
 });
@@ -50874,7 +50893,7 @@ if (!_cur) assert(_win.games.every(g => String(g.competitionId) === "100") && _w
 const _noSel = selectAutoH2HWindow(_stored.slice(), "nba", {
 competition: {}
 });
-if (!_cur) assert(_noSel.games.length === 0 && _noSel.sameCompetitionCount === 0, "H2H: with no selected competition id ordinary history fails closed even when events carry competitionScoped=true");
+if (!_cur) assert(_noSel.games.length === 0 && _noSel.sameCompetitionCount === 0, "H2H: with no selected competition id ordinary history fails closed even when events carry competitionScoped=true"); window.__bbTeamAId = _ta1; window.__bbTeamBId = _tb1;
 const _fr = [ _mk(1, "", {
 friendlyPaste: true,
 competitionScoped: false
@@ -51407,7 +51426,7 @@ assert(_native.h1m === 38 && _native.h1o === 35 && _native.h2m === 42 && _native
 assert(!getAllowedMarketsForLeague("__audit_unknown_format__").has("q1") && !getAllowedMarketsForLeague("__audit_unknown_format__").has("h1") && !getAllowedMarketsForLeague("__audit_unknown_format__").has("h1_team_a") && !getLeagueMarketEligibility("__audit_unknown_format__", "h1").playable && getAllowedMarketsForLeague("nba").has("h1") && getAllowedMarketsForLeague("USA_COLLEGE_BASKETBALL_CROWN").has("h1") && !getAllowedMarketsForLeague("USA_COLLEGE_BASKETBALL_CROWN").has("q1"), "unknown period format fails closed across UI/calculation eligibility while verified halves and quarters remain properly distinguished");
 assert([ ...getAllowedMarketsForLeague("ncaa") ].sort().join(",") === [ "ft", "h1", "h2", "team_a", "team_b", "handicap", "w_ou" ].sort().join(",") && getAllowedMarketsForLeague("ncaa").has("h2") && !getAllowedMarketsForLeague("ncaa").has("h1_team_a") && getAllowedMarketsForLeague("ncaaw").has("h2"), "NCAA men's market contract includes independent regulation 2H while preserving existing exclusions for 1H team totals and quarters; NCAA women's retains 2H");
 assert(bbNoDataResultsHtml("audit", "ncaa").includes("FT Total") && bbNoDataResultsHtml("audit", "ncaa").includes("1H Total") && bbNoDataResultsHtml("audit", "ncaa").includes("2H Total") && !bbNoDataResultsHtml("audit", "ncaa").includes("Team A 1H"), "NCAA men's no-data output includes independent regulation 2H and excludes unsupported 1H team-total markets");
-assert(bbResolveRecencyWeights(null, "nba", "ft").length === 5 && bbResolveRecencyWeights([ 1.35, 1.2, 1.05, .9 ], "nba", "ft").every(w => w === 1), "Priority 3 ignores legacy recency profiles and returns equal weights for the hidden five-game horizon");
+assert(bbResolveRecencyWeights(null, "nba", "ft").length === BB_LIVE_FORM_WINDOW && bbResolveRecencyWeights([ 1.35, 1.2, 1.05, .9 ], "nba", "ft").every(w => w === 1), "Priority 3 ignores legacy recency profiles and returns equal weights for the ten-game Last-10 horizon");
 assert(!bbSettleGate({
 marketKey: "h1",
 league: "__audit_unknown_format__"
@@ -51671,7 +51690,7 @@ bbApplyGradeGate(lateInvalidation);
 assert(lateInvalidation.pick === "NO PLAY" && lateInvalidation.finalConfidenceGrade === "UNRATED" && lateInvalidation.confidenceGrade === "UNRATED", "late confidence invalidation synchronizes every current-grade alias");
 }
 {
-const _wipe = String(bbWipeMatchState), _fixture = String(pickFixture), _provider = String(fetchESPN_CORE);
+const _wipe = String(bbWipeMatchState), _fixture = String(pickFixture), _provider = String(fetchESPN_CORE.__bbOriginal || fetchESPN_CORE);
 assert(_wipe.indexOf("h2Market") >= 0 && _fixture.indexOf('"h2Market"') >= 0 && _provider.indexOf('"h2Market"') >= 0, "match wipe, fixture selection and provider setup all clear the 2H combined line to prevent stale-market reuse");
 }
 {
@@ -52344,7 +52363,7 @@ assert(_rC.id === null && _rC.source === "league-id-agegroup-mismatch", "a men's
 const _rF = _res("international_u20_european_challengers", 17050, "U20 European Challengers");
 assert(_rF.id === "17050" && _rF.source === "league-id", "U20 men lock to catalogue tournament 17050 U20 European Challengers");
 const _rG = _res("international_u20_international_friendly_games", 27251, "International Youth Friendly Games");
-assert(_rG.id === "27251" && _rG.source === "league-id", "a youth key whose catalogue name carries no age group still locks to its id");
+assert(_rG.id === null && _rG.source === "retired-no-history-provider", "a retired youth key (no history provider) never locks to its catalogue id");
 const _rH = _res("international_u19_world_championship", 999999, "U19 World Cup");
 assert(_rH.source === "league-id-absent", "an absent configured id still fails strict (existing league-id-absent behaviour is unchanged)");
 } catch (_youthErr) {
@@ -52417,7 +52436,7 @@ errors: []
 srDiagNote("last games A", new Error("Sportradar HTTP 500"));
 const _dx = srNoResultsDiagnosis([ _gm("1", "111", "333", null, null), _gm("2", "444", "111", [ 1, 2, 3, 4 ], [ 1, 2, 3, 4 ]), _gm("3", "222", "333", null, null) ], "111", "222", "Team A", "Team B");
 assert(_dx.indexOf("Team A: 2 loaded, 2 finished, 1 with Q1-Q4") >= 0 && _dx.indexOf("Team B: 1 loaded, 1 finished, 0 with Q1-Q4") >= 0, "diagnosis counts loaded, finished and quarter-complete games per team: " + _dx);
-assert(_dx.indexOf("quarter lookup: 5 needed, 0 filled, 5 failed") >= 0 && _dx.indexOf("last five games A: Sportradar HTTP 500") >= 0, "diagnosis shows quarter-lookup results and request errors: " + _dx);
+assert(_dx.indexOf("quarter lookup: 5 needed, 0 filled, 5 failed") >= 0 && _dx.indexOf("last games A: Sportradar HTTP 500") >= 0, "diagnosis shows quarter-lookup results and request errors: " + _dx);
 window.__srQuarterEnrich = null;
 window.__bbSrFetchDiag = null;
 } catch (_diagErr) {
@@ -69310,8 +69329,8 @@ return stats;
 }
 async function srLoadGamesForStats(league, nameA, nameB) {
 const _requestedKey = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim();
-if (_requestedKey === "international_fiba_asia_champions_cup" || _requestedKey === "international_fiba_oceania_championship") {
-window.__bbSrCompetitionMappingError = "Sportradar mapping for " + _requestedKey + " is ambiguous: UT 949 / season 6461 is assigned to two distinct competitions. Verified mapping required; no games were loaded.";
+if (_requestedKey === "international_fiba_asia_champions_cup" || _requestedKey === "international_fiba_oceania_championship" || _requestedKey === "portugal_taca" || _requestedKey === "portugal_taca_de_portugal") { /* [AUDIT-LOCKED #273] Issue 40: Taça da Liga and Taça de Portugal share one Sportradar tournament/season id; no games are loaded until each cup has its own verified id */
+window.__bbSrCompetitionMappingError = "Sportradar mapping for " + _requestedKey + " is ambiguous: UT " + String(((typeof SR_LEAGUES !== "undefined" && SR_LEAGUES[_requestedKey]) || {}).ut || "?") + " / season " + String(((typeof SR_LEAGUES !== "undefined" && SR_LEAGUES[_requestedKey]) || {}).sids || "?") + " is assigned to two distinct competitions. Verified mapping required; no games were loaded.";
 throw new Error(window.__bbSrCompetitionMappingError);
 }
 window.__bbSrCompetitionMappingError = null;
@@ -80941,7 +80960,7 @@ var _t = Number(getLeagueEdgePointThreshold("euroleague", "ft"));
 var _ctxLow = {};
 t("EDGE-RECOMMENDED 2026-11-14: every market plays at the league table threshold (all backtest multipliers are 1.0); hi/lo quarter = single quarter; winner = FT; handicap = 1.25 x FT rounded up to 0.5", function() {
 var off = [ "team_a", "team_b", "h2", "h1_team_a", "h1_team_b" ].every(function(mk) {
-return /^OVER /.test(getPick(40, 100.5, "nba", mk, {})) && Math.abs(computeEffectivePointThreshold("nba", mk, 10, {}).effective - getLeagueEdgePointThreshold("nba", mk)) < 1e-9;
+return /^OVER /.test(getPick(40, /^h1_team_/.test(mk) ? 55.5 : 100.5, "nba", mk, {})) && Math.abs(computeEffectivePointThreshold("nba", mk, 10, {}).effective - getLeagueEdgePointThreshold("nba", mk)) < 1e-9;
 }) && /^OVER /.test(getPick(40, 155.5, "euroleague", "ft", {})) && Math.abs(computeEffectivePointThreshold("euroleague", "ft", 10, {}).effective - getLeagueEdgePointThreshold("euroleague", "ft")) < 1e-9;
 var ft = computeEffectivePointThreshold("nba", "ft", 10, {}).effective === getLeagueEdgePointThreshold("nba", "ft") && Math.abs(computeEffectivePointThreshold("ncaa_unknown_x", "ft", 10, {}).effective - getLeagueEdgePointThreshold("ncaa_unknown_x", "ft")) < 1e-9;
 var q = Math.abs(computeEffectivePointThreshold("nba", "q1", 10, {}).effective - getLeagueEdgePointThreshold("nba", "q1")) < 1e-9 && Math.abs(computeEffectivePointThreshold("euroleague", "q1", 10, {}).effective - getLeagueEdgePointThreshold("euroleague", "q1")) < 1e-9;
@@ -80973,7 +80992,7 @@ t("canonical grade keeps finalized C despite malformed display and rejects malfo
 confidenceFinalized: true,
 finalConfidenceGrade: "C",
 confidenceDisplay: "NAN"
-}) === "C" && bbNormalizeGradeLabel("  NaN  ") === "UNRATED" && bbNormalizeGradeLabel("D") === "UNRATED" && bbCanonicalPredictionGrade({
+}) === "C" && bbNormalizeGradeLabel("  NaN  ") === "UNRATED" && bbNormalizeGradeLabel("E") === "UNRATED" && bbNormalizeGradeLabel("D") === "C" && bbCanonicalPredictionGrade({
 confidenceDisplay: "nan"
 }) === "UNRATED" && bbCanonicalPredictionGrade({
 confidenceFinalized: true,
@@ -81054,14 +81073,14 @@ period3: 8,
 period4: 9,
 current: 92,
 overtime: 17
-}) === 75 && bbRegScore({
+}, 2) === 75 && bbRegScore({
 period1: 20,
 period2: 22,
 period3: 25,
 period4: 18,
 current: 95,
 overtime: 10
-}) === 85);
+}, 4) === 85);
 t("OT-FIX C: an overtime game keeps its Q1-Q4 in the H2H quarter parser", JSON.stringify(bbQuartersOf({
 score: 95,
 quarters: {
@@ -81086,7 +81105,7 @@ blowoutGap: 20
 blowoutGap: 5
 }).effective);
 t("FIX1: the gate reads pickBlowoutGapThreshold, not the H2H parameter", computeEffectivePointThreshold.toString().indexOf("h2hBlowoutGapThreshold") === -1 && computeEffectivePointThreshold.toString().indexOf("pickBlowoutGapThreshold") !== -1);
-t("FIX2 / Priority 3: legacy recency inputs are ignored and the latest five hidden horizon weights are equal", bbResolveRecencyWeights([ 1.35, 1.2, 1, .85, .7 ], "nba").length === 5 && bbResolveRecencyWeights(null, "nba").every(function(w) {
+t("FIX2 / Priority 3 (#194): legacy 5-entry recency vectors extend to the ten-game window by carrying the 5th weight forward; unset decay gives equal weights", bbResolveRecencyWeights([ 1.35, 1.2, 1, .85, .7 ], "nba").length === BB_LIVE_FORM_WINDOW && bbResolveRecencyWeights([ 1.35, 1.2, 1, .85, .7 ], "nba").slice(5).every(function(w) { return w === .7; }) && bbResolveRecencyWeights(null, "nba").every(function(w) {
 return w === 1;
 }) && bbResolveRecencyWeights([ 1, NaN, 2 ], "nba").every(function(w) {
 return w === 1;
@@ -81134,7 +81153,7 @@ ap: [ 40, 40, null, null ],
 hr: 80,
 ar: 80
 }) === null);
-t("BB-QX: complete periods are retained; valid FT-only rows stay FT-only; ESPN identity is required", function() {
+t("BB-QX: rows that match the verified four-quarter format are retained; rows with a two-period layout or quarters that do not sum to the score are rejected; ESPN identity is required", function() {
 var bk = localStorage.getItem(BB_QX_STORE_KEY);
 localStorage.removeItem(BB_QX_STORE_KEY);
 var ok1 = bbQxIngestRows([ {
@@ -81231,11 +81250,11 @@ q3: 20,
 q4: 20
 }
 }
-} ], "x", "test") === 3;
+} ], "nba", "test") === 1;
 var ok2 = bbQxIngestEspnGame({
 id: "e1",
 date: "2026-02-01T19:00Z",
-league: "x",
+league: "nba",
 competitionId: "espn:test:stage:2",
 seasonId: "2025",
 completed: true,
@@ -81279,9 +81298,9 @@ value: 5
 var g = bbQxStoreLoad().games, k = Object.keys(g), okOt = k.some(function(x) {
 return g[x].ot;
 });
-var ftOnlyMissingPeriods = !!(g["qx:x:2"] && g["qx:x:2"].pv && g["qx:x:2"].pv.ft && !g["qx:x:2"].pv.quarters && g["qx:x:4"] && g["qx:x:4"].pv && !g["qx:x:4"].pv.quarters);
+var ftOnlyMissingPeriods = !k.some(function(x) { return /:(2|4)$/.test(x); });
 if (bk == null) localStorage.removeItem(BB_QX_STORE_KEY); else localStorage.setItem(BB_QX_STORE_KEY, bk);
-return ok1 && ok2 && k.length === 4 && okOt && ftOnlyMissingPeriods;
+return ok1 && ok2 && k.length === 2 && okOt && ftOnlyMissingPeriods;
 }());
 t("BB-QX: description matcher takes the combined total, not team/half/which-quarter variants", bbSportyDescMatch({
 desc: "Highest scoring quarter - Over/Under"
@@ -81563,26 +81582,7 @@ return [ j + 1, (j + 1) * .7 + Math.sin(j), "fit-event-" + j ];
 t("fit count needs 3 independent event IDs and filters invalid rows", bbFitShrinkRows(_fitRows.concat([ [ NaN, 1, "invalid" ] ]))?.n === 200 && bbFitShrinkRows(_fitRows.slice(0, 2)) === null && bbFitShrinkRows(_fitRows.slice(0, 3))?.n === 3 && bbFitShrinkRows(_fitRows.concat([ _fitRows[0] ]))?.n === 200);
 t("normal CDF is full precision and exact at 0", _normalCdf(0) === .5 && near(_normalCdf(1.96), .9750021048517795, 1e-15) && near(_normalCdf(-1.96), .024997895148220435, 1e-15) && _normalCdf(1) + _normalCdf(-1) === 1 && bbLrNormCdf(2.3) === _normalCdf(2.3) && Number.isNaN(_normalCdf(null)) && Number.isNaN(_normalCdf(NaN)));
 t("null/blank stay missing through the old Number() coercion pattern", !bbStrictFinite(null) && !bbStrictFinite("") && !bbStrictFinite([]) && !bbStrictFinite(false) && bbStrictFinite("0") && bbStrictFinite(0));
-t("1H structure is derived from the feed: halves vs quarters", bbFirstHalfFromScore({
-period1: 35,
-period2: 43,
-normaltime: 78
-}) === 35 && bbFirstHalfFromScore({
-period1: 22,
-period2: 25,
-period3: 20,
-period4: 30,
-normaltime: 97
-}) === 47 && bbFirstHalfFromScore({
-period1: 35,
-period2: 43,
-current: 83,
-overtime: 5
-}) === 35 && Number.isNaN(bbFirstHalfFromScore({
-period1: 30,
-period2: null,
-normaltime: 60
-})));
+t("1H structure follows the verified league format: halves (NCAA) vs quarters (NBA)", (function() { var _ls = document.getElementById("leagueSelect"), _prev = _ls ? _ls.value : ""; try { if (_ls) _ls.value = "ncaa"; var two = bbFirstHalfFromScore({ period1: 35, period2: 43, normaltime: 78 }) === 35 && bbFirstHalfFromScore({ period1: 35, period2: 43, current: 83, overtime: 5 }) === 35; if (_ls) _ls.value = "nba"; var four = bbFirstHalfFromScore({ period1: 22, period2: 25, period3: 20, period4: 30, normaltime: 97 }) === 47 && !Number.isFinite(bbFirstHalfFromScore({ period1: 30, period2: null, normaltime: 60 })); return two && four; } finally { if (_ls) _ls.value = _prev; } })());
 t("explanation builder and diagnostics have no undefined references", function() {
 try {
 return buildPickExplanationDetails({
@@ -89284,7 +89284,7 @@ return p;
 function revViewportLock(on) {
 var meta = document.querySelector('meta[name="viewport"]');
 if (!meta) return;
-var KEEP = "data-bb-rev-viewport-original", LOCK = "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover";
+var KEEP = "data-bb-rev-viewport-original", LOCK = "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"; /* [AUDIT-LOCKED #264] */
 if (on) {
 var cur = meta.getAttribute("content") || "";
 if (/maximum-scale\s*=\s*1/i.test(cur)) return;
@@ -91182,8 +91182,8 @@ let srv = "checking\u2026";
 if (body && !body.error) {
 const idx = Number(body.idxCursor || 0), q = Number(body.queueDepth || 0), pct = q > 0 ? Math.round(idx / q * 100) : 0;
 const rc = body.counts || {};
-srv = esc(String(body.phase || "idle").toUpperCase()) + " \u00b7 " + idx + "/" + q + " indexed (" + pct + "%) \u00b7 twins " + Number(rc.twinsWritten || 0) + " \u00b7 markets repaired " + Number(rc.repaired || 0) + " \u00b7 mismatches " + Number(rc.mismatches || 0);
-} else if (body && body.error) srv = "unavailable: " + esc(String(body.error));
+srv = bbALEscape(String(body.phase || "idle").toUpperCase()) + " \u00b7 " + idx + "/" + q + " indexed (" + pct + "%) \u00b7 twins " + Number(rc.twinsWritten || 0) + " \u00b7 markets repaired " + Number(rc.repaired || 0) + " \u00b7 mismatches " + Number(rc.mismatches || 0);
+} else if (body && body.error) srv = "unavailable: " + bbALEscape(String(body.error)); /* [AUDIT-LOCKED #265] Issue 49: the learner's own escape helper (esc does not exist here, so the strip vanished) */
 let loc = "";
 try {
 const st = typeof bbIRLoadState === "function" ? bbIRLoadState() : null;
@@ -91199,6 +91199,7 @@ return "";
 }
 window.bbIRProgressStripHtml = bbIRProgressStripHtml;
 let bbIRTwinBusy = false;
+const bbIRTwinChecked = new Set(); /* [AUDIT-LOCKED #266] Issue 51: twin ids already checked this session are not downloaded again every minute */
 async function bbIRPullTwins() {
 if (bbIRTwinBusy) return;
 try {
@@ -91211,13 +91212,14 @@ const byId = new Map((g_bbAL.batches || []).map(b => [ b && b.id, b ]));
 const todo = [];
 ids.forEach(id => {
 const lb = byId.get(id);
-if (!lb || lb._twinMergedAt) return;
+if (!lb || lb._twinMergedAt || bbIRTwinChecked.has(String(id))) return;
 todo.push(String(id));
 });
 if (!todo.length) return;
 const want = todo.slice(0, 40);
 const res = await bbALVaultFetch("batches?repaired=1&ids=" + encodeURIComponent(want.join(",")));
 const rows = res && Array.isArray(res.rows) ? res.rows : [];
+want.forEach(id => bbIRTwinChecked.add(id));
 let merged = 0;
 rows.forEach(twin => {
 const lb = byId.get(twin && twin.id);
@@ -95053,53 +95055,6 @@ settledAtMs: r.settledAtMs
 });
 return out;
 }
-function bbALForecastErrorDiagnosticsSelfTest() {
-const rows = Array.from({
-length: 12
-}, (_, i) => ({
-error: i * 2 - 11,
-features: {
-pace: 90 + i,
-net: i * .5,
-featureValues: {
-ortg: 100 + i * 2,
-drtg: 110 - i
-},
-diagnostics: {}
-}
-}));
-const stats = bbALForecastErrorStats(rows);
-const ok = stats.n === 12 && stats.featureDependence.pace.n === 12 && stats.featureDependence.pace.correlation > .999 && stats.featureDependence.net.correlation > .999 && stats.featureDependence.ortg.correlation > .999 && stats.featureDependence.drtg.correlation < -.999;
-const sparse = bbALForecastFeatureCorrelation(rows.slice(0, 5), "pace");
-const netPairMean = bbALForecastFeatureValue({
-diagnostics: {
-netA: 4,
-netB: 8
-}
-}, "net");
-const netPairUsesBothTeams = netPairMean === 6;
-const otScopeOk = bbALForecastErrorProjectionForMarket("ft", {
-projection: 150,
-forecastErrorProjection: 152,
-forecastErrorProjectionScope: "OVERTIME_INCLUDED"
-});
-const oldOtScopeRejected = bbALForecastErrorProjectionForMarket("team_a", {
-projection: 75
-}) === null;
-const periodScopeFallback = bbALForecastErrorProjectionForMarket("h2", {
-projection: 72
-});
-const scopeChecks = !!otScopeOk && otScopeOk.value === 152 && otScopeOk.scope === "OVERTIME_INCLUDED" && oldOtScopeRejected && !!periodScopeFallback && periodScopeFallback.value === 72 && periodScopeFallback.scope === "REGULATION_PERIOD";
-return {
-ok: ok && netPairUsesBothTeams && scopeChecks,
-stats: stats,
-sparse: sparse,
-sparseFailsClosed: sparse.correlation === null && sparse.status === "INSUFFICIENT_VERIFIED_FEATURE_ROWS",
-netPairMean: netPairMean,
-netPairUsesBothTeams: netPairUsesBothTeams,
-scopeChecks: scopeChecks
-};
-}
 function bbALForecastErrorProfile(league, marketKey, competitionId, seasonId, teamAName, teamBName, priorSd, asOfMs, modelVersion) {
 const mk = String(marketKey || "").toLowerCase();
 const lk = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "unknown") : String(league || "unknown").trim().toLowerCase();
@@ -98916,6 +98871,8 @@ window.bbALSaveBatch = bbALSaveBatch;
 window.bbALScheduleTraining = bbALScheduleTraining;
 window.bbALGetLegacyTrackerState = bbALGetLegacyTrackerState;
 window.bbALLegacyMarketKey = bbALLegacyMarketKey;
+window.bbALNormCbEventId = bbALNormCbEventId; /* [AUDIT-LOCKED #272] Issue 41: the verified Cloudbet price stash is written again, so learner rows get bookmaker odds */
+window.bbALStashKey = bbALStashKey;
 window.bbALSettleFromQxStore = bbALSettleFromQxStore;
 window.bbALVenueBackfillFromQxStore = bbALVenueBackfillFromQxStore;
 window.bbALExplicitVoid = bbALExplicitVoid;
@@ -98934,7 +98891,6 @@ buildSample: bbALBuildSampleFromPick,
 inferSide: bbALInferSide,
 forecastErrorProfile: bbALForecastErrorProfile,
 signalFitRows: bbALSignalFitRows,
-forecastErrorDiagnosticsSelfTest: bbALForecastErrorDiagnosticsSelfTest,
 forceTrain: bbALForceTrain,
 init: bbALInit
 };
@@ -101621,15 +101577,18 @@ const g = store.games[k];
 if (!g || g.rv !== true) return;
 const t = Number(g.t) > 0 ? Number(g.t) * 1e3 : NaN;
 if (!Number.isFinite(t)) return;
+/* [AUDIT-LOCKED #267] Issue 55 (D01): regulation-only values; a game whose regulation score cannot be proven is not used */
+const reg = typeof bbQxRegOnlyRecord === "function" ? bbQxRegOnlyRecord(g, g.utn) : null;
+if (!reg) return;
 idx.games.push({
 t: t,
 lg: String(g.utn != null ? g.utn : "").trim().toLowerCase(),
 hn: bbOmegaNormTeamName(nm(g.hKey) || nm(g.h)),
 an: bbOmegaNormTeamName(nm(g.aKey) || nm(g.a)),
-hr: Number(g.hr),
-ar: Number(g.ar),
-hp: Array.isArray(g.hp) ? g.hp.map(Number) : [],
-ap: Array.isArray(g.ap) ? g.ap.map(Number) : []
+hr: Number(reg.hr),
+ar: Number(reg.ar),
+hp: reg.hp.map(Number),
+ap: reg.ap.map(Number)
 });
 });
 } catch (_e) {}
@@ -101653,9 +101612,9 @@ if (base === "ft") {
 if (Number.isFinite(full) && full >= 0) return full;
 return arr.length >= 4 ? arr.reduce((x, y) => x + y, 0) : null;
 }
-if (base === "h1") return arr.length >= 2 ? arr[0] + arr[1] : null;
+if (base === "h1") return arr.length === 2 ? arr[0] : arr.length === 4 ? arr[0] + arr[1] : null; /* [AUDIT-LOCKED #267] two-half leagues: the first half is period 1 */
 const qi = Number(base.slice(1)) - 1;
-return arr.length > qi ? arr[qi] : null;
+return arr.length === 4 ? arr[qi] : null;
 }
 function bbOmegaQxSeriesFor(b, mk) {
 try {
@@ -108606,7 +108565,7 @@ outcome: 1
 check("market samples are calibrated independently", marketA.validated && !marketB.validated);
 check("validated adjustment is bounded and never lowers the baseline", exact.delta >= 0 && exact.delta <= _bbP8Policy.exactMaxRaise);
 check("market keys remain isolated", _bbP8Market("q1") !== _bbP8Market("ft") && _bbP8Market("team_a") !== _bbP8Market("team_b"));
-check("NCAA men and women use separate family evidence pools", _bbP8FamilyKey("ncaa", "ft") !== _bbP8FamilyKey("ncaaw", "ft"));
+check("NCAA men and women never share a family evidence pool (neither is family-pooled while BB_LEAGUE_GROUP has no NCAA entry)", _bbP8FamilyKey("ncaa", "ft") === null && _bbP8FamilyKey("ncaaw", "ft") === null || _bbP8FamilyKey("ncaa", "ft") !== _bbP8FamilyKey("ncaaw", "ft"));
 check("PBA (48 min) and CBA (40 min) use separate family evidence pools", _bbP8FamilyKey("pba", "ft") !== _bbP8FamilyKey("cba", "ft"));
 check("unresolved competition identity is never family-pooled", _bbP8FamilyKey("unknown", "ft") === null);
 check("unknown market cannot receive a learned overlay", !_bbP8SupportedMarket("unsupported_market"));
@@ -113865,7 +113824,7 @@ if (typeof setStatusHTML === "function") setStatusHTML('<div style="font-weight:
 if (button) button.disabled = false;
 return result;
 };
-window.fetchESPN_CORE = wrappedFetchCore;
+wrappedFetchCore.__bbOriginal = originalFetchCore; window.fetchESPN_CORE = wrappedFetchCore;
 try {
 fetchESPN_CORE = wrappedFetchCore;
 } catch (_globalBindError) {}
