@@ -1,24 +1,25 @@
 name: Shadow slate (24/7 whole-slate predictions for the learner)
 
-# BB-SHADOW-SLATE-V1 (owner order 2026-12-14). Every 6 hours the real app runs headless as a
+# BB-SHADOW-SLATE-V2 (owner orders 2026-12-14/16). Every hour the real app runs headless as a
 # SHADOW instance (index.html?bbShadowSlate=1) and predicts every upcoming game of every
 # league with an automatic fixture provider, PLAY and NO PLAY, enabled and disabled markets.
 # Each prediction is captured by the learner (marked shadowSlate) and uploaded to R2 so the
 # Evidence Engine can research it. The shadow guard blocks every Worker write except that
 # upload, so nothing reaches the user's tracker. Games already captured are skipped, so each
-# game is predicted once, a few hours before tip-off.
+# game is predicted once. Today's and tomorrow's slates are covered (Nigerian time), in
+# kickoff order, and every game is uploaded the moment it is predicted.
 
 # schedule re-registered 2026-12-15 (GitHub had not started these scheduled runs)
 on:
   schedule:
-    # every 6 h (was 3 h): with BB_WORKER_RUN_CAP this keeps the job to at most ~16,000 of the
-    # Workers free plan's 100,000 requests a day (BB-WORKER-BUDGET-V1)
-    - cron: "41 */6 * * *"
+    # every hour (owner order 2026-12-16: new games are picked up within the hour); a run that is
+    # still going makes the next one wait (concurrency), and games already predicted cost nothing
+    - cron: "41 * * * *"
   workflow_dispatch:
     inputs:
       max:
         description: "Games per run"
-        default: "60"
+        default: "150"
       horizon_h:
         description: "Predict games starting within this many hours"
         default: "8"
@@ -34,6 +35,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: shadow-slate
@@ -71,3 +73,15 @@ jobs:
           path: shadow-slate-status.json
           if-no-files-found: ignore
           retention-days: 14
+      # GitHub runs scheduled workflows late or not at all on quiet repositories (2026-12-16: the
+      # 18:41 run never started). Each run therefore starts the next one itself, so the slate
+      # keeps being predicted around the clock; the hourly cron above is only a backup. A run
+      # that found nothing new waits 20 minutes first, to spare the Worker's daily requests.
+      - name: Start the next slate run
+        if: always() && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          P=$(node -e "try{const s=require('./shadow-slate-status.json').status||{};console.log((s.predicted||0)+(s.uploadedImmediately||0))}catch(e){console.log(0)}")
+          if [ "$P" = "0" ]; then sleep 1200; fi
+          gh workflow run shadow-slate.yml --ref main || echo "could not start the next run (the hourly schedule remains)"

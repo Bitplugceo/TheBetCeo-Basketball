@@ -26,9 +26,10 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
-  group: shadow-slate
+  group: rebuild-last10
   cancel-in-progress: false
 
 jobs:
@@ -62,3 +63,13 @@ jobs:
           path: reconstruct-status.json
           if-no-files-found: ignore
           retention-days: 14
+      # Each run starts the next one while games are still waiting to be rebuilt (GitHub runs
+      # schedules late or skips them); the 6-hourly schedule above stays as a backup.
+      - name: Start the next rebuild run while the backlog lasts
+        if: always() && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LEFT=$(node -e "try{const r=(require('./reconstruct-status.json').status||{}).reconstruct||{};const left=(r.legacyGames||0)-(r.alreadyDone||0)-(r.uploaded||0)-(r.refusedUniqueGames||0);console.log(r.attempted>0&&left>0?left:0)}catch(e){console.log(0)}")
+          echo "games still to rebuild: $LEFT"
+          if [ "$LEFT" != "0" ]; then sleep 300; gh workflow run reconstruct-last10.yml --ref main || echo "could not start the next run (the schedule remains)"; fi

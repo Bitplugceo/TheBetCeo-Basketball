@@ -225,7 +225,7 @@ async function main() {
   if (!status) { console.log("Shadow slate: the app never reported a status (boot failure). Page errors: " + JSON.stringify(pageErrors.slice(0, 5))); return 1; }
   if (status.reconstruct) {
     const R = status.reconstruct;
-    console.log("Last-10 reconstruction: legacy games " + R.legacyGames + " · already rebuilt (V3) before this run " + R.alreadyDone + " · attempted this run " + R.attempted + " · rebuilt " + R.uploaded + " · stored in R2 " + (R.stored || 0));
+    console.log("Last-10 reconstruction: legacy games " + R.legacyGames + " · already rebuilt (V4) before this run " + R.alreadyDone + " · attempted this run " + R.attempted + " · rebuilt " + R.uploaded + " · stored in R2 " + (R.stored || 0));
     console.log("Refused (never uploaded, reason): " + JSON.stringify(R.refused) + (R.refusedUniqueGames != null ? " · unique games " + R.refusedUniqueGames : ""));
     Object.keys(R.refusedByLeague || {}).sort().forEach(lg => console.log("  refused in " + lg + ": " + JSON.stringify(R.refusedByLeague[lg])));
     Object.keys(R.refusedDiagSample || {}).sort().forEach(id => console.log("  diagnostic " + id + ": " + JSON.stringify(R.refusedDiagSample[id])));
