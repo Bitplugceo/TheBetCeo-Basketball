@@ -112,6 +112,8 @@ function makeSandbox(stateOverrides) {
   };
   sb.globalThis = sb;
   sb.window = sb;
+  /* AUDIT-LOCKED #234: stale pending picks are removed only after a settlement pass ran in this session */
+  sb.__bbSettlePassAt = Date.now();
   vm.createContext(sb);
   const prelude = FN_NAMES.map(n => extracted[n]).filter(Boolean).join("\n") + "\n" + BB_WOMEN_ALLOWED_KEYS_SRC + "\n" + BB_DEDUPED_LEAGUE_ALIASES_SRC + "\n" + NORMALIZE_LEAGUE_KEY_SRC + "\n";
   vm.runInContext(prelude, sb);

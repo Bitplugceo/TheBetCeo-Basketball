@@ -853,7 +853,7 @@ const qNumbers = n => seq(n, i => String(20 + i));
         t("venue shrink: no venue games -> zero influence", vm.runInContext("bbVenueReliabilityShrink(0)", sb) === 0 && vm.runInContext("bbVenueReliabilityShrink(null)", sb) === 0);
       }
       t("venue shrink: the home-court adjustment uses the shrunk signal and reports venueN + the conceded-side diagnostic (not applied live)",
-        html.includes("bbVenueReliabilityShrink(venueVals.length, league, marketKey)") && html.includes("venueDefDiff: venueDefDiff") && html.includes("venueN: venueVals.length"));
+        html.includes("bbVenueReliabilityShrink(venueVals.length, league, marketKey)") && html.includes("venueDefDiff: venueDefDiff") && html.includes("venueN = venueVals.length;") && html.includes("venueN: venueN,"));
       t("venue shrink: registry carries venueReliabilityK (default 5, bounds [2,20], learner/backtest owns it)",
         /venueReliabilityK: \{[\s\S]{0,200}value: 5,[\s\S]{0,120}min: 2,[\s\S]{0,40}max: 20,/.test(html));
       const workerSrc2 = fs.readFileSync(path.join(__dirname, "..", "new-worker.js"), "utf8");

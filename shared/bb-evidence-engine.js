@@ -358,7 +358,7 @@
     if (!mk || mk === "unknown") hard.push("market_unknown");
     var res = resultOf(m), act = num(m && m.actualValue), line = num(m && m.line), side = sideOf(m);
     if (res && act === null) hard.push("result_without_actual_value");
-    if (res && act !== null && line !== null && (side === "OVER" || side === "UNDER") && String(m.decision || "").toUpperCase() !== "NO PLAY") {
+    if (res && act !== null && line !== null && (side === "OVER" || side === "UNDER") && String(m.decision || "").toUpperCase() !== "NO PLAY" && String(m.marketKey || m.market || "").toLowerCase() !== "w_ou") { /* [AUDIT-LOCKED #236] owner-authorised 2026-12-16: Winner & Total is graded by the joint evaluator, never as a plain total. */
       var expect = act === line ? "PUSH" : ((side === "OVER") === (act > line) ? "WIN" : "LOSS");
       if (expect !== res) hard.push("grading_mismatch");
     }
