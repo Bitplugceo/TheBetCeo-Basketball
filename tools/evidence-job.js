@@ -9,11 +9,13 @@
      4. stores the report through the Worker at /evidence/v1/report (R2: evidence/v1/<user>/),
         where the app's Evidence Centre reads it.
 
-   It changes no live setting. The report states liveEffect: NONE.
+   It advances the live promotion registry (VALIDATED -> CANARY -> CHAMPION, with rollback)
+   that every device applies; nothing else here changes a live setting.
 
    Environment:
-     BB_ENGINE_USER   required — the engine user key (same value as the app's X-Engine-User).
-                      Stored as a GitHub Actions secret; never printed.
+     BB_ENGINE_USER   optional secret — overrides the engine user key; without it the key
+                      pinned in index.html is used.
+     BB_ENGINE_PIN    the PIN secret; the job exchanges it for a Worker token (BB-PIN-LOCK-V3).
      BB_WORKER_URL    optional — defaults to the BB_WORKER_BASE_URL constant in index.html.
      BB_EVIDENCE_OUT  optional — local path for a copy of the report (workflow artifact).
      BB_EVIDENCE_DRY  optional — "1" computes the report without uploading it.

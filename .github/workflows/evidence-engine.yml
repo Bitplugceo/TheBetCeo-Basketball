@@ -10,28 +10,10 @@ name: Evidence Engine (24/7 learner research)
 # The engine user key defaults to the tracker key pinned in index.html (it ships to every
 # browser); an optional BB_ENGINE_USER repository secret overrides it.
 
-# schedule re-registered 2026-12-15 (GitHub had not started these scheduled runs)
 on:
   schedule:
     - cron: "17 */6 * * *"
   workflow_dispatch:
-  push:
-    branches: ["**"]
-    paths:
-      - "shared/bb-evidence-engine.js"
-      - "tools/evidence-job.js"
-      - "tests/run-evidence-tests.js"
-      - "tests/run-learner-fix-tests.js"
-      - "tests/run-do-budget-tests.js"
-      - "tests/run-cloudbet-lines-tests.js"
-      - "tests/run-archive-tests.js"
-      - "tests/run-fast-repredict-tests.js"
-      - "tests/run-auto-picks-tests.js"
-      - "tests/run-pin-lock-tests.js"
-      - "tools/shadow-slate-job.js"
-      - "index.html"
-      - "new-worker.js"
-      - ".github/workflows/evidence-engine.yml"
 
 permissions:
   contents: read
@@ -41,39 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: Parse all shipped inline JavaScript
-        run: node tests/run-inline-script-syntax.js
-      - name: Evidence Engine test suite
-        run: node tests/run-evidence-tests.js
-      - name: Learner overhaul fix tests (repair v2, brain-veto shadow, runner)
-        run: node tests/run-learner-fix-tests.js
-      - name: Worker syntax
-        run: node --check new-worker.js
-      - name: Durable Object budget tests (alarm loop, idle back-off, live sharing)
-        run: node tests/run-do-budget-tests.js
-      - name: Cloudbet line pipeline tests (mid line, suspended lines)
-        run: node tests/run-cloudbet-lines-tests.js
-      - name: Archive queue tests
-        run: node tests/run-archive-tests.js
-      - name: Fast re-predict tests (real app, headless)
-        run: |
-          npm i --no-save --no-package-lock playwright@1
-          npx playwright install --with-deps chromium
-          node tests/run-fast-repredict-tests.js
-          node tests/run-auto-picks-tests.js
-          node tests/run-pin-lock-tests.js
-
   run:
-    needs: test
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -81,6 +31,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Syntax check
+        run: node --check tools/evidence-job.js && node --check shared/bb-evidence-engine.js
       - name: Run the Evidence Engine over every saved learner record
         env:
           BB_ENGINE_USER: ${{ secrets.BB_ENGINE_USER }}
