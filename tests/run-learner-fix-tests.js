@@ -284,9 +284,11 @@ console.log("# BB-SHADOW-SLATE-V1");
       { id: "NO-TIME", markets: [mk, Object.assign({}, mk, { marketKey: "h1" })] },
       { id: "HAS-ID", eventId: "123", markets: [mk] },
       { id: "HAS-DATE", eventDateMs: Date.UTC(2026, 10, 1), capturedAtMs: Date.UTC(2026, 10, 1) - 3600e3, markets: [mk] },
-      { id: "EMPTY", markets: [] }
+      { id: "EMPTY", markets: [] },
+      { id: "CAPTURED-LATE", eventId: "9", eventDateMs: Date.UTC(2026, 10, 1), capturedAtMs: Date.UTC(2026, 10, 1) + 600e3, markets: [mk] },
+      { id: "SAME-TEAM", eventId: "8", teamAName: "Alpha", teamBName: "Alpha", eventDateMs: Date.UTC(2026, 10, 1), capturedAtMs: Date.UTC(2026, 10, 1) - 3600e3, markets: [mk] }
     ]);
-    t("unrepairable purge: deletes only records with no game date and no game id (every market UNREPAIRABLE)", JSON.stringify(ids) === JSON.stringify(["NO-TIME"]));
+    t("unrepairable purge: deletes records no repair can fix (no date and no id, captured after tip-off, same team twice) and keeps repairable ones", JSON.stringify(ids) === JSON.stringify(["NO-TIME", "CAPTURED-LATE", "SAME-TEAM"]), ids);
     t("unrepairable purge: goes through the tombstoned delete path and never re-imports a deleted legacy record", /deleted = await bbALDeleteBatches\(ids\)/.test(src) && /bbALVaultIdSetLoad\(BB_AL_VAULT_TOMBSTONE_KEY, BB_AL_VAULT_TOMBSTONE_CAP\)\.has\(id\)\) return false;/.test(src));
   }
   t("shadow runs never persist tracker picks", /const persistableTrackedPicks = window\.__bbShadowRun === true \? \[\] :/.test(src));

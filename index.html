@@ -92873,7 +92873,9 @@ if (!E || typeof E.classifyRecord !== "function") return [];
 const out = [];
 (Array.isArray(batches) ? batches : []).forEach(b => {
 if (!b || !b.id || !Array.isArray(b.markets) || !b.markets.length) return;
-const all = b.markets.every(m => { try { return !!m && E.classifyRecord(b, m).status === "UNREPAIRABLE"; } catch (_c) { return false; } });
+/* [AUDIT-LOCKED #275] owner order 2026-12-16 ("unusable rows that can't be repaired -> delete permanently"): besides records with no game date and no game id, a record is removed when every market is quarantined for a reason no repair can change: captured at or after tip-off, or Team A equal to Team B. Records missing a home/away role, identity, line or series stay: the repair and rebuild jobs can still fix them. */
+const permanent = ["captured_at_or_after_start", "team_a_equals_team_b"];
+const all = b.markets.every(m => { try { if (!m) return false; const c = E.classifyRecord(b, m); return c.status === "UNREPAIRABLE" || c.status === "QUARANTINED" && (c.reasons || []).some(r => permanent.indexOf(r) >= 0); } catch (_c) { return false; } });
 if (all) out.push(String(b.id));
 });
 return out;
@@ -92887,7 +92889,7 @@ if (ids.length) { try { deleted = await bbALDeleteBatches(ids) || 0; } catch (_d
 const res = { deleted: deleted, rows: rows, at: new Date().toISOString() };
 window.__bbUnrepairablePurge = res;
 if (deleted) {
-g_bbAL.lastNotice = "Removed " + deleted + " record(s) (" + rows + " market rows) that can never be used: no game date and no game id.";
+g_bbAL.lastNotice = "Removed " + deleted + " record(s) (" + rows + " market rows) that can never be used: no game date and no game id, captured after tip-off, or the same team on both sides.";
 try { bbALInvalidateCaches(true); bbALSaveMeta(); bbALNotify(); } catch (_n) {}
 try { if (typeof AFDB !== "undefined" && AFDB && typeof AFDB.log === "function") AFDB.log("INFO", "LEARNER", "unrepairable records permanently deleted", res); } catch (_l) {}
 }
@@ -111645,7 +111647,8 @@ window.bbFastRepredict = { VERSION: VERSION, pruneExpired: pruneExpired, MAX_AGE
 if (window.__bbShadowRun === true) return;
 var OPEN_KEY = "BB_LEARN_OPEN_BOXES_V1";
 function opened() { try { return JSON.parse(localStorage.getItem(OPEN_KEY) || "{}") || {}; } catch (_e) { return {}; } }
-function boxKey(d) { var s = d.querySelector("summary"); return d.getAttribute("data-section") || (s ? s.textContent.replace(/\s+/g, " ").trim().slice(0, 60) : ""); }
+/* [AUDIT-LOCKED #274] box keys ignore counts and figures in the title, so a box never snaps shut when its numbers change (owner report: boxes opening and closing by themselves) */
+function boxKey(d) { var s = d.querySelector("summary"); return d.getAttribute("data-section") || d.getAttribute("data-evk") || (s ? s.textContent.replace(/\([^)]*\)/g, "").replace(/[0-9][0-9.,:%\/]*/g, "#").replace(/\s+/g, " ").trim().slice(0, 60) : ""); }
 function glance() {
   var st = window.__bbALState, bs = st && Array.isArray(st.batches) ? st.batches : [], now = Date.now();
   var rows = 0, settled = 0, noPlay = 0, waiting = 0, games = {}, waitGames = {};
@@ -111666,7 +111669,20 @@ function glance() {
     tile("Settled", settled.toLocaleString(), "graded and cross-checked") +
     tile("Waiting for results", Object.keys(waitGames).length.toLocaleString() + " games", "settled automatically every 6 h") +
     tile("Distinct games", Object.keys(games).length.toLocaleString(), "") +
+    automationTiles() +
     '</div><div class="bbg-n">Everything here runs automatically: learning, backtests, settlement and market pauses/releases. Nothing needs your permission. Tap any box below to open it.</div>';
+}
+/* [AUDIT-LOCKED #276] the automatic parts at a glance: server settler, paused markets (auto-pause
+   stays live and releases itself), live promotions and the last server shadow run */
+function automationTiles() {
+  var tile = function (label, value, note) { return '<div class="bbg-t"><span>' + label + '</span><b>' + value + '</b>' + (note ? '<i>' + note + '</i>' : '') + '</div>'; };
+  var armed = false, paused = 0, scopesN = 0, live = 0;
+  try { armed = Number(localStorage.getItem("BB_SETTLE_SERVER_ENABLE_AT_V1") || 0) > 0; } catch (_a) {}
+  try { if (window.bbEdgeLab && typeof window.bbEdgeLab.scopes === "function") window.bbEdgeLab.scopes(false).forEach(function (s) { scopesN++; if (s && s.status === "PAUSED") paused++; }); } catch (_p) {}
+  try { (window.bbEvPromotions && typeof window.bbEvPromotions.liveEntries === "function" ? window.bbEvPromotions.liveEntries() : []).forEach(function (e) { if (e && (e.state === "CANARY" || e.state === "CHAMPION")) live++; }); } catch (_l) {}
+  return tile("24/7 server settler", armed ? "ARMED" : "arming…", armed ? "finished games settle even when the app is closed" : "arms itself on the next sync") +
+    tile("Paused markets", String(paused), paused ? "still predicted and graded; each reopens by itself" : "of " + scopesN + " watched") +
+    tile("Live learned changes", String(live), "only validated promotions change live picks");
 }
 function tidy(panel) {
   /* only on the Learning & Backtest view (the panel also hosts the tracker's report views) */
