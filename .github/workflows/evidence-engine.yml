@@ -84,6 +84,7 @@ jobs:
       - name: Run the Evidence Engine over every saved learner record
         env:
           BB_ENGINE_USER: ${{ secrets.BB_ENGINE_USER }}
+          BB_ENGINE_PIN: ${{ secrets.BB_ENGINE_PIN }}
           BB_EVIDENCE_OUT: evidence-report.json
         run: node tools/evidence-job.js
       - name: Keep the report as a run artifact

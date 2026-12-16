@@ -21,6 +21,16 @@ const path = require("path");
 const http = require("http");
 
 const ROOT = path.join(__dirname, "..");
+const { workerLockToken } = require(path.join(__dirname, "worker-lock.js"));
+function workerBaseUrl() {
+  const m = fs.readFileSync(path.join(ROOT, "index.html"), "utf8").match(/var BB_WORKER_BASE_URL = "([^"]+)"/);
+  return m ? m[1].replace(/\/+$/, "") : "";
+}
+/* BB-PIN-LOCK-V3: each headless page gets the job's PIN token before any app script runs */
+let LOCK = null;
+async function withLock(ctx) {
+  if (LOCK) await ctx.addInitScript(t => { try { localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify(t)); } catch (_e) {} }, LOCK);
+}
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".JPG": "image/jpeg", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json" };
 
 function serve() {
@@ -67,6 +77,9 @@ async function main() {
     }
     return path.split("/").slice(0, 3).join("/") || "/";
   }
+  if (process.env.BB_SHADOW_DRY !== "1" || process.env.BB_ENGINE_PIN) {
+    LOCK = await workerLockToken(workerBaseUrl());
+  }
   const srv = await serve();
   const port = srv.address().port;
   const pageErrors = [];
@@ -80,6 +93,7 @@ async function main() {
     if (!snaps.length) return verdicts;
     const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
     try {
+      await withLock(ctx);
       await ctx.addInitScript(list => { window.__bbFastVerifyInput = list; }, snaps);
       const vp = await ctx.newPage();
       vp.on("request", r => { const rt = wkRoute(r.url()); if (rt && r.method() !== "OPTIONS") { wk.sent++; wk.byRoute[rt] = (wk.byRoute[rt] || 0) + 1; } });
@@ -105,6 +119,7 @@ async function main() {
     let st = null;
     try {
       const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
+      await withLock(ctx);
       if (skipKeys && skipKeys.length) await ctx.addInitScript(list => { window.__bbReconSkip = list; }, skipKeys);
       const page = await ctx.newPage();
       page.on("request", r => { const rt = wkRoute(r.url()); if (rt && r.method() !== "OPTIONS") { wk.sent++; wk.byRoute[rt] = (wk.byRoute[rt] || 0) + 1; } });

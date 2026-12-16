@@ -24,6 +24,8 @@
 const fs = require("fs");
 const path = require("path");
 const BBEvidence = require(path.join(__dirname, "..", "shared", "bb-evidence-engine.js"));
+const { workerLockToken } = require(path.join(__dirname, "worker-lock.js"));
+let LOCK_TOKEN = "";
 
 const root = path.join(__dirname, "..");
 const PAGE = 40;
@@ -78,7 +80,7 @@ function thresholdMap(table, rows) {
 
 async function getJson(url, user) {
   for (let attempt = 0; attempt < 4; attempt++) {
-    const res = await fetch(url, { headers: { "X-Engine-User": user, Accept: "application/json" } });
+    const res = await fetch(url, { headers: Object.assign({ "X-Engine-User": user, Accept: "application/json" }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}) });
     if (res.status === 429 || res.status >= 500) { await new Promise(r => setTimeout(r, 1500 * (attempt + 1))); continue; }
     const body = await res.json().catch(() => null);
     if (!res.ok || !body || body.ok === false) throw new Error("GET " + url.split("?")[0] + " failed: HTTP " + res.status + " " + (body && body.error || ""));
@@ -94,6 +96,8 @@ async function main() {
     return 0;
   }
   const base = workerBase();
+  const lockTok = await workerLockToken(base);
+  LOCK_TOKEN = lockTok ? lockTok.token : "";
   const list = await getJson(base + "/learn-sync/v1/batches?list=1", user);
   const ids = Array.isArray(list.ids) ? list.ids : [];
   console.log("Saved learner batches listed: " + ids.length + (list.truncated ? " (listing truncated by the Worker cap)" : ""));
@@ -135,7 +139,7 @@ async function main() {
   console.log("Report size: " + text.length + " bytes; compute " + report.runtimeMs + " ms");
   if (process.env.BB_EVIDENCE_OUT) fs.writeFileSync(process.env.BB_EVIDENCE_OUT, JSON.stringify(report, null, 2));
   if (process.env.BB_EVIDENCE_DRY === "1") { console.log("Dry run: report not uploaded."); return 0; }
-  const res = await fetch(base + "/evidence/v1/report", { method: "POST", headers: { "X-Engine-User": user, "Content-Type": "application/json" }, body: text });
+  const res = await fetch(base + "/evidence/v1/report", { method: "POST", headers: Object.assign({ "X-Engine-User": user, "Content-Type": "application/json" }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}), body: text });
   const out = await res.json().catch(() => null);
   if (!res.ok || !out || out.ok !== true) throw new Error("upload failed: HTTP " + res.status + " " + (out && out.error || ""));
   console.log("Report stored in R2 (" + out.bytes + " bytes, history " + out.historyKey + ").");

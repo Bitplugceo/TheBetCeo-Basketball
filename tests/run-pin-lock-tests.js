@@ -83,6 +83,28 @@ function r2() {
   const s3 = await open("worker", { BB_LOCK_TOKEN_V2: JSON.stringify({ token: "v2.forged", exp: Date.now() + 3600e3 }) });
   t("a token the Worker rejects keeps the app locked", await hidden(s3.p) === false);
   await s3.ctx.close();
+  {
+    /* BB-PIN-LOCK-V3 app side: token on every Worker request, nothing leaves while locked, header button locks at once */
+    const s5 = await open("worker", { BB_LOCK_TOKEN_V2: JSON.stringify({ token: "v2.good", exp: Date.now() + 3600e3 }) });
+    const seen = [];
+    await s5.ctx.route(/workers\.dev\/(?!lock\/v1\/)/, route => { seen.push(route.request().url()); return route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: "{\"ok\":true}" }); });
+    const base = await s5.p.evaluate(() => BB_WORKER_BASE_URL);
+    const r1 = await s5.p.evaluate(b => fetch(b + "/diag?x=1").then(r => r.status, e => "ERR " + e.message), base);
+    t("an unlocked app adds its token (lk=) to every Worker request", r1 === 200 && seen.some(u => /\/diag\?x=1&lk=v2\.good/.test(u)));
+    await s5.p.evaluate(() => { window.__bbMarker = 1; });
+    await s5.p.click("#engineRelockBtn");
+    await s5.p.waitForTimeout(300);
+    t("the header PREDICTIONS button locks at once, without reloading the page", await hidden(s5.p) === false && await s5.p.evaluate(() => window.__bbMarker === 1 && !localStorage.getItem("BB_LOCK_TOKEN_V2")));
+    const before = seen.length;
+    const r2b = await s5.p.evaluate(b => fetch(b + "/learn-sync/v1/meta").then(r => r.status, e => "ERR " + e.message), base);
+    t("while locked no Worker request leaves the device (it fails like offline)", /^ERR /.test(String(r2b)) && seen.length === before);
+    await s5.ctx.close();
+    const s6 = await open("worker", { BB_LOCK_TOKEN_V2: JSON.stringify({ token: "v2.good", exp: Date.now() + 3600e3 }) });
+    await s6.ctx.route(/workers\.dev\/(?!lock\/v1\/)/, route => route.fulfill({ status: 401, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: "{\"ok\":false,\"error\":\"pin_required\",\"locked\":true}" }));
+    const r3 = await s6.p.evaluate(b => fetch(b + "/learn-sync/v1/meta").then(r => r.status, e => "ERR " + e.message), await s6.p.evaluate(() => BB_WORKER_BASE_URL));
+    t("a Worker refusal (expired token or changed PIN) re-locks the app and never reaches the sync code", /^ERR /.test(String(r3)) && await hidden(s6.p) === false);
+    await s6.ctx.close();
+  }
   const s4 = await open("legacy", { engineUnlocked: "yes", engineUnlockedAt: String(Date.now()) });
   t("until the PIN secret is set, the old 12 h session still works", await hidden(s4.p) === true);
   await s4.ctx.close();
