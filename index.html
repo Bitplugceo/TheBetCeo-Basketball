@@ -93737,7 +93737,7 @@ activeRules: _frzServingRules,
 groups: groups.slice(0, 150),
 rejectedGroups: rejected.slice(0, 150),
 totalPreGameSettledRows: settled,
-note: Object.values(_frzServingRules).some(r => r && r.active && r.status === "PROVEN") ? "Validated margin overrides are active in GUARD mode for exact league/market/side categories only. Margin warnings remain visible; all other gates remain in force." : "Historical paired margin candidates were evaluated. No category has passed chronological validation plus false-discovery control, so the original margin gate remains in force."
+note: Object.values(_frzServingRules).some(r => r && r.active && r.status === "PROVEN") ? "Validated margin categories are reported for research only; they do not change live picks (D13). Margin warnings remain visible; all other gates remain in force." : "Historical paired margin candidates were evaluated. No category has passed chronological validation plus false-discovery control, so the original margin gate remains in force."
 };
 bbALSaveMeta();
 try {
@@ -100860,7 +100860,7 @@ body += row("Edge-threshold changes live", tm.length ? tm.map(k => esc(k) + " ×
 const ap = S.core.applied || {}, apk = Object.keys(ap);
 body += row("Blend changes live (offense/defense · recent/H2H)", apk.length ? apk.map(k => esc(k.toUpperCase()) + ": " + Math.round(ap[k].offense * 100) + "/" + Math.round((1 - ap[k].offense) * 100) + " · H2H " + Math.round(ap[k].h2h * 100) + "%").join("<br>") : "none · defaults 50/50 and 65/35 stay");
 const mrules = Object.values(g.marginGateLab && g.marginGateLab.activeRules || {}).filter(r => r && r.active);
-body += row("Margin-gate overrides live", mrules.length);
+body += row("Margin-gate overrides validated (research only)", mrules.length);
 body += row("Policy (memory + traps)", chip(S.cfg.status || "OFF", S.cfg.status === "ARMED"));
 body += row("Probability calibration", S.calibFit && S.calibFit.active ? chip("ACTIVE", true) : chip("OFF", false));
 const R = rejectedLab();
