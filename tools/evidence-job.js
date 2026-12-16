@@ -127,8 +127,8 @@ async function main() {
   console.log("Experiments: " + JSON.stringify(report.summary.byStatus));
   if (report.reconstructedInputs) console.log("Rebuilt (reconstructed) games in R2: " + JSON.stringify(report.reconstructedInputs));
   const rv = b => b && (b.reconstructionVersion || (b.reconstruction && b.reconstruction.version)) || "";
-  const v3 = slim.filter(b => b && b.reconstructed === true && rv(b) === "BB-L10-RECONSTRUCT-V3").length;
-  console.log("Rebuilt records usable (V3, windows cut in milliseconds): " + v3 + " · older rebuilds ignored (V1/V2, possible later-game leak): " + slim.filter(b => b && b.reconstructed === true && rv(b) !== "BB-L10-RECONSTRUCT-V3").length);
+  const v3 = slim.filter(b => b && b.reconstructed === true && rv(b) === "BB-L10-RECONSTRUCT-V4").length;
+  console.log("Rebuilt records usable (V4, regulation-only, windows cut in milliseconds): " + v3 + " · older rebuilds ignored (V1-V3): " + slim.filter(b => b && b.reconstructed === true && rv(b) !== "BB-L10-RECONSTRUCT-V4").length);
   const live = report.promotions ? Object.values(report.promotions.entries).filter(e => e.state === "CANARY" || e.state === "CHAMPION") : [];
   console.log("Live promotions: " + live.length + (live.length ? " (" + live.map(e => e.key + "=" + e.state).join(", ") + ")" : ""));
   (report.promotionChanges || []).forEach(c => console.log("Promotion change: " + c.key + " " + c.from + " -> " + c.to + ": " + c.why));

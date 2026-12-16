@@ -112,7 +112,8 @@ function bucket(flagMode) {
     const gj = await get.json();
     t("GET /purge/v1 dry run still reports counts", get.status === 200 && gj.dryRun === true);
     const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-    t("the app never calls the cloud purge any more", /function bbPurgeCloud\(\) \{\n    \/\* BB-PURGE-RETIRED-V1[\s\S]{0,700}?return;\n/.test(html));
+    const pc = html.slice(html.indexOf("function bbPurgeCloud() {"), html.indexOf("if (document.readyState === \"complete\") setTimeout(bbPurgeCloud"));
+    t("the app never calls the cloud purge any more", /BB-PURGE-RETIRED-V1/.test(pc) && !/fetch\(|\/purge\/v1\?/.test(pc) && pc.length > 0 && pc.length < 1200);
   }
 
   fs.rmSync(tmp, { recursive: true, force: true });

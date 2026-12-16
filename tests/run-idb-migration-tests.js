@@ -227,11 +227,11 @@ const PAYLOAD = JSON.stringify({ activePicks: [{ id: "p1" }], archivedPicks: [] 
     t("idbOpenKnown did NOT create the database", !device._databases.has("TotallyUnknownDB"));
   }
 
-  /* 7. structural: the retirement script's open now creates a valid schema */
-  const retireIdx = html.indexOf("indexedDB.open(\"BBEngineData\")");
-  t("retirement script's versionless open found", retireIdx > -1);
-  const retireChunk = retireIdx > -1 ? html.slice(retireIdx, retireIdx + 900) : "";
-  t("retirement open now has an onupgradeneeded that creates trackerStore", /onupgradeneeded[\s\S]{0,400}createObjectStore\("trackerStore"\)/.test(retireChunk));
+  /* 7. structural: the retired Step 4 purge (BB-PURGE-RETIRED-V2) never opens, creates or deletes a database */
+  const retS = html.indexOf("(function bbStep4RetirePurge()"), retE = html.indexOf("</script>", retS);
+  const retireChunk = retS > -1 && retE > retS ? html.slice(retS, retE) : "";
+  t("retired Step 4 purge block found", retireChunk.length > 0);
+  t("retired Step 4 purge never opens, creates or deletes an IndexedDB database and never removes saved picks", !/indexedDB\.(open|deleteDatabase)/.test(retireChunk) && !/removeItem/.test(retireChunk));
   const proberSrc = extractFn("idbOpenKnown");
   t("prober aborts creation in onupgradeneeded instead of leaving an empty DB", /transaction\.abort\(\)/.test(proberSrc || ""));
 

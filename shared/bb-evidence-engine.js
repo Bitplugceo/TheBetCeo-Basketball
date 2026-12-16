@@ -380,7 +380,7 @@
   /* Rebuilt records before V3 cut their windows with store times in seconds against a cutoff
      in milliseconds, so later games could leak in. Only V3 rebuilds are evidence; the legacy
      record of the same game stays in use until its V3 rebuild exists. */
-  var RECON_OK = { "BB-L10-RECONSTRUCT-V3": 1 };
+  var RECON_OK = { "BB-L10-RECONSTRUCT-V4": 1 }; /* [AUDIT-LOCKED #241] V4 = regulation-only rows; V1-V3 are ignored */
   function reconstructionUsable(b) {
     if (!b || b.reconstructed !== true) return true;
     var v = b.reconstructionVersion || (b.reconstruction && b.reconstruction.version) || "";

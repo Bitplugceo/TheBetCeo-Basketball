@@ -314,10 +314,25 @@ console.log("# BB-L10-RECONSTRUCT-V1");
   vm.createContext(ctx);
   vm.runInContext(engineSrc, ctx);
   ctx.window.BBEvidence = ctx.BBEvidence;
+  /* the page's own regulation-only helper (D01): rebuilt rows never carry overtime points */
+  const regSrc = src.slice(src.indexOf("function bbQxRegOnlyRecord("), src.indexOf("\nfunction bbQxPeriods("));
+  vm.runInContext(regSrc, ctx);
   vm.runInContext(["lk", "rNorm", "rStoreSeries"].map(grab).join("\n") + "\nthis.__r = rStoreSeries;", ctx);
   const out = ctx.__r({ homeTeam: "Alpha", awayTeam: "Beta", eventId: "T1" }, "nba", pred);
   t("rebuild builds every market's window from the game store", !out.error && ["ft", "h1", "h2", "q1", "q2", "q3", "q4"].every(p => out.series[p]), out.error);
   t("Last-10 is capped at 10 and newest first (games 11-12 stripped)", out.series.ft.aS.length === 10 && out.series.ft.bS.length === 10 && out.series.ft.aS[0] > out.series.ft.aS[9]);
+  {
+    /* overtime game: regulation 100-100, final 117-108 with a verified OT period -> the rebuilt row is 100-100 */
+    const otStore = JSON.parse(JSON.stringify(store));
+    const k = "qx:espn:C:2026:nba:a10", g = otStore.games[k];
+    g.hp = [25, 25, 25, 25, 17]; g.ap = [25, 25, 25, 25, 8]; g.hr = 117; g.ar = 108; g.ot = true;
+    const k2 = "qx:espn:C:2026:nba:a9", g2 = otStore.games[k2];
+    g2.hp = [25, 25, 25, 25]; g2.ap = [25, 25, 25, 25]; g2.hr = 112; g2.ar = 108; /* unverified final != regulation -> excluded */
+    ctx.bbQxStoreLoad = () => otStore;
+    const o2 = ctx.__r({ homeTeam: "Alpha", awayTeam: "Beta", eventId: "T1" }, "nba", pred);
+    ctx.bbQxStoreLoad = () => store;
+    t("rebuild uses regulation-only scores (overtime stripped, unverified finals excluded)", !o2.error && o2.series.ft.aS.indexOf(117) < 0 && o2.series.ft.aS.indexOf(109) < 0 && o2.series.ft.aS.indexOf(100) >= 0 && o2.series.ft.aS.length === 10, o2.error || o2.series.ft.aS);
+  }
   t("a game that finished after the prediction time never enters the window", out.series.ft.aS.indexOf(396) === -1 && out.series.q1.aS.indexOf(99) === -1);
   t("period windows come from period scores, never full-game scores", out.series.q1.aS[0] === 36 && out.series.h1.bA[0] === 44 && out.series.q4.bS[0] === 41);
   t("H2H uses only meetings before the prediction", out.series.ft.aH.length === 1 && out.series.ft.aH[0] === 112 && out.series.ft.bH[0] === 84);
@@ -331,6 +346,7 @@ console.log("# BB-L10-RECONSTRUCT-V1");
     vm.createContext(c2);
     vm.runInContext(engineSrc, c2);
     c2.window.BBEvidence = c2.BBEvidence;
+    vm.runInContext(regSrc, c2);
     vm.runInContext(["lk", "rNorm", "rStoreSeries"].map(grab).join("\n") + "\nthis.__r = rStoreSeries;", c2);
     const o2 = c2.__r({ homeTeam: "Alpha", awayTeam: "Beta", eventId: "T1" }, "nba", pred);
     t("store times in seconds: a game that finished after the prediction never enters the window", !o2.error && o2.series.ft.aS.indexOf(396) === -1 && o2.series.q1.aS.indexOf(99) === -1, o2.error);
@@ -361,7 +377,7 @@ console.log("# BB-L10-RECONSTRUCT-V1");
 
   /* ---- strict overall window: exact competition + current season only (live bbStrictL10Window) ---- */
   const ss = { teams: { "1": "Alpha", "2": "Beta", "9": "Other" }, games: {} };
-  const sadd = (id, t, h, a, se, comp, hs) => { ss.games["qx:espn:" + comp + ":" + se + ":nba:" + id] = { t, h, a, se, competitionId: comp, utn: "nba", ut: "nba", rv: true, rp: 4, hr: hs, ar: 90, hp: [hs / 4, hs / 4, hs / 4, hs / 4], ap: [22.5, 22.5, 22.5, 22.5] }; };
+  const sadd = (id, t, h, a, se, comp, hs) => { ss.games["qx:espn:" + comp + ":" + se + ":nba:" + id] = { t, h, a, se, competitionId: comp, utn: "nba", ut: "nba", rv: true, rp: 4, hr: hs, ar: 90, hp: [hs / 4, hs / 4, hs / 4, hs / 4], ap: [23, 22, 23, 22] }; };
   for (let i = 0; i < 7; i++) sadd("cur" + i, T0 + (200 + i) * 24 * H, "1", "9", "S2", "LIGA", 100);
   for (let i = 0; i < 6; i++) sadd("old" + i, T0 + (50 + i) * 24 * H, "1", "9", "S1", "LIGA", 140);
   sadd("cup", T0 + 208 * 24 * H, "1", "9", "S2", "CUP", 200);
@@ -371,6 +387,7 @@ console.log("# BB-L10-RECONSTRUCT-V1");
   vm.createContext(sctx);
   vm.runInContext(engineSrc, sctx);
   sctx.window.BBEvidence = sctx.BBEvidence;
+  vm.runInContext(regSrc, sctx);
   vm.runInContext(["lk", "rNorm", "rStoreSeries"].map(grab).join("\n") + "\nthis.__r = rStoreSeries;", sctx);
   const so = sctx.__r({ teamAName: "Alpha", teamBName: "Beta", homeTeam: "Alpha", awayTeam: "Beta", roleA: "home", eventId: "tgt" }, "nba", T0 + 220 * 24 * H - 5 * H);
   t("strict season: last season's games never fill the overall window (7 current only)", !so.error && so.series.ft.aS.length === 7 && so.series.ft.aS.every(v => v === 100), so.error || so.series.ft.aS);
@@ -397,12 +414,13 @@ console.log("# BB-L10-RECONSTRUCT-V1");
   vm.createContext(vctx);
   vm.runInContext(engineSrc, vctx);
   vctx.window.BBEvidence = vctx.BBEvidence;
+  vm.runInContext(regSrc, vctx);
   vm.runInContext(["lk", "rNorm", "rStoreSeries"].map(grab).join("\n") + "\nthis.__r = rStoreSeries;", vctx);
   const v = vctx.__r({ teamAName: "Alpha", teamBName: "Beta", homeTeam: "Alpha", awayTeam: "Beta", roleA: "home", eventId: "T9" }, "nba", vpred);
   t("venue windows are built for both teams and both venue sides", !v.error && v.venue && v.venue.A.home && v.venue.A.away && v.venue.B.away, v.error);
   t("#180: current season first, previous season pads ONLY up to 10 (6 current + 4 padded)", v.venue.A.home.n === 10 && v.venue.A.home.seasonPadded.ft === 4 && v.venue.A.home.ids.slice(0, 6).every(id => /^ch/.test(id)), v.venue.A.home);
   t("#180: a side the current season fills to 10 is never padded", v.venue.A.away.n === 10 && v.venue.A.away.seasonPadded.ft === 0);
-  t("#148: FT cohort keeps the newest FT-only game; the half/quarter cohort skips it and still fills 10", v.venue.A.away.ids[0] === "ca11" && v.venue.A.away.quarterN === 10 && v.venue.A.away.halfN === 10 && v.venue.A.away.q1.scored.length === 10);
+  t("#148 + D01 (V4): a game with no period scores cannot prove its regulation score, so no cohort uses it; FT, half and quarter windows still fill 10", v.venue.A.away.ids[0] === "ca10" && v.venue.A.away.ids.indexOf("ca11") < 0 && v.venue.A.away.n === 10 && v.venue.A.away.quarterN === 10 && v.venue.A.away.halfN === 10 && v.venue.A.away.q1.scored.length === 10, v.venue.A.away.ids);
   t("venue windows are cut at the original prediction time", v.venue.B.away.n === 10 && v.venue.B.away.ids.indexOf("late") === -1 && v.venue.B.away.ft.scored.indexOf(360) === -1);
   t("the sides used for this game follow roleA (A home, B away) and report full 10/10", v.venue.used.A === "home" && v.venue.used.B === "away" && v.venue.used.full === true);
   t("formEligibleN = venue games inside the overall Last-10 (what the live home-court form uses): Alpha's last 10 were all away", v.venue.A.away.formEligibleN === 10 && v.venue.A.home.formEligibleN === 0);

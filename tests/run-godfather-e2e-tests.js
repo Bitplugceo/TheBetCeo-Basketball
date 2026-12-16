@@ -285,6 +285,8 @@ if (fnFromRows && fnL10Window) {
   t("B", "provider rows: fixture season outside provider ID space -> provider-active-season resolution, window still 10", prr2.strict.status === "CURRENT_SEASON_ONLY" && prr2.strict.window.length === 10 && prr2.seasonResolution === "provider_active_season_fixture_id_not_in_provider_space");
   const prr3 = runFromRows(pr10.slice(0, 5).concat(Array.from({ length: 5 }, (_, i) => prow(100 + i, "2025", 100 + i))));
   t("B", "provider rows: 5 current + 5 previous -> CURRENT_SEASON_INCOMPLETE, no previous-season padding", prr3.strict.status === "CURRENT_SEASON_INCOMPLETE" && prr3.strict.window.length === 0);
+  const prrOpen = runFromRows(Array.from({ length: 12 }, (_, i) => prow(200 + i, "9998", 120 + i)));
+  t("B", "provider rows: season opener (newest provider game 120 days old, fixture season not in provider space) -> empty window, no last-season form", prrOpen.strict.window.length === 0 && prrOpen.strict.status !== "CURRENT_SEASON_ONLY" && prrOpen.seasonResolution === "provider_active_season_stale");
   const prr4 = runFromRows(pr10.map(r => ({ id: r.id, date: r.date, seasonId: "" })));
   t("B", "provider rows: unresolvable season identity -> fail-closed empty window, resolution unknown", prr4.strict.window.length === 0 && prr4.seasonResolution === "unknown" && prr4.strict.status !== "CURRENT_SEASON_ONLY");
 } else {
