@@ -1,0 +1,22 @@
+/* BB-DAILY-BUDGET-V1: one daily allowance for every background job, kept by the Worker (test data only). */
+import W from "../new-worker.js";
+import { execFileSync } from "child_process"; import path from "path"; import fs from "fs"; import os from "os"; import { fileURLToPath } from "url";
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x ? " — " + x : "")); } };
+const store = new Map();
+const env = { BRAIN_BUCKET: { get: async (k) => store.has(k) ? { text: async () => store.get(k) } : null, put: async (k, v) => { store.set(k, String(v)); }, list: async () => ({ objects: [] }) } };
+const call = async (method, body) => { const r = await W.fetch(new Request("https://w.test/budget/v1/automation", { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined }), env, { waitUntil() {} }); return r.json(); };
+let j = await call("GET"); ok("fresh day: nothing used, 40,000 left", j.ok && j.used === 0 && j.left === 40000 && j.cap === 40000, JSON.stringify(j));
+j = await call("POST", { add: 1500, job: "slate" }); ok("a run reports what it used", j.used === 1500 && j.left === 38500, JSON.stringify(j));
+j = await call("POST", { add: 39000, job: "rebuild" }); ok("one report is capped at 20,000; left never below 0", j.used === 21500 && j.left === 18500, JSON.stringify(j));
+await call("POST", { add: 20000, job: "rebuild" }); j = await call("GET"); ok("used up: 0 left", j.left === 0 && j.used === 41500, JSON.stringify(j));
+/* the job stops before opening a browser when the allowance is used up */
+const pre = path.join(os.tmpdir(), "bb-budget-mock-" + process.pid + ".cjs"), out = path.join(os.tmpdir(), "bb-budget-out-" + process.pid + ".json");
+fs.writeFileSync(pre, `globalThis.fetch = async (u, o) => { const s = String(u); globalThis.__calls = (globalThis.__calls || 0) + 1;
+  if (s.endsWith("/lock/v1/unlock")) return new Response(JSON.stringify({ ok: true, token: "t", exp: Date.now() + 9e5 }), { status: 200 });
+  if (s.endsWith("/budget/v1/automation")) return new Response(JSON.stringify({ ok: true, used: 39900, cap: 40000, left: 100 }), { status: 200 });
+  throw new Error("unexpected call " + s); };`);
+const log = execFileSync(process.execPath, ["-r", pre, path.join(__dirname, "..", "tools", "shadow-slate-job.js")], { env: Object.assign({}, process.env, { BB_ENGINE_PIN: "x", BB_SHADOW_OUT: out, BB_CHROMIUM_PATH: "/nonexistent" }), encoding: "utf8" });
+ok("job: allowance used up -> stops without error and without a browser", /this run stops here/.test(log) && JSON.parse(fs.readFileSync(out, "utf8")).skipped === "daily budget used", log.slice(0, 300));
+fs.rmSync(pre, { force: true }); fs.rmSync(out, { force: true });
+console.log(`bb budget tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

@@ -65,7 +65,7 @@ async function main() {
      account, and the owner's live app needs most of them. Every request this run sends to the
      Worker is counted (by the browser, so nothing is missed) and the run stops at
      BB_WORKER_RUN_CAP (default 5000). */
-  const runCap = Math.max(200, Number(process.env.BB_WORKER_RUN_CAP) || 5000);
+  let runCap = Math.max(200, Number(process.env.BB_WORKER_RUN_CAP) || 5000);
   const wk = { sent: 0, byRoute: {} };
   function wkRoute(u) {
     const m = String(u || "").match(/^https?:\/\/[^\/]*\.workers\.dev(\/[^?#]*)?(\?[^#]*)?/i);
@@ -80,6 +80,25 @@ async function main() {
   if (process.env.BB_SHADOW_DRY !== "1" || process.env.BB_ENGINE_PIN) {
     LOCK = await workerLockToken(workerBaseUrl());
   }
+  /* BB-DAILY-BUDGET-V1: every background job shares one daily allowance kept by the Worker. A job only runs
+     what is left of it today; when the allowance is used up (or cannot be read) it stops without an error. */
+  const jobName = process.env.BB_SHADOW_RECONSTRUCT === "1" ? "rebuild" : "slate";
+  const budgetFetch = async (method, body) => {
+    const h = Object.assign({ Accept: "application/json" }, method === "POST" ? { "Content-Type": "application/json" } : {}, LOCK && LOCK.token ? { "X-Engine-Proxy-Token": LOCK.token } : {});
+    const r = await fetch(workerBaseUrl() + "/budget/v1/automation", { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => null); if (!r.ok || !j || !j.ok) throw new Error("budget route HTTP " + r.status); return j;
+  };
+  let budgetLeft = 0;
+  try { budgetLeft = (await budgetFetch("GET")).left; } catch (e) { console.log("Daily budget: could not be read (" + String(e && e.message || e).slice(0, 80) + ") - nothing is run, to stay under the limit."); }
+  if (budgetLeft < 300) {
+    console.log("Daily budget: " + budgetLeft + " Worker requests left for background jobs today - this run stops here (the budget resets at 00:00 UTC).");
+    try { require("fs").writeFileSync(process.env.BB_SHADOW_OUT || "shadow-slate-status.json", JSON.stringify({ skipped: "daily budget used", left: budgetLeft })); } catch (_w) {}
+    return;
+  }
+  runCap = Math.min(runCap, budgetLeft - 10);
+  console.log("Daily budget: " + budgetLeft + " requests left for background jobs today; this run may use " + runCap + ".");
+  const reportUsed = async () => { if (reportUsed.done) return; reportUsed.done = true; try { const j = await budgetFetch("POST", { add: wk.sent + 2, job: jobName }); console.log("Daily budget: this run used " + (wk.sent + 2) + "; " + j.left + " left today."); } catch (e) { console.log("Daily budget: could not report usage (" + String(e && e.message || e).slice(0, 80) + ")"); } };
+  globalThis.__bbReportUsed = reportUsed;
   const srv = await serve();
   const port = srv.address().port;
   const pageErrors = [];
@@ -254,6 +273,7 @@ async function main() {
 }
 
 if (require.main === module) {
-  main().then(code => process.exit(code || 0)).catch(e => { console.error("Shadow slate failed: " + (e && e.stack || e)); process.exit(1); });
+  const usedReport = async () => { if (globalThis.__bbReportUsed) await globalThis.__bbReportUsed(); };
+  main().then(async code => { await usedReport(); process.exit(code || 0); }).catch(async e => { console.error("Shadow slate failed: " + (e && e.stack || e)); await usedReport(); process.exit(1); });
 }
 module.exports = { serve };
