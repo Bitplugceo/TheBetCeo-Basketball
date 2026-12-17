@@ -13172,7 +13172,7 @@ document.body.classList.add("dark-mode");
 <div class="engine-lock-title">🔒 TheBetCeo ⚡</div>
 <div class="engine-lock-sub">Enter PIN to unlock</div>
 <div class="engine-lock-sub" style="font-size:10px;opacity:.7;margin-top:6px;">Checked by the server: without your PIN the engine's data and feeds stay closed. One unlock lasts 12 hours on this device.</div>
-<input type="tel" inputmode="numeric" autocomplete="off" maxlength="6" id="engineLockInput" class="engine-lock-input" placeholder="••••" aria-label="Engine access PIN">
+<input type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="6" id="engineLockInput" class="engine-lock-input" placeholder="••••" aria-label="Engine access PIN">
 <button type="button" class="engine-lock-btn" id="engineLockBtn">Unlock</button>
 <div class="engine-lock-error" id="engineLockError"></div>
 </div>
@@ -14276,6 +14276,9 @@ if (_rem429b > 0 && lockSub) lockSub.textContent = "Server cooling down (rate li
 window.__bbLockRetries = (window.__bbLockRetries || 0) + 1;
 if (window.__bbLockRetries <= 20) setTimeout(function () { if (window.__bbLockMode === "unreachable" && overlay && !overlay.classList.contains("hidden")) lockBootCheck(); }, Math.max(_rem429b, 30000));
 }
+/* BB-PIN-INPUT-HYGIENE: iOS Safari restores typed form values on a reload even with
+   autocomplete=off. Start every fresh page load from an empty PIN field. */
+try { var _pinInp0 = document.getElementById("engineLockInput"); if (_pinInp0) _pinInp0.value = ""; } catch (_pinE0) {}
 lockBootCheck();
 async function _sha256Hex(str) {
 const buf = await crypto.subtle.digest("SHA-256", (new TextEncoder).encode(str));
