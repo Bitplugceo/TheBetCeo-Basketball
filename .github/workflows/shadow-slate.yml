@@ -31,7 +31,7 @@ on:
         default: "0"
       worker_cap:
         description: "Max Worker requests this run"
-        default: "4000"
+        default: "2000"
 
 permissions:
   contents: read
@@ -46,22 +46,37 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
+      # Cloudflare budget (owner order 17 Dec 2026: "stay under the 100k Cloudflare limit"). Back-to-back runs of
+      # up to 4,000 Worker requests used the free plan's 100,000 daily requests (error 1027). Now: at most about
+      # one run an hour (a chained run waits until an hour after this run started; a scheduled run is skipped when
+      # another run started in the last 50 min) and 2,000 Worker requests a run: at most ~50,000 a day.
+      - name: Budget guard (about one run an hour)
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+          N=$(gh api "repos/${{ github.repository }}/actions/workflows/shadow-slate.yml/runs?per_page=10" --jq '[.workflow_runs[] | select(.id != ${{ github.run_id }}) | select(.run_started_at != null) | select((now - (.run_started_at | fromdate)) < 3000)] | length' || echo 0)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$N" != "0" ]; then echo "skip=1" >> "$GITHUB_OUTPUT"; echo "::notice::another slate run started in the last 50 min - skipping this scheduled run"; fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
+        if: steps.guard.outputs.skip != '1'
         with:
           node-version: 20
       - name: Install headless Chromium
+        if: steps.guard.outputs.skip != '1'
         run: |
           npm i --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
       - name: Predict the slate in shadow mode
+        if: steps.guard.outputs.skip != '1'
         env:
           BB_SHADOW_MAX: ${{ github.event.inputs.max || '150' }}
           BB_SHADOW_HORIZON_H: ${{ github.event.inputs.horizon_h || '8' }}
           BB_SHADOW_LEAGUES: ${{ github.event.inputs.leagues || '' }}
           BB_SHADOW_DRY: ${{ github.event.inputs.dry_run || '0' }}
           BB_SHADOW_TIMEOUT_MIN: "105"
-          BB_WORKER_RUN_CAP: ${{ github.event.inputs.worker_cap || '4000' }}
+          BB_WORKER_RUN_CAP: ${{ github.event.inputs.worker_cap || '2000' }}
           BB_SHADOW_OUT: shadow-slate-status.json
           BB_ENGINE_PIN: ${{ secrets.BB_ENGINE_PIN }}
         run: node tools/shadow-slate-job.js
@@ -78,10 +93,10 @@ jobs:
       # keeps being predicted around the clock; the hourly cron above is only a backup. A run
       # that found nothing new waits 20 minutes first, to spare the Worker's daily requests.
       - name: Start the next slate run
-        if: always() && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1'
+        if: always() && steps.guard.outputs.skip != '1' && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          P=$(node -e "try{const s=require('./shadow-slate-status.json').status||{};console.log((s.predicted||0)+(s.uploadedImmediately||0))}catch(e){console.log(0)}")
-          if [ "$P" = "0" ]; then sleep 1200; fi
+          W=$(( ${T0:-0} + 3600 - $(date +%s) ))
+          if [ "$W" -gt 0 ]; then echo "waiting ${W}s so runs start at most once an hour"; sleep "$W"; fi
           gh workflow run shadow-slate.yml --ref main || echo "could not start the next run (the hourly schedule remains)"
