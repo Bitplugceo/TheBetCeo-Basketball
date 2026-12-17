@@ -1,3 +1,4 @@
+import * as BBS from "./worker/bb-snapshot.js";
 /* TheBetCeo basketball worker.
    Serves the engine's user-driven routes: SportyBet list/event/book/booking/live,
    engine storage, vault sync and stats. Every upstream SportyBet call is paced
@@ -3017,17 +3018,46 @@ async function cbEventsBatchRoute(request, url, env) {
 }
 __name(cbEventsBatchRoute, "cbEventsBatchRoute");
 
+/* BB-SB-SNAPSHOT-V1: lines come from the stored SportyBet snapshot (worker/bb-snapshot.js), built by the cron
+   one page at a time, at least 10 min apart. Cloudbet is paused: its routes stay under /sporty/cb/* for diagnostics. */
+async function bbSnapshotEventsBatch(url, env) {
+  const seen = {}, ids = []; const t0 = Date.now();
+  String(url.searchParams.get("ids") || "").split(",").forEach(function (x) { const m = /^(?:sr:match:)?(\d{1,12})$/.exec(String(x || "").trim()); if (m && !seen[m[1]] && ids.length < 15) { seen[m[1]] = 1; ids.push(m[1]); } });
+  const events = {}, missing = [];
+  for (const id of ids) { const r = await BBS.bbsEventResponse(env, id); if (r.status === 200) events["sr:match:" + id] = r.body; else missing.push("sr:match:" + id); }
+  return bbSportyJson({ ok: true, route: "/sporty/events", provider: "sportybet-snapshot", events: events, missing: missing, count: Object.keys(events).length, durationMs: Date.now() - t0, at: Date.now() }, 200, BB_SPORTY_CORS);
+}
+async function bbSnapshotStatus(env) {
+  const meta = await BBS.bbsMeta(env), idx = await BBS.bbsIndex(env), now = Date.now();
+  return bbSportyJson({ ok: true, provider: "sportybet-snapshot", gapMs: BBS.BBS_GAP_MS, snapshot: idx ? Object.assign({ ageMs: now - Number(idx.at || 0) }, idx) : null,
+    lastAt: meta.lastAt || null, lastOkAt: meta.lastOkAt || null, lastErr: meta.lastErr || null, pausedUntil: meta.pausedUntil || 0, pauseMs: meta.pauseMs || 0,
+    limitedTotal: meta.limitedTotal || 0, lastLimitAt: meta.lastLimitAt || null, pageSize: meta.size || BBS.BBS_PAGE, log: meta.log || [], lastCron: meta.lastCron || null }, 200, BB_SPORTY_CORS);
+}
+async function bbSnapshotCron(env) {
+  return BBS.bbsRefresh(env, { fetchPage: async function (page, size) {
+    const out = await sbGateFetch(env, "snapshot:" + page, BB_SPORTY_BASE + BBS.bbsListPath(page, size), 25000, "list", BB_SPORTY_HEADERS, 60000);
+    const parsed = sbParseUpstream(out);
+    return { status: out && out.status || 0, text: out && out.text || "", rateLimited: parsed.rateLimited || (out && out.gate === "cooldown"), error: out && out.error || null };
+  } });
+}
 async function bbSportyRoute(request, url, env, ctx) {
   const p = url.pathname;
   if (p === "/sporty/booking") return bbSportyBookingRoute(request, url, env);
   if (p === "/sporty/book") return bbSportyBookRoute(request, env);
   if (p === "/sporty/cache-status") return sbCacheStatusRoute(request, url, env);
-  if (p !== "/sporty/list" && p !== "/sporty/event" && p !== "/sporty/events") return null;
+  if (p === "/sporty/snapshot-status") return bbSnapshotStatus(env);
+  const cb = p.indexOf("/sporty/cb/") === 0; const q = cb ? "/sporty/" + p.slice(11) : p;
+  if (q !== "/sporty/list" && q !== "/sporty/event" && q !== "/sporty/events") return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
-  if (p === "/sporty/list") return cbListRoute(request, url, env);
-  if (p === "/sporty/events") return cbEventsBatchRoute(request, url, env);
-  return cbEventRoute(request, url, env);
+  if (cb) { /* Cloudbet: paused, kept for diagnostics only */
+    if (q === "/sporty/list") return cbListRoute(request, url, env);
+    if (q === "/sporty/events") return cbEventsBatchRoute(request, url, env);
+    return cbEventRoute(request, url, env);
+  }
+  if (q === "/sporty/list") { const page = Math.min(40, Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1)); const r = await BBS.bbsListResponse(env, page); return bbSportyJson(r.body, r.status, r.status === 200 ? sbCacheHeaders("hit", r.ageMs, { "X-Sporty-Upstream": "sportybet-snapshot", "X-Sporty-Store": "snapshot" }) : BB_SPORTY_CORS); }
+  if (q === "/sporty/events") return bbSnapshotEventsBatch(url, env);
+  const r = await BBS.bbsEventResponse(env, url.searchParams.get("id")); return bbSportyJson(r.body, r.status, r.status === 200 ? sbCacheHeaders("hit", r.ageMs, { "X-Sporty-Upstream": "sportybet-snapshot", "X-Sporty-Store": "snapshot" }) : BB_SPORTY_CORS);
 }
 __name(bbSportyRoute, "bbSportyRoute");
 
@@ -5142,6 +5172,11 @@ __name(learnHandlePost, "learnHandlePost");
 var worker_v3_default = {
   async scheduled(controller, env, ctx) {
     try { await sbGateCall(env, { op: "ensurealarm" }); } catch (_e) {}
+    /* BB-SB-SNAPSHOT-V1: at most one SportyBet list request per run, at least 10 min apart */
+    try {
+      const r = await bbSnapshotCron(env);
+      if (r && r.job) { try { const m = await BBS.bbsMeta(env); m.lastCron = Object.assign({ at: Date.now() }, r); await env.BRAIN_BUCKET.put(BBS.BBS_PREFIX + "meta.json", JSON.stringify(m)); } catch (_m) {} }
+    } catch (_s) {}
   },
   /* [AUDIT-LOCKED #14] an exception in any route returns JSON with CORS headers, so the app
      sees the real error instead of a browser "network error". */
@@ -5201,7 +5236,7 @@ var worker_v3_default = {
         return jsonResponse({ ok: false, error: "bb_engine_unreachable" }, 502);
       }
     }
-    if (url.pathname === "/sporty/list" || url.pathname === "/sporty/event" || url.pathname === "/sporty/events" || url.pathname === "/sporty/book" || url.pathname === "/sporty/booking" || url.pathname === "/sporty/cache-status") {
+    if (url.pathname === "/sporty/list" || url.pathname === "/sporty/event" || url.pathname === "/sporty/events" || url.pathname === "/sporty/book" || url.pathname === "/sporty/booking" || url.pathname === "/sporty/cache-status" || url.pathname === "/sporty/snapshot-status" || url.pathname.indexOf("/sporty/cb/") === 0) {
       const _sporty = await bbSportyRoute(request, url, env, ctx);
       if (_sporty)
         return _sporty;

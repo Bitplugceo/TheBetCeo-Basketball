@@ -1,0 +1,50 @@
+/* BB-SB-SNAPSHOT-V1 tests. Test data only (shaped like SportyBet's pcUpcomingEvents reply); nothing here is stored. */
+import * as S from "../worker/bb-snapshot.js";
+let pass = 0, fail = 0; const ok = (name, c, extra) => { if (c) pass++; else { fail++; console.log("  FAIL " + name + (extra ? " — " + extra : "")); } };
+const store = new Map(); const R2 = { get: async (k) => store.has(k) ? { text: async () => store.get(k) } : null, put: async (k, v) => { store.set(k, String(v)); } };
+const ENV = { BRAIN_BUCKET: R2 };
+const T0 = Date.UTC(2026, 11, 17, 18), M = 60e3;
+const mk = (id, spec, fav, oa, ob, ids) => ({ id, desc: id === "223" ? "Handicap" : id === "219" ? "Winner" : "Over/Under", specifier: spec, status: 0, favourite: fav, outcomes: [{ id: ids[0], desc: ids[0] === "12" ? "Over" : "Home", odds: oa, isActive: 1 }, { id: ids[1], desc: ids[1] === "13" ? "Under" : "Away", odds: ob, isActive: 1 }] });
+const ev = (n, t, tn, cat) => ({ eventId: "sr:match:" + n, homeTeamName: "Home " + n, awayTeamName: "Away " + n, estimateStartTime: t, status: 0, sport: { category: { id: "c" + cat, name: cat, tournament: { id: "sr:tournament:" + tn, name: "League " + tn } } },
+  markets: [mk("225", "total=160.5", 1, "1.87", "1.93", ["12", "13"]), mk("225", "total=162.5", 0, "2.05", "1.75", ["12", "13"]), mk("223", "hcp=-4.5", 1, "1.9", "1.9", ["1714", "1715"]), mk("999", "", 0, "2", "2", ["1", "2"])] });
+const body = (events, total) => ({ bizCode: 10000, data: { totalNum: total, tournaments: [{ id: "x", name: "y", events }] } });
+const many = [ev(1, T0 + 120 * M, 1, "Spain"), ev(2, T0 + 180 * M, 2, "Italy"), ev(3, T0 + 60 * M, 3, "Simulated Reality League")];
+for (let i = 10; many.length < 100; i++) many.push(ev(i, T0 + (200 + i) * M, 1, "Spain"));
+const page1 = body(many, 101);
+const page2 = body([ev(4, T0 + 300 * M, 1, "Spain")], 101);
+
+ok("list path: basketball, the engine's markets, one 100-row page", S.bbsListPath(2) === "pcUpcomingEvents?sportId=sr%3Asport%3A2&marketId=219,223,225,68,90,227,228,69,70,236&pageSize=100&pageNum=2");
+const m0 = S.bbsMarket(page1.data.tournaments[0].events[0].markets[0]);
+ok("market: favourite -> cbMain, open with two prices -> not suspended", m0.cbMain === true && m0.suspended === false && m0.outcomes[0].odds === "1.87");
+ok("market: unknown id dropped", S.bbsMarket({ id: "999" }) === null);
+ok("market: closed market is suspended", S.bbsMarket(Object.assign({}, page1.data.tournaments[0].events[0].markets[0], { status: 2 })).suspended === true);
+
+let calls = [];
+const deps = (reply) => ({ fetchPage: async (p, size) => { calls.push(p + "/" + size); return reply(p); } });
+let r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page1) })), T0);
+ok("run 1: one request (page 1), simulated league dropped, 2 pages known", r.ok && r.job === "snapshot" && calls.join() === "1/100" && r.n === 99 && r.nPages === 2 && r.partial && r.skipped.simulated === 1, JSON.stringify(r));
+r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page2) })), T0 + 5 * M);
+ok("5 min later: nothing sent (10-min floor)", r.job === null && r.why === "gap" && calls.length === 1);
+r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page2) })), T0 + 10 * M);
+ok("10 min later: page 2, merged, complete", r.job === "snapshot" && calls.join() === "1/100,2/100" && r.n === 100 && !r.partial && r.next === 1, JSON.stringify(r));
+r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page1) })), T0 + 15 * M);
+ok("complete 2-page snapshot: nothing sent at 15 min (each page every 20 min)", r.job === null && calls.length === 2 && S.bbsDue(JSON.parse(store.get(S.BBS_PREFIX + "snap.json")), {}, T0 + 15 * M).why === "fresh");
+r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: '{"bizCode":19411,"message":"Rate limit exceeded. Please try again later."}' })), T0 + 20 * M);
+ok("20 min: page 1 due; a refusal pauses snapshot reads for 10 min", calls.length === 3 && r.error === "rate_limited" && r.pausedMs === 10 * M);
+r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page1) })), T0 + 25 * M);
+ok("no request while paused", r.job === null && r.why === "paused" && calls.length === 3);
+r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page1) })), T0 + 31 * M);
+ok("after the pause: page 1 again", calls.length === 4 && calls[3] === "1/100" && r.job === "snapshot" && r.ok && r.n === 100, JSON.stringify(r));
+r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: '{"bizCode":19411}' })), T0 + 41 * M);
+const meta = JSON.parse(store.get(S.BBS_PREFIX + "meta.json"));
+ok("a clean answer reset the pause; the next refusal starts at 10 min again", r.pausedMs === 10 * M && meta.limitedTotal === 2 && calls[4] === "2/100");
+
+/* reads */
+const L = await S.bbsListResponse(ENV, 1, T0 + 45 * M);
+ok("/sporty/list page 1: SportyBet events in the old envelope (__tn, markets, tournaments)", L.status === 200 && L.body.ok && L.body.provider === "sportybet-snapshot" && L.body.events.length === 100 && L.body.events[0].__tn === "League 1" && L.body.data.tournaments.length === 2 && L.body.endOfData === true && L.body.totalNum === 100, JSON.stringify(L.body).slice(0, 300));
+const E = await S.bbsEventResponse(ENV, "sr:match:2", T0 + 45 * M);
+ok("/sporty/event: one match with its markets, main line flagged", E.status === 200 && E.body.data.homeTeamName === "Home 2" && E.body.markets.length === 3 && E.body.markets.filter((m) => m.cbMain).length === 2 && E.body.data.tournament.name === "League 2");
+const E2 = await S.bbsEventResponse(ENV, "777", T0 + 45 * M);
+ok("/sporty/event for a match not listed: 404 with a reason", E2.status === 404 && E2.body.error === "event_not_in_snapshot");
+ok("bad id refused", (await S.bbsEventResponse(ENV, "abc")).status === 400);
+console.log(`bb-snapshot tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);
