@@ -42,9 +42,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Cloudflare's free plan allows 100,000 worker requests a day for the whole basketball account (owner order 18 Dec 2026:
-      # background jobs may use the account up to 70,000 (70k background, 30k kept for the app)). Before each run the job reads today's REAL count from Cloudflare's
+      # background jobs may use the account up to 90,000 (90k background, 10k kept for the app)). Before each run the job reads today's REAL count from Cloudflare's
       # analytics (read-only, the deploy token) - the app, the cron, the bb-engine proxy hops and every job included - and
-      # skips the run at 70,000; a run that starts gets at most half of what is left (a page request can cost two).
+      # skips the run at 90,000; a run that starts gets at most half of what is left (a page request can cost two).
       - name: Check today's Cloudflare usage
         id: cf
         env:
@@ -52,7 +52,7 @@ jobs:
         run: |
           T="$(printf '%s' "$RAW" | tr -d '[:space:]')"
           if [ -z "$T" ]; then echo "no token: the job's own daily allowance applies"; exit 0; fi
-          CF_TOKEN="$T" CF_ACC="c5da7775c48475130285f1ebafd15c20" python3 tools/cf-usage.py --guard 70000 || echo "usage check failed: the job's own daily allowance applies"
+          CF_TOKEN="$T" CF_ACC="c5da7775c48475130285f1ebafd15c20" python3 tools/cf-usage.py --guard 90000 || echo "usage check failed: the job's own daily allowance applies"
       - uses: actions/setup-node@v4
         if: steps.cf.outputs.over != '1'
         with:

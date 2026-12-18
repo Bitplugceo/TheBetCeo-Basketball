@@ -88,8 +88,8 @@ async function main() {
     const r = await fetch(workerBaseUrl() + "/budget/v1/automation", { method, headers: h, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => null); if (!r.ok || !j || !j.ok) throw new Error("budget route HTTP " + r.status); return j;
   };
-  /* BB-CF-GUARD-V1 (owner order 18 Dec 2026: background jobs may use the account up to 70,000 a day; owner order 18 Dec: 70k background, 30k for the app). The workflow
-     reads the account's REAL count for today from Cloudflare's analytics and passes what is left below 70,000
+  /* BB-CF-GUARD-V1 (owner order 18 Dec 2026: background jobs may use the account up to 90,000 a day; owner order 18 Dec: 90k background, 10k for the app). The workflow
+     reads the account's REAL count for today from Cloudflare's analytics and passes what is left below 90,000
      (BB_CF_LEFT). A page request can cost the account two requests (/bb/* goes on to the bb-engine worker), so a
      run gets at most half of it. Without that reading (no token, analytics down) the old blind allowance applies:
      40,000 counted requests a day for all background jobs together. */
@@ -102,11 +102,11 @@ async function main() {
     if (cfLeft != null) {
       /* BB-CF-PACE-V1 (18 Dec 2026): spread what is left over the hours left in the UTC day (at most twice the even
          pace, never under 1,000 page requests while that much is left), so an early heavy hour cannot use the whole
-         70,000 and stop the slate for the rest of the day. */
+         90,000 and stop the slate for the rest of the day. */
       const half = Math.floor(cfLeft / 2), hoursLeft = Math.max(1, 24 - new Date().getUTCHours());
       const paced = Math.min(half, Math.max(1000, Math.floor(2 * half / hoursLeft)));
       budgetLeft = Math.min(b.left, paced);
-      console.log("Cloudflare (whole account, today): " + cfLeft + " requests left before 70,000; " + hoursLeft + " h left in the UTC day; this run's share: " + budgetLeft + " page requests.");
+      console.log("Cloudflare (whole account, today): " + cfLeft + " requests left before 90,000; " + hoursLeft + " h left in the UTC day; this run's share: " + budgetLeft + " page requests.");
     } else {
       budgetLeft = Math.max(0, Math.min(b.left, BLIND_DAILY - (Number(b.used) || 0)));
       console.log("Cloudflare usage not read - blind allowance: " + budgetLeft + " of " + BLIND_DAILY + " left today.");
