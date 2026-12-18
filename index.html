@@ -67684,9 +67684,21 @@ specifier: String(q.specifier || "")
 const _stashEventId = bbALNormCbEventId(r.eventId || r.event && r.event.eventId || data.eventId);
 if (Object.keys(inv).length && _stashEventId) {
 window.__bbSportyPriceStash = window.__bbSportyPriceStash || {};
+let _stashFixture = "";
+try {
+const _fsx = document.getElementById("fixtureSelect");
+_stashFixture = String(_fsx && _fsx.value || "");
+} catch (_fx) {}
+/* BB-AP-BOOK-MATCH-V1: the entry also records the fixture it was filled for, the teams and the line provider, so
+   Auto Parlay can find it from the fixture (whose id is the stats feed's, not the line feed's). */
 window.__bbSportyPriceStash[bbALStashKey(league, _stashEventId, engA, engB)] = {
 at: Date.now(),
 eventId: _stashEventId,
+fixture: _stashFixture,
+league: String(league || ""),
+teamA: String(engA || ""),
+teamB: String(engB || ""),
+provider: String(data && data._bbProvider || ""),
 prices: inv
 };
 try {
@@ -78418,26 +78430,22 @@ rankBy: "WIN"
 }, cfg || {}));
 };
 t("#I7 refreshed price inside policy passes and drift is recorded", _iGate(1.8).ok && Math.abs(_iGate(1.8).driftPct + 5.2631578947) < 1e-6);
-t("#I7 price below configured minimum is rejected", !_iGate(1.8, {
+/* BB-AP-NO-PRICE-BLOCK-V1: owner 18 Dec 2026, no leg is kept off the slip because of its price or EV */
+t("#I7 a price below a configured minimum no longer blocks the leg", _iGate(1.8, {
 minOdds: 1.85
 }).ok);
-t("#I7 adverse drift beyond tolerance is rejected; within tolerance passes", !_iGate(1.7, {
+t("#I7 an adverse price move never blocks the leg; the drift is still recorded", _iGate(1.7, {
 priceDriftMode: "tolerance",
 maxAdverseDriftPct: 5
-}).ok && _iGate(1.85, {
-priceDriftMode: "tolerance",
-maxAdverseDriftPct: 5
-}).ok);
-t("#I7 strict mode rejects any adverse move", !_iGate(1.89, {
+}).ok && _iGate(1.89, {
 priceDriftMode: "strict"
-}).ok && _iGate(1.9, {
-priceDriftMode: "strict"
-}).ok);
+}).ok && Math.abs(_iGate(1.7).driftPct + 10.5263157895) < 1e-6);
 t("#I7 EV is still recomputed at live price for audit, but no longer blocks a leg", Math.abs(_iGate(1.7).ev - (.62 * .7 - .38)) < 1e-9 && _iGate(1.5, {
 skipNegEv: false
 }).ok);
-t("#I7 missing / invalid live prices are rejected", [ null, "", NaN, 1, .5, 100 ].every(function(v) {
-return !_iGate(v).ok;
+t("#I7 missing / invalid live prices book as a leg without a price", [ null, "", NaN, 1, .5, 100 ].every(function(v) {
+var r = _iGate(v);
+return r.ok && r.noPrice === true;
 }));
 }
 } catch (_iE) {
@@ -79575,7 +79583,7 @@ leagues: [],
 minGrade: "C",
 ttlH: 0,
 diversify: false,
-skipNegEv: true,
+skipNegEv: false,
 skipNegEvPolicyVersion: 2,
 rankBy: "WIN",
 onlyPriced: false,
@@ -79611,11 +79619,8 @@ s.cfg.gradeAC = 1;
 s.cfg.minGrade = s.cfg.minGrade === "A" || s.cfg.minGrade === "B" ? s.cfg.minGrade : "C";
 s.cfg.ttlH = Number.isFinite(Number(s.cfg.ttlH)) && Number(s.cfg.ttlH) >= 0 ? Number(s.cfg.ttlH) : 0;
 s.cfg.diversify = !!s.cfg.diversify;
-if (Number(s.cfg.skipNegEvPolicyVersion || 0) < 2) {
-s.cfg.skipNegEv = true;
-s.cfg.skipNegEvPolicyVersion = 2;
-}
-s.cfg.skipNegEv = !!s.cfg.skipNegEv;
+s.cfg.skipNegEv = false; /* BB-AP-NO-EV-GATE-V1 */
+s.cfg.skipNegEvPolicyVersion = 3;
 s.cfg.rankBy = [ "WIN", "EV", "TIME" ].includes(String(s.cfg.rankBy || "").toUpperCase()) ? String(s.cfg.rankBy).toUpperCase() : "WIN";
 s.cfg.onlyPriced = false; /* BB-AP-NOPRICE-OK-V1: a leg with a SportyBet line is never dropped for a missing price */
 s.cfg.minOdds = s.cfg.minOdds != null && s.cfg.minOdds !== "" && Number.isFinite(Number(s.cfg.minOdds)) && Number(s.cfg.minOdds) > 1 ? Number(s.cfg.minOdds) : null;
@@ -79974,14 +79979,38 @@ var norm = function(v) {
 var t = String(v == null ? "" : v).trim().replace(/^sr:match:/i, "");
 return /^\d{1,12}$/.test(t) ? t : "";
 };
-var evId = norm(meta && meta.eventId) || norm(g && g.eventId) || norm(g && g.value);
-if (!evId) return 0;
-var entry = null;
+/* BB-AP-BOOK-MATCH-V1 18 Dec 2026 (owner: "why is this auto parlay page not showing book on SportyBet"). The fixture's
+   id (meta.eventId, g.value) is the stats feed's match id, while the stash is keyed by the line feed's id, so the
+   id test never matched and every leg was left without a booking identity. The entry is now found by the fixture it
+   was filled for, then by the line-feed id, then by league and both team names. No age limit: the entry is the one
+   whose lines this run just used. Lines served from Cloudbet carry Cloudbet's match id, which SportyBet does not
+   know, so those legs get no identity rather than a wrong one. */
+var tn = function(v) {
+return String(v == null ? "" : v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+};
+var fixIds = [ meta && meta.eventId, g && g.value, g && g.eventId ].map(function(v) {
+return String(v == null ? "" : v).trim();
+}).filter(Boolean);
+var evIds = fixIds.map(norm).filter(Boolean);
+var homeN = tn(meta && (meta.homeTeam || meta.homeTeamName) || g && g.home), awayN = tn(meta && (meta.awayTeam || meta.awayTeamName) || g && g.away);
+var lg = String(g && g.league || "").toLowerCase();
+var entry = null, rank = 0;
 Object.keys(stash).forEach(function(k) {
 var e = stash[k];
-if (e && e.prices && norm(e.eventId) === evId && (!entry || Number(e.at) > Number(entry.at))) entry = e;
+if (!e || !e.prices) return;
+var r = e.fixture && fixIds.indexOf(String(e.fixture)) >= 0 ? 3 : evIds.indexOf(norm(e.eventId)) >= 0 ? 2 : 0;
+if (!r && homeN && awayN && e.teamA && e.teamB && (!lg || !e.league || String(e.league).toLowerCase() === lg)) {
+var a = tn(e.teamA), b = tn(e.teamB);
+if (a === homeN && b === awayN || a === awayN && b === homeN) r = 1;
+}
+if (r && (r > rank || r === rank && Number(e.at) > Number(entry.at))) {
+entry = e;
+rank = r;
+}
 });
-if (!entry || !(Date.now() - Number(entry.at) < 30 * 60000)) return 0;
+if (!entry || /cloudbet/i.test(String(entry.provider || "")) && !/snapshot/i.test(String(entry.provider || ""))) return 0;
+var evId = norm(entry.eventId);
+if (!evId) return 0;
 var n = 0;
 picks.forEach(function(p) {
 if (!p || typeof p !== "object" || p.sportyBook) return;
@@ -81895,8 +81924,8 @@ rankBy: activeRankMode,
 minGrade: S.cfg.minGrade || "C",
 ttlH: Number(S.cfg.ttlH) || 0,
 diversify: !!S.cfg.diversify,
-skipNegEv: !!S.cfg.skipNegEv,
-onlyPriced: !!S.cfg.onlyPriced,
+skipNegEv: false, /* BB-AP-NO-EV-GATE-V1: owner 18 Dec 2026, neither EV nor price keeps a leg out of the slip */
+onlyPriced: false,
 requireBookIdentity: true,
 oddsOf: function(_game, candidate) {
 return fin(candidate && candidate.odds) ? Number(candidate.odds) : NaN;
@@ -82034,7 +82063,7 @@ rows.push(row(b, gr.g, true, 0, 0));
 });
 if (ctx.fullView !== true && liveRows.length) rows.push.apply(rows, liveRows);
 if (hardHiddenGames) selectionNote = (selectionNote ? selectionNote + " " : "") + hardHiddenGames + " game" + (hardHiddenGames === 1 ? "" : "s") + " hidden by the Hard-mode H2H rule (visible again in Normal mode).";
-var countHead = ctx.fullView !== true && groups.length ? '<div class="apSectionTitle">Qualifying plays · ' + groups.length + " · Selected legs · " + ctx.tableSel.length + " (" + activeRankMode + ")</div>" + (selectionNote ? '<div class="apMuted" style="padding:2px 12px 8px;font-size:12px;line-height:1.35">' + esc(selectionNote) + "</div>" : "") : "";
+var countHead = ctx.fullView !== true && groups.length ? '<div class="apSectionTitle">Qualifying plays · ' + groups.length + " · Selected legs · " + ctx.tableSel.length + " (" + activeRankMode + ")</div>" + "" /* BB-AP-NO-NOTE-V1: owner 18 Dec 2026, no notes above the table */ : "";
 wrap.innerHTML = countHead + capNote + '<div class="apTblWrap"><table id="apAllTbl"' + (ctx.fullView === true ? ' class="apFull"' : "") + "><thead><tr>" + "<th>Time</th><th>League</th><th>Match</th><th>Market</th><th>Line</th><th>Pick</th><th>Grade</th><th>Win%</th>" + "</tr></thead><tbody>" + rows.join("") + "</tbody></table></div>";
 }
 function makeSlipSnapshot(sel) {
@@ -82376,44 +82405,15 @@ mode: String(cfg.priceDriftMode || "ev_only"),
 minOdds: cfg.minOdds == null ? null : Number(cfg.minOdds),
 maxAdverseDriftPct: cfg.maxAdverseDriftPct == null ? null : Number(cfg.maxAdverseDriftPct)
 };
-if (livePrice == null || String(livePrice).trim() === "" || !Number.isFinite(live) || live <= 1 || live >= 100) {
-res.reason = "current live price is missing, invalid or suspended";
-return res;
-}
-var minO = Number(cfg.minOdds);
-if (cfg.minOdds != null && cfg.minOdds !== "" && Number.isFinite(minO) && minO > 1 && live < minO) {
-res.reason = "live price " + live.toFixed(2) + " is below the configured minimum " + minO.toFixed(2);
-return res;
-}
+/* BB-AP-NO-PRICE-BLOCK-V1 18 Dec 2026 (owner: "I don't want any EV stopping that or because of prices"). The price is
+   recorded for the audit only: a missing price books like a leg without one, and neither a minimum price, a price
+   move nor EV keeps a leg off the slip. */
+if (livePrice == null || String(livePrice).trim() === "" || !Number.isFinite(live) || live <= 1 || live >= 100) return apNoPriceGate(g, cfg);
 var sel = oddsOf(g, b);
 if (Number.isFinite(sel) && sel > 1) {
 res.selectionPrice = sel;
 res.driftPct = (live - sel) / sel * 100;
 res.adverse = live < sel - 1e-9;
-}
-if (res.mode === "strict") {
-if (!Number.isFinite(res.selectionPrice)) {
-res.reason = "no selection price to compare the live price against; re-select";
-return res;
-}
-if (res.adverse) {
-res.reason = "price moved against the slip (" + res.selectionPrice.toFixed(2) + " to " + live.toFixed(2) + "); re-select";
-return res;
-}
-} else if (res.mode === "tolerance") {
-var tol = Number(cfg.maxAdverseDriftPct);
-if (cfg.maxAdverseDriftPct == null || cfg.maxAdverseDriftPct === "" || !Number.isFinite(tol) || tol < 0) {
-res.reason = "tolerance drift mode has no valid maximum adverse drift configured; re-select";
-return res;
-}
-if (!Number.isFinite(res.selectionPrice)) {
-res.reason = "no selection price to measure drift against; re-select";
-return res;
-}
-if (res.adverse && -res.driftPct > tol + 1e-9) {
-res.reason = "price fell " + (-res.driftPct).toFixed(1) + "% (" + res.selectionPrice.toFixed(2) + " to " + live.toFixed(2) + "), beyond the " + tol + "% tolerance; re-select";
-return res;
-}
 }
 var push = bbResolveKnownPushProbability(b);
 var decisive = g && g.cal && Number.isFinite(Number(g.cal.p)) ? Number(g.cal.p) : Number(b.win);
@@ -111858,6 +111858,90 @@ return orig(msg);
 </style>
 <script id="ap-clear-all-v1">/* AP-CLEAR-ALL-V1: 🗑 Clear also wipes the 🎫 booking message, so nothing from before stays on screen */
 document.addEventListener("click", function (e) { var t = e.target && e.target.closest ? e.target.closest("#apClear") : null; if (!t) return; var o = document.getElementById("apTicketOut"); if (o) o.innerHTML = ""; }, true);
+</script>
+<script id="bb-refresh-fab-v1">/* [BB-REFRESH-FAB-V1] 18 Dec 2026 (owner: "Add a tiny refresh icon on the pane that's moveable which I can drag to any
+   part of the screen so I can use it to refresh the page and it loads the new one"). A small round button that floats
+   above every screen (Auto Parlay included). Drag it anywhere; its place is remembered. A tap (not a drag) asks the
+   service worker for the newest version, lets a waiting one take over, fetches the page past the browser cache and
+   reloads. */
+(function () {
+  "use strict";
+  var KEY = "BB_REFRESH_FAB_POS_V1", SIZE = 38, MARGIN = 6;
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function place(btn, x, y) {
+    var w = window.innerWidth || document.documentElement.clientWidth || 360, h = window.innerHeight || document.documentElement.clientHeight || 640;
+    x = clamp(Number(x), MARGIN, Math.max(MARGIN, w - SIZE - MARGIN)); y = clamp(Number(y), MARGIN, Math.max(MARGIN, h - SIZE - MARGIN));
+    btn.style.left = x + "px"; btn.style.top = y + "px";
+    return { x: x, y: y };
+  }
+  function saved() { try { var o = JSON.parse(localStorage.getItem(KEY) || "null"); return o && isFinite(o.x) && isFinite(o.y) ? o : null; } catch (_e) { return null; } }
+  function save(pos) { try { localStorage.setItem(KEY, JSON.stringify(pos)); } catch (_e) {} }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function refreshToNewest(btn) {
+    btn.disabled = true; btn.classList.add("bbFabSpin");
+    try {
+      var sw = navigator.serviceWorker;
+      var reg = sw && sw.getRegistration ? await sw.getRegistration() : null;
+      if (reg) {
+        try { await Promise.race([reg.update(), wait(6000)]); } catch (_u) {}
+        var waiting = reg.waiting || reg.installing;
+        if (waiting) {
+          var changed = new Promise(function (r) { sw.addEventListener("controllerchange", function () { r(); }, { once: true }); });
+          try { (reg.waiting || waiting).postMessage({ type: "SKIP_WAITING" }); } catch (_p) {}
+          await Promise.race([changed, wait(4000)]);
+        }
+      }
+      try {
+        var ctl = typeof AbortController === "function" ? new AbortController() : null, t = ctl ? setTimeout(function () { ctl.abort(); }, 8000) : 0;
+        await fetch(location.href.split("#")[0], { cache: "reload", credentials: "same-origin", signal: ctl ? ctl.signal : undefined });
+        if (t) clearTimeout(t);
+      } catch (_f) {}
+    } finally {
+      location.reload();
+    }
+  }
+  function install() {
+    if (!document.body || document.getElementById("bbRefreshFab")) return;
+    var st = document.createElement("style");
+    st.textContent = "#bbRefreshFab{position:fixed;z-index:2147483000;width:" + SIZE + "px;height:" + SIZE + "px;border-radius:50%;border:1px solid rgba(255,255,255,.35);" +
+      "background:rgba(17,24,39,.78);color:#fff;font-size:19px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0;margin:0;" +
+      "box-shadow:0 2px 8px rgba(0,0,0,.45);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;cursor:grab;opacity:.85}" +
+      "#bbRefreshFab:active{cursor:grabbing;opacity:1}#bbRefreshFab.bbFabSpin span{display:inline-block;animation:bbFabSpin .8s linear infinite}" +
+      "@keyframes bbFabSpin{to{transform:rotate(360deg)}}";
+    document.head.appendChild(st);
+    var btn = document.createElement("button");
+    btn.id = "bbRefreshFab"; btn.type = "button"; btn.title = "Refresh to the newest version (drag to move)";
+    btn.setAttribute("aria-label", "Refresh the page and load the newest version. Drag to move the button.");
+    btn.innerHTML = "<span aria-hidden=\"true\">\u21bb</span>";
+    document.body.appendChild(btn);
+    var w = window.innerWidth || 360, h = window.innerHeight || 640, s0 = saved();
+    var pos = place(btn, s0 ? s0.x : w - SIZE - 12, s0 ? s0.y : Math.round(h * 0.55));
+    var drag = null;
+    btn.addEventListener("pointerdown", function (e) {
+      if (btn.disabled) return;
+      drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: pos.x, oy: pos.y, moved: false };
+      try { btn.setPointerCapture(e.pointerId); } catch (_c) {}
+      e.preventDefault();
+    });
+    btn.addEventListener("pointermove", function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+      drag.moved = true; pos = place(btn, drag.ox + dx, drag.oy + dy); e.preventDefault();
+    });
+    function end(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var wasDrag = drag.moved; drag = null;
+      try { btn.releasePointerCapture(e.pointerId); } catch (_r) {}
+      if (wasDrag) save(pos); else if (e.type === "pointerup") refreshToNewest(btn);
+    }
+    btn.addEventListener("pointerup", end);
+    btn.addEventListener("pointercancel", end);
+    btn.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); refreshToNewest(btn); } });
+    window.addEventListener("resize", function () { pos = place(btn, pos.x, pos.y); });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", install); else install();
+})();
 </script>
 </body>
 </html>
