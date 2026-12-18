@@ -32469,7 +32469,10 @@ const stored = await readAsyncStorage(primaryKey);
 const storedPayload = typeof stored === "string" ? stored : stored === undefined || stored === null ? "" : JSON.stringify(stored);
 if (storedPayload) {
 _sawStoredBytes = true;
-if (storedPayload === writeResult || _sameJson(storedPayload, writeResult)) _verified = true;
+/* BB-STORAGE-V1: on a busy phone the IndexedDB write can outlast its 6 s timer and still commit, while the
+   fallback wrote a reduced copy to localStorage. The read-back then returns the FULL state, which is exactly what
+   was meant to be saved; that is a verified save, not a failure. */
+if (storedPayload === writeResult || storedPayload === payload || _sameJson(storedPayload, writeResult) || _sameJson(storedPayload, payload)) _verified = true;
 }
 }
 if (!_verified) {
@@ -43906,7 +43909,7 @@ validationN: promoted.validationN
 });
 return promoted;
 }
-engineDebug("refreshTrackerSignalSnapshot: candidate FAILED held-out validation, keeping prior snapshot", {
+engineDebug("refreshTrackerSignalSnapshot: candidate not promoted (it did not beat the current snapshot on held-out games); current snapshot kept", {
 z: sigTest.z,
 correctOverBaseline: correctOverBaseline,
 incorrectOverBaseline: incorrectOverBaseline
@@ -54623,6 +54626,9 @@ function bbSpListQuality(entry) {
 if (!entry || !Array.isArray(entry.events)) return -1;
 return (entry.complete ? 2 : entry.capped ? 0 : 1) * 1e13 + (Number(entry.at) || 0);
 }
+try {
+localStorage.removeItem("BB_SP_LIST_CACHE_V1");
+} catch (_spBootE) {}
 function bbSpListStore(next) {
 try {
 if (bbSpListQuality(next) >= bbSpListQuality(typeof _bbSpListCache !== "undefined" ? _bbSpListCache : null)) _bbSpListCache = next;
@@ -54631,19 +54637,13 @@ try {
 _bbSpListCache = next;
 } catch (_spQ2) {}
 }
+/* BB-STORAGE-V1 (18 Dec 2026, phone "The quota has been exceeded"): the fixture list is no longer copied to
+   localStorage. Each SportyBet game carries every market (~23 KB), so 100 games took 2.4 MB of the phone's ~5 MB and
+   the tracker, the archive queue and the learner could no longer save; a full 449-game slate would not fit at all.
+   The copy was only reused when the app reopened within 5 minutes; the list stays in memory for the session and the
+   worker serves it again from its stored snapshot (no SportyBet request). */
 try {
-var _bbSpPersist = _bbSpListCache;
-if (_bbSpPersist && !_bbSpPersist.early && Array.isArray(_bbSpPersist.events) && _bbSpPersist.events.length <= 2500 && _bbSpPersist.at) localStorage.setItem("BB_SP_LIST_CACHE_V1", JSON.stringify({
-at: _bbSpPersist.at,
-total: _bbSpPersist.total,
-pages: _bbSpPersist.pages,
-complete: _bbSpPersist.complete,
-totalPages: _bbSpPersist.totalPages,
-failedPages: _bbSpPersist.failedPages,
-capped: _bbSpPersist.capped,
-staleAgeMs: _bbSpPersist.staleAgeMs,
-events: _bbSpPersist.events
-}));
+localStorage.removeItem("BB_SP_LIST_CACHE_V1");
 } catch (_spPersistE) {}
 return next;
 }
