@@ -6,10 +6,10 @@ let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; 
 const store = new Map();
 const env = { BRAIN_BUCKET: { get: async (k) => store.has(k) ? { text: async () => store.get(k) } : null, put: async (k, v) => { store.set(k, String(v)); }, list: async () => ({ objects: [] }) } };
 const call = async (method, body) => { const r = await W.fetch(new Request("https://w.test/budget/v1/automation", { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined }), env, { waitUntil() {} }); return r.json(); };
-let j = await call("GET"); ok("fresh day: nothing used, 40,000 left", j.ok && j.used === 0 && j.left === 40000 && j.cap === 40000, JSON.stringify(j));
-j = await call("POST", { add: 1500, job: "slate" }); ok("a run reports what it used", j.used === 1500 && j.left === 38500, JSON.stringify(j));
-j = await call("POST", { add: 39000, job: "rebuild" }); ok("one report is capped at 20,000; left never below 0", j.used === 21500 && j.left === 18500, JSON.stringify(j));
-await call("POST", { add: 20000, job: "rebuild" }); j = await call("GET"); ok("used up: 0 left", j.left === 0 && j.used === 41500, JSON.stringify(j));
+let j = await call("GET"); ok("fresh day: nothing used, 95,000 left", j.ok && j.used === 0 && j.left === 95000 && j.cap === 95000, JSON.stringify(j));
+j = await call("POST", { add: 1500, job: "slate" }); ok("a run reports what it used", j.used === 1500 && j.left === 93500, JSON.stringify(j));
+j = await call("POST", { add: 39000, job: "rebuild" }); ok("one report is capped at 20,000; left never below 0", j.used === 21500 && j.left === 73500, JSON.stringify(j));
+for (let i = 0; i < 4; i++) await call("POST", { add: 20000, job: "rebuild" }); j = await call("GET"); ok("used up: 0 left", j.left === 0 && j.used === 101500, JSON.stringify(j));
 /* the job stops before opening a browser when the allowance is used up */
 const pre = path.join(os.tmpdir(), "bb-budget-mock-" + process.pid + ".cjs"), out = path.join(os.tmpdir(), "bb-budget-out-" + process.pid + ".json");
 fs.writeFileSync(pre, `globalThis.fetch = async (u, o) => { const s = String(u); globalThis.__calls = (globalThis.__calls || 0) + 1;
@@ -18,5 +18,18 @@ fs.writeFileSync(pre, `globalThis.fetch = async (u, o) => { const s = String(u);
   throw new Error("unexpected call " + s); };`);
 const log = execFileSync(process.execPath, ["-r", pre, path.join(__dirname, "..", "tools", "shadow-slate-job.js")], { env: Object.assign({}, process.env, { BB_ENGINE_PIN: "x", BB_SHADOW_OUT: out, BB_CHROMIUM_PATH: "/nonexistent" }), encoding: "utf8" });
 ok("job: allowance used up -> stops without error and without a browser", /this run stops here/.test(log) && JSON.parse(fs.readFileSync(out, "utf8")).skipped === "daily budget used", log.slice(0, 300));
+/* BB-CF-GUARD-V1: with the account's real count the job takes half of what is left below 95,000 */
+const runJob = (used, left, cf) => { fs.writeFileSync(pre, `globalThis.fetch = async (u, o) => { const s = String(u);
+  if (s.endsWith("/lock/v1/unlock")) return new Response(JSON.stringify({ ok: true, token: "t", exp: Date.now() + 9e5 }), { status: 200 });
+  if (s.endsWith("/budget/v1/automation")) return new Response(JSON.stringify({ ok: true, used: ${used}, cap: 95000, left: ${left} }), { status: 200 });
+  throw new Error("unexpected call " + s); };`);
+  try { return execFileSync(process.execPath, ["-r", pre, path.join(__dirname, "..", "tools", "shadow-slate-job.js")], { env: Object.assign({}, process.env, { BB_ENGINE_PIN: "x", BB_SHADOW_OUT: out, BB_CHROMIUM_PATH: "/nonexistent", BB_CF_LEFT: cf }), encoding: "utf8", stdio: "pipe" }); }
+  catch (e) { return String(e.stdout || "") + String(e.stderr || ""); } };
+let L = runJob(1000, 94000, "400");
+ok("job: account has 400 left below 95,000 -> 200 page requests -> stops (under 300)", /Cloudflare \(whole account, today\): 400 requests left/.test(L) && /this run stops here/.test(L), L.slice(0, 300));
+L = runJob(1000, 94000, "30000");
+ok("job: account has 30,000 left -> this job may use up to 15,000 (half)", /this job's share: 15000/.test(L), L.slice(0, 400));
+L = runJob(39900, 55100, "");
+ok("job: Cloudflare usage not readable -> blind 40,000 allowance applies (100 left -> stops)", /blind allowance: 100 of 40000/.test(L) && /this run stops here/.test(L), L.slice(0, 300));
 fs.rmSync(pre, { force: true }); fs.rmSync(out, { force: true });
 console.log(`bb budget tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

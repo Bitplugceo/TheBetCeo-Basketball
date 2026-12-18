@@ -88,8 +88,25 @@ async function main() {
     const r = await fetch(workerBaseUrl() + "/budget/v1/automation", { method, headers: h, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => null); if (!r.ok || !j || !j.ok) throw new Error("budget route HTTP " + r.status); return j;
   };
+  /* BB-CF-GUARD-V1 (owner order 18 Dec 2026: background jobs may use the account up to 95,000 a day). The workflow
+     reads the account's REAL count for today from Cloudflare's analytics and passes what is left below 95,000
+     (BB_CF_LEFT). A page request can cost the account two requests (/bb/* goes on to the bb-engine worker), so a
+     run gets at most half of it. Without that reading (no token, analytics down) the old blind allowance applies:
+     40,000 counted requests a day for all background jobs together. */
+  const BLIND_DAILY = 40000;
+  const cfLeftRaw = String(process.env.BB_CF_LEFT || "").trim();
+  const cfLeft = /^\d+$/.test(cfLeftRaw) ? Number(cfLeftRaw) : null;
   let budgetLeft = 0;
-  try { budgetLeft = (await budgetFetch("GET")).left; } catch (e) { console.log("Daily budget: could not be read (" + String(e && e.message || e).slice(0, 80) + ") - nothing is run, to stay under the limit."); }
+  try {
+    const b = await budgetFetch("GET");
+    if (cfLeft != null) {
+      budgetLeft = Math.min(b.left, Math.floor(cfLeft / 2));
+      console.log("Cloudflare (whole account, today): " + cfLeft + " requests left before 95,000; this job's share: " + budgetLeft + " page requests.");
+    } else {
+      budgetLeft = Math.max(0, Math.min(b.left, BLIND_DAILY - (Number(b.used) || 0)));
+      console.log("Cloudflare usage not read - blind allowance: " + budgetLeft + " of " + BLIND_DAILY + " left today.");
+    }
+  } catch (e) { console.log("Daily budget: could not be read (" + String(e && e.message || e).slice(0, 80) + ") - nothing is run, to stay under the limit."); }
   if (budgetLeft < 300) {
     console.log("Daily budget: " + budgetLeft + " Worker requests left for background jobs today - this run stops here (the budget resets at 00:00 UTC).");
     try { require("fs").writeFileSync(process.env.BB_SHADOW_OUT || "shadow-slate-status.json", JSON.stringify({ skipped: "daily budget used", left: budgetLeft })); } catch (_w) {}

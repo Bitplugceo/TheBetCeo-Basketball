@@ -5,8 +5,10 @@
        factsCenter/pcUpcomingEvents?sportId=sr:sport:2&marketId=<the engine's markets>
      - SportyBet reads are at least 10 minutes apart (the tennis engine's evidence, 17 Dec 2026: every
        request sent 10 min or more after the previous one was answered; every refusal came sooner)
-     - a refusal ("rate limit", bizCode 19411, HTTP 429) pauses all snapshot reads for 10 min, doubling up to 4 h;
-       one clean answer resets it. The request also goes through the worker's SportyBet gate, so a refusal
+     - a refusal ("rate limit", bizCode 19411, HTTP 429) pauses all snapshot reads for 10 min, doubling up to 24 h
+       (BB-SB-SNAPSHOT-V2, 18 Dec 2026: at the old 4 h ceiling every try was refused again, 17-18 Dec, so the
+       pause keeps growing and SportyBet is asked at most once a day while it refuses); one clean answer resets it.
+       A request the worker's own gate held back (deps answer gateWait) reached nobody: no pause, no log entry. The request also goes through the worker's SportyBet gate, so a refusal
        anywhere stops every other SportyBet call too.
      - pages are merged: the page just read replaces what was stored from that page number, the other pages
        stay (dropped after 90 min), started matches are dropped. The snapshot's time is its OLDEST page.
@@ -22,7 +24,7 @@ export const BBS_SPORT = "sr:sport:2";
 export const BBS_MARKETS = ["219", "223", "225", "68", "90", "227", "228", "69", "70", "236"];
 export const BBS_PAGE = 100;
 export const BBS_GAP_MS = 10 * 60e3;
-export const BBS_PAUSE0_MS = 10 * 60e3, BBS_PAUSE_MAX_MS = 4 * 3600e3;
+export const BBS_PAUSE0_MS = 10 * 60e3, BBS_PAUSE_MAX_MS = 24 * 3600e3;
 export const BBS_PAGE_KEEP_MS = 90 * 60e3;
 export const BBS_PREFIX = "bb-sb-snapshot/v1/";
 export const BBS_BUCKETS = 16;
@@ -135,6 +137,7 @@ export async function bbsRefresh(env, deps, now) {
   const page = due.page || 1, size = Number(meta.size) || BBS_PAGE;
   meta.lastAt = now; meta.lastPage = page;
   let out; try { out = await deps.fetchPage(page, size); } catch (e) { out = { status: 0, error: String(e && e.message || e) }; }
+  if (out && out.gateWait) { meta.lastGateWait = { at: now, why: out.gateWait }; if (out.retryAfterMs > 0) meta.pausedUntil = Math.max(Number(meta.pausedUntil) || 0, now + Math.min(BBS_PAUSE_MAX_MS, out.retryAfterMs)); await put("meta.json", meta); return { ok: false, job: "snapshot", page, error: "gate_" + out.gateWait, waited: true }; }
   let body = null; try { body = out && out.text ? JSON.parse(out.text) : null; } catch (_e) { body = null; }
   const biz = body && body.bizCode != null ? Number(body.bizCode) : null;
   const limited = !!(out && (out.rateLimited || out.status === 429 || biz === 19411 || /rate limit exceeded/i.test(String(out.text || ""))));

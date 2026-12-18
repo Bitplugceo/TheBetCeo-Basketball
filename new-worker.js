@@ -1779,6 +1779,7 @@ var BB_SPORTY_CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Accept, X-Engine-Call-Site",
+  "Access-Control-Max-Age": "86400",
   "Access-Control-Expose-Headers": "X-Sporty-Upstream, X-Sporty-Upstream-Reason, X-Sporty-Upstream-Status, X-Sporty-Upstream-Request-Start, X-Sporty-Upstream-Response-End, X-Sporty-Upstream-Duration, X-Sporty-Upstream-Attempts, X-Sporty-Since-Previous-Start-Ms, X-Sporty-Since-Previous-Response-End-Ms, X-Sporty-Biz-Code, X-Sporty-Gate-Status, X-Sporty-Gate-Wait-Ms, X-Sporty-Cache, X-Request-Id, Server-Timing"
 };
 var SB_UP_TIMEOUT_MS = 8e3;
@@ -3037,7 +3038,10 @@ async function bbSnapshotCron(env) {
   return BBS.bbsRefresh(env, { fetchPage: async function (page, size) {
     const out = await sbGateFetch(env, "snapshot:" + page, BB_SPORTY_BASE + BBS.bbsListPath(page, size), 25000, "list", BB_SPORTY_HEADERS, 60000);
     const parsed = sbParseUpstream(out);
-    return { status: out && out.status || 0, text: out && out.text || "", rateLimited: parsed.rateLimited || (out && out.gate === "cooldown"), error: out && out.error || null };
+    /* BB-SB-SNAPSHOT-V2: when the gate itself holds the request (cooldown, busy) nothing reached SportyBet: that is a
+       wait, not a refusal, so it must not lengthen the pause or show up in the log as one. */
+    if (out && (out.gate === "cooldown" || out.gate === "busy" || out.gate === "unavailable")) return { status: 0, text: "", gateWait: out.gate, retryAfterMs: Math.max(0, Number(out.retryAfterSec) || 0) * 1000, error: "gate_" + out.gate };
+    return { status: out && out.status || 0, text: out && out.text || "", rateLimited: parsed.rateLimited, error: out && out.error || null };
   } });
 }
 async function bbSportyRoute(request, url, env, ctx) {
@@ -4806,8 +4810,11 @@ var BB_LOCK_FREE_TRIES = 4;
    no matter what"). The free plan allows 100,000 Worker requests a day for the whole account (reset 00:00 UTC).
    The background jobs (shadow slate, Last-10 rebuild) share ONE daily allowance, kept here in R2: a job reads
    what is left before it starts, runs at most that many requests, and reports what it used when it ends. The
-   rest of the day's requests stay for the app, the 5-minute cron and the Durable Object alarm. */
-const BB_AUTOMATION_DAILY = 40000;
+   rest of the day's requests stay for the app, the 5-minute cron and the Durable Object alarm.
+   BB-CF-GUARD-V1 (owner order 18 Dec 2026: "raise the limit even up to 95,000"): the real stop is now the whole
+   account's count read from Cloudflare's analytics before every job (tools/cf-usage.py --guard 95000); this
+   allowance only adds up what the jobs report (in page requests), with the same 95,000 ceiling. */
+const BB_AUTOMATION_DAILY = 95000;
 async function bbAutomationBudgetRoute(request, env) {
   const J = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
   if (!env || !env.BRAIN_BUCKET) return J({ ok: false, error: "no_bucket" }, 503);
@@ -5228,7 +5235,8 @@ var worker_v3_default = {
           headers: {
             "Access-Control-Allow-Origin": "*",
             "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-            "Access-Control-Allow-Headers": "Content-Type, Accept, X-Engine-User, X-Engine-Proxy-Token"
+            "Access-Control-Allow-Headers": "Content-Type, Accept, X-Engine-User, X-Engine-Proxy-Token",
+            "Access-Control-Max-Age": "86400"
           }
         });
       }
@@ -5282,9 +5290,11 @@ var worker_v3_default = {
       return jsonResponse(out, 200, { "Cache-Control": "no-store" });
     }
     if (url.pathname === "/sporty/live") {
-      const _live = await bbLiveRoute(request, url, env);
-      if (_live)
-        return _live;
+      /* BB-SB-LIVE-OFF-V1 (18 Dec 2026, like the tennis worker): the app's live scores and clocks come from
+         Sportradar (_pollLiveGameClocksImpl), so this route no longer sends anything to SportyBet; every SportyBet
+         request left is the one snapshot read and the user's own Book presses. */
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: Object.assign({ "Access-Control-Max-Age": "86400" }, LIVE_CORS, LIVE_NO_STORE) });
+      return liveJson({ ok: false, error: "disabled", reason: "live scores come from Sportradar; SportyBet is read only for the line snapshot", games: [] }, 410);
     }
     if (request.method === "OPTIONS") {
       return textResponse("", 204);

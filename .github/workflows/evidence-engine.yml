@@ -28,12 +28,25 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # Cloudflare's free plan allows 100,000 worker requests a day for the whole basketball account (owner order 18 Dec 2026:
+      # background jobs may use the account up to 95,000). Before each run the job reads today's REAL count from Cloudflare's
+      # analytics (read-only, the deploy token) - the app, the cron, the bb-engine proxy hops and every job included - and
+      # skips the run at 95,000; a run that starts gets at most half of what is left (a page request can cost two).
+      - name: Check today's Cloudflare usage
+        id: cf
+        env:
+          RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          T="$(printf '%s' "$RAW" | tr -d '[:space:]')"
+          if [ -z "$T" ]; then echo "no token: the job's own daily allowance applies"; exit 0; fi
+          CF_TOKEN="$T" CF_ACC="c5da7775c48475130285f1ebafd15c20" python3 tools/cf-usage.py --guard 95000 || echo "usage check failed: the job's own daily allowance applies"
       - uses: actions/setup-node@v4
         with:
           node-version: 20
       - name: Syntax check
         run: node --check tools/evidence-job.js && node --check shared/bb-evidence-engine.js
       - name: Run the Evidence Engine over every saved learner record
+        if: steps.cf.outputs.over != '1'
         env:
           BB_ENGINE_USER: ${{ secrets.BB_ENGINE_USER }}
           BB_ENGINE_PIN: ${{ secrets.BB_ENGINE_PIN }}

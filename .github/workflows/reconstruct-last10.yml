@@ -41,15 +41,31 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+      # Cloudflare's free plan allows 100,000 worker requests a day for the whole basketball account (owner order 18 Dec 2026:
+      # background jobs may use the account up to 95,000). Before each run the job reads today's REAL count from Cloudflare's
+      # analytics (read-only, the deploy token) - the app, the cron, the bb-engine proxy hops and every job included - and
+      # skips the run at 95,000; a run that starts gets at most half of what is left (a page request can cost two).
+      - name: Check today's Cloudflare usage
+        id: cf
+        env:
+          RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          T="$(printf '%s' "$RAW" | tr -d '[:space:]')"
+          if [ -z "$T" ]; then echo "no token: the job's own daily allowance applies"; exit 0; fi
+          CF_TOKEN="$T" CF_ACC="c5da7775c48475130285f1ebafd15c20" python3 tools/cf-usage.py --guard 95000 || echo "usage check failed: the job's own daily allowance applies"
       - uses: actions/setup-node@v4
+        if: steps.cf.outputs.over != '1'
         with:
           node-version: 20
       - name: Install headless Chromium
+        if: steps.cf.outputs.over != '1'
         run: |
           npm i --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
       - name: Rebuild Last-10 inputs from the original sources
+        if: steps.cf.outputs.over != '1'
         env:
+          BB_CF_LEFT: ${{ steps.cf.outputs.left }}
           BB_SHADOW_RECONSTRUCT: "1"
           BB_SHADOW_MAX: ${{ github.event.inputs.max || '400' }}
           BB_SHADOW_DRY: ${{ github.event.inputs.dry_run || '0' }}
@@ -69,7 +85,7 @@ jobs:
       # Each run starts the next one only while it is making real progress (at least 10 games rebuilt and
       # stored this run) and games are still waiting; a run that only meets refusals does not chain.
       - name: Start the next rebuild run while the backlog lasts
-        if: always() && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1'
+        if: always() && steps.cf.outputs.over != '1' && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
