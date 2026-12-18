@@ -1,0 +1,32 @@
+name: R2 storage cleanup (basketball)
+
+# Owner order 18 Dec 2026: "clean up everything that's not necessary". Lists caches and superseded copies
+# (rules in tools/r2-cleanup.py); learner records, the saved learnt base, reports and history records are never touched.
+# The default only lists what would go. Files are deleted only when the workflow is run by hand with mode=delete.
+# Cloudflare API calls only: no Worker requests, nothing counted against the 100k a day.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry (only list) or delete"
+        required: false
+        default: "dry"
+
+concurrency:
+  group: r2-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clean up
+        env:
+          RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          MODE: ${{ github.event.inputs.mode || 'dry' }}
+        run: |
+          T="$(printf '%s' "$RAW" | tr -d '[:space:]')"
+          if [ "$MODE" = "delete" ]; then FLAG="--delete"; else FLAG=""; fi
+          CF_TOKEN="$T" CF_ACC="c5da7775c48475130285f1ebafd15c20" python3 tools/r2-cleanup.py $FLAG

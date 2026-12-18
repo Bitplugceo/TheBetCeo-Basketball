@@ -4116,6 +4116,35 @@ async function bbEvidenceRoute(request, env, url) {
 __name(bbEvidenceRoute, "bbEvidenceRoute");
 /* === BB-EVIDENCE-ROUTE-V1 END === */
 
+/* BB-EVIDENCE-BASE-V1 (owner order 18 Dec 2026: "run the backtest once for all with available games and make it learn
+   from it and save it, not redoing it over and over again"). The evidence job keeps everything it has already learnt
+   from in one gzip file, evidence/v1/<user>/base.json.gz (every learner record it has read, slimmed to what the engine
+   uses). Each run downloads only records that are new or not settled yet, instead of every record every 6 hours.
+   The body is streamed to and from R2 as-is (never parsed here), so its size costs no Worker memory or CPU. */
+var BB_EVIDENCE_BASE_MAX_BYTES = 90 * 1024 * 1024;
+async function bbEvidenceBaseRoute(request, env, url) {
+  if (!env || !env.BRAIN_BUCKET) return learnJson({ ok: false, v: 1, error: "no_bucket" }, 503);
+  const userKey = sanitizeTrackerUser(request.headers.get("X-Engine-User")) || sanitizeTrackerUser(url.searchParams.get("user"));
+  if (!userKey) return learnJson({ ok: false, v: 1, error: "missing_user" }, 400);
+  const key = BB_EVIDENCE_PREFIX + userKey + "/base.json.gz";
+  if (request.method === "GET") {
+    const obj = await env.BRAIN_BUCKET.get(key);
+    if (!obj) return learnJson({ ok: true, v: 1, base: null }, 404);
+    return new Response(obj.body, { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/gzip", "X-Base-Saved": String(obj.uploaded && obj.uploaded.getTime ? obj.uploaded.getTime() : ""), ...TRACKER_NO_STORE_HEADERS } });
+  }
+  if (request.method === "PUT" || request.method === "POST") {
+    const len = Number(request.headers.get("Content-Length") || 0);
+    if (!(len > 20)) return learnJson({ ok: false, v: 1, error: "length_required" }, 411);
+    if (len > BB_EVIDENCE_BASE_MAX_BYTES) return learnJson({ ok: false, v: 1, error: "body_too_large", maxBytes: BB_EVIDENCE_BASE_MAX_BYTES }, 413);
+    const stream = request.body; if (!stream) return learnJson({ ok: false, v: 1, error: "no_body" }, 400);
+    const fixed = new FixedLengthStream(len); request.body.pipeTo(fixed.writable).catch(function () {});
+    await env.BRAIN_BUCKET.put(key, fixed.readable, { httpMetadata: { contentType: "application/gzip" } });
+    return learnJson({ ok: true, v: 1, stored: true, bytes: len });
+  }
+  return learnJson({ ok: false, v: 1, error: "method_not_allowed" }, 405);
+}
+__name(bbEvidenceBaseRoute, "bbEvidenceBaseRoute");
+
 /* ---------------- hist-sync/v1: durable R2 storage for the historical engine ----------------
    Director order (Step 6 pulled forward): the historical ledger and the Step 4 repair
    records must live in durable R2 storage, not only in the browser. Kinds:
@@ -5361,6 +5390,8 @@ var worker_v3_default = {
       return await bbAutomationBudgetRoute(request, env);
     if (url.pathname === "/usage/v1")
       return await bbUsageRoute(env, function (o, st) { return jsonResponse(o, st || 200, { "Cache-Control": "no-store" }); });
+    if (url.pathname === "/evidence/v1/base")
+      return await bbEvidenceBaseRoute(request, env, url);
     if (url.pathname === "/evidence/v1/report" || url.pathname === "/evidence/v1/promotions")
       return await bbEvidenceRoute(request, env, url);
     if (url.pathname.startsWith("/learn-sync/v1/")) {
