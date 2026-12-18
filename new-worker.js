@@ -5012,6 +5012,14 @@ async function learnTombsLoad(env, userKey) {
 async function learnTombsSave(env, userKey, set) {
   await env.BRAIN_BUCKET.put(LEARN_V1_PREFIX + userKey + "/tombstones.json", JSON.stringify(Array.from(set).slice(-LEARN_TOMB_CAP)));
 }
+/* BB-LEARN-RETIRE-V1 (owner order 18 Dec 2026: a game already learnt from is kept at most 120 days): the daily R2
+   cleanup (tools/r2-cleanup.py) lists here the records it removed after 120 days. What was learnt from them stays in
+   the saved learnt base (evidence/v1/<user>/base.json.gz); an upload of one of them (a device or a rebuild sending
+   it again) is skipped, as for a deleted record, so it is not stored again. */
+async function learnRetiredLoad(env, userKey) {
+  try { const o = await env.BRAIN_BUCKET.get(LEARN_V1_PREFIX + userKey + "/retired.json"); if (o) { const j = JSON.parse(await o.text()); const a = Array.isArray(j) ? j : j && Array.isArray(j.ids) ? j.ids : []; return new Set(a.map(String)); } } catch (_e) {}
+  return new Set();
+}
 function learnBatchKeyPrefix(userKey) {
   return userKey + "/b/";
 }
@@ -5200,6 +5208,7 @@ async function learnHandlePost(request, env, userKey, sub) {
     const prefix = learnBatchKeyPrefix(userKey);
     let stored = 0, skipped = 0;
     const tombsForPost = await learnTombsLoad(env, userKey);
+    const retiredForPost = await learnRetiredLoad(env, userKey);
     for (let i = 0; i < rows.length; i += 40) {
       const part = rows.slice(i, i + 40);
       const outs = [];
@@ -5219,7 +5228,7 @@ async function learnHandlePost(request, env, userKey, sub) {
           skipped++;
           continue;
         }
-        if (tombsForPost.has(String(row.id))) {
+        if (tombsForPost.has(String(row.id)) || retiredForPost.has(String(row.id))) {
           skipped++;
           continue;
         }

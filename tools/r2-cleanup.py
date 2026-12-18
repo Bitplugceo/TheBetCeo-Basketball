@@ -31,8 +31,10 @@ KEEP_PICK_COPIES = 10
 LEARNT_KEEP_DAYS = 120
 
 
-def req(url, method="GET"):
-    r = urllib.request.Request(url, method=method, headers={"Authorization": "Bearer " + T})
+def req(url, method="GET", body=None):
+    h = {"Authorization": "Bearer " + T}
+    if body is not None: h["Content-Type"] = "application/json"
+    r = urllib.request.Request(url, method=method, headers=h, data=body)
     with urllib.request.urlopen(r, timeout=60) as res:
         return res.read()
 
@@ -99,18 +101,32 @@ def main():
         cut = (now - LEARNT_KEEP_DAYS * DAY) * 1000
         bpre, rpre = f"learn/{user}/b/", f"learn/{user}/r/"
         rkeys = {o["key"]: o for o in objs if o.get("key", "").startswith(rpre)}
-        out, kept_unlearnt = [], 0
-        for o in objs:
-            k = o.get("key", "")
-            if not k.startswith(bpre): continue
-            bid = k[len(bpre):]; b = batches.get(bid); m = ms_of(o)
+        bkeys = {o["key"][len(bpre):]: o for o in objs if o.get("key", "").startswith(bpre)}
+        old_ = lambda b: (b.get("eventDateMs") or b.get("capturedAtMs") or 0) and (b.get("eventDateMs") or b.get("capturedAtMs")) < cut
+        out, kept_unlearnt, retired = [], 0, []
+        for bid, o in bkeys.items():
+            b = batches.get(bid); m = ms_of(o)
             if not b or not (up.get(bid) and m and abs(up[bid] - m) < 1000): kept_unlearnt += 1; continue
-            t = b.get("eventDateMs") or b.get("capturedAtMs") or 0
-            if not (t and t < cut): continue
-            out.append(o)
+            if not old_(b): continue
+            out.append(o); retired.append(bid)
             if rpre + bid in rkeys: out.append(rkeys[rpre + bid])
-        if out: doomed.setdefault(f"learner records over {LEARNT_KEEP_DAYS} days old, already learnt (kept in the base)", []).extend(out)
+        # learnt records over 120 days old whose stored copy is already gone stay retired too
+        retired += [bid for bid, b in batches.items() if bid not in bkeys and old_(b)]
         print(f"learner records not yet in the learnt base (kept): {kept_unlearnt}")
+        # the retired list is written first: if it cannot be written, no learner record is deleted
+        rkey = API + "/" + urllib.parse.quote(f"learn/{user}/retired.json", safe="")
+        try:
+            try: prev = json.loads(req(rkey)); prev = prev.get("ids", []) if isinstance(prev, dict) else prev
+            except urllib.error.HTTPError as e:
+                if e.code != 404: raise
+                prev = []
+            ids = sorted(set(map(str, prev)) | set(retired))
+            if DELETE and set(ids) != set(map(str, prev)):
+                req(rkey, "PUT", json.dumps({"v": 1, "note": "learnt records retired after 120 days; their learning is kept in evidence/v1/<user>/base.json.gz", "ids": ids}).encode())
+            print(f"retired learner records (uploads of them are skipped): {len(ids)}")
+        except Exception as e:
+            print(f"retired list could not be written ({str(e)[:80]}); no learner record deleted"); out = []
+        if out: doomed.setdefault(f"learner records over {LEARNT_KEEP_DAYS} days old, already learnt (kept in the base)", []).extend(out)
     gone = 0
     for why, os_ in doomed.items():
         mb = sum(int(o.get("size") or 0) for o in os_) / 1e6; gone += mb

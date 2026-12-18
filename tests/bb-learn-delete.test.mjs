@@ -18,4 +18,12 @@ r = await call("GET", "batches?list=1");
 ok("list: only the kept record; tombstones sent so devices drop their copies", r.j && JSON.stringify(r.j.ids) === '["b3"]' && r.j.tombs.includes("b1") && r.j.tombs.includes("b2"), JSON.stringify(r.j));
 r = await call("POST", "batches", { rows: [{ id: "b1", markets: [] }] });
 ok("a device re-uploading a deleted record is refused", r.j && r.j.stored === 0 && r.j.skipped === 1 && !store.has("learn/" + U + "/b/b1"), JSON.stringify(r.j));
+/* BB-LEARN-RETIRE-V1: records retired after 120 days (their learning kept in the learnt base) are not stored again */
+store.set("learn/" + U + "/retired.json", JSON.stringify({ v: 1, ids: ["old9"] }));
+r = await call("POST", "batches", { rows: [{ id: "old9", markets: [] }, { id: "new9", markets: [] }] });
+ok("a retired record sent again is skipped; a new one is stored", r.j && r.j.stored === 1 && r.j.skipped === 1 && !store.has("learn/" + U + "/b/old9") && store.has("learn/" + U + "/b/new9"), JSON.stringify(r.j));
+r = await call("GET", "batches?list=1");
+ok("retiring is not deleting: no tombstone, so the learnt base keeps it", r.j && !r.j.tombs.includes("old9"), JSON.stringify(r.j));
+r = await call("GET", "batches?list=1&meta=1");
+ok("listing with meta answers write times without changing the ids", r.j && JSON.stringify(r.j.ids) === '["b3","new9"]' && r.j.up && typeof r.j.up === "object", JSON.stringify(r.j));
 console.log(`bb learn-delete tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);
