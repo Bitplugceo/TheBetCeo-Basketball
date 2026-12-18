@@ -20,9 +20,12 @@ on:
         description: "Max Worker requests this run"
         default: "5000"
   schedule:
-    # every 6 h between shadow-slate runs (owner order 2026-12-16: finish the V4 rebuild quickly), each capped at
-    # BB_WORKER_RUN_CAP requests (BB-WORKER-BUDGET-V1)
-    - cron: "11 3,9,15,21 * * *"
+    # once a day (18 Dec 2026): the V4 rebuild is done apart from games refused for lasting reasons (433 of 602
+    # rebuilt; 168 refused: league not in the picker, no stored games, fewer than 3 games before the prediction...).
+    # Every run retries those and rebuilt 0-2 games for about 5,000 Worker requests, so four runs a day plus the
+    # self-chain spent about half of the 40,000 daily allowance the shadow slate needs. One daily retry still picks
+    # up games whose data has arrived since.
+    - cron: "11 3 * * *"
 
 permissions:
   contents: read
@@ -63,13 +66,13 @@ jobs:
           path: reconstruct-status.json
           if-no-files-found: ignore
           retention-days: 14
-      # Each run starts the next one while games are still waiting to be rebuilt (GitHub runs
-      # schedules late or skips them); the 6-hourly schedule above stays as a backup.
+      # Each run starts the next one only while it is making real progress (at least 10 games rebuilt and
+      # stored this run) and games are still waiting; a run that only meets refusals does not chain.
       - name: Start the next rebuild run while the backlog lasts
         if: always() && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          LEFT=$(node -e "try{const r=(require('./reconstruct-status.json').status||{}).reconstruct||{};const left=(r.legacyGames||0)-(r.alreadyDone||0)-(r.uploaded||0)-(r.refusedUniqueGames||0);console.log(r.attempted>0&&left>0?left:0)}catch(e){console.log(0)}")
+          LEFT=$(node -e "try{const r=(require('./reconstruct-status.json').status||{}).reconstruct||{};const left=(r.legacyGames||0)-(r.alreadyDone||0)-(r.uploaded||0)-(r.refusedUniqueGames||0);console.log(r.attempted>0&&left>0&&(r.uploaded||0)>=10?left:0)}catch(e){console.log(0)}")
           echo "games still to rebuild: $LEFT"
           if [ "$LEFT" != "0" ]; then sleep 300; gh workflow run reconstruct-last10.yml --ref main || echo "could not start the next run (the schedule remains)"; fi

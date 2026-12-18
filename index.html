@@ -104487,6 +104487,10 @@ async function predictOne(league, fx) {
   var sel = document.getElementById("fixtureSelect");
   var opt = Array.prototype.find.call(sel.options, function (o) { return o && String(o.value) === fx.id; });
   if (!opt) return "OPTION_GONE";
+  /* fast re-predict keeps what THIS game's fetch set: the baseline is taken again just before it. Taken once at the
+     start, every snapshot also carried the fixture lists and caches of every league scanned before it and passed the
+     200 KB limit (18 Dec 2026 02:18 UTC run: 1 snapshot saved, 46 games "no snapshot") */
+  if (FAST) { try { fastBase = window.bbFastRepredict.baseline(); } catch (_fb) { fastBase = null; } }
   sel.value = fx.id;
   window.__bbFixtureFetchP = null;
   onFixtureSelect();
