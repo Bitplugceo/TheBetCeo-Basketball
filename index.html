@@ -104539,13 +104539,21 @@ async function main() {
   /* only leagues with an automatic fixture provider; rotate the starting league every run so
      every league's list is reached across runs even when a run's time budget ends early */
   leagues = leagues.filter(function (v) { return !!providerFor(v); });
-  var rot = leagues.length ? Math.floor(Date.now() / 3600000) % leagues.length : 0;
+  /* stride through the league list: the collect pass reaches about 40-50 leagues before its share of the worker cap,
+     so each hourly run starts SLATE_STRIDE leagues further on and every league is scanned within about 6 runs
+     (a one-league-per-hour shift scanned the same ~75 leagues every run, 18 Dec 2026) */
+  var SLATE_STRIDE = 41;
+  var rot = leagues.length ? (Math.floor(Date.now() / 3600000) * SLATE_STRIDE) % leagues.length : 0;
   leagues = leagues.slice(rot).concat(leagues.slice(0, rot));
   status.leagueCount = leagues.length;
   var now = Date.now(), budget = OPT.max, deadline = status.startedAtMs + OPT.budgetMs;
   if (q.settle !== "0") { status.settle = await settleHeadless(); save(); log("settle pass: " + JSON.stringify({ changed: status.settle.changed, waitingAfter: status.settle.waitingAfter, uploaded: status.settle.upload && status.settle.upload.uploaded })); }
   try { if (FAST) fastBase = window.bbFastRepredict.baseline(); } catch (_fb) { fastBase = null; }
   function nearWorkerCap() { var WB = window.__bbWorkerBudget; return !!(WB && (WB.refusedOverCap > 0 || WB.sent >= WB.cap * 0.85)); }
+  /* collecting fixtures may use at most 40% of the run's worker cap: the rest is kept for predicting. On 18 Dec 2026
+     00:18 UTC the collect pass ran to the 85% stop (1,705 of 2,000, 1,201 of them Sportradar fixture lists) and the
+     run predicted 0 of the 100 games it had found. */
+  function collectCapHit() { var WB = window.__bbWorkerBudget; return !!(WB && (WB.refusedOverCap > 0 || WB.sent >= WB.cap * 0.4)); }
   /* [AUDIT-LOCKED #259] BB-SHADOW-SLATE-V2 (owner order 2026-12-16): (1) collect every league's
      fixtures first, (2) predict the whole day's games in kickoff order across all leagues — the
      window runs to the end of the current day (the job runs the page on Nigerian time) and at
@@ -104563,7 +104571,7 @@ async function main() {
   var all = [];
   for (var li = 0; li < leagues.length; li++) {
     if (Date.now() > collectDeadline || Date.now() > deadline) { status.stoppedCollectingByTime = true; status.leaguesNotReached = leagues.length - li; break; }
-    if (nearWorkerCap()) { status.stoppedByWorkerBudget = true; status.leaguesNotReached = leagues.length - li; break; }
+    if (collectCapHit()) { status.stoppedCollectingByWorkerShare = true; status.leaguesNotReached = leagues.length - li; break; }
     var league0 = leagues[li], prov0 = providerFor(league0);
     if (!prov0) continue;
     var L0 = status.leagues[league0] = { provider: prov0, fixtures: 0, inWindow: 0, captured: 0, noStats: 0, errors: 0, ms: 0 };

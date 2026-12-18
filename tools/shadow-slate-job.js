@@ -254,7 +254,7 @@ async function main() {
     console.log("Window completeness: full Last-10 (FT) " + (R.complete10 || 0) + " · partial (fewer games existed before the prediction) " + (R.partial || 0) + " · full 1H " + (R.complete10_h1 || 0) + " · full Q1 " + (R.complete10_q1 || 0) + " · full Q4 " + (R.complete10_q4 || 0));
   }
   const leagues = Object.keys(status.leagues || {});
-  console.log("Leagues with a fixture provider: " + (status.leagueCount || "?") + " · scanned this run: " + leagues.length + (status.stoppedByTimeBudget ? " (time budget reached; " + (status.leaguesNotReached || 0) + " leagues left for the next run)" : ""));
+  console.log("Leagues with a fixture provider: " + (status.leagueCount || "?") + " · scanned this run: " + leagues.length + (status.stoppedByTimeBudget || status.stoppedCollectingByTime || status.stoppedCollectingByWorkerShare ? " (" + (status.stoppedCollectingByWorkerShare ? "fixture share of the worker cap reached" : "time budget reached") + "; " + (status.leaguesNotReached || 0) + " leagues left for the next runs)" : ""));
   leagues.forEach(k => { const L = status.leagues[k]; if (L.inWindow || L.errors) console.log("  " + k + " [" + L.provider + "]: fixtures " + L.fixtures + ", due " + L.inWindow + ", captured " + L.captured + ", no stats " + L.noStats + ", errors " + L.errors); });
   if (status.settle && !status.reconstruct) {
     const S = status.settle, cu = S.catchUp || {};
