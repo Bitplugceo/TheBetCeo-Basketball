@@ -20,12 +20,12 @@ on:
         description: "Max Worker requests this run"
         default: "5000"
   schedule:
-    # once a day (18 Dec 2026): the V4 rebuild is done apart from games refused for lasting reasons (433 of 602
+    # once a day, just after the 00:00 UTC allowance reset (18 Dec 2026): the V4 rebuild is done apart from games refused for lasting reasons (433 of 602
     # rebuilt; 168 refused: league not in the picker, no stored games, fewer than 3 games before the prediction...).
     # Every run retries those and rebuilt 0-2 games for about 5,000 Worker requests, so four runs a day plus the
     # self-chain spent about half of the 40,000 daily allowance the shadow slate needs. One daily retry still picks
     # up games whose data has arrived since.
-    - cron: "11 3 * * *"
+    - cron: "41 0 * * *"
 
 permissions:
   contents: read
