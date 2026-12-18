@@ -3091,6 +3091,13 @@ async function bbSportyRoute(request, url, env, ctx) {
   if (p === "/sporty/book") return bbSportyBookRoute(request, env);
   if (p === "/sporty/cache-status") return sbCacheStatusRoute(request, url, env);
   if (p === "/sporty/snapshot-status") return bbSnapshotStatus(env);
+  if (p === "/sporty/cb/raw") { /* BB-CB-RAW-V1: read-only look at one Cloudbet event without its markets (id mapping check) */
+    const m = /(\d{1,12})$/.exec(String(url.searchParams.get("id") || ""));
+    if (!m) return bbSportyJson({ ok: false, error: "bad_id" }, 400, BB_SPORTY_CORS);
+    const out = await cbFetch(env, "/events/" + m[1], cbCacheKey("event", m[1]), CB_EVENT_FRESH_MS, CB_STALE_MS);
+    const ev = Object.assign({}, out.body || {}); delete ev.markets;
+    return bbSportyJson({ ok: !out.error, error: out.error || null, event: ev }, 200, BB_SPORTY_CORS);
+  }
   const cb = p.indexOf("/sporty/cb/") === 0; const q = cb ? "/sporty/" + p.slice(11) : p;
   if (q !== "/sporty/list" && q !== "/sporty/event" && q !== "/sporty/events") return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
