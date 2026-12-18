@@ -11211,7 +11211,7 @@ return p;
  <style id="bb-critical-lock">#engineLockOverlay{position:fixed;inset:0;z-index:2147483646;background:#0c0c0e;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}
 #engineLockOverlay.hidden{display:none !important}
 body:has(#engineLockOverlay:not(.hidden)) .app-header,
-body:has(#engineLockOverlay:not(.hidden)) .wrapper{visibility:hidden}</style> 
+body:has(#engineLockOverlay:not(.hidden)) .wrapper{visibility:hidden}</style><style>html.bb-lock-pre #engineLockOverlay{display:none!important}html.bb-lock-pre body .app-header,html.bb-lock-pre body .wrapper{visibility:visible!important}</style><script>/* BB-LOCK-NOFLASH-V1 (head part) */(function () { try { var t = JSON.parse(localStorage.getItem("BB_LOCK_TOKEN_V2") || "null"); if (t && t.token && Number(t.exp) > Date.now() + 30000) document.documentElement.classList.add("bb-lock-pre"); } catch (_e) {} })();</script> 
  <style id="bb-engine-css">:root {
 --bg: #efefef;
 --text: #1f2430;
@@ -13235,6 +13235,10 @@ document.body.classList.add("dark-mode");
 </div>
 </div>
 </div>
+<script>/* BB-LOCK-NOFLASH-V1: the PIN screen used to show on every open until the server check answered, then vanish.
+   With a still-valid unlock on this device it now starts hidden; the Worker still checks the token on every request
+   and the screen comes back at once if the server says the unlock is no longer valid. */
+(function () { try { var t = JSON.parse(localStorage.getItem("BB_LOCK_TOKEN_V2") || "null"); if (t && t.token && Number(t.exp) > Date.now() + 30000) document.getElementById("engineLockOverlay").classList.add("hidden"); } catch (_e) {} document.documentElement.classList.remove("bb-lock-pre"); })();</script>
 <header class="app-header">
 <span class="brand-name">TheBetCeo ⚡️</span>
 <span class="header-center">
@@ -69593,6 +69597,31 @@ C: "Grade C: a smaller edge than A or B, but still a playable pick (grades A to 
 if (_gradeReason) factors.push(_gradeReason);
 return factors;
 }
+/* BB-WHY-SHORT-V1 (owner 18 Dec 2026: "Only Grade, the h2h check and projection vs edge and Required alone is ok.
+   Nothing else"): the Why-this-pick box shows exactly these four lines; the full factor list is still kept in the copy log. */
+function bbShortWhyFactors(p) {
+const out = [];
+if (!p) return out;
+const noPlay = !p.pick || p.pick === "NO PLAY" || p.pick === "NaN";
+const g = typeof bbCanonicalPredictionGrade === "function" ? bbCanonicalPredictionGrade(p) : bbNormalizeGradeLabel(p.confidence || p.confidenceGrade || "");
+let why1 = ""; if (noPlay) { try { why1 = String(typeof humanizeNoPlayReason === "function" ? humanizeNoPlayReason(p) : "").split(/(?<=[.])\s+(?=[A-Z])/)[0].trim().replace(/\.$/, ""); } catch (_hr) { why1 = ""; } }
+out.push("Grade: " + (noPlay ? "NO PLAY" + (why1 ? " — " + why1 : "") : (/^[ABC]$/.test(String(g)) ? g : "—")));
+const st = p.sevenTen;
+if (st && st.h2h && Number(st.h2h.used) > 0) out.push("H2H check: " + Number(st.h2h.hits) + "/" + Number(st.h2h.used) + " same-market meetings (needed " + Number(st.h2h.requiredHits) + ") — " + (st.status === "FAIL" ? "failed" : "passed"));
+else out.push("H2H check: " + (p.hasH2H === true ? "passed" : "no qualifying meetings"));
+const mk = String(p.marketKey || "").toLowerCase();
+const proj = Number(p.marginProjection != null && (mk === "winner" || mk === "handicap") ? p.marginProjection : p.proj != null ? p.proj : p.projection);
+const line = bbStrictFinite(p.line) ? Number(p.line) : Number(p.displayLineUsed);
+const edge = bbStrictFinite(p.edge) ? Number(p.edge) : Number(p.displayEdge);
+const bits = [];
+if (Number.isFinite(proj)) bits.push("Projection " + proj.toFixed(1));
+if (Number.isFinite(line)) bits.push("line " + displayLine(line));
+if (Number.isFinite(edge)) bits.push("edge " + (edge > 0 ? "+" : "") + edge.toFixed(1) + " pts");
+if (bits.length) out.push(bits.join(" vs ").replace(" vs edge", " · edge"));
+let need = NaN; try { need = Number(getDisplayedEdgeThreshold(p)); } catch (_n) { need = NaN; }
+out.push("Required: edge " + (Number.isFinite(need) && need > 0 ? need.toFixed(1) + " pts" : "—"));
+return out;
+}
 function buildPickExplanationDetails(p, isLock) {
 const wrap = document.createElement("details");
 wrap.className = "why-pick-details";
@@ -69605,7 +69634,8 @@ const factors = getPickExplanationFactors(p, isLock);
 try {
 p.copyLog = factors.slice();
 } catch (_cl) {}
-const _allFactors = factors;
+let _allFactors = factors;
+try { const _short = bbShortWhyFactors(p); if (_short.length) _allFactors = _short; } catch (_sw) {}
 if (!_allFactors.length) {
 body.innerHTML = `<div class="why-pick-note">No additional factor detail available for this pick.</div>`;
 } else {
@@ -111746,7 +111776,7 @@ return orig(msg);
     if (Date.now() - lastAt < 15000) { show('<div class="apNote">Just booked. Wait a few seconds before booking again.</div>'); return; }
     busy = true; var old = btn.textContent; btn.disabled = true; btn.textContent = "🎫…";
     try {
-      var pp = pendingPicks(), skipped = pp.skipped.slice(), legs = [], names = [], evCache = {};
+      var pp = pendingPicks(), skipped = pp.skipped.slice(), legs = [], names = [], evCache = {}, listCache = null;
       if (!pp.picks.length) { show('<div class="apNote">🎫 Nothing to book: no pending tracked pick that has not started yet.</div>' + skipHtml(skipped)); return; }
       show('<div class="apMuted">🎫 Checking ' + pp.picks.length + ' tracked pick' + (pp.picks.length === 1 ? "" : "s") + ' against the stored SportyBet lines…</div>');
       for (var i = 0; i < pp.picks.length; i++) {
@@ -111756,6 +111786,20 @@ return orig(msg);
           if (!(ids[j] in evCache)) { try { evCache[ids[j]] = await fetchEvent(ids[j]); } catch (_e) { evCache[ids[j]] = null; } }
           var dd = evCache[ids[j]], o = dd ? teamsMatch(p, dd) : "";
           if (dd && o) { d = dd; orient = o; p.__sid = ids[j]; }
+        }
+        if (!d) {
+          /* BB-TICKET-FIND-V1: a pick saved from the fixtures feed can carry an id the line list does not use.
+             Find the game in the worker's line list by team names and start time, as Predict does (Cloudflare only). */
+          try {
+            if (!listCache && typeof bbSportyGetList === "function") listCache = await bbSportyGetList(bbWorkerBase(), 8, false);
+            var mt = listCache && typeof bbSportyMatchEvent === "function" ? bbSportyMatchEvent(listCache.events || [], p.homeTeam, p.awayTeam, startOf(p), { league: p.league || "" }) : null;
+            var fid2 = mt && !mt.ambiguous && mt.score >= 0.9 && mt.event ? digits(mt.event.eventId) : "";
+            if (fid2) {
+              if (!(fid2 in evCache)) { try { evCache[fid2] = await fetchEvent(fid2); } catch (_e2) { evCache[fid2] = null; } }
+              var d2 = evCache[fid2], o2 = d2 ? teamsMatch(p, d2) : "";
+              if (d2 && o2) { d = d2; orient = o2; p.__sid = fid2; }
+            }
+          } catch (_fe) {}
         }
         if (!d) { skipped.push(nameOf(p) + " (no SportyBet event for this game)"); continue; }
         var idn = identityFor(p, d, orient);
@@ -111805,5 +111849,8 @@ return orig(msg);
 @media (max-width:440px){#apToolbar{gap:6px;padding:10px 8px}#apToolbar .apTool{padding:8px 8px}#apToolbar .apLegsBox button{width:28px}}
 @media (max-width:380px){#apToolbar .apTool{padding:7px 6px;font-size:11px;gap:4px}#apToolbar{gap:5px}}
 </style>
+<script id="ap-clear-all-v1">/* AP-CLEAR-ALL-V1: 🗑 Clear also wipes the 🎫 booking message, so nothing from before stays on screen */
+document.addEventListener("click", function (e) { var t = e.target && e.target.closest ? e.target.closest("#apClear") : null; if (!t) return; var o = document.getElementById("apTicketOut"); if (o) o.innerHTML = ""; }, true);
+</script>
 </body>
 </html>
