@@ -92,22 +92,23 @@ async function getJson(url, user) {
   throw new Error("GET " + url.split("?")[0] + " failed after retries");
 }
 
-/* A record stops changing once every market in it has a result, or 7 days after its game. */
-function isFinal(s, now) {
-  const ms = Array.isArray(s.markets) ? s.markets : [];
-  const settled = m => m && (m.actualValue != null || /^(WIN|LOSS|PUSH|VOID)$/i.test(String(m.result || "")));
-  const done = ms.length > 0 && ms.every(settled);
-  const t = Number(s.eventDateMs) || Number(s.capturedAtMs) || 0;
-  return done || (t > 0 && now - t > 7 * 86400e3);
-}
+/* BB-EVIDENCE-BASE-V2: the saved base keeps, for each record, when the stored copy it learnt from was written.
+   A record is downloaded again exactly when it is new or was written again since (a later result, a repair). */
 async function loadBase(base, user) {
-  const empty = { batches: {}, final: {}, loaded: false };
+  const empty = { batches: {}, up: {}, loaded: false };
   const res = await fetch(base + "/evidence/v1/base", { headers: Object.assign({ "X-Engine-User": user }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}) });
   if (res.status === 404) { console.log("No learnt base saved yet: this run reads every record once and saves it."); return empty; }
   if (!res.ok) throw new Error("reading the learnt base failed: HTTP " + res.status + " (not continuing, so the saved base is never overwritten by a partial one)");
   const j = JSON.parse(zlib.gunzipSync(Buffer.from(await res.arrayBuffer())).toString("utf8"));
-  return { batches: j.batches || {}, final: j.final || {}, loaded: true };
+  return { batches: j.batches || {}, up: j.up || {}, loaded: true };
 }
+/* Which listed records must be downloaded: new ones, ones written again since the base read them, and any whose write
+   time is unknown (a base saved before V2, or a listing without times): those are re-read rather than trusted. */
+function needsDownload(ids, listUp, saved) {
+  return ids.filter(id => !saved.batches[id] || !(saved.up[id] > 0) || !(listUp[id] > 0) || listUp[id] !== saved.up[id]);
+}
+/* The records in the order the engine has always read them (by id, the storage listing order). */
+function ordered(batches) { return Object.keys(batches).sort().map(id => batches[id]); }
 async function main() {
   const user = engineUser();
   if (!/^[a-zA-Z0-9_-]{8,120}$/.test(user)) {
@@ -117,31 +118,47 @@ async function main() {
   const base = workerBase();
   const lockTok = await workerLockToken(base);
   LOCK_TOKEN = lockTok ? lockTok.token : "";
-  const list = await getJson(base + "/learn-sync/v1/batches?list=1", user);
+  const list = await getJson(base + "/learn-sync/v1/batches?list=1&meta=1", user);
   const ids = Array.isArray(list.ids) ? list.ids : [];
+  const listUp = list.up && typeof list.up === "object" ? list.up : {};
   console.log("Saved learner batches listed: " + ids.length + (list.truncated ? " (listing truncated by the Worker cap)" : ""));
-  /* BB-EVIDENCE-BASE-V1: everything already learnt from is kept in one saved file; only records that are new or not
-     settled yet are downloaded. A record the owner deleted (tombstone) leaves the base too. */
+  /* Everything already learnt from is kept in one saved file. A record the owner deleted (tombstone) leaves it too. */
   const saved = await loadBase(base, user);
   const tombs = new Set(Array.isArray(list.tombs) ? list.tombs.map(String) : []);
   let dropped = 0;
-  Object.keys(saved.batches).forEach(id => { if (tombs.has(id)) { delete saved.batches[id]; delete saved.final[id]; dropped++; } });
-  const want = ids.filter(id => !saved.final[id]);
-  console.log("Learnt base: " + Object.keys(saved.batches).length + " records saved earlier (" + Object.keys(saved.final).length + " settled for good)" + (dropped ? ", " + dropped + " deleted by the owner removed" : "") + "; downloading " + want.length + " new or unsettled.");
+  Object.keys(saved.batches).forEach(id => { if (tombs.has(id)) { delete saved.batches[id]; delete saved.up[id]; dropped++; } });
+  const want = needsDownload(ids, listUp, saved);
+  console.log("Learnt base: " + Object.keys(saved.batches).length + " records saved earlier" + (dropped ? ", " + dropped + " deleted by the owner removed" : "") + "; downloading " + want.length + " new or changed.");
   let fetched = 0;
-  for (let i = 0; i < want.length; i += PAGE) {
-    const page = want.slice(i, i + PAGE);
-    const body = await getJson(base + "/learn-sync/v1/batches?ids=" + page.map(encodeURIComponent).join(","), user);
-    (body.rows || []).forEach(r => {
-      const b = r && r.batch ? r.batch : r;
-      const s = BBEvidence.slimBatch(b);
-      if (!s || !s.id) return;
-      saved.batches[s.id] = s; fetched++;
-      if (isFinal(s, Date.now())) saved.final[s.id] = 1;
+  const fetchSlim = async (list_, onSlim) => {
+    for (let i = 0; i < list_.length; i += PAGE) {
+      const page = list_.slice(i, i + PAGE);
+      const body = await getJson(base + "/learn-sync/v1/batches?ids=" + page.map(encodeURIComponent).join(","), user);
+      (body.rows || []).forEach(r => { const b = r && r.batch ? r.batch : r; const s = BBEvidence.slimBatch(b); if (s && s.id) onSlim(s); });
+    }
+  };
+  await fetchSlim(want, s => { saved.batches[s.id] = s; if (listUp[s.id] > 0) saved.up[s.id] = listUp[s.id]; else delete saved.up[s.id]; fetched++; });
+  const slim = ordered(saved.batches);
+  console.log("Batches downloaded this run: " + fetched + " · learning from " + slim.length + " records in total (" + (slim.length - ids.length > 0 ? (slim.length - ids.length) + " kept only in the base" : "all still stored") + ")");
+  /* BB_EVIDENCE_VERIFY=1: proof that learning from the saved base gives exactly what learning from a fresh full download
+     gives. Every listed record is downloaded again and compared, then the engine runs on both and the reports compared. */
+  if (process.env.BB_EVIDENCE_VERIFY === "1") {
+    const fresh = {};
+    await fetchSlim(ids, s => { fresh[s.id] = s; });
+    let same = 0, differ = 0, missingInBase = 0; const ex = [];
+    Object.keys(fresh).forEach(id => {
+      if (!saved.batches[id]) { missingInBase++; return; }
+      if (JSON.stringify(saved.batches[id]) === JSON.stringify(fresh[id])) same++; else { differ++; if (ex.length < 5) ex.push(id); }
     });
+    console.log("VERIFY records: " + same + " identical, " + differ + " different" + (ex.length ? " (e.g. " + ex.join(", ") + ")" : "") + ", " + missingInBase + " missing from the base");
+    const nowMs = Date.now(), thr = thresholdMap(leagueThresholdTable(), BBEvidence.flatten(ordered(fresh)));
+    const strip = r => { const c = JSON.parse(JSON.stringify(r)); delete c.generatedAtMs; delete c.runtimeMs; delete c.source; return JSON.stringify(c); };
+    const onlyListed = {}; Object.keys(fresh).forEach(id => { if (saved.batches[id]) onlyListed[id] = saved.batches[id]; });
+    const a = strip(BBEvidence.runAll(ordered(fresh), { currentThreshold: thr, promotions: null, advancePromotions: false, nowMs }));
+    const b = strip(BBEvidence.runAll(ordered(onlyListed), { currentThreshold: thr, promotions: null, advancePromotions: false, nowMs }));
+    console.log("VERIFY report from the saved base vs a fresh full download: " + (a === b ? "IDENTICAL" : "DIFFERENT") + " (" + a.length + " vs " + b.length + " bytes)");
+    if (differ || missingInBase || a !== b) throw new Error("verification failed: the saved base does not match a fresh download; the base is not saved this run");
   }
-  const slim = Object.values(saved.batches);
-  console.log("Batches downloaded this run: " + fetched + " · learning from " + slim.length + " records in total");
   const rows = BBEvidence.flatten(slim);
   /* BB-EVIDENCE-PROMOTION-V1: continue the live promotion state machine from where the last
      run left it (CANARY monitoring, CHAMPION monitoring, rollbacks). */
@@ -174,7 +191,7 @@ async function main() {
   if (!res.ok || !out || out.ok !== true) throw new Error("upload failed: HTTP " + res.status + " " + (out && out.error || ""));
   console.log("Report stored in R2 (" + out.bytes + " bytes, history " + out.historyKey + ").");
   if (fetched || dropped || !saved.loaded) {
-    const gz = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 1, savedAt: Date.now(), engine: report.engine || null, batches: saved.batches, final: saved.final })));
+    const gz = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 2, savedAt: Date.now(), engine: report.engine || null, batches: saved.batches, up: saved.up })));
     const br = await fetch(base + "/evidence/v1/base", { method: "POST", headers: Object.assign({ "X-Engine-User": user, "Content-Type": "application/gzip" }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}), body: gz });
     const bo = await br.json().catch(() => null);
     if (!br.ok || !bo || bo.ok !== true) throw new Error("saving the learnt base failed: HTTP " + br.status + " " + (bo && bo.error || ""));
@@ -186,4 +203,4 @@ async function main() {
 if (require.main === module) {
   main().then(code => process.exit(code || 0)).catch(e => { console.error("Evidence job failed: " + (e && e.message || e)); process.exit(1); });
 }
-module.exports = { thresholdMap, leagueThresholdTable, engineUser, isFinal };
+module.exports = { thresholdMap, leagueThresholdTable, engineUser, needsDownload, ordered };

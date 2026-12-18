@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "list (default) or delete (removes thebetceo-icehockey once the new one answers)"
+        description: "list (default), delete (removes thebetceo-icehockey once the new one answers) or leftovers (removes bb-test and tmp-r2-export if nothing uses them)"
         required: false
         default: "list"
 
@@ -40,3 +40,33 @@ jobs:
           T="$(printf '%s' "$RAW" | tr -d '[:space:]')"
           R="$(curl -s -X DELETE -H "Authorization: Bearer $T" "https://api.cloudflare.com/client/v4/accounts/$A/workers/scripts/thebetceo-icehockey?force=true")"
           echo "$R" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("deleted thebetceo-icehockey" if d.get("success") else d.get("errors"))'
+
+      - name: Remove leftover workers bb-test and tmp-r2-export (only with action=leftovers, only if no worker is bound to them)
+        if: ${{ github.event.inputs.action == 'leftovers' }}
+        env:
+          RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          A: c5da7775c48475130285f1ebafd15c20
+        run: |
+          T="$(printf '%s' "$RAW" | tr -d '[:space:]')"
+          T="$T" A="$A" python3 - <<'PY'
+          import json, os, urllib.request
+          T, A = os.environ["T"], os.environ["A"]
+          def call(path, method="GET"):
+              r = urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{A}" + path, method=method, headers={"Authorization": "Bearer " + T})
+              return json.load(urllib.request.urlopen(r, timeout=60))
+          scripts = [s["id"] for s in call("/workers/scripts").get("result") or []]
+          for w in ["bb-test", "tmp-r2-export"]:
+              if w not in scripts: print(w, ": not on the account"); continue
+              users = []
+              for s in scripts:
+                  if s == w: continue
+                  try: b = call(f"/workers/scripts/{s}/settings").get("result", {}).get("bindings") or []
+                  except Exception as e: users.append(s + " (settings unreadable)"); continue
+                  if any(x.get("service") == w or x.get("script_name") == w for x in b): users.append(s)
+              try: own = call(f"/workers/scripts/{w}/settings").get("result", {}).get("bindings") or []
+              except Exception: own = []
+              print(w, ": its bindings", [(x.get("type"), x.get("name")) for x in own])
+              if users: print(w, ": KEPT, used by", users); continue
+              r = call(f"/workers/scripts/{w}?force=true", "DELETE")
+              print(w, ": deleted" if r.get("success") else ": delete refused " + str(r.get("errors")))
+          PY

@@ -5034,6 +5034,9 @@ __name(learnMetaTs, "learnMetaTs");
 async function learnListBatchIds(env, userKey, cap, kind) {
   const prefix = LEARN_V1_PREFIX + userKey + "/" + (kind === "r" ? "r" : "b") + "/";
   const ids = [];
+  /* BB-EVIDENCE-BASE-V2: when each record was last written, so the evidence job re-reads exactly the records that changed */
+  const up = {};
+  Object.defineProperty(ids, "up", { value: up, enumerable: false });
   let cursor;
   for (let page = 0; page < 40; page++) {
     const cur = await env.BRAIN_BUCKET.list(cursor ? { prefix, cursor, limit: 1000 } : { prefix, limit: 1000 });
@@ -5042,8 +5045,10 @@ async function learnListBatchIds(env, userKey, cap, kind) {
       if (!k.startsWith(prefix))
         continue;
       const id = k.slice(prefix.length);
-      if (id && LEARN_BATCH_ID_RE.test(id))
+      if (id && LEARN_BATCH_ID_RE.test(id)) {
         ids.push(id);
+        if (o.uploaded && o.uploaded.getTime) up[id] = o.uploaded.getTime();
+      }
     }
     if (!cur || !cur.truncated || ids.length >= cap) {
       if (cur && cur.truncated)
@@ -5123,7 +5128,9 @@ async function learnHandleGet(env, userKey, sub, url) {
       const ids = await learnListBatchIds(env, userKey, LEARN_LIST_MAX);
       const tombs = await learnTombsLoad(env, userKey);
       const kept = ids.filter((id) => !tombs.has(id));
-      return learnJson({ ok: true, v: 1, ids: kept, truncated: !!ids.truncated, tombs: Array.from(tombs).slice(-LEARN_TOMB_CAP) });
+      const extra = {};
+      if (url.searchParams.get("meta")) { const up = {}; kept.forEach((id) => { if (ids.up && ids.up[id]) up[id] = ids.up[id]; }); extra.up = up; }
+      return learnJson(Object.assign({ ok: true, v: 1, ids: kept, truncated: !!ids.truncated, tombs: Array.from(tombs).slice(-LEARN_TOMB_CAP) }, extra));
     }
     if (url.searchParams.get("all")) {
       const ids = await learnListBatchIds(env, userKey, LEARN_ALL_MAX);
