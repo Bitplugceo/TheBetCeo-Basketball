@@ -88,8 +88,8 @@ async function main() {
     const r = await fetch(workerBaseUrl() + "/budget/v1/automation", { method, headers: h, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => null); if (!r.ok || !j || !j.ok) throw new Error("budget route HTTP " + r.status); return j;
   };
-  /* BB-CF-GUARD-V1 (owner order 18 Dec 2026: background jobs may use the account up to 95,000 a day). The workflow
-     reads the account's REAL count for today from Cloudflare's analytics and passes what is left below 95,000
+  /* BB-CF-GUARD-V1 (owner order 18 Dec 2026: background jobs may use the account up to 70,000 a day; owner order 18 Dec: 70k background, 30k for the app). The workflow
+     reads the account's REAL count for today from Cloudflare's analytics and passes what is left below 70,000
      (BB_CF_LEFT). A page request can cost the account two requests (/bb/* goes on to the bb-engine worker), so a
      run gets at most half of it. Without that reading (no token, analytics down) the old blind allowance applies:
      40,000 counted requests a day for all background jobs together. */
@@ -101,7 +101,7 @@ async function main() {
     const b = await budgetFetch("GET");
     if (cfLeft != null) {
       budgetLeft = Math.min(b.left, Math.floor(cfLeft / 2));
-      console.log("Cloudflare (whole account, today): " + cfLeft + " requests left before 95,000; this job's share: " + budgetLeft + " page requests.");
+      console.log("Cloudflare (whole account, today): " + cfLeft + " requests left before 70,000; this job's share: " + budgetLeft + " page requests.");
     } else {
       budgetLeft = Math.max(0, Math.min(b.left, BLIND_DAILY - (Number(b.used) || 0)));
       console.log("Cloudflare usage not read - blind allowance: " + budgetLeft + " of " + BLIND_DAILY + " left today.");

@@ -4814,8 +4814,9 @@ var BB_LOCK_FREE_TRIES = 4;
    rest of the day's requests stay for the app, the 5-minute cron and the Durable Object alarm.
    BB-CF-GUARD-V1 (owner order 18 Dec 2026: "raise the limit even up to 95,000"): the real stop is now the whole
    account's count read from Cloudflare's analytics before every job (tools/cf-usage.py --guard 95000); this
-   allowance only adds up what the jobs report (in page requests), with the same 95,000 ceiling. */
-const BB_AUTOMATION_DAILY = 95000;
+   allowance only adds up what the jobs report (in page requests), with the same ceiling.
+   Owner order 18 Dec 2026 (later): "70k for background and 30k for me using the app": the ceiling is 70,000. */
+const BB_AUTOMATION_DAILY = 70000;
 async function bbAutomationBudgetRoute(request, env) {
   const J = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
   if (!env || !env.BRAIN_BUCKET) return J({ ok: false, error: "no_bucket" }, 503);
