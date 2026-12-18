@@ -28,7 +28,8 @@ const runJob = (used, left, cf) => { fs.writeFileSync(pre, `globalThis.fetch = a
 let L = runJob(1000, 94000, "400");
 ok("job: account has 400 left below 70,000 -> 200 page requests -> stops (under 300)", /Cloudflare \(whole account, today\): 400 requests left/.test(L) && /this run stops here/.test(L), L.slice(0, 300));
 L = runJob(1000, 94000, "30000");
-ok("job: account has 30,000 left -> this job may use up to 15,000 (half)", /this job's share: 15000/.test(L), L.slice(0, 400));
+{ const hl = Math.max(1, 24 - new Date().getUTCHours()), want = Math.min(15000, Math.max(1000, Math.floor(2 * 15000 / hl)));
+  ok("job: account has 30,000 left -> half (15,000) spread over the hours left in the UTC day: " + want, new RegExp(hl + " h left in the UTC day; this run's share: " + want + " page").test(L), L.slice(0, 400)); }
 L = runJob(39900, 55100, "");
 ok("job: Cloudflare usage not readable -> blind 40,000 allowance applies (100 left -> stops)", /blind allowance: 100 of 40000/.test(L) && /this run stops here/.test(L), L.slice(0, 300));
 fs.rmSync(pre, { force: true }); fs.rmSync(out, { force: true });

@@ -100,8 +100,13 @@ async function main() {
   try {
     const b = await budgetFetch("GET");
     if (cfLeft != null) {
-      budgetLeft = Math.min(b.left, Math.floor(cfLeft / 2));
-      console.log("Cloudflare (whole account, today): " + cfLeft + " requests left before 70,000; this job's share: " + budgetLeft + " page requests.");
+      /* BB-CF-PACE-V1 (18 Dec 2026): spread what is left over the hours left in the UTC day (at most twice the even
+         pace, never under 1,000 page requests while that much is left), so an early heavy hour cannot use the whole
+         70,000 and stop the slate for the rest of the day. */
+      const half = Math.floor(cfLeft / 2), hoursLeft = Math.max(1, 24 - new Date().getUTCHours());
+      const paced = Math.min(half, Math.max(1000, Math.floor(2 * half / hoursLeft)));
+      budgetLeft = Math.min(b.left, paced);
+      console.log("Cloudflare (whole account, today): " + cfLeft + " requests left before 70,000; " + hoursLeft + " h left in the UTC day; this run's share: " + budgetLeft + " page requests.");
     } else {
       budgetLeft = Math.max(0, Math.min(b.left, BLIND_DAILY - (Number(b.used) || 0)));
       console.log("Cloudflare usage not read - blind allowance: " + budgetLeft + " of " + BLIND_DAILY + " left today.");
