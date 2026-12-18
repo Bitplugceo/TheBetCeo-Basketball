@@ -79930,6 +79930,43 @@ providerSide: String(p.providerHandicapSide || "")
 } : null
 };
 }
+/* [BB-AP-BOOK-ID-V1] 18 Dec 2026 (owner: "there is no book on sportybet"). Auto Parlay legs read their SportyBet
+   identity from p.sportyBook, but nothing ever set it, so requireBookIdentity dropped every leg and the
+   "Book on SportyBet" button never appeared. The identity now comes from the SportyBet lines this run just used
+   (window.__bbSportyPriceStash: event id, market id and specifier per market input, written when the lines were
+   filled). SportyBet total markets: Over = outcome 12, Under = outcome 13. A pick whose line differs from the
+   stored SportyBet line gets no identity (it cannot be booked as predicted). Handicap picks stay unbookable here. */
+function apAttachSportyBook(picks, meta, g) {
+/* market key -> line input (same table as BB_AL_STASH_MARKET_INPUTS, which lives in another script scope) */
+var stash = window.__bbSportyPriceStash, map = { ft: "ftMarket", h1: "h1Market", h2: "h2Market", team_a: "teamAMarket", team_b: "teamBMarket", h1_team_a: "h1TeamAMarket", h1_team_b: "h1TeamBMarket", q1: "q1Market", q2: "q2Market", q3: "q3Market", q4: "q4Market", q1_team_a: "teamAQ1Market", q1_team_b: "teamBQ1Market", hq: "hqMarket", lq: "lqMarket" };
+if (!stash || !map || !Array.isArray(picks)) return 0;
+var norm = function(v) {
+var t = String(v == null ? "" : v).trim().replace(/^sr:match:/i, "");
+return /^\d{1,12}$/.test(t) ? t : "";
+};
+var evId = norm(meta && meta.eventId) || norm(g && g.eventId) || norm(g && g.value);
+if (!evId) return 0;
+var entry = null;
+Object.keys(stash).forEach(function(k) {
+var e = stash[k];
+if (e && e.prices && norm(e.eventId) === evId && (!entry || Number(e.at) > Number(entry.at))) entry = e;
+});
+if (!entry || !(Date.now() - Number(entry.at) < 30 * 60000)) return 0;
+var n = 0;
+picks.forEach(function(p) {
+if (!p || typeof p !== "object" || p.sportyBook) return;
+var id = map[String(p.marketKey || "").toLowerCase()], rec = id ? entry.prices[id] : null;
+if (!rec || !rec.marketId || !rec.specifier) return;
+var ln = usedLine(p);
+if (!isFinite(ln) || Math.abs(Number(rec.line) - ln) > 1e-6) return;
+var up = String(p.displayPick || p.pick || "").toUpperCase();
+var side = /\bOVER\b/.test(up) ? "12" : /\bUNDER\b/.test(up) ? "13" : "";
+if (!side || (side === "12" ? !(Number(rec.over) > 1) : !(Number(rec.under) > 1))) return;
+p.sportyBook = { eventId: "sr:match:" + evId, marketId: String(rec.marketId), specifier: String(rec.specifier), outcomeId: side };
+n++;
+});
+return n;
+}
 function bestOfGame(picks, meta) {
 var ok = (Array.isArray(picks) ? picks : []).filter(isFullPlay).map(function(p) {
 return {
@@ -81194,6 +81231,9 @@ g.at = Date.now();
 g.projections = [];
 return;
 }
+try {
+apAttachSportyBook(picks, meta, g);
+} catch (_bkId) {}
 var res = bestOfGame(picks, meta);
 g.projections = picks.map(function(p) {
 if (!p || typeof p !== "object") return null;
@@ -81273,7 +81313,7 @@ if (ctx.wake) ctx.wake.release();
 ctx.wake = null;
 }
 var AP_PV = 2;
-var AP_BK_V = 2;
+var AP_BK_V = 3; /* 3: BB-AP-BOOK-ID-V1 (today's plays that never got a SportyBet identity re-run once) */
 var AP_ODDS_TOL = 0;
 async function recheckSaved(dk) {
 var reBook = 0, rePrice = 0;
@@ -83449,6 +83489,7 @@ CAL: CAL,
 open: openPanel,
 isFullPlay: isFullPlay,
 bestOfGame: bestOfGame,
+attachSportyBook: apAttachSportyBook,
 selectParlay: selectParlay,
 selectParlayEx: selectParlayEx,
 resolveMarketIdentity: resolveMarketIdentity,

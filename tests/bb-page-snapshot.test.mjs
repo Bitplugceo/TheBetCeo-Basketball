@@ -46,6 +46,15 @@ const fill = await page.evaluate(async (id) => {
 ok("event read from the snapshot (provider, age known, markets)", fill.ok && fill.provider === "sportybet-snapshot" && fill.age >= 24 * 60e3 && fill.n === 2, JSON.stringify(fill));
 const gate = await page.evaluate(async (id) => { const r = await bbSportyFetchEvent({ eventId: id, homeTeamName: "", awayTeamName: "", estimateStartTime: null }, "test2|" + id, {}); const ap = bbAutoApplyEvent({ data: r.data, stale: r.stale === true, eventId: id, swapped: false }, "lba", "Olimpia Milano", "Virtus Bologna"); return { skipped: ap.skipped, age: ap.snapAgeMin, filled: ap.filled, ft: (document.getElementById("ftMarket") || {}).value, hcp: (document.getElementById("hcpMarket") || {}).value }; }, "sr:match:2");
 ok("a 25-min-old snapshot is not refused; lines fill (FT 160.5, handicap -4.5)", gate.skipped.indexOf("STALE_OR_EXPIRED_CLOUDBET_QUOTE") < 0 && gate.age >= 24 && gate.ft === "160.5" && /-4\.5/.test(gate.hcp), JSON.stringify(gate));
+/* BB-AP-BOOK-ID-V1: an Auto Parlay pick on a filled SportyBet line gets its booking identity (Over 12 / Under 13);
+   a pick on a different line gets none */
+const bk = await page.evaluate(() => {
+  const AP = window.BBAutoParlay; if (!AP || !AP.attachSportyBook) return { missing: true };
+  const ps = [{ marketKey: "ft", pick: "OVER 160.5", line: 160.5 }, { marketKey: "ft", pick: "UNDER 160.5", line: 160.5 }, { marketKey: "ft", pick: "OVER 158.5", line: 158.5 }, { marketKey: "handicap", pick: "Olimpia Milano -4.5", line: -4.5 }];
+  const n = AP.attachSportyBook(ps, { eventId: "sr:match:2" }, {});
+  return { n, b: ps.map((p) => p.sportyBook || null) };
+});
+ok("Auto Parlay picks get the SportyBet identity from the filled lines (Book on SportyBet shows)", bk.n === 2 && bk.b[0] && bk.b[0].eventId === "sr:match:2" && bk.b[0].marketId === "225" && bk.b[0].specifier === "total=160.5" && bk.b[0].outcomeId === "12" && bk.b[1].outcomeId === "13" && !bk.b[2] && !bk.b[3], JSON.stringify(bk));
 ok("the page never called SportyBet or Cloudbet itself", seen.sb === 0, JSON.stringify(seen));
 ok("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 await browser.close();
