@@ -21,7 +21,9 @@ jobs:
           node-version: 22
 
       - name: Worker tests (a failing test stops the deploy)
-        run: for f in tests/*.test.mjs; do node "$f"; done
+        run: |
+          npm i --no-save --no-package-lock playwright@1 >/dev/null
+          for f in tests/*.test.mjs; do node "$f"; done
 
       - name: Sync Cloudbet API key secret
         env:
