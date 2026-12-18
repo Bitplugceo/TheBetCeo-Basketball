@@ -73807,8 +73807,64 @@ target.scrollIntoView(true);
 } catch (_e2) {}
 }
 }
+/* BB-FAST-CTX-CARRY-V1 (18 Dec 2026). A fast re-predict snapshot must hold the match context the engine checks
+   (AppState.context.data: each team's canonical event ledger). That context is ~650 KB, mostly the same 10-game
+   rows copied ~25 times, so the snapshot (200 KB at most) dropped it and every fast re-predict failed the input
+   integrity check ("fetched history is missing its required canonical event ledger"; 0 usable snapshots in every
+   run since 14 Dec). The shadow run now stores a de-duplicated copy (~95 KB) in window.__bbCtxCarry just before
+   the snapshot is taken (so the snapshot carries it); when a snapshot is applied, the engine puts it back,
+   byte-for-byte, before it runs. Nothing is recomputed or invented: it is the exact context of the verified fetch. */
+function bbCtxCarryPack(root) {
+const pool = [], index = new Map;
+const walk = v => {
+if (!v || typeof v !== "object") return v;
+const s = JSON.stringify(v);
+if (s === undefined) return undefined;
+if (s.length >= 120 && index.has(s)) return { __bbRef: index.get(s) };
+const out = Array.isArray(v) ? v.map(walk) : Object.keys(v).reduce((o, k) => { const w = walk(v[k]); if (w !== undefined) o[k] = w; return o; }, {});
+if (s.length >= 120) { index.set(s, pool.length); pool.push(out); return { __bbRef: pool.length - 1 }; }
+return out;
+};
+const tree = walk(root);
+return { v: 1, pool: pool, tree: tree };
+}
+function bbCtxCarryUnpack(p) {
+if (!p || p.v !== 1 || !Array.isArray(p.pool)) return null;
+const done = new Map;
+const res = (v, depth) => {
+if (!v || typeof v !== "object" || depth > 200) return v;
+if (!Array.isArray(v) && typeof v.__bbRef === "number" && Object.keys(v).length === 1) {
+const i = v.__bbRef;
+if (!done.has(i)) done.set(i, JSON.stringify(res(p.pool[i], depth + 1)));
+return JSON.parse(done.get(i));
+}
+return Array.isArray(v) ? v.map(x => res(x, depth + 1)) : Object.keys(v).reduce((o, k) => { o[k] = res(v[k], depth + 1); return o; }, {});
+};
+return res(p.tree, 0);
+}
+window.bbCtxCarryPack = bbCtxCarryPack;
+window.bbCtxCarryUnpack = bbCtxCarryUnpack;
+/* once per applied snapshot, and only with the carry taken together with that snapshot (within 5 min of it) */
+function bbCtxCarryRestore() {
+try {
+const fa = window.__bbFastApplied, c = window.__bbCtxCarry;
+if (!fa || !c || !c.data || window.__bbCtxCarryUsedFor === fa.at) return false;
+if (!(Math.abs(Number(fa.snapshotAt) - Number(c.at)) < 5 * 6e4)) return false;
+window.__bbCtxCarryUsedFor = fa.at;
+const data = bbCtxCarryUnpack(c.data);
+if (!data || typeof data !== "object" || !data.A || !data.B || typeof AppState === "undefined" || !AppState.context) return false;
+AppState.context.data = data;
+return true;
+} catch (_eCarry) {
+return false;
+}
+}
+window.bbCtxCarryRestore = bbCtxCarryRestore;
 async function runEngine() {
 if (window.__engineRunInProgress || window.__bbRunQueuedForFetch) return;
+try {
+bbCtxCarryRestore();
+} catch (_eCarryRun) {}
 bbRunShowProgress("Calculating…", true);
 if (window.__bbFetchBusy > 0) {
 if (window.__bbRunQueuedForFetch) return;
@@ -104500,6 +104556,8 @@ async function predictOne(league, fx) {
   if (!haveStats()) return "NO_STATS";
   /* BB-FAST-REPREDICT-V1: every input the engine is about to use, for a later fast re-predict */
   var snap = null;
+  /* BB-FAST-CTX-CARRY-V1: the match context travels with the snapshot, de-duplicated */
+  try { if (FAST && fastBase && typeof window.bbCtxCarryPack === "function" && AppState && AppState.context && AppState.context.data) window.__bbCtxCarry = { at: Date.now(), data: window.bbCtxCarryPack(AppState.context.data) }; } catch (_cc) { window.__bbCtxCarry = null; }
   try { if (FAST && fastBase) snap = window.bbFastRepredict.capture(fastBase, { home: fx.home, away: fx.away, startMs: fx.startMs }); } catch (_fc) { snap = null; }
   var before = batchCount();
   window.__bbShadowAutoPicks = null;
@@ -104743,6 +104801,18 @@ async function settleHeadless() {
   var changed = L.batches.filter(function (b) { return b && b.id && before[b.id] !== undefined && (before[b.id] !== sig(b) || stripped.indexOf(b) >= 0); });
   out.changed = changed.length;
   out.waitingAfter = L.batches.filter(function (b) { return b && Number(b.eventDateMs) < Date.now() - 2 * 3600e3 && (b.markets || []).some(function (m) { return m && !m.result; }); }).length;
+  /* what the waiting records really are (18 Dec 2026: 67 of 79 were legacy imports without a kickoff time or team
+     names, 11 were games already found final whose remaining markets need quarter data the feed does not give) */
+  var why = { awaitingResult: 0, legacyNoKickoff: 0, needsPeriodData: 0 };
+  L.batches.forEach(function (b) {
+    if (!b || !(Number(b.eventDateMs) < Date.now() - 2 * 3600e3)) return;
+    var open = (b.markets || []).filter(function (m) { return m && !m.result; });
+    if (!open.length) return;
+    if (!(Number(b.eventDateMs) > 0) || /kickoff context unavailable/i.test(open.map(function (m) { return m.settlementNote || ""; }).join(" "))) why.legacyNoKickoff++;
+    else if (open.every(function (m) { return /unsupported period data|manual market value/i.test(String(m.settlementNote || "")); })) why.needsPeriodData++;
+    else why.awaitingResult++;
+  });
+  out.waitingWhy = why;
   if (changed.length && !OPT.dryRun) out.upload = await uploadRecords(changed, "settled records");
   return out;
 }
