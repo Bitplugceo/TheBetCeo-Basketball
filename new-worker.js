@@ -3058,6 +3058,7 @@ async function bbSnapshotCron(env) {
     return { status: out && out.status || 0, text: out && out.text || "", rateLimited: parsed.rateLimited, error: out && out.error || null };
   } });
 }
+var BB_CB_FALLBACK_AGE_MS = 90 * 60e3; /* BB-CB-FALLBACK-V1 */
 async function bbSportyRoute(request, url, env, ctx) {
   const p = url.pathname;
   if (p === "/sporty/booking") return bbSportyBookingRoute(request, url, env);
@@ -3072,6 +3073,37 @@ async function bbSportyRoute(request, url, env, ctx) {
     if (q === "/sporty/list") return cbListRoute(request, url, env);
     if (q === "/sporty/events") return cbEventsBatchRoute(request, url, env);
     return cbEventRoute(request, url, env);
+  }
+  /* [BB-CB-FALLBACK-V1] 18 Dec 2026 (owner: "line fetching is the heart of the engine"). SportyBet answers this
+     worker's slate read with "rate limited" for hours at a time, even at one read every few hours. Nothing here
+     works around that: no other headers, accounts or addresses are used. When the SportyBet snapshot is missing, older
+     than BB_CB_FALLBACK_AGE_MS, incomplete, or does not hold the match, the same route answers from Cloudbet's
+     official API (the worker's CLOUDBET_API_KEY), which uses the same Sportradar event, market and outcome ids, so
+     lines fill and picks keep their booking identity. Zero extra SportyBet requests. */
+  const _snapIdx = await BBS.bbsIndex(env).catch(function () { return null; });
+  const _snapAge = _snapIdx ? Date.now() - Number(_snapIdx.at || 0) : Infinity;
+  const _snapStale = !_snapIdx || _snapAge > BB_CB_FALLBACK_AGE_MS;
+  const _snapPartial = !!(_snapIdx && (_snapIdx.partial || (Number(_snapIdx.totalNum) > 0 && Number(_snapIdx.n) < Number(_snapIdx.totalNum) * 0.8)));
+  const _cbOn = !!(env && env.CLOUDBET_API_KEY);
+  const _tag = async function (resp, why) {
+    try { const h = new Headers(resp.headers); h.set("X-Line-Fallback", "cloudbet:" + why); return new Response(resp.body, { status: resp.status, headers: h }); } catch (_t) { return resp; }
+  };
+  if (_cbOn && q === "/sporty/list" && (_snapStale || _snapPartial)) {
+    const cbl = await cbListRoute(request, url, env).catch(function () { return null; });
+    if (cbl && cbl.status === 200) return _tag(cbl, _snapStale ? "snapshot_stale" : "snapshot_incomplete");
+  }
+  if (_cbOn && q === "/sporty/events" && _snapStale) {
+    const cbe = await cbEventsBatchRoute(request, url, env).catch(function () { return null; });
+    if (cbe && cbe.status === 200) return _tag(cbe, "snapshot_stale");
+  }
+  if (_cbOn && q === "/sporty/event") {
+    const sr = await BBS.bbsEventResponse(env, url.searchParams.get("id"));
+    if (sr.status !== 200 || _snapStale) {
+      const cbr = await cbEventRoute(request, url, env).catch(function () { return null; });
+      let cj = null; try { cj = cbr ? await cbr.clone().json() : null; } catch (_j) { cj = null; }
+      const cbOk = cbr && cbr.status === 200 && cj && cj.ok !== false && cj.data && Array.isArray(cj.data.markets) && cj.data.markets.length > 0 && cj.marketsUnavailable !== true;
+      if (cbOk) return _tag(cbr, sr.status !== 200 ? "not_in_snapshot" : "snapshot_stale");
+    }
   }
   if (q === "/sporty/list") { const page = Math.min(40, Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1)); const r = await BBS.bbsListResponse(env, page); return bbSportyJson(r.body, r.status, r.status === 200 ? sbCacheHeaders("hit", r.ageMs, { "X-Sporty-Upstream": "sportybet-snapshot", "X-Sporty-Store": "snapshot" }) : BB_SPORTY_CORS); }
   if (q === "/sporty/events") return bbSnapshotEventsBatch(url, env);

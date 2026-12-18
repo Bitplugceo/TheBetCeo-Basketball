@@ -79963,6 +79963,8 @@ var up = String(p.displayPick || p.pick || "").toUpperCase();
 var side = /\bOVER\b/.test(up) ? "12" : /\bUNDER\b/.test(up) ? "13" : "";
 if (!side || (side === "12" ? !(Number(rec.over) > 1) : !(Number(rec.under) > 1))) return;
 p.sportyBook = { eventId: "sr:match:" + evId, marketId: String(rec.marketId), specifier: String(rec.specifier), outcomeId: side };
+/* the same snapshot's SportyBet price for that outcome, when the run itself carried none (legs are never left unpriced) */
+if (!(Number(p.marketPrice) > 1)) p.marketPrice = Number(side === "12" ? rec.over : rec.under);
 n++;
 });
 return n;
@@ -80597,6 +80599,7 @@ return !!(b && b.eventId && b.marketId && b.specifier && b.outcomeId);
 }
 function apWhyNoBook(c) {
 if (!apBookableMarketKey(c && c.marketKey)) return "type";
+if (!apCompleteBook(c)) return "noid"; /* the real reason first: no booking identity (was reported as "no price") */
 if (!(Number(c && c.odds) > 1)) return "noprice";
 return "noid";
 }
