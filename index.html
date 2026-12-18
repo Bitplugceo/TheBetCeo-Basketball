@@ -33198,7 +33198,15 @@ evidence: evidence || []
 }
 }));
 }
+/* BB-TRACK-DEDUPE-V1 (owner order 18 Dec 2026): "even if I make the same prediction as auto it should still stay as
+   auto". Whichever copy of a slot wins the merge, a slot that was ever an auto pick stays an auto pick. */
 function resolveTrackedPick(localPick, serverPick) {
+const r = _bbResolveTrackedPickCore(localPick, serverPick);
+const auto = localPick && localPick.autoPick === true ? localPick : serverPick && serverPick.autoPick === true ? serverPick : null;
+if (!auto || !r || typeof r !== "object" || r.autoPick === true) return r;
+return Object.assign({}, r, { autoPick: true, autoRunId: r.autoRunId || auto.autoRunId || null, autoCapturedAt: r.autoCapturedAt || auto.autoCapturedAt || null });
+}
+function _bbResolveTrackedPickCore(localPick, serverPick) {
 const A = ensureTrackedPickKeys(localPick || {});
 const B = ensureTrackedPickKeys(serverPick || {});
 const mA = bbTrackedManualState(A), mB = bbTrackedManualState(B);
@@ -47358,7 +47366,14 @@ pick: p.pick || null
 return;
 }
 const prisonKey = makeTrackerActiveMergeKey(p);
-const exactIdx = current.findIndex(x => makeTrackerActiveMergeKey(x) === prisonKey);
+/* BB-TRACK-DEDUPE-V1: a second row only when the prediction changed. The same game (provider event id), market,
+   side and line is the same pick even if the league label differs between the run and the auto import. */
+const _sameSlot = x => {
+const eid = String(p.eventId || ""), xe = String(x && x.eventId || "");
+return !!eid && !/^manual/i.test(eid) && eid === xe && String(x.marketKey || "") === String(p.marketKey || "") && String(x.side || "").toLowerCase() === String(p.side || "").toLowerCase() && trackedLineSegment(x) === trackedLineSegment(p);
+};
+let exactIdx = current.findIndex(x => makeTrackerActiveMergeKey(x) === prisonKey);
+if (exactIdx === -1) exactIdx = current.findIndex(_sameSlot);
 if (exactIdx !== -1) {
 const existing = current[exactIdx];
 if ([ "win", "loss", "push" ].includes(String(existing.resultStatus || "").toLowerCase())) {
@@ -47374,7 +47389,8 @@ current[exactIdx] = ensureTrackedPickKeys(resolved);
 changed = changed || current[exactIdx] !== existing;
 return;
 }
-const archivedIdx = archived.findIndex(x => makeTrackerActiveMergeKey(x) === prisonKey);
+let archivedIdx = archived.findIndex(x => makeTrackerActiveMergeKey(x) === prisonKey);
+if (archivedIdx === -1) archivedIdx = archived.findIndex(_sameSlot);
 if (archivedIdx !== -1) {
 engineDebug("addTrackedPicks: new pick matches an already-archived pick, save blocked to avoid duplicate", {
 market: p.marketKey,
@@ -111519,6 +111535,20 @@ else setTimeout(renderPanel, 300);
 
 
 
+</script>
+<script id="copy-confirm-v1">/* COPY-CONFIRM-V1 (owner order 18 Dec 2026): the 📋 copy buttons in the Learning / tracker header sit next to the ✕
+   and were pressed by mistake. A copy now starts only after you confirm it; Cancel does nothing at all. The check runs
+   in the capture phase, before any copy handler of the button, so no copy work starts until you say yes. */
+(function () {
+  "use strict";
+  var IDS = { trackerCopyDataBtn: "Copy the whole Learning page / report now?", trackerCopyDataJsonBtn: "Copy the tracker data as JSON now?" };
+  document.addEventListener("click", function (ev) {
+    var t = ev.target && ev.target.closest ? ev.target.closest("#trackerCopyDataBtn, #trackerCopyDataJsonBtn") : null;
+    if (!t) return;
+    if (window.confirm(IDS[t.id] || "Copy now?")) return;
+    ev.preventDefault(); ev.stopPropagation(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+  }, true);
+})();
 </script>
 </body>
 </html>
