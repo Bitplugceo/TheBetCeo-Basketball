@@ -1,4 +1,5 @@
 import * as BBS from "./worker/bb-snapshot.js";
+import { usageRoute as bbUsageRoute } from "./worker/usage.js";
 /* TheBetCeo basketball worker.
    Serves the engine's user-driven routes: SportyBet list/event/book/booking/live,
    engine storage, vault sync and stats. Every upstream SportyBet call is paced
@@ -4960,6 +4961,14 @@ async function bbPurgeV1Route(request, env) {
   return jsonResponse({ ok: true, user: userKey, deleted }, 200, TRACKER_NO_STORE_HEADERS);
 }
 __name(bbPurgeV1Route, "bbPurgeV1Route");
+var LEARN_TOMB_CAP = 20000;
+async function learnTombsLoad(env, userKey) {
+  try { const o = await env.BRAIN_BUCKET.get(LEARN_V1_PREFIX + userKey + "/tombstones.json"); if (o) { const j = JSON.parse(await o.text()); if (Array.isArray(j)) return new Set(j.map(String)); } } catch (_e) {}
+  return new Set();
+}
+async function learnTombsSave(env, userKey, set) {
+  await env.BRAIN_BUCKET.put(LEARN_V1_PREFIX + userKey + "/tombstones.json", JSON.stringify(Array.from(set).slice(-LEARN_TOMB_CAP)));
+}
 function learnBatchKeyPrefix(userKey) {
   return userKey + "/b/";
 }
@@ -5069,7 +5078,9 @@ async function learnHandleGet(env, userKey, sub, url) {
     }
     if (url.searchParams.get("list")) {
       const ids = await learnListBatchIds(env, userKey, LEARN_LIST_MAX);
-      return learnJson({ ok: true, v: 1, ids, truncated: !!ids.truncated });
+      const tombs = await learnTombsLoad(env, userKey);
+      const kept = ids.filter((id) => !tombs.has(id));
+      return learnJson({ ok: true, v: 1, ids: kept, truncated: !!ids.truncated, tombs: Array.from(tombs).slice(-LEARN_TOMB_CAP) });
     }
     if (url.searchParams.get("all")) {
       const ids = await learnListBatchIds(env, userKey, LEARN_ALL_MAX);
@@ -5115,6 +5126,21 @@ async function learnHandlePost(request, env, userKey, sub) {
     await r2Store.put(userKey + "/meta.json", JSON.stringify(wrapper));
     return learnJson({ ok: true, v: 1, rev: wrapper.rev, savedAt: wrapper.savedAt });
   }
+  /* BB-LEARN-DELETE-V1 (18 Dec 2026, owner order "delete all the 79"): the app has always sent deletes here
+     (bbALVaultQueueDelete), but the route did not exist, so a deleted record stayed in the vault and came back on the
+     next restore. Deleted ids are kept as tombstones: uploads of them are refused and every device drops its copy. */
+  if (sub === "delete") {
+    const ids = Array.isArray(body.ids) ? body.ids.map(String).filter((id) => LEARN_BATCH_ID_RE.test(id)).slice(0, 200) : [];
+    if (!ids.length) return learnJson({ ok: false, v: 1, error: "no_ids" }, 400);
+    const tombs = await learnTombsLoad(env, userKey);
+    let deleted = 0;
+    for (const id of ids) {
+      for (const kind of ["b", "r"]) { try { await env.BRAIN_BUCKET.delete(LEARN_V1_PREFIX + userKey + "/" + kind + "/" + id); } catch (_d) {} }
+      if (!tombs.has(id)) { tombs.add(id); deleted++; }
+    }
+    await learnTombsSave(env, userKey, tombs);
+    return learnJson({ ok: true, v: 1, deleted, tombstones: tombs.size });
+  }
   if (sub === "batches") {
     const rows = Array.isArray(body.rows) ? body.rows : [];
     if (!rows.length)
@@ -5123,6 +5149,7 @@ async function learnHandlePost(request, env, userKey, sub) {
       return learnJson({ ok: false, v: 1, error: "too_many_rows", maxRows: LEARN_POST_MAX_ROWS }, 400);
     const prefix = learnBatchKeyPrefix(userKey);
     let stored = 0, skipped = 0;
+    const tombsForPost = await learnTombsLoad(env, userKey);
     for (let i = 0; i < rows.length; i += 40) {
       const part = rows.slice(i, i + 40);
       const outs = [];
@@ -5139,6 +5166,10 @@ async function learnHandlePost(request, env, userKey, sub) {
           continue;
         }
         if (!text || text.length > LEARN_POST_MAX_BYTES) {
+          skipped++;
+          continue;
+        }
+        if (tombsForPost.has(String(row.id))) {
           skipped++;
           continue;
         }
@@ -5314,6 +5345,8 @@ var worker_v3_default = {
     }
     if (url.pathname === "/budget/v1/automation")
       return await bbAutomationBudgetRoute(request, env);
+    if (url.pathname === "/usage/v1")
+      return await bbUsageRoute(env, function (o, st) { return jsonResponse(o, st || 200, { "Cache-Control": "no-store" }); });
     if (url.pathname === "/evidence/v1/report" || url.pathname === "/evidence/v1/promotions")
       return await bbEvidenceRoute(request, env, url);
     if (url.pathname.startsWith("/learn-sync/v1/")) {

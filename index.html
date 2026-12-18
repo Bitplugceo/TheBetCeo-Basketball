@@ -286,7 +286,28 @@ window.addEventListener("scroll", touched, {
 passive: true,
 capture: true
 });
-})();</script> 
+})();</script>
+<script>
+/* BB-USAGE-BADGE (owner order 18 Dec 2026): today's Cloudflare worker requests for the whole basketball account, a tiny
+   "N/100k" at the top right of the debug page. The worker reads Cloudflare's analytics (kept 5 min); the page asks
+   when the debug page opens and every 5 min while it stays open. */
+var g_bbUsage = null, g_bbUsageAt = 0, g_bbUsageTimer = null;
+function bbUsageFmt(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "") + "k" : String(n); }
+function bbUsageBadgeHtml() {
+  var u = g_bbUsage, txt = u && u.ok ? bbUsageFmt(u.used) + "/100k" : "\u2026/100k";
+  var pct = u && u.ok ? u.used / (u.cap || 100000) : 0, col = pct >= 0.9 ? "#ff5c61" : pct >= 0.7 ? "#ffcf73" : "#7d8590";
+  return '<span id="bbUsageBadge" title="Cloudflare worker requests today (whole account, UTC day)" style="position:absolute;top:3px;right:8px;font-size:9px;font-weight:800;color:' + col + ';letter-spacing:.3px;">' + txt + '</span>';
+}
+async function bbUsageRefresh() {
+  if (g_bbUsageTimer) clearTimeout(g_bbUsageTimer);
+  g_bbUsageTimer = setTimeout(function () { var ov = document.getElementById("afdbOverlay"); if (ov && ov.style.display !== "none") bbUsageRefresh(); else g_bbUsageTimer = null; }, 5 * 60e3);
+  if (g_bbUsage && Date.now() - g_bbUsageAt < 60e3) return;
+  g_bbUsageAt = Date.now();
+  try { var r = await fetch(BB_WORKER_BASE_URL + "/usage/v1", { cache: "no-store" }); var j = await r.json(); if (j && j.ok) g_bbUsage = j; } catch (_e) {}
+  var el = document.getElementById("bbUsageBadge"); if (el) el.outerHTML = bbUsageBadgeHtml();
+}
+</script>
+ 
  <script>(function bbDurableInstall() {
 "use strict";
 if (window.bbDurable) return;
@@ -34308,7 +34329,7 @@ return '<div style="padding:8px;border-bottom:1px solid #151515;"><div style="di
 const headerBtns = '<button onclick="AFDB.copy(this)" style="background:#111;border:1px solid #333;color:#49d45f;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📋 Copy Log</button><button onclick="AFDB.clear()" style="background:#111;border:1px solid #333;color:#ff5c61;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">🗑️ Clear</button><button onclick="typeof triggerTrackerMilitaryRaid === \'function\' ? triggerTrackerMilitaryRaid() : AFDB.runTestFetch()" style="background:#2a0608;border:1px solid #d91f26;color:#fff;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;box-shadow:0 0 8px rgba(217,31,38,0.4);">🚨 MILITARY RAID</button><button onclick="window.openVisualReportFromDebug()" style="background:#111;border:1px solid #333;color:#d4af37;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📊 Tracker Report</button><button onclick="AFDB.close()" style="background:#111;border:1px solid #555;color:#ccc;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">✕ Close</button>';
 const emptyMsg = _showOnlyErrors ? "No suspects arrested. The code is clean." : "No log entries yet. Run a fetch.";
 const filterLabel = `🎯 LEVEL: ${_currentLogLevel}`;
-panel.innerHTML = '<div style="background:#080808;border-bottom:1px solid #222;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;"><div style="color:#d4af37;font-size:14px;font-weight:900;letter-spacing:1px;">🔬 AUTO-FETCH DEBUG BRAIN (BB)</div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + headerBtns + "</div></div>" +  '<div style="display:flex;flex-direction:column;flex:1;overflow-y:auto;background:#0a0a0a;"><div style="flex:1;"><div style="padding:10px 12px;background:#111;color:#d4af37;font-size:11px;font-weight:900;text-transform:uppercase;position:sticky;top:0;z-index:10;border-bottom:1px solid #222;display:flex;justify-content:space-between;align-items:center;"><span>📡 FETCH & ENGINE LOGS</span><button onclick="AFDB.toggleFilter()" style="background:none;border:none;color:#4ea9ff;font-size:14px;font-weight:bold;cursor:pointer;">' + filterLabel + '</button></div><div style="padding-bottom:15px;">' + (logRows || '<div style="color:#555;font-size:12px;text-align:center;padding:30px;font-weight:bold;">' + emptyMsg + "</div>") + "</div></div></div>";
+panel.innerHTML = '<div style="background:#080808;border-bottom:1px solid #222;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;position:relative;">' + bbUsageBadgeHtml() + '<div style="color:#d4af37;font-size:14px;font-weight:900;letter-spacing:1px;">🔬 AUTO-FETCH DEBUG BRAIN (BB)</div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + headerBtns + "</div></div>" +  '<div style="display:flex;flex-direction:column;flex:1;overflow-y:auto;background:#0a0a0a;"><div style="flex:1;"><div style="padding:10px 12px;background:#111;color:#d4af37;font-size:11px;font-weight:900;text-transform:uppercase;position:sticky;top:0;z-index:10;border-bottom:1px solid #222;display:flex;justify-content:space-between;align-items:center;"><span>📡 FETCH & ENGINE LOGS</span><button onclick="AFDB.toggleFilter()" style="background:none;border:none;color:#4ea9ff;font-size:14px;font-weight:bold;cursor:pointer;">' + filterLabel + '</button></div><div style="padding-bottom:15px;">' + (logRows || '<div style="color:#555;font-size:12px;text-align:center;padding:30px;font-weight:bold;">' + emptyMsg + "</div>") + "</div></div></div>";
 }
 function open() {
 _isOpen = true;
@@ -34317,6 +34338,7 @@ if (ov) {
 ov.style.display = "flex";
 _render();
 }
+try { bbUsageRefresh(); } catch (_u) {}
 }
 function close() {
 _isOpen = false;
@@ -84263,6 +84285,18 @@ let localIds = new Set((Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).map
 let byId = new Map((Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).map(b => [ b && b.id, b ]));
 const listRes = await bbALVaultFetch("batches?list=1");
 const vaultIds = listRes && Array.isArray(listRes.ids) ? listRes.ids : [];
+/* BB-LEARN-DELETE-V1: records deleted in the vault (on any device, or by the owner) leave this device too */
+try {
+const serverTombs = listRes && Array.isArray(listRes.tombs) ? listRes.tombs.map(String) : [];
+const drop = serverTombs.filter(id => localIds.has(id));
+if (drop.length) {
+await bbALDeleteBatches(drop);
+drop.forEach(id => { tombs.add(id); localIds.delete(id); byId.delete(id); });
+bbALVaultIdSetSave(BB_AL_VAULT_TOMBSTONE_KEY, tombs, BB_AL_VAULT_TOMBSTONE_CAP);
+try { bbALInvalidateCaches(true); } catch (_ic) {}
+g_bbAL.vault.serverDeleted = (Number(g_bbAL.vault.serverDeleted) || 0) + drop.length;
+}
+} catch (_stE) {}
 g_bbAL.vault.lastVaultCount = vaultIds.length;
 g_bbAL.vault.vaultTruncated = !!(listRes && listRes.truncated);
 const missing = vaultIds.filter(id => !localIds.has(id) && !tombs.has(id));
