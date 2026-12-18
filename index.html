@@ -111741,8 +111741,13 @@ return orig(msg);
     var r = await bbFetchT(bbWorkerBase() + "/sporty/event?id=" + encodeURIComponent("sr:match:" + id), { headers: { Accept: "application/json" }, cache: "no-store" }, 15000);
     var js = await r.json().catch(function () { return null; });
     var d = js && (js.data || js);
+    if (d && typeof d === "object") d.__prov = String(js.provider || ""); /* TICKET-SB-ONLY-V1 */
     return r.ok && d && Array.isArray(d.markets) ? d : null;
   }
+  /* TICKET-SB-ONLY-V1 (18 Dec 2026): Cloudbet's match ids are not SportyBet's, so a game whose line came from Cloudbet
+     cannot be booked on SportyBet. Such a game is looked up again in the line list (which carries the SportyBet id
+     whenever the stored snapshot has the game) and is otherwise skipped with the reason. */
+  function cbOnly(d) { var pv = String(d && d.__prov || ""); return /cloudbet/.test(pv) && !/sportybet/.test(pv); }
   function teamsMatch(p, d) {
     var h = String(d.homeTeamName || d.homeName || ""), a = String(d.awayTeamName || d.awayName || "");
     if (!h || !a || typeof bbStrictTeamNameMatch !== "function") return "";
@@ -111780,11 +111785,12 @@ return orig(msg);
       if (!pp.picks.length) { show('<div class="apNote">🎫 Nothing to book: no pending tracked pick that has not started yet.</div>' + skipHtml(skipped)); return; }
       show('<div class="apMuted">🎫 Checking ' + pp.picks.length + ' tracked pick' + (pp.picks.length === 1 ? "" : "s") + ' against the stored SportyBet lines…</div>');
       for (var i = 0; i < pp.picks.length; i++) {
-        var p = pp.picks[i], ids = [], d = null, orient = "";
+        var p = pp.picks[i], ids = [], d = null, orient = "", sawCb = false;
         [p.sportyEventId, p.sportyBook && p.sportyBook.eventId, p.srMatchId, p.eventId].forEach(function (v) { var x = digits(v); if (x && ids.indexOf(x) < 0) ids.push(x); });
         for (var j = 0; j < ids.length && !d; j++) {
           if (!(ids[j] in evCache)) { try { evCache[ids[j]] = await fetchEvent(ids[j]); } catch (_e) { evCache[ids[j]] = null; } }
           var dd = evCache[ids[j]], o = dd ? teamsMatch(p, dd) : "";
+          if (dd && o && cbOnly(dd)) { sawCb = true; continue; }
           if (dd && o) { d = dd; orient = o; p.__sid = ids[j]; }
         }
         if (!d) {
@@ -111797,11 +111803,12 @@ return orig(msg);
             if (fid2) {
               if (!(fid2 in evCache)) { try { evCache[fid2] = await fetchEvent(fid2); } catch (_e2) { evCache[fid2] = null; } }
               var d2 = evCache[fid2], o2 = d2 ? teamsMatch(p, d2) : "";
+              if (d2 && o2 && cbOnly(d2)) { sawCb = true; d2 = null; }
               if (d2 && o2) { d = d2; orient = o2; p.__sid = fid2; }
             }
           } catch (_fe) {}
         }
-        if (!d) { skipped.push(nameOf(p) + " (no SportyBet event for this game)"); continue; }
+        if (!d) { skipped.push(nameOf(p) + (sawCb ? " (SportyBet line not stored yet: only Cloudbet has this game so far)" : " (no SportyBet event for this game)")); continue; }
         var idn = identityFor(p, d, orient);
         if (!idn.book || !digits(idn.book.eventId)) { skipped.push(nameOf(p) + " — " + String(p.marketName || p.marketKey) + " (" + (idn.why || "no booking identity") + ")"); continue; }
         var dup = legs.some(function (l) { return l.eventId === idn.book.eventId && l.marketId === idn.book.marketId && l.specifier === idn.book.specifier; });
