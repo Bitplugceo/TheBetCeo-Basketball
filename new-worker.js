@@ -3059,6 +3059,32 @@ async function bbSnapshotCron(env) {
   } });
 }
 var BB_CB_FALLBACK_AGE_MS = 90 * 60e3; /* BB-CB-FALLBACK-V1 */
+/* BB-SNAP-IDS-V1: swap every game the stored SportyBet snapshot holds (same teams, start within 3 h) into the Cloudbet
+   list, with its SportyBet id and lines, so picks made from the list book on SportyBet. */
+function bbSnapNameKey(h, a) { const n = function (x) { return String(x || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, ""); }; return n(h) + "|" + n(a); }
+async function bbSnapSwapList(resp, env) {
+  try {
+    const js = await resp.clone().json(), now = Date.now();
+    let snap = null; try { const o = await env.BRAIN_BUCKET.get(BBS.BBS_PREFIX + "snap.json"); snap = o ? JSON.parse(await o.text()) : null; } catch (_e) { snap = null; }
+    const byName = {};
+    (snap && snap.events || []).forEach(function (e) { if (e.estimateStartTime > now) { const k = bbSnapNameKey(e.homeTeamName, e.awayTeamName); (byName[k] = byName[k] || []).push(e); } });
+    let matched = 0;
+    const swap = function (e) {
+      const c = byName[bbSnapNameKey(e && e.homeTeamName, e && e.awayTeamName)], t = Number(e && e.estimateStartTime) || 0;
+      const hit = c && c.filter(function (x) { return Math.abs(x.estimateStartTime - t) <= 3 * 3600e3; });
+      if (!hit || hit.length !== 1) return e;
+      matched++;
+      return Object.assign({}, hit[0], { __tn: e.__tn || hit[0].__tn, __tid: e.__tid || hit[0].__tid, __tcat: e.__tcat || hit[0].__tcat, cloudbetEventId: e.eventId, provider: "sportybet-snapshot" });
+    };
+    if (Array.isArray(js.events)) js.events = js.events.map(swap);
+    matched = 0;
+    ((js.data && js.data.tournaments) || []).forEach(function (t) { if (Array.isArray(t.events)) t.events = t.events.map(swap); });
+    js.snapshotMatched = matched;
+    if (matched) js.provider = "sportybet-snapshot+cloudbet";
+    const h = new Headers(resp.headers); h.delete("Content-Length");
+    return new Response(JSON.stringify(js), { status: 200, headers: h });
+  } catch (_e) { return resp; }
+}
 async function bbSportyRoute(request, url, env, ctx) {
   const p = url.pathname;
   if (p === "/sporty/booking") return bbSportyBookingRoute(request, url, env);
@@ -3088,17 +3114,33 @@ async function bbSportyRoute(request, url, env, ctx) {
   const _tag = async function (resp, why) {
     try { const h = new Headers(resp.headers); h.set("X-Line-Fallback", "cloudbet:" + why); return new Response(resp.body, { status: resp.status, headers: h }); } catch (_t) { return resp; }
   };
+  /* BB-SNAP-IDS-V1 (owner 18 Dec 2026: "Isn't it supposed to be predicting normally and using the Snapshot lines?").
+     Live check the same day: Cloudbet's match ids are NOT SportyBet's (ice hockey Manitoba v Rockford: 37749293 on
+     Cloudbet, 72734420 on SportyBet), so a slip built from a Cloudbet id cannot book. Every game the stored SportyBet
+     snapshot holds (any age: owner order "if it's more than 15 minutes don't worry let it predict and book like that")
+     is therefore served from the snapshot with its SportyBet id and lines; Cloudbet only fills games the snapshot does
+     not hold. No extra SportyBet request. */
   if (_cbOn && q === "/sporty/list" && (_snapStale || _snapPartial)) {
     const cbl = await cbListRoute(request, url, env).catch(function () { return null; });
-    if (cbl && cbl.status === 200) return _tag(cbl, _snapStale ? "snapshot_stale" : "snapshot_incomplete");
+    if (cbl && cbl.status === 200) return _tag(await bbSnapSwapList(cbl, env), _snapStale ? "snapshot_stale" : "snapshot_incomplete");
   }
   if (_cbOn && q === "/sporty/events" && _snapStale) {
-    const cbe = await cbEventsBatchRoute(request, url, env).catch(function () { return null; });
-    if (cbe && cbe.status === 200) return _tag(cbe, "snapshot_stale");
+    const seen = {}, ids = [], t0 = Date.now(), events = {}, rest = [];
+    String(url.searchParams.get("ids") || "").split(",").forEach(function (x) { const m = /^(?:sr:match:)?(\d{1,12})$/.exec(String(x || "").trim()); if (m && !seen[m[1]] && ids.length < 15) { seen[m[1]] = 1; ids.push(m[1]); } });
+    for (const id of ids) { const r = await BBS.bbsEventResponse(env, id); if (r.status === 200) events["sr:match:" + id] = r.body; else rest.push(id); }
+    let missing = [];
+    if (rest.length) {
+      const u = new URL(url.toString()); u.searchParams.set("ids", rest.join(","));
+      const cbe = await cbEventsBatchRoute(request, u, env).catch(function () { return null; });
+      let cj = null; try { cj = cbe && cbe.status === 200 ? await cbe.json() : null; } catch (_j) { cj = null; }
+      if (cj && cj.events) Object.keys(cj.events).forEach(function (k) { events[k] = cj.events[k]; });
+      missing = rest.map(function (id) { return "sr:match:" + id; }).filter(function (k) { return !events[k]; });
+    }
+    return bbSportyJson({ ok: true, route: "/sporty/events", provider: rest.length ? "sportybet-snapshot+cloudbet" : "sportybet-snapshot", events: events, missing: missing, count: Object.keys(events).length, durationMs: Date.now() - t0, at: Date.now() }, 200, BB_SPORTY_CORS);
   }
   if (_cbOn && q === "/sporty/event") {
     const sr = await BBS.bbsEventResponse(env, url.searchParams.get("id"));
-    if (sr.status !== 200 || _snapStale) {
+    if (sr.status !== 200) {
       const cbr = await cbEventRoute(request, url, env).catch(function () { return null; });
       let cj = null; try { cj = cbr ? await cbr.clone().json() : null; } catch (_j) { cj = null; }
       const cbOk = cbr && cbr.status === 200 && cj && cj.ok !== false && cj.data && Array.isArray(cj.data.markets) && cj.data.markets.length > 0 && cj.marketsUnavailable !== true;
