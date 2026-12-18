@@ -213,6 +213,42 @@ throw new TypeError("Failed to fetch (engine locked: enter your PIN)");
 });
 };
 })();
+/* [BB-LOCK-HOLD-V1] 18 Dec 2026 (owner: "the basketball engine is reloading by itself on Safari"). Before this, every
+   Worker request made while the PIN screen was up failed and was counted, and unlocking then reloaded the whole page
+   (on a phone that is a 4.5 MB reload every time). Now those requests WAIT for the unlock (up to 10 min, or until their
+   own timeout aborts them) and then run with the new token, so nothing is counted and unlocking never reloads.
+   Sits outside the PIN gate above (that gate is unchanged); legacy mode and /lock/v1/ pass straight through. */
+(function bbLockHold() {
+var inner = window.fetch;
+var base = String(typeof BB_WORKER_BASE_URL === "string" ? BB_WORKER_BASE_URL : "").replace(/\/+$/, "");
+if (typeof inner !== "function" || !base) return;
+var HOLD_MS = 6e5;
+function hasTok() { try { return !!(window.__bbLockTokenNow && window.__bbLockTokenNow()); } catch (_e) { return false; } }
+function open() { return window.__bbLockMode === "legacy" || hasTok(); }
+function waitOpen(init) {
+return new Promise(function(res, rej) {
+var t0 = Date.now(), sig = init && init.signal;
+(function poll() {
+if (sig && sig.aborted) { var e; try { e = new DOMException("The operation was aborted.", "AbortError"); } catch (_d) { e = new Error("aborted"); e.name = "AbortError"; } return rej(e); }
+if (open()) return res();
+if (Date.now() - t0 > HOLD_MS) return rej(new TypeError("Failed to fetch (engine locked: enter your PIN)"));
+setTimeout(poll, 400);
+})();
+});
+}
+window.fetch = function(input, init) {
+var url = "";
+try { url = typeof input === "string" ? input : input && input.url ? String(input.url) : String(input || ""); } catch (_u) { url = ""; }
+if (!url || url.indexOf(base + "/") !== 0 || url.indexOf(base + "/lock/v1/") === 0 || window.__bbLockMode === "legacy") return inner.apply(this, arguments);
+var self = this, args = arguments, go = function() { return inner.apply(self, args); };
+var first = open() ? go() : waitOpen(init).then(go);
+return first.catch(function(e) {
+if (!(e && /engine locked/.test(String(e.message || "")))) throw e;
+window.__bbLockBlocked = 0; /* the Worker refused an expired token: wait for the new PIN instead of counting a reload */
+return waitOpen(init).then(go);
+});
+};
+})();
 (function() {
 if (window.bbHeavy) return;
 var owner = null, at = 0;
@@ -111548,6 +111584,18 @@ else setTimeout(renderPanel, 300);
     if (window.confirm(IDS[t.id] || "Copy now?")) return;
     ev.preventDefault(); ev.stopPropagation(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
   }, true);
+})();
+</script>
+<script>
+/* [BB-LOCK-TYPING-V1] 18 Dec 2026: a Worker "PIN required" reply that arrives while the PIN screen is already up only
+   updates the message; it no longer empties the PIN you are typing. The header Lock button still locks as before. */
+(function() {
+var orig = window.__bbLockShow; if (typeof orig !== "function") return;
+window.__bbLockShow = function(msg) {
+var ov = document.getElementById("engineLockOverlay");
+if (ov && !ov.classList.contains("hidden")) { var er = document.getElementById("engineLockError"); if (er && msg && !er.textContent) er.textContent = msg; return; }
+return orig(msg);
+};
 })();
 </script>
 </body>
