@@ -1,0 +1,42 @@
+name: Basketball account - other engines
+
+# Owner order 18 Dec 2026: the basketball Cloudflare account carries the basketball engine alone.
+# Lists every worker on this account. With "delete" it removes the ice hockey worker (thebetceo-icehockey), and
+# only after its replacement on the table tennis account answers. Basketball's own workers (thebetceo-engine,
+# bb-engine) are never touched; any other worker is listed for the owner to decide.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "list (default) or delete (removes thebetceo-icehockey once the new one answers)"
+        required: false
+        default: "list"
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List workers on the basketball account
+        env:
+          RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          A: c5da7775c48475130285f1ebafd15c20
+        run: |
+          T="$(printf '%s' "$RAW" | tr -d '[:space:]')"
+          curl -s -H "Authorization: Bearer $T" "https://api.cloudflare.com/client/v4/accounts/$A/workers/scripts" \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); print("ok" if d.get("success") else d.get("errors")); [print(" -", s.get("id"), "| modified", (s.get("modified_on") or "")[:16]) for s in d.get("result") or []]'
+
+      - name: Delete the ice hockey worker (only with action=delete, only once the new one answers)
+        if: ${{ github.event.inputs.action == 'delete' }}
+        env:
+          RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          A: c5da7775c48475130285f1ebafd15c20
+        run: |
+          NEW="https://thebetceo-icehockey.dianatiaseca06.workers.dev/ih/gate"
+          G="$(curl -s -m 20 "$NEW" || true)"
+          echo "new ice hockey worker: $(printf '%s' "$G" | head -c 300)"
+          if ! printf '%s' "$G" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("ok") and d.get("shared") else 1)'; then
+            echo "::error::The ice hockey worker on the table tennis account does not answer yet; nothing deleted."; exit 1; fi
+          T="$(printf '%s' "$RAW" | tr -d '[:space:]')"
+          R="$(curl -s -X DELETE -H "Authorization: Bearer $T" "https://api.cloudflare.com/client/v4/accounts/$A/workers/scripts/thebetceo-icehockey?force=true")"
+          echo "$R" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("deleted thebetceo-icehockey" if d.get("success") else d.get("errors"))'
