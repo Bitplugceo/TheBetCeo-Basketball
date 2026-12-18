@@ -67665,7 +67665,7 @@ const underValue = Number(q.under);
    its prices are never stashed as betting prices. */
 const overPrice = q.suspended !== true && q.over != null && Number.isFinite(overValue) && overValue > 1 && overValue < 100 ? overValue : null;
 const underPrice = q.suspended !== true && q.under != null && Number.isFinite(underValue) && underValue > 1 && underValue < 100 ? underValue : null;
-if (overPrice == null && underPrice == null) return;
+/* BB-AP-NOPRICE-OK-V1: a line with no price is still stashed (prices null) so the pick keeps its booking identity */
 const ln = Number(q.line);
 if (!Number.isFinite(ln) || !(ln > 0)) return;
 inv[String(f[1])] = {
@@ -79587,7 +79587,7 @@ s.cfg.skipNegEvPolicyVersion = 2;
 }
 s.cfg.skipNegEv = !!s.cfg.skipNegEv;
 s.cfg.rankBy = [ "WIN", "EV", "TIME" ].includes(String(s.cfg.rankBy || "").toUpperCase()) ? String(s.cfg.rankBy).toUpperCase() : "WIN";
-s.cfg.onlyPriced = !!s.cfg.onlyPriced;
+s.cfg.onlyPriced = false; /* BB-AP-NOPRICE-OK-V1: a leg with a SportyBet line is never dropped for a missing price */
 s.cfg.minOdds = s.cfg.minOdds != null && s.cfg.minOdds !== "" && Number.isFinite(Number(s.cfg.minOdds)) && Number(s.cfg.minOdds) > 1 ? Number(s.cfg.minOdds) : null;
 s.cfg.priceDriftMode = [ "ev_only", "tolerance", "strict" ].indexOf(String(s.cfg.priceDriftMode)) >= 0 ? String(s.cfg.priceDriftMode) : "ev_only";
 s.cfg.maxAdverseDriftPct = s.cfg.maxAdverseDriftPct != null && s.cfg.maxAdverseDriftPct !== "" && Number.isFinite(Number(s.cfg.maxAdverseDriftPct)) && Number(s.cfg.maxAdverseDriftPct) >= 0 ? Number(s.cfg.maxAdverseDriftPct) : null;
@@ -79961,10 +79961,10 @@ var ln = usedLine(p);
 if (!isFinite(ln) || Math.abs(Number(rec.line) - ln) > 1e-6) return;
 var up = String(p.displayPick || p.pick || "").toUpperCase();
 var side = /\bOVER\b/.test(up) ? "12" : /\bUNDER\b/.test(up) ? "13" : "";
-if (!side || (side === "12" ? !(Number(rec.over) > 1) : !(Number(rec.under) > 1))) return;
+if (!side) return; /* BB-AP-NOPRICE-OK-V1: the SportyBet line is enough to book; a missing price no longer drops the identity */
 p.sportyBook = { eventId: "sr:match:" + evId, marketId: String(rec.marketId), specifier: String(rec.specifier), outcomeId: side };
 /* the same snapshot's SportyBet price for that outcome, when the run itself carried none (legs are never left unpriced) */
-if (!(Number(p.marketPrice) > 1)) p.marketPrice = Number(side === "12" ? rec.over : rec.under);
+if (!(Number(p.marketPrice) > 1) && Number(side === "12" ? rec.over : rec.under) > 1) p.marketPrice = Number(side === "12" ? rec.over : rec.under);
 n++;
 });
 return n;
@@ -80273,10 +80273,12 @@ var kickoffCheck = kickoffGate(g, null, now);
 var st = startMs(g);
 if (!kickoffCheck.ok) {
 out.dropStarted++;
+out.unbookable.push({ key: String(g.key || ""), market: "", why: "started" }); /* BB-AP-LEFTOUT-V1 */
 return;
 }
 if (ttl && !(g.at > 0 && now - g.at <= ttl)) {
 out.dropStale++;
+out.unbookable.push({ key: String(g.key || ""), market: "", why: "stale" }); /* BB-AP-LEFTOUT-V1 */
 return;
 }
 var alts = Array.isArray(g.alts) && g.alts.length ? g.alts : g.best ? [ g.best ] : [];
@@ -80293,6 +80295,7 @@ return;
 }
 if (typeof bbApHardModeActive === "function" && bbApHardModeActive() && String(rawCandidate.h2hStatus || "").toUpperCase() === "FAIL") {
 out.dropH2hHard++;
+out.unbookable.push({ key: String(g.key || ""), market: "", why: "h2h" }); /* BB-AP-LEFTOUT-V1 */
 out.dropWeak++;
 return;
 }
@@ -80362,6 +80365,7 @@ return;
 }
 if (gradeRank(c.grade) < need) {
 out.dropGrade++;
+out.unbookable.push({ key: String(g.key || ""), market: String(c.marketKey || ""), why: "grade" }); /* BB-AP-LEFTOUT-V1 */
 return;
 }
 var o = priceOf(g, c);
@@ -81909,10 +81913,14 @@ var _why = {};
 if (!u || _selKeys[u.key]) return;
 var prev = _why[u.key], w = u.why;
 var rankOf = {
+started: 6,
+stale: 5,
 noid: 3,
 noprice: 2,
 line: 2,
-type: 1
+type: 1,
+h2h: 0.6,
+grade: 0.5
 };
 if (!prev || (rankOf[w] || 0) > (rankOf[prev] || 0)) _why[u.key] = w;
 });
@@ -81920,19 +81928,27 @@ var _cnt = {
 noid: 0,
 noprice: 0,
 line: 0,
-type: 0
+type: 0,
+started: 0,
+stale: 0,
+h2h: 0,
+grade: 0
 };
 Object.keys(_why).forEach(function(k) {
 if (_cnt[_why[k]] != null) _cnt[_why[k]]++;
 });
-var _accounted = _cnt.noid + _cnt.noprice + _cnt.line + _cnt.type;
+var _accounted = _cnt.noid + _cnt.noprice + _cnt.line + _cnt.type + _cnt.started + _cnt.stale + _cnt.h2h + _cnt.grade;
 var _other = Math.max(0, groups.length - selectedLegs.length - _accounted);
 var _parts = [];
+if (_cnt.started) _parts.push(_cnt.started + " already started (SportyBet only books games before tip-off)");
+if (_cnt.stale) _parts.push(_cnt.stale + " predicted too long ago (re-run Predict)");
+if (_cnt.h2h) _parts.push(_cnt.h2h + " failed the same-market H2H check (Hard mode)");
+if (_cnt.grade) _parts.push(_cnt.grade + " below the minimum grade in Settings");
 if (_cnt.noid) _parts.push(_cnt.noid + " missing a SportyBet booking ID (tap Predict to re-attach)");
 if (_cnt.noprice) _parts.push(_cnt.noprice + " with no SportyBet price");
 if (_cnt.line) _parts.push(_cnt.line + " whose line no longer matches the book");
 if (_cnt.type) _parts.push(_cnt.type + " Winner / Winner & Total (listed, but cannot be booked)");
-if (_other) _parts.push(_other + " filtered by grade, freshness or market rules");
+if (_other) _parts.push(_other + " not playable under this league's market rules");
 if (selectedLegs.length < configuredLegCount && groups.length) {
 selectionNote = groups.length <= selectedLegs.length ? "Only " + groups.length + " qualifying game" + (groups.length === 1 ? "" : "s") + " found (limit " + configuredLegCount + ")." : "Slip has " + selectedLegs.length + " of " + configuredLegCount + " legs. Left out: " + _parts.join(" · ") + ".";
 }
@@ -82225,10 +82241,11 @@ reason: "live outcome status is missing or unavailable"
 };
 var priceRaw = outcome.odds != null ? outcome.odds : outcome.odd != null ? outcome.odd : outcome.price != null ? outcome.price : outcome.decimalOdds;
 var price = Number(priceRaw);
-if (priceRaw == null || String(priceRaw).trim() === "" || !Number.isFinite(price) || price <= 1 || price >= 100) return {
-ok: false,
-reason: "live outcome has no usable price"
-};
+/* [BB-AP-NOPRICE-OK-V1] 18 Dec 2026 (owner: "Matches without sportybet price should work ... It's matches without
+   SportyBet lines that should be No play"). The line, market, outcome and side checks below still decide the leg;
+   a missing price only means the slip shows no odds for it. */
+var noPrice = priceRaw == null || String(priceRaw).trim() === "" || !Number.isFinite(price) || price <= 1 || price >= 100;
+if (noPrice) price = NaN;
 if (isHcpLeg) {
 var providerSide = bbSportyOutcomeSide(outcome, liveHome, liveAway), wantSide = String(b.side || "");
 if (!providerSide || !wantSide) return {
@@ -82242,7 +82259,8 @@ reason: "live handicap side does not match the slip"
 };
 return {
 ok: true,
-price: price
+price: price,
+noPrice: noPrice
 };
 }
 var label = String(outcome.desc || outcome.description || outcome.name || outcome.label || "").toLowerCase();
@@ -82254,8 +82272,18 @@ reason: "live outcome identity does not match the slip"
 };
 return {
 ok: true,
-price: price
+price: price,
+noPrice: noPrice
 };
+}
+/* [BB-AP-NOPRICE-OK-V1] gate for a leg whose live line and outcome are confirmed but SportyBet shows no price:
+   nothing to compare, so no drift or minimum-odds check; the push check still applies. */
+function apNoPriceGate(g, cfg) {
+cfg = cfg || S && S.cfg || {};
+var b = g && g.best || {};
+var push = bbResolveKnownPushProbability(b);
+var res = { ok: Number.isFinite(push), reason: Number.isFinite(push) ? "" : "push probability unavailable for this exact market line; re-select", livePrice: NaN, selectionPrice: NaN, driftPct: NaN, adverse: false, ev: NaN, noPrice: true, mode: String(cfg.priceDriftMode || "ev_only"), minOdds: cfg.minOdds == null ? null : Number(cfg.minOdds), maxAdverseDriftPct: cfg.maxAdverseDriftPct == null ? null : Number(cfg.maxAdverseDriftPct) };
+return res;
 }
 function bookBaseUrl() {
 return bbWorkerBase();
@@ -82389,7 +82417,7 @@ ok: false,
 reason: name + " (" + check.reason + ")"
 };
 var livePrice = Number(check.price);
-var gate = priceDriftGate(g, livePrice, S.cfg);
+var gate = check.noPrice ? apNoPriceGate(g, S.cfg) : priceDriftGate(g, livePrice, S.cfg);
 if (!gate.ok) return {
 ok: false,
 reason: name + " (" + gate.reason + ")"
@@ -82448,7 +82476,7 @@ if (!liveKickoff.ok) throw new Error(legName(g) + " (" + liveKickoff.reason + ")
 var live = bbSportyValidateLiveSelection(g, liveData);
 if (!live || !live.ok) throw new Error(legName(g) + " (final live check failed: " + String(live && live.reason || "unknown") + ")");
 var price = Number(live.price);
-var finalGate = priceDriftGate(g, price, S.cfg);
+var finalGate = live.noPrice ? apNoPriceGate(g, S.cfg) : priceDriftGate(g, price, S.cfg);
 if (!finalGate.ok) throw new Error(legName(g) + " (final price check failed: " + finalGate.reason + ")");
 var ev = finalGate.ev;
 return {
@@ -111640,6 +111668,136 @@ var ov = document.getElementById("engineLockOverlay");
 if (ov && !ov.classList.contains("hidden")) { var er = document.getElementById("engineLockError"); if (er && msg && !er.textContent) er.textContent = msg; return; }
 return orig(msg);
 };
+})();
+</script>
+<script id="bb-ticket-book-v1">
+/* [BB-TICKET-BOOK-V1] 18 Dec 2026 (owner: "there should be tiny personal book on sportybet let it use this icon 🎫 /
+   So it will book all the games currently on the tracked picks table / Let it be immediately in front of settings").
+   One tap books every pending, not-started tracked pick as one SportyBet slip and shows the booking code.
+   Lines are read from the worker's stored SportyBet snapshot (/sporty/event: no SportyBet request); the only
+   SportyBet request is the single /sporty/book the tap sends. A pick whose exact line SportyBet no longer offers is
+   skipped (no line = no play); a missing price never blocks it. Nothing runs without a tap. */
+(function () {
+  "use strict";
+  var PAIRS = { "227": "228", "228": "227", "69": "70", "70": "69", "__qx_q1a": "__qx_q1b", "__qx_q1b": "__qx_q1a" };
+  var MK_INPUT = { ft: "ftMarket", h1: "h1Market", h2: "h2Market", team_a: "teamAMarket", team_b: "teamBMarket", h1_team_a: "h1TeamAMarket", h1_team_b: "h1TeamBMarket", q1: "q1Market", q2: "q2Market", q3: "q3Market", q4: "q4Market", q1_team_a: "teamAQ1Market", q1_team_b: "teamBQ1Market", hq: "hqMarket", lq: "lqMarket" };
+  var TEAM_MK = { team_a: 1, team_b: 1, h1_team_a: 1, h1_team_b: 1, q1_team_a: 1, q1_team_b: 1 };
+  var busy = false, lastAt = 0;
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function digits(v) { var t = String(v == null ? "" : v).trim().replace(/^sr:match:/i, ""); return /^\d{1,12}$/.test(t) ? t : ""; }
+  function lineOf(p) { var v = p && (p.lineAtPick != null ? p.lineAtPick : p.line); var n = Number(v); return v == null || v === "" || !isFinite(n) ? NaN : n; }
+  function sideOf(p) { var t = String((p && (p.side || p.displayPick || p.pick)) || "").toUpperCase(); return /\bOVER\b/.test(t) ? "OVER" : /\bUNDER\b/.test(t) ? "UNDER" : ""; }
+  function startOf(p) {
+    var ms = typeof bbScheduledFixtureStartMs === "function" ? bbScheduledFixtureStartMs(p) : NaN;
+    if (!(ms > 0) && p && p.eventDate && /\d{1,2}:\d{2}|^\d{10,13}$/.test(String(p.eventDate))) ms = typeof bbParseEventTimeMs === "function" ? bbParseEventTimeMs(p.eventDate) : Date.parse(p.eventDate);
+    return Number(ms);
+  }
+  function nameOf(p) { return String(p.homeTeam || "?") + " vs " + String(p.awayTeam || "?"); }
+  function pendingPicks() {
+    var all = typeof loadTrackedPicks === "function" ? loadTrackedPicks() : [];
+    var now = Date.now(), out = [], skipped = [], seen = {};
+    (Array.isArray(all) ? all : []).forEach(function (p) {
+      if (!p || String(p.resultStatus || "pending").toLowerCase() !== "pending") return;
+      if (p.isShadow || String(p.displayPick || "").toUpperCase() === "NO PLAY") return;
+      var st = startOf(p);
+      if (!(st > now + 60000)) { if (st > 0 && st > now - 6 * 3600e3) skipped.push(nameOf(p) + " (already started)"); return; }
+      var k = [p.sportyEventId || p.eventId, p.marketKey, sideOf(p), lineOf(p)].join("|");
+      if (seen[k]) return; seen[k] = 1;
+      out.push(p);
+    });
+    return { picks: out, skipped: skipped };
+  }
+  async function fetchEvent(id) {
+    var r = await bbFetchT(bbWorkerBase() + "/sporty/event?id=" + encodeURIComponent("sr:match:" + id), { headers: { Accept: "application/json" }, cache: "no-store" }, 15000);
+    var js = await r.json().catch(function () { return null; });
+    var d = js && (js.data || js);
+    return r.ok && d && Array.isArray(d.markets) ? d : null;
+  }
+  function teamsMatch(p, d) {
+    var h = String(d.homeTeamName || d.homeName || ""), a = String(d.awayTeamName || d.awayName || "");
+    if (!h || !a || typeof bbStrictTeamNameMatch !== "function") return "";
+    if (bbStrictTeamNameMatch(p.homeTeam, h) && bbStrictTeamNameMatch(p.awayTeam, a)) return "direct";
+    if (bbStrictTeamNameMatch(p.homeTeam, a) && bbStrictTeamNameMatch(p.awayTeam, h)) return "reverse";
+    return "";
+  }
+  function identityFor(p, d, orient) {
+    var mk = String(p.marketKey || "").toLowerCase(), input = MK_INPUT[mk];
+    if (!input) return { why: "market not bookable here" };
+    var side = sideOf(p), ln = lineOf(p);
+    if (!side || !isFinite(ln)) return { why: "no side or line" };
+    var f = null;
+    (typeof BB_SPORTY_FIELDS !== "undefined" ? BB_SPORTY_FIELDS : []).forEach(function (x) { if (x[1] === input) f = x; });
+    if (!f) return { why: "market not bookable here" };
+    var fid = f[0];
+    if (TEAM_MK[mk]) {
+      var rev = !!(p.homeAwayReversedWarning || (p.snapshot && p.snapshot.fixtureMeta && p.snapshot.fixtureMeta.homeAwayReversedWarning));
+      /* team A is the fixture's home team unless the run flagged it reversed; the event may list them the other way round */
+      if ((orient === "reverse") !== rev) fid = PAIRS[String(fid)] || fid;
+    }
+    var r = bbSportyResolveField(d.markets, [fid, input, f[2]], d.homeTeamName, d.awayTeamName, ln, {});
+    if (!r || !(Math.abs(Number(r.line) - ln) < 1e-6) || !r.specifier) return { why: "SportyBet no longer offers line " + ln };
+    var mid = String(r.mid != null ? r.mid : r.m && (r.m._rid != null ? r.m._rid : r.m.id) || "");
+    if (!/^\d+$/.test(mid)) return { why: "SportyBet market id missing" };
+    return { book: { eventId: "sr:match:" + digits(d.eventId || d.id || p.__sid), marketId: mid, specifier: String(r.specifier), outcomeId: side === "OVER" ? "12" : "13" } };
+  }
+  function show(html) { var el = document.getElementById("apTicketOut"); if (el) el.innerHTML = html; }
+  async function run(btn) {
+    if (busy) return;
+    if (Date.now() - lastAt < 15000) { show('<div class="apNote">Just booked. Wait a few seconds before booking again.</div>'); return; }
+    busy = true; var old = btn.textContent; btn.disabled = true; btn.textContent = "🎫…";
+    try {
+      var pp = pendingPicks(), skipped = pp.skipped.slice(), legs = [], names = [], evCache = {};
+      if (!pp.picks.length) { show('<div class="apNote">🎫 Nothing to book: no pending tracked pick that has not started yet.</div>' + skipHtml(skipped)); return; }
+      show('<div class="apMuted">🎫 Checking ' + pp.picks.length + ' tracked pick' + (pp.picks.length === 1 ? "" : "s") + ' against the stored SportyBet lines…</div>');
+      for (var i = 0; i < pp.picks.length; i++) {
+        var p = pp.picks[i], ids = [], d = null, orient = "";
+        [p.sportyEventId, p.sportyBook && p.sportyBook.eventId, p.srMatchId, p.eventId].forEach(function (v) { var x = digits(v); if (x && ids.indexOf(x) < 0) ids.push(x); });
+        for (var j = 0; j < ids.length && !d; j++) {
+          if (!(ids[j] in evCache)) { try { evCache[ids[j]] = await fetchEvent(ids[j]); } catch (_e) { evCache[ids[j]] = null; } }
+          var dd = evCache[ids[j]], o = dd ? teamsMatch(p, dd) : "";
+          if (dd && o) { d = dd; orient = o; p.__sid = ids[j]; }
+        }
+        if (!d) { skipped.push(nameOf(p) + " (no SportyBet event for this game)"); continue; }
+        var idn = identityFor(p, d, orient);
+        if (!idn.book || !digits(idn.book.eventId)) { skipped.push(nameOf(p) + " — " + String(p.marketName || p.marketKey) + " (" + (idn.why || "no booking identity") + ")"); continue; }
+        var dup = legs.some(function (l) { return l.eventId === idn.book.eventId && l.marketId === idn.book.marketId && l.specifier === idn.book.specifier; });
+        if (dup) { skipped.push(nameOf(p) + " (same market already in the slip)"); continue; }
+        legs.push(idn.book);
+        names.push(nameOf(p) + " — " + String(p.marketName || p.marketKey) + " " + sideOf(p) + " " + lineOf(p));
+      }
+      if (!legs.length) { show('<div class="apNote">🎫 Nothing booked: none of the tracked picks has a SportyBet line to book.</div>' + skipHtml(skipped)); return; }
+      btn.textContent = "🎫 " + legs.length;
+      var res = await bbFetchT(bbWorkerBase() + "/sporty/book", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ selections: legs }), cache: "no-store" }, 20000);
+      lastAt = Date.now();
+      var js = await res.json().catch(function () { return null; });
+      var code = js && (js.bookingCode || js.code || js.shareCode || (js.data && js.data.shareCode));
+      if (!res.ok || !code) throw new Error((js && (js.error || js.message)) || "worker answered " + res.status);
+      code = String(code);
+      show('<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">🎫 Tracked picks · ' + legs.length + ' game' + (legs.length === 1 ? "" : "s") + '</div><div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(code) + '</div><button type="button" class="apTool" data-ticket-copy="' + esc(code) + '">📋 Copy code</button><div class="apMuted" style="text-align:left;margin-top:6px">' + names.map(function (n, k) { return (k + 1) + ". " + esc(n); }).join("<br>") + '</div></div>' + skipHtml(skipped));
+    } catch (e) {
+      show('<div class="apNote" style="color:#d92d2a">🎫 Could not book: ' + esc(e && e.message ? e.message : e) + '</div>');
+    } finally { busy = false; btn.disabled = false; btn.textContent = old; }
+  }
+  function skipHtml(list) { return list.length ? '<div class="apMuted" style="margin-top:4px">Skipped: ' + list.map(esc).join("; ") + '</div>' : ""; }
+  function mount() {
+    var s = document.getElementById("apSettingsBtn");
+    if (!s || document.getElementById("apTicketBtn")) return !!s;
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "apTool"; b.id = "apTicketBtn"; b.textContent = "🎫";
+    b.title = "Book all pending tracked picks on SportyBet"; b.setAttribute("aria-label", "Book all pending tracked picks on SportyBet");
+    s.insertAdjacentElement("afterend", b);
+    b.addEventListener("click", function () { run(b); });
+    if (!document.getElementById("apTicketOut")) { var o = document.createElement("div"); o.id = "apTicketOut"; o.style.margin = "6px 0"; var bar = document.getElementById("apBar"); if (bar) bar.insertAdjacentElement("afterend", o); }
+    document.addEventListener("click", function (e) {
+      var c = e.target && e.target.closest ? e.target.closest("[data-ticket-copy]") : null;
+      if (!c) return;
+      var v = c.getAttribute("data-ticket-copy");
+      try { navigator.clipboard.writeText(v).then(function () { c.textContent = "✅ Copied"; }, function () { c.textContent = "Copy not available"; }); } catch (_c) { c.textContent = "Copy not available"; }
+    });
+    return true;
+  }
+  if (!mount()) document.addEventListener("DOMContentLoaded", mount);
+  window.bbTicketBook = { pendingPicks: pendingPicks, identityFor: identityFor, teamsMatch: teamsMatch };
 })();
 </script>
 </body>
