@@ -80028,6 +80028,115 @@ n++;
 });
 return n;
 }
+/* [BB-AP-BOOK-RESOLVE-V1] 18 Dec 2026 (owner: "I'm still not seeing the book on SportyBet ... check tennis engine and see
+   how it's implemented"). Tennis takes every leg's SportyBet selection from the SportyBet line snapshot itself. Here, a pick
+   that the stored lines could not identify is looked up the same way the 🎫 tracked-pick booker does: the game's
+   SportyBet event is read from the worker's stored snapshot (by its SportyBet id, else found by team names and start
+   time in the line list; no SportyBet request), a Cloudbet-only answer is not used (its match id is not SportyBet's),
+   and the market, specifier and outcome are taken from that event for the pick's exact line. One event read per game. */
+async function apResolveSportyBookAsync(picks, meta, g) {
+var TB = window.bbTicketBook;
+if (!TB || typeof TB.identityFor !== "function" || typeof TB.teamsMatch !== "function" || !Array.isArray(picks)) return 0;
+var dirOf = function(p) {
+var m = /\b(OVER|UNDER)\b/.exec(String(p && (p.displayPick || p.pick) || "").toUpperCase());
+return m ? m[1] : "";
+};
+var need = picks.filter(function(p) {
+return p && typeof p === "object" && !p.sportyBook && apBookableMarketKey(p.marketKey) && dirOf(p) && isFinite(usedLine(p));
+});
+if (!need.length) return 0;
+meta = meta || {};
+var proto = {
+homeTeam: String(meta.homeTeam || meta.homeTeamName || g && g.home || ""),
+awayTeam: String(meta.awayTeam || meta.awayTeamName || g && g.away || ""),
+league: String(g && g.league || "")
+};
+if (!proto.homeTeam || !proto.awayTeam) return 0;
+var dig = function(v) {
+var t = String(v == null ? "" : v).trim().replace(/^sr:match:/i, "");
+return /^\d{1,12}$/.test(t) ? t : "";
+};
+var ids = [];
+var add = function(v) {
+var x = dig(v);
+if (x && ids.indexOf(x) < 0) ids.push(x);
+};
+add(meta.sportyEventId);
+add(g && g.srMatchId);
+add(meta.srMatchId);
+try {
+var stash = window.__bbSportyPriceStash || {}, fx = [ meta.eventId, g && g.value ].map(String);
+Object.keys(stash).forEach(function(k) {
+var e = stash[k];
+if (e && e.eventId && !/cloudbet/i.test(String(e.provider || "").replace(/sportybet-snapshot\+cloudbet/i, "")) && (e.fixture && fx.indexOf(String(e.fixture)) >= 0)) add(e.eventId);
+});
+} catch (_st) {}
+var cbOnly = function(js) {
+var pv = String(js && js.provider || "");
+return /cloudbet/i.test(pv) && !/sportybet/i.test(pv);
+};
+var readEvent = async function(id) {
+var r = await bbFetchT(bbWorkerBase() + "/sporty/event?id=" + encodeURIComponent("sr:match:" + id), {
+headers: {
+Accept: "application/json"
+},
+cache: "no-store"
+}, 15e3);
+var js = await r.json().catch(function() {
+return null;
+});
+var d = js && (js.data || js);
+if (!r.ok || !d || !Array.isArray(d.markets) || cbOnly(js)) return null;
+if (!d.eventId && !d.id) d.eventId = id;
+return d;
+};
+var ev = null, orient = "";
+for (var i = 0; i < ids.length && !ev; i++) {
+try {
+var d = await readEvent(ids[i]), o = d ? TB.teamsMatch(proto, d) : "";
+if (d && o) {
+ev = d;
+orient = o;
+}
+} catch (_re) {}
+}
+if (!ev && typeof bbSportyGetList === "function" && typeof bbSportyMatchEvent === "function") {
+try {
+var list = await bbSportyGetList(bbWorkerBase(), 8, false);
+var mt = list ? bbSportyMatchEvent(list.events || [], proto.homeTeam, proto.awayTeam, startMs(g) || null, {
+league: proto.league
+}) : null;
+var fid = mt && !mt.ambiguous && mt.score >= .9 && mt.event ? dig(mt.event.eventId) : "";
+if (fid && ids.indexOf(fid) < 0) {
+var d2 = await readEvent(fid), o2 = d2 ? TB.teamsMatch(proto, d2) : "";
+if (d2 && o2) {
+ev = d2;
+orient = o2;
+}
+}
+} catch (_le) {}
+}
+if (!ev) return 0;
+var n = 0;
+need.forEach(function(p) {
+try {
+var ln = usedLine(p), idn = TB.identityFor({
+marketKey: String(p.marketKey || "").toLowerCase(),
+side: dirOf(p),
+line: ln,
+lineAtPick: ln,
+homeTeam: proto.homeTeam,
+awayTeam: proto.awayTeam,
+homeAwayReversedWarning: !!meta.homeAwayReversedWarning
+}, ev, orient);
+if (idn && idn.book && dig(idn.book.eventId)) {
+p.sportyBook = idn.book;
+n++;
+}
+} catch (_ie) {}
+});
+return n;
+}
 function bestOfGame(picks, meta) {
 var ok = (Array.isArray(picks) ? picks : []).filter(isFullPlay).map(function(p) {
 return {
@@ -81300,6 +81409,9 @@ return;
 try {
 apAttachSportyBook(picks, meta, g);
 } catch (_bkId) {}
+try {
+await withTimeout(apResolveSportyBookAsync(picks, meta, g), 3e4); /* BB-AP-BOOK-RESOLVE-V1 */
+} catch (_bkRes) {}
 var res = bestOfGame(picks, meta);
 g.projections = picks.map(function(p) {
 if (!p || typeof p !== "object") return null;
@@ -81926,7 +82038,7 @@ ttlH: Number(S.cfg.ttlH) || 0,
 diversify: !!S.cfg.diversify,
 skipNegEv: false, /* BB-AP-NO-EV-GATE-V1: owner 18 Dec 2026, neither EV nor price keeps a leg out of the slip */
 onlyPriced: false,
-requireBookIdentity: true,
+requireBookIdentity: false, /* BB-AP-BOOK-RESOLVE-V1: as in tennis, every qualifying leg is on the slip; a leg without a SportyBet line is skipped (with its reason) when booking */
 oddsOf: function(_game, candidate) {
 return fin(candidate && candidate.odds) ? Number(candidate.odds) : NaN;
 }
@@ -83551,6 +83663,7 @@ open: openPanel,
 isFullPlay: isFullPlay,
 bestOfGame: bestOfGame,
 attachSportyBook: apAttachSportyBook,
+resolveSportyBook: apResolveSportyBookAsync,
 selectParlay: selectParlay,
 selectParlayEx: selectParlayEx,
 resolveMarketIdentity: resolveMarketIdentity,
