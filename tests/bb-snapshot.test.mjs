@@ -47,16 +47,37 @@ ok("/sporty/event: one match with its markets, main line flagged", E.status === 
 const E2 = await S.bbsEventResponse(ENV, "777", T0 + 45 * M);
 ok("/sporty/event for a match not listed: 404 with a reason", E2.status === 404 && E2.body.error === "event_not_in_snapshot");
 ok("bad id refused", (await S.bbsEventResponse(ENV, "abc")).status === 400);
-/* BB-SB-SNAPSHOT-V2: the pause keeps doubling up to 24 h; a request the worker's gate held back is a wait, not a refusal */
+/* BB-SB-SNAPSHOT-V3: the pause keeps doubling up to 4 h (the tennis rule); a request the worker's gate held back is a wait, not a refusal */
 {
   const st2 = new Map(); const E3 = { BRAIN_BUCKET: { get: async (k) => st2.has(k) ? { text: async () => st2.get(k) } : null, put: async (k, v) => { st2.set(k, String(v)); } } };
   const c2 = []; const lim = { fetchPage: async (p, z) => { c2.push(p); return { status: 200, text: '{"bizCode":19411}' }; } };
   let t = T0, last = null; const seen = [];
   for (let i = 0; i < 9; i++) { last = await S.bbsRefresh(E3, lim, t); seen.push(last.pausedMs / M); t += last.pausedMs + M; }
-  ok("refusals: 10, 20, 40 ... min, then held at 24 h (one try a day)", JSON.stringify(seen) === JSON.stringify([10, 20, 40, 80, 160, 320, 640, 1280, 1440]) && c2.length === 9, JSON.stringify(seen));
+  ok("refusals: 10, 20, 40 ... min, then held at 4 h (the tennis rule)", JSON.stringify(seen) === JSON.stringify([10, 20, 40, 80, 160, 240, 240, 240, 240]) && c2.length === 9, JSON.stringify(seen));
   const meta2 = JSON.parse(st2.get(S.BBS_PREFIX + "meta.json"));
   const gw = await S.bbsRefresh(E3, { fetchPage: async () => ({ status: 0, text: "", gateWait: "cooldown", retryAfterMs: 30 * M, error: "gate_cooldown" }) }, t);
   const meta3 = JSON.parse(st2.get(S.BBS_PREFIX + "meta.json"));
   ok("gate held the request: no refusal counted, pause not doubled, waits the gate's retry time", gw.waited === true && meta3.limitedTotal === meta2.limitedTotal && meta3.pauseMs === meta2.pauseMs && meta3.pausedUntil === t + 30 * M && meta3.log.length === meta2.log.length, JSON.stringify(gw));
+}
+/* BB-SB-SNAPSHOT-V3: headers stay as they are while SportyBet refuses; the first answer switches to the tennis headers */
+{
+  const st = new Map(); const E = { BRAIN_BUCKET: { get: async (k) => st.has(k) ? { text: async () => st.get(k) } : null, put: async (k, v) => { st.set(k, String(v)); } } };
+  const hs = []; let reply = '{"bizCode":19411}';
+  const d = { fetchPage: async (p, z, o) => { hs.push(o && o.headers); return { status: 200, text: reply }; } };
+  let t = T0, x;
+  for (let i = 0; i < 3; i++) { x = await S.bbsRefresh(E, d, t); t += (x.pausedMs || 0) + M; }
+  ok("while refused: every read keeps the old headers (never switched to get an answer)", hs.join() === "kept,kept,kept", hs.join());
+  reply = JSON.stringify(page1); x = await S.bbsRefresh(E, d, t);
+  const m1 = JSON.parse(st.get(S.BBS_PREFIX + "meta.json"));
+  ok("the first answer is still read with the old headers and records the lift", hs[3] === "kept" && x.ok && m1.liftedAt === t, JSON.stringify(m1.liftedAt));
+  t += 10 * M; x = await S.bbsRefresh(E, d, t);
+  ok("after the lift: reads go out with the tennis headers", hs[4] === "tennis" && x.ok);
+  reply = '{"bizCode":19411}'; t += 10 * M; x = await S.bbsRefresh(E, d, t);
+  ok("a later refusal pauses as usual but keeps the tennis headers (no switching back and forth)", hs[5] === "tennis" && x.error === "rate_limited");
+  const m2 = JSON.parse(st.get(S.BBS_PREFIX + "meta.json"));
+  ok("reads are counted per day", m2.dayCount === 6 && m2.day === new Date(t).toISOString().slice(0, 10), JSON.stringify([m2.dayCount, m2.day]));
+  m2.dayCount = S.BBS_DAILY_CAP; m2.pausedUntil = 0; st.set(S.BBS_PREFIX + "meta.json", JSON.stringify(m2));
+  const n0 = hs.length; x = await S.bbsRefresh(E, d, t + 15 * M);
+  ok("daily cap of 400 (tennis): nothing sent once reached", x.job === null && x.why === "daily_cap" && hs.length === n0, JSON.stringify(x));
 }
 console.log(`bb-snapshot tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

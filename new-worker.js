@@ -545,7 +545,7 @@ var SB_GATE_LIST_DEEP_CONSEC = 5;
 var SB_GATE_LIST_MAX_COOLDOWN_MS = 14400000; // repeated list-kind 19411s: back off hours — every 15-min refresh risks extending SportyBet's IP penalty
 var SB_EVENT_PENALTY_CONSEC = 3;
 var SB_EVENT_PENALTY_MS = 21600000; // deep freeze: repeated upstream event 19411s mean SportyBet's own penalty is active; back off for hours, not minutes
-var SB_GATE_GAP_DEFAULT_MS = 9000; // configured pacing floor; NOT a proven SportyBet-safe interval.
+var SB_GATE_GAP_DEFAULT_MS = 10000; // the tennis engine's booking lane gap (10 s); snapshot reads keep their own 10-min floor in worker/bb-snapshot.js.
 var SB_EVENT_GAP_MS = 60000; // per-kind event-detail floor: one event request per 60s; lists/book keep the shared 9s gap.
 var SB_GATE_LEASE_TTL_MS = 60000;
 var SB_USER_MAX_WAIT_MS = 25000;
@@ -1775,6 +1775,17 @@ var BB_SPORTY_HEADERS = {
   "Sec-Fetch-Site": "same-origin",
   "Sec-Fetch-Mode": "cors",
   "Sec-Fetch-Dest": "empty"
+};
+/* BB-SB-SNAPSHOT-V3: the tennis engine's read headers (tennis worker/gate.js READ_HEADERS), sent by the snapshot
+   reads only after SportyBet has answered a basketball read with BB_SPORTY_HEADERS (meta.liftedAt). Never used to
+   get past a refusal. */
+var BB_TENNIS_READ_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+  "Accept": "application/json",
+  "Referer": "https://www.sportybet.com/ng/",
+  "clientid": "web",
+  "operid": "2",
+  "platform": "web"
 };
 var BB_SPORTY_CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -3033,11 +3044,13 @@ async function bbSnapshotStatus(env) {
   const meta = await BBS.bbsMeta(env), idx = await BBS.bbsIndex(env), now = Date.now();
   return bbSportyJson({ ok: true, provider: "sportybet-snapshot", gapMs: BBS.BBS_GAP_MS, snapshot: idx ? Object.assign({ ageMs: now - Number(idx.at || 0) }, idx) : null,
     lastAt: meta.lastAt || null, lastOkAt: meta.lastOkAt || null, lastErr: meta.lastErr || null, pausedUntil: meta.pausedUntil || 0, pauseMs: meta.pauseMs || 0,
-    limitedTotal: meta.limitedTotal || 0, lastLimitAt: meta.lastLimitAt || null, pageSize: meta.size || BBS.BBS_PAGE, log: meta.log || [], lastCron: meta.lastCron || null }, 200, BB_SPORTY_CORS);
+    limitedTotal: meta.limitedTotal || 0, lastLimitAt: meta.lastLimitAt || null, pauseMaxMs: BBS.BBS_PAUSE_MAX_MS, dailyCap: BBS.BBS_DAILY_CAP, today: meta.dayCount || 0,
+    headers: meta.liftedAt ? "tennis" : "kept (switches to the tennis headers after SportyBet answers a basketball read)", liftedAt: meta.liftedAt || null, pageSize: meta.size || BBS.BBS_PAGE, log: meta.log || [], lastCron: meta.lastCron || null }, 200, BB_SPORTY_CORS);
 }
 async function bbSnapshotCron(env) {
-  return BBS.bbsRefresh(env, { fetchPage: async function (page, size) {
-    const out = await sbGateFetch(env, "snapshot:" + page, BB_SPORTY_BASE + BBS.bbsListPath(page, size), 25000, "list", BB_SPORTY_HEADERS, 60000);
+  return BBS.bbsRefresh(env, { fetchPage: async function (page, size, opt) {
+    const hdrs = opt && opt.headers === "tennis" ? BB_TENNIS_READ_HEADERS : BB_SPORTY_HEADERS;
+    const out = await sbGateFetch(env, "snapshot:" + page, BB_SPORTY_BASE + BBS.bbsListPath(page, size), 25000, "list", hdrs, 60000);
     const parsed = sbParseUpstream(out);
     /* BB-SB-SNAPSHOT-V2: when the gate itself holds the request (cooldown, busy) nothing reached SportyBet: that is a
        wait, not a refusal, so it must not lengthen the pause or show up in the log as one. */

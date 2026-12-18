@@ -5,9 +5,13 @@
        factsCenter/pcUpcomingEvents?sportId=sr:sport:2&marketId=<the engine's markets>
      - SportyBet reads are at least 10 minutes apart (the tennis engine's evidence, 17 Dec 2026: every
        request sent 10 min or more after the previous one was answered; every refusal came sooner)
-     - a refusal ("rate limit", bizCode 19411, HTTP 429) pauses all snapshot reads for 10 min, doubling up to 24 h
-       (BB-SB-SNAPSHOT-V2, 18 Dec 2026: at the old 4 h ceiling every try was refused again, 17-18 Dec, so the
-       pause keeps growing and SportyBet is asked at most once a day while it refuses); one clean answer resets it.
+     - a refusal ("rate limit", bizCode 19411, HTTP 429) pauses all snapshot reads for 10 min, doubling up to 4 h,
+       exactly the tennis engine's rule (BB-SB-SNAPSHOT-V3, owner order 18 Dec 2026: "exactly like tennis");
+       one clean answer resets it. At most 400 SportyBet reads a day (tennis DAILY_CAP); the 10-min floor keeps it near 144.
+     - headers (BB-SB-SNAPSHOT-V3): the worker keeps the headers it has always sent while SportyBet refuses basketball.
+       The first read SportyBet answers with them is recorded (meta.liftedAt); from then on the reads go out with the
+       tennis engine's plain read headers, so after the block is lifted basketball reads exactly like tennis.
+       The headers are never changed to get an answer while SportyBet refuses.
        A request the worker's own gate held back (deps answer gateWait) reached nobody: no pause, no log entry. The request also goes through the worker's SportyBet gate, so a refusal
        anywhere stops every other SportyBet call too.
      - pages are merged: the page just read replaces what was stored from that page number, the other pages
@@ -24,7 +28,8 @@ export const BBS_SPORT = "sr:sport:2";
 export const BBS_MARKETS = ["219", "223", "225", "68", "90", "227", "228", "69", "70", "236"];
 export const BBS_PAGE = 100;
 export const BBS_GAP_MS = 10 * 60e3;
-export const BBS_PAUSE0_MS = 10 * 60e3, BBS_PAUSE_MAX_MS = 24 * 3600e3;
+export const BBS_PAUSE0_MS = 10 * 60e3, BBS_PAUSE_MAX_MS = 4 * 3600e3;
+export const BBS_DAILY_CAP = 400;
 export const BBS_PAGE_KEEP_MS = 90 * 60e3;
 export const BBS_PREFIX = "bb-sb-snapshot/v1/";
 export const BBS_BUCKETS = 16;
@@ -135,9 +140,14 @@ export async function bbsRefresh(env, deps, now) {
   const meta = await get("meta.json", {}); const snap = await get("snap.json", null);
   const due = bbsDue(snap, meta, now); if (!due.due) return { ok: true, job: null, why: due.why, at: snap && snap.at || null };
   const page = due.page || 1, size = Number(meta.size) || BBS_PAGE;
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (meta.day !== day) { meta.day = day; meta.dayCount = 0; }
+  if ((meta.dayCount || 0) >= BBS_DAILY_CAP) return { ok: true, job: null, why: "daily_cap", at: snap && snap.at || null };
+  const headers = meta.liftedAt ? "tennis" : "kept";
   meta.lastAt = now; meta.lastPage = page;
-  let out; try { out = await deps.fetchPage(page, size); } catch (e) { out = { status: 0, error: String(e && e.message || e) }; }
+  let out; try { out = await deps.fetchPage(page, size, { headers }); } catch (e) { out = { status: 0, error: String(e && e.message || e) }; }
   if (out && out.gateWait) { meta.lastGateWait = { at: now, why: out.gateWait }; if (out.retryAfterMs > 0) meta.pausedUntil = Math.max(Number(meta.pausedUntil) || 0, now + Math.min(BBS_PAUSE_MAX_MS, out.retryAfterMs)); await put("meta.json", meta); return { ok: false, job: "snapshot", page, error: "gate_" + out.gateWait, waited: true }; }
+  meta.dayCount = (meta.dayCount || 0) + 1; meta.headers = headers;
   let body = null; try { body = out && out.text ? JSON.parse(out.text) : null; } catch (_e) { body = null; }
   const biz = body && body.bizCode != null ? Number(body.bizCode) : null;
   const limited = !!(out && (out.rateLimited || out.status === 429 || biz === 19411 || /rate limit exceeded/i.test(String(out.text || ""))));
@@ -145,7 +155,7 @@ export async function bbsRefresh(env, deps, now) {
   if (limited) {
     meta.pauseMs = Math.min(BBS_PAUSE_MAX_MS, meta.pauseMs ? meta.pauseMs * 2 : BBS_PAUSE0_MS); meta.pausedUntil = now + meta.pauseMs;
     meta.limitedTotal = (meta.limitedTotal || 0) + 1; meta.lastLimitAt = now; meta.lastErr = "rate_limited";
-    meta.log.push({ at: now, page, status: out && out.status, biz, limited: true });
+    meta.log.push({ at: now, page, status: out && out.status, biz, limited: true, headers });
     await put("meta.json", meta); return { ok: false, job: "snapshot", page, error: "rate_limited", pausedMs: meta.pauseMs };
   }
   if (!body || (biz !== null && biz !== 10000) || !body.data) {
@@ -154,8 +164,9 @@ export async function bbsRefresh(env, deps, now) {
     await put("meta.json", meta); return { ok: false, job: "snapshot", page, error: meta.lastErr };
   }
   meta.pauseMs = 0; meta.pausedUntil = 0; meta.lastErr = null; meta.lastOkAt = now;
+  if (!meta.liftedAt) meta.liftedAt = now; /* SportyBet answered basketball: from the next read on, tennis headers */
   const merged = bbsMerge(snap, body, page, now, size);
-  meta.log.push({ at: now, page, status: out.status, rows: bbsRawCount(body), n: merged.n, nPages: merged.nPages });
+  meta.log.push({ at: now, page, status: out.status, rows: bbsRawCount(body), n: merged.n, nPages: merged.nPages, headers });
   const files = bbsFiles(merged, now);
   await put("snap.json", merged);
   await Promise.all(Object.keys(files).map((k) => put(k, files[k])));

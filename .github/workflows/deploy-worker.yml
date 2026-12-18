@@ -7,6 +7,7 @@ on:
       - "new-worker.js"
       - "wrangler.toml"
       - "worker/**"
+      - "tests/**"
   workflow_dispatch:
 
 jobs:
@@ -18,6 +19,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Worker tests (a failing test stops the deploy)
+        run: for f in tests/*.test.mjs; do node "$f"; done
 
       - name: Sync Cloudbet API key secret
         env:
