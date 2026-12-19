@@ -67606,6 +67606,135 @@ return true;
 return true;
 }
 }
+/* BB-BUFFER-LINE-V1 (owner order 19 Dec 2026, "I confirmed the lowest price"): a totals pick moves up to
+   BB_BUFFER_MAX_STEPS listed ladder lines toward its safe side (OVER -> lower lines, UNDER -> higher lines) while the
+   price stays at or above BB_BUFFER_MIN_PRICE. Grade, edge vs Required, booking and settlement then all use the
+   adjusted line. A single listed line, a missing price or a price below the floor keeps the main line. The main line,
+   pick and edge are kept on the pick (midLine, midPick, midEdge) for the learner. */
+const BB_BUFFER_MAX_STEPS = 3, BB_BUFFER_MIN_PRICE = 1.55;
+const BB_BUFFER_MARKETS = { ft: "ftMarket", h1: "h1Market", h2: "h2Market", team_a: "teamAMarket", team_b: "teamBMarket", h1_team_a: "h1TeamAMarket", h1_team_b: "h1TeamBMarket", q1: "q1Market", q2: "q2Market", q3: "q3Market", q4: "q4Market", q1_team_a: "teamAQ1Market", q1_team_b: "teamBQ1Market" };
+const BB_BUFFER_EDGE_ONLY_RE = /^(?:edge\s+[+-]?\d+(?:\.\d+)?\s+pts\s+below\s+required|absolute\s+edge\s+\d+(?:\.\d+)?\s+pts\s+below\s+\d+(?:\.\d+)?-point\s+floor)/i;
+/* Pure: the ladder lines a pick may move to, nearest first. */
+function bbBufferCandidates(ladder, mainLine, side, maxSteps, minPrice) {
+var out = [];
+if (!Array.isArray(ladder) || ladder.length < 2 || !Number.isFinite(Number(mainLine))) return out;
+var up = String(side || "").toUpperCase(), isOver = up === "OVER", isUnder = up === "UNDER";
+if (!isOver && !isUnder) return out;
+var rows = ladder.filter(function(x) { return x && Number.isFinite(Number(x.line)); }).slice().sort(function(a, b) { return a.line - b.line; });
+var i0 = -1;
+rows.forEach(function(x, i) { if (Math.abs(Number(x.line) - Number(mainLine)) < 1e-6) i0 = i; });
+if (i0 < 0) return out;
+for (var k = 1; k <= maxSteps; k++) {
+var r = rows[isOver ? i0 - k : i0 + k];
+if (!r) break;
+var pr = Number(isOver ? r.over : r.under);
+if (!(Number.isFinite(pr) && pr >= minPrice)) break;
+out.push({ line: Number(r.line), price: pr, specifier: String(r.specifier || ""), steps: k });
+}
+return out;
+}
+function bbBufferStashRecord(league, mk) {
+try {
+var stash = window.__bbSportyPriceStash, v = window.__bbSportyVerifiedEvent, fs = document.getElementById("fixtureSelect");
+var fv = String(fs && fs.value || ""), id = BB_BUFFER_MARKETS[mk];
+if (!stash || !v || !id || !fv || String(v.fixture) !== fv || String(v.league) !== String(league || "")) return null;
+var best = null;
+Object.keys(stash).forEach(function(k) {
+var e = stash[k];
+if (!e || String(e.eventId) !== String(v.eventId) || String(e.fixture) !== fv || !e.prices || !e.prices[id]) return;
+if (!best || Number(e.at) > Number(best.at)) best = e;
+});
+return best ? { entry: best, rec: best.prices[id] } : null;
+} catch (_e) { return null; }
+}
+function bbApplyBufferLines(picks, league) {
+if (!Array.isArray(picks)) return 0;
+var moved = 0;
+picks.forEach(function(p) {
+try {
+if (!p || typeof p !== "object") return;
+var mk = String(p.marketKey || "").toLowerCase();
+if (!BB_BUFFER_MARKETS[mk] || p.bufferSteps) return;
+if (p.fullModel === false || p.projectionOnly === true || p.note) return;
+var line = Number(p.displayLineUsed != null ? p.displayLineUsed : p.line);
+if (!Number.isFinite(line) || Math.abs(line - Number(p.line)) > 1e-6) return;
+var pickTxt = String(p.pick || "").toUpperCase(), side = /^OVER\b/.test(pickTxt) ? "OVER" : /^UNDER\b/.test(pickTxt) ? "UNDER" : "";
+var edge = Number(p.edge);
+if (!side) {
+if (pickTxt !== "NO PLAY" || !BB_BUFFER_EDGE_ONLY_RE.test(String(p.noPlayReason || "").trim()) || !Number.isFinite(edge) || edge === 0) return;
+side = edge > 0 ? "OVER" : "UNDER";
+}
+var found = bbBufferStashRecord(league, mk);
+if (!found || !found.rec || Math.abs(Number(found.rec.line) - line) > 1e-6) return;
+var cands = bbBufferCandidates(found.rec.ladder, line, side, BB_BUFFER_MAX_STEPS, BB_BUFFER_MIN_PRICE);
+if (!cands.length) return;
+var keys = [ "line", "displayLineUsed", "decisionLine", "trackerLine", "edge", "rawEdge", "displayEdge", "pick", "displayPick", "bufferedPickText", "noPlayReason", "whyPick", "effectiveThreshold", "winProbability", "pushProbability", "lossProbability", "confidence", "confidenceGrade", "confidenceDisplay", "finalConfidenceGrade", "grade", "confidenceFinalized", "decisiveWinProbability", "marketPrice" ];
+var saved = {};
+keys.forEach(function(k) { saved[k] = p[k]; });
+var midPick = p.pick, midEdge = p.edge;
+var applied = null;
+/* farthest safe line first; fall back nearer when the farther one loses the edge */
+for (var ci = cands.length - 1; ci >= 0 && !applied; ci--) {
+var c = cands[ci], d = line - c.line;
+p.line = c.line; p.displayLineUsed = c.line; p.decisionLine = c.line; p.trackerLine = c.line;
+p.edge = Number.isFinite(edge) ? edge + d : edge;
+if (Number.isFinite(Number(saved.rawEdge))) p.rawEdge = Number(saved.rawEdge) + d;
+if (Number.isFinite(Number(saved.displayEdge))) p.displayEdge = Number(saved.displayEdge) + d; else p.displayEdge = p.edge;
+p.pick = side + " " + c.line;
+var ev = bbEvalForPick(p, league);
+var evSide = /^OVER\b/i.test(String(ev && ev.pick || "")) ? "OVER" : /^UNDER\b/i.test(String(ev && ev.pick || "")) ? "UNDER" : "";
+if (ev && ev.ok && evSide === side && bbStrictFinite(ev.p)) applied = { c: c, ev: ev };
+else keys.forEach(function(k) { p[k] = saved[k]; });
+}
+if (!applied) return;
+var c2 = applied.c, ev2 = applied.ev, txt = side + " " + c2.line;
+p.pick = txt; p.displayPick = txt; p.bufferedPickText = txt;
+p.noPlayReason = null; p.whyPick = null;
+if (Number.isFinite(Number(ev2.threshold))) p.effectiveThreshold = Number(ev2.threshold);
+var isHalf = Math.abs(c2.line * 2 - Math.round(c2.line * 2)) < 1e-9 && !Number.isInteger(c2.line);
+p.winProbability = Number(ev2.p);
+p.pushProbability = isHalf ? 0 : (bbStrictFinite(saved.pushProbability) ? Number(saved.pushProbability) : 0);
+p.lossProbability = Math.max(0, 1 - p.winProbability - p.pushProbability);
+p.confidenceFinalized = false;
+var g = typeof resolveConfidenceGradeFromWinProbability === "function" ? resolveConfidenceGradeFromWinProbability(p.winProbability, league, mk) : null;
+bbSetFinalConfidenceGrade(p, g);
+if (typeof bbApplyGradeGate === "function") bbApplyGradeGate(p);
+p.midLine = line; p.midPick = midPick; p.midEdge = midEdge;
+p.bufferSteps = c2.steps; p.bufferPrice = c2.price; p.marketPrice = c2.price;
+p.bufferSpecifier = c2.specifier;
+p.bufferVersion = "BB-BUFFER-LINE-V1";
+moved++;
+} catch (_be) {}
+});
+return moved;
+}
+/* BB-BUFFER-LINE-V1 (owner order 19 Dec 2026): every priced line of one market's ladder, sorted by line. */
+function bbBufferLadderOf(markets, q) {
+if (!q || q.mid == null || !Array.isArray(markets)) return [];
+var mid = String(q.mid), base = String(q.specifier || "").replace(/total=-?[\d.]+/, "total=*");
+if (base.indexOf("total=*") < 0) return [];
+var mainM = null;
+markets.forEach(function(m) { if (m && String(m._rid != null ? m._rid : m.id) === mid && String(m.specifier || "") === String(q.specifier || "")) mainM = mainM || m; });
+var key = mainM && mainM.cbKey ? String(mainM.cbKey) : "";
+var seen = {}, out = [];
+markets.forEach(function(m) {
+if (!m || String(m._rid != null ? m._rid : m.id) !== mid || m.suspended === true) return;
+if (typeof bbSportyIsEstimatedMarket === "function" && bbSportyIsEstimatedMarket(m)) return;
+if (key && String(m.cbKey || "") !== key) return;
+var sp = String(m.specifier || "");
+if (sp.replace(/total=-?[\d.]+/, "total=*") !== base) return;
+var mt = /total=(-?[\d.]+)/.exec(sp), ln = mt ? Number(mt[1]) : NaN;
+if (!Number.isFinite(ln) || seen[ln]) return;
+var pr = bbSportyOutcomePrices(m);
+var ov = Number.isFinite(pr.over) && pr.over > 1 && pr.over < 100 ? pr.over : null;
+var un = Number.isFinite(pr.under) && pr.under > 1 && pr.under < 100 ? pr.under : null;
+if (ov == null && un == null) return;
+seen[ln] = 1;
+out.push({ line: ln, over: ov, under: un, specifier: sp });
+});
+out.sort(function(a, b) { return a.line - b.line; });
+return out;
+}
 const BB_AUTO_MANUAL_ONLY = { teamAQ1Market: 1, teamBQ1Market: 1, hqMarket: 1, lqMarket: 1 };
 /* Parse one SportyBet event and write every line it offers into EMPTY inputs. Synchronous. Called again for a top-up. */
 function bbAutoApplyEvent(r, league, engA, engB) {
@@ -67682,6 +67811,9 @@ under: underPrice,
 marketId: String(q.mid == null ? "" : q.mid),
 specifier: String(q.specifier || "")
 };
+/* BB-BUFFER-LINE-V1: the priced ladder of this exact market (same id, same specifier apart from total=) is kept so
+   a pick can move to a safer alt line. Real listed lines and prices only; nothing is interpolated. */
+try { inv[String(f[1])].ladder = bbBufferLadderOf(markets, q); } catch (_lad) {}
 });
 /* Stash is bound to the verified Cloudbet event id; without one nothing is stashed. */
 const _stashEventId = bbALNormCbEventId(r.eventId || r.event && r.event.eventId || data.eventId);
@@ -76277,6 +76409,7 @@ bbSetFinalConfidenceGrade(p, _g2 && /^[ABC]$/.test(String(_g2)) ? _bbCapGrade(p,
 bbSetFinalConfidenceGrade(p, p.confidence);
 }
 });
+try { if (typeof bbApplyBufferLines === "function") bbApplyBufferLines(finalPicksForDisplay, league); } catch (_bufE) { console.warn("[BB-BUFFER-LINE-V1]", _bufE); }
 applyBBMarketGate(finalPicksForDisplay, rawMarketInputs, league, typeof parsed !== "undefined" ? parsed : null);
 bbApplyL10CompletenessGate(finalPicksForDisplay);
 applySiblingMarketContradictionGate(finalPicksForDisplay, rawMarketInputs);
@@ -87030,6 +87163,13 @@ if (!entry || !entry.prices || bbALNormCbEventId(entry.eventId) !== evId || !Num
 const id = BB_AL_STASH_MARKET_INPUTS[String(marketKey || "").toLowerCase()];
 if (!id) return null;
 const rec = entry.prices[id];
+if (rec && Array.isArray(rec.ladder) && Number.isFinite(Number(line)) && Number.isFinite(Number(rec.line)) && Math.abs(Number(rec.line) - Number(line)) > 1e-6) {
+/* BB-BUFFER-LINE-V1: a buffered pick reads its own ladder line's price. */
+const _lr = rec.ladder.find(x => Math.abs(Number(x.line) - Number(line)) < 1e-6), _up = String(pick || "").toUpperCase();
+if (_lr && _up.indexOf("OVER") >= 0 && Number(_lr.over) > 1) return Number(_lr.over);
+if (_lr && _up.indexOf("UNDER") >= 0 && Number(_lr.under) > 1) return Number(_lr.under);
+return null;
+}
 if (!rec || !Number.isFinite(Number(rec.line)) || !Number.isFinite(Number(line)) || Math.abs(Number(rec.line) - Number(line)) > 1e-6) return null;
 const up = String(pick || "").toUpperCase();
 if (up.indexOf("OVER") >= 0 && Number(rec.over) > 1) return Number(rec.over);
