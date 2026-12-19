@@ -1,1 +1,22 @@
-{"name":"Basketball Prediction Engine","short_name":"BB Engine","start_url":".","display":"standalone","background_color":"#e41827","theme_color":"#e41827","icons":[{"src":"A7358954-0D25-46A3-BF5E-EE0894AA056F.JPG","sizes":"1500x1500","type":"image/jpeg","purpose":"any"}]}
+{
+  "name": "Basketball Prediction Engine",
+  "short_name": "BB Engine",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#e41827",
+  "theme_color": "#e41827",
+  "icons": [
+    {
+      "src": "icons/app-192.png?v=20261219",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/app-512.png?v=20261219",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
