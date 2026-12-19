@@ -98632,6 +98632,12 @@ min: 40,
 recent: 30,
 recentMax: .37
 },
+/* LEAGUE-TRUST-V1: the whole league, all its markets together */
+lg: {
+min: 30,
+recent: 20,
+recentMax: .35
+},
 resumeMin: 20,
 resumeFloor: .55,
 resumeMargin: .02,
@@ -98824,6 +98830,8 @@ var eLm = Number(relScopes["lm|" + lg + "|" + mk]);
 if (eLm > 0 && (r.settled || 0) < eLm) return false;
 var eGm = Number(relScopes["gm||" + mk]);
 if (eGm > 0 && (r.settled || 0) < eGm) return false;
+var eLg = Number(relScopes["lg|" + lg + "|"]);
+if (eLg > 0 && (r.settled || 0) < eLg) return false;
 return true;
 });
 return outRows;
@@ -98940,7 +98948,14 @@ return st;
 function computeScopes(rows, nowMs) {
 var groups = new Map;
 rows.forEach(function(r) {
-var a = "lm|" + r.league + "|" + r.market, b = "gm||" + r.market;
+var a = "lm|" + r.league + "|" + r.market, b = "gm||" + r.market, c = "lg|" + r.league + "|";
+if (!groups.has(c)) groups.set(c, {
+type: "lg",
+league: r.league,
+market: "",
+rows: []
+});
+groups.get(c).rows.push(r);
 if (!groups.has(a)) groups.set(a, {
 type: "lm",
 league: r.league,
@@ -98961,12 +98976,12 @@ groups.forEach(function(g, key) {
 g.rows.sort(function(x, y) {
 return x.settled - y.settled || x.t - y.t || x.cap - y.cap;
 });
-var st = replayScope(g.rows, g.type === "lm" ? CFG.lm : CFG.gm, nowMs);
+var st = replayScope(g.rows, g.type === "lm" ? CFG.lm : g.type === "lg" ? CFG.lg || CFG.lm : CFG.gm, nowMs);
 st.type = g.type;
 st.league = g.league;
 st.market = g.market;
 st.key = key;
-st.label = g.type === "lm" ? g.league.toUpperCase().replace(/_/g, " ") + " · " + label(g.market) : label(g.market) + " (all leagues)";
+st.label = g.type === "lm" ? g.league.toUpperCase().replace(/_/g, " ") + " · " + label(g.market) : g.type === "lg" ? g.league.toUpperCase().replace(/_/g, " ") + " (whole league)" : label(g.market) + " (all leagues)";
 st.stats = tally(st.status === "PAUSED" ? st.win : st.win.length ? st.win : g.rows.slice(-20));
 st.shadowStats = tally(st.sh);
 delete st.win;
@@ -99050,12 +99065,18 @@ return map;
 }
 function pauseFor(league, market) {
 var mk = lc(market), lg = lc(league) || "unknown", map = scopes(false);
-var lm = map.get("lm|" + lg + "|" + mk), gm = map.get("gm||" + mk);
+var lm = map.get("lm|" + lg + "|" + mk), gm = map.get("gm||" + mk), lgs = map.get("lg|" + lg + "|");
 if (lm && lm.status === "PAUSED") return {
 paused: true,
 scope: lm.key,
 label: lm.label,
 reason: lm.reason
+};
+if (lgs && lgs.status === "PAUSED") return {
+paused: true,
+scope: lgs.key,
+label: lgs.label,
+reason: lgs.reason
 };
 if (gm && gm.status === "PAUSED" && !(lm && lm.decidedTotal >= CFG.lm.min && lm.status === "ACTIVE")) return {
 paused: true,
@@ -99602,6 +99623,46 @@ var sh = s.shadowStats;
 return "<tr><td>" + esc(s.label) + "</td><td>" + esc(s.reason) + "</td><td>" + new Date(s.pausedAt).toLocaleDateString() + "</td><td>" + sh.dec + "/" + CFG.resumeMin + " tracked" + (sh.dec ? ", " + pct(sh.wr, 0) + " won" : "") + "</td></tr>";
 })) + "</div>";
 } else h += '<div class="el-card"><p class="el-p">Nothing is paused right now.</p></div>';
+/* LEAGUE-TRUST-V1: every league judged on its own record, consistent or not */
+try {
+var lgRows = list.filter(function(s) {
+return s.type === "lg";
+}).map(function(s) {
+var rows = ledgerRows(alState()).filter(function(r) {
+return r.play && r.league === s.league && r.result !== "PUSH";
+}).sort(function(a, b) {
+return a.settled - b.settled;
+});
+var be = breakEven(rows), blocks = [], i;
+for (i = 0; i + 10 <= rows.length; i += 10) blocks.push(rows.slice(i, i + 10).filter(function(r) {
+return r.result === "WIN";
+}).length / 10);
+var good = blocks.filter(function(x) {
+return x >= be;
+}).length, share = blocks.length ? good / blocks.length : null;
+var mean = blocks.length ? blocks.reduce(function(a, x) {
+return a + x;
+}, 0) / blocks.length : 0, swing = blocks.length > 1 ? Math.sqrt(blocks.reduce(function(a, x) {
+return a + (x - mean) * (x - mean);
+}, 0) / blocks.length) : 0;
+var cons = blocks.length < 2 ? "too early" : share >= .6 && swing <= .2 ? "consistent" : share < .4 || swing > .2 ? "inconsistent" : "mixed";
+var t = tally(rows), state = s.status === "PAUSED" ? "⛔ PAUSED" : cons === "consistent" && t.dec >= CFG.lg.min && t.wr != null && t.wr >= be ? "🟢 TRUSTED" : t.dec < CFG.lg.min ? "NEW (learning)" : "OK";
+return {
+s: s,
+t: t,
+be: be,
+cons: cons,
+share: share,
+blocks: blocks.length,
+state: state
+};
+}).sort(function(a, b) {
+return (a.s.status === "PAUSED" ? 0 : 1) - (b.s.status === "PAUSED" ? 0 : 1) || b.t.dec - a.t.dec;
+});
+h += '<div class="el-card"><div class="el-k">League trust</div><p class="el-p">Every league is also judged as a whole, all its markets together. With ' + CFG.lg.min + "+ settled picks it pauses when it wins statistically below break-even or only " + Math.round(CFG.lg.recentMax * 100) + "% of its last " + CFG.lg.recent + ". While paused it keeps being predicted in the background and comes back by itself once " + CFG.resumeMin + ' background picks recover. Consistent = 60%+ of its 10-pick blocks at or above break-even.</p>' + (lgRows.length ? table([ "League", "State", "Record", "Win% vs needs", "Consistency" ], lgRows.map(function(x) {
+return "<tr><td>" + esc(x.s.label.replace(" (whole league)", "")) + "</td><td>" + x.state + "</td><td>" + x.t.w + "-" + x.t.l + "</td><td>" + pct(x.t.wr, 0) + " vs " + pct(x.be, 0) + "</td><td>" + esc(x.cons) + (x.blocks ? " (" + Math.round((x.share || 0) * 100) + "% of " + x.blocks + " blocks)" : "") + "</td></tr>";
+})) : '<p class="el-p">No settled picks yet.</p>') + "</div>";
+} catch (_lgE) {}
 if (watch.length) {
 h += '<div class="el-card"><div class="el-k">Watching</div><p class="el-p">Weak so far but not enough evidence to pause.</p>' + table([ "Scope", "Record", "Win%" ], watch.map(function(s) {
 return "<tr><td>" + esc(s.label) + "</td><td>" + s.stats.w + "-" + s.stats.l + "</td><td>" + pct(s.stats.wr, 0) + "</td></tr>";
