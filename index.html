@@ -55072,10 +55072,17 @@ timeout: 15e3,
 callSite: "bbSportyFetchList"
 });
 } catch (ePage) {
+/* [BB-LIST-LIGHT-V1] one retry of the same page after a short wait: the worker's list answer comes from its own
+   stored copy (Cloudbet + snapshot), never from SportyBet, so a retry adds no SportyBet request. A page that failed
+   used to end the list there, which left every game on later pages without a SportyBet selection. */
+js = null;
+try { await new Promise(function(r){ setTimeout(r, 1500); }); js = await bbSportyJson(base + "/sporty/list?page=" + page, { needData: false, tries: 1, timeout: 15e3, callSite: "bbSportyFetchList-retry" }); } catch (_eRetry) { js = null; }
+if (!js) {
 failedPages.push(page);
 bbLinesLog("WARN","fixture list page "+page+" failed",{url:base+"/sporty/list?page="+page,error:String(ePage && ePage.message || ePage).slice(0,250),failedPages:failedPages.slice()});
 if (page === 1) throw ePage;
 break;
+}
 }
 if (js && js.stale === true) {
 staleAny = true;
