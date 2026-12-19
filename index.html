@@ -111854,13 +111854,16 @@ return orig(msg);
     var r = await bbFetchT(bbWorkerBase() + "/sporty/event?id=" + encodeURIComponent("sr:match:" + id), { headers: { Accept: "application/json" }, cache: "no-store" }, 15000);
     var js = await r.json().catch(function () { return null; });
     var d = js && (js.data || js);
-    if (d && typeof d === "object") d.__prov = String(js.provider || ""); /* TICKET-SB-ONLY-V1 */
+    if (d && typeof d === "object") { d.__prov = String(js.provider || ""); d.__sb = String(js.sbEventId || d.sbEventId || ""); } /* TICKET-SB-ONLY-V1 + SR-ID-V1 */
     return r.ok && d && Array.isArray(d.markets) ? d : null;
   }
   /* TICKET-SB-ONLY-V1 (18 Dec 2026): Cloudbet's match ids are not SportyBet's, so a game whose line came from Cloudbet
      cannot be booked on SportyBet. Such a game is looked up again in the line list (which carries the SportyBet id
      whenever the stored snapshot has the game) and is otherwise skipped with the reason. */
-  function cbOnly(d) { var pv = String(d && d.__prov || ""); return /cloudbet/.test(pv) && !/sportybet/.test(pv); }
+  function cbOnly(d) { var pv = String(d && d.__prov || ""); return /cloudbet/.test(pv) && !/sportybet/.test(pv) && !digits(d && d.__sb); }
+  /* SR-ID-V1: a Cloudbet game whose SportyBet id the worker found (Sportradar fixture list) is booked under that id;
+     its line was read on Cloudbet, so it is marked and dropped again if SportyBet refuses the slip because of it. */
+  function cbLine(d) { var pv = String(d && d.__prov || ""); return /cloudbet/.test(pv) && !/sportybet/.test(pv); }
   function teamsMatch(p, d) {
     var h = String(d.homeTeamName || d.homeName || ""), a = String(d.awayTeamName || d.awayName || "");
     if (!h || !a || typeof bbStrictTeamNameMatch !== "function") return "";
@@ -111886,7 +111889,7 @@ return orig(msg);
     if (!r || !(Math.abs(Number(r.line) - ln) < 1e-6) || !r.specifier) return { why: "SportyBet no longer offers line " + ln };
     var mid = String(r.mid != null ? r.mid : r.m && (r.m._rid != null ? r.m._rid : r.m.id) || "");
     if (!/^\d+$/.test(mid)) return { why: "SportyBet market id missing" };
-    return { book: { eventId: "sr:match:" + digits(d.eventId || d.id || p.__sid), marketId: mid, specifier: String(r.specifier), outcomeId: side === "OVER" ? "12" : "13" } };
+    return { book: { eventId: "sr:match:" + digits(d.__sb || d.eventId || d.id || p.__sid), marketId: mid, specifier: String(r.specifier), outcomeId: side === "OVER" ? "12" : "13" } };
   }
   function show(html) { var el = document.getElementById("apTicketOut"); if (el) el.innerHTML = html; }
   async function run(btn) {
@@ -111894,7 +111897,7 @@ return orig(msg);
     if (Date.now() - lastAt < 15000) { show('<div class="apNote">Just booked. Wait a few seconds before booking again.</div>'); return; }
     busy = true; var old = btn.textContent; btn.disabled = true; btn.textContent = "🎫…";
     try {
-      var pp = pendingPicks(), skipped = pp.skipped.slice(), legs = [], names = [], evCache = {}, listCache = null;
+      var pp = pendingPicks(), skipped = pp.skipped.slice(), legs = [], cbLegs = [], names = [], evCache = {}, listCache = null;
       if (!pp.picks.length) { show('<div class="apNote">🎫 Nothing to book: no pending tracked pick that has not started yet.</div>' + skipHtml(skipped)); return; }
       show('<div class="apMuted">🎫 Checking ' + pp.picks.length + ' tracked pick' + (pp.picks.length === 1 ? "" : "s") + ' against the stored SportyBet lines…</div>');
       for (var i = 0; i < pp.picks.length; i++) {
@@ -111926,20 +111929,34 @@ return orig(msg);
         if (!idn.book || !digits(idn.book.eventId)) { skipped.push(nameOf(p) + " — " + String(p.marketName || p.marketKey) + " (" + (idn.why || "no booking identity") + ")"); continue; }
         var dup = legs.some(function (l) { return l.eventId === idn.book.eventId && l.marketId === idn.book.marketId && l.specifier === idn.book.specifier; });
         if (dup) { skipped.push(nameOf(p) + " (same market already in the slip)"); continue; }
-        legs.push(idn.book);
+        legs.push(idn.book); cbLegs.push(cbLine(d));
         names.push(nameOf(p) + " — " + String(p.marketName || p.marketKey) + " " + sideOf(p) + " " + lineOf(p));
       }
       if (!legs.length) { show('<div class="apNote">🎫 Nothing booked: none of the tracked picks has a SportyBet line to book.</div>' + skipHtml(skipped)); return; }
       btn.textContent = "🎫 " + legs.length;
-      var res = await bbFetchT(bbWorkerBase() + "/sporty/book", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ selections: legs }), cache: "no-store" }, 20000);
+      var bookOnce = async function (sel) {
+        var r = await bbFetchT(bbWorkerBase() + "/sporty/book", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ selections: sel }), cache: "no-store" }, 20000);
+        var j = await r.json().catch(function () { return null; });
+        return { res: r, js: j, code: j && (j.bookingCode || j.code || j.shareCode || (j.data && j.data.shareCode)) };
+      };
+      var b1 = await bookOnce(legs);
       lastAt = Date.now();
-      var js = await res.json().catch(function () { return null; });
-      var code = js && (js.bookingCode || js.code || js.shareCode || (js.data && js.data.shareCode));
-      if (!res.ok || !code) throw new Error((js && (js.error || js.message)) || "worker answered " + res.status);
+      /* SR-ID-V1: if SportyBet refuses the slip and some legs were read on Cloudbet, book the SportyBet-line legs alone (one more request) */
+      if ((!b1.res.ok || !b1.code) && cbLegs.some(Boolean) && cbLegs.some(function (x) { return !x; }) && !(b1.js && /rate_limited/.test(String(b1.js.error || "")))) {
+        var keepIdx = []; cbLegs.forEach(function (x, k) { if (!x) keepIdx.push(k); });
+        cbLegs.forEach(function (x, k) { if (x) skipped.push(names[k] + " (SportyBet did not accept this Cloudbet line)"); });
+        legs = keepIdx.map(function (k) { return legs[k]; }); names = keepIdx.map(function (k) { return names[k]; });
+        await new Promise(function (r) { setTimeout(r, 11000); });
+        b1 = await bookOnce(legs);
+      }
+      var res = b1.res, js = b1.js, code = b1.code;
+      (js && Array.isArray(js.dropped) ? js.dropped : []).forEach(function (x) { var k = legs.findIndex(function (l) { return digits(l.eventId) === digits(x.eventId); }); if (k >= 0) skipped.push(names[k] + " (" + (x.reason || "no SportyBet id") + ")"); });
+      if (js && Array.isArray(js.dropped) && js.dropped.length) { var dropIds = js.dropped.map(function (x) { return digits(x.eventId); }); var kept = []; legs.forEach(function (l, k) { if (dropIds.indexOf(digits(l.eventId)) < 0) kept.push(names[k]); }); names = kept; legs = legs.filter(function (l) { return dropIds.indexOf(digits(l.eventId)) < 0; }); }
+      if (!res.ok || !code) throw new Error(js && js.error === "rate_limited" ? "SportyBet is pausing bookings for a few minutes, tap 🎫 again later" : (js && js.error === "no_sportybet_id" ? "none of these games has a SportyBet id yet" : ((js && (js.message || js.error)) || "worker answered " + res.status)));
       code = String(code);
       show('<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">🎫 Tracked picks · ' + legs.length + ' game' + (legs.length === 1 ? "" : "s") + '</div><div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(code) + '</div><button type="button" class="apTool" data-ticket-copy="' + esc(code) + '">📋 Copy code</button><div class="apMuted" style="text-align:left;margin-top:6px">' + names.map(function (n, k) { return (k + 1) + ". " + esc(n); }).join("<br>") + '</div></div>' + skipHtml(skipped));
     } catch (e) {
-      show('<div class="apNote" style="color:#d92d2a">🎫 Could not book: ' + esc(e && e.message ? e.message : e) + '</div>');
+      show('<div class="apNote" style="color:#d92d2a">🎫 Could not book: ' + esc(e && e.message ? e.message : e) + '</div>' + (Array.isArray(skipped) && skipped.length ? skipHtml(skipped) : ""));
     } finally { busy = false; btn.disabled = false; btn.textContent = old; }
   }
   function skipHtml(list) { return list.length ? '<div class="apMuted" style="margin-top:4px">Skipped: ' + list.map(esc).join("; ") + '</div>' : ""; }

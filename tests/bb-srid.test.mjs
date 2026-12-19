@@ -1,0 +1,43 @@
+/* SR-ID-V1 + BOOK-LANE-V1: a Cloudbet game is booked under its SportyBet id (found in Sportradar's fixture list),
+   a game the SportyBet snapshot holds keeps its id, a Cloudbet game with no match is left out, and a read pause no
+   longer blocks a booking (only a refused booking pauses bookings). Everything outside is faked. Run: node tests/bb-srid.test.mjs */
+const mod = await import("../new-worker.js"); const W = mod.default, Gate = mod.SportyBetGate;
+let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log("FAIL:", m); } };
+const store = new Map(); const BUCKET = { get: async (k) => store.has(k) ? { text: async () => store.get(k), json: async () => JSON.parse(store.get(k)), body: null } : null, put: async (k, v) => { store.set(k, String(v)); }, delete: async (k) => { store.delete(k); }, list: async () => ({ objects: [], truncated: false }) };
+const doStore = new Map(); const state = { storage: { get: async (k) => doStore.get(k), put: async (k, v) => { doStore.set(k, v); }, delete: async (k) => doStore.delete(k), list: async () => new Map(), getAlarm: async () => null, setAlarm: async () => {}, deleteAlarm: async () => {} }, blockConcurrencyWhile: async (f) => f() };
+const gate = new Gate(state, {}); await gate.ready;
+const env = { BRAIN_BUCKET: BUCKET, CLOUDBET_API_KEY: "test", SB_GATE: { idFromName: (n) => n, get: () => ({ fetch: (u, init) => gate.fetch(new Request(u, init)) }) } };
+const start = Date.now() + 5 * 3600e3, uts = Math.floor(start / 1000), day = new Date(start).toISOString().slice(0, 10);
+const books = [], sr = [], cbHits = [];
+let bookAnswer = { bizCode: 10000, data: { shareCode: "TEST123" } };
+globalThis.fetch = async (u, init) => { u = String(u);
+  if (u.includes("stats.fn.sportradar.com")) { sr.push(u); return new Response(JSON.stringify({ doc: [{ data: { sport: { realcategories: [{ name: "Russia", tournaments: [{ name: "United League", matches: [
+    { _id: 73734762, _dt: { uts }, teams: { home: { name: "Parma Permsky Kray", mediumname: "Parma Permsky Kray", abbr: "PAR" }, away: { name: "CSKA", mediumname: "CSKA Moscow", abbr: "CSKA" } } }] }] }] } } }] }), { status: 200 }); }
+  if (u.includes("cloudbet.com")) { cbHits.push(u); const id = /events\/(\d+)/.exec(u)[1];
+    if (id === "37761331") return new Response(JSON.stringify({ id: 37761331, home: { name: "Parma Permsky Kray" }, away: { name: "CSKA Moscow" }, cutoffTime: new Date(start).toISOString(), markets: {} }), { status: 200 });
+    if (id === "37760000") return new Response(JSON.stringify({ id: 37760000, home: { name: "Unknown Town" }, away: { name: "Nobody City" }, cutoffTime: new Date(start).toISOString(), markets: {} }), { status: 200 });
+    return new Response(JSON.stringify({ error: "not found" }), { status: 404 }); }
+  if (u.includes("sportybet.com") && u.includes("orders/share")) { books.push(JSON.parse(init.body)); return new Response(JSON.stringify(bookAnswer), { status: 200, headers: { "Content-Type": "application/json" } }); }
+  throw new Error("unexpected fetch " + u); };
+const ctx = { waitUntil: () => {} };
+const book = async (sels) => { const r = await W.fetch(new Request("https://bb.local/sporty/book", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ selections: sels }) }), env, ctx); return { status: r.status, js: await r.json() }; };
+/* the gate is paused by a refused READ (as on 18 Dec: the snapshot reads were refused for hours) */
+await gate.fetch(new Request("https://sb-gate.internal/op", { method: "POST", body: JSON.stringify({ op: "report", key: "x", kind: "list", rateLimited: true, retryAfterMs: 3600e3 }) }));
+const r1 = await book([{ eventId: "sr:match:37761331", marketId: "225", specifier: "total=167.5", outcomeId: "13" }, { eventId: "sr:match:37760000", marketId: "225", specifier: "total=150.5", outcomeId: "12" }]);
+ok(r1.status === 200 && r1.js.ok !== false, "booking goes through while reads are paused (" + r1.status + " " + JSON.stringify(r1.js).slice(0, 160) + ")");
+ok(books.length === 1 && books[0].selections.length === 1 && books[0].selections[0].eventId === "sr:match:73734762", "Cloudbet id 37761331 booked as SportyBet/Sportradar 73734762: " + JSON.stringify(books[0] && books[0].selections));
+ok(r1.js.dropped && r1.js.dropped.length === 1 && /37760000/.test(r1.js.dropped[0].eventId), "a Cloudbet game with no SportyBet id is left out and listed");
+ok(sr.length === 1 && sr[0].includes("sport_matches/2/" + day + "/1"), "one Sportradar fixture-list read: " + sr.join(","));
+const r2 = await book([{ eventId: "sr:match:73734762", marketId: "225", specifier: "total=167.5", outcomeId: "13" }]);
+ok(books.length === 2 && books[1].selections[0].eventId === "sr:match:73734762", "a SportyBet id is sent unchanged");
+ok(sr.length === 1, "fixture list read from storage the second time (" + sr.length + ")");
+const r3 = await book([{ eventId: "sr:match:37760000", marketId: "225", specifier: "total=150.5", outcomeId: "12" }]);
+ok(r3.status === 422 && r3.js.error === "no_sportybet_id" && books.length === 2, "nothing sent to SportyBet when no game has a SportyBet id");
+/* a refused BOOKING pauses bookings */
+bookAnswer = { bizCode: 19411, message: "rate limit exceeded" };
+await new Promise((r) => setTimeout(r, 10)); gate.nextAllowedAt = 0;
+await book([{ eventId: "sr:match:73734762", marketId: "225", specifier: "total=167.5", outcomeId: "13" }]);
+gate.nextAllowedAt = 0; const before = books.length;
+const r5 = await book([{ eventId: "sr:match:73734762", marketId: "225", specifier: "total=167.5", outcomeId: "13" }]);
+ok(books.length === before && r5.js.error === "rate_limited", "after SportyBet refuses a booking, the next booking waits (" + JSON.stringify(r5.js).slice(0, 120) + ")");
+console.log("bb sportybet-id tests: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);
