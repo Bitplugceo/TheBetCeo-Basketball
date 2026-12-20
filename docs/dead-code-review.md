@@ -1,6 +1,6 @@
 # Basketball — review of the 103 DEAD CODE items (GODFATHER X audit)
 
-Dead code is code that is still in the engine but never runs, or runs and its result is never used. **Nothing in this list has been deleted.** You decide; tell me the numbers to delete (or say "delete all marked DELETE").
+Dead code is code that is still in the engine but never runs, or runs and its result is never used. **Owner decision (20 Dec 2026): the 98 DELETE items and #53 were deleted; #134 was wired (Auto Parlay now ranks with the settled track record); #92, #93 and #117 are kept for the advanced-stats work.**
 
 How to read each entry: **what it is / why it's dead** in plain words, then my **recommendation**:
 - **DELETE**: it serves a feature you removed or replaced, or it never worked. Deleting changes no pick, grade or booking (the audit checked each one), and a few deletions make the engine faster.
