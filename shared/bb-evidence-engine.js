@@ -431,6 +431,7 @@
         projection: num(m.projection),
         baseProjection: num(m.baseProjection != null ? m.baseProjection : m.projection),
         edge: num(m.edge),
+        baseThreshold: num(m.baseThreshold),
         winProbability: num(m.winProbability),
         confidence: String(m.confidence || "UNRATED").toUpperCase(),
         odds: num(m.odds),
@@ -757,7 +758,13 @@
   }
 
   var THRESHOLD_GRID = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 9, 10, 12];
-  var REFERENCE_ODDS = 1.909; /* -110 reference: only used when a real price is missing, and labelled */
+  /* BB-EVIDENCE-POOLED-V1 (20 Dec 2026, owner: "Nothing is live yet with all this games we already have?"): the
+     reference price for a record without a captured SportyBet price is 1.80, below the usual 1.85-1.95 main-line
+     price, so a policy that is profitable at 1.80 is profitable at the real price too. It used to be 1.909 (-110),
+     which flattered unpriced records, and a profitable result at the reference could never be promoted at all, while
+     10,404 of 11,085 records have no captured price. Real prices are always used when captured. */
+  var REFERENCE_ODDS = 1.80;
+  var REF_LABEL = "1.80";
 
   function policyStats(rows, t) {
     var w = 0, l = 0, p = 0, profit = 0, priced = 0, perEv = {};
@@ -786,7 +793,9 @@
     if (nEvents < TIERS.research) { res.reasons.push("needs >= " + TIERS.research + " settled events with line, edge and actual (has " + nEvents + ")"); return res; }
     var split = chronoSplit(usable);
     var minPlays = Math.max(25, Math.floor(split.train.length * 0.05));
-    var trainCurve = THRESHOLD_GRID.map(function (t) { var s = policyStats(split.train, t); return { t: t, n: s.n, hitRate: round(s.hitRate, 4), roi: round(s.roi, 4), pricedShare: round(s.pricedShare, 3) }; });
+    var GRID = opts.grid || THRESHOLD_GRID;
+    if (opts.experiment) res.experiment = opts.experiment;
+    var trainCurve = GRID.map(function (t) { var s = policyStats(split.train, t); return { t: t, n: s.n, hitRate: round(s.hitRate, 4), roi: round(s.roi, 4), pricedShare: round(s.pricedShare, 3) }; });
     res.trainCurve = trainCurve;
     var feasible = trainCurve.filter(function (c) { return c.n >= minPlays && isFinite(c.roi); });
     if (!feasible.length) { res.status = PROMOTION.REJECTED; res.reasons.push("no threshold produced enough training plays"); return res; }
@@ -802,19 +811,36 @@
     res.chosenThreshold = chosen;
     res.validation = { n: v.n, hitRate: round(v.hitRate, 4), roi: round(v.roi, 4), roiCI: [round(vb.lo, 4), round(vb.hi, 4)], pricedShare: round(v.pricedShare, 3) };
     res.forward = { n: f.n, hitRate: round(f.hitRate, 4), roi: round(f.roi, 4), roiCI: [round(fb.lo, 4), round(fb.hi, 4)] };
-    res.priceBasis = v.pricedShare >= 0.9 ? "ACTUAL_PRICES" : v.pricedShare > 0 ? "MIXED_ACTUAL_AND_REFERENCE_1.909" : "REFERENCE_1.909_ONLY";
+    res.priceBasis = v.pricedShare >= 0.9 ? "ACTUAL_PRICES" : v.pricedShare > 0 ? "MIXED_ACTUAL_AND_REFERENCE_" + REF_LABEL : "REFERENCE_" + REF_LABEL + "_ONLY";
     /* Family = number of thresholds screened. A positive ROI lower bound at alpha/family is
        required (Bonferroni on the CI; conservative and simple to audit). */
     var family = feasible.length;
     var vbStrict = clusteredBootstrap(v.perEventReturns, { seed: scopeLabel + "|thr|val|strict|" + chosen, alpha: ALPHA / family });
     res.validation.roiStrictLower = round(vbStrict.lo, 4);
-    if (res.priceBasis === "REFERENCE_1.909_ONLY") res.reasons.push("no captured prices: ROI uses the -110 reference and cannot prove real profitability");
+    if (res.priceBasis !== "ACTUAL_PRICES") res.reasons.push("records without a captured price are valued at the conservative " + REF_LABEL + " reference (below the usual main-line price)");
     if (v.n < 20) { res.status = PROMOTION.PROMISING; res.reasons.push("too few validation plays (" + v.n + ")"); }
     else if (!(vbStrict.lo > 0)) { res.status = res.validation.roi > 0 ? PROMOTION.PROMISING : PROMOTION.REJECTED; res.reasons.push("validation ROI lower bound not above zero after correcting for " + family + " thresholds tried"); }
     else if (!(f.n >= 15 && f.roi > 0)) { res.status = PROMOTION.PROMISING; res.reasons.push("forward period not yet confirming"); }
     else if (nEvents < TIERS.validation) { res.status = PROMOTION.PROMISING; res.reasons.push("passed every statistical test but the scope has " + nEvents + " settled events; VALIDATED needs >= " + TIERS.validation); }
-    else { res.status = res.priceBasis === "ACTUAL_PRICES" ? PROMOTION.VALIDATED : PROMOTION.PROMISING; res.reasons.push(res.priceBasis === "ACTUAL_PRICES" ? "profitable on unseen validation and forward games at actual prices" : "profitable at the reference price only; needs real captured prices before promotion"); }
+    else { res.status = PROMOTION.VALIDATED; res.reasons.push(res.priceBasis === "ACTUAL_PRICES" ? "profitable on unseen validation and forward games at actual prices" : "profitable on unseen validation and forward games, valuing unpriced records at the conservative " + REF_LABEL + " reference"); }
     return res;
+  }
+
+  /* BB-EVIDENCE-POOLED-V1: one league x market scope rarely reaches the 60 settled games research needs (126 leagues
+     x 10 markets; the best had 106), so 1,055 of 1,059 threshold experiments were INSUFFICIENT_EVIDENCE. This test
+     pools every league of one market on a scale-free rule: play when |edge| >= m x that league's own threshold (the
+     base threshold the live engine used for the pick). The same chronological train / validation / forward split, the
+     same Bonferroni-corrected lower bound, the same forward check and the same 150-game floor apply; only the sample
+     is larger. A league's own threshold promotion, when it has one, always takes precedence. */
+  /* slim record shape version: 2 = markets keep baseThreshold (the evidence job re-reads older saved copies once) */
+  var SLIM_VERSION = 2;
+  var MULT_GRID = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.75, 2, 2.5];
+  function relRows(rows) {
+    return rows.filter(function (r) { return r.thrRef > 0 && r.edge !== null; }).map(function (r) { return Object.assign({}, r, { edge: r.edge / r.thrRef }); });
+  }
+  function thresholdMultExperiment(rows, scopeLabel, opts) {
+    opts = opts || {};
+    return thresholdExperiment(relRows(rows), scopeLabel, { currentThreshold: opts.currentMultiplier == null ? 1 : opts.currentMultiplier, grid: MULT_GRID, experiment: "edge_threshold_mult" });
   }
 
   /* ------------------------------------------------------------------ calibration & grades */
@@ -1022,6 +1048,7 @@
       if (series && series[mk]) keep[mk] = series[mk];
     });
     return {
+      slimV: SLIM_VERSION,
       id: b.id || null, league: b.league || null, eventId: b.eventId || null, eventIdVerified: !!b.eventIdVerified,
       eventKey: b.eventKey || null, eventDateMs: num(b.eventDateMs), capturedAtMs: num(b.capturedAtMs),
       competitionId: competitionOf(b), teamAName: b.teamAName || null, teamBName: b.teamBName || null,
@@ -1032,7 +1059,7 @@
       markets: b.markets.filter(Boolean).map(function (m) {
         return {
           marketKey: m.marketKey, line: num(m.line), projection: num(m.projection), baseProjection: num(m.baseProjection),
-          edge: num(m.edge), side: m.side || null, pick: m.pick || null, originalPick: m.originalPick || null,
+          edge: num(m.edge), baseThreshold: num(m.baseThreshold), side: m.side || null, pick: m.pick || null, originalPick: m.originalPick || null,
           decision: m.decision || null, reason: m.reason || "", gateClass: m.gateClass || null,
           winProbability: num(m.winProbability), confidence: m.confidence || null, odds: num(m.odds),
           result: m.result || null, actualValue: num(m.actualValue), leagueAllowed: m.leagueAllowed !== false,
@@ -1106,7 +1133,7 @@
        CANARY/CHAMPION significantly worse on fresh games (CI excludes 0) -> ROLLED_BACK
      Fresh-game monitoring replays every observed game after the promotion, so it does not
      wait for the 20% arm alone. A rolled-back setting cannot return for 30 days. One canary
-     per scope at a time. Thresholds need real captured prices (thresholdExperiment). */
+     per scope at a time. Unpriced records count at the conservative reference price (thresholdExperiment). */
   var PROMOTION_POLICY = Object.freeze({ canaryShare: 0.2, canaryMinEvents: 40, rollbackCooldownMs: 30 * 86400000, maxHistory: 12 });
   var PROMOTION_AUTHORITY = "owner order 2026-12-14: proven settings may go live (CANARY then CHAMPION, automatic rollback)";
 
@@ -1128,6 +1155,7 @@
     var odds = r.odds !== null && r.odds > 1 ? r.odds : REFERENCE_ODDS;
     return o === "WIN" ? odds - 1 : -1;
   }
+  function rowReturnRel(r, m) { return r.thrRef > 0 && r.edge !== null ? rowReturn(Object.assign({}, r, { edge: r.edge / r.thrRef }), m) : 0; }
   function scopeRows(rows, scope) {
     var parts = String(scope).split("|"), lg = parts[0], mk = parts[1];
     return rows.filter(function (r) { return r.market === mk && (lg === "ALL" || r.league === lg); });
@@ -1136,6 +1164,10 @@
      Negative = candidate better, the convention canaryMonitor expects. */
   function freshDiffs(rows, entry, sinceMs) {
     var fresh = scopeRows(rows, entry.scope).filter(function (r) { return r.eventMs > sinceMs; });
+    if (entry.kind === "thrmult") {
+      var oldM = entry.previous == null ? 1 : Number(entry.previous);
+      return perEvent(fresh.filter(function (r) { return r.settled && r.thrRef > 0 && sideOutcome(r) !== null; }), function (r) { return -rowReturnRel(r, entry.value) + rowReturnRel(r, oldM); });
+    }
     if (entry.kind === "threshold") {
       var oldT = entry.previous == null ? null : Number(entry.previous);
       if (!(oldT >= 0)) return [];
@@ -1149,9 +1181,14 @@
   }
   function promotionExplain(entry) {
     var ev = entry.evidence || {};
+    if (entry.kind === "thrmult") {
+      return "Edge thresholds for " + String(entry.scope).replace(/^ALL\|/, "every league's ") + " market set to " + entry.value + " x each league's own threshold (was " + (entry.previous == null ? 1 : entry.previous) +
+        " x): validation ROI " + (ev.validationRoi != null ? (ev.validationRoi * 100).toFixed(1) + "%" : "?") + " on " + (ev.validationN || "?") + " unseen plays" + (ev.priceBasis && ev.priceBasis !== "ACTUAL_PRICES" ? " (unpriced plays valued at " + REF_LABEL + ")" : " at real prices") + ", forward ROI " +
+        (ev.forwardRoi != null ? (ev.forwardRoi * 100).toFixed(1) + "%" : "?") + " on " + (ev.forwardN || "?") + " later plays.";
+    }
     if (entry.kind === "threshold") {
       return "Edge threshold for " + entry.scope + " changed " + (entry.previous == null ? "(table)" : entry.previous) + " -> " + entry.value +
-        " pts: validation ROI " + (ev.validationRoi != null ? (ev.validationRoi * 100).toFixed(1) + "%" : "?") + " on " + (ev.validationN || "?") + " unseen plays at real prices, forward ROI " +
+        " pts: validation ROI " + (ev.validationRoi != null ? (ev.validationRoi * 100).toFixed(1) + "%" : "?") + " on " + (ev.validationN || "?") + " unseen plays" + (ev.priceBasis && ev.priceBasis !== "ACTUAL_PRICES" ? " (unpriced plays valued at " + REF_LABEL + ")" : " at real prices") + ", forward ROI " +
         (ev.forwardRoi != null ? (ev.forwardRoi * 100).toFixed(1) + "%" : "?") + ".";
     }
     var c = entry.cfg || {};
@@ -1187,25 +1224,26 @@
     /* 2. promote newly VALIDATED evidence */
     (experiments || []).forEach(function (ex) {
       if (!ex || ex.status !== PROMOTION.VALIDATED) return;
-      var kind = ex.experiment === "edge_threshold" ? "threshold" : ex.experiment === "projection_blend" ? "projection" : null;
+      var kind = ex.experiment === "edge_threshold" ? "threshold" : ex.experiment === "edge_threshold_mult" ? "thrmult" : ex.experiment === "projection_blend" ? "projection" : null;
       if (!kind) return;
       var key = kind + ":" + ex.scope;
       var e = reg.entries[key];
-      var cand = kind === "threshold" ? ex.chosenThreshold : ex.candidateCfg;
+      var isThr = kind === "threshold" || kind === "thrmult";
+      var cand = isThr ? ex.chosenThreshold : ex.candidateCfg;
       if (cand == null) return;
       if (e && e.state === "CANARY") return;
-      var same = e && (kind === "threshold" ? Number(e.value) === Number(cand) : sameCfg(e.cfg, cand));
+      var same = e && (isThr ? Number(e.value) === Number(cand) : sameCfg(e.cfg, cand));
       if (e && e.state === "CHAMPION" && same) return;
       if (e && e.state === "ROLLED_BACK" && same && now - (e.stateAtMs || 0) < PROMOTION_POLICY.rollbackCooldownMs) return;
       var champion = e && e.state === "CHAMPION";
       var entry = {
         key: key, kind: kind, scope: ex.scope, state: "CANARY", sinceMs: now, stateAtMs: now, canaryShare: PROMOTION_POLICY.canaryShare,
         authority: PROMOTION_AUTHORITY, history: e && e.history ? e.history.slice() : [],
-        evidence: kind === "threshold"
+        evidence: isThr
           ? { events: ex.events, validationN: ex.validation && ex.validation.n, validationRoi: ex.validation && ex.validation.roi, roiStrictLower: ex.validation && ex.validation.roiStrictLower, forwardN: ex.forward && ex.forward.n, forwardRoi: ex.forward && ex.forward.roi, priceBasis: ex.priceBasis }
           : (function () { var best = (ex.validation || []).filter(function (x) { return x.id === ex.candidate; })[0] || {}; return { events: ex.events, valN: best.valN, valDelta: best.valDelta, valCI: best.valCI, pHolm: best.pHolm, forwardN: ex.forward && ex.forward.n, forwardDelta: ex.forward && ex.forward.delta }; })()
       };
-      if (kind === "threshold") { entry.value = Number(cand); entry.previous = champion ? Number(e.value) : (ex.currentThreshold == null ? null : Number(ex.currentThreshold)); }
+      if (isThr) { entry.value = Number(cand); entry.previous = champion ? Number(e.value) : (ex.currentThreshold == null ? (kind === "thrmult" ? 1 : null) : Number(ex.currentThreshold)); }
       else { entry.cfg = cand; entry.previous = champion ? e.cfg : null; }
       entry.explanation = promotionExplain(entry);
       reg.entries[key] = entry;
@@ -1223,7 +1261,7 @@
     if (e.state === "CHAMPION") return { entry: e, arm: "CHAMPION", cfg: e.cfg, value: e.value };
     var arm = canaryArm(eventKey, e.canaryShare);
     if (arm === "CANARY") return { entry: e, arm: "CANARY", cfg: e.cfg, value: e.value };
-    return e.previous != null ? { entry: e, arm: "CONTROL", cfg: k === "projection" ? e.previous : null, value: k === "threshold" ? e.previous : null } : null;
+    return e.previous != null ? { entry: e, arm: "CONTROL", cfg: k === "projection" ? e.previous : null, value: k === "threshold" || k === "thrmult" ? e.previous : null } : null;
   }
 
   /* ------------------------------------------------------------------ full run */
@@ -1257,6 +1295,15 @@
       var mk = k.split("|")[1];
       if (TOTAL_MARKETS.indexOf(mk) < 0) return;
       experiments.push(projectionExperiment(byMarket[k], "ALL|" + mk, { baseline: championFor("ALL|" + mk) }));
+    });
+    /* BB-EVIDENCE-POOLED-V1: each record's own threshold reference: the base threshold saved with the pick, else
+       the league table the caller passes */
+    rows.forEach(function (r) { var t = r.baseThreshold > 0 ? r.baseThreshold : num(thresholdOf(r.league, r.market)); r.thrRef = t > 0 ? t : null; });
+    Object.keys(byMarket).sort().forEach(function (k) {
+      var mk = k.split("|")[1];
+      if (TOTAL_MARKETS.indexOf(mk) < 0) return;
+      var mc = prevReg && prevReg.entries["thrmult:ALL|" + mk];
+      experiments.push(thresholdMultExperiment(byMarket[k], "ALL|" + mk, { currentMultiplier: mc && mc.state === "CHAMPION" ? mc.value : 1 }));
     });
     Object.keys(byLeagueMarket).sort().forEach(function (k) {
       var parts = k.split("|"), lg = parts[0], mk = parts[1];
@@ -1343,7 +1390,7 @@
     coreProjection: coreProjection, recencyBlendMean: recencyBlendMean, deltaReplay: deltaReplay, replayParity: replayParity,
     /* labs */
     chronoSplit: chronoSplit, candidateGrid: candidateGrid, projectionExperiment: projectionExperiment,
-    sideOutcome: sideOutcome, policyStats: policyStats, thresholdExperiment: thresholdExperiment,
+    sideOutcome: sideOutcome, policyStats: policyStats, thresholdExperiment: thresholdExperiment, thresholdMultExperiment: thresholdMultExperiment, MULT_GRID: MULT_GRID, SLIM_VERSION: SLIM_VERSION, REFERENCE_ODDS: REFERENCE_ODDS,
     calibrationLab: calibrationLab, breakEven: breakEven, expectedValue: expectedValue, noVig: noVig,
     categorizeReason: categorizeReason, noPlayLab: noPlayLab,
     forensics: forensics, residualProfile: residualProfile,

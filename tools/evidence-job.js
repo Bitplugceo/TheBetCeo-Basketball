@@ -105,7 +105,8 @@ async function loadBase(base, user) {
 /* Which listed records must be downloaded: new ones, ones written again since the base read them, and any whose write
    time is unknown (a base saved before V2, or a listing without times): those are re-read rather than trusted. */
 function needsDownload(ids, listUp, saved) {
-  return ids.filter(id => !saved.batches[id] || !(saved.up[id] > 0) || !(listUp[id] > 0) || listUp[id] !== saved.up[id]);
+  /* BB-EVIDENCE-POOLED-V1: a copy saved in an older slim shape (before markets kept baseThreshold) is re-read once */
+  return ids.filter(id => !saved.batches[id] || saved.batches[id].slimV !== BBEvidence.SLIM_VERSION || !(saved.up[id] > 0) || !(listUp[id] > 0) || listUp[id] !== saved.up[id]);
 }
 /* The records in the order the engine has always read them (by id, the storage listing order). */
 function ordered(batches) { return Object.keys(batches).sort().map(id => batches[id]); }
