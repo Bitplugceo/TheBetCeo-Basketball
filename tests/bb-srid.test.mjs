@@ -7,7 +7,7 @@ const store = new Map(); const BUCKET = { get: async (k) => store.has(k) ? { tex
 const doStore = new Map(); const state = { storage: { get: async (k) => doStore.get(k), put: async (k, v) => { doStore.set(k, v); }, delete: async (k) => doStore.delete(k), list: async () => new Map(), getAlarm: async () => null, setAlarm: async () => {}, deleteAlarm: async () => {} }, blockConcurrencyWhile: async (f) => f() };
 const gate = new Gate(state, {}); await gate.ready;
 const env = { BRAIN_BUCKET: BUCKET, CLOUDBET_API_KEY: "test", SB_GATE: { idFromName: (n) => n, get: () => ({ fetch: (u, init) => gate.fetch(new Request(u, init)) }) } };
-const start = Date.now() + 5 * 3600e3, uts = Math.floor(start / 1000), day = new Date(start).toISOString().slice(0, 10);
+const start = Math.floor(Date.now() / 864e5) * 864e5 + 36 * 3600e3 /* tomorrow 12:00 UTC: far from midnight, where the worker also reads the neighbouring day */, uts = Math.floor(start / 1000), day = new Date(start).toISOString().slice(0, 10);
 const books = [], sr = [], cbHits = [];
 let bookAnswer = { bizCode: 10000, data: { shareCode: "TEST123" } };
 globalThis.fetch = async (u, init) => { u = String(u);

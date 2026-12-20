@@ -84155,6 +84155,12 @@ bbQxSetNote(p, "", false);
 });
 });
 })();</script> 
+ <script>/* BB-LEARN-NOPRICE-V1 (owner 20 Dec 2026: "They should all be learning without the price. So far the line is there."):
+   every learner grades a game from its SportyBet line and the final score. A captured price is used when there is one;
+   a game without one counts at this one conservative reference price (break-even 55.6%) instead of being dropped. */
+window.BB_LEARN_REF_ODDS = 1.80;
+function bbLearnOdds(o) { var x = Number(o); return o != null && o !== "" && Number.isFinite(x) && x > 1.01 && x < 15 ? x : window.BB_LEARN_REF_ODDS; }
+</script>
  <script>(function installBBAutonomousLearner() {
 "use strict";
 if (window.__bbAutonomousLearnerInstalled) return;
@@ -88545,7 +88551,7 @@ return result;
    yet stayed GATHERING ("Not enough chronological holdout events") because it dropped every record without a captured
    SportyBet price (10,404 of 11,085), so its holdout never reached 25 games. A record without a price now counts at
    the conservative 1.80 reference (below the usual main-line price); a captured price is always used when present. */
-var BB_AL_REFERENCE_ODDS = 1.80;
+var BB_AL_REFERENCE_ODDS = window.BB_LEARN_REF_ODDS || 1.80;
 function bbALGateAllowedForThreshold(m) {
 const odds = bbALNum(m && m.odds);
 return !!m && (m.gateClass === "PLAY" || m.gateClass === "THRESHOLD_BLOCK") && m.side && bbALNum(m.edge) != null && bbALNum(m.baseThreshold) != null && (odds == null || odds > 1.01 && odds < 15) && [ "WIN", "LOSS", "PUSH" ].includes(String(m.result || "").toUpperCase());
@@ -89372,7 +89378,7 @@ competitionId: bbALBatchCompetitionId(batch),
 marketKey: mk,
 side: side,
 result: result,
-odds: bbALNum(sideRow.odds),
+odds: bbLearnOdds(sideRow.odds), /* BB-LEARN-NOPRICE-V1 */
 gateReason: wasMarginBlock ? "RECORDED_MARGIN_BLOCK" : "RECONSTRUCTED_WOULD_BLOCK",
 recordedBlocked: wasMarginBlock,
 reconstructed: !wasMarginBlock,
@@ -89662,7 +89668,7 @@ if (!rule || !rule.active || Number(b.eventDateMs || 0) < Number(rule.activatedA
 const result = String(m.result || "").toUpperCase();
 if (![ "WIN", "LOSS" ].includes(result)) return;
 if (!events.has(ruleKey)) events.set(ruleKey, new Map);
-const odds = Number(m.odds);
+const odds = bbLearnOdds(m.odds); /* BB-LEARN-NOPRICE-V1 */
 const stakeCandidates = [ m.actualStake, m.finalStake, m.stakeUnits, m.stake ];
 const explicitStake = stakeCandidates.map(Number).find(v => Number.isFinite(v) && v > 0);
 // Margin-canary rows are unit returns when no explicit stake was persisted.
@@ -92558,7 +92564,7 @@ if (window.bbOmega) return;
 const VERSION = "OMEGA-1.2-LEDGER-FACTS";
 const LS_KEY = "BB_OMEGA_STATE_V1", KV_DB = "BB_OMEGA_DB_V1", KV_STORE = "kv";
 const ALLOW = [ "_bbErfc", "_bbGetConfidenceGradeRaw", "_bbRawLeagueEdgePointThreshold", "_normalCdf", "anchorProjection", "anchorProjectionForMarket", "applyBBMarketGate", "applyD13EceGradeCap", "applySiblingMarketContradictionGate", "applySmartLineToPick", "applyWideRangeGate", "avg", "avgOrNaN", "bb710ApplyGate", "bb710BuildRecentFormComponents", "bb710ResolveComponentLines", "bb710EvaluateRecentForm", "bb710BoxFallback", "bb710BoxNums", "bb710BoxPair", "bb710Count", "bb710CutoffMs", "bb710Evaluate", "bb710EvaluateMargin", "bb710FillQuarterBoxes", "bb710FixtureSeries", "bb710FormSeries", "bb710FtSeries", "bb710GateRowsFromGames", "bb710H2H", "bb710H2HMargins", "bb710H2HTeamIds", "bb710H2HIdentityFailureDetail", "bb710LastOwnHalfRows", "bb710LeagueKey", "bb710MarginSeries", "bb710Parse", "bb710PrerequisiteReason", "bb710RegulationRows", "bb710ScoreQuarters", "bb710Series", "bb710Sum", "bb710TeamTotalSeries", "bb710Valid", "bb710Value", "bbAdjustTeamStats", "bbAdvSeries", "bbAdvancedAsOfCutoff", "bbApplyMarketCalibrationBin", "bbApplyTeamMemoryAvoid", "bbAuditSelectableLeagueFormats", "bbConditionalWinProbability", "bbEdgeMining", "bbRestFatigue", "bbStartFinishTendency", "bbEvalForPick", "bbEventStrictlyBeforeCutoff", "bbFirstHalfFromScore", "bbFitRowMeans", "bbFitShrinkFromTracker", "bbFitShrinkRows", "bbGetMarketCalibrationCorrection", "bbH2HBlend", "bbH2HEvidence", "bbH2HExpected", "bbH2HRampShare", "bbHistoricalCutoffActive", "bbHomeCourtSideAdjustment", "bbHomeVenueSplitText", "bbInjMult", "bbIsOtEvent", "bbLeagueSeasonAvg", "bbLossForensics", "bbMarginMarketThreshold", "bbMarginThresholdFloor", "bbMaskAdvancedByDate", "bbMatchupProfiles", "bbMergeT6IntoIntegrity", "bbObservedLeagueMarginThreshold", "bbOtAllowance", "bbOtCloseness", "bbOverEdgeBump", "bbParseEventTimeMs", "bbPeriodCollapse", "bbPreAdjustmentForMarket", "bbPreAdjustmentPair", "bbProtectedEdgeFloor", "bbProtectedUnderFactorFloor", "bbQuarterH1", "bbQuartersFromArr", "bbQuartersOf", "bbQxActualFromQuarters", "bbQxCurSeasonType", "bbQxGame", "bbQxIsKey", "bbQxLeagueSample", "bbQxLineSanity", "bbQxModel", "bbQxPeriods", "bbQxQ4", "bbQxRec4", "bbQxRng", "bbQxSameComp", "bbQxSeedOf", "bbQxShares", "bbQxSummarise", "bbQxTeamGames", "bbQxTeamShape", "bbQxThreshold", "bbQxTrapSample", "bbRecentFormEvidence", "bbBuildMultiHorizonProfile", "bbArithmeticMean", "bbRegFromQuarters", "bbRegScore", "bbRecencyWeightedMean", "bbRegradeWithPrice", "bbRefreshHomeVenueReadouts", "bbResolvePredictionCutoffMs", "bbResolveRecencyWeights", "bbRunEngineImpl", "bbSampleStats", "bbScheduleStrengthGameWeights", "bbSideOtPoints", "bbSignalBucket", "bbSignalFitMap", "bbSignalLearned", "bbSignalLearnedAt", "bbSignalModelParams", "bbSignalOutcomeProbabilities", "bbSignalPredictionTrainingRow", "bbSignalProbability", "bbSingleQuarterThreshold", "bbStaticSeedVolLimit", "bbStrictFinite", "bbT3Bounds", "bbTagsForSeries", "bbTeamMemoryCompute", "bbTeamMemoryEnabled", "bbTeamMemoryNearDuplicates", "bbTeamSeasonAvg", "bbTmBuildStats", "bbTmClamp", "bbTmExtractGames", "bbTmFormDirection", "bbTmFormGuard", "bbTmGameTs", "bbTmLeagueScale", "bbTmLevenshtein", "bbTmNum", "bbTmParseScoreline", "bbTmShrunk", "bbTrapSample", "bbUnderEdgeFactor", "bbValidatedH2HFallback", "bbVerifiedLeagueParam", "bbWinnerMarginSample", "bbWithinThisOrLastSeason", "buildConfidenceFeatures", "buildResultRows", "calculateAdvancedMetrics", "clampNumber", "cleanSeries", "compute1HProjection", "computeEffectivePointThreshold", "computeFTProjection", "computeMarginProjection", "countLast5Values", "defaultInjuryMeta", "derivePeriodAdvanced", "detectTrap", "detectTrapMeta", "extractInputs", "filterEventsAsOf", "filterNumericSeriesWithParallelDates", "finiteCount", "forcePickNoPlayWithNote", "formatProjectionWhole", "getAdvancedStatsEligibility", "getAllowedMarketsForLeague", "getCombinedOffDefVolatilityRatio", "getConfidenceGrade", "getConfidenceMarketFamily", "getConfidenceModelScopeKey", "getConfidenceRank", "getConfidenceWinProbability", "getDateAwareOrFallbackAverage", "getDisplayedEdgeThreshold", "getDynamicWeights", "getEffectivePaceClamp", "getEmpiricalH1VolatilityScale", "getFetchedSeries", "getFixtureSideRole", "getH2HSeries", "getH2HWeight", "getLeagueEdgePointThreshold", "getLeagueEdgePointThreshold_BASE", "getLeagueFormatStatus", "getLeagueMarketEligibility", "getLeagueRecencyDefaults", "getLeagueRegulationMinutes", "getLeagueRegulationPeriods", "getLeagueScoreBase", "getLeagueVolLimit", "getLearnedLeagueStats", "getLineMoveAgainstSide", "getLineSanityBands", "getLockedParam", "getManualAllowedSeries", "getManualAllowedSeries_RAW", "getManualSeries", "getManualSeries_RAW", "getMarginPick", "getMarketECE", "getMarketKeyFromName", "getMarketVolLimit", "getMassacreH2HSeries", "getOverallSeries", "getPaceSeriesValue", "getParam", "getPeriodAdvancedSeries", "getPick", "getRawMarketInputMap", "getResolvedInputSource", "getResolvedSeriesCount", "getSampleTier", "getSeasonYearForDateAndLeague", "getTeamMemoryAdjustment", "getTunableConstant", "getTunableParam", "getTunerEligibilityStateForCount", "getWideRangeThreshold", "injuryOpponentBoostMultiplier", "isConfidenceCoeffFitted", "isConfidenceModelFitted", "isMarketRangePlayBlocked", "isPlausibleBasketballPace", "isRetainedMarketKey", "last5SeriesFieldIds", "maybeReadH2HEnabled", "noPlayProjectionResult", "normalizeAsOfCutoff", "normalizeBasketballPace", "normalizeLeagueKey", "parseGames", "parseMarketLine", "parseMarketRangeMeta", "readLooseSeries", "readVal", "resolveConfidenceGradeFromWinProbability", "resolveFtSeries", "resolvePredictionAsOf", "runEngine", "safeArr", "sanitizePredictionResult", "selectLock", "selectedSideEdgeForProbability", "setManualSource", "setTeamInputIntegrityTag", "stdDev", "stripOTFromScores", "updateLeagueVolCache", "validateAdvancedObservationAlignment", "validateInputIntegrityForRun", "validateLines", "validateLinesFromExtracted", "validateRequiredPredictionData", "weightedRecentAverage", "weightedRecentAverageByDate" ];
-const BREAKEVEN = .5238, DEFAULT_ODDS = 1.909, MS_H = 36e5;
+const DEFAULT_ODDS = window.BB_LEARN_REF_ODDS || 1.80, BREAKEVEN = 1 / DEFAULT_ODDS, MS_H = 36e5; /* BB-LEARN-NOPRICE-V1: the one learning reference of every learner (was 1.909) */
 const SUP = new Set([ "ft", "h1", "h2", "q1", "q2", "q3", "q4", "team_a", "team_b", "h1_team_a", "h1_team_b", "q1_team_a", "q1_team_b" ]);
 const TOTALS = new Set([ "ft", "h1", "h2", "q1", "q2", "q3", "q4" ]);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -96874,7 +96880,7 @@ mk: String(m.marketKey || "").toLowerCase(),
 side: String(m.side).toUpperCase(),
 competitionId: String(histCompetition(b).id),
 league: factLeague(b.league),
-odds: fin(m.odds) && Number(m.odds) > 1.01 && Number(m.odds) < 15 ? Number(m.odds) : null,
+odds: bbLearnOdds(m.odds), /* BB-LEARN-NOPRICE-V1 */
 res: gradeSide(m.side, m.line, m.actualValue),
 eventKey: b.eventKey
 })).filter(x => [ "WIN", "LOSS", "PUSH" ].includes(x.res)).sort((a, b) => a.t - b.t);
@@ -96934,7 +96940,7 @@ ungradableRows: ungradable,
 rows: rows,
 pockets: pockets,
 min: MIN,
-note: "No synthetic odds or break-even price is used. Unpriced records cannot be used for ROI."
+note: "Games without a captured price count at the 1.80 reference price (break-even 55.6%); a captured price is used when present."
 };
 _rejCache = {
 sig: sig,
@@ -98047,8 +98053,8 @@ if (!pregameVerified(b) || !validSettled(m)) return;
 const mk = String(m.marketKey || "").toLowerCase(), gate = String(m.gateClass || "").toUpperCase();
 if (!mk || ![ "PLAY", "THRESHOLD_BLOCK" ].includes(gate)) return;
 const edge = num(m.edge), threshold = num(m.baseThreshold), line = num(m.line), side = String(m.side || "").toUpperCase();
-const odds = num(m.odds);
-if (edge == null || threshold == null || threshold <= 0 || line == null || !side || odds == null || odds <= 1.01 || odds >= 15) return;
+const odds = bbLearnOdds(m.odds); /* BB-LEARN-NOPRICE-V1: a game with a line but no captured price is used at the reference */
+if (edge == null || threshold == null || threshold <= 0 || line == null || !side) return;
 const league = norm(b.league) || "unknown", competition = compId(b);
 if (!competition) return;
 const scope = league + "|COMP:" + competition + "|" + mk;
@@ -98640,7 +98646,7 @@ var DAY = 864e5;
 var CLV_WINDOW_MIN = 90, CLV_MIN_GAP_MS = 4 * 6e4, CLV_MAX_EVENTS = 4, CLV_FRESH_MIN = 45;
 var CFG = {
 z: 1.645,
-defaultBE: .5238,
+defaultBE: 1 / (window.BB_LEARN_REF_ODDS || 1.80), /* BB-LEARN-NOPRICE-V1 */
 lm: {
 min: 20,
 recent: 20,
