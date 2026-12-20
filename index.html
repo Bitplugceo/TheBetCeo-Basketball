@@ -112755,8 +112755,11 @@ document.addEventListener("click", function (e) { var t = e.target && e.target.c
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var GRADE_SCORE = { "A+": 9, "A": 8, "A-": 7, "B+": 6, "B": 5, "B-": 4, "C+": 3, "C": 2, "C-": 1 };
   function gradeScore(g) { var k = String(g || "").toUpperCase().replace(/GRADE|\s/g, ""); return GRADE_SCORE[k] || 0; }
-  /* the main pick of a match: a lock first, then the best grade, then the bigger edge; every other pick is a backup */
-  function rankOf(r) { return (r.isLock ? 1000 : 0) + gradeScore(r.grade) * 10 + Math.min(9.99, Math.abs(Number(r.edge) || 0)); }
+  /* ranked the way Auto Parlay ranks (owner 20 Dec 2026: "according to time and how it was when the auto parlay gave
+     it"): inside a game the lock first, then the higher Win%, then grade, then edge; the first is the main pick.
+     Games run by start time, then by their main pick's Win% (Auto Parlay's time order). */
+  function winOf(r) { var w = Number(r.win); return r.win != null && r.win !== "" && Number.isFinite(w) && w > 0 && w <= 1 ? w : -1; }
+  function cmpPick(a, b) { return (b.isLock ? 1 : 0) - (a.isLock ? 1 : 0) || winOf(b) - winOf(a) || gradeScore(b.grade) - gradeScore(a.grade) || Math.abs(Number(b.edge) || 0) - Math.abs(Number(a.edge) || 0) || String(a.pick).localeCompare(String(b.pick)); }
   function dayKey(t) { var d = new Date(Number(t) || 0); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
   function dayLabel(t) { try { return new Date(Number(t) || 0).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" }); } catch (_e) { return dayKey(t); } }
   var BADGE = { win: ["WON", "#1f7a3a", "rgba(46,160,67,.16)"], loss: ["LOST", "#b3261e", "rgba(217,48,37,.14)"], push: ["PUSH", "#8a6d00", "rgba(255,193,7,.18)"],
@@ -112774,8 +112777,8 @@ document.addEventListener("click", function (e) { var t = e.target && e.target.c
       "#rvOverlay.open{display:flex}" +
       "#rvOverlay .rv-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:12px 14px;background:var(--tracker-head-bg,#3a404c);color:var(--tracker-head-text,#fff);font-weight:900;font-size:15px;flex-shrink:0}" +
       "#rvOverlay .rv-head button{background:transparent;border:1px solid rgba(255,255,255,.35);color:inherit;border-radius:8px;padding:5px 10px;font-weight:900;cursor:pointer}" +
-      "#rvOverlay .rv-head [data-rv=close]{justify-self:end}#rvOverlay .rv-head .rv-tag{font-size:18px;line-height:1;padding:5px 12px}#rvOverlay .rv-head .rv-tag.on{background:rgba(255,255,255,.22);border-color:#fff}" +
-      "#rvOverlay .rv-lgpanel{position:absolute;left:0;right:0;z-index:2;background:var(--panel,#fff);color:var(--text,#111);box-shadow:0 10px 24px rgba(0,0,0,.28);max-height:70%;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px 14px;display:none;box-sizing:border-box}" +
+      "#rvOverlay .rv-head [data-rv=close]{justify-self:end}#rvOverlay .rv-head .rv-tag{font-size:22px;line-height:1;padding:2px 6px;border:0;background:none;border-radius:0}#rvOverlay .rv-head .rv-tag.on{border:0;background:none}" +
+      "#rvOverlay .rv-lgpanel{position:absolute;left:0;right:0;z-index:2;background:var(--panel,#fff);color:var(--text,#111);bottom:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:10px 12px calc(24px + env(safe-area-inset-bottom));display:none;box-sizing:border-box}" +
       "#rvOverlay .rv-lgpanel.open{display:block}#rvOverlay .rv-lgtop{display:flex;align-items:center;justify-content:space-between;font-weight:900;font-size:13px;margin-bottom:8px}" +
       "#rvOverlay .rv-lgtop button{border:1px solid var(--panel-border,rgba(127,127,127,.35));background:transparent;color:inherit;border-radius:8px;padding:4px 10px;font-weight:900;cursor:pointer}" +
       "#rvOverlay .rv-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}" +
@@ -112784,8 +112787,8 @@ document.addEventListener("click", function (e) { var t = e.target && e.target.c
       "#rvOverlay .rv-seg button{border:0;background:transparent;color:inherit;font-weight:900;font-size:12px;padding:8px 6px;cursor:pointer}#rvOverlay .rv-seg button.on{background:var(--tracker-head-bg,#333);color:var(--tracker-head-text,#fff)}" +
       "#rvOverlay .rv-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px 12px calc(24px + env(safe-area-inset-bottom))}" +
       "#rvOverlay .rv-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:2px 0 6px}" +
-      "#rvOverlay .rv-card{background:var(--panel-soft,rgba(127,127,127,.1));border:1px solid var(--panel-border,rgba(127,127,127,.2));border-radius:12px;padding:10px 12px}" +
-      "#rvOverlay .rv-card span{display:block;font-size:12px;color:var(--muted,#666);font-weight:700}#rvOverlay .rv-card b{display:block;font-size:26px;font-weight:900;line-height:1.2}" +
+      "#rvOverlay .rv-card{background:var(--panel-soft,rgba(127,127,127,.1));border:1px solid var(--panel-border,rgba(127,127,127,.2));border-radius:10px;padding:5px 10px}" +
+      "#rvOverlay .rv-card span{display:block;font-size:10.5px;color:var(--muted,#666);font-weight:700}#rvOverlay .rv-card b{display:block;font-size:18px;font-weight:900;line-height:1.15}" +
       "#rvOverlay .rv-sub{font-size:11px;color:var(--muted,#666);margin:0 0 10px}" +
       "#rvOverlay .rv-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}" +
       "#rvOverlay .rv-chip{font-size:11px;font-weight:800;padding:5px 10px;border-radius:999px;border:1px solid var(--panel-border,rgba(127,127,127,.35));background:transparent;color:inherit;cursor:pointer}" +
@@ -112800,7 +112803,7 @@ document.addEventListener("click", function (e) { var t = e.target && e.target.c
     document.head.appendChild(css);
     var ov = document.createElement("div");
     ov.id = "rvOverlay"; ov.setAttribute("aria-hidden", "true"); ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Results");
-    ov.innerHTML = '<div class="rv-head"><span>📊 Results</span><button type="button" class="rv-tag" data-rv="ftoggle" aria-label="Choose leagues" title="Choose leagues">🏷️</button><button type="button" data-rv="close" aria-label="Close results">✕</button></div><div class="rv-lgpanel" id="rvLgPanel"></div><div class="rv-body" id="rvBody"></div>';
+    ov.innerHTML = '<div class="rv-head"><span>Results</span><button type="button" class="rv-tag" data-rv="ftoggle" aria-label="Choose leagues" title="Choose leagues">🏷️</button><button type="button" data-rv="close" aria-label="Close results">✕</button></div><div class="rv-lgpanel" id="rvLgPanel"></div><div class="rv-body" id="rvBody"></div>';
     document.body.appendChild(ov);
 
     function allRows() {
@@ -112812,8 +112815,8 @@ document.addEventListener("click", function (e) { var t = e.target && e.target.c
       var by = new Map();
       rows.forEach(function (r) { var g = by.get(r.matchKey); if (!g) { g = { key: r.matchKey, t: Number(r.t) || 0, league: r.league || "", leagueLabel: r.leagueLabel || r.league || "", match: r.match || "", picks: [] }; by.set(r.matchKey, g); } g.picks.push(r); if ((Number(r.t) || 0) > g.t) g.t = Number(r.t) || 0; });
       var games = Array.from(by.values());
-      games.forEach(function (g) { g.picks.sort(function (a, b) { return rankOf(b) - rankOf(a) || String(a.pick).localeCompare(String(b.pick)); }); });
-      games.sort(function (a, b) { return a.t - b.t || String(a.match).localeCompare(String(b.match)); }); /* the day in start order */
+      games.forEach(function (g) { g.picks.sort(cmpPick); });
+      games.sort(function (a, b) { return a.t - b.t || winOf(b.picks[0]) - winOf(a.picks[0]) || String(a.match).localeCompare(String(b.match)); });
       return games;
     }
     /* owner 20 Dec 2026: today's games only (yesterday's are not included); Main picks / All picks switch;
@@ -112895,25 +112898,25 @@ document.addEventListener("click", function (e) { var t = e.target && e.target.c
 (function () {
   "use strict";
   if (typeof window.installResultsView !== "function") return;
-  var SHORT = { ft: "total", h1: "1H", h2: "2H", q1: "Q1", q2: "Q2", q3: "Q3", q4: "Q4", hq: "highest Q", lq: "lowest Q" };
+  /* owner 20 Dec 2026: every actual result reads "<what> : <value>" - "Q2 : 42", "Bayern Munich won by 32 : 65 - 97" */
+  var SHORT = { ft: "FT", h1: "1H", h2: "2H", q1: "Q1", q2: "Q2", q3: "Q3", q4: "Q4", hq: "Highest Q", lq: "Lowest Q" };
   /* a league no longer in the dropdown shows its key; make it readable (aus_wnbl -> AUS WNBL) */
   function niceLeague(k) { var l = bbTrackerLeagueLabel(k); return l === k && /^[a-z0-9_]+$/.test(k) ? k.replace(/_/g, " ").toUpperCase() : l; }
-  function num(v) { return Number.isFinite(v) ? String(v) : ""; }
+  function margin(h, a, home, away) { var d = h - a; return (d === 0 ? "Level" : (d > 0 ? home : away) + " won by " + Math.abs(d)) + " : " + h + " - " + a; }
   function actualText(p, home, away) {
     var mk = String(p.marketKey || "").toLowerCase(), raw = p.actualScore;
     if (raw == null || raw === "") return "";
     var fs = typeof parseFinalScore === "function" ? parseFinalScore(String(raw)) : { home: NaN, away: NaN, total: NaN };
     if (mk === "winner" || mk === "handicap" || mk === "w_ou") {
       if (!Number.isFinite(fs.home) || !Number.isFinite(fs.away)) return String(raw);
-      var d = fs.home - fs.away, lead = d > 0 ? home : away;
-      var s = d === 0 ? "Level " + fs.home + "-" + fs.away : lead + " won by " + Math.abs(d);
-      return mk === "w_ou" ? s + ", " + fs.total + " total" : s + " (" + fs.home + "-" + fs.away + ")";
+      return margin(fs.home, fs.away, home, away) + (mk === "w_ou" ? " · Total : " + (fs.home + fs.away) : "");
     }
     var v = typeof actualForMarket === "function" ? actualForMarket(p) : NaN;
     if (!Number.isFinite(v)) return String(raw);
-    if (/team_a$/.test(mk)) return home + " " + v + (/^h1_/.test(mk) ? " (1H)" : /^q1_/.test(mk) ? " (Q1)" : "");
-    if (/team_b$/.test(mk)) return away + " " + v + (/^h1_/.test(mk) ? " (1H)" : /^q1_/.test(mk) ? " (Q1)" : "");
-    return num(v) + " " + (SHORT[mk] || "total");
+    var pre = /^h1_/.test(mk) ? "1H " : /^q1_/.test(mk) ? "Q1 " : "";
+    if (/team_a$/.test(mk)) return pre + home + " : " + v;
+    if (/team_b$/.test(mk)) return pre + away + " : " + v;
+    return (SHORT[mk] || "Total") + " : " + v;
   }
   function pickText(p, home, away) {
     var mk = String(p.marketKey || "").toLowerCase(), line = p.lineAtPick != null ? p.lineAtPick : p.line;
@@ -112924,6 +112927,8 @@ document.addEventListener("click", function (e) { var t = e.target && e.target.c
     var mn = String(p.marketName || "").split("<")[0].trim();
     return (mn ? mn + " · " : "") + t;
   }
+  /* Auto Parlay's Win%: the win chance with pushes taken out */
+  function winPct(p) { var w = Number(p.winProbability), q = Number(p.pushProbability); if (p.winProbability == null || !Number.isFinite(w)) return null; return Number.isFinite(q) && q >= 0 && q < 1 ? w / (1 - q) : w; }
   function rows() {
     var pool = typeof getCanonicalTrackedPicksPool === "function" ? getCanonicalTrackedPicksPool() : [];
     return pool.filter(function (p) {
@@ -112934,13 +112939,13 @@ document.addEventListener("click", function (e) { var t = e.target && e.target.c
       var lv = null; try { lv = st === "pending" && p.eventId && typeof g_liveGameStatus !== "undefined" && g_liveGameStatus ? g_liveGameStatus.get(p.eventId) : null; if (lv && typeof bbLiveNormalizeInfo === "function") lv = bbLiveNormalizeInfo(lv); } catch (_e) { lv = null; }
       var t = safeParseDate(p.eventDate || p.createdAt);
       var act = actualText(p, home, away);
-      if (!act && lv) { var h = Number(lv.homeScore != null ? lv.homeScore : lv.home), a = Number(lv.awayScore != null ? lv.awayScore : lv.away); act = Number.isFinite(h) && Number.isFinite(a) ? "Live " + h + "-" + a : "Live"; }
+      if (!act && lv) { var h = Number(lv.homeScore != null ? lv.homeScore : lv.home), a = Number(lv.awayScore != null ? lv.awayScore : lv.away); act = Number.isFinite(h) && Number.isFinite(a) ? "Live : " + h + " - " + a : "Live"; }
       return {
         matchKey: String(p.eventId || (home + "|" + away + "|" + new Date(t || 0).toISOString().slice(0, 10))),
         t: t, league: String(p.league || ""), leagueLabel: p.league ? niceLeague(p.league) : "Other",
         match: home + " vs " + away, pick: pickText(p, home, away), actual: act,
         status: /^(win|loss|push|void)$/.test(st) ? st : lv ? "live" : "pending",
-        grade: p.confidenceGrade || p.confidence, edge: p.edgePct, isLock: !!p.isLock
+        grade: p.confidenceGrade || p.confidence, edge: p.edgePct, isLock: !!p.isLock, win: winPct(p)
       };
     });
   }
