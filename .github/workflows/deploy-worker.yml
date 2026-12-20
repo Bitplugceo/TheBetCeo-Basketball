@@ -32,7 +32,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: c5da7775c48475130285f1ebafd15c20
         run: |
           if [ -z "$CB_KEY" ]; then echo "::error::CLOUDBET_API_KEY secret is empty - add it in repo Settings > Secrets"; exit 1; fi
-          printf '%s' "$CB_KEY" | npx --yes wrangler@latest secret put CLOUDBET_API_KEY --config wrangler.toml
+          printf '%s' "$CB_KEY" | npx --yes wrangler@4.176.0 secret put CLOUDBET_API_KEY --config wrangler.toml
 
       - name: Sync Sportradar API key secret (optional until the Task 3 adapter ships)
         env:
@@ -41,7 +41,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: c5da7775c48475130285f1ebafd15c20
         run: |
           if [ -z "$SR_KEY" ]; then echo "::notice::SPORTSRADAR_API_KEY not set yet - skipping (Task 3 will need it)"; exit 0; fi
-          printf '%s' "$SR_KEY" | npx --yes wrangler@latest secret put SPORTSRADAR_API_KEY --config wrangler.toml
+          printf '%s' "$SR_KEY" | npx --yes wrangler@4.176.0 secret put SPORTSRADAR_API_KEY --config wrangler.toml
 
       - name: Sync BB admin token secret (optional until the owner sets it; admin routes fail closed without it)
         env:
@@ -50,15 +50,22 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: c5da7775c48475130285f1ebafd15c20
         run: |
           if [ -z "$BB_ADMIN" ]; then echo "::notice::BB_ADMIN_TOKEN not set yet - admin routes will reject with admin_token_not_configured"; exit 0; fi
-          printf '%s' "$BB_ADMIN" | npx --yes wrangler@latest secret put BB_ADMIN_TOKEN --config wrangler.toml
+          printf '%s' "$BB_ADMIN" | npx --yes wrangler@4.176.0 secret put BB_ADMIN_TOKEN --config wrangler.toml
 
       - name: Sync usage-badge secrets (the debug page's N/100k reads today's count from Cloudflare's analytics)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: c5da7775c48475130285f1ebafd15c20
+          CF_READ_TOKEN: ${{ secrets.CF_ANALYTICS_READ_TOKEN }}
         run: |
-          printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '[:space:]' | npx --yes wrangler@latest secret put CF_USAGE_TOKEN --config wrangler.toml
-          printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | npx --yes wrangler@latest secret put CF_USAGE_ACCOUNT --config wrangler.toml
+          # The Worker gets a read-only analytics token, never the deploy token (GODFATHER X #5).
+          if [ -z "$CF_READ_TOKEN" ]; then
+            npx --yes wrangler@4.176.0 secret delete CF_USAGE_TOKEN --config wrangler.toml --force >/dev/null 2>&1 || true
+            echo "::notice::CF_ANALYTICS_READ_TOKEN not set - the usage badge shows usage_token_not_set until it is"
+          else
+            printf '%s' "$CF_READ_TOKEN" | tr -d '[:space:]' | npx --yes wrangler@4.176.0 secret put CF_USAGE_TOKEN --config wrangler.toml
+          fi
+          printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | npx --yes wrangler@4.176.0 secret put CF_USAGE_ACCOUNT --config wrangler.toml
 
       - name: Sync engine PIN secret (optional; until it is set the app keeps its old lock)
         env:
@@ -70,21 +77,21 @@ jobs:
           if [ -z "$BB_PIN" ]; then echo "::notice::BB_ENGINE_PIN not set - the app keeps its current lock until it is"; exit 0; fi
           case "$BB_PIN" in (*[!0-9]*) echo "::error::BB_ENGINE_PIN must be 4-8 digits"; exit 1;; esac
           if [ ${#BB_PIN} -lt 4 ] || [ ${#BB_PIN} -gt 8 ]; then echo "::error::BB_ENGINE_PIN must be 4-8 digits"; exit 1; fi
-          printf '%s' "$BB_PIN" | npx --yes wrangler@latest secret put BB_ENGINE_PIN --config wrangler.toml
+          printf '%s' "$BB_PIN" | npx --yes wrangler@4.176.0 secret put BB_ENGINE_PIN --config wrangler.toml
           # BB-PIN-LOCK-V4: unlock tokens are signed with a random key that lives only in the Worker's secrets.
           # A BB_LOCK_SIGNING_KEY repository secret (32+ characters) is used if the owner sets one; otherwise the key
           # is made once here and kept. It is never printed and never written to the repository.
           if [ ${#BB_SIGN} -ge 32 ]; then
-            printf '%s' "$BB_SIGN" | npx --yes wrangler@latest secret put BB_LOCK_SIGNING_KEY --config wrangler.toml
-          elif LIST=$(npx --yes wrangler@latest secret list --config wrangler.toml 2>/dev/null) && printf '%s' "$LIST" | grep -q '"BB_LOCK_SIGNING_KEY"'; then
+            printf '%s' "$BB_SIGN" | npx --yes wrangler@4.176.0 secret put BB_LOCK_SIGNING_KEY --config wrangler.toml
+          elif LIST=$(npx --yes wrangler@4.176.0 secret list --config wrangler.toml 2>/dev/null) && printf '%s' "$LIST" | grep -q '"BB_LOCK_SIGNING_KEY"'; then
             echo "Lock signing key already set in the Worker"
           else
-            openssl rand -hex 32 | tr -d '\n' | npx --yes wrangler@latest secret put BB_LOCK_SIGNING_KEY --config wrangler.toml
+            openssl rand -hex 32 | tr -d '\n' | npx --yes wrangler@4.176.0 secret put BB_LOCK_SIGNING_KEY --config wrangler.toml
             echo "::notice::Made a new lock signing key inside the Worker (devices unlock once more)"
           fi
 
       - name: Deploy to Cloudflare
-        run: npx --yes wrangler@latest deploy --config wrangler.toml
+        run: npx --yes wrangler@4.176.0 deploy --config wrangler.toml
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: c5da7775c48475130285f1ebafd15c20
