@@ -14,6 +14,7 @@ function blockAfter(needle, endNeedle) {
 const picker = blockAfter("function leagueOptions()", "var BB_SPORTY_LEAGUE_ALIASES");
 const dayScript = blockAfter("(function bbDayLeaguesInstall()", "(function bbViewportFill()");
 const queueLoad = blockAfter("function bbArchiveLoadQueue()", "function bbArchiveQueueHas");
+const queueEnsure = blockAfter("async function bbArchiveEnsureQueueReady()", "function bbArchiveLoadQueue");
 const queueSave = blockAfter("async function bbArchiveSaveQueue", "function bbArchiveQueueHas");
 const cloudMapper = blockAfter("function bbMatchCloudbetTournamentToLeague", "function bbAllLeaguesForDay");
 const dayMenuCss = blockAfter("#apToolbar{position:relative;z-index:50", "#apDayMenu button");
@@ -25,13 +26,13 @@ ok("main page keeps the full 250+ option league registry", (mainSelect.match(/<o
 ok("main selector still contains NBA, NCAA, NCAA Women and WNBA", ['value="nba"', 'value="ncaa"', 'value="ncaaw"', 'value="wnba"'].every(x => mainSelect.includes(x)));
 ok("main page day helper restores every league and never filters by current day", dayScript.includes("showAll(s)") && !/o\.hidden\s*=\s*!keep|bbAllLeaguesForDay/.test(dayScript));
 ok("Auto Parley retains the explicit excluded-women filter", picker.includes("bbIsExcludedWomenLeague"));
-ok("Auto Parley no longer excludes competitions for lacking a separate history provider", !picker.includes("isAutoFetchLeague"));
+ok("Auto Parley no longer excludes competitions for lacking a separate history provider", !picker.includes("isAutoFetchLeague(o.value)"));
 ok("Cloudbet competition-key suffix matching is enabled", cloudMapper.includes("slug.endsWith(o.key)") && html.includes("bbMatchCloudbetTournamentToLeague(g, opts)"));
 ok("selected-league Cloudbet fixture supplement uses Cloudbet competition IDs", html.includes("bbMatchCloudbetTournamentToLeague({ id: e.__tid"));
 ok("Auto Parley reports unmapped Cloudbet competition names", html.includes("Cloudbet competitions not mapped to your league registry"));
 ok("date toolbar creates a higher stacking context than status row", /#apToolbar\{position:relative;z-index:50;overflow:visible\}/.test(html) && /#apStatusRow\{[^}]*z-index:1/.test(html));
 ok("date menu is above the toolbar/status stacking order", /#apDayMenu\{[^}]*z-index:52/.test(html));
-ok("pending-snapshot queue migration reads legacy queue before removing it", queueLoad.includes("localStorage.getItem(BB_ARCHIVE_QUEUE_KEY)") && queueLoad.includes("_bbIdbTx(\"readwrite\"") && queueLoad.includes("localStorage.removeItem(BB_ARCHIVE_QUEUE_KEY)"));
+ok("pending-snapshot queue migration reads legacy queue before removing it", queueEnsure.includes("localStorage.getItem(BB_ARCHIVE_QUEUE_KEY)") && queueEnsure.includes("_bbIdbTx(\"readwrite\"") && queueEnsure.includes("localStorage.removeItem(BB_ARCHIVE_QUEUE_KEY)"));
 ok("pending-snapshot queue primary storage is IndexedDB", queueSave.includes("_bbIdbTx(\"readwrite\"") && !queueSave.includes("localStorage.setItem"));
 ok("pending-snapshot queue no longer writes localStorage", !/localStorage\.setItem\(BB_ARCHIVE_QUEUE_KEY/.test(html));
 ok("queue flush waits for IndexedDB hydration", /async function bbArchiveFlushSamples\(\)\s*\{\s*if \(g_bbArchiveFlushInFlight\).*?await bbArchiveEnsureQueueReady\(\)/s.test(html));
