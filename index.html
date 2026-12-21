@@ -77833,6 +77833,135 @@ function apShadowNormalizeName(v) {
 function apShadowNormalizeId(v) {
   return String(v == null ? "" : v).trim().replace(/^sr:match:/i, "").toLowerCase();
 }
+function apShadowLocalDayBounds(dayKey) {
+  var m = /^(\d{4})(\d{2})(\d{2})$/.exec(String(dayKey || ""));
+  if (!m) return null;
+  var from = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0, 0).getTime();
+  var to = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1, 0, 0, 0, 0).getTime();
+  return Number.isFinite(from) && Number.isFinite(to) && to > from ? { from: from, to: to } : null;
+}
+function apImportShadowFastRows(rows, dayKey) {
+  var st = window.__bbALState;
+  if (!st || !Array.isArray(st.batches) || !Array.isArray(rows)) return 0;
+  var changed = 0;
+  var byId = new Map(st.batches.map(function (b, i) { return [String(b && b.id || ""), i]; }).filter(function (x) { return !!x[0]; }));
+  rows.forEach(function (row) {
+    if (!row || row.shadowSlate !== true || !row.fastInputs || row.fastInputs.verified !== true || !row.id) return;
+    if (row.eventDateVerified !== true || row.eventIdentityVerified !== true || row.homeAwayReversedWarning === true) return;
+    if (String(row.roleA || "unknown") !== "home" && String(row.roleA || "unknown") !== "away") return;
+    var eventMs = Number(row.eventDateMs) || Date.parse(String(row.eventDate || ""));
+    var capturedMs = Number(row.capturedAtMs) || Date.parse(String(row.capturedAt || ""));
+    if (!(Number.isFinite(eventMs) && eventMs > Date.now() + 60000 && Number.isFinite(capturedMs) && capturedMs > 0 && capturedMs < eventMs)) return;
+    var localDay = typeof getLocalDateKeyFromISO === "function" ? getLocalDateKeyFromISO(new Date(eventMs).toISOString()) : "";
+    if (localDay !== String(dayKey)) return;
+    try {
+      if (typeof bbALSealOriginalPredictionSnapshot === "function") bbALSealOriginalPredictionSnapshot(row, false);
+    } catch (_sealShadow) { return; }
+    if (String(row.originalPredictionIntegrity || "") !== "VERIFIED" ||
+        !window.__bbALBridge || typeof window.__bbALBridge.snapshotHashValid !== "function" ||
+        !window.__bbALBridge.snapshotHashValid(row.originalPredictionSnapshot)) return;
+    var oldIndex = byId.get(String(row.id));
+    if (oldIndex == null) {
+      byId.set(String(row.id), st.batches.length);
+      st.batches.push(row);
+      changed++;
+    } else {
+      var old = st.batches[oldIndex];
+      if (!(old && old.fastInputs && old.fastInputs.verified === true &&
+          Number(old.capturedAtMs || 0) >= Number(row.capturedAtMs || 0))) {
+        st.batches[oldIndex] = row;
+        changed++;
+      }
+    }
+  });
+  return changed;
+}
+function apSeedShadowGamesForDay(dayKey) {
+  var st = window.__bbALState;
+  if (!st || !Array.isArray(st.batches)) return 0;
+  var selected = (S.cfg && Array.isArray(S.cfg.leagues) ? S.cfg.leagues : []).filter(function (lg) {
+    return !(typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague(lg));
+  });
+  var normalize = function (v) {
+    var x = String(v || "").toLowerCase();
+    try { if (typeof normalizeLeagueKey === "function") x = String(normalizeLeagueKey(x) || x).toLowerCase(); } catch (_e) {}
+    return x;
+  };
+  var selectedByNorm = new Map(selected.map(function (lg) { return [normalize(lg), lg]; }));
+  var seeded = 0;
+  st.batches.forEach(function (b) {
+    if (!b || b.shadowSlate !== true || !b.fastInputs || b.fastInputs.verified !== true) return;
+    var league = selectedByNorm.get(normalize(b.league));
+    if (!league) return;
+    var fm = b.fixtureMeta && typeof b.fixtureMeta === "object" ? b.fixtureMeta : {};
+    var eventMs = Number(b.eventDateMs) || Date.parse(String(b.eventDate || ""));
+    if (!(Number.isFinite(eventMs) && eventMs > Date.now() + 60000)) return;
+    var iso = new Date(eventMs).toISOString();
+    var localDay = typeof getLocalDateKeyFromISO === "function" ? getLocalDateKeyFromISO(iso) : "";
+    if (localDay !== String(dayKey)) return;
+    var eventId = String(fm.cloudbetEventId || fm.cloudbetId || fm.eventId || b.eventId || "").trim();
+    var home = String(fm.homeTeam || fm.homeTeamName || b.homeTeam || "").trim();
+    var away = String(fm.awayTeam || fm.awayTeamName || b.awayTeam || "").trim();
+    if (!eventId || !home || !away) return;
+    var key = league + "|" + eventId;
+    var g = S.games[key];
+    if (!g) {
+      g = S.games[key] = {
+        key: key, league: league, leagueLabel: leagueLabel(league), value: eventId,
+        home: home, away: away, eventDate: iso, dayKey: dayKey,
+        status: "pending", at: 0, srMatchId: String(fm.srMatchId || fm.sportyEventId || ""),
+        __shadowFastCandidate: true, shadowBatchId: String(b.id)
+      };
+    } else {
+      if (String(g.home || "") !== home || String(g.away || "") !== away || g.status !== "pending") return;
+      g.__shadowFastCandidate = true;
+      g.shadowBatchId = String(b.id);
+      if (!g.eventDate) g.eventDate = iso;
+      if (!g.srMatchId) g.srMatchId = String(fm.srMatchId || fm.sportyEventId || "");
+    }
+    if (!apShadowSlatePicksFor(g)) {
+      delete g.__shadowFastCandidate;
+      return;
+    }
+    seeded++;
+  });
+  return seeded;
+}
+async function apLoadShadowFastDay(dayKey) {
+  var bounds = apShadowLocalDayBounds(dayKey);
+  if (!bounds || typeof bbALVaultFetch !== "function") return 0;
+  var cache = window.__bbApShadowFastDayCache = window.__bbApShadowFastDayCache || {};
+  var entry = cache[String(dayKey)];
+  if (entry && entry.at > Date.now() - 30000) return Number(entry.count) || 0;
+  var response = await bbALVaultFetch("shadow?from=" + encodeURIComponent(String(bounds.from)) + "&to=" + encodeURIComponent(String(bounds.to)));
+  if (!response || response.ok !== true || !Array.isArray(response.rows)) throw new Error(response && response.error || "shadow fast lookup returned no verified day payload");
+  var count = apImportShadowFastRows(response.rows, dayKey);
+  cache[String(dayKey)] = { at: Date.now(), count: count, rows: response.count || 0 };
+  return count;
+}
+async function apProcessShadowFastQueue(dayKey) {
+  var queue = Object.freeze(pendingFor(dayKey).filter(function (g) { return g && g.status === "pending" && g.__shadowFastCandidate === true; }));
+  if (!queue.length) return 0;
+  bbApLog("INFO", "precomputed shadow queue ready — no fixture, stats or market-line fetch required", { day: dayKey, games: queue.length });
+  for (var i = 0; i < queue.length && ctx.want; i++) {
+    var g = queue[i];
+    if (!g || g.status !== "pending") continue;
+    var t0 = Date.now();
+    try { await predictOne(g); } catch (e) { setErr(g, e && e.message || e); }
+    delete g.__shadowFastCandidate;
+    if (g.status === "pending") {
+      g.status = "error";
+      g.err = g.err || "Verified shadow prediction could not be applied";
+    }
+    save();
+    renderLive();
+    bbApLog(g.status === "play" ? "INFO" : "WARN", "precomputed shadow game populated", {
+      position: i + 1, total: queue.length, league: g.league, home: g.home, away: g.away,
+      status: g.status, source: g.src || "", ms: Date.now() - t0
+    });
+  }
+  return queue.length;
+}
 async function apEnsureShadowVaultReady() {
   var st = window.__bbALState;
   if (!st || !Array.isArray(st.batches)) return false;
@@ -78088,8 +78217,31 @@ bbApLog("INFO", fresh ? "run started (fresh)" : "run resumed", { day: dk, league
 acquireWake();
 apIntentSet();
 try {
-var _shadowVaultReady = await apEnsureShadowVaultReady();
-if (!_shadowVaultReady) bbApLog("WARN", "learner shadow vault not yet available; missing fixtures will use the normal prediction path", {});
+/* BB-AP-SHADOW-FIRST-V1: populate verified forecasts before any fixture/stat/line fetch.
+   A full learner-vault restore is deliberately not a prerequisite for Auto Parley. */
+var _shadowLocalSeeded = 0, _shadowRemoteLoaded = 0, _shadowFastPopulated = 0;
+try {
+  _shadowLocalSeeded = apSeedShadowGamesForDay(dk);
+  if (_shadowLocalSeeded && ctx.want) _shadowFastPopulated += await apProcessShadowFastQueue(dk);
+} catch (_shadowLocalErr) {
+  bbApLog("WARN", "local shadow cache unavailable; continuing without blocking", { error: String(_shadowLocalErr && _shadowLocalErr.message || _shadowLocalErr).slice(0, 120) });
+}
+if (ctx.want) {
+  try {
+    _shadowRemoteLoaded = await withTimeout(apLoadShadowFastDay(dk), 4500);
+    if (_shadowRemoteLoaded === "__timeout__") {
+      bbApLog("WARN", "day-index shadow lookup exceeded 4.5s; ordinary discovery continues without waiting", { day: dk });
+      _shadowRemoteLoaded = 0;
+    } else {
+      _shadowLocalSeeded += Number(_shadowRemoteLoaded) || 0;
+      var _newShadowSeeded = apSeedShadowGamesForDay(dk);
+      if (_newShadowSeeded && ctx.want) _shadowFastPopulated += await apProcessShadowFastQueue(dk);
+      bbApLog("INFO", "date-indexed shadow preload finished", { day: dk, imported: Number(_shadowRemoteLoaded) || 0, populated: _shadowFastPopulated });
+    }
+  } catch (_shadowRemoteErr) {
+    bbApLog("WARN", "date-indexed shadow lookup unavailable; ordinary discovery continues", { error: String(_shadowRemoteErr && _shadowRemoteErr.message || _shadowRemoteErr).slice(0, 120) });
+  }
+}
 for (var i = 0; i < S.cfg.leagues.length && ctx.want; i++) {
 var lg = S.cfg.leagues[i], dkey = lg + "|" + dk;
 if (typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague(lg)) continue;
@@ -110388,5 +110540,7 @@ html.v4-flow #v4TopStrip{display:block}
 <!-- BB-TRACKER-RUNTIME-RELIABILITY-V1 -->
 
 <!-- BB-RUN-WATCHDOG-PROGRESS-V1 -->
+
+<!-- BB-AP-SHADOW-FIRST-V1 -->
 </body>
 </html>
