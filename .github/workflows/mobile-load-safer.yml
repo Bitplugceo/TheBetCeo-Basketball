@@ -1,0 +1,43 @@
+name: Reduce mobile data use and repeated prediction scans
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/mobile-load-safer-repair.mjs"
+      - "tests/mobile-load-budget.test.mjs"
+      - ".github/workflows/mobile-load-safer.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mobile-load-safer
+  cancel-in-progress: false
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Apply guarded mobile load and Run repair
+        run: node tools/mobile-load-safer-repair.mjs
+      - name: Test background load and manual Run behavior
+        run: node tests/mobile-load-budget.test.mjs
+      - name: Check whitespace
+        run: git diff --check
+      - name: Commit repaired page
+        run: |
+          if git diff --quiet -- index.html; then echo "Already applied"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "Reduce mobile background load and manual Run stalls"
+          git push origin main
