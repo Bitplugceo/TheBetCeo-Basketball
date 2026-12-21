@@ -148,6 +148,11 @@ function dryRunSummary(report, promotionsIn, rows) {
     if (e.windowEvidence) { out.windows.last10Events = (out.windows.last10Events || 0) + e.windowEvidence.last10Events; out.windows.last5OnlyEvents = (out.windows.last5OnlyEvents || 0) + e.windowEvidence.last5OnlyEvents; }
     if (e.kind === "projection" && e.candidateCfg) out.windows[e.scope] = "Last-" + e.candidateCfg.window;
     if (e.pooling && e.pooling.used) out.pooling.used++; else if (e.pooling) out.pooling.notUsed++;
+    if (e.pooling && e.pooling.used === false) {
+      const why = e.pooling.reason || ("parent " + (e.pooling.parentEvents || 0) + " games < " + BBEvidence.POOLING.minParentEvents + " from " + (e.pooling.parentLeagues || 0) + " compatible leagues");
+      (out.pooling.notUsedWhy || (out.pooling.notUsedWhy = [])).push(e.scope + " " + e.kind + ": " + why);
+      Object.keys(e.pooling.excludedLeagues || {}).forEach(lg => { const r = String(e.pooling.excludedLeagues[lg]).replace(/\(.*\)/, "").trim(); out.pooling.exclusions = out.pooling.exclusions || {}; out.pooling.exclusions[r] = (out.pooling.exclusions[r] || 0) + 1; });
+    }
   });
   const reg = report.promotions;
   if (reg) Object.keys(reg.entries).forEach(k => {
