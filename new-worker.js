@@ -5640,7 +5640,7 @@ async function learnShadowIndexWrite(env, userKey, rows) {
     if (!entries.length) continue;
     const digest = await bbLockSha256Hex(entries.map(x => x.id).sort().join("|"));
     const key = LEARN_V1_PREFIX + userKey + "/shadow-index/" + day + "/" + digest + ".json";
-    await env.BRAIN_BUCKET.put(key, JSON.stringify({ v: 1, day, rows: entries }));
+    await env.BRAIN_BUCKET.put(key, "{}", { customMetadata: { v: "1", day: day, rows: JSON.stringify(entries) } });
     written += entries.length;
   }
   return written;
@@ -5650,14 +5650,18 @@ async function learnShadowIndexReadDay(env, userKey, day) {
   const rows = new Map();
   let cursor = null, pages = 0;
   while (pages++ < 8) {
-    const page = await env.BRAIN_BUCKET.list(cursor ? { prefix, cursor, limit: 1000 } : { prefix, limit: 1000 });
+    const page = await env.BRAIN_BUCKET.list(cursor ? { prefix, cursor, limit: 1000, include: ["customMetadata"] } : { prefix, limit: 1000, include: ["customMetadata"] });
     for (const obj of page && page.objects || []) {
       const key = String(obj.key || "");
       if (!key.startsWith(prefix) || key.endsWith("/_backfill.json")) continue;
-      const raw = await env.BRAIN_BUCKET.get(key);
-      if (!raw) continue;
       let data = null;
-      try { data = JSON.parse(await raw.text()); } catch (_e) {}
+      const cm = obj.customMetadata && typeof obj.customMetadata === "object" ? obj.customMetadata : null;
+      if (cm && cm.rows) { try { data = { rows: JSON.parse(String(cm.rows)) }; } catch (_cmE) {} }
+      if (!data) {
+        const raw = await env.BRAIN_BUCKET.get(key);
+        if (!raw) continue;
+        try { data = JSON.parse(await raw.text()); } catch (_e) {}
+      }
       (data && Array.isArray(data.rows) ? data.rows : []).forEach(entry => {
         if (entry && entry.id && LEARN_BATCH_ID_RE.test(String(entry.id))) rows.set(String(entry.id), entry);
       });
