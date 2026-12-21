@@ -35,7 +35,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : this), function () {
   "use strict";
 
-  var VERSION = "bb-evidence-v2.0.0";
+  var VERSION = "bb-evidence-v2.1.0-line-only";
 
   /* ------------------------------------------------------------------ constants */
 
@@ -58,7 +58,7 @@
      not worth a live change. Projection / advanced: mean absolute error per game must fall by at least 0.10 pts.
      Threshold / multiplier: profit must rise by at least 0.005 units per eligible game (0.5 units per 100 games the
      policy decides on). Zero difference is never an improvement. */
-  var MIN_PRACTICAL = { projection: 0.10, advanced: 0.10, threshold: 0.005, thrmult: 0.005 };
+  var MIN_PRACTICAL = { projection: 0.10, advanced: 0.10, threshold: 0.02, thrmult: 0.02 };
   /* Repeated testing: one hypothesis (kind x scope x incumbent) gets a new confirmatory look only after its verified
      sample grew by 20% or 30 events; look k may spend alpha x 6 / (pi^2 k^2), which sums to alpha over all looks. */
   var LOOK_POLICY = Object.freeze({ minNewShare: 0.2, minNewEvents: 30 });
@@ -91,7 +91,6 @@
     { id: "pit_inputs", rule: "No input may come from a game whose final result was not available before the prediction cutoff." },
     { id: "settlement_rules", rule: "Unsupported settlement scopes (split lines, unknown OT scope) are never graded or traded." },
     { id: "critical_inputs", rule: "Missing critical inputs (scores, lines for betting decisions) cannot be imputed by the learner." },
-    { id: "price_provenance", rule: "Only fixture-, market- and line-matched prices may enter expected-value decisions." },
     { id: "market_math", rule: "Market arithmetic invariants (FT = A + B, 1H = Q1 + Q2, ...) must hold." },
     { id: "no_source_rewrite", rule: "The learner controls versioned configuration values only, never source code." }
   ]);
@@ -383,14 +382,12 @@
     if (!(b && b.eventIdentityVerified === true)) partial.push("event_identity_unverified");
     if (!competitionOf(b)) partial.push("competition_id_missing");
     if (line === null) partial.push("no_market_line");
-    if (num(m && m.odds) === null) partial.push("no_price");
     var s = seriesOf(b, mk), depth = seriesDepth(s);
     if (!s) partial.push("no_captured_input_series");
     else if (depth < WINDOW) partial.push(depth >= 5 ? "series_last5_only" : "series_short");
     if (hard.length) return { status: STATUS.QUARANTINED, reasons: hard.concat(partial) };
     reasons = partial;
-    var corePartial = reasons.filter(function (r) { return r !== "no_price"; });
-    return { status: corePartial.length ? STATUS.PARTIAL : STATUS.VERIFIED, reasons: reasons, seriesDepth: depth };
+    return { status: reasons.length ? STATUS.PARTIAL : STATUS.VERIFIED, reasons: reasons, seriesDepth: depth };
   }
 
   /* BB-LEARNER-REPAIR-V2 hard gate (HARD_GATES identity_verified): a PARTIAL record whose event identity or
@@ -408,14 +405,12 @@
   var BUFFER_RELEASE_MS = Date.UTC(2026, 11, 19, 8, 17, 53);
   var BUFFER_MARKETS = { ft: 1, h1: 1, h2: 1, team_a: 1, team_b: 1, h1_team_a: 1, h1_team_b: 1, q1: 1, q2: 1, q3: 1, q4: 1, q1_team_a: 1, q1_team_b: 1 };
   function bufferOf(m, mk, capMs) {
-    var f = m && m.features || {};
-    var v = f.bbBufV ? String(f.bbBufV) : null;
-    var steps = num(f.bbBufSteps);
+    var f = m && m.features || {}, v = f.bbBufV ? String(f.bbBufV) : null, steps = num(f.bbBufSteps);
     if (!v) return { known: !(BUFFER_MARKETS[mk] === 1 && isMs(capMs) && capMs >= BUFFER_RELEASE_MS), moved: false };
     if (!(steps > 0)) return { known: true, moved: false, version: v };
     var ml = num(f.bbBufMidLine), me = num(f.bbBufMidEdge);
     if (ml === null || me === null) return { known: false, moved: true, version: v };
-    return { known: true, moved: true, version: v, steps: steps, mainLine: ml, mainEdge: me, mainPick: f.bbBufMidPick ? String(f.bbBufMidPick) : null, mainPrice: num(f.bbBufMidPrice), price: num(f.bbBufPrice), atMs: num(f.bbBufAt) };
+    return { known: true, moved: true, version: v, steps: steps, mainLine: ml, mainEdge: me, mainPick: f.bbBufMidPick ? String(f.bbBufMidPick) : null, atMs: num(f.bbBufAt) };
   }
 
   /* Flatten saved BBAL batches into one evidence row per market record. Only the latest
@@ -479,7 +474,6 @@
         baseThreshold: num(m.baseThreshold),
         winProbability: num(m.winProbability),
         confidence: String(m.confidence || "UNRATED").toUpperCase(),
-        odds: num(m.odds),
         result: resultOf(m),
         actual: num(m.actualValue),
         settled: !!resultOf(m) && num(m.actualValue) !== null,
@@ -584,7 +578,7 @@
         scope: key, league: league, competitionId: comp, market: market,
         rows: 0, events: {}, settledEvents: {}, verifiedSettledEvents: {},
         play: 0, noPlay: 0, wins: 0, losses: 0, pushes: 0,
-        withLine: 0, withPrice: 0, l10Complete: 0, l5Only: 0,
+        withLine: 0, l10Complete: 0, l5Only: 0,
         verified: 0, partial: 0, quarantined: 0, unrepairable: 0, disabledScopeRows: 0
       });
     }
@@ -597,7 +591,6 @@
         s.events[r.eventKey] = 1;
         if (r.decision === "NO PLAY") s.noPlay++; else s.play++;
         if (r.line !== null) s.withLine++;
-        if (r.odds !== null) s.withPrice++;
         if (r.seriesDepth >= WINDOW) s.l10Complete++;
         else if (r.seriesDepth >= 5) s.l5Only++;
         if (!r.leagueAllowed) s.disabledScopeRows++;
@@ -620,7 +613,7 @@
         league: s.league, competitionId: s.competitionId, market: s.market,
         rows: s.rows, uniqueEvents: Object.keys(s.events).length, settledEvents: Object.keys(s.settledEvents).length,
         verifiedSettledEvents: ve, play: s.play, noPlay: s.noPlay, wins: s.wins, losses: s.losses, pushes: s.pushes,
-        withLine: s.withLine, withPrice: s.withPrice, l10Complete: s.l10Complete, l5Only: s.l5Only,
+        withLine: s.withLine, l10Complete: s.l10Complete, l5Only: s.l5Only,
         verified: s.verified, partial: s.partial, quarantined: s.quarantined, unrepairable: s.unrepairable,
         disabledScopeRows: s.disabledScopeRows, tier: tierOf(ve)
       };
@@ -986,7 +979,18 @@
     return (over === (r.actual > r.line)) ? "WIN" : "LOSS";
   }
 
-  var THRESHOLD_GRID = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 9, 10, 12];
+  var THRESHOLD_GRID = [0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,6,6.5,7,7.5,8,9,10,12];
+  /* Threshold research evaluates line outcomes only: WIN +1, LOSS -1, PUSH 0. */
+  function policyStats(rows,t){var w=0,l=0,p=0,perEv={};rows.forEach(function(r){if(Math.abs(r.edge)<t)return;var o=sideOutcome(r);if(!o)return;if(o==="PUSH"){p++;return;}if(o==="WIN")w++;else l++;var e=perEv[r.eventKey]||(perEv[r.eventKey]={s:0,n:0});e.s+=o==="WIN"?1:-1;e.n++;});var n=w+l;return {t:t,n:n,wins:w,losses:l,pushes:p,hitRate:n?w/n:NaN,score:n?(w-l)/n:NaN,perEventReturns:Object.keys(perEv).sort().map(function(k){return perEv[k].s/perEv[k].n;})};}
+  var GATECLASS_TYPE={PLAY:"PLAY",THRESHOLD_BLOCK:"THRESHOLD",AUTO_PAUSE:"AUTO_PAUSE",GRADE_BLOCK:"GRADE",MARGIN_BLOCK:"MARGIN",FORM_H2H_BLOCK:"FORM_H2H",SAFETY_OR_DATA_BLOCK:"DATA_INVALID",INPUT_OR_SIDE_MISSING:"MISSING_INPUT",OTHER_NO_PLAY:"OTHER"};
+  var CATEGORY_TYPE={THRESHOLD:"THRESHOLD",GRADE:"GRADE",DATA_QUALITY:"DATA_INVALID",SETTLEMENT:"DATA_INVALID",MARKET_INTEGRITY:"DATA_INVALID",IDENTITY:"IDENTITY_INVALID",LINE_MISSING:"MISSING_INPUT",DISABLED_SCOPE:"LEAGUE_INELIGIBLE",BRAIN_VETO:"OTHER_SAFETY",VOLATILITY:"OTHER_SAFETY",INJURY:"OTHER_SAFETY"};
+  function decisionType(r){if(!r.gateOk)return r.quality===STATUS.QUARANTINED||r.quality===STATUS.UNREPAIRABLE?"DATA_INVALID":"IDENTITY_INVALID";if(r.leagueAllowed===false)return "LEAGUE_INELIGIBLE";if(r.gateClass&&GATECLASS_TYPE[r.gateClass])return GATECLASS_TYPE[r.gateClass];if(r.decision!=="NO PLAY")return "PLAY";return CATEGORY_TYPE[categorizeReason(r.reason).id]||"OTHER";}
+  function thresholdEligible(r){var t=decisionType(r);return t==="PLAY"||t==="THRESHOLD"||t==="AUTO_PAUSE";}
+  function decisionView(r){if(!r.buffer)return r;var b=r.buffer;return Object.assign({},r,{line:b.mainLine,edge:b.mainEdge,bufferedLine:r.line});}
+  function policyMetrics(rows,t){var w=0,l=0,p=0,run=0,peak=0,dd=0,byLeague={},byMonth={};rows.slice().sort(function(a,b){return a.eventMs-b.eventMs||(a.key<b.key?-1:1);}).forEach(function(r){if(!(Math.abs(r.edge)>=t))return;var o=sideOutcome(r);if(!o)return;if(o==="PUSH"){p++;return;}var win=o==="WIN";if(win)w++;else l++;var lg=byLeague[r.league]||(byLeague[r.league]={plays:0,wins:0,losses:0});var mo=new Date(r.eventMs).toISOString().slice(0,7),mm=byMonth[mo]||(byMonth[mo]={plays:0,wins:0,losses:0});lg.plays++;mm.plays++;if(win){lg.wins++;mm.wins++;}else{lg.losses++;mm.losses++;}run+=win?1:-1;peak=Math.max(peak,run);dd=Math.max(dd,peak-run);});var n=w+l,ci=wilson(w,n);return {threshold:t,plays:n,wins:w,losses:l,pushes:p,winRate:n?round(w/n,4):null,winRateCI:[round(ci[0],4),round(ci[1],4)],score:w-l,scorePerPlay:n?round((w-l)/n,4):null,maxDrawdown:dd,byLeague:byLeague,byMonth:byMonth,basis:"line outcomes only: +1 win, -1 loss, 0 push"};}
+  function thresholdPrior(parentRows,league,split,inc,grid){var refs=split.train.map(function(r){return r.thrRef>0?r.thrRef:r.baseThreshold>0?r.baseThreshold:null;}).filter(function(v){return v>0;}).sort(function(a,b){return a-b;});if(!refs.length)return {used:false,events:0,leagues:[],excludedLeagues:{},k:0,reference:null,gains:{}};var R=refs[refs.length>>1],cutoff=split.boundaries.trainEndMs,localMeanActual=mean(split.train.map(function(r){return r.actual;}).filter(function(v){return v!==null&&isFinite(v);}));var pl=parentLeagues(parentRows,league,cutoff,localMeanActual,function(r){return r.settled&&r.gateOk&&r.decisionOk&&thresholdEligible(r);}),pop=[];Object.keys(pl.byLeague).forEach(function(lg){pop=pop.concat(thresholdPopulation(pl.byLeague[lg],true));});var events=uniqEvents(pop),gains={};grid.forEach(function(t){var d=perEvent(pop,function(r){return rowReturn(r,t/R)-rowReturn(r,inc/R);});gains[t]=d.length?{g:mean(d),n:d.length}:null;});return {used:events>=POOLING.minParentEvents,events:events,leagues:Object.keys(pl.byLeague),excludedLeagues:pl.excluded,k:round(poolingK(events),2),reference:R,gains:gains};}
+  function thresholdExperiment(rows,scopeLabel,opts){opts=opts||{};var kind=opts.kind||"threshold",inc=num(opts.currentThreshold),ex=exclusionTally(),types={},pop=[];rows.forEach(function(r){if(!r.settled)return;var t=decisionType(r);types[t]=(types[t]||0)+1;if(!r.gateOk){ex.add("hard_gate:"+(r.gateFailures[0]||"unknown"),r);return;}if(!(t==="PLAY"||t==="THRESHOLD"||t==="AUTO_PAUSE")){ex.add("no_play_not_decided_by_threshold:"+t,r);return;}if(!r.decisionOk){ex.add("buffer_provenance_unknown",r);return;}var d=decisionView(r);if(opts.relative){if(!(d.thrRef>0)||d.edge===null){ex.add("no_threshold_reference",r);return;}d=Object.assign({},d,{edge:d.edge/d.thrRef});}if(sideOutcome(d)===null){ex.add("no_line_edge_or_final",d);return;}pop.push(d);});var nEvents=uniqEvents(pop),res={scope:scopeLabel,experiment:opts.experiment||"edge_threshold",events:nEvents,currentThreshold:inc,incumbentSource:opts.incumbentSource||"default",status:PROMOTION.INSUFFICIENT_EVIDENCE,reasons:[],exclusions:ex.out(),decisionTypes:types};if(inc===null){res.reasons.push("no incumbent threshold is known");return stampExperiment(res,kind,pop,incumbentKey(kind,{value:null}),null);}if(nEvents<TIERS.research){res.reasons.push("needs >= "+TIERS.research+" settled line outcomes");return stampExperiment(res,kind,pop,incumbentKey(kind,{value:inc}),null);}var split=chronoSplit(pop);stampExperiment(res,kind,pop,incumbentKey(kind,{value:inc}),split);var minPlays=Math.max(25,Math.floor(split.train.length*.05)),GRID=(opts.grid||THRESHOLD_GRID).slice();if(GRID.indexOf(inc)<0)GRID.push(inc);GRID.sort(function(a,b){return a-b;});var trainCurve=GRID.map(function(t){var s=policyStats(split.train,t);return {t:t,n:s.n,hitRate:round(s.hitRate,4),score:round(s.score,4),utility:s.n?s.score:0};});res.trainCurve=trainCurve.map(function(c){return {t:c.t,n:c.n,hitRate:c.hitRate,score:c.score};});var incC=trainCurve.filter(function(c){return c.t===inc;})[0];res.trainIncumbent={t:inc,n:incC.n,hitRate:incC.hitRate,score:incC.score};var feasible=trainCurve.filter(function(c){return c.t!==inc&&c.n>=minPlays&&isFinite(c.score);}),nTrainEv=uniqEvents(split.train),prior=null;if(opts.parentRows&&opts.league&&!opts.relative)prior=thresholdPrior(opts.parentRows,opts.league,split,inc,GRID);feasible.forEach(function(c){c.gain=c.utility-incC.utility;var pr=prior&&prior.used?prior.gains[c.t]:null,k=pr?poolingK(pr.n):0;c.parentGain=pr?pr.g:null;c.shrunkGain=pr?shrink(c.gain,nTrainEv,pr.g,k):c.gain;c.localWeight=pr?nTrainEv/(nTrainEv+k):1;});res.pooling=prior?{used:prior.used,parentEvents:prior.events,parentLeagues:prior.leagues.length,excludedLeagues:prior.excludedLeagues,k:prior.k,reference:prior.reference,cutoffMs:split.boundaries.trainEndMs}:{used:false,reason:opts.league?"no parent evidence":"pooled scope"};var better=feasible.filter(function(c){return c.shrunkGain>1e-12;});if(!better.length){res.status=PROMOTION.REJECTED;res.reasons.push("no candidate beat incumbent on training outcomes");return res;}better.sort(function(a,b){return b.shrunkGain-a.shrunkGain||Math.abs(a.t-inc)-Math.abs(b.t-inc)||a.t-b.t;});var chosen=better[0].t;res.selection={t:chosen,trainGain:round(better[0].gain,5),parentGain:round(better[0].parentGain,5),shrunkGain:round(better[0].shrunkGain,5),localWeight:round(better[0].localWeight,3)};function gains(part){return perEvent(part,function(r){return rowReturn(r,chosen)-rowReturn(r,inc);});}var vd=gains(split.validation),fd=gains(split.forward),vg=clusteredBootstrap(vd,{seed:scopeLabel+"|thr|gain|val|"+chosen}),fg=clusteredBootstrap(fd,{seed:scopeLabel+"|thr|gain|fwd|"+chosen}),pGain=pNotBetter(vd.map(function(x){return -x;})),v=policyStats(split.validation,chosen),f=policyStats(split.forward,chosen);res.chosenThreshold=chosen;res.validation={n:v.n,hitRate:round(v.hitRate,4),score:round(v.score,4),gainPerEvent:round(vg.mean,4),gainCI:[round(vg.lo,4),round(vg.hi,4)],gainEvents:vg.n,p:round(pGain,6),candidate:policyMetrics(split.validation,chosen),incumbent:policyMetrics(split.validation,inc)};res.forward={n:f.n,hitRate:round(f.hitRate,4),score:round(f.score,4),gainPerEvent:round(fg.mean,4),gainCI:[round(fg.lo,4),round(fg.hi,4)],candidate:policyMetrics(split.forward,chosen),incumbent:policyMetrics(split.forward,inc)};res.test={p:pGain,family:1,searched:GRID.length};if(v.n<20){res.status=vg.mean>0?PROMOTION.PROMISING:PROMOTION.INSUFFICIENT_EVIDENCE;res.reasons.push("too few validation plays");}else if(!(vg.mean>0)){res.status=PROMOTION.REJECTED;res.reasons.push("candidate did not beat incumbent on validation outcomes");}else if(vg.mean<MIN_PRACTICAL[kind]){res.status=PROMOTION.PROMISING;res.reasons.push("gain below practical win/loss score minimum");}else if(pGain>ALPHA){res.status=PROMOTION.PROMISING;res.reasons.push("validation gain is not statistically significant");}else if(!(f.n>=15&&fg.mean>0)){res.status=PROMOTION.PROMISING;res.reasons.push("forward outcomes have not confirmed the gain");}else if(nEvents<TIERS.validation){res.status=PROMOTION.PROMISING;res.reasons.push("VALIDATED needs >= "+TIERS.validation+" events");}else{res.status=PROMOTION.VALIDATED;res.reasons.push("candidate beat incumbent on validation and forward line outcomes");}return res;}
+
   /* BB-EVIDENCE-POOLED-V1 (20 Dec 2026, owner: "Nothing is live yet with all this games we already have?"): the
      reference price for a record without a captured SportyBet price is 1.80, below the usual 1.85-1.95 main-line
      price, so a policy that is profitable at 1.80 is profitable at the real price too. It used to be 1.909 (-110),
@@ -1174,8 +1178,8 @@
      base threshold the live engine used for the pick). The same chronological train / validation / forward split, the
      same Bonferroni-corrected lower bound, the same forward check and the same 150-game floor apply; only the sample
      is larger. A league's own threshold promotion, when it has one, always takes precedence. */
-  /* slim record shape version: 2 = markets keep baseThreshold (the evidence job re-reads older saved copies once) */
-  var SLIM_VERSION = 2;
+  /* slim record shape version 3: learner rows omit all odds fields */
+  var SLIM_VERSION = 3;
   /* ------------------------------------------------------------------ advanced-stats lab (BB-ADV-V1) */
 
   /* Owner order: use the advanced stats. The advanced projection (pace x offensive/defensive rating from verified box
@@ -1271,27 +1275,17 @@
     var byGrade = {};
     rows.forEach(function (r) {
       if (!r.settled || r.decision === "NO PLAY" || rowWin(r) === null) return;
-      var g = byGrade[r.confidence] || (byGrade[r.confidence] = { w: 0, n: 0, priced: 0, profit: 0 });
+      var g = byGrade[r.confidence] || (byGrade[r.confidence] = { w: 0, n: 0 });
       g.n++; g.w += rowWin(r);
-      if (r.odds !== null && r.odds > 1) { g.priced++; g.profit += rowWin(r) ? r.odds - 1 : -1; }
     });
     res.grades = Object.keys(byGrade).sort().map(function (k) {
       var g = byGrade[k], ci = wilson(g.w, g.n);
-      return { grade: k, n: g.n, hitRate: round(g.w / g.n, 4), ci: [round(ci[0], 4), round(ci[1], 4)], pricedN: g.priced, pricedROI: g.priced ? round(g.profit / g.priced, 4) : null };
+      return { grade: k, n: g.n, hitRate: round(g.w / g.n, 4), ci: [round(ci[0], 4), round(ci[1], 4)] };
     });
     return res;
   }
 
-  /* Break-even probability and EV at a decimal price — the reason "60% = Grade A" cannot be
-     a fixed rule: at 1.60 a 60% pick loses money, at 1.90 it makes money. */
-  function breakEven(decimalOdds) { var o = num(decimalOdds); return o && o > 1 ? 1 / o : null; }
-  function expectedValue(prob, decimalOdds) { var o = num(decimalOdds), p = num(prob); return o && o > 1 && p !== null ? p * o - 1 : null; }
-  function noVig(overOdds, underOdds) {
-    var a = num(overOdds), b = num(underOdds);
-    if (!(a > 1 && b > 1)) return null;
-    var ia = 1 / a, ib = 1 / b, s = ia + ib;
-    return { over: ia / s, under: ib / s, overround: s - 1 };
-  }
+  /* Price-derived break-even, expected-value and no-vig utilities removed. */
 
   /* ------------------------------------------------------------------ NO PLAY lab */
 
@@ -1436,7 +1430,7 @@
     var out = {}, any = false;
     ["bbBrShadowVeto", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold", "bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm",
       /* BB-LEARNER-REPAIR-V2 buffer provenance (no SLIM_VERSION bump: records captured before it never had these) */
-      "bbBufV", "bbBufSteps", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbBufMidPrice", "bbBufPrice", "bbBufAt", "bbEvVersion"].forEach(function (k) {
+      "bbBufV", "bbBufSteps", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbBufAt", "bbEvVersion"].forEach(function (k) {
       if (f[k] != null && f[k] !== "") { out[k] = typeof f[k] === "object" ? JSON.stringify(f[k]) : f[k]; any = true; }
     });
     return any ? out : null;
@@ -1463,7 +1457,7 @@
           marketKey: m.marketKey, line: num(m.line), projection: num(m.projection), baseProjection: num(m.baseProjection),
           edge: num(m.edge), baseThreshold: num(m.baseThreshold), side: m.side || null, pick: m.pick || null, originalPick: m.originalPick || null,
           decision: m.decision || null, reason: m.reason || "", gateClass: m.gateClass || null,
-          winProbability: num(m.winProbability), confidence: m.confidence || null, odds: num(m.odds),
+          winProbability: num(m.winProbability), confidence: m.confidence || null,
           result: m.result || null, actualValue: num(m.actualValue), leagueAllowed: m.leagueAllowed !== false,
           modelVersion: m.modelVersion || null, configFingerprint: m.configFingerprint || null,
           forecastOnly: m.forecastOnly === true,
@@ -1694,8 +1688,7 @@
     if (!(Math.abs(r.edge) >= t)) return 0;
     var o = sideOutcome(r);
     if (!o || o === "PUSH") return 0;
-    var odds = r.odds !== null && r.odds > 1 ? r.odds : REFERENCE_ODDS;
-    return o === "WIN" ? odds - 1 : -1;
+    return o === "WIN" ? 1 : -1;
   }
   function scopeRows(rows, scope) {
     var parts = String(scope).split("|"), lg = parts[0], mk = parts[1];
@@ -2183,8 +2176,8 @@
     /* labs */
     chronoSplit: chronoSplit, candidateGrid: candidateGrid, projectionExperiment: projectionExperiment,
     advancedExperiment: advancedExperiment, advReplay: advReplay, ADV_GRID: ADV_GRID, ADV_MARKETS: ADV_MARKETS,
-    sideOutcome: sideOutcome, policyStats: policyStats, thresholdExperiment: thresholdExperiment, thresholdMultExperiment: thresholdMultExperiment, MULT_GRID: MULT_GRID, SLIM_VERSION: SLIM_VERSION, REFERENCE_ODDS: REFERENCE_ODDS,
-    calibrationLab: calibrationLab, breakEven: breakEven, expectedValue: expectedValue, noVig: noVig,
+    sideOutcome: sideOutcome, policyStats: policyStats, thresholdExperiment: thresholdExperiment, thresholdMultExperiment: thresholdMultExperiment, MULT_GRID: MULT_GRID, SLIM_VERSION: SLIM_VERSION,
+    calibrationLab: calibrationLab,
     categorizeReason: categorizeReason, noPlayLab: noPlayLab,
     forensics: forensics, residualProfile: residualProfile,
     teamMarketMemory: teamMarketMemory, matchupMarginProfile: matchupMarginProfile,
