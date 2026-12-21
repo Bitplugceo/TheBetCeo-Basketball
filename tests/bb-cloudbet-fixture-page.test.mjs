@@ -13,5 +13,7 @@ ok("league matching uses the mapped league key", html.includes('String(leagueKey
 ok("Auto Parley no longer awaits a 30-second booking-identity lookup", !/await withTimeout\(apResolveSportyBookAsync\(picks,\s*meta,\s*g\),\s*3e4\)/.test(html));
 ok("optional SportyBet identity resolves asynchronously", html.includes("Promise.resolve(apResolveSportyBookAsync(picks, meta, g))"));
 ok("booking uses the mapped SportyBet ID when available", html.includes("norm(entry.sbEventId || entry.eventId)"));
+ok("enriched fixtures use the actual SportyBet event ID", html.includes("opt.value = String(e.eventId || cloudId)"));
+ok("Cloudbet-only fixtures are not labeled as SportyBet IDs", html.includes("opt.dataset.sportyEventId = sportyId; opt.dataset.srMatchId = sportyId; opt.dataset.sbEventId = sportyId;"));
 console.log("Cloudbet fixture page tests: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);

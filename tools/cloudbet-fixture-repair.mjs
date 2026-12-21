@@ -70,7 +70,7 @@ replaceExactly(
   "do not use stale previous board to filter"
 );
 replaceExactly(
-  'var _haveStale = !!(_sc && Array.isArray(_sc.events) && _sc.events.length && !(_sc.early && !_sc.complete));',
+  'var _sc = spCache(), _haveStale = !!(_sc && Array.isArray(_sc.events) && _sc.events.length && !(_sc.early && !_sc.complete) && Date.now() - Number(_sc.at || 0) < 15 * 60 * 1e3);',
   'var _haveStale = !!(_sc && Array.isArray(_sc.events) && _sc.events.length && !(_sc.early && !_sc.complete) && (_sc.complete || Date.now() - Number(_sc.at || 0) < 15 * 60 * 1e3));',
   "retry old incomplete list"
 );
@@ -120,17 +120,17 @@ const helper = [
   "        if (!(bbStrictTeamNameMatch(oh, home) && bbStrictTeamNameMatch(oa, away)) && !(bbStrictTeamNameMatch(oh, away) && bbStrictTeamNameMatch(oa, home))) return false;",
   "        existing = o; return true;",
   "      });",
-  "      const cloudId = String(e.cloudbetEventId || e.eventId || \"\"), sportyId = String(e.sbEventId || \"\"), fetchId = sportyId || cloudId;",
+  "      const cloudId = String(e.cloudbetEventId || e.eventId || \"\"), sportyId = String(e.sbEventId || \"\");",
   "      if (existing) {",
   "        if (cloudId) existing.dataset.cloudbetEventId = cloudId;",
   "        if (sportyId) existing.dataset.sbEventId = sportyId;",
-  "        if (fetchId) existing.dataset.srMatchId = fetchId;",
+  "        if (sportyId) existing.dataset.srMatchId = sportyId;",
   "        existing.dataset.fixtureProvider = String(e.provider || \"cloudbet\");",
   "        return;",
   "      }",
   "      if (!cloudId) return;",
   "      const opt = document.createElement(\"option\");",
-  "      opt.value = cloudId;",
+  "      opt.value = String(e.eventId || cloudId);",
   "      opt.textContent = formatFixtureTime(new Date(ts).toISOString()) + \" — \" + home + \" vs \" + away;",
   "      opt.dataset.home = home; opt.dataset.away = away;",
   "      opt.dataset.eventDate = new Date(ts).toISOString();",
@@ -139,7 +139,7 @@ const helper = [
   "      opt.dataset.sourceProvider = String(e.provider || \"cloudbet\");",
   "      opt.dataset.fixtureProvider = String(e.provider || \"cloudbet\");",
   "      opt.dataset.cloudbetEventId = cloudId;",
-  "      opt.dataset.sportyEventId = fetchId; opt.dataset.srMatchId = fetchId; opt.dataset.sbEventId = sportyId;",
+  "      opt.dataset.sportyEventId = sportyId; opt.dataset.srMatchId = sportyId; opt.dataset.sbEventId = sportyId;",
   "      opt.dataset.tournamentName = String(e.__tn || \"\");",
   "      opt.dataset.tournamentId = String(e.__tid || \"\"); opt.dataset.competitionId = String(e.__tid || \"\");",
   "      opt.dataset.homeId = String(e.homeTeamId || e.homeId || \"\"); opt.dataset.awayId = String(e.awayTeamId || e.awayId || \"\");",
