@@ -3418,7 +3418,7 @@ async function bbSportyRoute(request, url, env, ctx) {
   if (p === "/sporty/cache-status") return sbCacheStatusRoute(request, url, env);
   if (p === "/sporty/snapshot-status") return bbSnapshotStatus(env);
   if (p === "/sporty/cb/raw") {
-    const m = /(\\d{1,12})$/.exec(String(url.searchParams.get("id") || ""));
+    const m = /(\d{1,12})$/.exec(String(url.searchParams.get("id") || ""));
     if (!m) return bbSportyJson({ ok: false, error: "bad_id" }, 400, BB_SPORTY_CORS);
     const out = await cbFetch(env, "/events/" + m[1], cbCacheKey("event", m[1]), CB_EVENT_FRESH_MS, CB_STALE_MS);
     const ev = Object.assign({}, out.body || {}); delete ev.markets;
@@ -3457,7 +3457,7 @@ async function bbSportyRoute(request, url, env, ctx) {
     }, 503, BB_SPORTY_CORS);
   }
   if (q === "/sporty/event") {
-    const raw = String(url.searchParams.get("id") || "").trim(), m = /(?:^|:)(\\d{1,12})$/.exec(raw);
+    const raw = String(url.searchParams.get("id") || "").trim(), m = /(?:^|:)(\d{1,12})$/.exec(raw);
     if (!m) return bbSportyJson({ ok: false, error: "bad_id" }, 400, BB_SPORTY_CORS);
     const id = m[1], cbFor = await sridCloudbetIdFor(env, id).catch(function () { return ""; });
     if (cbFor) {
@@ -3494,7 +3494,7 @@ async function bbSportyRoute(request, url, env, ctx) {
   /* Mixed Cloudbet and SportyBet identifiers are accepted in one batch. */
   const asked = [], seen = {};
   String(url.searchParams.get("ids") || "").split(",").forEach(function (v) {
-    const m = /(?:^|:)(\\d{1,12})$/.exec(String(v || "").trim());
+    const m = /(?:^|:)(\d{1,12})$/.exec(String(v || "").trim());
     if (m && !seen[m[1]] && asked.length < 15) { seen[m[1]] = 1; asked.push(m[1]); }
   });
   const events = {}, cloudIds = [], viaSporty = {}, missing = [];
