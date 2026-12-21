@@ -1,0 +1,46 @@
+name: Fix prediction Run watchdog quitting early
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/run-watchdog-progress-repair.mjs"
+      - "tests/run-watchdog-progress.test.mjs"
+      - ".github/workflows/run-watchdog-progress.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: run-watchdog-progress
+  cancel-in-progress: false
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Apply guarded Run watchdog repair
+        run: node tools/run-watchdog-progress-repair.mjs
+      - name: Test Run watchdog and simulation progress
+        run: node tests/run-watchdog-progress.test.mjs
+      - name: Check patch whitespace
+        run: git diff --check
+      - name: Commit repaired page
+        run: |
+          if git diff --quiet -- index.html; then
+            echo "Run watchdog repair is already present"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "Keep prediction runs alive while calculation progresses"
+          git push origin main
