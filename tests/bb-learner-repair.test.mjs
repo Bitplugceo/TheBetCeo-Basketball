@@ -58,18 +58,18 @@ function rec(i, o) {
 /* ---------- B5: buffer provenance ---------- */
 {
   const after = E.BUFFER_RELEASE_MS + DAY;
-  const buffered = rec(1, { ev: after + DAY, cap: after, edge: 6.5, features: { bbBufV: "BB-BUFFER-LINE-V1", bbBufSteps: 2, bbBufMidLine: 101, bbBufMidEdge: 4.5, bbBufMidPick: "OVER 101", bbBufMidPrice: 1.85, bbBufPrice: 1.6, bbBufAt: after } });
+  const buffered = rec(1, { ev: after + DAY, cap: after, edge: 6.5, features: { bbBufV: "BB-BUFFER-LINE-V1", bbBufSteps: 2, bbBufMidLine: 101, bbBufMidEdge: 4.5, bbBufMidPick: "OVER 101", bbBufAt: after } });
   const unknown = rec(2, { ev: after + DAY, cap: after, edge: 6.5 });
   const before = rec(3, { ev: T0, cap: T0 - 3600e3, edge: 6.5 });
   const unmoved = rec(4, { ev: after + DAY, cap: after, edge: 6.5, features: { bbBufV: "BB-BUFFER-LINE-V1", bbBufSteps: 0, bbBufAt: after } });
   const r = E.flatten([buffered, unknown, before, unmoved]);
   ok(r[0].decisionOk && r[0].buffer && r[0].buffer.moved && r[0].buffer.mainEdge === 4.5 && r[0].buffer.mainLine === 101, "a moved pick keeps its main-line decision");
   const dv = E.decisionView(r[0]);
-  ok(dv.edge === 4.5 && dv.line === 101 && dv.odds === 1.85 && dv.bufferedLine === 100, "replay judges the threshold on the main-line edge, line and price");
+  ok(dv.edge === 4.5 && dv.line === 101 && !("odds" in dv) && dv.bufferedLine === 100, "replay judges the threshold on the main-line edge and line, without a price");
   ok(r[1].decisionOk === false, "a post-release buffer-market record without provenance is not usable for decision experiments");
   ok(r[2].decisionOk === true && r[3].decisionOk === true && !(r[3].buffer && r[3].buffer.moved), "pre-release records and unmoved picks keep their own line");
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  ok(/"bbBufV", "bbBufSteps", "bbBufAt", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbBufMidPrice", "bbBufPrice"/.test(html), "the page captures the buffer provenance fields");
+  ok(/"bbBufV", "bbBufSteps", "bbBufAt", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick"/.test(html) && !/bbBufMidPrice|bbBufPrice/.test(html), "the page captures the buffer provenance fields, without prices");
   ok(/bufMoved \? Number\(p\.bbBufMidEdge\) : Number\(p\.edge\)/.test(html), "the live evidence threshold uses the main-line edge of a buffered pick");
 }
 

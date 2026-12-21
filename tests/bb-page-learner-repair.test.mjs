@@ -12,7 +12,7 @@ await page.waitForTimeout(3000);
 const R = await page.evaluate(() => {
   const out = {}, P = window.bbEdgeLab._pure, H = window.bbEdgeLab.helpers, DAY = 864e5, t0 = Date.UTC(2026, 8, 1);
   let k = 0;
-  const row = (res, at) => ({ league: "acb", market: "ft", result: res ? "WIN" : "LOSS", odds: null, p: null, settled: at, t: at, cap: at, id: "r" + (k++) });
+  const row = (res, at) => ({ league: "acb", market: "ft", result: res ? "WIN" : "LOSS", p: null, settled: at, t: at, cap: at, id: "r" + (k++) });
   const seq = (pattern, start, perDay) => pattern.split("").map((c, i) => row(c === "W", start + Math.floor(i / (perDay || 3)) * DAY + (i % (perDay || 3)) * 36e5));
   /* 20 picks with 6 wins: pauses (<= 7 of the last 20) */
   const losing = seq("LLWLLWLLLWLLWLLLWLLW", t0);
@@ -20,7 +20,7 @@ const R = await page.evaluate(() => {
   /* then 20 shadow picks at 12 of 20 (60%): the old rule reopened here; the evidence is far too thin */
   const thin = losing.concat(seq("WLWLWWLWLWWLWLWLWWLW", t0 + 8 * DAY));
   out.thin = P.replayScope(thin, P.CFG.lm, t0 + 16 * DAY);
-  out.thinOldRule = (function () { const l = thin.slice(-20), w = l.filter((r) => r.result === "WIN").length; return w / 20 >= Math.max(P.CFG.resumeFloor, P.breakEven(l) + P.CFG.resumeMargin); })();
+  out.thinOldRule = (function () { const l = thin.slice(-20), w = l.filter((r) => r.result === "WIN").length; return w / 20 >= Math.max(P.CFG.resumeFloor, P.CFG.minWin + P.CFG.resumeMargin); })();
   /* a clear recovery: 30 shadow picks, 24 wins */
   const strong = losing.concat(seq("WWWLWWWWLWWWWWLWWWWLWWWWLWWWLW", t0 + 8 * DAY));
   out.strong = P.replayScope(strong, P.CFG.lm, t0 + 20 * DAY);
@@ -30,7 +30,7 @@ const R = await page.evaluate(() => {
   const few = losing.concat(seq("LWLWL", t0 + 8 * DAY));
   out.coolFew = P.replayScope(few, P.CFG.lm, t0 + 60 * DAY);
   /* the web-worker copy (stringified functions) gives the same answer as the page copy */
-  const src = "function(rows,now,CFGv){var CFG=CFGv;var DAY=86400000;\n" + [P.pct, P.label, H.wilson, P.tally, P.breakEven, P.beFrom, P.winReset, P.winPush, P.triggerFromState, P.recoverCheck, P.replayScope, P.computeScopes].map(String).join("\n") + "\nreturn Array.from(computeScopes(rows,now).entries());}";
+  const src = "function(rows,now,CFGv){var CFG=CFGv;var DAY=86400000;\n" + [P.pct, P.label, H.wilson, P.tally, P.winReset, P.winPush, P.triggerFromState, P.recoverCheck, P.replayScope, P.computeScopes].map(String).join("\n") + "\nreturn Array.from(computeScopes(rows,now).entries());}";
   const fn = new Function("return " + src)();
   const a = JSON.stringify(fn(strong.concat(many), t0 + 60 * DAY, JSON.parse(JSON.stringify(P.CFG)))), b = JSON.stringify(Array.from(P.computeScopes(strong.concat(many), t0 + 60 * DAY).entries()));
   out.workerSame = a === b;

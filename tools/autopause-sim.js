@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* BB-LEARNER-REPAIR-V2 — seeded simulation of the Edge Lab auto-pause (lock #249) using the page's own code.
-   It cuts the Edge Lab functions out of index.html (CFG, wilson, tally, breakEven, beFrom, winReset, winPush,
+   It cuts the Edge Lab functions out of index.html (CFG, wilson, tally, winReset, winPush,
    triggerFromState, recoverCheck, replayScope), feeds one league+market scope with synthetic settled picks of a known
    true win rate, and reports how often it pauses, when it first pauses, how many picks it plays or holds back and how
    often it reopens. Nothing here touches the network or live data. Usage:
@@ -31,8 +31,8 @@ function loadEdgeLab(htmlPath) {
     if (!m) throw new Error("function " + name + " not found");
     return cut(mod, m.index + m[0].indexOf("function"));
   };
-  const names = ["pct", "label", "wilson", "tally", "breakEven", "beFrom", "winReset", "winPush", "triggerFromState", "recoverCheck", "replayScope"];
-  const body = "var window = { BB_LEARN_REF_ODDS: 1.80 }; var DAY = 864e5; var CFG = " + cfgSrc + ";\n" +
+  const names = ["pct", "label", "wilson", "tally", "winReset", "winPush", "triggerFromState", "recoverCheck", "replayScope"];
+  const body = "var window = { BB_MIN_WIN_RATE: 0.55 }; var DAY = 864e5; var CFG = " + cfgSrc + ";\n" +
     names.map(fn).join("\n") + "\nreturn { CFG: CFG, replayScope: replayScope, recoverCheck: recoverCheck, triggerFromState: triggerFromState };";
   return new Function(body)();
 }
@@ -40,11 +40,11 @@ function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>
 
 /* One scope, one run: picks arrive perDay a day; each row is graded at its settle time; replayScope replays the
    prefix that has settled so far, exactly as the page does on every refresh. */
-function oneRun(EL, p, picks, perDay, seed, odds) {
+function oneRun(EL, p, picks, perDay, seed) {
   const r = rng(seed), rows = [], t0 = Date.UTC(2026, 0, 1);
   for (let i = 0; i < picks; i++) {
     const at = t0 + Math.floor(i / perDay) * 864e5 + (i % perDay) * 36e5;
-    rows.push({ league: "sim", market: "ft", result: r() < p ? "WIN" : "LOSS", odds: odds, settled: at, t: at, cap: at, p: null });
+    rows.push({ league: "sim", market: "ft", result: r() < p ? "WIN" : "LOSS", settled: at, t: at, cap: at, p: null });
   }
   let first = null;
   /* first-pause pick: smallest prefix whose replay has paused at least once (binary search; replay is monotone in pauses) */
@@ -58,24 +58,24 @@ function oneRun(EL, p, picks, perDay, seed, odds) {
 }
 function simulate(EL, opt) {
   const out = [];
-  const be = 1 / (opt.odds || 1.80);
+  const be = EL.CFG.minWin;
   for (const p of opt.rates) {
     let anyPause = 0, played = 0, held = 0, reopens = 0, endPaused = 0; const firsts = [];
     for (let s = 0; s < opt.runs; s++) {
-      const e = oneRun(EL, p, opt.picks, opt.perDay, opt.seed * 1000003 + s * 7919 + Math.round(p * 1000), opt.odds);
+      const e = oneRun(EL, p, opt.picks, opt.perDay, opt.seed * 1000003 + s * 7919 + Math.round(p * 1000));
       if (e.pauses) anyPause++;
       played += e.played; held += e.held; reopens += e.reopens; if (e.endPaused) endPaused++;
       if (e.first != null) firsts.push(e.first);
     }
     firsts.sort((a, b) => a - b);
-    out.push({ trueWinRate: p, edgeVsBreakEven: +(p - be).toFixed(3), pausedWithinWindow: +(anyPause / opt.runs).toFixed(3), medianFirstPausePick: firsts.length ? firsts[firsts.length >> 1] : null,
+    out.push({ trueWinRate: p, vsMinWinRate: +(p - be).toFixed(3), pausedWithinWindow: +(anyPause / opt.runs).toFixed(3), medianFirstPausePick: firsts.length ? firsts[firsts.length >> 1] : null,
       meanPicksPlayed: +(played / opt.runs).toFixed(1), meanPicksHeldBack: +(held / opt.runs).toFixed(1), meanReopens: +(reopens / opt.runs).toFixed(2), pausedAtEnd: +(endPaused / opt.runs).toFixed(3) });
   }
   return { policy: { lm: EL.CFG.lm, resumeMin: EL.CFG.resumeMin, resumeFloor: EL.CFG.resumeFloor, resumeMargin: EL.CFG.resumeMargin, resumeUp: EL.CFG.resumeUp, resumeDown: EL.CFG.resumeDown, resumeH: EL.CFG.resumeH, cooldownDays: EL.CFG.cooldownDays },
-    breakEven: +be.toFixed(4), runs: opt.runs, picksPerRun: opt.picks, picksPerDay: opt.perDay, seed: opt.seed, results: out };
+    minWinRate: +be.toFixed(4), runs: opt.runs, picksPerRun: opt.picks, picksPerDay: opt.perDay, seed: opt.seed, results: out };
 }
 function args(argv) {
-  const o = { runs: 2000, picks: 200, perDay: 3, seed: 1, odds: 1.80, rates: [0.40, 0.45, 0.50, 0.53, 0.556, 0.58, 0.60, 0.65], json: false, html: path.join(__dirname, "..", "index.html") };
+  const o = { runs: 2000, picks: 200, perDay: 3, seed: 1, rates: [0.40, 0.45, 0.50, 0.53, 0.556, 0.58, 0.60, 0.65], json: false, html: path.join(__dirname, "..", "index.html") };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === "--json") o.json = true;
@@ -90,7 +90,7 @@ if (require.main === module) {
   const r = simulate(loadEdgeLab(o.html), o);
   if (o.json) console.log(JSON.stringify(r, null, 2));
   else {
-    console.log("Auto-pause simulation : " + r.runs + " runs x " + r.picksPerRun + " picks, " + r.picksPerDay + "/day, break-even " + r.breakEven + ", seed " + r.seed);
+    console.log("Auto-pause simulation : " + r.runs + " runs x " + r.picksPerRun + " picks, " + r.picksPerDay + "/day, minimum win rate " + r.minWinRate + ", seed " + r.seed);
     r.results.forEach((x) => console.log("win rate " + x.trueWinRate.toFixed(3) + " : paused " + x.pausedWithinWindow + " · median first pause pick " + (x.medianFirstPausePick == null ? "-" : x.medianFirstPausePick) + " · played " + x.meanPicksPlayed + " · held back " + x.meanPicksHeldBack + " · reopens " + x.meanReopens + " · paused at end " + x.pausedAtEnd));
   }
 }

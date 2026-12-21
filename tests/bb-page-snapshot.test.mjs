@@ -52,10 +52,9 @@ const bk = await page.evaluate(() => {
   const AP = window.BBAutoParlay; if (!AP || !AP.attachSportyBook) return { missing: true };
   const ps = [{ marketKey: "ft", pick: "OVER 160.5", line: 160.5 }, { marketKey: "ft", pick: "UNDER 160.5", line: 160.5 }, { marketKey: "ft", pick: "OVER 158.5", line: 158.5 }, { marketKey: "handicap", pick: "Olimpia Milano -4.5", line: -4.5 }];
   const n = AP.attachSportyBook(ps, { eventId: "sr:match:2" }, {});
-  return { n, b: ps.map((p) => p.sportyBook || null), pr: ps.map((p) => p.marketPrice || null) };
+  return { n, b: ps.map((p) => p.sportyBook || null), priced: ps.some((p) => /price|odds/i.test(JSON.stringify(p))) };
 });
-const ps0 = bk.pr;
-ok("Auto Parlay picks get the SportyBet identity from the filled lines (Book on SportyBet shows)", bk.n === 2 && bk.b[0] && bk.b[0].eventId === "sr:match:2" && bk.b[0].marketId === "225" && bk.b[0].specifier === "total=160.5" && bk.b[0].outcomeId === "12" && bk.b[1].outcomeId === "13" && ps0 && ps0[0] === 1.87 && ps0[1] === 1.93 && !bk.b[2] && !bk.b[3], JSON.stringify(bk));
+ok("Auto Parlay picks get the SportyBet identity from the filled lines (Book on SportyBet shows)", bk.n === 2 && bk.b[0] && bk.b[0].eventId === "sr:match:2" && bk.b[0].marketId === "225" && bk.b[0].specifier === "total=160.5" && bk.b[0].outcomeId === "12" && bk.b[1].outcomeId === "13" && bk.priced === false && !bk.b[2] && !bk.b[3], JSON.stringify(bk));
 ok("the page never called SportyBet or Cloudbet itself", seen.sb === 0, JSON.stringify(seen));
 ok("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 await browser.close();

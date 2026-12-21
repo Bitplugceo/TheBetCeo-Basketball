@@ -28,10 +28,10 @@ function make(n, seed, cut, pHi, priced, pLo) {
   const ex = rep.experiments.find((e) => e.experiment === "edge_threshold_mult" && e.scope === "ALL|ft");
   ok(ex && ex.status === "VALIDATED", "clear gain over the incumbent (no prices): VALIDATED " + JSON.stringify(ex && { s: ex.status, c: ex.chosenThreshold, g: ex.validation && ex.validation.gainPerEvent, p: ex.test, r: ex.reasons }));
   ok(ex && ex.chosenThreshold >= 1.5 && ex.chosenThreshold <= 2.5, "chosen multiplier near the planted 2.0 (" + (ex && ex.chosenThreshold) + ")");
-  ok(ex && ex.priceBasis === "REFERENCE_1.80_ONLY", "unpriced records valued at the 1.80 reference: " + (ex && ex.priceBasis));
+  ok(ex && ex.minWinRate === E.MIN_WIN_RATE && ex.priceBasis === undefined && !/odds|price|roi/i.test(JSON.stringify(ex)), "judged on lines and the minimum win rate only; no price in the result");
   const pe = rep.promotions && rep.promotions.entries["thrmult:ALL|ft"];
   ok(pe && pe.state === "CANARY" && pe.kind === "thrmult" && pe.previous === 1 && pe.value === ex.chosenThreshold && pe.challenger && pe.challenger.version === 1 && !pe.champion, "promoted to CANARY as thrmult v1 (control 1x): " + JSON.stringify(pe && { s: pe.state, v: pe.value, p: pe.previous }));
-  ok(pe && /every league's ft market/.test(pe.explanation), "explanation names the pooled scope: " + (pe && pe.explanation));
+  ok(pe && /every eligible league's ft market/.test(pe.explanation), "explanation names the pooled scope: " + (pe && pe.explanation));
   const lp = E.livePromotionFor(rep.promotions, "l9", "ft", "l9|x", "thrmult");
   ok(lp && (lp.arm === "CANARY" ? lp.value === pe.value : lp.value === 1), "livePromotionFor gives the multiplier (or 1x on the control arm)");
 }
@@ -44,7 +44,7 @@ function make(n, seed, cut, pHi, priced, pLo) {
 {
   const rep = E.runAll(make(2000, 13, 1.2, 0.56, false), { promotions: null, nowMs: Date.UTC(2026, 11, 20) });
   const ex = rep.experiments.find((e) => e.experiment === "edge_threshold_mult" && e.scope === "ALL|ft");
-  ok(ex && ex.status !== "VALIDATED", "56% hit rate loses at the 1.80 reference: not validated (" + (ex && ex.status) + ")");
+  ok(ex && ex.status !== "VALIDATED", "a 56% scope is barely above the 55% minimum: not validated (" + (ex && ex.status) + ")");
 }
 {
   const rep = E.runAll(make(120, 7, 1.2, 0.74, false), { promotions: null, nowMs: Date.UTC(2026, 11, 20) });

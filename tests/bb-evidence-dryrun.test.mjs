@@ -14,7 +14,7 @@ const r = rng(5), batches = {};
 for (let i = 0; i < 300; i++) {
   const ev = T0 + i * 8 * 3600e3, edge = 2 + r() * 8, win = r() < (edge >= 6 ? 0.66 : 0.4);
   batches["b" + i] = { id: "b" + i, league: "l1", eventId: String(7000 + i), eventIdVerified: true, eventIdentityVerified: true, competitionId: "c1", eventDateMs: ev, capturedAtMs: ev - 7200e3, teamAName: "A" + i, teamBName: "B" + i,
-    markets: [{ marketKey: "ft", line: 100, side: "OVER", edge: edge, baseThreshold: 4, decision: edge >= 4 ? "PLAY" : "NO PLAY", gateClass: edge >= 4 ? "PLAY" : "THRESHOLD_BLOCK", odds: 1.8, result: win ? "WIN" : "LOSS", actualValue: win ? 110 : 90, features: { bbBufV: "BB-BUFFER-LINE-V1", bbBufSteps: 0 } }] };
+    markets: [{ marketKey: "ft", line: 100, side: "OVER", edge: edge, baseThreshold: 4, decision: edge >= 4 ? "PLAY" : "NO PLAY", gateClass: edge >= 4 ? "PLAY" : "THRESHOLD_BLOCK", result: win ? "WIN" : "LOSS", actualValue: win ? 110 : 90, features: { bbBufV: "BB-BUFFER-LINE-V1", bbBufSteps: 0 } }] };
 }
 const registry = { v: 2, updatedAtMs: T0 + 50 * DAY, entries: { "threshold:l1|ft": { key: "threshold:l1|ft", kind: "threshold", scope: "l1|ft", v: 2, champion: null,
   challenger: { version: 1, fingerprint: E.settingFp("threshold", "l1|ft", { value: 6 }), value: 6, sinceMs: T0 + 95 * DAY }, championHistory: [], rejected: [], history: [], nextVersion: 2, canaryShare: 0.2, defaultValue: 4 } } };
@@ -54,7 +54,7 @@ function runJob(url, env) {
   ok(m.state.registry === JSON.stringify(registry), "the stored registry is byte-for-byte unchanged after the dry run");
   const line = dry.out.split("\n").find((l) => l.startsWith("DRY RUN SUMMARY ")), sum = line ? JSON.parse(line.slice(16)) : null;
   ok(sum && sum.writesSent === 0 && sum.storedRegistryUnchanged === true && sum.deterministic === true, "summary proves no writes, unchanged registry, same decisions on the same evidence");
-  ok(sum && sum.live.length === 1 && sum.live[0].challenger && sum.live[0].challenger.monitor && sum.live[0].challenger.monitor.harm, "the summary shows the live canary's monitoring calculation: " + JSON.stringify(sum && sum.live));
+  ok(sum && sum.live.some((x) => x.key === "threshold:l1|ft" && x.challenger && x.challenger.monitor && x.challenger.monitor.harm), "the summary shows the live canary's monitoring calculation: " + JSON.stringify(sum && sum.live));
   ok(sum && sum.coverage && sum.coverage.gateVerifiedSettledEvents === 300, "all 300 gate-verified settled games were read");
   const live = await runJob(m.url, {});
   ok(live.code === 0 && m.log.includes("POST /evidence/v1/report"), "a normal run on the same mock does write (so the dry-run check is meaningful)");

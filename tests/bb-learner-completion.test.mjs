@@ -201,7 +201,7 @@ function thrRec(i, edge, win, start, league) {
 {
   const EL = AP.loadEdgeLab(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html"));
   let reo = 0, played = 0, goodPlayed = 0; const R = 300;
-  for (let s = 0; s < R; s++) { const o = AP.oneRun(EL, 0.40, 200, 0.2, 7000 + s, 1.8); reo += o.reopens; played += o.played; const g = AP.oneRun(EL, 0.60, 200, 0.2, 9000 + s, 1.8); goodPlayed += g.played; }
+  for (let s = 0; s < R; s++) { const o = AP.oneRun(EL, 0.40, 200, 0.2, 7000 + s); reo += o.reopens; played += o.played; const g = AP.oneRun(EL, 0.60, 200, 0.2, 9000 + s); goodPlayed += g.played; }
   ok(reo / R <= 1.5, "a 40% scope settling one pick every 5 days reopens <= 1.5 times in 200 picks (v2: 5.4): " + (reo / R).toFixed(2));
   ok(played / R <= 80, "and plays <= 80 of 200 picks (v2: 173): " + (played / R).toFixed(1));
   ok(goodPlayed / R >= 185, "a 60% scope still plays >= 185 of 200: " + (goodPlayed / R).toFixed(1));
