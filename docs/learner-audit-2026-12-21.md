@@ -134,7 +134,17 @@ champion in any non-improving scenario (neutral, slightly worse, much worse, noi
 train-win/forward-fail). Power is low by design: a moderate real gain (48% → 62%) is almost never promoted on 3,000
 games; a large one (40% → 66%) on 8,000 games is validated in all small-sample runs and reaches champion in roughly
 half to three quarters. The strict "candidate must itself be profitable" ROI gate (kept, not weakened) is the main
-cause. The full 100-seed run was still running at commit time: NOT VERIFIED at 100 seeds.
+cause. Full run, 100 seeds per scenario (share validated / share that became champion):
+
+| scenario | 3,000 games | 8,000 games |
+|---|---|---|
+| genuine (48% → 62%) | 0.07 / 0.01 | 0.65 / 0.18 |
+| genuine strong (40% → 66%) | 0.73 / 0.46 | 1.00 / 0.66 |
+| neutral, slightly worse, much worse, noise, identity-unverified, train-win/forward-fail | 0 / 0 | 0 / 0 (neutral, slightly worse) |
+| neutral re-tested 10 times as data grows | validated at any look: 0 | – |
+
+False promotion: 0 of 100 in every non-improving scenario. Missed improvement is high for moderate gains (99% at
+3,000 games, 82% at 8,000).
 
 ## 7. Not done / not verified
 
