@@ -28,10 +28,10 @@ ok("main page day helper restores every league and never filters by current day"
 ok("Auto Parley retains the explicit excluded-women filter", picker.includes("bbIsExcludedWomenLeague"));
 ok("Auto Parley no longer excludes competitions for lacking a separate history provider", !picker.includes("isAutoFetchLeague(o.value)"));
 ok("Cloudbet competition-key suffix matching is enabled", cloudMapper.includes("slug.endsWith(o.key)") && html.includes("bbMatchCloudbetTournamentToLeague(g, opts)"));
-ok("selected-league Cloudbet fixture supplement uses Cloudbet competition IDs", html.includes("bbMatchCloudbetTournamentToLeague({ id: e.__tid"));
-ok("Auto Parley reports unmapped Cloudbet competition names", html.includes("Cloudbet competitions not mapped to your league registry"));
+ok("selected-league Cloudbet fixture supplement uses Cloudbet competition IDs", html.includes("leagueFor({ id: e.__tid") && html.includes("leagueForTournament: function(t)"));
+ok("Auto Parley reports unmapped Cloudbet competition names", html.includes("Cloudbet competitions are not mapped to the engine league registry"));
 ok("date toolbar creates a higher stacking context than status row", /#apToolbar\{position:relative;z-index:50;overflow:visible\}/.test(html) && /#apStatusRow\{[^}]*z-index:1/.test(html));
-ok("date menu is above the toolbar/status stacking order", /#apDayMenu\{[^}]*z-index:52/.test(html));
+ok("date menu is above the toolbar/status stacking order", /#apDayMenu\{[^}]*z-index:2147483000/.test(html));
 ok("pending-snapshot queue migration reads legacy queue before removing it", queueEnsure.includes("localStorage.getItem(BB_ARCHIVE_QUEUE_KEY)") && queueEnsure.includes("_bbIdbTx(\"readwrite\"") && queueEnsure.includes("localStorage.removeItem(BB_ARCHIVE_QUEUE_KEY)"));
 ok("pending-snapshot queue primary storage is IndexedDB", queueSave.includes("_bbIdbTx(\"readwrite\"") && !queueSave.includes("localStorage.setItem"));
 ok("pending-snapshot queue no longer writes localStorage", !/localStorage\.setItem\(BB_ARCHIVE_QUEUE_KEY/.test(html));

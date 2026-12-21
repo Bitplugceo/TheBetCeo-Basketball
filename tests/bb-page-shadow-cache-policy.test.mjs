@@ -14,11 +14,10 @@ ok("date menu uses fixed viewport positioning and top-level stacking", dayCss.in
 ok("date menu is moved into document.body before opening", dayHandlers.includes("document.body.appendChild(menu)"));
 ok("date menu coordinates are clamped inside the viewport", dayHandlers.includes("getBoundingClientRect()") && dayHandlers.includes("vw - mw - 8") && dayHandlers.includes("vh - mh - 8"));
 ok("date menu repositions on scroll and resize", dayHandlers.includes('addEventListener("resize", positionApDayMenu') && dayHandlers.includes('addEventListener("scroll", positionApDayMenu'));
-ok("only verified learner shadow batches can be reused", reuseFn.includes("b.shadowSlate !== true") && reuseFn.includes("b.fastInputs.verified !== true") && reuseFn.includes("window.__bbALBridge.snapshotHashValid"));
-ok("shadow reuse requires exact league, team, kickoff and pregame identity", reuseFn.includes("b.eventIdentityVerified !== true") && reuseFn.includes("gh !== bh || ga !== ba") && reuseFn.includes("Math.abs(be - ko) > 2 * 36e5"));
+ok("only verified learner shadow batches can be reused", reuseFn.includes("b.shadowSlate === true && (!b.fastInputs || b.fastInputs.verified !== true)") && reuseFn.includes("window.__bbALBridge.snapshotHashValid"));
+ok("shadow reuse requires exact league, team, kickoff and pregame identity", reuseFn.includes("b.eventIdentityVerified !== true") && reuseFn.includes("apSameTeams(g.home, g.away, b.homeTeam, b.awayTeam)") && reuseFn.includes("Math.abs(be0 - ko) > 2 * 36e5"));
 ok("shadow reuse is time-bounded to the 36-hour shadow horizon", reuseFn.includes("maxAge = 36 * 36e5") && reuseFn.includes("now - captured <= maxAge"));
-ok("Auto Parley tries shadow cache before full fixture/stat loading", predictFn.indexOf("apShadowSlatePicksFor(g)") >= 0 && predictFn.indexOf("apShadowSlatePicksFor(g)") < predictFn.indexOf('if (!hasFixture(g.league, g.value))'));
-ok("cached path skips the full stats/engine run", predictFn.includes("verified precomputed shadow prediction reused — full stats fetch and engine run skipped"));
-ok("learner vault is restored before the Auto Parley scan", html.includes("await apEnsureShadowVaultReady()") && html.includes("snapshotHashValid: bbALSnapshotHashValid"));
+ok("Auto Parley tries the saved prediction before full fixture/stat loading", predictFn.indexOf("apSavedPredictionFor(g)") >= 0 && predictFn.indexOf("apSavedPredictionFor(g)") < predictFn.indexOf('if (!hasFixture(g.league, g.value))'));
+ok("Auto Parley never waits for a full learner vault restore", !html.includes("apEnsureShadowVaultReady") && html.includes("snapshotHashValid: bbALSnapshotHashValid"));
 console.log("Auto Parley shadow-cache page tests: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);

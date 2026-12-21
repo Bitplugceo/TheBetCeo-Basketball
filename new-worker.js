@@ -1,5 +1,6 @@
 import * as BBS from "./worker/bb-snapshot.js";
 import { usageRoute as bbUsageRoute } from "./worker/usage.js";
+import BBCompact from "./shared/bb-compact.js";
 /* TheBetCeo basketball worker.
    Serves the engine's user-driven routes: SportyBet list/event/book/booking/live,
    engine storage, vault sync and stats. Every upstream SportyBet call is paced
@@ -5811,7 +5812,8 @@ async function learnHandleGet(env, userKey, sub, url) {
       const ids = idsParam
         ? String(idsParam).split(",").map((s) => String(s || "").trim()).filter((id) => LEARN_BATCH_ID_RE.test(id)).slice(0, 200)
         : await learnListBatchIds(env, userKey, LEARN_ALL_MAX, "r");
-      const rows = await learnFetchRows(env, userKey, ids, LEARN_ALL_MAX, "r");
+      let rows = await learnFetchRows(env, userKey, ids, LEARN_ALL_MAX, "r");
+      if (url.searchParams.get("compact")) rows = rows.map((r) => ({ id: r.id, markets: (r.markets || []).filter((m) => m && m.repairedInputs).map((m) => ({ id: m.id, repairedInputs: m.repairedInputs })) }));
       return learnJson({ ok: true, v: 1, repaired: true, rows, truncated: ids.length > rows.length || !!ids.truncated });
     }
     if (url.searchParams.get("repairedids")) {
@@ -5834,7 +5836,9 @@ async function learnHandleGet(env, userKey, sub, url) {
     const ids = tk3IdList(url.searchParams.get("ids"), LEARN_BATCH_ID_RE, LEARN_IDS_MAX);
     if (!ids)
       return learnJson({ ok: false, v: 1, error: "bad_ids" }, 400);
-    const rows = await learnFetchRows(env, userKey, ids, LEARN_IDS_MAX);
+    let rows = await learnFetchRows(env, userKey, ids, LEARN_IDS_MAX);
+    /* BB-COMPACT-V1: a phone asks for small copies; the full records stay here */
+    if (url.searchParams.get("compact")) rows = rows.map((r) => BBCompact.compact(r, null, Date.now()));
     return learnJson({ ok: true, v: 1, rows });
   }
   return learnJson({ ok: false, v: 1, error: "unknown_endpoint" }, 404);
@@ -5902,6 +5906,13 @@ async function learnHandlePost(request, env, userKey, sub) {
       for (const row of part) {
         if (!row || typeof row !== "object" || !row.id || !LEARN_BATCH_ID_RE.test(String(row.id))) {
           skipped++;
+          continue;
+        }
+        /* BB-COMPACT-V1: a small copy never replaces the full record; only results it did not have yet are taken from it */
+        if (row.compact) {
+          const full = learnParseJsonCap(await r2Store.get(prefix + String(row.id)), LEARN_POST_MAX_BYTES);
+          if (!full || !BBCompact.mergeInto(full, row)) { skipped++; continue; }
+          outs.push([prefix + String(row.id), JSON.stringify(full)]);
           continue;
         }
         let text;

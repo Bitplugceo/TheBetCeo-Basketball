@@ -6,7 +6,7 @@ function block(start, end) { const a = html.indexOf(start), b = a < 0 ? -1 : htm
 const importFn = block("function apImportShadowFastRows", "function apSeedShadowGamesForDay");
 const seedFn = block("function apSeedShadowGamesForDay", "async function apLoadShadowFastDay");
 const fetchFn = block("async function apLoadShadowFastDay", "async function apProcessShadowFastQueue");
-const processFn = block("async function apProcessShadowFastQueue", "async function apEnsureShadowVaultReady");
+const processFn = block("async function apProcessShadowFastQueue", "function apShadowSlatePicksFor");
 const run = block("async function runLoop(fresh)", "function pauseRun()");
 const predict = block("async function predictOne(g)", "/* AP-REUSE-TRACKED-V1 19 Dec 2026");
 ok("shadow-first Auto Parley patch marker exists", html.includes("BB-AP-SHADOW-FIRST-V1"));
@@ -16,8 +16,8 @@ ok("games are seeded from precomputed fixture metadata and selected league", see
 ok("Worker lookup requests only the selected day index", fetchFn.includes('bbALVaultFetch("shadow?from="') && fetchFn.includes("apShadowLocalDayBounds"));
 ok("fast queue uses the shared shadow reuse path", processFn.includes("await predictOne(g)") && processFn.includes("precomputed shadow game populated"));
 ok("fast queue precedes sequential league fixture discovery", run.indexOf("apSeedShadowGamesForDay(dk)") >= 0 && run.indexOf("apProcessShadowFastQueue(dk)") < run.indexOf("for (var i = 0; i < S.cfg.leagues.length"));
-ok("Worker lookup is bounded; ordinary discovery does not wait indefinitely", run.includes("withTimeout(apLoadShadowFastDay(dk), 4500)") && run.includes("ordinary discovery continues without waiting"));
+ok("the day lookup runs beside discovery and is bounded", run.includes("apLoadShadowFastDay(dk).then(") && !run.includes("await withTimeout(apLoadShadowFastDay(dk)") && run.includes("withTimeout(_shadowRemoteP, 3e3)"));
 ok("Auto Parley no longer waits for a full learner vault restore", !run.includes("await apEnsureShadowVaultReady()"));
-ok("tracked/shadow cache branches are before fixture discovery and stats fetching", predict.indexOf("apTrackedPicksFor(g)") < predict.indexOf("if (!hasFixture(g.league, g.value))") && predict.indexOf("apShadowSlatePicksFor(g)") < predict.indexOf("if (!hasFixture(g.league, g.value))"));
+ok("tracked/shadow cache branches are before fixture discovery and stats fetching", predict.indexOf("apSavedPredictionFor(g)") >= 0 && predict.indexOf("apSavedPredictionFor(g)") < predict.indexOf("if (!hasFixture(g.league, g.value))"));
 console.log("Shadow-first Auto Parley page tests: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);
