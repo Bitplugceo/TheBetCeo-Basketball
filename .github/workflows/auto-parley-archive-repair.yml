@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - "tools/auto-parley-archive-repair.mjs"
-      - "tests/bb-auto-parley-archive.test.mjs"
+      - "tests/bb-page-auto-parley-archive.test.mjs"
       - ".github/workflows/auto-parley-archive-repair.yml"
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
       - name: Apply guarded page repair
         run: node tools/auto-parley-archive-repair.mjs
       - name: Verify registry, Auto Parley, menu and archive changes
-        run: node tests/bb-auto-parley-archive.test.mjs
+        run: node tests/bb-page-auto-parley-archive.test.mjs
       - name: Commit repaired page
         run: |
           git diff --check

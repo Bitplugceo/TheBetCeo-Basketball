@@ -282,16 +282,10 @@ replaceExactly(
   "async function bbArchiveOnPicksChanged(newPicks) {\n  try {\n    if (!bbArchiveUser()) return;\n    await bbArchiveEnsureQueueReady();\n    const q = bbArchiveLoadQueue();",
   "new picks hydrates queue"
 );
-replaceExactly(
-  "        bbArchiveSaveQueue(q);",
-  "        await bbArchiveSaveQueue(q);",
-  "flush success persists queue removal"
-);
-replaceExactly(
-  "        bbArchiveSaveQueue(q);",
-  "        await bbArchiveSaveQueue(q);",
-  "dead letter persists queue removal"
-);
+const flushSaveLine = "        bbArchiveSaveQueue(q);";
+const flushSaveCount = page.split(flushSaveLine).length - 1;
+if (flushSaveCount !== 2) throw new Error("flush queue saves: expected 2 occurrences, found " + flushSaveCount);
+page = page.replaceAll(flushSaveLine, "        await bbArchiveSaveQueue(q);");
 replaceExactly(
   "  if (added && !bbArchiveSaveQueue(q)) added = 0;",
   "  if (added && !(await bbArchiveSaveQueue(q))) added = 0;",
