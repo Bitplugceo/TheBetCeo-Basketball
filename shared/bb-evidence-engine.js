@@ -277,9 +277,9 @@
   function pickActual(p, m) {
     var mk = lower(m && m.marketKey), res = resultOf(m), half = /^h1_/.test(mk);
     if (!p || typeof p !== "object" || !res || PICK_SCORE_MARKETS[mk] !== 1) return null;
-    var fm = p.snapshot && p.snapshot.fixtureMeta;
     /* until 20 Dec 2026 a reversed fixture was saved, and graded, with the other team first */
-    if (fm && fm.homeAwayReversedWarning === true && String(p.homeId || "") === String(fm.homeId || "")) return { value: null, why: "reversed_fixture" };
+    var fm = p.snapshot && p.snapshot.fixtureMeta, side = p.windowIdentities && p.windowIdentities.sideTeamIds, first = String(p.homeId || "");
+    if (first && (fm && fm.homeAwayReversedWarning === true && first === String(fm.homeId || "") || side && side.A && String(side.A) !== first && String(side.A) === String(p.awayId || ""))) return { value: null, why: "reversed_fixture" };
     var t = /^(\d{1,3})\s*[-\u2013:]\s*(\d{1,3})$/.exec(String(p.actualScore == null ? "" : p.actualScore).trim()), g = p.gameScore && typeof p.gameScore === "object" ? p.gameScore : {};
     var a = num(t ? t[1] : half ? g.h1a : g.a), b = num(t ? t[2] : half ? g.h1b : g.b);
     if (a === null || b === null) return null;
@@ -534,12 +534,12 @@
       if (r.settled && r.quality === STATUS.VERIFIED) verifiedSettledUniq[r.eventKey] = 1;
     });
     var byStatus = rows.reduce(function (a, r) { a[r.quality] = (a[r.quality] || 0) + 1; return a; }, {});
-    var results = { graded: 0, withNumber: 0, readFromPick: 0 };
+    var results = { graded: 0, withNumber: 0, readBack: 0 };
     rows.forEach(function (r) {
       if (!r.result) return;
       results.graded++;
       if (r.actual !== null) results.withNumber++;
-      if (r.actualFrom === "saved_pick") results.readFromPick++;
+      if (r.actualFrom) results.readBack++;
     });
     results.numberRate = results.graded ? round(results.withNumber / results.graded, 4) : null;
     return {

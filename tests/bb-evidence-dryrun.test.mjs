@@ -19,15 +19,17 @@ for (let i = 0; i < 300; i++) {
 const registry = { v: 2, updatedAtMs: T0 + 50 * DAY, entries: { "threshold:l1|ft": { key: "threshold:l1|ft", kind: "threshold", scope: "l1|ft", v: 2, champion: null,
   challenger: { version: 1, fingerprint: E.settingFp("threshold", "l1|ft", { value: 6 }), value: 6, sinceMs: T0 + 95 * DAY }, championHistory: [], rejected: [], history: [], nextVersion: 2, canaryShare: 0.2, defaultValue: 4 } } };
 
-function mock() {
-  const log = [], state = { registry: JSON.stringify(registry) };
+function mock(extra) {
+  const log = [], state = Object.assign({ registry: JSON.stringify(registry) }, extra);
   const srv = http.createServer((req, res) => {
     let body = []; req.on("data", (c) => body.push(c)); req.on("end", () => {
       const u = new URL(req.url, "http://x"); log.push(req.method + " " + u.pathname);
       const json = (o, code) => { res.writeHead(code || 200, { "Content-Type": "application/json" }); res.end(typeof o === "string" ? o : JSON.stringify(o)); };
       if (u.pathname === "/lock/v1/unlock") return json({ ok: true, configured: false });
-      if (u.pathname === "/learn-sync/v1/batches" && u.searchParams.get("list")) return json({ ok: true, ids: Object.keys(batches), up: {} });
+      if (u.pathname === "/learn-sync/v1/batches" && u.searchParams.get("list")) return json({ ok: true, ids: Object.keys(batches), up: state.keepBase ? Object.fromEntries(Object.keys(batches).map((id) => [id, 1000])) : {} });
       if (u.pathname === "/learn-sync/v1/batches") return json({ ok: true, rows: u.searchParams.get("ids").split(",").map((id) => ({ batch: batches[id] })) });
+      if (u.pathname === "/cloud-sync" && state.picks) return json({ ok: true, state: { activePicks: [], archivedPicks: state.picks } });
+      if (u.pathname === "/evidence/v1/base" && state.keepBase) { if (req.method === "POST") { state.base = Buffer.concat(body); return json({ ok: true, stored: true }); } if (state.base) { res.writeHead(200); return res.end(state.base); } }
       if (u.pathname === "/evidence/v1/base") return req.method === "GET" ? json({ ok: true, base: null }, 404) : json({ ok: true, stored: true });
       if (u.pathname === "/evidence/v1/promotions") return json('{"ok":true,"v":1,"promotions":' + state.registry + "}");
       if (u.pathname === "/evidence/v1/report" && req.method === "POST") {
@@ -59,6 +61,21 @@ function runJob(url, env) {
   const live = await runJob(m.url, {});
   ok(live.code === 0 && m.log.includes("POST /evidence/v1/report"), "a normal run on the same mock does write (so the dry-run check is meaningful)");
   m.srv.close();
+}
+{ /* a result saved without its number: read from the pick in the record, else looked up once in the tracker, and kept in the base */
+  const { pickRecordId } = require("../tools/evidence-job.js"), H = 3600e3;
+  const old = (k, i, tp) => { const id = pickRecordId({ pickId: k }), ev = T0 + i * DAY; batches[id] = { id, source: "legacy-tracker-import", league: "l1", eventId: "9" + i, eventIdVerified: true, eventIdentityVerified: true, competitionId: "c1", eventDateMs: ev, capturedAtMs: ev - 2 * H, teamAName: "OA" + i, teamBName: "OB" + i, sourceSnapshots: tp ? { legacyTrackedPick: tp } : {},
+    markets: [{ marketKey: "team_a", line: 108.5, side: "OVER", pick: "OVER", projection: 112, edge: 3.5, decision: "PLAY", result: "WIN", actualValue: null }] }; return id; };
+  const p = (k, score) => ({ pickId: k, homeId: "1", awayId: "2", actualScore: score, scoreOrientation: "id" });
+  const ids = [old("k1", 1, p("k1", "114 - 98")), old("k2", 2, null), old("k3", 3, null)];
+  const m = await mock({ keepBase: true, picks: [p("k2", "120 - 90")] });
+  const one = await runJob(m.url, { BB_EVIDENCE_VERIFY: "1" });
+  ok(one.code === 0 && /looked up in the tracker \(1 picks\): 1 found, 0 refused, 1 have no score saved/.test(one.out) && /VERIFY records: 303 identical, 0 different/.test(one.out), "first run looks the missing numbers up and a fresh download compares equal: " + one.out.split("\n").filter((l) => /tracker|VERIFY|failed/.test(l)).join(" | "));
+  ok(/Results with their number: 302 of 303 \(99\.7%\), 2 of them read back/.test(one.out), "the log says how many results have their number: " + (one.out.split("\n").find((l) => /Results with/.test(l)) || ""));
+  const asked = m.log.filter((x) => x === "GET /cloud-sync").length; delete batches[ids[1]];
+  const two = await runJob(m.url, {});
+  ok(two.code === 0 && m.log.filter((x) => x === "GET /cloud-sync").length === asked && /Results with their number: 302 of 303/.test(two.out), "the next run keeps the numbers, also for a record deleted since, and does not ask the tracker again: " + two.out.slice(-300));
+  m.srv.close(); ids.forEach((id) => delete batches[id]);
 }
 { /* the guard itself: a write attempted during a dry run is refused before it leaves */
   process.env.BB_EVIDENCE_DRY = "1";

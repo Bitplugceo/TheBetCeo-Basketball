@@ -44,6 +44,17 @@ const rows = E.flatten(R), row = (id) => rows.find((r) => r.eventKey === "nba|" 
 ok("a pick with its number read back counts as settled and is not refused", row("g1").settled && row("g1").actual === 114 && row("g1").quality !== "QUARANTINED", J(row("g1").qualityReasons));
 ok("one without stays refused, with the reason", !row("g2").settled && row("g2").quality === "QUARANTINED" && row("g2").qualityReasons.includes("result_without_actual_value") && row("g2").qualityReasons.includes("score_disagrees_with_result"));
 const c = E.runAll(R, { nowMs: T0 + 100 * H }).coverage.totals.results;
-ok("the report counts graded results, those with a number and those read back", c.graded === 5 && c.withNumber === 3 && c.readFromPick === 2 && c.numberRate === 0.6, J(c));
+ok("the report counts graded results, those with a number and those read back", c.graded === 5 && c.withNumber === 3 && c.readBack === 2 && c.numberRate === 0.6, J(c));
+
+/* the learner job: a record deleted after 120 days gets its number from the tracker's own copy of the pick, and is asked for once */
+const JOB = require("../tools/evidence-job.js");
+const base = () => { const o = {}; [["p1", mk("team_a", "OVER", 108.5, "WIN")], ["p2", mk("handicap", "TEAM_A", -20.5, "WIN")], ["p3", mk("team_b", "UNDER", 104.5, "WIN")], ["p4", mk("team_a", "OVER", 1, null)], ["p5", mk("team_a", "OVER", 108.5, "WIN", { actualValue: 111 })]].forEach(([k, m]) => { const id = JOB.pickRecordId({ pickId: k }); o[id] = E.slimBatch(rec(id, m, null)); }); o.live = E.slimBatch(rec("live", mk("team_a", "OVER", 108.5, "WIN"), null, { source: undefined })); return o; };
+const at = (o, k) => o[JOB.pickRecordId({ pickId: k })].markets[0], b1 = base(), picks = [pick({ pickId: "p1" }), pick({ pickId: "p2" }), pick({ pickId: "p5" })];
+const f1 = JOB.fillFromTracker(b1, picks);
+ok("only results without a number are looked up, and only for imported picks", J(f1) === J({ asked: 3, filled: 1, refused: 1, notFound: 1 }) && b1.live.markets[0].actualValue === null, J(f1));
+ok("found, refused and not saved are told apart", at(b1, "p1").actualValue === 114 && at(b1, "p1").actualFrom === "tracker" && at(b1, "p2").actualValueWhy === "score_disagrees_with_result" && at(b1, "p3").actualValueWhy === "no_score_saved" && at(b1, "p5").actualValue === 111);
+const again = JSON.parse(J(b1)); ok("nothing is asked twice, and the stored text equals a fresh one", JOB.numbersMissing(again).length === 0 && (() => { const b2 = base(); JOB.fillFromTracker(b2, picks); return J(b2) === J(again); })());
+ok("the learner uses the number from the tracker", E.flatten(Object.values(again)).find((r) => r.actual === 114 && r.settled && r.actualFrom === "tracker") !== undefined);
+ok("an old pick whose first team was not Team A is refused, a new one counts", read(pick({ windowIdentities: { sideTeamIds: { A: "20", B: "10" } } }), mk("team_a", "OVER", 108.5, "WIN")) === "reversed_fixture" && read(pick({ windowIdentities: { sideTeamIds: { A: "10", B: "20" } } }), mk("team_a", "OVER", 108.5, "WIN")) === 114);
 
 console.log(`bb pick number tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

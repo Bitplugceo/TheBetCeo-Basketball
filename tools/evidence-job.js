@@ -83,6 +83,29 @@ function needsDownload(ids, listUp, saved) {
   return ids.filter(id => !saved.batches[id] || saved.batches[id].slimV !== BBEvidence.SLIM_VERSION || !(saved.up[id] > 0) || !(listUp[id] > 0) || listUp[id] !== saved.up[id]);
 }
 function ordered(batches) { return Object.keys(batches).sort().map(id => batches[id]); }
+/* Design: The stored record of an old pick is deleted after 120 days, but the tracker keeps the pick with its score. A result
+   without its number is looked up there once, by the record id the app gave it (same hash as bbALHash in index.html). */
+const TRACKED = "BBAL-LEGACY-TRACKER-";
+const pickRecordId = p => { const k = p && (p.pickId || p.signature || p.id || p.trackerKey); return k ? TRACKED + BBEvidence.hash32(String(k)).toString(36) : null; };
+const withoutNumber = m => !!(m && /^(WIN|LOSS|PUSH)$/i.test(String(m.result || "")) && m.actualValue == null && !m.actualValueWhy);
+function numbersMissing(batches) { return Object.keys(batches).filter(id => id.startsWith(TRACKED) && (batches[id].markets || []).some(withoutNumber)); }
+function fillFromTracker(batches, picks) {
+  const byId = new Map(); picks.forEach(p => { const id = pickRecordId(p); if (id) byId.set(id, p); });
+  const out = { asked: 0, filled: 0, refused: 0, notFound: 0 };
+  numbersMissing(batches).forEach(id => batches[id].markets.filter(withoutNumber).forEach(m => {
+    out.asked++;
+    const got = BBEvidence.pickActual(byId.get(id), m);
+    delete m.actualFrom; delete m.actualValueWhy; /* always written last, so a fresh download compares equal */
+    if (got && got.value != null) { m.actualValue = got.value; m.actualFrom = "tracker"; out.filled++; }
+    else if (got) { m.actualValueWhy = got.why; out.refused++; }
+    else { m.actualValueWhy = "no_score_saved"; out.notFound++; }
+  }));
+  return out;
+}
+async function trackerPicks(base, user) {
+  const j = await getJson(base + "/cloud-sync", user), st = j.state || {};
+  return [].concat(st.activePicks || [], st.archivedPicks || []).filter(p => p && typeof p === "object");
+}
 const realFetch = globalThis.fetch;
 const sent = [];
 function guardedFetch(url, init) {
@@ -147,11 +170,17 @@ async function main() {
     }
   };
   await fetchSlim(want, s => { saved.batches[s.id] = s; if (listUp[s.id] > 0) saved.up[s.id] = listUp[s.id]; else delete saved.up[s.id]; fetched++; });
+  let tracker = null, looked = null;
+  if (numbersMissing(saved.batches).length) {
+    try { tracker = await trackerPicks(base, user); } catch (e) { console.log("The tracker could not be read (" + (e && e.message || e) + "); results without a number are looked up again next run."); }
+    if (tracker && tracker.length) { looked = fillFromTracker(saved.batches, tracker); console.log("Results without a number looked up in the tracker (" + tracker.length + " picks): " + looked.filled + " found, " + looked.refused + " refused, " + looked.notFound + " have no score saved."); }
+  }
   const slim = ordered(saved.batches);
   console.log("Batches downloaded this run: " + fetched + " · learning from " + slim.length + " records in total (" + (slim.length - ids.length > 0 ? (slim.length - ids.length) + " kept only in the base" : "all still stored") + ")");
   if (process.env.BB_EVIDENCE_VERIFY === "1") {
     const fresh = {};
     await fetchSlim(ids, s => { fresh[s.id] = s; });
+    if (numbersMissing(fresh).length) fillFromTracker(fresh, tracker || (tracker = await trackerPicks(base, user)));
     let same = 0, differ = 0, missingInBase = 0; const ex = [];
     Object.keys(fresh).forEach(id => {
       if (!saved.batches[id]) { missingInBase++; return; }
@@ -183,7 +212,7 @@ async function main() {
   let text = JSON.stringify(report);
   const c = report.coverage.totals;
   console.log("Coverage: " + c.rows + " market rows, " + c.uniqueEvents + " unique games, " + c.settledEvents + " settled games, " + c.verifiedSettledEvents + " fully VERIFIED settled games.");
-  if (c.results) console.log("Results with their number: " + c.results.withNumber + " of " + c.results.graded + (c.results.graded ? " (" + (100 * c.results.withNumber / c.results.graded).toFixed(1) + "%)" : "") + ", " + c.results.readFromPick + " of them read back from the saved pick.");
+  if (c.results) console.log("Results with their number: " + c.results.withNumber + " of " + c.results.graded + (c.results.graded ? " (" + (100 * c.results.withNumber / c.results.graded).toFixed(1) + "%)" : "") + ", " + c.results.readBack + " of them read back from the saved score.");
   console.log("Experiments: " + JSON.stringify(report.summary.byStatus));
   if (report.reconstructedInputs) console.log("Rebuilt (reconstructed) games in R2: " + JSON.stringify(report.reconstructedInputs));
   const rv = b => b && (b.reconstructionVersion || (b.reconstruction && b.reconstruction.version)) || "";
@@ -215,7 +244,7 @@ async function main() {
   const out = await res.json().catch(() => null);
   if (!res.ok || !out || out.ok !== true) throw new Error("upload failed: HTTP " + res.status + " " + (out && out.error || ""));
   console.log("Report stored in R2 (" + out.bytes + " bytes, history " + out.historyKey + ").");
-  if (fetched || dropped || !saved.loaded) {
+  if (fetched || dropped || looked || !saved.loaded) {
     const gz = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 2, savedAt: Date.now(), engine: report.engine || null, batches: saved.batches, up: saved.up })));
     const br = await fetch(base + "/evidence/v1/base", { method: "POST", headers: Object.assign({ "X-Engine-User": user, "Content-Type": "application/gzip" }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}), body: gz });
     const bo = await br.json().catch(() => null);
@@ -228,4 +257,4 @@ async function main() {
 if (require.main === module) {
   main().then(code => process.exit(code || 0)).catch(e => { console.error("Evidence job failed: " + (e && e.message || e)); process.exit(1); });
 }
-module.exports = { thresholdMap, leagueThresholdTable, engineUser, needsDownload, ordered, readRegistry, dryRunSummary, guardedFetch };
+module.exports = { thresholdMap, leagueThresholdTable, engineUser, needsDownload, ordered, readRegistry, dryRunSummary, guardedFetch, pickRecordId, numbersMissing, fillFromTracker };
