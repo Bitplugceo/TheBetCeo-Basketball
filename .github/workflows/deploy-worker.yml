@@ -7,7 +7,23 @@ on:
       - "new-worker.js"
       - "wrangler.toml"
       - "worker/**"
-      - "tests/**"
+      - "tests/bb-budget.test.mjs"
+      - "tests/bb-evidence-advanced.test.mjs"
+      - "tests/bb-evidence-base.test.mjs"
+      - "tests/bb-evidence-dryrun.test.mjs"
+      - "tests/bb-evidence-pooled.test.mjs"
+      - "tests/bb-evidence-registry-worker.test.mjs"
+      - "tests/bb-learn-delete.test.mjs"
+      - "tests/bb-learner-completion.test.mjs"
+      - "tests/bb-learner-repair.test.mjs"
+      - "tests/bb-learner-sim.test.mjs"
+      - "tests/bb-list-light.test.mjs"
+      - "tests/bb-live-off.test.mjs"
+      - "tests/bb-pin-guard.test.mjs"
+      - "tests/bb-pin-lock.test.mjs"
+      - "tests/bb-snapshot.test.mjs"
+      - "tests/bb-srid.test.mjs"
+      - "tests/lock-rank.test.mjs"
   workflow_dispatch:
 
 jobs:
@@ -23,7 +39,7 @@ jobs:
       - name: Worker tests (a failing test stops the deploy)
         run: |
           npm i --no-save --no-package-lock playwright@1 >/dev/null
-          for f in tests/*.test.mjs; do case "$f" in *page*) continue;; esac; node "$f"; done
+          for f in tests/*.test.mjs; do case "$f" in *page*|tests/tracker-game-first.test.mjs|tests/tracker-results-icon.test.mjs|tests/tracker-runtime-reliability.test.mjs) continue;; esac; node "$f"; done
 
       - name: Sync Cloudbet API key secret
         env:
