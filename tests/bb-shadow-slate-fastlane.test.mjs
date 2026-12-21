@@ -4,23 +4,30 @@ const mod = await import("../new-worker.js");
 const W = mod.default;
 let pass = 0, fail = 0;
 const ok = (condition, message) => { if (condition) pass++; else { fail++; console.error("FAIL:", message); } };
-const data = new Map(), uploaded = new Map();
+const data = new Map(), uploaded = new Map(), custom = new Map();
 const BUCKET = {
   async get(key) {
     if (!data.has(key)) return null;
     const value = data.get(key);
-    return { text: async () => value, json: async () => JSON.parse(value), customMetadata: {}, body: null };
+    return { text: async () => value, json: async () => JSON.parse(value), customMetadata: custom.get(key) || {}, body: null };
   },
-  async put(key, value) { data.set(key, String(value)); uploaded.set(key, new Date()); },
-  async delete(key) { data.delete(key); uploaded.delete(key); },
+  async put(key, value, options) {
+    data.set(key, String(value)); uploaded.set(key, new Date());
+    custom.set(key, options && options.customMetadata || {});
+  },
+  async delete(key) { data.delete(key); uploaded.delete(key); custom.delete(key); },
   async list(options) {
     const prefix = String(options && options.prefix || "");
     const keys = Array.from(data.keys()).filter(k => k.startsWith(prefix)).sort();
     const limit = Number(options && options.limit) || 1000;
     const start = options && options.cursor ? Number(options.cursor) : 0;
     const selected = keys.slice(start, start + limit);
+    const includeCustom = !!(options && Array.isArray(options.include) && options.include.includes("customMetadata"));
     return {
-      objects: selected.map(key => ({ key, uploaded: uploaded.get(key) || new Date() })),
+      objects: selected.map(key => ({
+        key, uploaded: uploaded.get(key) || new Date(),
+        ...(includeCustom ? { customMetadata: custom.get(key) || {} } : {})
+      })),
       truncated: start + limit < keys.length,
       cursor: start + limit < keys.length ? String(start + limit) : undefined
     };
@@ -64,22 +71,25 @@ const ordinary = Object.assign(make("ORDINARY-001", 4), { shadowSlate: false });
   ok(p.status === 200 && p.json.stored === 4, "shadow and ordinary prediction rows are stored");
   ok(p.json.shadowIndexed === 3, "only shadow rows with a verified pregame event clock enter the fast index");
   const prefix = "learn/" + user + "/shadow-index/2026-12-22/";
-  ok(Array.from(data.keys()).some(k => k.startsWith(prefix) && !k.endsWith("_backfill.json")), "a per-day compact index shard is written");
+  ok(Array.from(data.keys()).some(k => k.startsWith(prefix) && !k.endsWith("_backfill.json")), "a per-day compact index record is written");
+  const indexObjects = Array.from(data.keys()).filter(k => k.startsWith(prefix) && !k.endsWith("_backfill.json"));
+  ok(indexObjects.length === 3 && indexObjects.every(k => Object.keys(custom.get(k) || {}).length <= 8), "index entries are separate small R2 metadata records, not daily blob downloads");
   const q = await get("/learn-sync/v1/shadow?from=" + base + "&to=" + (base + 86400000));
   ok(q.status === 200 && q.json.ok && q.json.count === 2, "fast day query returns only the two matching precomputed shadow games");
   ok(q.json.rows[0].id === "SHADOW-001" && q.json.rows[1].id === "SHADOW-002", "fast day query is kickoff-sorted");
   ok(q.json.rows.some(x => x.markets && x.markets[0] && x.markets[0].line === 160.5), "the response includes saved market lines and projections");
   ok(!q.json.rows.some(x => x.id === "SHADOW-003" || x.id === "ORDINARY-001"), "outside-window and ordinary predictions are excluded");
   const leagueLimited = await get("/learn-sync/v1/shadow?from=" + base + "&to=" + (base + 86400000) + "&leagues=nba");
-  ok(leagueLimited.status === 200 && leagueLimited.json.rows.length === 2, "the fast endpoint is independent of the legacy all-vault restore");
+  ok(leagueLimited.status === 200 && leagueLimited.json.rows.length === 1 && leagueLimited.json.rows[0].id === "SHADOW-001", "the day index can be narrowed to the selected league");
 }
 {
-  const legacy = make("LEGACY-SHADOW-001", 10, "ncaa");
+  const legacy = make("LEGACY-SHADOW-001", 34, "ncaa");
   await BUCKET.put("learn/" + user + "/b/" + legacy.id, JSON.stringify(legacy));
-  const q = await get("/learn-sync/v1/shadow?from=" + base + "&to=" + (base + 86400000));
+  const from = base + 86400000, to = base + 2 * 86400000;
+  const q = await get("/learn-sync/v1/shadow?from=" + from + "&to=" + to);
   ok(q.status === 200 && q.json.rows.some(x => x.id === legacy.id), "pre-index shadow batches are backfilled once and become available");
   ok(q.json.backfilled === true, "legacy backfill is reported");
-  const prefix = "learn/" + user + "/shadow-index/2026-12-22/_backfill.json";
+  const prefix = "learn/" + user + "/shadow-index/2026-12-23/_backfill.json";
   ok(data.has(prefix), "successful legacy backfill is marked to avoid rescanning the full vault on every click");
 }
 {
