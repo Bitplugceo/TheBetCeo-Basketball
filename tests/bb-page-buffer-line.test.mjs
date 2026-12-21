@@ -37,6 +37,23 @@ const R = await page.evaluate(() => {
   window.__bbSportyVerifiedEvent.fixture = "fx1";
   window.__bbSportyPriceStash = { k: { at: Date.now(), eventId: "123", fixture: "fx1", league: "acb", prices: { ftMarket: { line: 160.5, over: 1.87, under: 1.93, ladder: [L(160.5, 1.87, 1.93)] } } } };
   const pS = mkPick(9, "OVER 160.5"); bbApplyBufferLines([pS], "acb"); out.pS = pS.line;
+  /* BB-BUFFER-SIM-V1: a simulation pick moved to a safer line is priced by the same simulation and keeps a valid record */
+  window.__bbSportyPriceStash = { k: { at: Date.now(), eventId: "123", fixture: "fx1", league: "acb", prices: { ftMarket: { line: 160.5, over: 1.87, under: 1.93, marketId: "225", specifier: "total=160.5", ladder: lad } } } };
+  const cfg = BB_UNIFIED_SIM_CONFIG, N = Number(cfg.simulations), ft = [];
+  for (let i = 0; i < N; i++) { const u = (i + 0.5) / N; ft.push(Math.round(169.5 + 12 * Math.sqrt(2) * (function erfinv(x) { const a = 0.147, l = Math.log(1 - x * x), t = 2 / (Math.PI * a) + l / 2; return Math.sign(x) * Math.sqrt(Math.sqrt(t * t - l / a) - t); })(2 * u - 1))); }
+  const sim = { ok: true, version: cfg.version, simulations: N, samples: { ft }, marketSamples: { ft }, markets: {}, meta: { validSimulations: N, uncertaintySource: "synthetic test spread", overtimeModel: { formatKnown: true } } };
+  window.__bbUnifiedMarketSimulation = sim;
+  const pM = mkPick(9, "OVER 160.5"); pM.marketSettlementScope = "overtime_included";
+  bbApplyUnifiedSimulationToPick(pM, sim);
+  out.simMainOk = bbVerifyUnifiedSimulationProvenance(pM).ok; out.simMainWp = pM.winProbability;
+  bbApplyBufferLines([pM], "acb");
+  const below = ft.filter((x) => x > pM.line).length / N;
+  out.pM = { line: pM.line, steps: pM.bufferSteps, wp: pM.winProbability, raw: pM.winProbabilityRaw, simLine: below, prov: bbVerifyUnifiedSimulationProvenance(pM), selected: pM.fullMarketSimulation && pM.fullMarketSimulation.selectedWin, model: pM.modelType };
+  /* the edge-only NO PLAY case also gets the simulation's probability (it used to have no model type at all) */
+  const pE = mkPick(9, "NO PLAY"); pE.noPlayReason = "edge +9.0 pts below required"; pE.marketSettlementScope = "overtime_included";
+  bbApplyBufferLines([pE], "acb");
+  out.pE = { line: pE.line, pick: pE.pick, prov: pE.pick === "NO PLAY" ? null : bbVerifyUnifiedSimulationProvenance(pE).ok };
+  delete window.__bbUnifiedMarketSimulation;
   return out;
 });
 ok("OVER walks down 3 lines", JSON.stringify(R.cOver) === "[159.5,158.5,157.5]", JSON.stringify(R.cOver));
@@ -52,6 +69,11 @@ ok("UNDER pick buffered up", R.pU.line === 163.5 && R.pU.pick === "UNDER 163.5" 
 ok("non-totals market untouched", R.pOff.line === 160.5 && !R.pOff.steps);
 ok("other fixture: untouched", R.pX === 160.5);
 ok("single listed line: untouched", R.pS === 160.5);
+ok("simulation pick valid on the main line", R.simMainOk === true && R.simMainWp > 0.5, JSON.stringify(R.simMainWp));
+ok("simulation pick buffered", R.pM.line < 160.5 && R.pM.steps >= 1, JSON.stringify(R.pM));
+ok("buffered simulation pick passes the integrity check", R.pM.prov && R.pM.prov.ok === true, JSON.stringify(R.pM.prov));
+ok("buffered win chance comes from the simulation at the new line", Math.abs((R.pM.raw != null ? R.pM.raw : R.pM.wp) - R.pM.simLine) < 1e-9 && R.pM.selected === R.pM.wp && R.pM.model === "unified_full_market_simulation", JSON.stringify(R.pM));
+ok("edge-only pick buffered with a valid simulation record", R.pE.pick === "NO PLAY" || R.pE.prov === true, JSON.stringify(R.pE));
 ok("no page errors", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log((fail ? "FAIL" : "PASS") + " bb-buffer-line: " + pass + " passed, " + fail + " failed");

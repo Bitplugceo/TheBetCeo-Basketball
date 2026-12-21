@@ -64339,6 +64339,24 @@ if (!best || Number(e.at) > Number(best.at)) best = e;
 return best ? { entry: best, rec: best.prices[id] } : null;
 } catch (_e) { return null; }
 }
+/* BB-BUFFER-SIM-V1 (21 Dec 2026): until now a moved line took its win chance from the edge signal while the
+   simulation record kept the main line's, so the final integrity check ("simulation_probability_handoff_mismatch")
+   turned every moved simulation pick into NO PLAY (192 market rows on 19-21 Dec). A simulation pick now asks the
+   same simulation for the moved line; a line the simulation does not support is not used (the pick keeps its main line). */
+const BB_BUFFER_SIM_FIELDS = [ "winProbability", "pushProbability", "lossProbability", "decisiveWinProbability", "fullMarketSimulation", "simulationProbability", "simulationN", "simulationSource", "simulationVersion", "probabilitySource", "probabilityModel", "modelType", "winProbabilityRaw", "omegaCalibrated", "confidenceTrace", "simulationSettlementStatus", "simulationProjectionScope", "overtimeSettlementScope" ];
+function bbBufferSimTrial(p, pickText) {
+try {
+var sim = typeof window !== "undefined" ? window.__bbUnifiedMarketSimulation : null;
+if (!sim || sim.ok !== true || typeof bbApplyUnifiedSimulationToPick !== "function") return String(p.modelType || "") === "unified_full_market_simulation" ? false : null; /* null: no simulation this run, the edge signal prices the line as before */
+var t = Object.assign({}, p, { pick: pickText, displayPick: pickText });
+t.confidenceTrace = Object.assign({}, p.confidenceTrace || {});
+delete t.fullMarketSimulation; delete t.winProbabilityRaw; delete t.omegaCalibrated;
+bbApplyUnifiedSimulationToPick(t, sim);
+if (String(t.pick || "") !== pickText || !bbStrictFinite(t.winProbability)) return false;
+var v = typeof bbVerifyUnifiedSimulationProvenance === "function" ? bbVerifyUnifiedSimulationProvenance(t) : { ok: false };
+return v && v.ok ? t : false;
+} catch (_e) { return false; }
+}
 function bbApplyBufferLines(picks, league) {
 if (!Array.isArray(picks)) return 0;
 var moved = 0;
@@ -64375,7 +64393,9 @@ if (Number.isFinite(Number(saved.displayEdge))) p.displayEdge = Number(saved.dis
 p.pick = side + " " + c.line;
 var ev = bbEvalForPick(p, league);
 var evSide = /^OVER\b/i.test(String(ev && ev.pick || "")) ? "OVER" : /^UNDER\b/i.test(String(ev && ev.pick || "")) ? "UNDER" : "";
-if (ev && ev.ok && evSide === side && bbStrictFinite(ev.p)) applied = { c: c, ev: ev };
+var simT = null;
+if (ev && ev.ok && evSide === side && bbStrictFinite(ev.p)) simT = bbBufferSimTrial(p, side + " " + c.line);
+if (ev && ev.ok && evSide === side && bbStrictFinite(ev.p) && (simT !== null ? simT !== false : true)) applied = { c: c, ev: ev, sim: simT || null };
 else keys.forEach(function(k) { p[k] = saved[k]; });
 }
 if (!applied) return;
@@ -64384,9 +64404,15 @@ p.pick = txt; p.displayPick = txt; p.bufferedPickText = txt;
 p.noPlayReason = null; p.whyPick = null;
 if (Number.isFinite(Number(ev2.threshold))) p.effectiveThreshold = Number(ev2.threshold);
 var isHalf = Math.abs(c2.line * 2 - Math.round(c2.line * 2)) < 1e-9 && !Number.isInteger(c2.line);
+if (applied.sim) {
+/* BB-BUFFER-SIM-V1: the moved line is priced by the same 6,000-outcome simulation (and Omega calibration) as the main
+   line, so its probability and the simulation record agree and the final integrity check accepts it */
+BB_BUFFER_SIM_FIELDS.forEach(function(k) { if (applied.sim[k] === undefined) delete p[k]; else p[k] = applied.sim[k]; });
+} else {
 p.winProbability = Number(ev2.p);
 p.pushProbability = isHalf ? 0 : (bbStrictFinite(saved.pushProbability) ? Number(saved.pushProbability) : 0);
 p.lossProbability = Math.max(0, 1 - p.winProbability - p.pushProbability);
+}
 p.confidenceFinalized = false;
 var g = typeof resolveConfidenceGradeFromWinProbability === "function" ? resolveConfidenceGradeFromWinProbability(p.winProbability, league, mk) : null;
 bbSetFinalConfidenceGrade(p, g);
