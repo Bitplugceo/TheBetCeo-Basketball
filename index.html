@@ -44048,18 +44048,29 @@ async function bbArchivePull(sub) {
     const _memo = window.__bbArchivePullMemo && window.__bbArchivePullMemo["status|" + user];
     if (_memo && Date.now() - _memo.at < 60000) return _memo.val;
   }
-  try {
-    const res = await bbArchiveFetch(bbArchiveUrl(sub), { method: "GET", headers: { "X-Engine-User": user } });
-    const data = await res.json().catch(() => null);
-    if (!res.ok || !data || data.ok !== true) return { ok: false, reason: data && data.error || "http_" + res.status };
-    const _out = { ok: true, body: data.body || null, savedAt: data.savedAt || null, status: data.status || null,
-      r2: data.r2 || null, recordId: data.recordId || null, sha256: data.sha256 || null, items: data.items || null,
-      pointer: data.chunked === true ? { runId: data.runId || null, total: data.total, fingerprint: data.fingerprint || null, parts: data.parts || null } : null };
-    if (sub === "status") (window.__bbArchivePullMemo = window.__bbArchivePullMemo || {})["status|" + user] = { at: Date.now(), val: _out };
-    return _out;
-  } catch (e) {
-    return { ok: false, reason: String(e && e.message || e) };
+  const recordRead = String(sub || "").indexOf("records/") === 0;
+  let lastError = "";
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const res = await bbArchiveFetch(bbArchiveUrl(sub), { method: "GET", headers: { "X-Engine-User": user } }, 20000);
+      const data = await res.json().catch(() => null);
+      if (res.ok && data && data.ok === true) {
+        const _out = { ok: true, body: data.body || null, savedAt: data.savedAt || null, status: data.status || null,
+          r2: data.r2 || null, recordId: data.recordId || null, sha256: data.sha256 || null, items: data.items || null,
+          pointer: data.chunked === true ? { runId: data.runId || null, total: data.total, fingerprint: data.fingerprint || null, parts: data.parts || null } : null };
+        if (sub === "status") (window.__bbArchivePullMemo = window.__bbArchivePullMemo || {})["status|" + user] = { at: Date.now(), val: _out };
+        return _out;
+      }
+      lastError = data && data.error || "http_" + res.status;
+      const retryable = res.status === 429 || res.status >= 500 || (recordRead && res.status === 404);
+      if (!retryable || attempt === 3) return { ok: false, reason: lastError, status: res.status, retryable: retryable };
+    } catch (e) {
+      lastError = String(e && e.message || e);
+      if (attempt === 3) return { ok: false, reason: lastError, retryable: true };
+    }
+    await new Promise(function (resolve) { setTimeout(resolve, 300 * Math.pow(2, attempt)); });
   }
+  return { ok: false, reason: lastError || "transient_read_failed", retryable: true };
 }
 /* The one envelope writer for every archive category (immutable, content-addressed:
    the record id is the SHA-256 of the exact bytes). Corrections are NEW records with
@@ -44185,32 +44196,72 @@ function bbArchiveBuildPickRecord(p) {
     reproducible: !!(p.windowIdentities && p.resolvedConfig && p.windowIdentities.contextMatchesPick !== false)
   };
 }
-function bbArchiveLoadQueue() {
-  try {
-    const raw = localStorage.getItem(BB_ARCHIVE_QUEUE_KEY);
-    const v = raw ? JSON.parse(raw) : null;
-    if (v && typeof v === "object" && v.records && typeof v.records === "object") {
-      if (!Array.isArray(v.overflow)) v.overflow = [];
-      return v;
-    }
-  } catch (_e) {}
-  return { records: {}, overflow: [] };
+let BB_ARCHIVE_QUEUE_MEM = null;
+let BB_ARCHIVE_QUEUE_READY = null;
+let BB_ARCHIVE_QUEUE_WRITE = Promise.resolve();
+function bbArchiveEmptyQueue() { return { records: {}, overflow: [] }; }
+function bbArchiveParseQueue(v) {
+  if (!v || typeof v !== "object" || !v.records || typeof v.records !== "object" || Array.isArray(v.records)) return null;
+  if (!Array.isArray(v.overflow)) v.overflow = [];
+  return v;
 }
-function bbArchiveSaveQueue(q) {
-  try {
-    const text = JSON.stringify(q);
-    let prevLen = Infinity;
-    try { const prev = localStorage.getItem(BB_ARCHIVE_QUEUE_KEY); prevLen = prev == null ? Infinity : prev.length; } catch (_eP) {}
-    if (text.length > BB_ARCHIVE_MAX_QUEUE_BYTES && !(text.length <= prevLen)) {
-      bbArchiveLog("PENDING-SNAPSHOT STORE AT CAPACITY — save refused so nothing is silently truncated", { bytes: text.length, cap: BB_ARCHIVE_MAX_QUEUE_BYTES });
-      try { bbArchiveAlertThrottled("store_full", "[archive] pending-snapshot store full (" + text.length + " bytes) — flush blocked; open the app online so the queue can drain to R2"); } catch (_eA) {}
-      return false;
+function bbArchiveQueueMerge(base, extra) {
+  const out = bbArchiveParseQueue(base) || bbArchiveEmptyQueue();
+  const add = bbArchiveParseQueue(extra);
+  if (!add) return out;
+  const has = new Set(Object.keys(out.records).concat(out.overflow.map(function (r) { return String(r && r.signature || ""); })));
+  Object.keys(add.records).forEach(function (sig) { if (!has.has(String(sig))) { out.records[sig] = add.records[sig]; has.add(String(sig)); } });
+  add.overflow.forEach(function (r) { const sig = String(r && r.signature || ""); if (sig && !has.has(sig)) { out.overflow.push(r); has.add(sig); } });
+  return out;
+}
+async function bbArchiveEnsureQueueReady() {
+  if (BB_ARCHIVE_QUEUE_MEM) return BB_ARCHIVE_QUEUE_MEM;
+  if (BB_ARCHIVE_QUEUE_READY) return BB_ARCHIVE_QUEUE_READY;
+  BB_ARCHIVE_QUEUE_READY = (async function () {
+    let idbQueue = null, legacyQueue = null, idbError = null;
+    try { idbQueue = bbArchiveParseQueue(await _bbIdbTx("readonly", function (store) { return store.get(BB_ARCHIVE_QUEUE_KEY); }, 8000)); }
+    catch (e) { idbError = e; }
+    try { const raw = localStorage.getItem(BB_ARCHIVE_QUEUE_KEY); legacyQueue = raw ? bbArchiveParseQueue(JSON.parse(raw)) : null; } catch (_e) {}
+    if (idbQueue) BB_ARCHIVE_QUEUE_MEM = bbArchiveQueueMerge(idbQueue, legacyQueue);
+    else BB_ARCHIVE_QUEUE_MEM = legacyQueue || bbArchiveEmptyQueue();
+    if (legacyQueue) {
+      try {
+        await _bbIdbTx("readwrite", function (store) { store.put(BB_ARCHIVE_QUEUE_MEM, BB_ARCHIVE_QUEUE_KEY); return null; }, 10000);
+        try { localStorage.removeItem(BB_ARCHIVE_QUEUE_KEY); } catch (_removeLegacy) {}
+        bbArchiveLog("pending-snapshot queue migrated to IndexedDB", { records: Object.keys(BB_ARCHIVE_QUEUE_MEM.records).length, overflow: BB_ARCHIVE_QUEUE_MEM.overflow.length });
+      } catch (e) {
+        bbArchiveLog("pending-snapshot legacy queue kept for migration retry; IndexedDB is unavailable", { error: String(e && e.message || e), previousReadError: idbError && String(idbError.message || idbError) });
+      }
+    } else if (idbError) {
+      bbArchiveLog("pending-snapshot queue IndexedDB read failed; new queue remains in memory until persistence is available", { error: String(idbError && idbError.message || idbError) });
     }
-    localStorage.setItem(BB_ARCHIVE_QUEUE_KEY, text);
+    return BB_ARCHIVE_QUEUE_MEM;
+  })().catch(function (e) {
+    BB_ARCHIVE_QUEUE_READY = null;
+    if (!BB_ARCHIVE_QUEUE_MEM) BB_ARCHIVE_QUEUE_MEM = bbArchiveEmptyQueue();
+    bbArchiveLog("pending-snapshot queue initialization failed; keeping an in-memory queue for this session", { error: String(e && e.message || e) });
+    return BB_ARCHIVE_QUEUE_MEM;
+  });
+  return BB_ARCHIVE_QUEUE_READY;
+}
+function bbArchiveLoadQueue() {
+  if (!BB_ARCHIVE_QUEUE_MEM) BB_ARCHIVE_QUEUE_MEM = bbArchiveEmptyQueue();
+  return BB_ARCHIVE_QUEUE_MEM;
+}
+async function bbArchiveSaveQueue(q) {
+  const next = bbArchiveParseQueue(q) || bbArchiveEmptyQueue();
+  BB_ARCHIVE_QUEUE_MEM = next;
+  const snapshot = JSON.parse(JSON.stringify(next));
+  BB_ARCHIVE_QUEUE_WRITE = BB_ARCHIVE_QUEUE_WRITE.catch(function () {}).then(function () {
+    return _bbIdbTx("readwrite", function (store) { store.put(snapshot, BB_ARCHIVE_QUEUE_KEY); return null; }, 10000);
+  });
+  try {
+    await BB_ARCHIVE_QUEUE_WRITE;
+    try { localStorage.removeItem(BB_ARCHIVE_QUEUE_KEY); } catch (_removeLegacy) {}
     return true;
-  } catch (_eQuota) {
-    bbArchiveLog("PENDING-SNAPSHOT store write failed (storage quota?) — nothing was saved", { error: String(_eQuota && _eQuota.message || _eQuota) });
-    try { if (typeof triggerGlobalEngineAlert === "function") triggerGlobalEngineAlert("[archive] pending-snapshot store write failed — unverified snapshots are NOT saved; check device storage"); } catch (_eA) {}
+  } catch (e) {
+    bbArchiveLog("PENDING-SNAPSHOT IndexedDB queue write failed — queue retained in memory for retry", { error: String(e && e.message || e), records: Object.keys(next.records).length, overflow: next.overflow.length });
+    try { bbArchiveAlertThrottled("queue_idb_write", "[archive] pending-snapshot IndexedDB write failed — records are retained in memory for this session and will retry; keep the app open until online sync completes"); } catch (_alert) {}
     return false;
   }
 }
@@ -44242,11 +44293,12 @@ function bbArchiveQueueInsert(q, record, opts) {
   }
   return true;
 }
-function bbArchiveQueueRecord(record) {
+async function bbArchiveQueueRecord(record) {
   if (!record || !record.signature) return false;
+  await bbArchiveEnsureQueueReady();
   const q = bbArchiveLoadQueue();
   if (!bbArchiveQueueInsert(q, record)) return false;
-  return bbArchiveSaveQueue(q);
+  return await bbArchiveSaveQueue(q);
 }
 function bbArchiveFlagPreview(p) {
   if (!p || p.isShadow) return;
@@ -44290,6 +44342,7 @@ async function bbArchiveWriteAndVerifyPick(rec) {
 }
 async function bbArchiveFlushSamples() {
   if (g_bbArchiveFlushInFlight) return { ok: false, reason: "in_flight" };
+  await bbArchiveEnsureQueueReady();
   let q = bbArchiveLoadQueue();
   const sigs = Object.keys(q.records || {});
   if (!sigs.length && !(Array.isArray(q.overflow) && q.overflow.length)) return { ok: true, skipped: true, verified: 0 };
@@ -44321,7 +44374,7 @@ async function bbArchiveFlushSamples() {
         q = bbArchiveLoadQueue();
         if (Array.isArray(q.overflow) && q.overflow.length) q.overflow = q.overflow.filter(r => !r || doneSigs.indexOf(String(r.signature)) === -1);
         doneSigs.forEach(s => { delete q.records[s]; });
-        bbArchiveSaveQueue(q);
+        await bbArchiveSaveQueue(q);
         const info = {};
         okRes.forEach(r => { info[r.sig] = { checksum: r.checksum, recordId: r.recordId }; });
         bbArchiveMarkSignaturesVerified(doneSigs, info);
@@ -44341,7 +44394,7 @@ async function bbArchiveFlushSamples() {
         });
         if (Array.isArray(q.overflow)) q.overflow = q.overflow.filter(r => !r || deadSigs.indexOf(String(r.signature)) === -1);
         deadSigs.forEach(s => { delete q.records[s]; });
-        bbArchiveSaveQueue(q);
+        await bbArchiveSaveQueue(q);
         bbArchiveLog("pick record permanently rejected — moved to the dead-letter list so the queue keeps draining", { count: permanent.length, reason: permanent[0].reason });
         bbArchiveAlertThrottled("dead_letter", "[archive] " + permanent.length + " pick record(s) were rejected by the server (" + permanent[0].reason + ") and set aside; the rest of the queue keeps uploading");
       }
@@ -44366,6 +44419,7 @@ async function bbArchiveFlushSamples() {
 }
 async function bbArchiveVerifyPendingPicks() {
   if (!bbArchiveUser()) return { ok: false, reason: "no_user" };
+  await bbArchiveEnsureQueueReady();
   const st = typeof g_trackerState !== "undefined" ? g_trackerState : null;
   const q = bbArchiveLoadQueue();
   let added = 0;
@@ -44382,13 +44436,14 @@ async function bbArchiveVerifyPendingPicks() {
     const rec = bbArchiveBuildPickRecord(p);
     if (rec && bbArchiveQueueInsert(q, rec, { backlog: true })) { added++; room--; }
   }));
-  if (added && !bbArchiveSaveQueue(q)) added = 0;
+  if (added && !(await bbArchiveSaveQueue(q))) added = 0;
   const r = await bbArchiveFlushSamples();
   return Object.assign({ queued: added }, r);
 }
 async function bbArchiveOnPicksChanged(newPicks) {
   try {
     if (!bbArchiveUser()) return;
+    await bbArchiveEnsureQueueReady();
     const q = bbArchiveLoadQueue();
     let added = 0;
     (Array.isArray(newPicks) ? newPicks : []).forEach(p => {
@@ -44399,7 +44454,7 @@ async function bbArchiveOnPicksChanged(newPicks) {
       if (rec && bbArchiveQueueInsert(q, rec)) added++;
     });
     if (added) {
-      if (bbArchiveSaveQueue(q)) await bbArchiveFlushSamples();
+      if (await bbArchiveSaveQueue(q)) await bbArchiveFlushSamples();
     }
     bbArchiveScheduleTrackerBackup();
   } catch (_e) {}
@@ -63510,7 +63565,7 @@ async function bbAppendCloudbetFixtures(league, targetLocalKey, myToken, sel) {
       if (!e) return false;
       const ts = Number(e.estimateStartTime) || 0;
       if (!(ts > Date.now()) || getLocalDateKeyFromISO(new Date(ts).toISOString()) !== target) return false;
-      const leagueKey = matchSportyTournamentToLeague({ name: String(e.__tn || e.tournamentName || e.competitionName || ""), category: { name: String(e.__tcat || e.categoryName || e.country || "") }, sport: { name: "Basketball" } }, options);
+      const leagueKey = bbMatchCloudbetTournamentToLeague({ id: e.__tid, name: String(e.__tn || e.tournamentName || e.competitionName || ""), category: { name: String(e.__tcat || e.categoryName || e.country || "") }, sport: { name: "Basketball" } }, options);
       return String(leagueKey || "") === String(league);
     });
     let added = 0;
@@ -75145,41 +75200,34 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
    fixture toolbar's day (Today until Tomorrow is tapped) and is kept when the league changes. Until the snapshot
    has loaded, or if it cannot be read, every league stays listed (nothing is hidden on a guess). */
 (function bbDayLeaguesInstall() {
-if (typeof document === "undefined") return;
-var busy = false, again = false, last = null;
-function sel() { return document.getElementById("leagueSelect"); }
-function showAll(s) { Array.prototype.forEach.call(s.options, function(o) { if (o.dataset.bbDayHidden === "1") { o.hidden = false; o.disabled = false; delete o.dataset.bbDayHidden; } }); Array.prototype.forEach.call(s.querySelectorAll("optgroup"), function(g) { g.hidden = false; }); }
-async function apply() {
-if (busy) { again = true; return last; }
-busy = true;
-try {
-var s = sel(), AP = window.BBAutoParlay; if (!s) return null;
-if (!AP || typeof AP.bbAllLeaguesForDay !== "function" || typeof bbSportyGetList !== "function") return null;
-var day = window.__bbFixtureDay === 1 ? 1 : 0;
-try { await bbSportyGetList(bbWorkerBase(), BB_SP_LOOKUP_PAGES, false); } catch (_e) { showAll(s); return null; }
-var c = typeof _bbSpListCache !== "undefined" ? _bbSpListCache : null;
-if (!c || !Array.isArray(c.events) || !c.events.length || (c.early && !c.complete)) { showAll(s); return null; }
-var dk = typeof getLocalDateKey === "function" ? getLocalDateKey(day) : "";
-var res = AP.bbAllLeaguesForDay(dk), have = res && res.leagues || {}, shown = 0;
-Array.prototype.forEach.call(s.options, function(o) {
-if (!o.value) return;
-var keep = !!have[o.value] || o.value === s.value;
-o.hidden = !keep; o.disabled = !keep && o.value !== s.value;
-if (keep) { delete o.dataset.bbDayHidden; shown++; } else o.dataset.bbDayHidden = "1";
-});
-Array.prototype.forEach.call(s.querySelectorAll("optgroup"), function(g) { g.hidden = !Array.prototype.some.call(g.querySelectorAll("option"), function(o) { return !o.hidden; }); });
-last = { day: day, dayKey: dk, shown: shown, leagues: Object.keys(have).length, unmatched: (res.unmatched || []).length, at: Date.now() };
-try { engineDebug("League list: only leagues with matches " + (day === 1 ? "tomorrow" : "today") + " (Cloudbet fixture list)", last); } catch (_d) {}
-try { if (window.bbLeaguePicker && typeof window.bbLeaguePicker.refresh === "function") window.bbLeaguePicker.refresh(); } catch (_r) {}
-return last;
-} finally {
-busy = false;
-if (again) { again = false; setTimeout(apply, 0); }
-}
-}
-window.bbDayLeagues = { apply: apply, state: function() { return last; } };
-function start() { setTimeout(apply, 1500); setInterval(function() { if (!document.hidden) apply(); }, 10 * 60e3); }
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+  /* BB-AUTO-PARLEY-COMPLETE-AND-ARCHIVE-IDB-V1: main-page league picker always shows the full registry.
+     Day-specific filtering is deliberately owned by Auto Parley's separate league picker only. */
+  if (typeof document === "undefined") return;
+  function select() { return document.getElementById("leagueSelect"); }
+  function showAll(s) {
+    if (!s || !s.options) return 0;
+    var n = 0;
+    Array.prototype.forEach.call(s.options, function (o) {
+      if (!o || !o.value) return;
+      o.hidden = false; o.disabled = false;
+      if (o.dataset && o.dataset.bbDayHidden === "1") delete o.dataset.bbDayHidden;
+      n++;
+    });
+    Array.prototype.forEach.call(s.querySelectorAll("optgroup"), function (g) { g.hidden = false; });
+    try { if (window.bbLeaguePicker && typeof window.bbLeaguePicker.refresh === "function") window.bbLeaguePicker.refresh(); } catch (_e) {}
+    return n;
+  }
+  var last = null;
+  function apply() {
+    var s = select();
+    if (!s) return null;
+    var n = showAll(s);
+    last = { mode: "full-registry", shown: n, leagues: n, day: window.__bbFixtureDay === 1 ? 1 : 0, at: Date.now() };
+    return last;
+  }
+  window.bbDayLeagues = { apply: apply, state: function () { return last; } };
+  function init() { apply(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();
 (function bbViewportFill() {
 if (typeof document === "undefined") return;
@@ -75310,10 +75358,11 @@ font-size:16px;font-weight:900;cursor:pointer;
 width:36px;height:32px;margin:0;border:0;border-left:1px solid #333;border-right:1px solid #333;
 background:#121212;color:#fff;text-align:center;font-size:14px;font-weight:900;
 }
-#apDayWrap{position:relative;display:inline-block}
+#apToolbar{position:relative;z-index:50;overflow:visible}
+#apDayWrap{position:relative;z-index:51;display:inline-block}
 #apDayBtn{min-width:96px;justify-content:center}
 #apDayMenu{
-display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:20;
+display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:52;
 background:#1e1e1e;border:1px solid #444;border-radius:10px;
 min-width:120px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.45);
 }
@@ -75332,7 +75381,7 @@ flex-shrink:0;min-height:20px;
 #apBar{
 height:4px;background:#222;flex-shrink:0;
 }
-#apStatusRow{display:flex;align-items:center;gap:7px;position:relative;flex-shrink:0}
+#apStatusRow{display:flex;align-items:center;gap:7px;position:relative;z-index:1;flex-shrink:0}
 #apStatusRow #apStatus{flex:1 1 auto;min-width:0;padding-right:8px}
 #bbStrictQualificationControl{display:inline-flex;align-items:center;flex:0 0 auto;margin:0;padding:0;white-space:nowrap}
 #bbDisableStrictQualification{display:inline-flex;align-items:center;justify-content:center;min-width:52px;height:27px;margin:0;padding:0 9px;
@@ -76964,16 +77013,9 @@ var out = [];
 Array.prototype.forEach.call(sel.options, function(o) {
 if (!o.value || o.value === "unknown") return;
 if (typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague(o.value, o.textContent)) return;
-var ok = true;
-try {
-ok = typeof isAutoFetchLeague === "function" ? isAutoFetchLeague(o.value) : true;
-} catch (e) {
-ok = true;
-}
-if (ok) out.push({
-v: o.value,
-t: String(o.textContent || o.value).trim()
-});
+/* Cloudbet supplies fixtures for competitions that have no separate historical/stats provider.
+   Do not use isAutoFetchLeague() as an Auto Parley fixture-eligibility filter. */
+out.push({ v: o.value, t: String(o.textContent || o.value).trim() });
 });
 return out;
 }
@@ -77088,6 +77130,25 @@ function spDayKeyOfMs(ms) {
 var d = new Date(ms);
 return "" + d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
 }
+function bbMatchCloudbetTournamentToLeague(tournament, options) {
+  var t = tournament || {}, opts = Array.isArray(options) ? options : [];
+  var named = matchSportyTournamentToLeague({ name: t.name || t.tournamentName || "", category: t.category || t.categoryName || t.country || "", sport: { name: "Basketball" } }, opts);
+  if (named) return named;
+  var rawId = String(t.id || t.__tid || t.key || t.competitionKey || "").toLowerCase();
+  if (!rawId) return null;
+  var slug = rawId.replace(/^basketball[-_:]?/, "").replace(/[^a-z0-9]+/g, "");
+  if (!slug) return null;
+  var candidates = opts.map(function (o) {
+    var key = String(o && o.v || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+    return { v: o && o.v, key: key };
+  }).filter(function (o) { return o.key.length >= 3 && slug.endsWith(o.key); });
+  if (!candidates.length) return null;
+  candidates.sort(function (a, b) { return b.key.length - a.key.length || String(a.v).localeCompare(String(b.v)); });
+  var longest = candidates[0].key.length;
+  var best = candidates.filter(function (o) { return o.key.length === longest; });
+  var unique = Array.from(new Set(best.map(function (o) { return String(o.v); })));
+  return unique.length === 1 ? unique[0] : null;
+}
 function bbAllLeaguesForDay(dayKey) {
 var c = spCache(), res = {
 leagues: {},
@@ -77137,7 +77198,7 @@ root.__bbSportyTournaments = _spMemo.tourn;
 groups.forEach(function(g, gk) {
 var key;
 if (_spMemo.map.has(gk)) key = _spMemo.map.get(gk); else {
-key = matchSportyTournamentToLeague(g, opts);
+key = bbMatchCloudbetTournamentToLeague(g, opts);
 _spMemo.map.set(gk, key);
 }
 res.total += g.count;
@@ -77299,6 +77360,7 @@ if (!rows.length) {
 var noMatches = q ? "No leagues match your search for " + dayName + "." : day.total === 0 ? "No SportyBet basketball matches found for " + dayName + "." : "Cloudbet has " + day.total + " match" + (day.total === 1 ? "" : "es") + " for " + dayName + ", but none map to a league in your engine.";
 extra += '<div class="apMuted" style="padding:18px 8px">' + esc(noMatches) + "</div>";
 }
+if (day.unmatched.length) { var _unmapped = day.unmatched.slice(0, 8).map(function (x) { return String(x.name || "Unknown competition") + " (" + (Number(x.count) || 0) + ")"; }).join(", "); extra += '<div class="apMuted" style="padding:10px 8px">Cloudbet competitions not mapped to your league registry: ' + esc(_unmapped) + (day.unmatched.length > 8 ? " +" + (day.unmatched.length - 8) + " more" : "") + '</div>'; }
 if (day.failedPages.length) extra += '<div class="apMuted" style="padding:10px 8px">Some Cloudbet fixture pages failed to load. List may be incomplete. <button type="button" id="apLeagueRetry">Retry</button></div>';
 if (!allFresh()) extra += '<div class="apMuted" style="padding:10px 8px;font-size:12px">Showing saved Cloudbet fixture list — refresh will retry automatically.</div>';
 if ((!allFresh() || day.failedPages.length) && !_allRetryTimer) {
@@ -110124,5 +110186,7 @@ html.v4-flow #v4TopStrip{display:block}
   window.installResultsView({ storageKey: "bb_results_leagues_v1", rows: rows });
 })();
 </script>
+
+<!-- BB-AUTO-PARLEY-COMPLETE-AND-ARCHIVE-IDB-V1 -->
 </body>
 </html>
