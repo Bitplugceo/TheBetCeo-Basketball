@@ -15,6 +15,6 @@ jobs:
           RAW: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           T="$(printf '%s' "$RAW" | tr -d '[:space:]')"
-          CF_TOKEN="$T" CF_ACC="c5da7775c48475130285f1ebafd15c20" python3 tools/cf-usage.py --guard 90000
+          CF_TOKEN="$T" CF_ACC="c5da7775c48475130285f1ebafd15c20" python3 tools/cf-usage.py --guard 95000
           CF_TOKEN="$T" CF_ACC="c5da7775c48475130285f1ebafd15c20" python3 tools/cf-usage.py
           CF_TOKEN="$T" CF_ACC="c5da7775c48475130285f1ebafd15c20" python3 tools/r2-sizes.py

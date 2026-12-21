@@ -1,0 +1,22 @@
+import fs from "node:fs";
+const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+let pass = 0, fail = 0;
+function ok(name, condition) { if (condition) pass++; else { fail++; console.error("FAIL:", name); } }
+const dayCss = html.slice(html.indexOf("#apDayMenu{"), html.indexOf("#apDayMenu button{"));
+const dayHandlers = html.slice(html.indexOf("function positionApDayMenu()"), html.indexOf('$("apSettingsBtn").addEventListener'));
+const reuseFn = html.slice(html.indexOf("function apShadowSlatePicksFor(g)"), html.indexOf("function pendingFor(dk)"));
+const predictFn = html.slice(html.indexOf("async function predictOne(g)"), html.indexOf("/* AP-REUSE-TRACKED-V1", html.indexOf("async function predictOne(g)")));
+ok("unmapped-competition paragraph removed from the UI", !html.includes("Cloudbet competitions not mapped to your league registry:"));
+ok("unmapped competitions remain in debug logging", html.includes("Cloudbet competitions are not mapped to the engine league registry"));
+ok("date menu uses fixed viewport positioning and top-level stacking", dayCss.includes("position:fixed") && dayCss.includes("z-index:2147483000"));
+ok("date menu is moved into document.body before opening", dayHandlers.includes("document.body.appendChild(menu)"));
+ok("date menu coordinates are clamped inside the viewport", dayHandlers.includes("getBoundingClientRect()") && dayHandlers.includes("vw - mw - 8") && dayHandlers.includes("vh - mh - 8"));
+ok("date menu repositions on scroll and resize", dayHandlers.includes('addEventListener("resize", positionApDayMenu') && dayHandlers.includes('addEventListener("scroll", positionApDayMenu'));
+ok("only verified learner shadow batches can be reused", reuseFn.includes("b.shadowSlate !== true") && reuseFn.includes("b.fastInputs.verified !== true") && reuseFn.includes("bbALSnapshotHashValid"));
+ok("shadow reuse requires exact league, team, kickoff and pregame identity", reuseFn.includes("b.eventIdentityVerified !== true") && reuseFn.includes("gh !== bh || ga !== ba") && reuseFn.includes("Math.abs(be - ko) > 2 * 36e5"));
+ok("shadow reuse is time-bounded to the 36-hour shadow horizon", reuseFn.includes("maxAge = 36 * 36e5") && reuseFn.includes("now - captured <= maxAge"));
+ok("Auto Parley tries shadow cache before full fixture/stat loading", predictFn.indexOf("apShadowSlatePicksFor(g)") >= 0 && predictFn.indexOf("apShadowSlatePicksFor(g)") < predictFn.indexOf('if (!hasFixture(g.league, g.value))'));
+ok("cached path skips the full stats/engine run", predictFn.includes("verified precomputed shadow prediction reused — full stats fetch and engine run skipped"));
+ok("learner vault is restored before the Auto Parley scan", html.includes("await apEnsureShadowVaultReady()"));
+console.log("Auto Parley shadow-cache page tests: " + pass + " passed, " + fail + " failed");
+if (fail) process.exit(1);

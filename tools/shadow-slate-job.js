@@ -10,7 +10,7 @@
 
    Environment:
      BB_SHADOW_MAX        games per run (default 60)
-     BB_SHADOW_HORIZON_H  predict games starting within this many hours (default 8)
+     BB_SHADOW_HORIZON_H  predict games starting within this many hours (default 36)
      BB_SHADOW_LEAGUES    optional comma list of league keys
      BB_SHADOW_DRY        "1" = list due games only, predict nothing
      BB_SHADOW_TIMEOUT_MIN overall budget (default 50)
@@ -65,7 +65,7 @@ async function main() {
     return 1;
   }
   const max = Number(process.env.BB_SHADOW_MAX) || 60;
-  const horizon = Number(process.env.BB_SHADOW_HORIZON_H) || 8;
+  const horizon = Number(process.env.BB_SHADOW_HORIZON_H) || 36;
   const budgetMs = (Number(process.env.BB_SHADOW_TIMEOUT_MIN) || 50) * 60000;
   const qs = new URLSearchParams({ bbShadowSlate: "1", max: String(max), horizonH: String(horizon) });
   if (process.env.BB_SHADOW_LEAGUES) qs.set("leagues", process.env.BB_SHADOW_LEAGUES);
@@ -100,8 +100,8 @@ async function main() {
     const r = await fetch(workerBaseUrl() + "/budget/v1/automation", { method, headers: h, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => null); if (!r.ok || !j || !j.ok) throw new Error("budget route HTTP " + r.status); return j;
   };
-  /* BB-CF-GUARD-V1 (owner order 18 Dec 2026: background jobs may use the account up to 90,000 a day; owner order 18 Dec: 90k background, 10k for the app). The workflow
-     reads the account's REAL count for today from Cloudflare's analytics and passes what is left below 90,000
+  /* BB-CF-GUARD-V2 (owner order 21 Dec 2026: background jobs may use the account up to 95,000 a day, leaving 5,000 for app use). The workflow
+     reads the account's REAL count for today from Cloudflare's analytics and passes what is left below 95,000
      (BB_CF_LEFT). A page request can cost the account two requests (/bb/* goes on to the bb-engine worker), so a
      run gets at most half of it. Without that reading (no token, analytics down) the old blind allowance applies:
      40,000 counted requests a day for all background jobs together. */
@@ -114,11 +114,11 @@ async function main() {
     if (cfLeft != null) {
       /* BB-CF-PACE-V1 (18 Dec 2026): spread what is left over the hours left in the UTC day (at most twice the even
          pace, never under 1,000 page requests while that much is left), so an early heavy hour cannot use the whole
-         90,000 and stop the slate for the rest of the day. */
+         95,000 and stop the slate for the rest of the day. */
       const half = Math.floor(cfLeft / 2), hoursLeft = Math.max(1, 24 - new Date().getUTCHours());
       const paced = Math.min(half, Math.max(1000, Math.floor(2 * half / hoursLeft)));
       budgetLeft = Math.min(b.left, paced);
-      console.log("Cloudflare (whole account, today): " + cfLeft + " requests left before 90,000; " + hoursLeft + " h left in the UTC day; this run's share: " + budgetLeft + " page requests.");
+      console.log("Cloudflare (whole account, today): " + cfLeft + " requests left before 95,000; " + hoursLeft + " h left in the UTC day; this run's share: " + budgetLeft + " page requests.");
     } else {
       budgetLeft = Math.max(0, Math.min(b.left, BLIND_DAILY - (Number(b.used) || 0)));
       console.log("Cloudflare usage not read - blind allowance: " + budgetLeft + " of " + BLIND_DAILY + " left today.");

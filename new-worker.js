@@ -5340,8 +5340,8 @@ var BB_LOCK_DAILY_WRONG_MAX = 20;
    BB-CF-GUARD-V1 (owner order 18 Dec 2026: "raise the limit even up to 95,000"): the real stop is now the whole
    account's count read from Cloudflare's analytics before every job (tools/cf-usage.py --guard 95000); this
    allowance only adds up what the jobs report (in page requests), with the same ceiling.
-   Owner order 18 Dec 2026 (later): "70k for background and 30k for me using the app": the ceiling is 90,000. Owner order 18 Dec 2026 (latest): "90k background and 10k for me", for every engine. */
-const BB_AUTOMATION_DAILY = 90000;
+   Owner order 21 Dec 2026: "95k for background and 5k reserved for me using the app", for every background job. */
+const BB_AUTOMATION_DAILY = 95000;
 async function bbAutomationBudgetRoute(request, env) {
   const J = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
   if (!env || !env.BRAIN_BUCKET) return J({ ok: false, error: "no_bucket" }, 503);
