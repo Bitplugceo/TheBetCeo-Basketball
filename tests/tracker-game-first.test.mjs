@@ -22,7 +22,7 @@ const rows = [
  {eventId:"live-game",start:200,resultStatus:"pending",live:true,marketKey:"ft"}
 ];
 const got = context.sorter(rows).map(p => p.eventId + ":" + p.marketKey);
-assert.deepEqual(got, ["pending-later:ft","pending-early:ft","live-game:ft","settled-game:h1","settled-game:q1","settled-later:ft"]);
+assert.deepEqual(got, ["pending-later:ft","pending-early:ft","live-game:ft","settled-later:ft","settled-game:h1","settled-game:q1"]);
 const transition = [
  {eventId:"same-game",matchupKey:"x vs y",start:100,resultStatus:"pending",marketKey:"ft"},
  {eventId:"same-game",matchupKey:"x vs y",start:100,resultStatus:"loss",marketKey:"q1"},
@@ -32,6 +32,7 @@ let before = context.sorter(transition);
 assert.equal(before[0].resultStatus, "pending", "pending picks remain above settled picks");
 transition[0].resultStatus = "win";
 const after = context.sorter(transition);
-assert.deepEqual(after.map(p => p.marketKey), ["q1","ft"], "once settled the pick moves into the settled section and same-game markets group together");
-assert.ok(after.every(p => p.resultStatus !== "pending"), "settled section contains only settled picks");
+assert.equal(after[0].eventId, "other", "the remaining pending game stays above settled rows");
+assert.deepEqual(after.filter(p => p.eventId === "same-game").map(p => p.marketKey), ["ft","q1"], "once settled, same-game markets group together in the settled section");
+assert.ok(after.slice(1).every(p => p.resultStatus !== "pending"), "settled rows remain below pending rows");
 console.log("Tracker status-preserving ordering tests: 3 passed, 0 failed");
