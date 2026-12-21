@@ -86,7 +86,7 @@ jobs:
         if: steps.guard.outputs.skip != '1' && steps.cf.outputs.over != '1'
         env:
           BB_CF_LEFT: ${{ steps.cf.outputs.left }}
-          BB_SHADOW_MAX: ${{ github.event.inputs.max || '150' }}
+          BB_SHADOW_MAX: ${{ github.event.inputs.max || '200' }}
           BB_SHADOW_HORIZON_H: ${{ github.event.inputs.horizon_h || '36' }}
           BB_SHADOW_LEAGUES: ${{ github.event.inputs.leagues || '' }}
           BB_SHADOW_DRY: ${{ github.event.inputs.dry_run || '0' }}
