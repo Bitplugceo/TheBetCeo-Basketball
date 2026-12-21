@@ -64,7 +64,7 @@ async function main() {
     console.log("Playwright is not installed; run `npm i --no-save playwright && npx playwright install --with-deps chromium` first.");
     return 1;
   }
-  const max = Number(process.env.BB_SHADOW_MAX) || 60;
+  const max = Math.max(1, Math.min(200, Number(process.env.BB_SHADOW_MAX) || 200));
   const horizon = Number(process.env.BB_SHADOW_HORIZON_H) || 36;
   const budgetMs = (Number(process.env.BB_SHADOW_TIMEOUT_MIN) || 50) * 60000;
   const qs = new URLSearchParams({ bbShadowSlate: "1", max: String(max), horizonH: String(horizon) });
