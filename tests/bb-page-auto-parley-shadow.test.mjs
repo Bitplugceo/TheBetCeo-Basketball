@@ -61,7 +61,22 @@ const cache = await page.evaluate(() => {
   const found = window.BBAutoParlay.shadowSlatePicksFor(g);
   const wrongTeam = window.BBAutoParlay.shadowSlatePicksFor(Object.assign({}, g, { home: "Different Home" }));
   const wrongLeague = window.BBAutoParlay.shadowSlatePicksFor(Object.assign({}, g, { league: "euroleague" }));
-  return { created: true, hash: batch.originalPredictionIntegrity, verified: batch.fastInputs.verified, found: !!found, pick: found && found.picks[0] && found.picks[0].pick, line: found && found.picks[0] && found.picks[0].line, wrongTeamRejected: !wrongTeam, wrongLeagueRejected: !wrongLeague };
+  return {
+    created: true, hash: batch.originalPredictionIntegrity, verified: batch.fastInputs.verified,
+    found: !!found, pick: found && found.picks[0] && found.picks[0].pick, line: found && found.picks[0] && found.picks[0].line,
+    wrongTeamRejected: !wrongTeam, wrongLeagueRejected: !wrongLeague,
+    debug: {
+      shadow: batch.shadowSlate, batchLeague: batch.league, targetLeague: g.league,
+      batchLeagueNorm: typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(batch.league) : batch.league,
+      targetLeagueNorm: typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(g.league) : g.league,
+      roleA: batch.roleA, eventDateVerified: batch.eventDateVerified, eventIdentityVerified: batch.eventIdentityVerified,
+      reversed: batch.homeAwayReversedWarning, eventId: batch.eventId, capturedAtMs: batch.capturedAtMs,
+      eventDateMs: batch.eventDateMs, targetTime: ts, homeTeam: batch.homeTeam, awayTeam: batch.awayTeam,
+      teamAName: batch.teamAName, teamBName: batch.teamBName,
+      startMs: window.BBAutoParlay.shadowSlatePicksFor ? window.BBAutoParlay._t.dayKeyOf ? "available" : typeof batch.eventDateMs : "missing",
+      snapshotValid: window.bbALSnapshotHashValid ? window.bbALSnapshotHashValid(batch.originalPredictionSnapshot) : "not exported"
+    }
+  };
 });
 ok("a matching verified shadow prediction is reused with its saved pick and line", cache.created && cache.hash === "VERIFIED" && cache.verified && cache.found && cache.pick === "OVER 160.5" && cache.line === 160.5, JSON.stringify(cache));
 ok("another team or league cannot consume that shadow prediction", cache.wrongTeamRejected && cache.wrongLeagueRejected, JSON.stringify(cache));
