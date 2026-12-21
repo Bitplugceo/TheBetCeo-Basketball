@@ -63820,7 +63820,6 @@ gen: window.__bbMatchGen
 } catch (_e) {}
 return window.__bbMatchGen;
 }
-const BB_BLANK_HOLD_MS = 400;
 function bbVisibleWipe(keepTeams) {
 const root = document.querySelector(".wrapper") || document;
 root.querySelectorAll("input, textarea").forEach(i => {
@@ -63875,7 +63874,7 @@ try {
 logDebug("after-blank loader failed", e);
 } catch (_e) {}
 }
-}, BB_BLANK_HOLD_MS)));
+}, 0)));
 }
 /* AUTO MARKET LINES: when a match is opened (manually or by Auto Parley), its SportyBet market lines are fetched in
    parallel with the stat inputs and land in the same line inputs that are typed by hand. Only EMPTY, enabled inputs
