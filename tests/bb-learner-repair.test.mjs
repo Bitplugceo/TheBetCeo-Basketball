@@ -18,7 +18,7 @@ function rec(i, o) {
     gateClass: o.gateClass || (Math.abs(edge) >= (o.thr == null ? 4 : o.thr) ? "PLAY" : "THRESHOLD_BLOCK"), odds: o.odds == null ? null : o.odds, result: win ? "WIN" : "LOSS", actualValue: win ? 110 : 90 };
   if (o.features) m.features = o.features;
   return { id: (o.prefix || "g") + i, league: o.league || "l1", eventId: String((o.idBase || 1000) + i), eventIdVerified: true, eventIdentityVerified: o.identity !== false, competitionId: o.competition === null ? null : "c" + (o.league || "l1"),
-    eventDateMs: ev, capturedAtMs: o.cap || ev - 7200e3, teamAName: "A" + i, teamBName: "B" + i, markets: [m] };
+    eventDateMs: ev, capturedAtMs: o.cap || ev - 7200e3, teamAName: "A" + (o.prefix || "") + i, teamBName: "B" + (o.prefix || "") + i, markets: [m] };
 }
 
 /* ---------- B14: the page runs exactly the shared engine ---------- */
@@ -136,7 +136,8 @@ function fakeEx(value, events, incValue, extra) {
 /* threshold scope l1|ft. Fresh rows after the canary start: edges at `edge`, winning with probability p. */
 function fresh(n, edge, p, seed, startMs, league) {
   const r = rng(seed), out = [];
-  for (let i = 0; i < n; i++) out.push(rec(i, { prefix: "f" + seed + "_", idBase: seed * 100000, ev: startMs + (i + 1) * 3600e3, edge: edge, win: r() < p, league: league || "l1" }));
+  /* games 6 h apart: the harm monitor clusters games by day and needs >= 5 days of evidence (BB-LEARNER-COMPLETION-V3) */
+  for (let i = 0; i < n; i++) out.push(rec(i, { prefix: "f" + seed + "_", idBase: seed * 100000, ev: startMs + (i + 1) * 6 * 3600e3, edge: edge, win: r() < p, league: league || "l1" }));
   return E.flatten(out);
 }
 function reg(entries) { return { v: 2, updatedAtMs: T0, entries: entries }; }

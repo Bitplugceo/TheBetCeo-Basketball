@@ -94823,18 +94823,36 @@ for (var i = 0; i < sh.length; i++) if (sh[i].result !== "PUSH") n++;
 return n;
 }
 var coolMs = CFG.cooldownDays * DAY;
+/* BB-LEARNER-COMPLETION-V3 (auto-pause): the evidence-free cooldown reopen is a ONE-TIME probation per pause chain. In a
+   scope that settles few picks (fewer than resumeMin shadow picks in 28 days) the v2 rule reopened a losing scope after
+   every cooldown: seeded simulation (tools/autopause-sim.js --perDay 0.2) measured a 40% scope reopening 5.4 times and
+   playing 173 of 200 picks. Now, once a probation has been used, only shadow evidence (recoverCheck) can reopen the
+   scope; the probation is granted again only after a genuine recovery, or after resumeMin decided picks played since the
+   probation at or above break-even. The pause trigger itself (owner lock #249) is unchanged. */
+st.probationUsed = false;
+var postProb = null;
 rows.forEach(function(r) {
 if (r.result !== "PUSH") st.decidedTotal++;
-if (st.status === "PAUSED" && r.settled - st.pausedAt > coolMs && shDecided(st.sh) < CFG.resumeMin) {
+if (st.status === "PAUSED" && r.settled - st.pausedAt > coolMs && shDecided(st.sh) < CFG.resumeMin && !st.probationUsed) {
 st.status = "ACTIVE";
 winReset(st);
 st.sh = [];
 st.note = "probation after " + CFG.cooldownDays + " days";
 st.reopens++;
+st.probationUsed = true;
+postProb = [];
 }
 if (st.status === "ACTIVE") {
 st.played++;
 winPush(st, r);
+if (postProb && r.result !== "PUSH") {
+postProb.push(r);
+if (postProb.length >= CFG.resumeMin) {
+var pw = postProb.filter(function(x) { return x.result === "WIN"; }).length;
+if (pw / postProb.length >= breakEven(postProb)) st.probationUsed = false;
+postProb = null;
+}
+}
 var why = triggerFromState(st, cfg);
 if (why) {
 st.status = "PAUSED";
@@ -94854,17 +94872,21 @@ st.sh = [];
 st.reopens++;
 st.note = "recovered";
 st.reason = "";
+st.probationUsed = false;
+postProb = null;
 }
 }
 });
 if (st.status === "PAUSED" && nowMs - st.pausedAt > coolMs) {
-if (shDecided(st.sh) < CFG.resumeMin) {
+if (shDecided(st.sh) < CFG.resumeMin && !st.probationUsed) {
 st.status = "ACTIVE";
 st.reopens++;
 winReset(st);
 st.sh = [];
 st.note = "probation after " + CFG.cooldownDays + " days";
-} else st.note = "still paused after " + CFG.cooldownDays + " days: its " + shDecided(st.sh) + " shadow picks have not shown a recovery";
+st.probationUsed = true;
+} else if (shDecided(st.sh) < CFG.resumeMin) st.note = "still paused after " + CFG.cooldownDays + " days: its one probation was already used and lost again; it reopens only when " + CFG.resumeMin + " shadow picks show a recovery (" + shDecided(st.sh) + " so far)";
+else st.note = "still paused after " + CFG.cooldownDays + " days: its " + shDecided(st.sh) + " shadow picks have not shown a recovery";
 }
 delete st.wDec;
 return st;
@@ -98942,12 +98964,11 @@ versionOf: versionOf
   /* Repeated testing: one hypothesis (kind x scope x incumbent) gets a new confirmatory look only after its verified
      sample grew by 20% or 30 events; look k may spend alpha x 6 / (pi^2 k^2), which sums to alpha over all looks. */
   var LOOK_POLICY = Object.freeze({ minNewShare: 0.2, minNewEvents: 30 });
-  /* Canary: group-sequential decision on post-promotion events. First look at 40 events, then every 10; look k spends
-     alpha x 6 / (pi^2 k^2). Harm (worse at one-sided 5%) is checked from 20 events. A canary still undecided after 300
-     events or 60 days EXPIRES (neutral is not improvement). */
-  /* PASS is tested only at four planned looks (40, 80, 150, 300 fresh events), each at ALPHA/4 (Bonferroni, so the
-     chance that a candidate no better than its control ever passes is at most 5%). Harm is checked every 10 events. */
-  var CANARY_POLICY = Object.freeze({ minEvents: 40, lookEvery: 10, passLooks: Object.freeze([40, 80, 150, 300]), harmMinEvents: 20, harmAlpha: 0.05, maxEvents: 300, maxDays: 60 });
+  /* Canary (BB-LEARNER-COMPLETION-V3): PASS is tested at most once at each of four planned looks (40, 80, 150, 300 fresh
+     events), each worth ALPHA/4 (Bonferroni, so the chance that a candidate no better than its control ever passes is at
+     most 5% whatever the timing of the runs). Harm is the always-valid sequence of MONITOR_POLICY (any time, total 5%).
+     A canary still undecided after 300 events or 60 days EXPIRES (neutral is not improvement). */
+  var CANARY_POLICY = Object.freeze({ minEvents: 40, passLooks: Object.freeze([40, 80, 150, 300]), harmTargetEvents: 100, harmAlpha: 0.05, maxEvents: 300, maxDays: 60 });
   function spendAlpha(k) { return ALPHA * 6 / (Math.PI * Math.PI * Math.max(1, k) * Math.max(1, k)); }
 
   var PRIOR_STRENGTH_EVENTS = 40;   /* partial-pooling strength for scope shrinkage */
@@ -99398,7 +99419,53 @@ versionOf: versionOf
         venue: b && b.omegaCtx && b.omegaCtx.venue ? b.omegaCtx.venue : null
       });
     });
-    return rows;
+    return dedupeGames(rows);
+  }
+
+  /* BB-LEARNER-COMPLETION-V3: one real game is one unit of evidence, never two. The same game can be saved under two
+     event keys (a capture before the provider id was verified, then one after; or one league name and an alias of it).
+     Rows of the same two teams on the same UTC day are one game when the league is the same, or, across league names,
+     when their final values for the same market agree (evidence that it is the same game: two different games of
+     same-named teams, e.g. a men's and a women's side, on one day would not share every final). For each game and
+     market the best row is kept (gate-verified, then settled, then latest capture), under one canonical event key. */
+  function dedupeGames(rows) {
+    var groups = {};
+    rows.forEach(function (r) {
+      if (!r.teamA || !r.teamB || !(r.eventMs > 0)) return;
+      var pair = r.teamA < r.teamB ? r.teamA + "~" + r.teamB : r.teamB + "~" + r.teamA;
+      var gid = pair + "|" + Math.floor(r.eventMs / 86400000);
+      (groups[gid] || (groups[gid] = {}))[r.eventKey] = (groups[gid][r.eventKey] || []).concat([r]);
+    });
+    var rekey = {}, dropped = 0;
+    Object.keys(groups).forEach(function (gid) {
+      var evs = Object.keys(groups[gid]).sort();
+      if (evs.length < 2) return;
+      function score(k) { var rs = groups[gid][k]; return [rs.filter(function (r) { return r.gateOk; }).length, rs.filter(function (r) { return r.settled; }).length, Math.max.apply(null, rs.map(function (r) { return r.capturedAtMs || 0; }))]; }
+      evs.sort(function (a, b) { var x = score(a), y = score(b); return y[0] - x[0] || y[1] - x[1] || y[2] - x[2] || (a < b ? -1 : 1); });
+      var canon = evs[0], cRows = groups[gid][canon];
+      evs.slice(1).forEach(function (k) {
+        var oRows = groups[gid][k], sameLeague = oRows[0].league === cRows[0].league;
+        var agree = sameLeague || oRows.some(function (o) { return cRows.some(function (c) { return c.market === o.market && c.actual !== null && c.actual === o.actual; }); }) &&
+          !oRows.some(function (o) { return cRows.some(function (c) { return c.market === o.market && c.actual !== null && o.actual !== null && c.actual !== o.actual; }); });
+        if (agree) rekey[k] = canon;
+      });
+    });
+    if (!Object.keys(rekey).length) return rows;
+    var best = {};
+    function better(a, b) { return (a.gateOk ? 1 : 0) - (b.gateOk ? 1 : 0) || (a.settled ? 1 : 0) - (b.settled ? 1 : 0) || (a.capturedAtMs || 0) - (b.capturedAtMs || 0) || (a.key < b.key ? 1 : -1); }
+    rows.forEach(function (r) {
+      var ek = rekey[r.eventKey] || r.eventKey, k = ek + "|" + r.market;
+      if (!best[k] || better(r, best[k]) > 0) best[k] = r;
+    });
+    var out = [];
+    rows.forEach(function (r) {
+      var ek = rekey[r.eventKey] || r.eventKey;
+      if (best[ek + "|" + r.market] !== r) { dropped++; return; }
+      if (ek !== r.eventKey) { r.duplicateOf = r.eventKey; r.eventKey = ek; }
+      out.push(r);
+    });
+    out.duplicateRowsDropped = dropped;
+    return out;
   }
 
   /* ------------------------------------------------------------------ coverage */
@@ -99611,6 +99678,70 @@ versionOf: versionOf
   function cfgId(c) { return "w" + c.window + "_off" + c.wOff + "_h2h" + c.hCap + "_lam" + (c.lam || 0); }
   function sameCfg(a, b) { return a.window === b.window && a.wOff === b.wOff && a.hCap === b.hCap && (a.lam || 0) === (b.lam || 0); }
 
+  /* BB-LEARNER-COMPLETION-V3 (owner requirement): exactly two recent-form windows exist, Last-5 and Last-10. A setting is
+     judged on a game only when every team series of that game holds at least as many verified games as its window, so a
+     team with six games is never represented as having ten: a Last-10 setting has no score on that game, and a Last-5 vs
+     Last-10 comparison uses only games where both are genuine. */
+  function windowOk(r, c) { return !!(r && r.series && c && (c.window === 5 || c.window === 10) && r.seriesDepth >= c.window); }
+
+  /* BB-LEARNER-COMPLETION-V3: partial pooling in the league x market search. A league learns its own setting; while its own
+     training evidence is thin, each candidate's training score is shrunk toward the same candidate's score on PARENT
+     evidence: the same market in other leagues of a compatible format, from games played no later than the league's own
+     training cut-off (so no validation or forward game of this experiment, and nothing later, can shape the prior), one
+     value per game. Weight of the league's own evidence = n / (n + k), k = POOLING.priorEvents x m / (m + priorEvents)
+     for m parent games: the more local evidence, the less shrinkage; a thin parent is a weak prior. Format compatibility is
+     measured, not assumed: a league joins the parent only if its mean final for the market is within 0.8-1.25 x the
+     league's own (a 40-minute and a 48-minute game, or quarters and halves, differ by more). Projection errors are
+     compared in units of each league's own incumbent error, then rescaled to the league's. Pooling only steers which
+     candidates go to validation; validation and forward tests remain the league's own games alone. */
+  var POOLING = Object.freeze({ priorEvents: PRIOR_STRENGTH_EVENTS, formatRatio: Object.freeze([0.8, 1.25]), minLeagueEvents: 10, minParentEvents: 30 });
+  function poolingK(m) { return m > 0 ? POOLING.priorEvents * m / (m + POOLING.priorEvents) : 0; }
+  /* parent leagues usable for a local league: other leagues, compatible format, enough games before the cut-off */
+  function parentLeagues(parentRows, localLeague, cutoffMs, localMeanActual, keep) {
+    var by = {}, excluded = {};
+    (parentRows || []).forEach(function (r) {
+      if (r.league === localLeague || !(r.eventMs <= cutoffMs) || !keep(r)) return;
+      (by[r.league] || (by[r.league] = [])).push(r);
+    });
+    var ok = {};
+    Object.keys(by).sort().forEach(function (lg) {
+      var rs = by[lg], ev = uniqEvents(rs), acts = rs.map(function (r) { return r.actual; }).filter(function (v) { return v !== null && isFinite(v); });
+      var ma = mean(acts), ratio = ma / localMeanActual;
+      if (ev < POOLING.minLeagueEvents) { excluded[lg] = "fewer than " + POOLING.minLeagueEvents + " games before the cut-off"; return; }
+      if (!(isFinite(ratio) && ratio >= POOLING.formatRatio[0] && ratio <= POOLING.formatRatio[1])) { excluded[lg] = "format differs (mean final " + round(ma, 1) + " vs " + round(localMeanActual, 1) + ")"; return; }
+      ok[lg] = rs;
+    });
+    return { byLeague: ok, excluded: excluded };
+  }
+  function absErrCached(r, c) {
+    var id = cfgId(c), cache = r._ae || (Object.defineProperty(r, "_ae", { value: {}, enumerable: false, writable: true }), r._ae);
+    if (id in cache) return cache[id];
+    var v = NaN;
+    if (windowOk(r, c)) { var p = deltaReplay(r, c); v = isFinite(p) ? Math.abs(p - r.actual) : NaN; }
+    cache[id] = v;
+    return v;
+  }
+  /* Parent prior for a projection experiment: per candidate, the mean paired error difference vs the local incumbent,
+     in units of each parent league's own incumbent error, rescaled to the local league's. */
+  function projectionPrior(parentRows, localLeague, cutoffMs, localMeanActual, localScale, champion, grid, keep) {
+    var pl = parentLeagues(parentRows, localLeague, cutoffMs, localMeanActual, keep);
+    var lgs = Object.keys(pl.byLeague), acc = {}, events = 0;
+    grid.forEach(function (c) { acc[cfgId(c)] = { s: 0, n: 0 }; });
+    lgs.forEach(function (lg) {
+      var rs = pl.byLeague[lg];
+      var scale = mean(perEvent(rs, function (r) { return absErrCached(r, champion); }));
+      if (!(scale > 0)) { pl.excluded[lg] = "no incumbent error scale"; delete pl.byLeague[lg]; return; }
+      events += uniqEvents(rs.filter(function (r) { return isFinite(absErrCached(r, champion)); }));
+      grid.forEach(function (c) {
+        var d = perEvent(rs, function (r) { var a = absErrCached(r, c), b = absErrCached(r, champion); return isFinite(a) && isFinite(b) ? (a - b) / scale : NaN; });
+        var x = acc[cfgId(c)]; d.forEach(function (v) { x.s += v; x.n++; });
+      });
+    });
+    var deltas = {};
+    Object.keys(acc).forEach(function (id) { var x = acc[id]; deltas[id] = x.n ? { d: x.s / x.n * localScale, n: x.n } : null; });
+    return { deltas: deltas, events: events, leagues: Object.keys(pl.byLeague), excludedLeagues: pl.excluded, k: round(poolingK(events), 2) };
+  }
+
   /* ------------------------------------------------------------------ experiment bookkeeping (BB-LEARNER-REPAIR-V2) */
 
   function uniqEvents(rows) { var o = {}; rows.forEach(function (r) { o[r.eventKey] = 1; }); return Object.keys(o).length; }
@@ -99668,7 +99799,8 @@ versionOf: versionOf
     var split = chronoSplit(usable);
     var grid = (opts.grid || candidateGrid()).filter(function (c) { return !sameCfg(c, champion); });
     var needs10 = split.train.filter(function (r) { return r.seriesDepth >= 10; }).length;
-    function absErr(r, c) { var p = deltaReplay(r, c); return isFinite(p) ? Math.abs(p - r.actual) : NaN; }
+    /* Last-5 / Last-10 only, each judged only where its window is genuinely full (windowOk) */
+    function absErr(r, c) { return absErrCached(r, c); }
     function pairedDiffs(part, c) {
       return perEvent(part, function (r) {
         var e1 = absErr(r, c), e0 = absErr(r, champion);
@@ -99676,21 +99808,36 @@ versionOf: versionOf
       });
     }
     var baseTrainMae = mean(perEvent(split.train, function (r) { return absErr(r, champion); }));
+    /* partial pooling toward the compatible parent (league scopes only; the pooled ALL scope is its own parent) */
+    var prior = null;
+    if (opts.parentRows && opts.league) {
+      var localMeanActual = mean(split.train.map(function (r) { return r.actual; }));
+      prior = projectionPrior(opts.parentRows, opts.league, split.boundaries.trainEndMs, localMeanActual, baseTrainMae, champion, grid, function (r) {
+        return r.observed && TOTAL_MARKETS.indexOf(r.market) >= 0 && r.gateOk && r.series && r.seriesDepth >= 5 && r.baseProjection !== null;
+      });
+      if (!(prior.events >= POOLING.minParentEvents)) prior = Object.assign(prior, { used: false });
+      else prior.used = true;
+    }
+    var minTrain = Math.max(30, Math.floor(TIERS.research * 0.6 * 0.5));
     var scored = grid.map(function (c) {
-      var d = pairedDiffs(split.train, c);
-      return { cfg: c, id: cfgId(c), trainN: d.length, trainDelta: mean(d) };
-    }).filter(function (s) { return s.trainN >= Math.max(30, Math.floor(TIERS.research * 0.6 * 0.5)) && isFinite(s.trainDelta) && s.trainDelta < 0; });
-    scored.sort(function (a, b) { return a.trainDelta - b.trainDelta || (a.id < b.id ? -1 : 1); });
+      var d = pairedDiffs(split.train, c), local = mean(d), id = cfgId(c), pr = prior && prior.used ? prior.deltas[id] : null;
+      var k = pr ? poolingK(pr.n) : 0, sh = pr && isFinite(local) ? shrink(local, d.length, pr.d, k) : local;
+      return { cfg: c, id: id, trainN: d.length, trainDelta: local, parentDelta: pr ? pr.d : null, parentN: pr ? pr.n : 0, shrunkDelta: sh, localWeight: pr ? d.length / (d.length + k) : 1 };
+    }).filter(function (s) { return s.trainN >= minTrain && isFinite(s.shrunkDelta) && s.shrunkDelta < 0; });
+    scored.sort(function (a, b) { return a.shrunkDelta - b.shrunkDelta || (a.id < b.id ? -1 : 1); });
     var shortlist = scored.slice(0, 3);
     result.searched = grid.length;
     result.trainBaselineMae = round(baseTrainMae, 3);
     result.window10CoverageTrainRows = needs10;
+    /* how many games each window could genuinely be judged on (no extra report: two numbers in the experiment) */
+    result.windowEvidence = { last10Events: uniqEvents(usable.filter(function (r) { return r.seriesDepth >= 10; })), last5OnlyEvents: uniqEvents(usable.filter(function (r) { return r.seriesDepth >= 5 && r.seriesDepth < 10; })) };
+    result.pooling = prior ? { used: prior.used, parentEvents: prior.events, parentLeagues: prior.leagues.length, excludedLeagues: prior.excludedLeagues, k: prior.k, cutoffMs: split.boundaries.trainEndMs } : { used: false, reason: opts.league ? "no parent evidence" : "pooled scope" };
     stampExperiment(result, "projection", usable, incumbentKey("projection", { cfg: champion }), split);
-    if (!shortlist.length) { result.status = PROMOTION.REJECTED; result.reasons.push("no candidate beat the incumbent " + cfgId(champion) + " on the training games"); return result; }
+    if (!shortlist.length) { result.status = PROMOTION.REJECTED; result.reasons.push("no candidate beat the incumbent " + cfgId(champion) + " on the training games" + (prior && prior.used ? " (after partial pooling)" : "")); return result; }
     var valTests = shortlist.map(function (s) {
       var d = pairedDiffs(split.validation, s.cfg);
       var bs = clusteredBootstrap(d, { seed: scopeLabel + "|val|" + s.id });
-      return { id: s.id, cfg: s.cfg, trainDelta: round(s.trainDelta, 3), valN: bs.n, valDelta: round(bs.mean, 3), valCI: [round(bs.lo, 3), round(bs.hi, 3)], p: pNotBetter(d) };
+      return { id: s.id, cfg: s.cfg, trainDelta: round(s.trainDelta, 3), parentDelta: round(s.parentDelta, 3), shrunkDelta: round(s.shrunkDelta, 3), localWeight: round(s.localWeight, 3), valN: bs.n, valDelta: round(bs.mean, 3), valCI: [round(bs.lo, 3), round(bs.hi, 3)], p: pNotBetter(d) };
     });
     /* The shortlist was selected on TRAIN only; VALIDATION is independent data, so the family tested on it is the
        shortlist. Holm across that family; the run-wide family is handled in runAll(). */
@@ -99792,7 +99939,7 @@ versionOf: versionOf
   }
   /* §10 metrics for one policy on one set of rows. */
   function policyMetrics(rows, t) {
-    var w = 0, l = 0, p = 0, profit = 0, oddsSum = 0, priced = 0, peak = 0, run = 0, dd = 0, byLeague = {}, byMonth = {};
+    var w = 0, l = 0, p = 0, profit = 0, oddsSum = 0, priced = 0, peak = 0, run = 0, dd = 0, byLeague = {}, byMonth = {}, act = { n: 0, profit: 0 }, cf = { n: 0, profit: 0, autoPaused: 0 };
     rows.slice().sort(function (a, b) { return a.eventMs - b.eventMs || (a.key < b.key ? -1 : 1); }).forEach(function (r) {
       if (!(Math.abs(r.edge) >= t)) return;
       var o = sideOutcome(r);
@@ -99803,15 +99950,39 @@ versionOf: versionOf
       var odds = r.odds !== null && r.odds > 1 ? r.odds : null, ret = o === "WIN" ? (odds || REFERENCE_ODDS) - 1 : -1;
       if (odds) { priced++; oddsSum += odds; }
       if (o === "WIN") w++; else l++;
+      /* BB-LEARNER-COMPLETION-V3: a pick that was really played is kept apart from an opportunity that was not
+         (threshold NO PLAY, auto-paused shadow pick): the latter's return is counterfactual, never a betting result */
+      var dt = decisionType(r);
+      if (dt === "PLAY") { act.n++; act.profit += ret; } else { cf.n++; cf.profit += ret; if (dt === "AUTO_PAUSE") cf.autoPaused++; }
       profit += ret; run += ret; peak = Math.max(peak, run); dd = Math.max(dd, peak - run);
       lg.plays++; lg.profit += ret; mm.plays++; mm.profit += ret;
     });
     var n = w + l, ci = wilson(w, n);
     Object.keys(byLeague).forEach(function (k) { byLeague[k].profit = round(byLeague[k].profit, 2); });
     Object.keys(byMonth).forEach(function (k) { byMonth[k].profit = round(byMonth[k].profit, 2); });
-    return { threshold: t, plays: n, wins: w, losses: l, pushes: p, winRate: n ? round(w / n, 4) : null, winRateCI: [round(ci[0], 4), round(ci[1], 4)], profit: round(profit, 2), roi: n ? round(profit / n, 4) : null, yield: n ? round(profit / n, 4) : null, avgOdds: priced ? round(oddsSum / priced, 3) : null, pricedShare: n ? round(priced / n, 3) : 0, maxDrawdown: round(dd, 2), byLeague: byLeague, byMonth: byMonth };
+    return { threshold: t, plays: n, wins: w, losses: l, pushes: p, winRate: n ? round(w / n, 4) : null, winRateCI: [round(ci[0], 4), round(ci[1], 4)], profit: round(profit, 2), roi: n ? round(profit / n, 4) : null, yield: n ? round(profit / n, 4) : null, avgOdds: priced ? round(oddsSum / priced, 3) : null, pricedShare: n ? round(priced / n, 3) : 0, maxDrawdown: round(dd, 2), byLeague: byLeague, byMonth: byMonth,
+      basis: "replay of the policy: recorded plays plus counterfactual (unplayed) opportunities",
+      recordedPlays: { n: act.n, profit: round(act.profit, 2) }, counterfactualOpportunities: { n: cf.n, profit: round(cf.profit, 2), autoPaused: cf.autoPaused } };
   }
 
+  /* Parent prior for a league threshold experiment (BB-LEARNER-COMPLETION-V3): per candidate t, the mean per-game
+     return gain of playing |edge| >= t/R (vs >= inc/R) on other compatible leagues' eligible games, edges in multiples of
+     each game's own league threshold, R = this league's own threshold reference. Games up to the training cut-off only. */
+  function thresholdPrior(parentRows, league, split, inc, grid) {
+    var refs = split.train.map(function (r) { return r.thrRef > 0 ? r.thrRef : r.baseThreshold > 0 ? r.baseThreshold : null; }).filter(function (v) { return v > 0; }).sort(function (a, b) { return a - b; });
+    if (!refs.length) return { used: false, events: 0, leagues: [], excludedLeagues: {}, k: 0, reference: null, gains: {} };
+    var R = refs[refs.length >> 1], cutoff = split.boundaries.trainEndMs;
+    var localMeanActual = mean(split.train.map(function (r) { return r.actual; }).filter(function (v) { return v !== null && isFinite(v); }));
+    var pl = parentLeagues(parentRows, league, cutoff, localMeanActual, function (r) { return r.settled && r.gateOk && r.decisionOk && thresholdEligible(r); });
+    var pop = [];
+    Object.keys(pl.byLeague).forEach(function (lg) { pop = pop.concat(thresholdPopulation(pl.byLeague[lg], true)); });
+    var events = uniqEvents(pop), gains = {};
+    grid.forEach(function (t) {
+      var d = perEvent(pop, function (r) { return rowReturn(r, t / R) - rowReturn(r, inc / R); });
+      gains[t] = d.length ? { g: mean(d), n: d.length } : null;
+    });
+    return { used: events >= POOLING.minParentEvents, events: events, leagues: Object.keys(pl.byLeague), excludedLeagues: pl.excluded, k: round(poolingK(events), 2), reference: R, gains: gains };
+  }
   function thresholdExperiment(rows, scopeLabel, opts) {
     opts = opts || {};
     var kind = opts.kind || "threshold";
@@ -99851,10 +100022,22 @@ versionOf: versionOf
     /* Objective: total return per available opportunity (ROI x coverage). The incumbent is never a candidate, and a
        candidate must beat the incumbent's own training utility: 4 -> 4 can never be "learnt". */
     var feasible = trainCurve.filter(function (c) { return c.t !== inc && c.n >= minPlays && isFinite(c.roi); });
-    var better = feasible.filter(function (c) { return c.utility > incC.utility + 1e-12; });
-    if (!better.length) { res.status = PROMOTION.REJECTED; res.reasons.push(feasible.length ? "the incumbent threshold " + inc + " is best on the training games; no candidate beat it" : "no threshold produced enough training plays"); return res; }
-    better.sort(function (a, b) { return b.utility - a.utility || Math.abs(a.t - inc) - Math.abs(b.t - inc) || a.t - b.t; });
+    /* BB-LEARNER-COMPLETION-V3 partial pooling (league scopes): the training gain of each candidate over the incumbent is
+       shrunk toward the same move in other compatible leagues, measured in multiples of each league's own threshold (a
+       point threshold means different things in different leagues), from games up to this league's training cut-off */
+    var nTrainEv = uniqEvents(split.train), prior = null;
+    if (opts.parentRows && opts.league && !opts.relative) prior = thresholdPrior(opts.parentRows, opts.league, split, inc, GRID);
+    feasible.forEach(function (c) {
+      c.gain = c.utility - incC.utility;
+      var pr = prior && prior.used ? prior.gains[c.t] : null, k = pr ? poolingK(pr.n) : 0;
+      c.parentGain = pr ? pr.g : null; c.shrunkGain = pr ? shrink(c.gain, nTrainEv, pr.g, k) : c.gain; c.localWeight = pr ? nTrainEv / (nTrainEv + k) : 1;
+    });
+    res.pooling = prior ? { used: prior.used, parentEvents: prior.events, parentLeagues: prior.leagues.length, excludedLeagues: prior.excludedLeagues, k: prior.k, reference: prior.reference, cutoffMs: split.boundaries.trainEndMs } : { used: false, reason: opts.league ? "no parent evidence" : "pooled scope" };
+    var better = feasible.filter(function (c) { return c.shrunkGain > 1e-12; });
+    if (!better.length) { res.status = PROMOTION.REJECTED; res.reasons.push(feasible.length ? "the incumbent threshold " + inc + " is best on the training games" + (prior && prior.used ? " (after partial pooling)" : "") + "; no candidate beat it" : "no threshold produced enough training plays"); return res; }
+    better.sort(function (a, b) { return b.shrunkGain - a.shrunkGain || Math.abs(a.t - inc) - Math.abs(b.t - inc) || a.t - b.t; });
     var chosen = better[0].t;
+    res.selection = { t: chosen, trainGain: round(better[0].gain, 5), parentGain: round(better[0].parentGain, 5), shrunkGain: round(better[0].shrunkGain, 5), localWeight: round(better[0].localWeight, 3) };
     function gains(part) { return perEvent(part, function (r) { return rowReturn(r, chosen) - rowReturn(r, inc); }); }
     var vd = gains(split.validation), fd = gains(split.forward);
     var vg = clusteredBootstrap(vd, { seed: scopeLabel + "|thr|gain|val|" + chosen }), fg = clusteredBootstrap(fd, { seed: scopeLabel + "|thr|gain|fwd|" + chosen });
@@ -100234,43 +100417,151 @@ versionOf: versionOf
     return { status: from, reasons: why };
   }
 
+  /* BB-LEARNER-COMPLETION-V3 (21 Dec 2026): statistically valid sequential harm monitoring.
+     The v2 monitor re-tested harm at one-sided 5% every 10 events, on every run, for as long as a canary or champion
+     lived. Seeded simulation (docs/learner-completion-2026-12-21.md) measured the result: a challenger EXACTLY as good as
+     its control was rolled back in 25% of 300-event canaries, and a champion that was genuinely BETTER than the setting it
+     replaced was rolled back in 15% of runs (37% for an equal one over 3,000 events), because repeated 5% looks add up.
+     Harm is now an always-valid one-sided test: a normal-mixture confidence sequence (Robbins 1970; Howard, Ramdas,
+     McAuliffe & Sekhon 2021, eq. for the one-sided normal mixture) on the mean per-event loss difference. Its error is
+     controlled over EVERY look at ANY time, however many runs happen, however late they are, so the total chance of a
+     false rollback is <= harmAlpha for the whole life of a canary or a champion. Dependence: one game is one unit (rows of a
+     game are averaged first); games of the same UTC day form one cluster, and the variance is the largest of the plain,
+     the day-clustered and the lag-1 Newey-West (Bartlett) day-clustered estimates, so same-day and day-to-day dependence
+     can only widen the bound, never narrow it. The decision uses the evidence accumulated so far, in the order it arrived,
+     and is a pure function of it: re-running on the same evidence repeats the same answer.
+     Champion monitoring also watches for harm that appears later (performance that changes over time): besides the
+     cumulative sequence (alpha/2) each 90-day epoch since the champion started gets its own sequence with alpha/2 x
+     6/(pi^2 j^2), so the whole family still spends at most harmAlpha. */
+  var MONITOR_POLICY = Object.freeze({ harmAlpha: 0.05, minEvents: 20, minClusters: 5, canaryTargetEvents: 100, championTargetEvents: 300, epochDays: 90, clusterMs: 86400000,
+    method: "always-valid one-sided normal-mixture confidence sequence; day-clustered + lag-1 Newey-West variance" });
+  function mixtureRho(targetN, alpha) { var l = 2 * Math.log(1 / alpha); return targetN / (l + Math.log(1 + l)); }
+  /* obs: numbers (each its own cluster, in order) or {v, t} (t = event time, ms) */
+  function asObs(list) {
+    return (list || []).map(function (x, i) { return x && typeof x === "object" ? { v: num(x.v), t: num(x.t) } : { v: num(x), t: null, i: i }; }).filter(function (o) { return o.v !== null; });
+  }
+  function clusteredSigma2(obs, clusterMs) {
+    var n = obs.length;
+    if (n < 2) return NaN;
+    var m = 0; obs.forEach(function (o) { m += o.v; }); m /= n;
+    var iid = 0; obs.forEach(function (o) { iid += (o.v - m) * (o.v - m); }); iid /= (n - 1);
+    var cl = {}, order = [];
+    obs.forEach(function (o, i) {
+      var k = o.t !== null && o.t > 0 ? Math.floor(o.t / clusterMs) : "i" + (o.i != null ? o.i : i);
+      if (!(k in cl)) { cl[k] = 0; order.push(k); }
+      cl[k] += o.v - m;
+    });
+    order.sort(function (a, b) { return typeof a === "number" && typeof b === "number" ? a - b : String(a) < String(b) ? -1 : 1; });
+    var G = order.length;
+    if (G < 2) return iid;
+    var cr = 0, lag = 0;
+    for (var g = 0; g < G; g++) { var e = cl[order[g]]; cr += e * e; if (g > 0) lag += e * cl[order[g - 1]]; }
+    var adj = G / (G - 1);
+    cr = cr / n * adj;
+    var nw = (cr / adj + lag / n) * adj; /* Bartlett weight 1/2 on lag 1: (sum e^2 + 2 x 0.5 x sum e_g e_g-1) / n */
+    return Math.max(iid, cr, nw);
+  }
+  /* One-sided always-valid lower confidence bound for the mean loss difference (candidate minus control; positive =
+     worse). harm = the whole bound is above zero. */
+  function harmSequence(list, opts) {
+    opts = opts || {};
+    var P = MONITOR_POLICY, alpha = opts.alpha || P.harmAlpha, obs = asObs(list), n = obs.length;
+    var out = { n: n, alpha: round(alpha, 6), harm: false };
+    if (!n) return out;
+    var m = 0; obs.forEach(function (o) { m += o.v; }); m /= n;
+    var days = {}; obs.forEach(function (o, i) { days[o.t !== null && o.t > 0 ? Math.floor(o.t / P.clusterMs) : "i" + i] = 1; });
+    var G = Object.keys(days).length;
+    out.mean = round(m, 5); out.clusters = G;
+    if (n < P.minEvents || G < Math.min(P.minClusters, P.minEvents)) { out.reason = "collecting (" + n + " games, " + G + " days)"; return out; }
+    var s2 = clusteredSigma2(obs, P.clusterMs), s = Math.sqrt(s2), rho = mixtureRho(opts.targetN || P.canaryTargetEvents, alpha);
+    var radius = s > 0 ? s * Math.sqrt((n + rho) * (Math.log(1 + n / rho) + 2 * Math.log(1 / alpha))) / n : 0;
+    var lower = m - radius;
+    out.sigma = round(s, 5); out.radius = round(radius, 5); out.lower = round(lower, 5);
+    out.harm = s > 0 ? lower > 0 : m > 0 && n >= P.minEvents;
+    return out;
+  }
+
+  /* Forward canary decision (BB-LEARNER-COMPLETION-V3). perEventDiffs: candidate loss minus control loss per fresh game,
+     numbers or {v, t} in the order the games were played (negative = candidate better).
+       ROLLBACK : the always-valid harm sequence (MONITOR_POLICY) says the candidate is worse - any time, any look
+       PASS     : at a planned look (40, 80, 150, 300 fresh games), better at one-sided alpha_k AND by the practical minimum.
+                  Each planned look is used at most ONCE over the canary's life (opts.looksUsed, kept in the registry): a
+                  run that reaches several planned looks at once (a delayed run) tests once with their summed alpha, and a
+                  re-run on the same evidence never tests again. alpha_k sum to ALPHA (Bonferroni), whatever the timing.
+       EXPIRE   : after 300 games or 60 days without a PASS; the alpha of every unused look is spent on one final test
+                  first (still Bonferroni), so an expiring canary gets its last fair chance and nothing more.
+       otherwise COLLECTING (< 40 games) or WATCH.
+     Without opts.looksUsed (a stateless call) every planned look up to n is replayed on its own prefix, as v2 did. */
+  function canaryMonitor(perEventDiffs, opts) {
+    opts = opts || {};
+    var P = CANARY_POLICY, minN = opts.minEvents || P.minEvents, practical = opts.practical == null ? 0 : opts.practical;
+    var obs = asObs(perEventDiffs), d = obs.map(function (o) { return o.v; }), n = d.length;
+    var bs = clusteredBootstrap(d, { seed: opts.seed || "canary" });
+    var K = P.passLooks.length, aLook = ALPHA / K;
+    var stateful = Array.isArray(opts.looksUsed), used = stateful ? opts.looksUsed.slice() : [];
+    var base = { n: n, mean: round(bs.mean, 4), ci: [round(bs.lo, 4), round(bs.hi, 4)], need: minN, practical: practical };
+    var h = harmSequence(obs, { targetN: P.harmTargetEvents || MONITOR_POLICY.canaryTargetEvents });
+    base.harm = h;
+    function passTest(sub, a) {
+      var t = seqTest(sub);
+      return { t: t, pass: t.mean < 0 && -t.mean >= practical && t.pBetter <= a };
+    }
+    function verdictPass(N, k, a, t, lookList) {
+      return Object.assign(base, { verdict: "PASS", decidedAt: N, look: k, alpha: round(a, 6), pBetter: round(t.pBetter, 6), looksUsed: lookList,
+        reason: "better than its control on " + N + " fresh games by " + round(-t.mean, 4) + " (p=" + round(t.pBetter, 5) + " <= alpha " + round(a, 5) + " at look " + k + " of " + K + ")" });
+    }
+    if (h.harm) return Object.assign(base, { verdict: "ROLLBACK", decidedAt: n, looksUsed: used, pWorse: null,
+      reason: "worse than its control on " + n + " fresh games (mean " + round(h.mean, 4) + ", always-valid 95% lower bound " + h.lower + " > 0)" });
+    var expired = n >= P.maxEvents || (opts.ageMs != null && opts.ageMs > P.maxDays * 86400000);
+    if (!stateful) {
+      for (var k0 = 0; k0 < K; k0++) {
+        var N0 = P.passLooks[k0];
+        if (N0 > n || N0 < minN) continue;
+        used.push(N0);
+        var r0 = passTest(d.slice(0, N0), aLook);
+        if (r0.pass) return verdictPass(N0, k0 + 1, aLook, r0.t, used);
+      }
+    } else {
+      var due = P.passLooks.filter(function (N) { return N <= n && N >= minN && used.indexOf(N) < 0; });
+      if (expired) due = P.passLooks.filter(function (N) { return used.indexOf(N) < 0; });
+      if (due.length && n >= minN) {
+        var a = aLook * due.length;
+        used = used.concat(due).sort(function (x, y) { return x - y; });
+        var r1 = passTest(d, a);
+        if (r1.pass) return verdictPass(n, used.length, a, r1.t, used);
+        base.lastLook = { n: n, looks: due, alpha: round(a, 6), pBetter: round(r1.t.pBetter, 6) };
+      }
+    }
+    base.looksUsed = used;
+    if (expired) return Object.assign(base, { verdict: "EXPIRE", reason: "no proven improvement after " + n + " fresh games" + (opts.ageMs != null ? " and " + Math.floor(opts.ageMs / 86400000) + " days" : "") });
+    return Object.assign(base, { verdict: n < minN ? "COLLECTING" : "WATCH" });
+  }
   function seqTest(d) {
     var n = d.length, m = mean(d), s = sd(d), se = s > 0 ? s / Math.sqrt(n) : 0;
     return { n: n, mean: m, pBetter: se > 0 ? normCdf(m / se) : (m < 0 ? 0 : 1), pWorse: se > 0 ? 1 - normCdf(m / se) : (m > 0 ? 0 : 1) };
   }
-  /* Forward canary decision (BB-LEARNER-REPAIR-V2). perEventDiffs: candidate loss minus control loss per fresh event, in
-     the order the events were played (negative = candidate better). Group-sequential: each look uses exactly the first
-     N events, so re-running on the same data repeats the same decision.
-       ROLLBACK : worse than the control at one-sided 5% (checked at N = 20, 30, 40, ...) - strong harm
-       PASS     : at a planned look (N = 40, 80, 150, 300), better at one-sided ALPHA/4 AND by at least the practical minimum
-       EXPIRE   : undecided after 300 events or 60 days - neutral is not improvement
-       otherwise COLLECTING (< 40 events) or WATCH (inconclusive, keep collecting) */
-  function canaryMonitor(perEventDiffs, opts) {
+  /* A champion is watched for harm only (against the setting it replaced); lack of further improvement is fine. Harm =
+     the cumulative always-valid sequence (alpha/2) or the sequence of one 90-day epoch j since the champion started
+     (alpha/2 x 6/(pi^2 j^2)). opts.sinceMs anchors the epochs (default: the first game). */
+  function championMonitor(perEventDiffs, opts) {
     opts = opts || {};
-    var P = CANARY_POLICY, minN = opts.minEvents || P.minEvents, practical = opts.practical == null ? 0 : opts.practical;
-    var d = (perEventDiffs || []).filter(function (x) { return isFinite(x); }), n = d.length;
-    var bs = clusteredBootstrap(d, { seed: opts.seed || "canary" });
-    var base = { n: n, mean: round(bs.mean, 4), ci: [round(bs.lo, 4), round(bs.hi, 4)], need: minN, practical: practical };
-    for (var N = P.harmMinEvents; N <= n; N += P.lookEvery) {
-      var t = seqTest(d.slice(0, N));
-      if (t.mean > 0 && t.pWorse <= P.harmAlpha) return Object.assign(base, { verdict: "ROLLBACK", decidedAt: N, pWorse: round(t.pWorse, 6), reason: "worse than its control on " + N + " fresh games (mean " + round(t.mean, 4) + ", one-sided p=" + round(t.pWorse, 4) + ")" });
-      var k = P.passLooks.indexOf(N) + 1;
-      if (k > 0 && N >= minN) {
-        var a = ALPHA / P.passLooks.length;
-        if (t.mean < 0 && -t.mean >= practical && t.pBetter <= a) return Object.assign(base, { verdict: "PASS", decidedAt: N, look: k, alpha: round(a, 6), pBetter: round(t.pBetter, 6), reason: "better than its control on " + N + " fresh games by " + round(-t.mean, 4) + " (p=" + round(t.pBetter, 5) + " <= alpha " + round(a, 5) + " at look " + k + ")" });
+    var P = MONITOR_POLICY, obs = asObs(perEventDiffs), n = obs.length, a = P.harmAlpha;
+    var cum = harmSequence(obs, { alpha: a / 2, targetN: P.championTargetEvents });
+    var out = { verdict: "HEALTHY", n: n, mean: n ? cum.mean : null, harm: cum, method: P.method };
+    if (cum.harm) return Object.assign(out, { verdict: "ROLLBACK", decidedAt: n, reason: "worse than the setting it replaced on " + n + " fresh games (mean " + cum.mean + ", always-valid lower bound " + cum.lower + " > 0)" });
+    var timed = obs.filter(function (o) { return o.t !== null && o.t > 0; });
+    if (timed.length === n && n) {
+      var t0 = isMs(opts.sinceMs) ? opts.sinceMs : timed[0].t, ep = {}, E_MS = P.epochDays * 86400000;
+      timed.forEach(function (o) { var j = Math.max(0, Math.floor((o.t - t0) / E_MS)) + 1; (ep[j] || (ep[j] = [])).push(o); });
+      var keys = Object.keys(ep).map(Number).sort(function (x, y) { return x - y; });
+      out.epochs = [];
+      for (var i = 0; i < keys.length; i++) {
+        var j = keys[i], hs = harmSequence(ep[j], { alpha: (a / 2) * 6 / (Math.PI * Math.PI * j * j), targetN: P.canaryTargetEvents });
+        out.epochs.push({ epoch: j, n: hs.n, mean: hs.mean, lower: hs.lower == null ? null : hs.lower, alpha: hs.alpha, harm: hs.harm });
+        if (hs.harm) return Object.assign(out, { verdict: "ROLLBACK", decidedAt: n, epoch: j, reason: "worse than the setting it replaced in days " + ((j - 1) * P.epochDays) + "-" + (j * P.epochDays) + " of its reign (" + hs.n + " games, mean " + hs.mean + ", always-valid lower bound " + hs.lower + " > 0)" });
       }
     }
-    if (n >= P.maxEvents || (opts.ageMs != null && opts.ageMs > P.maxDays * 86400000)) return Object.assign(base, { verdict: "EXPIRE", reason: "no proven improvement after " + n + " fresh games" + (opts.ageMs != null ? " and " + Math.floor(opts.ageMs / 86400000) + " days" : "") });
-    return Object.assign(base, { verdict: n < minN ? "COLLECTING" : "WATCH" });
-  }
-  /* A champion is watched for harm only (against the setting it replaced); lack of further improvement is fine. */
-  function championMonitor(perEventDiffs) {
-    var P = CANARY_POLICY, d = (perEventDiffs || []).filter(function (x) { return isFinite(x); }), n = d.length;
-    for (var N = P.harmMinEvents; N <= n; N += P.lookEvery) {
-      var t = seqTest(d.slice(0, N));
-      if (t.mean > 0 && t.pWorse <= P.harmAlpha) return { verdict: "ROLLBACK", n: n, decidedAt: N, mean: round(t.mean, 4), pWorse: round(t.pWorse, 6), reason: "worse than the setting it replaced on " + N + " fresh games (one-sided p=" + round(t.pWorse, 4) + ")" };
-    }
-    return { verdict: "HEALTHY", n: n, mean: n ? round(mean(d), 4) : null };
+    return out;
   }
 
   /* ------------------------------------------------------------------ live promotion registry v2 */
@@ -100320,7 +100611,8 @@ versionOf: versionOf
       var a = acc[r.eventKey] || (acc[r.eventKey] = { s: 0, n: 0, t: r.eventMs });
       a.s += v; a.n++; a.t = Math.min(a.t, r.eventMs);
     });
-    return Object.keys(acc).sort(function (x, y) { return acc[x].t - acc[y].t || (x < y ? -1 : 1); }).map(function (k) { return acc[k].s / acc[k].n; });
+    /* {v, t}: one value per game (never two), with the game's time so the monitor can cluster same-day games */
+    return Object.keys(acc).sort(function (x, y) { return acc[x].t - acc[y].t || (x < y ? -1 : 1); }).map(function (k) { return { v: acc[k].s / acc[k].n, t: acc[k].t }; });
   }
   /* The rows a threshold decides on, in their decision form (same rule as thresholdExperiment). */
   function thresholdPopulation(rows, relative) {
@@ -100356,8 +100648,8 @@ versionOf: versionOf
   }
   function incumbentKey(kind, setting) { return kind === "projection" ? "cfg:" + cfgId(setting.cfg || LIVE_BASELINE) : (kind === "advanced" ? "w:" : "t:") + (setting.value == null ? "null" : Number(setting.value)); }
 
-  /* Per-event (candidate loss minus control loss) on gate-verified events played after sinceMs, in play order.
-     Negative = candidate better, the convention canaryMonitor expects. */
+  /* Per-event (candidate loss minus control loss) on gate-verified events played after sinceMs, in play order, as
+     {v, t} (one entry per game). Negative = candidate better, the convention canaryMonitor expects. */
   function freshDiffs(rows, kind, scope, cand, ctrl, sinceMs) {
     var fresh = scopeRows(rows, scope).filter(function (r) { return r.eventMs > sinceMs && r.gateOk; });
     if (kind === "threshold" || kind === "thrmult") {
@@ -100374,7 +100666,8 @@ versionOf: versionOf
     }
     var cc = cand && cand.cfg, oc = ctrl && ctrl.cfg || LIVE_BASELINE;
     if (!cc) return [];
-    return perEventChrono(fresh.filter(function (r) { return r.observed && r.series && r.baseProjection !== null; }), function (r) {
+    /* Last-5 / Last-10: both settings must have a genuinely full window on the game (windowOk) */
+    return perEventChrono(fresh.filter(function (r) { return r.observed && r.series && r.baseProjection !== null && windowOk(r, cc) && windowOk(r, oc); }), function (r) {
       var a = deltaReplay(r, cc), b = deltaReplay(r, oc);
       return isFinite(a) && isFinite(b) ? Math.abs(a - r.actual) - Math.abs(b - r.actual) : NaN;
     });
@@ -100495,7 +100788,7 @@ versionOf: versionOf
     opts = opts || {};
     var now = isMs(opts.nowMs) ? opts.nowMs : Date.now();
     var reg = migrateRegistry(prev && prev.entries ? prev : null, now);
-    reg.policy = PROMOTION_POLICY; reg.canaryPolicy = CANARY_POLICY; reg.minPractical = MIN_PRACTICAL; reg.authority = PROMOTION_AUTHORITY; reg.engine = VERSION;
+    reg.policy = PROMOTION_POLICY; reg.canaryPolicy = CANARY_POLICY; reg.monitorPolicy = MONITOR_POLICY; reg.minPractical = MIN_PRACTICAL; reg.authority = PROMOTION_AUTHORITY; reg.engine = VERSION;
     if (opts.tests) reg.tests = opts.tests;
     var changes = [];
     function log(entry, from, to, why, extra) {
@@ -100510,8 +100803,11 @@ versionOf: versionOf
       if (!e || !KINDS[e.kind]) return;
       if (e.challenger) {
         var ch = e.challenger, inc = incumbentOf(reg, e.kind, e.scope);
-        var cm = canaryMonitor(freshDiffs(rows, e.kind, e.scope, ch, inc.setting, ch.sinceMs || 0), { practical: MIN_PRACTICAL[e.kind], ageMs: now - (ch.sinceMs || now), seed: key + "|canary|" + ch.version });
+        /* planned PASS looks already used by earlier runs (BB-LEARNER-COMPLETION-V3); a v2 challenger has none recorded */
+        var used0 = Array.isArray(ch.passLooksUsed) ? ch.passLooksUsed : [];
+        var cm = canaryMonitor(freshDiffs(rows, e.kind, e.scope, ch, inc.setting, ch.sinceMs || 0), { practical: MIN_PRACTICAL[e.kind], ageMs: now - (ch.sinceMs || now), seed: key + "|canary|" + ch.version, looksUsed: used0 });
         ch.monitor = cm;
+        ch.passLooksUsed = cm.looksUsed || used0;
         if (cm.verdict === "PASS") {
           var old = e.champion;
           if (old) e.championHistory = archive(e.championHistory, Object.assign({}, old, { toMs: now, ended: "REPLACED", replacedBy: ch.version }));
@@ -100527,7 +100823,7 @@ versionOf: versionOf
         }
       } else if (e.champion) {
         var cp = e.champion, pred = cp.predecessor && cp.predecessor.setting ? cp.predecessor.setting : defaultSetting(e.kind, e);
-        var mon = championMonitor(freshDiffs(rows, e.kind, e.scope, cp, pred, cp.sinceMs || 0));
+        var mon = championMonitor(freshDiffs(rows, e.kind, e.scope, cp, pred, cp.sinceMs || 0), { sinceMs: cp.sinceMs || null });
         e.championMonitor = mon;
         if (mon.verdict === "ROLLBACK") {
           e.championHistory = archive(e.championHistory, Object.assign({}, cp, { toMs: now, ended: "ROLLED_BACK", reason: mon.reason }));
@@ -100685,9 +100981,9 @@ versionOf: versionOf
       var parts = k.split("|"), lg = parts[0], mk = parts[1];
       if (TOTAL_MARKETS.indexOf(mk) < 0) return;
       var ip = inc("projection", lg + "|" + mk);
-      experiments.push(projectionExperiment(byLeagueMarket[k], lg + "|" + mk, { baseline: ip.source === "default" ? null : ip.setting.cfg }));
+      experiments.push(projectionExperiment(byLeagueMarket[k], lg + "|" + mk, { baseline: ip.source === "default" ? null : ip.setting.cfg, league: lg, parentRows: opts.pooling === false ? null : byMarket["*|" + mk] }));
       var it = inc("threshold", lg + "|" + mk);
-      experiments.push(thresholdExperiment(byLeagueMarket[k], lg + "|" + mk, { currentThreshold: it.source === "default" ? thresholdOf(lg, mk) : it.setting.value, incumbentSource: it.source }));
+      experiments.push(thresholdExperiment(byLeagueMarket[k], lg + "|" + mk, { currentThreshold: it.source === "default" ? thresholdOf(lg, mk) : it.setting.value, incumbentSource: it.source, league: lg, parentRows: opts.pooling === false ? null : byMarket["*|" + mk] }));
     });
     /* BB-ADV-V1: advanced-stats blend, pooled over the leagues that have it, one experiment per market */
     ADV_MARKETS.forEach(function (mk) {
@@ -100715,6 +101011,7 @@ versionOf: versionOf
     coverage.totals.gateVerifiedEvents = Object.keys(gateEv).length;
     coverage.totals.gateVerifiedSettledEvents = Object.keys(gateSettled).length;
     coverage.totals.decisionProvenanceUnknownRows = rows.filter(function (r) { return !r.decisionOk; }).length;
+    coverage.totals.duplicateRowsDropped = rows.duplicateRowsDropped || 0;
     var report = {
       engine: VERSION,
       generatedAtMs: opts.nowMs || Date.now(),
@@ -100723,10 +101020,11 @@ versionOf: versionOf
       tiers: TIERS,
       split: SPLIT,
       liveBaseline: LIVE_BASELINE,
-      governance: { minPractical: MIN_PRACTICAL, lookPolicy: LOOK_POLICY, canaryPolicy: CANARY_POLICY, promotionPolicy: PROMOTION_POLICY, alpha: ALPHA, registryVersion: REGISTRY_VERSION, acceptance: ACCEPTANCE,
+      governance: { minPractical: MIN_PRACTICAL, lookPolicy: LOOK_POLICY, canaryPolicy: CANARY_POLICY, monitorPolicy: MONITOR_POLICY, promotionPolicy: PROMOTION_POLICY, alpha: ALPHA, registryVersion: REGISTRY_VERSION, acceptance: ACCEPTANCE,
         /* §13: what the search can and cannot test, stated rather than implied */
-        windows: { tested: [5, 10], notTestable: { last15: "INSUFFICIENT_EVIDENCE: captured input series hold at most 10 games", last20: "INSUFFICIENT_EVIDENCE: captured input series hold at most 10 games" } },
-        pooling: "a league x market with no champion of its own uses the pooled ALL x market champion, else the default; settings are searched per scope without shrinkage" },
+        /* owner requirement: exactly two recent-form windows; a window is judged only on games where it is full */
+        windows: { allowed: [5, 10], rule: "Last-5 and Last-10 only; a setting is scored on a game only when every team series of that game holds at least its window of verified games" },
+        pooling: { rule: "league x market searches shrink each candidate's training score toward the same market in other leagues of a compatible format (mean final within 0.8-1.25x), using only games up to the league's training cut-off; weight of local evidence n/(n+k); validation and forward tests use the league's own games only. A league with no champion of its own uses the pooled ALL x market champion, else the default.", policy: POOLING } },
       coverage: coverage,
       replayParity: parity,
       experiments: experiments,
@@ -100798,7 +101096,8 @@ versionOf: versionOf
     PROMOTION_POLICY: PROMOTION_POLICY, canaryArm: canaryArm, advancePromotions: advancePromotions, livePromotionFor: livePromotionFor, promotionExplain: promotionExplain, sameCfg: sameCfg, cfgId: cfgId,
     /* BB-LEARNER-REPAIR-V2 */
     MIN_PRACTICAL: MIN_PRACTICAL, LOOK_POLICY: LOOK_POLICY, CANARY_POLICY: CANARY_POLICY, REGISTRY_VERSION: REGISTRY_VERSION, BUFFER_RELEASE_MS: BUFFER_RELEASE_MS,
-    spendAlpha: spendAlpha, championMonitor: championMonitor, migrateRegistry: migrateRegistry, validateRegistry: validateRegistry, incumbentOf: incumbentOf, incumbentKey: incumbentKey,
+    spendAlpha: spendAlpha, championMonitor: championMonitor, harmSequence: harmSequence, clusteredSigma2: clusteredSigma2, MONITOR_POLICY: MONITOR_POLICY, seqTest: seqTest, migrateRegistry: migrateRegistry, validateRegistry: validateRegistry, incumbentOf: incumbentOf, incumbentKey: incumbentKey,
+    windowOk: windowOk, dedupeGames: dedupeGames, projectionPrior: projectionPrior, POOLING: POOLING,
     freshDiffs: freshDiffs, controlRepeatedTesting: controlRepeatedTesting, decisionType: decisionType, thresholdEligible: thresholdEligible, decisionView: decisionView, policyMetrics: policyMetrics,
     fingerprintOf: fingerprintOf, settingFp: settingFp, hash32: hash32,
     runAll: runAll

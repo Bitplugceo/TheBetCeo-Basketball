@@ -18,7 +18,13 @@
      BB_ENGINE_PIN    the PIN secret; the job exchanges it for a Worker token (BB-PIN-LOCK-V3).
      BB_WORKER_URL    optional — defaults to the BB_WORKER_BASE_URL constant in index.html.
      BB_EVIDENCE_OUT  optional — local path for a copy of the report (workflow artifact).
-     BB_EVIDENCE_DRY  optional — "1" computes the report without uploading it.
+     BB_EVIDENCE_DRY  optional — "1" = READ-ONLY validation run (BB-LEARNER-COMPLETION-V3): reads the saved records and
+                      the live registry, runs the complete learner (gates, experiments, promotion and monitoring
+                      calculations), prints what it WOULD change, and proves nothing was written: every request other
+                      than a read (and the PIN unlock that issues the read token) is refused before it leaves, the
+                      registry object read is checked to be unchanged after the run, and the stored registry is
+                      read again at the end and compared with the one read at the start.
+                      NOTE: BB_EVIDENCE_VERIFY=1 is NOT a dry run: it uploads the report and advances the registry.
 
    Exit codes: 0 success or "not configured" (missing secret is reported, not failed);
    1 on any fetch/compute/upload failure so the scheduled run shows red. */
@@ -122,7 +128,40 @@ function needsDownload(ids, listUp, saved) {
 }
 /* The records in the order the engine has always read them (by id, the storage listing order). */
 function ordered(batches) { return Object.keys(batches).sort().map(id => batches[id]); }
+/* BB-LEARNER-COMPLETION-V3: in a dry run no request may write. Only GET (and the PIN unlock, which issues a read token and
+   writes nothing the learner owns) may leave; anything else throws before it is sent. */
+const realFetch = globalThis.fetch;
+const sent = [];
+function guardedFetch(url, init) {
+  const DRY = process.env.BB_EVIDENCE_DRY === "1";
+  const method = String(init && init.method || "GET").toUpperCase(), u = String(url);
+  if (DRY && method !== "GET" && !/\/lock\/v1\/unlock$/.test(u)) throw new Error("dry run: refused to send " + method + " " + u.replace(/\?.*$/, ""));
+  sent.push(method + " " + u.replace(/^https?:\/\/[^/]+/, "").replace(/\?.*$/, ""));
+  return realFetch(url, init);
+}
+/* What a dry run reports: the full learner's decisions, without acting on any of them. */
+function dryRunSummary(report, promotionsIn, rows) {
+  const out = { engine: report.engine, records: report.source && report.source.batchesUsed, coverage: report.coverage.totals, experiments: report.summary, validated: [], promising: [], wouldChange: report.promotionChanges || [], live: [], windows: {}, pooling: { used: 0, notUsed: 0 } };
+  report.experiments.forEach(e => {
+    if (e.status === "VALIDATED") out.validated.push({ id: e.experimentId, scope: e.scope, kind: e.kind, events: e.events, candidate: e.candidate || e.chosenThreshold || e.chosenW, note: e.promotionNote || null });
+    if (e.status === "PROMISING") out.promising.push({ scope: e.scope, kind: e.kind, events: e.events, why: (e.reasons || []).slice(-1)[0] });
+    if (e.windowEvidence) { out.windows.last10Events = (out.windows.last10Events || 0) + e.windowEvidence.last10Events; out.windows.last5OnlyEvents = (out.windows.last5OnlyEvents || 0) + e.windowEvidence.last5OnlyEvents; }
+    if (e.kind === "projection" && e.candidateCfg) out.windows[e.scope] = "Last-" + e.candidateCfg.window;
+    if (e.pooling && e.pooling.used) out.pooling.used++; else if (e.pooling) out.pooling.notUsed++;
+  });
+  const reg = report.promotions;
+  if (reg) Object.keys(reg.entries).forEach(k => {
+    const e = reg.entries[k];
+    if (e.challenger || e.champion) out.live.push({ key: k, state: e.state, champion: e.champion ? { version: e.champion.version, setting: e.champion.cfg || e.champion.value } : null,
+      challenger: e.challenger ? { version: e.challenger.version, setting: e.challenger.cfg || e.challenger.value, monitor: e.challenger.monitor && { verdict: e.challenger.monitor.verdict, n: e.challenger.monitor.n, mean: e.challenger.monitor.mean, harm: e.challenger.monitor.harm, looksUsed: e.challenger.monitor.looksUsed } } : null,
+      championMonitor: e.championMonitor ? { verdict: e.championMonitor.verdict, n: e.championMonitor.n, harm: e.championMonitor.harm } : null });
+  });
+  out.registryEntriesIn = promotionsIn && promotionsIn.entries ? Object.keys(promotionsIn.entries).length : 0;
+  return out;
+}
 async function main() {
+  const DRY = process.env.BB_EVIDENCE_DRY === "1";
+  globalThis.fetch = guardedFetch; /* every request of this job goes through the dry-run guard */
   const user = engineUser();
   if (!/^[a-zA-Z0-9_-]{8,120}$/.test(user)) {
     console.log("Evidence job not configured: no engine user key (TRACKER_FIXED_USER_KEY in index.html is empty and no BB_ENGINE_USER secret is set). Nothing was run.");
@@ -184,7 +223,9 @@ async function main() {
     promotions = undefined;
   }
   if (registryProblem) console.log("Promotion registry " + registryProblem + "; live promotions will NOT be advanced and the stored registry is left exactly as it is.");
+  const regBefore = JSON.stringify(promotions === undefined ? null : promotions);
   const report = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined });
+  if (JSON.stringify(promotions === undefined ? null : promotions) !== regBefore) throw new Error("the learner mutated the registry object it was given; nothing is stored");
   report.source = { runner: "github-actions/evidence-job", commit: process.env.GITHUB_SHA || null, batchesListed: ids.length, batchesUsed: slim.length, downloadedThisRun: fetched, fromSavedBase: slim.length - fetched, listingTruncated: !!list.truncated, registryBase: registryBase, registryProblem: registryProblem };
   let text = JSON.stringify(report);
   const c = report.coverage.totals;
@@ -199,7 +240,23 @@ async function main() {
   (report.promotionChanges || []).forEach(c => console.log("Promotion change: " + c.key + " " + c.from + " -> " + c.to + ": " + c.why));
   console.log("Report size: " + text.length + " bytes; compute " + report.runtimeMs + " ms");
   if (process.env.BB_EVIDENCE_OUT) fs.writeFileSync(process.env.BB_EVIDENCE_OUT, JSON.stringify(report, null, 2));
-  if (process.env.BB_EVIDENCE_DRY === "1") { console.log("Dry run: report not uploaded."); return 0; }
+  if (DRY) {
+    const sum = dryRunSummary(report, promotions, rows);
+    /* the same evidence twice: the learner must give the same decisions (no hidden state, no new look spent) */
+    const again = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, nowMs: report.generatedAtMs });
+    const strip = r => { const c = JSON.parse(JSON.stringify(r)); delete c.generatedAtMs; delete c.runtimeMs; delete c.source; if (c.promotions) delete c.promotions.updatedAtMs; return JSON.stringify(c); };
+    const first = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, nowMs: report.generatedAtMs });
+    sum.deterministic = strip(first) === strip(again);
+    let after = null;
+    try { after = (await getJson(base + "/evidence/v1/promotions", user)).promotions; } catch (e) { after = { error: String(e && e.message || e) }; }
+    sum.storedRegistryUnchanged = JSON.stringify(after) === regBefore;
+    sum.requestsSent = sent.reduce((a, x) => { a[x] = (a[x] || 0) + 1; return a; }, {});
+    sum.writesSent = sent.filter(x => !/^GET /.test(x) && !/\/lock\/v1\/unlock$/.test(x)).length;
+    console.log("DRY RUN SUMMARY " + JSON.stringify(sum));
+    console.log("Dry run: nothing was written (writes sent: " + sum.writesSent + "; stored registry unchanged: " + sum.storedRegistryUnchanged + "; same evidence gives the same decisions: " + sum.deterministic + ").");
+    if (sum.writesSent !== 0 || !sum.storedRegistryUnchanged || !sum.deterministic) throw new Error("dry-run validation failed");
+    return 0;
+  }
   /* BB-LEARNER-REPAIR-V2: compare-and-swap on the registry this run read; a registry this run must not touch is not sent */
   if (promotions === undefined) { const r2 = JSON.parse(text); r2.promotions = null; text = JSON.stringify(r2); }
   const res = await fetch(base + "/evidence/v1/report", { method: "POST", headers: Object.assign({ "X-Engine-User": user, "Content-Type": "application/json", "X-Registry-Base": registryBase == null ? "none" : registryBase }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}), body: text });
@@ -219,4 +276,4 @@ async function main() {
 if (require.main === module) {
   main().then(code => process.exit(code || 0)).catch(e => { console.error("Evidence job failed: " + (e && e.message || e)); process.exit(1); });
 }
-module.exports = { thresholdMap, leagueThresholdTable, engineUser, needsDownload, ordered, readRegistry };
+module.exports = { thresholdMap, leagueThresholdTable, engineUser, needsDownload, ordered, readRegistry, dryRunSummary, guardedFetch };

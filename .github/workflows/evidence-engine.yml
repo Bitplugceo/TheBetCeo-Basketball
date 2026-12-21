@@ -16,7 +16,11 @@ on:
   workflow_dispatch:
     inputs:
       verify:
-        description: "1 = also download every record fresh and prove the saved base gives the identical report"
+        description: "1 = also download every record fresh and prove the saved base gives the identical report (NOT a dry run: it still stores the report and advances the registry)"
+        required: false
+        default: "0"
+      dry_run:
+        description: "1 = READ-ONLY validation: run the complete learner on the saved records, print what it would change, write nothing (no report, no registry, no base)"
         required: false
         default: "0"
 
@@ -57,6 +61,7 @@ jobs:
           BB_ENGINE_PIN: ${{ secrets.BB_ENGINE_PIN }}
           BB_EVIDENCE_OUT: evidence-report.json
           BB_EVIDENCE_VERIFY: ${{ github.event.inputs.verify || '0' }}
+          BB_EVIDENCE_DRY: ${{ github.event.inputs.dry_run || '0' }}
         run: node tools/evidence-job.js
       - name: Keep the report as a run artifact
         if: always()
