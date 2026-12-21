@@ -15,6 +15,12 @@ const sel = (line, o) => ({ outcome: o, params: "total=" + line, price: 1.9, sta
 const cbEv = (id, h, a) => ({ id, home: { name: h }, away: { name: a }, status: "TRADING", cutoffTime: new Date(start).toISOString(), startTime: new Date(start).toISOString(),
   markets: { "basketball.totals": { submarkets: { "period=ft": { selections: [sel("150.5", "over"), sel("150.5", "under")] } } } } });
 const games = [cbEv(37779383, "SV Fellbach Flashers", "BG Leitershofen"), cbEv(37779062, "Rostock Seawolves II", "Dresden Titans"), cbEv(37770001, "Nobody Town", "Unknown City")];
+/* A fresh SportyBet snapshot exists before this request. It may enrich exact Cloudbet fixtures, but must not become the fixture source. */
+store.set("bb-sb-snapshot/v1/index.json", JSON.stringify({ n: 2, at: Date.now(), partial: false }));
+store.set("bb-sb-snapshot/v1/snap.json", JSON.stringify({ events: [
+  { eventId: "sr:match:72660510", homeTeamName: "SV Fellbach Flashers", awayTeamName: "BG Leitershofen", estimateStartTime: start },
+  { eventId: "sr:match:72660054", homeTeamName: "Rostock Seawolves II", awayTeamName: "Dresden Titans", estimateStartTime: start }
+] }));
 const sr = [], cb = [], books = [];
 globalThis.fetch = async (u, init) => { u = String(u);
   if (u.includes("stats.fn.sportradar.com")) { sr.push(u); return new Response(JSON.stringify({ doc: [{ data: { sport: { realcategories: [{ name: "Germany", tournaments: [{ name: "Pro B", matches: [
@@ -30,13 +36,15 @@ const ctx = { waitUntil: () => {} };
 const get = async (p) => { const r = await W.fetch(new Request("https://bb.local" + p), env, ctx); return { status: r.status, h: r.headers, js: await r.json() }; };
 const l1 = await get("/sporty/list?page=1");
 const evs = l1.js.events || [];
-const fel = evs.find((e) => /37779383/.test(e.eventId)), ros = evs.find((e) => /37779062/.test(e.eventId)), nob = evs.find((e) => /37770001/.test(e.eventId));
+const fel = evs.find((e) => /37779383/.test(e.cloudbetEventId || e.eventId)), ros = evs.find((e) => /37779062/.test(e.cloudbetEventId || e.eventId)), nob = evs.find((e) => /37770001/.test(e.cloudbetEventId || e.eventId));
 ok(l1.status === 200 && evs.length === 3, "list served from Cloudbet with 3 games (" + l1.status + " " + evs.length + ")");
 ok(fel && fel.sbEventId === "sr:match:72660510" && ros && ros.sbEventId === "sr:match:72660054", "each Cloudbet game carries its SportyBet id");
-ok(nob && !nob.sbEventId, "a game Sportradar does not list gets no SportyBet id");
-ok(l1.h.get("X-List-Store") === "built" && /cloudbet:/.test(l1.h.get("X-Line-Fallback") || ""), "first request builds the page (" + l1.h.get("X-List-Store") + ")");
+ok(nob && !nob.sbEventId && /37770001/.test(nob.eventId), "a Cloudbet-only game remains visible without a SportyBet identity");
+ok(l1.h.get("X-List-Store") === "built" && /cloudbet:/.test(l1.h.get("X-Line-Fallback") || ""), "first request builds the Cloudbet fixture page (" + l1.h.get("X-List-Store") + ")");
+ok(cb.some((u) => u.includes("/fixtures")), "Cloudbet remains primary even when the SportyBet snapshot is fresh");
+ok(sr.length === 0, "fixture discovery does not wait for sequential Sportradar ID lookups");
 const mapTxt = store.get("srid/v1/cbmap.json"); const map = mapTxt ? JSON.parse(mapTxt).map : {};
-ok(map["37779383"] && map["37779383"].sb === "sr:match:72660510" && map["37770001"] && map["37770001"].sb === null, "SportyBet ids (and the miss) remembered in the map");
+ok(map["37779383"] && map["37779383"].sb === "sr:match:72660510" && map["37779062"] && map["37779062"].sb === "sr:match:72660054" && !map["37770001"], "only exact SportyBet snapshot matches are mapped; unmatched Cloudbet games remain usable");
 const cbBefore = cb.length, srBefore = sr.length;
 const l2 = await get("/sporty/list?page=1");
 ok(l2.h.get("X-List-Store") === "memory" && cb.length === cbBefore && sr.length === srBefore, "second request served as stored text, no Cloudbet or Sportradar call (" + l2.h.get("X-List-Store") + ")");
@@ -44,8 +52,8 @@ ok(JSON.stringify(l2.js.events) === JSON.stringify(l1.js.events), "stored page i
 const e1 = await get("/sporty/event?id=sr:match:72660510");
 ok(e1.status === 200 && e1.js.ok !== false && e1.js.data && /37779383/.test(e1.js.data.eventId) && e1.js.data.sbEventId === "sr:match:72660510", "the SportyBet id reads back the Cloudbet game: " + JSON.stringify(e1.js).slice(0, 160));
 ok(Array.isArray(e1.js.data.markets) && e1.js.data.markets.length > 0, "with its lines");
-const e2 = await get("/sporty/events?ids=sr:match:72660054,sr:match:37779383");
-ok(e2.js.events && e2.js.events["sr:match:72660054"] && e2.js.events["sr:match:72660054"].data.sbEventId === "sr:match:72660054" && e2.js.events["sr:match:37779383"], "batch read answers by SportyBet id and by Cloudbet id: " + Object.keys(e2.js.events || {}).join(","));
+const e2 = await get("/sporty/events?ids=sr:match:72660054,sr:match:37770001");
+ok(e2.js.events && e2.js.events["sr:match:72660054"] && e2.js.events["sr:match:72660054"].data.sbEventId === "sr:match:72660054" && e2.js.events["sr:match:37770001"], "batch read handles a mapped SportyBet ID and an unmapped Cloudbet ID: " + Object.keys(e2.js.events || {}).join(","));
 ok((e2.js.missing || []).length === 0, "nothing missing in the batch");
 const bk = async (sels) => { const r = await W.fetch(new Request("https://bb.local/sporty/book", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ selections: sels }) }), env, ctx); return { status: r.status, js: await r.json() }; };
 const srB = sr.length;
