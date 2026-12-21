@@ -4521,16 +4521,41 @@ async function bbEvidenceRoute(request, env, url) {
     try { report = JSON.parse(text); } catch (_e) { report = null; }
     if (!report || typeof report !== "object" || !/^bb-evidence-v\d/.test(String(report.engine || "")) || !(Number(report.generatedAtMs) > 0) || !report.coverage)
       return learnJson({ ok: false, v: 1, error: "bad_report" }, 400);
+    /* BB-LEARNER-REPAIR-V2 (21 Dec 2026): the live promotion registry is written FIRST and safely, then the report.
+       - v1 and v2 registries are accepted (v2 keeps champion history);
+       - compare-and-swap: a job sends X-Registry-Base = the updatedAtMs of the registry it read ("none" when there was
+         none); if the stored registry has changed since, nothing is written (409), so two runs can never overwrite each
+         other's promotions;
+       - the stored registry is archived (promotions-history/<updatedAtMs>.json, never overwritten) before it is replaced;
+       - a registry that would drop an entry the stored one has is refused: history can be added to, never erased. */
+    let promotionsStored = false, promotionsArchived = null;
+    const preg = report.promotions;
+    if (preg && typeof preg === "object" && (preg.v === 1 || preg.v === 2) && preg.entries && typeof preg.entries === "object" && !Array.isArray(preg.entries)) {
+      const curObj = await env.BRAIN_BUCKET.get(base + "promotions.json");
+      let cur = null, curText = null;
+      if (curObj) { curText = await curObj.text(); try { cur = JSON.parse(curText); } catch (_pe) { cur = null; } }
+      const baseHdr = request.headers.get("X-Registry-Base");
+      if (baseHdr != null) {
+        const storedBase = cur && Number(cur.updatedAtMs) > 0 ? String(Math.floor(Number(cur.updatedAtMs))) : curObj ? "unreadable" : "none";
+        if (String(baseHdr).trim() !== storedBase) return learnJson({ ok: false, v: 1, error: "registry_changed", stored: storedBase, base: String(baseHdr).trim() }, 409);
+      }
+      if (cur && cur.entries && typeof cur.entries === "object") {
+        const dropped = Object.keys(cur.entries).filter((k) => !Object.prototype.hasOwnProperty.call(preg.entries, k));
+        if (dropped.length) return learnJson({ ok: false, v: 1, error: "registry_would_drop_entries", dropped: dropped.slice(0, 20) }, 409);
+      }
+      if (curText) {
+        const arcKey = base + "promotions-history/" + (cur && Number(cur.updatedAtMs) > 0 ? Math.floor(Number(cur.updatedAtMs)) : "unreadable-" + Date.now()) + ".json";
+        if (!(await env.BRAIN_BUCKET.head(arcKey))) await env.BRAIN_BUCKET.put(arcKey, curText, { httpMetadata: { contentType: "application/json" } });
+        promotionsArchived = arcKey.slice(base.length);
+      }
+      await env.BRAIN_BUCKET.put(base + "promotions.json", JSON.stringify(preg), { httpMetadata: { contentType: "application/json" } });
+      promotionsStored = true;
+    }
     const histKey = base + "history/" + Math.floor(Number(report.generatedAtMs)) + ".json";
     const prior = await env.BRAIN_BUCKET.head(histKey);
     if (!prior) await env.BRAIN_BUCKET.put(histKey, text, { httpMetadata: { contentType: "application/json" } });
     await env.BRAIN_BUCKET.put(base + "latest.json", text, { httpMetadata: { contentType: "application/json" } });
-    let promotionsStored = false;
-    if (report.promotions && typeof report.promotions === "object" && report.promotions.v === 1 && report.promotions.entries && typeof report.promotions.entries === "object") {
-      await env.BRAIN_BUCKET.put(base + "promotions.json", JSON.stringify(report.promotions), { httpMetadata: { contentType: "application/json" } });
-      promotionsStored = true;
-    }
-    return learnJson({ ok: true, v: 1, stored: true, bytes: text.length, historyKey: histKey.slice(base.length), historyExisted: !!prior, promotionsStored: promotionsStored });
+    return learnJson({ ok: true, v: 1, stored: true, bytes: text.length, historyKey: histKey.slice(base.length), historyExisted: !!prior, promotionsStored: promotionsStored, promotionsArchived: promotionsArchived });
   }
   return learnJson({ ok: false, v: 1, error: "method_not_allowed" }, 405);
 }

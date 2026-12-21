@@ -30,6 +30,8 @@ const R = await page.evaluate(() => {
   const before = bbEvalForPick(mkPick(9, "OVER 160.5"), "acb");
   out.moved = bbApplyBufferLines([pO, pU, pOff], "acb");
   out.pO = { line: pO.line, pick: pO.pick, edge: pO.edge, steps: pO.bufferSteps, price: pO.bufferPrice, mid: pO.midLine, wp: pO.winProbability, g: pO.confidence, before: before.p };
+  /* BB-LEARNER-REPAIR-V2 (B5): the main-line decision is stamped on the pick for the learner */
+  out.prov = { v: pO.bbBufV, steps: pO.bbBufSteps, ml: pO.bbBufMidLine, me: pO.bbBufMidEdge, mp: pO.bbBufMidPick, mpr: pO.bbBufMidPrice, pr: pO.bbBufPrice, offV: pOff.bbBufV || null };
   out.pU = { line: pU.line, pick: pU.pick, edge: pU.edge, steps: pU.bufferSteps, price: pU.bufferPrice };
   out.pOff = { line: pOff.line, steps: pOff.bufferSteps };
   window.__bbSportyVerifiedEvent.fixture = "other";
@@ -74,6 +76,7 @@ ok("simulation pick buffered", R.pM.line < 160.5 && R.pM.steps >= 1, JSON.string
 ok("buffered simulation pick passes the integrity check", R.pM.prov && R.pM.prov.ok === true, JSON.stringify(R.pM.prov));
 ok("buffered win chance comes from the simulation at the new line", Math.abs((R.pM.raw != null ? R.pM.raw : R.pM.wp) - R.pM.simLine) < 1e-9 && R.pM.selected === R.pM.wp && R.pM.model === "unified_full_market_simulation", JSON.stringify(R.pM));
 ok("edge-only pick buffered with a valid simulation record", R.pE.pick === "NO PLAY" || R.pE.prov === true, JSON.stringify(R.pE));
+ok("buffer provenance stamped (main line, edge, pick, price)", R.prov && R.prov.v === "BB-BUFFER-LINE-V1" && R.prov.steps === R.pO.steps && R.prov.ml === 160.5 && R.prov.me === 9 && R.prov.mp === "OVER 160.5" && R.prov.mpr === 1.87 && R.prov.pr === R.pO.price, JSON.stringify(R.prov));
 ok("no page errors", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log((fail ? "FAIL" : "PASS") + " bb-buffer-line: " + pass + " passed, " + fail + " failed");

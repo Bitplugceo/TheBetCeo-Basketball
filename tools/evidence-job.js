@@ -104,6 +104,18 @@ async function loadBase(base, user) {
 }
 /* Which listed records must be downloaded: new ones, ones written again since the base read them, and any whose write
    time is unknown (a base saved before V2, or a listing without times): those are re-read rather than trusted. */
+/* BB-LEARNER-REPAIR-V2: what the worker answered for the stored registry.
+   - no registry yet (promotions: null)       -> a first run may create one (base "none")
+   - a structurally valid v1/v2 registry      -> advanced; its updatedAtMs is the compare-and-swap base
+   - anything else (corrupt, unknown version) -> NOT advanced and NOT overwritten (promotions undefined) */
+function readRegistry(pr) {
+  if (!pr || pr.ok !== true) return { promotions: undefined, registryBase: null, registryProblem: "answer malformed" };
+  if (pr.promotions == null) return { promotions: null, registryBase: null, registryProblem: null };
+  const chk = BBEvidence.validateRegistry(pr.promotions);
+  if (!chk.ok) return { promotions: undefined, registryBase: null, registryProblem: "failed validation (" + chk.errors.slice(0, 3).join("; ") + ")" };
+  const up = Number(pr.promotions.updatedAtMs);
+  return { promotions: pr.promotions, registryBase: up > 0 ? String(Math.floor(up)) : "none", registryProblem: null };
+}
 function needsDownload(ids, listUp, saved) {
   /* BB-EVIDENCE-POOLED-V1: a copy saved in an older slim shape (before markets kept baseThreshold) is re-read once */
   return ids.filter(id => !saved.batches[id] || saved.batches[id].slimV !== BBEvidence.SLIM_VERSION || !(saved.up[id] > 0) || !(listUp[id] > 0) || listUp[id] !== saved.up[id]);
@@ -163,17 +175,18 @@ async function main() {
   const rows = BBEvidence.flatten(slim);
   /* BB-EVIDENCE-PROMOTION-V1: continue the live promotion state machine from where the last
      run left it (CANARY monitoring, CHAMPION monitoring, rollbacks). */
-  let promotions = null;
+  let promotions = null, registryBase = null, registryProblem = null;
   try {
     const pr = await getJson(base + "/evidence/v1/promotions", user);
-    promotions = pr && pr.promotions && pr.promotions.entries ? pr.promotions : null;
+    ({ promotions, registryBase, registryProblem } = readRegistry(pr));
   } catch (e) {
-    console.log("Promotion registry unavailable (" + (e && e.message || e) + "); live promotions will NOT be advanced this run.");
+    registryProblem = "unavailable (" + (e && e.message || e) + ")";
     promotions = undefined;
   }
+  if (registryProblem) console.log("Promotion registry " + registryProblem + "; live promotions will NOT be advanced and the stored registry is left exactly as it is.");
   const report = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined });
-  report.source = { runner: "github-actions/evidence-job", batchesListed: ids.length, batchesUsed: slim.length, downloadedThisRun: fetched, fromSavedBase: slim.length - fetched, listingTruncated: !!list.truncated };
-  const text = JSON.stringify(report);
+  report.source = { runner: "github-actions/evidence-job", commit: process.env.GITHUB_SHA || null, batchesListed: ids.length, batchesUsed: slim.length, downloadedThisRun: fetched, fromSavedBase: slim.length - fetched, listingTruncated: !!list.truncated, registryBase: registryBase, registryProblem: registryProblem };
+  let text = JSON.stringify(report);
   const c = report.coverage.totals;
   console.log("Coverage: " + c.rows + " market rows, " + c.uniqueEvents + " unique games, " + c.settledEvents + " settled games, " + c.verifiedSettledEvents + " fully VERIFIED settled games.");
   console.log("Experiments: " + JSON.stringify(report.summary.byStatus));
@@ -187,7 +200,9 @@ async function main() {
   console.log("Report size: " + text.length + " bytes; compute " + report.runtimeMs + " ms");
   if (process.env.BB_EVIDENCE_OUT) fs.writeFileSync(process.env.BB_EVIDENCE_OUT, JSON.stringify(report, null, 2));
   if (process.env.BB_EVIDENCE_DRY === "1") { console.log("Dry run: report not uploaded."); return 0; }
-  const res = await fetch(base + "/evidence/v1/report", { method: "POST", headers: Object.assign({ "X-Engine-User": user, "Content-Type": "application/json" }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}), body: text });
+  /* BB-LEARNER-REPAIR-V2: compare-and-swap on the registry this run read; a registry this run must not touch is not sent */
+  if (promotions === undefined) { const r2 = JSON.parse(text); r2.promotions = null; text = JSON.stringify(r2); }
+  const res = await fetch(base + "/evidence/v1/report", { method: "POST", headers: Object.assign({ "X-Engine-User": user, "Content-Type": "application/json", "X-Registry-Base": registryBase == null ? "none" : registryBase }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}), body: text });
   const out = await res.json().catch(() => null);
   if (!res.ok || !out || out.ok !== true) throw new Error("upload failed: HTTP " + res.status + " " + (out && out.error || ""));
   console.log("Report stored in R2 (" + out.bytes + " bytes, history " + out.historyKey + ").");
@@ -204,4 +219,4 @@ async function main() {
 if (require.main === module) {
   main().then(code => process.exit(code || 0)).catch(e => { console.error("Evidence job failed: " + (e && e.message || e)); process.exit(1); });
 }
-module.exports = { thresholdMap, leagueThresholdTable, engineUser, needsDownload, ordered };
+module.exports = { thresholdMap, leagueThresholdTable, engineUser, needsDownload, ordered, readRegistry };
