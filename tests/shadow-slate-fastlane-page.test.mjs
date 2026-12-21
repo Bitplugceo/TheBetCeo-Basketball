@@ -13,7 +13,7 @@ ok("shadow-first Auto Parley patch marker exists", html.includes("BB-AP-SHADOW-F
 ok("verified rows are checked for event identity, role, kickoff and snapshot hash", importFn.includes("eventIdentityVerified !== true") && importFn.includes("roleA") && importFn.includes("capturedMs < eventMs") && importFn.includes("snapshotHashValid"));
 ok("only selected local calendar day is imported", importFn.includes("getLocalDateKeyFromISO") && seedFn.includes("localDay !== String(dayKey)"));
 ok("games are seeded from precomputed fixture metadata and selected league", seedFn.includes("fm.cloudbetEventId") && seedFn.includes("selectedByNorm") && seedFn.includes("__shadowFastCandidate"));
-ok("Worker lookup requests only the selected day index", fetchFn.includes('bbALVaultFetch("shadow?from="') && fetchFn.includes("apShadowLocalDayBounds"));
+ok("Worker lookup requests only the selected day index", fetchFn.includes('bbALVaultFetch("shadow?"') && fetchFn.includes('"compact=1&"') && fetchFn.includes("apShadowLocalDayBounds"));
 ok("fast queue uses the shared shadow reuse path", processFn.includes("await predictOne(g)") && processFn.includes("precomputed shadow game populated"));
 ok("fast queue precedes sequential league fixture discovery", run.indexOf("apSeedShadowGamesForDay(dk)") >= 0 && run.indexOf("apProcessShadowFastQueue(dk)") < run.indexOf("for (var i = 0; i < S.cfg.leagues.length"));
 ok("the day lookup runs beside discovery and is bounded", run.includes("apLoadShadowFastDay(dk).then(") && !run.includes("await withTimeout(apLoadShadowFastDay(dk)") && run.includes("withTimeout(_shadowRemoteP, 3e3)"));

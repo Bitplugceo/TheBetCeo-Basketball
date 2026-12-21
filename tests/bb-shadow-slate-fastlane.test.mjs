@@ -73,12 +73,16 @@ const ordinary = Object.assign(make("ORDINARY-001", 4), { shadowSlate: false });
   const prefix = "learn/" + user + "/shadow-index/2026-12-22/";
   ok(Array.from(data.keys()).some(k => k.startsWith(prefix) && !k.endsWith("_backfill.json")), "a per-day compact index record is written");
   const indexObjects = Array.from(data.keys()).filter(k => k.startsWith(prefix) && !k.endsWith("_backfill.json"));
-  ok(indexObjects.length === 2 && indexObjects.every(k => Object.keys(custom.get(k) || {}).length <= 8), "index entries are separate small R2 metadata records, not daily blob downloads");
+  ok(indexObjects.length === 2 && indexObjects.every(k => Object.keys(custom.get(k) || {}).length <= 9), "index entries are separate small R2 metadata records, not daily blob downloads");
   const q = await get("/learn-sync/v1/shadow?from=" + base + "&to=" + (base + 86400000));
   ok(q.status === 200 && q.json.ok && q.json.count === 2, "fast day query returns only the two matching precomputed shadow games");
   ok(q.json.rows[0].id === "SHADOW-001" && q.json.rows[1].id === "SHADOW-002", "fast day query is kickoff-sorted");
   ok(q.json.rows.some(x => x.markets && x.markets[0] && x.markets[0].line === 160.5), "the response includes saved market lines and projections");
   ok(!q.json.rows.some(x => x.id === "SHADOW-003" || x.id === "ORDINARY-001"), "outside-window and ordinary predictions are excluded");
+  const ix = await get("/learn-sync/v1/shadow?fields=index&from=" + base + "&to=" + (base + 86400000));
+  ok(ix.status === 200 && ix.json.entries.length === 2 && !ix.json.rows && ix.json.entries[0].homeTeam === "Home SHADOW-001" && ix.json.entries.every(x => x.hasLine === true && !x.markets), "the index answer names the games already predicted, without their records");
+  const small = await get("/learn-sync/v1/shadow?compact=1&from=" + base + "&to=" + (base + 86400000));
+  ok(small.json.rows.length === 2 && small.json.rows.every(x => x.compact === 1 && x.markets[0].line === 160.5 && x.markets[0].pick === "OVER 160.5"), "small copies keep the saved pick and line");
   const leagueLimited = await get("/learn-sync/v1/shadow?from=" + base + "&to=" + (base + 86400000) + "&leagues=nba");
   ok(leagueLimited.status === 200 && leagueLimited.json.rows.length === 1 && leagueLimited.json.rows[0].id === "SHADOW-001", "the day index can be narrowed to the selected league");
 }

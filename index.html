@@ -77396,7 +77396,8 @@ function apImportShadowFastRows(rows, dayKey) {
   var changed = 0;
   var byId = new Map(st.batches.map(function (b, i) { return [String(b && b.id || ""), i]; }).filter(function (x) { return !!x[0]; }));
   rows.forEach(function (row) {
-    if (!row || row.shadowSlate !== true || !row.fastInputs || row.fastInputs.verified !== true || !row.id) return;
+    if (!row || row.shadowSlate !== true || !row.id || !apShadowHasLine(row)) return;
+    try { window.__bbALBridge.sealCompact(row); } catch (_sealSmall) {}
     if (row.eventDateVerified !== true || row.eventIdentityVerified !== true || row.homeAwayReversedWarning === true) return;
     if (String(row.roleA || "unknown") !== "home" && String(row.roleA || "unknown") !== "away") return;
     var eventMs = Number(row.eventDateMs) || Date.parse(String(row.eventDate || ""));
@@ -77417,8 +77418,7 @@ function apImportShadowFastRows(rows, dayKey) {
       changed++;
     } else {
       var old = st.batches[oldIndex];
-      if (!(old && old.fastInputs && old.fastInputs.verified === true &&
-          Number(old.capturedAtMs || 0) >= Number(row.capturedAtMs || 0))) {
+      if (!(old && Number(old.capturedAtMs || 0) >= Number(row.capturedAtMs || 0))) {
         st.batches[oldIndex] = row;
         changed++;
       }
@@ -77440,7 +77440,7 @@ function apSeedShadowGamesForDay(dayKey) {
   var selectedByNorm = new Map(selected.map(function (lg) { return [normalize(lg), lg]; }));
   var seeded = 0;
   st.batches.forEach(function (b) {
-    if (!b || b.shadowSlate !== true || !b.fastInputs || b.fastInputs.verified !== true) return;
+    if (!b || b.shadowSlate !== true || !apShadowHasLine(b)) return;
     var league = selectedByNorm.get(normalize(b.league));
     if (!league) return;
     var fm = b.fixtureMeta && typeof b.fixtureMeta === "object" ? b.fixtureMeta : {};
@@ -77477,13 +77477,18 @@ function apSeedShadowGamesForDay(dayKey) {
   });
   return seeded;
 }
+/* Design: Auto Parley shows the pick that was really saved before the game, so any sealed shadow prediction counts.
+   One made before any market line existed is left out; that game is predicted live. */
+function apShadowHasLine(b) {
+  return (b && b.markets || []).some(function (m) { return m && m.line != null && m.line !== "" && Number.isFinite(Number(m.line)); });
+}
 async function apLoadShadowFastDay(dayKey) {
   var bounds = apShadowLocalDayBounds(dayKey);
   if (!bounds || typeof bbALVaultFetch !== "function") return 0;
   var cache = window.__bbApShadowFastDayCache = window.__bbApShadowFastDayCache || {};
   var entry = cache[String(dayKey)];
   if (entry && entry.at > Date.now() - 30000) return Number(entry.count) || 0;
-  var response = await bbALVaultFetch("shadow?from=" + encodeURIComponent(String(bounds.from)) + "&to=" + encodeURIComponent(String(bounds.to)));
+  var response = await bbALVaultFetch("shadow?" + (window.BBCompact ? "compact=1&" : "") + "from=" + encodeURIComponent(String(bounds.from)) + "&to=" + encodeURIComponent(String(bounds.to)));
   if (!response || response.ok !== true || !Array.isArray(response.rows)) throw new Error(response && response.error || "shadow fast lookup returned no verified day payload");
   var count = apImportShadowFastRows(response.rows, dayKey);
   cache[String(dayKey)] = { at: Date.now(), count: count, rows: response.count || 0 };
@@ -77524,7 +77529,7 @@ function apShadowSlatePicksFor(g) {
   var best = null;
   rows.forEach(function (b) {
     if (!b || !Array.isArray(b.markets) || !b.markets.length) return;
-    if (b.shadowSlate === true && (!b.fastInputs || b.fastInputs.verified !== true)) return;
+    if (b.shadowSlate === true && !apShadowHasLine(b)) return;
     /* the cheap checks (kick-off, league, teams) come first; the snapshot hash is only computed for this game's own rows */
     var be0 = Number(b.eventDateMs) || Date.parse(String(b.eventDate || ""));
     if (!(be0 > now) || Math.abs(be0 - ko) > 2 * 36e5 || !apSameTeams(g.home, g.away, b.homeTeam, b.awayTeam)) return;
@@ -80575,10 +80580,12 @@ g_bbAL.vault.serverDeleted = (Number(g_bbAL.vault.serverDeleted) || 0) + drop.le
 g_bbAL.vault.lastVaultCount = vaultIds.length;
 g_bbAL.vault.vaultTruncated = !!(listRes && listRes.truncated);
 const missing = vaultIds.filter(id => !localIds.has(id) && !tombs.has(id));
+if (window.__bbShadowRun === true) window.__bbVaultIds = vaultIds.slice();
 let restored = 0;
-let chunks = 0;
-for (let i = 0; i < missing.length && chunks < BB_AL_VAULT_PULL_MAX_CHUNKS; i += BB_AL_VAULT_PULL_CHUNK) {
-const part = missing.slice(i, i + BB_AL_VAULT_PULL_CHUNK);
+let chunks = 0, failedInARow = 0;
+const retryParts = [];
+for (let i = 0; (i < missing.length || retryParts.length) && chunks < BB_AL_VAULT_PULL_MAX_CHUNKS; i += BB_AL_VAULT_PULL_CHUNK) {
+const part = i < missing.length ? missing.slice(i, i + BB_AL_VAULT_PULL_CHUNK) : retryParts.shift();
 chunks++;
 await bbALWaitIdle();
 let rows = [];
@@ -80586,9 +80593,14 @@ try {
 const res = await bbALVaultFetch("batches?" + (window.BBCompact && window.__bbShadowRun !== true ? "compact=1&" : "") + "ids=" + encodeURIComponent(part.join(",")));
 rows = res && Array.isArray(res.rows) ? res.rows : [];
 } catch (e) {
+/* Design: one failed part never drops the rest; it is asked for once more, then left for the next restore */
 g_bbAL.vault.lastError = String(e && e.message || e);
-break;
+if (!part.retried) { const again = part.slice(); again.retried = true; retryParts.push(again); } 
+if (++failedInARow >= 3) break;
+await new Promise(r => setTimeout(r, 1200));
+continue;
 }
+failedInARow = 0;
 rows.forEach(row => {
 if (!row || !row.id || localIds.has(row.id) || tombs.has(String(row.id))) return;
 bbALSealCompact(row);
@@ -80706,6 +80718,7 @@ bbALVaultIdSetSave(BB_AL_VAULT_PUSHED_KEY, pushed, BB_AL_VAULT_ID_SET_CAP);
 try { await bbALCompactPass(vaultIds); } catch (_cp) {}
 g_bbAL.vault.lastRestoreAt = bbALNowIso();
 g_bbAL.vault.lastRestoredCount = restored;
+g_bbAL.vault.lastMissedCount = missing.filter(id => !localIds.has(id)).length;
 g_bbAL.vault.lastMergedBatches = mergedBatches;
 g_bbAL.vault.lastMergedRows = mergedRows;
 g_bbAL.vault.lastRemovedRows = mergedRemoved;
@@ -87686,7 +87699,7 @@ window.bbALCapturePredictionBatch = bbALCapturePredictionBatch;
 window.bbALSettleNow = bbALSettleNow;
 window.bbALVaultRestore = bbALVaultRestore;
 window.__bbALBridge = {
-snapshotHashValid: bbALSnapshotHashValid,
+snapshotHashValid: bbALSnapshotHashValid, sealCompact: bbALSealCompact,
 purgeUnsettled: bbALPurgeUnsettled,
 deleteBatches: bbALDeleteBatches,
 saveBatch: bbALSaveBatch,
@@ -101482,6 +101495,80 @@ async function predictOne(league, fx) {
   } else if (FAST) status.fast.noSnapshot++;
   return alreadyCaptured(fx.id) ? "CAPTURED" : "PREDICTED_NOT_CAPTURED";
 }
+/* Games already predicted, read in one request from the vault's shadow index. null = could not be read. */
+async function capturedIndex(fromMs, toMs) {
+  try {
+    var res = await bbALVaultFetch("shadow?fields=index&from=" + Math.floor(fromMs) + "&to=" + Math.floor(Math.min(toMs, fromMs + 72 * 3600000)));
+    return res && res.ok === true && Array.isArray(res.entries) ? res.entries : null;
+  } catch (_ci) { return null; }
+}
+function sameGame(home, away, startMs, x) {
+  var t = Number(x.eventDateMs), H = x.homeTeam || "", A = x.awayTeam || "";
+  if (!(Math.abs(t - startMs) <= 2 * 3600000)) return false;
+  return (bbStrictTeamNameMatch(H, home) && bbStrictTeamNameMatch(A, away)) || (bbStrictTeamNameMatch(H, away) && bbStrictTeamNameMatch(A, home));
+}
+/* Design: the slate starts from Cloudbet's own fixture list (one short list for every league), so a league is opened only
+   when it has a game with lines that is not predicted yet. Schedule feeds are no longer searched league by league.
+   Returns null when the list cannot be read; the old league-by-league scan then runs. */
+async function cloudbetPlan(leagues, now, horizonEnd) {
+  var list = null;
+  try { list = await withTimeout(bbSportyGetList(bbWorkerBase(), BB_SP_LOOKUP_PAGES, false), 60000, "Cloudbet list"); } catch (e) { status.errors.push("Cloudbet list: " + e.message); }
+  var events = list && Array.isArray(list.events) ? list.events : [];
+  if (!events.length || !window.BBAutoParlay || typeof window.BBAutoParlay.leagueForTournament !== "function") return null;
+  var index = await capturedIndex(now, horizonEnd), byKey = {}, memo = {}, out = {}, order = [];
+  status.captureIndex = index ? index.length : null;
+  leagues.forEach(function (v) { byKey[lk(v)] = v; });
+  var day0 = new Date(now); day0.setHours(0, 0, 0, 0);
+  events.forEach(function (e) {
+    var ts = Number(e && e.estimateStartTime) || 0, home = String(e && e.homeTeamName || "").trim(), away = String(e && e.awayTeamName || "").trim();
+    if (!home || !away || !(ts - now >= OPT.minLeadMs && ts <= horizonEnd)) return;
+    var tk = String(e.__tid || "") + "|" + String(e.__tn || "");
+    if (!(tk in memo)) { try { memo[tk] = String(window.BBAutoParlay.leagueForTournament({ id: e.__tid, name: String(e.__tn || e.tournamentName || e.competitionName || ""), category: { name: String(e.__tcat || e.categoryName || e.country || "") }, sport: { name: "Basketball" } }) || ""); } catch (_lf) { memo[tk] = ""; } }
+    var league = memo[tk] ? byKey[lk(memo[tk])] : "";
+    if (!league) { if (!memo[tk]) status.unknownLeagueGames = (status.unknownLeagueGames || 0) + 1; return; }
+    status.gamesInWindow = (status.gamesInWindow || 0) + 1;
+    var L = status.leagues[league] || (status.leagues[league] = { provider: providerFor(league), fixtures: 0, inWindow: 0, captured: 0, noStats: 0, errors: 0, ms: 0 });
+    L.fixtures++; L.inWindow++;
+    var done = (index || []).some(function (x) { return sameGame(home, away, ts, x) && (x.hasLine !== false || now - Number(x.capturedAtMs) < 3 * 3600000); });
+    if (done || alreadyCaptured(e.eventId) || alreadyCaptured(e.cloudbetEventId)) { status.skippedAlreadyCaptured++; return; }
+    var dayOf = new Date(ts); dayOf.setHours(0, 0, 0, 0);
+    if (!out[league]) { out[league] = []; order.push(league); }
+    out[league].push({ cloudId: String(e.cloudbetEventId || e.eventId || ""), startMs: ts, home: home, away: away, fromDay: Math.round((dayOf - day0) / 86400000) });
+  });
+  order.forEach(function (l) { out[l].sort(function (a, b) { return a.startMs - b.startMs; }); });
+  order.sort(function (a, b) { return out[a][0].startMs - out[b][0].startMs || a.localeCompare(b); });
+  log("Cloudbet list: " + events.length + " events, " + (status.gamesInWindow || 0) + " games in the window, " + status.skippedAlreadyCaptured + " already predicted, " + order.length + " leagues to open");
+  return order.map(function (l) { return { league: l, games: out[l] }; });
+}
+/* Design: one league at a time, soonest game first, so its feeds are loaded once and each game is uploaded when done. */
+async function predictPlan(plan, deadline, budget, nearWorkerCap) {
+  var ls = document.getElementById("leagueSelect"), sel = document.getElementById("fixtureSelect"), left = plan.reduce(function (n, p) { return n + p.games.length; }, 0);
+  save();
+  for (var pi = 0; pi < plan.length && budget > 0; pi++) {
+    var league = plan[pi].league, L = status.leagues[league], day = null, t0 = Date.now();
+    if (Date.now() > deadline) { status.stoppedByTimeBudget = true; status.gamesNotReached = left; break; }
+    if (nearWorkerCap()) { status.stoppedByWorkerBudget = true; status.gamesNotReached = left; break; }
+    if (!OPT.dryRun) { ls.value = league; ls.dispatchEvent(new Event("change", { bubbles: true })); await sleep(800); }
+    for (var gi = 0; gi < plan[pi].games.length && budget > 0; gi++) {
+      var g = plan[pi].games[gi];
+      if (Date.now() > deadline || nearWorkerCap()) break;
+      left--;
+      if (OPT.dryRun) { status.games.push({ league: league, id: g.cloudId, home: g.home, away: g.away, startMs: g.startMs, outcome: "DRY_RUN" }); continue; }
+      try { if (g.fromDay !== day) { await loadDay(league, g.fromDay); day = g.fromDay; } } catch (e) { L.errors++; status.errors.push(league + " fixtures: " + e.message); day = null; continue; }
+      var opt = Array.prototype.find.call(sel.options, function (o) {
+        if (!o || !o.value) return false;
+        if (g.cloudId && (o.dataset.cloudbetEventId === g.cloudId || o.value === g.cloudId)) return true;
+        return sameGame(g.home, g.away, g.startMs, { eventDateMs: optionStartMs(o), homeTeam: o.dataset.home, awayTeam: o.dataset.away });
+      });
+      if (!opt) { L.errors++; status.errors.push(league + ": " + g.home + " v " + g.away + " is not in the match list"); continue; }
+      if (alreadyCaptured(opt.value)) { status.skippedAlreadyCaptured++; continue; }
+      budget--;
+      await predictAndUpload(league, { id: String(opt.value), startMs: optionStartMs(opt), home: opt.dataset.home || g.home, away: opt.dataset.away || g.away }, L);
+    }
+    L.ms = Date.now() - t0;
+  }
+  await finishSlate();
+}
 async function main() {
   log("starting " + runId + " " + JSON.stringify(OPT));
   var ready = await waitFor(function () {
@@ -101528,6 +101615,8 @@ async function main() {
   var dayEnd = new Date(now); dayEnd.setHours(48, 0, 0, 0);
   var horizonEnd = Math.max(now + OPT.horizonMs, dayEnd.getTime());
   status.windowEndMs = horizonEnd;
+  var plan = await cloudbetPlan(leagues, now, horizonEnd);
+  if (plan) return await predictPlan(plan, deadline, budget, nearWorkerCap);
   var lastDay = 0;
   for (var dOff = 1; dOff <= 2; dOff++) { var dd = new Date(now); dd.setDate(dd.getDate() + dOff); dd.setHours(0, 0, 0, 0); if (dd.getTime() < horizonEnd) lastDay = dOff; }
   var collectDeadline = status.startedAtMs + Math.round(OPT.budgetMs * 0.4);
@@ -101578,6 +101667,16 @@ async function main() {
       }
       if (f.fromDay !== curDay) { await loadDay(league, f.fromDay); curDay = f.fromDay; }
     } catch (e) { L.errors++; status.errors.push(league + " fixtures: " + e.message); curDay = null; continue; }
+    budget--;
+    await predictAndUpload(league, f, L);
+  }
+  await finishSlate();
+}
+async function finishSlate() {
+  if (!OPT.dryRun && FAST) await awaitFastVerdicts();
+  if (!OPT.dryRun) status.vault = await uploadShadowBatches();
+}
+async function predictAndUpload(league, f, L) {
     var outcome, capCut0 = window.__bbWorkerBudget ? window.__bbWorkerBudget.refusedOverCap : 0;
     try { outcome = await predictOne(league, f); } catch (e) { outcome = "ERROR"; L.errors++; status.errors.push(league + " " + f.id + ": " + e.message); }
     if (window.__bbWorkerBudget && window.__bbWorkerBudget.refusedOverCap > capCut0) {
@@ -101586,7 +101685,6 @@ async function main() {
       outcome = "WORKER_BUDGET_REACHED";
       status.stoppedByWorkerBudget = true;
     }
-    budget--;
     status.predicted++;
     if (outcome === "CAPTURED") { status.captured++; L.captured++; }
     if (outcome === "NO_STATS") { status.noStats++; L.noStats++; }
@@ -101598,10 +101696,7 @@ async function main() {
       status.uploadedImmediately = (status.uploadedImmediately || 0) + up.uploaded;
     }
     save();
-    await sleep(1500);
-  }
-  if (!OPT.dryRun && FAST) await awaitFastVerdicts();
-  if (!OPT.dryRun) status.vault = await uploadShadowBatches();
+    await sleep(500);
 }
 /* The job opens a separate clean page (verifyFast=1) that rebuilds each prediction from its
    snapshot alone and returns a verdict per event. Only snapshots whose picks, lines,
@@ -101998,6 +102093,7 @@ function rDayKeys(ms) {
   return [out[1], out[0], out[2]];
 }
 function rNorm(v) { return typeof normalizeTeamName === "function" ? normalizeTeamName(v || "") : String(v || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+function rebuiltId(k) { return "BBAL-RECON-L10V-" + k.replace(/[^A-Za-z0-9]/g, "").slice(0, 60); }
 async function reconstruct() {
   status.mode = "reconstruct";
   var ready = await waitFor(function () {
@@ -102014,6 +102110,12 @@ async function reconstruct() {
   /* V3 (2026-12-14): every earlier rebuild (V1/V2) is redone, because those windows were cut
      with store times in seconds against a cutoff in milliseconds (later games could leak in) */
   all.forEach(function (b) { if (b && b.reconstructed === true && b.reconstructionKey && b.reconstruction && b.reconstruction.version === "BB-L10-RECONSTRUCT-V4") done[b.reconstructionKey] = 1; });
+  /* Design: a rebuilt game is recognised by its own id in the vault's list, even when its record did not reach this page;
+     a record that did arrive says itself whether it is of the current version */
+  var have = {}, inVault = {};
+  all.forEach(function (b) { if (b && b.id) have[b.id] = 1; });
+  (window.__bbVaultIds || []).forEach(function (id) { inVault[id] = 1; });
+  function rebuiltInVault(k) { var id = rebuiltId(k); return !have[id] && !!inVault[id]; }
   var groups = {};
   all.forEach(function (b) {
     if (!b || b.source !== "legacy-tracker-import" || !isFinite(Number(b.eventDateMs))) return;
@@ -102024,7 +102126,7 @@ async function reconstruct() {
   });
   var skipRun = {};
   (Array.isArray(window.__bbReconSkip) ? window.__bbReconSkip : []).forEach(function (k) { skipRun[String(k)] = 1; });
-  var keys = Object.keys(groups).filter(function (k) { return !done[k]; });
+  var keys = Object.keys(groups).filter(function (k) { return !done[k] && !rebuiltInVault(k); });
   var skippedThisRun = keys.filter(function (k) { return skipRun[k]; }).length;
   keys = keys.filter(function (k) { return !skipRun[k]; });
   status.reconstruct = { skippedRefusedEarlierThisRun: skippedThisRun, legacyGames: Object.keys(groups).length, alreadyDone: Object.keys(groups).length - keys.length - skippedThisRun, attempted: 0, uploaded: 0, refused: {}, examples: [] };
@@ -102096,7 +102198,7 @@ async function reconstruct() {
       R.actualsConflicts = (R.actualsConflicts || 0) + fill.conflicts;
       R.actualsUnsupported = (R.actualsUnsupported || 0) + fill.unsupported;
       var rb = {
-        id: "BBAL-RECON-L10V-" + (typeof bbALHash === "function" ? bbALHash(k) : k.replace(/[^A-Za-z0-9]/g, "").slice(0, 60)),
+        id: rebuiltId(k),
         source: "l10-reconstruction",
         reconstructed: true,
         reconstructionKey: k,

@@ -14,7 +14,7 @@ ok("date menu uses fixed viewport positioning and top-level stacking", dayCss.in
 ok("date menu is moved into document.body before opening", dayHandlers.includes("document.body.appendChild(menu)"));
 ok("date menu coordinates are clamped inside the viewport", dayHandlers.includes("getBoundingClientRect()") && dayHandlers.includes("vw - mw - 8") && dayHandlers.includes("vh - mh - 8"));
 ok("date menu repositions on scroll and resize", dayHandlers.includes('addEventListener("resize", positionApDayMenu') && dayHandlers.includes('addEventListener("scroll", positionApDayMenu'));
-ok("only verified learner shadow batches can be reused", reuseFn.includes("b.shadowSlate === true && (!b.fastInputs || b.fastInputs.verified !== true)") && reuseFn.includes("window.__bbALBridge.snapshotHashValid"));
+ok("only sealed shadow predictions with a market line can be reused", reuseFn.includes("b.shadowSlate === true && !apShadowHasLine(b)") && reuseFn.includes("window.__bbALBridge.snapshotHashValid"));
 ok("shadow reuse requires exact league, team, kickoff and pregame identity", reuseFn.includes("b.eventIdentityVerified !== true") && reuseFn.includes("apSameTeams(g.home, g.away, b.homeTeam, b.awayTeam)") && reuseFn.includes("Math.abs(be0 - ko) > 2 * 36e5"));
 ok("shadow reuse is time-bounded to the 36-hour shadow horizon", reuseFn.includes("maxAge = 36 * 36e5") && reuseFn.includes("now - captured <= maxAge"));
 ok("Auto Parley tries the saved prediction before full fixture/stat loading", predictFn.indexOf("apSavedPredictionFor(g)") >= 0 && predictFn.indexOf("apSavedPredictionFor(g)") < predictFn.indexOf('if (!hasFixture(g.league, g.value))'));

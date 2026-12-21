@@ -5602,7 +5602,8 @@ __name(learnFetchRows, "learnFetchRows");
 
 const LEARN_SHADOW_FAST_MAX_ROWS = 300;
 const LEARN_SHADOW_BACKFILL_LOOKBACK_MS = 7 * 86400000;
-const LEARN_SHADOW_BACKFILL_MAX_IDS = 1200;
+/* Design: one request may read at most 1,000 stored objects on the free plan, so the one-time search of older records stays well below it */
+const LEARN_SHADOW_BACKFILL_MAX_IDS = 500;
 function learnShadowEntry(row) {
   if (!row || typeof row !== "object" || row.shadowSlate !== true) return null;
   const id = String(row.id || "").trim();
@@ -5624,7 +5625,8 @@ function learnShadowEntry(row) {
     homeTeam,
     awayTeam,
     eventDateMs,
-    capturedAtMs
+    capturedAtMs,
+    hasLine: (Array.isArray(row.markets) ? row.markets : []).some(m => m && m.line != null && m.line !== "" && Number.isFinite(Number(m.line)))
   };
 }
 async function learnShadowIndexWrite(env, userKey, rows) {
@@ -5644,7 +5646,7 @@ async function learnShadowIndexWrite(env, userKey, rows) {
       await env.BRAIN_BUCKET.put(key, "{}", { customMetadata: {
         v: "1", id: entry.id, eventId: entry.eventId,
         league: entry.league, homeTeam: entry.homeTeam, awayTeam: entry.awayTeam,
-        eventDateMs: String(entry.eventDateMs), capturedAtMs: String(entry.capturedAtMs)
+        eventDateMs: String(entry.eventDateMs), capturedAtMs: String(entry.capturedAtMs), line: entry.hasLine ? "1" : "0"
       } });
       written++;
     }));
@@ -5666,7 +5668,7 @@ async function learnShadowIndexReadDay(env, userKey, day) {
         rows.set(String(cm.id), {
           id: String(cm.id), eventId: String(cm.eventId || ""), league: String(cm.league || ""),
           homeTeam: String(cm.homeTeam || ""), awayTeam: String(cm.awayTeam || ""),
-          eventDateMs: Number(cm.eventDateMs), capturedAtMs: Number(cm.capturedAtMs)
+          eventDateMs: Number(cm.eventDateMs), capturedAtMs: Number(cm.capturedAtMs), hasLine: cm.line == null ? null : cm.line === "1"
         });
       } else {
         const raw = await env.BRAIN_BUCKET.get(key);
@@ -5760,6 +5762,8 @@ async function learnShadowFastGet(env, userKey, url) {
     Number(e.eventDateMs) >= fromMs && Number(e.eventDateMs) < toMs &&
     (!wantedLeagues || wantedLeagues.has(String(e.league || "").trim().toLowerCase())))
     .sort((a, b) => Number(a.eventDateMs) - Number(b.eventDateMs) || String(a.id).localeCompare(String(b.id)));
+  /* which games are already predicted, without their records (the shadow slate's first question every run) */
+  if (url.searchParams.get("fields") === "index") return learnJson({ ok: true, v: 1, entries: selected, count: selected.length, backfilled: didBackfill });
   const capped = selected.slice(0, LEARN_SHADOW_FAST_MAX_ROWS);
   const rows = await learnFetchRowsFast(env, userKey, capped.map(e => e.id), LEARN_SHADOW_FAST_MAX_ROWS);
   const verifiedRows = rows.filter(row => {
@@ -5767,7 +5771,7 @@ async function learnShadowFastGet(env, userKey, url) {
     return !!entry && entry.eventDateMs >= fromMs && entry.eventDateMs < toMs && !tombs.has(String(row.id)) && !retired.has(String(row.id));
   }).sort((a, b) => Number(a.eventDateMs || 0) - Number(b.eventDateMs || 0));
   return learnJson({
-    ok: true, v: 1, rows: verifiedRows, count: verifiedRows.length,
+    ok: true, v: 1, rows: url.searchParams.get("compact") ? verifiedRows.map(r => BBCompact.compact(r, null, Date.now())) : verifiedRows, count: verifiedRows.length,
     indexedCount: selected.length, backfilled: didBackfill,
     truncated: selected.length > capped.length || !!(dayResults.some(x => !x.backfilled) && didBackfill && false)
   });

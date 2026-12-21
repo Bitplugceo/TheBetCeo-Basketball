@@ -61,8 +61,17 @@ const cache = await page.evaluate(() => {
   const found = window.BBAutoParlay.shadowSlatePicksFor(g);
   const wrongTeam = window.BBAutoParlay.shadowSlatePicksFor(Object.assign({}, g, { home: "Different Home" }));
   const wrongLeague = window.BBAutoParlay.shadowSlatePicksFor(Object.assign({}, g, { league: "euroleague" }));
+  const all = window.__bbALState.batches, at = all.indexOf(batch), AP = window.BBAutoParlay;
+  const full = JSON.parse(JSON.stringify(batch)); delete full.fastInputs; full.fastInputsRejected = { at: Date.now(), reason: "RESULT_DIFFERS" };
+  all[at] = full; const unverified = AP.shadowSlatePicksFor(g);
+  const small = window.BBCompact.compact(full, null, Date.now()); window.__bbALBridge.sealCompact(small);
+  all[at] = small; const fromSmall = AP.shadowSlatePicksFor(g);
+  const bare = JSON.parse(JSON.stringify(full)); bare.markets.forEach((m) => { m.line = null; });
+  all[at] = bare; const noLine = AP.shadowSlatePicksFor(g);
+  all[at] = batch;
+  const saved = { unverified: unverified && unverified.picks[0].pick, fromSmall: fromSmall && fromSmall.picks[0].pick, fromSmallLine: fromSmall && fromSmall.picks[0].line, noLine: !!noLine };
   return {
-    created: true, hash: batch.originalPredictionIntegrity, verified: batch.fastInputs.verified,
+    saved, created: true, hash: batch.originalPredictionIntegrity, verified: batch.fastInputs.verified,
     found: !!found, pick: found && found.picks[0] && found.picks[0].pick, line: found && found.picks[0] && found.picks[0].line,
     wrongTeamRejected: !wrongTeam, wrongLeagueRejected: !wrongLeague,
     debug: {
@@ -79,6 +88,9 @@ const cache = await page.evaluate(() => {
   };
 });
 ok("a matching verified shadow prediction is reused with its saved pick and line", cache.created && cache.hash === "VERIFIED" && cache.verified && cache.found && cache.pick === "OVER 160.5" && cache.line === 160.5, JSON.stringify(cache));
+ok("a saved pick is reused even when a later recalculation differed", cache.saved && cache.saved.unverified === "OVER 160.5", JSON.stringify(cache.saved));
+ok("the small downloaded copy gives the same pick and line", cache.saved && cache.saved.fromSmall === "OVER 160.5" && cache.saved.fromSmallLine === 160.5, JSON.stringify(cache.saved));
+ok("a prediction made before any line existed is not reused", cache.saved && cache.saved.noLine === false);
 ok("another team or league cannot consume that shadow prediction", cache.wrongTeamRejected && cache.wrongLeagueRejected, JSON.stringify(cache));
 ok("unmapped-competition paragraph is absent", !await page.locator("body").innerText().then(t => t.includes("Cloudbet competitions not mapped to your league registry")));
 ok("page emitted no browser errors", errors.length === 0, errors.slice(0, 4).join(" | "));
