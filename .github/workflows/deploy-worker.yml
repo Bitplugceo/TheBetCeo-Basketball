@@ -14,6 +14,7 @@ on:
       - "tests/bb-evidence-dryrun.test.mjs"
       - "tests/bb-evidence-pooled.test.mjs"
       - "tests/bb-evidence-registry-worker.test.mjs"
+      - "tests/bb-honest.test.mjs"
       - "tests/bb-learn-delete.test.mjs"
       - "tests/bb-learner-completion.test.mjs"
       - "tests/bb-learner-repair.test.mjs"

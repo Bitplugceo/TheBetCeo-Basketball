@@ -399,6 +399,7 @@
         edge: num(m.edge),
         baseThreshold: num(m.baseThreshold),
         winProbability: num(m.winProbability),
+        oldChance: num(m.features && m.features.bbEvOldWin),
         confidence: String(m.confidence || "UNRATED").toUpperCase(),
         result: resultOf(m),
         actual: act,
@@ -1218,7 +1219,7 @@
     if (!f || typeof f !== "object") return null;
     var out = {}, any = false;
     ["bbBrShadowVeto", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold", "bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm",
-      "bbBufV", "bbBufSteps", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbBufAt", "bbEvVersion"].forEach(function (k) {
+      "bbBufV", "bbBufSteps", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbBufAt", "bbEvVersion", "bbEvHonest", "bbEvHonestV", "bbEvOldWin"].forEach(function (k) {
       if (f[k] != null && f[k] !== "") { out[k] = typeof f[k] === "object" ? JSON.stringify(f[k]) : f[k]; any = true; }
     });
     return any ? out : null;
@@ -1235,7 +1236,7 @@
       slimV: SLIM_VERSION,
       id: b.id || null, league: b.league || null, eventId: b.eventId || null, eventIdVerified: !!b.eventIdVerified,
       eventKey: b.eventKey || null, eventDateMs: num(b.eventDateMs), capturedAtMs: num(b.capturedAtMs),
-      competitionId: competitionOf(b), teamAName: b.teamAName || null, teamBName: b.teamBName || null,
+      competitionId: competitionOf(b), teamAName: b.teamAName || null, teamBName: b.teamBName || null, roleA: b.roleA || undefined,
       homeAwayReversedWarning: !!b.homeAwayReversedWarning, eventIdentityVerified: b.eventIdentityVerified === true,
       modelVersion: b.modelVersion || null, shadowSlate: b.shadowSlate === true, reconstructed: b.reconstructed === true,
       reconstructionVersion: b.reconstructionVersion || (b.reconstruction && b.reconstruction.version) || null,
@@ -1749,6 +1750,9 @@
      chance it gives every line of its ladder on 21 Dec 2026; finished games move them. */
   var HONEST_SPREAD = Object.freeze({ ft: 16.5, h1: 10.5, h2: 12.1, q1: 7.2, q2: 7.4, q3: 7.4, q4: 7.9, team_a: 10.1, team_b: 10.1, h1_team_a: 7.1, h1_team_b: 7.1, q1_team_a: 4.8, q1_team_b: 4.8, handicap: 11.7 });
   var HONEST_POLICY = Object.freeze({ trustStart: 0, trustStartSd: 0.25, marketSd: 0.1, leagueSd: 0.1, spreadPriorGames: 300, clip: 2.5, edgeCap: 0, lean: 1, leanPriorGames: 100, halfLifeDays: 90, minLeagueGames: 10, passGames: 300, passGap: 0.02, passScore: 0.25 });
+  /* Design: the grade of an honest chance. A price of 1.85 needs 54.1% to break even, so B starts there and A is clearly above. */
+  var HONEST_GRADES = Object.freeze({ A: 0.57, B: 0.54 });
+  function honestGrade(chance) { return !(chance >= 0 && chance <= 1) ? null : chance >= HONEST_GRADES.A ? "A" : chance >= HONEST_GRADES.B ? "B" : "C"; }
   var HONEST_TYPES = { PLAY: 1, THRESHOLD: 1, AUTO_PAUSE: 1, GRADE: 1, MARGIN: 1, FORM_H2H: 1, OTHER: 1 };
   function honestSide(side, edge) { return side === "OVER" || side === "TEAM_A" ? 1 : side === "UNDER" || side === "TEAM_B" ? -1 : edge > 0 ? 1 : edge < 0 ? -1 : 0; }
   function honestRow(r) {
@@ -1757,7 +1761,7 @@
     if (!side) return null;
     var miss = r.actual === null ? null : margin ? r.actual + main : r.actual - main, off = r.actual === null ? null : side * (margin ? r.actual + r.line : r.actual - r.line);
     return { key: r.key, game: r.eventKey, league: r.league, market: r.market, type: type, play: type === "PLAY", from: r.capturedAtMs, known: r.eventMs + COMPLETION_BOUND_MS, at: r.eventMs,
-      main: main, line: r.line, edge: edge, side: side, miss: miss, won: off === null || Math.abs(off) < 1e-9 ? null : off > 0 ? 1 : 0, old: r.winProbability };
+      main: main, line: r.line, edge: edge, side: side, miss: miss, won: off === null || Math.abs(off) < 1e-9 ? null : off > 0 ? 1 : 0, old: r.oldChance !== null && r.oldChance !== undefined ? r.oldChance : r.winProbability, oldNoPush: r.oldChance !== null && r.oldChance !== undefined };
   }
   function honestRows(rows) { return rows.map(honestRow).filter(function (q) { return q && HONEST_TYPES[q.type] === 1; }); }
   function honestShape(edge, sd0, cap) { return cap > 0 ? clamp(edge, -cap * sd0, cap * sd0) : edge; }
@@ -1851,7 +1855,7 @@
     ks.forEach(function (k) { var d = g[k][0] - m * g[k][1]; s += d * d; });
     return { n: n, games: ks.length, mean: m, se: n && ks.length > 1 ? Math.sqrt(s * ks.length / (ks.length - 1)) / n : NaN };
   }
-  function honestOld(it) { var o = it.row.old; if (o === null || !(o > 0 && o <= 1)) return null; return Math.min(1, it.push > 0 ? o / (1 - it.push) : o); }
+  function honestOld(it) { var o = it.row.old; if (o === null || !(o > 0 && o <= 1)) return null; return Math.min(1, it.push > 0 && !it.row.oldNoPush ? o / (1 - it.push) : o); }
   function honestScore(items) {
     var called = honestMean(items, function (it) { return it.p; }), won = honestMean(items, function (it) { return it.row.won; }), gap = honestMean(items, function (it) { return it.row.won - it.p; });
     function sq(p, y) { return (p - y) * (p - y); }
@@ -1865,6 +1869,40 @@
     }
     return { n: score.n, games: score.games, called: round(called.mean, 4), won: round(won.mean, 4), gap: round(gap.mean, 4), gapSe: round(gap.se, 4), score: round(score.mean, 5), vsHalf: round(vsHalf.mean, 5), vsHalfSe: round(vsHalf.se, 5),
       oldN: withOld.length, oldCalled: round(oldCalled.mean, 4), oldScore: round(oldScore.mean, 5), vsOld: round(vsOld.mean, 5), vsOldSe: round(vsOld.se, 5), bins: bins };
+  }
+
+  /* Design: The honest chance replaces the old one only after it passed on new games: picks really played, saved after the
+     first run of this version, at least 300 games of them, won and called at most 2 points apart, an error score below
+     0.250 (always saying 50% scores exactly that) and below the old chance's. The state changes by itself. A chance that
+     went live and is later proved wrong goes back to testing by itself. */
+  var HONEST_BARS = [0.5, 0.52, 0.54, 0.56, 0.58, 0.6];
+  function honestDrift(items, sinceMs) {
+    var g = {};
+    items.forEach(function (it) { if (!(it.row.from >= sinceMs)) return; var a = g[it.row.game] || (g[it.row.game] = { s: 0, n: 0, t: it.row.at }); a.s += it.p - it.row.won; a.n++; a.t = Math.min(a.t, it.row.at); });
+    var seq = Object.keys(g).sort(function (x, y) { return g[x].t - g[y].t || (x < y ? -1 : 1); }).map(function (k) { return { v: g[k].s / g[k].n, t: g[k].t }; });
+    var high = harmSequence(seq, { alpha: ALPHA / 2, targetN: HONEST_POLICY.passGames }), low = harmSequence(seq.map(function (o) { return { v: -o.v, t: o.t }; }), { alpha: ALPHA / 2, targetN: HONEST_POLICY.passGames });
+    return { games: seq.length, wrong: high.harm ? "too high" : low.harm ? "too low" : null, mean: high.mean == null ? null : high.mean };
+  }
+  function honestReport(rows, prev, nowMs) {
+    var P = HONEST_POLICY, same = !!(prev && prev.v === HONEST_VERSION && isMs(prev.sinceMs)), since = same ? prev.sinceMs : nowMs;
+    var w = honestWalk(honestRows(rows), { nowMs: nowMs }), plays = w.judged.filter(function (it) { return it.row.play; });
+    var test = honestScore(plays.filter(function (it) { return it.row.from >= since; })), before = honestScore(plays.filter(function (it) { return it.row.from < since; }));
+    var need = [];
+    if (!(test.games >= P.passGames)) need.push(test.games + " of " + P.passGames + " new games");
+    if (test.n && !(Math.abs(test.gap) <= P.passGap)) need.push("called " + round(test.called * 100, 1) + "%, won " + round(test.won * 100, 1) + "% (at most " + P.passGap * 100 + " points apart)");
+    if (test.n && !(test.score < P.passScore)) need.push("error score " + test.score + " (must be below " + P.passScore + ")");
+    if (test.n && !(test.vsOld < 0)) need.push("not better than the old chance");
+    var state = same && prev.state === "LIVE" ? "LIVE" : "TESTING", from = same ? prev.state : null, liveSince = state === "LIVE" ? prev.liveSinceMs : null, why = "", drift = null, history = same && Array.isArray(prev.history) ? prev.history.slice() : [];
+    if (state === "TESTING" && !need.length) { state = "LIVE"; liveSince = nowMs; why = "passed on " + test.games + " new games: called " + round(test.called * 100, 1) + "%, won " + round(test.won * 100, 1) + "%, error score " + test.score + " (old chance " + test.oldScore + ")"; }
+    else if (state === "LIVE") {
+      drift = honestDrift(plays, liveSince);
+      if (drift.wrong) { state = "TESTING"; since = nowMs; liveSince = null; why = "the chance was " + drift.wrong + " on " + drift.games + " games since it went live; the old chance is back and the test starts again"; }
+    }
+    if (state !== from) history = history.concat([{ atMs: nowMs, from: from, to: state, why: why || (same ? "" : "first run of " + HONEST_VERSION) }]).slice(-20);
+    function tidy(o, d) { var r = {}; Object.keys(o).forEach(function (k) { r[k] = round(o[k], d); }); return r; }
+    var par = { v: HONEST_VERSION, atMs: nowMs, trust: tidy(w.params.trust, 3), lean: tidy(w.params.lean, 2), spread: tidy(w.params.spread, 2), cap: w.params.cap };
+    var bars = HONEST_BARS.map(function (b) { var l = plays.filter(function (it) { return it.p >= b; }), s0 = honestMean(l, function (it) { return it.row.won; }); return { bar: b, n: s0.n, games: s0.games, won: round(s0.mean, 4), wonSe: round(s0.se, 4) }; });
+    return { v: HONEST_VERSION, state: state, sinceMs: since, liveSinceMs: liveSince, needs: need, rule: { games: P.passGames, gap: P.passGap, score: P.passScore }, test: test, before: before, everyLine: honestScore(w.judged), bars: bars, drift: drift, learntFrom: { games: w.games, rows: w.rows, picks: plays.length }, params: par, history: history, changed: state !== from ? { key: "honest:chance", from: from || "NEW", to: state, why: why || "first run of " + HONEST_VERSION } : null };
   }
 
   function groupBy(rows, keyFn) {
@@ -1928,6 +1966,12 @@
         return forensics(r, { scopeResidualSd: p.residualSd, scopeBias: p.bias, scopeBiasCI: p.biasCI });
       });
     var promo = opts.advancePromotions === false ? null : advancePromotions(prevReg, experiments, rows, { nowMs: nowMs, tests: tests });
+    var honest = honestReport(rows, prevReg && prevReg.honest, nowMs), honestChange = honest.changed;
+    delete honest.changed;
+    if (promo) {
+      promo.registry.honest = { v: honest.v, state: honest.state, sinceMs: honest.sinceMs, liveSinceMs: honest.liveSinceMs, needs: honest.needs, test: honest.test, params: honest.params, history: honest.history };
+      if (honestChange) promo.changes.push(honestChange);
+    }
     var gateEv = {}, gateSettled = {};
     rows.forEach(function (r) { if (r.gateOk) { gateEv[r.eventKey] = 1; if (r.settled) gateSettled[r.eventKey] = 1; } });
     coverage.totals.gateVerifiedEvents = Object.keys(gateEv).length;
@@ -1955,6 +1999,7 @@
         testedThisRun: experiments.filter(function (e) { return e.test; }).length
       },
       calibration: calibrationLab(rows),
+      honest: honest,
       noPlay: noPlayLab(rows),
       shadowVeto: shadowVetoLab(rows),
       residuals: residuals,
@@ -2015,7 +2060,7 @@
     windowOk: windowOk, dedupeGames: dedupeGames, projectionPrior: projectionPrior, POOLING: POOLING,
     freshDiffs: freshDiffs, controlRepeatedTesting: controlRepeatedTesting, decisionType: decisionType, thresholdEligible: thresholdEligible, decisionView: decisionView, policyMetrics: policyMetrics,
     fingerprintOf: fingerprintOf, settingFp: settingFp, hash32: hash32,
-    HONEST_VERSION: HONEST_VERSION, HONEST_SPREAD: HONEST_SPREAD, HONEST_POLICY: HONEST_POLICY, honestRow: honestRow, honestRows: honestRows, honestChance: honestChance, honestTrust: honestTrust, honestWalk: honestWalk, honestScore: honestScore, honestMean: honestMean,
+    HONEST_VERSION: HONEST_VERSION, HONEST_SPREAD: HONEST_SPREAD, HONEST_POLICY: HONEST_POLICY, HONEST_GRADES: HONEST_GRADES, honestGrade: honestGrade, honestSide: honestSide, honestRow: honestRow, honestRows: honestRows, honestChance: honestChance, honestTrust: honestTrust, honestWalk: honestWalk, honestScore: honestScore, honestMean: honestMean, honestReport: honestReport,
     runAll: runAll
   };
 });

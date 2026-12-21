@@ -50860,7 +50860,9 @@ const nonWinner = valid.filter(i => String(cands[i].marketKey || "").toLowerCase
 return valid.length >= 2 && nonWinner.length ? nonWinner : valid;
 }
 const bbLockDecisive = r => { const w = Number(r && r.winProbability), push = Number(r && r.pushProbability) || 0; return w > 0 && w < 1 && push >= 0 && push < 1 ? Math.min(1, w / (1 - push)) : NaN; };
-function bbLockHistory() {
+/* Design: once the honest chance is live, the lock's record reads the honest chance of its past picks too; a past pick
+   that never had one is left out. */
+function bbLockHistory(honest) {
 let pool = [];
 try { pool = typeof getCanonicalTrackedPicksPool === "function" ? getCanonicalTrackedPicksPool() : []; } catch (_e) { pool = []; }
 let h = 0;
@@ -50872,9 +50874,10 @@ const res = String(r.resultStatus || "pending").toLowerCase();
 const old = typeof r.lockOld === "boolean" && r.lockRule ? r.lockOld : r.lockRule ? null : !!r.isLock;
 const k = match + "|" + r.marketKey + "|" + res + "|" + old;
 for (let i = 0; i < k.length; i++) h = h * 31 + k.charCodeAt(i) | 0;
-return { match: match, at: t, league: r.league, market: r.marketKey, p: bbLockDecisive(r), grade: r.confidence || r.confidenceGrade, result: res, clv: r.clv, oldLock: old };
+const p = !honest || /^(?:winner|w_ou)$/i.test(String(r.marketKey)) ? bbLockDecisive(r) : bbStrictFinite(r.bbEvHonest) ? Number(r.bbEvHonest) : NaN;
+return { match: match, at: t, league: r.league, market: r.marketKey, p: p, grade: r.confidence || r.confidenceGrade, result: res, clv: r.clv, oldLock: old };
 }).filter(Boolean);
-return { rows: rows, sig: rows.length + ":" + h };
+return { rows: rows, sig: (honest ? "honest:" : "") + rows.length + ":" + h };
 }
 function bbLockRankChoose(picks, lockIdx, league) {
 const list = Array.isArray(picks) ? picks : [];
@@ -50888,7 +50891,7 @@ const lc = list.map(p => bbLockSelectorCandidateFromPick(p, league));
 const pool = bbLockRankPool(lc);
 if (pool.indexOf(lockIdx) < 0) return lockIdx;
 const cands = list.map((p, i) => ({ p: bbLockDecisive(p), grade: p && (p.confidenceGrade || p.confidence), market: p && p.marketKey, league: p && p.league || league, eligible: pool.indexOf(i) >= 0 }));
-const hist = bbLockHistory();
+const hist = bbLockHistory(list.some(p => p && p.bbEvOldWin != null));
 const res = window.LockRankV1.choose(cands, lockIdx, hist.rows, { sig: hist.sig });
 list.forEach((p, i) => { if (p && typeof p === "object" && pool.indexOf(i) >= 0) { p.lockOld = i === lockIdx; p.lockNew = i === res.newIdx; p.lockRule = res.rule; } });
 const idx = res.idx >= 0 && pool.indexOf(res.idx) >= 0 ? res.idx : lockIdx;
@@ -68703,6 +68706,9 @@ edgePctUnit: "percent",
 winProbability: bbStrictFinite(pickRow.winProbability) ? Number(pickRow.winProbability) : null,
 decisiveWinProbability: bbStrictFinite(pickRow.decisiveWinProbability) ? Number(pickRow.decisiveWinProbability) : bbStrictFinite(pickRow.winProbability) && bbStrictFinite(pickRow.pushProbability) ? bbConditionalWinProbability(Number(pickRow.winProbability), Number(pickRow.pushProbability)) : null,
 pushProbability: bbStrictFinite(pickRow.pushProbability) ? Number(pickRow.pushProbability) : null,
+bbEvHonest: bbStrictFinite(pickRow.bbEvHonest) ? Number(pickRow.bbEvHonest) : null,
+bbEvHonestV: pickRow.bbEvHonestV || null,
+bbEvOldWin: bbStrictFinite(pickRow.bbEvOldWin) ? Number(pickRow.bbEvOldWin) : null,
 lossProbability: bbStrictFinite(pickRow.winProbability) && bbStrictFinite(pickRow.pushProbability) ? Math.max(0, 1 - Number(pickRow.winProbability) - Number(pickRow.pushProbability)) : bbStrictFinite(pickRow.lossProbability) ? Number(pickRow.lossProbability) : null,
 latestSeenLine: null,
 latestSeenAt: null,
@@ -82868,7 +82874,7 @@ const thresholdUsed = bbALNum(p.effectiveThreshold != null ? p.effectiveThreshol
 const thresholdAddon = baseThreshold != null && thresholdUsed != null ? thresholdUsed - baseThreshold * multiplier : 0;
 const reason = bbALReason(p);
 const gateClass = bbALGateClass(p, side, line, edge);
-const keys = [ "edge", "rawEdge", "line", "displayLineUsed", "proj", "projection", "marginProjection", "preAdjustmentProj", "winProbability", "pushProbability", "lossProbability", "confidence", "confidenceDisplay", "confidenceGrade", "volatility", "volatilityRatio", "volLimit", "effectiveThreshold", "baseThreshold", "overProbability", "underProbability", "isLock", "lockRestricted", "modelType", "modelScope", "modelVersion", "sampleTier", "settledResults", "requiredResults", "hasH2H", "h2hCount", "trap", "trapEffectMethod", "injuryBucket", "injuryAdjustment", "gamePaceGapRisk", "gameDefensiveFloorFlag", "gameBlowoutGap", "gameVolatilityBlock", "marketIntegrity", "confidenceTrace", "blockedPick", "noPlayReason", "note", "whyPick", "pick", "displayPick", "bufferedPickText", "validationStatus", "validationErrors", "validationWarnings", "lineSanityWarnings", "configSnapshot", "snapshot", "dataSnapshotId", "featureSchemaHash", "configFingerprint", "underEdgeFactorUsed", "adjustmentDependence", "marginConsistencyBlocked", "marginConsistencyOverridden", "marginConsistencyOverrideRule", "marginCheckMeta", "teamAName", "teamBName", "homeTeam", "awayTeam", "pace", "net", "restDays", "restDaysA", "restDaysB", "injuryCountA", "injuryCountB", "foulRisk", "form", "h2h", "formWindowDiagnostics", "recencyWeights", "featureValues", "diagnostics", "omega", "probabilitySource", "probabilityFittedN", "probabilitySigma", "forecastErrorSD", "forecastErrorN", "forecastErrorMarketN", "forecastErrorLeagueN", "forecastErrorCompetitionN", "forecastErrorTeamN", "forecastErrorMatchupN", "forecastErrorBias", "forecastErrorMae", "forecastErrorRmse", "forecastErrorScope", "forecastErrorSource", "fullMarketSimulation", "simulationProbability", "simulationN", "simulationSource", "simulationVersion", "bbP10RawProjection", "bbP10Correction", "bbP10Applied", "bbP10Scope", "bbP10Status", "bbP10ModelVersion", "bbP10Validation", "bbALModelVersion", "bbALAppliedCorrection", "bbBrShadowVeto", "bbBrShadowMode", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold", "bbEvVersion", "bbBufV", "bbBufSteps", "bbBufAt", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm", "bbAdvWhy" ];
+const keys = [ "edge", "rawEdge", "line", "displayLineUsed", "proj", "projection", "marginProjection", "preAdjustmentProj", "winProbability", "pushProbability", "lossProbability", "confidence", "confidenceDisplay", "confidenceGrade", "volatility", "volatilityRatio", "volLimit", "effectiveThreshold", "baseThreshold", "overProbability", "underProbability", "isLock", "lockRestricted", "modelType", "modelScope", "modelVersion", "sampleTier", "settledResults", "requiredResults", "hasH2H", "h2hCount", "trap", "trapEffectMethod", "injuryBucket", "injuryAdjustment", "gamePaceGapRisk", "gameDefensiveFloorFlag", "gameBlowoutGap", "gameVolatilityBlock", "marketIntegrity", "confidenceTrace", "blockedPick", "noPlayReason", "note", "whyPick", "pick", "displayPick", "bufferedPickText", "validationStatus", "validationErrors", "validationWarnings", "lineSanityWarnings", "configSnapshot", "snapshot", "dataSnapshotId", "featureSchemaHash", "configFingerprint", "underEdgeFactorUsed", "adjustmentDependence", "marginConsistencyBlocked", "marginConsistencyOverridden", "marginConsistencyOverrideRule", "marginCheckMeta", "teamAName", "teamBName", "homeTeam", "awayTeam", "pace", "net", "restDays", "restDaysA", "restDaysB", "injuryCountA", "injuryCountB", "foulRisk", "form", "h2h", "formWindowDiagnostics", "recencyWeights", "featureValues", "diagnostics", "omega", "probabilitySource", "probabilityFittedN", "probabilitySigma", "forecastErrorSD", "forecastErrorN", "forecastErrorMarketN", "forecastErrorLeagueN", "forecastErrorCompetitionN", "forecastErrorTeamN", "forecastErrorMatchupN", "forecastErrorBias", "forecastErrorMae", "forecastErrorRmse", "forecastErrorScope", "forecastErrorSource", "fullMarketSimulation", "simulationProbability", "simulationN", "simulationSource", "simulationVersion", "bbP10RawProjection", "bbP10Correction", "bbP10Applied", "bbP10Scope", "bbP10Status", "bbP10ModelVersion", "bbP10Validation", "bbALModelVersion", "bbALAppliedCorrection", "bbBrShadowVeto", "bbBrShadowMode", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold", "bbEvVersion", "bbEvHonest", "bbEvHonestPush", "bbEvHonestV", "bbEvOldWin", "bbBufV", "bbBufSteps", "bbBufAt", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm", "bbAdvWhy" ];
 const features = {};
 keys.forEach(k => {
 if (Object.prototype.hasOwnProperty.call(p, k)) features[k] = bbALSafeClone(p[k], 0, {
@@ -98455,6 +98461,7 @@ versionOf: versionOf
         edge: num(m.edge),
         baseThreshold: num(m.baseThreshold),
         winProbability: num(m.winProbability),
+        oldChance: num(m.features && m.features.bbEvOldWin),
         confidence: String(m.confidence || "UNRATED").toUpperCase(),
         result: resultOf(m),
         actual: act,
@@ -99274,7 +99281,7 @@ versionOf: versionOf
     if (!f || typeof f !== "object") return null;
     var out = {}, any = false;
     ["bbBrShadowVeto", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold", "bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm",
-      "bbBufV", "bbBufSteps", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbBufAt", "bbEvVersion"].forEach(function (k) {
+      "bbBufV", "bbBufSteps", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbBufAt", "bbEvVersion", "bbEvHonest", "bbEvHonestV", "bbEvOldWin"].forEach(function (k) {
       if (f[k] != null && f[k] !== "") { out[k] = typeof f[k] === "object" ? JSON.stringify(f[k]) : f[k]; any = true; }
     });
     return any ? out : null;
@@ -99291,7 +99298,7 @@ versionOf: versionOf
       slimV: SLIM_VERSION,
       id: b.id || null, league: b.league || null, eventId: b.eventId || null, eventIdVerified: !!b.eventIdVerified,
       eventKey: b.eventKey || null, eventDateMs: num(b.eventDateMs), capturedAtMs: num(b.capturedAtMs),
-      competitionId: competitionOf(b), teamAName: b.teamAName || null, teamBName: b.teamBName || null,
+      competitionId: competitionOf(b), teamAName: b.teamAName || null, teamBName: b.teamBName || null, roleA: b.roleA || undefined,
       homeAwayReversedWarning: !!b.homeAwayReversedWarning, eventIdentityVerified: b.eventIdentityVerified === true,
       modelVersion: b.modelVersion || null, shadowSlate: b.shadowSlate === true, reconstructed: b.reconstructed === true,
       reconstructionVersion: b.reconstructionVersion || (b.reconstruction && b.reconstruction.version) || null,
@@ -99805,6 +99812,9 @@ versionOf: versionOf
      chance it gives every line of its ladder on 21 Dec 2026; finished games move them. */
   var HONEST_SPREAD = Object.freeze({ ft: 16.5, h1: 10.5, h2: 12.1, q1: 7.2, q2: 7.4, q3: 7.4, q4: 7.9, team_a: 10.1, team_b: 10.1, h1_team_a: 7.1, h1_team_b: 7.1, q1_team_a: 4.8, q1_team_b: 4.8, handicap: 11.7 });
   var HONEST_POLICY = Object.freeze({ trustStart: 0, trustStartSd: 0.25, marketSd: 0.1, leagueSd: 0.1, spreadPriorGames: 300, clip: 2.5, edgeCap: 0, lean: 1, leanPriorGames: 100, halfLifeDays: 90, minLeagueGames: 10, passGames: 300, passGap: 0.02, passScore: 0.25 });
+  /* Design: the grade of an honest chance. A price of 1.85 needs 54.1% to break even, so B starts there and A is clearly above. */
+  var HONEST_GRADES = Object.freeze({ A: 0.57, B: 0.54 });
+  function honestGrade(chance) { return !(chance >= 0 && chance <= 1) ? null : chance >= HONEST_GRADES.A ? "A" : chance >= HONEST_GRADES.B ? "B" : "C"; }
   var HONEST_TYPES = { PLAY: 1, THRESHOLD: 1, AUTO_PAUSE: 1, GRADE: 1, MARGIN: 1, FORM_H2H: 1, OTHER: 1 };
   function honestSide(side, edge) { return side === "OVER" || side === "TEAM_A" ? 1 : side === "UNDER" || side === "TEAM_B" ? -1 : edge > 0 ? 1 : edge < 0 ? -1 : 0; }
   function honestRow(r) {
@@ -99813,7 +99823,7 @@ versionOf: versionOf
     if (!side) return null;
     var miss = r.actual === null ? null : margin ? r.actual + main : r.actual - main, off = r.actual === null ? null : side * (margin ? r.actual + r.line : r.actual - r.line);
     return { key: r.key, game: r.eventKey, league: r.league, market: r.market, type: type, play: type === "PLAY", from: r.capturedAtMs, known: r.eventMs + COMPLETION_BOUND_MS, at: r.eventMs,
-      main: main, line: r.line, edge: edge, side: side, miss: miss, won: off === null || Math.abs(off) < 1e-9 ? null : off > 0 ? 1 : 0, old: r.winProbability };
+      main: main, line: r.line, edge: edge, side: side, miss: miss, won: off === null || Math.abs(off) < 1e-9 ? null : off > 0 ? 1 : 0, old: r.oldChance !== null && r.oldChance !== undefined ? r.oldChance : r.winProbability, oldNoPush: r.oldChance !== null && r.oldChance !== undefined };
   }
   function honestRows(rows) { return rows.map(honestRow).filter(function (q) { return q && HONEST_TYPES[q.type] === 1; }); }
   function honestShape(edge, sd0, cap) { return cap > 0 ? clamp(edge, -cap * sd0, cap * sd0) : edge; }
@@ -99907,7 +99917,7 @@ versionOf: versionOf
     ks.forEach(function (k) { var d = g[k][0] - m * g[k][1]; s += d * d; });
     return { n: n, games: ks.length, mean: m, se: n && ks.length > 1 ? Math.sqrt(s * ks.length / (ks.length - 1)) / n : NaN };
   }
-  function honestOld(it) { var o = it.row.old; if (o === null || !(o > 0 && o <= 1)) return null; return Math.min(1, it.push > 0 ? o / (1 - it.push) : o); }
+  function honestOld(it) { var o = it.row.old; if (o === null || !(o > 0 && o <= 1)) return null; return Math.min(1, it.push > 0 && !it.row.oldNoPush ? o / (1 - it.push) : o); }
   function honestScore(items) {
     var called = honestMean(items, function (it) { return it.p; }), won = honestMean(items, function (it) { return it.row.won; }), gap = honestMean(items, function (it) { return it.row.won - it.p; });
     function sq(p, y) { return (p - y) * (p - y); }
@@ -99921,6 +99931,40 @@ versionOf: versionOf
     }
     return { n: score.n, games: score.games, called: round(called.mean, 4), won: round(won.mean, 4), gap: round(gap.mean, 4), gapSe: round(gap.se, 4), score: round(score.mean, 5), vsHalf: round(vsHalf.mean, 5), vsHalfSe: round(vsHalf.se, 5),
       oldN: withOld.length, oldCalled: round(oldCalled.mean, 4), oldScore: round(oldScore.mean, 5), vsOld: round(vsOld.mean, 5), vsOldSe: round(vsOld.se, 5), bins: bins };
+  }
+
+  /* Design: The honest chance replaces the old one only after it passed on new games: picks really played, saved after the
+     first run of this version, at least 300 games of them, won and called at most 2 points apart, an error score below
+     0.250 (always saying 50% scores exactly that) and below the old chance's. The state changes by itself. A chance that
+     went live and is later proved wrong goes back to testing by itself. */
+  var HONEST_BARS = [0.5, 0.52, 0.54, 0.56, 0.58, 0.6];
+  function honestDrift(items, sinceMs) {
+    var g = {};
+    items.forEach(function (it) { if (!(it.row.from >= sinceMs)) return; var a = g[it.row.game] || (g[it.row.game] = { s: 0, n: 0, t: it.row.at }); a.s += it.p - it.row.won; a.n++; a.t = Math.min(a.t, it.row.at); });
+    var seq = Object.keys(g).sort(function (x, y) { return g[x].t - g[y].t || (x < y ? -1 : 1); }).map(function (k) { return { v: g[k].s / g[k].n, t: g[k].t }; });
+    var high = harmSequence(seq, { alpha: ALPHA / 2, targetN: HONEST_POLICY.passGames }), low = harmSequence(seq.map(function (o) { return { v: -o.v, t: o.t }; }), { alpha: ALPHA / 2, targetN: HONEST_POLICY.passGames });
+    return { games: seq.length, wrong: high.harm ? "too high" : low.harm ? "too low" : null, mean: high.mean == null ? null : high.mean };
+  }
+  function honestReport(rows, prev, nowMs) {
+    var P = HONEST_POLICY, same = !!(prev && prev.v === HONEST_VERSION && isMs(prev.sinceMs)), since = same ? prev.sinceMs : nowMs;
+    var w = honestWalk(honestRows(rows), { nowMs: nowMs }), plays = w.judged.filter(function (it) { return it.row.play; });
+    var test = honestScore(plays.filter(function (it) { return it.row.from >= since; })), before = honestScore(plays.filter(function (it) { return it.row.from < since; }));
+    var need = [];
+    if (!(test.games >= P.passGames)) need.push(test.games + " of " + P.passGames + " new games");
+    if (test.n && !(Math.abs(test.gap) <= P.passGap)) need.push("called " + round(test.called * 100, 1) + "%, won " + round(test.won * 100, 1) + "% (at most " + P.passGap * 100 + " points apart)");
+    if (test.n && !(test.score < P.passScore)) need.push("error score " + test.score + " (must be below " + P.passScore + ")");
+    if (test.n && !(test.vsOld < 0)) need.push("not better than the old chance");
+    var state = same && prev.state === "LIVE" ? "LIVE" : "TESTING", from = same ? prev.state : null, liveSince = state === "LIVE" ? prev.liveSinceMs : null, why = "", drift = null, history = same && Array.isArray(prev.history) ? prev.history.slice() : [];
+    if (state === "TESTING" && !need.length) { state = "LIVE"; liveSince = nowMs; why = "passed on " + test.games + " new games: called " + round(test.called * 100, 1) + "%, won " + round(test.won * 100, 1) + "%, error score " + test.score + " (old chance " + test.oldScore + ")"; }
+    else if (state === "LIVE") {
+      drift = honestDrift(plays, liveSince);
+      if (drift.wrong) { state = "TESTING"; since = nowMs; liveSince = null; why = "the chance was " + drift.wrong + " on " + drift.games + " games since it went live; the old chance is back and the test starts again"; }
+    }
+    if (state !== from) history = history.concat([{ atMs: nowMs, from: from, to: state, why: why || (same ? "" : "first run of " + HONEST_VERSION) }]).slice(-20);
+    function tidy(o, d) { var r = {}; Object.keys(o).forEach(function (k) { r[k] = round(o[k], d); }); return r; }
+    var par = { v: HONEST_VERSION, atMs: nowMs, trust: tidy(w.params.trust, 3), lean: tidy(w.params.lean, 2), spread: tidy(w.params.spread, 2), cap: w.params.cap };
+    var bars = HONEST_BARS.map(function (b) { var l = plays.filter(function (it) { return it.p >= b; }), s0 = honestMean(l, function (it) { return it.row.won; }); return { bar: b, n: s0.n, games: s0.games, won: round(s0.mean, 4), wonSe: round(s0.se, 4) }; });
+    return { v: HONEST_VERSION, state: state, sinceMs: since, liveSinceMs: liveSince, needs: need, rule: { games: P.passGames, gap: P.passGap, score: P.passScore }, test: test, before: before, everyLine: honestScore(w.judged), bars: bars, drift: drift, learntFrom: { games: w.games, rows: w.rows, picks: plays.length }, params: par, history: history, changed: state !== from ? { key: "honest:chance", from: from || "NEW", to: state, why: why || "first run of " + HONEST_VERSION } : null };
   }
 
   function groupBy(rows, keyFn) {
@@ -99984,6 +100028,12 @@ versionOf: versionOf
         return forensics(r, { scopeResidualSd: p.residualSd, scopeBias: p.bias, scopeBiasCI: p.biasCI });
       });
     var promo = opts.advancePromotions === false ? null : advancePromotions(prevReg, experiments, rows, { nowMs: nowMs, tests: tests });
+    var honest = honestReport(rows, prevReg && prevReg.honest, nowMs), honestChange = honest.changed;
+    delete honest.changed;
+    if (promo) {
+      promo.registry.honest = { v: honest.v, state: honest.state, sinceMs: honest.sinceMs, liveSinceMs: honest.liveSinceMs, needs: honest.needs, test: honest.test, params: honest.params, history: honest.history };
+      if (honestChange) promo.changes.push(honestChange);
+    }
     var gateEv = {}, gateSettled = {};
     rows.forEach(function (r) { if (r.gateOk) { gateEv[r.eventKey] = 1; if (r.settled) gateSettled[r.eventKey] = 1; } });
     coverage.totals.gateVerifiedEvents = Object.keys(gateEv).length;
@@ -100011,6 +100061,7 @@ versionOf: versionOf
         testedThisRun: experiments.filter(function (e) { return e.test; }).length
       },
       calibration: calibrationLab(rows),
+      honest: honest,
       noPlay: noPlayLab(rows),
       shadowVeto: shadowVetoLab(rows),
       residuals: residuals,
@@ -100071,7 +100122,7 @@ versionOf: versionOf
     windowOk: windowOk, dedupeGames: dedupeGames, projectionPrior: projectionPrior, POOLING: POOLING,
     freshDiffs: freshDiffs, controlRepeatedTesting: controlRepeatedTesting, decisionType: decisionType, thresholdEligible: thresholdEligible, decisionView: decisionView, policyMetrics: policyMetrics,
     fingerprintOf: fingerprintOf, settingFp: settingFp, hash32: hash32,
-    HONEST_VERSION: HONEST_VERSION, HONEST_SPREAD: HONEST_SPREAD, HONEST_POLICY: HONEST_POLICY, honestRow: honestRow, honestRows: honestRows, honestChance: honestChance, honestTrust: honestTrust, honestWalk: honestWalk, honestScore: honestScore, honestMean: honestMean,
+    HONEST_VERSION: HONEST_VERSION, HONEST_SPREAD: HONEST_SPREAD, HONEST_POLICY: HONEST_POLICY, HONEST_GRADES: HONEST_GRADES, honestGrade: honestGrade, honestSide: honestSide, honestRow: honestRow, honestRows: honestRows, honestChance: honestChance, honestTrust: honestTrust, honestWalk: honestWalk, honestScore: honestScore, honestMean: honestMean, honestReport: honestReport,
     runAll: runAll
   };
 });
@@ -100237,6 +100288,27 @@ function liveChangesHtml() {
     (past.length ? '<details data-evk="rolledback" style="margin-top:4px"><summary style="cursor:pointer;font-size:11px">Rolled back / expired / retired (' + past.length + ")</summary>" + past.map(row).join("") + "</details>" : "") +
     "</div>";
 }
+/* Design: The honest chance in plain words: what it said, what won, and what is still missing before it goes live. */
+var MARKET_NAME = { ft: "Full game", h1: "1st half", h2: "2nd half", q1: "1st quarter", q2: "2nd quarter", q3: "3rd quarter", q4: "4th quarter", team_a: "Team A total", team_b: "Team B total", h1_team_a: "Team A 1st half", h1_team_b: "Team B 1st half", q1_team_a: "Team A 1st quarter", q1_team_b: "Team B 1st quarter", handicap: "Handicap" };
+function honestHtml(r) {
+  var reg = window.bbEvPromotions && window.bbEvPromotions.state && window.bbEvPromotions.state.registry, h = reg && reg.honest || r && r.honest;
+  if (!h || !h.params) return "";
+  var live = h.state === "LIVE", full = r && r.honest && r.honest.before ? r.honest : null, color = live ? "#4bdd9a" : "#ffc66d", t = h.test || {};
+  var sc = function (v) { return isFinite(Number(v)) && v !== null ? Number(v).toFixed(3) : "—"; };
+  var said = function (name, x) {
+    if (!x || !x.n) return "";
+    return '<div style="margin-top:5px"><b>' + esc(name) + "</b> (" + esc(x.n) + " picks in " + esc(x.games) + " games): won " + pct(x.won) + ". The honest chance said " + pct(x.called) + (x.oldN ? ", the old one " + pct(x.oldCalled) : "") +
+      '.<br><span style="font-size:11px;color:#99a8ba">Error score ' + sc(x.score) + (x.oldN ? ", old chance " + sc(x.oldScore) : "") + ". Always saying 50% scores 0.250; lower is better.</span></div>";
+  };
+  var trust = h.params.trust || {}, mk = Object.keys(MARKET_NAME).filter(function (k) { return trust[k] != null; }).sort(function (a, b) { return trust[b] - trust[a]; });
+  var last = (h.history || []).slice(-1)[0];
+  return '<div style="margin-top:8px;border:1px solid ' + color + ';border-radius:10px;padding:8px;background:#0f1d30"><b>Honest win chance</b> <span style="display:inline-block;padding:1px 7px;border-radius:9px;border:1px solid ' + color + ";color:" + color + ';font-size:10px;font-weight:800">' + (live ? "LIVE" : "BEING TESTED") + "</span>" +
+    '<div style="font-size:11px;color:#99a8ba;margin-top:3px">It starts at 50% on the bookmaker\'s main line and adds only the share of the engine\'s edge that finished games proved. ' + (live ? "Your picks, grades and lock use it since " + esc(new Date(h.liveSinceMs).toLocaleDateString()) + "." : "Your picks do not use it yet. It goes live by itself when it passes.") + "</div>" +
+    said("New games since " + new Date(h.sinceMs).toLocaleDateString(), t) + (full ? said("Older games", full.before) : "") +
+    (!live && (h.needs || []).length ? '<div style="font-size:11px;margin-top:5px">Still missing: ' + esc(h.needs.join("; ")) + "</div>" : "") +
+    (mk.length ? '<details data-evk="honest" style="margin-top:5px"><summary style="cursor:pointer;font-size:11px">Share of the engine\'s edge that came true</summary><div style="font-size:11px;margin-top:3px">' + mk.map(function (k) { return esc(MARKET_NAME[k]) + " " + Math.round(trust[k] * 100) + "%"; }).join(" · ") + "</div></details>" : "") +
+    (last && last.why ? '<div style="font-size:10px;color:#99a8ba;margin-top:4px">' + esc(new Date(last.atMs).toLocaleString()) + ": " + esc(last.why) + "</div>" : "") + "</div>";
+}
 function cardHtml() {
   var r = current();
   var head = '<section class="bbal-card" style="border:1px solid #2e4a7a;border-radius:14px;padding:12px;margin-bottom:12px;background:#0d1626;color:#eaf0f8;font:13px/1.45 system-ui,sans-serif">' +
@@ -100251,7 +100323,7 @@ function cardHtml() {
   var when = new Date(Number(r.generatedAtMs)).toLocaleString();
   var src = r.source && r.source.runner === "device" ? "this device" : "server (24/7 job)";
   var html = head + '<div style="margin-top:8px;color:#cfe">Report: ' + esc(when) + " · source " + esc(src) + " · engine " + esc(r.engine) + "</div>";
-  html += liveChangesHtml();
+  html += honestHtml(r) + liveChangesHtml();
   html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin-top:8px">' +
     [["Market rows", c.rows], ["Unique games", c.uniqueEvents], ["Settled games", c.settledEvents], ["VERIFIED settled games", c.verifiedSettledEvents], ["VERIFIED rows", bs.VERIFIED || 0], ["PARTIAL rows", bs.PARTIAL || 0], ["QUARANTINED rows", bs.QUARANTINED || 0], ["UNREPAIRABLE rows", bs.UNREPAIRABLE || 0]].map(function (x) {
       return '<div style="background:#111d31;border:1px solid #223652;border-radius:9px;padding:6px"><div style="font-size:18px;font-weight:900">' + esc(x[1] == null ? "—" : x[1]) + '</div><div style="font-size:10px;color:#99a8ba">' + esc(x[0]) + "</div></div>";
@@ -100498,8 +100570,41 @@ function postSim(picks, league, meta) {
       touched.push(mk + ":revived@" + thr);
     }
   });
+  try { honestPass(picks, lg, ev); } catch (_h) {}
   st.lastApplied = touched;
   return touched.length;
+}
+/* Design: Every pick with a line gets the honest chance, and it is saved with the pick. While it is being tested nothing
+   else changes. Once the learner passed it, it replaces the old chance and the grade follows it; the old one is kept
+   beside it, so the two can always be compared. */
+function honestPass(picks, lg, ev) {
+  var H = st.registry && st.registry.honest, n = 0;
+  st.honestLive = 0;
+  if (killed() || !H || !H.params || !ev || typeof ev.honestChance !== "function" || H.v !== ev.HONEST_VERSION) return 0;
+  var fin = function (v) { return v !== null && v !== undefined && v !== "" && isFinite(Number(v)); }, r4 = function (v) { return Math.round(v * 1e4) / 1e4; };
+  picks.forEach(function (p) {
+    if (!p || typeof p !== "object") return;
+    var mk = lower(p.marketKey), line = fin(p.displayLineUsed) ? p.displayLineUsed : p.line, edge = fin(p.edge) ? p.edge : p.rawEdge;
+    if (!fin(line) || !fin(edge)) return;
+    var moved = Number(p.bbBufSteps) > 0 && fin(p.bbBufMidLine) && fin(p.bbBufMidEdge), mainEdge = Number(moved ? p.bbBufMidEdge : edge);
+    var text = String(isPlay(p) ? p.pick || p.displayPick : p.blockedPick || "").toUpperCase(), side = /\bOVER\b/.test(text) ? "OVER" : /\bUNDER\b/.test(text) ? "UNDER" : "";
+    var c = ev.honestChance(H.params, { league: lg, market: mk, side: ev.honestSide(side, mainEdge), main: Number(moved ? p.bbBufMidLine : line), line: Number(line), edge: mainEdge });
+    if (!c) return;
+    p.bbEvHonest = r4(c.chance); p.bbEvHonestPush = r4(c.push); p.bbEvHonestV = H.v;
+    if (H.state !== "LIVE" || !isPlay(p) || !fin(p.winProbability)) return;
+    var push0 = fin(p.pushProbability) ? Number(p.pushProbability) : 0, sim = p.fullMarketSimulation;
+    p.bbEvOldWin = r4(push0 < 1 ? Math.min(1, Number(p.winProbability) / (1 - push0)) : Number(p.winProbability));
+    if (!fin(p.winProbabilityRaw)) p.winProbabilityRaw = p.winProbability;
+    p.winProbability = c.win; p.pushProbability = c.push; p.lossProbability = Math.max(0, 1 - c.win - c.push);
+    p.decisiveWinProbability = typeof bbConditionalWinProbability === "function" ? bbConditionalWinProbability(c.win, c.push) : c.chance;
+    if (sim && typeof sim === "object") p.fullMarketSimulation = Object.assign({}, sim, { selectedWinSimulated: sim.selectedWin, selectedConditionalWinSimulated: sim.selectedConditionalWin, selectedWin: p.winProbability, selectedConditionalWin: p.decisiveWinProbability });
+    p.confidenceTrace = Object.assign({}, p.confidenceTrace || {}, { finalWinProbability: p.winProbability, simulatedWinProbability: p.bbEvOldWin, honestChance: H.v });
+    p.confidenceFinalized = false;
+    if (typeof bbSetFinalConfidenceGrade === "function") bbSetFinalConfidenceGrade(p, ev.honestGrade(c.chance));
+    n++;
+  });
+  st.honestLive = n;
+  return n;
 }
 
 async function pull(force) {
