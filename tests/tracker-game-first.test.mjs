@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 const source = fs.readFileSync("index.html", "utf8");
 const start = source.indexOf("function bbSortTrackedPicksByStatusAndStartTime(picks) {");
 assert.ok(start >= 0, "tracker sorter exists");
-const end = source.indexOf("\n}", start) + 2;
-const fn = source.slice(start, end);
+const end = source.indexOf("function isTrackedPickVisibleOnPage", start);
+assert.ok(end > start, "tracker sorter end marker exists");
+const fn = source.slice(start, end).trim();
 const context = { bbScheduledFixtureStartMs: p => p.start };
 vm.runInNewContext(fn + "\nglobalThis.sorter = bbSortTrackedPicksByStatusAndStartTime;", context);
 const rows = [
