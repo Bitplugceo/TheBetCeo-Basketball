@@ -47672,25 +47672,34 @@ if (!targetTeamId) return empty("An exact selected team identity is required; po
 if (!Number.isFinite(cutoff)) return empty("A verified upcoming-fixture kickoff cutoff is required before using advanced history.");
 if (!targetSeasonId) return empty("An exact target season ID is required; cross-season possession histories are not mixed into the current matchup.");
 const seen = new Set, accepted = [], featureAccepted = [];
+/* BB-ADV-DIAG-V1 (21 Dec 2026): live NCAA records only said "fewer than five"; each left-out game is now counted by
+   the check that left it out, and the counts go into the reason the learner record keeps (bbAdvWhy). */
+const rej = {};
+const no = k => { rej[k] = (rej[k] || 0) + 1; };
 rows.forEach(function(r) {
-if (!r || r.__bbPaceIdentityConflict || !r.paceAudit || r.completed !== true || r.paceAudit.completed !== true || r.paceAudit.overtimeVerified !== true) return;
+if (!r) return;
+if (r.__bbPaceIdentityConflict) return no("identityConflict");
+if (!r.paceAudit) return no("noBoxScore");
+if (r.completed !== true || r.paceAudit.completed !== true) return no("notCompleted");
+if (r.paceAudit.overtimeVerified !== true) return no("otUnverified");
 const rowCompetitionId = String(bbPaceAuditCompetitionIdentity(r, league) || "").trim();
-if (rowCompetitionId !== targetCompetitionId) return;
-if (String(r.teamId || "").trim() !== targetTeamId) return;
+if (rowCompetitionId !== targetCompetitionId) return no("otherCompetition");
+if (String(r.teamId || "").trim() !== targetTeamId) return no("otherTeam");
 const rowSeasonId = String(r.seasonId || r.paceAudit.seasonId || "").trim();
-if (targetSeasonId && rowSeasonId !== targetSeasonId) return;
+if (targetSeasonId && rowSeasonId !== targetSeasonId) return no(rowSeasonId ? "otherSeason" : "noSeasonId");
 const eventId = String(r.eventId || r.paceAudit.eventId || "");
 const eventKey = String(r.__bbCanonicalEventKey || bbPaceAuditCanonicalEventKey(r));
-if (!eventId || !eventKey || !r.teamId || !r.opponentId || String(r.teamId) === String(r.opponentId)) return;
-if (typeof bbLedgerRowHasVerifiedCompetition === "function" && !bbLedgerRowHasVerifiedCompetition(r, league)) return;
+if (!eventId || !eventKey || !r.teamId || !r.opponentId || String(r.teamId) === String(r.opponentId)) return no("noIdentity");
+if (typeof bbLedgerRowHasVerifiedCompetition === "function" && !bbLedgerRowHasVerifiedCompetition(r, league)) return no("competitionUnverified");
 const date = r.date || r.paceAudit.date;
-if (!date || !bbEventStrictlyBeforeCutoff(date, cutoff)) return;
+if (!date || !bbEventStrictlyBeforeCutoff(date, cutoff)) return no("afterCutoff");
 const audit = r.paceAudit;
 let m = null, policy = {
 ok: false
 };
 if (mk === "ft") {
-if (audit.status !== "available" || audit.overtime === true || audit.overtimeVerified !== true) return;
+if (audit.status !== "available") return no("box:" + String(audit.status || "none").slice(0, 24));
+if (audit.overtime === true) return no("overtimeGame");
 m = audit.metrics || {};
 policy = bbPaceAuditAcceptStoredPolicy(audit.consistencyPolicy || m.consistencyPolicy, {
 competitionId: bbPaceAuditCompetitionIdentity(r, league),
@@ -47699,7 +47708,7 @@ regulationMinutes: audit.regulationMinutes || (typeof getLeagueRegulationMinutes
 });
 } else {
 const p = audit.periods && audit.periods[mk];
-if (!p || p.status !== "available" || !p.metrics) return;
+if (!p || p.status !== "available" || !p.metrics) return no("noPeriodBox");
 m = p.metrics;
 policy = bbPaceAuditAcceptStoredPolicy(m.consistencyPolicy, {
 competitionId: bbPaceAuditCompetitionIdentity(r, league),
@@ -47708,10 +47717,11 @@ periodKey: mk,
 regulationMinutes: audit.regulationMinutes || (typeof getLeagueRegulationMinutes === "function" ? getLeagueRegulationMinutes(league) : NaN)
 });
 }
-if (!policy.ok || seen.has(eventKey)) return;
-if (!policy.ok || !bbStrictFinite(m.ortg) || !bbStrictFinite(m.drtg) || !bbStrictFinite(m.pacePer48)) return;
+if (!policy.ok) return no("policy:" + String(policy.reason || policy.code || "rejected").slice(0, 30));
+if (seen.has(eventKey)) return no("duplicate");
+if (!bbStrictFinite(m.ortg) || !bbStrictFinite(m.drtg) || !bbStrictFinite(m.pacePer48)) return no("noRatings");
 const ortg = Number(m.ortg), drtg = Number(m.drtg), pace = Number(m.pacePer48);
-if (!(Number.isFinite(ortg) && ortg > 0 && Number.isFinite(drtg) && drtg > 0 && Number.isFinite(pace) && pace > 0)) return;
+if (!(Number.isFinite(ortg) && ortg > 0 && Number.isFinite(drtg) && drtg > 0 && Number.isFinite(pace) && pace > 0)) return no("badRatings");
 seen.add(eventKey);
 accepted.push({
 eventId: eventId,
@@ -47801,7 +47811,8 @@ horizons: {
 last5: Math.min(5, selected.length)
 },
 season: season,
-reason: selected.length >= 5 ? "Independently validated, pregame, competition-matched possession observations; newest Last-10 window retained." : "Fewer than five validated observations; score-input fallback retained. No older pace history is substituted."
+rejected: rej,
+reason: selected.length >= 5 ? "Independently validated, pregame, competition-matched possession observations; newest Last-10 window retained." : "Fewer than five validated observations (" + selected.length + " of " + rows.length + " games kept" + (Object.keys(rej).length ? "; left out: " + Object.keys(rej).map(k => k + " " + rej[k]).join(", ") : "") + "); score-input fallback retained. No older pace history is substituted."
 };
 }
 function bbPaceAuditValidateContextAdjustmentPolicy(policy, expected) {
@@ -71027,7 +71038,7 @@ _setAdv("ft", Number(_advFt.projA) + Number(_advFt.projB) + _p10OTTeamA + _p10OT
 _setAdv("team_a", Number(_advFt.projA) + _p10OTTeamA);
 _setAdv("team_b", Number(_advFt.projB) + _p10OTTeamB);
 }
-if (!(_advFt && bbStrictFinite(_advFt.projA)) && _p10CandidateByKey.ft && ftCalc && ftCalc.advancedStatsReason) _p10CandidateByKey.ft.bbAdvWhy = String(ftCalc.advancedStatsReason).slice(0, 160); /* why there is no advanced projection (shown in the learner record) */
+if (!(_advFt && bbStrictFinite(_advFt.projA)) && _p10CandidateByKey.ft && ftCalc && ftCalc.advancedStatsReason) _p10CandidateByKey.ft.bbAdvWhy = String(ftCalc.advancedStatsReason).slice(0, 600); /* why there is no advanced projection (shown in the learner record) */
 if (_advH1 && bbStrictFinite(_advH1.teamA) && bbStrictFinite(_advH1.teamB)) {
 _setAdv("h1", Number(_advH1.teamA) + Number(_advH1.teamB));
 _setAdv("h1_team_a", Number(_advH1.teamA));
