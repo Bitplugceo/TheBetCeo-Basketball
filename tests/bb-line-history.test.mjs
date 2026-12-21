@@ -30,6 +30,7 @@ const cbGame = (n, start, h, a, markets) => ({ eventId: "sr:match:" + n, estimat
 const cbTour = (events) => [{ id: "basketball-usa-nba", name: "NBA", category: { name: "USA" }, events }];
 const c1 = L.lhPackCloudbet(cbTour([cbGame(9001, T0 + 6 * H, "Brooklyn Nets", "Portland Trail Blazers", [cbM("225", "total=221.5", 1.85, 1.95), cbM("225", "total=1", 1.9, 1.9, { derived: true })]), cbGame(9002, T0 - M, "In", "Play", [cbM("225", "total=150.5", 1.9, 1.9)])]), T0);
 ok("Cloudbet: chance is the two prices without the margin; made-up lines and running games are left out", c1.g.length === 1 && J(c1.g[0].m["225"]) === J([[221.5, 5132, 0, 185, 195]]), c1.g);
+ok("Cloudbet: its first listed line counts as its main line", L.lhRow(cbM("225", "total=221.5", 1.85, 1.95, { cbMain: true }))[2] === L.LH_MAIN);
 
 /* ---- final scores */
 const srGame = (id, t, h, a, x) => Object.assign({ _id: id, _dt: { uts: t / 1000 }, teams: { home: { name: h, mediumname: h, abbr: h.slice(0, 3), uid: id * 10 + 1 }, away: { name: a, mediumname: a, abbr: a.slice(0, 3), uid: id * 10 + 2 } } }, x);
@@ -43,27 +44,36 @@ ok("an answer that is not a day list gives no games", L.lhPackScores({ doc: [{ d
 const bucket = () => { const m = new Map(); return { m, get: async (k) => (m.has(k) ? { text: async () => m.get(k), customMetadata: {} } : null), put: async (k, v) => { m.set(k, String(v)); }, delete: async (k) => { m.delete(k); }, list: async () => ({ objects: [], truncated: false }) }; };
 const pieces = (B) => [...B.m.keys()].filter((k) => k.startsWith(L.LH_PREFIX + "raw/")).map((k) => k.slice((L.LH_PREFIX + "raw/").length)), stateOf = (B) => JSON.parse(B.m.get(L.LH_PREFIX + "state.json"));
 {
-  const B = bucket(), calls = [], deps = (page) => ({ page, cloudbet: async () => { calls.push("cb"); return { tournaments: cbTour([cbGame(9001, T0 + 60 * H, "A", "B", [cbM("225", "total=221.5", 1.85, 1.95)])]) }; }, scores: async (d) => { calls.push(d); return srFeed([srGame(501, T0, "A", "B", done(100, 90, []))]); } });
+  const B = bucket(), calls = [], deps = (page) => ({ page, cloudbet: async (d) => { calls.push("cb " + d); return { tournaments: cbTour([cbGame(9001, T0 + 60 * H, "A", "B", [cbM("225", "total=221.5", 1.85, 1.95)])]) }; }, scores: async (d) => { calls.push(d); return srFeed([srGame(501, T0, "A", "B", done(100, 90, []))]); } });
   const step = async (min, page) => (await L.lhTick({ BRAIN_BUCKET: B }, deps(page), T0 + min * M)).src;
   const page = { body: sbBody([sbGame(501, T0 + 60 * H, "A", "B", ladder("225", 200.5))]), page: 1, at: T0 };
   ok("a run with a SportyBet page saves that page and does nothing else", (await step(0, page)) === "sb" && calls.length === 0 && J(pieces(B)) === J(["sb-" + T0 + ".json"]), calls);
   const seq = []; for (let m = 5; m <= 260; m += 5) seq.push(m % 10 === 0 ? await step(m, Object.assign({}, page, { at: T0 + m * M })) : await step(m, null));
   const n = (s) => seq.filter((x) => x === s).length;
-  ok("free runs: Cloudbet every 20 minutes, a day of scores every 2 hours, else nothing", n("sb") === 26 && n("cb") === 13 && n("sr") === 3 && n(null) === 10 && calls.filter((x) => x === "cb").length === 13, [n("sb"), n("cb"), n("sr"), n(null)]);
-  for (let m = 265; m <= 265 + 24 * 60; m += 10) await step(m, null);
-  const days = calls.filter((x) => x !== "cb"), c = (k) => days.filter((x) => x === day(T0 + k * D)).length;
+  const cbOf = (k, list = calls) => list.filter((x) => x === "cb " + day(T0 + k * D)).length;
+  ok("free runs: today's Cloudbet games every 20 minutes, tomorrow's every 2 hours, the day after every 4, scores every 2, else nothing", n("sb") === 26 && cbOf(0) === 12 && cbOf(1) === 3 && cbOf(2) === 1 && n("sr") === 2 && n(null) === 8, [n("sb"), cbOf(0), cbOf(1), cbOf(2), n("sr"), n(null)]);
+  const from = calls.length; for (let m = 605; m < 720; m += 10) await step(m, null); /* 22:05 to 23:55 */
+  ok("before midnight tomorrow's games come as often as today's: they start next", cbOf(1, calls.slice(from)) >= 5 && cbOf(0, calls.slice(from)) >= 5, calls.slice(from));
+  const night = calls.length; for (let m = 725; m < 1200; m += 10) await step(m, null); /* 00:05 to 07:55 */
+  const early = calls.slice(night), max = (k) => Math.max(...early.map((x, i) => (x === "cb " + day(T0 + k * D) ? i : -1)).filter((i) => i >= 0).map((i, j, a) => (j ? i - a[j - 1] : 0)));
+  ok("after midnight the day before is still read, for late games in America, and nothing is starved", cbOf(0, early) >= 18 && cbOf(1, early) >= 18 && cbOf(2, early) >= 2 && early.filter((x) => !x.startsWith("cb")).length >= 2 && max(0) <= 3 && max(1) <= 3, [cbOf(0, early), cbOf(1, early), cbOf(2, early), early.filter((x) => !x.startsWith("cb")).length, max(0), max(1)]);
+  for (let m = 1205; m <= 725 + 24 * 60; m += 10) await step(m, null);
+  const days = calls.filter((x) => !x.startsWith("cb")), c = (k) => days.filter((x) => x === day(T0 + k * D)).length;
   ok("yesterday's games are read most often, today's and the day before too", days.length >= 12 && c(-1) + c(0) + c(1) + c(-2) === days.length && c(0) > c(1), days);
+  const s0 = stateOf(B); ok("the state says how many reads worked, today and the day before", s0.cb.before[0] === day(T0 + D) && s0.cb.before[1] > 90 && s0.cb.before[1] === s0.cb.before[2] && s0.cb.day === day(T0 + 2 * D) && s0.cb.tries === 1 && s0.cb.oks === 1 && Object.keys(s0.last).length === 5, s0);
 }
 {
   const B = bucket(), env = { BRAIN_BUCKET: B }; let r = await L.lhTick(env, { cloudbet: async () => ({ error: "cloudbet_http_403" }) }, T0);
   ok("Cloudbet refuses: nothing saved, the reason is kept", !r.ok && r.why === "cloudbet_http_403" && pieces(B).length === 0 && stateOf(B).cb.err === "cloudbet_http_403" && !stateOf(B).cb.okAt, r);
-  r = await L.lhTick(env, { cloudbet: async () => ({ tournaments: cbTour([]), stale: true }) }, T0 + 15 * M);
-  ok("an old copy is never saved as today's line", !r.ok && r.why === "old_copy" && pieces(B).length === 0);
-  let n = 0; await Promise.race([L.lhTick(env, { cloudbet: () => { n++; return new Promise(() => {}); } }, T0 + 30 * M), new Promise((f) => setTimeout(f, 30))]);
-  r = await L.lhTick(env, { cloudbet: async () => { n++; return null; }, scores: async () => { throw new Error("sr_http_403"); } }, T0 + 35 * M);
-  ok("a run that was cut off is not repeated at once; the scores' reason is kept too", n === 1 && r.src === "sr" && r.why === "sr_http_403" && stateOf(B).cb.tryAt === T0 + 30 * M, r);
-  r = await L.lhTick(env, { cloudbet: async () => ({ tournaments: cbTour([cbGame(1, T0 + 9 * H, "A", "B", [cbM("225", "total=200.5", 1.9, 1.9)])]), cached: true, ageMs: 3 * M }) }, T0 + 50 * M);
-  ok("a copy a few minutes old is saved with the time it was read", r.ok && J(pieces(B)) === J(["cb-" + (T0 + 47 * M) + ".json"]) && stateOf(B).cb.err === null, pieces(B));
+  const asked = [], run = (min, cloudbet) => L.lhTick(env, { cloudbet: async (d) => { asked.push(d); return cloudbet(d); }, scores: async () => { throw new Error("sr_http_403"); } }, T0 + min * M);
+  const none = () => ({ tournaments: cbTour([]) });
+  r = await run(1, none);
+  ok("a day without games is an answer, not a failure, and saves nothing", r.ok && r.n === 0 && pieces(B).length === 0 && stateOf(B).cb.oks === 1 && stateOf(B).cb.tries === 2, r);
+  r = await run(2, none); ok("the scores' reason for a failure is kept too", r.src === "sr" && r.why === "sr_http_403" && stateOf(B).sr.err === "sr_http_403" && stateOf(B).sr.oks === 0, r);
+  await run(3, none); await Promise.race([run(20, () => new Promise(() => {})), new Promise((f) => setTimeout(f, 30))]); r = await run(25, none);
+  ok("a run that was cut off is not repeated at once and shows as a try without a success", J(asked) === J([day(T0 + D), day(T0 + 2 * D), day(T0)]) && r.src === null && stateOf(B).cb.tries === 4 && stateOf(B).cb.oks === 2, [asked, r, stateOf(B)]);
+  r = await run(40, () => ({ tournaments: cbTour([cbGame(1, T0 + 9 * H, "A", "B", [cbM("225", "total=200.5", 1.9, 1.9)])]), ageMs: 3 * M }));
+  ok("a copy a few minutes old is saved with the time it was read", r.ok && J(pieces(B)) === J(["cb-" + (T0 + 37 * M) + ".json"]) && stateOf(B).cb.n === 1, pieces(B));
   ok("without storage nothing happens", (await L.lhTick({}, {}, T0)).why === "no_store");
 }
 
@@ -84,10 +94,10 @@ const pieces = (B) => [...B.m.keys()].filter((k) => k.startsWith(L.LH_PREFIX + "
   const sbPiece = sb.length && JSON.parse(B.m.get(L.LH_PREFIX + "raw/" + sb[0]));
   ok("timer: the page the snapshot read is recorded, with one request in all", a.length === 1 && a[0].includes("pcUpcomingEvents") && sb.length === 1 && sbPiece.g[0].m["225"].length === 5 && sbPiece.g[0].m["225"][2][1] === 5000, a);
   ok("timer: the snapshot itself is stored as before", JSON.parse(B.m.get("bb-sb-snapshot/v1/snap.json")).events.length === 1 && JSON.parse(B.m.get("bb-sb-snapshot/v1/meta.json")).lastCron.job === "snapshot" && !/probability/.test(B.m.get("bb-sb-snapshot/v1/snap.json")));
-  const b = await run(), cb = pieces(B).filter((k) => k.startsWith("cb-"));
-  ok("timer: the next free run records Cloudbet through the Worker's own reader", b.every((u) => u.includes("cloudbet.com")) && b.length === 4 && cb.length === 1 && J(JSON.parse(B.m.get(L.LH_PREFIX + "raw/" + cb[0])).g[0].m) === J({ 225: [[221.5, 5132, 0, 185, 195]] }), b);
-  const c = await run(), d = await run();
-  ok("timer: then the scores, then nothing", c.length === 1 && /sport_matches\/2\/\d{4}-\d\d-\d\d\/1$/.test(c[0]) && pieces(B).filter((k) => k.startsWith("sr-")).length === 1 && d.length === 0, [c, d]);
+  const next = []; for (let i = 0; i < 5; i++) next.push(await run());
+  const cb = pieces(B).filter((k) => k.startsWith("cb-")), cbPiece = cb.length && JSON.parse(B.m.get(L.LH_PREFIX + "raw/" + cb[0]));
+  ok("timer: free runs make one request each: three days of Cloudbet and the scores, then nothing", next.slice(0, 4).every((x) => x.length === 1) && next[4].length === 0 && next.flat().filter((u) => /cloudbet\.com.*fixtures\?sport=basketball&date=\d{4}-\d\d-\d\d$/.test(u)).length === 3 && next.flat().filter((u) => /sport_matches\/2\/\d{4}-\d\d-\d\d\/1$/.test(u)).length === 1, next);
+  ok("timer: Cloudbet's lines go through the Worker's own reader", cb.length === 1 && cbPiece.g[0].h === "Brooklyn Nets" && J(cbPiece.g[0].m) === J({ 225: [[221.5, 5132, 1, 185, 195]] }) && pieces(B).filter((k) => k.startsWith("sr-")).length === 1, cbPiece);
 }
 
 /* ---- folding */
@@ -116,7 +126,7 @@ ok("coverage: first line two hours before, last line in the last 45 minutes, sco
 
 /* ---- the whole job against a made-up storage */
 {
-  const files = new Map(all.map((p) => [L.LH_PREFIX + "raw/" + p.src + "-" + p.at + ".json", Buffer.from(J(p))])); files.set(L.LH_PREFIX + "raw/sb-" + (T0 + 7 * M) + ".json", Buffer.from("{broken")); files.set("learn/someone/b/1", Buffer.from("x")); files.set(L.LH_PREFIX + "state.json", Buffer.from('{"cb":{"okAt":1}}'));
+  const files = new Map(all.map((p) => [L.LH_PREFIX + "raw/" + p.src + "-" + p.at + ".json", Buffer.from(J(p))])); files.set(L.LH_PREFIX + "raw/sb-" + (T0 + 7 * M) + ".json", Buffer.from("{broken")); files.set("learn/someone/b/1", Buffer.from("x")); files.set(L.LH_PREFIX + "state.json", Buffer.from('{"cb":{"tries":3,"oks":2}}'));
   const log = []; let busy = 1;
   const srv = http.createServer((q, s) => { const u = new URL(q.url, "http://x"), k = decodeURIComponent(u.pathname.split("/objects")[1] || "").slice(1), body = []; q.on("data", (c) => body.push(c)); q.on("end", () => {
     if (q.headers.authorization !== "Bearer tok") { s.writeHead(403); return s.end(); }

@@ -87824,7 +87824,7 @@ const m = b.markets[0], mk = String(m.marketKey || "").toLowerCase();
 const saved = b.sourceSnapshots && b.sourceSnapshots.legacyTrackedPick, live = tracked.get(String(b.fixtureMeta && b.fixtureMeta.originalPickId || ""));
 const teamOrMargin = /^((h1_)?team_[ab]|winner|handicap)$/.test(mk);
 if (teamOrMargin ? m.actualValue != null || !window.BBEvidence : !/^(q[1-4]|h2)$/.test(mk)) return;
-const orig = saved || live;
+const orig = teamOrMargin ? saved || live : saved;
 if (!orig) return;
 const got = teamOrMargin ? window.BBEvidence.pickActual(orig, m) || live && window.BBEvidence.pickActual(live, m) : null;
 if (got && got.why) m.actualValueWhy = got.why;

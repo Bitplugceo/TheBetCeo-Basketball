@@ -5,8 +5,8 @@ import { BBS_MARKETS, bbsBlocked } from "./bb-snapshot.js";
 
 export const LH_PREFIX = "bb-lines/v1/";
 export const LH_PRICES = true; /* false = keep line and win chance only, no price */
-export const LH_CB_GAP_MS = 14 * 60e3, LH_SCORE_GAP_MS = 2 * 3600e3 - 60e3;
 export const LH_MAIN = 1, LH_CLOSED = 2;
+const HOUR = 3600e3;
 
 const FIRST = { "4": 1, "1": 1, "12": 1, "1714": 1 }, SECOND = { "5": 1, "2": 1, "13": 1, "1715": 1 };
 const lastNumber = (x) => { const m = /(\d+)$/.exec(String(x == null ? "" : x)); return m ? Number(m[1]) : null; };
@@ -24,7 +24,7 @@ export function lhRow(m) {
   const chance = one.probability != null && sent > 0 && sent < 1 ? sent : priced ? b / (a + b) : null;
   if (chance === null) return null;
   const closed = m.suspended === true || Number(m.status) !== 0 || !priced || Number(one.isActive) !== 1 || Number(two.isActive) !== 1;
-  const row = [line, Math.round(chance * 1e4), (Number(m.favourite) === 1 ? LH_MAIN : 0) | (closed ? LH_CLOSED : 0)];
+  const row = [line, Math.round(chance * 1e4), (Number(m.favourite) === 1 || m.cbMain === true ? LH_MAIN : 0) | (closed ? LH_CLOSED : 0)];
   if (LH_PRICES && priced) row.push(Math.round(a * 100), Math.round(b * 100));
   return row;
 }
@@ -80,7 +80,18 @@ export function lhPackScores(js, day, at) {
   return { v: 1, src: "sr", at, day, g };
 }
 
-/* One timer run: the SportyBet page the snapshot has just read, else Cloudbet when it is due, else a day of final scores. */
+/* What a free timer run may read, and how often. Cloudbet is read one day at a time: four days at once is where Cloudflare's computing limit cut
+   runs off. The day of the games that start next comes every second free run, so its last line is never old; early in the UTC day that can still be
+   the day before, for late games in America. */
+export function lhTasks(now) {
+  const day = (ms) => new Date(ms).toISOString().slice(0, 10), next = day(now + 2 * HOUR), t = {};
+  for (let i = 0; i < 3; i++) { const d = day(now + i * 24 * HOUR); t["cb " + d] = i === 0 || d === next ? 14 * 60e3 : i * 2 * HOUR - 60e3; }
+  if (new Date(now).getUTCHours() < 8) t["cb " + day(now - 24 * HOUR)] = 14 * 60e3;
+  t.sr = 2 * HOUR - 60e3;
+  return t;
+}
+
+/* One timer run: the SportyBet page the snapshot has just read, else the one read that is most overdue. */
 export async function lhTick(env, deps, now) {
   const B = env && env.BRAIN_BUCKET; if (!B) return { ok: false, why: "no_store" };
   const json = { httpMetadata: { contentType: "application/json" } };
@@ -92,23 +103,26 @@ export async function lhTick(env, deps, now) {
   }
   const key = LH_PREFIX + "state.json";
   let st = {}; try { const o = await B.get(key); st = o ? JSON.parse(await o.text()) || {} : {}; } catch (_e) { st = {}; }
-  const since = (k) => now - Number(st[k] && st[k].tryAt || 0), src = since("cb") >= LH_CB_GAP_MS ? "cb" : since("sr") >= LH_SCORE_GAP_MS ? "sr" : null;
-  if (!src) return { ok: true, src: null, why: "not_due" };
+  const tasks = lhTasks(now), last = {}; for (const k of Object.keys(tasks)) last[k] = Number(st.last && st.last[k]) || 0;
+  const due = (k) => (now - last[k]) / tasks[k], task = Object.keys(tasks).filter((k) => due(k) >= 1).sort((a, b) => due(b) - due(a))[0];
+  if (!task) return { ok: true, src: null, why: "not_due" };
+  const [src, cbDay] = task.split(" "), today = new Date(now).toISOString().slice(0, 10), s = st[src] = Object.assign({}, st[src]);
+  if (s.day !== today) Object.assign(s, { before: s.day ? [s.day, s.tries, s.oks] : undefined, day: today, tries: 0, oks: 0 });
   /* written before the work: a run that is cut off shows as a try without a success, and is not repeated at once */
-  const s = st[src] = Object.assign({}, st[src], { tryAt: now }); await B.put(key, JSON.stringify(st), json);
+  last[task] = now; st.last = last; s.tries++; await B.put(key, JSON.stringify(st), json);
   let pack = null, why = null;
   try {
     if (src === "cb") {
-      const r = await deps.cloudbet();
-      if (!r || !Array.isArray(r.tournaments)) why = String(r && r.error || "no_answer"); else if (r.stale) why = "old_copy"; else pack = lhPackCloudbet(r.tournaments, now - (r.cached ? Math.max(0, Number(r.ageMs) || 0) : 0));
+      const r = await deps.cloudbet(cbDay);
+      if (!r || !Array.isArray(r.tournaments)) why = String(r && r.error || "no_answer"); else pack = lhPackCloudbet(r.tournaments, now - Math.max(0, Number(r.ageMs) || 0));
     } else {
       s.turn = ((Number(s.turn) || 0) + 1) % 4;
-      const day = new Date(now - (s.turn === 0 ? 0 : s.turn === 3 ? 2 : 1) * 864e5).toISOString().slice(0, 10), js = await deps.scores(day);
+      const day = new Date(now - (s.turn === 0 ? 0 : s.turn === 3 ? 2 : 1) * 24 * HOUR).toISOString().slice(0, 10), js = await deps.scores(day);
       if (!js) why = "no_answer"; else pack = lhPackScores(js, day, now);
     }
   } catch (e) { why = String(e && e.message || e).slice(0, 120); }
-  if (pack && !pack.g.length) { pack = null; why = "no_games"; }
-  if (pack) { await save(pack); s.okAt = now; s.n = pack.g.length; s.err = null; } else { s.err = why; s.errAt = now; }
+  if (pack && pack.g.length) { await save(pack); s.okAt = now; s.n = pack.g.length; }
+  if (pack) s.oks++; else { s.err = why; s.errAt = now; } /* a day without games is an answer too */
   await B.put(key, JSON.stringify(st), json);
   return { ok: !!pack, src, n: pack ? pack.g.length : 0, why };
 }
