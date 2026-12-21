@@ -571,7 +571,7 @@ var SB_SETTLE_GAP_MS = 20000; // pacing between settle ticks; upstreams are publ
 var SB_SETTLE_HEARTBEAT_MS = 300000;
 var SB_SETTLE_MAX_EVENTS_PER_TICK = 3;
 var SB_SETTLE_ATTEMPT_MAX = 8;
-var SB_SETTLE_GRACE_MS = 16200000; // 4.5h, mirrors the browser SETTLE_GRACE_MS so the Worker scans exactly what the app's catch-up settler would
+var SB_SETTLE_GRACE_MS = 7200000; // Design: 2h after tip-off, the same moment the app starts looking for a result
 var SB_SETTLE_PAYLOAD_MAX_BYTES = 524288;
 var SB_SETTLE_QUEUE_CAP = 600;
 var SB_SETTLE_RESCAN_MS = 3600000;
@@ -580,7 +580,14 @@ var SB_SETTLE_SCAN_MAX_BATCHES = 16;
 var SB_SETTLE_SCAN_BYTES_PER_TICK = 786432;
 var SB_SETTLE_SCAN_CPU_BUDGET_MS = 8;
 var SB_SETTLE_ACK_MAX_IDS = 100;
-var SB_SETTLE_DEAD_COOLDOWN_MS = 24 * 3600000;
+var SB_SETTLE_DEAD_COOLDOWN_MS = 6 * 3600000;
+/* Design: a pass reads only records written since the last pass plus the ones still open, so every finished game is
+   reached within minutes; the first pass takes the newest records. The id lists stay under one storage value (128 KB). */
+var SB_SETTLE_SCAN_MAX_IDS = 2000;
+var SB_SETTLE_OPEN_MAX_IDS = 1500;
+var SB_SETTLE_NOT_FINAL_WAIT_MS = 15 * 60000;
+var SB_SETTLE_RETRY_BASE_MS = 5 * 60000;
+var SB_SETTLE_RETRY_MAX_MS = 2 * 3600000;
 var SB_SETTLE_USER_RE = SB_REPAIR_USER_RE;
 var SB_SETTLE_DEFAULT = { enabled: false, userKey: null, gapMs: SB_SETTLE_GAP_MS };
 var SB_SR_GISMO_BASE = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/";
@@ -628,7 +635,7 @@ function sbSettleBatchCandidate(batch, now) {
     const lg = String((batch && batch.league) || "").toLowerCase().trim();
     if (!lg) return null;
     const ko = Number(batch && batch.eventDateMs);
-    if (!Number.isFinite(ko) || ko >= now - SB_SETTLE_GRACE_MS) return null;
+    if (!(ko > 0) || ko >= now - SB_SETTLE_GRACE_MS) return null;
     const mkts = Array.isArray(batch && batch.markets) ? batch.markets : [];
     let unresolved = 0, manual = 0;
     for (const m of mkts) {
@@ -644,6 +651,43 @@ function sbSettleBatchCandidate(batch, now) {
   }
 }
 __name(sbSettleBatchCandidate, "sbSettleBatchCandidate");
+/* a record the next pass must read again: a kickoff, no result yet for some market, and not older than 10 days */
+function sbSettleStillOpen(batch, now) {
+  const ko = Number(batch && batch.eventDateMs);
+  if (!(ko > 0) || ko < now - 10 * 86400000) return false;
+  return (Array.isArray(batch.markets) ? batch.markets : []).some(function (m) { return m && typeof m === "object" && !m.result; });
+}
+__name(sbSettleStillOpen, "sbSettleStillOpen");
+async function sbSettleListRecent(bucket, prefix) {
+  const out = [];
+  let cursor;
+  for (let page = 0; page < 50; page++) {
+    const cur = await bucket.list(cursor ? { prefix: prefix, cursor: cursor, limit: 1000 } : { prefix: prefix, limit: 1000 });
+    for (const o of cur && cur.objects || []) {
+      const id = String(o.key || "").slice(prefix.length);
+      if (id && LEARN_BATCH_ID_RE.test(id)) out.push({ id: id, at: o.uploaded && o.uploaded.getTime ? o.uploaded.getTime() : 0 });
+    }
+    if (!cur || !cur.truncated) break;
+    cursor = cur.cursor;
+  }
+  return out;
+}
+__name(sbSettleListRecent, "sbSettleListRecent");
+function sbSettlePickScanIds(listed, openIds, scannedThrough) {
+  const open = new Set((Array.isArray(openIds) ? openIds : []).map(String));
+  const since = scannedThrough > 0 ? scannedThrough - 10 * 60000 : 0;
+  return listed.filter(function (x) { return open.has(x.id) || !x.at || x.at >= since; })
+    .sort(function (a, b) { return (open.has(b.id) ? 1 : 0) - (open.has(a.id) ? 1 : 0) || b.at - a.at; })
+    .slice(0, SB_SETTLE_SCAN_MAX_IDS).map(function (x) { return x.id; });
+}
+__name(sbSettlePickScanIds, "sbSettlePickScanIds");
+/* a game that is simply not over yet waits and keeps its attempts (for 12 h after tip-off); a real failure backs off */
+function sbSettleRetryLater(q, reason, now) {
+  if (/not_final/.test(String(reason || "")) && now - (Number(q.k) || 0) < 12 * 3600000) { q.n = now + SB_SETTLE_NOT_FINAL_WAIT_MS; return; }
+  q.a = (Number(q.a) || 0) + 1;
+  q.n = now + Math.min(SB_SETTLE_RETRY_MAX_MS, SB_SETTLE_RETRY_BASE_MS * Math.pow(2, q.a - 1));
+}
+__name(sbSettleRetryLater, "sbSettleRetryLater");
 
 function sbParseRetryAfter(v) {
   if (v == null) return null;
@@ -1243,9 +1287,12 @@ export class SportyBetGate {
   async settleScanStart(now0) {
     const cfg = this.settleCfg && typeof this.settleCfg === "object" ? this.settleCfg : SB_SETTLE_DEFAULT;
     const prefixB = LEARN_V1_PREFIX + cfg.userKey + "/b/";
-    const ids = await sbRepListIds(this.env.BRAIN_BUCKET, prefixB);
+    const listed = await sbSettleListRecent(this.env.BRAIN_BUCKET, prefixB);
     const st = this.settleSt && typeof this.settleSt === "object" ? this.settleSt : sbSettleNewState();
+    const ids = sbSettlePickScanIds(listed, st.openIds, Number(st.scannedThrough) || 0);
     st.scanIds = ids;
+    st.openNext = [];
+    st.scanStartedAt = now0;
     st.scanCursor = 0;
     if (!Array.isArray(st.queue)) st.queue = [];
     if (!st.dead || typeof st.dead !== "object") st.dead = {};
@@ -1280,6 +1327,7 @@ export class SportyBetGate {
       try { batch = JSON.parse(text); } catch (_eParse) { batch = null; }
       cpuUsed += Date.now() - tp0;
       if (!batch || typeof batch !== "object") { st.counts.readErrors = (Number(st.counts.readErrors) || 0) + 1; continue; }
+      if (sbSettleStillOpen(batch, now0) && Array.isArray(st.openNext) && st.openNext.length < SB_SETTLE_OPEN_MAX_IDS) st.openNext.push(id);
       const c = sbSettleBatchCandidate(batch, now0);
       if (!c) continue;
       if (st.dead && Number(st.dead[c.i]) > now0) { st.counts.skippedDead = (Number(st.counts.skippedDead) || 0) + 1; continue; }
@@ -1294,7 +1342,14 @@ export class SportyBetGate {
       st.counts.droppedOverCap = (Number(st.counts.droppedOverCap) || 0) + (st.queue.length - SB_SETTLE_QUEUE_CAP);
       st.queue.length = SB_SETTLE_QUEUE_CAP;
     }
-    if (st.scanCursor >= ids.length) { st.phase = "fetch"; st.scanIds = []; }
+    if (st.scanCursor >= ids.length) {
+      st.phase = "fetch"; st.scanIds = [];
+      if (Array.isArray(st.openNext)) {
+        st.openIds = st.openNext;
+        st.openNext = [];
+        st.scannedThrough = Number(st.scanStartedAt) || now0;
+      }
+    }
     return "scanned";
   }
   async settleFetchStep(st, now0, cfg) {
@@ -1303,6 +1358,9 @@ export class SportyBetGate {
     let fetched = 0;
     const seenThisTick = new Set();
     while (fetched < SB_SETTLE_MAX_EVENTS_PER_TICK && Array.isArray(st.queue) && st.queue.length) {
+      const ready = st.queue.findIndex(function (x) { return !x || !x.i || !(Number(x.n) > now0); });
+      if (ready < 0) break;
+      if (ready > 0) st.queue.unshift(st.queue.splice(ready, 1)[0]);
       const q = st.queue[0];
       if (!q || !q.i) { st.queue.shift(); continue; }
       if (seenThisTick.has(String(q.i))) break;
@@ -1325,14 +1383,14 @@ export class SportyBetGate {
         try { text = JSON.stringify(body); } catch (_eStr) { text = null; }
         if (!text || text.length > SB_SETTLE_PAYLOAD_MAX_BYTES) {
           st.counts.tooLarge = (Number(st.counts.tooLarge) || 0) + 1;
-          q.a = (Number(q.a) || 0) + 1;
+          sbSettleRetryLater(q, "too_large", now0);
         } else {
           try { await bucket.put(prefixS + q.i, text); st.counts.staged = (Number(st.counts.staged) || 0) + 1; st.queue.shift(); }
-          catch (_ePut) { st.counts.writeErrors = (Number(st.counts.writeErrors) || 0) + 1; st.lastError = "put_failed:" + q.i; q.a = (Number(q.a) || 0) + 1; }
+          catch (_ePut) { st.counts.writeErrors = (Number(st.counts.writeErrors) || 0) + 1; st.lastError = "put_failed:" + q.i; sbSettleRetryLater(q, "put_failed", now0); }
         }
       } else {
         st.counts.fetchErrors = (Number(st.counts.fetchErrors) || 0) + 1;
-        q.a = (Number(q.a) || 0) + 1;
+        sbSettleRetryLater(q, r && r.reason, now0);
         st.queue.push(st.queue.shift());
         if (r && r.reason) st.lastError = String(r.reason).slice(0, 200);
       }
@@ -1349,6 +1407,7 @@ export class SportyBetGate {
       if (rEspn && rEspn.ok) return rEspn;
       const rSr = await this.settleFetchSr(id);
       if (rSr && rSr.ok) return rSr;
+      if (rSr && /not_final/.test(String(rSr.reason || ""))) return rSr;
       return (rEspn && rEspn.reason) ? rEspn : rSr;
     }
     const rSrOnly = await this.settleFetchSr(id);
@@ -1451,6 +1510,10 @@ export class SportyBetGate {
         /* BB-DO-BUDGET-V1: settle "done" means waiting for the hourly rescan; waking every
            10 s for that cost 8,640 DO requests a day. */
         if (outcome === "done") nextAt = Math.max(nextAt, (Number(st.lastScanAt) || 0) + SB_SETTLE_RESCAN_MS);
+        if (st.phase === "fetch" && Array.isArray(st.queue) && st.queue.length) {
+          const soonest = st.queue.reduce(function (m, x) { return Math.min(m, Number(x && x.n) || 0); }, Infinity);
+          nextAt = Math.max(nextAt, Math.min(soonest, (Number(st.lastScanAt) || 0) + SB_SETTLE_RESCAN_MS));
+        }
         st.nextAlarmAt = nextAt;
         try { await this.settlePersist(); } catch (_ePersist) {}
       }
