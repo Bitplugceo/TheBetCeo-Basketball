@@ -64181,12 +64181,7 @@ const pr = bbSportyGetList(bbWorkerBase(), BB_SP_LOOKUP_PAGES, false);
 if (pr && pr.catch) pr.catch(function() {});
 } catch (_e) {}
 }
-try {
-setTimeout(bbWarmSportyList, 1500);
-setInterval(function() {
-if (!document.hidden) bbWarmSportyList();
-}, 90000);
-} catch (_e) {}
+/* BB-MOBILE-LOAD-SAFER-V1: SportyBet board is warmed lazily when an id-less selected fixture actually needs it. */
 /* Warm the stats provider feeds for the selected league in the background. Season
    feeds and clubs are league-level and already cached by the engine, so loading
    them before a fixture is opened makes the stats fill run from cache. */
@@ -70311,22 +70306,18 @@ return false;
 }
 window.bbCtxCarryRestore = bbCtxCarryRestore;
 async function runEngine() {
-if (window.__engineRunInProgress || window.__bbRunQueuedForFetch) return;
+if (window.__engineRunInProgress) return;
 try {
 bbCtxCarryRestore();
 } catch (_eCarryRun) {}
 bbRunShowProgress("Calculating…", true);
 if (window.__bbFetchBusy > 0) {
-if (window.__bbRunQueuedForFetch) return;
-window.__bbRunQueuedForFetch = true;
-try {
-bbRunShowProgress("Waiting for stats to finish loading…", true);
-const _t0 = Date.now();
-while (window.__bbFetchBusy > 0 && Date.now() - _t0 < 12e4) await new Promise(r => setTimeout(r, 250));
-await new Promise(r => setTimeout(r, 150));
-} finally {
-window.__bbRunQueuedForFetch = false;
-}
+const _busyCount = Number(window.__bbFetchBusy) || 0;
+window.__bbLastRunAttempt = { at: Date.now(), status: "not_started_inputs_fetching", fetchBusy: _busyCount };
+engineDebug("Run not started: stats fetch is still active; refusing to wait and then calculate on incomplete inputs", { fetchBusy: _busyCount });
+setStatusText("Stats are still loading. Run was not started to avoid using incomplete inputs; tap Run when fetching finishes.", "err");
+bbRunHideProgress();
+return false;
 }
 try {
 bbApplyNcaaMen2HRestrictions(document.getElementById("leagueSelect")?.value || "");
@@ -81117,6 +81108,8 @@ localStorage.setItem(key, JSON.stringify(Array.from(set).slice(-cap)));
 async function bbALVaultRestore(force) {
 if (bbALVaultRestoreBusy) return false;
 if (!bbALVaultUser()) return false;
+const _lastRestoreMs = Date.parse(String(g_bbAL.vault && g_bbAL.vault.lastRestoreAt || ""));
+if (!force && Number.isFinite(_lastRestoreMs) && Date.now() - _lastRestoreMs < 20 * 60 * 1000) return true;
 bbALVaultRestoreBusy = true;
 let ok = true;
 try {
@@ -81337,7 +81330,7 @@ setInterval(function() {
 try {
 if (!document.hidden) bbALVaultScheduleRestore(0);
 } catch (_e) {}
-}, 6e5);
+}, 30 * 60 * 1000);
 document.addEventListener("visibilitychange", function() {
 try {
 if (document.visibilityState === "visible") bbALVaultScheduleRestore(2e3);
@@ -82229,29 +82222,27 @@ preferredFeatures: bbIRPreferredFeatures
 };
 try {
 if (!window.__bbInputRepairAutoTimer) {
-let bbIRLastCount = -1, bbIRStable = 0;
+let bbIRLastCount = -1, bbIRStable = 0, bbIRLastRemoteSweepAt = 0;
 window.__bbInputRepairAutoTimer = setInterval(() => {
 try {
+if (document.hidden || typeof window.bbBgOk === "function" && !window.bbBgOk()) return;
 const st = bbIRLoadState();
+const n = (g_bbAL.batches || []).length;
+const nowMs = Date.now();
 if (st.phase === "running") {
-if (Date.now() - Number(st.lastPersistAt || 0) > 3 * 60 * 1000) bbInputRepairRun({
-force: true
-});
+if (nowMs - Number(st.lastPersistAt || 0) > 3 * 60 * 1000) bbInputRepairRun({ force: true });
 return;
 }
+/* BB-MOBILE-LOAD-SAFER-V1: remote twin/settlement checks do not need a one-minute poll. */
+if (nowMs - bbIRLastRemoteSweepAt >= 10 * 60 * 1000) {
+bbIRLastRemoteSweepAt = nowMs;
 try { bbIRPullTwins(); } catch (_twE) {}
 try { if (typeof bbSettlePull === "function") bbSettlePull(); } catch (_spE) {}
-const n = (g_bbAL.batches || []).length;
-if (st.phase === "DONE" && Number(st.version) >= BB_INPUT_REPAIR_VERSION) {
-const doneN = Number(st.batchesAtDone || 0);
-let _settleArmed = false;
-try { _settleArmed = Number(localStorage.getItem("BB_SETTLE_SERVER_ENABLE_AT_V1") || 0) > 0; } catch (_saE) {}
-let _noPending = false;
-try { _noPending = pendingLedgerEvents().length === 0; } catch (_plE) { _noPending = false; }
-if (n <= doneN * 1.05 + 10 && _settleArmed && _noPending) {
-clearInterval(window.__bbInputRepairAutoTimer);
-return;
 }
+if ((st.phase === "DONE" || st.phase === "AUDITED") && Number(st.version) >= BB_INPUT_REPAIR_VERSION) {
+const doneN = Number(st.batchesAtDone || 0);
+/* Old records without kickoff times cannot be repaired by scanning the same unchanged dataset again. */
+if (n <= doneN + 25) return;
 }
 if (n < 20) return;
 if (n === bbIRLastCount) bbIRStable++; else {
@@ -87483,7 +87474,7 @@ if (bbRL.started) return;
 bbRL.started = true;
 setInterval(function() {
 if (!document.hidden) bbRLPull(false);
-}, 12e4);
+}, 10 * 60 * 1000);
 document.addEventListener("visibilitychange", function() {
 if (!document.hidden) bbRLPull(false); else if (bbRL.q.size && bbRLOn()) bbRLFlush();
 });
@@ -110542,5 +110533,7 @@ html.v4-flow #v4TopStrip{display:block}
 <!-- BB-RUN-WATCHDOG-PROGRESS-V1 -->
 
 <!-- BB-AP-SHADOW-FIRST-V1 -->
+
+<!-- BB-MOBILE-LOAD-SAFER-V1 -->
 </body>
 </html>
