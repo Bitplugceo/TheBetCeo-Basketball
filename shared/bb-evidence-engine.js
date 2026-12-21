@@ -455,6 +455,12 @@
            any. Replay subtracts THIS, not the default baseline, so promoted picks replay
            correctly. */
         liveCfg: parseCfg(m.features && m.features.bbEvLiveCfg),
+        /* BB-ADV-V1: the advanced (possessions x efficiency) projection captured with the pick, the projection it was
+           compared against, and the blend correction that was live (0 when none) */
+        advProjection: num(m.features && m.features.bbAdvProjection),
+        advBase: num(m.features && m.features.bbAdvBase),
+        advCorrection: num(m.features && m.features.bbAdvCorrection) || 0,
+        advW: num(m.features && m.features.bbAdvW) || 0,
         liveArm: m.features && m.features.bbEvArm ? String(m.features.bbEvArm) : null,
         shadowSlate: !!(b && b.shadowSlate === true),
         reconstructed: !!(b && b.reconstructed === true),
@@ -834,6 +840,60 @@
      is larger. A league's own threshold promotion, when it has one, always takes precedence. */
   /* slim record shape version: 2 = markets keep baseThreshold (the evidence job re-reads older saved copies once) */
   var SLIM_VERSION = 2;
+  /* ------------------------------------------------------------------ advanced-stats lab (BB-ADV-V1) */
+
+  /* Owner order: use the advanced stats. The advanced projection (pace x offensive/defensive rating from verified box
+     scores: NBA, G League, NCAA men and women through ESPN; EuroLeague and EuroCup through their own feed) is tested
+     as a blend: candidate = current + w x (advanced - current). w is chosen on TRAIN, confirmed on VALIDATION with Holm
+     across the shortlist, checked on FORWARD; pooled over leagues per market, so few candidates are tried. Rows carry
+     the projection that was live; a live blend is taken out first, so replay compares like with like. */
+  var ADV_GRID = [0.25, 0.5, 0.75, 1];
+  var ADV_MARKETS = ["ft", "team_a", "team_b", "h1", "h1_team_a", "h1_team_b"];
+  function advReplay(r, w) {
+    if (r.projection === null || r.advProjection === null || r.advBase === null) return NaN;
+    var p0 = r.projection - (r.advCorrection || 0);
+    return p0 + w * (r.advProjection - r.advBase);
+  }
+  function advancedExperiment(rows, scopeLabel, opts) {
+    opts = opts || {};
+    var cur = isFinite(Number(opts.currentW)) ? Number(opts.currentW) : 0;
+    var usable = rows.filter(function (r) {
+      return r.observed && r.actual !== null && r.quality !== STATUS.QUARANTINED && r.quality !== STATUS.UNREPAIRABLE &&
+        ADV_MARKETS.indexOf(r.market) >= 0 && r.advProjection !== null && r.advBase !== null && r.projection !== null;
+    });
+    var nEvents = Object.keys(usable.reduce(function (a, r) { a[r.eventKey] = 1; return a; }, {})).length;
+    var result = { scope: scopeLabel, experiment: "advanced_blend", events: nEvents, rows: usable.length, currentW: cur, status: PROMOTION.INSUFFICIENT_EVIDENCE, reasons: [] };
+    if (nEvents < TIERS.research) { result.reasons.push("needs >= " + TIERS.research + " settled games with an advanced projection (has " + nEvents + ")"); return result; }
+    var split = chronoSplit(usable);
+    function err(r, w) { var p = advReplay(r, w); return isFinite(p) ? Math.abs(p - r.actual) : NaN; }
+    function diffs(part, w) { return perEvent(part, function (r) { var a = err(r, w), b = err(r, cur); return isFinite(a) && isFinite(b) ? a - b : NaN; }); }
+    result.trainBaselineMae = round(mean(perEvent(split.train, function (r) { return err(r, cur); })), 3);
+    result.trainAdvancedMae = round(mean(perEvent(split.train, function (r) { return err(r, 1); })), 3);
+    var scored = ADV_GRID.filter(function (w) { return w !== cur; }).map(function (w) { var d = diffs(split.train, w); return { w: w, id: "adv_w" + w, trainN: d.length, trainDelta: mean(d) }; })
+      .filter(function (x) { return x.trainN >= 30 && isFinite(x.trainDelta) && x.trainDelta < 0; })
+      .sort(function (a, b) { return a.trainDelta - b.trainDelta || a.w - b.w; });
+    var shortlist = scored.slice(0, 3);
+    result.searched = ADV_GRID.length;
+    if (!shortlist.length) { result.status = PROMOTION.REJECTED; result.reasons.push("blending in the advanced projection did not cut the error on the training games"); return result; }
+    var valTests = shortlist.map(function (x) {
+      var d = diffs(split.validation, x.w), bs = clusteredBootstrap(d, { seed: scopeLabel + "|adv|val|" + x.id });
+      return { id: x.id, w: x.w, trainDelta: round(x.trainDelta, 3), valN: bs.n, valDelta: round(bs.mean, 3), valCI: [round(bs.lo, 3), round(bs.hi, 3)], p: pNotBetter(d) };
+    });
+    var adj = holm(valTests.map(function (x) { return x.p; }));
+    valTests.forEach(function (x, i) { x.p = round(x.p, 6); x.pHolm = round(adj[i], 6); });
+    result.validation = valTests;
+    var best = valTests.filter(function (t) { return t.valN >= 20 && t.valDelta < 0 && t.valCI[1] < 0; }).sort(function (a, b) { return a.pHolm - b.pHolm || a.valDelta - b.valDelta; })[0];
+    if (!best) { result.status = PROMOTION.REJECTED; result.reasons.push("the training improvement did not hold on the unseen validation games"); return result; }
+    var fd = diffs(split.forward, best.w), fb = clusteredBootstrap(fd, { seed: scopeLabel + "|adv|fwd|" + best.id });
+    result.candidate = best.id; result.chosenW = best.w;
+    result.forward = { n: fb.n, delta: round(fb.mean, 3), ci: [round(fb.lo, 3), round(fb.hi, 3)] };
+    if (best.pHolm > ALPHA) { result.status = PROMOTION.PROMISING; result.reasons.push("validation improvement not yet significant after Holm correction (p=" + round(best.pHolm, 4) + ")"); }
+    else if (!(fb.n >= 20 && fb.mean < 0)) { result.status = PROMOTION.PROMISING; result.reasons.push("forward period not yet confirming (n=" + fb.n + ")"); }
+    else if (nEvents < TIERS.validation) { result.status = PROMOTION.PROMISING; result.reasons.push("passed every test but has " + nEvents + " settled games; VALIDATED needs >= " + TIERS.validation); }
+    else { result.status = PROMOTION.VALIDATED; result.reasons.push("blend weight " + best.w + " cut the error on training games, survived validation after Holm correction and held on the forward period"); }
+    return result;
+  }
+
   var MULT_GRID = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.75, 2, 2.5];
   function relRows(rows) {
     return rows.filter(function (r) { return r.thrRef > 0 && r.edge !== null; }).map(function (r) { return Object.assign({}, r, { edge: r.edge / r.thrRef }); });
@@ -1034,7 +1094,7 @@
   function slimFeatures(f) {
     if (!f || typeof f !== "object") return null;
     var out = {}, any = false;
-    ["bbBrShadowVeto", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold"].forEach(function (k) {
+    ["bbBrShadowVeto", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold", "bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm"].forEach(function (k) {
       if (f[k] != null && f[k] !== "") { out[k] = typeof f[k] === "object" ? JSON.stringify(f[k]) : f[k]; any = true; }
     });
     return any ? out : null;
@@ -1173,6 +1233,13 @@
       if (!(oldT >= 0)) return [];
       return perEvent(fresh.filter(function (r) { return r.settled && sideOutcome(r) !== null; }), function (r) { return -rowReturn(r, entry.value) + rowReturn(r, oldT); });
     }
+    if (entry.kind === "advanced") {
+      var oldW = entry.previous == null ? 0 : Number(entry.previous);
+      return perEvent(fresh.filter(function (r) { return r.observed && r.actual !== null && r.advProjection !== null && r.advBase !== null && r.quality !== STATUS.QUARANTINED; }), function (r) {
+        var a = advReplay(r, entry.value), b = advReplay(r, oldW);
+        return isFinite(a) && isFinite(b) ? Math.abs(a - r.actual) - Math.abs(b - r.actual) : NaN;
+      });
+    }
     var inc = entry.previous || LIVE_BASELINE;
     return perEvent(fresh.filter(function (r) { return r.observed && r.series && r.baseProjection !== null && r.quality !== STATUS.QUARANTINED; }), function (r) {
       var a = deltaReplay(r, entry.cfg), b = deltaReplay(r, inc);
@@ -1190,6 +1257,11 @@
       return "Edge threshold for " + entry.scope + " changed " + (entry.previous == null ? "(table)" : entry.previous) + " -> " + entry.value +
         " pts: validation ROI " + (ev.validationRoi != null ? (ev.validationRoi * 100).toFixed(1) + "%" : "?") + " on " + (ev.validationN || "?") + " unseen plays" + (ev.priceBasis && ev.priceBasis !== "ACTUAL_PRICES" ? " (unpriced plays valued at " + REF_LABEL + ")" : " at real prices") + ", forward ROI " +
         (ev.forwardRoi != null ? (ev.forwardRoi * 100).toFixed(1) + "%" : "?") + ".";
+    }
+    if (entry.kind === "advanced") {
+      return "Advanced stats (pace x offensive/defensive rating) blended into " + String(entry.scope).replace(/^ALL\|/, "every eligible league's ") + " projections at weight " + entry.value +
+        " (was " + (entry.previous == null ? 0 : entry.previous) + "): cut absolute error by " + (ev.valDelta != null ? Math.abs(ev.valDelta).toFixed(2) : "?") + " pts per game on " + (ev.valN || "?") +
+        " unseen games (95% CI " + (ev.valCI ? ev.valCI.join(" to ") : "?") + ", Holm p=" + (ev.pHolm != null ? ev.pHolm : "?") + ") and held on " + (ev.forwardN || "?") + " later games.";
     }
     var c = entry.cfg || {};
     return "Projection blend for " + entry.scope + " set to Last-" + c.window + ", offence weight " + c.wOff + ", H2H cap " + c.hCap + ", recency lambda " + (c.lam || 0) +
@@ -1224,15 +1296,15 @@
     /* 2. promote newly VALIDATED evidence */
     (experiments || []).forEach(function (ex) {
       if (!ex || ex.status !== PROMOTION.VALIDATED) return;
-      var kind = ex.experiment === "edge_threshold" ? "threshold" : ex.experiment === "edge_threshold_mult" ? "thrmult" : ex.experiment === "projection_blend" ? "projection" : null;
+      var kind = ex.experiment === "edge_threshold" ? "threshold" : ex.experiment === "edge_threshold_mult" ? "thrmult" : ex.experiment === "projection_blend" ? "projection" : ex.experiment === "advanced_blend" ? "advanced" : null;
       if (!kind) return;
       var key = kind + ":" + ex.scope;
       var e = reg.entries[key];
-      var isThr = kind === "threshold" || kind === "thrmult";
-      var cand = isThr ? ex.chosenThreshold : ex.candidateCfg;
+      var isThr = kind === "threshold" || kind === "thrmult", isAdv = kind === "advanced";
+      var cand = isAdv ? ex.chosenW : isThr ? ex.chosenThreshold : ex.candidateCfg;
       if (cand == null) return;
       if (e && e.state === "CANARY") return;
-      var same = e && (isThr ? Number(e.value) === Number(cand) : sameCfg(e.cfg, cand));
+      var same = e && (isThr || isAdv ? Number(e.value) === Number(cand) : sameCfg(e.cfg, cand));
       if (e && e.state === "CHAMPION" && same) return;
       if (e && e.state === "ROLLED_BACK" && same && now - (e.stateAtMs || 0) < PROMOTION_POLICY.rollbackCooldownMs) return;
       var champion = e && e.state === "CHAMPION";
@@ -1243,7 +1315,8 @@
           ? { events: ex.events, validationN: ex.validation && ex.validation.n, validationRoi: ex.validation && ex.validation.roi, roiStrictLower: ex.validation && ex.validation.roiStrictLower, forwardN: ex.forward && ex.forward.n, forwardRoi: ex.forward && ex.forward.roi, priceBasis: ex.priceBasis }
           : (function () { var best = (ex.validation || []).filter(function (x) { return x.id === ex.candidate; })[0] || {}; return { events: ex.events, valN: best.valN, valDelta: best.valDelta, valCI: best.valCI, pHolm: best.pHolm, forwardN: ex.forward && ex.forward.n, forwardDelta: ex.forward && ex.forward.delta }; })()
       };
-      if (isThr) { entry.value = Number(cand); entry.previous = champion ? Number(e.value) : (ex.currentThreshold == null ? (kind === "thrmult" ? 1 : null) : Number(ex.currentThreshold)); }
+      if (isAdv) { entry.value = Number(cand); entry.previous = champion ? Number(e.value) : (ex.currentW ? Number(ex.currentW) : null); }
+      else if (isThr) { entry.value = Number(cand); entry.previous = champion ? Number(e.value) : (ex.currentThreshold == null ? (kind === "thrmult" ? 1 : null) : Number(ex.currentThreshold)); }
       else { entry.cfg = cand; entry.previous = champion ? e.cfg : null; }
       entry.explanation = promotionExplain(entry);
       reg.entries[key] = entry;
@@ -1261,7 +1334,7 @@
     if (e.state === "CHAMPION") return { entry: e, arm: "CHAMPION", cfg: e.cfg, value: e.value };
     var arm = canaryArm(eventKey, e.canaryShare);
     if (arm === "CANARY") return { entry: e, arm: "CANARY", cfg: e.cfg, value: e.value };
-    return e.previous != null ? { entry: e, arm: "CONTROL", cfg: k === "projection" ? e.previous : null, value: k === "threshold" || k === "thrmult" ? e.previous : null } : null;
+    return e.previous != null ? { entry: e, arm: "CONTROL", cfg: k === "projection" ? e.previous : null, value: k === "threshold" || k === "thrmult" || k === "advanced" ? e.previous : null } : (k === "advanced" ? { entry: e, arm: "CONTROL", cfg: null, value: 0 } : null);
   }
 
   /* ------------------------------------------------------------------ full run */
@@ -1311,6 +1384,13 @@
       experiments.push(projectionExperiment(byLeagueMarket[k], lg + "|" + mk, { baseline: championFor(lg + "|" + mk) || championFor("ALL|" + mk) }));
       var thrChamp = prevReg && prevReg.entries["threshold:" + lg + "|" + mk];
       experiments.push(thresholdExperiment(byLeagueMarket[k], lg + "|" + mk, { currentThreshold: thrChamp && thrChamp.state === "CHAMPION" ? thrChamp.value : thresholdOf(lg, mk) }));
+    });
+    /* BB-ADV-V1: advanced-stats blend, pooled over the leagues that have it, one experiment per market */
+    ADV_MARKETS.forEach(function (mk) {
+      var mr = byMarket["*|" + mk];
+      if (!mr) return;
+      var ac = prevReg && prevReg.entries["advanced:ALL|" + mk];
+      experiments.push(advancedExperiment(mr, "ALL|" + mk, { currentW: ac && ac.state === "CHAMPION" ? ac.value : 0 }));
     });
     var residuals = {};
     Object.keys(byLeagueMarket).sort().forEach(function (k) {
@@ -1390,6 +1470,7 @@
     coreProjection: coreProjection, recencyBlendMean: recencyBlendMean, deltaReplay: deltaReplay, replayParity: replayParity,
     /* labs */
     chronoSplit: chronoSplit, candidateGrid: candidateGrid, projectionExperiment: projectionExperiment,
+    advancedExperiment: advancedExperiment, advReplay: advReplay, ADV_GRID: ADV_GRID, ADV_MARKETS: ADV_MARKETS,
     sideOutcome: sideOutcome, policyStats: policyStats, thresholdExperiment: thresholdExperiment, thresholdMultExperiment: thresholdMultExperiment, MULT_GRID: MULT_GRID, SLIM_VERSION: SLIM_VERSION, REFERENCE_ODDS: REFERENCE_ODDS,
     calibrationLab: calibrationLab, breakEven: breakEven, expectedValue: expectedValue, noVig: noVig,
     categorizeReason: categorizeReason, noPlayLab: noPlayLab,
