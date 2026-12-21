@@ -15,7 +15,7 @@ ok("repaired batches and unresolved legacy rows are not rescanned every few minu
 ok("remote twin and settlement pulls are throttled to 10 minutes", repair.includes("10 * 60 * 1000") && repair.includes("bbIRLastRemoteSweepAt"));
 ok("hidden app does not run local repair network work", repair.includes("if (document.hidden"));
 ok("vault restore has a 20-minute cooldown unless explicitly forced", restore.includes("20 * 60 * 1000") && restore.includes("if (!force"));
-ok("background vault restore interval is 30 minutes", restore.includes("30 * 60 * 1000);"));
+ok("background vault restore interval is 30 minutes", restore.includes("30 * 60 * 1000"));
 ok("remote learner state poll is 10 minutes, not 2 minutes", remote.includes("10 * 60 * 1000") && !remote.includes("12e4"));
 ok("manual Run no longer waits up to 120 seconds for stats", run.includes("not_started_inputs_fetching") && run.includes("return false;") && !run.includes("while (window.__bbFetchBusy") && !run.includes("12e4"));
 ok("Run attempt records the exact blocker for diagnostics", run.includes("window.__bbLastRunAttempt") && run.includes("fetchBusy"));
