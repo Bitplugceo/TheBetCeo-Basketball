@@ -1,0 +1,46 @@
+name: Repair tracker sync, raid hydration and archive read-back
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/tracker-runtime-reliability-repair.mjs"
+      - "tests/tracker-runtime-reliability.test.mjs"
+      - ".github/workflows/tracker-runtime-reliability.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tracker-runtime-reliability
+  cancel-in-progress: false
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Apply guarded reliability repairs
+        run: node tools/tracker-runtime-reliability-repair.mjs
+      - name: Test raid, tracker sync and archive read-back
+        run: node tests/tracker-runtime-reliability.test.mjs
+      - name: Verify patch whitespace
+        run: git diff --check
+      - name: Commit repaired page
+        run: |
+          if git diff --quiet -- index.html; then
+            echo "Reliability repairs are already present"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "Fix tracker sync and archive read-back reliability"
+          git push origin main
