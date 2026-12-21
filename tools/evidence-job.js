@@ -183,6 +183,7 @@ async function main() {
   let text = JSON.stringify(report);
   const c = report.coverage.totals;
   console.log("Coverage: " + c.rows + " market rows, " + c.uniqueEvents + " unique games, " + c.settledEvents + " settled games, " + c.verifiedSettledEvents + " fully VERIFIED settled games.");
+  if (c.results) console.log("Results with their number: " + c.results.withNumber + " of " + c.results.graded + (c.results.graded ? " (" + (100 * c.results.withNumber / c.results.graded).toFixed(1) + "%)" : "") + ", " + c.results.readFromPick + " of them read back from the saved pick.");
   console.log("Experiments: " + JSON.stringify(report.summary.byStatus));
   if (report.reconstructedInputs) console.log("Rebuilt (reconstructed) games in R2: " + JSON.stringify(report.reconstructedInputs));
   const rv = b => b && (b.reconstructionVersion || (b.reconstruction && b.reconstruction.version)) || "";
