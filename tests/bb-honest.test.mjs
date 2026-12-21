@@ -16,7 +16,7 @@ function season(o) {
       const main = Math.round(100 + (r() - 0.5) * 30) + (r() < 0.3 ? 0 : 0.5), over = edge > 0, play = Math.abs(edge) > 0.3 * sd, steps = play && !hcp && (o.steps || r() < 0.3) ? 1 + Math.floor(r() * 3) : 0;
       const actual = Math.round(main + t * real + sd * (0.35 * game + 0.937 * g())), l0 = hcp ? -main : main, line = l0 + (over ? -1 : 1) * steps, d = hcp ? actual + line : actual - line;
       const win = Math.abs(d) < 1e-9 ? "PUSH" : (d > 0) === over ? "WIN" : "LOSS", old = Math.min(0.97, 0.5 + 0.38 * (Math.abs(edge) + steps) / sd);
-      markets.push({ marketKey: mk, line, projection: main + edge, edge: edge + (over ? 1 : -1) * steps, side: hcp ? (over ? "TEAM_A" : "TEAM_B") : over ? "OVER" : "UNDER", pick: play ? (over ? "OVER" : "UNDER") : "NO PLAY", decision: play ? "PLAY" : "NO PLAY",
+      markets.push({ marketKey: mk, line, projection: main + edge, edge: edge + (over ? 1 : -1) * steps, side: hcp ? (over ? "TEAM_A" : "TEAM_B") : over ? "OVER" : "UNDER", pick: !play ? "NO PLAY" : hcp ? (over ? "TEAM A" : "TEAM B") : over ? "OVER" : "UNDER", decision: play ? "PLAY" : "NO PLAY",
         gateClass: play ? "PLAY" : "THRESHOLD_BLOCK", winProbability: old, result: play ? win : "OBSERVED", actualValue: actual, features: hcp ? {} : { bbBufV: "BB-BUFFER-LINE-V1", bbBufSteps: steps, bbBufMidLine: steps ? l0 : null, bbBufMidEdge: steps ? edge : null } });
     });
     out.push({ id: "b" + i, league: lg, eventId: "e" + i, eventIdVerified: true, eventIdentityVerified: true, competitionId: "c", eventDateMs: ev, capturedAtMs: ev - (3 + r() * 20) * H, teamAName: "A" + i, teamBName: "B" + i, roleA: "home", markets });
@@ -37,6 +37,9 @@ const END = T0 + 75 * DAY, rowsOf = (b) => E.honestRows(E.flatten(b)), walk = (b
   const a = q({ market: "handicap", main: -5.5, line: -5.5, edge: 6 }), b = q({ market: "handicap", main: -5.5, line: -5.5, edge: -6, side: -1 });
   ok(near(a.chance, E.normCdf(1.2 / 11.7), 1e-9) && near(b.chance, a.chance, 1e-9), "handicap: an edge above 0 is Team A, below 0 Team B");
   ok(q({ market: "winner" }) === null && q({ edge: NaN }) === null && q({ side: 0 }) === null && E.honestChance(null, {}) === null, "no line, no number or no side: no chance");
+  const pair = (x) => E.honestPair(par, Object.assign({ league: "x", over: 1, line: 200.5, edge: 10, teamA: 1, hcpLine: -5.5, hcpEdge: 6 }, x)), one = pair({}), wA = E.normCdf(6.7 / 11.7);
+  ok(near(one.winner, wA, 0.01) && near(one.total, q({}).chance, 1e-12) && near(one.chance, one.winner * one.total, 1e-12) && near(one.win + one.push + one.loss, 1, 1e-12), "Winner & Total: the winner starts from the handicap, the total from its line: " + JSON.stringify(one));
+  ok(near(pair({ teamA: -1 }).winner, 1 - one.winner, 1e-9) && near(pair({ over: -1 }).total, 1 - one.total, 1e-9) && pair({ line: 200 }).push > 0.01 && pair({ hcpLine: NaN }) === null && pair({ teamA: 0 }) === null, "Winner & Total: both sides mirror, a whole line has a push, no handicap line means no chance");
   const mv = q({ line: 197.5 }); ok(near(mv.fair, E.normCdf(3 / 16.5), 1e-9) && near(mv.main, E.normCdf(2 / 16.5), 1e-9) && near(q({}).fair, 0.5, 1e-9) && near(q({}).main, q({}).chance, 1e-12), "the bookmaker's own chance of a moved line, and the honest chance on the main line");
 }
 { /* it finds the share of the edge that is real, and nothing where nothing is */

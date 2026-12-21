@@ -46,6 +46,10 @@ function lab(rows, nowMs) {
     byMonth: table(done, q => new Date(q.at).toISOString().slice(0, 7), both),
     newGamesPerDay: table(done.filter(q => q.from > (nowMs || Date.now()) - 8 * 864e5), q => new Date(q.at).toISOString().slice(0, 10), l => [new Set(l.map(q => q.game)).size, l.length, l.filter(q => q.play).length])
   };
+  /* every real pick, also of the markets without an honest chance of their own: [picks, with one, won, lost, old chance] */
+  const old = r => r.oldChance !== null && r.oldChance !== undefined ? r.oldChance : r.winProbability, real = rows.filter(r => r.decision !== "NO PLAY" && (r.result === "WIN" || r.result === "LOSS")), hcpOf = by(rows.filter(r => r.market === "handicap" && r.line !== null && r.edge !== null), r => r.eventKey);
+  out.realPicks = table(real, r => r.market, l => { const p = l.map(old).filter(v => v > 0 && v <= 1); return [l.length, l.filter(r => { const q = E.honestRow(r); return !!q && q.won !== null; }).length, l.filter(r => r.result === "WIN").length, l.filter(r => r.result === "LOSS").length, r3(p.reduce((a, b) => a + b, 0) / p.length)]; });
+  out.winnerAndTotal = { picks: real.filter(r => r.market === "w_ou").length, withHandicapLine: real.filter(r => r.market === "w_ou" && hcpOf[r.eventKey]).length };
   const rep = E.honestReport(rows, null, nowMs); out.report = { before: rep.before, everyLine: rep.everyLine, bars: rep.bars, learntFrom: rep.learntFrom, trust: Object.fromEntries(Object.entries(rep.params.trust).filter(([k]) => !k.includes("|"))), lean: rep.params.lean };
   out.ways = {};
   [["start values only", { marketSd: 0, leagueSd: 0, lean: 0 }], ["one trust", { marketSd: 0, leagueSd: 0 }], ["per market", { leagueSd: 0 }], ["per market, no lean", { leagueSd: 0, lean: 0 }], ["per market and league", {}],
