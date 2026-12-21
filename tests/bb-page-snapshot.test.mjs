@@ -1,5 +1,5 @@
 /* Basketball page against a mocked worker that serves the SportyBet snapshot (test data only, never stored).
-   Checks: the league dropdown lists only leagues with matches on the chosen day; a match's lines fill from
+   Checks: the main-page league selector always shows the full registry regardless of the fixture day; Auto Parley owns its separate day-filtered league list; a match's lines fill from
    the snapshot even when it is 25 min old; the page never calls SportyBet or Cloudbet routes itself. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
 import path from "path"; import { fileURLToPath } from "url";
@@ -34,10 +34,10 @@ await page.waitForTimeout(6000);
 const st0 = await page.evaluate(async () => { await window.bbDayLeagues.apply(); return window.bbDayLeagues.state(); });
 const shown = async () => page.evaluate(() => Array.from(document.getElementById("leagueSelect").options).filter((o) => o.value && !o.hidden).map((o) => o.value));
 const s0 = await shown();
-if (todayT) ok("today: only the league with a match today (Spain - Liga ACB)", JSON.stringify(s0) === JSON.stringify(["acb"]), JSON.stringify(s0) + " " + JSON.stringify(st0));
+ok("main page shows the full league registry on Today", s0.length > 250 && s0.includes("acb") && s0.includes("ncaa") && s0.includes("ncaaw") && s0.includes("wnba"), JSON.stringify({ count: s0.length, state: st0 }));
 await page.evaluate(async () => { window.__bbFixtureDay = 1; await window.bbDayLeagues.apply(); });
 const s1 = await shown();
-ok("tomorrow: only Italy - Serie A", JSON.stringify(s1) === JSON.stringify(["lba"]), JSON.stringify(s1));
+ok("changing Today/Tomorrow does not hide main-page leagues", s1.length > 250 && JSON.stringify(s0) === JSON.stringify(s1), JSON.stringify({ before: s0.length, after: s1.length }));
 /* lines from the snapshot, 25 min old, still fill */
 const fill = await page.evaluate(async (id) => {
   const r = await bbSportyFetchEvent({ eventId: id, homeTeamName: "", awayTeamName: "", estimateStartTime: null }, "test|" + id, {});

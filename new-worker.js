@@ -3386,6 +3386,7 @@ async function bbCbListPage(request, url, env, why, tag) {
   const serve = function (text, builtAt, store) {
     const h = new Headers(BB_SPORTY_CORS); h.set("Content-Type", "application/json; charset=utf-8"); h.set("Cache-Control", "no-store");
     h.set("X-Line-Fallback", "cloudbet:" + why); h.set("X-List-Store", store); h.set("X-List-Built-Age", String(Math.max(0, Math.round((now - builtAt) / 1000))));
+    h.set("X-Sporty-Upstream", "cloudbet"); h.set("X-Upstream-Provider", "cloudbet"); h.set("X-Fixture-Provider", "cloudbet");
     return new Response(text, { status: 200, headers: h });
   };
   if (cacheable) {
@@ -4781,12 +4782,16 @@ __name(histHandleRecordPut, "histHandleRecordPut");
 async function histHandleRecordGet(env, userKey, kind, id) {
   if (HIST_REC_KINDS.indexOf(kind) === -1) return histJson({ ok: false, v: 1, error: "bad_kind" }, 400);
   if (!HIST_SHA_RE.test(String(id))) return histJson({ ok: false, v: 1, error: "bad_record_id" }, 400);
-  const o = await env.BRAIN_BUCKET.get(HIST_V1_PREFIX + userKey + "/records/" + kind + "/" + id + ".json");
-  if (!o) return histJson({ ok: false, v: 1, error: "no_record" }, 404);
-  const text = await o.text();
-  if (await histSha256Hex(new TextEncoder().encode(text)) !== id)
-    return histJson({ ok: false, v: 1, error: "stored_corrupt" }, 500);
-  return histJson({ ok: true, v: 1, kind, recordId: id, body: JSON.parse(text), r2: { etag: o.etag || null, size: text.length } });
+  try {
+    const o = await env.BRAIN_BUCKET.get(HIST_V1_PREFIX + userKey + "/records/" + kind + "/" + id + ".json");
+    if (!o) return histJson({ ok: false, v: 1, error: "no_record" }, 404);
+    const text = await o.text();
+    if (await histSha256Hex(new TextEncoder().encode(text)) !== id)
+      return histJson({ ok: false, v: 1, error: "stored_corrupt" }, 500);
+    return histJson({ ok: true, v: 1, kind, recordId: id, body: JSON.parse(text), r2: { etag: o.etag || null, size: text.length } });
+  } catch (e) {
+    return histJson({ ok: false, v: 1, error: "r2_read_failed", retryable: true, detail: String(e && e.message || e).slice(0, 180) }, 503);
+  }
 }
 __name(histHandleRecordGet, "histHandleRecordGet");
 async function histHandleRecordList(env, userKey, kind, searchParams) {

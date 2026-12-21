@@ -41,6 +41,7 @@ ok(l1.status === 200 && evs.length === 3, "list served from Cloudbet with 3 game
 ok(fel && fel.sbEventId === "sr:match:72660510" && ros && ros.sbEventId === "sr:match:72660054", "each Cloudbet game carries its SportyBet id");
 ok(nob && !nob.sbEventId && /37770001/.test(nob.eventId), "a Cloudbet-only game remains visible without a SportyBet identity");
 ok(l1.h.get("X-List-Store") === "built" && /cloudbet:/.test(l1.h.get("X-Line-Fallback") || ""), "first request builds the Cloudbet fixture page (" + l1.h.get("X-List-Store") + ")");
+ok(l1.h.get("X-Sporty-Upstream") === "cloudbet" && l1.h.get("X-Fixture-Provider") === "cloudbet", "fixture response explicitly identifies Cloudbet as its source");
 ok(cb.some((u) => u.includes("/fixtures")), "Cloudbet remains primary even when the SportyBet snapshot is fresh");
 ok(sr.length === 0, "fixture discovery does not wait for sequential Sportradar ID lookups");
 const mapTxt = store.get("srid/v1/cbmap.json"); const map = mapTxt ? JSON.parse(mapTxt).map : {};
