@@ -133,7 +133,7 @@ const shadowHelper = lines(
   "  var best = null;",
   "  rows.forEach(function (b) {",
   "    if (!b || b.shadowSlate !== true || !b.fastInputs || b.fastInputs.verified !== true) return;",
-  '    if (String(b.originalPredictionIntegrity || "") !== "VERIFIED" || typeof bbALSnapshotHashValid !== "function" || !bbALSnapshotHashValid(b.originalPredictionSnapshot)) return;',
+  '    if (String(b.originalPredictionIntegrity || "") !== "VERIFIED" || !window.__bbALBridge || typeof window.__bbALBridge.snapshotHashValid !== "function" || !window.__bbALBridge.snapshotHashValid(b.originalPredictionSnapshot)) return;',
   "    if (b.eventDateVerified !== true || b.eventIdentityVerified !== true || b.homeAwayReversedWarning === true) return;",
   '    if (String(b.roleA || "unknown") !== "home" && String(b.roleA || "unknown") !== "away") return;',
   '    var bl = String(b.league || "").toLowerCase();',
@@ -238,6 +238,7 @@ replaceExactly(lines(
   "bbAllLeaguesForDay: bbAllLeaguesForDay,"
 ), "expose shadow cache matcher for verification");
 
+replaceExactly("window.__bbALBridge = {\npurgeUnsettled: bbALPurgeUnsettled,\ndeleteBatches: bbALDeleteBatches,", "window.__bbALBridge = {\nsnapshotHashValid: bbALSnapshotHashValid,\npurgeUnsettled: bbALPurgeUnsettled,\ndeleteBatches: bbALDeleteBatches,", "expose read-only learner snapshot validator");
 /* The owner-locked once-per-game background capture rule is preserved. */
 
 page = page.replace("</body>", "\n<!-- " + marker + " -->\n</body>");

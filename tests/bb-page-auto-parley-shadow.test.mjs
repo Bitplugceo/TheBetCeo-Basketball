@@ -74,7 +74,7 @@ const cache = await page.evaluate(() => {
       eventDateMs: batch.eventDateMs, targetTime: ts, homeTeam: batch.homeTeam, awayTeam: batch.awayTeam,
       teamAName: batch.teamAName, teamBName: batch.teamBName,
       startMs: window.BBAutoParlay.shadowSlatePicksFor ? window.BBAutoParlay._t.dayKeyOf ? "available" : typeof batch.eventDateMs : "missing",
-      snapshotValid: window.bbALSnapshotHashValid ? window.bbALSnapshotHashValid(batch.originalPredictionSnapshot) : "not exported"
+      snapshotValid: window.__bbALBridge && window.__bbALBridge.snapshotHashValid ? window.__bbALBridge.snapshotHashValid(batch.originalPredictionSnapshot) : "not exported"
     }
   };
 });
