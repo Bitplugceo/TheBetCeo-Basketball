@@ -1,0 +1,43 @@
+name: Wire Auto Parley to shadow fastlane
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/auto-parley-shadow-fastlane-repair.mjs"
+      - "tests/shadow-slate-fastlane-page.test.mjs"
+      - ".github/workflows/shadow-slate-fastlane-page.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shadow-slate-fastlane-page
+  cancel-in-progress: false
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Apply guarded Auto Parley fastlane repair
+        run: node tools/auto-parley-shadow-fastlane-repair.mjs
+      - name: Verify shadow-first pipeline
+        run: node tests/shadow-slate-fastlane-page.test.mjs
+      - name: Check patch whitespace
+        run: git diff --check
+      - name: Commit repaired page
+        run: |
+          if git diff --quiet -- index.html; then echo "Already applied"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "Populate Auto Parley from shadow forecasts first"
+          git push origin main
