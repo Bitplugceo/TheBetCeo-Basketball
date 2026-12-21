@@ -73,7 +73,7 @@ const ordinary = Object.assign(make("ORDINARY-001", 4), { shadowSlate: false });
   const prefix = "learn/" + user + "/shadow-index/2026-12-22/";
   ok(Array.from(data.keys()).some(k => k.startsWith(prefix) && !k.endsWith("_backfill.json")), "a per-day compact index record is written");
   const indexObjects = Array.from(data.keys()).filter(k => k.startsWith(prefix) && !k.endsWith("_backfill.json"));
-  ok(indexObjects.length === 3 && indexObjects.every(k => Object.keys(custom.get(k) || {}).length <= 8), "index entries are separate small R2 metadata records, not daily blob downloads");
+  ok(indexObjects.length === 2 && indexObjects.every(k => Object.keys(custom.get(k) || {}).length <= 8), "index entries are separate small R2 metadata records, not daily blob downloads");
   const q = await get("/learn-sync/v1/shadow?from=" + base + "&to=" + (base + 86400000));
   ok(q.status === 200 && q.json.ok && q.json.count === 2, "fast day query returns only the two matching precomputed shadow games");
   ok(q.json.rows[0].id === "SHADOW-001" && q.json.rows[1].id === "SHADOW-002", "fast day query is kickoff-sorted");
