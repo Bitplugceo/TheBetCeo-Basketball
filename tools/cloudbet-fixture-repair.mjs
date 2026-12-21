@@ -70,8 +70,8 @@ replaceExactly(
   "do not use stale previous board to filter"
 );
 replaceExactly(
+  'var _sc = spCache(), _haveStale = !!(_sc && Array.isArray(_sc.events) && _sc.events.length && !(_sc.early && !_sc.complete));',
   'var _sc = spCache(), _haveStale = !!(_sc && Array.isArray(_sc.events) && _sc.events.length && !(_sc.early && !_sc.complete) && Date.now() - Number(_sc.at || 0) < 15 * 60 * 1e3);',
-  'var _haveStale = !!(_sc && Array.isArray(_sc.events) && _sc.events.length && !(_sc.early && !_sc.complete) && (_sc.complete || Date.now() - Number(_sc.at || 0) < 15 * 60 * 1e3));',
   "retry old incomplete list"
 );
 page = page
