@@ -1,5 +1,9 @@
 name: Rebuild Last-10 inputs for saved settled games
 
+# Off since 21 Dec 2026 (owner's order). 164 of 682 old games were left; the last run tried 29 of them, could rebuild none
+# and used 861 requests of the daily allowance. The background predictions bring new games with all their inputs. This job
+# runs only when started by hand. The old games keep their line and result, so the honest chance still learns from them.
+
 on:
   workflow_dispatch:
     inputs:
@@ -12,12 +16,9 @@ on:
       worker_cap:
         description: "Max Worker requests this run"
         default: "5000"
-  schedule:
-    - cron: "41 0 * * *"
 
 permissions:
   contents: read
-  actions: write
 
 concurrency:
   group: rebuild-last10
@@ -66,11 +67,3 @@ jobs:
           path: reconstruct-status.json
           if-no-files-found: ignore
           retention-days: 14
-      - name: Start the next rebuild run while the backlog lasts
-        if: always() && steps.cf.outputs.over != '1' && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          LEFT=$(node -e "try{const r=(require('./reconstruct-status.json').status||{}).reconstruct||{};const left=(r.legacyGames||0)-(r.alreadyDone||0)-(r.uploaded||0)-(r.refusedUniqueGames||0);console.log(r.attempted>0&&left>0&&(r.uploaded||0)>=10?left:0)}catch(e){console.log(0)}")
-          echo "games still to rebuild: $LEFT"
-          if [ "$LEFT" != "0" ]; then sleep 300; gh workflow run reconstruct-last10.yml --ref main || echo "could not start the next run (the schedule remains)"; fi
