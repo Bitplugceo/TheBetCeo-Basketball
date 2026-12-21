@@ -5598,6 +5598,162 @@ async function learnFetchRows(env, userKey, ids, cap, kind) {
   return rows;
 }
 __name(learnFetchRows, "learnFetchRows");
+
+const LEARN_SHADOW_FAST_MAX_ROWS = 300;
+const LEARN_SHADOW_BACKFILL_LOOKBACK_MS = 7 * 86400000;
+const LEARN_SHADOW_BACKFILL_MAX_IDS = 1200;
+function learnShadowEntry(row) {
+  if (!row || typeof row !== "object" || row.shadowSlate !== true) return null;
+  const id = String(row.id || "").trim();
+  if (!id || !LEARN_BATCH_ID_RE.test(id)) return null;
+  const eventDateMs = Number(row.eventDateMs) || Date.parse(String(row.eventDate || ""));
+  const capturedAtMs = Number(row.capturedAtMs) || Date.parse(String(row.capturedAt || ""));
+  const fm = row.fixtureMeta && typeof row.fixtureMeta === "object" ? row.fixtureMeta : {};
+  const homeTeam = String(row.homeTeam || fm.homeTeam || fm.homeTeamName || "").trim();
+  const awayTeam = String(row.awayTeam || fm.awayTeam || fm.awayTeamName || "").trim();
+  const league = String(row.league || "").trim();
+  if (!(Number.isFinite(eventDateMs) && eventDateMs > 0 && Number.isFinite(capturedAtMs) && capturedAtMs > 0 && capturedAtMs < eventDateMs)) return null;
+  if (!league || !homeTeam || !awayTeam || homeTeam === awayTeam) return null;
+  const day = new Date(eventDateMs).toISOString().slice(0, 10);
+  return {
+    id,
+    eventId: String(row.eventId || fm.eventId || ""),
+    cloudbetEventId: String(fm.cloudbetEventId || fm.cloudbetId || ""),
+    league,
+    homeTeam,
+    awayTeam,
+    eventDateMs,
+    capturedAtMs
+  };
+}
+async function learnShadowIndexWrite(env, userKey, rows) {
+  const byDay = new Map();
+  for (const row of rows || []) {
+    const entry = learnShadowEntry(row);
+    if (!entry) continue;
+    if (!byDay.has(new Date(entry.eventDateMs).toISOString().slice(0, 10))) byDay.set(new Date(entry.eventDateMs).toISOString().slice(0, 10), new Map());
+    byDay.get(new Date(entry.eventDateMs).toISOString().slice(0, 10)).set(entry.id, entry);
+  }
+  let written = 0;
+  for (const [day, map] of byDay) {
+    const entries = Array.from(map.values()).sort((a, b) => a.eventDateMs - b.eventDateMs || a.id.localeCompare(b.id));
+    if (!entries.length) continue;
+    const digest = await bbLockSha256Hex(entries.map(x => x.id).sort().join("|"));
+    const key = LEARN_V1_PREFIX + userKey + "/shadow-index/" + day + "/" + digest + ".json";
+    await env.BRAIN_BUCKET.put(key, JSON.stringify({ v: 1, day, rows: entries }));
+    written += entries.length;
+  }
+  return written;
+}
+async function learnShadowIndexReadDay(env, userKey, day) {
+  const prefix = LEARN_V1_PREFIX + userKey + "/shadow-index/" + day + "/";
+  const rows = new Map();
+  let cursor = null, pages = 0;
+  while (pages++ < 8) {
+    const page = await env.BRAIN_BUCKET.list(cursor ? { prefix, cursor, limit: 1000 } : { prefix, limit: 1000 });
+    for (const obj of page && page.objects || []) {
+      const key = String(obj.key || "");
+      if (!key.startsWith(prefix) || key.endsWith("/_backfill.json")) continue;
+      const raw = await env.BRAIN_BUCKET.get(key);
+      if (!raw) continue;
+      let data = null;
+      try { data = JSON.parse(await raw.text()); } catch (_e) {}
+      (data && Array.isArray(data.rows) ? data.rows : []).forEach(entry => {
+        if (entry && entry.id && LEARN_BATCH_ID_RE.test(String(entry.id))) rows.set(String(entry.id), entry);
+      });
+    }
+    if (!page || !page.truncated || !page.cursor) break;
+    cursor = page.cursor;
+  }
+  const marker = await env.BRAIN_BUCKET.get(prefix + "_backfill.json");
+  return { rows: Array.from(rows.values()), backfilled: !!marker };
+}
+async function learnFetchRowsFast(env, userKey, ids, cap) {
+  const r2Store = r2KvAdapter(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
+  const prefix = userKey + "/b/";
+  const wanted = Array.from(new Set((ids || []).map(String).filter(id => LEARN_BATCH_ID_RE.test(id)))).slice(0, cap || LEARN_SHADOW_FAST_MAX_ROWS);
+  const chunks = [];
+  for (let i = 0; i < wanted.length; i += 40) chunks.push(wanted.slice(i, i + 40));
+  const rowsById = new Map();
+  let next = 0;
+  const workers = Array.from({ length: Math.min(4, chunks.length) }, async () => {
+    while (true) {
+      const index = next++;
+      if (index >= chunks.length) return;
+      const part = chunks[index];
+      const texts = await Promise.all(part.map(id => r2Store.get(prefix + id)));
+      for (let i = 0; i < texts.length; i++) {
+        const row = learnParseJsonCap(texts[i], LEARN_POST_MAX_BYTES);
+        if (row && typeof row === "object" && row.id && LEARN_BATCH_ID_RE.test(String(row.id))) rowsById.set(String(row.id), row);
+      }
+    }
+  });
+  await Promise.all(workers);
+  return wanted.map(id => rowsById.get(id)).filter(Boolean);
+}
+function learnShadowUtcDays(fromMs, toMs) {
+  const out = [];
+  let t = Date.UTC(new Date(fromMs).getUTCFullYear(), new Date(fromMs).getUTCMonth(), new Date(fromMs).getUTCDate());
+  while (t < toMs && out.length < 4) {
+    out.push(new Date(t).toISOString().slice(0, 10));
+    t += 86400000;
+  }
+  return out;
+}
+async function learnShadowFastGet(env, userKey, url) {
+  const fromMs = Number(url.searchParams.get("from"));
+  const toMs = Number(url.searchParams.get("to"));
+  if (!Number.isSafeInteger(fromMs) || !Number.isSafeInteger(toMs) || fromMs <= 0 || toMs <= fromMs || toMs - fromMs > 72 * 3600000) {
+    return learnJson({ ok: false, v: 1, error: "bad_shadow_window" }, 400);
+  }
+  const days = learnShadowUtcDays(fromMs, toMs);
+  if (!days.length || new Date(fromMs).getTime() >= toMs) return learnJson({ ok: true, v: 1, rows: [], count: 0, truncated: false });
+  const dayResults = await Promise.all(days.map(day => learnShadowIndexReadDay(env, userKey, day)));
+  let entries = dayResults.flatMap(x => x.rows || []);
+  let didBackfill = false;
+  if (dayResults.some(x => !x.backfilled)) {
+    /* One-time compatibility backfill for shadow batches uploaded before this fast index existed. */
+    const ids = await learnListBatchIds(env, userKey, LEARN_LIST_MAX, "b");
+    const uploaded = ids.up || {};
+    const recent = ids.filter(id => !uploaded[id] || uploaded[id] >= Date.now() - LEARN_SHADOW_BACKFILL_LOOKBACK_MS)
+      .sort((a, b) => Number(uploaded[b] || 0) - Number(uploaded[a] || 0))
+      .slice(0, LEARN_SHADOW_BACKFILL_MAX_IDS);
+    const oldRows = await learnFetchRowsFast(env, userKey, recent, LEARN_SHADOW_BACKFILL_MAX_IDS);
+    const oldMatches = oldRows.filter(row => {
+      const entry = learnShadowEntry(row);
+      return !!entry && entry.eventDateMs >= fromMs && entry.eventDateMs < toMs;
+    });
+    if (oldMatches.length) {
+      await learnShadowIndexWrite(env, userKey, oldMatches);
+      const found = new Map(entries.map(e => [String(e.id), e]));
+      oldMatches.forEach(row => { const e = learnShadowEntry(row); if (e) found.set(e.id, e); });
+      entries = Array.from(found.values());
+    }
+    didBackfill = true;
+    if (!ids.truncated) {
+      for (const day of days) {
+        const prefix = LEARN_V1_PREFIX + userKey + "/shadow-index/" + day + "/";
+        await env.BRAIN_BUCKET.put(prefix + "_backfill.json", JSON.stringify({ v: 1, day, at: Date.now(), scanned: recent.length, matched: oldMatches.length }));
+      }
+    }
+  }
+  const tombs = await learnTombsLoad(env, userKey);
+  const retired = await learnRetiredLoad(env, userKey);
+  const selected = entries.filter(e => e && e.id && !tombs.has(String(e.id)) && !retired.has(String(e.id)) &&
+    Number(e.eventDateMs) >= fromMs && Number(e.eventDateMs) < toMs)
+    .sort((a, b) => Number(a.eventDateMs) - Number(b.eventDateMs) || String(a.id).localeCompare(String(b.id)));
+  const capped = selected.slice(0, LEARN_SHADOW_FAST_MAX_ROWS);
+  const rows = await learnFetchRowsFast(env, userKey, capped.map(e => e.id), LEARN_SHADOW_FAST_MAX_ROWS);
+  const verifiedRows = rows.filter(row => {
+    const entry = learnShadowEntry(row);
+    return !!entry && entry.eventDateMs >= fromMs && entry.eventDateMs < toMs && !tombs.has(String(row.id)) && !retired.has(String(row.id));
+  }).sort((a, b) => Number(a.eventDateMs || 0) - Number(b.eventDateMs || 0));
+  return learnJson({
+    ok: true, v: 1, rows: verifiedRows, count: verifiedRows.length,
+    indexedCount: selected.length, backfilled: didBackfill,
+    truncated: selected.length > capped.length || !!(dayResults.some(x => !x.backfilled) && didBackfill && false)
+  });
+}
 async function learnHandleGet(env, userKey, sub, url) {
   if (sub === "meta") {
     const r2Store = r2KvAdapter(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
@@ -5607,6 +5763,7 @@ async function learnHandleGet(env, userKey, sub, url) {
       return learnJson({ ok: true, v: 1, meta: null, savedAt: null });
     return learnJson({ ok: true, v: 1, meta: w.meta, savedAt: w.savedAt || null, rev: Number(w.rev) || 0 });
   }
+  if (sub === "shadow") return await learnShadowFastGet(env, userKey, url);
   if (sub === "repair") {
     let repair = { error: "gate_unavailable" };
     try { const r = await sbGateCall(env, { op: "repair" }); repair = r && r.repair ? r.repair : r; } catch (e) { repair = { error: String(e && e.message || e) }; }
@@ -5719,6 +5876,7 @@ async function learnHandlePost(request, env, userKey, sub) {
       return learnJson({ ok: false, v: 1, error: "too_many_rows", maxRows: LEARN_POST_MAX_ROWS }, 400);
     const prefix = learnBatchKeyPrefix(userKey);
     let stored = 0, skipped = 0;
+    const indexedShadowRows = [];
     const tombsForPost = await learnTombsLoad(env, userKey);
     const retiredForPost = await learnRetiredLoad(env, userKey);
     for (let i = 0; i < rows.length; i += 40) {
@@ -5745,13 +5903,15 @@ async function learnHandlePost(request, env, userKey, sub) {
           continue;
         }
         outs.push([prefix + String(row.id), text]);
+        if (row.shadowSlate === true) indexedShadowRows.push(row);
       }
       if (outs.length) {
         await Promise.all(outs.map(([k, v]) => r2Store.put(k, v)));
         stored += outs.length;
       }
     }
-    return learnJson({ ok: true, v: 1, stored, skipped });
+    const shadowIndexed = indexedShadowRows.length ? await learnShadowIndexWrite(env, userKey, indexedShadowRows) : 0;
+    return learnJson({ ok: true, v: 1, stored, skipped, shadowIndexed });
   }
   if (sub === "repair") {
     const enabled = body.enabled == null ? true : !!body.enabled;
