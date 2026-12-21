@@ -22,6 +22,7 @@ on:
       - "tests/bb-pin-guard.test.mjs"
       - "tests/bb-pin-lock.test.mjs"
       - "tests/bb-snapshot.test.mjs"
+      - "tests/bb-shadow-slate-fastlane.test.mjs"
       - "tests/bb-srid.test.mjs"
       - "tests/lock-rank.test.mjs"
   workflow_dispatch:
