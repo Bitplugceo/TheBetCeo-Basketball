@@ -13,7 +13,7 @@ function season(o) {
     ["ft", "h1", "h2", "q1", "q2", "q3", "q4", "team_a", "team_b", "h1_team_a", "h1_team_b", "handicap"].forEach((mk) => {
       const sd = E.HONEST_SPREAD[mk], hcp = mk === "handicap", t = typeof o.trust === "function" ? o.trust(mk) : o.trust;
       const real = sd * 0.5 * (0.6 * same + 0.8 * g()), edge = Math.round((real + (o.lean && o.lean[mk] || 0)) * 100) / 100; if (!edge) return;
-      const main = Math.round(100 + (r() - 0.5) * 30) + (r() < 0.3 ? 0 : 0.5), over = edge > 0, play = Math.abs(edge) > 0.3 * sd, steps = play && !hcp && r() < 0.3 ? 1 + Math.floor(r() * 3) : 0;
+      const main = Math.round(100 + (r() - 0.5) * 30) + (r() < 0.3 ? 0 : 0.5), over = edge > 0, play = Math.abs(edge) > 0.3 * sd, steps = play && !hcp && (o.steps || r() < 0.3) ? 1 + Math.floor(r() * 3) : 0;
       const actual = Math.round(main + t * real + sd * (0.35 * game + 0.937 * g())), l0 = hcp ? -main : main, line = l0 + (over ? -1 : 1) * steps, d = hcp ? actual + line : actual - line;
       const win = Math.abs(d) < 1e-9 ? "PUSH" : (d > 0) === over ? "WIN" : "LOSS", old = Math.min(0.97, 0.5 + 0.38 * (Math.abs(edge) + steps) / sd);
       markets.push({ marketKey: mk, line, projection: main + edge, edge: edge + (over ? 1 : -1) * steps, side: hcp ? (over ? "TEAM_A" : "TEAM_B") : over ? "OVER" : "UNDER", pick: play ? (over ? "OVER" : "UNDER") : "NO PLAY", decision: play ? "PLAY" : "NO PLAY",
@@ -37,16 +37,16 @@ const END = T0 + 75 * DAY, rowsOf = (b) => E.honestRows(E.flatten(b)), walk = (b
   const a = q({ market: "handicap", main: -5.5, line: -5.5, edge: 6 }), b = q({ market: "handicap", main: -5.5, line: -5.5, edge: -6, side: -1 });
   ok(near(a.chance, E.normCdf(1.2 / 11.7), 1e-9) && near(b.chance, a.chance, 1e-9), "handicap: an edge above 0 is Team A, below 0 Team B");
   ok(q({ market: "winner" }) === null && q({ edge: NaN }) === null && q({ side: 0 }) === null && E.honestChance(null, {}) === null, "no line, no number or no side: no chance");
-  ok(E.honestGrade(0.571) === "A" && E.honestGrade(0.55) === "B" && E.honestGrade(0.51) === "C" && E.honestGrade(NaN) === null, "grades of the honest chance");
+  const mv = q({ line: 197.5 }); ok(near(mv.fair, E.normCdf(3 / 16.5), 1e-9) && near(mv.main, E.normCdf(2 / 16.5), 1e-9) && near(q({}).fair, 0.5, 1e-9) && near(q({}).main, q({}).chance, 1e-12), "the bookmaker's own chance of a moved line, and the honest chance on the main line");
 }
 { /* it finds the share of the edge that is real, and nothing where nothing is */
   const a = walk(season({ seed: 1, trust: 0.3 })), b = walk(season({ seed: 2, trust: 0 })), c = walk(season({ seed: 3, trust: 0, lean: { ft: 7, team_a: -4 } })), m = walk(season({ seed: 4, trust: (k) => k === "q1" ? 0.5 : k === "ft" ? 0 : 0.25 }));
   ok(near(a.params.trust["*"], 0.3, 0.07), "true trust 0.3 is found: " + a.params.trust["*"]);
-  ok(near(b.params.trust["*"], 0, 0.07) && Math.abs(E.honestScore(b.judged).vsHalf) < 0.002, "with nothing to find it stays a coin flip: " + b.params.trust["*"]);
-  ok(near(c.params.trust.ft, 0, 0.12) && c.params.lean.ft > 4 && Math.abs(E.honestScore(c.judged).vsHalf) < 0.002, "a formula that always says Over earns no trust: " + JSON.stringify([c.params.trust.ft, c.params.lean.ft]));
+  ok(near(b.params.trust["*"], 0, 0.07) && Math.abs(E.honestScore(b.judged).vsFair) < 0.002, "with nothing to find it stays a coin flip: " + b.params.trust["*"]);
+  ok(near(c.params.trust.ft, 0, 0.12) && c.params.lean.ft > 4 && Math.abs(E.honestScore(c.judged).vsFair) < 0.002, "a formula that always says Over earns no trust: " + JSON.stringify([c.params.trust.ft, c.params.lean.ft]));
   ok(m.params.trust.q1 > m.params.trust.ft + 0.12, "markets get their own trust: " + JSON.stringify([m.params.trust.q1, m.params.trust.ft]));
   ok(["ft", "h1", "q1", "team_a", "handicap"].every((k) => near(a.params.spread[k] / E.HONEST_SPREAD[k], 1, 0.12)), "the spread stays at its true size");
-  const s = E.honestScore(a.judged); ok(Math.abs(s.gap) < 0.02 && s.vsHalf < 0 && s.vsOld < -0.01, "called and won agree, better than 50% and than the old chance: " + JSON.stringify(s).slice(0, 200));
+  const s = E.honestScore(a.judged); ok(Math.abs(s.gap) < 0.02 && s.vsFair < 0 && s.vsOld < -0.01 && near(s.fairScore + s.vsFair, s.score, 1e-4), "called and won agree, better than the bookmaker's own chance and than the old chance: " + JSON.stringify(s).slice(0, 200));
 }
 { /* no look into the future, no order, same answer twice */
   const b = season({ seed: 5, trust: 0.3 }), cut = T0 + 40 * DAY, flip = b.map((x) => x.eventDateMs < cut ? x : Object.assign({}, x, { markets: x.markets.map((m) => Object.assign({}, m, { actualValue: m.actualValue + 25, result: m.result === "OBSERVED" ? "OBSERVED" : "WIN" })) }));
@@ -73,6 +73,10 @@ const END = T0 + 75 * DAY, rowsOf = (b) => E.honestRows(E.flatten(b)), walk = (b
   ok(back && back < 105 && /too high/.test(st.history.slice(-1)[0].why) && st.sinceMs === T0 + back * DAY && st.liveSinceMs === null, "a chance that turned wrong goes back by itself: day " + back + " " + JSON.stringify(st.history.slice(-1)));
   const zero = E.honestReport(E.flatten(season({ seed: 10, trust: -0.6, n: 500, days: 40 }).concat(season({ seed: 11, trust: 0.6, n: 500, days: 12, t0: T0 + 41 * DAY }).map((x) => Object.assign(x, { id: "z" + x.id, eventId: "z" + x.eventId })))), { v: E.HONEST_VERSION, state: "TESTING", sinceMs: T0 + 41 * DAY - H }, T0 + 54 * DAY);
   ok(zero.state === "TESTING" && zero.needs.length > 0, "enough games but a wrong chance: not live: " + JSON.stringify(zero.needs));
+  /* moved lines win more often by themselves: that alone must not pass */
+  const nothing = first.concat(season({ seed: 14, trust: 0, n: 500, days: 40, t0: T0 + 41 * DAY, steps: 1 }).map((x) => Object.assign(x, { id: "m" + x.id, eventId: "m" + x.eventId }))), mv = E.honestScore(walk(nothing, { nowMs: T0 + 83 * DAY }).judged.filter((x) => x.row.play && x.row.from >= T0 + 41 * DAY));
+  ok(mv.score < 0.245 && mv.vsFair > 0 && mv.won > 0.55, "moved lines alone win often and score below 0.250, yet they do not beat the bookmaker's own chance: " + JSON.stringify([mv.won, mv.score, mv.vsFair]));
+  const bar = Object.fromEntries(live.bars.map((b) => [b.bar, b])); ok(bar[0.5].n > bar[0.54].n && bar[0.54].n > 100 && bar[0.54].won > bar[0.5].won && near(bar[0.54].won, bar[0.54].called, 0.06), "a higher bar gives fewer and better picks on the main line: " + JSON.stringify(live.bars));
   ok(E.honestReport(E.flatten(all), Object.assign({}, live, { v: "BB-HONEST-V0" }), T0 + 83 * DAY).state === "TESTING", "a new version starts its own test");
 }
 { /* the learner's run: saved with the live settings, only by the server */

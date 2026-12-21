@@ -1749,10 +1749,7 @@
   /* Design: how far results fall from the main line, in points. The start values are the bookmaker's own, read from the
      chance it gives every line of its ladder on 21 Dec 2026; finished games move them. */
   var HONEST_SPREAD = Object.freeze({ ft: 16.5, h1: 10.5, h2: 12.1, q1: 7.2, q2: 7.4, q3: 7.4, q4: 7.9, team_a: 10.1, team_b: 10.1, h1_team_a: 7.1, h1_team_b: 7.1, q1_team_a: 4.8, q1_team_b: 4.8, handicap: 11.7 });
-  var HONEST_POLICY = Object.freeze({ trustStart: 0, trustStartSd: 0.25, marketSd: 0.1, leagueSd: 0.1, spreadPriorGames: 300, clip: 2.5, edgeCap: 0, lean: 1, leanPriorGames: 100, halfLifeDays: 90, minLeagueGames: 10, passGames: 300, passGap: 0.02, passScore: 0.25 });
-  /* Design: the grade of an honest chance. A price of 1.85 needs 54.1% to break even, so B starts there and A is clearly above. */
-  var HONEST_GRADES = Object.freeze({ A: 0.57, B: 0.54 });
-  function honestGrade(chance) { return !(chance >= 0 && chance <= 1) ? null : chance >= HONEST_GRADES.A ? "A" : chance >= HONEST_GRADES.B ? "B" : "C"; }
+  var HONEST_POLICY = Object.freeze({ trustStart: 0, trustStartSd: 0.25, marketSd: 0.1, leagueSd: 0.1, spreadPriorGames: 300, clip: 2.5, edgeCap: 0, lean: 1, leanPriorGames: 100, halfLifeDays: 90, minLeagueGames: 10, passGames: 300, passGap: 0.02 });
   var HONEST_TYPES = { PLAY: 1, THRESHOLD: 1, AUTO_PAUSE: 1, GRADE: 1, MARGIN: 1, FORM_H2H: 1, OTHER: 1 };
   function honestSide(side, edge) { return side === "OVER" || side === "TEAM_A" ? 1 : side === "UNDER" || side === "TEAM_B" ? -1 : edge > 0 ? 1 : edge < 0 ? -1 : 0; }
   function honestRow(r) {
@@ -1761,20 +1758,25 @@
     if (!side) return null;
     var miss = r.actual === null ? null : margin ? r.actual + main : r.actual - main, off = r.actual === null ? null : side * (margin ? r.actual + r.line : r.actual - r.line);
     return { key: r.key, game: r.eventKey, league: r.league, market: r.market, type: type, play: type === "PLAY", from: r.capturedAtMs, known: r.eventMs + COMPLETION_BOUND_MS, at: r.eventMs,
-      main: main, line: r.line, edge: edge, side: side, miss: miss, won: off === null || Math.abs(off) < 1e-9 ? null : off > 0 ? 1 : 0, old: r.oldChance !== null && r.oldChance !== undefined ? r.oldChance : r.winProbability, oldNoPush: r.oldChance !== null && r.oldChance !== undefined };
+      main: main, line: r.line, edge: edge, side: side, miss: miss, wonMain: miss === null || Math.abs(miss) < 1e-9 ? null : side * miss > 0 ? 1 : 0, won: off === null || Math.abs(off) < 1e-9 ? null : off > 0 ? 1 : 0, old: r.oldChance !== null && r.oldChance !== undefined ? r.oldChance : r.winProbability, oldNoPush: r.oldChance !== null && r.oldChance !== undefined };
   }
   function honestRows(rows) { return rows.map(honestRow).filter(function (q) { return q && HONEST_TYPES[q.type] === 1; }); }
   function honestShape(edge, sd0, cap) { return cap > 0 ? clamp(edge, -cap * sd0, cap * sd0) : edge; }
   function honestTrust(par, league, market) { var t = par.trust, v = t[market + "|" + league]; return v != null ? v : t[market] != null ? t[market] : t["*"] || 0; }
   /* The chance of one pick: q = { league, market, side: 1 for over or Team A and -1 for under or Team B, main, line, edge }.
-     A line moved to the safe side keeps the main line as its start and adds the points moved. */
+     A line moved to the safe side keeps the main line as its start and adds the points moved. Beside it: "fair", the
+     bookmaker's own chance of the same line, and "main", the honest chance on the main line. */
   function honestChance(par, q) {
     var sd1 = par && par.spread && par.spread[q.market], side = q.side > 0 ? 1 : q.side < 0 ? -1 : 0;
     if (!(sd1 > 0) || !side || ![q.main, q.line, q.edge].every(function (v) { return typeof v === "number" && isFinite(v); })) return null;
     var room = side * (q.market === "handicap" ? q.line - q.main : q.main - q.line), t = honestTrust(par, q.league, q.market);
-    var mu = room + side * t * honestShape(q.edge - (par.lean && par.lean[q.market] || 0), HONEST_SPREAD[q.market], par.cap), whole = Math.abs(q.line - Math.round(q.line)) < 1e-9;
-    var win = whole ? 1 - normCdf((0.5 - mu) / sd1) : normCdf(mu / sd1), loss = whole ? normCdf((-0.5 - mu) / sd1) : 1 - win;
-    return { win: win, push: Math.max(0, 1 - win - loss), loss: loss, chance: win / (win + loss), trust: t };
+    var add = side * t * honestShape(q.edge - (par.lean && par.lean[q.market] || 0), HONEST_SPREAD[q.market], par.cap);
+    var c = honestAt(room + add, sd1, q.line);
+    return { win: c.win, push: c.push, loss: c.loss, chance: c.chance, trust: t, fair: honestAt(room, sd1, q.line).chance, main: honestAt(add, sd1, q.main).chance };
+  }
+  function honestAt(mu, sd1, line) {
+    var whole = Math.abs(line - Math.round(line)) < 1e-9, win = whole ? 1 - normCdf((0.5 - mu) / sd1) : normCdf(mu / sd1), loss = whole ? normCdf((-0.5 - mu) / sd1) : 1 - win;
+    return { win: win, push: Math.max(0, 1 - win - loss), loss: loss, chance: win / (win + loss) };
   }
   function honestSums() { return { m: {}, l: {}, g: {}, lean: {}, miss: {} }; }
   function honestAdd(o, k, w, x, y) { var s = o[k] || (o[k] = [0, 0, 0, 0, 0]); s[0] += w; s[1] += w * x; s[2] += w * y; s[3] += w * x * x; s[4] += w * x * y; }
@@ -1841,7 +1843,7 @@
       for (; k < saved.length && Math.floor(saved[k].from / DAY_MS) === d; k++) {
         var q1 = saved[k]; if (q1.won === null || q1.known > now) continue;
         par = par || learnUntil(d * DAY_MS);
-        var c = honestChance(par, q1); if (c) out.push({ row: q1, p: c.chance, trust: c.trust, push: c.push });
+        var c = honestChance(par, q1); if (c) out.push({ row: q1, p: c.chance, fair: c.fair, main: c.main, trust: c.trust, push: c.push });
       }
     }
     var end = learnUntil(isFinite(now) ? now : Math.max(done.length ? done[done.length - 1].known : 0, saved.length ? saved[saved.length - 1].from : 0));
@@ -1859,7 +1861,7 @@
   function honestScore(items) {
     var called = honestMean(items, function (it) { return it.p; }), won = honestMean(items, function (it) { return it.row.won; }), gap = honestMean(items, function (it) { return it.row.won - it.p; });
     function sq(p, y) { return (p - y) * (p - y); }
-    var score = honestMean(items, function (it) { return sq(it.p, it.row.won); }), vsHalf = honestMean(items, function (it) { return sq(it.p, it.row.won) - 0.25; });
+    var score = honestMean(items, function (it) { return sq(it.p, it.row.won); }), fairScore = honestMean(items, function (it) { return sq(it.fair, it.row.won); }), vsFair = honestMean(items, function (it) { return sq(it.p, it.row.won) - sq(it.fair, it.row.won); });
     var withOld = items.filter(function (it) { return honestOld(it) !== null; });
     var oldCalled = honestMean(withOld, honestOld), oldScore = honestMean(withOld, function (it) { return sq(honestOld(it), it.row.won); }), vsOld = honestMean(withOld, function (it) { return sq(it.p, it.row.won) - sq(honestOld(it), it.row.won); });
     var edges = [0, 0.49, 0.51, 0.53, 0.55, 0.57, 0.6, 1.01], bins = [];
@@ -1867,15 +1869,15 @@
       var l = items.filter(function (it) { return it.p >= edges[b] && it.p < edges[b + 1]; });
       if (l.length) bins.push({ from: edges[b], to: Math.min(1, edges[b + 1]), n: l.length, called: round(mean(l.map(function (it) { return it.p; })), 4), won: round(mean(l.map(function (it) { return it.row.won; })), 4) });
     }
-    return { n: score.n, games: score.games, called: round(called.mean, 4), won: round(won.mean, 4), gap: round(gap.mean, 4), gapSe: round(gap.se, 4), score: round(score.mean, 5), vsHalf: round(vsHalf.mean, 5), vsHalfSe: round(vsHalf.se, 5),
+    return { n: score.n, games: score.games, called: round(called.mean, 4), won: round(won.mean, 4), gap: round(gap.mean, 4), gapSe: round(gap.se, 4), score: round(score.mean, 5), fairScore: round(fairScore.mean, 5), vsFair: round(vsFair.mean, 5), vsFairSe: round(vsFair.se, 5),
       oldN: withOld.length, oldCalled: round(oldCalled.mean, 4), oldScore: round(oldScore.mean, 5), vsOld: round(vsOld.mean, 5), vsOldSe: round(vsOld.se, 5), bins: bins };
   }
 
   /* Design: The honest chance replaces the old one only after it passed on new games: picks really played, saved after the
-     first run of this version, at least 300 games of them, won and called at most 2 points apart, an error score below
-     0.250 (always saying 50% scores exactly that) and below the old chance's. The state changes by itself. A chance that
-     went live and is later proved wrong goes back to testing by itself. */
-  var HONEST_BARS = [0.5, 0.52, 0.54, 0.56, 0.58, 0.6];
+     first run of this version, at least 300 games of them, won and called at most 2 points apart, and an error score below
+     the old chance's and below the bookmaker's own chance of the same line (on a main line that is 50%, which scores
+     0.250). The state changes by itself. A chance that went live and is later proved wrong goes back to testing by itself. */
+  var HONEST_BARS = [0.5, 0.51, 0.52, 0.53, 0.54, 0.55, 0.56];
   function honestDrift(items, sinceMs) {
     var g = {};
     items.forEach(function (it) { if (!(it.row.from >= sinceMs)) return; var a = g[it.row.game] || (g[it.row.game] = { s: 0, n: 0, t: it.row.at }); a.s += it.p - it.row.won; a.n++; a.t = Math.min(a.t, it.row.at); });
@@ -1890,10 +1892,10 @@
     var need = [];
     if (!(test.games >= P.passGames)) need.push(test.games + " of " + P.passGames + " new games");
     if (test.n && !(Math.abs(test.gap) <= P.passGap)) need.push("called " + round(test.called * 100, 1) + "%, won " + round(test.won * 100, 1) + "% (at most " + P.passGap * 100 + " points apart)");
-    if (test.n && !(test.score < P.passScore)) need.push("error score " + test.score + " (must be below " + P.passScore + ")");
+    if (test.n && !(test.vsFair < 0)) need.push("error score " + round(test.score, 4) + ", must be below the bookmaker's own chance (" + round(test.fairScore, 4) + ")");
     if (test.n && !(test.vsOld < 0)) need.push("not better than the old chance");
     var state = same && prev.state === "LIVE" ? "LIVE" : "TESTING", from = same ? prev.state : null, liveSince = state === "LIVE" ? prev.liveSinceMs : null, why = "", drift = null, history = same && Array.isArray(prev.history) ? prev.history.slice() : [];
-    if (state === "TESTING" && !need.length) { state = "LIVE"; liveSince = nowMs; why = "passed on " + test.games + " new games: called " + round(test.called * 100, 1) + "%, won " + round(test.won * 100, 1) + "%, error score " + test.score + " (old chance " + test.oldScore + ")"; }
+    if (state === "TESTING" && !need.length) { state = "LIVE"; liveSince = nowMs; why = "passed on " + test.games + " new games: called " + round(test.called * 100, 1) + "%, won " + round(test.won * 100, 1) + "%, error score " + round(test.score, 4) + " (the bookmaker's own chance " + round(test.fairScore, 4) + ", the old chance " + round(test.oldScore, 4) + ")"; }
     else if (state === "LIVE") {
       drift = honestDrift(plays, liveSince);
       if (drift.wrong) { state = "TESTING"; since = nowMs; liveSince = null; why = "the chance was " + drift.wrong + " on " + drift.games + " games since it went live; the old chance is back and the test starts again"; }
@@ -1901,8 +1903,8 @@
     if (state !== from) history = history.concat([{ atMs: nowMs, from: from, to: state, why: why || (same ? "" : "first run of " + HONEST_VERSION) }]).slice(-20);
     function tidy(o, d) { var r = {}; Object.keys(o).forEach(function (k) { r[k] = round(o[k], d); }); return r; }
     var par = { v: HONEST_VERSION, atMs: nowMs, trust: tidy(w.params.trust, 3), lean: tidy(w.params.lean, 2), spread: tidy(w.params.spread, 2), cap: w.params.cap };
-    var bars = HONEST_BARS.map(function (b) { var l = plays.filter(function (it) { return it.p >= b; }), s0 = honestMean(l, function (it) { return it.row.won; }); return { bar: b, n: s0.n, games: s0.games, won: round(s0.mean, 4), wonSe: round(s0.se, 4) }; });
-    return { v: HONEST_VERSION, state: state, sinceMs: since, liveSinceMs: liveSince, needs: need, rule: { games: P.passGames, gap: P.passGap, score: P.passScore }, test: test, before: before, everyLine: honestScore(w.judged), bars: bars, drift: drift, learntFrom: { games: w.games, rows: w.rows, picks: plays.length }, params: par, history: history, changed: state !== from ? { key: "honest:chance", from: from || "NEW", to: state, why: why || "first run of " + HONEST_VERSION } : null };
+    var bars = HONEST_BARS.map(function (b) { var l = plays.filter(function (it) { return it.main >= b && it.row.wonMain !== null; }), s0 = honestMean(l, function (it) { return it.row.wonMain; }); return { bar: b, n: s0.n, games: s0.games, won: round(s0.mean, 4), wonSe: round(s0.se, 4), called: round(mean(l.map(function (it) { return it.main; })), 4) }; });
+    return { v: HONEST_VERSION, state: state, sinceMs: since, liveSinceMs: liveSince, needs: need, rule: { games: P.passGames, gap: P.passGap }, test: test, before: before, everyLine: honestScore(w.judged), bars: bars, drift: drift, learntFrom: { games: w.games, rows: w.rows, picks: plays.length }, params: par, history: history, changed: state !== from ? { key: "honest:chance", from: from || "NEW", to: state, why: why || "first run of " + HONEST_VERSION } : null };
   }
 
   function groupBy(rows, keyFn) {
@@ -2060,7 +2062,7 @@
     windowOk: windowOk, dedupeGames: dedupeGames, projectionPrior: projectionPrior, POOLING: POOLING,
     freshDiffs: freshDiffs, controlRepeatedTesting: controlRepeatedTesting, decisionType: decisionType, thresholdEligible: thresholdEligible, decisionView: decisionView, policyMetrics: policyMetrics,
     fingerprintOf: fingerprintOf, settingFp: settingFp, hash32: hash32,
-    HONEST_VERSION: HONEST_VERSION, HONEST_SPREAD: HONEST_SPREAD, HONEST_POLICY: HONEST_POLICY, HONEST_GRADES: HONEST_GRADES, honestGrade: honestGrade, honestSide: honestSide, honestRow: honestRow, honestRows: honestRows, honestChance: honestChance, honestTrust: honestTrust, honestWalk: honestWalk, honestScore: honestScore, honestMean: honestMean, honestReport: honestReport,
+    HONEST_VERSION: HONEST_VERSION, HONEST_SPREAD: HONEST_SPREAD, HONEST_POLICY: HONEST_POLICY, honestSide: honestSide, honestRow: honestRow, honestRows: honestRows, honestChance: honestChance, honestTrust: honestTrust, honestWalk: honestWalk, honestScore: honestScore, honestMean: honestMean, honestReport: honestReport,
     runAll: runAll
   };
 });

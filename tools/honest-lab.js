@@ -46,6 +46,7 @@ function lab(rows, nowMs) {
     byMonth: table(done, q => new Date(q.at).toISOString().slice(0, 7), both),
     newGamesPerDay: table(done.filter(q => q.from > (nowMs || Date.now()) - 8 * 864e5), q => new Date(q.at).toISOString().slice(0, 10), l => [new Set(l.map(q => q.game)).size, l.length, l.filter(q => q.play).length])
   };
+  const rep = E.honestReport(rows, null, nowMs); out.report = { before: rep.before, everyLine: rep.everyLine, bars: rep.bars, learntFrom: rep.learntFrom, trust: Object.fromEntries(Object.entries(rep.params.trust).filter(([k]) => !k.includes("|"))), lean: rep.params.lean };
   out.ways = {};
   [["start values only", { marketSd: 0, leagueSd: 0, lean: 0 }], ["one trust", { marketSd: 0, leagueSd: 0 }], ["per market", { leagueSd: 0 }], ["per market, no lean", { leagueSd: 0, lean: 0 }], ["per market and league", {}],
     ["wider markets", { marketSd: 0.2 }], ["edge cap 0.25", { edgeCap: 0.25 }], ["edge cap 0.5", { edgeCap: 0.5 }], ["edge cap 0.75", { edgeCap: 0.75 }], ["half-life 30 days", { halfLifeDays: 30 }]].forEach(([name, policy]) => {
