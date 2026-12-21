@@ -40334,21 +40334,26 @@ function bbIsFutureFixtureDate(value) {
 const ms = typeof bbParseEventTimeMs === "function" ? bbParseEventTimeMs(value) : safeParseDate(value);
 return Number.isFinite(ms) && ms > Date.now();
 }
-/* BB-TRACKER-GAME-FIRST-SORT-V1: pending and settled rows share one kickoff-first, match-grouped order. */
+/* BB-TRACKER-STATUS-GROUPED-SORT-V2: pending and settled rows share one kickoff-first, match-grouped order. */
+/* BB-TRACKER-STATUS-GROUPED-SORT-V2: preserve pending/live/settled sections; sort within each by kickoff and group the same game. */
 function bbSortTrackedPicksByStatusAndStartTime(picks) {
 return (Array.isArray(picks) ? picks : []).map((pick, index) => ({
 pick: pick,
 index: index,
+group: getTrackedPickListGroup(pick),
 start: bbScheduledFixtureStartMs(pick),
-game: String(pick && (pick.eventId || pick.matchupKey) || "") || [
+game: [
 String(pick && pick.league || "").toLowerCase(),
-String(pick && (pick.homeTeamKey || pick.homeTeam) || "").toLowerCase(),
-String(pick && (pick.awayTeamKey || pick.awayTeam) || "").toLowerCase()
+String(pick && (pick.matchupKey || pick.homeTeamKey + " vs " + pick.awayTeamKey || pick.eventId) || "").toLowerCase()
 ].join("|")
 })).sort((a, b) => {
+/* The existing section order is intentional: pending, live, then settled. */
+if (a.group !== b.group) return a.group - b.group;
 const aValid = Number.isFinite(a.start), bValid = Number.isFinite(b.start);
 if (aValid !== bValid) return aValid ? -1 : 1;
-if (aValid && bValid && a.start !== b.start) return a.start - b.start;
+/* Preserve the pending-list convention: newest/nearest displayed fixture first within each section. */
+if (aValid && bValid && a.start !== b.start) return b.start - a.start;
+/* Same-game markets stay adjacent even after each pick settles at a different moment. */
 if (a.game !== b.game) return a.game < b.game ? -1 : 1;
 const am = String(a.pick && a.pick.marketKey || ""), bm = String(b.pick && b.pick.marketKey || "");
 if (am !== bm) return am < bm ? -1 : 1;
