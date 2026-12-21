@@ -142,6 +142,7 @@ export async function bbsRefresh(env, deps, now) {
   const pagesNow = files["index.json"].pages; for (let p = pagesNow + 1; p <= (Number(meta.listPages) || 0); p++) await put("list-" + p + ".json", { page: p, pageSize: BBS_PAGE, totalNum: files["index.json"].n, eventCount: 0, hasMore: false, endOfData: true, events: [], data: { tournaments: [] } });
   meta.listPages = pagesNow;
   await put("meta.json", meta);
+  if (deps.onPage) deps.onPage({ body, page, at: now });
   return { ok: true, job: "snapshot", page, rows: bbsRawCount(body), n: merged.n, pages: merged.pages, nPages: merged.nPages, partial: merged.partial, next: merged.next, skipped: merged.skipped };
 }
 

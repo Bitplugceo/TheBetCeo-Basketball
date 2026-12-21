@@ -3,6 +3,7 @@
    change, rename, refactor or "fix" it unless the owner asks for that change in their own words.
    tests/locked-inputs.test.mjs fails, and the worker is not deployed, when it is changed. */
 import * as BBS from "./worker/bb-snapshot.js";
+import { lhTick } from "./worker/bb-line-history.js";
 import { usageRoute as bbUsageRoute } from "./worker/usage.js";
 import BBCompact from "./shared/bb-compact.js";
 /* LOCKED INPUT bbFetch: owner order, do not change. */
@@ -3116,8 +3117,8 @@ async function bbSnapshotStatus(env) {
 }
 /* END LOCKED INPUT */
 /* LOCKED INPUT bbSnapshotCron: owner order, do not change. */
-async function bbSnapshotCron(env) {
-  return BBS.bbsRefresh(env, { fetchPage: async function (page, size, opt) {
+async function bbSnapshotCron(env, onPage) {
+  return BBS.bbsRefresh(env, { onPage: onPage, fetchPage: async function (page, size, opt) {
     const hdrs = opt && opt.headers === "tennis" ? BB_TENNIS_READ_HEADERS : BB_SPORTY_HEADERS;
     const out = await sbGateFetch(env, "snapshot:" + page, BB_SPORTY_BASE + BBS.bbsListPath(page, size), 25000, "list", hdrs, 60000);
     const parsed = sbParseUpstream(out);
@@ -5858,14 +5859,25 @@ async function learnHandlePost(request, env, userKey, sub) {
 __name(learnHandlePost, "learnHandlePost");
 
 
+async function bbDayScores(day) {
+  const r = await fetch(SB_SR_GISMO_BASE + "sport_matches/2/" + day + "/1", { signal: AbortSignal.timeout(20000), headers: { Accept: "application/json", Origin: "https://www.sportradar.com", Referer: "https://www.sportradar.com/", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" } });
+  if (!r.ok) throw new Error("sr_http_" + r.status);
+  return await r.json();
+}
 var worker_v3_default = {
   async scheduled(controller, env, ctx) {
     try { await sbGateCall(env, { op: "ensurealarm" }); } catch (_e) {}
+    let page = null;
     try {
-      const r = await bbSnapshotCron(env);
+      const r = await bbSnapshotCron(env, function (p) { page = p; });
       if (r && r.job) { try { const m = await BBS.bbsMeta(env); m.lastCron = Object.assign({ at: Date.now() }, r); await env.BRAIN_BUCKET.put(BBS.BBS_PREFIX + "meta.json", JSON.stringify(m)); } catch (_m) {} }
     } catch (_s) {}
     try { const _pw = await pushWatchTick(env, BB_PUSH_CFG); if (_pw && _pw.read) console.log("push watch", JSON.stringify(_pw)); } catch (_pwE) {}
+    /* Design: Lines and final scores are recorded last, so nothing else ever waits for it. */
+    try {
+      const _lh = await lhTick(env, { page: page, cloudbet: function () { return cbAggregate(env, [], false); }, scores: bbDayScores }, Date.now());
+      if (_lh && !_lh.ok) console.log("line history", JSON.stringify(_lh));
+    } catch (_lhE) { console.log("line history", String(_lhE && _lhE.message || _lhE)); }
   },
   async fetch(request, env, ctx) {
     { const _mu = new URL(request.url); if (_mu.pathname.startsWith("/app-mirror/")) return await appMirrorRoute(request, _mu, "/TheBetCeo-Basketball/"); }

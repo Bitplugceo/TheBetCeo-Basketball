@@ -1,0 +1,166 @@
+/* Design: Line history, second half (first half: worker/bb-line-history.js). Once a day the small pieces the Worker saved are folded into one file per
+   game day: first line, every move, last line before tip-off and final score of each game, both bookmakers under the same game id. The pieces are
+   deleted only after the day files are stored. It talks to the storage directly, so it uses none of the Worker's daily requests.
+   CF_TOKEN=... CF_ACC=... node tools/line-history-job.mjs            -> only shows what it would do
+   CF_TOKEN=... CF_ACC=... node tools/line-history-job.mjs --write    -> stores the day files and deletes the folded pieces */
+import fs from "fs"; import zlib from "zlib"; import { fileURLToPath } from "url"; import path from "path";
+import { LH_PREFIX, LH_MAIN, LH_CLOSED } from "../worker/bb-line-history.js";
+
+const HOUR = 3600e3, DAY = 864e5, RAW = LH_PREFIX + "raw/", DAYS = LH_PREFIX + "days/";
+export const OPEN_BEFORE_MS = 2 * HOUR, CLOSE_WITHIN_MS = 45 * 60e3;
+const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10), r2 = (x) => Math.round(x * 100) / 100;
+
+/* the line where the bookmaker sees 50%, read between the two lines around it */
+export function fairLine(rows) {
+  const s = rows.slice().sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < s.length; i++) { const a = s[i - 1], b = s[i]; if (a[1] !== b[1] && (a[1] - 5000) * (b[1] - 5000) <= 0) return r2(a[0] + (b[0] - a[0]) * (a[1] - 5000) / (a[1] - b[1])); }
+  return null;
+}
+/* one look at one market: [time, main line, its chance, fair line, closed] */
+export function look(at, rows) {
+  const open = rows.filter((r) => !(r[2] & LH_CLOSED)), use = open.length ? open : rows;
+  const main = use.find((r) => r[2] & LH_MAIN) || use.reduce((a, b) => (Math.abs(b[1] - 5000) < Math.abs(a[1] - 5000) ? b : a));
+  return [at, main[0], main[1], fairLine(use), open.length ? 0 : 1];
+}
+const moved = (a, b) => !a || a[1] !== b[1] || a[4] !== b[4] || (a[3] !== null && b[3] !== null ? Math.abs(a[3] - b[3]) >= 0.25 : Math.abs(a[2] - b[2]) >= 100);
+
+/* a bookmaker that lists the teams the other way round is turned to the game's own order */
+const SWAP = { 227: "228", 228: "227", 69: "70", 70: "69" };
+const turnRow = (key, r) => (key === "219" || key === "223" ? [key === "223" ? 0 - r[0] : r[0], 1e4 - r[1], r[2]].concat(r.length > 3 ? [r[4], r[3]] : []) : r);
+export function turn(m) { const out = {}; for (const k of Object.keys(m)) out[SWAP[k] || k] = m[k].map((r) => turnRow(k, r)); return out; }
+function turnBook(b) {
+  const m = {};
+  for (const k of Object.keys(b.m)) { const x = b.m[k], rows = (v) => v && [v[0], v[1].map((r) => turnRow(k, r))], side = k === "219" || k === "223";
+    m[SWAP[k] || k] = { o: rows(x.o), c: rows(x.c), mv: side ? x.mv.map((v) => [v[0], k === "223" ? 0 - v[1] : v[1], 1e4 - v[2], v[3] === null ? null : 0 - v[3], v[4]]) : x.mv }; }
+  return Object.assign({}, b, { m, rev: 1 });
+}
+
+export function newStore() { return { days: new Map(), at: new Map(), alias: new Map(), changed: new Set() }; }
+export function loadDay(st, day, file) {
+  const games = (file && file.games) || {}; st.days.set(day, games);
+  for (const id of Object.keys(games)) { st.at.set(id, day); const cb = games[id].cb; if (cb && cb.id && id !== "cb" + cb.id) st.alias.set("cb" + cb.id, id); }
+}
+function gameAt(st, id, start) {
+  const day = dayOf(start), was = st.at.get(id);
+  if (!st.days.has(day)) st.days.set(day, {});
+  if (was && was !== day) { st.days.get(day)[id] = st.days.get(was)[id]; delete st.days.get(was)[id]; st.changed.add(was); }
+  const games = st.days.get(day), g = games[id] || (games[id] = {});
+  st.at.set(id, day); st.changed.add(day); return g;
+}
+function addLines(book, at, m) {
+  if (at <= (book.seen || 0)) return false; /* a piece folded before */
+  book.seen = at; book.n = (book.n || 0) + 1; book.m = book.m || {};
+  for (const k of Object.keys(m)) {
+    const x = book.m[k] || (book.m[k] = { o: null, c: null, mv: [] }), v = look(at, m[k]);
+    if (!v[4]) { if (!x.o) x.o = [at, m[k]]; x.c = [at, m[k]]; book.first = book.first || at; book.last = at; }
+    if (moved(x.mv[x.mv.length - 1], v)) x.mv.push(v);
+  }
+  return true;
+}
+const FINAL = new Set([100, 110, 120]);
+export function foldPiece(st, piece) {
+  let used = 0;
+  for (const g of piece.g || []) {
+    if (!(g.t > 0)) continue;
+    if (piece.src === "sr") {
+      const id = String(g.i), x = gameAt(st, id, g.t), final = !!g.r && (FINAL.has(g.s) || g.ms === "result");
+      x.t = g.t; if (g.h[0]) { x.hn = g.h; x.an = g.a; } if (!x.h) { x.h = g.h[0]; x.a = g.a[0]; x.l = g.l; x.c = g.c; x.li = g.li; }
+      for (const k of ["hi", "ai", "si", "w", "ng"]) if (g[k] != null) x[k] = g[k];
+      if (final) x.r = { s: g.s, r: g.r, p: g.p, ot: g.ot, at: piece.at }; else if (!x.r) x.st = [g.s, g.ms || null, piece.at];
+      used++; continue;
+    }
+    if (!(g.t > piece.at)) continue;
+    if (piece.src === "sb") {
+      const x = gameAt(st, String(g.i), g.t); x.t = g.t;
+      for (const k of ["h", "a", "hi", "ai", "l", "li", "c", "v"]) if (g[k] != null && g[k] !== "") x[k] = g[k];
+      if (addLines(x.sb || (x.sb = {}), piece.at, g.m)) used++;
+    } else if (piece.src === "cb") {
+      /* once joined, the game keeps the start time and names of its own list */
+      const own = "cb" + g.i, id = st.alias.get(own) || own, x = id === own ? gameAt(st, own, g.t) : gameAt(st, id, st.days.get(st.at.get(id))[id].t), b = x.cb || (x.cb = { id: g.i });
+      if (id === own) { x.t = g.t; x.h = g.h; x.a = g.a; x.l = g.l; }
+      if (addLines(b, piece.at, b.rev ? turn(g.m) : g.m)) used++;
+    }
+  }
+  return used;
+}
+
+/* the Worker's own way of finding the same game by names and time, taken from its code */
+export function workerMatcher(src) {
+  const parts = ["srmNorm", "srmWomen", "srmYouth", "srmReserve", "srmToks", "srmSim", "srmLike", "srmTeamScore", "srmFind"].map((n) => {
+    const a = src.indexOf("/* LOCKED INPUT " + n + ":"), b = src.indexOf("/* END LOCKED INPUT */", a); if (a < 0 || b < 0) throw new Error("matcher part not found: " + n);
+    return src.slice(src.indexOf("*/", a) + 2, b);
+  }), words = ["SRM_STOP", "SRM_GENERIC"].map((n) => { const m = new RegExp("^var " + n + " = \\{[^}]*\\};", "m").exec(src); if (!m) throw new Error("matcher part not found: " + n); return m[0]; });
+  return new Function(words.join("\n") + parts.join("\n") + "\nreturn srmFind;")();
+}
+/* a Cloudbet game is stored under the game's Sportradar id as soon as that game is known */
+export function joinCloudbet(st, find) {
+  let joined = 0, open = 0; const near = new Map();
+  const list = (day) => { if (!near.has(day)) near.set(day, Object.entries(st.days.get(day) || {}).filter(([id]) => !id.startsWith("cb")).map(([id, g]) => { const n = (a, s) => (a ? { name: a[0], mediumname: a[1], nickname: a[2], abbr: a[3] } : { name: s }); return { _id: id, _dt: { uts: g.t / 1000 }, __w: !!g.w, teams: { home: n(g.hn, g.h), away: n(g.an, g.a) }, alt: g.hn && g.h !== g.hn[0] ? { home: { name: g.h }, away: { name: g.a } } : null }; })); return near.get(day); };
+  for (const [day, games] of [...st.days]) for (const own of Object.keys(games)) {
+    if (!own.startsWith("cb")) continue;
+    const g = games[own], pool = [dayOf(g.t - 3 * HOUR), day, dayOf(g.t + 3 * HOUR)].filter((d, i, a) => a.indexOf(d) === i).flatMap(list), alt = pool.filter((x) => x.alt).map((x) => Object.assign({}, x, { teams: x.alt }));
+    let hit = find(pool, g.h, g.a, g.t) || find(alt, g.h, g.a, g.t), rev = false;
+    if (!hit) { hit = find(pool, g.a, g.h, g.t) || find(alt, g.a, g.h, g.t); rev = !!hit; }
+    if (!hit) { open++; continue; }
+    const to = st.days.get(st.at.get(hit.id))[hit.id], book = rev ? turnBook(g.cb) : g.cb;
+    if (!to.cb || (to.cb.n || 0) < (book.n || 0)) to.cb = book;
+    st.alias.set(own, hit.id); st.changed.add(st.at.get(hit.id)); st.changed.add(day); st.at.delete(own); delete games[own]; joined++;
+  }
+  return { joined, open };
+}
+
+/* how much of a finished day is really covered */
+export function coverage(games, now) {
+  const all = Object.values(games).filter((g) => g.t < now - 3 * HOUR && (g.sb || g.cb)), pct = (n, of) => (of ? Math.round(1000 * n / of) / 10 : null);
+  const book = (k) => { const b = all.filter((g) => g[k]), left = b.filter((g) => g[k].last).map((g) => (g.t - g[k].last) / 60e3).sort((x, y) => x - y);
+    return { games: b.length, first: pct(b.filter((g) => g[k].first && g.t - g[k].first >= OPEN_BEFORE_MS).length, b.length), last: pct(b.filter((g) => g[k].last && g.t - g[k].last <= CLOSE_WITHIN_MS).length, b.length), lastMin: left.length ? Math.round(left[left.length >> 1]) : null }; };
+  return { games: all.length, both: all.filter((g) => g.sb && g.cb).length, sb: book("sb"), cb: book("cb"), score: pct(all.filter((g) => g.r).length, all.length) };
+}
+
+async function main() {
+  const T = String(process.env.CF_TOKEN || "").trim(), A = String(process.env.CF_ACC || "").trim(), WRITE = process.argv.includes("--write");
+  if (!T || !A) { console.log("CF_TOKEN and CF_ACC are needed."); process.exit(1); }
+  const base = (process.env.CF_API || "https://api.cloudflare.com/client/v4") + "/accounts/" + A + "/r2/buckets/" + (process.env.R2_BUCKET || "thebetceobrain") + "/objects";
+  const call = async (url, opt) => {
+    for (let i = 0; ; i++) {
+      const r = await fetch(url, Object.assign({ signal: AbortSignal.timeout(60000) }, opt, { headers: Object.assign({ Authorization: "Bearer " + T }, opt && opt.headers) })).catch((e) => ({ ok: false, status: 0, why: String(e && e.message || e) }));
+      if (r.ok || r.status === 404) return r;
+      if (i >= 4 || (r.status && r.status !== 429 && r.status < 500)) throw new Error("storage answered " + (r.status || r.why));
+      await new Promise((f) => setTimeout(f, 1500 * (i + 1)));
+    }
+  };
+  const obj = (k) => base + "/" + encodeURIComponent(k);
+  const list = async (prefix) => { const out = []; let cur = null; for (;;) { const j = await (await call(base + "?per_page=1000&prefix=" + encodeURIComponent(prefix) + (cur ? "&cursor=" + encodeURIComponent(cur) : ""))).json(); (j.result || []).forEach((o) => { if (String(o.key).startsWith(prefix)) out.push(o.key); }); cur = j.result_info && j.result_info.cursor; if (!cur || !(j.result_info && j.result_info.is_truncated)) return out; } };
+  const stOf = async () => { const r = await call(obj(LH_PREFIX + "state.json")); return r.ok ? await r.json() : null; };
+
+  const now = Date.now(), keyAt = (k) => Number((/-(\d+)\.json$/.exec(k) || [])[1]) || 0, state = await stOf();
+  console.log("Recorder state:", JSON.stringify(state));
+  const keys = (await list(RAW)).filter(keyAt).sort((a, b) => keyAt(a) - keyAt(b)), have = (await list(DAYS)).map((k) => (/(\d{4}-\d\d-\d\d)\.json\.gz$/.exec(k) || [])[1]).filter(Boolean);
+  const kind = (s) => keys.filter((k) => k.startsWith(RAW + s + "-")).length;
+  console.log("Pieces waiting: " + keys.length + " (SportyBet " + kind("sb") + ", Cloudbet " + kind("cb") + ", scores " + kind("sr") + "); day files: " + have.length);
+  if (!keys.length) { if (WRITE) { console.log("::error::No line pieces were saved since the last run: the recorder is not working."); process.exit(1); } return; }
+  const st = newStore(), from = dayOf(keyAt(keys[0]) - 4 * DAY);
+  for (const day of have.filter((d) => d >= from)) { const r = await call(obj(DAYS + day + ".json.gz")); if (!r.ok) throw new Error("day file " + day + " could not be read"); loadDay(st, day, JSON.parse(zlib.gunzipSync(Buffer.from(await r.arrayBuffer())).toString("utf8"))); }
+  const done = []; let bad = 0, rows = 0;
+  for (let i = 0; i < keys.length; i += 8) {
+    const got = await Promise.all(keys.slice(i, i + 8).map(async (k) => { const r = await call(obj(k)); return [k, r.ok ? await r.text() : null]; }));
+    for (const [k, text] of got) { let p = null; try { p = JSON.parse(text); } catch (_e) { p = null; } if (!p || p.v !== 1 || !Array.isArray(p.g)) { bad++; continue; } rows += foldPiece(st, p); done.push(k); }
+  }
+  const j = joinCloudbet(st, workerMatcher(fs.readFileSync(new URL("../new-worker.js", import.meta.url), "utf8")));
+  console.log("Folded " + done.length + " pieces (" + rows + " looks at a game), " + bad + " unreadable. Cloudbet games joined to their game: " + j.joined + ", not found: " + j.open + ".");
+  let bytes = 0; const changed = [...st.changed].sort();
+  for (const day of changed) {
+    const gz = zlib.gzipSync(JSON.stringify({ v: 1, day, at: now, games: st.days.get(day) }), { level: 9 }); bytes += gz.length;
+    if (WRITE) await call(obj(DAYS + day + ".json.gz"), { method: "PUT", headers: { "Content-Type": "application/gzip" }, body: gz });
+  }
+  const cov = {}; let old = {}; { const r = await call(obj(LH_PREFIX + "coverage.json")); if (r.ok) { try { old = (await r.json()).days || {}; } catch (_e) { old = {}; } } }
+  for (const [day, games] of st.days) if (day < dayOf(now) && Object.keys(games).length) cov[day] = coverage(games, now);
+  for (const day of Object.keys(cov).sort()) { const c = cov[day]; if (c.games) console.log(day + ": " + c.games + " games, final score " + c.score + "% | SportyBet " + c.sb.games + ": first line " + c.sb.first + "%, last line " + c.sb.last + "% (" + c.sb.lastMin + " min before the start) | Cloudbet " + c.cb.games + ": first line " + c.cb.first + "%, last line " + c.cb.last + "% (" + c.cb.lastMin + " min) | both " + c.both); }
+  console.log((WRITE ? "Stored " : "Would store ") + changed.length + " day files, " + (bytes / 1e6).toFixed(2) + " MB packed.");
+  if (!WRITE) return;
+  const all = Object.assign(old, cov), keep = Object.keys(all).sort().slice(-400), days = {}; keep.forEach((d) => { days[d] = all[d]; });
+  await call(obj(LH_PREFIX + "coverage.json"), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ v: 1, at: now, days }) });
+  for (let i = 0; i < done.length; i += 8) await Promise.all(done.slice(i, i + 8).map((k) => call(obj(k), { method: "DELETE" })));
+  console.log("Deleted " + done.length + " folded pieces.");
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((e) => { console.log("::error::Line history: " + (e && e.message || e)); process.exit(1); });

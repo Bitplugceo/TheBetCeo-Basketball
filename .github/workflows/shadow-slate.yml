@@ -83,7 +83,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Start the next slate run
-        if: always() && steps.guard.outputs.skip != '1' && steps.cf.outputs.over != '1' && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1'
+        # also after a run that sent nothing because the day's allowance was used up: the next hours only look, and predict again after midnight UTC
+        if: always() && steps.guard.outputs.skip != '1' && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

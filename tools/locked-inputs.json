@@ -208,7 +208,7 @@
   "cbEventsBatchRoute": "8b1b75368f841e24d1dc",
   "bbSnapshotEventsBatch": "a640c6262934de87dea6",
   "bbSnapshotStatus": "9c0031ec46c0c042e433",
-  "bbSnapshotCron": "8602981eb8e9efe20366",
+  "bbSnapshotCron": "3c3cba16dd6a1721f8a0",
   "srmNorm": "3f41f6b2350940a7ebb4",
   "srmWomen": "a835abebb0a774dc568a",
   "srmYouth": "0752aabbc74dc0010aca",
@@ -237,6 +237,6 @@
   "getAllowedProxyConfig": "c1b9844bdf9c970aaf7f"
  },
  "worker/bb-snapshot.js": {
-  "whole file": "675d378220a744f44406"
+  "whole file": "cf1b9643609c972e3fc8"
  }
 }
