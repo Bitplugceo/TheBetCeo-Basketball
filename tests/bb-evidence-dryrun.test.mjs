@@ -58,6 +58,9 @@ function runJob(url, env) {
   ok(sum && sum.writesSent === 0 && sum.storedRegistryUnchanged === true && sum.deterministic === true, "summary proves no writes, unchanged registry, same decisions on the same evidence");
   ok(sum && sum.live.some((x) => x.key === "threshold:l1|ft" && x.challenger && x.challenger.monitor && x.challenger.monitor.harm), "the summary shows the live canary's monitoring calculation: " + JSON.stringify(sum && sum.live));
   ok(sum && sum.coverage && sum.coverage.gateVerifiedSettledEvents === 300, "all 300 gate-verified settled games were read");
+  const labs = Object.fromEntries(dry.out.split("\n").filter((l) => l.startsWith("HONEST LAB ")).map((l) => [l.split(" ")[2], l.slice(l.indexOf(" ", 11) + 1)]));
+  ok(labs.finished === "300" && labs.games === "300" && JSON.parse(labs.byMarket).ft.n === 300 && JSON.parse(labs.ways)["per market and league"].all.n === 300, "the lab of the honest chance reads the same games: " + JSON.stringify(labs).slice(0, 300));
+  ok(!/"A\d+"|"B\d+"|l1|7\d{3}"/.test(Object.values(labs).join(" ")), "the lab prints totals only: no team, league or game");
   const live = await runJob(m.url, {});
   ok(live.code === 0 && m.log.includes("POST /evidence/v1/report"), "a normal run on the same mock does write (so the dry-run check is meaningful)");
   m.srv.close();

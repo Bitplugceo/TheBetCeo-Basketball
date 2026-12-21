@@ -235,6 +235,8 @@ async function main() {
     sum.requestsSent = sent.reduce((a, x) => { a[x] = (a[x] || 0) + 1; return a; }, {});
     sum.writesSent = sent.filter(x => !/^GET /.test(x) && !/\/lock\/v1\/unlock$/.test(x)).length;
     console.log("DRY RUN SUMMARY " + JSON.stringify(sum));
+    const labOut = require(path.join(__dirname, "honest-lab.js")).lab(rows, report.generatedAtMs);
+    Object.keys(labOut).forEach(k => console.log("HONEST LAB " + k + " " + JSON.stringify(labOut[k])));
     console.log("Dry run: nothing was written (writes sent: " + sum.writesSent + "; stored registry unchanged: " + sum.storedRegistryUnchanged + "; same evidence gives the same decisions: " + sum.deterministic + ").");
     if (sum.writesSent !== 0 || !sum.storedRegistryUnchanged || !sum.deterministic) throw new Error("dry-run validation failed");
     return 0;
