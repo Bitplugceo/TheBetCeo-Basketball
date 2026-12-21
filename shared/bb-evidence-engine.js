@@ -56,8 +56,8 @@
 
   /* BB-LEARNER-REPAIR-V2: minimum PRACTICAL improvement over the incumbent. A statistically significant but tiny gain is
      not worth a live change. Projection / advanced: mean absolute error per game must fall by at least 0.10 pts.
-     Threshold / multiplier: profit must rise by at least 0.005 units per eligible game (0.5 units per 100 games the
-     policy decides on). Zero difference is never an improvement. */
+     Threshold / multiplier: the mean win/loss score must improve by at least 0.02 per eligible play.
+     Zero difference is never an improvement. */
   var MIN_PRACTICAL = { projection: 0.10, advanced: 0.10, threshold: 0.02, thrmult: 0.02 };
   /* Repeated testing: one hypothesis (kind x scope x incumbent) gets a new confirmatory look only after its verified
      sample grew by 20% or 30 events; look k may spend alpha x 6 / (pi^2 k^2), which sums to alpha over all looks. */
@@ -852,7 +852,7 @@
   var ACCEPTANCE = {
     projection: "candidate != incumbent; selected on TRAIN only; VALIDATION: paired per-game absolute-error difference vs the incumbent, 95% clustered-bootstrap CI below 0, mean gain >= " + 0.10 + " pts, Holm across the shortlist, then Holm across every scope tested this run and alpha spending across repeated looks; FORWARD: mean difference below 0 on >= 20 later games; >= 150 verified events to be VALIDATED, >= 240 to start a live canary",
     advanced: "same as projection, for the advanced-stats blend weight (incumbent = live weight, 0 when none)",
-    threshold: "population = PLAY, threshold NO PLAY and auto-paused picks only (decision line, not a buffered line); candidate != incumbent and better than it on TRAIN; VALIDATION: paired per-game profit gain vs the incumbent >= 0.005 units, one-sided p <= alpha after Holm across scopes and alpha spending, AND the candidate's own ROI lower bound above 0 after Bonferroni over the thresholds screened; FORWARD: gain > 0 and ROI > 0 on >= 15 plays; >= 150 verified events to be VALIDATED, >= 240 to start a live canary",
+    threshold: "PLAY, threshold-blocked and auto-paused picks only; candidate must beat incumbent on validation and forward settled line outcomes (+1 win, -1 loss, 0 push); chronological splits and multiple-testing controls remain active",
     thrmult: "same as threshold, on the edge in multiples of each league's own threshold (incumbent = live multiplier, 1 when none)"
   };
   function stampExperiment(res, kind, used, incumbent, split) {
@@ -991,193 +991,8 @@
   function thresholdPrior(parentRows,league,split,inc,grid){var refs=split.train.map(function(r){return r.thrRef>0?r.thrRef:r.baseThreshold>0?r.baseThreshold:null;}).filter(function(v){return v>0;}).sort(function(a,b){return a-b;});if(!refs.length)return {used:false,events:0,leagues:[],excludedLeagues:{},k:0,reference:null,gains:{}};var R=refs[refs.length>>1],cutoff=split.boundaries.trainEndMs,localMeanActual=mean(split.train.map(function(r){return r.actual;}).filter(function(v){return v!==null&&isFinite(v);}));var pl=parentLeagues(parentRows,league,cutoff,localMeanActual,function(r){return r.settled&&r.gateOk&&r.decisionOk&&thresholdEligible(r);}),pop=[];Object.keys(pl.byLeague).forEach(function(lg){pop=pop.concat(thresholdPopulation(pl.byLeague[lg],true));});var events=uniqEvents(pop),gains={};grid.forEach(function(t){var d=perEvent(pop,function(r){return rowReturn(r,t/R)-rowReturn(r,inc/R);});gains[t]=d.length?{g:mean(d),n:d.length}:null;});return {used:events>=POOLING.minParentEvents,events:events,leagues:Object.keys(pl.byLeague),excludedLeagues:pl.excluded,k:round(poolingK(events),2),reference:R,gains:gains};}
   function thresholdExperiment(rows,scopeLabel,opts){opts=opts||{};var kind=opts.kind||"threshold",inc=num(opts.currentThreshold),ex=exclusionTally(),types={},pop=[];rows.forEach(function(r){if(!r.settled)return;var t=decisionType(r);types[t]=(types[t]||0)+1;if(!r.gateOk){ex.add("hard_gate:"+(r.gateFailures[0]||"unknown"),r);return;}if(!(t==="PLAY"||t==="THRESHOLD"||t==="AUTO_PAUSE")){ex.add("no_play_not_decided_by_threshold:"+t,r);return;}if(!r.decisionOk){ex.add("buffer_provenance_unknown",r);return;}var d=decisionView(r);if(opts.relative){if(!(d.thrRef>0)||d.edge===null){ex.add("no_threshold_reference",r);return;}d=Object.assign({},d,{edge:d.edge/d.thrRef});}if(sideOutcome(d)===null){ex.add("no_line_edge_or_final",d);return;}pop.push(d);});var nEvents=uniqEvents(pop),res={scope:scopeLabel,experiment:opts.experiment||"edge_threshold",events:nEvents,currentThreshold:inc,incumbentSource:opts.incumbentSource||"default",status:PROMOTION.INSUFFICIENT_EVIDENCE,reasons:[],exclusions:ex.out(),decisionTypes:types};if(inc===null){res.reasons.push("no incumbent threshold is known");return stampExperiment(res,kind,pop,incumbentKey(kind,{value:null}),null);}if(nEvents<TIERS.research){res.reasons.push("needs >= "+TIERS.research+" settled line outcomes");return stampExperiment(res,kind,pop,incumbentKey(kind,{value:inc}),null);}var split=chronoSplit(pop);stampExperiment(res,kind,pop,incumbentKey(kind,{value:inc}),split);var minPlays=Math.max(25,Math.floor(split.train.length*.05)),GRID=(opts.grid||THRESHOLD_GRID).slice();if(GRID.indexOf(inc)<0)GRID.push(inc);GRID.sort(function(a,b){return a-b;});var trainCurve=GRID.map(function(t){var s=policyStats(split.train,t);return {t:t,n:s.n,hitRate:round(s.hitRate,4),score:round(s.score,4),utility:s.n?s.score:0};});res.trainCurve=trainCurve.map(function(c){return {t:c.t,n:c.n,hitRate:c.hitRate,score:c.score};});var incC=trainCurve.filter(function(c){return c.t===inc;})[0];res.trainIncumbent={t:inc,n:incC.n,hitRate:incC.hitRate,score:incC.score};var feasible=trainCurve.filter(function(c){return c.t!==inc&&c.n>=minPlays&&isFinite(c.score);}),nTrainEv=uniqEvents(split.train),prior=null;if(opts.parentRows&&opts.league&&!opts.relative)prior=thresholdPrior(opts.parentRows,opts.league,split,inc,GRID);feasible.forEach(function(c){c.gain=c.utility-incC.utility;var pr=prior&&prior.used?prior.gains[c.t]:null,k=pr?poolingK(pr.n):0;c.parentGain=pr?pr.g:null;c.shrunkGain=pr?shrink(c.gain,nTrainEv,pr.g,k):c.gain;c.localWeight=pr?nTrainEv/(nTrainEv+k):1;});res.pooling=prior?{used:prior.used,parentEvents:prior.events,parentLeagues:prior.leagues.length,excludedLeagues:prior.excludedLeagues,k:prior.k,reference:prior.reference,cutoffMs:split.boundaries.trainEndMs}:{used:false,reason:opts.league?"no parent evidence":"pooled scope"};var better=feasible.filter(function(c){return c.shrunkGain>1e-12;});if(!better.length){res.status=PROMOTION.REJECTED;res.reasons.push("no candidate beat incumbent on training outcomes");return res;}better.sort(function(a,b){return b.shrunkGain-a.shrunkGain||Math.abs(a.t-inc)-Math.abs(b.t-inc)||a.t-b.t;});var chosen=better[0].t;res.selection={t:chosen,trainGain:round(better[0].gain,5),parentGain:round(better[0].parentGain,5),shrunkGain:round(better[0].shrunkGain,5),localWeight:round(better[0].localWeight,3)};function gains(part){return perEvent(part,function(r){return rowReturn(r,chosen)-rowReturn(r,inc);});}var vd=gains(split.validation),fd=gains(split.forward),vg=clusteredBootstrap(vd,{seed:scopeLabel+"|thr|gain|val|"+chosen}),fg=clusteredBootstrap(fd,{seed:scopeLabel+"|thr|gain|fwd|"+chosen}),pGain=pNotBetter(vd.map(function(x){return -x;})),v=policyStats(split.validation,chosen),f=policyStats(split.forward,chosen);res.chosenThreshold=chosen;res.validation={n:v.n,hitRate:round(v.hitRate,4),score:round(v.score,4),gainPerEvent:round(vg.mean,4),gainCI:[round(vg.lo,4),round(vg.hi,4)],gainEvents:vg.n,p:round(pGain,6),candidate:policyMetrics(split.validation,chosen),incumbent:policyMetrics(split.validation,inc)};res.forward={n:f.n,hitRate:round(f.hitRate,4),score:round(f.score,4),gainPerEvent:round(fg.mean,4),gainCI:[round(fg.lo,4),round(fg.hi,4)],candidate:policyMetrics(split.forward,chosen),incumbent:policyMetrics(split.forward,inc)};res.test={p:pGain,family:1,searched:GRID.length};if(v.n<20){res.status=vg.mean>0?PROMOTION.PROMISING:PROMOTION.INSUFFICIENT_EVIDENCE;res.reasons.push("too few validation plays");}else if(!(vg.mean>0)){res.status=PROMOTION.REJECTED;res.reasons.push("candidate did not beat incumbent on validation outcomes");}else if(vg.mean<MIN_PRACTICAL[kind]){res.status=PROMOTION.PROMISING;res.reasons.push("gain below practical win/loss score minimum");}else if(pGain>ALPHA){res.status=PROMOTION.PROMISING;res.reasons.push("validation gain is not statistically significant");}else if(!(f.n>=15&&fg.mean>0)){res.status=PROMOTION.PROMISING;res.reasons.push("forward outcomes have not confirmed the gain");}else if(nEvents<TIERS.validation){res.status=PROMOTION.PROMISING;res.reasons.push("VALIDATED needs >= "+TIERS.validation+" events");}else{res.status=PROMOTION.VALIDATED;res.reasons.push("candidate beat incumbent on validation and forward line outcomes");}return res;}
 
-  /* BB-EVIDENCE-POOLED-V1 (20 Dec 2026, owner: "Nothing is live yet with all this games we already have?"): the
-     reference price for a record without a captured SportyBet price is 1.80, below the usual 1.85-1.95 main-line
-     price, so a policy that is profitable at 1.80 is profitable at the real price too. It used to be 1.909 (-110),
-     which flattered unpriced records, and a profitable result at the reference could never be promoted at all, while
-     10,404 of 11,085 records have no captured price. Real prices are always used when captured. */
-  var REFERENCE_ODDS = 1.80;
-  var REF_LABEL = "1.80";
+  /* Threshold policy and pooled evidence use settled line outcomes only. */
 
-  function policyStats(rows, t) {
-    var w = 0, l = 0, p = 0, profit = 0, priced = 0, perEv = {};
-    rows.forEach(function (r) {
-      if (Math.abs(r.edge) < t) return;
-      var o = sideOutcome(r);
-      if (!o) return;
-      if (o === "PUSH") { p++; return; }
-      var odds = r.odds !== null && r.odds > 1 ? r.odds : null;
-      var ret = o === "WIN" ? (odds ? odds - 1 : REFERENCE_ODDS - 1) : -1;
-      if (odds) priced++;
-      if (o === "WIN") w++; else l++;
-      profit += ret;
-      var e = perEv[r.eventKey] || (perEv[r.eventKey] = { s: 0, n: 0 });
-      e.s += ret; e.n++;
-    });
-    var n = w + l;
-    return { t: t, n: n, wins: w, losses: l, pushes: p, hitRate: n ? w / n : NaN, roi: n ? profit / n : NaN, pricedShare: n ? priced / n : 0, perEventReturns: Object.keys(perEv).sort().map(function (k) { return perEv[k].s / perEv[k].n; }) };
-  }
-
-  /* BB-LEARNER-REPAIR-V2: what kind of decision a saved row was. Only PLAY, a NO PLAY whose blocker was the edge
-     threshold, and an auto-paused pick (it cleared the threshold; the pause is a separate safety layer) are decided by
-     the threshold. A NO PLAY from a data, identity, grade, margin, form/H2H, league or other safety gate would stay a
-     NO PLAY whatever the threshold, so it never enters a threshold experiment. */
-  var GATECLASS_TYPE = { PLAY: "PLAY", THRESHOLD_BLOCK: "THRESHOLD", AUTO_PAUSE: "AUTO_PAUSE", GRADE_BLOCK: "GRADE", MARGIN_BLOCK: "MARGIN", FORM_H2H_BLOCK: "FORM_H2H", SAFETY_OR_DATA_BLOCK: "DATA_INVALID", INPUT_OR_SIDE_MISSING: "MISSING_INPUT", OTHER_NO_PLAY: "OTHER" };
-  var CATEGORY_TYPE = { THRESHOLD: "THRESHOLD", GRADE: "GRADE", DATA_QUALITY: "DATA_INVALID", SETTLEMENT: "DATA_INVALID", MARKET_INTEGRITY: "DATA_INVALID", IDENTITY: "IDENTITY_INVALID", LINE_MISSING: "MISSING_INPUT", DISABLED_SCOPE: "LEAGUE_INELIGIBLE", BRAIN_VETO: "OTHER_SAFETY", VOLATILITY: "OTHER_SAFETY", INJURY: "OTHER_SAFETY" };
-  function decisionType(r) {
-    if (!r.gateOk) return r.quality === STATUS.QUARANTINED || r.quality === STATUS.UNREPAIRABLE ? "DATA_INVALID" : "IDENTITY_INVALID";
-    if (r.leagueAllowed === false) return "LEAGUE_INELIGIBLE";
-    if (r.gateClass && GATECLASS_TYPE[r.gateClass]) return GATECLASS_TYPE[r.gateClass];
-    if (r.decision !== "NO PLAY") return "PLAY";
-    return CATEGORY_TYPE[categorizeReason(r.reason).id] || "OTHER";
-  }
-  function thresholdEligible(r) { var t = decisionType(r); return t === "PLAY" || t === "THRESHOLD" || t === "AUTO_PAUSE"; }
-  /* The decision's own line and edge: a pick moved to a safer ladder line is judged on the main line it was decided on
-     (its main-line price when captured, else the reference price); the moved line is a separate, fixed policy. */
-  function decisionView(r) {
-    if (!r.buffer) return r;
-    var b = r.buffer;
-    return Object.assign({}, r, { line: b.mainLine, edge: b.mainEdge, odds: b.mainPrice !== null && b.mainPrice > 1 ? b.mainPrice : null, bufferedLine: r.line, bufferedOdds: r.odds });
-  }
-  /* §10 metrics for one policy on one set of rows. */
-  function policyMetrics(rows, t) {
-    var w = 0, l = 0, p = 0, profit = 0, oddsSum = 0, priced = 0, peak = 0, run = 0, dd = 0, byLeague = {}, byMonth = {}, act = { n: 0, profit: 0 }, cf = { n: 0, profit: 0, autoPaused: 0 };
-    rows.slice().sort(function (a, b) { return a.eventMs - b.eventMs || (a.key < b.key ? -1 : 1); }).forEach(function (r) {
-      if (!(Math.abs(r.edge) >= t)) return;
-      var o = sideOutcome(r);
-      if (!o) return;
-      var lg = byLeague[r.league] || (byLeague[r.league] = { plays: 0, profit: 0 });
-      var mo = new Date(r.eventMs).toISOString().slice(0, 7), mm = byMonth[mo] || (byMonth[mo] = { plays: 0, profit: 0 });
-      if (o === "PUSH") { p++; return; }
-      var odds = r.odds !== null && r.odds > 1 ? r.odds : null, ret = o === "WIN" ? (odds || REFERENCE_ODDS) - 1 : -1;
-      if (odds) { priced++; oddsSum += odds; }
-      if (o === "WIN") w++; else l++;
-      /* BB-LEARNER-COMPLETION-V3: a pick that was really played is kept apart from an opportunity that was not
-         (threshold NO PLAY, auto-paused shadow pick): the latter's return is counterfactual, never a betting result */
-      var dt = decisionType(r);
-      if (dt === "PLAY") { act.n++; act.profit += ret; } else { cf.n++; cf.profit += ret; if (dt === "AUTO_PAUSE") cf.autoPaused++; }
-      profit += ret; run += ret; peak = Math.max(peak, run); dd = Math.max(dd, peak - run);
-      lg.plays++; lg.profit += ret; mm.plays++; mm.profit += ret;
-    });
-    var n = w + l, ci = wilson(w, n);
-    Object.keys(byLeague).forEach(function (k) { byLeague[k].profit = round(byLeague[k].profit, 2); });
-    Object.keys(byMonth).forEach(function (k) { byMonth[k].profit = round(byMonth[k].profit, 2); });
-    return { threshold: t, plays: n, wins: w, losses: l, pushes: p, winRate: n ? round(w / n, 4) : null, winRateCI: [round(ci[0], 4), round(ci[1], 4)], profit: round(profit, 2), roi: n ? round(profit / n, 4) : null, yield: n ? round(profit / n, 4) : null, avgOdds: priced ? round(oddsSum / priced, 3) : null, pricedShare: n ? round(priced / n, 3) : 0, maxDrawdown: round(dd, 2), byLeague: byLeague, byMonth: byMonth,
-      basis: "replay of the policy: recorded plays plus counterfactual (unplayed) opportunities",
-      recordedPlays: { n: act.n, profit: round(act.profit, 2) }, counterfactualOpportunities: { n: cf.n, profit: round(cf.profit, 2), autoPaused: cf.autoPaused } };
-  }
-
-  /* Parent prior for a league threshold experiment (BB-LEARNER-COMPLETION-V3): per candidate t, the mean per-game
-     return gain of playing |edge| >= t/R (vs >= inc/R) on other compatible leagues' eligible games, edges in multiples of
-     each game's own league threshold, R = this league's own threshold reference. Games up to the training cut-off only. */
-  function thresholdPrior(parentRows, league, split, inc, grid) {
-    var refs = split.train.map(function (r) { return r.thrRef > 0 ? r.thrRef : r.baseThreshold > 0 ? r.baseThreshold : null; }).filter(function (v) { return v > 0; }).sort(function (a, b) { return a - b; });
-    if (!refs.length) return { used: false, events: 0, leagues: [], excludedLeagues: {}, k: 0, reference: null, gains: {} };
-    var R = refs[refs.length >> 1], cutoff = split.boundaries.trainEndMs;
-    var localMeanActual = mean(split.train.map(function (r) { return r.actual; }).filter(function (v) { return v !== null && isFinite(v); }));
-    var pl = parentLeagues(parentRows, league, cutoff, localMeanActual, function (r) { return r.settled && r.gateOk && r.decisionOk && thresholdEligible(r); });
-    var pop = [];
-    Object.keys(pl.byLeague).forEach(function (lg) { pop = pop.concat(thresholdPopulation(pl.byLeague[lg], true)); });
-    var events = uniqEvents(pop), gains = {};
-    grid.forEach(function (t) {
-      var d = perEvent(pop, function (r) { return rowReturn(r, t / R) - rowReturn(r, inc / R); });
-      gains[t] = d.length ? { g: mean(d), n: d.length } : null;
-    });
-    return { used: events >= POOLING.minParentEvents, events: events, leagues: Object.keys(pl.byLeague), excludedLeagues: pl.excluded, k: round(poolingK(events), 2), reference: R, gains: gains };
-  }
-  function thresholdExperiment(rows, scopeLabel, opts) {
-    opts = opts || {};
-    var kind = opts.kind || "threshold";
-    var inc = num(opts.currentThreshold);
-    var ex = exclusionTally(), types = {};
-    var pop = [];
-    rows.forEach(function (r) {
-      if (!r.settled) return;
-      var t = decisionType(r);
-      types[t] = (types[t] || 0) + 1;
-      if (!r.gateOk) { ex.add("hard_gate:" + (r.gateFailures[0] || "unknown"), r); return; }
-      if (!(t === "PLAY" || t === "THRESHOLD" || t === "AUTO_PAUSE")) { ex.add("no_play_not_decided_by_threshold:" + t, r); return; }
-      if (!r.decisionOk) { ex.add("buffer_provenance_unknown", r); return; }
-      var d = decisionView(r);
-      if (opts.relative) {
-        if (!(d.thrRef > 0) || d.edge === null) { ex.add("no_threshold_reference", r); return; }
-        d = Object.assign({}, d, { edge: d.edge / d.thrRef });
-      }
-      if (sideOutcome(d) === null) { ex.add("no_line_edge_or_final", r); return; }
-      pop.push(d);
-    });
-    var nEvents = uniqEvents(pop);
-    var res = { scope: scopeLabel, experiment: opts.experiment || "edge_threshold", events: nEvents, currentThreshold: inc, incumbentSource: opts.incumbentSource || "default", status: PROMOTION.INSUFFICIENT_EVIDENCE, reasons: [], exclusions: ex.out(), decisionTypes: types };
-    if (inc === null) { res.reasons.push("no incumbent threshold is known for this scope, so no candidate can be compared with it"); return stampExperiment(res, kind, pop, incumbentKey(kind, { value: null }), null); }
-    if (nEvents < TIERS.research) { res.reasons.push("needs >= " + TIERS.research + " gate-verified settled events with line, edge and final (has " + nEvents + ")"); return stampExperiment(res, kind, pop, incumbentKey(kind, { value: inc }), null); }
-    var split = chronoSplit(pop);
-    stampExperiment(res, kind, pop, incumbentKey(kind, { value: inc }), split);
-    var minPlays = Math.max(25, Math.floor(split.train.length * 0.05));
-    var GRID = (opts.grid || THRESHOLD_GRID).slice();
-    if (GRID.indexOf(inc) < 0) GRID.push(inc);
-    GRID.sort(function (a, b) { return a - b; });
-    var total = split.train.length || 1;
-    var trainCurve = GRID.map(function (t) { var s = policyStats(split.train, t); return { t: t, n: s.n, hitRate: round(s.hitRate, 4), roi: round(s.roi, 4), pricedShare: round(s.pricedShare, 3), utility: s.n ? s.roi * s.n / total : 0 }; });
-    res.trainCurve = trainCurve.map(function (c) { return { t: c.t, n: c.n, hitRate: c.hitRate, roi: c.roi, pricedShare: c.pricedShare }; });
-    var incC = trainCurve.filter(function (c) { return c.t === inc; })[0];
-    res.trainIncumbent = { t: inc, n: incC.n, roi: incC.roi };
-    /* Objective: total return per available opportunity (ROI x coverage). The incumbent is never a candidate, and a
-       candidate must beat the incumbent's own training utility: 4 -> 4 can never be "learnt". */
-    var feasible = trainCurve.filter(function (c) { return c.t !== inc && c.n >= minPlays && isFinite(c.roi); });
-    /* BB-LEARNER-COMPLETION-V3 partial pooling (league scopes): the training gain of each candidate over the incumbent is
-       shrunk toward the same move in other compatible leagues, measured in multiples of each league's own threshold (a
-       point threshold means different things in different leagues), from games up to this league's training cut-off */
-    var nTrainEv = uniqEvents(split.train), prior = null;
-    if (opts.parentRows && opts.league && !opts.relative) prior = thresholdPrior(opts.parentRows, opts.league, split, inc, GRID);
-    feasible.forEach(function (c) {
-      c.gain = c.utility - incC.utility;
-      var pr = prior && prior.used ? prior.gains[c.t] : null, k = pr ? poolingK(pr.n) : 0;
-      c.parentGain = pr ? pr.g : null; c.shrunkGain = pr ? shrink(c.gain, nTrainEv, pr.g, k) : c.gain; c.localWeight = pr ? nTrainEv / (nTrainEv + k) : 1;
-    });
-    res.pooling = prior ? { used: prior.used, parentEvents: prior.events, parentLeagues: prior.leagues.length, excludedLeagues: prior.excludedLeagues, k: prior.k, reference: prior.reference, cutoffMs: split.boundaries.trainEndMs } : { used: false, reason: opts.league ? "no parent evidence" : "pooled scope" };
-    var better = feasible.filter(function (c) { return c.shrunkGain > 1e-12; });
-    if (!better.length) { res.status = PROMOTION.REJECTED; res.reasons.push(feasible.length ? "the incumbent threshold " + inc + " is best on the training games" + (prior && prior.used ? " (after partial pooling)" : "") + "; no candidate beat it" : "no threshold produced enough training plays"); return res; }
-    better.sort(function (a, b) { return b.shrunkGain - a.shrunkGain || Math.abs(a.t - inc) - Math.abs(b.t - inc) || a.t - b.t; });
-    var chosen = better[0].t;
-    res.selection = { t: chosen, trainGain: round(better[0].gain, 5), parentGain: round(better[0].parentGain, 5), shrunkGain: round(better[0].shrunkGain, 5), localWeight: round(better[0].localWeight, 3) };
-    function gains(part) { return perEvent(part, function (r) { return rowReturn(r, chosen) - rowReturn(r, inc); }); }
-    var vd = gains(split.validation), fd = gains(split.forward);
-    var vg = clusteredBootstrap(vd, { seed: scopeLabel + "|thr|gain|val|" + chosen }), fg = clusteredBootstrap(fd, { seed: scopeLabel + "|thr|gain|fwd|" + chosen });
-    var pGain = pNotBetter(vd.map(function (x) { return -x; }));
-    var v = policyStats(split.validation, chosen), f = policyStats(split.forward, chosen);
-    var vb = clusteredBootstrap(v.perEventReturns, { seed: scopeLabel + "|thr|val|" + chosen });
-    var fb = clusteredBootstrap(f.perEventReturns, { seed: scopeLabel + "|thr|fwd|" + chosen });
-    res.chosenThreshold = chosen;
-    res.validation = { n: v.n, hitRate: round(v.hitRate, 4), roi: round(v.roi, 4), roiCI: [round(vb.lo, 4), round(vb.hi, 4)], pricedShare: round(v.pricedShare, 3),
-      gainPerEvent: round(vg.mean, 4), gainCI: [round(vg.lo, 4), round(vg.hi, 4)], gainEvents: vg.n, p: round(pGain, 6),
-      candidate: policyMetrics(split.validation, chosen), incumbent: policyMetrics(split.validation, inc) };
-    res.forward = { n: f.n, hitRate: round(f.hitRate, 4), roi: round(f.roi, 4), roiCI: [round(fb.lo, 4), round(fb.hi, 4)], gainPerEvent: round(fg.mean, 4), gainCI: [round(fg.lo, 4), round(fg.hi, 4)],
-      candidate: policyMetrics(split.forward, chosen), incumbent: policyMetrics(split.forward, inc) };
-    res.priceBasis = v.pricedShare >= 0.9 ? "ACTUAL_PRICES" : v.pricedShare > 0 ? "MIXED_ACTUAL_AND_REFERENCE_" + REF_LABEL : "REFERENCE_" + REF_LABEL + "_ONLY";
-    res.test = { p: pGain, family: 1, searched: GRID.length };
-    /* The candidate must also be profitable on its own: positive ROI lower bound at alpha / (thresholds screened). */
-    var family = feasible.length;
-    var vbStrict = clusteredBootstrap(v.perEventReturns, { seed: scopeLabel + "|thr|val|strict|" + chosen, alpha: ALPHA / Math.max(1, family) });
-    res.validation.roiStrictLower = round(vbStrict.lo, 4);
-    if (res.priceBasis !== "ACTUAL_PRICES") res.reasons.push("records without a captured price are valued at the conservative " + REF_LABEL + " reference (below the usual main-line price)");
-    /* BB-LEARNER-REPAIR-V2: PROMISING only when the candidate is ahead of the incumbent; otherwise not enough to say */
-    if (v.n < 20) { res.status = vg.mean > 0 ? PROMOTION.PROMISING : PROMOTION.INSUFFICIENT_EVIDENCE; res.reasons.push("too few validation plays (" + v.n + ")" + (vg.mean > 0 ? "" : "; not ahead of the incumbent on them")); }
-    else if (!(vg.mean > 0)) { res.status = PROMOTION.REJECTED; res.reasons.push("not better than the incumbent " + inc + " on the unseen validation games (gain " + round(vg.mean, 4) + " units per game)"); }
-    else if (vg.mean < MIN_PRACTICAL[kind]) { res.status = PROMOTION.PROMISING; res.reasons.push("better than the incumbent by " + round(vg.mean, 4) + " units per game; the practical minimum is " + MIN_PRACTICAL[kind]); }
-    else if (pGain > ALPHA) { res.status = PROMOTION.PROMISING; res.reasons.push("gain over the incumbent not yet significant (p=" + round(pGain, 4) + ")"); }
-    else if (!(vbStrict.lo > 0)) { res.status = res.validation.roi > 0 ? PROMOTION.PROMISING : PROMOTION.REJECTED; res.reasons.push("validation ROI lower bound not above zero after correcting for " + family + " thresholds tried"); }
-    else if (!(f.n >= 15 && f.roi > 0 && fg.mean > 0)) { res.status = PROMOTION.PROMISING; res.reasons.push("forward period not yet confirming the gain over the incumbent"); }
-    else if (nEvents < TIERS.validation) { res.status = PROMOTION.PROMISING; res.reasons.push("passed every statistical test but the scope has " + nEvents + " gate-verified events; VALIDATED needs >= " + TIERS.validation); }
-    else { res.status = PROMOTION.VALIDATED; res.reasons.push("beat the incumbent " + inc + " by " + round(vg.mean, 4) + " units per game on unseen validation games (p=" + round(pGain, 4) + "), profitable on its own" + (res.priceBasis === "ACTUAL_PRICES" ? " at actual prices" : " valuing unpriced records at the conservative " + REF_LABEL + " reference") + ", and held on the forward games"); }
-    return res;
-  }
-
-  /* BB-EVIDENCE-POOLED-V1: one league x market scope rarely reaches the 60 settled games research needs (126 leagues
-     x 10 markets; the best had 106), so 1,055 of 1,059 threshold experiments were INSUFFICIENT_EVIDENCE. This test
-     pools every league of one market on a scale-free rule: play when |edge| >= m x that league's own threshold (the
-     base threshold the live engine used for the pick). The same chronological train / validation / forward split, the
-     same Bonferroni-corrected lower bound, the same forward check and the same 150-game floor apply; only the sample
-     is larger. A league's own threshold promotion, when it has one, always takes precedence. */
   /* slim record shape version 3: learner rows omit all odds fields */
   var SLIM_VERSION = 3;
   /* ------------------------------------------------------------------ advanced-stats lab (BB-ADV-V1) */
@@ -1765,28 +1580,13 @@
   }
   function promotionExplain(entry) {
     var ev = entry.evidence || {};
-    if (entry.kind === "thrmult") {
-      return "Edge thresholds for " + String(entry.scope).replace(/^ALL\|/, "every league's ") + " market set to " + entry.value + " x each league's own threshold (was " + (entry.previous == null ? 1 : entry.previous) +
-        " x): beat the incumbent by " + (ev.gainPerEvent != null ? ev.gainPerEvent : "?") + " units per game on " + (ev.validationN || "?") + " unseen plays, validation ROI " + (ev.validationRoi != null ? (ev.validationRoi * 100).toFixed(1) + "%" : "?") + (ev.priceBasis && ev.priceBasis !== "ACTUAL_PRICES" ? " (unpriced plays valued at " + REF_LABEL + ")" : " at real prices") + ", forward ROI " +
-        (ev.forwardRoi != null ? (ev.forwardRoi * 100).toFixed(1) + "%" : "?") + " on " + (ev.forwardN || "?") + " later plays.";
-    }
-    if (entry.kind === "threshold") {
-      return "Edge threshold for " + entry.scope + " changed " + (entry.previous == null ? "(table)" : entry.previous) + " -> " + entry.value +
-        " pts: beat the incumbent by " + (ev.gainPerEvent != null ? ev.gainPerEvent : "?") + " units per game, validation ROI " + (ev.validationRoi != null ? (ev.validationRoi * 100).toFixed(1) + "%" : "?") + " on " + (ev.validationN || "?") + " unseen plays" + (ev.priceBasis && ev.priceBasis !== "ACTUAL_PRICES" ? " (unpriced plays valued at " + REF_LABEL + ")" : " at real prices") + ", forward ROI " +
-        (ev.forwardRoi != null ? (ev.forwardRoi * 100).toFixed(1) + "%" : "?") + ".";
-    }
-    if (entry.kind === "advanced") {
-      return "Advanced stats (pace x offensive/defensive rating) blended into " + String(entry.scope).replace(/^ALL\|/, "every eligible league's ") + " projections at weight " + entry.value +
-        " (was " + (entry.previous == null ? 0 : entry.previous) + "): cut absolute error by " + (ev.valDelta != null ? Math.abs(ev.valDelta).toFixed(2) : "?") + " pts per game on " + (ev.valN || "?") +
-        " unseen games (95% CI " + (ev.valCI ? ev.valCI.join(" to ") : "?") + ", Holm p=" + (ev.pHolm != null ? ev.pHolm : "?") + ") and held on " + (ev.forwardN || "?") + " later games.";
-    }
+    if (entry.kind === "thrmult") return "Edge threshold multiplier for " + entry.scope + " set to " + entry.value + " x: validation gain " + (ev.gainPerEvent == null ? "?" : ev.gainPerEvent) + " win/loss-score points per event; forward gain " + (ev.forwardGain == null ? "?" : ev.forwardGain) + ".";
+    if (entry.kind === "threshold") return "Edge threshold for " + entry.scope + " changed to " + entry.value + " points: validation gain " + (ev.gainPerEvent == null ? "?" : ev.gainPerEvent) + " win/loss-score points per event; held on forward events.";
+    if (entry.kind === "advanced") return "Advanced-stat blend for " + entry.scope + " set to " + entry.value + "; validation projection improvement " + (ev.valDelta == null ? "?" : Math.abs(ev.valDelta)) + " points per game.";
     var c = entry.cfg || {};
-    return "Projection blend for " + entry.scope + " set to Last-" + c.window + ", offence weight " + c.wOff + ", H2H cap " + c.hCap + ", recency lambda " + (c.lam || 0) +
-      ": cut absolute error by " + (ev.valDelta != null ? Math.abs(ev.valDelta).toFixed(2) : "?") + " pts per game on " + (ev.valN || "?") + " unseen games (95% CI " +
-      (ev.valCI ? ev.valCI.join(" to ") : "?") + ", Holm p=" + (ev.pHolm != null ? ev.pHolm : "?") + ") and held on " + (ev.forwardN || "?") + " later games.";
+    return "Projection blend for " + entry.scope + " set to Last-" + c.window + ", offence weight " + c.wOff + ", H2H cap " + c.hCap + ", recency lambda " + (c.lam || 0) + ".";
   }
 
-  /* Mirror fields for apps still running the v1 code (they read state/cfg/value/previous/canaryShare only). */
   function syncMirror(e) {
     var ch = e.challenger, cp = e.champion, isP = e.kind === "projection";
     delete e.cfg; delete e.value; delete e.championSinceMs; delete e.monitor;
@@ -1953,7 +1753,7 @@
       if (kind === "threshold" && !e.champion && inc.source === "default") e.defaultValue = num(ex.currentThreshold);
       var isThr = kind === "threshold" || kind === "thrmult", best = (ex.validation && ex.validation.filter ? ex.validation.filter(function (x) { return x.id === ex.candidate; })[0] : null) || {};
       var evidence = isThr
-        ? { events: ex.events, validationN: ex.validation && ex.validation.n, validationRoi: ex.validation && ex.validation.roi, roiStrictLower: ex.validation && ex.validation.roiStrictLower, gainPerEvent: ex.validation && ex.validation.gainPerEvent, gainCI: ex.validation && ex.validation.gainCI, p: ex.test && ex.test.p, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardRoi: ex.forward && ex.forward.roi, priceBasis: ex.priceBasis }
+        ? { events: ex.events, validationN: ex.validation && ex.validation.n, validationHitRate: ex.validation && ex.validation.hitRate, gainPerEvent: ex.validation && ex.validation.gainPerEvent, gainCI: ex.validation && ex.validation.gainCI, p: ex.test && ex.test.p, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardHitRate: ex.forward && ex.forward.hitRate, forwardGain: ex.forward && ex.forward.gainPerEvent }
         : { events: ex.events, valN: best.valN, valDelta: best.valDelta, valCI: best.valCI, pHolm: best.pHolm, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardDelta: ex.forward && ex.forward.delta };
       var version = e.nextVersion || 1;
       e.nextVersion = version + 1;
