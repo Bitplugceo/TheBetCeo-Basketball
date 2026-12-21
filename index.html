@@ -70050,6 +70050,39 @@ if (typeof filterEventsAsOf === "function") window.filterEventsAsOf = filterEven
 function bbRunPaintClock() {
 return typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
 }
+/* BB-RUN-WATCHDOG-PROGRESS-V1: cancel only after 180s without stage or simulation progress. */
+const BB_RUN_STALL_TIMEOUT_MS = 180000;
+function bbRunClearWatchdog(runId) {
+  const active = window.__bbRunWatchdog;
+  if (!active || runId != null && Number(active.runId) !== Number(runId)) return false;
+  if (active.timer) clearTimeout(active.timer);
+  window.__bbRunWatchdog = null;
+  return true;
+}
+function bbRunArmWatchdog(runId, stage) {
+  const id = Number(runId);
+  if (!Number.isFinite(id) || id !== Number(window.__bbRunSeq) || !window.__engineRunInProgress) return false;
+  bbRunClearWatchdog();
+  const state = { runId: id, stage: String(stage || "Prediction calculation"), armedAt: Date.now(), timer: null };
+  state.timer = setTimeout(function () {
+    if (window.__bbRunWatchdog !== state || Number(window.__bbRunSeq) !== id || !window.__engineRunInProgress) return;
+    window.__bbRunWatchdog = null;
+    const timing = window.__bbLastRunTiming && window.__bbLastRunTiming.runId === id ? window.__bbLastRunTiming : null;
+    const currentStage = String(timing && timing.currentStage || state.stage || "Unknown stage");
+    const noProgressMs = Math.max(0, Date.now() - state.armedAt);
+    window.__bbRunSeq = (window.__bbRunSeq || 0) + 1;
+    window.__engineRunInProgress = false;
+    const button = document.getElementById("runBtn");
+    if (button) button.disabled = false;
+    const table = document.getElementById("results");
+    if (table) { table.removeAttribute("aria-busy"); showRunError(table, "Run stopped because the engine made no progress for 180 seconds at: " + currentStage + ". Check Debug before retrying."); }
+    engineDebug("run watchdog: no calculation progress for 180s; run safely abandoned", { runId: id, stage: currentStage, noProgressMs: noProgressMs, lastProgressAt: timing && timing.lastStageAt || null, simulationProgress: timing && timing.simulationProgress || null });
+    setStatusText("⚠ Run stalled at " + currentStage + " — check Debug before retrying.", "err");
+    bbRunHideProgress();
+  }, BB_RUN_STALL_TIMEOUT_MS);
+  window.__bbRunWatchdog = state;
+  return true;
+}
 function bbRunRenderNaNTable(table, league) {
 if (!table) return;
 const labels = {
@@ -70133,6 +70166,7 @@ if (stale && typeof stale.remove === "function") stale.remove();
 }
 async function bbRunYieldToBrowser(table, message, runId) {
 if (runId != null && runId !== window.__bbRunSeq) return false;
+if (runId != null) bbRunArmWatchdog(runId, message);
 bbRunProgressRow(table, message);
 const timing = window.__bbLastRunTiming;
 const now = bbRunPaintClock();
@@ -70510,17 +70544,7 @@ trackerKey: getTrackerUserKey(),
 trackerState: getTrackerStateDebugScore(g_trackerState),
 build: APP_BUILD_VERSION
 });
-let _runWatchdog = setTimeout(() => {
-_runWatchdog = null;
-try {
-window.__bbRunSeq = (window.__bbRunSeq || 0) + 1;
-window.__engineRunInProgress = false;
-const _rb = document.getElementById("runBtn");
-if (_rb) _rb.disabled = false;
-engineDebug("run watchdog: run stalled >45s, Run button released");
-setStatusText("⚠ Run stalled — button released. Tap Run again.", "err");
-} catch (_w) {}
-}, 45e3);
+bbRunArmWatchdog(_bbRunId, "Run clicked");
 try {
 if (!table) return;
 bbRunRenderNaNTable(table, league);
@@ -71364,6 +71388,7 @@ shouldAbort: _bbRunAbandoned,
 onProgress: function(progress) {
 if (_bbRunAbandoned()) return;
 var pct = Math.max(0, Math.min(100, Math.round(Number(progress && progress.fraction || 0) * 100)));
+bbRunArmWatchdog(_bbRunId, "Unified market simulation " + pct + "%");
 bbRunProgressRow(table, "Running the unified market simulation… " + pct + "%");
 if (window.__bbLastRunTiming && window.__bbLastRunTiming.runId === _bbRunId) window.__bbLastRunTiming.simulationProgress = {
 completed: Number(progress.completed || 0),
@@ -73062,10 +73087,7 @@ showRunError(table, "NO RESULTS — Run failed — see Debug");
 setStatusText("Run failed — see Debug", "err");
 throw err;
 } finally {
-if (_runWatchdog) {
-clearTimeout(_runWatchdog);
-_runWatchdog = null;
-}
+bbRunClearWatchdog(_bbRunId);
 if (!_bbRunAbandoned()) {
 window.__engineRunInProgress = false;
 if (runBtn) runBtn.disabled = false;
@@ -110364,5 +110386,7 @@ html.v4-flow #v4TopStrip{display:block}
 <!-- BB-AP-SHADOW-REUSE-95K-V1 -->
 
 <!-- BB-TRACKER-RUNTIME-RELIABILITY-V1 -->
+
+<!-- BB-RUN-WATCHDOG-PROGRESS-V1 -->
 </body>
 </html>
