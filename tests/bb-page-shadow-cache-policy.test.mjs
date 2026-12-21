@@ -5,7 +5,9 @@ function ok(name, condition) { if (condition) pass++; else { fail++; console.err
 const dayCss = html.slice(html.indexOf("#apDayMenu{"), html.indexOf("#apDayMenu button{"));
 const dayHandlers = html.slice(html.indexOf("function positionApDayMenu()"), html.indexOf('$("apSettingsBtn").addEventListener'));
 const reuseFn = html.slice(html.indexOf("function apShadowSlatePicksFor(g)"), html.indexOf("function pendingFor(dk)"));
-const predictFn = html.slice(html.indexOf("async function predictOne(g)"), html.indexOf("/* AP-REUSE-TRACKED-V1", html.indexOf("async function predictOne(g)")));
+const predictStart = html.indexOf("async function predictOne(g)");
+const predictEnd = html.indexOf("async function apFinishGame", predictStart);
+const predictFn = html.slice(predictStart, predictEnd);
 ok("unmapped-competition paragraph removed from the UI", !html.includes("Cloudbet competitions not mapped to your league registry:"));
 ok("unmapped competitions remain in debug logging", html.includes("Cloudbet competitions are not mapped to the engine league registry"));
 ok("date menu uses fixed viewport positioning and top-level stacking", dayCss.includes("position:fixed") && dayCss.includes("z-index:2147483000"));
