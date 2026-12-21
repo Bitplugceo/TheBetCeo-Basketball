@@ -59,7 +59,7 @@ def ms_of(o):
 def age_days(o, now):
     s = (o.get("last_modified") or "").replace("Z", "+00:00")
     try: return (now - datetime.fromisoformat(s).timestamp()) / DAY
-    except Exception: return 0.0  # unknown age: never deleted by an age rule
+    except Exception: return 0.0
 
 
 def main():
@@ -73,7 +73,6 @@ def main():
         for p, days, why in AGE_RULES:
             if k.startswith(p) and age_days(o, now) > days:
                 doomed.setdefault(why, []).append(o); break
-    # superseded full copies of the tracker
     by_user = {}
     for o in objs:
         parts = o.get("key", "").split("/")
@@ -89,7 +88,6 @@ def main():
         vs.sort(key=lambda o: o.get("last_modified") or "", reverse=True)
         keep |= {o["key"] for o in vs[:KEEP_PICK_COPIES]}
         doomed.setdefault("superseded tracker copies", []).extend(o for o in vs if o["key"] not in keep)
-    # learner records already learnt from, older than 120 days
     users = sorted({o["key"].split("/")[2] for o in objs if o.get("key", "").startswith("evidence/v1/") and o["key"].endswith("/base.json.gz") and len(o["key"].split("/")) == 4})
     for user in users:
         try:
@@ -110,10 +108,8 @@ def main():
             if not old_(b): continue
             out.append(o); retired.append(bid)
             if rpre + bid in rkeys: out.append(rkeys[rpre + bid])
-        # learnt records over 120 days old whose stored copy is already gone stay retired too
         retired += [bid for bid, b in batches.items() if bid not in bkeys and old_(b)]
         print(f"learner records not yet in the learnt base (kept): {kept_unlearnt}")
-        # the retired list is written first: if it cannot be written, no learner record is deleted
         rkey = API + "/" + urllib.parse.quote(f"learn/{user}/retired.json", safe="")
         try:
             try: prev = json.loads(req(rkey)); prev = prev.get("ids", []) if isinstance(prev, dict) else prev

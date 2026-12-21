@@ -1,12 +1,5 @@
 name: Rebuild Last-10 inputs for saved settled games
 
-# BB-L10-RECONSTRUCT-V1 (owner order 2026-12-14): rebuilds the complete point-in-time
-# Last-10 inputs (all markets) of every settled game in the learner's legacy tracker import
-# from the original stats sources, and stores them in R2 as RECONSTRUCTED learner records.
-# Resumable: already rebuilt games are skipped, so repeated runs finish the whole backlog.
-# Runs as a shadow instance: it cannot write the tracker or learner settings.
-
-# schedule re-registered 2026-12-15 (GitHub had not started these scheduled runs)
 on:
   workflow_dispatch:
     inputs:
@@ -20,11 +13,6 @@ on:
         description: "Max Worker requests this run"
         default: "5000"
   schedule:
-    # once a day, just after the 00:00 UTC allowance reset (18 Dec 2026): the V4 rebuild is done apart from games refused for lasting reasons (433 of 602
-    # rebuilt; 168 refused: league not in the picker, no stored games, fewer than 3 games before the prediction...).
-    # Every run retries those and rebuilt 0-2 games for about 5,000 Worker requests, so four runs a day plus the
-    # self-chain spent about half of the 40,000 daily allowance the shadow slate needs. One daily retry still picks
-    # up games whose data has arrived since.
     - cron: "41 0 * * *"
 
 permissions:
@@ -41,10 +29,6 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-      # Cloudflare's free plan allows 100,000 worker requests a day for the whole basketball account (owner order 18 Dec 2026:
-      # background jobs may use the account up to 95,000 (95k background cap, 5k kept for the app). Before each run the job reads today's REAL count from Cloudflare's
-      # analytics (read-only, the deploy token) - the app, the cron, the bb-engine proxy hops and every job included - and
-      # skips the run at 95,000; a run that starts gets at most half of what is left (a page request can cost two).
       - name: Check today's Cloudflare usage
         id: cf
         env:
@@ -82,8 +66,6 @@ jobs:
           path: reconstruct-status.json
           if-no-files-found: ignore
           retention-days: 14
-      # Each run starts the next one only while it is making real progress (at least 10 games rebuilt and
-      # stored this run) and games are still waiting; a run that only meets refusals does not chain.
       - name: Start the next rebuild run while the backlog lasts
         if: always() && steps.cf.outputs.over != '1' && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1'
         env:

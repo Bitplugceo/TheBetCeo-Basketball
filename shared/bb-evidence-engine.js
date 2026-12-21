@@ -1,33 +1,4 @@
 /* === BB-EVIDENCE-V1 BEGIN === */
-/* BB-EVIDENCE-V1 — the unified Evidence Engine for TheBetCeo Basketball.
-
-   One deterministic, isomorphic module (browser + Cloudflare Worker + Node tests) that
-   every learner reads its evidence from. It does NOT change live predictions by itself:
-   it turns saved prediction records into verified evidence, runs fair chronological
-   experiments over them, and reports what that evidence supports. The live engine is
-   only ever changed through the promotion state machine at the bottom of this file
-   (RESEARCH -> PROMISING -> VALIDATED -> CANARY -> CHAMPION), and never past a hard
-   safety gate.
-
-   Source of truth for this file: shared/bb-evidence-engine.js. index.html carries a
-   byte-identical inline copy between the BB-EVIDENCE-V1 markers (tests enforce this),
-   and new-worker.js imports the shared file, so the browser and the 24/7 Worker job run
-   exactly the same evidence code.
-
-   Rules this module enforces by construction:
-   - No future leakage: a historical game enters a Last-10 window only when its FINAL
-     result was available before the prediction cutoff (actual completion time, else
-     observed-finished time, else scheduled start + a documented completion bound).
-     A scheduled start alone never makes a game eligible.
-   - Exactly ten: a window is COMPLETE only with 10 eligible games; 8 or 9 is PARTIAL.
-   - Discovery and proof never share data: events are split chronologically into
-     TRAIN (search) / VALIDATION (confirm) / FORWARD (final untouched check). A whole event
-     always lands in one split, so related markets of one game never leak across.
-   - Uncertainty is event-clustered: one game is one independent unit, not 8 market rows.
-   - Many candidates means a stricter bar: Holm correction across every candidate tried.
-   - Small samples shrink toward broader evidence (partial pooling), never to extremes.
-   - Hard safety gates (identity, timestamps, settlement rules, missing critical inputs)
-     are listed in HARD_GATES and can never be learned away. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === "object" && module && module.exports) module.exports = api;
@@ -37,39 +8,20 @@
 
   var VERSION = "bb-evidence-v2.2.0-min-win-rate";
 
-  /* ------------------------------------------------------------------ constants */
 
-  /* Documented completion bound: the longest realistic basketball game including multiple
-     overtimes and delays. Identical to the Step 3 ledger's COMPLETION_BOUND_MS so both
-     paths agree on when a game is "final and available". */
   var COMPLETION_BOUND_MS = 3.5 * 3600 * 1000;
   var WINDOW = 10;
 
   var SPLIT = { train: 0.6, validation: 0.2, forward: 0.2 };
 
-  /* Evidence tiers per scope, counted in INDEPENDENT GATE-VERIFIED EVENTS (one game = one unit, never market rows).
-     BB-LEARNER-REPAIR-V2 (21 Dec 2026) gives each number one stage, so the old 150-vs-240 conflict is gone:
-       research   60  - an experiment runs at all
-       validation 150 - an experiment may be VALIDATED (train + validation + forward all passed)
-       promotion  240 - a VALIDATED setting may start a live CANARY (the GOD supervisor's 240, now used) */
   var TIERS = { research: 60, validation: 150, promotion: 240 };
 
-  /* BB-LEARNER-REPAIR-V2: minimum PRACTICAL improvement over the incumbent. A statistically significant but tiny gain is
-     not worth a live change. Projection / advanced: mean absolute error per game must fall by at least 0.10 pts.
-     Threshold / multiplier: the mean win/loss score must improve by at least 0.02 per eligible play.
-     Zero difference is never an improvement. */
   var MIN_PRACTICAL = { projection: 0.10, advanced: 0.10, threshold: 0.02, thrmult: 0.02 };
-  /* Repeated testing: one hypothesis (kind x scope x incumbent) gets a new confirmatory look only after its verified
-     sample grew by 20% or 30 events; look k may spend alpha x 6 / (pi^2 k^2), which sums to alpha over all looks. */
   var LOOK_POLICY = Object.freeze({ minNewShare: 0.2, minNewEvents: 30 });
-  /* Canary (BB-LEARNER-COMPLETION-V3): PASS is tested at most once at each of four planned looks (40, 80, 150, 300 fresh
-     events), each worth ALPHA/4 (Bonferroni, so the chance that a candidate no better than its control ever passes is at
-     most 5% whatever the timing of the runs). Harm is the always-valid sequence of MONITOR_POLICY (any time, total 5%).
-     A canary still undecided after 300 events or 60 days EXPIRES (neutral is not improvement). */
   var CANARY_POLICY = Object.freeze({ minEvents: 40, passLooks: Object.freeze([40, 80, 150, 300]), harmTargetEvents: 100, harmAlpha: 0.05, maxEvents: 300, maxDays: 60 });
   function spendAlpha(k) { return ALPHA * 6 / (Math.PI * Math.PI * Math.max(1, k) * Math.max(1, k)); }
 
-  var PRIOR_STRENGTH_EVENTS = 40;   /* partial-pooling strength for scope shrinkage */
+  var PRIOR_STRENGTH_EVENTS = 40;
   var BOOTSTRAP_B = 1000;
   var ALPHA = 0.05;
 
@@ -83,8 +35,6 @@
     INSUFFICIENT_EVIDENCE: "INSUFFICIENT_EVIDENCE"
   });
 
-  /* Never learnable. A backtest showing that, say, missing-ID picks "sometimes won" can
-     never make missing IDs acceptable. */
   var HARD_GATES = Object.freeze([
     { id: "identity_verified", rule: "Team, competition and event identities must be verified; reversed or equal teams block." },
     { id: "pregame_capture", rule: "A prediction captured at or after the scheduled start is never a pregame record." },
@@ -95,12 +45,9 @@
     { id: "no_source_rewrite", rule: "The learner controls versioned configuration values only, never source code." }
   ]);
 
-  /* Markets whose projection is a points total (MAE vs actual is meaningful). */
   var TOTAL_MARKETS = ["ft", "h1", "h2", "q1", "q2", "q3", "q4", "team_a", "team_b", "h1_team_a", "h1_team_b", "q1_team_a", "q1_team_b"];
   var MARGIN_MARKETS = ["winner", "handicap"];
 
-  /* NO PLAY reason categories. learnable=false means a hard gate: its counterfactual is
-     reported for transparency but can never justify relaxing it. */
   var NO_PLAY_CATEGORIES = [
     { id: "BRAIN_VETO", learnable: true, re: /brain veto|validated trap/i },
     { id: "THRESHOLD", learnable: true, re: /edge|threshold|did not clear|below required|absolute margin|minimum edge/i },
@@ -115,7 +62,6 @@
     { id: "LINE_MISSING", learnable: false, re: /no line|line missing|no bookmaker|unpriced/i }
   ];
 
-  /* ------------------------------------------------------------------ small helpers */
   function num(v) {
     if (v === null || v === undefined || v === "" || typeof v === "boolean") return null;
     var n = Number(v);
@@ -135,7 +81,6 @@
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
   function finiteList(a) { return (Array.isArray(a) ? a : []).map(num).filter(function (v) { return v !== null; }); }
 
-  /* Deterministic PRNG (mulberry32) seeded from text, so every report is reproducible. */
   function seedOf(text) {
     var h = 2166136261 >>> 0, s = String(text || "seed");
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
@@ -152,7 +97,6 @@
     };
   }
 
-  /* Wilson score interval for a proportion. */
   function wilson(w, n, z) {
     if (!(n > 0)) return [0, 1];
     z = z || 1.96;
@@ -162,8 +106,6 @@
     return [Math.max(0, c - h), Math.min(1, c + h)];
   }
 
-  /* Partial pooling: a scope's estimate moves toward its parent's in proportion to how
-     little local evidence it has. */
   function shrink(localValue, n, parentValue, k) {
     k = k == null ? PRIOR_STRENGTH_EVENTS : k;
     if (!isFinite(localValue) || !(n > 0)) return parentValue;
@@ -171,7 +113,6 @@
     return (n * localValue + k * parentValue) / (n + k);
   }
 
-  /* Holm step-down adjustment. Returns adjusted p-values in the input order. */
   function holm(pvals) {
     var idx = pvals.map(function (p, i) { return { p: isFinite(p) ? p : 1, i: i }; }).sort(function (a, b) { return a.p - b.p; });
     var m = idx.length, out = new Array(m), running = 0;
@@ -183,7 +124,6 @@
     return out;
   }
 
-  /* Benjamini–Hochberg (used for exploratory segment discovery, e.g. trap segments). */
   function benjaminiHochberg(pvals) {
     var idx = pvals.map(function (p, i) { return { p: isFinite(p) ? p : 1, i: i }; }).sort(function (a, b) { return a.p - b.p; });
     var m = idx.length, out = new Array(m), running = 1;
@@ -194,8 +134,6 @@
     return out;
   }
 
-  /* Exact one-sided binomial tail P(X <= w | n, p0) — used for "is this segment really
-     below the minimum win rate" tests. */
   function binomLowerTail(w, n, p0) {
     if (!(n > 0)) return 1;
     var logC = 0, sum = 0;
@@ -207,16 +145,12 @@
   }
   function binomUpperTail(w, n, p0) { return w <= 0 ? 1 : Math.min(1, 1 - binomLowerTail(w - 1, n, p0)); }
 
-  /* Standard normal CDF (Abramowitz–Stegun 7.1.26 erf approximation, |error| < 1.5e-7). */
   function normCdf(z) {
     var x = Math.abs(z) / Math.SQRT2, t1 = 1 / (1 + 0.3275911 * x);
     var y = 1 - (((((1.061405429 * t1 - 1.453152027) * t1) + 1.421413741) * t1 - 0.284496736) * t1 + 0.254829592) * t1 * Math.exp(-x * x);
     return z >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
   }
 
-  /* One-sided analytic p-value that the true mean of per-event values is >= 0 (i.e. the
-     improvement is not real). Used for multiple-testing corrections, where bootstrap
-     p-values are too coarse (they cannot go below 1/(B+1)). */
   function pNotBetter(values) {
     var v = values.filter(function (x) { return isFinite(x); });
     if (v.length < 3) return 1;
@@ -225,10 +159,6 @@
     return normCdf(mean(v) / (s / Math.sqrt(v.length)));
   }
 
-  /* Event-clustered bootstrap of a mean of per-event values. Returns the mean, a
-     percentile CI and the one-sided bootstrap p-value for "true mean >= 0" (i.e. the
-     probability the improvement is not real when values are candidate-minus-baseline
-     errors, where negative = better). */
   function clusteredBootstrap(values, opts) {
     opts = opts || {};
     var v = values.filter(function (x) { return isFinite(x); });
@@ -253,15 +183,7 @@
     };
   }
 
-  /* ------------------------------------------------------------------ point-in-time */
 
-  /* When did this game's FINAL result become available? Precedence mirrors the Step 3
-     ledger: actual completion > observed finished > scheduled start + completion bound.
-     Returns null when nothing proves availability (the game can then never be used). */
-  /* Times may arrive in seconds (the app's game store keeps Unix seconds) or milliseconds.
-     Anything below 1e11 is seconds (1e11 ms is 1973; 1e11 s is year 5138). Without this, a
-     time in seconds looks older than every cutoff and later games leak into a window
-     (found 2026-12-14 in the Last-10 rebuild and the input-repair path). */
   function asMs(v) { var x = num(v); return x === null || !(x > 0) ? null : x < 1e11 ? x * 1000 : x; }
   function finalAvailableAt(game) {
     if (!game) return { ms: null, basis: "missing_game" };
@@ -272,13 +194,6 @@
     return { ms: null, basis: "unknown" };
   }
 
-  /* Build the exact as-of window for one team.
-     games: [{id, scheduledAt, completedAt?, observedFinishedAt?, competitionId?, final:true,
-              scored, allowed, periods?:{q1:[s,a],...}}] (any order, any provider)
-     opts:  {cutoffMs (required), n (default 10), competitionId (optional exact scope),
-             excludeEventId, period ("ft"|"h1"|"q1".. default "ft")}
-     Status: COMPLETE (exactly n), PARTIAL (1..n-1), EMPTY (0). Never pads, never
-     fabricates, never mixes a period from the full-game score. */
   function pointInTimeWindow(games, opts) {
     opts = opts || {};
     var cutoff = num(opts.cutoffMs), n = opts.n || WINDOW, period = lower(opts.period || "ft");
@@ -327,7 +242,6 @@
     };
   }
 
-  /* ------------------------------------------------------------------ record intake */
 
   function eventKeyOf(b) {
     var lg = lower(b && b.league) || "unknown";
@@ -360,9 +274,6 @@
     return Math.min(s.aS.length, s.aA.length, s.bS.length, s.bA.length);
   }
 
-  /* Classify one saved market record. Hard problems QUARANTINE; missing-but-honest
-     information makes it PARTIAL; records that cannot be placed in time are
-     UNREPAIRABLE; everything else is VERIFIED. */
   function classifyRecord(b, m) {
     var reasons = [], hard = [], partial = [];
     var mk = lower(m && m.marketKey);
@@ -375,7 +286,7 @@
     if (!mk || mk === "unknown") hard.push("market_unknown");
     var res = resultOf(m), act = num(m && m.actualValue), line = num(m && m.line), side = sideOf(m);
     if (res && act === null) hard.push("result_without_actual_value");
-    if (res && act !== null && line !== null && (side === "OVER" || side === "UNDER") && String(m.decision || "").toUpperCase() !== "NO PLAY" && String(m.marketKey || m.market || "").toLowerCase() !== "w_ou") { /* [AUDIT-LOCKED #236] owner-authorised 2026-12-16: Winner & Total is graded by the joint evaluator, never as a plain total. */
+    if (res && act !== null && line !== null && (side === "OVER" || side === "UNDER") && String(m.decision || "").toUpperCase() !== "NO PLAY" && String(m.marketKey || m.market || "").toLowerCase() !== "w_ou") { /* Design: Winner & Total is graded as one joint bet, never as a plain total. */
       var expect = act === line ? "PUSH" : ((side === "OVER") === (act > line) ? "WIN" : "LOSS");
       if (expect !== res) hard.push("grading_mismatch");
     }
@@ -390,18 +301,11 @@
     return { status: reasons.length ? STATUS.PARTIAL : STATUS.VERIFIED, reasons: reasons, seriesDepth: depth };
   }
 
-  /* BB-LEARNER-REPAIR-V2 hard gate (HARD_GATES identity_verified): a PARTIAL record whose event identity or
-     competition was not verified can never be evidence for a live change, however many there are. It stays in the
-     coverage report and in research counts; every experiment drops it. */
   var IDENTITY_PARTIAL = { event_identity_unverified: 1, competition_id_missing: 1 };
   function gateFailures(q) {
     if (q.status === STATUS.QUARANTINED || q.status === STATUS.UNREPAIRABLE) return [q.status.toLowerCase()];
     return (q.reasons || []).filter(function (x) { return IDENTITY_PARTIAL[x] === 1; });
   }
-  /* BB-BUFFER-LINE-V1 went live 2026-12-19 08:17 UTC. From then on a totals pick may have been moved to a safer ladder
-     line; the capture stores the original (main-line) decision only from BB-LEARNER-REPAIR-V2. A buffer-market record
-     captured after the release without that provenance cannot say which line its edge belongs to, so decision
-     experiments (thresholds) drop it; projection experiments keep it (the projection and the final are unaffected). */
   var BUFFER_RELEASE_MS = Date.UTC(2026, 11, 19, 8, 17, 53);
   var BUFFER_MARKETS = { ft: 1, h1: 1, h2: 1, team_a: 1, team_b: 1, h1_team_a: 1, h1_team_b: 1, q1: 1, q2: 1, q3: 1, q4: 1, q1_team_a: 1, q1_team_b: 1 };
   function bufferOf(m, mk, capMs) {
@@ -413,12 +317,7 @@
     return { known: true, moved: true, version: v, steps: steps, mainLine: ml, mainEdge: me, mainPick: f.bbBufMidPick ? String(f.bbBufMidPick) : null, atMs: num(f.bbBufAt) };
   }
 
-  /* Flatten saved BBAL batches into one evidence row per market record. Only the latest
-     capture per event+market is kept (re-runs of the same game are not independent). */
-  /* Rebuilt records before V3 cut their windows with store times in seconds against a cutoff
-     in milliseconds, so later games could leak in. Only V3 rebuilds are evidence; the legacy
-     record of the same game stays in use until its V3 rebuild exists. */
-  var RECON_OK = { "BB-L10-RECONSTRUCT-V4": 1 }; /* [AUDIT-LOCKED #241] V4 = regulation-only rows; V1-V3 are ignored */
+  var RECON_OK = { "BB-L10-RECONSTRUCT-V4": 1 };
   function reconstructionUsable(b) {
     if (!b || b.reconstructed !== true) return true;
     var v = b.reconstructionVersion || (b.reconstruction && b.reconstruction.version) || "";
@@ -436,11 +335,7 @@
         var mk = lower(m.marketKey);
         var key = ek + "|" + mk;
         var cap = num(b.capturedAtMs) || 0, ev = num(b.eventDateMs);
-        /* A re-run after tip-off must not displace the last genuine pregame capture:
-           pregame captures always rank above in-game ones, then the latest wins. */
         var pre = isMs(ev) && cap > 0 && cap < ev ? 1 : 0;
-        /* a record carrying captured/reconstructed input series beats a series-less record of
-           the same prediction (BB-L10-RECONSTRUCT-V1 rebuilds legacy tracker games) */
         var ser = b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series[mk] ? (b.omegaCtx.venue ? 2 : 1) : 0;
         var cur = latest[key];
         if (!cur || pre > cur.pre || (pre === cur.pre && (ser > cur.ser || (ser === cur.ser && cap > cur.cap)))) latest[key] = { b: b, m: m, cap: cap, pre: pre, ser: ser };
@@ -477,9 +372,6 @@
         result: resultOf(m),
         actual: num(m.actualValue),
         settled: !!resultOf(m) && num(m.actualValue) !== null,
-        /* observed = the final value is known, graded or not. Line-less NO PLAY rows (kept
-           since 2026-12-14 for accuracy research) settle as OBSERVED: they count for
-           projection accuracy, never for betting outcomes. */
         observed: num(m.actualValue) !== null && (!!resultOf(m) || String(m.result || "").toUpperCase() === "OBSERVED"),
         forecastOnly: m.forecastOnly === true || (num(m.line) === null && String(m.decision || "").toUpperCase() === "NO PLAY"),
         leagueAllowed: m.leagueAllowed !== false,
@@ -489,18 +381,12 @@
         seriesDepth: seriesDepth(series),
         quality: q.status,
         qualityReasons: q.reasons,
-        /* BB-LEARNER-REPAIR-V2: gateOk = may be evidence at all; decisionOk = its line/edge are the decision's own */
         gateOk: gf.length === 0,
         gateFailures: gf,
         decisionOk: buf.known,
         buffer: buf.moved ? buf : null,
         shadowVeto: m.features && m.features.bbBrShadowVeto ? String(m.features.bbBrShadowVeto) : null,
-        /* The evidence-promoted setting that was live for this pick (canary/champion arm), if
-           any. Replay subtracts THIS, not the default baseline, so promoted picks replay
-           correctly. */
         liveCfg: parseCfg(m.features && m.features.bbEvLiveCfg),
-        /* BB-ADV-V1: the advanced (possessions x efficiency) projection captured with the pick, the projection it was
-           compared against, and the blend correction that was live (0 when none) */
         advProjection: num(m.features && m.features.bbAdvProjection),
         advBase: num(m.features && m.features.bbAdvBase),
         advCorrection: num(m.features && m.features.bbAdvCorrection) || 0,
@@ -514,12 +400,6 @@
     return dedupeGames(rows);
   }
 
-  /* BB-LEARNER-COMPLETION-V3: one real game is one unit of evidence, never two. The same game can be saved under two
-     event keys (a capture before the provider id was verified, then one after; or one league name and an alias of it).
-     Rows of the same two teams on the same UTC day are one game when the league is the same, or, across league names,
-     when their final values for the same market agree (evidence that it is the same game: two different games of
-     same-named teams, e.g. a men's and a women's side, on one day would not share every final). For each game and
-     market the best row is kept (gate-verified, then settled, then latest capture), under one canonical event key. */
   function dedupeGames(rows) {
     var groups = {};
     rows.forEach(function (r) {
@@ -560,7 +440,6 @@
     return out;
   }
 
-  /* ------------------------------------------------------------------ coverage */
 
   function tierOf(nVerifiedEvents) {
     if (nVerifiedEvents >= TIERS.promotion) return "PROMOTION_READY";
@@ -569,8 +448,6 @@
     return "COLLECTING";
   }
 
-  /* League × competition × market coverage, counting unique events separately from
-     market rows (one game produces many related rows, not many independent games). */
   function coverageMatrix(rows) {
     var scopes = {};
     function bucket(key, league, comp, market) {
@@ -636,14 +513,7 @@
     };
   }
 
-  /* ------------------------------------------------------------------ replay */
 
-  /* Counterfactual core projection. Mirrors the LIVE recent-form formula (verified in a
-     headless run of index.html on 2026-12-14): per-side mean over the newest `window`
-     games using bbL10RecencyBlendMean — flat mean pulled toward a lambda^i recency mean by
-     n/(n+2) (lambda 0 = flat mean) — then a 50/50 offence/opponent-defence blend and the
-     H2H share ramp n/(n+5). Window, lambda, offence weight and H2H cap are the testable
-     parameters.  cfg: {window:5|10, wOff:0..1, hCap:0..1, lam:[0,0.95]} */
   function recencyBlendMean(values, lam) {
     var v = values.filter(isFinite), n = v.length;
     if (!n) return NaN;
@@ -676,16 +546,9 @@
     return A + B;
   }
 
-  /* The live champion as the replica knows it: Last-10 window (owner order 2026-12-14,
-     BB_LIVE_FORM_WINDOW), recency blend lambda 0.8 (bbRecencyBlendLambdaFor default),
-     50/50 offence/defence, H2H cap 0.35 with the n/(n+5) ramp. A promoted CHAMPION
-     replaces this via opts.baseline. */
+  /* Design: The live setting is the last 10 games with recency 0.8, half offence and half defence, and H2H capped at 0.35. */
   var LIVE_BASELINE = Object.freeze({ window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8 });
 
-  /* Replay mode B (counterfactual) uses DELTA replay: candidate projection =
-     stored live projection + (replica(candidate) - replica(baseline)). Every other live
-     adjustment (home court, injuries, pace, schedule strength, learner corrections) stays
-     exactly as it was at prediction time; only the tested parameter changes. */
   function parseCfg(v) {
     if (!v) return null;
     var o = v;
@@ -703,9 +566,6 @@
     return base + (rc - rb);
   }
 
-  /* Replay mode A (parity): how closely the replica's baseline reproduces the stored
-     live projection. Large gaps mean the stored projection carries adjustments the
-     replica does not model — reported honestly, never hidden. */
   function replayParity(rows, tolerancePts) {
     var tol = tolerancePts == null ? 1.5 : tolerancePts;
     var byMarket = {};
@@ -726,9 +586,7 @@
     return out;
   }
 
-  /* ------------------------------------------------------------------ splits */
 
-  /* Chronological split over whole events. */
   function chronoSplit(rows) {
     var evMs = {};
     rows.forEach(function (r) { if (!(r.eventKey in evMs) || r.eventMs < evMs[r.eventKey]) evMs[r.eventKey] = r.eventMs; });
@@ -741,7 +599,6 @@
     return out;
   }
 
-  /* Per-event mean of a per-row value (one game = one unit of evidence). */
   function perEvent(rows, fn) {
     var acc = {};
     rows.forEach(function (r) {
@@ -753,7 +610,6 @@
     return Object.keys(acc).sort().map(function (k) { return acc[k].s / acc[k].n; });
   }
 
-  /* ------------------------------------------------------------------ projection lab */
 
   function candidateGrid() {
     var out = [];
@@ -769,25 +625,11 @@
   function cfgId(c) { return "w" + c.window + "_off" + c.wOff + "_h2h" + c.hCap + "_lam" + (c.lam || 0); }
   function sameCfg(a, b) { return a.window === b.window && a.wOff === b.wOff && a.hCap === b.hCap && (a.lam || 0) === (b.lam || 0); }
 
-  /* BB-LEARNER-COMPLETION-V3 (owner requirement): exactly two recent-form windows exist, Last-5 and Last-10. A setting is
-     judged on a game only when every team series of that game holds at least as many verified games as its window, so a
-     team with six games is never represented as having ten: a Last-10 setting has no score on that game, and a Last-5 vs
-     Last-10 comparison uses only games where both are genuine. */
+  /* Design: Only two form windows exist, last 5 and last 10; a window is judged only on games where it is full. */
   function windowOk(r, c) { return !!(r && r.series && c && (c.window === 5 || c.window === 10) && r.seriesDepth >= c.window); }
 
-  /* BB-LEARNER-COMPLETION-V3: partial pooling in the league x market search. A league learns its own setting; while its own
-     training evidence is thin, each candidate's training score is shrunk toward the same candidate's score on PARENT
-     evidence: the same market in other leagues of a compatible format, from games played no later than the league's own
-     training cut-off (so no validation or forward game of this experiment, and nothing later, can shape the prior), one
-     value per game. Weight of the league's own evidence = n / (n + k), k = POOLING.priorEvents x m / (m + priorEvents)
-     for m parent games: the more local evidence, the less shrinkage; a thin parent is a weak prior. Format compatibility is
-     measured, not assumed: a league joins the parent only if its mean final for the market is within 0.8-1.25 x the
-     league's own (a 40-minute and a 48-minute game, or quarters and halves, differ by more). Projection errors are
-     compared in units of each league's own incumbent error, then rescaled to the league's. Pooling only steers which
-     candidates go to validation; validation and forward tests remain the league's own games alone. */
   var POOLING = Object.freeze({ priorEvents: PRIOR_STRENGTH_EVENTS, formatRatio: Object.freeze([0.8, 1.25]), minLeagueEvents: 10, minParentEvents: 30 });
   function poolingK(m) { return m > 0 ? POOLING.priorEvents * m / (m + POOLING.priorEvents) : 0; }
-  /* parent leagues usable for a local league: other leagues, compatible format, enough games before the cut-off */
   function parentLeagues(parentRows, localLeague, cutoffMs, localMeanActual, keep) {
     var by = {}, excluded = {};
     (parentRows || []).forEach(function (r) {
@@ -812,8 +654,6 @@
     cache[id] = v;
     return v;
   }
-  /* Parent prior for a projection experiment: per candidate, the mean paired error difference vs the local incumbent,
-     in units of each parent league's own incumbent error, rescaled to the local league's. */
   function projectionPrior(parentRows, localLeague, cutoffMs, localMeanActual, localScale, champion, grid, keep) {
     var pl = parentLeagues(parentRows, localLeague, cutoffMs, localMeanActual, keep);
     var lgs = Object.keys(pl.byLeague), acc = {}, events = 0;
@@ -833,10 +673,8 @@
     return { deltas: deltas, events: events, leagues: Object.keys(pl.byLeague), excludedLeagues: pl.excluded, k: round(poolingK(events), 2) };
   }
 
-  /* ------------------------------------------------------------------ experiment bookkeeping (BB-LEARNER-REPAIR-V2) */
 
   function uniqEvents(rows) { var o = {}; rows.forEach(function (r) { o[r.eventKey] = 1; }); return Object.keys(o).length; }
-  /* Exclusions counted in events per reason, so a report says exactly why evidence was left out. */
   function exclusionTally() {
     var m = {};
     return {
@@ -845,7 +683,6 @@
     };
   }
   function fingerprintOf(v) { return "fp" + hash32(typeof v === "string" ? v : JSON.stringify(v)).toString(16); }
-  /* The exact data an experiment used: every event key with its final value, in order. */
   function dataFingerprint(rows) {
     return fingerprintOf(rows.map(function (r) { return r.eventKey + ":" + r.market + ":" + (r.actual === null ? "" : r.actual); }).sort().join("|"));
   }
@@ -858,22 +695,16 @@
   function stampExperiment(res, kind, used, incumbent, split) {
     res.kind = kind;
     res.engine = VERSION;
-    /* incumbent: the canonical incumbentKey() text of the setting this experiment was compared with */
     res.hypothesisId = kind + ":" + res.scope + ":" + fingerprintOf(incumbent);
     res.incumbentFingerprint = fingerprintOf(incumbent);
     res.dataFingerprint = dataFingerprint(used);
     res.cutoff = split ? { trainEndMs: split.boundaries.trainEndMs, validationEndMs: split.boundaries.validationEndMs, lastEventMs: used.reduce(function (a, r) { return Math.max(a, r.eventMs || 0); }, 0) } : null;
     res.counts = split ? { train: uniqEvents(split.train), validation: uniqEvents(split.validation), forward: uniqEvents(split.forward), rows: used.length } : { rows: used.length };
-    res.acceptanceCriteria = kind; /* the text is report.governance.acceptance[kind] (one copy per report, not per experiment) */
+    res.acceptanceCriteria = kind;
     res.experimentId = kind + ":" + res.scope + ":" + res.dataFingerprint + ":" + res.incumbentFingerprint;
     return res;
   }
 
-  /* Forecast experiment for one scope: does any candidate blend reduce absolute error on unseen later games, compared
-     with the ACTUAL incumbent (the promoted champion, else the live default)? Selection on TRAIN, confirmation on
-     VALIDATION (Holm across the shortlist, a practical minimum), final check on FORWARD. Hard-gate failures never
-     count. The status set here is the experiment's own verdict; runAll() then applies the family-wise correction
-     across scopes and the alpha spending across repeated looks before anything can be promoted. */
   function projectionExperiment(rows, scopeLabel, opts) {
     opts = opts || {};
     var champion = opts.baseline || LIVE_BASELINE;
@@ -890,7 +721,6 @@
     var split = chronoSplit(usable);
     var grid = (opts.grid || candidateGrid()).filter(function (c) { return !sameCfg(c, champion); });
     var needs10 = split.train.filter(function (r) { return r.seriesDepth >= 10; }).length;
-    /* Last-5 / Last-10 only, each judged only where its window is genuinely full (windowOk) */
     function absErr(r, c) { return absErrCached(r, c); }
     function pairedDiffs(part, c) {
       return perEvent(part, function (r) {
@@ -899,7 +729,6 @@
       });
     }
     var baseTrainMae = mean(perEvent(split.train, function (r) { return absErr(r, champion); }));
-    /* partial pooling toward the compatible parent (league scopes only; the pooled ALL scope is its own parent) */
     var prior = null;
     if (opts.parentRows && opts.league) {
       var localMeanActual = mean(split.train.map(function (r) { return r.actual; }));
@@ -920,7 +749,6 @@
     result.searched = grid.length;
     result.trainBaselineMae = round(baseTrainMae, 3);
     result.window10CoverageTrainRows = needs10;
-    /* how many games each window could genuinely be judged on (no extra report: two numbers in the experiment) */
     result.windowEvidence = { last10Events: uniqEvents(usable.filter(function (r) { return r.seriesDepth >= 10; })), last5OnlyEvents: uniqEvents(usable.filter(function (r) { return r.seriesDepth >= 5 && r.seriesDepth < 10; })) };
     result.pooling = prior ? { used: prior.used, parentEvents: prior.events, parentLeagues: prior.leagues.length, excludedLeagues: prior.excludedLeagues, k: prior.k, cutoffMs: split.boundaries.trainEndMs } : { used: false, reason: opts.league ? "no parent evidence" : "pooled scope" };
     stampExperiment(result, "projection", usable, incumbentKey("projection", { cfg: champion }), split);
@@ -930,8 +758,6 @@
       var bs = clusteredBootstrap(d, { seed: scopeLabel + "|val|" + s.id });
       return { id: s.id, cfg: s.cfg, trainDelta: round(s.trainDelta, 3), parentDelta: round(s.parentDelta, 3), shrunkDelta: round(s.shrunkDelta, 3), localWeight: round(s.localWeight, 3), valN: bs.n, valDelta: round(bs.mean, 3), valCI: [round(bs.lo, 3), round(bs.hi, 3)], p: pNotBetter(d) };
     });
-    /* The shortlist was selected on TRAIN only; VALIDATION is independent data, so the family tested on it is the
-       shortlist. Holm across that family; the run-wide family is handled in runAll(). */
     var family = valTests.length;
     var adj = holm(valTests.map(function (x) { return x.p; }));
     valTests.forEach(function (x, i) { x.p = round(x.p, 6); x.pHolm = round(adj[i], 6); });
@@ -964,13 +790,9 @@
     return result;
   }
 
-  /* ------------------------------------------------------------------ threshold lab */
 
   function rowWin(r) { return r.result === "WIN" ? 1 : r.result === "LOSS" ? 0 : null; }
 
-  /* Would the projection have won against the line on its own side? Used for counterfactual
-     threshold policies: every settled row with a line, edge and actual counts, PLAY or NO
-     PLAY, because the policy being tested decides which ones would have been played. */
   function sideOutcome(r) {
     if (r.line === null || r.actual === null || r.edge === null || r.edge === 0) return null;
     if (TOTAL_MARKETS.indexOf(r.market) < 0) return null;
@@ -1133,17 +955,10 @@
     return res;
   }
 
-  /* Threshold policy and pooled evidence use settled line outcomes only. */
 
-  /* slim record shape version 3: learner rows omit all odds fields */
   var SLIM_VERSION = 3;
-  /* ------------------------------------------------------------------ advanced-stats lab (BB-ADV-V1) */
 
-  /* Owner order: use the advanced stats. The advanced projection (pace x offensive/defensive rating from verified box
-     scores: NBA, G League, NCAA men and women through ESPN; EuroLeague and EuroCup through their own feed) is tested
-     as a blend: candidate = current + w x (advanced - current). w is chosen on TRAIN, confirmed on VALIDATION with Holm
-     across the shortlist, checked on FORWARD; pooled over leagues per market, so few candidates are tried. Rows carry
-     the projection that was live; a live blend is taken out first, so replay compares like with like. */
+  /* Design: Advanced stats are tested as a blend with the live projection and used only when they beat it on unseen games. */
   var ADV_GRID = [0.25, 0.5, 0.75, 1];
   var ADV_MARKETS = ["ft", "team_a", "team_b", "h1", "h1_team_a", "h1_team_b"];
   function advReplay(r, w) {
@@ -1158,7 +973,6 @@
     var usable = rows.filter(function (r) {
       if (!(r.observed && r.actual !== null && ADV_MARKETS.indexOf(r.market) >= 0)) return false;
       if (!r.gateOk) { ex.add("hard_gate:" + (r.gateFailures[0] || "unknown"), r); return false; }
-      /* missing is not zero: a game without an advanced projection is left out, never filled in */
       if (!(r.advProjection !== null && r.advBase !== null && r.projection !== null)) { ex.add("no_advanced_projection", r); return false; }
       return true;
     });
@@ -1204,7 +1018,6 @@
     return thresholdExperiment(rows, scopeLabel, { currentThreshold: opts.currentMultiplier == null ? 1 : opts.currentMultiplier, incumbentSource: opts.incumbentSource, grid: MULT_GRID, experiment: "edge_threshold_mult", kind: "thrmult", relative: true });
   }
 
-  /* ------------------------------------------------------------------ calibration & grades */
 
   function calibrationLab(rows) {
     var plays = rows.filter(function (r) { return r.settled && r.decision !== "NO PLAY" && r.winProbability !== null && r.winProbability >= 0 && r.winProbability <= 1 && rowWin(r) !== null; });
@@ -1243,7 +1056,6 @@
   }
 
 
-  /* ------------------------------------------------------------------ NO PLAY lab */
 
   function categorizeReason(reason) {
     var s = String(reason || "");
@@ -1270,11 +1082,7 @@
     });
   }
 
-  /* ------------------------------------------------------------------ forensics */
 
-  /* Post-game forensic report for one settled row. Labels: CONFIRMED_CAUSE,
-     POSSIBLE_CAUSE, NO_EVIDENCE, DATA_MISSING. Never invents pace/shooting causes when
-     those statistics were not captured. */
   function forensics(row, ctx) {
     ctx = ctx || {};
     var out = { key: row.key, market: row.market, result: row.result, findings: [] };
@@ -1297,7 +1105,6 @@
     return out;
   }
 
-  /* Scope residual statistics with an event-clustered CI on the bias. */
   function residualProfile(rows) {
     var res = rows.filter(function (r) { return r.observed && r.projection !== null && r.actual !== null && TOTAL_MARKETS.indexOf(r.market) >= 0; });
     var perEv = perEvent(res, function (r) { return r.actual - r.projection; });
@@ -1306,10 +1113,7 @@
     return { n: res.length, events: perEv.length, bias: round(bs.mean, 3), biasCI: [round(bs.lo, 3), round(bs.hi, 3)], residualSd: round(sd(all), 3), mae: round(mean(all.map(Math.abs)), 3) };
   }
 
-  /* ------------------------------------------------------------------ team & matchup memory */
 
-  /* Team × market × side record, shrunk toward the league × market rate. Answers "how bad
-     are we on this team in this market" without letting 4 games create a rule. */
   function teamMarketMemory(rows) {
     var league = {}, team = {};
     rows.forEach(function (r) {
@@ -1333,9 +1137,6 @@
     }).filter(function (x) { return x.n >= 3; });
   }
 
-  /* Exact matchup margin profile from completed games: P(margin >= k) for team A vs team B
-     with Beta shrinkage toward the league-wide frequency of margins >= k. "Chicago beats
-     Houston by 15+" is a margin-distribution question, not a win count. */
   function matchupMarginProfile(games, teamA, teamB, opts) {
     opts = opts || {};
     var ks = opts.ks || [1, 6, 11, 15, 20];
@@ -1358,11 +1159,7 @@
     return { teamA: teamA, teamB: teamB, meetings: pair.length, meanMargin: pair.length ? round(mean(pair), 2) : null, marginSd: pair.length > 1 ? round(sd(pair), 2) : null, winRate: pair.length ? round(pair.filter(function (m) { return m > 0; }).length / pair.length, 4) : null, thresholds: rows, reliability: pair.length >= 8 ? "USABLE" : pair.length >= 4 ? "THIN" : "TOO_FEW_MEETINGS" };
   }
 
-  /* ------------------------------------------------------------------ shadow veto lab */
 
-  /* The bbBr brain veto runs in SHADOW: the pick is still played and the veto is recorded.
-     This scores what the veto WOULD have done: if the vetoed picks win at or above
-     minimum win rate, the veto would have been destroying value. */
   function shadowVetoLab(rows) {
     var w = 0, l = 0, p = 0, n = 0;
     rows.forEach(function (r) {
@@ -1376,16 +1173,11 @@
     return { flagged: n, settledDecisive: d, vetoedWins: w, vetoedLosses: l, pushes: p, hitRate: d ? round(w / d, 4) : null, ci: [round(ci[0], 4), round(ci[1], 4)], verdict: verdict };
   }
 
-  /* ------------------------------------------------------------------ transport */
 
-  /* Compact copy of a saved BBAL batch holding exactly the fields this engine reads. Used by
-     the in-app runner (background thread) and by the scheduled server job, so both feed
-     runAll() identical inputs. */
   function slimFeatures(f) {
     if (!f || typeof f !== "object") return null;
     var out = {}, any = false;
     ["bbBrShadowVeto", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold", "bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm",
-      /* BB-LEARNER-REPAIR-V2 buffer provenance (no SLIM_VERSION bump: records captured before it never had these) */
       "bbBufV", "bbBufSteps", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbBufAt", "bbEvVersion"].forEach(function (k) {
       if (f[k] != null && f[k] !== "") { out[k] = typeof f[k] === "object" ? JSON.stringify(f[k]) : f[k]; any = true; }
     });
@@ -1423,11 +1215,7 @@
     };
   }
 
-  /* ------------------------------------------------------------------ promotion */
 
-  /* Promotion state machine (single step). States: RESEARCH -> PROMISING -> VALIDATED -> CANARY -> CHAMPION, and the
-     exits REJECTED (evidence contradicted it), ROLLED_BACK (harm on fresh games) and EXPIRED (a canary that never proved
-     an improvement). Hard gates are re-checked at every stage. */
   function evaluatePromotion(c) {
     c = c || {};
     var why = [];
@@ -1453,7 +1241,6 @@
       var cm = c.canary || {};
       if (cm.verdict === "ROLLBACK") return { status: PROMOTION.ROLLED_BACK, reasons: ["forward canary deteriorated: " + (cm.reason || "")] };
       if (cm.verdict === "EXPIRE") return { status: PROMOTION.EXPIRED, reasons: ["canary never proved an improvement: " + (cm.reason || "")] };
-      /* PASS means a significant, practically relevant improvement on fresh games - never mere absence of harm */
       if (cm.verdict === "PASS" && c.authorizedForChampion === true) return { status: PROMOTION.CHAMPION, reasons: ["canary proved an improvement on fresh games"] };
       return { status: PROMOTION.CANARY, reasons: ["canary still collecting forward evidence"] };
     }
@@ -1465,26 +1252,9 @@
     return { status: from, reasons: why };
   }
 
-  /* BB-LEARNER-COMPLETION-V3 (21 Dec 2026): statistically valid sequential harm monitoring.
-     The v2 monitor re-tested harm at one-sided 5% every 10 events, on every run, for as long as a canary or champion
-     lived. Seeded simulation (docs/learner-completion-2026-12-21.md) measured the result: a challenger EXACTLY as good as
-     its control was rolled back in 25% of 300-event canaries, and a champion that was genuinely BETTER than the setting it
-     replaced was rolled back in 15% of runs (37% for an equal one over 3,000 events), because repeated 5% looks add up.
-     Harm is now an always-valid one-sided test: a normal-mixture confidence sequence (Robbins 1970; Howard, Ramdas,
-     McAuliffe & Sekhon 2021, eq. for the one-sided normal mixture) on the mean per-event loss difference. Its error is
-     controlled over EVERY look at ANY time, however many runs happen, however late they are, so the total chance of a
-     false rollback is <= harmAlpha for the whole life of a canary or a champion. Dependence: one game is one unit (rows of a
-     game are averaged first); games of the same UTC day form one cluster, and the variance is the largest of the plain,
-     the day-clustered and the lag-1 Newey-West (Bartlett) day-clustered estimates, so same-day and day-to-day dependence
-     can only widen the bound, never narrow it. The decision uses the evidence accumulated so far, in the order it arrived,
-     and is a pure function of it: re-running on the same evidence repeats the same answer.
-     Champion monitoring also watches for harm that appears later (performance that changes over time): besides the
-     cumulative sequence (alpha/2) each 90-day epoch since the champion started gets its own sequence with alpha/2 x
-     6/(pi^2 j^2), so the whole family still spends at most harmAlpha. */
   var MONITOR_POLICY = Object.freeze({ harmAlpha: 0.05, minEvents: 20, minClusters: 5, canaryTargetEvents: 100, championTargetEvents: 300, epochDays: 90, clusterMs: 86400000,
     method: "always-valid one-sided normal-mixture confidence sequence; day-clustered + lag-1 Newey-West variance" });
   function mixtureRho(targetN, alpha) { var l = 2 * Math.log(1 / alpha); return targetN / (l + Math.log(1 + l)); }
-  /* obs: numbers (each its own cluster, in order) or {v, t} (t = event time, ms) */
   function asObs(list) {
     return (list || []).map(function (x, i) { return x && typeof x === "object" ? { v: num(x.v), t: num(x.t) } : { v: num(x), t: null, i: i }; }).filter(function (o) { return o.v !== null; });
   }
@@ -1506,11 +1276,9 @@
     for (var g = 0; g < G; g++) { var e = cl[order[g]]; cr += e * e; if (g > 0) lag += e * cl[order[g - 1]]; }
     var adj = G / (G - 1);
     cr = cr / n * adj;
-    var nw = (cr / adj + lag / n) * adj; /* Bartlett weight 1/2 on lag 1: (sum e^2 + 2 x 0.5 x sum e_g e_g-1) / n */
+    var nw = (cr / adj + lag / n) * adj;
     return Math.max(iid, cr, nw);
   }
-  /* One-sided always-valid lower confidence bound for the mean loss difference (candidate minus control; positive =
-     worse). harm = the whole bound is above zero. */
   function harmSequence(list, opts) {
     opts = opts || {};
     var P = MONITOR_POLICY, alpha = opts.alpha || P.harmAlpha, obs = asObs(list), n = obs.length;
@@ -1529,17 +1297,6 @@
     return out;
   }
 
-  /* Forward canary decision (BB-LEARNER-COMPLETION-V3). perEventDiffs: candidate loss minus control loss per fresh game,
-     numbers or {v, t} in the order the games were played (negative = candidate better).
-       ROLLBACK : the always-valid harm sequence (MONITOR_POLICY) says the candidate is worse - any time, any look
-       PASS     : at a planned look (40, 80, 150, 300 fresh games), better at one-sided alpha_k AND by the practical minimum.
-                  Each planned look is used at most ONCE over the canary's life (opts.looksUsed, kept in the registry): a
-                  run that reaches several planned looks at once (a delayed run) tests once with their summed alpha, and a
-                  re-run on the same evidence never tests again. alpha_k sum to ALPHA (Bonferroni), whatever the timing.
-       EXPIRE   : after 300 games or 60 days without a PASS; the alpha of every unused look is spent on one final test
-                  first (still Bonferroni), so an expiring canary gets its last fair chance and nothing more.
-       otherwise COLLECTING (< 40 games) or WATCH.
-     Without opts.looksUsed (a stateless call) every planned look up to n is replayed on its own prefix, as v2 did. */
   function canaryMonitor(perEventDiffs, opts) {
     opts = opts || {};
     var P = CANARY_POLICY, minN = opts.minEvents || P.minEvents, practical = opts.practical == null ? 0 : opts.practical;
@@ -1588,9 +1345,6 @@
     var n = d.length, m = mean(d), s = sd(d), se = s > 0 ? s / Math.sqrt(n) : 0;
     return { n: n, mean: m, pBetter: se > 0 ? normCdf(m / se) : (m < 0 ? 0 : 1), pWorse: se > 0 ? 1 - normCdf(m / se) : (m > 0 ? 0 : 1) };
   }
-  /* A champion is watched for harm only (against the setting it replaced); lack of further improvement is fine. Harm =
-     the cumulative always-valid sequence (alpha/2) or the sequence of one 90-day epoch j since the champion started
-     (alpha/2 x 6/(pi^2 j^2)). opts.sinceMs anchors the epochs (default: the first game). */
   function championMonitor(perEventDiffs, opts) {
     opts = opts || {};
     var P = MONITOR_POLICY, obs = asObs(perEventDiffs), n = obs.length, a = P.harmAlpha;
@@ -1612,17 +1366,9 @@
     return out;
   }
 
-  /* ------------------------------------------------------------------ live promotion registry v2 */
 
-  /* Owner order 2026-12-14: "let proven settings be allowed into live use". BB-LEARNER-REPAIR-V2 (21 Dec 2026) keeps
-     that order and makes it safe:
-       VALIDATED (>= 150 verified events, beat the incumbent) and >= 240 verified events -> CANARY on a fixed 20% of games
-       CANARY proved better on fresh games (sequential test above) -> CHAMPION; the old champion is archived, never lost
-       CANARY harmful -> ROLLED_BACK; CANARY undecided too long -> EXPIRED; in both cases the champion is untouched
-       CHAMPION harmful -> ROLLED_BACK and the EXACT previous champion (setting, version, fingerprint) is restored, else
-       the default. Nothing is ever deleted: every champion, challenger and rollback stays in the entry's history.
-     Registry entry (v2): champion, challenger, championHistory, rejected, history, nextVersion, plus mirror fields
-     (state, cfg, value, previous, canaryShare) so an app still running the v1 code applies exactly the same setting. */
+  /* Design: A proven setting goes to 20% of games first, then to all of them when it stays better, and is rolled back by
+     itself when it does not. */
   var PROMOTION_POLICY = Object.freeze({ canaryShare: 0.2, canaryMinEvents: CANARY_POLICY.minEvents, canaryEntryMinEvents: TIERS.promotion, rollbackCooldownMs: 30 * 86400000, maxHistory: 100, maxArchive: 50 });
   var PROMOTION_AUTHORITY = "owner order 2026-12-14: proven settings may go live (CANARY then CHAMPION, automatic rollback); BB-LEARNER-REPAIR-V2 2026-12-21: champion history kept, improvement required";
   var REGISTRY_VERSION = 2;
@@ -1635,7 +1381,6 @@
     for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
     return h >>> 0;
   }
-  /* Deterministic canary arm: the same game is always in the same arm on every device. */
   function canaryArm(eventKey, share) {
     var s = share == null ? PROMOTION_POLICY.canaryShare : share;
     return (hash32("bb-canary|" + String(eventKey)) % 10000) < Math.round(s * 10000) ? "CANARY" : "CONTROL";
@@ -1658,17 +1403,15 @@
       var a = acc[r.eventKey] || (acc[r.eventKey] = { s: 0, n: 0, t: r.eventMs });
       a.s += v; a.n++; a.t = Math.min(a.t, r.eventMs);
     });
-    /* {v, t}: one value per game (never two), with the game's time so the monitor can cluster same-day games */
     return Object.keys(acc).sort(function (x, y) { return acc[x].t - acc[y].t || (x < y ? -1 : 1); }).map(function (k) { return { v: acc[k].s / acc[k].n, t: acc[k].t }; });
   }
-  /* The rows a threshold decides on, in their decision form (same rule as thresholdExperiment). */
   function thresholdPopulation(rows, relative) {
     var out = [];
     rows.forEach(function (r) {
       if (!r.settled || !r.gateOk || !r.decisionOk || !thresholdEligible(r)) return;
       var d = decisionView(r);
       if (relative) {
-        var ref = d.thrRef > 0 ? d.thrRef : d.baseThreshold > 0 ? d.baseThreshold : null; /* thrRef is set by runAll; a bare row falls back to its own */
+        var ref = d.thrRef > 0 ? d.thrRef : d.baseThreshold > 0 ? d.baseThreshold : null;
         if (!(ref > 0) || d.edge === null) return;
         d = Object.assign({}, d, { edge: d.edge / ref });
       }
@@ -1681,8 +1424,6 @@
   function settingFp(kind, scope, s) { return fingerprintOf(kind + "|" + scope + "|" + settingId(kind, s)); }
   function sameSetting(kind, a, b) { if (!a || !b) return false; return kind === "projection" ? !!(a.cfg && b.cfg && sameCfg(a.cfg, b.cfg)) : a.value != null && b.value != null && Number(a.value) === Number(b.value); }
   function defaultSetting(kind, e) { return kind === "projection" ? { cfg: LIVE_BASELINE } : kind === "advanced" ? { value: 0 } : kind === "thrmult" ? { value: 1 } : { value: e && e.defaultValue != null ? Number(e.defaultValue) : null }; }
-  /* What a live pick in this scope uses when the canary arm does not apply: the scope's champion, else (league scope)
-     the pooled ALL champion, else the default. One rule for experiments, monitoring and live picks. */
   function incumbentOf(reg, kind, scope) {
     var entries = reg && reg.entries || {}, e = entries[kind + ":" + scope];
     if (e && e.champion) return { source: "champion", scope: scope, version: e.champion.version, fingerprint: e.champion.fingerprint, setting: settingOf(kind, e.champion) };
@@ -1695,8 +1436,6 @@
   }
   function incumbentKey(kind, setting) { return kind === "projection" ? "cfg:" + cfgId(setting.cfg || LIVE_BASELINE) : (kind === "advanced" ? "w:" : "t:") + (setting.value == null ? "null" : Number(setting.value)); }
 
-  /* Per-event (candidate loss minus control loss) on gate-verified events played after sinceMs, in play order, as
-     {v, t} (one entry per game). Negative = candidate better, the convention canaryMonitor expects. */
   function freshDiffs(rows, kind, scope, cand, ctrl, sinceMs) {
     var fresh = scopeRows(rows, scope).filter(function (r) { return r.eventMs > sinceMs && r.gateOk; });
     if (kind === "threshold" || kind === "thrmult") {
@@ -1713,7 +1452,6 @@
     }
     var cc = cand && cand.cfg, oc = ctrl && ctrl.cfg || LIVE_BASELINE;
     if (!cc) return [];
-    /* Last-5 / Last-10: both settings must have a genuinely full window on the game (windowOk) */
     return perEventChrono(fresh.filter(function (r) { return r.observed && r.series && r.baseProjection !== null && windowOk(r, cc) && windowOk(r, oc); }), function (r) {
       var a = deltaReplay(r, cc), b = deltaReplay(r, oc);
       return isFinite(a) && isFinite(b) ? Math.abs(a - r.actual) - Math.abs(b - r.actual) : NaN;
@@ -1756,7 +1494,6 @@
     return { key: key, kind: kind, scope: scope, v: REGISTRY_VERSION, champion: null, challenger: null, championHistory: [], rejected: [], history: [], nextVersion: 1, canaryShare: PROMOTION_POLICY.canaryShare, defaultValue: null, authority: PROMOTION_AUTHORITY };
   }
 
-  /* Structural check of a stored registry. A registry that fails it is never advanced or overwritten by the job. */
   function validateRegistry(reg) {
     var errors = [];
     if (!reg || typeof reg !== "object") return { ok: false, errors: ["not an object"] };
@@ -1781,8 +1518,6 @@
     return { ok: errors.length === 0, errors: errors };
   }
 
-  /* v1 -> v2 without losing anything. A v1 CANARY's "previous" is a champion only when the entry's history shows a
-     CHAMPION transition (projection and advanced v1 entries only ever stored a champion there). */
   function migrateRegistry(prev, nowMs) {
     if (!prev || typeof prev !== "object" || !prev.entries || typeof prev.entries !== "object") return { v: REGISTRY_VERSION, entries: {}, tests: {} };
     var reg = JSON.parse(JSON.stringify(prev));
@@ -1833,13 +1568,11 @@
     }
     function archive(list, item) { return (list || []).concat([item]).slice(-PROMOTION_POLICY.maxArchive); }
     function summary(s, kind) { return s ? Object.assign({ version: s.version, fingerprint: s.fingerprint }, kind === "projection" ? { cfg: s.cfg } : { value: s.value }) : null; }
-    /* 1. monitor what is live */
     Object.keys(reg.entries).sort().forEach(function (key) {
       var e = reg.entries[key];
       if (!e || !KINDS[e.kind]) return;
       if (e.challenger) {
         var ch = e.challenger, inc = incumbentOf(reg, e.kind, e.scope);
-        /* planned PASS looks already used by earlier runs (BB-LEARNER-COMPLETION-V3); a v2 challenger has none recorded */
         var used0 = Array.isArray(ch.passLooksUsed) ? ch.passLooksUsed : [];
         var cm = canaryMonitor(freshDiffs(rows, e.kind, e.scope, ch, inc.setting, ch.sinceMs || 0), { practical: MIN_PRACTICAL[e.kind], ageMs: now - (ch.sinceMs || now), seed: key + "|canary|" + ch.version, looksUsed: used0 });
         ch.monitor = cm;
@@ -1864,7 +1597,6 @@
         if (mon.verdict === "ROLLBACK") {
           e.championHistory = archive(e.championHistory, Object.assign({}, cp, { toMs: now, ended: "ROLLED_BACK", reason: mon.reason }));
           e.rejected = archive(e.rejected, Object.assign(summary(cp, e.kind), { sinceMs: cp.sinceMs, atMs: now, outcome: "ROLLED_BACK", reason: mon.reason, monitor: mon }));
-          /* restore the exact champion this one replaced (its last archived record), else the default */
           var pv = cp.predecessor && cp.predecessor.version, restore = null;
           if (pv) for (var i = e.championHistory.length - 1; i >= 0 && !restore; i--) if (e.championHistory[i].version === pv && e.championHistory[i].fingerprint === cp.predecessor.fingerprint) restore = e.championHistory[i];
           if (restore) {
@@ -1876,7 +1608,6 @@
       }
       syncMirror(e);
     });
-    /* 2. start canaries for newly VALIDATED evidence */
     (experiments || []).forEach(function (ex) {
       if (!ex || ex.status !== PROMOTION.VALIDATED) return;
       var kind = EXPERIMENT_KIND[ex.experiment];
@@ -1922,8 +1653,6 @@
     if (arm === "CANARY") return { entry: e, arm: "CANARY", cfg: e.cfg, value: e.value };
     return e.previous != null ? { entry: e, arm: "CONTROL", cfg: k === "projection" ? e.previous : null, value: k === "threshold" || k === "thrmult" || k === "advanced" ? e.previous : null } : (k === "advanced" ? { entry: e, arm: "CONTROL", cfg: null, value: 0 } : null);
   }
-  /* The setting a live pick in this scope should use, or null (= the default). A league entry with something live beats
-     the pooled ALL entry; a league entry with nothing live falls through to ALL. */
   function livePromotionFor(registry, league, market, eventKey, kind) {
     if (!registry || !registry.entries) return null;
     var k = kind || "projection";
@@ -1945,9 +1674,6 @@
     return pack("CHAMPION", e.champion);
   }
 
-  /* Repeated-testing control across one run and across runs (BB-LEARNER-REPAIR-V2). Holm across every experiment that
-     reached a confirmatory test in this run; a hypothesis (kind x scope x incumbent) gets a new look only after its
-     verified sample grew by 20% or 30 events, and look k may spend alpha x 6/(pi^2 k^2). Returns the updated ledger. */
   function controlRepeatedTesting(experiments, prevTests, nowMs) {
     var tests = prevTests && typeof prevTests === "object" ? JSON.parse(JSON.stringify(prevTests)) : {};
     var tested = experiments.filter(function (e) { return e && e.test && isFinite(e.test.p); });
@@ -1972,7 +1698,6 @@
     return tests;
   }
 
-  /* ------------------------------------------------------------------ full run */
 
   function groupBy(rows, keyFn) {
     var g = {};
@@ -1980,8 +1705,6 @@
     return g;
   }
 
-  /* One complete research pass. Pure function of its inputs (plus opts.nowMs), so the
-     browser and the Worker produce identical reports from identical records. */
   function runAll(batches, opts) {
     opts = opts || {};
     var t0 = Date.now();
@@ -1996,7 +1719,6 @@
       : opts.currentThreshold && typeof opts.currentThreshold === "object" ? function (lg, mk) { var v = num(opts.currentThreshold[lg + "|" + mk]); return v; }
       : function () { return null; };
     var prevReg = opts.promotions && opts.promotions.entries ? migrateRegistry(opts.promotions, nowMs) : null;
-    /* every experiment is compared with the setting a live pick in that scope uses right now */
     function inc(kind, scope) { return incumbentOf(prevReg, kind, scope); }
     Object.keys(byMarket).sort().forEach(function (k) {
       var mk = k.split("|")[1];
@@ -2004,8 +1726,6 @@
       var i = inc("projection", "ALL|" + mk);
       experiments.push(projectionExperiment(byMarket[k], "ALL|" + mk, { baseline: i.source === "default" ? null : i.setting.cfg }));
     });
-    /* BB-EVIDENCE-POOLED-V1: each record's own threshold reference: the base threshold saved with the pick, else
-       the league table the caller passes */
     rows.forEach(function (r) { var t = r.baseThreshold > 0 ? r.baseThreshold : num(thresholdOf(r.league, r.market)); r.thrRef = t > 0 ? t : null; });
     Object.keys(byMarket).sort().forEach(function (k) {
       var mk = k.split("|")[1];
@@ -2021,14 +1741,12 @@
       var it = inc("threshold", lg + "|" + mk);
       experiments.push(thresholdExperiment(byLeagueMarket[k], lg + "|" + mk, { currentThreshold: it.source === "default" ? thresholdOf(lg, mk) : it.setting.value, incumbentSource: it.source, league: lg, parentRows: opts.pooling === false ? null : byMarket["*|" + mk] }));
     });
-    /* BB-ADV-V1: advanced-stats blend, pooled over the leagues that have it, one experiment per market */
     ADV_MARKETS.forEach(function (mk) {
       var mr = byMarket["*|" + mk];
       if (!mr) return;
       var ia = inc("advanced", "ALL|" + mk);
       experiments.push(advancedExperiment(mr, "ALL|" + mk, { currentW: ia.setting.value }));
     });
-    /* BB-LEARNER-REPAIR-V2: family-wise correction across this run and alpha spending across runs */
     var tests = controlRepeatedTesting(experiments, prevReg && prevReg.tests, nowMs);
     var residuals = {};
     Object.keys(byLeagueMarket).sort().forEach(function (k) {
@@ -2057,8 +1775,7 @@
       split: SPLIT,
       liveBaseline: LIVE_BASELINE,
       governance: { minPractical: MIN_PRACTICAL, lookPolicy: LOOK_POLICY, canaryPolicy: CANARY_POLICY, monitorPolicy: MONITOR_POLICY, promotionPolicy: PROMOTION_POLICY, alpha: ALPHA, registryVersion: REGISTRY_VERSION, acceptance: ACCEPTANCE,
-        /* §13: what the search can and cannot test, stated rather than implied */
-        /* owner requirement: exactly two recent-form windows; a window is judged only on games where it is full */
+        /* Design: Only two form windows exist; a window is judged only on games where it is full. */
         windows: { allowed: [5, 10], rule: "Last-5 and Last-10 only; a setting is scored on a game only when every team series of that game holds at least its window of verified games" },
         pooling: { rule: "league x market searches shrink each candidate's training score toward the same market in other leagues of a compatible format (mean final within 0.8-1.25x), using only games up to the league's training cut-off; weight of local evidence n/(n+k); validation and forward tests use the league's own games only. A league with no champion of its own uses the pooled ALL x market champion, else the default.", policy: POOLING } },
       coverage: coverage,
@@ -2109,16 +1826,11 @@
     NO_PLAY_CATEGORIES: NO_PLAY_CATEGORIES,
     LIVE_BASELINE: LIVE_BASELINE,
     THRESHOLD_GRID: THRESHOLD_GRID,
-    /* stats */
     mean: mean, sd: sd, wilson: wilson, shrink: shrink, holm: holm, benjaminiHochberg: benjaminiHochberg,
     binomLowerTail: binomLowerTail, binomUpperTail: binomUpperTail, normCdf: normCdf, pNotBetter: pNotBetter, clusteredBootstrap: clusteredBootstrap, rng: rng, seedOf: seedOf,
-    /* point in time */
     finalAvailableAt: finalAvailableAt, pointInTimeWindow: pointInTimeWindow,
-    /* intake */
     classifyRecord: classifyRecord, flatten: flatten, coverageMatrix: coverageMatrix, eventKeyOf: eventKeyOf,
-    /* replay */
     coreProjection: coreProjection, recencyBlendMean: recencyBlendMean, deltaReplay: deltaReplay, replayParity: replayParity,
-    /* labs */
     chronoSplit: chronoSplit, candidateGrid: candidateGrid, projectionExperiment: projectionExperiment,
     advancedExperiment: advancedExperiment, advReplay: advReplay, ADV_GRID: ADV_GRID, ADV_MARKETS: ADV_MARKETS,
     sideOutcome: sideOutcome, policyStats: policyStats, thresholdExperiment: thresholdExperiment, thresholdMultExperiment: thresholdMultExperiment, MULT_GRID: MULT_GRID, SLIM_VERSION: SLIM_VERSION,
@@ -2126,11 +1838,9 @@
     categorizeReason: categorizeReason, noPlayLab: noPlayLab,
     forensics: forensics, residualProfile: residualProfile,
     teamMarketMemory: teamMarketMemory, matchupMarginProfile: matchupMarginProfile,
-    /* governance */
     shadowVetoLab: shadowVetoLab, slimBatch: slimBatch,
     evaluatePromotion: evaluatePromotion, canaryMonitor: canaryMonitor,
     PROMOTION_POLICY: PROMOTION_POLICY, canaryArm: canaryArm, advancePromotions: advancePromotions, livePromotionFor: livePromotionFor, promotionExplain: promotionExplain, sameCfg: sameCfg, cfgId: cfgId,
-    /* BB-LEARNER-REPAIR-V2 */
     MIN_WIN_RATE: MIN_WIN_RATE, lineScore: lineScore,
     MIN_PRACTICAL: MIN_PRACTICAL, LOOK_POLICY: LOOK_POLICY, CANARY_POLICY: CANARY_POLICY, REGISTRY_VERSION: REGISTRY_VERSION, BUFFER_RELEASE_MS: BUFFER_RELEASE_MS,
     spendAlpha: spendAlpha, championMonitor: championMonitor, harmSequence: harmSequence, clusteredSigma2: clusteredSigma2, MONITOR_POLICY: MONITOR_POLICY, seqTest: seqTest, migrateRegistry: migrateRegistry, validateRegistry: validateRegistry, incumbentOf: incumbentOf, incumbentKey: incumbentKey,

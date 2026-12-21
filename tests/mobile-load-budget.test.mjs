@@ -8,7 +8,6 @@ const restore = block("async function bbALVaultRestore(force)", "let bbALVaultRe
 const restoreTimer = block("function bbALVaultScheduleRestore(delayMs)", "document.addEventListener(\"visibilitychange\"");
 const remote = block("function bbRLStart()", "setTimeout(bbRLStart");
 const run = block("function bbRunWhenInputsArrive()", "async function bbRunEngineImpl");
-ok("mobile load repair marker exists", html.includes("BB-MOBILE-LOAD-SAFER-V1"));
 ok("no background warming of the fixture board is left", !html.includes("bbWarmSportyList"));
 ok("input repair scans only after material dataset growth", repair.includes("n <= doneN + 25") && repair.includes("bbIRStable >= 2") && !repair.includes("_noPending"));
 ok("repaired batches and unresolved legacy rows are not rescanned every few minutes", repair.includes('st.phase === "DONE"') && repair.includes("n <= doneN + 25"));

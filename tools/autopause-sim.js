@@ -1,10 +1,3 @@
-#!/usr/bin/env node
-/* BB-LEARNER-REPAIR-V2 — seeded simulation of the Edge Lab auto-pause (lock #249) using the page's own code.
-   It cuts the Edge Lab functions out of index.html (CFG, wilson, tally, winReset, winPush,
-   triggerFromState, recoverCheck, replayScope), feeds one league+market scope with synthetic settled picks of a known
-   true win rate, and reports how often it pauses, when it first pauses, how many picks it plays or holds back and how
-   often it reopens. Nothing here touches the network or live data. Usage:
-     node tools/autopause-sim.js [--runs 2000] [--picks 200] [--perDay 3] [--seed 1] [--json] [--html path] */
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -38,8 +31,6 @@ function loadEdgeLab(htmlPath) {
 }
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 
-/* One scope, one run: picks arrive perDay a day; each row is graded at its settle time; replayScope replays the
-   prefix that has settled so far, exactly as the page does on every refresh. */
 function oneRun(EL, p, picks, perDay, seed) {
   const r = rng(seed), rows = [], t0 = Date.UTC(2026, 0, 1);
   for (let i = 0; i < picks; i++) {
@@ -47,7 +38,6 @@ function oneRun(EL, p, picks, perDay, seed) {
     rows.push({ league: "sim", market: "ft", result: r() < p ? "WIN" : "LOSS", settled: at, t: at, cap: at, p: null });
   }
   let first = null;
-  /* first-pause pick: smallest prefix whose replay has paused at least once (binary search; replay is monotone in pauses) */
   const fin = EL.replayScope(rows, EL.CFG.lm, rows[rows.length - 1].settled + 1);
   if (fin.pauses > 0) {
     let lo = 1, hi = picks;

@@ -1,25 +1,11 @@
-#!/usr/bin/env node
-/* BB-LEARNER-COMPLETION-V3 — seeded simulation of partial pooling in the league x market projection search, on synthetic
-   games with a KNOWN truth. Teams' scoring strengths drift as a random walk; in the "fast" league they drift quickly (so
-   Last-5 is genuinely better there), in the "stable" leagues slowly (Last-10 better), and "small_format" plays shorter
-   games (mean total ~150 instead of ~220), so it must never be pooled with the others. Each league's live default is the
-   engine's LIVE_BASELINE (Last-10). For a target league of small / medium / large sample, the search runs with pooling
-   ON and OFF on the same games; the chosen candidate is then scored on 4,000 fresh games of that league (the truth).
-   Reported: how often the shortlisted best candidate has the league's truly best window and offence weight, its true gain over the
-   incumbent (pts of absolute error per game; negative = better), the VALIDATED rate and the false-validation rate
-   (VALIDATED although not truly better). Usage: node tools/pooling-sim.js [--seeds 200] [--json] */
 "use strict";
 const path = require("path");
 const E = require(path.join(__dirname, "..", "shared", "bb-evidence-engine.js"));
 const T0 = Date.UTC(2026, 0, 3), DAY = 864e5;
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
 function gauss(r) { return Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(2 * Math.PI * r()); }
-/* jump: chance per game that a team's strength resets (injuries, trades, rotation changes); drift: slow random walk.
-   Measured truth (4,000 games): "fast" is best at offence weight 0.7, "stable" at 0.4, the live default is 0.5. */
 const TYPES = { fast: { jump: 0.3, jumpSd: 9, drift: 0, base: 110, noise: 7 }, stable: { jump: 0, jumpSd: 0, drift: 0.05, base: 110, noise: 9 }, small_format: { jump: 0.3, jumpSd: 7, drift: 0, base: 75, noise: 6 } };
 
-/* n games of one league; every team keeps its newest-first history, so each game's series is exactly what the page
-   would have captured (newest first, at most 10, only games before this one). */
 function league(name, type, n, seed, dayOffset) {
   const T = TYPES[type], r = rng(seed), teams = [];
   for (let t = 0; t < 12; t++) teams.push({ o: 4 * gauss(r), d: 4 * gauss(r), hS: [], hA: [] });
@@ -43,7 +29,6 @@ function league(name, type, n, seed, dayOffset) {
   }
   return out;
 }
-/* true mean absolute error of every grid setting in a league type (4,000 fresh games) */
 const truthCache = {};
 function truth(type) {
   if (truthCache[type]) return truthCache[type];
@@ -55,7 +40,6 @@ function truth(type) {
   return truthCache[type];
 }
 function one(targetType, nTarget, seed) {
-  /* parent: three stable leagues and one fast league of 400 games, plus the different-format league; the target is new */
   let b = [];
   b = b.concat(league("s1", "stable", 400, seed * 11 + 1, 0), league("s2", "stable", 400, seed * 11 + 2, 0), league("s3", "stable", 400, seed * 11 + 3, 0), league("f1", "fast", 400, seed * 11 + 4, 0), league("x1", "small_format", 400, seed * 11 + 5, 0));
   const target = league("target", targetType, nTarget, seed * 11 + 6, 60);

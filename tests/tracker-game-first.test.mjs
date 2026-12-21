@@ -2,7 +2,6 @@ import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
 const source = fs.readFileSync("index.html", "utf8");
-assert.ok(source.includes("BB-TRACKER-STATUS-GROUPED-SORT-V2"), "new tracker marker exists");
 const start = source.indexOf("function bbSortTrackedPicksByStatusAndStartTime(picks) {");
 assert.ok(start >= 0, "tracker sorter exists");
 const end = source.indexOf("function isTrackedPickVisibleOnPage", start);

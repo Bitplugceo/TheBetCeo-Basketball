@@ -1,33 +1,3 @@
-#!/usr/bin/env node
-/* BB-EVIDENCE-JOB-V1 — the 24/7 server-side run of the unified Evidence Engine.
-
-   Runs on a schedule (.github/workflows/evidence-engine.yml), independent of whether the app
-   is open. It:
-     1. lists every saved learner batch in R2 through the Worker (/learn-sync/v1/batches),
-     2. downloads them in pages of 40 (the Worker's per-request cap) and slims them,
-     3. runs shared/bb-evidence-engine.js (the SAME file the app inlines) over them,
-     4. stores the report through the Worker at /evidence/v1/report (R2: evidence/v1/<user>/),
-        where the app's Evidence Centre reads it.
-
-   It advances the live promotion registry (VALIDATED -> CANARY -> CHAMPION, with rollback)
-   that every device applies; nothing else here changes a live setting.
-
-   Environment:
-     BB_ENGINE_USER   optional secret — overrides the engine user key; without it the key
-                      pinned in index.html is used.
-     BB_ENGINE_PIN    the PIN secret; the job exchanges it for a Worker token (BB-PIN-LOCK-V3).
-     BB_WORKER_URL    optional — defaults to the BB_WORKER_BASE_URL constant in index.html.
-     BB_EVIDENCE_OUT  optional — local path for a copy of the report (workflow artifact).
-     BB_EVIDENCE_DRY  optional — "1" = READ-ONLY validation run (BB-LEARNER-COMPLETION-V3): reads the saved records and
-                      the live registry, runs the complete learner (gates, experiments, promotion and monitoring
-                      calculations), prints what it WOULD change, and proves nothing was written: every request other
-                      than a read (and the PIN unlock that issues the read token) is refused before it leaves, the
-                      registry object read is checked to be unchanged after the run, and the stored registry is
-                      read again at the end and compared with the one read at the start.
-                      NOTE: BB_EVIDENCE_VERIFY=1 is NOT a dry run: it uploads the report and advances the registry.
-
-   Exit codes: 0 success or "not configured" (missing secret is reported, not failed);
-   1 on any fetch/compute/upload failure so the scheduled run shows red. */
 "use strict";
 const fs = require("fs");
 const zlib = require("zlib");
@@ -47,9 +17,6 @@ function workerBase() {
   return m[1].replace(/\/+$/, "");
 }
 
-/* The engine user key every device uses: the tracker key pinned in index.html
-   (TRACKER_FIXED_USER_KEY). It ships to every browser, so it is not a secret; the optional
-   BB_ENGINE_USER repository secret overrides it. */
 function engineUser() {
   if (process.env.BB_ENGINE_USER) return String(process.env.BB_ENGINE_USER).trim();
   try {
@@ -59,8 +26,6 @@ function engineUser() {
   } catch (_e) { return ""; }
 }
 
-/* The league edge-threshold table the live engine starts from (protected floors). Read from
-   index.html so the report can show "current vs evidence" per league × market. */
 function leagueThresholdTable() {
   const src = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const start = src.indexOf("const LEAGUE_EDGE_POINT_THRESHOLDS = {");
@@ -98,8 +63,6 @@ async function getJson(url, user) {
   throw new Error("GET " + url.split("?")[0] + " failed after retries");
 }
 
-/* BB-EVIDENCE-BASE-V2: the saved base keeps, for each record, when the stored copy it learnt from was written.
-   A record is downloaded again exactly when it is new or was written again since (a later result, a repair). */
 async function loadBase(base, user) {
   const empty = { batches: {}, up: {}, loaded: false };
   const res = await fetch(base + "/evidence/v1/base", { headers: Object.assign({ "X-Engine-User": user }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}) });
@@ -108,12 +71,6 @@ async function loadBase(base, user) {
   const j = JSON.parse(zlib.gunzipSync(Buffer.from(await res.arrayBuffer())).toString("utf8"));
   return { batches: j.batches || {}, up: j.up || {}, loaded: true };
 }
-/* Which listed records must be downloaded: new ones, ones written again since the base read them, and any whose write
-   time is unknown (a base saved before V2, or a listing without times): those are re-read rather than trusted. */
-/* BB-LEARNER-REPAIR-V2: what the worker answered for the stored registry.
-   - no registry yet (promotions: null)       -> a first run may create one (base "none")
-   - a structurally valid v1/v2 registry      -> advanced; its updatedAtMs is the compare-and-swap base
-   - anything else (corrupt, unknown version) -> NOT advanced and NOT overwritten (promotions undefined) */
 function readRegistry(pr) {
   if (!pr || pr.ok !== true) return { promotions: undefined, registryBase: null, registryProblem: "answer malformed" };
   if (pr.promotions == null) return { promotions: null, registryBase: null, registryProblem: null };
@@ -123,13 +80,9 @@ function readRegistry(pr) {
   return { promotions: pr.promotions, registryBase: up > 0 ? String(Math.floor(up)) : "none", registryProblem: null };
 }
 function needsDownload(ids, listUp, saved) {
-  /* BB-EVIDENCE-POOLED-V1: a copy saved in an older slim shape (before markets kept baseThreshold) is re-read once */
   return ids.filter(id => !saved.batches[id] || saved.batches[id].slimV !== BBEvidence.SLIM_VERSION || !(saved.up[id] > 0) || !(listUp[id] > 0) || listUp[id] !== saved.up[id]);
 }
-/* The records in the order the engine has always read them (by id, the storage listing order). */
 function ordered(batches) { return Object.keys(batches).sort().map(id => batches[id]); }
-/* BB-LEARNER-COMPLETION-V3: in a dry run no request may write. Only GET (and the PIN unlock, which issues a read token and
-   writes nothing the learner owns) may leave; anything else throws before it is sent. */
 const realFetch = globalThis.fetch;
 const sent = [];
 function guardedFetch(url, init) {
@@ -139,7 +92,6 @@ function guardedFetch(url, init) {
   sent.push(method + " " + u.replace(/^https?:\/\/[^/]+/, "").replace(/\?.*$/, ""));
   return realFetch(url, init);
 }
-/* What a dry run reports: the full learner's decisions, without acting on any of them. */
 function dryRunSummary(report, promotionsIn, rows) {
   const out = { engine: report.engine, records: report.source && report.source.batchesUsed, coverage: report.coverage.totals, experiments: report.summary, validated: [], promising: [], wouldChange: report.promotionChanges || [], live: [], windows: {}, pooling: { used: 0, notUsed: 0 } };
   report.experiments.forEach(e => {
@@ -166,7 +118,7 @@ function dryRunSummary(report, promotionsIn, rows) {
 }
 async function main() {
   const DRY = process.env.BB_EVIDENCE_DRY === "1";
-  globalThis.fetch = guardedFetch; /* every request of this job goes through the dry-run guard */
+  globalThis.fetch = guardedFetch;
   const user = engineUser();
   if (!/^[a-zA-Z0-9_-]{8,120}$/.test(user)) {
     console.log("Evidence job not configured: no engine user key (TRACKER_FIXED_USER_KEY in index.html is empty and no BB_ENGINE_USER secret is set). Nothing was run.");
@@ -179,7 +131,7 @@ async function main() {
   const ids = Array.isArray(list.ids) ? list.ids : [];
   const listUp = list.up && typeof list.up === "object" ? list.up : {};
   console.log("Saved learner batches listed: " + ids.length + (list.truncated ? " (listing truncated by the Worker cap)" : ""));
-  /* Everything already learnt from is kept in one saved file. A record the owner deleted (tombstone) leaves it too. */
+  /* Design: What was already learnt is kept in one file; a deleted record leaves it too. */
   const saved = await loadBase(base, user);
   const tombs = new Set(Array.isArray(list.tombs) ? list.tombs.map(String) : []);
   let dropped = 0;
@@ -197,8 +149,6 @@ async function main() {
   await fetchSlim(want, s => { saved.batches[s.id] = s; if (listUp[s.id] > 0) saved.up[s.id] = listUp[s.id]; else delete saved.up[s.id]; fetched++; });
   const slim = ordered(saved.batches);
   console.log("Batches downloaded this run: " + fetched + " · learning from " + slim.length + " records in total (" + (slim.length - ids.length > 0 ? (slim.length - ids.length) + " kept only in the base" : "all still stored") + ")");
-  /* BB_EVIDENCE_VERIFY=1: proof that learning from the saved base gives exactly what learning from a fresh full download
-     gives. Every listed record is downloaded again and compared, then the engine runs on both and the reports compared. */
   if (process.env.BB_EVIDENCE_VERIFY === "1") {
     const fresh = {};
     await fetchSlim(ids, s => { fresh[s.id] = s; });
@@ -217,8 +167,6 @@ async function main() {
     if (differ || missingInBase || a !== b) throw new Error("verification failed: the saved base does not match a fresh download; the base is not saved this run");
   }
   const rows = BBEvidence.flatten(slim);
-  /* BB-EVIDENCE-PROMOTION-V1: continue the live promotion state machine from where the last
-     run left it (CANARY monitoring, CHAMPION monitoring, rollbacks). */
   let promotions = null, registryBase = null, registryProblem = null;
   try {
     const pr = await getJson(base + "/evidence/v1/promotions", user);
@@ -247,7 +195,6 @@ async function main() {
   if (process.env.BB_EVIDENCE_OUT) fs.writeFileSync(process.env.BB_EVIDENCE_OUT, JSON.stringify(report, null, 2));
   if (DRY) {
     const sum = dryRunSummary(report, promotions, rows);
-    /* the same evidence twice: the learner must give the same decisions (no hidden state, no new look spent) */
     const again = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, nowMs: report.generatedAtMs });
     const strip = r => { const c = JSON.parse(JSON.stringify(r)); delete c.generatedAtMs; delete c.runtimeMs; delete c.source; if (c.promotions) delete c.promotions.updatedAtMs; return JSON.stringify(c); };
     const first = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, nowMs: report.generatedAtMs });
@@ -262,7 +209,6 @@ async function main() {
     if (sum.writesSent !== 0 || !sum.storedRegistryUnchanged || !sum.deterministic) throw new Error("dry-run validation failed");
     return 0;
   }
-  /* BB-LEARNER-REPAIR-V2: compare-and-swap on the registry this run read; a registry this run must not touch is not sent */
   if (promotions === undefined) { const r2 = JSON.parse(text); r2.promotions = null; text = JSON.stringify(r2); }
   const res = await fetch(base + "/evidence/v1/report", { method: "POST", headers: Object.assign({ "X-Engine-User": user, "Content-Type": "application/json", "X-Registry-Base": registryBase == null ? "none" : registryBase }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}), body: text });
   const out = await res.json().catch(() => null);

@@ -1,15 +1,5 @@
 name: Evidence Engine (24/7 learner research)
 
-# The unified Evidence Engine runs here, server-side, so learning continues while the app is
-# closed. The free-plan Worker cannot run the statistics (~8 ms CPU per tick); this job runs
-# the SAME shared/bb-evidence-engine.js in Node, reads saved learner batches from R2 through
-# the Worker, and stores the report back in R2 (evidence/v1/<user>/) for the app to show.
-# It also advances the live promotion registry (BB-EVIDENCE-PROMOTION-V1): VALIDATED ->
-# CANARY (20% of games) -> CHAMPION, with automatic rollback on fresh games.
-#
-# The engine user key defaults to the tracker key pinned in index.html (it ships to every
-# browser); an optional BB_ENGINE_USER repository secret overrides it.
-
 on:
   schedule:
     - cron: "17 */6 * * *"
@@ -37,10 +27,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      # Cloudflare's free plan allows 100,000 worker requests a day for the whole basketball account (owner order 18 Dec 2026:
-      # background jobs may use the account up to 95,000 (95k background cap, 5k kept for the app). Before each run the job reads today's REAL count from Cloudflare's
-      # analytics (read-only, the deploy token) - the app, the cron, the bb-engine proxy hops and every job included - and
-      # skips the run at 95,000; a run that starts gets at most half of what is left (a page request can cost two).
       - name: Check today's Cloudflare usage
         id: cf
         env:

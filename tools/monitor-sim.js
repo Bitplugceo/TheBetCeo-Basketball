@@ -1,22 +1,9 @@
-#!/usr/bin/env node
-/* BB-LEARNER-COMPLETION-V3 — seeded simulation of the WHOLE repeated-monitoring process of a canary and of a champion:
-   games arrive day by day, results settle (some late, some never), the scheduled job runs (every 6 h, or late), and at
-   every run the engine's own canaryMonitor / championMonitor decides on everything settled so far. Measures, per truth:
-   false rollback, correct rollback, PASS (promotion) rate, and the games needed to decide. Synthetic data only.
-
-   One threshold scope (l1|ft): the control plays edges >= 4.5, the candidate >= 6, so the two differ only on the
-   games with an edge in [4.5, 6) (about 19% of games). Prices 1.80 (break-even 55.6%). The truth is the win rate of
-   those games (pBand): below break-even the candidate (skipping them) is better, above it is worse.
-
-   Usage: node tools/monitor-sim.js [--seeds 1000] [--phase canary|champion|both] [--old path/to/old-engine.js] [--json]
-          [--full 50]  (also run N seeds end to end through advancePromotions to prove the shortcut is identical) */
 "use strict";
 const path = require("path");
 const E = require(path.join(__dirname, "..", "shared", "bb-evidence-engine.js"));
 const DAY = 864e5, T0 = Date.UTC(2026, 0, 5), BE = 1 / 1.8;
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
 
-/* pBand(dayIndex, gameIndex, dayShock) ; truth = sign of the true mean loss difference (candidate - control) */
 const SCENARIOS = {
   identical: { truth: "equal", identical: true, p: () => BE, note: "candidate setting identical to the incumbent (every difference is exactly 0)" },
   equal: { truth: "equal", p: () => BE, note: "different setting, exactly equal value (band at break-even)" },
@@ -30,7 +17,6 @@ const SCENARIOS = {
   delayed_runs: { truth: "equal", p: () => BE, delayed: true, note: "equal value; the job runs late and irregularly (gaps of 6 h to 5 days)" }
 };
 
-/* games of one history: {key, t (event ms), at (ms the result is available, Infinity = never), edge, win} */
 function games(sc, days, perDay, seed) {
   const r = rng(seed), out = [];
   for (let d = 0; d < days; d++) {
@@ -49,17 +35,14 @@ function games(sc, days, perDay, seed) {
   return out;
 }
 const ret = (g, thr) => (g.edge >= thr ? (g.win ? 0.8 : -1) : 0);
-/* candidate loss minus control loss = -(return cand - return ctrl) */
 function diff(sc, g) { return sc.identical ? 0 : -(ret(g, 6) - ret(g, 4.5)); }
 function runTimes(sc, days, seed) {
   const out = [];
-  /* runs continue 7 days past the last game, so a late run still sees the canary reach its expiry */
   if (!sc.delayed) { for (let t = T0 + 6 * 3600e3; t <= T0 + days * DAY + 7 * DAY; t += 6 * 3600e3) out.push(t); return out; }
   const r = rng(seed ^ 0x9e3779b9);
   for (let t = T0 + 6 * 3600e3; t <= T0 + days * DAY + 7 * DAY; t += Math.round((0.25 + r() * 4.75) * DAY)) out.push(t);
   return out;
 }
-/* Observations visible at run time T, in the order the games were played (what freshDiffs gives the monitor). */
 function visible(sc, gs, T) { return gs.filter((g) => g.at <= T).map((g) => ({ v: diff(sc, g), t: g.t })); }
 
 function canaryRun(Eng, sc, seed, opt) {
@@ -75,7 +58,7 @@ function canaryRun(Eng, sc, seed, opt) {
 }
 function championRun(Eng, sc, seed, opt) {
   const days = opt.championDays, gs = games(sc, days, opt.perDay, seed);
-  const runs = runTimes(sc, days, seed).filter((_, i) => sc.delayed || i % 4 === 3); /* one run a day (the decision only depends on what has settled) */
+  const runs = runTimes(sc, days, seed).filter((_, i) => sc.delayed || i % 4 === 3);
   for (const T of runs) {
     const obs = visible(sc, gs, T);
     const m = Eng.harmSequence ? Eng.championMonitor(obs, { sinceMs: T0 }) : Eng.championMonitor(obs.map((o) => o.v));
@@ -97,7 +80,6 @@ function summarize(name, phase, res) {
   o.note = sc.note;
   return o;
 }
-/* end-to-end: the same canary through advancePromotions on flattened records, proving the shortcut above is exact */
 function fullCanary(sc, seed, opt) {
   const days = 60, gs = games(sc, days, opt.perDay, seed), runs = runTimes(sc, days, seed);
   const rec = (g) => ({ id: g.key, league: "l1", eventId: g.key.split("|")[1], eventIdVerified: true, eventIdentityVerified: true, competitionId: "c1", eventDateMs: g.t, capturedAtMs: g.t - 7200e3, teamAName: "A" + g.key, teamBName: "B" + g.key,
@@ -127,7 +109,6 @@ function simulate(opt) {
     for (const name of opt.scenarios) for (let s = 0; s < opt.full; s++) { total++; if (fullCanary(SCENARIOS[name], 1 + s, opt) === canaryRun(E, SCENARIOS[name], 1 + s, opt).verdict) same++; }
     out.endToEndAgreement = { seeds: total, identicalVerdicts: same };
   }
-  /* the same accumulated evidence checked 10 times: the decision never changes and no PASS look is used twice */
   {
     const sc = SCENARIOS.slightly_better, gs = games(sc, 30, opt.perDay, 7), obs = visible(sc, gs, T0 + 30 * DAY);
     let used = [], verdicts = new Set(), looks = [];

@@ -12,11 +12,10 @@ function blockAfter(startText, endText) {
 }
 const raid = blockAfter('await runStage("pull latest server state"', 'await runStage("reconcile buckets"');
 const chunks = blockAfter("async function bbTk3FetchChunks(ids, manifest) {", "var bbTk3Serial = Promise.resolve();");
-const archive = blockAfter("async function bbArchivePull(sub) {", "/* The one envelope writer");
+const archive = blockAfter("async function bbArchivePull(sub) {", "async function bbArchiveWriteRecord");
 const writeVerify = blockAfter("async function bbArchiveWriteAndVerifyPick(rec) {", "async function bbArchiveFlushSamples()");
 const flush = blockAfter("async function bbArchiveFlushSamples() {", "async function bbArchiveVerifyPendingPicks()");
 const trackerPush = blockAfter("async function pushTrackerStateToServer(state, isExit = false) {", "async function _flushTrackerSaveUnsafe()");
-ok("reliability patch marker exists", html.includes("BB-TRACKER-RUNTIME-RELIABILITY-V1"));
 ok("raid reuses any in-flight hydration instead of forcing a duplicate", raid.includes("hydrateTrackedPicks(false)"));
 ok("raid server-state pull has a realistic 90-second deadline", /},\s*9e4\);/.test(raid));
 ok("tracker chunk reads use bounded concurrency capped at three", /Math\.min\(3,\s*bundles\.length\)/.test(chunks));

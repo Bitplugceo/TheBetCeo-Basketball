@@ -1,12 +1,3 @@
-#!/usr/bin/env node
-/* BB-LEARNER-REPAIR-V2 — seeded simulation of the whole promotion path (experiment -> repeated-testing control ->
-   canary -> champion) on synthetic games with a KNOWN truth, to measure how often the learner promotes something that
-   is not really better (false promotion) and how often it misses a real improvement. Synthetic data only; nothing is
-   fetched. One league (l1), one market (ft), incumbent edge threshold 4 pts, unpriced plays valued at 1.80.
-   Usage: node tools/learner-sim.js [--seeds 100] [--events 3000] [--scenarios genuine,neutral,...] [--engine path] [--json]
-   BB-LEARNER-COMPLETION-V3: the canary is followed run by run (the job runs every 6 h while 400 fresh games settle), as in
-   production, so the planned-look bookkeeping and the sequential harm monitor are measured as they really act; rates
-   carry 95% Wilson intervals; --engine runs the same simulation on another copy of the engine (before/after). */
 "use strict";
 const path = require("path");
 let E = require("../shared/bb-evidence-engine.js");
@@ -14,7 +5,6 @@ function useEngine(p) { E = require(path.resolve(p)); return E; }
 const DAY = 864e5, T0 = Date.UTC(2026, 0, 1);
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
 
-/* true win probability of a pick with edge e (2..10 pts) at time fraction f (0..1 of the history), per scenario */
 const SCENARIOS = {
   genuine: { better: true, p: (e) => (e >= 6 ? 0.62 : 0.48), note: "edges 4-6 lose (48%), 6+ win 62%: raising 4 -> 6 is a real gain" },
   genuine_strong: { better: true, p: (e) => (e >= 6 ? 0.66 : 0.4), note: "edges 4-6 lose badly (40%), 6+ win 66%: a large real gain" },
@@ -30,9 +20,8 @@ const SCENARIOS = {
 
 function game(i, ev, e, win, identity) {
   return { id: (identity === false ? "u" : "g") + i, league: "l1", eventId: String((identity === false ? 5e6 : 1e6) + i), eventIdVerified: true, eventIdentityVerified: identity !== false, competitionId: "c1",
-    eventDateMs: ev, capturedAtMs: ev - 7200e3, teamAName: (identity === false ? "UA" : "A") + i, teamBName: (identity === false ? "UB" : "B") + i, /* distinct games, not duplicates of the verified ones */
+    eventDateMs: ev, capturedAtMs: ev - 7200e3, teamAName: (identity === false ? "UA" : "A") + i, teamBName: (identity === false ? "UB" : "B") + i,
     markets: [{ marketKey: "ft", line: 100, side: "OVER", edge: e, baseThreshold: 4, decision: e >= 4 ? "PLAY" : "NO PLAY", gateClass: e >= 4 ? "PLAY" : "THRESHOLD_BLOCK", odds: null, result: win ? "WIN" : "LOSS", actualValue: win ? 110 : 90,
-      /* captured by the repaired page: buffer provenance present, line not moved */
       features: { bbBufV: "BB-BUFFER-LINE-V1", bbBufSteps: 0 } }] };
 }
 function history(sc, n, seed) {
@@ -58,8 +47,6 @@ function runOne(name, seed, events) {
   const live = reg && Object.keys(reg.entries).map((k) => reg.entries[k]).filter((e) => e.challenger);
   let outcome = "NO_CANARY", decidedAfter = null;
   if (live && live.length) {
-    /* canary on up to 400 fresh games (8 a day, about 50 days) from the same truth (or the reversed one), followed run by
-       run: the job runs every 6 h and sees the games settled by then (3 h after the start) */
     const fr = freshRows(sc, 400, seed * 7 + 1, nowMs), key = live[0].key, end = fr[fr.length - 1].eventMs + 7 * DAY;
     for (let T = nowMs + 6 * 3600e3; T <= end; T += 6 * 3600e3) {
       const seen = fr.filter((r) => r.eventMs + 3 * 3600e3 <= T);
@@ -71,14 +58,13 @@ function runOne(name, seed, events) {
   }
   return { validated: validated.length > 0, canary: !!(live && live.length), outcome: outcome, decidedAfter: decidedAfter };
 }
-/* repeated testing: the same neutral history re-tested as it grows, 10 runs, carrying the look ledger */
 function runRepeated(seed, events) {
   const sc = SCENARIOS.neutral, all = history(sc, events + 9 * 300, seed);
   let prev = null, anyValidated = false;
   for (let k = 0; k < 10; k++) {
     const n = events + k * 300, b = all.slice(0, n), nowMs = T0 + n * 3 * 3600e3 + DAY;
     const rep = E.runAll(b, { promotions: prev, nowMs: nowMs, currentThreshold: { "l1|ft": 4 } });
-    prev = rep.promotions; /* the look ledger travels in the registry, as in production */
+    prev = rep.promotions;
     if (rep.experiments.some((x) => x.status === "VALIDATED" && /edge_threshold/.test(x.experiment))) anyValidated = true;
   }
   return anyValidated;

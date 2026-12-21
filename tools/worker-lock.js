@@ -1,6 +1,3 @@
-/* BB-PIN-LOCK-V3: the Worker refuses every request without a PIN token. Scheduled jobs get one
-   from /lock/v1/unlock with the BB_ENGINE_PIN repository secret (the same secret the deploy
-   workflow gives the Worker). Returns { token, exp }, or null when the Worker has no PIN set. */
 "use strict";
 async function workerLockToken(base) {
   const pin = String(process.env.BB_ENGINE_PIN || "").trim();

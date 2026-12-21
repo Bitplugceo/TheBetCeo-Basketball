@@ -1,4 +1,4 @@
-/* LOCK-RANK-V1 on the basketball page: selectLock ([AUDIT-LOCKED I29]) stays the current rule; the evidence rule chooses
+/* LOCK-RANK-V1 on the basketball page: selectLock stays the current rule; the evidence rule chooses
    only among the picks selectLock could lock. Checks that bbLockRankPool repeats selectLock's eligibility, then the lock
    choice with a synthetic tracker history. Test data only; every non-file request is aborted. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");

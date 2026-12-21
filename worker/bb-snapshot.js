@@ -1,28 +1,6 @@
-/* BB-SB-SNAPSHOT-V1 (owner order 17 Dec 2026: "pause Cloudbet, use SportyBet the way the tennis engine does").
-
-   SportyBet lines for the whole basketball slate come from ONE stored snapshot, built by the cron:
-     - each cron run sends at most ONE SportyBet request: one page (100 matches) of
-       factsCenter/pcUpcomingEvents?sportId=sr:sport:2&marketId=<the engine's markets>
-     - SportyBet reads are at least 10 minutes apart (the tennis engine's evidence, 17 Dec 2026: every
-       request sent 10 min or more after the previous one was answered; every refusal came sooner)
-     - a refusal ("rate limit", bizCode 19411, HTTP 429) pauses all snapshot reads for 10 min, doubling up to 4 h,
-       exactly the tennis engine's rule (BB-SB-SNAPSHOT-V3, owner order 18 Dec 2026: "exactly like tennis");
-       one clean answer resets it. At most 400 SportyBet reads a day (tennis DAILY_CAP); the 10-min floor keeps it near 144.
-     - headers (BB-SB-SNAPSHOT-V3): the worker keeps the headers it has always sent while SportyBet refuses basketball.
-       The first read SportyBet answers with them is recorded (meta.liftedAt); from then on the reads go out with the
-       tennis engine's plain read headers, so after the block is lifted basketball reads exactly like tennis.
-       The headers are never changed to get an answer while SportyBet refuses.
-       A request the worker's own gate held back (deps answer gateWait) reached nobody: no pause, no log entry. The request also goes through the worker's SportyBet gate, so a refusal
-       anywhere stops every other SportyBet call too.
-     - pages are merged: the page just read replaces what was stored from that page number, the other pages
-       stay (dropped after 90 min), started matches are dropped. The snapshot's time is its OLDEST page.
-   The page's line readers (/sporty/list, /sporty/event, /sporty/events) are answered from the stored snapshot:
-   no user action ever sends a request to SportyBet for lines. Cloudbet stays in the worker, unused (paused).
-
-   Market ids (the same ids the Cloudbet mapper produced, so the page reads them unchanged):
-     219 winner · 223 handicap · 225 total · 68 1st half total · 90 2nd half total
-     227 / 228 home / away team total · 69 / 70 home / away 1st half team total · 236 quarter total
-   SportyBet's main line is the market with favourite:1; it is served as cbMain:true (the flag the page uses). */
+/* LOCKED INPUT FILE. Owner order (21 Dec 2026): this code fetches or reads stats, fixtures or market lines. No AI model or developer may
+   change, rename, refactor or "fix" it unless the owner asks for that change in their own words.
+   tests/locked-inputs.test.mjs fails, and the worker is not deployed, when it is changed. */
 
 export const BBS_SPORT = "sr:sport:2";
 export const BBS_MARKETS = ["219", "223", "225", "68", "90", "227", "228", "69", "70", "236"];
@@ -38,7 +16,6 @@ export function bbsListPath(page, size) {
   return "pcUpcomingEvents?sportId=" + encodeURIComponent(BBS_SPORT) + "&marketId=" + BBS_MARKETS.join(",") + "&pageSize=" + (size || BBS_PAGE) + "&pageNum=" + page;
 }
 
-/* Simulated / virtual / e-sport basketball is never part of the engine's slate. */
 export function bbsBlocked(cat, tn) {
   const s = String(cat || "") + " " + String(tn || "");
   return /simulated|\bsrl\b|virtual|\bebasketball\b|e-basketball|esoccer|\b2k\d*\b/i.test(s);
@@ -46,7 +23,6 @@ export function bbsBlocked(cat, tn) {
 
 const num = (x) => { const n = Number(x); return Number.isFinite(n) ? n : null; };
 
-/* One SportyBet market, trimmed to what the page reads. */
 export function bbsMarket(m) {
   if (!m || m.id == null) return null;
   const id = String(m.id); if (!BBS_MARKETS.includes(id)) return null;
@@ -60,7 +36,6 @@ export function bbsMarket(m) {
   };
 }
 
-/* One SportyBet event -> the event shape /sporty/list served before (flat, with __tn / __tid / __tcat). */
 export function bbsEvent(e, t) {
   if (!e || !e.eventId) return { skip: "no id" };
   const c = (e.sport && e.sport.category) || {}, tour = c.tournament || {};
@@ -82,7 +57,6 @@ export function bbsRawCount(body) {
   return tours.reduce((s, t) => s + (Array.isArray(t.events) ? t.events.length : 0), 0);
 }
 
-/* One list page merged into the stored snapshot (same rules as the tennis engine's mergeSnapshotPage). */
 export function bbsMerge(prev, body, pageNum, at, size) {
   const d = body && body.data; const tours = Array.isArray(d) ? d : (d && Array.isArray(d.tournaments) ? d.tournaments : []);
   const asked = size || BBS_PAGE, raw = bbsRawCount(body), totalNum = Number(d && d.totalNum) || raw;
@@ -101,8 +75,6 @@ export function bbsMerge(prev, body, pageNum, at, size) {
     partial: have < nPages, next: pageNum >= nPages ? 1 : pageNum + 1, skipped, events };
 }
 
-/* Due when a page is missing, or the oldest page is older than (pages x 10 min); never sooner than 10 min after
-   the last request, and never while paused. */
 export function bbsDue(snap, meta, now) {
   meta = meta || {};
   if (Number(meta.pausedUntil) > now) return { due: false, why: "paused" };
@@ -112,10 +84,8 @@ export function bbsDue(snap, meta, now) {
   return now - oldest >= (snap.nPages || 1) * BBS_GAP_MS - 30e3 ? { due: true, page: snap.next || 1 } : { due: false, why: "fresh" };
 }
 
-/* Which bucket file holds an event (so /sporty/event reads a small file, not the whole slate). */
 export function bbsBucket(eventId) { const m = /(\d+)$/.exec(String(eventId || "")); return m ? Number(m[1].slice(-6)) % BBS_BUCKETS : 0; }
 
-/* Pre-built answers, written once per refresh so a page request never parses the whole snapshot. */
 export function bbsFiles(snap, now) {
   const files = {}; const ev = (snap.events || []).filter((e) => e.estimateStartTime > now);
   const pages = Math.max(1, Math.ceil(ev.length / BBS_PAGE));
@@ -131,7 +101,6 @@ export function bbsFiles(snap, now) {
   return files;
 }
 
-/* The cron step. deps.fetchPage(page, size) -> { status, text, rateLimited, error }. Sends at most one request. */
 export async function bbsRefresh(env, deps, now) {
   now = now || Date.now();
   const B = env && env.BRAIN_BUCKET; if (!B) return { ok: false, error: "no_store" };
@@ -164,25 +133,22 @@ export async function bbsRefresh(env, deps, now) {
     await put("meta.json", meta); return { ok: false, job: "snapshot", page, error: meta.lastErr };
   }
   meta.pauseMs = 0; meta.pausedUntil = 0; meta.lastErr = null; meta.lastOkAt = now;
-  if (!meta.liftedAt) meta.liftedAt = now; /* SportyBet answered basketball: from the next read on, tennis headers */
+  if (!meta.liftedAt) meta.liftedAt = now;
   const merged = bbsMerge(snap, body, page, now, size);
   meta.log.push({ at: now, page, status: out.status, rows: bbsRawCount(body), n: merged.n, nPages: merged.nPages, headers });
   const files = bbsFiles(merged, now);
   await put("snap.json", merged);
   await Promise.all(Object.keys(files).map((k) => put(k, files[k])));
-  /* list pages beyond the new count are stale: replace with empty end-of-data pages */
   const pagesNow = files["index.json"].pages; for (let p = pagesNow + 1; p <= (Number(meta.listPages) || 0); p++) await put("list-" + p + ".json", { page: p, pageSize: BBS_PAGE, totalNum: files["index.json"].n, eventCount: 0, hasMore: false, endOfData: true, events: [], data: { tournaments: [] } });
   meta.listPages = pagesNow;
   await put("meta.json", meta);
   return { ok: true, job: "snapshot", page, rows: bbsRawCount(body), n: merged.n, pages: merged.pages, nPages: merged.nPages, partial: merged.partial, next: merged.next, skipped: merged.skipped };
 }
 
-/* ---------- reads for the page (R2 only, never SportyBet) ---------- */
 async function readText(env, k) { try { const o = await env.BRAIN_BUCKET.get(BBS_PREFIX + k); return o ? await o.text() : null; } catch (_e) { return null; } }
 export async function bbsIndex(env) { const t = await readText(env, "index.json"); try { return t ? JSON.parse(t) : null; } catch (_e) { return null; } }
 export async function bbsMeta(env) { const t = await readText(env, "meta.json"); try { return t ? JSON.parse(t) : {}; } catch (_e) { return {}; } }
 
-/* GET /sporty/list?page=N : the stored list page, wrapped in the envelope the page already reads. */
 export async function bbsListResponse(env, page, now) {
   const idx = await bbsIndex(env);
   if (!idx) return { status: 503, body: { ok: false, error: "snapshot_not_ready", provider: "sportybet-snapshot", detail: "The SportyBet line snapshot has not been built yet (the cron builds it within ~10 minutes)." } };
@@ -192,7 +158,6 @@ export async function bbsListResponse(env, page, now) {
   return { status: 200, ageMs, body: Object.assign({ bizCode: 10000, ok: true, route: "/sporty/list", provider: "sportybet-snapshot", partial: !!idx.partial, errors: [], cached: true, stale: ageMs > 15 * 60e3, staleAgeMs: ageMs > 15 * 60e3 ? ageMs : 0, snapshotAt: idx.at, snapshotAgeMs: ageMs, at: Date.now() }, L) };
 }
 
-/* GET /sporty/event?id= : one match from the snapshot, in the envelope the page already reads. */
 export async function bbsEventResponse(env, rawId, now) {
   const m = /^(?:sr:match:)?(\d{1,12})$/.exec(String(rawId || ""));
   if (!m) return { status: 400, body: { ok: false, error: "bad_id", hint: "id must be numeric or sr:match:12345", provider: "sportybet-snapshot" } };

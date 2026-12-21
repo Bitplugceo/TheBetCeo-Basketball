@@ -1,20 +1,4 @@
-#!/usr/bin/env node
-/* BB-SHADOW-SLATE-V1 — 24/7 whole-slate shadow predictions (owner order 2026-12-14).
-
-   Runs the real app (index.html) in headless Chromium as a SHADOW instance
-   (index.html?bbShadowSlate=1). The instance predicts every upcoming game of every league
-   with an automatic fixture provider, exactly as a user would (select match -> fetch stats
-   and lines -> Run), and the learner captures each prediction marked shadowSlate:true and
-   uploads it to R2 (learn-sync). Nothing reaches the user's tracker: the shadow guard at the
-   top of index.html blocks every Worker write except the learner batch upload.
-
-   Environment:
-     BB_SHADOW_MAX        games per run (default 60)
-     BB_SHADOW_HORIZON_H  predict games starting within this many hours (default 36)
-     BB_SHADOW_LEAGUES    optional comma list of league keys
-     BB_SHADOW_DRY        "1" = list due games only, predict nothing
-     BB_SHADOW_TIMEOUT_MIN overall budget (default 50)
-     BB_SHADOW_OUT        optional path for the run status JSON */
+/* Design: This runs the real page and predicts every upcoming game the way a user would. */
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -26,9 +10,7 @@ function workerBaseUrl() {
   const m = fs.readFileSync(path.join(ROOT, "index.html"), "utf8").match(/var BB_WORKER_BASE_URL = "([^"]+)"/);
   return m ? m[1].replace(/\/+$/, "") : "";
 }
-/* BB-PIN-LOCK-V3: each headless page gets the job's PIN token before any app script runs */
 let LOCK = null;
-/* APP-SETTINGS-V1: the prediction mode the app saved on the Worker (normal / hard / strong); the slate predicts in it */
 let SHADOW_MODE = "hard";
 async function withLock(ctx) {
   if (LOCK) await ctx.addInitScript(t => { try { localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify(t)); } catch (_e) {} }, LOCK);
@@ -72,10 +54,7 @@ async function main() {
   if (process.env.BB_SHADOW_DRY === "1") qs.set("dryRun", "1");
   if (process.env.BB_SHADOW_RECONSTRUCT === "1") qs.set("reconstruct", "1");
 
-  /* BB-WORKER-BUDGET-V1: the Workers free plan allows 100,000 requests a day for the whole
-     account, and the owner's live app needs most of them. Every request this run sends to the
-     Worker is counted (by the browser, so nothing is missed) and the run stops at
-     BB_WORKER_RUN_CAP (default 5000). */
+  /* Design: The run stops at its request cap, so the live app always has requests left. */
   let runCap = Math.max(200, Number(process.env.BB_WORKER_RUN_CAP) || 5000);
   const wk = { sent: 0, byRoute: {} };
   function wkRoute(u) {
@@ -92,19 +71,13 @@ async function main() {
     LOCK = await workerLockToken(workerBaseUrl());
     await loadShadowMode();
   }
-  /* BB-DAILY-BUDGET-V1: every background job shares one daily allowance kept by the Worker. A job only runs
-     what is left of it today; when the allowance is used up (or cannot be read) it stops without an error. */
   const jobName = process.env.BB_SHADOW_RECONSTRUCT === "1" ? "rebuild" : "slate";
   const budgetFetch = async (method, body) => {
     const h = Object.assign({ Accept: "application/json" }, method === "POST" ? { "Content-Type": "application/json" } : {}, LOCK && LOCK.token ? { "X-Engine-Proxy-Token": LOCK.token } : {});
     const r = await fetch(workerBaseUrl() + "/budget/v1/automation", { method, headers: h, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => null); if (!r.ok || !j || !j.ok) throw new Error("budget route HTTP " + r.status); return j;
   };
-  /* BB-CF-GUARD-V2 (owner order 21 Dec 2026: background jobs may use the account up to 95,000 a day, leaving 5,000 for app use). The workflow
-     reads the account's REAL count for today from Cloudflare's analytics and passes what is left below 95,000
-     (BB_CF_LEFT). A page request can cost the account two requests (/bb/* goes on to the bb-engine worker), so a
-     run gets at most half of it. Without that reading (no token, analytics down) the old blind allowance applies:
-     40,000 counted requests a day for all background jobs together. */
+  /* Design: Background jobs may use the account up to 95,000 requests a day; 5,000 stay for the app. */
   const BLIND_DAILY = 40000;
   const cfLeftRaw = String(process.env.BB_CF_LEFT || "").trim();
   const cfLeft = /^\d+$/.test(cfLeftRaw) ? Number(cfLeftRaw) : null;
@@ -112,9 +85,6 @@ async function main() {
   try {
     const b = await budgetFetch("GET");
     if (cfLeft != null) {
-      /* BB-CF-PACE-V1 (18 Dec 2026): spread what is left over the hours left in the UTC day (at most twice the even
-         pace, never under 1,000 page requests while that much is left), so an early heavy hour cannot use the whole
-         95,000 and stop the slate for the rest of the day. */
       const half = Math.floor(cfLeft / 2), hoursLeft = Math.max(1, 24 - new Date().getUTCHours());
       const paced = Math.min(half, Math.max(1000, Math.floor(2 * half / hoursLeft)));
       budgetLeft = Math.min(b.left, paced);
@@ -136,9 +106,6 @@ async function main() {
   const srv = await serve();
   const port = srv.address().port;
   const pageErrors = [];
-  /* BB-FAST-REPREDICT-V1: a slate run saves each game's inputs; before they are uploaded, a
-     separate clean page (no fetched data, no uploads) rebuilds every prediction from its
-     snapshot alone. Only identical results make a snapshot usable by the app. */
   const FAST = process.env.BB_SHADOW_RECONSTRUCT !== "1" && process.env.BB_FAST_VERIFY !== "0";
   const VERIFY_MS = 22 * 60000;
   async function verifySnapshots(browser, snaps, deadlineMs) {
@@ -166,13 +133,11 @@ async function main() {
     } finally { await ctx.close().catch(() => {}); }
     return verdicts;
   }
-  /* One page session. A crashed page (out of memory on long runs) returns its last status. */
   async function runOnce(params, sessionBudgetMs, skipKeys) {
     const browser = await chromium.launch(process.env.BB_CHROMIUM_PATH ? { executablePath: process.env.BB_CHROMIUM_PATH } : {});
     let st = null;
     try {
-      /* BB-SHADOW-SLATE-V2: slate runs use Nigerian time (Africa/Lagos), so "today" and the
-         end-of-day window match the owner's day, which starts at 12:00 AM WAT */
+      /* Design: Days follow Nigerian time. */
       const ctx = await browser.newContext(Object.assign({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } }, params.reconstruct === "1" ? {} : { timezoneId: process.env.BB_SHADOW_TZ || "Africa/Lagos" }));
       await withLock(ctx);
       if (skipKeys && skipKeys.length) await ctx.addInitScript(list => { window.__bbReconSkip = list; }, skipKeys);
@@ -181,14 +146,12 @@ async function main() {
       page.on("pageerror", e => { if (pageErrors.length < 50) pageErrors.push(String(e && e.message || e).slice(0, 300)); });
       page.on("console", m => { const t = m.text(); if (/^\[shadow-slate\]/.test(t)) console.log(t); });
       const q2 = new URLSearchParams(params);
-      /* a slate run keeps time for the snapshot check and the upload after it */
       q2.set("budgetMin", String(Math.max(2, Math.round(sessionBudgetMs / 60000) - (FAST ? 30 : 6))));
       q2.set("workerCap", String(Math.max(50, runCap - wk.sent)));
       console.log("Shadow slate: opening the app headless (" + q2.toString() + ")");
       await page.goto("http://127.0.0.1:" + port + "/index.html?" + q2.toString(), { waitUntil: "load", timeout: 180000 });
       const t0 = Date.now();
       let lastPrint = 0, verifyStarted = false;
-      /* after the snapshot check, the page still needs a few minutes to upload */
       while (Date.now() - t0 < sessionBudgetMs || (verifyStarted && st && !st.done && Date.now() - t0 < sessionBudgetMs + 6 * 60000)) {
         await page.waitForTimeout(5000);
         const cur = await page.evaluate(() => window.__bbShadowSlateStatus || null).catch(() => null);
@@ -224,13 +187,9 @@ async function main() {
 
   let status = null;
   if (process.env.BB_SHADOW_RECONSTRUCT === "1") {
-    /* Rebuild in chunks, each in a fresh browser, so memory never accumulates across hundreds
-       of games (a single page crashed on 2026-12-14). Every chunk restores the vault first, so
-       games already rebuilt are skipped. */
     const chunk = Math.max(5, Number(process.env.BB_SHADOW_CHUNK) || 40);
     const tAll = Date.now();
     const sum = { legacyGames: 0, alreadyDone: 0, attempted: 0, uploaded: 0, stored: 0, refused: {} };
-    /* unique games refused in this run: later chunks skip them (the next scheduled run retries) */
     const refusedKeys = {}, refusedDiag = {};
     const add = ["complete10", "partial", "complete10_h1", "complete10_q1", "complete10_q4", "venueFull", "venuePartial", "venueSeasonPadded", "competitionStrict", "competitionByLeagueOnly", "currentSeasonFull", "currentSeasonIncomplete", "actualsFilled", "actualsConflicts", "actualsUnsupported"];
     let chunks = 0, emptyChunks = 0;
@@ -253,7 +212,6 @@ async function main() {
       console.log("chunk " + chunks + ": attempted " + R.attempted + ", rebuilt " + R.uploaded + ", stored " + (R.stored || 0) + (st.crashed ? " (page crashed; continuing)" : ""));
       if (R.attempted === 0 || st.stoppedByWorkerBudget) break;
     }
-    /* refused by league (league name only; no pick details) */
     const byLeague = {};
     Object.keys(refusedKeys).forEach(k => {
       const lg = k.split("|")[0] || "?", why = refusedKeys[k];
@@ -261,7 +219,6 @@ async function main() {
     });
     sum.refusedUniqueGames = Object.keys(refusedKeys).length;
     sum.refusedByLeague = byLeague;
-    /* one diagnostic sample per league and reason (league tags and counts only) */
     const diagSample = {};
     Object.keys(refusedDiag).forEach(k => { const lg = k.split("|")[0] || "?", id = lg + " " + refusedKeys[k]; if (!diagSample[id]) diagSample[id] = refusedDiag[k]; });
     sum.refusedDiagSample = diagSample;

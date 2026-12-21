@@ -20,7 +20,6 @@ while True:
 print(f"{B}: {n} files, {total / 1e6:.1f} MB")
 for p, (c, s) in sorted(by.items(), key=lambda kv: -kv[1][1])[:60]:
     if s >= 5e6 or p.count("/") == 1: print(f"{s / 1e6:>9.1f} MB  {c:>6} files  {p}")
-# a few keys of the biggest folders (key names and dates only), to see whether old copies pile up
 for sp in [p.rstrip("/") for p, _ in sorted(by.items(), key=lambda kv: -kv[1][1]) if p.count("/") == 2][:6]:
     xs = sorted(sample.get(sp, []))
     print(f"-- {sp}: {len(xs)} files, oldest {xs[0][0] if xs else '-'}, newest {xs[-1][0] if xs else '-'}")

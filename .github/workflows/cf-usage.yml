@@ -1,7 +1,5 @@
 name: Cloudflare usage (basketball account)
 
-# Read-only: prints the basketball account's real Workers, Durable Object and R2 usage per day from Cloudflare's
-# analytics, against the free-plan limits. Uses the deploy token (CLOUDFLARE_API_TOKEN); prints counts only.
 on:
   workflow_dispatch:
 

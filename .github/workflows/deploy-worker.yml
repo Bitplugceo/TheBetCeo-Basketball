@@ -76,7 +76,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: c5da7775c48475130285f1ebafd15c20
           CF_READ_TOKEN: ${{ secrets.CF_ANALYTICS_READ_TOKEN }}
         run: |
-          # The Worker gets a read-only analytics token, never the deploy token (GODFATHER X #5).
           if [ -z "$CF_READ_TOKEN" ]; then
             npx --yes wrangler@4.176.0 secret delete CF_USAGE_TOKEN --config wrangler.toml --force >/dev/null 2>&1 || true
             echo "::notice::CF_ANALYTICS_READ_TOKEN not set - the usage badge shows usage_token_not_set until it is"
@@ -96,9 +95,6 @@ jobs:
           case "$BB_PIN" in (*[!0-9]*) echo "::error::BB_ENGINE_PIN must be 4-8 digits"; exit 1;; esac
           if [ ${#BB_PIN} -lt 4 ] || [ ${#BB_PIN} -gt 8 ]; then echo "::error::BB_ENGINE_PIN must be 4-8 digits"; exit 1; fi
           printf '%s' "$BB_PIN" | npx --yes wrangler@4.176.0 secret put BB_ENGINE_PIN --config wrangler.toml
-          # BB-PIN-LOCK-V4: unlock tokens are signed with a random key that lives only in the Worker's secrets.
-          # A BB_LOCK_SIGNING_KEY repository secret (32+ characters) is used if the owner sets one; otherwise the key
-          # is made once here and kept. It is never printed and never written to the repository.
           if [ ${#BB_SIGN} -ge 32 ]; then
             printf '%s' "$BB_SIGN" | npx --yes wrangler@4.176.0 secret put BB_LOCK_SIGNING_KEY --config wrangler.toml
           elif LIST=$(npx --yes wrangler@4.176.0 secret list --config wrangler.toml 2>/dev/null) && printf '%s' "$LIST" | grep -q '"BB_LOCK_SIGNING_KEY"'; then

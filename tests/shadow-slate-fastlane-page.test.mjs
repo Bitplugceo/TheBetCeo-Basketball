@@ -8,8 +8,7 @@ const seedFn = block("function apSeedShadowGamesForDay", "async function apLoadS
 const fetchFn = block("async function apLoadShadowFastDay", "async function apProcessShadowFastQueue");
 const processFn = block("async function apProcessShadowFastQueue", "function apShadowSlatePicksFor");
 const run = block("async function runLoop(fresh)", "function pauseRun()");
-const predict = block("async function predictOne(g)", "/* AP-REUSE-TRACKED-V1 19 Dec 2026");
-ok("shadow-first Auto Parley patch marker exists", html.includes("BB-AP-SHADOW-FIRST-V1"));
+const predict = block("async function predictOne(g)", "async function apFinishGame");
 ok("verified rows are checked for event identity, role, kickoff and snapshot hash", importFn.includes("eventIdentityVerified !== true") && importFn.includes("roleA") && importFn.includes("capturedMs < eventMs") && importFn.includes("snapshotHashValid"));
 ok("only selected local calendar day is imported", importFn.includes("getLocalDateKeyFromISO") && seedFn.includes("localDay !== String(dayKey)"));
 ok("games are seeded from precomputed fixture metadata and selected league", seedFn.includes("fm.cloudbetEventId") && seedFn.includes("selectedByNorm") && seedFn.includes("__shadowFastCandidate"));

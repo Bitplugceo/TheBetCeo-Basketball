@@ -18,7 +18,7 @@ const queueEnsure = blockAfter("async function bbArchiveEnsureQueueReady()", "fu
 const queueSave = blockAfter("async function bbArchiveSaveQueue", "function bbArchiveQueueHas");
 const cloudMapper = blockAfter("function bbMatchCloudbetTournamentToLeague", "function bbAllLeaguesForDay");
 const dayMenuCss = blockAfter("#apToolbar{position:relative;z-index:50", "#apDayMenu button");
-const archPull = blockAfter("async function bbArchivePull", "/* The one envelope writer");
+const archPull = blockAfter("async function bbArchivePull", "async function bbArchiveWriteRecord");
 const selectStart = html.indexOf('<select id="leagueSelect"');
 const selectEnd = html.indexOf("</select>", selectStart);
 const mainSelect = selectStart >= 0 && selectEnd > selectStart ? html.slice(selectStart, selectEnd) : "";

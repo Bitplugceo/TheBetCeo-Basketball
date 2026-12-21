@@ -1,10 +1,5 @@
 name: Basketball account - other engines
 
-# Owner order 18 Dec 2026: the basketball Cloudflare account carries the basketball engine alone.
-# Lists every worker on this account. With "delete" it removes the ice hockey worker (thebetceo-icehockey), and
-# only after its replacement on the table tennis account answers. Basketball's own workers (thebetceo-engine,
-# bb-engine) are never touched; any other worker is listed for the owner to decide.
-
 on:
   workflow_dispatch:
     inputs:

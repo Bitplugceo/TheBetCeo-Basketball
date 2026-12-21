@@ -1,19 +1,7 @@
 name: Shadow slate (24/7 whole-slate predictions for the learner)
 
-# BB-SHADOW-SLATE-V2 (owner orders 2026-12-14/16). Every hour the real app runs headless as a
-# SHADOW instance (index.html?bbShadowSlate=1) and predicts every upcoming game of every
-# league with an automatic fixture provider, PLAY and NO PLAY, enabled and disabled markets.
-# Each prediction is captured by the learner (marked shadowSlate) and uploaded to R2 so the
-# Evidence Engine can research it. The shadow guard blocks every Worker write except that
-# upload, so nothing reaches the user's tracker. Games already captured are skipped, so each
-# game is predicted once. Today's and tomorrow's slates are covered (Nigerian time), in
-# kickoff order, and every game is uploaded the moment it is predicted.
-
-# schedule re-registered 2026-12-15 (GitHub had not started these scheduled runs)
 on:
   schedule:
-    # every hour (owner order 2026-12-16: new games are picked up within the hour); a run that is
-    # still going makes the next one wait (concurrency), and games already predicted cost nothing
     - cron: "41 * * * *"
   workflow_dispatch:
     inputs:
@@ -46,11 +34,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      # Cloudflare budget (owner order 17 Dec 2026: "stay under the 100k Cloudflare limit"). Back-to-back runs of
-      # up to 4,000 Worker requests used the free plan's 100,000 daily requests (error 1027). Now: at most about
-      # one run an hour (a chained run waits until an hour after this run started; a scheduled run is skipped when
-      # another run started in the last 50 min) and 2,000 Worker requests a run. Since 18 Dec 2026 the account's real
-      # count also stops every background job at 95,000 a day and leaves 5,000 for app use (next step).
       - name: Budget guard (about one run an hour)
         id: guard
         env:
@@ -60,10 +43,6 @@ jobs:
           N=$(gh api "repos/${{ github.repository }}/actions/workflows/shadow-slate.yml/runs?per_page=10" --jq '[.workflow_runs[] | select(.id != ${{ github.run_id }}) | select(.run_started_at != null) | select((now - (.run_started_at | fromdate)) < 3000)] | length' || echo 0)
           if [ "${{ github.event_name }}" = "schedule" ] && [ "$N" != "0" ]; then echo "skip=1" >> "$GITHUB_OUTPUT"; echo "::notice::another slate run started in the last 50 min - skipping this scheduled run"; fi
       - uses: actions/checkout@v4
-      # Cloudflare's free plan allows 100,000 worker requests a day for the whole basketball account (owner order 18 Dec 2026:
-      # background jobs may use the account up to 95,000 (95k background cap, 5k kept for the app). Before each run the job reads today's REAL count from Cloudflare's
-      # analytics (read-only, the deploy token) - the app, the cron, the bb-engine proxy hops and every job included - and
-      # skips the run at 95,000; a run that starts gets at most half of what is left (a page request can cost two).
       - name: Check today's Cloudflare usage
         id: cf
         if: steps.guard.outputs.skip != '1'
@@ -103,10 +82,6 @@ jobs:
           path: shadow-slate-status.json
           if-no-files-found: ignore
           retention-days: 14
-      # GitHub runs scheduled workflows late or not at all on quiet repositories (2026-12-16: the
-      # 18:41 run never started). Each run therefore starts the next one itself, so the slate
-      # keeps being predicted around the clock; the hourly cron above is only a backup. A run
-      # that found nothing new waits 20 minutes first, to spare the Worker's daily requests.
       - name: Start the next slate run
         if: always() && steps.guard.outputs.skip != '1' && steps.cf.outputs.over != '1' && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1'
         env:

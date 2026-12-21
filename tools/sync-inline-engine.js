@@ -1,6 +1,3 @@
-#!/usr/bin/env node
-/* Copies shared/bb-evidence-engine.js (between the BB-EVIDENCE-V1 markers) into index.html's inline copy, byte for byte.
-   tests/bb-learner-repair.test.mjs fails if the two ever differ. Usage: node tools/sync-inline-engine.js [--check] */
 "use strict";
 const fs = require("fs"), path = require("path");
 const root = path.join(__dirname, ".."), B = "/* === BB-EVIDENCE-V1 BEGIN === */", EN = "/* === BB-EVIDENCE-V1 END === */";

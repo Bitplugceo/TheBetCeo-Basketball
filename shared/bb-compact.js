@@ -1,8 +1,5 @@
 /* === BB-COMPACT-V1 BEGIN === */
-/* BB-COMPACT-V1 (owner order 21 Dec 2026: the app must stop crashing and stop using so much data).
-   A finished learner record weighs about 50 KB and there are thousands of them. The full record stays in the vault; a
-   phone keeps this small copy, with every value the page's maths reads and nothing else. Prices are not kept.
-   A copy is marked compact:1 and never replaces the full record in the vault (the worker only takes new results from it). */
+/* Design: A phone keeps a small copy of each learner record; the full record stays on the worker. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory(); else root.BBCompact = factory();
 })(typeof self !== "undefined" ? self : this, function () {
@@ -28,19 +25,16 @@
     return out;
   }
   function lean(o, drop) { var out = {}; Object.keys(o).forEach(function (k) { if (o[k] != null && o[k] !== "" && !drop[k]) out[k] = o[k]; }); return out; }
-  /* finished for good: played at least 12 h ago and every market has a result or a closing note */
   function ready(b, nowMs) {
     if (!b || typeof b !== "object" || b.compact || !b.id || !Array.isArray(b.markets) || !b.markets.length) return false;
     var ev = Number(b.eventDateMs), now = Number(nowMs) || Date.now();
     if (!(ev > 0) || now - ev < MIN_AGE_MS) return false;
     return b.markets.every(function (m) { return m && (m.result || m.settlementNote); });
   }
-  /* hash(obj) must be the page's own snapshot hash; without it the small snapshot is marked for hashing on arrival */
   function compact(b, hash, nowMs) {
     var out = lean(b, BATCH_DROP);
     out.compact = VERSION;
     out.markets = b.markets.map(function (m) { var x = lean(m, MARKET_DROP); if (!("line" in x)) x.line = null; x.features = features(m.features); return x; });
-    /* saved stats are kept only while the game can still be predicted */
     if (out.fastInputs && !(Number(b.eventDateMs) > (Number(nowMs) || Date.now()))) delete out.fastInputs;
     var oc = b.omegaCtx;
     if (oc && typeof oc === "object") out.omegaCtx = oc;
@@ -59,7 +53,6 @@
     }
     return out;
   }
-  /* what a phone may change in the stored full record: results a market did not have yet */
   var RESULT_FIELDS = ["result", "actualValue", "actualMargin", "actualValueRegulation", "overtimePlayed", "settledAt", "settlementNote", "settleSource", "settleSourceKey", "forecastErrorFinalVerified", "forecastErrorFinalSource", "scopeResolvedBy"];
   function mergeInto(full, small) {
     if (!full || !small || !Array.isArray(full.markets) || !Array.isArray(small.markets)) return 0;
