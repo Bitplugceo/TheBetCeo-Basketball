@@ -5638,10 +5638,15 @@ async function learnShadowIndexWrite(env, userKey, rows) {
   for (const [day, map] of byDay) {
     const entries = Array.from(map.values()).sort((a, b) => a.eventDateMs - b.eventDateMs || a.id.localeCompare(b.id));
     if (!entries.length) continue;
-    const digest = await bbLockSha256Hex(entries.map(x => x.id).sort().join("|"));
-    const key = LEARN_V1_PREFIX + userKey + "/shadow-index/" + day + "/" + digest + ".json";
-    await env.BRAIN_BUCKET.put(key, "{}", { customMetadata: { v: "1", day: day, rows: JSON.stringify(entries) } });
-    written += entries.length;
+    await Promise.all(entries.map(async entry => {
+      const key = LEARN_V1_PREFIX + userKey + "/shadow-index/" + day + "/" + encodeURIComponent(entry.id) + ".json";
+      await env.BRAIN_BUCKET.put(key, "{}", { customMetadata: {
+        v: "1", id: entry.id, eventId: entry.eventId,
+        league: entry.league, homeTeam: entry.homeTeam, awayTeam: entry.awayTeam,
+        eventDateMs: String(entry.eventDateMs), capturedAtMs: String(entry.capturedAtMs)
+      } });
+      written++;
+    }));
   }
   return written;
 }
@@ -5656,15 +5661,20 @@ async function learnShadowIndexReadDay(env, userKey, day) {
       if (!key.startsWith(prefix) || key.endsWith("/_backfill.json")) continue;
       let data = null;
       const cm = obj.customMetadata && typeof obj.customMetadata === "object" ? obj.customMetadata : null;
-      if (cm && cm.rows) { try { data = { rows: JSON.parse(String(cm.rows)) }; } catch (_cmE) {} }
-      if (!data) {
+      if (cm && cm.id && LEARN_BATCH_ID_RE.test(String(cm.id)) && Number(cm.eventDateMs) > 0) {
+        rows.set(String(cm.id), {
+          id: String(cm.id), eventId: String(cm.eventId || ""), league: String(cm.league || ""),
+          homeTeam: String(cm.homeTeam || ""), awayTeam: String(cm.awayTeam || ""),
+          eventDateMs: Number(cm.eventDateMs), capturedAtMs: Number(cm.capturedAtMs)
+        });
+      } else {
         const raw = await env.BRAIN_BUCKET.get(key);
         if (!raw) continue;
         try { data = JSON.parse(await raw.text()); } catch (_e) {}
+        (data && Array.isArray(data.rows) ? data.rows : []).forEach(entry => {
+          if (entry && entry.id && LEARN_BATCH_ID_RE.test(String(entry.id))) rows.set(String(entry.id), entry);
+        });
       }
-      (data && Array.isArray(data.rows) ? data.rows : []).forEach(entry => {
-        if (entry && entry.id && LEARN_BATCH_ID_RE.test(String(entry.id))) rows.set(String(entry.id), entry);
-      });
     }
     if (!page || !page.truncated || !page.cursor) break;
     cursor = page.cursor;
@@ -5707,7 +5717,7 @@ function learnShadowUtcDays(fromMs, toMs) {
 async function learnShadowFastGet(env, userKey, url) {
   const fromMs = Number(url.searchParams.get("from"));
   const toMs = Number(url.searchParams.get("to"));
-  if (!Number.isSafeInteger(fromMs) || !Number.isSafeInteger(toMs) || fromMs <= 0 || toMs <= fromMs || toMs - fromMs > 72 * 3600000) {
+  if (!Number.isSafeInteger(fromMs) || !Number.isSafeInteger(toMs) || fromMs < 1e12 || toMs <= fromMs || toMs - fromMs > 72 * 3600000) {
     return learnJson({ ok: false, v: 1, error: "bad_shadow_window" }, 400);
   }
   const days = learnShadowUtcDays(fromMs, toMs);
@@ -5743,8 +5753,11 @@ async function learnShadowFastGet(env, userKey, url) {
   }
   const tombs = await learnTombsLoad(env, userKey);
   const retired = await learnRetiredLoad(env, userKey);
+  const leagueParam = String(url.searchParams.get("leagues") || "").trim().toLowerCase();
+  const wantedLeagues = leagueParam ? new Set(leagueParam.split(",").map(x => x.trim()).filter(Boolean)) : null;
   const selected = entries.filter(e => e && e.id && !tombs.has(String(e.id)) && !retired.has(String(e.id)) &&
-    Number(e.eventDateMs) >= fromMs && Number(e.eventDateMs) < toMs)
+    Number(e.eventDateMs) >= fromMs && Number(e.eventDateMs) < toMs &&
+    (!wantedLeagues || wantedLeagues.has(String(e.league || "").trim().toLowerCase())))
     .sort((a, b) => Number(a.eventDateMs) - Number(b.eventDateMs) || String(a.id).localeCompare(String(b.id)));
   const capped = selected.slice(0, LEARN_SHADOW_FAST_MAX_ROWS);
   const rows = await learnFetchRowsFast(env, userKey, capped.map(e => e.id), LEARN_SHADOW_FAST_MAX_ROWS);
