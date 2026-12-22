@@ -1,33 +1,35 @@
-/* Design: A bench for the team ratings. It follows the margin of all stored games with several settings at the same time and prints
-   how far each was from the results and how much was left over for the home side. It only reads. CF_TOKEN=... CF_ACC=... node tools/ratings-bench.mjs */
+/* Design: A bench for the team ratings. It follows the total and the margin of all stored games with several settings at the same time, alone and
+   together (their average; the one that was nearest in this competition so far; all of them weighed by how near they were so far), and prints how far
+   each was from the results. It only reads. CF_TOKEN=... CF_ACC=... node tools/ratings-bench.mjs */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url";
-import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { LATER_FROM } from "./backtest-core.mjs"; import { prepare, track, RATING, MARGIN } from "./ratings-core.mjs";
-const now = RATING[MARGIN], w = (x) => Object.assign({}, now, x);
-/* name, settings, worth of a point of difference between the teams */
-export const WAYS = [["now", now, 1]]; for (const spread of [0.35, 0.5, 0.7]) for (const fade of [1600, 2400, 4000]) for (const keep of [0.85, 0.9, 0.95]) WAYS.push(["spread " + spread + " fade " + fade + " keep " + keep, w({ spread, fade, keep }), 1]);
+import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { LATER_FROM } from "./backtest-core.mjs"; import { prepare, track, RATING, MARGIN, TOTAL } from "./ratings-core.mjs";
+const set = (stat, spread, fade, keep) => Object.assign({}, RATING[stat], { spread, fade, keep }), text = (c) => c.spread + "/" + c.fade + "/" + c.keep;
+export const ALONE = [[], []]; for (const spread of [0.08, 0.12, 0.2]) for (const fade of [300, 600, 1200, 2400]) for (const keep of [0.8, 0.9, 0.95]) ALONE[TOTAL].push(set(TOTAL, spread, fade, keep));
+for (const [s, f, k] of [[0.35, 1600, 0.85], [0.5, 800, 0.8], [0.5, 1600, 0.85], [0.7, 1600, 0.9], [0.7, 2400, 0.9], [0.7, 2400, 0.95], [0.7, 4000, 0.95], [1, 2400, 0.95], [1, 4000, 0.95]]) ALONE[MARGIN].push(set(MARGIN, s, f, k));
+const at = (stat, list) => list.map((t) => ALONE[stat].findIndex((c) => text(c) === t));
+export const GROUPS = [at(TOTAL, ["0.12/600/0.9", "0.12/300/0.8", "0.12/2400/0.95", "0.2/1200/0.9"]), at(MARGIN, ["0.35/1600/0.85", "0.5/800/0.8", "0.7/2400/0.95", "0.7/4000/0.95"])];
+export const WAYS = [TOTAL, MARGIN].map((s) => [...ALONE[s].map(text), "average of four", "nearest so far", "weighed", "weighed, forgets"]);
 export function bench(file) {
-  const P = prepare(file), n = P.team.size, count = new Int32Array(n), W = WAYS.map(([, cfg, worth]) => ({ S: track(n, MARGIN, cfg), worth })), out = {}, wait = [];
-  let known = 0;
+  const P = prepare(file), n = P.team.size, count = new Int32Array(n), T = ALONE.map((l, s) => l.map((c) => track(n, s, c))), miss = GROUPS.map((l) => l.map(() => 0)), late = GROUPS.map((l) => l.map(() => 0)), out = [{}, {}]; let known = 0;
+  const together = (s, y) => {
+    const G = GROUPS[s], v = G.map((i) => y[i]), low = Math.min(...miss[s]), best = v[miss[s].indexOf(low)], luck = T[s][G[0]].luck || 1, mix = (m) => { const l = Math.min(...m), w = m.map((x) => Math.exp(-(x - l) / 2 / luck)); return w.reduce((a, x, i) => a + x * v[i], 0) / w.reduce((a, x) => a + x, 0); };
+    return [...y, v.reduce((a, x) => a + x, 0) / v.length, best, mix(miss[s]), mix(late[s])];
+  };
   for (const g of P.rows) {
-    for (; known < P.rows.length && P.rows[known].t + P.wait <= g.t; known++) {
-      const x = P.rows[known]; for (const q of W) if (q.worth === 1) q.S.learn(x);
-      count[x.a]++; count[x.b]++;
-    }
-    const seen = Math.min(count[g.a], count[g.b]); if (seen < 10) continue;
-    const key = (g.t >= LATER_FROM ? "since" : "before") + (g.neutral ? " neutral" : ""), c = out[key] || (out[key] = { n: 0, w: W.map(() => [0, 0, 0]), d: [0, 0, 0, 0] }); c.n++;
-    const own = W[0].S.before(g); W.forEach((q, i) => { const d = q.worth === 1 ? q.S.before(g).y : own.base + q.worth * (own.y - own.base), e = g.y[MARGIN] - d; c.w[i][0] += Math.abs(e); c.w[i][1] += e; c.w[i][2] += e * e; if (!i) { const z = d - own.base; c.d[0] += z; c.d[1] += z * z; c.d[2] += z * e; c.d[3] += e; } });
+    for (; known < P.rows.length && P.rows[known].t + P.wait <= g.t; known++) { const x = P.rows[known], use = Math.min(count[x.a], count[x.b]) >= 5; for (const s of [TOTAL, MARGIN]) { if (use) GROUPS[s].forEach((i, j) => { const S = T[s][i], sd = 3 * Math.sqrt(S.luck), e = Math.max(-sd, Math.min(sd, x.y[s] - S.before(x).y)); miss[s][j] += e * e; late[s][j] = late[s][j] * 0.998 + e * e; }); T[s].forEach((S) => S.learn(x)); } count[x.a]++; count[x.b]++; }
+    if (Math.min(count[g.a], count[g.b]) < 10) continue; const key = g.t >= LATER_FROM ? "since" : "before";
+    for (const s of [TOTAL, MARGIN]) { const c = out[s][key] || (out[s][key] = { n: 0, w: WAYS[s].map(() => [0, 0]) }); c.n++; together(s, T[s].map((S) => S.before(g).y)).forEach((y, i) => { const e = g.y[s] - y; c.w[i][0] += Math.abs(e); c.w[i][1] += e * e; }); }
   }
-  return { ut: file.ut, out, base: [W[0].S.base] };
+  return { ut: file.ut, out };
 }
 if (!isMainThread && workerData && workerData.bench) { const store = openStore(); for (const ut of workerData.bench) parentPort.postMessage(bench(await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"))); }
 async function run() {
-  const store = openStore(), index = await store.json(SS_PREFIX + "index.json"), list = Object.entries(index.leagues).filter((x) => x[1].games >= 30).sort((x, y) => y[1].games - x[1].games).map((x) => x[0]), N = 4, group = { 648: "NCAA men", 21384: "NCAA women", 132: "NBA" }, sum = {}, bases = {};
+  const store = openStore(), index = await store.json(SS_PREFIX + "index.json"), list = Object.entries(index.leagues).filter((x) => x[1].games >= 30).sort((x, y) => y[1].games - x[1].games).map((x) => x[0]), N = 4, group = { 648: "NCAA men", 21384: "NCAA women", 132: "NBA" }, sum = [{}, {}];
   await Promise.all(Array.from({ length: N }, (_, i) => new Promise((done, stop) => { const t = new Worker(fileURLToPath(import.meta.url), { workerData: { bench: list.filter((_x, k) => k % N === i) } }); t.on("error", stop); t.on("exit", (c) => (c ? stop(new Error("a thread stopped")) : done()));
-    t.on("message", (m) => { if (group[m.ut]) bases[group[m.ut]] = m.base; for (const g of ["all", group[m.ut] || "others"]) for (const k of Object.keys(m.out)) { const o = m.out[k], c = (sum[g] = sum[g] || {})[k] || (sum[g][k] = { n: 0, w: WAYS.map(() => [0, 0, 0]), d: [0, 0, 0, 0] }); c.n += o.n; o.w.forEach((v, j) => v.forEach((x, y) => { c.w[j][y] += x; })); o.d.forEach((x, y) => { c.d[y] += x; }); } }); })));
-  for (const g of ["all", ...Object.values(group), "others"]) for (const k of Object.keys(sum[g] || {}).sort()) {
-    const c = sum[g][k], [z, zz, ze, e] = c.d, slope = (ze - z * e / c.n) / (zz - z * z / c.n);
-    console.log("\n" + g + ", " + k + ": " + c.n + " games; a point of difference between the teams was worth " + (1 + slope).toFixed(3) + " points"); console.log("  way: average miss, left over for the home side, squared miss"); WAYS.forEach((x, i) => console.log("  " + x[0].padEnd(34) + (c.w[i][0] / c.n).toFixed(3) + "  " + (c.w[i][1] / c.n).toFixed(3) + "  " + (c.w[i][2] / c.n).toFixed(2)));
+    t.on("message", (m) => { for (const s of [TOTAL, MARGIN]) for (const g of ["all", group[m.ut] || "others"]) for (const k of Object.keys(m.out[s])) { const o = m.out[s][k], c = (sum[s][g] = sum[s][g] || {})[k] || (sum[s][g][k] = { n: 0, w: WAYS[s].map(() => [0, 0]) }); c.n += o.n; o.w.forEach((v, j) => v.forEach((x, y) => { c.w[j][y] += x; })); } }); })));
+  for (const s of [TOTAL, MARGIN]) {
+    const col = ["all", ...Object.values(group), "others"].filter((g) => sum[s][g]).flatMap((g) => ["before", "since"].filter((k) => sum[s][g][k]).map((k) => [g + " " + k, sum[s][g][k]])); console.log("\n" + (s === TOTAL ? "TOTAL" : "MARGIN") + ": average miss and squared miss, " + col.map((c) => c[0] + " (" + c[1].n + ")").join(", "));
+    WAYS[s].map((w, i) => [w, i]).sort((x, y) => (x[1] >= ALONE[s].length) - (y[1] >= ALONE[s].length) || col[0][1].w[x[1]][0] - col[0][1].w[y[1]][0]).forEach(([w, i]) => console.log("  " + w.padEnd(18) + col.map((c) => (c[1].w[i][0] / c[1].n).toFixed(3) + " " + (c[1].w[i][1] / c[1].n).toFixed(2)).join(" | ")));
   }
-  console.log("\nhome court today: " + JSON.stringify(Object.fromEntries(Object.entries(bases).map(([k, v]) => [k, v.map((x) => Math.round(x * 100) / 100)]))));
 }
 if (isMainThread && process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) run().catch((e) => { console.log("::error::Bench: " + (e && e.stack || e)); process.exit(1); });
