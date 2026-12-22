@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: "fill (read the past seasons), replay (play them again) or both"
+        description: "fill (read the past seasons), replay (play them again), both, or check (the replay beside the app's saved predictions)"
         required: false
         default: "replay"
       mode:
@@ -41,7 +41,6 @@ jobs:
           MAX: ${{ github.event.inputs.max || '0' }}
         run: |
           set -- "--max=$MAX"
-          if [ "$WHAT" != "replay" ]; then set -- "$@" --fill; fi
-          if [ "$WHAT" != "fill" ]; then set -- "$@" --replay; fi
+          case "$WHAT" in fill) set -- "$@" --fill;; replay) set -- "$@" --replay;; check) set -- "$@" --check;; *) set -- "$@" --fill --replay;; esac
           if [ "$MODE" = "write" ]; then set -- "$@" --write; fi
           node tools/backtest-job.mjs "$@"

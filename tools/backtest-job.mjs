@@ -2,9 +2,9 @@
    app would have seen it that day (tools/backtest-core.mjs) and stores what every setting would have done. It asks the source and the storage directly,
    so it uses none of the Worker's daily requests.
    CF_TOKEN=... CF_ACC=... node tools/backtest-job.mjs --fill --replay [--write] [--max=<competitions>] */
-import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url";
+import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url);
 import { openStore } from "./r2-store.mjs"; import { SS_PREFIX, SINCE, source, fill } from "./season-store.mjs"; import { bbsBlocked } from "../worker/bb-snapshot.js";
-import { appRules, replay, readCells, newCells, addCells, MARKETS, SETTINGS, LIVE, LATER_FROM } from "./backtest-core.mjs";
+import { appRules, replay, under, readCells, newCells, addCells, MARKETS, SETTINGS, LIVE, LATER_FROM } from "./backtest-core.mjs";
 const arg = (n, none) => { const a = process.argv.find((x) => x.startsWith("--" + n + "=")); return a ? a.slice(n.length + 3) : none; }, WRITE = process.argv.includes("--write");
 
 /* the app's own league list: competition -> its league names and the seasons written there; the college leagues have another source in the app */
@@ -84,5 +84,32 @@ async function runReplay() {
   const big = Object.entries(by).sort((x, y) => y[1].judged - x[1].judged).slice(0, 45); console.log("By competition (full game; what each g changes; home side's extra points):");
   for (const [ut, x] of big) { const c = readCells(x.cells); if (!c.ft) continue; const h = x.facts["home side: real margin less formula"]; console.log("  " + index.leagues[ut].country + ", " + index.leagues[ut].name + " (" + ut + "): " + c.ft.n + " games, miss " + r3(c.ft.miss) + " | " + [0.4, 0.5, 0.6, 0.7, 0.85].map((g) => g + " " + sig(c.ft.set[nr("ft", Object.assign({}, LIVE, { g }))])).join(" | ") + (h ? " | home " + r3(h[1] / h[0]) + " +-" + r3(Math.sqrt(Math.max(0, h[2] / h[0] - (h[1] / h[0]) ** 2) / h[0])) : "")); }
 }
-const jobs = [["--fill", runFill], ["--replay", runReplay]].filter((x) => process.argv.includes(x[0]));
+/* Does the replay see what the app saw? The app's saved predictions stand beside the replay of the same games, and both formulas beside the bookmaker's line. Totals only. */
+async function runCheck() {
+  const E = require("../shared/bb-evidence-engine.js"), store = openStore(), rules = appRules(html()), index = await store.json(SS_PREFIX + "index.json"), base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz");
+  const saved = Object.values((base && base.batches) || {}), use = saved.filter((b) => b && b.reconstructed !== true && b.eventDateMs && b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series.ft), per = {}; for (const b of use) (per[String(b.league).toLowerCase()] = per[String(b.league).toLowerCase()] || []).push(b);
+  const rowsAll = E.flatten(saved.filter((b) => b && b.reconstructed !== true)), gameOf = new Map(rowsAll.filter((r) => r.game && r.game.form).map((r) => [r.eventKey, r.game])), appNumber = (b) => { const g = gameOf.get(E.eventKeyOf(b)); return g ? E.marketNumber(under(g, LIVE), null, "ft") : NaN; };
+  const best = new Map(), list = (L, k, p) => L.slice(0, 10).map((g) => g[k][p]), same = (x, y) => { let n = 0; for (let i = 0; i < 10; i++) if (x[i] === y[i]) n++; return n; };
+  for (const [ut, l] of Object.entries(index.leagues)) {
+    const recs = (l.keys || []).flatMap((k) => per[k] || []); if (!recs.length) continue; const file = await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"); if (!file) continue;
+    replay(file, rules, (t) => {
+      for (const b of recs) {
+        if (Math.abs(b.eventDateMs - t.g[1] * 1000) > 20 * 36e5) continue; const s = b.omegaCtx.series.ft; if (!s.aS || s.aS.length < 10 || !s.bS || s.bS.length < 10) continue;
+        const A = [list(t.A, "s", 0), list(t.B, "a", 0), list(t.B, "s", 0), list(t.A, "a", 0)], one = same(s.aS, A[0]) + same(s.bA, A[1]) + same(s.bS, A[2]) + same(s.aA, A[3]), two = same(s.aS, A[2]) + same(s.bA, A[3]) + same(s.bS, A[0]) + same(s.aA, A[1]), n = Math.max(one, two), old = best.get(b);
+        if (!old || n > old.n) best.set(b, { n, league: String(b.league).toLowerCase(), gap: Math.abs(appNumber(b) - t.live.A - t.live.B) });
+      }
+    }, 1);
+  }
+  const got = [...best.values()], near = got.filter((x) => x.n >= 20), share = (n) => n + " (" + (100 * n / Math.max(1, near.length)).toFixed(1) + "%)", med = (v) => v.sort((x, y) => x - y)[Math.floor(v.length / 2)];
+  console.log("Saved predictions with their last ten games: " + use.length + "; a stored past game near that time and league: " + got.length + "; recognised (at least 20 of the 40 numbers equal): " + near.length);
+  console.log("  all 40 numbers equal " + share(near.filter((x) => x.n === 40).length) + ", 36 to 39 " + share(near.filter((x) => x.n >= 36 && x.n < 40).length) + ", 20 to 35 " + share(near.filter((x) => x.n < 36).length) + "; same number within half a point in " + share(near.filter((x) => x.gap <= 0.5).length) + ", typical gap " + r3(med(near.map((x) => x.gap).filter(isFinite)) || 0) + " (" + near.filter((x) => isFinite(x.gap)).length + " games with a number)");
+  const lg = {}; near.forEach((x) => { const y = lg[x.league] || (lg[x.league] = [0, 0]); y[0]++; if (x.n === 40) y[1]++; }); console.log("  by league (all equal of recognised): " + Object.entries(lg).sort((x, y) => y[1][0] - x[1][0]).slice(0, 30).map(([k, v]) => k + " " + v[1] + "/" + v[0]).join(", "));
+  /* the app's own inputs, its finished games, and the bookmaker's line */
+  const rows = rowsAll.filter((r) => r.observed && r.line > 0 && r.game && r.actual != null && r.quality !== "QUARANTINED"), show = (name, R) => {
+    const by = {}; for (const r of R) { const half = Object.assign({}, LIVE, { g: 0.5 }), n = [LIVE, half, Object.assign({}, LIVE, { g: 0.6 })].map((c) => E.marketNumber(under(r.game, c), null, r.market)); if (!n.every(isFinite)) continue; const x = by[r.market] || (by[r.market] = { n: 0, line: 0, now: 0, half: 0, six: 0, d: 0, dd: 0 }), m = n.map((v) => Math.abs(r.actual - v)); x.n++; x.line += Math.abs(r.actual - r.line); x.now += m[0]; x.half += m[1]; x.six += m[2]; x.d += m[1] - m[0]; x.dd += (m[1] - m[0]) ** 2; }
+    console.log(name); for (const k of Object.keys(by).sort()) { const x = by[k], d = x.d / x.n; console.log("  " + k + ": " + x.n + " games | the line " + r3(x.line / x.n) + " | formula now (g 1) " + r3(x.now / x.n) + " | g 0.6 " + r3(x.six / x.n) + " | g 0.5 " + r3(x.half / x.n) + " (" + r3(d) + " +-" + r3(Math.sqrt(Math.max(0, x.dd / x.n - d * d) / x.n)) + ")"); }
+  };
+  show("Your own finished games with a line, average miss:", rows); show("The same, only games of last ten full lists:", rows.filter((r) => r.seriesDepth >= 10));
+}
+const jobs = [["--fill", runFill], ["--replay", runReplay], ["--check", runCheck]].filter((x) => process.argv.includes(x[0]));
 if (isMainThread && jobs.length) try { for (const j of jobs) await j[1](); } catch (e) { console.log("::error::Backtest: " + (e && e.stack || e)); process.exit(1); }

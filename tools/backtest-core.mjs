@@ -6,6 +6,9 @@ export const LIVE = E.LIVE_BASELINE, SETTINGS = [LIVE, ...E.candidateGrid().filt
 export const LATER_FROM = Date.UTC(2025, 6, 1) / 1000; /* a setting is chosen on the seasons before this day and proved on the seasons after it */
 const DAY = 86400, LEVEL_DAYS = 150, H2H_YEARS = 3, FULL = 10, PERIODS = ["ft", "h1", "h2"];
 
+/* a game's numbers under a setting */
+export function under(game, cfg, memo) { const raw = E.rawNumbers(game.form, game.series, cfg, memo); return raw && E.fitGame(raw); }
+
 /* the app's own functions, taken from its page, so the backtest changes with them and stops when one of them is gone */
 export function appRules(html) {
   /* a piece ends at the first closing line with which it is whole */
@@ -41,8 +44,8 @@ const add = (v) => v.reduce((x, y) => x + y, 0), newCells = () => ({ n: new Floa
 export function addCells(to, from) { for (const k of Object.keys(to)) for (let i = 0; i < to[k].length; i++) to[k][i] += from[k][i]; return to; }
 export { newCells };
 
-/* one competition, game by game in order of time. each(target, game, numbers of the live formula) is called for every judged game */
-export function replay(file, rules, each) {
+/* one competition, game by game in order of time. each() is called for every judged game; only: how many of the settings are worked out (all) */
+export function replay(file, rules, each, only = SETTINGS.length) {
   const rows = file.games, league = (file.keys && file.keys[0]) || "unknown", cells = newCells(), M = MARKETS.length, S = SETTINGS.length, out = { cells, judged: 0, early: 0, games: rows.length, first: 0, last: 0 }; if (!rows.length) return out;
   /* a list that gives only the day of a game says midnight for all of them; then a game counts from the next day on */
   const wait = rows.filter((g) => g[1] % DAY === 0).length > 0.6 * rows.length ? DAY : 3.5 * 3600, teams = new Map(), pairs = new Map(), level = { n: 0, sum: [0, 0, 0], q: [0, 0, 0, 0] }; let known = 0, gone = 0, week = -1, group = null;
@@ -61,12 +64,12 @@ export function replay(file, rules, each) {
     const real = [g[6] + g[7], g[6], g[7], g[6] - g[7], p.h[1] + p.a[1], p.h[1], p.a[1], p.h[2] + p.a[2]].concat(four ? g[4].map((x, i) => x + g[5][i]) : [NaN, NaN, NaN, NaN]), block = g[1] >= LATER_FROM ? 1 : 0, wk = Math.floor(g[1] / (7 * DAY));
     if (!group || wk !== week || group.block !== block) { close(); week = wk; group = { block, n: new Float64Array(M), d: new Float64Array(M * S) }; }
     let live = null; const base = new Float64Array(M), memo = {};
-    for (let c = 0; c < S; c++) {
-      const raw = E.rawNumbers(game.form, game.series, SETTINGS[c], memo), o = raw && E.fitGame(raw); if (!o) continue;
+    for (let c = 0; c < only; c++) {
+      const o = under(game, SETTINGS[c], memo); if (!o) continue;
       for (let m = 0; m < M; m++) { const e = Math.abs(E.marketNumber(o, s, MARKETS[m]) - real[m]); if (!(e >= 0)) continue; if (c === 0) { base[m] = e; group.n[m]++; const b = block * M + m; cells.n[b]++; cells.miss[b] += e; cells.sq[b] += e * e; } else group.d[m * S + c] += e - base[m]; }
       if (c === 0) live = o;
     }
-    out.judged++; out.first = out.first || g[1]; out.last = g[1]; if (each && live) each({ g, live, A, B, met, rest, level, real, block, season: g[9], league });
+    out.judged++; out.first = out.first || g[1]; out.last = g[1]; if (each && live) each({ g, live, game, A, B, met, rest, level, real, block, season: g[9], league });
   }
   close(); return out;
 }
