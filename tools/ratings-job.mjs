@@ -1,7 +1,7 @@
 /* Design: The ratings of the day. For every stored competition (tools/season-store.mjs) all games are followed in order of time and three things come out:
    how near the ratings and the live formula were on the past games, the ratings of every saved prediction of the app as they stood when it was made (for
    the learner), and the ratings of the games still to come (for the app). It asks the storage directly and uses none of the Worker's daily requests.
-     bb-seasons/v1/rated.json.gz   { v, id, at, past, games: { "<league>|<game>": { t, d, f, m, h, q } } }
+     bb-seasons/v1/rated.json.gz   { v, id, at, past, games: { "<league>|<game>": { id: the game in the source, t, d, f, m, h, q } } }
      bb-seasons/v1/next.json.gz    { v, id, at, leagues: { "<competition>": { keys, sids: its running seasons, newest first, h, q, games: [[game, start (s), home, away, t, d, f, m, earlier games, neutral, last games of home, of away], ...] } } }
    CF_TOKEN=... CF_ACC=... node tools/ratings-job.mjs [--write] */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
@@ -21,7 +21,7 @@ export function pastMiss(file, rules, P = prepare(file)) {
 export function rateSaved(file, rules, saved, P = prepare(file)) {
   const K = follow(P), pos = new Map(P.rows.map((g, i) => [g.id, i])), when = new Map(saved.map((x) => [x.b, x.at])), use = [], out = new Map();
   for (const [b, x] of linkSaved(file, rules, saved.map((y) => y.b))) { const i = pos.get(x.id); if (x.n >= 36 && i !== undefined) use.push({ b, x, g: P.rows[i], at: Math.min(P.rows[i].t, when.get(b) / 1000) }); }
-  for (const u of use.sort((p, q) => p.at - q.at)) if (K.until(u.at)) out.set(u.b, { n: u.x.n, rate: K.rate(u.g, u.x.flip) });
+  for (const u of use.sort((p, q) => p.at - q.at)) if (K.until(u.at)) out.set(u.b, { n: u.x.n, id: u.x.id, rate: K.rate(u.g, u.x.flip) });
   return out;
 }
 /* the games still to come: their ratings, and the last four results of both teams, newest first, by which the app knows them under any name */
@@ -45,7 +45,7 @@ if (!isMainThread && workerData && workerData.rate) {
   for (const b of all) { const k = E.eventKeyOf(b), lg = String(b.league).toLowerCase(); if (b.eventDateMs && first.has(k) && b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series.ft) (per[lg] = per[lg] || []).push({ b, at: first.get(k) }); }
   for (const ut of workerData.rate) try {
     const file = await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"), P = prepare(file), saved = (file.keys || []).flatMap((k) => per[k] || []), own = [];
-    if (saved.length) for (const [b, x] of rateSaved(file, rules, saved, P)) own.push([E.eventKeyOf(b), x.n, x.rate]);
+    if (saved.length) for (const [b, x] of rateSaved(file, rules, saved, P)) own.push([E.eventKeyOf(b), x.n, x.id, x.rate]);
     parentPort.postMessage({ ut, past: pastMiss(file, rules, P), saved: saved.length, own, next: rateNext(file, workerData.now, P) });
   } catch (e) { parentPort.postMessage({ ut, why: String(e && e.stack || e) }); }
 }
@@ -54,7 +54,7 @@ async function run() {
   const list = Object.entries(index.leagues).filter((x) => x[1].games >= 30).sort((x, y) => y[1].games - x[1].games).map((x) => x[0]), N = 4, sum = {}, best = new Map(), leagues = {}, bad = []; let saved = 0;
   await Promise.all(Array.from({ length: N }, (_, i) => new Promise((done, stop) => {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: { rate: list.filter((_x, k) => k % N === i), now } });
-    w.on("message", (m) => { if (m.why) { bad.push(m.ut + ": " + m.why); return; } saved += m.saved; for (const k of Object.keys(m.past)) { const c = sum[k] || (sum[k] = [0, 0, 0, 0, 0, 0]); m.past[k].forEach((v, j) => { c[j] += v; }); } for (const [k, n, rate] of m.own) if (!best.has(k) || n > best.get(k).n) best.set(k, { n, rate }); if (m.next) leagues[m.ut] = m.next; });
+    w.on("message", (m) => { if (m.why) { bad.push(m.ut + ": " + m.why); return; } saved += m.saved; for (const k of Object.keys(m.past)) { const c = sum[k] || (sum[k] = [0, 0, 0, 0, 0, 0]); m.past[k].forEach((v, j) => { c[j] += v; }); } for (const [k, n, id, rate] of m.own) if (!best.has(k) || n > best.get(k).n) best.set(k, { n, rate: Object.assign({ id }, rate) }); if (m.next) leagues[m.ut] = m.next; });
     w.on("error", stop); w.on("exit", (c) => (c ? stop(new Error("a thread stopped")) : done()));
   })));
   /* one damaged competition may be missing for a day, many may not */
