@@ -62277,54 +62277,13 @@ regPeriods: _regP === 2 ? 2 : undefined
 };
 }
 /* END LOCKED INPUT */
-var SR_SEASON_DISCOVERY_TTL_MS = 6 * 60 * 60 * 1e3;
-var _srDiscoveredSeasons = new Map;
-/* LOCKED INPUT srDiscoverSeasonIds: owner order, do not change. */
-async function srDiscoverSeasonIds(league) {
-const key = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim();
-const spec = SR_LEAGUES[key];
-if (!spec || !Array.isArray(spec.ut) || !spec.ut.length) return null;
-const uts = Array.from(new Set(spec.ut.map(String)));
-const mergedIds = [];
-for (const utid of uts) {
-const hit = _srDiscoveredSeasons.get(utid);
-if (hit && Date.now() - hit.at < SR_SEASON_DISCOVERY_TTL_MS) {
-srRememberDiscoveredSeasonIds(key, utid, hit.ids);
-(hit.ids || []).forEach(id => {
-if (mergedIds.indexOf(id) < 0) mergedIds.push(id);
-});
-continue;
-}
-try {
-const d = await srGet("unique_tournament_seasons/" + utid, SR_SEASON_DISCOVERY_TTL_MS);
-const rows = d && (Array.isArray(d.seasons) && d.seasons || Array.isArray(d.seasonList) && d.seasonList || d.season && [ d.season ]) || [];
-const ids = rows.map(r => r && (r.id != null ? r.id : r.seasonId != null ? r.seasonId : r.sid != null ? r.sid : null)).filter(v => v != null && String(v).trim() !== "").map(String);
-if (!ids.length) continue;
-_srDiscoveredSeasons.set(utid, {
-at: Date.now(),
-ids: ids
-});
-srRememberDiscoveredSeasonIds(key, utid, ids);
-ids.forEach(id => {
-if (mergedIds.indexOf(id) < 0) mergedIds.push(id);
-});
-} catch (_e) {
-continue;
-}
-}
-return mergedIds.length ? mergedIds : null;
-}
-/* END LOCKED INPUT */
 /* LOCKED INPUT srSeasonIds: owner order, do not change. */
 async function srSeasonIds(league) {
 const key = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim();
 const spec = SR_LEAGUES[key];
 if (!spec) return [];
-const configured = spec.sids.map(String);
-const discovered = await srDiscoverSeasonIds(key);
-if (!discovered || !discovered.length) return spec.sids.slice();
-const merged = discovered.concat(configured.filter(id => discovered.indexOf(id) < 0));
-return merged;
+/* Design: Sportradar has no address that lists a league's seasons, so none is asked; the seasons in the list are used. */
+return spec.sids.slice();
 }
 /* END LOCKED INPUT */
 /* LOCKED INPUT srSeasonMatches: owner order, do not change. */

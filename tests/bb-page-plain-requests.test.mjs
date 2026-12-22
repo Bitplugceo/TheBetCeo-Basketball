@@ -34,5 +34,9 @@ await pg.evaluate(async ({ base, U }) => { await fetch(base + "/bb/learn/batch",
 const later = seen.slice(before);
 ok("requests to the second server keep their headers", later.some((x) => x.p === "/bb/learn/batch" && x.m === "POST" && x.h["x-engine-user"] === U && x.h["content-type"] === "application/json"), later.map((x) => [x.m, x.p]));
 ok("an archive upload keeps its checksum header", later.some((x) => x.m === "POST" && x.p.startsWith("/hist-sync") && x.h["x-content-sha256"] === "a".repeat(64) && x.user === U));
+/* Sportradar has no address that lists the seasons of a league: every question for it failed, twice of them through the server */
+const from2 = html.indexOf("async function srSeasonIds("), seasons = html.slice(from2, html.indexOf("/* END LOCKED INPUT */", from2)), questions = [];
+const ids = await new Function("SR_LEAGUES", "srGet", seasons + "\nreturn srSeasonIds;")({ nba: { ut: [132], sids: [7, 5] } }, async (p) => { questions.push(p); })("nba");
+ok("the seasons of a league come from the app's own list without a request", ids.join() === "7,5" && questions.length === 0 && !html.includes("unique_tournament_seasons"), [ids, questions]);
 await br.close(); api.close(); site.close();
 console.log((fail ? "FAIL" : "PASS") + " bb-page-plain-requests: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);
