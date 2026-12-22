@@ -2,9 +2,9 @@
    app would have seen it that day (tools/backtest-core.mjs) and stores what every setting would have done. It asks the source and the storage directly,
    so it uses none of the Worker's daily requests.
    CF_TOKEN=... CF_ACC=... node tools/backtest-job.mjs --fill --replay [--write] [--max=<competitions>] */
-import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url);
+import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 import { openStore } from "./r2-store.mjs"; import { SS_PREFIX, SINCE, source, fill } from "./season-store.mjs"; import { bbsBlocked } from "../worker/bb-snapshot.js";
-import { appRules, replay, under, readCells, newCells, addCells, MARKETS, SETTINGS, LIVE, LATER_FROM } from "./backtest-core.mjs";
+import { appRules, replay, under, readCells, newCells, addCells, resultOf, MARKETS, SETTINGS, LIVE, LATER_FROM } from "./backtest-core.mjs";
 const arg = (n, none) => { const a = process.argv.find((x) => x.startsWith("--" + n + "=")); return a ? a.slice(n.length + 3) : none; }, WRITE = process.argv.includes("--write");
 
 /* the app's own league list: competition -> its league names and the seasons written there; the college leagues have another source in the app */
@@ -48,45 +48,57 @@ async function runFill() {
   for (const [ut, l] of Object.entries(index.leagues).sort((x, y) => y[1].games - x[1].games).slice(0, 40)) console.log("  " + l.games + " games: " + (l.country ? l.country + ", " : "") + l.name + " (" + ut + "), " + Object.values(l.seasons).map((s) => (/(\d\d(\d\d)?([/-]\d\d(\d\d)?)?)\s*$/.exec(s.name) || [])[1] + ":" + s.games + "/" + s.listed).join(" "));
   if (stop) { console.log("::error::" + stop); process.exit(1); }
 }
-/* facts beside the formula: [count, sum, sum of squares] of a miss with its sign, by name */
-const note = (o, k, v) => { if (!isFinite(v)) return; const x = o[k] || (o[k] = [0, 0, 0]); x[0]++; x[1] += v; x[2] += v * v; };
+/* facts beside the formula: [count, sum, sum of squares] by name */
+const note = (o, k, v) => { if (!isFinite(v)) return; const x = o[k] || (o[k] = [0, 0, 0]); x[0]++; x[1] += v; x[2] += v * v; }, join = (to, from) => { for (const k of Object.keys(from)) { const x = to[k] || (to[k] = [0, 0, 0]); from[k].forEach((v, i) => { x[i] += v; }); } return to; };
+const read = (x) => { if (!x) return null; const [n, a, b] = x, mean = a / n; return [r3(mean), r3(Math.sqrt(Math.max(0, b / n - mean * mean) / n)), n]; }, tell = (x) => { const y = read(x); return y ? y[0] + " +-" + y[1] + " (" + y[2] + ")" : "-"; };
 export function factsOf(o, t) {
-  const live = t.live, neutral = t.g[8] & 1, off = (t.g[6] - t.g[7]) - (live.A - live.B), block = t.block ? "later" : "earlier";
-  note(o, "total: real less formula", t.real[0] - live.A - live.B); if (!neutral) note(o, "home side: real margin less formula", off); else note(o, "neutral ground: real margin less formula", off);
-  t.rest.forEach((r, i) => { const miss = i ? t.g[7] - live.B : t.g[6] - live.A; note(o, r === 0 ? "played the day before: real points less formula" : "rested: real points less formula", miss); });
+  const { g, live, rest, level, real } = t, neutral = g[8] & 1, reg = [g[4], g[5]].map((v) => v.reduce((x, y) => x + y, 0)), block = t.block ? "later" : "earlier", now = Math.abs(real[0] - live.A - live.B), tired = t.game.form.ft.x || [0, 0];
+  note(o, "total with overtime less formula", real[0] - live.A - live.B); note(o, "total without overtime less formula", reg[0] + reg[1] - live.A - live.B); note(o, "share of games with overtime", g[8] & 2 ? 1 : 0);
+  note(o, neutral ? "neutral ground: margin less formula" : "home side: margin less formula", real[3] - live.A + live.B);
+  /* a team's points in regular time against the formula without its points for rest */
+  rest.forEach((r, i) => note(o, "rest " + (r <= 0 ? "0" : r >= 4 ? "4 or more" : r) + ": team's points less formula", reg[i] - (i ? live.B : live.A) + tired[i]));
   /* what much simpler numbers would have missed */
-  note(o, "miss of the formula, " + block, Math.abs(t.real[0] - live.A - live.B)); if (t.level.n >= 80) note(o, "miss of the league average, " + block, Math.abs(t.real[0] - 2 * t.level.sum[0] / t.level.n));
-  const own = (L) => L.filter((g) => g.sid === t.season), a = own(t.A), b = own(t.B), mean = (L, k) => L.reduce((x, g) => x + g[k][0], 0) / L.length; if (a.length >= 10 && b.length >= 10) { note(o, "miss of the season average, from 10 games on, " + block, Math.abs(t.real[0] - (mean(a, "s") + mean(a, "a") + mean(b, "s") + mean(b, "a")) / 2)); note(o, "miss of the formula, from 10 games on, " + block, Math.abs(t.real[0] - live.A - live.B)); }
-  if (a.length < 10 || b.length < 10) note(o, "miss of the formula, last season's games still in the window", Math.abs(t.real[0] - live.A - live.B));
+  note(o, "miss of the formula, " + block, now); if (level.n >= 80) note(o, "miss of the league average, " + block, Math.abs(real[0] - 2 * level.sum[0] / level.n));
+  const [a, b] = [t.A, t.B].map((L) => L.filter((x) => x.sid === t.season)), mean = (L, k) => L.reduce((x, y) => x + y[k][0], 0) / L.length;
+  if (a.length >= 10 && b.length >= 10) { note(o, "both teams 10 games into the season: miss of the season average, " + block, Math.abs(real[0] - (mean(a, "s") + mean(a, "a") + mean(b, "s") + mean(b, "a")) / 2)); note(o, "both teams 10 games into the season: miss of the formula, " + block, now); } else note(o, "last season's games still among the last ten: miss of the formula", now);
 }
-async function replayOne(store, rules, ut) { const file = await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"); if (!file) return null; const facts = {}, r = replay(file, rules, (t) => factsOf(facts, t)); return { ut, r, facts }; }
-const html = () => fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
-if (!isMainThread && workerData && workerData.replay) { const store = openStore(), rules = appRules(html()); for (const ut of workerData.replay) { try { parentPort.postMessage(await replayOne(store, rules, ut)); } catch (e) { parentPort.postMessage({ ut, why: String(e && e.message || e) }); } } }
+const html = () => fs.readFileSync(new URL("../index.html", import.meta.url), "utf8"), userKey = () => "evidence/v1/" + require("./evidence-job.js").engineUser() + "/";
+if (!isMainThread && workerData && workerData.replay) {
+  const store = openStore(), rules = appRules(html());
+  for (const ut of workerData.replay) try { const file = await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"), facts = {}, r = replay(file, rules, (t) => factsOf(facts, t), SETTINGS.concat(workerData.older)); parentPort.postMessage({ ut, keys: file.keys || [], r, facts }); } catch (e) { parentPort.postMessage({ ut, why: String(e && e.message || e) }); }
+}
 
-const cfgText = (c) => "g " + c.g + ", own attack " + c.wOff + ", head-to-head " + c.hCap + ", newer games " + (c.lam || 0) + ", last " + c.window, r3 = (x) => Math.round(x * 1000) / 1000, sig = (x) => r3(x.d) + " +-" + r3(x.se);
+const cfgText = (c) => "g " + c.g + ", own attack " + c.wOff + ", head-to-head " + c.hCap + ", newer games " + (c.lam || 0) + ", last " + c.window, r3 = (x) => Math.round(x * 1000) / 1000, sig = (x) => (x ? r3(x.d) + " +-" + r3(x.se) : "-");
 async function runReplay() {
   const at = Date.now(), store = openStore(), index = await store.json(SS_PREFIX + "index.json"); if (!index) throw new Error("no past seasons are stored yet");
-  const list = Object.entries(index.leagues).sort((x, y) => y[1].games - x[1].games).filter((x) => x[1].games >= 30).map((x) => x[0]), N = 4, all = newCells(), facts = {}, by = {}; let judged = 0, early = 0, games = 0, first = 1e12; const bad = [];
+  /* settings now live or on trial that were proven under an older formula are judged as well */
+  const reg = await store.json(userKey() + "promotions.json"), older = []; for (const e of Object.values((reg && reg.entries) || {})) for (const x of [e.challenger, e.champion]) if (e.kind === "projection" && x && x.cfg && x.cfg.f !== 2 && !older.some((y) => E.cfgId(y) === E.cfgId(x.cfg))) older.push(x.cfg);
+  const settings = SETTINGS.concat(older), S = settings.length, list = Object.entries(index.leagues).filter((x) => x[1].games >= 30).sort((x, y) => y[1].games - x[1].games).map((x) => x[0]), N = 4, all = newCells(S), facts = {}, by = {}, per = {}, own = {}, bad = []; let games = 0, early = 0, stored = 0, first = 1e12, last = 0;
   await Promise.all(Array.from({ length: N }, (_, i) => new Promise((done, stop) => {
-    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { replay: list.filter((_x, k) => k % N === i) } });
-    w.on("message", (m) => { if (!m || m.why) { bad.push(m ? m.ut + ": " + m.why : "?"); return; } addCells(all, m.r.cells); judged += m.r.judged; early += m.r.early; games += m.r.games; if (m.r.first) first = Math.min(first, m.r.first); for (const k of Object.keys(m.facts)) { const x = facts[k] || (facts[k] = [0, 0, 0]); m.facts[k].forEach((v, j) => { x[j] += v; }); } by[m.ut] = { judged: m.r.judged, cells: m.r.cells, facts: m.facts }; });
+    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { replay: list.filter((_x, k) => k % N === i), older } });
+    w.on("message", (m) => {
+      if (m.why) { bad.push(m.ut + ": " + m.why); return; } const { r } = m; addCells(all, r.cells); games += r.judged; early += r.early; stored += r.games; if (r.judged) { first = Math.min(first, r.first); last = Math.max(last, r.last); } join(facts, m.facts); by[m.ut] = m;
+      for (const k of m.keys) { per[k] = per[k] ? addCells(per[k], r.cells) : addCells(newCells(S), r.cells); own[k] = join(own[k] || {}, m.facts); }
+    });
     w.on("error", stop); w.on("exit", (c) => (c ? stop(new Error("a replay stopped")) : done()));
   })));
   if (bad.length) throw new Error("not replayed: " + bad.slice(0, 5).join(", "));
-  console.log("Replayed " + judged + " past games of " + list.length + " competitions since " + new Date(first * 1000).toISOString().slice(0, 10) + " in " + Math.round((Date.now() - at) / 1000) + " s (stored " + games + "; " + early + " more had only 5 to 9 earlier games).");
-  const before = readCells(all, [0]), later = readCells(all, [1]), both = readCells(all), nr = (m, cfg) => both[m].set.findIndex((x) => JSON.stringify(x.cfg) === JSON.stringify(cfg));
-  console.log("Average miss of the live formula, and the setting that was best before " + new Date(LATER_FROM * 1000).toISOString().slice(0, 10) + ", judged on the games after it (minus = nearer):");
-  for (const m of MARKETS) { if (!both[m] || !before[m] || !later[m]) continue; const c = before[m].set.reduce((a, x, i) => (x.d < before[m].set[a].d ? i : a), 0), top = later[m].set.reduce((a, x, i) => (x.d < later[m].set[a].d ? i : a), 0); console.log("  " + m + ": " + both[m].n + " games, miss " + r3(before[m].miss) + " before, " + r3(later[m].miss) + " after | chosen " + cfgText(SETTINGS[c]) + ": " + sig(before[m].set[c]) + " before, " + sig(later[m].set[c]) + " after | best after: " + cfgText(SETTINGS[top]) + " " + sig(later[m].set[top])); }
-  console.log("One thing changed at a time (full game, all seasons):");
-  for (const [k, vals] of [["g", [0.4, 0.5, 0.6, 0.7, 0.85, 1]], ["wOff", [0.4, 0.5, 0.6]], ["hCap", [0, 0.2, 0.35]], ["lam", [0, 0.8]], ["window", [5, 10]]]) console.log("  " + k + ": " + vals.map((v) => v + " " + sig(both.ft.set[nr("ft", Object.assign({}, LIVE, { [k]: v }))] || { d: NaN, se: NaN })).join(" | "));
-  console.log("  the same with g 0.5: " + [["wOff", 0.4], ["wOff", 0.6], ["hCap", 0], ["hCap", 0.2], ["lam", 0], ["window", 5]].map(([k, v]) => k + " " + v + " " + sig(both.ft.set[nr("ft", Object.assign({}, LIVE, { g: 0.5, [k]: v }))])).join(" | "));
-  console.log("Facts:"); for (const k of Object.keys(facts).sort()) { const [n, a, b] = facts[k], mean = a / n; console.log("  " + k + ": " + r3(mean) + " +-" + r3(Math.sqrt(Math.max(0, b / n - mean * mean) / n)) + " (" + n + ")"); }
-  const big = Object.entries(by).sort((x, y) => y[1].judged - x[1].judged).slice(0, 45); console.log("By competition (full game; what each g changes; home side's extra points):");
-  for (const [ut, x] of big) { const c = readCells(x.cells); if (!c.ft) continue; const h = x.facts["home side: real margin less formula"]; console.log("  " + index.leagues[ut].country + ", " + index.leagues[ut].name + " (" + ut + "): " + c.ft.n + " games, miss " + r3(c.ft.miss) + " | " + [0.4, 0.5, 0.6, 0.7, 0.85].map((g) => g + " " + sig(c.ft.set[nr("ft", Object.assign({}, LIVE, { g }))])).join(" | ") + (h ? " | home " + r3(h[1] / h[0]) + " +-" + r3(Math.sqrt(Math.max(0, h[2] / h[0] - (h[1] / h[0]) ** 2) / h[0])) : "")); }
+  const res = resultOf(all, per, settings, { at, from: first * 1000, to: last * 1000, games, leagues: Object.values(by).filter((x) => x.r.judged).length, facts: Object.fromEntries(Object.keys(facts).sort().map((k) => [k, read(facts[k])])), leagueFacts: Object.fromEntries(Object.keys(own).sort().map((k) => [k, { home: read(own[k]["home side: margin less formula"]), tired: read(own[k]["rest 0: team's points less formula"]), rested: read(own[k]["rest 2: team's points less formula"]) }]))}), day = (t) => new Date(t).toISOString().slice(0, 10);
+  if (WRITE) await store.save(SS_PREFIX + "backtest.json.gz", res);
+  console.log("Replayed " + games + " past games of " + res.leagues + " competitions, " + day(res.from) + " to " + day(res.to) + ", in " + Math.round((Date.now() - at) / 1000) + " s (stored " + stored + "; " + early + " more had only 5 to 9 earlier games). " + (WRITE ? "The result is stored for the learner: " + Object.keys(res.per).length + " leagues with a result of their own." : "Nothing was stored."));
+  console.log("Average miss of the live formula " + res.formula + "; the setting that was best on the seasons before " + day(res.laterFrom) + ", and what it did on the games since (minus = nearer):");
+  for (const m of Object.keys(res.summary)) { const x = res.summary[m]; console.log("  " + m + ": " + x.n + " games, miss " + x.miss + " | " + cfgText(x.cfg) + ": " + x.d1 + " +-" + x.se1 + " before, " + x.d2 + " +-" + x.se2 + " since (" + x.n2 + " games, miss " + x.miss2 + ")"); }
+  const T = readCells(all, [0, 1], settings), nr = (cfg) => settings.findIndex((x) => E.cfgId(x) === E.cfgId(cfg)), at_ = (m, x) => sig(T[m] && T[m].set[nr(Object.assign({}, LIVE, x))]);
+  console.log("How much of a team's distance from the league average counts (g; 1 is live, 0.5 was live until 16 Dec):"); for (const m of MARKETS) if (T[m]) console.log("  " + m + ": " + [0.4, 0.5, 0.6, 0.7, 0.85].map((g) => g + " " + at_(m, { g })).join(" | "));
+  console.log("With g 0.5, one more thing changed (full game; g 0.5 alone " + at_("ft", { g: 0.5 }) + "): " + [["wOff", 0.4], ["wOff", 0.6], ["hCap", 0], ["hCap", 0.2], ["lam", 0], ["window", 5]].map(([k, v]) => k + " " + v + " " + at_("ft", { g: 0.5, [k]: v })).join(" | "));
+  for (const c of older) console.log("On trial, proven under an older formula, " + E.cfgId(c) + ": " + ["ft", "h1", "h1_team_a", "h1_team_b"].map((m) => m + " " + sig(T[m] && T[m].set[nr(c)])).join(" | "));
+  console.log("Facts:"); for (const k of Object.keys(res.facts)) console.log("  " + k + ": " + tell(facts[k]));
+  console.log("By competition (full game; what each g changes; home side; day after a game, two days' rest):");
+  for (const [ut, x] of Object.entries(by).sort((x, y) => y[1].r.judged - x[1].r.judged).slice(0, 45)) { const c = readCells(x.r.cells, [0, 1], settings); if (c.ft) console.log("  " + index.leagues[ut].country + ", " + index.leagues[ut].name + " (" + ut + "): " + c.ft.n + " games, miss " + r3(c.ft.miss) + " | " + [0.4, 0.5, 0.6, 0.7, 0.85].map((g) => g + " " + sig(c.ft.set[nr(Object.assign({}, LIVE, { g }))])).join(" | ") + " | home " + tell(x.facts["home side: margin less formula"]) + " | " + tell(x.facts["rest 0: team's points less formula"]) + ", " + tell(x.facts["rest 2: team's points less formula"])); }
 }
 /* Does the replay see what the app saw? The app's saved predictions stand beside the replay of the same games, and both formulas beside the bookmaker's line. Totals only. */
 async function runCheck() {
-  const E = require("../shared/bb-evidence-engine.js"), store = openStore(), rules = appRules(html()), index = await store.json(SS_PREFIX + "index.json"), base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz");
+  const store = openStore(), rules = appRules(html()), index = await store.json(SS_PREFIX + "index.json"), base = await store.json(userKey() + "base.json.gz");
   const saved = Object.values((base && base.batches) || {}), use = saved.filter((b) => b && b.reconstructed !== true && b.eventDateMs && b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series.ft), per = {}; for (const b of use) (per[String(b.league).toLowerCase()] = per[String(b.league).toLowerCase()] || []).push(b);
   const rowsAll = E.flatten(saved.filter((b) => b && b.reconstructed !== true)), gameOf = new Map(rowsAll.filter((r) => r.game && r.game.form).map((r) => [r.eventKey, r.game])), appNumber = (b) => { const g = gameOf.get(E.eventKeyOf(b)); return g ? E.marketNumber(under(g, LIVE), null, "ft") : NaN; };
   const best = new Map(), list = (L, k, p) => L.slice(0, 10).map((g) => g[k][p]), same = (x, y) => { let n = 0; for (let i = 0; i < 10; i++) if (x[i] === y[i]) n++; return n; };
@@ -98,7 +110,7 @@ async function runCheck() {
         const A = [list(t.A, "s", 0), list(t.B, "a", 0), list(t.B, "s", 0), list(t.A, "a", 0)], one = same(s.aS, A[0]) + same(s.bA, A[1]) + same(s.bS, A[2]) + same(s.aA, A[3]), two = same(s.aS, A[2]) + same(s.bA, A[3]) + same(s.bS, A[0]) + same(s.aA, A[1]), n = Math.max(one, two), old = best.get(b);
         if (!old || n > old.n) best.set(b, { n, league: String(b.league).toLowerCase(), gap: Math.abs(appNumber(b) - t.live.A - t.live.B) });
       }
-    }, 1);
+    }, [LIVE]);
   }
   const got = [...best.values()], near = got.filter((x) => x.n >= 20), share = (n) => n + " (" + (100 * n / Math.max(1, near.length)).toFixed(1) + "%)", med = (v) => v.sort((x, y) => x - y)[Math.floor(v.length / 2)];
   console.log("Saved predictions with their last ten games: " + use.length + "; a stored past game near that time and league: " + got.length + "; recognised (at least 20 of the 40 numbers equal): " + near.length);

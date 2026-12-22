@@ -2,7 +2,7 @@
    live formula of shared/bb-evidence-engine.js and the app's own rules for the games against each other, and with every setting the learner may try.
    Beside it stand what a league's average and a season's average alone would have said. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
-export const LIVE = E.LIVE_BASELINE, SETTINGS = [LIVE, ...E.candidateGrid().filter((c) => !E.sameCfg(c, LIVE))], MARKETS = ["ft", "team_a", "team_b", "winner", "h1", "h1_team_a", "h1_team_b", "h2", "q1", "q2", "q3", "q4"];
+export const LIVE = E.LIVE_BASELINE, SETTINGS = [LIVE, ...E.candidateGrid().filter((c) => !E.sameCfg(c, LIVE))], MARKETS = ["ft", "team_a", "team_b", "winner", "h1", "h1_team_a", "h1_team_b", "h2", "q1", "q2", "q3", "q4", "q1_team_a", "q1_team_b"];
 export const LATER_FROM = Date.UTC(2025, 6, 1) / 1000; /* a setting is chosen on the seasons before this day and proved on the seasons after it */
 const DAY = 86400, LEVEL_DAYS = 150, H2H_YEARS = 3, FULL = 10, PERIODS = ["ft", "h1", "h2"];
 
@@ -40,13 +40,16 @@ export function formBefore(rules, league, at, pastA, pastB, met, level, points) 
   return form.ft ? { form, series } : null;
 }
 
-const add = (v) => v.reduce((x, y) => x + y, 0), newCells = () => ({ n: new Float64Array(2 * MARKETS.length), nn: new Float64Array(2 * MARKETS.length), miss: new Float64Array(2 * MARKETS.length), sq: new Float64Array(2 * MARKETS.length), d: new Float64Array(2 * MARKETS.length * SETTINGS.length), ss: new Float64Array(2 * MARKETS.length * SETTINGS.length), sn: new Float64Array(2 * MARKETS.length * SETTINGS.length) });
+const add = (v) => v.reduce((x, y) => x + y, 0), M = MARKETS.length, newCells = (S = SETTINGS.length) => { const one = () => new Float64Array(2 * M), all = () => new Float64Array(2 * M * S); return { n: one(), nn: one(), miss: one(), d: all(), ss: all(), sn: all() }; };
 export function addCells(to, from) { for (const k of Object.keys(to)) for (let i = 0; i < to[k].length; i++) to[k][i] += from[k][i]; return to; }
 export { newCells };
 
-/* one competition, game by game in order of time. each() is called for every judged game; only: how many of the settings are worked out (all) */
-export function replay(file, rules, each, only = SETTINGS.length) {
-  const rows = file.games, league = (file.keys && file.keys[0]) || "unknown", cells = newCells(), M = MARKETS.length, S = SETTINGS.length, out = { cells, judged: 0, early: 0, games: rows.length, first: 0, last: 0 }; if (!rows.length) return out;
+/* the lists the app keeps for a pick: the last games of both teams and their games against each other, in the pick's own part of the game */
+const lists = (game, met, market) => { const p = /^q/.test(market) ? -1 : /^h1/.test(market) ? 1 : market === "h2" ? 2 : 0; return p < 0 ? null : Object.assign({}, game.series[PERIODS[p]], { aH: met.map((m) => m.a[p]), bH: met.map((m) => m.b[p]) }); };
+
+/* one competition, game by game in order of time. each() is called for every judged game; settings: the live formula first, then what is held against it */
+export function replay(file, rules, each, settings = SETTINGS) {
+  const rows = file.games, league = (file.keys && file.keys[0]) || "unknown", S = settings.length, cells = newCells(S), out = { cells, judged: 0, early: 0, games: rows.length, first: 0, last: 0 }; if (!rows.length) return out;
   /* a list that gives only the day of a game says midnight for all of them; then a game counts from the next day on */
   const wait = rows.filter((g) => g[1] % DAY === 0).length > 0.6 * rows.length ? DAY : 3.5 * 3600, teams = new Map(), pairs = new Map(), level = { n: 0, sum: [0, 0, 0], q: [0, 0, 0, 0] }; let known = 0, gone = 0, week = -1, group = null;
   const parts = (g) => { const n = g[4].length, half = n / 2, h1 = add(g[4].slice(0, half)), a1 = add(g[5].slice(0, half)), h = add(g[4]), a = add(g[5]); return { h: [h, h1, h - h1], a: [a, a1, a - a1] }; };
@@ -61,26 +64,36 @@ export function replay(file, rules, each, only = SETTINGS.length) {
     const rest = [A, B].map((x) => Math.round((g[1] - x[0].t) / DAY) - 1), tired = rest.map((r) => (r === 0 ? rules.param("fatigueB2BPenalty") : 0)), points = tired[0] || tired[1] ? [tired, tired.map((x) => x / 2), null] : null;
     const game = formBefore(rules, league, g[1], A, B, met, level.n >= 80 ? level.sum.map((x) => x / level.n) : [0, 0, 0], points); if (!game || !game.form.h1 || !game.form.h2) continue;
     const four = g[4].length === 4, q = level.q, share = four && q[0] + q[1] > 0 && q[2] + q[3] > 0 ? [q[0] / (q[0] + q[1]), q[2] / (q[2] + q[3])] : null, s = share ? [share[0], share[1], share[0], share[1]] : null, p = parts(g);
-    const real = [g[6] + g[7], g[6], g[7], g[6] - g[7], p.h[1] + p.a[1], p.h[1], p.a[1], p.h[2] + p.a[2]].concat(four ? g[4].map((x, i) => x + g[5][i]) : [NaN, NaN, NaN, NaN]), block = g[1] >= LATER_FROM ? 1 : 0, wk = Math.floor(g[1] / (7 * DAY));
+    const real = [g[6] + g[7], g[6], g[7], g[6] - g[7], p.h[1] + p.a[1], p.h[1], p.a[1], p.h[2] + p.a[2]].concat(four ? [...g[4].map((x, i) => x + g[5][i]), g[4][0], g[5][0]] : [NaN, NaN, NaN, NaN, NaN, NaN]), block = g[1] >= LATER_FROM ? 1 : 0, wk = Math.floor(g[1] / (7 * DAY));
     if (!group || wk !== week || group.block !== block) { close(); week = wk; group = { block, n: new Float64Array(M), d: new Float64Array(M * S) }; }
-    let live = null; const base = new Float64Array(M), memo = {};
-    for (let c = 0; c < only; c++) {
-      const o = under(game, SETTINGS[c], memo); if (!o) continue;
-      for (let m = 0; m < M; m++) { const e = Math.abs(E.marketNumber(o, s, MARKETS[m]) - real[m]); if (!(e >= 0)) continue; if (c === 0) { base[m] = e; group.n[m]++; const b = block * M + m; cells.n[b]++; cells.miss[b] += e; cells.sq[b] += e * e; } else group.d[m * S + c] += e - base[m]; }
-      if (c === 0) live = o;
+    const live = under(game, LIVE), base = new Float64Array(M), now = new Float64Array(M), memo = {}, k = block * M; if (!live) continue;
+    for (let m = 0; m < M; m++) { now[m] = E.marketNumber(live, s, MARKETS[m]); base[m] = Math.abs(now[m] - real[m]); if (!(base[m] >= 0)) continue; group.n[m]++; cells.n[k + m]++; cells.miss[k + m] += base[m]; }
+    for (let c = 1; c < S; c++) {
+      const cfg = settings[c], o = cfg.f === 2 ? under(game, cfg, memo) : null; if (cfg.f === 2 && !o) continue;
+      /* a setting proven under the formula before 16 Dec: the app adds its own points to the live number */
+      for (let m = 0; m < M; m++) { if (!(base[m] >= 0)) continue; const e = o ? Math.abs(E.marketNumber(o, s, MARKETS[m]) - real[m]) : Math.abs(now[m] + (E.settingShift(game, lists(game, met, MARKETS[m]), MARKETS[m], cfg, now[m]) || 0) - real[m]); if (e >= 0) group.d[m * S + c] += e - base[m]; }
     }
-    out.judged++; out.first = out.first || g[1]; out.last = g[1]; if (each && live) each({ g, live, game, A, B, met, rest, level, real, block, season: g[9], league });
+    out.judged++; out.first = out.first || g[1]; out.last = g[1]; if (each) each({ g, live, game, A, B, met, rest, level, real, block, season: g[9], league });
   }
   close(); return out;
 }
 
 /* the average miss of the live formula and what each setting changes, with its uncertainty (games of one competition and week count as one group) */
-export function readCells(cells, blocks = [0, 1]) {
-  const M = MARKETS.length, S = SETTINGS.length, out = {};
+export function readCells(cells, blocks = [0, 1], settings = SETTINGS) {
+  const S = settings.length, out = {};
   MARKETS.forEach((name, m) => {
     let n = 0, nn = 0, miss = 0; for (const b of blocks) { n += cells.n[b * M + m]; nn += cells.nn[b * M + m]; miss += cells.miss[b * M + m]; } if (!n) return;
-    const set = SETTINGS.map((cfg, c) => { if (!c) return { cfg, d: 0, se: 0 }; let d = 0, ss = 0, sn = 0; for (const b of blocks) { const i = (b * M + m) * S + c; d += cells.d[i]; ss += cells.ss[i]; sn += cells.sn[i]; } const mean = d / n; return { cfg, d: mean, se: Math.sqrt(Math.max(0, ss - 2 * mean * sn + mean * mean * nn)) / n }; });
+    const set = settings.map((cfg, c) => { if (!c) return { cfg, d: 0, se: 0 }; let d = 0, ss = 0, sn = 0; for (const b of blocks) { const i = (b * M + m) * S + c; d += cells.d[i]; ss += cells.ss[i]; sn += cells.sn[i]; } const mean = d / n; return { cfg, d: mean, se: Math.sqrt(Math.max(0, ss - 2 * mean * sn + mean * mean * nn)) / n }; });
     out[name] = { n, miss: miss / n, set };
   });
   return out;
+}
+
+/* what is stored for the learner: for every market and setting how much nearer (minus) or further off it was than the live formula, with its uncertainty,
+   over all games and for each league of its own. summary: the setting that was best on the older seasons and what it did on the later ones */
+export function resultOf(all, per, settings, meta) {
+  const r3 = (x) => Math.round(x * 1000) / 1000, table = (cells, blocks) => { const t = readCells(cells, blocks, settings), out = {}; for (const m of Object.keys(t)) out[m] = { n: t[m].n, miss: r3(t[m].miss), d: t[m].set.map((x) => r3(x.d)), se: t[m].set.map((x) => r3(x.se)) }; return out; };
+  const older = table(all, [0]), later = table(all, [1]), whole = table(all), own = {}, summary = {}; for (const k of Object.keys(per)) { const t = table(per[k]); if (t.ft && t.ft.n >= 200) own[k] = t; }
+  for (const m of MARKETS) if (whole[m] && older[m] && later[m]) { let c = 0; settings.forEach((x, i) => { if (x.f === 2 && older[m].d[i] < older[m].d[c]) c = i; }); summary[m] = { n: whole[m].n, miss: whole[m].miss, cfg: settings[c], n1: older[m].n, d1: older[m].d[c], se1: older[m].se[c], n2: later[m].n, miss2: later[m].miss, d2: later[m].d[c], se2: later[m].se[c] }; }
+  return Object.assign({ v: 1, formula: E.FORMULA_ID, laterFrom: LATER_FROM * 1000, settings: settings.map(E.cfgId) }, meta, { summary, all: whole, per: own });
 }
