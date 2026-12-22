@@ -45,6 +45,24 @@ for r in rows: d = r["dimensions"]; by.setdefault(d["date"], {}).setdefault(d["s
 print("== Workers requests per UTC day (free limit 100,000/day, whole account) ==")
 for d in sorted(by): tot = sum(v[0] for v in by[d].values()); print(f"{d}: {tot:>7} total  " + "  ".join(f"{k}={v[0]} (errors {v[2]})" for k, v in sorted(by[d].items())))
 
+# Is the free limit really counted over all workers together? On a day that went over it, was anything still answered afterwards?
+h7 = gql("""query($a:String!,$s:Time!,$u:Time!){viewer{accounts(filter:{accountTag:$a}){
+  workersInvocationsAdaptive(limit:5000,filter:{datetime_geq:$s,datetime_leq:$u}){sum{requests errors} dimensions{datetimeHour scriptName status}}}}}""", V)
+rows = show("Workers by hour", h7, lambda x: x["workersInvocationsAdaptive"])
+hours = {}
+for r in rows:
+    d = r["dimensions"]; x = hours.setdefault(d["datetimeHour"][:10], {}).setdefault(d["datetimeHour"][11:13], {}); k = d["scriptName"] + ("" if d["status"] == "success" else ":" + d["status"])
+    x[k] = x.get(k, 0) + r["sum"]["requests"]
+print("== Days on which all workers together went over 100,000: what was still answered after that hour ==")
+for d in sorted(hours):
+    run = 0; over = None; after = {}
+    for h in sorted(hours[d]):
+        if over is not None:
+            for k, n in hours[d][h].items(): after[k] = after.get(k, 0) + n
+        run += sum(hours[d][h].values())
+        if over is None and run >= 100000: over = h
+    if over is not None: print(f"{d}: passed 100,000 in the hour {over}:00 UTC; answered in the hours after it: {json.dumps(after, sort_keys=True)}")
+
 do = gql("""query($a:String!,$s:Time!,$u:Time!){viewer{accounts(filter:{accountTag:$a}){
   durableObjectsInvocationsAdaptiveGroups(limit:1000,filter:{datetime_geq:$s,datetime_leq:$u}){sum{requests} dimensions{date}}}}}""", V)
 rows = show("Durable Objects", do, lambda x: x["durableObjectsInvocationsAdaptiveGroups"])
