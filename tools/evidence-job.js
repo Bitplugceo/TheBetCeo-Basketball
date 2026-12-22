@@ -181,11 +181,19 @@ function guardedFetch(url, init) {
   sent.push(method + " " + u.replace(/^https?:\/\/[^/]+/, "").replace(/\?.*$/, ""));
   return realFetch(url, init);
 }
+/* Design: The result of the past seasons is read straight from the storage and uses none of the Worker's requests. Without it no new formula setting starts. */
+async function pastSeasons(env) {
+  if (!String(env.CF_TOKEN || "").trim() || !String(env.CF_ACC || "").trim()) return { past: null, why: "this run has no key to the storage" };
+  try {
+    const { openStore } = await import("./r2-store.mjs"), past = await openStore(env).json("bb-seasons/v1/backtest.json.gz");
+    return past && past.v === 1 ? { past, why: "" } : { past: null, why: past ? "its form is unknown" : "none is stored yet" };
+  } catch (e) { return { past: null, why: String(e && e.message || e) }; }
+}
 function dryRunSummary(report, promotionsIn, rows) {
   const out = { engine: report.engine, records: report.source && report.source.batchesUsed, coverage: report.coverage.totals, experiments: report.summary, validated: [], promising: [], wouldChange: report.promotionChanges || [], live: [], windows: {}, pooling: { used: 0, notUsed: 0 } };
   report.experiments.forEach(e => {
     if (e.status === "VALIDATED") out.validated.push({ id: e.experimentId, scope: e.scope, kind: e.kind, events: e.events, candidate: e.candidate || e.chosenThreshold || e.chosenW, note: e.promotionNote || null });
-    if (e.status === "PROMISING") out.promising.push({ scope: e.scope, kind: e.kind, events: e.events, why: (e.reasons || []).slice(-1)[0] });
+    if (e.status === "PROMISING") out.promising.push({ scope: e.scope, kind: e.kind, events: e.events, why: (e.reasons || []).slice(-1)[0], past: e.past ? e.past.why : undefined });
     if (e.windowEvidence) { out.windows.last10Events = (out.windows.last10Events || 0) + e.windowEvidence.last10Events; out.windows.last5OnlyEvents = (out.windows.last5OnlyEvents || 0) + e.windowEvidence.last5OnlyEvents; }
     if (e.kind === "projection" && e.candidateCfg) out.windows[e.scope] = "Last-" + e.candidateCfg.window;
     if (e.pooling && e.pooling.used) out.pooling.used++; else if (e.pooling) out.pooling.notUsed++;
@@ -276,8 +284,10 @@ async function main() {
     promotions = undefined;
   }
   if (registryProblem) console.log("Promotion registry " + registryProblem + "; live promotions will NOT be advanced and the stored registry is left exactly as it is.");
+  const { past, why: noPast } = await pastSeasons(process.env);
+  console.log("Past seasons: " + (past ? past.games + " games of " + past.leagues + " competitions, played again on " + new Date(past.at).toISOString().slice(0, 10) + " with formula " + past.formula + (past.formula === BBEvidence.FORMULA_ID ? "." : "; the live one is " + BBEvidence.FORMULA_ID + ", so no new formula setting starts in this run.") : "no result (" + noPast + "); no new formula setting starts in this run."));
   const regBefore = JSON.stringify(promotions === undefined ? null : promotions);
-  const report = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined });
+  const report = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, past });
   if (JSON.stringify(promotions === undefined ? null : promotions) !== regBefore) throw new Error("the learner mutated the registry object it was given; nothing is stored");
   report.source = { runner: "github-actions/evidence-job", commit: process.env.GITHUB_SHA || null, batchesListed: ids.length, batchesUsed: slim.length, downloadedThisRun: fetched, fromSavedBase: slim.length - fetched, listingTruncated: false, registryBase: registryBase, registryProblem: registryProblem };
   let text = JSON.stringify(report);
@@ -296,14 +306,15 @@ async function main() {
   console.log("Rebuilt records usable (V4, regulation-only, windows cut in milliseconds): " + v3 + " · older rebuilds ignored (V1-V3): " + slim.filter(b => b && b.reconstructed === true && rv(b) !== "BB-L10-RECONSTRUCT-V4").length);
   const live = report.promotions ? Object.values(report.promotions.entries).filter(e => e.state === "CANARY" || e.state === "CHAMPION") : [];
   console.log("Live promotions: " + live.length + (live.length ? " (" + live.map(e => e.key + "=" + e.state).join(", ") + ")" : ""));
+  report.experiments.filter(e => e.past && (e.status === "VALIDATED" || e.status === "PROMISING")).forEach(e => console.log("Held against the past seasons: " + e.scope + " " + e.candidate + " (" + e.status + "): " + e.past.why + (e.past.ok ? "." : " - not enough to go live.")));
   (report.promotionChanges || []).forEach(c => console.log("Promotion change: " + c.key + " " + c.from + " -> " + c.to + ": " + c.why));
   console.log("Report size: " + text.length + " bytes; compute " + report.runtimeMs + " ms");
   if (process.env.BB_EVIDENCE_OUT) fs.writeFileSync(process.env.BB_EVIDENCE_OUT, JSON.stringify(report, null, 2));
   if (DRY) {
     const sum = dryRunSummary(report, promotions, rows);
-    const again = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, nowMs: report.generatedAtMs });
+    const again = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, past, nowMs: report.generatedAtMs });
     const strip = r => { const c = JSON.parse(JSON.stringify(r)); delete c.generatedAtMs; delete c.runtimeMs; delete c.source; if (c.promotions) delete c.promotions.updatedAtMs; return JSON.stringify(c); };
-    const first = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, nowMs: report.generatedAtMs });
+    const first = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, past, nowMs: report.generatedAtMs });
     sum.deterministic = strip(first) === strip(again);
     let after = null;
     try { after = (await getJson(base + "/evidence/v1/promotions", user)).promotions; } catch (e) { after = { error: String(e && e.message || e) }; }
@@ -332,4 +343,4 @@ async function main() {
 if (require.main === module) {
   main().then(code => process.exit(code || 0)).catch(e => { console.error("Evidence job failed: " + (e && e.message || e)); process.exit(1); });
 }
-module.exports = { thresholdMap, leagueThresholdTable, engineUser, needsDownload, readRecords, listRecords, ordered, readRegistry, dryRunSummary, guardedFetch, pickRecordId, numbersMissing, fillFromTracker };
+module.exports = { thresholdMap, leagueThresholdTable, engineUser, needsDownload, readRecords, listRecords, ordered, readRegistry, dryRunSummary, guardedFetch, pickRecordId, numbersMissing, fillFromTracker, pastSeasons };

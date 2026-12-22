@@ -46,7 +46,7 @@ async function runFill() {
   console.log("Asked the source " + src.count.asked + " times (" + (src.count.bytes / 1e6).toFixed(0) + " MB), no answer " + src.count.failed + ", refused " + src.count.refused + ". " + (WRITE ? "Stored " : "Would store ") + filled + " competitions with " + games + " games, " + empty + " without a finished game, " + left + " left for the next run.");
   console.log("Now stored: " + L.length + " competitions, " + S.length + " seasons (" + S.filter((s) => s.done).length + " finished), " + L.reduce((a, l) => a + l.games, 0) + " games since " + new Date(SINCE * 1000).toISOString().slice(0, 10) + ".");
   for (const [ut, l] of Object.entries(index.leagues).sort((x, y) => y[1].games - x[1].games).slice(0, 40)) console.log("  " + l.games + " games: " + (l.country ? l.country + ", " : "") + l.name + " (" + ut + "), " + Object.values(l.seasons).map((s) => (/(\d\d(\d\d)?([/-]\d\d(\d\d)?)?)\s*$/.exec(s.name) || [])[1] + ":" + s.games + "/" + s.listed).join(" "));
-  if (stop) { console.log("::error::" + stop); process.exit(1); }
+  if (stop) throw new Error(stop);
 }
 /* facts beside the formula: [count, sum, sum of squares] by name */
 const note = (o, k, v) => { if (!isFinite(v)) return; const x = o[k] || (o[k] = [0, 0, 0]); x[0]++; x[1] += v; x[2] += v * v; }, join = (to, from) => { for (const k of Object.keys(from)) { const x = to[k] || (to[k] = [0, 0, 0]); from[k].forEach((v, i) => { x[i] += v; }); } return to; };
@@ -116,6 +116,8 @@ async function runCheck() {
   console.log("Saved predictions with their last ten games: " + use.length + "; a stored past game near that time and league: " + got.length + "; recognised (at least 20 of the 40 numbers equal): " + near.length);
   console.log("  all 40 numbers equal " + share(near.filter((x) => x.n === 40).length) + ", 36 to 39 " + share(near.filter((x) => x.n >= 36 && x.n < 40).length) + ", 20 to 35 " + share(near.filter((x) => x.n < 36).length) + "; same number within half a point in " + share(near.filter((x) => x.gap <= 0.5).length) + ", typical gap " + r3(med(near.map((x) => x.gap).filter(isFinite)) || 0) + " (" + near.filter((x) => isFinite(x.gap)).length + " games with a number)");
   const lg = {}; near.forEach((x) => { const y = lg[x.league] || (lg[x.league] = [0, 0]); y[0]++; if (x.n === 40) y[1]++; }); console.log("  by league (all equal of recognised): " + Object.entries(lg).sort((x, y) => y[1][0] - x[1][0]).slice(0, 30).map(([k, v]) => k + " " + v[1] + "/" + v[0]).join(", "));
+  /* an alarm when the replay no longer sees what the app saw */
+  const alike = near.filter((x) => x.n === 40).length / Math.max(1, near.length); if (near.length >= 100 && alike < 0.9) throw new Error("only " + (100 * alike).toFixed(1) + "% of the saved predictions have the same last ten games as the replay");
   /* the app's own inputs, its finished games, and the bookmaker's line */
   const rows = rowsAll.filter((r) => r.observed && r.line > 0 && r.game && r.actual != null && r.quality !== "QUARANTINED"), show = (name, R) => {
     const by = {}; for (const r of R) { const half = Object.assign({}, LIVE, { g: 0.5 }), n = [LIVE, half, Object.assign({}, LIVE, { g: 0.6 })].map((c) => E.marketNumber(under(r.game, c), null, r.market)); if (!n.every(isFinite)) continue; const x = by[r.market] || (by[r.market] = { n: 0, line: 0, now: 0, half: 0, six: 0, d: 0, dd: 0 }), m = n.map((v) => Math.abs(r.actual - v)); x.n++; x.line += Math.abs(r.actual - r.line); x.now += m[0]; x.half += m[1]; x.six += m[2]; x.d += m[1] - m[0]; x.dd += (m[1] - m[0]) ** 2; }
@@ -123,5 +125,6 @@ async function runCheck() {
   };
   show("Your own finished games with a line, average miss:", rows); show("The same, only games of last ten full lists:", rows.filter((r) => r.seriesDepth >= 10));
 }
-const jobs = [["--fill", runFill], ["--replay", runReplay], ["--check", runCheck]].filter((x) => process.argv.includes(x[0]));
-if (isMainThread && jobs.length) try { for (const j of jobs) await j[1](); } catch (e) { console.log("::error::Backtest: " + (e && e.stack || e)); process.exit(1); }
+/* each part runs even when the one before it failed: yesterday's seasons can still be played again */
+const jobs = [["--fill", runFill], ["--replay", runReplay], ["--check", runCheck]].filter((x) => process.argv.includes(x[0])); let failed = 0;
+if (isMainThread && jobs.length) { for (const j of jobs) try { await j[1](); } catch (e) { failed++; console.log("::error::Backtest " + j[0].slice(2) + ": " + (e && e.stack || e)); } if (failed) process.exit(1); }

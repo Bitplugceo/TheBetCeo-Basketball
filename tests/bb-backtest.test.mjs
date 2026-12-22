@@ -1,7 +1,7 @@
 /* The replay of past games: a game is worked out only from games that had ended before it began, with the app's own formula and rules, and
    the average miss of every setting is added up right. Made-up leagues only. Run: node tests/bb-backtest.test.mjs */
 import fs from "fs"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
-const { appRules, replay, readCells, under, newCells, addCells, SETTINGS, MARKETS, LIVE, LATER_FROM } = await import("../tools/backtest-core.mjs");
+const { appRules, replay, readCells, under, newCells, addCells, resultOf, SETTINGS, MARKETS, LIVE, LATER_FROM } = await import("../tools/backtest-core.mjs");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 400))); } };
 const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8"), rules = appRules(html), sum = (v) => v.reduce((x, y) => x + y, 0), DAY = 86400;
 /* made-up league: 12 teams, three seasons over the day on which the later seasons begin; halves: two periods; dayOnly: every game says midnight */
@@ -54,4 +54,11 @@ ok("the uncertainty counts the games of one week as one group", pick.slice(1).ev
 const a = readCells(one.r.cells, [0]), b = readCells(one.r.cells, [1]); ok("older and newer seasons are kept apart", a.ft.n + b.ft.n === n && b.ft.n === file.games.filter((g) => one.seen.has(g[0]) && g[1] >= LATER_FROM).length && b.ft.n > 100);
 const both = addCells(addCells(newCells(), one.r.cells), half.r.cells), W = readCells(both); ok("competitions add up", W.ft.n === n + half.r.judged && near(W.ft.miss, (T.ft.miss * n + H.ft.miss * half.r.judged) / W.ft.n));
 ok("every market is judged, quarters as soon as the league has quarters behind it", MARKETS.every((m) => T[m] && T[m].set.length === SETTINGS.length && (/^q/.test(m) ? T[m].n > 0.98 * n && T[m].n <= n : T[m].n === n)), MARKETS.map((m) => [m, T[m] && T[m].n, n]));
+/* what is stored is what the learner asks for */
+const onTrial = { window: 10, wOff: 0.4, hCap: 0.5, lam: 0 }, all = SETTINGS.concat([onTrial]), R3 = run(file, all).r, stored = JSON.parse(JSON.stringify(resultOf(R3.cells, { acb: R3.cells, small: newCells(all.length) }, all, { at: 1, games: R3.judged, leagues: 1 }))), T3 = readCells(R3.cells, [0, 1], all), nr = 7, id = E.cfgId(SETTINGS[nr]);
+const say = (scope, c) => E.pastVerdict(stored, scope, c, E.cfgId(LIVE)), x = say("ALL|ft", id), y = say("acb|h1", id), z = say("ALL|h1", E.cfgId(onTrial));
+ok("the learner reads the stored result: every market, the league's own games, the settings on trial", !x.wait && x.n === n && Math.abs(x.d - T3.ft.set[nr].d) < 6e-4 && !x.league && y.league && Math.abs(y.d - T3.h1.set[nr].d) < 6e-4 && !z.wait && z.d === stored.all.h1.d[all.length - 1] && !stored.per.small && MARKETS.every((m) => !say("ALL|" + m, id).wait), [x, y, z]);
+const S = stored.summary.ft, chosen = all.findIndex((c) => E.cfgId(c) === E.cfgId(S.cfg)), A0 = readCells(R3.cells, [0], all).ft, A1 = readCells(R3.cells, [1], all).ft;
+ok("the short result: the best setting of the older seasons, judged on the later ones", S.cfg.f === 2 && A0.set.every((q, i) => all[i].f !== 2 || q.d >= A0.set[chosen].d - 1e-3) && Math.abs(S.d2 - A1.set[chosen].d) < 6e-4 && S.n1 === A0.n && S.n2 === A1.n && S.n1 + S.n2 === S.n, S);
+ok("the learner knows every market the backtest judges", MARKETS.filter((m) => m !== "winner").every((m) => E.TOTAL_MARKETS.includes(m)) && E.TOTAL_MARKETS.every((m) => MARKETS.includes(m)), [MARKETS, E.TOTAL_MARKETS]);
 console.log("backtest: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

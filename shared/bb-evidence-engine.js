@@ -1822,7 +1822,7 @@
     if (entry.kind === "threshold") return "Edge threshold for " + entry.scope + " changed to " + entry.value + " points: validation gain " + (ev.gainPerEvent == null ? "?" : ev.gainPerEvent) + " score per game on unseen games; held on the forward games.";
     if (entry.kind === "advanced") return "Advanced stats: " + scopeWho(entry.scope) + " projection now uses " + round(entry.value * 100, 0) + "% of the advanced-stats projection; error on unseen games lower by " + (ev.valDelta == null ? "?" : Math.abs(ev.valDelta)) + " points per game.";
     var c = entry.cfg || {};
-    return "Projection blend for " + entry.scope + " set to Last-" + c.window + ", offence weight " + c.wOff + ", H2H cap " + c.hCap + ", recency lambda " + (c.lam || 0) + (c.f === 2 ? ", distance from the league average counted " + 2 * c.g + " times" : "") + ".";
+    return "Projection blend for " + entry.scope + " set to Last-" + c.window + ", offence weight " + c.wOff + ", H2H cap " + c.hCap + ", recency lambda " + (c.lam || 0) + (c.f === 2 ? ", distance from the league average counted " + 2 * c.g + " times" : "") + "." + (ev.past ? " On " + ev.past.n + " past games" + (ev.past.league ? " of the league" : "") + " it was " + Math.abs(ev.past.d) + " points a game nearer." : "");
   }
 
   function syncMirror(e) {
@@ -1910,6 +1910,35 @@
     return reg;
   }
 
+  /* Design: No formula setting goes live without its result on past seasons. The backtest (tools/backtest-job.mjs) keeps for every setting how much
+     nearer (minus) or further off it was than the live formula, over all past games and in each league. A league with 200 past games or more is judged
+     by its own games; that a setting is nearer beyond chance may be proven there or over all games. It must also beat the setting it would replace.
+     Without a result for the formula now live nothing new starts. Thresholds and the share of advanced stats have no past seasons to stand on (no old
+     lines or box scores are kept) and keep their own tests. */
+  var PAST_POLICY = Object.freeze({ minGames: 1000, minLeagueGames: 200, z: 1.645 });
+  function pastVerdict(past, scope, candidateId, currentId) {
+    var parts = String(scope).split("|"), lg = parts[0], mk = parts[1];
+    if (!past || !Array.isArray(past.settings) || !past.all) return { ok: false, wait: true, why: "the past seasons could not be read" };
+    if (past.formula !== FORMULA_ID) return { ok: false, wait: true, why: "the past seasons have not been played again with formula " + FORMULA_ID + " yet" };
+    var i = past.settings.indexOf(candidateId), j = past.settings.indexOf(currentId);
+    if (i < 0 || j < 0) return { ok: false, wait: true, why: "the past seasons have not been played again with this setting yet" };
+    function at(t, k) { return t && t.n > 0 && typeof t.d[k] === "number" && typeof t.se[k] === "number" ? { n: t.n, d: t.d[k], se: t.se[k] } : null; }
+    function proven(x, min) { return !!x && x.n >= min && x.d + PAST_POLICY.z * x.se < 0; }
+    var own = lg !== "ALL" && past.per && past.per[lg] ? past.per[lg][mk] : null;
+    if (!(own && own.n >= PAST_POLICY.minLeagueGames)) own = null;
+    var a = at(past.all[mk], i), o = at(own, i), x = o || a, now = at(o ? own : past.all[mk], j);
+    if (!x || !now) return { ok: false, wait: false, why: "no past game can judge this market" };
+    var out = { ok: false, wait: false, n: x.n, d: x.d, se: x.se, league: !!o }, told = "on " + x.n + " past games" + (o ? " of its own league" : "") + " it was " + Math.abs(x.d) + " points a game " + (x.d < 0 ? "nearer" : "further off") + " than the live formula";
+    if (!(x.d < 0) || !(proven(o, PAST_POLICY.minLeagueGames) || proven(a, PAST_POLICY.minGames))) out.why = told + (x.d < 0 ? ", which can be chance" : "");
+    else if (!(x.d < now.d)) out.why = told + ", the setting it would replace " + Math.abs(now.d);
+    else { out.ok = true; out.why = told; }
+    return out;
+  }
+  function pastSummary(past) {
+    if (!past || !past.summary) return null;
+    return { formula: past.formula, current: past.formula === FORMULA_ID, atMs: past.at, fromMs: past.from, toMs: past.to, laterFromMs: past.laterFrom, games: past.games, leagues: past.leagues, markets: past.summary };
+  }
+
   function advancePromotions(prev, experiments, rows, opts) {
     opts = opts || {};
     var now = isMs(opts.nowMs) ? opts.nowMs : Date.now();
@@ -1930,12 +1959,15 @@
         var ch = e.challenger, inc = incumbentOf(reg, e.kind, e.scope);
         var used0 = Array.isArray(ch.passLooksUsed) ? ch.passLooksUsed : [];
         var cm = canaryMonitor(freshDiffs(rows, e.kind, e.scope, ch, inc.setting, ch.sinceMs || 0), { practical: MIN_PRACTICAL[e.kind], ageMs: now - (ch.sinceMs || now), seed: key + "|canary|" + ch.version, looksUsed: used0 });
+        var pv = cm.verdict === "PASS" && e.kind === "projection" ? pastVerdict(opts.past, e.scope, cfgId(ch.cfg), cfgId(inc.setting.cfg || LIVE_BASELINE)) : null;
+        if (pv && pv.wait) { ch.monitor = Object.assign({}, cm, { verdict: "WAIT", looksUsed: used0, reason: cm.reason + "; it waits, because " + pv.why }); ch.passLooksUsed = used0; syncMirror(e); return; }
+        if (pv && !pv.ok) Object.assign(cm, { verdict: "EXPIRE", reason: cm.reason + ", but not on the past seasons: " + pv.why });
         ch.monitor = cm;
         ch.passLooksUsed = cm.looksUsed || used0;
         if (cm.verdict === "PASS") {
           var old = e.champion;
           if (old) e.championHistory = archive(e.championHistory, Object.assign({}, old, { toMs: now, ended: "REPLACED", replacedBy: ch.version }));
-          e.champion = Object.assign(summary(ch, e.kind), { sinceMs: now, canarySinceMs: ch.sinceMs, evidence: ch.evidence, explanation: ch.explanation, canaryResult: cm, experimentId: ch.experimentId || null,
+          e.champion = Object.assign(summary(ch, e.kind), { sinceMs: now, canarySinceMs: ch.sinceMs, evidence: pv ? Object.assign({}, ch.evidence, { past: { n: pv.n, d: pv.d, se: pv.se, league: pv.league } }) : ch.evidence, explanation: ch.explanation, canaryResult: cm, experimentId: ch.experimentId || null,
             predecessor: old ? Object.assign(summary(old, e.kind), { setting: settingOf(e.kind, old) }) : { version: null, fingerprint: null, setting: inc.setting, source: inc.source } });
           e.challenger = null; e.lastOutcome = "CHAMPION"; delete e.championMonitor;
           log(e, "CANARY", "CHAMPION", "v" + e.champion.version + " " + cm.reason + (old ? "; previous champion v" + old.version + " archived" : ""), { version: e.champion.version });
@@ -1981,11 +2013,14 @@
       var fp = settingFp(kind, ex.scope, cand);
       var cool = (e.rejected || []).filter(function (r) { return r.fingerprint === fp && now - (r.atMs || 0) < PROMOTION_POLICY.rollbackCooldownMs; })[0];
       if (cool) { ex.promotionNote = "this exact setting was " + cool.outcome + " less than 30 days ago"; return; }
+      var pv = kind === "projection" ? pastVerdict(opts.past, ex.scope, cfgId(cand.cfg), cfgId(inc.setting.cfg || LIVE_BASELINE)) : null;
+      if (pv && !pv.ok) { ex.promotionNote = (pv.wait ? "waits, because " : "not on trial: ") + pv.why; return; }
       if (kind === "threshold" && !e.champion && inc.source === "default") e.defaultValue = num(ex.currentThreshold);
       var isThr = kind === "threshold" || kind === "thrmult", best = (ex.validation && ex.validation.filter ? ex.validation.filter(function (x) { return x.id === ex.candidate; })[0] : null) || {};
       var evidence = isThr
         ? { events: ex.events, validationN: ex.validation && ex.validation.n, validationHitRate: ex.validation && ex.validation.hitRate, gainPerEvent: ex.validation && ex.validation.gainPerEvent, gainCI: ex.validation && ex.validation.gainCI, p: ex.test && ex.test.p, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardHitRate: ex.forward && ex.forward.hitRate, forwardGain: ex.forward && ex.forward.gainPerEvent }
         : { events: ex.events, valN: best.valN, valDelta: best.valDelta, valCI: best.valCI, pHolm: best.pHolm, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardDelta: ex.forward && ex.forward.delta };
+      if (pv) evidence.past = { n: pv.n, d: pv.d, se: pv.se, league: pv.league };
       var version = e.nextVersion || 1;
       e.nextVersion = version + 1;
       var prevVal = inc.setting ? (kind === "projection" ? inc.setting.cfg : inc.setting.value) : null;
@@ -2276,6 +2311,7 @@
       var ia = inc("advanced", "ALL|" + mk);
       experiments.push(advancedExperiment(mr, "ALL|" + mk, { currentW: ia.setting.value }));
     });
+    if (opts.past) experiments.forEach(function (ex) { if (ex.experiment === "projection_blend" && ex.candidateCfg) ex.past = pastVerdict(opts.past, ex.scope, cfgId(ex.candidateCfg), ex.baseline); });
     var tests = controlRepeatedTesting(experiments, prevReg && prevReg.tests, nowMs);
     var residuals = {};
     Object.keys(byLeagueMarket).sort().forEach(function (k) {
@@ -2288,7 +2324,7 @@
         var p = residuals[r.league + "|" + r.market] || {};
         return forensics(r, { scopeResidualSd: p.residualSd, scopeBias: p.bias, scopeBiasCI: p.biasCI });
       });
-    var promo = opts.advancePromotions === false ? null : advancePromotions(prevReg, experiments, rows, { nowMs: nowMs, tests: tests });
+    var promo = opts.advancePromotions === false ? null : advancePromotions(prevReg, experiments, rows, { nowMs: nowMs, tests: tests, past: opts.past });
     var honest = honestReport(rows, prevReg && prevReg.honest, nowMs), honestChange = honest.changed;
     delete honest.changed;
     if (promo) {
@@ -2309,13 +2345,14 @@
       tiers: TIERS,
       split: SPLIT,
       liveBaseline: LIVE_BASELINE,
-      governance: { minPractical: MIN_PRACTICAL, lookPolicy: LOOK_POLICY, canaryPolicy: CANARY_POLICY, monitorPolicy: MONITOR_POLICY, promotionPolicy: PROMOTION_POLICY, alpha: ALPHA, registryVersion: REGISTRY_VERSION, acceptance: ACCEPTANCE,
+      governance: { minPractical: MIN_PRACTICAL, lookPolicy: LOOK_POLICY, canaryPolicy: CANARY_POLICY, monitorPolicy: MONITOR_POLICY, promotionPolicy: PROMOTION_POLICY, pastPolicy: PAST_POLICY, alpha: ALPHA, registryVersion: REGISTRY_VERSION, acceptance: ACCEPTANCE,
         /* Design: Only two form windows exist; a window is judged only on games where it is full. */
         windows: { allowed: [5, 10], rule: "Last-5 and Last-10 only; a setting is scored on a game only when every team series of that game holds at least its window of verified games" },
         pooling: { rule: "league x market searches shrink each candidate's training score toward the same market in other leagues of a compatible format (mean final within 0.8-1.25x), using only games up to the league's training cut-off; weight of local evidence n/(n+k); validation and forward tests use the league's own games only. A league with no champion of its own uses the pooled ALL x market champion, else the default.", policy: POOLING } },
       coverage: coverage,
       replayParity: parity,
       formula: formulaReport(rows),
+      past: pastSummary(opts.past),
       experiments: experiments,
       summary: {
         experiments: experiments.length,
@@ -2343,7 +2380,7 @@
       })(),
       promotions: promo ? promo.registry : null,
       promotionChanges: promo ? promo.changes : [],
-      liveEffect: "Live settings change ONLY through the promotion registry: VALIDATED (beat the incumbent) -> CANARY (20% of games, >= 120 verified events) -> CHAMPION only after a proven improvement on fresh games; failed challengers never touch the champion; a harmful champion is replaced by the exact previous champion. Everything else in this report is research."
+      liveEffect: "Live settings change ONLY through the promotion registry: VALIDATED (beat the incumbent) -> CANARY (20% of games, >= 120 verified events; a formula setting must also win on the past seasons) -> CHAMPION only after a proven improvement on fresh games; failed challengers never touch the champion; a harmful champion is replaced by the exact previous champion. Everything else in this report is research."
     };
     report.runtimeMs = Date.now() - t0;
     return report;
@@ -2378,7 +2415,7 @@
     teamMarketMemory: teamMarketMemory, matchupMarginProfile: matchupMarginProfile,
     shadowVetoLab: shadowVetoLab, slimBatch: slimBatch, pickActual: pickActual,
     evaluatePromotion: evaluatePromotion, canaryMonitor: canaryMonitor,
-    PROMOTION_POLICY: PROMOTION_POLICY, canaryArm: canaryArm, advancePromotions: advancePromotions, livePromotionFor: livePromotionFor, promotionExplain: promotionExplain, sameCfg: sameCfg, cfgId: cfgId,
+    PROMOTION_POLICY: PROMOTION_POLICY, canaryArm: canaryArm, advancePromotions: advancePromotions, PAST_POLICY: PAST_POLICY, pastVerdict: pastVerdict, livePromotionFor: livePromotionFor, promotionExplain: promotionExplain, sameCfg: sameCfg, cfgId: cfgId,
     MIN_WIN_RATE: MIN_WIN_RATE, lineScore: lineScore,
     MIN_PRACTICAL: MIN_PRACTICAL, LOOK_POLICY: LOOK_POLICY, CANARY_POLICY: CANARY_POLICY, REGISTRY_VERSION: REGISTRY_VERSION, BUFFER_RELEASE_MS: BUFFER_RELEASE_MS,
     spendAlpha: spendAlpha, championMonitor: championMonitor, harmSequence: harmSequence, clusteredSigma2: clusteredSigma2, MONITOR_POLICY: MONITOR_POLICY, seqTest: seqTest, migrateRegistry: migrateRegistry, validateRegistry: validateRegistry, incumbentOf: incumbentOf, incumbentKey: incumbentKey,

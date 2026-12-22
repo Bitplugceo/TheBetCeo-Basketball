@@ -1,10 +1,18 @@
 name: Backtest on past seasons
 
 on:
+  schedule:
+    - cron: "37 5 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "shared/bb-evidence-engine.js"
+      - "tools/backtest-core.mjs"
+      - "tools/backtest-job.mjs"
   workflow_dispatch:
     inputs:
       what:
-        description: "fill (read the past seasons), replay (play them again), both, or check (the replay beside the app's saved predictions)"
+        description: "fill (read the past seasons), replay (play them again), both, check (the replay beside the app's saved predictions), or daily (all three)"
         required: false
         default: "replay"
       mode:
@@ -36,11 +44,11 @@ jobs:
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACC: c5da7775c48475130285f1ebafd15c20
-          WHAT: ${{ github.event.inputs.what || 'both' }}
-          MODE: ${{ github.event.inputs.mode || 'dry' }}
+          WHAT: ${{ github.event.inputs.what || (github.event_name == 'schedule' && 'daily' || 'replay') }}
+          MODE: ${{ github.event.inputs.mode || 'write' }}
           MAX: ${{ github.event.inputs.max || '0' }}
         run: |
           set -- "--max=$MAX"
-          case "$WHAT" in fill) set -- "$@" --fill;; replay) set -- "$@" --replay;; check) set -- "$@" --check;; *) set -- "$@" --fill --replay;; esac
+          case "$WHAT" in fill) set -- "$@" --fill;; replay) set -- "$@" --replay;; check) set -- "$@" --check;; daily) set -- "$@" --fill --replay --check;; *) set -- "$@" --fill --replay;; esac
           if [ "$MODE" = "write" ]; then set -- "$@" --write; fi
           node tools/backtest-job.mjs "$@"
