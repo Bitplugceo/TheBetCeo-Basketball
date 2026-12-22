@@ -6,11 +6,13 @@
 import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 export const TOTAL = 0, MARGIN = 1;
 /* spread: how far teams lie apart against the luck of one game (variance ratio, only the first guess); fade: days until a number has lost two thirds;
-   keep: share kept over a new season; level/levelNew: how fast the league's level (or home court) moves per day and over a new season.
+   keep: share kept over a new season; level/levelNew: how fast the league's level (or home court) moves per day and over a new season;
+   known: games both teams must have played before the home court learns from them. In many leagues strong clubs invite weak ones at the start, and
+   while nobody is known their wins look like home court (it was 2.6 points too much for American colleges).
    Chosen on the seasons before July 2025 out of 251 ways each. */
 export const RATING = [
-  { spread: 0.12, fade: 600, keep: 0.9, level: 5e-5, levelNew: 0.02 },
-  { spread: 0.35, fade: 1600, keep: 0.85, level: 0, levelNew: 0 },
+  { spread: 0.12, fade: 600, keep: 0.9, level: 5e-5, levelNew: 0.02, known: 0 },
+  { spread: 0.35, fade: 1600, keep: 0.85, level: 0, levelNew: 0, known: 10 },
 ];
 const DAY = 86400, add = (v) => v.reduce((x, y) => x + y, 0);
 
@@ -27,7 +29,7 @@ export function prepare(file) {
 
 /* one of the two numbers for all teams of a competition */
 export function track(teams, stat, cfg = RATING[stat]) {
-  const m = new Float64Array(teams), v = new Float64Array(teams), at = new Float64Array(teams), sid = new Int32Array(teams).fill(-1), sign = stat === MARGIN ? -1 : 1;
+  const m = new Float64Array(teams), v = new Float64Array(teams), at = new Float64Array(teams), sid = new Int32Array(teams).fill(-1), played = new Int32Array(teams), sign = stat === MARGIN ? -1 : 1;
   const S = { base: 0, baseV: 0, baseAt: 0, baseSeason: -1, spread: cfg.spread, spreadN: 60, luck: 0, luckN: 0, games: 0 };
   const look = (i, t, s) => { const k = sid[i] < 0 ? 0 : Math.exp(-Math.max(0, t - at[i]) / DAY / cfg.fade) * (sid[i] === s ? 1 : cfg.keep); return { m: k * m[i], v: k * k * v[i] + S.spread * (1 - k * k) }; }, fresh = { m: 0, v: 0 };
   /* the number before a game; a team without a number of its own (-1) counts as average */
@@ -36,10 +38,10 @@ export function track(teams, stat, cfg = RATING[stat]) {
     const y = g.y[stat];
     if (!S.games) { S.base = stat === MARGIN ? 0.02 * g.y[TOTAL] : y; S.baseV = stat === MARGIN ? 0.03 : 4; S.luck = (stat === MARGIN ? 0.085 : 0.105) ** 2 * g.y[TOTAL] ** 2; S.luckN = 30; S.baseAt = g.t; S.baseSeason = g.season; }
     S.baseV += Math.max(0, g.t - S.baseAt) / DAY * cfg.level + (g.season !== S.baseSeason ? cfg.levelNew : 0); S.baseAt = g.t; S.baseSeason = g.season;
-    const x = S.before(g), known = stat === MARGIN && g.neutral ? 0 : S.baseV, all = 1 + x.A.v + x.B.v + known, sd = Math.sqrt(S.luck * all), e = Math.max(-3 * sd, Math.min(3 * sd, y - x.y)), kA = x.A.v / all, kB = x.B.v / all;
+    const x = S.before(g), known = stat === MARGIN && g.neutral || Math.min(played[g.a], played[g.b]) < cfg.known ? 0 : S.baseV, all = 1 + x.A.v + x.B.v + known, sd = Math.sqrt(S.luck * all), e = Math.max(-3 * sd, Math.min(3 * sd, y - x.y)), kA = x.A.v / all, kB = x.B.v / all;
     S.base += known / all * e; if (known) S.baseV -= known * known / all;
     m[g.a] = x.A.m + kA * e; v[g.a] = x.A.v * (1 - kA); m[g.b] = x.B.m + sign * kB * e; v[g.b] = x.B.v * (1 - kB);
-    for (const i of [g.a, g.b]) { at[i] = Math.max(at[i], g.t); sid[i] = g.season; }
+    for (const i of [g.a, g.b]) { at[i] = Math.max(at[i], g.t); sid[i] = g.season; played[i]++; }
     S.luckN++; S.luck += (e * e / all - S.luck) / Math.min(S.luckN, 1500); S.games++;
     /* how far the teams of this league really lie apart */
     S.spreadN += 1; S.spread += ((m[g.a] ** 2 + m[g.b] ** 2) / 2 / S.luck + (v[g.a] + v[g.b]) / 2 - S.spread) / Math.min(S.spreadN, 1500);

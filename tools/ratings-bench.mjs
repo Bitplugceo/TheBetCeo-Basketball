@@ -1,25 +1,24 @@
-/* Design: A bench for the team ratings. It follows the margin of all stored games with several ways to learn the home court, at the same time, and prints
+/* Design: A bench for the team ratings. It follows the margin of all stored games with several settings at the same time and prints
    how far each was from the results and how much was left over for the home side. It only reads. CF_TOKEN=... CF_ACC=... node tools/ratings-bench.mjs */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url";
 import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { LATER_FROM } from "./backtest-core.mjs"; import { prepare, track, RATING, MARGIN } from "./ratings-core.mjs";
 const now = RATING[MARGIN], w = (x) => Object.assign({}, now, x);
-/* name, settings, games both teams need before the home court learns from them, games over which the home side's leftover is averaged (0: not at all) */
-export const WAYS = [["now", now, 0, 0], ["level 1e-5", w({ level: 1e-5 }), 0, 0], ["level 3e-5", w({ level: 3e-5 }), 0, 0], ["level 1e-4", w({ level: 1e-4 }), 0, 0], ["new season 0.003", w({ levelNew: 0.003 }), 0, 0], ["new season 0.01", w({ levelNew: 0.01 }), 0, 0], ["known 5", now, 5, 0], ["known 10", now, 10, 0], ["known 20", now, 20, 0],
-  ["leftover 300", now, 0, 300], ["leftover 1000", now, 0, 1000], ["leftover 3000", now, 0, 3000], ["known 10 + leftover 1000", now, 10, 1000], ["known 10, level 1e-5", w({ level: 1e-5 }), 10, 0]];
+/* name, settings, worth of a point of difference between the teams */
+export const WAYS = [["now", now, 1], ["known 0", w({ known: 0 }), 1], ["known 20", w({ known: 20 }), 1], ["spread 0.25", w({ spread: 0.25 }), 1], ["spread 0.5", w({ spread: 0.5 }), 1], ["fade 800", w({ fade: 800 }), 1], ["fade 1200", w({ fade: 1200 }), 1], ["fade 2400", w({ fade: 2400 }), 1], ["fade 4000", w({ fade: 4000 }), 1], ["keep 0.75", w({ keep: 0.75 }), 1], ["keep 0.8", w({ keep: 0.8 }), 1], ["keep 0.9", w({ keep: 0.9 }), 1], ["keep 0.95", w({ keep: 0.95 }), 1],
+  ["keep 0.8, fade 2400", w({ keep: 0.8, fade: 2400 }), 1], ["keep 0.9, fade 1200", w({ keep: 0.9, fade: 1200 }), 1], ["keep 0.9, fade 800", w({ keep: 0.9, fade: 800 }), 1], ["level 1e-6", w({ level: 1e-6 }), 1], ["level 5e-6", w({ level: 5e-6 }), 1], ["new season 0.001", w({ levelNew: 0.001 }), 1], ["worth 1.02", now, 1.02], ["worth 1.04", now, 1.04], ["worth 1.06", now, 1.06]];
 export function bench(file) {
-  const P = prepare(file), n = P.team.size, count = new Int32Array(n), W = WAYS.map(([, cfg, need, over]) => ({ S: track(n, MARGIN, cfg), need, over, left: 0, k: 0 })), out = {}, wait = [];
+  const P = prepare(file), n = P.team.size, count = new Int32Array(n), W = WAYS.map(([, cfg, worth]) => ({ S: track(n, MARGIN, cfg), worth })), out = {}, wait = [];
   let known = 0;
   for (const g of P.rows) {
     for (; known < P.rows.length && P.rows[known].t + P.wait <= g.t; known++) {
-      const x = P.rows[known], seen = Math.min(count[x.a], count[x.b]);
-      for (const q of W) { const e = x.y[MARGIN] - q.S.before(x).y, base = q.S.base, v = q.S.baseV; q.S.learn(x); if (seen < q.need && q.S.games > 1) { q.S.base = base; q.S.baseV = v; } if (q.over && !x.neutral && seen >= 10) { q.k++; q.left += (Math.max(-40, Math.min(40, e)) - q.left) / Math.min(q.k + 100, q.over); } }
+      const x = P.rows[known]; for (const q of W) if (q.worth === 1) q.S.learn(x);
       count[x.a]++; count[x.b]++;
     }
     const seen = Math.min(count[g.a], count[g.b]); if (seen < 10) continue;
     const key = (g.t >= LATER_FROM ? "since" : "before") + (g.neutral ? " neutral" : ""), c = out[key] || (out[key] = { n: 0, w: W.map(() => [0, 0, 0]), d: [0, 0, 0, 0] }); c.n++;
-    W.forEach((q, i) => { const d = q.S.before(g).y + (q.over && !g.neutral ? q.left : 0), e = g.y[MARGIN] - d; c.w[i][0] += Math.abs(e); c.w[i][1] += e; c.w[i][2] += e * e; if (!i) { const z = d - q.S.base; c.d[0] += z; c.d[1] += z * z; c.d[2] += z * e; c.d[3] += e; } });
+    const own = W[0].S.before(g); W.forEach((q, i) => { const d = q.worth === 1 ? q.S.before(g).y : own.base + q.worth * (own.y - own.base), e = g.y[MARGIN] - d; c.w[i][0] += Math.abs(e); c.w[i][1] += e; c.w[i][2] += e * e; if (!i) { const z = d - own.base; c.d[0] += z; c.d[1] += z * z; c.d[2] += z * e; c.d[3] += e; } });
   }
-  return { ut: file.ut, out, base: W.map((q) => q.S.base) };
+  return { ut: file.ut, out, base: [W[0].S.base] };
 }
 if (!isMainThread && workerData && workerData.bench) { const store = openStore(); for (const ut of workerData.bench) parentPort.postMessage(bench(await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"))); }
 async function run() {
