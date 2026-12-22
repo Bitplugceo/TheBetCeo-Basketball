@@ -32,13 +32,13 @@ const rec = (i, extra) => Object.assign({ id: "BBAL-LEGACY-TRACKER-t" + i, sourc
 const [A, B] = await Promise.all([
   open("bbShadowSlate=1&dryRun=1&horizonH=36&budgetMin=5", (u, j) => {
     if (u.includes("shadow?fields=index")) return j({ ok: true, v: 1, count: 1, entries: [{ id: "x", eventId: "sr1", league: "nba", homeTeam: "Boston Celtics", awayTeam: "Miami Heat", eventDateMs: now + 3 * H, capturedAtMs: now - H, hasLine: true }] });
-    if (u.includes("batches?list=1")) return j({ ok: true, v: 1, ids: [], tombs: [] });
+    if (u.includes("batches?list=part")) return j({ ok: true, v: 1, ids: [], up: {}, next: null, tombs: [] });
     if (u.includes("/learn-sync/v1/meta")) return j({ ok: true, v: 1, meta: null });
   }),
   (() => {
     const rows = Array.from({ length: 90 }, (_, i) => rec(i)), ids = rows.map((r) => r.id).concat(rows.slice(0, 88).map((r) => "BBAL-RECON-L10V-nba" + r.eventKey)); let failed = 0;
     return open("bbShadowSlate=1&reconstruct=1&dryRun=1&max=5&budgetMin=5", (u, j) => {
-      if (u.includes("batches?list=1")) return j({ ok: true, v: 1, ids, tombs: [] });
+      if (u.includes("batches?list=part")) return j({ ok: true, v: 1, ids, up: {}, next: null, tombs: [] });
       if (u.includes("/learn-sync/v1/meta")) return j({ ok: true, v: 1, meta: null });
       if (u.includes("/learn-sync/v1/batches?")) {
         const want = new URL(u).searchParams.get("ids").split(",");

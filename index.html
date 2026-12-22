@@ -38,15 +38,15 @@ var qsS = String(location.search || "");
 var capM = qsS.match(/[?&]workerCap=(\d+)/);
 var workerCap = capM ? Math.max(50, Number(capM[1])) : 3000;
 var rebuilding = /[?&](?:reconstruct|verifyFast)=1(?:&|$)/.test(qsS);
-var W = window.__bbWorkerBudget = { cap: workerCap, sent: 0, refusedUnneeded: 0, refusedOverCap: 0, byRoute: {} };
+var W = window.__bbWorkerBudget = { cap: workerCap, sent: 0, refusedUnneeded: 0, refusedOverCap: 0, byRoute: {}, direct: {} };
 function workerRoute(u) {
   var m = String(u || "").match(/^https?:\/\/[^\/]*\.workers\.dev(\/[^?#]*)?(\?[^#]*)?/i);
   if (!m) return null;
   var path = m[1] || "/", q = m[2] || "";
   if ((path === "/" || path === "/bb/c") && /[?&]url=/.test(q)) {
     var t = ""; try { t = decodeURIComponent((q.match(/[?&]url=([^&]*)/) || [])[1] || ""); } catch (_d) {}
-    var h = (t.match(/^https?:\/\/([^\/?#]+)/i) || [])[1] || "?";
-    return (path === "/" ? "proxy " : "cache ") + h;
+    var h = (t.match(/^https?:\/\/([^\/?#]+)/i) || [])[1] || "?", what = (t.match(/\/gismo\/([a-z0-9_]+)/i) || [])[1];
+    return (path === "/" ? "proxy " : "cache ") + h + (what ? "/" + what : "");
   }
   return path.split("/").slice(0, 3).join("/") || "/";
 }
@@ -70,6 +70,13 @@ if (nativeFetch) {
       return Promise.reject(new Error("shadow instance: write blocked (" + method + " " + String(url).slice(0, 80) + ")"));
     }
     if (route) { W.sent++; W.byRoute[route] = (W.byRoute[route] || 0) + 1; }
+    else {
+      var dh = (String(url || "").match(/^https?:\/\/([^\/?#]+)/i) || [])[1];
+      if (dh) {
+        var D = W.direct[dh] = W.direct[dh] || { ok: 0, failed: 0 };
+        return nativeFetch(input, init).then(function (r) { D[r.ok ? "ok" : "failed"]++; return r; }, function (e) { D.failed++; throw e; });
+      }
+    }
     if (markedUpload(init)) {
       var h0 = init.headers, h1 = {};
       if (typeof h0.forEach === "function" && typeof h0.get === "function") h0.forEach(function (v, k) { h1[k] = v; }); else Object.keys(h0).forEach(function (k) { h1[k] = h0[k]; });
@@ -152,6 +159,22 @@ if (!t) { try { t = JSON.parse(localStorage.getItem("BB_LOCK_TOKEN_V2") || "null
 return t && t.token && Number(t.exp) > Date.now() + 30000 ? String(t.token) : "";
 }
 window.__bbLockTokenNow = lockToken;
+/* Design: Before a request that carries a header of our own, the browser first asks the server for permission, and that
+   question counts against the day's limit like a request. So the user key travels in the address, as the lock token does,
+   and text is sent as plain text. */
+function plainRequest(u, init) {
+var h = init && init.headers, user = "", keep = {}, changed = false;
+if (!h || u.indexOf(base + "/bb/") === 0) return { url: u, init: init };
+new Headers(h).forEach(function (v, k) {
+if (k === "x-engine-user") { user = v; changed = true; }
+else if (k === "x-engine-call-site" || k === "cache-control") changed = true;
+else if (k === "content-type" && /^application\/json/i.test(v) && typeof init.body === "string") { keep[k] = "text/plain;charset=UTF-8"; changed = true; }
+else keep[k] = v;
+});
+if (!changed) return { url: u, init: init };
+if (user && !/[?&]user=/.test(u)) u += (u.indexOf("?") >= 0 ? "&" : "?") + "user=" + encodeURIComponent(user);
+return { url: u, init: Object.assign({}, init, { headers: keep }) };
+}
 window.fetch = function (input, init) {
 var url = "";
 try { url = typeof input === "string" ? input : input && input.url ? String(input.url) : String(input || ""); } catch (_u) { url = ""; }
@@ -163,9 +186,11 @@ window.__bbLockBlocked++;
 return Promise.reject(new TypeError("Failed to fetch (engine locked: enter your PIN)"));
 }
 var hashAt = url.indexOf("#"), core = hashAt >= 0 ? url.slice(0, hashAt) : url, frag = hashAt >= 0 ? url.slice(hashAt) : "";
-var u2 = core + (core.indexOf("?") >= 0 ? "&" : "?") + "lk=" + encodeURIComponent(tok) + frag;
+var plain = { url: core, init: init };
+try { plain = plainRequest(core, init); } catch (_h) {}
+var u2 = plain.url + (plain.url.indexOf("?") >= 0 ? "&" : "?") + "lk=" + encodeURIComponent(tok) + frag;
 var req = typeof input === "string" || !input || !input.url ? u2 : new Request(u2, input);
-return nf.call(this, req, init).then(function (res) {
+return nf.call(this, req, plain.init).then(function (res) {
 if (!res || res.status !== 401) return res;
 return res.clone().json().catch(function () { return null; }).then(function (j) {
 if (!j || j.error !== "pin_required") return res;
@@ -43047,6 +43072,8 @@ if (!ts || now - ts < BB_GAME_CAN_END_MS) return false;
 return force || now - (g_bbResultAskedAt.get(String(p.eventId)) || 0) >= BB_RESULT_ASK_GAP_MS;
 }
 async function refreshTrackedPickResults(stageCtx) {
+/* Design: The background predictor cannot save the tracker, so it never asks for the results of tracked picks. */
+if (window.__bbShadowRun === true) return;
 try {
 if (stageCtx && stageCtx.signal && stageCtx.signal.aborted) return;
 if (typeof bbTmBackfillGameScores === "function") {
@@ -54732,8 +54759,11 @@ if (caps && caps.packs && __bbSlate.fx.length && __bbSlate.fxLeague === __bbSlat
 }
 /* END LOCKED INPUT */
 var __bbCacheDownUntil = 0, __bbCacheFails = 0;
+/* Design: The background predictor asks ESPN directly; one college game needs more than a hundred answers, and each one sent
+   through the server uses up the day's request limit. The server stays the second way when ESPN does not answer. */
 function bbWorkerCacheOn() {
 try {
+if (window.__bbShadowRun === true) return false;
 if (Date.now() < __bbCacheDownUntil) return false;
 const c = bbWorkerCaps();
 return !!(c && c.cache);
@@ -80392,6 +80422,57 @@ const BB_AL_VAULT_MERGE_MAX_CHUNKS = 30;
 const BB_AL_VAULT_TOMBSTONE_CAP = 500;
 const BB_AL_VAULT_ID_SET_CAP = 6000;
 const BB_AL_VAULT_MERGE_COOLDOWN_MS = 36e5;
+const BB_AL_VAULT_KEEP = 5000;
+const BB_AL_VAULT_FILE_FROM = 400;
+/* Design: The list comes in parts, with the time each record was written; a device keeps the newest 5,000 records. */
+async function bbALVaultList() {
+const out = { ids: [], up: {}, tombs: [], truncated: false };
+let cursor = "", pages = 5;
+for (let i = 0; i < 80; i++) {
+let part;
+try {
+part = await bbALVaultFetch("batches?list=part&meta=1&pages=" + pages + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""));
+} catch (e) {
+if (pages === 1) throw e;
+pages = 1;
+continue;
+}
+(part && Array.isArray(part.ids) ? part.ids : []).forEach(id => out.ids.push(String(id)));
+Object.assign(out.up, part && part.up || {});
+if (part && Array.isArray(part.tombs)) out.tombs = part.tombs.map(String);
+if (!part || !part.next) break;
+cursor = String(part.next);
+}
+if (out.ids.length > BB_AL_VAULT_KEEP) {
+out.truncated = true;
+const keep = new Set(out.ids.slice().sort((a, b) => (out.up[b] || 0) - (out.up[a] || 0) || (a < b ? -1 : 1)).slice(0, BB_AL_VAULT_KEEP));
+out.ids = out.ids.filter(id => keep.has(id));
+}
+return out;
+}
+/* Design: A device that has almost nothing yet reads all finished records from one file, line by line, instead of a hundred
+   pages. A line counts only when the record was not written again since. */
+async function bbALVaultFile(wanted, up, take) {
+if (typeof DecompressionStream !== "function" || typeof TextDecoderStream !== "function") return 0;
+const ctl = new AbortController, inTime = p => { const t = setTimeout(() => ctl.abort(), 3e4); return p.finally(() => clearTimeout(t)); };
+const res = await inTime(fetch(bbALVaultUrl("").replace(/\/learn-sync\/v1\/$/, "/evidence/v1/pack"), { headers: { "X-Engine-User": bbALVaultUser() }, signal: ctl.signal }));
+if (!res.ok || !res.body) return 0;
+const reader = res.body.pipeThrough(new DecompressionStream("gzip")).pipeThrough(new TextDecoderStream()).getReader();
+let rest = "", n = 0, rested = 0;
+for (;;) {
+const got = await inTime(reader.read());
+const lines = (rest + (got.value || "")).split("\n");
+rest = got.done ? "" : lines.pop();
+for (const line of lines) {
+const m = /^\{"id":"([^"\\]+)","up":(\d+),"row":/.exec(line);
+if (!m || !wanted.has(m[1]) || Number(m[2]) !== up[m[1]]) continue;
+take(JSON.parse(line).row);
+n++;
+}
+if (got.done) return n;
+if (n - rested >= 40) { rested = n; await bbALWaitIdle(); }
+}
+}
 let bbALVaultRestoreBusy = false;
 function bbALVaultIdSetLoad(key, cap) {
 let out = [];
@@ -80480,8 +80561,8 @@ if (mcRaw && typeof mcRaw === "object") mergeChecks = mcRaw;
 } catch (_mcE) {}
 let localIds = new Set((Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).map(b => b && b.id).filter(Boolean));
 let byId = new Map((Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).map(b => [ b && b.id, b ]));
-const listRes = await bbALVaultFetch("batches?list=1");
-const vaultIds = listRes && Array.isArray(listRes.ids) ? listRes.ids : [];
+const listRes = await bbALVaultList();
+const vaultIds = listRes.ids;
 /* Design: A record deleted on one device leaves every device. */
 try {
 const serverTombs = listRes && Array.isArray(listRes.tombs) ? listRes.tombs.map(String) : [];
@@ -80496,11 +80577,28 @@ g_bbAL.vault.serverDeleted = (Number(g_bbAL.vault.serverDeleted) || 0) + drop.le
 } catch (_stE) {}
 g_bbAL.vault.lastVaultCount = vaultIds.length;
 g_bbAL.vault.vaultTruncated = !!(listRes && listRes.truncated);
-const missing = vaultIds.filter(id => !localIds.has(id) && !tombs.has(id));
+const wanted = vaultIds.filter(id => !localIds.has(id) && !tombs.has(id));
+let missing = wanted;
 if (window.__bbShadowRun === true) window.__bbVaultIds = vaultIds.slice();
 let restored = 0;
 let chunks = 0, failedInARow = 0;
-const retryParts = [];
+const retryParts = [], fresh = new Set();
+const takeRow = row => {
+if (!row || !row.id || localIds.has(row.id) || tombs.has(String(row.id))) return;
+bbALSealCompact(row);
+localIds.add(row.id);
+fresh.add(row.id);
+byId.set(row.id, row);
+bbALSealOriginalPredictionSnapshot(row, false);
+g_bbAL.batches.push(row);
+bbALPutBatch(row);
+restored++;
+};
+if (wanted.length >= BB_AL_VAULT_FILE_FROM && !/[?&]reconstruct=1(?:&|$)/.test(String(location.search || ""))) {
+try { await bbALVaultFile(new Set(wanted), listRes.up, takeRow); } catch (e) { g_bbAL.vault.lastError = "file of records: " + String(e && e.message || e); }
+missing = wanted.filter(id => !localIds.has(id));
+}
+g_bbAL.vault.lastFileCount = wanted.length - missing.length;
 for (let i = 0; (i < missing.length || retryParts.length) && chunks < BB_AL_VAULT_PULL_MAX_CHUNKS; i += BB_AL_VAULT_PULL_CHUNK) {
 const part = i < missing.length ? missing.slice(i, i + BB_AL_VAULT_PULL_CHUNK) : retryParts.shift();
 chunks++;
@@ -80518,20 +80616,13 @@ await new Promise(r => setTimeout(r, 1200));
 continue;
 }
 failedInARow = 0;
-rows.forEach(row => {
-if (!row || !row.id || localIds.has(row.id) || tombs.has(String(row.id))) return;
-bbALSealCompact(row);
-localIds.add(row.id);
-byId.set(row.id, row);
-bbALSealOriginalPredictionSnapshot(row, false);
-g_bbAL.batches.push(row);
-bbALPutBatch(row);
-restored++;
-});
+rows.forEach(takeRow);
 }
+if (missing.length < wanted.length && fresh.size === g_bbAL.batches.length) g_bbAL.batches.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const nowMs = Date.now();
 const mergeIds = [];
 vaultIds.forEach(id => {
+if (fresh.has(id)) return;
 const lb = byId.get(id);
 if (!lb || !Array.isArray(lb.markets) || !lb.markets.length) return;
 if (!lb.markets.some(m => m && !m.result && !m.settlementNote)) return;
@@ -101123,6 +101214,9 @@ var OPT = {
 };
 var runId = "SS-" + Date.now().toString(36);
 var FAST = q.verifyFast !== "0" && !!window.bbFastRepredict, fastBase = null;
+/* Design: Loading every listed team ahead of time is for a person who may open any game; here only the unpredicted games are
+   opened, and each loads its own teams. */
+window.srPrefetchFormForEvents = function () { return Promise.resolve(); };
 window.__bbShadowSlateRunId = runId;
 var status = { runId: runId, startedAtMs: Date.now(), finishedAtMs: null, done: false, options: OPT, leagues: {}, games: [], predicted: 0, captured: 0, skippedAlreadyCaptured: 0, noStats: 0, errors: [], vault: null, blockedWrites: 0 };
 status.fast = { captured: 0, notAttached: 0, noSnapshot: 0, verified: 0, rejected: 0, verifyTimedOut: false };
@@ -101379,6 +101473,7 @@ async function main() {
   await finishSlate();
 }
 async function finishSlate() {
+  log("asked directly, without the server: " + JSON.stringify((window.__bbWorkerBudget || {}).direct || {}));
   if (!OPT.dryRun && FAST) await awaitFastVerdicts();
   if (!OPT.dryRun) status.vault = await uploadShadowBatches();
 }

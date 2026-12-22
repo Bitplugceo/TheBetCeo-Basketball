@@ -4,6 +4,7 @@ const zlib = require("zlib");
 const path = require("path");
 const BBEvidence = require(path.join(__dirname, "..", "shared", "bb-evidence-engine.js"));
 const { workerLockToken } = require(path.join(__dirname, "worker-lock.js"));
+const PACK = require(path.join(__dirname, "record-pack.js"));
 let LOCK_TOKEN = "";
 
 const root = path.join(__dirname, "..");
@@ -98,12 +99,34 @@ async function readRecords(base, user, ids, onRow) {
   for (let i = 0; i < ids.length; i += PAGE) await read(ids.slice(i, i + PAGE));
   return out;
 }
+async function sendGz(base, user, name, gz) {
+  const res = await fetch(base + "/evidence/v1/" + name, { method: "POST", headers: Object.assign({ "X-Engine-User": user, "Content-Type": "application/gzip" }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}), body: gz });
+  const j = await res.json().catch(() => null);
+  if (!res.ok || !j || j.ok !== true) throw new Error("saving the learnt " + name + " failed: HTTP " + res.status + " " + (j && j.error || ""));
+}
 async function saveBase(base, user, saved, engine) {
   const gz = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 2, savedAt: Date.now(), engine: engine || null, batches: saved.batches, up: saved.up })));
-  const res = await fetch(base + "/evidence/v1/base", { method: "POST", headers: Object.assign({ "X-Engine-User": user, "Content-Type": "application/gzip" }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}), body: gz });
-  const j = await res.json().catch(() => null);
-  if (!res.ok || !j || j.ok !== true) throw new Error("saving the learnt base failed: HTTP " + res.status + " " + (j && j.error || ""));
+  await sendGz(base, user, "base", gz);
   console.log("Learnt base saved (" + Object.keys(saved.batches).length + " records, " + (gz.length / 1e6).toFixed(1) + " MB compressed).");
+}
+async function loadPack(base, user) {
+  try {
+    const res = await fetch(base + "/evidence/v1/pack", { headers: Object.assign({ "X-Engine-User": user }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}) });
+    if (res.status === 404) return PACK.empty();
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const gz = Buffer.from(await res.arrayBuffer());
+    try { return PACK.read(gz); } catch (_e) { console.log("The file of finished records is damaged; it is built again from the records."); return PACK.empty(); }
+  } catch (e) { console.log("The file of finished records could not be read (" + (e && e.message || e) + "); it is left as it is this run."); return null; }
+}
+/* Design: What the pages load is renewed last, so nothing here can stop the learner. */
+async function renewPack(base, user, pack, ids, listUp) {
+  let why = "";
+  PACK.keepOnly(pack, ids);
+  try { await readRecords(base, user, PACK.wants(pack, ids, listUp), r => { const b = r && r.batch ? r.batch : r; if (b) PACK.add(pack, b, listUp[b.id], Date.now()); }); } catch (e) { why = "; the rest follows next run (" + (e && e.message || e) + ")"; }
+  if (!pack.changed) { console.log("File of finished records unchanged."); return; }
+  const gz = PACK.write(pack, Date.now());
+  try { await sendGz(base, user, "pack", gz); } catch (e) { console.log("The file of finished records could not be saved (" + (e && e.message || e) + "); the old one stays."); return; }
+  console.log("File of finished records saved (" + pack.lines.size + " finished, " + Object.keys(pack.open).length + " still open, " + (gz.length / 1e6).toFixed(1) + " MB compressed)" + why + ".");
 }
 
 async function loadBase(base, user) {
@@ -203,7 +226,13 @@ async function main() {
   const want = needsDownload(ids, listUp, saved);
   console.log("Learnt base: " + Object.keys(saved.batches).length + " records saved earlier" + (dropped ? ", " + dropped + " deleted by the owner removed" : "") + "; downloading " + want.length + " new or changed.");
   let fetched = 0;
-  const fetchSlim = (list_, onSlim) => readRecords(base, user, list_, r => { const s = BBEvidence.slimBatch(r && r.batch ? r.batch : r); if (s && s.id) onSlim(s); });
+  const pack = DRY ? null : await loadPack(base, user);
+  const fetchSlim = (list_, onSlim) => readRecords(base, user, list_, r => {
+    const b = r && r.batch ? r.batch : r, s = BBEvidence.slimBatch(b);
+    if (!s || !s.id) return;
+    onSlim(s);
+    if (pack) PACK.add(pack, b, listUp[s.id], Date.now());
+  });
   try {
     const got = await fetchSlim(want, s => { saved.batches[s.id] = s; if (listUp[s.id] > 0) saved.up[s.id] = listUp[s.id]; else delete saved.up[s.id]; fetched++; });
     if (got.unread.length) console.log("Without an answer: " + got.unread.length + " records; they are asked for again next run.");
@@ -291,6 +320,7 @@ async function main() {
   if (fetched || dropped || looked || !saved.loaded) {
     await saveBase(base, user, saved, report.engine);
   } else console.log("Learnt base unchanged: nothing new to save.");
+  if (pack) await renewPack(base, user, pack, ids, listUp);
   return 0;
 }
 

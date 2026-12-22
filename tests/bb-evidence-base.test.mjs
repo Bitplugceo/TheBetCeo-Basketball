@@ -29,7 +29,7 @@ const env = { BRAIN_BUCKET: {
   list: async (o) => { const all = Array.from(store.keys()).filter((k) => k.startsWith(o.prefix)).sort(), from = o.cursor ? Number(o.cursor) : 0, n = Math.min(o.limit || 1000, 1000), part = all.slice(from, from + n); return { objects: part.map((k) => ({ key: k, uploaded: new Date(store.get(k).t) })), truncated: from + n < all.length, cursor: String(from + n) }; } } };
 globalThis.FixedLengthStream = globalThis.FixedLengthStream || class { constructor() { const t = new TransformStream(); this.readable = t.readable; this.writable = t.writable; } };
 const T0 = Date.now() - 60 * 864e5, put = (id, x) => store.set(P + id, { v: enc.encode(typeof x === "string" ? x : JSON.stringify(x)), t: T0 });
-const rec = (i) => ({ id: "BBAL-" + String((i * 7919) % 100000).padStart(5, "0"), league: "l" + (i % 5), eventId: String(7000 + i), eventIdVerified: true, eventIdentityVerified: true, competitionId: "c1", eventDateMs: T0 + i * H, capturedAtMs: T0 + (i - 2) * H, teamAName: "Žalgiris " + i, teamBName: "B" + i,
+const rec = (i) => ({ id: "BBAL-" + String((i * 7919) % 100000).padStart(5, "0"), league: "l" + (i % 5), eventId: String(7000 + i), eventIdVerified: true, eventIdentityVerified: true, competitionId: "c1", eventDateMs: T0 + i * H / 2, capturedAtMs: T0 + (i / 2 - 2) * H, teamAName: "Žalgiris " + i, teamBName: "B" + i,
   markets: [{ id: "m1", marketKey: "ft", line: 160.5, side: "OVER", projection: 166, edge: 5.5, decision: "PLAY", result: i % 2 ? "WIN" : "LOSS", actualValue: i % 2 ? 170 : 150, features: {} }] });
 const N = 2350; for (let i = 0; i < N; i++) put(rec(i).id, rec(i));
 store.set("maintenance/v1/flag.json", { v: enc.encode(JSON.stringify({ schema: "bb-maintenance-v1", enabled: false })), t: T0 });
@@ -61,8 +61,8 @@ const base = () => { const e = store.get("evidence/v1/" + U + "/base.json.gz"); 
   const down = await run();
   ok("the server stops answering: the run fails, but what was read is saved", down.code === 1 && base() === 1500 && /stopped answering after 1500 of 2350/.test(down.out), down.code + " " + base() + " " + down.out.slice(-300));
   refuse = (ids) => ids.includes(dead) || ids.length > 1 && ids.includes(heavy);
-  const next = await run(), names = new Set(asked.flat());
-  ok("the next run reads only the rest", next.code === 0 && names.size === 850 && !names.has(sorted[0]), next.code + " " + names.size + " " + next.out.slice(-300));
+  const next = await run();
+  ok("the next run reads only the rest", next.code === 0 && /downloading 850 new or changed/.test(next.out) && next.out.includes("Batches downloaded this run: " + (sorted.indexOf(dead) < 1500 ? 850 : 849) + " "), next.code + " " + next.out.slice(-300));
   store.delete("evidence/v1/" + U + "/base.json.gz");
   const all = await run();
   ok("a record too heavy for its page is read by itself; one without an answer is left for the next run and stops nothing", all.code === 0 && base() === N - 1 && /Without an answer: 1 records/.test(all.out), all.code + " " + base() + " " + all.out.slice(-300));
@@ -71,6 +71,24 @@ const base = () => { const e = store.get("evidence/v1/" + U + "/base.json.gz"); 
   ok("the next run asks only for that one, in one request", last.code === 0 && asked.length === 1 && asked[0].join() === dead && base() === N, asked.length + " " + base() + " " + last.out.slice(-200));
   const none = await run();
   ok("nothing new: no record is asked for", none.code === 0 && asked.length === 0, String(asked.length));
+}
+{ /* the file of finished records */
+  const PACK = require("../tools/record-pack.js"), C = require("../shared/bb-compact.js"), file = () => store.get("evidence/v1/" + U + "/pack.ndjson.gz"), read = () => PACK.read(Buffer.from(file().v));
+  let p0 = read();
+  ok("the first run wrote every finished record into one file, as the server's own small copy", p0.lines.size === N && (() => { const x = JSON.parse(p0.lines.get(rec(7).id).line); return x.up === T0 && JSON.stringify(x.row) === JSON.stringify(C.compact(rec(7), null, Date.now())); })(), String(p0.lines.size));
+  const before = file(), open = Object.assign(rec(9001), { id: "BBAL-open1", eventDateMs: Date.now() + H }), stats = Object.assign(rec(9002), { id: "BBAL-stats", fastInputs: { a: 1 } });
+  put(open.id, open); put(stats.id, stats); store.delete(P + rec(5).id);
+  const changed = rec(6); changed.markets[0].actualValue = 171; store.set(P + changed.id, { v: enc.encode(JSON.stringify(changed)), t: T0 + 5000 });
+  const r1 = await run(); p0 = read();
+  ok("only what is new or changed is read; open games and games with saved stats stay out; a deleted record leaves", r1.code === 0 && asked.flat().sort().join() === [open.id, stats.id, changed.id].sort().join() && p0.lines.size === N - 1 && !p0.lines.has(open.id) && !p0.lines.has(stats.id) && !p0.lines.has(rec(5).id) && p0.open[open.id] === T0 && JSON.parse(p0.lines.get(changed.id).line).row.markets[0].actualValue === 171, asked.flat().join() + " " + p0.lines.size);
+  const at = file(), r2 = await run();
+  ok("nothing new: the file is not written again and nothing is asked for", r2.code === 0 && file() === at && asked.length === 0 && at !== before, String(asked.length));
+  store.set("evidence/v1/" + U + "/pack.ndjson.gz", { v: enc.encode("damaged"), t: 1 });
+  const r3 = await run();
+  ok("a damaged file is built again from the records", r3.code === 0 && /damaged; it is built again/.test(r3.out) && read().lines.size === N - 1, r3.out.slice(-200));
+  store.delete("evidence/v1/" + U + "/pack.ndjson.gz"); refuse = (ids) => ids.length > 40 && ids.includes(rec(11).id);
+  const r4 = await run(); refuse = () => false;
+  ok("no file yet: it is built once from all records, although the learnt base has them", r4.code === 0 && read().lines.size === N - 1, r4.out.slice(-200));
 }
 srv.close();
 console.log(`bb evidence-base tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

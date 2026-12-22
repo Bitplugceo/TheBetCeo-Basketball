@@ -4611,7 +4611,7 @@ async function bbEvidenceBaseRoute(request, env, url) {
   if (!env || !env.BRAIN_BUCKET) return learnJson({ ok: false, v: 1, error: "no_bucket" }, 503);
   const userKey = sanitizeTrackerUser(request.headers.get("X-Engine-User")) || sanitizeTrackerUser(url.searchParams.get("user"));
   if (!userKey) return learnJson({ ok: false, v: 1, error: "missing_user" }, 400);
-  const key = BB_EVIDENCE_PREFIX + userKey + "/base.json.gz";
+  const key = BB_EVIDENCE_PREFIX + userKey + (url.pathname === "/evidence/v1/pack" ? "/pack.ndjson.gz" : "/base.json.gz");
   if (request.method === "GET") {
     const obj = await env.BRAIN_BUCKET.get(key);
     if (!obj) return learnJson({ ok: true, v: 1, base: null }, 404);
@@ -5500,11 +5500,11 @@ function learnRawRows(env, userKey, ids) {
   return new Response(body, { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8", ...TRACKER_NO_STORE_HEADERS } });
 }
 __name(learnRawRows, "learnRawRows");
-/* Design: The learner's job lists every record, 2,000 at a time, so the list never ends before the records do. */
-async function learnListPart(env, userKey, cursor) {
+/* Design: Every record is listed, part by part (2,000 unless more are asked for), so the list never ends before the records do. */
+async function learnListPart(env, userKey, cursor, pages) {
   const prefix = LEARN_V1_PREFIX + userKey + "/b/", tombs = await learnTombsLoad(env, userKey), ids = [], up = {};
   let cur = cursor || null;
-  for (let page = 0; page < 2; page++) {
+  for (let page = 0; page < Math.max(1, Math.min(5, Number(pages) || 2)); page++) {
     const r = await env.BRAIN_BUCKET.list(cur ? { prefix, cursor: cur, limit: 1000 } : { prefix, limit: 1000 });
     for (const o of r && r.objects || []) {
       const id = String(o.key || "").slice(prefix.length);
@@ -5743,7 +5743,7 @@ async function learnHandleGet(env, userKey, sub, url) {
       const ids = await learnListBatchIds(env, userKey, LEARN_ALL_MAX, "r");
       return learnJson({ ok: true, v: 1, repairedIds: ids, truncated: !!ids.truncated });
     }
-    if (url.searchParams.get("list") === "part") return await learnListPart(env, userKey, url.searchParams.get("cursor"));
+    if (url.searchParams.get("list") === "part") return await learnListPart(env, userKey, url.searchParams.get("cursor"), url.searchParams.get("pages"));
     if (url.searchParams.get("list")) {
       const ids = await learnListBatchIds(env, userKey, LEARN_LIST_MAX);
       const tombs = await learnTombsLoad(env, userKey);
@@ -6042,7 +6042,7 @@ var worker_v3_default = {
       return await bbAutomationBudgetRoute(request, env);
     if (url.pathname === "/usage/v1")
       return await bbUsageRoute(env, function (o, st) { return jsonResponse(o, st || 200, { "Cache-Control": "no-store" }); });
-    if (url.pathname === "/evidence/v1/base")
+    if (url.pathname === "/evidence/v1/base" || url.pathname === "/evidence/v1/pack")
       return await bbEvidenceBaseRoute(request, env, url);
     if (url.pathname === "/evidence/v1/report" || url.pathname === "/evidence/v1/promotions")
       return await bbEvidenceRoute(request, env, url);

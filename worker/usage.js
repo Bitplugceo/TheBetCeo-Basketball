@@ -5,13 +5,14 @@ export async function readUsage(env, fetchImpl) {
   const T = String(env && env.CF_USAGE_TOKEN || "").trim(), A = String(env && env.CF_USAGE_ACCOUNT || "").trim();
   if (!T || !A) return { ok: false, error: "usage_token_not_set" };
   const now = new Date(), d0 = now.toISOString().slice(0, 10) + "T00:00:00Z";
-  const q = "query($a:String!,$s:Time!,$u:Time!){viewer{accounts(filter:{accountTag:$a}){workersInvocationsAdaptive(limit:1000,filter:{datetime_geq:$s,datetime_leq:$u}){sum{requests}}}}}";
+  const q = "query($a:String!,$s:Time!,$u:Time!){viewer{accounts(filter:{accountTag:$a}){workersInvocationsAdaptive(limit:1000,filter:{datetime_geq:$s,datetime_leq:$u}){sum{requests} dimensions{scriptName}}}}}";
   const r = await (fetchImpl || fetch)("https://api.cloudflare.com/client/v4/graphql", { method: "POST", headers: { Authorization: "Bearer " + T, "Content-Type": "application/json" },
     body: JSON.stringify({ query: q, variables: { a: A, s: d0, u: now.toISOString().slice(0, 19) + "Z" } }) });
   let j = null; try { j = await r.json(); } catch (_e) {}
   const acc = j && j.data && j.data.viewer && j.data.viewer.accounts && j.data.viewer.accounts[0];
   if (!acc) return { ok: false, error: "analytics_unreadable", status: r.status };
-  const used = (acc.workersInvocationsAdaptive || []).reduce((s, x) => s + (Number(x && x.sum && x.sum.requests) || 0), 0);
+  /* Design: a call from one worker to the other does not use up the daily limit, so it is not counted */
+  const used = (acc.workersInvocationsAdaptive || []).reduce((s, x) => s + (x && x.dimensions && x.dimensions.scriptName === "bb-engine" ? 0 : Number(x && x.sum && x.sum.requests) || 0), 0);
   return { ok: true, used, cap: FREE_DAILY, day: d0.slice(0, 10), at: Date.now() };
 }
 export async function usageRoute(env, json, fetchImpl) {

@@ -32,5 +32,8 @@ L = runJob(1000, 94000, "30000");
   ok("job: account has 30,000 left -> half (15,000) spread over the hours left in the UTC day: " + want, new RegExp(hl + " h left in the UTC day; this run's share: " + want + " page").test(L), L.slice(0, 400)); }
 L = runJob(39900, 55100, "");
 ok("job: Cloudflare usage not readable -> blind 40,000 allowance applies (100 left -> stops)", /blind allowance: 100 of 40000/.test(L) && /this run stops here/.test(L), L.slice(0, 300));
+{ const { readUsage } = await import("../worker/usage.js"), row = (scriptName, requests) => ({ dimensions: { scriptName }, sum: { requests } });
+  const u = await readUsage({ CF_USAGE_TOKEN: "t", CF_USAGE_ACCOUNT: "a" }, async () => new Response(JSON.stringify({ data: { viewer: { accounts: [{ workersInvocationsAdaptive: [row("thebetceo-engine", 700), row("bb-engine", 300), row("other", 20)] }] } } })));
+  ok("the usage badge leaves out the calls one worker makes to the other", u.ok && u.used === 720 && u.cap === 100000, JSON.stringify(u)); }
 fs.rmSync(pre, { force: true }); fs.rmSync(out, { force: true });
 console.log(`bb budget tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);
