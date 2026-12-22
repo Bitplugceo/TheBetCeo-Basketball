@@ -4,7 +4,7 @@
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright"); import path from "path"; import { fileURLToPath } from "url";
 const dir = path.dirname(fileURLToPath(import.meta.url)), J = require("../tools/evidence-job.js"), W = (await import("../new-worker.js")).default, user = J.engineUser();
 let pass = 0, fail = 0; const ok = (name, c, extra) => { if (c) pass++; else { fail++; console.log("  FAIL " + name + (extra === undefined ? "" : " — " + JSON.stringify(extra).slice(0, 900))); } };
-const H = 36e5, now = Date.now(), noon = (Math.floor(now / 864e5) + 1) * 864e5 + 12 * H, played = now - 9 * H, day = (t) => new Date(t).toISOString().slice(0, 10);
+const H = 36e5, now = Date.now(), noon = (Math.floor((now + H) / 864e5) + 1) * 864e5 + 11 * H /* noon of the app's next day, Lagos time */, played = now - 9 * H, day = (t) => new Date(t).toISOString().slice(0, 10);
 
 /* ---------- the made-up world: Cloudbet's list with its short names, the names file, ESPN ---------- */
 const cb = (id, t, h, a) => ({ id, name: h[0] + " V " + a[0], startTime: new Date(t).toISOString(), cutoffTime: new Date(t).toISOString(), status: "TRADING", home: { name: h[0], key: h[1], abbreviation: h[2] }, away: { name: a[0], key: a[1], abbreviation: a[2] }, markets: {} });
