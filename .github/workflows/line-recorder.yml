@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "probe (stores nothing)"
+        description: "probe (basketball), or the sports to list every market of, such as ice_hockey,american_football,tennis; stores nothing"
         required: false
         default: "probe"
 
@@ -27,4 +27,5 @@ jobs:
       - name: Look at what Cloudbet answers
         env:
           CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
-        run: node tools/line-recorder.mjs --probe
+          MODE: ${{ github.event.inputs.mode || 'probe' }}
+        run: if [ "$MODE" = "probe" ]; then node tools/line-recorder.mjs --probe; else node tools/line-recorder.mjs "--names=$MODE"; fi

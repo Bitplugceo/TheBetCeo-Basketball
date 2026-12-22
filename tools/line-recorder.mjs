@@ -1,6 +1,7 @@
 /* Design: Shows what Cloudbet's list of games with lines answers, in a few single reads; stores nothing. SportyBet is never read from here: its lines
    only come through the Worker's own gate (no other addresses, the owner's rule).
-   CB_KEY=... node tools/line-recorder.mjs --probe */
+   CB_KEY=... node tools/line-recorder.mjs --probe
+   CB_KEY=... node tools/line-recorder.mjs --names=ice_hockey   -> every market and period Cloudbet lists for a sport, from a few single games */
 import { fileURLToPath } from "url"; import path from "path";
 
 export const CB_BASE = "https://sports-api.cloudbet.com/pub/v2/odds";
@@ -36,4 +37,31 @@ async function probe() {
   const both = games.filter((e) => e.markets && e.markets["basketball.2nd_half_total"] && e.markets["basketball.total_period_second_half"])[0], one = games.filter((e) => e.markets && e.markets["basketball.2nd_half_total"])[0];
   for (const [name, e] of [["H2BOTH", both], ["H2", one]]) if (e) { const text = JSON.stringify(e, (k, v) => (["marketUrl", "minStake", "maxStake", "side", "nationality", "researchId"].includes(k) ? undefined : v)); for (let i = 0; i < text.length && i < 24000; i += 3000) console.log("SAMPLE " + name + " " + i / 3000 + " " + text.slice(i, i + 3000)); }
 }
+/* the markets and periods of a sport, from the full page of a few single games of different leagues */
+async function names(sport) {
+  const key = String(process.env.CB_KEY || "").trim(); if (!key) { console.log("Cloudbet: no key"); return; }
+  const H = { "X-API-Key": key, accept: "application/json" }, now = Date.now(), days = [0, 1, 2, 3, 4, 5].map((d) => new Date(now + d * 24 * HOUR).toISOString().slice(0, 10)), games = [], comps = {};
+  for (const d of days) {
+    const r = await get(CB_BASE + "/fixtures?sport=" + sport + "&date=" + d, H), list = (r.js && r.js.competitions) || []; let n = 0;
+    for (const c of list) for (const e of c.events || []) { if (!e.home || !e.away || Date.parse(e.cutoffTime || e.startTime) < now) continue; n++; comps[c.key] = (comps[c.key] || 0) + 1; games.push({ id: e.id, c: c.key, t: Date.parse(e.cutoffTime || e.startTime) }); }
+    console.log(sport + " " + d + ": HTTP " + r.status + ", " + Math.round(r.text.length / 1024) + " kB, " + n + " games" + (r.status === 200 ? "" : " | " + r.text.slice(0, 200)));
+  }
+  console.log("COMPETITIONS " + JSON.stringify(comps));
+  const pick = [], seenC = {}; for (const g of games.sort((a, b) => a.t - b.t)) if ((seenC[g.c] = (seenC[g.c] || 0) + 1) <= 2 && pick.length < 16) pick.push(g);
+  const seen = {};
+  for (const g of pick) {
+    await wait(400); const r = await get(CB_BASE + "/events/" + g.id, H), e = r.js; if (!e || !e.markets) { console.log("game of " + g.c + ": HTTP " + r.status); continue; }
+    console.log("GAME " + g.c + " " + new Date(g.t).toISOString().slice(0, 16) + ", " + Object.keys(e.markets).length + " markets, " + Math.round(r.text.length / 1024) + " kB");
+    for (const [k, m] of Object.entries(e.markets)) for (const [sub, x] of Object.entries(m.submarkets || {})) {
+      const n = k + " | " + sub.replace(/team=[^&]*/, "team=T"), o = seen[n] = seen[n] || { games: 0, on: 0, off: 0, first: [] }; o.games++;
+      for (const y of x.selections || []) { if (y.status === "SELECTION_ENABLED" && Number(y.price) > 1) o.on++; else o.off++; }
+      if (o.first.length < 2) o.first.push((x.selections || []).slice(0, 4).map((y) => y.outcome + " " + y.params + " " + y.price + " " + y.probability).join(" / "));
+    }
+  }
+  for (const k of Object.keys(seen).sort()) console.log("SUBMARKET " + k + " " + JSON.stringify(seen[k]));
+  const main = [...new Set(Object.keys(seen).map((k) => k.split(" | ")[0]))].slice(0, 7), r = await get(CB_BASE + "/events?sport=" + sport + "&from=" + Math.floor(now / 1000) + "&to=" + Math.floor((now + 24 * HOUR) / 1000) + main.map((m) => "&markets=" + m).join(""), H);
+  const ev = ((r.js && r.js.competitions) || []).flatMap((c) => c.events || []); console.log("LIST of 24 h with " + main.length + " markets: HTTP " + r.status + ", " + Math.round(r.text.length / 1024) + " kB, " + ev.length + " games, " + ev.filter((e) => e.markets && Object.keys(e.markets).length).length + " with lines" + (r.status === 200 ? "" : " | " + r.text.slice(0, 300)));
+}
+const NAMES = (process.argv.find((a) => a.startsWith("--names=")) || "").slice(8);
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && NAMES) (async () => { for (const s of NAMES.split(",")) await names(s.trim()); })().catch((e) => { console.log("::error::Line recorder: " + (e && e.message || e)); process.exit(1); });
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv.includes("--probe")) probe().catch((e) => { console.log("::error::Line recorder: " + (e && e.message || e)); process.exit(1); });
