@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: "fill (read the past seasons), replay (play them again), both, check (the replay beside the app's saved predictions), or daily (all three)"
+        description: "fill (read the past seasons), replay (play them again), both, check (the replay beside the app's saved predictions), daily (all three), or ratings (the test bench of the team ratings)"
         required: false
         default: "replay"
       mode:
@@ -48,6 +48,7 @@ jobs:
           MODE: ${{ github.event.inputs.mode || 'write' }}
           MAX: ${{ github.event.inputs.max || '0' }}
         run: |
+          if [ "$WHAT" = "ratings" ]; then node tools/ratings-lab.mjs; exit 0; fi
           set -- "--max=$MAX"
           case "$WHAT" in fill) set -- "$@" --fill;; replay) set -- "$@" --replay;; check) set -- "$@" --check;; daily) set -- "$@" --fill --replay --check;; *) set -- "$@" --fill --replay;; esac
           if [ "$MODE" = "write" ]; then set -- "$@" --write; fi
