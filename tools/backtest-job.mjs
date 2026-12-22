@@ -1,25 +1,49 @@
-/* Design: Backtest on past seasons (being built). For now it only looks at what the two sources answer to this machine. It stores nothing.
-   node tools/backtest-job.mjs --probe */
-const SR = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/", ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/";
-const shape = (v, deep) => (Array.isArray(v) ? "[" + v.length + (v.length && deep > 0 ? " x " + shape(v[0], deep - 1) : "") + "]" : v && typeof v === "object" ? (deep > 0 ? "{" + Object.keys(v).slice(0, 60).map((k) => k + ":" + shape(v[k], deep - 1)).join(",") + "}" : "{" + Object.keys(v).length + "}") : JSON.stringify(v));
-async function ask(url) {
-  const at = Date.now();
-  try { const r = await fetch(url, { signal: AbortSignal.timeout(30000) }), t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (_e) { j = null; } return { status: r.status, bytes: t.length, ms: Date.now() - at, j, t }; }
-  catch (e) { return { status: 0, bytes: 0, ms: Date.now() - at, j: null, t: String(e && e.message || e) }; }
-}
-const say = (name, r) => console.log(name + ": HTTP " + r.status + ", " + r.bytes + " bytes, " + r.ms + " ms" + (r.j ? "" : " | " + r.t.replace(/\s+/g, " ").slice(0, 200)));
+/* Design: Backtest on past seasons, first half: the past seasons are read and stored (tools/season-store.mjs). It asks the source directly and talks to
+   the storage directly, so it uses none of the Worker's daily requests.
+   CF_TOKEN=... CF_ACC=... node tools/backtest-job.mjs --fill [--write] [--max=<competitions>] */
+import fs from "fs";
+import { openStore } from "./r2-store.mjs"; import { SS_PREFIX, SINCE, source, fill } from "./season-store.mjs"; import { bbsBlocked } from "../worker/bb-snapshot.js";
+const arg = (n, none) => { const a = process.argv.find((x) => x.startsWith("--" + n + "=")); return a ? a.slice(n.length + 3) : none; }, WRITE = process.argv.includes("--write");
 
-const doc = (r) => r.j && r.j.doc && r.j.doc[0] && r.j.doc[0].event !== "exception" ? r.j.doc[0].data : null;
-async function probe() {
-  /* do two teams' earlier meetings, or one team's last games, name the older seasons of their league? */
-  for (const [name, sid] of [["NBA", 142074], ["NCAA", 143502], ["Italy Serie A", 144998], ["Argentina", 146858], ["WNBA", 135953]]) {
-    const f = await ask(SR + "stats_season_fixtures2/" + sid), d = doc(f), g = d && d.matches && d.matches.find((m) => m.periods && m.periods.p1); if (!g) { say(name, f); continue; }
-    const h = g.teams.home.uid, a = g.teams.away.uid; console.log(name + ": " + g.teams.home.name + " (" + h + ") - " + g.teams.away.name + " (" + a + ")");
-    for (const path of ["stats_team_versus/" + h + "/" + a, "stats_team_lastx/" + h + "/200", "stats_season_meta/" + sid, "stats_uniquetournament_seasons/" + d._utid, "unique_tournament_seasons/" + d._utid]) {
-      const r = await ask(SR + path), x = doc(r), m = x && (x.matches || []), by = {}; say("  " + path, r); if (!x) { console.log("    " + (r.t || "").slice(0, 160)); continue; }
-      (Array.isArray(m) ? m : Object.values(m)).forEach((y) => { const k = y._utid + "/" + y._seasonid; by[k] = by[k] || { n: 0, first: 1e12, last: 0, q: 0 }; by[k].n++; const u = y.time && y.time.uts || y._dt && y._dt.uts || 0; by[k].first = Math.min(by[k].first, u); by[k].last = Math.max(by[k].last, u); if (y.periods && y.periods.p1) by[k].q++; });
-      console.log("    keys " + Object.keys(x).join(",").slice(0, 300)); const l = Object.entries(by).sort((p, q) => q[1].last - p[1].last); if (l.length) console.log("    seasons " + l.length + ": " + l.slice(0, 24).map(([k, v]) => k + " " + new Date(v.first * 1000).toISOString().slice(0, 7) + ".." + new Date(v.last * 1000).toISOString().slice(0, 7) + " " + v.n + "g " + v.q + "q").join(" | "));
-    }
-  }
+/* the app's own league list: competition -> its league names and the seasons written there; the college leagues have another source in the app */
+export function appLeagues(html) {
+  const a = html.indexOf("const SR_LEAGUES = {"), b = html.indexOf("\n};", a), text = html.slice(a, b), out = new Map(), add = (ut, key, sids) => { const x = out.get(ut) || { keys: [], sids: [] }; x.keys.push(key); x.sids.push(...sids); out.set(ut, x); };
+  for (const m of text.matchAll(/\n([a-z0-9_]+): \{\s*ut: \[([^\]]*)\],\s*sids: \[([^\]]*)\]/g)) for (const ut of m[2].split(",").map(Number).filter(Boolean)) add(ut, m[1], m[3].split(",").map(Number).filter(Boolean));
+  if (out.size < 200) throw new Error("the app's league list was not found"); add(648, "ncaa", []); add(21384, "ncaaw", []); return out;
 }
-if (process.argv.includes("--probe")) await probe(); else console.log("Nothing to do: use --probe.");
+/* every competition played on one day, with its running season */
+async function onDay(ask, day, into) {
+  const d = await ask("sport_matches/2/" + day + "/1"); let n = 0;
+  for (const c of (d && d.data && d.data.sport && d.data.sport.realcategories) || []) for (const t of c.tournaments || []) {
+    if (bbsBlocked(c.name, t.name)) continue; const ut = Number(t._utid), m = (t.matches || [])[0], sid = t.seasonid != null ? t.seasonid : m && m._seasonid; if (!ut || !sid) continue; n++;
+    const x = into.get(ut) || { keys: [], sids: [] }; x.country = x.country || String(c.name || ""); x.title = x.title || String(t.name || ""); if (!x.sids.includes(Number(sid))) x.sids.push(Number(sid)); into.set(ut, x);
+  }
+  return n;
+}
+async function runFill() {
+  const now = Date.now(), store = openStore(), src = source(), index = (await store.json(SS_PREFIX + "index.json")) || { v: 1, at: 0, leagues: {} }, all = appLeagues(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8"));
+  /* the day lists name the running season of every competition; the first time half a year is looked at, later only the days since the last run */
+  const back = index.at ? Math.min(180, Math.ceil((now - index.at) / 864e5) + 1) : 180, days = []; for (let d = 1; d <= back; d += back > 14 ? (d % 7 < 3 ? 1 : 3) : 1) days.push(new Date(now - d * 864e5).toISOString().slice(0, 10));
+  for (let i = 0; i < days.length; i += 3) await Promise.all(days.slice(i, i + 3).map((d) => onDay(src.ask, d, all)));
+  console.log("Competitions: " + all.size + " (" + days.length + " day lists read); stored so far: " + Object.keys(index.leagues).length);
+  const max = Number(arg("max", 0)) || 1e9, order = [...all].sort((x, y) => (index.leagues[x[0]] ? 1 : 0) - (index.leagues[y[0]] ? 1 : 0) || x[0] - y[0]).filter(([ut, x]) => { const n = index.leagues[ut]; return !n || !n.older || x.sids.some((s) => !(n.seasons[s] && n.seasons[s].done)) || Object.values(n.seasons).some((s) => !s.done); }).slice(0, max);
+  let filled = 0, empty = 0, games = 0, stop = null; const late = now + (Number(arg("minutes", 40)) || 40) * 60e3, queue = order.slice();
+  const work = async () => {
+    while (queue.length && !stop && Date.now() < late) {
+      const [ut, x] = queue.shift(), key = SS_PREFIX + "ut/" + ut + ".json.gz";
+      try {
+        const r = await fill(src.ask, ut, x.sids, index.leagues[ut], index.leagues[ut] ? await store.json(key) : null, now); if (!r) { empty++; continue; }
+        r.note.keys = x.keys; r.note.country = x.country || (index.leagues[ut] && index.leagues[ut].country) || ""; r.file.country = r.note.country; r.file.keys = x.keys;
+        if (WRITE) await store.save(key, r.file); index.leagues[ut] = r.note; filled++; games += r.file.games.length;
+        if (WRITE && filled % 20 === 0) await store.save(SS_PREFIX + "index.json", index);
+      } catch (e) { stop = String(e && e.message || e); }
+    }
+  };
+  await Promise.all([work(), work(), work()]); index.at = now; if (WRITE && !stop) await store.save(SS_PREFIX + "index.json", index); else if (WRITE) await store.save(SS_PREFIX + "index.json", Object.assign(index, { at: 0 }));
+  const L = Object.values(index.leagues), S = L.flatMap((l) => Object.values(l.seasons)), left = queue.length;
+  console.log("Asked the source " + src.count.asked + " times (" + (src.count.bytes / 1e6).toFixed(0) + " MB), no answer " + src.count.failed + ", refused " + src.count.refused + ". " + (WRITE ? "Stored " : "Would store ") + filled + " competitions with " + games + " games, " + empty + " without a finished game, " + left + " left for the next run.");
+  console.log("Now stored: " + L.length + " competitions, " + S.length + " seasons (" + S.filter((s) => s.done).length + " finished), " + L.reduce((a, l) => a + l.games, 0) + " games since " + new Date(SINCE * 1000).toISOString().slice(0, 10) + ".");
+  for (const [ut, l] of Object.entries(index.leagues).sort((x, y) => y[1].games - x[1].games).slice(0, 40)) console.log("  " + l.games + " games: " + (l.country ? l.country + ", " : "") + l.name + " (" + ut + "), " + Object.values(l.seasons).map((s) => (/(\d\d(\d\d)?([/-]\d\d(\d\d)?)?)\s*$/.exec(s.name) || [])[1] + ":" + s.games + "/" + s.listed).join(" "));
+  if (stop) { console.log("::error::" + stop); process.exit(1); }
+}
+if (process.argv.includes("--fill")) runFill().catch((e) => { console.log("::error::Backtest: " + (e && e.stack || e)); process.exit(1); });
