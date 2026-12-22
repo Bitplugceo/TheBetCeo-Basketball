@@ -9,11 +9,9 @@ export const TOTAL = 0, MARGIN = 1;
    keep: share kept over a new season; level/levelNew: how fast the league's level (or home court) moves per day and over a new season;
    known: games both teams must have played before the home court learns from them. In many leagues strong clubs invite weak ones at the start, and
    while nobody is known their wins look like home court (it was 2.6 points too much for American colleges).
-   Chosen on the seasons before July 2025 out of 251 ways each. */
-export const RATING = [
-  { spread: 0.12, fade: 600, keep: 0.9, level: 5e-5, levelNew: 0.02, known: 0 },
-  { spread: 0.35, fade: 1600, keep: 0.85, level: 0, levelNew: 0, known: 10 },
-];
+   Chosen on the seasons before July 2025; they held on the games since. Each number has several memories, see blend. */
+const LEVEL = { level: 5e-5, levelNew: 0.02, known: 0 }, COURT = { level: 0, levelNew: 0, known: 10 }, memories = (list, x) => list.map(([spread, fade, keep]) => Object.assign({ spread, fade, keep }, x));
+export const RATING = [memories([[0.2, 600, 0.9], [0.2, 300, 0.95], [0.2, 1200, 0.8], [0.12, 600, 0.9], [0.12, 2400, 0.95]], LEVEL), memories([[0.35, 1600, 0.85], [0.5, 800, 0.8], [0.7, 2400, 0.95], [0.7, 4000, 0.95], [1, 4000, 0.95]], COURT)];
 const DAY = 86400, add = (v) => v.reduce((x, y) => x + y, 0);
 
 /* the games of one competition as plain numbers: rows for the whole of regular time, first for its first half */
@@ -27,8 +25,8 @@ export function prepare(file) {
   return { rows, first, team, season, wait: rows.filter((g) => g.t % DAY === 0).length > 0.6 * rows.length ? DAY : 3.5 * 3600 };
 }
 
-/* one of the two numbers for all teams of a competition */
-export function track(teams, stat, cfg = RATING[stat]) {
+/* one of the two numbers for all teams of a competition, with one memory */
+export function track(teams, stat, cfg = RATING[stat][0]) {
   const m = new Float64Array(teams), v = new Float64Array(teams), at = new Float64Array(teams), sid = new Int32Array(teams).fill(-1), played = new Int32Array(teams), sign = stat === MARGIN ? -1 : 1;
   const S = { base: 0, baseV: 0, baseAt: 0, baseSeason: -1, spread: cfg.spread, spreadN: 60, luck: 0, luckN: 0, games: 0 };
   const look = (i, t, s) => { const k = sid[i] < 0 ? 0 : Math.exp(-Math.max(0, t - at[i]) / DAY / cfg.fade) * (sid[i] === s ? 1 : cfg.keep); return { m: k * m[i], v: k * k * v[i] + S.spread * (1 - k * k) }; }, fresh = { m: 0, v: 0 };
@@ -49,6 +47,22 @@ export function track(teams, stat, cfg = RATING[stat]) {
   return S;
 }
 
+/* Design: How long a team's strength lasts differs: a college keeps it for years, an NBA team does not. So every competition runs several memories side
+   by side, and each counts by how near it was in this competition so far. On the past seasons this beats every single memory in every group of leagues. */
+export function blend(teams, stat, list = RATING[stat]) {
+  const all = list.map((cfg) => ({ S: track(teams, stat, cfg), miss: 0, w: 1 })), played = new Int32Array(teams), mix = (f) => { let a = 0, b = 0; for (const x of all) { a += x.w * f(x.S); b += x.w; } return a / b; };
+  return {
+    get base() { return mix((S) => S.base); }, get games() { return all[0].S.games; }, weights: () => { const b = add(all.map((x) => x.w)); return all.map((x) => x.w / b); }, before: (g) => ({ y: mix((S) => S.before(g).y) }),
+    learn: (g) => {
+      if (Math.min(played[g.a], played[g.b]) >= 5) {
+        for (const x of all) { const cut = 3 * Math.sqrt(x.S.luck), e = Math.max(-cut, Math.min(cut, g.y[stat] - x.S.before(g).y)); x.miss += e * e; }
+        const low = Math.min(...all.map((x) => x.miss)), luck = all[0].S.luck; for (const x of all) x.w = Math.exp((low - x.miss) / 2 / luck);
+      }
+      for (const x of all) x.S.learn(g); played[g.a]++; played[g.b]++;
+    },
+  };
+}
+
 /* how a competition's points spread over the halves and quarters; a few games of an average league stand at the start */
 export function trackParts() {
   const S = { all: 2400, half: 2400 * 0.494, four: 2400, q: [0.253, 0.249, 0.249, 0.249].map((x) => x * 2400) }, KEEP = 0.998;
@@ -59,9 +73,9 @@ export function trackParts() {
 /* the ratings of one competition moved on through time. until(t): takes in every game that had ended by then, true when there is enough to go by;
    rate(g, flip): the numbers of a game before it began, as ratedNumbers wants them; flip: the first team is the away side */
 export function follow(P) {
-  const n = P.team.size, T = track(n, TOTAL), D = track(n, MARGIN), F = track(n, TOTAL), M = track(n, MARGIN), S = trackParts(), r = (x, d) => Math.round(x * d) / d, K = { known: 0, T, D };
+  const n = P.team.size, T = blend(n, TOTAL), D = blend(n, MARGIN), F = blend(n, TOTAL), M = blend(n, MARGIN), S = trackParts(), r = (x, d) => Math.round(x * d) / d, K = { known: 0, T, D };
   K.until = (t) => { for (; K.known < P.rows.length && P.rows[K.known].t + P.wait <= t; K.known++) { const g = P.rows[K.known], half = P.first[K.known]; T.learn(g); D.learn(g); F.learn(half); M.learn(half); S.learn(g); } return T.games >= 10; };
   K.rate = (g, flip) => { const side = flip ? -1 : 1, p = S.now(), out = { t: r(T.before(g).y, 100), d: r(side * D.before(g).y, 100), f: r(F.before(g).y, 100), m: r(side * M.before(g).y, 100), h: r(p.h, 1e5) }; if (g.quarters) out.q = p.q.map((x) => r(x, 1e5)); return out; };
   return K;
 }
-export const RATING_ID = E.codeId([RATING, prepare, track, trackParts, follow]);
+export const RATING_ID = E.codeId([RATING, prepare, track, blend, trackParts, follow]);

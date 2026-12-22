@@ -1,7 +1,7 @@
 /* Team ratings: learnt only from games that had ended, right about made-up teams whose strength is known, the same for the past, the saved predictions
    and the games to come, and judged beside the line by the learner without touching a pick. Made-up data only. Run: node tests/bb-ratings.test.mjs */
 import fs from "fs"; import http from "http"; import zlib from "zlib"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js"), JOB = require("../tools/evidence-job.js");
-import { prepare, follow, track, TOTAL, MARGIN, RATING, RATING_ID } from "../tools/ratings-core.mjs"; import { pastMiss, rateSaved, rateNext } from "../tools/ratings-job.mjs"; import { packNext, readSeason, fill } from "../tools/season-store.mjs"; import { appRules, replay, under, LIVE } from "../tools/backtest-core.mjs";
+import { prepare, follow, track, blend, TOTAL, MARGIN, RATING, RATING_ID } from "../tools/ratings-core.mjs"; import { pastMiss, rateSaved, rateNext } from "../tools/ratings-job.mjs"; import { packNext, readSeason, fill } from "../tools/season-store.mjs"; import { appRules, replay, under, LIVE } from "../tools/backtest-core.mjs";
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 500))); } }, near = (a, b, d = 1e-6) => Math.abs(a - b) <= d, sum = (v) => v.reduce((x, y) => x + y, 0), DAY = 86400;
 
 /* every market from a game's two numbers */
@@ -11,7 +11,7 @@ ok("both halves make up regular time, overtime adds a little to the full game", 
 ok("seen from the other team it is the mirror image", near(back.ft, n.ft) && near(back.team_a, n.team_b) && near(back.h1_team_a, n.h1_team_b) && near(back.q1_team_b, n.q1_team_a) && back.winner === -6);
 const plain = E.ratedNumbers({ t: 140, d: 0, h: 0.49 }); ok("without quarters and without own first halves it still gives halves and teams", plain && near(plain.h1, 0.49 * 140 - 0.27) && plain.q1 === undefined && near(plain.team_a, plain.team_b)); const fast = E.ratedNumbers({ t: 140, d: 0, h: 0.49, f: 73.33, m: 0 }); ok("a team that starts fast lifts the first half by a fifth of it and leaves the full game as it is", near(fast.h1, plain.h1 + 1) && near(fast.h2, plain.h2 - 1) && near(fast.ft, plain.ft)); ok("a missing number gives nothing", [null, {}, { t: 140, d: NaN, h: 0.49 }, { t: 140, d: 1 }, { t: "140", d: 1, h: 0.49 }].every((v) => E.ratedNumbers(v) === null));
 ok("a clear favourite makes the game higher", E.ratedNumbers({ t: 140, d: 25, h: 0.49 }).ft > plain.ft + 1);
-ok("the version is written down on purpose", E.RATED_ID === "1.ck7e5" && RATING_ID === "1vwtpro" && E.FORMULA_ID === "2.gjk508", [E.RATED_ID, RATING_ID]);
+ok("the version is written down on purpose", E.RATED_ID === "1.ck7e5" && RATING_ID === "10bc95u" && E.FORMULA_ID === "2.gjk508", [E.RATED_ID, RATING_ID]);
 
 /* a made-up league whose teams' strength is known: 14 teams, home court 4 points, three seasons, a new strength partly kept each year */
 const world = (seed, opt = {}) => {
@@ -28,6 +28,14 @@ const w = world(11), rules = appRules(fs.readFileSync(new URL("../index.html", i
   const court = (home) => { const L = follow(prepare(world(23, { home }).file)); L.until(4e9); return L.D.base; }; ok("the league's home court is learnt from its games", near(K.D.base, 4, 1.3) && near(court(9), 9, 1.3) && near(court(-1), -1, 1.3), [K.D.base, court(9), court(-1)]);
   const m = pastMiss(w.file, rules); ok("the past games say so as well, in every market", Object.keys(m).length === 14 && Object.values(m).every((c) => c[0] > 700 && c[2] < c[1] && c[3] > 200 && c[5] < c[4]) && near(m.ft[0], e[0], 0), m.ft);
 }
+/* strong clubs that invite weak ones while nobody is known yet must not look like home court */
+{
+  let s = 77; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }, z = () => (rnd() + rnd() + rnd() + rnd() + rnd() + rnd() - 3) * 1.41, T = 200, str = Array.from({ length: T }, (_, i) => (i < T / 2 ? 9 : -9) + z() * 3), games = []; let id = 1;
+  for (let d = 0; d < 30; d++) { const strong = Array.from({ length: T / 2 }, (_, i) => i).sort(() => rnd() - 0.5), weak = strong.map((i) => i + T / 2).sort(() => rnd() - 0.5), pairs = d < 9 ? strong.map((h, i) => [h, weak[i]]) : [...strong, ...weak].map((_, i, all) => (i % 2 ? null : [all[i], all[i + 1]])).filter(Boolean);
+    for (const [h, a] of pairs) { const m = 3 + str[h] - str[a] + z() * 9, t = 145 + z() * 12, y = [Math.round((t + m) / 2), Math.round((t - m) / 2)], half = y.map((v) => [Math.floor(v / 2), Math.ceil(v / 2)]); games.push([id++, Date.UTC(2023, 10, 1) / 1000 + d * DAY + 17 * 3600, 900 + h, 900 + a, half[0], half[1], y[0], y[1], 0, 1]); } }
+  const file = { v: 1, ut: 5, keys: ["x"], games }, K = follow(prepare(file)); K.until(4e9); const old = track(T, MARGIN, Object.assign({}, RATING[MARGIN][0], { known: 0 })); for (const g of prepare(file).rows) old.learn(g);
+  ok("strong hosts at the start of a season are not taken for home court", near(K.D.base, 3, 1) && old.base > 5, [K.D.base, old.base]);
+}
 /* nothing from the future */
 {
   const at = P.rows[700].t, run = (file) => { const p = prepare(file), K = follow(p), out = []; for (const g of p.rows) if (g.t <= at && K.until(g.t)) out.push(K.rate(g)); return JSON.stringify(out); }, other = Object.assign({}, w.file, { games: w.file.games.map((g) => (g[1] + 3.5 * 3600 > at ? [g[0], g[1], g[2], g[3], [40, 40, 40, 40], [5, 5, 5, 5], 160, 20, 0, g[9]] : g)) });
@@ -36,10 +44,17 @@ const w = world(11), rules = appRules(fs.readFileSync(new URL("../index.html", i
 }
 /* one step by hand: two teams nobody knows, then a new season */
 {
-  const K = track(3, MARGIN), g = (t, a, b, y, season, neutral = 0) => ({ t, a, b, y: [160, y], season, neutral }); K.learn(g(0, 0, 1, 3.2, 0)); const v = RATING[MARGIN].spread, all = 1 + 2 * v + 0.03; ok("the first game moves both teams by what is not known about them", near(K.before(g(0, 0, 2, 0, 0)).y - K.base, 0) && near(K.base, 3.2), K.base);
+  const K = track(3, MARGIN), g = (t, a, b, y, season, neutral = 0) => ({ t, a, b, y: [160, y], season, neutral }); K.learn(g(0, 0, 1, 3.2, 0)); const v = RATING[MARGIN][0].spread, all = 1 + 2 * v + 0.03; ok("the first game moves both teams by what is not known about them", near(K.before(g(0, 0, 2, 0, 0)).y - K.base, 0) && near(K.base, 3.2), K.base);
   K.learn(g(DAY, 0, 1, 23.2, 0)); const a = K.before(g(DAY, 0, 2, 0, 0)).y - K.base; ok("a clear win lifts the winner and lowers the loser as much", a > 3 && near(a, K.base - K.before(g(DAY, 1, 2, 0, 0)).y, 0.2) && near(all, 1.73), [a, K.base]);
-  const b = K.before(g(DAY, 0, 2, 0, 1)).y - K.base; ok("a new season keeps a part of it", near(b, a * RATING[MARGIN].keep, 1e-6), [a, b]); ok("on neutral ground there is no home court", near(K.before(g(DAY, 0, 2, 0, 0, 1)).y, a, 1e-9)); ok("a team without a game counts as average", near(K.before(g(DAY, -1, -1, 0, 0)).y, K.base));
+  const b = K.before(g(DAY, 0, 2, 0, 1)).y - K.base; ok("a new season keeps a part of it", near(b, a * RATING[MARGIN][0].keep, 1e-6), [a, b]); ok("on neutral ground there is no home court", near(K.before(g(DAY, 0, 2, 0, 0, 1)).y, a, 1e-9)); ok("a team without a game counts as average", near(K.before(g(DAY, -1, -1, 0, 0)).y, K.base));
   const wild = (y) => { const L = track(2, TOTAL), g = (i, t) => ({ t: i * DAY, a: 0, b: 1, y: [t, 0], season: 0 }); for (let i = 0; i < 6; i++) L.learn(g(i, 160 + (i % 3) * 4)); L.learn(g(6, y)); return L.before(g(7)).y; }; ok("one absurd score cannot throw a rating far", near(wild(700), wild(300)) && wild(300) > wild(170) + 1, [wild(170), wild(300), wild(700)]);
+}
+/* every competition learns its own memory */
+{
+  const league = (seed, keep) => { let s = seed; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }, z = () => (rnd() + rnd() + rnd() + rnd() + rnd() + rnd() - 3) * 1.41, T = 30; let str = Array.from({ length: T }, () => z() * 9); const rows = [];
+    for (let y = 0; y < 8; y++) { str = str.map((v) => keep * v + Math.sqrt(1 - keep * keep) * z() * 9); for (let d = 0; d < 40; d++) { const o = str.map((_, i) => i).sort(() => rnd() - 0.5); for (let i = 0; i < T; i += 2) rows.push({ t: (y * 365 + d * 4) * DAY, a: o[i], b: o[i + 1], neutral: 0, season: y, y: [150, 3 + str[o[i]] - str[o[i + 1]] + z() * 10] }); } } return rows; };
+  const miss = (rows, S) => { let n = 0, e = 0; for (const g of rows) { if (g.season > 1) { n++; e += (g.y[1] - S.before(g).y) ** 2; } S.learn(g); } return e / n; }, long = league(5, 0.98), short = league(6, 0.2), L = blend(30, MARGIN), S = blend(30, MARGIN), eL = miss(long, L), eS = miss(short, S), alone = (rows) => RATING[MARGIN].map((c) => miss(rows, track(30, MARGIN, c))), aL = alone(long), aS = alone(short), wL = L.weights(), wS = S.weights();
+  ok("a league whose teams keep their strength trusts long memories, one that starts anew every year short ones", wL[2] + wL[3] + wL[4] > 0.9 && wS[0] + wS[1] > 0.9 && near(sum(wL), 1), [wL, wS]); ok("and is about as near as the best single memory in each", eL < Math.min(...aL) * 1.01 && eS < Math.min(...aS) * 1.01 && eL < aL[1] * 0.99 && eS < aS[3] * 0.99, [eL, aL, eS, aS]);
 }
 /* the app's saved predictions: known by their last ten games, rated as of the time they were made, from the app's own side */
 {
@@ -57,6 +72,23 @@ const w = world(11), rules = appRules(fs.readFileSync(new URL("../index.html", i
   ok("a coming game has the same numbers as a past one would", r.games.length === 2 && r.keys[0] === "acb" && g[0] === 9001 && g[4] === same.t && g[5] === same.d && g[6] === same.f && g[7] === same.m && r.h === same.h && JSON.stringify(r.q) === JSON.stringify(same.q), [g, same]);
   ok("with the last results of both teams, newest first", g[10].length === 8 && g[10][0] === sum(mine[2] === 501 ? mine[4] : mine[5]) && g[10][1] === sum(mine[2] === 501 ? mine[5] : mine[4]) && g[8] > 20, g); const fresh = K.rate({ t, a: P.team.get(501), b: -1, neutral: 1, season: 99, quarters: true }); ok("a newcomer is named as one and counts as average", r.games[1][4] === fresh.t && r.games[1][5] === fresh.d && r.games[1][8] === 0 && r.games[1][11].length === 0 && r.games[1][9] === 1);
   ok("no game to come, nothing to store", rateNext(w.file, now) === null);
+}
+/* the app finds its game in that file by the last results, and sees it from its own side */
+{
+  const now = (w.file.games[w.file.games.length - 1][1] + 10 * 3600) * 1000, t = now / 1000 + DAY, file = Object.assign({}, w.file, { next: [[9001, t, 501, 502, "One", "Two", 0, 5025], [9002, t + 3600, 503, 504, "Three", "Four", 0, 5025]] }), day = { v: 1, id: "v1", at: now, leagues: { 9: rateNext(file, now) } }, g = day.leagues[9].games[0];
+  const list = (id) => { const l = w.file.games.filter((v) => v[2] === id || v[3] === id).reverse().slice(0, 10), pts = (v, mine) => sum((v[2] === id) === mine ? v[4] : v[5]); return { own: l.map((v) => pts(v, true)), other: l.map((v) => pts(v, false)) }; }, ask = (a, b, x) => E.ratedGame(day, Object.assign({ league: "ACB", startMs: t * 1000 + 36e5, ids: [], a: list(a), b: list(b) }, x));
+  const one = ask(501, 502), two = ask(502, 501), three = ask(504, 503); ok("found by competition, start and last results", one && one.id === 9001 && one.t === g[4] && one.d === g[5] && one.f === g[6] && one.m === g[7] && one.v === "v1" && one.same === 8 && one.n > 20 && one.h === day.leagues[9].h && one.q.length === 4, one);
+  ok("the other way round it is the mirror image", two && two.id === 9001 && two.d === -g[5] && two.m === -g[7] && two.t === g[4] && three.id === 9002, [two, three]); ok("its markets can be worked out at once", near(E.ratedNumbers(one).team_a, E.ratedNumbers(two).team_b));
+  ok("another competition, another day or other last results: nothing", ask(501, 502, { league: "nba" }) === null && ask(501, 502, { startMs: (t + 3 * DAY) * 1000 }) === null && ask(501, 503) === null && ask(501, 502, { a: { own: [], other: [] } }) === null && E.ratedGame(null, {}) === null && E.ratedGame(day, null) === null);
+  ok("its Sportradar id finds it under any competition name", ask(501, 502, { league: "spain", startMs: NaN, ids: ["sr:match:9001"] }).id === 9001); const chance = list(505); chance.own[3] = list(501).own[2]; chance.other[3] = list(501).other[2]; ok("an id alone is not enough when the teams are others", ask(505, 506, { ids: ["sr:match:9001"] }) === null && ask(505, 506, { ids: ["sr:match:9001"], a: chance }) === null);
+  const late = list(501), miss = { own: [77, ...late.own.slice(0, 9)], other: [66, ...late.other.slice(0, 9)] }; ok("one more game in the app's list does no harm", ask(501, 502, { a: miss }).id === 9001);
+  const twin = JSON.parse(JSON.stringify(day)); twin.leagues[9].games.push([9009, ...twin.leagues[9].games[0].slice(1)]); ok("two games that fit equally well: none is taken", E.ratedGame(twin, { league: "acb", startMs: t * 1000, ids: [], a: list(501), b: list(502) }) === null);
+}
+/* the Worker hands the file through as it is */
+{
+  const W = (await import("../new-worker.js")).default, body = zlib.gzipSync(JSON.stringify({ v: 1, leagues: {} })), env = (has) => ({ BRAIN_BUCKET: { get: async (k) => (has && k === "bb-seasons/v1/next.json.gz" ? { body } : null) } }), real = globalThis.fetch; globalThis.fetch = async () => { throw new Error("no network"); };
+  const get = (has, method = "GET") => W.fetch(new Request("https://w.test/evidence/v1/ratings", { method }), env(has), { waitUntil() {} }), a = await get(true), text = zlib.gunzipSync(Buffer.from(await a.arrayBuffer())).toString(), none = await get(false), put = await get(true, "POST"); globalThis.fetch = real;
+  ok("the Worker hands the file through unopened, and the browser may keep it for three hours", a.status === 200 && text === '{"v":1,"leagues":{}}' && /max-age=10800/.test(a.headers.get("cache-control")) && a.headers.get("access-control-allow-origin"), [a.status, a.headers.get("cache-control")]); ok("no file yet: it says so; nothing can be written there", none.status === 404 && put.status === 405, [none.status, put.status]);
 }
 /* the season lists give the coming games as well */
 {
@@ -81,6 +113,7 @@ ok("ratings that know more than the line pass on 300 new games", yes.state === "
 ok("ratings that know nothing do not", no.state === "TESTING" && no.needs.length > 0 && Math.abs(no.params.trust.ft) < 0.15, [no.needs, no.params.trust]);
 const few = both(rowsOf(3, 400, T0 - 420 * 36e5, true), rowsOf(5, 120, T0 + 36e5, true)), short = E.ratedReport(few.rows, few.rated, start, later); ok("too few new games: it goes on testing", short.state === "TESTING" && /of 300 new games/.test(short.needs.join()));
 const other = E.ratedReport(good.rows, Object.assign({}, good.rated, { id: "r2" }), yes, later); ok("a changed way of rating starts a new test", other.state === "TESTING" && other.sinceMs === later && other.test.n === 0 && other.history.length === 1); ok("no file, no judgement", E.ratedReport(good.rows, null, yes, later) === null && E.ratedReport(good.rows, { v: 2, id: "x", games: {} }, yes, later) === null);
+const same = good.rows.map((r, i) => Object.assign({}, r, { appRate: Object.assign({ v: E.RATED_ID + "/r1" }, good.rated.games[r.eventKey], i % 10 ? {} : i % 20 ? { t: good.rated.games[r.eventKey].t + 5 } : { d: -good.rated.games[r.eventKey].d - 9 }) })), own = E.ratedReport(same, good.rated, start, later).app; ok("the app's own rating is held against the one worked out here", own && own.games === good.rows.length && own.typical === 0 && near(own.near, 0.9, 0.01) && yes.app === null && E.ratedReport(same, Object.assign({}, good.rated, { id: "r3" }), null, later).app === null, own);
 const hc = rowsOf(9, 60, T0 - 100 * 36e5, true), hr = hc.rows.map((r) => Object.assign({}, r, { key: r.eventKey + "|handicap", market: "handicap", line: -3.5, edge: 1, side: "TEAM_A", actual: Math.round(hc.rated[r.eventKey].d) })), hd = E.ratedReport(hr, { v: 1, id: "r1", at: T0, games: hc.rated }, null, T0); ok("a handicap is read from the margin", hd.before.n > 40 && hd.before.picks[0].won > 0.9, hd.before.picks[0]);
 
 /* the whole learner */

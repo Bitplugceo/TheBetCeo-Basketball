@@ -447,7 +447,8 @@
         liveArm: m.features && m.features.bbEvArm ? String(m.features.bbEvArm) : null,
         shadowSlate: !!(b && b.shadowSlate === true),
         reconstructed: !!(b && b.reconstructed === true),
-        venue: b && b.omegaCtx && b.omegaCtx.venue ? b.omegaCtx.venue : null
+        venue: b && b.omegaCtx && b.omegaCtx.venue ? b.omegaCtx.venue : null,
+        appRate: b && b.omegaCtx && b.omegaCtx.rate || null
       });
     });
     return completeGames(dedupeGames(rows));
@@ -1544,6 +1545,7 @@
     ctx = Object.keys(keep).length || form ? { series: keep } : null;
     if (ctx && b.omegaCtx.venue) ctx.venue = b.omegaCtx.venue;
     if (form) ctx.form = form;
+    if (ctx && b.omegaCtx.rate) ctx.rate = b.omegaCtx.rate;
     return {
       slimV: SLIM_VERSION,
       id: b.id || null, league: b.league || null, eventId: b.eventId || null, eventIdVerified: !!b.eventIdVerified,
@@ -2282,6 +2284,28 @@
   }
   var RATED_ID = "1." + codeId([RATED, ratedNumbers]);
 
+  /* Design: A coming game is found in the ratings of the day by the last results of both teams: the exact scores of their last four games name a team
+     better than any spelling and also tell which one is the home team. Its id, or its competition and start, say where to look. x: { league, startMs,
+     ids: [...], a: { own: [...], other: [...] }, b: the same } with the newest results first. Gives the numbers as seen from team A, or null. */
+  function ratedGame(file, x) {
+    if (!file || file.v !== 1 || !file.leagues || !x || !x.a || !x.b) return null;
+    var key = lower(x.league), ids = {}, best = null, tie = false; (x.ids || []).forEach(function (i) { ids[String(i).replace(/^sr:match:/i, "")] = true; });
+    function pairs(s) { return (s.own || []).map(function (v, i) { return v + "-" + (s.other || [])[i]; }); }
+    function met(last, have) { var pool = have.slice(), n = 0; for (var i = 0; i + 1 < last.length; i += 2) { var at = pool.indexOf(last[i] + "-" + last[i + 1]); if (at >= 0) { pool.splice(at, 1); n++; } } return n; }
+    var A = pairs(x.a), B = pairs(x.b);
+    Object.keys(file.leagues).forEach(function (ut) {
+      var L = file.leagues[ut], mine = (L.keys || []).some(function (k) { return lower(k) === key; });
+      (L.games || []).forEach(function (g) {
+        var named = ids[String(g[0])] === true; if (!named && !(mine && Math.abs(g[1] * 1000 - x.startMs) <= 36 * 36e5)) return;
+        var h = g[10] || [], a = g[11] || [], all = (h.length + a.length) / 2, to = [met(h, A), met(a, B)], fro = [met(h, B), met(a, A)], turned = fro[0] + fro[1] > to[0] + to[1], s = turned ? fro : to, n = s[0] + s[1];
+        if (to[0] + to[1] === fro[0] + fro[1] || !(named ? n >= 2 : n >= 3 && n >= 0.6 * all && s[0] > 0 && s[1] > 0)) return;
+        var rank = n + (named ? 100 : 0); if (best && rank === best.rank) tie = true; if (best && rank <= best.rank) return; tie = false; best = { rank: rank, g: g, L: L, turned: turned, n: n };
+      });
+    });
+    if (!best || tie) return null;
+    var g = best.g, side = best.turned ? -1 : 1, out = { v: file.id, id: g[0], at: file.at, n: g[8], same: best.n, t: g[4], d: side * g[5], f: g[6], m: side * g[7], h: best.L.h }; if (best.L.q) out.q = best.L.q; return out;
+  }
+
   /* Design: The ratings are judged beside the bookmaker's line and the app's own number on every finished game, with the ratings as they stood when the
      app saved its prediction. Their chance is learnt like the honest chance, day by day from earlier games only, and starts from a quarter of the
      difference to the line, because on the past seasons they missed by far less than the live formula. They pass on new games alone: 300 or more, an
@@ -2314,6 +2338,9 @@
     function tell(z) { return { n: z[0], line: round(z[1] / z[0], 3), app: round(z[2] / z[0], 3), ratings: round(z[3] / z[0], 3) }; }
     Object.keys(miss).forEach(function (k) { miss[k] = tell(miss[k]); }); var xy = 0, xx = 0, err = 0, ks = Object.keys(sums); ks.forEach(function (k) { xy += sums[k][0]; xx += sums[k][1]; }); ks.forEach(function (k) { var e = sums[k][0] - xy / xx * sums[k][1]; err += e * e; });
     if (xx > 0) share = { part: round(xy / xx, 3), se: round(Math.sqrt(err) / xx, 3), games: ks.length };
+    /* the rating the app itself found and saved, beside the one worked out here for the same moment */
+    var own = {}, gaps = []; rows.forEach(function (r) { var o = r.appRate, x = r.rate, n = o && x && !own[r.eventKey] && o.v === id ? ratedNumbers(o) : null, y = n ? ratedOf(r) === null ? ratedNumbers(x) : x.numbers : null; if (n && y) { own[r.eventKey] = true; gaps.push(Math.max(Math.abs(n.ft - y.ft), Math.abs(n.winner - y.winner))); } });
+    var app = gaps.length ? { games: gaps.length, typical: round(median(gaps), 3), near: round(gaps.filter(function (v) { return v <= 1; }).length / gaps.length, 4) } : null;
     var test = part(w.judged.filter(function (it) { return it.row.from >= since; })), before = part(w.judged.filter(function (it) { return it.row.from < since; })), need = [], pick = test.picks.filter(function (b) { return b.bar === P.play; })[0];
     if (!(test.games >= P.passGames)) need.push(test.games + " of " + P.passGames + " new games");
     if (test.n && !(test.vsFair < 0)) need.push("error score " + round(test.score, 4) + ", must be below the bookmaker's own chance (" + round(test.fairScore, 4) + ")");
@@ -2322,7 +2349,7 @@
     var state = need.length ? "TESTING" : "PASSED", from = same ? prev.state : null, history = same && Array.isArray(prev.history) ? prev.history.slice() : [], par = {}, why = state === "PASSED" ? "passed on " + test.games + " new games: error score " + round(test.score, 4) + " (the bookmaker's own chance " + round(test.fairScore, 4) + "); " + pick.n + " picks from " + P.play * 100 + "% on won " + round(pick.won * 100, 1) + "%" : from ? "no longer passes: " + need.join("; ") : "first run of these ratings";
     if (state !== from) history = history.concat([{ atMs: nowMs, from: from, to: state, why: why }]).slice(-20);
     ["trust", "lean", "spread"].forEach(function (k) { par[k] = {}; Object.keys(w.params[k]).forEach(function (m) { par[k][m] = round(w.params[k][m], 3); }); });
-    return { v: id, state: state, sinceMs: since, needs: need, rule: { games: P.passGames, gap: P.passGap, play: P.play }, madeAtMs: rated.at || null, games: Object.keys(rated.games).length, miss: miss, missAll: all[0] ? tell(all) : null, share: share, test: test, before: before, params: { v: id, atMs: nowMs, trust: par.trust, lean: par.lean, spread: par.spread }, history: history, past: rated.past || null, changed: state !== from ? { key: "ratings:chance", from: from || "NEW", to: state, why: why } : null };
+    return { v: id, state: state, sinceMs: since, needs: need, rule: { games: P.passGames, gap: P.passGap, play: P.play }, madeAtMs: rated.at || null, games: Object.keys(rated.games).length, miss: miss, missAll: all[0] ? tell(all) : null, share: share, app: app, test: test, before: before, params: { v: id, atMs: nowMs, trust: par.trust, lean: par.lean, spread: par.spread }, history: history, past: rated.past || null, changed: state !== from ? { key: "ratings:chance", from: from || "NEW", to: state, why: why } : null };
   }
 
   function groupBy(rows, keyFn) {
@@ -2491,7 +2518,7 @@
     windowOk: windowOk, dedupeGames: dedupeGames, projectionPrior: projectionPrior, POOLING: POOLING,
     freshDiffs: freshDiffs, controlRepeatedTesting: controlRepeatedTesting, decisionType: decisionType, thresholdEligible: thresholdEligible, decisionView: decisionView, policyMetrics: policyMetrics,
     fingerprintOf: fingerprintOf, settingFp: settingFp, hash32: hash32,
-    RATED: RATED, RATED_ID: RATED_ID, RATED_POLICY: RATED_POLICY, ratedNumbers: ratedNumbers, ratedReport: ratedReport, codeId: codeId,
+    RATED: RATED, RATED_ID: RATED_ID, RATED_POLICY: RATED_POLICY, ratedNumbers: ratedNumbers, ratedGame: ratedGame, ratedReport: ratedReport, codeId: codeId,
     HONEST_VERSION: HONEST_VERSION, HONEST_SPREAD: HONEST_SPREAD, HONEST_POLICY: HONEST_POLICY, honestSide: honestSide, honestPair: honestPair, honestRow: honestRow, honestRows: honestRows, honestChance: honestChance, honestTrust: honestTrust, honestWalk: honestWalk, honestScore: honestScore, honestMean: honestMean, honestReport: honestReport,
     runAll: runAll
   };

@@ -4635,6 +4635,16 @@ async function bbEvidenceBaseRoute(request, env, url) {
 }
 __name(bbEvidenceBaseRoute, "bbEvidenceBaseRoute");
 
+/* Design: The team ratings of the games still to come (tools/ratings-job.mjs makes them every day), handed to the app as they are stored: no computing time, and a
+   browser that opens the app again within three hours does not ask again. */
+async function bbRatingsRoute(request, env) {
+  if (request.method !== "GET") return learnJson({ ok: false, v: 1, error: "method_not_allowed" }, 405);
+  const obj = env && env.BRAIN_BUCKET ? await env.BRAIN_BUCKET.get("bb-seasons/v1/next.json.gz") : null;
+  if (!obj) return learnJson({ ok: false, v: 1, error: "no_ratings_yet" }, 404);
+  return new Response(obj.body, { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/gzip", "Cache-Control": "private, max-age=10800" } });
+}
+__name(bbRatingsRoute, "bbRatingsRoute");
+
 var HIST_V1_PREFIX = "hist/";
 var HIST_MAX_BYTES = 24 * 1024 * 1024;
 var HIST_KINDS = ["ledger", "repair", "picks", "samples", "configs", "probe"];
@@ -6046,6 +6056,8 @@ var worker_v3_default = {
       return await bbUsageRoute(env, function (o, st) { return jsonResponse(o, st || 200, { "Cache-Control": "no-store" }); });
     if (url.pathname === "/evidence/v1/base" || url.pathname === "/evidence/v1/pack")
       return await bbEvidenceBaseRoute(request, env, url);
+    if (url.pathname === "/evidence/v1/ratings")
+      return await bbRatingsRoute(request, env);
     if (url.pathname === "/evidence/v1/report" || url.pathname === "/evidence/v1/promotions")
       return await bbEvidenceRoute(request, env, url);
     if (url.pathname.startsWith("/learn-sync/v1/")) {
