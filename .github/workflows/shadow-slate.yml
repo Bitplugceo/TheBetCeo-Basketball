@@ -56,6 +56,12 @@ jobs:
         if: steps.guard.outputs.skip != '1'
         with:
           node-version: 20
+      - name: Start the clock when it stands still
+        if: steps.guard.outputs.skip != '1'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/clock.mjs clock.yml
       - name: Full names, real game numbers and final scores (uses none of the Worker's daily requests)
         if: steps.guard.outputs.skip != '1'
         continue-on-error: true
