@@ -739,7 +739,7 @@ export class SportyBetGate {
       this.lastSincePreviousResponseEndMs = v.lastSincePreviousResponseEndMs == null ? null : Number(v.lastSincePreviousResponseEndMs);
       this.lastUpstreamTrace = v.lastUpstreamTrace && typeof v.lastUpstreamTrace === "object" ? v.lastUpstreamTrace : null;
       this.gapMs = Math.min(60000, Math.max(8000, Number(v.gapMs) || SB_GATE_GAP_DEFAULT_MS));
-      this.consec = Math.max(0, Number(v.consec) || 0);
+      this.consec = v.rule === 2 ? Math.max(0, Number(v.consec) || 0) : 0; /* the count from before rule 2 never came down */
       this.okStreak = Math.max(0, Number(v.okStreak) || 0);
       if (v.stats && typeof v.stats === "object") this.stats = Object.assign(this.stats, v.stats);
       this.eventGapMs = Math.min(60000, Math.max(10000, Number(v.eventGapMs) || SB_EVENT_GAP_MS));
@@ -774,7 +774,7 @@ export class SportyBetGate {
       cooldownUntil: this.cooldownUntil, cooldownReason: this.cooldownReason, bookCooldownUntil: this.bookCooldownUntil || 0,
       eventCooldownUntil: this.eventCooldownUntil, nextAllowedAt: this.nextAllowedAt, eventNextAllowedAt: this.eventNextAllowedAt || 0,
       eventGapMs: this.eventGapMs,
-      gapMs: this.gapMs, consec: this.consec, okStreak: this.okStreak,
+      gapMs: this.gapMs, consec: this.consec, okStreak: this.okStreak, rule: 2,
       lastUpstreamStartAt: this.lastUpstreamStartAt, lastUpstreamEndAt: this.lastUpstreamEndAt,
       lastUpstreamRoute: this.lastUpstreamRoute, lastSincePreviousStartMs: this.lastSincePreviousStartMs,
       lastSincePreviousResponseEndMs: this.lastSincePreviousResponseEndMs,
@@ -805,10 +805,15 @@ export class SportyBetGate {
     await this.persistGateState();
     return Math.max(1000, this.cooldownUntil - now);
   }
-  async noteOk() {
+  /* Design: One good answer to a line read ends the pause for line reads, the rule the line snapshot has itself (10 min, doubling up to 4 h).
+     Before, ten good answers in a row were needed to forget one refusal, so every single refusal meant four hours without a line. */
+  async noteOk(kind) {
     this.stats.upstream++;
     this.okStreak++;
-    if (this.okStreak >= 10 && this.consec > 0) {
+    if (kind === "list") {
+      this.consec = 0;
+      this.okStreak = 0;
+    } else if (this.okStreak >= 10 && this.consec > 0) {
       this.consec--;
       this.okStreak = 0;
     }
@@ -892,7 +897,7 @@ export class SportyBetGate {
       }
       const status = Number(body.httpStatus) || 0;
       const appCode = body.appCode == null ? null : Number(body.appCode);
-      if (status >= 200 && status < 400 && (appCode == null || appCode === 10000)) await this.noteOk();
+      if (status >= 200 && status < 400 && (appCode == null || appCode === 10000)) await this.noteOk(String(body.kind || ""));
       else {
         this.stats.errors++;
         await this.persistGateState();

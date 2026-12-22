@@ -75,13 +75,20 @@ export function bbsMerge(prev, body, pageNum, at, size) {
     partial: have < nPages, next: pageNum >= nPages ? 1 : pageNum + 1, skipped, events };
 }
 
+/* Design: The next page is the one whose last try is the longest ago. A page SportyBet refuses goes to the back and never keeps the others waiting. */
+export function bbsNextPage(snap, meta) {
+  const tried = {}; ((meta && meta.log) || []).forEach((x) => { tried[x.page] = x.at; });
+  let best = 1; for (let p = 2; p <= ((snap && snap.nPages) || 1); p++) if ((tried[p] || 0) < (tried[best] || 0)) best = p;
+  return best;
+}
+
 export function bbsDue(snap, meta, now) {
   meta = meta || {};
   if (Number(meta.pausedUntil) > now) return { due: false, why: "paused" };
   if (Number(meta.lastAt) && now - Number(meta.lastAt) < BBS_GAP_MS - 30e3) return { due: false, why: "gap" };
-  if (!snap || !snap.pageAt || snap.partial) return { due: true, page: snap && snap.next || 1 };
+  if (!snap || !snap.pageAt || snap.partial) return { due: true, page: bbsNextPage(snap, meta) };
   const oldest = Math.min(...Object.values(snap.pageAt));
-  return now - oldest >= (snap.nPages || 1) * BBS_GAP_MS - 30e3 ? { due: true, page: snap.next || 1 } : { due: false, why: "fresh" };
+  return now - oldest >= (snap.nPages || 1) * BBS_GAP_MS - 30e3 ? { due: true, page: bbsNextPage(snap, meta) } : { due: false, why: "fresh" };
 }
 
 export function bbsBucket(eventId) { const m = /(\d+)$/.exec(String(eventId || "")); return m ? Number(m[1].slice(-6)) % BBS_BUCKETS : 0; }
@@ -120,7 +127,7 @@ export async function bbsRefresh(env, deps, now) {
   let body = null; try { body = out && out.text ? JSON.parse(out.text) : null; } catch (_e) { body = null; }
   const biz = body && body.bizCode != null ? Number(body.bizCode) : null;
   const limited = !!(out && (out.rateLimited || out.status === 429 || biz === 19411 || /rate limit exceeded/i.test(String(out.text || ""))));
-  meta.log = (meta.log || []).slice(-19);
+  meta.log = (meta.log || []).slice(-119);
   if (limited) {
     meta.pauseMs = Math.min(BBS_PAUSE_MAX_MS, meta.pauseMs ? meta.pauseMs * 2 : BBS_PAUSE0_MS); meta.pausedUntil = now + meta.pauseMs;
     meta.limitedTotal = (meta.limitedTotal || 0) + 1; meta.lastLimitAt = now; meta.lastErr = "rate_limited";
