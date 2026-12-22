@@ -7,7 +7,8 @@ const { workerLockToken } = require(path.join(__dirname, "worker-lock.js"));
 let LOCK_TOKEN = "";
 
 const root = path.join(__dirname, "..");
-const PAGE = 40;
+const PAGE = 100;
+const RETRY_MS = Number(process.env.BB_EVIDENCE_RETRY_MS) || 2500;
 
 function workerBase() {
   if (process.env.BB_WORKER_URL) return String(process.env.BB_WORKER_URL).replace(/\/+$/, "");
@@ -52,16 +53,57 @@ function thresholdMap(table, rows) {
   return out;
 }
 
-async function getJson(url, user) {
-  let last = 0;
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const res = await fetch(url, { headers: Object.assign({ "X-Engine-User": user, Accept: "application/json" }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}) });
-    if (res.status === 429 || res.status >= 500) { last = res.status; await new Promise(r => setTimeout(r, 2500 * (attempt + 1))); continue; }
+async function getJson(url, user, tries) {
+  let last = "";
+  for (let attempt = 0; attempt < (tries || 8); attempt++) {
+    if (attempt) await new Promise(r => setTimeout(r, RETRY_MS * attempt));
+    let res; try { res = await fetch(url, { headers: Object.assign({ "X-Engine-User": user, Accept: "application/json" }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}) }); } catch (_e) { last = "no answer"; continue; }
+    if (res.status === 429 || res.status >= 500) { last = "HTTP " + res.status; continue; }
     const body = await res.json().catch(() => null);
+    if (!body && res.ok) { last = "answer cut off"; continue; }
     if (!res.ok || !body || body.ok === false) throw new Error("GET " + url.split("?")[0] + " failed: HTTP " + res.status + " " + (body && body.error || ""));
     return body;
   }
-  throw new Error("GET " + url.split("?")[0] + " failed after retries (HTTP " + last + ")");
+  const e = new Error("GET " + url.split("?")[0] + " failed after retries (" + last + ")"); e.busy = true; throw e;
+}
+
+/* Design: Every record is listed, part by part, so the list never ends before the records do. */
+async function listRecords(base, user) {
+  const out = { ids: [], up: {}, tombs: [] };
+  for (let cursor = "", part = 0; part < 200; part++) {
+    const j = await getJson(base + "/learn-sync/v1/batches?list=part&meta=1" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""), user);
+    (Array.isArray(j.ids) ? j.ids : []).forEach(id => out.ids.push(id));
+    Object.assign(out.up, j.up && typeof j.up === "object" ? j.up : {});
+    if (Array.isArray(j.tombs)) out.tombs = j.tombs.map(String);
+    if (!j.next) return out;
+    cursor = String(j.next);
+  }
+  throw new Error("the list of records does not end");
+}
+/* Design: A page the server cannot answer is asked for again in halves, so one record that is too heavy never stops the
+   others. Five single records in a row without an answer mean the server is down, and the run ends there. */
+async function readRecords(base, user, ids, onRow) {
+  const out = { unread: [] }; let inARow = 0;
+  const read = async page => {
+    try {
+      const body = await getJson(base + "/learn-sync/v1/batches?ids=" + page.map(encodeURIComponent).join(","), user, page.length > 1 ? 3 : 5);
+      (body.rows || []).forEach(onRow); inARow = 0;
+    } catch (e) {
+      if (!e.busy) throw e;
+      if (page.length === 1) { out.unread.push(page[0]); if (++inARow >= 5) throw e; return; }
+      const half = Math.ceil(page.length / 2);
+      await read(page.slice(0, half)); await read(page.slice(half));
+    }
+  };
+  for (let i = 0; i < ids.length; i += PAGE) await read(ids.slice(i, i + PAGE));
+  return out;
+}
+async function saveBase(base, user, saved, engine) {
+  const gz = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 2, savedAt: Date.now(), engine: engine || null, batches: saved.batches, up: saved.up })));
+  const res = await fetch(base + "/evidence/v1/base", { method: "POST", headers: Object.assign({ "X-Engine-User": user, "Content-Type": "application/gzip" }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}), body: gz });
+  const j = await res.json().catch(() => null);
+  if (!res.ok || !j || j.ok !== true) throw new Error("saving the learnt base failed: HTTP " + res.status + " " + (j && j.error || ""));
+  console.log("Learnt base saved (" + Object.keys(saved.batches).length + " records, " + (gz.length / 1e6).toFixed(1) + " MB compressed).");
 }
 
 async function loadBase(base, user) {
@@ -151,26 +193,25 @@ async function main() {
   const base = workerBase();
   const lockTok = await workerLockToken(base);
   LOCK_TOKEN = lockTok ? lockTok.token : "";
-  const list = await getJson(base + "/learn-sync/v1/batches?list=1&meta=1", user);
-  const ids = Array.isArray(list.ids) ? list.ids : [];
-  const listUp = list.up && typeof list.up === "object" ? list.up : {};
-  console.log("Saved learner batches listed: " + ids.length + (list.truncated ? " (listing truncated by the Worker cap)" : ""));
+  const list = await listRecords(base, user), ids = list.ids, listUp = list.up;
+  console.log("Saved learner batches listed: " + ids.length);
   /* Design: What was already learnt is kept in one file; a deleted record leaves it too. */
   const saved = await loadBase(base, user);
-  const tombs = new Set(Array.isArray(list.tombs) ? list.tombs.map(String) : []);
+  const tombs = new Set(list.tombs);
   let dropped = 0;
   Object.keys(saved.batches).forEach(id => { if (tombs.has(id)) { delete saved.batches[id]; delete saved.up[id]; dropped++; } });
   const want = needsDownload(ids, listUp, saved);
   console.log("Learnt base: " + Object.keys(saved.batches).length + " records saved earlier" + (dropped ? ", " + dropped + " deleted by the owner removed" : "") + "; downloading " + want.length + " new or changed.");
   let fetched = 0;
-  const fetchSlim = async (list_, onSlim) => {
-    for (let i = 0; i < list_.length; i += PAGE) {
-      const page = list_.slice(i, i + PAGE);
-      const body = await getJson(base + "/learn-sync/v1/batches?ids=" + page.map(encodeURIComponent).join(","), user);
-      (body.rows || []).forEach(r => { const b = r && r.batch ? r.batch : r; const s = BBEvidence.slimBatch(b); if (s && s.id) onSlim(s); });
-    }
-  };
-  await fetchSlim(want, s => { saved.batches[s.id] = s; if (listUp[s.id] > 0) saved.up[s.id] = listUp[s.id]; else delete saved.up[s.id]; fetched++; });
+  const fetchSlim = (list_, onSlim) => readRecords(base, user, list_, r => { const s = BBEvidence.slimBatch(r && r.batch ? r.batch : r); if (s && s.id) onSlim(s); });
+  try {
+    const got = await fetchSlim(want, s => { saved.batches[s.id] = s; if (listUp[s.id] > 0) saved.up[s.id] = listUp[s.id]; else delete saved.up[s.id]; fetched++; });
+    if (got.unread.length) console.log("Without an answer: " + got.unread.length + " records; they are asked for again next run.");
+  } catch (e) {
+    /* Design: What was read before the server stopped answering is kept, so the next run reads only the rest. */
+    if (e.busy && fetched && !DRY) { await saveBase(base, user, saved, BBEvidence.VERSION); console.log("The server stopped answering after " + fetched + " of " + want.length + " records; the next run reads the rest."); }
+    throw e;
+  }
   let tracker = null, looked = null;
   if (numbersMissing(saved.batches).length) {
     try { tracker = await trackerPicks(base, user); } catch (e) { console.log("The tracker could not be read (" + (e && e.message || e) + "); results without a number are looked up again next run."); }
@@ -209,7 +250,7 @@ async function main() {
   const regBefore = JSON.stringify(promotions === undefined ? null : promotions);
   const report = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined });
   if (JSON.stringify(promotions === undefined ? null : promotions) !== regBefore) throw new Error("the learner mutated the registry object it was given; nothing is stored");
-  report.source = { runner: "github-actions/evidence-job", commit: process.env.GITHUB_SHA || null, batchesListed: ids.length, batchesUsed: slim.length, downloadedThisRun: fetched, fromSavedBase: slim.length - fetched, listingTruncated: !!list.truncated, registryBase: registryBase, registryProblem: registryProblem };
+  report.source = { runner: "github-actions/evidence-job", commit: process.env.GITHUB_SHA || null, batchesListed: ids.length, batchesUsed: slim.length, downloadedThisRun: fetched, fromSavedBase: slim.length - fetched, listingTruncated: false, registryBase: registryBase, registryProblem: registryProblem };
   let text = JSON.stringify(report);
   const c = report.coverage.totals;
   console.log("Coverage: " + c.rows + " market rows, " + c.uniqueEvents + " unique games, " + c.settledEvents + " settled games, " + c.verifiedSettledEvents + " fully VERIFIED settled games.");
@@ -248,11 +289,7 @@ async function main() {
   if (!res.ok || !out || out.ok !== true) throw new Error("upload failed: HTTP " + res.status + " " + (out && out.error || ""));
   console.log("Report stored in R2 (" + out.bytes + " bytes, history " + out.historyKey + ").");
   if (fetched || dropped || looked || !saved.loaded) {
-    const gz = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 2, savedAt: Date.now(), engine: report.engine || null, batches: saved.batches, up: saved.up })));
-    const br = await fetch(base + "/evidence/v1/base", { method: "POST", headers: Object.assign({ "X-Engine-User": user, "Content-Type": "application/gzip" }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}), body: gz });
-    const bo = await br.json().catch(() => null);
-    if (!br.ok || !bo || bo.ok !== true) throw new Error("saving the learnt base failed: HTTP " + br.status + " " + (bo && bo.error || ""));
-    console.log("Learnt base saved (" + slim.length + " records, " + (gz.length / 1e6).toFixed(1) + " MB compressed).");
+    await saveBase(base, user, saved, report.engine);
   } else console.log("Learnt base unchanged: nothing new to save.");
   return 0;
 }
@@ -260,4 +297,4 @@ async function main() {
 if (require.main === module) {
   main().then(code => process.exit(code || 0)).catch(e => { console.error("Evidence job failed: " + (e && e.message || e)); process.exit(1); });
 }
-module.exports = { thresholdMap, leagueThresholdTable, engineUser, needsDownload, ordered, readRegistry, dryRunSummary, guardedFetch, pickRecordId, numbersMissing, fillFromTracker };
+module.exports = { thresholdMap, leagueThresholdTable, engineUser, needsDownload, readRecords, listRecords, ordered, readRegistry, dryRunSummary, guardedFetch, pickRecordId, numbersMissing, fillFromTracker };

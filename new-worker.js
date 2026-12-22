@@ -4529,6 +4529,7 @@ var LEARN_DELETE_MAX_IDS = 200;
 var LEARN_LIST_MAX = 5000;
 var LEARN_ALL_MAX = 3000;
 var LEARN_IDS_MAX = 40;
+var LEARN_RAW_IDS_MAX = 100;
 function learnJson(data, status = 200) {
   return jsonResponse(data, status, TRACKER_NO_STORE_HEADERS);
 }
@@ -5476,6 +5477,49 @@ async function learnFetchRows(env, userKey, ids, cap, kind) {
   return rows;
 }
 __name(learnFetchRows, "learnFetchRows");
+/* Design: Full records leave exactly as they are stored. Reading and rewriting a page of them took more computing time than
+   one request is given, so the learner's job got no answer however often it asked. */
+function learnRawRows(env, userKey, ids) {
+  const prefix = LEARN_V1_PREFIX + userKey + "/b/", enc = new TextEncoder(), ahead = [];
+  let next = 0, sent = 0;
+  const load = async (id) => { const o = await env.BRAIN_BUCKET.get(prefix + id); return o ? new Uint8Array(await o.arrayBuffer()) : null; };
+  const fill = () => { while (ahead.length < 4 && next < ids.length) { const p = load(ids[next++]); p.catch(() => {}); ahead.push(p); } };
+  const body = new ReadableStream({
+    start(c) { fill(); c.enqueue(enc.encode('{"ok":true,"v":1,"rows":[')); },
+    async pull(c) {
+      while (ahead.length) {
+        const b = await ahead.shift(); fill();
+        if (!b || b.length < 3 || b[0] !== 123 || b[b.length - 1] !== 125) continue;
+        if (sent++) c.enqueue(enc.encode(","));
+        c.enqueue(b);
+        return;
+      }
+      c.enqueue(enc.encode("]}")); c.close();
+    }
+  });
+  return new Response(body, { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8", ...TRACKER_NO_STORE_HEADERS } });
+}
+__name(learnRawRows, "learnRawRows");
+/* Design: The learner's job lists every record, 2,000 at a time, so the list never ends before the records do. */
+async function learnListPart(env, userKey, cursor) {
+  const prefix = LEARN_V1_PREFIX + userKey + "/b/", tombs = await learnTombsLoad(env, userKey), ids = [], up = {};
+  let cur = cursor || null;
+  for (let page = 0; page < 2; page++) {
+    const r = await env.BRAIN_BUCKET.list(cur ? { prefix, cursor: cur, limit: 1000 } : { prefix, limit: 1000 });
+    for (const o of r && r.objects || []) {
+      const id = String(o.key || "").slice(prefix.length);
+      if (!id || !LEARN_BATCH_ID_RE.test(id) || tombs.has(id)) continue;
+      ids.push(id);
+      if (o.uploaded && o.uploaded.getTime) up[id] = o.uploaded.getTime();
+    }
+    cur = r && r.truncated && r.cursor || null;
+    if (!cur) break;
+  }
+  const out = { ok: true, v: 1, ids, up, next: cur };
+  if (!cursor) out.tombs = Array.from(tombs).slice(-LEARN_TOMB_CAP);
+  return learnJson(out);
+}
+__name(learnListPart, "learnListPart");
 
 const LEARN_SHADOW_FAST_MAX_ROWS = 300;
 const LEARN_SHADOW_BACKFILL_LOOKBACK_MS = 7 * 86400000;
@@ -5699,6 +5743,7 @@ async function learnHandleGet(env, userKey, sub, url) {
       const ids = await learnListBatchIds(env, userKey, LEARN_ALL_MAX, "r");
       return learnJson({ ok: true, v: 1, repairedIds: ids, truncated: !!ids.truncated });
     }
+    if (url.searchParams.get("list") === "part") return await learnListPart(env, userKey, url.searchParams.get("cursor"));
     if (url.searchParams.get("list")) {
       const ids = await learnListBatchIds(env, userKey, LEARN_LIST_MAX);
       const tombs = await learnTombsLoad(env, userKey);
@@ -5712,12 +5757,13 @@ async function learnHandleGet(env, userKey, sub, url) {
       const rows = await learnFetchRows(env, userKey, ids, LEARN_ALL_MAX);
       return learnJson({ ok: true, v: 1, rows, truncated: ids.length > rows.length || !!ids.truncated });
     }
-    const ids = tk3IdList(url.searchParams.get("ids"), LEARN_BATCH_ID_RE, LEARN_IDS_MAX);
+    const small = !!url.searchParams.get("compact");
+    const ids = tk3IdList(url.searchParams.get("ids"), LEARN_BATCH_ID_RE, small ? LEARN_IDS_MAX : LEARN_RAW_IDS_MAX);
     if (!ids)
       return learnJson({ ok: false, v: 1, error: "bad_ids" }, 400);
-    let rows = await learnFetchRows(env, userKey, ids, LEARN_IDS_MAX);
-    if (url.searchParams.get("compact")) rows = rows.map((r) => BBCompact.compact(r, null, Date.now()));
-    return learnJson({ ok: true, v: 1, rows });
+    if (!small) return learnRawRows(env, userKey, ids);
+    const rows = await learnFetchRows(env, userKey, ids, LEARN_IDS_MAX);
+    return learnJson({ ok: true, v: 1, rows: rows.map((r) => BBCompact.compact(r, null, Date.now())) });
   }
   return learnJson({ ok: false, v: 1, error: "unknown_endpoint" }, 404);
 }

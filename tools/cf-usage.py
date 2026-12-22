@@ -6,6 +6,9 @@ rebuild, Evidence Engine): it writes over=1 when the account has used CAP reques
 import json, os, sys, urllib.request, datetime as dt
 
 T = os.environ["CF_TOKEN"].strip(); A = os.environ["CF_ACC"].strip()
+# Only requests from outside use up the daily limit. A call one worker makes to the other (service binding) does not: Cloudflare's
+# price page says so, and on 2026-12-17 all workers together passed 100,000 at 03:00 UTC and 18,000 more were answered that day.
+INNER = {"bb-engine"}
 now = dt.datetime.now(dt.timezone.utc)
 since = (now - dt.timedelta(days=7)).strftime("%Y-%m-%dT00:00:00Z"); until = now.strftime("%Y-%m-%dT%H:%M:%SZ")
 month0 = now.strftime("%Y-%m-01T00:00:00Z")
@@ -27,11 +30,12 @@ def show(title, r, rows_of):
 if len(sys.argv) > 2 and sys.argv[1] == "--guard":
     cap = int(sys.argv[2]); d0 = now.strftime("%Y-%m-%dT00:00:00Z")
     r = gql("""query($a:String!,$s:Time!,$u:Time!){viewer{accounts(filter:{accountTag:$a}){
-      workersInvocationsAdaptive(limit:1000,filter:{datetime_geq:$s,datetime_leq:$u}){sum{requests}}}}}""", {"a": A, "s": d0, "u": until})
+      workersInvocationsAdaptive(limit:1000,filter:{datetime_geq:$s,datetime_leq:$u}){sum{requests} dimensions{scriptName}}}}}""", {"a": A, "s": d0, "u": until})
     if r.get("errors") or not (r.get("data") or {}).get("viewer"):
         print("usage unreadable, run allowed:", [e.get("message") for e in r.get("errors") or []]); sys.exit(0)
-    used = sum(x["sum"]["requests"] for x in r["data"]["viewer"]["accounts"][0]["workersInvocationsAdaptive"])
-    print(f"basketball worker requests today (UTC, whole account): {used} of 100,000; background jobs stop at {cap}, {max(0, cap - used)} left")
+    got = r["data"]["viewer"]["accounts"][0]["workersInvocationsAdaptive"]
+    used = sum(x["sum"]["requests"] for x in got if x["dimensions"]["scriptName"] not in INNER); inner = sum(x["sum"]["requests"] for x in got) - used
+    print(f"requests today that count towards the limit (UTC, whole account): {used} of 100,000; background jobs stop at {cap}, {max(0, cap - used)} left ({inner} calls between the workers do not count)")
     gh = os.environ.get("GITHUB_OUTPUT")
     if gh: open(gh, "a").write(f"over={'1' if used >= cap else '0'}\nused={used}\nleft={max(0, cap - used)}\n")
     sys.exit(0)
@@ -42,8 +46,8 @@ w = gql("""query($a:String!,$s:Time!,$u:Time!){viewer{accounts(filter:{accountTa
 rows = show("Workers", w, lambda x: x["workersInvocationsAdaptive"])
 by = {}
 for r in rows: d = r["dimensions"]; by.setdefault(d["date"], {}).setdefault(d["scriptName"], [0, 0, 0]); x = by[d["date"]][d["scriptName"]]; x[0] += r["sum"]["requests"]; x[1] += r["sum"]["subrequests"]; x[2] += r["sum"]["errors"]
-print("== Workers requests per UTC day (free limit 100,000/day, whole account) ==")
-for d in sorted(by): tot = sum(v[0] for v in by[d].values()); print(f"{d}: {tot:>7} total  " + "  ".join(f"{k}={v[0]} (errors {v[2]})" for k, v in sorted(by[d].items())))
+print("== Workers requests per UTC day that count towards the free limit of 100,000 (calls between the workers do not) ==")
+for d in sorted(by): tot = sum(v[0] for k, v in by[d].items() if k not in INNER); print(f"{d}: {tot:>7} count  " + "  ".join(f"{k}={v[0]} (errors {v[2]})" for k, v in sorted(by[d].items())))
 
 # Is the free limit really counted over all workers together? On a day that went over it, was anything still answered afterwards?
 h7 = gql("""query($a:String!,$s:Time!,$u:Time!){viewer{accounts(filter:{accountTag:$a}){
