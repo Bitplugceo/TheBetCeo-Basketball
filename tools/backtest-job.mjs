@@ -10,18 +10,15 @@ async function ask(url) {
 const say = (name, r) => console.log(name + ": HTTP " + r.status + ", " + r.bytes + " bytes, " + r.ms + " ms" + (r.j ? "" : " | " + r.t.replace(/\s+/g, " ").slice(0, 200)));
 
 async function probe() {
-  const s = await ask(SR + "unique_tournament_seasons/132"); say("Sportradar, seasons of tournament 132", s);
-  const d = s.j && s.j.doc && s.j.doc[0], list = d && d.data && (Array.isArray(d.data) ? d.data : d.data.seasons || Object.values(d.data.season || {})) || [];
-  if (d) console.log("  answer: " + shape(d, 2).slice(0, 900)); if (list.length) console.log("  first: " + JSON.stringify(list[0]).slice(0, 500) + " | last: " + JSON.stringify(list[list.length - 1]).slice(0, 500));
-  if (s.j) for (const sid of ["146858", "135927"]) {
-    const f = await ask(SR + "stats_season_fixtures2/" + sid); say("Sportradar, season " + sid, f);
-    const x = f.j && f.j.doc && f.j.doc[0]; if (!x) continue;
-    console.log("  answer: " + shape(x, 2).slice(0, 700)); const m = x.data && x.data.matches || []; const done = m.filter((g) => g.result && g.result.home != null);
-    console.log("  games " + m.length + ", with a score " + done.length + ", with periods " + done.filter((g) => g.periods && Object.keys(g.periods).length > 1).length); if (done.length) console.log("  one game: " + JSON.stringify(done[0]).slice(0, 2600));
+  const now = Date.now(), seasons = new Map();
+  for (const back of [1, 30, 90, 180, 300, 365, 540, 730, 1100, 1460]) {
+    const day = new Date(now - back * 864e5).toISOString().slice(0, 10), r = await ask(SR + "sport_matches/2/" + day + "/1"); say("Day " + day, r);
+    const d = r.j && r.j.doc && r.j.doc[0] && r.j.doc[0].data, cats = d && d.sport && d.sport.realcategories || []; let n = 0, score = 0, per = 0, leagues = 0;
+    for (const c of cats) for (const t of c.tournaments || []) { leagues++; for (const m of t.matches || []) { n++; if (m.result && m.result.home != null) score++; if (m.periods && m.periods.p1) per++; const sid = t.seasonid != null ? t.seasonid : m._seasonid; if (sid) seasons.set(String(sid), [t._utid, c.name, t.name, day]); } }
+    console.log("  leagues " + leagues + ", games " + n + ", with a score " + score + ", with periods " + per);
   }
-  for (const [name, path] of [["men's college", "mens-college-basketball/scoreboard?dates=20260110&groups=50&limit=500"], ["women's college", "womens-college-basketball/scoreboard?dates=20260110&groups=50&limit=500"], ["NBA", "nba/scoreboard?dates=20260110&limit=100"], ["NBA, a month", "nba/scoreboard?dates=20260101-20260131&limit=1000"], ["WNBA, a month", "wnba/scoreboard?dates=20260601-20260630&limit=1000"]]) {
-    const r = await ask(ESPN + path); say("ESPN, " + name, r); const ev = r.j && r.j.events || []; if (!ev.length) continue;
-    const c = ev[0].competitions[0]; console.log("  games " + ev.length + ", with period scores " + ev.filter((e) => e.competitions[0].competitors.every((t) => (t.linescores || []).length > 1)).length + " | " + JSON.stringify({ id: ev[0].id, date: ev[0].date, season: ev[0].season, neutral: c.neutralSite, conf: c.conferenceCompetition, status: c.status && c.status.type && c.status.type.name, period: c.status && c.status.period, teams: c.competitors.map((t) => [t.homeAway, t.id, t.team && t.team.displayName, t.score, (t.linescores || []).map((l) => l.value)]) }).slice(0, 700));
-  }
+  console.log("Seasons seen: " + seasons.size);
+  const pick = [...seasons].filter(([, x]) => /NBA|NCAA|Euroleague|Liga Endesa|WNBA|BNXT|Serie A/i.test(x[2])).slice(0, 14);
+  for (const [sid, x] of pick) { const f = await ask(SR + "stats_season_fixtures2/" + sid), y = f.j && f.j.doc && f.j.doc[0] && f.j.doc[0].data, m = y && y.matches || []; console.log("  season " + sid + " " + JSON.stringify(x) + ": HTTP " + f.status + ", " + f.bytes + " bytes, " + (y && y.name) + ", " + (y && y._pages || f.j && f.j.doc && f.j.doc[0]._pages) + " page(s), games " + m.length + ", with periods " + m.filter((g) => g.periods && g.periods.p1).length + (m[0] ? ", periods per game " + m[0].numberofperiods + ", first start " + new Date(m[0].time.uts * 1000).toISOString() : "")); }
 }
 if (process.argv.includes("--probe")) await probe(); else console.log("Nothing to do: use --probe.");
