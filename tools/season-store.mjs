@@ -2,8 +2,9 @@
    one file per competition. A finished season is read once and never again; a running one is read again each day. A season list names its own season
    only, so the older ones are found through the last games of its teams and their earlier meetings.
      bb-seasons/v1/index.json        what is stored, per competition and season
-     bb-seasons/v1/ut/<id>.json.gz   { v, ut, name, country, periods, games: [row, ...] in order of time }
-   A row: [game, start (s), home, away, home's periods, away's periods, home's final, away's final, 1 neutral + 2 overtime, season] */
+     bb-seasons/v1/ut/<id>.json.gz   { v, ut, name, country, games: [row, ...] in order of time, next: [coming game, ...] }
+   A row: [game, start (s), home, away, home's periods, away's periods, home's final, away's final, 1 neutral + 2 overtime, season]
+   A coming game, up to eight days ahead: [game, start (s), home, away, home's name, away's name, 1 neutral, season] */
 export const SS_PREFIX = "bb-seasons/v1/", SINCE = Date.UTC(2022, 6, 1) / 1000;
 const SR = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/", HOUR = 3600;
 const whole = (x) => x != null && String(x).trim() !== "" && Number.isInteger(Number(x)) && Number(x) >= 0;
@@ -17,6 +18,13 @@ export function packGame(m, sid) {
   const sum = (v) => v.reduce((x, y) => x + y, 0), H = sum(h), A = sum(a), fh = Number(r.home), fa = Number(r.away), over = fh !== H || fa !== A;
   if (H < 20 || A < 20 || fh < H || fa < A || over && H !== A || !over && H === A && r.period === "ot") return null;
   return [Number(m._id), t, hi, ai, h, a, fh, fa, (m.neutralground === true ? 1 : 0) | (over ? 2 : 0), Number(sid)];
+}
+
+/* a game still to come, or null */
+export function packNext(m, sid, now) {
+  if (!m || !m.teams || !m.teams.home || !m.teams.away || m.postponed || m.canceled || m.cancelled || m.walkover) return null;
+  const t = Number(m.time && m.time.uts), h = Number(m.teams.home.uid), a = Number(m.teams.away.uid); if (!(t > now / 1000 - 6 * HOUR && t < now / 1000 + 8 * 24 * HOUR) || !(h > 0) || !(a > 0) || h === a) return null;
+  return [Number(m._id), t, h, a, String(m.teams.home.name || ""), String(m.teams.away.name || ""), m.neutralground === true ? 1 : 0, Number(sid)];
 }
 
 /* the source, asked politely: a few at the same time, two more tries after an error, and an end when it refuses */
@@ -37,13 +45,13 @@ export function source(opt = {}) {
   return { ask, count };
 }
 
-export async function readSeason(ask, sid) {
+export async function readSeason(ask, sid, now = Date.now()) {
   const first = await ask("stats_season_fixtures2/" + sid); if (!first || !first.data) return null;
   const d = first.data, list = (x) => (Array.isArray(x) ? x : Object.values(x || {})), matches = list(d.matches), pages = Math.min(12, Number(first._pages) || 1); let all = true;
   for (let p = 2; p <= pages; p++) { const more = await ask("stats_season_fixtures2/" + sid + "/" + p); if (!more || !more.data) { all = false; break; } matches.push(...list(more.data.matches)); }
-  const ids = new Set(), games = []; let last = 0;
-  for (const m of matches) { if (!m || ids.has(m._id)) continue; ids.add(m._id); const g = packGame(m, sid); last = Math.max(last, Number(m.time && m.time.uts) || 0); if (g) games.push(g); }
-  return { sid: String(sid), ut: Number(d._utid) || 0, name: String(d.name || ""), end: Math.max(last, Number(d.end && d.end.uts) || 0), listed: ids.size, all, games: games.sort((x, y) => x[1] - y[1] || x[0] - y[0]) };
+  const ids = new Set(), games = [], next = []; let last = 0;
+  for (const m of matches) { if (!m || ids.has(m._id)) continue; ids.add(m._id); const g = packGame(m, sid); last = Math.max(last, Number(m.time && m.time.uts) || 0); if (g) games.push(g); else { const n = packNext(m, sid, now); if (n) next.push(n); } }
+  return { sid: String(sid), ut: Number(d._utid) || 0, name: String(d.name || ""), end: Math.max(last, Number(d.end && d.end.uts) || 0), listed: ids.size, all, next, games: games.sort((x, y) => x[1] - y[1] || x[0] - y[0]) };
 }
 
 /* the pairs of teams that met most often, and the teams with most games */
@@ -60,7 +68,7 @@ export async function olderSeasons(ask, s) {
 /* One competition: its known seasons are read, then the older ones they lead to (only the first time). Gives the new file and what to note down. */
 export async function fill(ask, ut, known, note, file, now) {
   const have = (note && note.seasons) || {}, seasons = new Map(), tried = new Set();
-  const read = async (ids) => { for (const sid of ids.map(String)) { if (tried.has(sid) || (have[sid] && have[sid].done)) continue; tried.add(sid); const s = await readSeason(ask, sid); if (s && s.ut === Number(ut) && s.end >= SINCE) seasons.set(sid, s); } };
+  const read = async (ids) => { for (const sid of ids.map(String)) { if (tried.has(sid) || (have[sid] && have[sid].done)) continue; tried.add(sid); const s = await readSeason(ask, sid, now); if (s && s.ut === Number(ut) && s.end >= SINCE) seasons.set(sid, s); } };
   await read([...known, ...Object.keys(have)]);
   if (!(note && note.older)) for (let round = 0, asked = new Set(); round < 4; round++) {
     const from = [...seasons.values()].filter((s) => s.games.length >= 10 && !asked.has(s.sid)).sort((x, y) => x.end - y.end)[0]; if (!from) break;
@@ -74,5 +82,6 @@ export async function fill(ask, ut, known, note, file, now) {
     out.seasons[s.sid] = { name: s.name, games: s.games.length, listed: s.listed, done: s.all && now / 1000 > s.end + 14 * 24 * HOUR, at: now };
   }
   const games = [...old.values()].sort((x, y) => x[1] - y[1] || x[0] - y[0]); out.games = games.length;
-  return { file: { v: 1, ut: Number(ut), name: out.name, games }, note: out };
+  const next = [...seasons.values()].flatMap((s) => s.next).sort((x, y) => x[1] - y[1] || x[0] - y[0]);
+  return { file: { v: 1, ut: Number(ut), name: out.name, games, next }, note: out };
 }

@@ -189,6 +189,11 @@ async function pastSeasons(env) {
     return past && past.v === 1 ? { past, why: "" } : { past: null, why: past ? "its form is unknown" : "none is stored yet" };
   } catch (e) { return { past: null, why: String(e && e.message || e) }; }
 }
+/* Design: The ratings of the saved predictions as they stood when each was made (tools/ratings-job.mjs). Without them the ratings are not judged in this run and keep their last state. */
+async function ratedGames(env) {
+  if (!String(env.CF_TOKEN || "").trim() || !String(env.CF_ACC || "").trim()) return null;
+  try { const { openStore } = await import("./r2-store.mjs"), r = await openStore(env).json("bb-seasons/v1/rated.json.gz"); return r && r.v === 1 && r.games ? r : null; } catch (_e) { return null; }
+}
 function dryRunSummary(report, promotionsIn, rows) {
   const out = { engine: report.engine, records: report.source && report.source.batchesUsed, coverage: report.coverage.totals, experiments: report.summary, validated: [], promising: [], wouldChange: report.promotionChanges || [], live: [], windows: {}, pooling: { used: 0, notUsed: 0 } };
   report.experiments.forEach(e => {
@@ -286,8 +291,9 @@ async function main() {
   if (registryProblem) console.log("Promotion registry " + registryProblem + "; live promotions will NOT be advanced and the stored registry is left exactly as it is.");
   const { past, why: noPast } = await pastSeasons(process.env);
   console.log("Past seasons: " + (past ? past.games + " games of " + past.leagues + " competitions, played again on " + new Date(past.at).toISOString().slice(0, 10) + " with formula " + past.formula + (past.formula === BBEvidence.FORMULA_ID ? "." : "; the live one is " + BBEvidence.FORMULA_ID + ", so no new formula setting starts in this run.") : "no result (" + noPast + "); no new formula setting starts in this run."));
+  const rated = await ratedGames(process.env);
   const regBefore = JSON.stringify(promotions === undefined ? null : promotions);
-  const report = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, past });
+  const report = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, past, rated });
   if (JSON.stringify(promotions === undefined ? null : promotions) !== regBefore) throw new Error("the learner mutated the registry object it was given; nothing is stored");
   report.source = { runner: "github-actions/evidence-job", commit: process.env.GITHUB_SHA || null, batchesListed: ids.length, batchesUsed: slim.length, downloadedThisRun: fetched, fromSavedBase: slim.length - fetched, listingTruncated: false, registryBase: registryBase, registryProblem: registryProblem };
   let text = JSON.stringify(report);
@@ -298,6 +304,14 @@ async function main() {
   if (f) {
     console.log("One formula (" + f.id + "): the same number in " + f.same + " of " + f.games + " games saved with their inputs" + (f.games ? " (" + (100 * f.rate).toFixed(1) + "%; not the same: " + f.notSame.formula + " by the formula, " + f.notSame.picks + " by a pick)" : "") + ". Older games put together from their lists: typical gap " + f.rebuilt.old.typicalMiss + " points in " + f.rebuilt.old.games + " games until 16 Dec, " + f.rebuilt.live.typicalMiss + " in " + f.rebuilt.live.games + " since.");
     console.log("Points added by the simulation: " + f.simulationShift.games + " games, miss changed by " + f.simulationShift.missChange + " a game (95%: " + f.simulationShift.ci.join(" to ") + "). Versions: " + JSON.stringify(f.versions));
+  }
+  const rt = report.ratings, pc = x => x == null ? "-" : (100 * x).toFixed(1) + "%";
+  if (!rt) console.log("Team ratings: none could be read in this run, so they were not judged.");
+  else {
+    const said = (name, x) => x.n ? name + ": " + x.n + " lines of " + x.games + " games, error score " + x.score + " (bookmaker's own chance " + x.fairScore + ", " + x.vsFair + " +-" + x.vsFairSe + "; against the live formula's honest chance on " + x.formulaN + " of them " + x.vsFormula + " +-" + x.vsFormulaSe + "). Picks from a chance of " + x.picks.filter(b => b.n).map(b => b.bar + ": " + pc(b.won) + " of " + b.n + " won, called " + pc(b.called)).join("; ") : name + ": none yet";
+    console.log("Team ratings " + rt.v + " (" + rt.state + " since " + new Date(rt.sinceMs).toISOString().slice(0, 16) + "): " + rt.games + " saved games rated" + (rt.missAll ? "; on " + rt.missAll.n + " finished lines the bookmaker's line missed by " + rt.missAll.line + ", the app's own number by " + rt.missAll.app + ", the ratings by " + rt.missAll.ratings + "; " + rt.share.part + " +-" + rt.share.se + " of their difference to the line came true" : "") + ".");
+    console.log("  " + said("New games", rt.test)); console.log("  " + said("Older games", rt.before)); console.log("  Trust: " + JSON.stringify(Object.fromEntries(Object.entries(rt.params.trust).filter(e => !/\|/.test(e[0])))) + (rt.needs.length ? ". Still missing: " + rt.needs.join("; ") : "") + ".");
+    console.log("  By market (lines, line, app, ratings): " + Object.keys(rt.miss).sort().map(k => k + " " + [rt.miss[k].n, rt.miss[k].line, rt.miss[k].app, rt.miss[k].ratings].join(" ")).join(" | "));
   }
   console.log("Experiments: " + JSON.stringify(report.summary.byStatus));
   if (report.reconstructedInputs) console.log("Rebuilt (reconstructed) games in R2: " + JSON.stringify(report.reconstructedInputs));
@@ -312,9 +326,9 @@ async function main() {
   if (process.env.BB_EVIDENCE_OUT) fs.writeFileSync(process.env.BB_EVIDENCE_OUT, JSON.stringify(report, null, 2));
   if (DRY) {
     const sum = dryRunSummary(report, promotions, rows);
-    const again = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, past, nowMs: report.generatedAtMs });
+    const again = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, past, rated, nowMs: report.generatedAtMs });
     const strip = r => { const c = JSON.parse(JSON.stringify(r)); delete c.generatedAtMs; delete c.runtimeMs; delete c.source; if (c.promotions) delete c.promotions.updatedAtMs; return JSON.stringify(c); };
-    const first = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, past, nowMs: report.generatedAtMs });
+    const first = BBEvidence.runAll(slim, { currentThreshold: thresholdMap(leagueThresholdTable(), rows), promotions: promotions || null, advancePromotions: promotions !== undefined, past, rated, nowMs: report.generatedAtMs });
     sum.deterministic = strip(first) === strip(again);
     let after = null;
     try { after = (await getJson(base + "/evidence/v1/promotions", user)).promotions; } catch (e) { after = { error: String(e && e.message || e) }; }
@@ -343,4 +357,4 @@ async function main() {
 if (require.main === module) {
   main().then(code => process.exit(code || 0)).catch(e => { console.error("Evidence job failed: " + (e && e.message || e)); process.exit(1); });
 }
-module.exports = { thresholdMap, leagueThresholdTable, engineUser, needsDownload, readRecords, listRecords, ordered, readRegistry, dryRunSummary, guardedFetch, pickRecordId, numbersMissing, fillFromTracker, pastSeasons };
+module.exports = { thresholdMap, leagueThresholdTable, engineUser, needsDownload, readRecords, listRecords, ordered, readRegistry, dryRunSummary, guardedFetch, pickRecordId, numbersMissing, fillFromTracker, pastSeasons, ratedGames };

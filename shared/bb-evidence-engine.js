@@ -2263,6 +2263,68 @@
     return { v: HONEST_VERSION, state: state, sinceMs: since, liveSinceMs: liveSince, needs: need, rule: { games: P.passGames, gap: P.passGap }, test: test, before: before, everyLine: honestScore(w.judged), bars: bars, drift: drift, learntFrom: { games: w.games, rows: w.rows, picks: plays.length }, params: par, history: history, changed: state !== from ? { key: "honest:chance", from: from || "NEW", to: state, why: why || "first run of " + HONEST_VERSION } : null };
   }
 
+  /* Design: Team ratings. The server's daily job (tools/ratings-job.mjs) keeps two ratings for every team of a competition: how many points its games
+     have more than an average game, and how many points it is better than an average team, both learnt game by game against the opponent it had. A game
+     then needs few numbers: t, the points of both teams in regular time; d, the first team less the second, with home court; f and m, the same two for
+     the first half alone; h and q, the shares of the points that fall into the first half and each quarter in this competition. From them come all
+     markets: a clear favourite makes games higher (d squared), overtime adds half a point in the middle of all games, and a team's own first halves
+     count for a fifth. Every constant was read from the seasons before July 2025 and held on the 61,875 games since. */
+  var RATED = Object.freeze({ overtime: 0.5, big: 0.2, h1: -0.27, h1Big: 0.19, regular: -0.25, regularBig: 0.3, ownHalf: 0.2, h1Margin: 0.54, h1MarginGame: 0.46, h1MarginOwn: 0.13, q: [-0.04, 0, -0.08, 0.1], qBig: [0.085, 0.075, 0.09, 0.015], q1Margin: 0.285 });
+  function ratedNumbers(x) {
+    if (!x || typeof x.t !== "number" || typeof x.d !== "number" || !(x.t > 0) || !isFinite(x.d) || !(x.h > 0 && x.h < 1)) return null;
+    var K = RATED, big = x.d * x.d / 100, ft = x.t + K.overtime + K.big * big, h1 = x.h * x.t + K.h1 + K.h1Big * big, m1 = K.h1Margin * x.d, out = {};
+    function pair(name, total, margin) { out[name + "_a"] = (total + margin) / 2; out[name + "_b"] = (total - margin) / 2; }
+    if (typeof x.f === "number" && typeof x.m === "number" && x.f > 0) { h1 += K.ownHalf * (x.f - h1); m1 = K.h1MarginGame * x.d + K.h1MarginOwn * x.m; }
+    out.ft = ft; out.winner = out.handicap = x.d; out.h1 = h1; out.h2 = x.t + K.regular + K.regularBig * big - h1;
+    pair("team", ft, x.d); pair("h1_team", h1, m1);
+    if (Array.isArray(x.q) && x.q.length === 4) { x.q.forEach(function (share, i) { out["q" + (i + 1)] = share * x.t + K.q[i] + K.qBig[i] * big; }); pair("q1_team", out.q1, K.q1Margin * x.d); }
+    return out;
+  }
+  var RATED_ID = "1." + codeId([RATED, ratedNumbers]);
+
+  /* Design: The ratings are judged beside the bookmaker's line and the app's own number on every finished game, with the ratings as they stood when the
+     app saved its prediction. Their chance is learnt like the honest chance, day by day from earlier games only, and starts from a quarter of the
+     difference to the line, because on the past seasons they missed by far less than the live formula. They pass on new games alone: 300 or more, an
+     error score below the bookmaker's own chance and below the honest chance of the live formula on the same lines, and picks from 53% on that do not
+     win clearly less than called. A pick that wins more than called holds nothing back. Passing alone changes no pick. */
+  var RATED_POLICY = Object.freeze({ trustStart: 0.25, play: 0.53, passGames: 300, passGap: 0.02, bars: [0.5, 0.51, 0.52, 0.53, 0.54, 0.55, 0.57] });
+  function ratedOf(r) { var n = r.rate ? r.rate.numbers || (r.rate.numbers = ratedNumbers(r.rate)) : null, v = n ? n[r.market] : null; return typeof v === "number" && isFinite(v) ? v : null; }
+  function ratedRow(r) {
+    var v = ratedOf(r), q = v === null ? null : honestRow(r); if (!q) return null;
+    var edge = r.market === "handicap" ? v + q.main : v - q.main, side = edge > 0 ? 1 : edge < 0 ? -1 : 0; if (!side || HONEST_TYPES[q.type] !== 1) return null;
+    var won = q.miss === null || Math.abs(q.miss) < 1e-9 ? null : side * q.miss > 0 ? 1 : 0;
+    return Object.assign(q, { line: q.main, edge: edge, side: side, won: won, wonMain: won, old: null, oldNoPush: false, rated: v, said: r.market === "handicap" ? null : r.baseProjection, actual: r.actual });
+  }
+  function ratedReport(rows, rated, prev, nowMs) {
+    if (!rated || rated.v !== 1 || !rated.games || !rated.id) return null;
+    rows.forEach(function (r) { var x = r.rate || rated.games[r.eventKey]; if (x) r.rate = x; });
+    var P = RATED_POLICY, id = RATED_ID + "/" + rated.id, same = !!(prev && prev.v === id && isMs(prev.sinceMs)), since = same ? prev.sinceMs : nowMs, list = rows.map(ratedRow).filter(Boolean);
+    var w = honestWalk(list, { nowMs: nowMs, policy: { trustStart: P.trustStart } }), other = {}; honestWalk(honestRows(rows), { nowMs: nowMs }).judged.forEach(function (it) { if (it.row.wonMain !== null) other[it.row.key] = (it.main - it.row.wonMain) * (it.main - it.row.wonMain); });
+    function part(items) {
+      var s = honestScore(items), v = honestMean(items, function (it) { var o = other[it.row.key]; return o === undefined ? null : (it.p - it.row.won) * (it.p - it.row.won) - o; }), old = honestMean(items, function (it) { var o = other[it.row.key]; return o === undefined ? null : o; });
+      return { n: s.n, games: s.games, called: s.called, won: s.won, score: s.score, fairScore: s.fairScore, vsFair: s.vsFair, vsFairSe: s.vsFairSe, formulaN: v.n, formulaScore: round(old.mean, 5), vsFormula: round(v.mean, 5), vsFormulaSe: round(v.se, 5),
+        picks: P.bars.map(function (b) { var l = items.filter(function (it) { return it.p >= b; }), m = honestMean(l, function (it) { return it.row.won; }); return { bar: b, n: m.n, games: m.games, won: round(m.mean, 4), wonSe: round(m.se, 4), called: round(mean(l.map(function (it) { return it.p; })), 4) }; }) };
+    }
+    /* how far the line, the app's own number and the ratings were from the results, and which share of the ratings' difference to the line came true */
+    var miss = {}, share = {}, all = [0, 0, 0, 0], sums = {};
+    list.forEach(function (q) {
+      if (q.miss === null || q.said === null) return; var a = Math.abs(q.miss), b = Math.abs(q.actual - q.said), c = Math.abs(q.actual - q.rated); if (![a, b, c].every(isFinite)) return;
+      [miss[q.market] || (miss[q.market] = [0, 0, 0, 0]), all].forEach(function (z) { z[0]++; z[1] += a; z[2] += b; z[3] += c; }); var g = sums[q.game] || (sums[q.game] = [0, 0]); g[0] += q.edge * q.miss; g[1] += q.edge * q.edge;
+    });
+    function tell(z) { return { n: z[0], line: round(z[1] / z[0], 3), app: round(z[2] / z[0], 3), ratings: round(z[3] / z[0], 3) }; }
+    Object.keys(miss).forEach(function (k) { miss[k] = tell(miss[k]); }); var xy = 0, xx = 0, err = 0, ks = Object.keys(sums); ks.forEach(function (k) { xy += sums[k][0]; xx += sums[k][1]; }); ks.forEach(function (k) { var e = sums[k][0] - xy / xx * sums[k][1]; err += e * e; });
+    if (xx > 0) share = { part: round(xy / xx, 3), se: round(Math.sqrt(err) / xx, 3), games: ks.length };
+    var test = part(w.judged.filter(function (it) { return it.row.from >= since; })), before = part(w.judged.filter(function (it) { return it.row.from < since; })), need = [], pick = test.picks.filter(function (b) { return b.bar === P.play; })[0];
+    if (!(test.games >= P.passGames)) need.push(test.games + " of " + P.passGames + " new games");
+    if (test.n && !(test.vsFair < 0)) need.push("error score " + round(test.score, 4) + ", must be below the bookmaker's own chance (" + round(test.fairScore, 4) + ")");
+    if (test.formulaN && !(test.vsFormula < 0)) need.push("not better than the honest chance of the live formula");
+    if (test.n && !(pick.n > 0 && pick.won >= pick.called - P.passGap)) need.push(pick.n ? "picks from " + P.play * 100 + "% on: called " + round(pick.called * 100, 1) + "%, won " + round(pick.won * 100, 1) + "%" : "no pick from " + P.play * 100 + "% on yet");
+    var state = need.length ? "TESTING" : "PASSED", from = same ? prev.state : null, history = same && Array.isArray(prev.history) ? prev.history.slice() : [], par = {}, why = state === "PASSED" ? "passed on " + test.games + " new games: error score " + round(test.score, 4) + " (the bookmaker's own chance " + round(test.fairScore, 4) + "); " + pick.n + " picks from " + P.play * 100 + "% on won " + round(pick.won * 100, 1) + "%" : from ? "no longer passes: " + need.join("; ") : "first run of these ratings";
+    if (state !== from) history = history.concat([{ atMs: nowMs, from: from, to: state, why: why }]).slice(-20);
+    ["trust", "lean", "spread"].forEach(function (k) { par[k] = {}; Object.keys(w.params[k]).forEach(function (m) { par[k][m] = round(w.params[k][m], 3); }); });
+    return { v: id, state: state, sinceMs: since, needs: need, rule: { games: P.passGames, gap: P.passGap, play: P.play }, madeAtMs: rated.at || null, games: Object.keys(rated.games).length, miss: miss, missAll: all[0] ? tell(all) : null, share: share, test: test, before: before, params: { v: id, atMs: nowMs, trust: par.trust, lean: par.lean, spread: par.spread }, history: history, past: rated.past || null, changed: state !== from ? { key: "ratings:chance", from: from || "NEW", to: state, why: why } : null };
+  }
+
   function groupBy(rows, keyFn) {
     var g = {};
     rows.forEach(function (r) { var k = keyFn(r); (g[k] || (g[k] = [])).push(r); });
@@ -2331,6 +2393,12 @@
       promo.registry.honest = { v: honest.v, state: honest.state, sinceMs: honest.sinceMs, liveSinceMs: honest.liveSinceMs, needs: honest.needs, test: honest.test, params: honest.params, history: honest.history };
       if (honestChange) promo.changes.push(honestChange);
     }
+    var ratings = ratedReport(rows, opts.rated, prevReg && prevReg.rated, nowMs), ratedChange = ratings && ratings.changed;
+    if (ratings) delete ratings.changed;
+    if (promo && ratings) {
+      promo.registry.rated = { v: ratings.v, state: ratings.state, sinceMs: ratings.sinceMs, needs: ratings.needs, test: ratings.test, params: ratings.params, history: ratings.history };
+      if (ratedChange) promo.changes.push(ratedChange);
+    }
     var gateEv = {}, gateSettled = {};
     rows.forEach(function (r) { if (r.gateOk) { gateEv[r.eventKey] = 1; if (r.settled) gateSettled[r.eventKey] = 1; } });
     coverage.totals.gateVerifiedEvents = Object.keys(gateEv).length;
@@ -2361,6 +2429,7 @@
       },
       calibration: calibrationLab(rows),
       honest: honest,
+      ratings: ratings,
       noPlay: noPlayLab(rows),
       shadowVeto: shadowVetoLab(rows),
       residuals: residuals,
@@ -2422,6 +2491,7 @@
     windowOk: windowOk, dedupeGames: dedupeGames, projectionPrior: projectionPrior, POOLING: POOLING,
     freshDiffs: freshDiffs, controlRepeatedTesting: controlRepeatedTesting, decisionType: decisionType, thresholdEligible: thresholdEligible, decisionView: decisionView, policyMetrics: policyMetrics,
     fingerprintOf: fingerprintOf, settingFp: settingFp, hash32: hash32,
+    RATED: RATED, RATED_ID: RATED_ID, RATED_POLICY: RATED_POLICY, ratedNumbers: ratedNumbers, ratedReport: ratedReport, codeId: codeId,
     HONEST_VERSION: HONEST_VERSION, HONEST_SPREAD: HONEST_SPREAD, HONEST_POLICY: HONEST_POLICY, honestSide: honestSide, honestPair: honestPair, honestRow: honestRow, honestRows: honestRows, honestChance: honestChance, honestTrust: honestTrust, honestWalk: honestWalk, honestScore: honestScore, honestMean: honestMean, honestReport: honestReport,
     runAll: runAll
   };

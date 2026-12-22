@@ -9,10 +9,12 @@ on:
       - "shared/bb-evidence-engine.js"
       - "tools/backtest-core.mjs"
       - "tools/backtest-job.mjs"
+      - "tools/ratings-core.mjs"
+      - "tools/ratings-job.mjs"
   workflow_dispatch:
     inputs:
       what:
-        description: "fill (read the past seasons), replay (play them again), both, check (the replay beside the app's saved predictions), daily (all three), or ratings (the test bench of the team ratings)"
+        description: "fill (read the past seasons), replay (play them again), both, check (the replay beside the app's saved predictions), ratings (rate all teams, the saved predictions and the games to come), bench (compare ways of rating, only reads), or daily (all of them)"
         required: false
         default: "replay"
       mode:
@@ -48,8 +50,10 @@ jobs:
           MODE: ${{ github.event.inputs.mode || 'write' }}
           MAX: ${{ github.event.inputs.max || '0' }}
         run: |
-          if [ "$WHAT" = "ratings" ]; then node tools/ratings-lab.mjs; exit 0; fi
-          set -- "--max=$MAX"
+          if [ "$WHAT" = "bench" ]; then node tools/ratings-bench.mjs; exit 0; fi
+          set -- "--max=$MAX"; W=""; bad=0
           case "$WHAT" in fill) set -- "$@" --fill;; replay) set -- "$@" --replay;; check) set -- "$@" --check;; daily) set -- "$@" --fill --replay --check;; *) set -- "$@" --fill --replay;; esac
-          if [ "$MODE" = "write" ]; then set -- "$@" --write; fi
-          node tools/backtest-job.mjs "$@"
+          if [ "$MODE" = "write" ]; then W="--write"; fi
+          if [ "$WHAT" != "ratings" ]; then node tools/backtest-job.mjs "$@" $W || bad=1; fi
+          case "$WHAT" in ratings|replay|daily) node tools/ratings-job.mjs $W || bad=1;; esac
+          exit $bad
