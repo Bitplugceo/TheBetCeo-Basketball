@@ -53,14 +53,15 @@ function thresholdMap(table, rows) {
 }
 
 async function getJson(url, user) {
-  for (let attempt = 0; attempt < 4; attempt++) {
+  let last = 0;
+  for (let attempt = 0; attempt < 8; attempt++) {
     const res = await fetch(url, { headers: Object.assign({ "X-Engine-User": user, Accept: "application/json" }, LOCK_TOKEN ? { "X-Engine-Proxy-Token": LOCK_TOKEN } : {}) });
-    if (res.status === 429 || res.status >= 500) { await new Promise(r => setTimeout(r, 1500 * (attempt + 1))); continue; }
+    if (res.status === 429 || res.status >= 500) { last = res.status; await new Promise(r => setTimeout(r, 2500 * (attempt + 1))); continue; }
     const body = await res.json().catch(() => null);
     if (!res.ok || !body || body.ok === false) throw new Error("GET " + url.split("?")[0] + " failed: HTTP " + res.status + " " + (body && body.error || ""));
     return body;
   }
-  throw new Error("GET " + url.split("?")[0] + " failed after retries");
+  throw new Error("GET " + url.split("?")[0] + " failed after retries (HTTP " + last + ")");
 }
 
 async function loadBase(base, user) {
