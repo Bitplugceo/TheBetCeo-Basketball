@@ -122,7 +122,7 @@ export async function sourceHealth(read, now) {
   const get = async (k) => { try { return JSON.parse(await read(k)); } catch (_e) { return null; } }, ago = (t) => (Number(t) > 0 ? Math.round((now - t) / 60e3) + " min ago" : "never"), out = [];
   const m = await get("bb-sb-snapshot/v1/meta.json") || {}, i = await get("bb-sb-snapshot/v1/index.json") || {};
   out.push("SportyBet list: asked " + ago(m.lastAt) + ", last answer " + ago(m.lastOkAt) + ", " + (m.dayCount || 0) + " reads on " + m.day + ", " + (i.n || 0) + " games on " + (i.pages || 0) + " pages; last error " + (m.lastErr || "none") + ", refused " + (m.limitedTotal || 0) + " times" + (Number(m.pausedUntil) > now ? ", paused for " + Math.round((m.pausedUntil - now) / 60e3) + " more min" : "") + "; run after the last read finished " + ago(m.lastCron && m.lastCron.at) + ".");
-  out.push("SportyBet reads: " + (m.log || []).slice(-8).map((x) => new Date(x.at).toISOString().slice(5, 16) + " page " + x.page + " " + (x.error || x.limited ? "FAILED " + (x.error || "limit") : x.rows + " games")).join(" | "));
+  out.push("SportyBet reads: " + (m.log || []).map((x) => new Date(x.at).toISOString().slice(5, 16) + " page " + x.page + " " + (x.error || x.limited ? "FAILED " + (x.error || "limit") : x.rows + " games")).join(" | "));
   for (const d of [0, 1, 2]) {
     const day = dayOf(now + d * DAY), text = await read("cloudbet/v1/fx/" + day + ".json"); let j = null; try { j = JSON.parse(text); } catch (_e) { j = null; }
     if (!j) { out.push("Cloudbet list " + day + ": no copy"); continue; }
