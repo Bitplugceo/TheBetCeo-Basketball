@@ -1,6 +1,6 @@
 /* The ready predictions on their way to the app: which record counts, what stands in the file, what a broken storage may not do, and how the server hands the file out.
    Synthetic data only. */
-import { createRequire } from "module"; import { newest, readyRow, pack, unpack, readSlate, once } from "../tools/ready-job.mjs"; import { reasonOf } from "../tools/slate-report.mjs";
+import { createRequire } from "module"; import { newest, readyRow, pack, unpack, readSlate, once, lineAt, movedSince, lineBook, againOf, triedOf } from "../tools/ready-job.mjs"; import { reasonOf } from "../tools/slate-report.mjs";
 const C = createRequire(import.meta.url)("../shared/bb-compact.js"), H = 36e5, now = Date.parse("2026-12-22T17:00:00Z");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 400))); } };
 const m = (over = {}) => Object.assign({ id: "m1", marketKey: "ft", line: 220.5, projection: 215, pick: "UNDER 220.5", reason: "", features: { big: "y".repeat(500) } }, over);
@@ -48,6 +48,35 @@ const w4 = world(slate([live("m1"), live("m2")])), seen = new Map(); await readS
 ok("a repeated look reads only what changed", twice.rows.length === 2 && quiet === 0 && w4.n === 1 && third.rows.find((b) => b.id === "m1").capturedAtMs === T, [quiet, w4.n]);
 const w3 = world({ [base + "ready/all.json.gz"]: "x" }); await once(w3.store, false, U); ok("a dry run writes nothing", !w3.saved.length);
 
+/* when a game is predicted again */
+const L = (over = {}) => Object.assign({ id: "x", capturedAtMs: now - 10 * H, eventDateMs: now + 20 * H, hasLine: true, broken: false }, over), quietLine = { line: true, moved: 0.5, played: false };
+ok("a real answer stands while the line and the teams stand", C.again(L(), now, quietLine) === "" && C.again(L({ eventDateMs: now + H }), now, quietLine) === "");
+ok("a line that moved by a point and a half, or a team that has played since, makes it due", C.again(L(), now, { line: true, moved: 1.5 }) === "line moved" && C.again(L(), now, { line: true, moved: 0, played: true }) === "new result");
+ok("but not within two hours", C.again(L({ capturedAtMs: now - 1.9 * H }), now, { line: true, moved: 9, played: true }) === "");
+ok("an answer that was not checked is due after two hours", C.again(L({ broken: true }), now, quietLine) === "not checked" && C.again(L({ broken: true, capturedAtMs: now - H }), now, quietLine) === "");
+ok("one without a line is due as soon as a line is there, else after three hours", C.again(L({ hasLine: false, capturedAtMs: now - H }), now, quietLine) === "no line" && C.again(L({ hasLine: false, capturedAtMs: now - H }), now, { line: false }) === "" && C.again(L({ hasLine: false, capturedAtMs: now - 3 * H }), now) === "no line");
+ok("a game the recorder does not know gets one more look in the last hours", C.again(L({ eventDateMs: now + 3 * H }), now) === "last hours" && C.again(L({ eventDateMs: now + 5 * H }), now) === "" && C.again(L({ eventDateMs: now + 3 * H, capturedAtMs: now - 5 * H }), now) === "");
+ok("a game that has begun is never predicted again", C.again(L({ eventDateMs: now - 1, broken: true }), now, { moved: 9 }) === "");
+/* what the recorder knows */
+const mv = (...x) => ({ mv: x.map(([t, line, state]) => [now + t * H, line, 5000, line, state || 0]) }), book = (tot, hcp) => ({ m: { 225: mv(...tot), 223: mv(...(hcp || [])) } });
+const B = book([[-12, 220.5], [-6, 222.5], [-3, 999, 1], [-1, 223.5]], [[-12, -3.5], [-1, -4.5]]);
+ok("the line at one moment, a closed look aside", lineAt(B, "225", now - 7 * H) === 220.5 && lineAt(B, "225", now - 2 * H) === 222.5 && lineAt(B, "225", Infinity) === 223.5 && lineAt(B, "68", now) === null);
+ok("before the first look the first line counts", lineAt(B, "225", now - 30 * H) === 220.5);
+ok("the larger move of total and handicap counts", movedSince([B], now - 10 * H) === 3 && movedSince([B, undefined], now - 5 * H) === 1 && movedSince([], now) === 0);
+const game = (over) => Object.assign({ t: now + 5 * H, h: "Alpha", a: "Beta", l: "NBA", hi: 11, ai: 12 }, over);
+const files = [{ games: { 900: { t: now - 6 * H, h: "Beta", a: "Gamma", hi: 12, ai: 13, r: { r: [90, 80] } } } }, { games: { 1: game({ sb: book([[-12, 210.5]]) }), cb77: game({ h: "Alpha", a: "Beta BC", hi: undefined, ai: undefined, cb: B }), 2: game({ h: "Delta", a: "Epsilon", hi: 21, ai: 22, cb: book([[-12, 200.5]]) }) } }], find = lineBook(files);
+const alpha = rec("r1", { capturedAtMs: now - 10 * H }), k1 = find(alpha), delta = rec("r2", { homeTeam: "Epsilon", awayTeam: "Delta", eventId: "espn-5", capturedAtMs: now - 10 * H }), k2 = find(delta);
+ok("a game is found by number and by name, both bookmakers together", k1 && k1.line && k1.moved === 3 && k2 && k2.moved === 0, [k1, k2]);
+ok("a team that has played since the prediction is seen, one that played before it is not", k1.played === true && k2.played === false && find(rec("r1", { capturedAtMs: now - 2 * H })).played === false);
+ok("an unknown game is said to be unknown", find(rec("r3", { homeTeam: "Omega", awayTeam: "Sigma", eventId: "zz" })) === null && find(rec("r4", { eventId: "zz", eventDateMs: now + 40 * H })) === null);
+const due = againOf([alpha, delta, rec("r5", { homeTeam: "Delta", awayTeam: "Epsilon", eventId: "e9", markets: NOPLAY(FAULT), capturedAtMs: now - 3 * H })], find, now);
+ok("the list names the game, the reason and which prediction is meant", JSON.stringify(due.ids) === JSON.stringify({ r1: ["line moved", now - 10 * H], r5: ["not checked", now - 3 * H] }) && due.known === 3, due);
+const tried = triedOf({ old: [now - H, "NO_STATS", now + H], gone: [now - H, "NO_STATS", now - 1], back: [now - H, "NO_STATS", now + H] }, { any: { finishedAtMs: now - 5, games: [{ cloudId: "n1", outcome: "NO_STATS", startMs: now + H }, { cloudId: "back", outcome: "CAPTURED", startMs: now + H }, { cloudId: "", outcome: "NO_STATS", startMs: now + H }, { cloudId: "e1", outcome: "ERROR", startMs: now + H }] } }, now);
+ok("games that gave nothing are kept until they start; one that worked leaves", Object.keys(tried).sort().join() === "n1,old" && tried.n1[0] === now - 5, tried);
+const w5 = world(Object.assign(slate([live("q1", { capturedAtMs: T - 5 * H, eventId: "sr:match:500" }), live("q2")]), { ["bb-lines/v1/days/" + dayOf(T + 5 * H) + ".json.gz"]: { games: { 500: { t: T + 5 * H, h: "Hq1", a: "Beta", cb: { m: { 225: { mv: [[T - 6 * H, 220.5, 5000, 220.5, 0], [T - H, 224.5, 5000, 224.5, 0]] } } } } } } }));
+await once(w5.store, true, U, undefined, { games: [{ cloudId: "c9", outcome: "NO_STATS", startMs: T + 9 * H }] }); const list5 = w5.files[base + "ready/again.json"];
+ok("the job writes the list beside the file", list5 && list5.ok === true && list5.at >= T && list5.ids.q1[0] === "line moved" && !list5.ids.q2 && list5.tried.c9[1] === "NO_STATS", list5);
+
 /* the server hands the file out as it is */
 const W = (await import("../new-worker.js")).default, objects = new Map(), etag = "0123456789abcdef0123456789abcdef";
 const BUCKET = { reads: [], async get(k, o) { this.reads.push(k); if (!objects.has(k)) return null; const same = o && o.onlyIf && o.onlyIf.etagDoesNotMatch === etag; return same ? { etag } : { etag, body: objects.get(k), text: async () => { throw new Error("the file was read"); }, json: async () => { throw new Error("the file was read"); } }; }, async put() {}, async list() { return { objects: [] }; }, async delete() {} };
@@ -59,4 +88,6 @@ r = await ask(""); const body = Buffer.from(await r.arrayBuffer()); ok("the file
 r = await ask("?have=" + etag); ok("a device that has this file gets only a short answer", r.status === 200 && (await r.json()).same === true);
 r = await ask("?have=" + "f".repeat(32)); ok("a device with an older file gets the new one", r.status === 200 && Buffer.from(await r.arrayBuffer()).equals(all));
 r = await ask("?id=g2"); ok("the inputs of one game are handed out by the record's name", r.status === 200 && (await r.arrayBuffer()).byteLength > 0); r = await ask("?id=../../secret"); ok("another name is refused", r.status === 400);
+r = await ask("?again=1"); ok("without a list it says so", r.status === 404 && (await r.json()).error === "nothing_ready");
+objects.set(key.replace("all.json.gz", "again.json"), JSON.stringify(list5)); r = await ask("?again=1"); ok("the list of games to predict again arrives as it is", r.status === 200 && (await r.json()).ids.q1[0] === "line moved");
 console.log("Ready predictions tests: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);

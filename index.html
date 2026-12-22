@@ -83271,6 +83271,11 @@ if (v && v.eventId && fv && String(v.fixture) === fv && String(v.league) === Str
 } catch (_e) {}
 return bbALNormCbEventId(meta && meta.sportyEventId);
 }
+/* Design: the background run keeps one record per game. A new prediction takes the id of the older one, so it replaces it on the server and on every phone. */
+function bbALShadowPrior(eventId, nowMs) {
+if (window.__bbShadowRun !== true || !eventId) return null;
+return (Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).filter(b => b && b.shadowSlate === true && String(b.eventId || "") === eventId && Number(b.eventDateMs) > nowMs && !(b.markets || []).some(m => m && m.result)).sort((x, y) => Number(y.capturedAtMs) - Number(x.capturedAtMs))[0] || null;
+}
 function bbALCapturePredictionBatch(args) {
 try {
 args = args || {};
@@ -83333,8 +83338,9 @@ league: bbALNormalizeName(league),
 modelVersion: String(captureModelVersion),
 markets: _captureMarkets
 });
-const runId = "BBAL-" + bbALHash(captureIdentity) + "-" + bbALHash("BBAL-CAPTURE-V2|" + captureIdentity);
-const _existingCapture = (Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).find(prior => prior && String(prior.id || "") === runId);
+const _older = bbALShadowPrior(verifiedEventId, capturedAtMs);
+const runId = _older ? String(_older.id) : "BBAL-" + bbALHash(captureIdentity) + "-" + bbALHash("BBAL-CAPTURE-V2|" + captureIdentity);
+const _existingCapture = _older ? null : (Array.isArray(g_bbAL.batches) ? g_bbAL.batches : []).find(prior => prior && String(prior.id || "") === runId);
 if (_existingCapture) {
 g_bbAL.lastNotice = "Identical forecast capture retry ignored; the original event-market batch and sealed snapshot were preserved.";
 return _existingCapture;
@@ -83571,6 +83577,12 @@ if (window.bbOmega && window.bbOmega.onCapture) batch.omegaCtx = window.bbOmega.
 if (window.__bbShadowRun === true) {
 batch.shadowSlate = true;
 batch.shadowSlateRunId = String(window.__bbShadowSlateRunId || "");
+}
+/* Design: an answer that only says something was not read or not checked never takes the place of a real one */
+if (_older && BBCompact.hasLine(_older) && !BBCompact.broken(_older) && (BBCompact.broken(batch) || !BBCompact.hasLine(batch))) {
+window.__bbShadowKeptOlder = verifiedEventId;
+g_bbAL.lastNotice = "The older prediction of this game stays: the new one could not be checked.";
+return _older;
 }
 bbALSealOriginalPredictionSnapshot(batch, true);
 bbALAddBatch(batch);
@@ -98739,7 +98751,26 @@ versionOf: versionOf
   function pickOf(m) { var p = String(m && m.pick || "").trim(); return /^(NO PLAY|—|-|NaN)?$/i.test(p) ? "" : p; }
   function broken(b) { var ms = b && Array.isArray(b.markets) ? b.markets : []; return !ms.some(pickOf) && ms.some(function (m) { return technical(m && (m.reason || m.noPlayReason)); }); }
   function hasLine(b) { return (b && Array.isArray(b.markets) ? b.markets : []).some(function (m) { return !!m && m.line != null && m.line !== "" && isFinite(Number(m.line)); }); }
-  return { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto, technical: technical, pickOf: pickOf, broken: broken, hasLine: hasLine };
+  /* one record in the few words the rule below needs */
+  function light(b) {
+    return { id: String(b.id || ""), eventId: String(b.eventId || ""), league: String(b.league || ""), homeTeam: String(b.homeTeam || ""), awayTeam: String(b.awayTeam || ""),
+      eventDateMs: Number(b.eventDateMs) || 0, capturedAtMs: Number(b.capturedAtMs) || 0, hasLine: hasLine(b), broken: broken(b) };
+  }
+  /* which of two records of one game counts: one with a line before one without, a real answer before one that only says something was not read, then the newer one */
+  function better(a, b) { function worth(x) { return (x.hasLine ? 2 : 0) + (x.broken ? 0 : 1); } return worth(a) - worth(b) || a.capturedAtMs - b.capturedAtMs; }
+  /* Design: when the background run predicts a game again that has a stored prediction. An answer that only says something was not read or not checked: two hours later.
+     One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by a point and a half, or when one of the
+     teams has played since. Where the line recorder does not know the game, once more in the last hours before the start. Returns the reason, or "" when the stored one
+     stands. x is a light record; seen = { line: a line is there now, moved: how far it moved since x was made, played: a team has played since }, null = not known. */
+  function again(x, nowMs, seen) {
+    var H = 3600e3, now = Number(nowMs) || Date.now(), age = (now - (Number(x && x.capturedAtMs) || 0)) / H, left = (Number(x && x.eventDateMs) - now) / H;
+    if (!(left > 0)) return "";
+    if (x.broken) return age >= 2 ? "not checked" : "";
+    if (x.hasLine === false) return age >= (seen && seen.line ? 0.75 : 3) ? "no line" : "";
+    if (!seen) return left < 4 && age >= 6 ? "last hours" : "";
+    return age < 2 ? "" : Number(seen.moved) >= 1.5 ? "line moved" : seen.played ? "new result" : "";
+  }
+  return { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto, technical: technical, pickOf: pickOf, broken: broken, hasLine: hasLine, light: light, better: better, again: again };
 });
 /* === BB-COMPACT-V1 END === */</script>
  <script id="bb-evidence-engine-v1">/* === BB-EVIDENCE-V1 BEGIN === */
@@ -102467,17 +102498,31 @@ function optionStartMs(o) {
   var t = Date.parse(String(raw));
   return isFinite(t) ? t : NaN;
 }
-function alreadyCaptured(eventId) {
-  var st = window.__bbALState;
-  var list = st && Array.isArray(st.batches) ? st.batches : [];
-  for (var i = list.length - 1; i >= 0; i--) {
-    var b = list[i];
-    if (!b || String(b.eventId || "") !== String(eventId)) continue;
-    var hasLine = (b.markets || []).some(function (m) { return m && m.line != null && m.line !== "" && isFinite(Number(m.line)); });
-    if (hasLine) return true;
-    if (Date.now() - (Number(b.capturedAtMs) || 0) < 3 * 3600000) return true;
-  }
-  return false;
+/* Design: a game is done when one of the background run's own predictions still stands (the rule is BBCompact.again); one the owner made by hand does not count, because
+   only these reach every device. The storage job has already compared each of them with the
+   newest lines and results; its list says which games are to be predicted once more and which were tried a short time ago without success. */
+var againList = null, H = 3600000;
+function why(x) {
+  var l = againList && againList.ids[x.id], now = Date.now();
+  if (l && Number(l[1]) >= Number(x.capturedAtMs)) return String(l[0]);
+  return BBCompact.again(x, now, againList ? {} : null);
+}
+function storedOf(eventId) {
+  var st = window.__bbALState, id = String(eventId || "");
+  return !id ? [] : (st && Array.isArray(st.batches) ? st.batches : []).filter(function (b) { return b && b.shadowSlate === true && String(b.eventId || "") === id; }).map(BBCompact.light);
+}
+function mine(eventId) {
+  return (window.__bbALState && window.__bbALState.batches || []).filter(function (b) { return b && b.shadowSlate === true && String(b.shadowSlateRunId || "") === runId && String(b.eventId || "") === String(eventId); });
+}
+/* "" = nothing to do; else why the game is due */
+function dueOf(list) {
+  return list.length ? why(list.slice().sort(BBCompact.better).pop()) : "new";
+}
+function alreadyCaptured(eventId) { var l = storedOf(eventId); return !!l.length && !dueOf(l); }
+/* a game that gave nothing (no statistics, no line) is not tried every hour: again after six hours, and after two when it starts soon or when only the newer answer was not checked */
+function justTried(cloudId, startMs, now) {
+  var t = againList && againList.tried && againList.tried[String(cloudId || "")];
+  return !!t && now - Number(t[0]) < (startMs - now < 3 * H || t[1] === "KEPT_OLDER" ? 2 : 6) * H - 6e5;
 }
 function batchCount() { var st = window.__bbALState; return st && Array.isArray(st.batches) ? st.batches.length : 0; }
 function haveStats() {
@@ -102506,32 +102551,33 @@ async function predictOne(league, fx) {
   var snap = null;
   try { if (FAST && fastBase && typeof window.bbCtxCarryPack === "function" && AppState && AppState.context && AppState.context.data) window.__bbCtxCarry = { at: Date.now(), data: window.bbCtxCarryPack(AppState.context.data) }; } catch (_cc) { window.__bbCtxCarry = null; }
   try { if (FAST && fastBase) snap = window.bbFastRepredict.capture(fastBase, { home: fx.home, away: fx.away, startMs: fx.startMs }); } catch (_fc) { snap = null; }
-  var before = batchCount();
+  window.__bbShadowKeptOlder = null;
   window.__bbShadowAutoPicks = null;
   await withTimeout(runEngine(), OPT.perGameTimeoutMs, "runEngine");
-  await waitFor(function () { return batchCount() > before || alreadyCaptured(fx.id); }, 8000);
+  await waitFor(function () { return mine(fx.id).length || window.__bbShadowKeptOlder === String(fx.id); }, 8000);
   /* Design: NO PLAY rows are never shown as picks. */
   await waitFor(function () { return Array.isArray(window.__bbShadowAutoPicks); }, 5000);
   var autoPicks = Array.isArray(window.__bbShadowAutoPicks) ? window.__bbShadowAutoPicks.filter(function (p) { return p && p.pick !== "NO PLAY" && String(p.eventId || "") === String(fx.id); }) : [];
-  (window.__bbALState && window.__bbALState.batches || []).forEach(function (b) {
-    if (b && b.shadowSlate === true && String(b.shadowSlateRunId || "") === runId && String(b.eventId || "") === String(fx.id)) {
-      b.autoTrackedPicks = autoPicks.map(function (p) { return Object.assign({}, p, { autoPick: true, autoRunId: runId, autoCapturedAt: Date.now() }); });
-    }
+  mine(fx.id).forEach(function (b) {
+    b.autoTrackedPicks = autoPicks.map(function (p) { return Object.assign({}, p, { autoPick: true, autoRunId: runId, autoCapturedAt: Date.now() }); });
   });
   status.autoPicks = (status.autoPicks || 0) + autoPicks.length;
   if (snap) {
     snap.expect = window.bbFastRepredict.signature(window.__lastRunFinalPicks);
-    var attached = 0;
-    (window.__bbALState && window.__bbALState.batches || []).forEach(function (b) { if (b && b.shadowSlate === true && String(b.shadowSlateRunId || "") === runId && String(b.eventId || "") === String(fx.id)) { b.fastInputs = snap; attached++; } });
-    if (attached) status.fast.captured++; else status.fast.notAttached++;
+    var attached = mine(fx.id);
+    attached.forEach(function (b) { b.fastInputs = snap; });
+    if (attached.length) status.fast.captured++; else status.fast.notAttached++;
   } else if (FAST) status.fast.noSnapshot++;
-  return alreadyCaptured(fx.id) ? "CAPTURED" : "PREDICTED_NOT_CAPTURED";
+  return mine(fx.id).length ? "CAPTURED" : window.__bbShadowKeptOlder === String(fx.id) ? "KEPT_OLDER" : "PREDICTED_NOT_CAPTURED";
 }
 async function capturedIndex(fromMs, toMs) {
   try {
     var res = await bbALVaultFetch("shadow?fields=index&from=" + Math.floor(fromMs) + "&to=" + Math.floor(Math.min(toMs, fromMs + 72 * 3600000)));
     return res && res.ok === true && Array.isArray(res.entries) ? res.entries : null;
   } catch (_ci) { return null; }
+}
+async function readAgain() {
+  try { var res = await bbALVaultFetch("ready?again=1"); return res && res.ok === true && res.ids && Date.now() - Number(res.at) < 6 * H ? res : null; } catch (_ra) { return null; }
 }
 /* Design: inside one league one team that is surely the same at the same start is enough; across leagues both teams must fit. */
 function sameGame(home, away, startMs, x, league) {
@@ -102547,8 +102593,13 @@ async function cloudbetPlan(leagues, now, horizonEnd) {
   try { list = await withTimeout(bbSportyGetList(bbWorkerBase(), BB_SP_LOOKUP_PAGES, false), 60000, "Cloudbet list"); } catch (e) { status.errors.push("Cloudbet list: " + e.message); }
   var events = list && Array.isArray(list.events) ? list.events : [];
   if (!events.length || !window.BBAutoParlay || typeof window.BBAutoParlay.leagueForTournament !== "function") return null;
-  var index = await capturedIndex(now, horizonEnd), byKey = {}, memo = {}, out = {}, order = [];
+  var index = await capturedIndex(now, horizonEnd), byKey = {}, memo = {}, out = {}, order = [], reasons = status.due = {};
+  againList = await readAgain();
   status.captureIndex = index ? index.length : null;
+  /* every stored prediction of a game to come: this browser's own copies, and from the server's list those it does not hold */
+  var stored = (window.__bbALState && window.__bbALState.batches || []).filter(function (b) { return b && b.shadowSlate === true && Number(b.eventDateMs) > now; }).map(BBCompact.light), held = {};
+  stored.forEach(function (x) { held[x.id] = 1; });
+  stored = stored.concat((index || []).filter(function (x) { return x && !held[x.id]; }));
   leagues.forEach(function (v) { byKey[lk(v)] = v; });
   var day0 = new Date(now); day0.setHours(0, 0, 0, 0);
   events.forEach(function (e) {
@@ -102561,15 +102612,17 @@ async function cloudbetPlan(leagues, now, horizonEnd) {
     status.gamesInWindow = (status.gamesInWindow || 0) + 1;
     var L = status.leagues[league] || (status.leagues[league] = { provider: providerFor(league), fixtures: 0, inWindow: 0, captured: 0, noStats: 0, errors: 0, ms: 0 });
     L.fixtures++; L.inWindow++;
-    var done = (index || []).some(function (x) { return sameGame(home, away, ts, x, league) && (x.hasLine !== false || now - Number(x.capturedAtMs) < 3 * 3600000); });
-    if (done || alreadyCaptured(e.eventId) || alreadyCaptured(e.cloudbetEventId)) { status.skippedAlreadyCaptured++; return; }
+    var cloudId = String(e.cloudbetEventId || e.eventId || ""), due = dueOf(stored.filter(function (x) { return !!x.eventId && (x.eventId === String(e.eventId || "") || x.eventId === cloudId) || sameGame(home, away, ts, x, league); }));
+    if (!due) { status.skippedAlreadyCaptured++; return; }
+    if (justTried(cloudId, ts, now)) { status.skippedJustTried = (status.skippedJustTried || 0) + 1; return; }
+    reasons[due] = (reasons[due] || 0) + 1;
     var dayOf = new Date(ts); dayOf.setHours(0, 0, 0, 0);
     if (!out[league]) { out[league] = []; order.push(league); }
-    out[league].push({ cloudId: String(e.cloudbetEventId || e.eventId || ""), startMs: ts, home: home, away: away, fromDay: Math.round((dayOf - day0) / 86400000) });
+    out[league].push({ cloudId: cloudId, startMs: ts, home: home, away: away, why: due, fromDay: Math.round((dayOf - day0) / 86400000) });
   });
   order.forEach(function (l) { out[l].sort(function (a, b) { return a.startMs - b.startMs; }); });
   order.sort(function (a, b) { return out[a][0].startMs - out[b][0].startMs || a.localeCompare(b); });
-  log("Cloudbet list: " + events.length + " events, " + (status.gamesInWindow || 0) + " games in the window, " + status.skippedAlreadyCaptured + " already predicted, " + order.length + " leagues to open");
+  log("Cloudbet list: " + events.length + " events, " + (status.gamesInWindow || 0) + " games in the window, " + status.skippedAlreadyCaptured + " already predicted, " + (status.skippedJustTried || 0) + " tried a short time ago, " + order.length + " leagues to open; due: " + JSON.stringify(reasons) + "; the server's list " + (index ? "holds " + index.length : "was not read") + ", the again list " + (againList ? "holds " + Object.keys(againList.ids).length : "was not read"));
   return order.map(function (l) { return { league: l, games: out[l] }; });
 }
 /* Design: one league at a time, soonest game first, so its feeds are loaded once and each game is uploaded when done. */
@@ -102585,7 +102638,7 @@ async function predictPlan(plan, deadline, budget, nearWorkerCap) {
       var g = plan[pi].games[gi];
       if (Date.now() > deadline || nearWorkerCap()) break;
       left--;
-      if (OPT.dryRun) { status.games.push({ league: league, id: g.cloudId, home: g.home, away: g.away, startMs: g.startMs, outcome: "DRY_RUN" }); continue; }
+      if (OPT.dryRun) { status.games.push({ league: league, id: g.cloudId, cloudId: g.cloudId, home: g.home, away: g.away, startMs: g.startMs, why: g.why, outcome: "DRY_RUN" }); continue; }
       try { if (g.fromDay !== day) { await loadDay(league, g.fromDay); day = g.fromDay; } } catch (e) { L.errors++; status.errors.push(league + " fixtures: " + e.message); day = null; continue; }
       var opt = Array.prototype.find.call(sel.options, function (o) {
         if (!o || !o.value) return false;
@@ -102595,7 +102648,7 @@ async function predictPlan(plan, deadline, budget, nearWorkerCap) {
       if (!opt) { L.errors++; status.errors.push(league + ": " + g.home + " v " + g.away + " is not in the match list"); continue; }
       if (alreadyCaptured(opt.value)) { status.skippedAlreadyCaptured++; continue; }
       budget--;
-      await predictAndUpload(league, { id: String(opt.value), startMs: optionStartMs(opt), home: opt.dataset.home || g.home, away: opt.dataset.away || g.away }, L);
+      await predictAndUpload(league, { id: String(opt.value), cloudId: g.cloudId, why: g.why, startMs: optionStartMs(opt), home: opt.dataset.home || g.home, away: opt.dataset.away || g.away }, L);
     }
     L.ms = Date.now() - t0;
   }
@@ -102690,6 +102743,9 @@ async function main() {
 }
 async function finishSlate() {
   log("asked directly, without the server: " + JSON.stringify((window.__bbWorkerBudget || {}).direct || {}));
+  var ends = {};
+  status.games.forEach(function (x) { var k = x.outcome + (x.why && x.why !== "new" ? " (again: " + x.why + ")" : ""); (ends[k] = ends[k] || []).push(x.league); });
+  Object.keys(ends).forEach(function (k) { var by = {}; ends[k].forEach(function (l) { by[l] = (by[l] || 0) + 1; }); log(k + ": " + ends[k].length + " games " + JSON.stringify(by)); });
   if (!OPT.dryRun && FAST) await awaitFastVerdicts();
   if (!OPT.dryRun) status.vault = await uploadShadowBatches();
 }
@@ -102704,9 +102760,9 @@ async function predictAndUpload(league, f, L) {
     status.predicted++;
     if (outcome === "CAPTURED") { status.captured++; L.captured++; }
     if (outcome === "NO_STATS") { status.noStats++; L.noStats++; }
-    status.games.push({ league: league, id: f.id, home: f.home, away: f.away, startMs: f.startMs, outcome: outcome });
+    status.games.push({ league: league, id: f.id, cloudId: f.cloudId || "", home: f.home, away: f.away, startMs: f.startMs, why: f.why || "", outcome: outcome });
     if (outcome === "CAPTURED") {
-      var gameBatches = (window.__bbALState && window.__bbALState.batches || []).filter(function (b) { return b && b.shadowSlate === true && String(b.shadowSlateRunId || "") === runId && String(b.eventId || "") === String(f.id); });
+      var gameBatches = mine(f.id);
       var up = await uploadRecords(gameBatches, "records of " + f.home + " v " + f.away);
       if (up.uploaded) gameBatches.forEach(function (b) { b.__ssUploadedSig = ssUploadSig(b); });
       status.uploadedImmediately = (status.uploadedImmediately || 0) + up.uploaded;

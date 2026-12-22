@@ -5583,9 +5583,6 @@ async function learnListPart(env, userKey, cursor, pages) {
 __name(learnListPart, "learnListPart");
 
 const LEARN_SHADOW_FAST_MAX_ROWS = 300;
-const LEARN_SHADOW_BACKFILL_LOOKBACK_MS = 7 * 86400000;
-/* Design: one request may read at most 1,000 stored objects on the free plan, so the one-time search of older records stays well below it */
-const LEARN_SHADOW_BACKFILL_MAX_IDS = 500;
 function learnShadowEntry(row) {
   if (!row || typeof row !== "object" || row.shadowSlate !== true) return null;
   const id = String(row.id || "").trim();
@@ -5608,7 +5605,8 @@ function learnShadowEntry(row) {
     awayTeam,
     eventDateMs,
     capturedAtMs,
-    hasLine: (Array.isArray(row.markets) ? row.markets : []).some(m => m && m.line != null && m.line !== "" && Number.isFinite(Number(m.line)))
+    hasLine: BBCompact.hasLine(row),
+    broken: BBCompact.broken(row)
   };
 }
 async function learnShadowIndexWrite(env, userKey, rows) {
@@ -5628,7 +5626,7 @@ async function learnShadowIndexWrite(env, userKey, rows) {
       await env.BRAIN_BUCKET.put(key, "{}", { customMetadata: {
         v: "1", id: entry.id, eventId: entry.eventId,
         league: entry.league, homeTeam: entry.homeTeam, awayTeam: entry.awayTeam,
-        eventDateMs: String(entry.eventDateMs), capturedAtMs: String(entry.capturedAtMs), line: entry.hasLine ? "1" : "0"
+        eventDateMs: String(entry.eventDateMs), capturedAtMs: String(entry.capturedAtMs), line: !entry.hasLine ? "0" : entry.broken ? "2" : "1"
       } });
       written++;
     }));
@@ -5650,7 +5648,7 @@ async function learnShadowIndexReadDay(env, userKey, day) {
         rows.set(String(cm.id), {
           id: String(cm.id), eventId: String(cm.eventId || ""), league: String(cm.league || ""),
           homeTeam: String(cm.homeTeam || ""), awayTeam: String(cm.awayTeam || ""),
-          eventDateMs: Number(cm.eventDateMs), capturedAtMs: Number(cm.capturedAtMs), hasLine: cm.line == null ? null : cm.line === "1"
+          eventDateMs: Number(cm.eventDateMs), capturedAtMs: Number(cm.capturedAtMs), hasLine: cm.line == null ? null : cm.line !== "0", broken: cm.line === "2"
         });
       } else {
         const raw = await env.BRAIN_BUCKET.get(key);
@@ -5664,8 +5662,7 @@ async function learnShadowIndexReadDay(env, userKey, day) {
     if (!page || !page.truncated || !page.cursor) break;
     cursor = page.cursor;
   }
-  const marker = await env.BRAIN_BUCKET.get(prefix + "_backfill.json");
-  return { rows: Array.from(rows.values()), backfilled: !!marker };
+  return { rows: Array.from(rows.values()) };
 }
 async function learnFetchRowsFast(env, userKey, ids, cap) {
   const r2Store = r2KvAdapter(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
@@ -5708,33 +5705,10 @@ async function learnShadowFastGet(env, userKey, url) {
   const days = learnShadowUtcDays(fromMs, toMs);
   if (!days.length || new Date(fromMs).getTime() >= toMs) return learnJson({ ok: true, v: 1, rows: [], count: 0, truncated: false });
   const dayResults = await Promise.all(days.map(day => learnShadowIndexReadDay(env, userKey, day)));
-  let entries = dayResults.flatMap(x => x.rows || []);
-  let didBackfill = false;
-  if (dayResults.some(x => !x.backfilled)) {
-    const ids = await learnListBatchIds(env, userKey, LEARN_LIST_MAX, "b");
-    const uploaded = ids.up || {};
-    const recent = ids.filter(id => !uploaded[id] || uploaded[id] >= Date.now() - LEARN_SHADOW_BACKFILL_LOOKBACK_MS)
-      .sort((a, b) => Number(uploaded[b] || 0) - Number(uploaded[a] || 0))
-      .slice(0, LEARN_SHADOW_BACKFILL_MAX_IDS);
-    const oldRows = await learnFetchRowsFast(env, userKey, recent, LEARN_SHADOW_BACKFILL_MAX_IDS);
-    const oldMatches = oldRows.filter(row => {
-      const entry = learnShadowEntry(row);
-      return !!entry && entry.eventDateMs >= fromMs && entry.eventDateMs < toMs;
-    });
-    if (oldMatches.length) {
-      await learnShadowIndexWrite(env, userKey, oldMatches);
-      const found = new Map(entries.map(e => [String(e.id), e]));
-      oldMatches.forEach(row => { const e = learnShadowEntry(row); if (e) found.set(e.id, e); });
-      entries = Array.from(found.values());
-    }
-    didBackfill = true;
-    if (!ids.truncated) {
-      for (const day of days) {
-        const prefix = LEARN_V1_PREFIX + userKey + "/shadow-index/" + day + "/";
-        await env.BRAIN_BUCKET.put(prefix + "_backfill.json", JSON.stringify({ v: 1, day, at: Date.now(), scanned: recent.length, matched: oldMatches.length }));
-      }
-    }
-  }
+  /* one entry per record: a game moved to another day leaves its old entry behind */
+  const byId = new Map();
+  dayResults.flatMap(x => x.rows || []).forEach(e => { const had = byId.get(String(e.id)); if (!had || Number(e.capturedAtMs) > Number(had.capturedAtMs)) byId.set(String(e.id), e); });
+  const entries = Array.from(byId.values());
   const tombs = await learnTombsLoad(env, userKey);
   const retired = await learnRetiredLoad(env, userKey);
   const leagueParam = String(url.searchParams.get("leagues") || "").trim().toLowerCase();
@@ -5743,7 +5717,7 @@ async function learnShadowFastGet(env, userKey, url) {
     Number(e.eventDateMs) >= fromMs && Number(e.eventDateMs) < toMs &&
     (!wantedLeagues || wantedLeagues.has(String(e.league || "").trim().toLowerCase())))
     .sort((a, b) => Number(a.eventDateMs) - Number(b.eventDateMs) || String(a.id).localeCompare(String(b.id)));
-  if (url.searchParams.get("fields") === "index") return learnJson({ ok: true, v: 1, entries: selected, count: selected.length, backfilled: didBackfill });
+  if (url.searchParams.get("fields") === "index") return learnJson({ ok: true, v: 1, entries: selected, count: selected.length });
   const capped = selected.slice(0, LEARN_SHADOW_FAST_MAX_ROWS);
   const rows = await learnFetchRowsFast(env, userKey, capped.map(e => e.id), LEARN_SHADOW_FAST_MAX_ROWS);
   const verifiedRows = rows.filter(row => {
@@ -5752,8 +5726,7 @@ async function learnShadowFastGet(env, userKey, url) {
   }).sort((a, b) => Number(a.eventDateMs || 0) - Number(b.eventDateMs || 0));
   return learnJson({
     ok: true, v: 1, rows: url.searchParams.get("compact") ? verifiedRows.map(r => BBCompact.compact(r, null, Date.now())) : verifiedRows, count: verifiedRows.length,
-    indexedCount: selected.length, backfilled: didBackfill,
-    truncated: selected.length > capped.length || !!(dayResults.some(x => !x.backfilled) && didBackfill && false)
+    indexedCount: selected.length, truncated: selected.length > capped.length
   });
 }
 async function learnHandleGet(env, userKey, sub, url) {
@@ -5767,8 +5740,13 @@ async function learnHandleGet(env, userKey, sub, url) {
   }
   if (sub === "shadow") return await learnShadowFastGet(env, userKey, url);
   /* Design: the ready predictions of the games to come, one finished file (tools/ready-job.mjs writes it after every background run). It is only handed out, so it
-     takes no computing time however many games it holds; a device that has this very file already is told so. */
+     takes no computing time however many games it holds; a device that has this very file already is told so. With again=1: which games the background run is to
+     predict once more, and which it has just tried without success. */
   if (sub === "ready") {
+    if (url.searchParams.get("again")) {
+      const list = await env.BRAIN_BUCKET.get(LEARN_V1_PREFIX + userKey + "/ready/again.json");
+      return list ? new Response(list.body, { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "no-store" } }) : learnJson({ ok: false, v: 1, error: "nothing_ready" }, 404);
+    }
     const id = String(url.searchParams.get("id") || ""), have = String(url.searchParams.get("have") || "");
     if (id && !LEARN_BATCH_ID_RE.test(id)) return learnJson({ ok: false, v: 1, error: "bad_id" }, 400);
     const key = LEARN_V1_PREFIX + userKey + "/ready/" + (id ? "in/" + id : "all") + ".json.gz";

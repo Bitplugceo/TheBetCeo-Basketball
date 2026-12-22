@@ -87,14 +87,19 @@ const ordinary = Object.assign(make("ORDINARY-001", 4), { shadowSlate: false });
   ok(leagueLimited.status === 200 && leagueLimited.json.rows.length === 1 && leagueLimited.json.rows[0].id === "SHADOW-001", "the day index can be narrowed to the selected league");
 }
 {
-  const legacy = make("LEGACY-SHADOW-001", 34, "ncaa");
-  await BUCKET.put("learn/" + user + "/b/" + legacy.id, JSON.stringify(legacy));
-  const from = base + 86400000, to = base + 2 * 86400000;
-  const q = await get("/learn-sync/v1/shadow?from=" + from + "&to=" + to);
-  ok(q.status === 200 && q.json.rows.some(x => x.id === legacy.id), "pre-index shadow batches are backfilled once and become available");
-  ok(q.json.backfilled === true, "legacy backfill is reported");
-  const prefix = "learn/" + user + "/shadow-index/2026-12-23/_backfill.json";
-  ok(data.has(prefix), "successful legacy backfill is marked to avoid rescanning the full vault on every click");
+  /* the list is answered from its own small entries alone, also on a day nobody has asked for before: reading the records themselves here used to stop the request */
+  const reads = [], get0 = BUCKET.get; BUCKET.get = async key => { reads.push(key); return get0(key); };
+  await BUCKET.put("learn/" + user + "/b/LEGACY-SHADOW-001", JSON.stringify(make("LEGACY-SHADOW-001", 34, "ncaa")));
+  const fault = make("SHADOW-004", 40, "nba", { markets: [{ marketKey: "ft", line: 150.5, pick: "NO PLAY", reason: "NO PLAY — INCOMPLETE VERIFIED L10: X: BBLast10 store read-back failed" }] }), none = make("SHADOW-005", 41, "nba", { markets: [{ marketKey: "ft", line: null, pick: "NO PLAY" }] });
+  await post("/learn-sync/v1/batches", { rows: [fault, none] }); reads.length = 0;
+  const q = await get("/learn-sync/v1/shadow?fields=index&from=" + (base + 86400000) + "&to=" + (base + 2 * 86400000)), by = Object.fromEntries((q.json.entries || []).map(x => [x.id, x]));
+  ok(q.status === 200 && Object.keys(by).sort().join() === "SHADOW-003,SHADOW-004,SHADOW-005", "the list of another day is complete at the first question");
+  ok(!reads.some(k => k.includes("/b/") || k.includes("_backfill")) && !Array.from(data.keys()).some(k => k.includes("_backfill")), "no record is read for it and no marker written");
+  ok(by["SHADOW-003"].hasLine === true && by["SHADOW-003"].broken === false && by["SHADOW-004"].hasLine === true && by["SHADOW-004"].broken === true && by["SHADOW-005"].hasLine === false, "it says which game has no line and which answer was only a fault");
+  const later = Object.assign({}, fault, { eventDateMs: base + 50 * 3600000, capturedAtMs: fault.capturedAtMs + 60000 }); await post("/learn-sync/v1/batches", { rows: [later] });
+  const both = await get("/learn-sync/v1/shadow?fields=index&from=" + (base + 86400000) + "&to=" + (base + 3 * 86400000));
+  ok(both.json.entries.filter(x => x.id === "SHADOW-004").length === 1 && both.json.entries.find(x => x.id === "SHADOW-004").eventDateMs === later.eventDateMs, "a game moved to another day stands in the list once, with its new time");
+  BUCKET.get = get0;
 }
 {
   const d = await post("/learn-sync/v1/delete", { ids: ["SHADOW-001"] });
