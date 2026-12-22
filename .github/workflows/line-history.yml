@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "dry (only show the coverage) or write"
+        description: "dry (only show the coverage), write, or names (compare the team names of the sources, only reads)"
         required: false
         default: "dry"
 
@@ -32,4 +32,4 @@ jobs:
           CF_ACC: c5da7775c48475130285f1ebafd15c20
           MODE: ${{ github.event_name == 'schedule' && 'write' || github.event.inputs.mode || 'dry' }}
         run: |
-          if [ "$MODE" = "write" ]; then node tools/line-history-job.mjs --write; else node tools/line-history-job.mjs; fi
+          if [ "$MODE" = "names" ]; then node tools/names-job.mjs; elif [ "$MODE" = "write" ]; then node tools/line-history-job.mjs --write; else node tools/line-history-job.mjs; fi
