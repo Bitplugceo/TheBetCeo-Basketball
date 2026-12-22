@@ -339,6 +339,15 @@ var SKIP_PREFIX = [ "BB_OMEGA_KV_", "snapshot_", "BB_DUR_" ];
 var SKIP_EXACT = {
 engineVolCache_v1: 1
 };
+/* Design: The phone's small storage holds about five million characters. A copy of the open screen once took nearly all of them; from then on every
+   other save failed, and a failed save of the last ten games turned each pick into NO PLAY. So the copies below, which can be made or loaded again, stay
+   small, make room for any save that does not fit, and are never brought back from the large storage. The caches may move to the large storage. What
+   still does not fit is kept there and read from there, also after the next start. A full phone never costs a prediction. */
+var COPIES = [ "BB_PWA_WORKSPACE_V2", "BB_PWA_CONTINUITY_V1", "BB_SP_LIST_CACHE_V2", "BB_LAST20_V1", "BB_NET_FAILS_V2", "BB_ERR_NOTES_V2" ], SCREEN_CHARS = 2e5;
+var CACHES = /^(BB_EURO_BOXSCORE_CACHE_V1|BB_SR_PERIODS_V1|BB_SPORTY_MATCHES|BB_LIVE_SNAPSHOTS|BB_HIST_LEDGER_V1|bb_engine_line_memory_v1|BB_ESPN_STANDINGS_HISTORY_V1_.*)$/, LARGE_KEY = "BB_DUR_LARGE_ONLY";
+COPIES.forEach(function(k) {
+SKIP_EXACT[k] = 1;
+});
 var TRIM_GAMES = 1500, BACKUP_DAYS = 3;
 var ls = null;
 try {
@@ -362,7 +371,8 @@ lastBackup: 0,
 lastFlushAt: 0,
 error: ""
 };
-var dirty = {}, early = {}, overflow = {}, dirtyTimer = null, dirtyRetries = 0;
+/* held: the keys whose value the large storage holds word for word */
+var dirty = {}, early = {}, overflow = {}, held = {}, dirtyTimer = null, dirtyRetries = 0;
 var bigMem = {}, bigPending = {}, bigIdbTimer = null, bigLsTimer = null, bigCountT = {}, bigDirty = {};
 function qxInv(k) {
 try {
@@ -507,6 +517,7 @@ res(null);
 function note(k) {
 if (skipKey(k) || BIG[k]) return;
 dirty[k] = 1;
+delete held[k];
 if (!st.hydrated) early[k] = 1;
 if (!dirtyTimer) dirtyTimer = setTimeout(function() {
 dirtyTimer = null;
@@ -534,6 +545,16 @@ t: now()
 if (ok) {
 st.lastFlushAt = now();
 dirtyRetries = 0;
+keys.forEach(function(k) {
+if (!dirty[k]) held[k] = 1;
+});
+if (!markLarge()) keys.some(function(k) {
+if (!held[k] || !hasOwn.call(overflow, k)) return false;
+try {
+origRem.call(ls, k);
+} catch (_e) {}
+return markLarge();
+});
 } else {
 keys.forEach(function(k) {
 dirty[k] = 1;
@@ -546,6 +567,66 @@ flushDirty();
 return !!ok;
 });
 }
+/* the keys whose newest value stands in the large storage only: the next start takes it from there, not the older one here */
+function markLarge() {
+try {
+var ks = Object.keys(overflow);
+if (ks.length) origSet.call(ls, LARGE_KEY, JSON.stringify(ks)); else if (origGet.call(ls, LARGE_KEY) != null) origRem.call(ls, LARGE_KEY);
+return true;
+} catch (_e) {
+return false;
+}
+}
+/* step 0: the copies go; step 1: the caches move, as soon as the large storage holds them word for word */
+function makeRoom(key, step) {
+var list = [];
+try {
+for (var i = 0; i < ls.length; i++) {
+var k = ls.key(i);
+if (k && k !== key) list.push([ k, (origGet.call(ls, k) || "").length ]);
+}
+if (!step) list = list.filter(function(x) {
+return COPIES.indexOf(x[0]) >= 0 || skipKey(x[0]) && x[0].indexOf("BB_DUR_") !== 0 && x[0].indexOf("BB_OMEGA_KV_") !== 0;
+}); else list = list.filter(function(x) {
+return held[x[0]] === 1 && CACHES.test(x[0]);
+});
+list.forEach(function(x) {
+if (step) overflow[x[0]] = origGet.call(ls, x[0]);
+origRem.call(ls, x[0]);
+});
+if (step && list.length) markLarge();
+} catch (_e) {
+return false;
+}
+st.madeRoom = (st.madeRoom || 0) + list.length;
+return list.length > 0;
+}
+/* the full copy of the screen stands in its own large storage; here only its fields stay */
+function shrinkScreenCopy() {
+try {
+var k = COPIES[0], raw = origGet.call(ls, k);
+if (!raw || raw.length <= SCREEN_CHARS) return;
+origRem.call(ls, k);
+var s = JSON.parse(raw);
+s.results = null;
+s.runtime = null;
+var small = JSON.stringify(s);
+if (small.length <= SCREEN_CHARS) origSet.call(ls, k, small);
+} catch (_e) {}
+}
+/* what takes the space, longest first */
+function spaceByKey(n) {
+var list = [];
+try {
+for (var i = 0; i < ls.length; i++) {
+var k = ls.key(i);
+if (k) list.push([ k, k.length + (origGet.call(ls, k) || "").length ]);
+}
+} catch (_e) {}
+return list.sort(function(a, b) {
+return b[1] - a[1];
+}).slice(0, n || 8);
+}
 if (ls && typeof Storage !== "undefined" && Storage.prototype) {
 origSet = Storage.prototype.setItem;
 origGet = Storage.prototype.getItem;
@@ -553,21 +634,29 @@ origRem = Storage.prototype.removeItem;
 origClear = Storage.prototype.clear;
 Storage.prototype.setItem = function(k, v) {
 if (this !== ls) return origSet.apply(this, arguments);
-var key = String(k);
-try {
+var key = String(k), step = skipKey(key) ? 2 : 0;
+for (;;) try {
 var r = origSet.apply(this, arguments);
+if (hasOwn.call(overflow, key)) {
 delete overflow[key];
+markLarge();
+}
 qxInv(key);
 note(key);
 return r;
 } catch (e) {
-if (!skipKey(key) && !BIG[key]) {
+var room = false;
+while (step < 2 && !room) room = makeRoom(key, step++);
+if (room) continue;
+st.fullSaves = (st.fullSaves || 0) + 1;
+if (skipKey(key) || BIG[key]) throw e;
 overflow[key] = String(v);
 note(key);
-}
+if (st.idbOk || !st.hydrated && window.indexedDB) return;
 throw e;
 }
 };
+shrinkScreenCopy();
 Storage.prototype.getItem = function(k) {
 if (this === ls && hasOwn.call(overflow, k)) return overflow[k];
 return origGet.apply(this, arguments);
@@ -804,7 +893,7 @@ cur.continue();
 };
 return out;
 }).then(function(all) {
-var restored = [];
+var restored = [], stale = [], newest = parse(lsGet(LARGE_KEY)) || [];
 if (all) {
 var big = {};
 all.keys.forEach(function(k, i) {
@@ -814,9 +903,14 @@ if (BIG[k]) {
 big[k] = rec.v;
 return;
 }
+if (COPIES.indexOf(k) >= 0) {
+stale.push(k);
+return;
+}
 if (skipKey(k) || !ls) return;
 var cur = lsGet(k);
-var want = cur == null || early[k] && cur.length < 2e3 && rec.v.length > 2e4;
+if (cur === rec.v && !dirty[k]) held[k] = 1;
+var want = cur == null || early[k] && cur.length < 2e3 && rec.v.length > 2e4 || newest.indexOf(k) >= 0 && (!early[k] || cur.length < rec.v.length);
 if (want && !hasOwn.call(overflow, k)) {
 try {
 lsSet(k, rec.v);
@@ -827,6 +921,12 @@ restored.push(k);
 }
 });
 st.lsKeysMirrored = all.keys.length;
+if (newest.length) markLarge();
+if (stale.length) tx([ "ls" ], "readwrite", function(t) {
+stale.forEach(function(k) {
+t.objectStore("ls").delete(k);
+});
+});
 Object.keys(BIG).forEach(function(k) {
 var merged = mergeStores([ parse(big[k]), parse(lsGet(k)), parse(bigPending[k]) ]);
 var n = Object.keys(merged.games).length;
@@ -1559,6 +1659,9 @@ if (v.lastError) h += '<div class="muted">' + esc(String(v.lastError)) + "</div>
 }
 } catch (_ve) {}
 h += row("Browser protection", st.persisted === true ? "Granted" : st.persisted === false ? "Not granted" : "Checking…");
+h += row("Small storage, longest first", esc(spaceByKey(8).map(function(x) {
+return x[0].slice(0, 40) + " " + Math.round(x[1] / 1024) + " KB";
+}).join(" · ")) + (st.madeRoom ? " · made room " + st.madeRoom + " times" : "") + (Object.keys(overflow).length ? " · in the large storage only: " + Object.keys(overflow).length : ""));
 h += row("Last backup", esc(fmt(last)));
 if (st.restored.length) h += row("Recovered at start", st.restored.length + " items");
 if (st.error) h += '<div class="muted">' + esc(st.error) + "</div>";
@@ -1601,6 +1704,8 @@ panelHtml: panelHtml,
 status: function() {
 return st;
 },
+spaceByKey: spaceByKey,
+SCREEN_CHARS: SCREEN_CHARS,
 ready: hydrate,
 flushBig: flushBigStores,
 flush: function() {
@@ -66158,7 +66263,7 @@ if (!p) return out;
 const noPlay = !p.pick || p.pick === "NO PLAY" || p.pick === "NaN";
 const g = typeof bbCanonicalPredictionGrade === "function" ? bbCanonicalPredictionGrade(p) : bbNormalizeGradeLabel(p.confidence || p.confidenceGrade || "");
 let why1 = ""; if (noPlay) { try { why1 = String(typeof humanizeNoPlayReason === "function" ? humanizeNoPlayReason(p) : "").split(/(?<=[.])\s+(?=[A-Z])/)[0].trim().replace(/\.$/, ""); } catch (_hr) { why1 = ""; } }
-out.push("Grade: " + (noPlay ? "NO PLAY" + (why1 ? " — " + why1 : "") : (/^[ABC]$/.test(String(g)) ? g : "—")));
+out.push("Grade: " + (noPlay ? "NO PLAY" + (why1 ? " — " + String(why1).replace(/^NO PLAY\s*—\s*/, "") : "") : (/^[ABC]$/.test(String(g)) ? g : "—")));
 const st = p.sevenTen;
 if (st && st.h2h && Number(st.h2h.used) > 0) out.push("H2H check: " + Number(st.h2h.hits) + "/" + Number(st.h2h.used) + " same-market meetings (needed " + Number(st.h2h.requiredHits) + ") — " + (st.status === "FAIL" ? "failed" : "passed"));
 else out.push("H2H check: " + (p.hasH2H === true ? "passed" : "no qualifying meetings"));
@@ -102341,7 +102446,8 @@ var dbPromise = null;
 var startupState = null;
 var userInteracted = false;
 var startupTimers = [];
-var maxLocalChars = 42e5;
+/* Design: The whole screen is kept in the large storage; the small one, which every other save needs, gets only the fields when the screen is long. */
+var maxLocalChars = window.bbDurable && window.bbDurable.SCREEN_CHARS || 2e5;
 var dirty = false, firstDirtyAt = 0, lastFp = "", dirtySeq = 0, saveFailStreak = 0;
 function quickFingerprint() {
 var parts = [], nodes = document.querySelectorAll("input, select, textarea");
@@ -106996,7 +107102,7 @@ else setTimeout(renderPanel, 300);
 (function (root) {
   "use strict";
   var LS_KEY = "BB_LAST20_V1";
-  var MAX_WINDOW = 10;
+  var MAX_WINDOW = 10, MAX_TEAMS = 60;
   var SCHEMA = "bb-last20-v1";
 
   function emptyState() { return { schema: SCHEMA, teams: {} }; }
@@ -107082,8 +107188,12 @@ else setTimeout(renderPanel, 300);
     });
     arr.sort(function (a, b) { return playedMsOf(b) - playedMsOf(a); });
     if (arr.length > MAX_WINDOW) arr.length = MAX_WINDOW;
-    var ok = persist();
-    return { ok: ok, considered: considered, added: added, updated: updated, size: arr.length, dropped: Math.max(0, (added + (arr.length - added)) > MAX_WINDOW ? 0 : 0) };
+    /* Design: The games were read from their source a moment ago and stand here. Whether the phone could also store them says nothing about them, so a full phone
+       never blocks a pick. Only the teams looked at last are stored. */
+    state.at = state.at || {}; state.at[slotKey(leagueKey, teamId)] = Date.now();
+    var names = Object.keys(state.teams); if (names.length > MAX_TEAMS) names.sort(function (a, b) { return (state.at[b] || 0) - (state.at[a] || 0); }).slice(MAX_TEAMS).forEach(function (k) { delete state.teams[k]; delete state.at[k]; });
+    var saved = persist();
+    return { ok: true, saved: saved, considered: considered, added: added, updated: updated, size: arr.length, dropped: 0 };
   }
 
   function getWindow(leagueKey, teamId) {
