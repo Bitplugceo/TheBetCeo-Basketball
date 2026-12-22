@@ -6,7 +6,8 @@ import { bbsListPath } from "../worker/bb-snapshot.js";
 
 export const SB_BASE = "https://www.sportybet.com/api/ng/factsCenter/", CB_BASE = "https://sports-api.cloudbet.com/pub/v2/odds";
 export const SB_HEADERS = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", Accept: "application/json", Referer: "https://www.sportybet.com/ng/", clientid: "web", operid: "2", platform: "web" };
-export const CB_MARKETS = ["moneyline", "handicap", "totals", "team_totals", "total_period_first_half", "total_period_second_half", "2nd_half_total", "1st_half_team_total", "quarter_totals"].map((m) => "basketball." + m);
+/* Cloudbet takes at most 7 markets in one read */
+export const CB_MARKETS = ["totals", "handicap", "moneyline", "team_totals", "total_period_first_half", "1st_half_team_total", "quarter_totals"].map((m) => "basketball." + m), CB_REST = ["2nd_half_total", "total_period_second_half"].map((m) => "basketball." + m);
 const HOUR = 3600e3, wait = (ms) => new Promise((f) => setTimeout(f, ms));
 
 async function get(url, headers) {
@@ -14,7 +15,7 @@ async function get(url, headers) {
   try { const r = await fetch(url, { headers, signal: AbortSignal.timeout(40000) }), text = await r.text(); let js = null; try { js = JSON.parse(text); } catch (_e) { js = null; } return { status: r.status, text, js, ms: Date.now() - t0 }; }
   catch (e) { return { status: 0, text: String(e && e.message || e), js: null, ms: Date.now() - t0 }; }
 }
-export const cbPath = (from, to, more) => "/events?sport=basketball&from=" + Math.floor(from / 1000) + "&to=" + Math.floor(to / 1000) + (more || "") + CB_MARKETS.map((m) => "&markets=" + m).join("");
+export const cbPath = (from, to, more, markets) => "/events?sport=basketball&from=" + Math.floor(from / 1000) + "&to=" + Math.floor(to / 1000) + (more || "") + (markets || CB_MARKETS).map((m) => "&markets=" + m).join("");
 
 async function probe() {
   const now = Date.now(), key = String(process.env.CB_KEY || "").trim(), say = (name, r, more) => console.log(name + ": HTTP " + r.status + ", " + Math.round(r.text.length / 1024) + " kB, " + r.ms + " ms" + (more ? ", " + more : "") + (r.status === 200 && r.js ? "" : " | " + r.text.slice(0, 300).replace(/\s+/g, " ")));
@@ -38,6 +39,7 @@ async function probe() {
   look("Cloudbet 24 h, live=false", await get(CB_BASE + cbPath(now, now + 24 * HOUR, "&live=false"), H)); await wait(1500);
   look("Cloudbet 24 h, live=false, limit 1000", await get(CB_BASE + cbPath(now, now + 24 * HOUR, "&live=false&limit=1000"), H)); await wait(1500);
   look("Cloudbet 24 to 72 h", await get(CB_BASE + cbPath(now + 24 * HOUR, now + 72 * HOUR), H)); await wait(1500);
+  look("Cloudbet 24 h, the two second-half markets", await get(CB_BASE + cbPath(now, now + 24 * HOUR, "", CB_REST), H)); await wait(1500);
   look("Cloudbet NBA with markets", await get(CB_BASE + "/competitions/basketball-usa-nba?" + CB_MARKETS.map((m) => "markets=" + m).join("&"), H));
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv.includes("--probe")) probe().catch((e) => { console.log("::error::Line recorder: " + (e && e.message || e)); process.exit(1); });
