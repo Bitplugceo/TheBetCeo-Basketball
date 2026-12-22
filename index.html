@@ -27482,10 +27482,20 @@ return Number.isFinite(ms) && ms < Date.now();
 return true;
 }
 }
+/* the league's average and spread from the server's file, the same on every device, or null when that file does not know the league */
+function bbSharedLeagueBase(lk) {
+try {
+return window.bbTeamRatings && window.bbTeamRatings.base ? window.bbTeamRatings.base(lk) : null;
+} catch (_e) {
+return null;
+}
+}
 function getLeagueVolLimit(league) {
 const lk = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league) : String(league || "").toLowerCase().trim();
 if (bbStrictFinite(LEAGUE_VOL_LIMITS[lk])) return Number(LEAGUE_VOL_LIMITS[lk]);
-const learned = bbHistoricalCutoffActive() ? null : getLearnedLeagueStats(lk);
+/* Design: every device takes the same spread; what this device has loaded itself counts only for a league the server's file does not know. */
+const _past = bbHistoricalCutoffActive(), _shared = _past ? null : bbSharedLeagueBase(lk);
+const learned = _past ? null : _shared ? _shared.sd > 0 ? { stdev: _shared.sd } : null : getLearnedLeagueStats(lk);
 if (learned && bbStrictFinite(learned.stdev) && Number(learned.stdev) >= 0) {
 return clampNumber(Number(learned.stdev) * BB_TOTAL_SD_FACTOR, VOL_CACHE_MIN_LIMIT, VOL_CACHE_MAX_LIMIT);
 }
@@ -27694,6 +27704,9 @@ var per = period === "h1" || period === "h2" ? period : "ft";
 var lk = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league) : String(league || "").toLowerCase().trim();
 var cut = typeof bbResolvePredictionCutoffMs === "function" ? bbResolvePredictionCutoffMs(null, typeof AppState !== "undefined" ? AppState.context?.data : null) : NaN;
 var upTo = Number.isFinite(cut) && cut < Date.now() ? cut : Date.now(), ck = lk + "|" + per + "|" + (upTo === cut ? cut : "now");
+/* Design: every device takes the same average; this device's own games count only for a league the server's file does not know, and for a look back. */
+var shared = upTo === cut ? null : bbSharedLeagueBase(lk);
+if (shared) return shared[per] > 0 ? shared[per] : fallback;
 var hit = _bbTeamBaseCache[ck];
 if (hit && Date.now() - hit.at < 30 * 6e4) return bbStrictFinite(hit.v) ? hit.v : fallback;
 var st = typeof bbQxStoreLoad === "function" ? bbQxStoreLoad() : null, sum = 0, n = 0, since = upTo - 150 * 864e5;
@@ -70110,6 +70123,8 @@ if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => set
 setTimeout(resolve, 60);
 });
 } catch (_paintYieldError) {}
+/* the league averages of the server's file: at hand after the first start, else at most 8 seconds */
+try { if (window.bbTeamRatings && window.bbTeamRatings.ready) await window.bbTeamRatings.ready(); } catch (_baseWaitError) {}
 try {
 return await bbRunEngineImpl(_bbRunId, _bbRunSnapshot);
 } finally {
@@ -101891,8 +101906,28 @@ setInterval(function () { if (typeof document === "undefined" || !document.hidde
  <script id="bb-team-ratings-v1">(function bbTeamRatingsInstall() {
 "use strict";
 /* Design: The team ratings of the coming games, made by the server every day (tools/ratings-job.mjs). The app reads that file at the start and every
-   three hours, finds its own game in it while it predicts, and saves the rating with the prediction. The learner judges it there; no pick uses it. */
+   three hours, finds its own game in it while it predicts, and saves the rating with the prediction. The learner judges it there; no pick uses it.
+   The same file holds what an average team of each league scores and how far a team's points spread. The live formula takes both from here, so that a
+   game gets the same numbers on every phone and in the background run. A small copy of them stays on the device for the next start. */
 var EVERY_MS = 3 * 36e5, st = { file: null, at: 0, error: null, last: null, newSeasons: 0 }, busy = null;
+var BASE_KEY = "BB_LEAGUE_BASES_V1", BASE_MS = 7 * 864e5, held = null, fixed = null, asked = 0;
+function bases() {
+  if (st.file && st.file.bases) return st.file.bases;
+  if (held === null) { try { held = JSON.parse(localStorage.getItem(BASE_KEY) || "null") || false; } catch (_h) { held = false; } }
+  return held && held.b && Date.now() - Number(held.at) < BASE_MS ? held.b : null;
+}
+/* the league's row of that table; a saved prediction brings the row it was made with, and that one counts for its own game only */
+function row(lk) {
+  var sel = fixed && document.getElementById("fixtureSelect"); if (fixed && fixed.lk === lk && sel && String(sel.value) === fixed.event) return fixed.row;
+  var b = bases(), r = b && Object.prototype.hasOwnProperty.call(b, lk) ? b[lk] : null; return Array.isArray(r) ? r : null;
+}
+function base(lk) { var r = row(lk); return r && { n: r[0], ft: r[1] || 0, h1: r[2] || 0, h2: r[3] || 0, sd: r[4] || 0 }; }
+function fix(lk, r, eventId) { fixed = lk && eventId ? { lk: lk, row: Array.isArray(r) ? r : null, event: String(eventId) } : null; }
+/* resolves at once when the table is known; else it waits for the file, at most 8 seconds, and after a failure not again for five minutes */
+function ready() {
+  if (bases() || Date.now() - asked < 5 * 6e4) return Promise.resolve();
+  asked = Date.now(); return Promise.race([pull(true), new Promise(function (f) { setTimeout(f, 8000); })]);
+}
 function pull(force) {
   if (busy) return busy;
   if (!force && st.file && Date.now() - st.at < EVERY_MS) return Promise.resolve(st.file);
@@ -101902,6 +101937,7 @@ function pull(force) {
       var res = await fetch(base + "/evidence/v1/ratings"); if (!res.ok) throw new Error("HTTP " + res.status);
       var file = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).json(); if (!file || file.v !== 1 || !file.leagues) throw new Error("not a ratings file");
       st.file = file; st.at = Date.now(); st.error = null; st.newSeasons += seasons(file);
+      if (file.bases) try { localStorage.setItem(BASE_KEY, JSON.stringify({ at: file.at, b: file.bases })); } catch (_full) {}
     } catch (e) { st.error = String(e && e.message || e); } finally { busy = null; }
     return st.file;
   })();
@@ -101930,7 +101966,7 @@ function find(league, meta) {
   var when = typeof bbParseEventTimeMs === "function" ? bbParseEventTimeMs(m.eventDate) : Date.parse(m.eventDate);
   return st.last = ev.ratedGame(st.file, { league: league, startMs: when, ids: ids, a: { own: results("aFTScored"), other: results("aFTAllowed") }, b: { own: results("bFTScored"), other: results("bFTAllowed") } });
 }
-window.bbTeamRatings = { state: st, pull: pull, find: find };
+window.bbTeamRatings = { state: st, pull: pull, find: find, base: base, row: row, fix: fix, ready: ready };
 setTimeout(function () { pull(false); }, 6000);
 setInterval(function () { if (!document.hidden) pull(false); }, 30 * 60 * 1000);
 })();</script>
@@ -102024,6 +102060,7 @@ function capture(base, extra) {
     if (o) { snap.fixture.value = String(o.value || ""); snap.fixture.text = String(o.textContent || ""); snap.fixture.dataset = jclone(Object.assign({}, o.dataset)) || {}; }
   } catch (_e) {}
   try { snap.league = String(document.getElementById("leagueSelect").value || ""); } catch (_e) {}
+  try { snap.base = window.bbTeamRatings.row(normalizeLeagueKey(snap.league)); } catch (_e) {}
   Object.assign(snap, extra || {});
   var size = (jsonOf(snap) || "").length;
   if (!size || size > MAX_BYTES) { snap.store = null; size = (jsonOf(snap) || "").length; }
@@ -102062,6 +102099,8 @@ function apply(snap) {
       bbQxStoreSave(st);
     } catch (_e) {}
   }
+  /* the league's average and spread as they were when this prediction was made, for this game only */
+  try { if (snap.base !== undefined) window.bbTeamRatings.fix(normalizeLeagueKey(snap.league), snap.base, snap.fixture && snap.fixture.value); } catch (_e) {}
   ["aAutoTag", "bAutoTag", "h2hAutoTag"].forEach(function (id) { var el = document.getElementById(id); if (el) el.style.display = ""; });
   window.__bbFastApplied = { at: Date.now(), snapshotAt: snap.at, eventId: snap.fixture && snap.fixture.eventId || "" };
   return true;

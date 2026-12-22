@@ -2,7 +2,8 @@
    how near the ratings and the live formula were on the past games, the ratings of every saved prediction of the app as they stood when it was made (for
    the learner), and the ratings of the games still to come (for the app). It asks the storage directly and uses none of the Worker's daily requests.
      bb-seasons/v1/rated.json.gz   { v, id, at, past, games: { "<league>|<game>": { id: the game in the source, t, d, f, m, h, q } } }
-     bb-seasons/v1/next.json.gz    { v, id, at, leagues: { "<competition>": { keys, sids: its running seasons, newest first, h, q, games: [[game, start (s), home, away, t, d, f, m, earlier games, neutral, last games of home, of away], ...] } } }
+     bb-seasons/v1/next.json.gz    { v, id, at, leagues: { "<competition>": { keys, sids: its running seasons, newest first, h, q, games: [[game, start (s), home, away, t, d, f, m, earlier games, neutral, last games of home, of away], ...] } },
+                                     bases: { "<app league>": [games, average points of a team in regular time, in the first half, in the second, spread of a team's points] } }
    CF_TOKEN=... CF_ACC=... node tools/ratings-job.mjs [--write] */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, linkSaved, LIVE, LATER_FROM, MARKETS } from "./backtest-core.mjs"; import { prepare, follow, RATING_ID } from "./ratings-core.mjs"; import { appLeagues } from "./backtest-job.mjs";
@@ -33,6 +34,21 @@ export function rateNext(file, now, P = prepare(file)) {
   const sids = [...new Set([...next.map((g) => g[7]), ...file.games.filter((g) => g[1] * 1000 > now - 120 * 864e5).map((g) => g[9])])].sort((x, y) => y - x);
   return Object.assign({ keys: file.keys || [], sids, h: part.h }, part.q ? { q: part.q } : {}, { games });
 }
+/* Design: what an average team of a league scores, from its games of the last 150 days, and how far a team's points spread around its own average. Every
+   phone and the background run take these two from here; before, each device worked them out from the games it happened to have loaded, and the same game
+   got different numbers on each. One competition gives sums, so that competitions under one league of the app can be put together. */
+const BASE_DAYS = 150, BASE_GAMES = 40;
+export function baseSums(file, now) {
+  const out = { n: 0, s: [0, 0, 0], sq: 0, df: 0 }, teams = new Map(), from = now / 1000 - BASE_DAYS * 86400, to = now / 1000 - 3 * 3600;
+  for (const g of file.games) { if (!(g[1] >= from) || !(g[1] <= to)) continue; out.n++; for (const [me, q] of [[g[2], g[4]], [g[3], g[5]]]) { const all = add(q), h1 = add(q.slice(0, q.length / 2)); out.s[0] += all; out.s[1] += h1; out.s[2] += all - h1; const t = teams.get(me) || teams.set(me, [0, 0, 0]).get(me); t[0]++; t[1] += all; t[2] += all * all; } }
+  for (const [n, x, xx] of teams.values()) if (n > 1) { out.sq += Math.max(0, xx - x * x / n); out.df += n - 1; }
+  return out;
+}
+/* a league with fewer than 40 games in that time gives only their number: then the app's fixed average counts, on every device */
+export function basesOf(list) {
+  const per = {}, r2 = (x) => Math.round(x * 100) / 100; for (const [keys, b] of list) for (const k of new Set(keys)) { const x = per[k] || (per[k] = { n: 0, s: [0, 0, 0], sq: 0, df: 0 }); x.n += b.n; b.s.forEach((v, i) => { x.s[i] += v; }); x.sq += b.sq; x.df += b.df; }
+  return Object.fromEntries(Object.keys(per).sort().map((k) => { const x = per[k]; return [k, x.n < BASE_GAMES ? [x.n] : [x.n, ...x.s.map((v) => r2(v / (2 * x.n))), x.df >= BASE_GAMES ? r2(Math.sqrt(x.sq / x.df)) : 0]]; }));
+}
 /* running seasons the app's own list does not have: without them it refuses the games of that season; it now takes them from the ratings file */
 export function seasonsMissing(leagues, app) {
   const out = []; for (const [ut, l] of Object.entries(leagues)) { const x = app.get(Number(ut)); if (!x || !x.sids.length) continue; const sids = l.sids.filter((s) => !x.sids.includes(s)); if (sids.length) out.push({ ut, key: x.keys.join("+"), sids, games: l.games.length }); }
@@ -46,25 +62,26 @@ if (!isMainThread && workerData && workerData.rate) {
   for (const ut of workerData.rate) try {
     const file = await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"), P = prepare(file), saved = (file.keys || []).flatMap((k) => per[k] || []), own = [];
     if (saved.length) for (const [b, x] of rateSaved(file, rules, saved, P)) own.push([E.eventKeyOf(b), x.n, x.id, x.rate]);
-    parentPort.postMessage({ ut, past: pastMiss(file, rules, P), saved: saved.length, own, next: rateNext(file, workerData.now, P) });
+    parentPort.postMessage({ ut, past: pastMiss(file, rules, P), saved: saved.length, own, next: rateNext(file, workerData.now, P), keys: file.keys || [], base: baseSums(file, workerData.now) });
   } catch (e) { parentPort.postMessage({ ut, why: String(e && e.stack || e) }); }
 }
 async function run() {
   const now = Date.now(), WRITE = process.argv.includes("--write"), store = openStore(), index = await store.json(SS_PREFIX + "index.json"); if (!index) throw new Error("no past seasons are stored yet");
-  const list = Object.entries(index.leagues).filter((x) => x[1].games >= 30).sort((x, y) => y[1].games - x[1].games).map((x) => x[0]), N = 4, sum = {}, best = new Map(), leagues = {}, bad = []; let saved = 0;
+  const list = Object.entries(index.leagues).filter((x) => x[1].games >= 30).sort((x, y) => y[1].games - x[1].games).map((x) => x[0]), N = 4, sum = {}, best = new Map(), leagues = {}, bad = [], level = []; let saved = 0;
   await Promise.all(Array.from({ length: N }, (_, i) => new Promise((done, stop) => {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: { rate: list.filter((_x, k) => k % N === i), now } });
-    w.on("message", (m) => { if (m.why) { bad.push(m.ut + ": " + m.why); return; } saved += m.saved; for (const k of Object.keys(m.past)) { const c = sum[k] || (sum[k] = [0, 0, 0, 0, 0, 0]); m.past[k].forEach((v, j) => { c[j] += v; }); } for (const [k, n, id, rate] of m.own) if (!best.has(k) || n > best.get(k).n) best.set(k, { n, rate: Object.assign({ id }, rate) }); if (m.next) leagues[m.ut] = m.next; });
+    w.on("message", (m) => { if (m.why) { bad.push(m.ut + ": " + m.why); return; } saved += m.saved; for (const k of Object.keys(m.past)) { const c = sum[k] || (sum[k] = [0, 0, 0, 0, 0, 0]); m.past[k].forEach((v, j) => { c[j] += v; }); } for (const [k, n, id, rate] of m.own) if (!best.has(k) || n > best.get(k).n) best.set(k, { n, rate: Object.assign({ id }, rate) }); if (m.next) leagues[m.ut] = m.next; if (m.keys.length) level.push([m.keys, m.base]); });
     w.on("error", stop); w.on("exit", (c) => (c ? stop(new Error("a thread stopped")) : done()));
   })));
   /* one damaged competition may be missing for a day, many may not */
   if (bad.length > 0.05 * list.length) throw new Error(bad.length + " of " + list.length + " competitions could not be rated: " + bad.slice(0, 3).join(", ")); if (!sum.ft) throw new Error("no past game could be judged");
   const markets = {}; for (const m of MARKETS) if (sum[m]) { const c = sum[m]; markets[m] = { n: c[0], formula: r3(c[1] / c[0]), ratings: r3(c[2] / c[0]), n2: c[3], formula2: r3(c[4] / c[3]), ratings2: r3(c[5] / c[3]) }; }
-  const past = { formula: E.FORMULA_ID, laterFromMs: LATER_FROM * 1000, markets }, rated = { v: 1, id: RATING_ID, at: now, past, games: Object.fromEntries([...best].map(([k, x]) => [k, x.rate])) }, next = { v: 1, id: E.RATED_ID + "/" + RATING_ID, at: now, leagues }, coming = Object.values(leagues).flatMap((l) => l.games), days = {};
+  const past = { formula: E.FORMULA_ID, laterFromMs: LATER_FROM * 1000, markets }, rated = { v: 1, id: RATING_ID, at: now, past, games: Object.fromEntries([...best].map(([k, x]) => [k, x.rate])) }, bases = basesOf(level), next = { v: 1, id: E.RATED_ID + "/" + RATING_ID, at: now, leagues, bases }, coming = Object.values(leagues).flatMap((l) => l.games), days = {};
   console.log("Ratings " + next.id + " in " + Math.round((Date.now() - now) / 1000) + " s. Average miss on the past games, live formula | ratings; and since " + new Date(LATER_FROM * 1000).toISOString().slice(0, 10) + ":");
   for (const m of Object.keys(markets)) { const x = markets[m]; console.log("  " + m + ": " + x.n + " games " + x.formula + " | " + x.ratings + "; since then " + x.n2 + " games " + x.formula2 + " | " + x.ratings2); }
   console.log("Saved predictions of the app that were rated as of their own time: " + best.size + " games (of " + saved + " saved records with their last ten games in these competitions).");
   coming.forEach((g) => { const d = new Date(g[1] * 1000).toISOString().slice(0, 10), x = days[d] || (days[d] = [0, 0]); x[0]++; if (g[8] >= 5) x[1]++; }); console.log("Games to come: " + coming.length + " in " + Object.keys(leagues).length + " competitions; by day, all and with five earlier games of both teams: " + (Object.keys(days).sort().map((d) => d + " " + days[d].join("/")).join(", ") || "none"));
+  console.log("League averages for every device: " + Object.values(bases).filter((x) => x.length > 1).length + " leagues with " + BASE_GAMES + " games or more in the last " + BASE_DAYS + " days, " + Object.values(bases).filter((x) => x.length === 1).length + " with fewer (they keep the app's fixed average).");
   const app = appLeagues(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")), gone = seasonsMissing(leagues, app), foreign = Object.entries(leagues).filter(([ut]) => !app.has(Number(ut)));
   console.log("Running seasons the app's own list does not have: " + gone.length + " leagues with " + gone.reduce((a, x) => a + x.games, 0) + " games to come" + (gone.length ? ": " + gone.slice(0, 20).map((x) => x.key + " " + x.sids.join("/") + " (" + x.games + ")").join(", ") : "") + ". Competitions with games to come that the app does not know at all: " + foreign.length + ".");
   if (!(markets.ft.ratings2 < markets.ft.formula2)) throw new Error("the ratings are no longer nearer than the live formula on the past games; nothing is stored");
