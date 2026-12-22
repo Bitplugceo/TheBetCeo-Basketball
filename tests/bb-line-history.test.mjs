@@ -94,9 +94,10 @@ const pieces = (B) => [...B.m.keys()].filter((k) => k.startsWith(L.LH_PREFIX + "
   const sbPiece = sb.length && JSON.parse(B.m.get(L.LH_PREFIX + "raw/" + sb[0]));
   ok("timer: the page the snapshot read is recorded, with one request in all", a.length === 1 && a[0].includes("pcUpcomingEvents") && sb.length === 1 && sbPiece.g[0].m["225"].length === 5 && sbPiece.g[0].m["225"][2][1] === 5000, a);
   ok("timer: the snapshot itself is stored as before", JSON.parse(B.m.get("bb-sb-snapshot/v1/snap.json")).events.length === 1 && JSON.parse(B.m.get("bb-sb-snapshot/v1/meta.json")).lastCron.job === "snapshot" && !/probability/.test(B.m.get("bb-sb-snapshot/v1/snap.json")));
-  const next = []; for (let i = 0; i < 5; i++) next.push(await run());
+  /* until 08:00 UTC yesterday's games are read as well */
+  const days = new Date().getUTCHours() < 8 ? 4 : 3, next = []; for (let i = 0; i < days + 2; i++) next.push(await run());
   const cb = pieces(B).filter((k) => k.startsWith("cb-")), cbPiece = cb.length && JSON.parse(B.m.get(L.LH_PREFIX + "raw/" + cb[0]));
-  ok("timer: free runs make one request each: three days of Cloudbet and the scores, then nothing", next.slice(0, 4).every((x) => x.length === 1) && next[4].length === 0 && next.flat().filter((u) => /cloudbet\.com.*fixtures\?sport=basketball&date=\d{4}-\d\d-\d\d$/.test(u)).length === 3 && next.flat().filter((u) => /sport_matches\/2\/\d{4}-\d\d-\d\d\/1$/.test(u)).length === 1, next);
+  ok("timer: free runs make one request each: every day of Cloudbet and the scores, then nothing", next.slice(0, days + 1).every((x) => x.length === 1) && next[days + 1].length === 0 && next.flat().filter((u) => /cloudbet\.com.*fixtures\?sport=basketball&date=\d{4}-\d\d-\d\d$/.test(u)).length === days && next.flat().filter((u) => /sport_matches\/2\/\d{4}-\d\d-\d\d\/1$/.test(u)).length === 1, next);
   ok("timer: Cloudbet's lines go through the Worker's own reader", cb.length === 1 && cbPiece.g[0].h === "Brooklyn Nets" && J(cbPiece.g[0].m) === J({ 225: [[221.5, 5132, 1, 185, 195]] }) && pieces(B).filter((k) => k.startsWith("sr-")).length === 1, cbPiece);
 }
 

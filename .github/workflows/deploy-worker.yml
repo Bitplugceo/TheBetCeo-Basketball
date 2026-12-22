@@ -22,6 +22,8 @@ on:
       - "tests/bb-line-history.test.mjs"
       - "tests/bb-list-light.test.mjs"
       - "tests/bb-live-off.test.mjs"
+      - "tests/bb-tracker-light.test.mjs"
+      - "tests/app-light-open.test.mjs"
       - "tests/bb-pick-number.test.mjs"
       - "tests/bb-pin-guard.test.mjs"
       - "tests/bb-pin-lock.test.mjs"

@@ -3679,10 +3679,13 @@ function tk3EmptyManifest() {
   return { v: 3, rev: 0, updatedAt: null, stats: { total: 0, settled: 0, wins: 0, losses: 0, pushes: 0, pending: 0 }, chunks: {}, snaps: {}, tomb: [], lmRev: 0 };
 }
 __name(tk3EmptyManifest, "tk3EmptyManifest");
+/* Design: Working data of a prediction is not kept in the synced tracker. */
+const TK3_DROP = new Set(["windowIdentities", "resolvedConfig"]);
+const TK3_SETTLED_DROP = new Set(["h2hCompetition", "phase1Qualification", "adjustmentDependence", "marketIntegrity"]);
 function tk3Lean(p) {
-  const o = {};
+  const o = {}, settled = tk3IsSettled(p);
   for (const k in p) {
-    if (k === "snapshot")
+    if (k === "snapshot" || TK3_DROP.has(k) || settled && TK3_SETTLED_DROP.has(k))
       continue;
     if (k.charCodeAt(0) === 95 && k !== "_hasSnap")
       continue;
@@ -4173,7 +4176,7 @@ async function tk3DeltaAttempt(env, userKey, body, picks, deletes) {
       return tk3Err(500, "manifest_corrupt");
     }
   } else {
-    if (await tk3HasV2(env, userKey))
+    if (body.migrate !== true && await tk3HasV2(env, userKey))
       return tk3Err(409, "not_migrated");
     manifest = tk3EmptyManifest();
   }
@@ -6172,6 +6175,9 @@ async function appMirrorRoute(request, url, repoPath) {
   try { r = await fetch(APP_MIRROR_ORIGIN + repoPath + file, { cf: { cacheTtl: 20, cacheEverything: true } }); }
   catch (_e) { return new Response("github unreachable", { status: 502, headers: H }); }
   if (!r.ok) return new Response("github " + r.status, { status: r.status === 404 ? 404 : 502, headers: H });
+  const tag = String(r.headers.get("ETag") || "").replace(/^W\//, "");
+  if (tag && url.searchParams.get("have") === tag) { try { await r.body.cancel(); } catch (_c) {} return new Response(null, { status: 204, headers: H }); }
+  H["X-App-Tag"] = tag; H["Access-Control-Expose-Headers"] = "X-App-Tag";
   return new Response(r.body, { status: 200, headers: Object.assign({ "Content-Type": APP_MIRROR_TYPES[ext.toLowerCase()] }, H) });
 }
 

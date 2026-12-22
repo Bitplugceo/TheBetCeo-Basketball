@@ -1889,7 +1889,7 @@ document.body.appendChild(btn);
 }
 } catch (_swBtnErr) {}
 });
-navigator.serviceWorker.register("sw-app.js?v=20261219a").then(function(reg) {
+navigator.serviceWorker.register("sw-app.js?v=20261221b").then(function(reg) {
 if (!reg) return;
 var _lastSwCheck = 0;
 window.__bbSwCheckUpdate = function() {
@@ -30192,17 +30192,25 @@ timeout: 1200
 return window.__bbTrackerHydrationPromise;
 }
 if (typeof window !== "undefined") bbStartTrackerHydrationBackground();
+let g_trackerSavedSig = "", g_trackerPushedSig = "";
+function bbTrackerStateCopy(st) {
+return { ...st, activePicks: (st.activePicks || []).slice(), archivedPicks: (st.archivedPicks || []).slice(), deletedSignatures: (st.deletedSignatures || []).slice() };
+}
 async function _saveTrackerStateToLocalUnsafe() {
 try {
 const reconciled = reconcileTrackerBucketConflicts(AppState.tracker.state.activePicks, AppState.tracker.state.archivedPicks);
 AppState.tracker.state.activePicks = reconciled.activePicks;
 AppState.tracker.state.archivedPicks = reconciled.archivedPicks;
 rebuildTrackerStats();
-const payload = JSON.stringify(AppState.tracker.state);
+const _body = JSON.stringify({ ...AppState.tracker.state, updatedAt: undefined });
 const primaryKey = getTrackerLocalStateStableKey();
 if (!primaryKey) {
 throw new Error("Local storage write completely failed (no valid storage key).");
 }
+/* Design: An unchanged tracker is not written again. */
+const _sig = primaryKey + "|" + _body.length + "|" + bbTrackerHash53(_body);
+if (g_trackerSavedSig === _sig) return true;
+const payload = _body.slice(0, -1) + ',"updatedAt":' + JSON.stringify(AppState.tracker.state.updatedAt || null) + "}";
 const writeResult = await writeAsyncStorage(primaryKey, payload);
 if (writeResult === false) {
 throw new Error("Local storage write completely failed (Quota Exceeded or Blocked).");
@@ -30235,6 +30243,7 @@ if (typeof reportSoftFailure === "function") reportSoftFailure("tracker-verify-i
 } catch (_rsfE) {}
 }
 try {
+if (_verified) g_trackerSavedSig = _sig;
 const _rb = document.getElementById("runBtn");
 if (_rb && _rb.style.outline) {
 _rb.style.outline = "";
@@ -30522,7 +30531,20 @@ window.bbLrCompute = bbLrCompute;
 window.bbRenderLearnerSection = bbRenderLearnerSection;
 window.bbRenderLearnerPage = bbRenderLearnerPage;
 }
+/* Design: One screen update works the pool out once. */
+let g_bbPoolMemo = null;
 function getCanonicalTrackedPicksPool() {
+const st = AppState.tracker.state || {}, a = st.activePicks, r = st.archivedPicks, d = st.deletedSignatures;
+let sig = 0;
+[ a, r ].forEach(list => (Array.isArray(list) ? list : []).forEach((p, i) => { if (p) sig = Math.imul(sig, 31) + i + (String(p.resultStatus || "").charCodeAt(0) || 0) * 7 + String(p.updatedAt || p.settledAt || "").length * 13 + (Date.parse(p.updatedAt || "") % 1e9 | 0) + (Number(p.actualScore) | 0) | 0; }));
+const lockN = g_deletedSigLock ? g_deletedSigLock.size : 0;
+if (g_bbPoolMemo && g_bbPoolMemo.a === a && g_bbPoolMemo.r === r && g_bbPoolMemo.d === d && g_bbPoolMemo.an === (a || []).length && g_bbPoolMemo.rn === (r || []).length && g_bbPoolMemo.dn === (d || []).length && g_bbPoolMemo.lockN === lockN && g_bbPoolMemo.sig === sig) return g_bbPoolMemo.out.slice();
+const out = bbBuildCanonicalTrackedPicksPool();
+g_bbPoolMemo = { a: a, r: r, d: d, an: (a || []).length, rn: (r || []).length, dn: (d || []).length, lockN: lockN, sig: sig, out: out };
+Promise.resolve().then(() => { g_bbPoolMemo = null; });
+return out.slice();
+}
+function bbBuildCanonicalTrackedPicksPool() {
 const state = AppState.tracker.state || {};
 const active = Array.isArray(state.activePicks) ? state.activePicks : [];
 const archived = Array.isArray(state.archivedPicks) ? state.archivedPicks : [];
@@ -34851,7 +34873,16 @@ return "&#39;";
 function safeText(str) {
 return escapeHtml(str);
 }
+const g_bbTeamNameMemo = new Map;
 function normalizeTeamName(name) {
+const raw = String(name || ""), known = g_bbTeamNameMemo.get(raw);
+if (known !== undefined) return known;
+const out = bbNormalizeTeamNameText(raw);
+if (g_bbTeamNameMemo.size > 6e3) g_bbTeamNameMemo.clear();
+g_bbTeamNameMemo.set(raw, out);
+return out;
+}
+function bbNormalizeTeamNameText(name) {
 return String(name || "").toLowerCase()
 .replace(/\ba&m\b/g, "a and m").replace(/&/g, " and ").replace(/[.''()<>&"]/g, "").replace(/\bsaint\b/g, "st").replace(/\s+/g, " ").trim();
 }
@@ -37297,10 +37328,33 @@ if (s === "over" || s === "away") return Math.round(-d * 100) / 100;
 return null;
 }
 window.computeClv = computeClv;
+/* Design: A tracked pick keeps what the tracker, reports and settlement show; working data of the prediction is dropped once it is settled. */
+const BB_TRACKER_SETTLED_DROP = new Set([ "windowIdentities", "resolvedConfig", "h2hCompetition", "phase1Qualification", "adjustmentDependence", "marketIntegrity", "edgeVsMarket", "evPerUnit", "noVigProb", "oppositePrice", "marketPrice", "priceFetchedAt", "closingPrice", "closingPriceCapturedAt", "closingLineCapturedAt", "priceClvPct", "closingUnder", "closingOver", "closingNoVigProb", "closingSidePrice", "closingOppPrice", "clvNoVig", "engineBuild", "smartLineApplied", "smartLineMeta", "latestSeenLine", "latestSeenAt", "lineMoveProxy", "massacre", "intelligence" ]);
+const BB_TRACKER_UPLOAD_DROP = new Set([ "windowIdentities", "resolvedConfig" ]);
+const BB_TRACKER_SNAPSHOT_KEEP_MS = 3 * 864e5;
+const g_bbSlimPicks = new WeakSet;
+function bbTrackerSlimMemory(p) {
+const g = p.godsEyeMemory;
+if (!g || typeof g !== "object") return g;
+const o = {};
+[ "pace", "netA", "netB", "aVol", "bVol" ].forEach(k => { if (g[k] != null) o[k] = g[k]; });
+[ "edgePct", "edgePctUnit", "sampleTier", "hasH2H", "trap", "volatilityRatio" ].forEach(k => { if (g[k] != null && (p[k] == null || p[k] === "")) o[k] = g[k]; });
+return o;
+}
+function bbTrackerSlimPick(p, nowMs) {
+const st = String(p && p.resultStatus || "pending").toLowerCase(), settled = st !== "" && st !== "pending", now = nowMs || Date.now(), o = {};
+const born = Date.parse(p && (p.eventDate || p.createdAt) || "") || 0, old = born > 0 && now - born > BB_TRACKER_SNAPSHOT_KEEP_MS;
+for (const k in p) {
+if (settled && BB_TRACKER_SETTLED_DROP.has(k)) continue;
+if (old && (k === "snapshot" && settled || BB_TRACKER_UPLOAD_DROP.has(k))) continue;
+o[k] = p[k];
+}
+if (settled && o.godsEyeMemory) o.godsEyeMemory = bbTrackerSlimMemory(o);
+return o;
+}
 function ensureTrackedPickKeys(pick = {}) {
-const next = {
-...pick
-};
+const next = g_bbSlimPicks.has(pick) ? { ...pick } : bbTrackerSlimPick(pick);
+if (String(next.resultStatus || "pending").toLowerCase() !== "pending" && !next.snapshot) g_bbSlimPicks.add(next);
 next.homeTeam = next.homeTeam || "—";
 next.awayTeam = next.awayTeam || "—";
 next.homeTeamKey = next.homeTeamKey || normalizeTeamName(next.homeTeam);
@@ -38263,8 +38317,10 @@ error: String(localErr?.message || localErr)
 });
 }
 try {
-const snapshot = JSON.parse(JSON.stringify(AppState.tracker.state));
-const pushed = await pushTrackerStateToServer(snapshot);
+const _sentSig = g_trackerSavedSig + "|" + bbTk3ReadDeleteQueue().length;
+if (g_bbTk3Mode === "v3" && g_trackerSavedSig && g_trackerPushedSig === _sentSig && !g_bbSyncRetryNeeded) return;
+const pushed = await pushTrackerStateToServer(bbTrackerStateCopy(AppState.tracker.state));
+if (pushed && pushed.ok && g_bbTk3Mode === "v3") g_trackerPushedSig = _sentSig;
 if (pushed && pushed.ok && pushed.state) {
 const merged = mergeTrackerStates(AppState.tracker.state, pushed.state);
 AppState.tracker.state = normalizeTrackerState(merged);
@@ -38429,6 +38485,7 @@ var BB_TK3_IDS_PER_GET = 40;
 var g_bbTk3Mode = null;
 var g_bbTk3Manifest = null;
 var g_bbTk3Cache = null;
+var g_bbTk3MergedRev = null;
 var g_bbTk3ServerTomb = new Set;
 var g_bbTk3HashMemo = new Map;
 var g_bbTk3SnapLoading = null;
@@ -38484,7 +38541,7 @@ function bbTk3LeanForUpload(p) {
 const o = {};
 for (const k in p) {
 if (k === "snapshot" || k.charCodeAt(0) === 95) continue;
-if (BB_TRACKER_HEAVY_FIELDS.indexOf(k) >= 0) continue;
+if (BB_TRACKER_HEAVY_FIELDS.indexOf(k) >= 0 || BB_TRACKER_UPLOAD_DROP.has(k)) continue;
 o[k] = p[k];
 }
 return o;
@@ -38678,7 +38735,7 @@ const m = g_bbTk3Manifest;
 if (!m || !m.snaps) return 0;
 const st = AppState.tracker.state || {};
 const all = [ ...st.activePicks || [], ...st.archivedPicks || [] ];
-const missing = all.filter(p => p && !p.snapshot && p._hasSnap);
+const missing = all.filter(p => p && !p.snapshot && p._hasSnap && !bbTk3IsSettled(p));
 if (!missing.length) return 0;
 const days = [ ...new Set(missing.map(bbTk3Day)) ].filter(d => m.snaps[d]);
 const cacheRec = await bbTk3SnapCacheRead();
@@ -39147,11 +39204,14 @@ half: !!half
 };
 }
 function pendingTrackedEventIdsByLeague() {
-const byLeague = new Map;
+/* Design: The live clock follows only games that are on now, and only while Tracked Picks is open. */
+const byLeague = new Map, now = Date.now();
 const active = Array.isArray(g_trackerState?.activePicks) ? g_trackerState.activePicks : [];
 active.forEach(p => {
 if (!p?.eventId) return;
 if (String(p.resultStatus || "pending").toLowerCase() !== "pending") return;
+const ts = safeParseDate(p.eventDate);
+if (!ts || now < ts - 5 * 6e4 || now > ts + 5 * 36e5) return;
 const lg = p.league || "";
 if (!byLeague.has(lg)) byLeague.set(lg, new Set);
 byLeague.get(lg).add(String(p.eventId));
@@ -39160,7 +39220,7 @@ return byLeague;
 }
 function bbLivePollDelayMs() {
 try {
-if (g_liveGameStatus && g_liveGameStatus.size > 0) return 28e3;
+if (g_liveGameStatus && g_liveGameStatus.size > 0) return 6e4;
 const now = Date.now();
 const active = Array.isArray(g_trackerState && g_trackerState.activePicks) ? g_trackerState.activePicks : [];
 let earliest = Infinity, anyPending = false;
@@ -39169,7 +39229,7 @@ if (!p || !p.eventId) continue;
 if (String(p.resultStatus || "pending").toLowerCase() !== "pending") continue;
 anyPending = true;
 const ts = safeParseDate(p.eventDate);
-if (!ts) return 6e4;
+if (!ts || now > ts + 5 * 36e5) continue;
 if (ts < earliest) earliest = ts;
 }
 if (!anyPending) return 3e5;
@@ -39188,7 +39248,7 @@ if (!explicit && typeof document !== "undefined" && document.hidden) return;
 const wait = explicit ? Math.max(0, delayMs) : Math.max(bbLivePollDelayMs(), (typeof bbRate429RemainingMs === "function" ? bbRate429RemainingMs() : 0) + 1000);
 _liveClockPollTimer = setTimeout(async () => {
 _liveClockPollTimer = null;
-if (typeof document !== "undefined" && document.hidden) return;
+if (typeof document !== "undefined" && (document.hidden || !document.getElementById("trackerModal")?.classList.contains("open"))) return;
 await pollLiveGameClocks();
 }, wait);
 }
@@ -39420,6 +39480,11 @@ trackerDebug("hydrate start", {
 force: force,
 key: getTrackerUserKey()
 });
+/* Design: When the server has nothing newer than what is on this page, nothing is read, merged or saved again. */
+if (g_bbTk3Mode === "v3" && g_bbTk3MergedRev !== null && !isTrackerStateMeaningfullyEmpty(AppState.tracker.state)) {
+const _m = await bbTk3Serialize(() => bbTk3GetManifest()).catch(() => null);
+if (!_m || _m.rev === g_bbTk3MergedRev) return g_trackerState;
+}
 let localState = await loadTrackerStateFromLocal() || createEmptyTrackerState();
 try {
 const _liveNow = AppState.tracker.state;
@@ -39504,6 +39569,7 @@ return g_trackerState;
 }
 const mergedState = mergeTrackerStates(AppState.tracker.state && !isTrackerStateMeaningfullyEmpty(AppState.tracker.state) ? AppState.tracker.state : localState || {}, serverState);
 normalizeTrackerState(mergedState);
+if (_t3 && g_bbTk3Mode === "v3" && g_bbTk3Manifest) g_bbTk3MergedRev = g_bbTk3Manifest.rev;
 const _bbRepair = bbTrackerRepairSweep();
 await saveTrackerStateToLocal();
 trackerDebug("hydrate merged state", {
@@ -39537,8 +39603,7 @@ const shouldPushMerged = !!(_bbRepair && _bbRepair.changed) || mergedPendingActi
 if (shouldPushMerged) {
 try {
 g_trackerState.updatedAt = (new Date).toISOString();
-const hydrateSnapshot = JSON.parse(JSON.stringify(g_trackerState));
-const pushed = await pushTrackerStateToServer(hydrateSnapshot);
+const pushed = await pushTrackerStateToServer(bbTrackerStateCopy(g_trackerState));
 if (pushed?.ok && pushed?.state) {
 const hydrateMerged = mergeTrackerStates(AppState.tracker.state, pushed.state);
 normalizeTrackerState(hydrateMerged);
@@ -39610,7 +39675,19 @@ const n = pick == null ? NaN : Number(pick.line);
 if (Number.isFinite(n)) return String(n);
 return "noline";
 }
-function makeTrackerActiveMergeKey(pick = {}) {
+/* Design: The merge key is worked out once per set of identity fields. */
+const g_bbMergeKeyMemo = new Map;
+function makeTrackerActiveMergeKey(pick) {
+const p = pick || {};
+const stamp = [ p.league, p.eventId, p.gameId, p.fixtureId, p.sportyEventId, p.homeTeam, p.teamAName, p.teamA, p.awayTeam, p.teamBName, p.teamB, p.eventDate, p.startTime, p.kickoffTime, p.scheduledAt, p.id, p.pickId, p.signature, p.createdAt, p.createdAt ? "" : p.updatedAt, p.marketKey, p.side, trackedLineSegment(p) ].join("\u0001");
+const known = p.createdAt ? g_bbMergeKeyMemo.get(stamp) : undefined;
+if (known !== undefined) return known;
+const key = bbTrackerBuildMergeKey(p);
+if (g_bbMergeKeyMemo.size > 12e3) g_bbMergeKeyMemo.clear();
+if (p.createdAt) g_bbMergeKeyMemo.set(stamp, key);
+return key;
+}
+function bbTrackerBuildMergeKey(pick = {}) {
 const safe = ensureTrackedPickKeys(pick);
 return [ typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(safe.league || "") : String(safe.league || "").toLowerCase().trim(), String(safe.eventId || function() {
 const names = [ safe.homeTeam || safe.teamAName || safe.teamA || "", safe.awayTeam || safe.teamBName || safe.teamB || "" ].map(v => typeof bbNormTeam === "function" ? bbNormTeam(v).join(" ") : String(v).toLowerCase().trim()).filter(Boolean).sort();
@@ -39967,7 +40044,7 @@ function bbTrackerRepairIsStalePending(pick, now) {
 const status = String(pick && pick.resultStatus || "pending").toLowerCase();
 if (status !== "pending") return false;
 if (!(Number(typeof window !== "undefined" && window.__bbSettlePassAt) > 0)) return false;
-const gameTs = typeof safeParseDate === "function" ? safeParseDate(pick.eventDate) : Date.parse(String(pick.eventDate || "")) || 0;
+const gameTs = safeParseDate(pick.eventDate) || safeParseDate(pick.createdAt);
 return gameTs > 0 && now - gameTs >= BB_TRACKER_STALE_PENDING_DELETE_MS;
 }
 function bbTrackerRepairSweep() {
@@ -42961,6 +43038,14 @@ error: _e?.message || String(_e)
 }
 return engineGrade;
 }
+/* Design: A result is asked for only when the game can be over, and not again within four minutes. */
+const BB_GAME_CAN_END_MS = 75 * 6e4, BB_RESULT_ASK_GAP_MS = 4 * 6e4;
+const g_bbResultAskedAt = new Map;
+function bbTrackerResultDue(p, now, force) {
+const ts = safeParseDate(p && p.eventDate);
+if (!ts || now - ts < BB_GAME_CAN_END_MS) return false;
+return force || now - (g_bbResultAskedAt.get(String(p.eventId)) || 0) >= BB_RESULT_ASK_GAP_MS;
+}
 async function refreshTrackedPickResults(stageCtx) {
 try {
 if (stageCtx && stageCtx.signal && stageCtx.signal.aborted) return;
@@ -42968,9 +43053,7 @@ if (typeof bbTmBackfillGameScores === "function") {
 if (stageCtx && stageCtx.skipBackfill) {} else if (stageCtx) await bbTmBackfillGameScores({
 signal: stageCtx.signal,
 force: true
-}); else setTimeout(() => {
-bbTmBackfillGameScores().catch(() => {});
-}, 15e3);
+});
 }
 } catch (_tmBf) {
 if (stageCtx) throw _tmBf;
@@ -42985,7 +43068,9 @@ return;
 }
 let changed = false;
 const changedPicks = [];
-const pendingPicks = allBuckets.filter(p => p && p.eventId && (!p.resultStatus || p.resultStatus === "pending") && isTrackerSupportedLeague(p.league));
+const _askNow = Date.now();
+const pendingPicks = allBuckets.filter(p => p && p.eventId && (!p.resultStatus || p.resultStatus === "pending") && isTrackerSupportedLeague(p.league) && bbTrackerResultDue(p, _askNow, !!stageCtx));
+pendingPicks.forEach(p => g_bbResultAskedAt.set(String(p.eventId), _askNow));
 if (pendingPicks.length) {
 const eventEntries = [ ...new Map(pendingPicks.map(p => {
 if (typeof isIncrowdEuroAutoFetchLeague === "function" && isIncrowdEuroAutoFetchLeague(p.league)) {
@@ -44133,8 +44218,11 @@ async function bbArchiveFlushSamples() {
     g_bbArchiveFlushInFlight = false;
   }
 }
+/* Design: A phone sends only your own new picks; back-ups of the tracker and learner stay on the server. */
+function bbArchiveIsPhone() { return window.__bbShadowRun !== true; }
 async function bbArchiveVerifyPendingPicks() {
   if (!bbArchiveUser()) return { ok: false, reason: "no_user" };
+  if (bbArchiveIsPhone()) { await bbArchiveEnsureQueueReady(); return await bbArchiveFlushSamples(); }
   await bbArchiveEnsureQueueReady();
   const st = typeof g_trackerState !== "undefined" ? g_trackerState : null;
   const q = bbArchiveLoadQueue();
@@ -44161,7 +44249,7 @@ async function bbArchiveOnPicksChanged(newPicks) {
     const q = bbArchiveLoadQueue();
     let added = 0;
     (Array.isArray(newPicks) ? newPicks : []).forEach(p => {
-      if (!p || p.isShadow) return;
+      if (!p || p.isShadow || p.autoPick && bbArchiveIsPhone()) return;
       const s = String(p.signature || p.pickId || "");
       if (!s || bbArchiveQueueHas(q, s)) return;
       const rec = bbArchiveBuildPickRecord(p);
@@ -44235,6 +44323,7 @@ async function bbArchivePushTrackerState(force) {
 let g_bbArchiveTrackerFails = 0;
 let g_bbArchiveTrackerNextAt = 0;
 function bbArchiveScheduleTrackerBackup() {
+  if (bbArchiveIsPhone()) return;
   if (g_bbArchiveTrackerTimer) return;
   const wait = Math.max(12000, g_bbArchiveTrackerNextAt - Date.now());
   g_bbArchiveTrackerTimer = setTimeout(() => {
@@ -44261,6 +44350,7 @@ function bbArchiveScheduleLedgerBackup() {
   }, BB_ARCHIVE_LEDGER_SCHEDULE_MS);
 }
 async function bbArchiveBackupLedger(force) {
+  if (!force && bbArchiveIsPhone()) return { ok: true, skipped: true, reason: "server_keeps_it" };
   if (g_bbArchiveLedgerInFlight) return { ok: false, reason: "in_flight" };
   let games = null;
   try {
@@ -52942,6 +53032,8 @@ async function bbTk3PushDeltaInner(state, isExit) {
 if (g_bbTk3Mode !== "v3" || !g_bbTk3Cache || !g_bbTk3Manifest) return null;
 if (typeof bbTk3EnsureDeleteQueueLoaded === "function") await bbTk3EnsureDeleteQueueLoaded();
 const cache = g_bbTk3Cache;
+const _revBefore = g_bbTk3Manifest.rev;
+let _revSteps = 0;
 const idx = bbTk3ServerIndex();
 const deletedList = Array.isArray(state.deletedSignatures) ? state.deletedSignatures : [];
 const items = [];
@@ -53034,7 +53126,7 @@ const trial = {
 picks: body.picks,
 deletes: body.deletes.concat([ item ])
 };
-if (byteLength(trial) <= exitBudget) body.deletes.push(item); else break;
+if (byteLength(trial) <= exitBudget && new Set(trial.deletes.map(d => d.day).filter(Boolean)).size <= BB_TK3_DELTA_MAX_DAYS) body.deletes.push(item); else break;
 }
 for (const item of items) {
 const trial = {
@@ -53064,7 +53156,7 @@ const trial = {
 picks: [],
 deletes: delChunk.concat([ item ])
 };
-if (byteLength(trial) <= normalBudget) {
+if (byteLength(trial) <= normalBudget && new Set(trial.deletes.map(d => d.day).filter(Boolean)).size <= BB_TK3_DELTA_MAX_DAYS) {
 delChunk.push(item);
 continue;
 }
@@ -53171,6 +53263,7 @@ if (row) refetch.add(row.chunk);
 });
 for (const id in cache.chunks) if (!cache.chunks[id].picks.length && !(data.manifest && data.manifest.chunks && data.manifest.chunks[id])) delete cache.chunks[id];
 if (data.manifest && data.manifest.v === 3) {
+if (data.manifest.rev !== g_bbTk3Manifest.rev) _revSteps++;
 g_bbTk3Manifest = data.manifest;
 g_bbTk3ServerTomb = new Set((data.manifest.tomb || []).map(String));
 cache.manifestRev = data.manifest.rev;
@@ -53185,6 +53278,7 @@ cache.lmRev = data.manifest.lmRev || cache.lmRev;
 await bbTk3CacheWrite(cache);
 }
 const m = g_bbTk3Manifest;
+if (g_bbTk3MergedRev === _revBefore && !refetch.size && m.rev === _revBefore + _revSteps) g_bbTk3MergedRev = m.rev;
 const ids = [ ...refetch ].filter(id => m.chunks[id]);
 [ ...refetch ].filter(id => !m.chunks[id]).forEach(id => delete cache.chunks[id]);
 if (ids.length && !isExit) {
@@ -53219,8 +53313,6 @@ const keys = new Set;
 const addTs = ts => {
 if (!ts || !isFinite(ts)) return;
 const d = new Date(ts);
-const utc = d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, "0") + String(d.getUTCDate()).padStart(2, "0");
-keys.add(utc);
 try {
 const parts = new Intl.DateTimeFormat("en-CA", {
 timeZone: "America/New_York",
@@ -53230,8 +53322,7 @@ day: "2-digit"
 }).formatToParts(d);
 const g = t => (parts.find(x => x.type === t) || {}).value || "";
 keys.add(g("year") + g("month") + g("day"));
-} catch (_e) {}
-keys.add(getDateKeyLocal(d));
+} catch (_e) { keys.add(getDateKeyLocal(d)); }
 };
 const active = Array.isArray(g_trackerState && g_trackerState.activePicks) ? g_trackerState.activePicks : [];
 active.forEach(p => {
@@ -53239,7 +53330,7 @@ if (!p || !p.eventId || !eventIds.has(String(p.eventId))) return;
 if (normalizeLeagueKey(p.league || "") !== normalizeLeagueKey(league || "")) return;
 addTs(safeParseDate(p.eventDate));
 });
-addTs(Date.now());
+if (!keys.size) addTs(Date.now());
 return [ ...keys ].filter(Boolean).slice(0, 5);
 }
 /* LOCKED INPUT bbLiveFetchJson: owner order, do not change. */
@@ -53281,7 +53372,7 @@ signal.removeEventListener("abort", _onAbort);
 /* LOCKED INPUT bbLiveFetchEspnEvents: owner order, do not change. */
 async function bbLiveFetchEspnEvents(base, league, eventIds, signal) {
 const found = new Map;
-const urls = [ bbEspnScoreboardUrl(base, "", league) ].concat(bbLiveEspnDateKeys(league, eventIds).map(k => bbEspnScoreboardUrl(base, k, league)));
+const urls = bbLiveEspnDateKeys(league, eventIds).map(k => bbEspnScoreboardUrl(base, k, league));
 const boards = await Promise.all(urls.map(u => bbLiveFetchJson(u, signal, 8e3).catch(() => null)));
 boards.forEach(data => {
 (data && data.events || []).forEach(ev => {
@@ -81872,7 +81963,7 @@ if (btn) {
 btn.disabled = true;
 btn.textContent = "Settling…";
 }
-Promise.resolve(window.bbOmega.catchUpSettle(true)).catch(function(e) {
+Promise.resolve(window.bbOmega.catchUpSettle(true, { user: true })).catch(function(e) {
 alert("Settle failed: " + String(e && e.message || e));
 }).then(function() {
 if (btn) {
@@ -82568,8 +82659,15 @@ trainingEligibleCount: 0
 bbALAddBatch(batch);
 return true;
 }
+/* Design: The old tracker was imported into the learner once; a new phone gets those records from the server. */
 async function bbALTryLegacyMigration(finalAttempt) {
 await bbALInit();
+if (!g_bbAL.legacyTrackerScanned || !g_bbAL.legacyShadowScanned) {
+g_bbAL.legacyTrackerScanned = g_bbAL.legacyShadowScanned = true;
+g_bbAL.legacyMigrationStatus = "COMPLETE · records come from the server";
+bbALSaveMeta();
+return true;
+}
 let importedTracker = 0, importedShadow = 0, foundTrackerState = false;
 const tracker = bbALGetLegacyTrackerState();
 if (!g_bbAL.legacyTrackerScanned && tracker && Array.isArray(tracker.activePicks) && Array.isArray(tracker.archivedPicks)) {
@@ -91066,7 +91164,8 @@ if (n) log("Settle pass: auto-removed " + n + " ungraded record(s) for games old
 }).catch(function(_pe) {});
 }
 } catch (_puErr) {}
-const ev = pendingLedgerEvents().sort((a, b) => a.t - b.t), attempted = new Set;
+/* Design: The server settles learner games; a phone only receives the results. */
+const ev = window.__bbShadowRun === true || options && options.user === true ? pendingLedgerEvents().sort((a, b) => a.t - b.t) : [], attempted = new Set;
 let settled = 0, i = 0, tried = 0, answered = 0, memSettled = 0, feedMiss = 0;
 const missByLeague = new Map;
 const worker = async () => {
