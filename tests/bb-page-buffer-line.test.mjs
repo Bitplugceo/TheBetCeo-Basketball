@@ -1,5 +1,6 @@
 /* BB-BUFFER-LINE-V1: a totals pick moves up to 3 listed ladder lines toward its safe side, by steps only (no price), and is graded
-   on the adjusted line. Test data only (synthetic ladders), never stored. */
+   on the adjusted line. A whole-number line (Cloudbet's UNDER 225) is never used: it becomes a .5 line, wherever it comes from.
+   Test data only (synthetic ladders), never stored. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
 import path from "path"; import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -18,6 +19,22 @@ const R = await page.evaluate(() => {
   out.cEnd = bbBufferCandidates(lad, 156.5, "OVER", 3).map((x) => x.line);
   out.cSingle = bbBufferCandidates([L(160.5)], 160.5, "OVER", 3).length;
   out.cGap = bbBufferCandidates([L(158.5), L(159.5), L(160.5)], 160.5, "OVER", 3).map((x) => x.line);
+  /* whole-number lines: Cloudbet lists every half point, and sometimes only one line */
+  const all = []; for (let x = 150; x <= 170; x += 0.5) all.push(L(x));
+  const show = (l) => l.map((x) => x.line + "|" + x.specifier + "|" + x.steps).join(" ");
+  out.wUnder = show(bbBufferCandidates(all, 160.5, "UNDER", 3)); out.wOver = show(bbBufferCandidates(all, 160.5, "OVER", 3));
+  out.wOnly = show(bbBufferCandidates([L(159), L(160), L(161), L(162)], 160.5, "UNDER", 3)); out.wOnlyOver = show(bbBufferCandidates([L(159), L(160), L(161), L(162)], 160.5, "OVER", 3));
+  out.wFar = bbBufferCandidates([L(170), L(171)], 160.5, "UNDER", 3).length;
+  const one = (id, ln, x) => Object.assign({ id, specifier: "total=" + ln, status: 0, cbMain: true, cbKey: "basketball.totals", outcomes: [{ id: "12", desc: "Over", odds: 1.9, status: 0, isActive: 1 }, { id: "13", desc: "Under", odds: 1.9, status: 0, isActive: 1 }] }, x || {});
+  out.wMain = [bbSportyPickLine([one("225", 225)], "225"), bbSportyPickLine([one("225", 224), one("225", 225), one("225", 226)], "225")].map((x) => x.line + "|" + x.specifier);
+  out.wLadder = bbBufferLadderOf([one("225", 224, { suspended: true }), one("225", 225, { suspended: true }), one("225", 226, { suspended: true })], { mid: "225", line: 225.5, specifier: "total=225.5" }).map((x) => x.line);
+  const hc = (ln, h, a) => ({ id: "16", desc: "Spread", specifier: "hcp=" + ln, status: 0, outcomes: [{ id: "1714", desc: "Home", odds: h, status: 0, isActive: 1 }, { id: "1715", desc: "Away", odds: a, status: 0, isActive: 1 }] });
+  out.wHcp = [bbAutoHandicapFallback([hc(-4, 1.9, 1.9)], "Home", "Away").line, bbAutoHandicapFallback([hc(-3.5, 1.9, 1.9)], "Home", "Away").line];
+  /* typed by hand */
+  const type = (id, v) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); const r = el.value; return r; };
+  out.wTyped = [type("ftMarket", "225"), type("ftMarket", "225.5"), type("ftMarket", "225,"), type("teamAMarket", "111"), type("q1Market", "56"), type("hcpMarket", "-4"), type("hcpMarket", "+4"), type("hcpMarket", "0"), type("hcpMarket", "-3.5"), type("ftMarket", ""), type("ftMarket", "220-230"), type("ftMarket", "0")];
+  out.wParsed = [parseMarketLine("225"), parseMarketLine("225.5"), parseMarketLine("0"), parseMarketRangeMeta("225").low]; type("ftMarket", ""); type("teamAMarket", ""); type("q1Market", "");
+  document.getElementById("hcpMarket").value = "-4"; out.wHand = bbMmHandicapLineFromInput(); type("hcpMarket", "");
   const mkt = (ln, o, u, extra) => Object.assign({ id: "225", specifier: "total=" + ln, status: 0, outcomes: [{ id: "12", desc: "Over " + ln, odds: String(o), isActive: 1 }, { id: "13", desc: "Under " + ln, odds: String(u), isActive: 1 }] }, extra || {});
   const markets = [mkt(159.5, 1.78, 2.0), mkt(160.5, 1.87, 1.93), mkt(161.5, 1.95, 1.8), mkt(158.5, 1.7, 2.1, { suspended: true }), Object.assign(mkt(80.5, 1.9, 1.9), { id: "68" })];
   out.ladder = bbBufferLadderOf(markets, { mid: "225", specifier: "total=160.5" }).map((x) => Object.keys(x).sort().join("+") + ":" + x.line);
@@ -63,6 +80,15 @@ ok("UNDER walks up 3 lines", JSON.stringify(R.cUnder) === "[161.5,162.5,163.5]",
 ok("the end of the ladder stops the walk", JSON.stringify(R.cEnd) === "[155.5]", JSON.stringify(R.cEnd));
 ok("single line: no move", R.cSingle === 0);
 ok("a listed line without a price is still used", JSON.stringify(R.cGap) === "[159.5,158.5]", JSON.stringify(R.cGap));
+ok("whole numbers: UNDER takes the .5 line above, 162 -> 162.5", R.wUnder === "161.5|total=161.5|2 162.5|total=162.5|3", R.wUnder);
+ok("whole numbers: OVER takes the .5 line below, 159 -> 158.5", R.wOver === "159.5|total=159.5|2 158.5|total=158.5|3", R.wOver);
+ok("a list with whole numbers only still gives .5 lines", R.wOnly === "161.5|total=161.5|1 162.5|total=162.5|2" && R.wOnlyOver === "159.5|total=159.5|1 158.5|total=158.5|2", R.wOnly + " / " + R.wOnlyOver);
+ok("a list that does not belong to the line is not used", R.wFar === 0);
+ok("Cloudbet's only line 225 is used as 225.5", JSON.stringify(R.wMain) === '["225.5|total=225.5","225.5|total=225.5"]', JSON.stringify(R.wMain));
+ok("a .5 line made from a whole number keeps its market's own list", JSON.stringify(R.wLadder) === "[224,225,226]", JSON.stringify(R.wLadder));
+ok("handicap -4 is used as -3.5, a .5 handicap stays", JSON.stringify(R.wHcp) === "[-3.5,-3.5]", JSON.stringify(R.wHcp));
+ok("a whole number typed by hand turns into its .5 line; everything else stays", JSON.stringify(R.wTyped) === JSON.stringify(["225.5", "225.5", "225.5", "111.5", "56.5", "-3.5", "+4.5", "+0.5", "-3.5", "", "220-230", "0"]), JSON.stringify(R.wTyped));
+ok("and the engine reads it the same way, even without leaving the box", JSON.stringify(R.wParsed) === "[225.5,225.5,null,225.5]" && R.wHand === -3.5, JSON.stringify([R.wParsed, R.wHand]));
 ok("ladder: same market only, suspended excluded", JSON.stringify(R.ladder) === JSON.stringify(["line+specifier:159.5", "line+specifier:160.5", "line+specifier:161.5"]), JSON.stringify(R.ladder));
 ok("OVER pick buffered to 157.5", R.pO.line === 157.5 && R.pO.pick === "OVER 157.5" && R.pO.steps === 3 && R.pO.mid === 160.5 && R.pO.edge === 12, JSON.stringify(R.pO));
 ok("buffered win probability higher than main line", R.pO.wp > R.pO.before, JSON.stringify(R.pO));

@@ -6083,6 +6083,23 @@ away: sp.aid
 return out;
 }
 /* END LOCKED INPUT */
+/* Design: The engine never uses a whole-number line. Before a side is chosen it becomes the .5 line above it (225 -> 225.5, handicap -4 -> -3.5); a pick on
+   its way to a safer line gets the half point in its own favour (UNDER 225 -> UNDER 225.5, OVER 155 -> OVER 154.5). A line typed by hand follows the same rule. */
+function bbHalfLine(line, side) {
+var n = Number(line);
+return Number.isInteger(n) ? n + (String(side || "").toUpperCase() === "OVER" ? -.5 : .5) : n;
+}
+(function() {
+if (typeof document === "undefined") return;
+document.addEventListener("change", function(e) {
+var el = e && e.target, m = el && /^(?:(hcp)|ft|h1|h2|team[AB](?:Q1)?|h1Team[AB]|hq|lq|q[1-4])Market$/.exec(String(el.id || ""));
+if (!m || !/^\s*[+-]?\d{1,4}(?:[.,]0*)?\s*$/.test(String(el.value || ""))) return;
+var n = Number(String(el.value).replace(",", "."));
+if (!m[1] && !(n > 0)) return;
+var half = bbHalfLine(n);
+el.value = (m[1] && half > 0 ? "+" : "") + half;
+}, true);
+})();
 /* Design: A whole-number handicap line becomes the .5 line above it. */
 /* LOCKED INPUT bbSportyHcpWholeToHalf: owner order, do not change. */
 function bbSportyHcpWholeToHalf(c, all) {
@@ -35174,12 +35191,12 @@ isRange: false,
 invalid: true,
 invalidReason: "Market line must be greater than zero"
 };
-const line = normalizeLine(x);
+const line = bbHalfLine(normalizeLine(x));
 return {
 raw: raw,
 normalizedRaw: normalizedRaw,
-low: x,
-high: x,
+low: line,
+high: line,
 mid: line,
 width: 0,
 rawLow: x,
@@ -64108,7 +64125,7 @@ if (!cands.length) return null;
 cands.sort(function(a, b) {
 return a.score - b.score || Math.abs(a.line) - Math.abs(b.line) || a.line - b.line;
 });
-return cands[0];
+return { line: bbHalfLine(cands[0].line), score: cands[0].score };
 } catch (_e) {
 return null;
 }
@@ -64154,7 +64171,7 @@ return true;
 }
 /* END LOCKED INPUT */
 /* Design: A totals pick moves up to BB_BUFFER_MAX_STEPS listed lines toward its safe side; grade, edge, booking and
-   settlement all use that line. */
+   settlement all use that line. A listed whole number is taken as the .5 line on the pick's safe side. */
 const BB_BUFFER_MAX_STEPS = 3;
 const BB_BUFFER_MARKETS = { ft: "ftMarket", h1: "h1Market", h2: "h2Market", team_a: "teamAMarket", team_b: "teamBMarket", h1_team_a: "h1TeamAMarket", h1_team_b: "h1TeamBMarket", q1: "q1Market", q2: "q2Market", q3: "q3Market", q4: "q4Market", q1_team_a: "teamAQ1Market", q1_team_b: "teamBQ1Market" };
 const BB_BUFFER_EDGE_ONLY_RE = /^(?:edge\s+[+-]?\d+(?:\.\d+)?\s+pts\s+below\s+required|absolute\s+edge\s+\d+(?:\.\d+)?\s+pts\s+below\s+\d+(?:\.\d+)?-point\s+floor)/i;
@@ -64164,13 +64181,15 @@ if (!Array.isArray(ladder) || ladder.length < 2 || !Number.isFinite(Number(mainL
 var up = String(side || "").toUpperCase(), isOver = up === "OVER", isUnder = up === "UNDER";
 if (!isOver && !isUnder) return out;
 var rows = ladder.filter(function(x) { return x && Number.isFinite(Number(x.line)); }).slice().sort(function(a, b) { return a.line - b.line; });
-var i0 = -1;
-rows.forEach(function(x, i) { if (Math.abs(Number(x.line) - Number(mainLine)) < 1e-6) i0 = i; });
-if (i0 < 0) return out;
-for (var k = 1; k <= maxSteps; k++) {
-var r = rows[isOver ? i0 - k : i0 + k];
-if (!r) break;
-out.push({ line: Number(r.line), specifier: String(r.specifier || ""), steps: k });
+var main = Number(mainLine);
+/* the main line has to be on the list, or be the .5 line made from it */
+if (!rows.some(function(x) { return Math.abs(Number(x.line) - main) < .5 + 1e-6; })) return out;
+var beyond = rows.filter(function(x) { return isOver ? Number(x.line) < main - 1e-6 : Number(x.line) > main + 1e-6; });
+if (isOver) beyond.reverse();
+for (var k = 1; k <= maxSteps && k <= beyond.length; k++) {
+var r = beyond[k - 1], ln = bbHalfLine(r.line, up), last = out.length ? out[out.length - 1].line : main;
+if (Math.abs(ln - last) < 1e-6) { if (out.length) out[out.length - 1].steps = k; continue; }
+out.push({ line: ln, specifier: String(r.specifier || "").replace(/total=-?[\d.]+/, "total=" + ln), steps: k });
 }
 return out;
 }
@@ -64275,8 +64294,12 @@ function bbBufferLadderOf(markets, q) {
 if (!q || q.mid == null || !Array.isArray(markets)) return [];
 var mid = String(q.mid), base = String(q.specifier || "").replace(/total=-?[\d.]+/, "total=*");
 if (base.indexOf("total=*") < 0) return [];
-var mainM = null;
-markets.forEach(function(m) { if (m && String(m._rid != null ? m._rid : m.id) === mid && String(m.specifier || "") === String(q.specifier || "")) mainM = mainM || m; });
+var mainM = null, near = Infinity;
+/* the main line's own market, or, for a .5 line made from a whole number, the market of the line next to it */
+markets.forEach(function(m) {
+var sp = String(m && m.specifier || ""), mt = /total=(-?[\d.]+)/.exec(sp), off = mt ? Math.abs(Number(mt[1]) - Number(q.line != null ? q.line : (/total=(-?[\d.]+)/.exec(String(q.specifier || "")) || [])[1])) : NaN;
+if (m && String(m._rid != null ? m._rid : m.id) === mid && sp.replace(/total=-?[\d.]+/, "total=*") === base && off < near) { near = off; mainM = m; }
+});
 var key = mainM && mainM.cbKey ? String(mainM.cbKey) : "";
 var seen = {}, out = [];
 markets.forEach(function(m) {
@@ -96261,7 +96284,7 @@ function bbMmHandicapLineFromInput() {
 try {
 const _el = document.getElementById("hcpMarket");
 const _v = _el ? String(_el.value || "").trim() : "";
-return _v ? Number(_v) : NaN;
+return _v ? bbHalfLine(Number(_v)) : NaN;
 } catch (_he) {
 return NaN;
 }
@@ -98962,7 +98985,7 @@ versionOf: versionOf
        i: [A's part left, B's part left, how much the other team gains].
      A setting: g = how much of a team's distance from the league average counts, wOff = own attack against the other
      defence, hCap = largest weight of the games against each other, lam = how much newer games count, window = games. */
-  var LIVE_BASELINE = Object.freeze({ f: 2, window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 1 });
+  var LIVE_BASELINE = Object.freeze({ f: 2, window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 0.6 });
   var OLD_BASELINE = Object.freeze({ window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8 });
   function fin(v) { return typeof v === "number" && isFinite(v); }
   function h2hWeight(h, divergence, gap) {
@@ -99132,12 +99155,13 @@ versionOf: versionOf
 
   /* Design: Every pick carries the version of the formula that made it: a number, and a code made from the formula's own
      text, so no change of it can go unseen. 1 was the plain average of a team's own attack and the other defence, until
-     16 Dec 2026, 20:26 UTC. 2 counts both from the league's average team. */
+     16 Dec 2026, 20:26 UTC. 2 counted the whole distance of both from the league's average team, until 22 Dec 2026.
+     3 counts 0.6 of that distance: the strength with the smallest misses in every market over 158,638 past games. */
   function codeId(parts) {
     return hash32(parts.map(function (f) { return (typeof f === "string" ? f : typeof f === "function" ? String(f) : JSON.stringify(f)).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, ""); }).join("|")).toString(36);
   }
-  var FORMULA_NO = 2, FORMULA_ID = FORMULA_NO + "." + codeId([LIVE_BASELINE, teamPoints, h2hWeight, fitGame, withShift, marketNumber, recencyBlendMean]);
-  var OLD_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 0.5 })), OLD_UNTIL_MS = Date.UTC(2026, 11, 16, 20, 26), LIVE_FROM_MS = Date.UTC(2026, 11, 16, 20, 29);
+  var FORMULA_NO = 3, FORMULA_ID = FORMULA_NO + "." + codeId([LIVE_BASELINE, teamPoints, h2hWeight, fitGame, withShift, marketNumber, recencyBlendMean]);
+  var OLD_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 0.5 })), SECOND_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 1 })), OLD_UNTIL_MS = Date.UTC(2026, 11, 16, 20, 26), LIVE_FROM_MS = Date.UTC(2026, 11, 16, 20, 29);
   /* the pick's number is the average of 6,000 simulated games, so luck alone moves it by up to about 0.6 */
   var PERIODS = ["ft", "h1", "h2"], SAME_POINTS = 0.75, SAME_FORMULA = 0.05;
   function formOf(b) { var f = b && b.omegaCtx && b.omegaCtx.form; return f && typeof f === "object" && f.ft && teamPoints(f.ft) ? f : null; }
@@ -99177,7 +99201,8 @@ versionOf: versionOf
         var q = form[p] = { v: v, b: b, c: p === "ft" ? 30 : 15 }, m = Math.min(s.aH.length, s.bH.length, 10);
         if (m >= 3) q.h = [mean(s.aH.slice(0, m)), mean(s.bH.slice(0, m)), 0.35, 0.75 * m / (m + 5), p === "ft" ? 16 : 11, 0.12, 2.5];
       });
-      if (form.ft) { g.form = form; g.formula = g.capturedAtMs < OLD_UNTIL_MS ? OLD_FORMULA : null; }
+      /* a game without its inputs is older than formula 3 */
+      if (form.ft) { g.form = form; g.formula = g.capturedAtMs < OLD_UNTIL_MS ? OLD_FORMULA : SECOND_FORMULA; }
     });
     rows.forEach(function (r) {
       var g = r.game, base0 = r.baseProjection, q = /^q([1-4])(_team_[ab])?$/.exec(r.market);
@@ -99251,7 +99276,7 @@ versionOf: versionOf
     rows.forEach(function (r) {
       var g = r.game;
       if (!g || r.baseProjection === null) return;
-      if (r.guessMiss != null && r.market === "ft") miss[g.formula ? "old" : "live"].push(Math.abs(r.guessMiss));
+      if (r.guessMiss != null && r.market === "ft") miss[g.formula === OLD_FORMULA ? "old" : "live"].push(Math.abs(r.guessMiss));
       if (r.again != null && g.ownFormula) {
         var x = same[r.eventKey] || (same[r.eventKey] = { formula: g.sameFormula, picks: true });
         if (Math.abs(r.again - r.baseProjection) > SAME_POINTS) x.picks = false;

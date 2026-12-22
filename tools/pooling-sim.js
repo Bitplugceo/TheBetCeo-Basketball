@@ -4,11 +4,12 @@ const E = require(path.join(__dirname, "..", "shared", "bb-evidence-engine.js"))
 const T0 = Date.UTC(2026, 0, 3), DAY = 864e5;
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
 function gauss(r) { return Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(2 * Math.PI * r()); }
-const TYPES = { fast: { jump: 0.3, jumpSd: 9, drift: 0, base: 110, noise: 7 }, stable: { jump: 0, jumpSd: 0, drift: 0.05, base: 110, noise: 9 }, small_format: { jump: 0.3, jumpSd: 7, drift: 0, base: 75, noise: 6 } };
+const TYPES = { fast: { jump: 0.3, jumpSd: 9, drift: 0, base: 110, noise: 7 }, stable: { jump: 0, jumpSd: 0, drift: 0.05, base: 110, noise: 9 }, clear: { jump: 0, jumpSd: 0, drift: 0.05, base: 110, noise: 2, centred: true }, /* clear: little luck, so nearly the whole distance from the league average is real */ small_format: { jump: 0.3, jumpSd: 7, drift: 0, base: 75, noise: 6 } };
 
 function league(name, type, n, seed, dayOffset) {
   const T = TYPES[type], r = rng(seed), teams = [];
   for (let t = 0; t < 12; t++) teams.push({ o: 4 * gauss(r), d: 4 * gauss(r), hS: [], hA: [] });
+  if (T.centred) ["o", "d"].forEach((k) => { const m = E.mean(teams.map((x) => x[k])); teams.forEach((x) => { x[k] -= m; }); }); /* the base is then really the league's average */
   const out = [];
   for (let i = 0; i < n + 60; i++) {
     let a = Math.floor(r() * 12), b = Math.floor(r() * 11); if (b >= a) b++;

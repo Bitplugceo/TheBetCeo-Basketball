@@ -11,7 +11,7 @@ ok("both halves make up regular time, overtime adds a little to the full game", 
 ok("seen from the other team it is the mirror image", near(back.ft, n.ft) && near(back.team_a, n.team_b) && near(back.h1_team_a, n.h1_team_b) && near(back.q1_team_b, n.q1_team_a) && back.winner === -6);
 const plain = E.ratedNumbers({ t: 140, d: 0, h: 0.49 }); ok("without quarters and without own first halves it still gives halves and teams", plain && near(plain.h1, 0.49 * 140 - 0.27) && plain.q1 === undefined && near(plain.team_a, plain.team_b)); const fast = E.ratedNumbers({ t: 140, d: 0, h: 0.49, f: 73.33, m: 0 }); ok("a team that starts fast lifts the first half by a fifth of it and leaves the full game as it is", near(fast.h1, plain.h1 + 1) && near(fast.h2, plain.h2 - 1) && near(fast.ft, plain.ft)); ok("a missing number gives nothing", [null, {}, { t: 140, d: NaN, h: 0.49 }, { t: 140, d: 1 }, { t: "140", d: 1, h: 0.49 }].every((v) => E.ratedNumbers(v) === null));
 ok("a clear favourite makes the game higher", E.ratedNumbers({ t: 140, d: 25, h: 0.49 }).ft > plain.ft + 1);
-ok("the version is written down on purpose", E.RATED_ID === "1.ck7e5" && RATING_ID === "10bc95u" && E.FORMULA_ID === "2.gjk508", [E.RATED_ID, RATING_ID]);
+ok("the version is written down on purpose", E.RATED_ID === "1.ck7e5" && RATING_ID === "10bc95u" && E.FORMULA_ID === "3.thc8en", [E.RATED_ID, RATING_ID]);
 
 /* a made-up league whose teams' strength is known: 14 teams, home court 4 points, three seasons, a new strength partly kept each year */
 const world = (seed, opt = {}) => {
@@ -24,7 +24,7 @@ const world = (seed, opt = {}) => {
 const w = world(11), rules = appRules(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")), P = prepare(w.file), pos = new Map(P.rows.map((g, i) => [g.id, i]));
 {
   const K = follow(P), e = [0, 0, 0, 0, 0]; replay(w.file, rules, (t) => { const g = P.rows[pos.get(t.g[0])]; if (!K.until(g.t)) return; const r = K.rate(g), [T, M] = w.truth.get(g.id); e[0]++; e[1] += Math.abs(r.t - T); e[2] += Math.abs(t.live.A + t.live.B - T); e[3] += Math.abs(r.d - M); e[4] += Math.abs(t.live.A - t.live.B - M); }, [LIVE]);
-  ok("the ratings come much nearer to the true strength than the live formula", e[0] > 700 && e[1] < 0.55 * e[2] && e[3] < 0.55 * e[4], e.map((v) => Math.round(100 * v / e[0]) / 100));
+  ok("the ratings come much nearer to the true strength than the live formula", e[0] > 700 && e[1] < 0.7 * e[2] && e[3] < 0.55 * e[4], e.map((v) => Math.round(100 * v / e[0]) / 100));
   const court = (home) => { const L = follow(prepare(world(23, { home }).file)); L.until(4e9); return L.D.base; }; ok("the league's home court is learnt from its games", near(K.D.base, 4, 1.3) && near(court(9), 9, 1.3) && near(court(-1), -1, 1.3), [K.D.base, court(9), court(-1)]);
   const m = pastMiss(w.file, rules); ok("the past games say so as well, in every market", Object.keys(m).length === 14 && Object.values(m).every((c) => c[0] > 700 && c[2] < c[1] && c[3] > 200 && c[5] < c[4]) && near(m.ft[0], e[0], 0), m.ft);
 }

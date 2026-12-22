@@ -6,23 +6,25 @@ import fs from "fs"; import path from "path"; import vm from "vm"; import { file
 const dir = path.dirname(fileURLToPath(import.meta.url)), E = require("../shared/bb-evidence-engine.js");
 let pass = 0, fail = 0; const ok = (name, c, extra) => { if (c) pass++; else { fail++; console.log("  FAIL " + name + (extra === undefined ? "" : " — " + (typeof extra === "string" ? extra : JSON.stringify(extra)))); } };
 const near = (a, b, t = 1e-6) => Math.abs(a - b) <= t, sum = (a) => a.reduce((x, y) => x + y, 0);
-const LIVE = E.LIVE_BASELINE, MARKETS = ["ft", "team_a", "team_b", "h1", "h1_team_a", "h1_team_b", "h2"], QUARTERS = ["q1", "q2", "q3", "q4", "q1_team_a", "q1_team_b"];
+const LIVE = E.LIVE_BASELINE, WHOLE = Object.assign({}, LIVE, { g: 1 }), MARKETS = ["ft", "team_a", "team_b", "h1", "h1_team_a", "h1_team_b", "h2"], QUARTERS = ["q1", "q2", "q3", "q4", "q1_team_a", "q1_team_b"];
 
 /* ---------- 1. the formula by hand ---------- */
 {
-  const v = [120, 116, 104, 108], p = E.teamPoints({ v, b: 110, c: 30 }, LIVE);
+  const v = [120, 116, 104, 108], p = E.teamPoints({ v, b: 110, c: 30 }, WHOLE);
   ok("a team scores its own attack plus what the other lets in, counted from the league's average team", near(p.a, 120 + 116 - 110) && near(p.b, 104 + 108 - 110), p);
+  const now = E.teamPoints({ v, b: 110, c: 30 }), same = E.teamPoints({ v, b: 110, c: 30 }, LIVE);
+  ok("live: 0.6 of each distance from the league's average team counts", LIVE.g === 0.6 && near(now.a, 110 + 0.6 * (10 + 6)) && near(now.b, 110 + 0.6 * (-6 - 2)) && near(now.a, same.a), now);
   const half = E.teamPoints({ v, b: 110, c: 30 }, Object.assign({}, LIVE, { g: 0.5 }));
   ok("g 0.5 is the plain average used until 16 Dec", near(half.a, 118) && near(half.b, 106), half);
-  const cap = E.teamPoints({ v: [150, 150, 150, 150], b: 110, c: 30 }, LIVE);
+  const cap = E.teamPoints({ v: [150, 150, 150, 150], b: 110, c: 30 }, WHOLE);
   ok("the total moves by no more than its limit", near(cap.a, 165) && near(cap.b, 165), cap);
   const none = E.teamPoints({ v, b: 0, c: 30 }, LIVE);
   ok("without a league average the plain average stays", near(none.a, 118) && near(none.b, 106), none);
   /* 126 and 102, home +-1.5: 127.5 and 100.5; h2h 118 and 104: 9.5 off, over 9.5/16 - 0.12, weight 0.175 / (1 + over^2 x 2.5) x 0.8 for the 27 point gap */
   const h = [118, 104, 0.35, 0.5, 16, 0.12, 2.5, 15, 0.2], over = 9.5 / 16 - 0.12, w = 0.35 * 0.5 / (1 + over * over * 2.5) * 0.8, a = 127.5 + w * (118 - 127.5), b = 100.5 + w * 3.5;
-  const all = E.teamPoints({ v, b: 110, c: 30, x: [1.5, -1.5], h, y: [0.5, -0.5], i: [0.95, 1, 0.5] }, LIVE);
+  const all = E.teamPoints({ v, b: 110, c: 30, x: [1.5, -1.5], h, y: [0.5, -0.5], i: [0.95, 1, 0.5] }, WHOLE);
   ok("home court, the games against each other and injuries come in this order", near(all.w, w) && near(all.preA, 127.5) && near(all.preB, 100.5) && near(all.a, (a + 0.5) * 0.95) && near(all.b, (b - 0.5) * 1.025), all);
-  ok("a smaller largest weight for the games against each other counts in proportion", near(E.teamPoints({ v, b: 110, c: 30, x: [1.5, -1.5], h }, Object.assign({}, LIVE, { hCap: 0.175 })).w, w / 2) && E.teamPoints({ v, b: 110, c: 30, h }, Object.assign({}, LIVE, { hCap: 0 })).w === 0);
+  ok("a smaller largest weight for the games against each other counts in proportion", near(E.teamPoints({ v, b: 110, c: 30, x: [1.5, -1.5], h }, Object.assign({}, WHOLE, { hCap: 0.175 })).w, w / 2) && E.teamPoints({ v, b: 110, c: 30, h }, Object.assign({}, LIVE, { hCap: 0 })).w === 0);
   ok("a missing average gives no number", E.teamPoints({ v: [1, 2, 3, NaN], b: 110, c: 30 }, LIVE) === null && E.teamPoints(null, LIVE) === null);
 }
 /* ---------- 2. one game put together ---------- */
@@ -56,7 +58,7 @@ function game(no, r, opt = {}) {
 const r = rng(7), games = Array.from({ length: 160 }, (_, i) => game(i, r)), copy = (x) => JSON.parse(JSON.stringify(x));
 const slim = (list) => list.map((b) => E.slimBatch(copy(b))), rows = E.flatten(slim(games.map((g) => g.batch))), rep = E.formulaReport(rows);
 ok("every saved game gives its own number again, in every market", rep.games === 160 && rep.same === 160 && rep.rate === 1 && rows.filter((x) => x.replayable).length === 160 * 13, rep);
-ok("the version is the formula's own code and is kept with the pick", /^2\.[a-z0-9]+$/.test(E.FORMULA_ID) && rep.id === E.FORMULA_ID && rep.versions.length === 1 && rep.versions[0].id === E.FORMULA_ID && slim([games[0].batch])[0].markets.every((m) => m.features.bbEvFormula === E.FORMULA_ID), rep.versions);
+ok("the version is the formula's own code and is kept with the pick", /^3\.[a-z0-9]+$/.test(E.FORMULA_ID) && rep.id === E.FORMULA_ID && rep.versions.length === 1 && rep.versions[0].id === E.FORMULA_ID && slim([games[0].batch])[0].markets.every((m) => m.features.bbEvFormula === E.FORMULA_ID), rep.versions);
 ok("the points added by the simulation are measured", rep.simulationShift.games === 40 && isFinite(rep.simulationShift.missChange), rep.simulationShift);
 {
   const bad = copy(games.map((g) => g.batch)); [3, 50, 90].forEach((i) => { bad[i].omegaCtx.form.n[0] += 1; }); [7, 70].forEach((i) => { bad[i].markets.forEach((m) => { if (m.marketKey === "h1") { m.projection += 2; m.baseProjection += 2; } }); });
@@ -66,7 +68,7 @@ ok("the points added by the simulation are measured", rep.simulationShift.games 
   ok("the report names the games left out", ex.exclusions.formula_does_not_give_its_number === 5 && y.formula.same === 155 && y.replayParity.h1.withinTolerance === 158 && y.replayParity.h1.n === 160, [ex.exclusions, y.replayParity.h1]);
 }
 /* ---------- 4. a setting: the app adds exactly what the learner judged ---------- */
-const NEW = [{ f: 2, window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 0.6 }, { f: 2, window: 5, wOff: 0.6, hCap: 0.2, lam: 0, g: 0.85 }], OLDER = [{ window: 10, wOff: 0.6, hCap: 0.2, lam: 0 }, { window: 5, wOff: 0.5, hCap: 0.35, lam: 0.8 }];
+const NEW = [{ f: 2, window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 1 }, { f: 2, window: 5, wOff: 0.6, hCap: 0.2, lam: 0, g: 0.85 }], OLDER = [{ window: 10, wOff: 0.6, hCap: 0.2, lam: 0 }, { window: 5, wOff: 0.5, hCap: 0.35, lam: 0.8 }];
 const gameOf = (list, row) => list.find((g) => g.batch.eventId === row.eventKey.split("|")[1]);
 {
   let worst = 0, n = 0, moved = 0;
@@ -88,19 +90,21 @@ const gameOf = (list, row) => list.find((g) => g.batch.eventId === row.eventKey.
 /* ---------- 5. games saved before the inputs were kept ---------- */
 {
   const until = Date.UTC(2026, 11, 16, 20, 26), q = rng(33), strip = (g, over) => { const b = copy(g.batch); delete b.omegaCtx.form; b.markets.forEach((m) => { delete m.features.bbEvFormula; }); return Object.assign(b, over || {}); };
-  const plain = Object.assign({}, LIVE, { g: 0.5 }), old = Array.from({ length: 30 }, (_, i) => { const g = game(400 + i, q, { start: until - (i + 1) * 9 * HOUR }), o = E.fitGame(E.rawNumbers(g.form, g.S, plain)); const b = strip(g); b.markets = b.markets.filter((m) => MARKETS.includes(m.marketKey)); b.markets.forEach((m) => { m.baseProjection = m.projection = E.marketNumber(o, null, m.marketKey); }); return { b, g }; });
-  const now = Array.from({ length: 30 }, (_, i) => strip(game(500 + i, q, { start: Date.UTC(2026, 11, 18) + i * HOUR }))), between = strip(game(600, q, { start: until + 5 * HOUR + 6e4 }));
-  const w = E.flatten(slim(old.map((x) => x.b).concat(now, [between]))), x = E.formulaReport(w), then = w.filter((y) => y.capturedAtMs < until), ft = then.filter((y) => y.market === "ft");
+  /* the numbers formula 1 (half the distance) and formula 2 (the whole distance) gave at their time */
+  const plain = Object.assign({}, LIVE, { g: 0.5 }), madeWith = (g, c) => { const o = E.fitGame(E.rawNumbers(g.form, g.S, c)), b = strip(g); b.markets = b.markets.filter((m) => MARKETS.includes(m.marketKey)); b.markets.forEach((m) => { m.baseProjection = m.projection = E.marketNumber(o, null, m.marketKey); }); return b; };
+  const old = Array.from({ length: 30 }, (_, i) => madeWith(game(400 + i, q, { start: until - (i + 1) * 9 * HOUR }), plain)), now = Array.from({ length: 30 }, (_, i) => madeWith(game(500 + i, q, { start: Date.UTC(2026, 11, 18) + i * HOUR }), WHOLE)), between = strip(game(600, q, { start: until + 5 * HOUR + 6e4 }));
+  const w = E.flatten(slim(old.concat(now, [between]))), x = E.formulaReport(w), ft = w.filter((y) => y.capturedAtMs < until && y.market === "ft"), second = w.filter((y) => y.capturedAtMs > until + HOUR && y.market === "ft");
   ok("no game without its inputs counts as proved", x.games === 0 && x.rate === null && x.rebuilt.old.games === 30 && x.rebuilt.live.games === 30, x);
-  ok("an older pick is judged as the live formula would have shown it", ft.filter((y) => y.replayable).length === 30 && ft.every((y) => isFinite(y.madeBy)) && ft.some((y) => Math.abs(y.madeBy) > 3) && ft.every((y) => near(E.deltaReplay(y, LIVE), y.baseProjection + y.madeBy)), ft.slice(0, 2).map((y) => [y.baseProjection, y.madeBy]));
+  ok("an older pick is judged as the live formula would have shown it", ft.filter((y) => y.replayable).length === 30 && ft.every((y) => isFinite(y.madeBy)) && ft.some((y) => Math.abs(y.madeBy) > 0.7) && ft.every((y) => near(E.deltaReplay(y, LIVE), y.baseProjection + y.madeBy)), ft.slice(0, 2).map((y) => [y.baseProjection, y.madeBy]));
+  ok("so is a pick of formula 2, which counted the whole distance", second.length === 30 && second.filter((y) => y.replayable).length === 30 && second.some((y) => Math.abs(y.madeBy) > 3) && second.every((y) => near(E.deltaReplay(y, LIVE), y.baseProjection + y.madeBy) && Math.abs(E.deltaReplay(y, WHOLE) - y.baseProjection) < 0.02), second.slice(0, 3).map((y) => [y.baseProjection, y.madeBy, E.deltaReplay(y, WHOLE)]));
   ok("the old formula itself gives the old number back", ft.every((y) => Math.abs(E.deltaReplay(y, plain) - y.baseProjection) < 0.02), ft.slice(0, 3).map((y) => E.deltaReplay(y, plain) - y.baseProjection));
   ok("the three minutes in which the formula was changed are left out", w.filter((y) => y.eventKey === "acb|g600").every((y) => !y.replayable));
   ok("versions are told apart by time where no code was saved", ["1", "2 (not marked yet)"].every((id) => x.versions.some((y) => y.id === id)), x.versions.map((y) => y.id));
 }
 /* ---------- 6. the learner finds how much of the distance from the league average counts ---------- */
 {
-  const { league } = require("../tools/pooling-sim.js"), b = [].concat(league("s1", "stable", 400, 11, 0), league("s2", "stable", 400, 12, 0), league("s3", "stable", 400, 13, 0)), x = E.runAll(b.map((y) => E.slimBatch(copy(y))), { nowMs: Date.UTC(2026, 8, 1) }), p = x.experiments.find((y) => y.scope === "ALL|ft" && y.kind === "projection");
-  ok("made-up leagues where the live formula goes too far: found, and by how much", x.formula.rate === 1 && /VALIDATED|PROMISING/.test(p.status) && p.candidateCfg.f === 2 && p.candidateCfg.g >= 0.4 && p.candidateCfg.g <= 0.85 && p.forward.delta < 0, [p.status, p.candidate, p.forward]);
+  const { league } = require("../tools/pooling-sim.js"), b = [].concat(league("s1", "clear", 400, 11, 0), league("s2", "clear", 400, 12, 0), league("s3", "clear", 400, 13, 0)), x = E.runAll(b.map((y) => E.slimBatch(copy(y))), { nowMs: Date.UTC(2026, 8, 1) }), p = x.experiments.find((y) => y.scope === "ALL|ft" && y.kind === "projection");
+  ok("made-up leagues where the live formula does not go far enough: found, and by how much", x.formula.rate === 1 && /VALIDATED|PROMISING/.test(p.status) && p.candidateCfg.f === 2 && p.candidateCfg.g >= 0.85 && p.forward.delta < 0, [p.status, p.candidate, p.forward]);
   ok("the setting is told in plain words", /distance from the league average counted [\d.]+ times/.test(E.promotionExplain({ kind: "projection", scope: "ALL|ft", cfg: p.candidateCfg })));
 }
 /* ---------- 7. the app holds the same formula ---------- */
@@ -108,7 +112,7 @@ const gameOf = (list, row) => list.find((g) => g.batch.eventId === row.eventKey.
   const html = fs.readFileSync(path.join(dir, "..", "index.html"), "utf8"), i = html.indexOf('id="bb-evidence-engine-v1"'), from = html.indexOf(">", i) + 1, box = { window: {}, self: undefined }; box.window = box; vm.runInNewContext(html.slice(from, html.indexOf("</script>", from)), box);
   ok("the app's copy has the same version", box.BBEvidence && box.BBEvidence.FORMULA_ID === E.FORMULA_ID, box.BBEvidence && box.BBEvidence.FORMULA_ID);
   /* A changed formula gets a new FORMULA_NO and its code is added here: never change the code of a number already used. */
-  const CODES = { 2: "gjk508" };
+  const CODES = { 2: "gjk508", 3: "thc8en" };
   ok("a changed formula carries a new number", CODES[E.FORMULA_NO] === E.FORMULA_ID.split(".")[1], E.FORMULA_ID);
 }
 console.log("one formula: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

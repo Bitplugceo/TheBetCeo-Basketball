@@ -617,7 +617,7 @@
        i: [A's part left, B's part left, how much the other team gains].
      A setting: g = how much of a team's distance from the league average counts, wOff = own attack against the other
      defence, hCap = largest weight of the games against each other, lam = how much newer games count, window = games. */
-  var LIVE_BASELINE = Object.freeze({ f: 2, window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 1 });
+  var LIVE_BASELINE = Object.freeze({ f: 2, window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 0.6 });
   var OLD_BASELINE = Object.freeze({ window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8 });
   function fin(v) { return typeof v === "number" && isFinite(v); }
   function h2hWeight(h, divergence, gap) {
@@ -787,12 +787,13 @@
 
   /* Design: Every pick carries the version of the formula that made it: a number, and a code made from the formula's own
      text, so no change of it can go unseen. 1 was the plain average of a team's own attack and the other defence, until
-     16 Dec 2026, 20:26 UTC. 2 counts both from the league's average team. */
+     16 Dec 2026, 20:26 UTC. 2 counted the whole distance of both from the league's average team, until 22 Dec 2026.
+     3 counts 0.6 of that distance: the strength with the smallest misses in every market over 158,638 past games. */
   function codeId(parts) {
     return hash32(parts.map(function (f) { return (typeof f === "string" ? f : typeof f === "function" ? String(f) : JSON.stringify(f)).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, ""); }).join("|")).toString(36);
   }
-  var FORMULA_NO = 2, FORMULA_ID = FORMULA_NO + "." + codeId([LIVE_BASELINE, teamPoints, h2hWeight, fitGame, withShift, marketNumber, recencyBlendMean]);
-  var OLD_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 0.5 })), OLD_UNTIL_MS = Date.UTC(2026, 11, 16, 20, 26), LIVE_FROM_MS = Date.UTC(2026, 11, 16, 20, 29);
+  var FORMULA_NO = 3, FORMULA_ID = FORMULA_NO + "." + codeId([LIVE_BASELINE, teamPoints, h2hWeight, fitGame, withShift, marketNumber, recencyBlendMean]);
+  var OLD_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 0.5 })), SECOND_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 1 })), OLD_UNTIL_MS = Date.UTC(2026, 11, 16, 20, 26), LIVE_FROM_MS = Date.UTC(2026, 11, 16, 20, 29);
   /* the pick's number is the average of 6,000 simulated games, so luck alone moves it by up to about 0.6 */
   var PERIODS = ["ft", "h1", "h2"], SAME_POINTS = 0.75, SAME_FORMULA = 0.05;
   function formOf(b) { var f = b && b.omegaCtx && b.omegaCtx.form; return f && typeof f === "object" && f.ft && teamPoints(f.ft) ? f : null; }
@@ -832,7 +833,8 @@
         var q = form[p] = { v: v, b: b, c: p === "ft" ? 30 : 15 }, m = Math.min(s.aH.length, s.bH.length, 10);
         if (m >= 3) q.h = [mean(s.aH.slice(0, m)), mean(s.bH.slice(0, m)), 0.35, 0.75 * m / (m + 5), p === "ft" ? 16 : 11, 0.12, 2.5];
       });
-      if (form.ft) { g.form = form; g.formula = g.capturedAtMs < OLD_UNTIL_MS ? OLD_FORMULA : null; }
+      /* a game without its inputs is older than formula 3 */
+      if (form.ft) { g.form = form; g.formula = g.capturedAtMs < OLD_UNTIL_MS ? OLD_FORMULA : SECOND_FORMULA; }
     });
     rows.forEach(function (r) {
       var g = r.game, base0 = r.baseProjection, q = /^q([1-4])(_team_[ab])?$/.exec(r.market);
@@ -906,7 +908,7 @@
     rows.forEach(function (r) {
       var g = r.game;
       if (!g || r.baseProjection === null) return;
-      if (r.guessMiss != null && r.market === "ft") miss[g.formula ? "old" : "live"].push(Math.abs(r.guessMiss));
+      if (r.guessMiss != null && r.market === "ft") miss[g.formula === OLD_FORMULA ? "old" : "live"].push(Math.abs(r.guessMiss));
       if (r.again != null && g.ownFormula) {
         var x = same[r.eventKey] || (same[r.eventKey] = { formula: g.sameFormula, picks: true });
         if (Math.abs(r.again - r.baseProjection) > SAME_POINTS) x.picks = false;
