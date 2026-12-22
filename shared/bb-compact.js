@@ -66,6 +66,13 @@
     });
     return n;
   }
-  return { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto };
+  /* Design: a NO PLAY that says nothing about the game, only that something was not read, not stored or not checked. Such an answer never takes the place of a real one,
+     and the background run predicts the game again. */
+  var FAULT = /store read-back|competition identity unverified|season identity unverified|verified L10 (state|evidence|record)|H2H_PROVIDER_INCOMPLETE|provider response was incomplete|lines? (was|were|is|are) not loaded|not read\b|could not be (read|loaded)|(fetch|request) failed|timed out|duplicate game IDs|SEASON_IDENTITY_UNKNOWN|full statistics unavailable/i;
+  function technical(reason) { return FAULT.test(String(reason || "")); }
+  function pickOf(m) { var p = String(m && m.pick || "").trim(); return /^(NO PLAY|—|-|NaN)?$/i.test(p) ? "" : p; }
+  function broken(b) { var ms = b && Array.isArray(b.markets) ? b.markets : []; return !ms.some(pickOf) && ms.some(function (m) { return technical(m && (m.reason || m.noPlayReason)); }); }
+  function hasLine(b) { return (b && Array.isArray(b.markets) ? b.markets : []).some(function (m) { return !!m && m.line != null && m.line !== "" && isFinite(Number(m.line)); }); }
+  return { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto, technical: technical, pickOf: pickOf, broken: broken, hasLine: hasLine };
 });
 /* === BB-COMPACT-V1 END === */

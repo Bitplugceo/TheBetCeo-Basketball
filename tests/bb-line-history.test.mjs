@@ -159,7 +159,7 @@ ok("coverage: first line two hours before, last line in the last 45 minutes, sco
 
 /* ---- the whole job against a made-up storage */
 {
-  const files = new Map(all.map((p) => [L.LH_PREFIX + "raw/" + p.src + "-" + p.at + ".json", Buffer.from(p.stored || J(p))])); files.set(L.LH_PREFIX + "raw/sb-" + (T0 + 7 * M) + ".json", Buffer.from("{broken")); files.set("learn/someone/b/1", Buffer.from("x")); files.set(L.LH_PREFIX + "state.json", Buffer.from('{"cb":{"tries":3,"oks":2}}'));
+  const files = new Map(all.map((p) => [L.LH_PREFIX + "raw/" + p.src + "-" + p.at + ".json", Buffer.from(p.stored || J(p))])); files.set(L.LH_PREFIX + "raw/sb-" + (T0 + 7 * M) + ".json", Buffer.from("{broken")); files.set("learn/someone/b/1", Buffer.from("x")); files.set(L.LH_PREFIX + "state.json", Buffer.from(J({ cb: { tries: 3, oks: 2, okAt: Date.now() - 20 * M }, sr: { okAt: Date.now() - 100 * M } })));
   const log = []; let busy = 1;
   const srv = http.createServer((q, s) => { const u = new URL(q.url, "http://x"), k = decodeURIComponent(u.pathname.split("/objects")[1] || "").slice(1), body = []; q.on("data", (c) => body.push(c)); q.on("end", () => {
     if (q.headers.authorization !== "Bearer tok") { s.writeHead(403); return s.end(); }
@@ -175,13 +175,17 @@ ok("coverage: first line two hours before, last line in the last 45 minutes, sco
   ok("with --write the day file is stored, then the folded pieces go; a broken one and everything else stay", wet.code === 0 && saved && J(saved["501"].sb) === J(g.sb) && J(saved["501"].cb) === J(g.cb) && J([...files.keys()].filter((k) => k.includes("/raw/"))) === J([L.LH_PREFIX + "raw/sb-" + (T0 + 7 * M) + ".json"]) && files.has("learn/someone/b/1") && log.findIndex((x) => x.startsWith("DELETE")) > log.findIndex((x) => x.startsWith("PUT") && x.includes("/days/")), wet.o.slice(-600));
   ok("the report says what each source held", /SportyBet: 5 pieces, 1 games, 5 looks; full-game total open 4, without a price 0, closed 1\./.test(wet.o) && /Cloudbet: 2 pieces, 1 games, 2 looks; full-game total open 2, without a price 0, closed 0\./.test(wet.o) && /Scores: 1 pieces, 2 games/.test(wet.o), wet.o);
   ok("the coverage is kept per day", J(JSON.parse(files.get(L.LH_PREFIX + "coverage.json")).days[dayKey] || null) === J(day(Date.now()) > dayKey ? F.coverage(g && games, Date.now()) : null));
-  files.delete(L.LH_PREFIX + "raw/sb-" + (T0 + 7 * M) + ".json"); const none = await job("--write");
-  ok("no pieces at all makes the job fail, so it is seen", none.code === 1 && /recorder is not working/.test(none.o), none.o);
+  files.delete(L.LH_PREFIX + "raw/sb-" + (T0 + 7 * M) + ".json"); const soon = await job("--write"), stateKey = L.LH_PREFIX + "state.json", state = (cb, sr) => files.set(stateKey, Buffer.from(J({ cb: { okAt: Date.now() - cb * M }, sr: { okAt: sr ? Date.now() - sr * M : undefined } })));
+  ok("a second run right after the first finds nothing, and that is no alarm", soon.code === 0 && !/::error::/.test(soon.o), soon.o); state(400, 400); const none = await job("--write"); state(20, 100);
+  ok("no pieces for hours makes the job fail, so it is seen", none.code === 1 && /The recorder is not working/.test(none.o), none.o);
   const again = (list) => list.forEach((p) => files.set(L.LH_PREFIX + "raw/" + p.src + "-" + p.at + ".json", Buffer.from(p.stored || J(p))));
   again([cbAt(T0 + 3 * H, 221.5), s1]); const noSporty = await job("--write");
   ok("no SportyBet line is a warning, because SportyBet decides that", noSporty.code === 0 && /::warning::No SportyBet line/.test(noSporty.o) && !/::error::/.test(noSporty.o), noSporty.o);
-  again([sbAt(T0 + 3 * H + M, 220.5), s1]); const noCloud = await job("--write");
-  ok("no Cloudbet line makes the job fail after everything else is stored", noCloud.code === 1 && /::error::No Cloudbet line/.test(noCloud.o) && ![...files.keys()].some((k) => k.includes("/raw/")), noCloud.o);
+  /* the score list comes only every two hours: an hour without one is normal, a recorder that stands still is not */
+  again([sbAt(T0 + 3 * H + M, 220.5), cbAt(T0 + 3 * H + 2 * M, 221.5)]); const noScores = await job("--write"); ok("an hour without a score list is no alarm", noScores.code === 0 && !/::error::/.test(noScores.o), noScores.o);
+  state(200, 100); again([sbAt(T0 + 3 * H + 3 * M, 220.5), s1]); const noCloud = await job("--write");
+  ok("a Cloudbet reader that stands still makes the job fail after everything else is stored", noCloud.code === 1 && /::error::A part of the recorder is not working: Cloudbet's lines were last saved 200 min ago\./.test(noCloud.o) && ![...files.keys()].some((k) => k.includes("/raw/")), noCloud.o);
+  state(20, 0); again([]); const still = await job("--write"); ok("so does a score list that never came, also when no piece waits", still.code === 1 && /a score list was last saved never/.test(still.o), still.o);
   srv.close();
 }
 console.log(`bb line history tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

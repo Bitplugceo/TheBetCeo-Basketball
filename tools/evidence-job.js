@@ -360,4 +360,4 @@ async function main() {
 if (require.main === module) {
   main().then(code => process.exit(code || 0)).catch(e => { console.error("Evidence job failed: " + (e && e.message || e)); process.exit(1); });
 }
-module.exports = { thresholdMap, leagueThresholdTable, engineUser, needsDownload, readRecords, listRecords, ordered, readRegistry, dryRunSummary, guardedFetch, pickRecordId, numbersMissing, fillFromTracker, pastSeasons, ratedGames };
+module.exports = { thresholdMap, leagueThresholdTable, engineUser, workerBase, needsDownload, readRecords, listRecords, ordered, readRegistry, dryRunSummary, guardedFetch, pickRecordId, numbersMissing, fillFromTracker, pastSeasons, ratedGames };

@@ -46,6 +46,12 @@ jobs:
         continue-on-error: true
         timeout-minutes: 12
         run: node tools/games-job.mjs --write --older=40
+      - name: Put every ready prediction into the app (storage only, also while the predictor stands still)
+        id: ready
+        if: steps.guard.outputs.skip != '1'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: node tools/ready-job.mjs --write
       - name: Fold the recorded lines (storage only)
         id: lines
         if: steps.guard.outputs.skip != '1'
@@ -58,6 +64,6 @@ jobs:
           W=$(( ${T0:-0} + 3600 - $(date +%s) )); if [ "$W" -gt 0 ]; then sleep "$W"; fi
           gh workflow run clock.yml --ref main || echo "could not start the next hour (the background predictor will)"
       - name: Show a part that failed
-        if: steps.names.outcome == 'failure' || steps.lines.outcome == 'failure'
+        if: steps.names.outcome == 'failure' || steps.lines.outcome == 'failure' || steps.ready.outcome == 'failure'
         run: |
-          echo "names and scores: ${{ steps.names.outcome }}, lines: ${{ steps.lines.outcome }}"; exit 1
+          echo "names and scores: ${{ steps.names.outcome }}, ready predictions: ${{ steps.ready.outcome }}, lines: ${{ steps.lines.outcome }}"; exit 1

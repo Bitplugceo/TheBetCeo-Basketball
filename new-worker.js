@@ -5766,6 +5766,17 @@ async function learnHandleGet(env, userKey, sub, url) {
     return learnJson({ ok: true, v: 1, meta: w.meta, savedAt: w.savedAt || null, rev: Number(w.rev) || 0 });
   }
   if (sub === "shadow") return await learnShadowFastGet(env, userKey, url);
+  /* Design: the ready predictions of the games to come, one finished file (tools/ready-job.mjs writes it after every background run). It is only handed out, so it
+     takes no computing time however many games it holds; a device that has this very file already is told so. */
+  if (sub === "ready") {
+    const id = String(url.searchParams.get("id") || ""), have = String(url.searchParams.get("have") || "");
+    if (id && !LEARN_BATCH_ID_RE.test(id)) return learnJson({ ok: false, v: 1, error: "bad_id" }, 400);
+    const key = LEARN_V1_PREFIX + userKey + "/ready/" + (id ? "in/" + id : "all") + ".json.gz";
+    const obj = await env.BRAIN_BUCKET.get(key, /^[0-9a-f]{8,64}$/i.test(have) ? { onlyIf: { etagDoesNotMatch: have } } : undefined);
+    if (!obj) return learnJson({ ok: false, v: 1, error: "nothing_ready" }, 404);
+    if (!obj.body) return learnJson({ ok: true, v: 1, same: true });
+    return new Response(obj.body, { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/gzip", "Cache-Control": "no-store", "X-Ready-Tag": String(obj.etag || ""), "Access-Control-Expose-Headers": "X-Ready-Tag" } });
+  }
   if (sub === "repair") {
     let repair = { error: "gate_unavailable" };
     try { const r = await sbGateCall(env, { op: "repair" }); repair = r && r.repair ? r.repair : r; } catch (e) { repair = { error: String(e && e.message || e) }; }

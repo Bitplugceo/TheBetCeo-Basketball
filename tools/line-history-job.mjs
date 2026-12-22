@@ -122,6 +122,11 @@ export async function sportyHealth(read, now) {
   return ["SportyBet list: asked " + ago(m.lastAt) + ", last answer " + ago(m.lastOkAt) + ", " + (m.dayCount || 0) + " reads on " + m.day + ", " + (i.n || 0) + " games on " + (i.pages || 0) + " pages; last error " + (m.lastErr || "none") + ", refused " + (m.limitedTotal || 0) + " times" + (Number(m.pausedUntil) > now ? ", paused for " + Math.round((m.pausedUntil - now) / 60e3) + " more min" : "") + "; answered " + share(log) + " of its last reads (" + pages.join(", ") + "; asked again after up to 15 min " + after(0, 15.5) + ", after up to 1 h " + after(15.5, 61) + ", later " + after(61, 1e9) + ").",
     "SportyBet reads: " + log.slice(-40).map((x) => new Date(x.at).toISOString().slice(5, 16) + " page " + x.page + " " + (x.error || x.limited ? "FAILED " + (x.error || "limit") : x.rows + " games")).join(" | ")];
 }
+/* Is a part of the recorder silent? Cloudbet is read every 15 minutes, the score lists only every two hours, so an hour without one is normal. */
+export function silent(state, now) {
+  const old = (src, hours) => { const at = Number(state && state[src] && state[src].okAt) || 0; return at && now - at <= hours * HOUR ? null : at ? Math.round((now - at) / 60e3) + " min ago" : "never"; }, cb = old("cb", 3), sr = old("sr", 5);
+  return [cb && "Cloudbet's lines were last saved " + cb, sr && "a score list was last saved " + sr].filter(Boolean).join(", ") || null;
+}
 /* what the folded pieces held: a source that answers without lines has to be seen */
 export function pieceCount() { return { sb: { pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0 }, cb: { pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0 }, sr: { pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0 } }; }
 export function countPiece(all, piece) {
@@ -151,7 +156,8 @@ async function main() {
   const kind = (s) => keys.filter((k) => k.startsWith(RAW + s + "-")).length;
   for (const line of await sportyHealth(async (k) => { const r = await call(obj(k)); return r.ok ? await r.text() : null; }, now)) console.log(line);
   console.log("Pieces waiting: " + keys.length + " (SportyBet " + kind("sb") + ", Cloudbet " + kind("cb") + ", scores " + kind("sr") + "); day files: " + have.length);
-  if (!keys.length) { if (WRITE) { console.log("::error::No line pieces were saved since the last run: the recorder is not working."); process.exit(1); } return; }
+  const quiet = silent(state, now);
+  if (!keys.length) { if (WRITE && quiet) { console.log("::error::The recorder is not working: " + quiet + "."); process.exit(1); } return; }
   const st = newStore(), from = dayOf(keyAt(keys[0]) - 4 * DAY);
   for (const day of have.filter((d) => d >= from)) { const r = await call(obj(DAYS + day + ".json.gz")); if (!r.ok) throw new Error("day file " + day + " could not be read"); loadDay(st, day, JSON.parse(zlib.gunzipSync(Buffer.from(await r.arrayBuffer())).toString("utf8"))); }
   const done = [], seen = pieceCount(); let bad = 0, rows = 0;
@@ -177,6 +183,6 @@ async function main() {
   for (let i = 0; i < done.length; i += 8) await Promise.all(done.slice(i, i + 8).map((k) => call(obj(k), { method: "DELETE" })));
   console.log("Deleted " + done.length + " folded pieces.");
   if (!seen.sb.looks) console.log("::warning::No SportyBet line was saved since the last run: SportyBet let no read through.");
-  if (!seen.cb.looks || !seen.sr.looks) { console.log("::error::" + (seen.cb.looks ? "No score list" : "No Cloudbet line") + " was saved since the last run: that part of the recorder is not working."); process.exit(1); }
+  if (quiet) { console.log("::error::A part of the recorder is not working: " + quiet + "."); process.exit(1); }
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((e) => { console.log("::error::Line history: " + (e && e.message || e)); process.exit(1); });

@@ -6,6 +6,9 @@ on:
       days:
         description: "Days, today included"
         default: "2"
+      write:
+        description: "1 = also write the ready file for the app"
+        default: "0"
 
 permissions:
   contents: read
@@ -22,5 +25,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Write the ready file (storage only)
+        if: github.event.inputs.write == '1'
+        run: node tools/ready-job.mjs --write
+      - name: Ask for it like a phone (two requests)
+        if: github.event.inputs.write == '1'
+        env:
+          BB_ENGINE_PIN: ${{ secrets.BB_ENGINE_PIN }}
+        run: node tools/ready-job.mjs --ask
       - name: Count what is ready (storage only)
         run: node tools/slate-report.mjs "${{ github.event.inputs.days || '2' }}"

@@ -75312,6 +75312,7 @@ display:none;cursor:pointer;
 </div>
 </div>
 <button type="button" class="apTool" id="apLeaguesBtn">Leagues</button>
+<button type="button" class="apTool" id="apReadyBtn" title="Every league with ready predictions" aria-pressed="false" style="display:none">⚡ All ready</button>
 <button type="button" class="apTool pri" id="apStart">▶ Predict</button>
 <button type="button" class="apTool" id="apPause">⏸ Pause</button>
 <button type="button" class="apTool warn" id="apClear">🗑 Clear</button>
@@ -75552,6 +75553,8 @@ leagues: [],
 minGrade: "C",
 ttlH: 0,
 diversify: false,
+allReady: true,
+hand: [],
 rankBy: "WIN"
 };
 }
@@ -75567,6 +75570,8 @@ s = null;
 if (!s || typeof s !== "object" || s.v !== 1) s = {
 v: 1
 };
+/* Design: without leagues chosen by hand, every league with ready predictions is shown by itself; a choice made by hand stays as it is. */
+var readyKnown = !!s.cfg && typeof s.cfg === "object" && typeof s.cfg.allReady === "boolean";
 s.cfg = Object.assign(freshCfg(), s.cfg && typeof s.cfg === "object" ? s.cfg : {});
 s.cfg.legs = clampInt(s.cfg.legs, 1, 50, 8);
 s.cfg.day = s.cfg.day === 1 ? 1 : 0;
@@ -75581,6 +75586,8 @@ s.cfg.gradeAC = 1;
 s.cfg.minGrade = s.cfg.minGrade === "A" || s.cfg.minGrade === "B" ? s.cfg.minGrade : "C";
 s.cfg.ttlH = Number.isFinite(Number(s.cfg.ttlH)) && Number(s.cfg.ttlH) >= 0 ? Number(s.cfg.ttlH) : 0;
 s.cfg.diversify = !!s.cfg.diversify;
+if (!readyKnown) s.cfg.allReady = !s.cfg.leagues.length;
+if (!Array.isArray(s.cfg.hand)) s.cfg.hand = [];
 delete s.cfg.skipNegEv;
 delete s.cfg.skipNegEvPolicyVersion;
 s.cfg.rankBy = [ "WIN", "TIME" ].includes(String(s.cfg.rankBy || "").toUpperCase()) ? String(s.cfg.rankBy).toUpperCase() : "WIN";
@@ -75671,7 +75678,14 @@ function saveNow(keepStamp) {
 var json;
 try {
 if (!keepStamp) S.savedAt = Date.now();
-json = JSON.stringify(S);
+/* Design: a ready prediction is not saved a second time; its file stands in the phone's large storage and fills the table again. Only its best pick stays here, so the
+   game is still in the table after it started. */
+var own = {};
+Object.keys(S.games).forEach(function(k) {
+var g = S.games[k];
+if (!g || g.src !== "shadow") own[k] = g; else if (g.best) own[k] = Object.assign({}, g, { alts: [ g.best ], projections: [], light: 1 });
+});
+json = JSON.stringify(Object.assign({}, S, { games: own }));
 } catch (e) {
 return;
 }
@@ -75726,6 +75740,7 @@ S.run.active = false;
 save(true);
 render();
 renderParlay();
+apShowReady();
 }).catch(function() {});
 }
 root.addEventListener && root.addEventListener("pagehide", flushSaveNow);
@@ -76908,7 +76923,7 @@ if (q && q.catch) q.catch(function() {});
 function updateLeagueCount() {
 var l = $("apLeagueList"), el = $("apLeagueCount");
 if (!l || !el) return;
-el.textContent = l.querySelectorAll("input").length + " shown · " + S.cfg.leagues.length + " selected";
+el.textContent = l.querySelectorAll("input:not(#apAllReady)").length + " shown · " + S.cfg.leagues.length + " selected";
 }
 function drawLeaguesAll(q) {
 var list = $("apLeagueList");
@@ -76918,7 +76933,8 @@ q = String(q || "").toLowerCase().trim();
 var msg = function(t, extra) {
 list.innerHTML = '<div class="apMuted" style="padding:18px 8px">' + t + (extra || "") + "</div>";
 };
-if (_allLoading) {
+var _rdDay = dayKeyOf(S.cfg.day), _rd = apReadyLeagues(_rdDay), _rdN = Object.keys(_rd).length;
+if (_allLoading && !_rdN) {
 msg("Loading Cloudbet fixtures…");
 if (countEl) countEl.textContent = "Loading… " + Math.round((Date.now() - _allT0) / 1e3) + "s";
 if (az) az.innerHTML = "";
@@ -76926,11 +76942,11 @@ return;
 }
 if (!allFresh()) {
 var _sc = spCache(), _haveStale = !!(_sc && Array.isArray(_sc.events) && _sc.events.length && !(_sc.early && !_sc.complete) && Date.now() - Number(_sc.at || 0) < 15 * 60 * 1e3);
-if (!_allErr && !_haveStale && Date.now() - _allLastTry > 6e4) {
+if (!_allLoading && !_allErr && !_haveStale && Date.now() - _allLastTry > 6e4) {
 allEnsureList(false);
 return;
 }
-if (!_haveStale) {
+if (!_haveStale && !_rdN) {
 msg("Could not load Cloudbet fixtures (" + esc(_allErr || "no data") + "). ", '<button type="button" id="apLeagueRetry">Retry</button>');
 if (countEl) countEl.textContent = "0 shown · " + S.cfg.leagues.length + " selected";
 if (az) az.innerHTML = "";
@@ -76945,7 +76961,7 @@ return;
 }
 var dk = dayKeyOf(S.cfg.day), day = bbAllLeaguesForDay(dk), dayName = S.cfg.day === 1 ? "Tomorrow" : "Today";
 var rows = leagueOptions().filter(function(l) {
-return Object.prototype.hasOwnProperty.call(day.leagues, l.v) && (!q || l.t.toLowerCase().indexOf(q) >= 0 || l.v.toLowerCase().indexOf(q) >= 0);
+return (Object.prototype.hasOwnProperty.call(day.leagues, l.v) || _rd[l.v]) && (!q || l.t.toLowerCase().indexOf(q) >= 0 || l.v.toLowerCase().indexOf(q) >= 0);
 });
 var collator;
 try {
@@ -76963,6 +76979,15 @@ return a.v < b.v ? -1 : a.v > b.v ? 1 : 0;
 });
 list.innerHTML = "";
 list.scrollTop = 0;
+if (_rdN && !q) {
+var _rdAll = document.createElement("label"), _rdBox = document.createElement("input"), _rdGames = Object.keys(_rd).reduce(function(n, l) { return n + _rd[l][0]; }, 0);
+_rdBox.type = "checkbox";
+_rdBox.id = "apAllReady";
+_rdBox.checked = S.cfg.allReady === true;
+_rdAll.appendChild(_rdBox);
+_rdAll.appendChild(document.createTextNode("⚡ Every league with ready predictions  ·  " + _rdN + " league" + (_rdN === 1 ? "" : "s") + ", " + _rdGames + " game" + (_rdGames === 1 ? "" : "s")));
+list.appendChild(_rdAll);
+}
 var have = {}, last = null;
 rows.forEach(function(l) {
 var first = String(l.t || "").trim().charAt(0).toUpperCase();
@@ -76976,13 +77001,13 @@ list.appendChild(h);
 have[letter] = 1;
 last = letter;
 }
-var n = Number(day.leagues[l.v]) || 0;
+var n = Math.max(Number(day.leagues[l.v]) || 0, _rd[l.v] ? _rd[l.v][0] : 0);
 var lab = document.createElement("label"), cb = document.createElement("input");
 cb.type = "checkbox";
 cb.value = l.v;
 cb.checked = S.cfg.leagues.indexOf(l.v) >= 0;
 lab.appendChild(cb);
-lab.appendChild(document.createTextNode(l.t + "  ·  " + n + " game" + (n === 1 ? "" : "s")));
+lab.appendChild(document.createTextNode(l.t + "  ·  " + n + " game" + (n === 1 ? "" : "s") + (_rd[l.v] ? "  ·  ⚡ " + _rd[l.v][0] + " ready" : "")));
 list.appendChild(lab);
 });
 var extra = "";
@@ -77013,10 +77038,11 @@ az.appendChild(b);
 if (countEl) countEl.textContent = rows.length + " shown · " + S.cfg.leagues.length + " selected";
 }
 function leagueLabel(v) {
-var l = leagueOptions().filter(function(x) {
-return x.v === v;
+var o = Array.prototype.filter.call(($("leagueSelect") || { options: [] }).options, function(x) {
+return x.value === v;
 })[0];
-return l ? l.t : v;
+if (!o || !o.value || o.value === "unknown" || typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague(o.value, o.textContent)) return v;
+return String(o.textContent || o.value).trim();
 }
 function readFixtureOptions() {
 var sel = $("fixtureSelect");
@@ -77273,6 +77299,21 @@ return;
 }
 await apFinishGame(g, picks, meta);
 }
+/* Design: booking details are asked for three games at a time, so a table that is filled at once does not send a hundred questions together. */
+var _apBook = { on: 0, wait: [] };
+function apBookTurn(fn) {
+return new Promise(function(res, rej) {
+function go() {
+_apBook.on++;
+Promise.resolve().then(fn).then(res, rej).then(function() {
+_apBook.on--;
+var next = _apBook.wait.shift();
+if (next) next();
+});
+}
+if (_apBook.on < 3) go(); else _apBook.wait.push(go);
+});
+}
 /* Design: Auto Parley fills from picks that were already predicted; it never predicts them again. */
 async function apFinishGame(g, picks, meta) {
 try {
@@ -77281,14 +77322,15 @@ apAttachSportyBook(picks, meta, g);
 try {
 if (!g.__bbBookResolveStarted && typeof apResolveSportyBookAsync === "function") {
   g.__bbBookResolveStarted = true;
-  Promise.resolve(apResolveSportyBookAsync(picks, meta, g)).then(function (n) {
+  apBookTurn(function () { return apResolveSportyBookAsync(picks, meta, g); }).then(function (n) {
     g.__bbBookResolveStarted = false;
     if (!(Number(n) > 0)) return;
+    if (g.src === "shadow" && window.bbReady) window.bbReady.keepBooks(g.shadowBatchId, picks);
     var freshBook = bestOfGame(picks, meta);
     if (freshBook && freshBook.best && S.games && S.games[g.key] === g) {
       g.best = freshBook.best;
       g.alts = freshBook.alts && freshBook.alts.length ? freshBook.alts : [freshBook.best];
-      try { save(); render(); } catch (_renderBook) {}
+      try { save(); renderLive(); } catch (_renderBook) {}
     }
   }).catch(function () { g.__bbBookResolveStarted = false; });
 }
@@ -77343,7 +77385,8 @@ return String(v == null ? "" : v).replace(/^sr:match:/i, "").trim();
 }).filter(Boolean);
 var ko = startMs(g), h = tn(g.home), a = tn(g.away), byMk = {};
 rows.forEach(function(p) {
-if (!p || p.lean || p.isShadow === true || String(p.resultStatus || "pending").toLowerCase() !== "pending") return;
+/* Design: an automatic pick came from a ready prediction, and the newest of those shows every market with today's line. */
+if (!p || p.lean || p.isShadow === true || p.autoPick === true || String(p.resultStatus || "pending").toLowerCase() !== "pending") return;
 var id = String(p.eventId == null ? "" : p.eventId).replace(/^sr:match:/i, "").trim();
 var same = id && ids.indexOf(id) >= 0;
 if (!same && h && a) {
@@ -77371,11 +77414,38 @@ return { picks: picks, meta: meta };
 function apShadowNormalizeName(v) {
   return String(v == null ? "" : v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
 }
+/* Design: the same two pairs of names always give the same answer, so each is compared once; a full evening asks for thousands of them. */
+var _apPairs = new Map(), _apNames = new Map();
+function apNameKey(v) {
+  v = String(v == null ? "" : v);
+  var k = _apNames.get(v);
+  if (k === undefined) { if (_apNames.size > 4000) _apNames.clear(); _apNames.set(v, k = apShadowNormalizeName(v)); }
+  return k;
+}
 function apSameTeams(h1, a1, h2, a2) {
-  var n = apShadowNormalizeName;
+  var n = apNameKey;
   if (!n(h1) || !n(a1) || !n(h2) || !n(a2)) return false;
   if (n(h1) === n(h2) && n(a1) === n(a2)) return true;
-  try { return bbGameSides(h1, a1, 0, h2, a2, 0) === "direct"; } catch (_e) { return false; }
+  var k = [h1, a1, h2, a2].join("\u0001"), r = _apPairs.get(k);
+  if (r === undefined) {
+    try { r = bbGameSides(h1, a1, 0, h2, a2, 0) === "direct"; } catch (_e) { return false; }
+    if (_apPairs.size > 20000) _apPairs.clear();
+    _apPairs.set(k, r);
+  }
+  return r;
+}
+/* the league's key as every part of the app writes it */
+var _apKeys = new Map();
+function apLeagueKey(v) {
+  v = String(v || "");
+  var k = _apKeys.get(v);
+  if (k === undefined) {
+    k = v.toLowerCase();
+    try { if (typeof normalizeLeagueKey === "function") k = String(normalizeLeagueKey(k) || k).toLowerCase(); } catch (_e) {}
+    if (_apKeys.size > 2000) _apKeys.clear();
+    _apKeys.set(v, k);
+  }
+  return k;
 }
 function apForgottenAt() {
   return Number(S && S.run && S.run.ignoreBefore) || 0;
@@ -77392,65 +77462,66 @@ function apSavedPredictionFor(g) {
 function apShadowNormalizeId(v) {
   return String(v == null ? "" : v).trim().replace(/^sr:match:/i, "").toLowerCase();
 }
-function apShadowLocalDayBounds(dayKey) {
-  var m = /^(\d{4})(\d{2})(\d{2})$/.exec(String(dayKey || ""));
-  if (!m) return null;
-  var from = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0, 0).getTime();
-  var to = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1, 0, 0, 0, 0).getTime();
-  return Number.isFinite(from) && Number.isFinite(to) && to > from ? { from: from, to: to } : null;
+/* Design: every saved prediction the app knows: the learner's records and the ready ones that are not in its list yet. */
+function apSavedRows() {
+  var st = window.__bbALState, own = st && Array.isArray(st.batches) ? st.batches : [], more = window.bbReady && typeof window.bbReady.extra === "function" ? window.bbReady.extra() : [];
+  return more.length ? own.concat(more) : own;
 }
-function apImportShadowFastRows(rows, dayKey) {
-  var st = window.__bbALState;
+/* a ready prediction the app may use: teams, sides and start are checked, it was made before the start, and it was not changed since */
+function apReadyRowOk(row) {
+  if (!row || row.shadowSlate !== true || !row.id || !apShadowHasLine(row)) return false;
+  try { window.__bbALBridge.sealCompact(row); } catch (_sealSmall) {}
+  if (row.eventDateVerified !== true || row.eventIdentityVerified !== true || row.homeAwayReversedWarning === true) return false;
+  if (String(row.roleA || "unknown") !== "home" && String(row.roleA || "unknown") !== "away") return false;
+  var eventMs = Number(row.eventDateMs) || Date.parse(String(row.eventDate || ""));
+  var capturedMs = Number(row.capturedAtMs) || Date.parse(String(row.capturedAt || ""));
+  if (!(Number.isFinite(eventMs) && eventMs > Date.now() + 60000 && Number.isFinite(capturedMs) && capturedMs > 0 && capturedMs < eventMs)) return false;
+  try {
+    if (typeof bbALSealOriginalPredictionSnapshot === "function") bbALSealOriginalPredictionSnapshot(row, false);
+  } catch (_sealShadow) { return false; }
+  return String(row.originalPredictionIntegrity || "") === "VERIFIED" && !!window.__bbALBridge && typeof window.__bbALBridge.snapshotHashValid === "function" &&
+    window.__bbALBridge.snapshotHashValid(row.originalPredictionSnapshot);
+}
+/* Design: ready predictions join the learner's list and its database, so the learning page, the tracker and the results know them at once and the sync does not load them a
+   second time. When the background run predicted a game again, the newer answer takes the place of the older one. */
+function apImportShadowFastRows(rows) {
+  var st = window.__bbALState, B = window.__bbALBridge;
   if (!st || !Array.isArray(st.batches) || !Array.isArray(rows)) return 0;
-  var changed = 0;
-  var byId = new Map(st.batches.map(function (b, i) { return [String(b && b.id || ""), i]; }).filter(function (x) { return !!x[0]; }));
+  var changed = 0, byId = new Map(st.batches.map(function (b, i) { return [String(b && b.id || ""), i]; })), brought = st.readyIds || (st.readyIds = new Set());
+  var store = function (row) {
+    if (!B || typeof B.putLocal !== "function" || !/persistent/i.test(String(st.dbStatus || ""))) return;
+    var own = Object.assign({}, row);
+    delete own.autoTrackedPicks;
+    try { B.putLocal(own); } catch (_store) {}
+  };
   rows.forEach(function (row) {
-    if (!row || row.shadowSlate !== true || !row.id || !apShadowHasLine(row)) return;
-    try { window.__bbALBridge.sealCompact(row); } catch (_sealSmall) {}
-    if (row.eventDateVerified !== true || row.eventIdentityVerified !== true || row.homeAwayReversedWarning === true) return;
-    if (String(row.roleA || "unknown") !== "home" && String(row.roleA || "unknown") !== "away") return;
-    var eventMs = Number(row.eventDateMs) || Date.parse(String(row.eventDate || ""));
-    var capturedMs = Number(row.capturedAtMs) || Date.parse(String(row.capturedAt || ""));
-    if (!(Number.isFinite(eventMs) && eventMs > Date.now() + 60000 && Number.isFinite(capturedMs) && capturedMs > 0 && capturedMs < eventMs)) return;
-    var localDay = typeof getLocalDateKeyFromISO === "function" ? getLocalDateKeyFromISO(new Date(eventMs).toISOString()) : "";
-    if (localDay !== String(dayKey)) return;
-    try {
-      if (typeof bbALSealOriginalPredictionSnapshot === "function") bbALSealOriginalPredictionSnapshot(row, false);
-    } catch (_sealShadow) { return; }
-    if (String(row.originalPredictionIntegrity || "") !== "VERIFIED" ||
-        !window.__bbALBridge || typeof window.__bbALBridge.snapshotHashValid !== "function" ||
-        !window.__bbALBridge.snapshotHashValid(row.originalPredictionSnapshot)) return;
-    var oldIndex = byId.get(String(row.id));
-    if (oldIndex == null) {
+    if (!apReadyRowOk(row)) return;
+    var i = byId.get(String(row.id)), old = i == null ? null : st.batches[i];
+    if (i == null) {
       byId.set(String(row.id), st.batches.length);
+      brought.add(String(row.id));
       st.batches.push(row);
-      changed++;
-    } else {
-      var old = st.batches[oldIndex];
-      if (!(old && Number(old.capturedAtMs || 0) >= Number(row.capturedAtMs || 0))) {
-        st.batches[oldIndex] = row;
-        changed++;
-      }
+    } else if (Number(old.capturedAtMs || 0) < Number(row.capturedAtMs || 0)) st.batches[i] = row;
+    else {
+      if (row.autoTrackedPicks && !old.autoTrackedPicks) old.autoTrackedPicks = row.autoTrackedPicks;
+      return;
     }
+    store(row);
+    changed++;
   });
   return changed;
 }
-function apSeedShadowGamesForDay(dayKey) {
+function apSeedShadowGamesForDay(dayKey, show) {
   var st = window.__bbALState;
   if (!st || !Array.isArray(st.batches)) return 0;
   var selected = (S.cfg && Array.isArray(S.cfg.leagues) ? S.cfg.leagues : []).filter(function (lg) {
     return !(typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague(lg));
   });
-  var normalize = function (v) {
-    var x = String(v || "").toLowerCase();
-    try { if (typeof normalizeLeagueKey === "function") x = String(normalizeLeagueKey(x) || x).toLowerCase(); } catch (_e) {}
-    return x;
-  };
-  var selectedByNorm = new Map(selected.map(function (lg) { return [normalize(lg), lg]; }));
+  var selectedByNorm = new Map(selected.map(function (lg) { return [apLeagueKey(lg), lg]; }));
   var seeded = 0;
-  st.batches.forEach(function (b) {
+  apSavedRows().forEach(function (b) {
     if (!b || b.shadowSlate !== true || !apShadowHasLine(b)) return;
-    var league = selectedByNorm.get(normalize(b.league));
+    var league = selectedByNorm.get(apLeagueKey(b.league));
     if (!league) return;
     var fm = b.fixtureMeta && typeof b.fixtureMeta === "object" ? b.fixtureMeta : {};
     var eventMs = Number(b.eventDateMs) || Date.parse(String(b.eventDate || ""));
@@ -77478,8 +77549,9 @@ function apSeedShadowGamesForDay(dayKey) {
       if (!g.eventDate) g.eventDate = iso;
       if (!g.srMatchId) g.srMatchId = String(fm.srMatchId || fm.sportyEventId || "");
     }
-    if (!apShadowSlatePicksFor(g)) {
+    if (!apShadowSlatePicksFor(g, show)) {
       delete g.__shadowFastCandidate;
+      if (g.at === 0 && g.shadowBatchId) delete S.games[g.key];
       return;
     }
     seeded++;
@@ -77491,17 +77563,114 @@ function apSeedShadowGamesForDay(dayKey) {
 function apShadowHasLine(b) {
   return (b && b.markets || []).some(function (m) { return m && m.line != null && m.line !== "" && Number.isFinite(Number(m.line)); });
 }
+/* Design: the ready predictions come as one finished file (bb-ready-v1). The server used to read and shrink every record of the day inside one request, far more work than
+   one request may do there, so nothing ever arrived. */
 async function apLoadShadowFastDay(dayKey) {
-  var bounds = apShadowLocalDayBounds(dayKey);
-  if (!bounds || typeof bbALVaultFetch !== "function") return 0;
-  var cache = window.__bbApShadowFastDayCache = window.__bbApShadowFastDayCache || {};
-  var entry = cache[String(dayKey)];
-  if (entry && entry.at > Date.now() - 30000) return Number(entry.count) || 0;
-  var response = await bbALVaultFetch("shadow?" + (window.BBCompact ? "compact=1&" : "") + "from=" + encodeURIComponent(String(bounds.from)) + "&to=" + encodeURIComponent(String(bounds.to)));
-  if (!response || response.ok !== true || !Array.isArray(response.rows)) throw new Error(response && response.error || "shadow fast lookup returned no verified day payload");
-  var count = apImportShadowFastRows(response.rows, dayKey);
-  cache[String(dayKey)] = { at: Date.now(), count: count, rows: response.count || 0 };
-  return count;
+  if (!window.bbReady || typeof window.bbReady.pull !== "function") return 0;
+  await window.bbReady.pull(false);
+  return apReadyGames(dayKey).length;
+}
+/* the ready predictions of one local day, one per game */
+function apReadyGames(dayKey) {
+  var now = Date.now(), seen = {};
+  apSavedRows().forEach(function (b) {
+    var at = Number(b && b.eventDateMs);
+    if (!b || b.shadowSlate !== true || !(at > now + 60000) || spDayKeyOfMs(at) !== String(dayKey) || !apShadowHasLine(b)) return;
+    var k = String(b.league) + "|" + String(b.eventId || b.id), o = seen[k];
+    if (!o || Number(b.capturedAtMs) > Number(o.capturedAtMs)) seen[k] = b;
+  });
+  return Object.keys(seen).map(function (k) { return seen[k]; });
+}
+/* the app's leagues with ready games on that day: { league: [games, games with a pick] } */
+var _apLg = { key: "", out: {} };
+function apReadyLeagues(dayKey) {
+  var made = window.bbReady && window.bbReady.state.made || 0, st = window.__bbALState, key = [dayKey, made, st && st.batches ? st.batches.length : 0, Math.floor(Date.now() / 6e4)].join("|");
+  if (_apLg.key === key) return _apLg.out;
+  var by = {}, out = {};
+  leagueOptions().forEach(function (l) { by[apLeagueKey(l.v)] = l.v; });
+  apReadyGames(dayKey).forEach(function (b) {
+    var v = by[apLeagueKey(b.league)];
+    if (!v) return;
+    if (!out[v]) out[v] = [0, 0];
+    out[v][0]++;
+    if (window.BBCompact && b.markets.some(window.BBCompact.pickOf)) out[v][1]++;
+  });
+  _apLg = { key: key, out: out };
+  return out;
+}
+function apBrokenGame(g) {
+  return !!g && !g.best && !!window.BBCompact && (g.projections || []).some(function (p) { return p && window.BBCompact.technical(p.reason); });
+}
+/* Design: the newest answer counts. One that only says something was not read never stands in the way of a ready prediction. */
+function apReadyBeats(g, s) {
+  if (!g || !s || s.shadow === false) return false;
+  if (g.light) return true;
+  if ([ "error", "nodata", "noline", "gone" ].indexOf(g.status) >= 0 || apBrokenGame(g)) return !s.broken || g.status !== "projection";
+  if (g.status === "pending") return true;
+  return g.src !== "tracked" && Number(s.capturedAtMs) > Number(g.src === "shadow" ? g.shadowCapturedAtMs : g.at || 0);
+}
+/* Design: the ready predictions stand in the table without a tap: when the screen opens, when the day or a league changes, and when newer ones arrive. No fixture list, no stats
+   and no lines are fetched for that; Predict then only has to look at the games that are not ready. */
+var _apFill = null;
+function apShowReady() {
+  if (!S || ctx.running || !$("apModal") || !$("apModal").classList.contains("open")) return Promise.resolve(0);
+  if (_apFill) { _apFill.again = true; return _apFill.done; }
+  var job = _apFill = { again: false };
+  job.done = (async function () {
+    var n = 0;
+    do {
+      job.again = false;
+      try { n += await apFillReady(); } catch (e) { bbApLog("WARN", "ready predictions could not be shown", { error: String(e && e.message || e).slice(0, 120) }); }
+    } while (job.again && !ctx.running);
+    _apFill = null;
+    return n;
+  })();
+  return job.done;
+}
+async function apFillReady() {
+  var dk = dayKeyOf(S.cfg.day), todo = [], n = 0, i;
+  apTakeReadyLeagues();
+  scopeGames(dk).forEach(function (g) {
+    if (g.status === "pending" || !(Number(startMs(g)) > Date.now() + 60000)) return;
+    var s = apShadowSlatePicksFor(g, true);
+    if (apReadyBeats(g, s)) todo.push([ g, s ]); else if (!s && g.light && window.bbReady && window.bbReady.state.made) delete S.games[g.key];
+  });
+  apSeedShadowGamesForDay(dk, true);
+  pendingFor(dk).forEach(function (g) {
+    if (g.__shadowFastCandidate !== true) return;
+    var own = apTrackedPicksFor(g), s = own || apShadowSlatePicksFor(g, true);
+    if (s) todo.push([ g, s, !!own ]);
+  });
+  for (i = 0; i < todo.length && !ctx.running; i++) {
+    var g = todo[i][0], s = todo[i][1];
+    delete g.__shadowFastCandidate;
+    delete g.light;
+    g.src = todo[i][2] ? "tracked" : "shadow";
+    g.shadowBatchId = s.batchId || "";
+    g.shadowCapturedAtMs = s.capturedAtMs || 0;
+    await apFinishGame(g, s.picks, s.meta);
+    n++;
+    if (n % 20 === 0) await sleep(0);
+  }
+  if (n) save(true);
+  render();
+  renderParlay();
+  return n;
+}
+/* "⚡ 125 ready, updated 4:40 PM" */
+function apReadyNote(dk) {
+  var L = apReadyLeagues(dk), n = 0, made = window.bbReady && window.bbReady.state.made || 0;
+  Object.keys(L).forEach(function (l) { n += L[l][0]; });
+  return n ? "⚡ " + n + " ready" + (made && typeof bbFmt12Time === "function" ? ", updated " + bbFmt12Time(new Date(made)) : "") : "";
+}
+/* one chosen match on the main page: its ready prediction as { at, picks: [{ market, pick, win, grade }], none: [market, …] }, or null */
+function apReadyOf(g) {
+  var s = apShadowSlatePicksFor(g, true);
+  if (!s || s.shadow === false) return null;
+  var hard = bbApHardModeActive(), all = bestOfGame(s.picks, s.meta).alts.filter(function (c) { return !candidateRejectReason(c, g, {}, Date.now()) && !(hard && String(c.h2hStatus || "").toUpperCase() === "FAIL"); }), seen = {};
+  var picks = all.filter(function (c) { var k = String(c.marketKey); if (seen[k]) return false; seen[k] = 1; return true; }).map(function (c) { return { market: marketLabel(c, g), pick: pickLabel(c, g), win: Number(c.win), grade: c.grade || "" }; });
+  var none = s.picks.filter(function (p) { return isFinite(usedLine(p)) && !seen[canonicalParlayMarketKey(p)]; }).map(function (p) { return marketName(p); });
+  return { at: s.capturedAtMs, broken: s.broken, picks: picks, none: none.filter(function (v, i) { return none.indexOf(v) === i; }) };
 }
 async function apProcessShadowFastQueue(dayKey) {
   var queue = Object.freeze(pendingFor(dayKey).filter(function (g) { return g && g.status === "pending" && g.__shadowFastCandidate === true; }));
@@ -77526,36 +77695,35 @@ async function apProcessShadowFastQueue(dayKey) {
   }
   return queue.length;
 }
-function apShadowSlatePicksFor(g) {
+/* show: only to fill the table. "Forget all predictions" hides the older ones for an hour; Predict analyses such games anew whenever it is tapped. */
+function apShadowSlatePicksFor(g, show) {
   if (!g) return null;
-  var st = window.__bbALState, rows = st && Array.isArray(st.batches) ? st.batches : [];
+  var rows = apSavedRows(), forgotten = apForgottenAt();
   if (!rows.length) return null;
+  if (show === true && Date.now() - forgotten > 36e5) forgotten = 0;
   var now = Date.now(), ko = Number(startMs(g)), maxAge = 36 * 36e5;
   if (!(Number.isFinite(ko) && ko > now)) return null;
-  var league = String(g.league || "").toLowerCase();
-  try { if (typeof normalizeLeagueKey === "function") league = String(normalizeLeagueKey(league) || league).toLowerCase(); } catch (_normLeague) {}
+  var league = apLeagueKey(g.league);
+  if (!league) return null;
   var gid = apShadowNormalizeId(g.value || g.eventId || g.srMatchId);
   var best = null;
   rows.forEach(function (b) {
-    if (!b || !Array.isArray(b.markets) || !b.markets.length) return;
-    if (b.shadowSlate === true && !apShadowHasLine(b)) return;
+    if (!b || Number(b.eventDateMs) > 0 && Number(b.eventDateMs) <= now || !Array.isArray(b.markets) || !b.markets.length) return;
     var be0 = Number(b.eventDateMs) || Date.parse(String(b.eventDate || ""));
-    if (!(be0 > now) || Math.abs(be0 - ko) > 2 * 36e5 || !apSameTeams(g.home, g.away, b.homeTeam, b.awayTeam)) return;
+    if (!(be0 > now) || Math.abs(be0 - ko) > 2 * 36e5 || apLeagueKey(b.league) !== league || b.shadowSlate === true && !apShadowHasLine(b) || !apSameTeams(g.home, g.away, b.homeTeam, b.awayTeam)) return;
     if (String(b.originalPredictionIntegrity || "") !== "VERIFIED" || !window.__bbALBridge || typeof window.__bbALBridge.snapshotHashValid !== "function" || !window.__bbALBridge.snapshotHashValid(b.originalPredictionSnapshot)) return;
     if (b.eventDateVerified !== true || b.eventIdentityVerified !== true || b.homeAwayReversedWarning === true) return;
     if (String(b.roleA || "unknown") !== "home" && String(b.roleA || "unknown") !== "away") return;
-    var bl = String(b.league || "").toLowerCase();
-    try { if (typeof normalizeLeagueKey === "function") bl = String(normalizeLeagueKey(bl) || bl).toLowerCase(); } catch (_normBatchLeague) {}
-    if (!league || bl !== league) return;
     var captured = Number(b.capturedAtMs) || Date.parse(String(b.capturedAt || ""));
     var be = Number(b.eventDateMs) || Date.parse(String(b.eventDate || ""));
     if (!(Number.isFinite(captured) && captured > 0 && captured < be && be > now && now - captured >= 0 && now - captured <= maxAge)) return;
-    if (captured < apForgottenAt()) return;
+    if (captured < forgotten) return;
     var bid = apShadowNormalizeId(b.eventId), sameId = !!(gid && bid && gid === bid);
     if (!sameId && Math.abs(be - ko) > 90 * 60e3) return;
-    if (!best || captured > best.capturedAtMs) best = { batch: b, capturedAtMs: captured, eventMs: be };
+    var broken = !!window.BBCompact && window.BBCompact.broken(b);
+    if (!best || best.broken && !broken || best.broken === broken && captured > best.capturedAtMs) best = { batch: b, capturedAtMs: captured, eventMs: be, broken: broken };
   });
-  if (!best) return null;
+  if (!best || best.broken && show !== true) return null;
   var batch = best.batch, fm = batch.fixtureMeta && typeof batch.fixtureMeta === "object" ? batch.fixtureMeta : {};
   var picks = batch.markets.filter(function (m) { return m && m.marketKey && (m.pick != null || m.projection != null); }).map(function (m) {
     var pick = String(m.pick || "NO PLAY");
@@ -77569,7 +77737,7 @@ function apShadowSlatePicksFor(g) {
       confidence: String(m.confidence || "UNRATED"), confidenceDisplay: String(m.confidence || "UNRATED"),
       side: m.side || "", noPlayReason: String(m.reason || ""), note: String(m.reason || ""),
       leagueAllowed: m.leagueAllowed !== false, isLock: feat.isLock === true, fullModel: feat.fullModel === false ? false : true,
-      projectionOnly: feat.projectionOnly === true, sportyBook: m.sportyBook || null,
+      projectionOnly: feat.projectionOnly === true, sportyBook: m.sportyBook || batch.shadowSlate === true && window.bbReady && window.bbReady.bookOf(batch.id, m) || null,
       modelVersion: m.modelVersion || batch.modelVersion || null, configFingerprint: m.configFingerprint || ""
     };
   });
@@ -77582,7 +77750,7 @@ function apShadowSlatePicksFor(g) {
     competitionId: batch.competitionId || fm.competitionId || null,
     sportyEventId: sportyId, srMatchId: sportyId
   });
-  return { picks: picks, meta: meta, batchId: String(batch.id || ""), shadow: batch.shadowSlate === true, capturedAtMs: best.capturedAtMs, ageMs: now - best.capturedAtMs };
+  return { picks: picks, meta: meta, batchId: String(batch.id || ""), shadow: batch.shadowSlate === true, broken: best.broken, capturedAtMs: best.capturedAtMs, ageMs: now - best.capturedAtMs };
 }
 function pendingFor(dk) {
 var order = S.cfg.leagues;
@@ -77709,6 +77877,8 @@ Notification.requestPermission();
 }
 async function runLoop(fresh) {
 if (ctx.running) return;
+if (_apFill) await _apFill.done;
+if (ctx.running) return;
 ctx.running = true;
 ctx.want = true;
 ctx.lastErr = "";
@@ -77718,7 +77888,8 @@ if (fresh) {
 S.run.discovered = {};
 scopeGames(dk).forEach(function(g) {
 var again = [ "error", "nodata", "noline", "gone" ].indexOf(g.status) >= 0;
-if (!again && (g.status === "projection" || g.status === "noplay")) again = !!apSavedPredictionFor(g);
+if (!again && (g.status === "projection" || g.status === "noplay")) again = !!apSavedPredictionFor(g) || apBrokenGame(g);
+if (!again && g.src === "shadow" && Number(g.shadowCapturedAtMs) < apForgottenAt()) again = true;
 if (again) {
 g.status = "pending";
 g.err = "";
@@ -77845,6 +78016,7 @@ try {
 apNotifyDone();
 } catch (e) {}
 }
+apShowReady();
 }
 }
 function pauseRun() {
@@ -77939,6 +78111,14 @@ markSeg("apRankSeg", function(b) {
 return b.dataset.r === (S.cfg.rankBy || "WIN");
 });
 $("apLeaguesBtn").textContent = S.cfg.leagues.length ? "Leagues (" + S.cfg.leagues.length + ")" : "Leagues";
+var readyBtn = $("apReadyBtn"), readyL = apReadyLeagues(dk), readyN = Object.keys(readyL).reduce(function(n, l) { return n + readyL[l][0]; }, 0), readyTxt = running ? "" : apReadyNote(dk);
+if (readyBtn) {
+readyBtn.style.display = readyN ? "" : "none";
+readyBtn.disabled = running;
+readyBtn.textContent = "⚡ All ready (" + readyN + ")";
+readyBtn.classList.toggle("on", S.cfg.allReady === true);
+readyBtn.setAttribute("aria-pressed", S.cfg.allReady === true ? "true" : "false");
+}
 $("apStart").disabled = running || !S.cfg.leagues.length;
 $("apPause").disabled = !running;
 $("apStart").textContent = running ? "Running…" : c.pending ? "▶ Resume" : "▶ Predict";
@@ -77954,7 +78134,7 @@ status.innerHTML = "<b>" + pct + "%</b> · " + done + "/" + c.total + " processe
 } else if (ctx.lastErr) {
 status.textContent = "Error: " + ctx.lastErr;
 } else {
-status.textContent = S.cfg.leagues.length ? "Ready — tap Predict to scan selected leagues." : "Choose leagues and tap Predict.";
+status.textContent = readyTxt ? readyTxt + " in other leagues." : S.cfg.leagues.length ? "Ready — tap Predict to scan selected leagues." : "Choose leagues and tap Predict.";
 }
 }
 var bar = $("apBar") && $("apBar").querySelector("i");
@@ -78004,7 +78184,11 @@ if (!wrap) return;
 var all = scopeGames(dk).slice();
 if (!all.length) {
 ctx.tableSel = [];
-wrap.innerHTML = '<div class="apEmpty">No games scanned yet for this day.</div>';
+var _note = ctx.running ? "" : apReadyNote(dk);
+wrap.innerHTML = '<div class="apEmpty">' + (_note ? esc(_note) + '.<br><button type="button" class="apTool pri" id="apShowAllReady" style="margin-top:10px">Show all ready games</button>' : "No games scanned yet for this day.") + "</div>";
+if ($("apShowAllReady")) $("apShowAllReady").addEventListener("click", function() {
+apUseAllReady(true);
+});
 return;
 }
 function candidates(g) {
@@ -79243,6 +79427,7 @@ return a.indexOf(v) === i;
 });
 save();
 render();
+apShowReady();
 }
 function drawLeagues(q) {
 q = String(q || "").toLowerCase().trim();
@@ -79254,12 +79439,47 @@ var i = S.cfg.leagues.indexOf(v);
 if (on && i < 0) S.cfg.leagues.push(v);
 if (!on && i >= 0) S.cfg.leagues.splice(i, 1);
 }
+/* Design: "all ready" chooses every league with ready predictions of the day by itself, so tomorrow's leagues are chosen tomorrow without a tap. The leagues chosen by hand stay
+   beside them and come back when it is switched off. */
+function apTakeReadyLeagues() {
+var r = S.cfg.allReady ? Object.keys(apReadyLeagues(dayKeyOf(S.cfg.day))) : [];
+if (r.length) S.cfg.leagues = S.cfg.hand.concat(r).filter(function(v, i, a) {
+return a.indexOf(v) === i;
+});
+}
+function apUseAllReady(on) {
+if (ctx.running) return Promise.resolve(0);
+if (on && !S.cfg.allReady) S.cfg.hand = S.cfg.leagues.slice();
+if (!on && S.cfg.allReady) {
+S.cfg.leagues = S.cfg.hand.slice();
+S.cfg.hand = [];
+}
+S.cfg.allReady = on === true;
+apTakeReadyLeagues();
+save();
+render();
+renderParlay();
+return apShowReady();
+}
+/* one league chosen or taken out by hand; taking one out ends "all ready", because it would only come back */
+function apTakeLeague(v, on) {
+if (S.cfg.allReady && !on) {
+S.cfg.allReady = false;
+S.cfg.hand = [];
+}
+if (S.cfg.allReady && on && S.cfg.hand.indexOf(v) < 0) S.cfg.hand.push(v);
+setLeague(v, on);
+}
 function openPanel() {
 var m = $("apModal");
 m.classList.add("open");
 m.setAttribute("aria-hidden", "false");
 render();
 renderParlay();
+apShowReady();
+try {
+if (window.bbReady) window.bbReady.pull(false);
+} catch (_rd) {}
 try {
 allPrefetch();
 } catch (e) {}
@@ -79277,6 +79497,7 @@ function clearAll() {
 ctx.want = false;
 apIntentClear();
 S.cfg = freshCfg();
+S.cfg.allReady = false;
 S.run.active = false;
 S.run.discovered = {};
 S.run.info = {};
@@ -79345,6 +79566,7 @@ S.cfg.day = d;
 save();
 render();
 renderParlay();
+apShowReady();
 var modal = $("apLeagueModal");
 if (modal && modal.classList.contains("open")) {
 drawLeagues($("apLeagueSearch") && $("apLeagueSearch").value || "");
@@ -79426,11 +79648,14 @@ $("apSortTime").setAttribute("aria-pressed", ctx.sortTime === true ? "true" : "f
 render();
 });
 $("apLeaguesBtn").addEventListener("click", openLeagues);
+$("apReadyBtn").addEventListener("click", function() {
+apUseAllReady(S.cfg.allReady !== true);
+});
 var chips = $("apChips");
 if (chips) chips.addEventListener("click", function(e) {
 var v = e.target && e.target.dataset && e.target.dataset.v;
 if (v) {
-setLeague(v, false);
+apTakeLeague(v, false);
 save();
 render();
 renderParlay();
@@ -79442,8 +79667,14 @@ drawLeagues($("apLeagueSearch").value);
 });
 $("apLeagueList").addEventListener("change", function(e) {
 var t = e.target;
+if (t && t.id === "apAllReady") {
+apUseAllReady(t.checked);
+drawLeagues($("apLeagueSearch").value);
+return;
+}
 if (t && t.type === "checkbox") {
-setLeague(t.value, t.checked);
+apTakeLeague(t.value, t.checked);
+if ($("apAllReady")) $("apAllReady").checked = S.cfg.allReady === true;
 save();
 updateLeagueCount();
 }
@@ -79523,18 +79754,21 @@ passive: true
 }
 })();
 $("apLeagueAll").addEventListener("click", function() {
-var boxes = $("apLeagueList").querySelectorAll("input");
+var boxes = $("apLeagueList").querySelectorAll("input[value]:not(#apAllReady)");
 if (!boxes.length) return;
 S.cfg.leagues = [];
 Array.prototype.forEach.call(boxes, function(cb) {
 cb.checked = true;
 setLeague(cb.value, true);
 });
+S.cfg.hand = S.cfg.allReady ? S.cfg.leagues.slice() : [];
 save();
 updateLeagueCount();
 });
 $("apLeagueNone").addEventListener("click", function() {
 S.cfg.leagues = [];
+S.cfg.allReady = false;
+S.cfg.hand = [];
 Array.prototype.forEach.call($("apLeagueList").querySelectorAll("input"), function(cb) {
 cb.checked = false;
 });
@@ -79614,6 +79848,13 @@ drawLeagues: drawLeagues,
 sportyAliases: BB_SPORTY_LEAGUE_ALIASES,
 matchSportyTournamentToLeague: matchSportyTournamentToLeague,
 shadowSlatePicksFor: apShadowSlatePicksFor,
+ready: {
+ok: apReadyRowOk,
+merge: apImportShadowFastRows,
+show: apShowReady,
+of: apReadyOf,
+leagues: apReadyLeagues
+},
 bbAllLeaguesForDay: bbAllLeaguesForDay,
 leagueTier: leagueTier,
 buildTrackRecord: buildTrackRecord,
@@ -80595,6 +80836,8 @@ bbALVaultRestoreBusy = true;
 let ok = true;
 try {
 g_bbAL.vault.status = "checking";
+/* Design: the ready predictions come first, all in one file; only what is still missing is asked for here, forty records at a time. */
+if (window.bbReady) await window.bbReady.joined();
 const metaRes = await bbALVaultFetch("meta");
 const remoteMeta = metaRes && metaRes.meta;
 if (remoteMeta && typeof remoteMeta === "object") {
@@ -80636,7 +80879,8 @@ let restored = 0;
 let chunks = 0, failedInARow = 0;
 const retryParts = [], fresh = new Set();
 const takeRow = row => {
-if (!row || !row.id || localIds.has(row.id) || tombs.has(String(row.id))) return;
+/* a ready prediction may have brought the same record in while this was loading */
+if (!row || !row.id || localIds.has(row.id) || tombs.has(String(row.id)) || g_bbAL.readyIds && g_bbAL.readyIds.has(String(row.id))) return;
 bbALSealCompact(row);
 localIds.add(row.id);
 fresh.add(row.id);
@@ -80703,6 +80947,17 @@ mergeChecks[id] = nowMs;
 rows.forEach(row => {
 const lb = byId.get(row && row.id);
 if (!lb || !Array.isArray(row.markets)) return;
+/* Design: the background run predicted this game again. Then the results belong to the newer prediction, so its whole record takes the place of the older one. */
+if (Number(row.capturedAtMs || 0) > Number(lb.capturedAtMs || 0) && row.markets.length) {
+bbALSealCompact(row);
+bbALSealOriginalPredictionSnapshot(row, false);
+const at = g_bbAL.batches.indexOf(lb);
+if (at >= 0) g_bbAL.batches[at] = row;
+byId.set(row.id, row);
+bbALPutBatch(row);
+mergedBatches++;
+return;
+}
 const vmById = new Map(row.markets.map(vm => [ String(vm && vm.id || ""), vm ]));
 let touched = false;
 lb.markets.forEach(lm => {
@@ -87725,6 +87980,10 @@ window.bbALSettleNow = bbALSettleNow;
 window.bbALVaultRestore = bbALVaultRestore;
 window.__bbALBridge = {
 snapshotHashValid: bbALSnapshotHashValid, sealCompact: bbALSealCompact,
+vaultUrl: bbALVaultUrl, vaultUser: bbALVaultUser,
+deletedIds: function() {
+return bbALVaultIdSetLoad(BB_AL_VAULT_TOMBSTONE_KEY, BB_AL_VAULT_TOMBSTONE_CAP);
+},
 purgeUnsettled: bbALPurgeUnsettled,
 deleteBatches: bbALDeleteBatches,
 saveBatch: bbALSaveBatch,
@@ -98473,7 +98732,14 @@ versionOf: versionOf
     });
     return n;
   }
-  return { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto };
+  /* Design: a NO PLAY that says nothing about the game, only that something was not read, not stored or not checked. Such an answer never takes the place of a real one,
+     and the background run predicts the game again. */
+  var FAULT = /store read-back|competition identity unverified|season identity unverified|verified L10 (state|evidence|record)|H2H_PROVIDER_INCOMPLETE|provider response was incomplete|lines? (was|were|is|are) not loaded|not read\b|could not be (read|loaded)|(fetch|request) failed|timed out|duplicate game IDs|SEASON_IDENTITY_UNKNOWN|full statistics unavailable/i;
+  function technical(reason) { return FAULT.test(String(reason || "")); }
+  function pickOf(m) { var p = String(m && m.pick || "").trim(); return /^(NO PLAY|—|-|NaN)?$/i.test(p) ? "" : p; }
+  function broken(b) { var ms = b && Array.isArray(b.markets) ? b.markets : []; return !ms.some(pickOf) && ms.some(function (m) { return technical(m && (m.reason || m.noPlayReason)); }); }
+  function hasLine(b) { return (b && Array.isArray(b.markets) ? b.markets : []).some(function (m) { return !!m && m.line != null && m.line !== "" && isFinite(Number(m.line)); }); }
+  return { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto, technical: technical, pickOf: pickOf, broken: broken, hasLine: hasLine };
 });
 /* === BB-COMPACT-V1 END === */</script>
  <script id="bb-evidence-engine-v1">/* === BB-EVIDENCE-V1 BEGIN === */
@@ -101946,8 +102212,9 @@ function slotKey(p) { return String(p && p.eventId || "") + "|" + String(p && p.
 function collect(batches, held, done, nowMs) {
   var taken = new Set((held || []).map(slotKey)), picks = [], ids = [];
   (batches || []).forEach(function (b) {
-    if (!b || b.shadowSlate !== true || !Array.isArray(b.autoTrackedPicks) || done[b.id]) return;
+    if (!b || b.shadowSlate !== true || !Array.isArray(b.autoTrackedPicks)) return;
     var at = Number(b.capturedAtMs) || Number(b.autoTrackedPicks[0] && b.autoTrackedPicks[0].autoCapturedAt) || 0;
+    if (done[b.id] && done[b.id] >= at) return;
     if (at && nowMs - at > MAX_AGE_MS) return;
     ids.push(b.id);
     b.autoTrackedPicks.forEach(function (p) {
@@ -101985,6 +102252,164 @@ async function importAuto() {
 window.bbAutoPicks = { collect: collect, importAuto: importAuto, slotKey: slotKey };
 setTimeout(importAuto, 90000);
 setInterval(importAuto, 10 * 60000);
+})();
+</script>
+ <script id="bb-ready-v1">
+/* Design: The ready predictions. The background run predicts the games of today and tomorrow, and one finished file with all of them lies on the server (tools/ready-job.mjs).
+   The app loads that file when it starts, every ten minutes and when it comes back to the front, and keeps a copy on the phone, so the games stand in Auto Parlay, beside a
+   chosen match and in the tracker without a tap, also without a connection. */
+(function bbReadyInstall() {
+"use strict";
+if (window.__bbShadowRun === true) return;
+var EVERY_MS = 10 * 6e4, SOON_MS = 2 * 6e4, WAIT_MS = 3e4, st = { rows: [], tag: "", at: 0, made: 0, from: "", error: null, refused: 0 }, books = {}, busy = null, extraMemo = null;
+var $ = function (id) { return document.getElementById(id); }, pause = function () { return new Promise(function (r) { setTimeout(r, 0); }); };
+
+/* a small storage of its own on the phone: the file as it came, and the booking details found for its picks */
+function disk(mode, fn) {
+  return new Promise(function (done) {
+    try {
+      var rq = indexedDB.open("BB_READY_V1", 1);
+      rq.onupgradeneeded = function () { rq.result.createObjectStore("kv"); };
+      rq.onerror = rq.onblocked = function () { done(null); };
+      rq.onsuccess = function () {
+        var db = rq.result, q = null;
+        try {
+          var tx = db.transaction("kv", mode); q = fn(tx.objectStore("kv"));
+          tx.oncomplete = function () { db.close(); done(q && q.result !== undefined ? q.result : null); };
+          tx.onerror = tx.onabort = function () { db.close(); done(null); };
+        } catch (_t) { db.close(); done(null); }
+      };
+    } catch (_o) { done(null); }
+  });
+}
+var diskGet = function (k) { return disk("readonly", function (s) { return s.get(k); }); }, diskPut = function (k, v) { return disk("readwrite", function (s) { return s.put(v, k); }); };
+
+/* the file is read line by line with short breaks, so the page never stands still */
+async function take(buf, tag, from) {
+  var A = window.BBAutoParlay, lines = (await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text()).split("\n"), head = JSON.parse(lines[0] || "null"), rows = [];
+  if (!head || head.v !== 1) throw new Error("not a file of ready predictions");
+  for (var i = 1; i < lines.length; i++) {
+    if (!lines[i]) continue;
+    var row = JSON.parse(lines[i]);
+    if (A && A.ready.ok(row)) rows.push(row);
+    if (i % 20 === 0) await pause();
+  }
+  st.rows = rows; st.tag = tag; st.made = Number(head.at) || 0; st.from = from; extraMemo = null;
+  use();
+}
+/* the new rows reach every place that shows games */
+function use() {
+  try { window.BBAutoParlay.ready.show(); } catch (_a) {}
+  card();
+  join();
+}
+var joining = null;
+function join() {
+  if (joining) return joining;
+  return joining = (async function () {
+    var B = window.__bbALBridge, L = window.__bbALState, n = 0;
+    try {
+      if (B && typeof B.init === "function") await B.init();
+      var gone = deleted();
+      n = window.BBAutoParlay.ready.merge(st.rows.filter(function (r) { return !gone.has(String(r.id)); }));
+      extraMemo = null;
+      if (n && B && typeof B.invalidate === "function") B.invalidate(true);
+      if (window.bbAutoPicks && L && L.batches) await window.bbAutoPicks.importAuto();
+    } catch (e) { st.error = "join: " + String(e && e.message || e); }
+    joining = null;
+    return n;
+  })();
+}
+/* the learner's sync waits for this, so it does not load the same records a second time */
+function joined() { return Promise.race([pull(false).then(join), new Promise(function (r) { setTimeout(r, 15000); })]).catch(function () {}); }
+function deleted() { try { return window.__bbALBridge.deletedIds(); } catch (_e) { return new Set(); } }
+/* the ready rows that are not in the learner's list yet, or are newer than the one there */
+function extra() {
+  var L = window.__bbALState, own = L && Array.isArray(L.batches) ? L.batches : [], m = extraMemo;
+  if (m && m.own === own && m.n === own.length && m.rows === st.rows) return m.out;
+  var has = new Map(own.map(function (b) { return [String(b && b.id || ""), Number(b && b.capturedAtMs) || 0]; })), gone = st.rows.length ? deleted() : null;
+  var out = st.rows.filter(function (r) { var id = String(r.id); return !gone.has(id) && (!has.has(id) || has.get(id) < Number(r.capturedAtMs)); });
+  extraMemo = { own: own, n: own.length, rows: st.rows, out: out };
+  return out;
+}
+
+/* Design: one small question to the server; when nothing is newer it answers only that. */
+function pull(force) {
+  if (busy) return busy;
+  if (!force && st.at && !st.error && Date.now() - st.at < SOON_MS) return Promise.resolve(st.rows);
+  busy = (async function () {
+    var ctl = new AbortController, timer = setTimeout(function () { ctl.abort(); }, WAIT_MS);
+    try {
+      await fromPhone;
+      var B = window.__bbALBridge, user = B.vaultUser();
+      if (!user) throw new Error("no user");
+      var res = await fetch(B.vaultUrl("ready") + (st.tag ? "?have=" + encodeURIComponent(st.tag) : ""), { headers: { "X-Engine-User": user }, cache: "no-store", signal: ctl.signal });
+      if (res.status === 401 && ++st.refused < 30) setTimeout(function () { if (!document.hidden) pull(true); }, 6e4);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      st.refused = 0;
+      if (!/json/i.test(res.headers.get("content-type") || "")) {
+        var buf = await res.arrayBuffer(), tag = res.headers.get("X-Ready-Tag") || "";
+        await take(buf, tag, "server");
+        diskPut("file", { tag: tag, at: Date.now(), buf: buf });
+      }
+      st.error = null;
+    } catch (e) { st.error = String(e && e.message || e); }
+    clearTimeout(timer);
+    st.at = Date.now(); busy = null;
+    return st.rows;
+  })();
+  return busy;
+}
+var fromPhone = (async function () {
+  try {
+    await new Promise(function (r) { if (document.readyState === "complete") r(); else window.addEventListener("load", r, { once: true }); });
+    var got = await Promise.all([diskGet("file"), diskGet("books")]), now = Date.now(), b = got[1] || {};
+    Object.keys(b).forEach(function (k) { if (b[k] && b[k].till > now) books[k] = b[k]; });
+    if (got[0] && got[0].buf && !st.rows.length) await take(got[0].buf, got[0].tag || "", "phone");
+  } catch (e) { st.error = "copy on the phone: " + String(e && e.message || e); }
+})();
+
+/* Design: the SportyBet number of a pick is asked for once per pick and kept until the game starts. */
+function bookKey(p) { var line = p.displayLineUsed != null ? p.displayLineUsed : p.line, dir = /\b(OVER|UNDER)\b/.exec(String(p.displayPick || p.pick || "").toUpperCase()); return [String(p.marketKey || "").toLowerCase(), Number(line), dir ? dir[1] : ""].join("|"); }
+function bookOf(id, p) { var b = books[id]; return b && b.of[bookKey(p)] || null; }
+function keepBooks(id, picks) {
+  var row = st.rows.concat(window.__bbALState && window.__bbALState.batches || []).find(function (r) { return r && String(r.id) === String(id); }), till = Number(row && row.eventDateMs);
+  if (!(till > Date.now())) return;
+  var b = books[id] || (books[id] = { till: till, of: {} });
+  (picks || []).forEach(function (p) { if (p && p.sportyBook) b.of[bookKey(p)] = p.sportyBook; });
+  clearTimeout(keepBooks.t); keepBooks.t = setTimeout(function () { diskPut("books", books); }, 1500);
+}
+
+/* Design: a chosen match shows its ready prediction at once, while the stats are still being fetched. Run takes it away, because then the newest one stands below. */
+function card() {
+  var host = $("fetchStatus"), sel = $("fixtureSelect"), ls = $("leagueSelect"), box = $("bbReadyCard"), opt = sel && sel.options[sel.selectedIndex], r = null;
+  if (!host || window.__bbAutoParlayRunning === true) return;
+  if (opt && opt.value && ls && ls.value) { var d = opt.dataset; try { r = window.BBAutoParlay.ready.of({ league: ls.value, value: opt.value, home: d.home || "", away: d.away || "", eventDate: d.eventDate || "", srMatchId: d.srMatchId || d.sportyEventId || "" }); } catch (_r) {} }
+  if (!r || r.broken) { if (box) box.style.display = "none"; return; }
+  if (!box) { box = document.createElement("div"); box.id = "bbReadyCard"; host.parentNode.insertBefore(box, host.nextSibling); }
+  var min = Math.max(1, Math.round((Date.now() - r.at) / 6e4)), old = min < 90 ? min + " min" : Math.round(min / 60) + " h", line = function (cls, text) { var el = document.createElement("div"); el.className = cls; (Array.isArray(text) ? text : [text]).forEach(function (t) { var s = document.createElement("span"); s.textContent = t; el.appendChild(s); }); box.appendChild(el); };
+  box.textContent = ""; box.style.display = "";
+  line("bbRdHead", "⚡ Ready prediction, made " + old + " ago");
+  r.picks.forEach(function (p) { line("bbRdRow", [p.market, p.pick, Math.round(p.win * 100) + "%", p.grade]); });
+  if (!r.picks.length) line("bbRdNone", "No pick in this game.");
+  else if (r.none.length) line("bbRdNone", "No pick: " + r.none.join(", "));
+}
+var css = document.createElement("style");
+css.textContent = "#bbReadyCard{margin:8px 0;padding:10px 12px;border:1px solid #1f9d55;border-radius:10px;font-size:13px;line-height:1.35}#bbReadyCard .bbRdHead{font-weight:800;margin-bottom:4px}#bbReadyCard .bbRdRow{display:grid;grid-template-columns:1.2fr 1.3fr auto 18px;gap:8px;padding:3px 0;font-weight:700}#bbReadyCard .bbRdRow span:nth-child(n+3){text-align:right}#bbReadyCard .bbRdNone{margin-top:4px;font-size:12px;opacity:.75}";
+document.head.appendChild(css);
+function watch() {
+  var sel = $("fixtureSelect"), t = 0, soon = function () { clearTimeout(t); t = setTimeout(card, 60); }, hide = function () { var b = $("bbReadyCard"); if (b) b.style.display = "none"; };
+  if (!sel) return;
+  sel.addEventListener("change", soon);
+  new MutationObserver(soon).observe(sel, { childList: true });
+  if ($("runBtn")) $("runBtn").addEventListener("click", hide, true);
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch); else watch();
+
+window.bbReady = { state: st, pull: pull, joined: joined, extra: extra, bookOf: bookOf, keepBooks: keepBooks, card: card };
+setTimeout(function () { pull(true); }, 3000);
+setInterval(function () { if (!document.hidden) pull(false); }, EVERY_MS);
+document.addEventListener("visibilitychange", function () { if (!document.hidden) pull(false); });
 })();
 </script>
  <script id="bb-shadow-slate-v1">(function bbShadowSlateInstall() {

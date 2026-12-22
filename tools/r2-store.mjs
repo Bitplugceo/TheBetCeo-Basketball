@@ -18,6 +18,7 @@ export function openStore(env = process.env) {
   return {
     list, remove: async (k) => { const r = await call(obj(k), { method: "DELETE" }); return r.ok; },
     json: async (k) => { const b = await get(k); return b ? JSON.parse(k.endsWith(".gz") ? zlib.gunzipSync(b) : b) : null; },
+    raw: (k, body, type) => put(k, body, type),
     save: (k, v) => (k.endsWith(".gz") ? put(k, zlib.gzipSync(JSON.stringify(v), { level: 9 }), "application/gzip") : put(k, JSON.stringify(v), "application/json")),
   };
 }

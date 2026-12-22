@@ -3,16 +3,16 @@ const html = fs.readFileSync("index.html", "utf8");
 let pass = 0, fail = 0;
 function ok(name, condition) { if (condition) pass++; else { fail++; console.error("FAIL:", name); } }
 function block(start, end) { const a = html.indexOf(start), b = a < 0 ? -1 : html.indexOf(end, a); return a < 0 ? "" : html.slice(a, b < 0 ? html.length : b); }
-const importFn = block("function apImportShadowFastRows", "function apSeedShadowGamesForDay");
+const importFn = block("function apReadyRowOk", "function apSeedShadowGamesForDay");
 const seedFn = block("function apSeedShadowGamesForDay", "async function apLoadShadowFastDay");
 const fetchFn = block("async function apLoadShadowFastDay", "async function apProcessShadowFastQueue");
 const processFn = block("async function apProcessShadowFastQueue", "function apShadowSlatePicksFor");
 const run = block("async function runLoop(fresh)", "function pauseRun()");
 const predict = block("async function predictOne(g)", "async function apFinishGame");
 ok("verified rows are checked for event identity, role, kickoff and snapshot hash", importFn.includes("eventIdentityVerified !== true") && importFn.includes("roleA") && importFn.includes("capturedMs < eventMs") && importFn.includes("snapshotHashValid"));
-ok("only selected local calendar day is imported", importFn.includes("getLocalDateKeyFromISO") && seedFn.includes("localDay !== String(dayKey)"));
+ok("only the selected local calendar day is shown", seedFn.includes("localDay !== String(dayKey)"));
 ok("games are seeded from precomputed fixture metadata and selected league", seedFn.includes("fm.cloudbetEventId") && seedFn.includes("selectedByNorm") && seedFn.includes("__shadowFastCandidate"));
-ok("Worker lookup requests only the selected day index", fetchFn.includes('bbALVaultFetch("shadow?"') && fetchFn.includes('"compact=1&"') && fetchFn.includes("apShadowLocalDayBounds"));
+ok("the finished file is used, never the route that reads every record of the day in one request", fetchFn.includes("window.bbReady.pull(false)") && !html.includes('bbALVaultFetch("shadow?"'));
 ok("fast queue uses the shared shadow reuse path", processFn.includes("await predictOne(g)") && processFn.includes("precomputed shadow game populated"));
 ok("fast queue precedes sequential league fixture discovery", run.indexOf("apSeedShadowGamesForDay(dk)") >= 0 && run.indexOf("apProcessShadowFastQueue(dk)") < run.indexOf("for (var i = 0; i < S.cfg.leagues.length"));
 ok("the day lookup runs beside discovery and is bounded", run.includes("apLoadShadowFastDay(dk).then(") && !run.includes("await withTimeout(apLoadShadowFastDay(dk)") && run.includes("withTimeout(_shadowRemoteP, 3e3)"));

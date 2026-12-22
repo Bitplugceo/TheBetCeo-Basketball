@@ -31,6 +31,7 @@ on:
       - "tests/bb-pin-guard.test.mjs"
       - "tests/bb-pin-lock.test.mjs"
       - "tests/bb-ratings.test.mjs"
+      - "tests/bb-ready.test.mjs"
       - "tests/bb-season-store.test.mjs"
       - "tests/bb-snapshot.test.mjs"
       - "tests/bb-teams.test.mjs"

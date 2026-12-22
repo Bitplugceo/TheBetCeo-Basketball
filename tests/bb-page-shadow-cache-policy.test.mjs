@@ -4,7 +4,7 @@ let pass = 0, fail = 0;
 function ok(name, condition) { if (condition) pass++; else { fail++; console.error("FAIL:", name); } }
 const dayCss = html.slice(html.indexOf("#apDayMenu{"), html.indexOf("#apDayMenu button{"));
 const dayHandlers = html.slice(html.indexOf("function positionApDayMenu()"), html.indexOf('$("apSettingsBtn").addEventListener'));
-const reuseFn = html.slice(html.indexOf("function apShadowSlatePicksFor(g)"), html.indexOf("function pendingFor(dk)"));
+const reuseFn = html.slice(html.indexOf("function apShadowSlatePicksFor(g, show)"), html.indexOf("function pendingFor(dk)"));
 const predictStart = html.indexOf("async function predictOne(g)");
 const predictEnd = html.indexOf("async function apFinishGame", predictStart);
 const predictFn = html.slice(predictStart, predictEnd);
