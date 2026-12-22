@@ -1,0 +1,29 @@
+name: Past games and lines for work on the learner (draft, only for the owner)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: export-data
+  cancel-in-progress: false
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Put the scores and lines into a draft release (no picks, no learnt numbers)
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACC: c5da7775c48475130285f1ebafd15c20
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node tools/export-data.mjs out
+          gh release create "data-$GITHUB_RUN_ID" out/* --draft --title "Learner data (draft)" --notes "Past scores and lines for work on the learner. Can be deleted."
