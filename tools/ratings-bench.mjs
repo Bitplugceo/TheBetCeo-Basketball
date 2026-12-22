@@ -4,8 +4,7 @@ import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } fro
 import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { LATER_FROM } from "./backtest-core.mjs"; import { prepare, track, RATING, MARGIN } from "./ratings-core.mjs";
 const now = RATING[MARGIN], w = (x) => Object.assign({}, now, x);
 /* name, settings, worth of a point of difference between the teams */
-export const WAYS = [["now", now, 1], ["known 0", w({ known: 0 }), 1], ["known 20", w({ known: 20 }), 1], ["spread 0.25", w({ spread: 0.25 }), 1], ["spread 0.5", w({ spread: 0.5 }), 1], ["fade 800", w({ fade: 800 }), 1], ["fade 1200", w({ fade: 1200 }), 1], ["fade 2400", w({ fade: 2400 }), 1], ["fade 4000", w({ fade: 4000 }), 1], ["keep 0.75", w({ keep: 0.75 }), 1], ["keep 0.8", w({ keep: 0.8 }), 1], ["keep 0.9", w({ keep: 0.9 }), 1], ["keep 0.95", w({ keep: 0.95 }), 1],
-  ["keep 0.8, fade 2400", w({ keep: 0.8, fade: 2400 }), 1], ["keep 0.9, fade 1200", w({ keep: 0.9, fade: 1200 }), 1], ["keep 0.9, fade 800", w({ keep: 0.9, fade: 800 }), 1], ["level 1e-6", w({ level: 1e-6 }), 1], ["level 5e-6", w({ level: 5e-6 }), 1], ["new season 0.001", w({ levelNew: 0.001 }), 1], ["worth 1.02", now, 1.02], ["worth 1.04", now, 1.04], ["worth 1.06", now, 1.06]];
+export const WAYS = [["now", now, 1]]; for (const spread of [0.35, 0.5, 0.7]) for (const fade of [1600, 2400, 4000]) for (const keep of [0.85, 0.9, 0.95]) WAYS.push(["spread " + spread + " fade " + fade + " keep " + keep, w({ spread, fade, keep }), 1]);
 export function bench(file) {
   const P = prepare(file), n = P.team.size, count = new Int32Array(n), W = WAYS.map(([, cfg, worth]) => ({ S: track(n, MARGIN, cfg), worth })), out = {}, wait = [];
   let known = 0;
@@ -27,7 +26,7 @@ async function run() {
     t.on("message", (m) => { if (group[m.ut]) bases[group[m.ut]] = m.base; for (const g of ["all", group[m.ut] || "others"]) for (const k of Object.keys(m.out)) { const o = m.out[k], c = (sum[g] = sum[g] || {})[k] || (sum[g][k] = { n: 0, w: WAYS.map(() => [0, 0, 0]), d: [0, 0, 0, 0] }); c.n += o.n; o.w.forEach((v, j) => v.forEach((x, y) => { c.w[j][y] += x; })); o.d.forEach((x, y) => { c.d[y] += x; }); } }); })));
   for (const g of ["all", ...Object.values(group), "others"]) for (const k of Object.keys(sum[g] || {}).sort()) {
     const c = sum[g][k], [z, zz, ze, e] = c.d, slope = (ze - z * e / c.n) / (zz - z * z / c.n);
-    console.log("\n" + g + ", " + k + ": " + c.n + " games; a point of difference between the teams was worth " + (1 + slope).toFixed(3) + " points"); console.log("  way: average miss, left over for the home side, squared miss"); WAYS.forEach((x, i) => console.log("  " + x[0].padEnd(26) + (c.w[i][0] / c.n).toFixed(3) + "  " + (c.w[i][1] / c.n).toFixed(3) + "  " + (c.w[i][2] / c.n).toFixed(2)));
+    console.log("\n" + g + ", " + k + ": " + c.n + " games; a point of difference between the teams was worth " + (1 + slope).toFixed(3) + " points"); console.log("  way: average miss, left over for the home side, squared miss"); WAYS.forEach((x, i) => console.log("  " + x[0].padEnd(34) + (c.w[i][0] / c.n).toFixed(3) + "  " + (c.w[i][1] / c.n).toFixed(3) + "  " + (c.w[i][2] / c.n).toFixed(2)));
   }
   console.log("\nhome court today: " + JSON.stringify(Object.fromEntries(Object.entries(bases).map(([k, v]) => [k, v.map((x) => Math.round(x * 100) / 100)]))));
 }
