@@ -9,16 +9,17 @@ async function ask(url) {
 }
 const say = (name, r) => console.log(name + ": HTTP " + r.status + ", " + r.bytes + " bytes, " + r.ms + " ms" + (r.j ? "" : " | " + r.t.replace(/\s+/g, " ").slice(0, 200)));
 
+const doc = (r) => r.j && r.j.doc && r.j.doc[0] && r.j.doc[0].event !== "exception" ? r.j.doc[0].data : null;
 async function probe() {
-  const now = Date.now(), seasons = new Map();
-  for (const back of [1, 30, 90, 180, 300, 365, 540, 730, 1100, 1460]) {
-    const day = new Date(now - back * 864e5).toISOString().slice(0, 10), r = await ask(SR + "sport_matches/2/" + day + "/1"); say("Day " + day, r);
-    const d = r.j && r.j.doc && r.j.doc[0] && r.j.doc[0].data, cats = d && d.sport && d.sport.realcategories || []; let n = 0, score = 0, per = 0, leagues = 0;
-    for (const c of cats) for (const t of c.tournaments || []) { leagues++; for (const m of t.matches || []) { n++; if (m.result && m.result.home != null) score++; if (m.periods && m.periods.p1) per++; const sid = t.seasonid != null ? t.seasonid : m._seasonid; if (sid) seasons.set(String(sid), [t._utid, c.name, t.name, day]); } }
-    console.log("  leagues " + leagues + ", games " + n + ", with a score " + score + ", with periods " + per);
+  /* do two teams' earlier meetings, or one team's last games, name the older seasons of their league? */
+  for (const [name, sid] of [["NBA", 142074], ["NCAA", 143502], ["Italy Serie A", 144998], ["Argentina", 146858], ["WNBA", 135953]]) {
+    const f = await ask(SR + "stats_season_fixtures2/" + sid), d = doc(f), g = d && d.matches && d.matches.find((m) => m.periods && m.periods.p1); if (!g) { say(name, f); continue; }
+    const h = g.teams.home.uid, a = g.teams.away.uid; console.log(name + ": " + g.teams.home.name + " (" + h + ") - " + g.teams.away.name + " (" + a + ")");
+    for (const path of ["stats_team_versus/" + h + "/" + a, "stats_team_lastx/" + h + "/200", "stats_season_meta/" + sid, "stats_uniquetournament_seasons/" + d._utid, "unique_tournament_seasons/" + d._utid]) {
+      const r = await ask(SR + path), x = doc(r), m = x && (x.matches || []), by = {}; say("  " + path, r); if (!x) { console.log("    " + (r.t || "").slice(0, 160)); continue; }
+      (Array.isArray(m) ? m : Object.values(m)).forEach((y) => { const k = y._utid + "/" + y._seasonid; by[k] = by[k] || { n: 0, first: 1e12, last: 0, q: 0 }; by[k].n++; const u = y.time && y.time.uts || y._dt && y._dt.uts || 0; by[k].first = Math.min(by[k].first, u); by[k].last = Math.max(by[k].last, u); if (y.periods && y.periods.p1) by[k].q++; });
+      console.log("    keys " + Object.keys(x).join(",").slice(0, 300)); const l = Object.entries(by).sort((p, q) => q[1].last - p[1].last); if (l.length) console.log("    seasons " + l.length + ": " + l.slice(0, 24).map(([k, v]) => k + " " + new Date(v.first * 1000).toISOString().slice(0, 7) + ".." + new Date(v.last * 1000).toISOString().slice(0, 7) + " " + v.n + "g " + v.q + "q").join(" | "));
+    }
   }
-  console.log("Seasons seen: " + seasons.size);
-  const pick = [...seasons].filter(([, x]) => /NBA|NCAA|Euroleague|Liga Endesa|WNBA|BNXT|Serie A/i.test(x[2])).slice(0, 14);
-  for (const [sid, x] of pick) { const f = await ask(SR + "stats_season_fixtures2/" + sid), y = f.j && f.j.doc && f.j.doc[0] && f.j.doc[0].data, m = y && y.matches || []; console.log("  season " + sid + " " + JSON.stringify(x) + ": HTTP " + f.status + ", " + f.bytes + " bytes, " + (y && y.name) + ", " + (y && y._pages || f.j && f.j.doc && f.j.doc[0]._pages) + " page(s), games " + m.length + ", with periods " + m.filter((g) => g.periods && g.periods.p1).length + (m[0] ? ", periods per game " + m[0].numberofperiods + ", first start " + new Date(m[0].time.uts * 1000).toISOString() : "")); }
 }
 if (process.argv.includes("--probe")) await probe(); else console.log("Nothing to do: use --probe.");
