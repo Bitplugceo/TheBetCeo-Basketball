@@ -355,9 +355,26 @@
     var v = b.reconstructionVersion || (b.reconstruction && b.reconstruction.version) || "";
     return RECON_OK[v] === 1;
   }
+  /* the points the simulation added to each team; it is kept with the two team markets of a game */
+  function shiftOf(b) {
+    var f = formOf(b), out = [null, null];
+    if (f && Array.isArray(f.k)) return f.k;
+    if (Array.isArray(b.simShift)) return b.simShift;
+    (b.markets || []).forEach(function (m) {
+      var i = ["team_a", "team_b"].indexOf(lower(m && m.marketKey)), sim = m && m.features && m.features.fullMarketSimulation, x = sim && sim.forecastErrorInput;
+      if (i >= 0 && x) out[i] = x.calibrationApplied === true ? round(num(x.bias) || 0, 3) : 0;
+    });
+    return out[0] === null || out[1] === null ? null : out;
+  }
+  /* what one saved game gives to every market of it */
+  function gameOf(b) {
+    function lists(names) { for (var i = 0; i < names.length; i++) { var s = seriesOf(b, names[i]); if (s) return s; } return null; }
+    return { form: formOf(b), shift: shiftOf(b), league: lower(b.league) || "unknown", capturedAtMs: num(b.capturedAtMs),
+      series: { ft: lists(["ft", "winner", "handicap", "team_a", "team_b"]), h1: lists(["h1", "h1_team_a", "h1_team_b"]), h2: lists(["h2"]) } };
+  }
   function flatten(batches, opts) {
     opts = opts || {};
-    var latest = {};
+    var latest = {}, games = new Map();
     (Array.isArray(batches) ? batches : []).forEach(function (b) {
       if (!b || !Array.isArray(b.markets)) return;
       if (!reconstructionUsable(b)) return;
@@ -378,6 +395,7 @@
       var b = latest[key].b, m = latest[key].m, mk = lower(m.marketKey);
       var q = classifyRecord(b, m);
       var series = seriesOf(b, mk);
+      if (!games.has(b)) games.set(b, gameOf(b));
       var gf = gateFailures(q);
       var buf = bufferOf(m, mk, num(b.capturedAtMs)), act = actualOf(b, m).value;
       rows.push({
@@ -413,6 +431,8 @@
         configFingerprint: m.configFingerprint || null,
         series: series,
         seriesDepth: seriesDepth(series),
+        game: games.get(b),
+        liveShift: num(m.features && m.features.bbEvCorrection) || 0,
         quality: q.status,
         qualityReasons: q.reasons,
         gateOk: gf.length === 0,
@@ -420,7 +440,6 @@
         decisionOk: buf.known,
         buffer: buf.moved ? buf : null,
         shadowVeto: m.features && m.features.bbBrShadowVeto ? String(m.features.bbBrShadowVeto) : null,
-        liveCfg: parseCfg(m.features && m.features.bbEvLiveCfg),
         advProjection: num(m.features && m.features.bbAdvProjection),
         advBase: num(m.features && m.features.bbAdvBase),
         advCorrection: num(m.features && m.features.bbAdvCorrection) || 0,
@@ -431,7 +450,7 @@
         venue: b && b.omegaCtx && b.omegaCtx.venue ? b.omegaCtx.venue : null
       });
     });
-    return dedupeGames(rows);
+    return completeGames(dedupeGames(rows));
   }
 
   function dedupeGames(rows) {
@@ -588,44 +607,333 @@
     return A + B;
   }
 
-  /* Design: The live setting is the last 10 games with recency 0.8, half offence and half defence, and H2H capped at 0.35. */
-  var LIVE_BASELINE = Object.freeze({ window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8 });
-
-  function parseCfg(v) {
-    if (!v) return null;
-    var o = v;
-    if (typeof v === "string") { try { o = JSON.parse(v); } catch (_e) { return null; } }
-    if (!o || typeof o !== "object") return null;
-    var w = Number(o.window), off = Number(o.wOff), h = Number(o.hCap), lam = Number(o.lam || 0);
-    if (!(w === 5 || w === 10) || !(off >= 0 && off <= 1) || !(h >= 0 && h <= 1) || !(lam >= 0 && lam <= 0.95)) return null;
-    return { window: w, wOff: off, hCap: h, lam: lam };
+  /* Design: The one formula. The app predicts with these functions and the learner replays them, so both can only give the
+     same number. A team scores its own average plus what the opponent lets in, each counted from the league's average team
+     (b); then come home court and rest (x), the games against each other (h), the second half's home court (y) and injuries (i).
+     One period of one game is kept as
+       v: [A scores, B lets in, B scores, A lets in]   b: league average per team   c: most the total may move
+       h: [A's and B's average against each other, largest weight, share of it, usual spread, free part, slope, big gap, cut]
+       i: [A's part left, B's part left, how much the other team gains].
+     A setting: g = how much of a team's distance from the league average counts, wOff = own attack against the other
+     defence, hCap = largest weight of the games against each other, lam = how much newer games count, window = games. */
+  var LIVE_BASELINE = Object.freeze({ f: 2, window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 1 });
+  var OLD_BASELINE = Object.freeze({ window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8 });
+  function fin(v) { return typeof v === "number" && isFinite(v); }
+  function h2hWeight(h, divergence, gap) {
+    if (!h || !(h[2] > 0) || !(h[4] > 0)) return 0;
+    var over = Math.max(0, divergence / h[4] - h[5]), w = h[2] * h[3] / (1 + over * over * h[6]);
+    if (fin(h[7]) && gap > h[7]) w *= 1 - h[8];
+    return Math.max(0, Math.min(h[2], w));
   }
+  function teamPoints(q, cfg) {
+    var c = cfg || LIVE_BASELINE, v = q && q.v;
+    if (!v || !(fin(v[0]) && fin(v[1]) && fin(v[2]) && fin(v[3]))) return null;
+    var A = c.wOff * v[0] + (1 - c.wOff) * v[1], B = c.wOff * v[2] + (1 - c.wOff) * v[3], w = 0;
+    if (q.b > 0) {
+      A = q.b + 2 * c.g * (A - q.b); B = q.b + 2 * c.g * (B - q.b);
+      var moved = A + B - (v[0] + v[1] + v[2] + v[3]) / 2;
+      if (Math.abs(moved) > q.c) { var back = (Math.sign(moved) * q.c - moved) / 2; A += back; B += back; }
+    }
+    if (q.x) { A += q.x[0]; B += q.x[1]; }
+    var preA = A, preB = B, h = q.h;
+    if (h) {
+      var okA = fin(h[0]), okB = fin(h[1]);
+      w = Math.min(1, h2hWeight(h, okA && okB ? Math.max(Math.abs(h[0] - A), Math.abs(h[1] - B)) : 0, Math.abs(A - B)) * c.hCap / LIVE_BASELINE.hCap);
+      if (okA) A += w * (h[0] - A);
+      if (okB) B += w * (h[1] - B);
+    }
+    if (q.y) { A += q.y[0]; B += q.y[1]; }
+    if (q.i) {
+      var ia = q.i[0], ib = q.i[1];
+      A *= ia; B *= ib;
+      if (ia < 1) B *= 1 + Math.min(0.2, (1 - ia) * q.i[2]);
+      if (ib < 1) A *= 1 + Math.min(0.2, (1 - ib) * q.i[2]);
+    }
+    return { a: A, b: B, preA: preA, preB: preB, w: w };
+  }
+  /* Design: One game put together: first what a proven setting adds (d, points per market), then both halves are scaled so
+     that they add up to the full game. n: A and B in the full game, a1 b1 first half, a2 b2 second half. */
+  function fitGame(n, d) {
+    function D(k) { return d && fin(d[k]) ? d[k] : 0; }
+    var A = n.A, B = n.B, da = D("team_a"), db = D("team_b"), dt = D("ft");
+    if (da || db || dt) { var r = (dt - (da + db)) / 2; A = Math.max(0, A + da + r); B = Math.max(0, B + db + r); }
+    var has1 = fin(n.a1) && fin(n.b1), has2 = fin(n.a2) && fin(n.b2), o = { A: A, B: B, a1: NaN, b1: NaN, a2: NaN, b2: NaN };
+    if (!has1 && !has2) return o;
+    var a1 = has1 ? n.a1 : Math.max(0, A - n.a2), b1 = has1 ? n.b1 : Math.max(0, B - n.b2);
+    var a2 = has2 ? n.a2 : Math.max(0, A - a1), b2 = has2 ? n.b2 : Math.max(0, B - b1);
+    a1 = Math.max(0, a1 + D("h1_team_a") + D("h1") / 2); b1 = Math.max(0, b1 + D("h1_team_b") + D("h1") / 2);
+    a2 = Math.max(0, a2 + D("h2") / 2); b2 = Math.max(0, b2 + D("h2") / 2);
+    if (has1 && has2) {
+      a1 = a1 + a2 > 0 ? A * a1 / (a1 + a2) : A * 0.5; b1 = b1 + b2 > 0 ? B * b1 / (b1 + b2) : B * 0.5;
+      a2 = Math.max(0, A - a1); b2 = Math.max(0, B - b1);
+    } else if (has1) {
+      a1 = Math.min(A, a1); b1 = Math.min(B, b1); a2 = Math.max(0, A - a1); b2 = Math.max(0, B - b1);
+    } else {
+      a2 = a1 + a2 > 0 ? A * a2 / (a1 + a2) : A * 0.5; b2 = b1 + b2 > 0 ? B * b2 / (b1 + b2) : B * 0.5;
+      a1 = Math.max(0, A - a2); b1 = Math.max(0, B - b2);
+    }
+    o.a1 = a1; o.b1 = b1; o.a2 = a2; o.b2 = b2;
+    return o;
+  }
+  /* k: points the simulation adds to each team (the average miss saved on the device); the halves move in proportion */
+  function withShift(o, k) {
+    if (!o || !k || !(k[0] || k[1])) return o;
+    var A = Math.max(0, o.A + (k[0] || 0)), B = Math.max(0, o.B + (k[1] || 0)), ra = o.A > 0 ? A / o.A : 1, rb = o.B > 0 ? B / o.B : 1;
+    return { A: A, B: B, a1: o.a1 * ra, b1: o.b1 * rb, a2: o.a2 * ra, b2: o.b2 * rb };
+  }
+  /* the number of one market; s: what part of a half the first of its two quarters gets, [A 1st half, A 2nd, B 1st, B 2nd] */
+  function marketNumber(o, s, market) {
+    var mk = lower(market);
+    if (!o) return NaN;
+    if (mk === "ft") return o.A + o.B;
+    if (mk === "team_a") return o.A;
+    if (mk === "team_b") return o.B;
+    if (mk === "winner" || mk === "handicap") return o.A - o.B;
+    if (mk === "h1") return o.a1 + o.b1;
+    if (mk === "h1_team_a") return o.a1;
+    if (mk === "h1_team_b") return o.b1;
+    if (mk === "h2") return o.a2 + o.b2;
+    if (!s) return NaN;
+    if (mk === "q1_team_a") return o.a1 * s[0];
+    if (mk === "q1_team_b") return o.b1 * s[2];
+    if (mk === "q1") return o.a1 * s[0] + o.b1 * s[2];
+    if (mk === "q2") return o.a1 * (1 - s[0]) + o.b1 * (1 - s[2]);
+    if (mk === "q3") return o.a2 * s[1] + o.b2 * s[3];
+    if (mk === "q4") return o.a2 * (1 - s[1]) + o.b2 * (1 - s[3]);
+    return NaN;
+  }
+  /* Design: The averages of the game itself are used; only another window or another weight for newer games needs the list of
+     scores, and then only the difference between the two averages is taken from it. */
+  function withAverages(q, series, cfg, memo) {
+    if (!q || cfg.window === LIVE_BASELINE.window && (cfg.lam || 0) === LIVE_BASELINE.lam) return q;
+    if (!series) return null;
+    var id = cfg.window + "|" + (cfg.lam || 0), v = memo && memo[id];
+    if (!v) {
+      var at = [series.aS, series.bA, series.bS, series.aA];
+      v = q.v.map(function (x, i) {
+        return x + recencyBlendMean((at[i] || []).slice(0, cfg.window), cfg.lam || 0) - recencyBlendMean((at[i] || []).slice(0, LIVE_BASELINE.window), LIVE_BASELINE.lam);
+      });
+      if (memo) memo[id] = v;
+    }
+    return { v: v, b: q.b, c: q.c, x: q.x, h: q.h, y: q.y, i: q.i };
+  }
+  /* series: the lists of scores by period (ft, h1, h2) */
+  function rawNumbers(form, series, cfg, memo) {
+    if (!form || !form.ft) return null;
+    var s = series || {}, m = memo || {};
+    function points(p) { return form[p] ? teamPoints(withAverages(form[p], s[p], cfg, m[p] || (m[p] = {})), cfg) : null; }
+    var f = points("ft"), h1 = points("h1"), h2 = points("h2");
+    if (!f || form.h1 && !h1 || form.h2 && !h2) return null;
+    return { A: f.a, B: f.b, a1: h1 ? h1.a : NaN, b1: h1 ? h1.b : NaN, a2: h2 ? h2.a : NaN, b2: h2 ? h2.b : NaN };
+  }
+  /* every setting has a number of its own, so a game can keep its results for all of them in one short list */
+  var KEPT = 256, cfgNos = {}, cfgCount = 0, cfgNoOf = new WeakMap();
+  function cfgNo(c) {
+    var n = cfgNoOf.get(c);
+    if (n === undefined) { var id = cfgId(c); n = id in cfgNos ? cfgNos[id] : (cfgNos[id] = cfgCount++); cfgNoOf.set(c, n); }
+    return n;
+  }
+  /* game: { form, series }; the fitted game under a setting, kept so that every market of the game uses the same one */
+  function gameUnder(game, cfg) {
+    if (!game || !game.form) return null;
+    var no = cfgNo(cfg), at = no * 6, k = game.kept || (game.kept = { has: new Uint8Array(KEPT), n: new Float32Array(KEPT * 6), avg: {} });
+    if (no >= KEPT || !k.has[no]) {
+      var n = rawNumbers(game.form, game.series, cfg, k.avg), o = n ? fitGame(n) : null;
+      if (no >= KEPT) return o;
+      k.has[no] = o ? 1 : 2;
+      if (o) [o.A, o.B, o.a1, o.b1, o.a2, o.b2].forEach(function (v, i) { k.n[at + i] = v; });
+    }
+    return k.has[no] === 2 ? null : { A: k.n[at], B: k.n[at + 1], a1: k.n[at + 2], b1: k.n[at + 3], a2: k.n[at + 4], b2: k.n[at + 5] };
+  }
+  var MAX_SHIFT = 12;
+  function isLive(c) { return !!c && c.f === 2 && sameCfg(c, LIVE_BASELINE); }
+  /* Design: The points by which a setting moves the number of a market. The app adds exactly this and the learner judges
+     exactly this. own: the market's own lists of scores; now: its number without a setting (a quarter moves with its half).
+     A setting proven under the old formula (no f) keeps the meaning it was proven with. */
+  function settingShift(game, own, market, cfg, now) {
+    if (isLive(cfg)) return 0;
+    var mk = lower(market), q = /^q([1-4])(_team_[ab])?$/.exec(mk), d = NaN;
+    if (cfg.f !== 2) d = own ? coreProjection(own, mk, cfg) - coreProjection(own, mk, OLD_BASELINE) : NaN;
+    else {
+      var of = q ? (q[1] < 3 ? "h1" : "h2") + (q[2] || "") : mk, live = marketNumber(gameUnder(game, LIVE_BASELINE), null, of);
+      d = marketNumber(gameUnder(game, cfg), null, of) - live;
+      if (q) d = fin(now) && live > 0 ? d * now / live : NaN;
+    }
+    return isFinite(d) ? Math.round(clamp(d, -MAX_SHIFT, MAX_SHIFT) * 1000) / 1000 : NaN;
+  }
+  /* Design: The app adds a correction before the halves are fitted to the full game, so only a part of it is left in the
+     end. This is the number the app would have shown with delta more. */
+  function replayWith(row, base, delta) {
+    var mk = row.market, g = row.game;
+    if (!delta) return delta === 0 ? base : NaN;
+    if (/^q/.test(mk)) return base + (/_team_/.test(mk) ? delta / 2 : delta);
+    var n = rawOf(g);
+    if (!n) return base + delta;
+    var d0 = {}, d1;
+    if (g.form.d) d0 = g.form.d; else if (row.liveShift) d0[mk] = row.liveShift;
+    d1 = Object.assign({}, d0); d1[mk] = (d0[mk] || 0) + delta;
+    return base + marketNumber(withShift(fitGame(n, d1), g.shift), null, mk) - marketNumber(withShift(fitGame(n, d0), g.shift), null, mk);
+  }
+  function rawOf(g) { return g && g.form ? g.raw || (g.raw = rawNumbers(g.form, g.series, LIVE_BASELINE)) : null; }
+  /* The number the app would have shown for this pick with this setting in place of the one it used. */
   function deltaReplay(row, cfg) {
     var base = row.baseProjection;
     if (base === null) return NaN;
-    var rb = coreProjection(row.series, row.market, row.liveCfg || LIVE_BASELINE), rc = coreProjection(row.series, row.market, cfg);
-    if (!isFinite(rb) || !isFinite(rc)) return NaN;
-    return base + (rc - rb);
+    base += row.madeBy || 0;
+    var used = row.liveShift || 0, d = settingShift(row.game, row.series, row.market, cfg, base - (/_team_/.test(row.market) ? used / 2 : used));
+    return isFinite(d) ? replayWith(row, base, d - used) : NaN;
   }
 
-  function replayParity(rows, tolerancePts) {
-    var tol = tolerancePts == null ? 1.5 : tolerancePts;
-    var byMarket = {};
+  /* Design: Every pick carries the version of the formula that made it: a number, and a code made from the formula's own
+     text, so no change of it can go unseen. 1 was the plain average of a team's own attack and the other defence, until
+     16 Dec 2026, 20:26 UTC. 2 counts both from the league's average team. */
+  function codeId(parts) {
+    return hash32(parts.map(function (f) { return (typeof f === "string" ? f : typeof f === "function" ? String(f) : JSON.stringify(f)).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, ""); }).join("|")).toString(36);
+  }
+  var FORMULA_NO = 2, FORMULA_ID = FORMULA_NO + "." + codeId([LIVE_BASELINE, teamPoints, h2hWeight, fitGame, withShift, marketNumber, recencyBlendMean]);
+  var OLD_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 0.5 })), OLD_UNTIL_MS = Date.UTC(2026, 11, 16, 20, 26), LIVE_FROM_MS = Date.UTC(2026, 11, 16, 20, 29);
+  /* the pick's number is the average of 6,000 simulated games, so luck alone moves it by up to about 0.6 */
+  var PERIODS = ["ft", "h1", "h2"], SAME_POINTS = 0.75, SAME_FORMULA = 0.05;
+  function formOf(b) { var f = b && b.omegaCtx && b.omegaCtx.form; return f && typeof f === "object" && f.ft && teamPoints(f.ft) ? f : null; }
+  function median(a) { var s = a.filter(isFinite).sort(function (x, y) { return x - y; }), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN; }
+  function averagesOf(s) { return s ? [s.aS, s.bA, s.bS, s.aA].map(function (a) { return recencyBlendMean(a.slice(0, LIVE_BASELINE.window), LIVE_BASELINE.lam); }) : null; }
+
+  /* Design: A game saved with its inputs is replayed exactly. For an older game the inputs are put together from its saved
+     lists: the four averages, the league average the saved numbers show, and the games against each other. Only the
+     difference between two settings is taken from such a game, never its number. Every pick of a game gets
+       replayable: a setting may be judged on it
+       again: the number the formula gives for it, only for a game saved with its inputs
+       madeBy: what this version gives more than the version that made the pick. */
+  function completeGames(rows) {
+    var level = {}, games = [];
+    function at(lg, p) { return level[lg + "|" + p] || (level[lg + "|" + p] = { own: [], live: [], any: [] }); }
     rows.forEach(function (r) {
-      if (TOTAL_MARKETS.indexOf(r.market) < 0 || !r.series || r.baseProjection === null) return;
-      var p = coreProjection(r.series, r.market, LIVE_BASELINE);
-      if (!isFinite(p)) return;
-      var d = Math.abs(p - r.baseProjection);
-      var s = byMarket[r.market] || (byMarket[r.market] = { n: 0, within: 0, diffs: [] });
+      var g = r.game;
+      if (!g) return;
+      if (!g.seen) { g.seen = 1; games.push(g); }
+      if (PERIODS.indexOf(r.market) < 0) return;
+      if (g.form) { if (g.form[r.market] && g.form[r.market].b > 0) at(r.league, r.market).own.push(g.form[r.market].b); return; }
+      var v = averagesOf(g.series[r.market]);
+      if (!v || !v.every(isFinite)) return;
+      var sum = v[0] + v[1] + v[2] + v[3], P = r.baseProjection === null ? NaN : r.baseProjection - (r.liveShift || 0);
+      at(r.league, r.market).any.push(sum / 4);
+      if (r.capturedAtMs >= LIVE_FROM_MS && isFinite(P)) at(r.league, r.market).live.push((sum - P) / 2);
+    });
+    function base(lg, p) { var l = level[lg + "|" + p]; return !l ? NaN : l.own.length >= 5 ? median(l.own) : l.live.length >= 8 ? median(l.live) : l.any.length >= 5 ? median(l.any) : NaN; }
+    games.forEach(function (g) {
+      delete g.seen;
+      if (g.form) { checkFormula(g); return; }
+      if (!(g.capturedAtMs < OLD_UNTIL_MS || g.capturedAtMs >= LIVE_FROM_MS)) return;
+      var form = { guess: true };
+      PERIODS.forEach(function (p) {
+        var s = g.series[p], v = averagesOf(s), b = base(g.league, p);
+        if (!v || !v.every(isFinite) || !(b > 0)) return;
+        var q = form[p] = { v: v, b: b, c: p === "ft" ? 30 : 15 }, m = Math.min(s.aH.length, s.bH.length, 10);
+        if (m >= 3) q.h = [mean(s.aH.slice(0, m)), mean(s.bH.slice(0, m)), 0.35, 0.75 * m / (m + 5), p === "ft" ? 16 : 11, 0.12, 2.5];
+      });
+      if (form.ft) { g.form = form; g.formula = g.capturedAtMs < OLD_UNTIL_MS ? OLD_FORMULA : null; }
+    });
+    rows.forEach(function (r) {
+      var g = r.game, base0 = r.baseProjection, q = /^q([1-4])(_team_[ab])?$/.exec(r.market);
+      r.replayable = false;
+      /* a quarter without a line is worked out in another way than the simulated half */
+      if (!g || !g.form || base0 === null || TOTAL_MARKETS.indexOf(r.market) < 0 || q && r.line === null) return;
+      if (!g.form.guess) {
+        var again = marketNumber(withShift(g.fitted, g.shift), g.form.s, r.market);
+        if (!isFinite(again)) return;
+        r.again = again;
+        if (g.ownFormula) r.replayable = g.sameFormula && Math.abs(again - base0) <= SAME_POINTS;
+        else { r.madeBy = again - base0; r.replayable = true; }
+        return;
+      }
+      var of = q ? (q[1] < 3 ? "h1" : "h2") + (q[2] || "") : r.market, live = marketNumber(gameUnder(g, LIVE_BASELINE), null, of);
+      if (!(live > 0)) return;
+      var then = g.formula ? marketNumber(gameUnder(g, g.formula), null, of) : live;
+      if (g.formula) r.madeBy = q ? base0 * (live / then - 1) : live - then;
+      if (!q) r.guessMiss = base0 - (r.liveShift || 0) - marketNumber(withShift(gameUnder(g, g.formula || LIVE_BASELINE), g.shift), null, of);
+      r.replayable = isFinite(r.madeBy || 0) && (q ? true : Math.abs(r.guessMiss) <= 0.08 * base0);
+    });
+    return rows;
+  }
+  /* The app calls these two in every run: the first keeps the inputs of the three periods, the second adds what proven
+     settings changed (d), the six numbers before the simulation (n), the quarter shares (s) and the points per team the
+     simulation added (k). The result is saved with the game. */
+  function digits(v) { return fin(v) ? Number(v.toPrecision(7)) : null; }
+  function formOfRun(ft, h1, h2) {
+    function inputs(r) {
+      var q = r && r.formula, p = q ? teamPoints(q) : null;
+      return p && isFinite(p.a + p.b) ? { v: q.v.map(digits), b: digits(q.b), c: q.c, x: q.x && (q.x[0] || q.x[1]) ? q.x.map(digits) : undefined, h: q.h ? q.h.map(digits) : undefined, y: q.y && (q.y[0] || q.y[1]) ? q.y.map(digits) : undefined, i: q.i ? q.i.map(digits) : undefined } : null;
+    }
+    var f = inputs(ft);
+    return f ? { v: FORMULA_ID, ft: f, h1: inputs(h1), h2: inputs(h2) } : null;
+  }
+  function finishRunForm(form, d, o, meta) {
+    if (!form) return null;
+    var e = meta && meta.forecastErrorMarketInputs || {}, known = !!(meta && meta.overtimeModel && meta.overtimeModel.formatKnown), m = meta && fin(meta.marginShift) ? meta.marginShift / 2 : 0;
+    function own(x) { return known && x && x.calibrationApplied === true && fin(x.bias) ? x.bias : 0; }
+    form.d = {};
+    Object.keys(d || {}).forEach(function (k) { form.d[k] = digits(d[k]); });
+    form.n = [o.A, o.B, o.a1, o.b1, o.a2, o.b2].map(digits);
+    form.s = meta && meta.quarterSplits ? meta.quarterSplits.map(digits) : null;
+    form.k = [digits(own(e.team_a) + m), digits(own(e.team_b) - m)];
+    return form;
+  }
+  /* The formula checked on one saved game: do its inputs give the six numbers the app had before the simulation? */
+  function checkFormula(g) {
+    var f = g.form, n = rawOf(g), o = g.fitted = n ? fitGame(n, f.d) : null, had = Array.isArray(f.n) ? f.n : null;
+    g.ownFormula = String(f.v) === FORMULA_ID;
+    g.formulaGap = !o || !had ? null : [o.A, o.B, o.a1, o.b1, o.a2, o.b2].reduce(function (m, v, i) { return fin(v) || fin(had[i]) ? Math.max(m, fin(v) && fin(had[i]) ? Math.abs(v - had[i]) : 99) : m; }, 0);
+    g.sameFormula = g.formulaGap !== null && g.formulaGap <= SAME_FORMULA;
+  }
+
+  /* The share of picks, by market, for which the formula gives the number that was saved with them. */
+  function replayParity(rows, tolerancePts) {
+    var tol = tolerancePts == null ? SAME_POINTS : tolerancePts, by = {}, out = {};
+    rows.forEach(function (r) {
+      if (r.again == null || !r.game.ownFormula) return;
+      var d = Math.abs(r.again - r.baseProjection), s = by[r.market] || (by[r.market] = { n: 0, within: 0, diffs: [] });
       s.n++; if (d <= tol) s.within++; s.diffs.push(d);
     });
-    var out = {};
-    Object.keys(byMarket).sort().forEach(function (mk) {
-      var s = byMarket[mk];
-      s.diffs.sort(function (a, b) { return a - b; });
-      out[mk] = { n: s.n, withinTolerance: s.within, rate: round(s.within / s.n, 3), medianAbsDiff: round(s.diffs[Math.floor(s.diffs.length / 2)], 2), tolerance: tol };
-    });
+    Object.keys(by).sort().forEach(function (mk) { var s = by[mk]; out[mk] = { n: s.n, withinTolerance: s.within, rate: round(s.within / s.n, 4), medianAbsDiff: round(median(s.diffs), 3), tolerance: tol }; });
     return out;
+  }
+  /* Design: One formula, proved every run. A game counts as the same only when its saved inputs give both the numbers the
+     app had before the simulation and the numbers of all its picks. Beside it: every version with its misses and those of
+     the line, how well older games could be put together, and what the points added by the simulation did. */
+  function formulaReport(rows) {
+    var by = {}, same = {}, why = { formula: 0, picks: 0 }, miss = { old: [], live: [] }, own = [];
+    rows.forEach(function (r) {
+      var g = r.game;
+      if (!g || r.baseProjection === null) return;
+      if (r.guessMiss != null && r.market === "ft") miss[g.formula ? "old" : "live"].push(Math.abs(r.guessMiss));
+      if (r.again != null && g.ownFormula) {
+        var x = same[r.eventKey] || (same[r.eventKey] = { formula: g.sameFormula, picks: true });
+        if (Math.abs(r.again - r.baseProjection) > SAME_POINTS) x.picks = false;
+      }
+      if (g.form && g.shift && (g.shift[0] || g.shift[1]) && r.observed && r.gateOk && !/^q/.test(r.market)) {
+        var o = g.form.guess ? gameUnder(g, g.formula || LIVE_BASELINE) : g.fitted, add = marketNumber(withShift(o, g.shift), null, r.market) - marketNumber(o, null, r.market);
+        if (isFinite(add)) own.push({ eventKey: r.eventKey, d: Math.abs(r.baseProjection - r.actual) - Math.abs(r.baseProjection - add - r.actual) });
+      }
+      var id = g.form && !g.form.guess ? String(g.form.v || "?") : !(r.capturedAtMs > 0) ? null : r.capturedAtMs < OLD_UNTIL_MS ? "1" : "2 (not marked yet)";
+      if (!id) return;
+      var v = by[id] || (by[id] = { id: id, sinceMs: r.capturedAtMs, lastMs: r.capturedAtMs, g: {}, m: {} });
+      v.sinceMs = Math.min(v.sinceMs, r.capturedAtMs); v.lastMs = Math.max(v.lastMs, r.capturedAtMs); v.g[r.eventKey] = 1;
+      if (!r.observed || !r.gateOk || r.line === null || TOTAL_MARKETS.indexOf(r.market) < 0) return;
+      var d = decisionView(r), m = v.m[r.market] || (v.m[r.market] = [0, 0, 0]);
+      m[0]++; m[1] += Math.abs(r.baseProjection - r.actual); m[2] += Math.abs(d.line - r.actual);
+    });
+    var keys = Object.keys(same), ok = keys.filter(function (k) { var x = same[k]; if (!x.formula) why.formula++; else if (!x.picks) why.picks++; return x.formula && x.picks; }).length;
+    var shift = clusteredBootstrap(perEvent(own, function (r) { return r.d; }), { seed: "own-shift" });
+    return {
+      id: FORMULA_ID, games: keys.length, same: ok, rate: keys.length ? round(ok / keys.length, 4) : null, tolerance: { formula: SAME_FORMULA, picks: SAME_POINTS }, notSame: why,
+      rebuilt: { live: { games: miss.live.length, typicalMiss: round(median(miss.live), 2) }, old: { games: miss.old.length, typicalMiss: round(median(miss.old), 2) } },
+      simulationShift: { games: shift.n, missChange: round(shift.mean, 3), ci: [round(shift.lo, 3), round(shift.hi, 3)] },
+      versions: Object.keys(by).map(function (k) {
+        var v = by[k], m = {};
+        Object.keys(v.m).sort().forEach(function (mk) { var x = v.m[mk]; m[mk] = { n: x[0], miss: round(x[1] / x[0], 2), lineMiss: round(x[2] / x[0], 2) }; });
+        return { id: v.id, sinceMs: v.sinceMs, lastMs: v.lastMs, games: Object.keys(v.g).length, markets: m };
+      }).sort(function (x, y) { return y.lastMs - x.lastMs || (x.id < y.id ? -1 : 1); }).slice(0, 12)
+    };
   }
 
 
@@ -656,16 +964,18 @@
   function candidateGrid() {
     var out = [];
     [5, 10].forEach(function (w) {
-      [0.3, 0.4, 0.5, 0.6, 0.7].forEach(function (o) {
-        [0, 0.15, 0.25, 0.35, 0.5].forEach(function (h) {
-          [0, 0.7, 0.8, 0.9].forEach(function (lam) { out.push({ window: w, wOff: o, hCap: h, lam: lam }); });
+      [0.4, 0.5, 0.6].forEach(function (o) {
+        [0, 0.2, 0.35].forEach(function (h) {
+          [0, 0.8].forEach(function (lam) {
+            [0.4, 0.5, 0.6, 0.7, 0.85, 1].forEach(function (g) { out.push({ f: 2, window: w, wOff: o, hCap: h, lam: lam, g: g }); });
+          });
         });
       });
     });
     return out;
   }
-  function cfgId(c) { return "w" + c.window + "_off" + c.wOff + "_h2h" + c.hCap + "_lam" + (c.lam || 0); }
-  function sameCfg(a, b) { return a.window === b.window && a.wOff === b.wOff && a.hCap === b.hCap && (a.lam || 0) === (b.lam || 0); }
+  function cfgId(c) { return (c.f === 2 ? "f2_g" + c.g + "_" : "") + "w" + c.window + "_off" + c.wOff + "_h2h" + c.hCap + "_lam" + (c.lam || 0); }
+  function sameCfg(a, b) { return a.window === b.window && a.wOff === b.wOff && a.hCap === b.hCap && (a.lam || 0) === (b.lam || 0) && (a.f || 0) === (b.f || 0) && (a.g || 0) === (b.g || 0); }
 
   /* Design: Only two form windows exist, last 5 and last 10; a window is judged only on games where it is full. */
   function windowOk(r, c) { return !!(r && r.series && c && (c.window === 5 || c.window === 10) && r.seriesDepth >= c.window); }
@@ -689,12 +999,13 @@
     return { byLeague: ok, excluded: excluded };
   }
   function absErrCached(r, c) {
-    var id = cfgId(c), cache = r._ae || (Object.defineProperty(r, "_ae", { value: {}, enumerable: false, writable: true }), r._ae);
-    if (id in cache) return cache[id];
-    var v = NaN;
-    if (windowOk(r, c)) { var p = deltaReplay(r, c); v = isFinite(p) ? Math.abs(p - r.actual) : NaN; }
-    cache[id] = v;
-    return v;
+    var no = cfgNo(c), kept = r._ae, v = NaN;
+    if (!kept) { kept = new Float32Array(KEPT).fill(-1); Object.defineProperty(r, "_ae", { value: kept, enumerable: false }); }
+    if (no < KEPT && kept[no] !== -1) return kept[no];
+    if (r.replayable && windowOk(r, c)) { var p = deltaReplay(r, c); v = isFinite(p) ? Math.abs(p - r.actual) : NaN; }
+    if (no >= KEPT) return v;
+    kept[no] = v;
+    return kept[no];
   }
   function projectionPrior(parentRows, localLeague, cutoffMs, localMeanActual, localScale, champion, grid, keep) {
     var pl = parentLeagues(parentRows, localLeague, cutoffMs, localMeanActual, keep);
@@ -755,6 +1066,7 @@
       if (!(r.observed && TOTAL_MARKETS.indexOf(r.market) >= 0)) return false;
       if (!r.gateOk) { ex.add("hard_gate:" + (r.gateFailures[0] || "unknown"), r); return false; }
       if (!(r.series && r.seriesDepth >= 5 && r.baseProjection !== null)) { ex.add("no_captured_input_series", r); return false; }
+      if (!r.replayable) { ex.add("formula_does_not_give_its_number", r); return false; }
       return true;
     });
     var nEvents = uniqEvents(usable);
@@ -775,7 +1087,7 @@
     if (opts.parentRows && opts.league) {
       var localMeanActual = mean(split.train.map(function (r) { return r.actual; }));
       prior = projectionPrior(opts.parentRows, opts.league, split.boundaries.trainEndMs, localMeanActual, baseTrainMae, champion, grid, function (r) {
-        return r.observed && TOTAL_MARKETS.indexOf(r.market) >= 0 && r.gateOk && r.series && r.seriesDepth >= 5 && r.baseProjection !== null;
+        return r.observed && r.replayable && r.gateOk && r.series && r.seriesDepth >= 5;
       });
       if (!(prior.events >= POOLING.minParentEvents)) prior = Object.assign(prior, { used: false });
       else prior.used = true;
@@ -998,7 +1310,7 @@
   }
 
 
-  var SLIM_VERSION = 4;
+  var SLIM_VERSION = 5;
 
   /* Design: Advanced stats are tested as a blend with the live projection and used only when they beat it on unseen games. */
   var ADV_GRID = [0.25, 0.5, 0.75, 1];
@@ -1220,19 +1532,18 @@
     if (!f || typeof f !== "object") return null;
     var out = {}, any = false;
     ["bbBrShadowVeto", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold", "bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm",
-      "bbBufV", "bbBufSteps", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbBufAt", "bbEvVersion", "bbEvHonest", "bbEvHonestV", "bbEvOldWin"].forEach(function (k) {
+      "bbBufV", "bbBufSteps", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbBufAt", "bbEvVersion", "bbEvHonest", "bbEvHonestV", "bbEvOldWin", "bbEvFormula"].forEach(function (k) {
       if (f[k] != null && f[k] !== "") { out[k] = typeof f[k] === "object" ? JSON.stringify(f[k]) : f[k]; any = true; }
     });
     return any ? out : null;
   }
   function slimBatch(b) {
     if (!b || typeof b !== "object" || !Array.isArray(b.markets)) return null;
-    var keep = {};
-    var series = b.omegaCtx && b.omegaCtx.series;
-    b.markets.forEach(function (m) {
-      var mk = lower(m && m.marketKey);
-      if (series && series[mk]) keep[mk] = series[mk];
-    });
+    var keep = {}, ctx = b.omegaCtx, series = ctx && ctx.series, form = formOf(b), shift = form ? null : shiftOf(b);
+    PERIODS.concat(b.markets.map(function (m) { return lower(m && m.marketKey); })).forEach(function (mk) { if (series && series[mk]) keep[mk] = series[mk]; });
+    ctx = Object.keys(keep).length || form ? { series: keep } : null;
+    if (ctx && b.omegaCtx.venue) ctx.venue = b.omegaCtx.venue;
+    if (form) ctx.form = form;
     return {
       slimV: SLIM_VERSION,
       id: b.id || null, league: b.league || null, eventId: b.eventId || null, eventIdVerified: !!b.eventIdVerified,
@@ -1241,7 +1552,7 @@
       homeAwayReversedWarning: !!b.homeAwayReversedWarning, eventIdentityVerified: b.eventIdentityVerified === true,
       modelVersion: b.modelVersion || null, shadowSlate: b.shadowSlate === true, reconstructed: b.reconstructed === true,
       reconstructionVersion: b.reconstructionVersion || (b.reconstruction && b.reconstruction.version) || null,
-      omegaCtx: Object.keys(keep).length ? (b.omegaCtx && b.omegaCtx.venue ? { series: keep, venue: b.omegaCtx.venue } : { series: keep }) : null,
+      omegaCtx: ctx, simShift: shift || undefined,
       markets: b.markets.filter(Boolean).map(function (m) {
         var got = actualOf(b, m);
         return {
@@ -1496,7 +1807,7 @@
     }
     var cc = cand && cand.cfg, oc = ctrl && ctrl.cfg || LIVE_BASELINE;
     if (!cc) return [];
-    return perEventChrono(fresh.filter(function (r) { return r.observed && r.series && r.baseProjection !== null && windowOk(r, cc) && windowOk(r, oc); }), function (r) {
+    return perEventChrono(fresh.filter(function (r) { return r.observed && r.replayable && windowOk(r, cc) && windowOk(r, oc); }), function (r) {
       var a = deltaReplay(r, cc), b = deltaReplay(r, oc);
       return isFinite(a) && isFinite(b) ? Math.abs(a - r.actual) - Math.abs(b - r.actual) : NaN;
     });
@@ -1511,7 +1822,7 @@
     if (entry.kind === "threshold") return "Edge threshold for " + entry.scope + " changed to " + entry.value + " points: validation gain " + (ev.gainPerEvent == null ? "?" : ev.gainPerEvent) + " score per game on unseen games; held on the forward games.";
     if (entry.kind === "advanced") return "Advanced stats: " + scopeWho(entry.scope) + " projection now uses " + round(entry.value * 100, 0) + "% of the advanced-stats projection; error on unseen games lower by " + (ev.valDelta == null ? "?" : Math.abs(ev.valDelta)) + " points per game.";
     var c = entry.cfg || {};
-    return "Projection blend for " + entry.scope + " set to Last-" + c.window + ", offence weight " + c.wOff + ", H2H cap " + c.hCap + ", recency lambda " + (c.lam || 0) + ".";
+    return "Projection blend for " + entry.scope + " set to Last-" + c.window + ", offence weight " + c.wOff + ", H2H cap " + c.hCap + ", recency lambda " + (c.lam || 0) + (c.f === 2 ? ", distance from the league average counted " + 2 * c.g + " times" : "") + ".";
   }
 
   function syncMirror(e) {
@@ -2004,6 +2315,7 @@
         pooling: { rule: "league x market searches shrink each candidate's training score toward the same market in other leagues of a compatible format (mean final within 0.8-1.25x), using only games up to the league's training cut-off; weight of local evidence n/(n+k); validation and forward tests use the league's own games only. A league with no champion of its own uses the pooled ALL x market champion, else the default.", policy: POOLING } },
       coverage: coverage,
       replayParity: parity,
+      formula: formulaReport(rows),
       experiments: experiments,
       summary: {
         experiments: experiments.length,
@@ -2049,13 +2361,14 @@
     TOTAL_MARKETS: TOTAL_MARKETS,
     MARGIN_MARKETS: MARGIN_MARKETS,
     NO_PLAY_CATEGORIES: NO_PLAY_CATEGORIES,
-    LIVE_BASELINE: LIVE_BASELINE,
+    LIVE_BASELINE: LIVE_BASELINE, OLD_BASELINE: OLD_BASELINE, FORMULA_ID: FORMULA_ID, FORMULA_NO: FORMULA_NO, SAME_POINTS: SAME_POINTS, SAME_FORMULA: SAME_FORMULA,
     THRESHOLD_GRID: THRESHOLD_GRID,
     mean: mean, sd: sd, wilson: wilson, shrink: shrink, holm: holm, benjaminiHochberg: benjaminiHochberg,
     binomLowerTail: binomLowerTail, binomUpperTail: binomUpperTail, normCdf: normCdf, pNotBetter: pNotBetter, clusteredBootstrap: clusteredBootstrap, rng: rng, seedOf: seedOf,
     finalAvailableAt: finalAvailableAt, pointInTimeWindow: pointInTimeWindow,
     classifyRecord: classifyRecord, flatten: flatten, coverageMatrix: coverageMatrix, eventKeyOf: eventKeyOf,
     coreProjection: coreProjection, recencyBlendMean: recencyBlendMean, deltaReplay: deltaReplay, replayParity: replayParity,
+    teamPoints: teamPoints, h2hWeight: h2hWeight, fitGame: fitGame, withShift: withShift, marketNumber: marketNumber, rawNumbers: rawNumbers, formOfRun: formOfRun, finishRunForm: finishRunForm, settingShift: settingShift, formulaReport: formulaReport,
     chronoSplit: chronoSplit, candidateGrid: candidateGrid, projectionExperiment: projectionExperiment,
     advancedExperiment: advancedExperiment, advReplay: advReplay, ADV_GRID: ADV_GRID, ADV_MARKETS: ADV_MARKETS,
     sideOutcome: sideOutcome, policyStats: policyStats, thresholdExperiment: thresholdExperiment, thresholdMultExperiment: thresholdMultExperiment, MULT_GRID: MULT_GRID, SLIM_VERSION: SLIM_VERSION,

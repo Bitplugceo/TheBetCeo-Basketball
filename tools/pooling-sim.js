@@ -17,9 +17,11 @@ function league(name, type, n, seed, dayOffset) {
     if (i >= 60 && A.hS.length >= 5 && B.hS.length >= 5) {
       const series = { aS: A.hS.slice(0, 10), aA: A.hA.slice(0, 10), bS: B.hS.slice(0, 10), bA: B.hA.slice(0, 10), aH: [], bH: [] };
       const ev = T0 + (dayOffset + Math.floor((i - 60) / 3)) * DAY + ((i - 60) % 3) * 3 * 3600e3;
-      const base = E.coreProjection(Object.assign({}, series), "ft", E.LIVE_BASELINE), act = Math.round(sa) + Math.round(sb);
+      const av = (l) => E.recencyBlendMean(l, E.LIVE_BASELINE.lam), form = { v: E.FORMULA_ID, ft: { v: [av(series.aS), av(series.bA), av(series.bS), av(series.aA)], b: T.base, c: 30 }, d: {}, k: [0, 0] };
+      const o = E.fitGame(E.rawNumbers(form, { ft: series }, E.LIVE_BASELINE)), base = E.marketNumber(o, null, "ft"), act = Math.round(sa) + Math.round(sb);
+      form.n = [o.A, o.B, o.a1, o.b1, o.a2, o.b2];
       out.push({ id: name + i, league: name, eventId: name + "-" + i, eventIdVerified: true, eventIdentityVerified: true, competitionId: "c" + name, eventDateMs: ev, capturedAtMs: ev - 7200e3,
-        teamAName: name + "A" + i, teamBName: name + "B" + i, omegaCtx: { series: { ft: series } },
+        teamAName: name + "A" + i, teamBName: name + "B" + i, omegaCtx: { series: { ft: series }, form },
         markets: [{ marketKey: "ft", line: null, projection: base, baseProjection: base, decision: "NO PLAY", result: "OBSERVED", actualValue: act }] });
     }
     A.hS.unshift(Math.round(sa)); A.hA.unshift(Math.round(sb)); B.hS.unshift(Math.round(sb)); B.hA.unshift(Math.round(sa));
@@ -36,7 +38,7 @@ function truth(type) {
   const out = {};
   E.candidateGrid().concat([E.LIVE_BASELINE]).forEach((c) => { let s = 0; rows.forEach((r) => { s += Math.abs(E.deltaReplay(r, c) - r.actual); }); out[E.cfgId(c)] = s / rows.length; });
   const best = Object.keys(out).sort((a, b) => out[a] - out[b])[0];
-  truthCache[type] = { mae: out, best: best, bestWindow: Number(/^w(\d+)/.exec(best)[1]), bestOff: Number(/_off([\d.]+)_/.exec(best)[1]), incumbent: out[E.cfgId(E.LIVE_BASELINE)] };
+  truthCache[type] = { mae: out, best: best, bestWindow: Number(/(?:^|_)w(\d+)_/.exec(best)[1]), bestOff: Number(/_off([\d.]+)_/.exec(best)[1]), incumbent: out[E.cfgId(E.LIVE_BASELINE)] };
   return truthCache[type];
 }
 function one(targetType, nTarget, seed) {
@@ -50,7 +52,7 @@ function one(targetType, nTarget, seed) {
     const ex = E.projectionExperiment(local, "target|ft", mode === "pooled" ? { league: "target", parentRows: parent } : {});
     const top = ex.validation && ex.validation[0] ? ex.validation[0].id : null;
     const val = ex.status === "VALIDATED" ? ex.candidate : null;
-    res[mode] = { status: ex.status, top: top, topWindow: top ? Number(/^w(\d+)/.exec(top)[1]) : null, topOff: top ? Number(/_off([\d.]+)_/.exec(top)[1]) : null, topTrueGain: top ? tr.mae[top] - tr.incumbent : 0,
+    res[mode] = { status: ex.status, top: top, topWindow: top ? Number(/(?:^|_)w(\d+)_/.exec(top)[1]) : null, topOff: top ? Number(/_off([\d.]+)_/.exec(top)[1]) : null, topTrueGain: top ? tr.mae[top] - tr.incumbent : 0,
       validated: !!val, falseValidation: !!val && !(tr.mae[val] < tr.incumbent), formatExcluded: ex.pooling && ex.pooling.excludedLeagues ? Object.keys(ex.pooling.excludedLeagues).filter((k) => /format/.test(ex.pooling.excludedLeagues[k])) : [], parentLeagues: ex.pooling ? ex.pooling.parentLeagues : 0 };
   }
   return res;

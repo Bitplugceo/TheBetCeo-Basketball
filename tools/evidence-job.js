@@ -284,6 +284,11 @@ async function main() {
   const c = report.coverage.totals;
   console.log("Coverage: " + c.rows + " market rows, " + c.uniqueEvents + " unique games, " + c.settledEvents + " settled games, " + c.verifiedSettledEvents + " fully VERIFIED settled games.");
   if (c.results) console.log("Results with their number: " + c.results.withNumber + " of " + c.results.graded + (c.results.graded ? " (" + (100 * c.results.withNumber / c.results.graded).toFixed(1) + "%)" : "") + ", " + c.results.readBack + " of them read back from the saved score.");
+  const f = report.formula;
+  if (f) {
+    console.log("One formula (" + f.id + "): the same number in " + f.same + " of " + f.games + " games saved with their inputs" + (f.games ? " (" + (100 * f.rate).toFixed(1) + "%; not the same: " + f.notSame.formula + " by the formula, " + f.notSame.picks + " by a pick)" : "") + ". Older games put together from their lists: typical gap " + f.rebuilt.old.typicalMiss + " points in " + f.rebuilt.old.games + " games until 16 Dec, " + f.rebuilt.live.typicalMiss + " in " + f.rebuilt.live.games + " since.");
+    console.log("Points added by the simulation: " + f.simulationShift.games + " games, miss changed by " + f.simulationShift.missChange + " a game (95%: " + f.simulationShift.ci.join(" to ") + "). Versions: " + JSON.stringify(f.versions));
+  }
   console.log("Experiments: " + JSON.stringify(report.summary.byStatus));
   if (report.reconstructedInputs) console.log("Rebuilt (reconstructed) games in R2: " + JSON.stringify(report.reconstructedInputs));
   const rv = b => b && (b.reconstructionVersion || (b.reconstruction && b.reconstruction.version)) || "";

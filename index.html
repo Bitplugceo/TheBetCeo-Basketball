@@ -5123,11 +5123,6 @@ var raw = stats && stats.bbRawLists && stats.bbRawLists[key];
 var src = Array.isArray(raw) ? raw : stats ? stats[key] : null;
 return Array.isArray(src) ? src : [];
 }
-function bbH2HBlend(proj, avgH2H, hw, period, side) {
-if (!Number.isFinite(proj) || !Number.isFinite(avgH2H) || !Number.isFinite(hw) || hw <= 0) return proj;
-const dev = Number(avgH2H) - Number(proj);
-return proj + hw * dev;
-}
 var BB_SPORTY_ALIASES = {
 se: "south east",
 utd: "united",
@@ -8327,6 +8322,7 @@ uncertaintySource: empirical ? "Priority-5 verified forecast-error ledger + cons
 periodCount: periods,
 quarterMarketsEnabled: quarterEnabled,
 quarterSplitReason: p1QuarterSplitReason,
+quarterSplits: quarterEnabled ? [ splitA12, splitA34, splitB12, splitB34 ] : null,
 periodSettlementScope: "REGULATION_ONLY",
 fullGameSettlementScope: "REGULATION_MODEL_FOR_ALL_MARKET_LINES; EXTERNAL_SETTLEMENT_USES_OFFICIAL_MARKET_RULES",
 overtimeModel: {
@@ -36557,28 +36553,7 @@ return bbRecencyBlendLambdaFor(league, market) > 0 ? "last10_recency_blend" : "l
 }
 function bbL10RecencyBlendMean(values, league, market) {
 const clean = Array.isArray(values) ? values.filter(v => bbStrictFinite(v)).map(Number) : [];
-const n = clean.length;
-if (!n) return NaN;
-const flat = n === 1 ? clean[0] : clean.reduce((s, v) => s + v, 0) / n;
-const lam = bbRecencyBlendLambdaFor(league, market);
-if (!(lam > 0) || n < 2) return flat;
-let num = 0, den = 0;
-for (let i = 0; i < n; i++) {
-const w = Math.pow(lam, i);
-num += clean[i] * w;
-den += w;
-}
-const rec = den > 0 ? num / den : flat;
-const k = n / (n + 2);
-const blended = flat + (rec - flat) * k;
-bbL10RecencyBlendMean.last = {
-n: n,
-lam: lam,
-flat: flat,
-blended: blended,
-at: Date.now()
-};
-return blended;
+return window.BBEvidence.recencyBlendMean(clean, bbRecencyBlendLambdaFor(league, market));
 }
 function bbWeightedWindow(clean, weights, rho, maxN) {
 const selected = Array.isArray(clean) ? clean.slice(0, maxN || 10) : [];
@@ -45246,13 +45221,23 @@ if (bbStrictFinite(num)) k = Math.min(20, Math.max(2, num));
 } catch (_eK) {}
 return m / (m + k);
 }
-function getH2HWeight(lenA, lenB, context = {}) {
+/* Design: The full game and both halves are worked out by the shared formula file (BBEvidence), the same one the learner
+   uses to replay them. These two functions hand it its inputs: "bbFormulaInputs" the averages, the league average and the
+   points for home court and rest; "bbH2HWeightInputs" what decides the weight of the games against each other. */
+function bbFormulaInputs(averages, leagueTeamAverage, maxTotalMove, pointsA, pointsB) {
+const num = (v, none) => bbStrictFinite(v) ? Number(v) : none;
+return { v: averages.map(v => num(v, NaN)), b: num(leagueTeamAverage, 0), c: maxTotalMove, x: [ num(pointsA, 0), num(pointsB, 0) ], h: null, y: null, i: null };
+}
+function bbTeamPoints(inputs) {
+return window.BBEvidence.teamPoints(inputs) || { a: NaN, b: NaN, w: 0 };
+}
+function bbH2HWeightInputs(lenA, lenB, context = {}) {
 const nA = bbStrictFinite(lenA) ? Math.max(0, Number(lenA)) : 0;
 const nB = bbStrictFinite(lenB) ? Math.max(0, Number(lenB)) : 0;
 const n = Math.min(nA, nB);
 const league = String(context.league || "");
 const minValid = Number(BB_PROTECTED_EDGE_POLICY?.h2h?.minValid ?? 3);
-if (n < minValid || context?.enabled === false) return 0;
+if (n < minValid || context?.enabled === false) return null;
 const marketKey = String(context.marketKey || "ft").toLowerCase();
 const param = (key, fallback, min, max) => {
 let value = fallback;
@@ -45262,24 +45247,15 @@ if (Number.isFinite(candidate)) value = candidate;
 } catch (_paramErr) {}
 return Math.max(min, Math.min(max, value));
 };
-const divergence = bbStrictFinite(context.divergence) ? Math.max(0, Number(context.divergence)) : 0;
-const rawLimit = typeof getMarketVolLimit === "function" ? Number(getMarketVolLimit(league, marketKey)) : NaN;
-if (!Number.isFinite(rawLimit) || rawLimit <= 0) return 0;
-const volLimit = rawLimit;
+const volLimit = typeof getMarketVolLimit === "function" ? Number(getMarketVolLimit(league, marketKey)) : NaN;
+if (!Number.isFinite(volLimit) || volLimit <= 0) return null;
 const volRatio = bbStrictFinite(context.volRatio) ? Math.max(1, Number(context.volRatio)) : 1;
-const relativeDivergence = divergence / volLimit;
-const divergenceExcess = Math.max(0, relativeDivergence - param("h2hDivergenceThreshold", .12, 0, 1));
-const divergencePenalty = 1 + divergenceExcess * divergenceExcess * param("h2hDivergenceSlope", 2.5, 0, 10);
 const volatilityPenalty = 1 + Math.max(0, volRatio - 1) * param("h2hVolRiskSlope", .4, 0, 2);
 const injuryA = bbStrictFinite(context.injMultA) ? Math.max(0, Math.min(1, Number(context.injMultA))) : 1;
 const injuryB = bbStrictFinite(context.injMultB) ? Math.max(0, Math.min(1, Number(context.injMultB))) : 1;
 const injuryGapPenalty = 1 + Math.abs(injuryA - injuryB) * param("h2hInjuryRiskSlope", 1.5, 0, 5);
-const blowoutGap = bbStrictFinite(context.blowoutGap) ? Math.max(0, Number(context.blowoutGap)) : 0;
-const blowoutLimitBase = param("h2hBlowoutGapThreshold", 15, 0, 1e3);
 const nbaFtVolLimit = Number(getMarketVolLimit("nba", "ft"));
-const blowoutLimit = Number.isFinite(nbaFtVolLimit) && nbaFtVolLimit > 0 ? blowoutLimitBase * (volLimit / nbaFtVolLimit) : NaN;
-const blowoutRisk = param("h2hBlowoutRisk", .2, 0, 1);
-const blowoutFactor = blowoutGap > blowoutLimit ? 1 - blowoutRisk : 1;
+const blowoutLimit = Number.isFinite(nbaFtVolLimit) && nbaFtVolLimit > 0 ? param("h2hBlowoutGapThreshold", 15, 0, 1e3) * (volLimit / nbaFtVolLimit) : NaN;
 const paceGapRisk = context.paceGapRisk === true || context.paceRisk === true;
 const paceFactor = paceGapRisk ? 1 - param("h2hPaceRisk", .15, 0, 1) : 1;
 const factorRaw = bbStrictFinite(context.h2hFactor) ? Number(context.h2hFactor) : Number(getParam("h2hFactor", league, marketKey) ?? 1);
@@ -45295,11 +45271,14 @@ tierFactor = tier === "insufficient" ? .55 : tier === "thin" ? .85 : 1;
 if (!Number.isFinite(tierFactor) || tierFactor < 0) tierFactor = 1;
 const temporalFactor = bbStrictFinite(context.temporalFactor) ? Math.max(0, Math.min(1, Number(context.temporalFactor))) : 1;
 const contextContinuityFactor = bbStrictFinite(context.contextContinuityFactor) ? Math.max(0, Math.min(1, Number(context.contextContinuityFactor))) : 1;
-const riskPenalty = divergencePenalty * volatilityPenalty * injuryGapPenalty;
 const capRaw = typeof window !== "undefined" && window.bbOmega && typeof window.bbOmega.coreWeight === "function" ? window.bbOmega.coreWeight("h2h", Number(getParam("h2hMaxWeight", league, marketKey) ?? FIXED_BLEND.h2hWeight), league, marketKey) : Number(getParam("h2hMaxWeight", league, marketKey) ?? FIXED_BLEND.h2hWeight);
 const maxWeight = Number.isFinite(capRaw) ? Math.max(0, Math.min(1, capRaw)) : Math.max(0, Math.min(1, FIXED_BLEND.h2hWeight));
-const raw = maxWeight * bbH2HRampShare(n, league, marketKey) / riskPenalty;
-return Math.max(0, Math.min(maxWeight, raw * factor * baseScale * tierFactor * blowoutFactor * paceFactor * temporalFactor * contextContinuityFactor));
+const share = bbH2HRampShare(n, league, marketKey) / (volatilityPenalty * injuryGapPenalty) * factor * baseScale * tierFactor * paceFactor * temporalFactor * contextContinuityFactor;
+return [ maxWeight, share, volLimit, param("h2hDivergenceThreshold", .12, 0, 1), param("h2hDivergenceSlope", 2.5, 0, 10), blowoutLimit, param("h2hBlowoutRisk", .2, 0, 1) ];
+}
+function getH2HWeight(lenA, lenB, context = {}) {
+const inputs = bbH2HWeightInputs(lenA, lenB, context), size = v => bbStrictFinite(v) ? Math.max(0, Number(v)) : 0;
+return inputs ? window.BBEvidence.h2hWeight([ NaN, NaN ].concat(inputs), size(context.divergence), size(context.blowoutGap)) : 0;
 }
 function getCombinedOffDefVolatilityRatio(scoredSeries, allowedSeries, leagueVolLimit) {
 const cleanS = Array.isArray(scoredSeries) ? scoredSeries.filter(v => bbStrictFinite(v)).map(Number) : [];
@@ -66950,33 +66929,17 @@ b: _twEffB
 },
 method: "legacy_omega_weighted_points_diagnostic"
 };
-aS = _scoreBenchmark50_50.a;
-bS = _scoreBenchmark50_50.b;
 /* Design: The projected margin uses the full gap between the teams, so handicap picks are not pulled toward the
    underdog. */
 /* Design: A team's points are its own scoring average plus the opponent's allowed average minus the league average. */
 const _ftTeamBase = typeof bbLeagueTeamScoreBase === "function" ? bbLeagueTeamScoreBase(league, leagueBase) : leagueBase;
-if (bbStrictFinite(aS_pre) && bbStrictFinite(bS_pre) && bbStrictFinite(aAllowed) && bbStrictFinite(bAllowed) && bbStrictFinite(_ftTeamBase) && _ftTeamBase > 0 && bbStrictFinite(aS) && bbStrictFinite(bS)) {
-const _tot50 = Number(aS) + Number(bS);
-let _aAdd = Number(aS_pre) + Number(bAllowed) - _ftTeamBase, _bAdd = Number(bS_pre) + Number(aAllowed) - _ftTeamBase;
-const _shift = (_aAdd + _bAdd) - _tot50;
-if (Math.abs(_shift) > 30) {
-const _k = (Math.sign(_shift) * 30 - _shift) / 2;
-_aAdd += _k;
-_bAdd += _k;
-}
-aS = _aAdd;
-bS = _bAdd;
-}
 const _hcaA = bbHomeCourtSideAdjustment("A", _ctxRoot, league, "ft", 1);
 const _hcaB = bbHomeCourtSideAdjustment("B", _ctxRoot, league, "ft", 1);
 /* Design: A team on the second night of a back-to-back loses points from its projection. */
-if (bbStrictFinite(aS)) aS += _hcaA.shift;
-if (bbStrictFinite(bS)) bS += _hcaB.shift;
 const _fatA = bbFatigueShift("A", _ctxRoot, league, "ft", 1), _fatB = bbFatigueShift("B", _ctxRoot, league, "ft", 1);
-if (bbStrictFinite(aS)) aS += _fatA.shift;
-if (bbStrictFinite(bS)) bS += _fatB.shift;
 if ((_fatA.shift || _fatB.shift) && typeof engineDebug === "function") engineDebug("Fatigue applied (back-to-back)", { teamA: _fatA, teamB: _fatB });
+const _ftFormula = bbFormulaInputs([ aS_pre, bAllowed, bS_pre, aAllowed ], _ftTeamBase, 30, _hcaA.shift + _fatA.shift, _hcaB.shift + _fatB.shift);
+({a: aS, b: bS} = bbTeamPoints(_ftFormula));
 const _advancedEligibilityFT = getAdvancedStatsEligibility(league, _ctxRoot.A, _ctxRoot.B, "ft", _ctxRoot);
 let _advancedProjectionFT = {
 eligible: false,
@@ -67088,7 +67051,9 @@ temporalFactor: massacreH2H.temporalFactor,
 contextContinuityFactor: massacreH2H.contextContinuityFactor,
 enabled: ftHasH2H
 };
-const hw = getH2HWeight(decayH2HA.length, decayH2HB.length, _hwCtx);
+const _ftH2HInputs = bbH2HWeightInputs(decayH2HA.length, decayH2HB.length, _hwCtx);
+_ftFormula.h = _ftH2HInputs && [ avgH2HA, avgH2HB ].concat(_ftH2HInputs);
+const {a: _ftTiltedA, b: _ftTiltedB, w: hw} = bbTeamPoints(_ftFormula);
 ftHasH2H = hw > 0;
 assertInvariant(bbStrictFinite(hw) && hw >= 0 && hw <= 1, "ft.h2hWeight out of [0,1]", {
 hw: hw,
@@ -67096,9 +67061,8 @@ league: league,
 decayHA: decayH2HA.length,
 decayHB: decayH2HB.length
 });
-const _h2hCanTiltFT = bbStrictFinite(projAFT) && bbStrictFinite(projBFT) && bbStrictFinite(hw) && hw > 0;
-projAFT = _h2hCanTiltFT && bbStrictFinite(avgH2HA) ? bbH2HBlend(projAFT, avgH2HA, hw, "ft", "A") : projAFT;
-projBFT = _h2hCanTiltFT && bbStrictFinite(avgH2HB) ? bbH2HBlend(projBFT, avgH2HB, hw, "ft", "B") : projBFT;
+projAFT = _ftTiltedA;
+projBFT = _ftTiltedB;
 _ftH2HContribution = {
 sampleSizeA: decayH2HA.length,
 sampleSizeB: decayH2HB.length,
@@ -67122,10 +67086,8 @@ _ftPreAdjAvgA = avgH2HA;
 _ftPreAdjAvgB = avgH2HB;
 }
 const _injOppBoostFactor = bbStrictFinite(config?.injuryOppBoostFactor) ? Number(config.injuryOppBoostFactor) : getParam("injuryOppBoostFactor", league, "ft") ?? INJURY_OPPONENT_BOOST_FACTOR;
-projAFT *= injMultA;
-projBFT *= injMultB;
-if (injMultA < 1) projBFT *= injuryOpponentBoostMultiplier(injMultA, _injOppBoostFactor);
-if (injMultB < 1) projAFT *= injuryOpponentBoostMultiplier(injMultB, _injOppBoostFactor);
+if (injMultA < 1 || injMultB < 1) _ftFormula.i = [ injMultA, injMultB, bbStrictFinite(_injOppBoostFactor) ? Number(_injOppBoostFactor) : 0 ];
+({a: projAFT, b: projBFT} = bbTeamPoints(_ftFormula));
 aS = projAFT;
 bS = projBFT;
 let ftProj = bbStrictFinite(projAFT) && bbStrictFinite(projBFT) ? projAFT + projBFT : NaN;
@@ -67149,6 +67111,7 @@ const aEdge = bbStrictFinite(projAFT) && bbStrictFinite(lines.aLine) && lines.aL
 const bEdge = bbStrictFinite(projBFT) && bbStrictFinite(lines.bLine) && lines.bLine > 0 ? projBFT - lines.bLine + _otAllowB : NaN;
 return sanitizePredictionResult({
 eb: eb,
+formula: _ftFormula,
 projAFT: projAFT,
 projBFT: projBFT,
 ftProj: ftProj,
@@ -67344,36 +67307,12 @@ if (bbStrictFinite(bAllowed)) bAllowed = anchorProjection(bAllowed, _bAllowedCou
 const ctxA = _ctxRoot.A || {};
 const ctxB = _ctxRoot.B || {};
 let projA1H, projB1H;
-const _dwH1 = getDynamicWeights(null, null, league);
-const _tw1Base = _dwH1 ? _dwH1.teamWeight : FIXED_BLEND.offenseWeight;
-const _tw1 = typeof window !== "undefined" && window.bbOmega && typeof window.bbOmega.coreWeight === "function" ? window.bbOmega.coreWeight("offense", _tw1Base, league, "h1", bbModelCompetitionId(_ctxRoot)) : _tw1Base;
-const _ow1 = 1 - _tw1;
-let _tw1EffA = _tw1;
-let _ow1EffA = _ow1;
-let _tw1EffB = _tw1;
-let _ow1EffB = _ow1;
-const projA1H_points = bbStrictFinite(aS_pre) && bbStrictFinite(bAllowed) ? aS_pre * _tw1EffA + bAllowed * _ow1EffA : NaN;
-const projB1H_points = bbStrictFinite(bS_pre) && bbStrictFinite(aAllowed) ? bS_pre * _tw1EffB + aAllowed * _ow1EffB : NaN;
-projA1H = projA1H_points;
-projB1H = projB1H_points;
 /* Design: First-half team points work like the full game's. */
-{
-const _b1 = typeof bbLeagueTeamScoreBase === "function" ? bbLeagueTeamScoreBase(league, leagueBase1H, "h1") : leagueBase1H;
-if (bbStrictFinite(aS_pre) && bbStrictFinite(bS_pre) && bbStrictFinite(aAllowed) && bbStrictFinite(bAllowed) && bbStrictFinite(_b1) && _b1 > 0 && bbStrictFinite(projA1H) && bbStrictFinite(projB1H)) {
-const _t50 = (Number(aS_pre) + Number(bAllowed)) / 2 + (Number(bS_pre) + Number(aAllowed)) / 2;
-let _a1 = Number(aS_pre) + Number(bAllowed) - _b1, _bb1 = Number(bS_pre) + Number(aAllowed) - _b1;
-const _sh = (_a1 + _bb1) - _t50;
-if (Math.abs(_sh) > 15) { const _k = (Math.sign(_sh) * 15 - _sh) / 2; _a1 += _k; _bb1 += _k; }
-projA1H = _a1;
-projB1H = _bb1;
-}
-}
+const _h1TeamBase = typeof bbLeagueTeamScoreBase === "function" ? bbLeagueTeamScoreBase(league, leagueBase1H, "h1") : leagueBase1H;
 const _hcaA1H = bbHomeCourtSideAdjustment("A", _ctxRoot, league, "h1", .5);
 const _hcaB1H = bbHomeCourtSideAdjustment("B", _ctxRoot, league, "h1", .5);
-if (bbStrictFinite(projA1H)) projA1H += _hcaA1H.shift;
-if (bbStrictFinite(projB1H)) projB1H += _hcaB1H.shift;
-if (bbStrictFinite(projA1H)) projA1H += bbFatigueShift("A", _ctxRoot, league, "h1", .5).shift;
-if (bbStrictFinite(projB1H)) projB1H += bbFatigueShift("B", _ctxRoot, league, "h1", .5).shift;
+const _h1Formula = bbFormulaInputs([ aS_pre, bAllowed, bS_pre, aAllowed ], _h1TeamBase, 15, _hcaA1H.shift + bbFatigueShift("A", _ctxRoot, league, "h1", .5).shift, _hcaB1H.shift + bbFatigueShift("B", _ctxRoot, league, "h1", .5).shift);
+({a: projA1H, b: projB1H} = bbTeamPoints(_h1Formula));
 let _advancedStatsUsedH1 = false;
 let _advancedStatsH1Meta = {
 reason: "period-native possession observations unavailable; existing score/period model retained"
@@ -67472,7 +67411,9 @@ paceGapRisk: config?.paceGapRisk === true || _ctxRoot?.paceGapRisk === true,
 temporalFactor: massacreH2H.temporalFactor,
 contextContinuityFactor: massacreH2H.contextContinuityFactor
 };
-const hw = getH2HWeight(decayH2HA.length, decayH2HB.length, _hwCtx1);
+const _h1H2HInputs = bbH2HWeightInputs(decayH2HA.length, decayH2HB.length, _hwCtx1);
+_h1Formula.h = _h1H2HInputs && [ avgH2HA, avgH2HB ].concat(_h1H2HInputs);
+const hw = bbTeamPoints(_h1Formula).w;
 h1HasH2H = hw > 0;
 assertInvariant(bbStrictFinite(hw) && hw >= 0 && hw <= 1, "h1.h2hWeight out of [0,1]", {
 hw: hw,
@@ -67480,9 +67421,6 @@ league: league,
 decayHA: decayH2HA.length,
 decayHB: decayH2HB.length
 });
-const _h2hCanTiltH1 = bbStrictFinite(projA1H) && bbStrictFinite(projB1H) && bbStrictFinite(hw) && hw > 0;
-projA1H = _h2hCanTiltH1 && bbStrictFinite(avgH2HA) ? bbH2HBlend(projA1H, avgH2HA, hw, "h1", "A") : projA1H;
-projB1H = _h2hCanTiltH1 && bbStrictFinite(avgH2HB) ? bbH2HBlend(projB1H, avgH2HB, hw, "h1", "B") : projB1H;
 _h1PreAdjHw = getH2HWeight(decayH2HA.length, decayH2HB.length, {
 ..._hwCtx1,
 injMultA: 1,
@@ -67492,10 +67430,8 @@ _h1PreAdjAvgA = avgH2HA;
 _h1PreAdjAvgB = avgH2HB;
 }
 const _injOppBoostFactorH1 = bbStrictFinite(config?.injuryOppBoostFactor) ? Number(config.injuryOppBoostFactor) : getParam("injuryOppBoostFactor", league, "h1") ?? INJURY_OPPONENT_BOOST_FACTOR;
-projA1H *= injMultA;
-projB1H *= injMultB;
-if (injMultA < 1) projB1H *= injuryOpponentBoostMultiplier(injMultA, _injOppBoostFactorH1);
-if (injMultB < 1) projA1H *= injuryOpponentBoostMultiplier(injMultB, _injOppBoostFactorH1);
+if (injMultA < 1 || injMultB < 1) _h1Formula.i = [ injMultA, injMultB, bbStrictFinite(_injOppBoostFactorH1) ? Number(_injOppBoostFactorH1) : 0 ];
+({a: projA1H, b: projB1H} = bbTeamPoints(_h1Formula));
 let h1Proj = bbStrictFinite(projA1H) && bbStrictFinite(projB1H) ? projA1H + projB1H : NaN;
 assertInvariant(bbStrictFinite(h1Proj) && h1Proj >= 0, "h1.h1Proj invalid", {
 h1Proj: h1Proj,
@@ -67507,6 +67443,7 @@ const _preAdjH1 = bbPreAdjustmentPair(_bbPreInjA_H1, _bbPreInjB_H1, h1HasH2H ? _
 const h1Edge = bbStrictFinite(h1Proj) && bbStrictFinite(lines.h1Line) && lines.h1Line > 0 ? h1Proj - lines.h1Line : NaN;
 return sanitizePredictionResult({
 h1Proj: h1Proj,
+formula: _h1Formula,
 homeCourtAdjustment: {
 A: _hcaA1H,
 B: _hcaB1H
@@ -68209,30 +68146,15 @@ return arr.reduce(function(sum, x) {
 return sum + x;
 }, 0) / arr.length;
 };
-var _h2OffenseShare = .5;
-try {
-if (window.bbOmega && typeof window.bbOmega.coreWeight === "function") _h2OffenseShare = Number(window.bbOmega.coreWeight("offense", .5, league, "h2", bbModelCompetitionId(root)));
-} catch (_h2w) {}
-if (!Number.isFinite(_h2OffenseShare)) _h2OffenseShare = .5;
-_h2OffenseShare = Math.max(.3, Math.min(.7, _h2OffenseShare));
 var _h2Avg = function(arr) {
 var v = weightedRecentAverage(arr, null, league, "h2");
 return Number.isFinite(v) ? v : mean(arr);
 };
-var projA = _h2OffenseShare * _h2Avg(aScored) + (1 - _h2OffenseShare) * _h2Avg(bAllowed);
-var projB = _h2OffenseShare * _h2Avg(bScored) + (1 - _h2OffenseShare) * _h2Avg(aAllowed);
-/* Design: Second-half team points work like the full game's. */
-try {
+/* Design: Second-half team points work like the full game's; its home court is added after the games against each other. */
 var _h2Fallback = typeof getLeagueScoreBase === "function" ? Number(getLeagueScoreBase(league)) / 4 : NaN;
 var _h2Base = typeof bbLeagueTeamScoreBase === "function" ? bbLeagueTeamScoreBase(league, _h2Fallback, "h2") : _h2Fallback;
-var _sA = _h2Avg(aScored), _alB = _h2Avg(bAllowed), _sB = _h2Avg(bScored), _alA = _h2Avg(aAllowed);
-if ([ _sA, _alB, _sB, _alA, _h2Base, projA, projB ].every(function(v) { return Number.isFinite(v); }) && _h2Base > 0) {
-var _t50h2 = projA + projB, _pa = _sA + _alB - _h2Base, _pb = _sB + _alA - _h2Base, _shh2 = _pa + _pb - _t50h2;
-if (Math.abs(_shh2) > 15) { var _kh2 = (Math.sign(_shh2) * 15 - _shh2) / 2; _pa += _kh2; _pb += _kh2; }
-projA = _pa;
-projB = _pb;
-}
-} catch (_h2AddErr) {}
+var _h2Formula = bbFormulaInputs([ _h2Avg(aScored), _h2Avg(bAllowed), _h2Avg(bScored), _h2Avg(aAllowed) ], _h2Base, 15);
+var _h2Points = bbTeamPoints(_h2Formula), projA = _h2Points.a, projB = _h2Points.b;
 var _advancedStatsUsedH2 = false;
 var _advancedStatsH2Meta = {
 reason: "period-native possession observations unavailable; existing score/period model retained"
@@ -68293,30 +68215,23 @@ return sw > 0 ? sv / sw : mean(arr);
 var hasH2H = h2hA.length >= Number(BB_PROTECTED_EDGE_POLICY.h2h.minValid) && h2hB.length === h2hA.length;
 var h2hWeight = 0;
 if (hasH2H) {
-var _h2hMeanA = h2hMean(h2hA), _h2hMeanB = h2hMean(h2hB);
-var divergence = Math.max(Math.abs(projA - _h2hMeanA), Math.abs(projB - _h2hMeanB));
-h2hWeight = getH2HWeight(h2hA.length, h2hB.length, {
+var _h2H2HInputs = bbH2HWeightInputs(h2hA.length, h2hB.length, {
 marketKey: "h2",
 sampleTier: tier,
-divergence: divergence,
 league: league,
 enabled: true,
 volRatio: Number.isFinite(h2VolRatio) ? Math.max(1, h2VolRatio) : 1,
-blowoutGap: Math.abs(projA - projB),
 injMultA: injMultA,
 injMultB: injMultB,
 temporalFactor: h2h.temporalFactor,
 contextContinuityFactor: h2h.contextContinuityFactor
 });
-if (Number.isFinite(h2hWeight) && h2hWeight > 0) {
-projA = bbH2HBlend(projA, _h2hMeanA, h2hWeight, "h2", "A");
-projB = bbH2HBlend(projB, _h2hMeanB, h2hWeight, "h2", "B");
-} else h2hWeight = 0;
+_h2Formula.h = _h2H2HInputs && [ h2hMean(h2hA), h2hMean(h2hB) ].concat(_h2H2HInputs);
+h2hWeight = bbTeamPoints(_h2Formula).w;
 }
 var _hcaA2H = bbHomeCourtSideAdjustment("A", root, league, "h2", .5);
 var _hcaB2H = bbHomeCourtSideAdjustment("B", root, league, "h2", .5);
-if (Number.isFinite(Number(_hcaA2H.shift))) projA += Number(_hcaA2H.shift);
-if (Number.isFinite(Number(_hcaB2H.shift))) projB += Number(_hcaB2H.shift);
+_h2Formula.y = [ Number(_hcaA2H.shift) || 0, Number(_hcaB2H.shift) || 0 ];
 var _injuryConfigRawH2 = typeof getParam === "function" && bbStrictFinite(getParam("injuryMult", league, "h2")) ? Number(getParam("injuryMult", league, "h2")) : 1;
 if (typeof TUNABLE_PARAM_REGISTRY !== "undefined" && TUNABLE_PARAM_REGISTRY.injuryMult) {
 _injuryConfigRawH2 = clampNumber(_injuryConfigRawH2, Number(TUNABLE_PARAM_REGISTRY.injuryMult.min), Number(TUNABLE_PARAM_REGISTRY.injuryMult.max));
@@ -68325,10 +68240,10 @@ var injA = clampNumber(1 - (1 - clampNumber(bbStrictFinite(injMultA) ? Number(in
 var injB = clampNumber(1 - (1 - clampNumber(bbStrictFinite(injMultB) ? Number(injMultB) : 1, .3, 1)) * _injuryConfigRawH2, .3, 1);
 var injuryFactor = Number(getParam("injuryOppBoostFactor", league, "h2"));
 if (!Number.isFinite(injuryFactor)) injuryFactor = INJURY_OPPONENT_BOOST_FACTOR;
-projA *= injA;
-projB *= injB;
-if (injA < 1) projB *= injuryOpponentBoostMultiplier(injA, injuryFactor);
-if (injB < 1) projA *= injuryOpponentBoostMultiplier(injB, injuryFactor);
+if (injA < 1 || injB < 1) _h2Formula.i = [ injA, injB, injuryFactor ];
+_h2Points = bbTeamPoints(_h2Formula);
+projA = _h2Points.a;
+projB = _h2Points.b;
 var total = projA + projB;
 if (![ projA, projB, total ].every(function(v) {
 return Number.isFinite(v) && v >= 0;
@@ -68339,6 +68254,7 @@ reason: "",
 projA: projA,
 projB: projB,
 total: total,
+formula: _h2Formula,
 homeCourtAdjustment: {
 A: _hcaA2H,
 B: _hcaB2H
@@ -68829,6 +68745,7 @@ decisiveWinProbability: bbStrictFinite(pickRow.decisiveWinProbability) ? Number(
 pushProbability: bbStrictFinite(pickRow.pushProbability) ? Number(pickRow.pushProbability) : null,
 bbEvHonest: bbStrictFinite(pickRow.bbEvHonest) ? Number(pickRow.bbEvHonest) : null,
 bbEvHonestV: pickRow.bbEvHonestV || null,
+bbEvFormula: pickRow.bbEvFormula || null,
 bbEvOldWin: bbStrictFinite(pickRow.bbEvOldWin) ? Number(pickRow.bbEvOldWin) : null,
 lossProbability: bbStrictFinite(pickRow.winProbability) && bbStrictFinite(pickRow.pushProbability) ? Math.max(0, 1 - Number(pickRow.winProbability) - Number(pickRow.pushProbability)) : bbStrictFinite(pickRow.lossProbability) ? Number(pickRow.lossProbability) : null,
 latestSeenLine: null,
@@ -70031,6 +69948,7 @@ return;
 }
 window.__engineRunInProgress = true;
 const _bbRunId = window.__bbRunSeq = (window.__bbRunSeq || 0) + 1;
+window.__bbEvRunForm = null;
 const _bbRunStartedAt = bbRunPaintClock();
 window.__bbLastRunTiming = {
 runId: _bbRunId,
@@ -70929,6 +70847,8 @@ engineDebug("P10 pre-simulation calibration unavailable", {
 error: String(_p10ApplyErr && _p10ApplyErr.message || _p10ApplyErr)
 });
 }
+/* Design: The game's own inputs are kept, so the learner can work out the same numbers again. */
+const _runForm = window.__bbEvRunForm = window.BBEvidence.formOfRun(ftCalc, h1Calc, h2Calc && h2Calc.ok ? h2Calc : null);
 try {
 if (_p10PreSimCandidates.length && window.bbEvPromotions && typeof window.bbEvPromotions.preSim === "function") window.bbEvPromotions.preSim(_p10PreSimCandidates, league, _p10PreSimMeta);
 } catch (_evPreErr) {
@@ -70955,14 +70875,25 @@ validation: o.bbP10Validation || null,
 configFingerprint: o.configFingerprint || ""
 };
 });
-const _p10FtDeltaA = _p10Delta("team_a"), _p10FtDeltaB = _p10Delta("team_b"), _p10FtTotalDelta = _p10Delta("ft");
-if (_p10FtDeltaA || _p10FtDeltaB || _p10FtTotalDelta) {
-let _newA = Number(ftCalc.projAFT) + _p10FtDeltaA, _newB = Number(ftCalc.projBFT) + _p10FtDeltaB;
-const _ftRecon = (_p10FtTotalDelta - (_p10FtDeltaA + _p10FtDeltaB)) / 2;
-_newA = Math.max(0, _newA + _ftRecon);
-_newB = Math.max(0, _newB + _ftRecon);
-ftCalc.projAFT = _newA;
-ftCalc.projBFT = _newB;
+const _hasP10H1 = !!(h1Calc && bbStrictFinite(h1Calc.projA1H) && bbStrictFinite(h1Calc.projB1H));
+const _hasP10H2 = !!(h2Calc && h2Calc.ok && bbStrictFinite(h2Calc.projA) && bbStrictFinite(h2Calc.projB));
+const _runCorrections = {};
+_p10PreSimCandidates.forEach(o => {
+const d = _p10Delta(o.marketKey);
+if (d) _runCorrections[o.marketKey] = d;
+});
+/* Design: What proven settings add, and the halves scaled to the full game: done by the shared formula file. */
+const _fitted = window.BBEvidence.fitGame({
+A: Number(ftCalc.projAFT),
+B: Number(ftCalc.projBFT),
+a1: _hasP10H1 ? Number(h1Calc.projA1H) : NaN,
+b1: _hasP10H1 ? Number(h1Calc.projB1H) : NaN,
+a2: _hasP10H2 ? Number(h2Calc.projA) : NaN,
+b2: _hasP10H2 ? Number(h2Calc.projB) : NaN
+}, _runCorrections);
+if (_runCorrections.team_a || _runCorrections.team_b || _runCorrections.ft) {
+ftCalc.projAFT = _fitted.A;
+ftCalc.projBFT = _fitted.B;
 ftCalc.aS = ftCalc.projAFT;
 ftCalc.bS = ftCalc.projBFT;
 ftCalc.ftProj = ftCalc.projAFT + ftCalc.projBFT;
@@ -70970,35 +70901,8 @@ ftCalc.ftEdge = bbStrictFinite(finalLines.ftLine) ? ftCalc.ftProj - Number(final
 ftCalc.aEdge = bbStrictFinite(finalLines.aLine) ? ftCalc.projAFT - Number(finalLines.aLine) : NaN;
 ftCalc.bEdge = bbStrictFinite(finalLines.bLine) ? ftCalc.projBFT - Number(finalLines.bLine) : NaN;
 }
-const _hasP10H1 = !!(h1Calc && bbStrictFinite(h1Calc.projA1H) && bbStrictFinite(h1Calc.projB1H));
-const _hasP10H2 = !!(h2Calc && h2Calc.ok && bbStrictFinite(h2Calc.projA) && bbStrictFinite(h2Calc.projB));
 if (_hasP10H1 || _hasP10H2) {
-const _oldH1A = _hasP10H1 ? Number(h1Calc.projA1H) : Math.max(0, Number(ftCalc.projAFT) - Number(h2Calc.projA));
-const _oldH1B = _hasP10H1 ? Number(h1Calc.projB1H) : Math.max(0, Number(ftCalc.projBFT) - Number(h2Calc.projB));
-const _oldH2A = _hasP10H2 ? Number(h2Calc.projA) : Math.max(0, Number(ftCalc.projAFT) - _oldH1A);
-const _oldH2B = _hasP10H2 ? Number(h2Calc.projB) : Math.max(0, Number(ftCalc.projBFT) - _oldH1B);
-let _ha = Math.max(0, _oldH1A + _p10Delta("h1_team_a") + _p10Delta("h1") / 2);
-let _hb = Math.max(0, _oldH1B + _p10Delta("h1_team_b") + _p10Delta("h1") / 2);
-let _h2a = Math.max(0, _oldH2A + _p10Delta("h2") / 2);
-let _h2b = Math.max(0, _oldH2B + _p10Delta("h2") / 2);
-if (_hasP10H1 && _hasP10H2) {
-const _sa = _ha + _h2a, _sb = _hb + _h2b;
-_ha = _sa > 0 ? Number(ftCalc.projAFT) * _ha / _sa : Number(ftCalc.projAFT) * .5;
-_hb = _sb > 0 ? Number(ftCalc.projBFT) * _hb / _sb : Number(ftCalc.projBFT) * .5;
-_h2a = Math.max(0, Number(ftCalc.projAFT) - _ha);
-_h2b = Math.max(0, Number(ftCalc.projBFT) - _hb);
-} else if (_hasP10H1) {
-_ha = Math.min(Number(ftCalc.projAFT), _ha);
-_hb = Math.min(Number(ftCalc.projBFT), _hb);
-_h2a = Math.max(0, Number(ftCalc.projAFT) - _ha);
-_h2b = Math.max(0, Number(ftCalc.projBFT) - _hb);
-} else {
-const _sa = _h2a + _ha, _sb = _h2b + _hb;
-_h2a = _sa > 0 ? Number(ftCalc.projAFT) * _h2a / _sa : Number(ftCalc.projAFT) * .5;
-_h2b = _sb > 0 ? Number(ftCalc.projBFT) * _h2b / _sb : Number(ftCalc.projBFT) * .5;
-_ha = Math.max(0, Number(ftCalc.projAFT) - _h2a);
-_hb = Math.max(0, Number(ftCalc.projBFT) - _h2b);
-}
+const _ha = _fitted.a1, _hb = _fitted.b1, _h2a = _fitted.a2, _h2b = _fitted.b2;
 if (_hasP10H1) {
 h1Calc.projA1H = _ha;
 h1Calc.projB1H = _hb;
@@ -71146,6 +71050,7 @@ ok: false,
 reason: "no simulation result"
 });
 const _simAligned = window.__bbUnifiedMarketSimulation;
+window.BBEvidence.finishRunForm(_runForm, _runCorrections, _fitted, _simAligned && _simAligned.ok === true ? _simAligned.meta : null);
 if (_simAligned && _simAligned.ok === true && _simAligned.meta && bbStrictFinite(_simAligned.meta.meanTeamA) && bbStrictFinite(_simAligned.meta.meanTeamB) && bbStrictFinite(ftCalc.projAFT) && bbStrictFinite(ftCalc.projBFT)) {
 const _simDeltaA = Number(_simAligned.meta.meanTeamA) - Number(ftCalc.projAFT);
 const _simDeltaB = Number(_simAligned.meta.meanTeamB) - Number(ftCalc.projBFT);
@@ -83063,7 +82968,7 @@ const thresholdUsed = bbALNum(p.effectiveThreshold != null ? p.effectiveThreshol
 const thresholdAddon = baseThreshold != null && thresholdUsed != null ? thresholdUsed - baseThreshold * multiplier : 0;
 const reason = bbALReason(p);
 const gateClass = bbALGateClass(p, side, line, edge);
-const keys = [ "edge", "rawEdge", "line", "displayLineUsed", "proj", "projection", "marginProjection", "preAdjustmentProj", "winProbability", "pushProbability", "lossProbability", "confidence", "confidenceDisplay", "confidenceGrade", "volatility", "volatilityRatio", "volLimit", "effectiveThreshold", "baseThreshold", "overProbability", "underProbability", "isLock", "lockRestricted", "modelType", "modelScope", "modelVersion", "sampleTier", "settledResults", "requiredResults", "hasH2H", "h2hCount", "trap", "trapEffectMethod", "injuryBucket", "injuryAdjustment", "gamePaceGapRisk", "gameDefensiveFloorFlag", "gameBlowoutGap", "gameVolatilityBlock", "marketIntegrity", "confidenceTrace", "blockedPick", "noPlayReason", "note", "whyPick", "pick", "displayPick", "bufferedPickText", "validationStatus", "validationErrors", "validationWarnings", "lineSanityWarnings", "configSnapshot", "snapshot", "dataSnapshotId", "featureSchemaHash", "configFingerprint", "underEdgeFactorUsed", "adjustmentDependence", "marginConsistencyBlocked", "marginConsistencyOverridden", "marginConsistencyOverrideRule", "marginCheckMeta", "teamAName", "teamBName", "homeTeam", "awayTeam", "pace", "net", "restDays", "restDaysA", "restDaysB", "injuryCountA", "injuryCountB", "foulRisk", "form", "h2h", "formWindowDiagnostics", "recencyWeights", "featureValues", "diagnostics", "omega", "probabilitySource", "probabilityFittedN", "probabilitySigma", "forecastErrorSD", "forecastErrorN", "forecastErrorMarketN", "forecastErrorLeagueN", "forecastErrorCompetitionN", "forecastErrorTeamN", "forecastErrorMatchupN", "forecastErrorBias", "forecastErrorMae", "forecastErrorRmse", "forecastErrorScope", "forecastErrorSource", "fullMarketSimulation", "simulationProbability", "simulationN", "simulationSource", "simulationVersion", "bbP10RawProjection", "bbP10Correction", "bbP10Applied", "bbP10Scope", "bbP10Status", "bbP10ModelVersion", "bbP10Validation", "bbALModelVersion", "bbALAppliedCorrection", "bbBrShadowVeto", "bbBrShadowMode", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold", "bbEvVersion", "bbEvHonest", "bbEvHonestPush", "bbEvHonestV", "bbEvOldWin", "bbBufV", "bbBufSteps", "bbBufAt", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm", "bbAdvWhy" ];
+const keys = [ "edge", "rawEdge", "line", "displayLineUsed", "proj", "projection", "marginProjection", "preAdjustmentProj", "winProbability", "pushProbability", "lossProbability", "confidence", "confidenceDisplay", "confidenceGrade", "volatility", "volatilityRatio", "volLimit", "effectiveThreshold", "baseThreshold", "overProbability", "underProbability", "isLock", "lockRestricted", "modelType", "modelScope", "modelVersion", "sampleTier", "settledResults", "requiredResults", "hasH2H", "h2hCount", "trap", "trapEffectMethod", "injuryBucket", "injuryAdjustment", "gamePaceGapRisk", "gameDefensiveFloorFlag", "gameBlowoutGap", "gameVolatilityBlock", "marketIntegrity", "confidenceTrace", "blockedPick", "noPlayReason", "note", "whyPick", "pick", "displayPick", "bufferedPickText", "validationStatus", "validationErrors", "validationWarnings", "lineSanityWarnings", "configSnapshot", "snapshot", "dataSnapshotId", "featureSchemaHash", "configFingerprint", "underEdgeFactorUsed", "adjustmentDependence", "marginConsistencyBlocked", "marginConsistencyOverridden", "marginConsistencyOverrideRule", "marginCheckMeta", "teamAName", "teamBName", "homeTeam", "awayTeam", "pace", "net", "restDays", "restDaysA", "restDaysB", "injuryCountA", "injuryCountB", "foulRisk", "form", "h2h", "formWindowDiagnostics", "recencyWeights", "featureValues", "diagnostics", "omega", "probabilitySource", "probabilityFittedN", "probabilitySigma", "forecastErrorSD", "forecastErrorN", "forecastErrorMarketN", "forecastErrorLeagueN", "forecastErrorCompetitionN", "forecastErrorTeamN", "forecastErrorMatchupN", "forecastErrorBias", "forecastErrorMae", "forecastErrorRmse", "forecastErrorScope", "forecastErrorSource", "fullMarketSimulation", "simulationProbability", "simulationN", "simulationSource", "simulationVersion", "bbP10RawProjection", "bbP10Correction", "bbP10Applied", "bbP10Scope", "bbP10Status", "bbP10ModelVersion", "bbP10Validation", "bbALModelVersion", "bbALAppliedCorrection", "bbBrShadowVeto", "bbBrShadowMode", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold", "bbEvVersion", "bbEvHonest", "bbEvHonestPush", "bbEvHonestV", "bbEvOldWin", "bbEvFormula", "bbBufV", "bbBufSteps", "bbBufAt", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm", "bbAdvWhy" ];
 const features = {};
 keys.forEach(k => {
 if (Object.prototype.hasOwnProperty.call(p, k)) features[k] = bbALSafeClone(p[k], 0, {
@@ -88170,7 +88075,7 @@ bbALScheduleLegacyMigration();
 if (window.bbOmega) return;
 const VERSION = "OMEGA-1.2-LEDGER-FACTS";
 const LS_KEY = "BB_OMEGA_STATE_V1", KV_DB = "BB_OMEGA_DB_V1", KV_STORE = "kv";
-const ALLOW = [ "_bbErfc", "_bbGetConfidenceGradeRaw", "_bbRawLeagueEdgePointThreshold", "_normalCdf", "anchorProjection", "anchorProjectionForMarket", "applyBBMarketGate", "applyD13EceGradeCap", "applySiblingMarketContradictionGate", "applySmartLineToPick", "applyWideRangeGate", "avg", "avgOrNaN", "bb710ApplyGate", "bb710BuildRecentFormComponents", "bb710ResolveComponentLines", "bb710EvaluateRecentForm", "bb710BoxFallback", "bb710BoxNums", "bb710BoxPair", "bb710Count", "bb710CutoffMs", "bb710Evaluate", "bb710EvaluateMargin", "bb710FillQuarterBoxes", "bb710FixtureSeries", "bb710FormSeries", "bb710FtSeries", "bb710GateRowsFromGames", "bb710H2H", "bb710H2HMargins", "bb710H2HTeamIds", "bb710H2HIdentityFailureDetail", "bb710LastOwnHalfRows", "bb710LeagueKey", "bb710MarginSeries", "bb710Parse", "bb710PrerequisiteReason", "bb710RegulationRows", "bb710ScoreQuarters", "bb710Series", "bb710Sum", "bb710TeamTotalSeries", "bb710Valid", "bb710Value", "bbAdjustTeamStats", "bbApplyMarketCalibrationBin", "bbApplyTeamMemoryAvoid", "bbAuditSelectableLeagueFormats", "bbConditionalWinProbability", "bbEdgeMining", "bbRestFatigue", "bbStartFinishTendency", "bbEvalForPick", "bbEventStrictlyBeforeCutoff", "bbFirstHalfFromScore", "bbFitRowMeans", "bbFitShrinkFromTracker", "bbFitShrinkRows", "bbGetMarketCalibrationCorrection", "bbH2HBlend", "bbH2HEvidence", "bbH2HExpected", "bbH2HRampShare", "bbHistoricalCutoffActive", "bbHomeCourtSideAdjustment", "bbHomeVenueSplitText", "bbInjMult", "bbIsOtEvent", "bbLeagueSeasonAvg", "bbLossForensics", "bbMarginMarketThreshold", "bbMarginThresholdFloor", "bbMatchupProfiles", "bbMergeT6IntoIntegrity", "bbObservedLeagueMarginThreshold", "bbOtAllowance", "bbOtCloseness", "bbOverEdgeBump", "bbParseEventTimeMs", "bbPeriodCollapse", "bbPreAdjustmentForMarket", "bbPreAdjustmentPair", "bbProtectedEdgeFloor", "bbProtectedUnderFactorFloor", "bbQuarterH1", "bbQuartersFromArr", "bbQuartersOf", "bbQxActualFromQuarters", "bbQxCurSeasonType", "bbQxGame", "bbQxIsKey", "bbQxLeagueSample", "bbQxLineSanity", "bbQxModel", "bbQxPeriods", "bbQxQ4", "bbQxRec4", "bbQxRng", "bbQxSameComp", "bbQxSeedOf", "bbQxShares", "bbQxSummarise", "bbQxTeamGames", "bbQxTeamShape", "bbQxThreshold", "bbQxTrapSample", "bbRecentFormEvidence", "bbBuildMultiHorizonProfile", "bbArithmeticMean", "bbRegFromQuarters", "bbRegScore", "bbRecencyWeightedMean", "bbRefreshHomeVenueReadouts", "bbResolvePredictionCutoffMs", "bbResolveRecencyWeights", "bbRunEngineImpl", "bbSampleStats", "bbScheduleStrengthGameWeights", "bbSideOtPoints", "bbSignalBucket", "bbSignalFitMap", "bbSignalLearned", "bbSignalLearnedAt", "bbSignalModelParams", "bbSignalOutcomeProbabilities", "bbSignalProbability", "bbSingleQuarterThreshold", "bbStaticSeedVolLimit", "bbStrictFinite", "bbT3Bounds", "bbTagsForSeries", "bbTeamMemoryCompute", "bbTeamMemoryEnabled", "bbTeamMemoryNearDuplicates", "bbTeamSeasonAvg", "bbTmBuildStats", "bbTmClamp", "bbTmExtractGames", "bbTmFormDirection", "bbTmFormGuard", "bbTmGameTs", "bbTmLeagueScale", "bbTmLevenshtein", "bbTmNum", "bbTmParseScoreline", "bbTmShrunk", "bbTrapSample", "bbUnderEdgeFactor", "bbValidatedH2HFallback", "bbVerifiedLeagueParam", "bbWinnerMarginSample", "bbWithinThisOrLastSeason", "buildConfidenceFeatures", "buildResultRows", "calculateAdvancedMetrics", "clampNumber", "cleanSeries", "compute1HProjection", "computeEffectivePointThreshold", "computeFTProjection", "computeMarginProjection", "countLast5Values", "defaultInjuryMeta", "derivePeriodAdvanced", "detectTrap", "detectTrapMeta", "extractInputs", "filterEventsAsOf", "filterNumericSeriesWithParallelDates", "finiteCount", "forcePickNoPlayWithNote", "formatProjectionWhole", "getAdvancedStatsEligibility", "getAllowedMarketsForLeague", "getCombinedOffDefVolatilityRatio", "getConfidenceGrade", "getConfidenceMarketFamily", "getConfidenceModelScopeKey", "getConfidenceRank", "getConfidenceWinProbability", "getDateAwareOrFallbackAverage", "getDisplayedEdgeThreshold", "getDynamicWeights", "getEmpiricalH1VolatilityScale", "getFetchedSeries", "getFixtureSideRole", "getH2HSeries", "getH2HWeight", "getLeagueEdgePointThreshold", "getLeagueEdgePointThreshold_BASE", "getLeagueFormatStatus", "getLeagueMarketEligibility", "getLeagueRecencyDefaults", "getLeagueRegulationMinutes", "getLeagueRegulationPeriods", "getLeagueScoreBase", "getLeagueVolLimit", "getLearnedLeagueStats", "getLineMoveAgainstSide", "getLineSanityBands", "getLockedParam", "getManualAllowedSeries", "getManualAllowedSeries_RAW", "getManualSeries", "getManualSeries_RAW", "getMarginPick", "getMarketECE", "getMarketKeyFromName", "getMarketVolLimit", "getMassacreH2HSeries", "getOverallSeries", "getParam", "getPeriodAdvancedSeries", "getPick", "getRawMarketInputMap", "getResolvedInputSource", "getSampleTier", "getSeasonYearForDateAndLeague", "getTeamMemoryAdjustment", "getTunableConstant", "getTunableParam", "getTunerEligibilityStateForCount", "getWideRangeThreshold", "injuryOpponentBoostMultiplier", "isConfidenceCoeffFitted", "isConfidenceModelFitted", "isMarketRangePlayBlocked", "isRetainedMarketKey", "last5SeriesFieldIds", "maybeReadH2HEnabled", "noPlayProjectionResult", "normalizeAsOfCutoff", "normalizeLeagueKey", "parseGames", "parseMarketLine", "parseMarketRangeMeta", "readLooseSeries", "readVal", "resolveConfidenceGradeFromWinProbability", "resolveFtSeries", "resolvePredictionAsOf", "runEngine", "safeArr", "sanitizePredictionResult", "selectLock", "selectedSideEdgeForProbability", "setManualSource", "setTeamInputIntegrityTag", "stdDev", "stripOTFromScores", "updateLeagueVolCache", "validateAdvancedObservationAlignment", "validateInputIntegrityForRun", "validateLines", "validateLinesFromExtracted", "validateRequiredPredictionData", "weightedRecentAverage", "weightedRecentAverageByDate" ];
+const ALLOW = [ "_bbErfc", "_bbGetConfidenceGradeRaw", "_bbRawLeagueEdgePointThreshold", "_normalCdf", "anchorProjection", "anchorProjectionForMarket", "applyBBMarketGate", "applyD13EceGradeCap", "applySiblingMarketContradictionGate", "applySmartLineToPick", "applyWideRangeGate", "avg", "avgOrNaN", "bb710ApplyGate", "bb710BuildRecentFormComponents", "bb710ResolveComponentLines", "bb710EvaluateRecentForm", "bb710BoxFallback", "bb710BoxNums", "bb710BoxPair", "bb710Count", "bb710CutoffMs", "bb710Evaluate", "bb710EvaluateMargin", "bb710FillQuarterBoxes", "bb710FixtureSeries", "bb710FormSeries", "bb710FtSeries", "bb710GateRowsFromGames", "bb710H2H", "bb710H2HMargins", "bb710H2HTeamIds", "bb710H2HIdentityFailureDetail", "bb710LastOwnHalfRows", "bb710LeagueKey", "bb710MarginSeries", "bb710Parse", "bb710PrerequisiteReason", "bb710RegulationRows", "bb710ScoreQuarters", "bb710Series", "bb710Sum", "bb710TeamTotalSeries", "bb710Valid", "bb710Value", "bbAdjustTeamStats", "bbApplyMarketCalibrationBin", "bbApplyTeamMemoryAvoid", "bbAuditSelectableLeagueFormats", "bbConditionalWinProbability", "bbEdgeMining", "bbRestFatigue", "bbStartFinishTendency", "bbEvalForPick", "bbEventStrictlyBeforeCutoff", "bbFirstHalfFromScore", "bbFitRowMeans", "bbFitShrinkFromTracker", "bbFitShrinkRows", "bbGetMarketCalibrationCorrection", "bbFormulaInputs", "bbH2HEvidence", "bbH2HExpected", "bbH2HRampShare", "bbH2HWeightInputs", "bbHistoricalCutoffActive", "bbHomeCourtSideAdjustment", "bbHomeVenueSplitText", "bbInjMult", "bbIsOtEvent", "bbLeagueSeasonAvg", "bbLossForensics", "bbMarginMarketThreshold", "bbMarginThresholdFloor", "bbMatchupProfiles", "bbMergeT6IntoIntegrity", "bbObservedLeagueMarginThreshold", "bbOtAllowance", "bbOtCloseness", "bbOverEdgeBump", "bbParseEventTimeMs", "bbPeriodCollapse", "bbPreAdjustmentForMarket", "bbPreAdjustmentPair", "bbProtectedEdgeFloor", "bbProtectedUnderFactorFloor", "bbQuarterH1", "bbQuartersFromArr", "bbQuartersOf", "bbQxActualFromQuarters", "bbQxCurSeasonType", "bbQxGame", "bbQxIsKey", "bbQxLeagueSample", "bbQxLineSanity", "bbQxModel", "bbQxPeriods", "bbQxQ4", "bbQxRec4", "bbQxRng", "bbQxSameComp", "bbQxSeedOf", "bbQxShares", "bbQxSummarise", "bbQxTeamGames", "bbQxTeamShape", "bbQxThreshold", "bbQxTrapSample", "bbRecentFormEvidence", "bbBuildMultiHorizonProfile", "bbArithmeticMean", "bbRegFromQuarters", "bbRegScore", "bbRecencyWeightedMean", "bbRefreshHomeVenueReadouts", "bbResolvePredictionCutoffMs", "bbResolveRecencyWeights", "bbRunEngineImpl", "bbSampleStats", "bbScheduleStrengthGameWeights", "bbSideOtPoints", "bbSignalBucket", "bbSignalFitMap", "bbSignalLearned", "bbSignalLearnedAt", "bbSignalModelParams", "bbSignalOutcomeProbabilities", "bbSignalProbability", "bbSingleQuarterThreshold", "bbStaticSeedVolLimit", "bbStrictFinite", "bbT3Bounds", "bbTagsForSeries", "bbTeamMemoryCompute", "bbTeamMemoryEnabled", "bbTeamMemoryNearDuplicates", "bbTeamSeasonAvg", "bbTmBuildStats", "bbTmClamp", "bbTmExtractGames", "bbTmFormDirection", "bbTmFormGuard", "bbTmGameTs", "bbTmLeagueScale", "bbTmLevenshtein", "bbTmNum", "bbTmParseScoreline", "bbTmShrunk", "bbTrapSample", "bbUnderEdgeFactor", "bbValidatedH2HFallback", "bbVerifiedLeagueParam", "bbWinnerMarginSample", "bbWithinThisOrLastSeason", "buildConfidenceFeatures", "buildResultRows", "calculateAdvancedMetrics", "clampNumber", "cleanSeries", "compute1HProjection", "computeEffectivePointThreshold", "computeFTProjection", "computeMarginProjection", "countLast5Values", "defaultInjuryMeta", "derivePeriodAdvanced", "detectTrap", "detectTrapMeta", "extractInputs", "filterEventsAsOf", "filterNumericSeriesWithParallelDates", "finiteCount", "forcePickNoPlayWithNote", "formatProjectionWhole", "getAdvancedStatsEligibility", "getAllowedMarketsForLeague", "getCombinedOffDefVolatilityRatio", "getConfidenceGrade", "getConfidenceMarketFamily", "getConfidenceModelScopeKey", "getConfidenceRank", "getConfidenceWinProbability", "getDateAwareOrFallbackAverage", "getDisplayedEdgeThreshold", "getDynamicWeights", "getEmpiricalH1VolatilityScale", "getFetchedSeries", "getFixtureSideRole", "getH2HSeries", "getH2HWeight", "getLeagueEdgePointThreshold", "getLeagueEdgePointThreshold_BASE", "getLeagueFormatStatus", "getLeagueMarketEligibility", "getLeagueRecencyDefaults", "getLeagueRegulationMinutes", "getLeagueRegulationPeriods", "getLeagueScoreBase", "getLeagueVolLimit", "getLearnedLeagueStats", "getLineMoveAgainstSide", "getLineSanityBands", "getLockedParam", "getManualAllowedSeries", "getManualAllowedSeries_RAW", "getManualSeries", "getManualSeries_RAW", "getMarginPick", "getMarketECE", "getMarketKeyFromName", "getMarketVolLimit", "getMassacreH2HSeries", "getOverallSeries", "getParam", "getPeriodAdvancedSeries", "getPick", "getRawMarketInputMap", "getResolvedInputSource", "getSampleTier", "getSeasonYearForDateAndLeague", "getTeamMemoryAdjustment", "getTunableConstant", "getTunableParam", "getTunerEligibilityStateForCount", "getWideRangeThreshold", "injuryOpponentBoostMultiplier", "isConfidenceCoeffFitted", "isConfidenceModelFitted", "isMarketRangePlayBlocked", "isRetainedMarketKey", "last5SeriesFieldIds", "maybeReadH2HEnabled", "noPlayProjectionResult", "normalizeAsOfCutoff", "normalizeLeagueKey", "parseGames", "parseMarketLine", "parseMarketRangeMeta", "readLooseSeries", "readVal", "resolveConfidenceGradeFromWinProbability", "resolveFtSeries", "resolvePredictionAsOf", "runEngine", "safeArr", "sanitizePredictionResult", "selectLock", "selectedSideEdgeForProbability", "setManualSource", "setTeamInputIntegrityTag", "stdDev", "stripOTFromScores", "updateLeagueVolCache", "validateAdvancedObservationAlignment", "validateInputIntegrityForRun", "validateLines", "validateLinesFromExtracted", "validateRequiredPredictionData", "weightedRecentAverage", "weightedRecentAverageByDate" ];
 const MIN_WIN = window.BB_MIN_WIN_RATE, MS_H = 36e5;
 const SUP = new Set([ "ft", "h1", "h2", "q1", "q2", "q3", "q4", "team_a", "team_b", "h1_team_a", "h1_team_b", "q1_team_a", "q1_team_b" ]);
 const TOTALS = new Set([ "ft", "h1", "h2", "q1", "q2", "q3", "q4" ]);
@@ -92232,6 +92137,7 @@ coldN: S.cfg.coldN
 },
 core: S.core.applied,
 series: captureSeries(),
+form: window.__bbEvRunForm || null,
 injuryNotes: inj
 };
 }
@@ -98608,9 +98514,26 @@ versionOf: versionOf
     var v = b.reconstructionVersion || (b.reconstruction && b.reconstruction.version) || "";
     return RECON_OK[v] === 1;
   }
+  /* the points the simulation added to each team; it is kept with the two team markets of a game */
+  function shiftOf(b) {
+    var f = formOf(b), out = [null, null];
+    if (f && Array.isArray(f.k)) return f.k;
+    if (Array.isArray(b.simShift)) return b.simShift;
+    (b.markets || []).forEach(function (m) {
+      var i = ["team_a", "team_b"].indexOf(lower(m && m.marketKey)), sim = m && m.features && m.features.fullMarketSimulation, x = sim && sim.forecastErrorInput;
+      if (i >= 0 && x) out[i] = x.calibrationApplied === true ? round(num(x.bias) || 0, 3) : 0;
+    });
+    return out[0] === null || out[1] === null ? null : out;
+  }
+  /* what one saved game gives to every market of it */
+  function gameOf(b) {
+    function lists(names) { for (var i = 0; i < names.length; i++) { var s = seriesOf(b, names[i]); if (s) return s; } return null; }
+    return { form: formOf(b), shift: shiftOf(b), league: lower(b.league) || "unknown", capturedAtMs: num(b.capturedAtMs),
+      series: { ft: lists(["ft", "winner", "handicap", "team_a", "team_b"]), h1: lists(["h1", "h1_team_a", "h1_team_b"]), h2: lists(["h2"]) } };
+  }
   function flatten(batches, opts) {
     opts = opts || {};
-    var latest = {};
+    var latest = {}, games = new Map();
     (Array.isArray(batches) ? batches : []).forEach(function (b) {
       if (!b || !Array.isArray(b.markets)) return;
       if (!reconstructionUsable(b)) return;
@@ -98631,6 +98554,7 @@ versionOf: versionOf
       var b = latest[key].b, m = latest[key].m, mk = lower(m.marketKey);
       var q = classifyRecord(b, m);
       var series = seriesOf(b, mk);
+      if (!games.has(b)) games.set(b, gameOf(b));
       var gf = gateFailures(q);
       var buf = bufferOf(m, mk, num(b.capturedAtMs)), act = actualOf(b, m).value;
       rows.push({
@@ -98666,6 +98590,8 @@ versionOf: versionOf
         configFingerprint: m.configFingerprint || null,
         series: series,
         seriesDepth: seriesDepth(series),
+        game: games.get(b),
+        liveShift: num(m.features && m.features.bbEvCorrection) || 0,
         quality: q.status,
         qualityReasons: q.reasons,
         gateOk: gf.length === 0,
@@ -98673,7 +98599,6 @@ versionOf: versionOf
         decisionOk: buf.known,
         buffer: buf.moved ? buf : null,
         shadowVeto: m.features && m.features.bbBrShadowVeto ? String(m.features.bbBrShadowVeto) : null,
-        liveCfg: parseCfg(m.features && m.features.bbEvLiveCfg),
         advProjection: num(m.features && m.features.bbAdvProjection),
         advBase: num(m.features && m.features.bbAdvBase),
         advCorrection: num(m.features && m.features.bbAdvCorrection) || 0,
@@ -98684,7 +98609,7 @@ versionOf: versionOf
         venue: b && b.omegaCtx && b.omegaCtx.venue ? b.omegaCtx.venue : null
       });
     });
-    return dedupeGames(rows);
+    return completeGames(dedupeGames(rows));
   }
 
   function dedupeGames(rows) {
@@ -98841,44 +98766,333 @@ versionOf: versionOf
     return A + B;
   }
 
-  /* Design: The live setting is the last 10 games with recency 0.8, half offence and half defence, and H2H capped at 0.35. */
-  var LIVE_BASELINE = Object.freeze({ window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8 });
-
-  function parseCfg(v) {
-    if (!v) return null;
-    var o = v;
-    if (typeof v === "string") { try { o = JSON.parse(v); } catch (_e) { return null; } }
-    if (!o || typeof o !== "object") return null;
-    var w = Number(o.window), off = Number(o.wOff), h = Number(o.hCap), lam = Number(o.lam || 0);
-    if (!(w === 5 || w === 10) || !(off >= 0 && off <= 1) || !(h >= 0 && h <= 1) || !(lam >= 0 && lam <= 0.95)) return null;
-    return { window: w, wOff: off, hCap: h, lam: lam };
+  /* Design: The one formula. The app predicts with these functions and the learner replays them, so both can only give the
+     same number. A team scores its own average plus what the opponent lets in, each counted from the league's average team
+     (b); then come home court and rest (x), the games against each other (h), the second half's home court (y) and injuries (i).
+     One period of one game is kept as
+       v: [A scores, B lets in, B scores, A lets in]   b: league average per team   c: most the total may move
+       h: [A's and B's average against each other, largest weight, share of it, usual spread, free part, slope, big gap, cut]
+       i: [A's part left, B's part left, how much the other team gains].
+     A setting: g = how much of a team's distance from the league average counts, wOff = own attack against the other
+     defence, hCap = largest weight of the games against each other, lam = how much newer games count, window = games. */
+  var LIVE_BASELINE = Object.freeze({ f: 2, window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 1 });
+  var OLD_BASELINE = Object.freeze({ window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8 });
+  function fin(v) { return typeof v === "number" && isFinite(v); }
+  function h2hWeight(h, divergence, gap) {
+    if (!h || !(h[2] > 0) || !(h[4] > 0)) return 0;
+    var over = Math.max(0, divergence / h[4] - h[5]), w = h[2] * h[3] / (1 + over * over * h[6]);
+    if (fin(h[7]) && gap > h[7]) w *= 1 - h[8];
+    return Math.max(0, Math.min(h[2], w));
   }
+  function teamPoints(q, cfg) {
+    var c = cfg || LIVE_BASELINE, v = q && q.v;
+    if (!v || !(fin(v[0]) && fin(v[1]) && fin(v[2]) && fin(v[3]))) return null;
+    var A = c.wOff * v[0] + (1 - c.wOff) * v[1], B = c.wOff * v[2] + (1 - c.wOff) * v[3], w = 0;
+    if (q.b > 0) {
+      A = q.b + 2 * c.g * (A - q.b); B = q.b + 2 * c.g * (B - q.b);
+      var moved = A + B - (v[0] + v[1] + v[2] + v[3]) / 2;
+      if (Math.abs(moved) > q.c) { var back = (Math.sign(moved) * q.c - moved) / 2; A += back; B += back; }
+    }
+    if (q.x) { A += q.x[0]; B += q.x[1]; }
+    var preA = A, preB = B, h = q.h;
+    if (h) {
+      var okA = fin(h[0]), okB = fin(h[1]);
+      w = Math.min(1, h2hWeight(h, okA && okB ? Math.max(Math.abs(h[0] - A), Math.abs(h[1] - B)) : 0, Math.abs(A - B)) * c.hCap / LIVE_BASELINE.hCap);
+      if (okA) A += w * (h[0] - A);
+      if (okB) B += w * (h[1] - B);
+    }
+    if (q.y) { A += q.y[0]; B += q.y[1]; }
+    if (q.i) {
+      var ia = q.i[0], ib = q.i[1];
+      A *= ia; B *= ib;
+      if (ia < 1) B *= 1 + Math.min(0.2, (1 - ia) * q.i[2]);
+      if (ib < 1) A *= 1 + Math.min(0.2, (1 - ib) * q.i[2]);
+    }
+    return { a: A, b: B, preA: preA, preB: preB, w: w };
+  }
+  /* Design: One game put together: first what a proven setting adds (d, points per market), then both halves are scaled so
+     that they add up to the full game. n: A and B in the full game, a1 b1 first half, a2 b2 second half. */
+  function fitGame(n, d) {
+    function D(k) { return d && fin(d[k]) ? d[k] : 0; }
+    var A = n.A, B = n.B, da = D("team_a"), db = D("team_b"), dt = D("ft");
+    if (da || db || dt) { var r = (dt - (da + db)) / 2; A = Math.max(0, A + da + r); B = Math.max(0, B + db + r); }
+    var has1 = fin(n.a1) && fin(n.b1), has2 = fin(n.a2) && fin(n.b2), o = { A: A, B: B, a1: NaN, b1: NaN, a2: NaN, b2: NaN };
+    if (!has1 && !has2) return o;
+    var a1 = has1 ? n.a1 : Math.max(0, A - n.a2), b1 = has1 ? n.b1 : Math.max(0, B - n.b2);
+    var a2 = has2 ? n.a2 : Math.max(0, A - a1), b2 = has2 ? n.b2 : Math.max(0, B - b1);
+    a1 = Math.max(0, a1 + D("h1_team_a") + D("h1") / 2); b1 = Math.max(0, b1 + D("h1_team_b") + D("h1") / 2);
+    a2 = Math.max(0, a2 + D("h2") / 2); b2 = Math.max(0, b2 + D("h2") / 2);
+    if (has1 && has2) {
+      a1 = a1 + a2 > 0 ? A * a1 / (a1 + a2) : A * 0.5; b1 = b1 + b2 > 0 ? B * b1 / (b1 + b2) : B * 0.5;
+      a2 = Math.max(0, A - a1); b2 = Math.max(0, B - b1);
+    } else if (has1) {
+      a1 = Math.min(A, a1); b1 = Math.min(B, b1); a2 = Math.max(0, A - a1); b2 = Math.max(0, B - b1);
+    } else {
+      a2 = a1 + a2 > 0 ? A * a2 / (a1 + a2) : A * 0.5; b2 = b1 + b2 > 0 ? B * b2 / (b1 + b2) : B * 0.5;
+      a1 = Math.max(0, A - a2); b1 = Math.max(0, B - b2);
+    }
+    o.a1 = a1; o.b1 = b1; o.a2 = a2; o.b2 = b2;
+    return o;
+  }
+  /* k: points the simulation adds to each team (the average miss saved on the device); the halves move in proportion */
+  function withShift(o, k) {
+    if (!o || !k || !(k[0] || k[1])) return o;
+    var A = Math.max(0, o.A + (k[0] || 0)), B = Math.max(0, o.B + (k[1] || 0)), ra = o.A > 0 ? A / o.A : 1, rb = o.B > 0 ? B / o.B : 1;
+    return { A: A, B: B, a1: o.a1 * ra, b1: o.b1 * rb, a2: o.a2 * ra, b2: o.b2 * rb };
+  }
+  /* the number of one market; s: what part of a half the first of its two quarters gets, [A 1st half, A 2nd, B 1st, B 2nd] */
+  function marketNumber(o, s, market) {
+    var mk = lower(market);
+    if (!o) return NaN;
+    if (mk === "ft") return o.A + o.B;
+    if (mk === "team_a") return o.A;
+    if (mk === "team_b") return o.B;
+    if (mk === "winner" || mk === "handicap") return o.A - o.B;
+    if (mk === "h1") return o.a1 + o.b1;
+    if (mk === "h1_team_a") return o.a1;
+    if (mk === "h1_team_b") return o.b1;
+    if (mk === "h2") return o.a2 + o.b2;
+    if (!s) return NaN;
+    if (mk === "q1_team_a") return o.a1 * s[0];
+    if (mk === "q1_team_b") return o.b1 * s[2];
+    if (mk === "q1") return o.a1 * s[0] + o.b1 * s[2];
+    if (mk === "q2") return o.a1 * (1 - s[0]) + o.b1 * (1 - s[2]);
+    if (mk === "q3") return o.a2 * s[1] + o.b2 * s[3];
+    if (mk === "q4") return o.a2 * (1 - s[1]) + o.b2 * (1 - s[3]);
+    return NaN;
+  }
+  /* Design: The averages of the game itself are used; only another window or another weight for newer games needs the list of
+     scores, and then only the difference between the two averages is taken from it. */
+  function withAverages(q, series, cfg, memo) {
+    if (!q || cfg.window === LIVE_BASELINE.window && (cfg.lam || 0) === LIVE_BASELINE.lam) return q;
+    if (!series) return null;
+    var id = cfg.window + "|" + (cfg.lam || 0), v = memo && memo[id];
+    if (!v) {
+      var at = [series.aS, series.bA, series.bS, series.aA];
+      v = q.v.map(function (x, i) {
+        return x + recencyBlendMean((at[i] || []).slice(0, cfg.window), cfg.lam || 0) - recencyBlendMean((at[i] || []).slice(0, LIVE_BASELINE.window), LIVE_BASELINE.lam);
+      });
+      if (memo) memo[id] = v;
+    }
+    return { v: v, b: q.b, c: q.c, x: q.x, h: q.h, y: q.y, i: q.i };
+  }
+  /* series: the lists of scores by period (ft, h1, h2) */
+  function rawNumbers(form, series, cfg, memo) {
+    if (!form || !form.ft) return null;
+    var s = series || {}, m = memo || {};
+    function points(p) { return form[p] ? teamPoints(withAverages(form[p], s[p], cfg, m[p] || (m[p] = {})), cfg) : null; }
+    var f = points("ft"), h1 = points("h1"), h2 = points("h2");
+    if (!f || form.h1 && !h1 || form.h2 && !h2) return null;
+    return { A: f.a, B: f.b, a1: h1 ? h1.a : NaN, b1: h1 ? h1.b : NaN, a2: h2 ? h2.a : NaN, b2: h2 ? h2.b : NaN };
+  }
+  /* every setting has a number of its own, so a game can keep its results for all of them in one short list */
+  var KEPT = 256, cfgNos = {}, cfgCount = 0, cfgNoOf = new WeakMap();
+  function cfgNo(c) {
+    var n = cfgNoOf.get(c);
+    if (n === undefined) { var id = cfgId(c); n = id in cfgNos ? cfgNos[id] : (cfgNos[id] = cfgCount++); cfgNoOf.set(c, n); }
+    return n;
+  }
+  /* game: { form, series }; the fitted game under a setting, kept so that every market of the game uses the same one */
+  function gameUnder(game, cfg) {
+    if (!game || !game.form) return null;
+    var no = cfgNo(cfg), at = no * 6, k = game.kept || (game.kept = { has: new Uint8Array(KEPT), n: new Float32Array(KEPT * 6), avg: {} });
+    if (no >= KEPT || !k.has[no]) {
+      var n = rawNumbers(game.form, game.series, cfg, k.avg), o = n ? fitGame(n) : null;
+      if (no >= KEPT) return o;
+      k.has[no] = o ? 1 : 2;
+      if (o) [o.A, o.B, o.a1, o.b1, o.a2, o.b2].forEach(function (v, i) { k.n[at + i] = v; });
+    }
+    return k.has[no] === 2 ? null : { A: k.n[at], B: k.n[at + 1], a1: k.n[at + 2], b1: k.n[at + 3], a2: k.n[at + 4], b2: k.n[at + 5] };
+  }
+  var MAX_SHIFT = 12;
+  function isLive(c) { return !!c && c.f === 2 && sameCfg(c, LIVE_BASELINE); }
+  /* Design: The points by which a setting moves the number of a market. The app adds exactly this and the learner judges
+     exactly this. own: the market's own lists of scores; now: its number without a setting (a quarter moves with its half).
+     A setting proven under the old formula (no f) keeps the meaning it was proven with. */
+  function settingShift(game, own, market, cfg, now) {
+    if (isLive(cfg)) return 0;
+    var mk = lower(market), q = /^q([1-4])(_team_[ab])?$/.exec(mk), d = NaN;
+    if (cfg.f !== 2) d = own ? coreProjection(own, mk, cfg) - coreProjection(own, mk, OLD_BASELINE) : NaN;
+    else {
+      var of = q ? (q[1] < 3 ? "h1" : "h2") + (q[2] || "") : mk, live = marketNumber(gameUnder(game, LIVE_BASELINE), null, of);
+      d = marketNumber(gameUnder(game, cfg), null, of) - live;
+      if (q) d = fin(now) && live > 0 ? d * now / live : NaN;
+    }
+    return isFinite(d) ? Math.round(clamp(d, -MAX_SHIFT, MAX_SHIFT) * 1000) / 1000 : NaN;
+  }
+  /* Design: The app adds a correction before the halves are fitted to the full game, so only a part of it is left in the
+     end. This is the number the app would have shown with delta more. */
+  function replayWith(row, base, delta) {
+    var mk = row.market, g = row.game;
+    if (!delta) return delta === 0 ? base : NaN;
+    if (/^q/.test(mk)) return base + (/_team_/.test(mk) ? delta / 2 : delta);
+    var n = rawOf(g);
+    if (!n) return base + delta;
+    var d0 = {}, d1;
+    if (g.form.d) d0 = g.form.d; else if (row.liveShift) d0[mk] = row.liveShift;
+    d1 = Object.assign({}, d0); d1[mk] = (d0[mk] || 0) + delta;
+    return base + marketNumber(withShift(fitGame(n, d1), g.shift), null, mk) - marketNumber(withShift(fitGame(n, d0), g.shift), null, mk);
+  }
+  function rawOf(g) { return g && g.form ? g.raw || (g.raw = rawNumbers(g.form, g.series, LIVE_BASELINE)) : null; }
+  /* The number the app would have shown for this pick with this setting in place of the one it used. */
   function deltaReplay(row, cfg) {
     var base = row.baseProjection;
     if (base === null) return NaN;
-    var rb = coreProjection(row.series, row.market, row.liveCfg || LIVE_BASELINE), rc = coreProjection(row.series, row.market, cfg);
-    if (!isFinite(rb) || !isFinite(rc)) return NaN;
-    return base + (rc - rb);
+    base += row.madeBy || 0;
+    var used = row.liveShift || 0, d = settingShift(row.game, row.series, row.market, cfg, base - (/_team_/.test(row.market) ? used / 2 : used));
+    return isFinite(d) ? replayWith(row, base, d - used) : NaN;
   }
 
-  function replayParity(rows, tolerancePts) {
-    var tol = tolerancePts == null ? 1.5 : tolerancePts;
-    var byMarket = {};
+  /* Design: Every pick carries the version of the formula that made it: a number, and a code made from the formula's own
+     text, so no change of it can go unseen. 1 was the plain average of a team's own attack and the other defence, until
+     16 Dec 2026, 20:26 UTC. 2 counts both from the league's average team. */
+  function codeId(parts) {
+    return hash32(parts.map(function (f) { return (typeof f === "string" ? f : typeof f === "function" ? String(f) : JSON.stringify(f)).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, ""); }).join("|")).toString(36);
+  }
+  var FORMULA_NO = 2, FORMULA_ID = FORMULA_NO + "." + codeId([LIVE_BASELINE, teamPoints, h2hWeight, fitGame, withShift, marketNumber, recencyBlendMean]);
+  var OLD_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 0.5 })), OLD_UNTIL_MS = Date.UTC(2026, 11, 16, 20, 26), LIVE_FROM_MS = Date.UTC(2026, 11, 16, 20, 29);
+  /* the pick's number is the average of 6,000 simulated games, so luck alone moves it by up to about 0.6 */
+  var PERIODS = ["ft", "h1", "h2"], SAME_POINTS = 0.75, SAME_FORMULA = 0.05;
+  function formOf(b) { var f = b && b.omegaCtx && b.omegaCtx.form; return f && typeof f === "object" && f.ft && teamPoints(f.ft) ? f : null; }
+  function median(a) { var s = a.filter(isFinite).sort(function (x, y) { return x - y; }), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN; }
+  function averagesOf(s) { return s ? [s.aS, s.bA, s.bS, s.aA].map(function (a) { return recencyBlendMean(a.slice(0, LIVE_BASELINE.window), LIVE_BASELINE.lam); }) : null; }
+
+  /* Design: A game saved with its inputs is replayed exactly. For an older game the inputs are put together from its saved
+     lists: the four averages, the league average the saved numbers show, and the games against each other. Only the
+     difference between two settings is taken from such a game, never its number. Every pick of a game gets
+       replayable: a setting may be judged on it
+       again: the number the formula gives for it, only for a game saved with its inputs
+       madeBy: what this version gives more than the version that made the pick. */
+  function completeGames(rows) {
+    var level = {}, games = [];
+    function at(lg, p) { return level[lg + "|" + p] || (level[lg + "|" + p] = { own: [], live: [], any: [] }); }
     rows.forEach(function (r) {
-      if (TOTAL_MARKETS.indexOf(r.market) < 0 || !r.series || r.baseProjection === null) return;
-      var p = coreProjection(r.series, r.market, LIVE_BASELINE);
-      if (!isFinite(p)) return;
-      var d = Math.abs(p - r.baseProjection);
-      var s = byMarket[r.market] || (byMarket[r.market] = { n: 0, within: 0, diffs: [] });
+      var g = r.game;
+      if (!g) return;
+      if (!g.seen) { g.seen = 1; games.push(g); }
+      if (PERIODS.indexOf(r.market) < 0) return;
+      if (g.form) { if (g.form[r.market] && g.form[r.market].b > 0) at(r.league, r.market).own.push(g.form[r.market].b); return; }
+      var v = averagesOf(g.series[r.market]);
+      if (!v || !v.every(isFinite)) return;
+      var sum = v[0] + v[1] + v[2] + v[3], P = r.baseProjection === null ? NaN : r.baseProjection - (r.liveShift || 0);
+      at(r.league, r.market).any.push(sum / 4);
+      if (r.capturedAtMs >= LIVE_FROM_MS && isFinite(P)) at(r.league, r.market).live.push((sum - P) / 2);
+    });
+    function base(lg, p) { var l = level[lg + "|" + p]; return !l ? NaN : l.own.length >= 5 ? median(l.own) : l.live.length >= 8 ? median(l.live) : l.any.length >= 5 ? median(l.any) : NaN; }
+    games.forEach(function (g) {
+      delete g.seen;
+      if (g.form) { checkFormula(g); return; }
+      if (!(g.capturedAtMs < OLD_UNTIL_MS || g.capturedAtMs >= LIVE_FROM_MS)) return;
+      var form = { guess: true };
+      PERIODS.forEach(function (p) {
+        var s = g.series[p], v = averagesOf(s), b = base(g.league, p);
+        if (!v || !v.every(isFinite) || !(b > 0)) return;
+        var q = form[p] = { v: v, b: b, c: p === "ft" ? 30 : 15 }, m = Math.min(s.aH.length, s.bH.length, 10);
+        if (m >= 3) q.h = [mean(s.aH.slice(0, m)), mean(s.bH.slice(0, m)), 0.35, 0.75 * m / (m + 5), p === "ft" ? 16 : 11, 0.12, 2.5];
+      });
+      if (form.ft) { g.form = form; g.formula = g.capturedAtMs < OLD_UNTIL_MS ? OLD_FORMULA : null; }
+    });
+    rows.forEach(function (r) {
+      var g = r.game, base0 = r.baseProjection, q = /^q([1-4])(_team_[ab])?$/.exec(r.market);
+      r.replayable = false;
+      /* a quarter without a line is worked out in another way than the simulated half */
+      if (!g || !g.form || base0 === null || TOTAL_MARKETS.indexOf(r.market) < 0 || q && r.line === null) return;
+      if (!g.form.guess) {
+        var again = marketNumber(withShift(g.fitted, g.shift), g.form.s, r.market);
+        if (!isFinite(again)) return;
+        r.again = again;
+        if (g.ownFormula) r.replayable = g.sameFormula && Math.abs(again - base0) <= SAME_POINTS;
+        else { r.madeBy = again - base0; r.replayable = true; }
+        return;
+      }
+      var of = q ? (q[1] < 3 ? "h1" : "h2") + (q[2] || "") : r.market, live = marketNumber(gameUnder(g, LIVE_BASELINE), null, of);
+      if (!(live > 0)) return;
+      var then = g.formula ? marketNumber(gameUnder(g, g.formula), null, of) : live;
+      if (g.formula) r.madeBy = q ? base0 * (live / then - 1) : live - then;
+      if (!q) r.guessMiss = base0 - (r.liveShift || 0) - marketNumber(withShift(gameUnder(g, g.formula || LIVE_BASELINE), g.shift), null, of);
+      r.replayable = isFinite(r.madeBy || 0) && (q ? true : Math.abs(r.guessMiss) <= 0.08 * base0);
+    });
+    return rows;
+  }
+  /* The app calls these two in every run: the first keeps the inputs of the three periods, the second adds what proven
+     settings changed (d), the six numbers before the simulation (n), the quarter shares (s) and the points per team the
+     simulation added (k). The result is saved with the game. */
+  function digits(v) { return fin(v) ? Number(v.toPrecision(7)) : null; }
+  function formOfRun(ft, h1, h2) {
+    function inputs(r) {
+      var q = r && r.formula, p = q ? teamPoints(q) : null;
+      return p && isFinite(p.a + p.b) ? { v: q.v.map(digits), b: digits(q.b), c: q.c, x: q.x && (q.x[0] || q.x[1]) ? q.x.map(digits) : undefined, h: q.h ? q.h.map(digits) : undefined, y: q.y && (q.y[0] || q.y[1]) ? q.y.map(digits) : undefined, i: q.i ? q.i.map(digits) : undefined } : null;
+    }
+    var f = inputs(ft);
+    return f ? { v: FORMULA_ID, ft: f, h1: inputs(h1), h2: inputs(h2) } : null;
+  }
+  function finishRunForm(form, d, o, meta) {
+    if (!form) return null;
+    var e = meta && meta.forecastErrorMarketInputs || {}, known = !!(meta && meta.overtimeModel && meta.overtimeModel.formatKnown), m = meta && fin(meta.marginShift) ? meta.marginShift / 2 : 0;
+    function own(x) { return known && x && x.calibrationApplied === true && fin(x.bias) ? x.bias : 0; }
+    form.d = {};
+    Object.keys(d || {}).forEach(function (k) { form.d[k] = digits(d[k]); });
+    form.n = [o.A, o.B, o.a1, o.b1, o.a2, o.b2].map(digits);
+    form.s = meta && meta.quarterSplits ? meta.quarterSplits.map(digits) : null;
+    form.k = [digits(own(e.team_a) + m), digits(own(e.team_b) - m)];
+    return form;
+  }
+  /* The formula checked on one saved game: do its inputs give the six numbers the app had before the simulation? */
+  function checkFormula(g) {
+    var f = g.form, n = rawOf(g), o = g.fitted = n ? fitGame(n, f.d) : null, had = Array.isArray(f.n) ? f.n : null;
+    g.ownFormula = String(f.v) === FORMULA_ID;
+    g.formulaGap = !o || !had ? null : [o.A, o.B, o.a1, o.b1, o.a2, o.b2].reduce(function (m, v, i) { return fin(v) || fin(had[i]) ? Math.max(m, fin(v) && fin(had[i]) ? Math.abs(v - had[i]) : 99) : m; }, 0);
+    g.sameFormula = g.formulaGap !== null && g.formulaGap <= SAME_FORMULA;
+  }
+
+  /* The share of picks, by market, for which the formula gives the number that was saved with them. */
+  function replayParity(rows, tolerancePts) {
+    var tol = tolerancePts == null ? SAME_POINTS : tolerancePts, by = {}, out = {};
+    rows.forEach(function (r) {
+      if (r.again == null || !r.game.ownFormula) return;
+      var d = Math.abs(r.again - r.baseProjection), s = by[r.market] || (by[r.market] = { n: 0, within: 0, diffs: [] });
       s.n++; if (d <= tol) s.within++; s.diffs.push(d);
     });
-    var out = {};
-    Object.keys(byMarket).sort().forEach(function (mk) {
-      var s = byMarket[mk];
-      s.diffs.sort(function (a, b) { return a - b; });
-      out[mk] = { n: s.n, withinTolerance: s.within, rate: round(s.within / s.n, 3), medianAbsDiff: round(s.diffs[Math.floor(s.diffs.length / 2)], 2), tolerance: tol };
-    });
+    Object.keys(by).sort().forEach(function (mk) { var s = by[mk]; out[mk] = { n: s.n, withinTolerance: s.within, rate: round(s.within / s.n, 4), medianAbsDiff: round(median(s.diffs), 3), tolerance: tol }; });
     return out;
+  }
+  /* Design: One formula, proved every run. A game counts as the same only when its saved inputs give both the numbers the
+     app had before the simulation and the numbers of all its picks. Beside it: every version with its misses and those of
+     the line, how well older games could be put together, and what the points added by the simulation did. */
+  function formulaReport(rows) {
+    var by = {}, same = {}, why = { formula: 0, picks: 0 }, miss = { old: [], live: [] }, own = [];
+    rows.forEach(function (r) {
+      var g = r.game;
+      if (!g || r.baseProjection === null) return;
+      if (r.guessMiss != null && r.market === "ft") miss[g.formula ? "old" : "live"].push(Math.abs(r.guessMiss));
+      if (r.again != null && g.ownFormula) {
+        var x = same[r.eventKey] || (same[r.eventKey] = { formula: g.sameFormula, picks: true });
+        if (Math.abs(r.again - r.baseProjection) > SAME_POINTS) x.picks = false;
+      }
+      if (g.form && g.shift && (g.shift[0] || g.shift[1]) && r.observed && r.gateOk && !/^q/.test(r.market)) {
+        var o = g.form.guess ? gameUnder(g, g.formula || LIVE_BASELINE) : g.fitted, add = marketNumber(withShift(o, g.shift), null, r.market) - marketNumber(o, null, r.market);
+        if (isFinite(add)) own.push({ eventKey: r.eventKey, d: Math.abs(r.baseProjection - r.actual) - Math.abs(r.baseProjection - add - r.actual) });
+      }
+      var id = g.form && !g.form.guess ? String(g.form.v || "?") : !(r.capturedAtMs > 0) ? null : r.capturedAtMs < OLD_UNTIL_MS ? "1" : "2 (not marked yet)";
+      if (!id) return;
+      var v = by[id] || (by[id] = { id: id, sinceMs: r.capturedAtMs, lastMs: r.capturedAtMs, g: {}, m: {} });
+      v.sinceMs = Math.min(v.sinceMs, r.capturedAtMs); v.lastMs = Math.max(v.lastMs, r.capturedAtMs); v.g[r.eventKey] = 1;
+      if (!r.observed || !r.gateOk || r.line === null || TOTAL_MARKETS.indexOf(r.market) < 0) return;
+      var d = decisionView(r), m = v.m[r.market] || (v.m[r.market] = [0, 0, 0]);
+      m[0]++; m[1] += Math.abs(r.baseProjection - r.actual); m[2] += Math.abs(d.line - r.actual);
+    });
+    var keys = Object.keys(same), ok = keys.filter(function (k) { var x = same[k]; if (!x.formula) why.formula++; else if (!x.picks) why.picks++; return x.formula && x.picks; }).length;
+    var shift = clusteredBootstrap(perEvent(own, function (r) { return r.d; }), { seed: "own-shift" });
+    return {
+      id: FORMULA_ID, games: keys.length, same: ok, rate: keys.length ? round(ok / keys.length, 4) : null, tolerance: { formula: SAME_FORMULA, picks: SAME_POINTS }, notSame: why,
+      rebuilt: { live: { games: miss.live.length, typicalMiss: round(median(miss.live), 2) }, old: { games: miss.old.length, typicalMiss: round(median(miss.old), 2) } },
+      simulationShift: { games: shift.n, missChange: round(shift.mean, 3), ci: [round(shift.lo, 3), round(shift.hi, 3)] },
+      versions: Object.keys(by).map(function (k) {
+        var v = by[k], m = {};
+        Object.keys(v.m).sort().forEach(function (mk) { var x = v.m[mk]; m[mk] = { n: x[0], miss: round(x[1] / x[0], 2), lineMiss: round(x[2] / x[0], 2) }; });
+        return { id: v.id, sinceMs: v.sinceMs, lastMs: v.lastMs, games: Object.keys(v.g).length, markets: m };
+      }).sort(function (x, y) { return y.lastMs - x.lastMs || (x.id < y.id ? -1 : 1); }).slice(0, 12)
+    };
   }
 
 
@@ -98909,16 +99123,18 @@ versionOf: versionOf
   function candidateGrid() {
     var out = [];
     [5, 10].forEach(function (w) {
-      [0.3, 0.4, 0.5, 0.6, 0.7].forEach(function (o) {
-        [0, 0.15, 0.25, 0.35, 0.5].forEach(function (h) {
-          [0, 0.7, 0.8, 0.9].forEach(function (lam) { out.push({ window: w, wOff: o, hCap: h, lam: lam }); });
+      [0.4, 0.5, 0.6].forEach(function (o) {
+        [0, 0.2, 0.35].forEach(function (h) {
+          [0, 0.8].forEach(function (lam) {
+            [0.4, 0.5, 0.6, 0.7, 0.85, 1].forEach(function (g) { out.push({ f: 2, window: w, wOff: o, hCap: h, lam: lam, g: g }); });
+          });
         });
       });
     });
     return out;
   }
-  function cfgId(c) { return "w" + c.window + "_off" + c.wOff + "_h2h" + c.hCap + "_lam" + (c.lam || 0); }
-  function sameCfg(a, b) { return a.window === b.window && a.wOff === b.wOff && a.hCap === b.hCap && (a.lam || 0) === (b.lam || 0); }
+  function cfgId(c) { return (c.f === 2 ? "f2_g" + c.g + "_" : "") + "w" + c.window + "_off" + c.wOff + "_h2h" + c.hCap + "_lam" + (c.lam || 0); }
+  function sameCfg(a, b) { return a.window === b.window && a.wOff === b.wOff && a.hCap === b.hCap && (a.lam || 0) === (b.lam || 0) && (a.f || 0) === (b.f || 0) && (a.g || 0) === (b.g || 0); }
 
   /* Design: Only two form windows exist, last 5 and last 10; a window is judged only on games where it is full. */
   function windowOk(r, c) { return !!(r && r.series && c && (c.window === 5 || c.window === 10) && r.seriesDepth >= c.window); }
@@ -98942,12 +99158,13 @@ versionOf: versionOf
     return { byLeague: ok, excluded: excluded };
   }
   function absErrCached(r, c) {
-    var id = cfgId(c), cache = r._ae || (Object.defineProperty(r, "_ae", { value: {}, enumerable: false, writable: true }), r._ae);
-    if (id in cache) return cache[id];
-    var v = NaN;
-    if (windowOk(r, c)) { var p = deltaReplay(r, c); v = isFinite(p) ? Math.abs(p - r.actual) : NaN; }
-    cache[id] = v;
-    return v;
+    var no = cfgNo(c), kept = r._ae, v = NaN;
+    if (!kept) { kept = new Float32Array(KEPT).fill(-1); Object.defineProperty(r, "_ae", { value: kept, enumerable: false }); }
+    if (no < KEPT && kept[no] !== -1) return kept[no];
+    if (r.replayable && windowOk(r, c)) { var p = deltaReplay(r, c); v = isFinite(p) ? Math.abs(p - r.actual) : NaN; }
+    if (no >= KEPT) return v;
+    kept[no] = v;
+    return kept[no];
   }
   function projectionPrior(parentRows, localLeague, cutoffMs, localMeanActual, localScale, champion, grid, keep) {
     var pl = parentLeagues(parentRows, localLeague, cutoffMs, localMeanActual, keep);
@@ -99008,6 +99225,7 @@ versionOf: versionOf
       if (!(r.observed && TOTAL_MARKETS.indexOf(r.market) >= 0)) return false;
       if (!r.gateOk) { ex.add("hard_gate:" + (r.gateFailures[0] || "unknown"), r); return false; }
       if (!(r.series && r.seriesDepth >= 5 && r.baseProjection !== null)) { ex.add("no_captured_input_series", r); return false; }
+      if (!r.replayable) { ex.add("formula_does_not_give_its_number", r); return false; }
       return true;
     });
     var nEvents = uniqEvents(usable);
@@ -99028,7 +99246,7 @@ versionOf: versionOf
     if (opts.parentRows && opts.league) {
       var localMeanActual = mean(split.train.map(function (r) { return r.actual; }));
       prior = projectionPrior(opts.parentRows, opts.league, split.boundaries.trainEndMs, localMeanActual, baseTrainMae, champion, grid, function (r) {
-        return r.observed && TOTAL_MARKETS.indexOf(r.market) >= 0 && r.gateOk && r.series && r.seriesDepth >= 5 && r.baseProjection !== null;
+        return r.observed && r.replayable && r.gateOk && r.series && r.seriesDepth >= 5;
       });
       if (!(prior.events >= POOLING.minParentEvents)) prior = Object.assign(prior, { used: false });
       else prior.used = true;
@@ -99251,7 +99469,7 @@ versionOf: versionOf
   }
 
 
-  var SLIM_VERSION = 4;
+  var SLIM_VERSION = 5;
 
   /* Design: Advanced stats are tested as a blend with the live projection and used only when they beat it on unseen games. */
   var ADV_GRID = [0.25, 0.5, 0.75, 1];
@@ -99473,19 +99691,18 @@ versionOf: versionOf
     if (!f || typeof f !== "object") return null;
     var out = {}, any = false;
     ["bbBrShadowVeto", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold", "bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm",
-      "bbBufV", "bbBufSteps", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbBufAt", "bbEvVersion", "bbEvHonest", "bbEvHonestV", "bbEvOldWin"].forEach(function (k) {
+      "bbBufV", "bbBufSteps", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbBufAt", "bbEvVersion", "bbEvHonest", "bbEvHonestV", "bbEvOldWin", "bbEvFormula"].forEach(function (k) {
       if (f[k] != null && f[k] !== "") { out[k] = typeof f[k] === "object" ? JSON.stringify(f[k]) : f[k]; any = true; }
     });
     return any ? out : null;
   }
   function slimBatch(b) {
     if (!b || typeof b !== "object" || !Array.isArray(b.markets)) return null;
-    var keep = {};
-    var series = b.omegaCtx && b.omegaCtx.series;
-    b.markets.forEach(function (m) {
-      var mk = lower(m && m.marketKey);
-      if (series && series[mk]) keep[mk] = series[mk];
-    });
+    var keep = {}, ctx = b.omegaCtx, series = ctx && ctx.series, form = formOf(b), shift = form ? null : shiftOf(b);
+    PERIODS.concat(b.markets.map(function (m) { return lower(m && m.marketKey); })).forEach(function (mk) { if (series && series[mk]) keep[mk] = series[mk]; });
+    ctx = Object.keys(keep).length || form ? { series: keep } : null;
+    if (ctx && b.omegaCtx.venue) ctx.venue = b.omegaCtx.venue;
+    if (form) ctx.form = form;
     return {
       slimV: SLIM_VERSION,
       id: b.id || null, league: b.league || null, eventId: b.eventId || null, eventIdVerified: !!b.eventIdVerified,
@@ -99494,7 +99711,7 @@ versionOf: versionOf
       homeAwayReversedWarning: !!b.homeAwayReversedWarning, eventIdentityVerified: b.eventIdentityVerified === true,
       modelVersion: b.modelVersion || null, shadowSlate: b.shadowSlate === true, reconstructed: b.reconstructed === true,
       reconstructionVersion: b.reconstructionVersion || (b.reconstruction && b.reconstruction.version) || null,
-      omegaCtx: Object.keys(keep).length ? (b.omegaCtx && b.omegaCtx.venue ? { series: keep, venue: b.omegaCtx.venue } : { series: keep }) : null,
+      omegaCtx: ctx, simShift: shift || undefined,
       markets: b.markets.filter(Boolean).map(function (m) {
         var got = actualOf(b, m);
         return {
@@ -99749,7 +99966,7 @@ versionOf: versionOf
     }
     var cc = cand && cand.cfg, oc = ctrl && ctrl.cfg || LIVE_BASELINE;
     if (!cc) return [];
-    return perEventChrono(fresh.filter(function (r) { return r.observed && r.series && r.baseProjection !== null && windowOk(r, cc) && windowOk(r, oc); }), function (r) {
+    return perEventChrono(fresh.filter(function (r) { return r.observed && r.replayable && windowOk(r, cc) && windowOk(r, oc); }), function (r) {
       var a = deltaReplay(r, cc), b = deltaReplay(r, oc);
       return isFinite(a) && isFinite(b) ? Math.abs(a - r.actual) - Math.abs(b - r.actual) : NaN;
     });
@@ -99764,7 +99981,7 @@ versionOf: versionOf
     if (entry.kind === "threshold") return "Edge threshold for " + entry.scope + " changed to " + entry.value + " points: validation gain " + (ev.gainPerEvent == null ? "?" : ev.gainPerEvent) + " score per game on unseen games; held on the forward games.";
     if (entry.kind === "advanced") return "Advanced stats: " + scopeWho(entry.scope) + " projection now uses " + round(entry.value * 100, 0) + "% of the advanced-stats projection; error on unseen games lower by " + (ev.valDelta == null ? "?" : Math.abs(ev.valDelta)) + " points per game.";
     var c = entry.cfg || {};
-    return "Projection blend for " + entry.scope + " set to Last-" + c.window + ", offence weight " + c.wOff + ", H2H cap " + c.hCap + ", recency lambda " + (c.lam || 0) + ".";
+    return "Projection blend for " + entry.scope + " set to Last-" + c.window + ", offence weight " + c.wOff + ", H2H cap " + c.hCap + ", recency lambda " + (c.lam || 0) + (c.f === 2 ? ", distance from the league average counted " + 2 * c.g + " times" : "") + ".";
   }
 
   function syncMirror(e) {
@@ -100257,6 +100474,7 @@ versionOf: versionOf
         pooling: { rule: "league x market searches shrink each candidate's training score toward the same market in other leagues of a compatible format (mean final within 0.8-1.25x), using only games up to the league's training cut-off; weight of local evidence n/(n+k); validation and forward tests use the league's own games only. A league with no champion of its own uses the pooled ALL x market champion, else the default.", policy: POOLING } },
       coverage: coverage,
       replayParity: parity,
+      formula: formulaReport(rows),
       experiments: experiments,
       summary: {
         experiments: experiments.length,
@@ -100302,13 +100520,14 @@ versionOf: versionOf
     TOTAL_MARKETS: TOTAL_MARKETS,
     MARGIN_MARKETS: MARGIN_MARKETS,
     NO_PLAY_CATEGORIES: NO_PLAY_CATEGORIES,
-    LIVE_BASELINE: LIVE_BASELINE,
+    LIVE_BASELINE: LIVE_BASELINE, OLD_BASELINE: OLD_BASELINE, FORMULA_ID: FORMULA_ID, FORMULA_NO: FORMULA_NO, SAME_POINTS: SAME_POINTS, SAME_FORMULA: SAME_FORMULA,
     THRESHOLD_GRID: THRESHOLD_GRID,
     mean: mean, sd: sd, wilson: wilson, shrink: shrink, holm: holm, benjaminiHochberg: benjaminiHochberg,
     binomLowerTail: binomLowerTail, binomUpperTail: binomUpperTail, normCdf: normCdf, pNotBetter: pNotBetter, clusteredBootstrap: clusteredBootstrap, rng: rng, seedOf: seedOf,
     finalAvailableAt: finalAvailableAt, pointInTimeWindow: pointInTimeWindow,
     classifyRecord: classifyRecord, flatten: flatten, coverageMatrix: coverageMatrix, eventKeyOf: eventKeyOf,
     coreProjection: coreProjection, recencyBlendMean: recencyBlendMean, deltaReplay: deltaReplay, replayParity: replayParity,
+    teamPoints: teamPoints, h2hWeight: h2hWeight, fitGame: fitGame, withShift: withShift, marketNumber: marketNumber, rawNumbers: rawNumbers, formOfRun: formOfRun, finishRunForm: finishRunForm, settingShift: settingShift, formulaReport: formulaReport,
     chronoSplit: chronoSplit, candidateGrid: candidateGrid, projectionExperiment: projectionExperiment,
     advancedExperiment: advancedExperiment, advReplay: advReplay, ADV_GRID: ADV_GRID, ADV_MARKETS: ADV_MARKETS,
     sideOutcome: sideOutcome, policyStats: policyStats, thresholdExperiment: thresholdExperiment, thresholdMultExperiment: thresholdMultExperiment, MULT_GRID: MULT_GRID, SLIM_VERSION: SLIM_VERSION,
@@ -100447,9 +100666,14 @@ function statusPill(s) {
   var color = s === "VALIDATED" ? "#4bdd9a" : s === "PROMISING" ? "#ffc66d" : s === "REJECTED" || s === "EXPIRED" || s === "ROLLBACK" ? "#ff6d7a" : "#99a8ba";
   return '<span style="display:inline-block;padding:1px 7px;border-radius:9px;border:1px solid ' + color + ";color:" + color + ';font-size:10px;font-weight:800">' + esc(s) + "</span>";
 }
+/* Design: A formula setting in words. A setting without f was proven under the older formula and keeps that meaning. */
+function cfgText(c) {
+  if (!c || !c.window) return "default";
+  return "last " + c.window + " games, own attack " + Math.round(c.wOff * 100) + "%, games against each other up to " + Math.round(c.hCap * 100) + "%, " + (c.lam > 0 ? "newer games count more" : "all games count the same") + (c.f === 2 ? ", distance from the league average x" + Number((2 * c.g).toFixed(2)) : ", older formula");
+}
 function settingText(kind, s) {
   if (!s) return "default";
-  if (kind === "projection") { var c = s.cfg || {}; return Object.keys(c).sort().map(function (k) { return k + " " + c[k]; }).join(" · ") || "default"; }
+  if (kind === "projection") return cfgText(s.cfg);
   return s.value == null ? "default" : (kind === "thrmult" ? "x" + s.value : kind === "advanced" ? "weight " + s.value : s.value + " pts");
 }
 function liveChangesHtml() {
@@ -100513,6 +100737,26 @@ function honestHtml(r) {
     (full && (full.bars || []).some(function (b) { return b.n; }) ? '<details data-evk="honestbars" style="margin-top:3px"><summary style="cursor:pointer;font-size:11px">What fewer, better picks would have given</summary><div style="font-size:11px;margin-top:3px">Judged on the bookmaker\'s main line, where a price of 1.85 needs 54.1%.<br>' + full.bars.filter(function (b) { return b.n; }).map(function (b) { return "From " + Math.round(b.bar * 100) + "%: " + esc(b.n) + " picks, won " + pct(b.won); }).join("<br>") + "</div></details>" : "") +
     (last && last.why ? '<div style="font-size:10px;color:#99a8ba;margin-top:4px">' + esc(new Date(last.atMs).toLocaleString()) + ": " + esc(last.why) + "</div>" : "") + "</div>";
 }
+/* Design: One formula for the app and the learner. Every run works the saved games out again from their own inputs and shows how often
+   both give the same number, how every version did beside the line, and what the simulation's own points did. */
+function formulaHtml(r) {
+  var f = r && r.formula, par = r && r.replayParity || {};
+  if (!f) return "";
+  var num = function (v) { return v == null || !isFinite(v) ? "—" : esc(v); }, day = function (t) { return Number(t) > 0 ? esc(new Date(Number(t)).toLocaleDateString()) : "—"; };
+  var s = f.simulationShift || {}, tol = f.tolerance || {}, why = f.notSame || {}, old = f.rebuilt || {}, app = window.BBEvidence && window.BBEvidence.FORMULA_ID;
+  var markets = Object.keys(MARKET_NAME).filter(function (k) { return par[k] && par[k].n; });
+  var versions = (f.versions || []).map(function (v) {
+    var x = (v.markets || {}).ft;
+    return "Version " + esc(v.id) + " since " + day(v.sinceMs) + ": " + num(v.games) + " games" + (x && x.n ? "; " + num(x.n) + " finished full games missed by " + num(x.miss) + " points on average, the bookmaker's line by " + num(x.lineMiss) : "");
+  }).join("<br>");
+  return '<details data-evk="parity" style="margin-top:6px"><summary style="cursor:pointer;font-weight:800">One formula for app and learner (' + (f.games ? "same number in " + pct(f.rate) + " of " + num(f.games) + " games" : "no game saved with its inputs yet") + ')</summary><div style="font-size:11px;margin-top:4px">' +
+    "Formula " + esc(f.id) + (app && app !== f.id ? " (this app has " + esc(app) + ")" : "") + ". A game counts as the same when its saved inputs give the app's own numbers again: every pick within " + num(tol.picks) + " points, because the 6,000 simulated games alone move a number that much. The goal is 99%." +
+    (f.games > f.same ? "<br>Not the same: " + num(why.formula) + " games by the formula, " + num(why.picks) + " by a pick." : "") +
+    (markets.length ? "<br>" + markets.map(function (k) { return esc(MARKET_NAME[k]) + " " + num(par[k].withinTolerance) + "/" + num(par[k].n); }).join(" · ") : "") +
+    (versions ? '<div style="margin-top:5px">' + versions + "</div>" : "") +
+    (s.games ? '<div style="margin-top:5px">The simulation also adds points from the app\'s own earlier misses. Over ' + num(s.games) + " finished games this made the miss " + (s.missChange > 0 ? num(s.missChange) + " points bigger" : num(Math.abs(s.missChange)) + " points smaller") + " a game (95%: " + num((s.ci || [])[0]) + " to " + num((s.ci || [])[1]) + ").</div>" : "") +
+    (old.old && old.old.games || old.live && old.live.games ? '<div style="color:#99a8ba;margin-top:5px">Games saved without their inputs are put together from their lists of scores: typical gap ' + num(old.old && old.old.typicalMiss) + " points until 16 Dec (" + num(old.old && old.old.games) + " games), " + num(old.live && old.live.typicalMiss) + " since then (" + num(old.live && old.live.games) + "). Only the difference between two settings is taken from them.</div>" : "") + "</div></details>";
+}
 function cardHtml() {
   var r = current();
   var head = '<section class="bbal-card" style="border:1px solid #2e4a7a;border-radius:14px;padding:12px;margin-bottom:12px;background:#0d1626;color:#eaf0f8;font:13px/1.45 system-ui,sans-serif">' +
@@ -100544,7 +100788,7 @@ function cardHtml() {
   html += '<details data-evk="experiments" style="margin-top:6px"><summary style="cursor:pointer;font-weight:800">Experiments (' + esc(JSON.stringify(r.summary && r.summary.byStatus || {})) + ")</summary>" +
     (shown.length ? shown.map(function (e) {
       var line = e.experiment === "projection_blend"
-        ? "blend " + esc(e.candidate || "—") + " vs live " + esc(e.baseline) + (e.validation ? " · best validation Δerror " + esc(e.validation[0] && e.validation[0].valDelta) : "")
+        ? "blend: " + esc(e.candidateCfg ? cfgText(e.candidateCfg) : e.candidate || "—") + " vs live " + esc(e.baseline) + (e.validation ? " · best validation Δerror " + esc(e.validation[0] && e.validation[0].valDelta) : "")
         : "edge threshold " + esc(e.chosenThreshold == null ? "—" : e.chosenThreshold) + " vs current " + esc(e.currentThreshold == null ? "—" : e.currentThreshold) + (e.validation ? " · won " + pct(e.validation.hitRate) + " of " + esc(e.validation.n) + " unseen plays" : "");
       return '<div style="border-top:1px solid #1d2c44;padding:5px 0"><b>' + esc(e.scope) + "</b> " + statusPill(e.status) + ' <span style="color:#99a8ba">' + esc(e.experiment) + " · " + e.events + " games</span><div style=\"font-size:11px\">" + line + '</div><div style="font-size:10px;color:#99a8ba">' + esc((e.reasons || []).join("; ")) + "</div></div>";
     }).join("") : '<div style="color:#99a8ba;font-size:11px;margin-top:4px">No scope has enough verified, settled games with captured inputs yet (' + esc(r.tiers && r.tiers.research) + " needed per league × market). Collecting.</div>") + "</details>";
@@ -100555,10 +100799,7 @@ function cardHtml() {
   html += '<details data-evk="noplay" style="margin-top:6px"><summary style="cursor:pointer;font-weight:800">NO PLAY & shadow research</summary><div style="font-size:11px;margin-top:4px">' +
     (r.noPlay || []).map(function (n) { return esc(n.category) + (n.learnable ? "" : " (hard gate)") + ": " + n.blocked + " blocked · would-have hit " + pct(n.counterfactualHitRate) + " · " + esc(n.verdict); }).join("<br>") +
     (r.shadowVeto ? "<br><b>Brain veto (shadow):</b> " + r.shadowVeto.flagged + " picks flagged · vetoed picks hit " + pct(r.shadowVeto.hitRate) + " · " + esc(r.shadowVeto.verdict) : "") + "</div></details>";
-  var par = r.replayParity || {};
-  html += '<details data-evk="parity" style="margin-top:6px"><summary style="cursor:pointer;font-weight:800">Replay parity</summary><div style="font-size:11px;margin-top:4px">' +
-    Object.keys(par).map(function (k) { return esc(k) + ": " + pct(par[k].rate) + " of " + par[k].n + " stored projections reproduced within " + par[k].tolerance + " pts (median gap " + par[k].medianAbsDiff + ")"; }).join("<br>") +
-    '<br><span style="color:#99a8ba">Experiments use delta replay, so live adjustments the replica does not model are kept exactly as they were.</span></div></details>';
+  html += formulaHtml(r);
   html += '<details data-evk="teams" style="margin-top:6px"><summary style="cursor:pointer;font-weight:800">Teams the engine struggles with (shrunk)</summary><div style="font-size:11px;margin-top:4px">' +
     (r.teamMarketMemory || []).slice(0, 15).map(function (t) { return esc(t.league + " · " + t.team + " · " + t.market + " · " + (t.side || "")) + ": " + t.wins + "/" + t.n + " (shrunk " + pct(t.shrunkRate) + " vs league " + pct(t.leagueRate) + ")"; }).join("<br>") + "</div></details>";
   html += '<details data-evk="gates" style="margin-top:6px"><summary style="cursor:pointer;font-weight:800">Hard safety gates (never learnable)</summary><div style="font-size:11px;margin-top:4px">' + (r.hardGates || []).map(function (g) { return "• " + esc(g.rule); }).join("<br>") + "</div></details>";
@@ -100692,6 +100933,7 @@ function preSim(cands, league, meta) {
 function preSimProjection(cands, league, meta) {
   if (killed() || !st.registry || !E() || !Array.isArray(cands)) return 0;
   var ev = E(), lg = lower(league), ek = eventKey(lg, meta), n = 0;
+  var game = { form: window.__bbEvRunForm || null, series: { ft: seriesFor("ft"), h1: seriesFor("h1"), h2: seriesFor("h2") } };
   cands.forEach(function (o) {
     if (!o || typeof o !== "object") return;
     var mk = lower(o.marketKey);
@@ -100701,10 +100943,9 @@ function preSimProjection(cands, league, meta) {
     var s = seriesFor(mk);
     var rec = { key: lp.entry.key, scope: lp.entry.scope, state: lp.entry.state, arm: lp.arm, cfg: lp.cfg, version: lp.version || null, fingerprint: lp.fingerprint || null, explanation: lp.entry.explanation || "", correction: 0, status: "APPLIED" };
     if (!s) { rec.status = "INPUT_SERIES_UNAVAILABLE"; window.__bbEvPreSimulationApplied[mk] = rec; return; }
-    var d = ev.coreProjection(s, mk, lp.cfg) - ev.coreProjection(s, mk, ev.LIVE_BASELINE);
+    var d = ev.settingShift(game, s, mk, lp.cfg, Number(o.proj));
     if (!isFinite(d)) { rec.status = "REPLICA_UNAVAILABLE"; window.__bbEvPreSimulationApplied[mk] = rec; return; }
-    d = Math.max(-MAX_ABS_CORRECTION, Math.min(MAX_ABS_CORRECTION, d));
-    rec.correction = Math.round(d * 1000) / 1000;
+    rec.correction = d;
     o.bbEvCorrection = rec.correction;
     window.__bbEvPreSimulationApplied[mk] = rec;
     n++;
@@ -100720,6 +100961,7 @@ function postSim(picks, league, meta) {
   picks.forEach(function (p) {
     if (!p || typeof p !== "object") return;
     var mk = lower(p.marketKey), rec = pre[mk], ra = preAdv[mk];
+    if (ev) p.bbEvFormula = ev.FORMULA_ID;
     if (ra && ra.why) p.bbAdvWhy = ra.why;
     else if (ra) {
       p.bbAdvProjection = ra.projection; p.bbAdvBase = ra.base; p.bbAdvCorrection = ra.correction; p.bbAdvW = ra.w;
