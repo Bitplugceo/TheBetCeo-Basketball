@@ -1,5 +1,5 @@
-/* The shadow slate opens only leagues that have an unpredicted game with lines on Cloudbet's list, and the Last-10 rebuild
-   recognises a rebuilt game from the vault's own id list even when a download failed. Synthetic data; no real network. */
+/* The shadow slate opens only leagues that have an unpredicted game with lines on Cloudbet's list, and it asks once more for saved records whose
+   download failed. Synthetic data; no real network. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
 import path from "node:path"; import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -25,7 +25,7 @@ async function open(query, vault) {
   });
   await p.goto("file://" + path.join(root, "index.html") + "?" + query);
   await p.waitForFunction(() => window.__bbShadowSlateStatus && window.__bbShadowSlateStatus.done, null, { timeout: 90000 }).catch(() => {});
-  const st = await p.evaluate(() => { const s = window.__bbShadowSlateStatus; return s && { done: s.done, games: s.games, skipped: s.skippedAlreadyCaptured, inWindow: s.gamesInWindow, leagues: Object.keys(s.leagues), errors: s.errors, r: s.reconstruct, missed: window.__bbALState.vault.lastMissedCount, n: window.__bbALState.batches.length }; });
+  const st = await p.evaluate(() => { const s = window.__bbShadowSlateStatus; return s && { done: s.done, games: s.games, skipped: s.skippedAlreadyCaptured, inWindow: s.gamesInWindow, leagues: Object.keys(s.leagues), errors: s.errors, missed: window.__bbALState.vault.lastMissedCount, n: window.__bbALState.batches.length }; });
   await b.close(); return { st, hits, errors };
 }
 const rec = (i, extra) => Object.assign({ id: "BBAL-LEGACY-TRACKER-t" + i, source: "legacy-tracker-import", league: "nba", eventId: "e" + i, eventKey: "e" + i, eventDateMs: now - (30 + i) * H, capturedAtMs: now - (31 + i) * H, homeTeam: "H" + i, awayTeam: "A" + i, teamAName: "H" + i, teamBName: "A" + i, markets: [{ id: "m" + i, marketKey: "ft", line: 220.5, pick: "OVER 220.5", decision: "PLAY", side: "OVER", result: "WIN", actualValue: 230 }] }, extra || {});
@@ -36,14 +36,14 @@ const [A, B] = await Promise.all([
     if (u.includes("/learn-sync/v1/meta")) return j({ ok: true, v: 1, meta: null });
   }),
   (() => {
-    const rows = Array.from({ length: 90 }, (_, i) => rec(i)), ids = rows.map((r) => r.id).concat(rows.slice(0, 88).map((r) => "BBAL-RECON-L10V-nba" + r.eventKey)); let failed = 0;
-    return open("bbShadowSlate=1&reconstruct=1&dryRun=1&max=5&budgetMin=5", (u, j) => {
+    const rows = Array.from({ length: 90 }, (_, i) => rec(i)), ids = rows.map((r) => r.id).concat(["gone1", "gone2"]); let failed = 0;
+    return open("bbShadowSlate=1&dryRun=1&horizonH=1&max=5&budgetMin=5", (u, j) => {
       if (u.includes("batches?list=part")) return j({ ok: true, v: 1, ids, up: {}, next: null, tombs: [] });
       if (u.includes("/learn-sync/v1/meta")) return j({ ok: true, v: 1, meta: null });
       if (u.includes("/learn-sync/v1/batches?")) {
         const want = new URL(u).searchParams.get("ids").split(",");
         if (!failed++) return j({ ok: false }, 503); /* one failed part */
-        return j({ ok: true, v: 1, rows: rows.filter((r) => want.includes(r.id)) }); /* the rebuilt copies are listed but never arrive */
+        return j({ ok: true, v: 1, rows: rows.filter((r) => want.includes(r.id)) }); /* two are listed but never arrive */
       }
     });
   })()
@@ -52,7 +52,6 @@ ok("slate finished", A.st && A.st.done, A);
 ok("only the two unpredicted games inside the window are due, soonest first", A.st && JSON.stringify(A.st.games.map((x) => x.id)) === '["c3","c2"]', A.st && A.st.games);
 ok("the game already in the vault is skipped", A.st && A.st.skipped === 1 && A.st.inWindow === 3, A.st);
 ok("no schedule feed was searched to find them", !A.hits.schedule, A.hits);
-ok("the rebuild sees 88 of 90 games as done although their copies did not arrive", B.st && B.st.r && B.st.r.legacyGames === 90 && B.st.r.alreadyDone === 88, B.st);
 ok("a failed download is asked for again: every reachable record arrived", B.st && B.st.n >= 90, B.st && [B.st.n, B.st.missed]);
 ok("no page errors", !A.errors.length && !B.errors.length, [A.errors, B.errors]);
 console.log((fail ? "FAIL" : "PASS") + " bb-page-slate-plan: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

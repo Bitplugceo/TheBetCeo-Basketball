@@ -37,7 +37,7 @@ function allowed(url, method, init) {
 var qsS = String(location.search || "");
 var capM = qsS.match(/[?&]workerCap=(\d+)/);
 var workerCap = capM ? Math.max(50, Number(capM[1])) : 3000;
-var rebuilding = /[?&](?:reconstruct|verifyFast)=1(?:&|$)/.test(qsS);
+var verifying = /[?&]verifyFast=1(?:&|$)/.test(qsS);
 var W = window.__bbWorkerBudget = { cap: workerCap, sent: 0, refusedUnneeded: 0, refusedOverCap: 0, byRoute: {}, direct: {} };
 function workerRoute(u) {
   var m = String(u || "").match(/^https?:\/\/[^\/]*\.workers\.dev(\/[^?#]*)?(\?[^#]*)?/i);
@@ -52,7 +52,7 @@ function workerRoute(u) {
 }
 function unneeded(route) {
   if (route === "/sporty/live") return true;
-  if (rebuilding && /^\/sporty\//.test(route)) return true;
+  if (verifying && /^\/sporty\//.test(route)) return true;
   return false;
 }
 if (nativeFetch) {
@@ -80536,7 +80536,7 @@ g_bbAL.batches.push(row);
 bbALPutBatch(row);
 restored++;
 };
-if (wanted.length >= BB_AL_VAULT_FILE_FROM && !/[?&]reconstruct=1(?:&|$)/.test(String(location.search || ""))) {
+if (wanted.length >= BB_AL_VAULT_FILE_FROM) {
 try { await bbALVaultFile(new Set(wanted), listRes.up, takeRow); } catch (e) { g_bbAL.vault.lastError = "file of records: " + String(e && e.message || e); }
 missing = wanted.filter(id => !localIds.has(id));
 }
@@ -101885,7 +101885,7 @@ var q = {};
 try { String(location.search || "").replace(/^\?/, "").split("&").forEach(function (kv) { var i = kv.indexOf("="); if (i > 0) q[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1)); }); } catch (_q) {}
 var OPT = {
   leagues: q.leagues ? q.leagues.split(",").map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean) : null,
-  max: Math.max(1, Math.min(q.reconstruct === "1" ? 1500 : 200, Number(q.max) || 60)),
+  max: Math.max(1, Math.min(200, Number(q.max) || 60)),
   horizonMs: Math.max(1, Math.min(48, Number(q.horizonH) || 8)) * 3600000,
   minLeadMs: Math.max(0, Number(q.minLeadMin) || 10) * 60000,
   dryRun: q.dryRun === "1",
@@ -102309,347 +102309,9 @@ async function uploadRecords(mine, label) {
   log("uploaded " + out.uploaded + "/" + out.batches + " " + (label || "records") + (out.failed ? " (" + out.failed + " failed: " + out.lastError + ")" : ""));
   return out;
 }
-var RSID = (function () {
-  var out = {};
-  function add(mk, p, h2) { out[mk] = { aS: "a" + p + "Scored", aA: "a" + p + "Allowed", bS: "b" + p + "Scored", bA: "b" + p + "Allowed", aH: h2 ? "a" + h2 : null, bH: h2 ? "b" + h2 : null }; }
-  add("ft", "FT", "FTH2H"); add("h1", "1H", "1HH2H"); add("h2", "2H", "2HH2H");
-  [1, 2, 3, 4].forEach(function (k) { add("q" + k, "Q" + k, "Q" + k + "H2H"); });
-  add("team_a", "FT", null); add("team_b", "FT", null); add("h1_team_a", "1H", null); add("h1_team_b", "1H", null);
-  add("q1_team_a", "Q1", null); add("q1_team_b", "Q1", null); add("winner", "FT", "FTH2H"); add("handicap", "FT", "FTH2H");
-  return out;
-})();
-function rParse(v) { return String(v || "").split(/[\s,;]+/).map(Number).filter(function (x) { return isFinite(x) && x >= 0; }).slice(0, 10); }
-function rSeries() {
-  var o = {};
-  Object.keys(RSID).forEach(function (mk) {
-    var s = {};
-    Object.keys(RSID[mk]).forEach(function (k) { var id = RSID[mk][k]; var el = id ? document.getElementById(id) : null; s[k] = rParse(el ? el.value : ""); });
-    if (["aS", "aA", "bS", "bA"].some(function (k) { return s[k].length; })) o[mk] = s;
-  });
-  return o;
-}
-function rStoreScores(g, codeA) {
-  if (!g || g.rv !== true) return null;
-  var rp = Number(g.rp) === 2 ? 2 : 4, hp = g.hp, ap = g.ap;
-  if (!Array.isArray(hp) || !Array.isArray(ap) || hp.length < rp || ap.length < rp) return null;
-  var n = function (v) { return Number(v); }, sum = function (arr, i, j) { return arr.slice(i, j).reduce(function (x, y) { return x + n(y); }, 0); };
-  var hr = n(g.hr), ar = n(g.ar);
-  if (!isFinite(hr) || !isFinite(ar) || Math.abs(sum(hp, 0, rp) - hr) > 1e-9 || Math.abs(sum(ap, 0, rp) - ar) > 1e-9) return null;
-  var aHome = String(g.h) === String(codeA), ot = g.ot === true, half = rp === 4 ? 2 : 1;
-  var h1H = sum(hp, 0, half), h1A = sum(ap, 0, half);
-  var A = aHome ? hr : ar, B = aHome ? ar : hr;
-  return {
-    roleA: aHome ? "home" : "away", regulationPeriods: rp, regulationVerified: true, overtimeObserved: ot,
-    fullTotal: ot ? NaN : hr + ar, teamAScore: ot ? NaN : A, teamBScore: ot ? NaN : B, teamAMargin: ot ? NaN : A - B,
-    regulationHome: hr, regulationAway: ar, regulationTotal: hr + ar, regulationTeamAScore: A, regulationTeamBScore: B, regulationTeamAMargin: A - B,
-    h1Total: h1H + h1A, h2Total: (hr - h1H) + (ar - h1A),
-    teamAH1: aHome ? h1H : h1A, teamBH1: aHome ? h1A : h1H,
-    teamAQ1: rp === 4 ? (aHome ? n(hp[0]) : n(ap[0])) : NaN, teamBQ1: rp === 4 ? (aHome ? n(ap[0]) : n(hp[0])) : NaN,
-    quarterTotals: rp === 4 ? [0, 1, 2, 3].map(function (i) { return n(hp[i]) + n(ap[i]); }) : null
-  };
-}
-function rFillActuals(markets, scores) {
-  var out = { filled: 0, conflicts: 0, unsupported: 0 };
-  if (!scores || typeof bbALActualForMarket !== "function" || typeof bbALScoreResult !== "function") return out;
-  markets.forEach(function (m) {
-    var res = String(m && m.result || "").toUpperCase();
-    if (!m || (res !== "WIN" && res !== "LOSS" && res !== "PUSH") || (m.actualValue != null && isFinite(Number(m.actualValue)))) return;
-    var probe = JSON.parse(JSON.stringify(m)), actual = null;
-    try { actual = bbALActualForMarket(probe, scores, null); } catch (_a) { actual = null; }
-    if (actual == null || !isFinite(Number(actual))) { out.unsupported++; return; }
-    var graded = null;
-    try { graded = bbALScoreResult(m, Number(actual)); } catch (_g) { graded = null; }
-    if (graded === res) { m.actualValue = Number(actual); m.actualValueSource = "reconstruct-store-final"; m.actualValueCheckedAgainstResult = true; out.filled++; }
-    else if (graded) { m.actualValueConflict = { actual: Number(actual), gradedResult: graded, savedResult: res }; out.conflicts++; }
-    else out.unsupported++;
-  });
-  return out;
-}
-function rStoreSeries(b0, leagueVal, cutoffMs) {
-  var E = window.BBEvidence;
-  var st = typeof bbQxStoreLoad === "function" ? bbQxStoreLoad() : null;
-  if (!E || !st || !st.games) return { error: "STORE_UNAVAILABLE" };
-  var L = lk(leagueVal), names = st.teams || {}, games = [];
-  Object.keys(st.games).forEach(function (key) {
-    var g = st.games[key];
-    if (!g || !isFinite(Number(g.t))) return;
-    if (lk(g.utn) !== L && lk(g.ut) !== L) return;
-    games.push({ key: key, g: g, id: String(key.split(":").pop()) });
-  });
-  if (!games.length) {
-    var tags = {}, total = 0;
-    Object.keys(st.games).forEach(function (key) { var g = st.games[key]; if (!g) return; total++; var t = lk(g.utn) || String(g.ut || "?"); tags[t] = (tags[t] || 0) + 1; });
-    return { error: "STORE_HAS_NO_GAMES_FOR_LEAGUE", diag: { wanted: L, storeGames: total, storeLeagueTags: Object.keys(tags).sort(function (a, b) { return tags[b] - tags[a]; }).slice(0, 6).map(function (t) { return t + ":" + tags[t]; }) } };
-  }
-  var nameA = b0.teamAName || b0.homeTeam, nameB = b0.teamBName || b0.awayTeam;
-  var roleA = b0.roleA === "away" ? "away" : b0.roleA === "home" ? "home" : (rNorm(nameA) === rNorm(b0.awayTeam) && b0.awayTeam ? "away" : "home");
-  function codeFor(side, name) {
-    var want = rNorm(name), hits = {};
-    games.forEach(function (x) {
-      [x.g.h, x.g.a].forEach(function (c) { if (rNorm(names[c] || names[String(c)] || "") === want) hits[String(c)] = 1; });
-    });
-    var k = Object.keys(hits);
-    if (k.length === 1) return k[0];
-    var ids = typeof selectedTeamIds !== "undefined" && selectedTeamIds ? selectedTeamIds : {};
-    var homeSide = roleA === "home" ? side : (side === "A" ? "B" : "A");
-    var sel = ids[homeSide] != null ? String(ids[homeSide]) : "";
-    if (!k.length && sel && games.some(function (x) { return String(x.g.h) === sel || String(x.g.a) === sel; })) return sel;
-    return k.length > 1 ? "AMBIGUOUS" : "";
-  }
-  var cA = codeFor("A", nameA), cB = codeFor("B", nameB);
-  if (!cA || !cB) return { error: "TEAM_NOT_IN_STORE", diag: { leagueGames: games.length, missing: (!cA ? "A" : "") + (!cB ? "B" : "") } };
-  if (cA === "AMBIGUOUS" || cB === "AMBIGUOUS" || cA === cB) return { error: "AMBIGUOUS_TEAM_IDENTITY" };
-  function rows(code) {
-    return games.filter(function (x) { return String(x.g.h) === code || String(x.g.a) === code; }).map(function (x) {
-      var g = x.g, home = String(g.h) === code;
-      /* Design: Rebuilt games use the regulation score, never the overtime final. */
-      var reg = typeof bbQxRegOnlyRecord === "function" ? bbQxRegOnlyRecord(g, g.utn || g.ut) : null;
-      var my = reg ? (home ? reg.hr : reg.ar) : NaN, op = reg ? (home ? reg.ar : reg.hr) : NaN;
-      var hp = Array.isArray(g.hp) ? g.hp : null, ap = Array.isArray(g.ap) ? g.ap : null;
-      var mq = home ? hp : ap, oq = home ? ap : hp, per = {};
-      if (g.rv && mq && oq) {
-        if (mq.length >= 4 && oq.length >= 4) {
-          [0, 1, 2, 3].forEach(function (i) { per["q" + (i + 1)] = [Number(mq[i]), Number(oq[i])]; });
-          per.h1 = [Number(mq[0]) + Number(mq[1]), Number(oq[0]) + Number(oq[1])];
-          per.h2 = [Number(mq[2]) + Number(mq[3]), Number(oq[2]) + Number(oq[3])];
-        } else if (mq.length >= 2 && oq.length >= 2) {
-          per.h1 = [Number(mq[0]), Number(oq[0])];
-          per.h2 = [Number(mq[1]), Number(oq[1])];
-        }
-      }
-      return { id: x.id, opp: home ? String(g.a) : String(g.h), scheduledAt: Number(g.t) > 0 && Number(g.t) < 1e11 ? Number(g.t) * 1000 : Number(g.t), final: isFinite(Number(my)) && isFinite(Number(op)), competitionId: g.competitionId || null, scored: Number(my), allowed: Number(op), periods: per, isHome: home, season: String(g.se || ""), quarterLeague: Number(g.rp) !== 2 };
-    });
-  }
-  var allA = rows(cA), allB = rows(cB), series = {}, depth = {};
-  var targetId = b0.eventId ? String(b0.eventId) : null;
-  var compId = b0.competitionId != null && String(b0.competitionId) !== "" ? String(b0.competitionId) : "";
-  if (!compId) allA.concat(allB).forEach(function (r) { if (targetId && r.id === targetId && r.competitionId) compId = String(r.competitionId); });
-  var rA = compId ? allA.filter(function (r) { return String(r.competitionId || "") === compId; }) : allA;
-  var rB = compId ? allB.filter(function (r) { return String(r.competitionId || "") === compId; }) : allB;
-  var fixtureSeason = "";
-  allA.concat(allB).forEach(function (r) { if (targetId && r.id === targetId && r.season) fixtureSeason = r.season; });
-  if (!fixtureSeason) {
-    var newest = null;
-    rA.concat(rB).forEach(function (r) { if (r.final && r.scheduledAt + 3.5 * 3600000 < cutoffMs && r.season && (!newest || r.scheduledAt > newest.scheduledAt)) newest = r; });
-    fixtureSeason = newest ? newest.season : "";
-  }
-  if (!fixtureSeason) return { error: "SEASON_IDENTITY_UNKNOWN" };
-  var curA = rA.filter(function (r) { return r.season === fixtureSeason; }), curB = rB.filter(function (r) { return r.season === fixtureSeason; });
-  ["ft", "h1", "h2", "q1", "q2", "q3", "q4"].forEach(function (per) {
-    var wA = E.pointInTimeWindow(curA, { cutoffMs: cutoffMs, n: 10, period: per, excludeEventId: targetId, competitionId: compId || undefined });
-    var wB = E.pointInTimeWindow(curB, { cutoffMs: cutoffMs, n: 10, period: per, excludeEventId: targetId, competitionId: compId || undefined });
-    if (!wA.n && !wB.n) return;
-    var h2 = E.pointInTimeWindow(allA.filter(function (r) { return r.opp === cB; }), { cutoffMs: cutoffMs, n: 10, period: per, excludeEventId: targetId });
-    series[per] = { aS: wA.scored, aA: wA.allowed, bS: wB.scored, bA: wB.allowed, aH: h2.scored, bH: h2.allowed };
-    depth[per] = Math.min(wA.n, wB.n);
-  });
-  if (!series.ft) return { error: "NO_WINDOW_BEFORE_PREDICTION" };
-  function venueSide(rs, home, ftWindowIds) {
-    var avail = rs.filter(function (r) { return r.isHome === home && r.final && r.scheduledAt + 3.5 * 3600000 < cutoffMs && !(targetId && r.id === targetId); })
-      .sort(function (x, y) { return y.scheduledAt - x.scheduledAt || (x.id < y.id ? -1 : 1); });
-    var seen = {};
-    avail = avail.filter(function (r) { if (seen[r.id]) return false; seen[r.id] = 1; return true; });
-    function cohort(valid) {
-      var pool = avail.filter(valid), cur, padded = 0;
-      if (fixtureSeason) {
-        cur = pool.filter(function (r) { return r.season === fixtureSeason; }).slice(0, 10);
-        if (cur.length < 10) {
-          var ids = {}; cur.forEach(function (r) { ids[r.id] = 1; });
-          pool.filter(function (r) { return r.season && r.season !== fixtureSeason && !ids[r.id]; }).forEach(function (r) { if (cur.length < 10) { cur.push(r); padded++; } });
-        }
-      } else {
-        cur = pool.filter(function (r) { return ftWindowIds[r.id]; }).slice(0, 10);
-      }
-      return { rows: cur, padded: padded };
-    }
-    var ftC = cohort(function () { return true; });
-    var halfC = cohort(function (r) { return !!(r.periods.h1 && r.periods.h2); });
-    var qC = rs.length && rs[0].quarterLeague ? cohort(function (r) { return !!(r.periods.q1 && r.periods.q2 && r.periods.q3 && r.periods.q4); }) : { rows: [], padded: 0 };
-    var out = { n: ftC.rows.length, halfN: halfC.rows.length, quarterN: qC.rows.length, seasonPadded: { ft: ftC.padded, half: halfC.padded, quarter: qC.padded }, ids: ftC.rows.map(function (r) { return r.id; }) };
-    out.ft = { scored: ftC.rows.map(function (r) { return r.scored; }), allowed: ftC.rows.map(function (r) { return r.allowed; }) };
-    ["h1", "h2"].forEach(function (p) { out[p] = { scored: halfC.rows.map(function (r) { return r.periods[p][0]; }), allowed: halfC.rows.map(function (r) { return r.periods[p][1]; }) }; });
-    ["q1", "q2", "q3", "q4"].forEach(function (p) { out[p] = { scored: qC.rows.map(function (r) { return r.periods[p][0]; }), allowed: qC.rows.map(function (r) { return r.periods[p][1]; }) }; });
-    out.formEligibleN = ftC.rows.filter(function (r) { return ftWindowIds[r.id]; }).length;
-    return out;
-  }
-  function windowIds(rs) {
-    var w = E.pointInTimeWindow(rs, { cutoffMs: cutoffMs, n: 10, period: "ft", excludeEventId: targetId, competitionId: compId || undefined }), ids = {};
-    (w.games || []).forEach(function (g) { ids[g.id] = 1; });
-    return ids;
-  }
-  var idsA = windowIds(curA), idsB = windowIds(curB);
-  var venue = {
-    rule: "current-season-first venue rows with shared cohorts, cut at the original prediction time",
-    fixtureSeason: fixtureSeason || null,
-    roleA: roleA,
-    A: { home: venueSide(rA, true, idsA), away: venueSide(rA, false, idsA) },
-    B: { home: venueSide(rB, true, idsB), away: venueSide(rB, false, idsB) }
-  };
-  var sideA = roleA === "home" ? "home" : "away", sideB = roleA === "home" ? "away" : "home";
-  venue.used = { A: sideA, B: sideB, nA: venue.A[sideA].n, nB: venue.B[sideB].n, full: venue.A[sideA].n >= 10 && venue.B[sideB].n >= 10, formEligibleA: venue.A[sideA].formEligibleN, formEligibleB: venue.B[sideB].formEligibleN };
-  var ft = series.ft;
-  series.team_a = series.ft; series.team_b = series.ft; series.winner = series.ft; series.handicap = series.ft;
-  if (series.h1) { series.h1_team_a = series.h1; series.h1_team_b = series.h1; }
-  if (series.q1) { series.q1_team_a = series.q1; series.q1_team_b = series.q1; }
-  var strict = { seasonId: fixtureSeason, competitionId: compId || null, competitionStrict: !!compId,
-    status: depth.ft >= 10 ? "CURRENT_SEASON_ONLY" : "CURRENT_SEASON_INCOMPLETE",
-    currentSeasonGamesA: curA.filter(function (r) { return r.final && r.scheduledAt + 3.5 * 3600000 < cutoffMs && r.id !== targetId; }).length,
-    currentSeasonGamesB: curB.filter(function (r) { return r.final && r.scheduledAt + 3.5 * 3600000 < cutoffMs && r.id !== targetId; }).length };
-  var evMs0 = Number(b0.eventDateMs), target = null, bestGap = Infinity;
-  games.forEach(function (x) {
-    var g = x.g, pair = (String(g.h) === cA && String(g.a) === cB) || (String(g.h) === cB && String(g.a) === cA);
-    if (!pair) return;
-    var tm = Number(g.t) > 0 && Number(g.t) < 1e11 ? Number(g.t) * 1000 : Number(g.t);
-    var gap = targetId && x.id === targetId ? -1 : isFinite(evMs0) ? Math.abs(tm - evMs0) : Infinity;
-    if (gap <= 18 * 3600000 && gap < bestGap) { bestGap = gap; target = g; }
-  });
-  return { series: series, depth: depth, teamCodes: [cA, cB], venue: venue, strict: strict, target: target };
-}
-function rDayKeys(ms) {
-  var out = [];
-  [-1, 0, 1].forEach(function (d) { var x = new Date(ms + d * 86400000); out.push(x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0")); });
-  return [out[1], out[0], out[2]];
-}
-function rNorm(v) { return typeof normalizeTeamName === "function" ? normalizeTeamName(v || "") : String(v || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
-function rebuiltId(k) { return "BBAL-RECON-L10V-" + k.replace(/[^A-Za-z0-9]/g, "").slice(0, 60); }
-async function reconstruct() {
-  status.mode = "reconstruct";
-  var ready = await waitFor(function () {
-    var ls = document.getElementById("leagueSelect");
-    return ls && ls.options.length > 1 && typeof runEngine === "function" && typeof loadFixtures === "function" && typeof onFixtureSelect === "function" && !!window.__bbALState;
-  }, 120000, 500);
-  if (!ready) { status.errors.push("app did not finish booting"); return; }
-  status.vaultRestored = await waitFor(function () { var v = window.__bbALState && window.__bbALState.vault; return !!(v && v.lastRestoreAt); }, 300000, 1000);
-  await waitFor(function () { return (window.__bbALState.batches || []).some(function (b) { return b && b.source === "legacy-tracker-import"; }); }, 120000, 1000);
-  await sleep(5000);
-  var all = window.__bbALState.batches || [];
-  var done = {};
-  all.forEach(function (b) { if (b && b.reconstructed === true && b.reconstructionKey && b.reconstruction && b.reconstruction.version === "BB-L10-RECONSTRUCT-V4") done[b.reconstructionKey] = 1; });
-  /* Design: a rebuilt game is recognised by its own id in the vault's list, even when its record did not reach this page;
-     a record that did arrive says itself whether it is of the current version */
-  var have = {}, inVault = {};
-  all.forEach(function (b) { if (b && b.id) have[b.id] = 1; });
-  (window.__bbVaultIds || []).forEach(function (id) { inVault[id] = 1; });
-  function rebuiltInVault(k) { var id = rebuiltId(k); return !have[id] && !!inVault[id]; }
-  var groups = {};
-  all.forEach(function (b) {
-    if (!b || b.source !== "legacy-tracker-import" || !isFinite(Number(b.eventDateMs))) return;
-    var settled = (b.markets || []).some(function (m) { return m && m.result && m.actualValue != null; });
-    if (!settled) return;
-    var key = String(b.league || "").toLowerCase() + "|" + String(b.eventKey || b.eventId || "");
-    (groups[key] = groups[key] || []).push(b);
-  });
-  var skipRun = {};
-  (Array.isArray(window.__bbReconSkip) ? window.__bbReconSkip : []).forEach(function (k) { skipRun[String(k)] = 1; });
-  var keys = Object.keys(groups).filter(function (k) { return !done[k] && !rebuiltInVault(k); });
-  var skippedThisRun = keys.filter(function (k) { return skipRun[k]; }).length;
-  keys = keys.filter(function (k) { return !skipRun[k]; });
-  status.reconstruct = { skippedRefusedEarlierThisRun: skippedThisRun, legacyGames: Object.keys(groups).length, alreadyDone: Object.keys(groups).length - keys.length - skippedThisRun, attempted: 0, uploaded: 0, refused: {}, examples: [] };
-  keys.sort(function (a, b) { return Number(groups[b][0].eventDateMs) - Number(groups[a][0].eventDateMs); });
-  var deadline = status.startedAtMs + OPT.budgetMs, ls = document.getElementById("leagueSelect"), sel = document.getElementById("fixtureSelect");
-  var R = status.reconstruct, uploads = [];
-  R.refusedKeys = {};
-  function refuse(k, why) { R.refused[why] = (R.refused[why] || 0) + 1; R.refusedKeys[k] = why; if (R.examples.length < 25) R.examples.push({ key: k, why: why }); }
-  for (var i = 0; i < keys.length && R.attempted < OPT.max; i++) {
-    if (Date.now() > deadline) { status.stoppedByTimeBudget = true; break; }
-    var WB = window.__bbWorkerBudget;
-    if (WB && (WB.refusedOverCap > 0 || WB.sent >= WB.cap * 0.85)) { status.stoppedByWorkerBudget = true; break; }
-    var k = keys[i], g = groups[k], b0 = g[0];
-    R.attempted++;
-    var leagueVal = Array.prototype.map.call(ls.options, function (o) { return o.value; }).filter(function (v) { return lk(v) === lk(b0.league); })[0];
-    if (!leagueVal) { refuse(k, "LEAGUE_NOT_IN_PICKER"); continue; }
-    if (!providerFor(leagueVal)) { refuse(k, "NO_AUTOMATIC_PROVIDER_FOR_LEAGUE"); continue; }
-    try {
-      if (ls.value !== leagueVal) { ls.value = leagueVal; ls.dispatchEvent(new Event("change", { bubbles: true })); await sleep(800); }
-      var evMs = Number(b0.eventDateMs), found = null;
-      var days = rDayKeys(evMs);
-      for (var d = 0; d < days.length && !found && evMs > Date.now(); d++) {
-        try { await withTimeout(loadFixtures(days[d]), 45000, "loadFixtures"); } catch (_lf) {}
-        await waitFor(function () { return sel && !/Loading/i.test(sel.options[0] && sel.options[0].text || ""); }, 4000);
-        found = Array.prototype.find.call(sel.options, function (o) {
-          if (!o || !o.value) return false;
-          if (b0.eventId && String(o.value) === String(b0.eventId)) return true;
-          var h = rNorm(o.dataset.home), a = rNorm(o.dataset.away), H = rNorm(b0.homeTeam || b0.teamAName), A = rNorm(b0.awayTeam || b0.teamBName);
-          return !!(h && a && ((h === H && a === A) || (h === A && a === H)));
-        }) || null;
-      }
-      window.__bbFixtureFetchP = null;
-      var srcFixtureId = "";
-      if (found) {
-        sel.value = found.value;
-        srcFixtureId = String(found.value);
-        onFixtureSelect();
-      } else {
-        var lp = b0.sourceSnapshots && b0.sourceSnapshots.legacyTrackedPick || {};
-        var hId = String(lp.homeId || lp.homeTeamId || lp.teamAId || ""), aId = String(lp.awayId || lp.awayTeamId || lp.teamBId || "");
-        var hName = String(b0.homeTeam || b0.teamAName || ""), aName = String(b0.awayTeam || b0.teamBName || "");
-        if (!hName || !aName || typeof pickFixture !== "function") { refuse(k, "TEAM_NAMES_UNAVAILABLE"); continue; }
-        pickFixture(hName, hId, aName, aId, new Date(evMs).toISOString());
-        srcFixtureId = "direct:" + (b0.eventId || "");
-      }
-      await waitFor(function () { return !!window.__bbFixtureFetchP; }, 20000);
-      var fetchErr = window.__bbFixtureFetchP ? "" : "NO_FETCH_STARTED";
-      if (window.__bbFixtureFetchP) { try { await withTimeout(window.__bbFixtureFetchP, 90000, "stats fetch"); } catch (_sf) { fetchErr = String(_sf && _sf.message || _sf).slice(0, 120); } }
-      await waitFor(function () { return !(window.__bbFetchBusy > 0); }, 60000);
-      if (WB && WB.refusedOverCap > 0) { refuse(k, "WORKER_BUDGET_REACHED"); status.stoppedByWorkerBudget = true; break; }
-      var predMs = Math.min.apply(null, g.map(function (b) { return Number(b.capturedAtMs) || Number(b.eventDateMs); }));
-      if (!(predMs <= evMs)) predMs = evMs;
-      var built = rStoreSeries(b0, leagueVal, predMs);
-      if (built.error) { refuse(k, built.error); if (built.diag || fetchErr) { built.diag = built.diag || {}; built.diag.fetchErr = fetchErr; built.diag.provider = providerFor(leagueVal); R.refusedDiag = R.refusedDiag || {}; R.refusedDiag[k] = built.diag; } continue; }
-      var series = built.series;
-      if (!(built.depth.ft >= 3)) { refuse(k, "FEWER_THAN_3_GAMES_BEFORE_PREDICTION"); continue; }
-      var markets = [];
-      g.forEach(function (b) { (b.markets || []).forEach(function (m) { if (m) markets.push(JSON.parse(JSON.stringify(m))); }); });
-      var depth = built.depth.ft;
-      var fill = rFillActuals(markets, rStoreScores(built.target, built.teamCodes[0]));
-      R.actualsFilled = (R.actualsFilled || 0) + fill.filled;
-      R.actualsConflicts = (R.actualsConflicts || 0) + fill.conflicts;
-      R.actualsUnsupported = (R.actualsUnsupported || 0) + fill.unsupported;
-      var rb = {
-        id: rebuiltId(k),
-        source: "l10-reconstruction",
-        reconstructed: true,
-        reconstructionKey: k,
-        reconstruction: { version: "BB-L10-RECONSTRUCT-V4", venueRule: built.venue.rule, venueFull: built.venue.used.full, strictWindow: built.strict, at: new Date().toISOString(), runId: runId, sourceFixtureId: srcFixtureId, provider: providerFor(leagueVal), cutoffRule: "Evidence Engine pointInTimeWindow over the provider game store: only games whose final was available (start + 3.5 h) before the original prediction time; newest 10; no padding; periods never taken from full-game scores", predictionMs: predMs, depthByPeriod: built.depth, ftDepth: depth, complete10: depth >= 10 },
-        league: b0.league, eventId: b0.eventId, rawEventId: b0.rawEventId, eventKey: b0.eventKey, eventIdVerified: b0.eventIdVerified === true, eventIdentityVerified: b0.eventIdentityVerified === true,
-        eventDate: b0.eventDate, eventDateMs: evMs, capturedAt: new Date(predMs).toISOString(), capturedAtMs: predMs,
-        homeTeam: b0.homeTeam, awayTeam: b0.awayTeam, teamAName: b0.teamAName, teamBName: b0.teamBName, roleA: b0.roleA,
-        competitionId: b0.competitionId || (built.strict && built.strict.competitionStrict && built.strict.competitionId) || null, schemaVersion: b0.schemaVersion,
-        omegaCtx: { series: series, venue: built.venue },
-        markets: markets
-      };
-      uploads.push(rb);
-      R.uploaded++;
-      if (depth >= 10) R.complete10 = (R.complete10 || 0) + 1; else R.partial = (R.partial || 0) + 1;
-      if (built.venue.used.full) R.venueFull = (R.venueFull || 0) + 1; else R.venuePartial = (R.venuePartial || 0) + 1;
-      if (built.strict.competitionStrict) R.competitionStrict = (R.competitionStrict || 0) + 1; else R.competitionByLeagueOnly = (R.competitionByLeagueOnly || 0) + 1;
-      if (built.strict.status === "CURRENT_SEASON_ONLY") R.currentSeasonFull = (R.currentSeasonFull || 0) + 1; else R.currentSeasonIncomplete = (R.currentSeasonIncomplete || 0) + 1;
-      if (built.venue.used.nA > 0 && built.venue.used.nB > 0 && Math.min(built.venue.A[built.venue.used.A].seasonPadded.ft, 1) + Math.min(built.venue.B[built.venue.used.B].seasonPadded.ft, 1) > 0) R.venueSeasonPadded = (R.venueSeasonPadded || 0) + 1;
-      ["h1", "q1", "q4"].forEach(function (per) { if (built.depth[per] >= 10) R["complete10_" + per] = (R["complete10_" + per] || 0) + 1; });
-      if (uploads.length >= 5) { await rUpload(uploads.splice(0)); }
-      save();
-      await sleep(800);
-    } catch (e) { refuse(k, "ERROR"); status.errors.push(k + ": " + (e && e.message || e)); }
-  }
-  if (uploads.length) await rUpload(uploads.splice(0));
-}
-async function rUpload(rows) {
-  var base = typeof BB_WORKER_BASE_URL === "string" ? BB_WORKER_BASE_URL.replace(/\/+$/, "") : "", user = "";
-  try { user = typeof getTrackerUserKey === "function" ? String(getTrackerUserKey() || "") : ""; } catch (_u) {}
-  if (OPT.dryRun || !base || !/^[a-zA-Z0-9_-]{8,120}$/.test(user)) return;
-  for (var attempt = 0; attempt < 3; attempt++) {
-    try {
-      var res = await withTimeout(fetch(base + "/learn-sync/v1/batches", { method: "POST", headers: { "X-Engine-User": user, "Content-Type": "application/json", "X-BB-Shadow-Upload": "1" }, body: JSON.stringify({ rows: rows }) }), 60000, "upload");
-      if (res.ok) { status.reconstruct.stored = (status.reconstruct.stored || 0) + rows.length; return; }
-      status.errors.push("upload HTTP " + res.status);
-    } catch (e) { status.errors.push("upload: " + (e && e.message || e)); }
-    await sleep(2000 * (attempt + 1));
-  }
-}
-var MODE_RECONSTRUCT = q.reconstruct === "1";
 var MODE_VERIFY = q.verifyFast === "1";
 setTimeout(function () {
-  (MODE_VERIFY ? verifyFast() : MODE_RECONSTRUCT ? reconstruct() : main()).catch(function (e) { status.errors.push("fatal: " + (e && e.message || e)); }).then(function () {
+  (MODE_VERIFY ? verifyFast() : main()).catch(function (e) { status.errors.push("fatal: " + (e && e.message || e)); }).then(function () {
     status.done = true;
     status.finishedAtMs = Date.now();
     save();
