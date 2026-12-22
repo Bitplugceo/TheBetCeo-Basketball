@@ -102669,15 +102669,20 @@ function sameGame(home, away, startMs, x, league) {
   if (!(Math.abs(t - startMs) <= 2 * 3600000)) return false;
   return !!bbGameSides(x.homeTeam || "", x.awayTeam || "", one ? t : 0, home, away, one ? startMs : 0);
 }
+/* the automatic pause stands on the whole league: none of its markets can give a pick now */
+function onHold(league) { try { var s = window.bbEdgeLab.scopes(false).get("lg|" + lk(league) + "|"); return !!s && s.status === "PAUSED"; } catch (_oh) { return false; } }
 /* Design: the slate starts from Cloudbet's own fixture list (one short list for every league), so a league is opened only
    when it has a game with lines that is not predicted yet. Schedule feeds are no longer searched league by league.
+   One run has room for a limited number of requests, and one college game alone needs about a hundred of them. So the games without a standing answer go first, and only then those that
+   have one and are to be predicted once more; in both parts leagues on hold go last and the league with the fewest open games goes first, so one large league never keeps all the others
+   waiting. In a league on hold a line that moved is no reason to predict the game again.
    Returns null when the list cannot be read; the old league-by-league scan then runs. */
 async function cloudbetPlan(leagues, now, horizonEnd) {
   var list = null;
   try { list = await withTimeout(bbSportyGetList(bbWorkerBase(), BB_SP_LOOKUP_PAGES, false), 60000, "Cloudbet list"); } catch (e) { status.errors.push("Cloudbet list: " + e.message); }
   var events = list && Array.isArray(list.events) ? list.events : [];
   if (!events.length || !window.BBAutoParlay || typeof window.BBAutoParlay.leagueForTournament !== "function") return null;
-  var index = await capturedIndex(now, horizonEnd), byKey = {}, memo = {}, out = {}, order = [], reasons = status.due = {};
+  var index = await capturedIndex(now, horizonEnd), byKey = {}, memo = {}, hold = {}, out = {}, reasons = status.due = {};
   againList = await readAgain();
   status.captureIndex = index ? index.length : null;
   /* every stored prediction of a game to come: this browser's own copies, and from the server's list those it does not hold */
@@ -102699,17 +102704,19 @@ async function cloudbetPlan(leagues, now, horizonEnd) {
     var cloudId = String(e.cloudbetEventId || e.eventId || ""), due = dueOf(stored.filter(function (x) { return !!x.eventId && (x.eventId === String(e.eventId || "") || x.eventId === cloudId) || sameGame(home, away, ts, x, league); }));
     if (!due) { status.skippedAlreadyCaptured++; return; }
     if (justTried(cloudId, ts, now)) { status.skippedJustTried = (status.skippedJustTried || 0) + 1; return; }
+    if (!(league in hold)) hold[league] = onHold(league);
+    if (hold[league] && due === "line moved") { status.skippedOnHold = (status.skippedOnHold || 0) + 1; return; }
     reasons[due] = (reasons[due] || 0) + 1;
     var dayOf = new Date(ts); dayOf.setHours(0, 0, 0, 0);
-    if (!out[league]) { out[league] = []; order.push(league); }
-    out[league].push({ cloudId: cloudId, startMs: ts, home: home, away: away, why: due, fromDay: Math.round((dayOf - day0) / 86400000) });
+    var rank = (/^(line moved|new result|last hours)$/.test(due) ? 2 : 0) + (hold[league] ? 1 : 0), part = out[rank + league] || (out[rank + league] = { league: league, rank: rank, games: [] });
+    part.games.push({ cloudId: cloudId, startMs: ts, home: home, away: away, why: due, fromDay: Math.round((dayOf - day0) / 86400000) });
   });
-  order.forEach(function (l) { out[l].sort(function (a, b) { return a.startMs - b.startMs; }); });
-  order.sort(function (a, b) { return out[a][0].startMs - out[b][0].startMs || a.localeCompare(b); });
-  log("Cloudbet list: " + events.length + " events, " + (status.gamesInWindow || 0) + " games in the window, " + status.skippedAlreadyCaptured + " already predicted, " + (status.skippedJustTried || 0) + " tried a short time ago, " + order.length + " leagues to open; due: " + JSON.stringify(reasons) + "; the server's list " + (index ? "holds " + index.length : "was not read") + ", the again list " + (againList ? "holds " + Object.keys(againList.ids).length : "was not read"));
-  return order.map(function (l) { return { league: l, games: out[l] }; });
+  var order = Object.keys(out).map(function (k) { out[k].games.sort(function (a, b) { return a.startMs - b.startMs; }); return out[k]; });
+  order.sort(function (a, b) { return a.rank - b.rank || a.games.length - b.games.length || a.games[0].startMs - b.games[0].startMs || a.league.localeCompare(b.league); });
+  log("Cloudbet list: " + events.length + " events, " + (status.gamesInWindow || 0) + " games in the window, " + status.skippedAlreadyCaptured + " already predicted, " + (status.skippedJustTried || 0) + " tried a short time ago, " + (status.skippedOnHold || 0) + " moved lines in leagues on hold, " + order.length + " leagues to open; due: " + JSON.stringify(reasons) + "; the server's list " + (index ? "holds " + index.length : "was not read") + ", the again list " + (againList ? "holds " + Object.keys(againList.ids).length : "was not read"));
+  return order;
 }
-/* Design: one league at a time, soonest game first, so its feeds are loaded once and each game is uploaded when done. */
+/* Design: one league at a time, soonest game first, so its feeds are loaded once and each game is uploaded when done. A league may stand twice in the plan: its new games, and later on those to be predicted once more. */
 async function predictPlan(plan, deadline, budget, nearWorkerCap) {
   var ls = document.getElementById("leagueSelect"), sel = document.getElementById("fixtureSelect"), left = plan.reduce(function (n, p) { return n + p.games.length; }, 0);
   save();
@@ -102734,7 +102741,7 @@ async function predictPlan(plan, deadline, budget, nearWorkerCap) {
       budget--;
       await predictAndUpload(league, { id: String(opt.value), cloudId: g.cloudId, why: g.why, startMs: optionStartMs(opt), home: opt.dataset.home || g.home, away: opt.dataset.away || g.away }, L);
     }
-    L.ms = Date.now() - t0;
+    L.ms += Date.now() - t0;
   }
   await finishSlate();
 }

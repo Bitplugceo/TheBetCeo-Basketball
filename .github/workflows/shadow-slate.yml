@@ -19,7 +19,7 @@ on:
         default: "0"
       worker_cap:
         description: "Max Worker requests this run"
-        default: "2000"
+        default: "6000"
 
 permissions:
   contents: read
@@ -93,7 +93,7 @@ jobs:
           BB_SHADOW_LEAGUES: ${{ github.event.inputs.leagues || '' }}
           BB_SHADOW_DRY: ${{ github.event.inputs.dry_run || '0' }}
           BB_SHADOW_TIMEOUT_MIN: "105"
-          BB_WORKER_RUN_CAP: ${{ github.event.inputs.worker_cap || '2000' }}
+          BB_WORKER_RUN_CAP: ${{ github.event.inputs.worker_cap || '6000' }}
           BB_SHADOW_OUT: shadow-slate-status.json
           BB_ENGINE_PIN: ${{ secrets.BB_ENGINE_PIN }}
         run: node tools/shadow-slate-job.js
