@@ -1,10 +1,10 @@
-name: Line recorder (both bookmakers' basketball lines, read from GitHub)
+name: Line probe (what Cloudbet answers, a few single reads)
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "probe (a few single reads, stores nothing)"
+        description: "probe (stores nothing)"
         required: false
         default: "probe"
 
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Look at both bookmakers
+      - name: Look at what Cloudbet answers
         env:
           CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
         run: node tools/line-recorder.mjs --probe
