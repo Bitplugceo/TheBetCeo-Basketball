@@ -78,6 +78,20 @@ export function replay(file, rules, each, settings = SETTINGS) {
   close(); return out;
 }
 
+/* which stored game belongs to a saved prediction of the app: the one near that time whose teams had the same last ten games. n: how many of the 40
+   numbers are equal; flip: the app's first team was the away side there */
+export function linkSaved(file, rules, saved) {
+  const best = new Map(), list = (L, k) => L.slice(0, FULL).map((g) => g[k][0]), same = (x, y) => { let n = 0; for (let i = 0; i < FULL; i++) if (x[i] === y[i]) n++; return n; };
+  replay(file, rules, (t) => {
+    for (const b of saved) {
+      if (Math.abs(b.eventDateMs - t.g[1] * 1000) > 20 * 36e5) continue; const s = b.omegaCtx.series.ft; if (!s.aS || s.aS.length < FULL || !s.bS || s.bS.length < FULL) continue;
+      const A = [list(t.A, "s"), list(t.B, "a"), list(t.B, "s"), list(t.A, "a")], one = same(s.aS, A[0]) + same(s.bA, A[1]) + same(s.bS, A[2]) + same(s.aA, A[3]), two = same(s.aS, A[2]) + same(s.bA, A[3]) + same(s.bS, A[0]) + same(s.aA, A[1]), n = Math.max(one, two), old = best.get(b);
+      if (!old || n > old.n) best.set(b, { n, id: t.g[0], flip: two > one, live: t.live.A + t.live.B });
+    }
+  }, [LIVE]);
+  return best;
+}
+
 /* the average miss of the live formula and what each setting changes, with its uncertainty (games of one competition and week count as one group) */
 export function readCells(cells, blocks = [0, 1], settings = SETTINGS) {
   const S = settings.length, out = {};

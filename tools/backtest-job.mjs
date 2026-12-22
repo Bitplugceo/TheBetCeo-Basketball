@@ -4,7 +4,7 @@
    CF_TOKEN=... CF_ACC=... node tools/backtest-job.mjs --fill --replay [--write] [--max=<competitions>] */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 import { openStore } from "./r2-store.mjs"; import { SS_PREFIX, SINCE, source, fill } from "./season-store.mjs"; import { bbsBlocked } from "../worker/bb-snapshot.js";
-import { appRules, replay, under, readCells, newCells, addCells, resultOf, MARKETS, SETTINGS, LIVE, LATER_FROM } from "./backtest-core.mjs";
+import { appRules, replay, under, linkSaved, readCells, newCells, addCells, resultOf, MARKETS, SETTINGS, LIVE, LATER_FROM } from "./backtest-core.mjs";
 const arg = (n, none) => { const a = process.argv.find((x) => x.startsWith("--" + n + "=")); return a ? a.slice(n.length + 3) : none; }, WRITE = process.argv.includes("--write");
 
 /* the app's own league list: competition -> its league names and the seasons written there; the college leagues have another source in the app */
@@ -101,16 +101,10 @@ async function runCheck() {
   const store = openStore(), rules = appRules(html()), index = await store.json(SS_PREFIX + "index.json"), base = await store.json(userKey() + "base.json.gz");
   const saved = Object.values((base && base.batches) || {}), use = saved.filter((b) => b && b.reconstructed !== true && b.eventDateMs && b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series.ft), per = {}; for (const b of use) (per[String(b.league).toLowerCase()] = per[String(b.league).toLowerCase()] || []).push(b);
   const rowsAll = E.flatten(saved.filter((b) => b && b.reconstructed !== true)), gameOf = new Map(rowsAll.filter((r) => r.game && r.game.form).map((r) => [r.eventKey, r.game])), appNumber = (b) => { const g = gameOf.get(E.eventKeyOf(b)); return g ? E.marketNumber(under(g, LIVE), null, "ft") : NaN; };
-  const best = new Map(), list = (L, k, p) => L.slice(0, 10).map((g) => g[k][p]), same = (x, y) => { let n = 0; for (let i = 0; i < 10; i++) if (x[i] === y[i]) n++; return n; };
+  const best = new Map();
   for (const [ut, l] of Object.entries(index.leagues)) {
     const recs = (l.keys || []).flatMap((k) => per[k] || []); if (!recs.length) continue; const file = await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"); if (!file) continue;
-    replay(file, rules, (t) => {
-      for (const b of recs) {
-        if (Math.abs(b.eventDateMs - t.g[1] * 1000) > 20 * 36e5) continue; const s = b.omegaCtx.series.ft; if (!s.aS || s.aS.length < 10 || !s.bS || s.bS.length < 10) continue;
-        const A = [list(t.A, "s", 0), list(t.B, "a", 0), list(t.B, "s", 0), list(t.A, "a", 0)], one = same(s.aS, A[0]) + same(s.bA, A[1]) + same(s.bS, A[2]) + same(s.aA, A[3]), two = same(s.aS, A[2]) + same(s.bA, A[3]) + same(s.bS, A[0]) + same(s.aA, A[1]), n = Math.max(one, two), old = best.get(b);
-        if (!old || n > old.n) best.set(b, { n, league: String(b.league).toLowerCase(), gap: Math.abs(appNumber(b) - t.live.A - t.live.B) });
-      }
-    }, [LIVE]);
+    for (const [b, x] of linkSaved(file, rules, recs)) if (!best.has(b) || x.n > best.get(b).n) best.set(b, { n: x.n, league: String(b.league).toLowerCase(), gap: Math.abs(appNumber(b) - x.live) });
   }
   const got = [...best.values()], near = got.filter((x) => x.n >= 20), share = (n) => n + " (" + (100 * n / Math.max(1, near.length)).toFixed(1) + "%)", med = (v) => v.sort((x, y) => x - y)[Math.floor(v.length / 2)];
   console.log("Saved predictions with their last ten games: " + use.length + "; a stored past game near that time and league: " + got.length + "; recognised (at least 20 of the 40 numbers equal): " + near.length);

@@ -7,8 +7,8 @@ export const TOTAL = 0, MARGIN = 1;
 /* spread: how far teams lie apart against the luck of one game (variance ratio, only the first guess); fade: days until a number has lost two thirds;
    keep: share kept over a new season; level/levelNew: how fast the league's level (or home court) moves per day and over a new season */
 export const RATING = [
-  { spread: 0.12, fade: 400, keep: 0.6, level: 2e-5, levelNew: 0.02 },
-  { spread: 0.35, fade: 400, keep: 0.6, level: 1e-6, levelNew: 0.001 },
+  { spread: 0.12, fade: 600, keep: 0.9, level: 5e-5, levelNew: 0.02 },
+  { spread: 0.35, fade: 1600, keep: 0.85, level: 0, levelNew: 0 },
 ];
 const DAY = 86400, add = (v) => v.reduce((x, y) => x + y, 0);
 
@@ -49,4 +49,20 @@ export function walk(P, each, cfg = RATING) {
   const T = track(P, TOTAL, cfg[TOTAL]), D = track(P, MARGIN, cfg[MARGIN]); let known = 0;
   for (const g of P.rows) { while (known < P.rows.length && P.rows[known].t + P.wait <= g.t) { T.learn(P.rows[known]); D.learn(P.rows[known]); known++; } if (T.games >= 10) each(g, T.before(g).y, D.before(g).y, T, D); }
   return { T, D };
+}
+
+/* the same number with all teams worked out together: what is learnt about one team also moves its earlier opponents. Costs the square of the teams per game */
+export function trackAll(P, stat, cfg = RATING[stat]) {
+  const n = P.teams + 1, m = new Float64Array(n), C = new Float64Array(n * n), B = n - 1, sign = stat === MARGIN ? -1 : 1, S = { games: 0, luck: 0, luckN: 0, spread: cfg.spread, spreadN: 60, at: 0, season: -1 };
+  const fade = (t, s) => { const days = Math.max(0, t - S.at) / DAY, k = Math.exp(-days / cfg.fade) * (s === S.season ? 1 : cfg.keep); if (k < 1) { for (let i = 0; i < B; i++) { m[i] *= k; for (let j = 0; j < n; j++) { C[i * n + j] *= k; C[j * n + i] *= k; } C[i * n + i] += S.spread * (1 - k * k); } } C[B * n + B] += days * cfg.level + (s === S.season ? 0 : cfg.levelNew); S.at = Math.max(S.at, t); S.season = s; };
+  const parts = (g) => [[g.a, 1], [g.b, sign]].concat(stat === MARGIN && g.neutral ? [] : [[B, 1]]);
+  S.before = (g) => ({ y: parts(g).reduce((x, [i, w]) => x + w * m[i], 0) });
+  S.learn = (g) => {
+    const y = g.y[stat]; if (!S.games) { for (let i = 0; i < B; i++) C[i * n + i] = S.spread; m[B] = stat === MARGIN ? 0.02 * g.y[TOTAL] : y; C[B * n + B] = stat === MARGIN ? 0.03 : 4; S.luck = (stat === MARGIN ? 0.085 : 0.105) ** 2 * g.y[TOTAL] ** 2; S.luckN = 30; S.at = g.t; S.season = g.season; }
+    if (g.t - S.at > 12 * 3600 || g.season !== S.season) fade(g.t, g.season);
+    const p = parts(g), row = new Float64Array(n); for (const [i, w] of p) for (let j = 0; j < n; j++) row[j] += w * C[i * n + j]; const all = 1 + p.reduce((x, [i, w]) => x + w * row[i], 0), sd = Math.sqrt(S.luck * all), e = Math.max(-3 * sd, Math.min(3 * sd, y - S.before(g).y));
+    for (let i = 0; i < n; i++) { const k = row[i] / all; if (k) { m[i] += k * e; for (let j = 0; j < n; j++) C[i * n + j] -= k * row[j]; } }
+    S.luckN++; S.luck += (e * e / all - S.luck) / Math.min(S.luckN, 1500); S.games++; S.spreadN++; S.spread += ((m[g.a] ** 2 + m[g.b] ** 2) / 2 / S.luck + (C[g.a * n + g.a] + C[g.b * n + g.b]) / 2 - S.spread) / Math.min(S.spreadN, 1500);
+  };
+  return S;
 }
