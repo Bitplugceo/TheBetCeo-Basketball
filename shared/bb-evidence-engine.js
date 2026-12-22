@@ -14,7 +14,8 @@
 
   var SPLIT = { train: 0.6, validation: 0.2, forward: 0.2 };
 
-  var TIERS = { research: 60, validation: 150, promotion: 240 };
+  /* Design: 120 settled games per league and market to test a setting and to let it go live, the same as the other engines (owner's choice). */
+  var TIERS = { research: 60, validation: 120, promotion: 120 };
 
   var MIN_PRACTICAL = { projection: 0.10, advanced: 0.10, threshold: 0.02, thrmult: 0.02 };
   var LOOK_POLICY = Object.freeze({ minNewShare: 0.2, minNewEvents: 30 });
@@ -728,7 +729,7 @@
     return fingerprintOf(rows.map(function (r) { return r.eventKey + ":" + r.market + ":" + (r.actual === null ? "" : r.actual); }).sort().join("|"));
   }
   var ACCEPTANCE = {
-    projection: "candidate != incumbent; selected on TRAIN only; VALIDATION: paired per-game absolute-error difference vs the incumbent, 95% clustered-bootstrap CI below 0, mean gain >= " + 0.10 + " pts, Holm across the shortlist, then Holm across every scope tested this run and alpha spending across repeated looks; FORWARD: mean difference below 0 on >= 20 later games; >= 150 verified events to be VALIDATED, >= 240 to start a live canary",
+    projection: "candidate != incumbent; selected on TRAIN only; VALIDATION: paired per-game absolute-error difference vs the incumbent, 95% clustered-bootstrap CI below 0, mean gain >= " + 0.10 + " pts, Holm across the shortlist, then Holm across every scope tested this run and alpha spending across repeated looks; FORWARD: mean difference below 0 on >= 20 later games; >= 120 verified events to be VALIDATED, >= 120 to start a live canary",
     advanced: "same as projection, for the advanced-stats blend weight (incumbent = live weight, 0 when none)",
     threshold: "PLAY, threshold-blocked and auto-paused picks only; candidate must beat incumbent on validation and forward settled line outcomes (+1 win, -1 loss, 0 push); chronological splits and multiple-testing controls remain active",
     thrmult: "same as threshold, on the edge in multiples of each league's own threshold (incumbent = live multiplier, 1 when none)"
@@ -2030,7 +2031,7 @@
       })(),
       promotions: promo ? promo.registry : null,
       promotionChanges: promo ? promo.changes : [],
-      liveEffect: "Live settings change ONLY through the promotion registry: VALIDATED (beat the incumbent) -> CANARY (20% of games, >= 240 verified events) -> CHAMPION only after a proven improvement on fresh games; failed challengers never touch the champion; a harmful champion is replaced by the exact previous champion. Everything else in this report is research."
+      liveEffect: "Live settings change ONLY through the promotion registry: VALIDATED (beat the incumbent) -> CANARY (20% of games, >= 120 verified events) -> CHAMPION only after a proven improvement on fresh games; failed challengers never touch the champion; a harmful champion is replaced by the exact previous champion. Everything else in this report is research."
     };
     report.runtimeMs = Date.now() - t0;
     return report;

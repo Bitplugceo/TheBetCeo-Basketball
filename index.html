@@ -92280,7 +92280,7 @@ const pc = v => v == null ? "–" : (v * 100).toFixed(1) + "%";
 const INFO = {
 liveNow: {
 title: "What is live now",
-body: `<p>Learned settings reach live picks only through the Evidence Engine's promotion path, and they do it by themselves: nothing waits for you.</p><ul><li><b>VALIDATED</b>: 150+ gate-verified settled games in that league and market (identity and competition confirmed); better than the live setting on older games; still better on unseen games by a practical minimum after correcting for every test and every repeated look; held on the newest games.</li><li><b>CANARY</b>: needs 240+ gate-verified games; applied to a fixed 20% of games while the live setting keeps the other 80%.</li><li><b>CHAMPION</b>: applied to every game only after fresh games prove it better than the live setting (checked at 40, 80, 150 and 300 fresh games). The setting it replaced is archived and comes back exactly if the new one later does worse.</li><li><b>ROLLED BACK</b>: removed by itself when fresh games show it is worse.</li><li><b>EXPIRED</b>: removed when 300 fresh games or 60 days show no proven gain — neutral is not an improvement.</li></ul><p>PROMISING means it looks better but has not passed every test yet, usually because there are not enough settled games.</p>`
+body: `<p>Learned settings reach live picks only through the Evidence Engine's promotion path, and they do it by themselves: nothing waits for you.</p><ul><li><b>VALIDATED</b>: 120+ gate-verified settled games in that league and market (identity and competition confirmed); better than the live setting on older games; still better on unseen games by a practical minimum after correcting for every test and every repeated look; held on the newest games.</li><li><b>CANARY</b>: needs 120+ gate-verified games; applied to a fixed 20% of games while the live setting keeps the other 80%.</li><li><b>CHAMPION</b>: applied to every game only after fresh games prove it better than the live setting (checked at 40, 80, 150 and 300 fresh games). The setting it replaced is archived and comes back exactly if the new one later does worse.</li><li><b>ROLLED BACK</b>: removed by itself when fresh games show it is worse.</li><li><b>EXPIRED</b>: removed when 300 fresh games or 60 days show no proven gain — neutral is not an improvement.</li></ul><p>PROMISING means it looks better but has not passed every test yet, usually because there are not enough settled games.</p>`
 },
 overview: {
 title: "Autonomous learning brain — overview",
@@ -92621,7 +92621,7 @@ try {
   const closeRows = close.map(e => row(esc(e.scope) + " · " + esc(String(e.experiment || "").replace(/_/g, " ")) + ' <span class="tag ' + esc(e.status) + '">' + esc(e.status) + "</span>", esc((e.reasons || [])[0] || "") + " · " + (e.events || 0) + " verified games (150 to validate, 240 to go live)")).join("");
   const counts = rep ? row("Tests in the last report", Object.keys(cnt).sort().map(k => esc(k.replace(/_/g, " ").toLowerCase()) + " " + cnt[k]).join(" · ") + (rep.generatedAtMs ? " · " + new Date(Number(rep.generatedAtMs)).toLocaleString() : "")) : row("Tests", "no evidence report on this device yet (the server makes one every 6 hours)");
   h += sec("liveNow", "What is live now \u2014 and when learning reaches live picks", liveRows + counts + closeRows +
-    '<div class="muted" style="margin-top:6px">Nothing waits for you. A learned setting goes live by itself once its league and market has 240+ gate-verified settled games, it beat the live setting on older games, beat it on unseen games by a practical minimum after correcting for every test and repeated look, and held on the newest games. It then runs on 20% of games, moves to every game only when fresh games prove it better, expires if they stay neutral, and is rolled back by itself if it does worse. The server checks every 6 hours; the app checks 2 minutes after it opens. The OMEGA lab, policy and core-blend values in the report below are test results: by the 16 Dec decision (D13) they reach live picks only through this path.</div>', "");
+    '<div class="muted" style="margin-top:6px">Nothing waits for you. A learned setting goes live by itself once its league and market has 120+ gate-verified settled games, it beat the live setting on older games, beat it on unseen games by a practical minimum after correcting for every test and repeated look, and held on the newest games. It then runs on 20% of games, moves to every game only when fresh games prove it better, expires if they stay neutral, and is rolled back by itself if it does worse. The server checks every 6 hours; the app checks 2 minutes after it opens. The OMEGA lab, policy and core-blend values in the report below are test results: by the 16 Dec decision (D13) they reach live picks only through this path.</div>', "");
 } catch (_liveErr) { h += '<div class="muted">Live status unavailable: ' + esc(_liveErr && _liveErr.message || _liveErr) + "</div>"; }
 h += '<details class="bbom-details">' + infoBtn("learnerReport", "Learner change report") + "<summary>Learner change report (everything it changed &amp; why \u2014 copy to hardcode)</summary><pre>" + esc(bbLearnerChangeReport()) + '</pre><button type="button" class="alt" onclick="navigator.clipboard&&navigator.clipboard.writeText(window.bbOmega.learnerReport())">Copy report</button></details>';
 h += '<details class="bbom-details">' + infoBtn("hardcodePack", "Hardcode pack") + "<summary>Hardcode pack (copy when you are ready to freeze what it learned)</summary><pre>" + esc(hardcodePack()) + '</pre><button type="button" class="alt" onclick="navigator.clipboard&&navigator.clipboard.writeText(window.bbOmega.hardcodePack())">Copy</button></details>';
@@ -98176,7 +98176,8 @@ versionOf: versionOf
 
   var SPLIT = { train: 0.6, validation: 0.2, forward: 0.2 };
 
-  var TIERS = { research: 60, validation: 150, promotion: 240 };
+  /* Design: 120 settled games per league and market to test a setting and to let it go live, the same as the other engines (owner's choice). */
+  var TIERS = { research: 60, validation: 120, promotion: 120 };
 
   var MIN_PRACTICAL = { projection: 0.10, advanced: 0.10, threshold: 0.02, thrmult: 0.02 };
   var LOOK_POLICY = Object.freeze({ minNewShare: 0.2, minNewEvents: 30 });
@@ -98890,7 +98891,7 @@ versionOf: versionOf
     return fingerprintOf(rows.map(function (r) { return r.eventKey + ":" + r.market + ":" + (r.actual === null ? "" : r.actual); }).sort().join("|"));
   }
   var ACCEPTANCE = {
-    projection: "candidate != incumbent; selected on TRAIN only; VALIDATION: paired per-game absolute-error difference vs the incumbent, 95% clustered-bootstrap CI below 0, mean gain >= " + 0.10 + " pts, Holm across the shortlist, then Holm across every scope tested this run and alpha spending across repeated looks; FORWARD: mean difference below 0 on >= 20 later games; >= 150 verified events to be VALIDATED, >= 240 to start a live canary",
+    projection: "candidate != incumbent; selected on TRAIN only; VALIDATION: paired per-game absolute-error difference vs the incumbent, 95% clustered-bootstrap CI below 0, mean gain >= " + 0.10 + " pts, Holm across the shortlist, then Holm across every scope tested this run and alpha spending across repeated looks; FORWARD: mean difference below 0 on >= 20 later games; >= 120 verified events to be VALIDATED, >= 120 to start a live canary",
     advanced: "same as projection, for the advanced-stats blend weight (incumbent = live weight, 0 when none)",
     threshold: "PLAY, threshold-blocked and auto-paused picks only; candidate must beat incumbent on validation and forward settled line outcomes (+1 win, -1 loss, 0 push); chronological splits and multiple-testing controls remain active",
     thrmult: "same as threshold, on the edge in multiples of each league's own threshold (incumbent = live multiplier, 1 when none)"
@@ -100192,7 +100193,7 @@ versionOf: versionOf
       })(),
       promotions: promo ? promo.registry : null,
       promotionChanges: promo ? promo.changes : [],
-      liveEffect: "Live settings change ONLY through the promotion registry: VALIDATED (beat the incumbent) -> CANARY (20% of games, >= 240 verified events) -> CHAMPION only after a proven improvement on fresh games; failed challengers never touch the champion; a harmful champion is replaced by the exact previous champion. Everything else in this report is research."
+      liveEffect: "Live settings change ONLY through the promotion registry: VALIDATED (beat the incumbent) -> CANARY (20% of games, >= 120 verified events) -> CHAMPION only after a proven improvement on fresh games; failed challengers never touch the champion; a harmful champion is replaced by the exact previous champion. Everything else in this report is research."
     };
     report.runtimeMs = Date.now() - t0;
     return report;
@@ -100395,7 +100396,7 @@ function liveChangesHtml() {
   return '<div style="margin-top:8px;border:1px solid ' + (live.length ? "#4bdd9a" : "#223652") + ';border-radius:10px;padding:8px;background:#0f1d30">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"><b>Live changes made by the learner (' + live.length + ")</b>" +
     '<button type="button" onclick="window.bbEvPromotions&&window.bbEvPromotions.kill(!window.bbEvPromotions.killed());window.bbEvidence&&window.bbEvidence.render&&window.bbEvidence.render()" style="background:' + (off ? "#5a1f27" : "#14233a") + ';color:#fff;border:1px solid #2e4a7a;border-radius:8px;padding:3px 8px;font-size:11px">' + (off ? "Live changes OFF — turn on" : "Emergency off") + "</button></div>" +
-    (live.length ? live.map(row).join("") : '<div style="font-size:11px;color:#99a8ba;margin-top:4px">None yet: every scope runs its default setting. A setting goes live only after it beats the live setting on unseen games (corrected for every test and every repeated look, and by a practical minimum) with 240+ gate-verified games; it then runs on 20% of games and becomes champion only when fresh games prove it better. A neutral canary expires; a worse one is rolled back.</div>') +
+    (live.length ? live.map(row).join("") : '<div style="font-size:11px;color:#99a8ba;margin-top:4px">None yet: every scope runs its default setting. A setting goes live only after it beats the live setting on unseen games (corrected for every test and every repeated look, and by a practical minimum) with 120+ gate-verified games; it then runs on 20% of games and becomes champion only when fresh games prove it better. A neutral canary expires; a worse one is rolled back.</div>') +
     (past.length ? '<details data-evk="rolledback" style="margin-top:4px"><summary style="cursor:pointer;font-size:11px">Rolled back / expired / retired (' + past.length + ")</summary>" + past.map(row).join("") + "</details>" : "") +
     "</div>";
 }

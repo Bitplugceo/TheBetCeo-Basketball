@@ -47,10 +47,11 @@ function make(n, seed, cut, pHi, priced, pLo) {
   ok(ex && ex.status !== "VALIDATED", "a 56% scope is barely above the 55% minimum: not validated (" + (ex && ex.status) + ")");
 }
 {
-  const rep = E.runAll(make(120, 7, 1.2, 0.74, false), { promotions: null, nowMs: Date.UTC(2026, 11, 20) });
+  const rep = E.runAll(make(119, 7, 1.2, 0.74, false), { promotions: null, nowMs: Date.UTC(2026, 11, 20) });
   const ex = rep.experiments.find((e) => e.experiment === "edge_threshold_mult" && e.scope === "ALL|ft");
-  ok(ex && ex.status !== "VALIDATED", "120 games is under the 150-game floor: not validated (" + (ex && ex.status) + ")");
+  ok(ex && ex.status !== "VALIDATED", "119 games is under the 120-game floor: not validated (" + (ex && ex.status) + ")");
 }
+ok(E.TIERS.validation === 120 && E.TIERS.promotion === 120, "120 settled games to test a setting and to let it go live");
 { /* slim keeps baseThreshold and the shape version */
   const s = E.slimBatch(make(1, 1, 1.2, 0.7, true)[0]);
   ok(s.slimV === E.SLIM_VERSION && s.markets[0].baseThreshold > 0, "slimBatch keeps baseThreshold, slimV " + s.slimV);

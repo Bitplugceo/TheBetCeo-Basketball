@@ -90,16 +90,16 @@ function rec(i, o) {
   ok(!out.registry.entries["threshold:l1|ft"] && /equals the live setting/.test(fake.promotionNote || ""), "4 -> 4 never starts a canary: " + fake.promotionNote);
 }
 
-/* ---------- B9: 240 gate-verified events to start a canary; stale incumbent; cooldown ---------- */
+/* ---------- B9: 120 gate-verified events to start a canary; stale incumbent; cooldown ---------- */
 function fakeEx(value, events, incValue, extra) {
   return Object.assign({ experiment: "edge_threshold", scope: "l1|ft", status: "VALIDATED", events: events, chosenThreshold: value, currentThreshold: incValue, incumbentFingerprint: E.fingerprintOf(E.incumbentKey("threshold", { value: incValue })), validation: { n: 100, roi: 0.1, gainPerEvent: 0.05 }, test: { p: 0.001 }, experimentId: "x" + value }, extra || {});
 }
 {
-  let ex = fakeEx(6, 200, 4), out = E.advancePromotions(null, [ex], [], { nowMs: T0 });
-  ok(!out.registry.entries["threshold:l1|ft"] && /240/.test(ex.promotionNote), "VALIDATED on 200 events: no canary yet (" + ex.promotionNote + ")");
-  ex = fakeEx(6, 260, 4); out = E.advancePromotions(null, [ex], [], { nowMs: T0 });
+  let ex = fakeEx(6, 119, 4), out = E.advancePromotions(null, [ex], [], { nowMs: T0 });
+  ok(!out.registry.entries["threshold:l1|ft"] && /120/.test(ex.promotionNote), "VALIDATED on 119 events: no canary yet (" + ex.promotionNote + ")");
+  ex = fakeEx(6, 120, 4); out = E.advancePromotions(null, [ex], [], { nowMs: T0 });
   const e = out.registry.entries["threshold:l1|ft"];
-  ok(e && e.challenger && e.challenger.version === 1 && e.challenger.value === 6 && !e.champion && e.defaultValue === 4 && e.state === "CANARY", "260 events: challenger v1 on canary, no champion, default 4 kept");
+  ok(e && e.challenger && e.challenger.version === 1 && e.challenger.value === 6 && !e.champion && e.defaultValue === 4 && e.state === "CANARY", "120 events: challenger v1 on canary, no champion, default 4 kept");
   ok(e && typeof e.challenger.fingerprint === "string" && e.challenger.fingerprint === E.settingFp("threshold", "l1|ft", { value: 6 }), "challenger carries its fingerprint");
   /* the live champion is 4.5 but the experiment was measured against 4 */
   const withChamp = { v: 2, updatedAtMs: T0, entries: { "threshold:l1|ft": { key: "threshold:l1|ft", kind: "threshold", scope: "l1|ft", v: 2, champion: { version: 1, fingerprint: E.settingFp("threshold", "l1|ft", { value: 4.5 }), value: 4.5, sinceMs: T0 }, challenger: null, championHistory: [], rejected: [], history: [], nextVersion: 2, canaryShare: 0.2, defaultValue: 4 } } };
