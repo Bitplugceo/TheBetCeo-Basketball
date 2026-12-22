@@ -5308,6 +5308,8 @@ return qual.test(w);
 }).sort().join(",");
 if (qA !== qB) return false;
 if (A.join("") === B.join("")) return true;
+/* Design: "BKN Nets" is "Brooklyn Nets": the engine's one name rule (shared/bb-teams.js) decides first. */
+if (window.BBTeams && window.BBTeams.sure(a, b)) return true;
 if (bbSportyNameScore2(a, b) < .85) return false;
 var keep = function(w) {
 return BB_SPORTY_SPONSOR[w] !== 1;
@@ -5324,6 +5326,13 @@ return y.indexOf(w) >= 0;
 if (!sub(restA, restB) && !sub(restB, restA)) return false;
 }
 return true;
+}
+/* Design: one answer for the whole app: are these two entries of one league the same game, and are home and away the same way round? "direct", "reverse" or "". */
+function bbGameSides(h1, a1, t1, h2, a2, t2) {
+if (!h1 || !a1 || !h2 || !a2) return "";
+var d = bbStrictTeamNameMatch(h1, h2) && bbStrictTeamNameMatch(a1, a2), r = bbStrictTeamNameMatch(h1, a2) && bbStrictTeamNameMatch(a1, h2);
+if (d !== r) return d ? "direct" : "reverse";
+return window.BBTeams ? window.BBTeams.sides(h1, a1, Number(t1) || 0, h2, a2, Number(t2) || 0) : "";
 }
 /* LOCKED INPUT bbSportyLeagueBoost: owner order, do not change. */
 function bbSportyLeagueBoost(e, league) {
@@ -6282,6 +6291,8 @@ var direct = bbStrictTeamNameMatch(engineA, sportyHome) && bbStrictTeamNameMatch
 var reverse = bbStrictTeamNameMatch(engineA, sportyAway) && bbStrictTeamNameMatch(engineB, sportyHome);
 if (reverse && !direct) return true;
 if (direct && !reverse) return false;
+var sides = bbGameSides(engineA, engineB, 0, sportyHome, sportyAway, 0);
+if (sides) return sides === "reverse";
 var d1 = bbSportyNameScore2(engineA, sportyHome), d2 = bbSportyNameScore2(engineB, sportyAway);
 var r1 = bbSportyNameScore2(engineA, sportyAway), r2 = bbSportyNameScore2(engineB, sportyHome);
 var directScore = Math.min(d1, d2), reverseScore = Math.min(r1, r2);
@@ -6818,6 +6829,7 @@ e.__tsport = String(sportName || "");
 e.__tournamentLabel = String(t.label || t.displayName || t.name || t.tournamentName || "");
 e.__categoryId = String(categoryObj && categoryObj.id || t.categoryId || "");
 e.__sportId = String(sportObj && sportObj.id || t.sportId || "");
+if (Number(t.ut) > 0) (window.__bbCompUt = window.__bbCompUt || {})[e.__tid] = Number(t.ut);
 return e;
 }));
 }, []);
@@ -42207,7 +42219,7 @@ const pickLeague = normLeague(pick.league || "");
 if (compLeague && pickLeague && compLeague !== pickLeague) return false;
 const expectedCompetition = bbTrackedCompetitionIdentity(pick);
 const returnedCompetition = bbTrackedCompetitionIdentity(competition);
-if (expectedCompetition && returnedCompetition && expectedCompetition !== returnedCompetition) return false;
+if (expectedCompetition && returnedCompetition && !/^basketball-[a-z]/i.test(expectedCompetition) && expectedCompetition !== returnedCompetition) return false;
 const comps = Array.isArray(competition.competitors) ? competition.competitors : [];
 if (comps.length < 2) return false;
 const home = comps.find(c => String(c?.homeAway || "").toLowerCase() === "home") || comps[0];
@@ -42230,6 +42242,9 @@ const nameMatches = (names, comp) => names.some(n => teamName(comp).some(v => bb
 const aHome = nameMatches(pickANames, home), aAway = nameMatches(pickANames, away);
 const bHome = nameMatches(pickBNames, home), bAway = nameMatches(pickBNames, away);
 if (aHome && bAway && !aAway && !bHome || aAway && bHome && !aHome && !bAway) return true;
+/* Design: the score was asked for by this pick's own game number, so one team that is surely the same is enough when the start fits too */
+const _pickAt = safeParseDate(pick.eventDate) || Number(pick.startTime) || 0;
+if (window.BBTeams && window.BBTeams.sides(pickANames, pickBNames, _pickAt, teamName(home), teamName(away), Date.parse(String(competition.date || "")) || _pickAt)) return true;
 if (typeof bbLooseTeamNameMatch === "function") {
 const looseMatches = (names, comp) => names.some(n => teamName(comp).some(v => bbStrictTeamNameMatch(n, v) || bbLooseTeamNameMatch(n, v)));
 const laHome = looseMatches(pickANames, home), laAway = looseMatches(pickANames, away);
@@ -42577,8 +42592,8 @@ function bbScNameMatch(pickName, comp) {
 const p = bbScNorm(pickName);
 if (!p || !comp) return false;
 const t = comp.team || {};
-const names = [ t.displayName, t.shortDisplayName, t.name, t.nickname, t.abbreviation, comp.name, comp.displayName ].map(bbScNorm).filter(Boolean);
-return names.some(n => n === p);
+const raw = [ t.displayName, t.shortDisplayName, t.name, t.nickname, t.abbreviation, comp.name, comp.displayName ].filter(Boolean);
+return raw.map(bbScNorm).some(n => n === p) || !!(window.BBTeams && window.BBTeams.teamScore(pickName, [ t.displayName, comp.displayName, comp.name ].filter(Boolean)) >= .9);
 }
 function bbScPeriodOfMarket(mk) {
 const key = String(mk || "").toLowerCase();
@@ -42636,7 +42651,7 @@ orientation = "id";
 } else if (hid && String(away.id ?? "") === hid) {
 aIsHome = false;
 orientation = "id";
-} else if (!hid) {
+} else {
 const teamAName = String(pick.homeTeam || pick.teamAName || pick.teamA || "").trim();
 const teamBName = String(pick.awayTeam || pick.teamBName || pick.teamB || "").trim();
 const aHome = !!teamAName && bbScNameMatch(teamAName, home), aAway = !!teamAName && bbScNameMatch(teamAName, away);
@@ -43046,6 +43061,23 @@ const ts = safeParseDate(p && p.eventDate);
 if (!ts || now - ts < BB_GAME_CAN_END_MS) return false;
 return force || now - (g_bbResultAskedAt.get(String(p.eventId)) || 0) >= BB_RESULT_ASK_GAP_MS;
 }
+/* Design: a pick saved under a bookmaker's own number ("sr:match:37814168") gets the number its final score is found under: ESPN's for the leagues the app reads there,
+   Sportradar's for all others. The server knows both; an answer is kept, a missing one is asked again after ten minutes. */
+const g_bbRealIds = new Map;
+async function bbRealGameIds(picks) {
+const now = Date.now(), num = v => { const m = /^(?:sr:match:)(\d{1,12})$/.exec(String(v || "").trim()); return m ? m[1] : ""; };
+const ask = Array.from(new Set((picks || []).map(p => num(p && p.eventId)).filter(n => n && !(g_bbRealIds.has(n) && (g_bbRealIds.get(n).sr || g_bbRealIds.get(n).espn || now - g_bbRealIds.get(n).at < 6e5)))));
+for (let i = 0; i < ask.length; i += 60) {
+const part = ask.slice(i, i + 60);
+let got = null;
+try {
+const r = await fetch(bbWorkerBase() + "/sporty/realid?ids=" + part.join(","), { cache: "no-store" });
+got = r.ok ? (await r.json()).ids : null;
+} catch (_e) {}
+if (got) part.forEach(n => g_bbRealIds.set(n, { at: now, sr: String(got[n] && got[n].sr || ""), espn: String(got[n] && got[n].espn || "") }));
+}
+return p => { const n = num(p && p.eventId); return n ? g_bbRealIds.get(n) || null : null; };
+}
 async function refreshTrackedPickResults(stageCtx) {
 /* Design: The background predictor cannot save the tracker, so it never asks for the results of tracked picks. */
 if (window.__bbShadowRun === true) return;
@@ -43074,7 +43106,14 @@ const _askNow = Date.now();
 const pendingPicks = allBuckets.filter(p => p && p.eventId && (!p.resultStatus || p.resultStatus === "pending") && isTrackerSupportedLeague(p.league) && bbTrackerResultDue(p, _askNow, !!stageCtx));
 pendingPicks.forEach(p => g_bbResultAskedAt.set(String(p.eventId), _askNow));
 if (pendingPicks.length) {
+const realOf = await bbRealGameIds(pendingPicks);
+if (stageCtx && stageCtx.signal && stageCtx.signal.aborted) return;
 const eventEntries = [ ...new Map(pendingPicks.map(p => {
+if (!/^\d+$/.test(String(p.eventId || "")) && /^sr:match:/.test(String(p.eventId || ""))) {
+const real = realOf(p) || {}, us = typeof isUsEspnLeague === "function" && isUsEspnLeague(p.league), espnBase = us && real.espn ? getTrackedLeagueApiBase(p.league) : "";
+const entry = espnBase ? { source: "espn", base: espnBase, askId: real.espn } : real.sr ? { source: "sr", askId: real.sr } : null;
+return entry ? [ `${typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(p.league || "") : String(p.league || "").toLowerCase().trim()}:${p.eventId}`, Object.assign(entry, { league: p.league, eventId: p.eventId }) ] : null;
+}
 if (typeof isIncrowdEuroAutoFetchLeague === "function" && isIncrowdEuroAutoFetchLeague(p.league)) {
 return [ `${typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(p.league || "") : String(p.league || "").toLowerCase().trim()}:${p.eventId}`, {
 source: "incrowd",
@@ -43118,7 +43157,7 @@ const eventResults = await Promise.all(eventEntries.map(entry => (entry.source =
 if (entry.source === "sr") {
 let competition = null;
 try {
-competition = await fetchSportradarCompetitionForEvent(entry.league, entry.eventId);
+competition = await fetchSportradarCompetitionForEvent(entry.league, entry.askId || entry.eventId);
 } catch (_eSr) {
 competition = null;
 }
@@ -43135,6 +43174,8 @@ try {
 if (typeof fetchIncrowdEuroCompetitionForEvent === "function") {
 competition = await fetchIncrowdEuroCompetitionForEvent(entry.league, entry.eventId);
 }
+/* Design: a game the league's own list did not show is saved under Sportradar's number, and its score is asked for there */
+if (!competition && /^\d{7,9}$/.test(String(entry.eventId))) competition = await fetchSportradarCompetitionForEvent(entry.league, entry.eventId);
 } catch (_eInc) {
 competition = null;
 }
@@ -43152,6 +43193,7 @@ try {
 if (typeof fetchKblCompetitionForEvent === "function") {
 competition = await fetchKblCompetitionForEvent(entry.league, entry.eventId);
 }
+if (!competition && /^\d{7,9}$/.test(String(entry.eventId))) competition = await fetchSportradarCompetitionForEvent(entry.league, entry.eventId);
 } catch (_eKbl) {
 competition = null;
 }
@@ -43163,7 +43205,7 @@ _kbl: true
 } : null;
 return [ `${typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(entry.league || "") : String(entry.league || "").toLowerCase().trim()}:${entry.eventId}`, data ];
 }
-const url = `${entry.base}/summary?event=${entry.eventId}&_=${Date.now()}`;
+const url = `${entry.base}/summary?event=${entry.askId || entry.eventId}&_=${Date.now()}`;
 let data = null;
 let _rdNetErr = false;
 const _rdDirect = async () => {
@@ -44696,7 +44738,8 @@ break;
 }
 const idCandidates = [ (lk === "ncaa" || lk === "ncaaw") && typeof window !== "undefined" && window.__bbResolvedCompetitionId ? window.__bbResolvedCompetitionId : null, raw?.competitionId, raw?.competitionID, raw?.competition_id, raw?.tournamentId, raw?.uniqueTournamentId, meta?.competitionId, meta?.competitionID, meta?.competition_id, meta?.tournamentId, meta?.uniqueTournamentId, meta?.dataset?.competitionId, typeof getFixtureTournamentId === "function" ? getFixtureTournamentId() : null, root?.competitionId, root?.competitionID, root?.competition_id, root?.uniqueTournament?.id, root?.tournament?.uniqueTournament?.id, root?.tournament?.id, meta?.uniqueTournament?.id, meta?.tournament?.uniqueTournament?.id, meta?.tournament?.id, verifiedEuroFeedId ];
 let competitionId = null;
-for (const candidate of idCandidates) if (candidate != null && String(candidate).trim()) {
+/* Design: "basketball-usa-nba" is Cloudbet's name of a league, not the number a finished game carries: with it no earlier meeting would count. */
+for (const candidate of idCandidates) if (candidate != null && String(candidate).trim() && !/^basketball-[a-z]/i.test(String(candidate).trim())) {
 competitionId = String(candidate).trim();
 break;
 }
@@ -62413,7 +62456,7 @@ if (exact.length === 1) return exact[0].code;
 if (exact.length > 1) return null;
 const ranked = rows.map(r => ({
 code: r.code,
-score: Math.max(0, ...r.names.map(v => typeof bbSportyNameScore2 === "function" && typeof bbStrictTeamNameMatch === "function" && bbStrictTeamNameMatch(raw, v) ? bbSportyNameScore2(raw, v) : 0))
+score: Math.max(0, ...r.names.map(v => typeof bbSportyNameScore2 === "function" && typeof bbStrictTeamNameMatch === "function" && bbStrictTeamNameMatch(raw, v) ? Math.max(bbSportyNameScore2(raw, v), window.BBTeams ? window.BBTeams.teamScore(raw, v) : 0) : 0))
 })).sort((a, b) => b.score - a.score);
 return ranked.length && ranked[0].score >= .92 && (!ranked[1] || ranked[0].score - ranked[1].score >= .12) ? ranked[0].code : null;
 }
@@ -63324,18 +63367,22 @@ async function bbAppendCloudbetFixtures(league, targetLocalKey, myToken, sel) {
       return String(leagueKey || "") === String(league);
     });
     let added = 0;
+    const num = function (v) { const m = /^(?:sr:match:)?(\d{1,12})$/.exec(String(v == null ? "" : v).trim()); return m ? m[1] : ""; };
+    const board = Array.prototype.filter.call(sel.options, function (o) { return o && o.value && o.dataset.home && o.dataset.away && Number.isFinite(Date.parse(String(o.dataset.eventDate || ""))); }).map(function (o) {
+      return { o: o, t: Date.parse(o.dataset.eventDate), h: o.dataset.home, a: o.dataset.away, id: num(o.dataset.source === "espn" ? o.dataset.sbEventId : o.dataset.srMatchId || o.value), espn: o.dataset.source === "espn" ? String(o.value) : "" };
+    });
+    const oneOf = Array.from(sel.options).find(function (o) { return o && o.value && String(o.dataset.competitionId || "") && o.dataset.source !== "cloudbet"; });
+    /* Design: the competition of a game only Cloudbet lists is the league's own number, never Cloudbet's text, or no earlier meeting would count. */
+    const spec = typeof SR_LEAGUES === "object" && SR_LEAGUES ? SR_LEAGUES[normalizeLeagueKey(league)] : null, espnLeague = !!(typeof isUsEspnLeague === "function" && isUsEspnLeague(league));
+    const compId = oneOf ? String(oneOf.dataset.competitionId) : espnLeague && typeof bbEspnCompetitionIdentity === "function" ? bbEspnCompetitionIdentity(null, null, league, { stype: window.__bbResolvedSeasonType || 2 }) : spec && spec.ut && spec.ut.length ? "sportradar:ut:" + spec.ut[0] : "";
     matched.forEach(function (e) {
       const home = String(e.homeTeamName || "").trim(), away = String(e.awayTeamName || "").trim(), ts = Number(e.estimateStartTime) || 0;
       if (!home || !away || !(ts > Date.now())) return;
-      let existing = null;
-      Array.prototype.some.call(sel.options, function (o) {
-        if (!o || !o.value) return false;
-        const oh = String(o.dataset.home || "").trim(), oa = String(o.dataset.away || "").trim(), ot = Date.parse(String(o.dataset.eventDate || ""));
-        if (!oh || !oa || !Number.isFinite(ot) || Math.abs(ot - ts) > (typeof BB_FIXTURE_MAX_KO_DIFF_MS === "number" ? BB_FIXTURE_MAX_KO_DIFF_MS : 2 * 36e5)) return false;
-        if (!(bbStrictTeamNameMatch(oh, home) && bbStrictTeamNameMatch(oa, away)) && !(bbStrictTeamNameMatch(oh, away) && bbStrictTeamNameMatch(oa, home))) return false;
-        existing = o; return true;
-      });
-      const cloudId = String(e.cloudbetEventId || e.eventId || ""), sportyId = String(e.sbEventId || "");
+      const cloudId = String(e.cloudbetEventId || e.eventId || ""), swapped = /sportybet-snapshot/.test(String(e.provider || "")), sportyId = num(e.sbEventId) ? "sr:match:" + num(e.sbEventId) : swapped && num(e.eventId) ? "sr:match:" + num(e.eventId) : "", espnId = String(e.espnEventId || "");
+      /* Design: the same game is found by its number first, then by the one name rule: both teams, or one team surely the same at the same start. */
+      const byId = board.find(function (g) { return sportyId && g.id === num(sportyId) || espnId && g.espn === espnId; });
+      const byName = byId ? null : window.BBTeams ? window.BBTeams.findGame(board, { t: ts, h: home, a: away }, { sameLeague: true }) : null;
+      const existing = byId ? byId.o : byName ? byName.g.o : null;
       if (existing) {
         if (cloudId) existing.dataset.cloudbetEventId = cloudId;
         if (sportyId) existing.dataset.sbEventId = sportyId;
@@ -63345,7 +63392,8 @@ async function bbAppendCloudbetFixtures(league, targetLocalKey, myToken, sel) {
       }
       if (!cloudId) return;
       const opt = document.createElement("option");
-      opt.value = String(e.eventId || cloudId);
+      /* Design: a game is saved under the number its final score is found under; Cloudbet's own number is only the last way out. */
+      opt.value = (espnLeague ? espnId : "") || num(sportyId) || String(e.eventId || cloudId);
       opt.textContent = formatFixtureTime(new Date(ts).toISOString()) + " — " + home + " vs " + away;
       opt.dataset.home = home; opt.dataset.away = away;
       opt.dataset.eventDate = new Date(ts).toISOString();
@@ -63356,8 +63404,9 @@ async function bbAppendCloudbetFixtures(league, targetLocalKey, myToken, sel) {
       opt.dataset.cloudbetEventId = cloudId;
       opt.dataset.sportyEventId = sportyId; opt.dataset.srMatchId = sportyId; opt.dataset.sbEventId = sportyId;
       opt.dataset.tournamentName = String(e.__tn || "");
-      opt.dataset.tournamentId = String(e.__tid || ""); opt.dataset.competitionId = String(e.__tid || "");
+      opt.dataset.tournamentId = ""; opt.dataset.competitionId = compId;
       opt.dataset.homeId = String(e.homeTeamId || e.homeId || ""); opt.dataset.awayId = String(e.awayTeamId || e.awayId || "");
+      board.push({ o: opt, t: ts, h: home, a: away, id: num(sportyId), espn: espnLeague ? espnId : "" });
       sel.appendChild(opt); added++;
     });
     const head = sel.options[0];
@@ -63938,10 +63987,9 @@ const d = res && res.data;
 if (!d) return null;
 const sh = String(d.homeTeamName || ""), sa = String(d.awayTeamName || "");
 if (!sh || !sa) return null;
-const direct = bbStrictTeamNameMatch(o.engA, sh) && bbStrictTeamNameMatch(o.engB, sa);
-const rev = bbStrictTeamNameMatch(o.engA, sa) && bbStrictTeamNameMatch(o.engB, sh);
-if (!direct && !rev) return null;
 const ts = Number(d.estimateStartTime) || 0;
+const sides = bbGameSides(o.engA, o.engB, o.startMs, sh, sa, ts);
+if (!sides) return null;
 if (ts > 0 && ts <= now) return null;
 if (ts > 0 && o.startMs && Math.abs(ts - o.startMs) > 2 * 36e5) return null;
 return {
@@ -63949,7 +63997,7 @@ ok: true,
 data: d,
 stale: !!(res && res.stale === true) || d._cloudbetStale === true,
 quoteAgeMs: res && res.quoteAgeMs != null ? res.quoteAgeMs : d._cloudbetQuoteAgeMs,
-swapped: bbSportyEngineSidesReversed(sh, sa, o.engA, o.engB, false),
+swapped: sides === "reverse",
 how: how,
 eventId: String(eid || res && res.event && res.event.eventId || "")
 };
@@ -64516,12 +64564,12 @@ fresh: true
 });
 const dS = resS && resS.data;
 if (dS && !stale()) {
-const okS = bbStrictTeamNameMatch(engA, dS.homeTeamName) && bbStrictTeamNameMatch(engB, dS.awayTeamName) || bbStrictTeamNameMatch(engA, dS.awayTeamName) && bbStrictTeamNameMatch(engB, dS.homeTeamName);
+const okS = bbGameSides(engA, engB, startMs, dS.homeTeamName, dS.awayTeamName, dS.estimateStartTime);
 if (okS) ap = bbAutoApplyEvent({
 data: dS,
 stale: resS.stale === true,
 eventId: _evIdS,
-swapped: bbSportyEngineSidesReversed(dS.homeTeamName, dS.awayTeamName, engA, engB, false)
+swapped: okS === "reverse"
 }, league, engA, engB);
 }
 }
@@ -64582,13 +64630,13 @@ break;
 }
 const d2 = res2 && res2.data;
 if (!d2 || stale()) break;
-const ok2 = bbStrictTeamNameMatch(engA, d2.homeTeamName) && bbStrictTeamNameMatch(engB, d2.awayTeamName) || bbStrictTeamNameMatch(engA, d2.awayTeamName) && bbStrictTeamNameMatch(engB, d2.homeTeamName);
+const ok2 = bbGameSides(engA, engB, startMs, d2.homeTeamName, d2.awayTeamName, d2.estimateStartTime);
 if (!ok2) break;
 const ap2 = bbAutoApplyEvent({
 data: d2,
 stale: res2.stale === true,
 eventId: evId,
-swapped: bbSportyEngineSidesReversed(d2.homeTeamName, d2.awayTeamName, engA, engB, false)
+swapped: ok2 === "reverse"
 }, league, engA, engB);
 if (ap2.skipped.indexOf("STALE_OR_EXPIRED_CLOUDBET_QUOTE") >= 0) break;
 ap2.filled.forEach(function(id) {
@@ -76575,6 +76623,12 @@ return "" + d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String
 }
 function bbMatchCloudbetTournamentToLeague(tournament, options) {
   var t = tournament || {}, opts = Array.isArray(options) ? options : [];
+  /* Design: the competition's number at the results source decides first, because a league's name is written in many ways; the server sends the number along. */
+  var ut = Number(t.ut) || Number((window.__bbCompUt || {})[String(t.id || t.__tid || "")]) || 0;
+  if (ut && typeof SR_LEAGUES === "object" && SR_LEAGUES) {
+    var byNumber = Array.from(new Set(opts.map(function (o) { return String(o && o.v || ""); }))).filter(function (k) { return SR_LEAGUES[k] && (SR_LEAGUES[k].ut || []).map(Number).indexOf(ut) >= 0; });
+    if (byNumber.length === 1) return byNumber[0];
+  }
   var named = matchSportyTournamentToLeague({ name: t.name || t.tournamentName || "", category: t.category || t.categoryName || t.country || "", sport: { name: "Basketball" } }, opts);
   if (named) return named;
   var rawId = String(t.id || t.__tid || t.key || t.competitionKey || "").toLowerCase();
@@ -76886,7 +76940,7 @@ function apFindSameGame(league, dk, home, away, eventDate) {
 var t = Date.parse(String(eventDate || ""));
 return scopeGames(dk).filter(function(g) {
 var gt = Number(startMs(g));
-return g.league === league && apSameTeams(g.home, g.away, home, away) && (!isFinite(t) || !isFinite(gt) || Math.abs(t - gt) < 2 * 36e5);
+return g.league === league && (!isFinite(t) || !isFinite(gt) || Math.abs(t - gt) < 2 * 36e5) && (apSameTeams(g.home, g.away, home, away) || bbGameSides(g.home, g.away, gt, home, away, t) === "direct");
 })[0] || null;
 }
 async function discover(league, dk) {
@@ -77188,7 +77242,7 @@ function apSameTeams(h1, a1, h2, a2) {
   var n = apShadowNormalizeName;
   if (!n(h1) || !n(a1) || !n(h2) || !n(a2)) return false;
   if (n(h1) === n(h2) && n(a1) === n(a2)) return true;
-  try { return typeof bbStrictTeamNameMatch === "function" && bbStrictTeamNameMatch(h1, h2) && bbStrictTeamNameMatch(a1, a2) && !(bbStrictTeamNameMatch(h1, a2) && bbStrictTeamNameMatch(a1, h2)); } catch (_e) { return false; }
+  try { return bbGameSides(h1, a1, 0, h2, a2, 0) === "direct"; } catch (_e) { return false; }
 }
 function apForgottenAt() {
   return Number(S && S.run && S.run.ignoreBefore) || 0;
@@ -78211,8 +78265,8 @@ if (!liveHome || !liveAway) return {
 ok: false,
 reason: "live fixture teams are missing"
 };
-var directFixture = bbStrictTeamNameMatch(g.home, liveHome) && bbStrictTeamNameMatch(g.away, liveAway);
-var reverseFixture = bbStrictTeamNameMatch(g.home, liveAway) && bbStrictTeamNameMatch(g.away, liveHome);
+var fixtureSides = bbGameSides(g.home, g.away, Date.parse(String(g.eventDate || "")), liveHome, liveAway, data.estimateStartTime);
+var directFixture = fixtureSides === "direct", reverseFixture = fixtureSides === "reverse";
 if (directFixture === reverseFixture) return {
 ok: false,
 reason: "live fixture teams are ambiguous or do not match the slip"
@@ -79033,6 +79087,7 @@ return (bbStrictTeamNameMatch(h, pair[0]) && bbStrictTeamNameMatch(a, pair[1])) 
 var t = Date.parse(String(o && (o.eventDate || o.dataset && o.dataset.eventDate) || ""));
 if (!isFinite(t)) return false;
 return (board.pairs || []).some(function (pair) {
+if (bbGameSides(h, a, t, pair[0], pair[1], pair[2])) return true;
 if (!(pair[2] > 0) || Math.abs(pair[2] - t) > 10 * 60000) return false;
 return bbStrictTeamNameMatch(h, pair[0]) || bbStrictTeamNameMatch(a, pair[1]) || bbStrictTeamNameMatch(h, pair[1]) || bbStrictTeamNameMatch(a, pair[0]);
 });
@@ -83160,21 +83215,19 @@ const ids = c => [ String(c && c.id || ""), String(c && c.team && c.team.id || "
 const aid = String(batch.teamAId || batch.metaTeamAId || ""), bid = String(batch.teamBId || "");
 const homeIds = ids(home), awayIds = ids(away);
 const name = c => c && (c.team?.displayName || c.team?.name || c.displayName || c.name || "");
-const teamAName = bbALNormalizeName(batch.teamAName || ""), teamBName = bbALNormalizeName(batch.teamBName || "");
-const homeName = bbALNormalizeName(name(home)), awayName = bbALNormalizeName(name(away));
+/* Design: the names decide with the engine's one name rule ("BKN Nets" is "Brooklyn Nets"); equal team numbers decide too, unless the names say the opposite.
+   Numbers of two different sources do not match and prove nothing. */
+const _at = Number(batch.eventDateMs) || 0, sides = bbGameSides(batch.teamAName || "", batch.teamBName || "", _at, name(home), name(away), Date.parse(String(competition.date || "")) || _at);
 if (aid && bid) {
 const direct = homeIds.includes(aid) && awayIds.includes(bid);
 const reverse = awayIds.includes(aid) && homeIds.includes(bid);
-if (!direct && !reverse) return "unknown";
-if (direct && (teamAName && homeName && teamAName !== homeName || teamBName && awayName && teamBName !== awayName)) return "unknown";
-if (reverse && (teamAName && awayName && teamAName !== awayName || teamBName && homeName && teamBName !== homeName)) return "unknown";
-return direct ? "home" : "away";
+if (direct !== reverse) {
+if (sides && sides !== (direct ? "direct" : "reverse")) return "unknown";
+const other = window.BBTeams && Math.max(window.BBTeams.teamScore(batch.teamAName, name(direct ? home : away)), window.BBTeams.teamScore(batch.teamBName, name(direct ? away : home))) < 0;
+return other ? "unknown" : direct ? "home" : "away";
 }
-if (teamAName && teamBName && homeName && awayName) {
-if (teamAName === homeName && teamBName === awayName) return "home";
-if (teamAName === awayName && teamBName === homeName) return "away";
 }
-return "unknown";
+return sides === "direct" ? "home" : sides === "reverse" ? "away" : "unknown";
 }
 function bbALCompetitionScores(batch, competition) {
 const comps = Array.isArray(competition && competition.competitors) ? competition.competitors : [];
@@ -83455,7 +83508,9 @@ let batchChanged = false;
 batch.markets.forEach(m => {
 if (m.forecastErrorFinalVerified) return;
 if (!final && m.result) return;
-const _frozenMarket = bbALFrozenSnapshotMarket(batch, m);
+const _sealedMarket = bbALFrozenSnapshotMarket(batch, m), _noCopy = !_sealedMarket && !batch.originalPredictionSnapshot && final && (m.line != null || String(m.marketKey || "").toLowerCase() === "winner");
+/* Design: an imported pick never had a frozen copy, so it is graded from its own line and side; it is never used for training. A record whose copy was changed stays refused. */
+const _frozenMarket = _sealedMarket || (_noCopy ? m : null);
 if (!_frozenMarket) {
 if (bbALMarkSettleBlock(m, "snapshot_or_integrity_gate")) batchChanged = true;
 return;
@@ -83467,6 +83522,15 @@ if (final && (actual == null || !Number.isFinite(Number(actual)))) actual = bbAL
 if (!final && (actual == null || !Number.isFinite(Number(actual)))) return;
 if (actual == null || !Number.isFinite(Number(actual))) {
 const unsupportedNote = "Final event found; this market needs unsupported period data or a manual market value.";
+/* Design: when the source still has no period scores a day after tip-off it never will: the market is closed as void, not left waiting */
+if (Number(batch.eventDateMs) > 0 && Date.now() - Number(batch.eventDateMs) > 24 * 36e5) {
+m.result = "VOID";
+m.actualValue = null;
+m.settledAt = bbALNowIso();
+m.settlementNote = "The result source has no period scores for this game; market voided, not graded.";
+batchChanged = true;
+return;
+}
 if (m.settlementNote !== unsupportedNote) {
 m.settlementNote = unsupportedNote;
 batchChanged = true;
@@ -83489,7 +83553,7 @@ if (!bbStrictFinite(m.actualMargin)) return;
 res = bbALScoreWinnerTotal(_frozenMarket, bbALNum(_frozenMarket.line), Number(actual), Number(m.actualMargin));
 } else res = bbALScoreResult(m, actual);
 m.result = res || "OBSERVED";
-if (!res) m.settlementNote = "Actual market value recorded; no directional side/line was available to grade."; else m.settlementNote = null;
+if (!res) m.settlementNote = "Actual market value recorded; no directional side/line was available to grade."; else m.settlementNote = _noCopy ? "Graded from the stored line and side; this imported record has no frozen copy." : null;
 batchChanged = true;
 });
 if (!batchChanged) return;
@@ -83608,12 +83672,8 @@ const home = String(comp.competitors && comp.competitors[0] && comp.competitors[
 const away = String(comp.competitors && comp.competitors[1] && comp.competitors[1].name || "").trim();
 if (!home || !away || home === away) return;
 const fA = b.fixtureMeta || {};
-const nameA = bbALNormalizeName(b.teamAName || fA.teamAName || fA.homeTeamName || b.homeTeam || "");
-const nameB = bbALNormalizeName(b.teamBName || fA.teamBName || fA.awayTeamName || b.awayTeam || "");
-if (!nameA || !nameB) return;
-const nh = bbALNormalizeName(home), na = bbALNormalizeName(away);
-let roleA = "";
-if (nameA === nh && nameB === na) roleA = "home"; else if (nameA === na && nameB === nh) roleA = "away";
+const _sides = bbGameSides(b.teamAName || fA.teamAName || fA.homeTeamName || b.homeTeam || "", b.teamBName || fA.teamBName || fA.awayTeamName || b.awayTeam || "", 0, home, away, 0);
+const roleA = _sides === "direct" ? "home" : _sides === "reverse" ? "away" : "";
 if (!roleA) return;
 b.roleA = roleA;
 b.venueRoleSource = "qx-store";
@@ -98046,6 +98106,172 @@ pipelineVersion: pipelineVersion,
 versionOf: versionOf
 };
 })();</script> 
+ <script id="bb-teams-v1">/* === BB-TEAMS-V1 BEGIN === */
+/* Design: One rule for the whole engine: which names mean the same team, and which entries are the same game.
+   Cloudbet writes some teams short ("BKN Nets", "Kentucky"); ESPN, Sportradar and SportyBet write them in full. The app, the worker and the jobs all ask here. */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(); else root.BBTeams = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+  var NEAR_MS = 90 * 60e3, SAME_DAY_MS = 8 * 3600e3;
+  function set(s) { var o = {}; s.split(" ").forEach(function (w) { o[w] = 1; }); return o; }
+  /* Design: words that only say "club" or "basketball" are left out before two names are compared */
+  var CLUB = set("bc bk kk cb cd fc sc ac as ca ec sk ks mks hkk okk gkk club basket basketball basketbol basquet basquete basquetebol baloncesto pallacanestro baskets koszykowka kosarkaski the de del da do di la le el and university univ team sport sports sporting");
+  /* Design: a word that makes another school or club out of the same place name: "Michigan" is not "Michigan State" */
+  var OTHER = set("state tech aandm aandt southern northern eastern western central south north east west international christian baptist valley upstate atlantic gulf coast pacific pine little monroe omaha milwaukee chicago ohio commonwealth military academy uc mount marymount asheville greensboro wilmington birmingham baltimore martin");
+  /* Design: these schools are written with and without "State" and are the same school */
+  var STATELESS = /^(mcneese|nicholls|grambling|sam houston|middle tennessee|troy) (state|st)\b/;
+  var ALSO = { oh: "ohio", conn: "connecticut", mass: "massachusetts" };
+  var SAINTS = set("marys mary johns john josephs joseph thomas peters peter francis bonaventure louis polten pauli petersburg gallen etienne quentin chamond vallier lo nazaire brieuc");
+  /* Design: American colleges that are written with letters or in full. The letters are read as the full name only when they stand alone or before the college's own nickname,
+     because "USC Heidelberg" is a German club. */
+  var COLLEGE = {};
+  ("lsu=louisiana state=tigers;usc=southern california=trojans;smu=southern methodist=mustangs;tcu=texas christian=horned frogs;byu=brigham young=cougars;ucf=central florida=knights;vcu=virginia commonwealth=rams;unlv=nevada las vegas=rebels;" +
+    "utep=texas el paso=miners;utsa=texas san antonio=roadrunners;uab=alabama birmingham=blazers;uic=illinois chicago=flames;umkc=kansas city=roos;missouri kansas city=kansas city=roos;fiu=florida international=panthers;fau=florida atlantic=owls;fgcu=florida gulf coast=eagles;" +
+    "etsu=east tennessee state=buccaneers;ipfw=purdue fort wayne=mastodons;fort wayne=purdue fort wayne=mastodons;iupui=iu indianapolis=jaguars;csun=cal state northridge=matadors;utrgv=texas rio grande valley=vaqueros;ut rio grande valley=texas rio grande valley=vaqueros;" +
+    "ut arlington=texas arlington=mavericks;ut martin=tennessee martin=skyhawks;sfa=stephen f austin=lumberjacks;liu=long island=sharks;long island university=long island=sharks;umbc=maryland baltimore county=retrievers;umes=maryland eastern shore=hawks;unc=north carolina=tar heels;nc state=north carolina state=wolfpack;" +
+    "ole miss=mississippi=rebels;southern miss=southern mississippi=golden eagles;uconn=connecticut=huskies;umass=massachusetts=minutemen;umass lowell=massachusetts lowell=river hawks;pitt=pittsburgh=panthers;app state=appalachian state=mountaineers;ul monroe=louisiana monroe=warhawks;ulm=louisiana monroe=warhawks;" +
+    "ul lafayette=louisiana=ragin cajuns;louisiana lafayette=louisiana=ragin cajuns;siue=siu edwardsville=cougars;unc wilmington=north carolina wilmington=seahawks;uncw=north carolina wilmington=seahawks;unc greensboro=north carolina greensboro=spartans;uncg=north carolina greensboro=spartans;unc asheville=north carolina asheville=bulldogs;" +
+    "houston baptist=houston christian=huskies;arkansas little rock=little rock=trojans;ualr=little rock=trojans;nebraska omaha=omaha=mavericks;wisconsin milwaukee=milwaukee=panthers;wisconsin green bay=green bay=phoenix;miami fl=miami=hurricanes;miami florida=miami=hurricanes;miami oh=miami ohio=redhawks;se missouri state=southeast missouri state=redhawks;" +
+    "se louisiana=southeastern louisiana=lions;central connecticut state=central connecticut=blue devils;st francis pa=saint francis=red flash;saint francis pa=saint francis=red flash;texas aandm cc=texas aandm corpus christi=islanders;csu bakersfield=cal state bakersfield=roadrunners;csu fullerton=cal state fullerton=titans;vmi=virginia military=keydets;" +
+    "uc santa barbara=cal santa barbara=gauchos;ucsb=cal santa barbara=gauchos;uc irvine=cal irvine=anteaters;uc davis=cal davis=aggies;uc riverside=cal riverside=highlanders;uc san diego=cal san diego=tritons;usc upstate=south carolina upstate=spartans;cal baptist=california baptist=lancers;loyola md=loyola maryland=greyhounds;albany ny=albany=great danes;ualbany=albany=great danes;" +
+    "st thomas mn=saint thomas minnesota=tommies;st thomas minnesota=saint thomas minnesota=tommies")
+    .split(";").forEach(function (x) { var p = x.split("="); COLLEGE[p[0]] = p[1]; COLLEGE[p[0] + " " + p[2]] = p[1] + " " + p[2]; });
+  /* Design: one city, two spellings. Both are turned into the same word before names are compared. */
+  var CITY = { koln: "cologne", koeln: "cologne", wien: "vienna", moskva: "moscow", munchen: "munich", muenchen: "munich", nurnberg: "nuremberg", roma: "rome", milano: "milan", torino: "turin", napoli: "naples", venezia: "venice", firenze: "florence", lisboa: "lisbon", sevilla: "seville", bucuresti: "bucharest", bucharesti: "bucharest", warszawa: "warsaw", krakow: "cracow", praha: "prague", beograd: "belgrade", athina: "athens", saloniki: "thessaloniki", pireas: "piraeus", peiraias: "piraeus", kobenhavn: "copenhagen", goteborg: "gothenburg", geneve: "geneva", antwerpen: "antwerp", brugge: "bruges", kiev: "kyiv", lvov: "lviv", kharkov: "kharkiv", sofiya: "sofia", mahites: "machites" };
+  var LETTER = { "ı": "i", "ø": "o", "ł": "l", "đ": "d", "ß": "ss", "æ": "ae", "œ": "oe", "þ": "th", "ð": "d" };
+  function norm(s) {
+    return String(s == null ? "" : s).toLowerCase().replace(/[ıøłđßæœþð]/g, function (c) { return LETTER[c]; }).normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/\ba ?& ?m\b/g, "aandm").replace(/\ba ?& ?t\b/g, "aandt").replace(/&/g, " and ").replace(/['’`´.]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  }
+  function women(s) { return /\(w\)|\b(women|womens|femenin[oa]?|feminin[ea]?|ladies)\b/i.test(String(s || "")) || /\sw$/i.test(String(s || "")); }
+  function youth(s) { var m = /\bu\s?-?(\d{2})\b/i.exec(String(s || "")); return m ? m[1] : ""; }
+  function reserve(s) { return /\s(b|ii|2)$/i.test(norm(String(s || "").replace(/\(w\)/ig, " "))); }
+  function words(s) {
+    var all = norm(String(s || "").replace(/\(w\)/ig, " ")).replace(STATELESS, "$1").split(" ").filter(function (w) { return w && !/^u\d{2}$/.test(w); });
+    all = (COLLEGE[all.join(" ")] || all.join(" ")).replace(/\b(kansas|oklahoma) city\b/, "cityof$1").split(" ").map(function (w) { return CITY[w] || w; });
+    var own = all.filter(function (w) { return !CLUB[w]; }); if (!own.length) own = all;
+    /* Design: "St" is a saint at the start of a name or before a saint's name, else it is "State": "St Johns", "Mount St Marys", "Ohio St Buckeyes" */
+    return own.map(function (w, i) { return w === "sankt" ? "saint" : w !== "st" ? w : i === 0 || own[i - 1] === "mount" || SAINTS[own[i + 1]] ? "saint" : "state"; });
+  }
+  /* Design: "Rhein Stars" is "Rheinstars": two words that make one word of the other name are read as that word */
+  function glue(a, b) {
+    for (var i = 0; i + 1 < a.length; i++) if (b.indexOf(a[i] + a[i + 1]) >= 0) return glue(a.slice(0, i).concat(a[i] + a[i + 1], a.slice(i + 2)), b);
+    return a;
+  }
+  function near(x, y) {
+    if (Math.min(x.length, y.length) < 5) return false;
+    var m = x.length, n = y.length, p = [], c, i, j;
+    for (j = 0; j <= n; j++) p[j] = j;
+    for (i = 1; i <= m; i++) { c = [i]; for (j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); p = c; }
+    return 1 - p[n] / Math.max(m, n) >= 0.8;
+  }
+  function same(x, y) {
+    /* Design: "Bamberg" is "Bamberger", but "Indiana" is not "Indianapolis": the longer word may only have a short ending more */
+    return x === y || ALSO[x] === y || ALSO[y] === x || near(x, y) || (Math.min(x.length, y.length) >= 6 && Math.abs(x.length - y.length) <= 3 && (x.indexOf(y) === 0 || y.indexOf(x) === 0));
+  }
+  /* Design: "BKN" stands for "Brooklyn Nets": the letters come in this order and the first letter is the same */
+  function standsFor(ab, text) {
+    if (!ab || ab[0] !== text[0]) return false;
+    for (var i = 0, j = 0; i < ab.length; i++, j++) { j = text.indexOf(ab[i], j); if (j < 0) return false; }
+    return true;
+  }
+  function shortOf(a, b) {
+    if (a.length < 2 || b.length < 2 || !/^[a-z]{2,4}$/.test(a[0])) return false;
+    var rest = a.slice(1), cut = b.length - rest.length;
+    if (cut < 1 || !rest.every(function (w, i) { return w === b[cut + i]; })) return false;
+    return a[0] !== b.slice(0, cut).join("") && standsFor(a[0], b.join(""));
+  }
+  /* Design: 1 = the same name, 0.97 = short form, 0.9 = one name holds the whole other name, lower = only partly alike, 0 = nothing in common,
+     -1 = surely another club ("Michigan" and "Michigan State", a youth team and the first team) */
+  function scoreOne(a, b) {
+    if (!a || !b) return 0;
+    if (youth(a) !== youth(b)) return -1;
+    if (reserve(a) !== reserve(b)) return 0;
+    var A = words(a), B = words(b);
+    if (!A.length || !B.length) return 0;
+    if (A.join("") === B.join("")) return 1;
+    A = glue(A, B); B = glue(B, A);
+    var rawA = norm(a).split(" "), rawB = norm(b).split(" ");
+    if (shortOf(rawA, rawB) || shortOf(rawB, rawA)) return 0.97;
+    var S = A.length <= B.length ? A : B, L = S === A ? B : A, used = {}, hit = 0;
+    S.forEach(function (w) { for (var i = 0; i < L.length; i++) if (!used[i] && same(w, L[i])) { used[i] = 1; hit++; break; } });
+    var extra = L.filter(function (_w, i) { return !used[i]; });
+    if (hit && (extra.some(function (w) { return OTHER[w]; }) || S.some(function (w) { return OTHER[w] && !L.some(function (x) { return same(w, x); }); }))) return -1;
+    if (S.length < L.length && S.every(function (w) { return OTHER[w]; })) return 0.3; /* "Southern" alone is not "Southern Utah" */
+    if (hit === S.length) return S.length === L.length ? 0.95 : 0.9;
+    var strong = S.filter(function (w) { return w.length >= 4 && !OTHER[w] && L.some(function (x) { return same(w, x); }); }).length;
+    return strong ? Math.max(0.3, 0.75 * hit / S.length) : 0;
+  }
+  function list(v) { return (Array.isArray(v) ? v : [v]).filter(Boolean); }
+  function teamScore(a, b, abA, abB) {
+    var best = null, p = norm(abA), q = norm(abB);
+    list(a).forEach(function (x) { list(b).forEach(function (y) { var s = scoreOne(x, y); best = best == null ? s : Math.max(best, s); }); });
+    if (best < 0.85 && p && p.length >= 3 && p === q && !list(a).some(youth) && !list(b).some(youth)) best = 0.85;
+    return best || 0;
+  }
+  /* Design: which side of a finished game is team A? "" when it is not clear. */
+  function sideOf(teamA, teamB, home, away) {
+    var p = pairOf(teamA, teamB, home, away);
+    return p === "direct" ? "home" : p === "reverse" ? "away" : "";
+  }
+  /* Design: two pairs of names, with no list and no start times to compare them with: both teams must fit, because one shared word ("Real Madrid", "Real Betis") proves nothing.
+     "direct", "reverse" (home and away swapped) or "" (not the same game) */
+  function pairOf(h1, a1, h2, a2, ab) {
+    var x = ab || {}, dh = teamScore(h1, h2, x.h1, x.h2), da = teamScore(a1, a2, x.a1, x.a2), rh = teamScore(h1, a2, x.h1, x.a2), ra = teamScore(a1, h2, x.a1, x.h2);
+    var ok = function (p, q) { return Math.min(p, q) >= 0.5 && Math.max(p, q) >= 0.75; }, d = ok(dh, da), r = ok(rh, ra), gap = dh + da - rh - ra;
+    if (d && (!r || gap >= 0.2)) return "direct";
+    if (r && (!d || gap <= -0.2)) return "reverse";
+    return "";
+  }
+  /* Design: two entries of one league with their start times: "direct", "reverse" or "". When only one team is surely the same, the start must be the same too. */
+  function sides(h1, a1, t1, h2, a2, t2, ab) {
+    var p = pairOf(h1, a1, h2, a2, ab); if (p) return p;
+    var x = ab || {}, f = Number(t1) > 0 && Number(t2) > 0 ? findGame([{ t: t2, h: h2, a: a2, ha: x.h2, aa: x.a2 }], { t: t1, h: h1, a: a1, ha: x.h1, aa: x.a1 }, { sameLeague: true }) : null;
+    return f ? (f.swapped ? "reverse" : "direct") : "";
+  }
+  /* Design: finds the same game in another list. x and every g: { t: start in ms, h, a: name or names, ha, aa: abbreviations, w: women, lg: league or country }.
+     Two teams that both fit are enough; with one team surely the same, the start must be the same too, because a team plays one game at a time. */
+  function findGame(games, x, opt) {
+    var o = opt || {}, cand = [], xw = x.w === true || list(x.h).some(women) || list(x.a).some(women);
+    (games || []).forEach(function (g, i) {
+      if (!g) return;
+      var dt = Math.abs(Number(g.t) - Number(x.t)); if (!(dt <= SAME_DAY_MS)) return;
+      if (x.lg && g.lg && x.lg !== g.lg) return;
+      /* Design: the short codes ("DEN") and a missing women mark count only inside one league: in the whole world they prove nothing */
+      var one = !!(o.sameLeague || (x.lg && g.lg === x.lg)), ab = function (v) { return one ? v : ""; };
+      var gw = g.w === true || list(g.h).some(women) || list(g.a).some(women); if (!one && xw !== gw) return;
+      var dh = teamScore(x.h, g.h, ab(x.ha), g.ha), da = teamScore(x.a, g.a, ab(x.aa), g.aa), sh = teamScore(x.h, g.a, ab(x.ha), g.aa), sa = teamScore(x.a, g.h, ab(x.aa), g.ha);
+      var swap = sh + sa > dh + da + 0.2, p = swap ? sh : dh, q = swap ? sa : da;
+      cand.push({ i: i, g: g, swapped: swap, home: p, away: q, dt: dt, score: p + q - dt / 36e6 });
+    });
+    cand.sort(function (p, q) { return q.score - p.score; });
+    var c = cand[0], d = cand[1]; if (!c) return null;
+    var lo = Math.min(c.home, c.away), hi = Math.max(c.home, c.away), sameLeague = !!(o.sameLeague || (x.lg && c.g.lg === x.lg));
+    var both = lo >= 0.5 && hi >= 0.75 && (c.dt <= NEAR_MS || (lo >= 0.9 && sameLeague)), one = lo >= 0 && c.dt <= NEAR_MS && (hi >= 0.95 ? sameLeague || lo >= 0.3 : hi >= 0.9 && lo >= 0.3);
+    if (!both && !one) return null;
+    if (d && c.score - d.score < 0.25) return null;
+    if (!both && cand.some(function (k) { return k !== c && k.dt <= NEAR_MS && Math.max(k.home, k.away) >= 0.9; })) return null;
+    return { i: c.i, g: c.g, swapped: c.swapped, how: both ? "both" : "one", score: c.score, home: c.home, away: c.away };
+  }
+  function title(w) { return /^\d/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1); }
+  /* Design: Cloudbet's own team key holds the full name ("c9ea-denver-nuggets"). A name that starts with the short form of the city gets the city back;
+     a college without its nickname gets the nickname. Every other name stays as it is, because many keys hold an old sponsor.
+     known: the names learned from the results source and ESPN, by Cloudbet's team key; they come first. A women's league keeps its "(w)". */
+  function fullName(name, key, abbr, comp, known) {
+    var raw = String(name || "").trim(), k = String(key || "").toLowerCase().split("-").slice(1).filter(Boolean), n = norm(raw).split(" "), learned = known && known[String(key || "").toLowerCase()];
+    if (raw && learned) return String(learned) + (/women|femen|femin|damen|ladies/i.test(String(comp || "")) && women(raw) && !women(learned) ? " (w)" : "");
+    if (!raw || !k.length) return raw;
+    var ab = norm(abbr);
+    if (n.length >= 2 && k.length > n.length - 1 && /^[A-Z]{2,4}\s/.test(raw) && (shortOf(n, k) || (ab && ab.indexOf(n[0]) === 0 && n.slice(1).every(function (w, i) { return w === k[k.length - n.length + 1 + i]; }) && k.length > n.length)))
+      return k.map(title).join(" ");
+    if (/-usa-ncaa/.test(String(comp || "")) && k.length > n.length && k.length - n.length <= 3 && n.every(function (w, i) { return w === k[i]; }) && !OTHER[k[n.length]])
+      return raw + " " + k.slice(n.length).map(title).join(" ");
+    return raw;
+  }
+  return { VERSION: 1, NEAR_MS: NEAR_MS, norm: norm, words: words, women: women, teamScore: teamScore, sure: function (a, b) { return teamScore(a, b) >= 0.95; }, pairOf: pairOf, sideOf: sideOf, sides: sides, findGame: findGame, fullName: fullName };
+});
+/* === BB-TEAMS-V1 END === */</script>
  <script id="bb-compact-v1">/* === BB-COMPACT-V1 BEGIN === */
 /* Design: A phone keeps a small copy of each learner record; the full record stays on the worker. */
 (function (root, factory) {
@@ -101266,7 +101492,9 @@ function find(league, meta) {
   st.last = null; var ev = window.BBEvidence; if (!st.file || !ev || typeof ev.ratedGame !== "function") return null;
   var root = typeof AppState !== "undefined" && AppState.context && AppState.context.data || {}, m = Object.assign({}, root.fixtureMeta || {}); Object.keys(meta || {}).forEach(function (k) { if (meta[k] != null && meta[k] !== "") m[k] = meta[k]; });
   var sel = document.getElementById("fixtureSelect"), opt = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null, d = opt && opt.dataset || {};
-  var ids = [d.srMatchId, d.sbEventId, d.sportyEventId, d.cloudbetEventId, m.eventId].map(String).filter(function (v) { return /^sr:match:\d{1,12}$/.test(v); });
+  /* Design: Sportradar's number, with or without "sr:match:" in front; the number of an ESPN game is another one */
+  var full = function (v) { return /^\d{1,12}$/.test(String(v || "")) ? "sr:match:" + v : String(v || ""); }, us = typeof isUsEspnLeague === "function" && isUsEspnLeague(league);
+  var ids = [full(d.srMatchId), d.sbEventId, d.sportyEventId, us ? "" : full(m.eventId), d.cloudbetEventId].map(String).filter(function (v) { return /^sr:match:\d{1,12}$/.test(v); });
   var when = typeof bbParseEventTimeMs === "function" ? bbParseEventTimeMs(m.eventDate) : Date.parse(m.eventDate);
   return st.last = ev.ratedGame(st.file, { league: league, startMs: when, ids: ids, a: { own: results("aFTScored"), other: results("aFTAllowed") }, b: { own: results("bFTScored"), other: results("bFTAllowed") } });
 }
@@ -101745,10 +101973,11 @@ async function capturedIndex(fromMs, toMs) {
     return res && res.ok === true && Array.isArray(res.entries) ? res.entries : null;
   } catch (_ci) { return null; }
 }
-function sameGame(home, away, startMs, x) {
-  var t = Number(x.eventDateMs), H = x.homeTeam || "", A = x.awayTeam || "";
+/* Design: inside one league one team that is surely the same at the same start is enough; across leagues both teams must fit. */
+function sameGame(home, away, startMs, x, league) {
+  var t = Number(x.eventDateMs), one = !!league && lk(x.league || "") === lk(league);
   if (!(Math.abs(t - startMs) <= 2 * 3600000)) return false;
-  return (bbStrictTeamNameMatch(H, home) && bbStrictTeamNameMatch(A, away)) || (bbStrictTeamNameMatch(H, away) && bbStrictTeamNameMatch(A, home));
+  return !!bbGameSides(x.homeTeam || "", x.awayTeam || "", one ? t : 0, home, away, one ? startMs : 0);
 }
 /* Design: the slate starts from Cloudbet's own fixture list (one short list for every league), so a league is opened only
    when it has a game with lines that is not predicted yet. Schedule feeds are no longer searched league by league.
@@ -101772,7 +102001,7 @@ async function cloudbetPlan(leagues, now, horizonEnd) {
     status.gamesInWindow = (status.gamesInWindow || 0) + 1;
     var L = status.leagues[league] || (status.leagues[league] = { provider: providerFor(league), fixtures: 0, inWindow: 0, captured: 0, noStats: 0, errors: 0, ms: 0 });
     L.fixtures++; L.inWindow++;
-    var done = (index || []).some(function (x) { return sameGame(home, away, ts, x) && (x.hasLine !== false || now - Number(x.capturedAtMs) < 3 * 3600000); });
+    var done = (index || []).some(function (x) { return sameGame(home, away, ts, x, league) && (x.hasLine !== false || now - Number(x.capturedAtMs) < 3 * 3600000); });
     if (done || alreadyCaptured(e.eventId) || alreadyCaptured(e.cloudbetEventId)) { status.skippedAlreadyCaptured++; return; }
     var dayOf = new Date(ts); dayOf.setHours(0, 0, 0, 0);
     if (!out[league]) { out[league] = []; order.push(league); }
@@ -101801,7 +102030,7 @@ async function predictPlan(plan, deadline, budget, nearWorkerCap) {
       var opt = Array.prototype.find.call(sel.options, function (o) {
         if (!o || !o.value) return false;
         if (g.cloudId && (o.dataset.cloudbetEventId === g.cloudId || o.value === g.cloudId)) return true;
-        return sameGame(g.home, g.away, g.startMs, { eventDateMs: optionStartMs(o), homeTeam: o.dataset.home, awayTeam: o.dataset.away });
+        return sameGame(g.home, g.away, g.startMs, { eventDateMs: optionStartMs(o), homeTeam: o.dataset.home, awayTeam: o.dataset.away, league: league }, league);
       });
       if (!opt) { L.errors++; status.errors.push(league + ": " + g.home + " v " + g.away + " is not in the match list"); continue; }
       if (alreadyCaptured(opt.value)) { status.skippedAlreadyCaptured++; continue; }
@@ -108080,10 +108309,7 @@ return orig(msg);
   function cbLine(d) { var pv = String(d && d.__prov || ""); return /cloudbet/.test(pv) && !/sportybet/.test(pv); }
   function teamsMatch(p, d) {
     var h = String(d.homeTeamName || d.homeName || ""), a = String(d.awayTeamName || d.awayName || "");
-    if (!h || !a || typeof bbStrictTeamNameMatch !== "function") return "";
-    if (bbStrictTeamNameMatch(p.homeTeam, h) && bbStrictTeamNameMatch(p.awayTeam, a)) return "direct";
-    if (bbStrictTeamNameMatch(p.homeTeam, a) && bbStrictTeamNameMatch(p.awayTeam, h)) return "reverse";
-    return "";
+    return bbGameSides(p.homeTeam, p.awayTeam, startOf(p), h, a, d.estimateStartTime);
   }
   function identityFor(p, d, orient) {
     var mk = String(p.marketKey || "").toLowerCase(), input = MK_INPUT[mk];

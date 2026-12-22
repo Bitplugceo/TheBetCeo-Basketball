@@ -6,6 +6,7 @@ import * as BBS from "./worker/bb-snapshot.js";
 import { lhTick } from "./worker/bb-line-history.js";
 import { usageRoute as bbUsageRoute } from "./worker/usage.js";
 import BBCompact from "./shared/bb-compact.js";
+import BBTeams from "./shared/bb-teams.js";
 /* LOCKED INPUT bbFetch: owner order, do not change. */
 function bbFetch(env, u, o) { return (env && env.BB_ENGINE) ? env.BB_ENGINE.fetch(u, o) : fetch(u, o); }
 /* END LOCKED INPUT */
@@ -2809,12 +2810,42 @@ function cbUtcDate(ms) {
 }
 /* END LOCKED INPUT */
 __name(cbUtcDate, "cbUtcDate");
+/* Design: one file, written every hour by tools/games-job.mjs: the full name and the team number of every team by Cloudbet's own team key, and for every Cloudbet game the
+   number the same game has at Sportradar (also SportyBet's number) and at ESPN.
+   { teams: { key: [name, "e17" (ESPN's team number) or "s3421" (Sportradar's)] }, games: { number: [Sportradar, ESPN] }, comps: { key: [Sportradar's competition, ESPN's league, country, name] } } */
+var BB_NAMES_KEY = "bb-names/v1/names.json", BB_NAMES_MEM = null, BB_NAMES_TTL_MS = 10 * 60e3;
+async function cbNamesLoad(env) {
+  const now = Date.now();
+  if (BB_NAMES_MEM && now - BB_NAMES_MEM.loadedAt < BB_NAMES_TTL_MS) return BB_NAMES_MEM;
+  let js = null;
+  try { const o = env && env.BRAIN_BUCKET ? await env.BRAIN_BUCKET.get(BB_NAMES_KEY) : null; js = o ? JSON.parse(await o.text()) : null; } catch (_e) { js = null; }
+  const last = BB_NAMES_MEM, part = function (k) { return js && js[k] && typeof js[k] === "object" ? js[k] : last ? last[k] : {}; }, names = {};
+  const teams = part("teams"); for (const k of Object.keys(teams)) if (teams[k] && teams[k][0]) names[k] = String(teams[k][0]);
+  BB_NAMES_MEM = { loadedAt: js ? now : now - BB_NAMES_TTL_MS + 60e3, at: Number(js && js.at) || 0, teams: teams, names: names, games: part("games"), comps: part("comps") };
+  return BB_NAMES_MEM;
+}
+/* Design: Cloudbet writes some teams short ("BKN Nets"). The app only ever sees the full name; Cloudbet's own text stays in rawName. */
+function cbNamed(e, compKey, N) {
+  if (!e || !e.home || !e.away) return e;
+  /* the team number goes along only when it comes from the source the app reads this league at */
+  const comp = N && N.comps[String(compKey || "")], tag = comp && comp[1] ? "e" : "s";
+  const side = function (t) { const known = N && N.teams[String(t.key || "").toLowerCase()], full = BBTeams.fullName(t.name, t.key, t.abbreviation, compKey, N && N.names); return Object.assign({}, t, { name: full || t.name, rawName: t.name, teamId: comp && known && String(known[1] || "").charAt(0) === tag ? String(known[1]).slice(1) : "" }); };
+  return Object.assign({}, e, { home: side(e.home), away: side(e.away) });
+}
+/* Design: the numbers of one game: asked with Cloudbet's number or with Sportradar's own. */
+function bbRealIds(N, id) {
+  const n = String(id || ""), g = N && N.games[n];
+  if (g) return { sr: String(g[0] || ""), espn: String(g[1] || ""), cloudbet: n };
+  if (N && !N.bySr) { N.bySr = {}; for (const k of Object.keys(N.games)) if (N.games[k] && N.games[k][0]) N.bySr[String(N.games[k][0])] = k; }
+  const k = N && N.bySr[n];
+  return k ? { sr: n, espn: String(N.games[k][1] || ""), cloudbet: k } : null;
+}
 /* LOCKED INPUT cbAggregate: owner order, do not change. */
 async function cbAggregate(env, rawComps, fresh) {
-  const comps = cbCanonicalComps(rawComps);
+  const comps = cbCanonicalComps(rawComps), N = await cbNamesLoad(env);
   let partial = false;
   let aggErrors = [];
-  const aggKey = cbCacheKey("agg", "all");
+  const aggKey = cbCacheKey("agg", "all2");
   const cached = await sbCacheGet(env, aggKey);
   const cachedAge = cached && cached.at ? Date.now() - cached.at : 0;
   let all = null;
@@ -2856,7 +2887,7 @@ async function cbAggregate(env, rawComps, fresh) {
       };
       const events = [];
       Object.keys(c.events).forEach(function (id) {
-        const sbEv = cbEventFromCloudbet(c.events[id], compInfo);
+        const sbEv = cbEventFromCloudbet(cbNamed(c.events[id], key, N), compInfo);
         if (sbEv) events.push(sbEv);
       });
       if (!events.length) return;
@@ -2866,6 +2897,7 @@ async function cbAggregate(env, rawComps, fresh) {
         name: compInfo.compName,
         category: { id: compInfo.catKey, name: compInfo.catName },
         sport: { id: "sr:sport:2", name: "Basketball" },
+        ut: Number(N.comps[key] && N.comps[key][0]) || 0,
         events: events
       });
     });
@@ -2896,7 +2928,7 @@ async function cbAggregate(env, rawComps, fresh) {
 __name(cbAggregate, "cbAggregate");
 /* LOCKED INPUT cbAggregateComps: owner order, do not change. */
 async function cbAggregateComps(env, rawComps) {
-  const comps = cbCanonicalComps(rawComps);
+  const comps = cbCanonicalComps(rawComps), N = await cbNamesLoad(env);
   const tournaments = [];
   const errors = [];
   let staleAgeMs = 0;
@@ -2916,7 +2948,7 @@ async function cbAggregateComps(env, rawComps) {
     };
     const events = [];
     for (const e of d.events) {
-      const sbEv = cbEventFromCloudbet(e, compInfo);
+      const sbEv = cbEventFromCloudbet(cbNamed(e, compInfo.compKey, N), compInfo);
       if (sbEv) events.push(sbEv);
     }
     if (!events.length) continue;
@@ -2948,6 +2980,8 @@ function cbEventFromCloudbet(e, compInfo) {
     eventId: "sr:match:" + id,
     homeTeamName: homeName,
     awayTeamName: awayName,
+    homeId: String(e.home.teamId || ""),
+    awayId: String(e.away.teamId || ""),
     sport: { id: "sr:sport:2", name: "Basketball" },
     sportId: "sr:sport:2",
     category: { id: compInfo.catKey, name: compInfo.catName },
@@ -2989,7 +3023,7 @@ async function cbListRoute(request, url, env) {
     const k = String(e.__tid || "");
     if (!byComp[k]) {
       const t = agg.tournaments.find(function (x) { return String(x.id) === k; }) || { id: k, name: e.__tn, category: { id: "", name: e.__tcat }, sport: { id: "sr:sport:2", name: "Basketball" } };
-      byComp[k] = { id: t.id, name: t.name, category: t.category, sport: t.sport, events: [] };
+      byComp[k] = { id: t.id, name: t.name, category: t.category, sport: t.sport, ut: Number(t.ut) || 0, events: [] };
     }
     byComp[k].events.push(e);
   }
@@ -3018,7 +3052,7 @@ async function cbEventRoute(request, url, env) {
   if (out.error) {
     return bbSportyJson({ ok: false, error: out.error, detail: out.detail || out.snippet || null, provider: "cloudbet" }, out.error === "missing_cloudbet_key" ? 503 : 502, BB_SPORTY_CORS);
   }
-  const ev = out.body || {};
+  const ev = cbNamed(out.body || {}, out.body && out.body.competition && out.body.competition.key || "", await cbNamesLoad(env));
   const markets = cbMapMarkets(ev);
   const compInfo = {
     compKey: ev.competition && ev.competition.key || "",
@@ -3308,7 +3342,7 @@ async function bbBookTranslate(request, env) {
         const cb = await cbFetch(env, "/events/" + id, cbCacheKey("event", id), CB_EVENT_FRESH_MS, CB_STALE_MS).catch(function () { return { error: "x" }; });
         const ev = cb && !cb.error && cb.body && cb.body.home ? cb.body : null;
         if (!ev) to = "keep";
-        else to = await sridResolveCached(env, id, ev.home && ev.home.name, ev.away && ev.away.name, Date.parse(ev.cutoffTime || ev.startTime || "")).catch(function () { return null; }) || "drop";
+        else { const full = cbNamed(ev, ev.competition && ev.competition.key || "", await cbNamesLoad(env)); to = await sridResolveCached(env, id, full.home.name, full.away && full.away.name, Date.parse(ev.cutoffTime || ev.startTime || "")).catch(function () { return null; }) || "drop"; }
       }
       cache[id] = to;
     }
@@ -3331,7 +3365,7 @@ async function bbSportyBookTranslated(request, env) {
 /* LOCKED INPUT bbSnapNameKey: owner order, do not change. */
 function bbSnapNameKey(h, a) { const n = function (x) { return String(x || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, ""); }; return n(h) + "|" + n(a); }
 /* END LOCKED INPUT */
-var BB_LIST_PAGE_TTL_MS = 4 * 60e3, BB_LIST_PAGE_PREFIX = "bb-cb-list/v2/", BB_LIST_MEM = {};
+var BB_LIST_PAGE_TTL_MS = 4 * 60e3, BB_LIST_PAGE_PREFIX = "bb-cb-list/v3/", BB_LIST_MEM = {};
 var SRID_MAP_KEY = "srid/v1/cbmap.json", SRID_MAP_MEM = null, SRID_NEW_PER_BUILD = 35, SRID_MISS_RETRY_MS = 45 * 60e3, SRID_MAP_KEEP_MS = 5 * 86400e3;
 var BB_SNAPNAME_MEM = null;
 function bbCbNum(id) { const m = /(\d{1,12})$/.exec(String(id || "")); return m ? m[1] : ""; }
@@ -3342,6 +3376,8 @@ async function sridMapLoad(env, maxAgeMs) {
   let map = {};
   try { const o = env && env.BRAIN_BUCKET ? await env.BRAIN_BUCKET.get(SRID_MAP_KEY) : null; const js = o ? JSON.parse(await o.text()) : null; if (js && js.map && typeof js.map === "object") map = js.map; } catch (_e) { map = {}; }
   if (SRID_MAP_MEM && SRID_MAP_MEM.map) for (const k of Object.keys(SRID_MAP_MEM.map)) { const a = SRID_MAP_MEM.map[k], b = map[k]; if (!b || Number(a.at) > Number(b.at)) map[k] = a; }
+  /* Design: the numbers the hourly job found with the engine's one name rule come first */
+  const N = await cbNamesLoad(env); for (const k of Object.keys(N.games)) { const s = N.games[k] && N.games[k][0]; if (s) map[k] = { sb: "sr:match:" + s, at: now, job: 1 }; }
   SRID_MAP_MEM = { loadedAt: now, map: map, rev: null };
   return SRID_MAP_MEM;
 }
@@ -3349,9 +3385,9 @@ async function sridMapLoad(env, maxAgeMs) {
 /* LOCKED INPUT sridMapSave: owner order, do not change. */
 async function sridMapSave(env, M) {
   try {
-    const now = Date.now(), out = {};
-    for (const k of Object.keys(M.map)) { const v = M.map[k]; if (v && now - Number(v.at || 0) < SRID_MAP_KEEP_MS) out[k] = v; }
-    M.map = out; M.rev = null;
+    const now = Date.now(), out = {}, keep = {};
+    for (const k of Object.keys(M.map)) { const v = M.map[k]; if (v && now - Number(v.at || 0) < SRID_MAP_KEEP_MS) { keep[k] = v; if (!v.job) out[k] = v; } }
+    M.map = keep; M.rev = null;
     await env.BRAIN_BUCKET.put(SRID_MAP_KEY, JSON.stringify({ v: 1, at: now, map: out }), { httpMetadata: { contentType: "application/json" } });
   } catch (_e) {}
 }
@@ -3406,8 +3442,12 @@ async function bbSnapByName(env, now) {
 async function bbSnapSwapList(resp, env, jsIn) {
   try {
     const js = jsIn || await resp.clone().json(), now = Date.now();
-    const byName = await bbSnapByName(env, now), M = await sridMapLoad(env);
+    const byName = await bbSnapByName(env, now), M = await sridMapLoad(env), N = await cbNamesLoad(env);
     let matched = 0, mapChanged = false, cachedIds = 0, waiting = 0;
+    /* Design: ESPN's number goes with the game, because the NBA, the WNBA and the colleges find their final scores there */
+    const espnOf = function (e) { const r = bbRealIds(N, bbCbNum(e && e.eventId)); if (r && r.espn) e.espnEventId = r.espn; };
+    if (Array.isArray(js.events)) js.events.forEach(espnOf);
+    ((js.data && js.data.tournaments) || []).forEach(function (t) { (t.events || []).forEach(espnOf); });
     const swap = function (e) {
       const c = byName[bbSnapNameKey(e && e.homeTeamName, e && e.awayTeamName)], t = Number(e && e.estimateStartTime) || 0;
       const hit = c && c.filter(function (x) { return Math.abs(x.estimateStartTime - t) <= 3 * 3600e3; });
@@ -3417,7 +3457,8 @@ async function bbSnapSwapList(resp, env, jsIn) {
       if (cbId && sbId) { M.map[cbId] = { sb: "sr:match:" + sbId, at: now }; M.rev = null; mapChanged = true; }
       return Object.assign({}, hit[0], {
         __tn: e.__tn || hit[0].__tn, __tid: e.__tid || hit[0].__tid, __tcat: e.__tcat || hit[0].__tcat,
-        cloudbetEventId: e.eventId, sbEventId: sbEventId, provider: "sportybet-snapshot"
+        cloudbetEventId: e.eventId, sbEventId: sbEventId, provider: "sportybet-snapshot",
+        homeId: e.homeId || "", awayId: e.awayId || "", espnEventId: e.espnEventId || ""
       });
     };
     if (Array.isArray(js.events)) js.events = js.events.map(swap);
@@ -3482,6 +3523,11 @@ async function bbSportyRoute(request, url, env, ctx) {
   if (p === "/sporty/book") return bbSportyBookTranslated(request, env);
   if (p === "/sporty/cache-status") return sbCacheStatusRoute(request, url, env);
   if (p === "/sporty/snapshot-status") return bbSnapshotStatus(env);
+  if (p === "/sporty/realid") {
+    const N = await cbNamesLoad(env), ids = {};
+    String(url.searchParams.get("ids") || "").split(",").slice(0, 60).forEach(function (x) { const n = bbCbNum(x), r = n && bbRealIds(N, n); if (r) ids[n] = { sr: r.sr, espn: r.espn }; });
+    return bbSportyJson({ ok: true, ids: ids, at: N.at }, 200, BB_SPORTY_CORS);
+  }
   if (p === "/sporty/cb/raw") {
     const m = /(\d{1,12})$/.exec(String(url.searchParams.get("id") || ""));
     if (!m) return bbSportyJson({ ok: false, error: "bad_id" }, 400, BB_SPORTY_CORS);
@@ -6006,7 +6052,7 @@ var worker_v3_default = {
         return jsonResponse({ ok: false, error: "bb_engine_unreachable" }, 502);
       }
     }
-    if (url.pathname === "/sporty/list" || url.pathname === "/sporty/event" || url.pathname === "/sporty/events" || url.pathname === "/sporty/book" || url.pathname === "/sporty/booking" || url.pathname === "/sporty/cache-status" || url.pathname === "/sporty/snapshot-status" || url.pathname.indexOf("/sporty/cb/") === 0) {
+    if (url.pathname === "/sporty/list" || url.pathname === "/sporty/event" || url.pathname === "/sporty/events" || url.pathname === "/sporty/book" || url.pathname === "/sporty/booking" || url.pathname === "/sporty/cache-status" || url.pathname === "/sporty/snapshot-status" || url.pathname === "/sporty/realid" || url.pathname.indexOf("/sporty/cb/") === 0) {
       const _sporty = await bbSportyRoute(request, url, env, ctx);
       if (_sporty)
         return _sporty;

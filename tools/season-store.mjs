@@ -6,7 +6,7 @@
    A row: [game, start (s), home, away, home's periods, away's periods, home's final, away's final, 1 neutral + 2 overtime, season]
    A coming game, up to eight days ahead: [game, start (s), home, away, home's name, away's name, 1 neutral, season] */
 export const SS_PREFIX = "bb-seasons/v1/", SINCE = Date.UTC(2022, 6, 1) / 1000;
-const SR = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/", HOUR = 3600;
+const SR = process.env.SR_BASE || "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/", HOUR = 3600;
 const whole = (x) => x != null && String(x).trim() !== "" && Number.isInteger(Number(x)) && Number(x) >= 0;
 
 /* a finished game with all its periods, or null: a walkover, an abandoned game or a score that does not add up is left out */

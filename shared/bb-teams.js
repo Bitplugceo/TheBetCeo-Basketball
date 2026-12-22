@@ -10,10 +10,27 @@
   /* Design: words that only say "club" or "basketball" are left out before two names are compared */
   var CLUB = set("bc bk kk cb cd fc sc ac as ca ec sk ks mks hkk okk gkk club basket basketball basketbol basquet basquete basquetebol baloncesto pallacanestro baskets koszykowka kosarkaski the de del da do di la le el and university univ team sport sports sporting");
   /* Design: a word that makes another school or club out of the same place name: "Michigan" is not "Michigan State" */
-  var OTHER = set("state tech aandm aandt southern northern eastern western central south north east west international christian baptist valley upstate atlantic gulf coast pacific pine monroe omaha milwaukee chicago oh ohio commonwealth academy uc");
+  var OTHER = set("state tech aandm aandt southern northern eastern western central south north east west international christian baptist valley upstate atlantic gulf coast pacific pine little monroe omaha milwaukee chicago ohio commonwealth military academy uc mount marymount asheville greensboro wilmington birmingham baltimore martin");
   /* Design: these schools are written with and without "State" and are the same school */
   var STATELESS = /^(mcneese|nicholls|grambling|sam houston|middle tennessee|troy) (state|st)\b/;
-  var ALSO = { cal: "uc", uc: "cal", miss: "mississippi", mississippi: "miss", conn: "connecticut", connecticut: "conn", umass: "massachusetts", massachusetts: "umass", uconn: "connecticut", app: "appalachian", appalachian: "app", se: "southeastern", southeastern: "se", ul: "louisiana", praha: "prague", prague: "praha", beograd: "belgrade", belgrade: "beograd" };
+  var ALSO = { oh: "ohio", conn: "connecticut", mass: "massachusetts" };
+  var SAINTS = set("marys mary johns john josephs joseph thomas peters peter francis bonaventure louis polten pauli petersburg gallen etienne quentin chamond vallier lo nazaire brieuc");
+  /* Design: American colleges that are written with letters or in full. The letters are read as the full name only when they stand alone or before the college's own nickname,
+     because "USC Heidelberg" is a German club. */
+  var COLLEGE = {};
+  ("lsu=louisiana state=tigers;usc=southern california=trojans;smu=southern methodist=mustangs;tcu=texas christian=horned frogs;byu=brigham young=cougars;ucf=central florida=knights;vcu=virginia commonwealth=rams;unlv=nevada las vegas=rebels;" +
+    "utep=texas el paso=miners;utsa=texas san antonio=roadrunners;uab=alabama birmingham=blazers;uic=illinois chicago=flames;umkc=kansas city=roos;missouri kansas city=kansas city=roos;fiu=florida international=panthers;fau=florida atlantic=owls;fgcu=florida gulf coast=eagles;" +
+    "etsu=east tennessee state=buccaneers;ipfw=purdue fort wayne=mastodons;fort wayne=purdue fort wayne=mastodons;iupui=iu indianapolis=jaguars;csun=cal state northridge=matadors;utrgv=texas rio grande valley=vaqueros;ut rio grande valley=texas rio grande valley=vaqueros;" +
+    "ut arlington=texas arlington=mavericks;ut martin=tennessee martin=skyhawks;sfa=stephen f austin=lumberjacks;liu=long island=sharks;long island university=long island=sharks;umbc=maryland baltimore county=retrievers;umes=maryland eastern shore=hawks;unc=north carolina=tar heels;nc state=north carolina state=wolfpack;" +
+    "ole miss=mississippi=rebels;southern miss=southern mississippi=golden eagles;uconn=connecticut=huskies;umass=massachusetts=minutemen;umass lowell=massachusetts lowell=river hawks;pitt=pittsburgh=panthers;app state=appalachian state=mountaineers;ul monroe=louisiana monroe=warhawks;ulm=louisiana monroe=warhawks;" +
+    "ul lafayette=louisiana=ragin cajuns;louisiana lafayette=louisiana=ragin cajuns;siue=siu edwardsville=cougars;unc wilmington=north carolina wilmington=seahawks;uncw=north carolina wilmington=seahawks;unc greensboro=north carolina greensboro=spartans;uncg=north carolina greensboro=spartans;unc asheville=north carolina asheville=bulldogs;" +
+    "houston baptist=houston christian=huskies;arkansas little rock=little rock=trojans;ualr=little rock=trojans;nebraska omaha=omaha=mavericks;wisconsin milwaukee=milwaukee=panthers;wisconsin green bay=green bay=phoenix;miami fl=miami=hurricanes;miami florida=miami=hurricanes;miami oh=miami ohio=redhawks;se missouri state=southeast missouri state=redhawks;" +
+    "se louisiana=southeastern louisiana=lions;central connecticut state=central connecticut=blue devils;st francis pa=saint francis=red flash;saint francis pa=saint francis=red flash;texas aandm cc=texas aandm corpus christi=islanders;csu bakersfield=cal state bakersfield=roadrunners;csu fullerton=cal state fullerton=titans;vmi=virginia military=keydets;" +
+    "uc santa barbara=cal santa barbara=gauchos;ucsb=cal santa barbara=gauchos;uc irvine=cal irvine=anteaters;uc davis=cal davis=aggies;uc riverside=cal riverside=highlanders;uc san diego=cal san diego=tritons;usc upstate=south carolina upstate=spartans;cal baptist=california baptist=lancers;loyola md=loyola maryland=greyhounds;albany ny=albany=great danes;ualbany=albany=great danes;" +
+    "st thomas mn=saint thomas minnesota=tommies;st thomas minnesota=saint thomas minnesota=tommies")
+    .split(";").forEach(function (x) { var p = x.split("="); COLLEGE[p[0]] = p[1]; COLLEGE[p[0] + " " + p[2]] = p[1] + " " + p[2]; });
+  /* Design: one city, two spellings. Both are turned into the same word before names are compared. */
+  var CITY = { koln: "cologne", koeln: "cologne", wien: "vienna", moskva: "moscow", munchen: "munich", muenchen: "munich", nurnberg: "nuremberg", roma: "rome", milano: "milan", torino: "turin", napoli: "naples", venezia: "venice", firenze: "florence", lisboa: "lisbon", sevilla: "seville", bucuresti: "bucharest", bucharesti: "bucharest", warszawa: "warsaw", krakow: "cracow", praha: "prague", beograd: "belgrade", athina: "athens", saloniki: "thessaloniki", pireas: "piraeus", peiraias: "piraeus", kobenhavn: "copenhagen", goteborg: "gothenburg", geneve: "geneva", antwerpen: "antwerp", brugge: "bruges", kiev: "kyiv", lvov: "lviv", kharkov: "kharkiv", sofiya: "sofia", mahites: "machites" };
   var LETTER = { "ı": "i", "ø": "o", "ł": "l", "đ": "d", "ß": "ss", "æ": "ae", "œ": "oe", "þ": "th", "ð": "d" };
   function norm(s) {
     return String(s == null ? "" : s).toLowerCase().replace(/[ıøłđßæœþð]/g, function (c) { return LETTER[c]; }).normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
@@ -24,8 +41,15 @@
   function reserve(s) { return /\s(b|ii|2)$/i.test(norm(String(s || "").replace(/\(w\)/ig, " "))); }
   function words(s) {
     var all = norm(String(s || "").replace(/\(w\)/ig, " ")).replace(STATELESS, "$1").split(" ").filter(function (w) { return w && !/^u\d{2}$/.test(w); });
-    var own = all.filter(function (w) { return !CLUB[w]; });
-    return own.length ? own : all;
+    all = (COLLEGE[all.join(" ")] || all.join(" ")).replace(/\b(kansas|oklahoma) city\b/, "cityof$1").split(" ").map(function (w) { return CITY[w] || w; });
+    var own = all.filter(function (w) { return !CLUB[w]; }); if (!own.length) own = all;
+    /* Design: "St" is a saint at the start of a name or before a saint's name, else it is "State": "St Johns", "Mount St Marys", "Ohio St Buckeyes" */
+    return own.map(function (w, i) { return w === "sankt" ? "saint" : w !== "st" ? w : i === 0 || own[i - 1] === "mount" || SAINTS[own[i + 1]] ? "saint" : "state"; });
+  }
+  /* Design: "Rhein Stars" is "Rheinstars": two words that make one word of the other name are read as that word */
+  function glue(a, b) {
+    for (var i = 0; i + 1 < a.length; i++) if (b.indexOf(a[i] + a[i + 1]) >= 0) return glue(a.slice(0, i).concat(a[i] + a[i + 1], a.slice(i + 2)), b);
+    return a;
   }
   function near(x, y) {
     if (Math.min(x.length, y.length) < 5) return false;
@@ -35,9 +59,8 @@
     return 1 - p[n] / Math.max(m, n) >= 0.8;
   }
   function same(x, y) {
-    if (x === y || ALSO[x] === y || ALSO[y] === x) return true;
-    if (x === "st" || y === "st") { var o = x === "st" ? y : x; return o === "saint" || o === "state" || o === "sankt"; }
-    return near(x, y) || (Math.min(x.length, y.length) >= 6 && (x.indexOf(y) === 0 || y.indexOf(x) === 0));
+    /* Design: "Bamberg" is "Bamberger", but "Indiana" is not "Indianapolis": the longer word may only have a short ending more */
+    return x === y || ALSO[x] === y || ALSO[y] === x || near(x, y) || (Math.min(x.length, y.length) >= 6 && Math.abs(x.length - y.length) <= 3 && (x.indexOf(y) === 0 || y.indexOf(x) === 0));
   }
   /* Design: "BKN" stands for "Brooklyn Nets": the letters come in this order and the first letter is the same */
   function standsFor(ab, text) {
@@ -60,12 +83,14 @@
     var A = words(a), B = words(b);
     if (!A.length || !B.length) return 0;
     if (A.join("") === B.join("")) return 1;
+    A = glue(A, B); B = glue(B, A);
     var rawA = norm(a).split(" "), rawB = norm(b).split(" ");
     if (shortOf(rawA, rawB) || shortOf(rawB, rawA)) return 0.97;
     var S = A.length <= B.length ? A : B, L = S === A ? B : A, used = {}, hit = 0;
     S.forEach(function (w) { for (var i = 0; i < L.length; i++) if (!used[i] && same(w, L[i])) { used[i] = 1; hit++; break; } });
     var extra = L.filter(function (_w, i) { return !used[i]; });
     if (hit && (extra.some(function (w) { return OTHER[w]; }) || S.some(function (w) { return OTHER[w] && !L.some(function (x) { return same(w, x); }); }))) return -1;
+    if (S.length < L.length && S.every(function (w) { return OTHER[w]; })) return 0.3; /* "Southern" alone is not "Southern Utah" */
     if (hit === S.length) return S.length === L.length ? 0.95 : 0.9;
     var strong = S.filter(function (w) { return w.length >= 4 && !OTHER[w] && L.some(function (x) { return same(w, x); }); }).length;
     return strong ? Math.max(0.3, 0.75 * hit / S.length) : 0;
@@ -82,13 +107,20 @@
     var p = pairOf(teamA, teamB, home, away);
     return p === "direct" ? "home" : p === "reverse" ? "away" : "";
   }
-  /* Design: two pairs of names, with no list to compare them with: "direct", "reverse" (home and away swapped) or "" (not the same game) */
+  /* Design: two pairs of names, with no list and no start times to compare them with: both teams must fit, because one shared word ("Real Madrid", "Real Betis") proves nothing.
+     "direct", "reverse" (home and away swapped) or "" (not the same game) */
   function pairOf(h1, a1, h2, a2, ab) {
     var x = ab || {}, dh = teamScore(h1, h2, x.h1, x.h2), da = teamScore(a1, a2, x.a1, x.a2), rh = teamScore(h1, a2, x.h1, x.a2), ra = teamScore(a1, h2, x.a1, x.h2);
-    var ok = function (p, q) { return Math.min(p, q) >= 0.5 ? Math.max(p, q) >= 0.75 : Math.min(p, q) >= 0.3 && Math.max(p, q) >= 0.9; }, d = ok(dh, da), r = ok(rh, ra), gap = dh + da - rh - ra;
+    var ok = function (p, q) { return Math.min(p, q) >= 0.5 && Math.max(p, q) >= 0.75; }, d = ok(dh, da), r = ok(rh, ra), gap = dh + da - rh - ra;
     if (d && (!r || gap >= 0.2)) return "direct";
     if (r && (!d || gap <= -0.2)) return "reverse";
     return "";
+  }
+  /* Design: two entries of one league with their start times: "direct", "reverse" or "". When only one team is surely the same, the start must be the same too. */
+  function sides(h1, a1, t1, h2, a2, t2, ab) {
+    var p = pairOf(h1, a1, h2, a2, ab); if (p) return p;
+    var x = ab || {}, f = Number(t1) > 0 && Number(t2) > 0 ? findGame([{ t: t2, h: h2, a: a2, ha: x.h2, aa: x.a2 }], { t: t1, h: h1, a: a1, ha: x.h1, aa: x.a1 }, { sameLeague: true }) : null;
+    return f ? (f.swapped ? "reverse" : "direct") : "";
   }
   /* Design: finds the same game in another list. x and every g: { t: start in ms, h, a: name or names, ha, aa: abbreviations, w: women, lg: league or country }.
      Two teams that both fit are enough; with one team surely the same, the start must be the same too, because a team plays one game at a time. */
@@ -98,8 +130,10 @@
       if (!g) return;
       var dt = Math.abs(Number(g.t) - Number(x.t)); if (!(dt <= SAME_DAY_MS)) return;
       if (x.lg && g.lg && x.lg !== g.lg) return;
-      var gw = g.w === true || list(g.h).some(women) || list(g.a).some(women); if (!o.anyGender && xw !== gw) return;
-      var dh = teamScore(x.h, g.h, x.ha, g.ha), da = teamScore(x.a, g.a, x.aa, g.aa), sh = teamScore(x.h, g.a, x.ha, g.aa), sa = teamScore(x.a, g.h, x.aa, g.ha);
+      /* Design: the short codes ("DEN") and a missing women mark count only inside one league: in the whole world they prove nothing */
+      var one = !!(o.sameLeague || (x.lg && g.lg === x.lg)), ab = function (v) { return one ? v : ""; };
+      var gw = g.w === true || list(g.h).some(women) || list(g.a).some(women); if (!one && xw !== gw) return;
+      var dh = teamScore(x.h, g.h, ab(x.ha), g.ha), da = teamScore(x.a, g.a, ab(x.aa), g.aa), sh = teamScore(x.h, g.a, ab(x.ha), g.aa), sa = teamScore(x.a, g.h, ab(x.aa), g.ha);
       var swap = sh + sa > dh + da + 0.2, p = swap ? sh : dh, q = swap ? sa : da;
       cand.push({ i: i, g: g, swapped: swap, home: p, away: q, dt: dt, score: p + q - dt / 36e6 });
     });
@@ -114,9 +148,11 @@
   }
   function title(w) { return /^\d/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1); }
   /* Design: Cloudbet's own team key holds the full name ("c9ea-denver-nuggets"). A name that starts with the short form of the city gets the city back;
-     a college without its nickname gets the nickname. Every other name stays as it is, because many keys hold an old sponsor. */
-  function fullName(name, key, abbr, comp) {
-    var raw = String(name || "").trim(), k = String(key || "").toLowerCase().split("-").slice(1).filter(Boolean), n = norm(raw).split(" ");
+     a college without its nickname gets the nickname. Every other name stays as it is, because many keys hold an old sponsor.
+     known: the names learned from the results source and ESPN, by Cloudbet's team key; they come first. A women's league keeps its "(w)". */
+  function fullName(name, key, abbr, comp, known) {
+    var raw = String(name || "").trim(), k = String(key || "").toLowerCase().split("-").slice(1).filter(Boolean), n = norm(raw).split(" "), learned = known && known[String(key || "").toLowerCase()];
+    if (raw && learned) return String(learned) + (/women|femen|femin|damen|ladies/i.test(String(comp || "")) && women(raw) && !women(learned) ? " (w)" : "");
     if (!raw || !k.length) return raw;
     var ab = norm(abbr);
     if (n.length >= 2 && k.length > n.length - 1 && /^[A-Z]{2,4}\s/.test(raw) && (shortOf(n, k) || (ab && ab.indexOf(n[0]) === 0 && n.slice(1).every(function (w, i) { return w === k[k.length - n.length + 1 + i]; }) && k.length > n.length)))
@@ -125,6 +161,6 @@
       return raw + " " + k.slice(n.length).map(title).join(" ");
     return raw;
   }
-  return { VERSION: 1, NEAR_MS: NEAR_MS, norm: norm, words: words, women: women, teamScore: teamScore, pairOf: pairOf, sideOf: sideOf, findGame: findGame, fullName: fullName };
+  return { VERSION: 1, NEAR_MS: NEAR_MS, norm: norm, words: words, women: women, teamScore: teamScore, sure: function (a, b) { return teamScore(a, b) >= 0.95; }, pairOf: pairOf, sideOf: sideOf, sides: sides, findGame: findGame, fullName: fullName };
 });
 /* === BB-TEAMS-V1 END === */

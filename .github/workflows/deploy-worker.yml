@@ -33,6 +33,8 @@ on:
       - "tests/bb-ratings.test.mjs"
       - "tests/bb-season-store.test.mjs"
       - "tests/bb-snapshot.test.mjs"
+      - "tests/bb-teams.test.mjs"
+      - "tests/bb-games.test.mjs"
       - "tests/bb-shadow-slate-fastlane.test.mjs"
       - "tests/bb-srid.test.mjs"
       - "tests/lock-rank.test.mjs"
