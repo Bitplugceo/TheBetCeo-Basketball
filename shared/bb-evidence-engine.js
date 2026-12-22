@@ -2317,13 +2317,15 @@
     var v = ratedOf(r), q = v === null ? null : honestRow(r); if (!q) return null;
     var edge = r.market === "handicap" ? v + q.main : v - q.main, side = edge > 0 ? 1 : edge < 0 ? -1 : 0; if (!side || HONEST_TYPES[q.type] !== 1) return null;
     var won = q.miss === null || Math.abs(q.miss) < 1e-9 ? null : side * q.miss > 0 ? 1 : 0;
-    return Object.assign(q, { line: q.main, edge: edge, side: side, won: won, wonMain: won, old: null, oldNoPush: false, rated: v, said: r.market === "handicap" ? null : r.baseProjection, actual: r.actual });
+    return Object.assign(q, { line: q.main, edge: edge, side: side, won: won, wonMain: won, old: null, oldNoPush: false, rated: v, sr: r.rate.id || null, said: r.market === "handicap" ? null : r.baseProjection, actual: r.actual });
   }
   function ratedReport(rows, rated, prev, nowMs) {
     if (!rated || rated.v !== 1 || !rated.games || !rated.id) return null;
     /* the server's rating as of the prediction; where the server could not tell which game it was, the one the app found and saved itself */
     var P = RATED_POLICY, id = RATED_ID + "/" + rated.id; rows.forEach(function (r) { var x = r.rate || rated.games[r.eventKey] || (r.appRate && r.appRate.v === id ? r.appRate : null); if (x) r.rate = x; });
-    var same = !!(prev && prev.v === id && isMs(prev.sinceMs)), since = same ? prev.sinceMs : nowMs, list = rows.map(ratedRow).filter(Boolean);
+    var same = !!(prev && prev.v === id && isMs(prev.sinceMs)), since = same ? prev.sinceMs : nowMs, list = rows.map(ratedRow).filter(Boolean), have = {}, twice = 0;
+    /* a game that was saved under two names counts once, with the line that was saved first */
+    list = list.sort(function (a, b) { return a.from - b.from || (a.key < b.key ? -1 : 1); }).filter(function (q) { if (!q.sr) return true; var k = q.sr + "|" + q.market; if (have[k]) { twice++; return false; } have[k] = true; q.game = "sr:" + q.sr; return true; });
     var w = honestWalk(list, { nowMs: nowMs, policy: { trustStart: P.trustStart } }), other = {}; honestWalk(honestRows(rows), { nowMs: nowMs }).judged.forEach(function (it) { if (it.row.wonMain !== null) other[it.row.key] = (it.main - it.row.wonMain) * (it.main - it.row.wonMain); });
     function part(items) {
       var s = honestScore(items), v = honestMean(items, function (it) { var o = other[it.row.key]; return o === undefined ? null : (it.p - it.row.won) * (it.p - it.row.won) - o; }), old = honestMean(items, function (it) { var o = other[it.row.key]; return o === undefined ? null : o; });
@@ -2358,7 +2360,7 @@
     var state = need.length ? "TESTING" : "PASSED", from = same ? prev.state : null, history = same && Array.isArray(prev.history) ? prev.history.slice() : [], par = {}, why = state === "PASSED" ? "passed on " + test.games + " new games: error score " + round(test.score, 4) + " (the bookmaker's own chance " + round(test.fairScore, 4) + "); " + pick.n + " picks from " + P.play * 100 + "% on won " + round(pick.won * 100, 1) + "%" : from ? "no longer passes: " + need.join("; ") : "first run of these ratings";
     if (state !== from) history = history.concat([{ atMs: nowMs, from: from, to: state, why: why }]).slice(-20);
     ["trust", "lean", "spread"].forEach(function (k) { par[k] = {}; Object.keys(w.params[k]).forEach(function (m) { par[k][m] = round(w.params[k][m], 3); }); });
-    return { v: id, state: state, sinceMs: since, needs: need, rule: { games: P.passGames, gap: P.passGap, play: P.play }, madeAtMs: rated.at || null, games: Object.keys(rated.games).length, miss: miss, missAll: all[0] ? tell(all) : null, share: share, markets: markets, app: app, test: test, before: before, params: { v: id, atMs: nowMs, trust: par.trust, lean: par.lean, spread: par.spread }, history: history, past: rated.past || null, changed: state !== from ? { key: "ratings:chance", from: from || "NEW", to: state, why: why } : null };
+    return { v: id, state: state, sinceMs: since, needs: need, rule: { games: P.passGames, gap: P.passGap, play: P.play }, madeAtMs: rated.at || null, games: Object.keys(rated.games).length, sameGameTwice: twice, miss: miss, missAll: all[0] ? tell(all) : null, share: share, markets: markets, app: app, test: test, before: before, params: { v: id, atMs: nowMs, trust: par.trust, lean: par.lean, spread: par.spread }, history: history, past: rated.past || null, changed: state !== from ? { key: "ratings:chance", from: from || "NEW", to: state, why: why } : null };
   }
 
   function groupBy(rows, keyFn) {
