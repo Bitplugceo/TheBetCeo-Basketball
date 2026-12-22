@@ -38,4 +38,5 @@ ok("without the move the server refuses small parts", before.s === 409, before.s
 ok("the phone sees the new form", after.s === 200 && !after.j.notMigrated && after.j.manifest?.stats?.total !== 0, JSON.stringify(after.j).slice(0, 160));
 const back = await req("/cloud-sync/v3/delta", { picks: [{ ...state.activePicks[0], line: 1.5 }] });
 ok("a removed pick cannot come back", !(back.j && back.j.accepted || []).some((x) => String(x.key || x) === "p900"), JSON.stringify(back.j).slice(0, 200));
+{ const f = cut("function bbBrRepairLegacyActuals()", "return fixed;"); ok("reading old scores back uploads nothing", f.includes("touched.forEach(b => bbALPutBatch(b))") && !f.includes("bbALSaveBatch")); }
 console.log(`bb tracker light tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

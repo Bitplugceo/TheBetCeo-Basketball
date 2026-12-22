@@ -87942,7 +87942,8 @@ touched.push(b);
 });
 if (fixed) {
 bbALInvalidateCaches(true);
-touched.forEach(b => bbALSaveBatch(b));
+/* Design: Saved on this device only; the server's learner job reads the same numbers back by itself. */
+touched.forEach(b => bbALPutBatch(b));
 bbALSaveMeta();
 bbBrLog("Read back the result number of " + fixed + " older picks from their saved score.");
 bbBrSave();
