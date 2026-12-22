@@ -13837,7 +13837,8 @@ const _rowById = new Map(((Array.isArray(pool) ? pool : [])).map(r => [ String(r
 const _compSet = [];
 persistResult.strict.window.forEach(g => {
 const row = _rowById.get(String(g.eventId));
-const c = row ? String(row.competitionId || "") : "";
+/* Design: the EuroLeague and EuroCup feeds give no competition number; the feed itself holds one competition only, so its checked name counts. */
+const c = row ? String(row.competitionId || row.feedScopeVerified === true && row.feedScopeKey || "") : "";
 if (c && _compSet.indexOf(c) < 0) _compSet.push(c);
 });
 return {
@@ -44857,8 +44858,10 @@ verifiedEuroFeedId = "feed:" + scope.key;
 break;
 }
 }
+/* Design: every finished game of these two leagues comes from their own feed. A bookmaker's number for the league stands in none of them, so the chosen league names the feed. */
+if (!verifiedEuroFeedId) verifiedEuroFeedId = "feed:incrowd-euro:" + (lk === "eurocup" ? "U" : "E");
 }
-const idCandidates = [ (lk === "ncaa" || lk === "ncaaw") && typeof window !== "undefined" && window.__bbResolvedCompetitionId ? window.__bbResolvedCompetitionId : null, raw?.competitionId, raw?.competitionID, raw?.competition_id, raw?.tournamentId, raw?.uniqueTournamentId, meta?.competitionId, meta?.competitionID, meta?.competition_id, meta?.tournamentId, meta?.uniqueTournamentId, meta?.dataset?.competitionId, typeof getFixtureTournamentId === "function" ? getFixtureTournamentId() : null, root?.competitionId, root?.competitionID, root?.competition_id, root?.uniqueTournament?.id, root?.tournament?.uniqueTournament?.id, root?.tournament?.id, meta?.uniqueTournament?.id, meta?.tournament?.uniqueTournament?.id, meta?.tournament?.id, verifiedEuroFeedId ];
+const idCandidates = [ verifiedEuroFeedId, (lk === "ncaa" || lk === "ncaaw") && typeof window !== "undefined" && window.__bbResolvedCompetitionId ? window.__bbResolvedCompetitionId : null, raw?.competitionId, raw?.competitionID, raw?.competition_id, raw?.tournamentId, raw?.uniqueTournamentId, meta?.competitionId, meta?.competitionID, meta?.competition_id, meta?.tournamentId, meta?.uniqueTournamentId, meta?.dataset?.competitionId, typeof getFixtureTournamentId === "function" ? getFixtureTournamentId() : null, root?.competitionId, root?.competitionID, root?.competition_id, root?.uniqueTournament?.id, root?.tournament?.uniqueTournament?.id, root?.tournament?.id, meta?.uniqueTournament?.id, meta?.tournament?.uniqueTournament?.id, meta?.tournament?.id ];
 let competitionId = null;
 /* Design: "basketball-usa-nba" is Cloudbet's name of a league, not the number a finished game carries: with it no earlier meeting would count. */
 for (const candidate of idCandidates) if (candidate != null && String(candidate).trim() && !/^basketball-[a-z]/i.test(String(candidate).trim())) {
@@ -62948,6 +62951,8 @@ if (!best || e < best) best = e;
 });
 return best;
 };
+/* Design: the list of meetings comes from its own request. Few games of one team this season, or a season list that did not load, say nothing about it. */
+const _h2hMissing = () => !idA || !idB || providerFailures.includes("head-to-head");
 const _untilVs = idA && idB ? (_srMutualEnd(idA, idB) || (_untilA && _untilB ? Math.min(_untilA, _untilB) : (_untilA || _untilB))) : 0;
 if (idA) jobs.push(srGet("stats_team_lastx/" + idA + "/5", 36e5, _untilA).then(d => add(d && d.matches)).catch(e => {
 providerFailures.push("last games A");
@@ -63092,7 +63097,7 @@ window.__bbSrH2HExtra = {
 A: String(idA || ""),
 B: String(idB || ""),
 games: _h2hExtra,
-incomplete: !!(season && season.bbIncomplete) || providerFailures.length > 0 || !idA || !idB,
+incomplete: _h2hMissing(),
 failedSeasons: season && season.bbFailedSeasons ? season.bbFailedSeasons.slice() : [],
 failedRequests: providerFailures.slice(),
 teamCoverage: season && season.bbTeamCoverage ? Object.assign({}, season.bbTeamCoverage) : {}
@@ -63142,7 +63147,7 @@ window.__srQuarterEnrich = await srEnrichQuarters(games, idA, idB, league);
 try {
 const coverage = window.__bbSrH2HExtra;
 if (coverage && String(coverage.A) === String(idA || "") && String(coverage.B) === String(idB || "")) {
-coverage.incomplete = !!coverage.incomplete || providerFailures.length > 0 || !idA || !idB;
+coverage.incomplete = _h2hMissing();
 coverage.failedRequests = providerFailures.slice();
 }
 } catch (_coverageUpdate) {}
