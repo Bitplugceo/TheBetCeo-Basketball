@@ -1,0 +1,28 @@
+name: Backtest on past seasons
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "probe (only looks at the sources, stores nothing)"
+        required: false
+        default: "probe"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backtest
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Look at the sources
+        run: node tools/backtest-job.mjs --probe
