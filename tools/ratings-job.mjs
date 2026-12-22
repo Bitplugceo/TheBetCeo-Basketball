@@ -5,7 +5,7 @@
      bb-seasons/v1/next.json.gz    { v, id, at, leagues: { "<competition>": { keys, sids: its running seasons, newest first, h, q, games: [[game, start (s), home, away, t, d, f, m, earlier games, neutral, last games of home, of away], ...] } } }
    CF_TOKEN=... CF_ACC=... node tools/ratings-job.mjs [--write] */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
-import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, linkSaved, LIVE, LATER_FROM, MARKETS } from "./backtest-core.mjs"; import { prepare, follow, RATING_ID } from "./ratings-core.mjs";
+import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, linkSaved, LIVE, LATER_FROM, MARKETS } from "./backtest-core.mjs"; import { prepare, follow, RATING_ID } from "./ratings-core.mjs"; import { appLeagues } from "./backtest-job.mjs";
 const add = (v) => v.reduce((x, y) => x + y, 0), r3 = (x) => Math.round(x * 1000) / 1000;
 
 /* the average miss of the live formula and of the ratings on the same past games: { market: [games, formula, ratings, the same three since July 2025] } */
@@ -32,6 +32,11 @@ export function rateNext(file, now, P = prepare(file)) {
   const games = next.map((g) => { const r = K.rate({ t: g[1], a: no(P.team, g[2], -1), b: no(P.team, g[3], -1), neutral: g[6], season: no(P.season, g[7], P.season.size), quarters: four }); part = r; return [g[0], g[1], g[4], g[5], r.t, r.d, r.f, r.m, Math.min(count.get(g[2]) || 0, count.get(g[3]) || 0), g[6], last.get(g[2]) || [], last.get(g[3]) || []]; });
   const sids = [...new Set([...next.map((g) => g[7]), ...file.games.filter((g) => g[1] * 1000 > now - 120 * 864e5).map((g) => g[9])])].sort((x, y) => y - x);
   return Object.assign({ keys: file.keys || [], sids, h: part.h }, part.q ? { q: part.q } : {}, { games });
+}
+/* running seasons the app's own list does not have: without them it refuses the games of that season; it now takes them from the ratings file */
+export function seasonsMissing(leagues, app) {
+  const out = []; for (const [ut, l] of Object.entries(leagues)) { const x = app.get(Number(ut)); if (!x || !x.sids.length) continue; const sids = l.sids.filter((s) => !x.sids.includes(s)); if (sids.length) out.push({ ut, key: x.keys.join("+"), sids, games: l.games.length }); }
+  return out.sort((x, y) => y.games - x.games);
 }
 
 if (!isMainThread && workerData && workerData.rate) {
@@ -60,6 +65,8 @@ async function run() {
   for (const m of Object.keys(markets)) { const x = markets[m]; console.log("  " + m + ": " + x.n + " games " + x.formula + " | " + x.ratings + "; since then " + x.n2 + " games " + x.formula2 + " | " + x.ratings2); }
   console.log("Saved predictions of the app that were rated as of their own time: " + best.size + " games (of " + saved + " saved records with their last ten games in these competitions).");
   coming.forEach((g) => { const d = new Date(g[1] * 1000).toISOString().slice(0, 10), x = days[d] || (days[d] = [0, 0]); x[0]++; if (g[8] >= 5) x[1]++; }); console.log("Games to come: " + coming.length + " in " + Object.keys(leagues).length + " competitions; by day, all and with five earlier games of both teams: " + (Object.keys(days).sort().map((d) => d + " " + days[d].join("/")).join(", ") || "none"));
+  const app = appLeagues(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")), gone = seasonsMissing(leagues, app), foreign = Object.entries(leagues).filter(([ut]) => !app.has(Number(ut)));
+  console.log("Running seasons the app's own list does not have: " + gone.length + " leagues with " + gone.reduce((a, x) => a + x.games, 0) + " games to come" + (gone.length ? ": " + gone.slice(0, 20).map((x) => x.key + " " + x.sids.join("/") + " (" + x.games + ")").join(", ") : "") + ". Competitions with games to come that the app does not know at all: " + foreign.length + ".");
   if (!(markets.ft.ratings2 < markets.ft.formula2)) throw new Error("the ratings are no longer nearer than the live formula on the past games; nothing is stored");
   if (WRITE) { await store.save(SS_PREFIX + "rated.json.gz", rated); await store.save(SS_PREFIX + "next.json.gz", next); } console.log(WRITE ? "Stored for the learner and the app." : "Nothing was stored.");
   if (bad.length) { console.log("::error::Ratings: " + bad.length + " competitions could not be rated: " + bad.slice(0, 5).join(", ")); process.exitCode = 1; }
