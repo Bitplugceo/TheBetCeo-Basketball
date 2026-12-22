@@ -1,6 +1,5 @@
-/* BB-BUFFER-LINE-V1: a totals pick moves up to 3 listed ladder lines toward its safe side, by steps only (no price), and is graded
-   on the adjusted line. A whole-number line (Cloudbet's UNDER 225) is never used: it becomes a .5 line, wherever it comes from.
-   Test data only (synthetic ladders), never stored. */
+/* No buffer (owner's order of 22 Dec 2026): every pick stands on the bookmaker's main line and what is NO PLAY there stays NO PLAY. A whole-number line (Cloudbet's UNDER 225) is
+   never used: it becomes a .5 line, wherever it comes from. What was saved beside the main line (tracked picks, automatic picks, ready predictions) goes back to it. Synthetic data only. */
 import { createRequire } from "module"; const require = createRequire(import.meta.url); const { chromium } = require("playwright");
 import path from "path"; import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -14,17 +13,6 @@ const R = await page.evaluate(() => {
   const out = {};
   const L = (ln) => ({ line: ln, specifier: "total=" + ln });
   const lad = [L(155.5), L(156.5), L(157.5), L(158.5), L(159.5), L(160.5), L(161.5), L(162.5), L(163.5), L(164.5)];
-  out.cOver = bbBufferCandidates(lad, 160.5, "OVER", 3).map((x) => x.line);
-  out.cUnder = bbBufferCandidates(lad, 160.5, "UNDER", 3).map((x) => x.line);
-  out.cEnd = bbBufferCandidates(lad, 156.5, "OVER", 3).map((x) => x.line);
-  out.cSingle = bbBufferCandidates([L(160.5)], 160.5, "OVER", 3).length;
-  out.cGap = bbBufferCandidates([L(158.5), L(159.5), L(160.5)], 160.5, "OVER", 3).map((x) => x.line);
-  /* whole-number lines: Cloudbet lists every half point, and sometimes only one line */
-  const all = []; for (let x = 150; x <= 170; x += 0.5) all.push(L(x));
-  const show = (l) => l.map((x) => x.line + "|" + x.specifier + "|" + x.steps).join(" ");
-  out.wUnder = show(bbBufferCandidates(all, 160.5, "UNDER", 3)); out.wOver = show(bbBufferCandidates(all, 160.5, "OVER", 3));
-  out.wOnly = show(bbBufferCandidates([L(159), L(160), L(161), L(162)], 160.5, "UNDER", 3)); out.wOnlyOver = show(bbBufferCandidates([L(159), L(160), L(161), L(162)], 160.5, "OVER", 3));
-  out.wFar = bbBufferCandidates([L(170), L(171)], 160.5, "UNDER", 3).length;
   const one = (id, ln, x) => Object.assign({ id, specifier: "total=" + ln, status: 0, cbMain: true, cbKey: "basketball.totals", outcomes: [{ id: "12", desc: "Over", odds: 1.9, status: 0, isActive: 1 }, { id: "13", desc: "Under", odds: 1.9, status: 0, isActive: 1 }] }, x || {});
   out.wMain = [bbSportyPickLine([one("225", 225)], "225"), bbSportyPickLine([one("225", 224), one("225", 225), one("225", 226)], "225")].map((x) => x.line + "|" + x.specifier);
   out.wLadder = bbBufferLadderOf([one("225", 224, { suspended: true }), one("225", 225, { suspended: true }), one("225", 226, { suspended: true })], { mid: "225", line: 225.5, specifier: "total=225.5" }).map((x) => x.line);
@@ -43,21 +31,14 @@ const R = await page.evaluate(() => {
   window.__bbSportyVerifiedEvent = { eventId: "123", fixture: "fx1", league: "acb", at: Date.now() };
   window.__bbLineStash = { k: { at: Date.now(), eventId: "123", fixture: "fx1", league: "acb", lines: { ftMarket: { line: 160.5, marketId: "225", specifier: "total=160.5", ladder: lad } } } };
   const mkPick = (edge, pick) => ({ marketKey: "ft", name: "Full Game Total", league: "acb", line: 160.5, displayLineUsed: 160.5, proj: 160.5 + edge, edge, rawEdge: edge, displayEdge: edge, pick, displayPick: pick, fullModel: true });
-  const pO = mkPick(9, "OVER 160.5"), pU = mkPick(-9, "UNDER 160.5"), pOff = mkPick(9, "OVER 160.5"); pOff.marketKey = "handicap";
-  const before = bbEvalForPick(mkPick(9, "OVER 160.5"), "acb");
-  out.moved = bbApplyBufferLines([pO, pU, pOff], "acb");
-  out.pO = { line: pO.line, pick: pO.pick, edge: pO.edge, steps: pO.bufferSteps, mid: pO.midLine, wp: pO.winProbability, g: pO.confidence, before: before.p };
-  /* BB-LEARNER-REPAIR-V2 (B5): the main-line decision is stamped on the pick for the learner */
-  out.prov = { v: pO.bbBufV, steps: pO.bbBufSteps, ml: pO.bbBufMidLine, me: pO.bbBufMidEdge, mp: pO.bbBufMidPick, noPrice: !/price|odds/i.test(Object.keys(pO).join(" ")), offV: pOff.bbBufV || null };
-  out.pU = { line: pU.line, pick: pU.pick, edge: pU.edge, steps: pU.bufferSteps };
-  out.pOff = { line: pOff.line, steps: pOff.bufferSteps };
-  window.__bbSportyVerifiedEvent.fixture = "other";
-  const pX = mkPick(9, "OVER 160.5"); bbApplyBufferLines([pX], "acb"); out.pX = pX.line;
-  window.__bbSportyVerifiedEvent.fixture = "fx1";
-  window.__bbLineStash = { k: { at: Date.now(), eventId: "123", fixture: "fx1", league: "acb", lines: { ftMarket: { line: 160.5, ladder: [L(160.5)] } } } };
-  const pS = mkPick(9, "OVER 160.5"); bbApplyBufferLines([pS], "acb"); out.pS = pS.line;
-  /* BB-BUFFER-SIM-V1: a simulation pick moved to a safer line is priced by the same simulation and keeps a valid record */
-  window.__bbLineStash = { k: { at: Date.now(), eventId: "123", fixture: "fx1", league: "acb", lines: { ftMarket: { line: 160.5, marketId: "225", specifier: "total=160.5", ladder: lad } } } };
+  const pO = mkPick(9, "OVER 160.5"), pU = mkPick(-9, "UNDER 160.5"), pN = mkPick(3, "NO PLAY"), pH = mkPick(9, "OVER 160.5"); pN.noPlayReason = "edge +3.0 pts below required 4.0 pts"; pH.marketKey = "handicap";
+  out.half = bbApplyMainLines([pO, pU, pN, pH], "acb"); out.stay = [pO, pU, pN, pH].map((p) => [p.pick, p.line, p.edge, p.bbBufV || null, p.bbBufSteps == null ? null : p.bbBufSteps]);
+  /* main line made from a whole number: UNDER keeps it, OVER takes the .5 line below; where the list holds the .5 line itself both stay */
+  const list = (l) => { window.__bbLineStash = { k: { at: Date.now(), eventId: "123", fixture: "fx1", league: "acb", lines: { ftMarket: { line: 160.5, ladder: l.map(L) } } } }; };
+  const go = (l, e, t) => { list(l); const p = mkPick(e, t), before = bbEvalForPick(mkPick(e, t), "acb").p; bbApplyMainLines([p], "acb"); return { pick: p.pick, line: p.line, edge: p.edge, steps: p.bbBufSteps, more: p.winProbability > before, grade: p.confidence, mid: "midLine" in p || "bbBufMidLine" in p }; };
+  out.oneO = go([160], 9, "OVER 160.5"); out.oneU = go([160], -9, "UNDER 160.5"); out.manyO = go([158, 159, 160, 161, 162], 9, "OVER 160.5"); out.bothO = go([159.5, 160, 160.5, 161], 9, "OVER 160.5");
+  list([160]); window.__bbSportyVerifiedEvent.fixture = "other"; const pX = mkPick(9, "OVER 160.5"); bbApplyMainLines([pX], "acb"); out.pX = pX.line; window.__bbSportyVerifiedEvent.fixture = "fx1";
+  window.__bbLineStash = { k: { at: Date.now(), eventId: "123", fixture: "fx1", league: "acb", lines: { ftMarket: { line: 160.5, marketId: "225", specifier: "total=160.5", ladder: [L(160)] } } } };
   const cfg = BB_UNIFIED_SIM_CONFIG, N = Number(cfg.simulations), ft = [];
   for (let i = 0; i < N; i++) { const u = (i + 0.5) / N; ft.push(Math.round(169.5 + 12 * Math.sqrt(2) * (function erfinv(x) { const a = 0.147, l = Math.log(1 - x * x), t = 2 / (Math.PI * a) + l / 2; return Math.sign(x) * Math.sqrt(Math.sqrt(t * t - l / a) - t); })(2 * u - 1))); }
   const sim = { ok: true, version: cfg.version, simulations: N, samples: { ft }, marketSamples: { ft }, markets: {}, meta: { validSimulations: N, uncertaintySource: "synthetic test spread", overtimeModel: { formatKnown: true } } };
@@ -65,44 +46,55 @@ const R = await page.evaluate(() => {
   const pM = mkPick(9, "OVER 160.5"); pM.marketSettlementScope = "overtime_included";
   bbApplyUnifiedSimulationToPick(pM, sim);
   out.simMainOk = bbVerifyUnifiedSimulationProvenance(pM).ok; out.simMainWp = pM.winProbability;
-  bbApplyBufferLines([pM], "acb");
+  bbApplyMainLines([pM], "acb");
   const below = ft.filter((x) => x > pM.line).length / N;
-  out.pM = { line: pM.line, steps: pM.bufferSteps, wp: pM.winProbability, raw: pM.winProbabilityRaw, simLine: below, prov: bbVerifyUnifiedSimulationProvenance(pM), selected: pM.fullMarketSimulation && pM.fullMarketSimulation.selectedWin, model: pM.modelType };
-  /* the edge-only NO PLAY case also gets the simulation's probability (it used to have no model type at all) */
-  const pE = mkPick(9, "NO PLAY"); pE.noPlayReason = "edge +9.0 pts below required"; pE.marketSettlementScope = "overtime_included";
-  bbApplyBufferLines([pE], "acb");
-  out.pE = { line: pE.line, pick: pE.pick, prov: pE.pick === "NO PLAY" ? null : bbVerifyUnifiedSimulationProvenance(pE).ok };
+  out.pM = { line: pM.line, wp: pM.winProbability, raw: pM.winProbabilityRaw, simLine: below, prov: bbVerifyUnifiedSimulationProvenance(pM), selected: pM.fullMarketSimulation && pM.fullMarketSimulation.selectedWin, model: pM.modelType };
   delete window.__bbUnifiedMarketSimulation;
+  /* saved before the order */
+  const C = window.BBCompact, m = (pick, line, edge, win, mid, midPick, midEdge) => ({ id: "x", marketKey: "ft", pick, side: pick.split(" ")[0], line, edge, rawEdge: edge, winProbability: win, pushProbability: 0, confidence: "A", projection: 169.5, reason: "", features: mid == null ? { bbBufSteps: 0 } : { bbBufSteps: 3, bbBufMidLine: mid, bbBufMidPick: midPick, bbBufMidEdge: midEdge, isLock: true } });
+  const was = m("OVER 157.5", 157.5, 12, 0.8413, 160.5, "OVER 160.5", 9), forced = m("OVER 157.5", 157.5, 6, 0.69, 160.5, "NO PLAY", 3), plain = m("OVER 160.5", 160.5, 9, 0.7), keep = JSON.stringify(was);
+  const v = C.onMain(was), w = C.onMain(forced); out.view = [v.pick, v.line, v.edge, v.winProbability, v.confidence, C.offMain(v)]; out.none = [w.pick, w.line, w.edge, w.winProbability, w.reason]; out.untouched = C.onMain(plain) === plain && JSON.stringify(was) === keep;
+  const rec = (id, x, o) => Object.assign({ id, eventId: id, shadowSlate: true, eventDateMs: Date.now() + 36e5, capturedAtMs: Date.now(), markets: [x] }, o || {});
+  out.again = [C.again(C.light(rec("1", was)), Date.now(), {}), C.again(C.light(rec("1", plain)), Date.now(), {})];
+  window.__data = { was, forced, plain, rec: null }; window.__rec = rec;
   return out;
 });
-ok("OVER walks down 3 lines", JSON.stringify(R.cOver) === "[159.5,158.5,157.5]", JSON.stringify(R.cOver));
-ok("UNDER walks up 3 lines", JSON.stringify(R.cUnder) === "[161.5,162.5,163.5]", JSON.stringify(R.cUnder));
-ok("the end of the ladder stops the walk", JSON.stringify(R.cEnd) === "[155.5]", JSON.stringify(R.cEnd));
-ok("single line: no move", R.cSingle === 0);
-ok("a listed line without a price is still used", JSON.stringify(R.cGap) === "[159.5,158.5]", JSON.stringify(R.cGap));
-ok("whole numbers: UNDER takes the .5 line above, 162 -> 162.5", R.wUnder === "161.5|total=161.5|2 162.5|total=162.5|3", R.wUnder);
-ok("whole numbers: OVER takes the .5 line below, 159 -> 158.5", R.wOver === "159.5|total=159.5|2 158.5|total=158.5|3", R.wOver);
-ok("a list with whole numbers only still gives .5 lines", R.wOnly === "161.5|total=161.5|1 162.5|total=162.5|2" && R.wOnlyOver === "159.5|total=159.5|1 158.5|total=158.5|2", R.wOnly + " / " + R.wOnlyOver);
-ok("a list that does not belong to the line is not used", R.wFar === 0);
+/* the tracker's table */
+const T = await page.evaluate(async () => {
+  const D = window.__data, rec = window.__rec, S = AppState.tracker.state, H = 36e5, t0 = Date.now();
+  const pk = (id, line, x) => ensureTrackedPickKeys(Object.assign({ pickId: "old-" + id + "-" + line, eventId: id, eventDate: new Date(t0 + H).toISOString(), league: "nba", homeTeam: "Home " + id, awayTeam: "Away " + id, marketKey: "ft", marketName: "FT Total", side: "over", line, lineAtPick: line, predictionText: "OVER " + line, edge: 12, winProbability: 0.84, confidenceGrade: "A", resultStatus: "pending", createdAt: new Date(t0 - 3 * H).toISOString(), autoPick: true }, x || {}));
+  const st = window.__bbALState; st.batches = [rec("e1", D.was), rec("e2", D.forced), rec("e3", D.plain), rec("e4", D.was), rec("e5", Object.assign({}, D.plain, { line: 162.5, pick: "OVER 162.5" })), rec("e6", D.was), rec("e7", Object.assign({}, D.plain, { pick: "NO PLAY" }))];
+  S.archivedPicks = []; S.activePicks = [pk("e1", 157.5, { isLock: true, sportyBook: { x: 1 } }), pk("e2", 157.5, { autoPick: false }), pk("e3", 160.5), pk("e4", 157.5, { eventDate: new Date(t0 - H).toISOString() }), pk("e5", 159.5), pk("e6", 157.5), pk("e6", 160.5, { autoPick: false }), pk("e7", 157.5), pk("e5", 150.5, { autoPick: false, marketKey: "ft" })];
+  const did = await window.bbAutoPicks.toMainLine(), row = (p) => [p.eventId, p.line, p.predictionText, p.confidenceGrade, p.edge, !!p.isLock, p.lineCorrected ? p.lineCorrected.from : null].join("|");
+  const out = { did, rows: S.activePicks.map(row), first: S.activePicks[0], shown: (document.getElementById("trackedPicksBody") || document.body).textContent.includes("160.5") };
+  const again = await window.bbAutoPicks.toMainLine(); out.again = again.moved + again.out + again.twice; out.same = JSON.stringify(S.activePicks.map(row)) === JSON.stringify(out.rows);
+  out.back = isPickDeleted(pk("e1", 157.5), S.deletedSignatures) && !isPickDeleted(S.activePicks[0], S.deletedSignatures);
+  const auto = (x, lock) => ({ eventId: "a", marketKey: "ft", side: "over", line: 157.5, pick: "OVER 157.5", winProbability: 0.84, isLock: lock }), c = window.bbAutoPicks.collect([rec("a", D.was, { autoTrackedPicks: [auto(0, true)] }), rec("b", D.forced, { autoTrackedPicks: [Object.assign(auto(0, true), { eventId: "b" })] })], [], {}, t0);
+  out.collect = c.picks.map((p) => [p.eventId, p.line, p.pick, p.isLock, p.autoPick].join("|")); return out;
+});
 ok("Cloudbet's only line 225 is used as 225.5", JSON.stringify(R.wMain) === '["225.5|total=225.5","225.5|total=225.5"]', JSON.stringify(R.wMain));
 ok("a .5 line made from a whole number keeps its market's own list", JSON.stringify(R.wLadder) === "[224,225,226]", JSON.stringify(R.wLadder));
 ok("handicap -4 is used as -3.5, a .5 handicap stays", JSON.stringify(R.wHcp) === "[-3.5,-3.5]", JSON.stringify(R.wHcp));
 ok("a whole number typed by hand turns into its .5 line; everything else stays", JSON.stringify(R.wTyped) === JSON.stringify(["225.5", "225.5", "225.5", "111.5", "56.5", "-3.5", "+4.5", "+0.5", "-3.5", "", "220-230", "0"]), JSON.stringify(R.wTyped));
 ok("and the engine reads it the same way, even without leaving the box", JSON.stringify(R.wParsed) === "[225.5,225.5,null,225.5]" && R.wHand === -3.5, JSON.stringify([R.wParsed, R.wHand]));
 ok("ladder: same market only, suspended excluded", JSON.stringify(R.ladder) === JSON.stringify(["line+specifier:159.5", "line+specifier:160.5", "line+specifier:161.5"]), JSON.stringify(R.ladder));
-ok("OVER pick buffered to 157.5", R.pO.line === 157.5 && R.pO.pick === "OVER 157.5" && R.pO.steps === 3 && R.pO.mid === 160.5 && R.pO.edge === 12, JSON.stringify(R.pO));
-ok("buffered win probability higher than main line", R.pO.wp > R.pO.before, JSON.stringify(R.pO));
-ok("buffered pick graded", /^[ABC]$/.test(String(R.pO.g)), JSON.stringify(R.pO));
-ok("UNDER pick buffered up", R.pU.line === 163.5 && R.pU.pick === "UNDER 163.5" && R.pU.steps === 3, JSON.stringify(R.pU));
-ok("non-totals market untouched", R.pOff.line === 160.5 && !R.pOff.steps);
+ok("no pick moves to a safer line, NO PLAY stays NO PLAY", R.half === 0 && JSON.stringify(R.stay) === JSON.stringify([["OVER 160.5", 160.5, 9, "BB-BUFFER-LINE-V1", 0], ["UNDER 160.5", 160.5, -9, "BB-BUFFER-LINE-V1", 0], ["NO PLAY", 160.5, 3, "BB-BUFFER-LINE-V1", 0], ["OVER 160.5", 160.5, 9, null, null]]), JSON.stringify([R.half, R.stay]));
+ok("whole-number main line 160: OVER 159.5, UNDER 160.5", R.oneO.pick === "OVER 159.5" && R.oneO.line === 159.5 && R.oneO.edge === 10 && R.oneO.more && /^[ABC]$/.test(R.oneO.grade) && R.oneU.pick === "UNDER 160.5" && R.manyO.line === 159.5, JSON.stringify([R.oneO, R.oneU, R.manyO]));
+ok("and it still counts as the main line", R.oneO.steps === 0 && !R.oneO.mid, JSON.stringify(R.oneO));
+ok("a list that holds the .5 line itself: both sides stay there", R.bothO.line === 160.5, JSON.stringify(R.bothO));
 ok("other fixture: untouched", R.pX === 160.5);
-ok("single listed line: untouched", R.pS === 160.5);
 ok("simulation pick valid on the main line", R.simMainOk === true && R.simMainWp > 0.5, JSON.stringify(R.simMainWp));
-ok("simulation pick buffered", R.pM.line < 160.5 && R.pM.steps >= 1, JSON.stringify(R.pM));
-ok("buffered simulation pick passes the integrity check", R.pM.prov && R.pM.prov.ok === true, JSON.stringify(R.pM.prov));
-ok("buffered win chance comes from the simulation at the new line", Math.abs((R.pM.raw != null ? R.pM.raw : R.pM.wp) - R.pM.simLine) < 1e-9 && R.pM.selected === R.pM.wp && R.pM.model === "unified_full_market_simulation", JSON.stringify(R.pM));
-ok("edge-only pick buffered with a valid simulation record", R.pE.pick === "NO PLAY" || R.pE.prov === true, JSON.stringify(R.pE));
-ok("buffer provenance stamped (main line, edge, pick) and no price on the pick", R.prov && R.prov.v === "BB-BUFFER-LINE-V1" && R.prov.steps === R.pO.steps && R.prov.ml === 160.5 && R.prov.me === 9 && R.prov.mp === "OVER 160.5" && R.prov.noPrice, JSON.stringify(R.prov));
+ok("simulation pick takes the .5 line below the whole number", R.pM.line === 159.5, JSON.stringify(R.pM));
+ok("the simulation pick passes the integrity check", R.pM.prov && R.pM.prov.ok === true, JSON.stringify(R.pM.prov));
+ok("its win chance comes from the simulation at the new line", Math.abs((R.pM.raw != null ? R.pM.raw : R.pM.wp) - R.pM.simLine) < 1e-9 && R.pM.selected === R.pM.wp && R.pM.model === "unified_full_market_simulation", JSON.stringify(R.pM));
+ok("a saved market reads as it was on the main line", R.view[0] === "OVER 160.5" && R.view[1] === 160.5 && R.view[2] === 9 && Math.abs(R.view[3] - 0.7734) < 2e-3 && R.view[4] === "A" && R.view[5] === false, JSON.stringify(R.view));
+ok("one that was forced reads NO PLAY, with the reason", R.none[0] === "NO PLAY" && R.none[1] === 160.5 && R.none[3] === null && /below required at 160\.5/.test(R.none[4]) && !/line/i.test(R.none[4]), JSON.stringify(R.none));
+ok("the record itself and markets on the main line stay as they are", R.untouched);
+ok("the background run predicts such a game again", R.again[0] === "main line" && R.again[1] === "", JSON.stringify(R.again));
+ok("tracked picks: on the main line, forced ones gone, started game untouched, no doubles", JSON.stringify(T.rows) === JSON.stringify(["e1|160.5|OVER 160.5|A|9|true|157.5", "e3|160.5|OVER 160.5|A|12|false|", "e4|157.5|OVER 157.5|A|12|false|", "e5|162.5|OVER 162.5|A|9|false|159.5", "e6|160.5|OVER 160.5|A|12|false|", "e5|150.5|OVER 150.5|A|12|false|"]) && T.did.moved === 2 && T.did.out === 2 && T.did.twice === 1, JSON.stringify([T.did, T.rows]));
+ok("the old booking and number are gone, the table shows the new line", !T.first.sportyBook && T.first.pickId !== "old-e1-157.5" && T.shown, JSON.stringify(T.first).slice(0, 300));
+ok("a second pass changes nothing and the old copy stays out", T.again === 0 && T.same && T.back, JSON.stringify([T.again, T.same, T.back]));
+ok("automatic picks come in on the main line, forced ones not at all", JSON.stringify(T.collect) === '["a|160.5|OVER 160.5|true|true"]', JSON.stringify(T.collect));
 ok("no page errors", errors.length === 0, errors.join(" | "));
 await browser.close();
 console.log((fail ? "FAIL" : "PASS") + " bb-buffer-line: " + pass + " passed, " + fail + " failed");

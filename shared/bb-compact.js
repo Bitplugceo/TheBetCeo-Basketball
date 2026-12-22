@@ -71,17 +71,38 @@
   var FAULT = /store read-back|competition identity unverified|season identity unverified|verified L10 (state|evidence|record)|H2H_PROVIDER_INCOMPLETE|provider response was incomplete|lines? (was|were|is|are) not loaded|not read\b|could not be (read|loaded)|(fetch|request) failed|timed out|duplicate game IDs|SEASON_IDENTITY_UNKNOWN|full statistics unavailable/i;
   function technical(reason) { return FAULT.test(String(reason || "")); }
   function pickOf(m) { var p = String(m && m.pick || "").trim(); return /^(NO PLAY|—|-|NaN)?$/i.test(p) ? "" : p; }
+  /* Design: records made before the owner's order of 22 Dec 2026 (no buffer) can hold a line up to three steps beside the bookmaker's main line. The record is never rewritten, and
+     the learner judges it at its main line anyway; wherever the app shows or uses such a market, it is read as what it was on the main line: line, edge, chance, grade, or NO PLAY. */
+  function offMain(m) { var f = m && m.features; return !!f && Number(f.bbBufSteps) > 0 && f.bbBufMidLine != null && isFinite(Number(f.bbBufMidLine)); }
+  function phi(z) { var t = 1 / (1 + 0.2316419 * Math.abs(z)), q = Math.exp(-z * z / 2) / 2.5066282746 * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return z > 0 ? 1 - q : q; }
+  function phiAt(p) { var a = -8, b = 8; for (var i = 0; i < 60; i++) { var c = (a + b) / 2; if (phi(c) < p) a = c; else b = c; } return (a + b) / 2; }
+  function onMain(m) {
+    if (!offMain(m)) return m;
+    var f = Object.assign({}, m.features), line = Number(f.bbBufMidLine), edge = f.bbBufMidEdge == null ? null : Number(f.bbBufMidEdge), was = Math.abs(Number(m.edge)), out = Object.assign({}, m), text = String(m.pick || ""), side = /OVER/i.test(text) ? "OVER" : "UNDER";
+    var play = !!pickOf(m) && !!pickOf({ pick: f.bbBufMidPick }), p = m.winProbability == null ? NaN : Number(m.winProbability);
+    ["bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbEvHonest", "bbEvOldWin"].forEach(function (k) { delete f[k]; }); f.bbBufSteps = 0;
+    out.features = f; out.line = line; out.edge = edge; if (m.rawEdge != null && edge !== null) out.rawEdge = Number(m.rawEdge) + edge - Number(m.edge); delete out.sportyBook;
+    if (!play) {
+      f.isLock = false; out.pick = "NO PLAY"; out.decision = "NO PLAY"; out.winProbability = null; out.confidence = "UNRATED";
+      if (pickOf(m)) out.reason = "edge " + (edge > 0 ? "+" : "") + (edge === null ? "?" : edge.toFixed(2)) + " pts below required at " + line;
+      return out;
+    }
+    /* the spread of the game is the same at both lines: the chance falls with the points given back */
+    if (p > 0 && p < 1 && edge !== null && was > 0) p = phi(phiAt(p) * Math.abs(edge) / was);
+    out.pick = side + " " + line; out.decision = "PLAY"; out.winProbability = isFinite(p) ? Math.round(p * 1e4) / 1e4 : null; out.pushProbability = 0; out.confidence = !isFinite(p) ? "UNRATED" : p >= 0.65 ? "A" : p >= 0.58 ? "B" : "C";
+    return out;
+  }
   function broken(b) { var ms = b && Array.isArray(b.markets) ? b.markets : []; return !ms.some(pickOf) && ms.some(function (m) { return technical(m && (m.reason || m.noPlayReason)); }); }
   function hasLine(b) { return (b && Array.isArray(b.markets) ? b.markets : []).some(function (m) { return !!m && m.line != null && m.line !== "" && isFinite(Number(m.line)); }); }
   /* one record in the few words the rule below needs */
   function light(b) {
     return { id: String(b.id || ""), eventId: String(b.eventId || ""), league: String(b.league || ""), homeTeam: String(b.homeTeam || ""), awayTeam: String(b.awayTeam || ""),
-      eventDateMs: Number(b.eventDateMs) || 0, capturedAtMs: Number(b.capturedAtMs) || 0, hasLine: hasLine(b), broken: broken(b) };
+      eventDateMs: Number(b.eventDateMs) || 0, capturedAtMs: Number(b.capturedAtMs) || 0, hasLine: hasLine(b), broken: broken(b), offMain: (b.markets || []).some(offMain) };
   }
   /* which of two records of one game counts: one with a line before one without, a real answer before one that only says something was not read, then the newer one */
   function better(a, b) { function worth(x) { return (x.hasLine ? 2 : 0) + (x.broken ? 0 : 1); } return worth(a) - worth(b) || a.capturedAtMs - b.capturedAtMs; }
   /* Design: when the background run predicts a game again that has a stored prediction. An answer that only says something was not read or not checked: two hours later.
-     One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by a point and a half, or when one of the
+     One with a pick beside the bookmaker's main line: at once. One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by a point and a half, or when one of the
      teams has played since. Where the line recorder does not know the game, once more in the last hours before the start. Returns the reason, or "" when the stored one
      stands. x is a light record; seen = { line: a line is there now, moved: how far it moved since x was made, played: a team has played since }, null = not known. */
   function again(x, nowMs, seen) {
@@ -89,9 +110,10 @@
     if (!(left > 0)) return "";
     if (x.broken) return age >= 2 ? "not checked" : "";
     if (x.hasLine === false) return age >= (seen && seen.line ? 0.75 : 3) ? "no line" : "";
+    if (x.offMain) return "main line";
     if (!seen) return left < 4 && age >= 6 ? "last hours" : "";
     return age < 2 ? "" : Number(seen.moved) >= 1.5 ? "line moved" : seen.played ? "new result" : "";
   }
-  return { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto, technical: technical, pickOf: pickOf, broken: broken, hasLine: hasLine, light: light, better: better, again: again };
+  return { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto, technical: technical, pickOf: pickOf, offMain: offMain, onMain: onMain, broken: broken, hasLine: hasLine, light: light, better: better, again: again };
 });
 /* === BB-COMPACT-V1 END === */
