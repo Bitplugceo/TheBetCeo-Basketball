@@ -5908,13 +5908,10 @@ async function learnHandlePost(request, env, userKey, sub) {
 __name(learnHandlePost, "learnHandlePost");
 
 
-async function bbCbDay(env, day) {
-  const r = await cbFetch(env, "/fixtures?sport=basketball&date=" + day, cbCacheKey("fx", day), CB_FX_FRESH_MS, 0);
-  if (!r.body || !Array.isArray(r.body.competitions)) return { error: r.error || "unexpected_fixture_shape" };
-  return { ageMs: r.cached ? r.ageMs : 0, tournaments: r.body.competitions.filter(Boolean).map(function (c) {
-    const k = String(c.key || ""), info = { compKey: k, compName: c.name || k, catKey: k, catName: cbCountryFromCompKey(k) };
-    return { id: k, name: info.compName, category: { name: info.catName }, events: (c.events || []).map(function (e) { return cbEventFromCloudbet(e, info); }).filter(Boolean) };
-  }) };
+async function bbCbLines(env, path) {
+  const key = String(env.CLOUDBET_API_KEY || "").trim(); if (!key) return { error: "missing_cloudbet_key" };
+  const r = await fetch(CB_BASE + path, { headers: { "X-API-Key": key, accept: "application/json" }, signal: AbortSignal.timeout(20000) });
+  return r.ok ? { text: await r.text() } : { error: "cloudbet_http_" + r.status };
 }
 async function bbDayScores(day) {
   const r = await fetch(SB_SR_GISMO_BASE + "sport_matches/2/" + day + "/1", { signal: AbortSignal.timeout(20000), headers: { Accept: "application/json", Origin: "https://www.sportradar.com", Referer: "https://www.sportradar.com/", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" } });
@@ -5932,7 +5929,7 @@ var worker_v3_default = {
     try { const _pw = await pushWatchTick(env, BB_PUSH_CFG); if (_pw && _pw.read) console.log("push watch", JSON.stringify(_pw)); } catch (_pwE) {}
     /* Design: Lines and final scores are recorded last, so nothing else ever waits for it. */
     try {
-      const _lh = await lhTick(env, { page: page, cloudbet: function (day) { return bbCbDay(env, day); }, scores: bbDayScores }, Date.now());
+      const _lh = await lhTick(env, { page: page, cloudbet: function (path) { return bbCbLines(env, path); }, scores: bbDayScores }, Date.now());
       if (_lh && !_lh.ok) console.log("line history", JSON.stringify(_lh));
     } catch (_lhE) { console.log("line history", String(_lhE && _lhE.message || _lhE)); }
   },

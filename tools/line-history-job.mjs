@@ -1,10 +1,10 @@
-/* Design: Line history, second half (first half: worker/bb-line-history.js). Once a day the small pieces the Worker saved are folded into one file per
+/* Design: Line history, second half (first half: worker/bb-line-history.js). Once a day the pieces the Worker saved are folded into one file per
    game day: first line, every move, last line before tip-off and final score of each game, both bookmakers under the same game id. The pieces are
    deleted only after the day files are stored. It talks to the storage directly, so it uses none of the Worker's daily requests.
    CF_TOKEN=... CF_ACC=... node tools/line-history-job.mjs            -> only shows what it would do
    CF_TOKEN=... CF_ACC=... node tools/line-history-job.mjs --write    -> stores the day files and deletes the folded pieces */
 import fs from "fs"; import zlib from "zlib"; import { fileURLToPath } from "url"; import path from "path";
-import { LH_PREFIX, LH_MAIN, LH_CLOSED } from "../worker/bb-line-history.js";
+import { LH_PREFIX, LH_MAIN, LH_CLOSED, LH_NO_PRICE, lhPackCloudbet } from "../worker/bb-line-history.js";
 
 const HOUR = 3600e3, DAY = 864e5, RAW = LH_PREFIX + "raw/", DAYS = LH_PREFIX + "days/";
 export const OPEN_BEFORE_MS = 2 * HOUR, CLOSE_WITHIN_MS = 45 * 60e3;
@@ -12,26 +12,26 @@ const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10), r2 = (x) => Math.
 
 /* the line where the bookmaker sees 50%, read between the two lines around it */
 export function fairLine(rows) {
-  const s = rows.slice().sort((a, b) => a[0] - b[0]);
+  const s = rows.filter((r) => r[1] !== null).sort((a, b) => a[0] - b[0]);
   for (let i = 1; i < s.length; i++) { const a = s[i - 1], b = s[i]; if (a[1] !== b[1] && (a[1] - 5000) * (b[1] - 5000) <= 0) return r2(a[0] + (b[0] - a[0]) * (a[1] - 5000) / (a[1] - b[1])); }
   return null;
 }
-/* one look at one market: [time, main line, its chance, fair line, closed] */
+/* one look at one market: [time, main line, its chance, fair line, state: 0 open, 1 closed, 2 shown without a price] */
 export function look(at, rows) {
-  const open = rows.filter((r) => !(r[2] & LH_CLOSED)), use = open.length ? open : rows;
-  const main = use.find((r) => r[2] & LH_MAIN) || use.reduce((a, b) => (Math.abs(b[1] - 5000) < Math.abs(a[1] - 5000) ? b : a));
-  return [at, main[0], main[1], fairLine(use), open.length ? 0 : 1];
+  const open = rows.filter((r) => !(r[2] & (LH_CLOSED | LH_NO_PRICE))), bare = rows.filter((r) => (r[2] & (LH_CLOSED | LH_NO_PRICE)) === LH_NO_PRICE), use = open.length ? open : bare.length ? bare : rows;
+  const off = (r) => (r[1] === null ? 5000 : Math.abs(r[1] - 5000)), main = use.find((r) => r[2] & LH_MAIN) || use.reduce((a, b) => (off(b) < off(a) ? b : a));
+  return [at, main[0], main[1], fairLine(use), open.length ? 0 : bare.length ? 2 : 1];
 }
 const moved = (a, b) => !a || a[1] !== b[1] || a[4] !== b[4] || (a[3] !== null && b[3] !== null ? Math.abs(a[3] - b[3]) >= 0.25 : Math.abs(a[2] - b[2]) >= 100);
 
 /* a bookmaker that lists the teams the other way round is turned to the game's own order */
 const SWAP = { 227: "228", 228: "227", 69: "70", 70: "69" };
-const turnRow = (key, r) => (key === "219" || key === "223" ? [key === "223" ? 0 - r[0] : r[0], 1e4 - r[1], r[2]].concat(r.length > 3 ? [r[4], r[3]] : []) : r);
+const turnRow = (key, r) => (key === "219" || key === "223" ? [key === "223" ? 0 - r[0] : r[0], r[1] === null ? null : 1e4 - r[1], r[2]].concat(r.length > 3 ? [r[4], r[3]] : []) : r);
 export function turn(m) { const out = {}; for (const k of Object.keys(m)) out[SWAP[k] || k] = m[k].map((r) => turnRow(k, r)); return out; }
 function turnBook(b) {
   const m = {};
   for (const k of Object.keys(b.m)) { const x = b.m[k], rows = (v) => v && [v[0], v[1].map((r) => turnRow(k, r))], side = k === "219" || k === "223";
-    m[SWAP[k] || k] = { o: rows(x.o), c: rows(x.c), mv: side ? x.mv.map((v) => [v[0], k === "223" ? 0 - v[1] : v[1], 1e4 - v[2], v[3] === null ? null : 0 - v[3], v[4]]) : x.mv }; }
+    m[SWAP[k] || k] = { p: x.p, o: rows(x.o), c: rows(x.c), mv: side ? x.mv.map((v) => [v[0], k === "223" ? 0 - v[1] : v[1], v[2] === null ? null : 1e4 - v[2], v[3] === null ? null : 0 - v[3], v[4]]) : x.mv }; }
   return Object.assign({}, b, { m, rev: 1 });
 }
 
@@ -47,12 +47,15 @@ function gameAt(st, id, start) {
   const games = st.days.get(day), g = games[id] || (games[id] = {});
   st.at.set(id, day); st.changed.add(day); return g;
 }
+const FULL = new Set(["219", "223", "225"]); /* the full game: its lines say how early and how late a game was seen */
 function addLines(book, at, m) {
   if (at <= (book.seen || 0)) return false; /* a piece folded before */
   book.seen = at; book.n = (book.n || 0) + 1; book.m = book.m || {};
   for (const k of Object.keys(m)) {
-    const x = book.m[k] || (book.m[k] = { o: null, c: null, mv: [] }), v = look(at, m[k]);
-    if (!v[4]) { if (!x.o) x.o = [at, m[k]]; x.c = [at, m[k]]; book.first = book.first || at; book.last = at; }
+    const x = book.m[k] || (book.m[k] = { o: null, c: null, mv: [] }), v = look(at, m[k]), bet = v[4] === 0;
+    /* the first and the last list of lines: open ones, or lines without a price as long as the market was never open (p) */
+    if (bet || (v[4] === 2 && !x.p)) { if (!x.o || (bet && !x.p)) x.o = [at, m[k]]; x.c = [at, m[k]]; if (bet) x.p = 1; }
+    if (v[4] !== 1 && FULL.has(k)) { book.first = book.first || at; book.last = at; }
     if (moved(x.mv[x.mv.length - 1], v)) x.mv.push(v);
   }
   return true;
@@ -117,19 +120,18 @@ export function coverage(games, now) {
   return { games: all.length, both: all.filter((g) => g.sb && g.cb).length, sb: book("sb"), cb: book("cb"), score: pct(all.filter((g) => g.r).length, all.length) };
 }
 
-/* what both bookmakers last answered, read from the Worker's own copies: times and counts only */
-export async function sourceHealth(read, now) {
-  const get = async (k) => { try { return JSON.parse(await read(k)); } catch (_e) { return null; } }, ago = (t) => (Number(t) > 0 ? Math.round((now - t) / 60e3) + " min ago" : "never"), out = [];
-  const m = await get("bb-sb-snapshot/v1/meta.json") || {}, i = await get("bb-sb-snapshot/v1/index.json") || {};
-  out.push("SportyBet list: asked " + ago(m.lastAt) + ", last answer " + ago(m.lastOkAt) + ", " + (m.dayCount || 0) + " reads on " + m.day + ", " + (i.n || 0) + " games on " + (i.pages || 0) + " pages; last error " + (m.lastErr || "none") + ", refused " + (m.limitedTotal || 0) + " times" + (Number(m.pausedUntil) > now ? ", paused for " + Math.round((m.pausedUntil - now) / 60e3) + " more min" : "") + "; run after the last read finished " + ago(m.lastCron && m.lastCron.at) + ".");
-  out.push("SportyBet reads: " + (m.log || []).map((x) => new Date(x.at).toISOString().slice(5, 16) + " page " + x.page + " " + (x.error || x.limited ? "FAILED " + (x.error || "limit") : x.rows + " games")).join(" | "));
-  for (const d of [0, 1, 2]) {
-    const day = dayOf(now + d * DAY), text = await read("cloudbet/v1/fx/" + day + ".json"); let j = null; try { j = JSON.parse(text); } catch (_e) { j = null; }
-    if (!j) { out.push("Cloudbet list " + day + ": no copy"); continue; }
-    const ev = (j.competitions || []).flatMap((c) => (c && c.events) || []), lines = ev.filter((e) => e && e.markets && Object.keys(e.markets).length), st = {}; ev.forEach((e) => { st[e.status] = (st[e.status] || 0) + 1; });
-    out.push("Cloudbet list " + day + ": " + (j.competitions || []).length + " leagues, " + ev.length + " games, " + lines.length + " with lines, " + Math.round(text.length / 1024) + " kB; " + JSON.stringify(st) + (d === 0 && ev[0] ? "; a game holds " + Object.keys(ev[0]).join(", ") : ""));
-  }
-  return out;
+/* when SportyBet last answered the Worker, read from the Worker's own copy: times and counts only */
+export async function sportyHealth(read, now) {
+  const get = async (k) => { try { return JSON.parse(await read(k)); } catch (_e) { return null; } }, ago = (t) => (Number(t) > 0 ? Math.round((now - t) / 60e3) + " min ago" : "never");
+  const m = await get("bb-sb-snapshot/v1/meta.json") || {}, i = await get("bb-sb-snapshot/v1/index.json") || {}, log = m.log || [], good = log.filter((x) => !x.limited && !x.error).length;
+  return ["SportyBet list: asked " + ago(m.lastAt) + ", last answer " + ago(m.lastOkAt) + ", " + (m.dayCount || 0) + " reads on " + m.day + ", " + (i.n || 0) + " games on " + (i.pages || 0) + " pages; last error " + (m.lastErr || "none") + ", refused " + (m.limitedTotal || 0) + " times" + (Number(m.pausedUntil) > now ? ", paused for " + Math.round((m.pausedUntil - now) / 60e3) + " more min" : "") + "; answered " + good + " of its last " + log.length + " reads.",
+    "SportyBet reads: " + log.map((x) => new Date(x.at).toISOString().slice(5, 16) + " page " + x.page + " " + (x.error || x.limited ? "FAILED " + (x.error || "limit") : x.rows + " games")).join(" | ")];
+}
+/* what the folded pieces held: a source that answers without lines has to be seen */
+export function pieceCount() { return { sb: { pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0 }, cb: { pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0 }, sr: { pieces: 0, looks: 0, ids: new Set(), open: 0, bare: 0, shut: 0 } }; }
+export function countPiece(all, piece) {
+  const c = all[piece.src]; if (!c) return; c.pieces++;
+  for (const g of piece.g) { c.looks++; c.ids.add(g.i); if (piece.src !== "sr" && g.m["225"]) c[["open", "shut", "bare"][look(0, g.m["225"])[4]]]++; }
 }
 
 async function main() {
@@ -152,18 +154,19 @@ async function main() {
   console.log("Recorder state:", JSON.stringify(state));
   const keys = (await list(RAW)).filter(keyAt).sort((a, b) => keyAt(a) - keyAt(b)), have = (await list(DAYS)).map((k) => (/(\d{4}-\d\d-\d\d)\.json\.gz$/.exec(k) || [])[1]).filter(Boolean);
   const kind = (s) => keys.filter((k) => k.startsWith(RAW + s + "-")).length;
-  for (const line of await sourceHealth(async (k) => { const r = await call(obj(k)); return r.ok ? await r.text() : null; }, now)) console.log(line);
+  for (const line of await sportyHealth(async (k) => { const r = await call(obj(k)); return r.ok ? await r.text() : null; }, now)) console.log(line);
   console.log("Pieces waiting: " + keys.length + " (SportyBet " + kind("sb") + ", Cloudbet " + kind("cb") + ", scores " + kind("sr") + "); day files: " + have.length);
   if (!keys.length) { if (WRITE) { console.log("::error::No line pieces were saved since the last run: the recorder is not working."); process.exit(1); } return; }
   const st = newStore(), from = dayOf(keyAt(keys[0]) - 4 * DAY);
   for (const day of have.filter((d) => d >= from)) { const r = await call(obj(DAYS + day + ".json.gz")); if (!r.ok) throw new Error("day file " + day + " could not be read"); loadDay(st, day, JSON.parse(zlib.gunzipSync(Buffer.from(await r.arrayBuffer())).toString("utf8"))); }
-  const done = []; let bad = 0, rows = 0;
+  const done = [], seen = pieceCount(); let bad = 0, rows = 0;
   for (let i = 0; i < keys.length; i += 8) {
     const got = await Promise.all(keys.slice(i, i + 8).map(async (k) => { const r = await call(obj(k)); return [k, r.ok ? await r.text() : null]; }));
-    for (const [k, text] of got) { let p = null; try { p = JSON.parse(text); } catch (_e) { p = null; } if (!p || p.v !== 1 || !Array.isArray(p.g)) { bad++; continue; } rows += foldPiece(st, p); done.push(k); }
+    for (const [k, text] of got) { let p = null; try { p = JSON.parse(text); if (p.src === "cb" && p.raw) p = lhPackCloudbet(p.raw, p.at); } catch (_e) { p = null; } if (!p || p.v !== 1 || !Array.isArray(p.g)) { bad++; continue; } rows += foldPiece(st, p); countPiece(seen, p); done.push(k); }
   }
   const j = joinCloudbet(st, workerMatcher(fs.readFileSync(new URL("../new-worker.js", import.meta.url), "utf8")));
   console.log("Folded " + done.length + " pieces (" + rows + " looks at a game), " + bad + " unreadable. Cloudbet games joined to their game: " + j.joined + ", not found: " + j.open + ".");
+  for (const [src, name] of [["sb", "SportyBet"], ["cb", "Cloudbet"], ["sr", "Scores"]]) { const c = seen[src]; console.log(name + ": " + c.pieces + " pieces, " + c.ids.size + " games, " + c.looks + " looks" + (src === "sr" ? "" : "; full-game total open " + c.open + ", without a price " + c.bare + ", closed " + c.shut) + "."); }
   let bytes = 0; const changed = [...st.changed].sort();
   for (const day of changed) {
     const gz = zlib.gzipSync(JSON.stringify({ v: 1, day, at: now, games: st.days.get(day) }), { level: 9 }); bytes += gz.length;
@@ -178,5 +181,7 @@ async function main() {
   await call(obj(LH_PREFIX + "coverage.json"), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ v: 1, at: now, days }) });
   for (let i = 0; i < done.length; i += 8) await Promise.all(done.slice(i, i + 8).map((k) => call(obj(k), { method: "DELETE" })));
   console.log("Deleted " + done.length + " folded pieces.");
+  if (!seen.sb.looks) console.log("::warning::No SportyBet line was saved since the last run: SportyBet let no read through.");
+  if (!seen.cb.looks || !seen.sr.looks) { console.log("::error::" + (seen.cb.looks ? "No score list" : "No Cloudbet line") + " was saved since the last run: that part of the recorder is not working."); process.exit(1); }
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((e) => { console.log("::error::Line history: " + (e && e.message || e)); process.exit(1); });

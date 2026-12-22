@@ -111,3 +111,15 @@ st = gql("""query($a:String!,$s:Time!,$u:Time!){viewer{accounts(filter:{accountT
 print("== R2 storage (free limit 10 GB) ==")
 for r in show("R2 storage", st, lambda x: x["r2StorageAdaptiveGroups"]):
     m = r["max"]; print(f"{r['dimensions']['bucketName']}: {m['objectCount']} files, {(m['payloadSize'] + m['metadataSize']) / 1e6:.1f} MB")
+
+# The timer runs of the last 24 hours: how much computing time they took and whether any was cut off (a free run is meant to take about 10 ms)
+cr = gql("""query($a:String!,$s:Time!,$u:Time!){viewer{accounts(filter:{accountTag:$a}){
+  workersInvocationsScheduled(limit:1000,filter:{datetime_geq:$s,datetime_leq:$u}){cron cpuTimeUs datetime scriptName status}}}}""", V24)
+rows = show("Timer runs", cr, lambda x: x["workersInvocationsScheduled"]); per = {}
+for r in rows: per.setdefault((r["scriptName"], r["datetime"][:13]), []).append((r["cpuTimeUs"] / 1000, r["status"]))
+print("== Timer runs per hour, last 24 h: runs, computing time in ms (middle, largest), runs that did not succeed ==")
+for k in sorted(per):
+    ms = sorted(x[0] for x in per[k]); bad = {}
+    for x in per[k]:
+        if x[1] != "success": bad[x[1]] = bad.get(x[1], 0) + 1
+    print(f"{k[0]} {k[1][5:].replace('T', ' ')}h: {len(ms)} runs, {ms[len(ms) // 2]:.0f} / {ms[-1]:.0f} ms{'  ' + json.dumps(bad) if bad else ''}")
