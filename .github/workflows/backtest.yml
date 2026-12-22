@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: "fill (read the past seasons), replay (play them again), both, check (the replay beside the app's saved predictions), ratings (rate all teams, the saved predictions and the games to come), bench (compare ways of rating, only reads), or daily (all of them)"
+        description: "fill (read the past seasons), replay (play them again), both, check (the replay beside the app's saved predictions), ratings (rate all teams, the saved predictions and the games to come), own (the ratings on the app's own finished lines, by market), bench (compare ways of rating, only reads), or daily (all of them)"
         required: false
         default: "replay"
       mode:
@@ -50,7 +50,7 @@ jobs:
           MODE: ${{ github.event.inputs.mode || 'write' }}
           MAX: ${{ github.event.inputs.max || '0' }}
         run: |
-          if [ "$WHAT" = "bench" ]; then node tools/ratings-bench.mjs; exit 0; fi
+          if [ "$WHAT" = "bench" ]; then node tools/ratings-bench.mjs; exit 0; fi; if [ "$WHAT" = "own" ]; then node tools/ratings-bench.mjs --own; exit 0; fi
           set -- "--max=$MAX"; W=""; bad=0
           case "$WHAT" in fill) set -- "$@" --fill;; replay) set -- "$@" --replay;; check) set -- "$@" --check;; daily) set -- "$@" --fill --replay --check;; *) set -- "$@" --fill --replay;; esac
           if [ "$MODE" = "write" ]; then W="--write"; fi

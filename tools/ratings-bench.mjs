@@ -1,6 +1,6 @@
 /* Design: A bench for the team ratings. It follows the total and the margin of all stored games with several settings at the same time, alone and
    together (weighed by how near each was in this competition so far, as the ratings do it), and prints how far each was from the results. It only reads. CF_TOKEN=... CF_ACC=... node tools/ratings-bench.mjs */
-import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url";
+import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js"); import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url";
 import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { LATER_FROM } from "./backtest-core.mjs"; import { prepare, track, RATING, MARGIN, TOTAL } from "./ratings-core.mjs";
 const text = (c) => c.spread + "/" + c.fade + "/" + c.keep + " " + c.level + "/" + c.levelNew, more = (stat, list) => list.map(([spread, fade, keep, level, levelNew]) => Object.assign({}, RATING[stat][0], { spread, fade, keep, level, levelNew }));
 /* the ways in use come first, then the ones to try, then groups of them working together */
@@ -20,8 +20,17 @@ export function bench(file) {
   return { ut: file.ut, out };
 }
 if (!isMainThread && workerData && workerData.bench) { const store = openStore(); for (const ut of workerData.bench) parentPort.postMessage(bench(await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"))); }
+/* the ratings and the live formula on the app's own finished lines, in the groups of markets that have most in common; totals only, no game and no team */
+async function judge(store) {
+  const base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz"), rated = await store.json(SS_PREFIX + "rated.json.gz"), rows = E.flatten(Object.values((base && base.batches) || {})), now = Date.now(), rep = E.ratedReport(rows, rated, null, now); if (!rep) return;
+  const R = E.honestWalk(rows.map(E.ratedRow).filter(Boolean), { nowMs: now, policy: { trustStart: E.RATED_POLICY.trustStart } }).judged, same = new Set(R.map((i) => i.row.key)), A = E.honestWalk(E.honestRows(rows), { nowMs: now }).judged.filter((i) => same.has(i.row.key) && i.row.wonMain !== null).map((i) => ({ p: i.main, row: { game: i.row.game, market: i.row.market, from: i.row.from, won: i.row.wonMain } }));
+  const group = { "full game": /^ft$/, "teams": /^team_/, "halves": /^h[12]$/, "teams, first half": /^h1_team/, "quarters": /^q/, "handicap": /^handicap$/, "all but quarters and handicap": /^(ft|team_|h1|h2)/, "everything": /./ }, pc = (x) => (100 * x).toFixed(1) + "%", mean = (l) => E.honestMean(l, (i) => i.row.won);
+  const say = (l) => { const a = mean(l); return a.n + " lines won " + pc(a.mean) + " +-" + pc(a.se) + E.RATED_POLICY.bars.filter((b) => b > 0.5).map((b) => { const m = mean(l.filter((i) => i.p >= b)); return m.n ? "; " + b + ": " + m.n + " " + pc(m.mean) : ""; }).join(""); };
+  console.log("\nThe app's own finished lines, ratings " + rep.v + " | live formula, both by an honest chance learnt from earlier games only:"); for (const [k, x] of Object.entries(group)) { console.log("  " + k + ": ratings " + say(R.filter((i) => x.test(i.row.market)))); console.log("      formula " + say(A.filter((i) => x.test(i.row.market)))); }
+  const month = (i) => new Date(i.row.from).toISOString().slice(0, 7); for (const m of [...new Set(R.map(month))].sort()) console.log("  " + m + ": ratings " + say(R.filter((i) => month(i) === m)));
+}
 async function run() {
-  const store = openStore(), index = await store.json(SS_PREFIX + "index.json"), list = Object.entries(index.leagues).filter((x) => x[1].games >= 30).sort((x, y) => y[1].games - x[1].games).map((x) => x[0]), N = 4, group = { 648: "NCAA men", 21384: "NCAA women", 132: "NBA" }, sum = [{}, {}];
+  const store = openStore(); await judge(store); if (process.argv.includes("--own")) return; const index = await store.json(SS_PREFIX + "index.json"), list = Object.entries(index.leagues).filter((x) => x[1].games >= 30).sort((x, y) => y[1].games - x[1].games).map((x) => x[0]), N = 4, group = { 648: "NCAA men", 21384: "NCAA women", 132: "NBA" }, sum = [{}, {}];
   await Promise.all(Array.from({ length: N }, (_, i) => new Promise((done, stop) => { const t = new Worker(fileURLToPath(import.meta.url), { workerData: { bench: list.filter((_x, k) => k % N === i) } }); t.on("error", stop); t.on("exit", (c) => (c ? stop(new Error("a thread stopped")) : done()));
     t.on("message", (m) => { for (const s of [TOTAL, MARGIN]) for (const g of ["all", group[m.ut] || "others"]) for (const k of Object.keys(m.out[s])) { const o = m.out[s][k], c = (sum[s][g] = sum[s][g] || {})[k] || (sum[s][g][k] = { n: 0, w: WAYS[s].map(() => [0, 0, 0]) }); c.n += o.n; o.w.forEach((v, j) => v.forEach((x, y) => { c.w[j][y] += x; })); } }); })));
   for (const s of [TOTAL, MARGIN]) {

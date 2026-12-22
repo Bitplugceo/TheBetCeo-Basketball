@@ -313,6 +313,7 @@ async function main() {
     console.log("  " + said("New games", rt.test)); console.log("  " + said("Older games", rt.before)); console.log("  Trust: " + JSON.stringify(Object.fromEntries(Object.entries(rt.params.trust).filter(e => !/\|/.test(e[0])))) + (rt.needs.length ? ". Still missing: " + rt.needs.join("; ") : "") + ".");
     console.log("  The app's own rating beside this one: " + (rt.app && rt.app.games ? rt.app.games + " games, typical gap " + rt.app.typical + " points, within one point in " + pc(rt.app.near) : "no game saved with one yet") + "." + (rt.app && rt.app.lastDay ? " Of the last day's " + rt.app.lastDay + " new games that could be rated, " + rt.app.lastDayOwn + " carry it." : ""));
     if (rt.app && rt.app.lastDay >= 10 && rt.app.lastDayOwn < rt.app.lastDay / 2) console.log("::warning::The app saved its own team rating with only " + rt.app.lastDayOwn + " of " + rt.app.lastDay + " new games: look at /evidence/v1/ratings and bbTeamRatings.");
+    console.log("  On the right side of the line, by market (lines, won; picks from " + pc(rt.rule.play) + " on, won): " + Object.keys(rt.markets || {}).sort().map(k => { const m = rt.markets[k]; return k + " " + m.n + " " + pc(m.won) + "; " + m.picks + (m.picks ? " " + pc(m.picksWon) : ""); }).join(" | "));
     console.log("  By market (lines, line, app, ratings): " + Object.keys(rt.miss).sort().map(k => k + " " + [rt.miss[k].n, rt.miss[k].line, rt.miss[k].app, rt.miss[k].ratings].join(" ")).join(" | "));
   }
   console.log("Experiments: " + JSON.stringify(report.summary.byStatus));
