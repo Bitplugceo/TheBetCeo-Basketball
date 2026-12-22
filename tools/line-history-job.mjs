@@ -117,6 +117,21 @@ export function coverage(games, now) {
   return { games: all.length, both: all.filter((g) => g.sb && g.cb).length, sb: book("sb"), cb: book("cb"), score: pct(all.filter((g) => g.r).length, all.length) };
 }
 
+/* what both bookmakers last answered, read from the Worker's own copies: times and counts only */
+export async function sourceHealth(read, now) {
+  const get = async (k) => { try { return JSON.parse(await read(k)); } catch (_e) { return null; } }, ago = (t) => (Number(t) > 0 ? Math.round((now - t) / 60e3) + " min ago" : "never"), out = [];
+  const m = await get("bb-sb-snapshot/v1/meta.json") || {}, i = await get("bb-sb-snapshot/v1/index.json") || {};
+  out.push("SportyBet list: asked " + ago(m.lastAt) + ", last answer " + ago(m.lastOkAt) + ", " + (m.dayCount || 0) + " reads on " + m.day + ", " + (i.n || 0) + " games on " + (i.pages || 0) + " pages; last error " + (m.lastErr || "none") + ", refused " + (m.limitedTotal || 0) + " times" + (Number(m.pausedUntil) > now ? ", paused for " + Math.round((m.pausedUntil - now) / 60e3) + " more min" : "") + "; run after the last read finished " + ago(m.lastCron && m.lastCron.at) + ".");
+  out.push("SportyBet reads: " + (m.log || []).slice(-8).map((x) => new Date(x.at).toISOString().slice(5, 16) + " page " + x.page + " " + (x.error || x.limited ? "FAILED " + (x.error || "limit") : x.rows + " games")).join(" | "));
+  for (const d of [0, 1, 2]) {
+    const day = dayOf(now + d * DAY), text = await read("cloudbet/v1/fx/" + day + ".json"); let j = null; try { j = JSON.parse(text); } catch (_e) { j = null; }
+    if (!j) { out.push("Cloudbet list " + day + ": no copy"); continue; }
+    const ev = (j.competitions || []).flatMap((c) => (c && c.events) || []), lines = ev.filter((e) => e && e.markets && Object.keys(e.markets).length), st = {}; ev.forEach((e) => { st[e.status] = (st[e.status] || 0) + 1; });
+    out.push("Cloudbet list " + day + ": " + (j.competitions || []).length + " leagues, " + ev.length + " games, " + lines.length + " with lines, " + Math.round(text.length / 1024) + " kB; " + JSON.stringify(st) + (d === 0 && ev[0] ? "; a game holds " + Object.keys(ev[0]).join(", ") : ""));
+  }
+  return out;
+}
+
 async function main() {
   const T = String(process.env.CF_TOKEN || "").trim(), A = String(process.env.CF_ACC || "").trim(), WRITE = process.argv.includes("--write");
   if (!T || !A) { console.log("CF_TOKEN and CF_ACC are needed."); process.exit(1); }
@@ -137,6 +152,7 @@ async function main() {
   console.log("Recorder state:", JSON.stringify(state));
   const keys = (await list(RAW)).filter(keyAt).sort((a, b) => keyAt(a) - keyAt(b)), have = (await list(DAYS)).map((k) => (/(\d{4}-\d\d-\d\d)\.json\.gz$/.exec(k) || [])[1]).filter(Boolean);
   const kind = (s) => keys.filter((k) => k.startsWith(RAW + s + "-")).length;
+  for (const line of await sourceHealth(async (k) => { const r = await call(obj(k)); return r.ok ? await r.text() : null; }, now)) console.log(line);
   console.log("Pieces waiting: " + keys.length + " (SportyBet " + kind("sb") + ", Cloudbet " + kind("cb") + ", scores " + kind("sr") + "); day files: " + have.length);
   if (!keys.length) { if (WRITE) { console.log("::error::No line pieces were saved since the last run: the recorder is not working."); process.exit(1); } return; }
   const st = newStore(), from = dayOf(keyAt(keys[0]) - 4 * DAY);
