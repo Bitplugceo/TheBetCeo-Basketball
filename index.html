@@ -101223,7 +101223,7 @@ setInterval(function () { if (typeof document === "undefined" || !document.hidde
 "use strict";
 /* Design: The team ratings of the coming games, made by the server every day (tools/ratings-job.mjs). The app reads that file at the start and every
    three hours, finds its own game in it while it predicts, and saves the rating with the prediction. The learner judges it there; no pick uses it. */
-var EVERY_MS = 3 * 36e5, st = { file: null, at: 0, error: null, last: null }, busy = null;
+var EVERY_MS = 3 * 36e5, st = { file: null, at: 0, error: null, last: null, newSeasons: 0 }, busy = null;
 function pull(force) {
   if (busy) return busy;
   if (!force && st.file && Date.now() - st.at < EVERY_MS) return Promise.resolve(st.file);
@@ -101232,11 +101232,22 @@ function pull(force) {
       var base = typeof BB_WORKER_BASE_URL === "string" ? BB_WORKER_BASE_URL.replace(/\/+$/, "") : ""; if (!base) return st.file;
       var res = await fetch(base + "/evidence/v1/ratings"); if (!res.ok) throw new Error("HTTP " + res.status);
       var file = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).json(); if (!file || file.v !== 1 || !file.leagues) throw new Error("not a ratings file");
-      st.file = file; st.at = Date.now(); st.error = null;
+      st.file = file; st.at = Date.now(); st.error = null; st.newSeasons += seasons(file);
     } catch (e) { st.error = String(e && e.message || e); } finally { busy = null; }
     return st.file;
   })();
   return busy;
+}
+/* A new season stands in that file before its first game, so nobody has to write its number into the app's list by hand. Only a competition that belongs
+   to one league of the app, and a league with one competition, is filled in. */
+function seasons(file) {
+  var all = typeof SR_LEAGUES === "object" && SR_LEAGUES || {}, names = Object.keys(all), added = 0;
+  Object.keys(file.leagues).forEach(function (ut) {
+    var L = file.leagues[ut], own = names.filter(function (k) { return (all[k].ut || []).map(String).indexOf(ut) >= 0; }), spec = own.length === 1 ? all[own[0]] : null;
+    if (!spec || spec.ut.length !== 1 || spec.utBySid || !Array.isArray(spec.sids)) return;
+    (L.sids || []).map(Number).filter(function (v) { return v > 0; }).sort(function (x, y) { return x - y; }).forEach(function (sid) { if (!names.some(function (k) { return (all[k].sids || []).map(Number).indexOf(sid) >= 0; })) { spec.sids.unshift(sid); added++; } });
+  });
+  return added;
 }
 function results(id) { var el = document.getElementById(id); return String(el && el.value || "").split(/[\s,;]+/).filter(Boolean).map(Number).filter(isFinite).slice(0, 10); }
 /* the rating of the game that is being predicted, as seen from Team A, or null */

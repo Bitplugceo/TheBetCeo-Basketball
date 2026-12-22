@@ -71,7 +71,7 @@ const w = world(11), rules = appRules(fs.readFileSync(new URL("../index.html", i
   const same = K.rate({ t, a: P.team.get(501), b: P.team.get(502), neutral: 0, season: P.season.get(5025), quarters: true }), g = r.games[0], mine = w.file.games.filter((v) => v[2] === 501 || v[3] === 501).reverse()[0];
   ok("a coming game has the same numbers as a past one would", r.games.length === 2 && r.keys[0] === "acb" && g[0] === 9001 && g[4] === same.t && g[5] === same.d && g[6] === same.f && g[7] === same.m && r.h === same.h && JSON.stringify(r.q) === JSON.stringify(same.q), [g, same]);
   ok("with the last results of both teams, newest first", g[10].length === 8 && g[10][0] === sum(mine[2] === 501 ? mine[4] : mine[5]) && g[10][1] === sum(mine[2] === 501 ? mine[5] : mine[4]) && g[8] > 20, g); const fresh = K.rate({ t, a: P.team.get(501), b: -1, neutral: 1, season: 99, quarters: true }); ok("a newcomer is named as one and counts as average", r.games[1][4] === fresh.t && r.games[1][5] === fresh.d && r.games[1][8] === 0 && r.games[1][11].length === 0 && r.games[1][9] === 1);
-  ok("no game to come, nothing to store", rateNext(w.file, now) === null);
+  ok("with the running seasons, the newest first", JSON.stringify(rateNext(Object.assign({}, file, { next: [[9001, t, 501, 502, "One", "Two", 0, 7777]] }), now).sids) === JSON.stringify([7777, 5025]), r.sids); ok("no game to come, nothing to store", rateNext(w.file, now) === null);
 }
 /* the app finds its game in that file by the last results, and sees it from its own side */
 {

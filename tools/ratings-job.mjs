@@ -2,7 +2,7 @@
    how near the ratings and the live formula were on the past games, the ratings of every saved prediction of the app as they stood when it was made (for
    the learner), and the ratings of the games still to come (for the app). It asks the storage directly and uses none of the Worker's daily requests.
      bb-seasons/v1/rated.json.gz   { v, id, at, past, games: { "<league>|<game>": { t, d, f, m, h, q } } }
-     bb-seasons/v1/next.json.gz    { v, id, at, leagues: { "<competition>": { keys, h, q, games: [[game, start (s), home, away, t, d, f, m, earlier games, neutral, last games of home, of away], ...] } } }
+     bb-seasons/v1/next.json.gz    { v, id, at, leagues: { "<competition>": { keys, sids: its running seasons, newest first, h, q, games: [[game, start (s), home, away, t, d, f, m, earlier games, neutral, last games of home, of away], ...] } } }
    CF_TOKEN=... CF_ACC=... node tools/ratings-job.mjs [--write] */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, linkSaved, LIVE, LATER_FROM, MARKETS } from "./backtest-core.mjs"; import { prepare, follow, RATING_ID } from "./ratings-core.mjs";
@@ -30,7 +30,8 @@ export function rateNext(file, now, P = prepare(file)) {
   const count = new Map(), last = new Map(), four = !!P.rows[P.rows.length - 1].quarters; for (const g of file.games) for (const [me, x, y] of [[g[2], add(g[4]), add(g[5])], [g[3], add(g[5]), add(g[4])]]) { count.set(me, (count.get(me) || 0) + 1); last.set(me, [x, y, ...(last.get(me) || [])].slice(0, 8)); }
   const no = (m, k, none) => (m.has(k) ? m.get(k) : none); let part = null;
   const games = next.map((g) => { const r = K.rate({ t: g[1], a: no(P.team, g[2], -1), b: no(P.team, g[3], -1), neutral: g[6], season: no(P.season, g[7], P.season.size), quarters: four }); part = r; return [g[0], g[1], g[4], g[5], r.t, r.d, r.f, r.m, Math.min(count.get(g[2]) || 0, count.get(g[3]) || 0), g[6], last.get(g[2]) || [], last.get(g[3]) || []]; });
-  return Object.assign({ keys: file.keys || [], h: part.h }, part.q ? { q: part.q } : {}, { games });
+  const sids = [...new Set([...next.map((g) => g[7]), ...file.games.filter((g) => g[1] * 1000 > now - 120 * 864e5).map((g) => g[9])])].sort((x, y) => y - x);
+  return Object.assign({ keys: file.keys || [], sids, h: part.h }, part.q ? { q: part.q } : {}, { games });
 }
 
 if (!isMainThread && workerData && workerData.rate) {
