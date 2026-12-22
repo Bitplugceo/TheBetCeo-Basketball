@@ -123,6 +123,14 @@ async function runCheck() {
     const by = {}; for (const r of R) { const half = Object.assign({}, LIVE, { g: 0.5 }), n = [LIVE, half, Object.assign({}, LIVE, { g: 0.6 })].map((c) => E.marketNumber(under(r.game, c), null, r.market)); if (!n.every(isFinite)) continue; const x = by[r.market] || (by[r.market] = { n: 0, line: 0, now: 0, half: 0, six: 0, d: 0, dd: 0 }), m = n.map((v) => Math.abs(r.actual - v)); x.n++; x.line += Math.abs(r.actual - r.line); x.now += m[0]; x.half += m[1]; x.six += m[2]; x.d += m[1] - m[0]; x.dd += (m[1] - m[0]) ** 2; }
     console.log(name); for (const k of Object.keys(by).sort()) { const x = by[k], d = x.d / x.n; console.log("  " + k + ": " + x.n + " games | the line " + r3(x.line / x.n) + " | formula now (g 1) " + r3(x.now / x.n) + " | g 0.6 " + r3(x.six / x.n) + " | g 0.5 " + r3(x.half / x.n) + " (" + r3(d) + " +-" + r3(Math.sqrt(Math.max(0, x.dd / x.n - d * d) / x.n)) + ")"); }
   };
+  /* the picks each strength would have made on those games: at the bookmaker's main line and today's threshold of the league */
+  const JOB = require("./evidence-job.js"), limit = JOB.thresholdMap(JOB.leagueThresholdTable(), rowsAll), kinds = [["g 1 (now)", LIVE], ["g 0.6", Object.assign({}, LIVE, { g: 0.6 })], ["g 0.5 (until 16 Dec)", Object.assign({}, LIVE, { g: 0.5 })]], score = {};
+  for (const r of rows) {
+    if (!E.TOTAL_MARKETS.includes(r.market)) continue; const line = E.decisionView(r).line, need = limit[r.league + "|" + r.market], n = kinds.map((k) => E.marketNumber(under(r.game, k[1]), null, r.market)); if (!(line > 0) || !(need > 0) || !n.every(isFinite)) continue;
+    n.forEach((v, i) => { for (const m of [r.market, "all markets"]) { const x = (score[m] = score[m] || kinds.map(() => ({ n: 0, w: 0, l: 0 })))[i]; x.n++; if (Math.abs(v - line) >= need && r.actual !== line) x[(v > line) === (r.actual > line) ? "w" : "l"]++; } });
+  }
+  console.log("Picks each strength would have made on these games (main line, today's thresholds): won of made");
+  for (const m of Object.keys(score).sort()) console.log("  " + m + ": " + score[m][0].n + " lines | " + score[m].map((x, i) => kinds[i][0] + " " + x.w + " of " + (x.w + x.l) + (x.w + x.l ? " (" + (100 * x.w / (x.w + x.l)).toFixed(1) + "%)" : "")).join(" | "));
   show("Your own finished games with a line, average miss:", rows); show("The same, only games of last ten full lists:", rows.filter((r) => r.seriesDepth >= 10));
 }
 /* each part runs even when the one before it failed: yesterday's seasons can still be played again */
