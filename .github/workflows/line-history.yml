@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "dry (only show the coverage), write, or waiting (finished games without a result, only reads)"
+        description: "dry (only show the coverage), write, waiting (finished games without a result) or record (main line and safer lines, totals); the last two only read"
         required: false
         default: "dry"
 
@@ -31,4 +31,4 @@ jobs:
           CF_ACC: c5da7775c48475130285f1ebafd15c20
           MODE: ${{ github.event.inputs.mode || 'dry' }}
         run: |
-          if [ "$MODE" = "waiting" ]; then node tools/waiting-games.mjs; elif [ "$MODE" = "write" ]; then node tools/line-history-job.mjs --write; else node tools/line-history-job.mjs; fi
+          if [ "$MODE" = "waiting" ]; then node tools/waiting-games.mjs; elif [ "$MODE" = "record" ]; then node tools/record-job.mjs; elif [ "$MODE" = "write" ]; then node tools/line-history-job.mjs --write; else node tools/line-history-job.mjs; fi
