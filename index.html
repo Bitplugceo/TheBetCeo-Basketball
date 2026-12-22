@@ -58891,6 +58891,32 @@ meta.seasonId = scope.seasonCode;
 return meta;
 }
 /* END LOCKED INPUT */
+/* Design: a game that only a bookmaker lists carries no season of the league's own feed, so the finished games of both teams would count as games of another
+   competition, the second half would stay empty and every market would end as NO PLAY. The feed's own entry of the same two teams, not played yet and closest in
+   time, gives the game its competition and season. */
+function bbEuroGiveFeedIdentity(option, league, codeA, codeB, games) {
+const ds = option && option.dataset;
+if (!ds || ds.feedSeasonCode && ds.feedProvider && ds.feedCompetitionCode) return false;
+const start = bbParseEventTimeMs(ds.eventDate);
+if (!Number.isFinite(start) || !codeA || !codeB) return false;
+let best = null, bestGap = 45 * 864e5;
+for (const g of games || []) {
+if (!g || euroleagueGameIsPlayed(g)) continue;
+const h = bbEuroGameSideCode(g.home || g.local), a = bbEuroGameSideCode(g.away || g.road);
+if (!(h === codeA && a === codeB || h === codeB && a === codeA)) continue;
+const gap = Math.abs(bbParseEventTimeMs(g.date) - start);
+if (gap < bestGap) {
+best = g;
+bestGap = gap;
+}
+}
+if (!best || !bbH2HVerifyIncrowdEuroFeedScope(best, league).verified) return false;
+ds.feedSeasonCode = String(best.__bbSeasonCode);
+ds.feedProvider = String(best.__bbSourceProvider);
+ds.feedCompetitionCode = String(best.__bbFeedCompetitionCode);
+if (!ds.sourceEventId) ds.sourceEventId = String(best.id || best.identifier || "");
+return true;
+}
 /* LOCKED INPUT fetchEuroleagueCore: owner order, do not change. */
 async function fetchEuroleagueCore(league, teamAName, teamBName) {
 if (typeof window.__espnCoreFetchGen !== "number") window.__espnCoreFetchGen = 0;
@@ -58965,6 +58991,7 @@ return bbEuroGameSideCode(sides.home) === code || bbEuroGameSideCode(sides.away)
 const _noDataMsg = (name, code) => safeText(name) + " (" + safeText(code) + "): only " + _playedCount(code) + " played game(s) found ❌";
 setStatusHTML('<span class="spinner"></span>Building recent games for Last-10 form from Incrowd feeds...', "loading");
 const selectedFixture = getSelectedFixtureOption();
+bbEuroGiveFeedIdentity(selectedFixture, league, teamAId, teamBId, allGames);
 const _asOfFixture = selectedFixture?.dataset?.eventDate || "";
 const _fixtureGameId = String(selectedFixture?.dataset?.sourceEventId || (selectedFixture?.dataset?.source === "incrowd" || selectedFixture?.dataset?.source === "euroleague" || selectedFixture?.dataset?.source === "eurocup" ? selectedFixture?.value || "" : ""));
 const _ledgerCompetitionId = "euroleague:" + String(competition).toUpperCase();
@@ -59017,6 +59044,8 @@ _set("1HAllowed", stats.h1Allowed);
 };
 _write("a", _a2);
 _write("b", _b2);
+/* Design: the rows hold up to twenty games here. They are cut to the ten newest like after the first load, or the quarter boxes stay empty and every market ends as NO PLAY. */
+if (typeof window.bb10NormalizeFetchedHistories === "function") window.bb10NormalizeFetchedHistories(league);
 try {
 bbQxSetDirect("A", teamAId, _a2);
 bbQxSetDirect("B", teamBId, _b2);
