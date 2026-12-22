@@ -32,15 +32,5 @@ for (const x of [...per.values()].sort((p, q) => p.b.eventDateMs - q.b.eventDate
   const allCopies = keys.flatMap((k) => groups[k]); console.log("  all copies of tracked picks: " + allCopies.length + " records, W-L-P-other " + wlp(allCopies) + ", still in the tracker " + allCopies.filter((b) => own.has(b.id)).length);
   const other = new Set(all.filter((b) => !String(b.id).startsWith(TRACKED) && b.reconstructed !== true && Object.keys((b.omegaCtx && b.omegaCtx.series) || {}).length).map((b) => String(b.league || "").toLowerCase() + "|" + String(b.eventKey || b.eventId || ""))); console.log("  games that also have a full record with inputs: " + wait.filter((k) => other.has(k)).length);
   const by = {}; for (const k of wait) { const l = k.split("|")[0]; by[l] = (by[l] || 0) + 1; } console.log("  by league: " + Object.entries(by).sort((p, q) => q[1] - p[1]).map(([k, v]) => k + " " + v).join(", "));
-  /* Design: With --delete the copies of picks that the tracker still holds with the same result leave the learner (owner's order of 22 Dec 2026).
-     Their numbers go into the list of deleted records first, so no device and no job brings them back. Records whose pick is nowhere else stay. */
-  if (process.argv.includes("--delete")) {
-    const key = "learn/" + user + "/tombstones.json", ids = same.map((b) => String(b.id)).filter((id) => /^BBAL-LEGACY-TRACKER-[a-z0-9]+$/.test(id)), before = (await store.json(key)) || [];
-    if (!Array.isArray(before) || before.length + ids.length > 20000) throw new Error("the list of deleted records is not as expected; nothing was deleted");
-    await store.save(key, [...new Set([...before.map(String), ...ids])]); const after = new Set(await store.json(key)); if (!ids.every((id) => after.has(id)) || !before.every((id) => after.has(String(id)))) throw new Error("the list of deleted records was not saved as sent; nothing was deleted");
-    const doomed = new Set(ids), files = []; for (const kind of ["b", "r"]) for (const k of await store.list("learn/" + user + "/" + kind + "/")) if (doomed.has(k.split("/").pop())) files.push(k);
-    let gone = 0; const t0 = Date.now(); for (const k of files) { if (await store.remove(k)) gone++; const due = t0 + (gone + 1) * 290, wait_ = due - Date.now(); if (wait_ > 0) await new Promise((f) => setTimeout(f, wait_)); }
-    console.log("Deleted: " + ids.length + " copies, " + gone + " of " + files.length + " files; the list of deleted records grew from " + before.length + " to " + after.size + ". Kept: " + (recs.length - ids.length) + " records whose pick is nowhere else.");
-  }
   const kinds = {}; for (const b of all) { const k = String(b.id).replace(/^(BBAL(?:-[A-Z][A-Z0-9]+)*).*$/, "$1"); kinds[k] = (kinds[k] || 0) + 1; } console.log("Kinds of records: " + JSON.stringify(kinds)); const tombs = await store.json("learn/" + user + "/tombstones.json"); console.log("Deleted by the owner so far: " + ((tombs && tombs.length) || 0));
 }

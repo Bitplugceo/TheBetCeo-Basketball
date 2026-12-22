@@ -50,6 +50,8 @@ function gameAt(st, id, start) {
 const FULL = new Set(["219", "223", "225"]); /* the full game: its lines say how early and how late a game was seen */
 function addLines(book, at, m) {
   if (at <= (book.seen || 0)) return false; /* a piece folded before */
+  /* s: when the bookmaker looked at this game, in minutes, each as the difference to the one before; so a line that stands still is known to have been there */
+  const min = Math.round(at / 60e3), sum = (book.s || (book.s = book.seen ? [Math.round(book.seen / 60e3)] : [])).reduce((x, y) => x + y, 0); book.s.push(min - sum);
   book.seen = at; book.n = (book.n || 0) + 1; book.m = book.m || {};
   for (const k of Object.keys(m)) {
     const x = book.m[k] || (book.m[k] = { o: null, c: null, mv: [] }), v = look(at, m[k]), bet = v[4] === 0;
