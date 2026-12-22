@@ -57,6 +57,11 @@ hours = {}
 for r in rows:
     d = r["dimensions"]; x = hours.setdefault(d["datetimeHour"][:10], {}).setdefault(d["datetimeHour"][11:13], {}); k = d["scriptName"] + ("" if d["status"] == "success" else ":" + d["status"])
     x[k] = x.get(k, 0) + r["sum"]["requests"]
+print("== Requests that did not succeed, today and yesterday, by hour ==")
+for d in sorted(hours)[-2:]:
+    for h in sorted(hours[d]):
+        bad = {k: n for k, n in hours[d][h].items() if ":" in k}
+        if bad: print(f"{d} {h}h: {json.dumps(bad, sort_keys=True)}")
 print("== Days on which all workers together went over 100,000: what was still answered after that hour ==")
 for d in sorted(hours):
     run = 0; over = None; after = {}
