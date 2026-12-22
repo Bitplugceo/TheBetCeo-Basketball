@@ -2341,7 +2341,9 @@
     if (xx > 0) share = { part: round(xy / xx, 3), se: round(Math.sqrt(err) / xx, 3), games: ks.length };
     /* the rating the app itself found and saved, beside the one worked out here for the same moment */
     var own = {}, gaps = []; rows.forEach(function (r) { var o = r.appRate, x = r.rate, n = o && x && x !== o && !own[r.eventKey] && o.v === id ? ratedNumbers(o) : null, y = n ? ratedOf(r) === null ? ratedNumbers(x) : x.numbers : null; if (n && y) { own[r.eventKey] = true; gaps.push(Math.max(Math.abs(n.ft - y.ft), Math.abs(n.winner - y.winner))); } });
-    var app = gaps.length ? { games: gaps.length, typical: round(median(gaps), 3), near: round(gaps.filter(function (v) { return v <= 1; }).length / gaps.length, 4) } : null;
+    /* of the games saved in the last day that the server could rate, how many carry the app's own rating: a silent fault on that way shows here */
+    var day = {}, dayFrom = Math.max(nowMs - 864e5, since); rows.forEach(function (r) { if (r.capturedAtMs > dayFrom && r.capturedAtMs <= nowMs && rated.games[r.eventKey]) day[r.eventKey] = day[r.eventKey] || !!r.appRate; }); var dayGames = Object.keys(day), dayOwn = dayGames.filter(function (k) { return day[k]; }).length;
+    var app = gaps.length || dayGames.length ? { games: gaps.length, typical: gaps.length ? round(median(gaps), 3) : null, near: gaps.length ? round(gaps.filter(function (v) { return v <= 1; }).length / gaps.length, 4) : null, lastDay: dayGames.length, lastDayOwn: dayOwn } : null;
     var test = part(w.judged.filter(function (it) { return it.row.from >= since; })), before = part(w.judged.filter(function (it) { return it.row.from < since; })), need = [], pick = test.picks.filter(function (b) { return b.bar === P.play; })[0];
     if (!(test.games >= P.passGames)) need.push(test.games + " of " + P.passGames + " new games");
     if (test.n && !(test.vsFair < 0)) need.push("error score " + round(test.score, 4) + ", must be below the bookmaker's own chance (" + round(test.fairScore, 4) + ")");
