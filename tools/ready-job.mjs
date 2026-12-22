@@ -3,13 +3,15 @@
    predictions were made, and the server only hands the file out.
      learn/<user>/ready/all.json.gz       first line { v, at, n }, then one record per line: the newest of every game still to start, small, with its picks for the tracker
      learn/<user>/ready/in/<id>.json.gz   the checked inputs of one game; the app asks for them only when that game is opened
+     learn/<user>/ready/step/<tag>.json.gz  only what changed since the file with that tag (first line { from, to, gone }), for every file of the last three hours, so a phone that
+                                            holds one of them loads a few kB every ten minutes and not all games again; hist.json.gz: the check sums it is made from
      learn/<user>/ready/again.json        ids: the games to be predicted once more, because the line moved, a line came, a team has played since or something was not checked;
                                           tried: the games that gave nothing (no statistics, no line) a short time ago. The background run reads it before it plans.
    With --ask it asks the server for the file exactly as a phone does (two requests), so a file that lies ready but is not handed out is noticed.
    Only totals are printed: no team, no line and no pick.
      CF_TOKEN=... CF_ACC=... node tools/ready-job.mjs [--write] [--loop=<minutes>] [--status=<file of the background run>]
      BB_ENGINE_PIN=... node tools/ready-job.mjs --ask */
-import { createRequire } from "module"; import { fileURLToPath } from "url"; import path from "path"; import fs from "fs"; import zlib from "zlib"; import { openStore } from "./r2-store.mjs";
+import { createRequire } from "module"; import { fileURLToPath } from "url"; import path from "path"; import fs from "fs"; import zlib from "zlib"; import crypto from "crypto"; import { openStore } from "./r2-store.mjs";
 const need = createRequire(import.meta.url), BBCompact = need("../shared/bb-compact.js"), T = need("../shared/bb-teams.js"), HOUR = 36e5, DAY = 864e5, WOMEN = /women|femen|femin|damen|ladies|wnba|\bw\b/i, day = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 const plain = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -30,6 +32,18 @@ export function readyRow(b, now) {
 }
 export function pack(rows, now) { return zlib.gzipSync([JSON.stringify({ v: 1, at: now, n: rows.length })].concat(rows.map((r) => JSON.stringify(r))).join("\n") + "\n", { level: 9 }); }
 export function unpack(gz) { const l = zlib.gunzipSync(gz).toString("utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x)); return { head: l[0], rows: l.slice(1) }; }
+
+/* the storage gives every file its MD5 sum as its tag */
+export const tagOf = (buf) => crypto.createHash("md5").update(buf).digest("hex");
+/* hist: [{ tag, at, sums }], the files phones may still hold. Returns the way from each of them to the new one, and the list with the new one in it */
+export function stepsOf(hist, small, gz, now) {
+  const tag = tagOf(gz), lines = small.map((r) => JSON.stringify(r)), sums = Object.fromEntries(small.map((r, i) => [r.id, tagOf(lines[i]).slice(0, 12)])), steps = {}, keep = (Array.isArray(hist) ? hist : []).filter((v) => v && v.tag !== tag && now >= v.at && now - v.at < 3 * HOUR);
+  for (const v of keep) {
+    const head = { v: 1, at: now, n: small.length, from: v.tag, to: tag, gone: Object.keys(v.sums).filter((id) => !(id in sums)) }, part = zlib.gzipSync([JSON.stringify(head)].concat(lines.filter((_l, i) => v.sums[small[i].id] !== sums[small[i].id])).join("\n") + "\n", { level: 9 });
+    if (part.length < 0.7 * gz.length) steps[v.tag] = part;
+  }
+  return { steps, hist: keep.concat({ tag, at: now, sums }) };
+}
 
 export const engineUser = () => need("./evidence-job.js").engineUser();
 /* every record of the background run for the days asked, without the deleted ones; seen keeps what was read before, so a repeated look reads only what changed */
@@ -88,7 +102,7 @@ const kb = (n) => Math.round(n / 1024) + " kB";
 export async function once(store, write, user = engineUser(), seen, status) {
   const now = Date.now(); if (!user) throw new Error("no engine user in the page");
   const { rows, bad } = await readSlate(store, user, now, 4, seen), games = newest(rows, now), small = games.map((b) => readyRow(b, now)), gz = pack(small, now), base = "learn/" + user + "/ready/";
-  const inputs = games.filter((b) => b.fastInputs && b.fastInputs.verified === true), perDay = {}; games.forEach((b) => { const d = day(Number(b.eventDateMs)); perDay[d] = (perDay[d] || 0) + 1; });
+  const inputs = games.filter((b) => b.fastInputs && b.fastInputs.verified === true), perDay = {}; let step = []; games.forEach((b) => { const d = day(Number(b.eventDateMs)); perDay[d] = (perDay[d] || 0) + 1; });
   /* a storage that answers with nothing is a fault, not an empty slate: the file that stands there stays */
   if (bad.length > rows.length * 0.2) throw new Error(bad.length + " records could not be read (" + bad[0] + ")");
   if (write) {
@@ -96,16 +110,19 @@ export async function once(store, write, user = engineUser(), seen, status) {
     const had = await store.list(base + "in/"), keep = new Set(inputs.map((b) => base + "in/" + b.id + ".json.gz")), before = Number((await store.json(base + "in.json").catch(() => null) || {}).at) || 0;
     for (const b of inputs) if (!had.includes(base + "in/" + b.id + ".json.gz") || Number(b.fastInputs.at) > before - 6e5 || Number(b.capturedAtMs) > before - 6e5) await store.save(base + "in/" + b.id + ".json.gz", b.fastInputs);
     await store.raw(base + "all.json.gz", gz, "application/gzip"); await store.save(base + "in.json", { v: 1, at: now }); for (const k of had) if (!keep.has(k)) await store.remove(k);
+    /* the complete file first, then the ways to it: a phone never gets a way to a file that is not there yet */
+    const way = stepsOf(await store.json(base + "hist.json.gz").catch(() => null), small, gz, now), name = (t) => base + "step/" + t + ".json.gz", names = Object.keys(way.steps).map(name), old = await store.list(base + "step/"); step = Object.values(way.steps).map((x) => x.length);
+    await Promise.all(Object.entries(way.steps).map(([t, part]) => store.raw(name(t), part, "application/gzip"))); await Promise.all(old.filter((k) => !names.includes(k)).map((k) => store.remove(k))); await store.save(base + "hist.json.gz", way.hist);
   }
-  console.log((write ? "Ready file written: " : "Ready file (not written): ") + games.length + " games (" + (Object.keys(perDay).sort().map((d) => d + " " + perDay[d]).join(", ") || "none") + "), " + small.reduce((n, r) => n + (r.autoTrackedPicks || []).length, 0) + " picks for the tracker, checked inputs of " + inputs.length + " games, " + kb(gz.length) + " packed (" + kb(small.reduce((n, r) => n + JSON.stringify(r).length, 0)) + " open).");
+  console.log((write ? "Ready file written: " : "Ready file (not written): ") + games.length + " games (" + (Object.keys(perDay).sort().map((d) => d + " " + perDay[d]).join(", ") || "none") + "), " + small.reduce((n, r) => n + (r.autoTrackedPicks || []).length, 0) + " picks for the tracker, checked inputs of " + inputs.length + " games, " + kb(gz.length) + " packed (" + kb(small.reduce((n, r) => n + JSON.stringify(r).length, 0)) + " open)." + (step.length ? " For phones that hold one of the last " + step.length + " files: " + kb(Math.min(...step)) + " to " + kb(Math.max(...step)) + "." : ""));
   await writeAgain(store, base, games, now, write, status);
 }
 /* the question of a phone */
 async function ask() {
   const base = need("./evidence-job.js").workerBase(), lock = await need("./worker-lock.js").workerLockToken(base), t0 = Date.now();
   const res = await fetch(base + "/learn-sync/v1/ready", { headers: Object.assign({ "X-Engine-User": engineUser() }, lock ? { "X-Engine-Proxy-Token": lock.token } : {}), signal: AbortSignal.timeout(60000) }); if (!res.ok) throw new Error("the server answered " + res.status + " when it was asked like a phone");
-  const buf = Buffer.from(await res.arrayBuffer()), { head, rows } = unpack(buf), old = Math.round((Date.now() - head.at) / 6e4);
-  console.log("Asked like a phone: " + rows.length + " games in " + (Date.now() - t0) + " ms (" + kb(buf.length) + "), made " + old + " minutes ago, tag " + (res.headers.get("X-Ready-Tag") ? "given" : "missing") + "."); if (old > 180) throw new Error("the file on the server is " + old + " minutes old");
+  const buf = Buffer.from(await res.arrayBuffer()), tag = res.headers.get("X-Ready-Tag") || "", { head, rows } = unpack(buf), old = Math.round((Date.now() - head.at) / 6e4);
+  console.log("Asked like a phone: " + rows.length + " games in " + (Date.now() - t0) + " ms (" + kb(buf.length) + "), made " + old + " minutes ago, tag " + (!tag ? "missing" : tag === tagOf(buf) ? "right" : "not the sum of the file") + "."); if (tag !== tagOf(buf)) throw new Error("the server's tag is not the sum of the file, so phones would load all games every time"); if (old > 180) throw new Error("the file on the server is " + old + " minutes old");
 }
 async function main() {
   if (process.argv.includes("--ask")) return ask();

@@ -1,6 +1,6 @@
 /* Browser: the ready predictions of the background run stand in the app without a tap (22 Dec: they lay on the server and never reached the phone). Auto Parlay, the league window,
    a single match and the tracker; newer ones, faults, forgotten ones, and a start without a connection. Synthetic data only. */
-import { createRequire } from "module"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url"; import { readyRow, pack } from "../tools/ready-job.mjs";
+import { createRequire } from "module"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url"; import { readyRow, pack, stepsOf, tagOf } from "../tools/ready-job.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright"), root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 900))); } };
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "access-control-expose-headers": "X-Ready-Tag" }, H = 36e5;
@@ -16,7 +16,8 @@ async function phone(before) {
     const j = (o, s) => r.fulfill({ status: s || 200, contentType: "application/json", headers: CORS, body: JSON.stringify(o) }), k = decodeURIComponent(u).replace(/^https?:\/\/[^/]+/, "").split("?")[0]; net.hits[k] = (net.hits[k] || 0) + 1;
     if (/sportradar|espn|incrowd|\/bb\/c/i.test(decodeURIComponent(u))) net.asked.push(u.slice(0, 160));
     if (u.includes("/lock/v1/")) return j({ ok: true, locked: false });
-    if (u.includes("/learn-sync/v1/ready")) { if (!net.gz) return j({ ok: false, error: "nothing_ready" }, 404); if (u.includes("have=" + net.tag)) return j({ ok: true, v: 1, same: true }); return r.fulfill({ status: 200, headers: Object.assign({ "X-Ready-Tag": net.tag, "content-type": "application/gzip" }, CORS), body: net.gz }); }
+    if (u.includes("/learn-sync/v1/ready")) { if (!net.gz) return j({ ok: false, error: "nothing_ready" }, 404); const have = new URL(u).searchParams.get("have") || ""; net.have = (net.have || []).concat(have); if (have && have === net.tag) return j({ ok: true, v: 1, same: true });
+      if (net.steps && net.steps[have]) return r.fulfill({ status: 200, headers: Object.assign({ "content-type": "application/gzip" }, CORS), body: net.steps[have] }); return r.fulfill({ status: 200, headers: Object.assign({ "X-Ready-Tag": net.tag, "content-type": "application/gzip" }, CORS), body: net.gz }); }
     if (u.includes("batches?list=part")) return j({ ok: true, v: 1, ids: net.ids, up: Object.fromEntries(net.ids.map((i) => [i, 1])), next: null, tombs: [] });
     if (u.includes("/learn-sync/v1/batches?")) { const ids = new URL(u).searchParams.get("ids"); if (!ids || /repaired/.test(u)) return j({ ok: true, v: 1, rows: [] }); net.loaded = (net.loaded || []).concat(ids.split(",")); if (net.answer) return net.answer(ids.split(",")).then((rows) => j({ ok: true, v: 1, rows })); return j({ ok: true, v: 1, rows: [] }); }
     if (u.includes("/learn-sync/v1/meta")) return j({ ok: true, v: 1, meta: null });
@@ -105,5 +106,18 @@ const taken = await d.evaluate(async (id) => { let n = 0; while (!(await window.
 /* leagues chosen by hand stay the owner's choice */
 const B = await phone({ BB_AUTOPARLAY_V1: { v: 1, cfg: { day, leagues: ["nba"], gradeAC: 1 } } }); await wait(B.page, () => window.bbReady.state.rows.length === 3); await B.page.evaluate(() => window.BBAutoParlay.open()); await wait(B.page, () => document.querySelectorAll("#apAllTbl tbody tr").length === 1); t = await table(B.page);
 ok("chosen leagues are kept, the button names all ready games", t.all === false && t.leagues.join() === "nba" && t.rows.length === 1 && /All ready \(3\)/.test(t.button), t); await B.close();
+
+/* only the changes are loaded, again and again, also at the next start */
+{
+  const small = (list) => list.map((r) => readyRow(r, Date.now())), hist = []; let old = null; const put = (list) => { const rows = small(list), gz = pack(rows, Date.now()), way = stepsOf(old, rows, gz, Date.now()); old = way.hist; net.gz = gz; net.tag = tagOf(gz); net.steps = way.steps; net.ids = rows.map((r) => r.id); hist.push(net.tag); };
+  const one = await make([G.nba, G.euro, G.none]), two = await make([Object.assign({}, G.nba, { id: one[0].id, picks: [["ft", "OVER 228.5", 228.5, 0.68]] })]), three = await make([{ league: "nba", event: "sr:match:120", home: "Chicago Bulls", away: "Utah Jazz", at: at + 6e4, picks: [["ft", "UNDER 231.5", 231.5, 0.6]] }]); one.forEach((r) => { r.note = Array.from({ length: 200 }, () => Math.random().toString(36)).join(""); });
+  put(one); const S = await phone({ BB_AUTOPARLAY_V1: { v: 1, cfg: { day } } }), s = S.page, seen = () => s.evaluate(() => ({ tag: window.bbReady.state.tag, err: window.bbReady.state.error, from: window.bbReady.state.from, rows: window.bbReady.state.rows.map((r) => r.homeTeam + " " + (r.markets[0].line)) })); await wait(s, () => window.bbReady.state.rows.length === 3);
+  put([two[0], one[1], one[2]]); net.have = []; await s.evaluate(() => window.bbReady.pull(true)); let v = await seen(); ok("the changed game takes the place of the older one", v.tag === hist[1] && !v.err && v.rows.length === 3 && v.rows.includes("Boston Celtics 228.5") && net.have.join() === hist[0], [v, net.have]);
+  put([two[0], one[2], three[0]]); await s.evaluate(() => window.bbReady.pull(true)); v = await seen(); ok("a new game comes, one that is gone leaves", v.tag === hist[2] && v.rows.length === 3 && v.rows[2] === "Chicago Bulls 231.5" && !v.rows.some((x) => /Real Madrid/.test(x)), v);
+  await s.evaluate(() => window.BBAutoParlay.open()); ok("the table follows", await wait(s, () => /OVER 228\.5/.test(document.getElementById("apAllTbl").textContent) && /UNDER 231\.5/.test(document.getElementById("apAllTbl").textContent)), (await table(s)).rows);
+  net.off = true; await S.start(); await wait(s, () => window.bbReady.state.rows.length === 3); v = await seen(); ok("the next start puts the file and its changes together without a connection", v.from === "phone" && v.tag === hist[2] && v.rows[2] === "Chicago Bulls 231.5" && v.rows.includes("Boston Celtics 228.5"), v); net.off = false;
+  net.steps = { [hist[2]]: pack(small(one), Date.now()).subarray(0, 50) }; net.tag = "9".repeat(32); await s.evaluate(() => window.bbReady.pull(true)); v = await seen(); net.have = []; net.steps = null; await s.evaluate(() => window.bbReady.pull(true)); const w = await seen(); ok("changes that cannot be read: the games stay, and the complete file is asked for next", !!v.err && v.rows.length === 3 && net.have.join() === "" && w.tag === "9".repeat(32) && !w.err, [v, net.have, w]);
+  net.steps = null; await S.close();
+}
 ok("no error on the page", errors.length === 0, errors.slice(0, 4)); await maker.close(); await browser.close();
 console.log("Ready predictions in the app: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);

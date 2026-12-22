@@ -102354,18 +102354,24 @@ function disk(mode, fn) {
 }
 var diskGet = function (k) { return disk("readonly", function (s) { return s.get(k); }); }, diskPut = function (k, v) { return disk("readwrite", function (s) { return s.put(v, k); }); };
 
-/* the file is read line by line with short breaks, so the page never stands still */
+/* the file is read line by line with short breaks, so the page never stands still. A file with "from" in its first line holds only what changed since the one with that tag. */
 async function take(buf, tag, from) {
-  var A = window.BBAutoParlay, lines = (await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text()).split("\n"), head = JSON.parse(lines[0] || "null"), rows = [];
+  var A = window.BBAutoParlay, lines = (await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text()).split("\n"), head = JSON.parse(lines[0] || "null"), rows = new Map();
   if (!head || head.v !== 1) throw new Error("not a file of ready predictions");
+  if (head.from) {
+    if (head.from !== st.tag || !head.to) throw new Error("changes to another file");
+    st.rows.forEach(function (r) { rows.set(String(r.id), r); });
+    (head.gone || []).forEach(function (id) { rows.delete(String(id)); });
+  }
   for (var i = 1; i < lines.length; i++) {
     if (!lines[i]) continue;
     var row = JSON.parse(lines[i]);
-    if (A && A.ready.ok(row)) rows.push(row);
+    if (A && A.ready.ok(row)) rows.set(String(row.id), row); else rows.delete(String(row && row.id));
     if (i % 20 === 0) await pause();
   }
-  st.rows = rows; st.tag = tag; st.made = Number(head.at) || 0; st.from = from; extraMemo = null;
-  use();
+  st.rows = Array.from(rows.values()).sort(function (a, b) { return Number(a.eventDateMs) - Number(b.eventDateMs); });
+  st.tag = head.from ? head.to : tag; st.made = Number(head.at) || 0; st.from = from; extraMemo = null;
+  return !!head.from;
 }
 /* the new rows reach every place that shows games */
 function use() {
@@ -102403,7 +102409,9 @@ function extra() {
   return out;
 }
 
-/* Design: one small question to the server; when nothing is newer it answers only that. */
+/* Design: one small question to the server; when nothing is newer it answers only that, and else only with the games that changed. The phone keeps the last complete file
+   and the changes to it. */
+var kept = null;
 function pull(force) {
   if (busy) return busy;
   if (!force && st.at && !st.error && Date.now() - st.at < SOON_MS) return Promise.resolve(st.rows);
@@ -102413,14 +102421,17 @@ function pull(force) {
       await fromPhone;
       var B = window.__bbALBridge, user = B.vaultUser();
       if (!user) throw new Error("no user");
-      var res = await fetch(B.vaultUrl("ready") + (st.tag ? "?have=" + encodeURIComponent(st.tag) : ""), { headers: { "X-Engine-User": user }, cache: "no-store", signal: ctl.signal });
+      var res = await fetch(B.vaultUrl("ready") + (st.tag && kept && kept.steps.length < 40 ? "?have=" + encodeURIComponent(st.tag) : ""), { headers: { "X-Engine-User": user }, cache: "no-store", signal: ctl.signal });
       if (res.status === 401 && ++st.refused < 30) setTimeout(function () { if (!document.hidden) pull(true); }, 6e4);
       if (!res.ok) throw new Error("HTTP " + res.status);
       st.refused = 0;
       if (!/json/i.test(res.headers.get("content-type") || "")) {
-        var buf = await res.arrayBuffer(), tag = res.headers.get("X-Ready-Tag") || "";
-        await take(buf, tag, "server");
-        diskPut("file", { tag: tag, at: Date.now(), buf: buf });
+        var buf = await res.arrayBuffer(), tag = res.headers.get("X-Ready-Tag") || "", part = false;
+        /* a file that does not fit: the next question asks for the complete one */
+        try { part = await take(buf, tag, "server"); } catch (e) { st.tag = ""; throw e; }
+        use();
+        if (part) kept.steps.push(buf); else kept = { tag: tag, at: Date.now(), buf: buf, steps: [] };
+        diskPut("file", kept);
       }
       st.error = null;
     } catch (e) { st.error = String(e && e.message || e); }
@@ -102435,7 +102446,12 @@ var fromPhone = (async function () {
     await new Promise(function (r) { if (document.readyState === "complete") r(); else window.addEventListener("load", r, { once: true }); });
     var got = await Promise.all([diskGet("file"), diskGet("books")]), now = Date.now(), b = got[1] || {};
     Object.keys(b).forEach(function (k) { if (b[k] && b[k].till > now) books[k] = b[k]; });
-    if (got[0] && got[0].buf && !st.rows.length) await take(got[0].buf, got[0].tag || "", "phone");
+    if (got[0] && got[0].buf && !st.rows.length) {
+      var f = got[0], steps = Array.isArray(f.steps) ? f.steps : [];
+      await take(f.buf, f.tag || "", "phone"); kept = { tag: f.tag, at: f.at, buf: f.buf, steps: [] };
+      try { for (var i = 0; i < steps.length; i++) { await take(steps[i], "", "phone"); kept.steps.push(steps[i]); } } catch (_s) {}
+      use();
+    }
   } catch (e) { st.error = "copy on the phone: " + String(e && e.message || e); }
 })();
 

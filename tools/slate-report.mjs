@@ -6,10 +6,12 @@
 import { fileURLToPath } from "url"; import path from "path"; import { createRequire } from "module"; import { openStore } from "./r2-store.mjs"; import { engineUser, newest, readSlate } from "./ready-job.mjs";
 const { technical } = createRequire(import.meta.url)("../shared/bb-compact.js"), day = (ms) => new Date(ms).toISOString().slice(0, 10);
 
+/* how many there were instead of ten, for the whole game, the halves and the quarters: " (FT 9, half 9, quarter 7)" */
+const few = (t) => { const n = {}; for (const x of t.matchAll(/(FT|1H|2H|Q\d)(?:Scored|Allowed) \((\d+)\/10\)/g)) { const k = x[1] === "FT" ? "FT" : /H/.test(x[1]) ? "half" : "quarter"; n[k] = Math.min(n[k] === undefined ? 10 : n[k], Number(x[2])); } const l = ["FT", "half", "quarter"].filter((k) => n[k] !== undefined).map((k) => k + " " + n[k]); return l.length ? " (" + l.join(", ") + ")" : ""; };
 /* the reason of a no-play in a few general words, and whether it is a technical one */
 export function reasonOf(m, b) {
   let t = String((m && (m.reason || m.noPlayReason)) || "").replace(/^NO PLAY\s*[—-]+\s*/i, "").trim(); if (!t) return ["no reason saved", false]; for (const n of [b && b.homeTeam, b && b.awayTeam]) if (n) t = t.split(String(n)).join("TEAM");
-  if (/VERIFIED L10/i.test(t)) { const s = /store read-back/i.test(t) ? "not stored" : /season (window|identity)/i.test(t) ? "season not sure" : /game IDs|record missing|state missing/i.test(t) ? "games not checked" : /period format/i.test(t) ? "periods unknown" : /stale|previous fetch|different fixture|does not match|belongs to/i.test(t) ? "from another game" : /\/10\)/.test(t) ? "fewer than ten" : /mixed competition/i.test(t) ? "from several competitions" : /competition identity/i.test(t) ? "competition not sure" : /duplicate/i.test(t) ? "one game twice" : "other"; return ["last ten games: " + s, technical(t)]; }
+  if (/VERIFIED L10/i.test(t)) { const s = /store read-back/i.test(t) ? "not stored" : /season (window|identity)/i.test(t) ? "season not sure" : /game IDs|record missing|state missing/i.test(t) ? "games not checked" : /period format/i.test(t) ? "periods unknown" : /stale|previous fetch|different fixture|does not match|belongs to/i.test(t) ? "from another game" : /\/10\)/.test(t) ? "fewer than ten" + few(t) : /mixed competition/i.test(t) ? "from several competitions" : /competition identity/i.test(t) ? "competition not sure" : /duplicate/i.test(t) ? "one game twice" : "other"; return ["last ten games: " + s, technical(t)]; }
   const g = t.replace(/[-+−]?\d+([.,]\d+)?%?/g, "#").replace(/\s+/g, " ").trim().slice(0, 100); return [g || "other", technical(t)];
 }
 export function summary(rows, now) {

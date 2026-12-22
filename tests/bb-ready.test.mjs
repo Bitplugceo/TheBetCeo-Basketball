@@ -1,6 +1,6 @@
 /* The ready predictions on their way to the app: which record counts, what stands in the file, what a broken storage may not do, and how the server hands the file out.
    Synthetic data only. */
-import { createRequire } from "module"; import { newest, readyRow, pack, unpack, readSlate, once, lineAt, movedSince, lineBook, againOf, triedOf } from "../tools/ready-job.mjs"; import { reasonOf } from "../tools/slate-report.mjs";
+import { createRequire } from "module"; import { newest, readyRow, pack, unpack, readSlate, once, lineAt, movedSince, lineBook, againOf, triedOf, stepsOf, tagOf } from "../tools/ready-job.mjs"; import { reasonOf } from "../tools/slate-report.mjs";
 const C = createRequire(import.meta.url)("../shared/bb-compact.js"), H = 36e5, now = Date.parse("2026-12-22T17:00:00Z");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 400))); } };
 const m = (over = {}) => Object.assign({ id: "m1", marketKey: "ft", line: 220.5, projection: 215, pick: "UNDER 220.5", reason: "", features: { big: "y".repeat(500) } }, over);
@@ -20,6 +20,7 @@ ok("a newer fault never hides an older real answer", pickIds([rec("real", { capt
 ok("a record with a line goes before one without", pickIds([rec("line", { capturedAtMs: now - 5 * H }), rec("none", { markets: [m({ line: null, pick: "NO PLAY" })] })]) === "line");
 ok("a second game of the same teams another day stays its own game", newest([rec("d1"), rec("d2", { eventDateMs: now + 30 * H })], now).length === 2);
 ok("games that started are gone, the next one stands first", pickIds([rec("late", { homeTeam: "C", eventDateMs: now + 9 * H }), rec("past", { eventDateMs: now - 1 }), rec("soon")]) === "soon,late");
+ok("the report says how many games there were instead of ten", reasonOf({ reason: "NO PLAY — INCOMPLETE VERIFIED L10: Alpha FTScored (9/10), Alpha 1HScored (9/10), Beta Q1Scored (7/10)" }, {})[0] === "last ten games: fewer than ten (FT 9, half 9, quarter 7)", reasonOf({ reason: "NO PLAY — INCOMPLETE VERIFIED L10: Alpha FTScored (9/10)" }, {}));
 
 /* the file */
 const withInputs = rec("in", { homeTeam: "C", fastInputs: { verified: true, at: now - H, fields: { x: 1 } }, autoTrackedPicks: [{ pick: "UNDER 220.5", autoPick: true }], modelInputs: { huge: "z".repeat(5000) } }), small = readyRow(withInputs, now);
@@ -76,10 +77,25 @@ ok("games that gave nothing are kept until they start; one that worked leaves", 
 const w5 = world(Object.assign(slate([live("q1", { capturedAtMs: T - 5 * H, eventId: "sr:match:500" }), live("q2")]), { ["bb-lines/v1/days/" + dayOf(T + 5 * H) + ".json.gz"]: { games: { 500: { t: T + 5 * H, h: "Hq1", a: "Beta", cb: { m: { 225: { mv: [[T - 6 * H, 220.5, 5000, 220.5, 0], [T - H, 224.5, 5000, 224.5, 0]] } } } } } } }));
 await once(w5.store, true, U, undefined, { games: [{ cloudId: "c9", outcome: "NO_STATS", startMs: T + 9 * H }] }); const list5 = w5.files[base + "ready/again.json"];
 ok("the job writes the list beside the file", list5 && list5.ok === true && list5.at >= T && list5.ids.q1[0] === "line moved" && !list5.ids.q2 && list5.tried.c9[1] === "NO_STATS", list5);
+/* only what changed: from every file of the last three hours a small one leads to the newest */
+{
+  const F = ["s1", "s2", "s3", "t1", "t2", "t3", "t4", "t5", "t6"].map((x) => live(x)), w = world(slate(F)), kept = (n) => base + "ready/step/" + n + ".json.gz", now_ = () => w.files[base + "ready/all.json.gz"], ids = (gz) => unpack(gz).rows.map((r) => r.id).join();
+  /* the way applied by hand: what a phone does with it */
+  const walk = (gz, way) => { const o = unpack(gz), n = unpack(way), m = new Map(o.rows.map((r) => [r.id, r])); n.head.gone.forEach((id) => m.delete(id)); n.rows.forEach((r) => m.set(r.id, r)); return [...m.values()].sort((a, b) => a.eventDateMs - b.eventDateMs || (a.id < b.id ? -1 : 1)); };
+  const big = "q".repeat(300) + Math.random(); for (const x of F) { x.note = Array.from({ length: 40 }, () => Math.random().toString(36)).join(""); w.files[base + "b/" + x.id] = x; } await once(w.store, true, U); const one = now_(), t1 = tagOf(one);
+  ok("the first file has no way to it yet", !Object.keys(w.files).some((k) => /\/step\//.test(k)) && w.files[base + "ready/hist.json.gz"].length === 1);
+  w.files[base + "b/s2"] = Object.assign({}, F[1], { capturedAtMs: T - 5, note: big }); w.files[base + "tombstones.json"] = ["s3"]; w.files[base + "b/s4"] = live("s4"); w.files[base + "shadow-index/" + dayOf(T + 5 * H) + "/s4.json"] = {}; await new Promise((r) => setTimeout(r, 5)); await once(w.store, true, U); const two = now_(), t2 = tagOf(two), way = w.files[kept(t1)];
+  ok("the way holds the new and the changed game and names the one that is gone", !!way && ids(way) === "s2,s4" && unpack(way).head.gone.join() === "s3" && unpack(way).head.from === t1 && unpack(way).head.to === t2, way && unpack(way).head);
+  ok("it leads exactly to the new file and is smaller", JSON.stringify(walk(one, way)) === JSON.stringify(unpack(two).rows) && way.length < two.length, [way.length, two.length]);
+  w.files[base + "b/s1"] = Object.assign({}, F[0], { capturedAtMs: T - 4 }); await new Promise((r) => setTimeout(r, 5)); await once(w.store, true, U); const three = now_();
+  ok("a phone that missed one file gets there in one step as well", JSON.stringify(walk(two, w.files[kept(t2)])) === JSON.stringify(unpack(three).rows) && ids(w.files[kept(t2)]) === "s1" && (!w.files[kept(t1)] || JSON.stringify(walk(one, w.files[kept(t1)])) === JSON.stringify(unpack(three).rows)));
+  w.files[base + "ready/hist.json.gz"].forEach((v) => { v.at -= 3.1 * H; }); await new Promise((r) => setTimeout(r, 5)); await once(w.store, true, U); ok("after three hours a way is taken away", !Object.keys(w.files).some((k) => /\/step\//.test(k)) && w.files[base + "ready/hist.json.gz"].length === 1, Object.keys(w.files).filter((k) => /step/.test(k)));
+  const rows = [F[0], F[1]].map((b) => readyRow(b, T)), gz = pack(rows, T), same = stepsOf([{ tag: "a".repeat(32), at: T - H, sums: Object.fromEntries(rows.map((r) => [r.id, "other"])) }], rows, gz, T); ok("where nearly everything changed there is no way: the complete file is as short", !same.steps["a".repeat(32)] && same.hist.length === 2); ok("a damaged list of old files does no harm", stepsOf("broken", rows, gz, T).hist.length === 1);
+}
 
 /* the server hands the file out as it is */
 const W = (await import("../new-worker.js")).default, objects = new Map(), etag = "0123456789abcdef0123456789abcdef";
-const BUCKET = { reads: [], async get(k, o) { this.reads.push(k); if (!objects.has(k)) return null; const same = o && o.onlyIf && o.onlyIf.etagDoesNotMatch === etag; return same ? { etag } : { etag, body: objects.get(k), text: async () => { throw new Error("the file was read"); }, json: async () => { throw new Error("the file was read"); } }; }, async put() {}, async list() { return { objects: [] }; }, async delete() {} };
+const BUCKET = { reads: [], async head(k) { return objects.has(k) ? { etag } : null; }, async get(k, o) { this.reads.push(k); if (!objects.has(k)) return null; const same = o && o.onlyIf && o.onlyIf.etagDoesNotMatch === etag; return same ? { etag } : { etag, body: objects.get(k), text: async () => { throw new Error("the file was read"); }, json: async () => { throw new Error("the file was read"); } }; }, async put() {}, async list() { return { objects: [] }; }, async delete() {} };
 const user = "ready-user-123456", ask = async (q) => { const r = await W.fetch(new Request("https://worker.test/learn-sync/v1/ready" + q, { headers: { "X-Engine-User": user } }), { BRAIN_BUCKET: BUCKET }, { waitUntil() {} }); return r; };
 let r = await ask(""); ok("nothing ready yet is said plainly", r.status === 404 && (await r.json()).error === "nothing_ready", r.status);
 const key = BUCKET.reads.find((k) => /ready\/all\.json\.gz$/.test(k)); ok("it looks where the job writes", /^learn\/.+\/ready\/all\.json\.gz$/.test(String(key)), BUCKET.reads);
@@ -87,6 +103,8 @@ objects.set(key, all); objects.set(key.replace("all.json.gz", "in/g2.json.gz"), 
 r = await ask(""); const body = Buffer.from(await r.arrayBuffer()); ok("the file arrives untouched, with its tag", r.status === 200 && body.equals(all) && r.headers.get("X-Ready-Tag") === etag && /X-Ready-Tag/i.test(r.headers.get("Access-Control-Expose-Headers") || "") && !/json/.test(r.headers.get("content-type")), [r.status, body.length]);
 r = await ask("?have=" + etag); ok("a device that has this file gets only a short answer", r.status === 200 && (await r.json()).same === true);
 r = await ask("?have=" + "f".repeat(32)); ok("a device with an older file gets the new one", r.status === 200 && Buffer.from(await r.arrayBuffer()).equals(all));
+objects.set(key.replace("all.json.gz", "step/" + "e".repeat(32) + ".json.gz"), "the changes"); r = await ask("?have=" + "e".repeat(32)); ok("a device with a file of the last hours gets only the changes to it, without the tag of the complete file", r.status === 200 && (await r.text()) === "the changes" && !r.headers.get("X-Ready-Tag") && !/json/.test(r.headers.get("content-type")));
+r = await ask("?have=../../x"); ok("a tag that is none gets the complete file", r.status === 200 && Buffer.from(await r.arrayBuffer()).equals(all));
 r = await ask("?id=g2"); ok("the inputs of one game are handed out by the record's name", r.status === 200 && (await r.arrayBuffer()).byteLength > 0); r = await ask("?id=../../secret"); ok("another name is refused", r.status === 400);
 r = await ask("?again=1"); ok("without a list it says so", r.status === 404 && (await r.json()).error === "nothing_ready");
 objects.set(key.replace("all.json.gz", "again.json"), JSON.stringify(list5)); r = await ask("?again=1"); ok("the list of games to predict again arrives as it is", r.status === 200 && (await r.json()).ids.q1[0] === "line moved");

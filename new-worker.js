@@ -5740,7 +5740,8 @@ async function learnHandleGet(env, userKey, sub, url) {
   }
   if (sub === "shadow") return await learnShadowFastGet(env, userKey, url);
   /* Design: the ready predictions of the games to come, one finished file (tools/ready-job.mjs writes it after every background run). It is only handed out, so it
-     takes no computing time however many games it holds; a device that has this very file already is told so. With again=1: which games the background run is to
+     takes no computing time however many games it holds; a device that has this very file already is told so, and one that has a file of the last three hours gets
+     only what changed since (ready/step/<tag>). With again=1: which games the background run is to
      predict once more, and which it has just tried without success. */
   if (sub === "ready") {
     if (url.searchParams.get("again")) {
@@ -5750,9 +5751,13 @@ async function learnHandleGet(env, userKey, sub, url) {
     const id = String(url.searchParams.get("id") || ""), have = String(url.searchParams.get("have") || "");
     if (id && !LEARN_BATCH_ID_RE.test(id)) return learnJson({ ok: false, v: 1, error: "bad_id" }, 400);
     const key = LEARN_V1_PREFIX + userKey + "/ready/" + (id ? "in/" + id : "all") + ".json.gz";
-    const obj = await env.BRAIN_BUCKET.get(key, /^[0-9a-f]{8,64}$/i.test(have) ? { onlyIf: { etagDoesNotMatch: have } } : undefined);
+    if (!id && /^[0-9a-f]{32}$/.test(have)) {
+      const top = await env.BRAIN_BUCKET.head(key), step = top && top.etag !== have ? await env.BRAIN_BUCKET.get(LEARN_V1_PREFIX + userKey + "/ready/step/" + have + ".json.gz") : null;
+      if (top && top.etag === have) return learnJson({ ok: true, v: 1, same: true });
+      if (step) return new Response(step.body, { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/gzip", "Cache-Control": "no-store" } });
+    }
+    const obj = await env.BRAIN_BUCKET.get(key);
     if (!obj) return learnJson({ ok: false, v: 1, error: "nothing_ready" }, 404);
-    if (!obj.body) return learnJson({ ok: true, v: 1, same: true });
     return new Response(obj.body, { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/gzip", "Cache-Control": "no-store", "X-Ready-Tag": String(obj.etag || ""), "Access-Control-Expose-Headers": "X-Ready-Tag" } });
   }
   if (sub === "repair") {
