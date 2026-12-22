@@ -16,7 +16,7 @@ const DAY = 86400, add = (v) => v.reduce((x, y) => x + y, 0);
 export function prepare(file, part) {
   const team = new Map(), season = new Map(), no = (m, k) => (m.has(k) ? m.get(k) : (m.set(k, m.size), m.size - 1)), rows = file.games.map((g) => {
     const four = g[4].length === 4, take = part ? part(four) : null, h = take ? take.reduce((x, i) => x + g[4][i], 0) : add(g[4]), a = take ? take.reduce((x, i) => x + g[5][i], 0) : add(g[5]);
-    return { id: g[0], t: g[1], a: no(team, g[2]), b: no(team, g[3]), y: [h + a, h - a], neutral: g[8] & 1, season: no(season, g[9]) };
+    const both = g[4].map((x, i) => x + g[5][i]); return { id: g[0], t: g[1], a: no(team, g[2]), b: no(team, g[3]), y: [h + a, h - a], first: add(both.slice(0, both.length / 2)), quarters: four ? both : null, neutral: g[8] & 1, season: no(season, g[9]) };
   });
   return { rows, teams: team.size, uid: [...team.keys()], wait: rows.filter((g) => g.t % DAY === 0).length > 0.6 * rows.length ? DAY : 3.5 * 3600 };
 }
@@ -42,6 +42,21 @@ export function track(P, stat, cfg = RATING[stat]) {
     S.spreadN += 1; S.spread += ((m[g.a] ** 2 + m[g.b] ** 2) / 2 / S.luck + (v[g.a] + v[g.b]) / 2 - S.spread) / Math.min(S.spreadN, 1500);
   };
   return S;
+}
+
+/* how a competition's points spread over the halves and quarters; a few games of an average league stand at the start */
+export function trackParts() {
+  const S = { all: 2400, first: 2400 * 0.497, four: 2400, q: [0.2465, 0.2505, 0.2465, 0.2565].map((x) => x * 2400) }, KEEP = 0.998;
+  S.learn = (g) => { S.all = S.all * KEEP + g.y[TOTAL]; S.first = S.first * KEEP + g.first; if (g.quarters) { S.four = S.four * KEEP + g.y[TOTAL]; S.q = S.q.map((x, i) => x * KEEP + g.quarters[i]); } };
+  S.now = () => ({ h: S.first / S.all, q: S.q.map((x) => x / S.four) }); return S;
+}
+
+/* every market's number from the two ratings of a game. d: a clear favourite makes games higher; overtime adds half a point in the middle of all games */
+export function numbersOf(T, D, part) {
+  const d = D * D / 100, pair = (total, margin) => [(total + margin) / 2, (total - margin) / 2], ft = T + 0.5 + 0.2 * d, h1 = part.h * T - 0.27 + 0.19 * d, h2 = (1 - part.h) * T + 0.02 + 0.11 * d, q = part.q, out = { ft, winner: D, h1, h2 };
+  [out.team_a, out.team_b] = pair(ft, D); [out.h1_team_a, out.h1_team_b] = pair(h1, 0.54 * D);
+  if (q) { out.q1 = q[0] * T - 0.04 + 0.085 * d; out.q2 = q[1] * T + 0.075 * d; out.q3 = q[2] * T - 0.08 + 0.09 * d; out.q4 = q[3] * T + 0.1 + 0.015 * d; [out.q1_team_a, out.q1_team_b] = pair(out.q1, 0.285 * D); }
+  return out;
 }
 
 /* every game of a competition in order of time, with both numbers as they stood before it began */
