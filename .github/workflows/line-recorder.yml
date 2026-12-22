@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "probe (basketball), or the sports to list every market of, such as ice_hockey,american_football,tennis; stores nothing"
+        description: "probe (basketball), or the sports to list every market of, such as ice_hockey,american_football,tennis, or sport:day pairs to see the score source's answer, such as 4:2026-12-20; stores nothing"
         required: false
         default: "probe"
 
@@ -28,4 +28,5 @@ jobs:
         env:
           CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
           MODE: ${{ github.event.inputs.mode || 'probe' }}
-        run: if [ "$MODE" = "probe" ]; then node tools/line-recorder.mjs --probe; else node tools/line-recorder.mjs "--names=$MODE"; fi
+        run: |
+          case "$MODE" in probe) node tools/line-recorder.mjs --probe;; *:*) node tools/line-recorder.mjs "--shapes=$MODE";; *) node tools/line-recorder.mjs "--names=$MODE";; esac

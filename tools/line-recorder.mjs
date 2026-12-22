@@ -62,6 +62,23 @@ async function names(sport) {
   const main = [...new Set(Object.keys(seen).map((k) => k.split(" | ")[0]))].slice(0, 7), r = await get(CB_BASE + "/events?sport=" + sport + "&from=" + Math.floor(now / 1000) + "&to=" + Math.floor((now + 24 * HOUR) / 1000) + main.map((m) => "&markets=" + m).join(""), H);
   const ev = ((r.js && r.js.competitions) || []).flatMap((c) => c.events || []); console.log("LIST of 24 h with " + main.length + " markets: HTTP " + r.status + ", " + Math.round(r.text.length / 1024) + " kB, " + ev.length + " games, " + ev.filter((e) => e.markets && Object.keys(e.markets).length).length + " with lines" + (r.status === 200 ? "" : " | " + r.text.slice(0, 300)));
 }
+/* what the score source answers for another sport: --shapes=4:2026-12-20,5:2026-11-05 (sport:day). One finished game of every way to end, and one season */
+async function shapes(sport, day) {
+  const SR = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/", ask = async (p) => { await wait(300); const r = await get(SR + p); console.log("ASK " + p + ": HTTP " + r.status + ", " + Math.round(r.text.length / 1024) + " kB"); return r.js && r.js.doc && r.js.doc[0] && r.js.doc[0].data; };
+  const short = (o) => JSON.stringify(o, (k, v) => (v === null || v === "" || ["_doc", "cc", "seasontypeunique", "coverage", "bestofsets"].includes(k) && k !== "bestofsets" ? undefined : v)), list = (x) => (Array.isArray(x) ? x : Object.values(x || {}));
+  const d = await ask("sport_matches/" + sport + "/" + day + "/1"), ends = {}, comps = {}, season = {}; let n = 0;
+  for (const c of (d && d.sport && d.sport.realcategories) || []) for (const t of c.tournaments || []) for (const m of t.matches || []) {
+    n++; const st = m.status || {}, k = sport + " status " + st._id + " " + st.name + " | matchstatus " + m.matchstatus + " | result " + (m.result && m.result.period) + " | periods " + Object.keys(m.periods || {}).join(","); ends[k] = ends[k] || { n: 0, one: m }; ends[k].n++;
+    const u = c.name + " / " + t.name + " (" + t._utid + ")"; comps[u] = (comps[u] || 0) + 1; if (t.seasonid) season[u] = t.seasonid;
+  }
+  console.log("DAY " + day + ": " + n + " games. " + Object.entries(comps).sort((a, b) => b[1] - a[1]).slice(0, 60).map((x) => x.join(" ")).join("; "));
+  for (const [k, x] of Object.entries(ends).sort((a, b) => b[1].n - a[1].n)) console.log("END " + x.n + " x " + k);
+  for (const [k, x] of Object.entries(ends).sort((a, b) => b[1].n - a[1].n).slice(0, 7)) console.log("GAME " + k + " " + short(x.one).slice(0, 2600));
+  const top = Object.entries(comps).sort((a, b) => b[1] - a[1]).filter((x) => season[x[0]]).slice(0, 2);
+  for (const [u] of top) { const s = await ask("stats_season_fixtures2/" + season[u]); if (!s) continue; const ms = list(s.matches); console.log("SEASON " + u + " " + season[u] + ": keys " + Object.keys(s).join(",") + "; name " + s.name + "; " + ms.length + " matches; " + short(ms.filter((m) => m.result && m.result.home != null)[0] || ms[0]).slice(0, 2400)); }
+}
+const SHAPES = (process.argv.find((a) => a.startsWith("--shapes=")) || "").slice(9);
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && SHAPES) (async () => { for (const s of SHAPES.split(",")) await shapes(s.split(":")[0], s.split(":")[1]); })().catch((e) => { console.log("::error::Line recorder: " + (e && e.message || e)); process.exit(1); });
 const NAMES = (process.argv.find((a) => a.startsWith("--names=")) || "").slice(8);
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && NAMES) (async () => { for (const s of NAMES.split(",")) await names(s.trim()); })().catch((e) => { console.log("::error::Line recorder: " + (e && e.message || e)); process.exit(1); });
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv.includes("--probe")) probe().catch((e) => { console.log("::error::Line recorder: " + (e && e.message || e)); process.exit(1); });
