@@ -33,7 +33,7 @@ const ownRows = (e) => own(e).map((m) => { const q = /quarternr=(\d)/.exec(m.spe
 const myRows = (g) => Object.keys(g.m).flatMap((k) => { const open = g.m[k].filter((r) => !(r[2] & (L.LH_CLOSED | L.LH_NO_PRICE))), use = open.length ? open : g.m[k]; return use.map((r) => [k.replace("ot", ""), r[0], r[2] & L.LH_MAIN || (open.length && r === open[0]) ? 1 : 0, ...r.slice(3)]); }).map(J).sort();
 ok("Cloudbet, real games: the same markets, lines, main line and prices as the Worker's own reader", packed.g.length === 5 && packed.g.every((g, i) => J(myRows(g)) === J(ownRows(realGames[i]))) && packed.g.reduce((n, g) => n + Object.keys(g.m).length, 0) >= 36, packed.g.map((g, i) => [g.h, myRows(g).filter((x) => !ownRows(realGames[i]).includes(x)).slice(0, 3), ownRows(realGames[i]).filter((x) => !myRows(g).includes(x)).slice(0, 3)]));
 const vichy = packed.g.find((g) => /Vichy/.test(g.h)), lakers = packed.g.find((g) => /Lakers/.test(g.h));
-ok("Cloudbet: names, league and start as Cloudbet writes them", lakers.h === "LA Lakers" && lakers.a === "IND Pacers" && lakers.l === "NBA" && lakers.li === "basketball-usa-nba" && lakers.t === Date.UTC(2026, 11, 22, 3) && lakers.i === 37814219, lakers);
+ok("Cloudbet: full names, league and start", lakers.h === "Los Angeles Lakers" && lakers.a === "Indiana Pacers" && lakers.l === "NBA" && lakers.li === "basketball-usa-nba" && lakers.t === Date.UTC(2026, 11, 22, 3) && lakers.i === 37814219, lakers);
 ok("Cloudbet: an open line has its own chance and both prices, a line without a price is kept without a chance", vichy.m["225"][0].length === 5 && vichy.m["225"][0][1] > 4000 && vichy.m["225"][0][2] === L.LH_MAIN && J(lakers.m["223"][0]) === J([-10, null, L.LH_MAIN | L.LH_NO_PRICE]) && lakers.m["69"][0][0] === 59.5 && lakers.m["70"][0][0] === 53.5, [vichy.m["225"], lakers.m["223"][0]]);
 ok("Cloudbet: the second half with and without overtime are two markets", packed.g.some((g) => g.m["90"] && g.m["90ot"] && g.m["90"][0][0] === 84.5 && g.m["90ot"][0][0] === 85.5));
 ok("Cloudbet: started games, broken games and unknown markets are left out", L.lhPackCloudbet(realCb, Date.UTC(2026, 11, 22, 3)).g.length === 4 && [null, {}, { competitions: [null, { events: null }, { key: "x", name: "NBA SRL", events: realGames }, { name: "NBA", events: [{ id: 1 }, Object.assign({}, realGames[0], { away: null }), Object.assign({}, realGames[0], { markets: { "basketball.odd_even": realGames[0].markets["basketball.totals"] } }), Object.assign({}, realGames[0], { markets: {} })] }] }].every((x) => L.lhPackCloudbet(x, AT).g.length === 0));
@@ -119,13 +119,13 @@ const someLines = { text: J(cbAnswer([cbGame(9001, T0 + 60 * H, "A", "B", { tota
 
 /* ---- folding */
 ok("fair line: the point where the bookmaker sees 50%", F.fairLine([[219.5, 5139, 0], [220.5, 4908, 1], [221.5, 4679, 0]]) === 220.1 && F.fairLine([[-3.5, 4900, 0], [-2.5, 5300, 0]]) === -3.25 && F.fairLine([[200.5, 6000, 0], [201.5, 5800, 0]]) === null && F.fairLine([[200.5, 5000, 0]]) === null);
-const find = F.workerMatcher(fs.readFileSync(new URL("../new-worker.js", import.meta.url), "utf8")), tip = T0 + 6 * H;
+const tip = T0 + 6 * H;
 const sbAt = (at, mid, x = {}) => L.lhPackSporty(sbBody([sbGame(501, x.start || tip, "Brooklyn Nets", "Portland Trail Blazers", [...ladder("225", mid, x.status || 0), hcp(-3.5, 1.9, 1.9, 0.5, 1), win(2.1, 1.7, 0.45)])]), 1, at);
 const cbRawAt = (line, turned, bare) => cbAnswer([cbGame(9001, tip + 5 * M, turned ? "Portland Trail Blazers" : "Brooklyn Nets", turned ? "Brooklyn Nets" : "Portland Trail Blazers", { totals: { [FT]: { selections: cbTwo(OU, "total=" + line, bare ? 0 : 1.9, bare ? 0 : 1.9) } },
   handicap: { [FT]: { selections: cbTwo(HA, "handicap=" + (turned ? 4.5 : -4.5), 1.8, 2) } }, team_totals: { [FT + "&team=home"]: { selections: cbTwo(OU, "team=home&total=110.5", 1.9, 1.9) } }, moneyline: { [FT]: { selections: cbTwo(HA, "", 1.7, 2.1) } } })]);
 const cbAt = (at, line, turned, bare) => Object.assign(L.lhPackCloudbet(cbRawAt(line, turned, bare), at), { stored: J({ v: 1, src: "cb", at, task: "cb next", raw: cbRawAt(line, turned, bare) }) });
 const all = [sbAt(T0, 220.5), sbAt(T0 + H, 220.5), cbAt(T0 + H + M, 221.5), sbAt(T0 + 2 * H, 222.5), cbAt(tip - 20 * M, 223.5), sbAt(tip - 30 * M, 223.5), sbAt(tip - 10 * M, 223.5, { status: 2 }), s1];
-const foldAll = (list) => { const st = F.newStore(); list.forEach((p) => F.foldPiece(st, p)); st.j = F.joinCloudbet(st, find); return st; };
+const foldAll = (list) => { const st = F.newStore(); list.forEach((p) => F.foldPiece(st, p)); st.j = F.joinCloudbet(st); return st; };
 const st1 = foldAll(all), dayKey = day(tip), games = st1.days.get(dayKey), g = games["501"];
 ok("both bookmakers and the score end up in one game", J(Object.keys(games).sort()) === J(["501", "510"]) && st1.j.joined === 1 && g.sb && g.cb && g.cb.id === 9001 && J(g.r.r) === "[112,108]", [Object.keys(games), st1.j]);
 ok("first line, last open line and only the real moves", g.sb.m["225"].o[0] === T0 && g.sb.m["225"].o[1].length === 5 && g.sb.m["225"].c[0] === tip - 30 * M && J(g.sb.m["225"].mv.map((v) => [v[1], v[3], v[4]])) === J([[220.5, 220.5, 0], [222.5, 222.5, 0], [223.5, 223.5, 0], [223.5, 223.5, 1]]) && g.sb.m["223"].mv.length === 1 && g.sb.n === 5 && g.sb.last === tip - 10 * M, g.sb.m["225"].mv);
@@ -137,7 +137,7 @@ ok("a market that never opened keeps its first and last line, also turned round"
 const halfOnly = L.lhPackCloudbet(cbAnswer([cbGame(9001, tip + 5 * M, "Brooklyn Nets", "Portland Trail Blazers", { "2nd_half_total": { "period=2h": { selections: cbTwo(OU, "total=110.5", 1.9, 1.9) } } })]), tip - M), half = foldAll([cbAt(T0, 221.5), halfOnly]).days.get(dayKey).cb9001.cb;
 ok("a second-half look does not pass for a look at the game's own line", half.last === T0 && half.m["90"].mv.length === 1);
 const st2 = F.newStore(); for (const [d, gs] of st1.days) F.loadDay(st2, d, JSON.parse(J({ games: gs }))); const before = J([...st2.days]);
-all.forEach((p) => F.foldPiece(st2, p)); F.joinCloudbet(st2, find);
+all.forEach((p) => F.foldPiece(st2, p)); F.joinCloudbet(st2);
 ok("folding the same pieces twice changes nothing", J([...st2.days]) === before && !st2.at.has("cb9001"));
 F.foldPiece(st2, cbAt(tip - 5 * M, 224.5)); const g2 = st2.days.get(dayKey)["501"];
 ok("a later Cloudbet piece finds the joined game again and keeps the game's own start", g2.cb.m["225"].c[1][0][0] === 224.5 && g2.t === tip && !st2.at.has("cb9001"));
@@ -145,6 +145,11 @@ const st3 = foldAll([sbAt(T0, 220.5), sbAt(T0 + H, 220.5, { start: tip + 2 * D }
 ok("a game moved to another day moves with its first line", !st3.days.get(dayKey)["501"] && st3.days.get(day(tip + 2 * D))["501"].sb.first === T0 && st3.changed.size === 2);
 const other = foldAll([cbAt(T0, 221.5), L.lhPackScores(srFeed([srGame(601, tip, "Boston Celtics", "Miami Heat", done(100, 90, []))]), dayKey, tip + 6 * H)]);
 ok("a game that is not the same is never joined", other.j.joined === 0 && other.j.open === 1 && !other.days.get(dayKey)["601"].cb);
+/* Cloudbet's short names, and a team no rule can recognise but whose number the names job knows */
+const shortCb = (h, a) => L.lhPackCloudbet(cbAnswer([Object.assign(cbGame(9001, tip, "x", "y", { totals: { [FT]: { selections: cbTwo(OU, "total=221.5", 1.9, 1.9) } } }), { home: { name: h[0], key: h[1], abbreviation: h[2] }, away: { name: a[0], key: a[1], abbreviation: a[2] } })]), T0 + H);
+const brief = foldAll([sbAt(T0, 220.5), shortCb(["BKN Nets", "c1-brooklyn-nets", "BKN"], ["POR Trail Blazers", "c2-portland-trail-blazers", "POR"])]); ok("Cloudbet's short names join the game too", brief.j.joined === 1 && brief.days.get(dayKey)["501"].cb.id === 9001, brief.j);
+const odd = [sbAt(T0, 220.5), shortCb(["Brooklyn Nets", "c1", "BKN"], ["Old Sponsor", "c2", "OLD"])], st4 = F.newStore(); odd.forEach((p) => F.foldPiece(st4, p)); const openFirst = F.joinCloudbet(st4), withNumber = F.joinCloudbet(st4, { 9001: ["501", ""] });
+ok("one team alone joins only when the game's number is known", openFirst.joined === 0 && withNumber.joined === 1 && !!st4.days.get(dayKey)["501"].cb, [openFirst, withNumber]);
 const cv = F.coverage(games, tip + 9 * H), late = F.coverage({ x: { t: tip, sb: { first: tip - H, last: tip - 50 * M } }, y: { t: tip, r: {} } }, tip + 9 * H);
 ok("coverage: first line two hours before, last line in the last 45 minutes, score", cv.games === 1 && cv.sb.first === 100 && cv.sb.last === 100 && cv.cb.last === 100 && cv.score === 100 && cv.both === 1 && late.games === 1 && late.sb.first === 0 && late.sb.last === 0 && late.score === 0 && F.coverage(games, tip + H).games === 0, [cv, late]);
 

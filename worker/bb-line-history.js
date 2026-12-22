@@ -2,7 +2,7 @@
    last line before tip-off and its result. The Worker only saves one piece per read (no compare, no request to SportyBet of its own; Cloudbet's
    answer is saved unread); tools/line-history-job.mjs folds the pieces into one file per game day and deletes them. Nothing here is shown or used
    in a pick. */
-import { BBS_MARKETS, bbsBlocked } from "./bb-snapshot.js";
+import { BBS_MARKETS, bbsBlocked } from "./bb-snapshot.js"; import BBTeams from "../shared/bb-teams.js";
 
 export const LH_PREFIX = "bb-lines/v1/";
 export const LH_PRICES = true; /* false = keep line and win chance only, no price */
@@ -59,7 +59,7 @@ const CB_KEYS = { moneyline: "219", handicap: "223", totals: "225", total_period
 export function lhPackCloudbet(answer, at) {
   const g = [], part = (text, name) => { const m = new RegExp("(?:^|&)" + name + "=([^&]*)").exec(String(text || "")); return m ? m[1] : null; };
   for (const c of (answer && answer.competitions) || []) for (const e of (c && c.events) || []) {
-    const start = Date.parse(e.cutoffTime || e.startTime), h = String(e.home && e.home.name || "").trim(), a = String(e.away && e.away.name || "").trim(), m = {};
+    const full = (x) => String(BBTeams.fullName(x && x.name, x && x.key, x && x.abbreviation, c.key) || (x && x.name) || "").trim(), start = Date.parse(e.cutoffTime || e.startTime), h = full(e.home), a = full(e.away), m = {};
     if (!(e.id > 0) || !h || !a || !(start > at) || bbsBlocked("", c.name)) continue;
     for (const name of Object.keys(e.markets || {})) {
       const to = CB_KEYS[name.replace(/^basketball\./, "")]; if (!to) continue;

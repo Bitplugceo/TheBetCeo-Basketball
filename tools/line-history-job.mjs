@@ -3,8 +3,8 @@
    deleted only after the day files are stored. It talks to the storage directly, so it uses none of the Worker's daily requests.
    CF_TOKEN=... CF_ACC=... node tools/line-history-job.mjs            -> only shows what it would do
    CF_TOKEN=... CF_ACC=... node tools/line-history-job.mjs --write    -> stores the day files and deletes the folded pieces */
-import fs from "fs"; import zlib from "zlib"; import { fileURLToPath } from "url"; import path from "path";
-import { LH_PREFIX, LH_MAIN, LH_CLOSED, LH_NO_PRICE, lhPackCloudbet } from "../worker/bb-line-history.js";
+import zlib from "zlib"; import { fileURLToPath } from "url"; import path from "path";
+import { LH_PREFIX, LH_MAIN, LH_CLOSED, LH_NO_PRICE, lhPackCloudbet } from "../worker/bb-line-history.js"; import { createRequire } from "module"; const T = createRequire(import.meta.url)("../shared/bb-teams.js");
 
 const HOUR = 3600e3, DAY = 864e5, RAW = LH_PREFIX + "raw/", DAYS = LH_PREFIX + "days/";
 export const OPEN_BEFORE_MS = 2 * HOUR, CLOSE_WITHIN_MS = 45 * 60e3;
@@ -80,34 +80,25 @@ export function foldPiece(st, piece) {
     } else if (piece.src === "cb") {
       /* once joined, the game keeps the start time and names of its own list */
       const own = "cb" + g.i, id = st.alias.get(own) || own, x = id === own ? gameAt(st, own, g.t) : gameAt(st, id, st.days.get(st.at.get(id))[id].t), b = x.cb || (x.cb = { id: g.i });
-      if (id === own) { x.t = g.t; x.h = g.h; x.a = g.a; x.l = g.l; }
+      if (id === own) { x.t = g.t; x.h = g.h; x.a = g.a; x.l = g.l; x.li = g.li; }
       if (addLines(b, piece.at, b.rev ? turn(g.m) : g.m)) used++;
     }
   }
   return used;
 }
 
-/* the Worker's own way of finding the same game by names and time, taken from its code */
-export function workerMatcher(src) {
-  const parts = ["srmNorm", "srmWomen", "srmYouth", "srmReserve", "srmToks", "srmSim", "srmLike", "srmTeamScore", "srmFind"].map((n) => {
-    const a = src.indexOf("/* LOCKED INPUT " + n + ":"), b = src.indexOf("/* END LOCKED INPUT */", a); if (a < 0 || b < 0) throw new Error("matcher part not found: " + n);
-    return src.slice(src.indexOf("*/", a) + 2, b);
-  }), words = ["SRM_STOP", "SRM_GENERIC"].map((n) => { const m = new RegExp("^var " + n + " = \\{[^}]*\\};", "m").exec(src); if (!m) throw new Error("matcher part not found: " + n); return m[0]; });
-  return new Function(words.join("\n") + parts.join("\n") + "\nreturn srmFind;")();
-}
-/* a Cloudbet game is stored under the game's Sportradar id as soon as that game is known */
-export function joinCloudbet(st, find) {
-  let joined = 0, open = 0; const near = new Map();
-  const list = (day) => { if (!near.has(day)) near.set(day, Object.entries(st.days.get(day) || {}).filter(([id]) => !id.startsWith("cb")).map(([id, g]) => { const n = (a, s) => (a ? { name: a[0], mediumname: a[1], nickname: a[2], abbr: a[3] } : { name: s }); return { _id: id, _dt: { uts: g.t / 1000 }, __w: !!g.w, teams: { home: n(g.hn, g.h), away: n(g.an, g.a) }, alt: g.hn && g.h !== g.hn[0] ? { home: { name: g.h }, away: { name: g.a } } : null }; })); return near.get(day); };
+/* a Cloudbet game is stored under the game's Sportradar number as soon as that game is known: first by the number the hourly names job found (known), then by the engine's one
+   name rule (shared/bb-teams.js), and then always both teams must fit, because every league of the world is in one list here */
+export function joinCloudbet(st, known = {}) {
+  let joined = 0, open = 0; const near = new Map(), WOMEN = /women|femen|femin|damen|ladies|wnba|\bw\b/i;
+  const list = (day) => { if (!near.has(day)) near.set(day, Object.entries(st.days.get(day) || {}).filter(([id]) => !id.startsWith("cb")).map(([id, g]) => { const all = (n, own) => [...new Set([own, ...(n ? [n[1], n[0]] : [])].filter(Boolean))]; return { id, t: g.t, h: all(g.hn, g.h), a: all(g.an, g.a), ha: g.hn && g.hn[3], aa: g.an && g.an[3], w: WOMEN.test(g.l || "") }; })); return near.get(day); };
   for (const [day, games] of [...st.days]) for (const own of Object.keys(games)) {
     if (!own.startsWith("cb")) continue;
-    const g = games[own], pool = [dayOf(g.t - 3 * HOUR), day, dayOf(g.t + 3 * HOUR)].filter((d, i, a) => a.indexOf(d) === i).flatMap(list), alt = pool.filter((x) => x.alt).map((x) => Object.assign({}, x, { teams: x.alt }));
-    let hit = find(pool, g.h, g.a, g.t) || find(alt, g.h, g.a, g.t), rev = false;
-    if (!hit) { hit = find(pool, g.a, g.h, g.t) || find(alt, g.a, g.h, g.t); rev = !!hit; }
-    if (!hit) { open++; continue; }
-    const to = st.days.get(st.at.get(hit.id))[hit.id], book = rev ? turnBook(g.cb) : g.cb;
+    const g = games[own], num = String((known[own.slice(2)] || [])[0] || ""), sure = num && st.at.has(num) ? num : "", pool = sure ? list(st.at.get(sure)).filter((x) => x.id === sure) : [dayOf(g.t - 3 * HOUR), day, dayOf(g.t + 3 * HOUR)].filter((d, k, a) => a.indexOf(d) === k).flatMap(list);
+    const hit = T.findGame(pool, { t: g.t, h: g.h, a: g.a, w: WOMEN.test(g.li || g.l || "") }, { sameLeague: !!sure }); if (!hit) { open++; continue; }
+    const id = hit.g.id, to = st.days.get(st.at.get(id))[id], book = hit.swapped ? turnBook(g.cb) : g.cb;
     if (!to.cb || (to.cb.n || 0) < (book.n || 0)) to.cb = book;
-    st.alias.set(own, hit.id); st.changed.add(st.at.get(hit.id)); st.changed.add(day); st.at.delete(own); delete games[own]; joined++;
+    st.alias.set(own, id); st.changed.add(st.at.get(id)); st.changed.add(day); st.at.delete(own); delete games[own]; joined++;
   }
   return { joined, open };
 }
@@ -166,7 +157,7 @@ async function main() {
     const got = await Promise.all(keys.slice(i, i + 8).map(async (k) => { const r = await call(obj(k)); return [k, r.ok ? await r.text() : null]; }));
     for (const [k, text] of got) { let p = null; try { p = JSON.parse(text); if (p.src === "cb" && p.raw) p = lhPackCloudbet(p.raw, p.at); } catch (_e) { p = null; } if (!p || p.v !== 1 || !Array.isArray(p.g)) { bad++; continue; } rows += foldPiece(st, p); countPiece(seen, p); done.push(k); }
   }
-  const j = joinCloudbet(st, workerMatcher(fs.readFileSync(new URL("../new-worker.js", import.meta.url), "utf8")));
+  const names = await call(obj("bb-names/v1/names.json")).then((r) => (r.ok ? r.json() : null)).catch(() => null), j = joinCloudbet(st, (names && names.games) || {});
   console.log("Folded " + done.length + " pieces (" + rows + " looks at a game), " + bad + " unreadable. Cloudbet games joined to their game: " + j.joined + ", not found: " + j.open + ".");
   for (const [src, name] of [["sb", "SportyBet"], ["cb", "Cloudbet"], ["sr", "Scores"]]) { const c = seen[src]; console.log(name + ": " + c.pieces + " pieces, " + c.ids.size + " games, " + c.looks + " looks" + (src === "sr" ? "" : "; full-game total open " + c.open + ", without a price " + c.bare + ", closed " + c.shut) + "."); }
   let bytes = 0; const changed = [...st.changed].sort();

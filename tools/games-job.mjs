@@ -35,12 +35,19 @@ const by = new Map(); for (const e of L.open) by.set(e.c, [...(by.get(e.c) || []
 const leagues = appLeagues(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")), uts = new Map(); for (const [ut, x] of leagues) for (const k of x.keys) uts.set(k, [...(uts.get(k) || []), ut]);
 /* a game whose number is not known, or a league with a source of its own, is looked up in the day lists by its names */
 const search = ask.filter((g) => !/^\d+$/.test(g.id) || G.sourceOf(g.league) === "own"); await pool(new Set(search.flatMap((g) => [G.dayOf(g.t - 3 * G.HOUR), G.dayOf(g.t + 3 * G.HOUR)])), 3, srDay); await pool(search.filter((g) => G.ESPN_SLUGS[g.league]).flatMap((g) => G.espnDays(g.t).map((d) => [G.ESPN_SLUGS[g.league], d])), 4, ([s, d]) => esDay(s, d));
-const n = { stored: 0, off: 0, noPeriods: 0 }, left = [];
+const n = { stored: 0, off: 0, noPeriods: 0, season: 0 }, left = [], seasons = new Map();
+/* the season list, page by page, until the game is found; every page is read once, one game after the other */
+let turn = Promise.resolve(); const inSeason = (m) => (turn = turn.then(() => seasonGame(m), () => seasonGame(m)));
+const seasonGame = async (m) => {
+  const sid = G.seasonOf(m); if (!sid) return null; const s = seasons.get(sid) || { rows: [], next: 1, pages: 1 }; seasons.set(sid, s);
+  for (;;) { const hit = G.withSeason(m, s.rows); if (hit) return hit; if (s.next > Math.min(12, s.pages)) return null; const p = s.next++, d = await src.ask("stats_season_fixtures2/" + sid + (p > 1 ? "/" + p : "")); if (!d || !d.data) return null; s.pages = Number(d._pages) || 1; const l = d.data.matches; s.rows.push(...(Array.isArray(l) ? l : Object.values(l || {}))); }
+};
 await pool(ask, 4, async (g) => {
   let why = "no number found", hit = null, wait = false; const tried = new Set();
   const attempt = async () => {
     for (const [s, id] of G.numbersFor(g, state, lists, uts.get(g.league))) {
-      if (tried.has(s + id)) continue; tried.add(s + id); const r = s === "espn" ? G.readEspn(await espn(G.ESPN_SLUGS[g.league] + "/summary?event=" + id), g, now) : G.readSportradar(await src.ask("match_info/" + id), g, now);
+      if (tried.has(s + id)) continue; tried.add(s + id); let r = s === "espn" ? G.readEspn(await espn(G.ESPN_SLUGS[g.league] + "/summary?event=" + id), g, now) : G.readSportradar(await src.ask("match_info/" + id), g, now);
+      if (r.part) { const full = await inSeason(r.part), again = full && G.readSportradar({ data: { match: full } }, g, now); if (again && again.ok) { r = again; n.season++; } }
       if (r.ok) { hit = Object.assign(r, { s, id }); return; } why = r.why;
       /* the right game, still running or postponed: asked again in an hour; after six hours another source may know more */
       if (!r.other && r.why !== "not at the source" && now - g.t < 6 * G.HOUR) { wait = true; return; }
@@ -55,7 +62,7 @@ await pool(ask, 4, async (g) => {
   const own = /^sr:match:(\d+)$/.exec(g.id); if (own) { const k = state.games[own[1]] || (state.games[own[1]] = { s: "", e: "", t: g.t }); k[hit.s === "espn" ? "e" : "s"] = hit.id; }
   if (WRITE) await store.save("learn/" + user + "/settle/" + g.id, body); n.stored++; if (hit.off) n.off++; if (hit.noPeriods) n.noPeriods++;
 });
-console.log((WRITE ? "Final scores stored: " : "Final scores that would be stored: ") + n.stored + (n.off ? " (" + n.off + " not played)" : "") + (n.noPeriods ? " (" + n.noPeriods + " without period scores)" : "") + ". Still without a result: " + left.length + ".");
+console.log((WRITE ? "Final scores stored: " : "Final scores that would be stored: ") + n.stored + (n.off ? " (" + n.off + " not played)" : "") + (n.season ? " (" + n.season + " completed from the season list)" : "") + (n.noPeriods ? " (" + n.noPeriods + " without period scores)" : "") + ". Still without a result: " + left.length + ".");
 for (const [g, why, tried] of left.slice(0, 40)) console.log("  " + g.league + " ; " + stamp(g.t) + " ; " + g.h + " - " + g.a + " ; number " + g.id + " ; " + why + " (" + tried + " tried)");
 const old = all.filter((g) => done.has(g.id) && now - done.get(g.id) > 6 * G.HOUR); if (old.length) console.log("Result files older than 6 hours that no app has used: " + old.length + " (" + old.slice(0, 12).map((g) => g.league + " " + g.id).join(", ") + ")");
 

@@ -115,8 +115,14 @@ export function readSportradar(doc, g, now) {
   const names = (x) => [x.mediumname, x.name].filter(Boolean), t = Number(m._dt && m._dt.uts) * 1000, side = T.sides(g.h, g.a, g.t, names(s.home), names(s.away), t); if (!side || !(Math.abs(t - g.t) < 36 * HOUR)) return { why: "another game", other: true };
   const name = String((m.status && m.status.name) || ""), id = Number(m.status && m.status._id), r = m.result || {}, off = !!(m.cancelled || m.canceled || m.abandoned || m.walkover) || /cancel|abandon/i.test(name), late = !!m.postponed || /postpon/i.test(name);
   if (off || (late && now - g.t > POSTPONED_VOID_MS)) return { ok: true, off: true, payload: m }; if (late) return { why: "postponed" };
-  if (!(String(m.matchstatus) === "result" || [100, 110, 120].includes(id))) return { why: "not final" }; if (!whole(r.home) || !whole(r.away)) return { why: "final without a score" };
-  return { ok: true, payload: m, noPeriods: !["p1", "p2"].every((p) => m.periods && m.periods[p] && whole(m.periods[p].home)) };
+  if (!(String(m.matchstatus) === "result" || [100, 110, 120].includes(id))) return { why: "not final" }; if (!whole(r.home) || !whole(r.away)) return { why: "final without a score", part: m };
+  const noPeriods = !["p1", "p2"].every((p) => m.periods && m.periods[p] && whole(m.periods[p].home)); return { ok: true, payload: m, noPeriods, part: noPeriods ? m : null };
+}
+/* small leagues: the game's own page says "ended" without a score or without quarters, while the list of its season has them */
+export const seasonOf = (m) => String((m && (m._seasonid || m.seasonid)) || "");
+export function withSeason(m, rows) {
+  const x = rows.find((y) => y && String(y._id) === String(m._id)), r = (x && x.result) || {}; if (!whole(r.home) || !whole(r.away)) return null;
+  return Object.assign({}, m, { result: Object.assign({}, m.result, r), periods: x.periods && Object.keys(x.periods).length ? x.periods : m.periods });
 }
 export function readEspn(json, g, now) {
   const q = json && json.header && json.header.competitions && json.header.competitions[0], cs = (q && q.competitors) || [], side = (x) => cs.find((c) => c.homeAway === x) || {}, h = side("home"), a = side("away"); if (!h.team || !a.team) return { why: "not at the source" };
