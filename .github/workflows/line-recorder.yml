@@ -1,0 +1,30 @@
+name: Line recorder (both bookmakers' basketball lines, read from GitHub)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "probe (a few single reads, stores nothing)"
+        required: false
+        default: "probe"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: line-recorder
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Look at both bookmakers
+        env:
+          CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
+        run: node tools/line-recorder.mjs --probe
