@@ -207,6 +207,7 @@ var inner = window.fetch;
 var base = String(typeof BB_WORKER_BASE_URL === "string" ? BB_WORKER_BASE_URL : "").replace(/\/+$/, "");
 if (typeof inner !== "function" || !base) return;
 var HOLD_MS = 6e5;
+function ended() { try { if (typeof window.__bbLockEnded === "function") window.__bbLockEnded(); } catch (_n) {} }
 function hasTok() { try { return !!(window.__bbLockTokenNow && window.__bbLockTokenNow()); } catch (_e) { return false; } }
 function open() { return window.__bbLockMode === "legacy" || hasTok(); }
 function waitOpen(init) {
@@ -225,6 +226,7 @@ var url = "";
 try { url = typeof input === "string" ? input : input && input.url ? String(input.url) : String(input || ""); } catch (_u) { url = ""; }
 if (!url || url.indexOf(base + "/") !== 0 || url.indexOf(base + "/lock/v1/") === 0 || window.__bbLockMode === "legacy") return inner.apply(this, arguments);
 var self = this, args = arguments, go = function() { return inner.apply(self, args); };
+if (!open()) ended();
 var first = open() ? go() : waitOpen(init).then(go);
 return first.catch(function(e) {
 if (!(e && /engine locked/.test(String(e.message || "")))) throw e;
@@ -1153,17 +1155,33 @@ st.ledgerMirror = local.length;
 st.error = String(e && e.message || e);
 });
 }
+/* Design: the backup file holds the tracked picks too, and never the unlock or a cloud key: a file that is sent around must open nothing. A restore puts the
+   picks of the file together with those on this phone; a pick deleted here stays deleted. */
+var NEVER_IN_FILE = /^(engineUnlock|engineLockFails|BB_LOCK_TOKEN|IH_LOCK_TOKEN|IH_CLOUD_TOKEN)/;
+function trackerNow() {
+  var t = null; try { t = g_trackerState; } catch (_e) {}
+  var n = function (x) { return x ? (x.activePicks || []).length + (x.archivedPicks || []).length : 0; }, w = window.__bbTrackerHydratedState;
+  if (!n(t) && n(w)) t = w;
+  return t && typeof t === "object" ? t : null;
+}
+function trackerWait() { var p = null; try { p = g_trackerHydratePromise; } catch (_e) {} return p ? Promise.race([ Promise.resolve(p).catch(function () {}), new Promise(function (r) { setTimeout(r, 4000); }) ]) : null; }
+async function trackerBack(t) {
+  if (!t || typeof t !== "object" || !Array.isArray(t.activePicks) && !Array.isArray(t.archivedPicks)) return;
+  await trackerWait();
+  g_trackerState = mergeTrackerStates(trackerNow() || {}, normalizeTrackerState(t));
+  await saveTrackerStateToLocal();
+}
 function collectLs() {
 var out = {};
 if (!ls) return out;
 for (var i = 0; i < ls.length; i++) {
 var k = ls.key(i);
-if (k == null || skipKey(k) || BIG[k]) continue;
+if (k == null || skipKey(k) || BIG[k] || NEVER_IN_FILE.test(k)) continue;
 var v = lsGet(k);
 if (v != null) out[k] = v;
 }
 Object.keys(overflow).forEach(function(k) {
-if (!skipKey(k) && !BIG[k]) out[k] = overflow[k];
+if (!skipKey(k) && !BIG[k] && !NEVER_IN_FILE.test(k)) out[k] = overflow[k];
 });
 return out;
 }
@@ -1222,8 +1240,9 @@ lastTrainingSummary: g.lastTrainingSummary
 return {
 format: "BB_FULL_BACKUP_V1",
 exportedAt: (new Date).toISOString(),
-note: "Complete backup in one file: saved app data, team-results memory, learner settings and ALL learner runs. Restore this single file on any device.",
+note: "Complete backup in one file: saved app data, tracked picks, team-results memory, learner settings and ALL learner runs. Restore this single file on any device.",
 ls: collectLs(),
+tracker: trackerNow(),
 big: big,
 ledger: led
 };
@@ -1247,6 +1266,10 @@ alert("Backup saved. This one file contains everything: app data, team memory, l
 } catch (_e) {}
 }
 function backupNow() {
+const wait = trackerWait();
+return wait ? wait.then(backupGo) : backupGo();
+}
+function backupGo() {
 return new Promise(function(res) {
 var payload;
 try {
@@ -1527,7 +1550,7 @@ return;
 }
 var fails = 0;
 Object.keys(data.ls || {}).forEach(function(k) {
-if (skipKey(k)) return;
+if (skipKey(k) || NEVER_IN_FILE.test(k)) return;
 try {
 ls.setItem(k, data.ls[k]);
 } catch (_e) {
@@ -1561,6 +1584,7 @@ value: ""
 });
 if (!imported || imported.ok !== true) throw new Error("Learner backup import did not commit: " + String(imported && imported.error || "unknown import failure"));
 }
+await trackerBack(data.tracker);
 }).then(async function() {
 const dirtyOk = await flushDirty();
 if (dirtyOk !== true) throw new Error("Durable local-state flush failed.");
@@ -12215,7 +12239,7 @@ document.body.classList.add("dark-mode");
 <div class="engine-lock-title">🔒 TheBetCeo ⚡</div>
 <div class="engine-lock-sub">Enter PIN to unlock</div>
 <div class="engine-lock-sub" style="font-size:10px;opacity:.7;margin-top:6px;">Checked by the server: without your PIN the engine's data and feeds stay closed. One unlock lasts 12 hours on this device.</div>
-<input type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="6" id="engineLockInput" class="engine-lock-input" placeholder="••••" aria-label="Engine access PIN">
+<input type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="8" id="engineLockInput" class="engine-lock-input" placeholder="••••" aria-label="Engine access PIN">
 <button type="button" class="engine-lock-btn" id="engineLockBtn">Unlock</button>
 <div class="engine-lock-error" id="engineLockError"></div>
 </div>
@@ -13260,6 +13284,15 @@ if (inp) { inp.value = ""; try { inp.focus(); } catch (_f) {} }
 if (er) er.textContent = msg || "";
 }
 window.__bbLockShow = lockShow;
+/* Design: the unlock can end while the app stands open. Then every request waits, so the PIN screen has to come up by itself; without it the app looks frozen. */
+function lockEnded() {
+const m = window.__bbLockMode;
+if (!overlay || m === "checking" || m === "legacy" || !overlay.classList.contains("hidden") || lockLegacySessionValid() || typeof window.__bbLockTokenNow !== "function" || window.__bbLockTokenNow()) return;
+lockShow("Your unlock expired — enter your PIN");
+}
+window.__bbLockEnded = lockEnded;
+setInterval(lockEnded, 15000);
+document.addEventListener("visibilitychange", function() { if (!document.hidden) lockEnded(); });
 window.bbEngineRelock = function() { lockShow(""); };
 function lockOpened(tokObj) {
 if (tokObj && tokObj.token) window.__bbLockTokenMem = { token: String(tokObj.token), exp: Number(tokObj.exp) };
