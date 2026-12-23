@@ -40491,6 +40491,7 @@ if (String(ls.options[i].value) === k) return String(ls.options[i].textContent |
 return k;
 }
 function renderTrackedPicks() {
+try { if (window.bbOnePick) window.bbOnePick.changed(); } catch (_op) {}
 try {
 if (typeof archiveExpiredTrackedPicks === "function") archiveExpiredTrackedPicks();
 } catch (_archErr) {
@@ -40653,7 +40654,7 @@ if (p.engineResultStatus && p.engineResultStatus !== status) {
 statusHtml += `<div style="font-size:9px; color:#d91f26; margin-top:2px; font-weight:900;" title="The live in-game calculation disagreed with the final settled result">⚠ MID: ${safeText(String(p.engineResultStatus).toUpperCase())}</div>`;
 }
 }
-return `\n      <tr>\n        <td>${safeText(formatTrackedDate(p.eventDate || p.createdAt))}</td>\n        <td style="font-weight:800; text-transform:uppercase; font-size:10px;">${safeText(String(p.league ? bbTrackerLeagueLabel(p.league) : "—").toUpperCase())}</td>\n        <td style="font-weight:900; text-transform:uppercase;">${safeText((p.homeTeam && p.homeTeam !== "—" ? p.homeTeam : "A") + " vs " + (p.awayTeam && p.awayTeam !== "—" ? p.awayTeam : "B"))}</td>\n        <td style="font-weight:800;">${safeText(String(p.marketName || "—").split("<")[0].trim())}</td>\n        <td>${safeText(formatPickLine(p))}</td>\n        <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" data-sig="${encSig}" style="cursor:pointer;" title="Click to permanently delete this pick">${safeText(formatTotalsPickWithLine(p.predictionText || p.pick || "—", p.marketKey, p.lineAtPick != null ? p.lineAtPick : p.line))}</span>${p.isLock ? ' <span class="lock">🔒</span>' : ""}${p.autoPick === true ? ' <span class="bb-auto-badge" title="Predicted automatically by the whole-slate job" style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:8px;border:1px solid currentColor;opacity:0.8;">AUTO</span>' : ""}</td>\n        <td class="conf-none">${safeText(grade)}</td>\n        <td class="${statusClass}"><div class="tracker-status-stack">${statusHtml}</div></td>\n      </tr>\n    `;
+return `\n      <tr>\n        <td>${safeText(formatTrackedDate(p.eventDate || p.createdAt))}</td>\n        <td style="font-weight:800; text-transform:uppercase; font-size:10px;">${safeText(String(p.league ? bbTrackerLeagueLabel(p.league) : "—").toUpperCase())}</td>\n        <td style="font-weight:900; text-transform:uppercase;">${safeText((p.homeTeam && p.homeTeam !== "—" ? p.homeTeam : "A") + " vs " + (p.awayTeam && p.awayTeam !== "—" ? p.awayTeam : "B"))}</td>\n        <td style="font-weight:800;">${safeText(String(p.marketName || "—").split("<")[0].trim())}</td>\n        <td>${safeText(formatPickLine(p))}</td>\n        <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" data-sig="${encSig}" style="cursor:pointer;" title="Click to permanently delete this pick">${safeText(formatTotalsPickWithLine(p.predictionText || p.pick || "—", p.marketKey, p.lineAtPick != null ? p.lineAtPick : p.line))}</span>${p.isLock ? ' <span class="lock">🔒</span>' : ""}${p.autoPick === true ? ' <span class="bb-auto-badge" title="Predicted automatically by the whole-slate job" style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:8px;border:1px solid currentColor;opacity:0.8;">AUTO</span>' : ""}${bbLineNoteHtml(p)}</td>\n        <td class="conf-none">${safeText(grade)}</td>\n        <td class="${statusClass}"><div class="tracker-status-stack">${statusHtml}</div></td>\n      </tr>\n    `;
 }).join("");
 try {
 const _open = window.__bbTrackerOpenSettle || {};
@@ -44865,6 +44866,15 @@ return;
 const resolved = resolveTrackedPick(existing, p);
 current[exactIdx] = ensureTrackedPickKeys(resolved);
 changed = changed || current[exactIdx] !== existing;
+return;
+}
+/* Design: one pick per game and market. The pick made first stays with its line; a later run at another line adds no second row (the learner keeps every prediction). */
+if (window.bbOnePick && !/^manual/i.test(String(p.eventId || "")) && window.bbOnePick.firstPick([ p.eventId ], p.marketKey)) {
+engineDebug("addTrackedPicks: the pick published first stays for this game and market", {
+market: p.marketKey,
+eventId: p.eventId,
+line: p.line
+});
 return;
 }
 let archivedIdx = archived.findIndex(x => makeTrackerActiveMergeKey(x) === prisonKey);
@@ -66351,6 +66361,12 @@ C: "Grade C: a smaller edge than A or B, but still a playable pick (grades A to 
 if (_gradeReason) factors.push(_gradeReason);
 return factors;
 }
+/* the short line under an open pick: what a new bet should do at the line of this hour */
+function bbLineNoteHtml(p) {
+let t = "";
+try { if (window.bbOnePick && String(p.resultStatus || "pending").toLowerCase() === "pending" && bbScheduledFixtureStartMs(p) > Date.now()) t = window.bbOnePick.short(p); } catch (_ln) { t = ""; }
+return t ? `<div class="bb-line-note" style="font-size:8px;font-weight:700;line-height:1.25;margin-top:2px;white-space:normal;color:var(--muted);">${safeText(t)}</div>` : "";
+}
 /* Design: "Why this pick" shows only the grade, the H2H check, projection vs edge, and Required. */
 function bbShortWhyFactors(p) {
 const out = [];
@@ -66373,6 +66389,11 @@ if (Number.isFinite(edge)) bits.push("edge " + (edge > 0 ? "+" : "") + edge.toFi
 if (bits.length) out.push(bits.join(" vs ").replace(" vs edge", " · edge"));
 let need = NaN; try { need = Number(getDisplayedEdgeThreshold(p)); } catch (_n) { need = NaN; }
 out.push("Required: edge " + (Number.isFinite(need) && need > 0 ? need.toFixed(1) + " pts" : "—"));
+try {
+const _ev = window.bbOnePick && window.__bbShadowRun !== true && typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() || {} : {}, _ids = [ _ev.eventId, _ev.sportyEventId, document.getElementById("fixtureSelect")?.value ].filter(Boolean);
+const _ln = _ids.length ? window.bbOnePick.boxLine(Object.assign({}, p, { effectiveThreshold: Number.isFinite(need) && need > 0 ? need : null }), _ids) : "";
+if (_ln) out.push(_ln);
+} catch (_le) {}
 return out;
 }
 function buildPickExplanationDetails(p, isLock) {
@@ -75404,7 +75425,6 @@ display:none;cursor:pointer;
 </div>
 </div>
 <button type="button" class="apTool" id="apLeaguesBtn">Leagues</button>
-<button type="button" class="apTool" id="apReadyBtn" title="Every league with ready predictions" aria-pressed="false" style="display:none">⚡ All ready</button>
 <button type="button" class="apTool pri" id="apStart">▶ Predict</button>
 <button type="button" class="apTool" id="apPause">⏸ Pause</button>
 <button type="button" class="apTool warn" id="apClear">🗑 Clear</button>
@@ -75645,8 +75665,6 @@ leagues: [],
 minGrade: "C",
 ttlH: 0,
 diversify: false,
-allReady: true,
-hand: [],
 rankBy: "WIN"
 };
 }
@@ -75662,8 +75680,6 @@ s = null;
 if (!s || typeof s !== "object" || s.v !== 1) s = {
 v: 1
 };
-/* Design: without leagues chosen by hand, every league with ready predictions is shown by itself; a choice made by hand stays as it is. */
-var readyKnown = !!s.cfg && typeof s.cfg === "object" && typeof s.cfg.allReady === "boolean";
 s.cfg = Object.assign(freshCfg(), s.cfg && typeof s.cfg === "object" ? s.cfg : {});
 s.cfg.legs = clampInt(s.cfg.legs, 1, 50, 8);
 s.cfg.day = s.cfg.day === 1 ? 1 : 0;
@@ -75678,8 +75694,10 @@ s.cfg.gradeAC = 1;
 s.cfg.minGrade = s.cfg.minGrade === "A" || s.cfg.minGrade === "B" ? s.cfg.minGrade : "C";
 s.cfg.ttlH = Number.isFinite(Number(s.cfg.ttlH)) && Number(s.cfg.ttlH) >= 0 ? Number(s.cfg.ttlH) : 0;
 s.cfg.diversify = !!s.cfg.diversify;
-if (!readyKnown) s.cfg.allReady = !s.cfg.leagues.length;
-if (!Array.isArray(s.cfg.hand)) s.cfg.hand = [];
+/* Design: only the leagues ticked by hand are shown. A phone that used the old "All ready" gets its own leagues back, once. */
+if (s.cfg.allReady === true) s.cfg.leagues = Array.isArray(s.cfg.hand) ? s.cfg.hand.slice() : [];
+delete s.cfg.allReady;
+delete s.cfg.hand;
 delete s.cfg.skipNegEv;
 delete s.cfg.skipNegEvPolicyVersion;
 s.cfg.rankBy = [ "WIN", "TIME" ].includes(String(s.cfg.rankBy || "").toUpperCase()) ? String(s.cfg.rankBy).toUpperCase() : "WIN";
@@ -75967,6 +75985,8 @@ return (mk === "handicap" || mk === "winner") && typeof bbPickSide === "function
 }(),
 projection: fin(p.proj) ? Number(p.proj) : fin(p.projection) ? Number(p.projection) : fin(p.projectedTotal) ? Number(p.projectedTotal) : null,
 reason: String(p.noPlayReason || p.whyPick || p.note || ""),
+lineNote: String(p.lineNote || ""),
+lineNoteLong: String(p.lineNoteLong || ""),
 h2hStatus: function() {
 try {
 var _st = p && p.sevenTen, _hh = _st && _st.h2h;
@@ -77018,7 +77038,7 @@ if (q && q.catch) q.catch(function() {});
 function updateLeagueCount() {
 var l = $("apLeagueList"), el = $("apLeagueCount");
 if (!l || !el) return;
-el.textContent = l.querySelectorAll("input:not(#apAllReady)").length + " shown · " + S.cfg.leagues.length + " selected";
+el.textContent = l.querySelectorAll("input").length + " shown · " + S.cfg.leagues.length + " selected";
 }
 function drawLeaguesAll(q) {
 var list = $("apLeagueList");
@@ -77074,15 +77094,6 @@ return a.v < b.v ? -1 : a.v > b.v ? 1 : 0;
 });
 list.innerHTML = "";
 list.scrollTop = 0;
-if (_rdN && !q) {
-var _rdAll = document.createElement("label"), _rdBox = document.createElement("input"), _rdGames = Object.keys(_rd).reduce(function(n, l) { return n + _rd[l][0]; }, 0);
-_rdBox.type = "checkbox";
-_rdBox.id = "apAllReady";
-_rdBox.checked = S.cfg.allReady === true;
-_rdAll.appendChild(_rdBox);
-_rdAll.appendChild(document.createTextNode("⚡ Every league with ready predictions  ·  " + _rdN + " league" + (_rdN === 1 ? "" : "s") + ", " + _rdGames + " game" + (_rdGames === 1 ? "" : "s")));
-list.appendChild(_rdAll);
-}
 var have = {}, last = null;
 rows.forEach(function(l) {
 var first = String(l.t || "").trim().charAt(0).toUpperCase();
@@ -77491,7 +77502,8 @@ same = apSameTeams(g.home, g.away, p.homeTeam, p.awayTeam) && isFinite(ko) && is
 if (!same) return;
 var at = Date.parse(String(p.createdAt || "")) || Number(p.autoCapturedAt) || 0, mk = String(p.marketKey || "");
 if (at && at < apForgottenAt()) return;
-if (!byMk[mk] || at >= byMk[mk].at) byMk[mk] = { p: p, at: at };
+/* the pick made first counts */
+if (!byMk[mk] || at < byMk[mk].at) byMk[mk] = { p: p, at: at };
 });
 var keys = Object.keys(byMk);
 if (!keys.length) return null;
@@ -77501,6 +77513,7 @@ var picks = keys.map(function(k) {
 var t = byMk[k].p, txt = String(t.predictionText || t.displayPick || t.pick || "").trim();
 return Object.assign({}, t, { name: t.marketName || t.name || String(t.marketKey || "").toUpperCase(), pick: txt, displayPick: txt, fromTracked: true, sportyBook: t.sportyBook || null });
 });
+if (window.bbOnePick) picks = window.bbOnePick.publish(picks, [ first.eventId, g.value, g.eventId ].filter(Boolean), null);
 var sr = String(first.sbEventId || first.eventId || "").replace(/^sr:match:/i, "");
 var meta = { eventId: String(g.value || first.eventId || ""), homeTeam: first.homeTeam || g.home, awayTeam: first.awayTeam || g.away, eventDate: first.eventDate, srMatchId: sr, sportyEventId: sr };
 return { picks: picks, meta: meta };
@@ -77665,12 +77678,23 @@ async function apLoadShadowFastDay(dayKey) {
   await window.bbReady.pull(false);
   return apReadyGames(dayKey).length;
 }
+/* Design: one check says whether a saved prediction may be shown. The number in the league window and the table both ask it, so "3 ready" always means three games in the table. */
+var AP_READY_AGE = 36 * 36e5;
+function apRowUsable(b, now) {
+  if (!b || !Array.isArray(b.markets) || !b.markets.some(function (m) { return m && m.marketKey && (m.pick != null || m.projection != null); })) return false;
+  if (b.shadowSlate === true && !apShadowHasLine(b)) return false;
+  var at = Number(b.eventDateMs) || Date.parse(String(b.eventDate || "")), made = Number(b.capturedAtMs) || Date.parse(String(b.capturedAt || ""));
+  if (!(at > now && made > 0 && made < at && now - made >= 0 && now - made <= AP_READY_AGE)) return false;
+  if (b.eventDateVerified !== true || b.eventIdentityVerified !== true || b.homeAwayReversedWarning === true) return false;
+  if (String(b.roleA || "unknown") !== "home" && String(b.roleA || "unknown") !== "away") return false;
+  return String(b.originalPredictionIntegrity || "") === "VERIFIED" && !!window.__bbALBridge && typeof window.__bbALBridge.snapshotHashValid === "function" && window.__bbALBridge.snapshotHashValid(b.originalPredictionSnapshot);
+}
 /* the ready predictions of one local day, one per game */
 function apReadyGames(dayKey) {
   var now = Date.now(), seen = {};
   apSavedRows().forEach(function (b) {
     var at = Number(b && b.eventDateMs);
-    if (!b || b.shadowSlate !== true || !(at > now + 60000) || spDayKeyOfMs(at) !== String(dayKey) || !apShadowHasLine(b)) return;
+    if (!b || b.shadowSlate !== true || !(at > now + 60000) || spDayKeyOfMs(at) !== String(dayKey) || !apRowUsable(b, now)) return;
     var k = String(b.league) + "|" + String(b.eventId || b.id), o = seen[k];
     if (!o || Number(b.capturedAtMs) > Number(o.capturedAtMs)) seen[k] = b;
   });
@@ -77707,8 +77731,8 @@ function apReadyBeats(g, s) {
 /* Design: the ready predictions stand in the table without a tap: when the screen opens, when the day or a league changes, and when newer ones arrive. No fixture list, no stats
    and no lines are fetched for that; Predict then only has to look at the games that are not ready. */
 var _apFill = null;
-function apShowReady() {
-  if (!S || ctx.running || !$("apModal") || !$("apModal").classList.contains("open")) return Promise.resolve(0);
+function apShowReady(closedToo) {
+  if (!S || ctx.running || !$("apModal") || closedToo !== true && !$("apModal").classList.contains("open")) return Promise.resolve(0);
   if (_apFill) { _apFill.again = true; return _apFill.done; }
   var job = _apFill = { again: false };
   job.done = (async function () {
@@ -77722,14 +77746,14 @@ function apShowReady() {
   })();
   return job.done;
 }
+function apPub(g) { return window.bbOnePick ? window.bbOnePick.stamp([ g.value, g.eventId ]) : ""; }
 async function apFillReady() {
   var dk = dayKeyOf(S.cfg.day), todo = [], n = 0, i;
   try { await window.bbAutoPicks.toMainLine(); } catch (_ml) {}
-  apTakeReadyLeagues();
   scopeGames(dk).forEach(function (g) {
     if (g.status === "pending" || !(Number(startMs(g)) > Date.now() + 60000)) return;
     var s = apShadowSlatePicksFor(g, true);
-    if (apReadyBeats(g, s)) todo.push([ g, s ]); else if (!s && g.light && window.bbReady && window.bbReady.state.made) delete S.games[g.key];
+    if (apReadyBeats(g, s) || s && g.src === "shadow" && g.pub !== apPub(g)) todo.push([ g, s ]); else if (!s && g.light && window.bbReady && window.bbReady.state.made) delete S.games[g.key];
   });
   apSeedShadowGamesForDay(dk, true);
   pendingFor(dk).forEach(function (g) {
@@ -77744,6 +77768,7 @@ async function apFillReady() {
     g.src = todo[i][2] ? "tracked" : "shadow";
     g.shadowBatchId = s.batchId || "";
     g.shadowCapturedAtMs = s.capturedAtMs || 0;
+    g.pub = apPub(g);
     await apFinishGame(g, s.picks, s.meta);
     n++;
     if (n % 20 === 0) await sleep(0);
@@ -77753,20 +77778,15 @@ async function apFillReady() {
   renderParlay();
   return n;
 }
-/* "⚡ 125 ready, updated 4:40 PM" */
-function apReadyNote(dk) {
-  var L = apReadyLeagues(dk), n = 0, made = window.bbReady && window.bbReady.state.made || 0;
-  Object.keys(L).forEach(function (l) { n += L[l][0]; });
-  return n ? "⚡ " + n + " ready" + (made && typeof bbFmt12Time === "function" ? ", updated " + bbFmt12Time(new Date(made)) : "") : "";
-}
 /* one chosen match on the main page: its ready prediction as { at, picks: [{ market, pick, win, grade }], none: [market, …] }, or null */
 function apReadyOf(g) {
   var s = apShadowSlatePicksFor(g, true);
   if (!s || s.shadow === false) return null;
-  var hard = bbApHardModeActive(), all = bestOfGame(s.picks, s.meta).alts.filter(function (c) { return !candidateRejectReason(c, g, {}, Date.now()) && !(hard && String(c.h2hStatus || "").toUpperCase() === "FAIL"); }), seen = {};
-  var picks = all.filter(function (c) { var k = String(c.marketKey); if (seen[k]) return false; seen[k] = 1; return true; }).map(function (c) { return { market: marketLabel(c, g), pick: pickLabel(c, g), win: Number(c.win), grade: c.grade || "" }; });
-  var none = s.picks.filter(function (p) { return isFinite(usedLine(p)) && !seen[canonicalParlayMarketKey(p)]; }).map(function (p) { return marketName(p); });
-  return { at: s.capturedAtMs, broken: s.broken, picks: picks, none: none.filter(function (v, i) { return none.indexOf(v) === i; }) };
+  var held = [], hard = bbApHardModeActive(), all = bestOfGame(s.picks, s.meta).alts.filter(function (c) { return !candidateRejectReason(c, g, {}, Date.now()) && !(hard && String(c.h2hStatus || "").toUpperCase() === "FAIL"); }), seen = {};
+  var picks = all.filter(function (c) { var k = String(c.marketKey); if (seen[k]) return false; seen[k] = 1; return true; }).map(function (c) { return { market: marketLabel(c, g), pick: pickLabel(c, g), win: Number(c.win), grade: c.grade || "", note: c.lineNoteLong || "" }; });
+  s.picks.forEach(function (p) { if (p.heldPick) held.push(marketName(p) + ": " + p.noPlayReason); });
+  var none = s.picks.filter(function (p) { return !p.heldPick && isFinite(usedLine(p)) && !seen[canonicalParlayMarketKey(p)]; }).map(function (p) { return marketName(p); });
+  return { at: s.capturedAtMs, broken: s.broken, picks: picks, held: held, none: none.filter(function (v, i) { return none.indexOf(v) === i; }) };
 }
 async function apProcessShadowFastQueue(dayKey) {
   var queue = Object.freeze(pendingFor(dayKey).filter(function (g) { return g && g.status === "pending" && g.__shadowFastCandidate === true; }));
@@ -77791,13 +77811,12 @@ async function apProcessShadowFastQueue(dayKey) {
   }
   return queue.length;
 }
-/* show: only to fill the table. "Forget all predictions" hides the older ones for an hour; Predict analyses such games anew whenever it is tapped. */
+/* show: only to fill the table. "Forget all predictions" never hides what the background run has ready; Predict analyses such games anew whenever it is tapped. */
 function apShadowSlatePicksFor(g, show) {
   if (!g) return null;
   var rows = apSavedRows(), forgotten = apForgottenAt();
   if (!rows.length) return null;
-  if (show === true && Date.now() - forgotten > 36e5) forgotten = 0;
-  var now = Date.now(), ko = Number(startMs(g)), maxAge = 36 * 36e5;
+  var now = Date.now(), ko = Number(startMs(g));
   if (!(Number.isFinite(ko) && ko > now)) return null;
   var league = apLeagueKey(g.league);
   if (!league) return null;
@@ -77806,14 +77825,10 @@ function apShadowSlatePicksFor(g, show) {
   rows.forEach(function (b) {
     if (!b || Number(b.eventDateMs) > 0 && Number(b.eventDateMs) <= now || !Array.isArray(b.markets) || !b.markets.length) return;
     var be0 = Number(b.eventDateMs) || Date.parse(String(b.eventDate || ""));
-    if (!(be0 > now) || Math.abs(be0 - ko) > 2 * 36e5 || apLeagueKey(b.league) !== league || b.shadowSlate === true && !apShadowHasLine(b) || !apSameTeams(g.home, g.away, b.homeTeam, b.awayTeam)) return;
-    if (String(b.originalPredictionIntegrity || "") !== "VERIFIED" || !window.__bbALBridge || typeof window.__bbALBridge.snapshotHashValid !== "function" || !window.__bbALBridge.snapshotHashValid(b.originalPredictionSnapshot)) return;
-    if (b.eventDateVerified !== true || b.eventIdentityVerified !== true || b.homeAwayReversedWarning === true) return;
-    if (String(b.roleA || "unknown") !== "home" && String(b.roleA || "unknown") !== "away") return;
+    if (!(be0 > now) || Math.abs(be0 - ko) > 2 * 36e5 || apLeagueKey(b.league) !== league || !apSameTeams(g.home, g.away, b.homeTeam, b.awayTeam) || !apRowUsable(b, now)) return;
     var captured = Number(b.capturedAtMs) || Date.parse(String(b.capturedAt || ""));
     var be = Number(b.eventDateMs) || Date.parse(String(b.eventDate || ""));
-    if (!(Number.isFinite(captured) && captured > 0 && captured < be && be > now && now - captured >= 0 && now - captured <= maxAge)) return;
-    if (captured < forgotten) return;
+    if (captured < forgotten && !(show === true && b.shadowSlate === true)) return;
     var bid = apShadowNormalizeId(b.eventId), sameId = !!(gid && bid && gid === bid);
     if (!sameId && Math.abs(be - ko) > 90 * 60e3) return;
     var broken = !!window.BBCompact && window.BBCompact.broken(b);
@@ -77839,6 +77854,7 @@ function apShadowSlatePicksFor(g, show) {
     };
   });
   if (!picks.length) return null;
+  if (window.bbOnePick) picks = window.bbOnePick.publish(picks, [batch.eventId, batch.rawEventId, fm.eventId, fm.cloudbetEventId, g.value, g.eventId].filter(Boolean), batch);
   var sportyId = String(fm.sportyEventId || fm.sportyMatchId || fm.srMatchId || fm.sr_match_id || "").trim();
   var meta = Object.assign({}, fm, {
     eventId: String(batch.eventId || g.value || ""), cloudbetEventId: String(g.value || ""),
@@ -77948,6 +77964,7 @@ function apNotifyDone() {
 try {
 if (!root.Notification || Notification.permission !== "granted") return;
 var c = counts(dayKeyOf(S.cfg.day)), body = c.play + " play" + (c.play === 1 ? "" : "s") + " found out of " + c.total + " game" + (c.total === 1 ? "" : "s");
+if (!c.total) body = apNoGamesText(dayKeyOf(S.cfg.day));
 if (typeof window.bbApDone === "function") { window.bbApDone(body); return; }
 if (navigator.serviceWorker && navigator.serviceWorker.ready) navigator.serviceWorker.ready.then(function(reg) {
 reg.showNotification("Auto Parley finished", {
@@ -78109,11 +78126,11 @@ if (finished) {
 try {
 renderParlay();
 } catch (e) {}
-try {
-apNotifyDone();
-} catch (e) {}
 }
-apShowReady();
+/* Design: games the bookmaker's list did not bring are filled from the ready predictions first; only then is the result told. */
+apShowReady(true).then(function() {
+if (finished && !ctx.running) apNotifyDone();
+}).catch(function() {});
 }
 }
 function pauseRun() {
@@ -78208,14 +78225,6 @@ markSeg("apRankSeg", function(b) {
 return b.dataset.r === (S.cfg.rankBy || "WIN");
 });
 $("apLeaguesBtn").textContent = S.cfg.leagues.length ? "Leagues (" + S.cfg.leagues.length + ")" : "Leagues";
-var readyBtn = $("apReadyBtn"), readyL = apReadyLeagues(dk), readyN = Object.keys(readyL).reduce(function(n, l) { return n + readyL[l][0]; }, 0), readyTxt = running ? "" : apReadyNote(dk);
-if (readyBtn) {
-readyBtn.style.display = readyN ? "" : "none";
-readyBtn.disabled = running;
-readyBtn.textContent = "⚡ All ready (" + readyN + ")";
-readyBtn.classList.toggle("on", S.cfg.allReady === true);
-readyBtn.setAttribute("aria-pressed", S.cfg.allReady === true ? "true" : "false");
-}
 $("apStart").disabled = running || !S.cfg.leagues.length;
 $("apPause").disabled = !running;
 $("apStart").textContent = running ? "Running…" : c.pending ? "▶ Resume" : "▶ Predict";
@@ -78231,7 +78240,7 @@ status.innerHTML = "<b>" + pct + "%</b> · " + done + "/" + c.total + " processe
 } else if (ctx.lastErr) {
 status.textContent = "Error: " + ctx.lastErr;
 } else {
-status.textContent = readyTxt ? readyTxt + " in other leagues." : S.cfg.leagues.length ? "Ready — tap Predict to scan selected leagues." : "Choose leagues and tap Predict.";
+status.textContent = S.cfg.leagues.length ? "Ready — tap Predict to scan selected leagues." : "Choose leagues and tap Predict.";
 }
 }
 var bar = $("apBar") && $("apBar").querySelector("i");
@@ -78275,17 +78284,19 @@ return stored.some(function(c) {
 return c && String(c.h2hStatus || "").toUpperCase() === "FAIL";
 });
 }
+/* why the table is empty, in one sentence */
+function apNoGamesText(dk) {
+var day = S.cfg.day === 1 ? "tomorrow" : "today", n = S.cfg.leagues.length;
+if (!n) return "Choose a league. Its ready games stand here at once.";
+return "No games found " + day + " in " + (n === 1 ? leagueLabel(S.cfg.leagues[0]) : "the " + n + " leagues you chose") + ".";
+}
 function renderAllGames(dk, c) {
 var wrap = $("apAllWrap");
 if (!wrap) return;
 var all = scopeGames(dk).slice();
 if (!all.length) {
 ctx.tableSel = [];
-var _note = ctx.running ? "" : apReadyNote(dk);
-wrap.innerHTML = '<div class="apEmpty">' + (_note ? esc(_note) + '.<br><button type="button" class="apTool pri" id="apShowAllReady" style="margin-top:10px">Show all ready games</button>' : "No games scanned yet for this day.") + "</div>";
-if ($("apShowAllReady")) $("apShowAllReady").addEventListener("click", function() {
-apUseAllReady(true);
-});
+wrap.innerHTML = '<div class="apEmpty">' + esc(ctx.running ? "Looking for games…" : apNoGamesText(dk)) + "</div>";
 return;
 }
 function candidates(g) {
@@ -78499,7 +78510,7 @@ if (!isBackup && ctx.fullView !== true && Number(pickCount) > 1) {
 match += '<span class="apMk">' + Number(pickCount) + " markets qualified</span>";
 }
 var first = isBackup ? "<td>↳ Backup<br>" + esc(fmtTime(g)) + "</td><td>" + esc(g.leagueLabel || g.league || "—") + "</td><td>" + esc((g.home || "?") + " vs " + (g.away || "?")) + "</td>" : "<td>" + (rank ? "<b>#" + Number(rank) + "</b><br>" : "") + esc(fmtTime(g)) + "</td><td>" + esc(g.leagueLabel || g.league || "—") + "</td><td>" + match + "</td>";
-return "<tr" + (isBackup ? ' class="apSub"' : b.lock ? ' class="apTop apMain"' : ' class="apMain"') + ">" + first + "<td>" + esc(marketLabel(b, g)) + "</td>" + "<td>" + esc(lineOf(b)) + "</td>" + "<td>" + esc(pickLabel(b, g)) + "</td>" + "<td>" + esc(b.grade || "—") + "</td>" + '<td class="apWin">' + (fin(b.win) ? Math.round(Number(b.win) * 100) + "%" : "—") + "</td></tr>";
+return "<tr" + (isBackup ? ' class="apSub"' : b.lock ? ' class="apTop apMain"' : ' class="apMain"') + ">" + first + "<td>" + esc(marketLabel(b, g)) + "</td>" + "<td>" + esc(lineOf(b)) + "</td>" + "<td>" + esc(pickLabel(b, g)) + (b.lineNote ? '<div style="font-size:9px;font-weight:600;opacity:.75;white-space:normal">' + esc(b.lineNote) + "</div>" : "") + "</td>" + "<td>" + esc(b.grade || "—") + "</td>" + '<td class="apWin">' + (fin(b.win) ? Math.round(Number(b.win) * 100) + "%" : "—") + "</td></tr>";
 }
 var AP_TABLE_ROW_CAP = 60;
 var shownGroups = groups;
@@ -79536,37 +79547,6 @@ var i = S.cfg.leagues.indexOf(v);
 if (on && i < 0) S.cfg.leagues.push(v);
 if (!on && i >= 0) S.cfg.leagues.splice(i, 1);
 }
-/* Design: "all ready" chooses every league with ready predictions of the day by itself, so tomorrow's leagues are chosen tomorrow without a tap. The leagues chosen by hand stay
-   beside them and come back when it is switched off. */
-function apTakeReadyLeagues() {
-var r = S.cfg.allReady ? Object.keys(apReadyLeagues(dayKeyOf(S.cfg.day))) : [];
-if (r.length) S.cfg.leagues = S.cfg.hand.concat(r).filter(function(v, i, a) {
-return a.indexOf(v) === i;
-});
-}
-function apUseAllReady(on) {
-if (ctx.running) return Promise.resolve(0);
-if (on && !S.cfg.allReady) S.cfg.hand = S.cfg.leagues.slice();
-if (!on && S.cfg.allReady) {
-S.cfg.leagues = S.cfg.hand.slice();
-S.cfg.hand = [];
-}
-S.cfg.allReady = on === true;
-apTakeReadyLeagues();
-save();
-render();
-renderParlay();
-return apShowReady();
-}
-/* one league chosen or taken out by hand; taking one out ends "all ready", because it would only come back */
-function apTakeLeague(v, on) {
-if (S.cfg.allReady && !on) {
-S.cfg.allReady = false;
-S.cfg.hand = [];
-}
-if (S.cfg.allReady && on && S.cfg.hand.indexOf(v) < 0) S.cfg.hand.push(v);
-setLeague(v, on);
-}
 function openPanel() {
 var m = $("apModal");
 m.classList.add("open");
@@ -79594,7 +79574,6 @@ function clearAll() {
 ctx.want = false;
 apIntentClear();
 S.cfg = freshCfg();
-S.cfg.allReady = false;
 S.run.active = false;
 S.run.discovered = {};
 S.run.info = {};
@@ -79630,6 +79609,7 @@ if (so1) so1.innerHTML = "";
 save();
 render();
 renderParlay();
+apShowReady();
 }
 function bind() {
 var hb = $("trackerAutoParlayBtn");
@@ -79745,14 +79725,11 @@ $("apSortTime").setAttribute("aria-pressed", ctx.sortTime === true ? "true" : "f
 render();
 });
 $("apLeaguesBtn").addEventListener("click", openLeagues);
-$("apReadyBtn").addEventListener("click", function() {
-apUseAllReady(S.cfg.allReady !== true);
-});
 var chips = $("apChips");
 if (chips) chips.addEventListener("click", function(e) {
 var v = e.target && e.target.dataset && e.target.dataset.v;
 if (v) {
-apTakeLeague(v, false);
+setLeague(v, false);
 save();
 render();
 renderParlay();
@@ -79764,14 +79741,8 @@ drawLeagues($("apLeagueSearch").value);
 });
 $("apLeagueList").addEventListener("change", function(e) {
 var t = e.target;
-if (t && t.id === "apAllReady") {
-apUseAllReady(t.checked);
-drawLeagues($("apLeagueSearch").value);
-return;
-}
 if (t && t.type === "checkbox") {
-apTakeLeague(t.value, t.checked);
-if ($("apAllReady")) $("apAllReady").checked = S.cfg.allReady === true;
+setLeague(t.value, t.checked);
 save();
 updateLeagueCount();
 }
@@ -79851,21 +79822,18 @@ passive: true
 }
 })();
 $("apLeagueAll").addEventListener("click", function() {
-var boxes = $("apLeagueList").querySelectorAll("input[value]:not(#apAllReady)");
+var boxes = $("apLeagueList").querySelectorAll("input[value]");
 if (!boxes.length) return;
 S.cfg.leagues = [];
 Array.prototype.forEach.call(boxes, function(cb) {
 cb.checked = true;
 setLeague(cb.value, true);
 });
-S.cfg.hand = S.cfg.allReady ? S.cfg.leagues.slice() : [];
 save();
 updateLeagueCount();
 });
 $("apLeagueNone").addEventListener("click", function() {
 S.cfg.leagues = [];
-S.cfg.allReady = false;
-S.cfg.hand = [];
 Array.prototype.forEach.call($("apLeagueList").querySelectorAll("input"), function(cb) {
 cb.checked = false;
 });
@@ -96275,7 +96243,7 @@ at: Date.now()
 });
 if ((level === "EDGE GONE" || level === "AGAINST") && !alerted.has(k + "|" + level)) {
 rememberAlert(k + "|" + level);
-notify("alerts", level === "EDGE GONE" ? "⚠️ Edge gone" : "📉 Line moved against you", pickLabel(p) + " · was " + lp + ", now " + cur + " · " + matchLabel(p), "line-" + k);
+notify("alerts", level === "EDGE GONE" ? "⚠️ Too late for a new bet" : "📉 The line got harder", pickLabel(p) + " · was " + lp + ", now " + cur + " · " + matchLabel(p), "line-" + k);
 }
 });
 await new Promise(function(res) {
@@ -102368,6 +102336,152 @@ document.head.appendChild(css);
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
 </script>
+ <script id="line-watch-v1">
+/* === LINE-WATCH BEGIN === */
+/* Design: the bookmaker moves its line during the day. A game and market has ONE pick, the one that was published first; it is never rewritten and it is what the record counts.
+   This part only says what a new bet should do now: is the pick still good at the line of this hour, up to which line may it be taken, or is it too late. The same text is used
+   in all four engines. A handicap line is always the home side's line. */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(); else root.LineWatch = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+  var num = function (v) { return v === null || v === undefined || v === "" || !isFinite(Number(v)) ? null : Number(v); }, EPS = 1e-6;
+  /* +1: a higher number is harder for this side (OVER, away side of a handicap); -1: a higher number is easier (UNDER, home side) */
+  function hard(side) { side = String(side || "").toLowerCase(); return side === "over" || side === "away" ? 1 : side === "under" || side === "home" ? -1 : 0; }
+  /* the last line in steps of a half that is not beyond the limit */
+  function half(v, h) { return h > 0 ? Math.floor(v * 2 + EPS) / 2 : Math.ceil(v * 2 - EPS) / 2; }
+  /* whole numbers can end level, so the limit is one with a half */
+  function noWhole(v, h) { return Math.abs(v - Math.round(v)) < EPS ? v - h * 0.5 : v; }
+  /* x = { side, first: line of the pick, now: the bookmaker's line now or null, step: from here a move counts, big: from here a move against us is a warning,
+       ref: { line, edge } the newest number of the engine: how far it stands on the side of the pick at that line (negative = other side), need: the edge that is asked for,
+       plays: the newest check still plays this side at its own line (true / false / null = not checked) }
+     Returns { state, moved, limit, now }: state is
+       "same"   nothing worth telling, "ok" the line went our way and may still be taken, "late" it went too far: only the first line, up to the limit,
+       "better" it moved against us a little: easier now, "hold" it moved against us a lot: somebody knows something, no new bet, "off" the newest check does not play it any more */
+  function judge(x) {
+    var h = hard(x && x.side), first = num(x && x.first); if (!h || first === null) return null;
+    var now = num(x.now), step = num(x.step) || 0.5, big = num(x.big) || step * 4, ref = x.ref || {}, rl = num(ref.line), re = num(ref.edge), need = num(x.need), limit = null;
+    if (rl !== null && re !== null && need !== null && need > 0) limit = noWhole(half(rl + h * (re - need), h), h);
+    var moved = now === null ? 0 : h * (now - first), state = "same";
+    if (now === null || Math.abs(moved) < EPS) state = x.plays === false ? "off" : "same";
+    else if (moved > 0) state = limit !== null && h * (now - limit) <= EPS && x.plays !== false ? (moved + EPS >= step ? "ok" : "same") : moved + EPS >= step ? "late" : "same";
+    else state = -moved + EPS >= big ? "hold" : x.plays === false ? "off" : -moved + EPS >= step ? "better" : "same";
+    /* the line of the pick itself was good when it was published; the limit is never told as worse than that */
+    if (limit !== null && h * (limit - first) < 0) limit = first;
+    if (state === "hold" || state === "off") limit = null;
+    return { state: state, moved: moved, limit: limit, now: now, first: first, side: String(x.side).toLowerCase() };
+  }
+  /* may a new bet be made on it? */
+  function open(w) { return !w || (w.state !== "hold" && w.state !== "off"); }
+  /* the one short line under a pick. say(line) writes a line the way the engine writes it (a handicap with the sign of the picked side) */
+  function text(w, say) {
+    if (!w) return ""; say = say || String;
+    var way = w.side === "over" ? "up to " : "down to ", up = w.limit === null || Math.abs(w.limit - w.first) < EPS ? "" : "take it " + way + say(w.limit), only = "take only " + say(w.first) + (up ? " to " + say(w.limit) : "");
+    if (w.state === "hold") return "Line now " + say(w.now) + ": big move against us, no new bet";
+    if (w.state === "off") return "Newest check: no new bet" + (w.now !== null && Math.abs(w.now - w.first) > EPS ? " at " + say(w.now) : "");
+    if (w.state === "late") return "Line now " + say(w.now) + ": too late, " + only;
+    if (w.state === "ok") return "Line now " + say(w.now) + ": still good, " + (up || "but no further");
+    if (w.state === "better") return "Line now " + say(w.now) + ": better for you" + (up ? ", " + up : "");
+    return up ? up.charAt(0).toUpperCase() + up.slice(1) : "";
+  }
+  /* the same in a few words, for the narrow columns of a table */
+  function short(w, say) {
+    if (!w) return ""; say = say || String;
+    var up = w.limit === null || Math.abs(w.limit - w.first) < EPS ? "" : (w.side === "over" ? "max " : "min ") + say(w.limit), now = w.now === null || w.state === "same" ? "" : "now " + say(w.now);
+    if (w.state === "hold" || w.state === "off") return (now && w.now !== w.first ? now + " · " : "") + "no new bet";
+    if (w.state === "late") return now + " · too late";
+    return [now, up].filter(Boolean).join(" · ");
+  }
+  /* the pick that counts for a game and market: the one made first among those still open. list: [{ at, … }] */
+  function firstOf(list) { return (list || []).reduce(function (a, b) { return !a || (num(b.at) || Infinity) < (num(a.at) || Infinity) ? b : a; }, null); }
+  return { judge: judge, open: open, text: text, short: short, firstOf: firstOf, hard: hard };
+});
+/* === LINE-WATCH END === */
+</script>
+ <script id="bb-one-pick-v1">
+/* Design: one pick per game and market, the same on every screen. The pick made first stays; the newest saved prediction of the game brings the line of this hour and the
+   engine's newest number. Tracked Picks, Auto Parlay, the ready card and the result table all ask here. */
+(function bbOnePickInstall() {
+"use strict";
+var W = window.LineWatch, low = function (v) { return String(v == null ? "" : v).toLowerCase(); }, fin = function (v) { return v !== null && v !== undefined && v !== "" && isFinite(Number(v)); }, bare = function (v) { return String(v == null ? "" : v).trim().replace(/^sr:match:/i, ""); };
+/* from here a move counts, and from here a move against the pick is a warning (points) */
+var STEP = { ft: [1.5, 6], h2: [1, 4], h1: [1, 4], handicap: [1.5, 4.5], team_a: [1, 4], team_b: [1, 4], hq: [0.5, 2.5], lq: [0.5, 2.5] };
+function steps(mk) { return STEP[mk] || (/^h[12]_/.test(mk) ? [1, 3] : /^q/.test(mk) ? [0.5, 2.5] : [1, 4]); }
+function sideOf(p) {
+  var t = low(p && p.side), k = low(p && (p.pick || p.predictionText)).trim();
+  if (/^(over|under|home|away)$/.test(t)) return t;
+  if (t === "team_a" || t === "a") return "home"; if (t === "team_b" || t === "b") return "away";
+  return /^over/.test(k) ? "over" : /^under/.test(k) ? "under" : /^(team a|home)/.test(k) ? "home" : /^(team b|away)/.test(k) ? "away" : "";
+}
+function lineOf(p) { return p && fin(p.lineAtPick) ? Number(p.lineAtPick) : p && fin(p.line) ? Number(p.line) : null; }
+function madeAt(p) { return Date.parse(String(p && p.createdAt || "")) || Number(p && p.autoCapturedAt) || 0; }
+/* the newest checked prediction of every coming game, by each number the game is known under */
+var memo = { key: "", map: new Map() };
+function newestOf(ids) {
+  var st = window.__bbALState, own = st && Array.isArray(st.batches) ? st.batches : [], more = window.bbReady && window.bbReady.extra ? window.bbReady.extra() : [], now = Date.now(), key = [own.length, more.length, window.bbReady && window.bbReady.state.made || 0, Math.floor(now / 6e4)].join("|");
+  if (memo.key !== key) {
+    var map = new Map();
+    own.concat(more).forEach(function (b) {
+      if (!b || !(Number(b.eventDateMs) > now) || !Array.isArray(b.markets) || window.BBCompact.broken(b) || !window.BBCompact.hasLine(b)) return;
+      var f = b.fixtureMeta || {};
+      new Set([b.eventId, b.rawEventId, f.eventId, f.cloudbetEventId].map(bare)).forEach(function (id) { var o = id && map.get(id); if (id && (!o || Number(b.capturedAtMs) > Number(o.capturedAtMs))) map.set(id, b); });
+    });
+    memo = { key: key, map: map };
+  }
+  for (var i = 0; i < ids.length; i++) { var hit = memo.map.get(bare(ids[i])); if (hit) return hit; }
+  return null;
+}
+function marketOf(b, mk) { var m = b && b.markets.filter(function (x) { return x && low(x.marketKey) === mk; })[0]; return m ? window.BBCompact.onMain(m) : null; }
+/* the open pick that counts for a game and market */
+function firstPick(ids, mk) {
+  var T = typeof g_trackerState !== "undefined" ? g_trackerState : null, want = {}; ids.map(bare).forEach(function (i) { if (i) want[i] = 1; }); mk = low(mk);
+  var l = (T && T.activePicks || []).filter(function (p) { return p && want[bare(p.eventId)] && low(p.marketKey) === mk && !p.lean && p.isShadow !== true && low(p.resultStatus || "pending") === "pending" && sideOf(p) && lineOf(p) !== null; }).map(function (p) { return { at: madeAt(p), p: p }; }), f = W.firstOf(l);
+  return f && f.p;
+}
+/* m: the newest answer for this market when the caller has it (a run of just now), else the saved one is looked up */
+function watch(p, m, b) {
+  var mk = low(p && p.marketKey), side = sideOf(p), first = lineOf(p); if (!side || first === null) return null;
+  b = b || newestOf([p.eventId, p.sportyEventId]); m = m || marketOf(b, mk);
+  var st = steps(mk), h = side === "over" || side === "home" ? 1 : -1, src = m && fin(m.line) && fin(m.edge) ? m : p, need = [m && m.thresholdUsed, m && m.effectiveThreshold, m && m.baseThreshold, p.effectiveThreshold].filter(function (v) { return Number(v) > 0; })[0];
+  var older = !m || b && Number(b.capturedAtMs) && Number(b.capturedAtMs) + 6e4 < madeAt(p), now = older ? null : m && fin(m.line) ? Number(m.line) : null;
+  var w = W.judge({ side: side, first: first, now: now, step: st[0], big: st[1], need: need, ref: fin(src.edge) && fin(src.line) ? { line: Number(src.line), edge: h * Number(src.edge) } : null, plays: older || !m ? null : !!window.BBCompact.pickOf(m) && sideOf(m) === side });
+  if (w) w.at = b ? Number(b.capturedAtMs) || 0 : 0;
+  return w;
+}
+/* a line as the picked side reads it */
+function say(p) { var s = sideOf(p); return function (v) { if (s !== "home" && s !== "away") return String(v); v = s === "away" ? -v : v; return (v > 0 ? "+" : "") + (v === 0 ? "0" : v); }; }
+function text(p, w) { w = w === undefined ? watch(p) : w; return w ? W.text(w, say(p)) : ""; }
+function short(p, w) { w = w === undefined ? watch(p) : w; return w ? W.short(w, say(p)) : ""; }
+/* the markets of one game as every screen shows them: where a pick was published, it stands with its own line, side and chance */
+function publish(picks, ids, batch) {
+  return (picks || []).map(function (m) {
+    var mk = low(m && m.marketKey), f = m && m.fromTracked !== true ? firstPick(ids, mk) : m, now = marketOf(batch, mk), w;
+    if (!f) { w = window.BBCompact.pickOf(m) && sideOf(m) ? watch(Object.assign({ createdAt: "" }, m, { eventId: ids[0], lineAtPick: m.line }), now, batch) : null; return w ? Object.assign({}, m, { lineNote: short(m, w), lineNoteLong: text(m, w) }) : m; }
+    w = watch(f, now, batch); var line = lineOf(f), t = String(f.predictionText || f.pick || ""), out = f === m ? Object.assign({}, m) : Object.assign({}, m, { pick: t, displayPick: t, line: line, displayLineUsed: line, side: f.side, winProbability: fin(f.winProbability) ? Number(f.winProbability) : m.winProbability, pushProbability: 0,
+      confidence: f.confidenceGrade || f.confidence || m.confidence, confidenceDisplay: f.confidenceGrade || f.confidence || m.confidence, confidenceGrade: f.confidenceGrade || f.confidence || m.confidence, edge: fin(f.edge) ? Number(f.edge) : m.edge, isLock: f.isLock === true, fullModel: true, projectionOnly: false, noPlayReason: "", note: "", sportyBook: f.sportyBook || (line === Number(m.line) && sideOf(f) === sideOf(m) ? m.sportyBook : null) });
+    out.published = true; out.lineNote = short(f, w); out.lineNoteLong = text(f, w);
+    if (w && !W.open(w)) { out.pick = out.displayPick = "NO PLAY"; out.noPlayReason = out.note = t + ". " + out.lineNoteLong; out.heldPick = t; out.isLock = false; }
+    return out;
+  });
+}
+/* the one line in the box of a result of just now: the published pick stays, whatever this run says */
+function boxLine(p, ids) {
+  var f = firstPick(ids, p.marketKey), isPick = !!window.BBCompact.pickOf(p), me = Object.assign({}, p, { line: fin(p.displayLineUsed) ? p.displayLineUsed : p.line });
+  if (f && !(isPick && sideOf(f) === sideOf(me) && Math.abs(lineOf(f) - Number(me.line)) < 1e-6)) { var t = text(f, watch(f, me)); return "Your pick stays " + String(f.predictionText || f.pick || "") + (t ? ". " + t : ""); }
+  if (!isPick || !sideOf(me)) return "";
+  return text(me, watch(Object.assign({ eventId: ids[0] }, me, { lineAtPick: me.line, createdAt: "" }), me));
+}
+/* changes when a pick of this game was published or taken away, so a table that is already filled is filled again */
+function stamp(ids) {
+  var T = typeof g_trackerState !== "undefined" ? g_trackerState : null, want = {}; ids.map(bare).forEach(function (i) { if (i) want[i] = 1; });
+  return (T && T.activePicks || []).filter(function (p) { return p && want[bare(p.eventId)] && low(p.resultStatus || "pending") === "pending"; }).map(function (p) { return low(p.marketKey) + sideOf(p) + lineOf(p); }).sort().join();
+}
+/* the tracker was drawn again: an open Auto Parlay table follows it */
+var soon = 0;
+function changed() { if (soon) return; soon = setTimeout(function () { soon = 0; try { window.BBAutoParlay.ready.show(); } catch (_s) {} }, 400); }
+window.bbOnePick = { changed: changed, stamp: stamp, watch: watch, text: text, short: short, publish: publish, firstPick: firstPick, boxLine: boxLine, sideOf: sideOf };
+})();
+</script>
  <script id="bb-auto-picks-v1">
 /* Design: Auto picks show and count like normal picks; NO PLAY rows never show. */
 (function bbAutoPicksInstall() {
@@ -102653,7 +102767,8 @@ function card() {
   var min = Math.max(1, Math.round((Date.now() - r.at) / 6e4)), old = min < 90 ? min + " min" : Math.round(min / 60) + " h", line = function (cls, text) { var el = document.createElement("div"); el.className = cls; (Array.isArray(text) ? text : [text]).forEach(function (t) { var s = document.createElement("span"); s.textContent = t; el.appendChild(s); }); box.appendChild(el); };
   box.textContent = ""; box.style.display = "";
   line("bbRdHead", "⚡ Ready prediction, made " + old + " ago");
-  r.picks.forEach(function (p) { line("bbRdRow", [p.market, p.pick, Math.round(p.win * 100) + "%", p.grade]); });
+  r.picks.forEach(function (p) { line("bbRdRow", [p.market, p.pick, Math.round(p.win * 100) + "%", p.grade]); if (p.note) line("bbRdNone", p.note); });
+  (r.held || []).forEach(function (t) { line("bbRdNone", t); });
   if (!r.picks.length) line("bbRdNone", "No pick in this game.");
   else if (r.none.length) line("bbRdNone", "No pick: " + r.none.join(", "));
 }
@@ -102920,8 +103035,8 @@ async function main() {
   function collectCapHit() { var WB = window.__bbWorkerBudget; return !!(WB && (WB.refusedOverCap > 0 || WB.sent >= WB.cap * 0.4)); }
   /* Design: The whole-slate run collects every league's games first, then predicts them in start order. */
   /* Design: Today's and tomorrow's games are predicted as soon as they are listed. */
-  var dayEnd = new Date(now); dayEnd.setHours(48, 0, 0, 0);
-  var horizonEnd = Math.max(now + OPT.horizonMs, dayEnd.getTime());
+  /* the owner's order: today and tomorrow, not the day after. The end is midnight in Lagos (one hour ahead of UTC, all year); lines of later games would only grow old */
+  var horizonEnd = (Math.floor((now + 36e5) / 864e5) + 2) * 864e5 - 36e5;
   status.windowEndMs = horizonEnd;
   var plan = await cloudbetPlan(leagues, now, horizonEnd);
   if (plan) return await predictPlan(plan, deadline, budget, nearWorkerCap);

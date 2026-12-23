@@ -5,6 +5,7 @@ function ok(name, condition) { if (condition) pass++; else { fail++; console.err
 const dayCss = html.slice(html.indexOf("#apDayMenu{"), html.indexOf("#apDayMenu button{"));
 const dayHandlers = html.slice(html.indexOf("function positionApDayMenu()"), html.indexOf('$("apSettingsBtn").addEventListener'));
 const reuseFn = html.slice(html.indexOf("function apShadowSlatePicksFor(g, show)"), html.indexOf("function pendingFor(dk)"));
+const usable = html.slice(html.indexOf("function apRowUsable(b, now)"), html.indexOf("function apReadyGames(dayKey)"));
 const predictStart = html.indexOf("async function predictOne(g)");
 const predictEnd = html.indexOf("async function apFinishGame", predictStart);
 const predictFn = html.slice(predictStart, predictEnd);
@@ -14,9 +15,9 @@ ok("date menu uses fixed viewport positioning and top-level stacking", dayCss.in
 ok("date menu is moved into document.body before opening", dayHandlers.includes("document.body.appendChild(menu)"));
 ok("date menu coordinates are clamped inside the viewport", dayHandlers.includes("getBoundingClientRect()") && dayHandlers.includes("vw - mw - 8") && dayHandlers.includes("vh - mh - 8"));
 ok("date menu repositions on scroll and resize", dayHandlers.includes('addEventListener("resize", positionApDayMenu') && dayHandlers.includes('addEventListener("scroll", positionApDayMenu'));
-ok("only sealed shadow predictions with a market line can be reused", reuseFn.includes("b.shadowSlate === true && !apShadowHasLine(b)") && reuseFn.includes("window.__bbALBridge.snapshotHashValid"));
-ok("shadow reuse requires exact league, team, kickoff and pregame identity", reuseFn.includes("b.eventIdentityVerified !== true") && reuseFn.includes("apSameTeams(g.home, g.away, b.homeTeam, b.awayTeam)") && reuseFn.includes("Math.abs(be0 - ko) > 2 * 36e5"));
-ok("shadow reuse is time-bounded to the 36-hour shadow horizon", reuseFn.includes("maxAge = 36 * 36e5") && reuseFn.includes("now - captured <= maxAge"));
+ok("only sealed shadow predictions with a market line can be reused", reuseFn.includes("!apRowUsable(b, now)") && usable.includes("b.shadowSlate === true && !apShadowHasLine(b)") && usable.includes("window.__bbALBridge.snapshotHashValid"));
+ok("shadow reuse requires exact league, team, kickoff and pregame identity", usable.includes("b.eventIdentityVerified !== true") && reuseFn.includes("apSameTeams(g.home, g.away, b.homeTeam, b.awayTeam)") && reuseFn.includes("Math.abs(be0 - ko) > 2 * 36e5"));
+ok("shadow reuse is time-bounded to the 36-hour shadow horizon", usable.includes("now - made <= AP_READY_AGE") && html.includes("var AP_READY_AGE = 36 * 36e5;"));
 ok("Auto Parley tries the saved prediction before full fixture/stat loading", predictFn.indexOf("apSavedPredictionFor(g)") >= 0 && predictFn.indexOf("apSavedPredictionFor(g)") < predictFn.indexOf('if (!hasFixture(g.league, g.value))'));
 ok("Auto Parley never waits for a full learner vault restore", !html.includes("apEnsureShadowVaultReady") && html.includes("snapshotHashValid: bbALSnapshotHashValid"));
 console.log("Auto Parley shadow-cache page tests: " + pass + " passed, " + fail + " failed");
