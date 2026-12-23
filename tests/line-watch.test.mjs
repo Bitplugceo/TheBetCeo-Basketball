@@ -1,45 +1,63 @@
-/* The bookmaker's line moves: the pick stays, and one short line says what a new bet should do. The owner's own example first (80.5 in the morning, 78.5 later, 90.5 at night). */
+/* The bookmaker's line moves and the pick moves with it (owner's order of 23 Dec 2026): still playable = it stands on the new line, not playable = NO PLAY at once, never the other side;
+   the first line stays beside it. The owner's own examples: 80.5 becomes 82.5, or runs to 90.5, or falls to 70.5. */
 import { createRequire } from "node:module"; const W = createRequire(import.meta.url)("../shared/line-watch.js");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + " — " + JSON.stringify(x)); } };
 const j = (o) => W.judge(Object.assign({ step: 1, big: 4, need: 3, ref: { line: 80.5, edge: 6 }, plays: true }, o)), t = (o, say) => W.text(j(o), say);
-ok("nothing moved: up to which line", j({ side: "over", first: 80.5, now: 80.5 }).state === "same" && t({ side: "over", first: 80.5, now: 80.5 }) === "Take it up to 83.5", t({ side: "over", first: 80.5, now: 80.5 }));
-ok("78.5: still OVER, and easier", j({ side: "over", first: 80.5, now: 78.5 }).state === "better" && /^Line now 78\.5: better for you, take it up to 83\.5$/.test(t({ side: "over", first: 80.5, now: 78.5 })), t({ side: "over", first: 80.5, now: 78.5 }));
-{ const w = j({ side: "over", first: 80.5, now: 78.5 }), old = new Date(Date.now() - 3 * 36e5), hh = (old.getHours() % 12 || 12) + ":" + String(old.getMinutes()).padStart(2, "0") + (old.getHours() < 12 ? " AM" : " PM");
-  w.at = old.getTime(); const a = W.text(w), b = W.short(w); w.at = Date.now() - 6e5; ok("a line read hours ago is shown with its time, a fresh one without", a.startsWith("Line now 78.5 (" + hh + "): better") && b.startsWith("now 78.5 (" + hh + ")") && !/[AP]M/.test(W.text(w) + W.short(w)), [a, b, W.text(w)]); }
+const st = (o) => { const x = W.stand(j(o)); return (x.play ? "play " : "none ") + x.line; };
+ok("nothing moved", st({ side: "over", first: 80.5, now: 80.5 }) === "play 80.5" && t({ side: "over", first: 80.5, now: 80.5 }) === "");
+ok("82.5: the engine still plays it there, so the pick stands on 82.5", st({ side: "over", first: 80.5, now: 82.5 }) === "play 82.5" && t({ side: "over", first: 80.5, now: 82.5 }) === "The line moved from 80.5 to 82.5 and is still playable", t({ side: "over", first: 80.5, now: 82.5 }));
+ok("78.5: easier for the pick, it stands on 78.5", st({ side: "over", first: 80.5, now: 78.5 }) === "play 78.5");
 const late = { side: "over", first: 80.5, now: 90.5, plays: false, ref: { line: 90.5, edge: -4 } };
-ok("90.5: never moved to it, only the first line up to the limit", j(late).state === "late" && j(late).limit === 83.5 && t(late) === "Line now 90.5: too late, take only 80.5 to 83.5" && W.open(j(late)), t(late));
-ok("82.5: went our way and is still good", j({ side: "over", first: 80.5, now: 82.5 }).state === "ok" && t({ side: "over", first: 80.5, now: 82.5 }) === "Line now 82.5: still good, take it up to 83.5", t({ side: "over", first: 80.5, now: 82.5 }));
-ok("70.5: a big move against us is a warning, not a gift", j({ side: "over", first: 80.5, now: 70.5 }).state === "hold" && !W.open(j({ side: "over", first: 80.5, now: 70.5 })) && j({ side: "over", first: 80.5, now: 70.5 }).limit === null);
-ok("the line stands, but the newest check does not play it", j({ side: "over", first: 80.5, now: 80.5, plays: false }).state === "off" && j({ side: "over", first: 80.5, now: 79.5, plays: false }).state === "off" && t({ side: "over", first: 80.5, now: 80.5, plays: false }) === "Newest check: no new bet");
-ok("UNDER is the mirror", j({ side: "under", first: 80.5, now: 70.5, ref: { line: 80.5, edge: 6 } }).state === "late" && j({ side: "under", first: 80.5, now: 70.5 }).limit === 77.5 && j({ side: "under", first: 80.5, now: 90.5 }).state === "hold" && j({ side: "under", first: 80.5, now: 78.5 }).state === "ok");
-const plus = (v) => (v > 0 ? "+" : "") + v, away = (v) => plus(-v);
-ok("home side of a handicap: -3.5 to -5.5 went our way", j({ side: "home", first: -3.5, now: -5.5, ref: { line: -3.5, edge: 6 } }).state === "ok" && t({ side: "home", first: -3.5, now: -5.5, ref: { line: -3.5, edge: 6 } }, plus) === "Line now -5.5: still good, take it down to -6.5", t({ side: "home", first: -3.5, now: -5.5, ref: { line: -3.5, edge: 6 } }, plus));
-ok("away side is written with its own sign", t({ side: "away", first: -28.5, now: -27.5, ref: { line: -28.5, edge: 5 } }, away) === "Line now +27.5: still good, take it down to +26.5", t({ side: "away", first: -28.5, now: -27.5, ref: { line: -28.5, edge: 5 } }, away));
-ok("a line that came back is no news", j({ side: "over", first: 80.5, now: 80.5, plays: true }).moved === 0);
-ok("a move smaller than the step says nothing new", t({ side: "over", first: 80.5, now: 81, step: 1 }) === "Take it up to 83.5");
-ok("the limit is never a whole number", j({ side: "over", first: 80.5, now: null, ref: { line: 80.5, edge: 6.6 } }).limit === 83.5 && j({ side: "under", first: 80.5, now: null, ref: { line: 80.5, edge: 6.6 } }).limit === 77.5, j({ side: "over", first: 80.5, now: null, ref: { line: 80.5, edge: 6.6 } }));
-ok("the limit is never told as worse than the pick", j({ side: "over", first: 80.5, now: 80.5, ref: { line: 80.5, edge: 2 } }).limit === 80.5 && t({ side: "over", first: 80.5, now: 80.5, ref: { line: 80.5, edge: 2 } }) === "");
-ok("without the engine's number there is no limit, and nothing is invented", t({ side: "over", first: 80.5, now: 80.5, need: null }) === "" && t({ side: "over", first: 80.5, now: 90.5, need: null }) === "Line now 90.5: too late, take only 80.5", t({ side: "over", first: 80.5, now: 90.5, need: null }));
-const sh = (o) => W.short(j(o)); ok("the short form for a table", sh({ side: "over", first: 80.5, now: 80.5 }) === "max 83.5" && sh({ side: "under", first: 80.5, now: 78.5 }) === "now 78.5 · min 77.5" && sh(late) === "now 90.5 · too late" && sh({ side: "over", first: 80.5, now: 70.5 }) === "now 70.5 · no new bet" && sh({ side: "over", first: 80.5, now: 80.5, plays: false }) === "no new bet", [sh({ side: "over", first: 80.5, now: 80.5 }), sh({ side: "under", first: 80.5, now: 78.5 }), sh(late)]);
+ok("90.5: NO PLAY at once, never a bet at 90.5", st(late) === "none 90.5" && t(late) === "The line moved from 80.5 to 90.5 and is not playable any more: NO PLAY now", t(late));
+ok("90.5, seen in the list before the engine looked again: the first number already says no", st({ side: "over", first: 80.5, now: 90.5, plays: null }) === "none 90.5" && st({ side: "over", first: 80.5, now: 83.5, plays: null }) === "play 83.5" && st({ side: "over", first: 80.5, now: 84, plays: null }) === "none 84");
+ok("70.5: a big move against the pick is no gift, even when the engine likes it", st({ side: "over", first: 80.5, now: 70.5 }) === "none 70.5" && /big move against the pick: NO PLAY/.test(t({ side: "over", first: 80.5, now: 70.5 })));
+ok("the big move is counted from the first line, also in small steps", st({ side: "over", first: 78, now: 77.5, open: 80.5 }) === "play 77.5" && st({ side: "over", first: 77.5, now: 76.5, open: 80.5 }) === "none 76.5");
+ok("the line stands, but the newest check does not play it", st({ side: "over", first: 80.5, now: 80.5, plays: false }) === "none 80.5" && st({ side: "over", first: 80.5, now: 81, plays: false }) === "none 81" && t({ side: "over", first: 80.5, now: 80.5, plays: false }) === "The newest check does not play it any more: NO PLAY now");
+ok("UNDER is the mirror", st({ side: "under", first: 80.5, now: 70.5, plays: null }) === "none 70.5" && st({ side: "under", first: 80.5, now: 78.5, plays: null }) === "play 78.5" && st({ side: "under", first: 80.5, now: 90.5 }) === "none 90.5");
+const plus = (v) => (v > 0 ? "+" : "") + v;
+ok("home side of a handicap: -3.5 to -5.5 is harder and still good, -7.5 is not", st({ side: "home", first: -3.5, now: -5.5, plays: null, ref: { line: -3.5, edge: 6 } }) === "play -5.5" && st({ side: "home", first: -3.5, now: -7.5, plays: null, ref: { line: -3.5, edge: 6 } }) === "none -7.5");
+ok("away side is written with its own sign", t({ side: "away", first: -28.5, now: -27.5, ref: { line: -28.5, edge: 5 } }, (v) => plus(-v)) === "The line moved from +28.5 to +27.5 and is still playable");
+ok("without the engine's number a harder line is never played", st({ side: "over", first: 80.5, now: 81.5, need: null, plays: null }) === "none 81.5" && st({ side: "over", first: 80.5, now: 80.5, need: null, plays: null }) === "play 80.5");
 ok("no side or no line: nothing", W.judge({ side: "", first: 80.5 }) === null && W.judge({ side: "over", first: null }) === null && W.text(null) === "" && W.open(null));
 ok("three runs, one pick: the first", W.firstOf([{ at: 3, l: 90.5 }, { at: 1, l: 80.5 }, { at: 2, l: 78.5 }]).l === 80.5 && W.firstOf([]) === null);
 /* engines that decide by chance: 60% now, 55% asked for, the market swings by 5 games */
 ok("room from a chance", Math.abs(W.roomOf(0.6, 0.55, 5) - 0.638) < 0.01 && W.roomOf(0.6, null, 5) === null && W.roomOf(0.55, 0.55, 5) === 0, W.roomOf(0.6, 0.55, 5));
-/* the part every page uses */
+/* the part every page uses: a whole day of one pick */
 {
-  /* the made-up times here are old, so the hour stands behind the line; it has its own check above */
-  const bare = (v) => String(v).replace(/ \(\d+:\d\d [AP]M\)/g, "");
-  const P = W.page({ picks: () => list, open: (p) => p.st === "pending", ids: (p) => [p.id], market: (p) => p.mk, side: (p) => p.side, line: (p) => p.line, at: (p) => p.at, steps: () => [1, 4], newest: (ids, mk) => (ids[0] === "sr:match:7" || ids[0] === "7") && mk === "ft" ? now : null, self: () => null, name: (p) => p.side.toUpperCase() + " " + p.line });
-  const list = [{ id: "sr:match:7", mk: "ft", side: "over", line: 90.5, at: 3e6, st: "pending" }, { id: "7", mk: "ft", side: "over", line: 80.5, at: 1e6, st: "pending" }, { id: "7", mk: "ft", side: "over", line: 70.5, at: 5e5, st: "win" }, { id: "7", mk: "h1", side: "home", line: -2.5, at: 1e6, st: "pending" }]; let now = { at: 4e6, line: 90.5, side: "under", plays: true, edge: -4, need: 3 };
-  ok("the first open pick counts, whichever number the game is known under", P.firstPick(["7"], "FT").line === 80.5 && P.firstPick(["8"], "ft") === null);
-  ok("the owner's evening: 90.5 now", bare(P.text(list[1])) === "Line now 90.5: too late, take only 80.5 to 83.5", P.text(list[1]));
-  now = { at: 5e5, line: 70.5, side: "over", plays: true, edge: 9, need: 3 }; ok("an answer older than the pick says nothing about it", P.short(list[1]) === "", P.short(list[1]));
-  const box = (n) => P.boxLine({ id: "7", mk: "ft", side: n.side, line: n.line, at: 0 }, n, ["7"]);
-  ok("a run at another line: your pick stays", box({ line: 90.5, side: "under", plays: true, edge: -4, need: 3 }) === "Your pick stays OVER 80.5. Line now 90.5: too late, take only 80.5 to 83.5", box({ line: 90.5, side: "under", plays: true, edge: -4, need: 3 }));
-  ok("a run at the same line: only how far", box({ line: 80.5, side: "over", plays: true, edge: 6, need: 3 }) === "Take it up to 83.5", box({ line: 80.5, side: "over", plays: true, edge: 6, need: 3 }));
-  ok("chance engine: the line may not move at all", P.text(list[1], P.watch(list[1], { at: 4e6, line: 80.5, side: "over", plays: true, chance: 0.56, need: 0.55, sd: 2 })) === "" && bare(P.text(list[1], P.watch(list[1], { at: 4e6, line: 82.5, side: "under", plays: false, chance: 0.6, need: 0.55, sd: 2 }))) === "Line now 82.5: too late, take only 80.5 to 81.5");
-  const Q = W.page({ picks: () => list, open: () => true, ids: (p) => [p.id], market: (p) => p.mk, side: (p) => p.side, line: (p) => p.line, at: (p) => p.at, steps: () => [1, 4], newest: () => ({ at: 4e6, line: 81.5, side: "over", plays: true, edge: 5, need: 3 }), now: () => ({ at: 5e6, line: 82.5 }), self: () => null });
-  ok("the bookmaker's line of now beats the one of the last run, the limit stays", bare(Q.text(list[1])) === "Line now 82.5: still good, take it up to 83.5", Q.text(list[1]));
-  ok("the stamp changes with the picks", P.stamp(["7"]) === "fthome" || P.stamp(["7"]).split(",").length === 3);
+  const H = 36e5, now = Date.now(); let news = null, saves = 0, out = [], quiet = false;
+  const pick = (o) => Object.assign({ id: "7", mk: "ft", side: "over", line: 80.5, at: now - 10 * H, start: now + 5 * H, st: "pending", edge: 6, win: 0.7 }, o);
+  let list = [];
+  const P = W.page({ picks: () => list, open: (p) => p.st === "pending", ids: (p) => [p.id], market: (p) => p.mk, side: (p) => p.side, line: (p) => p.line, at: (p) => p.at, start: (p) => p.start, steps: () => [1, 6],
+    newest: (ids, mk) => mk === "ft" ? news : null, self: (p) => ({ at: 0, line: p.line, side: p.side, plays: true, edge: p.edge, need: 3, win: p.win }), name: (p) => p.side.toUpperCase() + " " + p.line, plays: () => true, wear: (m, f) => Object.assign({}, m, { line: f.line }), none: (m) => m,
+    opened: (p) => p.first == null ? null : p.first, off: (p) => p.off === true, seen: (p) => p.seen, shown: (p) => p.shown, quiet: () => quiet, save: () => { saves++; }, drop: (l) => { out = l; list = list.filter((p) => !l.includes(p)); },
+    move: (p, x) => { p.first = p.first == null ? x.first : p.first; p.seen = x.at; p.off = !x.play; p.shown = x.line; if (x.play) Object.assign(p, { line: x.line, edge: x.edge, win: x.chance }, x.grade ? { grade: x.grade } : {}); } });
+  const ans = (line, side, plays, edge, h, o) => { news = Object.assign({ at: now - h * H, line, side, plays, edge, need: 3, win: 0.66, grade: "B" }, o); };
+  const go = () => { const f = P.follow(), p = list[0]; return (f ? "moved " : "") + (p ? (p.off ? "NO PLAY " + p.shown : p.side + " " + p.line) + " | " + P.short(p) : ""); };
+  list = [pick()]; ok("no news, nothing happens", go() === "over 80.5 | ", go());
+  ans(82.5, "over", true, 4, 5); ok("30 minutes later 82.5, still played: the table stands on 82.5", go() === "moved over 82.5 | Opening line 80.5" && list[0].win === 0.66 && list[0].grade === "B" && list[0].edge === 4, list[0]);
+  ok("looking again changes nothing", go() === "over 82.5 | Opening line 80.5");
+  ans(90.5, "under", true, -4, 4); ok("90.5 at night, the engine would now play UNDER: the pick is NO PLAY, it never turns round", go() === "moved NO PLAY 90.5 | Opening line 80.5" && list[0].side === "over", list[0]);
+  ans(81.5, "over", true, 5, 3); ok("back at 81.5 and played again: the pick is back", go() === "moved over 81.5 | Opening line 80.5");
+  ans(80.5, "over", true, 6, 2); ok("back at the first line: the small letters go", go() === "moved over 80.5 | ");
+  ans(82, "over", true, 4.5, 1.5); ok("a whole number at the bookmaker is half a step in the pick's favour", go() === "moved over 81.5 | Opening line 80.5", go()); ans(80.5, "over", true, 6, 1.4); go();
+  ans(80.5, "over", false, 2, 1); ok("same line, no play any more", go() === "moved NO PLAY 80.5 | Opening line 80.5" && /newest check does not play it/.test(P.text(list[0])), P.text(list[0]));
+  quiet = true; ans(80.5, "over", true, 6, 0.5); ok("the background run moves nothing", go() === "NO PLAY 80.5 | Opening line 80.5"); quiet = false;
+  list[0].start = now - 1; ok("NO PLAY when the game starts: it goes out and never counts", P.follow() === true && out.length === 1 && list.length === 0);
+  list = [pick({ start: now - 1 })]; ans(90.5, "under", true, -4, 1); ok("a game that has started is not touched", go() === "over 80.5 | ");
+  list = [pick({ at: now - H })]; ans(90.5, "under", true, -4, 2); ok("an answer older than the pick says nothing about it", go() === "over 80.5 | ");
+  list = [pick()]; ans(82.5, "over", true, 4, 1); go(); ans(80.5, "over", true, 6, 3); ok("an answer older than the last move does not move it back", go() === "over 82.5 | Opening line 80.5", go());
+  /* a run on the main page is the newest answer */
+  list = [pick(), pick({ at: now - H, line: 90.5 })]; news = null; const me = (line, side) => ({ id: "7", mk: "ft", side, line, at: 0 });
+  ok("the first open pick counts", P.firstPick(["sr:match:7"], "FT").line === 80.5 && P.firstPick(["8"], "ft") === null);
+  ok("a run at 82.5 takes the pick along and says so", P.boxLine(me(82.5, "over"), { line: 82.5, side: "over", plays: true, edge: 4, need: 3 }, ["7"]) === "The line moved from 80.5 to 82.5 and is still playable" && list[0].line === 82.5);
+  ok("a run with NO PLAY makes it NO PLAY", /NO PLAY now$/.test(P.boxLine(me(90.5, "under"), { line: 90.5, side: "under", plays: true, edge: -4, need: 3 }, ["7"])) && list[0].off === true);
+  const shown = P.publish([{ id: "7", mk: "ft", side: "under", line: 90.5 }], ["7"], null)[0]; ok("every other screen shows the same NO PLAY", shown.pick === "NO PLAY" && shown.heldPick === "OVER 82.5" && shown.isLock === false && shown.lineNote === "Opening line 80.5", shown);
+  const s0 = P.stamp(["7"]); list[0].off = false; ok("the stamp changes with it", P.stamp(["7"]) !== s0);
+  { list = [pick()]; ans(80.5, "over", true, 6, 2); P.boxLine(me(80.5, "over"), { line: 80.5, side: "over", plays: false, edge: 2, need: 3 }, ["7"]); const was = list[0].off; P.follow(); ok("an older yes does not overrule a newer no at the same line", was === true && list[0].off === true, list[0]); news = null; ok("no newer word: every screen still says why it is NO PLAY", /newest check does not play it any more: NO PLAY now$/.test(P.text(list[0])) && P.follow() === false, P.text(list[0])); }
+  /* the bookmaker's list is newer than the last run */
+  const q = [pick()]; const Q = W.page({ picks: () => q, open: () => true, ids: (p) => [p.id], market: (p) => p.mk, side: (p) => p.side, line: (p) => p.line, at: (p) => p.at, start: (p) => p.start, steps: () => [1, 6], newest: () => ({ at: now - 2 * H, line: 81.5, side: "over", plays: true, edge: 5, need: 3, win: 0.68 }), now: () => ({ at: now, line: 82.5 }), self: () => null, move: (p, x) => Object.assign(p, x), save: () => {} });
+  Q.follow(); ok("the list says 82.5: the pick is there at once, its chance is a little lower than at 81.5", q[0].line === 82.5 && q[0].edge === 4 && q[0].chance < 0.68 && q[0].chance > 0.6, q[0]);
+  const hc = [pick({ mk: "h", side: "away", line: -3.5, edge: -7 })]; const A = W.page({ picks: () => hc, open: () => true, ids: (p) => [p.id], market: (p) => p.mk, side: (p) => p.side, line: (p) => p.line, at: (p) => p.at, start: (p) => p.start, steps: () => [1.5, 4.5], newest: () => ({ at: now, line: -2.5, side: "away", plays: true, edge: -6, need: 4 }), self: () => null, opened: (p) => p.first, move: (p, x) => Object.assign(p, x), save: () => {} });
+  A.follow(); ok("an away handicap: +3.5 became +2.5", hc[0].line === -2.5 && A.short(hc[0]) === "Opening line +3.5", [hc[0].line, A.short(hc[0])]);
 }
 console.log("moving lines: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);
