@@ -4685,6 +4685,8 @@ __name(bbEvidenceBaseRoute, "bbEvidenceBaseRoute");
    browser that opens the app again within three hours does not ask again. */
 async function bbRatingsRoute(request, env) {
   if (request.method !== "GET") return learnJson({ ok: false, v: 1, error: "method_not_allowed" }, 405);
+  /* ?brain=1: how far the private brain is with its own test, totals only */
+  if (new URL(request.url).searchParams.get("brain") === "1") { const b = env && env.BRAIN_BUCKET ? await env.BRAIN_BUCKET.get("brain/v1/basketball/status.json") : null; return b ? new Response(b.body, { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "private, max-age=300" } }) : learnJson({ ok: false, v: 1, error: "no_status_yet" }, 404); }
   const obj = env && env.BRAIN_BUCKET ? await env.BRAIN_BUCKET.get("bb-seasons/v1/next.json.gz") : null;
   if (!obj) return learnJson({ ok: false, v: 1, error: "no_ratings_yet" }, 404);
   return new Response(obj.body, { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/gzip", "Cache-Control": "private, max-age=10800" } });

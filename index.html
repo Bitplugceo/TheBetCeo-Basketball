@@ -101741,6 +101741,11 @@ function formulaHtml(r) {
     (s.games ? '<div style="margin-top:5px">The simulation also adds points from the app\'s own earlier misses. Over ' + num(s.games) + " finished games this made the miss " + (s.missChange > 0 ? num(s.missChange) + " points bigger" : num(Math.abs(s.missChange)) + " points smaller") + " a game (95%: " + num((s.ci || [])[0]) + " to " + num((s.ci || [])[1]) + ").</div>" : "") +
     (old.old && old.old.games || old.live && old.live.games ? '<div style="color:#99a8ba;margin-top:5px">Games saved without their inputs are put together from their lists of scores: typical gap ' + num(old.old && old.old.typicalMiss) + " points until 16 Dec (" + num(old.old && old.old.games) + " games), " + num(old.live && old.live.typicalMiss) + " since then (" + num(old.live && old.live.games) + "). Only the difference between two settings is taken from them.</div>" : "") + "</div></details>";
 }
+/* Design: how far the private brain on the server is with its own test (shared/brain-watch.js); it changes no pick */
+function brainHtml() {
+  var R; try { R = window.engineBrain.rows(); } catch (_e) { return ""; }
+  return '<details data-evk="brain" style="margin-top:8px"><summary style="cursor:pointer;font-weight:800">The brain on the server' + (R.length > 1 ? ": " + (/^PROVEN/.test(R[0][1]) ? "proven" : "testing") + ", " + esc(R[1][1]) + " games" : "") + '</summary><div style="font-size:11px;margin-top:4px">' + R.map(function (x) { return '<div style="display:flex;justify-content:space-between;gap:12px;border-top:1px solid #1d2c44;padding:4px 0"><span style="color:#99a8ba">' + esc(x[0]) + '</span><span style="text-align:right">' + esc(x[1]) + "</span></div>"; }).join("") + "</div></details>";
+}
 /* Design: What the stored past seasons say about the live formula, one line per market, and how much nearer another setting would have been. */
 function backtestHtml(r) {
   var p = r && r.past || state.server && state.server.past;
@@ -101764,6 +101769,7 @@ function cardHtml() {
     '<div style="display:flex;gap:6px"><button type="button" onclick="window.bbEvidence&&window.bbEvidence.run(true)" style="background:#1b3a63;color:#fff;border:1px solid #2e4a7a;border-radius:8px;padding:5px 10px;font-weight:800">' + (state.running ? "Running…" : "Run now") + '</button>' +
     '<button type="button" onclick="window.bbEvidence&&window.bbEvidence.download()" style="background:#14233a;color:#cfe;border:1px solid #2e4a7a;border-radius:8px;padding:5px 10px">Report JSON</button></div></div>';
   if (state.lastError) head += '<div style="color:#ff6d7a;font-size:11px;margin-top:6px">Last run error: ' + esc(state.lastError) + "</div>";
+  head += brainHtml();
   if (!r) return head + '<div style="color:#99a8ba;margin-top:8px">No evidence report yet. It runs automatically two minutes after the app opens, and every six hours on the server once the BB_ENGINE_USER secret is set.</div></section>';
   var c = r.coverage && r.coverage.totals || {};
   var bs = c.byStatus || {};
@@ -110187,5 +110193,37 @@ html.v4-flow #v4TopStrip{display:block}
 
 
 
+<script id="brain-watch-v1">window.BRAIN_WATCH_CFG = { base: function () { return BB_WORKER_BASE_URL; }, path: "/evidence/v1/ratings" };
+/* === BRAIN-WATCH BEGIN === */
+/* Design: How far the brain is. The private brain (tools/brain-open.mjs) runs on the server every hour and leaves a few totals about itself; the Learning page shows them, so its owner can
+   follow its test. Nothing here touches a prediction. The same file stands in all four engines: shared/brain-watch.js, copied into the page as it is.
+   window.BRAIN_WATCH_CFG = { base: a function that gives the server's address, path: the engine's own route }     window.engineBrain.rows() -> [[name, text], ...] as plain text */
+(function () {
+  "use strict";
+  var EVERY = 30 * 6e4, AGAIN = 6e4, OLD = 5 * 36e5, st = { file: null, at: 0, tried: 0, error: null }, busy = null;
+  function pull(force) {
+    if (busy) return busy; if (!force && (st.file && Date.now() - st.at < EVERY || Date.now() - st.tried < AGAIN)) return Promise.resolve(st.file); st.tried = Date.now();
+    busy = (async function () {
+      var ctl = new AbortController(), stop = setTimeout(function () { ctl.abort(); }, 15000);
+      try { var r = await fetch(String(window.BRAIN_WATCH_CFG.base()).replace(/\/+$/, "") + window.BRAIN_WATCH_CFG.path + "?brain=1", { credentials: "omit", signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); var f = await r.json(); if (!f || f.v !== 1 || !(f.at > 0)) throw new Error("not a status file"); st.file = f; st.at = Date.now(); st.error = null; }
+      catch (e) { st.error = String(e && e.message || e); } finally { clearTimeout(stop); busy = null; }
+      return st.file;
+    })();
+    return busy;
+  }
+  var num = function (x) { return Number(x || 0).toLocaleString(); }, pts = function (x) { return (x > 0 ? "+" : "") + (100 * x).toFixed(1); }, when = function (t) { return new Date(t).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+  function rows() {
+    pull(false); var f = st.file; if (!f) return [["Brain", st.error && !/HTTP 40[13]/.test(st.error) ? "could not be read from the server (" + st.error + ")" : "being read from the server; open this page again in a moment"]];
+    var live = f.state === "LIVE", out = [["Brain", (live ? "PROVEN on its own test picks" : "TESTING itself, nothing is proven yet") + ". It changes no pick you see."], ["Games with a finished test pick", num(f.games) + " of " + num(f.need)]];
+    out.push(["Games learnt with lines to the end", num(f.learnt) + (f.learnt < f.enough ? " (it needs " + num(f.enough) + " before it makes test picks)" : "")]);
+    if (f.picks > 0) out.push(["Finished test picks", num(f.picks) + (f.graded > 0 ? "; won " + num(f.won) + " of " + num(f.graded) + " (" + (100 * f.won / f.graded).toFixed(1) + "%)" : "")]); if (f.gain !== null && f.gain !== undefined) out.push(["Better than the bookmaker's own chance by", pts(f.gain) + " ±" + (100 * (f.se || 0)).toFixed(1) + " points (it needs +" + (100 * f.goal).toFixed(1) + ")"]);
+    out.push(["Test picks waiting for their game", num(f.waiting)]); if (f.ideas) out.push(["Patterns it looks for in past games", num(f.ideas.tried) + " tried, " + num(f.ideas.testing) + " in their last test on new games, " + num(f.ideas.live) + " proven"]);
+    out.push(["Last run", when(f.at) + (Date.now() - f.at > OLD ? ". That is long ago: it should run every hour" : "")]); return out;
+  }
+  window.engineBrain = { state: st, pull: pull, rows: rows };
+  if (typeof document !== "undefined") { setTimeout(function () { pull(false); }, 6000); setInterval(function () { if (!document.hidden) pull(false); }, EVERY); }
+})();
+/* === BRAIN-WATCH END === */
+</script>
 </body>
 </html>
