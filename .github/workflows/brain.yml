@@ -29,7 +29,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Open the private repository
-        run: node tools/brain-open.mjs
-      - name: Run
-        run: node brain/basketball/brain.mjs "$WHAT"
+      - name: Open the private repository and run the part
+        run: node tools/brain-open.mjs basketball "$WHAT" --must
