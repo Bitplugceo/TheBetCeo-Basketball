@@ -664,8 +664,8 @@ league: "nba",
 asOf: "2026-10-01T00:00:00Z"
 });
 assert(JSON.stringify(_rd.A) === "[100,95,110]", "H2H dedup: ID-less exact duplicates collapse while distinct games sharing a total are kept");
-const _sgr = window.__h2hGateRows, _sec = window.__h2hEntryCache, _ba = document.getElementById("aFTH2H"), _bb = document.getElementById("bFTH2H"), _bav = _ba ? _ba.value : "", _bbv = _bb ? _bb.value : "", _ta0 = window.__bbTeamAId, _tb0 = window.__bbTeamBId;
-try { window.__bbTeamAId = "1"; window.__bbTeamBId = "2";
+const _sgr = window.__h2hGateRows, _sec = window.__h2hEntryCache, _ba = document.getElementById("aFTH2H"), _bb = document.getElementById("bFTH2H"), _bav = _ba ? _ba.value : "", _bbv = _bb ? _bb.value : "", _ta0 = selectedTeamIds.A, _tb0 = selectedTeamIds.B;
+try { selectedTeamIds.A = "1"; selectedTeamIds.B = "2";
 window.__h2hGateRows = [];
 window.__h2hEntryCache = [];
 if (_ba) _ba.value = "999,999,999";
@@ -707,7 +707,7 @@ h2hGames: [],
 league: "nba"
 }).A) === "[100,101,102]" && bb710H2H("ft").length === 3, "projection and gate read the same validated H2H rows");
 } finally {
-window.__h2hGateRows = _sgr; window.__bbTeamAId = _ta0; window.__bbTeamBId = _tb0;
+window.__h2hGateRows = _sgr; selectedTeamIds.A = _ta0; selectedTeamIds.B = _tb0;
 window.__h2hEntryCache = _sec;
 if (_ba) _ba.value = _bav;
 if (_bb) _bb.value = _bbv;
@@ -803,7 +803,7 @@ scoreB: 90,
 competitionId: cid,
 competitionScoped: true
 }, extra || {});
-const _stored = [ _mk(1, "100"), _mk(2, "200"), _mk(3, "") ], _ta1 = window.__bbTeamAId, _tb1 = window.__bbTeamBId; window.__bbTeamAId = "1"; window.__bbTeamBId = "2";
+const _stored = [ _mk(1, "100"), _mk(2, "200"), _mk(3, "") ], _ta1 = selectedTeamIds.A, _tb1 = selectedTeamIds.B; selectedTeamIds.A = "1"; selectedTeamIds.B = "2";
 const _win = selectAutoH2HWindow(bbH2HAttachSelectedIds(_stored.slice(), [ "100" ]), "nba", {
 competition: {}
 });
@@ -820,7 +820,7 @@ if (!_cur) assert(_win.games.every(g => String(g.competitionId) === "100") && _w
 const _noSel = selectAutoH2HWindow(_stored.slice(), "nba", {
 competition: {}
 });
-if (!_cur) assert(_noSel.games.length === 0 && _noSel.sameCompetitionCount === 0, "H2H: with no selected competition id ordinary history fails closed even when events carry competitionScoped=true"); window.__bbTeamAId = _ta1; window.__bbTeamBId = _tb1;
+if (!_cur) assert(_noSel.games.length === 0 && _noSel.sameCompetitionCount === 0, "H2H: with no selected competition id ordinary history fails closed even when events carry competitionScoped=true"); selectedTeamIds.A = _ta1; selectedTeamIds.B = _tb1;
 const _fr = [ _mk(1, "", {
 friendlyPaste: true,
 competitionScoped: false
@@ -1233,10 +1233,10 @@ line: 158.5
 ftLine: 159.5
 }) === 157.5, "FT display falls back to the run's final line and prioritizes the exact line actually used");
 {
-const _sg = window.__h2hGateRows, _se = window.__h2hEntryCache, _ta = window.__bbTeamAId, _tb = window.__bbTeamBId;
+const _sg = window.__h2hGateRows, _se = window.__h2hEntryCache, _ta = selectedTeamIds.A, _tb = selectedTeamIds.B;
 try {
-window.__bbTeamAId = "H2H-T-A";
-window.__bbTeamBId = "H2H-T-B";
+selectedTeamIds.A = "H2H-T-A";
+selectedTeamIds.B = "H2H-T-B";
 const _cut = bb710CutoffMs(), _ts = _cut - 864e5, mkRows = row => Array.from({
 length: 5
 }, (_, i) => Object.assign({
@@ -1288,8 +1288,8 @@ assert((_derived === null || Array.isArray(_derived) && _derived.length === 0) &
 } finally {
 window.__h2hGateRows = _sg;
 window.__h2hEntryCache = _se;
-window.__bbTeamAId = _ta;
-window.__bbTeamBId = _tb;
+selectedTeamIds.A = _ta;
+selectedTeamIds.B = _tb;
 }
 }
 {

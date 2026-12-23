@@ -939,3 +939,17 @@ Where: `index.html`
 Before: A pick that turned to NO PLAY leaves the table at once, so the text for it in the row was never used, or hid the real pick of a settled game.  
 Now: The row always shows the pick itself.  
 Where: `index.html`
+
+**#658 A repeated upload can put an older copy of the tracker over a newer one**  
+Before: After a failed upload the page tried again some seconds later with the copy of the first try, also when newer results had been saved in between.  
+Now: The second try goes through the normal save and always sends what is on the page at that moment.  
+Where: `index.html`
+
+**#659 No past meeting counts when the two teams stand the other way round than in the fixture list**  
+Before: The team numbers were read from a place that is always empty, so with Team A and Team B swapped no game between them was counted.  
+Now: The numbers of the two chosen teams are used when the fixture gives none.  
+Where: `index.html`
+
+**#660 Tables of results and settings that nothing reads**  
+Now: They are removed. The page works out the same picks with less work.  
+Where: `index.html`
