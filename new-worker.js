@@ -1033,8 +1033,10 @@ export class SportyBetGate {
     let next = null;
     try { next = await this.state.storage.getAlarm(); } catch (_e) {}
     const at = Date.now();
-    if (rep.enabled && rep.userKey && (next == null || next > at + 600000)) { await this.state.storage.setAlarm(at + 1000); next = at + 1000; }
-    return this.json({ ok: true, nextAlarmAt: next, enabled: !!(rep.enabled && rep.userKey) });
+    /* LOCKED NOTE #625: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const set = this.settleCfg && typeof this.settleCfg === "object" ? this.settleCfg : SB_SETTLE_DEFAULT, on = !!(rep.enabled && rep.userKey || set.enabled && set.userKey);
+    if (on && (next == null || next > at + 600000)) { await this.state.storage.setAlarm(at + 1000); next = at + 1000; }
+    return this.json({ ok: true, nextAlarmAt: next, enabled: on });
   }
   async repairPersist() {
     await this.state.storage.put("rep_state", { cfg: this.repCfg, st: this.repSt });
@@ -1475,6 +1477,9 @@ export class SportyBetGate {
         return;
       }
       if (st.phase === "scan") {
+        /* Design: a finished game never waits for the reading of the records. */
+        /* LOCKED NOTE #624: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        if (Array.isArray(st.queue) && st.queue.length) { await this.settleFetchStep(st, now0, cfg); st.phase = "scan"; }
         outcome = await this.settleScanStep(st, now0);
         return;
       }
@@ -3304,6 +3309,24 @@ async function sridResolve(env, sport, home, away, startMs, maxAgeMs) {
 /* END LOCKED INPUT */
 var SRID_SPORT = "2";
 var BB_CB_FALLBACK_AGE_MS = 90 * 60e3;
+/* Design: a stored SportyBet copy older than 90 minutes never takes the place of Cloudbet's line. It is used only for a game Cloudbet has no answer for. */
+/* LOCKED NOTE #626: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+async function bbSportyLines(request, url, env, ctx) {
+  const idx = /^\/sporty\/(list|events?)$/.test(url.pathname) && env && env.BRAIN_BUCKET ? await BBS.bbsIndex(env).catch(function () { return null; }) : null;
+  if (!idx || Date.now() - Number(idx.at || 0) <= BB_CB_FALLBACK_AGE_MS) return bbSportyRoute(request, url, env, ctx);
+  const B = env.BRAIN_BUCKET, own = {};
+  ["put", "delete", "list", "head"].forEach(function (f) { own[f] = function () { return B[f].apply(B, arguments); }; });
+  own.get = function (key, opts) { return String(key).indexOf(BBS.BBS_PREFIX) === 0 ? Promise.resolve(null) : B.get(key, opts); };
+  const now = await bbSportyRoute(request, url, Object.assign({}, env, { BRAIN_BUCKET: own }), ctx);
+  if (now && now.status === 200 && url.pathname !== "/sporty/events") return now;
+  const js = now && now.status === 200 ? await now.clone().json().catch(function () { return null; }) : null;
+  if (js && !(js.missing && js.missing.length)) return now;
+  const old = await bbSportyRoute(request, url, env, ctx);
+  if (!js || !old || old.status !== 200) return old;
+  const oj = await old.json();
+  oj.events = Object.assign({}, oj.events, js.events);
+  return bbSportyJson(oj, 200, BB_SPORTY_CORS);
+}
 /* LOCKED INPUT bbSridTagBody: owner order, do not change. */
 async function bbSridTagBody(js, env) {
   try {
@@ -4344,7 +4367,8 @@ async function tk3DeltaAttempt(env, userKey, body, picks, deletes) {
         continue;
       const id = b + ":" + day;
       const arr = [...maps[b].values()];
-      const prevRev = manifest.chunks[id] && manifest.chunks[id].rev || 0;
+      /* LOCKED NOTE #627: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      const prevRev = manifest.chunks[id] && manifest.chunks[id].rev || (orig[b] ? Number(manifest.rev) || 0 : 0);
       const origVer = orig[b];
       if (!arr.length) {
         delete manifest.chunks[id];
@@ -5480,16 +5504,23 @@ async function bbPurgeV1Route(request, env) {
 __name(bbPurgeV1Route, "bbPurgeV1Route");
 var LEARN_TOMB_CAP = 20000;
 async function learnTombsLoad(env, userKey) {
-  try { const o = await env.BRAIN_BUCKET.get(LEARN_V1_PREFIX + userKey + "/tombstones.json"); if (o) { const j = JSON.parse(await o.text()); if (Array.isArray(j)) return new Set(j.map(String)); } } catch (_e) {}
-  return new Set();
+  /* Design: a read that fails is an error, never an empty list, or deleted records would come back. */
+  const o = await env.BRAIN_BUCKET.get(LEARN_V1_PREFIX + userKey + "/tombstones.json"); if (!o) return new Set();
+  let j = null; const text = await o.text(); try { j = JSON.parse(text); } catch (_e) {}
+  const set = new Set(Array.isArray(j) ? j.map(String) : []); set.etag = o.etag;
+  return set;
 }
-async function learnTombsSave(env, userKey, set) {
-  await env.BRAIN_BUCKET.put(LEARN_V1_PREFIX + userKey + "/tombstones.json", JSON.stringify(Array.from(set).slice(-LEARN_TOMB_CAP)));
+/* LOCKED NOTE #628: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+async function learnTombsAdd(env, userKey, ids) {
+  for (let i = 0; i < 6; i++) {
+    const set = await learnTombsLoad(env, userKey), before = set.size; ids.forEach((id) => set.add(id));
+    if (await env.BRAIN_BUCKET.put(LEARN_V1_PREFIX + userKey + "/tombstones.json", JSON.stringify(Array.from(set).slice(-LEARN_TOMB_CAP)), { onlyIf: set.etag ? { etagMatches: set.etag } : { etagDoesNotMatch: "*" } }) !== null) return { added: set.size - before, size: set.size };
+  }
+  throw new Error("tombstones_busy");
 }
 /* Design: Learner records are kept at most 120 days; what was learnt from them stays. */
 async function learnRetiredLoad(env, userKey) {
-  try { const o = await env.BRAIN_BUCKET.get(LEARN_V1_PREFIX + userKey + "/retired.json"); if (o) { const j = JSON.parse(await o.text()); const a = Array.isArray(j) ? j : j && Array.isArray(j.ids) ? j.ids : []; return new Set(a.map(String)); } } catch (_e) {}
-  return new Set();
+  const o = await env.BRAIN_BUCKET.get(LEARN_V1_PREFIX + userKey + "/retired.json"); if (!o) return new Set(); let j = null; const text = await o.text(); try { j = JSON.parse(text); } catch (_e) {} const a = Array.isArray(j) ? j : j && Array.isArray(j.ids) ? j.ids : []; return new Set(a.map(String));
 }
 function learnBatchKeyPrefix(userKey) {
   return userKey + "/b/";
@@ -5875,14 +5906,11 @@ async function learnHandlePost(request, env, userKey, sub) {
   if (sub === "delete") {
     const ids = Array.isArray(body.ids) ? body.ids.map(String).filter((id) => LEARN_BATCH_ID_RE.test(id)).slice(0, 200) : [];
     if (!ids.length) return learnJson({ ok: false, v: 1, error: "no_ids" }, 400);
-    const tombs = await learnTombsLoad(env, userKey);
-    let deleted = 0;
+    const noted = await learnTombsAdd(env, userKey, ids);
     for (const id of ids) {
       for (const kind of ["b", "r"]) { try { await env.BRAIN_BUCKET.delete(LEARN_V1_PREFIX + userKey + "/" + kind + "/" + id); } catch (_d) {} }
-      if (!tombs.has(id)) { tombs.add(id); deleted++; }
     }
-    await learnTombsSave(env, userKey, tombs);
-    return learnJson({ ok: true, v: 1, deleted, tombstones: tombs.size });
+    return learnJson({ ok: true, v: 1, deleted: noted.added, tombstones: noted.size });
   }
   if (sub === "batches") {
     const rows = Array.isArray(body.rows) ? body.rows : [];
@@ -6065,7 +6093,7 @@ var worker_v3_default = {
       }
     }
     if (url.pathname === "/sporty/list" || url.pathname === "/sporty/event" || url.pathname === "/sporty/events" || url.pathname === "/sporty/book" || url.pathname === "/sporty/booking" || url.pathname === "/sporty/cache-status" || url.pathname === "/sporty/snapshot-status" || url.pathname === "/sporty/realid" || url.pathname.indexOf("/sporty/cb/") === 0) {
-      const _sporty = await bbSportyRoute(request, url, env, ctx);
+      const _sporty = await bbSportyLines(request, url, env, ctx);
       if (_sporty)
         return _sporty;
     }
@@ -6256,7 +6284,8 @@ var worker_v3_default = {
       });
       const data = await upstream.text();
       const contentType = upstream.headers.get("content-type") || "application/json; charset=utf-8";
-      if (_ck && upstream.status === 200) {
+      /* LOCKED NOTE #629: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (_ck && upstream.status === 200 && !/"event"\s*:\s*"exception"/.test(data)) {
         try { await env.BRAIN_BUCKET.put(_ck.key, data, { customMetadata: { at: String(Date.now()), ct: contentType } }); } catch (_e) {}
       }
       return new Response(data, {
@@ -6313,14 +6342,26 @@ async function pushHmac(key, data) { const k = await crypto.subtle.importKey("ra
 async function pushLoad(env) {
   const b = pushBucket(env); const def = { v: 1, subs: [], watch: {}, done: {}, sentAt: 0, log: [] };
   if (!b) return def;
-  try { const o = await b.get(PUSH_STATE_KEY); if (!o) return def; const j = JSON.parse(await o.text()); return Object.assign(def, j && typeof j === "object" ? j : {}); } catch (_e) { return def; }
+  const o = await b.get(PUSH_STATE_KEY); if (!o) return def;
+  let j = null; try { j = JSON.parse(await o.text()); } catch (_e) {}
+  Object.assign(def, j && typeof j === "object" ? j : {});
+  Object.defineProperty(def, "etag", { value: o.etag || "" }); return def;
 }
-async function pushSave(env, st) { const b = pushBucket(env); if (b) await b.put(PUSH_STATE_KEY, JSON.stringify(st), { httpMetadata: { contentType: "application/json" } }); }
+/* Design: every change is made on the newest state and is saved only if nobody else saved in between. */
+/* LOCKED NOTE #620: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+async function pushChange(env, change) {
+  const b = pushBucket(env);
+  for (let i = 0; i < 6; i++) {
+    const st = await pushLoad(env); change(st); if (!b) return st;
+    if (await b.put(PUSH_STATE_KEY, JSON.stringify(st), { httpMetadata: { contentType: "application/json" }, onlyIf: st.etag ? { etagMatches: st.etag } : { etagDoesNotMatch: "*" } })) return st;
+  }
+  throw new Error("push_state_busy");
+}
 async function pushVapid(env, st) {
   if (!st.vapid || !st.vapid.pub || !st.vapid.jwk) {
     const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-    st.vapid = { pub: pushB64u(await crypto.subtle.exportKey("raw", kp.publicKey)), jwk: await crypto.subtle.exportKey("jwk", kp.privateKey), at: Date.now() };
-    await pushSave(env, st);
+    const made = { pub: pushB64u(await crypto.subtle.exportKey("raw", kp.publicKey)), jwk: await crypto.subtle.exportKey("jwk", kp.privateKey), at: Date.now() };
+    st.vapid = (await pushChange(env, (x) => { if (!x.vapid || !x.vapid.pub || !x.vapid.jwk) x.vapid = made; })).vapid;
   }
   return st.vapid;
 }
@@ -6356,33 +6397,37 @@ async function pushSendOne(sub, msg, vapid, subject) {
   const r = await fetch(sub.endpoint, { method: "POST", headers: { "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "normal", Authorization: "vapid t=" + jwt + ", k=" + vapid.pub }, body: body });
   return r.status;
 }
-async function pushSendAll(env, st, cfg, msg) {
+async function pushSendAll(env, st, cfg, msg, settled) {
   const subs = Array.isArray(st.subs) ? st.subs : []; if (!subs.length) return { sent: 0, subs: 0 };
-  const vapid = await pushVapid(env, st); const res = []; const keep = [];
+  const vapid = await pushVapid(env, st); const res = [], codes = new Map();
   for (const s of subs) {
+    /* LOCKED NOTE #617: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (settled && s.off) continue;
     let code = 0; try { code = await pushSendOne(s, msg, vapid, cfg.subject); } catch (e) { code = -1; }
-    res.push(code); if (code !== 404 && code !== 410) keep.push(Object.assign(s, { lastCode: code, lastAt: Date.now() }));
+    res.push(code); codes.set(s.endpoint, code);
   }
-  st.subs = keep; st.sentAt = Date.now();
-  st.log = [{ at: Date.now(), title: String(msg.title || "").slice(0, 80), codes: res }].concat(Array.isArray(st.log) ? st.log : []).slice(0, 20);
-  await pushSave(env, st);
+  const gone = (s) => codes.get(s.endpoint) === 404 || codes.get(s.endpoint) === 410;
+  await pushChange(env, (x) => {
+    x.subs = (x.subs || []).filter((s) => !gone(s)).map((s) => codes.has(s.endpoint) ? Object.assign(s, { lastCode: codes.get(s.endpoint), lastAt: Date.now() }) : s); x.sentAt = Date.now();
+    x.log = [{ at: Date.now(), title: String(msg.title || "").slice(0, 80), codes: res }].concat(Array.isArray(x.log) ? x.log : []).slice(0, 20);
+  });
   return { sent: res.filter((c) => c >= 200 && c < 300).length, subs: subs.length, codes: res };
 }
-const PUSH_ICON = { win: "✅", loss: "❌", push: "➖", void: "⚪", final: "🏁" };
+const PUSH_ICON = { win: "✅", loss: "❌", push: "➖", void: "⚪", final: "🏁", off: "⏸" };
 function pushSettledMessage(cfg, items) {
   items = (items || []).filter(Boolean); if (!items.length) return null;
   const line = (x) => (PUSH_ICON[x.st] || "") + " " + (x.pk || "pick") + (x.mt ? " · " + x.mt : "") + (x.sc ? " (" + x.sc + ")" : "");
   if (items.length === 1) {
-    const x = items[0], word = { win: "WIN", loss: "LOSS", push: "PUSH", void: "VOID", final: "FINAL" }[x.st] || "";
+    const x = items[0], word = { win: "WIN", loss: "LOSS", push: "PUSH", void: "VOID", final: "FINAL", off: "NOT PLAYED" }[x.st] || "";
     return { title: (PUSH_ICON[x.st] || "") + " " + word + " · " + (x.pk || cfg.name), body: (x.mt || "") + (x.sc ? " · " + x.sc : ""), tag: cfg.engine + "-settled-" + Date.now() };
   }
   const c = (k) => items.filter((x) => x.st === k).length;
-  const parts = [["win", "✅"], ["loss", "❌"], ["push", "➖"], ["void", "⚪"], ["final", "🏁"]].filter(([k]) => c(k)).map(([k, ic]) => c(k) + " " + ic);
+  const parts = [["win", "✅"], ["loss", "❌"], ["push", "➖"], ["void", "⚪"], ["final", "🏁"], ["off", "⏸"]].filter(([k]) => c(k)).map(([k, ic]) => c(k) + " " + ic);
   const shown = items.slice(0, 5).map(line); if (items.length > 5) shown.push("… and " + (items.length - 5) + " more in Tracked Picks");
   return { title: cfg.name + " · " + items.length + " settled: " + parts.join(" "), body: shown.join("\n"), tag: cfg.engine + "-settled-" + Date.now() };
 }
 async function pushSettled(env, cfg, items) {
-  try { const msg = pushSettledMessage(cfg, items); if (!msg) return null; const st = await pushLoad(env); if (!st.subs || !st.subs.length) return { sent: 0, subs: 0 }; return await pushSendAll(env, st, cfg, msg); }
+  try { const msg = pushSettledMessage(cfg, items); if (!msg) return null; const st = await pushLoad(env); if (!st.subs || !st.subs.length) return { sent: 0, subs: 0 }; return await pushSendAll(env, st, cfg, msg, true); }
   catch (e) { return { error: String(e && e.message || e) }; }
 }
 function pushCleanWatch(p) {
@@ -6403,7 +6448,8 @@ async function pushSrFinal(id) {
 function pushVerdict(w, m) {
   const name = String(m.status && m.status.name || ""), sid = Number(m.status && m.status._id);
   const th = m.teams && m.teams.home && m.teams.home.name, ta = m.teams && m.teams.away && m.teams.away.name;
-  if (/walkover|forfeit|cancel|abandon|postpon|interrupt|suspend/i.test(name)) return { st: "final", pk: w.pk, mt: w.mt, sc: name };
+  /* LOCKED NOTE #621: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (/walkover|forfeit|cancel|abandon|postpon/i.test(name)) return { st: "off", pk: w.pk, mt: w.mt, sc: name };
   const ended = String(m.matchstatus || "") === "result" || sid === 100 || sid === 110 || sid === 120;
   if (!ended) return null;
   const r = m.result || {}; if (r.home == null || r.away == null) return null;
@@ -6422,11 +6468,10 @@ function pushVerdict(w, m) {
 async function pushWatchTick(env, cfg) {
   const st = await pushLoad(env); const watch = st.watch && typeof st.watch === "object" ? st.watch : {};
   const now = Date.now(), keys = Object.keys(watch); if (!keys.length) return { watch: 0 };
-  if (!st.done || typeof st.done !== "object") st.done = {};
-  const byEv = new Map();
+  const byEv = new Map(), gone = [], seen = [], ended = [];
   keys.forEach((k) => {
     const w = watch[k]; if (!w) return;
-    if (now - w.t > PUSH_GIVE_UP_MS) { delete watch[k]; return; }
+    if (now - w.t > PUSH_GIVE_UP_MS) { gone.push(k); return; }
     if (w.t + cfg.endAfterMs > now || (w.chk && now - w.chk < PUSH_RECHECK_MS)) return;
     if (!byEv.has(w.ev)) byEv.set(w.ev, []); byEv.get(w.ev).push(k);
   });
@@ -6434,13 +6479,17 @@ async function pushWatchTick(env, cfg) {
   const items = [];
   for (const ev of evs) {
     const m = await pushSrFinal(ev);
-    for (const k of byEv.get(ev)) { const w = watch[k]; w.chk = now; const v = m ? pushVerdict(w, m) : null; if (v) { items.push(v); delete watch[k]; st.done[k] = now; } }
+    for (const k of byEv.get(ev)) { seen.push(k); const v = m ? pushVerdict(watch[k], m) : null; if (v) { items.push(v); ended.push(k); } }
   }
-  Object.keys(st.done).forEach((k) => { if (now - st.done[k] > 4 * 864e5) delete st.done[k]; });
-  st.watch = watch; st.watchTickAt = now;
-  if (items.length && st.subs && st.subs.length) { const msg = pushSettledMessage(cfg, items); await pushSendAll(env, st, cfg, msg); }
-  else if (evs.length || keys.length !== Object.keys(watch).length) await pushSave(env, st);
-  return { watch: Object.keys(watch).length, read: evs.length, pushed: items.length };
+  let left = keys.length;
+  if (evs.length || gone.length) await pushChange(env, (x) => {
+    const list = x.watch || {}, over = x.done || {};
+    gone.forEach((k) => { delete list[k]; }); seen.forEach((k) => { if (list[k]) list[k].chk = now; }); ended.forEach((k) => { delete list[k]; over[k] = now; });
+    Object.keys(over).forEach((k) => { if (now - over[k] > 4 * 864e5) delete over[k]; });
+    x.watch = list; x.done = over; x.watchTickAt = now; left = Object.keys(list).length;
+  });
+  if (items.length && st.subs && st.subs.length) { const msg = pushSettledMessage(cfg, items); await pushSendAll(env, st, cfg, msg, true); }
+  return { watch: left, read: evs.length, pushed: items.length };
 }
 /* Design: The app saves its prediction mode here and the whole-slate run uses the same one. */
 const APP_SETTINGS_KEY = "app-settings-v1.json";
@@ -6470,7 +6519,7 @@ async function pushRoute(request, url, env, cfg) {
   if (!pushBucket(env)) return out({ ok: false, error: "no_store" }, 503);
   const op = url.pathname.slice("/push-v1/".length);
   let body = {}; if (request.method === "POST") { try { const t = await request.text(); if (t.length > 200000) return out({ ok: false, error: "too_large" }, 413); body = t ? JSON.parse(t) : {}; } catch (_e) { return out({ ok: false, error: "bad_json" }, 400); } }
-  const st = await pushLoad(env);
+  let st; try { st = await pushLoad(env); } catch (_e) { return out({ ok: false, error: "store_not_readable" }, 503); }
   if (op === "key") { const v = await pushVapid(env, st); return out({ ok: true, key: v.pub }); }
   if (op === "status") return out({ ok: true, subs: (st.subs || []).length, watch: Object.keys(st.watch || {}).length, sentAt: st.sentAt || 0, watchTickAt: st.watchTickAt || 0, log: (st.log || []).slice(0, 5) });
   if (request.method !== "POST") return out({ ok: false, error: "method_not_allowed" }, 405);
@@ -6479,18 +6528,18 @@ async function pushRoute(request, url, env, cfg) {
     try { const u = new URL(String(s && s.endpoint || "")); host = u.protocol === "https:" ? u.hostname : ""; } catch (_e) { host = ""; }
     if (!PUSH_HOSTS.test(host)) return out({ ok: false, error: "endpoint_not_a_push_service" }, 400);
     const keys = s.keys || {}; try { if (pushUnb64u(keys.p256dh).length !== 65 || pushUnb64u(keys.auth).length !== 16) throw 0; } catch (_e) { return out({ ok: false, error: "bad_keys" }, 400); }
-    const rec = { endpoint: String(s.endpoint).slice(0, 1000), keys: { p256dh: String(keys.p256dh), auth: String(keys.auth) }, at: Date.now() };
-    st.subs = [rec].concat((st.subs || []).filter((x) => x.endpoint !== rec.endpoint)).slice(0, PUSH_MAX_SUBS);
-    await pushVapid(env, st); await pushSave(env, st);
+    const rec = { endpoint: String(s.endpoint).slice(0, 1000), keys: { p256dh: String(keys.p256dh), auth: String(keys.auth) }, at: Date.now(), off: body.settled === false };
+    await pushVapid(env, st); st = await pushChange(env, (x) => { x.subs = [rec].concat((x.subs || []).filter((s) => s.endpoint !== rec.endpoint)).slice(0, PUSH_MAX_SUBS); });
     return out({ ok: true, subs: st.subs.length });
   }
-  if (op === "unsubscribe") { const e = String(body && body.endpoint || ""); st.subs = (st.subs || []).filter((x) => x.endpoint !== e); await pushSave(env, st); return out({ ok: true, subs: st.subs.length }); }
+  if (op === "unsubscribe") { const e = String(body && body.endpoint || ""); st = await pushChange(env, (y) => { y.subs = (y.subs || []).filter((x) => x.endpoint !== e); }); return out({ ok: true, subs: st.subs.length }); }
   if (op === "test") { const r = await pushSendAll(env, st, cfg, { title: cfg.name, body: "Notifications are working, even with the app closed.", tag: cfg.engine + "-test" }); return out(Object.assign({ ok: r.sent > 0 }, r)); }
   if (op === "watch") {
     if (!cfg.watch) return out({ ok: false, error: "settled_on_worker" }, 400);
-    const old = st.watch || {}, next = {}, done = st.done || {};
+    let next = {};
+    await pushChange(env, (y) => { const old = y.watch || {}, done = y.done || {}; next = {};
     (Array.isArray(body && body.picks) ? body.picks : []).slice(0, PUSH_MAX_WATCH).forEach((p) => { const w = pushCleanWatch(p); if (w && !done[w.k]) next[w.k] = Object.assign(w, old[w.k] && old[w.k].ev === w.ev ? { chk: old[w.k].chk || 0 } : {}); });
-    st.watch = next; await pushSave(env, st);
+    y.watch = next; });
     return out({ ok: true, watch: Object.keys(next).length });
   }
   return out({ ok: false, error: "not_found" }, 404);

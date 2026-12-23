@@ -1903,5 +1903,375 @@
    "evaluatePromotion"
   ],
   "audit": 193
+ },
+ {
+  "n": 609,
+  "title": "When its line moves, a Winner & Total pick is treated as a handicap",
+  "now": "A combined pick follows its line in the right direction and with the right text.",
+  "file": "shared/line-watch.js",
+  "has": [
+   "if (n && c.same && !c.same(p, n)) n = Object.assign({}, n, { plays: false });"
+  ],
+  "audit": 194
+ },
+ {
+  "n": 610,
+  "title": "A prediction that was cut off comes back after a restart as if it were still running",
+  "now": "After a restart you see a finished result or none.",
+  "file": "index.html",
+  "has": [
+   "|| String(saved.ariaBusy) === \"true\") return;"
+  ],
+  "audit": 195
+ },
+ {
+  "n": 611,
+  "title": "The status line speaks of 20 games where 10 are checked",
+  "now": "The message names the number that is really checked.",
+  "file": "index.html",
+  "has": [
+   "10 valid games per required field"
+  ],
+  "gone": [
+   "20 valid games per required field"
+  ],
+  "audit": 196
+ },
+ {
+  "n": 612,
+  "title": "The state export for the old freeze is still in the page",
+  "now": "The app starts with less to read, and a self-test can no longer switch off the learner.",
+  "file": "index.html",
+  "gone": [
+   "bb-pre-overhaul-state-v1"
+  ],
+  "audit": 197
+ },
+ {
+  "n": 613,
+  "title": "The game ledger is loaded at every start, and nothing uses it",
+  "now": "The app starts with less to read, and only stores that are used remain.",
+  "file": "index.html",
+  "gone": [
+   "__bbHistLedgerWiring"
+  ],
+  "audit": 198
+ },
+ {
+  "n": 614,
+  "title": "The code of the removed booking button is still there",
+  "now": "Only the two functions that Auto Parlay uses remain.",
+  "file": "index.html",
+  "gone": [
+   "apTicketBtn"
+  ],
+  "audit": 199
+ },
+ {
+  "n": 615,
+  "title": "The comparison of the two lock rules uses results that were not known yet",
+  "now": "The rule that chooses the lock is judged only on what was known at the time.",
+  "file": "index.html",
+  "has": [
+   "while (added < list.length) list[added++].rows.forEach(function (r) { addRow(st, r); });",
+   "tally(known)",
+   "while (added < i && list[added].at <= cut) list[added++].rows.forEach(function (r) { addRow(st, r); });"
+  ],
+  "gone": [
+   "for (var q = i; q < j; q++) list[q].rows.forEach(function (r) { addRow(st, r); });"
+  ],
+  "audit": 200
+ },
+ {
+  "n": 616,
+  "title": "With background notifications on, NBA, EuroLeague and KBL picks settle without any message",
+  "now": "Every settled pick is announced once: by the server when it can watch the game, otherwise by the app while it is open.",
+  "file": "index.html",
+  "has": [
+   "if (!first && !watchItem(p) &&",
+   "srEventId: [ fixtureMeta.srEventId, fixtureMeta.srMatchId, fixtureMeta.sportyEventId ].find(v => /^sr:match:\\d{4,12}$/.test(String(v || \"\"))) || null,",
+   "srEventId: identityOpt ? [ identityOpt.dataset.srMatchId, identityOpt.dataset.sbEventId, identityOpt.dataset.sportyEventId ].find(v => /^sr:match:\\d{4,12}$/.test(String(v || \"\"))) || \"\" : \"\","
+  ],
+  "gone": [
+   "push.on || WATCH"
+  ],
+  "audit": 201
+ },
+ {
+  "n": 617,
+  "title": "Switching off \"Pick settled\" does not stop the messages from the server",
+  "now": "The switch does what it says, for each phone on its own.",
+  "file": "new-worker.js",
+  "has": [
+   "if (settled && s.off) continue;"
+  ],
+  "audit": 202
+ },
+ {
+  "n": 618,
+  "title": "The message for a winner pick ends with a 0",
+  "now": "Messages show a line only when the pick has one.",
+  "file": "index.html",
+  "has": [
+   "var ln = Number(p.line); if (p.line != null && p.line !== \"\" && isFinite(ln)"
+  ],
+  "audit": 203
+ },
+ {
+  "n": 619,
+  "title": "\"1 games\" and \"1 wins\" in the headings",
+  "now": "The text is right for one as well.",
+  "file": "index.html",
+  "has": [
+   "(shownGames.length - S.shown) + (shownGames.length - S.shown === 1 ? \" game\" : \" games\") + \" left)",
+   "shownGames.length + (shownGames.length === 1 ? \" game\" : \" games\")",
+   "${s.wins} ${s.wins === 1 ? \"win\" : \"wins\"} • ${s.losses} ${s.losses === 1 ? \"loss\" : \"losses\"}"
+  ],
+  "audit": 204
+ },
+ {
+  "n": 620,
+  "title": "One failed read or two writers at once make the server forget your phone and your picks",
+  "now": "The list of phones and picks survives a failed read and two writes at once.",
+  "file": "new-worker.js",
+  "has": [
+   "async function pushChange(env, change) {"
+  ],
+  "audit": 205
+ },
+ {
+  "n": 621,
+  "title": "An interrupted game is reported as FINAL, and its real result is never sent",
+  "now": "An interrupted game is watched until it really ends, and a game that is not played is called that.",
+  "file": "new-worker.js",
+  "has": [
+   "{ st: \"off\", pk",
+   "[\"final\", \"🏁\"], [\"off\", \"⏸\"]]",
+   "final: \"FINAL\", off: \"NOT PLAYED\" }"
+  ],
+  "gone": [
+   "postpon|interrupt|suspend/i"
+  ],
+  "audit": 206
+ },
+ {
+  "n": 622,
+  "title": "The tracker breaks PENDING, Grade and Handicap in the middle of the word",
+  "now": "The state, the grade and the market can be read at a glance.",
+  "file": "index.html",
+  "has": [
+   "font-size: 9px !important;",
+   "font-size: 9px !important;",
+   "width: 14.4%;"
+  ],
+  "audit": 207
+ },
+ {
+  "n": 623,
+  "title": "The two choices in the notification panel cannot be read",
+  "now": "Both choices can be read.",
+  "file": "index.html",
+  "has": [
+   "margin:6px 0;color:#fff!important\\\"><input",
+   "margin:6px 0;color:#fff!important\\\"><input"
+  ],
+  "audit": 208
+ },
+ {
+  "n": 624,
+  "title": "Finished games wait for their result, and with many open records they never get one",
+  "now": "A finished game gets its result within minutes, however many records are open.",
+  "file": "new-worker.js",
+  "has": [
+   "if (Array.isArray(st.queue) && st.queue.length) { await this.settleFetchStep(st, now0, cfg); st.phase = \"scan\"; }"
+  ],
+  "audit": 209
+ },
+ {
+  "n": 625,
+  "title": "The clock of the results job is not started again when it is lost",
+  "now": "The results job starts itself again within five minutes.",
+  "file": "new-worker.js",
+  "has": [
+   "const set = this.settleCfg && typeof this.settleCfg === \"object\" ? this.settleCfg : SB_SETTLE_DEFAULT, on = !!(rep.enabled && rep.userKey || set.enabled && set.userKey);"
+  ],
+  "gone": [
+   "enabled: !!(rep.enabled && rep.userKey)"
+  ],
+  "audit": 210
+ },
+ {
+  "n": 626,
+  "title": "Old SportyBet lines take the place of Cloudbet's fresh line",
+  "now": "A SportyBet line older than 90 minutes is used only when Cloudbet has none.",
+  "file": "new-worker.js",
+  "has": [
+   "async function bbSportyLines(request, url, env, ctx) {"
+  ],
+  "audit": 211
+ },
+ {
+  "n": 627,
+  "title": "A new pick can stay invisible on a second phone",
+  "now": "All phones show the same picks after a day list was emptied.",
+  "file": "new-worker.js",
+  "has": [
+   "manifest.chunks[id].rev || (orig[b] ? Number(manifest.rev) || 0 : 0);"
+  ],
+  "audit": 212
+ },
+ {
+  "n": 628,
+  "title": "One failed read or two deletions at once make the server forget which learner records were deleted",
+  "now": "What is deleted stays deleted. When the storage does not answer, the phone hears it and tries again.",
+  "file": "new-worker.js",
+  "has": [
+   "async function learnTombsAdd(env, userKey, ids)"
+  ],
+  "audit": 214
+ },
+ {
+  "n": 629,
+  "title": "A fault answer of Sportradar is stored for 30 minutes and handed out as data",
+  "now": "A fault lasts only as long as it lasts at the source.",
+  "file": "new-worker.js",
+  "has": [
+   "upstream.status === 200 && !/\"event\"\\s*:\\s*\"exception\"/.test(data))"
+  ],
+  "audit": 215
+ },
+ {
+  "n": 630,
+  "title": "With a full phone storage the app stays on the old version and says the refresh worked",
+  "now": "The new version replaces the old one, also when there is no room for both.",
+  "file": "sw-app.js",
+  "has": [
+   "const old = await c.match(key); await c.delete(key);"
+  ],
+  "audit": 216
+ },
+ {
+  "n": 631,
+  "title": "A first download that stops half way never ends and never asks the second source",
+  "now": "A download that stops ends after a minute, and the second source is tried.",
+  "file": "sw-app.js",
+  "has": [
+   "const body = await timed(res.blob(), 60000);"
+  ],
+  "audit": 217
+ },
+ {
+  "n": 632,
+  "title": "The ready file is emptied when the storage answers with nothing",
+  "now": "The predictions that are ready stay in the app while the storage has a fault.",
+  "file": "tools/ready-job.mjs",
+  "has": [
+   "if (b) { rows.push(b); seen.set(id, { at: ids.get(id), row: b }); } else bad.push(\"a listed record is not there\"); }",
+   "if (!rows.length) { const h = await store.json(base + \"hist.json.gz\").catch(() => null), last = Array.isArray(h) && h[h.length - 1]; if (last && now - last.at < 3 * HOUR && Object.keys(last.sums).length) throw new Error(\"the storage lists no prediction, and the file written a short time ago holds \" "
+  ],
+  "audit": 218
+ },
+ {
+  "n": 633,
+  "title": "A storage fault makes the hourly job forget all team names and game numbers",
+  "now": "A storage fault costs one hour and not the names.",
+  "file": "tools/games-job.mjs",
+  "has": [
+   "await store.json(STATE)"
+  ],
+  "gone": [
+   "store.json(STATE).catch"
+  ],
+  "audit": 219
+ },
+ {
+  "n": 634,
+  "title": "One page without an answer takes games out of the stored seasons for a day",
+  "now": "A missing page changes nothing; its games stay as they were stored.",
+  "file": "tools/season-store.mjs",
+  "has": [
+   "const whole = (sid) =>"
+  ],
+  "audit": 220
+ },
+ {
+  "n": 635,
+  "title": "Past seasons are never looked for again when the source does not answer the first time",
+  "now": "Every competition gets all its seasons, also when the source fails on the first day.",
+  "file": "tools/season-store.mjs",
+  "has": [
+   "found = Object.assign(new Map(), { lost: 0 })"
+  ],
+  "audit": 221
+ },
+ {
+  "n": 636,
+  "title": "The backtest of the rules judges the meetings differently from the app",
+  "now": "The backtest judges the rule that is really in use.",
+  "file": "tools/settings-core.mjs",
+  "has": [
+   "n > 5 ? Math.ceil(0.6 * n - 1e-9)"
+  ],
+  "audit": 222
+ },
+ {
+  "n": 637,
+  "title": "The booking check never sees the learned names nor SportyBet's list",
+  "now": "The report shows what is really known about a game that cannot be booked.",
+  "file": "tools/book-check.mjs",
+  "has": [
+   "return (await store.json(k)) || {}; }"
+  ],
+  "audit": 223
+ },
+ {
+  "n": 638,
+  "title": "Who plays tonight is worked out from an old list of games",
+  "now": "The usual line-up always comes from the last ten games that were really played.",
+  "file": "tools/players-job.mjs",
+  "has": [
+   "await readGames(src.ask, L.espn, had,"
+  ],
+  "audit": 224
+ },
+ {
+  "n": 639,
+  "title": "Any fault while fetching the private brain is reported as \"not open yet\"",
+  "now": "You see at once when the brain cannot be fetched, and why.",
+  "file": "tools/brain-open.mjs",
+  "has": [
+   "The private brain could not be fetched: "
+  ],
+  "audit": 225
+ },
+ {
+  "n": 640,
+  "title": "A short fault during a deploy locks all phones out once",
+  "now": "The key changes only when there really is none.",
+  "file": ".github/workflows/deploy-worker.yml",
+  "has": [
+   "The Worker's secrets could not be listed; the lock signing key was left as it is"
+  ],
+  "audit": 226
+ },
+ {
+  "n": 641,
+  "title": "The menu of the backtest leaves out one choice and promises too much for another",
+  "now": "The menu names every choice and says what it does.",
+  "file": ".github/workflows/backtest.yml",
+  "has": [
+   "players (who plays tonight and what an absence is worth)"
+  ],
+  "audit": 227
+ },
+ {
+  "n": 642,
+  "title": "A compiled file nobody uses lies in the repository",
+  "now": "Only code that is used stands in the repository.",
+  "file": ".gitignore",
+  "has": [
+   "__pycache__/"
+  ],
+  "audit": 228
  }
 ]

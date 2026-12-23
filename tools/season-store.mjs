@@ -60,28 +60,31 @@ export function rivals(games) {
   const top = (m) => [...m].sort((x, y) => y[1] - x[1] || (String(x[0]) < String(y[0]) ? -1 : 1)).map((x) => x[0]); return { pairs: top(pairs), teams: top(teams) };
 }
 export async function olderSeasons(ask, s) {
-  const r = rivals(s.games), found = new Map(), look = [...r.teams.slice(0, 2).map((t) => "stats_team_lastx/" + t + "/200"), ...r.pairs.slice(0, 2).map((p) => "stats_team_versus/" + p)];
-  for (const path of look) { const d = await ask(path), m = d && d.data && d.data.matches; for (const g of Array.isArray(m) ? m : Object.values(m || {})) { const t = Number(g && g.time && g.time.uts) || 0; if (g && Number(g._utid) === s.ut && g._seasonid && t >= SINCE) found.set(String(g._seasonid), Math.max(found.get(String(g._seasonid)) || 0, t)); } }
+  /* LOCKED NOTE #635: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const r = rivals(s.games), found = Object.assign(new Map(), { lost: 0 }), look = [...r.teams.slice(0, 2).map((t) => "stats_team_lastx/" + t + "/200"), ...r.pairs.slice(0, 2).map((p) => "stats_team_versus/" + p)];
+  for (const path of look) { const d = await ask(path), m = d && d.data && d.data.matches; if (!d) found.lost++; for (const g of Array.isArray(m) ? m : Object.values(m || {})) { const t = Number(g && g.time && g.time.uts) || 0; if (g && Number(g._utid) === s.ut && g._seasonid && t >= SINCE) found.set(String(g._seasonid), Math.max(found.get(String(g._seasonid)) || 0, t)); } }
   return found;
 }
 
 /* One competition: its known seasons are read, then the older ones they lead to (only the first time). Gives the new file and what to note down. */
 export async function fill(ask, ut, known, note, file, now) {
-  const have = (note && note.seasons) || {}, seasons = new Map(), tried = new Set();
-  const read = async (ids) => { for (const sid of ids.map(String)) { if (tried.has(sid) || (have[sid] && have[sid].done)) continue; tried.add(sid); const s = await readSeason(ask, sid, now); if (s && s.ut === Number(ut) && s.end >= SINCE) seasons.set(sid, s); } };
+  const have = (note && note.seasons) || {}, seasons = new Map(), tried = new Set(), tries = ((note && note.tries) || 0) + 1; let lost = 0;
+  const read = async (ids) => { for (const sid of ids.map(String)) { if (tried.has(sid) || (have[sid] && have[sid].done && note.older)) continue; tried.add(sid); const s = await readSeason(ask, sid, now); if (!s) lost++; if (s && s.ut === Number(ut) && s.end >= SINCE) seasons.set(sid, s); } };
   await read([...known, ...Object.keys(have)]);
   if (!(note && note.older)) for (let round = 0, asked = new Set(); round < 4; round++) {
     const from = [...seasons.values()].filter((s) => s.games.length >= 10 && !asked.has(s.sid)).sort((x, y) => x.end - y.end)[0]; if (!from) break;
-    asked.add(from.sid); const before = seasons.size; await read([...(await olderSeasons(ask, from)).keys()]); if (seasons.size === before) break;
+    asked.add(from.sid); const before = seasons.size, found = await olderSeasons(ask, from); lost += found.lost; await read([...found.keys()]); if (seasons.size === before) break;
   }
   if (!seasons.size) return null;
-  const old = new Map(((file && file.games) || []).filter((g) => !seasons.has(String(g[9]))).map((g) => [g[0], g])), out = { name: (file && file.name) || "", older: true, at: now, games: 0, seasons: Object.assign({}, have) };
+  /* LOCKED NOTE #634: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const whole = (sid) => seasons.has(String(sid)) && seasons.get(String(sid)).all, old = new Map(((file && file.games) || []).filter((g) => !whole(g[9])).map((g) => [g[0], g])), out = { name: (file && file.name) || "", older: !!(note && note.older) || !lost || tries >= 5, tries, at: now, games: 0, seasons: Object.assign({}, have) };
   for (const s of [...seasons.values()].sort((x, y) => x.end - y.end)) {
     for (const g of s.games) if (g[1] >= SINCE) old.set(g[0], g);
     out.name = s.name.replace(/\s*\d\d(\d\d)?([/-]\d\d(\d\d)?)?\s*$/, "") || out.name;
     out.seasons[s.sid] = { name: s.name, games: s.games.length, listed: s.listed, done: s.all && now / 1000 > s.end + 14 * 24 * HOUR, at: now };
   }
   const games = [...old.values()].sort((x, y) => x[1] - y[1] || x[0] - y[0]); out.games = games.length;
-  const next = [...seasons.values()].flatMap((s) => s.next).sort((x, y) => x[1] - y[1] || x[0] - y[0]);
+  const coming = new Map(((file && file.next) || []).filter((g) => !whole(g[7]) && !old.has(g[0]) && g[1] > now / 1000 - 6 * HOUR).map((g) => [g[0], g])); for (const s of seasons.values()) for (const g of s.next) coming.set(g[0], g);
+  const next = [...coming.values()].sort((x, y) => x[1] - y[1] || x[0] - y[0]);
   return { file: { v: 1, ut: Number(ut), name: out.name, games, next }, note: out };
 }

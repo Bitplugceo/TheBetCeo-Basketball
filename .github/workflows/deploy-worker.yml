@@ -110,7 +110,9 @@ jobs:
           printf '%s' "$BB_PIN" | npx --yes wrangler@4.176.0 secret put BB_ENGINE_PIN --config wrangler.toml
           if [ ${#BB_SIGN} -ge 32 ]; then
             printf '%s' "$BB_SIGN" | npx --yes wrangler@4.176.0 secret put BB_LOCK_SIGNING_KEY --config wrangler.toml
-          elif LIST=$(npx --yes wrangler@4.176.0 secret list --config wrangler.toml 2>/dev/null) && printf '%s' "$LIST" | grep -q '"BB_LOCK_SIGNING_KEY"'; then
+          elif ! LIST=$(npx --yes wrangler@4.176.0 secret list --config wrangler.toml 2>/dev/null); then
+            echo "::error::The Worker's secrets could not be listed; the lock signing key was left as it is"; exit 1
+          elif printf '%s' "$LIST" | grep -q '"BB_LOCK_SIGNING_KEY"'; then
             echo "Lock signing key already set in the Worker"
           else
             openssl rand -hex 32 | tr -d '\n' | npx --yes wrangler@4.176.0 secret put BB_LOCK_SIGNING_KEY --config wrangler.toml
