@@ -9,7 +9,7 @@ const H = 36e5, now = Date.now(), CORS = { "access-control-allow-origin": "*", "
 const g = (id, tn, cat, home, away, inMs) => ({ eventId: id, cloudbetEventId: id, homeTeamName: home, awayTeamName: away, estimateStartTime: now + inMs, status: "TRADING", __tid: "b-" + tn, __tn: tn, __tcat: cat });
 const GAMES = [g("c1", "NBA", "USA", "Boston Celtics", "Miami Heat", 3 * H), g("c2", "NBA", "USA", "Chicago Bulls", "New York Knicks", 4 * H), g("c3", "Euroleague", "International", "Real Madrid", "Olympiacos", 2 * H), g("c4", "Euroleague", "International", "Monaco", "Partizan", 90 * H)];
 const tour = (evs) => { const by = {}; evs.forEach((e) => { (by[e.__tn] = by[e.__tn] || { id: e.__tid, name: e.__tn, categoryName: e.__tcat, events: [] }).events.push(e); }); return Object.values(by); };
-async function open(query, vault, GAMES_ = GAMES, act) {
+async function open(query, vault, GAMES_ = GAMES, act, fixedAt = 0) {
   const b = await chromium.launch(), p = await b.newPage(), hits = {}, errors = [], logs = [];
   p.on("pageerror", (e) => errors.push(String(e))); p.on("console", (m) => { if (/^\[shadow-slate\]/.test(m.text())) logs.push(m.text().slice(15)); });
   await p.addInitScript(() => localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 })));
@@ -24,7 +24,7 @@ async function open(query, vault, GAMES_ = GAMES, act) {
     if (/sportradar|espn|incrowd/i.test(decodeURIComponent(u))) hits.schedule = (hits.schedule || 0) + 1;
     return r.abort();
   });
-  await p.goto("file://" + path.join(root, "index.html") + "?" + query);
+  await p.goto("file://" + path.join(root, "index.html") + "?" + query); await p.evaluate((t) => { window.BBCompact.FIXED_AT_MS = t; }, fixedAt);
   if (act) { await p.waitForFunction(() => window.__bbALState && !/opening|not started/.test(window.__bbALState.dbStatus || "opening"), null, { timeout: 60000 }).catch(() => {}); await p.evaluate(act); }
   await p.waitForFunction(() => window.__bbShadowSlateStatus && window.__bbShadowSlateStatus.done, null, { timeout: 90000 }).catch(() => {});
   const st = await p.evaluate(() => { const s = window.__bbShadowSlateStatus; return s && { done: s.done, games: s.games, tried: s.skippedJustTried || 0, captured: s.captured, skipped: s.skippedAlreadyCaptured, inWindow: s.gamesInWindow, leagues: Object.keys(s.leagues), errors: s.errors, missed: window.__bbALState.vault.lastMissedCount, n: window.__bbALState.batches.length }; });
@@ -60,7 +60,7 @@ const sent = [], tell = (u, j, again, entries) => {
   if (u.includes("batches?list=part")) return j({ ok: true, v: 1, ids: [], up: {}, next: null, tombs: [] });
   if (u.includes("/learn-sync/v1/meta")) return j({ ok: true, v: 1, meta: null });
 };
-const [A, B, C, D, E, F] = await Promise.all([
+const [A, B, C, D, E, F, G] = await Promise.all([
   open("bbShadowSlate=1&dryRun=1&horizonH=36&budgetMin=5", (u, j) => {
     if (u.includes("shadow?fields=index")) return j({ ok: true, v: 1, count: 1, entries: [{ id: "x", eventId: "sr1", league: "nba", homeTeam: "Boston Celtics", awayTeam: "Miami Heat", eventDateMs: now + 3 * H, capturedAtMs: now - H, hasLine: true }] });
     if (u.includes("batches?list=part")) return j({ ok: true, v: 1, ids: [], up: {}, next: null, tombs: [] });
@@ -84,10 +84,11 @@ const [A, B, C, D, E, F] = await Promise.all([
     return tell(u, j, null, []);
   }, RUN, act),
   open("bbShadowSlate=1&dryRun=1&horizonH=36&budgetMin=5", (u, j) => tell(u, j, CROWD_AGAIN, CROWD_HAD), CROWD, holdOf("eurocup")),
-  open("bbShadowSlate=1&dryRun=1&horizonH=36&budgetMin=5", (u, j) => tell(u, j, CROWD_AGAIN, CROWD_HAD), CROWD, holdOf("ncaa"))
+  open("bbShadowSlate=1&dryRun=1&horizonH=36&budgetMin=5", (u, j) => tell(u, j, CROWD_AGAIN, CROWD_HAD), CROWD, holdOf("ncaa")),
+  open("bbShadowSlate=1&dryRun=1&horizonH=36&budgetMin=5", (u, j) => tell(u, j, AGAIN, ENTRIES), SLATE, null, now - 0.5 * H)
 ]);
 ok("slate finished", A.st && A.st.done, A);
-ok("only the two unpredicted games inside the window are due, soonest first", A.st && JSON.stringify(A.st.games.map((x) => x.id)) === '["c3","c2"]', A.st && A.st.games);
+ok("only the two unpredicted games inside the window are due, the NBA first", A.st && JSON.stringify(A.st.games.map((x) => x.id)) === '["c2","c3"]', A.st && A.st.games);
 ok("the game already in the vault is skipped", A.st && A.st.skipped === 1 && A.st.inWindow === 3, A.st);
 ok("no schedule feed was searched to find them", !A.hits.schedule, A.hits);
 ok("a failed download is asked for again: every reachable record arrived", B.st && B.st.n >= 90, B.st && [B.st.n, B.st.missed]);
@@ -98,7 +99,8 @@ ok("without the lists the page's own records decide: the fault and the new games
 const up = sent.filter((r) => r.eventId === "ev2"); ok("the new answer takes the place of the fault: same record name, sealed anew", up.length >= 1 && up.every((r) => r.id === up[0].id && r.originalPredictionSnapshot.batchId === r.id && r.originalPredictionIntegrity === "VERIFIED" && r.markets[0].line === 225.5 && r.markets[0].id.startsWith(r.id + "|") && r.capturedAtMs > now - 6e4 && r.autoTrackedPicks.length === 1), up.map((r) => [r.id, r.capturedAtMs, r.originalPredictionIntegrity]));
 ok("the log names what came out", D.logs.some((l) => /^CAPTURED \(again: not checked\): 1 games/.test(l)) && D.logs.some((l) => /^NO_STATS: 1 games \{"nba":1\}/.test(l)), D.logs.slice(-8));
 const plan = (r) => r.st && r.st.games.map((x) => x.id + (x.why === "new" ? "" : " " + x.why)).join();
-ok("games without an answer first, the smallest league first and the large one last, then a league on hold; after them the moved lines and new results in the same order", plan(E) === "w21,w10,w11,w00,w01,w02,w30,w03 line moved,w12 line moved,w20 line moved,w31 new result", plan(E));
-ok("a large league on hold waits for all the others, and a moved line there is no reason to predict again", plan(F) === "w30,w21,w10,w11,w00,w01,w02,w31 new result,w12 line moved,w20 line moved" && F.logs.some((l) => /1 moved lines in leagues on hold, 7 leagues to open/.test(l)), [plan(F), F.logs]);
-ok("no page errors", ![A, B, C, D, E, F].some((x) => x.errors.length), [A, B, C, D, E, F].map((x) => x.errors));
+ok("the NBA first; then games without an answer first, the smallest league first and the large one last, then a league on hold; after them the moved lines and new results in the same order", plan(E) === "w10,w11,w12 line moved,w21,w00,w01,w02,w30,w03 line moved,w20 line moved,w31 new result", plan(E));
+ok("a large league on hold waits for all the others, and a moved line there is no reason to predict again", plan(F) === "w10,w11,w12 line moved,w30,w21,w00,w01,w02,w31 new result,w20 line moved" && F.logs.some((l) => /1 moved lines in leagues on hold, 7 leagues to open/.test(l)), [plan(F), F.logs]);
+ok("after a fix every game still to start is predicted once more, also one tried without a result before it", G.st && G.st.games.length === 8 && G.st.tried === 0 && G.st.skipped === 0 && G.st.games.filter((x) => x.why === "engine fixed").length === 5, G.st && G.st.games.map((x) => x.id + " " + x.why));
+ok("no page errors", ![A, B, C, D, E, F, G].some((x) => x.errors.length), [A, B, C, D, E, F, G].map((x) => x.errors));
 console.log((fail ? "FAIL" : "PASS") + " bb-page-slate-plan: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

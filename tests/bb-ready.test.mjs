@@ -50,6 +50,7 @@ ok("a repeated look reads only what changed", twice.rows.length === 2 && quiet =
 const w3 = world({ [base + "ready/all.json.gz"]: "x" }); await once(w3.store, false, U); ok("a dry run writes nothing", !w3.saved.length);
 
 /* when a game is predicted again */
+const FIXED = C.FIXED_AT_MS; C.FIXED_AT_MS = now - H; ok("made before the last fix: once more, at once; made after it: it stands; begun: never", C.again({ id: "x", capturedAtMs: now - 1.1 * H, eventDateMs: now + H, hasLine: true, broken: false }, now, { line: true, moved: 0 }) === "engine fixed" && C.again({ id: "x", capturedAtMs: now - 0.9 * H, eventDateMs: now + H, hasLine: true, broken: false }, now, { line: true, moved: 0 }) === "" && C.again({ id: "x", capturedAtMs: 1, eventDateMs: now - 1 }, now) === "" && FIXED >= Date.UTC(2026, 11, 23, 19, 24)); C.FIXED_AT_MS = 0;
 const L = (over = {}) => Object.assign({ id: "x", capturedAtMs: now - 10 * H, eventDateMs: now + 20 * H, hasLine: true, broken: false }, over), quietLine = { line: true, moved: 0.5, played: false };
 ok("a real answer stands while the line and the teams stand", C.again(L(), now, quietLine) === "" && C.again(L({ eventDateMs: now + H }), now, quietLine) === "");
 ok("a line that moved by a point and a half, or a team that has played since, makes it due", C.again(L(), now, { line: true, moved: 1.5 }) === "line moved" && C.again(L(), now, { line: true, moved: 0, played: true }) === "new result");

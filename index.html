@@ -82690,20 +82690,24 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
   }
   /* which of two records of one game counts: one with a line before one without, a real answer before one that only says something was not read, then the newer one */
   function better(a, b) { function worth(x) { return (x.hasLine ? 2 : 0) + (x.broken ? 0 : 1); } return worth(a) - worth(b) || a.capturedAtMs - b.capturedAtMs; }
-  /* Design: when the background run predicts a game again that has a stored prediction. An answer that only says something was not read or not checked: two hours later.
+  /* Design: the moment of the last fix that changes predictions. Every game still to start whose prediction is older is predicted once more, by the owner's order. After another
+     such fix this time is set to the moment of that fix. */
+  var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 23, 19, 24) };
+  /* Design: when the background run predicts a game again that has a stored prediction. One made before the last fix: at once. An answer that only says something was not read or not checked: two hours later.
      One with a pick beside the bookmaker's main line: at once. One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by a point and a half, or when one of the
      teams has played since. Where the line recorder does not know the game, once more in the last hours before the start. Returns the reason, or "" when the stored one
      stands. x is a light record; seen = { line: a line is there now, moved: how far it moved since x was made, played: a team has played since }, null = not known. */
   function again(x, nowMs, seen) {
     var H = 3600e3, now = Number(nowMs) || Date.now(), age = (now - (Number(x && x.capturedAtMs) || 0)) / H, left = (Number(x && x.eventDateMs) - now) / H;
     if (!(left > 0)) return "";
+    if ((Number(x.capturedAtMs) || 0) < rules.FIXED_AT_MS && now >= rules.FIXED_AT_MS) return "engine fixed";
     if (x.broken) return age >= 2 ? "not checked" : "";
     if (x.hasLine === false) return age >= (seen && seen.line ? 0.75 : 3) ? "no line" : "";
     if (x.offMain) return "main line";
     if (!seen) return left < 4 && age >= 6 ? "last hours" : "";
     return age < 2 ? "" : Number(seen.moved) >= 1.5 ? "line moved" : seen.played ? "new result" : "";
   }
-  return { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto, technical: technical, pickOf: pickOf, offMain: offMain, onMain: onMain, broken: broken, hasLine: hasLine, light: light, better: better, again: again };
+  return Object.assign(rules, { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto, technical: technical, pickOf: pickOf, offMain: offMain, onMain: onMain, broken: broken, hasLine: hasLine, light: light, better: better, again: again });
 });
 /* === BB-COMPACT-V1 END === */</script>
  <script id="bb-evidence-engine-v1">/* === BB-EVIDENCE-V1 BEGIN === */
@@ -86926,7 +86930,8 @@ function optionStartMs(o) {
 var againList = null, H = 3600000;
 function why(x) {
   var l = againList && againList.ids[x.id], now = Date.now();
-  if (l && Number(l[1]) >= Number(x.capturedAtMs)) return String(l[0]);
+  /* one made before the last fix is made anew with fresh numbers, also when its line moved too */
+  if (l && Number(l[1]) >= Number(x.capturedAtMs) && !(Number(x.capturedAtMs) < BBCompact.FIXED_AT_MS)) return String(l[0]);
   return BBCompact.again(x, now, againList ? {} : null);
 }
 function storedOf(eventId) {
@@ -86944,7 +86949,7 @@ function alreadyCaptured(eventId) { var l = storedOf(eventId); return !!l.length
 /* a game that gave nothing (no statistics, no line) is not tried every hour: again after six hours, and after two when it starts soon or when only the newer answer was not checked */
 function justTried(cloudId, startMs, now) {
   var t = againList && againList.tried && againList.tried[String(cloudId || "")];
-  return !!t && now - Number(t[0]) < (startMs - now < 3 * H || t[1] === "KEPT_OLDER" ? 2 : 6) * H - 6e5;
+  return !!t && Number(t[0]) >= BBCompact.FIXED_AT_MS && now - Number(t[0]) < (startMs - now < 3 * H || t[1] === "KEPT_OLDER" ? 2 : 6) * H - 6e5;
 }
 function batchCount() { var st = window.__bbALState; return st && Array.isArray(st.batches) ? st.batches.length : 0; }
 function haveStats() {
@@ -87057,7 +87062,9 @@ async function cloudbetPlan(leagues, now, horizonEnd) {
     part.games.push({ cloudId: cloudId, recId: known.length ? known.slice().sort(BBCompact.better).pop().id : "", startMs: ts, home: home, away: away, why: due, fromDay: Math.round((dayOf - day0) / 86400000) });
   });
   var order = Object.keys(out).map(function (k) { out[k].games.sort(function (a, b) { return a.startMs - b.startMs; }); return out[k]; });
-  order.sort(function (a, b) { return a.rank - b.rank || a.games.length - b.games.length || a.games[0].startMs - b.games[0].startMs || a.league.localeCompare(b.league); });
+  /* the owner's order: the NBA first */
+  function nbaFirst(p) { return lk(p.league) === "nba" ? 0 : 1; }
+  order.sort(function (a, b) { return nbaFirst(a) - nbaFirst(b) || a.rank - b.rank || a.games.length - b.games.length || a.games[0].startMs - b.games[0].startMs || a.league.localeCompare(b.league); });
   log("Cloudbet list: " + events.length + " events, " + (status.gamesInWindow || 0) + " games in the window, " + status.skippedAlreadyCaptured + " already predicted, " + (status.skippedJustTried || 0) + " tried a short time ago, " + (status.skippedOnHold || 0) + " moved lines in leagues on hold, " + order.length + " leagues to open; due: " + JSON.stringify(reasons) + "; the server's list " + (index ? "holds " + index.length : "was not read") + ", the again list " + (againList ? "holds " + Object.keys(againList.ids).length : "was not read"));
   return order;
 }

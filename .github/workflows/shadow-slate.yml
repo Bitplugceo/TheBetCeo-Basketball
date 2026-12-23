@@ -25,8 +25,9 @@ permissions:
   contents: read
   actions: write
 
+# a run for chosen leagues starts at once, beside the hourly one, and does not start the next hourly run
 concurrency:
-  group: shadow-slate
+  group: shadow-slate${{ github.event.inputs.leagues && '-chosen' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -135,7 +136,7 @@ jobs:
           retention-days: 14
       - name: Start the next slate run
         # also after a run that sent nothing because the day's allowance was used up: the next hours only look, and predict again after midnight UTC
-        if: always() && steps.guard.outputs.skip != '1' && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1'
+        if: always() && steps.guard.outputs.skip != '1' && github.ref == 'refs/heads/main' && github.event.inputs.dry_run != '1' && github.event.inputs.leagues == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
