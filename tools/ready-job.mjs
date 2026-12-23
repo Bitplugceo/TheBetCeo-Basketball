@@ -30,6 +30,8 @@ export function readyRow(b, now) {
   const row = BBCompact.compact(b, null, now), inputs = b.fastInputs && b.fastInputs.verified === true; delete row.fastInputs; delete row.fastInputsRejected;
   if (Array.isArray(b.autoTrackedPicks) && b.autoTrackedPicks.length) row.autoTrackedPicks = b.autoTrackedPicks; if (inputs) row.readyInputs = Number(b.fastInputs.at) || 1; return row;
 }
+/* the inputs as the app takes them: a record holds them packed, the file of one game holds them open, because the storage packs that file as a whole */
+export function openInputs(x) { if (!x || !x.gz) return x; return Object.assign(JSON.parse(zlib.gunzipSync(Buffer.from(x.gz, "base64")).toString("utf8")), { verified: x.verified === true, verifiedAt: x.verifiedAt }); }
 export function pack(rows, now) { return zlib.gzipSync([JSON.stringify({ v: 1, at: now, n: rows.length })].concat(rows.map((r) => JSON.stringify(r))).join("\n") + "\n", { level: 9 }); }
 export function unpack(gz) { const l = zlib.gunzipSync(gz).toString("utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x)); return { head: l[0], rows: l.slice(1) }; }
 
@@ -108,7 +110,7 @@ export async function once(store, write, user = engineUser(), seen, status) {
   if (write) {
     /* a game that was predicted again has new inputs under the same name, so everything made since the last file is written once more */
     const had = await store.list(base + "in/"), keep = new Set(inputs.map((b) => base + "in/" + b.id + ".json.gz")), before = Number((await store.json(base + "in.json").catch(() => null) || {}).at) || 0;
-    for (const b of inputs) if (!had.includes(base + "in/" + b.id + ".json.gz") || Number(b.fastInputs.at) > before - 6e5 || Number(b.capturedAtMs) > before - 6e5) await store.save(base + "in/" + b.id + ".json.gz", b.fastInputs);
+    for (const b of inputs) if (!had.includes(base + "in/" + b.id + ".json.gz") || Number(b.fastInputs.at) > before - 6e5 || Number(b.capturedAtMs) > before - 6e5) await store.save(base + "in/" + b.id + ".json.gz", openInputs(b.fastInputs));
     await store.raw(base + "all.json.gz", gz, "application/gzip"); await store.save(base + "in.json", { v: 1, at: now }); for (const k of had) if (!keep.has(k)) await store.remove(k);
     /* the complete file first, then the ways to it: a phone never gets a way to a file that is not there yet */
     const way = stepsOf(await store.json(base + "hist.json.gz").catch(() => null), small, gz, now), name = (t) => base + "step/" + t + ".json.gz", names = Object.keys(way.steps).map(name), old = await store.list(base + "step/"); step = Object.values(way.steps).map((x) => x.length);

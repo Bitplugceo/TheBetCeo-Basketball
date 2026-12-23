@@ -13,7 +13,8 @@ ok("marked as a small copy and far smaller", s.compact === 1 && JSON.stringify(s
 ok("everything the learner reads is kept", m.line === 220.5 && m.projection === 226 && m.side === "OVER" && m.winProbability === 0.66 && m.result === "WIN" && m.actualValue === 230 && m.features.bbEvX === 1 && m.features.diagnostics.pace === 99 && s.originalPredictionSnapshot.markets[0].features.configFingerprint === "cf");
 ok("no price is kept", !/odds|expectedValue|price/i.test(JSON.stringify(s)));
 ok("the original snapshot hash is remembered beside the new one", s.originalPredictionSnapshot.fullHash === "h0" && /^H/.test(s.originalPredictionSnapshot.snapshotHash));
-ok("saved stats go once the game is played, and stay for a game not yet started", !s.fastInputs && !!C.compact(row({ eventDateMs: now + 36e5 }), null, now).fastInputs);
+const soon = C.compact(row({ eventDateMs: now + 36e5, fastInputs: { verified: true, at: now - 5, gz: "x" } }), null, now), unchecked = C.compact(row({ eventDateMs: now + 36e5, fastInputs: { at: now - 5 } }), null, now);
+ok("a small copy never carries the saved stats: it says when checked ones were read, and only while the game has not started", !s.fastInputs && !s.readyInputs && !soon.fastInputs && soon.readyInputs === now - 5 && !unchecked.fastInputs && !unchecked.readyInputs);
 ok("only finished games are compacted on the phone", C.ready(row(), now) && !C.ready(row({ eventDateMs: now - 36e5 }), now) && !C.ready(row({ markets: [{ id: "m1" }] }), now) && !C.ready(s, now));
 const full = row({ markets: [{ id: "m1", marketKey: "ft", line: 220.5, odds: 1.9 }, { id: "m2", result: "LOSS", actualValue: 1 }] });
 const n = C.mergeInto(full, { id: "b1", compact: 1, markets: [{ id: "m1", line: 999, result: "WIN", actualValue: 230 }, { id: "m2", result: "WIN", actualValue: 5 }, { id: "zz", result: "WIN" }] });

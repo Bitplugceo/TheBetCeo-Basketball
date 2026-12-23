@@ -35,7 +35,8 @@
     var out = lean(b, BATCH_DROP);
     out.compact = VERSION;
     out.markets = b.markets.map(function (m) { var x = lean(m, MARKET_DROP); if (!("line" in x)) x.line = null; x.features = features(m.features); return x; });
-    if (out.fastInputs && !(Number(b.eventDateMs) > (Number(nowMs) || Date.now()))) delete out.fastInputs;
+    /* Design: a small copy only says that saved inputs exist; the app asks for them when that game is opened, so a phone never loads them for hundreds of games */
+    if (out.fastInputs) { if (out.fastInputs.verified === true && Number(b.eventDateMs) > (Number(nowMs) || Date.now())) out.readyInputs = Number(out.fastInputs.at) || 1; delete out.fastInputs; }
     var oc = b.omegaCtx;
     if (oc && typeof oc === "object") out.omegaCtx = oc;
     else {

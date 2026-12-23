@@ -8047,6 +8047,8 @@ var seedText = [ league, opts.seedKey || "", String(opts.teamAName || "A"), Stri
 var rng = bbQxRng(bbQxSeedOf(seedText));
 var hqErrorRng = bbQxRng(bbQxSeedOf(seedText + "|hq_forecast_error"));
 var lqErrorRng = bbQxRng(bbQxSeedOf(seedText + "|lq_forecast_error"));
+/* Design: the quarters have random numbers of their own. They shared them with the halves and the full game before, so all those moved by about 0.1 whenever a device had quarter statistics and another had not. */
+var quarterRng = bbQxRng(bbQxSeedOf(seedText + "|quarters"));
 var samples = {
 ft: [],
 team_a: [],
@@ -8271,15 +8273,15 @@ samples.handicap_margin.push(fullA - fullB);
 if (quarterEnabled && !independentHalfMarkets) {
 var qTeamA = [ 0, 0, 0, 0 ], qTeamB = [ 0, 0, 0, 0 ];
 if (useH1 || hasH2) {
-var q1A = Math.max(0, Math.min(h1A, Math.round(h1A * splitA12 + bbUnifiedSimNormal(rng) * Math.sqrt(qAParam.sd * qAParam.sd + q12Noise * q12Noise))));
+var q1A = Math.max(0, Math.min(h1A, Math.round(h1A * splitA12 + bbUnifiedSimNormal(quarterRng) * Math.sqrt(qAParam.sd * qAParam.sd + q12Noise * q12Noise))));
 var q2A = h1A - q1A;
-var q1B = Math.max(0, Math.min(h1B, Math.round(h1B * splitB12 + bbUnifiedSimNormal(rng) * Math.sqrt(qBParam.sd * qBParam.sd + q12Noise * q12Noise))));
+var q1B = Math.max(0, Math.min(h1B, Math.round(h1B * splitB12 + bbUnifiedSimNormal(quarterRng) * Math.sqrt(qBParam.sd * qBParam.sd + q12Noise * q12Noise))));
 var q2B = h1B - q1B;
 var q3ScaleA = Math.sqrt(Math.pow(Math.max(2, aP.sd * .28), 2) + q34Noise * q34Noise);
 var q3ScaleB = Math.sqrt(Math.pow(Math.max(2, bP.sd * .28), 2) + q34Noise * q34Noise);
-var q3A = Math.max(0, Math.min(h2A, Math.round(h2A * splitA34 + bbUnifiedSimNormal(rng) * q3ScaleA)));
+var q3A = Math.max(0, Math.min(h2A, Math.round(h2A * splitA34 + bbUnifiedSimNormal(quarterRng) * q3ScaleA)));
 var q4A = h2A - q3A;
-var q3B = Math.max(0, Math.min(h2B, Math.round(h2B * splitB34 + bbUnifiedSimNormal(rng) * q3ScaleB)));
+var q3B = Math.max(0, Math.min(h2B, Math.round(h2B * splitB34 + bbUnifiedSimNormal(quarterRng) * q3ScaleB)));
 var q4B = h2B - q3B;
 qTeamA = [ q1A, q2A, q3A, q4A ];
 qTeamB = [ q1B, q2B, q3B, q4B ];
@@ -8288,8 +8290,8 @@ var remainA = regulationA, remainB = regulationB, remShapeA = 1, remShapeB = 1;
 for (var qidx = 0; qidx < 3; qidx++) {
 var shA = Number(aShape[qidx]) / Math.max(1e-9, remShapeA), shB = Number(bShape[qidx]) / Math.max(1e-9, remShapeB);
 var qNoiseA = Math.max(2, aP.sd * .28), qNoiseB = Math.max(2, bP.sd * .28);
-qTeamA[qidx] = Math.max(0, Math.min(remainA, Math.round(remainA * shA + bbUnifiedSimNormal(rng) * qNoiseA)));
-qTeamB[qidx] = Math.max(0, Math.min(remainB, Math.round(remainB * shB + bbUnifiedSimNormal(rng) * qNoiseB)));
+qTeamA[qidx] = Math.max(0, Math.min(remainA, Math.round(remainA * shA + bbUnifiedSimNormal(quarterRng) * qNoiseA)));
+qTeamB[qidx] = Math.max(0, Math.min(remainB, Math.round(remainB * shB + bbUnifiedSimNormal(quarterRng) * qNoiseB)));
 remainA -= qTeamA[qidx];
 remainB -= qTeamB[qidx];
 remShapeA -= Number(aShape[qidx]);
@@ -9674,6 +9676,9 @@ teams: teams
 };
 }
 function bbQxIndex() {
+/* Design: a prediction that is worked out again from its saved inputs uses the very games of the league it used the first time, not those this device happens to hold. */
+var pin = window.bbFastRepredict && window.bbFastRepredict.pinned ? window.bbFastRepredict.pinned() : null;
+if (pin) return pin;
 if (__bbQxIndexCache) return __bbQxIndexCache;
 __bbQxIndexCache = bbQxIndexBuild();
 return __bbQxIndexCache;
@@ -98779,7 +98784,8 @@ versionOf: versionOf
     var out = lean(b, BATCH_DROP);
     out.compact = VERSION;
     out.markets = b.markets.map(function (m) { var x = lean(m, MARKET_DROP); if (!("line" in x)) x.line = null; x.features = features(m.features); return x; });
-    if (out.fastInputs && !(Number(b.eventDateMs) > (Number(nowMs) || Date.now()))) delete out.fastInputs;
+    /* Design: a small copy only says that saved inputs exist; the app asks for them when that game is opened, so a phone never loads them for hundreds of games */
+    if (out.fastInputs) { if (out.fastInputs.verified === true && Number(b.eventDateMs) > (Number(nowMs) || Date.now())) out.readyInputs = Number(out.fastInputs.at) || 1; delete out.fastInputs; }
     var oc = b.omegaCtx;
     if (oc && typeof oc === "object") out.omegaCtx = oc;
     else {
@@ -102047,12 +102053,15 @@ setInterval(function () { if (!document.hidden) pull(false); }, 30 * 60 * 1000);
 /* Design: A saved prediction is used only after a separate clean page reproduced it. */
 (function bbFastRepredictInstall() {
 "use strict";
-var VERSION = "BB-FAST-REPREDICT-V1";
+var VERSION = "BB-FAST-REPREDICT-V2";
 var MAX_AGE_MS = 18 * 3600e3;
-var MAX_BYTES = 200000;
-var MAX_STORE_GAMES = 250;
+var NEAR_MS = 3 * 3600e3;
+/* one value, one game packed, and the league games that travel with it */
+var MAX_BYTES = 2000000;
+var MAX_PACKED = 600000;
+var MAX_STORE_GAMES = 1500;
 var MARKET_RE = /Market$|^hcpMarket$|^mlMarket/;
-var SKIP_WINDOW_RE = /^__(bbAL|bbShadow|bbWorkerBudget|bbFixtureFetchP|bbFetchBusy|lastRun|bbRunSeq|bbMatchGen|espnCoreFetchGen|engineRunInProgress|bbRunQueuedForFetch|bbLastRunTiming|bbRecon|bbLiveFeed|bbDeferredAlerts|bbFast|bbArchive|bbVault|bbEv|bbPack|bbTracker|bbDirector|bbDebug|bbBoot)/;
+var SKIP_WINDOW_RE = /^__(bbAL|bbShadow|bbWorkerBudget|bbFixtureFetchP|bbFetchBusy|lastRun|bbRunSeq|bbMatchGen|espnCoreFetchGen|engineRunInProgress|bbRunQueuedForFetch|bbLastRunTiming|bbRecon|bbLiveFeed|bbDeferredAlerts|bbFast|bbArchive|bbVault|bbEv|bbPack|bbTracker|bbDirector|bbDebug|bbBoot|bbQxParseMemo|bbEuroBoxscoreQueue|bbCtxCarryUsedFor|bbReady|bbSp|bbEngineErrorNotes|bbStoreMemo|bbErrNotes|bbLastInteract|bbStatsWarm|bbRunWatchdog|bbTeamMemoryRun|bbBlankPending|abortSignal|bbSlatePrefetchBusy|bbDbg|bbQxDurableReadScheduled|bbQxVer|BB_IGNORED_TRANSPORT|bbLegacyLedgerRevision|bbMarketIntegrity|engineInvariant)/;
 
 function fieldEls() {
   var out = [];
@@ -102072,6 +102081,10 @@ function jclone(v, cap) {
   try { var s = JSON.stringify(v); if (s === undefined || s.length > (cap || MAX_BYTES)) return undefined; return JSON.parse(s); } catch (_e) { return undefined; }
 }
 function jsonOf(v) { try { var s = JSON.stringify(v); return s === undefined ? null : s; } catch (_e) { return null; } }
+/* Design: only plain values can be saved. A Map, a Set or a promise comes back as an empty {}, and the first fetch of statistics after that failed on it. */
+function plainOf(v) {
+  try { return JSON.stringify(v, function (k, x) { var o = this[k]; if (o && typeof o === "object" && !Array.isArray(o)) { var t = Object.getPrototypeOf(o); if (t !== Object.prototype && t !== null) throw new Error("not plain"); } return x; }); } catch (_e) { return null; }
+}
 function baseline() {
   var b = {};
   Object.keys(window).forEach(function (k) {
@@ -102082,24 +102095,27 @@ function baseline() {
   });
   return b;
 }
-function teamCodes() {
-  var c = {};
-  try { if (selectedTeamIds.A) c[String(selectedTeamIds.A)] = 1; if (selectedTeamIds.B) c[String(selectedTeamIds.B)] = 1; } catch (_e) {}
-  return c;
-}
+/* the finished games the quarter statistics of this fixture come from: both teams' own first, then those of their opponents, then the newest others of the same competition */
 function storeSlice() {
   try {
-    if (typeof bbQxStoreLoad !== "function") return null;
-    var st = bbQxStoreLoad(); if (!st || !st.games) return null;
-    var codes = teamCodes(), rows = [];
-    Object.keys(st.games).forEach(function (k) { var g = st.games[k]; if (g && (codes[String(g.h)] || codes[String(g.a)])) rows.push([k, g]); });
-    rows.sort(function (x, y) { return (Number(y[1].t) || 0) - (Number(x[1].t) || 0); });
-    rows = rows.slice(0, MAX_STORE_GAMES);
+    var idx = bbQxIndex(), cur = bbQxCurrentCompetitionIdentity(), ids = bbQxTeamIds() || {}, own = {}, near = {}, rows = [];
+    [ids.A, ids.B].forEach(function (c) { if (c) own[String(c)] = 1; });
+    Object.keys(idx.games || {}).forEach(function (k) { var g = idx.games[k]; if (!g) return; var o = own[g.hKey] || own[g.aKey]; if (!o && !bbQxSameComp(g, cur)) return; if (o) near[g.hKey] = near[g.aKey] = 1; rows.push([k, g, o ? 2 : 0]); });
+    rows.forEach(function (x) { if (!x[2] && (near[x[1].hKey] || near[x[1].aKey])) x[2] = 1; });
+    rows.sort(function (x, y) { return y[2] - x[2] || (Number(y[1].t) || 0) - (Number(x[1].t) || 0) || (x[0] < y[0] ? -1 : 1); });
     var games = {}, teams = {};
-    rows.forEach(function (r) { games[r[0]] = r[1]; [r[1].h, r[1].a].forEach(function (c) { if (st.teams && st.teams[c] != null) teams[c] = st.teams[c]; }); });
-    return { games: games, teams: teams };
+    rows.slice(0, MAX_STORE_GAMES).forEach(function (r) { games[r[0]] = r[1]; [r[1].hKey, r[1].aKey].forEach(function (c) { if (idx.teams[c] != null) teams[c] = idx.teams[c]; }); });
+    return JSON.parse(JSON.stringify({ games: games, teams: teams }));
   } catch (_e) { return null; }
 }
+var pinOf = null;
+function chosen() { try { var o = getSelectedFixtureOption(); return String(o && o.value || ""); } catch (_e) { return ""; } }
+function pin(store, eventId) {
+  pinOf = null; if (!store || !store.games || !eventId) return;
+  var by = {}; Object.keys(store.games).forEach(function (k) { var g = store.games[k]; if (!g.fr) { var sk = bbSeasonKeyOf(g); (by[sk] = by[sk] || []).push(g); } });
+  pinOf = { event: String(eventId), index: { games: store.games, bySeason: by, teams: store.teams || {} } };
+}
+function pinned() { return pinOf && pinOf.event === chosen() ? pinOf.index : null; }
 function signature(picks) {
   var list = Array.isArray(picks) ? picks : [];
   function r(x, d) { var n = Number(x); return isFinite(n) ? Math.round(n * Math.pow(10, d)) / Math.pow(10, d) : null; }
@@ -102108,7 +102124,9 @@ function signature(picks) {
     return [String(p.name || p.market || ""), String(p.pick || ""), r(p.displayLineUsed != null ? p.displayLineUsed : p.line, 2), r(p.projection != null ? p.projection : p.baseProjection, 3), r(p.displayEdge != null ? p.displayEdge : p.edge, 3), String(p.grade || p.tier || "")];
   }).sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
 }
-function capture(base, extra) {
+/* base: the values before this game was opened; clean: those of the page before the first game. What an earlier game left behind and this one still uses is saved too when it is small,
+   so a page that opens this game first gets it as well */
+function capture(base, extra, clean) {
   var snap = { v: VERSION, at: Date.now(), gen: Number(window.__espnCoreFetchGen) || 0, fields: {}, lex: {}, win: {}, store: null, lines: {}, fixture: {}, verified: false };
   fieldEls().forEach(function (el) { var e = { v: el.value }; if (el.type === "checkbox" || el.type === "radio") e.c = !!el.checked; snap.fields[el.id] = e; });
   marketEls().forEach(function (el) { snap.lines[el.id] = el.value; });
@@ -102116,14 +102134,16 @@ function capture(base, extra) {
   try { snap.lex.g_lastFetchedTeams = jclone(g_lastFetchedTeams); } catch (_e) {}
   try { snap.lex.g_fetchMeta = jclone(g_fetchMeta); } catch (_e) {}
   try { snap.lex.g_injA = jclone(g_injA); snap.lex.g_injB = jclone(g_injB); } catch (_e) {}
-  try { snap.lex.context = jclone(AppState.context.data); snap.lex.injuries = jclone(AppState.injuries); } catch (_e) {}
+  /* the background run carries the context packed (__bbCtxCarry), so it is not saved a second time */
+  try { if (!window.__bbCtxCarry || !window.__bbCtxCarry.data) snap.lex.context = jclone(AppState.context.data); snap.lex.injuries = jclone(AppState.injuries); } catch (_e) {}
   var b = base || {};
   Object.keys(window).forEach(function (k) {
     if (!/^__/.test(k) || SKIP_WINDOW_RE.test(k)) return;
     var v; try { v = window[k]; } catch (_e) { return; }
     if (typeof v === "function") return;
     var s = jsonOf(v);
-    if (s === null || s.length > MAX_BYTES || b[k] === s) return;
+    if (s === null || s.length > MAX_BYTES || (clean ? clean[k] === s || b[k] === s && s.length > 20000 : b[k] === s)) return;
+    if (plainOf(v) !== s) return;
     snap.win[k] = JSON.parse(s);
   });
   snap.store = storeSlice();
@@ -102135,11 +102155,24 @@ function capture(base, extra) {
   try { snap.league = String(document.getElementById("leagueSelect").value || ""); } catch (_e) {}
   try { snap.base = window.bbTeamRatings.row(normalizeLeagueKey(snap.league)); } catch (_e) {}
   Object.assign(snap, extra || {});
-  var size = (jsonOf(snap) || "").length;
-  if (!size || size > MAX_BYTES) { snap.store = null; size = (jsonOf(snap) || "").length; }
-  if (!size || size > MAX_BYTES) return null;
-  snap.bytes = size;
   return snap;
+}
+/* Design: a saved game is packed (gzip), so that thousands of numbers take the room of a small picture; what is needed to find it stays readable. */
+async function seal(snap) {
+  if (!snap || typeof CompressionStream !== "function") return null;
+  var text = jsonOf(snap); if (!text) return null;
+  var buf = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()), out = [];
+  for (var i = 0; i < buf.length; i += 32768) out.push(String.fromCharCode.apply(null, buf.subarray(i, i + 32768)));
+  var gz = btoa(out.join("")); if (gz.length > MAX_PACKED) return null;
+  return { v: VERSION, at: snap.at, league: snap.league, fixture: { eventId: snap.fixture.eventId, value: snap.fixture.value }, expect: snap.expect, verified: false, open: text.length, bytes: gz.length, gz: gz };
+}
+async function unseal(x) {
+  if (!x || !x.gz) return x || null;
+  try {
+    var raw = atob(x.gz), buf = new Uint8Array(raw.length); for (var i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i);
+    var snap = JSON.parse(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+    return Object.assign(snap, { verified: x.verified === true, verifiedAt: x.verifiedAt });
+  } catch (_e) { return null; }
 }
 function regen(v, from, to) {
   if (!v || typeof v !== "object") return v;
@@ -102162,27 +102195,25 @@ function apply(snap) {
   try { if (L.g_fetchMeta) g_fetchMeta = regen(jclone(L.g_fetchMeta), snap.gen, gen); } catch (_e) {}
   try { if (L.g_injA) g_injA = jclone(L.g_injA); if (L.g_injB) g_injB = jclone(L.g_injB); } catch (_e) {}
   try { if (L.context) AppState.context.data = regen(jclone(L.context), snap.gen, gen); if (L.injuries) AppState.injuries = jclone(L.injuries); } catch (_e) {}
-  Object.keys(snap.win || {}).forEach(function (k) { if (SKIP_WINDOW_RE.test(k)) return; try { window[k] = regen(jclone(snap.win[k]), snap.gen, gen); } catch (_e) {} });
-  if (snap.store && snap.store.games && typeof bbQxStoreLoad === "function" && typeof bbQxStoreSave === "function") {
-    try {
-      var st = bbQxStoreLoad() || { games: {}, teams: {} };
-      st.games = st.games || {}; st.teams = st.teams || {};
-      Object.keys(snap.store.games).forEach(function (k) { if (!st.games[k]) st.games[k] = snap.store.games[k]; });
-      Object.keys(snap.store.teams || {}).forEach(function (c) { if (st.teams[c] == null) st.teams[c] = snap.store.teams[c]; });
-      bbQxStoreSave(st);
-    } catch (_e) {}
-  }
+  undoOf = {};
+  Object.keys(snap.win || {}).forEach(function (k) { if (SKIP_WINDOW_RE.test(k)) return; undoOf[k] = window[k]; try { window[k] = regen(jclone(snap.win[k]), snap.gen, gen); } catch (_e) {} });
+  try { pin(snap.store, snap.fixture && snap.fixture.value); } catch (_e) { pinOf = null; }
   /* the league's average and spread as they were when this prediction was made, for this game only */
   try { if (snap.base !== undefined) window.bbTeamRatings.fix(normalizeLeagueKey(snap.league), snap.base, snap.fixture && snap.fixture.value); } catch (_e) {}
   ["aAutoTag", "bAutoTag", "h2hAutoTag"].forEach(function (id) { var el = document.getElementById(id); if (el) el.style.display = ""; });
   window.__bbFastApplied = { at: Date.now(), snapshotAt: snap.at, eventId: snap.fixture && snap.fixture.eventId || "" };
   return true;
 }
+/* the check on the clean page: every game starts from the clean page, so nothing of the game before can help it */
+var undoOf = null;
+function undo() { Object.keys(undoOf || {}).forEach(function (k) { if (undoOf[k] === undefined) delete window[k]; else window[k] = undoOf[k]; }); undoOf = null; pinOf = null; }
 function usable(snap, nowMs, startMs) {
   if (!snap || snap.v !== VERSION || snap.verified !== true) return false;
   var now = Number(nowMs) || Date.now();
   if (!(now - Number(snap.at) >= 0 && now - Number(snap.at) <= MAX_AGE_MS)) return false;
   if (isFinite(Number(startMs)) && Number(startMs) > 0 && now >= Number(startMs)) return false;
+  /* shortly before the start late absences count: then only inputs of the last three hours */
+  if (Number(startMs) > 0 && Number(startMs) - now < NEAR_MS && now - Number(snap.at) > NEAR_MS) return false;
   return true;
 }
 function find(eventId, nowMs, startMs) {
@@ -102195,8 +102226,41 @@ function find(eventId, nowMs, startMs) {
   }
   return best;
 }
+/* the ready prediction of a game says that checked inputs stand on the server; they are asked for only when the game is opened */
+function readyRow(eventId, startMs) {
+  var own = window.__bbALState && window.__bbALState.batches || [], more = window.bbReady && window.bbReady.extra ? window.bbReady.extra() : [], best = null;
+  own.concat(more).forEach(function (b) {
+    if (!b || !b.readyInputs || String(b.eventId || "") !== String(eventId) || !usable({ v: VERSION, verified: true, at: b.readyInputs }, Date.now(), startMs)) return;
+    if (!best || Number(b.readyInputs) > Number(best.readyInputs)) best = b;
+  });
+  return best;
+}
+async function ask(row) {
+  var ctl = new AbortController, timer = setTimeout(function () { ctl.abort(); }, 9000);
+  try {
+    var B = window.__bbALBridge, user = B.vaultUser(); if (!user) return null;
+    var res = await fetch(B.vaultUrl("ready?id=" + encodeURIComponent(row.id)), { headers: { "X-Engine-User": user }, cache: "no-store", signal: ctl.signal });
+    if (!res.ok || /json/i.test(res.headers.get("content-type") || "")) return null;
+    return await unseal(await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).json());
+  } catch (_e) { return null; } finally { clearTimeout(timer); }
+}
+/* the checked inputs of a stored prediction, for the background run when only the line moved; null = fetch the stats as always */
+async function saved(id, eventId, startMs) {
+  var own = find(eventId, Date.now(), startMs), snap = own ? await unseal(own) : id ? await ask({ id: id }) : null;
+  return snap && usable(snap, Date.now(), startMs) && String(snap.fixture && snap.fixture.value || "") === String(eventId) ? snap : null;
+}
+function tell(snap) {
+  var mins = Math.max(1, Math.round((Date.now() - snap.at) / 60000));
+  try { setStatusHTML('Using the stats saved by the automatic prediction ' + (mins < 90 ? mins + " min" : Math.round(mins / 60) + " h") + ' ago (no stats fetch). Fetching current lines… <button type="button" id="bbFastRefreshBtn" style="margin-left:6px">Refresh stats</button>', "ok"); } catch (_s) {}
+  setTimeout(function () {
+    var btn = document.getElementById("bbFastRefreshBtn");
+    if (btn) btn.onclick = function () { window.__bbFastForceFull = true; try { onFixtureSelect(); } catch (_r) {} };
+  }, 0);
+}
+/* null = nothing saved, the stats are fetched as always; else a promise that ends when the inputs stand */
 function tryApplyForSelectedFixture() {
   try {
+    pinOf = null;
     if (window.__bbShadowRun === true) {
       var vs = window.__bbFastVerifySnap;
       if (!vs) return null;
@@ -102207,16 +102271,23 @@ function tryApplyForSelectedFixture() {
     var o = typeof getSelectedFixtureOption === "function" ? getSelectedFixtureOption() : null;
     if (!o || !o.value) return null;
     var d = o.dataset || {}, raw = d.eventTimestamp || d.startTimestamp || d.eventDate || "", n = Number(raw);
-    var startMs = isFinite(n) && n > 0 ? (n < 1e12 ? n * 1000 : n) : Date.parse(String(raw));
-    var snap = find(String(o.value), Date.now(), startMs);
-    if (!snap || !apply(snap)) return null;
-    var mins = Math.max(1, Math.round((Date.now() - snap.at) / 60000));
-    try { setStatusHTML('Using the stats saved by the automatic prediction ' + (mins < 90 ? mins + " min" : Math.round(mins / 60) + " h") + ' ago (no stats fetch). Fetching current lines… <button type="button" id="bbFastRefreshBtn" style="margin-left:6px">Refresh stats</button>', "ok"); } catch (_s) {}
-    setTimeout(function () {
-      var btn = document.getElementById("bbFastRefreshBtn");
-      if (btn) btn.onclick = function () { window.__bbFastForceFull = true; try { onFixtureSelect(); } catch (_r) {} };
-    }, 0);
-    return Promise.resolve({ fast: true, snapshotAt: snap.at });
+    var startMs = isFinite(n) && n > 0 ? (n < 1e12 ? n * 1000 : n) : Date.parse(String(raw)), id = String(o.value);
+    var here = find(id, Date.now(), startMs), row = here ? null : readyRow(id, startMs);
+    if (!here && !row) return null;
+    var gen = Number(window.__bbMatchGen) || 0, same = function () { return (Number(window.__bbMatchGen) || 0) === gen && chosen() === id; };
+    window.__bbFetchBusy = (window.__bbFetchBusy || 0) + 1;
+    return (async function () {
+      var ok = false;
+      try {
+        var snap = here ? await unseal(here) : await ask(row);
+        if (!same()) return { fast: true, left: true };
+        ok = !!snap && usable(snap, Date.now(), startMs) && String(snap.fixture && snap.fixture.value || "") === id && apply(snap);
+        if (ok) tell(snap);
+        /* nothing usable came: the stats are fetched as always, and only then Run is let go */
+        if (!ok) return await withErrorBoundary(fetchESPN, "fetchESPN_pickFixture")();
+        return { fast: true, snapshotAt: snap.at };
+      } finally { window.__bbFetchBusy = Math.max(0, (window.__bbFetchBusy || 1) - 1); if (same()) try { bbRunReleaseQueued(); } catch (_q) {} }
+    })();
   } catch (_e) { return null; }
 }
 function pruneExpired() {
@@ -102234,7 +102305,7 @@ if (window.__bbShadowRun !== true) {
   setTimeout(pruneExpired, 150000);
   setInterval(pruneExpired, 30 * 60000);
 }
-window.bbFastRepredict = { VERSION: VERSION, pruneExpired: pruneExpired, MAX_AGE_MS: MAX_AGE_MS, baseline: baseline, capture: capture, apply: apply, usable: usable, find: find, signature: signature, tryApplyForSelectedFixture: tryApplyForSelectedFixture };
+window.bbFastRepredict = { VERSION: VERSION, pruneExpired: pruneExpired, MAX_AGE_MS: MAX_AGE_MS, baseline: baseline, capture: capture, apply: apply, usable: usable, find: find, signature: signature, seal: seal, unseal: unseal, pin: pin, pinned: pinned, undo: undo, saved: saved, readyRow: readyRow, tryApplyForSelectedFixture: tryApplyForSelectedFixture };
 })();
 </script>
  <script id="bb-learn-tidy-v1">
@@ -102840,7 +102911,7 @@ var OPT = {
   budgetMs: Math.max(2, Math.min(240, Number(q.budgetMin) || 40)) * 60000
 };
 var runId = "SS-" + Date.now().toString(36);
-var FAST = q.verifyFast !== "0" && !!window.bbFastRepredict, fastBase = null;
+var FAST = q.verifyFast !== "0" && !!window.bbFastRepredict, fastBase = null, cleanBase = null;
 /* Design: Loading every listed team ahead of time is for a person who may open any game; here only the unpredicted games are
    opened, and each loads its own teams. */
 window.srPrefetchFormForEvents = function () { return Promise.resolve(); };
@@ -102924,14 +102995,21 @@ async function predictOne(league, fx) {
   if (FAST) { try { fastBase = window.bbFastRepredict.baseline(); } catch (_fb) { fastBase = null; } }
   sel.value = fx.id;
   window.__bbFixtureFetchP = null;
+  /* Design: when only the line moved, the teams and their numbers are the same: the saved inputs are used, not about a hundred new requests. A team that has played since is another reason and is fetched. */
+  var old = null; window.__bbFastApplied = null; window.__bbFastVerifySnap = null;
+  if (FAST && /^(line moved|main line)$/.test(String(fx.why || ""))) { try { old = await window.bbFastRepredict.saved(fx.recId, fx.id, fx.startMs); } catch (_so) { old = null; } window.__bbFastVerifySnap = old; }
   onFixtureSelect();
   await waitFor(function () { return !!window.__bbFixtureFetchP; }, 20000);
   if (window.__bbFixtureFetchP) { try { await withTimeout(window.__bbFixtureFetchP, 90000, "stats fetch"); } catch (e) { status.errors.push(fx.id + ": " + e.message); } }
   await waitFor(function () { return !(window.__bbFetchBusy > 0); }, 60000);
   if (!haveStats()) return "NO_STATS";
   var snap = null;
-  try { if (FAST && fastBase && typeof window.bbCtxCarryPack === "function" && AppState && AppState.context && AppState.context.data) window.__bbCtxCarry = { at: Date.now(), data: window.bbCtxCarryPack(AppState.context.data) }; } catch (_cc) { window.__bbCtxCarry = null; }
-  try { if (FAST && fastBase) snap = window.bbFastRepredict.capture(fastBase, { home: fx.home, away: fx.away, startMs: fx.startMs }); } catch (_fc) { snap = null; }
+  if (old && !(window.__bbFastApplied && window.__bbFastApplied.snapshotAt === old.at)) old = null;
+  if (old) status.fast.reused = (status.fast.reused || 0) + 1;
+  if (!old) try { if (FAST && fastBase && typeof window.bbCtxCarryPack === "function" && AppState && AppState.context && AppState.context.data) window.__bbCtxCarry = { at: Date.now(), data: window.bbCtxCarryPack(AppState.context.data) }; } catch (_cc) { window.__bbCtxCarry = null; }
+  try { if (FAST && fastBase) snap = window.bbFastRepredict.capture(fastBase, Object.assign({ home: fx.home, away: fx.away, startMs: fx.startMs }, old ? { at: old.at } : {}), cleanBase); } catch (_fc) { snap = null; }
+  /* this run already uses only the league games that are saved with it */
+  try { window.bbFastRepredict.pin(snap && snap.store, fx.id); } catch (_fp) {}
   window.__bbShadowKeptOlder = null;
   window.__bbShadowAutoPicks = null;
   await withTimeout(runEngine(), OPT.perGameTimeoutMs, "runEngine");
@@ -102945,9 +103023,9 @@ async function predictOne(league, fx) {
   status.autoPicks = (status.autoPicks || 0) + autoPicks.length;
   if (snap) {
     snap.expect = window.bbFastRepredict.signature(window.__lastRunFinalPicks);
-    var attached = mine(fx.id);
-    attached.forEach(function (b) { b.fastInputs = snap; });
-    if (attached.length) status.fast.captured++; else status.fast.notAttached++;
+    var attached = mine(fx.id), sealed = attached.length ? await window.bbFastRepredict.seal(snap).catch(function () { return null; }) : null;
+    if (sealed) { attached.forEach(function (b) { b.fastInputs = sealed; }); status.fast.captured++; status.fast.kb = (status.fast.kb || 0) + Math.round(sealed.bytes / 1024); }
+    else if (attached.length) status.fast.noSnapshot++; else status.fast.notAttached++;
   } else if (FAST) status.fast.noSnapshot++;
   return mine(fx.id).length ? "CAPTURED" : window.__bbShadowKeptOlder === String(fx.id) ? "KEPT_OLDER" : "PREDICTED_NOT_CAPTURED";
 }
@@ -102998,7 +103076,7 @@ async function cloudbetPlan(leagues, now, horizonEnd) {
     status.gamesInWindow = (status.gamesInWindow || 0) + 1;
     var L = status.leagues[league] || (status.leagues[league] = { provider: providerFor(league), fixtures: 0, inWindow: 0, captured: 0, noStats: 0, errors: 0, ms: 0 });
     L.fixtures++; L.inWindow++;
-    var cloudId = String(e.cloudbetEventId || e.eventId || ""), due = dueOf(stored.filter(function (x) { return !!x.eventId && (x.eventId === String(e.eventId || "") || x.eventId === cloudId) || sameGame(home, away, ts, x, league); }));
+    var cloudId = String(e.cloudbetEventId || e.eventId || ""), known = stored.filter(function (x) { return !!x.eventId && (x.eventId === String(e.eventId || "") || x.eventId === cloudId) || sameGame(home, away, ts, x, league); }), due = dueOf(known);
     if (!due) { status.skippedAlreadyCaptured++; return; }
     if (justTried(cloudId, ts, now)) { status.skippedJustTried = (status.skippedJustTried || 0) + 1; return; }
     if (!(league in hold)) hold[league] = onHold(league);
@@ -103006,7 +103084,7 @@ async function cloudbetPlan(leagues, now, horizonEnd) {
     reasons[due] = (reasons[due] || 0) + 1;
     var dayOf = new Date(ts); dayOf.setHours(0, 0, 0, 0);
     var rank = (/^(main line|line moved|new result|last hours)$/.test(due) ? 2 : 0) + (hold[league] ? 1 : 0), part = out[rank + league] || (out[rank + league] = { league: league, rank: rank, games: [] });
-    part.games.push({ cloudId: cloudId, startMs: ts, home: home, away: away, why: due, fromDay: Math.round((dayOf - day0) / 86400000) });
+    part.games.push({ cloudId: cloudId, recId: known.length ? known.slice().sort(BBCompact.better).pop().id : "", startMs: ts, home: home, away: away, why: due, fromDay: Math.round((dayOf - day0) / 86400000) });
   });
   var order = Object.keys(out).map(function (k) { out[k].games.sort(function (a, b) { return a.startMs - b.startMs; }); return out[k]; });
   order.sort(function (a, b) { return a.rank - b.rank || a.games.length - b.games.length || a.games[0].startMs - b.games[0].startMs || a.league.localeCompare(b.league); });
@@ -103036,7 +103114,7 @@ async function predictPlan(plan, deadline, budget, nearWorkerCap) {
       if (!opt) { L.errors++; status.errors.push(league + ": " + g.home + " v " + g.away + " is not in the match list"); continue; }
       if (alreadyCaptured(opt.value)) { status.skippedAlreadyCaptured++; continue; }
       budget--;
-      await predictAndUpload(league, { id: String(opt.value), cloudId: g.cloudId, why: g.why, startMs: optionStartMs(opt), home: opt.dataset.home || g.home, away: opt.dataset.away || g.away }, L);
+      await predictAndUpload(league, { id: String(opt.value), cloudId: g.cloudId, recId: g.recId, why: g.why, startMs: optionStartMs(opt), home: opt.dataset.home || g.home, away: opt.dataset.away || g.away }, L);
     }
     L.ms += Date.now() - t0;
   }
@@ -103064,7 +103142,7 @@ async function main() {
   status.leagueCount = leagues.length;
   var now = Date.now(), budget = OPT.max, deadline = status.startedAtMs + OPT.budgetMs;
   if (q.settle !== "0") { status.settle = await settleHeadless(); save(); log("settle pass: " + JSON.stringify({ changed: status.settle.changed, waitingAfter: status.settle.waitingAfter, uploaded: status.settle.upload && status.settle.upload.uploaded })); }
-  try { if (FAST) fastBase = window.bbFastRepredict.baseline(); } catch (_fb) { fastBase = null; }
+  try { if (FAST) fastBase = cleanBase = window.bbFastRepredict.baseline(); } catch (_fb) { fastBase = cleanBase = null; }
   function nearWorkerCap() { var WB = window.__bbWorkerBudget; return !!(WB && (WB.refusedOverCap > 0 || WB.sent >= WB.cap * 0.85)); }
   function collectCapHit() { var WB = window.__bbWorkerBudget; return !!(WB && (WB.refusedOverCap > 0 || WB.sent >= WB.cap * 0.4)); }
   /* Design: The whole-slate run collects every league's games first, then predicts them in start order. */
@@ -103185,7 +103263,8 @@ async function verifyFast() {
   await sleep(2000);
   var ls = document.getElementById("leagueSelect"), sel = document.getElementById("fixtureSelect");
   for (var i = 0; i < input.length; i++) {
-    var it = input[i] || {}, snap = it.snap, ev = String(it.eventId || "");
+    window.bbFastRepredict.undo();
+    var it = input[i] || {}, ev = String(it.eventId || ""), snap = await window.bbFastRepredict.unseal(it.snap);
     try {
       if (!snap || !snap.fixture || !Array.isArray(snap.expect)) { out[ev] = { ok: false, reason: "SNAPSHOT_INCOMPLETE" }; continue; }
       if (ls.value !== snap.league) ls.value = snap.league;
