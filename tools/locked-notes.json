@@ -2511,5 +2511,37 @@
    ".tracker-head,\n.tracker-head.v4-stick {\nz-index: 21 !important;",
    "setStatus(raidResult(report.settledThisPass, "
   ]
+ },
+ {
+  "n": 663,
+  "title": "After a fix, games keep the prediction made before it",
+  "was": "A saved prediction stood until its line moved or time ran out, so a game could still show a pick of the old engine.",
+  "now": "Every game still to start whose prediction is older than the last fix is predicted once more, with fresh numbers. The rule is closed; only the time FIXED_AT_MS is set anew after a later fix that changes predictions.",
+  "file": "shared/bb-compact.js",
+  "has": [
+   "< rules.FIXED_AT_MS && now >= rules.FIXED_AT_MS) return \"engine fixed\";"
+  ]
+ },
+ {
+  "n": 664,
+  "title": "The NBA has to wait behind other leagues",
+  "was": "The league with the fewest open games was predicted first.",
+  "now": "The background run always predicts the NBA first, by the owner's order.",
+  "file": "index.html",
+  "has": [
+   "nbaFirst(a) - nbaFirst(b) || a.rank - b.rank",
+   "!(Number(x.capturedAtMs) < BBCompact.FIXED_AT_MS)"
+  ]
+ },
+ {
+  "n": 665,
+  "title": "One league cannot be predicted at once",
+  "was": "A run for one league waited up to an hour behind the hourly run.",
+  "now": "A run for chosen leagues starts at once beside the hourly one and starts no further run.",
+  "file": ".github/workflows/shadow-slate.yml",
+  "has": [
+   "group: shadow-slate${{ github.event.inputs.leagues && '-chosen' || '' }}",
+   "github.event.inputs.leagues == ''"
+  ]
  }
 ]

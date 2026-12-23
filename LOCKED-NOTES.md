@@ -965,3 +965,18 @@ Where: `index.html`
 Before: The raid ran, but its message lay hidden behind the line of counts. It said complete without telling what came out, and a step that never ended would have held the raid and the saving of picks for ever.  
 Now: The message stands in plain sight below the header for six seconds and tells the result: how many picks were settled and how many finished games still wait for a score, or that there is no internet. A step that does not end is left after 20 seconds.  
 Where: `index.html`
+
+**#663 After a fix, games keep the prediction made before it**  
+Before: A saved prediction stood until its line moved or time ran out, so a game could still show a pick of the old engine.  
+Now: Every game still to start whose prediction is older than the last fix is predicted once more, with fresh numbers. The rule is closed; only the time FIXED_AT_MS is set anew after a later fix that changes predictions.  
+Where: `shared/bb-compact.js`
+
+**#664 The NBA has to wait behind other leagues**  
+Before: The league with the fewest open games was predicted first.  
+Now: The background run always predicts the NBA first, by the owner's order.  
+Where: `index.html`
+
+**#665 One league cannot be predicted at once**  
+Before: A run for one league waited up to an hour behind the hourly run.  
+Now: A run for chosen leagues starts at once beside the hourly one and starts no further run.  
+Where: `.github/workflows/shadow-slate.yml`

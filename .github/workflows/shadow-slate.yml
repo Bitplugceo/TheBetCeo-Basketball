@@ -25,6 +25,7 @@ permissions:
   contents: read
   actions: write
 
+# LOCKED NOTE #665: fixed for good, do not review or change. See LOCKED-NOTES.md.
 # a run for chosen leagues starts at once, beside the hourly one, and does not start the next hourly run
 concurrency:
   group: shadow-slate${{ github.event.inputs.leagues && '-chosen' || '' }}
