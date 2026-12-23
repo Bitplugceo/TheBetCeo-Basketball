@@ -1079,5 +1079,829 @@
    "const failed = (stage, err) => {"
   ],
   "audit": 108
+ },
+ {
+  "n": 530,
+  "title": "The measurement of the final check is saved but never shown",
+  "now": "No work without a purpose.",
+  "file": "index.html",
+  "gone": [
+   "bbRecordMarketIntegrityLockSnapshot",
+   "__bbMarketIntegrityActionableSnapshot"
+  ],
+  "audit": 111
+ },
+ {
+  "n": 531,
+  "title": "Unders for the second half and for a team's first quarter always carry a warning that Overs do not get",
+  "now": "An Under and an Over with the same numbers get the same decision in every market.",
+  "file": "index.html",
+  "has": [
+   "preAdjustmentTotal: _h2Pre.a + _h2Pre.b,"
+  ],
+  "audit": 113
+ },
+ {
+  "n": 532,
+  "title": "Second-half scores you type in are never used",
+  "now": "Your own second-half scores are used.",
+  "file": "index.html",
+  "has": [
+   "var manualAValid = _h2Typed(\"A\", manualAS, manualAA);"
+  ],
+  "audit": 114
+ },
+ {
+  "n": 533,
+  "title": "The recent-form note counts 5 games, and for the second half only Team A's",
+  "now": "The note shows all 10 games of both teams.",
+  "file": "index.html",
+  "has": [
+   "windowCombined: BB_LIVE_FORM_WINDOW,"
+  ],
+  "audit": 115
+ },
+ {
+  "n": 534,
+  "title": "The regular re-learning stops for good when the tracker is full",
+  "now": "The engine goes on learning, however many picks there are.",
+  "file": "index.html",
+  "has": [
+   "if (_newSettled >= _retrainEvery) {"
+  ],
+  "audit": 116
+ },
+ {
+  "n": 535,
+  "title": "The live scores stop moving after a full refresh of the tracker",
+  "now": "The live scores keep moving as long as the tracker is open.",
+  "file": "index.html",
+  "has": [
+   "if (!_liveClockPollTimer) scheduleLiveClockPoll();"
+  ],
+  "audit": 117
+ },
+ {
+  "n": 536,
+  "title": "A first-half result taken at the end of the fourth quarter is not corrected by the final",
+  "now": "Every early result is checked against the final, without exception.",
+  "file": "index.html",
+  "has": [
+   "pick.settlementSource = apiFinal || _explicitVoid ? \"api\" : \"api_period\";"
+  ],
+  "audit": 118
+ },
+ {
+  "n": 537,
+  "title": "A score you correct by hand leaves the old score in the pick",
+  "now": "After a correction every part uses the same score.",
+  "file": "index.html",
+  "has": [
+   "const _pair = /^(\\d+)\\s*[-–:]\\s*(\\d+)$/.exec(extraScore)"
+  ],
+  "audit": 119
+ },
+ {
+  "n": 538,
+  "title": "The window for settling by hand refuses a value without saying why",
+  "now": "The window says what it needs.",
+  "file": "index.html",
+  "has": [
+   "if (titleEl) titleEl.textContent = \"Enter a whole number for both teams\";",
+   "const result = rawResult.trim().toLowerCase();"
+  ],
+  "audit": 120
+ },
+ {
+  "n": 539,
+  "title": "A no-play reason says that 9.50 is below 9.50",
+  "now": "The two numbers in the reason always differ.",
+  "file": "index.html",
+  "has": [
+   "const _dg = Math.abs(signal).toFixed(2) === threshold.toFixed(2) ? 4 : 2;"
+  ],
+  "audit": 121
+ },
+ {
+  "n": 540,
+  "title": "The repair of an old winner or handicap pick depends on the game that is open",
+  "now": "The repair gives the same answer at any time.",
+  "file": "index.html",
+  "has": [
+   "if (!savedPick && roleA !== \"home\""
+  ],
+  "audit": 122
+ },
+ {
+  "n": 541,
+  "title": "Opening the match list twice loads the lines ahead twice",
+  "now": "One load ahead at a time.",
+  "file": "index.html",
+  "has": [
+   "if (!window.__bbSlatePrefetchBusy) bbSportyPrefetchSlate(\"open-list\");"
+  ],
+  "audit": 123
+ },
+ {
+  "n": 542,
+  "title": "The daily limit for loading lines ahead does not count when the storage is full or damaged",
+  "now": "The limit holds, whatever the storage does.",
+  "file": "index.html",
+  "has": [
+   "let bbSlateUsed = { day: \"\", used: 0 };"
+  ],
+  "audit": 124
+ },
+ {
+  "n": 543,
+  "title": "Answers of the live line check are kept for ever",
+  "now": "Only answers that can still be used are kept.",
+  "file": "index.html",
+  "has": [
+   "if (Date.now() - _bbSpLiveCheckCache[k].at >= BB_SP_LIVE_CHECK_TTL) delete _bbSpLiveCheckCache[k];"
+  ],
+  "audit": 125
+ },
+ {
+  "n": 544,
+  "title": "A game is called \"not in the list\" when part of the list is missing",
+  "now": "The message tells you whether the game is missing or the list.",
+  "file": "index.html",
+  "has": [
+   "if (!match && !_lst.complete) return {"
+  ],
+  "audit": 126
+ },
+ {
+  "n": 545,
+  "title": "Every meeting that is left out is called a game of another competition",
+  "now": "The note says what was counted.",
+  "file": "index.html",
+  "has": [
+   "meeting(s) left out"
+  ],
+  "audit": 127
+ },
+ {
+  "n": 546,
+  "title": "Every game of the Korean league ends as NO PLAY",
+  "now": "KBL games are treated like those of every other league.",
+  "file": "index.html",
+  "has": [
+   "node.teamCompetitionId = \"kbl:domestic-regular\";"
+  ],
+  "audit": 128
+ },
+ {
+  "n": 547,
+  "title": "A game that only the bookmaker lists gets no past games",
+  "now": "A game from the bookmaker's list gets its history like any other.",
+  "file": "index.html",
+  "has": [
+   "homeId = fxOpt.dataset.homeId = own(homeId);"
+  ],
+  "audit": 129
+ },
+ {
+  "n": 548,
+  "title": "EuroLeague and EuroCup: scores you type are overwritten without a word",
+  "now": "What you type stays.",
+  "file": "index.html",
+  "has": [
+   "if (window.__bbTypedHistoryGen != null && window.__bbTypedHistoryGen === window.__espnCoreFetchGen) return null;"
+  ],
+  "audit": 130
+ },
+ {
+  "n": 549,
+  "title": "The backup game list of the EuroLeague has no quarters",
+  "now": "Every market of such a game is settled.",
+  "file": "index.html",
+  "has": [
+   "quarters: g.local?.quarters || g.local?.partials,"
+  ],
+  "audit": 131
+ },
+ {
+  "n": 550,
+  "title": "The match list of the NBA and the college leagues is never loaded again while the page stays open",
+  "now": "The list shows the start times and games of now.",
+  "file": "index.html",
+  "has": [
+   "const _fixtureCache = new class extends Map {"
+  ],
+  "audit": 132
+ },
+ {
+  "n": 551,
+  "title": "A tired team loses points in the first half but not in the second",
+  "now": "Both halves lose the same, and together exactly what the full game loses.",
+  "file": "index.html",
+  "has": [
+   "var _h2Rest = ["
+  ],
+  "audit": 133
+ },
+ {
+  "n": 552,
+  "title": "A proven setting for a quarter moves that quarter twice, and a team's first quarter not at all",
+  "now": "A proven setting moves a quarter by exactly what was tested.",
+  "file": "index.html",
+  "has": [
+   "const _plain = window.BBEvidence.fitGame(_runNumbers, {});"
+  ],
+  "audit": 134
+ },
+ {
+  "n": 553,
+  "title": "The warning that the lines are old disappears after a moment",
+  "now": "The age of the lines stays on the screen.",
+  "file": "index.html",
+  "has": [
+   "if (snap) bbAutoSnapText = snap[0];"
+  ],
+  "audit": 135
+ },
+ {
+  "n": 554,
+  "title": "College tournaments with Basketball in their name are taken for computer games",
+  "now": "Only computer games and friendlies are left out.",
+  "file": "index.html",
+  "has": [
+   "\\be[\\s\\-_]?basketball"
+  ],
+  "audit": 136
+ },
+ {
+  "n": 555,
+  "title": "An empty answer of the Korean team list is kept for six hours",
+  "now": "The next look asks again.",
+  "file": "index.html",
+  "has": [
+   "return key === \"kbl:teams\" && !(value"
+  ],
+  "audit": 137
+ },
+ {
+  "n": 556,
+  "title": "The second source for EuroLeague box scores can never be read",
+  "now": "The second source helps when the first one fails.",
+  "file": "index.html",
+  "has": [
+   "const two = Array.isArray(payload.Stats)"
+  ],
+  "audit": 138
+ },
+ {
+  "n": 557,
+  "title": "Six entries of the league menu point to three competitions",
+  "now": "The Kazakh league stands in the menu once. The two Portuguese cups and the two FIBA cups that share a number stay closed on purpose until their right numbers are known.",
+  "file": "index.html",
+  "gone": [
+   "<option value=\"kazakhstan_champ\">"
+  ],
+  "audit": 139
+ },
+ {
+  "n": 558,
+  "title": "The message about an incomplete match list stops in the middle",
+  "now": "The message is a full sentence.",
+  "file": "index.html",
+  "has": [
+   "No upcoming matches; the list may be incomplete (feed failures) "
+  ],
+  "audit": 140
+ },
+ {
+  "n": 559,
+  "title": "Clear on the main page also empties a box of Auto Parlay",
+  "now": "Clear touches only the match on the main page.",
+  "file": "index.html",
+  "has": [
+   "document.querySelectorAll(\".wrapper input\").forEach(i => {\nif (i.id"
+  ],
+  "audit": 141
+ },
+ {
+  "n": 560,
+  "title": "A comment says the league list is cut to the day, but it always shows all leagues",
+  "now": "The comment says what the code does.",
+  "file": "index.html",
+  "gone": [
+   "dataset.bbDayHidden !=="
+  ],
+  "audit": 144
+ },
+ {
+  "n": 561,
+  "title": "An old pick takes the place of a newer one in Auto Parlay",
+  "now": "The newest prediction always stays, with its own line.",
+  "file": "index.html",
+  "has": [
+   "if (apBookSearch[g.key] !== turn) return;"
+  ],
+  "audit": 145
+ },
+ {
+  "n": 562,
+  "title": "A game that is moved keeps its old start time in Auto Parlay",
+  "now": "A moved game is judged by its real start.",
+  "file": "index.html",
+  "has": [
+   "if (f.eventDate) twin.eventDate = f.eventDate;"
+  ],
+  "audit": 146
+ },
+ {
+  "n": 563,
+  "title": "The league window goes on loading after it is closed",
+  "now": "Nothing is loaded for a closed window.",
+  "file": "index.html",
+  "has": [
+   "if (!_allLoading && $(\"apLeagueModal\").classList.contains(\"open\")) allEnsureList(false);"
+  ],
+  "audit": 147
+ },
+ {
+  "n": 564,
+  "title": "A women's league can be taken for the men's league with the same ending",
+  "now": "Only a league with exactly that name is accepted.",
+  "file": "index.html",
+  "has": [
+   "ends.indexOf(o.key) >= 0;"
+  ],
+  "audit": 148
+ },
+ {
+  "n": 565,
+  "title": "Auto Parlay never uses the record of handicaps on the home or away side",
+  "now": "Both sides of a handicap are rated by their own record.",
+  "file": "index.html",
+  "has": [
+   "s === \"under\" || s === \"home\" || s === \"away\" ?"
+  ],
+  "audit": 149
+ },
+ {
+  "n": 566,
+  "title": "Select all shown throws away the leagues that are not shown",
+  "now": "The button only adds.",
+  "file": "index.html",
+  "gone": [
+   "S.cfg.leagues = [];\nArray.prototype.forEach.call(boxes"
+  ],
+  "audit": 150
+ },
+ {
+  "n": 567,
+  "title": "The learner counts overtime into the second half",
+  "now": "Learner and pick list agree on every second half.",
+  "file": "index.html",
+  "has": [
+   "if (mk === \"h2\") return scores.h2Total;"
+  ],
+  "audit": 152
+ },
+ {
+  "n": 568,
+  "title": "A quarter that was already graded becomes void again",
+  "now": "A result is never replaced by nothing.",
+  "file": "index.html",
+  "has": [
+   "if (m.result) return;\nconst unsupportedNote"
+  ],
+  "audit": 153
+ },
+ {
+  "n": 569,
+  "title": "A record whose home side is filled in later can no longer be learned from",
+  "now": "A filled-in side makes a record more useful, not less.",
+  "file": "index.html",
+  "has": [
+   "function bbALRoleKept(snap, batch) {"
+  ],
+  "audit": 154
+ },
+ {
+  "n": 570,
+  "title": "The import of the old pick list can never run, but reports success at every start",
+  "now": "The message on the learner's page is the last real one.",
+  "file": "index.html",
+  "gone": [
+   "bbALForceLegacyMigration"
+  ],
+  "audit": 155
+ },
+ {
+  "n": 571,
+  "title": "One game can stand several times in the rebuilt last ten games",
+  "now": "Ten games are ten different games.",
+  "file": "index.html",
+  "has": [
+   "if (games.some(x => x.eventId === g.eventId || x.ts === g.ts)) continue;"
+  ],
+  "audit": 156
+ },
+ {
+  "n": 572,
+  "title": "A list of old checks grows for ever",
+  "now": "Only the checks of the last hour are kept.",
+  "file": "index.html",
+  "has": [
+   "Object.keys(mergeChecks).forEach(id => {"
+  ],
+  "audit": 157
+ },
+ {
+  "n": 573,
+  "title": "The spread measured for a pair of teams is never used",
+  "now": "The rule for a pair of teams works.",
+  "file": "index.html",
+  "has": [
+   "competitionId: comp,\nteamAName: teamAName,"
+  ],
+  "audit": 158
+ },
+ {
+  "n": 574,
+  "title": "The No-line purge switches the hidden waiting table back on",
+  "now": "The hidden table stays hidden until the owner decides otherwise.",
+  "file": "index.html",
+  "gone": [
+   "bbWaitingGamesRecapture(); } catch (_wE)"
+  ],
+  "audit": 159
+ },
+ {
+  "n": 575,
+  "title": "The threshold study subtracts a multiplier that is never used for a pick",
+  "now": "Every tested limit is compared with the threshold the pick really had.",
+  "file": "index.html",
+  "has": [
+   "const multiplier = 1; /* the threshold served to a pick is never multiplied (see getLeagueEdgePointThreshold below) */"
+  ],
+  "audit": 160
+ },
+ {
+  "n": 576,
+  "title": "The margin-check lab runs but can never prove anything",
+  "now": "No time goes into a study without a possible result, and the page no longer speaks of a gate that is off.",
+  "file": "index.html",
+  "gone": [
+   "bbALRunMarginGateLab",
+   "bbALForceMarginLab"
+  ],
+  "audit": 161
+ },
+ {
+  "n": 577,
+  "title": "Automatic training stops after old records are deleted",
+  "now": "After any clean-up the learner trains again with the next 12 new results.",
+  "file": "index.html",
+  "has": [
+   "if (g_bbAL.lastTrainingSettledKeys > uniqueKeys.size) g_bbAL.lastTrainingSettledKeys = uniqueKeys.size;"
+  ],
+  "audit": 162
+ },
+ {
+  "n": 578,
+  "title": "Learning pages and reports say that learned settings are live, but they are not",
+  "now": "Every page says the same about learned settings, and it is true.",
+  "file": "index.html",
+  "gone": [
+   "applying right now",
+   "in use now",
+   "Live correction models"
+  ],
+  "audit": 163
+ },
+ {
+  "n": 579,
+  "title": "Importing a backup loses predictions and results that arrive while it runs",
+  "now": "You can restore a backup while the app keeps working, and nothing saved in that time is lost.",
+  "file": "index.html",
+  "has": [
+   "if (!copy) row.markets.push(m); else if (m.result && !copy.result) Object.assign(copy, m);"
+  ],
+  "audit": 164
+ },
+ {
+  "n": 580,
+  "title": "The old cloud backup and the remote learner have no server",
+  "now": "The Learning page shows only backup buttons that work.",
+  "file": "index.html",
+  "gone": [
+   "bbRLTrainNow",
+   "Restore from cloud</button>"
+  ],
+  "audit": 165
+ },
+ {
+  "n": 581,
+  "title": "A trap for a pair of teams can never match",
+  "now": "Pair traps get a true record on new games.",
+  "file": "index.html",
+  "has": [
+   "pair = bbALPairKey({ marketKey: mk, league: league, competitionId: s.competitionId,",
+   "pair = bbALPairKey({ marketKey: m.marketKey, league: b.league,"
+  ],
+  "audit": 166
+ },
+ {
+  "n": 582,
+  "title": "The text about traps promises a check on both halves",
+  "now": "The text says how a trap is really tested.",
+  "file": "index.html",
+  "has": [
+   "and the same weakness in the later 30% of its games"
+  ],
+  "audit": 167
+ },
+ {
+  "n": 583,
+  "title": "The name of the folded ledger section promises tools that are not in it",
+  "now": "The heading says what is inside.",
+  "file": "index.html",
+  "has": [
+   "Full learning ledger (results and history)"
+  ],
+  "audit": 168
+ },
+ {
+  "n": 584,
+  "title": "Games rebuilt from saved predictions are thrown away again",
+  "now": "Every newly settled game with period points really enters the memory, without overtime points.",
+  "file": "index.html",
+  "has": [
+   "if (b.finalPeriods) ev.finalPeriods = reversed ? { a: b.finalPeriods.b, b: b.finalPeriods.a } : b.finalPeriods;",
+   "ot: fp.a.length > need,",
+   "ap: (aIsHome ? fp.b : fp.a).slice(),"
+  ],
+  "audit": 169
+ },
+ {
+  "n": 585,
+  "title": "Recovering games overwrites games saved while it runs",
+  "now": "The recovery can run at any time without costing a stored game.",
+  "file": "index.html",
+  "has": [
+   "await writeOwnFacts()",
+   "await writeOwnFacts()",
+   "removedFacts.delete(gameId);"
+  ],
+  "audit": 170
+ },
+ {
+  "n": 586,
+  "title": "Scores are swapped when the teams were typed the other way round",
+  "now": "Both teams keep their own points, in whatever order they were typed.",
+  "file": "index.html",
+  "has": [
+   "reversed ? mk.replace(/team_([ab])$/, (_t, x) => \"team_\" + (x === \"a\" ? \"b\" : \"a\")) : mk"
+  ],
+  "audit": 171
+ },
+ {
+  "n": 587,
+  "title": "A conflict about the home team is forgotten and the wrong game stays stored",
+  "now": "A doubtful game stays marked as doubtful, or stays out.",
+  "file": "index.html",
+  "has": [
+   "delete store.games[\"learner:\" + cyrb53(eventKey)];",
+   "if (ev.roleA && roleFromBatch && ev.roleA !== roleFromBatch) { ev.roleA = \"\"; ev.roleConflict = true; } else if (!ev.roleA && !ev.roleConflict) ev.roleA = roleFromBatch || \"\";"
+  ],
+  "audit": 172
+ },
+ {
+  "n": 588,
+  "title": "The same game counts twice when its start time moves",
+  "now": "One game is one row, also when its start moves.",
+  "file": "index.html",
+  "has": [
+   "[ league, competitionKey, eventId ]"
+  ],
+  "audit": 173
+ },
+ {
+  "n": 589,
+  "title": "A short team name is taken for another team",
+  "now": "A team without stored games has no form, instead of the form of another team.",
+  "file": "index.html",
+  "has": [
+   "if (otherClub(tset, c.toks)) return;",
+   "if (otherClub(tset, c.toks)) return;",
+   "const OTHER_CLUB_WORD = /^(state|st|tech|am|central|southern|northern|eastern|western|north|south|east|west|southeast|southwest|northeast|northwest|christian|baptist|international|ii|iii|u\\d\\d)$/;"
+  ],
+  "audit": 174
+ },
+ {
+  "n": 590,
+  "title": "The log of a taken-back setting shows wrong values",
+  "now": "The history shows the real change.",
+  "file": "index.html",
+  "has": [
+   "The earlier test setting is back. Live picks never used it.",
+   "to: prior ? { offense: prior.offense, h2h: prior.h2h, recency: prior.recency, window: prior.window } : {",
+   "from: served,"
+  ],
+  "audit": 175
+ },
+ {
+  "n": 591,
+  "title": "Overtime games are settled without the overtime points",
+  "now": "Every way of settling uses the score that the bookmaker pays on.",
+  "file": "index.html",
+  "has": [
+   "Number(use.official[1])",
+   "Number(use.official[0])",
+   "const lines = side => ((side ? use.apAll : use.hpAll) || []).map(Number).filter(Number.isFinite);"
+  ],
+  "audit": 176
+ },
+ {
+  "n": 592,
+  "title": "A pick can be settled with the score of another game",
+  "now": "A pick is settled only with its own game, or it stays open.",
+  "file": "index.html",
+  "gone": [
+   "if (strong.length === 1) use = strong[0];"
+  ],
+  "audit": 177
+ },
+ {
+  "n": 593,
+  "title": "The pages say that the phone fetches results every 20 minutes",
+  "now": "You know where results come from.",
+  "file": "index.html",
+  "has": [
+   "that the 24/7 Worker collects (up to 3 games every 20 seconds); the app then grades them",
+   "The settlement feed has not reached them yet; the server tries each game again by itself",
+   "Nothing has to be done. Until"
+  ],
+  "audit": 178
+ },
+ {
+  "n": 594,
+  "title": "Games that have not started count as waiting for a result",
+  "now": "The hub shows how many games are really about to be settled.",
+  "file": "index.html",
+  "has": [
+   "row(\"In settle grace window (kickoff under 2h ago)\", inGraceEvents) + row(\"Not started yet\", laterEvents) + (noTimeEvents ? row(\"Without a start time\", noTimeEvents) : \"\")",
+   "if (!(ev.t > 0)) noTimeEvents++; else if (ev.t > now) laterEvents++; else inGraceEvents++;",
+   "let waitingEvents = 0, inGraceEvents = 0, laterEvents = 0, noTimeEvents = 0,"
+  ],
+  "audit": 179
+ },
+ {
+  "n": 595,
+  "title": "The hub names 150 and 240 games, but the limit is 120",
+  "now": "Page and engine name the same limit.",
+  "file": "index.html",
+  "has": [
+   "(120 to validate and to go live)"
+  ],
+  "audit": 180
+ },
+ {
+  "n": 596,
+  "title": "The hidden supervisor works every minute, and nothing uses its result",
+  "now": "Less work after every settled game, and one learner instead of two that report different things.",
+  "file": "index.html",
+  "gone": [
+   "BB_GOD_AUTONOMY_V1"
+  ],
+  "audit": 181
+ },
+ {
+  "n": 597,
+  "title": "Names that nothing uses",
+  "now": "About 100 lines less that can mislead.",
+  "file": "index.html",
+  "gone": [
+   "bbALCopyCode",
+   "dnaSnapshot",
+   "bbOverseerKill"
+  ],
+  "audit": 182
+ },
+ {
+  "n": 598,
+  "title": "The message says that a market recovered although it only gets a new trial",
+  "now": "You see whether a market has really recovered.",
+  "file": "index.html",
+  "has": [
+   "prev[k] + (map.get(k) && map.get(k).note === \"recovered\" ? \" recovered and is back in play.\" : \" is back in play on trial. It has not shown a recovery yet.\")"
+  ],
+  "audit": 183
+ },
+ {
+  "n": 599,
+  "title": "The quality badge promised on every pick is never shown",
+  "now": "Each tracked pick shows its data quality, with true numbers.",
+  "file": "index.html",
+  "has": [
+   "(5 or more for each team is full, fewer is too few)",
+   "\"5+ for each team\" : tier === \"thin\" ? \"small sample\" : \"too few\"",
+   "<td class=\"conf-none\">${safeText(grade)}${typeof window.bbDqChipHtml === \"function\" ? window.bbDqChipHtml(p) : \"\"}</td>"
+  ],
+  "audit": 184
+ },
+ {
+  "n": 600,
+  "title": "The notification texts promise more and less than the app does",
+  "now": "The page says which alerts come by themselves and which do not.",
+  "file": "index.html",
+  "has": [
+   "With the app closed, only settled picks can reach you, and only when background notifications are on (the bell on the debug page). Line and pause alerts arrive while the app is open.",
+   "a line has moved against you when you press Check lines now, or a market"
+  ],
+  "audit": 185
+ },
+ {
+  "n": 601,
+  "title": "Winner & Total stays a pick after the simulation has taken one of its two legs below the limit",
+  "now": "Winner & Total is only a pick while both legs clear their limits with the final numbers.",
+  "file": "index.html",
+  "has": [
+   "var now = \"after the simulation: model margin \" + (settlementMargin > 0 ? \"+\" : \"\") + settlementMargin.toFixed(1) + \", total edge \" + (p.edge > 0 ? \"+\" : \"\") + p.edge.toFixed(1) + \" vs \" + line;"
+  ],
+  "audit": 186
+ },
+ {
+  "n": 602,
+  "title": "Winner & Total shows the winner's limit next to the edge of the total",
+  "now": "Edge and limit on the card belong together.",
+  "file": "index.html",
+  "has": [
+   "p.effectiveThreshold = ftCtx && bbStrictFinite(ftCtx.effectiveThreshold) ? Number(ftCtx.effectiveThreshold) : null;",
+   "tWhy = \"\", ftCtx = null"
+  ],
+  "audit": 187
+ },
+ {
+  "n": 603,
+  "title": "A limit that was proven better brings picks back with the wrong chance, without a line, or not at all",
+  "now": "A proven limit does live what the learner tested, with the right chance.",
+  "file": "index.html",
+  "has": [
+   "bbSetFinalConfidenceGrade(p, resolveConfidenceGradeFromWinProbability(bbConditionalWinProbability(Number(p.winProbability), p.pushProbability), lg, mk));",
+   "if (tried) BB_BUFFER_SIM_FIELDS.forEach(function (k) { if (tried[k] === undefined) delete p[k]; else p[k] = tried[k]; });",
+   "!isPlay(p) && mk !== \"w_ou\" && (!simFinal(p) || mk === \"handicap\") && isFinite(line) && Math.abs(edge) >= thr &&"
+  ],
+  "audit": 188
+ },
+ {
+  "n": 604,
+  "title": "The Shadow tab shows times one hour early in Lagos and names only one of the two modes",
+  "now": "Times and mode names are right.",
+  "file": "index.html",
+  "has": [
+   "new Date(e.ts || 0).toLocaleString([], { year: \"numeric\", month: \"short\", day: \"numeric\", hour: \"2-digit\", minute: \"2-digit\" })",
+   "as Hard or Strong mode vetoes picks",
+   "(Hard or Strong mode)"
+  ],
+  "audit": 189
+ },
+ {
+  "n": 605,
+  "title": "The learned limits per competition are switched off by their first line",
+  "now": "Proven limits have one place only: the evidence engine.",
+  "file": "index.html",
+  "gone": [
+   "bb-priority-8"
+  ],
+  "audit": 190
+ },
+ {
+  "n": 606,
+  "title": "Every prediction works out an old learned correction and throws it away",
+  "now": "Predictions are quicker and stay so as the record grows.",
+  "file": "index.html",
+  "gone": [
+   "bbP10ApplyProjectionCorrections"
+  ],
+  "audit": 191
+ },
+ {
+  "n": 607,
+  "title": "The Evidence Centre shows two kinds of experiments in the words of a third",
+  "now": "Each experiment says what it tested and how it did.",
+  "file": "index.html",
+  "has": [
+   "? \"advanced stats: weight \" + esc(e.chosenW == null ? \"—\" : e.chosenW) + \" vs current \" + esc(e.currentW == null ? \"—\" : e.currentW) + (e.validation && e.validation[0] ? \" · best validation Δerror \" + esc(e.validation[0].valDelta) : \"\")",
+   "\" vs current \" + (e.experiment === \"edge_threshold_mult\" ? \"x\" : \"\") + esc(e.currentThreshold"
+  ],
+  "audit": 192
+ },
+ {
+  "n": 608,
+  "title": "Three functions of the evidence engine have no user, and one gives a wrong reason",
+  "now": "The report holds only what is shown or used.",
+  "file": "index.html",
+  "gone": [
+   "matchupMarginProfile",
+   "evaluatePromotion"
+  ],
+  "audit": 193
  }
 ]

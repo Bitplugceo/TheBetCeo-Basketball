@@ -61,7 +61,7 @@ export function replay(file, rules, each, settings = SETTINGS) {
     while (gone < known && rows[gone][1] < g[1] - LEVEL_DAYS * DAY) count(rows[gone++], -1);
     const A = teams.get(g[2]) || [], B = teams.get(g[3]) || []; if (A.length < FULL || B.length < FULL) { if (A.length >= 5 && B.length >= 5) out.early++; continue; }
     const met = (pairs.get(Math.min(g[2], g[3]) + "/" + Math.max(g[2], g[3])) || []).filter((m) => m.t >= g[1] - H2H_YEARS * 365 * DAY).map((m) => (m.home === g[2] ? { t: m.t, a: m.h, b: m.a } : { t: m.t, a: m.a, b: m.h }));
-    const rest = [A, B].map((x) => Math.round((g[1] - x[0].t) / DAY) - 1), tired = rest.map((r) => (r === 0 ? rules.param("fatigueB2BPenalty") : 0)), points = tired[0] || tired[1] ? [tired, tired.map((x) => x / 2), null] : null;
+    const rest = [A, B].map((x) => Math.round((g[1] - x[0].t) / DAY) - 1), tired = rest.map((r) => (r === 0 ? rules.param("fatigueB2BPenalty") : 0)), points = tired[0] || tired[1] ? [tired, tired.map((x) => x / 2), tired.map((x) => x / 2)] : null;
     const game = formBefore(rules, league, g[1], A, B, met, level.n >= 80 ? level.sum.map((x) => x / level.n) : [0, 0, 0], points); if (!game || !game.form.h1 || !game.form.h2) continue;
     const four = g[4].length === 4, q = level.q, share = four && q[0] + q[1] > 0 && q[2] + q[3] > 0 ? [q[0] / (q[0] + q[1]), q[2] / (q[2] + q[3])] : null, s = share ? [share[0], share[1], share[0], share[1]] : null, p = parts(g);
     const real = [g[6] + g[7], g[6], g[7], g[6] - g[7], p.h[1] + p.a[1], p.h[1], p.a[1], p.h[2] + p.a[2]].concat(four ? [...g[4].map((x, i) => x + g[5][i]), g[4][0], g[5][0]] : [NaN, NaN, NaN, NaN, NaN, NaN]), block = g[1] >= LATER_FROM ? 1 : 0, wk = Math.floor(g[1] / (7 * DAY));

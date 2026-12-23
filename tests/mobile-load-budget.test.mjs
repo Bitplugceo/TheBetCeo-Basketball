@@ -6,7 +6,6 @@ function block(start, end) { const a = html.indexOf(start), b = a < 0 ? -1 : htm
 const repair = block("window.__bbInputRepairAutoTimer = setInterval", "async function bbALDeleteBatches");
 const restore = block("async function bbALVaultRestore(force)", "let bbALVaultRetryTimer");
 const restoreTimer = block("function bbALVaultScheduleRestore(delayMs)", "document.addEventListener(\"visibilitychange\"");
-const remote = block("function bbRLStart()", "setTimeout(bbRLStart");
 const run = block("function bbRunWhenInputsArrive()", "async function bbRunEngineImpl");
 ok("no background warming of the fixture board is left", !html.includes("bbWarmSportyList"));
 ok("input repair scans only after material dataset growth", repair.includes("n <= doneN + 25") && repair.includes("bbIRStable >= 2") && !repair.includes("_noPending"));
@@ -15,7 +14,6 @@ ok("remote twin and settlement pulls are throttled to 10 minutes", repair.includ
 ok("hidden app does not run local repair network work", repair.includes("if (document.hidden"));
 ok("vault restore has a 20-minute cooldown unless explicitly forced", restore.includes("20 * 60 * 1000") && restore.includes("if (!force"));
 ok("background vault restore interval is 30 minutes", restoreTimer.includes("30 * 60 * 1000"));
-ok("remote learner state poll is 10 minutes, not 2 minutes", remote.includes("10 * 60 * 1000") && !remote.includes("12e4"));
 ok("Run is accepted while stats arrive and starts by itself, without polling", run.includes("queued_until_inputs_arrive") && html.includes("bbRunReleaseQueued();") && !run.includes("while (window.__bbFetchBusy") && !run.includes("Run was not started"));
 ok("Run attempt records the exact blocker for diagnostics", run.includes("window.__bbLastRunAttempt") && run.includes("fetchBusy"));
 console.log("Mobile load and Run tests: " + pass + " passed, " + fail + " failed");

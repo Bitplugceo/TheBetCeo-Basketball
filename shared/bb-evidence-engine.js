@@ -1440,27 +1440,6 @@
   }
 
 
-  function forensics(row, ctx) {
-    ctx = ctx || {};
-    var out = { key: row.key, market: row.market, result: row.result, findings: [] };
-    if (!row.settled || row.projection === null || row.actual === null) { out.findings.push({ label: "DATA_MISSING", cause: "projection or actual missing" }); return out; }
-    var resid = row.actual - row.projection;
-    out.residual = round(resid, 2);
-    var scopeSd = num(ctx.scopeResidualSd), scopeBias = num(ctx.scopeBias), biasCI = ctx.scopeBiasCI;
-    if (row.quality === STATUS.QUARANTINED) out.findings.push({ label: "CONFIRMED_CAUSE", cause: "record failed a hard integrity check: " + row.qualityReasons.join(", ") });
-    if (row.seriesDepth > 0 && row.seriesDepth < WINDOW) out.findings.push({ label: "POSSIBLE_CAUSE", cause: "prediction used only " + row.seriesDepth + " historical games (Last-10 incomplete)" });
-    if (!row.series) out.findings.push({ label: "DATA_MISSING", cause: "no captured input series for this market" });
-    if (scopeSd && Math.abs(resid) <= scopeSd) out.findings.push({ label: "NO_EVIDENCE", cause: "miss within one typical error (" + round(scopeSd, 1) + " pts): ordinary variance, not proof the settings were wrong" });
-    if (scopeSd && Math.abs(resid) > 2 * scopeSd) out.findings.push({ label: "POSSIBLE_CAUSE", cause: "outlier game (" + round(Math.abs(resid) / scopeSd, 1) + " typical errors): check lineup, overtime and pace" });
-    if (isFinite(scopeBias) && biasCI && (biasCI[0] > 0 || biasCI[1] < 0) && Math.sign(scopeBias) === Math.sign(resid)) {
-      out.findings.push({ label: "CONFIRMED_CAUSE", cause: "systematic scope bias: this league/market under-projects by " + round(scopeBias, 2) + " pts on average (CI excludes zero)" });
-    }
-    if (row.line !== null && Math.abs(row.actual - row.line) < Math.abs(row.actual - row.projection) && Math.abs(row.projection - row.line) >= 3) {
-      out.findings.push({ label: "POSSIBLE_CAUSE", cause: "the bookmaker line was closer to the result than the model: the market may have priced information the model lacks" });
-    }
-    out.findings.push({ label: "DATA_MISSING", cause: "possessions, shooting splits, turnovers, rebounds, free throws and lineups are not captured, so pace/efficiency causes cannot yet be tested" });
-    return out;
-  }
 
   function residualProfile(rows) {
     var res = rows.filter(function (r) { return r.observed && r.projection !== null && r.actual !== null && TOTAL_MARKETS.indexOf(r.market) >= 0; });
@@ -1494,27 +1473,6 @@
     }).filter(function (x) { return x.n >= 3; });
   }
 
-  function matchupMarginProfile(games, teamA, teamB, opts) {
-    opts = opts || {};
-    var ks = opts.ks || [1, 6, 11, 15, 20];
-    var a = normName(teamA), b = normName(teamB);
-    var all = [], pair = [];
-    (Array.isArray(games) ? games : []).forEach(function (g) {
-      var hs = num(g.homeScore), as = num(g.awayScore);
-      if (hs === null || as === null) return;
-      all.push(Math.abs(hs - as));
-      var h = normName(g.home), w = normName(g.away);
-      if (h === a && w === b) pair.push(hs - as);
-      else if (h === b && w === a) pair.push(as - hs);
-    });
-    var k0 = opts.priorStrength == null ? 8 : opts.priorStrength;
-    var rows = ks.map(function (k) {
-      var leagueP = all.length ? all.filter(function (m) { return m >= k; }).length / all.length / 2 : 0.25;
-      var hits = pair.filter(function (m) { return m >= k; }).length;
-      return { k: k, meetings: pair.length, hits: hits, raw: pair.length ? round(hits / pair.length, 4) : null, shrunk: round((hits + k0 * leagueP) / (pair.length + k0), 4), leagueBase: round(leagueP, 4) };
-    });
-    return { teamA: teamA, teamB: teamB, meetings: pair.length, meanMargin: pair.length ? round(mean(pair), 2) : null, marginSd: pair.length > 1 ? round(sd(pair), 2) : null, winRate: pair.length ? round(pair.filter(function (m) { return m > 0; }).length / pair.length, 4) : null, thresholds: rows, reliability: pair.length >= 8 ? "USABLE" : pair.length >= 4 ? "THIN" : "TOO_FEW_MEETINGS" };
-  }
 
 
   function shadowVetoLab(rows) {
@@ -1575,41 +1533,6 @@
   }
 
 
-  function evaluatePromotion(c) {
-    c = c || {};
-    var why = [];
-    var hardOk = c.hardGatesOk !== false;
-    if (!hardOk) return { status: PROMOTION.REJECTED, reasons: ["a hard safety gate failed: " + (c.hardGateFailure || "unspecified")] };
-    var from = c.current || PROMOTION.RESEARCH;
-    if (from === PROMOTION.REJECTED || from === PROMOTION.ROLLED_BACK || from === PROMOTION.EXPIRED) return { status: from, reasons: ["terminal state; a new candidate must start in RESEARCH"] };
-    var forecastOk = c.forecast === "VALIDATED" || c.forecast === "NOT_APPLICABLE";
-    var calibrationOk = c.calibrationNotWorse !== false;
-    var bettingOk = c.betting === "VALIDATED" || c.betting === "NOT_APPLICABLE";
-    var operationalOk = c.operationalOk !== false;
-    if (from === PROMOTION.RESEARCH || from === PROMOTION.PROMISING) {
-      if (c.forecast === "REJECTED" || c.betting === "REJECTED") return { status: PROMOTION.REJECTED, reasons: ["evidence contradicted the candidate"] };
-      if (forecastOk && calibrationOk && bettingOk && operationalOk) return { status: PROMOTION.VALIDATED, reasons: ["forecast, calibration, betting and operational checks passed on unseen data"] };
-      if (c.forecast === "PROMISING" || c.betting === "PROMISING") return { status: PROMOTION.PROMISING, reasons: ["early improvement; not yet proven on unseen data"] };
-      return { status: from, reasons: ["insufficient evidence"] };
-    }
-    if (from === PROMOTION.VALIDATED) {
-      if (c.authorizedForCanary === true) return { status: PROMOTION.CANARY, reasons: ["validated; limited forward canary authorized"] };
-      return { status: PROMOTION.VALIDATED, reasons: ["awaiting canary authorization"] };
-    }
-    if (from === PROMOTION.CANARY) {
-      var cm = c.canary || {};
-      if (cm.verdict === "ROLLBACK") return { status: PROMOTION.ROLLED_BACK, reasons: ["forward canary deteriorated: " + (cm.reason || "")] };
-      if (cm.verdict === "EXPIRE") return { status: PROMOTION.EXPIRED, reasons: ["canary never proved an improvement: " + (cm.reason || "")] };
-      if (cm.verdict === "PASS" && c.authorizedForChampion === true) return { status: PROMOTION.CHAMPION, reasons: ["canary proved an improvement on fresh games"] };
-      return { status: PROMOTION.CANARY, reasons: ["canary still collecting forward evidence"] };
-    }
-    if (from === PROMOTION.CHAMPION) {
-      var mon = c.monitor || {};
-      if (mon.verdict === "ROLLBACK") return { status: PROMOTION.ROLLED_BACK, reasons: ["champion monitoring deteriorated: " + (mon.reason || "")] };
-      return { status: PROMOTION.CHAMPION, reasons: ["monitoring healthy"] };
-    }
-    return { status: from, reasons: why };
-  }
 
   var MONITOR_POLICY = Object.freeze({ harmAlpha: 0.05, minEvents: 20, minClusters: 5, canaryTargetEvents: 100, championTargetEvents: 300, epochDays: 90, clusterMs: 86400000,
     method: "always-valid one-sided normal-mixture confidence sequence; day-clustered + lag-1 Newey-West variance" });
@@ -2420,12 +2343,6 @@
       var p = residualProfile(byLeagueMarket[k]);
       if (p.n) residuals[k] = p;
     });
-    var forensicSample = rows.filter(function (r) { return r.settled && r.decision !== "NO PLAY"; })
-      .sort(function (a, b) { return b.eventMs - a.eventMs; }).slice(0, opts.forensicLimit || 60)
-      .map(function (r) {
-        var p = residuals[r.league + "|" + r.market] || {};
-        return forensics(r, { scopeResidualSd: p.residualSd, scopeBias: p.bias, scopeBiasCI: p.biasCI });
-      });
     var promo = opts.advancePromotions === false ? null : advancePromotions(prevReg, experiments, rows, { nowMs: nowMs, tests: tests, past: opts.past });
     var honest = honestReport(rows, prevReg && prevReg.honest, nowMs), honestChange = honest.changed;
     delete honest.changed;
@@ -2474,7 +2391,6 @@
       shadowVeto: shadowVetoLab(rows),
       residuals: residuals,
       teamMarketMemory: teamMarketMemory(rows).sort(function (a, b) { return a.pWorseThanLeague - b.pWorseThanLeague; }).slice(0, opts.teamLimit || 80),
-      forensics: forensicSample,
       reconstructedInputs: (function () {
         var rr = rows.filter(function (r) { return r.reconstructed; }), ev = {};
         rr.forEach(function (r) { ev[r.eventKey] = 1; });
@@ -2520,10 +2436,10 @@
     sideOutcome: sideOutcome, policyStats: policyStats, thresholdExperiment: thresholdExperiment, thresholdMultExperiment: thresholdMultExperiment, MULT_GRID: MULT_GRID, SLIM_VERSION: SLIM_VERSION,
     calibrationLab: calibrationLab,
     categorizeReason: categorizeReason, noPlayLab: noPlayLab,
-    forensics: forensics, residualProfile: residualProfile,
-    teamMarketMemory: teamMarketMemory, matchupMarginProfile: matchupMarginProfile,
+    residualProfile: residualProfile,
+    teamMarketMemory: teamMarketMemory,
     shadowVetoLab: shadowVetoLab, slimBatch: slimBatch, pickActual: pickActual,
-    evaluatePromotion: evaluatePromotion, canaryMonitor: canaryMonitor,
+    canaryMonitor: canaryMonitor,
     PROMOTION_POLICY: PROMOTION_POLICY, canaryArm: canaryArm, advancePromotions: advancePromotions, PAST_POLICY: PAST_POLICY, pastVerdict: pastVerdict, livePromotionFor: livePromotionFor, promotionExplain: promotionExplain, sameCfg: sameCfg, cfgId: cfgId,
     MIN_WIN_RATE: MIN_WIN_RATE, lineScore: lineScore,
     MIN_PRACTICAL: MIN_PRACTICAL, LOOK_POLICY: LOOK_POLICY, CANARY_POLICY: CANARY_POLICY, REGISTRY_VERSION: REGISTRY_VERSION, BUFFER_RELEASE_MS: BUFFER_RELEASE_MS,
