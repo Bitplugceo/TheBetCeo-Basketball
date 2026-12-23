@@ -462,6 +462,9 @@ d.close();
 } catch (_e) {}
 if (dbP === myP) dbP = null;
 };
+d.onclose = function() {
+if (dbP === myP) dbP = null;
+};
 st.idbOk = true;
 fin(d);
 };
@@ -480,7 +483,8 @@ dbP = p;
 if (failedSync) dbP = null;
 return p;
 }
-function tx(storeNames, mode, fn) {
+/* Design: a phone closes this connection now and then; the next save opens it again. */
+function tx(storeNames, mode, fn, again) {
 return openDb().then(function(db) {
 if (!db) return null;
 return new Promise(function(res) {
@@ -488,7 +492,10 @@ var out = null, t;
 try {
 t = db.transaction(storeNames, mode);
 } catch (_e) {
-res(null);
+if (!again && _e && _e.name === "InvalidStateError") {
+dbP = null;
+res(tx(storeNames, mode, fn, true));
+} else res(null);
 return;
 }
 try {
@@ -704,7 +711,7 @@ teams: {}
 list.forEach(function(o) {
 if (!o) return;
 Object.keys(o).forEach(function(k) {
-if (k !== "games" && k !== "teams") out[k] = o[k];
+if (k === "quarantinedGames" && o[k] && typeof o[k] === "object") out[k] = Object.assign({}, out[k], o[k]); else if (k !== "games" && k !== "teams") out[k] = o[k];
 });
 if (o.games) Object.keys(o.games).forEach(function(id) {
 out.games[id] = o.games[id];
@@ -1932,7 +1939,7 @@ return d;
 }
 function bbFmt12Time(v, withSeconds) {
 var d = bbToDate12(v);
-if (!d) return "NaN";
+if (!d) return "time not known";
 var h = d.getHours(), ap = h >= 12 ? "PM" : "AM";
 h = h % 12;
 if (h === 0) h = 12;
@@ -1940,7 +1947,7 @@ return h + ":" + String(d.getMinutes()).padStart(2, "0") + (withSeconds ? ":" + 
 }
 function bbFmt12DateTime(v) {
 var d = bbToDate12(v);
-if (!d) return "NaN";
+if (!d) return "time not known";
 return d.getDate() + " " + BB_MON_SHORT[d.getMonth()] + " " + d.getFullYear() + " at " + bbFmt12Time(d);
 }</script> 
  <script>const BB_WNBA_FAMILY = new Set([ "wnba", "wnba_pre", "usa_wnba_commissioners_cup" ]);
@@ -12242,7 +12249,6 @@ document.body.classList.add("dark-mode");
 <input type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="8" id="engineLockInput" class="engine-lock-input" placeholder="••••" aria-label="Engine access PIN">
 <button type="button" class="engine-lock-btn" id="engineLockBtn">Unlock</button>
 <div class="engine-lock-error" id="engineLockError"></div>
-</div>
 </div>
 </div>
 <script>
@@ -75825,6 +75831,7 @@ rq.result.createObjectStore(IDB_STORE);
 } catch (e) {}
 };
 rq.onsuccess = function() {
+rq.result.onclose = function() { _idbP = null; };
 res(rq.result);
 };
 rq.onerror = function() {
@@ -80529,7 +80536,7 @@ description: entry.description || ""
 } catch (_e) {}
 return out;
 }
-const BB_AL_VAULT_META_DEBOUNCE_MS = 5e3;
+const BB_AL_VAULT_META_DEBOUNCE_MS = 2e4;
 const BB_AL_VAULT_BATCH_FLUSH_MS = 45e3;
 const BB_AL_VAULT_MAX_PUSH_ROWS = 100;
 const BB_AL_VAULT_MAX_PUSH_BYTES = 12e5;
@@ -80733,8 +80740,12 @@ bbIRTwinBusy = false;
 }
 }
 window.bbIRPullTwins = bbIRPullTwins;
+/* Design: the learner's state is sent only when more than its notice or its save time changed; opening the app used to send the same state four times in half a minute. */
+let bbALVaultMetaSent = "";
+function bbALVaultMetaSig(meta) { try { return JSON.stringify(meta, (k, v) => k === "lastNotice" || k === "savedAt" || k === "updatedAt" ? undefined : v); } catch (_e) { return ""; } }
 function bbALVaultQueueMeta(meta) {
 if (!bbALVaultUser()) return;
+if (!bbALVaultMetaPending && meta && bbALVaultMetaSent && bbALVaultMetaSig(meta) === bbALVaultMetaSent) return;
 bbALVaultMetaPending = meta || null;
 if (bbALVaultMetaTimer == null) bbALVaultMetaTimer = setTimeout(bbALVaultFlush, BB_AL_VAULT_META_DEBOUNCE_MS);
 }
@@ -80801,6 +80812,7 @@ body: JSON.stringify({
 meta: meta
 })
 });
+bbALVaultMetaSent = bbALVaultMetaSig(meta);
 g_bbAL.vault.lastPushAt = bbALNowIso();
 g_bbAL.vault.lastError = "";
 g_bbAL.vault.status = "synced";
@@ -81285,6 +81297,7 @@ g_bbAL.dbStatus = "write warning";
 g_bbAL.fallbackWarning = "IndexedDB meta write failed; export a backup.";
 };
 } catch (e) {
+if (e && e.name === "InvalidStateError") bbALDropped(bbALDB);
 g_bbAL.fallbackWarning = "Could not persist learner state: " + String(e && e.message || e);
 }
 } else {
@@ -81456,6 +81469,22 @@ batch.originalPredictionSnapshot = snapshot;
 batch.originalPredictionIntegrity = "VERIFIED";
 bbALFreezeDeep(snapshot);
 }
+/* Design: a phone closes the connection to its storage now and then (often after the app was in the background). It is opened again at once, and what was saved or deleted in between is done then;
+   before, nothing of the learner reached this storage until the next start. */
+const bbALLost = new Set(), bbALGone = new Set(); let bbALReopenTimer = null;
+function bbALDropped(db, wait) { if (db && bbALDB !== db) return; bbALDB = null; g_bbAL.dbStatus = "closed"; if (bbALReopenTimer == null) bbALReopenTimer = setTimeout(function () { bbALReopenTimer = null; bbALReopen(); }, wait || 700); }
+function bbALReopen() {
+  if (bbALDB || !window.indexedDB) return;
+  let req; try { req = indexedDB.open(BB_AL_DB_NAME, BB_AL_DB_VERSION); } catch (_e) { bbALDropped(null, 30000); return; }
+  req.onerror = req.onblocked = function () { bbALDropped(null, 30000); };
+  req.onsuccess = function () {
+    const db = req.result; if (bbALDB || !db.objectStoreNames.contains("batches")) { try { db.close(); } catch (_e) {} return; }
+    bbALDB = db; db.onclose = function () { bbALDropped(db); }; db.onversionchange = function () { try { db.close(); } catch (_e) {} bbALDropped(db, 5000); };
+    g_bbAL.dbStatus = "IndexedDB persistent"; const gone = Array.from(bbALGone); bbALGone.clear();
+    if (gone.length) try { const s = db.transaction(["batches"], "readwrite").objectStore("batches"); gone.forEach(function (id) { s.delete(id); }); } catch (_e) { gone.forEach(function (id) { bbALGone.add(id); }); bbALDropped(db); return; }
+    const lost = new Set(bbALLost); bbALLost.clear(); g_bbAL.batches.forEach(function (b) { if (b && lost.has(b.id)) bbALPutBatch(b); }); bbALSaveMeta();
+  };
+}
 function bbALPutBatch(batch) {
 if (!batch || !batch.id) return Promise.resolve(false);
 bbALSealOriginalPredictionSnapshot(batch, false);
@@ -81483,6 +81512,7 @@ if (fin.__done) return;
 fin.__done = true;
 if (!ok) {
 items.forEach(i => {
+bbALLost.add(i.batch.id);
 try {
 bbALFallbackBatchWriteQueue.delete(i.batch.id);
 bbALFallbackBatchWriteQueue.set(i.batch.id, i.batch);
@@ -81514,6 +81544,7 @@ fin(false);
 };
 } catch (_e) {
 fin(false);
+if (_e && _e.name === "InvalidStateError") bbALDropped(db);
 }
 }).then(() => {
 if (bbALPutQueue.length) return run();
@@ -81523,6 +81554,7 @@ bbALPutScheduled = false;
 bbALWriteChain = bbALWriteChain.then(run, run);
 });
 }
+bbALLost.add(batch.id);
 return new Promise(resolve => {
 bbALFallbackBatchWriteQueue.delete(batch.id);
 bbALFallbackBatchWriteQueue.set(batch.id, batch);
@@ -82162,6 +82194,7 @@ try {
 set.forEach(id => bbALFallbackBatchWriteQueue.delete(id));
 } catch (_f) {}
 const list = Array.from(set);
+list.forEach(id => { bbALLost.delete(id); if (!bbALDB) bbALGone.add(id); });
 if (bbALDB) {
 const del = () => new Promise(resolve => {
 const db = bbALDB;
@@ -82706,6 +82739,7 @@ req.result.close();
 return;
 }
 bbALDB = req.result;
+bbALDB.onclose = function() { bbALDropped(this); };
 bbALDB.onversionchange = function() {
 try {
 bbALDB.close();
@@ -86532,6 +86566,7 @@ tx = bbALDB.transaction([ "batches" ], "readwrite");
 const store = tx.objectStore("batches");
 list.forEach(batch => store.put(batch));
 } catch (err) {
+if (err && err.name === "InvalidStateError") bbALDropped(bbALDB);
 reject(err);
 return;
 }
@@ -88903,6 +88938,7 @@ rq.result.createObjectStore(KV_STORE);
 };
 rq.onsuccess = () => {
 kvDb = rq.result;
+kvDb.onclose = () => { kvDb = null; kvReady = null; };
 res(kvDb);
 };
 rq.onerror = () => res(null);
@@ -103562,6 +103598,9 @@ db.onversionchange = function() {
 try {
 db.close();
 } catch (_e) {}
+if (dbPromise === myP) dbPromise = null;
+};
+db.onclose = function() {
 if (dbPromise === myP) dbPromise = null;
 };
 resolve(db);

@@ -25,7 +25,7 @@ async function open(query, vault, GAMES_ = GAMES, act) {
     return r.abort();
   });
   await p.goto("file://" + path.join(root, "index.html") + "?" + query);
-  if (act) await p.evaluate(act);
+  if (act) { await p.waitForFunction(() => window.__bbALState && !/opening|not started/.test(window.__bbALState.dbStatus || "opening"), null, { timeout: 60000 }).catch(() => {}); await p.evaluate(act); }
   await p.waitForFunction(() => window.__bbShadowSlateStatus && window.__bbShadowSlateStatus.done, null, { timeout: 90000 }).catch(() => {});
   const st = await p.evaluate(() => { const s = window.__bbShadowSlateStatus; return s && { done: s.done, games: s.games, tried: s.skippedJustTried || 0, captured: s.captured, skipped: s.skippedAlreadyCaptured, inWindow: s.gamesInWindow, leagues: Object.keys(s.leagues), errors: s.errors, missed: window.__bbALState.vault.lastMissedCount, n: window.__bbALState.batches.length }; });
   await b.close(); return { st, hits, errors, logs };
