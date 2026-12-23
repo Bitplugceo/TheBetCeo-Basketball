@@ -10,14 +10,14 @@ function blockAfter(startText, endText) {
   const end = start < 0 ? -1 : html.indexOf(endText, start);
   return start < 0 ? "" : html.slice(start, end < 0 ? html.length : end);
 }
-const raid = blockAfter('await runStage("pull latest server state"', 'await runStage("reconcile buckets"');
+const raid = blockAfter("async function triggerTrackerMilitaryRaid() {", "function getDebugSeverity(line) {");
 const chunks = blockAfter("async function bbTk3FetchChunks(ids, manifest) {", "var bbTk3Serial = Promise.resolve();");
 const archive = blockAfter("async function bbArchivePull(sub) {", "async function bbArchiveWriteRecord");
 const writeVerify = blockAfter("async function bbArchiveWriteAndVerifyPick(rec) {", "async function bbArchiveFlushSamples()");
 const flush = blockAfter("async function bbArchiveFlushSamples() {", "async function bbArchiveVerifyPendingPicks()");
 const trackerPush = blockAfter("async function pushTrackerStateToServer(state, isExit = false) {", "async function _flushTrackerSaveUnsafe()");
 ok("raid reuses any in-flight hydration instead of forcing a duplicate", raid.includes("hydrateTrackedPicks(false)"));
-ok("raid server-state pull has a realistic 90-second deadline", /},\s*9e4\);/.test(raid));
+ok("a slow server read never holds the raid up and is still taken in when it ends", raid.includes("window.engineRaid.run(") && /all\.then\(function \(\) \{ return done; \}\)\.then\(finish\)/.test(html));
 ok("tracker chunk reads use bounded concurrency capped at three", /Math\.min\(3,\s*bundles\.length\)/.test(chunks));
 ok("tracker chunk reads are concurrent but bounded", chunks.includes("await Promise.all(workers)") && chunks.includes("while (!firstError)"));
 ok("every requested tracker chunk is still checked to be an array", chunks.includes("Array.isArray(result.data.chunks[id])"));

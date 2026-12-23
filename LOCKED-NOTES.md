@@ -353,7 +353,7 @@ Now: One tap starts a raid after 0.3 seconds; two taps only open the log.
 Where: `index.html`
 
 **#511 The raid message lies over the buttons in the report view**  
-Now: The message stands under the header.  
+Now: The message takes the free room of the header; where the title leaves too little, the title makes way for it as long as it shows.  
 Where: `index.html`
 
 **#512 The log window keeps the title of the page before it**  
@@ -961,9 +961,9 @@ Before: The full loss was taken for every player on the injury list, though the 
 Now: The loss counts only for the share of the last ten games in which the box score shows the player on the court: ten games all of it, five games half, none nothing. When the box scores do not say, the full loss stays. The note on the page shows how many games the player played.  
 Where: `index.html`
 
-**#662 The siren (Military Raid) seems to do nothing**  
-Before: The raid ran, but its message lay hidden behind the line of counts. It said complete without telling what came out, and a step that never ended would have held the raid and the saving of picks for ever.  
-Now: The message stands in plain sight below the header for six seconds and tells the result: how many picks were settled and how many finished games still wait for a score, or that there is no internet. A step that does not end is left after 20 seconds.  
+**#662 The siren (Military Raid) is weak, slow and shows its message in the wrong place**  
+Before: It did one thing after the other, could wait up to 20 seconds for one step, did not ask again for a result asked for a few minutes before, and its message hung below the header.  
+Now: One tap frees what is stuck, settles every game that is over, shows every game that is on, fetches the picks saved on the server, takes in the newest predictions and settings, archives, redraws and saves. The steps run at the same time; none is waited for longer than 6 seconds, and what comes later is still taken in by itself. The message stands in the middle of the header again, as it always did, and never says complete without a network.  
 Where: `index.html`
 
 **#663 After a fix, games keep the prediction made before it**  
@@ -980,3 +980,18 @@ Where: `index.html`
 Before: A run for one league waited up to an hour behind the hourly run.  
 Now: A run for chosen leagues starts at once beside the hourly one and starts no further run.  
 Where: `.github/workflows/shadow-slate.yml`
+
+**#666 Games booked under the bookmaker's number never show live**  
+Before: A pick saved under a number like sr:match:123 was left out of the live check: ESPN and Sportradar were only asked for plain numbers.  
+Now: The real number of the game is looked up and its live score is shown under the pick. The look-up never holds the other games up.  
+Where: `index.html`
+
+**#667 The raid waits for an old check of the live games**  
+Before: When Tracked Picks had just been opened, the raid joined the check already running, which may hang or have begun without a network. Live games then stayed away for up to a minute.  
+Now: The raid puts a running check aside and starts a new one.  
+Where: `index.html`
+
+**#668 Live scores and missing scores are read one by one**  
+Before: Each game of a Sportradar league, and each game without a score, waited for the one before it.  
+Now: Eight games are read at the same time.  
+Where: `index.html`

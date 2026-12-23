@@ -890,10 +890,10 @@
  {
   "n": 511,
   "title": "The raid message lies over the buttons in the report view",
-  "now": "The message stands under the header.",
+  "now": "The message takes the free room of the header; where the title leaves too little, the title makes way for it as long as it shows.",
   "file": "index.html",
   "has": [
-   "top: 100%;\nz-index: 2;\npadding: 2px 8px;"
+   "window.engineRaid = {"
   ],
   "audit": 90
  },
@@ -2502,14 +2502,17 @@
  },
  {
   "n": 662,
-  "title": "The siren (Military Raid) seems to do nothing",
-  "was": "The raid ran, but its message lay hidden behind the line of counts. It said complete without telling what came out, and a step that never ended would have held the raid and the saving of picks for ever.",
-  "now": "The message stands in plain sight below the header for six seconds and tells the result: how many picks were settled and how many finished games still wait for a score, or that there is no internet. A step that does not end is left after 20 seconds.",
+  "title": "The siren (Military Raid) is weak, slow and shows its message in the wrong place",
+  "was": "It did one thing after the other, could wait up to 20 seconds for one step, did not ask again for a result asked for a few minutes before, and its message hung below the header.",
+  "now": "One tap frees what is stuck, settles every game that is over, shows every game that is on, fetches the picks saved on the server, takes in the newest predictions and settings, archives, redraws and saves. The steps run at the same time; none is waited for longer than 6 seconds, and what comes later is still taken in by itself. The message stands in the middle of the header again, as it always did, and never says complete without a network.",
   "file": "index.html",
   "has": [
-   "function raidResult(settled, picks, startOf) {",
-   ".tracker-head,\n.tracker-head.v4-stick {\nz-index: 21 !important;",
-   "setStatus(raidResult(report.settledThisPass, "
+   "async function triggerTrackerMilitaryRaid() {",
+   "window.engineRaid.run({",
+   "var LIMIT = 6000"
+  ],
+  "gone": [
+   "function raidResult("
   ]
  },
  {
@@ -2542,6 +2545,39 @@
   "has": [
    "group: shadow-slate${{ github.event.inputs.leagues && '-chosen' || '' }}",
    "github.event.inputs.leagues == ''"
+  ]
+ },
+ {
+  "n": 666,
+  "title": "Games booked under the bookmaker's number never show live",
+  "was": "A pick saved under a number like sr:match:123 was left out of the live check: ESPN and Sportradar were only asked for plain numbers.",
+  "now": "The real number of the game is looked up and its live score is shown under the pick. The look-up never holds the other games up.",
+  "file": "index.html",
+  "has": [
+   "_booked.length ? bbRealGameIds(_booked).then(f => { _realOf = f; return _follow(_split(true)); }) : null",
+   "const _askId = (id, from) =>"
+  ]
+ },
+ {
+  "n": 667,
+  "title": "The raid waits for an old check of the live games",
+  "was": "When Tracked Picks had just been opened, the raid joined the check already running, which may hang or have begun without a network. Live games then stayed away for up to a minute.",
+  "now": "The raid puts a running check aside and starts a new one.",
+  "file": "index.html",
+  "has": [
+   "function freshLiveGameClocks() {",
+   "[ \"live games\", () => freshLiveGameClocks() ]"
+  ]
+ },
+ {
+  "n": 668,
+  "title": "Live scores and missing scores are read one by one",
+  "was": "Each game of a Sportradar league, and each game without a score, waited for the one before it.",
+  "now": "Eight games are read at the same time.",
+  "file": "index.html",
+  "has": [
+   "await Promise.all([ ...eventIds || [] ].map(eid => pool(async () => {",
+   "await Promise.all(todo.map(e => pool(async () => {"
   ]
  }
 ]
