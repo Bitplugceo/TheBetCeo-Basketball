@@ -73,7 +73,7 @@ export function replay(file, rules, each, settings = SETTINGS) {
       /* a setting proven under the formula before 16 Dec: the app adds its own points to the live number */
       for (let m = 0; m < M; m++) { if (!(base[m] >= 0)) continue; const e = o ? Math.abs(E.marketNumber(o, s, MARKETS[m]) - real[m]) : Math.abs(now[m] + (E.settingShift(game, lists(game, met, MARKETS[m]), MARKETS[m], cfg, now[m]) || 0) - real[m]); if (e >= 0) group.d[m * S + c] += e - base[m]; }
     }
-    out.judged++; out.first = out.first || g[1]; out.last = g[1]; if (each) each({ g, live, game, A, B, met, rest, level, real, block, season: g[9], league });
+    out.judged++; out.first = out.first || g[1]; out.last = g[1]; if (each) each({ g, live, s, game, A, B, met, rest, level, real, block, season: g[9], league });
   }
   close(); return out;
 }
