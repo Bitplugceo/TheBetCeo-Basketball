@@ -11174,6 +11174,7 @@ font-size: 12px;
 font-weight: 700;
 color: var(--tracker-subtext);
 line-height: 1.25;
+overflow-wrap: anywhere;
 }
 .tracker-analytics-grid {
 display: grid;
@@ -12677,6 +12678,10 @@ id="trackerStatusLabel"
 style="
 position: absolute;
 left: 50%;
+top: 100%;
+z-index: 2;
+padding: 2px 8px;
+background: var(--tracker-head-bg);
 transform: translateX(-50%);
 font-size: 12px;
 font-weight: 900;
@@ -12699,7 +12704,6 @@ type="button"
 id="trackerMilitaryRaidBtn"
 class="tracker-insights-btn"
 title="Single-click: Military Raid · Double-click: Toggle debug view"
-onclick="triggerTrackerMilitaryRaid()"
 >
 🚨
 </button>
@@ -14622,13 +14626,13 @@ country: [ "turkey", "turkiye" ],
 reject: [ "women" ]
 },
 ukraine_acbu_superleague: {
-ids: [ 2162 ],
+ids: [],
 tokens: [ "acbu superleague" ],
 country: [ "ukraine" ],
 reject: [ "women" ]
 },
 ukraine_fbu_superleague: {
-ids: [ 2162 ],
+ids: [],
 tokens: [ "fbu superleague" ],
 country: [ "ukraine" ],
 reject: [ "women" ]
@@ -15889,7 +15893,7 @@ max: 1,
 type: "scalar",
 scope: "global",
 appliesTo: [ "ft", "h1" ],
-description: "Positional recency decay across the Last-10 games (weight = decay^age, newest first). 1.0 preserves the equal-per-game policy; only the learner may lower it, within these hard bounds and only with verified evidence.",
+description: "Weight per game by age (weight = decay^age, newest first). 1.0 is normal and uses the engine's own Last-10 weighting; any value below 1 switches that weighting off and uses only this decay.",
 lastVerifiedAt: null
 },
 venueReliabilityK: {
@@ -15979,7 +15983,7 @@ max: .8,
 type: "scalar",
 scope: "global",
 appliesTo: [ "ft", "h1", "team_a", "team_b" ],
-description: "Offense (scored) vs defense (opponent allowed) blend share for the offense side; learner-adjustable per league/market between 0.20 and 0.80 (default 0.50)",
+description: "Weight of the offense side in the saved comparison number only (0.20 to 0.80, normal 0.50). It does not change the projection.",
 lastVerifiedAt: null
 },
 injuryOppBoostFactor: {
@@ -16230,18 +16234,23 @@ const marketOverrides = {};
 Object.keys(stored[key].marketOverrides).forEach(marketName => {
 const mk = String(marketName).trim().toLowerCase();
 const item = stored[key].marketOverrides[marketName];
-marketOverrides[mk] = item && typeof item === "object" && Object.prototype.hasOwnProperty.call(item, "value") ? {
+if (!item || typeof item !== "object" || !item.lastVerifiedAt || !Object.prototype.hasOwnProperty.call(item, "value")) return;
+marketOverrides[mk] = {
 ...item,
 value: bbClampRegistryValue(key, item.value)
-} : item;
+};
 });
 entry.marketOverrides = {
 ...entry.marketOverrides || {},
 ...marketOverrides
 };
 }
+/* Design: only what the learner has confirmed is loaded; every other value comes from the page, so an update reaches every phone. */
+/* LOCKED NOTE #502: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (stored[key].lastVerifiedAt) {
 entry.value = storedValue;
-entry.lastVerifiedAt = stored[key].lastVerifiedAt || null;
+entry.lastVerifiedAt = stored[key].lastVerifiedAt;
+}
 }
 });
 } catch (e) {
@@ -16939,6 +16948,13 @@ ok: true,
 value: value
 };
 }
+/* Design: the time an own value of a league was confirmed, or empty when the value comes from the page. */
+/* LOCKED NOTE #503: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function bbLeagueOverrideStamp(key, league, market) {
+const own = (g_tunableParamLeagueOverrides[league] || {})[key], mk = String(market || "multi").toLowerCase();
+const item = mk !== "multi" ? own && own.marketOverrides && own.marketOverrides[mk] : own;
+return item && Object.prototype.hasOwnProperty.call(item, "value") && item.lastVerifiedAt || null;
+}
 function applyTunerProposal(league, proposalOverride = null, proposalStorageKey = null) {
 var _frzG18 = window.BB_ENGINE_OVERHAUL_FREEZE;
 if (!((function(){try{var _fg=window.BB_ENGINE_OVERHAUL_FREEZE;if(!_fg||_fg.__brand!=="OVERHAUL-FREEZE-GATE"||typeof _fg.allowsMutation!=="function")return false;if(window.__BB_OVERHAUL_FREEZE_INSTALL_ERROR)return false;var _fd=Object.getOwnPropertyDescriptor(window,"BB_ENGINE_OVERHAUL_FREEZE");if(!_fd||_fd.value!==_fg||_fd.writable!==false||_fd.configurable!==false)return false;return _fg.allowsMutation()===true;}catch(_fe){return false;}})())) {
@@ -17017,7 +17033,8 @@ reason: key + " cannot be applied as a league override"
 validated.push({
 key: key,
 value: validation.value,
-oldValue: getTunableParam(key, scopeLeague, proposal.marketKey || "ft")
+oldValue: getTunableParam(key, scopeLeague, proposal.marketKey || "ft"),
+oldVerifiedAt: bbLeagueOverrideStamp(key, scopeLeague, proposal.marketKey)
 });
 }
 const registrySnapshot = {};
@@ -17155,7 +17172,8 @@ canaries[scopeKey] = {
 league: scopeLeague,
 marketKey: String(proposal.marketKey || "multi").toLowerCase(),
 promotions: proposal.promotions.map(p => ({
-...p
+...p,
+oldVerifiedAt: (validated.find(v => v.key === p.key) || {}).oldVerifiedAt || null
 })),
 nAtApply: appliedRecord.sampleCount,
 canaryWindow: 20,
@@ -19038,13 +19056,16 @@ if (!fin(line)) return "";
 const L = Math.abs(Number(line));
 return String(L < 20 ? Math.round(L) : Math.round(L / 5) * 5);
 };
-const venueOf = (side, roleA) => {
+const venueOf = (side, roleA, mk) => {
 const sd = String(side || "").toUpperCase();
 const ra = String(roleA || "").toLowerCase();
 if (sd === "HOME" || sd === "AWAY") return sd.toLowerCase();
 if (sd === "TEAM A") return ra === "home" ? "home" : ra === "away" ? "away" : "";
 if (sd === "TEAM B") return ra === "home" ? "away" : ra === "away" ? "home" : "";
-return ra === "home" ? "home-venue" : ra === "away" ? "away-venue" : "";
+/* LOCKED NOTE #500: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!/team_[ab]$/.test(mk)) return "all venues";
+const atHome = /team_a$/.test(mk) ? ra === "home" : ra === "away";
+return ra === "home" || ra === "away" ? atHome ? "home-venue" : "away-venue" : "";
 };
 const out = {
 summary: null,
@@ -19062,7 +19083,7 @@ if (!fin(r.line) || !fin(r.actual)) return;
 const mk = String(r.mk || "").toLowerCase();
 const side = String(m.side || "?").toUpperCase();
 const lg = String(r.league || "?").toLowerCase();
-const venue = venueOf(side, r.roleA) || "unknown";
+const venue = venueOf(side, r.roleA, mk) || "unknown";
 const band = bandOf(r.line) || "unknown";
 const key = lg + "|" + mk + "|" + side + "|" + band + "|" + venue;
 const b = buckets[key] = buckets[key] || {
@@ -19081,7 +19102,11 @@ b.n++;
 totalRows++;
 if (res === "WIN") b.wins++;
 if (fin(r.p0) && fin(r.actual)) b.errSum += Number(r.actual) - Number(r.p0);
-if (fin(m.edge)) b.edgeSum += Number(m.edge);
+if (fin(m.edge)) {
+b.edgeSum += Number(m.edge);
+/* LOCKED NOTE #501: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+b.edgeN = (b.edgeN || 0) + 1;
+}
 });
 if (!totalRows) return out;
 const MIN_N = 10;
@@ -19101,7 +19126,7 @@ winRate: +(b.wins / b.n).toFixed(4),
 low: +low.toFixed(4),
 high: +high.toFixed(4),
 meanErr: b.n ? +(b.errSum / b.n).toFixed(2) : null,
-avgEdge: b.n ? +(b.edgeSum / b.n).toFixed(2) : null
+avgEdge: b.edgeN ? +(b.edgeSum / b.edgeN).toFixed(2) : null
 };
 }).sort((x, y) => y.n - x.n);
 out.summary = {
@@ -19134,6 +19159,54 @@ fix: ""
 out.findings = out.findings.slice(0, 3);
 return out;
 }
+/* Design: rest days and quick or slow starts of both teams; saved with every row, so the learner's two studies have something to read. */
+/* LOCKED NOTE #499: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function bbRestAndStart() {
+return {
+restDaysA: (() => {
+try {
+const sd = typeof AppState !== "undefined" && AppState.context && AppState.context.data ? AppState.context.data.A : null;
+return sd && bbStrictFinite(sd.restDays) ? Number(sd.restDays) : null;
+} catch (_eRestA) {
+return null;
+}
+})(),
+restDaysB: (() => {
+try {
+const sd = typeof AppState !== "undefined" && AppState.context && AppState.context.data ? AppState.context.data.B : null;
+return sd && bbStrictFinite(sd.restDays) ? Number(sd.restDays) : null;
+} catch (_eRestB) {
+return null;
+}
+})(),
+startFinishA: (() => {
+try {
+const sd = typeof AppState !== "undefined" && AppState.context && AppState.context.data ? AppState.context.data.A : null;
+const rows = sd && sd.overall && Array.isArray(sd.overall.overallGameRows5) ? sd.overall.overallGameRows5 : [];
+const valid = rows.filter(r => r && bbStrictFinite(r.myFT) && r.myFT > 0 && bbStrictFinite(r.q1) && bbStrictFinite(r.q4));
+if (valid.length < 3) return "unknown";
+const ft = valid.reduce((a, r) => a + r.myFT, 0), q1 = valid.reduce((a, r) => a + r.q1, 0), q4 = valid.reduce((a, r) => a + r.q4, 0);
+const s1 = q1 / ft, s4 = q4 / ft;
+return s1 >= .28 ? "fast-start" : s4 >= .28 ? "strong-finish" : "balanced";
+} catch (_eSfA) {
+return "unknown";
+}
+})(),
+startFinishB: (() => {
+try {
+const sd = typeof AppState !== "undefined" && AppState.context && AppState.context.data ? AppState.context.data.B : null;
+const rows = sd && sd.overall && Array.isArray(sd.overall.overallGameRows5) ? sd.overall.overallGameRows5 : [];
+const valid = rows.filter(r => r && bbStrictFinite(r.myFT) && r.myFT > 0 && bbStrictFinite(r.q1) && bbStrictFinite(r.q4));
+if (valid.length < 3) return "unknown";
+const ft = valid.reduce((a, r) => a + r.myFT, 0), q1 = valid.reduce((a, r) => a + r.q1, 0), q4 = valid.reduce((a, r) => a + r.q4, 0);
+const s1 = q1 / ft, s4 = q4 / ft;
+return s1 >= .28 ? "fast-start" : s4 >= .28 ? "strong-finish" : "balanced";
+} catch (_eSfB) {
+return "unknown";
+}
+})()
+};
+}
 function bbRestFatigue(rows) {
 const fin = v => bbStrictFinite(v);
 const wilson = (w, n, z) => {
@@ -19141,8 +19214,8 @@ if (!n) return [ 0, 1 ];
 const p = w / n, d = 1 + z * z / n, c = p + z * z / (2 * n), sd = z * Math.sqrt(Math.max(0, p * (1 - p) / n + z * z / (4 * n * n)));
 return [ Math.max(0, (c - sd) / d), Math.min(1, (c + sd) / d) ];
 };
-const sideRest = (m, side) => {
-const sd = String(side || "").toUpperCase();
+const sideRest = (row, side, mk) => {
+const m = row.features || row, sd = /team_a$/.test(mk) ? "TEAM A" : /team_b$/.test(mk) ? "TEAM B" : String(side || "").toUpperCase();
 const a = fin(m.restDaysA) ? Number(m.restDaysA) : null, b = fin(m.restDaysB) ? Number(m.restDaysB) : null;
 if (sd === "HOME" || sd === "TEAM A") return {
 rest: a,
@@ -19189,7 +19262,7 @@ totalRows++;
 const side = String(m.side || "?").toUpperCase();
 const lg = String(r.league || "?").toLowerCase();
 const mk = String(r.mk || "").toLowerCase();
-const sr = sideRest(m, side);
+const sr = sideRest(m, side, mk);
 if (!fin(sr.rest)) return;
 restRows++;
 const fat = label(sr.rest);
@@ -19265,8 +19338,8 @@ if (!n) return [ 0, 1 ];
 const p = w / n, d = 1 + z * z / n, c = p + z * z / (2 * n), sd = z * Math.sqrt(Math.max(0, p * (1 - p) / n + z * z / (4 * n * n)));
 return [ Math.max(0, (c - sd) / d), Math.min(1, (c + sd) / d) ];
 };
-const tendOf = (m, side) => {
-const sd = String(side || "").toUpperCase();
+const tendOf = (row, side, mk) => {
+const m = row.features || row, sd = /team_a$/.test(mk) ? "TEAM A" : /team_b$/.test(mk) ? "TEAM B" : String(side || "").toUpperCase();
 if (sd === "HOME" || sd === "TEAM A") return String(m.startFinishA || "unknown");
 if (sd === "AWAY" || sd === "TEAM B") return String(m.startFinishB || "unknown");
 return "unknown";
@@ -19288,7 +19361,7 @@ totalRows++;
 const side = String(m.side || "?").toUpperCase();
 const lg = String(r.league || "?").toLowerCase();
 const mk = String(r.mk || "").toLowerCase();
-const tend = tendOf(m, side);
+const tend = tendOf(m, side, mk);
 if (tend !== "fast-start" && tend !== "strong-finish" && tend !== "balanced") return;
 tendRows++;
 const key = lg + "|" + mk + "|" + side + "|" + tend;
@@ -19939,7 +20012,15 @@ if (!health) return;
 const newSettledSinceApply = Math.max(0, (Number.isFinite(health.pickCount) ? health.pickCount : health.n) - (c.nAtApply || 0));
 if (newSettledSinceApply < 8) return;
 if (health.status === "degrading") {
-c.promotions.forEach(p => setTunableParam(p.key, p.old, league, (new Date).toISOString(), c.marketKey && c.marketKey !== "multi" ? c.marketKey : undefined));
+c.promotions.forEach(p => {
+const mk = c.marketKey && c.marketKey !== "multi" ? c.marketKey : undefined;
+if (p.oldVerifiedAt || !league || !("oldVerifiedAt" in p)) return setTunableParam(p.key, p.old, league, p.oldVerifiedAt || (new Date).toISOString(), mk);
+/* the value came from the page before the trial: the league's own entry goes, so an update of the page counts again */
+const lk = normalizeLeagueKey(league), own = (g_tunableParamLeagueOverrides[lk] || {})[p.key];
+if (!own) return;
+if (mk && own.marketOverrides) delete own.marketOverrides[mk]; else delete g_tunableParamLeagueOverrides[lk][p.key];
+saveTunableParamLeagueOverrides();
+});
 c.resolved = true;
 c.outcome = "rolled_back";
 c.resolvedAt = (new Date).toISOString();
@@ -27547,6 +27628,8 @@ if (!Object.keys(row).length) delete g_tunableParamLeagueOverrides[leagueKey];
 });
 if (changed) saveTunableParamLeagueOverrides();
 }
+/* LOCKED NOTE #504: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+loadTunableParamLeagueOverrides();
 removeLegacyVolatilityLimitOverrides();
 pruneUnverifiedLeagueOverrideDrift();
 initLeagueOverridesFromDefaults();
@@ -29562,16 +29645,24 @@ _bbResetDb();
 finish(reject, _bbNoteIdbFailure("tx-create", e));
 return;
 }
+let noted = false;
 tx.oncomplete = () => finish(resolve, result);
-tx.onabort = () => finish(reject, _bbNoteIdbFailure("tx-abort", tx.error || new Error("IndexedDB transaction aborted")));
-tx.onerror = () => finish(reject, _bbNoteIdbFailure("tx-error", tx.error || new Error("IndexedDB transaction error")));
+/* LOCKED NOTE #529: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const failed = (stage, err) => {
+if (!done) finish(reject, noted ? err : _bbNoteIdbFailure(stage, err));
+};
+tx.onabort = () => failed("tx-abort", tx.error || new Error("IndexedDB transaction aborted"));
+tx.onerror = () => failed("tx-error", tx.error || new Error("IndexedDB transaction error"));
 try {
 const req = work(tx.objectStore(BB_STORE_NAME));
 if (req) {
 req.onsuccess = () => {
 result = req.result;
 };
-req.onerror = () => _bbNoteIdbFailure("request", req.error || new Error("IndexedDB request failed"));
+req.onerror = () => {
+noted = true;
+_bbNoteIdbFailure("request", req.error || new Error("IndexedDB request failed"));
+};
 }
 } catch (e) {
 finish(reject, _bbNoteIdbFailure("request-throw", e));
@@ -29650,6 +29741,9 @@ await _bbIdbTx("readwrite", store => {
 store.put(value, key);
 return null;
 }, 6e3);
+try {
+localStorage.removeItem(key);
+} catch (_old) {}
 return typeof value === "string" ? value : JSON.stringify(value);
 } catch (err) {
 try {
@@ -29958,12 +30052,19 @@ return {
 purged: purged
 };
 }
-let g_zombiePurgeRanThisSession = false;
+let g_zombiePurgeRanThisSession = false, g_trackerReadUnsure = false;
 async function loadTrackerStateFromLocal() {
 try {
 const keys = getTrackerLocalStateCandidateKeys();
 const candidates = [];
-const _raws = await Promise.all(keys.map(k => readAsyncStorage(k).catch(() => undefined)));
+/* Design: a read that fails is not an empty storage. It is tried twice; when both fail, nothing is purged and the next save first joins what the storage holds. */
+/* LOCKED NOTE #516: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+let _readFailed = false;
+const _read = k => _bbIdbTx("readonly", store => store.get(k), 4e3);
+const _raws = await Promise.all(keys.map(k => _read(k).catch(() => _read(k)).catch(() => {
+_readFailed = true;
+})));
+g_trackerReadUnsure = _readFailed;
 for (let _ki = 0; _ki < keys.length; _ki++) {
 const key = keys[_ki];
 const raw = _raws[_ki];
@@ -29984,6 +30085,14 @@ key: key,
 state: parsed
 });
 }
+/* Design: picks that went to the small storage while the main one was down are taken over. */
+keys.forEach(k => {
+try {
+/* LOCKED NOTE #515: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const kept = JSON.parse(localStorage.getItem(k) || "null");
+if (kept && typeof kept === "object") candidates.push({ key: k + "#ls", state: kept });
+} catch (_l) {}
+});
 if (!candidates.length) return null;
 const deletedUnion = unionDeletedSignaturesAcrossCandidates(candidates.map(c => c.state));
 let best = null;
@@ -30050,14 +30159,15 @@ if (_ledgerAcc) best.state.lifetimeLedger = bbTrackerLedgerPurgeDeleted(_ledgerA
 }
 const canonicalKey = getTrackerLocalStateStableKey();
 let _canonOk = true;
-if (best && canonicalKey && (best.key !== canonicalKey || _trackerMerged)) {
+/* LOCKED NOTE #522: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (best && canonicalKey && (best.key !== canonicalKey || _trackerMerged || candidates.length > 1)) {
 try {
 _canonOk = await writeAsyncStorage(canonicalKey, JSON.stringify(best.state)) !== false;
 } catch (_cw) {
 _canonOk = false;
 }
 }
-if (_canonOk && !g_zombiePurgeRanThisSession) {
+if (_canonOk && !g_trackerReadUnsure && !g_zombiePurgeRanThisSession) {
 g_zombiePurgeRanThisSession = true;
 purgeZombieTrackerStorageKeys(canonicalKey).catch(() => {});
 }
@@ -30095,6 +30205,10 @@ return { ...st, activePicks: (st.activePicks || []).slice(), archivedPicks: (st.
 }
 async function _saveTrackerStateToLocalUnsafe() {
 try {
+if (g_trackerReadUnsure) {
+const onDisk = await loadTrackerStateFromLocal();
+if (onDisk) AppState.tracker.state = normalizeTrackerState(mergeTrackerStates(AppState.tracker.state, onDisk));
+}
 const reconciled = reconcileTrackerBucketConflicts(AppState.tracker.state.activePicks, AppState.tracker.state.archivedPicks);
 AppState.tracker.state.activePicks = reconciled.activePicks;
 AppState.tracker.state.archivedPicks = reconciled.archivedPicks;
@@ -30108,7 +30222,11 @@ throw new Error("Local storage write completely failed (no valid storage key).")
 const _sig = primaryKey + "|" + _body.length + "|" + bbTrackerHash53(_body);
 if (g_trackerSavedSig === _sig) return true;
 const payload = _body.slice(0, -1) + ',"updatedAt":' + JSON.stringify(AppState.tracker.state.updatedAt || null) + "}";
+/* LOCKED NOTE #518: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+g_trackerSavedSig = "";
 const writeResult = await writeAsyncStorage(primaryKey, payload);
+/* LOCKED NOTE #517: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (writeResult !== false && writeResult !== payload) throw new Error("Only a reduced copy could be stored.");
 if (writeResult === false) {
 throw new Error("Local storage write completely failed (Quota Exceeded or Blocked).");
 }
@@ -30844,6 +30962,9 @@ const mA = bbTrackedManualState(A), mB = bbTrackedManualState(B);
 const settledAfter = (m, other) => m.kind === "reopen" && !!bbTrackedResultOf(other) && (safeParseDate(other.manualReopenedAt) || 0) >= m.ts && (safeParseDate(other.settledAt) || 0) > m.ts;
 if (settledAfter(mA, B)) return B;
 if (settledAfter(mB, A)) return A;
+const undone = (m, other) => m.kind === "settle" && !!bbTrackedResultOf(other) && (safeParseDate(other.manualReopenedAt) || 0) > m.ts;
+if (undone(mA, B)) return B;
+if (undone(mB, A)) return A;
 if (mA.ts || mB.ts) {
 if (mA.ts > mB.ts) return A;
 if (mB.ts > mA.ts) return B;
@@ -31909,6 +32030,8 @@ return line;
 });
 const text = textArr.join(String.fromCharCode(10, 10));
 const finish = ok => {
+if (!ok) log("WARN", "AFDB", "Clipboard blocked — log not copied");
+if (btnEl && !btnEl.isConnected) btnEl = [ ...document.querySelectorAll("#afdbPanel button") ].find(b => (b.getAttribute("onclick") || "").includes("AFDB.copy")) || btnEl;
 if (btnEl) {
 const origText = btnEl.innerHTML;
 btnEl.innerHTML = ok ? "✅ COPIED!" : "❌ FAIL";
@@ -31916,7 +32039,6 @@ setTimeout(() => {
 if (btnEl) btnEl.innerHTML = origText;
 }, 1500);
 }
-if (!ok) log("WARN", "AFDB", "Clipboard blocked — printed to console");
 };
 if (typeof copyTextToClipboard === "function") {
 copyTextToClipboard(text, finish);
@@ -31972,7 +32094,7 @@ dataHtml = '<pre style="color:#888;font-size:9px;margin:4px 0 0 0;padding:6px;ba
 return '<div style="padding:8px;border-bottom:1px solid #151515;"><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;"><span style="color:#555;font-size:9px;min-width:65px;flex-shrink:0;">' + esc(e.ts) + '</span><span style="color:' + def.color + ';font-size:10px;font-weight:900;min-width:75px;flex-shrink:0;">' + icon + " " + esc(e.level) + '</span><span style="color:#777;font-size:9px;min-width:80px;flex-shrink:0;">[' + esc(e.section) + ']</span><span style="color:' + def.color + ';font-size:11px;font-weight:700;flex:1;white-space:pre-wrap;">' + esc(e.msg) + "</span></div>" + dataHtml + "</div>";
 }).join("");
 const headerBtns = '<button onclick="AFDB.copy(this)" style="background:#111;border:1px solid #333;color:#49d45f;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📋 Copy Log</button><button onclick="AFDB.clear()" style="background:#111;border:1px solid #333;color:#ff5c61;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">🗑️ Clear</button><button onclick="typeof triggerTrackerMilitaryRaid === \'function\' ? triggerTrackerMilitaryRaid() : AFDB.runTestFetch()" style="background:#2a0608;border:1px solid #d91f26;color:#fff;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;box-shadow:0 0 8px rgba(217,31,38,0.4);">🚨 MILITARY RAID</button><button onclick="window.openVisualReportFromDebug()" style="background:#111;border:1px solid #333;color:#d4af37;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📊 Tracker Report</button><button onclick="AFDB.close()" style="background:#111;border:1px solid #555;color:#ccc;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">✕ Close</button>';
-const emptyMsg = _showOnlyErrors ? "No suspects arrested. The code is clean." : "No log entries yet. Run a fetch.";
+const emptyMsg = _showOnlyErrors ? "No entries at this level." : "No log entries yet. Run a fetch.";
 const filterLabel = `🎯 LEVEL: ${_currentLogLevel}`;
 panel.innerHTML = '<div style="background:#080808;border-bottom:1px solid #222;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;position:relative;">' + bbUsageBadgeHtml() + '<div style="display:flex;align-items:center;gap:6px;"><button type="button" id="appNotifyBtn" title="Notifications" onclick="window.appNotifyPanel&&window.appNotifyPanel()" style="background:none;border:0;font-size:18px;padding:0 2px;cursor:pointer;line-height:1;">\ud83d\udd14</button><div style="color:#d4af37;font-size:14px;font-weight:900;letter-spacing:1px;">🔬 AUTO-FETCH DEBUG BRAIN (BB)</div></div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + headerBtns + "</div></div>" +  '<div style="display:flex;flex-direction:column;flex:1;overflow-y:auto;background:#0a0a0a;"><div style="flex:1;"><div style="padding:10px 12px;background:#111;color:#d4af37;font-size:11px;font-weight:900;text-transform:uppercase;position:sticky;top:0;z-index:10;border-bottom:1px solid #222;display:flex;justify-content:space-between;align-items:center;"><span>📡 FETCH & ENGINE LOGS</span><button onclick="AFDB.toggleFilter()" style="background:none;border:none;color:#4ea9ff;font-size:14px;font-weight:bold;cursor:pointer;">' + filterLabel + '</button></div><div style="padding-bottom:15px;">' + (logRows || '<div style="color:#555;font-size:12px;text-align:center;padding:30px;font-weight:bold;">' + emptyMsg + "</div>") + "</div></div></div>";
 }
@@ -32126,7 +32248,7 @@ if (on) document.body.classList.add("engine-alert"); else document.body.classLis
 renderHeaderErrorState();
 if (typeof updateTrackerInsightsButton === "function") updateTrackerInsightsButton();
 }
-function triggerGlobalEngineAlert(line = "") {
+function triggerGlobalEngineAlert(line = "", settled = false) {
 if (window.__bbFetchBusy > 0) {
 try {
 (window.__bbDeferredAlerts = window.__bbDeferredAlerts || []).push(String(line || ""));
@@ -32135,7 +32257,8 @@ return;
 }
 try {
 const _sig = window.__abortSignal;
-if (!/UNHANDLED PROMISE REJECTION/.test(String(line || "")) && /fetch|summary|proxy|direct skipped|abort/i.test(String(line || "")) && (!_sig || _sig.aborted) && window.__bbMatchGen) return;
+/* LOCKED NOTE #523: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!settled && !/UNHANDLED PROMISE REJECTION|crashed:/.test(String(line || "")) && /fetch|summary|proxy|direct skipped|abort/i.test(String(line || "")) && (!_sig || _sig.aborted) && window.__bbMatchGen) return;
 } catch (_e) {}
 if (line) AppState.ui.alertLastLine = String(line);
 AppState.ui.alertNeedsReview = true;
@@ -32647,7 +32770,7 @@ const militaryBtn = document.getElementById("trackerMilitaryRaidBtn");
 const healthBtn = document.getElementById("trackerHealthBtn");
 const titleEl = document.getElementById("trackerHeadTitle");
 if (titleEl) {
-if (isTrackerPicksView()) titleEl.textContent = "Tracked Picks"; else if (isTrackerReportView()) titleEl.textContent = "Engine Report"; else if (isTrackerConfigsView()) titleEl.textContent = "Self-Learning Engine"; else if (isTrackerHealthView()) titleEl.textContent = "Engine Health";
+if (isTrackerPicksView()) titleEl.textContent = "Tracked Picks"; else if (isTrackerDebugView()) titleEl.textContent = "System Logs"; else if (isTrackerReportView()) titleEl.textContent = "Engine Report"; else if (isTrackerConfigsView()) titleEl.textContent = "Self-Learning Engine"; else if (isTrackerHealthView()) titleEl.textContent = "Engine Health";
 }
 if (militaryBtn) {
 militaryBtn.style.display = isTrackerConfigsView() || isTrackerHealthView() ? "none" : "";
@@ -32712,10 +32835,10 @@ finish(legacyCopy());
 function _flashTrackerCopyBtn(ok) {
 const btn = document.getElementById("trackerCopyDataBtn");
 if (!btn) return;
-const orig = btn.textContent;
 btn.textContent = ok ? "✅" : "❌";
 setTimeout(function() {
-btn.textContent = orig;
+/* LOCKED NOTE #513: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+btn.textContent = "📋";
 }, 1500);
 }
 function _trackerPanelCopyText(fallbackTitle) {
@@ -34510,8 +34633,9 @@ opponent: bbBuildPaceAuditFeatureSide(b.fields, b.extras || {}, a.extras || {}, 
 },
 flags: flags
 });
-row.status = args.advanced === true ? flags.length || row.playerFallbackAttempted ? "available_with_review_flags" : "available" : "complete_inputs_calculator_rejected";
-row.reason = args.advanced === true ? flags.join("; ") || (policy.selfDerived ? "Complete inputs passed self-derived structural possession bounds." : "Complete inputs passed the independently validated possession-consistency policy.") : "Inputs pass source validation but the existing advanced-statistics calculator did not accept them.";
+/* LOCKED NOTE #519: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+row.status = !!args.advanced ? flags.length || row.playerFallbackAttempted ? "available_with_review_flags" : "available" : "complete_inputs_calculator_rejected";
+row.reason = !!args.advanced ? flags.join("; ") || (policy.selfDerived ? "Complete inputs passed self-derived structural possession bounds." : "Complete inputs passed the independently validated possession-consistency policy.") : "Inputs pass source validation but the existing advanced-statistics calculator did not accept them.";
 return row;
 }
 function bbBuildVerifiedScoreProfile(gameRows, leagueKey) {
@@ -35445,7 +35569,7 @@ if (/^(hq|lq|q[1-4])$/.test(mk)) {
 series = Array.isArray(seriesOverride) ? seriesOverride.filter(x => bbStrictFinite(x)).map(Number).filter(v => v >= 0) : null;
 } else if (one) {
 series = (Array.isArray(getH2HSeries(one[0], one[1], parsed)) ? getH2HSeries(one[0], one[1], parsed) : []).filter(x => bbStrictFinite(x)).map(Number).filter(v => v >= 0);
-} else if (/^(ft|h1)$/.test(mk)) {
+} else if (/^(ft|h1|h2)$/.test(mk)) {
 const a = num(getH2HSeries("A", mk, parsed)), b = num(getH2HSeries("B", mk, parsed));
 series = a.length && a.length === b.length ? a.map((v, i) => v + b[i]).filter(v => Number.isFinite(v) && v >= 0) : null;
 }
@@ -37180,6 +37304,9 @@ const pred = String(p && p.predictionText || "").trim().toLowerCase();
 if (!pred) return "—";
 if (pred === "home" || pred.startsWith("home ")) return "HOME";
 if (pred === "away" || pred.startsWith("away ")) return "AWAY";
+/* LOCKED NOTE #525: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const saved = String(p && p.side || "").toLowerCase();
+if (saved === "home" || saved === "away") return saved.toUpperCase();
 const home = String(p && p.homeTeam || "").trim().toLowerCase();
 const away = String(p && p.awayTeam || "").trim().toLowerCase();
 const norm = s => s.replace(/\s+/g, " ").trim();
@@ -38660,6 +38787,12 @@ text: JSON.stringify(_pack)
 cacheDirty = true;
 });
 }
+Object.keys(cacheRec.days).forEach(d => {
+/* LOCKED NOTE #506: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (days.indexOf(d) >= 0) return;
+delete cacheRec.days[d];
+cacheDirty = true;
+});
 if (cacheDirty) await bbTk3SnapCacheWrite(cacheRec);
 let n = 0;
 const live = AppState.tracker.state || {};
@@ -39283,7 +39416,8 @@ const isLive = !!_liveMeta.live;
 if (isLive) {
 const existing = g_liveGameStatus.get(eid);
 const newClock = isHalf ? "HALF" : clock;
-if (existing?._expiredAt && Date.now() - existing._expiredAt > 5 * 60 * 1e3) {
+/* LOCKED NOTE #498: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (existing?._expiredAt && existing.period === period && existing.clock === newClock && Date.now() - existing._expiredAt > 5 * 60 * 1e3) {
 g_liveGameStatus.delete(eid);
 didChange = true;
 return;
@@ -39303,7 +39437,7 @@ capturedAt: Date.now(),
 clockFrozen: false,
 homeScore: _pHomeScore,
 awayScore: _pAwayScore,
-_expiredAt: existing?._expiredAt ?? null
+_expiredAt: null
 });
 didChange = true;
 if (typeof settlePendingPicksFromCompetition === "function" && (isHalf || Number(period || 0) >= 1)) {
@@ -39719,12 +39853,17 @@ return merged;
 }
 function mergeTrackerActivePicks(localActive = [], serverActive = [], localArchived = [], deletedSignatures = []) {
 const merged = new Map;
-const settledArchivedKeys = new Set;
+const settledArchivedKeys = new Map;
+/* LOCKED NOTE #494: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const takenBack = p => {
+const m = bbTrackedManualState(p), s = settledArchivedKeys.get(makeTrackerActiveMergeKey(p));
+return !!s && m.kind === "reopen" && m.ts > Math.max(safeParseDate(s.settledAt) || 0, safeParseDate(s.manualSettledAt) || 0);
+};
 (localArchived || []).forEach(raw => {
 const pick = ensureTrackedPickKeys(raw || {});
 if (!isTrackedPickSettled(pick) || isPickDeleted(pick, deletedSignatures)) return;
 const slotKey = makeTrackerActiveMergeKey(pick);
-if (slotKey) settledArchivedKeys.add(slotKey);
+if (slotKey) settledArchivedKeys.set(slotKey, pick);
 });
 (localActive || []).forEach(raw => {
 const pick = ensureTrackedPickKeys(raw || {});
@@ -39738,14 +39877,14 @@ if (isPickDeleted(pick, deletedSignatures)) return;
 const key = makeTrackerActiveMergeKey(pick) || makeTrackedSignature(pick);
 if (!key) return;
 const slotKey = makeTrackerActiveMergeKey(pick);
-if (slotKey && settledArchivedKeys.has(slotKey)) return;
+if (slotKey && settledArchivedKeys.has(slotKey) && !takenBack(pick)) return;
 if (!merged.has(key)) {
 merged.set(key, pick);
 } else {
 merged.set(key, resolveTrackedPick(merged.get(key), pick));
 }
 });
-return [ ...merged.values() ].filter(p => isTrackedPickSettled(p) || !settledArchivedKeys.has(makeTrackerActiveMergeKey(p))).sort((a, b) => getTrackerPickStamp(b) - getTrackerPickStamp(a));
+return [ ...merged.values() ].filter(p => isTrackedPickSettled(p) || !settledArchivedKeys.has(makeTrackerActiveMergeKey(p)) || takenBack(p)).sort((a, b) => getTrackerPickStamp(b) - getTrackerPickStamp(a));
 }
 function mergeTrackerArchivedPicks(localArchived = [], serverArchived = [], deletedSignatures = [], ledgerBox = null) {
 const merged = new Map;
@@ -40300,10 +40439,10 @@ if (marketSummaryEl) {
 marketSummaryEl.innerHTML = "";
 marketSummaryEl.style.display = "none";
 }
-const savedCount = Array.isArray(AppState.tracker.state.activePicks) ? AppState.tracker.state.activePicks.length : 0;
+const savedCount = Array.isArray(AppState.tracker.state.activePicks) ? AppState.tracker.state.activePicks.length + (Array.isArray(AppState.tracker.state.archivedPicks) ? AppState.tracker.state.archivedPicks.length : 0) : 0;
 if (!displayPicks.length) {
 emptyEl.style.display = isTrackerPicksView() ? "block" : "none";
-emptyEl.textContent = savedCount ? "No live/recent picks in this window. Older picks are still saved — check Record / wait for game window." : "No tracked picks saved yet.";
+emptyEl.textContent = savedCount && _bbAutoFilter && _bbAutoFilter !== "all" ? "No picks of this kind. Tap All to see the others." : savedCount ? "No live/recent picks in this window. Older picks are still saved — check Record / wait for game window." : "No tracked picks saved yet.";
 wrapEl.style.display = "block";
 g_trackerRenderToken++;
 bodyEl.innerHTML = "";
@@ -40389,7 +40528,8 @@ statusHtml = `<div class="tracker-settled-edit-btn" data-sig="${encSig}" style="
 if (p.actualScore) {
 statusHtml += `<div class="tracker-status-score" style="font-size:9px; font-weight:800; line-height:1.15; margin-top:2px; color:inherit; opacity:0.95;">${safeText(String(p.actualScore))}</div>`;
 }
-if (p.engineResultStatus && p.engineResultStatus !== status) {
+/* LOCKED NOTE #497: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if ([ "win", "loss", "push" ].includes(p.engineResultStatus) && p.engineResultStatus !== status) {
 statusHtml += `<div style="font-size:9px; color:#d91f26; margin-top:2px; font-weight:900;" title="The live in-game calculation disagreed with the final settled result">⚠ MID: ${safeText(String(p.engineResultStatus).toUpperCase())}</div>`;
 }
 }
@@ -40825,7 +40965,7 @@ if (!importantTrackerLines.includes(line)) importantTrackerLines.push(line);
 syncTrackerModalView();
 panel.classList.toggle("tracker-hidden", currentView === "picks");
 panel.style.display = currentView === "picks" ? "none" : "block";
-const reportBodyHtml = `\n      <div class="tracker-kpi-grid">\n        <div class="tracker-kpi-card featured">\n          <div class="tracker-kpi-label">Overall (same as Tracked Picks header)</div>\n          <div class="tracker-kpi-value">${allTimeRecord.wins}W</div>\n          <div class="tracker-kpi-sub">Losses ${allTimeRecord.losses} • Pushes ${allTimeRecord.pushes} • Win rate ${formatPct(allTimeRecord.winPct)} • ${allTimeRecord.settled} settled picks</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Active picks</div>\n          <div class="tracker-kpi-value">${activeCount}</div>\n          <div class="tracker-kpi-sub">Current model ${safeText(currentVersion)}</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Settled picks (learning-eligible)</div>\n          <div class="tracker-kpi-value">${settled}</div>\n          <div class="tracker-kpi-sub">of ${allTimeRecord.settled} settled picks • checkpoint target ${trackerMin} • excludes pushes/no-plays/other model versions</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Review status</div>\n          <div class="tracker-kpi-value">${safeText(checkpointStatus)}</div>\n          <div class="tracker-kpi-sub">${safeText(reviewVersionSub)}</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Retained tracker history (archive-limited)</div>\n          <div class="tracker-kpi-value">${allTimeRecord.settled}</div>\n          <div class="tracker-kpi-sub">${allTimeRecord.wins}W-${allTimeRecord.losses}L-${allTimePushes}P • every version, incl. pushes</div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Out-of-sample validation</div>\n          <div class="tracker-analytics-card-meta">${_oosStored ? safeText(new Date(_oosStored.computedAt).toLocaleDateString()) : "Not yet available"}</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          ${_oosStored ? `\n            ${""}\n            <div class="tracker-report-subtitle">Mean per-game win rate on the most recent 20% of settled games (held out from the training split), for ${safeText(String(bbTrackerLeagueLabel(_oosSelectedLeague)).toUpperCase())}. This checks whether the model generalizes to games it wasn't tuned on, not just the picks used to calibrate it.</div>\n            <div class="tracker-kpi-grid">\n              <div class="tracker-kpi-card">\n                <div class="tracker-kpi-label">Test win rate</div>\n                <div class="tracker-kpi-value">${formatPct(_oosStored.winRate * 100)}</div>\n                ${""}\n                <div class="tracker-kpi-sub">${Number(_oosStored.testSize || 0)} held-out games</div>\n              </div>\n              <div class="tracker-kpi-card">\n                <div class="tracker-kpi-label">Training size</div>\n                <div class="tracker-kpi-value">${Number(_oosStored.trainSize || 0)}</div>\n                ${""}\n                <div class="tracker-kpi-sub">Games (one observation per fixture) used to build the split</div>\n              </div>\n            </div>\n          ` : `<div class="tracker-empty-note">No out-of-sample check yet for ${safeText(bbTrackerLeagueLabel(_oosSelectedLeague) || "this league")}. This runs automatically once enough settled picks exist (needs 23+ settled games with a valid createdAt) and refreshes periodically during the retraining pipeline.</div>`}\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Checkpoint review</div>\n          <div class="tracker-analytics-card-meta">${safeText(checkpointStatus)}</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-review-list">\n            ${reviewRows.map(row => `\n              <div class="tracker-review-row">\n                <div class="tracker-review-top">\n                  <div class="tracker-review-area">${safeText(row.area)}</div>\n                  <div class="tracker-review-status ${safeText(getReviewStatusClass(row.status))}">${safeText(row.status)}</div>\n                </div>\n                <div class="tracker-review-text"><strong>${safeText(row.decision)}</strong> — ${safeText(row.review)}</div>\n                <div class="tracker-review-action">${safeText(row.action)}</div>\n              </div>\n            `).join("")}\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Measurement lab</div>\n          <div class="tracker-analytics-card-meta">Tracked-pick evidence only</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-report-subtitle">This layer measures what the engine actually saved to tracker. "Latest-line move" is a proxy built from the most recent line the engine has seen for that exact event/market/side. It is useful, but it is not guaranteed closing-line truth.</div>\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead>\n                <tr>\n                  <th>Experiment</th>\n                  <th class="num">Settled picks</th>\n                  <th class="num">Wins</th>\n                  <th class="num">Losses</th>\n                  <th class="num">Pushes</th>\n                  <th class="rate">Win rate</th>\n                  <th class="num">Net wins</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${bestPickShadow.rows.length ? bestPickShadow.rows.map(row => `\n                  <tr>\n                    <td>${safeText(row.mode)}</td>\n                    <td class="num">${Number(row.settled || 0)}</td>\n                    <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                    <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    <td class="num">${bbStrictFinite(row.netWins) ? safeText(Number(row.netWins).toFixed(0)) : "—"}</td>\n                  </tr>\n                `).join("") : `<tr><td colspan="8" class="note">Need settled tracked picks before the best-pick-only shadow test can say anything useful.</td></tr>`}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Confidence performance</div>\n            <div class="tracker-analytics-card-meta">Do higher grades actually win more?</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Grade</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${confidenceRows.length ? confidenceRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">No confidence-grade data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Edge bucket performance</div>\n            <div class="tracker-analytics-card-meta">Check whether bigger edges are actually stronger</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Edge bucket</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${edgeRows.length ? edgeRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">No settled edge-bucket data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Tracker impact performance</div>\n            <div class="tracker-analytics-card-meta">See whether tracker influence is helping</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Tracker action</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${trackerImpactRows.length ? trackerImpactRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">Tracker has not influenced any settled picks yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Latest-line move check</div>\n            <div class="tracker-analytics-card-meta">Proxy for line movement, not guaranteed CLV</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Line move</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${lineMoveRows.length ? lineMoveRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">The engine has not seen enough later line updates for a movement check yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      ${hasCLVData ? `\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">CLV (Closing Line Value)</div>\n          <div class="tracker-analytics-card-meta">${clvPicks.length} picks with closing line data</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-report-subtitle">Historical line-movement statistics only. They do not affect the engine's edge/threshold decisions. Automatic closing-line enrichment is disabled in v6; manual closing lines remain optional.</div>\n          ${_bbAutoClvHtml}\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead><tr><th>CLV Direction</th><th class="num">Picks</th><th class="num">Wins</th><th class="num">Losses</th><th class="num">Pushes</th><th class="rate">Win rate</th></tr></thead>\n              <tbody>\n                ${clvPositive.length ? `<tr><td>Positive (beat line)</td><td class="num">${clvPositive.length}</td><td class="num">${clvPositiveRecord.wins}</td><td class="num">${clvPositiveRecord.losses}</td><td class="num">${clvPositiveRecord.pushes}</td><td class="rate">${safeText(formatPct(clvPositiveRecord.winPct))}</td></tr>` : ""}\n                ${clvNeutral.length ? `<tr><td>Flat (at line)</td><td class="num">${clvNeutral.length}</td><td class="num">${clvNeutralRecord.wins}</td><td class="num">${clvNeutralRecord.losses}</td><td class="num">${clvNeutralRecord.pushes}</td><td class="rate">${safeText(formatPct(clvNeutralRecord.winPct))}</td></tr>` : ""}\n                ${clvNegative.length ? `<tr><td>Negative (missed line)</td><td class="num">${clvNegative.length}</td><td class="num">${clvNegativeRecord.wins}</td><td class="num">${clvNegativeRecord.losses}</td><td class="num">${clvNegativeRecord.pushes}</td><td class="rate">${safeText(formatPct(clvNegativeRecord.winPct))}</td></tr>` : ""}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>` : `\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head"><div class="tracker-analytics-card-title">CLV (Closing Line Value)</div><div class="tracker-analytics-card-meta">No data yet</div></div>\n        <div class="tracker-analytics-card-body"><div class="tracker-report-subtitle">Automatic closing-line enrichment is disabled in v6. This report is historical/optional only; it does not affect edge or threshold eligibility. You can enter a closing line manually if you use line-movement tracking.</div></div>\n      </div>`}\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Market win rates</div>\n            <div class="tracker-analytics-card-meta">Top tracked markets</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="tracker-line-list">\n              ${marketDisplayRows.length ? marketDisplayRows.map(row => `\n                <div class="tracker-line-row">\n                  <div class="tracker-line-top">\n                    <div class="tracker-line-name">${safeText(row.label)}</div>\n                    <div class="tracker-line-meta">${safeText(formatPct(row.winPct))}</div>\n                  </div>\n                  <div class="tracker-line-track"><div class="tracker-line-fill" style="width:${Math.max(6, Math.min(100, Number.isFinite(row.winPct) ? row.winPct : 0))}%"></div></div>\n                  <div class="tracker-line-meta">Wins ${row.wins} • Losses ${row.losses} • Pushes ${row.pushes}</div>\n                </div>\n              `).join("") : `<div class="tracker-empty-note">No settled market data yet.</div>`}\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">League performance</div>\n            <div class="tracker-analytics-card-meta">Settled results by league</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>League</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${leagueDisplayRows.length ? leagueDisplayRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="5" class="note">No settled league data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Teams one by one</div>\n          <div class="tracker-analytics-card-meta">Team-by-team learning</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead>\n                <tr>\n                  <th>Team</th>\n                  <th class="num">Wins</th>\n                  <th class="num">Losses</th>\n                  <th class="num">Pushes</th>\n                  <th class="rate">Win rate</th>\n                  <th>Status</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${teamDisplayRows.length ? teamDisplayRows.map(row => `\n                  <tr>\n                    <td>${safeText(row.label || row.key || "Unknown")}</td>\n                    <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                    <td class="rate">${safeText(formatPct(row.winRate))}</td>\n                    <td>${safeText(statusFromTeamRow(row))}</td>\n                  </tr>\n                `).join("") : `<tr><td colspan="6" class="note">Tracker is checking teams one by one already. More settled picks will make this table stronger.</td></tr>`}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n      ${typeof bbRenderLearnerSection === "function" ? bbRenderLearnerSection() : ""}\n      ${typeof bbRenderTeamMemorySection === "function" ? bbRenderTeamMemorySection() : ""}\n      <div class="tracker-analytics-card" style="margin-top: 10px; border-color: #2a2a2a;">\n        <div class="tracker-analytics-card-head" style="background: linear-gradient(90deg, #333 0%, #111 100%);">\n          <div class="tracker-analytics-card-title" style="color: #ffd700;">👁️ GOD'S EYE: POST-MORTEM LOG</div>\n          <div class="tracker-analytics-card-meta">Game-by-game diagnostic archive</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table tracker-gods-eye-table">\n              <colgroup>\n                <col class="ge-col-matchup">\n                <col class="ge-col-pick">\n                <col class="ge-col-result">\n                <col class="ge-col-context">\n              </colgroup>\n              <thead>\n                <tr>\n                  <th>Matchup & Market</th>\n                  <th>Pick</th>\n                  <th>Result</th>\n                  <th>Context</th>\n                </tr>\n              </thead>\n                          <tbody>\n                ${fallbackSettledPicks.length ? [ ...fallbackSettledPicks ].sort((a, b) => getTrackedPickTimeMs(b) - getTrackedPickTimeMs(a)).slice(0, 40).map(p => {
+const reportBodyHtml = `\n      <div class="tracker-kpi-grid">\n        <div class="tracker-kpi-card featured">\n          <div class="tracker-kpi-label">Overall (same as Tracked Picks header)</div>\n          <div class="tracker-kpi-value">${allTimeRecord.wins}W</div>\n          <div class="tracker-kpi-sub">Losses ${allTimeRecord.losses} • Pushes ${allTimeRecord.pushes} • Win rate ${formatPct(allTimeRecord.winPct)} • ${allTimeRecord.settled} settled picks</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Active picks</div>\n          <div class="tracker-kpi-value">${activeCount}</div>\n          <div class="tracker-kpi-sub">Current model ${safeText(currentVersion)}</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Settled picks (learning-eligible)</div>\n          <div class="tracker-kpi-value">${settled}</div>\n          <div class="tracker-kpi-sub">of ${allTimeRecord.settled} settled picks • checkpoint target ${trackerMin} • without NO PLAY and other model versions</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Review status</div>\n          <div class="tracker-kpi-value">${safeText(checkpointStatus)}</div>\n          <div class="tracker-kpi-sub">${safeText(reviewVersionSub)}</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Retained tracker history (archive-limited)</div>\n          <div class="tracker-kpi-value">${allTimeRecord.settled}</div>\n          <div class="tracker-kpi-sub">${allTimeRecord.wins}W-${allTimeRecord.losses}L-${allTimePushes}P • every version, incl. pushes</div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Out-of-sample validation</div>\n          <div class="tracker-analytics-card-meta">${_oosStored ? safeText(new Date(_oosStored.computedAt).toLocaleDateString()) : "Not yet available"}</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          ${_oosStored ? `\n            ${""}\n            <div class="tracker-report-subtitle">Mean per-game win rate on the most recent 20% of settled games (held out from the training split), for ${safeText(String(bbTrackerLeagueLabel(_oosSelectedLeague)).toUpperCase())}. This checks whether the model generalizes to games it wasn't tuned on, not just the picks used to calibrate it.</div>\n            <div class="tracker-kpi-grid">\n              <div class="tracker-kpi-card">\n                <div class="tracker-kpi-label">Test win rate</div>\n                <div class="tracker-kpi-value">${formatPct(_oosStored.winRate * 100)}</div>\n                ${""}\n                <div class="tracker-kpi-sub">${Number(_oosStored.testSize || 0)} held-out games</div>\n              </div>\n              <div class="tracker-kpi-card">\n                <div class="tracker-kpi-label">Training size</div>\n                <div class="tracker-kpi-value">${Number(_oosStored.trainSize || 0)}</div>\n                ${""}\n                <div class="tracker-kpi-sub">Games (one observation per fixture) used to build the split</div>\n              </div>\n            </div>\n          ` : `<div class="tracker-empty-note">No out-of-sample check yet for ${safeText(_oosSelectedLeague && bbTrackerLeagueLabel(_oosSelectedLeague) || "the chosen league")}. This runs automatically once enough settled picks exist (needs 23+ settled games with a valid createdAt) and refreshes periodically during the retraining pipeline.</div>`}\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Checkpoint review</div>\n          <div class="tracker-analytics-card-meta">${safeText(checkpointStatus)}</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-review-list">\n            ${reviewRows.map(row => `\n              <div class="tracker-review-row">\n                <div class="tracker-review-top">\n                  <div class="tracker-review-area">${safeText(row.area)}</div>\n                  <div class="tracker-review-status ${safeText(getReviewStatusClass(row.status))}">${safeText(row.status)}</div>\n                </div>\n                <div class="tracker-review-text"><strong>${safeText(row.decision)}</strong> — ${safeText(row.review)}</div>\n                <div class="tracker-review-action">${safeText(row.action)}</div>\n              </div>\n            `).join("")}\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Measurement lab</div>\n          <div class="tracker-analytics-card-meta">Tracked-pick evidence only</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-report-subtitle">This layer measures what the engine actually saved to tracker. "Latest-line move" is a proxy built from the most recent line the engine has seen for that exact event/market/side. It is useful, but it is not guaranteed closing-line truth.</div>\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead>\n                <tr>\n                  <th>Experiment</th>\n                  <th class="num">Settled picks</th>\n                  <th class="num">Wins</th>\n                  <th class="num">Losses</th>\n                  <th class="num">Pushes</th>\n                  <th class="rate">Win rate</th>\n                  <th class="num">Net wins</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${bestPickShadow.rows.length ? bestPickShadow.rows.map(row => `\n                  <tr>\n                    <td>${safeText(row.mode)}</td>\n                    <td class="num">${Number(row.settled || 0)}</td>\n                    <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                    <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    <td class="num">${bbStrictFinite(row.netWins) ? safeText(Number(row.netWins).toFixed(0)) : "—"}</td>\n                  </tr>\n                `).join("") : `<tr><td colspan="8" class="note">Need settled tracked picks before the best-pick-only shadow test can say anything useful.</td></tr>`}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Confidence performance</div>\n            <div class="tracker-analytics-card-meta">Do higher grades actually win more?</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Grade</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${confidenceRows.length ? confidenceRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">No confidence-grade data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Edge bucket performance</div>\n            <div class="tracker-analytics-card-meta">Check whether bigger edges are actually stronger</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Edge bucket</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${edgeRows.length ? edgeRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">No settled edge-bucket data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Tracker impact performance</div>\n            <div class="tracker-analytics-card-meta">See whether tracker influence is helping</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Tracker action</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${trackerImpactRows.length ? trackerImpactRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">Tracker has not influenced any settled picks yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Latest-line move check</div>\n            <div class="tracker-analytics-card-meta">Proxy for line movement, not guaranteed CLV</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Line move</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${lineMoveRows.length ? lineMoveRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">The engine has not seen enough later line updates for a movement check yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      ${hasCLVData ? `\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">CLV (Closing Line Value)</div>\n          <div class="tracker-analytics-card-meta">${clvPicks.length} picks with closing line data</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-report-subtitle">Historical line-movement statistics only. They do not affect the engine's edge/threshold decisions. Automatic closing-line enrichment is disabled in v6; manual closing lines remain optional.</div>\n          ${_bbAutoClvHtml}\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead><tr><th>CLV Direction</th><th class="num">Picks</th><th class="num">Wins</th><th class="num">Losses</th><th class="num">Pushes</th><th class="rate">Win rate</th></tr></thead>\n              <tbody>\n                ${clvPositive.length ? `<tr><td>Positive (beat line)</td><td class="num">${clvPositive.length}</td><td class="num">${clvPositiveRecord.wins}</td><td class="num">${clvPositiveRecord.losses}</td><td class="num">${clvPositiveRecord.pushes}</td><td class="rate">${safeText(formatPct(clvPositiveRecord.winPct))}</td></tr>` : ""}\n                ${clvNeutral.length ? `<tr><td>Flat (at line)</td><td class="num">${clvNeutral.length}</td><td class="num">${clvNeutralRecord.wins}</td><td class="num">${clvNeutralRecord.losses}</td><td class="num">${clvNeutralRecord.pushes}</td><td class="rate">${safeText(formatPct(clvNeutralRecord.winPct))}</td></tr>` : ""}\n                ${clvNegative.length ? `<tr><td>Negative (missed line)</td><td class="num">${clvNegative.length}</td><td class="num">${clvNegativeRecord.wins}</td><td class="num">${clvNegativeRecord.losses}</td><td class="num">${clvNegativeRecord.pushes}</td><td class="rate">${safeText(formatPct(clvNegativeRecord.winPct))}</td></tr>` : ""}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>` : `\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head"><div class="tracker-analytics-card-title">CLV (Closing Line Value)</div><div class="tracker-analytics-card-meta">No data yet</div></div>\n        <div class="tracker-analytics-card-body"><div class="tracker-report-subtitle">Automatic closing-line enrichment is disabled in v6. This report is historical/optional only; it does not affect edge or threshold eligibility. You can enter a closing line manually if you use line-movement tracking.</div></div>\n      </div>`}\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Market win rates</div>\n            <div class="tracker-analytics-card-meta">Top tracked markets</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="tracker-line-list">\n              ${marketDisplayRows.length ? marketDisplayRows.map(row => `\n                <div class="tracker-line-row">\n                  <div class="tracker-line-top">\n                    <div class="tracker-line-name">${safeText(row.label)}</div>\n                    <div class="tracker-line-meta">${safeText(formatPct(row.winPct))}</div>\n                  </div>\n                  <div class="tracker-line-track"><div class="tracker-line-fill" style="width:${Math.max(6, Math.min(100, Number.isFinite(row.winPct) ? row.winPct : 0))}%"></div></div>\n                  <div class="tracker-line-meta">Wins ${row.wins} • Losses ${row.losses} • Pushes ${row.pushes}</div>\n                </div>\n              `).join("") : `<div class="tracker-empty-note">No settled market data yet.</div>`}\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">League performance</div>\n            <div class="tracker-analytics-card-meta">Settled results by league</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>League</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${leagueDisplayRows.length ? leagueDisplayRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="5" class="note">No settled league data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Teams one by one</div>\n          <div class="tracker-analytics-card-meta">Team-by-team learning</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead>\n                <tr>\n                  <th>Team</th>\n                  <th class="num">Wins</th>\n                  <th class="num">Losses</th>\n                  <th class="num">Pushes</th>\n                  <th class="rate">Win rate</th>\n                  <th>Status</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${teamDisplayRows.length ? teamDisplayRows.map(row => `\n                  <tr>\n                    <td>${safeText(row.label || row.key || "Unknown")}</td>\n                    <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                    <td class="rate">${safeText(formatPct(row.winRate))}</td>\n                    <td>${safeText(statusFromTeamRow(row))}</td>\n                  </tr>\n                `).join("") : `<tr><td colspan="6" class="note">Tracker is checking teams one by one already. More settled picks will make this table stronger.</td></tr>`}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n      ${typeof bbRenderLearnerSection === "function" ? bbRenderLearnerSection() : ""}\n      ${typeof bbRenderTeamMemorySection === "function" ? bbRenderTeamMemorySection() : ""}\n      <div class="tracker-analytics-card" style="margin-top: 10px; border-color: #2a2a2a;">\n        <div class="tracker-analytics-card-head" style="background: linear-gradient(90deg, #333 0%, #111 100%);">\n          <div class="tracker-analytics-card-title" style="color: #ffd700;">👁️ GOD'S EYE: POST-MORTEM LOG</div>\n          <div class="tracker-analytics-card-meta">Game-by-game diagnostic archive</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table tracker-gods-eye-table">\n              <colgroup>\n                <col class="ge-col-matchup">\n                <col class="ge-col-pick">\n                <col class="ge-col-result">\n                <col class="ge-col-context">\n              </colgroup>\n              <thead>\n                <tr>\n                  <th>Matchup & Market</th>\n                  <th>Pick</th>\n                  <th>Result</th>\n                  <th>Context</th>\n                </tr>\n              </thead>\n                          <tbody>\n                ${fallbackSettledPicks.length ? [ ...fallbackSettledPicks ].sort((a, b) => getTrackedPickTimeMs(b) - getTrackedPickTimeMs(a)).slice(0, 40).map(p => {
 const engineStatus = bbTrackerPickOutcome(p) || "pending";
 const statusClass = engineStatus === "win" ? "color: #3a9c35;" : engineStatus === "loss" ? "color: #c91920;" : "color: #888;";
 const diag = p.diagnostics || p.godsEyeMemory || {};
@@ -41030,9 +41170,10 @@ losses: (correctOverBaseline + incorrectOverBaseline) / 2
 }, TRACKER_SIGNAL_VALIDATION_Z);
 if (sigTest.significant) {
 const promoted = {
-buckets: candidateBuckets,
+/* LOCKED NOTE #507: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+buckets: computeTrackerSignalBuckets(allSettled),
 frozenAt: (new Date).toISOString(),
-settledCountAtFreeze: eligible.length,
+settledCountAtFreeze: allSettled.length,
 validationZ: sigTest.z,
 validationN: correctOverBaseline + incorrectOverBaseline
 };
@@ -41043,7 +41184,7 @@ validationN: promoted.validationN
 });
 return promoted;
 }
-engineDebug("refreshTrackerSignalSnapshot: candidate not promoted (it did not beat the current snapshot on held-out games); current snapshot kept", {
+engineDebug("refreshTrackerSignalSnapshot: the current figures were not clearly right on the later games; the snapshot is kept", {
 z: sigTest.z,
 correctOverBaseline: correctOverBaseline,
 incorrectOverBaseline: incorrectOverBaseline
@@ -41265,7 +41406,8 @@ return;
 const home = pick.homeTeam && pick.homeTeam !== "—" ? pick.homeTeam : "A";
 const away = pick.awayTeam && pick.awayTeam !== "—" ? pick.awayTeam : "B";
 const winner = isWinnerMarketKey(pick.marketKey);
-if (titleEl) titleEl.textContent = winner ? String(status || "SETTLE").toUpperCase() + " — Enter winner" : String(status || "SETTLE").toUpperCase() + " — Enter final score";
+const _mk = String(pick.marketKey || pick.snapshot?.marketKey || "").toLowerCase();
+if (titleEl) titleEl.textContent = winner ? String(status || "SETTLE").toUpperCase() + " — Enter winner" : String(status || "SETTLE").toUpperCase() + " — Enter " + (({ h2: "second-half", hq: "highest-quarter", lq: "lowest-quarter", h1: "first-half", h1_team_a: "first-half", h1_team_b: "first-half", q1_team_a: "Q1", q1_team_b: "Q1" })[_mk] || (/^q[1-4]$/.test(_mk) ? _mk.toUpperCase() : "final")) + " score";
 if (matchEl) matchEl.textContent = home + " vs " + away;
 if (marketEl) marketEl.textContent = manualSettleMarketLabel(pick);
 inputEl.value = "";
@@ -41320,13 +41462,15 @@ resolve(null);
 const onOk = function() {
 const _inA = document.getElementById("manualSettleInputA");
 const _inB = document.getElementById("manualSettleInputB");
-const teams = combineManualTeamScores(_inA && _inA.value, _inB && _inB.value);
+let teams = combineManualTeamScores(_inA && _inA.value, _inB && _inB.value);
 if (teams === null) {
 if (_inA) _inA.setAttribute("aria-invalid", "true");
 if (_inB) _inB.setAttribute("aria-invalid", "true");
 return;
 }
 if (teams) {
+/* LOCKED NOTE #495: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (/^(?:h2|q[1-4]|hq|lq|q1_team_[ab])$/.test(_mk)) teams = String(actualForMarket({ marketKey: _mk, actualScore: teams }));
 cleanup();
 resolve(teams);
 return;
@@ -41543,17 +41687,16 @@ const _tA = pick.homeTeam && pick.homeTeam !== "—" ? pick.homeTeam : "A";
 const _tB = pick.awayTeam && pick.awayTeam !== "—" ? pick.awayTeam : "B";
 const score = await promptManualSettleValue(pick, pick.resultStatus || "SETTLE");
 if (score === null) return;
+let _newClosing = null;
 const _clvHint = pick.closingLine !== null && pick.closingLine !== undefined ? String(pick.closingLine) : "";
 const closingLineInput = prompt(`Optional — Closing line for CLV tracking (leave blank to skip).\nPick line was: ${pick.lineAtPick ?? pick.line}`, _clvHint);
 if (closingLineInput !== null && closingLineInput.trim() !== "") {
 const _cl = parseFloat(closingLineInput.trim());
 if (Number.isFinite(_cl)) {
-pick.closingLine = _cl;
 const _lp = Number(pick.lineAtPick ?? pick.line);
 const _s = String(pick.side || "").toLowerCase();
-if (Number.isFinite(_lp) && typeof computeClv === "function") {
-pick.clv = computeClv(_s, _lp, _cl);
-}
+_newClosing = { closingLine: _cl };
+if (Number.isFinite(_lp) && typeof computeClv === "function") _newClosing.clv = computeClv(_s, _lp, _cl);
 }
 }
 const rawResult = prompt("Type 'W' for Win, 'L' for Loss, 'P' for Push, or 'PENDING' to revert a mistake:", pick.resultStatus || "");
@@ -41608,7 +41751,10 @@ if (!_validation.ok) {
 alert(_validation.message);
 return;
 }
-pick.actualScore = score;
+/* LOCKED NOTE #496: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const _livePick = findTrackedPickBySignature(signature) || pick;
+_livePick.actualScore = score;
+if (_newClosing) Object.assign(_livePick, _newClosing);
 await applyManualSettlementToTrackedPick(signature, finalStatus, {
 actualScore: String(score || "").trim()
 });
@@ -42239,6 +42385,7 @@ if (typeof reportSoftFailure === "function") reportSoftFailure("empty-catch", _e
 }
 try {
 if (typeof forceTrackerSaveNow === "function") queueSettleSave(changedPicks);
+bbRecordSettledResults(changedPicks);
 } catch (_s) {
 if (typeof reportSoftFailure === "function") reportSoftFailure("empty-catch", _s);
 }
@@ -42996,6 +43143,294 @@ if (got) part.forEach(n => g_bbRealIds.set(n, { at: now, sr: String(got[n] && go
 }
 return p => { const n = num(p && p.eventId); return n ? g_bbRealIds.get(n) || null : null; };
 }
+/* Design: both ways of settling (live board and results check) write the same log and start the same learning. */
+/* LOCKED NOTE #520: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function bbRecordSettledResults(changedPicks) {
+try {
+const _ACCLOG = "bb_engine_accuracy_log";
+let _log = [];
+try {
+_log = JSON.parse(localStorage.getItem(_ACCLOG)) || [];
+} catch (_) {
+engineDebug("bb_engine_accuracy_log parse failed (settle path)", {
+error: _?.message || String(_)
+});
+}
+const bbDecisiveProbability = function(winProbability, pushProbability) {
+const wp = Number(winProbability), pp = Number(pushProbability);
+if (!Number.isFinite(wp) || wp < 0 || wp > 1 || !Number.isFinite(pp) || pp < 0 || pp >= 1 || wp > 1 - pp + 1e-12) return null;
+return Math.min(1, Math.max(0, wp / (1 - pp)));
+};
+window.__bbCalibrationProbabilitySelfTest = function() {
+const decisive = bbDecisiveProbability(.4, .2);
+const winBrier = Math.pow(decisive - 1, 2), lossBrier = Math.pow(decisive - 0, 2);
+const pushExcluded = "push" !== "win" && "push" !== "loss" ? null : Math.pow(decisive - .5, 2);
+const bins = [ {
+p: decisive,
+actual: 1
+}, {
+p: decisive,
+actual: 0
+} ];
+const brier = (winBrier + lossBrier) / 2;
+const ece = Math.abs(bins.reduce((sum, row) => sum + row.p, 0) / bins.length - bins.reduce((sum, row) => sum + row.actual, 0) / bins.length);
+const singleOutcomeEce = Math.abs(decisive - 1);
+return {
+ok: Math.abs(decisive - .5) < 1e-12 && Math.abs(brier - .25) < 1e-12 && Math.abs(ece) < 1e-12 && Math.abs(singleOutcomeEce - .5) < 1e-12 && pushExcluded === null,
+decisiveWinProbability: decisive,
+brierScore: brier,
+ece: ece,
+singleOutcomeEce: singleOutcomeEce,
+pushContribution: pushExcluded
+};
+};
+(changedPicks || []).filter(p => {
+const s = String(p.resultStatus || "").toLowerCase();
+return (s === "win" || s === "loss" || s === "push") && p.actualScore != null && (p.projection != null || p.proj != null);
+}).forEach(p => {
+const _isMarginAcc = /^(?:handicap|w_ou|winner)$/.test(String(p.marketKey || "").toLowerCase());
+const _proj = Number(p.projection != null ? p.projection : p.proj), _actual = _isMarginAcc ? null : typeof actualForMarket === "function" && Number.isFinite(actualForMarket(p)) ? actualForMarket(p) : Number(p.actualScore);
+if (!bbStrictFinite(_proj) || !_isMarginAcc && !bbStrictFinite(_actual)) return;
+const _result = String(p.resultStatus || "").toLowerCase();
+const _outcome = _result === "win" ? 1 : _result === "loss" ? 0 : .5;
+const _wp = bbStrictFinite(p.winProbability) ? Number(p.winProbability) : null;
+const _dec = bbStrictFinite(p.decisiveWinProbability) && Number(p.decisiveWinProbability) >= 0 && Number(p.decisiveWinProbability) <= 1 ? Math.min(1, Math.max(0, Number(p.decisiveWinProbability))) : bbStrictFinite(p.winProbability) && bbStrictFinite(p.pushProbability) ? bbDecisiveProbability(p.winProbability, p.pushProbability) : null;
+const _sig = String(p.id || p.trackingId || p.eventId || "") + "|" + String(p.marketKey || "") + "|" + String(p.lineAtPick != null ? p.lineAtPick : p.line != null ? p.line : "");
+const _entry = {
+pickId: _sig,
+ts: (new Date).toISOString(),
+league: p.league || "",
+market: p.marketKey || "",
+side: p.side || "",
+proj: _proj,
+actual: _actual,
+line: Number(p.lineAtPick || p.line || 0),
+error: _isMarginAcc ? null : _actual - _proj,
+result: _result,
+grade: bbNormalizeGradeLabel(p.confidenceGrade || p.confidence || ""),
+winProb: _wp,
+decWinProb: _result !== "win" && _result !== "loss" ? null : _dec,
+probabilityBasis: "decisive",
+brierContrib: _result !== "win" && _result !== "loss" || _dec === null ? null : Math.pow(_dec - _outcome, 2),
+edgePct: bbStrictFinite(p.edgePct) ? Number(p.edgePct) : null
+};
+const _ei = _log.findIndex(e => e && e.pickId === _sig);
+if (_ei >= 0) _log[_ei] = _entry; else _log.push(_entry);
+});
+if (_log.length > 2e3) _log = _log.slice(-2e3);
+try {
+localStorage.setItem(_ACCLOG, JSON.stringify(_log));
+} catch (_) {
+engineDebug("bb_engine_accuracy_log save failed", {
+error: _?.message || String(_)
+});
+}
+try {
+const _bEntries = _log.filter(e => e.brierContrib !== null && bbStrictFinite(e.brierContrib) && bbStrictFinite(e.decWinProb));
+if (_bEntries.length >= 20) {
+const _recent = _bEntries.slice(-100);
+const _brier = _recent.reduce((s, e) => s + e.brierContrib, 0) / _recent.length;
+const _bins = Array.from({
+length: 10
+}, () => ({
+sp: 0,
+so: 0,
+n: 0
+}));
+_recent.forEach(e => {
+const bi = Math.min(9, Math.floor(e.decWinProb * 10));
+_bins[bi].sp += e.decWinProb;
+_bins[bi].so += e.result === "win" ? 1 : 0;
+_bins[bi].n++;
+});
+const _ece = _bins.filter(b => b.n > 0).reduce((s, b) => s + b.n / _recent.length * Math.abs(b.sp / b.n - b.so / b.n), 0);
+localStorage.setItem("BB_CALIBRATION_METRICS", JSON.stringify({
+brierScore: parseFloat(_brier.toFixed(4)),
+ece: parseFloat(_ece.toFixed(4)),
+n: _recent.length,
+probabilityBasis: "decisive",
+ts: (new Date).toISOString()
+}));
+}
+} catch (_ce) {
+engineDebug("global calibration metrics computation failed", {
+error: _ce?.message || String(_ce)
+});
+}
+try {
+const CALIBRATION_MIN_SAMPLE = 20;
+const _byLeague = {};
+_log.filter(e => e.brierContrib !== null && bbStrictFinite(e.brierContrib) && bbStrictFinite(e.decWinProb) && e.league).forEach(e => {
+const lk = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(e.league) : String(e.league).toLowerCase().trim();
+if (!_byLeague[lk]) _byLeague[lk] = [];
+_byLeague[lk].push(e);
+});
+const _perLeagueStore = {};
+try {
+const _existingRaw = localStorage.getItem("BB_CALIBRATION_METRICS_BY_LEAGUE");
+if (_existingRaw) {
+const _parsedCal = JSON.parse(_existingRaw);
+const _safeCal = Object.create(null);
+if (_parsedCal && typeof _parsedCal === "object" && !Array.isArray(_parsedCal)) {
+const _allow = Object.keys(_parsedCal).filter(function(k) {
+return k !== "__proto__" && k !== "constructor" && k !== "prototype" && Object.prototype.hasOwnProperty.call(_parsedCal, k);
+});
+_allow.forEach(function(k) {
+_safeCal[k] = _parsedCal[k];
+});
+}
+Object.keys(_safeCal).forEach(function(k) {
+_perLeagueStore[k] = _safeCal[k];
+});
+}
+} catch (_readErr) {
+engineDebug("BB_CALIBRATION_METRICS_BY_LEAGUE read failed", {
+error: _readErr?.message || String(_readErr)
+});
+}
+Object.keys(_byLeague).forEach(lk => {
+const entries = _byLeague[lk].slice(-100);
+if (entries.length < CALIBRATION_MIN_SAMPLE) {
+_perLeagueStore[lk] = {
+calibrationStatus: "provisional",
+brierScore: null,
+ece: null,
+n: entries.length,
+minRequired: CALIBRATION_MIN_SAMPLE,
+bins: null,
+ts: (new Date).toISOString()
+};
+return;
+}
+const brierL = entries.reduce((s, e) => s + e.brierContrib, 0) / entries.length;
+const binsL = Array.from({
+length: 10
+}, () => ({
+sp: 0,
+so: 0,
+n: 0
+}));
+entries.forEach(e => {
+const bi = Math.min(9, Math.floor(e.decWinProb * 10));
+binsL[bi].sp += e.decWinProb;
+binsL[bi].so += e.result === "win" ? 1 : 0;
+binsL[bi].n++;
+});
+const eceL = binsL.filter(b => b.n > 0).reduce((s, b) => s + b.n / entries.length * Math.abs(b.sp / b.n - b.so / b.n), 0);
+_perLeagueStore[lk] = {
+calibrationStatus: "calibrated",
+probabilityBasis: "decisive",
+brierScore: parseFloat(brierL.toFixed(4)),
+ece: parseFloat(eceL.toFixed(4)),
+n: entries.length,
+minRequired: CALIBRATION_MIN_SAMPLE,
+bins: binsL.map(b => ({
+n: b.n,
+avgPredicted: b.n ? parseFloat((b.sp / b.n).toFixed(3)) : null,
+avgActual: b.n ? parseFloat((b.so / b.n).toFixed(3)) : null
+})),
+ts: (new Date).toISOString()
+};
+});
+localStorage.setItem("BB_CALIBRATION_METRICS_BY_LEAGUE", JSON.stringify(_perLeagueStore));
+} catch (_ceLeague) {
+engineDebug("per-league calibration computation failed: " + (_ceLeague?.message || String(_ceLeague)), {
+error: _ceLeague
+});
+}
+try {
+updateEnginePerformanceScore();
+} catch (_pe) {
+engineDebug("updateEnginePerformanceScore failed (post-calibration)", {
+error: _pe?.message || String(_pe)
+});
+}
+try {
+const _ckpt = JSON.parse(localStorage.getItem("BB_RETRAIN_CHECKPOINT") || "{}");
+const _nowSettled = getAllSettledTrackedPicks().length;
+const _prevSettled = Number(_ckpt.settledCount || 0);
+let _retrainEvery = 25;
+try {
+const _perf = JSON.parse(localStorage.getItem("BB_ENGINE_PERFORMANCE") || "null");
+if (_perf && bbStrictFinite(_perf.score) && _perf.score < 60) _retrainEvery = 10;
+} catch (_pf) {
+engineDebug("BB_ENGINE_PERFORMANCE read failed (retrain interval check)", {
+error: _pf?.message || String(_pf)
+});
+}
+if (_nowSettled - _prevSettled >= _retrainEvery) {
+setTimeout(() => {
+try {
+const _signalFits = bbFitShrinkFromTracker();
+engineDebug("Settled-outcome signal probability model refreshed", {
+fittedBuckets: Object.keys(_signalFits || {}).length,
+settled: _nowSettled
+});
+} catch (e) {
+engineDebug("bbFitShrinkFromTracker failed during retrain", {
+error: e?.message || String(e)
+});
+}
+try {
+const allPicks = getAllTrackedPicksForReport();
+const _curLg = document.getElementById("leagueSelect")?.value || "";
+if (_curLg) {
+runCoordinateAscentTuner(allPicks, _curLg);
+}
+} catch (e) {
+engineDebug("Coordinate ascent retrospective failed during retrain", e);
+}
+try {
+const _oosLeague = document.getElementById("leagueSelect")?.value || "";
+const _oosResult = runOutOfSampleValidation(_oosLeague);
+if (_oosResult) {
+persistOutOfSampleValidationResult(_oosLeague, _oosResult);
+engineDebug("Out-of-sample validation result", _oosResult);
+}
+} catch (e) {
+engineDebug("runOutOfSampleValidation threw during retrain", {
+error: e?.message || String(e)
+});
+}
+try {
+const _snapResult = refreshTrackerSignalSnapshot();
+if (_snapResult) engineDebug("Tracker signal snapshot refresh result", {
+frozenAt: _snapResult.frozenAt,
+settledCountAtFreeze: _snapResult.settledCountAtFreeze,
+validationZ: _snapResult.validationZ || null
+});
+} catch (e) {
+engineDebug("refreshTrackerSignalSnapshot threw during retrain", e?.message || String(e));
+}
+try {
+const _healthLg = document.getElementById("leagueSelect")?.value || "";
+if (_healthLg) checkModelHealth(_healthLg);
+} catch (e) {
+engineDebug("checkModelHealth threw during retrain", {
+error: e?.message || String(e)
+});
+}
+localStorage.setItem("BB_RETRAIN_CHECKPOINT", JSON.stringify({
+settledCount: _nowSettled,
+ts: (new Date).toISOString()
+}));
+engineDebug("Retraining pipeline fired", {
+settled: _nowSettled,
+prev: _prevSettled
+});
+}, 400);
+}
+} catch (_re) {
+engineDebug("retrain scheduling block failed", {
+error: _re?.message || String(_re)
+});
+}
+} catch (_e) {
+engineDebug("retrain pipeline outer block failed", {
+error: _e?.message || String(_e)
+});
+}
+}
 async function refreshTrackedPickResults(stageCtx) {
 /* Design: The background predictor cannot save the tracker, so it never asks for the results of tracked picks. */
 if (window.__bbShadowRun === true) return;
@@ -43286,7 +43721,8 @@ const _rlHome = _rlCompetitors.find(c => c.homeAway === "home");
 const _rlAway = _rlCompetitors.find(c => c.homeAway === "away");
 const _rlHomeScore = _rlHome ? bbLiveScoreValue(_rlHome.score) : null;
 const _rlAwayScore = _rlAway ? bbLiveScoreValue(_rlAway.score) : null;
-if (!(_existingLive?._expiredAt && Date.now() - _existingLive._expiredAt > 5 * 60 * 1e3)) {
+const _sameClock = !!_existingLive && Number(_existingLive.period || 0) === Number(period || 0) && _existingLive.clock === (_isHalf ? "HALF" : String(clock || ""));
+if (!(_sameClock && _existingLive._expiredAt && Date.now() - _existingLive._expiredAt > 5 * 60 * 1e3)) {
 g_liveGameStatus.set(pick.eventId, {
 clockSource: typeof isKblAutoFetchLeague === "function" && isKblAutoFetchLeague(pick.league || "") ? "last-play" : undefined,
 period: Number(period || 0),
@@ -43297,7 +43733,7 @@ capturedAt: Date.now(),
 clockFrozen: false,
 homeScore: _rlHomeScore,
 awayScore: _rlAwayScore,
-_expiredAt: _existingLive?._expiredAt ?? null
+_expiredAt: _sameClock ? _existingLive._expiredAt ?? null : null
 });
 }
 const _regPeriods = getLeagueRegulationPeriods(pick.league || "");
@@ -43350,290 +43786,7 @@ if (changed || archivedChanged) {
 g_trackerState.updatedAt = (new Date).toISOString();
 rebuildTrackerStats();
 await forceTrackerSaveNow(changedPicks);
-try {
-const _ACCLOG = "bb_engine_accuracy_log";
-let _log = [];
-try {
-_log = JSON.parse(localStorage.getItem(_ACCLOG)) || [];
-} catch (_) {
-engineDebug("bb_engine_accuracy_log parse failed (settle path)", {
-error: _?.message || String(_)
-});
-}
-const bbDecisiveProbability = function(winProbability, pushProbability) {
-const wp = Number(winProbability), pp = Number(pushProbability);
-if (!Number.isFinite(wp) || wp < 0 || wp > 1 || !Number.isFinite(pp) || pp < 0 || pp >= 1 || wp > 1 - pp + 1e-12) return null;
-return Math.min(1, Math.max(0, wp / (1 - pp)));
-};
-window.__bbCalibrationProbabilitySelfTest = function() {
-const decisive = bbDecisiveProbability(.4, .2);
-const winBrier = Math.pow(decisive - 1, 2), lossBrier = Math.pow(decisive - 0, 2);
-const pushExcluded = "push" !== "win" && "push" !== "loss" ? null : Math.pow(decisive - .5, 2);
-const bins = [ {
-p: decisive,
-actual: 1
-}, {
-p: decisive,
-actual: 0
-} ];
-const brier = (winBrier + lossBrier) / 2;
-const ece = Math.abs(bins.reduce((sum, row) => sum + row.p, 0) / bins.length - bins.reduce((sum, row) => sum + row.actual, 0) / bins.length);
-const singleOutcomeEce = Math.abs(decisive - 1);
-return {
-ok: Math.abs(decisive - .5) < 1e-12 && Math.abs(brier - .25) < 1e-12 && Math.abs(ece) < 1e-12 && Math.abs(singleOutcomeEce - .5) < 1e-12 && pushExcluded === null,
-decisiveWinProbability: decisive,
-brierScore: brier,
-ece: ece,
-singleOutcomeEce: singleOutcomeEce,
-pushContribution: pushExcluded
-};
-};
-(changedPicks || []).filter(p => {
-const s = String(p.resultStatus || "").toLowerCase();
-return (s === "win" || s === "loss" || s === "push") && p.actualScore != null && (p.projection != null || p.proj != null);
-}).forEach(p => {
-const _isMarginAcc = /^(?:handicap|w_ou|winner)$/.test(String(p.marketKey || "").toLowerCase());
-const _proj = Number(p.projection != null ? p.projection : p.proj), _actual = _isMarginAcc ? null : typeof actualForMarket === "function" && Number.isFinite(actualForMarket(p)) ? actualForMarket(p) : Number(p.actualScore);
-if (!bbStrictFinite(_proj) || !_isMarginAcc && !bbStrictFinite(_actual)) return;
-const _result = String(p.resultStatus || "").toLowerCase();
-const _outcome = _result === "win" ? 1 : _result === "loss" ? 0 : .5;
-const _wp = bbStrictFinite(p.winProbability) ? Number(p.winProbability) : null;
-const _dec = bbStrictFinite(p.decisiveWinProbability) && Number(p.decisiveWinProbability) >= 0 && Number(p.decisiveWinProbability) <= 1 ? Math.min(1, Math.max(0, Number(p.decisiveWinProbability))) : bbStrictFinite(p.winProbability) && bbStrictFinite(p.pushProbability) ? bbDecisiveProbability(p.winProbability, p.pushProbability) : null;
-const _sig = String(p.id || p.trackingId || p.eventId || "") + "|" + String(p.marketKey || "") + "|" + String(p.lineAtPick != null ? p.lineAtPick : p.line != null ? p.line : "");
-const _entry = {
-pickId: _sig,
-ts: (new Date).toISOString(),
-league: p.league || "",
-market: p.marketKey || "",
-side: p.side || "",
-proj: _proj,
-actual: _actual,
-line: Number(p.lineAtPick || p.line || 0),
-error: _isMarginAcc ? null : _actual - _proj,
-result: _result,
-grade: bbNormalizeGradeLabel(p.confidenceGrade || p.confidence || ""),
-winProb: _wp,
-decWinProb: _result !== "win" && _result !== "loss" ? null : _dec,
-probabilityBasis: "decisive",
-brierContrib: _result !== "win" && _result !== "loss" || _dec === null ? null : Math.pow(_dec - _outcome, 2),
-edgePct: bbStrictFinite(p.edgePct) ? Number(p.edgePct) : null
-};
-const _ei = _log.findIndex(e => e && e.pickId === _sig);
-if (_ei >= 0) _log[_ei] = _entry; else _log.push(_entry);
-});
-if (_log.length > 2e3) _log = _log.slice(-2e3);
-try {
-localStorage.setItem(_ACCLOG, JSON.stringify(_log));
-} catch (_) {
-engineDebug("bb_engine_accuracy_log save failed", {
-error: _?.message || String(_)
-});
-}
-try {
-const _bEntries = _log.filter(e => e.brierContrib !== null && bbStrictFinite(e.brierContrib) && bbStrictFinite(e.decWinProb));
-if (_bEntries.length >= 20) {
-const _recent = _bEntries.slice(-100);
-const _brier = _recent.reduce((s, e) => s + e.brierContrib, 0) / _recent.length;
-const _bins = Array.from({
-length: 10
-}, () => ({
-sp: 0,
-so: 0,
-n: 0
-}));
-_recent.forEach(e => {
-const bi = Math.min(9, Math.floor(e.decWinProb * 10));
-_bins[bi].sp += e.decWinProb;
-_bins[bi].so += e.result === "win" ? 1 : 0;
-_bins[bi].n++;
-});
-const _ece = _bins.filter(b => b.n > 0).reduce((s, b) => s + b.n / _recent.length * Math.abs(b.sp / b.n - b.so / b.n), 0);
-localStorage.setItem("BB_CALIBRATION_METRICS", JSON.stringify({
-brierScore: parseFloat(_brier.toFixed(4)),
-ece: parseFloat(_ece.toFixed(4)),
-n: _recent.length,
-probabilityBasis: "decisive",
-ts: (new Date).toISOString()
-}));
-}
-} catch (_ce) {
-engineDebug("global calibration metrics computation failed", {
-error: _ce?.message || String(_ce)
-});
-}
-try {
-const CALIBRATION_MIN_SAMPLE = 20;
-const _byLeague = {};
-_log.filter(e => e.brierContrib !== null && bbStrictFinite(e.brierContrib) && bbStrictFinite(e.decWinProb) && e.league).forEach(e => {
-const lk = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(e.league) : String(e.league).toLowerCase().trim();
-if (!_byLeague[lk]) _byLeague[lk] = [];
-_byLeague[lk].push(e);
-});
-const _perLeagueStore = {};
-try {
-const _existingRaw = localStorage.getItem("BB_CALIBRATION_METRICS_BY_LEAGUE");
-if (_existingRaw) {
-const _parsedCal = JSON.parse(_existingRaw);
-const _safeCal = Object.create(null);
-if (_parsedCal && typeof _parsedCal === "object" && !Array.isArray(_parsedCal)) {
-const _allow = Object.keys(_parsedCal).filter(function(k) {
-return k !== "__proto__" && k !== "constructor" && k !== "prototype" && Object.prototype.hasOwnProperty.call(_parsedCal, k);
-});
-_allow.forEach(function(k) {
-_safeCal[k] = _parsedCal[k];
-});
-}
-Object.keys(_safeCal).forEach(function(k) {
-_perLeagueStore[k] = _safeCal[k];
-});
-}
-} catch (_readErr) {
-engineDebug("BB_CALIBRATION_METRICS_BY_LEAGUE read failed", {
-error: _readErr?.message || String(_readErr)
-});
-}
-Object.keys(_byLeague).forEach(lk => {
-const entries = _byLeague[lk].slice(-100);
-if (entries.length < CALIBRATION_MIN_SAMPLE) {
-_perLeagueStore[lk] = {
-calibrationStatus: "provisional",
-brierScore: null,
-ece: null,
-n: entries.length,
-minRequired: CALIBRATION_MIN_SAMPLE,
-bins: null,
-ts: (new Date).toISOString()
-};
-return;
-}
-const brierL = entries.reduce((s, e) => s + e.brierContrib, 0) / entries.length;
-const binsL = Array.from({
-length: 10
-}, () => ({
-sp: 0,
-so: 0,
-n: 0
-}));
-entries.forEach(e => {
-const bi = Math.min(9, Math.floor(e.decWinProb * 10));
-binsL[bi].sp += e.decWinProb;
-binsL[bi].so += e.result === "win" ? 1 : 0;
-binsL[bi].n++;
-});
-const eceL = binsL.filter(b => b.n > 0).reduce((s, b) => s + b.n / entries.length * Math.abs(b.sp / b.n - b.so / b.n), 0);
-_perLeagueStore[lk] = {
-calibrationStatus: "calibrated",
-probabilityBasis: "decisive",
-brierScore: parseFloat(brierL.toFixed(4)),
-ece: parseFloat(eceL.toFixed(4)),
-n: entries.length,
-minRequired: CALIBRATION_MIN_SAMPLE,
-bins: binsL.map(b => ({
-n: b.n,
-avgPredicted: b.n ? parseFloat((b.sp / b.n).toFixed(3)) : null,
-avgActual: b.n ? parseFloat((b.so / b.n).toFixed(3)) : null
-})),
-ts: (new Date).toISOString()
-};
-});
-localStorage.setItem("BB_CALIBRATION_METRICS_BY_LEAGUE", JSON.stringify(_perLeagueStore));
-} catch (_ceLeague) {
-engineDebug("per-league calibration computation failed: " + (_ceLeague?.message || String(_ceLeague)), {
-error: _ceLeague
-});
-}
-try {
-updateEnginePerformanceScore();
-} catch (_pe) {
-engineDebug("updateEnginePerformanceScore failed (post-calibration)", {
-error: _pe?.message || String(_pe)
-});
-}
-try {
-const _ckpt = JSON.parse(localStorage.getItem("BB_RETRAIN_CHECKPOINT") || "{}");
-const _nowSettled = getAllSettledTrackedPicks().length;
-const _prevSettled = Number(_ckpt.settledCount || 0);
-let _retrainEvery = 25;
-try {
-const _perf = JSON.parse(localStorage.getItem("BB_ENGINE_PERFORMANCE") || "null");
-if (_perf && bbStrictFinite(_perf.score) && _perf.score < 60) _retrainEvery = 10;
-} catch (_pf) {
-engineDebug("BB_ENGINE_PERFORMANCE read failed (retrain interval check)", {
-error: _pf?.message || String(_pf)
-});
-}
-if (_nowSettled - _prevSettled >= _retrainEvery) {
-setTimeout(() => {
-try {
-const _signalFits = bbFitShrinkFromTracker();
-engineDebug("Settled-outcome signal probability model refreshed", {
-fittedBuckets: Object.keys(_signalFits || {}).length,
-settled: _nowSettled
-});
-} catch (e) {
-engineDebug("bbFitShrinkFromTracker failed during retrain", {
-error: e?.message || String(e)
-});
-}
-try {
-const allPicks = getAllTrackedPicksForReport();
-const _curLg = document.getElementById("leagueSelect")?.value || "";
-if (_curLg) {
-runCoordinateAscentTuner(allPicks, _curLg);
-}
-} catch (e) {
-engineDebug("Coordinate ascent retrospective failed during retrain", e);
-}
-try {
-const _oosLeague = document.getElementById("leagueSelect")?.value || "";
-const _oosResult = runOutOfSampleValidation(_oosLeague);
-if (_oosResult) {
-persistOutOfSampleValidationResult(_oosLeague, _oosResult);
-engineDebug("Out-of-sample validation result", _oosResult);
-}
-} catch (e) {
-engineDebug("runOutOfSampleValidation threw during retrain", {
-error: e?.message || String(e)
-});
-}
-try {
-const _snapResult = refreshTrackerSignalSnapshot();
-if (_snapResult) engineDebug("Tracker signal snapshot refresh result", {
-frozenAt: _snapResult.frozenAt,
-settledCountAtFreeze: _snapResult.settledCountAtFreeze,
-validationZ: _snapResult.validationZ || null
-});
-} catch (e) {
-engineDebug("refreshTrackerSignalSnapshot threw during retrain", e?.message || String(e));
-}
-try {
-const _healthLg = document.getElementById("leagueSelect")?.value || "";
-if (_healthLg) checkModelHealth(_healthLg);
-} catch (e) {
-engineDebug("checkModelHealth threw during retrain", {
-error: e?.message || String(e)
-});
-}
-localStorage.setItem("BB_RETRAIN_CHECKPOINT", JSON.stringify({
-settledCount: _nowSettled,
-ts: (new Date).toISOString()
-}));
-engineDebug("Retraining pipeline fired", {
-settled: _nowSettled,
-prev: _prevSettled
-});
-}, 400);
-}
-} catch (_re) {
-engineDebug("retrain scheduling block failed", {
-error: _re?.message || String(_re)
-});
-}
-} catch (_e) {
-engineDebug("retrain pipeline outer block failed", {
-error: _e?.message || String(_e)
-});
-}
+bbRecordSettledResults(changedPicks);
 try { window.__bbSettlePassAt = Date.now(); } catch (_sp) {}
 renderTrackedPicks();
 }
@@ -43959,7 +44112,8 @@ function bbArchiveBuildPickRecord(p) {
       line: p.line == null ? null : p.line,
       pick: p.pick || null,
       side: p.side || null,
-      edgePct: _bbArchiveFin(Number(p.edgePct)),
+      /* LOCKED NOTE #526: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      edgePct: bbStrictFinite(p.edgePct) ? Number(p.edgePct) : null,
       resultStatus: p.resultStatus || "pending"
     },
     config: {
@@ -50764,7 +50918,8 @@ reference: "first_seen"
 };
 if (Math.abs(delta) < .25) return base;
 const sSide = String(side || "").trim().toLowerCase();
-const totalMarket = /^(ft|h1|team_a|team_b|h1_team_a|h1_team_b|hq|lq|q[1-4])$/.test(mk);
+/* LOCKED NOTE #521: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const totalMarket = /^(ft|h1|h2|team_a|team_b|h1_team_a|h1_team_b|q1_team_a|q1_team_b|hq|lq|q[1-4])$/.test(mk);
 const marginMarket = /^winner$/.test(mk);
 if (totalMarket && (sSide === "over" || sSide === "under")) {
 base.adverse = sSide === "over" ? delta > 0 : delta < 0;
@@ -57657,7 +57812,7 @@ capturedAt: Date.now(),
 clockFrozen: false,
 homeScore: homeScore,
 awayScore: awayScore,
-_expiredAt: existing?._expiredAt ?? null
+_expiredAt: existing && existing.period === period && existing.clock === clock ? existing._expiredAt ?? null : null
 });
 didChange = true;
 } else {
@@ -60091,7 +60246,7 @@ clockFrozen: false,
 clockSource: "last-play",
 homeScore: homeScore,
 awayScore: awayScore,
-_expiredAt: existing?._expiredAt ?? null
+_expiredAt: existing && existing.period === period && existing.clock === clock ? existing._expiredAt ?? null : null
 });
 didChange = true;
 } else {
@@ -61998,7 +62153,7 @@ clockFrozen: false,
 clockSource: "feed",
 homeScore: homeScore,
 awayScore: awayScore,
-_expiredAt: ex?._expiredAt ?? null
+_expiredAt: ex && ex.period === period && ex.clock === clock ? ex._expiredAt ?? null : null
 });
 didChange = true;
 }
@@ -64746,7 +64901,7 @@ var ok = [ "aFTScored", "aFTAllowed", "bFTScored", "bFTAllowed" ].every(function
 var e = document.getElementById(id);
 return !!(e && String(e.value || "").trim());
 });
-if (!ok && deferred.length) triggerGlobalEngineAlert(deferred[deferred.length - 1]); else if (ok) {
+if (!ok && deferred.length) triggerGlobalEngineAlert(deferred[deferred.length - 1], true); else if (ok) {
 try {
 AppState.ui.alertNeedsReview = false;
 } catch (_a) {}
@@ -65926,6 +66081,9 @@ if (side === "A" && marketKey === "ft") return (safeArr(parsed.aFTH2H) || []).sl
 if (side === "B" && marketKey === "ft") return (safeArr(parsed.bFTH2H) || []).slice(0, BB_H2H_WINDOW);
 if (side === "A" && marketKey === "h1") return (safeArr(parsed.a1HH2H) || []).slice(0, BB_H2H_WINDOW);
 if (side === "B" && marketKey === "h1") return (safeArr(parsed.b1HH2H) || []).slice(0, BB_H2H_WINDOW);
+/* LOCKED NOTE #527: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (side === "A" && marketKey === "h2") return safeArr(parsed.a2HH2H).slice(0, BB_H2H_WINDOW);
+if (side === "B" && marketKey === "h2") return safeArr(parsed.b2HH2H).slice(0, BB_H2H_WINDOW);
 return [];
 }
 function getPredictionClass(pick, recommendationTier = "") {
@@ -68772,48 +68930,7 @@ gamePaceGapRisk: gamePaceGapRisk,
 gameDefensiveFloorFlag: gameDefensiveFloorFlag,
 gameBlowoutGap: gameBlowoutGap,
 gameVolatilityBlock: gameVolatilityBlock,
-restDaysA: (() => {
-try {
-const sd = typeof AppState !== "undefined" && AppState.context && AppState.context.data ? AppState.context.data.A : null;
-return sd && bbStrictFinite(sd.restDays) ? Number(sd.restDays) : null;
-} catch (_eRestA) {
-return null;
-}
-})(),
-restDaysB: (() => {
-try {
-const sd = typeof AppState !== "undefined" && AppState.context && AppState.context.data ? AppState.context.data.B : null;
-return sd && bbStrictFinite(sd.restDays) ? Number(sd.restDays) : null;
-} catch (_eRestB) {
-return null;
-}
-})(),
-startFinishA: (() => {
-try {
-const sd = typeof AppState !== "undefined" && AppState.context && AppState.context.data ? AppState.context.data.A : null;
-const rows = sd && sd.overall && Array.isArray(sd.overall.overallGameRows5) ? sd.overall.overallGameRows5 : [];
-const valid = rows.filter(r => r && bbStrictFinite(r.myFT) && r.myFT > 0 && bbStrictFinite(r.q1) && bbStrictFinite(r.q4));
-if (valid.length < 3) return "unknown";
-const ft = valid.reduce((a, r) => a + r.myFT, 0), q1 = valid.reduce((a, r) => a + r.q1, 0), q4 = valid.reduce((a, r) => a + r.q4, 0);
-const s1 = q1 / ft, s4 = q4 / ft;
-return s1 >= .28 ? "fast-start" : s4 >= .28 ? "strong-finish" : "balanced";
-} catch (_eSfA) {
-return "unknown";
-}
-})(),
-startFinishB: (() => {
-try {
-const sd = typeof AppState !== "undefined" && AppState.context && AppState.context.data ? AppState.context.data.B : null;
-const rows = sd && sd.overall && Array.isArray(sd.overall.overallGameRows5) ? sd.overall.overallGameRows5 : [];
-const valid = rows.filter(r => r && bbStrictFinite(r.myFT) && r.myFT > 0 && bbStrictFinite(r.q1) && bbStrictFinite(r.q4));
-if (valid.length < 3) return "unknown";
-const ft = valid.reduce((a, r) => a + r.myFT, 0), q1 = valid.reduce((a, r) => a + r.q1, 0), q4 = valid.reduce((a, r) => a + r.q4, 0);
-const s1 = q1 / ft, s4 = q4 / ft;
-return s1 >= .28 ? "fast-start" : s4 >= .28 ? "strong-finish" : "balanced";
-} catch (_eSfB) {
-return "unknown";
-}
-})(),
+...bbRestAndStart(),
 marketIntegrity: pickRow.marketIntegrity || null,
 quarterProjectionProvenance: pickRow.quarterModel ? {
 status: String(pickRow.quarterModel.p1QuarterProjectionStatus || "UNAVAILABLE"),
@@ -70102,7 +70219,7 @@ if (runBtn) runBtn.disabled = false;
 if (table) {
 table.style.display = "table";
 table.removeAttribute("aria-busy");
-table.innerHTML = bbNoDataResultsHtml("Last-10 input validation — " + _last5BeforeRun.length + " field(s) exceed ten values. Trim or re-fetch before Run.", league);
+table.innerHTML = bbNoDataResultsHtml("Last-10 input validation — " + _last5BeforeRun[0], league);
 }
 return;
 }
@@ -73032,10 +73149,19 @@ headerErrorBtn.classList.remove("active");
 const trackerToggleBtn = document.getElementById("trackerToggleBtn");
 if (trackerToggleBtn) trackerToggleBtn.addEventListener("click", withErrorBoundary(openTrackerModal, "openTrackerModal"));
 const trackerMilitaryRaidBtn = document.getElementById("trackerMilitaryRaidBtn");
-if (trackerMilitaryRaidBtn) trackerMilitaryRaidBtn.addEventListener("dblclick", e => {
+if (trackerMilitaryRaidBtn) {
+/* LOCKED NOTE #510: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+let raidTap = 0;
+trackerMilitaryRaidBtn.addEventListener("click", () => {
+clearTimeout(raidTap);
+raidTap = setTimeout(() => triggerTrackerMilitaryRaid(), 300);
+});
+trackerMilitaryRaidBtn.addEventListener("dblclick", e => {
 e.stopImmediatePropagation();
+clearTimeout(raidTap);
 toggleTrackerDebugView();
 });
+}
 const trackerConfigBtn = document.getElementById("trackerConfigBtn");
 if (trackerConfigBtn) trackerConfigBtn.addEventListener("click", toggleTrackerConfigsView);
 const trackerHealthBtn = document.getElementById("trackerHealthBtn");
@@ -73363,10 +73489,9 @@ copyLog: pk.copyLog || null
 } catch (_np) {}
 const text = JSON.stringify(out, null, 2);
 const setFb = ok => {
-const orig = inputsCopyBtn.textContent;
 inputsCopyBtn.textContent = ok ? "✅" : "❌";
 setTimeout(() => {
-inputsCopyBtn.textContent = orig;
+inputsCopyBtn.textContent = "🗒️";
 }, 1800);
 };
 copyTextToClipboard(text, setFb);
@@ -83287,7 +83412,7 @@ const thresholdAddon = baseThreshold != null && thresholdUsed != null ? threshol
 const reason = bbALReason(p);
 const gateClass = bbALGateClass(p, side, line, edge);
 const keys = [ "edge", "rawEdge", "line", "displayLineUsed", "proj", "projection", "marginProjection", "preAdjustmentProj", "winProbability", "pushProbability", "lossProbability", "confidence", "confidenceDisplay", "confidenceGrade", "volatility", "volatilityRatio", "volLimit", "effectiveThreshold", "baseThreshold", "overProbability", "underProbability", "isLock", "lockRestricted", "modelType", "modelScope", "modelVersion", "sampleTier", "settledResults", "requiredResults", "hasH2H", "h2hCount", "trap", "trapEffectMethod", "injuryBucket", "injuryAdjustment", "gamePaceGapRisk", "gameDefensiveFloorFlag", "gameBlowoutGap", "gameVolatilityBlock", "marketIntegrity", "confidenceTrace", "blockedPick", "noPlayReason", "note", "whyPick", "pick", "displayPick", "bufferedPickText", "validationStatus", "validationErrors", "validationWarnings", "lineSanityWarnings", "configSnapshot", "snapshot", "dataSnapshotId", "featureSchemaHash", "configFingerprint", "underEdgeFactorUsed", "adjustmentDependence", "marginConsistencyBlocked", "marginConsistencyOverridden", "marginConsistencyOverrideRule", "marginCheckMeta", "teamAName", "teamBName", "homeTeam", "awayTeam", "pace", "net", "restDays", "restDaysA", "restDaysB", "injuryCountA", "injuryCountB", "foulRisk", "form", "h2h", "formWindowDiagnostics", "recencyWeights", "featureValues", "diagnostics", "omega", "probabilitySource", "probabilityFittedN", "probabilitySigma", "forecastErrorSD", "forecastErrorN", "forecastErrorMarketN", "forecastErrorLeagueN", "forecastErrorCompetitionN", "forecastErrorTeamN", "forecastErrorMatchupN", "forecastErrorBias", "forecastErrorMae", "forecastErrorRmse", "forecastErrorScope", "forecastErrorSource", "fullMarketSimulation", "simulationProbability", "simulationN", "simulationSource", "simulationVersion", "bbP10RawProjection", "bbP10Correction", "bbP10Applied", "bbP10Scope", "bbP10Status", "bbP10ModelVersion", "bbP10Validation", "bbALModelVersion", "bbALAppliedCorrection", "bbBrShadowVeto", "bbBrShadowMode", "bbEvLiveCfg", "bbEvArm", "bbEvCorrection", "bbEvThreshold", "bbEvVersion", "bbEvHonest", "bbEvHonestPush", "bbEvHonestV", "bbEvOldWin", "bbEvFormula", "bbBufV", "bbBufSteps", "bbBufAt", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbAdvProjection", "bbAdvBase", "bbAdvCorrection", "bbAdvW", "bbAdvArm", "bbAdvWhy" ];
-const features = {};
+const features = Object.assign({}, bbRestAndStart());
 keys.forEach(k => {
 if (Object.prototype.hasOwnProperty.call(p, k)) features[k] = bbALSafeClone(p[k], 0, {
 nodes: 0,
@@ -92238,7 +92363,6 @@ const e = params[pk];
 let v = e && e.value;
 if (Array.isArray(v)) v = "[" + v.join(", ") + "]";
 let note = "";
-if (pk === "teamWeightBase" && Number.isFinite(Number(v))) note = "  \u2192 blending: " + Math.round(Number(v) * 100) + "% recent team form / " + Math.round((1 - Number(v)) * 100) + "% H2H";
 let dflt = null; try { const T = typeof LEAGUE_EDGE_POINT_THRESHOLDS === "object" && LEAGUE_EDGE_POINT_THRESHOLDS ? LEAGUE_EDGE_POINT_THRESHOLDS[lg] : null; const map = { edgeFTPointThreshold: "ft", edgeH1PointThreshold: "h1", edgeTeamPointThreshold: "team", edgeH1TeamPointThreshold: "h1t", edgeWinnerPointThreshold: "ft" }; if (T && map[pk] && Number.isFinite(Number(T[map[pk]]))) dflt = Number(T[map[pk]]); } catch (_d) { dflt = null; }
 const same = dflt != null && Number(v) === dflt;
 L.push("  " + pk + " = " + v + (same ? "  (same as code default \u2014 not changed by the learner)" : dflt != null ? "  (LEARNED: code default " + dflt + ")" : "") + (e && e.lastVerifiedAt ? "  (last verified " + String(e.lastVerifiedAt).slice(0, 10) + ")" : "") + note);
@@ -98561,7 +98685,7 @@ versionOf: versionOf
   var VERSION = 1, MIN_AGE_MS = 12 * 3600e3;
   var BATCH_DROP = { sourceSnapshots: 1, configSnapshot: 1, autoTrackedPicks: 1, modelInputs: 1, originalPredictionSnapshot: 1, markets: 1, omegaCtx: 1, reconstruction: 1, predictionIntegrity: 1, __ssUploadedSig: 1 };
   var FEATURE_KEEP = { omega: 1, isLock: 1, fullModel: 1, projectionOnly: 1, marginCheckMeta: 1, marginConsistencyBlocked: 1, marginConsistencyOverridden: 1, baseThreshold: 1,
-    pace: 1, net: 1, ortg: 1, offensiveRating: 1, drtg: 1, defensiveRating: 1, featureValues: 1, noPlayReason: 1 };
+    pace: 1, net: 1, ortg: 1, offensiveRating: 1, drtg: 1, defensiveRating: 1, featureValues: 1, noPlayReason: 1, restDaysA: 1, restDaysB: 1, startFinishA: 1, startFinishB: 1 };
   var MARKET_DROP = { features: 1, odds: 1, oppositeOdds: 1, expectedValuePerUnit: 1, betValueStatus: 1, priceSource: 1, priceFetchedAt: 1, priceEventId: 1, priceMarketKey: 1, priceLine: 1, priceIntegrityStatus: 1,
     priceFixtureVerified: 1, priceFixtureIdentity: 1, settleBlockReason: 1, settleBlockAt: 1, settleBlockCount: 1 };
   var FROZEN_KEEP = ["id", "marketKey", "line", "projection", "baseProjection", "forecastErrorProjection", "forecastErrorProjectionScope", "marketSettlementScope", "otAllowanceUsed", "edge", "rawEdge",

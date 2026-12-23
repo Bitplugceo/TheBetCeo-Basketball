@@ -3691,11 +3691,14 @@ function tk3Prefer(cur, inc) {
   if (!inc)
     return cur;
   const cs = tk3IsSettled(cur), is = tk3IsSettled(inc);
+  /* Design: the last thing done by hand counts. A pick set back to open beats an older result, and a result that came after that beats the open copy. */
+  const opened = (p) => Date.parse(p.manualReopenedAt || "") || 0, byHand = (p) => Math.max(Date.parse(p.manualSettledAt || "") || 0, opened(p));
+  const settledAt = (p) => Math.max(Date.parse(p.settledAt || "") || 0, Date.parse(p.manualSettledAt || "") || 0);
   if (cs && !is)
-    return cur;
+    return opened(inc) > settledAt(cur) ? inc : cur;
   if (is && !cs)
-    return inc;
-  const cm = Date.parse(cur.manualSettledAt || "") || 0, im = Date.parse(inc.manualSettledAt || "") || 0;
+    return opened(cur) > settledAt(inc) ? cur : inc;
+  const cm = byHand(cur), im = byHand(inc);
   if ((cm || im) && cm !== im)
     return im > cm ? inc : cur;
   const ct = tk3Stamp(cur), it = tk3Stamp(inc);

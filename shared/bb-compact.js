@@ -7,7 +7,7 @@
   var VERSION = 1, MIN_AGE_MS = 12 * 3600e3;
   var BATCH_DROP = { sourceSnapshots: 1, configSnapshot: 1, autoTrackedPicks: 1, modelInputs: 1, originalPredictionSnapshot: 1, markets: 1, omegaCtx: 1, reconstruction: 1, predictionIntegrity: 1, __ssUploadedSig: 1 };
   var FEATURE_KEEP = { omega: 1, isLock: 1, fullModel: 1, projectionOnly: 1, marginCheckMeta: 1, marginConsistencyBlocked: 1, marginConsistencyOverridden: 1, baseThreshold: 1,
-    pace: 1, net: 1, ortg: 1, offensiveRating: 1, drtg: 1, defensiveRating: 1, featureValues: 1, noPlayReason: 1 };
+    pace: 1, net: 1, ortg: 1, offensiveRating: 1, drtg: 1, defensiveRating: 1, featureValues: 1, noPlayReason: 1, restDaysA: 1, restDaysB: 1, startFinishA: 1, startFinishB: 1 };
   var MARKET_DROP = { features: 1, odds: 1, oppositeOdds: 1, expectedValuePerUnit: 1, betValueStatus: 1, priceSource: 1, priceFetchedAt: 1, priceEventId: 1, priceMarketKey: 1, priceLine: 1, priceIntegrityStatus: 1,
     priceFixtureVerified: 1, priceFixtureIdentity: 1, settleBlockReason: 1, settleBlockAt: 1, settleBlockCount: 1 };
   var FROZEN_KEEP = ["id", "marketKey", "line", "projection", "baseProjection", "forecastErrorProjection", "forecastErrorProjectionScope", "marketSettlementScope", "otAllowanceUsed", "edge", "rawEdge",

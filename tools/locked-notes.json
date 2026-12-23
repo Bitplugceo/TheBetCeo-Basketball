@@ -714,5 +714,370 @@
    "teamName + \": \" + (s.error || \"BBLast10 store read-back failed\")"
   ],
   "audit": 70
+ },
+ {
+  "n": 494,
+  "title": "A result you take back returns by itself",
+  "now": "The last correction by hand counts, on the page and on the server.",
+  "file": "index.html",
+  "has": [
+   "const takenBack = p => {",
+   "const undone = (m, other) =>"
+  ],
+  "audit": 71
+ },
+ {
+  "n": 495,
+  "title": "A quarter or second-half pick cannot be settled with the points of both teams",
+  "now": "The points of both teams are turned into the one number of the period, and the title names the period.",
+  "file": "index.html",
+  "has": [
+   "teams = String(actualForMarket({ marketKey: _mk, actualScore: teams }));"
+  ],
+  "audit": 72
+ },
+ {
+  "n": 496,
+  "title": "Cancel while settling by hand still changes the closing line",
+  "now": "Nothing is written into the pick before the last question is answered.",
+  "file": "index.html",
+  "has": [
+   "if (_newClosing) Object.assign(_livePick, _newClosing);"
+  ],
+  "audit": 73
+ },
+ {
+  "n": 497,
+  "title": "A red MID: PENDING stands beside every pick you settle by hand",
+  "now": "The warning comes only when two results really differ.",
+  "file": "index.html",
+  "has": [
+   "if ([ \"win\", \"loss\", \"push\" ].includes(p.engineResultStatus) && p.engineResultStatus !== status)"
+  ],
+  "audit": 74
+ },
+ {
+  "n": 498,
+  "title": "A game that goes to overtime leaves the live list for about a minute",
+  "now": "The mark of a clock that ran out is dropped when the period or the clock moves on.",
+  "file": "index.html",
+  "has": [
+   "if (existing?._expiredAt && existing.period === period && existing.clock === newClock &&"
+  ],
+  "audit": 75
+ },
+ {
+  "n": 499,
+  "title": "The studies on rest days and on quick or slow starts can never find anything",
+  "now": "The team is chosen by the market, and the four values are saved with every row and kept.",
+  "file": "index.html",
+  "has": [
+   "function bbRestAndStart() {",
+   "const features = Object.assign({}, bbRestAndStart());"
+  ],
+  "audit": 76
+ },
+ {
+  "n": 500,
+  "title": "The search for good and bad spots gives Team B the wrong place",
+  "now": "A team total counts under the place of its own team; a game total is not split by place.",
+  "file": "index.html",
+  "has": [
+   "if (!/team_[ab]$/.test(mk)) return \"all venues\";"
+  ],
+  "audit": 77
+ },
+ {
+  "n": 501,
+  "title": "The average edge in the same search is too small",
+  "now": "Only rows with an edge are counted in the average.",
+  "file": "index.html",
+  "has": [
+   "b.edgeN = (b.edgeN || 0) + 1;"
+  ],
+  "audit": 78
+ },
+ {
+  "n": 502,
+  "title": "One learned change keeps all other settings of that phone old after an update",
+  "now": "Only learned values are loaded from the phone; all others come from the page.",
+  "file": "index.html",
+  "has": [
+   "if (stored[key].lastVerifiedAt) {"
+  ],
+  "audit": 79
+ },
+ {
+  "n": 503,
+  "title": "After the learner takes a change back, the old value is stuck for good",
+  "now": "Taking a change back restores the state before it: the old learned value with its own time, or the value of the page.",
+  "file": "index.html",
+  "has": [
+   "oldVerifiedAt: (validated.find(v => v.key === p.key) || {}).oldVerifiedAt || null"
+  ],
+  "audit": 80
+ },
+ {
+  "n": 504,
+  "title": "Learned settings of two renamed leagues are not found",
+  "now": "The saved settings are read again when the list of renamed leagues is ready.",
+  "file": "index.html",
+  "has": [
+   "loadTunableParamLeagueOverrides();\nremoveLegacyVolatilityLimitOverrides();"
+  ],
+  "audit": 81
+ },
+ {
+  "n": 505,
+  "title": "Two settings promise an effect they do not have",
+  "now": "Both texts say what the setting really does.",
+  "file": "index.html",
+  "has": [
+   "It does not change the projection."
+  ],
+  "audit": 82
+ },
+ {
+  "n": 506,
+  "title": "Saved details of old days are never removed from the phone",
+  "now": "Days that no open pick needs are removed.",
+  "file": "index.html",
+  "has": [
+   "delete cacheRec.days[d];"
+  ],
+  "audit": 84
+ },
+ {
+  "n": 507,
+  "title": "The learner's table of signals keeps old figures although newer ones were just checked",
+  "now": "After the check the figures of all results are saved.",
+  "file": "index.html",
+  "has": [
+   "buckets: computeTrackerSignalBuckets(allSettled),"
+  ],
+  "audit": 85
+ },
+ {
+  "n": 508,
+  "title": "Two empty-table texts and two report texts are wrong",
+  "now": "The texts match the numbers beside them.",
+  "file": "index.html",
+  "has": [
+   "No picks of this kind. Tap All to see the others."
+  ],
+  "audit": 86
+ },
+ {
+  "n": 509,
+  "title": "Three Ukrainian leagues share one competition number",
+  "now": "The number 2162 belongs to one league only (ukraine_superleague).",
+  "file": "index.html",
+  "gone": [
+   "ids: [ 2162 ]"
+  ],
+  "audit": 88
+ },
+ {
+  "n": 510,
+  "title": "A double tap on the siren also starts a raid",
+  "now": "One tap starts a raid after 0.3 seconds; two taps only open the log.",
+  "file": "index.html",
+  "has": [
+   "raidTap = setTimeout(() => triggerTrackerMilitaryRaid(), 300);"
+  ],
+  "audit": 89
+ },
+ {
+  "n": 511,
+  "title": "The raid message lies over the buttons in the report view",
+  "now": "The message stands under the header.",
+  "file": "index.html",
+  "has": [
+   "top: 100%;\nz-index: 2;\npadding: 2px 8px;"
+  ],
+  "audit": 90
+ },
+ {
+  "n": 512,
+  "title": "The log window keeps the title of the page before it",
+  "now": "The log has the title \"System Logs\".",
+  "file": "index.html",
+  "has": [
+   "if (isTrackerDebugView()) titleEl.textContent = \"System Logs\";"
+  ],
+  "audit": 91
+ },
+ {
+  "n": 513,
+  "title": "The copy buttons can stay on the green tick",
+  "now": "The button gets its own fixed picture back.",
+  "file": "index.html",
+  "has": [
+   "btn.textContent = \"📋\";"
+  ],
+  "audit": 92
+ },
+ {
+  "n": 514,
+  "title": "The name of the model runs out of its box in the report",
+  "now": "The long name breaks inside its box.",
+  "file": "index.html",
+  "has": [
+   "line-height: 1.25;\noverflow-wrap: anywhere;"
+  ],
+  "audit": 93
+ },
+ {
+  "n": 515,
+  "title": "Picks saved while the phone's storage is down disappear when it works again",
+  "now": "The copy in the small storage is read too and joined.",
+  "file": "index.html",
+  "has": [
+   "candidates.push({ key: k + \"#ls\", state: kept });"
+  ],
+  "audit": 94
+ },
+ {
+  "n": 516,
+  "title": "One failed read of the storage counts as no picks and the saved picks are overwritten",
+  "now": "A failed read is tried again and never taken for an empty storage.",
+  "file": "index.html",
+  "has": [
+   "g_trackerReadUnsure = _readFailed;"
+  ],
+  "audit": 95
+ },
+ {
+  "n": 517,
+  "title": "A cut-down emergency copy is reported as a full save",
+  "now": "A reduced copy is reported as a failed save.",
+  "file": "index.html",
+  "has": [
+   "throw new Error(\"Only a reduced copy could be stored.\");"
+  ],
+  "audit": 96
+ },
+ {
+  "n": 518,
+  "title": "When saving on the phone fails, the upload to the server is left out too",
+  "now": "The mark of the last good save is cleared before writing, so the server still gets the pick.",
+  "file": "index.html",
+  "has": [
+   "g_trackerSavedSig = \"\";\nconst writeResult"
+  ],
+  "audit": 97
+ },
+ {
+  "n": 519,
+  "title": "Possession data of ESPN games is thrown away, so the test projection is never made",
+  "now": "ESPN's calculated numbers count as complete.",
+  "file": "index.html",
+  "has": [
+   "row.status = !!args.advanced ?"
+  ],
+  "audit": 98
+ },
+ {
+  "n": 520,
+  "title": "Picks settled during a live game never reach the results log",
+  "now": "Every settled pick reaches the results log, whichever way it was settled.",
+  "file": "index.html",
+  "has": [
+   "function bbRecordSettledResults(changedPicks) {"
+  ],
+  "audit": 99
+ },
+ {
+  "n": 521,
+  "title": "A line that moved against the pick is not noticed for the second half and first-quarter team totals",
+  "now": "The second half and first-quarter team totals follow the same rule.",
+  "file": "index.html",
+  "has": [
+   "/^(ft|h1|h2|team_a|team_b|h1_team_a|h1_team_b|q1_team_a|q1_team_b|hq|lq|q[1-4])$/.test(mk)"
+  ],
+  "audit": 100
+ },
+ {
+  "n": 522,
+  "title": "Deleted picks can come back because the list of deletions is not saved",
+  "now": "The joined state is always written when more than one copy was found.",
+  "file": "index.html",
+  "has": [
+   "_trackerMerged || candidates.length > 1)"
+  ],
+  "audit": 101
+ },
+ {
+  "n": 523,
+  "title": "The error button stays hidden after a load that failed",
+  "now": "The error of a load that ended without data is shown.",
+  "file": "index.html",
+  "has": [
+   "if (!settled && !/UNHANDLED PROMISE REJECTION|crashed:/"
+  ],
+  "audit": 102
+ },
+ {
+  "n": 524,
+  "title": "Run tells you to shorten a list that is too short",
+  "now": "The page names the two boxes that do not fit together.",
+  "file": "index.html",
+  "has": [
+   "\"Last-10 input validation — \" + _last5BeforeRun[0]"
+  ],
+  "audit": 103
+ },
+ {
+  "n": 525,
+  "title": "The pick list can show HOME for a winner pick on the away team",
+  "now": "The saved side of the pick decides, not a part of a name.",
+  "file": "index.html",
+  "has": [
+   "if (saved === \"home\" || saved === \"away\") return saved.toUpperCase();"
+  ],
+  "audit": 104
+ },
+ {
+  "n": 526,
+  "title": "The back-up record of a pick rounds the edge",
+  "now": "The back-up holds the real edge, or nothing.",
+  "file": "index.html",
+  "has": [
+   "edgePct: bbStrictFinite(p.edgePct) ? Number(p.edgePct) : null,"
+  ],
+  "audit": 105
+ },
+ {
+  "n": 527,
+  "title": "The final check says there are no second-half meetings when there are",
+  "now": "Past second halves are read like first halves.",
+  "file": "index.html",
+  "has": [
+   "return safeArr(parsed.a2HH2H).slice(0, BB_H2H_WINDOW);"
+  ],
+  "audit": 106
+ },
+ {
+  "n": 528,
+  "title": "The log panel says things that are not true",
+  "now": "The panel says what happened.",
+  "file": "index.html",
+  "has": [
+   "Clipboard blocked — log not copied"
+  ],
+  "gone": [
+   "The code is clean."
+  ],
+  "audit": 107
+ },
+ {
+  "n": 529,
+  "title": "One failed storage request is written down three times",
+  "now": "One failed request is one row.",
+  "file": "index.html",
+  "has": [
+   "const failed = (stage, err) => {"
+  ],
+  "audit": 108
  }
 ]
