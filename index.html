@@ -2877,7 +2877,7 @@ control.dataset.mode = mode;
 control.textContent = mode === "normal" ? "Normal" : mode === "strong" ? "Strong" : "Hard";
 control.setAttribute("aria-pressed", mode === "hard" ? "false" : "true");
 control.setAttribute("aria-label", mode === "normal" ? "Normal prediction mode. Tap to switch to Hard mode with strict same-market H2H qualification only." : mode === "strong" ? "Strong prediction mode: strict same-market H2H qualification plus the league's strong edge threshold on totals picks. Tap to switch to Normal." : "Hard prediction mode with strict same-market H2H qualification only. Tap to switch to Strong mode, which also requires every totals pick to reach the league's strong edge threshold.");
-control.title = mode === "normal" ? "Normal: use standard predictions and skip the optional same-market H2H veto. Tap to switch to Hard." : mode === "strong" ? "Strong: Hard rules plus every totals pick must reach the league's strong edge threshold. Tap to switch to Normal." : "Hard: enforce the same-market H2H qualification rule only; recent-form percentages never veto a prediction. Tap to switch to Strong.";
+control.title = mode === "normal" ? "Normal: use standard predictions and skip the optional same-market H2H veto. Tap to switch to Hard." : mode === "strong" ? "Strong: Hard rules plus every totals pick must reach the league's strong edge threshold. Tap to switch to Normal." : "Hard: enforce the same-market H2H qualification rule for totals (handicap and winner only show it) only; recent-form percentages never veto a prediction. Tap to switch to Strong.";
 }
 if (persist) {
 try {
@@ -2955,16 +2955,23 @@ ok: true,
 status: h2h.status,
 skipped: false,
 vetoRemoved: true,
-hardVetoWouldApply: h2h.status === "FAIL",
+hardVetoWouldApply: h2h.status === "FAIL" && bbH2HDecides(mk),
 rule: "STANDARD_PROJECTION_WITH_H2H_VERDICT",
-code: h2h.status === "FAIL" ? "H2H_WOULD_VETO_IN_HARD_MODE" : "OPTIONAL_H2H_VETO_DISABLED",
-detail: "Optional strict same-market H2H qualification is disabled. The H2H verdict is recorded so Hard mode can hide this pick instantly without re-predicting; recent-form percentages remain informational only.",
+code: h2h.status === "FAIL" && bbH2HDecides(mk) ? "H2H_WOULD_VETO_IN_HARD_MODE" : "OPTIONAL_H2H_VETO_DISABLED",
+detail: !bbH2HDecides(mk) ? "Handicap and winner: the meetings are only shown, they never stop a pick. On past games the rule helped totals only." : "Optional strict same-market H2H qualification is disabled. The H2H verdict is recorded so Hard mode can hide this pick instantly without re-predicting; recent-form percentages remain informational only.",
 market: mk,
 h2h: h2h
 };
 } catch (_skipVerdictErr) {
 bb710MarkStrictQualificationSkipped(p, mk);
 }
+}
+/* Design: The rule on the meetings (3 of 5) decides in totals only. On 14,000 to 19,000 past bookmaker lines it made handicaps no better, so there it is only shown. */
+function bbH2HDecides(mk) {
+return [ "winner", "handicap" ].indexOf(String(mk || "").toLowerCase()) < 0;
+}
+function bbH2HHides(c) {
+return !!c && bbH2HDecides(c.marketKey || c.mk) && String(c.h2hStatus || "").toUpperCase() === "FAIL";
 }
 function bb710H2HRequiredHits(validMeetingCount) {
 const n = Math.floor(Number(validMeetingCount));
@@ -4123,7 +4130,7 @@ const mi = typeof bb710EvaluateMargin === "function" ? bb710EvaluateMargin(p, mk
 if (!mi || !mi.info || !mi.info.pickTeam) return fail("SIDE_UNRESOLVED", "Winner/handicap pick cannot be mapped to Team A or Team B.");
 const team = mi.info.pickTeam, line = Number(mi.info.line || 0);
 if (!Number.isFinite(line)) return fail("LINE_INVALID", "Winner/handicap line is invalid.");
-if (strictQualificationDisabled) {
+if (strictQualificationDisabled || !bbH2HDecides(mk)) {
 bb710AttachSkippedVerdict(p, mk, function() {
 if (!Number.isFinite(bb710CutoffMs())) return null;
 if (AppState && AppState.context && AppState.context.data && AppState.context.data.h2hIncomplete) return null;
@@ -47121,7 +47128,7 @@ pick: "Team A -5",
 line: 5,
 league: "nba"
 };
-assert(bb710ApplyGate(marginFailNormal, {}) === false && marginFailNormal.pick === "Team A -5" && marginFailNormal.sevenTen.status === "FAIL" && marginFailNormal.sevenTen.hardVetoWouldApply === true && marginFailNormal.sevenTen.h2h && marginFailNormal.sevenTen.h2h.decided === 2, "Normal mode records the margin-pick H2H verdict (2/2 rule) without vetoing the pick");
+assert(bb710ApplyGate(marginFailNormal, {}) === false && marginFailNormal.pick === "Team A -5" && marginFailNormal.sevenTen.status === "FAIL" && marginFailNormal.sevenTen.hardVetoWouldApply === false && marginFailNormal.sevenTen.h2h && marginFailNormal.sevenTen.h2h.decided === 2, "the margin-pick H2H verdict (2/2 rule) is shown and never stops the pick");
 } finally {
 bb710CutoffMs = oldCutoff;
 bbQxTeamIds = oldIds;
@@ -66474,7 +66481,7 @@ const g = typeof bbCanonicalPredictionGrade === "function" ? bbCanonicalPredicti
 let why1 = ""; if (noPlay) { try { why1 = String(typeof humanizeNoPlayReason === "function" ? humanizeNoPlayReason(p) : "").split(/(?<=[.])\s+(?=[A-Z])/)[0].trim().replace(/\.$/, ""); } catch (_hr) { why1 = ""; } }
 out.push("Grade: " + (noPlay ? "NO PLAY" + (why1 ? " — " + String(why1).replace(/^NO PLAY\s*—\s*/, "") : "") : (/^[ABC]$/.test(String(g)) ? g : "—")));
 const st = p.sevenTen;
-if (st && st.h2h && Number(st.h2h.used) > 0) out.push("H2H check: " + Number(st.h2h.hits) + "/" + Number(st.h2h.used) + " same-market meetings (needed " + Number(st.h2h.requiredHits) + ") — " + (st.status === "FAIL" ? "failed" : "passed"));
+if (st && st.h2h && Number(st.h2h.used) > 0) out.push("H2H check: " + Number(st.h2h.hits) + "/" + Number(st.h2h.used) + " same-market meetings (needed " + Number(st.h2h.requiredHits) + ") — " + (st.status === "FAIL" ? "failed" : "passed") + (bbH2HDecides(p.marketKey) ? "" : ", only shown for this market"));
 else out.push("H2H check: " + (p.hasH2H === true ? "passed" : "no qualifying meetings"));
 const mk = String(p.marketKey || "").toLowerCase();
 const proj = Number(p.marginProjection != null && (mk === "winner" || mk === "handicap") ? p.marginProjection : p.proj != null ? p.proj : p.projection);
@@ -76578,7 +76585,7 @@ out.dropWeak++;
 if (_rej0 === "noplay") out.dropNoPlay++; else out.dropInvalid++;
 return;
 }
-if (typeof bbApHardModeActive === "function" && bbApHardModeActive() && String(rawCandidate.h2hStatus || "").toUpperCase() === "FAIL") {
+if (typeof bbApHardModeActive === "function" && bbApHardModeActive() && bbH2HHides(rawCandidate)) {
 out.dropH2hHard++;
 out.unbookable.push({ key: String(g.key || ""), market: "", why: "h2h" });
 out.dropWeak++;
@@ -77881,7 +77888,7 @@ async function apFillReady() {
 function apReadyOf(g) {
   var s = apShadowSlatePicksFor(g, true);
   if (!s || s.shadow === false) return null;
-  var held = [], hard = bbApHardModeActive(), all = bestOfGame(s.picks, s.meta).alts.filter(function (c) { return !candidateRejectReason(c, g, {}, Date.now()) && !(hard && String(c.h2hStatus || "").toUpperCase() === "FAIL"); }), seen = {};
+  var held = [], hard = bbApHardModeActive(), all = bestOfGame(s.picks, s.meta).alts.filter(function (c) { return !candidateRejectReason(c, g, {}, Date.now()) && !(hard && bbH2HHides(c)); }), seen = {};
   var picks = all.filter(function (c) { var k = String(c.marketKey); if (seen[k]) return false; seen[k] = 1; return true; }).map(function (c) { return { market: marketLabel(c, g), pick: pickLabel(c, g), win: Number(c.win), grade: c.grade || "", note: c.lineNoteLong || "" }; });
   s.picks.forEach(function (p) { if (p.heldPick) held.push(marketName(p) + ": " + p.noPlayReason); });
   var none = s.picks.filter(function (p) { return !p.heldPick && isFinite(usedLine(p)) && !seen[canonicalParlayMarketKey(p)]; }).map(function (p) { return marketName(p); });
@@ -78380,7 +78387,7 @@ if (g && g.cal && g.cal.backup) stored.push(g.cal.backup);
 if (g && g.backup) stored.push(g.backup);
 if (g && g.backupPick) stored.push(g.backupPick);
 return stored.some(function(c) {
-return c && String(c.h2hStatus || "").toUpperCase() === "FAIL";
+return bbH2HHides(c);
 });
 }
 /* why the table is empty, in one sentence */
@@ -78440,7 +78447,7 @@ g.dropIneligibleMarket = (Number(g.dropIneligibleMarket) || 0) + 1;
 return;
 }
 }
-if (bbApHardModeActive() && String(c.h2hStatus || "").toUpperCase() === "FAIL") return;
+if (bbApHardModeActive() && bbH2HHides(c)) return;
 var ttlHours = Number(S.cfg.ttlH) || 0;
 if (ttlHours > 0 && (!(Number(g.at) > 0) || Date.now() - Number(g.at) > ttlHours * 36e5)) return;
 src.push(c);
