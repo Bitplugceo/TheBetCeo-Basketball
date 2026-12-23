@@ -287,7 +287,7 @@
   "now": "The full score is shared between the halves in the same way with and without second-half statistics.",
   "file": "index.html",
   "has": [
-   "{\nvar h2SeedA = Math.max(.01, h2MeanA"
+   "var h2SeedA = Math.max(.01, h2MeanA +"
   ],
   "audit": 26
  },
@@ -335,7 +335,7 @@
   "n": 457,
   "title": "The built-in math test leaves a made-up stopped pick in the real list",
   "now": "The test puts the list of stopped picks back.",
-  "file": "index.html",
+  "file": "tests/page-self-tests.js",
   "has": [
    "localStorage.setItem(\"BB_SHADOW_BLOCKED\", shadowBefore);"
   ],
@@ -344,10 +344,10 @@
  {
   "n": 458,
   "title": "More names and functions that the app does not use",
-  "now": "The names and the two functions only the old test used are gone; the test asks the function that predictions use. The storage status (BB_QX_STORE_STATUS) stays: the storage report reads it.",
+  "now": "The names and the two functions only the old test used are gone; the self-tests ask the function that predictions use. The storage status (BB_QX_STORE_STATUS) stays: the storage report reads it.",
   "file": "index.html",
   "has": [
-   "const h2hCheck = (line, dir, h2h) => {"
+   "BB_QX_STORE_STATUS"
   ],
   "gone": [
    "function bb710Sum",
@@ -1857,8 +1857,7 @@
   "file": "index.html",
   "has": [
    "new Date(e.ts || 0).toLocaleString([], { year: \"numeric\", month: \"short\", day: \"numeric\", hour: \"2-digit\", minute: \"2-digit\" })",
-   "as Hard or Strong mode vetoes picks",
-   "(Hard or Strong mode)"
+   "as Hard or Strong mode vetoes picks"
   ],
   "audit": 189
  },
@@ -2403,5 +2402,48 @@
    "function fetchLiveEvents("
   ],
   "audit": 213
+ },
+ {
+  "n": 654,
+  "title": "Five features were only checked by looking for their words",
+  "was": "A test looked for words in the code, so a feature could be broken while every test passed.",
+  "now": "Saving to the archive, loading the tracker, the watchdog of a run, the games only Cloudbet lists and the ready predictions are really run in a browser test.",
+  "file": "tests/bb-page-features-run.test.mjs",
+  "has": [
+   "await bbArchiveFlushSamples()",
+   "bbTk3FetchChunks(ids, man(ids))",
+   "bbRunArmWatchdog(id, \"Test stage\")",
+   "bbAppendCloudbetFixtures(\"acb\""
+  ]
+ },
+ {
+  "n": 655,
+  "title": "Settling a pick by hand opened the learner page in the list of picks",
+  "was": null,
+  "now": "The learner page is drawn again after a settlement only when it is the page on the screen.",
+  "file": "index.html",
+  "has": [
+   "if (typeof isTrackerConfigsView === \"function\" && isTrackerConfigsView()) renderConfigsPanel();\n} catch (err) {"
+  ]
+ },
+ {
+  "n": 656,
+  "title": "A server that asks for the PIN first made the archive drop waiting picks",
+  "was": null,
+  "now": "Only a refusal of the record itself takes it from the queue. A lock (401 or 403) means wait and try again.",
+  "file": "index.html",
+  "has": [
+   "st !== 401 && st !== 403 && st !== 408 && st !== 429"
+  ]
+ },
+ {
+  "n": 657,
+  "title": "The list still had a NO PLAY text that could not come any more",
+  "was": "A pick that turned to NO PLAY leaves the table at once, so the text for it in the row was never used, or hid the real pick of a settled game.",
+  "now": "The row always shows the pick itself.",
+  "file": "index.html",
+  "gone": [
+   "p.nowOff ? \"NO PLAY\" :"
+  ]
  }
 ]

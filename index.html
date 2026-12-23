@@ -35121,7 +35121,7 @@ if ([ "win", "loss", "push" ].includes(p.engineResultStatus) && p.engineResultSt
 statusHtml += `<div style="font-size:9px; color:#d91f26; margin-top:2px; font-weight:900;" title="The live in-game calculation disagreed with the final settled result">⚠ MID: ${safeText(String(p.engineResultStatus).toUpperCase())}</div>`;
 }
 }
-return `\n      <tr>\n        <td>${safeText(formatTrackedDate(p.eventDate || p.createdAt))}</td>\n        <td style="font-weight:800; text-transform:uppercase; font-size:10px;">${safeText(String(p.league ? bbTrackerLeagueLabel(p.league) : "—").toUpperCase())}</td>\n        <td style="font-weight:900; text-transform:uppercase;">${safeText((p.homeTeam && p.homeTeam !== "—" ? p.homeTeam : "A") + " vs " + (p.awayTeam && p.awayTeam !== "—" ? p.awayTeam : "B"))}</td>\n        <td style="font-weight:800;">${safeText(String(p.marketName || "—").split("<")[0].trim())}</td>\n        <td>${safeText(formatPickLine(p.nowOff && p.nowLine != null ? { ...p, line: p.nowLine, lineAtPick: p.nowLine, displayLineUsed: p.nowLine } : p))}</td>\n        <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" data-sig="${encSig}" style="cursor:pointer;" title="Click to permanently delete this pick">${p.nowOff ? "NO PLAY" : safeText(formatTotalsPickWithLine(p.predictionText || p.pick || "—", p.marketKey, p.lineAtPick != null ? p.lineAtPick : p.line))}</span>${window.bbOnePick && window.bbOnePick.locked(p) ? ' <span class="lock">🔒</span>' : ""}${p.autoPick === true ? ' <span class="bb-auto-badge" title="Predicted automatically by the whole-slate job" style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:8px;border:1px solid currentColor;opacity:0.8;">AUTO</span>' : ""}${bbLineNoteHtml(p)}</td>\n        <td class="conf-none">${safeText(grade)}${typeof window.bbDqChipHtml === "function" ? window.bbDqChipHtml(p) : ""}</td>\n        <td class="${statusClass}"><div class="tracker-status-stack">${statusHtml}</div></td>\n      </tr>\n    `;
+return `\n      <tr>\n        <td>${safeText(formatTrackedDate(p.eventDate || p.createdAt))}</td>\n        <td style="font-weight:800; text-transform:uppercase; font-size:10px;">${safeText(String(p.league ? bbTrackerLeagueLabel(p.league) : "—").toUpperCase())}</td>\n        <td style="font-weight:900; text-transform:uppercase;">${safeText((p.homeTeam && p.homeTeam !== "—" ? p.homeTeam : "A") + " vs " + (p.awayTeam && p.awayTeam !== "—" ? p.awayTeam : "B"))}</td>\n        <td style="font-weight:800;">${safeText(String(p.marketName || "—").split("<")[0].trim())}</td>\n        <td>${safeText(formatPickLine(p))}</td>\n        <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" data-sig="${encSig}" style="cursor:pointer;" title="Click to permanently delete this pick">${safeText(formatTotalsPickWithLine(p.predictionText || p.pick || "—", p.marketKey, p.lineAtPick != null ? p.lineAtPick : p.line))}</span>${window.bbOnePick && window.bbOnePick.locked(p) ? ' <span class="lock">🔒</span>' : ""}${p.autoPick === true ? ' <span class="bb-auto-badge" title="Predicted automatically by the whole-slate job" style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:8px;border:1px solid currentColor;opacity:0.8;">AUTO</span>' : ""}${bbLineNoteHtml(p)}</td>\n        <td class="conf-none">${safeText(grade)}${typeof window.bbDqChipHtml === "function" ? window.bbDqChipHtml(p) : ""}</td>\n        <td class="${statusClass}"><div class="tracker-status-stack">${statusHtml}</div></td>\n      </tr>\n    `;
 }).join("");
 try {
 const _open = window.__bbTrackerOpenSettle || {};
@@ -36469,7 +36469,7 @@ if (_oosResult2) {
 persistOutOfSampleValidationResult(updatedPick.league, _oosResult2);
 engineDebug("Out-of-sample validation result", _oosResult2);
 }
-if (typeof renderConfigsPanel === "function") renderConfigsPanel();
+if (typeof isTrackerConfigsView === "function" && isTrackerConfigsView()) renderConfigsPanel();
 } catch (err) {
 engineDebug("Retrospective analysis error", err.message);
 }
@@ -38380,7 +38380,7 @@ function bbArchiveDeadLetter(rec, reason, status) {
 }
 function bbArchivePermanentFailure(r) {
   const st = Number(r && r.status);
-  if (Number.isFinite(st) && st >= 400 && st < 500 && st !== 408 && st !== 429) return true;
+  if (Number.isFinite(st) && st >= 400 && st < 500 && st !== 401 && st !== 403 && st !== 408 && st !== 429) return true;
   return /^(bad_envelope|bad_json|bad_kind|body_too_large|record_key_required|checksum_mismatch)$/.test(String(r && r.reason || ""));
 }
 const BB_ARCHIVE_RECORD_KINDS = [ "pick", "config", "fixture", "score", "odds", "settlement", "experiment", "backtest", "champion", "approval", "rollback", "probe" ];
