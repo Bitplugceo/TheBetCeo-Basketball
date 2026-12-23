@@ -60,4 +60,19 @@ ok("room from a chance", Math.abs(W.roomOf(0.6, 0.55, 5) - 0.638) < 0.01 && W.ro
   const hc = [pick({ mk: "h", side: "away", line: -3.5, edge: -7 })]; const A = W.page({ picks: () => hc, open: () => true, ids: (p) => [p.id], market: (p) => p.mk, side: (p) => p.side, line: (p) => p.line, at: (p) => p.at, start: (p) => p.start, steps: () => [1.5, 4.5], newest: () => ({ at: now, line: -2.5, side: "away", plays: true, edge: -6, need: 4 }), self: () => null, opened: (p) => p.first, move: (p, x) => Object.assign(p, x), save: () => {} });
   A.follow(); ok("an away handicap: +3.5 became +2.5", hc[0].line === -2.5 && A.short(hc[0]) === "Opening line +3.5", [hc[0].line, A.short(hc[0])]);
 }
+/* one lock per game, on every screen (owner's order of 23 Dec 2026) */
+{
+  const mk = (id, m, win, o) => Object.assign({ id, mk: m, side: "over", line: 80.5, at: 1, start: Date.now() + 36e5, winProbability: win }, o); let list = [], old = [];
+  const P = W.page({ picks: () => list, all: () => list.concat(old), open: (p) => p.st !== "won", ids: (p) => [p.id, p.other], market: (p) => p.mk, side: (p) => p.side, line: (p) => p.line, at: (p) => p.at, start: (p) => p.start, steps: () => [1, 6], newest: () => null, self: () => null, off: (p) => p.off === true, shown: () => null, name: () => "OVER 80.5", plays: (m) => m.pick !== "NO PLAY", none: (m) => m, wear: (m, f) => Object.assign({}, m, { pick: "OVER 80.5", isLock: f.isLock === true }) });
+  const who = async () => { await null; await null; return list.concat(old).filter((p) => P.locked(p)).map((p) => p.id + p.mk).sort().join(); };
+  list = [mk("1", "ft", 0.55, { isLock: true }), mk("1", "h1", 0.6), mk("2", "ft", 0.55), mk("2", "h1", 0.6)]; ok("the engine's lock stays, a game without one gives it to its strongest pick", await who() === "1ft,2h1", await who());
+  list[0].off = true; ok("the locked pick is NO PLAY: the next strongest carries it", await who() === "1h1,2h1", await who()); list[0].off = false; ok("it plays again: the lock is back", await who() === "1ft,2h1"); ok("nothing is written into the picks", list[1].isLock === undefined && list[0].isLock === true);
+  list = [mk("1", "ft", 0.55, { isLock: true }), mk("1", "h1", 0.6, { isLock: true }), mk("1", "winner", 0.9)]; ok("two locks of two runs: one is shown; the winner market never takes it from the others", await who() === "1h1", await who());
+  list = [mk("1", "ft", 0.55), mk("9", "h1", 0.6, { other: "sr:match:1" })]; ok("one game under two numbers has one lock", await who() === "9h1", await who());
+  list = [mk("1", "h1", 0.55)]; old = [mk("1", "ft", 0.6, { isLock: true, st: "won" })]; ok("the locked pick is finished and put away: no second lock comes up", await who() === "1ft", await who()); old = [];
+  list = [mk("1", "ft", 0.55), mk("1", "h1", 0.6)]; ok("a copy of a pick carries it too", P.locked(Object.assign({}, list[1])) && !P.locked(Object.assign({}, list[0]))); await null; list = [mk("1", "ft", 0.55, { lean: true })]; ok("a lean has no lock", await who() === "");
+  const locks = (l) => P.publish(l, ["1"], null).map((m) => (m.isLock ? m.mk : "")).join(""), m = (k, win, o) => Object.assign({ id: "1", mk: k, pick: "OVER 1.5", side: "over", line: 1.5, winProbability: win }, o);
+  list = []; ok("a table of a game that is not followed yet: one lock", locks([m("ft", 0.55), m("h1", 0.6), m("q1", 0.9, { pick: "NO PLAY" })]) === "h1" && locks([m("ft", 0.55, { isLock: true }), m("h1", 0.6)]) === "ft" && locks([m("ft", 0.5, { pick: "NO PLAY", isLock: true })]) === "");
+  list = [mk("1", "ft", 0.55, { isLock: true }), mk("1", "h1", 0.6)]; ok("Auto Parlay shows the same lock as the tracker, whatever the newest run says", locks([m("ft", 0.52), m("h1", 0.7, { isLock: true })]) === "ft"); list[0].off = true; await null; ok("also when it moved on", locks([m("ft", 0.52, { isLock: true }), m("h1", 0.7)]) === "h1");
+}
 console.log("moving lines: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);
