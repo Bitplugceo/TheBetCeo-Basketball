@@ -54,9 +54,11 @@ jobs:
           if [ "$WHAT" = "bench" ]; then node tools/ratings-bench.mjs; exit 0; fi; if [ "$WHAT" = "own" ]; then node tools/ratings-bench.mjs --own; exit 0; fi
           if [ "$WHAT" = "settings" ]; then node --max-old-space-size=6000 tools/settings-job.mjs; exit $?; fi
           if [ "$WHAT" = "lines" ]; then if [ "$MODE" = "write" ]; then node tools/past-lines-job.mjs --write; else node tools/past-lines-job.mjs; fi; exit $?; fi
+          if [ "$WHAT" = "players" ]; then if [ "$MODE" = "write" ]; then node tools/players-job.mjs --write --max=6000; else node tools/players-job.mjs --max=6000; fi; exit $?; fi
           set -- "--max=$MAX"; W=""; bad=0
           case "$WHAT" in fill) set -- "$@" --fill;; replay) set -- "$@" --replay;; check) set -- "$@" --check;; daily) set -- "$@" --fill --replay --check;; *) set -- "$@" --fill --replay;; esac
           if [ "$MODE" = "write" ]; then W="--write"; fi
           if [ "$WHAT" != "ratings" ]; then node tools/backtest-job.mjs "$@" $W || bad=1; fi
           case "$WHAT" in ratings|replay|daily) node tools/ratings-job.mjs $W || bad=1;; esac
+          if [ "$WHAT" = "daily" ]; then node tools/players-job.mjs $W --max=400 || bad=1; fi
           exit $bad
