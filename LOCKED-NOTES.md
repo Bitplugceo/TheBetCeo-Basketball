@@ -960,3 +960,8 @@ Where: `index.html`
 Before: The full loss was taken for every player on the injury list, though the average of the last ten games already lacks one who missed them.  
 Now: The loss counts only for the share of the last ten games in which the box score shows the player on the court: ten games all of it, five games half, none nothing. When the box scores do not say, the full loss stays. The note on the page shows how many games the player played.  
 Where: `index.html`
+
+**#662 The siren (Military Raid) seems to do nothing**  
+Before: The raid ran, but its message lay hidden behind the line of counts. It said complete without telling what came out, and a step that never ended would have held the raid and the saving of picks for ever.  
+Now: The message stands in plain sight below the header for six seconds and tells the result: how many picks were settled and how many finished games still wait for a score, or that there is no internet. A step that does not end is left after 20 seconds.  
+Where: `index.html`
