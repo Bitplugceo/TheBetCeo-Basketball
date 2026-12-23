@@ -2636,5 +2636,18 @@
   "gone": [
    "ZERO_DECIDED"
   ]
+ },
+ {
+  "n": 249,
+  "title": "NO PLAY count in the header of Tracked Picks",
+  "was": "The header of Tracked Picks counted the picks that had turned to NO PLAY, though the table does not show them.",
+  "now": "The header counts live, pending, won, lost and returned picks only. The engine and the learner still know every NO PLAY.",
+  "file": "index.html",
+  "has": [
+   "const s = bbTrackerSummarySnapshot();\n/* LOCKED NOTE #249"
+  ],
+  "gone": [
+   "${s.noPlay} NO PLAY"
+  ]
  }
 ]

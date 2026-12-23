@@ -35064,7 +35064,8 @@ summaryEl.innerHTML = '<span id="trackerSummaryCounts"></span>';
 el = document.getElementById("trackerSummaryCounts");
 }
 const s = bbTrackerSummarySnapshot();
-el.textContent = `${s.live} live • ${s.pendingOnPage} pending • ${s.wins} ${s.wins === 1 ? "win" : "wins"} • ${s.losses} ${s.losses === 1 ? "loss" : "losses"}` + (s.pushes ? ` • ${s.pushes} ${s.pushes === 1 ? "push" : "pushes"}` : "") + (s.awaitingResult ? ` • ${s.awaitingResult} awaiting final score` : "") + (s.noPlay ? ` • ${s.noPlay} NO PLAY` : "") + (s.invalid || s.unknown ? ` • ${s.invalid + s.unknown} data/status issues` : "");
+/* LOCKED NOTE #249: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+el.textContent = `${s.live} live • ${s.pendingOnPage} pending • ${s.wins} ${s.wins === 1 ? "win" : "wins"} • ${s.losses} ${s.losses === 1 ? "loss" : "losses"}` + (s.pushes ? ` • ${s.pushes} ${s.pushes === 1 ? "push" : "pushes"}` : "") + (s.awaitingResult ? ` • ${s.awaitingResult} awaiting final score` : "") + (s.invalid || s.unknown ? ` • ${s.invalid + s.unknown} data/status issues` : "");
 return s;
 } catch (_eHdr) {
 return null;

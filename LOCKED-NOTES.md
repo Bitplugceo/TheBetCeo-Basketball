@@ -1243,3 +1243,8 @@ Where: `index.html`
 Before: Such meetings were marked as FAIL, though they say nothing for or against a pick.  
 Now: Fewer than two meetings that decide, also when all of them ended on the line, are never a FAIL: the last ten games decide alone.  
 Where: `index.html`
+
+**#249 NO PLAY count in the header of Tracked Picks**  
+Before: The header of Tracked Picks counted the picks that had turned to NO PLAY, though the table does not show them.  
+Now: The header counts live, pending, won, lost and returned picks only. The engine and the learner still know every NO PLAY.  
+Where: `index.html`
