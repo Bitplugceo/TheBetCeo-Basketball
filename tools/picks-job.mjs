@@ -28,7 +28,8 @@ export function judge(picks, rows, now) {
 }
 async function run() {
   const store = openStore(), now = Date.now(), user = engineUser(), pre = "kv/tk3:" + user + ":", man = await store.json(pre + "m"); if (!man) throw new Error("no synced tracker");
-  const parts = await Promise.all(Object.keys(man.chunks || {}).filter((k) => k.startsWith("a:")).map((k) => store.json(pre + k))), picks = parts.filter(Boolean).flatMap((x) => (Array.isArray(x) ? x : x.picks || x.p || Object.values(x))), { rows } = await readSlate(store, user, now, 4), r = judge(picks, newest(rows, now), now);
+  const parts = await Promise.all(Object.keys(man.chunks || {}).filter((k) => k.startsWith("a:")).map((k) => store.json(pre + "c:" + k))), dead = new Set((man.tomb || []).map(String)), picks = parts.flatMap((x) => x || []).filter((p) => !dead.has(String(p.pickId)) && !dead.has(String(p.signature))), { rows } = await readSlate(store, user, now, 4), r = judge(picks, newest(rows, now), now);
+  if (parts.length && parts.every((x) => !x)) throw new Error("no part of the tracker could be read");
   const say = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, n]) => n + "x " + k).join(" | ") || "none";
   console.log("Picks in the active parts of the tracker: " + picks.length + " (tracker last saved " + man.updatedAt + "). Games still to start: " + newest(rows, now).length + ".");
   console.log("Open picks: " + r.on + ": " + say(r.onWhy)); console.log("  backed by: " + say(r.met)); console.log("  the line now: " + say(r.line)); console.log("Turned to NO PLAY: " + r.off + ": " + say(r.offWhy));
