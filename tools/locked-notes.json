@@ -2273,5 +2273,135 @@
    "__pycache__/"
   ],
   "audit": 228
+ },
+ {
+  "n": 643,
+  "title": "A test of 27 settings runs after every settled pick and nobody can use its result",
+  "now": "Settling is faster and the storage holds only what is used.",
+  "file": "index.html",
+  "gone": [
+   "function runRetrospectiveAnalysis(",
+   "function updateCandidateScore("
+  ],
+  "audit": 61
+ },
+ {
+  "n": 644,
+  "title": "Old ways to apply or lock a setting that nothing uses",
+  "now": "A smaller page in which every tuning function is one that works.",
+  "file": "index.html",
+  "gone": [
+   "function applyConfidenceModelProposal(",
+   "function promoteConfigToLock(",
+   "halfShareH1: {"
+  ],
+  "audit": 62
+ },
+ {
+  "n": 645,
+  "title": "Left-over parts in the tracker, the error page and the pick checks",
+  "now": "A smaller page and smaller saves, with only code that works.",
+  "file": "index.html",
+  "gone": [
+   "id=\"engineErrorOverlay\"",
+   "recordPickVariance",
+   "trackerCopyDataJsonBtn"
+  ],
+  "audit": 67
+ },
+ {
+  "n": 646,
+  "title": "Numbers in the league table that change nothing",
+  "now": "A table in which every number counts.",
+  "file": "index.html",
+  "gone": [
+   "BB_BACKTEST_RETUNE",
+   "sdFT:"
+  ],
+  "audit": 83
+ },
+ {
+  "n": 647,
+  "title": "An old search for the right competition is only used by its own test",
+  "now": "A smaller page with one way to find the competition.",
+  "file": "index.html",
+  "has": [
+   "argentina_liga_argentina: { ids: [ 21307 ] }"
+  ],
+  "gone": [
+   "function ssResolveCompetition("
+  ],
+  "audit": 87
+ },
+ {
+  "n": 648,
+  "title": "Self-tests that nothing starts stand in the page",
+  "now": "The page no longer carries self-tests. They stand in tests/page-self-tests.js, and tests/bb-page-self-tests.test.mjs runs all of them on the real page.",
+  "file": "index.html",
+  "gone": [
+   "function bbRunSelfTests(",
+   "function bbP2FixSelfTest("
+  ],
+  "audit": 109
+ },
+ {
+  "n": 649,
+  "title": "Settings for possessions that nothing fills",
+  "now": "What is written is what is done.",
+  "file": "index.html",
+  "gone": [
+   "paceAdjustmentPolicies",
+   "periodReconciliationPolicies",
+   "competitionEfficiencyBaselines"
+  ],
+  "audit": 110
+ },
+ {
+  "n": 650,
+  "title": "More names, checks and branches without a use",
+  "now": "Less code to look through.",
+  "file": "index.html",
+  "gone": [
+   "function bbMarginThresholdFloor(",
+   "BB_LIVE_SNAPSHOTS_KEY",
+   "__BB_SERIES_INPUT_ERROR"
+  ],
+  "audit": 112
+ },
+ {
+  "n": 651,
+  "title": "Requests and names around loading a game that nothing uses",
+  "now": "The unused requests for the list of players and the unused names around loading a game are gone. The KBL table request in the locked KBL loader is gone too.",
+  "file": "index.html",
+  "gone": [
+   "async function fetchRoster(",
+   "window.__srResolvedIds",
+   "_bbCapGrade"
+  ],
+  "audit": 143
+ },
+ {
+  "n": 652,
+  "title": "Parts of Auto Parlay that nothing uses",
+  "now": "Less code to look through.",
+  "file": "index.html",
+  "gone": [
+   "BB_SPORTY_LEAGUE_ALIASES",
+   "apParlayWrap",
+   "selectionNote"
+  ],
+  "audit": 151
+ },
+ {
+  "n": 653,
+  "title": "Unused parts of the server file",
+  "now": "Only code that can run is left in the server file. The live route still answers 410 and a deletion still works.",
+  "file": "new-worker.js",
+  "gone": [
+   "function readTrackerState(",
+   "function normalizeGame(",
+   "function fetchLiveEvents("
+  ],
+  "audit": 213
  }
 ]

@@ -13,13 +13,6 @@ function bbFetch(env, u, o) { return (env && env.BB_ENGINE) ? env.BB_ENGINE.fetc
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
-var SB_LIVE_BASE = "https://www.sportybet.com/api/ng/factsCenter/";
-var SB_LIVE_HEADERS = {
-  "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36",
-  "Accept": "application/json, text/plain, */*",
-  "Accept-Language": "en-NG,en;q=0.9",
-  "Referer": "https://www.sportybet.com/ng/sport/basketball"
-};
 var LIVE_CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -32,12 +25,6 @@ var LIVE_NO_STORE = {
   "Pragma": "no-cache",
   "Expires": "0"
 };
-var LIVE_TIMEOUT_MS = 1e4;
-var LIVE_MAX_GAMES = 60;
-var LIVE_HYDRATE_MAX = 4;
-var LIVE_HYDRATE_CACHE_MS = 60000;
-var LIVE_FEED_SHARE_MS = 12000;
-var LIVE_MARKETS = "219,225,223,68,90,227,228,69,70,236";
 function liveJson(obj, status, extra) {
   return new Response(JSON.stringify(obj), {
     status: status || 200,
@@ -50,303 +37,6 @@ function liveJson(obj, status, extra) {
   });
 }
 __name(liveJson, "liveJson");
-var sbLastLiveAt = 0;
-/* LOCKED INPUT sbFetchJson: owner order, do not change. */
-async function sbFetchJson(env, path) {
-  const gap = 250 - (Date.now() - sbLastLiveAt);
-  if (gap > 0)
-    await new Promise(function(r) {
-      setTimeout(r, gap);
-    });
-  sbLastLiveAt = Date.now();
-  const out = await sbGateFetch(env, "live:" + path, SB_LIVE_BASE + path + (path.indexOf("?") >= 0 ? "&" : "?") + "_t=" + sbCacheBuster(), LIVE_TIMEOUT_MS, "live", SB_LIVE_HEADERS);
-  if (!out || !out.res)
-    return { status: 0, ok: false, json: null, len: 0, snippet: String(out && out.error || "fetch_failed").slice(0, 160), timing: out || null };
-  let json = null;
-  try {
-    json = out.text ? JSON.parse(out.text) : null;
-  } catch (_e) {
-    json = null;
-  }
-  return { status: out.status, ok: out.res.ok === true, json, len: (out.text || "").length, snippet: json ? "" : String(out.text || "").slice(0, 160), timing: out };
-}
-/* END LOCKED INPUT */
-__name(sbFetchJson, "sbFetchJson");
-function collectEvents(json) {
-  const d = json && json.data;
-  if (!d)
-    return [];
-  if (Array.isArray(d))
-    return d;
-  if (Array.isArray(d.events))
-    return d.events;
-  const out = [];
-  if (Array.isArray(d.tournaments)) {
-    for (const t of d.tournaments) {
-      if (t && Array.isArray(t.events))
-        for (const e of t.events)
-          out.push(e);
-    }
-  }
-  if (!out.length && Array.isArray(d.list))
-    for (const e of d.list)
-      out.push(e);
-  return out;
-}
-__name(collectEvents, "collectEvents");
-function liveEndpoints() {
-  const q = "sportId=sr%3Asport%3A2&marketId=" + LIVE_MARKETS + "&pageSize=100&pageNum=1";
-  return [
-    { id: "liveOrPrematchEvents", path: "liveOrPrematchEvents?" + q + "&timeline=3" },
-    { id: "liveOrPrematchEvents-plain", path: "liveOrPrematchEvents?" + q },
-    { id: "pcUpcomingEvents-timeline3", path: "pcUpcomingEvents?" + q + "&timeline=3" },
-    { id: "pcLiveEvents", path: "pcLiveEvents?" + q }
-  ];
-}
-__name(liveEndpoints, "liveEndpoints");
-/* LOCKED INPUT fetchLiveEvents: owner order, do not change. */
-async function fetchLiveEvents(env) {
-  const t0 = Date.now();
-  const attempts = [];
-  for (const ep of liveEndpoints()) {
-    let r;
-    try {
-      r = await sbFetchJson(env, ep.path);
-    } catch (e) {
-      attempts.push({ endpoint: ep.id, error: String(e && e.message || e) });
-      continue;
-    }
-    const biz = r.json && r.json.bizCode != null ? Number(r.json.bizCode) : null;
-    const events = collectEvents(r.json);
-    attempts.push({
-      endpoint: ep.id,
-      status: r.status,
-      source: r.timing && r.timing.source || (r.timing && r.timing.gate ? "worker_gate" : "sportybet"),
-      gateStatus: r.timing && r.timing.gateStatus,
-      reason: r.timing && (r.timing.gateError || r.timing.error) || (r.timing && r.timing.retryAfterSec ? "rate_limited" : null),
-      bizCode: biz,
-      events: events.length,
-      bytes: r.len,
-      upstreamRequestStartEpochMs: r.timing && r.timing.upstreamRequestStartEpochMs,
-      upstreamResponseEndEpochMs: r.timing && r.timing.upstreamResponseEndEpochMs,
-      upstreamDurationMs: r.timing && r.timing.upstreamDurationMs,
-      upstreamAttempts: r.timing && r.timing.upstreamAttempts,
-      previousUpstreamRequestStartEpochMs: r.timing && r.timing.previousUpstreamRequestStartEpochMs,
-      previousUpstreamResponseEndEpochMs: r.timing && r.timing.previousUpstreamResponseEndEpochMs,
-      previousUpstreamRoute: r.timing && r.timing.previousUpstreamRoute,
-      sincePreviousStartMs: r.timing && r.timing.sincePreviousStartMs,
-      sincePreviousResponseEndMs: r.timing && r.timing.sincePreviousResponseEndMs,
-      upstreamAttemptDetails: r.timing && r.timing.upstreamAttemptDetails,
-      gateWaitMs: r.timing && r.timing.gateWaitMs,
-      snippet: r.snippet || void 0
-    });
-    if (r.ok && r.json && biz === 1e4 && r.json.data) {
-      return {
-        ok: true,
-        events,
-        meta: {
-          endpoint: ep.id,
-          upstreamStatus: r.status,
-          bizCode: biz,
-          eventsSeen: events.length,
-          ms: Date.now() - t0,
-          attempts
-        }
-      };
-    }
-  }
-  return {
-    ok: false,
-    events: [],
-    meta: {
-      endpoint: null,
-      upstreamStatus: attempts.length ? attempts[attempts.length - 1].status : null,
-      eventsSeen: 0,
-      ms: Date.now() - t0,
-      attempts
-    }
-  };
-}
-/* END LOCKED INPUT */
-__name(fetchLiveEvents, "fetchLiveEvents");
-function num(v) {
-  if (v === null || v === void 0 || v === "")
-    return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-}
-__name(num, "num");
-function parsePeriodScores(ev) {
-  const raw = ev.setScore != null ? ev.setScore : ev.score != null ? ev.score : ev.scores;
-  const out = [];
-  if (typeof raw === "string") {
-    const parts = raw.split(/[,;|]/);
-    for (const part of parts) {
-      const m = /^\s*(\d{1,3})\s*[:\-]\s*(\d{1,3})\s*$/.exec(part);
-      if (m)
-        out.push({ home: Number(m[1]), away: Number(m[2]) });
-    }
-  } else if (Array.isArray(raw)) {
-    for (const p of raw) {
-      if (p && typeof p === "object") {
-        const h = num(p.home != null ? p.home : p.homeScore);
-        const a = num(p.away != null ? p.away : p.awayScore);
-        if (h != null && a != null)
-          out.push({ home: h, away: a });
-      }
-    }
-  }
-  return out;
-}
-__name(parsePeriodScores, "parsePeriodScores");
-function parseClockSeconds(ev) {
-  const raw = ev.gameTime != null ? ev.gameTime : ev.matchTime != null ? ev.matchTime : ev.clock != null ? ev.clock : ev.remainTime;
-  if (raw === null || raw === void 0)
-    return null;
-  const s = String(raw).trim();
-  const m = /^(\d{1,3}):(\d{2})$/.exec(s);
-  if (m)
-    return Number(m[1]) * 60 + Number(m[2]);
-  const n = Number(s);
-  return Number.isFinite(n) ? Math.round(n) : null;
-}
-__name(parseClockSeconds, "parseClockSeconds");
-function periodOf(ev, periodScores) {
-  const p = num(ev.period != null ? ev.period : ev.setNum != null ? ev.setNum : ev.currentPeriod);
-  if (p != null && p >= 1)
-    return Math.min(20, Math.round(p));
-  return Math.max(1, periodScores.length || 1);
-}
-__name(periodOf, "periodOf");
-function periodLabel(p) {
-  if (p <= 4)
-    return "Q" + p;
-  const ot = p - 4;
-  return ot > 1 ? "OT" + ot : "OT";
-}
-__name(periodLabel, "periodLabel");
-function matchStatusText(ev) {
-  const v = ev.matchStatus != null ? ev.matchStatus : ev.matchStatusName != null ? ev.matchStatusName : ev.statusName;
-  return String(v == null ? "" : v).toLowerCase();
-}
-__name(matchStatusText, "matchStatusText");
-function isLiveEvent(ev) {
-  const ms = matchStatusText(ev);
-  if (/end|finish|closed|cancel|postpon|aband|settle|result/.test(ms))
-    return false;
-  if (/inplay|in_play|live|running|half|break|overtime/.test(ms))
-    return true;
-  const ps = parsePeriodScores(ev);
-  const clock = parseClockSeconds(ev);
-  const hs = num(ev.homeScore);
-  const as = num(ev.awayScore);
-  const hasScore = ps.length > 0 || hs != null && as != null;
-  if (hasScore && clock != null)
-    return true;
-  const st = num(ev.status);
-  if (st != null && st > 0 && st < 90 && hasScore)
-    return true;
-  return false;
-}
-__name(isLiveEvent, "isLiveEvent");
-function statusOf(ev, period, clockSeconds) {
-  const ms = matchStatusText(ev);
-  if (/halftime|half time|^pause$/.test(ms) && !/1st half|2nd half|first half|second half/.test(ms))
-    return "halftime";
-  if (/over|overtime/.test(ms))
-    return "overtime";
-  if (period > 4)
-    return "overtime";
-  if (clockSeconds === 0)
-    return period === 2 ? "halftime" : "break";
-  return "live";
-}
-__name(statusOf, "statusOf");
-var MARKET_GROUPS = {
-  "219": "moneyline",
-  "225": "total",
-  "223": "handicap",
-  "68": "half_total",
-  "90": "half_total",
-  "227": "team_total_home",
-  "228": "team_total_away",
-  "69": "team_total_home",
-  "70": "team_total_away",
-  "236": "quarter_total"
-};
-function groupOf(m) {
-  const id = String(m && m.id != null ? m.id : "");
-  if (MARKET_GROUPS[id])
-    return MARKET_GROUPS[id];
-  const n = String(m && (m.name != null ? m.name : m.desc) || "").toLowerCase();
-  if (/quarter/.test(n))
-    return "quarter_total";
-  if (/half/.test(n))
-    return "half_total";
-  if (/team total/.test(n))
-    return /away/.test(n) ? "team_total_away" : "team_total_home";
-  if (/handicap|spread/.test(n))
-    return "handicap";
-  if (/winner|moneyline|match result|1x2|head to head/.test(n))
-    return "moneyline";
-  if (/total|over\/under|points/.test(n))
-    return "total";
-  return "other";
-}
-__name(groupOf, "groupOf");
-function lineOf(specifier) {
-  const m = /(?:total|hcp|handicap|line)=(-?\d+(?:\.\d+)?)/i.exec(String(specifier || ""));
-  return m ? Number(m[1]) : null;
-}
-__name(lineOf, "lineOf");
-function sideOf(o, group) {
-  const d = String(o && (o.desc != null ? o.desc : o.name) || "").toLowerCase();
-  if (/^over/.test(d))
-    return "over";
-  if (/^under/.test(d))
-    return "under";
-  if (/^home/.test(d))
-    return "home";
-  if (/^away/.test(d))
-    return "away";
-  const id = String(o && o.id != null ? o.id : "");
-  if (group === "moneyline" || group === "handicap")
-    return id === "2" ? "away" : "home";
-  if (id === "13" || id === "5" || id === "1715")
-    return "under";
-  return "over";
-}
-__name(sideOf, "sideOf");
-function normalizeMarkets(ev) {
-  const list = Array.isArray(ev.markets) ? ev.markets : [];
-  const out = [];
-  for (const m of list) {
-    if (!m || m.id == null)
-      continue;
-    const group = groupOf(m);
-    const outs = Array.isArray(m.outcomes) ? m.outcomes : [];
-    out.push({
-      marketId: m.id,
-      name: m.name != null ? m.name : m.desc != null ? m.desc : "",
-      specifier: m.specifier != null ? m.specifier : "",
-      line: lineOf(m.specifier),
-      status: m.status,
-      group,
-      outcomes: outs.map(function(o) {
-        return {
-          outcomeId: o && o.id != null ? o.id : "",
-          label: o && (o.desc != null ? o.desc : o.name) != null ? o.desc != null ? o.desc : o.name : "",
-          side: sideOf(o, group),
-          odds: o ? o.odds : null,
-          status: o ? o.status : null,
-          isActive: o ? o.isActive : null
-        };
-      })
-    });
-  }
-  return out;
-}
-__name(normalizeMarkets, "normalizeMarkets");
 function ftLine(markets) {
   const cands = markets.filter(function(m) {
     return m.group === "total";
@@ -381,162 +71,6 @@ function ftLine(markets) {
   return { line: best.line, over: o ? o.odds : null, under: u ? u.odds : null };
 }
 __name(ftLine, "ftLine");
-function normalizeGame(ev) {
-  if (!ev || !ev.eventId)
-    return null;
-  if (!isLiveEvent(ev))
-    return null;
-  const periodScores = parsePeriodScores(ev);
-  const period = periodOf(ev, periodScores);
-  const periodMinutes = num(ev.periodLength != null ? ev.periodLength : ev.periodMinutes) || 10;
-  const clockSeconds = parseClockSeconds(ev);
-  const homeScore = periodScores.length ? periodScores.reduce(function(s, p) {
-    return s + p.home;
-  }, 0) : num(ev.homeScore);
-  const awayScore = periodScores.length ? periodScores.reduce(function(s, p) {
-    return s + p.away;
-  }, 0) : num(ev.awayScore);
-  const markets = normalizeMarkets(ev);
-  const cat = ev.sport && ev.sport.category || {};
-  const tour = cat.tournament || {};
-  const clock = clockSeconds == null ? null : Math.floor(clockSeconds / 60) + ":" + String(clockSeconds % 60).padStart(2, "0");
-  const elapsedSeconds = clockSeconds == null ? null : (period - 1) * periodMinutes * 60 + (clockSeconds <= periodMinutes * 60 ? periodMinutes * 60 - clockSeconds : clockSeconds);
-  return {
-    eventId: ev.eventId,
-    home: ev.homeTeamName || "",
-    away: ev.awayTeamName || "",
-    league: tour.name || cat.name || "",
-    leagueId: tour.id || cat.id || "",
-    country: cat.name || "",
-    status: statusOf(ev, period, clockSeconds),
-    period,
-    periodLabel: periodLabel(period),
-    clock,
-    clockSeconds,
-    elapsedSeconds,
-    periods: Math.max(4, period),
-    periodMinutes,
-    homeScore,
-    awayScore,
-    periodScores: periodScores.map(function(p, i) {
-      return { period: i + 1, home: p.home, away: p.away };
-    }),
-    lines: { ft: ftLine(markets) },
-    markets
-  };
-}
-__name(normalizeGame, "normalizeGame");
-function bbLiveGameFromEvent(payload) {
-  const d = payload && payload.data;
-  if (!d)
-    return null;
-  const ev = d.eventId ? d : d.event && d.event.eventId ? d.event : null;
-  if (!ev)
-    return null;
-  const game = normalizeGame(ev);
-  return { live: !!game, game };
-}
-__name(bbLiveGameFromEvent, "bbLiveGameFromEvent");
-var LIVE_HYDRATE_CACHE = new Map();
-async function hydrate(game, env) {
-  const hid = String(game && game.eventId || "");
-  const hc = LIVE_HYDRATE_CACHE.get(hid);
-  if (hc && Date.now() - hc.at < LIVE_HYDRATE_CACHE_MS)
-    return hc.game;
-  try {
-    const r = await sbFetchJson(env, "event?eventId=" + encodeURIComponent(game.eventId) + "&productId=3");
-    if (!r.ok || !r.json)
-      return null;
-    const d = r.json.data;
-    const ev = d && (d.eventId ? d : d.event && d.event.eventId ? d.event : null);
-    if (!ev)
-      return null;
-    const normalized = normalizeGame(ev);
-    if (normalized) {
-      LIVE_HYDRATE_CACHE.set(hid, { at: Date.now(), game: normalized });
-      if (LIVE_HYDRATE_CACHE.size > 200) {
-        const cutoff = Date.now() - LIVE_HYDRATE_CACHE_MS;
-        for (const [k2, v2] of LIVE_HYDRATE_CACHE)
-          if (v2.at < cutoff) LIVE_HYDRATE_CACHE.delete(k2);
-      }
-    }
-    return normalized;
-  } catch (_e) {
-    return null;
-  }
-}
-__name(hydrate, "hydrate");
-async function bbLiveRoute(request, url, env) {
-  const t0 = Date.now();
-  try {
-    if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: Object.assign({}, LIVE_CORS, LIVE_NO_STORE) });
-    }
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      return liveJson({ ok: false, error: "method_not_allowed", hint: "GET /sporty/live" }, 405);
-    }
-    const debug = url.searchParams.get("debug") === "1";
-    const full = url.searchParams.get("full") === "1";
-    let feed;
-    const cacheSlot = globalThis.__bbLiveFeedCache || (globalThis.__bbLiveFeedCache = { at: 0, feed: null, inflight: null });
-    if (!debug && cacheSlot.feed && cacheSlot.feed.ok && Date.now() - cacheSlot.at < LIVE_FEED_SHARE_MS) {
-      feed = cacheSlot.feed;
-    } else if (!debug && cacheSlot.inflight) {
-      feed = await cacheSlot.inflight;
-    } else {
-      const p = fetchLiveEvents(env);
-      if (!debug) cacheSlot.inflight = p;
-      try { feed = await p; } finally { if (!debug) cacheSlot.inflight = null; }
-      if (feed && feed.ok) { cacheSlot.feed = feed; cacheSlot.at = Date.now(); }
-    }
-    if (!feed.ok) {
-      return liveJson({
-        ok: false,
-        at: Date.now(),
-        error: "upstream_unavailable",
-        detail: "SportyBet did not return a usable live basketball feed.",
-        debug: debug ? feed.meta : void 0
-      }, 502);
-    }
-    let games = [];
-    for (const ev of feed.events) {
-      const sid = ev && ev.sport && ev.sport.id;
-      if (sid && String(sid) !== "sr:sport:2")
-        continue;
-      const g = normalizeGame(ev);
-      if (g)
-        games.push(g);
-    }
-    games.sort(function(a, b) {
-      return String(a.league).localeCompare(String(b.league)) || String(a.home).localeCompare(String(b.home));
-    });
-    games = games.slice(0, LIVE_MAX_GAMES);
-    if (full && games.length) {
-      const head = games.slice(0, LIVE_HYDRATE_MAX);
-      for (let hi = 0; hi < head.length; hi++) {
-        const h = await hydrate(head[hi], env);
-        if (h) games[hi] = h;
-      }
-    }
-    const body = { ok: true, at: Date.now(), count: games.length, games };
-    if (debug) {
-      body.debug = Object.assign({}, feed.meta, {
-        liveCount: games.length,
-        hydrated: full ? Math.min(games.length, LIVE_HYDRATE_MAX) : 0,
-        totalMs: Date.now() - t0
-      });
-    }
-    return liveJson(body, 200);
-  } catch (e) {
-    return liveJson({
-      ok: false,
-      at: Date.now(),
-      error: "internal_error",
-      detail: String(e && e.message || e)
-    }, 500);
-  }
-}
-__name(bbLiveRoute, "bbLiveRoute");
 
 var SB_GATE_NAME = "sportybet-provider";
 var SB_GATE_DEFAULT_COOLDOWN_MS = 60000;
@@ -1123,7 +657,7 @@ export class SportyBetGate {
     this.repCfg = cfg;
     let _mm = null;
     try { _mm = await bbMaintRead(this.env); } catch (_mfE) { _mm = { state: "unavailable", reason: "flag_read_failed" }; }
-    if (!_mm || _mm.state !== "disabled") { bbMaintNoteFrozenTick("repair", _mm && _mm.state || "unavailable"); if (this.repSt && typeof this.repSt === "object") this.repSt.nextAlarmAt = now0 + SB_REPAIR_HEARTBEAT_MS; return; }
+    if (!_mm || _mm.state !== "disabled") { if (this.repSt && typeof this.repSt === "object") this.repSt.nextAlarmAt = now0 + SB_REPAIR_HEARTBEAT_MS; return; }
     if (cfg.enabled && cfg.userKey && this.env && this.env.BRAIN_BUCKET) {
       const sc = this.settleCfg && typeof this.settleCfg === "object" ? this.settleCfg : null;
       if (!sc || !sc.enabled || !sc.userKey) {
@@ -1455,7 +989,7 @@ export class SportyBetGate {
     const now0 = Date.now();
     let _mm = null;
     try { _mm = await bbMaintRead(this.env); } catch (_mfE) { _mm = { state: "unavailable", reason: "flag_read_failed" }; }
-    if (!_mm || _mm.state !== "disabled") { bbMaintNoteFrozenTick("settle", _mm && _mm.state || "unavailable"); if (this.settleSt && typeof this.settleSt === "object") this.settleSt.nextAlarmAt = now0 + SB_SETTLE_HEARTBEAT_MS; return; }
+    if (!_mm || _mm.state !== "disabled") { if (this.settleSt && typeof this.settleSt === "object") this.settleSt.nextAlarmAt = now0 + SB_SETTLE_HEARTBEAT_MS; return; }
     const cfg = Object.assign({}, SB_SETTLE_DEFAULT, this.settleCfg && typeof this.settleCfg === "object" ? this.settleCfg : {});
     this.settleCfg = cfg;
     const active = !!(cfg.enabled && cfg.userKey && this.env && this.env.BRAIN_BUCKET);
@@ -1804,31 +1338,8 @@ function sbRetryAfterSecs(out) {
 }
 __name(sbRetryAfterSecs, "sbRetryAfterSecs");
 
-var SB_MAX_UPSTREAM_CONCURRENCY = 1;
 var sbUpstreamActive = 0;
 var sbUpstreamQueue = [];
-/* LOCKED INPUT sbUpstreamPump: owner order, do not change. */
-function sbUpstreamPump() {
-  while (sbUpstreamActive < SB_MAX_UPSTREAM_CONCURRENCY && sbUpstreamQueue.length) {
-    const next = sbUpstreamQueue.shift();
-    try { next(); } catch (_e) {}
-  }
-}
-/* END LOCKED INPUT */
-__name(sbUpstreamPump, "sbUpstreamPump");
-/* LOCKED INPUT sbWithUpstreamSlot: owner order, do not change. */
-function sbWithUpstreamSlot(fn) {
-  return new Promise(function (resolve, reject) {
-    const run = function () {
-      sbUpstreamActive++;
-      Promise.resolve().then(fn).then(function (v) { sbUpstreamActive--; sbUpstreamPump(); resolve(v); }, function (e) { sbUpstreamActive--; sbUpstreamPump(); reject(e); });
-    };
-    if (sbUpstreamActive < SB_MAX_UPSTREAM_CONCURRENCY) run();
-    else sbUpstreamQueue.push(run);
-  });
-}
-/* END LOCKED INPUT */
-__name(sbWithUpstreamSlot, "sbWithUpstreamSlot");
 
 function sbSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 __name(sbSleep, "sbSleep");
@@ -1904,10 +1415,6 @@ async function sbReadText(res, ms) {
 }
 __name(sbReadText, "sbReadText");
 
-function sbCacheKey(kind, id) {
-  return SB_CACHE_PREFIX + kind + "/" + id + ".json";
-}
-__name(sbCacheKey, "sbCacheKey");
 async function sbCacheGet(env, key) {
   if (!env || !env.BRAIN_BUCKET)
     return null;
@@ -1938,13 +1445,6 @@ async function sbCachePut(env, key, text, live) {
   }
 }
 __name(sbCachePut, "sbCachePut");
-function sbIsRateLimited(data, text) {
-  if (data && data.bizCode != null && Number(data.bizCode) === 19411)
-    return true;
-  const t = String(text || "");
-  return /"bizCode"\s*:\s*19411/.test(t) || /rate limit exceeded/i.test(t);
-}
-__name(sbIsRateLimited, "sbIsRateLimited");
 function sbCacheHeaders(state, ageMs, extra) {
   const h = {
     "X-Sporty-Cache": state,
@@ -2210,21 +1710,6 @@ async function sbFetchWithBackoff(upstream, headers, ms, maxRetries, init) {
 }
 /* END LOCKED INPUT */
 
-function sbNormName(s) {
-  return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-}
-function sbTeamMatch(a, b) {
-  const na = sbNormName(a), nb = sbNormName(b);
-  if (!na || !nb) return false;
-  if (na === nb) return true;
-  if (na.indexOf(nb) >= 0 || nb.indexOf(na) >= 0) return true;
-  const ta = na.split(" ").filter(function (x) { return x.length > 2; });
-  const tb = nb.split(" ").filter(function (x) { return x.length > 2; });
-  if (!ta.length || !tb.length) return false;
-  let hit = 0;
-  for (let i = 0; i < ta.length; i++) if (tb.indexOf(ta[i]) >= 0) hit++;
-  return hit >= Math.min(ta.length, tb.length);
-}
 async function sbCacheStatusRoute(request, url, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: BB_SPORTY_CORS });
   if (request.method !== "GET") return bbSportyJson({ ok: false, error: "method_not_allowed" }, 405);
@@ -2258,30 +1743,6 @@ async function sbCacheStatusRoute(request, url, env) {
 }
 __name(sbCacheStatusRoute, "sbCacheStatusRoute");
 
-function sbRequestTrace(request, url, requestId) {
-  const h = request && request.headers;
-  const get = (name) => { try { return h ? h.get(name) : null; } catch (_e) { return null; } };
-  const referer = get("referer") || "";
-  let refererOrigin = null;
-  try { if (referer) refererOrigin = new URL(referer).origin; } catch (_e) {}
-  const ua = String(get("user-agent") || "");
-  return {
-    requestId: requestId || null,
-    method: request && request.method || null,
-    incomingPath: url && url.pathname || null,
-    fresh: !!(url && url.searchParams && url.searchParams.get("fresh") === "1"),
-    origin: get("origin") || null,
-    refererOrigin: refererOrigin,
-    secFetchMode: get("sec-fetch-mode") || null,
-    secFetchDest: get("sec-fetch-dest") || null,
-    secFetchSite: get("sec-fetch-site") || null,
-    secFetchUser: get("sec-fetch-user") || null,
-    engineCallSite: get("x-engine-call-site") || null,
-    userAgent: ua ? ua.slice(0, 160) : null,
-    cfRay: get("cf-ray") || null
-  };
-}
-__name(sbRequestTrace, "sbRequestTrace");
 
 var CB_BASE = "https://sports-api.cloudbet.com/pub/v2/odds";
 var CB_CACHE_PREFIX = "cloudbet/v1/";
@@ -2290,8 +1751,6 @@ var CB_COMP_FRESH_MS = 3 * 60 * 1000;
 var CB_EVENT_FRESH_MS = 60 * 1000;
 var CB_FX_FRESH_MS = 3 * 60 * 1000;
 var CB_STALE_MS = 24 * 60 * 60 * 1000;
-var CB_MAX_COMPS = 12;
-var CB_DEFAULT_COMPS = "basketball-usa-ncaa,basketball-usa-nba,basketball-international-euroleague,basketball-spain-liga-acb";
 
 /* LOCKED INPUT cbCacheKey: owner order, do not change. */
 function cbCacheKey(kind, id) {
@@ -2701,108 +2160,6 @@ function cbMedian(nums) {
 }
 /* END LOCKED INPUT */
 __name(cbMedian, "cbMedian");
-/* LOCKED INPUT cbDeriveMarkets: owner order, do not change. */
-function cbDeriveMarkets(out, ev, homeName, awayName) {
-  if (!ev || !ev.markets) return out;
-  const markets = ev.markets;
-  const has = function (id) { return out.some(function (r) { return String(r.id) === id; }); };
-  const enabledMid = function (id) {
-    const ts = [];
-    out.forEach(function (r) {
-      if (String(r.id) !== id) return;
-      const t = cbNum(cbParseKv(r.specifier).total);
-      if (t != null) ts.push(t);
-    });
-    return ts.length ? cbMedian(ts) : null;
-  };
-  const disabledMid = function (mkKey, paramKey, periodWanted) {
-    const m = markets[mkKey];
-    if (!m || !m.submarkets) return null;
-    const vals = [];
-    Object.keys(m.submarkets).forEach(function (sub) {
-      if (periodWanted) {
-        const periods = String(sub).split("&").filter(function (x) { return x.indexOf("period=") === 0; }).map(function (x) { return x.slice(7); });
-        if (periods.indexOf(periodWanted) < 0) return;
-      }
-      const sels = m.submarkets[sub] && m.submarkets[sub].selections || [];
-      sels.forEach(function (s) {
-        if (!s) return;
-        if (s.status !== "SELECTION_ENABLED") return;
-        const v = cbLineNum(cbParseKv(s.params)[paramKey]);
-        if (Number.isFinite(v)) vals.push(v);
-      });
-    });
-    return vals.length ? cbMedian(vals) : null;
-  };
-  const q = {};
-  out.forEach(function (r) {
-    if (String(r.id) !== "236") return;
-    const p = cbParseKv(r.specifier);
-    const qn = cbNum(p.quarternr);
-    const t = cbNum(p.total);
-    if (qn && qn >= 1 && qn <= 4 && t != null) (q[qn] = q[qn] || []).push(t);
-  });
-  const qm = {};
-  [1, 2, 3, 4].forEach(function (i) { qm[i] = q[i] && q[i].length ? cbMedian(q[i]) : null; });
-  const ttH = enabledMid("227"), ttA = enabledMid("228"), htH = enabledMid("69"), htA = enabledMid("70"), h2 = enabledMid("90");
-  const estOverUnder = function () {
-    return [
-      { id: "12", desc: "Over", odds: 1.9, status: 0, isActive: 1 },
-      { id: "13", desc: "Under", odds: 1.9, status: 0, isActive: 1 }
-    ];
-  };
-  const pushTotal = function (id, name, line) {
-    if (!Number.isFinite(line)) return;
-    out.push({
-      id: id, name: name, desc: name + " (est)", derived: true, specifier: "total=" + line, status: 0, group: "total",
-      outcomes: estOverUnder()
-    });
-  };
-  if (!has("68")) {
-    let h1 = disabledMid("basketball.total_period_first_half", "total", "1h");
-    if (h1 == null && qm[1] != null && qm[2] != null) h1 = qm[1] + qm[2];
-    if (h1 == null && htH != null && htA != null) h1 = htH + htA;
-    if (h1 != null) pushTotal("68", "1st half - total", h1);
-  }
-  if (!has("225")) {
-    let ft = disabledMid("basketball.totals", "total", null);
-    if (ft == null && qm[1] != null && qm[2] != null && qm[3] != null && qm[4] != null) ft = qm[1] + qm[2] + qm[3] + qm[4];
-    if (ft == null) {
-      const h1Row = out.filter(function (r) { return String(r.id) === "68"; })[0];
-      const h1Line = h1Row ? cbNum(cbParseKv(h1Row.specifier).total) : null;
-      if (h1Line != null && h2 != null) ft = h1Line + h2;
-    }
-    if (ft == null && ttH != null && ttA != null) ft = ttH + ttA;
-    if (ft != null) pushTotal("225", "Total", ft);
-  }
-  if (!has("223")) {
-    let hcp = disabledMid("basketball.handicap", "handicap", null);
-    if (hcp == null && ttH != null && ttA != null) hcp = -(ttH - ttA);
-    if (Number.isFinite(hcp)) {
-      out.push({
-        id: "223", name: "Handicap", desc: "Handicap (est)", derived: true, specifier: "hcp=" + hcp, status: 0, group: "hcp",
-        outcomes: [
-          { id: "1", desc: homeName, odds: 1.9, status: 0, isActive: 1 },
-          { id: "2", desc: awayName, odds: 1.9, status: 0, isActive: 1 }
-        ]
-      });
-    }
-  }
-  if (!has("90")) {
-    let h2d = qm[3] != null && qm[4] != null ? qm[3] + qm[4] : null;
-    if (h2d == null) {
-      const ftRow = out.filter(function (r) { return String(r.id) === "225"; })[0];
-      const h1Row = out.filter(function (r) { return String(r.id) === "68"; })[0];
-      const ftLine = ftRow ? cbNum(cbParseKv(ftRow.specifier).total) : null;
-      const h1Line = h1Row ? cbNum(cbParseKv(h1Row.specifier).total) : null;
-      if (ftLine != null && h1Line != null) h2d = ftLine - h1Line;
-    }
-    if (h2d != null && h2d > 0) pushTotal("90", "2nd half - total", Math.round(h2d * 2) / 2);
-  }
-  return out;
-}
-/* END LOCKED INPUT */
-__name(cbDeriveMarkets, "cbDeriveMarkets");
 /* LOCKED INPUT cbCountryFromCompKey: owner order, do not change. */
 function cbCountryFromCompKey(key) {
   const seg = String(key || "").replace(/^basketball-/, "").split("-")[0] || "";
@@ -3145,15 +2502,6 @@ async function cbEventsBatchRoute(request, url, env) {
 /* END LOCKED INPUT */
 __name(cbEventsBatchRoute, "cbEventsBatchRoute");
 
-/* LOCKED INPUT bbSnapshotEventsBatch: owner order, do not change. */
-async function bbSnapshotEventsBatch(url, env) {
-  const seen = {}, ids = []; const t0 = Date.now();
-  String(url.searchParams.get("ids") || "").split(",").forEach(function (x) { const m = /^(?:sr:match:)?(\d{1,12})$/.exec(String(x || "").trim()); if (m && !seen[m[1]] && ids.length < 15) { seen[m[1]] = 1; ids.push(m[1]); } });
-  const events = {}, missing = [];
-  for (const id of ids) { const r = await BBS.bbsEventResponse(env, id); if (r.status === 200) events["sr:match:" + id] = r.body; else missing.push("sr:match:" + id); }
-  return bbSportyJson({ ok: true, route: "/sporty/events", provider: "sportybet-snapshot", events: events, missing: missing, count: Object.keys(events).length, durationMs: Date.now() - t0, at: Date.now() }, 200, BB_SPORTY_CORS);
-}
-/* END LOCKED INPUT */
 /* LOCKED INPUT bbSnapshotStatus: owner order, do not change. */
 async function bbSnapshotStatus(env) {
   const meta = await BBS.bbsMeta(env), idx = await BBS.bbsIndex(env), now = Date.now();
@@ -3327,28 +2675,6 @@ async function bbSportyLines(request, url, env, ctx) {
   oj.events = Object.assign({}, oj.events, js.events);
   return bbSportyJson(oj, 200, BB_SPORTY_CORS);
 }
-/* LOCKED INPUT bbSridTagBody: owner order, do not change. */
-async function bbSridTagBody(js, env) {
-  try {
-    const d = js && js.data;
-    if (!d || d.sbEventId) return js;
-    const id = await sridResolveCached(env, d.eventId, d.homeTeamName, d.awayTeamName, d.estimateStartTime);
-    if (id) { d.sbEventId = id; js.sbEventId = id; }
-    js.sbEventIdFrom = id ? "sportradar" : "none";
-  } catch (_e) {}
-  return js;
-}
-/* END LOCKED INPUT */
-/* LOCKED INPUT bbSridTagEvent: owner order, do not change. */
-async function bbSridTagEvent(resp, cj, env) {
-  try {
-    if (!cj) return resp;
-    await bbSridTagBody(cj, env);
-    const h = new Headers(resp.headers); h.delete("Content-Length");
-    return new Response(JSON.stringify(cj), { status: resp.status, headers: h });
-  } catch (_e) { return resp; }
-}
-/* END LOCKED INPUT */
 async function bbBookTranslate(request, env) {
   if (request.method !== "POST") return { request: request, dropped: [], changed: 0 };
   let body = null; try { body = await request.clone().json(); } catch (_e) { return { request: request, dropped: [], changed: 0 }; }
@@ -3402,7 +2728,7 @@ async function bbSportyBookTranslated(request, env) {
 function bbSnapNameKey(h, a) { const n = function (x) { return String(x || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, ""); }; return n(h) + "|" + n(a); }
 /* END LOCKED INPUT */
 var BB_LIST_PAGE_TTL_MS = 4 * 60e3, BB_LIST_PAGE_PREFIX = "bb-cb-list/v3/", BB_LIST_MEM = {};
-var SRID_MAP_KEY = "srid/v1/cbmap.json", SRID_MAP_MEM = null, SRID_NEW_PER_BUILD = 35, SRID_MISS_RETRY_MS = 45 * 60e3, SRID_MAP_KEEP_MS = 5 * 86400e3;
+var SRID_MAP_KEY = "srid/v1/cbmap.json", SRID_MAP_MEM = null, SRID_MISS_RETRY_MS = 45 * 60e3, SRID_MAP_KEEP_MS = 5 * 86400e3;
 var BB_SNAPNAME_MEM = null;
 function bbCbNum(id) { const m = /(\d{1,12})$/.exec(String(id || "")); return m ? m[1] : ""; }
 /* LOCKED INPUT sridMapLoad: owner order, do not change. */
@@ -4111,17 +3437,6 @@ function mergeTrackerStates(currentState, incomingState) {
   return normalizeTrackerState(merged);
 }
 __name(mergeTrackerStates, "mergeTrackerStates");
-async function readTrackerState(env, userKey) {
-  const raw = await r2KvAdapter(env.BRAIN_BUCKET, "kv/").get(getTrackerStateKey(userKey));
-  if (!raw)
-    return cloneDefaultTrackerState();
-  try {
-    return normalizeTrackerState(JSON.parse(raw));
-  } catch {
-    return cloneDefaultTrackerState();
-  }
-}
-__name(readTrackerState, "readTrackerState");
 function isTrackerStateMeaningfullyEmpty(state) {
   const active = Array.isArray(state?.activePicks) ? state.activePicks.length : 0;
   const archived = Array.isArray(state?.archivedPicks) ? state.archivedPicks.length : 0;
@@ -4616,7 +3931,6 @@ var LEARN_BATCH_ID_RE = /^[A-Za-z0-9][A-Za-z0-9|_.:-]{0,127}$/;
 var LEARN_META_MAX_BYTES = 512 * 1024;
 var LEARN_POST_MAX_ROWS = 200;
 var LEARN_POST_MAX_BYTES = 1536 * 1024;
-var LEARN_DELETE_MAX_IDS = 200;
 var LEARN_LIST_MAX = 5000;
 var LEARN_ALL_MAX = 3000;
 var LEARN_IDS_MAX = 40;
@@ -5174,10 +4488,6 @@ async function bbMaintGate(env, scope) {
   return bbMaintBlockedResponse(scope, m.state, m.reason);
 }
 __name(bbMaintGate, "bbMaintGate");
-async function bbMaintNoteFrozenTick(kind, state) {
-  return { kind: kind, state: state, at: Date.now() };
-}
-__name(bbMaintNoteFrozenTick, "bbMaintNoteFrozenTick");
 async function bbMaintRoute(request, env) {
   if (request.method === "OPTIONS")
     return new Response(null, { status: 204, headers: { "Allow": "GET, POST" } });
@@ -5303,10 +4613,8 @@ async function bbInventoryRoute(request, env) {
       const mine = kvAll.keys.filter(k => bbRedactKeyForViewer(k, userKey) === k);
       const other = kvAll.keys.filter(k => bbRedactKeyForViewer(k, userKey) !== k);
       out.kvKeys = { mine: mine, otherUsers: { count: other.length, note: "other tenants' key identities redacted; outside this owner's deletion scope" }, pagination: { pages: kvAll.pages, truncated: kvAll.truncated, complete: !kvAll.truncated } };
-      const fullRedacted = all.keys.map(k => bbRedactKeyForViewer(k, userKey));
       const otherUserKeys = all.keys.filter(k => bbRedactKeyForViewer(k, userKey) !== k);
       out.otherTenantKeySummary = { count: otherUserKeys.length, namespaces: bbInventorySummarize(otherUserKeys.map(k => bbRedactKeyForViewer(k, userKey))) };
-      void fullRedacted;
     }
     out.versioning = { bucketVersioning: "Cloudflare R2 has no S3-style object versioning; objects are single-version", lifecycleRules: "NOT VERIFIED FROM WORKER — actual bucket lifecycle rules must be read via the authenticated Cloudflare API/dashboard (see Phase C2 investigation report)" };
     try {
@@ -5644,7 +4952,6 @@ function learnShadowEntry(row) {
   const league = String(row.league || "").trim();
   if (!(Number.isFinite(eventDateMs) && eventDateMs > 0 && Number.isFinite(capturedAtMs) && capturedAtMs > 0 && capturedAtMs < eventDateMs)) return null;
   if (!league || !homeTeam || !awayTeam || homeTeam === awayTeam) return null;
-  const day = new Date(eventDateMs).toISOString().slice(0, 10);
   return {
     id,
     eventId: String(row.eventId || fm.eventId || ""),
@@ -5990,18 +5297,6 @@ async function learnHandlePost(request, env, userKey, sub) {
     const r2Store = r2KvAdapter(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
     for (let i = 0; i < ids.length; i += 40)
       await Promise.all(ids.slice(i, i + 40).map((id) => r2Store.delete(userKey + "/settle/" + id)));
-    return learnJson({ ok: true, v: 1, deleted: ids.length });
-  }
-  if (sub === "delete") {
-    const ids = Array.isArray(body.ids) ? body.ids.map(String).filter((id) => LEARN_BATCH_ID_RE.test(id)) : [];
-    if (!ids.length)
-      return learnJson({ ok: false, v: 1, error: "no_ids" }, 400);
-    if (ids.length > LEARN_DELETE_MAX_IDS)
-      return learnJson({ ok: false, v: 1, error: "too_many_ids", maxIds: LEARN_DELETE_MAX_IDS }, 400);
-    const prefix = learnBatchKeyPrefix(userKey);
-    const twinPrefix = userKey + "/r/";
-    for (let i = 0; i < ids.length; i += 40)
-      await Promise.all(ids.slice(i, i + 40).map((id) => Promise.all([r2Store.delete(prefix + id), r2Store.delete(twinPrefix + id)])));
     return learnJson({ ok: true, v: 1, deleted: ids.length });
   }
   return learnJson({ ok: false, v: 1, error: "unknown_endpoint" }, 404);
@@ -6426,10 +5721,6 @@ function pushSettledMessage(cfg, items) {
   const shown = items.slice(0, 5).map(line); if (items.length > 5) shown.push("… and " + (items.length - 5) + " more in Tracked Picks");
   return { title: cfg.name + " · " + items.length + " settled: " + parts.join(" "), body: shown.join("\n"), tag: cfg.engine + "-settled-" + Date.now() };
 }
-async function pushSettled(env, cfg, items) {
-  try { const msg = pushSettledMessage(cfg, items); if (!msg) return null; const st = await pushLoad(env); if (!st.subs || !st.subs.length) return { sent: 0, subs: 0 }; return await pushSendAll(env, st, cfg, msg, true); }
-  catch (e) { return { error: String(e && e.message || e) }; }
-}
 function pushCleanWatch(p) {
   if (!p || typeof p !== "object") return null;
   const k = String(p.k || "").slice(0, 160), ev = String(p.ev || ""), t = Number(p.t);
@@ -6543,11 +5834,5 @@ async function pushRoute(request, url, env, cfg) {
     return out({ ok: true, watch: Object.keys(next).length });
   }
   return out({ ok: false, error: "not_found" }, 404);
-}
-function pushItemOf(p, status, actual) {
-  p = p || {}; const side = String(p.side || "").toLowerCase(), line = Number(p.line);
-  const pk = String(p.displayPick || p.pick || ((side ? side.charAt(0).toUpperCase() + side.slice(1) : "") + (Number.isFinite(line) ? " " + line : ""))).slice(0, 60);
-  const a = p.homeTeam || p.home || p.playerA || "", b = p.awayTeam || p.away || p.playerB || "";
-  return { st: status, pk: pk, mt: a && b ? a + " vs " + b : "", sc: actual !== null && actual !== undefined && actual !== "" ? "actual " + actual : "" };
 }
 const BB_PUSH_CFG = { engine: "bb", name: "Basketball", subject: "https://bitplugceo.github.io/TheBetCeo-Basketball/", watch: true, endAfterMs: 2.25 * 3600e3 };
