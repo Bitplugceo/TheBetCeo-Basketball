@@ -2633,15 +2633,18 @@ function cbMapMarkets(ev) {
         if (!lines[key]) lines[key] = { params: p, isHome: isHome, outcomes: [] };
         lines[key].outcomes.push({ id: o.id, desc: o.desc, odds: useSuspended ? null : price, status: 0, isActive: 1 });
       });
-      const mainSeen = {};
+      /* Design: the main line of a market is the pair closest to 50/50 while Cloudbet has it open, otherwise the line it lists first (the same rule in all four engines). */
+      const mainOf = {};
       Object.keys(lines).forEach(function (lk) {
         const side = lk.indexOf("|") === 1 ? lk.slice(0, 2) : "";
         const L = lines[lk];
         const ids = {};
-        L.outcomes.forEach(function (oc) { ids[oc.id] = 1; });
+        L.outcomes.forEach(function (oc) { ids[oc.id] = oc.odds > 1 ? 1 / oc.odds : null; });
         if (L.outcomes.length < 2 || Object.keys(ids).length < 2) return;
-        if (!mainSeen[side]) { mainSeen[side] = 1; L.cbMain = true; }
+        const q = Object.values(ids), gap = q.length === 2 && q[0] !== null && q[1] !== null ? Math.abs(q[0] - q[1]) : Infinity;
+        if (!mainOf[side] || gap < mainOf[side].gap - 1e-9) mainOf[side] = { L: L, gap: gap };
       });
+      Object.values(mainOf).forEach(function (x) { x.L.cbMain = true; });
       Object.keys(lines).forEach(function (lk) {
         const L = lines[lk];
         const distinctOutcomeIds = {};
@@ -3264,19 +3267,20 @@ function sridCompact(js) {
 }
 /* END LOCKED INPUT */
 /* LOCKED INPUT sridDay: owner order, do not change. */
-async function sridDay(env, sport, date) {
+async function sridDay(env, sport, date, maxAgeMs) {
   const key = sport + "-" + date, now = Date.now(), mem = SRID_MEM[key];
-  if (mem && now - mem.at < 10 * 60e3) return mem.games;
+  const old = maxAgeMs > 0 ? maxAgeMs : SRID_DAY_TTL_MS;
+  if (mem && now - mem.at < 10 * 60e3 && !(maxAgeMs > 0 && now - Number(mem.read || 0) >= old)) return mem.games;
   let stored = null;
   try { const o = env && env.BRAIN_BUCKET ? await env.BRAIN_BUCKET.get(SRID_PREFIX + "day-" + key + ".json") : null; stored = o ? JSON.parse(await o.text()) : null; } catch (_e) { stored = null; }
-  if (stored && Array.isArray(stored.games) && now - Number(stored.at || 0) < SRID_DAY_TTL_MS) { SRID_MEM[key] = { at: now, games: stored.games }; return stored.games; }
+  if (stored && Array.isArray(stored.games) && now - Number(stored.at || 0) < old) { SRID_MEM[key] = { at: now, read: Number(stored.at) || 0, games: stored.games }; return stored.games; }
   try {
     const r = await fetch(SB_SR_GISMO_BASE + "sport_matches/" + sport + "/" + date + "/1", { headers: { Accept: "application/json", Origin: "https://www.sportradar.com", Referer: "https://www.sportradar.com/", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" } });
     if (r.ok) {
       const games = sridCompact(await r.json());
       if (games.length) {
         try { await env.BRAIN_BUCKET.put(SRID_PREFIX + "day-" + key + ".json", JSON.stringify({ at: now, games: games }), { httpMetadata: { contentType: "application/json" } }); } catch (_p) {}
-        SRID_MEM[key] = { at: now, games: games }; return games;
+        SRID_MEM[key] = { at: now, read: now, games: games }; return games;
       }
     }
   } catch (_f) {}
@@ -3286,14 +3290,14 @@ async function sridDay(env, sport, date) {
 }
 /* END LOCKED INPUT */
 /* LOCKED INPUT sridResolve: owner order, do not change. */
-async function sridResolve(env, sport, home, away, startMs) {
+async function sridResolve(env, sport, home, away, startMs, maxAgeMs) {
   startMs = Number(startMs);
   if (!(startMs > 0) || !home || !away) return null;
   const d = new Date(startMs), day = d.toISOString().slice(0, 10), dates = [day], h = d.getUTCHours();
   if (h < 3) dates.push(new Date(startMs - 86400e3).toISOString().slice(0, 10));
   if (h >= 21) dates.push(new Date(startMs + 86400e3).toISOString().slice(0, 10));
   let games = [];
-  for (const dt of dates) games = games.concat(await sridDay(env, sport, dt));
+  for (const dt of dates) games = games.concat(await sridDay(env, sport, dt, maxAgeMs));
   const r = srmFind(games, home, away, startMs);
   return r ? "sr:match:" + r.id : null;
 }
@@ -3325,9 +3329,18 @@ async function bbSridTagEvent(resp, cj, env) {
 async function bbBookTranslate(request, env) {
   if (request.method !== "POST") return { request: request, dropped: [], changed: 0 };
   let body = null; try { body = await request.clone().json(); } catch (_e) { return { request: request, dropped: [], changed: 0 }; }
-  if (!body || !Array.isArray(body.selections)) return { request: request, dropped: [], changed: 0 };
+  if (!body || !Array.isArray(body.selections) || !body.selections.length) return { request: request, dropped: [], changed: 0 };
   const keep = [], dropped = [], cache = {}; let changed = 0;
-  for (const sel of body.selections) {
+  /* Design: a selection may carry the names and the start of its game. A number that is not SportyBet's own (Cloudbet's, ESPN's) is then found by them, and never sent to SportyBet as it is:
+     SportyBet refuses the whole slip for one such number. */
+  const byTeams = async function (sel, looked) {
+    const start = Number(sel && sel.start), h = String(sel && sel.home || ""), a = String(sel && sel.away || ""); if (!h || !a || !(start > 0)) return null;
+    const near = ((await bbSnapByName(env, Date.now()).catch(function () { return {}; }))[bbSnapNameKey(h, a)] || []).filter(function (e) { return Math.abs(e.estimateStartTime - start) <= 3 * 3600e3; });
+    if (near.length === 1) return "sr:match:" + bbCbNum(near[0].eventId);
+    return looked ? null : sridResolve(env, SRID_SPORT, h, a, start, 10 * 60e3).catch(function () { return null; });
+  };
+  for (const sel0 of body.selections) {
+    const sel = Object.assign({}, sel0); delete sel.home; delete sel.away; delete sel.start;
     const m = /(\d{1,12})$/.exec(String(sel && sel.eventId || ""));
     if (!m) { keep.push(sel); continue; }
     const id = m[1];
@@ -3341,8 +3354,9 @@ async function bbBookTranslate(request, env) {
       else {
         const cb = await cbFetch(env, "/events/" + id, cbCacheKey("event", id), CB_EVENT_FRESH_MS, CB_STALE_MS).catch(function () { return { error: "x" }; });
         const ev = cb && !cb.error && cb.body && cb.body.home ? cb.body : null;
-        if (!ev) to = "keep";
-        else { const full = cbNamed(ev, ev.competition && ev.competition.key || "", await cbNamesLoad(env)); to = await sridResolveCached(env, id, full.home.name, full.away && full.away.name, Date.parse(ev.cutoffTime || ev.startTime || "")).catch(function () { return null; }) || "drop"; }
+        /* SportyBet's numbers have 8 digits; ESPN's start with 40 and have 9 */
+        if (!ev) to = await byTeams(sel0) || (/^40\d{7}$/.test(id) ? "drop" : "keep");
+        else { const full = cbNamed(ev, ev.competition && ev.competition.key || "", await cbNamesLoad(env)); to = await sridResolveCached(env, id, full.home.name, full.away && full.away.name, Date.parse(ev.cutoffTime || ev.startTime || "")).catch(function () { return null; }) || await byTeams(sel0) || await sridResolve(env, SRID_SPORT, full.home.name, full.away && full.away.name, Date.parse(ev.cutoffTime || ev.startTime || ""), 10 * 60e3).catch(function () { return null; }) || "drop"; }
       }
       cache[id] = to;
     }
@@ -3350,7 +3364,6 @@ async function bbBookTranslate(request, env) {
     else if (cache[id] === "drop") dropped.push({ eventId: String(sel.eventId), reason: "no SportyBet id found for this Cloudbet game" });
     else { keep.push(Object.assign({}, sel, { eventId: cache[id] })); changed++; }
   }
-  if (!changed && !dropped.length) return { request: request, dropped: [], changed: 0 };
   if (!keep.length) return { request: null, dropped: dropped, changed: changed };
   return { request: new Request(request.url, { method: "POST", headers: request.headers, body: JSON.stringify(Object.assign({}, body, { selections: keep })) }), dropped: dropped, changed: changed };
 }

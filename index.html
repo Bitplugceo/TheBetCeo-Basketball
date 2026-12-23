@@ -5738,16 +5738,31 @@ if (m.derived === true) return true;
 return /\(est\)\s*$/i.test(String(m.desc || m.name || m.description || ""));
 }
 /* END LOCKED INPUT */
-/* LOCKED INPUT bbSportyMidRangeLine: owner order, do not change. */
-function bbSportyMidRangeLine(list, ladder) {
+/* LOCKED INPUT bbSportyMainLine: owner order, do not change. */
+function bbSportyMainLine(list, ladder) {
 var lines = Array.from(new Set(list.map(function(x) { return x.line; }))).filter(Number.isFinite).sort(function(a, b) { return a - b; });
 if (!lines.length) return null;
-var mid = (lines[0] + lines[lines.length - 1]) / 2;
-var isHalf = Math.abs(mid * 2 - Math.round(mid * 2)) < 1e-9 && !Number.isInteger(Math.round(mid * 2) / 2);
-var main = isHalf ? Math.round(mid * 2) / 2 : Math.floor(mid + 1e-9) + .5;
-var at = list.filter(function(x) { return Math.abs(x.line - main) < 1e-9; });
-var priced = at.filter(function(x) { var pr = bbSportyOutcomePrices(x.m); return Number.isFinite(pr.over) && pr.over > 1 && Number.isFinite(pr.under) && pr.under > 1; });
-var pick = (priced.length ? priced : at)[0] || null;
+/* Design: the main line is where OVER and UNDER are closest to 50/50. SportyBet marks it itself; at Cloudbet it is found from the two prices, the way SportyBet finds its own. The middle between the
+   lowest and the highest listed line is NOT the main line: when Cloudbet lists more lines above it than below, that middle is too high (87.5 instead of 85.5). It is only used without any price. */
+var mid = (lines[0] + lines[lines.length - 1]) / 2, whole = function(v) { return Math.abs(v - Math.round(v)) < 1e-9; };
+var rows = list.map(function(x) {
+var pr = bbSportyOutcomePrices(x.m), two = Number(pr.over) > 1 && Number(pr.under) > 1;
+return { x: x, line: x.line, own: Number(x.m.favourite) === 1, main: x.m.cbMain === true, two: two, gap: two ? Math.abs(1 / pr.over - 1 / pr.under) : Infinity };
+});
+var best = function(a) {
+return a.slice().sort(function(p, q) {
+if (p.gap !== q.gap && Math.abs(p.gap - q.gap) > 1e-9) return p.gap - q.gap;
+return Number(q.main) - Number(p.main) || Math.abs(p.line - mid) - Math.abs(q.line - mid) || p.line - q.line;
+})[0] || null;
+};
+var top = best(rows.filter(function(r) { return r.own; })) || best(rows.filter(function(r) { return r.two; })) || best(rows.filter(function(r) { return r.main; })), main;
+if (top) {
+main = top.line;
+/* a whole number can end level: the .5 line beside it that is closest to 50/50, else the one above */
+if (whole(main)) { var side = best(rows.filter(function(r) { return Math.abs(Math.abs(r.line - main) - .5) < 1e-9 && (r.two || !top.two); })); main = side ? side.line : main + .5; }
+} else main = whole(mid * 2) && !whole(mid) ? mid : Math.floor(mid + 1e-9) + .5;
+var at = rows.filter(function(r) { return Math.abs(r.line - main) < 1e-9; });
+var hit = best(at), pick = hit && hit.x;
 var base = pick || list.reduce(function(b, x) { return !b || Math.abs(x.line - main) < Math.abs(b.line - main) ? x : b; }, null);
 var pr = pick ? bbSportyOutcomePrices(pick.m) : { over: null, under: null };
 return {
@@ -5797,7 +5812,7 @@ if (Number.isFinite(pr.over) && pr.over > 1 && Number.isFinite(pr.under) && pr.u
 _ladder.sort(function(a, b) {
 return a - b;
 });
-if (!Number.isFinite(wantLine)) return bbSportyMidRangeLine(list, _ladder);
+if (!Number.isFinite(wantLine)) return bbSportyMainLine(list, _ladder);
 list = list.filter(function(x) {
 return x.line === wantLine;
 });
@@ -76261,6 +76276,7 @@ var n = 0;
 need.forEach(function(p) {
 try {
 var ln = usedLine(p), idn = TB.identityFor({
+follow: why.follow === true,
 marketKey: String(p.marketKey || "").toLowerCase(),
 side: dirOf(p),
 line: ln,
@@ -76271,6 +76287,7 @@ homeAwayReversedWarning: !!meta.homeAwayReversedWarning
 }, ev, orient);
 if (idn && idn.book && dig(idn.book.eventId)) {
 p.sportyBook = idn.book;
+if (idn.line != null) p.movedLine = idn.line;
 n++;
 } else why.text = idn && idn.why || "";
 } catch (_ie) {}
@@ -78686,6 +78703,7 @@ providerSide: String(b.providerSide || ""),
 grade: b.grade,
 win: b.win,
 push: b.push,
+projection: b.projection == null ? null : b.projection,
 book: bk
 });
 return Object.freeze({
@@ -78914,6 +78932,9 @@ return String(k && k.eventId || g && g.key || "");
 function skipHtmlOf(skipped) {
 return skipped.length ? '<div class="apMuted" style="padding:6px 0">Not booked (skipped): ' + skipped.map(esc).join(" · ") + "</div>" : "";
 }
+function movedHtmlOf(moved) {
+return moved && moved.length ? '<div class="apMuted" style="padding:6px 0">Booked on the line of now: ' + moved.map(esc).join(" · ") + "</div>" : "";
+}
 function preflightLegs(snapshot) {
 var candidates = [], skipped = [];
 snapshot.forEach(function(g) {
@@ -78968,10 +78989,14 @@ if (!n) return snapshot;
 if (say) say.innerHTML = '<div class="apMuted">Finding ' + n + " game" + (n === 1 ? "" : "s") + " on SportyBet…</div>";
 return poolMap(snapshot, 4, async function(g) {
 if (!g || !g.best || apCompleteBook(g.best)) return g;
-var b = g.best, live = S.games && S.games[g.key], why = {}, p = { marketKey: b.marketKey, pick: b.pick, displayPick: b.pick, line: b.line };
+var b = g.best, live = S.games && S.games[g.key], why = { follow: true }, p = { marketKey: b.marketKey, pick: b.pick, displayPick: b.pick, line: b.line };
 try {
 await apResolveSportyBookAsync([ p ], { homeTeam: g.home, awayTeam: g.away, eventId: g.value, homeAwayReversedWarning: !!(live && live.sidesTurned) }, g, why);
 } catch (_e) {}
+if (p.sportyBook && p.movedLine != null) {
+var to = root.SlipBook.shift(g, { line: p.movedLine, from: Number(b.line), book: p.sportyBook });
+return to || Object.assign({}, g, { noBook: "the line is " + p.movedLine + " now, and our own number stands on the other side of it" });
+}
 return Object.assign({}, g, p.sportyBook ? { best: Object.assign({}, b, { book: p.sportyBook }) } : { noBook: why.text || "" });
 });
 }
@@ -79001,7 +79026,14 @@ if (!providerKickoffCheck.ok) return {
 ok: false,
 reason: name + " (" + providerKickoffCheck.reason + ")"
 };
-var check = bbSportyValidateLiveSelection(g, liveData);
+var check = bbSportyValidateLiveSelection(g, liveData), sure = listed.own(k.eventId), leg = function(x, r) { return { ok: true, game: x, sure: sure, validatedAt: Date.now(), providerKickoff: providerKickoffCheck.providerKickoff, book: Object.assign({}, r.book) }; };
+/* Design (owner's order of 23 Dec 2026): a line that has moved is no reason to leave the game out. The leg goes to the bookmaker's line of now, and is named under the code. */
+var others = function() { return root.SlipBook.others(g, liveData && (liveData.markets || liveData.marketList || liveData.marketListVO), leg).filter(function(v) { return bbSportyValidateLiveSelection(v.game, liveData).ok; }); };
+if (!check.ok && others().length) {
+g = others()[0].game;
+k = g.best.book;
+check = { ok: true };
+}
 if (!check.ok) return {
 ok: false,
 reason: name + " (" + check.reason + ")"
@@ -79013,7 +79045,8 @@ reason: name + " (push probability unavailable for this exact market line; re-se
 return {
 ok: true,
 game: g,
-sure: listed.own(k.eventId),
+sure: sure,
+others: others,
 validatedAt: Date.now(),
 providerKickoff: providerKickoffCheck.providerKickoff,
 book: {
@@ -79042,8 +79075,8 @@ return accepted;
 /* Design: SportyBet refuses a whole slip for one leg it does not take; that leg is looked for, left out and named, and the others are booked (SlipBook, the same in all engines). */
 async function bookSafe(accepted, skipped, say) {
   try {
-    var r = await root.SlipBook.run(accepted, { send: async function (part) { postBook.dropped = []; var c = await postBook(part); return { code: c, dropped: postBook.dropped }; }, name: function (v) { return v.label || legName(v.game); }, sure: function (v) { return v.sure === true; }, say: function (t) { if (say) say.innerHTML = '<div class="apMuted">' + esc(t) + "</div>"; } });
-    r.out.forEach(function (t) { skipped.push(t); }); return r;
+    var r = await root.SlipBook.run(accepted, { send: async function (part) { postBook.dropped = []; var c = await postBook(part); return { code: c, dropped: postBook.dropped }; }, name: function (v) { return v.label || legName(v.game); }, sure: function (v) { return v.sure === true; }, others: function (v) { return v.others ? v.others() : []; }, say: function (t) { if (say) say.innerHTML = '<div class="apMuted">' + esc(t) + "</div>"; } });
+    r.out.forEach(function (t) { skipped.push(t); }); r.moved = root.SlipBook.moved(r.legs, function (v) { return legName(v.game); }); return r;
   } catch (e) { (e && e.out || []).forEach(function (t) { skipped.push(t); }); throw e; }
 }
 async function postBook(accepted) {
@@ -79068,6 +79101,8 @@ providerKickoff: v.providerKickoff
 });
 var legs = finalChecks.map(function(v) {
 return v.book;
+}), who = finalChecks.map(function(v) {
+return { home: String(v.game.home || ""), away: String(v.game.away || ""), start: startMs(v.game) || null };
 });
 var want = accepted.map(function(v) {
 var k = v.game.best.book;
@@ -79102,7 +79137,7 @@ headers: {
 Accept: "application/json"
 },
 body: JSON.stringify({
-selections: legs
+selections: legs.map(function(k, i) { return Object.assign({}, k, who[i]); })
 }),
 cache: "no-store"
 }, 45 * 1e3);
@@ -79201,8 +79236,8 @@ bkAdd(code, "SportyBet booking code", sortByKickoff(accepted, function(v) {
 return v.game;
 }).map(function(v) {
 return legLine(v.game);
-}));
-out.innerHTML = '<div class="apMuted" style="padding:4px 0">Booked · ' + accepted.length + " validated leg" + (accepted.length === 1 ? "" : "s") + (skipped.length ? " · " + skipped.length + " skipped" : "") + " · code is in Booked codes below</div>" + skipHtmlOf(skipped);
+}), null, skipped, booked.moved);
+out.innerHTML = '<div class="apMuted" style="padding:4px 0">Booked · ' + accepted.length + " validated leg" + (accepted.length === 1 ? "" : "s") + (skipped.length ? " · " + skipped.length + " skipped" : "") + " · code is in Booked codes below</div>" + movedHtmlOf(booked.moved) + skipHtmlOf(skipped);
 } catch (e) {
 out.innerHTML = '<div class="apNote" style="color:#d92d2a">Could not book: ' + esc(e && e.message ? e.message : e) + "</div>" + skipHtmlOf(skipped);
 } finally {
@@ -79230,13 +79265,16 @@ try {
 if (root.localStorage) root.localStorage.setItem(BK_KEY, JSON.stringify(BK));
 } catch (_e) {}
 }
-function bkAdd(code, label, legs, batch) {
+/* out: the games that are not on the code, with the reason; moved: the legs whose line has moved. Both stay with the code, also after a reload. */
+function bkAdd(code, label, legs, batch, out, moved) {
 BK.codes.push({
 code: String(code),
 ts: Date.now(),
 batch: batch || "b" + Date.now() + "_" + ++bkBatchSeq,
 label: String(label || "SportyBet booking code"),
-legs: Array.isArray(legs) ? legs : []
+legs: Array.isArray(legs) ? legs : [],
+out: Array.isArray(out) ? out.slice(0, 50) : [],
+moved: Array.isArray(moved) ? moved.slice(0, 50) : []
 });
 if (BK.codes.length > BK_MAX) BK.codes = BK.codes.slice(-BK_MAX);
 bkSave();
@@ -79278,7 +79316,7 @@ batches[b].forEach(function(c) {
 var legs = (c.legs || []).map(function(l, j) {
 return j + 1 + ". " + esc(l);
 }).join("<br>");
-html += '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">' + esc(c.label || "Booking code") + " · " + (c.legs || []).length + " game" + ((c.legs || []).length === 1 ? "" : "s") + "</div>" + '<div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(c.code) + "</div>" + (legs ? '<details style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + legs + "</div></details>" : "") + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
+html += '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">' + esc(c.label || "Booking code") + " · " + (c.legs || []).length + " game" + ((c.legs || []).length === 1 ? "" : "s") + "</div>" + '<div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(c.code) + "</div>" + (legs ? '<details style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + legs + "</div></details>" : "") + movedHtmlOf(c.moved) + skipHtmlOf(c.out || []) + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
 });
 }
 el.innerHTML = html;
@@ -79489,7 +79527,7 @@ var booked = await bookSafe(ch, skipped, m.out), code = booked.code; ch = booked
 okCodes++;
 bkAdd(code, "Split code " + (c + 1) + " of " + chunks.length + " · " + range, ch.map(function(v) {
 return legLine(v.game);
-}), batchId);
+}), batchId, null, booked.moved);
 } catch (e) {
 failed++;
 cards.push('<div class="apNote" style="color:#d92d2a">Code ' + (c + 1) + " of " + chunks.length + " (" + ch.length + " game" + (ch.length === 1 ? "" : "s") + ", " + esc(range) + ") could not be booked: " + esc(e && e.message ? e.message : e) + "</div>");
@@ -102758,13 +102796,14 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
 <script id="slip-book-v1">
 /* === SLIP-BOOK BEGIN === */
 /* Design (owner's order of 23 Dec 2026): SportyBet refuses a whole slip when it does not take one single leg, and does not say which. So the slip is sent as it is, and only when it is refused
-   the leg is looked for: half of the games, then half of the half that was refused, and so on, then all the others together. What SportyBet does not take is left out and named. Every
-   question goes through the server's own queue with its pauses, never more than MAX, and a refused leg is remembered for half an hour, so the next tap leaves it out at once. The same in all four engines. */
+   the leg is looked for: half of the games, then half of the half that was refused, and so on, then all the others together. A leg that is refused is asked for on the bookmaker's other
+   lines of the same market first (its line has moved); only a game SportyBet takes on none of them is left out and named. Every question goes through the server's own queue with its pauses,
+   never more than MAX, and a refused leg is remembered for half an hour, so the next tap goes to the other line at once. The same in all four engines. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory(); else root.SlipBook = factory();
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
-  var MAX = 10, KEEP_MS = 30 * 6e4, bad = new Map(), WHY = "SportyBet does not take this selection now", LATE = "not checked in time, tap Book again";
+  var MAX = 20, OTHERS = 3, KEEP_MS = 30 * 6e4, bad = new Map(), WHY = "SportyBet does not take this selection now", LATE = "not checked in time, tap Book again";
   /* did SportyBet say no to a selection? Not when it asked for a pause, when nobody answered or when the engine is locked. */
   function refused(js, status) {
     if (!js || js.ok === true) return false; if (js.error === "no_sportybet_id") return true;
@@ -102774,12 +102813,57 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   function no(message, js, status) { var e = new Error(message); e.refused = refused(js, status); return e; }
   function keyOf(v) { var k = v && v.book || {}; return [k.eventId, k.marketId, k.specifier, k.outcomeId].join("|"); }
   function digits(v) { return (/(\d+)$/.exec(String(v || "")) || [])[1] || ""; }
-  /* list: [{ book, … }]; o = { send(part) -> the code or { code, dropped: [{ eventId }] }, name(v), sure(v): SportyBet's own line was read, say(text) }
+  /* === the line has moved === */
+  var LINE = /((?:^|[|&;,\s])(?:total|hcp|handicap)\s*=\s*)([+-]?\d+(?:\.\d+)?)/i;
+  function lineIn(spec) { var m = LINE.exec(String(spec || "")); return m ? Number(m[2]) : NaN; }
+  function bare(spec) { return String(spec || "").replace(LINE, "$1#").toLowerCase(); }
+  function on(o) { return !!o && o.isActive !== 0 && o.isActive !== false && o.active !== 0 && o.active !== false && o.open !== false && (o.status == null || Number(o.status) === 0); }
+  /* the other lines the bookmaker offers now for the same market and side: x = { book, markets: [{ id, specifier, status, suspended, favourite, cbMain, outcomes: [{ id, odds, … }] }],
+     want: the line of the pick when the saved selection stands on an older one }. The line of the pick first, then the main line, then the nearest to it. Never a line that is closed or that
+     belongs to another market, and no whole number when the pick stands on a .5 line. Returns [{ book, line, from }] */
+  function lines(x) {
+    var k = x && x.book || {}, from = lineIn(k.specifier), base = bare(k.specifier), want = x && x.want == null ? NaN : Number(x.want), half = !(Math.abs(from - Math.round(from)) < 1e-9), rows = [];
+    if (!k.marketId || !k.outcomeId || !isFinite(from)) return [];
+    (x.markets || []).forEach(function (m) {
+      if (!m || String(m.id) !== String(k.marketId) || m.suspended === true || m.derived === true || m.status != null && Number(m.status) !== 0 || bare(m.specifier) !== base) return;
+      var line = lineIn(m.specifier), outs = m.outcomes || m.outcomeList || m.selections || [], me = outs.filter(function (o) { return o && String(o.id) === String(k.outcomeId); })[0], live = outs.filter(on), q = live.map(function (o) { return Number(o.odds) > 1 ? 1 / o.odds : NaN; });
+      if (!isFinite(line) || !on(me) || live.length < 2) return;
+      rows.push({ line: line, m: m, own: Number(m.favourite) === 1, cb: m.cbMain === true || m.main === true, gap: q.length === 2 && isFinite(q[0]) && isFinite(q[1]) ? Math.abs(q[0] - q[1]) : Infinity });
+    });
+    if (half && rows.some(function (r) { return r.line % 1 !== 0; })) rows = rows.filter(function (r) { return r.line % 1 !== 0; });
+    var best = function (a) { return a.slice().sort(function (p, q) { return p.gap === q.gap ? p.line - q.line : p.gap - q.gap; })[0]; }, sorted = rows.slice().sort(function (p, q) { return p.line - q.line; });
+    var main = best(rows.filter(function (r) { return r.own; })) || best(rows.filter(function (r) { return r.gap < Infinity; })) || best(rows.filter(function (r) { return r.cb; })) || sorted[Math.floor((sorted.length - 1) / 2)];
+    return rows.filter(function (r) { return Math.abs(r.line - from) > 1e-9; }).sort(function (p, q) {
+      return (Math.abs(q.line - want) < 1e-9) - (Math.abs(p.line - want) < 1e-9) || Math.abs(p.line - main.line) - Math.abs(q.line - main.line) || Math.abs(p.line - from) - Math.abs(q.line - from);
+    }).map(function (r) { return { line: r.line, from: from, book: { eventId: k.eventId, marketId: k.marketId, specifier: String(r.m.specifier), outcomeId: k.outcomeId } }; });
+  }
+  function turnedOf(b, from) { var was = Number(b.line), p = b.providerLine; return p != null && p !== "" ? Math.abs(Number(p) - was) > 1e-9 : Math.abs(from + was) < Math.abs(from - was); }
+  /* the game with its pick on that line; null when the engine's own number stands on the other side of it, because then it is no pick any more. A handicap may be written from the other
+     team's side (providerLine): the pick's line then moves the other way. */
+  function shift(g, r) {
+    var b = g.best, was = b.line == null || b.line === "" ? NaN : Number(b.line), hcp = /handicap|hcp/i.test(String(b.marketKey || "")), turned = hcp && turnedOf(b, r.from);
+    var now = hcp && turned ? -r.line : r.line, side = /\bOVER\b/i.test(String(b.pick)) ? 1 : /\bUNDER\b/i.test(String(b.pick)) ? -1 : 0, own = b.projection == null || b.projection === "" ? NaN : Number(b.projection);
+    if (!hcp && side && isFinite(own) && side * (own - now) <= 0) return null;
+    var text = String(b.pick || ""), at = /[+-]?\d+(?:\.\d+)?(?!.*\d)/.exec(text), said = at ? Number(at[0]) : NaN, tell = hcp ? (Math.abs(said - was) < 1e-9 ? now : -now) : now;
+    var best = Object.assign({}, b, { line: now, pick: at ? text.slice(0, at.index) + (hcp && tell > 0 ? "+" : "") + tell + text.slice(at.index + at[0].length) : text, push: now % 1 ? 0 : b.push, pushProbability: now % 1 ? 0 : b.pushProbability, pPush: now % 1 ? 0 : b.pPush, book: r.book, movedFrom: b.movedFrom || text });
+    if (b.providerLine != null && b.providerLine !== "") best.providerLine = r.line;
+    return Object.assign({}, g, { best: best });
+  }
+  /* the legs of a game on its other lines, the best one first. leg(game, row) makes the engine's own leg */
+  function others(g, markets, leg) {
+    var b = g.best, want = b.line == null || b.line === "" ? null : Number(b.line);
+    if (want !== null && /handicap|hcp/i.test(String(b.marketKey || ""))) want = b.providerLine != null && b.providerLine !== "" ? Number(b.providerLine) : turnedOf(b, lineIn(b.book && b.book.specifier)) ? -want : want;
+    return lines({ book: b.book, markets: markets, want: want }).map(function (r) { var n = shift(g, r); return n && leg(n, r); }).filter(Boolean);
+  }
+  /* what was changed, for the text under the code */
+  function moved(legs, name) { return (legs || []).filter(function (v) { return v && v.game && v.game.best && v.game.best.movedFrom; }).map(function (v) { return name(v) + ": " + v.game.best.movedFrom + " → " + v.game.best.pick; }); }
+  /* list: [{ book, … }]; o = { send(part) -> the code or { code, dropped: [{ eventId }] }, name(v), sure(v): SportyBet's own line was read, others(v): the same game on its other lines, say(text) }
      Returns { code, legs: the booked ones, out: the names of the others with the reason }. Throws what send threw when nothing could be booked. */
   async function run(list, o) {
     var now = Date.now(), out = [], tries = 0, best = null, first = null, leave = function (v, why) { out.push(o.name(v) + " (" + why + ")"); };
     bad.forEach(function (t, k) { if (t < now) bad.delete(k); });
-    var legs = list.filter(function (v) { if (!bad.has(keyOf(v))) return true; leave(v, WHY); return false; });
+    var others = function (v) { var l = []; try { l = o.others && o.others(v) || []; } catch (_o) {} return l.filter(function (x) { return !bad.has(keyOf(x)); }).slice(0, OTHERS); };
+    var legs = list.map(function (v) { if (!bad.has(keyOf(v))) return v; var x = others(v)[0]; if (!x) leave(v, WHY); return x; }).filter(Boolean);
     if (!legs.length) throw new Error("SportyBet does not take any of these selections now");
     var ask = async function (part) {
       tries++; if (tries > 1 && o.say) o.say("SportyBet refused a game in this slip. Looking for it: " + tries + " of at most " + MAX + "…");
@@ -102799,8 +102883,12 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
             if (await ask(good.concat(some))) { good = good.concat(some); part = part.slice(n); } else part = some;
           }
           if (late) break;
-          found.push(part[0]); bad.set(keyOf(part[0]), Date.now() + KEEP_MS); leave(part[0], WHY);
-          rest = rest.filter(not(found)); if (!rest.length || rest.length === good.length) break;
+          var one = part[0], next = others(one), to = null; bad.set(keyOf(one), Date.now() + KEEP_MS);
+          /* the line has moved: the same game on another line of now */
+          for (var i = 0; i < next.length && !to && tries < MAX; i++) { if (bad.has(keyOf(next[i]))) continue; if (await ask(good.concat([next[i]]))) to = next[i]; else bad.set(keyOf(next[i]), Date.now() + KEEP_MS); }
+          found.push(one); if (!to) leave(one, WHY);
+          rest = rest.filter(not(found)); if (to) { good = good.concat([to]); rest = good.concat(rest.filter(not(good))); legs = legs.filter(not(found)).concat([to]); }
+          if (!rest.length || rest.length === good.length) break;
           if (tries >= MAX) { late = true; break; }
           /* most slips hold one such leg only: all the others together */
           if (await ask(rest)) break;
@@ -102813,7 +102901,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
     var gone = {}; best.dropped.forEach(function (d) { var n = digits(d && d.eventId); if (n) gone[n] = 1; });
     return { code: best.code, tries: tries, out: out, legs: best.legs.filter(function (v) { if (!gone[digits(v.book && v.book.eventId)]) return true; leave(v, "SportyBet has no number for this game yet"); return false; }) };
   }
-  return { run: run, refused: refused, no: no, MAX: MAX, forget: function () { bad.clear(); } };
+  return { run: run, lines: lines, shift: shift, others: others, moved: moved, refused: refused, no: no, MAX: MAX, forget: function () { bad.clear(); } };
 });
 /* === SLIP-BOOK END === */
 </script>
@@ -109380,11 +109468,13 @@ return orig(msg);
       var rev = !!(p.homeAwayReversedWarning || (p.snapshot && p.snapshot.fixtureMeta && p.snapshot.fixtureMeta.homeAwayReversedWarning));
       if ((orient === "reverse") !== rev) fid = PAIRS[String(fid)] || fid;
     }
-    var r = bbSportyResolveField(d.markets, [fid, input, f[2]], d.homeTeamName, d.awayTeamName, ln, {});
+    var r = bbSportyResolveField(d.markets, [fid, input, f[2]], d.homeTeamName, d.awayTeamName, ln, {}), now = null;
+    /* Design: Book follows a line that has moved: the main line of now, when the bookmaker lists it */
+    if (!r && p.follow === true) { now = bbSportyResolveField(d.markets, [fid, input, f[2]], d.homeTeamName, d.awayTeamName, NaN, {}); if (now && now.oids && now.suspended !== true) { r = now; ln = Number(now.line); } else now = null; }
     if (!r || !(Math.abs(Number(r.line) - ln) < 1e-6) || !r.specifier) return { why: "SportyBet no longer offers line " + ln };
     var mid = String(r.mid != null ? r.mid : r.m && (r.m._rid != null ? r.m._rid : r.m.id) || "");
     if (!/^\d+$/.test(mid)) return { why: "SportyBet market id missing" };
-    return { book: { eventId: "sr:match:" + digits(d.__sb || d.eventId || d.id || p.__sid), marketId: mid, specifier: String(r.specifier), outcomeId: side === "OVER" ? "12" : "13" } };
+    return { book: { eventId: "sr:match:" + digits(d.__sb || d.eventId || d.id || p.__sid), marketId: mid, specifier: String(r.specifier), outcomeId: side === "OVER" ? "12" : "13" }, line: now ? ln : null };
   }
   function show(html) { var el = document.getElementById("apTicketOut"); if (el) el.innerHTML = html; }
   async function run(btn) {
