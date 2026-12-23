@@ -22,6 +22,15 @@ async function run() {
   /* the lock: every game with picks for the tracker should have one */
   const L = { games: 0, one: 0, none: 0, more: 0 }; for (const b of games) { const l = b.autoTrackedPicks || []; if (!l.length) continue; L.games++; const n = l.filter((p) => p && p.isLock).length; L[n === 1 ? "one" : n ? "more" : "none"]++; }
   console.log("Lock in the picks for the tracker: " + JSON.stringify(L));
+  /* the games our server does not answer for: which numbers do they carry, and does another one work? */
+  const mute = games.filter((b) => look(b, own[num(b.eventId)]).from === "no answer"), W = { n: mute.length, cloudbetNumber: 0, cloudbetWorks: 0, cloudbetWithNumber: 0, alone: {}, inList: 0, listHasNumber: 0, made: {}, start: {} };
+  const cb = await ask(mute.map((b) => num((b.fixtureMeta || {}).cloudbetEventId)).filter(Boolean)), st = await get("/sporty/snapshot-status").catch(() => null);
+  const plain = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""), list = []; for (let i = 1; i <= 8; i++) { const j = await get("/sporty/list?page=" + i + "&pageSize=100").catch(() => null), e = j && (j.events || (j.data && j.data.tournaments || []).flatMap((t) => t.events || [])) || []; if (!e.length) break; list.push(...e); }
+  for (const b of mute) { const f = b.fixtureMeta || {}, c = num(f.cloudbetEventId); if (c) W.cloudbetNumber++; const a = c && cb[c], d = a && (a.data || a); if (a) W.cloudbetWorks++; if (a && num(a.sbEventId || d.sbEventId)) W.cloudbetWithNumber++;
+    const one = await fetch(base + "/sporty/event?id=" + num(b.eventId), { headers: { "X-Engine-User": engineUser(), "X-Engine-Proxy-Token": tk && tk.token || "" } }), oj = await one.json().catch(() => null); add(W.alone, one.status + " " + (oj && (oj.error || oj.provider) || ""));
+    const hit = list.find((e) => plain(e.homeTeamName) === plain(b.homeTeam) && plain(e.awayTeamName) === plain(b.awayTeam)); if (hit) { W.inList++; if (num(hit.eventId) === num(b.eventId) || num(hit.sbEventId) === num(b.eventId)) W.listHasNumber++; }
+    add(W.made, Math.round((now - Number(b.capturedAtMs)) / 36e5) + "h"); add(W.start, "in " + Math.round((Number(b.eventDateMs) - now) / 36e5) + "h"); }
+  console.log("No answer: " + JSON.stringify(W) + "; games in the list now " + list.length + "; stored SportyBet lines: " + JSON.stringify(st && st.snapshot ? { ageMin: Math.round(st.snapshot.ageMs / 6e4), n: st.snapshot.n } : st).slice(0, 200));
   console.log(games.length + " games with a pick, " + T.picks + " picks. SportyBet number: " + JSON.stringify(T.known) + ". Asked by the app's number: " + JSON.stringify(T.own) + ", line there for " + T.line + " picks. Asked by the SportyBet number: " + JSON.stringify(T.sb) + ", line there for " + T.sbLine + " picks. No number in: " + JSON.stringify(T.leagues));
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await run().catch((e) => { console.log("::error::Booking check: " + (e && e.message || e)); process.exitCode = 1; });
