@@ -101658,6 +101658,11 @@ function liveChangesHtml() {
     "</div>";
 }
 /* Design: The honest chance in plain words: what it said, what won, and what is still missing before it goes live. */
+/* what the played picks brought at the prices the bookmaker really showed; counted on the server every day, it comes with the ratings file */
+function moneyHtml() {
+  var f = window.bbTeamRatings && window.bbTeamRatings.state && window.bbTeamRatings.state.file, m = f && f.money; if (!m) return "";
+  return '<div style="margin-top:5px"><b>Profit at the prices really offered</b>: ' + (m.n ? "100 on each of " + esc(m.n) + " played picks with a recorded price (average " + Number(m.odds).toFixed(2) + ") brought back " + Number(m.back).toFixed(1) + " ±" + Number(m.se).toFixed(1) + (m.games < 300 ? ". Too few games to believe it yet (" + esc(m.games) + " of 300)." : ".") : "no played pick with a recorded price yet.") + "</div>";
+}
 var MARKET_NAME = { ft: "Full game", h1: "1st half", h2: "2nd half", q1: "1st quarter", q2: "2nd quarter", q3: "3rd quarter", q4: "4th quarter", team_a: "Team A total", team_b: "Team B total", h1_team_a: "Team A 1st half", h1_team_b: "Team B 1st half", q1_team_a: "Team A 1st quarter", q1_team_b: "Team B 1st quarter", handicap: "Handicap" };
 function honestHtml(r) {
   var reg = window.bbEvPromotions && window.bbEvPromotions.state && window.bbEvPromotions.state.registry, h = reg && reg.honest || r && r.honest;
@@ -101677,6 +101682,7 @@ function honestHtml(r) {
     (!live && (h.needs || []).length ? '<div style="font-size:11px;margin-top:5px">Still missing: ' + esc(h.needs.join("; ")) + "</div>" : "") +
     (mk.length ? '<details data-evk="honest" style="margin-top:5px"><summary style="cursor:pointer;font-size:11px">Share of the engine\'s edge that came true</summary><div style="font-size:11px;margin-top:3px">' + mk.map(function (k) { return esc(MARKET_NAME[k]) + " " + Math.round(trust[k] * 100) + "%"; }).join(" · ") + "</div></details>" : "") +
     (full && (full.bars || []).some(function (b) { return b.n; }) ? '<details data-evk="honestbars" style="margin-top:3px"><summary style="cursor:pointer;font-size:11px">What fewer, better picks would have given</summary><div style="font-size:11px;margin-top:3px">Judged on the bookmaker\'s main line, where a price of 1.85 needs 54.1%.<br>' + full.bars.filter(function (b) { return b.n; }).map(function (b) { return "From " + Math.round(b.bar * 100) + "%: " + esc(b.n) + " picks, won " + pct(b.won); }).join("<br>") + "</div></details>" : "") +
+    moneyHtml() +
     (last && last.why ? '<div style="font-size:10px;color:#99a8ba;margin-top:4px">' + esc(new Date(last.atMs).toLocaleString()) + ": " + esc(last.why) + "</div>" : "") + "</div>";
 }
 /* Design: The team ratings on the owner's own finished lines, beside the bookmaker's line and the app's own number, and the test they still have to pass. */
