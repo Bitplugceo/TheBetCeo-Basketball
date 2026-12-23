@@ -43955,8 +43955,46 @@ away: false,
 label: norm(cands.find(c => norm(c)) || "")
 };
 }
+/* LOCKED NOTE #661: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* The players of a team who were on the court in one game: their ESPN numbers and names. null when the box score does not say. */
+function bbPlayersOnCourt(boxscore, teamId) {
+const side = (Array.isArray(boxscore && boxscore.players) ? boxscore.players : []).find(p => matchesTeam(p, teamId));
+const block = side && Array.isArray(side.statistics) ? side.statistics[0] : null;
+if (!block || !Array.isArray(block.athletes)) return null;
+const iMin = (block.names || block.labels || []).findIndex(x => /^MIN(UTES)?$/i.test(String(x || "").trim()));
+const out = [];
+block.athletes.forEach(row => {
+const stats = Array.isArray(row && row.stats) ? row.stats : [];
+if (!stats.length || row.didNotPlay === true) return;
+if (iMin >= 0 && !(parseFloat(stats[iMin]) > 0)) return;
+const a = row.athlete || {};
+out.push({
+id: String(a.id || ""),
+name: bbPlayerNameKey(a.displayName || a.fullName)
+});
+});
+return out.length >= 5 ? out : null;
+}
+function bbPlayerNameKey(name) {
+return String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+/* In how many of the loaded games a missing player was on the court. The team's average already lacks him in the other games.
+null when this is not known: too few box scores, or a player without a number who is in none of them. */
+function bbPlayerGames(athlete, onCourt) {
+const games = Array.isArray(onCourt) ? onCourt : [], known = games.filter(Array.isArray);
+if (!known.length || known.length * 2 < games.length) return null;
+const id = String(athlete?.id || (/\/id\/(\d+)/.exec(JSON.stringify(athlete?.links || [])) || [])[1] || "");
+const name = bbPlayerNameKey(athlete?.displayName || athlete?.fullName);
+const played = known.filter(list => list.some(p => id && p.id ? p.id === id : name !== "" && p.name === name)).length;
+if (!played && !id) return null;
+return {
+played: played,
+of: known.length,
+share: played / known.length
+};
+}
 /* LOCKED INPUT fetchInjuryMeta: owner order, do not change. */
-async function fetchInjuryMeta(base, teamId, teamAvgScored, league) {
+async function fetchInjuryMeta(base, teamId, teamAvgScored, league, onCourt) {
 const result = {
 scoringMult: 1,
 notes: [],
@@ -43997,6 +44035,7 @@ return result;
 }
 const avgPPG = bbStrictFinite(teamAvgScored) && Number(teamAvgScored) > 0 ? Number(teamAvgScored) : NaN;
 let totalReduction = 0;
+let outShare = 0;
 for (const inj of items) {
 const _cls = bbClassifyInjuryStatus(inj);
 const isOut = _cls.isOut;
@@ -44007,6 +44046,10 @@ const playerName = athlete?.displayName || athlete?.fullName || "Unknown";
 const tag = isOut ? "OUT" : "DTD";
 if (isOut) result.outCount++;
 if (isDTD) result.dtdCount++;
+const inGames = bbPlayerGames(athlete, onCourt);
+const share10 = inGames ? inGames.share : 1;
+const gamesText = inGames ? `, played ${inGames.played} of the last ${inGames.of}` : "";
+if (isOut) outShare += share10;
 let ppg = 0;
 for (const cat of athlete?.statistics?.splits?.categories || []) {
 for (const stat of cat.stats || []) {
@@ -44019,7 +44062,7 @@ if (ppg <= 0 || !Number.isFinite(avgPPG)) {
 result.unknownImpactCount++;
 const _posAbbr = String(athlete?.position?.abbreviation || "").toUpperCase();
 const _posImpactMult = _posAbbr === "C" ? 1.3 : _posAbbr === "PF" || _posAbbr === "F" ? 1.15 : _posAbbr === "SF" ? 1.05 : _posAbbr === "SG" || _posAbbr === "G" ? .95 : _posAbbr === "PG" ? .9 : 1;
-const unknownPenalty = (isOut ? .02 : .01) * _posImpactMult;
+const unknownPenalty = (isOut ? .02 : .01) * _posImpactMult * share10;
 totalReduction += unknownPenalty;
 if (isDTD) {
 result.minutesUnknownDTD = true;
@@ -44028,7 +44071,7 @@ result.unknownMinutesNames.push(playerName);
 }
 result.notes.push({
 type: isOut ? "out" : "dtd",
-text: `${playerName} — ${tag} (impact unknown, ${_posAbbr || "pos?"}) → -${(unknownPenalty * 100).toFixed(1)}%`
+text: `${playerName} — ${tag} (impact unknown, ${_posAbbr || "pos?"}${gamesText}) → -${(unknownPenalty * 100).toFixed(1)}%`
 });
 continue;
 }
@@ -44044,7 +44087,7 @@ avgMinutes = parseFloat(stat.value) || 0;
 const minutesFactor = avgMinutes > 0 ? clampNumber(avgMinutes / 30, .5, 1.3) : 1;
 const _posAbbrKnown = String(athlete?.position?.abbreviation || "").toUpperCase();
 const _posKnownMult = _posAbbrKnown === "C" ? 1.2 : _posAbbrKnown === "PF" || _posAbbrKnown === "F" ? 1.1 : _posAbbrKnown === "SF" ? 1.05 : _posAbbrKnown === "SG" || _posAbbrKnown === "G" ? .95 : _posAbbrKnown === "PG" ? .9 : 1;
-const impact = Math.min((isOut ? share * .65 : share * .3) * minutesFactor * _posKnownMult, .25);
+const impact = Math.min((isOut ? share * .65 : share * .3) * minutesFactor * _posKnownMult, .25) * share10;
 totalReduction += impact;
 if (isDTD && !(avgMinutes > 0)) {
 result.minutesUnknownDTD = true;
@@ -44053,11 +44096,11 @@ result.unknownMinutesNames.push(playerName);
 }
 result.notes.push({
 type: isOut ? "out" : "dtd",
-text: `${playerName} (${ppg.toFixed(1)} ppg, ${avgMinutes > 0 ? avgMinutes.toFixed(1) + " mpg" : "minutes unknown"}) — ${tag} → -${(impact * 100).toFixed(1)}% offense`
+text: `${playerName} (${ppg.toFixed(1)} ppg, ${avgMinutes > 0 ? avgMinutes.toFixed(1) + " mpg" : "minutes unknown"}${gamesText}) — ${tag} → -${(impact * 100).toFixed(1)}% offense`
 });
 }
 const _usageRedistributionBase = getParam("injuryUsageRedistribution", league, "ft") ?? .3;
-const _outPenalty = (result.outCount || 0) * .04;
+const _outPenalty = outShare * .04;
 const _usageRedistribution = Math.max(.05, _usageRedistributionBase - _outPenalty);
 const _netReduction = totalReduction * (1 - _usageRedistribution);
 const maxInjCap = normalizeLeagueKey(league) === "nba" ? .25 : .2;
@@ -45000,6 +45043,7 @@ const threePctAllowedArr = [];
 const h1Allowed5Dates = [];
 const allowedDates5 = [];
 const overallGameRows = [];
+const onCourtGames = [];
 const _SUMMARY_POOL_CAP = 500;
 const _summaryPool = chosen.slice(0, Math.min(chosen.length, _SUMMARY_POOL_CAP));
 const _summarizeRef = async ref => {
@@ -45015,6 +45059,7 @@ let advancedAudit = null;
 let pacePlayerFallbackAttempted = false;
 let paceWentToOT = false;
 let boxMatchup = null;
+let onCourt = null;
 try {
 const key = `${base}:sum:${ref.id}`;
 const summaryUrl = `${base}/summary?event=${encodeURIComponent(ref.id)}`;
@@ -45073,6 +45118,7 @@ await new Promise(resolve => setTimeout(resolve, 350 * _attempt));
 }
 const hc = data?.header?.competitions?.[0];
 const boxscore = data?.boxscore;
+onCourt = bbPlayersOnCourt(boxscore, tId);
 if (hc) {
 const competitors = hc?.competitors || [];
 const mine = competitors.find(c => matchesTeam(c, tId));
@@ -45276,6 +45322,7 @@ advanced: advanced,
 paceAudit: advancedAudit,
 periodDataEvidence: advancedAudit && advancedAudit.periodDataEvidence || null,
 matchup: boxMatchup || null,
+onCourt: onCourt,
 date: ref.date || null,
 seasonType: ref.seasonType ?? null,
 competitionId: ref.competitionId || null,
@@ -45529,6 +45576,7 @@ if (!(bbStrictFinite(game.ms) && bbStrictFinite(game.os) && Number.isSafeInteger
 scored5.push(game.ms);
 allowed5.push(game.os);
 overallGameRows.push(_mapSummaryToLedgerRow(game));
+onCourtGames.push(game.onCourt || null);
 scoredDates5.push(game.date || null);
 allowedDates5.push(game.date || null);
 if (Array.isArray(game.qMine) && game.qMine.length === 4 && Array.isArray(game.qOpp) && game.qOpp.length === 4) {
@@ -45755,6 +45803,7 @@ ftScoredDates5: scoredDates5.slice(0, 20),
 ftAllowedDates5: allowedDates5.slice(0, 20),
 eventIds5: overallGameRows.slice(0, 20).map(r => r.eventId),
 overallGameRows5: overallGameRows.slice(0, 20),
+onCourt: onCourtGames.slice(0, 20),
 eventIds: overallGameRows.slice(0, 20).map(r => r.eventId),
 ortg5: advancedSummaries.map(s => s.advanced.ortg),
 drtg5: advancedSummaries.map(s => s.advanced.drtg),
@@ -54559,6 +54608,11 @@ return [];
 });
 const [aStats, bStats] = await Promise.all([ fetchScheduleCore(espnBase, teamAId, league, true), fetchScheduleCore(espnBase, teamBId, league, true) ]);
 if (!_espnFetchStillValid(teamAId, teamBId)) return;
+const [onCourtA, onCourtB] = [ aStats, bStats ].map(stats => {
+const list = stats ? stats.onCourt : null;
+if (stats) delete stats.onCourt;
+return list;
+});
 window.__bbL10StoreState = window.__bbL10StoreState || {};
 const _l10StoreA = aStats && aStats.strictL10 ? await bbPersistL10WindowESPN(league, teamAId, aStats) : {
 attempted: false,
@@ -54740,7 +54794,7 @@ setStatusHTML('<span class="spinner"></span>Checking injuries...', "loading");
 const leagueAvgFallback = Math.round((LEAGUE_BASES[league] || LEAGUE_BASES.unknown || 160) / 2);
 const aAvg = aStats?.scored?.length ? avg(aStats.scored) : leagueAvgFallback;
 const bAvg = bStats?.scored?.length ? avg(bStats.scored) : leagueAvgFallback;
-const [injALive, injBLive] = await Promise.all([ fetchInjuryMeta(espnBase, teamAId, aAvg, league), fetchInjuryMeta(espnBase, teamBId, bAvg, league) ]);
+const [injALive, injBLive] = await Promise.all([ fetchInjuryMeta(espnBase, teamAId, aAvg, league, onCourtA), fetchInjuryMeta(espnBase, teamBId, bAvg, league, onCourtB) ]);
 if (!_espnFetchStillValid(teamAId, teamBId)) return;
 AppState.injuries.A = injALive || Object.assign(defaultInjuryMeta(), {
 fetchFailed: true,

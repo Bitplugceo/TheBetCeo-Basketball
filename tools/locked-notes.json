@@ -2483,5 +2483,21 @@
    "createTrackerFeedbackBucket",
    "void shortFamily"
   ]
+ },
+ {
+  "n": 661,
+  "title": "A player who has been out for weeks is taken off the team's points twice",
+  "was": "The full loss was taken for every player on the injury list, though the average of the last ten games already lacks one who missed them.",
+  "now": "The loss counts only for the share of the last ten games in which the box score shows the player on the court: ten games all of it, five games half, none nothing. When the box scores do not say, the full loss stays. The note on the page shows how many games the player played.",
+  "file": "index.html",
+  "has": [
+   "function bbPlayerGames(athlete, onCourt) {",
+   "* minutesFactor * _posKnownMult, .25) * share10;",
+   "* _posImpactMult * share10;",
+   "fetchInjuryMeta(espnBase, teamAId, aAvg, league, onCourtA)"
+  ],
+  "gone": [
+   "(result.outCount || 0) * .04"
+  ]
  }
 ]
