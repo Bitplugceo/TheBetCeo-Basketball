@@ -3,6 +3,53 @@
 <head>
 <meta name="bb-engine-diagnostics" content="v2-grouped-current-session-only">
 <meta charset="UTF-8" />
+<script id="engine-one-rule-v1">/* === ONE-RULE BEGIN === */
+/* Design: the rule of the engine, the same in all four (shared/one-rule.js, copied into the page as it is), by the owner's orders of 23 Dec 2026.
+   Hard: a pick stays only when the meetings (up to 10) AND the recent form (the last 10 games) stand behind it, on the same market, the same line and the same side, 60% each. One of them against
+   it: no play. Fewer than two meetings that decide: the form decides alone. A market of both teams (total, a half, a period, handicap, winner) asks the last ten of both; a market of one team only
+   that team's own. A game that ended exactly on the line says nothing and is left out. A team with fewer than MIN games that decide is not known well enough, and there is no pick.
+   Normal: both checks are shown, neither stops a pick. The page always starts in Hard, the choice is never saved, and the background run is always Hard.
+   tag(): saved with a prediction, so one made in the other mode or under an older rule is not shown as if it were this one. */
+(function (root) {
+  "use strict";
+  var MEETINGS = 10, FORM = 10, MIN = 5, ID = "meetings-form-1", mode = "hard";
+  function num(v) { if (v && typeof v === "object") v = v.value; return v === null || v === undefined || v === "" || typeof v === "boolean" ? NaN : Number(v); }
+  /* how many of n deciding games must stand behind the pick: 2 of 2, 2 of 3, 3 of 4, 3 of 5, 4 of 6, 5 of 7, 5 of 8, 6 of 9, 6 of 10 */
+  function need(n) { n = Math.floor(Number(n)); return !(n >= 2) ? NaN : n > 5 ? Math.ceil(0.6 * n - 1e-9) : Math.min(Math.max(n - 1, 2), 3); }
+  /* values: newest first. side OVER or UNDER the line; for a handicap or a winner the margins seen from the picked team, OVER minus its handicap */
+  function count(values, line, side, max) {
+    var l = (Array.isArray(values) ? values : []).map(num).filter(isFinite).slice(0, max), hits = 0, pushes = 0;
+    l.forEach(function (v) { if (Math.abs(v - line) < 1e-9) pushes++; else if ((v > line) === (side === "OVER")) hits++; });
+    var decided = l.length - pushes; return { used: l.length, hits: hits, pushes: pushes, decided: decided, required: decided >= 2 ? need(decided) : null };
+  }
+  /* the last ten games. teams: { A: values, B: values }, or only the one team of a team market. PASS when every one of them stands behind the pick, FAIL when one does not, UNAVAILABLE when one
+     has too few games */
+  function form(teams, line, side) {
+    line = num(line); side = String(side || "").toUpperCase(); var keys = Object.keys(teams || {}), out = { status: "UNAVAILABLE", A: null, B: null, text: "no line or side to check" };
+    if (!isFinite(line) || side !== "OVER" && side !== "UNDER" || !keys.length) return out;
+    var few = false, bad = false; keys.forEach(function (k) { var t = out[k] = count(teams[k], line, side, FORM); if (t.decided < MIN) few = true; else if (t.hits < t.required) bad = true; });
+    out.status = few ? "UNAVAILABLE" : bad ? "FAIL" : "PASS";
+    out.text = keys.map(function (k) { var t = out[k]; return "Team " + k + " " + t.hits + "/" + t.decided + (t.decided < MIN ? " (" + MIN + " games needed)" : " (needs " + t.required + ")"); }).join(", ");
+    return out;
+  }
+  /* the two together: "" when nothing stands in the way, else what does. met: the engine's own answer on the meetings { status, decided }; anything but FAIL, or fewer than two that decide, says nothing */
+  function agree(met, frm) { met = met || {}; return String(met.status || "").toUpperCase() === "FAIL" && !(Number(met.decided) < 2) ? "meetings" : frm && frm.status === "PASS" ? "" : "form"; }
+  function hard() { return mode === "hard"; }
+  function paint() {
+    var b = typeof document !== "undefined" && document.getElementById("engineMode"); if (!b) return;
+    b.dataset.mode = mode; b.textContent = hard() ? "Hard" : "Normal"; b.setAttribute("aria-pressed", hard() ? "false" : "true");
+    b.title = hard() ? "Hard: the meetings and the recent form must both back a pick, 60% each. Without meetings the form decides. Tap for Normal." : "Normal: both checks are only shown. Tap for Hard. The page always starts in Hard.";
+    b.setAttribute("aria-label", b.title);
+  }
+  function setMode(m) { m = m === "normal" ? "normal" : "hard"; if (m === mode) return mode; mode = m; paint(); try { document.dispatchEvent(new CustomEvent("engine-mode", { detail: m })); } catch (_e) {} return mode; }
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("click", function (e) { if (e.target && e.target.id === "engineMode") setMode(hard() ? "normal" : "hard"); });
+    document.addEventListener("DOMContentLoaded", paint);
+  }
+  root.engineRule = Object.freeze({ id: ID, MEETINGS: MEETINGS, FORM: FORM, MIN: MIN, need: need, count: count, form: form, agree: agree, hard: hard, mode: function () { return mode; }, setMode: setMode, paint: paint, tag: function () { return hard() ? ID : ID + "-n"; } });
+})(typeof window !== "undefined" ? window : globalThis);
+/* === ONE-RULE END === */
+</script>
  <script id="bb-shadow-slate-guard-v1">
 /* LOCKED INPUT: every part of this file between a LOCKED INPUT note and its END note is locked.
    Owner order (21 Dec 2026): this code fetches or reads stats, fixtures or market lines. No AI model or developer may
@@ -2601,147 +2648,40 @@ const BB_H2H_WINDOW = 10;
 const BB_H2H_MIN_MEETINGS = 2;
 const BB_H2H_SUPPORT_SHARE = .6;
 var BB_710 = {
-recentRequiredHits: null,
 /* Design: H2H uses every meeting since the start of last season (bb710H2HFromMs), up to 10: the check, the projection and the screen count the same meetings. */
 h2hWindow: BB_H2H_WINDOW,
 h2hMinMeetings: 2,
-h2hRequiredHits: 3,
-h2hMinShare: .6,
-recentGateEnabled: false
+h2hMinShare: .6
 };
-var BB_STRICT_710_STORAGE_KEY = "BB_DISABLE_STRICT_710_H2H_V1";
-var BB_STRONG_MODE_STORAGE_KEY = "BB_STRONG_MODE_V1";
-function bbStrongModeEnabled() {
-try {
-if (typeof window !== "undefined" && window.__BB_FORCE_STRONG_MODE__ === true) return true;
-const control = typeof document !== "undefined" ? document.getElementById("bbDisableStrictQualification") : null;
-if (control) return String(control.dataset.mode || "").toLowerCase() === "strong";
-const saved = typeof localStorage !== "undefined" ? localStorage.getItem(BB_STRONG_MODE_STORAGE_KEY) : null;
-return saved === "1";
-} catch (_strongModeReadError) {
-return false;
-}
-}
-function bbStrictQualificationDisabled() {
-try {
-if (typeof window !== "undefined" && window.__BB_FORCE_STRICT_710_GATE__ === true) return false;
-const control = typeof document !== "undefined" ? document.getElementById("bbDisableStrictQualification") : null;
-if (control) return String(control.dataset.mode || "hard").toLowerCase() === "normal";
-const saved = typeof localStorage !== "undefined" ? localStorage.getItem(BB_STRICT_710_STORAGE_KEY) : null;
-return saved == null ? false : saved === "1";
-} catch (_strictPreferenceReadError) {
-return false;
-}
-}
-function bbSetStrictQualificationMode(control, modeOrNormal, persist) {
-const m = modeOrNormal === true ? "normal" : modeOrNormal === false ? "hard" : String(modeOrNormal || "hard").toLowerCase();
-const mode = m === "strong" ? "strong" : m === "normal" ? "normal" : "hard";
-if (control) {
-control.dataset.mode = mode;
-control.textContent = mode === "normal" ? "Normal" : mode === "strong" ? "Strong" : "Hard";
-control.setAttribute("aria-pressed", mode === "hard" ? "false" : "true");
-control.setAttribute("aria-label", mode === "normal" ? "Normal prediction mode. Tap to switch to Hard mode with strict same-market H2H qualification only." : mode === "strong" ? "Strong prediction mode: strict same-market H2H qualification plus the league's strong edge threshold on totals picks. Tap to switch to Normal." : "Hard prediction mode with strict same-market H2H qualification only. Tap to switch to Strong mode, which also requires every totals pick to reach the league's strong edge threshold.");
-control.title = mode === "normal" ? "Normal: use standard predictions and skip the optional same-market H2H veto. Tap to switch to Hard." : mode === "strong" ? "Strong: Hard rules plus every totals pick must reach the league's strong edge threshold. Tap to switch to Normal." : "Hard: enforce the same-market H2H qualification rule for totals only (handicap and winner only show it); recent-form percentages never veto a prediction. Tap to switch to Strong.";
-}
-if (persist) {
-try {
-localStorage.setItem(BB_STRICT_710_STORAGE_KEY, mode === "normal" ? "1" : "0");
-localStorage.setItem(BB_STRONG_MODE_STORAGE_KEY, mode === "strong" ? "1" : "0");
-} catch (_strictPreferenceWriteError) {}
-}
-}
-function bbStrictModeFromStorage() {
-try {
-if (typeof localStorage !== "undefined" && localStorage.getItem(BB_STRONG_MODE_STORAGE_KEY) === "1") return "strong";
-const saved = typeof localStorage !== "undefined" ? localStorage.getItem(BB_STRICT_710_STORAGE_KEY) : null;
-return saved === "1" ? "normal" : "hard";
-} catch (_strictModeReadError) {
-return "hard";
-}
-}
-function bbInitStrictQualificationToggle() {
-const control = document.getElementById("bbDisableStrictQualification");
-if (!control) return;
-let mode = "hard";
-try {
-mode = bbStrictModeFromStorage();
-} catch (_strictPreferenceInitError) {
-mode = "hard";
-}
-bbSetStrictQualificationMode(control, mode, false);
-if (control.dataset.bbStrictToggleReady === "1") return;
-control.addEventListener("click", function() {
-const cur = String(control.dataset.mode || "hard").toLowerCase();
-const next = cur === "normal" ? "hard" : cur === "hard" ? "strong" : "normal";
-bbSetStrictQualificationMode(control, next, true);
-});
-control.dataset.bbStrictToggleReady = "1";
-}
-function bb710MarkStrictQualificationSkipped(p, mk) {
-const detail = "Optional strict same-market H2H qualification is disabled. Recent-form percentages are informational only; standard projection and H2H blending remain active.";
-p.sevenTen = {
-ok: true,
-status: "SKIPPED",
-skipped: true,
-vetoRemoved: true,
-rule: "STANDARD_PROJECTION_WITHOUT_OPTIONAL_H2H_VETO",
-code: "OPTIONAL_H2H_VETO_DISABLED",
-detail: detail,
-market: mk
-};
-p.formWindowDiagnostics = {
-market: mk,
-status: "SKIPPED",
-requiredHits: null,
-horizons: [ 5 ],
-gateApplied: false,
-reason: "STRICT_QUALIFICATION_DISABLED",
-note: detail
-};
-}
-function bb710AttachSkippedVerdict(p, mk, evaluate) {
-try {
-var h2h = typeof evaluate === "function" ? evaluate() : null;
-if (!h2h || h2h.status !== "PASS" && h2h.status !== "FAIL" && h2h.status !== "UNAVAILABLE") {
-bb710MarkStrictQualificationSkipped(p, mk);
-return;
-}
-p.formWindowDiagnostics = p.formWindowDiagnostics || {
-market: mk,
-status: "NOT_APPLIED",
-requiredHits: null,
-horizons: [ 5 ],
-gateApplied: false,
-reason: "RECENT_FORM_IS_NOT_A_PICK_GATE"
-};
-p.sevenTen = {
-ok: true,
-status: h2h.status,
-skipped: false,
-vetoRemoved: true,
-hardVetoWouldApply: h2h.status === "FAIL" && bbH2HDecides(mk),
-rule: "STANDARD_PROJECTION_WITH_H2H_VERDICT",
-code: h2h.status === "FAIL" && bbH2HDecides(mk) ? "H2H_WOULD_VETO_IN_HARD_MODE" : "OPTIONAL_H2H_VETO_DISABLED",
-detail: !bbH2HDecides(mk) ? "Handicap and winner: the meetings are only shown, they never stop a pick. On past games the rule helped totals only." : "Optional strict same-market H2H qualification is disabled. The H2H verdict is recorded so Hard mode can hide this pick instantly without re-predicting; recent-form percentages remain informational only.",
-market: mk,
-h2h: h2h
-};
-} catch (_skipVerdictErr) {
-bb710MarkStrictQualificationSkipped(p, mk);
-}
-}
-/* Design: The rule on the meetings (3 of 5) decides in totals only. On 14,000 to 19,000 past bookmaker lines it made handicaps no better, so there it is only shown. */
-function bbH2HDecides(mk) {
-return [ "winner", "handicap" ].indexOf(String(mk || "").toLowerCase()) < 0;
-}
+/* LOCKED NOTE #669: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design: Hard: a pick, in every market, stays only when nothing in the meetings or the last ten games speaks against it (shared/one-rule.js). Normal: both are only shown. */
 function bbH2HHides(c) {
-return !!c && bbH2HDecides(c.marketKey || c.mk) && String(c.h2hStatus || "").toUpperCase() === "FAIL";
+return engineRule.hard() && !!c && String(c.h2hStatus || "").toUpperCase() === "FAIL";
+}
+/* the last ten games on the pick's market, line and side: of both teams, or of the one team a team market is about */
+function bb710FormCheck(mk, line, side) {
+const S = bb710FormSeries(mk === "w_ou" ? "ft" : mk, engineRule.FORM), of = /team_([ab])/i.exec(mk), teams = {};
+(of ? [ of[1].toUpperCase() ] : [ "A", "B" ]).forEach(function(t) {
+teams[t] = bb710Valid(S[t]);
+});
+return engineRule.form(teams, line, side);
+}
+/* handicap and winner: the margins of the last ten games, seen from the picked team; the winner is a handicap of 0 */
+function bb710MarginFormCheck(team, line) {
+const cut = bb710CutoffMs(), own = function(t, sign) {
+return bb710RegulationRows(null, t, cut, engineRule.FORM, true).map(function(r) {
+return sign * (r.own - r.opp);
+});
+};
+return engineRule.form({
+A: own("A", team === "A" ? 1 : -1),
+B: own("B", team === "B" ? 1 : -1)
+}, team === "A" ? -line : line, "OVER");
 }
 function bb710H2HRequiredHits(validMeetingCount) {
 const n = Math.floor(Number(validMeetingCount));
 if (!Number.isFinite(n) || n < BB_710.h2hMinMeetings || n > BB_710.h2hWindow) return NaN;
-if (n > 5) return Math.ceil(BB_710.h2hMinShare * n - 1e-9);
-return Math.min(Math.max(n - 1, 2), BB_710.h2hRequiredHits);
+return engineRule.need(n);
 }
 function bb710Parse(txt) {
 return String(txt == null ? "" : txt).split(/[,;\s]+/).filter(function(t) {
@@ -3599,8 +3539,8 @@ source: S.source || {
 A: "stored games",
 B: "stored games"
 },
-gateApplied: false,
-note: "Last-10; equal weighting, no extreme-value removal and no recent-form pass/fail gate. Same-market H2H qualification remains separate."
+gateApplied: true,
+note: "Last ten games of each team, all counted the same. A pick stays only when both teams' last ten and the meetings agree with it."
 };
 }
 function bb710H2HQualification(series, line, direction) {
@@ -3783,7 +3723,6 @@ bbShadowLog(entry);
 }
 function bb710ApplyGate(p, rawMarketInputs) {
 if (!p || typeof p !== "object") return false;
-const strictQualificationDisabled = bbStrictQualificationDisabled();
 const mk = String(p.marketKey || "").toLowerCase().trim();
 const pickText = String(p.pick || p.displayPick || p.blockedPick || "").trim();
 const directionMatch = /\b(OVER|UNDER)\b/i.exec(pickText);
@@ -3793,47 +3732,66 @@ const fail = (code, detail, info) => {
 p.sevenTen = Object.assign({
 ok: false,
 status: "FAIL",
-rule: "OPTIONAL_SAME_MARKET_H2H_ONLY",
+rule: "MEETINGS_AND_FORM",
 code: code,
 detail: String(detail || "")
 }, info || {});
+/* in Normal nothing the meetings or the form say stops a pick, a list that was not read included */
+if (!engineRule.hard() && /^(H2H_PROVIDER_INCOMPLETE|CUTOFF_UNAVAILABLE)$/.test(code)) return false;
 if (code === "H2H_SUPPORT_FAIL") {
 try {
 bb710ShadowLogVeto(p, mk, info, detail);
 } catch (_shadowVetoErr) {}
 }
-forcePickNoPlayWithNote(p, "H2H QUALIFICATION: " + code + (detail ? " — " + detail : ""));
+forcePickNoPlayWithNote(p, (code === "FORM_FAIL" ? "RECENT FORM: " : "H2H QUALIFICATION: ") + code + (detail ? " — " + detail : ""));
 return true;
+};
+/* LOCKED NOTE #669: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* the meetings and the last ten games must both stand behind the pick; without two meetings that decide the form decides alone */
+const settle = (h2h, form) => {
+const why = engineRule.agree(h2h, form);
+p.formWindowDiagnostics = {
+market: mk,
+direction: direction,
+line: Number(p.line),
+status: form.status,
+gateApplied: engineRule.hard(),
+rule: engineRule.id,
+form: form
+};
+p.sevenTen = {
+ok: !why || !engineRule.hard(),
+status: why ? "FAIL" : "PASS",
+rule: "MEETINGS_AND_FORM",
+hardVetoWouldApply: !!why && !engineRule.hard(),
+market: mk,
+form: form,
+h2h: h2h
+};
+if (!engineRule.hard()) return false;
+if (why === "meetings") return fail("H2H_SUPPORT_FAIL", h2h.used + " verified same-market meeting(s) do not meet the support threshold (" + h2h.hits + "/" + h2h.used + " support; " + h2h.requiredHits + " needed; " + h2h.pushes + " push(es) excluded; support is measured over decided meetings only).", {
+form: form,
+h2h: h2h
+});
+if (why) return fail("FORM_FAIL", "the last ten games do not back this pick: " + form.text + ".", {
+form: form,
+h2h: h2h
+});
+return false;
 };
 try {
 if (!mk) return fail("MARKET_UNRESOLVED", "Prediction market identity is missing; mandatory qualification cannot be performed.");
+const incomplete = AppState && AppState.context && AppState.context.data && AppState.context.data.h2hIncomplete;
 if (marginMarket) {
 const mi = typeof bb710EvaluateMargin === "function" ? bb710EvaluateMargin(p, mk) : null;
 if (!mi || !mi.info || !mi.info.pickTeam) return fail("SIDE_UNRESOLVED", "Winner/handicap pick cannot be mapped to Team A or Team B.");
 const team = mi.info.pickTeam, line = Number(mi.info.line || 0);
 if (!Number.isFinite(line)) return fail("LINE_INVALID", "Winner/handicap line is invalid.");
-/* Design: winner and handicap never stop on past meetings; the meetings are only shown. */
-bb710AttachSkippedVerdict(p, mk, function() {
-if (!Number.isFinite(bb710CutoffMs())) return null;
-if (AppState && AppState.context && AppState.context.data && AppState.context.data.h2hIncomplete) return null;
-var _idsOkS = false;
-try {
-const _idsS = bb710H2HTeamIds();
-_idsOkS = !!(_idsS && _idsS.A && _idsS.B);
-} catch (_idsSErr) {
-_idsOkS = false;
-}
-if (!_idsOkS) return null;
-p.formWindowDiagnostics = {
-market: mk,
-team: team,
-line: line,
-status: "NOT_APPLIED",
-reason: "RECENT_FORM_IS_NOT_A_PICK_GATE"
-};
-return bb710MarginQualification(bb710H2HMargins(), line, team, true);
+if (!Number.isFinite(bb710CutoffMs())) return fail("CUTOFF_UNAVAILABLE", "Prediction cutoff is invalid; historical results cannot be trusted.");
+if (incomplete) return fail("H2H_PROVIDER_INCOMPLETE", "The historical provider response was incomplete; partial H2H data cannot qualify this prediction.", {
+providerCoverage: incomplete
 });
-return false;
+return settle(bb710MarginQualification(bb710H2HMargins(), line, team, true), bb710MarginFormCheck(team, line));
 }
 if (!direction) return fail("PICK_DIRECTION_UNRESOLVED", "A total-market prediction must resolve to OVER or UNDER; unresolved pick direction cannot bypass mandatory qualification.");
 if (!(bbStrictFinite(p.line) && Number(p.line) > 0)) return fail("LINE_INVALID", "A finite positive executable market line is required.");
@@ -3846,44 +3804,10 @@ const eligibility = getLeagueMarketEligibility(league, mk);
 if (!eligibility || eligibility.playable !== true) return fail("MARKET_NOT_ELIGIBLE", String(eligibility && eligibility.reason || "Market is not verified for this league."));
 if (!Number.isFinite(bb710CutoffMs())) return fail("CUTOFF_UNAVAILABLE", "Prediction cutoff is invalid; historical results cannot be trusted.");
 /* LOCKED NOTE #454: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-if (!strictQualificationDisabled && AppState && AppState.context && AppState.context.data && AppState.context.data.h2hIncomplete) return fail("H2H_PROVIDER_INCOMPLETE", "The historical provider response was incomplete; partial H2H data cannot qualify this prediction.", {
-providerCoverage: AppState.context.data.h2hIncomplete
+if (incomplete) return fail("H2H_PROVIDER_INCOMPLETE", "The historical provider response was incomplete; partial H2H data cannot qualify this prediction.", {
+providerCoverage: incomplete
 });
-if (strictQualificationDisabled) {
-p.formWindowDiagnostics = {
-market: mk,
-direction: direction,
-line: Number(p.line),
-status: "NOT_APPLIED",
-reason: "RECENT_FORM_IS_NOT_A_PICK_GATE"
-};
-bb710AttachSkippedVerdict(p, mk, function() {
-if (AppState && AppState.context && AppState.context.data && AppState.context.data.h2hIncomplete) return null;
-return bb710H2HQualification(bb710H2H(mk), Number(p.line), direction);
-});
-return false;
-}
-p.formWindowDiagnostics = {
-market: mk,
-direction: direction,
-line: Number(p.line),
-status: "NOT_APPLIED",
-reason: "RECENT_FORM_IS_NOT_A_PICK_GATE"
-};
-const h2h = bb710H2HQualification(bb710H2H(mk), Number(p.line), direction);
-p.sevenTen = {
-ok: h2h.status !== "FAIL",
-status: h2h.status,
-rule: "SCALED_SAME_MARKET_H2H",
-market: mk,
-form: p.formWindowDiagnostics,
-h2h: h2h
-};
-if (h2h.status === "FAIL") return fail("H2H_SUPPORT_FAIL", h2h.used + " verified same-market meeting(s) do not meet the support threshold (" + h2h.hits + "/" + h2h.used + " support; " + h2h.requiredHits + " needed; " + h2h.pushes + " push(es) excluded; support is measured over decided meetings only).", {
-form: p.formWindowDiagnostics,
-h2h: h2h
-});
-return false;
+return settle(bb710H2HQualification(bb710H2H(mk === "w_ou" ? "ft" : mk), Number(p.line), direction), bb710FormCheck(mk, Number(p.line), direction));
 } catch (e) {
 return fail("GATE_EXECUTION_ERROR", String(e && e.message || e || "Unknown error; fail-closed."));
 }
@@ -3958,7 +3882,7 @@ const given = meta && typeof meta === "object" ? meta : {};
 const ids = [ fixture.eventId, fixture.fixtureId, fixture.gameId, fixture.id, data.eventId, data.fixtureId, data.gameId, data.matchId, given.eventId, given.fixtureId, given.gameId, given.id, current.eventId, current.fixtureId, current.gameId, current.id, auto.eventId ];
 return new Set(ids.map(bbH2HCleanId).filter(Boolean));
 }
-/* Design: this second look runs only for a total that comes here without a verdict of the first check (bb710ApplyGate). It is kept on purpose as a safety net. */
+/* Design: this second look runs only for a pick that comes here without a verdict of the first check (bb710ApplyGate). It is kept on purpose as a safety net. */
 function bbH2HFinalMeetings() {
 var cut = bb710CutoffMs(), from = bb710H2HFromMs();
 if (!Number.isFinite(cut) || !Number.isFinite(from)) return null;
@@ -4195,37 +4119,45 @@ res.status = hits >= res.required ? "PASS" : "FAIL";
 res.reason = "VERIFIED_SAME_MARKET_MEETINGS_" + obs.length;
 return res;
 }
-function bbH2HFinalGate(picks, league) {
-var _h2hGateDisabled = true;
-try {
-_h2hGateDisabled = typeof bbStrictQualificationDisabled === "function" ? bbStrictQualificationDisabled() === true : true;
-} catch (_modeErr) {
-_h2hGateDisabled = true;
+/* the last ten games of both teams for a pick of any market */
+function bbFormFinalCheck(p) {
+const mk = String(p.marketKey || "").toLowerCase().trim(), line = Number(bbStrictFinite(p.displayLineUsed) ? p.displayLineUsed : p.line);
+if (mk === "winner" || mk === "handicap") {
+const team = bbH2HFinalPickTeam(p);
+return team ? bb710MarginFormCheck(team, mk === "handicap" ? line : 0) : engineRule.form(null, 0, "");
 }
-if (!Array.isArray(picks) || BB_H2H_FINAL.enabled === false || _h2hGateDisabled) return picks;
+const dir = /\b(OVER|UNDER)\b/i.exec(String(p.pick || p.displayPick || ""));
+return bb710FormCheck(mk, line, dir ? dir[1] : p.wouDir);
+}
+function bbH2HFinalGate(picks, league) {
+if (!Array.isArray(picks) || BB_H2H_FINAL.enabled === false || !engineRule.hard()) return picks;
 picks.forEach(function(p) {
 try {
 /* LOCKED NOTE #441: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-if (!p || typeof p !== "object" || !p.marketKey || !bbH2HDecides(p.marketKey)) return;
+if (!p || typeof p !== "object" || !p.marketKey) return;
 var cur = String(p.pick == null ? "" : p.pick).trim();
 if (!cur || cur === "NO PLAY" || cur === "—" || cur === "NaN") return;
 var lineChecked = String(p.displayLineUsed != null ? p.displayLineUsed : p.line);
 if (p.h2hFinalGate && p.h2hFinalGate.pickChecked === cur && p.h2hFinalGate.lineChecked === lineChecked) return;
-var q = p.sevenTen && p.sevenTen.rule === "SCALED_SAME_MARKET_H2H" && p.sevenTen.h2h ? p.sevenTen.h2h : null;
-if (q && (q.status === "PASS" || q.status === "UNAVAILABLE" || q.status === "SUPPORT_ONLY")) {
-p.h2hFinalGate = { rule: "SCALED_SAME_MARKET_H2H", status: q.status === "PASS" ? "PASS" : "SUPPORT_ONLY", vetoApplied: q.status === "PASS", sharedWithQualification: true, hits: q.hits, used: q.used, required: q.requiredHits, pushes: q.pushes, decided: q.decided, pickChecked: cur, lineChecked: lineChecked, summary: q.status === "PASS" ? "H2H supports " + q.hits + " of " + (q.decided != null ? q.decided : q.used) + " decided meetings (need " + q.requiredHits + ")" : "H2H optional: fewer than 2 decided same-market meetings; the H2H check was not applied." };
+var q = p.sevenTen && p.sevenTen.rule === "MEETINGS_AND_FORM" && p.sevenTen.form && p.sevenTen.form.status === "PASS" && p.sevenTen.h2h ? p.sevenTen.h2h : null;
+if (q && q.status === "PASS") {
+p.h2hFinalGate = { rule: "MEETINGS_AND_FORM", status: "PASS", vetoApplied: true, sharedWithQualification: true, hits: q.hits, used: q.used, required: q.requiredHits, pushes: q.pushes, decided: q.decided, pickChecked: cur, lineChecked: lineChecked, summary: "H2H supports " + q.hits + " of " + (q.decided != null ? q.decided : q.used) + " decided meetings (need " + q.requiredHits + ")" };
 return;
 }
-var r = bbH2HFinalEvaluate(p);
+var r = bbH2HFinalEvaluate(p), form = bbFormFinalCheck(p);
+const notAgreed = engineRule.agree(r, form);
+if (notAgreed === "form") r.formStatus = form.status;
+const alone = !notAgreed && r.status !== "PASS";
+r.status = notAgreed ? "FAIL" : "PASS";
+r.form = form;
 r.pickChecked = cur;
 r.lineChecked = lineChecked;
 p.h2hFinalGate = r;
 if (r.status === "PASS") {
-r.summary = "H2H supports " + r.hits + " of " + r.decided + " decided meetings (need " + r.required + " of " + r.decided + "; " + r.pushes + " push(es) excluded)";
+r.summary = alone ? "Fewer than two meetings that decide: the last ten games decide alone (" + form.text + ")" : "H2H supports " + r.hits + " of " + r.decided + " decided meetings (need " + r.required + " of " + r.decided + "; " + r.pushes + " push(es) excluded)";
 return;
 }
-if (r.status === "FAIL" || r.reason === "H2H_PROVIDER_INCOMPLETE") {
-var why = r.used === 0 ? "H2H : Team A 0/5 Team B 0/5" : "H2H FINAL GATE: only " + r.hits + " of " + r.decided + " decided same-market meetings support this pick; " + r.required + " of " + r.decided + " required (" + r.pushes + " push(es) excluded).";
+var why = r.reason === "H2H_PROVIDER_INCOMPLETE" ? "H2H QUALIFICATION: H2H_PROVIDER_INCOMPLETE — the list of past meetings is not complete." : r.formStatus ? "RECENT FORM: the last ten games do not back this pick: " + form.text + "." : r.used === 0 ? "H2H : Team A 0/5 Team B 0/5" : "H2H FINAL GATE: only " + r.hits + " of " + r.decided + " decided same-market meetings support this pick; " + r.required + " of " + r.decided + " required (" + r.pushes + " push(es) excluded).";
 r.summary = why;
 forcePickNoPlayWithNote(p, why);
 p.displayPick = "NO PLAY";
@@ -4236,18 +4168,15 @@ try {
 if (typeof bbSetFinalConfidenceGrade === "function") bbSetFinalConfidenceGrade(p, null);
 } catch (_g) {}
 p.note = why;
-return;
-}
-r.vetoApplied = false;
-r.summary = "H2H optional: " + (r.used || 0) + " valid same-market meeting(s) (need at least 2); the H2H check was not applied and the prediction runs normally.";
 } catch (e) {
 p.h2hFinalGate = {
 rule: "SCALED_SAME_MARKET_H2H_FINAL_GATE",
-status: "SUPPORT_ONLY",
-vetoApplied: false,
+status: "FAIL",
+vetoApplied: true,
 reason: "H2H_CHECK_ERROR",
 error: String(e && e.message || e)
 };
+forcePickNoPlayWithNote(p, "H2H QUALIFICATION: H2H_CHECK_ERROR — the meetings and the recent form could not be checked.");
 }
 });
 return picks;
@@ -30916,15 +30845,6 @@ picks.forEach(p => {
 try {
 if (!p || !p.marketKey || p.pick === "NO PLAY" || p.pick === "—") return;
 const originalCandidatePick = p.pick;
-if (typeof bbStrongModeEnabled === "function" && bbStrongModeEnabled() && /\b(OVER|UNDER)\b/i.test(String(p.pick || ""))) {
-const _stThr = typeof bbLeagueEdgeTierValue === "function" ? bbLeagueEdgeTierValue(league || p.league, p.marketKey, "strong") : NaN, _stEdge = Number(p.edge);
-if (Number.isFinite(_stThr) && _stThr > 0 && Number.isFinite(_stEdge) && Math.abs(_stEdge) + 1e-9 < _stThr) {
-p.blockedPick = p.blockedPick || originalCandidatePick;
-p.strongModeBlocked = true;
-forcePickNoPlayWithNote(p, "STRONG MODE: edge " + Math.abs(_stEdge).toFixed(1) + " pts is below the strong threshold of " + _stThr + " pts for this league and market.");
-return;
-}
-}
 if (bb710ApplyGate(p, rawMarketInputs)) {
 if (p.pick === "NO PLAY" || p.noPlay === true) {
 p.blockedPick = p.blockedPick || originalCandidatePick;
@@ -55326,7 +55246,7 @@ if (_b) _formBits.push(_labelB + " Last-10: " + _b);
 }
 const _st = p.sevenTen;
 if (_st && _st.h2h && Number(_st.h2h.used) > 0) {
-_h2hBits = "same-market H2H " + Number(_st.h2h.hits) + "/" + Number(_st.h2h.used) + " qualifying meetings (needed " + Number(_st.h2h.requiredHits) + ", pushes excluded)" + (_st.status === "FAIL" ? " — did not qualify" : "");
+_h2hBits = "same-market H2H " + Number(_st.h2h.hits) + "/" + Number(_st.h2h.used) + " qualifying meetings (needed " + Number(_st.h2h.requiredHits) + ", pushes excluded)" + (_st.h2h.status === "FAIL" ? " — did not qualify" : "");
 } else if (p.hasH2H === true) {
 _h2hBits = "head-to-head series qualified and was blended into the projection";
 } else {
@@ -55412,8 +55332,9 @@ const g = typeof bbCanonicalPredictionGrade === "function" ? bbCanonicalPredicti
 let why1 = ""; if (noPlay) { try { why1 = String(typeof humanizeNoPlayReason === "function" ? humanizeNoPlayReason(p) : "").split(/(?<=[.])\s+(?=[A-Z])/)[0].trim().replace(/\.$/, ""); } catch (_hr) { why1 = ""; } }
 out.push("Grade: " + (noPlay ? "NO PLAY" + (why1 ? " — " + String(why1).replace(/^NO PLAY\s*—\s*/, "") : "") : (/^[ABC]$/.test(String(g)) ? g : "—")));
 const st = p.sevenTen;
-if (st && st.h2h && Number(st.h2h.used) > 0) out.push("H2H check: " + Number(st.h2h.hits) + "/" + Number(st.h2h.used) + " same-market meetings (needed " + Number(st.h2h.requiredHits) + ") — " + (st.status === "FAIL" ? "failed" : "passed") + (bbH2HDecides(p.marketKey) ? "" : ", only shown for this market"));
-else out.push("H2H check: " + (p.hasH2H === true ? "passed" : "no qualifying meetings"));
+if (st && st.h2h && Number(st.h2h.used) > 0) out.push("H2H check: " + Number(st.h2h.hits) + "/" + Number(st.h2h.used) + " same-market meetings (needed " + Number(st.h2h.requiredHits) + ") — " + (st.h2h.status === "FAIL" ? "failed" : st.h2h.status === "PASS" ? "passed" : "too few, the form decides alone"));
+else out.push("H2H check: no meetings to check, the form decides alone");
+if (st && st.form && st.form.text) out.push("Form check: last ten games, " + st.form.text + " — " + (st.form.status === "PASS" ? "passed" : "failed"));
 const mk = String(p.marketKey || "").toLowerCase();
 const proj = Number(p.marginProjection != null && (mk === "winner" || mk === "handicap") ? p.marginProjection : p.proj != null ? p.proj : p.projection);
 const line = bbStrictFinite(p.line) ? Number(p.line) : Number(p.displayLineUsed);
@@ -61729,7 +61650,6 @@ if (typeof bbRefreshHomeVenueReadouts === "function") bbRefreshHomeVenueReadouts
 const ls = document.getElementById("leagueSelect");
 if (ls) ls.value = "";
 document.querySelectorAll(".wrapper input").forEach(i => {
-if (i.id === "bbDisableStrictQualification") return;
 if (i.type !== "checkbox") i.value = ""; else i.checked = false;
 i.style.borderColor = "";
 });
@@ -61874,7 +61794,6 @@ if (window.bbLeaguePicker && typeof window.bbLeaguePicker.refresh === "function"
 } catch (_leagueLabelRefreshError) {}
 const isWnba = BB_WNBA_FAMILY.has(normalizeLeagueKey(leagueVal));
 document.querySelectorAll(".wrapper input").forEach(i => {
-if (i.id === "bbDisableStrictQualification") return;
 if (i.type !== "checkbox") i.value = ""; else i.checked = false;
 i.style.borderColor = "";
 });
@@ -62058,7 +61977,6 @@ if (typeof reportSoftFailure === "function") reportSoftFailure("localStorage", _
 })();
 document.addEventListener("DOMContentLoaded", () => {
 if (ensureFreshBuild()) return;
-bbInitStrictQualificationToggle();
 makeSectionsCollapsible();
 try {
 updateEnginePerformanceScore();
@@ -62871,12 +62789,11 @@ height:4px;background:#222;flex-shrink:0;
 }
 #apStatusRow{display:flex;align-items:center;gap:7px;position:relative;z-index:1;flex-shrink:0}
 #apStatusRow #apStatus{flex:1 1 auto;min-width:0;padding-right:8px}
-#bbStrictQualificationControl{display:inline-flex;align-items:center;flex:0 0 auto;margin:0;padding:0;white-space:nowrap}
-#bbDisableStrictQualification{display:inline-flex;align-items:center;justify-content:center;min-width:52px;height:27px;margin:0;padding:0 9px;
+#engineMode{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:52px;height:27px;margin:0;padding:0 9px;
 border:1px solid #73777d;border-radius:6px;background:#5b6066;color:#fff;font-size:10px;font-weight:900;line-height:1;
 cursor:pointer;white-space:nowrap;box-shadow:none;-webkit-appearance:none;appearance:none}
-#bbDisableStrictQualification:active{background:#484d53}
-#bbDisableStrictQualification:focus-visible{outline:2px solid #9ca3af;outline-offset:2px}
+#engineMode:active{background:#484d53}
+#engineMode:focus-visible{outline:2px solid #9ca3af;outline-offset:2px}
 #apSortTime{position:static;flex:0 0 34px;transform:none;width:34px;height:28px;padding:0;
 border-radius:8px;border:1px solid #3a3f4b;background:#2b2f3a;color:#fff;font-size:15px;line-height:1;cursor:pointer}
 #apSortTime.on{background:#2563eb;border-color:#2563eb}
@@ -63061,9 +62978,7 @@ display:none;cursor:pointer;
 </div>
 <div id="apStatusRow">
 <div id="apStatus">Choose leagues and tap Predict.</div>
-<div id="bbStrictQualificationControl">
-<button type="button" id="bbDisableStrictQualification" data-mode="hard" aria-pressed="false" aria-label="Hard prediction mode with strict same-market H2H qualification only. Tap to switch to Strong mode, which also requires every totals pick to reach the league&#39;s strong edge threshold.">Hard</button>
-</div>
+<button type="button" id="engineMode">Hard</button>
 <button type="button" id="apSortTime" title="Sort by kickoff time" aria-label="Sort tables by kickoff time" aria-pressed="false">⏰</button>
 </div>
 <div id="apBar"><i></i></div>
@@ -63332,11 +63247,20 @@ var cutoff = dayKeyOf(-1);
 Object.keys(s.games).forEach(function(k) {
 var g = s.games[k];
 if (!g || !g.dayKey || String(g.dayKey) < cutoff) delete s.games[k];
-/* once: games stored before the order "main line only" are filled again from the saved predictions, on the main line */
-else if (s.lineRule !== "main" && [ "play", "noplay", "projection" ].indexOf(g.status) >= 0 && Date.parse(String(g.eventDate || "")) > Date.now()) { g.status = "pending"; g.err = ""; g.best = null; g.alts = []; g.projections = []; g.__shadowFastCandidate = true; }
 });
-s.lineRule = "main";
+apForMode(s);
 return s;
+}
+/* Design: games filled in the other mode, or before this rule, are filled again: what the table shows always belongs to the mode on the button. Started games stay. */
+function apForMode(s) {
+if (s.rule === engineRule.tag()) return false;
+Object.keys(s.games).forEach(function(k) {
+var g = s.games[k];
+if (!g || [ "play", "noplay", "projection" ].indexOf(g.status) < 0 || !(Date.parse(String(g.eventDate || "")) > Date.now())) return;
+g.status = "pending"; g.err = ""; g.best = null; g.alts = []; g.projections = []; g.__shadowFastCandidate = true;
+});
+s.rule = engineRule.tag(); s.lineRule = "main";
+return true;
 }
 var IDB_NAME = "BB_AUTOPARLAY_DB", IDB_STORE = "kv", _idbP = null, _idbLatest = null, _idbT = null, _lsFailed = false;
 function idbOpen() {
@@ -63607,7 +63531,7 @@ lineNoteLong: String(p.lineNoteLong || ""),
 h2hStatus: function() {
 try {
 var _st = p && p.sevenTen, _hh = _st && _st.h2h;
-var _s = String(_hh && _hh.status || _st && _st.status || "").toUpperCase();
+var _s = String(_st && _st.rule === "MEETINGS_AND_FORM" && _st.status || _hh && _hh.status || _st && _st.status || "").toUpperCase();
 return _s === "PASS" || _s === "FAIL" || _s === "UNAVAILABLE" ? _s : "";
 } catch (_h2hStatusErr) {
 return "";
@@ -64107,7 +64031,7 @@ out.dropWeak++;
 if (_rej0 === "noplay") out.dropNoPlay++; else out.dropInvalid++;
 return;
 }
-if (typeof bbApHardModeActive === "function" && bbApHardModeActive() && bbH2HHides(rawCandidate)) {
+if (bbH2HHides(rawCandidate)) {
 out.dropH2hHard++;
 out.unbookable.push({ key: String(g.key || ""), market: "", why: "h2h" });
 out.dropWeak++;
@@ -65075,6 +64999,7 @@ var ko = startMs(g), h = tn(g.home), a = tn(g.away), byMk = {};
 rows.forEach(function(p) {
 /* Design: an automatic pick came from a ready prediction, and the newest of those shows every market with today's line. */
 if (!p || p.lean || p.isShadow === true || p.autoPick === true || String(p.resultStatus || "pending").toLowerCase() !== "pending") return;
+if (engineRule.hard() && p.sevenTen && p.sevenTen.rule === "MEETINGS_AND_FORM" && p.sevenTen.status !== "PASS") return; /* made in Normal */
 var id = String(p.eventId == null ? "" : p.eventId).replace(/^sr:match:/i, "").trim();
 var same = id && ids.indexOf(id) >= 0;
 if (!same && h && a) {
@@ -65267,6 +65192,9 @@ function apRowUsable(b, now) {
   if (b.shadowSlate === true && !apShadowHasLine(b)) return false;
   var at = Number(b.eventDateMs) || Date.parse(String(b.eventDate || "")), made = Number(b.capturedAtMs) || Date.parse(String(b.capturedAt || ""));
   if (!(at > now && made > 0 && made < at && now - made >= 0 && now - made <= AP_READY_AGE)) return false;
+  /* LOCKED NOTE #670: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* Design: a prediction made in the other mode, or before this rule, is not shown; the game is predicted again */
+  if (b.rule !== engineRule.tag()) return false;
   if (b.eventDateVerified !== true || b.eventIdentityVerified !== true || b.homeAwayReversedWarning === true) return false;
   if (String(b.roleA || "unknown") !== "home" && String(b.roleA || "unknown") !== "away") return false;
   return String(b.originalPredictionIntegrity || "") === "VERIFIED" && !!window.__bbALBridge && typeof window.__bbALBridge.snapshotHashValid === "function" && window.__bbALBridge.snapshotHashValid(b.originalPredictionSnapshot);
@@ -65363,7 +65291,7 @@ async function apFillReady() {
 function apReadyOf(g) {
   var s = apShadowSlatePicksFor(g, true);
   if (!s || s.shadow === false) return null;
-  var held = [], hard = bbApHardModeActive(), all = bestOfGame(s.picks, s.meta).alts.filter(function (c) { return !candidateRejectReason(c, g, {}, Date.now()) && !(hard && bbH2HHides(c)); }), seen = {};
+  var held = [], all = bestOfGame(s.picks, s.meta).alts.filter(function (c) { return !candidateRejectReason(c, g, {}, Date.now()) && !bbH2HHides(c); }), seen = {};
   var picks = all.filter(function (c) { var k = String(c.marketKey); if (seen[k]) return false; seen[k] = 1; return true; }).map(function (c) { return { market: marketLabel(c, g), pick: pickLabel(c, g), win: Number(c.win), grade: c.grade || "", note: c.lineNoteLong || "" }; });
   s.picks.forEach(function (p) { if (p.heldPick) held.push(marketName(p) + ": " + p.noPlayReason); });
   var none = s.picks.filter(function (p) { return !p.heldPick && isFinite(usedLine(p)) && !seen[canonicalParlayMarketKey(p)]; }).map(function (p) { return marketName(p); });
@@ -65846,13 +65774,6 @@ var t = String(b.pick || "");
 var m = t.match(/-?\d+(?:\.\d+)?/g);
 return m && m.length ? m[m.length - 1] : "—";
 }
-function bbApHardModeActive() {
-try {
-return typeof bbStrictQualificationDisabled === "function" ? bbStrictQualificationDisabled() !== true : false;
-} catch (e) {
-return false;
-}
-}
 function apStoredHasH2HFail(g) {
 var stored = [];
 if (g && Array.isArray(g.alts)) stored = stored.concat(g.alts);
@@ -65918,7 +65839,7 @@ if (!marketEligibility || !marketEligibility.playable) {
 return;
 }
 }
-if (bbApHardModeActive() && bbH2HHides(c)) return;
+if (bbH2HHides(c)) return;
 var ttlHours = Number(S.cfg.ttlH) || 0;
 if (ttlHours > 0 && (!(Number(g.at) > 0) || Date.now() - Number(g.at) > ttlHours * 36e5)) return;
 src.push(c);
@@ -65958,7 +65879,7 @@ var picks = g && g.status === "play" ? candidates(g) : [];
 var main = picks.filter(function(x) {
 return !!x.lock;
 })[0] || picks[0] || null;
-if (bbApHardModeActive() && g && g.status === "play" && !picks.length && apStoredHasH2HFail(g)) hardHiddenGames++;
+if (g && g.status === "play" && !picks.length && apStoredHasH2HFail(g)) hardHiddenGames++;
 return {
 g: g,
 picks: picks,
@@ -66026,7 +65947,7 @@ return '<tr class="apStatusRow"><td>' + esc(fmtTime(g)) + "</td><td>" + esc(g.le
 var liveRows = liveStatusRows();
 if (!groups.length && !liveRows.length) {
 ctx.tableSel = [];
-wrap.innerHTML = '<div class="apEmpty">No picks available.' + (hardHiddenGames ? " " + esc(hardHiddenGames + " game" + (hardHiddenGames === 1 ? "" : "s") + " hidden by the Hard-mode H2H rule (visible again in Normal mode).") : "") + "</div>";
+wrap.innerHTML = '<div class="apEmpty">No picks available.' + (hardHiddenGames ? " " + esc(hardHiddenGames + " game" + (hardHiddenGames === 1 ? "" : "s") + " left out in Hard: the meetings or the last ten games are against the pick.") : "") + "</div>";
 return;
 }
 /* the lock of the game; when a setting hides that pick, the pick that is shown first carries it */
@@ -67449,18 +67370,12 @@ render();
 } catch (e) {}
 }, 6e4);
 }
+document.addEventListener("engine-mode", function() {
 try {
-var _apPrevSetMode = root.bbSetStrictQualificationMode;
-if (typeof _apPrevSetMode === "function") {
-root.bbSetStrictQualificationMode = function() {
-var r = _apPrevSetMode.apply(this, arguments);
-try {
-if (typeof render === "function" && $("apModal")) render();
-} catch (_apModeRr) {}
-return r;
-};
-}
-} catch (_apModeWrapErr) {}
+if (S && apForMode(S)) save();
+if ($("apModal")) render();
+} catch (_apMode) {}
+});
 root.BBAutoParlay = {
 leagueForTournament: function(t) {
 return bbMatchCloudbetTournamentToLeague(t, leagueOptions());
@@ -71000,6 +70915,7 @@ teamBId: String(roleA === "away" ? meta.homeId || meta.homeTeamId || "" : roleA 
 eventDateSourceField: meta.eventDateSourceField || null,
 capturedAt: new Date(capturedAtMs).toISOString(),
 capturedAtMs: capturedAtMs,
+rule: engineRule.tag(),
 league: league,
 homeTeam: String(meta.homeTeam || names.teamAName || ""),
 awayTeam: String(meta.awayTeam || names.teamBName || ""),
@@ -82226,7 +82142,7 @@ var pct = function(x) {
 return x == null ? "—" : Math.round(x * 1e3) / 10 + "%";
 };
 var h = '<div class="el-card"><div class="el-k">Shadow ledger — vetoed picks, settled for real</div>';
-h += '<p class="el-p">Every pick the optional same-market H2H veto turned into NO PLAY is logged here and settled against the real result. "Would-win rate" is how often the veto threw away a pick that would have won — if it stays high, the veto is costing good picks. Trap-gate blocks are logged in the same ledger.</p>';
+h += '<p class="el-p">Every pick the rule on the meetings turned into NO PLAY is logged here and settled against the real result. "Would-win rate" is how often the veto threw away a pick that would have won — if it stays high, the veto is costing good picks. Trap-gate blocks are logged in the same ledger.</p>';
 var g = function(label, a) {
 return '<div class="el-grid"><div><span>' + label + " logged</span><b>" + a.total + "</b></div><div><span>Settled</span><b>" + a.settled + "</b></div><div><span>Would win</span><b>" + a.wouldWin + "</b></div><div><span>Would lose</span><b>" + a.wouldLose + "</b></div><div><span>Push</span><b>" + a.push + "</b></div><div><span>Pending</span><b>" + a.pending + "</b></div><div><span>Would-win rate</span><b>" + pct(a.wouldWinRate) + "</b></div></div>";
 };
@@ -82238,7 +82154,7 @@ h += table([ "Market", "N", "Would W-L-P" ], keys.map(function(k) {
 var b = st.byMarket[k];
 return "<tr><td>" + esc(k) + "</td><td>" + b.n + "</td><td>" + b.w + "-" + b.l + "-" + b.p + "</td></tr>";
 }));
-} else h += '<p class="el-p">No H2H-vetoed picks logged yet — it fills in as Hard or Strong mode vetoes picks.</p>';
+} else h += '<p class="el-p">No H2H-vetoed picks logged yet — it fills in as the rule on the meetings stops picks.</p>';
 var rows = readArr().slice(-40).reverse();
 if (rows.length) {
 h += table([ "When", "Origin", "Market", "Pick", "Support", "Result" ], rows.map(function(e) {
@@ -82520,14 +82436,14 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
   /* one record in the few words the rule below needs */
   function light(b) {
     return { id: String(b.id || ""), eventId: String(b.eventId || ""), league: String(b.league || ""), homeTeam: String(b.homeTeam || ""), awayTeam: String(b.awayTeam || ""),
-      eventDateMs: Number(b.eventDateMs) || 0, capturedAtMs: Number(b.capturedAtMs) || 0, hasLine: hasLine(b), broken: broken(b), offMain: (b.markets || []).some(offMain) };
+      eventDateMs: Number(b.eventDateMs) || 0, capturedAtMs: Number(b.capturedAtMs) || 0, rule: String(b.rule || ""), hasLine: hasLine(b), broken: broken(b), offMain: (b.markets || []).some(offMain) };
   }
   /* which of two records of one game counts: one with a line before one without, a real answer before one that only says something was not read, then the newer one */
   function better(a, b) { function worth(x) { return (x.hasLine ? 2 : 0) + (x.broken ? 0 : 1); } return worth(a) - worth(b) || a.capturedAtMs - b.capturedAtMs; }
   /* LOCKED NOTE #663: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* Design: the moment of the last fix that changes predictions. Every game still to start whose prediction is older is predicted once more, by the owner's order. After another
-     such fix this time is set to the moment of that fix. */
-  var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 23, 19, 24) };
+     such fix this time is set to the moment of that fix. RULE: the rule of shared/one-rule.js in Hard; a prediction made under another one is due too. */
+  var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 23, 23, 20), RULE: "meetings-form-1" };
   /* Design: when the background run predicts a game again that has a stored prediction. One made before the last fix: at once. An answer that only says something was not read or not checked: two hours later.
      One with a pick beside the bookmaker's main line: at once. One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by a point and a half, or when one of the
      teams has played since. Where the line recorder does not know the game, once more in the last hours before the start. Returns the reason, or "" when the stored one
@@ -82535,7 +82451,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
   function again(x, nowMs, seen) {
     var H = 3600e3, now = Number(nowMs) || Date.now(), age = (now - (Number(x && x.capturedAtMs) || 0)) / H, left = (Number(x && x.eventDateMs) - now) / H;
     if (!(left > 0)) return "";
-    if ((Number(x.capturedAtMs) || 0) < rules.FIXED_AT_MS && now >= rules.FIXED_AT_MS) return "engine fixed";
+    if ((Number(x.capturedAtMs) || 0) < rules.FIXED_AT_MS && now >= rules.FIXED_AT_MS || x.rule !== rules.RULE) return "engine fixed";
     if (x.broken) return age >= 2 ? "not checked" : "";
     if (x.hasLine === false) return age >= (seen && seen.line ? 0.75 : 3) ? "no line" : "";
     if (x.offMain) return "main line";
@@ -86345,11 +86261,11 @@ function madeAt(p) { return Date.parse(String(p && p.createdAt || "")) || Number
 /* the newest checked prediction of every coming game, by each number the game is known under */
 var memo = { key: "", map: new Map() };
 function newestOf(ids) {
-  var st = window.__bbALState, own = st && Array.isArray(st.batches) ? st.batches : [], more = window.bbReady && window.bbReady.extra ? window.bbReady.extra() : [], now = Date.now(), key = [own.length, more.length, window.bbReady && window.bbReady.state.made || 0, Math.floor(now / 6e4)].join("|");
+  var st = window.__bbALState, own = st && Array.isArray(st.batches) ? st.batches : [], more = window.bbReady && window.bbReady.extra ? window.bbReady.extra() : [], now = Date.now(), key = [engineRule.tag(), own.length, more.length, window.bbReady && window.bbReady.state.made || 0, Math.floor(now / 6e4)].join("|");
   if (memo.key !== key) {
     var map = new Map();
     own.concat(more).forEach(function (b) {
-      if (!b || !(Number(b.eventDateMs) > now) || !Array.isArray(b.markets) || window.BBCompact.broken(b) || !window.BBCompact.hasLine(b)) return;
+      if (!b || b.rule !== engineRule.tag() || !(Number(b.eventDateMs) > now) || !Array.isArray(b.markets) || window.BBCompact.broken(b) || !window.BBCompact.hasLine(b)) return;
       var f = b.fixtureMeta || {};
       new Set([b.eventId, b.rawEventId, f.eventId, f.cloudbetEventId].map(bare)).forEach(function (id) { var o = id && map.get(id); if (id && (!o || Number(b.capturedAtMs) > Number(o.capturedAtMs))) map.set(id, b); });
     });
@@ -89811,34 +89727,6 @@ html.v4-flow #v4TopStrip{display:block}
     };
   }
   window.appNotifyPanel = panel;
-  /* Design: Every engine, the whole-slate run included, predicts in the chosen mode (Normal, Hard or Strong). */
-  function curMode() {
-    try {
-      var m = P === "tn" && typeof tnPredMode === "function" ? tnPredMode() : P === "tt" && typeof window.ttPredMode === "function" ? window.ttPredMode()
-        : P === "ih" && typeof ihPredMode === "function" ? ihPredMode() : P === "bb" && typeof bbStrictModeFromStorage === "function" ? bbStrictModeFromStorage() : "";
-      m = String(m || "").toLowerCase(); return m === "normal" || m === "hard" || m === "strong" ? m : "";
-    } catch (_e) { return ""; }
-  }
-  var MODEKEY = P.toUpperCase() + "_MODE_SAVED_V1";
-  async function pushMode() {
-    try {
-      if (window.TN_SHADOW || window.TT_SHADOW || window.IH_SHADOW || window.BB_SHADOW || window.__BB_SHADOW__ || navigator.webdriver) return;
-      var m = curMode(); if (!m || localStorage.getItem(MODEKEY) === m) return;
-      var r = await fetch(W + "/app-settings-v1", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ mode: m }), cache: "no-store" });
-      var j = null; try { j = await r.json(); } catch (_e) {}
-      if (j && j.ok) localStorage.setItem(MODEKEY, m);
-    } catch (_e) {}
-  }
-  async function loadForShadow() {
-    var r = await fetch(W + "/app-settings-v1", { cache: "no-store" }), j = await r.json();
-    var m = j && j.ok ? String(j.mode || "").toLowerCase() : "";
-    if (m !== "normal" && m !== "hard" && m !== "strong") return { ok: false, mode: "hard", error: (j && j.error) || "no_mode" };
-    window.__APP_SHADOW_MODE = m;
-    if (P === "bb") { try { var c = document.getElementById("bbDisableStrictQualification"); if (typeof bbSetStrictQualificationMode === "function") bbSetStrictQualificationMode(c, m, true); } catch (_e) {} }
-    return { ok: true, mode: m, at: j.at };
-  }
-  window.appSettings = { mode: curMode, push: pushMode, loadForShadow: loadForShadow };
-  setTimeout(pushMode, 4000); setInterval(pushMode, 20000);
 })();
 </script>
 <style id="app-fullbleed-v1">html.app-ov-open,html.app-ov-open body{background:var(--app-ov-bg)!important;background-image:none!important}</style>

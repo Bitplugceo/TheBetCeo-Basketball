@@ -1546,9 +1546,11 @@ const _wipe = String(bbWipeMatchState), _fixture = String(pickFixture), _provide
 assert(_wipe.indexOf("h2Market") >= 0 && _fixture.indexOf('"h2Market"') >= 0 && _provider.indexOf('"h2Market"') >= 0, "match wipe, fixture selection and provider setup all clear the 2H combined line to prevent stale-market reuse");
 }
 {
-const oldCutoff = bb710CutoffMs, oldIds = bbQxTeamIds, oldEligibility = getLeagueMarketEligibility, oldH2H = bb710H2H, oldForceStrict = window.__BB_FORCE_STRICT_710_GATE__;
-window.__BB_FORCE_STRICT_710_GATE__ = true;
+const oldCutoff = bb710CutoffMs, oldIds = bbQxTeamIds, oldEligibility = getLeagueMarketEligibility, oldH2H = bb710H2H, oldForm = bb710FormSeries;
 try {
+bb710FormSeries = function() {
+return { A: [ 220, 221, 222, 223, 224, 225, 200, 201, 202, 203 ], B: [ 220, 221, 222, 223, 224, 225, 226, 201, 202, 203 ] };
+};
 bb710CutoffMs = function() {
 return Date.parse("2026-01-03T00:00:00Z");
 };
@@ -1581,7 +1583,15 @@ pick: "OVER 210.5",
 line: 210.5,
 league: "nba"
 };
-assert(bb710ApplyGate(noRecentData, raw) === false && noRecentData.pick === "OVER 210.5" && noRecentData.sevenTen.status === "PASS" && noRecentData.formWindowDiagnostics.status === "NOT_APPLIED", "recent-form availability and percentages are not a hard gate when same-market H2H qualification passes");
+assert(bb710ApplyGate(noRecentData, raw) === false && noRecentData.pick === "OVER 210.5" && noRecentData.sevenTen.status === "PASS" && noRecentData.formWindowDiagnostics.status === "PASS" && noRecentData.sevenTen.form.A.hits === 6, "3 of 5 meetings and 6 of the last 10 of both teams: the pick stays");
+const _form = (A, B) => {
+const was = bb710FormSeries;
+bb710FormSeries = () => ({ A: A, B: B });
+const c = { marketKey: "ft", pick: "OVER 210.5", line: 210.5, league: "nba" }, blocked = bb710ApplyGate(c, raw);
+bb710FormSeries = was;
+return { blocked: blocked, c: c };
+}, _o = (n, m) => Array(n).fill(220).concat(Array(m).fill(200));
+assert([ _form(_o(5, 5), _o(9, 1)), _form(_o(9, 1), _o(5, 5)), _form(_o(4, 0), _o(10, 0)), _form(null, null) ].every(x => x.blocked === true && x.c.pick === "NO PLAY" && x.c.sevenTen.code === "FORM_FAIL" && x.c.sevenTen.h2h.status === "PASS"), "the meetings alone are not enough: one team below 6 of 10, or with fewer than five games, is no play");
 bb710H2H = function() {
 return [ 220, 221, 200, 200, 200 ].map((value, i) => ({
 fixtureId: "h" + i,
@@ -1609,7 +1619,7 @@ pick: "OVER 210.5",
 line: 210.5,
 league: "nba"
 };
-assert(bb710ApplyGate(shortH2H, raw) === false && shortH2H.pick === "OVER 210.5" && shortH2H.sevenTen.status === "UNAVAILABLE" && shortH2H.sevenTen.h2h.vetoApplied === false, "one same-market H2H meeting cannot invoke the H2H rule; the prediction runs normally on recent form");
+assert(bb710ApplyGate(shortH2H, raw) === false && shortH2H.pick === "OVER 210.5" && shortH2H.sevenTen.h2h.status === "UNAVAILABLE", "one same-market meeting says nothing: the recent form decides alone");
 const _hc = vals => {
 bb710H2H = function() {
 return vals.map((value, i) => ({
@@ -1635,9 +1645,9 @@ assert([ c3, e4 ].every(x => x.blocked === false && x.c.pick === "OVER 210.5" &&
 assert([ a, b, d3, f4, g4 ].every(x => x.blocked === true && x.c.pick === "NO PLAY" && x.c.sevenTen.h2h.status === "FAIL" && x.c.sevenTen.h2h.vetoApplied === true), "scaled H2H rule: samples below 2/2, 2/3 or 3/4 support are a NO PLAY veto");
 assert([ a, b, c3, d3, e4, f4, g4 ].every(x => x.c.sevenTen.h2h.requiredHits === Math.min(Math.max(x.c.sevenTen.h2h.used - 1, 2), 3)), "the required support threshold scales with decided meetings (2 to 2, 3 to 2, 4 to 3) and caps at 3 of 5");
 const _pushAll = _hc([ 210.5, 210.5 ]);
-assert(_pushAll.blocked === true && _pushAll.c.pick === "NO PLAY" && _pushAll.c.sevenTen.h2h.status === "FAIL" && _pushAll.c.sevenTen.h2h.decided === 0 && _pushAll.c.sevenTen.h2h.reason === "ALL_H2H_RESULTS_ARE_PUSHES_ZERO_DECIDED", "all-push H2H samples fail closed instead of qualifying the pick");
+assert(_pushAll.blocked === false && _pushAll.c.pick === "OVER 210.5" && _pushAll.c.sevenTen.h2h.decided === 0 && _pushAll.c.sevenTen.h2h.reason === "ALL_H2H_RESULTS_ARE_PUSHES_ZERO_DECIDED", "meetings that all ended on the line say nothing: the recent form decides alone");
 const _oneDecided = _hc([ 211, 210.5 ]);
-assert(_oneDecided.blocked === false && _oneDecided.c.pick === "OVER 210.5" && _oneDecided.c.sevenTen.h2h.status === "UNAVAILABLE" && _oneDecided.c.sevenTen.h2h.decided === 1 && _oneDecided.c.sevenTen.h2h.vetoApplied === false, "one decided H2H meeting cannot invoke the rule; pushes are excluded from the support denominator");
+assert(_oneDecided.blocked === false && _oneDecided.c.pick === "OVER 210.5" && _oneDecided.c.sevenTen.h2h.decided === 1, "a push is left out: one meeting that decides says nothing, the recent form decides alone");
 bb710H2H = function() {
 return [ 220, 221, 222, 200, 200 ].map((value, i) => ({
 fixtureId: "h" + i,
@@ -1664,102 +1674,7 @@ bb710CutoffMs = oldCutoff;
 bbQxTeamIds = oldIds;
 getLeagueMarketEligibility = oldEligibility;
 bb710H2H = oldH2H;
-window.__BB_FORCE_STRICT_710_GATE__ = oldForceStrict;
-}
-}
-{
-const oldCutoff = bb710CutoffMs, oldIds = bbQxTeamIds, oldEligibility = getLeagueMarketEligibility, oldH2H = bb710H2H, oldMargins = bb710H2HMargins, oldForceStrict = window.__BB_FORCE_STRICT_710_GATE__, oldControl = document.getElementById("bbDisableStrictQualification"), oldControlMode = oldControl ? String(oldControl.dataset.mode || "") : null;
-try {
-window.__BB_FORCE_STRICT_710_GATE__ = false;
-if (oldControl) {
-oldControl.dataset.mode = "normal";
-} else {
-try {
-localStorage.setItem(BB_STRICT_710_STORAGE_KEY, "1");
-} catch (_normModeSeedErr) {}
-}
-bb710CutoffMs = function() {
-return Date.parse("2026-01-03T00:00:00Z");
-};
-bbQxTeamIds = function() {
-return {
-A: "selftest::A",
-B: "selftest::B"
-};
-};
-getLeagueMarketEligibility = function() {
-return {
-playable: true,
-reason: ""
-};
-};
-bb710H2H = function() {
-return [ 220, 221, 200, 200, 200 ].map((value, i) => ({
-fixtureId: "h" + i,
-timestamp: 100 - i,
-value: value
-}));
-};
-const h2hFailNormal = {
-marketKey: "ft",
-pick: "OVER 210.5",
-line: 210.5,
-league: "nba"
-};
-assert(bb710ApplyGate(h2hFailNormal, {}) === false && h2hFailNormal.pick === "OVER 210.5" && h2hFailNormal.sevenTen.status === "FAIL" && h2hFailNormal.sevenTen.vetoRemoved === true && h2hFailNormal.sevenTen.hardVetoWouldApply === true && h2hFailNormal.sevenTen.h2h.hits === 2, "Normal mode records the H2H verdict on a failing pick without turning it into NO PLAY so Hard mode can hide it instantly");
-bb710H2H = function() {
-return [ 220, 221, 222, 200, 200 ].map((value, i) => ({
-fixtureId: "h" + i,
-timestamp: 100 - i,
-value: value
-}));
-};
-const h2hPassNormal = {
-marketKey: "ft",
-pick: "OVER 210.5",
-line: 210.5,
-league: "nba"
-};
-assert(bb710ApplyGate(h2hPassNormal, {}) === false && h2hPassNormal.pick === "OVER 210.5" && h2hPassNormal.sevenTen.status === "PASS" && h2hPassNormal.sevenTen.vetoRemoved === true && h2hPassNormal.sevenTen.hardVetoWouldApply === false, "Normal mode records a passing H2H verdict while leaving the pick fully playable");
-bbQxTeamIds = function() {
-return null;
-};
-bb710H2HMargins = function() {
-return [ -3 ];
-};
-const marginUnverified = {
-marketKey: "handicap",
-pick: "Team A -5",
-line: 5,
-league: "nba"
-};
-assert(bb710ApplyGate(marginUnverified, {}) === false && marginUnverified.pick === "Team A -5" && marginUnverified.sevenTen.status === "SKIPPED" && marginUnverified.sevenTen.skipped === true, "Normal mode falls back to the SKIPPED mark when margin-pick team identity cannot be verified for an H2H verdict");
-bbQxTeamIds = function() {
-return {
-A: "selftest::A",
-B: "selftest::B"
-};
-};
-bb710H2HMargins = function() {
-return [ -8, -6 ];
-};
-const marginFailNormal = {
-marketKey: "handicap",
-pick: "Team A -5",
-line: 5,
-league: "nba"
-};
-assert(bb710ApplyGate(marginFailNormal, {}) === false && marginFailNormal.pick === "Team A -5" && marginFailNormal.sevenTen.status === "FAIL" && marginFailNormal.sevenTen.hardVetoWouldApply === false && marginFailNormal.sevenTen.h2h && marginFailNormal.sevenTen.h2h.decided === 2, "the margin-pick H2H verdict (2/2 rule) is shown and never stops the pick");
-} finally {
-bb710CutoffMs = oldCutoff;
-bbQxTeamIds = oldIds;
-getLeagueMarketEligibility = oldEligibility;
-bb710H2H = oldH2H;
-bb710H2HMargins = oldMargins;
-window.__BB_FORCE_STRICT_710_GATE__ = oldForceStrict;
-if (oldControl) {
-if (oldControlMode) oldControl.dataset.mode = oldControlMode; else delete oldControl.dataset.mode;
-}
+bb710FormSeries = oldForm;
 }
 }
 {
@@ -1777,7 +1692,7 @@ useFTH2H: false
 }) === true && maybeReadH2HEnabled("h1", {
 use1HH2H: false
 }) === true, "H2H is permanently enabled and no H2H enable checkboxes exist");
-assert(!("minGames" in BB_710) && !("minHits" in BB_710) && BB_710.h2hWindow === BB_H2H_WINDOW && BB_710.h2hMinMeetings === 2 && BB_710.h2hRequiredHits === 3 && BB_710.h2hMinShare === .6 && BB_710.recentGateEnabled === false, "recent-form is informational only; same-market H2H thresholds remain configured");
+assert(!("minGames" in BB_710) && !("minHits" in BB_710) && BB_710.h2hWindow === BB_H2H_WINDOW && BB_710.h2hMinMeetings === 2 && BB_710.h2hMinShare === .6 && engineRule.FORM === 10 && [ 2, 3, 4, 5, 6, 7, 8, 9, 10 ].map(bb710H2HRequiredHits).join() === "2,2,3,3,4,5,5,6,6", "one rule: up to ten meetings and the last ten games, 60% each");
 {
 const _w = (n, risk) => getH2HWeight(n, n, Object.assign({
 league: "nba",
@@ -1815,7 +1730,6 @@ length: 8
 }, (_, i) => 20 - i));
 assert(h.window.n === 8 && h.window.mean === 16.5 && h.window.values.join(",") === "20,19,18,17,16,15,14,13" && h.window.required === 10 && h.last5.diagnosticOnly === true && h.last5.values.join(",") === "20,19,18,17,16", "Priority 3 exposes the newest observations up to ten with equal per-game contribution; last5 is a diagnostic-only view");
 assert(h.weighting === "equal_per_game_no_recency_weights" && h.extremes === "none_removed" && h.trend.usesForProjection === false, "Priority 3 applies no recency weighting and removes no high or low result");
-assert(BB_710.recentGateEnabled === false && BB_710.recentRequiredHits === null, "recent-form has no pass/fail gate; H2H remains separate");
 }
 {
 const ok = h2hCheck(215.5, "OVER", [ 230, 230, 225, 220, 220 ]);
@@ -4419,7 +4333,7 @@ directionalMarket: true
 }).effective === computeEffectivePointThreshold("nba", "handicap", -8, {
 directionalMarket: true
 }).effective;
-return off && ft && q && qx && hc && hcBothSides && BB_PROTECTED_EDGE_POLICY.underThresholdAdd === 0 && BB_710.recentGateEnabled === false && BB_710.recentRequiredHits === null && BB_PROTECTED_EDGE_POLICY.h2h.canVeto === true;
+return off && ft && q && qx && hc && hcBothSides && BB_PROTECTED_EDGE_POLICY.underThresholdAdd === 0 && BB_PROTECTED_EDGE_POLICY.h2h.canVeto === true;
 }());
 t("zero edge is not a PLAY", getPick(0, 155.5, "euroleague", "ft", {}) === "NO PLAY");
 t("below-threshold edge is not a PLAY", getPick(Math.max(.01, _t * .5), 155.5, "euroleague", "ft", _ctxLow) === "NO PLAY");

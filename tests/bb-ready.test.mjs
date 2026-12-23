@@ -4,7 +4,7 @@ import { createRequire } from "module"; import { newest, readyRow, pack, unpack,
 const C = createRequire(import.meta.url)("../shared/bb-compact.js"), H = 36e5, now = Date.parse("2026-12-22T17:00:00Z");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 400))); } };
 const m = (over = {}) => Object.assign({ id: "m1", marketKey: "ft", line: 220.5, projection: 215, pick: "UNDER 220.5", reason: "", features: { big: "y".repeat(500) } }, over);
-const rec = (id, over = {}) => Object.assign({ id, league: "nba", homeTeam: "Alpha", awayTeam: "Beta", eventId: "sr:match:1", eventDateMs: now + 5 * H, capturedAtMs: now - H, shadowSlate: true, markets: [m()] }, over);
+const rec = (id, over = {}) => Object.assign({ id, rule: "meetings-form-1", league: "nba", homeTeam: "Alpha", awayTeam: "Beta", eventId: "sr:match:1", eventDateMs: now + 5 * H, capturedAtMs: now - H, shadowSlate: true, markets: [m()] }, over);
 const NOPLAY = (reason) => [m({ pick: "NO PLAY", reason })], FAULT = "NO PLAY — INCOMPLETE VERIFIED L10: Beta: BBLast10 store read-back failed";
 
 /* what is a fault and what is an answer */
@@ -50,8 +50,8 @@ ok("a repeated look reads only what changed", twice.rows.length === 2 && quiet =
 const w3 = world({ [base + "ready/all.json.gz"]: "x" }); await once(w3.store, false, U); ok("a dry run writes nothing", !w3.saved.length);
 
 /* when a game is predicted again */
-const FIXED = C.FIXED_AT_MS; C.FIXED_AT_MS = now - H; ok("made before the last fix: once more, at once; made after it: it stands; begun: never", C.again({ id: "x", capturedAtMs: now - 1.1 * H, eventDateMs: now + H, hasLine: true, broken: false }, now, { line: true, moved: 0 }) === "engine fixed" && C.again({ id: "x", capturedAtMs: now - 0.9 * H, eventDateMs: now + H, hasLine: true, broken: false }, now, { line: true, moved: 0 }) === "" && C.again({ id: "x", capturedAtMs: 1, eventDateMs: now - 1 }, now) === "" && FIXED >= Date.UTC(2026, 11, 23, 19, 24)); C.FIXED_AT_MS = 0;
-const L = (over = {}) => Object.assign({ id: "x", capturedAtMs: now - 10 * H, eventDateMs: now + 20 * H, hasLine: true, broken: false }, over), quietLine = { line: true, moved: 0.5, played: false };
+const FIXED = C.FIXED_AT_MS; C.FIXED_AT_MS = now - H; ok("made before the last fix: once more, at once; made after it: it stands; begun: never", C.again({ id: "x", rule: "meetings-form-1", capturedAtMs: now - 1.1 * H, eventDateMs: now + H, hasLine: true, broken: false }, now, { line: true, moved: 0 }) === "engine fixed" && C.again({ id: "x", rule: "meetings-form-1", capturedAtMs: now - 0.9 * H, eventDateMs: now + H, hasLine: true, broken: false }, now, { line: true, moved: 0 }) === "" && C.again({ id: "x", rule: "meetings-form-1", capturedAtMs: 1, eventDateMs: now - 1 }, now) === "" && FIXED >= Date.UTC(2026, 11, 23, 19, 24)); C.FIXED_AT_MS = 0;
+const L = (over = {}) => Object.assign({ id: "x", rule: "meetings-form-1", capturedAtMs: now - 10 * H, eventDateMs: now + 20 * H, hasLine: true, broken: false }, over), quietLine = { line: true, moved: 0.5, played: false };
 ok("a real answer stands while the line and the teams stand", C.again(L(), now, quietLine) === "" && C.again(L({ eventDateMs: now + H }), now, quietLine) === "");
 ok("a line that moved by a point and a half, or a team that has played since, makes it due", C.again(L(), now, { line: true, moved: 1.5 }) === "line moved" && C.again(L(), now, { line: true, moved: 0, played: true }) === "new result");
 ok("but not within two hours", C.again(L({ capturedAtMs: now - 1.9 * H }), now, { line: true, moved: 9, played: true }) === "");

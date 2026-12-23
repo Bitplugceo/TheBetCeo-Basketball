@@ -11,18 +11,8 @@ function workerBaseUrl() {
   return m ? m[1].replace(/\/+$/, "") : "";
 }
 let LOCK = null;
-let SHADOW_MODE = "hard";
 async function withLock(ctx) {
   if (LOCK) await ctx.addInitScript(t => { try { localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify(t)); } catch (_e) {} }, LOCK);
-  await ctx.addInitScript(m => { try { localStorage.setItem("BB_STRONG_MODE_V1", m === "strong" ? "1" : "0"); localStorage.setItem("BB_DISABLE_STRICT_710_H2H_V1", m === "normal" ? "1" : "0"); } catch (_e) {} }, SHADOW_MODE);
-}
-async function loadShadowMode() {
-  try {
-    const r = await fetch(workerBaseUrl() + "/app-settings-v1", { headers: LOCK && LOCK.token ? { "X-Engine-Proxy-Token": LOCK.token } : {} });
-    const j = await r.json().catch(() => null);
-    if (j && j.ok && /^(normal|hard|strong)$/.test(String(j.mode))) SHADOW_MODE = String(j.mode);
-    console.log("Prediction mode saved by the app: " + SHADOW_MODE + (j && j.ok ? "" : " (default; " + (j && j.error || "HTTP " + r.status) + ")"));
-  } catch (e) { console.log("Prediction mode: default Hard (" + String(e && e.message || e) + ")"); }
 }
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".JPG": "image/jpeg", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json" };
 
@@ -69,7 +59,6 @@ async function main() {
   }
   if (process.env.BB_SHADOW_DRY !== "1" || process.env.BB_ENGINE_PIN) {
     LOCK = await workerLockToken(workerBaseUrl());
-    await loadShadowMode();
   }
   const jobName = process.env.BB_SHADOW_RECONSTRUCT === "1" ? "rebuild" : "slate";
   const budgetFetch = async (method, body) => {

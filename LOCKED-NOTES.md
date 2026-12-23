@@ -68,16 +68,16 @@ Where: `index.html`
 Now: Only the learner can change a setting; the unused second way is gone.  
 Where: `index.html`
 
-**#440 The help text of the mode button has a word in the wrong place**  
-Now: The sentence is right.  
+**#440 The mode button explains itself with a word in the wrong place**  
+Now: The button has two words only, Hard and Normal, explains itself, and every page load starts on Hard (note 669).  
 Where: `index.html`
 
-**#441 The last check on past meetings blocks handicap and winner picks**  
-Now: Both checks on past meetings decide totals only.  
+**#441 The last check on past meetings and the first one judge different markets**  
+Now: Both checks judge every market by the same rule.  
 Where: `index.html`
 
-**#442 The first check on past meetings still holds the old rule for handicaps and winners**  
-Now: The old rule for handicaps and winners is gone from the first check. The second look for totals stays on purpose as a safety net.  
+**#442 The first check on past meetings holds an old rule for handicaps and winners**  
+Now: Handicap and winner follow the one rule like every other market: the meetings and the last ten games of both teams must back the pick.  
 Where: `index.html`
 
 **#443 The check on past meetings and the projection count different meetings**  
@@ -124,8 +124,8 @@ Where: `index.html`
 Now: A game the engine has checked when it saved it (rv) is read again, with overtime too.  
 Where: `index.html`
 
-**#454 Normal mode still stops totals when the list of past meetings is not complete**  
-Now: Normal mode never looks at old meetings, also not at a list that is not complete.  
+**#454 A list of past meetings that is not complete is judged differently in the modes**  
+Now: A list that is not complete can never let a pick through in Hard, in any market; the game is predicted again.  
 Where: `index.html`
 
 **#455 For college games the check says there are no past meetings when there are**  
@@ -724,8 +724,8 @@ Where: `index.html`
 Now: A proven limit does live what the learner tested, with the right chance.  
 Where: `index.html`
 
-**#604 The Shadow tab shows times one hour early in Lagos and names only one of the two modes**  
-Now: Times and mode names are right.  
+**#604 The Shadow tab shows times one hour early in Lagos and names modes**  
+Now: The times are right, and it speaks of the rule on the meetings only.  
 Where: `index.html`
 
 **#605 The learned limits per competition are switched off by their first line**  
@@ -994,4 +994,14 @@ Where: `index.html`
 **#668 Live scores and missing scores are read one by one**  
 Before: Each game of a Sportradar league, and each game without a score, waited for the one before it.  
 Now: Eight games are read at the same time.  
+Where: `index.html`
+
+**#669 Three modes, and none of them asks the recent form**  
+Before: The buttons gave three different answers for one game. The last ten games of both teams were shown but never decided.  
+Now: Two modes only. Every page load and the background run start in Hard. Hard: 60% of the meetings (up to ten, inside the accepted seasons) AND 60% of the last ten games must back the pick, on the same market, line and side; one of them against it means no play. Fewer than two meetings that decide: the last ten games decide alone. A market of both teams asks both teams, a market of one team only that team. A game exactly on the line is left out; a team with fewer than five games that decide gives no pick. Normal only shows both checks, and the choice is never saved.  
+Where: `index.html`
+
+**#670 Predictions of another mode or rule would still stand in the tables**  
+Before: A saved prediction from before the rule, or made in Normal, could stay on the screen for hours.  
+Now: Each prediction carries its mode and rule. Another one is not shown, and every game still to start is predicted once more.  
 Where: `index.html`

@@ -157,31 +157,33 @@
  },
  {
   "n": 440,
-  "title": "The help text of the mode button has a word in the wrong place",
-  "now": "The sentence is right.",
+  "title": "The mode button explains itself with a word in the wrong place",
+  "now": "The button has two words only, Hard and Normal, explains itself, and every page load starts on Hard (note 669).",
   "file": "index.html",
   "has": [
-   "rule for totals only (handicap and winner only show it)"
+   "<button type=\"button\" id=\"engineMode\">Hard</button>",
+   "function setMode(m) { m = m === \"normal\" ? \"normal\" : \"hard\";"
   ],
   "audit": 14
  },
  {
   "n": 441,
-  "title": "The last check on past meetings blocks handicap and winner picks",
-  "now": "Both checks on past meetings decide totals only.",
+  "title": "The last check on past meetings and the first one judge different markets",
+  "now": "Both checks judge every market by the same rule.",
   "file": "index.html",
   "has": [
-   "!p.marketKey || !bbH2HDecides(p.marketKey)) return;"
+   "if (!p || typeof p !== \"object\" || !p.marketKey) return;",
+   "const notAgreed = engineRule.agree(r, form);"
   ],
   "audit": 15
  },
  {
   "n": 442,
-  "title": "The first check on past meetings still holds the old rule for handicaps and winners",
-  "now": "The old rule for handicaps and winners is gone from the first check. The second look for totals stays on purpose as a safety net.",
+  "title": "The first check on past meetings holds an old rule for handicaps and winners",
+  "now": "Handicap and winner follow the one rule like every other market: the meetings and the last ten games of both teams must back the pick.",
   "file": "index.html",
   "has": [
-   "/* Design: winner and handicap never stop on past meetings; the meetings are only shown. */"
+   "return settle(bb710MarginQualification(bb710H2HMargins(), line, team, true), bb710MarginFormCheck(team, line));"
   ],
   "audit": 16
  },
@@ -303,11 +305,11 @@
  },
  {
   "n": 454,
-  "title": "Normal mode still stops totals when the list of past meetings is not complete",
-  "now": "Normal mode never looks at old meetings, also not at a list that is not complete.",
+  "title": "A list of past meetings that is not complete is judged differently in the modes",
+  "now": "A list that is not complete can never let a pick through in Hard, in any market; the game is predicted again.",
   "file": "index.html",
   "has": [
-   "if (!strictQualificationDisabled && AppState && AppState.context"
+   "if (incomplete) return fail(\"H2H_PROVIDER_INCOMPLETE\""
   ],
   "audit": 28
  },
@@ -1378,7 +1380,7 @@
   "now": "Clear touches only the match on the main page.",
   "file": "index.html",
   "has": [
-   "document.querySelectorAll(\".wrapper input\").forEach(i => {\nif (i.id"
+   "document.querySelectorAll(\".wrapper input\").forEach(i => {\nif (i.type"
   ],
   "audit": 141
  },
@@ -1852,12 +1854,12 @@
  },
  {
   "n": 604,
-  "title": "The Shadow tab shows times one hour early in Lagos and names only one of the two modes",
-  "now": "Times and mode names are right.",
+  "title": "The Shadow tab shows times one hour early in Lagos and names modes",
+  "now": "The times are right, and it speaks of the rule on the meetings only.",
   "file": "index.html",
   "has": [
    "new Date(e.ts || 0).toLocaleString([], { year: \"numeric\", month: \"short\", day: \"numeric\", hour: \"2-digit\", minute: \"2-digit\" })",
-   "as Hard or Strong mode vetoes picks"
+   "as the rule on the meetings stops picks"
   ],
   "audit": 189
  },
@@ -2522,7 +2524,7 @@
   "now": "Every game still to start whose prediction is older than the last fix is predicted once more, with fresh numbers. The rule is closed; only the time FIXED_AT_MS is set anew after a later fix that changes predictions.",
   "file": "shared/bb-compact.js",
   "has": [
-   "< rules.FIXED_AT_MS && now >= rules.FIXED_AT_MS) return \"engine fixed\";"
+   "< rules.FIXED_AT_MS && now >= rules.FIXED_AT_MS || x.rule !== rules.RULE) return \"engine fixed\";"
   ]
  },
  {
@@ -2578,6 +2580,33 @@
   "has": [
    "await Promise.all([ ...eventIds || [] ].map(eid => pool(async () => {",
    "await Promise.all(todo.map(e => pool(async () => {"
+  ]
+ },
+ {
+  "n": 669,
+  "title": "Three modes, and none of them asks the recent form",
+  "was": "The buttons gave three different answers for one game. The last ten games of both teams were shown but never decided.",
+  "now": "Two modes only. Every page load and the background run start in Hard. Hard: 60% of the meetings (up to ten, inside the accepted seasons) AND 60% of the last ten games must back the pick, on the same market, line and side; one of them against it means no play. Fewer than two meetings that decide: the last ten games decide alone. A market of both teams asks both teams, a market of one team only that team. A game exactly on the line is left out; a team with fewer than five games that decide gives no pick. Normal only shows both checks, and the choice is never saved.",
+  "file": "index.html",
+  "has": [
+   "function bb710FormCheck(mk, line, side) {",
+   "function bb710MarginFormCheck(team, line) {",
+   "const why = engineRule.agree(h2h, form);"
+  ],
+  "gone": [
+   "bbDisableStrictQualification",
+   "bbStrongModeEnabled",
+   "bbSetStrictQualificationMode"
+  ]
+ },
+ {
+  "n": 670,
+  "title": "Predictions of another mode or rule would still stand in the tables",
+  "was": "A saved prediction from before the rule, or made in Normal, could stay on the screen for hours.",
+  "now": "Each prediction carries its mode and rule. Another one is not shown, and every game still to start is predicted once more.",
+  "file": "index.html",
+  "has": [
+   "if (b.rule !== engineRule.tag()) return false;"
   ]
  }
 ]

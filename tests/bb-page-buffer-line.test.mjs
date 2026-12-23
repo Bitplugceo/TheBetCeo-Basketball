@@ -60,7 +60,7 @@ const R = await page.evaluate(() => {
   const C = window.BBCompact, m = (pick, line, edge, win, mid, midPick, midEdge) => ({ id: "x", marketKey: "ft", pick, side: pick.split(" ")[0], line, edge, rawEdge: edge, winProbability: win, pushProbability: 0, confidence: "A", projection: 169.5, reason: "", features: mid == null ? { bbBufSteps: 0 } : { bbBufSteps: 3, bbBufMidLine: mid, bbBufMidPick: midPick, bbBufMidEdge: midEdge, isLock: true } });
   const was = m("OVER 157.5", 157.5, 12, 0.8413, 160.5, "OVER 160.5", 9), forced = m("OVER 157.5", 157.5, 6, 0.69, 160.5, "NO PLAY", 3), plain = m("OVER 160.5", 160.5, 9, 0.7), keep = JSON.stringify(was);
   const v = C.onMain(was), w = C.onMain(forced); out.view = [v.pick, v.line, v.edge, v.winProbability, v.confidence, C.offMain(v)]; out.none = [w.pick, w.line, w.edge, w.winProbability, w.reason]; out.untouched = C.onMain(plain) === plain && JSON.stringify(was) === keep;
-  const rec = (id, x, o) => Object.assign({ id, eventId: id, shadowSlate: true, eventDateMs: Date.now() + 36e5, capturedAtMs: Date.now(), markets: [x] }, o || {});
+  const rec = (id, x, o) => Object.assign({ id, eventId: id, rule: "meetings-form-1", shadowSlate: true, eventDateMs: Date.now() + 36e5, capturedAtMs: Date.now(), markets: [x] }, o || {});
   C.FIXED_AT_MS = 0; out.again = [C.again(C.light(rec("1", was)), Date.now(), {}), C.again(C.light(rec("1", plain)), Date.now(), {})];
   window.__data = { was, forced, plain, rec: null }; window.__rec = rec;
   return out;
