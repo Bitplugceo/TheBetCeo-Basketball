@@ -42253,6 +42253,61 @@ return true;
 }
 }
 /* END LOCKED INPUT */
+/* Design: A part of a running game is settled early only when the feed gave the same score of that part in two reads at least a minute apart.
+   Everything else waits for the final. When the final is there, every early result is worked out again from it and corrected. */
+const BB_EARLY_GAP_MS = 6e4, BB_EARLY_SOURCES = new Set([ "api_period_live", "api_period" ]), g_bbEarlySeen = new Map, g_bbFinalAsked = new Map;
+function bbEarlySure(eventId, marketKey, competition, at) {
+const id = String(eventId || ""), mk = String(marketKey || "").toLowerCase(), now = Number(at) || Date.now();
+const upTo = /^q1/.test(mk) ? 1 : /^q[2-4]$/.test(mk) ? Number(mk.charAt(1)) : mk === "h1" || mk.startsWith("h1_") ? 2 : 0;
+const comps = competition && Array.isArray(competition.competitors) ? competition.competitors : [];
+if (!id || !upTo || comps.length < 2) return false;
+const num = v => v && typeof v === "object" ? v.value ?? v.displayValue : v;
+const sig = [ "home", "away" ].map((side, i) => {
+const c = comps.find(x => x && x.homeAway === side) || comps[i], ls = Array.isArray(c.linescores) ? c.linescores.slice(0, upTo).map(num) : [];
+return ls.length < upTo ? ls.concat("total " + num(c.score)).join(",") : ls.join(",");
+}).join("|");
+const key = id + ":" + upTo, seen = g_bbEarlySeen.get(key);
+if (!seen || seen.sig !== sig) {
+if (g_bbEarlySeen.size > 600) g_bbEarlySeen.delete(g_bbEarlySeen.keys().next().value);
+g_bbEarlySeen.set(key, { sig: sig, at: now });
+return false;
+}
+return now - seen.at >= BB_EARLY_GAP_MS;
+}
+function bbEarlySettled(p) {
+return !!p && !!p.eventId && BB_EARLY_SOURCES.has(String(p.settlementSource || "").toLowerCase()) && [ "win", "loss", "push" ].includes(String(p.resultStatus || "").toLowerCase());
+}
+/* Design: true when the pick was looked at against the final; the pick then counts as settled by the final. */
+function bbCheckWithFinal(pick, competition) {
+if (!bbEarlySettled(pick) || !bbIsCompetitionFinalStatus(competition)) return false;
+const again = Object.assign({}, pick, { resultStatus: "pending" }), result = settleTrackedPickFromCompetition(again, competition, false);
+if (!bbIsCommitSafeSettlementStatus(result)) return false;
+const before = { result: pick.resultStatus, score: pick.actualScore }, now = (new Date).toISOString();
+Object.assign(pick, again, { resultStatus: result, settlementSource: "api", updatedAt: now });
+if (before.result !== result || String(before.score) !== String(pick.actualScore)) {
+pick.settledAt = now;
+window.__bbEarlyCorrected = (window.__bbEarlyCorrected || 0) + (before.result !== result ? 1 : 0);
+trackerDebug("early result corrected by the final", { eventId: pick.eventId, market: pick.marketKey, was: before.result + " " + before.score, now: result + " " + pick.actualScore });
+}
+return true;
+}
+/* Design: Games with an early result are asked for once more when they must be over. Leagues whose feed gives a number for quarters not played yet are looked at
+   back to the start of the season, because wrong early results stand there; the others for a week. */
+function bbEarlyToCheck(picks, now) {
+const out = [], games = new Set;
+(picks || []).filter(bbEarlySettled).map(p => ({ p: p, t: safeParseDate(p.eventDate) })).filter(x => x.t && now - x.t > 2.5 * 36e5).sort((a, b) => b.t - a.t).forEach(({p: p, t: t}) => {
+const zeros = typeof isIncrowdEuroAutoFetchLeague === "function" && isIncrowdEuroAutoFetchLeague(p.league) || typeof isKblAutoFetchLeague === "function" && isKblAutoFetchLeague(p.league);
+if (now - t > (zeros ? 120 : 7) * 864e5 || !isTrackerSupportedLeague(p.league)) return;
+const id = String(p.eventId), asked = g_bbFinalAsked.get(id) || { n: 0, at: 0 };
+if (!games.has(id)) {
+if (games.size >= 12 || asked.n >= 4 || now - asked.at < 30 * 6e4) return;
+games.add(id);
+}
+out.push(p);
+});
+games.forEach(id => g_bbFinalAsked.set(id, { n: (g_bbFinalAsked.get(id) || { n: 0 }).n + 1, at: now }));
+return out;
+}
 function isPickPeriodComplete(marketKey, currentPeriod, isHalfTime, isGameFinal, regulationPeriods, periodClock, statusText) {
 const key = String(marketKey || "").toLowerCase();
 const isPeriodMarket = key === "h1" || key.startsWith("h1_") || key === "hq" || key === "lq" || /^q[1-4]$/.test(key) || /^q1_team_[ab]$/.test(key);
@@ -42403,9 +42458,15 @@ competition = settlementCompetition;
 const eid = String(eventId);
 const active = Array.isArray(g_trackerState?.activePicks) ? g_trackerState.activePicks : [];
 const pending = active.filter(p => p && String(p.eventId || "") === eid && String(p.resultStatus || "pending").toLowerCase() === "pending" && bbCompetitionMatchesTrackedPick(p, competition));
-if (!pending.length) return false;
+const early = bbIsCompetitionFinalStatus(competition) ? active.concat(Array.isArray(g_trackerState?.archivedPicks) ? g_trackerState.archivedPicks : []).filter(p => bbEarlySettled(p) && String(p.eventId) === eid) : [];
+if (!pending.length && !early.length) return false;
 let changed = false;
 const changedPicks = [];
+early.forEach(p => {
+if (!bbCheckWithFinal(p, competition)) return;
+changed = true;
+changedPicks.push(p);
+});
 const statusName = String(competition?.status?.type?.name || "");
 const period = Number(competition?.status?.period || 0);
 const _liveMetaHalf = typeof isEspnCompetitionLive === "function" ? isEspnCompetitionLive(competition && competition.status) : {
@@ -42419,6 +42480,7 @@ const periodDone = completed || typeof isPickPeriodComplete === "function" && is
 const _explicitVoid = bbSettleExplicitVoid(pick, competition);
 if (!_explicitVoid && !completed && !isPeriodAutoSettleMarket(mk)) return;
 if (!_explicitVoid && !periodDone) return;
+if (!_explicitVoid && !completed && !bbEarlySure(eid, mk, competition)) return;
 const settled = settleTrackedPickFromCompetition(pick, competition, !completed);
 if (applyAutoSettleStatus(pick, settled, completed ? "api_scoreboard" : "api_period_live")) {
 changed = true;
@@ -43242,10 +43304,11 @@ const changedPicks = [];
 const _askNow = Date.now();
 const pendingPicks = allBuckets.filter(p => p && p.eventId && (!p.resultStatus || p.resultStatus === "pending") && isTrackerSupportedLeague(p.league) && bbTrackerResultDue(p, _askNow, !!stageCtx));
 pendingPicks.forEach(p => g_bbResultAskedAt.set(String(p.eventId), _askNow));
-if (pendingPicks.length) {
-const realOf = await bbRealGameIds(pendingPicks);
+const earlyPicks = bbEarlyToCheck(allBuckets, _askNow), askPicks = pendingPicks.concat(earlyPicks);
+if (askPicks.length) {
+const realOf = await bbRealGameIds(askPicks);
 if (stageCtx && stageCtx.signal && stageCtx.signal.aborted) return;
-const eventEntries = [ ...new Map(pendingPicks.map(p => {
+const eventEntries = [ ...new Map(askPicks.map(p => {
 if (!/^\d+$/.test(String(p.eventId || "")) && /^sr:match:/.test(String(p.eventId || ""))) {
 const real = realOf(p) || {}, us = typeof isUsEspnLeague === "function" && isUsEspnLeague(p.league), espnBase = us && real.espn ? getTrackedLeagueApiBase(p.league) : "";
 const entry = espnBase ? { source: "espn", base: espnBase, askId: real.espn } : real.sr ? { source: "sr", askId: real.sr } : null;
@@ -43377,6 +43440,11 @@ return [ `${typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(entry.
 })));
 if (stageCtx && stageCtx.signal && stageCtx.signal.aborted) return;
 const eventMap = new Map(eventResults);
+/* Design: the same final corrects the pick and the learner's record of the game. */
+new Map(earlyPicks.map(p => [ `${typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(p.league || "") : String(p.league || "").toLowerCase().trim()}:${p.eventId}`, String(p.eventId) ])).forEach((id, key) => {
+const c = eventMap.get(key)?.header?.competitions?.[0];
+if (c && bbIsCompetitionFinalStatus(c) && window.settlePendingPicksFromCompetition(id, c, true)) changed = true;
+});
 const _liveByKey = new Map;
 [ ...g_trackerState.archivedPicks || [], ...g_trackerState.activePicks || [] ].forEach(lp => {
 if (!lp) return;
@@ -43438,7 +43506,7 @@ const _mk = String(pick.marketKey || "").toLowerCase();
 const _isPartialMkt = _mk === "h1" || _mk === "h1_team_a" || _mk === "h1_team_b" || false;
 const forceSettle = _atRegEnd && _isPartialMkt && (typeof isPickPeriodComplete !== "function" || isPickPeriodComplete(pick.marketKey, Number(period || 0), String(statusName || "").toUpperCase().includes("HALFTIME"), !!apiFinal, _regPeriodsForSettle, clock, [ statusName, competition?.status?.type?.description, competition?.status?.type?.shortDetail ].filter(Boolean).join(" ")) !== false);
 const _explicitVoid = typeof bbSettleExplicitVoid === "function" && bbSettleExplicitVoid(pick, competition);
-if (apiFinal || forceSettle || _explicitVoid) {
+if (apiFinal || forceSettle && bbEarlySure(pick.eventId, _mk, competition) || _explicitVoid) {
 const settled = settleTrackedPickFromCompetition(pick, competition, !apiFinal);
 g_settlementDebugLog.set(_dbgKey, {
 pick: `${pick.homeTeam} vs ${pick.awayTeam} · ${pick.marketKey}`,
@@ -43516,7 +43584,7 @@ _expiredAt: _existingLive?._expiredAt ?? null
 const _regPeriods = getLeagueRegulationPeriods(pick.league || "");
 const _periodDone = isPickPeriodComplete(pick.marketKey, Number(period || 0), _isHalf, false, _regPeriods, clock, [ statusName, competition?.status?.type?.description, competition?.status?.type?.shortDetail ].filter(Boolean).join(" "));
 const _isPeriodMarket = isPeriodAutoSettleMarket(pick.marketKey);
-if (_periodDone && _isPeriodMarket) {
+if (_periodDone && _isPeriodMarket && bbEarlySure(pick.eventId, pick.marketKey, competition)) {
 const midSettled = settleTrackedPickFromCompetition(pick, competition, true);
 if (bbIsCommitSafeSettlementStatus(midSettled) && pick.resultStatus !== midSettled) {
 pick.resultStatus = midSettled;
@@ -57079,6 +57147,29 @@ value: n
 return out;
 }
 /* END LOCKED INPUT */
+/* Design: The European and Korean feeds send a number for quarters that are not played yet. The quarter in play is the last one with points, never the
+   number of entries: a quarter is over when a later one has points. A clock at zero or a half-time word proves nothing before both quarters have points. */
+function bbLiveQuarter(home, away) {
+let last = 1;
+[ home, away ].forEach(s => euroleagueQuartersToLinescores(s).forEach((x, i) => {
+if (Number(x.value) > 0 && i + 1 > last) last = i + 1;
+}));
+return last;
+}
+function bbLiveFeedClock(clock, quarter) {
+const t = String(clock || "").trim();
+if (/^0*(?:[:.]0*)*$/.test(t)) return "";
+return quarter !== 2 && /\bHT\b|HALF|END|BREAK|INTERMISSION/i.test(t) ? "" : t;
+}
+/* Design: a status word nobody knows is a final only when all four quarters have points and the game began long enough ago. */
+function bbFeedGameOver(g, home, away) {
+if (typeof g.played === "boolean" || /^(result|played|closed|final)$/.test(String(g.status || "").toLowerCase())) return true;
+const start = Date.parse(String(g.date || g.utcDate || "")), full = [ home, away ].every(s => {
+const q = euroleagueQuartersToLinescores(s);
+return q.length >= 4 && q.slice(0, 4).every(x => x.value > 0);
+});
+return full && !(Number.isFinite(start) && Date.now() - start < 100 * 6e4);
+}
 function incrowdGameToEspnCompetition(g) {
 if (!g) return null;
 const home = g.home || g.local || {};
@@ -57087,23 +57178,25 @@ const _hsRaw = home.score != null ? home.score : home.standingsScore;
 const _asRaw = away.score != null ? away.score : away.standingsScore;
 const _hsN = _hsRaw == null || typeof _hsRaw === "boolean" || String(_hsRaw).trim() === "" || !Number.isFinite(Number(_hsRaw)) || Number(_hsRaw) < 0 ? NaN : Number(_hsRaw);
 const _asN = _asRaw == null || typeof _asRaw === "boolean" || String(_asRaw).trim() === "" || !Number.isFinite(Number(_asRaw)) || Number(_asRaw) < 0 ? NaN : Number(_asRaw);
-const played = euroleagueGameIsPlayed(g) && Number.isFinite(_hsN) && Number.isFinite(_asN);
-const live = !played && euroleagueGameIsLive(g);
-const clock = euroleagueDisplayClock(g);
+const played = euroleagueGameIsPlayed(g) && bbFeedGameOver(g, home, away) && Number.isFinite(_hsN) && Number.isFinite(_asN);
+const live = !played && (euroleagueGameIsLive(g) || euroleagueGameIsPlayed(g) && !bbFeedGameOver(g, home, away));
+const quarter = live ? bbLiveQuarter(home, away) : 0;
+const clock = live ? bbLiveFeedClock(euroleagueDisplayClock(g), quarter) : euroleagueDisplayClock(g);
+const halfTime = live && quarter === 2 && /\bHT\b|HALF/i.test(clock);
 const homeClub = home.club || home;
 const awayClub = away.club || away;
-const homeLs = euroleagueQuartersToLinescores(home);
-const awayLs = euroleagueQuartersToLinescores(away);
+const homeLs = euroleagueQuartersToLinescores(home).slice(0, quarter || 9);
+const awayLs = euroleagueQuartersToLinescores(away).slice(0, quarter || 9);
 return {
 id: String(g.id || g.identifier || g.code || ""),
 status: {
 displayClock: clock,
-period: played ? Math.max(4, homeLs.length, awayLs.length) : homeLs.length || 0,
+period: played ? Math.max(4, homeLs.length, awayLs.length) : quarter,
 type: {
 completed: !!played,
 state: played ? "post" : live ? "in" : "pre",
-name: played ? "STATUS_FINAL" : live ? "STATUS_IN_PROGRESS" : "STATUS_SCHEDULED",
-description: played ? "Final" : live ? "In Progress" : "Scheduled",
+name: played ? "STATUS_FINAL" : halfTime ? "STATUS_HALFTIME" : live ? "STATUS_IN_PROGRESS" : "STATUS_SCHEDULED",
+description: played ? "Final" : halfTime ? "Halftime" : live ? "In Progress" : "Scheduled",
 shortDetail: played ? "FINAL" : live ? clock : "Sched"
 }
 },
@@ -59438,16 +59531,17 @@ const played = (kblGameIsPlayed(g) || String(g.status || "").toLowerCase() === "
 const live = !played && (kblGameIsLive(g) || String(g.status || "").toLowerCase() === "playing");
 const _lc = live && g.liveClock ? g.liveClock : null;
 const _lcText = _lc ? Math.max(0, Math.floor(_lc.m)) + ":" + String(Math.max(0, Math.floor(_lc.s))).padStart(2, "0") : "";
-const clock = _lcText;
 const half = false;
 const period = 0;
-const homeLs = euroleagueQuartersToLinescores(home);
-const awayLs = euroleagueQuartersToLinescores(away);
+const quarter = live ? bbLiveQuarter(home, away) : 0;
+const clock = live ? bbLiveFeedClock(_lcText, quarter) : _lcText;
+const homeLs = euroleagueQuartersToLinescores(home).slice(0, quarter || 9);
+const awayLs = euroleagueQuartersToLinescores(away).slice(0, quarter || 9);
 return {
 id: String(g.id || g.gmkey || ""),
 status: {
 displayClock: half ? "HALF" : clock,
-period: period || (played ? 4 : live ? Math.max(homeLs.length, awayLs.length) : 0),
+period: period || (played ? 4 : quarter),
 type: {
 completed: !!played,
 state: played ? "post" : live ? "in" : "pre",
@@ -83787,6 +83881,7 @@ const regP = typeof getLeagueRegulationPeriods === "function" ? getLeagueRegulat
 if (final && /^q[1-4]$/.test(mk)) return null;
 if (!final && (mk === "h2" || mk === "q4")) return null;
 if (!isPickPeriodComplete(mk, period, half, !!final, regP, st.displayClock, text)) return null;
+if (!final && !bbEarlySure(batch.eventId, mk, competition)) return null;
 const comps = competition.competitors || [], home = comps.find(c => c.homeAway === "home") || comps[0], away = comps.find(c => c.homeAway === "away") || comps[1];
 if (!home || !away) return null;
 const n = v => {
@@ -87971,7 +88066,7 @@ marginGateLab: g_bbAL.marginGateLab
 };
 };
 window.bbALSettleFromCompetition = bbALSettleFromCompetition;
-window.__bbALSettleParts = { scores: bbALCompetitionScores, actual: bbALActualForMarket, importTracker: bbALImportLegacyTrackerPick, importShadow: bbALImportLegacyShadow, add: bbALAddBatch };
+window.__bbALSettleParts = { scores: bbALCompetitionScores, actual: bbALActualForMarket, importTracker: bbALImportLegacyTrackerPick, importShadow: bbALImportLegacyShadow, add: bbALAddBatch, early: bbALEarlyActual };
 window.bbALVaultUser = bbALVaultUser;
 window.bbALVaultFetch = bbALVaultFetch;
 window.bbALSealOriginalPredictionSnapshot = bbALSealOriginalPredictionSnapshot;
