@@ -50,6 +50,12 @@ const R = await page.evaluate(() => {
   const below = ft.filter((x) => x > pM.line).length / N;
   out.pM = { line: pM.line, wp: pM.winProbability, raw: pM.winProbabilityRaw, simLine: below, prov: bbVerifyUnifiedSimulationProvenance(pM), selected: pM.fullMarketSimulation && pM.fullMarketSimulation.selectedWin, model: pM.modelType };
   delete window.__bbUnifiedMarketSimulation;
+  /* a whole-number handicap: the pick takes the half point on its own side, also with the teams the other way round; a list with the .5 line itself changes nothing */
+  const hp = (side, L, margin) => { const own = side === "home" ? L : -L; return { marketKey: "handicap", name: "FT Handicap", league: "acb", line: L, edge: margin + L, rawEdge: margin + L, side, pick: "TEAM " + (side === "home" ? "A " : "B ") + (own > 0 ? "+" : "") + own, winProbability: 0.6, fullModel: true, whyPick: "x." }; };
+  window.getFixtureSideRole = (s) => (s === "A" ? "home" : "away");
+  const hm = (l) => l.map((x) => hc(x, 1.9, 1.9)), h1 = (l, side, L, margin) => { bbAutoInventory(hm(l)); const p = hp(side, L, margin), before = bbSignalOutcomeProbabilities(selectedSideEdgeForProbability(p.edge, side), "acb", "handicap", L, side).win; bbApplyMainLines([p], "acb"); return [p.pick, p.line, p.edge, p.line !== L ? p.winProbability > before : null]; };
+  out.hcp = [h1([-4], "away", -3.5, -9), h1([-4], "home", -3.5, 14), h1([4], "home", -4.5, 15), h1([4], "away", -4.5, -9), h1([-4, -3.5], "away", -3.5, -9), h1([-3.5], "away", -3.5, -9)];
+  type("hcpMarket", "-4"); { const p = hp("away", -3.5, -9); bbApplyMainLines([p], "acb"); out.hcpHand = [p.pick, p.line]; } { bbAutoInventory(hm([-4])); fs.value = ""; const p = hp("away", -3.5, -9); bbApplyMainLines([p], "acb"); out.hcpOther = p.pick; fs.value = "fx1"; } type("hcpMarket", "");
   /* saved before the order */
   const C = window.BBCompact, m = (pick, line, edge, win, mid, midPick, midEdge) => ({ id: "x", marketKey: "ft", pick, side: pick.split(" ")[0], line, edge, rawEdge: edge, winProbability: win, pushProbability: 0, confidence: "A", projection: 169.5, reason: "", features: mid == null ? { bbBufSteps: 0 } : { bbBufSteps: 3, bbBufMidLine: mid, bbBufMidPick: midPick, bbBufMidEdge: midEdge, isLock: true } });
   const was = m("OVER 157.5", 157.5, 12, 0.8413, 160.5, "OVER 160.5", 9), forced = m("OVER 157.5", 157.5, 6, 0.69, 160.5, "NO PLAY", 3), plain = m("OVER 160.5", 160.5, 9, 0.7), keep = JSON.stringify(was);
@@ -72,6 +78,8 @@ const T = await page.evaluate(async () => {
   const auto = (x, lock) => ({ eventId: "a", marketKey: "ft", side: "over", line: 157.5, pick: "OVER 157.5", winProbability: 0.84, isLock: lock }), c = window.bbAutoPicks.collect([rec("a", D.was, { autoTrackedPicks: [auto(0, true)] }), rec("b", D.forced, { autoTrackedPicks: [Object.assign(auto(0, true), { eventId: "b" })] })], [], {}, t0);
   out.collect = c.picks.map((p) => [p.eventId, p.line, p.pick, p.isLock, p.autoPick].join("|")); return out;
 });
+ok("a whole-number handicap gives the half point to the side that is picked", JSON.stringify(R.hcp) === JSON.stringify([["TEAM B +4.5", -4.5, -13.5, true], ["TEAM A -3.5", -3.5, 10.5, null], ["TEAM A -3.5", -3.5, 11.5, true], ["TEAM B +4.5", -4.5, -13.5, null], ["TEAM B +3.5", -3.5, -12.5, null], ["TEAM B +3.5", -3.5, -12.5, null]]), JSON.stringify(R.hcp));
+ok("typed by hand the same; another game's number never counts", R.hcpHand.join() === "TEAM B +4.5,-4.5" && R.hcpOther === "TEAM B +3.5", JSON.stringify([R.hcpHand, R.hcpOther]));
 ok("Cloudbet's only line 225 is used as 225.5", JSON.stringify(R.wMain) === '["225.5|total=225.5","225.5|total=225.5"]', JSON.stringify(R.wMain));
 ok("a .5 line made from a whole number keeps its market's own list", JSON.stringify(R.wLadder) === "[224,225,226]", JSON.stringify(R.wLadder));
 ok("handicap -4 is used as -3.5, a .5 handicap stays", JSON.stringify(R.wHcp) === "[-3.5,-3.5]", JSON.stringify(R.wHcp));

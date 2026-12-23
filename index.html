@@ -6194,6 +6194,35 @@ function bbHalfLine(line, side) {
 var n = Number(line);
 return Number.isInteger(n) ? n + (String(side || "").toUpperCase() === "OVER" ? -.5 : .5) : n;
 }
+/* Design: a whole-number handicap is a .5 line in the field before the side is known (-4 -> -3.5). The whole number is found again when the pick is made, so the pick can take the
+   half point on its own side: Team A -3.5, but Team B +4.5 and not +3.5. It is found in the bookmaker's list of the same game (the list holds the whole number but not the .5 line)
+   or it was typed by hand. All lines here are seen from Team A, the bookmaker's list from the home side: the two may be turned round. */
+function bbHcpFixture() { var f = document.getElementById("fixtureSelect"); return String(f && f.value || ""); }
+function bbHcpWholeNote(whole, used) { try { window.__bbHcpNote = { whole: Number(whole), used: Number(used), fixture: bbHcpFixture() }; } catch (_e) {} }
+function bbHcpListNote(markets) {
+try {
+var list = [];
+(markets || []).forEach(function(m) {
+if (!m || String(m.id) !== "223" && String(m.id) !== "16" || bbSportyIsEstimatedMarket(m) || /(?:^|[|&;,\s])(?:period|quarternr|halfnr)=/i.test(String(m.specifier || ""))) return;
+var x = bbSportyParseHandicapSpecifier(String(m.specifier || ""));
+if (x.ok && list.indexOf(x.line) < 0) list.push(x.line);
+});
+window.__bbHcpNote = { list: list, fixture: bbHcpFixture() };
+} catch (_e) {}
+}
+function bbHcpOwnLine(line, side) {
+try {
+var w = window.__bbHcpNote, L = Number(line), whole = null;
+if (!w || w.fixture !== bbHcpFixture() || !Number.isFinite(L) || Number.isInteger(L) || side !== "home" && side !== "away") return null;
+if (w.list) {
+var made = [ 1, -1 ].filter(function(t) { return Number.isInteger(t * L - .5) && w.list.indexOf(t * L - .5) >= 0 && w.list.indexOf(t * L) < 0; });
+if (made.length === 1) whole = L - made[0] * .5;
+} else if (Number.isInteger(w.whole) && Math.abs(L - w.used) < 1e-6) whole = w.whole;
+if (whole === null) return null;
+var to = whole + (side === "home" ? .5 : -.5);
+return Math.abs(to - L) > 1e-6 ? to : null;
+} catch (_e) { return null; }
+}
 (function() {
 if (typeof document === "undefined") return;
 document.addEventListener("change", function(e) {
@@ -6202,6 +6231,7 @@ if (!m || !/^\s*[+-]?\d{1,4}(?:[.,]0*)?\s*$/.test(String(el.value || ""))) retur
 var n = Number(String(el.value).replace(",", "."));
 if (!m[1] && !(n > 0)) return;
 var half = bbHalfLine(n);
+if (m[1]) bbHcpWholeNote(n, half);
 el.value = (m[1] && half > 0 ? "+" : "") + half;
 }, true);
 })();
@@ -64407,6 +64437,7 @@ q4Market: [ "236" ],
 hcpMarket: [ "223", "16" ]
 };
 function bbAutoInventory(markets) {
+bbHcpListNote(markets);
 const ids = {};
 (markets || []).forEach(function(m) {
 const k = String(m && m.id);
@@ -64469,6 +64500,28 @@ var v = typeof bbVerifyUnifiedSimulationProvenance === "function" ? bbVerifyUnif
 return v && v.ok ? t : false;
 } catch (_e) { return false; }
 }
+/* the handicap half point on the pick's own side; every number of the pick moves with the line */
+function bbApplyOwnHandicapLine(p, league) {
+if (p.fullModel === false || p.projectionOnly === true || p.note || !/^TEAM [AB]\b/.test(String(p.pick || ""))) return false;
+var line = Number(p.line), side = String(p.side || "").toLowerCase(), to = bbHcpOwnLine(line, side), edge = Number(p.edge);
+if (to === null || !Number.isFinite(edge)) return false;
+var by = to - line, dec = getMarginPick(edge + by, league, "handicap");
+if (dec.pick !== (side === "home" ? "HOME" : "AWAY")) return false;
+var own = side === "home" ? to : -to, txt = "TEAM " + (side === "home" ? "A " : "B ") + (own > 0 ? "+" : "") + own, t = Object.assign({}, p, { line: to, edge: edge + by, pick: txt });
+[ "displayLineUsed", "decisionLine", "trackerLine" ].forEach(function(k) { if (p[k] != null) t[k] = to; });
+[ "rawEdge", "displayEdge" ].forEach(function(k) { if (bbStrictFinite(p[k])) t[k] = Number(p[k]) + by; });
+var sim = bbBufferSimTrial(t, txt), oc = sim ? null : bbSignalOutcomeProbabilities(selectedSideEdgeForProbability(t.edge, side), league, "handicap", to, side);
+if (sim === false || !sim && !(oc && Number.isFinite(oc.win))) return false;
+[ "line", "edge", "displayLineUsed", "decisionLine", "trackerLine", "rawEdge", "displayEdge" ].forEach(function(k) { if (t[k] !== undefined) p[k] = t[k]; });
+p.pick = txt; p.displayPick = txt;
+if (Number.isFinite(Number(dec.threshold))) p.effectiveThreshold = Number(dec.threshold);
+if (sim) BB_BUFFER_SIM_FIELDS.forEach(function(k) { if (sim[k] === undefined) delete p[k]; else p[k] = sim[k]; });
+else { p.winProbability = oc.win; p.pushProbability = oc.push || 0; p.lossProbability = oc.loss; }
+p.confidenceFinalized = false;
+bbSetFinalConfidenceGrade(p, resolveConfidenceGradeFromWinProbability(p.winProbability, league, "handicap"));
+p.whyPick = String(p.whyPick || "") + " The bookmaker's line is a whole number, so the pick takes " + (own > 0 ? "+" : "") + own + ".";
+return true;
+}
 function bbApplyMainLines(picks, league) {
 if (!Array.isArray(picks)) return 0;
 var half = 0;
@@ -64476,6 +64529,7 @@ picks.forEach(function(p) {
 try {
 if (!p || typeof p !== "object") return;
 var mk = String(p.marketKey || "").toLowerCase();
+if (mk === "handicap") { if (bbApplyOwnHandicapLine(p, league)) half++; return; }
 if (!BB_BUFFER_MARKETS[mk]) return;
 /* this stamp tells the learner that the line is the main line */
 if (!p.bbBufV) { p.bbBufV = "BB-BUFFER-LINE-V1"; p.bbBufSteps = 0; p.bbBufAt = Date.now(); } else return;
@@ -109676,6 +109730,15 @@ html.v4-flow #v4TopStrip{display:block}
   }
   /* END LOCKED INPUT */
   function koOf(p) { var c = [p.startTimestamp, p.startTime, p.commenceTime, p.eventDate, p.tipoff]; for (var i = 0; i < c.length; i++) { var v = c[i]; var t = typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : Date.parse(String(v || "")); if (t > 0) return t; } return 0; }
+  /* Design: the server counts from the real home and away team and, for a handicap, from the picked team's side. A saved pick knows Team A and Team B, and its handicap line is Team A's.
+     Team A is the home team, unless the game was opened with the teams turned round. */
+  function turned(p) { var n = function (x) { return String(x || "").trim().toLowerCase(); }, a = n(p.teamAName); return !!a && a !== n(p.homeTeam) && a === n(p.awayTeam); }
+  function hcapOf(p) {
+    if (!/^handicap(_h[12])?$/.test(String(p.marketKey || "").toLowerCase())) return null;
+    var t = [p.originalPredictionText, p.pick, p.predictionText, String(p.side || "").replace("_", " ")].map(function (x) { var m = /^\s*(?:TEAM\s*([AB])|(HOME)|(AWAY))\b/i.exec(String(x || "")); return m ? (m[1] ? m[1].toUpperCase() : m[2] ? "A" : "B") : ""; }).filter(Boolean)[0], ln = Number(p.line);
+    if (!t || p.line == null || !isFinite(ln)) return null;
+    return { side: (t === "A") !== turned(p) ? "home" : "away", line: t === "A" ? ln : -ln };
+  }
   function recipe(p) {
     var mk = String(p.marketKey || "").toLowerCase(), side = String(p.side || "").toLowerCase();
     if (P === "ih") {
@@ -109684,34 +109747,37 @@ html.v4-flow #v4TopStrip{display:block}
       if (mk === "team_a") return { s: "home", p: reg };
       if (mk === "team_b") return { s: "away", p: reg };
       if (mk === "p1") return { s: "sum", p: ["p1"] };
+      if (mk === "handicap" && hcapOf(p)) return { s: "hcap", p: "res" }; /* the final with overtime and penalties, as the bookmaker settles it */
       return null;
     }
     var rp = 0; try { rp = typeof getLeagueRegulationPeriods === "function" ? Number(getLeagueRegulationPeriods(p.league)) : 0; } catch (_e) { rp = 0; }
     var h1 = rp === 4 ? ["p1", "p2"] : rp === 2 ? ["p1"] : null, h2 = rp === 4 ? ["p3", "p4"] : rp === 2 ? ["p2"] : null;
     var per = /^q([1-4])/.exec(mk), qp = rp === 4 && per ? ["p" + per[1]] : null;
-    var hcap = side === "home" || side === "away";
+    var hcap = !!hcapOf(p), A = turned(p) ? "away" : "home", B = A === "home" ? "away" : "home";
     if (mk === "ft" || mk === "ft_total") return { s: "sum", p: "res", noOt: true };
-    if (mk === "team_a") return { s: "home", p: "res", noOt: true };
-    if (mk === "team_b") return { s: "away", p: "res", noOt: true };
+    if (mk === "team_a") return { s: A, p: "res", noOt: true };
+    if (mk === "team_b") return { s: B, p: "res", noOt: true };
     if (mk === "handicap" && hcap) return { s: "hcap", p: "res", noOt: true };
     if (mk === "h1") return h1 && { s: "sum", p: h1 };
     if (mk === "h2") return h2 && { s: "sum", p: h2 };
-    if (mk === "h1_team_a") return h1 && { s: "home", p: h1 };
-    if (mk === "h1_team_b") return h1 && { s: "away", p: h1 };
+    if (mk === "h1_team_a") return h1 && { s: A, p: h1 };
+    if (mk === "h1_team_b") return h1 && { s: B, p: h1 };
     if (mk === "handicap_h1" && hcap) return h1 && { s: "hcap", p: h1 };
     if (mk === "handicap_h2" && hcap) return h2 && { s: "hcap", p: h2 };
     if (/^q[1-4]$/.test(mk)) return qp && { s: "sum", p: qp };
-    if (/^q[1-4]_team_a$/.test(mk)) return qp && { s: "home", p: qp };
-    if (/^q[1-4]_team_b$/.test(mk)) return qp && { s: "away", p: qp };
+    if (/^q[1-4]_team_a$/.test(mk)) return qp && { s: A, p: qp };
+    if (/^q[1-4]_team_b$/.test(mk)) return qp && { s: B, p: qp };
     return null;
   }
   var lastWatch = { h: "", at: 0 };
+  function watchItem(p) {
+    var ev = srIdOf(p), t = koOf(p); if (!ev || !t) return null;
+    return { k: keyOf(p), ev: ev, t: t, pk: pickLabel(p).slice(0, 60), mt: matchLabel(p).slice(0, 80), side: (hcapOf(p) || { side: String(p.side || "").toLowerCase() }).side, line: (hcapOf(p) || p).line * 1, g: recipe(p) || null };
+  }
+  window[P + "WatchItem"] = watchItem;
   async function sendWatch() {
     if (!WATCH || !push.on) return;
-    var list = picks().filter(function (p) { return p && !p.lean && statusOf(p) === "pending"; }).map(function (p) {
-      var ev = srIdOf(p), t = koOf(p); if (!ev || !t) return null;
-      return { k: keyOf(p), ev: ev, t: t, pk: pickLabel(p).slice(0, 60), mt: matchLabel(p).slice(0, 80), side: String(p.side || "").toLowerCase(), line: Number(p.line), g: recipe(p) || null };
-    }).filter(Boolean).slice(0, 600);
+    var list = picks().filter(function (p) { return p && !p.lean && statusOf(p) === "pending"; }).map(watchItem).filter(Boolean).slice(0, 600);
     var h = JSON.stringify(list.map(function (x) { return [x.k, x.ev, x.t, x.line]; }));
     if (h === lastWatch.h && Date.now() - lastWatch.at < 6 * 3600e3) return;
     var r = await api("watch", { picks: list });
