@@ -1,0 +1,29 @@
+/* Design: Past games of the NBA, the WNBA and American colleges against the bookmakers' lines of their day (tools/past-lines.mjs), joined to the stored past
+   seasons and measured with the team ratings (tools/lines-lab.mjs). These lines count overtime, the ratings do not: what overtime adds is learnt from the
+   games before. The logs are public, so totals only.   CF_TOKEN=... CF_ACC=... node tools/past-lines-job.mjs [--write] [--max=9000]
+     bb-seasons/v1/lines-<league>.json.gz   { v, at, upTo, list, games: { "<game>": row } } */
+import { fileURLToPath } from "url"; import path from "path";
+import { openStore } from "./r2-store.mjs"; import { SS_PREFIX } from "./season-store.mjs"; import { source } from "./past-lines-ask.mjs"; import { readLines, readGames, joinGames, flipped } from "./past-lines.mjs"; import { measure, fair } from "./lines-lab.mjs"; import { prepare, follow } from "./ratings-core.mjs"; import { LATER_FROM } from "./backtest-core.mjs";
+export const LEAGUES = [{ key: "nba", ut: 132, name: "NBA", espn: "nba", from: Date.UTC(2022, 9, 1) / 1000 }, { key: "wnba", ut: 486, name: "WNBA", espn: "wnba", from: Date.UTC(2023, 4, 1) / 1000 }, { key: "ncaa", ut: 648, name: "College men", espn: "mens-college-basketball", from: Date.UTC(2022, 10, 1) / 1000, q: "&groups=50&limit=500" }];
+export const phi = (x) => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = Math.exp(-x * x / 2) / 2.5066282746, p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x > 0 ? 1 - p : p; };
+/* how far the results lie from our numbers, on average (off) and in spread (sd), from the games before */
+const track = (sd) => { let off = 0, v = sd * sd, n = 200; return { learn(e) { n++; const k = 1 / Math.min(n, 2000); off += k * (e - off); v += k * ((e - off) ** 2 - v); }, get off() { return off; }, get sd() { return Math.sqrt(v); } }; };
+export const betsAt = (l, w, own, T, D, h, a) => { if (!l) return []; const out = [], won = (v, x) => (v === x ? null : v > x ? 1 : 0), [hcp, tot, ph, pa, hh, ha, over, under] = l, tt = own.t + T.off, dd = own.d + D.off;
+  if (tot > 50) out.push({ k: "total", w, po: phi((tt - tot) / T.sd), pb: fair(over, under), o1: over, o2: under, won: won(h + a, tot) }); if (hcp !== null) out.push({ k: "handicap", w, po: phi((dd + hcp) / D.sd), pb: fair(hh, ha), o1: hh, o2: ha, won: won(h - a, -hcp) }); if (ph && pa) out.push({ k: "winner", w, po: phi(dd / D.sd), pb: fair(ph, pa), o1: ph, o2: pa, won: h > a ? 1 : 0 }); return out; };
+export function games(file, had, least = 10) {
+  const J = joinGames(had.list, file.games.map((g) => [g[0], g[1], g[2], g[3], g[6], g[7]])), P = prepare(file), K = follow(P), T = track(18), D = track(12), out = [], open = [], count = new Map(); let lines = 0, done = 0, known = 0;
+  P.rows.forEach((p, i) => { const ok = K.until(p.t); for (; known < K.known; known++) for (const x of [P.rows[known].a, P.rows[known].b]) count.set(x, (count.get(x) || 0) + 1); for (; done < open.length && open[done].t + P.wait <= p.t; done++) { T.learn(open[done].e); D.learn(open[done].f); }
+    const g = file.games[i], j = J.joined.get(p.id), r = j && had.games[j[0]]; if (r) lines++; if (!ok || Math.min(count.get(p.a) || 0, count.get(p.b) || 0) < least) return; const own = K.rate(p); open.push({ t: p.t, e: g[6] + g[7] - own.t, f: g[6] - g[7] - own.d }); if (!r) return; const [last, first] = [r[1], r[2]].map((l) => (j[1] ? flipped(l) : l)), moves = [];
+    if (first && last) { if (first[1] > 50 && last[1] > 50) moves.push({ k: "total", own: own.t + T.off, first: first[1], last: last[1] }); if (first[0] !== null && last[0] !== null) moves.push({ k: "handicap", own: own.d + D.off, first: -first[0], last: -last[0] }); } out.push({ t: p.t, bets: [...betsAt(first, 0, own, T, D, g[6], g[7]), ...betsAt(last, 1, own, T, D, g[6], g[7])], moves }); });
+  return { out, joined: J.joined.size, teams: J.teams, lines };
+}
+export async function run(store = openStore(), src = source(), now = Date.now(), WRITE = process.argv.includes("--write"), max = Number((process.argv.find((x) => x.startsWith("--max=")) || "").slice(6)) || 9000) {
+  let bad = ""; for (const L of LEAGUES) {
+    const file = await store.json(SS_PREFIX + "ut/" + L.ut + ".json.gz"); if (!file) { console.log(L.name + ": no past games are stored."); continue; } const key = SS_PREFIX + "lines-" + L.key + ".json.gz", had = (await store.json(key)) || { v: 1, at: 0, list: [], games: {} };
+    const a = await readGames(src.ask, "basketball/" + L.espn, had, L.from, now, L.q), b = await readLines(src.ask, "basketball/leagues/" + L.espn, had.list, had.games, now, max); had.at = now; if (WRITE) await store.save(key, had);
+    const G = games(file, had); console.log("\n" + L.name + ": read " + a.days + " days (" + a.failed + " not answered), " + had.list.length + " finished games; asked the lines of " + b.asked + ": " + b.got + " with, " + b.none + " without, " + b.failed + " not answered, " + b.left + " left. Joined " + G.joined + " of " + file.games.filter((g) => g[1] >= L.from).length + " stored games (" + G.teams + " teams), " + G.lines + " with lines, judged " + G.out.length + "." + (WRITE ? " Stored." : " Nothing was stored."));
+    console.log("Before " + new Date(LATER_FROM * 1000).toISOString().slice(0, 10) + " | since:"); measure(G.out, LATER_FROM).text.forEach((x) => console.log(x)); if (a.stop || b.stop || b.failed > 0.05 * b.asked + 5) bad = a.stop || b.stop || "many games were not answered";
+  }
+  console.log("Asked the source " + src.count.asked + " times (" + (src.count.bytes / 1e6).toFixed(0) + " MB)."); if (bad) throw new Error("the source: " + bad);
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) run().catch((e) => { console.log("::error::Past lines: " + ((e && e.stack) || e)); process.exit(1); });
