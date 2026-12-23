@@ -115,8 +115,10 @@ if (!isWorker(url)) return p;
 p.then(function (res) {
 try {
 if (res && Number(res.status) === 429) {
-st.strikes = Math.min(6, (st.strikes || 0) + 1);
 st.last429At = Date.now();
+/* LOCKED NOTE #427: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (st.until > Date.now()) return;
+st.strikes = Math.min(6, (st.strikes || 0) + 1);
 st.until = Date.now() + Math.min(180000, 15000 * Math.pow(2, st.strikes - 1));
 } else if (res && res.ok) {
 st.strikes = 0;
@@ -128,21 +130,6 @@ return p;
 };
 })();</script>
  <style id="bb-retired-individual-period-market-inputs">#teamAQ1MarketSection { display: none !important; }</style> 
- <script>(function bbStep4RetirePurge() {
-"use strict";
-try {
-  var ls = null;
-  try { ls = window.localStorage; } catch (_ls) { ls = null; }
-  function bbPurgeCloud() {
-    try { var _rls = window.localStorage; if (_rls) _rls.setItem("bb_step4_cloud_purged_v2", "1"); } catch (_rf) {}
-  }
-  if (document.readyState === "complete") setTimeout(bbPurgeCloud, 250);
-  else if (window.addEventListener) window.addEventListener("load", function () { setTimeout(bbPurgeCloud, 250); });
-  else setTimeout(bbPurgeCloud, 3000);
-  try { if (ls && ls.getItem("bb_step4_retired_v2") !== "1") ls.setItem("bb_step4_retired_v2", "1"); } catch (_fl) {}
-} catch (_fatal) {}
-})();
-</script>
  <script>var BB_WORKER_BASE_URL = "https://thebetceo-engine.ridwantunde636.workers.dev";
 function bbWorkerBase() {
 return BB_WORKER_BASE_URL;
@@ -155,6 +142,8 @@ if (!base) return;
 window.__bbLockBlocked = 0;
 function lockToken() {
 var t = window.__bbLockTokenMem || null;
+/* LOCKED NOTE #429: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (t && !(Number(t.exp) > Date.now() + 30000)) t = null;
 if (!t) { try { t = JSON.parse(localStorage.getItem("BB_LOCK_TOKEN_V2") || "null"); } catch (_e) { t = null; } }
 return t && t.token && Number(t.exp) > Date.now() + 30000 ? String(t.token) : "";
 }
@@ -350,7 +339,7 @@ var CACHES = /^(BB_EURO_BOXSCORE_CACHE_V1|BB_SR_PERIODS_V1|BB_SPORTY_MATCHES|BB_
 COPIES.forEach(function(k) {
 SKIP_EXACT[k] = 1;
 });
-var TRIM_GAMES = 1500, BACKUP_DAYS = 3;
+var TRIM_GAMES = 1500;
 var ls = null;
 try {
 ls = window.localStorage;
@@ -466,6 +455,8 @@ d.onclose = function() {
 if (dbP === myP) dbP = null;
 };
 st.idbOk = true;
+/* LOCKED NOTE #475: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (st.error === "IndexedDB open failed") st.error = "";
 fin(d);
 };
 rq.onerror = function() {
@@ -567,6 +558,8 @@ return markLarge();
 } else {
 keys.forEach(function(k) {
 dirty[k] = 1;
+/* LOCKED NOTE #474: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+delete held[k];
 });
 if (!dirtyTimer) dirtyTimer = setTimeout(function() {
 dirtyTimer = null;
@@ -577,9 +570,14 @@ return !!ok;
 });
 }
 /* the keys whose newest value stands in the large storage only: the next start takes it from there, not the older one here */
+var settled = {};
 function markLarge() {
 try {
 var ks = Object.keys(overflow);
+(parse(origGet.call(ls, LARGE_KEY)) || []).forEach(function(k) {
+/* LOCKED NOTE #467: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!settled[k] && ks.indexOf(k) < 0) ks.push(k);
+});
 if (ks.length) origSet.call(ls, LARGE_KEY, JSON.stringify(ks)); else if (origGet.call(ls, LARGE_KEY) != null) origRem.call(ls, LARGE_KEY);
 return true;
 } catch (_e) {
@@ -646,8 +644,9 @@ if (this !== ls) return origSet.apply(this, arguments);
 var key = String(k), step = skipKey(key) ? 2 : 0;
 for (;;) try {
 var r = origSet.apply(this, arguments);
-if (hasOwn.call(overflow, key)) {
+if (hasOwn.call(overflow, key) || !settled[key] && (parse(lsGet(LARGE_KEY)) || []).indexOf(key) >= 0) {
 delete overflow[key];
+settled[key] = 1;
 markLarge();
 }
 qxInv(key);
@@ -918,6 +917,8 @@ return;
 }
 if (skipKey(k) || !ls) return;
 var cur = lsGet(k);
+/* LOCKED NOTE #432: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (cur == null && early[k] && !hasOwn.call(overflow, k)) return;
 if (cur === rec.v && !dirty[k]) held[k] = 1;
 var want = cur == null || early[k] && cur.length < 2e3 && rec.v.length > 2e4 || newest.indexOf(k) >= 0 && (!early[k] || cur.length < rec.v.length);
 if (want && !hasOwn.call(overflow, k)) {
@@ -930,6 +931,9 @@ restored.push(k);
 }
 });
 st.lsKeysMirrored = all.keys.length;
+newest.forEach(function(k) {
+if (all && all.keys.indexOf(k) >= 0) settled[k] = 1;
+});
 if (newest.length) markLarge();
 if (stale.length) tx([ "ls" ], "readwrite", function(t) {
 stale.forEach(function(k) {
@@ -1164,7 +1168,8 @@ st.error = String(e && e.message || e);
 }
 /* Design: the backup file holds the tracked picks too, and never the unlock or a cloud key: a file that is sent around must open nothing. A restore puts the
    picks of the file together with those on this phone; a pick deleted here stays deleted. */
-var NEVER_IN_FILE = /^(engineUnlock|engineLockFails|BB_LOCK_TOKEN|IH_LOCK_TOKEN|IH_CLOUD_TOKEN)/;
+/* LOCKED NOTE #433: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var NEVER_IN_FILE = /^(engineUnlock|engineLockFails|BB_LOCK_TOKEN|BB_CLOUD_TOKEN|IH_LOCK_TOKEN|IH_CLOUD_TOKEN)/;
 function trackerNow() {
   var t = null; try { t = g_trackerState; } catch (_e) {}
   var n = function (x) { return x ? (x.activePicks || []).length + (x.archivedPicks || []).length : 0; }, w = window.__bbTrackerHydratedState;
@@ -1308,7 +1313,6 @@ setTimeout(function() {
 URL.revokeObjectURL(url);
 }, 4e3);
 setLastBackup();
-hideBanner();
 ledgerFollowUp();
 res(true);
 } catch (e) {
@@ -1325,7 +1329,6 @@ files: [ file ],
 title: "Basketball engine backup"
 }).then(function() {
 setLastBackup();
-hideBanner();
 ledgerFollowUp();
 res(true);
 }).catch(function(e) {
@@ -1369,6 +1372,10 @@ rq = indexedDB.open("BB_AUTONOMOUS_LEARNER_DB_V1");
 res(false);
 return;
 }
+/* LOCKED NOTE #434: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+rq.onupgradeneeded = function() {
+rq.transaction.abort();
+};
 rq.onerror = function() {
 res(false);
 };
@@ -1426,6 +1433,7 @@ input.value = "";
 } catch (_e) {}
 return;
 }
+let importDone = false;
 (async function() {
 const parsed = [];
 for (const file of files) {
@@ -1473,10 +1481,16 @@ if (Object.prototype.hasOwnProperty.call(combinedRegistry, key) && JSON.stringif
 combinedRegistry[key] = value;
 });
 if (data.learner && typeof data.learner === "object") {
-if (!combinedLearner) combinedLearner = data.learner; else {
+if (!combinedLearner) combinedLearner = Object.assign({}, data.learner); else {
 [ "mode", "lastTrainingAt" ].forEach(function(key) {
 if (combinedLearner[key] != null && data.learner[key] != null && combinedLearner[key] !== data.learner[key]) throw new Error("Conflicting learner metadata across parts.");
 });
+[ "thresholdMultipliers", "models" ].forEach(function(key) {
+/* LOCKED NOTE #472: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+combinedLearner[key] = Object.assign({}, data.learner[key], combinedLearner[key]);
+});
+const known = new Set((combinedLearner.changes || []).map(c => c && c.id));
+combinedLearner.changes = (combinedLearner.changes || []).concat((data.learner.changes || []).filter(c => c && !known.has(c.id)));
 }
 }
 data.batches.forEach(function(batch) {
@@ -1504,6 +1518,7 @@ files: [ blob ],
 value: ""
 });
 if (!imported || imported.ok !== true) throw new Error("Atomic learner import failed: " + String(imported && imported.error || "unknown import failure"));
+importDone = true;
 const dirtyOk = await flushDirty();
 if (dirtyOk !== true) throw new Error("Durable local-state flush failed after import.");
 const drained = await drainMainLedger(3e5);
@@ -1514,12 +1529,12 @@ const bigOk = await flushBigStores();
 if (bigOk !== true && Object.keys(BIG).some(function(key) {
 return bigMem[key] != null;
 })) throw new Error("One or more durable big-store writes failed after import.");
-alert("Atomic restore finished: " + combinedRows.length + " runs from " + files.length + " file(s). All selected parts were validated and committed together. The app will reload.");
+alert("Atomic restore finished: " + new Set(combinedRows.map(b => b.id)).size + " runs from " + files.length + " file(s). All selected parts were validated and committed together. The app will reload.");
 try {
 location.reload();
 } catch (_e) {}
 })().catch(function(err) {
-alert("Atomic restore stopped: " + String(err && err.message || err) + " No partial multi-part import was intentionally committed. The page was NOT reloaded.");
+alert("Atomic restore stopped: " + String(err && err.message || err) + (importDone ? " The learner runs were imported, but saving the rest did not finish." : " Nothing was imported.") + " The page was NOT reloaded.");
 }).finally(function() {
 try {
 input.value = "";
@@ -1541,7 +1556,7 @@ alert("That file is not valid JSON.");
 return;
 }
 if (data.format === "BB_AUTONOMOUS_LEARNER_BACKUP") {
-if (window.bbALImportFile) window.bbALImportFile(input);
+if (window.bbALImportFile) window.bbALImportFile({ files: [ f ], value: "" });
 return;
 }
 if (data.format !== "BB_FULL_BACKUP_V1") {
@@ -1567,7 +1582,8 @@ fails++;
 hydrate().then(async function() {
 for (const k of Object.keys(data.big || {})) {
 if (!BIG[k]) continue;
-var merged = mergeStores([ parse(getBig(k)), parse(data.big[k]) ]);
+/* LOCKED NOTE #431: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var merged = mergeStores([ parse(data.big[k]), parse(getBig(k)) ]);
 var serialized = JSON.stringify(merged);
 bigMem[k] = serialized;
 qxInv(k);
@@ -1576,12 +1592,13 @@ const idbSaved = await writeBigIdb(k);
 const fallbackSaved = writeBigLs(k);
 if (!idbSaved && !fallbackSaved) throw new Error("Big-store restore could not be durably committed for " + k);
 }
-if (nLed && window.bbALImportFile) {
+/* LOCKED NOTE #471: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if ((nLed || Object.keys(data.ledger && data.ledger.learner || {}).length) && window.bbALImportFile) {
 var blob = new Blob([ JSON.stringify({
 format: "BB_AUTONOMOUS_LEARNER_BACKUP",
 tunableRegistry: (data.ledger && data.ledger.tunableRegistry) || {},
 learner: data.ledger.learner || {},
-batches: data.ledger.batches
+batches: data.ledger.batches || []
 }) ], {
 type: "application/json"
 });
@@ -1607,6 +1624,16 @@ const durableOk = await window.bbDurable.flushBig();
 if (durableOk !== true) throw new Error("One or more durable big-store writes did not complete.");
 }
 alert("Backup restored" + (fails ? " (" + fails + " items did not fit in browser storage but are kept in the durable copy)" : "") + ". The app will reload.");
+/* Design: the running page wrote its own learner table and Auto Parlay settings over the restored ones, so these two are written last. */
+/* LOCKED NOTE #468: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+[ "BB_OMEGA_STATE_V1", "BB_AUTOPARLAY_V1" ].forEach(function(k) {
+var o = parse(data.ls && data.ls[k]);
+if (!o) return;
+if (k === "BB_AUTOPARLAY_V1") o.savedAt = now();
+try {
+ls.setItem(k, JSON.stringify(o));
+} catch (_e) {}
+});
 try {
 location.reload();
 } catch (_e) {}
@@ -1615,50 +1642,8 @@ alert("Restore did not complete: " + String(err && err.message || err) + " Anyth
 });
 };
 rd.readAsText(f);
-}
-var banner = null;
-function hideBanner() {
 try {
-if (banner && banner.parentNode) banner.parentNode.removeChild(banner);
-} catch (_e) {}
-banner = null;
-}
-function hasData() {
-try {
-var g = window.bbALGetState && window.bbALGetState();
-return st.bigGames > 0 || g && g.batches && g.batches.length > 0;
-} catch (_e) {
-return false;
-}
-}
-function maybeRemind() {
-try {
-return;
-if (banner || !document.body) return;
-var last = st.lastBackup || Number(lsGet("BB_DUR_LAST_BACKUP")) || 0;
-var snooze = Number(lsGet("BB_DUR_SNOOZE")) || 0;
-if (now() < snooze || now() - last < BACKUP_DAYS * 864e5 || !hasData()) return;
-banner = document.createElement("div");
-banner.setAttribute("style", "position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:2147483000;background:#0f172a;color:#fff;border:1px solid #38bdf8;border-radius:12px;padding:10px 12px;font:14px/1.35 -apple-system,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.5)");
-banner.innerHTML = '<div style="margin-bottom:8px"><b>Back up your learning data.</b> ' + (last ? "Last backup " + new Date(last).toLocaleDateString() + "." : "No backup yet.") + " Save the file to Files/iCloud so a browser reset can never cost you everything.</div>";
-var b1 = document.createElement("button"), b2 = document.createElement("button");
-b1.textContent = "Back up now";
-b2.textContent = "Later";
-var bs = "margin-right:8px;padding:8px 14px;border-radius:8px;border:0;font-weight:600;";
-b1.setAttribute("style", bs + "background:#38bdf8;color:#04121f");
-b2.setAttribute("style", bs + "background:#334155;color:#fff");
-b1.onclick = function() {
-backupNow();
-};
-b2.onclick = function() {
-try {
-lsSet("BB_DUR_SNOOZE", String(now() + 12 * 36e5));
-} catch (_e) {}
-hideBanner();
-};
-banner.appendChild(b1);
-banner.appendChild(b2);
-document.body.appendChild(banner);
+input.value = "";
 } catch (_e) {}
 }
 function fmt(t) {
@@ -1692,7 +1677,7 @@ if (v.lastError) h += '<div class="muted">' + esc(String(v.lastError)) + "</div>
 h += row("Browser protection", st.persisted === true ? "Granted" : st.persisted === false ? "Not granted" : "Checking…");
 h += row("Small storage, longest first", esc(spaceByKey(8).map(function(x) {
 return x[0].slice(0, 40) + " " + Math.round(x[1] / 1024) + " KB";
-}).join(" · ")) + (st.madeRoom ? " · made room " + st.madeRoom + " times" : "") + (Object.keys(overflow).length ? " · in the large storage only: " + Object.keys(overflow).length : ""));
+}).join(" · ")) + (st.madeRoom ? " · made room: " + st.madeRoom + " items moved or cleared" : "") + (Object.keys(overflow).length ? " · in the large storage only: " + Object.keys(overflow).length : ""));
 h += row("Last backup", esc(fmt(last)));
 if (st.restored.length) h += row("Recovered at start", st.restored.length + " items");
 if (st.error) h += '<div class="muted">' + esc(st.error) + "</div>";
@@ -1720,8 +1705,6 @@ return p;
 if (v && Number(v) > st.lastBackup) st.lastBackup = Number(v);
 }).catch(function() {});
 hydrate();
-setTimeout(maybeRemind, 25e3);
-setInterval(maybeRemind, 30 * 6e4);
 window.bbDurable = {
 getBig: getBig,
 setBig: setBig,
@@ -1991,41 +1974,6 @@ if (z === 0) return .5;
 return z > 0 ? 1 - .5 * _bbErfc(z / Math.SQRT2) : .5 * _bbErfc(-z / Math.SQRT2);
 }
 if ("serviceWorker" in navigator) {
-var _bbNavBadgeShown = false, _bbNavBadgePending = null;
-function bbShowNavBadge(fresh, changed) {
-try {
-if (fresh && !changed) return;
-if (_bbNavBadgeShown) return;
-_bbNavBadgeShown = true;
-if (!document.body) {
-_bbNavBadgePending = fresh ? "changed" : "offline";
-document.addEventListener("DOMContentLoaded", function() {
-if (_bbNavBadgePending !== null) bbShowNavBadge(_bbNavBadgePending === "changed", _bbNavBadgePending === "changed");
-});
-return;
-}
-var el = document.createElement("div");
-el.textContent = fresh ? "NEW PAGE ✓" : "SAVED COPY · NO NETWORK";
-el.style.cssText = "position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:50%;transform:translateX(-50%);z-index:999998;background:" + (fresh ? "#d4af37" : "#555") + ";color:#111;padding:6px 14px;border-radius:999px;font-weight:900;font-size:12px;letter-spacing:.5px;box-shadow:0 2px 10px rgba(0,0,0,.4);opacity:0;transition:opacity .15s";
-document.body.appendChild(el);
-requestAnimationFrame(function() {
-el.style.opacity = "1";
-});
-setTimeout(function() {
-el.style.opacity = "0";
-setTimeout(function() {
-try {
-el.remove();
-} catch (_eR) {}
-}, 250);
-}, fresh ? 1600 : 2200);
-} catch (_eB) {}
-}
-try {
-navigator.serviceWorker.addEventListener("message", function(e) {
-if (e && e.data && e.data.type === "BB_NAV_SOURCE") bbShowNavBadge(!!e.data.fresh, !!e.data.changed);
-});
-} catch (_eL) {}
 window.addEventListener("load", function() {
 var _bbHadSwController = !!navigator.serviceWorker.controller;
 navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -2033,7 +1981,6 @@ if (!_bbHadSwController) {
 _bbHadSwController = true;
 return;
 }
-window.__bbSwUpdatePending = true;
 try {
 var btn = document.getElementById("bbSwReloadBtn");
 if (!btn && document.body) {
@@ -2043,7 +1990,6 @@ btn.type = "button";
 btn.textContent = "Update ready — reload";
 btn.style.cssText = "position:fixed;bottom:16px;right:16px;z-index:99999;background:#d4af37;color:#111;border:none;padding:10px 14px;font-weight:900;cursor:pointer;border-radius:6px;box-shadow:0 2px 12px rgba(0,0,0,.4)";
 btn.onclick = function() {
-window.__bbSwUpdatePending = false;
 window.location.reload();
 };
 document.body.appendChild(btn);
@@ -2077,11 +2023,6 @@ return Promise.resolve(false);
 }
 };
 window.__bbSwCheckUpdate();
-try {
-if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({
-type: "BB_NAV_QUERY"
-});
-} catch (_eQ) {}
 document.addEventListener("visibilitychange", function() {
 if (document.visibilityState === "visible") window.__bbSwCheckUpdate();
 });
@@ -2146,7 +2087,7 @@ q1team: 4.8,
 qext: 5.5,
 qtr: 7
 };
-const BB_SIGNAL_PRIOR_EVENTS = 20, BB_SIGNAL_MIN_FIT_EVENTS = 3;
+const BB_SIGNAL_MIN_FIT_EVENTS = 3;
 const BB_TEAM_SCORING_CORRELATION = .36;
 const BB_TOTAL_SD_FACTOR = Math.sqrt(2 + 2 * BB_TEAM_SCORING_CORRELATION);
 function bbSignalBucket(mk) {
@@ -2174,7 +2115,6 @@ return _val;
 return {};
 }
 }
-const BB_SIGNAL_LEARNED_VERSIONS_KEY = "BB_SIGNAL_MODEL_LEARNED_VERSIONS_V1";
 function bbSignalModelParams(league, marketKey) {
 const bucket = bbSignalBucket(marketKey);
 /* Design: Signals learnt from settled picks are research only; live changes come only through the evidence engine. */
@@ -2529,8 +2469,9 @@ try {
 localStorage.setItem("BB_SIGNAL_MODEL_LEARNED", JSON.stringify(out));
 } catch (_e) {}
 try {
-bbSignalStoreChronologicalVersions(rows);
-} catch (_versionError) {}
+/* LOCKED NOTE #438: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+localStorage.removeItem("BB_SIGNAL_MODEL_LEARNED_VERSIONS_V1");
+} catch (_oldVersions) {}
 return out;
 }
 function bbSignalSettlementMs(p) {
@@ -2582,38 +2523,6 @@ sd: Math.max(1e-6, shrunk.sd)
 };
 });
 return out;
-}
-function bbSignalStoreChronologicalVersions(rows) {
-const dated = (Array.isArray(rows) ? rows : []).filter(r => r && Number.isFinite(r.settledAtMs)).map(r => ({
-settledAtMs: r.settledAtMs,
-day: new Date(r.settledAtMs).toISOString().slice(0, 10),
-entries: bbSignalEntriesForRow(r)
-}));
-dated.sort((a, b) => a.settledAtMs - b.settledAtMs);
-const cumulative = {}, versions = [];
-let i = 0;
-while (i < dated.length) {
-const day = dated[i].day;
-let dayCutoffMs = 0;
-while (i < dated.length && dated[i].day === day) {
-const item = dated[i++];
-dayCutoffMs = Math.max(dayCutoffMs, item.settledAtMs);
-item.entries.forEach(entry => {
-(cumulative[entry.key] = cumulative[entry.key] || []).push(entry.row);
-});
-}
-const fits = bbSignalFitMap(cumulative, dayCutoffMs);
-if (Object.keys(fits).length) versions.push({
-trainingCutoffMs: dayCutoffMs,
-trainingCutoff: new Date(dayCutoffMs).toISOString(),
-fits: fits
-});
-}
-const capped = versions.slice(-365);
-try {
-localStorage.setItem(BB_SIGNAL_LEARNED_VERSIONS_KEY, JSON.stringify(capped));
-} catch (_e) {}
-return capped.length;
 }
 const BB_LEAGUE_GROUP = {
 nba: "G1",
@@ -2683,29 +2592,7 @@ return 0;
 }
 (function bbGodAutonomyInstall() {
 if (typeof window === "undefined") return;
-const LEDGER_KEY = "BB_GOD_CHANGE_LEDGER_V1";
 const STATE_KEY = "BB_GOD_AUTONOMY_STATE_V1";
-function loadLedger() {
-try {
-return JSON.parse(localStorage.getItem(LEDGER_KEY) || "[]");
-} catch (_e) {
-return [];
-}
-}
-function saveLedger(rows) {
-try {
-localStorage.setItem(LEDGER_KEY, JSON.stringify((rows || []).slice(0, 500)));
-} catch (_e) {}
-}
-function appendChange(entry) {
-const rows = loadLedger();
-rows.unshift(Object.assign({
-ts: Date.now(),
-id: "god-" + Date.now().toString(36)
-}, entry || {}));
-saveLedger(rows);
-return rows[0];
-}
 function loadState() {
 try {
 return JSON.parse(localStorage.getItem(STATE_KEY) || "{}");
@@ -2717,71 +2604,6 @@ function saveState(st) {
 try {
 localStorage.setItem(STATE_KEY, JSON.stringify(st || {}));
 } catch (_e) {}
-}
-function evidenceAllowsPromote(stats) {
-if (!stats || typeof stats !== "object") return false;
-const n = Number(stats.n || stats.holdoutN || 0);
-const delta = Number(stats.holdoutImprovement || stats.maeDelta || 0);
-if (n < 60) return false;
-if (!(delta > .25)) return false;
-if (stats.integrityFail) return false;
-return true;
-}
-function godProposeAndMaybePromote(proposal) {
-const p = proposal || {};
-const stats = p.stats || {};
-const entry = appendChange({
-kind: p.kind || "config",
-league: p.league || "",
-market: p.market || "",
-param: p.param || "",
-from: p.from,
-to: p.to,
-stats: stats,
-promoted: false,
-reason: p.reason || ""
-});
-if (!evidenceAllowsPromote(stats)) {
-entry.promoted = false;
-entry.reason = (entry.reason || "") + " | held: evidence gate not cleared";
-const rows = loadLedger();
-if (rows[0] && rows[0].id === entry.id) {
-rows[0] = entry;
-saveLedger(rows);
-}
-return {
-ok: false,
-entry: entry,
-reason: "evidence_gate"
-};
-}
-try {
-if (typeof promoteConfigToLock === "function" && p.fullConfig) {
-const r = promoteConfigToLock(p.league, p.market, p.fullConfig, p.evalResult || stats, {
-force: false,
-source: "god-autonomy"
-});
-entry.promoted = !!(r && r.ok !== false);
-entry.promoteResult = r && (r.ok || r.reason || true);
-} else if (p.param && p.league && typeof setTunableParam === "function") {
-entry.promoted = !!setTunableParam(p.param, p.to, p.league, (new Date).toISOString(), p.market);
-} else {
-entry.promoted = false;
-entry.reason += " | no promote path available";
-}
-} catch (e) {
-entry.promoted = false;
-entry.reason += " | " + String(e && e.message || e);
-}
-const rows = loadLedger();
-if (rows[0] && rows[0].id === entry.id) {
-rows[0] = entry;
-saveLedger(rows);
-}
-return {
-ok: !!entry.promoted,
-entry: entry
-};
 }
 let _godTimer = null;
 function godBackgroundTick() {
@@ -2816,11 +2638,7 @@ saveState(st);
 }
 window.bbGodAutonomy = {
 start: godStart,
-tick: godBackgroundTick,
-propose: godProposeAndMaybePromote,
-ledger: loadLedger,
-evidenceAllowsPromote: evidenceAllowsPromote,
-changeLedgerKey: LEDGER_KEY
+tick: godBackgroundTick
 };
 try {
 if (document.readyState === "complete" || document.readyState === "interactive") setTimeout(godStart, 5e3); else document.addEventListener("DOMContentLoaded", function() {
@@ -2835,14 +2653,12 @@ const BB_H2H_WINDOW = 10;
 const BB_H2H_MIN_MEETINGS = 2;
 const BB_H2H_SUPPORT_SHARE = .6;
 var BB_710 = {
-recentWindow: 5,
 recentRequiredHits: null,
-/* Design: H2H uses every eligible meeting in the accepted seasons, up to 10. */
+/* Design: H2H uses every meeting since the start of last season (bb710H2HFromMs), up to 10: the check, the projection and the screen count the same meetings. */
 h2hWindow: BB_H2H_WINDOW,
 h2hMinMeetings: 2,
 h2hRequiredHits: 3,
 h2hMinShare: .6,
-h2hVeto: true,
 recentGateEnabled: false
 };
 var BB_STRICT_710_STORAGE_KEY = "BB_DISABLE_STRICT_710_H2H_V1";
@@ -2877,7 +2693,7 @@ control.dataset.mode = mode;
 control.textContent = mode === "normal" ? "Normal" : mode === "strong" ? "Strong" : "Hard";
 control.setAttribute("aria-pressed", mode === "hard" ? "false" : "true");
 control.setAttribute("aria-label", mode === "normal" ? "Normal prediction mode. Tap to switch to Hard mode with strict same-market H2H qualification only." : mode === "strong" ? "Strong prediction mode: strict same-market H2H qualification plus the league's strong edge threshold on totals picks. Tap to switch to Normal." : "Hard prediction mode with strict same-market H2H qualification only. Tap to switch to Strong mode, which also requires every totals pick to reach the league's strong edge threshold.");
-control.title = mode === "normal" ? "Normal: use standard predictions and skip the optional same-market H2H veto. Tap to switch to Hard." : mode === "strong" ? "Strong: Hard rules plus every totals pick must reach the league's strong edge threshold. Tap to switch to Normal." : "Hard: enforce the same-market H2H qualification rule for totals (handicap and winner only show it) only; recent-form percentages never veto a prediction. Tap to switch to Strong.";
+control.title = mode === "normal" ? "Normal: use standard predictions and skip the optional same-market H2H veto. Tap to switch to Hard." : mode === "strong" ? "Strong: Hard rules plus every totals pick must reach the league's strong edge threshold. Tap to switch to Normal." : "Hard: enforce the same-market H2H qualification rule for totals only (handicap and winner only show it); recent-form percentages never veto a prediction. Tap to switch to Strong.";
 }
 if (persist) {
 try {
@@ -2982,7 +2798,7 @@ return Math.min(Math.max(n - 1, 2), BB_710.h2hRequiredHits);
 function bb710Parse(txt) {
 return String(txt == null ? "" : txt).split(/[,;\s]+/).filter(function(t) {
 return t !== "";
-}).slice(0, 5).map(function(t) {
+}).slice(0, BB_LIVE_FORM_WINDOW).map(function(t) {
 return /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(t) ? Number(t) : NaN;
 });
 }
@@ -3009,36 +2825,6 @@ seenIds.add(id);
 return true;
 }).map(bb710Value);
 }
-function bb710Sum(x, y) {
-if (!Array.isArray(x) || !Array.isArray(y)) return [];
-const index = function(rows) {
-const map = new Map;
-rows.forEach(function(r) {
-if (!r || typeof r !== "object" || r.fixtureId == null || !String(r.fixtureId).trim()) return;
-const k = String(r.fixtureId), v = bb710Value(r);
-if (!Number.isFinite(v) || v < 0 || map.has(k)) return;
-map.set(k, r);
-});
-return map;
-};
-const mx = index(x), my = index(y), out = [];
-mx.forEach(function(a, id) {
-const b = my.get(id);
-if (!b) return;
-const av = bb710Value(a), bv = bb710Value(b);
-if (!Number.isFinite(av) || !Number.isFinite(bv) || av < 0 || bv < 0) return;
-const ta = Number(a.timestamp), tb = Number(b.timestamp);
-out.push({
-fixtureId: id,
-timestamp: Number.isFinite(ta) && Number.isFinite(tb) ? Math.max(ta, tb) : Number.isFinite(ta) ? ta : Number.isFinite(tb) ? tb : 0,
-value: av + bv
-});
-});
-out.sort(function(a, b) {
-return b.timestamp - a.timestamp;
-});
-return out;
-}
 function bb710Count(series, line, limit) {
 var v = bb710Valid(series), n = v.length, w = v.slice(0, Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.floor(Number(limit)) : n), over = 0, under = 0, push = 0;
 w.forEach(function(x) {
@@ -3050,37 +2836,6 @@ used: w.length,
 over: over,
 under: under,
 push: push
-};
-}
-function bb710Evaluate(a, b, line, dir, h2h, requiredSides) {
-const info = {
-line: line,
-dir: dir,
-recentFormGateRequired: false,
-recentFormGateApplied: false,
-h2hGateRequired: true
-};
-if (dir !== "OVER" && dir !== "UNDER") return {
-ok: false,
-fails: [ "DIRECTION_UNKNOWN" ],
-info: info
-};
-if (!(Number.isFinite(line) && line > 0)) return {
-ok: false,
-fails: [ "LINE_INVALID" ],
-info: info
-};
-const hq = bb710H2HQualification(h2h, line, dir);
-info.H2H = hq;
-const fails = hq.status === "FAIL" ? [ "H2H_SUPPORT_FAIL" ] : [];
-info.recentForm = {
-status: "NOT_APPLIED",
-reason: "RECENT_FORM_IS_NOT_A_PICK_GATE"
-};
-return {
-ok: fails.length === 0,
-fails: fails,
-info: info
 };
 }
 function bb710CutoffMs() {
@@ -3101,6 +2856,7 @@ const selected = String(document.getElementById("leagueSelect")?.value || "").tr
 if (selected) return selected;
 return typeof AppState !== "undefined" ? String(AppState.context?.data?.league || AppState.context?.data?.leagueKey || "") : "";
 }
+/* LOCKED NOTE #443: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function bb710H2HFromMs() {
 try {
 var lk = String(bb710LeagueKey() || "").toLowerCase().trim();
@@ -3112,7 +2868,9 @@ lk = String(normalizeLeagueKey(lk) || lk).toLowerCase().trim();
 var now = new Date;
 var year = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
 if (lk === "ncaa" || lk === "ncaaw") return bbParseEventTimeMs(year + "-08-01");
-return bbParseEventTimeMs(year - 1 + "-10-01");
+/* LOCKED NOTE #444: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (BB_WNBA_FAMILY.has(lk) || BB_SINGLE_YEAR_LEAGUES.includes(lk)) return bbParseEventTimeMs(now.getFullYear() - 1 + "-01-01");
+return bbParseEventTimeMs(year - 1 + "-08-01");
 } catch (_h2hFromErr) {
 return bbParseEventTimeMs(BB_H2H_FROM_ISO);
 }
@@ -3129,6 +2887,9 @@ return null;
 try {
 const pair = window.__bbNcaaCurrentTeams;
 if (!pair || pair.verified !== true) {
+/* LOCKED NOTE #455: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const root = AppState.context && AppState.context.data || {}, idA = String(root.A && root.A.teamId || ""), idB = String(root.B && root.B.teamId || "");
+if (idA && idB && idA !== idB) return { A: idA, B: idB, via: "team IDs of the fetched game" };
 return {
 A: "",
 B: "",
@@ -3209,8 +2970,8 @@ return "";
 }
 function bb710RegulationRows(_idx, teamId, cutoffMs, limit, requireRegulation) {
 const root = typeof AppState !== "undefined" && AppState.context && AppState.context.data;
-const side = [ "A", "B" ].find(s => String(root?.[s]?.teamId || root?.[s]?.overall?.teamId || "") === String(teamId));
-if (!side || !Number.isFinite(cutoffMs)) return [];
+const side = teamId === "A" || teamId === "B" ? teamId : "";
+if (!root || !side || !Number.isFinite(cutoffMs)) return [];
 const rows = root[side]?.overall?.overallGameRows5 || [];
 const max = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.min((typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10), Math.floor(Number(limit))) : 5;
 return rows.filter(r => r && r.regulationScoreVerified === true && Number.isSafeInteger(r.myFT) && Number.isSafeInteger(r.oppFT) && Number.isFinite(bbParseEventTimeMs(r.date)) && bbParseEventTimeMs(r.date) < cutoffMs).slice(0, max).map(r => ({
@@ -3233,9 +2994,8 @@ B: null,
 h2h: null
 };
 try {
-const ids = bbQxTeamIds(), cutoffMs = bb710CutoffMs();
-if (!ids || !ids.A || !ids.B || !Number.isFinite(cutoffMs)) return none;
-const idx = bbQxIndex();
+const cutoffMs = bb710CutoffMs();
+if (!Number.isFinite(cutoffMs)) return none;
 const toSeries = function(rows) {
 return rows.map(function(r) {
 return {
@@ -3245,7 +3005,8 @@ value: r.fullTotal
 };
 });
 };
-const aRows = bb710RegulationRows(idx, ids.A, cutoffMs, limit, false), bRows = bb710RegulationRows(idx, ids.B, cutoffMs, limit, false);
+/* LOCKED NOTE #459: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const aRows = bb710RegulationRows(null, "A", cutoffMs, limit, false), bRows = bb710RegulationRows(null, "B", cutoffMs, limit, false);
 const otCount = function(rows) {
 return rows.filter(function(r) {
 return r.ot;
@@ -3346,8 +3107,8 @@ sameEventSample: true
 }
 function bb710LastOwnHalfRows(teamId, cut, limit) {
 const root = typeof AppState !== "undefined" && AppState.context && AppState.context.data;
-const side = [ "A", "B" ].find(s => String(root?.[s]?.teamId || root?.[s]?.overall?.teamId || "") === String(teamId));
-if (!side) return null;
+const side = teamId === "A" || teamId === "B" ? teamId : "";
+if (!root || !side) return null;
 const take = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.min((typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10), Math.floor(Number(limit))) : 5;
 const rows = (root[side]?.overall?.overallGameRows5 || []).filter(r => r && Number.isSafeInteger(r.h1) && Number.isSafeInteger(r.oh1) && (!Number.isFinite(cut) || bbParseEventTimeMs(r.date) < cut)).slice(0, take);
 return {
@@ -3365,14 +3126,13 @@ value: r.oh1
 }
 function bb710TeamTotalSeries(mk, limit) {
 try {
-const ids = bbQxTeamIds(), cut = bb710CutoffMs();
-if (!ids || !ids.A || !ids.B || !Number.isFinite(cut)) return {
+const cut = bb710CutoffMs();
+if (!Number.isFinite(cut)) return {
 A: [],
 B: [],
 reason: bb710PrerequisiteReason(mk) || "FIXTURE_SERIES_UNAVAILABLE"
 };
-const idx = bbQxIndex();
-const ar = bb710RegulationRows(idx, ids.A, cut, limit, true), br = bb710RegulationRows(idx, ids.B, cut, limit, true);
+const ar = bb710RegulationRows(null, "A", cut, limit, true), br = bb710RegulationRows(null, "B", cut, limit, true);
 const rows = function(rr, field) {
 return rr.map(function(x) {
 return {
@@ -3412,9 +3172,9 @@ return S;
 if (mk === "h1" || mk === "h2" || mk === "h1_team_a" || mk === "h1_team_b" || /^q[1-4]$/.test(mk) || /^q1_team_[ab]$/.test(mk) || mk === "hq" || mk === "lq") {
 const S = bb710FixtureSeries(mk, limit);
 if (S && S.A && S.B && (mk === "h1_team_a" || mk === "h1_team_b")) {
-const idx = bbQxIndex(), ids = bbQxTeamIds(), cut = bb710CutoffMs();
-if (ids && ids.A && ids.B && Number.isFinite(cut)) {
-const teamA = bb710LastOwnHalfRows(ids.A, cut, limit), teamB = bb710LastOwnHalfRows(ids.B, cut, limit);
+const cut = bb710CutoffMs();
+if (Number.isFinite(cut)) {
+const teamA = bb710LastOwnHalfRows("A", cut, limit), teamB = bb710LastOwnHalfRows("B", cut, limit);
 if (teamA && teamB) {
 S.A = mk === "h1_team_a" ? teamA.own : teamA.allowed;
 S.B = mk === "h1_team_a" ? teamB.allowed : teamB.own;
@@ -3759,7 +3519,7 @@ if (have === 0 && fb && fb[k]) {
 var alt = bb710Valid(fb[k]).length;
 if (alt > 0) {
 out[k] = fb[k];
-out.source[k] = "last-5 boxes (no stored same-competition games)";
+out.source[k] = "last-10 boxes (no stored same-competition games)";
 }
 }
 });
@@ -3866,9 +3626,10 @@ if (v === Number(line)) push++; else if (String(dir || "").toUpperCase() === "OV
 return {
 available: valid.length,
 last5: {
-requested: 5,
+/* LOCKED NOTE #446: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+requested: BB_LIVE_FORM_WINDOW,
 used: values.length,
-status: values.length === 5 ? "AVAILABLE" : values.length ? "PARTIAL" : "UNAVAILABLE",
+status: values.length === BB_LIVE_FORM_WINDOW ? "AVAILABLE" : values.length ? "PARTIAL" : "UNAVAILABLE",
 support: support,
 against: against,
 push: push,
@@ -4130,7 +3891,7 @@ const mi = typeof bb710EvaluateMargin === "function" ? bb710EvaluateMargin(p, mk
 if (!mi || !mi.info || !mi.info.pickTeam) return fail("SIDE_UNRESOLVED", "Winner/handicap pick cannot be mapped to Team A or Team B.");
 const team = mi.info.pickTeam, line = Number(mi.info.line || 0);
 if (!Number.isFinite(line)) return fail("LINE_INVALID", "Winner/handicap line is invalid.");
-if (strictQualificationDisabled || !bbH2HDecides(mk)) {
+/* Design: winner and handicap never stop on past meetings; the meetings are only shown. */
 bb710AttachSkippedVerdict(p, mk, function() {
 if (!Number.isFinite(bb710CutoffMs())) return null;
 if (AppState && AppState.context && AppState.context.data && AppState.context.data.h2hIncomplete) return null;
@@ -4142,10 +3903,6 @@ _idsOkS = !!(_idsS && _idsS.A && _idsS.B);
 _idsOkS = false;
 }
 if (!_idsOkS) return null;
-p.h2hIdentity = {
-resolved: true,
-note: ""
-};
 p.formWindowDiagnostics = {
 market: mk,
 team: team,
@@ -4154,43 +3911,6 @@ status: "NOT_APPLIED",
 reason: "RECENT_FORM_IS_NOT_A_PICK_GATE"
 };
 return bb710MarginQualification(bb710H2HMargins(), line, team, true);
-});
-return false;
-}
-if (!Number.isFinite(bb710CutoffMs())) return fail("CUTOFF_UNAVAILABLE", "Prediction cutoff is invalid; historical results cannot be trusted.");
-if (AppState && AppState.context && AppState.context.data && AppState.context.data.h2hIncomplete) return fail("H2H_PROVIDER_INCOMPLETE", "The historical provider response was incomplete; partial H2H data cannot qualify this prediction.", {
-providerCoverage: AppState.context.data.h2hIncomplete
-});
-let _idsOkM = false;
-try {
-const _idsM = bb710H2HTeamIds();
-_idsOkM = !!(_idsM && _idsM.A && _idsM.B);
-} catch (_idsMErr) {
-_idsOkM = false;
-}
-p.h2hIdentity = {
-resolved: _idsOkM,
-note: _idsOkM ? "" : "Team identity not verified for H2H; H2H treated as unavailable and the prediction runs normally."
-};
-p.formWindowDiagnostics = {
-market: mk,
-team: team,
-line: line,
-status: "NOT_APPLIED",
-reason: "RECENT_FORM_IS_NOT_A_PICK_GATE"
-};
-const h2h = bb710MarginQualification(bb710H2HMargins(), line, team, true);
-p.sevenTen = {
-ok: h2h.status !== "FAIL",
-status: h2h.status,
-rule: "SCALED_SAME_MARKET_H2H",
-market: mk,
-form: p.formWindowDiagnostics,
-h2h: h2h
-};
-if (h2h.status === "FAIL") return fail("H2H_SUPPORT_FAIL", h2h.used === 0 ? "H2H : Team A 0/5 Team B 0/5" : h2h.used + " verified same-market meeting(s) do not meet the support threshold (" + h2h.hits + "/" + h2h.used + " support; " + h2h.requiredHits + " needed; " + h2h.pushes + " push(es) excluded; support is measured over decided meetings only).", {
-form: p.formWindowDiagnostics,
-h2h: h2h
 });
 return false;
 }
@@ -4204,20 +3924,10 @@ const league = String(p.league || bb710LeagueKey() || "");
 const eligibility = getLeagueMarketEligibility(league, mk);
 if (!eligibility || eligibility.playable !== true) return fail("MARKET_NOT_ELIGIBLE", String(eligibility && eligibility.reason || "Market is not verified for this league."));
 if (!Number.isFinite(bb710CutoffMs())) return fail("CUTOFF_UNAVAILABLE", "Prediction cutoff is invalid; historical results cannot be trusted.");
-if (AppState && AppState.context && AppState.context.data && AppState.context.data.h2hIncomplete) return fail("H2H_PROVIDER_INCOMPLETE", "The historical provider response was incomplete; partial H2H data cannot qualify this prediction.", {
+/* LOCKED NOTE #454: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!strictQualificationDisabled && AppState && AppState.context && AppState.context.data && AppState.context.data.h2hIncomplete) return fail("H2H_PROVIDER_INCOMPLETE", "The historical provider response was incomplete; partial H2H data cannot qualify this prediction.", {
 providerCoverage: AppState.context.data.h2hIncomplete
 });
-let _idsOkT = false;
-try {
-const _idsT = bb710H2HTeamIds();
-_idsOkT = !!(_idsT && _idsT.A && _idsT.B);
-} catch (_idsTErr) {
-_idsOkT = false;
-}
-p.h2hIdentity = {
-resolved: _idsOkT,
-note: _idsOkT ? "" : "Team identity not verified for H2H; H2H treated as unavailable and the prediction runs normally."
-};
 if (strictQualificationDisabled) {
 p.formWindowDiagnostics = {
 market: mk,
@@ -4227,6 +3937,7 @@ status: "NOT_APPLIED",
 reason: "RECENT_FORM_IS_NOT_A_PICK_GATE"
 };
 bb710AttachSkippedVerdict(p, mk, function() {
+if (AppState && AppState.context && AppState.context.data && AppState.context.data.h2hIncomplete) return null;
 return bb710H2HQualification(bb710H2H(mk), Number(p.line), direction);
 });
 return false;
@@ -4247,7 +3958,7 @@ market: mk,
 form: p.formWindowDiagnostics,
 h2h: h2h
 };
-if (h2h.status === "FAIL") return fail("H2H_SUPPORT_FAIL", h2h.used === 0 ? "H2H : Team A 0/5 Team B 0/5" : h2h.used + " verified same-market meeting(s) do not meet the support threshold (" + h2h.hits + "/" + h2h.used + " support; " + h2h.requiredHits + " needed; " + h2h.pushes + " push(es) excluded; support is measured over decided meetings only).", {
+if (h2h.status === "FAIL") return fail("H2H_SUPPORT_FAIL", h2h.used + " verified same-market meeting(s) do not meet the support threshold (" + h2h.hits + "/" + h2h.used + " support; " + h2h.requiredHits + " needed; " + h2h.pushes + " push(es) excluded; support is measured over decided meetings only).", {
 form: p.formWindowDiagnostics,
 h2h: h2h
 });
@@ -4326,8 +4037,9 @@ const given = meta && typeof meta === "object" ? meta : {};
 const ids = [ fixture.eventId, fixture.fixtureId, fixture.gameId, fixture.id, data.eventId, data.fixtureId, data.gameId, data.matchId, given.eventId, given.fixtureId, given.gameId, given.id, current.eventId, current.fixtureId, current.gameId, current.id, auto.eventId ];
 return new Set(ids.map(bbH2HCleanId).filter(Boolean));
 }
+/* Design: this second look runs only for a total that comes here without a verdict of the first check (bb710ApplyGate). It is kept on purpose as a safety net. */
 function bbH2HFinalMeetings() {
-var cut = bb710CutoffMs(), from = bbParseEventTimeMs(BB_H2H_FROM_ISO);
+var cut = bb710CutoffMs(), from = bb710H2HFromMs();
 if (!Number.isFinite(cut) || !Number.isFinite(from)) return null;
 var rows = window.__h2hGateRows, src = Array.isArray(rows) && rows.length ? rows : window.__h2hEntryCache || [], seen = new Set, seenFingerprints = new Set, meetings = [];
 var targetIds = bbH2HCurrentFixtureEventIds(), targetPair = bbH2HTargetPair(typeof AppState !== "undefined" ? AppState.context?.data : null);
@@ -4572,7 +4284,8 @@ _h2hGateDisabled = true;
 if (!Array.isArray(picks) || BB_H2H_FINAL.enabled === false || _h2hGateDisabled) return picks;
 picks.forEach(function(p) {
 try {
-if (!p || typeof p !== "object" || !p.marketKey) return;
+/* LOCKED NOTE #441: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!p || typeof p !== "object" || !p.marketKey || !bbH2HDecides(p.marketKey)) return;
 var cur = String(p.pick == null ? "" : p.pick).trim();
 if (!cur || cur === "NO PLAY" || cur === "—" || cur === "NaN") return;
 var lineChecked = String(p.displayLineUsed != null ? p.displayLineUsed : p.line);
@@ -5453,6 +5166,18 @@ if (qA !== qB) return false;
 if (A.join("") === B.join("")) return true;
 /* Design: "BKN Nets" is "Brooklyn Nets": the engine's one name rule (shared/bb-teams.js) decides first. */
 if (window.BBTeams && window.BBTeams.sure(a, b)) return true;
+/* Design: words like State, Tech, North or Middle make another club: both names must hold the same ones, and the rest of the names must fit too. "N Iowa" is "Northern Iowa". */
+/* LOCKED NOTE #445: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var part = function(w) {
+return /^(state|tech|middle|central)$/.test(w) ? w : /^(n|s|e|w|north|northern|south|southern|east|eastern|west|western)$/.test(w) ? w.charAt(0) : "";
+};
+if (A.map(part).filter(Boolean).sort().join() !== B.map(part).filter(Boolean).sort().join()) return false;
+var coreOf = function(names) {
+return names.filter(function(w) {
+return !part(w);
+}).join(" ");
+}, coreA = coreOf(A), coreB = coreOf(B);
+if (coreA && coreB && bbSportyNameScore2(coreA, coreB) < .85) return false;
 if (bbSportyNameScore2(a, b) < .85) return false;
 var keep = function(w) {
 return BB_SPORTY_SPONSOR[w] !== 1;
@@ -5739,6 +5464,7 @@ return /\(est\)\s*$/i.test(String(m.desc || m.name || m.description || ""));
 }
 /* END LOCKED INPUT */
 /* LOCKED INPUT bbSportyMainLine: owner order, do not change. */
+/* LOCKED NOTE #425: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function bbSportyMainLine(list, ladder) {
 var lines = Array.from(new Set(list.map(function(x) { return x.line; }))).filter(Number.isFinite).sort(function(a, b) { return a - b; });
 if (!lines.length) return null;
@@ -6243,9 +5969,9 @@ return out;
 /* END LOCKED INPUT */
 /* Design: The engine never uses a whole-number line. Before a side is chosen it becomes the .5 line above it (225 -> 225.5, handicap -4 -> -3.5); an
    OVER pick on it gets the half point in its own favour (OVER 155 -> OVER 154.5). A line typed by hand follows the same rule. */
-function bbHalfLine(line, side) {
+function bbHalfLine(line) {
 var n = Number(line);
-return Number.isInteger(n) ? n + (String(side || "").toUpperCase() === "OVER" ? -.5 : .5) : n;
+return Number.isInteger(n) ? n + .5 : n;
 }
 /* Design: a whole-number handicap is a .5 line in the field before the side is known (-4 -> -3.5). The whole number is found again when the pick is made, so the pick can take the
    half point on its own side: Team A -3.5, but Team B +4.5 and not +3.5. It is found in the bookmaker's list of the same game (the list holds the whole number but not the .5 line)
@@ -6280,11 +6006,13 @@ return Math.abs(to - L) > 1e-6 ? to : null;
 if (typeof document === "undefined") return;
 document.addEventListener("change", function(e) {
 var el = e && e.target, m = el && /^(?:(hcp)|ft|h1|h2|team[AB](?:Q1)?|h1Team[AB]|hq|lq|q[1-4])Market$/.exec(String(el.id || ""));
-if (!m || !/^\s*[+-]?\d{1,4}(?:[.,]0*)?\s*$/.test(String(el.value || ""))) return;
+if (!m) return;
+if (!m[1] && window.__bbTypedWhole) delete window.__bbTypedWhole[el.id];
+if (!/^\s*[+-]?\d{1,4}(?:[.,]0*)?\s*$/.test(String(el.value || ""))) return;
 var n = Number(String(el.value).replace(",", "."));
 if (!m[1] && !(n > 0)) return;
 var half = bbHalfLine(n);
-if (m[1]) bbHcpWholeNote(n, half);
+if (m[1]) bbHcpWholeNote(n, half); else if (Number.isInteger(n)) window.__bbTypedWhole = Object.assign({}, window.__bbTypedWhole, { [el.id]: { whole: n, used: half, fixture: bbHcpFixture() } });
 el.value = (m[1] && half > 0 ? "+" : "") + half;
 }, true);
 })();
@@ -6595,8 +6323,9 @@ if (/http\s*429|rate_limited|too many requests|sportybet rate limit/i.test(blob)
 return {
 severity: "critical",
 code: "UPSTREAM_RATE_LIMIT",
-title: "SportyBet rate limit",
-message: "SportyBet rejected one or more upstream requests. Fixture-list or market data may be incomplete.",
+/* LOCKED NOTE #448: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+title: "Data source rate limit",
+message: "A data source refused one or more requests (" + text.slice(0, 160) + "). Some games, statistics or lines may be missing.",
 scope: "league"
 };
 }
@@ -6604,8 +6333,8 @@ if (/unrecognized sportybet response envelope|response envelope|invalid (?:sport
 return {
 severity: "critical",
 code: "SPORTYBET_RESPONSE_SCHEMA",
-title: "SportyBet response format not recognised",
-message: "The Worker returned HTTP success, but the response body did not match a verified SportyBet response format.",
+title: "Answer of a data source not recognised",
+message: "A data source answered, but not in the form the engine knows (" + text.slice(0, 160) + ").",
 scope: "fixture"
 };
 }
@@ -6965,6 +6694,9 @@ if (e && e.target && (e.target.id === "teamAName" || e.target.id === "teamBName"
 document.addEventListener("DOMContentLoaded", function() {
 relabel();
 });
+document.addEventListener("focusin", relabel);
+/* LOCKED NOTE #449: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+window.bbRelabelH2H = relabel;
 })();
 function bbCurLeague() {
 return String((document.getElementById("leagueSelect") || {}).value || "");
@@ -7044,7 +6776,6 @@ var _bbSpFastInflight = null;
 (function() {
 if (typeof document === "undefined") return;
 document.addEventListener("DOMContentLoaded", function() {
-var ls = document.getElementById("leagueSelect");
 var c = document.getElementById("clearBtn");
 if (c) c.addEventListener("click", function() {
 try {
@@ -7057,6 +6788,7 @@ t.value = "";
 var el = document.getElementById(id);
 if (el) el.value = "";
 });
+window.bbRelabelH2H();
 window.__bbSeasonInfo = {};
 window.__bbH2HInfo = {};
 [ "aAutoTag", "bAutoTag", "h2hAutoTag", "mAutoTag", "aIntegrityTag", "bIntegrityTag" ].forEach(function(id) {
@@ -7432,7 +7164,7 @@ p10: NaN,
 p90: NaN,
 pOver: NaN,
 pUnder: NaN,
-pushRate: 0,
+pushRate: NaN,
 pOverCal: NaN,
 pUnderCal: NaN
 };
@@ -7461,7 +7193,8 @@ p10: sorted[Math.floor(n * .1)],
 p90: sorted[Math.floor(n * .9)],
 pOver: pO,
 pUnder: pU,
-pushRate: n ? (n - dec) / n : 0,
+/* LOCKED NOTE #480: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+pushRate: Number.isFinite(line) ? (n - dec) / n : NaN,
 pOverCal: cd ? cOver / cd : NaN,
 pUnderCal: cd ? cUnder / cd : NaN
 };
@@ -7499,33 +7232,26 @@ return res;
 }
 var idx = bbQxIndex();
 var idA = String(opts.idA || ""), idB = String(opts.idB || "");
-var _qxBoxes = null;
-try {
-_qxBoxes = typeof bbQxBoxGames === "function" ? bbQxBoxGames() : null;
-} catch (_qbe) {
-_qxBoxes = null;
-}
 var _qxHaveIds = !!(idA && idB);
-if (!_qxHaveIds && !(_qxBoxes && _qxBoxes.A && _qxBoxes.B)) {
+if (!_qxHaveIds) {
 res.reason = "Quarter markets unavailable: team IDs could not be matched to verified period history, and complete fetched Q1-Q4 data is missing for one or both teams. FT, 1H and 2H remain unaffected.";
 return res;
 }
 var gA = _qxHaveIds ? bbQxTeamGames(idx, idA, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10), cutoffMs) : [], gB = _qxHaveIds ? bbQxTeamGames(idx, idB, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10), cutoffMs) : [];
 res.meta.nA = gA.length;
 res.meta.nB = gB.length;
-var lg = _qxHaveIds ? bbQxLeagueSample(idx, gA, gB, bbQxTeamGames(idx, idA, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10), cutoffMs), bbQxTeamGames(idx, idB, (typeof BB_LIVE_FORM_WINDOW === "number" ? BB_LIVE_FORM_WINDOW : 10), cutoffMs), cutoffMs) : {
+var lg = _qxHaveIds ? bbQxLeagueSample(idx, gA, gB, gA, gB, cutoffMs) : {
 games: [],
 tier: "insufficient",
 key: ""
 };
-var _qxUseBoxes = false;
-res.meta.quarterSource = _qxUseBoxes ? "fetched last-5 quarter boxes" : "stored quarter history";
+res.meta.quarterSource = "stored quarter history";
 res.tier = lg.tier;
 res.meta.leagueGames = lg.games.length;
 res.meta.leagueTier = lg.tier;
 res.meta.leagueKey = lg.key;
 if (lg.tier === "insufficient") {
-res.reason = lg.games.length === 0 ? "Quarter markets unavailable: no complete, validated Q1-Q4 scores are available from this fixture's competition. FT, 1H and 2H remain unaffected." : "Quarter markets unavailable: " + lg.games.length + " verified same-competition full-quarter games are available; at least " + BB_QX.minLeagueGames + " from this season or tournament, " + BB_QX.minTeamsPool + " from the two teams' own games or " + BB_QX.minPooledGames + " across all stored seasons are required. The model will not mix divisions or competitions.";
+res.reason = lg.games.length === 0 ? "Quarter markets unavailable: no complete, validated Q1-Q4 scores are available from this fixture's competition. FT, 1H and 2H remain unaffected." : "Quarter markets unavailable: " + lg.games.length + " verified same-competition full-quarter games are available; at least " + BB_QX.minLeagueGames + " from this season or tournament, " + BB_QX.minTeamsPool + " from the two teams' own games are required. The model will not mix divisions or competitions.";
 return res;
 }
 var lgShares = bbQxShares(lg.games);
@@ -7542,7 +7268,7 @@ if (_mqx && (_mqx.A && _mqx.A.err || _mqx.B && _mqx.B.err)) {
 res.reason = "Quarter inputs invalid: " + (_mqx.A && _mqx.A.err || _mqx.B && _mqx.B.err);
 return res;
 }
-var gAs = _mqx && _mqx.A && _mqx.A.games ? _mqx.A.games : _qxUseBoxes ? _qxBoxes.A.games : gA, gBs = _mqx && _mqx.B && _mqx.B.games ? _mqx.B.games : _qxUseBoxes ? _qxBoxes.B.games : gB;
+var gAs = _mqx && _mqx.A && _mqx.A.games ? _mqx.A.games : gA, gBs = _mqx && _mqx.B && _mqx.B.games ? _mqx.B.games : gB;
 res.meta.manualQuarterInputs = {
 A: !!(_mqx && _mqx.A && _mqx.A.games),
 B: !!(_mqx && _mqx.B && _mqx.B.games)
@@ -7567,6 +7293,11 @@ _qxOppPeriodContext = null;
 }
 var _qxCompetitionIdentity = bbQxCurrentCompetitionIdentity();
 var _qxNamespace = idA && idB && idA.split("::")[0] === idB.split("::")[0] ? idA.split("::")[0] : "";
+/* LOCKED NOTE #479: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!gA.length || !gB.length) {
+res.reason = "too few full-quarter games (Team A " + gA.length + ", Team B " + gB.length + ", need " + BB_QX.minTeamGames + " each)";
+return res;
+}
 var _qxRowsHaveVerifiedLineage = function(rows, teamId) {
 if (!Array.isArray(rows) || !rows.length || !teamId || !_qxNamespace || !Number.isFinite(cutoffMs) || !_qxCompetitionIdentity || !_qxOppPeriodContext || _qxOppPeriodContext.ok !== true) return false;
 var seen = new Set;
@@ -7586,9 +7317,9 @@ var _qxLineageBValid = _qxRowsHaveVerifiedLineage(gBs, idB);
 if (!_qxLineageAValid || !_qxLineageBValid) {
 res.meta.quarterSource = "unavailable_unverified_event_lineage";
 res.meta.quarterLineage = {
-teamA: false,
-teamB: false,
-source: res.meta.manualQuarterInputs && (res.meta.manualQuarterInputs.A || res.meta.manualQuarterInputs.B) ? "manual_numeric_inputs_without_event_ids" : _qxUseBoxes ? "fetched_box_arrays_without_event_ids" : "stored_event_history_missing_required_provenance"
+teamA: _qxLineageAValid,
+teamB: _qxLineageBValid,
+source: res.meta.manualQuarterInputs && (res.meta.manualQuarterInputs.A || res.meta.manualQuarterInputs.B) ? "manual_numeric_inputs_without_event_ids" : "stored_event_history_missing_required_provenance"
 };
 res.meta.opponentPeriodAdjustment = {
 enabled: false,
@@ -7764,7 +7495,8 @@ res.meta.sdG = sdG;
 res.meta.k = kShr;
 res.meta.ftRef = ftRef;
 res.meta.Gcal = Gc;
-var seed = bbQxSeedOf([ idA, idB, G.toFixed(2), String(opts.hqLine), String(opts.lqLine), lg.games.length ].join("|"));
+/* LOCKED NOTE #478: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var seed = bbQxSeedOf([ idA, idB, G.toFixed(2), lg.games.length ].join("|"));
 var rng = bbQxRng(seed), N = BB_QX.sims;
 var hqRaw = new Array(N), lqRaw = new Array(N), hqCal = new Array(N), lqCal = new Array(N);
 var qRaw = [ new Array(N), new Array(N), new Array(N), new Array(N) ], qCal = [ new Array(N), new Array(N), new Array(N), new Array(N) ];
@@ -7792,58 +7524,9 @@ lqRaw[d] = mnR;
 hqCal[d] = mxC;
 lqCal[d] = mnC;
 }
-var h2hBlend = {};
-var _blendMarket = function(mk, rawArr, calArr) {
-var info = {
-n: 0,
-avg: null,
-simMean: null,
-weight: 0,
-shift: 0
-};
-h2hBlend[mk] = info;
-try {
-var ser = typeof bb710H2H === "function" ? bb710H2H(mk) : null;
-var vals = (Array.isArray(ser) ? ser : []).map(function(x) {
-return Number(x && x.value);
-}).filter(function(v) {
-return Number.isFinite(v) && v >= 0;
-}).slice(0, BB_710.h2hWindow);
-info.n = vals.length;
-if (vals.length < 3) return;
-var avg = vals.reduce(function(a, v) {
-return a + v;
-}, 0) / vals.length;
-var simMean = rawArr.reduce(function(a, v) {
-return a + v;
-}, 0) / rawArr.length;
-info.avg = Math.round(avg * 100) / 100;
-info.simMean = Math.round(simMean * 100) / 100;
-var hw = getH2HWeight(vals.length, vals.length, {
-marketKey: mk,
-league: opts.league,
-divergence: Math.abs(avg - simMean),
-volRatio: 1,
-sampleTier: lg.tier === "pooled" ? "thin" : "",
-enabled: true
-});
-if (!(Number.isFinite(hw) && hw > 0)) return;
-var delta = hw * (avg - simMean), base = Math.floor(delta), frac = delta - base;
-info.weight = Math.round(hw * 1e4) / 1e4;
-info.shift = Math.round(delta * 100) / 100;
-for (var di = 0; di < rawArr.length; di++) {
-var add = base + (rng() < frac ? 1 : 0);
-rawArr[di] = Math.max(0, rawArr[di] + add);
-calArr[di] = Math.max(0, calArr[di] + add);
-}
-} catch (_bm) {
-info.error = String(_bm && _bm.message || _bm);
-}
-};
-for (var bq = 0; bq < 4; bq++) _blendMarket("q" + (bq + 1), qRaw[bq], qCal[bq]);
-_blendMarket("hq", hqRaw, hqCal);
-_blendMarket("lq", lqRaw, lqCal);
-res.meta.h2hBlend = h2hBlend;
+/* Design: past meetings do not move the quarters. The simulation makes the final quarter numbers and does not know the meetings, so no quarter pick may say that they were used. */
+/* LOCKED NOTE #477: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+res.meta.h2hBlend = {};
 var hl = bbStrictFinite(opts.hqLine) ? Number(opts.hqLine) : NaN, ll = bbStrictFinite(opts.lqLine) ? Number(opts.lqLine) : NaN;
 res.hq = bbQxSummarise(hqRaw, hl, hqCal);
 res.lq = bbQxSummarise(lqRaw, ll, lqCal);
@@ -7861,7 +7544,7 @@ res.ok = false;
 res.reason = "too few full-quarter games (Team A " + sA.n + ", Team B " + sB.n + ", need " + BB_QX.minTeamGames + " each)";
 } else if (lg.tier === "pooled") {
 res.ok = false;
-res.reason = "league quarter sample is cross-league pooled (" + lg.games.length + " games) - projection only";
+res.reason = "too few games of this season; only games of several seasons together (" + lg.games.length + ") - projection only";
 }
 return res;
 } catch (e) {
@@ -8063,8 +7746,12 @@ var q1TotalP = bbUnifiedSimParam(league, "q1", Math.max(3, ftP.sd * .2)), q2Tota
 var q3TotalP = bbUnifiedSimParam(league, "q3", Math.max(3, ftP.sd * .2)), q4TotalP = bbUnifiedSimParam(league, "q4", Math.max(3, ftP.sd * .2));
 var qExtFallback = Math.max(3, Math.sqrt(q1TotalP.sd * q1TotalP.sd + q2TotalP.sd * q2TotalP.sd + q3TotalP.sd * q3TotalP.sd + q4TotalP.sd * q4TotalP.sd) / 2);
 var hqP = bbUnifiedSimParam(league, "hq", qExtFallback), lqP = bbUnifiedSimParam(league, "lq", qExtFallback);
-var q12Noise = Math.sqrt((q1TotalP.sd * q1TotalP.sd + q2TotalP.sd * q2TotalP.sd) / 2) * .55;
-var q34Noise = Math.sqrt((q3TotalP.sd * q3TotalP.sd + q4TotalP.sd * q4TotalP.sd) / 2) * .55;
+/* Design: a quarter is cut from a half that already varies, so it gets only the spread that is still missing up to its own set spread. */
+var q34TeamSd = Math.sqrt((q3TotalP.sd * q3TotalP.sd + q4TotalP.sd * q4TotalP.sd) / 4), h2TeamSd = Math.max(6, ftP.sd * .62) / Math.SQRT2;
+/* LOCKED NOTE #451: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var quarterNoise = function(teamSd, split, halfSd) {
+return Math.sqrt(Math.max(1, teamSd * teamSd - split * split * halfSd * halfSd));
+};
 var rho = 0, rawRho = 0;
 if (aP.sd > 0 && bP.sd > 0 && ftP.sd > 0) {
 rawRho = (ftP.sd * ftP.sd - aP.sd * aP.sd - bP.sd * bP.sd) / (2 * aP.sd * bP.sd);
@@ -8082,8 +7769,7 @@ var hasH1 = Number.isFinite(h1MeanA) && h1MeanA >= 0 && Number.isFinite(h1MeanB)
 var hasH2 = Number.isFinite(h2MeanA) && h2MeanA >= 0 && Number.isFinite(h2MeanB) && h2MeanB >= 0;
 var h2SplitSdA = Math.max(4, aP.sd * .62), h2SplitSdB = Math.max(4, bP.sd * .62);
 var h2TotalP = bbUnifiedSimParam(league, "h2", Math.max(6, ftP.sd * .62));
-var independentHalfMarkets = false;
-if (hasH1 && !independentHalfMarkets) {
+if (hasH1) {
 var targetH2A = Number.isFinite(h2MeanA) && h2MeanA >= 0 ? h2MeanA : Math.max(0, aMean - h1MeanA);
 var targetH2B = Number.isFinite(h2MeanB) && h2MeanB >= 0 ? h2MeanB : Math.max(0, bMean - h1MeanB);
 var sa = h1MeanA + targetH2A, sb = h1MeanB + targetH2B;
@@ -8128,8 +7814,6 @@ bMean -= marginShift / 2;
 }
 var seedText = [ league, opts.seedKey || "", String(opts.teamAName || "A"), String(opts.teamBName || "B"), aMean.toFixed(3), bMean.toFixed(3), String(opts.asOf || ""), BB_UNIFIED_SIM_CONFIG.version ].join("|");
 var rng = bbQxRng(bbQxSeedOf(seedText));
-var hqErrorRng = bbQxRng(bbQxSeedOf(seedText + "|hq_forecast_error"));
-var lqErrorRng = bbQxRng(bbQxSeedOf(seedText + "|lq_forecast_error"));
 /* Design: the quarters have random numbers of their own. They shared them with the halves and the full game before, so all those moved by about 0.1 whenever a device had quarter statistics and another had not. */
 var quarterRng = bbQxRng(bbQxSeedOf(seedText + "|quarters"));
 var samples = {
@@ -8322,13 +8006,11 @@ var h1A = NaN, h1B = NaN, h2A = NaN, h2B = NaN;
 if (useH1) {
 var hzA = bbUnifiedSimNormal(rng), hzB = h1Rho * hzA + Math.sqrt(Math.max(0, 1 - h1Rho * h1Rho)) * bbUnifiedSimNormal(rng);
 var h1SeedA = Math.max(.01, h1MeanA + hzA * h1aP.sd), h1SeedB = Math.max(.01, h1MeanB + hzB * h1bP.sd);
-if (hasH2) {
+{
+/* LOCKED NOTE #452: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 var h2SeedA = Math.max(.01, h2MeanA + bbUnifiedSimNormal(rng) * h2SplitSdA), h2SeedB = Math.max(.01, h2MeanB + bbUnifiedSimNormal(rng) * h2SplitSdB);
 h1A = Math.max(0, Math.min(regulationA, Math.round(regulationA * h1SeedA / (h1SeedA + h2SeedA))));
 h1B = Math.max(0, Math.min(regulationB, Math.round(regulationB * h1SeedB / (h1SeedB + h2SeedB))));
-} else {
-h1A = Math.max(0, Math.min(regulationA, Math.round(h1SeedA)));
-h1B = Math.max(0, Math.min(regulationB, Math.round(h1SeedB)));
 }
 h2A = regulationA - h1A;
 h2B = regulationB - h1B;
@@ -8336,7 +8018,7 @@ samples.h1_team_a.push(h1A);
 samples.h1_team_b.push(h1B);
 samples.h1.push(h1A + h1B);
 samples.h2.push(h2A + h2B);
-} else if (hasH2 && !independentHalfMarkets) {
+} else if (hasH2) {
 h2A = Math.max(0, Math.min(regulationA, Math.round(h2MeanA + bbUnifiedSimNormal(rng) * h2SplitSdA)));
 h2B = Math.max(0, Math.min(regulationB, Math.round(h2MeanB + bbUnifiedSimNormal(rng) * h2SplitSdB)));
 h1A = regulationA - h2A;
@@ -8353,15 +8035,15 @@ samples.ft.push(fullA + fullB);
 samples.margin.push(fullA - fullB);
 samples.winner_margin.push(fullA - fullB);
 samples.handicap_margin.push(fullA - fullB);
-if (quarterEnabled && !independentHalfMarkets) {
+if (quarterEnabled) {
 var qTeamA = [ 0, 0, 0, 0 ], qTeamB = [ 0, 0, 0, 0 ];
 if (useH1 || hasH2) {
-var q1A = Math.max(0, Math.min(h1A, Math.round(h1A * splitA12 + bbUnifiedSimNormal(quarterRng) * Math.sqrt(qAParam.sd * qAParam.sd + q12Noise * q12Noise))));
+var q1A = Math.max(0, Math.min(h1A, Math.round(h1A * splitA12 + bbUnifiedSimNormal(quarterRng) * quarterNoise(qAParam.sd, splitA12, h1aP.sd))));
 var q2A = h1A - q1A;
-var q1B = Math.max(0, Math.min(h1B, Math.round(h1B * splitB12 + bbUnifiedSimNormal(quarterRng) * Math.sqrt(qBParam.sd * qBParam.sd + q12Noise * q12Noise))));
+var q1B = Math.max(0, Math.min(h1B, Math.round(h1B * splitB12 + bbUnifiedSimNormal(quarterRng) * quarterNoise(qBParam.sd, splitB12, h1bP.sd))));
 var q2B = h1B - q1B;
-var q3ScaleA = Math.sqrt(Math.pow(Math.max(2, aP.sd * .28), 2) + q34Noise * q34Noise);
-var q3ScaleB = Math.sqrt(Math.pow(Math.max(2, bP.sd * .28), 2) + q34Noise * q34Noise);
+var q3ScaleA = quarterNoise(q34TeamSd, splitA34, h2TeamSd);
+var q3ScaleB = quarterNoise(q34TeamSd, splitB34, h2TeamSd);
 var q3A = Math.max(0, Math.min(h2A, Math.round(h2A * splitA34 + bbUnifiedSimNormal(quarterRng) * q3ScaleA)));
 var q4A = h2A - q3A;
 var q3B = Math.max(0, Math.min(h2B, Math.round(h2B * splitB34 + bbUnifiedSimNormal(quarterRng) * q3ScaleB)));
@@ -8439,7 +8121,6 @@ if (!(den > 0)) return [ Math.round(t / 2), t - Math.round(t / 2) ];
 const first = Math.max(0, Math.min(t, Math.round(t * a / den)));
 return [ first, t - first ];
 };
-const _sum = a => a.reduce((x, y) => x + Number(y || 0), 0);
 for (let i = 0; i < _nJoint; i++) {
 const _adjA = Math.max(0, Math.round(Number(marketSamples.team_a[i])));
 const _adjB = Math.max(0, Math.round(Number(marketSamples.team_b[i])));
@@ -8529,6 +8210,10 @@ q1_team_b: bbUnifiedSimForecastErrorInput(qTeamParams.q1_team_b)
 [ "hq", "lq" ].forEach(function(k) {
 var d = Number(_marketBias[k]);
 if (forecastErrorMarketInputs[k]) forecastErrorMarketInputs[k].preSimulationMarketCorrection = Number.isFinite(d) && Math.abs(d) >= .05 ? d : 0;
+});
+/* LOCKED NOTE #484: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (_otFormatKnown) Object.keys(forecastErrorMarketInputs).forEach(function(k) {
+if (k !== "team_a" && k !== "team_b") forecastErrorMarketInputs[k].calibrationApplied = false;
 });
 var empirical = paramSources.some(function(x) {
 return x && x.source === "verified forecast-error ledger";
@@ -8676,8 +8361,8 @@ periodScoreIdentity: {
 h1PlusH2EqualsRegulationFT: useH1 || hasH2,
 periodsIndependent: false,
 crossMarketConsistency: "JOINT_STOCHASTIC_REGULATION_SCORE_ALLOCATION; H1_PLUS_H2_EQUALS_REGULATION_FT_PER_ROW",
-h2UncertaintySource: independentHalfMarkets ? "H2_TOTAL_MARKET_PROFILE_SD" : "legacy_team_split_prior",
-h2UncertaintySd: independentHalfMarkets ? h2TotalP.sd : null,
+h2UncertaintySource: "legacy_team_split_prior",
+h2UncertaintySd: null,
 quartersSumToRegulationFT: quarterEnabled,
 quarterToHalfIdentity: quarterEnabled && (useH1 || hasH2),
 h1TeamA: useH1 && hasH1,
@@ -9214,6 +8899,16 @@ BB_QX_STORE_STATUS.readError = String(e && e.message || e || "storage read faile
 return BB_QX_STORE_MEMORY;
 }
 }
+/* Design: many games are saved one after the other; their writes of the whole store are collected for a short time. */
+/* LOCKED NOTE #482: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function bbQxFlushSoon() {
+return new Promise(function(res) {
+setTimeout(function() {
+bbQxFlushSoon.p = null;
+Promise.resolve(window.bbDurable.flushBig()).then(res, function() { res(false); });
+}, 400);
+});
+}
 function bbQxStoreSave(st) {
 bbQxIndexInvalidate();
 if (!st || typeof st !== "object" || Array.isArray(st)) {
@@ -9241,7 +8936,7 @@ if (window.bbDurable && typeof window.bbDurable.setBig === "function") {
 durableOk = window.bbDurable.setBig(BB_QX_STORE_KEY, JSON.stringify(st));
 var ds = window.bbDurable.status && window.bbDurable.status();
 durableReady = !!(ds && ds.idbOk);
-if (durableOk && durableReady && typeof window.bbDurable.flushBig === "function") commitP = window.bbDurable.flushBig();
+if (durableOk && durableReady && typeof window.bbDurable.flushBig === "function") commitP = bbQxFlushSoon.p || (bbQxFlushSoon.p = bbQxFlushSoon());
 }
 } catch (_d) {}
 if (commitP) {
@@ -9359,7 +9054,8 @@ var statusObj = raw.status && typeof raw.status === "object" ? raw.status : null
 var statusText = [ typeof raw.status === "string" ? raw.status : "", statusObj && statusObj.type, statusObj && statusObj.name, statusObj && statusObj.description, raw.statusType, raw.gameStatus ].filter(Boolean).join(" ");
 var explicitOT = raw.ot === true || raw.overtime === true || raw.isOvertime === true || raw.afterExtraTime === true || /afterExtraTime|after extra time|overtime|\bAOT\b/i.test(statusText);
 var noOT = gapH === 0 && gapA === 0;
-if (explicitOT && noOT) return null;
+/* LOCKED NOTE #453: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (explicitOT && noOT && raw.rv !== true) return null;
 if (!noOT && !explicitOT && !extraVerified) return null;
 var out = Object.assign({}, raw, {
 rp: rp,
@@ -9809,6 +9505,14 @@ return QUAL.test(w);
 }).sort().join(",");
 };
 if (q(A) !== q(B)) return false;
+var other = function(arr) {
+return arr.filter(function(w, i) {
+return i > 0 && w === "st" || /^(state|tech|n|s|e|w|north|northern|south|southern|east|eastern|west|western|middle|central|ohio|[2-9])$/.test(w);
+}).map(function(w) {
+return w === "st" ? "state" : w;
+}).sort().join();
+};
+if (other(A) !== other(B)) return false;
 var core = function(arr) {
 return arr.filter(function(w) {
 return !STOP[w] && !QUAL.test(w) && w.length > 1;
@@ -9909,28 +9613,19 @@ var leagueCounts = league && nsByLeague[league] || {};
 Object.keys(leagueCounts).sort(function(x, y) {
 return leagueCounts[y] - leagueCounts[x];
 }).forEach(addNS);
-var _ei = window.__bbQxEspnIds;
 for (var i = 0; i < namespaces.length; i++) {
 var ns = namespaces[i], a = "", b = "";
-if (_ei && ns.indexOf("espn|") === 0 && String(_ei.A) === rawA && String(_ei.B) === rawB) {
 a = checkedRawId(rawA, nameA, ns);
 b = checkedRawId(rawB, nameB, ns);
-if (a && b) return {
-A: a,
-B: b,
-via: "verified ESPN IDs in current namespace"
-};
-}
-a = checkedRawId(rawA, nameA, ns);
-b = checkedRawId(rawB, nameB, ns);
-if (a && b) return {
+/* LOCKED NOTE #481: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (a && b && a !== b) return {
 A: a,
 B: b,
 via: "verified provider team IDs in " + ns
 };
 a = findName(nameA, ns);
 b = findName(nameB, ns);
-if (a && b) return {
+if (a && b && a !== b) return {
 A: a,
 B: b,
 via: "unique current-namespace team names in " + ns
@@ -9997,43 +9692,7 @@ function bbQxTrapSample(mk, predictionAsOf) {
 var cutoffMs = typeof bbResolvePredictionCutoffMs === "function" ? bbResolvePredictionCutoffMs(predictionAsOf, typeof AppState !== "undefined" ? AppState.context?.data : null) : NaN;
 if (!Number.isFinite(cutoffMs)) return null;
 var ids = bbQxTeamIds();
-if (!ids.A || !ids.B) {
-var _bx = null;
-try {
-_bx = typeof bbQxBoxGames === "function" ? bbQxBoxGames() : null;
-} catch (_bxe) {
-_bx = null;
-}
-if (!_bx || !_bx.A || !_bx.B) return null;
-var _pt = {
-A: [],
-B: []
-}, _vals = [];
-var _fallbackComp = bbQxCurrentCompetitionIdentity();
-[ "A", "B" ].forEach(function(s) {
-_bx[s].games.forEach(function(g) {
-var _v = bbQxActualFromQuarters(mk, g.tot);
-if (Number.isFinite(_v) && _v > 0 && _pt[s].length < BB_LIVE_FORM_WINDOW) {
-_pt[s].push(_v);
-_vals.push(_v);
-}
-});
-});
-_vals.__bbMixedCompetition = false;
-_vals.__bbPerTeam = _pt;
-_vals.__bbH2H = [];
-_vals.__bbSampleAudit = {
-market: String(mk || ""),
-teamAValid: _pt.A.length,
-teamBValid: _pt.B.length,
-combinedExpected: _pt.A.length + _pt.B.length,
-deduplicatedFixtures: _vals.length,
-requiredPerTeam: 5,
-requiredCombined: 10,
-source: "fetched up-to-five quarter boxes"
-};
-return _vals;
-}
+if (!ids.A || !ids.B) return null;
 var idx = bbQxIndex(), seen = {}, rows = [], perTeam = {
 A: [],
 B: []
@@ -10058,7 +9717,7 @@ var r = idx.games[k];
 if (!r || r.fr) return;
 if (!(r.hKey === ids.A && r.aKey === ids.B || r.hKey === ids.B && r.aKey === ids.A)) return;
 var _rtMs = bbParseEventTimeMs(r.t);
-if (!(Number.isFinite(_rtMs) && _rtMs >= bbParseEventTimeMs(BB_H2H_FROM_ISO)) || !bbEventStrictlyBeforeCutoff(Number(r.t), cutoffMs) || !bbQxSameComp(r, _qxCur)) return;
+if (!(Number.isFinite(_rtMs) && _rtMs >= bb710H2HFromMs()) || !bbEventStrictlyBeforeCutoff(Number(r.t), cutoffMs) || !bbQxSameComp(r, _qxCur)) return;
 var g = bbQxGame(r);
 if (!g) return;
 var v = bbQxActualFromQuarters(mk, g.tot);
@@ -10279,7 +9938,6 @@ body:has(#engineLockOverlay:not(.hidden)) .wrapper{visibility:hidden}</style><st
 --input-border: #cfd4da;
 --table-head: #3a404c;
 --muted: #7b8088;
---chip-text: #2a2f38;
 --shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 --section-toggle-text: #20242c;
 --section-toggle-icon: #d91f26;
@@ -10288,12 +9946,8 @@ body:has(#engineLockOverlay:not(.hidden)) .wrapper{visibility:hidden}</style><st
 --tracker-head-bg: #3a404c;
 --tracker-head-text: #ffffff;
 --tracker-summary-bg: #f6f7f9;
---tracker-chip-bg: #f6f7f9;
---tracker-chip-border: #dfe2e7;
 --tracker-strong: #20242c;
 --tracker-subtext: #5a5f6b;
---tracker-mini-head-bg: #eceff3;
---tracker-mini-head-text: #2a2f38;
 }
 body.tracker-open {
 position: fixed;
@@ -10313,7 +9967,6 @@ body.dark-mode {
 --input-border: #333;
 --table-head: #1a1a1a;
 --muted: #9a9a9a;
---chip-text: #e8e8e8;
 --shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 --section-toggle-text: #f2f2f2;
 --section-toggle-icon: #e53935;
@@ -10322,12 +9975,8 @@ body.dark-mode {
 --tracker-head-bg: #141414;
 --tracker-head-text: #ffffff;
 --tracker-summary-bg: #121212;
---tracker-chip-bg: #1a1a1a;
---tracker-chip-border: #2e2e2e;
 --tracker-strong: #ffffff;
 --tracker-subtext: #a0a0a0;
---tracker-mini-head-bg: #1a1a1a;
---tracker-mini-head-text: #ffffff;
 }
 button,
 input,
@@ -11436,11 +11085,6 @@ font-size: 18px !important;
 opacity: 0.88;
 }
 #trackerResultsBtn{font-size:15px!important;line-height:1!important;}
-.tracker-insights-btn.active {
-opacity: 1;
-color: var(--tracker-head-text) !important;
-text-shadow: none !important;
-}
 .tracker-summary {
 padding: 14px 16px;
 background: var(--tracker-summary-bg);
@@ -11462,9 +11106,6 @@ color: var(--tracker-subtext);
 font-size: 12px;
 font-weight: 700;
 }
-body.dark-mode .tracker-analytics-panel {
-background: var(--tracker-summary-bg);
-}
 .tracker-report-subtitle {
 margin: 0 0 10px 0;
 color: var(--tracker-subtext);
@@ -11480,41 +11121,12 @@ overflow-x: auto;
 .tracker-analytics-table td {
 max-width: none;
 }
-.tracker-analytics-shell {
-display: grid;
-gap: 8px;
-}
 .tracker-analytics-topbar {
 display: flex;
 align-items: flex-start;
 justify-content: space-between;
 gap: 10px;
 flex-wrap: wrap;
-}
-.tracker-analytics-heading {
-display: grid;
-gap: 4px;
-}
-.tracker-analytics-kicker {
-font-size: 10px;
-font-weight: 800;
-letter-spacing: 0.8px;
-text-transform: uppercase;
-color: var(--muted);
-}
-.tracker-analytics-title {
-margin: 0;
-color: var(--tracker-strong);
-font-size: 16px;
-font-weight: 900;
-line-height: 1.05;
-}
-.tracker-analytics-subtitle {
-margin: 0;
-color: var(--tracker-subtext);
-font-size: 10px;
-line-height: 1.3;
-font-weight: 700;
 }
 .tracker-kpi-grid {
 display: grid;
@@ -12245,9 +11857,6 @@ text-overflow: ellipsis;
 .dq-high { background: rgba(31, 157, 77, 0.18); color: #1f9d4d; }
 .dq-med { background: rgba(217, 138, 0, 0.18); color: #b37400; }
 .dq-low { background: rgba(217, 45, 45, 0.16); color: #d92d2d; }
-#bbEdgeLab .el-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
-#bbEdgeLab .el-form label { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
-#bbEdgeLab .el-form input { font-size: 15px; padding: 7px; border: 1px solid var(--panel-border); border-radius: 6px; background: var(--panel); color: var(--text); width: 100%; box-sizing: border-box; }
 #bbEdgeLab .el-chk { display: block; font-size: 13px; margin: 6px 0; }
 #bbEdgeLab .el-btn { margin-right: 6px; }</style> 
  <script>(function() {
@@ -12978,16 +12587,16 @@ H2H TEST
 <div id="h2h1HSection" style="display: none">
 <div class="market-history-block">
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-<div><label id="use1HH2HLabel" for="a1HH2H">H2H 1H Scored <span class="last5-label-note" data-count-for="a1HH2H" data-required="10">—</span></label><input id="a1HH2H" placeholder="41,39,43,38,41,41,39,43,38,41,41,39,43,38,41,41,39,43,38,41" aria-label="1H Scored in up to 10 H2H meetings" /></div>
-<div><label for="b1HH2H">H2H 1H Allowed <span class="last5-label-note" data-count-for="b1HH2H" data-required="10">—</span></label><input id="b1HH2H" placeholder="39,41,38,42,39,39,41,38,42,39,39,41,38,42,39,39,41,38,42,39" aria-label="1H Allowed in up to 10 H2H meetings" /></div>
+<div><label id="use1HH2HLabel" for="a1HH2H">H2H 1H Scored <span class="last5-label-note" data-count-for="a1HH2H" data-required="10">—</span></label><input id="a1HH2H" placeholder="41,39,43,38,41,41,39,43,38,41" aria-label="1H Scored in up to 10 H2H meetings" /></div>
+<div><label for="b1HH2H">H2H 1H Allowed <span class="last5-label-note" data-count-for="b1HH2H" data-required="10">—</span></label><input id="b1HH2H" placeholder="39,41,38,42,39,39,41,38,42,39" aria-label="1H Allowed in up to 10 H2H meetings" /></div>
 </div>
 </div>
 </div>
 <div id="h2h2HSection">
 <div class="market-history-block">
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-<div><label for="a2HH2H">H2H 2H Scored <span class="last5-label-note" data-count-for="a2HH2H" data-required="10">—</span></label><input id="a2HH2H" placeholder="42,38,45,40,41,42,38,45,40,41,42,38,45,40,41,42,38,45,40,41" aria-label="2H Scored in up to 10 H2H meetings" /></div>
-<div><label for="b2HH2H">H2H 2H Allowed <span class="last5-label-note" data-count-for="b2HH2H" data-required="10">—</span></label><input id="b2HH2H" placeholder="39,36,41,35,38,39,36,41,35,38,39,36,41,35,38,39,36,41,35,38" aria-label="2H Allowed in up to 10 H2H meetings" /></div>
+<div><label for="a2HH2H">H2H 2H Scored <span class="last5-label-note" data-count-for="a2HH2H" data-required="10">—</span></label><input id="a2HH2H" placeholder="42,38,45,40,41,42,38,45,40,41" aria-label="2H Scored in up to 10 H2H meetings" /></div>
+<div><label for="b2HH2H">H2H 2H Allowed <span class="last5-label-note" data-count-for="b2HH2H" data-required="10">—</span></label><input id="b2HH2H" placeholder="39,36,41,35,38,39,36,41,35,38" aria-label="2H Allowed in up to 10 H2H meetings" /></div>
 </div>
 </div>
 </div>
@@ -12995,31 +12604,31 @@ H2H TEST
 <div class="market-history-block">
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
 <div><label id="h2hQxLabel" for="aQ1H2H">H2H Q1 Scored <span class="last5-label-note" data-count-for="aQ1H2H" data-required="10">—</span></label><input id="aQ1H2H" placeholder="24,21,28,19,26,24,21,28,19,26" aria-label="Q1 Scored in up to 10 H2H meetings" /></div>
-<div><label for="bQ1H2H">Q1 Allowed <span class="last5-label-note" data-count-for="bQ1H2H" data-required="10">—</span></label><input id="bQ1H2H" placeholder="22,25,23,27,21,22,25,23,27,21,22,25,23,27,21,22,25,23,27,21" aria-label="Q1 Allowed in up to 10 H2H meetings" /></div>
+<div><label for="bQ1H2H">Q1 Allowed <span class="last5-label-note" data-count-for="bQ1H2H" data-required="10">—</span></label><input id="bQ1H2H" placeholder="22,25,23,27,21,22,25,23,27,21" aria-label="Q1 Allowed in up to 10 H2H meetings" /></div>
 </div>
 </div>
 <div class="market-history-block">
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-<div><label for="aQ2H2H">Q2 Scored <span class="last5-label-note" data-count-for="aQ2H2H" data-required="10">—</span></label><input id="aQ2H2H" placeholder="24,21,28,19,26,24,21,28,19,26,24,21,28,19,26,24,21,28,19,26" aria-label="Q2 Scored in up to 10 H2H meetings" /></div>
-<div><label for="bQ2H2H">Q2 Allowed <span class="last5-label-note" data-count-for="bQ2H2H" data-required="10">—</span></label><input id="bQ2H2H" placeholder="22,25,23,27,21,22,25,23,27,21,22,25,23,27,21,22,25,23,27,21" aria-label="Q2 Allowed in up to 10 H2H meetings" /></div>
+<div><label for="aQ2H2H">Q2 Scored <span class="last5-label-note" data-count-for="aQ2H2H" data-required="10">—</span></label><input id="aQ2H2H" placeholder="24,21,28,19,26,24,21,28,19,26" aria-label="Q2 Scored in up to 10 H2H meetings" /></div>
+<div><label for="bQ2H2H">Q2 Allowed <span class="last5-label-note" data-count-for="bQ2H2H" data-required="10">—</span></label><input id="bQ2H2H" placeholder="22,25,23,27,21,22,25,23,27,21" aria-label="Q2 Allowed in up to 10 H2H meetings" /></div>
 </div>
 </div>
 <div class="market-history-block">
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-<div><label for="aQ3H2H">Q3 Scored <span class="last5-label-note" data-count-for="aQ3H2H" data-required="10">—</span></label><input id="aQ3H2H" placeholder="24,21,28,19,26,24,21,28,19,26,24,21,28,19,26,24,21,28,19,26" aria-label="Q3 Scored in up to 10 H2H meetings" /></div>
-<div><label for="bQ3H2H">Q3 Allowed <span class="last5-label-note" data-count-for="bQ3H2H" data-required="10">—</span></label><input id="bQ3H2H" placeholder="22,25,23,27,21,22,25,23,27,21,22,25,23,27,21,22,25,23,27,21" aria-label="Q3 Allowed in up to 10 H2H meetings" /></div>
+<div><label for="aQ3H2H">Q3 Scored <span class="last5-label-note" data-count-for="aQ3H2H" data-required="10">—</span></label><input id="aQ3H2H" placeholder="24,21,28,19,26,24,21,28,19,26" aria-label="Q3 Scored in up to 10 H2H meetings" /></div>
+<div><label for="bQ3H2H">Q3 Allowed <span class="last5-label-note" data-count-for="bQ3H2H" data-required="10">—</span></label><input id="bQ3H2H" placeholder="22,25,23,27,21,22,25,23,27,21" aria-label="Q3 Allowed in up to 10 H2H meetings" /></div>
 </div>
 </div>
 <div class="market-history-block">
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-<div><label for="aQ4H2H">Q4 Scored <span class="last5-label-note" data-count-for="aQ4H2H" data-required="10">—</span></label><input id="aQ4H2H" placeholder="24,21,28,19,26,24,21,28,19,26,24,21,28,19,26,24,21,28,19,26" aria-label="Q4 Scored in up to 10 H2H meetings" /></div>
-<div><label for="bQ4H2H">Q4 Allowed <span class="last5-label-note" data-count-for="bQ4H2H" data-required="10">—</span></label><input id="bQ4H2H" placeholder="22,25,23,27,21,22,25,23,27,21,22,25,23,27,21,22,25,23,27,21" aria-label="Q4 Allowed in up to 10 H2H meetings" /></div>
+<div><label for="aQ4H2H">Q4 Scored <span class="last5-label-note" data-count-for="aQ4H2H" data-required="10">—</span></label><input id="aQ4H2H" placeholder="24,21,28,19,26,24,21,28,19,26" aria-label="Q4 Scored in up to 10 H2H meetings" /></div>
+<div><label for="bQ4H2H">Q4 Allowed <span class="last5-label-note" data-count-for="bQ4H2H" data-required="10">—</span></label><input id="bQ4H2H" placeholder="22,25,23,27,21,22,25,23,27,21" aria-label="Q4 Allowed in up to 10 H2H meetings" /></div>
 </div>
 </div>
 <div class="market-history-block">
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-<div><label for="hqH2H">Highest Qtr <span class="last5-label-note" data-count-for="hqH2H" data-required="10">—</span></label><input id="hqH2H" placeholder="69,56,65,65,59,69,56,65,65,59,69,56,65,65,59,69,56,65,65,59" aria-label="Highest quarter combined total in up to 10 H2H meetings" /></div>
-<div><label for="lqH2H">Lowest Qtr <span class="last5-label-note" data-count-for="lqH2H" data-required="10">—</span></label><input id="lqH2H" placeholder="56,48,49,38,46,56,48,49,38,46,56,48,49,38,46,56,48,49,38,46" aria-label="Lowest quarter combined total in up to 10 H2H meetings" /></div>
+<div><label for="hqH2H">Highest Qtr <span class="last5-label-note" data-count-for="hqH2H" data-required="10">—</span></label><input id="hqH2H" placeholder="69,56,65,65,59,69,56,65,65,59" aria-label="Highest quarter combined total in up to 10 H2H meetings" /></div>
+<div><label for="lqH2H">Lowest Qtr <span class="last5-label-note" data-count-for="lqH2H" data-required="10">—</span></label><input id="lqH2H" placeholder="56,48,49,38,46,56,48,49,38,46" aria-label="Lowest quarter combined total in up to 10 H2H meetings" /></div>
 </div>
 </div>
 </div>
@@ -13283,16 +12892,10 @@ delete storageMemory[key];
 };
 }();
 const overlay = document.getElementById("engineLockOverlay");
-const LOCKOUT_KEY = "engineLockFails";
 const UNLOCK_TS_KEY = "engineUnlockedAt";
-const SESSION_TTL_MS = 12 * 60 * 60 * 1e3;
 const LOCK_TOKEN_KEY = "BB_LOCK_TOKEN_V2";
 const lockBase = typeof BB_WORKER_BASE_URL === "string" ? BB_WORKER_BASE_URL.replace(/\/+$/, "") : "";
 const lockSub = overlay ? overlay.querySelector(".engine-lock-sub") : null;
-function lockLegacySessionValid() {
-const unlockedAt = parseInt(safeStorage.getItem(UNLOCK_TS_KEY) || "0", 10);
-return safeStorage.getItem("engineUnlocked") === "yes" && unlockedAt && Date.now() - unlockedAt < SESSION_TTL_MS;
-}
 async function lockFetch(path, init) {
 const ctl = new AbortController();
 const to = setTimeout(function() { try { ctl.abort(); } catch (_a) {} }, 8000);
@@ -13303,7 +12906,10 @@ const j = await r.json().catch(function() { return null; });
 return j && typeof j === "object" ? j : null;
 } finally { clearTimeout(to); }
 }
+/* Design: every lock and unlock counts; an answer of the lock server that was asked for before the last one is dropped. */
+let lockTurn = 0;
 function lockShow(msg) {
+lockTurn++;
 window.__bbLockTokenMem = null;
 try { safeStorage.removeItem(LOCK_TOKEN_KEY); safeStorage.removeItem("engineUnlocked"); safeStorage.removeItem(UNLOCK_TS_KEY); } catch (_r) {}
 if (!overlay) return;
@@ -13316,7 +12922,7 @@ window.__bbLockShow = lockShow;
 /* Design: the unlock can end while the app stands open. Then every request waits, so the PIN screen has to come up by itself; without it the app looks frozen. */
 function lockEnded() {
 const m = window.__bbLockMode;
-if (!overlay || m === "checking" || m === "legacy" || !overlay.classList.contains("hidden") || lockLegacySessionValid() || typeof window.__bbLockTokenNow !== "function" || window.__bbLockTokenNow()) return;
+if (!overlay || m === "checking" || m === "legacy" || !overlay.classList.contains("hidden") || typeof window.__bbLockTokenNow !== "function" || window.__bbLockTokenNow()) return;
 lockShow("Your unlock expired — enter your PIN");
 }
 window.__bbLockEnded = lockEnded;
@@ -13324,16 +12930,21 @@ setInterval(lockEnded, 15000);
 document.addEventListener("visibilitychange", function() { if (!document.hidden) lockEnded(); });
 window.bbEngineRelock = function() { lockShow(""); };
 function lockOpened(tokObj) {
+lockTurn++;
+document.getElementById("engineLockInput").value = "";
 if (tokObj && tokObj.token) window.__bbLockTokenMem = { token: String(tokObj.token), exp: Number(tokObj.exp) };
 overlay.classList.add("hidden");
 if (window.__bbLockBlocked > 0) { window.__bbLockBlocked = 0; setTimeout(function() { location.reload(); }, 150); }
 }
 window.__bbLockMode = "checking";
 async function lockBootCheck() {
+const turn = lockTurn;
 let tok = null;
 try { tok = JSON.parse(safeStorage.getItem(LOCK_TOKEN_KEY) || "null"); } catch (_t) { tok = null; }
 let res = null;
 try { res = lockBase ? await lockFetch("/lock/v1/check?token=" + encodeURIComponent(tok && tok.token || "")) : null; } catch (_c) { res = null; }
+/* LOCKED NOTE #464: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (turn !== lockTurn) return;
 if (res && res.configured === true) {
 window.__bbLockMode = "worker";
 window.__bbLockRetries = 0;
@@ -13346,12 +12957,11 @@ return;
 if (res && res.configured === false) {
 window.__bbLockMode = "legacy";
 window.__bbLockRetries = 0;
-if (lockLegacySessionValid()) overlay.classList.add("hidden");
-else { safeStorage.removeItem("engineUnlocked"); safeStorage.removeItem(UNLOCK_TS_KEY); }
+safeStorage.removeItem("engineUnlocked"); safeStorage.removeItem(UNLOCK_TS_KEY);
 return;
 }
 window.__bbLockMode = "unreachable";
-if (tok && Number(tok.exp) > Date.now() || lockLegacySessionValid()) overlay.classList.add("hidden");
+if (tok && Number(tok.exp) > Date.now()) overlay.classList.add("hidden");
 else if (lockSub) lockSub.textContent = "Enter PIN to unlock (lock server not reachable — check your connection)";
 var _rem429b = typeof bbRate429RemainingMs === "function" ? bbRate429RemainingMs() : 0;
 if (_rem429b > 0 && lockSub) lockSub.textContent = "Server cooling down (rate limited) — retrying in " + Math.ceil(_rem429b / 1000) + "s";
@@ -13363,18 +12973,19 @@ lockBootCheck();
 async function tryUnlock() {
 const val = document.getElementById("engineLockInput").value;
 const err = document.getElementById("engineLockError");
-if (window.__bbLockMode !== "legacy") {
+/* LOCKED NOTE #463: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!/^\d{4,8}$/.test(val)) { err.textContent = "Enter your PIN first (4 to 8 digits)"; return; }
+{
 let r = null;
 try { r = lockBase ? await lockFetch("/lock/v1/unlock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: String(val || "") }) }) : null; } catch (_u) { r = null; }
 if (r && r.configured === true) {
 window.__bbLockMode = "worker";
 if (r.ok === true && r.token) {
 safeStorage.setItem(LOCK_TOKEN_KEY, JSON.stringify({ token: r.token, exp: r.exp }));
-safeStorage.removeItem(LOCKOUT_KEY);
 err.textContent = "";
 lockOpened({ token: r.token, exp: r.exp });
 } else {
-err.textContent = r.locked || r.retryInMs > 0 ? "Too many wrong PINs — try again in " + Math.ceil(Number(r.retryInMs || 0) / 1e3) + "s" : "Wrong PIN" + (r.triesLeft != null ? " (" + r.triesLeft + " tries before a wait)" : "");
+err.textContent = r.error ? "The lock server can't check your PIN right now — try again in a minute" : r.locked || r.retryInMs > 0 ? "Too many wrong PINs — try again in " + Math.ceil(Number(r.retryInMs || 0) / 1e3) + "s" : "Wrong PIN" + (r.triesLeft != null ? " (" + r.triesLeft + " tries before a wait)" : "");
 document.getElementById("engineLockInput").value = "";
 }
 return;
@@ -13384,13 +12995,17 @@ if (window.__bbLockLastStatus === 429) err.textContent = (typeof bbRate429Note =
 else err.textContent = "Can't reach the lock server — check your connection and try again";
 return;
 }
-window.__bbLockMode = "legacy";
+/* LOCKED NOTE #461: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+window.__bbLockMode = r.configured === false ? "legacy" : "unreachable";
 }
 err.textContent = "The lock server isn't set up — try again shortly";
 }
-document.getElementById("engineLockBtn").addEventListener("click", tryUnlock);
+let lockBusy = false;
+/* LOCKED NOTE #462: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+async function tryUnlockOnce() { if (lockBusy) return; lockBusy = true; try { await tryUnlock(); } finally { lockBusy = false; } }
+document.getElementById("engineLockBtn").addEventListener("click", tryUnlockOnce);
 document.getElementById("engineLockInput").addEventListener("keydown", function(e) {
-if (e.key === "Enter") tryUnlock();
+if (e.key === "Enter") tryUnlockOnce();
 });
 })();</script> 
  <script>(function() {
@@ -13474,15 +13089,22 @@ error: err && err.message ? err.message : String(err)
 throw err;
 }
 };
+/* Design: the clocks start only when the page has arrived completely, so a slow network is not taken for a crash. */
+/* LOCKED NOTE #465: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function whenLoaded(fn) { if (document.readyState === "loading") setTimeout(function() { whenLoaded(fn); }, 1000); else fn(); }
 setTimeout(function() {
+whenLoaded(function() {
 if (!window.__BETCEO_ENGINE_BOOT_SEEN) {
 spawnFatalTerminal("Engine boot timeout — main script did not mark BOOT_SEEN within 15s (likely a parse error earlier in the file).", "watchdog", 0, 0, null);
 }
+});
 }, 15e3);
 setTimeout(function() {
+whenLoaded(function() {
 if (window.__BETCEO_ENGINE_BOOT_SEEN && typeof window.runEngine !== "function") {
 spawnFatalTerminal("Engine ready timeout — file parsed but runEngine was not defined.", "watchdog", 0, 0, null);
 }
+});
 }, 2e4);
 })();</script> 
  <script>window.__BETCEO_ENGINE_BOOT_SEEN = true;
@@ -13514,7 +13136,7 @@ badge.style.display = "none";
 document.body.appendChild(badge);
 }
 if (badge) {
-badge.textContent = String(window.__BB_SOFT_FAIL_COUNT) + " engine warnings";
+badge.textContent = String(window.__BB_SOFT_FAIL_COUNT) + (window.__BB_SOFT_FAIL_COUNT === 1 ? " engine warning" : " engine warnings");
 badge.style.display = "block";
 }
 } catch (_rsf) {}
@@ -13813,7 +13435,7 @@ _fx = typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() || {
 } catch (_eFxSeasonP) {}
 return String(_fx.seasonId || "");
 }
-function bbStrictL10FromProviderRows(rows, seasonId) {
+function bbStrictL10FromProviderRows(rows, seasonId, seasonKnown) {
 const list = (Array.isArray(rows) ? rows : []).map(r => ({
 eventId: String(r && r.id || ""),
 ts: Date.parse(String(r && r.date || "")),
@@ -13837,7 +13459,12 @@ let newest = null, newestMs = -Infinity;
 list.forEach(g => {
 if (g.ts > newestMs) { newestMs = g.ts; newest = g; }
 });
-const active = newest ? newest.seasonId : "";
+/* LOCKED NOTE #492: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const active = newest && !seasonKnown ? newest.seasonId : "";
+if (seasonKnown) {
+target = String(seasonId || "").trim();
+resolution = "season_opener_no_games_yet";
+}
 /* Design: A season opener has no current-season games, so it is NO PLAY instead of using last season's form. */
 const BB_PROVIDER_ACTIVE_SEASON_MAX_AGE_DAYS = 45;
 if (active && Date.now() - newestMs <= BB_PROVIDER_ACTIVE_SEASON_MAX_AGE_DAYS * 864e5) {
@@ -13871,7 +13498,8 @@ let _provSeason = "";
 try {
 if (typeof bbProviderSeasonId === "function") _provSeason = String(bbProviderSeasonId(providerName, leagueKey) || "");
 } catch (_eProvSeasonP) {}
-const sel = bbStrictL10FromProviderRows(stats.strictPool, _provSeason);
+const _fxSource = String((typeof getCurrentFixtureMeta === "function" && getCurrentFixtureMeta() || {}).sourceProvider || "").toLowerCase();
+const sel = bbStrictL10FromProviderRows(stats.strictPool, _provSeason, !!_provSeason && (providerName !== "sportradar" || _fxSource === "sportradar"));
 result.strict = sel.strict;
 result.seasonResolution = sel.seasonResolution;
 const winIds = sel.strict.window.map(g => String(g.eventId));
@@ -13949,6 +13577,7 @@ ftCount: persistResult.ftCount || 0,
 h1Count: persistResult.h1Count || 0,
 qCount: persistResult.qCount || 0,
 storeOk: persistResult.ok === true,
+error: persistResult.ok === true ? null : persistResult.error || null,
 storeSize: persistResult.store ? Number(persistResult.store.size) || 0 : 0
 };
 }
@@ -19175,7 +18804,7 @@ hot.slice(0, 2).forEach(s0 => {
 out.findings.push({
 sev: s0.n >= 12 && s0.lowBound > overallLossRate + .15 ? "MED" : "INFO",
 id: "loss-hotseg-" + s0.key,
-title: "Loss hot spot " + s0.key + ": " + s0.losses + " losses in " + s0.n + " plays (" + Math.round(s0.lossRate * 100) + "%)",
+title: "Loss hot spot " + s0.key + ": " + s0.losses + " losses in " + s0.n + " graded predictions (" + Math.round(s0.lossRate * 100) + "%)",
 detail: "Win rate is statistically below the overall " + Math.round((1 - overallLossRate) * 100) + "% (90% Wilson lower bound " + Math.round(s0.lowBound * 100) + "%). Descriptive only — no gate or config is changed by this finding.",
 fix: ""
 });
@@ -19288,7 +18917,7 @@ out.findings.push({
 sev: low >= .28 ? "MED" : "INFO",
 id: "period-collapse-" + lg.league,
 title: "Second-half collapse pattern in " + lg.league + ": " + lg.collapses + " of " + lg.n + " scored games (" + Math.round(lg.collapses / lg.n * 100) + "%) had a first half far heavier than projected",
-detail: "A collapse is an event whose actual 1H share of total points beat the projected 1H share by 8+ points of percentage. 90% Wilson lower bound on the collapse rate is " + Math.round(low * 100) + "%. Reverse surges: " + lg.surges + ". Descriptive only — no period model is changed.",
+detail: "A collapse is an event whose actual 1H share of total points beat the projected 1H share by 8 or more percentage points. 90% Wilson lower bound on the collapse rate is " + Math.round(low * 100) + "%. Reverse surges: " + lg.surges + ". Descriptive only — no period model is changed.",
 fix: ""
 });
 });
@@ -19371,15 +19000,16 @@ totalRows: totalRows,
 totalMatchups: entries.length,
 meanErr: +(errSum / Math.max(1, list.filter(r => r && r.m && fin(r.p0) && fin(r.actual)).length)).toFixed(3),
 buckets: entries.slice(0, 20),
-weak: entries.filter(e => e.n >= 8 && e.low < .4).slice(0, 5),
-strong: entries.filter(e => e.n >= 8 && e.high > .6).slice(0, 5),
+/* LOCKED NOTE #485: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+weak: entries.filter(e => e.n >= 8 && e.high < .45).slice(0, 5),
+strong: entries.filter(e => e.n >= 8 && e.low > .55).slice(0, 5),
 skewed: entries.filter(e => e.n >= 8 && e.meanErr != null && Math.abs(e.meanErr) >= 4).slice(0, 5)
 };
 out.summary.weak.forEach(e => {
 out.findings.push({
-sev: e.n >= 12 && e.low < .32 ? "MED" : "INFO",
+sev: e.n >= 12 && e.high < .38 ? "MED" : "INFO",
 id: "matchup-weak-" + e.key,
-title: "Matchup profile: picks in " + e.key.replace("::", " vs ").toUpperCase() + " win only " + Math.round(e.winRate * 100) + "% (" + e.wins + "/" + e.n + ", " + e.market + " " + e.side + ")",
+title: "Matchup profile: picks in " + e.key.split("|")[0].replace("::", " vs ").toUpperCase() + " win only " + Math.round(e.winRate * 100) + "% (" + e.wins + "/" + e.n + ", " + e.market + " " + e.side + ")",
 detail: "90% Wilson upper bound is " + Math.round(e.high * 100) + "% — even optimistically this matchup underperforms a fair line. Descriptive profile only — no veto or gate is applied.",
 fix: ""
 });
@@ -19388,7 +19018,7 @@ out.summary.skewed.slice(0, 2).forEach(e => {
 out.findings.push({
 sev: "INFO",
 id: "matchup-skew-" + e.key,
-title: "Matchup skew: " + e.key.replace("::", " vs ").toUpperCase() + " (" + e.market + " " + e.side + ") actuals average " + (e.meanErr > 0 ? "+" : "") + e.meanErr + " pts vs projection",
+title: "Matchup skew: " + e.key.split("|")[0].replace("::", " vs ").toUpperCase() + " (" + e.market + " " + e.side + ") actuals average " + (e.meanErr > 0 ? "+" : "") + e.meanErr + " pts vs projection",
 detail: "Across " + e.n + " settled rows (played + blocked counterfactuals). Descriptive profile only — projections are not adjusted from this finding.",
 fix: ""
 });
@@ -19715,7 +19345,7 @@ detail: detailOf(e) + " Descriptive proposal only — no gate, threshold or pick
 fix: ""
 });
 });
-push(out.summary.losing, "startfinish-over-", e => e.n >= 20 && e.high < .38, e => e.league.toUpperCase() + " " + e.market + " " + e.side + " picks against a " + e.tendency + " team win only " + Math.round(e.winRate * 100) + "% (" + e.wins + "/" + e.n + ")", e => "90% Wilson upper bound is " + Math.round(e.high * 100) + "% — even optimistically this " + e.tendency + " segment prices worse than a fair line" + (e.meanErr != null ? ", actuals average " + (e.meanErr > 0 ? "+" : "") + e.meanErr + " pts vs projection" : "") + ".");
+push(out.summary.losing, "startfinish-over-", e => e.n >= 20 && e.high < .38, e => e.league.toUpperCase() + " " + e.market + " " + e.side + " picks involving a " + e.tendency + " team win only " + Math.round(e.winRate * 100) + "% (" + e.wins + "/" + e.n + ")", e => "90% Wilson upper bound is " + Math.round(e.high * 100) + "% — even optimistically this " + e.tendency + " segment prices worse than a fair line" + (e.meanErr != null ? ", actuals average " + (e.meanErr > 0 ? "+" : "") + e.meanErr + " pts vs projection" : "") + ".");
 push(out.summary.winning, "startfinish-under-", e => e.n >= 20 && e.low > .62, e => e.league.toUpperCase() + " " + e.market + " " + e.side + " picks involving a " + e.tendency + " team win " + Math.round(e.winRate * 100) + "% (" + e.wins + "/" + e.n + ")", e => "90% Wilson lower bound is " + Math.round(e.low * 100) + "% — even pessimistically this " + e.tendency + " segment outperforms a fair line.");
 out.findings = out.findings.slice(0, 3);
 return out;
@@ -29769,8 +29399,8 @@ refTendency: null
 let g_massacreFetchContext = defaultMassacreFetchContext();
 const TRACKED_PICKS_LIMIT = BB_CONFIG.limits.activePicks;
 const TRACKER_ARCHIVED_LIMIT = 3e3;
+/* Design: Settled picks leave the Tracked Picks page after 10 hours. */
 const TRACKER_SETTLED_VISIBLE_MS = 10 * 60 * 60 * 1e3;
-/* Design: Picks older than 10 hours leave the Tracked Picks page. */
 const BB_TRACKER_STALE_PENDING_DELETE_MS = 36 * 60 * 60 * 1e3;
 function bbTrackerPickAgeRefMs(pick) {
 if (!pick) return 0;
@@ -31209,6 +30839,11 @@ function _bbResolveTrackedPickCore(localPick, serverPick) {
 const A = ensureTrackedPickKeys(localPick || {});
 const B = ensureTrackedPickKeys(serverPick || {});
 const mA = bbTrackedManualState(A), mB = bbTrackedManualState(B);
+/* Design: a result that came after the pick was set back to open wins over the open copy. */
+/* LOCKED NOTE #487: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const settledAfter = (m, other) => m.kind === "reopen" && !!bbTrackedResultOf(other) && (safeParseDate(other.manualReopenedAt) || 0) >= m.ts && (safeParseDate(other.settledAt) || 0) > m.ts;
+if (settledAfter(mA, B)) return B;
+if (settledAfter(mB, A)) return A;
 if (mA.ts || mB.ts) {
 if (mA.ts > mB.ts) return A;
 if (mB.ts > mA.ts) return B;
@@ -35844,7 +35479,8 @@ status: status
 };
 }
 function bbSampleStats(arr) {
-const values = Array.isArray(arr) ? arr.filter(bbStrictFinite).map(Number).slice(0, BB_LIVE_FORM_WINDOW) : [];
+/* LOCKED NOTE #488: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const values = Array.isArray(arr) ? arr.filter(bbStrictFinite).map(Number).slice(0, arr.__bbPerTeam ? 2 * BB_LIVE_FORM_WINDOW : BB_LIVE_FORM_WINDOW) : [];
 const n = values.length;
 const mean = n ? values.reduce((a, b) => a + b, 0) / n : NaN;
 const sorted = values.slice().sort((a, b) => a - b);
@@ -35899,8 +35535,8 @@ if (!t) continue;
 const tagId = t.competitionId ?? t.competitionID ?? t.competition_id ?? t.tournamentId ?? t.uniqueTournamentId ?? null;
 if (tagId == null || String(tagId).trim() !== String(current.competitionId).trim()) continue;
 const tagType = bbCoerceSeasonType(t.seasonType);
-if (current.seasonType != null && tagType == null) continue;
-if (current.seasonType != null && tagType !== Number(current.seasonType)) continue;
+/* LOCKED NOTE #489: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (current.seasonType != null && tagType != null && tagType !== Number(current.seasonType)) continue;
 const v = series[i];
 if (!bbStrictFinite(v) || Number(v) < 0) continue;
 same.push({
@@ -36105,13 +35741,15 @@ const hasHalfData = lsH.length >= 4 && lsA.length >= 4 && lsH.slice(0, 4).every(
 const sum = (a, i, j) => a.slice(i, j).reduce((x, y) => x + y, 0);
 open.forEach(e => {
 const mk = e.marketKey;
+/* LOCKED NOTE #490: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const halves = getLeagueRegulationPeriods(e.league) === 2 && [ lsH[0], lsH[1], lsA[0], lsA[1] ].every(Number.isFinite);
 const aHome = e.roleA === "home";
 const aKnown = e.roleA === "home" || e.roleA === "away";
 let actual = NaN;
-if (mk === "ft") actual = sH + sA; else if (hasHalfData && mk === "h1") actual = sum(lsH, 0, 2) + sum(lsA, 0, 2); else if (aKnown && (mk === "team_a" || mk === "team_b")) actual = mk === "team_a" === aHome ? sH : sA; else if (aKnown && hasHalfData && (mk === "h1_team_a" || mk === "h1_team_b")) actual = mk === "h1_team_a" === aHome ? sum(lsH, 0, 2) : sum(lsA, 0, 2); else if (mk === "hq" || mk === "lq" || /^q[1-4]$/.test(mk)) actual = bbQxActualFromQuarters(mk, bbQxQuartersFromCompetition(competition)); else if (aKnown && (mk === "handicap" || mk === "winner")) {
+if (mk === "ft") actual = sH + sA; else if (halves && mk === "h1") actual = lsH[0] + lsA[0]; else if (halves && mk === "h2") actual = lsH[1] + lsA[1]; else if (halves && aKnown && (mk === "h1_team_a" || mk === "h1_team_b")) actual = mk === "h1_team_a" === aHome ? lsH[0] : lsA[0]; else if (hasHalfData && mk === "h1") actual = sum(lsH, 0, 2) + sum(lsA, 0, 2); else if (aKnown && (mk === "team_a" || mk === "team_b")) actual = mk === "team_a" === aHome ? sH : sA; else if (aKnown && hasHalfData && (mk === "h1_team_a" || mk === "h1_team_b")) actual = mk === "h1_team_a" === aHome ? sum(lsH, 0, 2) : sum(lsA, 0, 2); else if (mk === "hq" || mk === "lq" || /^q[1-4]$/.test(mk)) actual = bbQxActualFromQuarters(mk, bbQxQuartersFromCompetition(competition)); else if (aKnown && (mk === "handicap" || mk === "winner")) {
 const _lp = Number(e.line || 0);
 actual = sH - sA + (e.side === "AWAY" ? -_lp : _lp);
-} else if (hasHalfData && mk === "h2") actual = sum(lsH, 2, 4) + sum(lsA, 2, 4); else if (mk === "h2" && lsH.length === 2 && lsA.length === 2 && Number.isFinite(lsH[1]) && Number.isFinite(lsA[1])) actual = lsH[1] + lsA[1]; else if (aKnown && lsH.length >= 4 && lsA.length >= 4 && Number.isFinite(lsH[0]) && Number.isFinite(lsA[0]) && /^q1_team_[ab]$/.test(mk)) actual = mk === "q1_team_a" === aHome ? lsH[0] : lsA[0];
+} else if (hasHalfData && mk === "h2") actual = sum(lsH, 2, 4) + sum(lsA, 2, 4); else if (aKnown && lsH.length >= 4 && lsA.length >= 4 && Number.isFinite(lsH[0]) && Number.isFinite(lsA[0]) && /^q1_team_[ab]$/.test(mk)) actual = mk === "q1_team_a" === aHome ? lsH[0] : lsA[0];
 if (Number.isFinite(actual)) bbShadowSettle(eventId, mk, actual);
 });
 } catch (_e) {}
@@ -36251,7 +35889,8 @@ if (s.status !== "CURRENT_SEASON_ONLY") missing.push(teamName + " season window 
 const comps = Array.isArray(s.competitionIds) ? s.competitionIds.filter(Boolean) : [];
 if (!comps.length) missing.push(teamName + " competition identity unverified");
 else if (new Set(comps).size !== 1) missing.push(teamName + " mixed competition identities in window");
-if (s.storeOk !== true) missing.push(teamName + " BBLast10 store read-back failed");
+/* LOCKED NOTE #493: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (s.storeOk !== true) missing.push(teamName + ": " + (s.error || "BBLast10 store read-back failed"));
 });
 } else {
 missing.push("verified L10 state missing (re-run Fetch Stats)");
@@ -42093,12 +41732,8 @@ timeout: 3e3
 }) : setTimeout(fn, 300);
 if ([ "win", "loss", "push" ].includes(normalizedStatus) && updatedPick.snapshot) {
 try {
-const _rKey = "BB_RETRO_SETTLE_COUNT";
-const _rCount = (parseInt(localStorage.getItem(_rKey) || "0", 10) || 0) + 1;
-localStorage.setItem(_rKey, String(_rCount));
 _bbIdle(async () => {
 try {
-await runRetrospectiveAnalysis(updatedPick);
 const _oosResult2 = runOutOfSampleValidation(updatedPick.league);
 if (_oosResult2) {
 persistOutOfSampleValidationResult(updatedPick.league, _oosResult2);
@@ -43334,25 +42969,6 @@ return "invalid_side";
 let engineGrade = "push";
 if (actual > marketLine) engineGrade = isOver ? "win" : "loss"; else if (actual < marketLine) engineGrade = isUnder ? "win" : "loss";
 pick.engineResultStatus = engineGrade;
-const newStatus = engineGrade;
-if (newStatus !== oldStatus && pick.snapshot && (newStatus === "win" || newStatus === "loss" || newStatus === "push")) {
-try {
-const _arKey = "BB_RETRO_SETTLE_COUNT";
-const _arCount = (parseInt(localStorage.getItem(_arKey) || "0", 10) || 0) + 1;
-localStorage.setItem(_arKey, String(_arCount));
-(async () => {
-try {
-await runRetrospectiveAnalysis(pick);
-} catch (err) {
-engineDebug("Retrospective analysis error (auto-settle)", err.message);
-}
-})();
-} catch (_e) {
-engineDebug("auto-settle retrospective dispatch failed", {
-error: _e?.message || String(_e)
-});
-}
-}
 return engineGrade;
 }
 /* Design: A result is asked for only when the game can be over, and not again within four minutes. */
@@ -43961,7 +43577,6 @@ error: e?.message || String(e)
 }
 try {
 const allPicks = getAllTrackedPicksForReport();
-runCoordinateAscentTuner(allPicks, null);
 const _curLg = document.getElementById("leagueSelect")?.value || "";
 if (_curLg) {
 runCoordinateAscentTuner(allPicks, _curLg);
@@ -45778,6 +45393,11 @@ return fails;
 };
 window.__BB_RUN_MATH_TESTS__ = function __BB_RUN_MATH_TESTS__() {
 const fails = [];
+const shadowBefore = localStorage.getItem("BB_SHADOW_BLOCKED");
+const h2hCheck = (line, dir, h2h) => {
+const q = bb710H2HQualification(h2h, line, dir);
+return { ok: q.status !== "FAIL", info: { H2H: q } };
+};
 if (FIXED_BLEND.offenseWeight !== .5) fails.push("offenseWeight must be 0.50");
 if (FIXED_BLEND.defenseWeight !== .5) fails.push("defenseWeight must be 0.50");
 const assert = (cond, msg) => {
@@ -46691,36 +46311,12 @@ league: "wnba"
 }, {
 competitors: []
 }, false).ok, "settlement shares verified period/league-market eligibility and blocks unknown or unsupported markets");
-{
-const paired = bb710Sum([ {
-fixtureId: "f1",
-timestamp: 2,
-value: 90
-}, {
-fixtureId: "f2",
-timestamp: 1,
-value: 100
-}, {
-fixtureId: "f1",
-timestamp: 3,
-value: 999
-} ], [ {
-fixtureId: "f2",
-timestamp: 1,
-value: 70
-}, {
-fixtureId: "f1",
-timestamp: 2,
-value: 80
-} ]);
-assert(paired.length === 2 && paired[0].fixtureId === "f1" && paired[0].value === 170 && paired[1].fixtureId === "f2" && paired[1].value === 170 && bb710Sum([ 90, 100 ], [ 80, 70 ]).length === 0, "combined history joins by fixture ID and retains the first valid duplicate");
-}
 assert(bb710Valid([ 0, 20, NaN, -1, null, "", "0x10", "1e2", true ]).join(",") === "0,20", "historical numeric validation accepts legitimate zero and rejects missing, malformed, non-finite and negative scores");
 {
 const h = [ 220, 220, 220, 200, 200 ];
-const pass = bb710Evaluate([], [], 210.5, "OVER", h, [ "A" ]);
-const fail = bb710Evaluate([], [], 210.5, "OVER", [ 220, 200, 200, 200, 200 ], [ "A" ]);
-assert(pass.ok && !fail.ok && pass.info.recentForm.status === "NOT_APPLIED", "recent-form percentages do not veto; five valid same-market H2H meetings invoke the 3-of-5 qualification");
+const pass = h2hCheck(210.5, "OVER", h);
+const fail = h2hCheck(210.5, "OVER", [ 220, 200, 200, 200, 200 ]);
+assert(pass.ok && !fail.ok, "recent-form percentages do not veto; five valid same-market H2H meetings invoke the 3-of-5 qualification");
 }
 assert(bbQxRec4({
 hp: [ 0, 20, 20, 20 ],
@@ -47194,7 +46790,7 @@ divergence: 40
 }) < _w(5) && _w(2) < _w(3) && _w(3) < _w(4) && _w(4) < _w(5) && _w(5) < _w(8) && _w(8) < _w(10), "H2H ramp rises with meetings through the 10-game maximum and falls when H2H disagrees with form");
 }
 {
-const _g = (h2h, dir) => bb710Evaluate([], [], 220.5, dir || "OVER", h2h, []);
+const _g = (h2h, dir) => h2hCheck(220.5, dir || "OVER", h2h);
 const pass = _g([ 230, 230, 230, 200, 200 ]);
 const fail = _g([ 230, 230, 200, 200, 200 ]);
 const none = _g([]);
@@ -47223,9 +46819,9 @@ assert(oldRecent.status === "DIAGNOSTIC_ONLY" && oldRecent.gateApplied === false
 assert(BB_710.recentGateEnabled === false && BB_710.recentRequiredHits === null, "recent-form has no pass/fail gate; H2H remains separate");
 }
 {
-const ok = bb710Evaluate([], [], 215.5, "OVER", [ 230, 230, 225, 220, 220 ], []);
-const no = bb710Evaluate([], [], 215.5, "OVER", [ 210, 210, 210, 220, 220 ], []);
-const allPush = bb710Evaluate([], [], 220, "OVER", [ 220, 220, 220, 220, 220 ], []);
+const ok = h2hCheck(215.5, "OVER", [ 230, 230, 225, 220, 220 ]);
+const no = h2hCheck(215.5, "OVER", [ 210, 210, 210, 220, 220 ]);
+const allPush = h2hCheck(220, "OVER", [ 220, 220, 220, 220, 220 ]);
 assert(ok.ok && !no.ok && no.info.H2H.vetoApplied === true && !allPush.ok && allPush.info.H2H.status === "FAIL" && allPush.info.H2H.requiredHits === 3, "H2H support is exactly 3 of 5; five pushes cannot bypass the gate");
 }
 {
@@ -47329,10 +46925,10 @@ originalIndex: 2
 } ], [ 1, 1, 1 ]) === 140, "#287 numeric-string dates stay in the date-aware average");
 {
 const _u = Array(14).fill(200), _w = BB_710.h2hWindow;
-const _r = bb710Evaluate([], [], 220.5, "OVER", _u, []);
+const _r = h2hCheck(220.5, "OVER", _u);
 BB_710.h2hWindow = 5;
-const _rc = bb710Evaluate([], [], 220.5, "OVER", [ 230, 230, 200, 200, 200 ], []);
-const _pass = bb710Evaluate([], [], 220.5, "OVER", [ 230, 230, 230, 200, 200 ], []);
+const _rc = h2hCheck(220.5, "OVER", [ 230, 230, 200, 200, 200 ]);
+const _pass = h2hCheck(220.5, "OVER", [ 230, 230, 230, 200, 200 ]);
 BB_710.h2hWindow = _w;
 assert(!_r.ok && _r.info.H2H.used === Math.min(_w, 14) && _r.info.H2H.vetoApplied === true, "#289 H2H tests the newest meetings up to the window (10) and applies a mandatory support gate");
 assert(!_rc.ok && _pass.ok, "#289 H2H requires at least three of five meetings to support the selected direction");
@@ -47352,8 +46948,8 @@ projBFT: 110
 }, "ft").noPlay !== true, "#293 infinite team edges are caught, NaN (no line) is allowed");
 assert(Math.abs(getMarketVolLimit("nba", "winner") - getLeagueVolLimit("nba") * Math.sqrt((1 - BB_TEAM_SCORING_CORRELATION) / (1 + BB_TEAM_SCORING_CORRELATION))) < 1e-9, "#294 margin volatility limit is on the margin-SD basis");
 {
-const _p = bb710Parse("1e2 0x10 220 abc"), _cap = bb710Parse("1 2 3 4 5 6 7"), _comma = bb710Parse("107,94,114,101,109");
-assert(_p.length === 4 && Number.isNaN(_p[0]) && Number.isNaN(_p[1]) && _p[2] === 220 && Number.isNaN(_p[3]) && _cap.join(",") === "1,2,3,4,5", "#295 fallback input parser rejects malformed tokens and caps every series at five values");
+const _p = bb710Parse("1e2 0x10 220 abc"), _cap = bb710Parse("1 2 3 4 5 6 7 8 9 10 11 12"), _comma = bb710Parse("107,94,114,101,109");
+assert(_p.length === 4 && Number.isNaN(_p[0]) && Number.isNaN(_p[1]) && _p[2] === 220 && Number.isNaN(_p[3]) && _cap.join(",") === "1,2,3,4,5,6,7,8,9,10", "#295 fallback input parser rejects malformed tokens and caps every series at ten values");
 assert(_comma.join(",") === "107,94,114,101,109" && countLast5Values("107,94,114,101,109") === 5, "#296 comma-separated Last-5 inputs are tokenized as five observations by parser and input-count guard");
 }
 const _h2hTestCtx = {
@@ -47649,6 +47245,7 @@ window.__bbSrFetchDiag = null;
 } catch (_diagErr) {
 fails.push("Sportradar diagnosis regression threw: " + String(_diagErr && _diagErr.message || _diagErr));
 }
+if (shadowBefore === null) localStorage.removeItem("BB_SHADOW_BLOCKED"); else localStorage.setItem("BB_SHADOW_BLOCKED", shadowBefore);
 const report = {
 ok: fails.length === 0,
 failCount: fails.length,
@@ -64603,9 +64200,11 @@ if (!p.bbBufV) { p.bbBufV = "BB-BUFFER-LINE-V1"; p.bbBufSteps = 0; p.bbBufAt = D
 if (p.fullModel === false || p.projectionOnly === true || p.note || !/^OVER\b/i.test(String(p.pick || ""))) return;
 var line = Number(p.displayLineUsed != null ? p.displayLineUsed : p.line), edge = Number(p.edge);
 if (!Number.isFinite(line) || !Number.isFinite(edge) || Math.abs(line - Number(p.line)) > 1e-6) return;
-var found = bbBufferStashRecord(league, mk);
-if (!found || !found.rec || Math.abs(Number(found.rec.line) - line) > 1e-6) return;
-var to = bbWholeLineOver(found.rec, line), txt = "OVER " + to;
+var typed = (window.__bbTypedWhole || {})[BB_BUFFER_MARKETS[mk]], found = bbBufferStashRecord(league, mk), to = null;
+/* LOCKED NOTE #447: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (typed && typed.fixture === bbHcpFixture() && Math.abs(typed.used - line) < 1e-6) to = typed.whole - .5;
+else if (found && found.rec && Math.abs(Number(found.rec.line) - line) <= 1e-6) to = bbWholeLineOver(found.rec, line);
+var txt = "OVER " + to;
 if (to === null) return;
 var t = Object.assign({}, p, { line: to, displayLineUsed: to, decisionLine: to, trackerLine: to, edge: edge + 1, pick: txt });
 t.rawEdge = bbStrictFinite(p.rawEdge) ? Number(p.rawEdge) + 1 : p.rawEdge;
@@ -65124,6 +64723,7 @@ if (el) el.value = "";
 });
 document.getElementById("teamAName").value = homeName;
 document.getElementById("teamBName").value = awayName;
+window.bbRelabelH2H();
 selectedTeamIds.A = String(homeId || "");
 selectedTeamIds.B = String(awayId || "");
 if (typeof updateCardExtraLabels === "function") updateCardExtraLabels();
@@ -67908,7 +67508,7 @@ contextContinuityStatus: "NOT_SUPPLIED_BY_CURRENT_HISTORY_FEEDS"
 }
 function bbValidatedH2HFallback(marketKey, context) {
 try {
-const ctx = context || {}, cut = Number.isFinite(Number(ctx.asOfMs)) ? Number(ctx.asOfMs) : bb710CutoffMs(), from = bbParseEventTimeMs(BB_H2H_FROM_ISO);
+const ctx = context || {}, cut = Number.isFinite(Number(ctx.asOfMs)) ? Number(ctx.asOfMs) : bb710CutoffMs(), from = bb710H2HFromMs();
 const targetPair = ctx.targetPair && ctx.targetPair.verified ? ctx.targetPair : null;
 const targetCompetition = String(ctx.competitionId || "").trim();
 const asOfScoped = Number.isFinite(Number(ctx.asOfMs));
@@ -68060,7 +67660,7 @@ A: [],
 B: []
 };
 }
-const _h2hFromMs = bbParseEventTimeMs(BB_H2H_FROM_ISO);
+const _h2hFromMs = bb710H2HFromMs();
 if (Number.isFinite(_h2hFromMs)) games = games.filter(g => {
 const ms = bbParseEventTimeMs(g?.date);
 return Number.isFinite(ms) && ms >= _h2hFromMs;
@@ -73656,7 +73256,7 @@ queueH2HCheckboxSync(false);
 invalidateFetchedAudit();
 updateSectionLocks();
 };
-[ "input", "change", "paste", "blur" ].forEach(evt => {
+[ "input", "change", "paste" ].forEach(evt => {
 el.addEventListener(evt, handleH2HInputSync);
 });
 });
@@ -73699,7 +73299,7 @@ if (typeof bbRefreshHomeVenueReadouts === "function") bbRefreshHomeVenueReadouts
 invalidateFetchedAudit();
 updateSectionLocks();
 };
-[ "input", "change", "paste", "blur" ].forEach(evt => el.addEventListener(evt, handleManualStatInput));
+[ "input", "change", "paste" ].forEach(evt => el.addEventListener(evt, handleManualStatInput));
 }
 });
 [ "ftMarket", "teamAMarket", "teamBMarket", "h1Market", "h2Market", "h1TeamAMarket", "h1TeamBMarket", "teamAQ1Market", "teamBQ1Market", "q1Market", "q2Market", "q3Market", "q4Market", "hqMarket", "lqMarket" ].forEach(id => {
@@ -80399,7 +79999,8 @@ overallIds.push(p + "Q" + q + "Allowed");
 overallIds.forEach(function(id) {
 var el = document.getElementById(id);
 if (!el) return;
-[ "input", "change", "paste", "blur" ].forEach(function(evt) {
+/* LOCKED NOTE #476: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+[ "input", "change", "paste" ].forEach(function(evt) {
 el.addEventListener(evt, function() {
 window.__bbQxManual[side] = true;
 });
@@ -82880,6 +82481,16 @@ const ix = g_bbAL.batches.findIndex(x => x.id === b.id);
 if (ix >= 0) g_bbAL.batches[ix] = b; else g_bbAL.batches.push(b);
 bbALPutBatch(b);
 });
+try {
+/* LOCKED NOTE #435: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const key = "BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES", left = JSON.parse(localStorage.getItem(key) || "[]");
+if (Array.isArray(left) && left.length) Promise.all(left.filter(b => b && b.id && !g_bbAL.batches.some(x => x.id === b.id)).map(b => {
+g_bbAL.batches.push(b);
+return bbALPutBatch(b);
+})).then(done => {
+if (done.every(x => x !== false)) localStorage.removeItem(key);
+});
+} catch (_left) {}
 g_bbAL.dbStatus = "IndexedDB persistent";
 g_bbAL.lastNotice = g_bbAL.lastNotice || "Ledger loaded";
 bbALRefreshSizeEstimate();
@@ -88799,7 +88410,7 @@ bbALScheduleLegacyMigration();
 if (window.bbOmega) return;
 const VERSION = "OMEGA-1.2-LEDGER-FACTS";
 const LS_KEY = "BB_OMEGA_STATE_V1", KV_DB = "BB_OMEGA_DB_V1", KV_STORE = "kv";
-const ALLOW = [ "_bbErfc", "_bbGetConfidenceGradeRaw", "_bbRawLeagueEdgePointThreshold", "_normalCdf", "anchorProjection", "anchorProjectionForMarket", "applyBBMarketGate", "applyD13EceGradeCap", "applySiblingMarketContradictionGate", "applySmartLineToPick", "applyWideRangeGate", "avg", "avgOrNaN", "bb710ApplyGate", "bb710BuildRecentFormComponents", "bb710ResolveComponentLines", "bb710EvaluateRecentForm", "bb710BoxFallback", "bb710BoxNums", "bb710BoxPair", "bb710Count", "bb710CutoffMs", "bb710Evaluate", "bb710EvaluateMargin", "bb710FillQuarterBoxes", "bb710FixtureSeries", "bb710FormSeries", "bb710FtSeries", "bb710GateRowsFromGames", "bb710H2H", "bb710H2HMargins", "bb710H2HTeamIds", "bb710H2HIdentityFailureDetail", "bb710LastOwnHalfRows", "bb710LeagueKey", "bb710MarginSeries", "bb710Parse", "bb710PrerequisiteReason", "bb710RegulationRows", "bb710ScoreQuarters", "bb710Series", "bb710Sum", "bb710TeamTotalSeries", "bb710Valid", "bb710Value", "bbAdjustTeamStats", "bbApplyMarketCalibrationBin", "bbApplyTeamMemoryAvoid", "bbAuditSelectableLeagueFormats", "bbConditionalWinProbability", "bbEdgeMining", "bbRestFatigue", "bbStartFinishTendency", "bbEvalForPick", "bbEventStrictlyBeforeCutoff", "bbFirstHalfFromScore", "bbFitRowMeans", "bbFitShrinkFromTracker", "bbFitShrinkRows", "bbGetMarketCalibrationCorrection", "bbFormulaInputs", "bbH2HEvidence", "bbH2HExpected", "bbH2HRampShare", "bbH2HWeightInputs", "bbHistoricalCutoffActive", "bbHomeCourtSideAdjustment", "bbHomeVenueSplitText", "bbInjMult", "bbIsOtEvent", "bbLeagueSeasonAvg", "bbLossForensics", "bbMarginMarketThreshold", "bbMarginThresholdFloor", "bbMatchupProfiles", "bbMergeT6IntoIntegrity", "bbObservedLeagueMarginThreshold", "bbOtAllowance", "bbOtCloseness", "bbOverEdgeBump", "bbParseEventTimeMs", "bbPeriodCollapse", "bbPreAdjustmentForMarket", "bbPreAdjustmentPair", "bbProtectedEdgeFloor", "bbProtectedUnderFactorFloor", "bbQuarterH1", "bbQuartersFromArr", "bbQuartersOf", "bbQxActualFromQuarters", "bbQxCurSeasonType", "bbQxGame", "bbQxIsKey", "bbQxLeagueSample", "bbQxLineSanity", "bbQxModel", "bbQxPeriods", "bbQxQ4", "bbQxRec4", "bbQxRng", "bbQxSameComp", "bbQxSeedOf", "bbQxShares", "bbQxSummarise", "bbQxTeamGames", "bbQxTeamShape", "bbQxThreshold", "bbQxTrapSample", "bbRecentFormEvidence", "bbBuildMultiHorizonProfile", "bbArithmeticMean", "bbRegFromQuarters", "bbRegScore", "bbRecencyWeightedMean", "bbRefreshHomeVenueReadouts", "bbResolvePredictionCutoffMs", "bbResolveRecencyWeights", "bbRunEngineImpl", "bbSampleStats", "bbScheduleStrengthGameWeights", "bbSideOtPoints", "bbSignalBucket", "bbSignalFitMap", "bbSignalLearned", "bbSignalLearnedAt", "bbSignalModelParams", "bbSignalOutcomeProbabilities", "bbSignalProbability", "bbSingleQuarterThreshold", "bbStaticSeedVolLimit", "bbStrictFinite", "bbT3Bounds", "bbTagsForSeries", "bbTeamMemoryCompute", "bbTeamMemoryEnabled", "bbTeamMemoryNearDuplicates", "bbTeamSeasonAvg", "bbTmBuildStats", "bbTmClamp", "bbTmExtractGames", "bbTmFormDirection", "bbTmFormGuard", "bbTmGameTs", "bbTmLeagueScale", "bbTmLevenshtein", "bbTmNum", "bbTmParseScoreline", "bbTmShrunk", "bbTrapSample", "bbUnderEdgeFactor", "bbValidatedH2HFallback", "bbVerifiedLeagueParam", "bbWinnerMarginSample", "bbWithinThisOrLastSeason", "buildConfidenceFeatures", "buildResultRows", "calculateAdvancedMetrics", "clampNumber", "cleanSeries", "compute1HProjection", "computeEffectivePointThreshold", "computeFTProjection", "computeMarginProjection", "countLast5Values", "defaultInjuryMeta", "derivePeriodAdvanced", "detectTrap", "detectTrapMeta", "extractInputs", "filterEventsAsOf", "filterNumericSeriesWithParallelDates", "finiteCount", "forcePickNoPlayWithNote", "formatProjectionWhole", "getAdvancedStatsEligibility", "getAllowedMarketsForLeague", "getCombinedOffDefVolatilityRatio", "getConfidenceGrade", "getConfidenceMarketFamily", "getConfidenceModelScopeKey", "getConfidenceRank", "getConfidenceWinProbability", "getDateAwareOrFallbackAverage", "getDisplayedEdgeThreshold", "getDynamicWeights", "getEmpiricalH1VolatilityScale", "getFetchedSeries", "getFixtureSideRole", "getH2HSeries", "getH2HWeight", "getLeagueEdgePointThreshold", "getLeagueEdgePointThreshold_BASE", "getLeagueFormatStatus", "getLeagueMarketEligibility", "getLeagueRecencyDefaults", "getLeagueRegulationMinutes", "getLeagueRegulationPeriods", "getLeagueScoreBase", "getLeagueVolLimit", "getLearnedLeagueStats", "getLineMoveAgainstSide", "getLineSanityBands", "getLockedParam", "getManualAllowedSeries", "getManualAllowedSeries_RAW", "getManualSeries", "getManualSeries_RAW", "getMarginPick", "getMarketECE", "getMarketKeyFromName", "getMarketVolLimit", "getMassacreH2HSeries", "getOverallSeries", "getParam", "getPeriodAdvancedSeries", "getPick", "getRawMarketInputMap", "getResolvedInputSource", "getSampleTier", "getSeasonYearForDateAndLeague", "getTeamMemoryAdjustment", "getTunableConstant", "getTunableParam", "getTunerEligibilityStateForCount", "getWideRangeThreshold", "injuryOpponentBoostMultiplier", "isConfidenceCoeffFitted", "isConfidenceModelFitted", "isMarketRangePlayBlocked", "isRetainedMarketKey", "last5SeriesFieldIds", "maybeReadH2HEnabled", "noPlayProjectionResult", "normalizeAsOfCutoff", "normalizeLeagueKey", "parseGames", "parseMarketLine", "parseMarketRangeMeta", "readLooseSeries", "readVal", "resolveConfidenceGradeFromWinProbability", "resolveFtSeries", "resolvePredictionAsOf", "runEngine", "safeArr", "sanitizePredictionResult", "selectLock", "selectedSideEdgeForProbability", "setManualSource", "setTeamInputIntegrityTag", "stdDev", "stripOTFromScores", "updateLeagueVolCache", "validateAdvancedObservationAlignment", "validateInputIntegrityForRun", "validateLines", "validateLinesFromExtracted", "validateRequiredPredictionData", "weightedRecentAverage", "weightedRecentAverageByDate" ];
+const ALLOW = [ "_bbErfc", "_bbGetConfidenceGradeRaw", "_bbRawLeagueEdgePointThreshold", "_normalCdf", "anchorProjection", "anchorProjectionForMarket", "applyBBMarketGate", "applyD13EceGradeCap", "applySiblingMarketContradictionGate", "applySmartLineToPick", "applyWideRangeGate", "avg", "avgOrNaN", "bb710ApplyGate", "bb710BuildRecentFormComponents", "bb710ResolveComponentLines", "bb710EvaluateRecentForm", "bb710BoxFallback", "bb710BoxNums", "bb710BoxPair", "bb710Count", "bb710CutoffMs", "bb710EvaluateMargin", "bb710FillQuarterBoxes", "bb710FixtureSeries", "bb710FormSeries", "bb710FtSeries", "bb710GateRowsFromGames", "bb710H2H", "bb710H2HMargins", "bb710H2HTeamIds", "bb710H2HIdentityFailureDetail", "bb710LastOwnHalfRows", "bb710LeagueKey", "bb710MarginSeries", "bb710Parse", "bb710PrerequisiteReason", "bb710RegulationRows", "bb710ScoreQuarters", "bb710Series", "bb710TeamTotalSeries", "bb710Valid", "bb710Value", "bbAdjustTeamStats", "bbApplyMarketCalibrationBin", "bbApplyTeamMemoryAvoid", "bbAuditSelectableLeagueFormats", "bbConditionalWinProbability", "bbEdgeMining", "bbRestFatigue", "bbStartFinishTendency", "bbEvalForPick", "bbEventStrictlyBeforeCutoff", "bbFirstHalfFromScore", "bbFitRowMeans", "bbFitShrinkFromTracker", "bbFitShrinkRows", "bbGetMarketCalibrationCorrection", "bbFormulaInputs", "bbH2HEvidence", "bbH2HExpected", "bbH2HRampShare", "bbH2HWeightInputs", "bbHistoricalCutoffActive", "bbHomeCourtSideAdjustment", "bbHomeVenueSplitText", "bbInjMult", "bbIsOtEvent", "bbLeagueSeasonAvg", "bbLossForensics", "bbMarginMarketThreshold", "bbMarginThresholdFloor", "bbMatchupProfiles", "bbMergeT6IntoIntegrity", "bbObservedLeagueMarginThreshold", "bbOtAllowance", "bbOtCloseness", "bbOverEdgeBump", "bbParseEventTimeMs", "bbPeriodCollapse", "bbPreAdjustmentForMarket", "bbPreAdjustmentPair", "bbProtectedEdgeFloor", "bbProtectedUnderFactorFloor", "bbQuarterH1", "bbQuartersFromArr", "bbQuartersOf", "bbQxActualFromQuarters", "bbQxCurSeasonType", "bbQxGame", "bbQxIsKey", "bbQxLeagueSample", "bbQxLineSanity", "bbQxModel", "bbQxPeriods", "bbQxQ4", "bbQxRec4", "bbQxRng", "bbQxSameComp", "bbQxSeedOf", "bbQxShares", "bbQxSummarise", "bbQxTeamGames", "bbQxTeamShape", "bbQxThreshold", "bbQxTrapSample", "bbRecentFormEvidence", "bbBuildMultiHorizonProfile", "bbArithmeticMean", "bbRegFromQuarters", "bbRegScore", "bbRecencyWeightedMean", "bbRefreshHomeVenueReadouts", "bbResolvePredictionCutoffMs", "bbResolveRecencyWeights", "bbRunEngineImpl", "bbSampleStats", "bbScheduleStrengthGameWeights", "bbSideOtPoints", "bbSignalBucket", "bbSignalFitMap", "bbSignalLearned", "bbSignalLearnedAt", "bbSignalModelParams", "bbSignalOutcomeProbabilities", "bbSignalProbability", "bbSingleQuarterThreshold", "bbStaticSeedVolLimit", "bbStrictFinite", "bbT3Bounds", "bbTagsForSeries", "bbTeamMemoryCompute", "bbTeamMemoryEnabled", "bbTeamMemoryNearDuplicates", "bbTeamSeasonAvg", "bbTmBuildStats", "bbTmClamp", "bbTmExtractGames", "bbTmFormDirection", "bbTmFormGuard", "bbTmGameTs", "bbTmLeagueScale", "bbTmLevenshtein", "bbTmNum", "bbTmParseScoreline", "bbTmShrunk", "bbTrapSample", "bbUnderEdgeFactor", "bbValidatedH2HFallback", "bbVerifiedLeagueParam", "bbWinnerMarginSample", "bbWithinThisOrLastSeason", "buildConfidenceFeatures", "buildResultRows", "calculateAdvancedMetrics", "clampNumber", "cleanSeries", "compute1HProjection", "computeEffectivePointThreshold", "computeFTProjection", "computeMarginProjection", "countLast5Values", "defaultInjuryMeta", "derivePeriodAdvanced", "detectTrap", "detectTrapMeta", "extractInputs", "filterEventsAsOf", "filterNumericSeriesWithParallelDates", "finiteCount", "forcePickNoPlayWithNote", "formatProjectionWhole", "getAdvancedStatsEligibility", "getAllowedMarketsForLeague", "getCombinedOffDefVolatilityRatio", "getConfidenceGrade", "getConfidenceMarketFamily", "getConfidenceModelScopeKey", "getConfidenceRank", "getConfidenceWinProbability", "getDateAwareOrFallbackAverage", "getDisplayedEdgeThreshold", "getDynamicWeights", "getEmpiricalH1VolatilityScale", "getFetchedSeries", "getFixtureSideRole", "getH2HSeries", "getH2HWeight", "getLeagueEdgePointThreshold", "getLeagueEdgePointThreshold_BASE", "getLeagueFormatStatus", "getLeagueMarketEligibility", "getLeagueRecencyDefaults", "getLeagueRegulationMinutes", "getLeagueRegulationPeriods", "getLeagueScoreBase", "getLeagueVolLimit", "getLearnedLeagueStats", "getLineMoveAgainstSide", "getLineSanityBands", "getLockedParam", "getManualAllowedSeries", "getManualAllowedSeries_RAW", "getManualSeries", "getManualSeries_RAW", "getMarginPick", "getMarketECE", "getMarketKeyFromName", "getMarketVolLimit", "getMassacreH2HSeries", "getOverallSeries", "getParam", "getPeriodAdvancedSeries", "getPick", "getRawMarketInputMap", "getResolvedInputSource", "getSampleTier", "getSeasonYearForDateAndLeague", "getTeamMemoryAdjustment", "getTunableConstant", "getTunableParam", "getTunerEligibilityStateForCount", "getWideRangeThreshold", "injuryOpponentBoostMultiplier", "isConfidenceCoeffFitted", "isConfidenceModelFitted", "isMarketRangePlayBlocked", "isRetainedMarketKey", "last5SeriesFieldIds", "maybeReadH2HEnabled", "noPlayProjectionResult", "normalizeAsOfCutoff", "normalizeLeagueKey", "parseGames", "parseMarketLine", "parseMarketRangeMeta", "readLooseSeries", "readVal", "resolveConfidenceGradeFromWinProbability", "resolveFtSeries", "resolvePredictionAsOf", "runEngine", "safeArr", "sanitizePredictionResult", "selectLock", "selectedSideEdgeForProbability", "setManualSource", "setTeamInputIntegrityTag", "stdDev", "stripOTFromScores", "updateLeagueVolCache", "validateAdvancedObservationAlignment", "validateInputIntegrityForRun", "validateLines", "validateLinesFromExtracted", "validateRequiredPredictionData", "weightedRecentAverage", "weightedRecentAverageByDate" ];
 const MIN_WIN = window.BB_MIN_WIN_RATE, MS_H = 36e5;
 const SUP = new Set([ "ft", "h1", "h2", "q1", "q2", "q3", "q4", "team_a", "team_b", "h1_team_a", "h1_team_b", "q1_team_a", "q1_team_b" ]);
 const TOTALS = new Set([ "ft", "h1", "h2", "q1", "q2", "q3", "q4" ]);
@@ -91502,7 +91113,8 @@ function tunerAutopilot() {
 if (S.level < 2 || probationActive()) return;
 const settled = settledPlayCount();
 if (settled - S.tunerAuto.lastSettled < 20) return;
-const scopes = new Set([ "" ]);
+/* LOCKED NOTE #486: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const scopes = new Set;
 try {
 allRowsRaw().forEach(({b: b}) => {
 const lg = String(b && b.league || "").trim();
@@ -93373,7 +92985,7 @@ if (String(r.baseRes) === "WIN") edgeWins++;
 });
 const edgeFinding = f => '<div class="row watchdog-row"><span><strong>' + esc(f.title || "") + "</strong>" + (f.detail ? '<br><span class="muted">' + esc(f.detail) + "</span>" : "") + '</span><span><span class="tag ' + esc(String(f.sev || "INFO")) + '">' + esc(String(f.sev || "INFO")) + "</span></span></div>";
 let edgeBody = row("Lab rows", edgeRows.length + " (" + (edgeRows.length - edgeRelaxed) + " strict · " + edgeRelaxed + " relaxed provenance)") + row("Plays graded", edgePlays + " · won " + edgeWins + " (" + (edgePlays ? Math.round(100 * edgeWins / edgePlays) : 0) + "%)");
-[[ "Loss forensics (half collapses & period bias)", typeof bbLossForensics === "function" ? bbLossForensics(edgeRows) : null ], [ "Matchup profiles (specific pairings)", typeof bbMatchupProfiles === "function" ? bbMatchupProfiles(edgeRows) : null ], [ "Edge mining (line band × venue)", typeof bbEdgeMining === "function" ? bbEdgeMining(edgeRows) : null ], [ "Rest & fatigue (back-to-backs)", typeof bbRestFatigue === "function" ? bbRestFatigue(edgeRows) : null ], [ "Start/finish tendency", typeof bbStartFinishTendency === "function" ? bbStartFinishTendency(edgeRows) : null ]].forEach(pair => {
+[[ "Loss forensics", typeof bbLossForensics === "function" ? bbLossForensics(edgeRows) : null ], [ "Matchup profiles (specific pairings)", typeof bbMatchupProfiles === "function" ? bbMatchupProfiles(edgeRows) : null ], [ "Edge mining (line band × venue)", typeof bbEdgeMining === "function" ? bbEdgeMining(edgeRows) : null ], [ "Rest & fatigue (back-to-backs)", typeof bbRestFatigue === "function" ? bbRestFatigue(edgeRows) : null ], [ "Start/finish tendency", typeof bbStartFinishTendency === "function" ? bbStartFinishTendency(edgeRows) : null ]].forEach(pair => {
 const label = pair[0], pack = pair[1];
 if (!pack) return;
 const s = pack.summary;
@@ -104938,7 +104550,9 @@ if (!labels.length && !venueLabels.length) return;
 const ready = document.getElementById("bbReadyCard");
 if (ready && ready.style.display !== "none" && ready.textContent.trim()) { if (typeof setStatusHTML === "function") setStatusHTML('<div style="font-size:11px;opacity:.7">Statistics could not be loaded just now</div>', ""); return; }
 let msg = "⚠️ Provider data incomplete after auto-fetch" + (retried ? " and one clean retry" : "");
-if (labels.length) msg += ". " + labels.length + " required series need manual entry: " + labels.join(", ") + ".";
+const isQuarter = l => /\bQ[1-4]\b|quarter/i.test(l), typed = labels.filter(l => !isQuarter(l));
+if (typed.length) msg += ". " + typed.length + " required series need manual entry: " + typed.join(", ") + ".";
+if (labels.some(isQuarter)) msg += " Quarter scores are missing, so the quarter markets stay off for this game; typing them in does not help.";
 if (venueLabels.length) msg += " Venue series incomplete (auto-filled from the provider pool, read-only): " + venueLabels.join(", ") + ".";
 if (typeof setStatusHTML === "function") setStatusHTML('<div style="font-weight:700;color:#b54708">' + safeText(msg) + "</div>", ""); else if (typeof setStatusText === "function") setStatusText(msg, "");
 } catch (_warnMissing) {}

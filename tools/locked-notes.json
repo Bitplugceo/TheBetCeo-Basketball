@@ -1,0 +1,718 @@
+[
+ {
+  "n": 425,
+  "title": "Cloudbet's list gave a line that was too high",
+  "was": "The middle of Cloudbet's list was taken, and that list is often longer to one side.",
+  "now": "The main line is SportyBet's own marked line, else the line whose two prices are closest to 50/50. That is how SportyBet sets its main line.",
+  "file": "index.html",
+  "has": [
+   "function bbSportyMainLine(list, ladder)"
+  ]
+ },
+ {
+  "n": 426,
+  "title": "A booked slip came back with fewer games",
+  "was": "A leg whose line had moved, or whose game number came from Cloudbet, was dropped.",
+  "now": "A leg follows the line of now, a refused leg is tried on the other open lines of the same market, and a game is left out only when SportyBet no longer offers it. The card names every moved line and every game left out.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "function others(g, markets, leg)"
+  ]
+ },
+ {
+  "n": 427,
+  "title": "One moment of too many requests is counted as many strikes",
+  "now": "Refusals that come while a pause is running are the same busy moment and count once.",
+  "file": "index.html",
+  "has": [
+   "if (st.until > Date.now()) return;"
+  ],
+  "audit": 1
+ },
+ {
+  "n": 428,
+  "title": "The clean-up script at the start does nothing",
+  "now": "The script is gone.",
+  "file": "index.html",
+  "gone": [
+   "bbStep4RetirePurge"
+  ],
+  "audit": 2
+ },
+ {
+  "n": 429,
+  "title": "An unlock that has ended hides the new unlock of another tab and then deletes it",
+  "now": "An unlock in memory that has ended is forgotten, so the saved one is read.",
+  "file": "index.html",
+  "has": [
+   "if (t && !(Number(t.exp) > Date.now() + 30000)) t = null;"
+  ],
+  "audit": 3
+ },
+ {
+  "n": 430,
+  "title": "The storage panel says how often room was made, but shows how many items were removed",
+  "now": "The panel says how many items were moved or cleared.",
+  "file": "index.html",
+  "has": [
+   "items moved or cleared"
+  ],
+  "audit": 4
+ },
+ {
+  "n": 431,
+  "title": "A restore puts older results from the backup over newer results on the phone",
+  "now": "The phone's copy of a game wins; the backup only adds what is missing.",
+  "file": "index.html",
+  "has": [
+   "mergeStores([ parse(data.big[k]), parse(getBig(k)) ])"
+  ],
+  "audit": 5
+ },
+ {
+  "n": 432,
+  "title": "A saved item that is deleted right at the start comes back",
+  "now": "An item that was there when the app started and is gone now was deleted by the app and stays deleted.",
+  "file": "index.html",
+  "has": [
+   "if (cur == null && early[k] && !hasOwn.call(overflow, k)) return;"
+  ],
+  "audit": 6
+ },
+ {
+  "n": 433,
+  "title": "The backup file can hold the old cloud key",
+  "now": "The backup file never holds the old cloud key.",
+  "file": "index.html",
+  "has": [
+   "BB_LOCK_TOKEN|BB_CLOUD_TOKEN|IH_LOCK_TOKEN"
+  ],
+  "audit": 7
+ },
+ {
+  "n": 434,
+  "title": "A restore can leave the learner with a broken storage for ever",
+  "now": "The check never creates the learner's storage.",
+  "file": "index.html",
+  "has": [
+   "rq.transaction.abort();"
+  ],
+  "audit": 8
+ },
+ {
+  "n": 435,
+  "title": "Learner runs saved in the spare storage are never taken over",
+  "now": "The normal start takes over the runs of the spare storage and empties it when all are saved.",
+  "file": "index.html",
+  "has": [
+   "const key = \"BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES\", left ="
+  ],
+  "audit": 9
+ },
+ {
+  "n": 436,
+  "title": "The reminder to make a backup can never appear",
+  "now": "The switched-off reminder and its timers are gone.",
+  "file": "index.html",
+  "gone": [
+   "maybeRemind",
+   "hideBanner"
+  ],
+  "audit": 10
+ },
+ {
+  "n": 437,
+  "title": "The notes \"SAVED COPY · NO NETWORK\" and \"NEW PAGE\" can never appear",
+  "now": "The notes of the old background program and sw.js are gone; the red offline bar does this job.",
+  "file": "index.html",
+  "gone": [
+   "bbShowNavBadge",
+   "BB_NAV_QUERY"
+  ],
+  "audit": 11
+ },
+ {
+  "n": 438,
+  "title": "Old versions of the learned signals are never read, and useful logs are cut to make room for them",
+  "now": "The daily versions are no longer made and the old ones are removed from the phone.",
+  "file": "index.html",
+  "has": [
+   "localStorage.removeItem(\"BB_SIGNAL_MODEL_LEARNED_VERSIONS_V1\");"
+  ],
+  "gone": [
+   "bbSignalStoreChronologicalVersions"
+  ],
+  "audit": 12
+ },
+ {
+  "n": 439,
+  "title": "A second way to change settings is built in but nothing uses it",
+  "now": "Only the learner can change a setting; the unused second way is gone.",
+  "file": "index.html",
+  "gone": [
+   "godProposeAndMaybePromote",
+   "evidenceAllowsPromote"
+  ],
+  "audit": 13
+ },
+ {
+  "n": 440,
+  "title": "The help text of the mode button has a word in the wrong place",
+  "now": "The sentence is right.",
+  "file": "index.html",
+  "has": [
+   "rule for totals only (handicap and winner only show it)"
+  ],
+  "audit": 14
+ },
+ {
+  "n": 441,
+  "title": "The last check on past meetings blocks handicap and winner picks",
+  "now": "Both checks on past meetings decide totals only.",
+  "file": "index.html",
+  "has": [
+   "!p.marketKey || !bbH2HDecides(p.marketKey)) return;"
+  ],
+  "audit": 15
+ },
+ {
+  "n": 442,
+  "title": "The first check on past meetings still holds the old rule for handicaps and winners",
+  "now": "The old rule for handicaps and winners is gone from the first check. The second look for totals stays on purpose as a safety net.",
+  "file": "index.html",
+  "has": [
+   "/* Design: winner and handicap never stop on past meetings; the meetings are only shown. */"
+  ],
+  "audit": 16
+ },
+ {
+  "n": 443,
+  "title": "The check on past meetings and the projection count different meetings",
+  "now": "The check, the projection and the screen all count meetings since the start of last season.",
+  "file": "index.html",
+  "has": [
+   "from = bb710H2HFromMs()"
+  ],
+  "audit": 17
+ },
+ {
+  "n": 444,
+  "title": "Leagues with another calendar than the NBA lose meetings of last season",
+  "now": "Summer leagues count from 1 January of last year, all others from 1 August of last season.",
+  "file": "index.html",
+  "has": [
+   "BB_SINGLE_YEAR_LEAGUES.includes(lk)) return bbParseEventTimeMs(now.getFullYear() - 1 + \"-01-01\");"
+  ],
+  "audit": 18
+ },
+ {
+  "n": 445,
+  "title": "Different clubs are taken for the same club, so a pick can get the line of another game",
+  "now": "\"Tennessee\" and \"Middle Tennessee\" are two clubs: a word that makes another club must be in both names.",
+  "file": "index.html",
+  "has": [
+   "if (coreA && coreB && bbSportyNameScore2(coreA, coreB) < .85) return false;",
+   "if (other(A) !== other(B)) return false;"
+  ],
+  "audit": 19
+ },
+ {
+  "n": 446,
+  "title": "The form of the last 10 games is still checked against 5",
+  "now": "The form asks for 10 games everywhere.",
+  "file": "index.html",
+  "has": [
+   "requested: BB_LIVE_FORM_WINDOW"
+  ],
+  "audit": 20
+ },
+ {
+  "n": 447,
+  "title": "A total typed by hand as a whole number gives an OVER pick the wrong half point",
+  "now": "A typed whole number is remembered, so OVER gets the half point on its own side like a line from the list.",
+  "file": "index.html",
+  "has": [
+   "to = typed.whole - .5;"
+  ],
+  "audit": 21
+ },
+ {
+  "n": 448,
+  "title": "Every refused request is shown as a SportyBet rate limit",
+  "now": "The message is true for every source and shows what the source said.",
+  "file": "index.html",
+  "has": [
+   "title: \"Data source rate limit\""
+  ],
+  "audit": 22
+ },
+ {
+  "n": 449,
+  "title": "The hint in the H2H boxes keeps the name of the last typed team",
+  "now": "Clear and the choice of a game renew the hint.",
+  "file": "index.html",
+  "has": [
+   "window.bbRelabelH2H = relabel;"
+  ],
+  "audit": 23
+ },
+ {
+  "n": 450,
+  "title": "Unused parts in the quarter model and the simulation",
+  "now": "The unused names are gone.",
+  "file": "index.html",
+  "gone": [
+   "_qxUseBoxes",
+   "independentHalfMarkets",
+   "hqErrorRng"
+  ],
+  "audit": 24
+ },
+ {
+  "n": 451,
+  "title": "Quarters spread too much, so the highest quarter is too high and the lowest too low",
+  "now": "A quarter gets only the spread that is missing after its half, so it has the spread the engine sets for it.",
+  "file": "index.html",
+  "has": [
+   "var quarterNoise = function(teamSd, split, halfSd) {"
+  ],
+  "gone": [
+   "q12Noise"
+  ],
+  "audit": 25
+ },
+ {
+  "n": 452,
+  "title": "Without statistics for the second half, that half spreads almost twice as much",
+  "now": "The full score is shared between the halves in the same way with and without second-half statistics.",
+  "file": "index.html",
+  "has": [
+   "{\nvar h2SeedA = Math.max(.01, h2MeanA"
+  ],
+  "audit": 26
+ },
+ {
+  "n": 453,
+  "title": "Games with overtime disappear from the stored game history",
+  "now": "A game the engine has checked when it saved it (rv) is read again, with overtime too.",
+  "file": "index.html",
+  "has": [
+   "if (explicitOT && noOT && raw.rv !== true) return null;"
+  ],
+  "audit": 27
+ },
+ {
+  "n": 454,
+  "title": "Normal mode still stops totals when the list of past meetings is not complete",
+  "now": "Normal mode never looks at old meetings, also not at a list that is not complete.",
+  "file": "index.html",
+  "has": [
+   "if (!strictQualificationDisabled && AppState && AppState.context"
+  ],
+  "audit": 28
+ },
+ {
+  "n": 455,
+  "title": "For college games the check says there are no past meetings when there are",
+  "now": "College games use the team numbers of the fetched game.",
+  "file": "index.html",
+  "has": [
+   "via: \"team IDs of the fetched game\""
+  ],
+  "audit": 29
+ },
+ {
+  "n": 456,
+  "title": "A saved note says the past meetings were not used, while they were",
+  "now": "The wrong note is no longer saved.",
+  "file": "index.html",
+  "gone": [
+   "h2hIdentity"
+  ],
+  "audit": 30
+ },
+ {
+  "n": 457,
+  "title": "The built-in math test leaves a made-up stopped pick in the real list",
+  "now": "The test puts the list of stopped picks back.",
+  "file": "index.html",
+  "has": [
+   "localStorage.setItem(\"BB_SHADOW_BLOCKED\", shadowBefore);"
+  ],
+  "audit": 31
+ },
+ {
+  "n": 458,
+  "title": "More names and functions that the app does not use",
+  "now": "The names and the two functions only the old test used are gone; the test asks the function that predictions use. The storage status (BB_QX_STORE_STATUS) stays: the storage report reads it.",
+  "file": "index.html",
+  "has": [
+   "const h2hCheck = (line, dir, h2h) => {"
+  ],
+  "gone": [
+   "function bb710Sum",
+   "bb710Evaluate(",
+   "BB_SIGNAL_PRIOR_EVENTS"
+  ],
+  "audit": 32
+ },
+ {
+  "n": 459,
+  "title": "The \"Last-10\" of the full game and the team totals is an average of only 5 games",
+  "now": "The stored games are asked for by side (A or B), so all 10 are found.",
+  "file": "index.html",
+  "has": [
+   "bb710RegulationRows(null, \"A\", cutoffMs, limit, false)"
+  ],
+  "audit": 33
+ },
+ {
+  "n": 460,
+  "title": "When the lock server cannot check the PIN, the app says the PIN is wrong",
+  "now": "The screen says that the server cannot check the PIN.",
+  "file": "index.html",
+  "has": [
+   "The lock server can't check your PIN right now"
+  ],
+  "audit": 34
+ },
+ {
+  "n": 461,
+  "title": "After one odd answer of the lock server the Unlock button does nothing until the page is loaded again",
+  "now": "Unlock always asks the server.",
+  "file": "index.html",
+  "has": [
+   "window.__bbLockMode = r.configured === false ? \"legacy\" : \"unreachable\";"
+  ],
+  "audit": 35
+ },
+ {
+  "n": 462,
+  "title": "A double tap on Unlock uses up two tries",
+  "now": "One request at a time.",
+  "file": "index.html",
+  "has": [
+   "async function tryUnlockOnce()"
+  ],
+  "audit": 36
+ },
+ {
+  "n": 463,
+  "title": "Unlock with an empty field is sent and costs a try",
+  "now": "Only 4 to 8 digits are sent.",
+  "file": "index.html",
+  "has": [
+   "err.textContent = \"Enter your PIN first (4 to 8 digits)\"; return;"
+  ],
+  "audit": 37
+ },
+ {
+  "n": 464,
+  "title": "The check at the start can undo an unlock, or open an engine that was just locked",
+  "now": "The last thing the owner did counts; a late answer changes nothing.",
+  "file": "index.html",
+  "has": [
+   "if (turn !== lockTurn) return;"
+  ],
+  "audit": 38
+ },
+ {
+  "n": 465,
+  "title": "A page that loads slowly is covered by \"FATAL ENGINE CRASH\"",
+  "now": "The crash screen waits until the page is complete.",
+  "file": "index.html",
+  "has": [
+   "function whenLoaded(fn)"
+  ],
+  "audit": 39
+ },
+ {
+  "n": 466,
+  "title": "Parts of an older PIN lock are still in the page",
+  "now": "One lock, one way in.",
+  "file": "index.html",
+  "gone": [
+   "lockLegacySessionValid",
+   "SESSION_TTL_MS"
+  ],
+  "audit": 40
+ },
+ {
+  "n": 467,
+  "title": "The list of items kept only in the large storage can be wiped by a page that never read it",
+  "now": "A name stays on the list until this page has settled the item itself.",
+  "file": "index.html",
+  "has": [
+   "if (!settled[k] && ks.indexOf(k) < 0) ks.push(k);"
+  ],
+  "audit": 41
+ },
+ {
+  "n": 468,
+  "title": "A restore with learner runs loses the restored scores of the learner's main table",
+  "now": "The learner's table of the backup is written last, right before the reload.",
+  "file": "index.html",
+  "has": [
+   "[ \"BB_OMEGA_STATE_V1\", \"BB_AUTOPARLAY_V1\" ].forEach"
+  ],
+  "audit": 42
+ },
+ {
+  "n": 469,
+  "title": "The Auto Parlay settings from a backup are gone after the reload",
+  "now": "The Auto Parlay settings of the backup are written last, with the time of now.",
+  "file": "index.html",
+  "has": [
+   "if (k === \"BB_AUTOPARLAY_V1\") o.savedAt = now();"
+  ],
+  "audit": 43
+ },
+ {
+  "n": 470,
+  "title": "Choosing the same backup file a second time does nothing",
+  "now": "The file field is emptied as soon as reading has begun, so the same file can be chosen again.",
+  "file": "index.html",
+  "has": [
+   "window.bbALImportFile({ files: [ f ], value: \"\" })"
+  ],
+  "audit": 44
+ },
+ {
+  "n": 471,
+  "title": "A backup without learner runs drops the learner's settings without a word",
+  "now": "The learner's settings come back also when the backup holds no runs.",
+  "file": "index.html",
+  "has": [
+   "if ((nLed || Object.keys(data.ledger && data.ledger.learner || {}).length)"
+  ],
+  "audit": 45
+ },
+ {
+  "n": 472,
+  "title": "With several learner files only the first file's settings are used",
+  "now": "The settings of all chosen files are put together.",
+  "file": "index.html",
+  "has": [
+   "combinedLearner[key] = Object.assign({}, data.learner[key], combinedLearner[key]);"
+  ],
+  "audit": 46
+ },
+ {
+  "n": 473,
+  "title": "Two messages of the import of several files are wrong",
+  "now": "Runs are counted once, and the message says whether the runs are already in.",
+  "file": "index.html",
+  "has": [
+   "importDone ?"
+  ],
+  "audit": 47
+ },
+ {
+  "n": 474,
+  "title": "After a failed save an old value can be kept and the newer one removed",
+  "now": "After a failed save the item no longer counts as held by the large storage.",
+  "file": "index.html",
+  "has": [
+   "dirty[k] = 1;\ndelete held[k];"
+  ],
+  "audit": 48
+ },
+ {
+  "n": 475,
+  "title": "\"IndexedDB open failed\" stays on the screen after the storage works again",
+  "now": "The error text goes when the storage works again.",
+  "file": "index.html",
+  "has": [
+   "if (st.error === \"IndexedDB open failed\") st.error = \"\";"
+  ],
+  "audit": 49
+ },
+ {
+  "n": 476,
+  "title": "A tap into a quarter box switches all quarter picks off",
+  "now": "Only a real change counts as typed by hand; a tap in and out of a box changes nothing.",
+  "file": "index.html",
+  "has": [
+   "[ \"input\", \"change\", \"paste\" ].forEach(function(evt) {"
+  ],
+  "audit": 50
+ },
+ {
+  "n": 477,
+  "title": "Past meetings are worked into the quarter numbers, but these numbers are thrown away",
+  "now": "No quarter pick says that past meetings were used.",
+  "file": "index.html",
+  "has": [
+   "res.meta.h2hBlend = {};"
+  ],
+  "gone": [
+   "_blendMarket"
+  ],
+  "audit": 51
+ },
+ {
+  "n": 478,
+  "title": "The line for the highest or lowest quarter changes the numbers of the other quarters",
+  "now": "The seed holds the game only, not the lines.",
+  "file": "index.html",
+  "has": [
+   "var seed = bbQxSeedOf([ idA, idB, G.toFixed(2), lg.games.length ].join(\"|\"));"
+  ],
+  "audit": 52
+ },
+ {
+  "n": 479,
+  "title": "Several reasons why there is no quarter pick are wrong",
+  "now": "Each reason names the real cause.",
+  "file": "index.html",
+  "has": [
+   "if (!gA.length || !gB.length) {"
+  ],
+  "audit": 53
+ },
+ {
+  "n": 480,
+  "title": "The chance of a push is 100% when there is no line",
+  "now": "Without a line there is no chance of a push.",
+  "file": "index.html",
+  "has": [
+   "pushRate: Number.isFinite(line) ? (n - dec) / n : NaN,"
+  ],
+  "audit": 54
+ },
+ {
+  "n": 481,
+  "title": "The search for team numbers can give both teams the same number",
+  "now": "The two teams never get the same number.",
+  "file": "index.html",
+  "has": [
+   "if (a && b && a !== b) return {"
+  ],
+  "audit": 55
+ },
+ {
+  "n": 482,
+  "title": "Loading the games of a team writes the whole game store once per game",
+  "now": "Writes are collected for 0.4 seconds.",
+  "file": "index.html",
+  "has": [
+   "function bbQxFlushSoon() {"
+  ],
+  "audit": 56
+ },
+ {
+  "n": 483,
+  "title": "Style rules and hints in the first page part that are of no use",
+  "now": "The unused style names are gone and the hints show 10 numbers. The first tracker-window rules stay: the last rule block builds on them.",
+  "file": "index.html",
+  "gone": [
+   "--tracker-chip-bg",
+   ".el-form",
+   "#bbEdgeLab .el-form"
+  ],
+  "audit": 57
+ },
+ {
+  "n": 484,
+  "title": "The saved details say that a market's own measured errors were used, although they were not",
+  "now": "Only the two team totals are marked as corrected, because only they are.",
+  "file": "index.html",
+  "has": [
+   "forecastErrorMarketInputs[k].calibrationApplied = false;"
+  ],
+  "audit": 58
+ },
+ {
+  "n": 485,
+  "title": "The learner's page calls a good pairing a losing one",
+  "now": "A pairing is losing only when even its lucky end is bad, and strong only when its unlucky end is good.",
+  "file": "index.html",
+  "has": [
+   "weak: entries.filter(e => e.n >= 8 && e.high < .45)"
+  ],
+  "audit": 59
+ },
+ {
+  "n": 486,
+  "title": "The tuner for all leagues together applies a setting that no pick reads",
+  "now": "The tuner works per league only, because a pick reads only its own league's setting.",
+  "file": "index.html",
+  "has": [
+   "const scopes = new Set;"
+  ],
+  "gone": [
+   "runCoordinateAscentTuner(allPicks, null)"
+  ],
+  "audit": 60
+ },
+ {
+  "n": 487,
+  "title": "A pick you set back to open loses its new result again",
+  "now": "A result that came after the setting back wins.",
+  "file": "index.html",
+  "has": [
+   "if (settledAfter(mA, B)) return B;"
+  ],
+  "audit": 63
+ },
+ {
+  "n": 488,
+  "title": "The last safety check of a total looks at only one of the two teams",
+  "now": "The check uses the last 10 games of both teams.",
+  "file": "index.html",
+  "has": [
+   ".slice(0, arr.__bbPerTeam ? 2 * BB_LIVE_FORM_WINDOW : BB_LIVE_FORM_WINDOW)"
+  ],
+  "audit": 64
+ },
+ {
+  "n": 489,
+  "title": "The last safety check never runs for the full game, the first half and team totals of NBA-type leagues",
+  "now": "A game without the mark of the season part counts; one with another mark is left out.",
+  "file": "index.html",
+  "has": [
+   "if (current.seasonType != null && tagType != null && tagType !== Number(current.seasonType)) continue;"
+  ],
+  "audit": 65
+ },
+ {
+  "n": 490,
+  "title": "Stopped first-half picks of men's college games are never counted",
+  "now": "A league with two halves is settled from its two halves, with overtime too.",
+  "file": "index.html",
+  "has": [
+   "const halves = getLeagueRegulationPeriods(e.league) === 2"
+  ],
+  "audit": 66
+ },
+ {
+  "n": 491,
+  "title": "Six wrong or unclear texts in the learner's page and the warnings",
+  "now": "The six texts say what the numbers are.",
+  "file": "index.html",
+  "has": [
+   "/* Design: Settled picks leave the Tracked Picks page after 10 hours. */"
+  ],
+  "audit": 68
+ },
+ {
+  "n": 492,
+  "title": "The first games of a new season are played on last season's results",
+  "now": "When the season of the game is known, last season's games are never taken for it: the first game is NO PLAY.",
+  "file": "index.html",
+  "has": [
+   "resolution = \"season_opener_no_games_yet\";"
+  ],
+  "audit": 69
+ },
+ {
+  "n": 493,
+  "title": "NO PLAY for missing results names the wrong reason",
+  "now": "NO PLAY names what is really missing.",
+  "file": "index.html",
+  "has": [
+   "teamName + \": \" + (s.error || \"BBLast10 store read-back failed\")"
+  ],
+  "audit": 70
+ }
+]
