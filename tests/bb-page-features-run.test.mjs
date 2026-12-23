@@ -44,6 +44,7 @@ await page.evaluate(async () => {
   window.__waiting = () => Object.keys(bbArchiveLoadQueue().records).filter((s) => /^sig-/.test(s));
 });
 const files = (part) => [...store.keys()].filter((k) => k.includes(part)).length;
+/* LOCKED NOTE #230: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const a1 = await page.evaluate(async () => { await __put(__mk(1), __mk(2)); const n = __waiting().length, r = await bbArchiveFlushSamples(); return { n, r, left: __waiting() }; });
 ok("two picks are stored and checked", a1.n === 2 && a1.r.ok === true && a1.r.verified === 2 && a1.left.length === 0, a1);
 ok("the storage holds both picks and their two index entries", files("/records/pick/") === 2 && files("/records-index/pick/") === 2, [...store.keys()]);

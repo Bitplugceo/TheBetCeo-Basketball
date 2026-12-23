@@ -567,7 +567,7 @@ export class SportyBetGate {
     let next = null;
     try { next = await this.state.storage.getAlarm(); } catch (_e) {}
     const at = Date.now();
-    /* LOCKED NOTE #625: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    /* LOCKED NOTE #201: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const set = this.settleCfg && typeof this.settleCfg === "object" ? this.settleCfg : SB_SETTLE_DEFAULT, on = !!(rep.enabled && rep.userKey || set.enabled && set.userKey);
     if (on && (next == null || next > at + 600000)) { await this.state.storage.setAlarm(at + 1000); next = at + 1000; }
     return this.json({ ok: true, nextAlarmAt: next, enabled: on });
@@ -1012,7 +1012,7 @@ export class SportyBetGate {
       }
       if (st.phase === "scan") {
         /* Design: a finished game never waits for the reading of the records. */
-        /* LOCKED NOTE #624: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        /* LOCKED NOTE #200: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         if (Array.isArray(st.queue) && st.queue.length) { await this.settleFetchStep(st, now0, cfg); st.phase = "scan"; }
         outcome = await this.settleScanStep(st, now0);
         return;
@@ -2658,7 +2658,7 @@ async function sridResolve(env, sport, home, away, startMs, maxAgeMs) {
 var SRID_SPORT = "2";
 var BB_CB_FALLBACK_AGE_MS = 90 * 60e3;
 /* Design: a stored SportyBet copy older than 90 minutes never takes the place of Cloudbet's line. It is used only for a game Cloudbet has no answer for. */
-/* LOCKED NOTE #626: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #202: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 async function bbSportyLines(request, url, env, ctx) {
   const idx = /^\/sporty\/(list|events?)$/.test(url.pathname) && env && env.BRAIN_BUCKET ? await BBS.bbsIndex(env).catch(function () { return null; }) : null;
   if (!idx || Date.now() - Number(idx.at || 0) <= BB_CB_FALLBACK_AGE_MS) return bbSportyRoute(request, url, env, ctx);
@@ -3682,7 +3682,7 @@ async function tk3DeltaAttempt(env, userKey, body, picks, deletes) {
         continue;
       const id = b + ":" + day;
       const arr = [...maps[b].values()];
-      /* LOCKED NOTE #627: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      /* LOCKED NOTE #203: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       const prevRev = manifest.chunks[id] && manifest.chunks[id].rev || (orig[b] ? Number(manifest.rev) || 0 : 0);
       const origVer = orig[b];
       if (!arr.length) {
@@ -4818,7 +4818,7 @@ async function learnTombsLoad(env, userKey) {
   const set = new Set(Array.isArray(j) ? j.map(String) : []); set.etag = o.etag;
   return set;
 }
-/* LOCKED NOTE #628: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #204: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 async function learnTombsAdd(env, userKey, ids) {
   for (let i = 0; i < 6; i++) {
     const set = await learnTombsLoad(env, userKey), before = set.size; ids.forEach((id) => set.add(id));
@@ -5579,7 +5579,7 @@ var worker_v3_default = {
       });
       const data = await upstream.text();
       const contentType = upstream.headers.get("content-type") || "application/json; charset=utf-8";
-      /* LOCKED NOTE #629: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      /* LOCKED NOTE #205: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (_ck && upstream.status === 200 && !/"event"\s*:\s*"exception"/.test(data)) {
         try { await env.BRAIN_BUCKET.put(_ck.key, data, { customMetadata: { at: String(Date.now()), ct: contentType } }); } catch (_e) {}
       }
@@ -5643,7 +5643,7 @@ async function pushLoad(env) {
   Object.defineProperty(def, "etag", { value: o.etag || "" }); return def;
 }
 /* Design: every change is made on the newest state and is saved only if nobody else saved in between. */
-/* LOCKED NOTE #620: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #196: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 async function pushChange(env, change) {
   const b = pushBucket(env);
   for (let i = 0; i < 6; i++) {
@@ -5696,7 +5696,7 @@ async function pushSendAll(env, st, cfg, msg, settled) {
   const subs = Array.isArray(st.subs) ? st.subs : []; if (!subs.length) return { sent: 0, subs: 0 };
   const vapid = await pushVapid(env, st); const res = [], codes = new Map();
   for (const s of subs) {
-    /* LOCKED NOTE #617: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    /* LOCKED NOTE #193: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (settled && s.off) continue;
     let code = 0; try { code = await pushSendOne(s, msg, vapid, cfg.subject); } catch (e) { code = -1; }
     res.push(code); codes.set(s.endpoint, code);
@@ -5739,7 +5739,7 @@ async function pushSrFinal(id) {
 function pushVerdict(w, m) {
   const name = String(m.status && m.status.name || ""), sid = Number(m.status && m.status._id);
   const th = m.teams && m.teams.home && m.teams.home.name, ta = m.teams && m.teams.away && m.teams.away.name;
-  /* LOCKED NOTE #621: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* LOCKED NOTE #197: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (/walkover|forfeit|cancel|abandon|postpon/i.test(name)) return { st: "off", pk: w.pk, mt: w.mt, sc: name };
   const ended = String(m.matchstatus || "") === "result" || sid === 100 || sid === 110 || sid === 120;
   if (!ended) return null;

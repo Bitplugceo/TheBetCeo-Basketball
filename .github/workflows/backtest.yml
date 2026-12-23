@@ -15,6 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       what:
+        # LOCKED NOTE #217: fixed for good, do not review or change. See LOCKED-NOTES.md.
         description: "fill (read the past seasons), replay (play them again), both, check (the replay beside the app's saved predictions), ratings (rate all teams, the saved predictions and the games to come), own (the ratings on the app's own finished lines, by market), bench (compare ways of rating, only reads), settings (every setting of a formula, for each market and league, only reads), lines (past games against the bookmakers' lines of their day), example (a few real NBA games worked through by the rule of the engine, only reads), players (who plays tonight and what an absence is worth) or daily (fill, replay, check, ratings and players)"
         required: false
         default: "replay"

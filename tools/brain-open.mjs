@@ -13,7 +13,7 @@ else fs.writeFileSync(file, key.secret, { mode: 0o600 });
 const ssh = "ssh -i " + file + " -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=" + hosts;
 let there = true, why = ""; try { execFileSync("git", ["clone", "-q", "--depth", "1", REPO, code], { env: Object.assign({}, process.env, { GIT_SSH_COMMAND: ssh }), stdio: ["ignore", "ignore", "pipe"] }); } catch (e) { there = false; why = String((e && e.stderr) || (e && e.message) || e).replace(/\s+/g, " ").trim().slice(0, 200); }
 const closed = /permission denied|repository not found|does not appear to be a git repository|does not exist/i.test(why);
-/* LOCKED NOTE #639: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #215: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (!there && !closed) console.log("::error::The private brain could not be fetched: " + why);
 else if (!there) console.log((MUST ? "::error::" : "::notice::") + "The private brain is not open to this repository yet. The key its owner has to add there (read only): " + String(key.open || "").replace(/[^\w +/=.@-]/g, ""));
 fs.rmSync(file, { force: true }); let bad = !there && (MUST || !closed);

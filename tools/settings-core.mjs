@@ -86,7 +86,7 @@ export function own(C, glob, picks, l) {
   });
 }
 /* the rule on the games against each other as the apps have it (2 of 2, 2 of 3, 3 of 4, 3 of 5, then 60% of up to 10), and the ones on the last ten games */
-/* LOCKED NOTE #636: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #212: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export const needOf = (n) => (n < 2 ? NaN : n > 5 ? Math.ceil(0.6 * n - 1e-9) : Math.min(Math.max(n - 1, 2), 3));
 const sideCount = (v, line, side) => { let hit = 0, n = 0; for (const x of v) if (x !== line) { n++; if ((x - line) * side > 0) hit++; } return [hit, n]; };
 export const RULES = ["meetings: the rule holds (3 of 5, 6 of 10)", "meetings: the rule does not hold", "meetings: 80% or more of 5 to 10", "meetings: 20% or less of 5 to 10", "last ten, both teams 6 or more", "last ten, both teams 7 or more", "last ten, both teams 4 or fewer", "meetings and last ten both for it"];

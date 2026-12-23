@@ -53,7 +53,7 @@ export async function readSlate(store, user, now, days, seen = new Map()) {
   const base = "learn/" + user + "/", dead = await store.json(base + "tombstones.json"), old = await store.json(base + "retired.json"), list = (v) => (Array.isArray(v) ? v : v && Array.isArray(v.ids) ? v.ids : []);
   const gone = new Set(list(dead).concat(list(old)).map(String)), ids = new Map(), rows = [], bad = [];
   for (let i = 0; i < days; i++) for (const o of await store.list(base + "shadow-index/" + day(now + i * DAY) + "/", true)) { const id = decodeURIComponent(o.key.split("/").pop().replace(/\.json$/, "")); if (id !== "_backfill" && !gone.has(id)) ids.set(id, Math.max(ids.get(id) || 0, o.at)); }
-  /* LOCKED NOTE #632: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* LOCKED NOTE #208: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const all = [...ids.keys()]; let next = 0; await Promise.all(Array.from({ length: 10 }, async () => { while (next < all.length) { const id = all[next++], had = seen.get(id); if (had && had.at === ids.get(id)) { rows.push(had.row); continue; } try { const b = await store.json(base + "b/" + id); if (b) { rows.push(b); seen.set(id, { at: ids.get(id), row: b }); } else bad.push("a listed record is not there"); } catch (e) { bad.push(String(e && e.message || e)); } } }));
   return { rows, bad };
 }

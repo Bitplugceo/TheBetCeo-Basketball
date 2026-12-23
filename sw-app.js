@@ -12,14 +12,14 @@ function timed(p, ms) { return new Promise((res, rej) => { const t = setTimeout(
 async function savedCopy(u) { try { return await (await caches.open(CACHE)).match(keyOf(u)) || null; } catch (_e) { return null; } }
 async function keep(u, res, from) {
   const h = new Headers(); h.set("Content-Type", res.headers.get("Content-Type") || "text/html; charset=utf-8"); h.set(TAG_HEADER, from + "|" + (res.headers.get(TAG_HEADER) || res.headers.get("ETag") || ""));
-  /* LOCKED NOTE #631: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* LOCKED NOTE #207: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const body = await timed(res.blob(), 60000);
   const key = keyOf(u), copy = () => new Response(body, { status: 200, headers: h });
   try {
     const c = await caches.open(CACHE);
     try { await c.put(key, copy()); }
     catch (_e) { /* the storage is full: the old copy makes room for the new one */
-      /* LOCKED NOTE #630: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      /* LOCKED NOTE #206: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       const old = await c.match(key); await c.delete(key);
       try { await c.put(key, copy()); } catch (_f) { if (old) await c.put(key, old); }
     }

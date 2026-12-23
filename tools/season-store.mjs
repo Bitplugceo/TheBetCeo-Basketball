@@ -60,7 +60,7 @@ export function rivals(games) {
   const top = (m) => [...m].sort((x, y) => y[1] - x[1] || (String(x[0]) < String(y[0]) ? -1 : 1)).map((x) => x[0]); return { pairs: top(pairs), teams: top(teams) };
 }
 export async function olderSeasons(ask, s) {
-  /* LOCKED NOTE #635: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* LOCKED NOTE #211: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const r = rivals(s.games), found = Object.assign(new Map(), { lost: 0 }), look = [...r.teams.slice(0, 2).map((t) => "stats_team_lastx/" + t + "/200"), ...r.pairs.slice(0, 2).map((p) => "stats_team_versus/" + p)];
   for (const path of look) { const d = await ask(path), m = d && d.data && d.data.matches; if (!d) found.lost++; for (const g of Array.isArray(m) ? m : Object.values(m || {})) { const t = Number(g && g.time && g.time.uts) || 0; if (g && Number(g._utid) === s.ut && g._seasonid && t >= SINCE) found.set(String(g._seasonid), Math.max(found.get(String(g._seasonid)) || 0, t)); } }
   return found;
@@ -76,7 +76,7 @@ export async function fill(ask, ut, known, note, file, now) {
     asked.add(from.sid); const before = seasons.size, found = await olderSeasons(ask, from); lost += found.lost; await read([...found.keys()]); if (seasons.size === before) break;
   }
   if (!seasons.size) return null;
-  /* LOCKED NOTE #634: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* LOCKED NOTE #210: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const whole = (sid) => seasons.has(String(sid)) && seasons.get(String(sid)).all, old = new Map(((file && file.games) || []).filter((g) => !whole(g[9])).map((g) => [g[0], g])), out = { name: (file && file.name) || "", older: !!(note && note.older) || !lost || tries >= 5, tries, at: now, games: 0, seasons: Object.assign({}, have) };
   for (const s of [...seasons.values()].sort((x, y) => x.end - y.end)) {
     for (const g of s.games) if (g[1] >= SINCE) old.set(g[0], g);

@@ -21,5 +21,8 @@ const R = await page.evaluate(() => {
   return M.map(([k, line, sides]) => { const all = run(k, line, 6, 6, 6), a = run(k, line, 6, 5, 6), b = run(k, line, 6, 6, 5); return [k, all === true, count(k), run(k, line, 5, 6, 6) === false, a === !/A/.test(sides), b === !/B/.test(sides), run(k, line, null, 6, 6) === true, run(k, line, null, 0, 0) === false]; });
 });
 for (const [k, all, n, met, a, b, never, no] of R) { ok(k + ": six of ten everywhere, the pick stays", all, all); ok(k + ": ten meetings are read", n === 10, n); ok(k + ": the meetings stop it at five of ten", met); ok(k + ": the form of the right teams stops it at five of ten", a && b, [a, b]); ok(k + ": without meetings the form decides alone", never && no, [never, no]); }
+/* meetings that all ended exactly on the line say nothing: they are never called a FAIL, so the form decides alone */
+const P = await page.evaluate(() => { const ten = (v) => Array.from({ length: 10 }, () => v), form = (s) => ({ status: s }); return [bb710H2HQualification(ten(160), 160, "OVER"), bb710MarginQualification(ten(5), -5, "A", true)].map((q) => [q.status, q.decided, engineRule.agree(q, form("PASS")), engineRule.agree(q, form("FAIL"))]); });
+ok("ten meetings on the line are no FAIL and the form decides alone", P.length === 2 && P.every((x) => x[0] === "UNAVAILABLE" && x[1] === 0 && x[2] === "" && x[3] === "form"), P);
 ok("every market of the engine was looked at", R.length === 17, R.length); ok("no page errors", errors.length === 0, errors.slice(0, 3)); await browser.close();
 console.log((fail ? "FAIL" : "PASS") + " meetings in every market: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

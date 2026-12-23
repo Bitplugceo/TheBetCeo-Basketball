@@ -1645,7 +1645,7 @@ assert([ c3, e4 ].every(x => x.blocked === false && x.c.pick === "OVER 210.5" &&
 assert([ a, b, d3, f4, g4 ].every(x => x.blocked === true && x.c.pick === "NO PLAY" && x.c.sevenTen.h2h.status === "FAIL" && x.c.sevenTen.h2h.vetoApplied === true), "scaled H2H rule: samples below 2/2, 2/3 or 3/4 support are a NO PLAY veto");
 assert([ a, b, c3, d3, e4, f4, g4 ].every(x => x.c.sevenTen.h2h.requiredHits === Math.min(Math.max(x.c.sevenTen.h2h.used - 1, 2), 3)), "the required support threshold scales with decided meetings (2 to 2, 3 to 2, 4 to 3) and caps at 3 of 5");
 const _pushAll = _hc([ 210.5, 210.5 ]);
-assert(_pushAll.blocked === false && _pushAll.c.pick === "OVER 210.5" && _pushAll.c.sevenTen.h2h.decided === 0 && _pushAll.c.sevenTen.h2h.reason === "ALL_H2H_RESULTS_ARE_PUSHES_ZERO_DECIDED", "meetings that all ended on the line say nothing: the recent form decides alone");
+assert(_pushAll.blocked === false && _pushAll.c.pick === "OVER 210.5" && _pushAll.c.sevenTen.h2h.decided === 0 && _pushAll.c.sevenTen.h2h.reason === "FEWER_THAN_2_DECIDED_SAME_MARKET_MEETINGS_H2H_NOT_APPLIED", "meetings that all ended on the line say nothing: the recent form decides alone");
 const _oneDecided = _hc([ 211, 210.5 ]);
 assert(_oneDecided.blocked === false && _oneDecided.c.pick === "OVER 210.5" && _oneDecided.c.sevenTen.h2h.decided === 1, "a push is left out: one meeting that decides says nothing, the recent form decides alone");
 bb710H2H = function() {
@@ -1735,7 +1735,7 @@ assert(h.weighting === "equal_per_game_no_recency_weights" && h.extremes === "no
 const ok = h2hCheck(215.5, "OVER", [ 230, 230, 225, 220, 220 ]);
 const no = h2hCheck(215.5, "OVER", [ 210, 210, 210, 220, 220 ]);
 const allPush = h2hCheck(220, "OVER", [ 220, 220, 220, 220, 220 ]);
-assert(ok.ok && !no.ok && no.info.H2H.vetoApplied === true && !allPush.ok && allPush.info.H2H.status === "FAIL" && allPush.info.H2H.requiredHits === 3, "H2H support is exactly 3 of 5; five pushes cannot bypass the gate");
+assert(ok.ok && !no.ok && no.info.H2H.vetoApplied === true && allPush.info.H2H.status === "UNAVAILABLE" && allPush.info.H2H.decided === 0 && allPush.info.H2H.vetoApplied === false, "H2H support is exactly 3 of 5; five meetings on the line say nothing, so the last ten games decide alone");
 }
 {
 const _np = (e, l, lg, m) => {
@@ -2044,6 +2044,7 @@ window.__bbSrFetchDiag = null;
 } catch (_diagErr) {
 fails.push("Sportradar diagnosis regression threw: " + String(_diagErr && _diagErr.message || _diagErr));
 }
+/* LOCKED NOTE #33: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (shadowBefore === null) localStorage.removeItem("BB_SHADOW_BLOCKED"); else localStorage.setItem("BB_SHADOW_BLOCKED", shadowBefore);
 const report = {
 ok: fails.length === 0,

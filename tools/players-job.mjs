@@ -8,7 +8,7 @@ export async function run(store = openStore(), src = source(), now = Date.now(),
   const out = { v: 1, at: now, leagues: {} }; let bad = "";
   for (const L of LEAGUES) {
     const file = await store.json(L.file), had = L.list ? await store.json(L.list) : { list: file && file.games.map((g) => [g[0], g[1], g[2], g[3], g[6], g[7]]) }; if (!file || !had || !had.list) { console.log(L.name + ": no past games are stored."); continue; }
-    /* LOCKED NOTE #638: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    /* LOCKED NOTE #214: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (L.list && !ONLY) { const a = await readGames(src.ask, L.espn, had, (had.upTo || now / 1000) - 90 * 86400, now); if (WRITE) await store.save(L.list, had); if (a.stop) bad = a.stop; }
     const box = (await store.json(KEY(L))) || { v: 1, at: 0, games: {} }, r = ONLY ? null : await readBoxes(src.ask, L.espn, had.list, box.games, readTeam, max); if (r && WRITE && r.got + r.none) { box.at = now; await store.save(KEY(L), box); }
     const M = misses(file, had), at = new Map(M.rows.map((x) => [x.id, x])), A = absences(had.list.slice().sort((x, y) => x[1] - y[1]).map((g) => ({ id: g[0], t: g[1], h: g[2], a: g[3], box: box.games[g[0]] || null }))), rows = [...A.out].filter(([id]) => at.has(id)).map(([id, miss]) => Object.assign({ miss }, at.get(id))).sort((x, y) => x.t - y.t), J = rows.length > 400 ? judge(rows, LATER_FROM) : null;

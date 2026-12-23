@@ -26,7 +26,7 @@ async function run() {
   const mute = games.filter((b) => look(b, own[num(b.eventId)]).from === "no answer"), W = { n: mute.length, cloudbetNumber: 0, cloudbetWorks: 0, cloudbetWithNumber: 0, kind: {}, now: {}, oldNumber: {}, snap: {}, inList: 0, made: {}, start: {} };
   const cb = await ask(mute.map((b) => num((b.fixtureMeta || {}).cloudbetEventId)).filter(Boolean)), st = await get("/sporty/snapshot-status").catch(() => null);
   const plain = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""), list = []; for (let i = 1; i <= 8; i++) { const j = await get("/sporty/list?page=" + i + "&pageSize=100").catch(() => null), e = j && (j.events || (j.data && j.data.tournaments || []).flatMap((t) => t.events || [])) || []; if (!e.length) break; list.push(...e); }
-  /* LOCKED NOTE #637: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* LOCKED NOTE #213: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const find = (b) => list.find((e) => plain(e.homeTeamName) === plain(b.homeTeam) && plain(e.awayTeamName) === plain(b.awayTeam)), again = await ask(mute.map(find).filter(Boolean).map((e) => num(e.eventId))), store = openStore(), read = async (k) => { try { return (await store.json(k)) || {}; } catch (_e) { return {}; } }, names = await read("bb-names/v1/names.json"), snap = (await read("bb-sb-snapshot/v1/snap.json")).events || [];
   console.log("names job: " + Object.keys(names.games || {}).length + " games, SportyBet's list: " + snap.length);
   for (const b of mute) { const f = b.fixtureMeta || {}, c = num(f.cloudbetEventId); if (c) W.cloudbetNumber++; const a = c && cb[c], d = a && (a.data || a); if (a) W.cloudbetWorks++; if (a && num(a.sbEventId || d.sbEventId)) W.cloudbetWithNumber++;
