@@ -82761,8 +82761,8 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
   var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 24, 1, 5), RULE: "meetings-form-1" };
   /* Design: when the background run predicts a game again that has a stored prediction. One made before the last fix: at once. An answer that only says something was not read or not checked: two hours later.
      One with a pick beside the bookmaker's main line: at once. One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by a point and a half, or when one of the
-     teams has played since. Where the line recorder does not know the game, once more in the last hours before the start. Returns the reason, or "" when the stored one
-     stands. x is a light record; seen = { line: a line is there now, moved: how far it moved since x was made, played: a team has played since }, null = not known. */
+     teams has played since; at once when a player was ruled out or came back since (the list may be 20 minutes old when a prediction reads it, so one made just after counts too). Where the line recorder does not know the game, once more in the last hours before the start. Returns the reason, or "" when the stored one
+     stands. x is a light record; seen = { line: a line is there now, moved: how far it moved since x was made, played: a team has played since, missing: when the absences last changed its numbers }, null = not known. */
   function again(x, nowMs, seen) {
     var H = 3600e3, now = Number(nowMs) || Date.now(), age = (now - (Number(x && x.capturedAtMs) || 0)) / H, left = (Number(x && x.eventDateMs) - now) / H;
     if (!(left > 0)) return "";
@@ -82771,6 +82771,8 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     if (x.hasLine === false) return age >= (seen && seen.line ? 0.75 : 3) ? "no line" : "";
     if (x.offMain) return "main line";
     if (!seen) return left < 4 && age >= 6 ? "last hours" : "";
+    /* LOCKED NOTE #259: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (Number(seen.missing) > Number(x.capturedAtMs) - 20 * 6e4) return "players out";
     return age < 2 ? "" : Number(seen.moved) >= 1.5 ? "line moved" : seen.played ? "new result" : "";
   }
   return Object.assign(rules, { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto, technical: technical, pickOf: pickOf, offMain: offMain, onMain: onMain, broken: broken, hasLine: hasLine, light: light, better: better, again: again });
@@ -90375,7 +90377,7 @@ html.v4-flow #v4TopStrip{display:block}
    games were played without him. Without the file, with an old one, or for a game that is not in it, the prediction is the one without absences. Nothing of it is shown.
    The same file stands in basketball, ice hockey and American football: shared/absences.js, copied into the page as it is.
    window.ABSENCES_CFG = { base: a function that gives the server's address, path: the engine's own route }
-   window.engineAbsences.find({ event, a, b, start }) -> { t: on the total, d: on the margin seen from team a, id, at } or null */
+   window.engineAbsences.find({ event, a, b, start }) -> { t: on the total, d: on the margin seen from team a, id, at, since: when they last changed } or null */
 (function () {
   "use strict";
   var EVERY = 20 * 6e4, AGAIN = 6e4, OLD = 6 * 36e5, NEAR = 36 * 36e5, st = { file: null, at: 0, tried: 0, error: null }, busy = null;
@@ -90401,7 +90403,7 @@ html.v4-flow #v4TopStrip{display:block}
       if (!best || off < best.off) best = { off: off, side: side, g: g };
     });
     if (!best || typeof best.g.t !== "number" || typeof best.g.d !== "number" || !isFinite(best.g.t + best.g.d)) return null;
-    return { t: best.g.t, d: best.g.d ? best.side * best.g.d : 0, id: String(best.g.id), at: Number(best.g.at) };
+    return { t: best.g.t, d: best.g.d ? best.side * best.g.d : 0, id: String(best.g.id), at: Number(best.g.at), since: Number(best.g.since) || 0 };
   }
   window.engineAbsences = { state: st, pull: pull, ready: ready, find: find };
   if (typeof document !== "undefined") { setTimeout(function () { pull(false); }, 5000); setInterval(function () { if (!document.hidden) pull(false); }, EVERY); }

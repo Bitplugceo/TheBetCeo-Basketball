@@ -108,8 +108,8 @@
   var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 24, 1, 5), RULE: "meetings-form-1" };
   /* Design: when the background run predicts a game again that has a stored prediction. One made before the last fix: at once. An answer that only says something was not read or not checked: two hours later.
      One with a pick beside the bookmaker's main line: at once. One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by a point and a half, or when one of the
-     teams has played since. Where the line recorder does not know the game, once more in the last hours before the start. Returns the reason, or "" when the stored one
-     stands. x is a light record; seen = { line: a line is there now, moved: how far it moved since x was made, played: a team has played since }, null = not known. */
+     teams has played since; at once when a player was ruled out or came back since (the list may be 20 minutes old when a prediction reads it, so one made just after counts too). Where the line recorder does not know the game, once more in the last hours before the start. Returns the reason, or "" when the stored one
+     stands. x is a light record; seen = { line: a line is there now, moved: how far it moved since x was made, played: a team has played since, missing: when the absences last changed its numbers }, null = not known. */
   function again(x, nowMs, seen) {
     var H = 3600e3, now = Number(nowMs) || Date.now(), age = (now - (Number(x && x.capturedAtMs) || 0)) / H, left = (Number(x && x.eventDateMs) - now) / H;
     if (!(left > 0)) return "";
@@ -118,6 +118,8 @@
     if (x.hasLine === false) return age >= (seen && seen.line ? 0.75 : 3) ? "no line" : "";
     if (x.offMain) return "main line";
     if (!seen) return left < 4 && age >= 6 ? "last hours" : "";
+    /* LOCKED NOTE #259: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (Number(seen.missing) > Number(x.capturedAtMs) - 20 * 6e4) return "players out";
     return age < 2 ? "" : Number(seen.moved) >= 1.5 ? "line moved" : seen.played ? "new result" : "";
   }
   return Object.assign(rules, { VERSION: VERSION, MIN_AGE_MS: MIN_AGE_MS, ready: ready, compact: compact, mergeInto: mergeInto, technical: technical, pickOf: pickOf, offMain: offMain, onMain: onMain, broken: broken, hasLine: hasLine, light: light, better: better, again: again });

@@ -1,5 +1,7 @@
 /* Design: Who plays tonight, basketball: minutes and points from the box scores of the NBA and the WNBA. */
 import { SS_PREFIX } from "./season-store.mjs"; import { prepare, follow } from "./ratings-core.mjs"; import { joinGames } from "./past-lines.mjs"; import { minutes, column } from "./players-read.mjs"; import { appRules, replay, LIVE } from "./backtest-core.mjs"; import fs from "fs";
+/* a prediction is made once more when the absences moved its numbers by this many points */
+export const STEP = 0.5;
 export const LEAGUES = [{ key: "nba", name: "NBA", espn: "basketball/nba", file: SS_PREFIX + "ut/132.json.gz", list: SS_PREFIX + "lines-nba.json.gz" }, { key: "wnba", name: "WNBA", espn: "basketball/wnba", file: SS_PREFIX + "ut/486.json.gz", list: SS_PREFIX + "lines-wnba.json.gz" }], KEY = (L) => SS_PREFIX + "players-" + L.key + ".json.gz", NOW = SS_PREFIX + "players-now.json.gz", PLAY = SS_PREFIX + "players-play.json.gz";
 /* one team's players: [player, group, minutes, points] */
 export const readTeam = (groups) => groups.flatMap((g) => { const m = column(g, "MIN"), p = column(g, "PTS"); return m < 0 ? [] : (g.athletes || []).map((a) => [Number(a.athlete && a.athlete.id), 0, minutes((a.stats || [])[m]), Number((a.stats || [])[p]) || 0]); });

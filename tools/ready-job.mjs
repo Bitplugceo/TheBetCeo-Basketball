@@ -5,13 +5,13 @@
      learn/<user>/ready/in/<id>.json.gz   the checked inputs of one game; the app asks for them only when that game is opened
      learn/<user>/ready/step/<tag>.json.gz  only what changed since the file with that tag (first line { from, to, gone }), for every file of the last three hours, so a phone that
                                             holds one of them loads a few kB every ten minutes and not all games again; hist.json.gz: the check sums it is made from
-     learn/<user>/ready/again.json        ids: the games to be predicted once more, because the line moved, a line came, a team has played since or something was not checked;
+     learn/<user>/ready/again.json        ids: the games to be predicted once more, because the line moved, a line came, a team has played since, a player was ruled out or something was not checked;
                                           tried: the games that gave nothing (no statistics, no line) a short time ago. The background run reads it before it plans.
    With --ask it asks the server for the file exactly as a phone does (two requests), so a file that lies ready but is not handed out is noticed.
    Only totals are printed: no team, no line and no pick.
      CF_TOKEN=... CF_ACC=... node tools/ready-job.mjs [--write] [--loop=<minutes>] [--status=<file of the background run>]
      BB_ENGINE_PIN=... node tools/ready-job.mjs --ask */
-import { createRequire } from "module"; import { fileURLToPath } from "url"; import path from "path"; import fs from "fs"; import zlib from "zlib"; import crypto from "crypto"; import { openStore } from "./r2-store.mjs";
+import { createRequire } from "module"; import { fileURLToPath } from "url"; import path from "path"; import fs from "fs"; import zlib from "zlib"; import crypto from "crypto"; import { openStore } from "./r2-store.mjs"; import { PLAY } from "./players-sport.mjs";
 const need = createRequire(import.meta.url), BBCompact = need("../shared/bb-compact.js"), T = need("../shared/bb-teams.js"), HOUR = 36e5, DAY = 864e5, WOMEN = /women|femen|femin|damen|ladies|wnba|\bw\b/i, day = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 const plain = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -71,7 +71,8 @@ export function movedSince(books, at) {
 }
 /* finds what the recorder knows about one record's game: by its number, and in each bookmaker's own list by the engine's one name rule (a game whose two bookmakers are not
    joined yet stands there twice, so the lists are searched one by one) */
-export function lineBook(files) {
+export function lineBook(files, play) {
+  const missing = (g) => { const x = ((play && play.games) || []).find((p) => { const has = (l, t) => (l || []).map(String).includes(String(t)); return Math.abs(p.start * 1000 - g.t) < 3 * HOUR && g.hi && g.ai && (has(p.h, g.hi) && has(p.a, g.ai) || has(p.h, g.ai) && has(p.a, g.hi)); }); return (x && Number(x.since)) || 0; };
   const games = files.flatMap((f) => Object.entries((f && f.games) || {}).map(([id, g]) => Object.assign({ id }, g))), byId = new Map(games.map((g) => [g.id, g])), names = (n, own) => [...new Set([own, ...(n ? [n[1], n[0]] : [])].filter(Boolean))], lastEnd = new Map();
   for (const g of games) if (g.r) for (const t of [g.hi, g.ai]) if (t) lastEnd.set(t, Math.max(lastEnd.get(t) || 0, g.t + 2 * HOUR));
   const lists = ["cb", "sb"].map((k) => games.filter((g) => g[k]).map((g) => ({ g, t: g.t, h: names(g.hn, g.h), a: names(g.an, g.a), ha: g.hn && g.hn[3], aa: g.an && g.an[3], w: WOMEN.test(g.l || "") })));
@@ -79,7 +80,7 @@ export function lineBook(files) {
     const at = Number(b.eventDateMs), made = Number(b.capturedAtMs), num = (/(\d+)$/.exec(String(b.eventId || "")) || [])[1], own = num && byId.get(num), x = { t: at, h: b.homeTeam, a: b.awayTeam, w: WOMEN.test(b.league || "") };
     const found = new Set(lists.map((l) => T.findGame(l.filter((g) => Math.abs(g.t - at) < 3 * HOUR), x, {})).filter(Boolean).map((hit) => hit.g.g)); if (own && Math.abs(own.t - at) < 12 * HOUR) found.add(own);
     const books = [...found].flatMap((g) => [g.cb, g.sb]).filter(Boolean); if (!books.length) return null;
-    return { line: books.some((k) => lineAt(k, "225", Infinity) !== null || lineAt(k, "223", Infinity) !== null), moved: movedSince(books, made), played: [...found].flatMap((g) => [g.hi, g.ai]).some((t) => t && (lastEnd.get(t) || 0) > made) };
+    return { line: books.some((k) => lineAt(k, "225", Infinity) !== null || lineAt(k, "223", Infinity) !== null), moved: movedSince(books, made), played: [...found].flatMap((g) => [g.hi, g.ai]).some((t) => t && (lastEnd.get(t) || 0) > made), missing: Math.max(0, ...[...found].map(missing)) };
   };
 }
 /* { record id: [reason, when that prediction was made] } */
@@ -95,7 +96,7 @@ export function triedOf(had, status, now) {
   return out;
 }
 async function writeAgain(store, base, rows, now, write, status) {
-  const files = await Promise.all([-1, 0, 1, 2].map((d) => store.json("bb-lines/v1/days/" + day(now + d * DAY) + ".json.gz").catch(() => null))), a = againOf(rows, lineBook(files.filter(Boolean)), now);
+  const files = await Promise.all([-1, 0, 1, 2].map((d) => store.json("bb-lines/v1/days/" + day(now + d * DAY) + ".json.gz").catch(() => null))), a = againOf(rows, lineBook(files.filter(Boolean), await store.json(PLAY).catch(() => null)), now);
   const had = await store.json(base + "again.json").catch(() => null), tried = triedOf(had && had.tried, status, now);
   if (write) await store.save(base + "again.json", { ok: true, v: 1, at: now, ids: a.ids, tried });
   console.log("To be predicted once more: " + Object.keys(a.ids).length + " games " + JSON.stringify(a.why) + "; the recorder knows " + a.known + " of " + rows.length + "; tried without a result a short time ago: " + Object.keys(tried).length + ".");

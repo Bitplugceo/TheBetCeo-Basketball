@@ -2755,5 +2755,15 @@
    "async function bbRunAbsence() {",
    "snap.absence = window.__bbAbsence ? Object.assign({}, window.__bbAbsence) : null;"
   ]
+ },
+ {
+  "n": 259,
+  "title": "A player ruled out later counts too",
+  "was": "A saved prediction was made once more only when the line moved by a point and a half or a team had played, so a player ruled out later did not change it while the line stood still.",
+  "now": "The hourly job notes when the absences last moved the numbers of a game by a real step (half a point), a player who comes back too. The next background run makes the prediction once more, also when the line stands still. It is made once per change, not every hour. Not in tennis and baseball, which have no such list (see the note before this one).",
+  "file": "shared/bb-compact.js",
+  "has": [
+   "Number(seen.missing) > Number(x.capturedAtMs) - 20 * 6e4"
+  ]
  }
 ]
