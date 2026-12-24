@@ -54,6 +54,7 @@ jobs:
         run: |
           if [ "$WHAT" = "bench" ]; then node tools/ratings-bench.mjs; exit 0; fi; if [ "$WHAT" = "own" ]; then node tools/ratings-bench.mjs --own; exit 0; fi
           if [ "$WHAT" = "settings" ]; then node --max-old-space-size=6000 tools/settings-job.mjs; exit $?; fi
+          if [ "$WHAT" = "specials-look" ]; then node tools/specials-job.mjs --look; exit $?; fi
           if [ "$WHAT" = "picks" ]; then node tools/picks-job.mjs; exit $?; fi
           if [ "$WHAT" = "example" ]; then node tools/example-job.mjs; exit $?; fi
           if [ "$WHAT" = "lines" ]; then if [ "$MODE" = "write" ]; then node tools/past-lines-job.mjs --write; else node tools/past-lines-job.mjs; fi; exit $?; fi
