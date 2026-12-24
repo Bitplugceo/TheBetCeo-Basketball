@@ -11,12 +11,7 @@ await page.waitForFunction(() => window.__bbALSettleParts && window.bbSettleResu
 await page.waitForTimeout(1500);
 const R = await page.evaluate(async () => {
   const P = window.__bbALSettleParts, st = window.__bbALState, H = 3600000, now = Date.now(), out = {};
-  const has = (id) => st.batches.some((b) => b.id === id), n0 = st.batches.length;
-  out.shadowOpen = P.importShadow({ eventId: "9001", marketKey: "ft", side: "OVER", line: 160, league: "acb", ts: now - 50 * H }, 0);
-  out.shadowDone = P.importShadow({ eventId: "9002", marketKey: "ft", side: "OVER", line: 160, league: "acb", ts: now - 50 * H, result: "WOULD_WIN", actual: 170 }, 1);
-  const pick = (id, extra) => Object.assign({ pickId: id, eventId: id, league: "acb", homeTeam: "Synth Home", awayTeam: "Synth Away", marketKey: "ft", side: "OVER", line: 160, pick: "OVER 160", startTime: now - 50 * H }, extra);
-  out.trackOpen = P.importTracker(pick("9003", {}));
-  out.added = st.batches.length - n0;
+  const has = (id) => st.batches.some((b) => b.id === id);
   const m = (k, r, note) => ({ id: k, marketKey: k, line: 80, result: r || null, settlementNote: note || null });
   P.add({ id: "T-nokick", eventId: "9010", league: "acb", markets: [m("ft")] });
   out.noKickRefused = !has("T-nokick");
@@ -35,8 +30,6 @@ const R = await page.evaluate(async () => {
   return out;
 });
 const J = JSON.stringify(R);
-ok("an old shadow entry without a result is not imported; one with a result still is", R.shadowOpen === false && R.shadowDone === true, J);
-ok("an old tracked pick without a result is not imported", R.trackOpen === false && R.added === 1, J);
 ok("an open record without a kickoff is not stored", R.noKickRefused, J);
 ok("clean-up removes never-settled records and keeps graded, voided and recent ones", JSON.stringify(R.left) === '["T-part","T-void","T-recent"]', J);
 ok("in a partly graded game only the ungraded market goes", JSON.stringify(R.part) === '["ft:WIN"]', J);

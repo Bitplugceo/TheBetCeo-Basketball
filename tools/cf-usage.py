@@ -1,8 +1,8 @@
 """Reads the basketball Cloudflare account's real usage from Cloudflare's GraphQL analytics (read-only) and prints it
 against the free-plan limits: Workers 100,000 requests/day, Durable Objects 100,000 requests/day,
 R2 1,000,000 Class A and 10,000,000 Class B operations/month. Prints counts only, never the token or account id.
-Used by .github/workflows/cf-usage.yml, and with --guard CAP before every background job (shadow slate, Last-10
-rebuild, Evidence Engine): it writes over=1 when the account has used CAP requests today, and left=CAP-used."""
+Used by .github/workflows/cf-usage.yml, and with --guard CAP before every background job (shadow slate,
+Evidence Engine): it writes over=1 when the account has used CAP requests today, and left=CAP-used."""
 import json, os, sys, urllib.request, datetime as dt
 
 T = os.environ["CF_TOKEN"].strip(); A = os.environ["CF_ACC"].strip()

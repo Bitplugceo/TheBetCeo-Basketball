@@ -1338,3 +1338,693 @@ Where: `index.html`
 Before: Some tests stood in the repository and no job ever started them.  
 Now: Every test is started by a job, and a test looks for one that is forgotten.  
 Where: `tests/owner-rules.test.mjs`
+
+**#268 One wording for a booking that stops**  
+Before: A daily limit of the engine itself and a full queue were told as SportyBet's fault or as a raw code, and a late answer as a text of the browser.  
+Now: The reason is told in plain words from one shared place, the same in every engine; a late answer says that the code is not known.  
+Where: `shared/slip-book.js`
+
+**#269 One code holds at most 50 games**  
+Before: A slip of more than 50 games failed with a raw code after all games had been checked.  
+Now: The page says so before anything is sent and names Split into codes.  
+Where: `shared/slip-book.js`
+
+**#270 One booking at a time**  
+Before: The Book button was made anew when the list changed, so a second tap could book the same slip twice.  
+Now: The running booking is remembered, not the button.  
+Where: `index.html`
+
+**#271 The refresh button tells the truth**  
+Before: Without a connection it loaded the old copy again without a word.  
+Now: It stays on the page and says that the newest version could not be fetched.  
+Where: `index.html`
+
+**#272 Every window keeps its place**  
+Before: After a window over another one was closed, the one below jumped to the top.  
+Now: Each window comes back at the place where it was left.  
+Where: `index.html`
+
+**#273 Tomorrow can be tapped**  
+Before: The day menu of Auto Parlay lay behind the status line.  
+Now: The bar with the menu lies above it.  
+Where: `index.html`
+
+**#274 CUSTOM has room**  
+Before: CUSTOM stood so close under the button above it that a tap pressed that one.  
+Now: There is room around it.  
+Where: `index.html`
+
+**#275 No style that nothing uses**  
+Before: Styles of parts that are gone were loaded by every phone.  
+Now: They are deleted, and a test looks for new ones.  
+Where: `tests/bb-page-windows.test.mjs`
+
+**#276 No test can fail unseen**  
+Before: Tests joined with && in the middle of a script could fail while the run stayed green.  
+Now: Every test stands on a line of its own, and a test looks for joined ones.  
+Where: `tests/owner-rules.test.mjs`
+
+**#277 The hourly backup run comes when it is needed**  
+Before: When GitHub answered its question with an error, the backup run stayed away.  
+Now: No answer counts as nobody running, and it works.  
+Where: `.github/workflows/clock.yml`
+
+**#278 A random code names the lines that moved**  
+Before: Book and Split named the lines that had moved, Random did not.  
+Now: Random names them too.  
+Where: `index.html`
+
+**#279 Handicap picks lose their side in Auto Parlay**  
+Before: Two different functions have the same name, so the second one silently replaces the first.  
+Now: Handicap picks pass the live check, show the right sign and are judged by their own record again.  
+Where: `index.html`
+
+**#280 The reason for missing quarter markets leaves out "or"**  
+Before: The sentence tells you that two things are needed, while one of them is enough.  
+Now: The reason says what the engine really asks for.  
+Where: `index.html`
+
+**#281 The PIN screen keeps saying that the server can not be reached**  
+Before: The warning appears when the first check fails, but it is never taken away when a later check works.  
+Now: The PIN screen tells the truth as soon as the server answers again.  
+Where: `index.html`
+
+**#282 Red alarm "tracker save timed out" although the pick is already saved**  
+Before: One limit of 10 seconds covers two jobs, saving on the phone and uploading to the server, but the upload alone is allowed 30 seconds. forceTrackerSaveNow first saves on the phone and then waits for the whole upload, behind any sync that is still running.  
+Now: The red page comes only when a pick is really not saved on the phone. A slow upload finishes in the background, and a failed one is still reported by its own sync message.  
+Where: `index.html`
+
+**#283 The number of runs in the second copy of the learner's memory is wrong**  
+Before: The panel can say that a second copy exists when writing it failed. tx() gives null when a write is refused, but push and step do not look at that answer, and afterwards the number of wanted runs is shown as the number of saved runs.  
+Now: The panel shows what is really saved and says so when a write fails.  
+Where: `index.html`
+
+**#284 Five cups are missing from the group of cups**  
+Before: The learner's overseer panel judges national cups together as the group "G10", because one cup alone has few games. romania_cupa_romaniei and czech_republic_cesky_pohar are the cups of Romania and the Czech Republic, but they are not in the table.  
+Now: A cup is compared with other cups.  
+Where: `index.html`
+
+**#285 Refused handicap and winner picks are missing from the Shadow page**  
+Before: The Shadow page says that every pick stopped by the past meetings is logged and later checked against the real result.  
+Now: The Shadow page covers all markets, so you can judge the rule fairly.  
+Where: `index.html`
+
+**#286 The learner's correction of the team totals stops halfway**  
+Before: When the engine is always too low or too high for the team totals, the learner measures that miss and the simulation adds it.  
+Now: A steady miss of the engine is really corrected as more results come in.  
+Where: `index.html`
+
+**#287 A pick can never get grade A**  
+Before: A win chance from 65% should be grade A.  
+Now: The grade says what the win chance says, and the A filter works again.  
+Where: `index.html`
+
+**#288 The phone's tuner lets a proven change expire before it is used**  
+Before: When the phone finds a better minimum edge for a league, it saves it as a proposal and the autopilot should apply it.  
+Now: What the tuner proves really goes live, by itself.  
+Where: `index.html`
+
+**#289 The phone's tuner only looks at the league that is on the screen**  
+Before: After every 25 results the phone should learn from all leagues.  
+Now: Every league learns, whatever is open on your phone.  
+Where: `index.html`
+
+**#290 A proposal that changes the same setting twice is always refused**  
+Before: The tuner goes through the settings in two rounds.  
+Now: No proven change is lost for this reason.  
+Where: `index.html`
+
+**#291 The study of two teams mixes up which team the pick was for**  
+Before: The study puts the two names in alphabetical order, but keeps "team_a" or "TEAM A" as it was in the game.  
+Now: The study tells you the truth about each team.  
+Where: `index.html`
+
+**#292 Quarter picks never come for the Korean league**  
+Before: The quarter picks need the points of every quarter of the last games.  
+Now: KBL gets quarter picks like every other league.  
+Where: `index.html`
+
+**#293 EuroLeague and EuroCup games are saved under a name nobody looks for**  
+Before: The games of the two cups are saved as el_e and el_u.  
+Now: Both cups use the real points of their own games.  
+Where: `index.html`
+
+**#294 The button that copies the inputs leaves half of them out**  
+Before: The button says "Copy Inputs & Market Lines", but its list of boxes is old. 45 of the 88 boxes are missing: the handicap line, all second-half boxes, all Home and Away boxes and all meetings by quarter.  
+Now: One tap gives everything the pick was made from.  
+Where: `index.html`
+
+**#295 A good list of meetings is shown in red as INCOMPLETE**  
+Before: Two teams often have fewer than ten meetings, and the engine works with two or more.  
+Now: The label says what the engine really does.  
+Where: `index.html`
+
+**#296 The counter beside the boxes counts differently from the engine**  
+Before: The engine accepts commas, semicolons and spaces between the numbers and refuses text, decimals and more than ten.  
+Now: The counter and the engine always say the same.  
+Where: `index.html`
+
+**#297 The text about the lines names a wrong refresh time**  
+Before: The page says that the server refreshes the Cloudbet list every 10 to 20 minutes.  
+Now: You know how old a line can be.  
+Where: `index.html`
+
+**#298 Tapping on 40 labels does not open their box**  
+Before: On a phone you can tap a label to get into the box below it.  
+Now: Every label works the same.  
+Where: `index.html`
+
+**#299 The meeting boxes for quarters have uneven names**  
+Before: For the full game and the halves both sides say H2H.  
+Now: The meeting boxes can be told from the last ten.  
+Where: `index.html`
+
+**#300 The study of lost picks names a top cause when there is none**  
+Before: The study sorts four causes by how often they were seen and names the first.  
+Now: The page names a cause only when there is one.  
+Where: `index.html`
+
+**#301 A first-half limit that was learned from first-half picks is also used for the second half**  
+Before: The phone's own study may raise the number of points a first-half pick needs.  
+Now: Every market is changed only by what was learned from that market.  
+Where: `index.html`
+
+**#302 Nevada has the wrong team number in college basketball**  
+Before: When the owner types "Nevada" for an NCAA game, the engine takes team number 4.  
+Now: Typing Nevada loads Nevada.  
+Where: `index.html`
+
+**#303 The emergency copy of the tracker keeps the oldest settled picks, not the newest**  
+Before: When the main storage fails and the small one is full, the engine saves a shorter copy with the newest 200 or 50 settled picks.  
+Now: In an emergency the most recent results are the ones that survive.  
+Where: `index.html`
+
+**#304 Deleting the only pick in the tracker is never sent to the cloud**  
+Before: When you delete the last pick that is left, the phone keeps the deletion to itself.  
+Now: A deleted pick is gone on every phone.  
+Where: `index.html`
+
+**#305 The alarm that the tracker could not be saved gets lost while a game is loading**  
+Before: While the statistics of a game are loading, every alarm is put aside, and when the loading works all of them are thrown away.  
+Now: An alarm about your saved picks always reaches you.  
+Where: `index.html`
+
+**#306 A bad learned setting can stay for good when taking it back is not saved**  
+Before: When a learned setting turns out bad, the engine puts the old one back by itself.  
+Now: The learner always finishes taking back a bad setting, without your help.  
+Where: `index.html`
+
+**#307 A refused Winner & Total pick is never settled on the Shadow page**  
+Before: The Shadow page keeps the picks that the rule stopped and later checks what they would have done.  
+Now: The Shadow page covers this market too.  
+Where: `index.html`
+
+**#308 The learner asks for a setting that no longer exists and reports a false error**  
+Before: The learner's list of settings still holds one that was removed.  
+Now: The log shows real errors only.  
+Where: `index.html`
+
+**#309 The learning page calls games that were not played "picks"**  
+Before: Two studies on the learning page count picks that were played together with picks that the engine refused, but the text says "picks win 90%".  
+Now: The text says what was counted.  
+Where: `index.html`
+
+**#310 The clean-up of old storage always says it removed eight things**  
+Before: The clean-up counts every old name it tries to delete, also when nothing is stored under it.  
+Now: The report is true.  
+Where: `index.html`
+
+**#311 Three texts say that a person approves what the learner does by itself**  
+Before: The phone's learner applies its proven settings by itself, as you want it.  
+Now: The log says who really did it.  
+Where: `index.html`
+
+**#312 The tracker shows a "Load More" button that loads nothing**  
+Before: The table can be narrowed to All, My picks or Auto.  
+Now: The button only appears when it has something to show.  
+Where: `index.html`
+
+**#313 Six texts of the tracker and learning pages say something that is not true**  
+Before: The Engine Health page asks for 10 finished picks, but bbComputeModelHealthFromPicks (57789) answers only from 20 games on.  
+Now: The pages say what the engine really does.  
+Where: `index.html`
+
+**#314 A pick can be deleted for good because its result could not be loaded once**  
+Before: A pick that is still open 36 hours after its game is deleted, also in the cloud, and its name is locked so that it can not come back.  
+Now: No result is lost because of one bad connection.  
+Where: `index.html`
+
+**#315 The permanent copy of a pick does not say what was picked**  
+Before: Each pick you make on the phone is also saved for good on the server.  
+Now: The permanent copy is complete.  
+Where: `index.html`
+
+**#316 A very large pick would never be uploaded to the cloud**  
+Before: When a pick with its saved inputs is too large, the engine should send it without the inputs.  
+Now: Every pick reaches the cloud, whatever its size.  
+Where: `index.html`
+
+**#317 Overtime is not read from the EuroLeague's second game list**  
+Before: When the first list of the EuroLeague or EuroCup does not hold a game, the engine takes it from a second list.  
+Now: Overtime games are settled whichever list delivers them.  
+Where: `index.html`
+
+**#318 The closing-line value of a Winner & Total pick has the wrong sign**  
+Before: The closing-line value says whether the pick had a better line than the last one before the game.  
+Now: The closing-line value means the same in every market.  
+Where: `index.html`
+
+**#319 A typed closing line is not checked**  
+Before: The number is read with a function that stops at the first strange sign.  
+Now: A slip of the finger is noticed and no longer saved.  
+Where: `index.html`
+
+**#320 Notes about the pace projection still speak of five games**  
+Before: The projection works with ten games.  
+Now: What is saved with a prediction says what was really used.  
+Where: `index.html`
+
+**#321 The warning about an unlikely bookmaker line is never shown**  
+Before: The engine notices a line that is far from what is normal in the league and writes a warning to the pick.  
+Now: An odd line is seen before a pick on it is played.  
+Where: `index.html`
+
+**#322 After loading a match the second half never gets a pick**  
+Before: The second-half calculation asks for the team by a long number, for example "espn|nba::1".  
+Now: The second half is predicted again, with the same ten games as the page shows.  
+Where: `index.html`
+
+**#323 After a partial upload the note "send the rest" is wiped at once**  
+Before: When the app is closed, the phone may send only a small packet.  
+Now: Every pick reaches the cloud, also when the app is closed in a hurry.  
+Where: `index.html`
+
+**#324 A pick that was repaired after saving is not saved when another pick of the same run was deleted**  
+Before: After a run the engine looks whether every pick was really saved, puts back what is missing and saves again if it put something back.  
+Now: A repaired pick is always saved.  
+Where: `index.html`
+
+**#325 The Engine Health page says NOMINAL while the cloud refuses the picks**  
+Before: A refused upload is remembered as an error, but the page that should warn you does not look at it.  
+Now: The page warns you when saving in the cloud does not work.  
+Where: `index.html`
+
+**#326 The red message about the boxes stays after the boxes are right**  
+Before: When the two lists of a team have a different length, the engine shows a yellow banner and a red line in the status.  
+Now: The message goes away when the mistake is gone.  
+Where: `index.html`
+
+**#327 After loading, uneven lists are reported as "exceed ten values"**  
+Before: The check of the boxes has only one message: the two lists of a team must have the same length.  
+Now: The message names the real mistake.  
+Where: `index.html`
+
+**#328 Two markets are missing from the table for a match without enough games**  
+Before: When a match has too few games, the page lists every market with NO PLAY.  
+Now: The table is complete.  
+Where: `index.html`
+
+**#329 A pick without a saved edge counts as edge 0**  
+Before: When a pick has no edge in points, the function should work it out from the edge in percent.  
+Now: The order of the picks is right for incomplete picks too.  
+Where: `index.html`
+
+**#330 The first half of a college game is filled in wrongly or not at all**  
+Before: This function looks up the score of finished games that were settled without one.  
+Now: The first half is right in every league.  
+Where: `index.html`
+
+**#331 With more than 500 tracked picks, open picks are moved to the archive and lose their live score**  
+Before: A pick whose game is still to come or running can disappear from the active list.  
+Now: Every open pick stays in the active list, however many picks are settled that day, and its game keeps its live score.  
+Where: `index.html`
+
+**#332 The edge of a handicap pick is shown as a percentage of the handicap line**  
+Before: The report shows nonsense such as "Edge: +640.0%" for a handicap pick.  
+Now: A handicap shows its edge in points, and the table by edge compares only picks whose percentages mean the same.  
+Where: `index.html`
+
+**#333 A new handicap line leaves the old prediction on the screen**  
+Before: After a prediction you can type another handicap line and still see the pick for the old one.  
+Now: A pick on the screen always belongs to the lines on the screen, and the copy holds every line.  
+Where: `index.html`
+
+**#334 On a phone held sideways the letters of the league lists open the wrong letter**  
+Before: Tapping a letter jumps to another letter, and the last letters can not be reached.  
+Now: Every letter does what it says, however the phone is held.  
+Where: `index.html`
+
+**#335 In dark mode some texts of Auto Parlay are black on black**  
+Before: With a phone in dark mode the line with the number of games and the box for splitting a slip can not be read.  
+Now: The texts can be read in light and in dark mode.  
+Where: `index.html`
+
+**#336 Two U20 leagues are ranked like adult leagues in Auto Parlay**  
+Before: Games of the U20 EuroBasket get a better place on the slip than other youth games.  
+Now: All youth leagues are treated alike when the slip is filled.  
+Where: `index.html`
+
+**#337 Auto Parlay says the bookmaker's lines were not loaded when a pick was taken back because its line moved**  
+Before: The user is told that the lines are missing, although they are there.  
+Now: "No lines" is only said when a line is missing.  
+Where: `index.html`
+
+**#338 When a match list does not load, Auto Parlay says there are no games**  
+Before: The user believes that a league has no games today, although the list only failed to load.  
+Now: The user can tell a league without games from a league that was not loaded.  
+Where: `index.html`
+
+**#339 After midnight Auto Parlay takes yesterday's match list for today's**  
+Before: When the app stays open overnight, Auto Parlay can look at last night's games in place of today's.  
+Now: Auto Parlay always works with the games of the chosen day.  
+Where: `index.html`
+
+**#340 The copied slip shows another win chance than the table**  
+Before: The same pick can have two different percentages, and nothing says why.  
+Now: One pick has one win chance everywhere.  
+Where: `index.html`
+
+**#341 A handicap pick takes a place on the slip but can never be booked**  
+Before: Book on SportyBet leaves out every handicap pick, although the bookmaker offers it.  
+Now: Every pick on the slip can be booked as long as the bookmaker offers its line.  
+Where: `index.html`
+
+**#342 After Clear, the chosen minimum grade of Auto Parlay is lost when the app is opened again**  
+Before: The user asks for grade B or better, and at the next start picks of grade C are on the slip again.  
+Now: A chosen grade stays until the user changes it.  
+Where: `index.html`
+
+**#343 The learner's repair of old records replaces right histories by wrong ones**  
+Before: The learner can test its settings on histories that never happened.  
+Now: The learner judges its settings on the games that were really played.  
+Where: `index.html`
+
+**#344 Results from a backup file are not used for the spread of the learner**  
+Before: When a prediction is already on the phone without a result, and the backup file holds the result, only four fields are copied: result, number, time and note.  
+Now: A backup gives the same learner on every phone.  
+Where: `index.html`
+
+**#345 The learning page gives the wrong reason why a record is not used**  
+Before: The table of unused records says "no home/away role" for almost everything.  
+Now: The table shows what really has to be repaired.  
+Where: `index.html`
+
+**#346 The learner tests the second half with points of the whole game**  
+Before: When a saved prediction no longer has its list of last games, the learner rebuilds the list from the stored games.  
+Now: The second half is judged on second halves, and the learner can find a better setting for it.  
+Where: `index.html`
+
+**#347 An empty box or a comma at the end is read as a game with 0 points**  
+Before: The points in a form box are cut at every space and comma.  
+Now: The learner sees exactly the games that stand in the box.  
+Where: `index.html`
+
+**#348 A learned correction lowers the live win chances although it is only research**  
+Before: The win chance of every pick can be lowered by a value the learner found by itself.  
+Now: The win chance on the screen is the engine's own, and a correction can only go live through the path you decided on.  
+Where: `index.html`
+
+**#349 Fourth, highest and lowest quarter never get a closing line or a line check**  
+Before: Picks on the fourth quarter, the highest quarter and the lowest quarter are left out.  
+Now: Every market with a bookmaker line gets its closing line and its line check.  
+Where: `index.html`
+
+**#350 Two real games of the same teams on one day are taken for one game**  
+Before: The learner throws away a real game.  
+Now: Every real game counts once, and a game saved twice is found at any hour.  
+Where: `shared/bb-evidence-engine.js`
+
+**#351 Games that can not be judged count towards the 120 games a new setting needs**  
+Before: A new formula setting can go on trial with fewer than your 120 games.  
+Now: The 120 games are 120 games on which the setting was really judged.  
+Where: `shared/bb-evidence-engine.js`
+
+**#352 A trial of one league's edge limit switches off the proven limit for all leagues**  
+Before: The live edge limit falls back to an old value as soon as a league starts its own trial.  
+Now: A league trial changes only the games that are on trial, and a new limit must beat the one that is live.  
+Where: `shared/bb-evidence-engine.js`
+
+**#353 A reload empties the finished prediction from the screen**  
+Before: The app says it brings your last screen back, but after a tap on the refresh button the result table and the picks are gone.  
+Now: A refresh or an update keeps the prediction that was on the screen.  
+Where: `index.html`
+
+**#354 After a restart the game is back but its league is empty, so Run refuses**  
+Before: After a restart the app shows the same game, teams, lines and results, but the league box says "Select League".  
+Now: After a restart you can go on with the same game at once.  
+Where: `index.html`
+
+**#355 The settled message counts the wrong team when Team A plays away**  
+Before: The phone can say WIN for a pick that lost, and LOSS for one that won.  
+Now: The message on the phone and Tracked Picks give the same result, also when Team A plays away.  
+Where: `index.html`
+
+**#356 Notes in the code speak of four engines, there are five**  
+Before: The notes name four engines, but baseball is the fifth and holds the same shared files.  
+Now: The notes stay right, also when an engine is added.  
+Where: `shared/raid.js`
+
+**#357 The server counts one game several times in a rebuilt last ten**  
+Before: A "last ten games" of the server can hold only four different games.  
+Now: Ten games in the list are ten different games, on the server as on the page.  
+Where: `new-worker.js`
+
+**#358 The server reads a saved prediction only before the game, so its own last ten never gets a result**  
+Before: The server never learns the result of a game it has read once.  
+Now: The server's history of each team grows with every finished game.  
+Where: `new-worker.js`
+
+**#359 The tests of the page never run by themselves**  
+Before: A change that breaks the page goes live without any warning.  
+Now: Every change of the page is checked by itself, as in the other engines.  
+Where: `.github/workflows/page-tests.yml`
+
+**#360 In the EuroLeague and the EuroCup past meetings never count in the 60% rule**  
+Before: Your rule says that 60% of the meetings and 60% of the last ten games must back a pick.  
+Now: The meetings decide in the EuroLeague and the EuroCup as in every other league.  
+Where: `index.html`
+
+**#361 One old EuroLeague season that does not load stops every pick of the game**  
+Before: A good pick is refused because of a season that is not used at all.  
+Now: Only a season whose meetings count can stop a pick.  
+Where: `index.html`
+
+**#362 In the Korean league a meeting whose quarters do not load disappears without a word**  
+Before: A pick can go through although most of its meetings are missing.  
+Now: A pick is never made on half a list of meetings; the game is predicted again when the feed answers.  
+Where: `index.html`
+
+**#363 With Sportradar games a meeting whose quarters do not load disappears without a word**  
+Before: The same gap as in the Korean league (Issue 115), in the reader most leagues use.  
+Now: A pick is never made on half a list of meetings.  
+Where: `index.html`
+
+**#364 With Sportradar games only 8 of the 10 meetings get their quarters**  
+Before: The rule counts up to ten meetings, but the reader asks for the quarters of only eight.  
+Now: All ten meetings count, however the source sends them.  
+Where: `index.html`
+
+**#365 Every Korean game shows a false warning about games that were left out**  
+Before: The page warns that games were left out because their score could not be checked, although nothing went wrong.  
+Now: The warning only comes when something is really missing.  
+Where: `index.html`
+
+**#366 One failed page of the match list throws away the pages that did arrive**  
+Before: Matches are reported as not found although their page was loaded.  
+Now: Only the games of the failed page are missing.  
+Where: `index.html`
+
+**#367 The text about a missing line says that the game is not in the list**  
+Before: The sentence is wrong. It says "Not in the Cloudbet fixture list for this game: 2H total".  
+Now: The text says which market has no line.  
+Where: `index.html`
+
+**#368 The check "this Under only exists because a team is tired" does not work for the whole game and the first half**  
+Before: A team that played the day before loses points in the projection.  
+Now: The check does in all halves what it does in the second half today.  
+Where: `index.html`
+
+**#369 A league of a country the app does not have is taken for a league of another country**  
+Before: Games of a foreign league land in the wrong league of the app.  
+Now: Only games of the right country come into a league.  
+Where: `index.html`
+
+**#370 In the league list of Auto Parlay the letters only work downwards**  
+Before: After a tap on S, a tap on B, G or A does nothing.  
+Now: Every letter opens its place, in both directions.  
+Where: `index.html`
+
+**#371 The team memory swaps the points when one game was saved in both orders**  
+Before: The two teams get each other's points.  
+Now: The team memory never holds swapped points.  
+Where: `index.html`
+
+**#372 Auto Parlay names SportyBet for a list that comes from two bookmakers**  
+Before: The two texts name the wrong source.  
+Now: The text is right whichever bookmaker the game comes from.  
+Where: `index.html`
+
+**#373 The button Today / Tomorrow of Auto Parlay does nothing while a run is going on**  
+Before: The menu opens, you tap another day, and nothing happens and nothing is said.  
+Now: You know why the day does not change.  
+Where: `index.html`
+
+**#374 Auto Parlay is written "Auto Parley" in five texts**  
+Before: The name is written wrongly in the message on the phone ("Auto Parley finished"), in the small sign with the progress and in the error report.  
+Now: One name everywhere.  
+Where: `index.html`
+
+**#375 Two win rates on the Learning page count a returned pick as a lost one**  
+Before: The win rate shown is too low.  
+Now: Every win rate on the page is counted the same way.  
+Where: `index.html`
+
+**#376 The learner files some refused picks under the wrong reason**  
+Before: A pick that was stopped for missing data is saved as stopped by the last ten games, or by its grade.  
+Now: Each refused pick counts for the rule that refused it.  
+Where: `index.html`
+
+**#377 Picks on automatic hold are missing from two tables of the Learning page**  
+Before: The learner puts a market on hold by itself when it loses too much, and goes on grading those picks in secret.  
+Now: Both tables show every reason.  
+Where: `index.html`
+
+**#378 The progress line of a league has no league name**  
+Before: The line reads "FT · · 35 / 120 games".  
+Now: Each line names its league.  
+Where: `index.html`
+
+**#379 Five information buttons of the Learning page open the wrong text**  
+Before: The ℹ button of these five sections opens the general text about the learner.  
+Now: Every button explains its own section.  
+Where: `index.html`
+
+**#380 Two texts of the Learning page say something that is not true**  
+Before: The first says that some rows "have no line/side captured".  
+Now: The texts say what the engine does.  
+Where: `index.html`
+
+**#381 A record deleted while the phone's storage is closed comes back after a restart**  
+Before: A deleted record of the learner is back after the app is opened again.  
+Now: What is deleted stays deleted, also after the phone closed the storage.  
+Where: `index.html`
+
+**#382 After a failed save the learner reads its older values again**  
+Before: The learner forgets its newest values.  
+Now: The newest value always wins.  
+Where: `index.html`
+
+**#383 A test of the learner that was interrupted says that it covers 100% of the picks**  
+Before: The page shows a too high "Memory coverage" after the app was closed during the test.  
+Now: The number is right also after an interruption.  
+Where: `index.html`
+
+**#384 The Evidence Centre puts refused picks under the wrong reason**  
+Before: The list "NO PLAY & shadow research" says that picks were stopped by the edge limit while your 60% rule stopped them.  
+Now: Each group holds the picks its rule stopped.  
+Where: `index.html`
+
+**#385 "Northeastern" and "Northwestern" are taken for the same club**  
+Before: Two different American colleges are treated as one.  
+Now: The two colleges are never mixed up.  
+Where: `index.html`
+
+**#386 The Evidence Centre writes "1 past champions"**  
+Before: The word is wrong for the number 1.  
+Now: Right text.  
+Where: `index.html`
+
+**#387 The money count takes the price of the other team when Team A plays away**  
+Before: "100 on each played pick brought back …" is wrong for games where the teams stand the other way round.  
+Now: The shown profit uses the prices you would have got.  
+Where: `tools/ratings-job.mjs`
+
+**#388 A printed report counts handicap picks as won or lost by the wrong rule**  
+Before: The share of won picks in this report is wrong as soon as handicap picks are in it.  
+Now: The report shows the true share.  
+Where: `tools/record-job.mjs`
+
+**#389 The booking check can call a line "there" that belongs to another market**  
+Before: The report says that a pick can be booked while its market has no such line.  
+Now: The report counts only lines that can be booked.  
+Where: `tools/book-check.mjs`
+
+**#390 The match list of women's college basketball holds only a few of the day's games**  
+Before: Most women's college games are missing from the list.  
+Now: The list for women's college basketball shows every Division I game of the day, like the men's list.  
+Where: `index.html`
+
+**#391 A newer state of the learner is replaced by an older one after a failed upload**  
+Before: When the phone can not send the learner's state to the cloud, the engine keeps it to send it again.  
+Now: The cloud always gets the newest state of the learner, also on a bad connection.  
+Where: `index.html`
+
+**#392 The server forgets an open prediction for good when it can not read it once**  
+Before: The server goes through the saved predictions every hour and keeps a list of those that still wait for a result.  
+Now: One short storage failure no longer costs a result.  
+Where: `new-worker.js`
+
+**#393 A saved prediction without a start time can get the start of another game**  
+Before: Some saved predictions have no start time.  
+Now: A missing start time is filled in only from the game itself.  
+Where: `index.html`
+
+**#394 Three protections of the page can break without any test noticing**  
+Before: If one of these protections breaks, all tests still say that everything is right.  
+Now: A change that breaks one of the three protections is stopped before it goes live.  
+Where: `tests/bb-page-guards-run.test.mjs`
+
+**#395 Taiwan's TPBL carries the name of another league and is not recognised by its own name**  
+Before: The league list says "Chinese Taipei - P League", but the entry behind it is the TPBL.  
+Now: The TPBL can be found by its name, in the list and by Auto Parlay.  
+Where: `index.html`
+
+**#396 The win chances are too high in the NBA and the EuroLeague and too low in college games**  
+Before: A pick called 77% should win about 77 times in 100.  
+Now: A chance on the screen says how often such a pick really wins, and grades and slips are built on it.  
+Where: `index.html`
+
+**#397 The replay job compares a handicap line with the wrong sign**  
+Before: The log says that the bookmaker's handicap line is much worse than the engine's own number, and that is not true.  
+Now: The log compares the engine and the bookmaker fairly in the handicap too.  
+Where: `tools/backtest-job.mjs`
+
+**#398 First-quarter picks of one team stay NO PLAY although their edge clears the bar**  
+Before: The engine decides each pick twice: once before its simulated games and once after them, because the projection moves a little.  
+Now: The first quarter of one team follows the same rule as every other market.  
+Where: `index.html`
+
+**#399 The Learning page and its report can say 55.00000000000001%**  
+Before: The lowest win rate worth playing is stored as 0.55.  
+Now: The report shows a clean number.  
+Where: `index.html`
+
+**#400 Auto Parlay puts a saved pick under the wrong team when the teams were typed the other way round**  
+Before: The slip names a team you did not pick, and a tap on Book can choose that wrong team.  
+Now: Every pick on the slip stands under the team it was made for, and Book can not choose the other team.  
+Where: `index.html`
+
+**#401 Code that nothing used is gone**  
+Before: Hundreds of lines stood in the page that nothing used any more: old lists, checks that could never say no, switches that were always off, texts that were never shown.  
+Now: They are taken out. The numbers of a prediction did not change: 772 values of 14 whole predictions are the same as before.  
+Where: `index.html`
+
+**#402 Tests that tested only themselves**  
+Before: A part of the self-tests was a program of its own that the engine does not have, and some results were worked out and never looked at.  
+Now: Those tests are gone; the match list is now really checked for two calls at once and for a page that failed.  
+Where: `tests/page-self-tests.js`
+
+**#403 Saved inputs carry the averages of the league**  
+Before: For a league the server's file does not know, a prediction was worked out again with the averages of the games on that device, so the numbers could differ.  
+Now: The averages of the moment are saved with the inputs and used again, so every device gives the same numbers.  
+Where: `index.html`
+
+**#404 A game that the EuroLeague does not list gets no pick**  
+Before: A friendly of two EuroLeague clubs could be taken for a EuroLeague game when only a bookmaker lists it.  
+Now: Such a game stays without a pick and says that it is not in the league's own list.  
+Where: `index.html`
+
+**#405 A report that called itself without end**  
+Before: A report about how far the quarter projections missed called itself again and again, and no page or job asked for it.  
+Now: The report is gone. The learning page already measures how far each quarter market misses.  
+Where: `index.html`

@@ -9,7 +9,7 @@ Rules (age = time since the object was last written):
   pack/               team-pair packs older than 2 days: built for a fixture that has been played since
                       (the bb-engine rebuilds packs for upcoming fixtures every cron)
   sporty/v1/event/    per-event SportyBet cache from before the stored snapshot, older than 2 days
-  cloudbet/v1/event/  per-event Cloudbet cache (Cloudbet is paused), older than 2 days
+  cloudbet/v1/event/  per-event Cloudbet cache, older than 2 days (read again when it is needed)
   hist/<user>/picks/  full copies of the tracker: the 10 newest copies and the one latest.json points to are kept
   learn/<user>/b/ + r/  a learner record (and its repaired copy) once its game is more than 120 days old, and only when
                       the saved learnt base (evidence/v1/<user>/base.json.gz) holds that exact stored version, so what was
@@ -26,7 +26,7 @@ DELETE = "--delete" in sys.argv
 API = f"https://api.cloudflare.com/client/v4/accounts/{A}/r2/buckets/{B}/objects"
 DAY = 86400.0
 AGE_RULES = [("bbc/", 2, "ESPN reply cache"), ("pack/", 2, "team-pair packs for played fixtures"),
-             ("sporty/v1/event/", 2, "old per-event SportyBet cache"), ("cloudbet/v1/event/", 2, "per-event Cloudbet cache (paused)")]
+             ("sporty/v1/event/", 2, "old per-event SportyBet cache"), ("cloudbet/v1/event/", 2, "per-event Cloudbet cache")]
 KEEP_PICK_COPIES = 10
 LEARNT_KEEP_DAYS = 120
 

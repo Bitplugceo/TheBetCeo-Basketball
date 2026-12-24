@@ -1,5 +1,5 @@
 /* The page's own self-tests (tests/page-self-tests.js) are put into the page and every one is started. They stood in the page before, where nothing ever started them.
-   The clock stands still at 1 October 2026: the made-up games in them have fixed dates. */
+   The clock stands still at 19 October 2026: the made-up games in them have fixed dates. */
 import { createRequire } from "module"; import fs from "fs"; import path from "path"; import { fileURLToPath } from "url";
 const { chromium } = createRequire(import.meta.url)("playwright"), dir = path.dirname(fileURLToPath(import.meta.url)), file = path.join(dir, "page-self-tests.js"), src = fs.readFileSync(file, "utf8");
 let pass = 0, fail = 0; const ok = (name, c, extra) => { if (c) pass++; else { fail++; console.log("  FAIL " + name + (extra === undefined ? "" : " — " + JSON.stringify(extra).slice(0, 900))); } };

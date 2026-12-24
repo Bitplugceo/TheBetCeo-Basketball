@@ -3,10 +3,13 @@
      CF_TOKEN=... CF_ACC=... BB_ENGINE_PIN=... node tools/book-check.mjs [days, 2] */
 import { createRequire } from "module"; import path from "path"; import { fileURLToPath } from "url"; import { openStore } from "./r2-store.mjs"; import { engineUser, newest, readSlate } from "./ready-job.mjs";
 const num = (v) => (/(\d{1,12})$/.exec(String(v == null ? "" : v)) || [])[1] || "", add = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
+/* LOCKED NOTE #389: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* the number each market has with SportyBet: the line must stand in the market of the pick */
+const LINE_NO = { ft: "225", h1: "68", h2: "90", team_a: "227", team_b: "228", h1_team_a: "69", h1_team_b: "70", q1: "236", q2: "236", q3: "236", q4: "236" };
 /* what the answer for one game says about the picks of that game */
 export function look(row, answer, viaNumber) {
   const d = answer && (answer.data || answer), picks = (row.markets || []).filter((m) => m && /^(OVER|UNDER)\b/i.test(String(m.pick || ""))), out = { picks: picks.length, line: 0, from: !d || !Array.isArray(d.markets) ? "no answer" : /snapshot/i.test(String(answer.provider || d.provider || "")) ? "SportyBet" : "Cloudbet", viaNumber };
-  if (out.from !== "no answer") for (const m of picks) if (d.markets.some((x) => new RegExp("(^|\\|)total=" + String(m.line).replace(".", "\\.") + "(\\||$)").test(String(x.specifier || "")))) out.line++;
+  if (out.from !== "no answer") for (const m of picks) if (d.markets.some((x) => (!LINE_NO[m.marketKey] || String(x.id) === LINE_NO[m.marketKey]) && new RegExp("(^|\\|)total=" + String(m.line).replace(".", "\\.") + "(\\||$)").test(String(x.specifier || "")))) out.line++;
   return out;
 }
 async function run() {

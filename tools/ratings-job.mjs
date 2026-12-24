@@ -59,7 +59,12 @@ export function seasonsMissing(leagues, app) {
 const LINE_ID = { ft: "225", h1: "68", h2: "90", team_a: "227", team_b: "228", h1_team_a: "69", h1_team_b: "70", q1: "236.1", q2: "236.2", q3: "236.3", q4: "236.4", handicap: "223" };
 export function playedBets(rows) {
   const best = new Map(); for (const r of rows) { if (!LINE_ID[r.market] || !(r.capturedAtMs > 0) || !(r.capturedAtMs < r.eventMs) || r.line === null) continue; const k = r.eventKey + "|" + r.market, o = best.get(k); if (!o || r.capturedAtMs > o.capturedAtMs) best.set(k, r); }
-  return [...best.values()].filter((r) => r.decision === "PLAY" && r.actual !== null).map((r) => { const d = r.market === "handicap" ? r.actual + r.line : r.actual - r.line; return { g: r.eventKey, k: r.market, side: /^(OVER|TEAM_A|A|HOME)$/.test(r.side) ? 1 : /^(UNDER|TEAM_B|B|AWAY)$/.test(r.side) ? -1 : 0, line: r.line, at: r.capturedAtMs, t: r.eventMs, won: Math.abs(d) < 1e-9 ? null : d > 0 ? 1 : 0, play: true }; });
+  return [...best.values()].filter((r) => r.decision === "PLAY" && r.actual !== null).map((r) => {
+    /* LOCKED NOTE #387: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    /* the prices are saved for the real home and away team: a pick whose Team A is the guest is turned before its price is looked up */
+    const back = (r.qualityReasons || []).includes("home_away_reversed_warning"), h = back && r.market === "handicap", d = r.market === "handicap" ? (r.actual + r.line) * (h ? -1 : 1) : r.actual - r.line;
+    return { g: r.eventKey, k: back ? { team_a: "team_b", team_b: "team_a", h1_team_a: "h1_team_b", h1_team_b: "h1_team_a" }[r.market] || r.market : r.market,
+      side: (/^(OVER|TEAM_A|A|HOME)$/.test(r.side) ? 1 : /^(UNDER|TEAM_B|B|AWAY)$/.test(r.side) ? -1 : 0) * (h ? -1 : 1), line: h ? 0 - r.line : r.line, at: r.capturedAtMs, t: r.eventMs, won: Math.abs(d) < 1e-9 ? null : d > 0 ? 1 : 0, play: true }; });
 }
 if (!isMainThread && workerData && workerData.rate) {
   const store = openStore(), rules = appRules(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")), base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz"), all = Object.values((base && base.batches) || {}), first = new Map(), per = {};

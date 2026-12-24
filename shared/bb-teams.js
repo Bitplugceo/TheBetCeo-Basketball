@@ -52,7 +52,8 @@
     return a;
   }
   function near(x, y) {
-    if (Math.min(x.length, y.length) < 5) return false;
+    /* Northeastern and Northwestern differ in two letters and are two clubs */
+    if (Math.min(x.length, y.length) < 5 || /^(north|south)(east|west)ern$/.test(x) && /^(north|south)(east|west)ern$/.test(y)) return false;
     var m = x.length, n = y.length, p = [], c, i, j;
     for (j = 0; j <= n; j++) p[j] = j;
     for (i = 1; i <= m; i++) { c = [i]; for (j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); p = c; }

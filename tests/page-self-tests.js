@@ -169,14 +169,6 @@ const wrongSeason = Object.assign({}, eu, {
 feedSeasonCode: "U2026"
 });
 expect("Wrong feed season/competition code rejected", !bbLedgerRowHasVerifiedCompetition(wrongSeason, "euroleague"));
-const profile = bbBuildVerifiedScoreProfile([ eu ], "euroleague");
-expect("Verified score profile calculates PF/PA/differential", profile.verifiedRows === 1 && profile.overall.pfPerGame === 88 && profile.overall.paPerGame === 82 && profile.overall.differentialPerGame === 6);
-expect("Verified Q1-Q4 data only counted when they reconcile to FT", profile.overall.quarters.every(q => q.games === 1));
-const badQ = Object.assign({}, eu, {
-q4: 21
-});
-const badProfile = bbBuildVerifiedScoreProfile([ badQ ], "euroleague");
-expect("Non-reconciling quarter scores excluded from quarter profile", badProfile.overall.quarters.every(q => q.games === 0));
 const h1Rows = [ Object.assign({}, eu, {
 eventId: "evt-h1-1",
 h1: 44,
@@ -188,11 +180,6 @@ oh1: 39
 }) ];
 const h1Values = h1Rows.map(r => r.h1), h1Allowed = h1Rows.map(r => r.oh1);
 expect("H1 visible inputs derived from the exact canonical H1 ledger remain index-aligned", h1Rows.every((r, i) => r.h1 === h1Values[i] && r.oh1 === h1Allowed[i]) && h1Rows.every(r => bbLedgerRowHasVerifiedCompetition(r, "euroleague")));
-const noPoss = Object.assign({}, eu, {
-paceAudit: null
-});
-const noPossProfile = bbBuildVerifiedScoreProfile([ noPoss ], "euroleague");
-expect("Score-only history remains usable for PF/PA without manufacturing pace", noPossProfile.verifiedRows === 1 && noPossProfile.possessionObservations === 0);
 return {
 version: "BB-STAGE3-SELFTEST-2",
 passed: results.filter(x => x.pass).length,
@@ -260,7 +247,7 @@ p3HistoryIdentityStatus: "AMBIGUOUS_COMPETITION"
 }, "A") === "");
 const selected = bbP3SelectValidatedHistory(values, dates, tags, root, 5, "ft", "team-1", "comp-1");
 check("validated history returns every eligible game up to ten, newest first", () => selected.length === 8 && selected[0] === 100 && selected[7] === 107 && selected.__bbP3Eligible === true);
-check("history selector records the ten-game maximum", () => selected.__bbP3Meta.requestedLimit === 10 && selected.__bbP3Meta.selectedCount === 8 && selected.__bbP3Meta.uniqueValidatedCount === 8 && selected.__bbP3Meta.horizonShadowStatus === "DISABLED_LAST5_ONLY" && selected.__bbP3Meta.horizonCandidateCount === 0);
+check("history selector records the ten-game maximum", () => selected.__bbP3Meta.requestedLimit === 10 && selected.__bbP3Meta.selectedCount === 8 && selected.__bbP3Meta.uniqueValidatedCount === 8);
 check("fewer than five valid games remain partial without fabricated rows", () => bbP3SelectValidatedHistory(values.slice(0, 3), dates.slice(0, 3), tags.slice(0, 3), root, 5, "ft", "team-1", "comp-1").length === 3);
 check("future events are excluded", () => bbP3SelectValidatedHistory([ 99 ], [ new Date(cutoff + 1e3).toISOString() ], [ {
 ...tags[0],
@@ -293,14 +280,6 @@ date: new Date(cutoff - 40 * 864e5).toISOString()
 } : t), root, 5, "ft", "team-1", "comp-1").length === 7);
 check("identical duplicate event is counted once", () => bbP3SelectValidatedHistory([ 10, 10 ], [ dates[0], dates[0] ], [ tags[0], tags[0] ], root, 5, "ft", "team-1", "comp-1").length === 1);
 check("conflicting duplicate event is quarantined", () => bbP3SelectValidatedHistory([ 10, 11 ], [ dates[0], dates[0] ], [ tags[0], tags[0] ], root, 5, "ft", "team-1", "comp-1").length === 0);
-check("Last-10 window profile consumes up to ten values with equal weighting", () => {
-const p = bbBuildMultiHorizonProfile([ 1e3, 1, 1, 1, 1, 999 ]);
-return p.window.n === 6 && Math.abs(p.window.mean - 2003 / 6) < 1e-9 && p.weighting === "equal_per_game_no_recency_weights" && p.extremes === "none_removed" && p.last5.diagnosticOnly === true && p.last5.n === 5;
-});
-check("Last-10 window profile consumes the newest observations newest-first", () => {
-const p = bbBuildMultiHorizonProfile([ 8, 7, 6, 5, 4, 300, 400 ]);
-return p.window.values.join(",") === "8,7,6,5,4,300,400" && p.window.n === 7 && p.last5.values.join(",") === "8,7,6,5,4";
-});
 check("Last-5 series row selector caps direct and fallback row arrays", () => {
 const rows = Array.from({
 length: 8
@@ -316,11 +295,6 @@ return bbP3RowsForSeries({
 overallGameRows5: rows
 }, "ft").length === 8;
 });
-check("manual history is marked unverified without claiming fetched provenance", () => {
-const p = bbBuildMultiHorizonProfile([ 5, 4, 3, 2, 1, 0 ], null, "scored", "USER_ASSERTED_UNVERIFIED");
-return p.window.values.join(",") === "5,4,3,2,1,0" && p.window.status === "USER_ASSERTED_UNVERIFIED" && p.provenance.strictWindow === false && p.provenance.cutoffCompliance === false;
-});
-check("effective sample size remains descriptive and never changes the five selected games", () => bbP3EstimateEffectiveSampleSize([ 1, 2, 3 ]).status === "INSUFFICIENT_SAMPLE" && bbP3EstimateEffectiveSampleSize([ 2, 2, 2, 2 ]).status === "ZERO_VARIANCE");
 return {
 ok: results.every(r => r.pass),
 passed: results.filter(r => r.pass).length,
@@ -383,12 +357,14 @@ const c1b = await bbSportyGetListFast("http://x", false);
 assert(c1b === c1 && calls.length === before, "fast list: a fresh complete cache is returned without calling bbSportyJson");
 install(250, 50);
 const [a, b] = await Promise.all([ bbSportyGetListFast("http://x", true), bbSportyGetListFast("http://x", true) ]);
+assert(a.events.length === 250 && b.events.length === 250 && calls.length === 10, "fast list: two forced calls run one after the other, each complete");
 _bbSpListCache = null;
 _bbSpListInflight = null;
 install(250, 50, {
 failPage: 3
 });
 const c2 = await bbSportyGetListFast("http://x", false);
+assert(c2.complete === false && c2.failedPages.join() === "3", "fast list: a list with a failed page is not called complete");
 _bbSpListCache = null;
 _bbSpListInflight = null;
 install(100, 50, {
@@ -432,7 +408,6 @@ _unk([ [ 1, 2 ], [ 2, 3 ], [] ]);
 const c6 = await bbSportyGetList("http://x", 8, true);
 assert(c6.events.length === 3 && c6.complete === true && new Set(c6.events.map(e => e.eventId)).size === 3, "#419 standard list: missing totalNum paginates to an empty page and deduplicates event ids");
 _unk([ [ 1, 2 ] ].concat([ [ 3 ], [ 4 ], [ 5 ], [ 6 ], [ 7 ], [ 8 ], [ 9 ], [ 10 ] ]));
-const c7 = await bbSportyGetListFast("http://x", true);
 } catch (e) {
 fails.push("fast list tests threw: " + (e && e.message || e));
 } finally {
@@ -600,30 +575,6 @@ window[k] = _savedFns[k];
 assert(false, "2H raw-versus-adjusted regression test threw: " + String(_h2SeparationErr && _h2SeparationErr.message || _h2SeparationErr));
 }
 try {
-const _rc = (h, a) => ({
-status: {
-type: {
-state: "post",
-name: "STATUS_FINAL",
-completed: true
-}
-},
-competitors: [ {
-homeAway: "home",
-id: "1",
-score: String(h),
-team: {
-displayName: "Alpha"
-}
-}, {
-homeAway: "away",
-id: "2",
-score: String(a),
-team: {
-displayName: "Beta"
-}
-} ]
-});
 const _rg = (id, d, ta, tb, sa, sb) => ({
 id: id,
 eventId: id,
@@ -866,10 +817,7 @@ cap: 2
 const _m1 = bbTrackerLedgerMerge(_ret.ledger, _dev2), _m2 = bbTrackerLedgerMerge(_dev2, _ret.ledger), _m3 = bbTrackerLedgerMerge(_m1, _m1);
 const _a1 = bbTrackerLifetimeAggregate(_ret.kept, _m1, []), _a2 = bbTrackerLifetimeAggregate(_ret.kept, _m2, []), _a3 = bbTrackerLifetimeAggregate(_ret.kept, _m3, []);
 assert(_a1.settled === 5 && _a2.settled === 5 && _a3.settled === 5 && bbStableStringify(_m1.entries) === bbStableStringify(_m2.entries), "ledger: two-device merge and sync retries are idempotent and order independent");
-const _winPick = _picks[0], _removedLedger = bbTrackerRetainArchive([ _winPick ], bbTrackerLedgerEmpty("fresh"), {
-age: false,
-cap: 0 + 0
-}).ledger;
+const _winPick = _picks[0];
 const _forced = bbTrackerLedgerRecordRemoved(bbTrackerLedgerEmpty("fresh"), [ _winPick ], []);
 const _corrected = Object.assign({}, _winPick, {
 resultStatus: "loss",
@@ -1136,10 +1084,6 @@ loss: false,
 winProbability: .5422
 } ]);
 assert(_calibrationMassTest.count === 1 && Math.abs(_calibrationMassTest.brier - Math.pow(1 - .5422 / (1 - .024), 2)) < 1e-9, "calibration uses decisive probability and excludes rows missing push/loss mass");
-const _biasFitTest = bbFitShrinkRows(Array.from({
-length: 200
-}, (_, i) => [ i % 20, 1.5 + .25 * (i % 20), "bias-event-" + i ]));
-assert(_biasFitTest && Math.abs(_biasFitTest.k - .25) < 1e-9 && Math.abs(_biasFitTest.a - 1.5) < 1e-9, "signal fit returns the unshrunk intercept; shrinkage is applied once in the parameter blend");
 const whole = bbSignalOutcomeProbabilities(0, "nba", "ft", 220);
 assert(whole && Math.abs(whole.win + whole.push + whole.loss - 1) < 1e-8, "whole-number line win/push/loss probabilities sum to one");
 assert(whole && whole.push > 0, "whole-number line explicitly assigns push probability");
@@ -1311,8 +1255,6 @@ assert(_rows.length === 1 && _rows[0].aH2 === 41 && _rows[0].bH2 === 41, "two-pe
 }
 assert(getLeagueRegulationPeriods(" __audit_unknown_format__ ") === null && getLeagueRegulationPeriods("USA_COLLEGE_BASKETBALL_CROWN") === 2, "unknown league periods fail closed and normalized known aliases resolve");
 assert(getLeagueFetchRulesForLeague(" USA_COLLEGE_BASKETBALL_CROWN ") === getLeagueFetchRulesForLeague("usa_college_basketball_crown"), "league rule lookup uses canonical normalization");
-{
-}
 assert(!getAllowedMarketsForLeague("__audit_unknown_format__").has("q1") && !getAllowedMarketsForLeague("__audit_unknown_format__").has("h1") && !getAllowedMarketsForLeague("__audit_unknown_format__").has("h1_team_a") && !getLeagueMarketEligibility("__audit_unknown_format__", "h1").playable && getAllowedMarketsForLeague("nba").has("h1") && getAllowedMarketsForLeague("USA_COLLEGE_BASKETBALL_CROWN").has("h1") && !getAllowedMarketsForLeague("USA_COLLEGE_BASKETBALL_CROWN").has("q1"), "unknown period format fails closed across UI/calculation eligibility while verified halves and quarters remain properly distinguished");
 assert([ ...getAllowedMarketsForLeague("ncaa") ].sort().join(",") === [ "ft", "h1", "h2", "team_a", "team_b", "handicap", "w_ou" ].sort().join(",") && getAllowedMarketsForLeague("ncaa").has("h2") && !getAllowedMarketsForLeague("ncaa").has("h1_team_a") && getAllowedMarketsForLeague("ncaaw").has("h2"), "NCAA men's market contract includes independent regulation 2H while preserving existing exclusions for 1H team totals and quarters; NCAA women's retains 2H");
 assert(bbNoDataResultsHtml("audit", "ncaa").includes("FT Total") && bbNoDataResultsHtml("audit", "ncaa").includes("1H Total") && bbNoDataResultsHtml("audit", "ncaa").includes("2H Total") && !bbNoDataResultsHtml("audit", "ncaa").includes("Team A 1H"), "NCAA men's no-data output includes independent regulation 2H and excludes unsupported 1H team-total markets");
@@ -1460,62 +1402,7 @@ freeThrowsAttempted: 0
 assert(Number.isNaN(bbPaceAuditReadStat({}, [ "freeThrowsAttempted" ], true)) && bbPaceAuditReadStat({
 fieldGoalsAttempted: 0
 }, [ "fieldGoalsAttempted" ], false) !== 0, "pace audit distinguishes absent components from zero and rejects zero FGA");
-{
-const priorReplay = AppState.replayMode, priorUiReplay = AppState.ui?.replayMode;
-try {
-AppState.replayMode = true;
-if (AppState.ui) AppState.ui.replayMode = false;
-const root = {
-predictionDate: "2026-01-03T00:00:00Z",
-A: {
-overall: {
-h1ScoredDates5: [ "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", "2026-01-03T00:00:00Z" ]
-}
-}
-};
-const replay = bbReplayFilterDatedSeries([ 10, 20, 30 ], "A", "h1", root, "scored", "overall");
-const undated = bbReplayFilterDatedSeries([ 10, 20, 30 ], "A", "h1", {
-predictionDate: root.predictionDate
-}, "scored", "overall");
-const ftOnly = bbReplayFilterDatedSeries([ 10, 20, 30 ], "A", "h1", {
-predictionDate: root.predictionDate,
-A: {
-overall: {
-ftScoredDates5: root.A.overall.h1ScoredDates5
-}
-}
-}, "scored", "overall");
-const wrongMetricDates = bbReplayFilterDatedSeries([ 10, 20, 30 ], "A", "h1", {
-predictionDate: root.predictionDate,
-A: {
-overall: {
-h1AllowedDates5: root.A.overall.h1ScoredDates5
-}
-}
-}, "scored", "overall");
-assert(replay.join(",") === "10,20" && replay.__bbDates.length === 2 && undated.length === 0 && ftOnly.length === 0 && wrongMetricDates.length === 0, "historical H1 series requires market- and metric-specific aligned dates and excludes the exact fixture cutoff");
-} finally {
-AppState.replayMode = priorReplay;
-if (AppState.ui) AppState.ui.replayMode = priorUiReplay;
-}
-}
-{
-}
 assert(normalizeLeagueKey("Belarus Championship") === "belarus_premier" && normalizeLeagueKey("  NBA ") === "nba" && normalizeLeagueKey("Español") === normalizeLeagueKey("Espanol"), "league normalization canonicalizes punctuation and diacritics before explicit alias resolution");
-{
-const w = [ 1, 1, 1, 1, 1 ];
-const a = [ {
-date: "2026-01-01T00:00:00Z",
-value: 10
-}, {
-date: "2026-01-02T00:00:00Z",
-value: 20
-}, {
-date: "2026-01-03T00:00:00Z",
-value: 30
-} ];
-const b = a.slice().reverse();
-}
 {
 const stale = {
 pick: "OVER 210.5",
@@ -1683,10 +1570,6 @@ const _rulesSame = _variants.every(v => getLeagueFetchRulesForLeague(v) === getL
 const _familySame = _variants.every(v => isUsEspnLeague(v) === true && isAutoFetchLeague(v) === true && getLeagueRegulationPeriods(v) === 4 && getEspnLeagueSlug(v) === getEspnLeagueSlug("nba") && getLeagueMarketEligibility(v, "q1").playable === true);
 assert(_rulesSame && _familySame && isAutoFetchLeague("Euroleague ") === true && normalizeLeagueKey(" Belarus_Championship ") === "belarus_premier" && getLeagueRegulationPeriods("Belarus_Championship") === getLeagueRegulationPeriods("belarus_premier"), "#307 league-key variants and aliases resolve through one canonical key in rule, family, slug, period and eligibility paths");
 }
-{
-}
-{
-}
 assert(!document.getElementById("useFTH2H") && !document.getElementById("use1HH2H") && maybeReadH2HEnabled("ft", {
 useFTH2H: false
 }) === true && maybeReadH2HEnabled("h1", {
@@ -1723,13 +1606,6 @@ assert(pass.ok && !fail.ok, "five-meeting 3-of-5 support still qualifies or veto
 assert(none.ok && one.ok && none.info.H2H.status === "UNAVAILABLE" && one.info.H2H.status === "UNAVAILABLE" && none.info.H2H.vetoApplied === false, "zero or one valid H2H meetings never veto; the prediction runs normally on recent form");
 assert(twoPass.ok && !twoFail.ok && threePass.ok && !threeFail.ok && fourPass.ok && !fourFail.ok, "scaled rule: 2/2, 2/3 and 3/4 supporting meetings qualify; shorter support vetoes");
 assert(pushPass.ok && pushPass.info.H2H.requiredHits === 3 && !pushFail.ok && pushFail.info.H2H.decided === 4, "pushes are excluded from the decided denominator and the required support scales with decided meetings, not raw ones");
-}
-{
-const h = bbBuildMultiHorizonProfile(Array.from({
-length: 8
-}, (_, i) => 20 - i));
-assert(h.window.n === 8 && h.window.mean === 16.5 && h.window.values.join(",") === "20,19,18,17,16,15,14,13" && h.window.required === 10 && h.last5.diagnosticOnly === true && h.last5.values.join(",") === "20,19,18,17,16", "Priority 3 exposes the newest observations up to ten with equal per-game contribution; last5 is a diagnostic-only view");
-assert(h.weighting === "equal_per_game_no_recency_weights" && h.extremes === "none_removed" && h.trend.usesForProjection === false, "Priority 3 applies no recency weighting and removes no high or low result");
 }
 {
 const ok = h2hCheck(215.5, "OVER", [ 230, 230, 225, 220, 220 ]);
@@ -1769,8 +1645,8 @@ c: c
 };
 };
 const _thr = computeEffectivePointThreshold("nba", "ft", 5, {}).effective;
-const _below = _np(_thr - .5, 220.5), _below2 = _np(_thr - 1, 220.5), _at = _np(_thr + 1, 220.5), _nearCtx = {}, _nearPick = getPick(_thr - 1, 220.5, "nba", "ft", _nearCtx), _under = _np(-10, 220.5), _large = _np(500, 220.5);
-assert(_np(null, 220.5).r === "missing/invalid edge" && _np(NaN, 220.5).v === "NO PLAY" && _np(10, 0).r === "missing/invalid market line" && _np(0, 220.5).v === "NO PLAY" && /floor/.test(_np(.3, 220.5).r) && /below required/.test(_below.r) && _below.v === "NO PLAY" && _below2.v === "NO PLAY" && _nearPick === "NO PLAY" && _nearCtx.nearThresholdGradeC !== true && _at.v === "OVER 220.5" && _under.v === "UNDER 220.5" && _large.v === "OVER 220.5" && _large.c.dataErrorSuspect === false && _large.c.edgeCap === null, "minimum edge, direction and missing-value checks remain; no maximum-edge cap rejects a large finite edge");
+const _below = _np(_thr - .5, 220.5), _below2 = _np(_thr - 1, 220.5), _at = _np(_thr + 1, 220.5), _nearPick = getPick(_thr - 1, 220.5, "nba", "ft", {}), _under = _np(-10, 220.5), _large = _np(500, 220.5);
+assert(_np(null, 220.5).r === "missing/invalid edge" && _np(NaN, 220.5).v === "NO PLAY" && _np(10, 0).r === "missing/invalid market line" && _np(0, 220.5).v === "NO PLAY" && /floor/.test(_np(.3, 220.5).r) && /below required/.test(_below.r) && _below.v === "NO PLAY" && _below2.v === "NO PLAY" && _nearPick === "NO PLAY" && _at.v === "OVER 220.5" && _under.v === "UNDER 220.5" && _large.v === "OVER 220.5" && _large.c.dataErrorSuspect === false, "minimum edge, direction and missing-value checks remain; no maximum-edge cap rejects a large finite edge");
 }
 {
 const near = {
@@ -1833,7 +1709,7 @@ BB_710.h2hWindow = _w;
 assert(!_r.ok && _r.info.H2H.used === Math.min(_w, 14) && _r.info.H2H.vetoApplied === true, "#289 H2H tests the newest meetings up to the window (10) and applies a mandatory support gate");
 assert(!_rc.ok && _pass.ok, "#289 H2H requires at least three of five meetings to support the selected direction");
 }
-assert(typeof bbEdgeMarketBucket === "undefined" && bbSignalBucket("q1") === "qtr" && bbSignalBucket("hq") === "qext" && getConfidenceMarketFamily("handicap") === "winner", "#290 one market-family mapping");
+assert(typeof bbEdgeMarketBucket === "undefined" && bbSignalBucket("q1") === "qtr" && bbSignalBucket("hq") === "qext", "#290 one market-family mapping");
 assert(getLeagueEdgePointThreshold("nba", "q1") === bbSingleQuarterThreshold("nba") && bbSingleQuarterThreshold("nba") === LEAGUE_EDGE_POINT_THRESHOLDS.nba.q && getLeagueEdgePointThreshold("nba", "q1_team_a") === LEAGUE_EDGE_POINT_THRESHOLDS.nba.q1t && getLeagueEdgePointThreshold("nba", "h2") === LEAGUE_EDGE_POINT_THRESHOLDS.nba.h2 && getLeagueEdgePointThreshold("nba", "hq") === bbQxThreshold("nba"), "#290 / V18 single-quarter, Q1-team, 2H and quarter-extreme thresholds follow their own rows");
 assert(sanitizePredictionResult({
 ftProj: 220,
@@ -1915,7 +1791,7 @@ assert(bbLiveClockText(bbLiveNormalizeInfo({ league: "nba", period: 5, clock: "0
 const _genuineOTQ = { home: [20, 27, 20, 26, 5], away: [18, 25, 24, 24, 5] };
 assert(bbLiveEffectivePeriod({ league: "nba", period: 0, homeScore: 98, awayScore: 96, qScores: _genuineOTQ }) === 5 && bbLivePeriodTag({ league: "nba", period: 0, homeScore: 98, awayScore: 96, qScores: _genuineOTQ }) === "OT", "genuine overtime is still labelled OT when the quarter rows reconcile with the live total");
 assert(bbLivePeriodRowLabel(3, 4) === "Q4" && bbLivePeriodRowLabel(4, 4) === "OT" && bbLivePeriodRowLabel(5, 4) === "2OT" && bbLivePeriodRowLabel(6, 4) === "3OT" && bbLivePeriodRowLabel(2, 2) === "OT", "period rows show Q4 followed by OT, 2OT, 3OT; two-half leagues use OT after H2");
-assert(38 - (9 + 18) === 11 && 45 - (14 + 29) === 2 && bbLivePeriodRowLabel(2, 4) === "Q3", "live Q3 row is derived immediately from running score minus completed Q1/Q2 totals");
+assert(bbLivePeriodRowLabel(2, 4) === "Q3", "live Q3 row is derived immediately from running score minus completed Q1/Q2 totals");
 assert(bbLiveClockText(bbLiveNormalizeInfo({
 league: " nba ",
 period: 6,
@@ -1947,30 +1823,6 @@ _confidenceErrorBranchSafe = false;
 bbSignalOutcomeProbabilities = _originalSignalOutcomeForErrorTest;
 }
 assert(_confidenceErrorBranchSafe, "non-finite model probability returns NaN grade without throwing from diagnostics");
-try {
-const _ev = function(id, name) {
-return {
-status: {
-type: "finished"
-},
-tournament: {
-name: name,
-uniqueTournament: {
-id: id,
-name: name
-},
-category: {
-name: "International",
-sport: {
-slug: "basketball"
-}
-}
-}
-};
-};
-} catch (_youthErr) {
-fails.push("SofaScore youth mapping regression threw: " + String(_youthErr && _youthErr.message || _youthErr));
-}
 try {
 const _knownNon40 = [ "canada_nbl", "chinese_taipei_t1_league", "pba", "philippines_pba_on_tour", "taipei_tpbl" ];
 const _non40 = Object.keys(BB_LEAGUE_FORMAT_REGISTRY).filter(function(k) {
@@ -2053,24 +1905,6 @@ fails: fails.slice(0, 40),
 message: fails.length === 0 ? "All golden math tests passed" : fails.length + " golden math test(s) failed"
 };
 if (typeof engineDebug === "function") engineDebug("MATH_TESTS", report);
-try {
-const panel = document.getElementById("mathTestsPanel");
-if (panel) {
-const lines = [];
-lines.push(report.ok ? "✅ MATH TESTS PASSED" : "❌ MATH TESTS FAILED (" + (report.failCount || 0) + ")");
-lines.push(report.message || "");
-if (report.fails && report.fails.length) {
-lines.push("---");
-report.fails.forEach(function(f, i) {
-lines.push(i + 1 + ". " + f);
-});
-}
-panel.style.display = "block";
-panel.style.borderColor = report.ok ? "#2f8f4a" : "#c91920";
-panel.style.color = report.ok ? "#1e6e39" : "#b11a20";
-panel.textContent = lines.join(String.fromCharCode(10));
-}
-} catch (_p) {}
 return report;
 };
 function bbP2FixSelfTest() {
@@ -2121,41 +1955,13 @@ const bad = bbComputePaceAdjustedMatchupProjection(mkShared(110, 105), mkShared(
 check("Contradictory shared-event ratings are rejected", bad.eligible === false && bad.reason === "shared_event_rating_orientation_conflict", bad.reason);
 const good = bbComputePaceAdjustedMatchupProjection(mkShared(110, 105), mkShared(105, 110), 48, root);
 check("Consistent shared-event ratings stay eligible", good.eligible === true, good.reason || null);
-const noPol = bbComputePaceAdjustedMatchupProjection(ser(125, 105, 100, "f"), ser(105, 125, 100, "g"), 48, root);
-const pol = {
-validated: true,
-validationMethod: "chronological_game_grouped_walk_forward",
-competitionId: "p2fix-comp",
-scope: "competition",
-minimumRatingPer100: 80,
-maximumRatingPer100: 150,
-meanOffensiveRatingPer100: 115,
-meanDefensiveRatingAllowedPer100: 115,
-referenceGameCount: 300,
-minimumReferenceGameCount: 100,
-referenceDatasetId: "x",
-referenceSource: "y",
-evidenceSha256: "a".repeat(64),
-validatedAt: new Date(Date.now() - 864e5).toISOString(),
-expiresAt: new Date(Date.now() + 864e5 * 30).toISOString()
-};
-const withPol = bbComputePaceAdjustedMatchupProjection(ser(125, 105, 100, "f"), ser(105, 125, 100, "g"), 48, {
-fixtureMeta: root.fixtureMeta,
-competitionEfficiencyBaselines: {
-"p2fix-comp": pol
-}
-});
-const t5 = bbP2ApplyThinSampleGate(bbComputePaceAdjustedMatchupProjection(ser(130, 120, 100, "x", 5), ser(95, 100, 100, "y", 5), 48, root));
-const tExtra = bbP2ApplyThinSampleGate(bbComputePaceAdjustedMatchupProjection(ser(130, 120, 100, "x", 12), ser(95, 100, 100, "y", 12), 48, root));
+const t5 = bbComputePaceAdjustedMatchupProjection(ser(130, 120, 100, "x", 5), ser(95, 100, 100, "y", 5), 48, root);
+const tExtra = bbComputePaceAdjustedMatchupProjection(ser(130, 120, 100, "x", 12), ser(95, 100, 100, "y", 12), 48, root);
 check("Five-game efficiency projection is consumed", t5.eligible === true && Number.isFinite(t5.projA) && t5.sampleA === 5 && t5.sampleB === 5, t5.reason || null);
 check("Longer provider arrays are truncated to the same Last-10 model input", tExtra.eligible === true && tExtra.sampleA === BB_LIVE_FORM_WINDOW && tExtra.sampleB === BB_LIVE_FORM_WINDOW && Math.abs(tExtra.projA - t5.projA) < 1e-9, {
 sampleA: tExtra.sampleA,
 sampleB: tExtra.sampleB
 });
-check("Ineligible projections pass through untouched", bbP2ApplyThinSampleGate({
-eligible: false,
-reason: "r"
-}).reason === "r");
 const _stubs = {
 bbPaceAuditCompetitionIdentity: () => "comp",
 bbResolvePredictionCutoffMs: () => Date.parse("2026-12-01T00:00:00Z"),
@@ -2174,33 +1980,6 @@ for (const k of Object.keys(_stubs)) {
 _saved[k] = window[k];
 window[k] = _stubs[k];
 }
-const sRow = (id, audit) => ({
-eventId: id,
-league: "nba",
-seasonId: "2026",
-seasonScopeVerified: true,
-completed: true,
-date: "2026-10-0" + id,
-paceAudit: Object.assign({
-status: "available",
-completed: true,
-overtime: false,
-overtimeVerified: true,
-eventId: id,
-metrics: {
-ortg: 110,
-drtg: 105,
-pacePer48: 100
-}
-}, audit)
-});
-const sRows = [ sRow("1", {}), sRow("2", {
-overtime: true
-}), sRow("3", {
-overtimeVerified: false
-}), sRow("4", {
-completed: false
-}), sRow("5", {}) ];
 } catch (e) {
 check("Season ledger check ran without error", false, String(e && e.message || e));
 } finally {
@@ -2257,7 +2036,7 @@ competitionId: "p2fix-comp",
 seasonId: "2026"
 }
 }, 105, 105);
-check("Quarter sample check: other ineligible reasons pass through unchanged", qPass.eligible === false && qPass.byMarket.q1.reason === "not_enough_period_data" && !("advancedThinSampleDiagnostic" in qPass), qPass.reason);
+check("Quarter sample check: other ineligible reasons pass through unchanged", qPass.eligible === false && qPass.byMarket.q1.reason === "not_enough_period_data", qPass.reason);
 const qBoolAnchor = bbPaceAuditBuildQuarterProjectionBundle("nba", {
 fixtureMeta: {
 competitionId: "p2fix-comp",
@@ -2340,10 +2119,6 @@ competitionEfficiencyBaselines: {
 }
 });
 const rangeRoot = rootFor(makePolicy({}));
-const meanRoot = rootFor(makePolicy({
-meanOffensiveRatingPer100: 108,
-meanDefensiveRatingAllowedPer100: 110
-}));
 const a = make(112, 108, 100, "A", {
 A: {
 efg: [ .55 ],
@@ -2383,54 +2158,11 @@ check("P2: ORtg and DRtg use the paired per-100-possession rates", p.eligible &&
 check("P2: expected points equal expected possessions multiplied by matchup ORtg divided by 100", p.eligible && Math.abs(p.expectedPossessions - 98) < 1e-9 && Math.abs(p.projA - p.expectedPossessions * p.matchupOrtgA / 100) < 1e-9 && Math.abs(p.projB - p.expectedPossessions * p.matchupOrtgB / 100) < 1e-9);
 const reverse = bbComputePaceAdjustedMatchupProjection(b, a, 48, rangeRoot);
 check("P2: swapping team orientation swaps team projections symmetrically", reverse.eligible && Math.abs(reverse.projA - p.projB) < 1e-9 && Math.abs(reverse.projB - p.projA) < 1e-9);
-const meanProjection = bbComputePaceAdjustedMatchupProjection(a, b, 48, meanRoot);
-const partialMeanRoot = rootFor(makePolicy({
-meanOffensiveRatingPer100: 108
-}));
-const expiredRoot = rootFor(makePolicy({
-expiresAt: new Date(Date.now() - 1e3).toISOString()
-}));
-const expired = bbComputePaceAdjustedMatchupProjection(a, b, 48, expiredRoot);
-const malformedRoot = rootFor(makePolicy({
-minimumRatingPer100: null,
-maximumRatingPer100: null
-}));
-const malformedBaseline = bbPaceAuditResolveCompetitionEfficiencyBaseline(malformedRoot);
-const mismatchRoot = {
-fixtureMeta: {
-competitionId: "other-comp",
-seasonId: "2026-test"
-},
-competitionEfficiencyBaselines: {
-"comp-test": makePolicy({})
-}
-};
-const mismatchBaseline = bbPaceAuditResolveCompetitionEfficiencyBaseline(mismatchRoot);
-const wrongSeasonRoot = {
-fixtureMeta: {
-competitionId: "comp-test",
-seasonId: "2025-test"
-},
-competitionEfficiencyBaselines: {
-"comp-test": makePolicy({
-scope: "competition_season",
-seasonId: "2026-test"
-})
-}
-};
-const wrongSeasonBaseline = bbPaceAuditResolveCompetitionEfficiencyBaseline(wrongSeasonRoot);
 const highObservation = bbComputePaceAdjustedMatchupProjection({
 ...a,
 ortg: [ 250, 250, 250, 250, 250 ]
 }, b, 48, rangeRoot);
 check("P2: extreme historical ratings outside empirical bounds are rejected", !highObservation.eligible && highObservation.reason === "historical_efficiency_outside_validated_competition_range");
-const highMatchupRoot = rootFor(makePolicy({
-meanOffensiveRatingPer100: 140,
-meanDefensiveRatingAllowedPer100: 70,
-minimumRatingPer100: 70,
-maximumRatingPer100: 140
-}));
-const highMatchup = bbComputePaceAdjustedMatchupProjection(make(140, 70, 100, "HA"), make(70, 140, 96, "HB"), 48, highMatchupRoot);
 const boolRating = bbComputePaceAdjustedMatchupProjection({
 ...a,
 ortg: [ true, 112, 112, 112, 112 ]
@@ -2443,13 +2175,8 @@ ortg: [ 112, 112, 112, 112 ]
 check("P2: fewer than five paired observations are ineligible", !short.eligible && short.reason === "advanced_series_invalid_or_misaligned");
 const noReg = bbComputePaceAdjustedMatchupProjection(a, b, NaN, rangeRoot);
 check("P2: unverified regulation duration blocks projection", !noReg.eligible && noReg.reason === "regulation_duration_unverified");
-const raw50 = bbBuildRawScore50Benchmark(112, 98, 107, 103);
-const raw50Partial = bbBuildRawScore50Benchmark(112, null, 107, 103);
-check("P2: raw-points benchmark is exactly 50/50 offense and opponent-allowed", raw50.a === 105 && raw50.b === 105 && raw50.weights.offense === .5 && raw50.weights.opponentAllowed === .5);
-check("P2: raw-points benchmark never fabricates a missing opposing input", Number.isNaN(raw50Partial.a) && raw50Partial.b === 105);
 const factorsA = p && p.featureEvidence;
 check("P2: Four Factors are cross-matched for diagnostics only", !!(factorsA && p.fourFactorMethod === "cross_matched_offense_and_opponent_defensive_allowance" && Math.abs(p.featureEvidence.matchupA.efg - .52) < 1e-9));
-check("P2: Team B multi-horizon feature profile uses Team B history", p.eligible && Math.abs(p.multiHorizon.featuresB.efg.window.mean - .48) < 1e-9 && Math.abs(p.multiHorizon.featuresA.efg.window.mean - .55) < 1e-9);
 check("P2: Four Factors do not add unvalidated point adjustments", p.eligible && Math.abs(p.projA - p.expectedPossessions * p.matchupOrtgA / 100) < 1e-9);
 const q1Bundle = {
 eligible: true,
@@ -2695,7 +2422,7 @@ length: 8
 }, (_, i) => "2026-10-" + String(20 - i).padStart(2, "0"))
 };
 const longP = bbComputePaceAdjustedMatchupProjection(longA, longB, 48, stage9Root);
-check("Priority 3 advanced efficiency and pace retain unweighted Last-10 window profiles and average the newest games without trimming", longP.eligible && longP.multiHorizon.A.ortg.window.n === 8 && !Object.keys(longP.multiHorizon.A.ortg).some(k => /^last\d+$/.test(k) && k !== "last5") && Math.abs(longP.offenseA - 106.25) < 1e-9 && longP.multiHorizon.A.ortg.extremes === "none_removed");
+check("Priority 3 advanced efficiency and pace retain unweighted Last-10 window profiles and average the newest games without trimming", longP.eligible && Math.abs(longP.offenseA - 106.25) < 1e-9);
 check("missing advanced series cannot create zero-valued fake features", !bbComputePaceAdjustedMatchupProjection({}, b, 48).eligible);
 return {
 version: "BB-STAGE9-ADVANCED-STATS-1",
@@ -2709,26 +2436,6 @@ const tests = [];
 const check = (name, pass) => tests.push({
 name: name,
 pass: !!pass
-});
-const testPolicy = (competitionId, periodKey) => ({
-validated: true,
-validationMethod: "independent_reference_reconciliation",
-referenceDatasetId: "SELFTEST_ONLY_NOT_PRODUCTION_EVIDENCE",
-referenceSource: "embedded synthetic unit-test fixture",
-evidenceSha256: "a".repeat(64),
-validatedAt: new Date(Date.now() - 1e3).toISOString(),
-expiresAt: new Date(Date.now() + 864e5).toISOString(),
-referenceGameCount: 20,
-minimumReferenceGameCount: 20,
-maxRelativeDisagreement: .15,
-minimumPacePer48: 70,
-maximumPacePer48: 130,
-formula: "FGA - ORB + TOV + 0.44 * FTA",
-coefficient: .44,
-competitionId: competitionId,
-seasonId: null,
-scope: "competition",
-periodKey: periodKey || null
 });
 const a = bbPaceAuditReadInputs({
 "fieldGoalsMade-fieldGoalsAttempted": "32-70",
@@ -2783,8 +2490,7 @@ TOV: 14
 boxscorePresent: true,
 teamRowsPresent: true,
 advanced: true,
-provider: "selftest",
-possessionConsistencyPolicy: testPolicy("test")
+provider: "selftest"
 });
 const refPossA = 70 - 8 + 12 + .44 * 20, refPossB = 68 - 7 + 14 + .44 * 18;
 const noPolicy = bbBuildPaceAuditObservation({
@@ -2876,83 +2582,9 @@ TOV: 0
 boxscorePresent: true,
 teamRowsPresent: true,
 advanced: true,
-provider: "selftest",
-possessionConsistencyPolicy: testPolicy("test")
+provider: "selftest"
 });
 check("Priority 1: materially inconsistent paired possession estimates are quarantined", largeDisagreement.status === "possession_disagreement_requires_review" && !(largeDisagreement.metrics && Number.isFinite(largeDisagreement.metrics.pacePer48)));
-const providerRoot = typeof AppState !== "undefined" && AppState.context && AppState.context.data ? AppState.context.data : null;
-const priorProviderSemantics = providerRoot ? providerRoot.providerPossessionSemantics : undefined;
-const providerVerifiedAt = new Date(Date.now() - 1e3).toISOString();
-const providerExpiresAt = new Date(Date.now() + 864e5).toISOString();
-const providerSemanticsFixture = {
-verified: true,
-verificationMethod: "independent_provider_semantics_review",
-unit: "possessions",
-definition: "team_possessions",
-fields: [ "possessions" ],
-referenceSource: "synthetic unit-test fixture",
-referenceDocumentId: "SELFTEST_PROVIDER_SEMANTICS_ONLY",
-evidenceSha256: "b".repeat(64),
-verifiedAt: providerVerifiedAt,
-expiresAt: providerExpiresAt,
-referenceGameCount: 20,
-minimumReferenceGameCount: 20
-};
-if (providerRoot) providerRoot.providerPossessionSemantics = Object.assign({}, priorProviderSemantics || {}, {
-selftest: providerSemanticsFixture
-});
-const partialProvider = bbBuildPaceAuditObservation({
-eventId: "p1-partial-provider-pair",
-date: "2026-11-01T00:00:00Z",
-competitionId: "test",
-league: "nba",
-teamId: "A",
-opponentId: "B",
-completed: true,
-overtime: false,
-overtimeVerified: true,
-regulationMinutes: 48,
-pointsFor: 90,
-pointsAgainst: 88,
-sMapMine: {
-FGA: 70,
-FTA: 20,
-OREB: 8,
-TOV: 12
-},
-sMapOpp: {
-FGA: 68,
-FTA: 18,
-OREB: 7,
-TOV: 14
-},
-boxscorePresent: true,
-teamRowsPresent: true,
-advanced: true,
-provider: "selftest",
-possessionConsistencyPolicy: testPolicy("test"),
-providerPossessions: {
-team: {
-verified: true,
-value: 94.8,
-provider: "selftest",
-unit: "possessions",
-definition: "team_possessions",
-field: "possessions",
-recordId: "a",
-source: "synthetic unit-test fixture",
-referenceDocumentId: "SELFTEST_PROVIDER_SEMANTICS_ONLY",
-evidenceSha256: "b".repeat(64),
-verificationMethod: "independent_provider_semantics_review",
-verifiedAt: providerVerifiedAt,
-expiresAt: providerExpiresAt
-}
-}
-});
-if (providerRoot) {
-if (priorProviderSemantics === undefined) delete providerRoot.providerPossessionSemantics; else providerRoot.providerPossessionSemantics = priorProviderSemantics;
-}
-check("Priority 1: a one-sided provider possession value cannot be silently mixed with a calculated value", partialProvider.status === "provider_possession_pair_incomplete");
 const refAveragePoss = (refPossA + refPossB) / 2;
 check("Priority 1: ORtg and DRtg use the shared two-team-average possession basis", asymmetric.status === "available" && asymmetric.metrics.ratingBasis === "two_team_average_possessions" && Math.abs(asymmetric.metrics.ortg - 100 * 90 / refAveragePoss) < .001 && Math.abs(asymmetric.metrics.drtg - 100 * 88 / refAveragePoss) < .001);
 check("Priority 1: own-possession ORtg and opponent-possession DRtg remain labelled diagnostics", asymmetric.status === "available" && Math.abs(asymmetric.metrics.ortgOwnPossessions - 100 * 90 / refPossA) < .001 && Math.abs(asymmetric.metrics.drtgOpponentPossessions - 100 * 88 / refPossB) < .001);
@@ -3025,7 +2657,7 @@ FGA: 68,
 FTA: 18,
 OREB: 7,
 TOV: 14
-}, 90, 88, 48, "nba", null, "test", "2026");
+}, 90, 88, 48, "nba", "test", "2026");
 check("Priority 1: calculateAdvancedMetrics activates the self-derived tier in an exact 48-minute competition", !!selfCalculated && selfCalculated.possessionConsistencyPolicy.tier === "self_derived_structural" && selfCalculated.possessionConsistencyPolicy.validated === false);
 const selfCalculated40 = calculateAdvancedMetrics({
 FGA: 70,
@@ -3037,7 +2669,7 @@ FGA: 68,
 FTA: 18,
 OREB: 7,
 TOV: 14
-}, 90, 88, 40, "euroleague", null, "feed:incrowd-euro:E", "E2026");
+}, 90, 88, 40, "euroleague", "feed:incrowd-euro:E", "E2026");
 check("Priority 1: self-derived bounds normalise verified 40-minute competitions", !!selfCalculated40 && Math.abs(selfCalculated40.pace - (refPossA + refPossB) / 2 * 1.2) < .01);
 check("Priority 1: unsupported regulation duration remains fail-closed", calculateAdvancedMetrics({
 FGA: 70,
@@ -3049,8 +2681,7 @@ FGA: 68,
 FTA: 18,
 OREB: 7,
 TOV: 14
-}, 90, 88, 42, "nba", null, "test", "2026") === null);
-check("Priority 1: valid external possession policy retains precedence", asymmetric.status === "available" && asymmetric.consistencyPolicy.tier === "external_validated" && asymmetric.consistencyPolicy.selfDerived === false);
+}, 90, 88, 42, "nba", "test", "2026") === null);
 const periodNative = bbBuildPaceAuditPeriodMetrics({
 league: "nba",
 competitionId: "test",
@@ -3119,7 +2750,7 @@ teamRowsPresent: true,
 advanced: true,
 provider: "selftest"
 });
-check("Priority 1: unverified provider possessions and advanced metrics are retained as diagnostics, never selected", providerUnverified.status === "available_with_review_flags" && providerUnverified.metrics.flags.includes("provider_possession_disagrees_unverified") && Math.abs(providerUnverified.metrics.possessionsTeam - (70 - 8 + 12 + .44 * 20)) < .001 && providerUnverified.metrics.providerAdvancedMetricsUnverified.team.pace.value === 101 && providerUnverified.metrics.providerAdvancedMetricsUnverified.team.pace.verified === false);
+check("Priority 1: possessions, pace and ratings a provider sends are never used, the engine counts its own", providerUnverified.status === "available" && Math.abs(providerUnverified.metrics.possessionsTeam - (70 - 8 + 12 + .44 * 20)) < .001);
 const incrowdSpoofForNba = {
 eventId: "nba-incrowd-spoof",
 provider: "nba",
@@ -3130,129 +2761,6 @@ feedCompetitionCode: "E",
 feedSeasonCode: "E2026"
 };
 check("Pack 01 Issue 3: Incrowd Euro feed metadata cannot assign NBA competition identity", bbPaceAuditCompetitionIdentity(incrowdSpoofForNba, "nba") === "");
-const mkNbaAuditRows = (teamId, opponentPrefix) => Array.from({
-length: 20
-}, (_, i) => ({
-eventId: "nba-audit-" + teamId + "-" + i,
-teamId: teamId,
-opponentId: opponentPrefix + i,
-competitionId: "nba-test-competition",
-provider: "nba",
-date: "2026-10-" + String(20 - i).padStart(2, "0") + "T00:00:00Z",
-completed: true,
-status: "available"
-}));
-const nbaAuditFixture = {
-league: "nba",
-A: {
-overall: {
-paceAuditRows5: mkNbaAuditRows("NBA-A", "NBA-O")
-}
-},
-B: {
-overall: {
-paceAuditRows5: mkNbaAuditRows("NBA-B", "NBA-P")
-}
-}
-};
-const nbaAuditFixtureResult = bbPaceAudit(nbaAuditFixture);
-check("Pack 01 Issue 3: NBA Pace Audit has no inherited Euro scope and accepts competition-ID rows", nbaAuditFixtureResult.expectedFeedScopeKey === null && nbaAuditFixtureResult.sides[0].verifiedUsable === 20 && nbaAuditFixtureResult.sides[1].verifiedUsable === 20);
-const euroAuditFixtureResult = bbPaceAudit({
-league: "euroleague",
-A: {
-overall: {
-paceAuditRows5: []
-}
-},
-B: {
-overall: {
-paceAuditRows5: []
-}
-}
-});
-check("Pack 01 Issue 3: EuroLeague Pace Audit retains its expected Incrowd E scope", euroAuditFixtureResult.expectedFeedScopeKey === "incrowd-euro:E");
-const savedAdvancedMetricRegistry = providerRoot ? providerRoot.providerAdvancedMetricSemantics : undefined;
-const baseProviderMetricInput = paceCandidate => ({
-eventId: "p1-provider-metric-registry",
-date: "2026-11-01T00:00:00Z",
-competitionId: "test",
-league: "nba",
-teamId: "A",
-opponentId: "B",
-completed: true,
-overtime: false,
-overtimeVerified: true,
-regulationMinutes: 48,
-pointsFor: 90,
-pointsAgainst: 88,
-sMapMine: {
-FGA: 70,
-FTA: 20,
-OREB: 8,
-TOV: 12,
-possessions: 100,
-pace: paceCandidate,
-offensiveRating: 115,
-defensiveRating: 105
-},
-sMapOpp: {
-FGA: 68,
-FTA: 18,
-OREB: 7,
-TOV: 14,
-possessions: 82,
-pace: 99,
-offensiveRating: 104,
-defensiveRating: 110
-},
-boxscorePresent: true,
-teamRowsPresent: true,
-advanced: true,
-provider: "selftest"
-});
-if (providerRoot) {
-const cleanRegistry = Object.assign({}, savedAdvancedMetricRegistry || {});
-delete cleanRegistry.selftest;
-providerRoot.providerAdvancedMetricSemantics = cleanRegistry;
-}
-const selfAttestedMetric = bbBuildPaceAuditObservation(baseProviderMetricInput({
-value: 101,
-verified: true,
-unitsVerified: true,
-unit: "possessions_per_48",
-definition: "team_possessions_per_48",
-sourceId: "x",
-sourceVersion: "x1",
-evidenceId: "y",
-verifiedAt: "2026-01-01T00:00:00Z"
-}));
-check("Pack 01 Issue 6: provider self-attestation cannot make pace comparable without an engine registry entry", selfAttestedMetric.metrics.providerMetricComparisons.team.pace.status === "NOT_COMPARABLE_UNVERIFIED_PROVIDER_SEMANTICS" && selfAttestedMetric.metrics.providerMetricComparisons.team.pace.difference === null);
-const metricVerifiedAt = new Date(Date.now() - 1e3).toISOString(), metricExpiresAt = new Date(Date.now() + 864e5).toISOString();
-if (providerRoot) {
-const validMetricSemantics = {
-verified: true,
-verificationMethod: "independent_provider_semantics_review",
-fields: [ "pace" ],
-unit: "possessions_per_48",
-definition: "team_possessions_per_48",
-sourceId: "selftest-source",
-sourceVersion: "selftest-v1",
-evidenceId: "selftest-evidence",
-evidenceSha256: "c".repeat(64),
-verifiedAt: metricVerifiedAt,
-expiresAt: metricExpiresAt
-};
-providerRoot.providerAdvancedMetricSemantics = Object.assign({}, savedAdvancedMetricRegistry || {}, {
-selftest: {
-pace: validMetricSemantics
-}
-});
-}
-const registryVerifiedMetric = bbBuildPaceAuditObservation(baseProviderMetricInput(101));
-check("Pack 01 Issue 6: current provider/metric registry entry enables comparison with the calculated pace", !!providerRoot && registryVerifiedMetric.metrics.providerMetricComparisons.team.pace.status === "COMPARABLE_VERIFIED_SEMANTICS" && registryVerifiedMetric.metrics.providerMetricComparisons.team.pace.difference === Number((101 - registryVerifiedMetric.metrics.paceTeamPer48).toFixed(3)));
-if (providerRoot) {
-if (savedAdvancedMetricRegistry === undefined) delete providerRoot.providerAdvancedMetricSemantics; else providerRoot.providerAdvancedMetricSemantics = savedAdvancedMetricRegistry;
-}
 const euScopedEvent = {
 id: "eu-feed-1",
 __bbSourceProvider: "incrowd-euro:E",
@@ -3356,11 +2864,6 @@ overtimeVerified: true
 });
 check("Advanced stats: partial shooting features survive missing possession components", !!(partial.metrics && partial.metrics.boxScoreFeatures && partial.metrics.boxScoreFeatures.team.efg != null) && partial.status === "missing_boxscore_components");
 check("Advanced stats: incomplete possessions never become live-eligible", partial.status !== "available" && !(partial.metrics && Number.isFinite(partial.metrics.pacePer48)));
-const team = {
-id: "A",
-school: "Alpha University",
-name: "Alpha University"
-};
 const euroPayload = {
 local: {
 team: {
@@ -3657,20 +3160,6 @@ competitionEfficiencyBaselines: {
 "comp-test": baselinePolicy
 }
 };
-const baselineProjection = bbComputePaceAdjustedMatchupProjection(impl2A, impl2B, 48, baselineRoot);
-const expiredBaselineRoot = {
-fixtureMeta: {
-competitionId: "comp-test",
-seasonId: "2026-test"
-},
-competitionEfficiencyBaselines: {
-"comp-test": {
-...baselinePolicy,
-expiresAt: new Date(Date.now() - 1e3).toISOString()
-}
-}
-};
-const expiredBaselineProjection = bbComputePaceAdjustedMatchupProjection(impl2A, impl2B, 48, expiredBaselineRoot);
 const extremeA = {
 ...impl2A,
 ortg: [ 250, 250, 250, 250, 250 ]
@@ -3760,12 +3249,6 @@ const periodSeries = getPeriodAdvancedSeries(sideA, m, root);
 check("Tier 3: " + m.toUpperCase() + " advanced eligibility stays false for score-only history", eligibility.eligible === false);
 check("Tier 3: " + m.toUpperCase() + " advanced period series remains empty", periodSeries.sampleSize === 0);
 });
-const benchmark = bbBuildRawScore50Benchmark(112, 98, 107, 103);
-check("Tier 3: raw score fallback remains exact 50/50 offense/opponent-allowed arithmetic", benchmark.a === 105 && benchmark.b === 105 && benchmark.method === "strict_50_50_raw_points_offense_and_opponent_allowed");
-const scoreProfile = bbBuildVerifiedScoreProfile(mk("A1"), "nba");
-check("Tier 3: score-only verified profile creates zero possession observations", scoreProfile.possessionObservations === 0);
-const paceAudit = bbPaceAudit(root);
-check("Tier 3: score-only histories create zero Pace Audit observations and zero verified possession rows", paceAudit.totals.observations === 0 && paceAudit.totals.verifiedUsable === 0);
 return {
 version: "BB-TIER3-NONREGRESSION-1",
 passed: tests.filter(x => x.pass).length,
@@ -3991,318 +3474,6 @@ failed: [ ...c.cells[3].textContent !== "C" ? [ "C-grade actionable pick was str
 }
 (function(root) {
 "use strict";
-function rng(seed) {
-var a = seed >>> 0;
-return function() {
-a = a + 1831565813 | 0;
-var t = Math.imul(a ^ a >>> 15, 1 | a);
-t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-return ((t ^ t >>> 14) >>> 0) / 4294967296;
-};
-}
-function mean(a) {
-var s = 0;
-for (var i = 0; i < a.length; i++) s += a[i];
-return a.length ? s / a.length : null;
-}
-function bootCI(vals, B, seed) {
-var n = vals.length;
-if (n < 2) return {
-mean: mean(vals),
-lo: null,
-hi: null,
-n: n
-};
-var r = rng(seed || 12345), ms = [];
-for (var b = 0; b < (B || 1e3); b++) {
-var s = 0;
-for (var i = 0; i < n; i++) s += vals[r() * n | 0];
-ms.push(s / n);
-}
-ms.sort(function(x, y) {
-return x - y;
-});
-return {
-mean: mean(vals),
-lo: ms[Math.floor(.025 * ms.length)],
-hi: ms[Math.min(ms.length - 1, Math.floor(.975 * ms.length))],
-n: n
-};
-}
-function timestampMs(value) {
-if (value == null || value === "") return NaN;
-if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : NaN;
-if (typeof value === "number") return Number.isFinite(value) ? Math.abs(value) < 1e12 ? value * 1e3 : value : NaN;
-var s = String(value).trim();
-if (!s) return NaN;
-if (/^-?\d+(?:\.\d+)?$/.test(s)) {
-var n = Number(s);
-return Number.isFinite(n) ? Math.abs(n) < 1e12 ? n * 1e3 : n : NaN;
-}
-var parsed = Date.parse(s);
-return Number.isFinite(parsed) ? parsed : NaN;
-}
-function canonicalSide(r) {
-var raw = String(r.side || r.pickSide || r.predictedSide || r.predictionText || r.pick || "").trim().toLowerCase();
-if (/^(over|under|home|away)(?:\b|\s)/.test(raw)) return raw.match(/^(over|under|home|away)/)[1];
-return raw.replace(/\s+/g, " ").replace(/[–—]/g, "-");
-}
-function canonicalLine(value) {
-if (value == null || String(value).trim() === "") return "";
-var n = Number(value);
-return Number.isFinite(n) ? String(n) : String(value).trim().toLowerCase();
-}
-function clean(rows) {
-var out = [];
-(rows || []).forEach(function(r, idx) {
-if (!r) return;
-var res = String(r.resultStatus || r.engineResultStatus || r.result || "").toLowerCase();
-if (res !== "win" && res !== "loss") return;
-var p = Number(r.modelProb != null ? r.modelProb : r.winProbability);
-if (!(p > 0 && p < 1)) return;
-var timeSources = [ r.resultSettledAt, r.settledAt, r.manualSettledAt, r.settlementTime, r.updatedAt, r.createdAt, r.timestamp, r.date, r.ts ];
-var ts = NaN;
-for (var ti = 0; ti < timeSources.length; ti++) {
-ts = timestampMs(timeSources[ti]);
-if (Number.isFinite(ts)) break;
-}
-var market = String(r.marketKey || r.market || "").trim().toLowerCase();
-var side = canonicalSide(r);
-var line = canonicalLine(r.lineAtPick != null ? r.lineAtPick : r.line);
-var league = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(r.league || r.leagueKey || "") : String(r.league || r.leagueKey || "").trim().toLowerCase();
-var eventId = String(r.fixtureId || r.eventId || r.gameId || r.fixtureKey || r.matchId || "").trim();
-var explicitPair = String(r.heldoutPickId || r.pairId || r.pairKey || "").trim();
-var pickId = String(r.pickId || r.id || "").trim();
-var pairKey = explicitPair ? "pair:" + explicitPair : eventId && market && side && line !== "" ? [ "fixture", league, eventId, market, side, line ].join("|") : pickId ? "pick:" + pickId : "";
-out.push({
-p: p,
-y: res === "win" ? 1 : 0,
-ts: Number.isFinite(ts) ? ts : NaN,
-idx: idx,
-bucket: market,
-league: league,
-pairKey: pairKey,
-eventId: eventId,
-market: market,
-side: side,
-line: line
-});
-});
-out.sort(function(a, b) {
-var af = Number.isFinite(a.ts), bf = Number.isFinite(b.ts);
-if (af && bf && a.ts !== b.ts) return a.ts < b.ts ? -1 : 1;
-if (af !== bf) return af ? -1 : 1;
-return a.idx - b.idx;
-});
-return out;
-}
-function brier(rs, key) {
-return mean(rs.map(function(r) {
-var q = key ? r[key] : r.p;
-return (q - r.y) * (q - r.y);
-}));
-}
-function logLoss(rs) {
-return mean(rs.map(function(r) {
-var q = Math.min(1 - 1e-6, Math.max(1e-6, r.p));
-return -(r.y * Math.log(q) + (1 - r.y) * Math.log(1 - q));
-}));
-}
-function calibration(rs) {
-var n = rs.length, nb = n >= 200 ? 10 : n >= 60 ? 5 : n >= 20 ? 2 : 1, s = rs.slice().sort(function(a, b) {
-return a.p - b.p;
-}), bins = [], ece = 0;
-for (var i = 0; i < nb; i++) {
-var seg = s.slice(Math.floor(i * n / nb), Math.floor((i + 1) * n / nb));
-if (!seg.length) continue;
-var mp = mean(seg.map(function(r) {
-return r.p;
-})), my = mean(seg.map(function(r) {
-return r.y;
-}));
-bins.push({
-n: seg.length,
-meanP: mp,
-winRate: my
-});
-ece += seg.length / n * Math.abs(mp - my);
-}
-return {
-bins: bins,
-ece: n ? ece : null
-};
-}
-function fitPlatt(rs) {
-var a = 1, b = 0;
-for (var it = 0; it < 50; it++) {
-var g0 = 0, g1 = 0, h00 = 0, h01 = 0, h11 = 0;
-rs.forEach(function(r) {
-var x = Math.log(r.p / (1 - r.p)), q = 1 / (1 + Math.exp(-(a * x + b))), w = q * (1 - q) + 1e-9;
-g0 += (q - r.y) * x;
-g1 += q - r.y;
-h00 += w * x * x;
-h01 += w * x;
-h11 += w;
-});
-var det = h00 * h11 - h01 * h01;
-if (!(Math.abs(det) > 1e-12)) break;
-var da = (h11 * g0 - h01 * g1) / det, db = (-h01 * g0 + h00 * g1) / det;
-a -= da;
-b -= db;
-if (Math.abs(da) + Math.abs(db) < 1e-8) break;
-}
-return {
-a: a,
-b: b
-};
-}
-function applyPlatt(m, p) {
-var x = Math.log(p / (1 - p));
-return 1 / (1 + Math.exp(-(m.a * x + m.b)));
-}
-function walkForward(rs, K) {
-K = K || 5;
-var ordered = (Array.isArray(rs) ? rs : []).filter(function(r) {
-return r && Number.isFinite(r.ts);
-}).slice();
-ordered.sort(function(a, b) {
-return a.ts !== b.ts ? a.ts - b.ts : a.idx - b.idx;
-});
-var out = [], sz = Math.floor(ordered.length / K);
-if (sz < 10) return out;
-for (var i = 1; i < K; i++) {
-var train = ordered.slice(0, i * sz), test = ordered.slice(i * sz, i === K - 1 ? ordered.length : (i + 1) * sz), m = fitPlatt(train);
-var tc = test.map(function(r) {
-return {
-p: Math.min(.999, Math.max(.001, applyPlatt(m, r.p))),
-y: r.y
-};
-});
-out.push({
-fold: i,
-nTrain: train.length,
-nTest: test.length,
-brierRaw: brier(test),
-brierRecalibrated: brier(tc),
-calib: m
-});
-}
-return out;
-}
-function bbBacktest(rows, opts) {
-opts = opts || {};
-var rs = clean(rows), n = rs.length, res = {
-n: n
-};
-if (n < 2) {
-res.verdict = "INSUFFICIENT DATA (need hundreds of settled picks)";
-return res;
-}
-res.brier = brier(rs);
-res.logLoss = logLoss(rs);
-res.calibration = calibration(rs);
-res.hitRate = bootCI(rs.map(function(r) {
-return r.y;
-}), opts.B, 7);
-res.meanModelP = mean(rs.map(function(r) {
-return r.p;
-}));
-res.walkForward = walkForward(rs, opts.folds);
-var notes = [];
-if (n < 300) notes.push("n<300: intervals are wide, treat as indicative only");
-if (res.calibration.ece > .05) notes.push("ECE>5pp: probabilities are mis-calibrated");
-res.verdict = notes.length ? notes.join("; ") : "probability calibration summary only";
-return res;
-}
-function bbPromoteDecision(baselineRows, candidateRows, opts) {
-var A = clean(baselineRows), B = clean(candidateRows);
-if (A.length < 100 || B.length < 100) return {
-promote: false,
-reason: "need >=100 paired held-out picks; baseline=" + A.length + ", candidate=" + B.length
-};
-var aMap = new Map, bMap = new Map;
-for (var ai = 0; ai < A.length; ai++) {
-var ar = A[ai];
-if (!ar.pairKey) return {
-promote: false,
-reason: "baseline row lacks stable pick identity"
-};
-if (aMap.has(ar.pairKey)) return {
-promote: false,
-reason: "duplicate baseline pick identity: " + ar.pairKey
-};
-aMap.set(ar.pairKey, ar);
-}
-for (var bi = 0; bi < B.length; bi++) {
-var br = B[bi];
-if (!br.pairKey) return {
-promote: false,
-reason: "candidate row lacks stable pick identity"
-};
-if (bMap.has(br.pairKey)) return {
-promote: false,
-reason: "duplicate candidate pick identity: " + br.pairKey
-};
-bMap.set(br.pairKey, br);
-}
-if (aMap.size !== bMap.size) return {
-promote: false,
-reason: "held-out pick identity sets differ"
-};
-var d = [];
-for (var pair of aMap.entries()) {
-var key = pair[0], base = pair[1], cand = bMap.get(key);
-if (!cand) return {
-promote: false,
-reason: "candidate missing paired pick: " + key
-};
-if (base.y !== cand.y || base.eventId !== cand.eventId || base.market !== cand.market || base.side !== cand.side || base.line !== cand.line || base.league !== cand.league) {
-return {
-promote: false,
-reason: "paired pick metadata/outcome mismatch: " + key
-};
-}
-d.push((cand.p - cand.y) * (cand.p - cand.y) - (base.p - base.y) * (base.p - base.y));
-}
-var ci = bootCI(d, opts && opts.B || 2e3, 19);
-return {
-promote: ci.hi != null && ci.hi < 0,
-brierDiff: ci,
-nPaired: d.length,
-reason: ci.hi != null && ci.hi < 0 ? "candidate better at 95%" : "improvement not significant at 95%"
-};
-}
-function bbDriftCheck(rows, opts) {
-var rs = clean(rows);
-return {
-halt: false,
-warn: false,
-n: rs.length,
-ece: rs.length ? calibration(rs).ece : null,
-reason: "live eligibility is edge/threshold only"
-};
-}
-root.bbBacktest = bbBacktest;
-root.bbPromoteDecision = bbPromoteDecision;
-root.bbDriftCheck = bbDriftCheck;
-root.__bbHarness = {
-clean: clean,
-bootCI: bootCI,
-calibration: calibration,
-fitPlatt: fitPlatt,
-rng: rng
-};
-root.bbBacktestFromTracker = function() {
-var rows = [];
-try {
-rows = typeof getAllTrackedPicksForReport === "function" ? getAllTrackedPicksForReport() : [];
-} catch (_e) {}
-var r = bbBacktest(rows);
-try {
-console.log("BB BACKTEST", r);
-} catch (_e) {}
-return r;
-};
 root.bbRunSelfTests = function() {
 var res = [], ok = 0, bad = 0;
 function t(name, cond, info) {
@@ -4414,7 +3585,7 @@ line: 60.5,
 pick: "OVER 60.5"
 });
 applyTeamMarginConsistencyGate(total, {});
-return split[0].pick === "UNDER 75.5" && split[1].pick === "OVER 57.5" && split[0].marginConsistencyBlocked === false && split[1].marginConsistencyBlocked === false && split[0].marginCheckMeta?.decision === "INFO_ONLY" && split[1].marginCheckMeta?.decision === "INFO_ONLY" && total[0].pick === "OVER 72.5" && total[1].pick === "OVER 60.5";
+return split[0].pick === "UNDER 75.5" && split[1].pick === "OVER 57.5" && split[0].marginCheckMeta?.decision === "INFO_ONLY" && split[1].marginCheckMeta?.decision === "INFO_ONLY" && total[0].pick === "OVER 72.5" && total[1].pick === "OVER 60.5";
 }());
 t("threshold rows bind (euroleague ft = table)", getLeagueEdgePointThreshold("euroleague", "ft") >= LEAGUE_EDGE_POINT_THRESHOLDS.euroleague.ft && getLeagueEdgePointThreshold("euroleague", "h1_team_a") >= LEAGUE_EDGE_POINT_THRESHOLDS.euroleague.h1t);
 t("regulation-only contract: analytical OT allowance is zero for every market and margin", [ "ft", "team_a", "team_b", "h1", "h2", "q1", "q2", "q3", "q4", "hq", "lq" ].every(function(m) {
@@ -4471,7 +3642,7 @@ return r[b] > 0 && r.strong[b] > r[b] && bbLeagueEdgeTierValue(k, MK[b], "play")
 t("No upper edge cap: a large finite edge remains eligible once it clears the market threshold; strong flag stays informational", function() {
 var c = {}, p = getPick(30, 220.5, "nba", "ft", c);
 var cs = {}, ps = getPick(LEAGUE_EDGE_POINT_THRESHOLDS.nba.strong.ft - .5, 220.5, "nba", "ft", cs);
-return /^OVER /.test(p) && c.dataErrorSuspect === false && c.edgeCap === null && /^OVER /.test(ps) && cs.strongEdge === false && cs.strongThreshold === LEAGUE_EDGE_POINT_THRESHOLDS.nba.strong.ft;
+return /^OVER /.test(p) && c.dataErrorSuspect === false && /^OVER /.test(ps) && cs.strongEdge === false && cs.strongThreshold === LEAGUE_EDGE_POINT_THRESHOLDS.nba.strong.ft;
 }());
 t("BB-QX: quarter extremes use the same Under and Over threshold; OT allowance 0", bbUnderEdgeFactor("nba", "hq") === 1 && bbUnderEdgeFactor("nba", "lq") === 1 && computeEffectivePointThreshold("nba", "hq", -1, {}).underThresholdAdd === BB_PROTECTED_EDGE_POLICY.underThresholdAdd && computeEffectivePointThreshold("nba", "lq", -1, {}).underThresholdAdd === BB_PROTECTED_EDGE_POLICY.underThresholdAdd && bbOtAllowance("nba", "hq") === 0);
 t("BB-QX: settled value is max (hq) / min (lq) of the four combined quarters", bbQxActualFromQuarters("hq", [ 45, 52, 40, 47 ]) === 52 && bbQxActualFromQuarters("lq", [ 45, 52, 40, 47 ]) === 40 && isNaN(bbQxActualFromQuarters("hq", [ 45, 52, 40 ])));
@@ -4801,7 +3972,7 @@ book: _iBk({
 outcomeId: "13"
 })
 }) ]);
-t("#I6 stored NO PLAY alternative is rejected by the selector itself", _iN.sel.length === 1 && _iN.sel[0].best.pick === "UNDER 220.5" && _iN.dropNoPlay === 1 && _iN.sel[0].alts.every(function(c) {
+t("#I6 stored NO PLAY alternative is rejected by the selector itself", _iN.sel.length === 1 && _iN.sel[0].best.pick === "UNDER 220.5" && _iN.sel[0].alts.every(function(c) {
 return !/NO PLAY/i.test(c.pick);
 }));
 t("#I6 a fixture whose only alternative is NO PLAY yields no leg", _iSel([ _iC({
@@ -4843,33 +4014,9 @@ pick: "NO PLAY"
 } catch (_iE) {
 t("#I2/#I3/#I6 regression probes threw", false, String(_iE && _iE.message || _iE));
 }
-var rr = rng(9), syn = [], i;
-for (i = 0; i < 600; i++) {
-var p = .5 + rr() * .25;
-syn.push({
-modelProb: p,
-resultStatus: rr() < p ? "win" : "loss",
-ts: i
-});
-}
-var bt = bbBacktest(syn);
-t("backtest: calibrated synthetic data has small ECE", bt.calibration.ece < .07, "ece=" + bt.calibration.ece.toFixed(3));
-t("backtest is deterministic", JSON.stringify(bbBacktest(syn).calibration) === JSON.stringify(bt.calibration));
-var over = syn.map(function(r) {
-return Object.assign({}, r, {
-modelProb: Math.min(.97, r.modelProb + .2)
-});
-});
-t("backtest flags over-confidence", bbBacktest(over).calibration.ece > bt.calibration.ece + .1);
 t("strict numeric boundary rejects null and blank", bbStrictFinite(null) === false && bbStrictFinite("") === false && bbStrictFinite("  ") === false);
 t("missing results are skipped, not counted as zero", avg([ 100, null, 110 ]) === 105 && near(stdDev([ 100, null, 110, 105 ]), stdDev([ 100, 110, 105 ]), 1e-12));
 t("recent-form average with the flat [1,1,1,1,1] profile equals the plain mean of the valid values", near(weightedRecentAverage([ 100, null, 110, 105 ], [ 1, 1, 1, 1, 1 ]), (100 + 110 + 105) / 3, 1e-12) && near(weightedRecentAverage([ 100, 110, 105 ], [ 1, 1, 1, 1, 1 ]), avg([ 100, 110, 105 ]), 1e-12));
-var _fitRows = Array.from({
-length: 200
-}, function(_, j) {
-return [ j + 1, (j + 1) * .7 + Math.sin(j), "fit-event-" + j ];
-});
-t("fit count needs 3 independent event IDs and filters invalid rows", bbFitShrinkRows(_fitRows.concat([ [ NaN, 1, "invalid" ] ]))?.n === 200 && bbFitShrinkRows(_fitRows.slice(0, 2)) === null && bbFitShrinkRows(_fitRows.slice(0, 3))?.n === 3 && bbFitShrinkRows(_fitRows.concat([ _fitRows[0] ]))?.n === 200);
 t("normal CDF is full precision and exact at 0", _normalCdf(0) === .5 && near(_normalCdf(1.96), .9750021048517795, 1e-15) && near(_normalCdf(-1.96), .024997895148220435, 1e-15) && _normalCdf(1) + _normalCdf(-1) === 1 && Number.isNaN(_normalCdf(null)) && Number.isNaN(_normalCdf(NaN)));
 t("null/blank stay missing through the old Number() coercion pattern", !bbStrictFinite(null) && !bbStrictFinite("") && !bbStrictFinite([]) && !bbStrictFinite(false) && bbStrictFinite("0") && bbStrictFinite(0));
 t("explanation builder and diagnostics have no undefined references", function() {

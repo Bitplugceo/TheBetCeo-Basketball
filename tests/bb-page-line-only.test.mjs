@@ -28,7 +28,7 @@ const R = await page.evaluate(async () => {
   out.saved = !!b; out.savedLine = b && b.markets && b.markets[0] && b.markets[0].line; out.priceKeys = keys.filter((k) => /odds|price|^ev$|expectedvalue|stake|roi/i.test(k));
   return out;
 });
-ok("all three grades are reachable without any price", ["A", "B", "C"].filter((g) => R.grades[g]).length >= 2 && R.grades.B, Object.keys(R.grades));
+ok("at least two of the three grades are reachable without any price, B among them", ["A", "B", "C"].filter((g) => R.grades[g]).length >= 2 && R.grades.B, Object.keys(R.grades));
 ok("grade B starts at the win-chance cut", R.cuts[0] === .58 && R.cuts[1] === .65 && Math.min(...R.grades.B) >= .58 && (!R.grades.C || Math.max(...R.grades.C) < .58), [R.cuts, R.grades]);
 ok("missing calibration holds an A at B and never turns a B into a C", R.capA === "B" && R.capB === "B", [R.capA, R.capB]);
 ok("line score: win (1-m)/m, loss -1, push 0, void nothing", R.min === E.MIN_WIN_RATE && Math.abs(R.score[0] - .45 / .55) < 1e-12 && R.score[1] === -1 && R.score[2] === 0 && R.score[3] === null, R.score);

@@ -23,7 +23,7 @@ const R = await page.evaluate(async ({ start }) => {
   window.bbInjMult = (l) => (l === g_injA && l !== g_injB) ? inj[0] : (l === g_injB && l !== g_injA) ? inj[1] : inj[turn++ % 2];
   const put = (id, v) => { const el = document.getElementById(id); if (!el) return; el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
   let picks = null; const build = window.buildResultRows;
-  window.buildResultRows = function (a) { a.fixtureMeta = Object.assign({}, a.fixtureMeta || {}, AppState.context.data.fixtureMeta); picks = (a.finalPicks || []).map((p) => ({ mk: p.marketKey, proj: p.proj, line: p.line, v: p.bbEvFormula, cor: p.bbEvCorrection })); return build.apply(this, arguments); };
+  window.buildResultRows = function (a) { a.fixtureMeta = Object.assign({}, a.fixtureMeta || {}, AppState.context.data.fixtureMeta); picks = (a.finalPicks || []).map((p) => ({ mk: p.marketKey, pre: p.preAdjustmentProj, proj: p.proj, line: p.line, v: p.bbEvFormula, cor: p.bbEvCorrection })); return build.apply(this, arguments); };
   const part = { FT: [0, 1, 2, 3], "1H": [0, 1], "2H": [2, 3], Q1: [0], Q2: [1], Q3: [2], Q4: [3] }, setting = { f: 2, window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 1 }, out = [];
   for (let no = 0; no < 14; no++) {
     let s = (no * 7919 + 77) >>> 0; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; for (let i = 0; i < 5; i++) rnd();
@@ -55,6 +55,8 @@ const R = await page.evaluate(async ({ start }) => {
 }, { start });
 const saved = R.out.filter((o) => o.batch), slim = saved.map((o) => E.slimBatch(JSON.parse(JSON.stringify(o.batch)))), rows = E.flatten(slim), rep = E.formulaReport(rows);
 ok("every made-up game is predicted and saved", saved.length === 14 && R.out.every((o) => !o.err && o.picks && o.picks.length >= 7), R.out.map((o) => [o.lg, o.err, o.picks && o.picks.length, !!o.batch]));
+{ const gap = (no, mk) => { const p = (R.out[no].picks || []).find((x) => x.mk === mk); return p && p.pre != null ? +(p.pre - p.proj).toFixed(1) : null; }, tired = [0, 3, 6, 12].flatMap((no) => [gap(no, "ft"), gap(no, "h1") * 2]);
+  ok("the number before the adjustments has no tired legs in it: about 5 points more when both teams played yesterday", tired.every((x) => x > 3 && x < 7.5), tired); }
 ok("the page and the learner hold the same version", R.id === E.FORMULA_ID, R.id);
 ok("every pick carries the version", R.out.every((o) => o.picks.every((p) => p.v === E.FORMULA_ID)) && slim.every((b) => b.omegaCtx.form.v === E.FORMULA_ID && b.markets.every((m) => m.features && m.features.bbEvFormula === E.FORMULA_ID)));
 ok("the saved inputs hold the games against each other, injuries and home court", saved.some((o) => o.batch.omegaCtx.form.ft.h) && saved.some((o) => o.batch.omegaCtx.form.ft.i) && saved.some((o) => o.batch.omegaCtx.form.ft.x) && saved.some((o) => o.batch.omegaCtx.form.h2) && saved.some((o) => o.batch.omegaCtx.form.s), saved.map((o) => Object.keys(o.batch.omegaCtx.form.ft)));

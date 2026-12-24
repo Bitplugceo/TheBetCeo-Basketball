@@ -1,9 +1,9 @@
 /* The tracker stays small, asks only for games that can be over, and removed picks never return. */
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
-import { slim, plan, migrate } from "../tools/tracker-migrate.mjs";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 let pass = 0, fail = 0; const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("FAIL " + n + (d ? " | " + d : "")); } };
 const cut = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i); if (i < 0 || j < 0) throw new Error("page part missing: " + a); return html.slice(i, j); };
+const slim = new Function(cut("const BB_TRACKER_SETTLED_DROP", "function ensureTrackedPickKeys") + "\nreturn bbTrackerSlimPick;")();
 const now = Date.now(), H = 36e5, iso = (h) => new Date(now + h * H).toISOString();
 const base = (i, x) => ({ pickId: "p" + i, signature: "p" + i, eventId: "e" + i, league: "nba", homeTeam: "A" + i, awayTeam: "B" + i, marketKey: "game", side: "Over", line: 220.5, createdAt: iso(-50), eventDate: iso(-48), resultStatus: "win", grade: "A", edgePct: 5, actualScore: 230, ...x });
 const heavy = { windowIdentities: { a: "x".repeat(3000) }, resolvedConfig: { b: "y".repeat(500) }, h2hCompetition: { c: "z".repeat(800) }, evPerUnit: 0.1, oppositePrice: 1.9, godsEyeMemory: { pace: 98, netA: 1, edgePct: 5, notes: "n".repeat(500) } };
@@ -17,26 +17,25 @@ due.asked.set("1", now - 6e4); ok("and not again a minute later", !due.due({ eve
 /* the live clock */
 const live = new Function("g_trackerState", "safeParseDate", "normalizeLeagueKey", "isTrackerSupportedLeague", "window", cut("function pendingTrackedEventIdsByLeague", "\n}\n") + "\n}\nreturn pendingTrackedEventIdsByLeague();")({ activePicks: [["1", 20], ["2", -1], ["3", -30]].map(([e, h]) => ({ eventId: e, league: "nba", resultStatus: "pending", eventDate: iso(h) })) }, (v) => Date.parse(v) || 0, (x) => x, () => true, {});
 ok("the live clock follows only the game that is on", JSON.stringify([...live].map(([k, v]) => [k, [...v]])) === '[["nba",["2"]]]', JSON.stringify([...live].map(([k, v]) => [k, [...v]])));
-/* a pick without a game date */
-const stale = new Function("window", "safeParseDate", "BB_TRACKER_STALE_PENDING_DELETE_MS", cut("function bbTrackerRepairIsStalePending", "function bbTrackerRepairSweep") + "\nreturn bbTrackerRepairIsStalePending;")({ __bbSettlePassAt: 1 }, (v) => Date.parse(v) || 0, 36 * H);
-ok("an open pick without a game date leaves after 36 hours", stale({ resultStatus: "pending", createdAt: iso(-40) }, now) && !stale({ resultStatus: "pending", createdAt: iso(-10) }, now)); ok("a settled pick never does", !stale({ resultStatus: "win", createdAt: iso(-400) }, now));
-/* moving the tracker to small parts, on the real worker */
+/* a pick without a game date, and one whose result nobody has */
+const seen = new Map(), stale = new Function("window", "safeParseDate", "BB_RESULT_SEEN", "bbResultKey", cut("const BB_TRACKER_STALE_ANSWERED_MS", "\n") + "\n" + cut("function bbTrackerRepairIsStalePending", "function bbTrackerRepairSweep") + "\nreturn bbTrackerRepairIsStalePending;")({ __bbSettlePassAt: 1 }, (v) => Date.parse(v) || 0, seen, (p) => p.k), open_ = (h, k) => stale({ resultStatus: "pending", createdAt: iso(-h), k }, now);
+seen.set("ended", { at: now }); seen.set("early", { at: now - 95 * H });
+ok("an open pick leaves 72 hours after its game when the source was asked long after it", open_(80, "ended") && !open_(60, "ended") && !open_(100, "early")); ok("and after seven days when the source never knew it, never without having asked", open_(24 * 8, "early") && !open_(24 * 8, "never asked"));
+ok("a settled pick never does", !stale({ resultStatus: "win", createdAt: iso(-400), k: "ended" }, now));
+/* the tracker in small parts, on the real worker */
 const mem = new Map(); let seq = 0;
 const obj = (k) => { const e = mem.get(k); return e ? { key: k, etag: e.t, httpEtag: '"' + e.t + '"', size: e.v.length, uploaded: new Date(), customMetadata: {}, get body() { return new Response(e.v).body; }, text: async () => e.v, json: async () => JSON.parse(e.v), arrayBuffer: async () => new TextEncoder().encode(e.v).buffer } : null; };
 const bucket = { get: async (k) => obj(k), head: async (k) => obj(k), delete: async (k) => { [].concat(k).forEach((x) => mem.delete(x)); }, list: async (o) => ({ objects: [...mem.keys()].filter((k) => k.startsWith(o && o.prefix || "")).sort().map(obj), truncated: false }),
   put: async (k, v, o) => { const e = mem.get(k), c = o && o.onlyIf, m = c && (c.etagMatches || (c.get && (c.get("If-Match") || "").replace(/"/g, ""))), nm = c && (c.etagDoesNotMatch || (c.get && c.get("If-None-Match"))); if (m && (!e || e.t !== m)) return null; if (nm && e && (nm === "*" || nm === e.t)) return null; mem.set(k, { v: typeof v === "string" ? v : new TextDecoder().decode(v), t: "t" + ++seq }); return obj(k); } };
 const env = { BRAIN_BUCKET: bucket, CONFIG_KV: { get: async (k, t) => { const e = mem.get("kv/" + k); const v = e ? e.v : null; const j = t === "json" || t && t.type === "json"; return v && j ? JSON.parse(v) : v; }, put: async (k, v) => { mem.set("kv/" + k, { v: String(v), t: "t" + ++seq }); }, delete: async (k) => { mem.delete("kv/" + k); }, list: async () => ({ keys: [], list_complete: true }) } };
-const state = { activePicks: [base(900, { resultStatus: "pending", eventDate: "", createdAt: iso(-24 * 80), line: null }), base(901, { resultStatus: "pending", eventDate: iso(8), createdAt: iso(-2) })], archivedPicks: Array.from({ length: 95 }, (_, i) => base(i, { ...heavy, createdAt: iso(-50 - i * 9) })) };
-const pl = plan(state, now);
-ok("each part is small", pl.posts.length > 3 && pl.posts.every((b) => b.picks.length <= 30 && JSON.stringify(b).length < 15e4 && new Set(b.picks.map((p) => p.createdAt.slice(0, 10))).size <= 2)); ok("the pick that can never settle is left out", pl.stale.length === 1 && pl.stale[0].pickId === "p900");
+const picks = [base(900, { resultStatus: "pending", eventDate: iso(-2) }), base(901, { resultStatus: "pending", eventDate: iso(8), createdAt: iso(-2) })];
 const W = (await import("../new-worker.js")).default, U = "TEST_USER_LIGHT_1";
-mem.set("kv/tracker_state_v2:" + U, { v: JSON.stringify(state), t: "t0" }); mem.set("tracker_state_v2:" + U, { v: JSON.stringify(state), t: "t0" });
 const req = async (p, b) => { const r = await W.fetch(new Request("https://w.test" + p, { method: b ? "POST" : "GET", headers: { "X-Engine-User": U, "Content-Type": "text/plain" }, body: b ? JSON.stringify(b) : undefined }), env, { waitUntil() {} }); return { s: r.status, j: await r.json().catch(() => null) }; };
-const before = await req("/cloud-sync/v3/delta", { picks: pl.posts[0].picks });
-const res = await migrate(state, async (b) => (await req("/cloud-sync/v3/delta", b)).j), after = await req("/cloud-sync/v3/manifest");
-ok("without the move the server refuses small parts", before.s === 409, before.s + " " + JSON.stringify(before.j)); ok("every other pick is moved", res.picks === 96 && res.accepted === 96 && res.staleRemoved === 1, JSON.stringify(res));
-ok("the phone sees the new form", after.s === 200 && !after.j.notMigrated && after.j.manifest?.stats?.total !== 0, JSON.stringify(after.j).slice(0, 160));
-const back = await req("/cloud-sync/v3/delta", { picks: [{ ...state.activePicks[0], line: 1.5 }] });
-ok("a removed pick cannot come back", !(back.j && back.j.accepted || []).some((x) => String(x.key || x) === "p900"), JSON.stringify(back.j).slice(0, 200));
+const first = await req("/cloud-sync/v3/delta", { picks }), gone = await req("/cloud-sync/v3/delta", { picks: [], deletes: [{ key: "p900" }] }), after = await req("/cloud-sync/v3/manifest");
+ok("two picks are taken and one is removed", first.s === 200 && first.j.accepted.length === 2 && gone.s === 200 && after.s === 200 && after.j.manifest?.stats?.total !== 0, JSON.stringify([first.j, gone.j, after.j]).slice(0, 300));
+const back = await req("/cloud-sync/v3/delta", { picks: [{ ...picks[0], line: 1.5 }] });
+ok("a removed pick cannot come back", !(Array.isArray(back.j && back.j.accepted) ? back.j.accepted : []).some((x) => String(x.key || x) === "p900") && !(Number(back.j && back.j.accepted) > 0), JSON.stringify(back.j).slice(0, 200));
+mem.clear(); mem.set("kv/tracker_state_v2:" + U, { v: JSON.stringify({ activePicks: picks, archivedPicks: [] }), t: "t0" }); mem.set("tracker_state_v2:" + U, { v: JSON.stringify({ activePicks: picks, archivedPicks: [] }), t: "t0" });
+ok("nothing gets past the old form any more", (await req("/cloud-sync/v3/delta", { migrate: true, picks })).s === 409);
 { const f = cut("function bbBrRepairLegacyActuals()", "return fixed;"); ok("reading old scores back uploads nothing", f.includes("touched.forEach(b => bbALPutBatch(b))") && !f.includes("bbALSaveBatch")); }
 console.log(`bb tracker light tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

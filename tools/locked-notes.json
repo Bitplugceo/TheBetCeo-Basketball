@@ -184,7 +184,7 @@
   "now": "Handicap and winner follow the one rule like every other market: the meetings and the last ten games of both teams must back the pick.",
   "file": "index.html",
   "has": [
-   "return settle(bb710MarginQualification(bb710H2HMargins(), line, team, true), bb710MarginFormCheck(team, line));"
+   "return settle(bb710MarginQualification(met, line, team, true), bb710MarginFormCheck(team, line), team, line);"
   ]
  },
  {
@@ -1285,7 +1285,7 @@
   "now": "The quarters are read from the backup list too, so every market of such a game can be settled.",
   "file": "index.html",
   "has": [
-   "quarters: g.local?.quarters || g.local?.partials,"
+   "quarters: withOvertime(g.local),"
   ]
  },
  {
@@ -2853,6 +2853,1411 @@
   "file": "tests/owner-rules.test.mjs",
   "has": [
    "every test runs by itself; not in a workflow: "
+  ]
+ },
+ {
+  "n": 268,
+  "title": "One wording for a booking that stops",
+  "was": "A daily limit of the engine itself and a full queue were told as SportyBet's fault or as a raw code, and a late answer as a text of the browser.",
+  "now": "The reason is told in plain words from one shared place, the same in every engine; a late answer says that the code is not known.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "function say(js, status)",
+   "function noAnswer(e)"
+  ]
+ },
+ {
+  "n": 269,
+  "title": "One code holds at most 50 games",
+  "was": "A slip of more than 50 games failed with a raw code after all games had been checked.",
+  "now": "The page says so before anything is sent and names Split into codes.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "if (legs.length > LIMIT)"
+  ]
+ },
+ {
+  "n": 270,
+  "title": "One booking at a time",
+  "was": "The Book button was made anew when the list changed, so a second tap could book the same slip twice.",
+  "now": "The running booking is remembered, not the button.",
+  "file": "index.html",
+  "has": [
+   "if (ctx.bookBusy)"
+  ]
+ },
+ {
+  "n": 271,
+  "title": "The refresh button tells the truth",
+  "was": "Without a connection it loaded the old copy again without a word.",
+  "now": "It stays on the page and says that the newest version could not be fetched.",
+  "file": "index.html",
+  "has": [
+   "if (!got) { btn.disabled = false;"
+  ]
+ },
+ {
+  "n": 272,
+  "title": "Every window keeps its place",
+  "was": "After a window over another one was closed, the one below jumped to the top.",
+  "now": "Each window comes back at the place where it was left.",
+  "file": "index.html",
+  "has": [
+   "yOf = new WeakMap()"
+  ]
+ },
+ {
+  "n": 273,
+  "title": "Tomorrow can be tapped",
+  "was": "The day menu of Auto Parlay lay behind the status line.",
+  "now": "The bar with the menu lies above it.",
+  "file": "index.html",
+  "has": [
+   "#apToolbar.v4-stick{z-index:21!important}"
+  ]
+ },
+ {
+  "n": 274,
+  "title": "CUSTOM has room",
+  "was": "CUSTOM stood so close under the button above it that a tap pressed that one.",
+  "now": "There is room around it.",
+  "file": "index.html",
+  "has": [
+   "cursor:pointer; margin-top:8px; padding:8px 6px;"
+  ]
+ },
+ {
+  "n": 275,
+  "title": "No style that nothing uses",
+  "was": "Styles of parts that are gone were loaded by every phone.",
+  "now": "They are deleted, and a test looks for new ones.",
+  "file": "tests/bb-page-windows.test.mjs",
+  "has": [
+   "no style that nothing uses"
+  ]
+ },
+ {
+  "n": 276,
+  "title": "No test can fail unseen",
+  "was": "Tests joined with && in the middle of a script could fail while the run stayed green.",
+  "now": "Every test stands on a line of its own, and a test looks for joined ones.",
+  "file": "tests/owner-rules.test.mjs",
+  "has": [
+   "no line of a workflow joins tests with &&"
+  ]
+ },
+ {
+  "n": 277,
+  "title": "The hourly backup run comes when it is needed",
+  "was": "When GitHub answered its question with an error, the backup run stayed away.",
+  "now": "No answer counts as nobody running, and it works.",
+  "file": ".github/workflows/clock.yml",
+  "has": [
+   "| length') || N=0"
+  ]
+ },
+ {
+  "n": 278,
+  "title": "A random code names the lines that moved",
+  "was": "Book and Split named the lines that had moved, Random did not.",
+  "now": "Random names them too.",
+  "file": "index.html",
+  "has": [
+   "skipped\" : \"\") + \"</div>\" + movedHtmlOf(booked.moved) + skipHtmlOf(skipped);"
+  ]
+ },
+ {
+  "n": 279,
+  "title": "Handicap picks lose their side in Auto Parlay",
+  "was": "Two different functions have the same name, so the second one silently replaces the first.",
+  "now": "Handicap picks pass the live check, show the right sign and are judged by their own record again.",
+  "file": "index.html",
+  "has": [
+   "function bbTotalSide(pick) {"
+  ]
+ },
+ {
+  "n": 280,
+  "title": "The reason for missing quarter markets leaves out \"or\"",
+  "was": "The sentence tells you that two things are needed, while one of them is enough.",
+  "now": "The reason says what the engine really asks for.",
+  "file": "index.html",
+  "has": [
+   "\" from this season or tournament, or \" +"
+  ]
+ },
+ {
+  "n": 281,
+  "title": "The PIN screen keeps saying that the server can not be reached",
+  "was": "The warning appears when the first check fails, but it is never taken away when a later check works.",
+  "now": "The PIN screen tells the truth as soon as the server answers again.",
+  "file": "index.html",
+  "has": [
+   "if (lockSub) lockSub.textContent = \"Enter PIN to unlock\";"
+  ]
+ },
+ {
+  "n": 282,
+  "title": "Red alarm \"tracker save timed out\" although the pick is already saved",
+  "was": "One limit of 10 seconds covers two jobs, saving on the phone and uploading to the server, but the upload alone is allowed 30 seconds. forceTrackerSaveNow first saves on the phone and then waits for the whole upload, behind any sync that is still running.",
+  "now": "The red page comes only when a pick is really not saved on the phone. A slow upload finishes in the background, and a failed one is still reported by its own sync message.",
+  "file": "index.html",
+  "has": [
+   "await _withPersistTimeout(() => saveTrackerStateToLocal(), 1e4, \"saveTrackerStateToLocal\");"
+  ]
+ },
+ {
+  "n": 283,
+  "title": "The number of runs in the second copy of the learner's memory is wrong",
+  "was": "The panel can say that a second copy exists when writing it failed. tx() gives null when a write is refused, but push and step do not look at that answer, and afterwards the number of wanted runs is shown as the number of saved runs.",
+  "now": "The panel shows what is really saved and says so when a write fails.",
+  "file": "index.html",
+  "has": [
+   "return tx([ \"ledger\" ], \"readonly\", function(t) { return reqP(t.objectStore(\"ledger\").count()); }).then(function(n) { if (n != null) st.ledgerMirror = Number(n) || 0; });"
+  ]
+ },
+ {
+  "n": 284,
+  "title": "Five cups are missing from the group of cups",
+  "was": "The learner's overseer panel judges national cups together as the group \"G10\", because one cup alone has few games. romania_cupa_romaniei and czech_republic_cesky_pohar are the cups of Romania and the Czech Republic, but they are not in the table.",
+  "now": "A cup is compared with other cups.",
+  "file": "index.html",
+  "has": [
+   "romania_cupa_romaniei: \"G10\","
+  ]
+ },
+ {
+  "n": 285,
+  "title": "Refused handicap and winner picks are missing from the Shadow page",
+  "was": "The Shadow page says that every pick stopped by the past meetings is logged and later checked against the real result.",
+  "now": "The Shadow page covers all markets, so you can judge the rule fairly.",
+  "file": "index.html",
+  "has": [
+   "const settle = (h2h, form, team, teamLine) => {"
+  ]
+ },
+ {
+  "n": 286,
+  "title": "The learner's correction of the team totals stops halfway",
+  "was": "When the engine is always too low or too high for the team totals, the learner measures that miss and the simulation adds it.",
+  "now": "A steady miss of the engine is really corrected as more results come in.",
+  "file": "index.html",
+  "has": [
+   "/* Design: the learner measures its miss against the engine's own number, without the points it added itself; measured with them the correction would stop halfway. */"
+  ]
+ },
+ {
+  "n": 287,
+  "title": "A pick can never get grade A",
+  "was": "A win chance from 65% should be grade A.",
+  "now": "The grade says what the win chance says, and the A filter works again.",
+  "file": "index.html",
+  "has": [
+   "const calibrated = eceValid;"
+  ]
+ },
+ {
+  "n": 288,
+  "title": "The phone's tuner lets a proven change expire before it is used",
+  "was": "When the phone finds a better minimum edge for a league, it saves it as a proposal and the autopilot should apply it.",
+  "now": "What the tuner proves really goes live, by itself.",
+  "file": "index.html",
+  "has": [
+   "/* a proposal lives until as many new results are in as it takes to make a new one; the autopilot looks after every 20 */"
+  ]
+ },
+ {
+  "n": 289,
+  "title": "The phone's tuner only looks at the league that is on the screen",
+  "was": "After every 25 results the phone should learn from all leagues.",
+  "now": "Every league learns, whatever is open on your phone.",
+  "file": "index.html",
+  "has": [
+   "/* Design: every league with results learns, not only the one on the screen; one after the other with a pause, so the phone stays quick */"
+  ]
+ },
+ {
+  "n": 290,
+  "title": "A proposal that changes the same setting twice is always refused",
+  "was": "The tuner goes through the settings in two rounds.",
+  "now": "No proven change is lost for this reason.",
+  "file": "index.html",
+  "has": [
+   "/* one step per setting: the old value of the first and the new value of the last */"
+  ]
+ },
+ {
+  "n": 291,
+  "title": "The study of two teams mixes up which team the pick was for",
+  "was": "The study puts the two names in alphabetical order, but keeps \"team_a\" or \"TEAM A\" as it was in the game.",
+  "now": "The study tells you the truth about each team.",
+  "file": "index.html",
+  "has": [
+   "const own = /team_a$/.test(mk) || /^TEAM A/.test(side) ? a : /team_b$/.test(mk) || /^TEAM B/.test(side) ? c : \"\";"
+  ]
+ },
+ {
+  "n": 292,
+  "title": "Quarter picks never come for the Korean league",
+  "was": "The quarter picks need the points of every quarter of the last games.",
+  "now": "KBL gets quarter picks like every other league.",
+  "file": "index.html",
+  "has": [
+   "/* the quarters are in now: only here the games can be kept for the quarter picks */"
+  ]
+ },
+ {
+  "n": 293,
+  "title": "EuroLeague and EuroCup games are saved under a name nobody looks for",
+  "was": "The games of the two cups are saved as el_e and el_u.",
+  "now": "Both cups use the real points of their own games.",
+  "file": "index.html",
+  "has": [
+   "utn: String(provider === \"euroleague\" ? formatKey : g.league || g.leagueKey ||"
+  ]
+ },
+ {
+  "n": 294,
+  "title": "The button that copies the inputs leaves half of them out",
+  "was": "The button says \"Copy Inputs & Market Lines\", but its list of boxes is old. 45 of the 88 boxes are missing: the handicap line, all second-half boxes, all Home and Away boxes and all meetings by quarter.",
+  "now": "One tap gives everything the pick was made from.",
+  "file": "index.html",
+  "has": [
+   "const ids = [ \"leagueSelect\", \"teamAName\", \"teamBName\" ].concat([ ...document.querySelectorAll(\"input[id]\") ].map(e => e.id).filter(id => /(Market|Scored|Allowed|H2H|Home"
+  ]
+ },
+ {
+  "n": 295,
+  "title": "A good list of meetings is shown in red as INCOMPLETE",
+  "was": "Two teams often have fewer than ten meetings, and the engine works with two or more.",
+  "now": "The label says what the engine really does.",
+  "file": "index.html",
+  "has": [
+   "      var r = parseGames(input.id), n = Array.isArray(r) ? r.length : 0, bad = r && r.err;"
+  ]
+ },
+ {
+  "n": 296,
+  "title": "The counter beside the boxes counts differently from the engine",
+  "was": "The engine accepts commas, semicolons and spaces between the numbers and refuses text, decimals and more than ten.",
+  "now": "The counter and the engine always say the same.",
+  "file": "index.html",
+  "has": [
+   "data-h2h=\"1\""
+  ]
+ },
+ {
+  "n": 297,
+  "title": "The text about the lines names a wrong refresh time",
+  "was": "The page says that the server refreshes the Cloudbet list every 10 to 20 minutes.",
+  "now": "You know how old a line can be.",
+  "file": "index.html",
+  "has": [
+   "fetched when needed and at most 5 minutes old while Cloudbet answers"
+  ]
+ },
+ {
+  "n": 298,
+  "title": "Tapping on 40 labels does not open their box",
+  "was": "On a phone you can tap a label to get into the box below it.",
+  "now": "Every label works the same.",
+  "file": "index.html",
+  "has": [
+   "<label for=\"ftMarket\""
+  ]
+ },
+ {
+  "n": 299,
+  "title": "The meeting boxes for quarters have uneven names",
+  "was": "For the full game and the halves both sides say H2H.",
+  "now": "The meeting boxes can be told from the last ten.",
+  "file": "index.html",
+  "has": [
+   "H2H Q1"
+  ]
+ },
+ {
+  "n": 300,
+  "title": "The study of lost picks names a top cause when there is none",
+  "was": "The study sorts four causes by how often they were seen and names the first.",
+  "now": "The page names a cause only when there is one.",
+  "file": "index.html",
+  "has": [
+   "\" + (cats[topCat] ? \"top pattern is \" + topCat + \" (\" + pct + \"% of losses)\" : \"none of the four known patterns explains them\")"
+  ]
+ },
+ {
+  "n": 301,
+  "title": "A first-half limit that was learned from first-half picks is also used for the second half",
+  "was": "The phone's own study may raise the number of points a first-half pick needs.",
+  "now": "Every market is changed only by what was learned from that market.",
+  "file": "index.html",
+  "has": [
+   "key === \"h1\" ? \"edgeH1PointThreshold\""
+  ]
+ },
+ {
+  "n": 302,
+  "title": "Nevada has the wrong team number in college basketball",
+  "was": "When the owner types \"Nevada\" for an NCAA game, the engine takes team number 4.",
+  "now": "Typing Nevada loads Nevada.",
+  "file": "index.html",
+  "has": [
+   "nevada: 2440,"
+  ]
+ },
+ {
+  "n": 303,
+  "title": "The emergency copy of the tracker keeps the oldest settled picks, not the newest",
+  "was": "When the main storage fails and the small one is full, the engine saves a shorter copy with the newest 200 or 50 settled picks.",
+  "now": "In an emergency the most recent results are the ones that survive.",
+  "file": "index.html",
+  "has": [
+   "const _ts = p => bbTrackerPickAgeRefMs(p) || 0;"
+  ]
+ },
+ {
+  "n": 304,
+  "title": "Deleting the only pick in the tracker is never sent to the cloud",
+  "was": "When you delete the last pick that is left, the phone keeps the deletion to itself.",
+  "now": "A deleted pick is gone on every phone.",
+  "file": "index.html",
+  "has": [
+   "/* an empty tracker is sent only for the deletions that wait, never the old way */"
+  ]
+ },
+ {
+  "n": 305,
+  "title": "The alarm that the tracker could not be saved gets lost while a game is loading",
+  "was": "While the statistics of a game are loading, every alarm is put aside, and when the loading works all of them are thrown away.",
+  "now": "An alarm about your saved picks always reaches you.",
+  "file": "index.html",
+  "has": [
+   "/* Design: a good load takes back only the alarms about loading. One about the storage or a crash stays until it is tapped away. */"
+  ]
+ },
+ {
+  "n": 306,
+  "title": "A bad learned setting can stay for good when taking it back is not saved",
+  "was": "When a learned setting turns out bad, the engine puts the old one back by itself.",
+  "now": "The learner always finishes taking back a bad setting, without your help.",
+  "file": "index.html",
+  "has": [
+   "if (saveTunableParamLeagueOverrides() === false) return false;"
+  ]
+ },
+ {
+  "n": 307,
+  "title": "A refused Winner & Total pick is never settled on the Shadow page",
+  "was": "The Shadow page keeps the picks that the rule stopped and later checks what they would have done.",
+  "now": "The Shadow page covers this market too.",
+  "file": "index.html",
+  "has": [
+   "if (entry.marketKey === \"w_ou\") entry.pickTeam = /B$/i.test(String(p.side || p.pickTeam || \"\")) ? \"B\" : \"A\";"
+  ]
+ },
+ {
+  "n": 308,
+  "title": "The learner asks for a setting that no longer exists and reports a false error",
+  "was": "The learner's list of settings still holds one that was removed.",
+  "now": "The log shows real errors only.",
+  "file": "index.html",
+  "has": [
+   "!(TUNABLE_PARAM_REGISTRY && TUNABLE_PARAM_REGISTRY[key]) ? null : typeof getParam"
+  ]
+ },
+ {
+  "n": 309,
+  "title": "The learning page calls games that were not played \"picks\"",
+  "was": "Two studies on the learning page count picks that were played together with picks that the engine refused, but the text says \"picks win 90%\".",
+  "now": "The text says what was counted.",
+  "file": "index.html",
+  "has": [
+   "even optimistically these rows (played + blocked) on zero rest days price"
+  ]
+ },
+ {
+  "n": 310,
+  "title": "The clean-up of old storage always says it removed eight things",
+  "was": "The clean-up counts every old name it tries to delete, also when nothing is stored under it.",
+  "now": "The report is true.",
+  "file": "index.html",
+  "has": [
+   "q.onsuccess = () => { if (q.result === undefined) return; store.delete(key); purged++; };"
+  ]
+ },
+ {
+  "n": 311,
+  "title": "Three texts say that a person approves what the learner does by itself",
+  "was": "The phone's learner applies its proven settings by itself, as you want it.",
+  "now": "The log says who really did it.",
+  "file": "index.html",
+  "has": [
+   "Tuner proposal applied by the learner"
+  ]
+ },
+ {
+  "n": 312,
+  "title": "The tracker shows a \"Load More\" button that loads nothing",
+  "was": "The table can be narrowed to All, My picks or Auto.",
+  "now": "The button only appears when it has something to show.",
+  "file": "index.html",
+  "has": [
+   "if (_bbFilteredPicks.length > window.__trackerRenderLimit) {"
+  ]
+ },
+ {
+  "n": 313,
+  "title": "Six texts of the tracker and learning pages say something that is not true",
+  "was": "The Engine Health page asks for 10 finished picks, but bbComputeModelHealthFromPicks (57789) answers only from 20 games on.",
+  "now": "The pages say what the engine really does.",
+  "file": "index.html",
+  "has": [
+   "Fires automatically after every 25 new settled picks, or 10 when results are weak"
+  ]
+ },
+ {
+  "n": 314,
+  "title": "A pick can be deleted for good because its result could not be loaded once",
+  "was": "A pick that is still open 36 hours after its game is deleted, also in the cloud, and its name is locked so that it can not come back.",
+  "now": "No result is lost because of one bad connection.",
+  "file": "index.html",
+  "has": [
+   "/* a pick without a result: 72 hours when its result was really answered (a postponed game gives the stake back after 48), 7 days without an answer */"
+  ]
+ },
+ {
+  "n": 315,
+  "title": "The permanent copy of a pick does not say what was picked",
+  "was": "Each pick you make on the phone is also saved for good on the server.",
+  "now": "The permanent copy is complete.",
+  "file": "index.html",
+  "has": [
+   "      pick: p.originalPredictionText || p.predictionText || p.pick || null,"
+  ]
+ },
+ {
+  "n": 316,
+  "title": "A very large pick would never be uploaded to the cloud",
+  "was": "When a pick with its saved inputs is too large, the engine should send it without the inputs.",
+  "now": "Every pick reaches the cloud, whatever its size.",
+  "file": "index.html",
+  "has": [
+   "const items = [], itemLimit = (isExit ? 58 * 1024 : BB_TK3_DELTA_BYTES) - 512;"
+  ]
+ },
+ {
+  "n": 317,
+  "title": "Overtime is not read from the EuroLeague's second game list",
+  "was": "When the first list of the EuroLeague or EuroCup does not hold a game, the engine takes it from a second list.",
+  "now": "Overtime games are settled whichever list delivers them.",
+  "file": "index.html",
+  "has": [
+   "const q = side && (side.quarters || side.partials), x = side && side.extraPeriods;"
+  ]
+ },
+ {
+  "n": 318,
+  "title": "The closing-line value of a Winner & Total pick has the wrong sign",
+  "was": "The closing-line value says whether the pick had a better line than the last one before the game.",
+  "now": "The closing-line value means the same in every market.",
+  "file": "index.html",
+  "has": [
+   "/* the side the line belongs to: a Winner & Total pick has a line of points, so its OVER or UNDER counts */"
+  ]
+ },
+ {
+  "n": 319,
+  "title": "A typed closing line is not checked",
+  "was": "The number is read with a function that stops at the first strange sign.",
+  "now": "A slip of the finger is noticed and no longer saved.",
+  "file": "index.html",
+  "has": [
+   "const _clText = closingLineInput.trim().replace(\",\", \".\"), _cl = /^[+-]?\\d+(?:\\.\\d+)?$/.test(_clText) ? Number(_clText) : NaN;"
+  ]
+ },
+ {
+  "n": 320,
+  "title": "Notes about the pace projection still speak of five games",
+  "was": "The projection works with ten games.",
+  "now": "What is saved with a prediction says what was really used.",
+  "file": "index.html",
+  "has": [
+   "BB_LIVE_FORM_WINDOW) : []).filter(v => v != null"
+  ]
+ },
+ {
+  "n": 321,
+  "title": "The warning about an unlikely bookmaker line is never shown",
+  "was": "The engine notices a line that is far from what is normal in the league and writes a warning to the pick.",
+  "now": "An odd line is seen before a pick on it is played.",
+  "file": "index.html",
+  "has": [
+   "expected ${band[0].toFixed(1)}–${band[1].toFixed(1)} range for this league. Please check it.`"
+  ]
+ },
+ {
+  "n": 322,
+  "title": "After loading a match the second half never gets a pick",
+  "was": "The second-half calculation asks for the team by a long number, for example \"espn|nba::1\".",
+  "now": "The second half is predicted again, with the same ten games as the page shows.",
+  "file": "index.html",
+  "has": [
+   "/* one rule for the games of the second half, used by the boxes and by the calculation */"
+  ]
+ },
+ {
+  "n": 323,
+  "title": "After a partial upload the note \"send the rest\" is wiped at once",
+  "was": "When the app is closed, the phone may send only a small packet.",
+  "now": "Every pick reaches the cloud, also when the app is closed in a hurry.",
+  "file": "index.html",
+  "has": [
+   "if (_t3.retryNeeded) g_bbSyncRetryNeeded = true;"
+  ]
+ },
+ {
+  "n": 324,
+  "title": "A pick that was repaired after saving is not saved when another pick of the same run was deleted",
+  "was": "After a run the engine looks whether every pick was really saved, puts back what is missing and saves again if it put something back.",
+  "now": "A repaired pick is always saved.",
+  "file": "index.html",
+  "has": [
+   "repaired: missing.length - stillMissing.length,"
+  ]
+ },
+ {
+  "n": 325,
+  "title": "The Engine Health page says NOMINAL while the cloud refuses the picks",
+  "was": "A refused upload is remembered as an error, but the page that should warn you does not look at it.",
+  "now": "The page warns you when saving in the cloud does not work.",
+  "file": "index.html",
+  "has": [
+   "if (g_bbTrackerSyncError || snap.saveFailureCount > 0) {"
+  ]
+ },
+ {
+  "n": 326,
+  "title": "The red message about the boxes stays after the boxes are right",
+  "was": "When the two lists of a team have a different length, the engine shows a yellow banner and a red line in the status.",
+  "now": "The message goes away when the mistake is gone.",
+  "file": "index.html",
+  "has": [
+   "if (/^⚠ Last-10 input validation:/.test(String(document.getElementById(\"fetchStatus\")?.textContent || \"\")) && typeof setStatusText === \"function\") setStatusText(\"\", \"\");"
+  ]
+ },
+ {
+  "n": 327,
+  "title": "After loading, uneven lists are reported as \"exceed ten values\"",
+  "was": "The check of the boxes has only one message: the two lists of a team must have the same length.",
+  "now": "The message names the real mistake.",
+  "file": "index.html",
+  "has": [
+   "if (/^⚠ Last-10 input validation:/.test(String(document.getElementById(\"fetchStatus\")?.textContent || \"\")) && typeof setStatusText === \"function\") setStatusText(\"\", \"\");"
+  ]
+ },
+ {
+  "n": 328,
+  "title": "Two markets are missing from the table for a match without enough games",
+  "was": "When a match has too few games, the page lists every market with NO PLAY.",
+  "now": "The table is complete.",
+  "file": "index.html",
+  "has": [
+   "[ \"FT Handicap\", \"handicap\" ], [ \"Winner & Total\", \"w_ou\" ], [ \"Team A Total\", \"team_a\" ], [ \"Team B Total\", \"team_b\" ], [ \"Team A 1H\", \"h1_team_a\" ], [ \"Team B 1H\", \"h1_"
+  ]
+ },
+ {
+  "n": 329,
+  "title": "A pick without a saved edge counts as edge 0",
+  "was": "When a pick has no edge in points, the function should work it out from the edge in percent.",
+  "now": "The order of the picks is right for incomplete picks too.",
+  "file": "index.html",
+  "has": [
+   "const edge = pick?.edge == null ? NaN : Number(pick.edge);"
+  ]
+ },
+ {
+  "n": 330,
+  "title": "The first half of a college game is filled in wrongly or not at all",
+  "was": "This function looks up the score of finished games that were settled without one.",
+  "now": "The first half is right in every league.",
+  "file": "index.html",
+  "has": [
+   "function bbTmScoreFromCompetition(competition, homeId, league) {"
+  ]
+ },
+ {
+  "n": 331,
+  "title": "With more than 500 tracked picks, open picks are moved to the archive and lose their live score",
+  "was": "A pick whose game is still to come or running can disappear from the active list.",
+  "now": "Every open pick stays in the active list, however many picks are settled that day, and its game keeps its live score.",
+  "file": "index.html",
+  "has": [
+   "/* only settled picks count against the limit of the list; an open pick always stays */"
+  ]
+ },
+ {
+  "n": 332,
+  "title": "The edge of a handicap pick is shown as a percentage of the handicap line",
+  "was": "The report shows nonsense such as \"Edge: +640.0%\" for a handicap pick.",
+  "now": "A handicap shows its edge in points, and the table by edge compares only picks whose percentages mean the same.",
+  "file": "index.html",
+  "has": [
+   "/* a handicap line is no size of anything: its edge is told in points, never in percent */"
+  ]
+ },
+ {
+  "n": 333,
+  "title": "A new handicap line leaves the old prediction on the screen",
+  "was": "After a prediction you can type another handicap line and still see the pick for the old one.",
+  "now": "A pick on the screen always belongs to the lines on the screen, and the copy holds every line.",
+  "file": "index.html",
+  "has": [
+   "markets: [ \"ftMarket\", \"hcpMarket\", \"h1Market\","
+  ]
+ },
+ {
+  "n": 334,
+  "title": "On a phone held sideways the letters of the league lists open the wrong letter",
+  "was": "Tapping a letter jumps to another letter, and the last letters can not be reached.",
+  "now": "Every letter does what it says, however the phone is held.",
+  "file": "index.html",
+  "has": [
+   " b{flex:1 1 0;min-height:0;display:flex;align-items:center;font-size:min(11px,2.6vh);line-height:1;padding:0 4px;"
+  ]
+ },
+ {
+  "n": 335,
+  "title": "In dark mode some texts of Auto Parlay are black on black",
+  "was": "With a phone in dark mode the line with the number of games and the box for splitting a slip can not be read.",
+  "now": "The texts can be read in light and in dark mode.",
+  "file": "index.html",
+  "has": [
+   "#apBookSum{font-size:13px;font-weight:800;color:var(--text,#111);"
+  ]
+ },
+ {
+  "n": 336,
+  "title": "Two U20 leagues are ranked like adult leagues in Auto Parlay",
+  "was": "Games of the U20 EuroBasket get a better place on the slip than other youth games.",
+  "now": "All youth leagues are treated alike when the slip is filled.",
+  "file": "index.html",
+  "has": [
+   "(^|_)u(1[5-9]|2[0-2])(?!\\d)"
+  ]
+ },
+ {
+  "n": 337,
+  "title": "Auto Parlay says the bookmaker's lines were not loaded when a pick was taken back because its line moved",
+  "was": "The user is told that the lines are missing, although they are there.",
+  "now": "\"No lines\" is only said when a line is missing.",
+  "file": "index.html",
+  "has": [
+   "return pr.line == null && String(pr.pick || \"\").toUpperCase() === \"NO PLAY\" && /line/i.test(String(pr.reason || \"\"));"
+  ]
+ },
+ {
+  "n": 338,
+  "title": "When a match list does not load, Auto Parlay says there are no games",
+  "was": "The user believes that a league has no games today, although the list only failed to load.",
+  "now": "The user can tell a league without games from a league that was not loaded.",
+  "file": "index.html",
+  "has": [
+   "ctx.lastErr = (ctx.lastErr ? ctx.lastErr + \"; \" : \"\") + \"Games of \" + leagueLabel(lg) + \" could not be loaded, tap Predict again\";"
+  ]
+ },
+ {
+  "n": 339,
+  "title": "After midnight Auto Parlay takes yesterday's match list for today's",
+  "was": "When the app stays open overnight, Auto Parlay can look at last night's games in place of today's.",
+  "now": "Auto Parlay always works with the games of the chosen day.",
+  "file": "index.html",
+  "has": [
+   "/* the match list of the page counts only for the day its games are on */"
+  ]
+ },
+ {
+  "n": 340,
+  "title": "The copied slip shows another win chance than the table",
+  "was": "The same pick can have two different percentages, and nothing says why.",
+  "now": "One pick has one win chance everywhere.",
+  "file": "index.html",
+  "has": [
+   "\"grade \" + b.grade + \" · \" : \"\") + Math.round(Number(b.win) * 100) + \"%\");"
+  ]
+ },
+ {
+  "n": 341,
+  "title": "A handicap pick takes a place on the slip but can never be booked",
+  "was": "Book on SportyBet leaves out every handicap pick, although the bookmaker offers it.",
+  "now": "Every pick on the slip can be booked as long as the bookmaker offers its line.",
+  "file": "index.html",
+  "has": [
+   "      /* Design: a handicap is found by its line and its side; both are turned round when the bookmaker lists the two teams the other way */"
+  ]
+ },
+ {
+  "n": 342,
+  "title": "After Clear, the chosen minimum grade of Auto Parlay is lost when the app is opened again",
+  "was": "The user asks for grade B or better, and at the next start picks of grade C are on the slip again.",
+  "now": "A chosen grade stays until the user changes it.",
+  "file": "index.html",
+  "has": [
+   "s.cfg = Object.assign(freshCfg(), { gradeAC: s.cfg ? 0 : 1 }, s.cfg &&"
+  ]
+ },
+ {
+  "n": 343,
+  "title": "The learner's repair of old records replaces right histories by wrong ones",
+  "was": "The learner can test its settings on histories that never happened.",
+  "now": "The learner judges its settings on the games that were really played.",
+  "file": "index.html",
+  "has": [
+   "if (m && m.repairedInputs && Number(m.repairedInputs.version) >= 1 && m.repairedInputs.complete === true && m.repairedInputs.source === \"facts_store\" && ((m.repairedInput"
+  ]
+ },
+ {
+  "n": 344,
+  "title": "Results from a backup file are not used for the spread of the learner",
+  "was": "When a prediction is already on the phone without a result, and the backup file holds the result, only four fields are copied: result, number, time and note.",
+  "now": "A backup gives the same learner on every phone.",
+  "file": "index.html",
+  "has": [
+   "[ \"actualMargin\", \"actualValueRegulation\", \"overtimePlayed\", \"settleSource\", \"settleSourceKey\", \"forecastErrorFinalVerified\", \"forecastErrorFinalSource\", \"scopeResolvedBy"
+  ]
+ },
+ {
+  "n": 345,
+  "title": "The learning page gives the wrong reason why a record is not used",
+  "was": "The table of unused records says \"no home/away role\" for almost everything.",
+  "now": "The table shows what really has to be repaired.",
+  "file": "index.html",
+  "has": [
+   "if (!bbALSnapshotHashValid(b.originalPredictionSnapshot)) return \"no sealed copy of the prediction\";"
+  ]
+ },
+ {
+  "n": 346,
+  "title": "The learner tests the second half with points of the whole game",
+  "was": "When a saved prediction no longer has its list of last games, the learner rebuilds the list from the stored games.",
+  "now": "The second half is judged on second halves, and the learner can find a better setting for it.",
+  "file": "index.html",
+  "has": [
+   "if (base === \"h2\") return arr.length === 2 ? arr[1] : arr.length === 4 ? arr[2] + arr[3] : null;"
+  ]
+ },
+ {
+  "n": 347,
+  "title": "An empty box or a comma at the end is read as a game with 0 points",
+  "was": "The points in a form box are cut at every space and comma.",
+  "now": "The learner sees exactly the games that stand in the box.",
+  "file": "index.html",
+  "has": [
+   "split(/[\\s,;]+/).filter(Boolean).map(Number)"
+  ]
+ },
+ {
+  "n": 348,
+  "title": "A learned correction lowers the live win chances although it is only research",
+  "was": "The win chance of every pick can be lowered by a value the learner found by itself.",
+  "now": "The win chance on the screen is the engine's own, and a correction can only go live through the path you decided on.",
+  "file": "index.html",
+  "has": [
+   "/* research only: a learned correction reaches live picks through the Evidence Engine alone */"
+  ]
+ },
+ {
+  "n": 349,
+  "title": "Fourth, highest and lowest quarter never get a closing line or a line check",
+  "was": "Picks on the fourth quarter, the highest quarter and the lowest quarter are left out.",
+  "now": "Every market with a bookmaker line gets its closing line and its line check.",
+  "file": "index.html",
+  "has": [
+   "q4: \"__qx_q4\","
+  ]
+ },
+ {
+  "n": 350,
+  "title": "Two real games of the same teams on one day are taken for one game",
+  "was": "The learner throws away a real game.",
+  "now": "Every real game counts once, and a game saved twice is found at any hour.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "return gap <= 8 * 36e5 || gap <= 36 * 36e5 && sameFinals(by[k], by[o]);"
+  ]
+ },
+ {
+  "n": 351,
+  "title": "Games that can not be judged count towards the 120 games a new setting needs",
+  "was": "A new formula setting can go on trial with fewer than your 120 games.",
+  "now": "The 120 games are 120 games on which the setting was really judged.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "ex.add(\"form_window_not_full\", r)"
+  ]
+ },
+ {
+  "n": 352,
+  "title": "A trial of one league's edge limit switches off the proven limit for all leagues",
+  "was": "The live edge limit falls back to an old value as soon as a league starts its own trial.",
+  "now": "A league trial changes only the games that are on trial, and a new limit must beat the one that is live.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "the limit a league really plays with today: a factor proven for all leagues is on it"
+  ]
+ },
+ {
+  "n": 353,
+  "title": "A reload empties the finished prediction from the screen",
+  "was": "The app says it brings your last screen back, but after a tap on the refresh button the result table and the picks are gone.",
+  "now": "A refresh or an update keeps the prediction that was on the screen.",
+  "file": "index.html",
+  "has": [
+   "var t = String(state && state.results && state.results.html || \"\"), h = 5381;"
+  ]
+ },
+ {
+  "n": 354,
+  "title": "After a restart the game is back but its league is empty, so Run refuses",
+  "was": "After a restart the app shows the same game, teams, lines and results, but the league box says \"Select League\".",
+  "now": "After a restart you can go on with the same game at once.",
+  "file": "index.html",
+  "has": [
+   "\"__bbFetchStatsMeta\", \"__bbCurrentMatchMeta\", \"__bbL10Verified\", \"__bbL10StoreState\" ]"
+  ]
+ },
+ {
+  "n": 355,
+  "title": "The settled message counts the wrong team when Team A plays away",
+  "was": "The phone can say WIN for a pick that lost, and LOSS for one that won.",
+  "now": "The message on the phone and Tracked Picks give the same result, also when Team A plays away.",
+  "file": "index.html",
+  "has": [
+   "function turned(p) { var n = function (x) { return String(x || \"\").trim().toLowerCase(); }, a = n(p.teamAName), m = p.snapshot && p.snapshot.fixtureMeta || {}; return !!a"
+  ]
+ },
+ {
+  "n": 356,
+  "title": "Notes in the code speak of four engines, there are five",
+  "was": "The notes name four engines, but baseball is the fifth and holds the same shared files.",
+  "now": "The notes stay right, also when an engine is added.",
+  "file": "shared/raid.js",
+  "has": [
+   "all five engines"
+  ]
+ },
+ {
+  "n": 357,
+  "title": "The server counts one game several times in a rebuilt last ten",
+  "was": "A \"last ten games\" of the server can hold only four different games.",
+  "now": "Ten games in the list are ten different games, on the server as on the page.",
+  "file": "new-worker.js",
+  "has": [
+   "if (list.some(function (x) { return String(x[3]) === String(g.gid) || Number(x[0]) === Number(g.ts); })) return;"
+  ]
+ },
+ {
+  "n": 358,
+  "title": "The server reads a saved prediction only before the game, so its own last ten never gets a result",
+  "was": "The server never learns the result of a game it has read once.",
+  "now": "The server's history of each team grows with every finished game.",
+  "file": "new-worker.js",
+  "has": [
+   "anew || !done.has(id) || (bIds.up.get(id) || 0) > (rIds.up.get(id) || 0)"
+  ]
+ },
+ {
+  "n": 359,
+  "title": "The tests of the page never run by themselves",
+  "was": "A change that breaks the page goes live without any warning.",
+  "now": "Every change of the page is checked by itself, as in the other engines.",
+  "file": ".github/workflows/page-tests.yml",
+  "has": [
+   "for f in tests/*.test.mjs; do"
+  ]
+ },
+ {
+  "n": 360,
+  "title": "In the EuroLeague and the EuroCup past meetings never count in the 60% rule",
+  "was": "Your rule says that 60% of the meetings and 60% of the last ten games must back a pick.",
+  "now": "The meetings decide in the EuroLeague and the EuroCup as in every other league.",
+  "file": "index.html",
+  "has": [
+   "feedCompetitionCode: String(g.feedCompetitionCode || \"\"),"
+  ]
+ },
+ {
+  "n": 361,
+  "title": "One old EuroLeague season that does not load stops every pick of the game",
+  "was": "A good pick is refused because of a season that is not used at all.",
+  "now": "Only a season whose meetings count can stop a pick.",
+  "file": "index.html",
+  "has": [
+   "/* Design: a list of meetings with a gap lets no pick through. A season that failed to load is no gap when it ended before the first day that counts. */"
+  ]
+ },
+ {
+  "n": 362,
+  "title": "In the Korean league a meeting whose quarters do not load disappears without a word",
+  "was": "A pick can go through although most of its meetings are missing.",
+  "now": "A pick is never made on half a list of meetings; the game is predicted again when the feed answers.",
+  "file": "index.html",
+  "has": [
+   "if (bbMeetingFailed(allGames, tA, tB)) Object.defineProperty(_kblRes, \"bbIncomplete\""
+  ]
+ },
+ {
+  "n": 363,
+  "title": "With Sportradar games a meeting whose quarters do not load disappears without a word",
+  "was": "The same gap as in the Korean league (Issue 115), in the reader most leagues use.",
+  "now": "A pick is never made on half a list of meetings.",
+  "file": "index.html",
+  "has": [
+   "todo.slice(idx).forEach(function(g) { stats.failed++; g.detailFailed = true; });"
+  ]
+ },
+ {
+  "n": 364,
+  "title": "With Sportradar games only 8 of the 10 meetings get their quarters",
+  "was": "The rule counts up to ten meetings, but the reader asks for the quarters of only eight.",
+  "now": "All ten meetings count, however the source sends them.",
+  "file": "index.html",
+  "has": [
+   "}).slice(0, 10).forEach(function(g) {\nwant.set(String(g.id), g);"
+  ]
+ },
+ {
+  "n": 365,
+  "title": "Every Korean game shows a false warning about games that were left out",
+  "was": "The page warns that games were left out because their score could not be checked, although nothing went wrong.",
+  "now": "The warning only comes when something is really missing.",
+  "file": "index.html",
+  "has": [
+   "if (g.regUnverified && g.detailAsked) _regUnverifiedCount++;"
+  ]
+ },
+ {
+  "n": 366,
+  "title": "One failed page of the match list throws away the pages that did arrive",
+  "was": "Matches are reported as not found although their page was loaded.",
+  "now": "Only the games of the failed page are missing.",
+  "file": "index.html",
+  "has": [
+   "/* the pages behind it were asked for already and are kept */"
+  ]
+ },
+ {
+  "n": 367,
+  "title": "The text about a missing line says that the game is not in the list",
+  "was": "The sentence is wrong. It says \"Not in the Cloudbet fixture list for this game: 2H total\".",
+  "now": "The text says which market has no line.",
+  "file": "index.html",
+  "has": [
+   "\"No line offered for: \""
+  ]
+ },
+ {
+  "n": 368,
+  "title": "The check \"this Under only exists because a team is tired\" does not work for the whole game and the first half",
+  "was": "A team that played the day before loses points in the projection.",
+  "now": "The check does in all halves what it does in the second half today.",
+  "file": "index.html",
+  "has": [
+   "bbPreAdjustmentPair(_bbPreInjA_H1 - bbFatigueShift(\"A\", _ctxRoot, league, \"h1\", .5).shift, _bbPreInjB_H1 - bbFatigueShift(\"B\", _ctxRoot, league, \"h1\", .5).shift,"
+  ]
+ },
+ {
+  "n": 369,
+  "title": "A league of a country the app does not have is taken for a league of another country",
+  "was": "Games of a foreign league land in the wrong league of the app.",
+  "now": "Only games of the right country come into a league.",
+  "file": "index.html",
+  "has": [
+   "if (!cat && t.sport && nz(t.sport.name || t.sport) !== \"basketball\") cat = nz(t.sport.name || t.sport);"
+  ]
+ },
+ {
+  "n": 370,
+  "title": "In the league list of Auto Parlay the letters only work downwards",
+  "was": "After a tap on S, a tap on B, G or A does nothing.",
+  "now": "Every letter opens its place, in both directions.",
+  "file": "index.html",
+  "has": [
+   "if (h) { h.style.position = \"static\"; var top = h.offsetTop; h.style.position = \"\"; list.scrollTop = top; }"
+  ]
+ },
+ {
+  "n": 371,
+  "title": "The team memory swaps the points when one game was saved in both orders",
+  "was": "The two teams get each other's points.",
+  "now": "The team memory never holds swapped points.",
+  "file": "index.html",
+  "has": [
+   "/* the same game saved in the other order: its points would go to the wrong team */"
+  ]
+ },
+ {
+  "n": 372,
+  "title": "Auto Parlay names SportyBet for a list that comes from two bookmakers",
+  "was": "The two texts name the wrong source.",
+  "now": "The text is right whichever bookmaker the game comes from.",
+  "file": "index.html",
+  "has": [
+   "\"No basketball matches found for \""
+  ]
+ },
+ {
+  "n": 373,
+  "title": "The button Today / Tomorrow of Auto Parlay does nothing while a run is going on",
+  "was": "The menu opens, you tap another day, and nothing happens and nothing is said.",
+  "now": "You know why the day does not change.",
+  "file": "index.html",
+  "has": [
+   "if ($(\"apStatus\")) $(\"apStatus\").textContent = \"Wait until this run is finished, then change the day.\";"
+  ]
+ },
+ {
+  "n": 374,
+  "title": "Auto Parlay is written \"Auto Parley\" in five texts",
+  "was": "The name is written wrongly in the message on the phone (\"Auto Parley finished\"), in the small sign with the progress and in the error report.",
+  "now": "One name everywhere.",
+  "file": "index.html",
+  "has": [
+   "Auto Parlay"
+  ],
+  "gone": [
+   "Auto Parley"
+  ]
+ },
+ {
+  "n": 375,
+  "title": "Two win rates on the Learning page count a returned pick as a lost one",
+  "was": "The win rate shown is too low.",
+  "now": "Every win rate on the page is counted the same way.",
+  "file": "index.html",
+  "has": [
+   "if (r.baseRes === \"WIN\") baseWins++; else if (r.baseRes === \"LOSS\") baseLosses++;"
+  ]
+ },
+ {
+  "n": 376,
+  "title": "The learner files some refused picks under the wrong reason",
+  "was": "A pick that was stopped for missing data is saved as stopped by the last ten games, or by its grade.",
+  "now": "Each refused pick counts for the rule that refused it.",
+  "file": "index.html",
+  "has": [
+   "if (/^the competition's regulation duration|^probability unavailable/.test(reason)) return \"SAFETY_OR_DATA_BLOCK\";"
+  ]
+ },
+ {
+  "n": 377,
+  "title": "Picks on automatic hold are missing from two tables of the Learning page",
+  "was": "The learner puts a market on hold by itself when it loses too much, and goes on grading those picks in secret.",
+  "now": "Both tables show every reason.",
+  "file": "index.html",
+  "has": [
+   "const CLS = [ \"THRESHOLD_BLOCK\", \"AUTO_PAUSE\", "
+  ]
+ },
+ {
+  "n": 378,
+  "title": "The progress line of a league has no league name",
+  "was": "The line reads \"FT · · 35 / 120 games\".",
+  "now": "Each line names its league.",
+  "file": "index.html",
+  "has": [
+   "esc(String(x.scope || \"\").split(\"|COMP:\")[0]) + \" · \" + x.n + \" / 120 games"
+  ]
+ },
+ {
+  "n": 379,
+  "title": "Five information buttons of the Learning page open the wrong text",
+  "was": "The ℹ button of these five sections opens the general text about the learner.",
+  "now": "Every button explains its own section.",
+  "file": "index.html",
+  "has": [
+   "settleCoverage: { title: \"Settlement coverage\""
+  ]
+ },
+ {
+  "n": 380,
+  "title": "Two texts of the Learning page say something that is not true",
+  "was": "The first says that some rows \"have no line/side captured\".",
+  "now": "The texts say what the engine does.",
+  "file": "index.html",
+  "has": [
+   "\"No source has the result (removed after 7 days)\""
+  ]
+ },
+ {
+  "n": 381,
+  "title": "A record deleted while the phone's storage is closed comes back after a restart",
+  "was": "A deleted record of the learner is back after the app is opened again.",
+  "now": "What is deleted stays deleted, also after the phone closed the storage.",
+  "file": "index.html",
+  "has": [
+   "/* a deletion the storage refused is remembered for the next save */"
+  ]
+ },
+ {
+  "n": 382,
+  "title": "After a failed save the learner reads its older values again",
+  "was": "The learner forgets its newest values.",
+  "now": "The newest value always wins.",
+  "file": "index.html",
+  "has": [
+   "/* a value the big storage refused is the newest one: it is kept under its own name and read first */"
+  ]
+ },
+ {
+  "n": 383,
+  "title": "A test of the learner that was interrupted says that it covers 100% of the picks",
+  "was": "The page shows a too high \"Memory coverage\" after the app was closed during the test.",
+  "now": "The number is right also after an interruption.",
+  "file": "index.html",
+  "has": [
+   "if (Number.isFinite(mem[4].ev[i])) c++;"
+  ]
+ },
+ {
+  "n": 384,
+  "title": "The Evidence Centre puts refused picks under the wrong reason",
+  "was": "The list \"NO PLAY & shadow research\" says that picks were stopped by the edge limit while your 60% rule stopped them.",
+  "now": "Each group holds the picks its rule stopped.",
+  "file": "index.html",
+  "has": [
+   "    { id: \"MEETINGS_FORM\", learnable: false, re: /H2H_SUPPORT_FAIL|H2H_FAIL|FORM_FAIL/ },"
+  ]
+ },
+ {
+  "n": 385,
+  "title": "\"Northeastern\" and \"Northwestern\" are taken for the same club",
+  "was": "Two different American colleges are treated as one.",
+  "now": "The two colleges are never mixed up.",
+  "file": "index.html",
+  "has": [
+   "    /* Northeastern and Northwestern differ in two letters and are two clubs */"
+  ]
+ },
+ {
+  "n": 386,
+  "title": "The Evidence Centre writes \"1 past champions\"",
+  "was": "The word is wrong for the number 1.",
+  "now": "Right text.",
+  "file": "index.html",
+  "has": [
+   "(e.championHistory || []).length + ((e.championHistory || []).length === 1 ? \" past champion · \" : \" past champions · \")"
+  ]
+ },
+ {
+  "n": 387,
+  "title": "The money count takes the price of the other team when Team A plays away",
+  "was": "\"100 on each played pick brought back …\" is wrong for games where the teams stand the other way round.",
+  "now": "The shown profit uses the prices you would have got.",
+  "file": "tools/ratings-job.mjs",
+  "has": [
+   "    /* the prices are saved for the real home and away team: a pick whose Team A is the guest is turned before its price is looked up */"
+  ]
+ },
+ {
+  "n": 388,
+  "title": "A printed report counts handicap picks as won or lost by the wrong rule",
+  "was": "The share of won picks in this report is wrong as soon as handicap picks are in it.",
+  "now": "The report shows the true share.",
+  "file": "tools/record-job.mjs",
+  "has": [
+   ".filter((r) => r.decision === \"PLAY\" && r.settled && r.market !== \"handicap\" && r.side"
+  ]
+ },
+ {
+  "n": 389,
+  "title": "The booking check can call a line \"there\" that belongs to another market",
+  "was": "The report says that a pick can be booked while its market has no such line.",
+  "now": "The report counts only lines that can be booked.",
+  "file": "tools/book-check.mjs",
+  "has": [
+   "/* the number each market has with SportyBet: the line must stand in the market of the pick */"
+  ]
+ },
+ {
+  "n": 390,
+  "title": "The match list of women's college basketball holds only a few of the day's games",
+  "was": "Most women's college games are missing from the list.",
+  "now": "The list for women's college basketball shows every Division I game of the day, like the men's list.",
+  "file": "index.html",
+  "has": [
+   "if (isNcaaMen || key === \"ncaaw\" || /\\/womens-college-basketball(?:\\/|$)/i.test(urlBase)) qs.push(\"groups=50\");"
+  ]
+ },
+ {
+  "n": 391,
+  "title": "A newer state of the learner is replaced by an older one after a failed upload",
+  "was": "When the phone can not send the learner's state to the cloud, the engine keeps it to send it again.",
+  "now": "The cloud always gets the newest state of the learner, also on a bad connection.",
+  "file": "index.html",
+  "has": [
+   "if (!bbALVaultMetaPending) bbALVaultMetaPending = meta;"
+  ]
+ },
+ {
+  "n": 392,
+  "title": "The server forgets an open prediction for good when it can not read it once",
+  "was": "The server goes through the saved predictions every hour and keeps a list of those that still wait for a result.",
+  "now": "One short storage failure no longer costs a result.",
+  "file": "new-worker.js",
+  "has": [
+   "      /* a record that could not be read now stays on the list */"
+  ]
+ },
+ {
+  "n": 393,
+  "title": "A saved prediction without a start time can get the start of another game",
+  "was": "Some saved predictions have no start time.",
+  "now": "A missing start time is filled in only from the game itself.",
+  "file": "index.html",
+  "has": [
+   "/* the competition alone is no proof: both names must fit */"
+  ]
+ },
+ {
+  "n": 394,
+  "title": "Three protections of the page can break without any test noticing",
+  "was": "If one of these protections breaks, all tests still say that everything is right.",
+  "now": "A change that breaks one of the three protections is stopped before it goes live.",
+  "file": "tests/bb-page-guards-run.test.mjs",
+  "has": [
+   "guard"
+  ]
+ },
+ {
+  "n": 395,
+  "title": "Taiwan's TPBL carries the name of another league and is not recognised by its own name",
+  "was": "The league list says \"Chinese Taipei - P League\", but the entry behind it is the TPBL.",
+  "now": "The TPBL can be found by its name, in the list and by Auto Parlay.",
+  "file": "index.html",
+  "has": [
+   "<option value=\"taipei_tpbl\">Chinese Taipei - TPBL / P. League+</option>"
+  ]
+ },
+ {
+  "n": 396,
+  "title": "The win chances are too high in the NBA and the EuroLeague and too low in college games",
+  "was": "A pick called 77% should win about 77 times in 100.",
+  "now": "A chance on the screen says how often such a pick really wins, and grades and slips are built on it.",
+  "file": "index.html",
+  "has": [
+   "/* Design: how far real results fall from the projection, measured on past games (NBA 2024-25, checked on later games). The numbers stay fixed. */"
+  ]
+ },
+ {
+  "n": 397,
+  "title": "The replay job compares a handicap line with the wrong sign",
+  "was": "The log says that the bookmaker's handicap line is much worse than the engine's own number, and that is not true.",
+  "now": "The log compares the engine and the bookmaker fairly in the handicap too.",
+  "file": "tools/backtest-job.mjs",
+  "has": [
+   "r.observed && (r.market === \"handicap\" ? Number.isFinite(r.line) : r.line > 0) && r.game"
+  ]
+ },
+ {
+  "n": 398,
+  "title": "First-quarter picks of one team stay NO PLAY although their edge clears the bar",
+  "was": "The engine decides each pick twice: once before its simulated games and once after them, because the projection moves a little.",
+  "now": "The first quarter of one team follows the same rule as every other market.",
+  "file": "index.html",
+  "has": [
+   "-point\\s+floor|team\\s+Q1\\s+edge\\s+did\\s+not\\s+clear)/i.test(oldReason)"
+  ]
+ },
+ {
+  "n": 399,
+  "title": "The Learning page and its report can say 55.00000000000001%",
+  "was": "The lowest win rate worth playing is stored as 0.55.",
+  "now": "The report shows a clean number.",
+  "file": "index.html",
+  "has": [
+   "round(MIN_WIN_RATE * 100, 1) + \"%\""
+  ]
+ },
+ {
+  "n": 400,
+  "title": "Auto Parlay puts a saved pick under the wrong team when the teams were typed the other way round",
+  "was": "The slip names a team you did not pick, and a tap on Book can choose that wrong team.",
+  "now": "Every pick on the slip stands under the team it was made for, and Book can not choose the other team.",
+  "file": "index.html",
+  "has": [
+   "/* a pick made with the teams the other way round would name the wrong team here */"
+  ]
+ },
+ {
+  "n": 401,
+  "title": "Code that nothing used is gone",
+  "was": "Hundreds of lines stood in the page that nothing used any more: old lists, checks that could never say no, switches that were always off, texts that were never shown.",
+  "now": "They are taken out. The numbers of a prediction did not change: 772 values of 14 whole predictions are the same as before.",
+  "file": "index.html",
+  "gone": [
+   "bbOmega.autonomousStep",
+   "_marketBias",
+   "offenceAndOpponentDefenceRequired",
+   "g_trackerFallbackUserKey) return",
+   "getCalibrationProvenance",
+   "bbSyncBar",
+   "horizonShadowStatus",
+   "bbBuildMultiHorizonProfile",
+   "bbBuildVerifiedScoreProfile",
+   "bbBuildRawScore50Benchmark",
+   "bbP2ApplyThinSampleGate",
+   "providerAdvancedMetricSemantics",
+   "bbPaceAuditValidateConsistencyPolicy",
+   "bbArchiveDeadLetter",
+   "getDynamicWeights",
+   "loadLockedConfigStore",
+   "kazakhstan_champ",
+   "replayMode"
+  ]
+ },
+ {
+  "n": 402,
+  "title": "Tests that tested only themselves",
+  "was": "A part of the self-tests was a program of its own that the engine does not have, and some results were worked out and never looked at.",
+  "now": "Those tests are gone; the match list is now really checked for two calls at once and for a page that failed.",
+  "file": "tests/page-self-tests.js",
+  "has": [
+   "fast list: a list with a failed page is not called complete"
+  ],
+  "gone": [
+   "bbPromoteDecision"
+  ]
+ },
+ {
+  "n": 403,
+  "title": "Saved inputs carry the averages of the league",
+  "was": "For a league the server's file does not know, a prediction was worked out again with the averages of the games on that device, so the numbers could differ.",
+  "now": "The averages of the moment are saved with the inputs and used again, so every device gives the same numbers.",
+  "file": "index.html",
+  "has": [
+   "var kept = upTo === cut ? null : bbKeptLeagueNumbers(lk);",
+   "snap.own = { league: lk, ft: avg(), h1: avg(\"h1\"), h2: avg(\"h2\")"
+  ]
+ },
+ {
+  "n": 404,
+  "title": "A game that the EuroLeague does not list gets no pick",
+  "was": "A friendly of two EuroLeague clubs could be taken for a EuroLeague game when only a bookmaker lists it.",
+  "now": "Such a game stays without a pick and says that it is not in the league's own list.",
+  "file": "index.html",
+  "has": [
+   "missing.push(\"this game is not in the list of the \""
+  ]
+ },
+ {
+  "n": 405,
+  "title": "A report that called itself without end",
+  "was": "A report about how far the quarter projections missed called itself again and again, and no page or job asked for it.",
+  "now": "The report is gone. The learning page already measures how far each quarter market misses.",
+  "file": "index.html",
+  "gone": [
+   "bbQuarterSelfDerivedResidualReport"
   ]
  }
 ]

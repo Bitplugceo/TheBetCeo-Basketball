@@ -50,17 +50,19 @@
   var MARGIN_MARKETS = ["winner", "handicap"];
 
   var NO_PLAY_CATEGORIES = [
-    { id: "BRAIN_VETO", learnable: true, re: /brain veto|validated trap/i },
+    { id: "MEETINGS_FORM", learnable: false, re: /H2H_SUPPORT_FAIL|H2H_FAIL|FORM_FAIL/ },
+    { id: "AUTO_PAUSE", learnable: true, re: /^auto-paused/i },
+    { id: "LINE_MISSING", learnable: false, re: /no line|line missing|market line|no bookmaker|unpriced/i },
+    { id: "BRAIN_VETO", learnable: true, re: /brain veto|validated trap|omega trap/i },
     { id: "THRESHOLD", learnable: true, re: /edge|threshold|did not clear|below required|absolute margin|minimum edge/i },
     { id: "GRADE", learnable: true, re: /grade|confidence|probability below|prob floor/i },
     { id: "VOLATILITY", learnable: true, re: /volatil|uncertain|blowout|variance|spread too/i },
     { id: "INJURY", learnable: true, re: /injur|availability|lineup|questionable/i },
-    { id: "DISABLED_SCOPE", learnable: true, re: /disabled|not allowed|not eligible|retired|unsupported league|league off/i },
+    { id: "DISABLED_SCOPE", learnable: true, re: /disabled|not allowed|not.eligible|retired|unsupported league|league off/i },
     { id: "DATA_QUALITY", learnable: false, re: /missing|insufficient|incomplete|data error|implausible|sample|stale|feed|unverified/i },
     { id: "IDENTITY", learnable: false, re: /identity|mismatch|reversed|team id/i },
     { id: "SETTLEMENT", learnable: false, re: /settle|split|quarter-point|not supported|unsupported/i },
-    { id: "MARKET_INTEGRITY", learnable: false, re: /integrity|contradiction|invariant|inconsistent/i },
-    { id: "LINE_MISSING", learnable: false, re: /no line|line missing|no bookmaker|unpriced/i }
+    { id: "MARKET_INTEGRITY", learnable: false, re: /integrity|contradiction|invariant|inconsistent/i }
   ];
 
   function num(v) {
@@ -125,15 +127,6 @@
     return out;
   }
 
-  function benjaminiHochberg(pvals) {
-    var idx = pvals.map(function (p, i) { return { p: isFinite(p) ? p : 1, i: i }; }).sort(function (a, b) { return a.p - b.p; });
-    var m = idx.length, out = new Array(m), running = 1;
-    for (var r = m - 1; r >= 0; r--) {
-      running = Math.min(running, idx[r].p * m / (r + 1));
-      out[idx[r].i] = Math.min(1, running);
-    }
-    return out;
-  }
 
   function binomLowerTail(w, n, p0) {
     if (!(n > 0)) return 1;
@@ -144,7 +137,6 @@
     }
     return Math.min(1, sum);
   }
-  function binomUpperTail(w, n, p0) { return w <= 0 ? 1 : Math.min(1, 1 - binomLowerTail(w - 1, n, p0)); }
 
   function normCdf(z) {
     var x = Math.abs(z) / Math.SQRT2, t1 = 1 / (1 + 0.3275911 * x);
@@ -454,13 +446,28 @@
     return completeGames(dedupeGames(rows));
   }
 
+  /* the finals of two saved games: at least one market says the same and none says another number */
+  function sameFinals(x, y) {
+    function pairs(f) { return x.some(function (o) { return y.some(function (c) { return c.market === o.market && c.actual !== null && o.actual !== null && f(c.actual === o.actual); }); }); }
+    return pairs(function (same) { return same; }) && !pairs(function (same) { return !same; });
+  }
   function dedupeGames(rows) {
     var groups = {};
     rows.forEach(function (r) {
       if (!r.teamA || !r.teamB || !(r.eventMs > 0)) return;
       var pair = r.teamA < r.teamB ? r.teamA + "~" + r.teamB : r.teamB + "~" + r.teamA;
-      var gid = pair + "|" + Math.floor(r.eventMs / 86400000);
-      (groups[gid] || (groups[gid] = {}))[r.eventKey] = (groups[gid][r.eventKey] || []).concat([r]);
+      (groups[pair] || (groups[pair] = {}))[r.eventKey] = (groups[pair][r.eventKey] || []).concat([r]);
+    });
+    /* one game was saved twice when the starts are within 8 hours, or within 36 hours with the same finals; the same teams can really play twice in one day */
+    Object.keys(groups).forEach(function (pair) {
+      var by = groups[pair], sets = [], evs = Object.keys(by).sort(function (a, b) { return by[a][0].eventMs - by[b][0].eventMs || (a < b ? -1 : 1); });
+      delete groups[pair];
+      evs.forEach(function (k) {
+        /* LOCKED NOTE #350: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        var at = sets.filter(function (s) { return s.some(function (o) { var gap = by[k][0].eventMs - by[o][0].eventMs; return gap <= 8 * 36e5 || gap <= 36 * 36e5 && sameFinals(by[k], by[o]); }); })[0];
+        if (at) at.push(k); else sets.push([k]);
+      });
+      sets.forEach(function (s, i) { var g = groups[pair + "|" + i] = {}; s.forEach(function (k) { g[k] = by[k]; }); });
     });
     var rekey = {}, dropped = 0;
     Object.keys(groups).forEach(function (gid) {
@@ -471,9 +478,7 @@
       var canon = evs[0], cRows = groups[gid][canon];
       evs.slice(1).forEach(function (k) {
         var oRows = groups[gid][k], sameLeague = oRows[0].league === cRows[0].league;
-        var agree = sameLeague || oRows.some(function (o) { return cRows.some(function (c) { return c.market === o.market && c.actual !== null && c.actual === o.actual; }); }) &&
-          !oRows.some(function (o) { return cRows.some(function (c) { return c.market === o.market && c.actual !== null && o.actual !== null && c.actual !== o.actual; }); });
-        if (agree) rekey[k] = canon;
+        if (sameLeague || sameFinals(oRows, cRows)) rekey[k] = canon;
       });
     });
     if (!Object.keys(rekey).length) return rows;
@@ -1070,6 +1075,8 @@
       if (!r.gateOk) { ex.add("hard_gate:" + (r.gateFailures[0] || "unknown"), r); return false; }
       if (!(r.series && r.seriesDepth >= 5 && r.baseProjection !== null)) { ex.add("no_captured_input_series", r); return false; }
       if (!r.replayable) { ex.add("formula_does_not_give_its_number", r); return false; }
+      /* LOCKED NOTE #351: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (!windowOk(r, champion)) { ex.add("form_window_not_full", r); return false; }
       return true;
     });
     var nEvents = uniqEvents(usable);
@@ -1182,7 +1189,7 @@
   }
 
   var GATECLASS_TYPE = { PLAY: "PLAY", THRESHOLD_BLOCK: "THRESHOLD", AUTO_PAUSE: "AUTO_PAUSE", GRADE_BLOCK: "GRADE", MARGIN_BLOCK: "MARGIN", FORM_H2H_BLOCK: "FORM_H2H", SAFETY_OR_DATA_BLOCK: "DATA_INVALID", INPUT_OR_SIDE_MISSING: "MISSING_INPUT", OTHER_NO_PLAY: "OTHER" };
-  var CATEGORY_TYPE = { THRESHOLD: "THRESHOLD", GRADE: "GRADE", DATA_QUALITY: "DATA_INVALID", SETTLEMENT: "DATA_INVALID", MARKET_INTEGRITY: "DATA_INVALID", IDENTITY: "IDENTITY_INVALID", LINE_MISSING: "MISSING_INPUT", DISABLED_SCOPE: "LEAGUE_INELIGIBLE", BRAIN_VETO: "OTHER_SAFETY", VOLATILITY: "OTHER_SAFETY", INJURY: "OTHER_SAFETY" };
+  var CATEGORY_TYPE = { MEETINGS_FORM: "FORM_H2H", AUTO_PAUSE: "AUTO_PAUSE", THRESHOLD: "THRESHOLD", GRADE: "GRADE", DATA_QUALITY: "DATA_INVALID", SETTLEMENT: "DATA_INVALID", MARKET_INTEGRITY: "DATA_INVALID", IDENTITY: "IDENTITY_INVALID", LINE_MISSING: "MISSING_INPUT", DISABLED_SCOPE: "LEAGUE_INELIGIBLE", BRAIN_VETO: "OTHER_SAFETY", VOLATILITY: "OTHER_SAFETY", INJURY: "OTHER_SAFETY" };
   function decisionType(r) {
     if (!r.gateOk) return r.quality === STATUS.QUARANTINED || r.quality === STATUS.UNREPAIRABLE ? "DATA_INVALID" : "IDENTITY_INVALID";
     if (r.leagueAllowed === false) return "LEAGUE_INELIGIBLE";
@@ -1218,7 +1225,7 @@
     });
     var n = w + l, ci = wilson(w, n);
     return { threshold: t, plays: n, wins: w, losses: l, pushes: p, winRate: n ? round(w / n, 4) : null, winRateCI: [round(ci[0], 4), round(ci[1], 4)], minWinRate: MIN_WIN_RATE, score: round(total, 2), scorePerPlay: n ? round(total / n, 4) : null, maxDrawdown: round(dd, 2), byLeague: byLeague, byMonth: byMonth,
-      basis: "line results only: recorded plays plus counterfactual (unplayed) opportunities, scored against a minimum win rate of " + MIN_WIN_RATE * 100 + "%",
+      basis: "line results only: recorded plays plus counterfactual (unplayed) opportunities, scored against a minimum win rate of " + round(MIN_WIN_RATE * 100, 1) + "%",
       recordedPlays: act, counterfactualOpportunities: cf };
   }
 
@@ -1300,7 +1307,7 @@
     res.test = { p: pGain, family: 1, searched: GRID.length };
     /* Design: a lower threshold adds plays, so it must itself win at least the minimum rate on both unseen periods; a
        higher one only removes plays, so beating the incumbent is enough. */
-    var adds = chosen < inc, belowMin = adds && !(v.hitRate >= MIN_WIN_RATE && f.hitRate >= MIN_WIN_RATE), pctMin = MIN_WIN_RATE * 100 + "%";
+    var adds = chosen < inc, belowMin = adds && !(v.hitRate >= MIN_WIN_RATE && f.hitRate >= MIN_WIN_RATE), pctMin = round(MIN_WIN_RATE * 100, 1) + "%";
     if (v.n < 20) { res.status = vg.mean > 0 ? PROMOTION.PROMISING : PROMOTION.INSUFFICIENT_EVIDENCE; res.reasons.push("too few validation plays (" + v.n + ")" + (vg.mean > 0 ? "" : "; not ahead of the incumbent on them")); }
     else if (!(vg.mean > 0)) { res.status = PROMOTION.REJECTED; res.reasons.push("not better than the incumbent " + inc + " on the unseen validation games (score " + round(vg.mean, 4) + " per game)"); }
     else if (vg.mean < MIN_PRACTICAL[kind]) { res.status = PROMOTION.PROMISING; res.reasons.push("better than the incumbent by " + round(vg.mean, 4) + " score per game; the practical minimum is " + MIN_PRACTICAL[kind]); }
@@ -2309,6 +2316,9 @@
       : function () { return null; };
     var prevReg = opts.promotions && opts.promotions.entries ? migrateRegistry(opts.promotions, nowMs) : null;
     function inc(kind, scope) { return incumbentOf(prevReg, kind, scope); }
+    /* LOCKED NOTE #352: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    /* the limit a league really plays with today: a factor proven for all leagues is on it */
+    function liveThreshold(lg, mk) { var t = thresholdOf(lg, mk), m = inc("thrmult", "ALL|" + mk); return t > 0 && m.source === "champion" ? Math.round(t * m.setting.value * 100) / 100 : t; }
     Object.keys(byMarket).sort().forEach(function (k) {
       var mk = k.split("|")[1];
       if (TOTAL_MARKETS.indexOf(mk) < 0) return;
@@ -2328,7 +2338,7 @@
       var ip = inc("projection", lg + "|" + mk);
       experiments.push(projectionExperiment(byLeagueMarket[k], lg + "|" + mk, { baseline: ip.source === "default" ? null : ip.setting.cfg, league: lg, parentRows: opts.pooling === false ? null : byMarket["*|" + mk] }));
       var it = inc("threshold", lg + "|" + mk);
-      experiments.push(thresholdExperiment(byLeagueMarket[k], lg + "|" + mk, { currentThreshold: it.source === "default" ? thresholdOf(lg, mk) : it.setting.value, incumbentSource: it.source, league: lg, parentRows: opts.pooling === false ? null : byMarket["*|" + mk] }));
+      experiments.push(thresholdExperiment(byLeagueMarket[k], lg + "|" + mk, { currentThreshold: it.source === "default" ? liveThreshold(lg, mk) : it.setting.value, incumbentSource: it.source, league: lg, parentRows: opts.pooling === false ? null : byMarket["*|" + mk] }));
     });
     ADV_MARKETS.forEach(function (mk) {
       var mr = byMarket["*|" + mk];
@@ -2425,8 +2435,8 @@
     NO_PLAY_CATEGORIES: NO_PLAY_CATEGORIES,
     LIVE_BASELINE: LIVE_BASELINE, OLD_BASELINE: OLD_BASELINE, FORMULA_ID: FORMULA_ID, FORMULA_NO: FORMULA_NO, SAME_POINTS: SAME_POINTS, SAME_FORMULA: SAME_FORMULA,
     THRESHOLD_GRID: THRESHOLD_GRID,
-    mean: mean, sd: sd, wilson: wilson, shrink: shrink, holm: holm, benjaminiHochberg: benjaminiHochberg,
-    binomLowerTail: binomLowerTail, binomUpperTail: binomUpperTail, normCdf: normCdf, pNotBetter: pNotBetter, clusteredBootstrap: clusteredBootstrap, rng: rng, seedOf: seedOf,
+    mean: mean, sd: sd, wilson: wilson, shrink: shrink, holm: holm,
+    binomLowerTail: binomLowerTail, normCdf: normCdf, pNotBetter: pNotBetter, clusteredBootstrap: clusteredBootstrap, rng: rng, seedOf: seedOf,
     finalAvailableAt: finalAvailableAt, pointInTimeWindow: pointInTimeWindow,
     classifyRecord: classifyRecord, flatten: flatten, coverageMatrix: coverageMatrix, eventKeyOf: eventKeyOf,
     coreProjection: coreProjection, recencyBlendMean: recencyBlendMean, deltaReplay: deltaReplay, replayParity: replayParity,

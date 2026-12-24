@@ -1,30 +1,53 @@
 name: Page tests
 
-# Every test of the page (the names with "page", and three of the tracker) runs by itself after each change, a few beside each other.
+# Every test of the engine runs here after each push, the ones in a real browser too (names with "page").
+# tests/workflows.test.mjs fails when a test file is started by no workflow.
 on:
   push:
     branches: [main]
-    paths: ["index.html", "sw-app.js", "new-worker.js", "worker/**", "shared/**", "tools/**", "tests/**", "CLAUDE.md", "AGENTS.md", "LOCKED-NOTES.md", ".github/workflows/**"]
+    paths:
+      - "index.html"
+      - "new-worker.js"
+      - "wrangler.toml"
+      - "worker/**"
+      - "shared/**"
+      - "tools/**"
+      - "tests/**"
+      - "sw-app.js"
+      - "CLAUDE.md"
+      - "LOCKED-NOTES.md"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: page-tests
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Install a headless browser
-        run: npm i --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium
-      - name: The tests of the page
+        run: npm i --no-save --no-package-lock playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+      - name: Every test (goes on after a failure and fails at the end)
+        env:
+          PART: ${{ matrix.part }}
         run: |
-          mkdir -p "$RUNNER_TEMP/out"; export OUT="$RUNNER_TEMP/out"
-          { ls tests/*page*.test.mjs; ls tests/tracker-game-first.test.mjs tests/tracker-results-icon.test.mjs tests/tracker-runtime-reliability.test.mjs; } | sort -u > "$RUNNER_TEMP/list"
-          xargs -P 3 -I{} bash -c 'n=$(basename {}); if timeout 300 node {} > "$OUT/$n.log" 2>&1; then echo "ok   $n"; else echo "FAIL $n"; touch "$OUT/$n.bad"; fi' < "$RUNNER_TEMP/list"
-          for b in "$OUT"/*.bad; do [ -e "$b" ] || continue; echo "== $(basename "$b" .bad)"; tail -n 40 "${b%.bad}.log"; bad=1; done
-          [ -z "$bad" ]
+          n=0; bad=""
+          for f in tests/*.test.mjs; do
+            n=$((n + 1)); [ $((n % 4)) -eq "$PART" ] || continue
+            echo "== $f"; timeout 900 node "$f" || bad="$bad $f"
+          done
+          [ -z "$bad" ] || { echo "::error::failed:$bad"; exit 1; }
