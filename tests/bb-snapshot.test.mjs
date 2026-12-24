@@ -23,28 +23,28 @@ let calls = [];
 const deps = (reply) => ({ fetchPage: async (p, size) => { calls.push(p + "/" + size); return reply(p); } });
 let r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page1) })), T0);
 ok("run 1: one request (page 1), simulated league dropped, 2 pages known", r.ok && r.job === "snapshot" && calls.join() === "1/100" && r.n === 99 && r.nPages === 2 && r.partial && r.skipped.simulated === 1, JSON.stringify(r));
-r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page2) })), T0 + 5 * M);
-ok("5 min later: nothing sent (10-min floor)", r.job === null && r.why === "gap" && calls.length === 1);
-r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page2) })), T0 + 10 * M);
-ok("10 min later: page 2, merged, complete", r.job === "snapshot" && calls.join() === "1/100,2/100" && r.n === 100 && !r.partial && r.next === 1, JSON.stringify(r));
-r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page1) })), T0 + 15 * M);
-ok("complete 2-page snapshot: nothing sent at 15 min (each page every 20 min)", r.job === null && calls.length === 2 && S.bbsDue(JSON.parse(store.get(S.BBS_PREFIX + "snap.json")), {}, T0 + 15 * M).why === "fresh");
-r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: '{"bizCode":19411,"message":"Rate limit exceeded. Please try again later."}' })), T0 + 20 * M);
-ok("20 min: page 1 due; a refusal pauses snapshot reads for 10 min", calls.length === 3 && r.error === "rate_limited" && r.pausedMs === 10 * M);
-r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page1) })), T0 + 25 * M);
+r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page2) })), T0 + 15 * M);
+ok("15 min later: nothing sent (30-min floor)", r.job === null && r.why === "gap" && calls.length === 1);
+r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page2) })), T0 + 30 * M);
+ok("30 min later: page 2, merged, complete", r.job === "snapshot" && calls.join() === "1/100,2/100" && r.n === 100 && !r.partial && r.next === 1, JSON.stringify(r));
+r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page1) })), T0 + 45 * M);
+ok("complete 2-page snapshot: nothing sent at 45 min (each page every hour)", r.job === null && calls.length === 2 && S.bbsDue(JSON.parse(store.get(S.BBS_PREFIX + "snap.json")), {}, T0 + 45 * M).why === "fresh");
+r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: '{"bizCode":19411,"message":"Rate limit exceeded. Please try again later."}' })), T0 + 60 * M);
+ok("60 min: page 1 due; a refusal pauses snapshot reads for 10 min", calls.length === 3 && r.error === "rate_limited" && r.pausedMs === 10 * M);
+r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: JSON.stringify(page1) })), T0 + 69 * M);
 ok("no request while paused", r.job === null && r.why === "paused" && calls.length === 3);
-r = await S.bbsRefresh(ENV, deps((p) => ({ status: 200, text: JSON.stringify(p === 1 ? page1 : page2) })), T0 + 31 * M);
+r = await S.bbsRefresh(ENV, deps((p) => ({ status: 200, text: JSON.stringify(p === 1 ? page1 : page2) })), T0 + 93 * M);
 ok("after the pause: page 2 comes first, the refused page 1 waits its turn", calls.length === 4 && calls[3] === "2/100" && r.job === "snapshot" && r.ok && r.n === 100, JSON.stringify(r));
-r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: '{"bizCode":19411}' })), T0 + 41 * M);
+r = await S.bbsRefresh(ENV, deps(() => ({ status: 200, text: '{"bizCode":19411}' })), T0 + 123 * M);
 const meta = JSON.parse(store.get(S.BBS_PREFIX + "meta.json"));
 ok("a clean answer reset the pause; the next refusal starts at 10 min again", r.pausedMs === 10 * M && meta.limitedTotal === 2 && calls[4] === "1/100");
 
 /* reads */
-const L = await S.bbsListResponse(ENV, 1, T0 + 45 * M);
+const L = await S.bbsListResponse(ENV, 1, T0 + 125 * M);
 ok("/sporty/list page 1: SportyBet events in the old envelope (__tn, markets, tournaments)", L.status === 200 && L.body.ok && L.body.provider === "sportybet-snapshot" && L.body.events.length === 100 && L.body.events[0].__tn === "League 1" && L.body.data.tournaments.length === 2 && L.body.endOfData === true && L.body.totalNum === 100, JSON.stringify(L.body).slice(0, 300));
-const E = await S.bbsEventResponse(ENV, "sr:match:2", T0 + 45 * M);
+const E = await S.bbsEventResponse(ENV, "sr:match:2", T0 + 125 * M);
 ok("/sporty/event: one match with its markets, main line flagged", E.status === 200 && E.body.data.homeTeamName === "Home 2" && E.body.markets.length === 3 && E.body.markets.filter((m) => m.cbMain).length === 2 && E.body.data.tournament.name === "League 2");
-const E2 = await S.bbsEventResponse(ENV, "777", T0 + 45 * M);
+const E2 = await S.bbsEventResponse(ENV, "777", T0 + 125 * M);
 ok("/sporty/event for a match not listed: 404 with a reason", E2.status === 404 && E2.body.error === "event_not_in_snapshot");
 ok("bad id refused", (await S.bbsEventResponse(ENV, "abc")).status === 400);
 /* BB-SB-SNAPSHOT-V3: the pause keeps doubling up to 4 h (the tennis rule); a request the worker's gate held back is a wait, not a refusal */
@@ -52,7 +52,7 @@ ok("bad id refused", (await S.bbsEventResponse(ENV, "abc")).status === 400);
   const st2 = new Map(); const E3 = { BRAIN_BUCKET: { get: async (k) => st2.has(k) ? { text: async () => st2.get(k) } : null, put: async (k, v) => { st2.set(k, String(v)); } } };
   const c2 = []; const lim = { fetchPage: async (p, z) => { c2.push(p); return { status: 200, text: '{"bizCode":19411}' }; } };
   let t = T0, last = null; const seen = [];
-  for (let i = 0; i < 9; i++) { last = await S.bbsRefresh(E3, lim, t); seen.push(last.pausedMs / M); t += last.pausedMs + M; }
+  for (let i = 0; i < 9; i++) { last = await S.bbsRefresh(E3, lim, t); seen.push(last.pausedMs / M); t += Math.max(last.pausedMs, S.BBS_GAP_MS) + M; }
   ok("refusals: 10, 20, 40 ... min, then held at 4 h (the tennis rule)", JSON.stringify(seen) === JSON.stringify([10, 20, 40, 80, 160, 240, 240, 240, 240]) && c2.length === 9, JSON.stringify(seen));
   const meta2 = JSON.parse(st2.get(S.BBS_PREFIX + "meta.json"));
   const gw = await S.bbsRefresh(E3, { fetchPage: async () => ({ status: 0, text: "", gateWait: "cooldown", retryAfterMs: 30 * M, error: "gate_cooldown" }) }, t);
@@ -65,19 +65,19 @@ ok("bad id refused", (await S.bbsEventResponse(ENV, "abc")).status === 400);
   const hs = []; let reply = '{"bizCode":19411}';
   const d = { fetchPage: async (p, z, o) => { hs.push(o && o.headers); return { status: 200, text: reply }; } };
   let t = T0, x;
-  for (let i = 0; i < 3; i++) { x = await S.bbsRefresh(E, d, t); t += (x.pausedMs || 0) + M; }
+  for (let i = 0; i < 3; i++) { x = await S.bbsRefresh(E, d, t); t += Math.max(x.pausedMs || 0, S.BBS_GAP_MS) + M; }
   ok("while refused: every read keeps the old headers (never switched to get an answer)", hs.join() === "kept,kept,kept", hs.join());
   reply = JSON.stringify(page1); x = await S.bbsRefresh(E, d, t);
   const m1 = JSON.parse(st.get(S.BBS_PREFIX + "meta.json"));
   ok("the first answer is still read with the old headers and records the lift", hs[3] === "kept" && x.ok && m1.liftedAt === t, JSON.stringify(m1.liftedAt));
-  t += 10 * M; x = await S.bbsRefresh(E, d, t);
+  t += 60 * M; x = await S.bbsRefresh(E, d, t);
   ok("after the lift: reads go out with the tennis headers", hs[4] === "tennis" && x.ok);
-  reply = '{"bizCode":19411}'; t += 10 * M; x = await S.bbsRefresh(E, d, t);
+  reply = '{"bizCode":19411}'; t += 60 * M; x = await S.bbsRefresh(E, d, t);
   ok("a later refusal pauses as usual but keeps the tennis headers (no switching back and forth)", hs[5] === "tennis" && x.error === "rate_limited");
   const m2 = JSON.parse(st.get(S.BBS_PREFIX + "meta.json"));
   ok("reads are counted per day", m2.dayCount === 6 && m2.day === new Date(t).toISOString().slice(0, 10), JSON.stringify([m2.dayCount, m2.day]));
   m2.dayCount = S.BBS_DAILY_CAP; m2.pausedUntil = 0; st.set(S.BBS_PREFIX + "meta.json", JSON.stringify(m2));
-  const n0 = hs.length; x = await S.bbsRefresh(E, d, t + 15 * M);
+  const n0 = hs.length; x = await S.bbsRefresh(E, d, t + 35 * M);
   ok("daily cap of 400 (tennis): nothing sent once reached", x.job === null && x.why === "daily_cap" && hs.length === n0, JSON.stringify(x));
 }
 /* a page SportyBet refuses never keeps the others waiting (21 Dec 2026: 15 hours without a line, because only page 3 was asked for again and again) */
@@ -89,9 +89,9 @@ ok("bad id refused", (await S.bbsEventResponse(ENV, "abc")).status === 400);
     return { got, sent, gap, log: JSON.parse(st.get(S.BBS_PREFIX + "meta.json")).log };
   };
   const a = await day((p) => p === 3), b = await day((p, n) => n % 2 === 0), c = await day(() => false);
-  ok("page 3 always refused: pages 1 and 2 still come all day long, never more than 30 min apart", a.got[1] >= 45 && a.got[2] >= 45 && a.got[3] === 0 && a.gap <= 30, JSON.stringify([a.got, a.gap]));
-  ok("every second read refused: all three pages come, at most one read in 10 min", b.got[1] >= 20 && b.got[2] >= 20 && b.got[3] >= 20 && b.sent <= 144, JSON.stringify([b.got, b.sent]));
-  ok("nothing refused: the pages come in turn, each every 30 min", c.got[1] === 48 && c.got[2] === 48 && c.got[3] === 48 && c.log.length === 120, JSON.stringify(c.got));
+  ok("page 3 always refused: pages 1 and 2 still come all day long, never more than 90 min apart", a.got[1] >= 15 && a.got[2] >= 15 && a.got[3] === 0 && a.gap <= 90, JSON.stringify([a.got, a.gap]));
+  ok("every second read refused: all three pages come, at most one read in 30 min", b.got[1] >= 7 && b.got[2] >= 7 && b.got[3] >= 7 && b.sent <= 48, JSON.stringify([b.got, b.sent]));
+  ok("nothing refused: the pages come in turn, each every 90 min", c.got[1] === 16 && c.got[2] === 16 && c.got[3] === 16 && c.log.length === 48, JSON.stringify(c.got));
 }
 /* the gate in front of it keeps to the same rule: one good answer to a line read ends the pause */
 {
@@ -100,7 +100,7 @@ ok("bad id refused", (await S.bbsEventResponse(ENV, "abc")).status === 400);
   const tell = async (g, x) => (await (await g.fetch(new Request("https://gate/op", { method: "POST", body: JSON.stringify(Object.assign({ op: "report", key: "k", kind: "list", httpStatus: 200 }, x)) }))).json()).cooldownRemainingMs / M, no = { rateLimited: true, appCode: 19411 }, yes = { appCode: 10000 };
   const { g, m } = await open(), pauses = []; for (let i = 0; i < 10; i++) { pauses.push(await tell(g, no)); now += 5 * 60 * M; }
   ok("gate: refusals in a row still lead to longer and longer pauses, 4 h at most", pauses[0] === 1 && pauses[4] === 16 && pauses[8] === 240 && pauses[9] === 240, JSON.stringify(pauses));
-  await tell(g, yes); ok("gate: after one good answer the next refusal pauses for a minute, the snapshot's own 10 min then count", (await tell(g, no)) === 1 && m.get("gate_state").rule === 2);
+  await tell(g, yes); ok("gate: after one good answer the next refusal pauses for a minute, the snapshot's own 30 min then count", (await tell(g, no)) === 1 && m.get("gate_state").rule === 2);
   now += 5 * 60 * M; for (let i = 0; i < 6; i++) { await tell(g, no); now += 5 * 60 * M; } await tell(g, Object.assign({}, yes, { kind: "live" })); ok("gate: a good answer of another kind does not end the pause for lines", (await tell(g, no)) > 60);
   now += 5 * 60 * M; const again = await open(m.get("gate_state")); ok("gate: refusals are remembered over a restart", (await tell(again.g, no)) > 60);
   const old = await open({ consec: 20, okStreak: 3, cooldownUntil: now + 30 * M }); now += 31 * M;

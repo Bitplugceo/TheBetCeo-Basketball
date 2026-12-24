@@ -5,10 +5,11 @@
 export const BBS_SPORT = "sr:sport:2";
 export const BBS_MARKETS = ["219", "223", "225", "68", "90", "227", "228", "69", "70", "236"];
 export const BBS_PAGE = 100;
-export const BBS_GAP_MS = 10 * 60e3;
+/* Design (owner's order of 24 Dec 2026): Cloudbet gives the lines, so SportyBet is asked for one page every 30 minutes, not every 10. A page stays until its next turn, also after a refusal. */
+export const BBS_GAP_MS = 30 * 60e3;
 export const BBS_PAUSE0_MS = 10 * 60e3, BBS_PAUSE_MAX_MS = 4 * 3600e3;
 export const BBS_DAILY_CAP = 400;
-export const BBS_PAGE_KEEP_MS = 90 * 60e3;
+export const BBS_PAGE_KEEP_MS = 4 * 3600e3;
 export const BBS_PREFIX = "bb-sb-snapshot/v1/";
 export const BBS_BUCKETS = 16;
 
@@ -159,7 +160,7 @@ export async function bbsMeta(env) { const t = await readText(env, "meta.json");
 
 export async function bbsListResponse(env, page, now) {
   const idx = await bbsIndex(env);
-  if (!idx) return { status: 503, body: { ok: false, error: "snapshot_not_ready", provider: "sportybet-snapshot", detail: "The SportyBet line snapshot has not been built yet (the cron builds it within ~10 minutes)." } };
+  if (!idx) return { status: 503, body: { ok: false, error: "snapshot_not_ready", provider: "sportybet-snapshot", detail: "The SportyBet line snapshot has not been built yet (the cron builds it page by page, one every 30 minutes)." } };
   const t = await readText(env, "list-" + page + ".json");
   const L = t ? JSON.parse(t) : { page, pageSize: BBS_PAGE, totalNum: idx.n, eventCount: 0, hasMore: false, endOfData: true, events: [], data: { tournaments: [] } };
   const ageMs = Math.max(0, (now || Date.now()) - Number(idx.at || 0));

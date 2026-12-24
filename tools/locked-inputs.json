@@ -218,10 +218,10 @@
   "sridCloudbetIdFor": "10ec226c2efc57de2390",
   "bbSnapByName": "6c20c2ae370c7f781d42",
   "bbSnapSwapList": "52084b54b09218393d5a",
-  "bbSportyRoute": "83625df7eb98dfd0d384",
+  "bbSportyRoute": "7eb443f98d48841d99bf",
   "getAllowedProxyConfig": "c1b9844bdf9c970aaf7f"
  },
  "worker/bb-snapshot.js": {
-  "whole file": "b334634a65023c5a8e00"
+  "whole file": "d3272eaa79be19843052"
  }
 }

@@ -1298,3 +1298,23 @@ Where: `index.html`
 Before: A saved prediction was made once more only when the line moved by a point and a half or a team had played, so a player ruled out later did not change it while the line stood still.  
 Now: The hourly job notes when the absences last moved the numbers of a game by a real step (half a point), a player who comes back too. The next background run makes the prediction once more, also when the line stands still. It is made once per change, not every hour. Not in tennis and baseball, which have no such list (see the note before this one).  
 Where: `shared/bb-compact.js`
+
+**#260 A late fetch of statistics no longer empties the lines**  
+Before: Predict after Forget turned ready picks into NO PLAY. The lines of a game are asked for beside its statistics. When the saved statistics did not come, the fetch that followed emptied the boxes with the lines that had just arrived, and the game was worked out without one line.  
+Now: The boxes are emptied once, when a match is chosen. A fetch of statistics for the same match that starts later leaves the lines alone.  
+Where: `index.html`
+
+**#261 No line is never called no play, and the ready prediction stands again**  
+Before: In Auto Parlay a game without lines was called no play when only one of its markets gave another reason, and its ready prediction did not come back.  
+Now: A game whose lines did not come is asked for them twice more. Without any line it is not predicted, it says no lines, and its ready prediction stands in the table again. A single market without a line keeps the answer of the ready prediction. A wrong no play stored before this fix gives way to the ready prediction too. Only basketball had this fault.  
+Where: `index.html`
+
+**#262 The background run knows the learned settings before it predicts**  
+Before: The learner's file with the limits and the honest chance is asked for 15 seconds after the page has started. The page that checks saved inputs was often faster, got another grade for the same numbers and refused them, so the phone had to fetch everything itself.  
+Now: The background run and its check wait for that file first. Only basketball has saved inputs that are checked on a clean page.  
+Where: `index.html`
+
+**#263 Cloudbet's line first, SportyBet asked less often**  
+Before: A game asked by SportyBet's number got SportyBet's stored line, which could be 90 minutes old, though Cloudbet had one of now.  
+Now: By the owner's order of 24 Dec 2026 Cloudbet's line stands before SportyBet's in all five engines, whatever number a game is asked by. The main line is the pair closest to 50/50; where Cloudbet shows no price it is the line it lists first. SportyBet's stored copy gives the games Cloudbet does not list, and for 90 minutes a market Cloudbet does not list. SportyBet is asked for one page every 30 minutes, not every 10, because it refused about every second read. Booking has its own lane and does not wait for it.  
+Where: `new-worker.js`

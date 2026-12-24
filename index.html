@@ -54250,6 +54250,10 @@ if (el) el.value = "";
 });
 document.getElementById("teamAName").value = homeName;
 document.getElementById("teamBName").value = awayName;
+/* LOCKED NOTE #260: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design: the market lines are asked for beside the statistics and are often there first. The boxes were emptied just now for this match, so a fetch of statistics that starts
+   later for the same match (the saved ones did not come) does not empty them once more. */
+window.__bbMarketLineKey = [ document.getElementById("leagueSelect").value, String(homeName || "").trim(), String(awayName || "").trim(), fxOpt ? String(fxOpt.value || "") : "" ].join("|");
 window.bbRelabelH2H();
 selectedTeamIds.A = String(homeId || "");
 selectedTeamIds.B = String(awayId || "");
@@ -65142,6 +65146,22 @@ if (!sameSelection(g)) {
 setErr(g, "Interrupted: the main screen was changed during the run. Tap Predict to retry.");
 return;
 }
+/* LOCKED NOTE #261: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design: a game whose lines did not come is asked for them twice more. Without any line it is not predicted: it says "no lines", never "no play", and its ready prediction stands again. */
+for (var _lt = 0; _lt < 2 && !apHasLines() && ctx.want && sameSelection(g); _lt++) {
+await sleep(_lt ? 2500 : 600);
+try { await withTimeout(bbAutoFetchLines(), 14e3); } catch (_eLn) {}
+}
+if (!ctx.want) return;
+if (sameSelection(g) && !apHasLines()) {
+g.status = "noline";
+g.err = AP_NO_LINES;
+g.at = Date.now();
+g.best = null;
+g.alts = [];
+g.projections = [];
+return;
+}
 try {
 if (typeof bbEnsureH2HLoaded === "function") await withTimeout(bbEnsureH2HLoaded(), 12e3);
 } catch (_eH2h) {}
@@ -65185,7 +65205,30 @@ g.at = Date.now();
 g.projections = [];
 return;
 }
-await apFinishGame(g, picks, meta);
+await apFinishGame(g, apKeepReady(g, picks), meta);
+}
+var AP_NO_LINES = "Bookmaker lines were not loaded for this game (timeout or missing market lines)";
+function apHasLines() {
+return [ "ftMarket", "h1Market", "h2Market", "teamAMarket", "teamBMarket", "h1TeamAMarket", "h1TeamBMarket", "q1Market", "q2Market", "q3Market", "q4Market", "teamAQ1Market", "teamBQ1Market", "hcpMarket" ].some(function(id) {
+var el = $(id);
+return !!el && String(el.value || "").trim() !== "";
+});
+}
+/* a stored answer that was worked out without one line: it says nothing about the game */
+function apNoLineGame(g) {
+return !!g && !g.best && (g.projections || []).length > 0 && g.projections.every(function(p) { return !p || p.line === null || p.line === undefined; });
+}
+/* Design: a market whose line did not come this time keeps the answer of the ready prediction, which had one. */
+function apKeepReady(g, picks) {
+var r = null;
+try { r = apShadowSlatePicksFor(g, "ready"); } catch (_kr) { r = null; }
+if (!r || r.broken) return picks;
+var by = {}, lock = picks.some(function(p) { return p && p.isLock; });
+r.picks.forEach(function(p) { if (isFinite(usedLine(p))) by[String(p.marketKey).toLowerCase()] = p; });
+return picks.map(function(p) {
+var k = p && !isFinite(usedLine(p)) ? by[String(p.marketKey || "").toLowerCase()] : null;
+return !k ? p : lock && k.isLock ? Object.assign({}, k, { isLock: false }) : k;
+});
 }
 /* Design: booking details are asked for three games at a time, so a table that is filled at once does not send a hundred questions together. */
 var _apBook = { on: 0, wait: [] };
@@ -65258,12 +65301,12 @@ g.best = res.best;
 g.alts = res.alts && res.alts.length ? res.alts : [ res.best ];
 } else {
 var _allLineBlocked = g.projections.length > 0 && g.projections.every(function(pr) {
-return String(pr.pick || "").toUpperCase() === "NO PLAY" && /line/i.test(String(pr.reason || ""));
+return String(pr.pick || "").toUpperCase() === "NO PLAY" && (pr.line === null || /line/i.test(String(pr.reason || "")));
 });
 g.status = _allLineBlocked ? "noline" : (g.projections && g.projections.length ? "projection" : "noplay");
 g.best = null;
 g.alts = [];
-g.err = _allLineBlocked ? "Bookmaker lines were not loaded for this game (timeout or missing market lines)" : "No actionable pick cleared the engine's own eligibility rules";
+g.err = _allLineBlocked ? AP_NO_LINES : "No actionable pick cleared the engine's own eligibility rules";
 }
 }
 function apTrackedPicksFor(g) {
@@ -65511,10 +65554,13 @@ function apBrokenGame(g) {
   return !!g && !g.best && !!window.BBCompact && (g.projections || []).some(function (p) { return p && window.BBCompact.technical(p.reason); });
 }
 /* Design: the newest answer counts. One that only says something was not read never stands in the way of a ready prediction. */
+function apNoAnswer(g) {
+  return [ "error", "nodata", "noline", "gone" ].indexOf(g.status) >= 0 || apBrokenGame(g) || apNoLineGame(g);
+}
 function apReadyBeats(g, s) {
   if (!g || !s || s.shadow === false) return false;
   if (g.light) return true;
-  if ([ "error", "nodata", "noline", "gone" ].indexOf(g.status) >= 0 || apBrokenGame(g)) return !s.broken || g.status !== "projection";
+  if (apNoAnswer(g)) return !s.broken || g.status !== "projection";
   if (g.status === "pending") return true;
   return g.src !== "tracked" && Number(s.capturedAtMs) > Number(g.src === "shadow" ? g.shadowCapturedAtMs : g.at || 0);
 }
@@ -65544,6 +65590,7 @@ async function apFillReady() {
   scopeGames(dk).forEach(function (g) {
     if (g.status === "pending" || !(Number(startMs(g)) > Date.now() + 60000)) return;
     var s = apShadowSlatePicksFor(g, true);
+    if (s && s.shadow === false && apNoAnswer(g)) s = apShadowSlatePicksFor(g, "ready");
     if (apReadyBeats(g, s) || s && g.src === "shadow" && g.pub !== apPub(g)) todo.push([ g, s ]); else if (!s && g.light && window.bbReady && window.bbReady.state.made) delete S.games[g.key];
   });
   apSeedShadowGamesForDay(dk, true);
@@ -65604,6 +65651,8 @@ async function apProcessShadowFastQueue(dayKey) {
 /* show: only to fill the table. After "Forget all predictions" nothing is shown until Predict is tapped or leagues are chosen (S.run.forgot); leagues chosen then show what the background run has ready, and Predict analyses such games anew. */
 function apShadowSlatePicksFor(g, show) {
   if (!g) return null;
+  /* "ready": only what the background run made, not the owner's own runs */
+  var readyOnly = show === "ready"; if (readyOnly) show = true;
   var rows = apSavedRows(), forgotten = apForgottenAt();
   if (!rows.length) return null;
   var now = Date.now(), ko = Number(startMs(g));
@@ -65613,7 +65662,7 @@ function apShadowSlatePicksFor(g, show) {
   var gid = apShadowNormalizeId(g.value || g.eventId || g.srMatchId);
   var best = null;
   rows.forEach(function (b) {
-    if (!b || Number(b.eventDateMs) > 0 && Number(b.eventDateMs) <= now || !Array.isArray(b.markets) || !b.markets.length) return;
+    if (!b || readyOnly && b.shadowSlate !== true || Number(b.eventDateMs) > 0 && Number(b.eventDateMs) <= now || !Array.isArray(b.markets) || !b.markets.length) return;
     var be0 = Number(b.eventDateMs) || Date.parse(String(b.eventDate || ""));
     if (!(be0 > now) || Math.abs(be0 - ko) > 2 * 36e5 || apLeagueKey(b.league) !== league || !apSameTeams(g.home, g.away, b.homeTeam, b.awayTeam) || !apRowUsable(b, now)) return;
     var captured = Number(b.capturedAtMs) || Date.parse(String(b.capturedAt || ""));
@@ -65793,7 +65842,7 @@ if (fresh) {
 S.run.discovered = {};
 scopeGames(dk).forEach(function(g) {
 var again = [ "error", "nodata", "noline", "gone" ].indexOf(g.status) >= 0;
-if (!again && (g.status === "projection" || g.status === "noplay")) again = !!apSavedPredictionFor(g) || apBrokenGame(g);
+if (!again && (g.status === "projection" || g.status === "noplay")) again = !!apSavedPredictionFor(g) || apBrokenGame(g) || apNoLineGame(g);
 if (!again && g.src === "shadow" && Number(g.shadowCapturedAtMs) < apForgottenAt()) again = true;
 if (again) {
 g.status = "pending";
@@ -87192,6 +87241,7 @@ async function main() {
   status.vaultRestored = await waitFor(function () { var v = window.__bbALState && window.__bbALState.vault; return !!(v && v.lastRestoreAt); }, 240000, 1000);
   status.knownBatchesAtStart = batchCount();
   log("learner vault restored: " + status.vaultRestored + " (" + status.knownBatchesAtStart + " batches known)");
+  await learnedSettings();
   await sleep(2000);
   var ls = document.getElementById("leagueSelect");
   var leagues = Array.prototype.map.call(ls.options, function (o) { return String(o.value || ""); }).filter(Boolean);
@@ -87315,6 +87365,9 @@ async function awaitFastVerdicts() {
   });
   save();
 }
+/* LOCKED NOTE #262: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design: grades and limits come from the learner's file, which the page asks for 15 seconds after its start. Whoever predicts or checks earlier gets another grade for the same numbers, so both wait for it. */
+async function learnedSettings() { try { await withTimeout(window.bbEvPromotions.pull(false), 20000, "learned settings"); } catch (e) { log("learned settings: " + e.message); } }
 async function verifyFast() {
   status.mode = "verifyFast";
   var input = Array.isArray(window.__bbFastVerifyInput) ? window.__bbFastVerifyInput : [];
@@ -87322,6 +87375,7 @@ async function verifyFast() {
   var ready = await waitFor(function () { var ls = document.getElementById("leagueSelect"); return ls && ls.options.length > 1 && typeof runEngine === "function" && typeof pickFixture === "function" && !!window.__bbALState; }, 120000, 500);
   if (!ready) { status.errors.push("app did not finish booting"); window.__bbFastVerifyResult = { done: true, verdicts: out }; return; }
   await waitFor(function () { var v = window.__bbALState && window.__bbALState.vault; return !!(v && v.lastRestoreAt); }, 240000, 1000);
+  await learnedSettings();
   await sleep(2000);
   var ls = document.getElementById("leagueSelect"), sel = document.getElementById("fixtureSelect");
   for (var i = 0; i < input.length; i++) {
