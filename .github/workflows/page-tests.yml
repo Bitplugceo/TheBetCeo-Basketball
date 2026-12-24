@@ -1,0 +1,30 @@
+name: Page tests
+
+# Every test of the page (the names with "page", and three of the tracker) runs by itself after each change, a few beside each other.
+on:
+  push:
+    branches: [main]
+    paths: ["index.html", "sw-app.js", "new-worker.js", "worker/**", "shared/**", "tools/**", "tests/**", "CLAUDE.md", "AGENTS.md", "LOCKED-NOTES.md", ".github/workflows/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install a headless browser
+        run: npm i --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium
+      - name: The tests of the page
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"; export OUT="$RUNNER_TEMP/out"
+          { ls tests/*page*.test.mjs; ls tests/tracker-game-first.test.mjs tests/tracker-results-icon.test.mjs tests/tracker-runtime-reliability.test.mjs; } | sort -u > "$RUNNER_TEMP/list"
+          xargs -P 3 -I{} bash -c 'n=$(basename {}); if timeout 300 node {} > "$OUT/$n.log" 2>&1; then echo "ok   $n"; else echo "FAIL $n"; touch "$OUT/$n.bad"; fi' < "$RUNNER_TEMP/list"
+          for b in "$OUT"/*.bad; do [ -e "$b" ] || continue; echo "== $(basename "$b" .bad)"; tail -n 40 "${b%.bad}.log"; bad=1; done
+          [ -z "$bad" ]

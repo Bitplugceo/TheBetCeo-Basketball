@@ -190,21 +190,25 @@
  {
   "n": 19,
   "title": "Which meetings count",
-  "was": "The check on past meetings and the projection count different meetings.",
-  "now": "The check, the projection and the screen all count the meetings since the start of last season.",
+  "was": "The boxes show ten past meetings, but the rule and the projection count only those since the start of last season: a pick with 4 of 10 behind it passed with 4 of 5.",
+  "now": "The check, the projection and the screen all count the same meetings: the newest ten since 2024, the ones in the boxes. There is no season limit.",
   "file": "index.html",
   "has": [
-   "from = bb710H2HFromMs()"
+   "from = bb710H2HFromMs()",
+   "function bb710H2HFromMs() {\nreturn bbParseEventTimeMs(BB_H2H_FROM_ISO);\n}"
   ]
  },
  {
   "n": 20,
   "title": "Which meetings count in leagues with another calendar",
-  "was": "Leagues with another calendar than the NBA lose meetings of last season.",
-  "now": "Summer leagues count from 1 January of last year, all others from 1 August of last season.",
+  "was": "Every league has its own first day for the meetings, and leagues with another calendar lose some.",
+  "now": "All leagues count alike, summer leagues and college games too: the newest ten meetings since 2024.",
   "file": "index.html",
   "has": [
-   "BB_SINGLE_YEAR_LEAGUES.includes(lk)) return bbParseEventTimeMs(now.getFullYear() - 1 + \"-01-01\");"
+   "const BB_H2H_FROM_ISO = \"2024-01-01\";"
+  ],
+  "gone": [
+   "BB_SINGLE_YEAR_LEAGUES.includes(lk)) return bbParseEventTimeMs("
   ]
  },
  {
@@ -2828,6 +2832,27 @@
   "file": "tools/specials-job.mjs",
   "has": [
    "any_team_total_maximum_consecutive_points"
+  ]
+ },
+ {
+  "n": 266,
+  "title": "The debug log keeps its place and its button keeps its name",
+  "was": "The open log jumped to the top with every new line, and a second tap on Copy left the button on COPIED!.",
+  "now": "The log stays where you scrolled to, and the button always goes back to Copy Log.",
+  "file": "index.html",
+  "has": [
+   "const origText = \"📋 Copy Log\";",
+   "const wasAt = panel.children[1] ? panel.children[1].scrollTop : 0;"
+  ]
+ },
+ {
+  "n": 267,
+  "title": "Every test runs by itself",
+  "was": "Some tests stood in the repository and no job ever started them.",
+  "now": "Every test is started by a job, and a test looks for one that is forgotten.",
+  "file": "tests/owner-rules.test.mjs",
+  "has": [
+   "every test runs by itself; not in a workflow: "
   ]
  }
 ]

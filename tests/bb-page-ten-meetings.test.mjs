@@ -1,0 +1,33 @@
+/* Browser regression: the rule counts the very meetings that stand in the boxes, up to ten, in every league (owner's order of 24 Dec 2026: "why using 5 while we have 10 h2h there?").
+   The numbers are the public results of the game the owner asked about: five of the ten meetings passed (4 of 5, 3 of 5), all ten do not (4 of 10, 3 of 10). Nothing leaves the page. */
+import { createRequire } from "module"; import path from "node:path"; import { fileURLToPath } from "node:url";
+const { chromium } = createRequire(import.meta.url)("playwright"), file = "file://" + path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html");
+let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 900))); } };
+const browser = await chromium.launch(), page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errors = []; page.on("pageerror", (e) => errors.push(String(e)));
+await page.addInitScript(() => { try { localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 })); } catch (_e) {} });
+await page.route("**/*", (r) => (r.request().url().startsWith("file:") ? r.continue() : r.request().url().includes("/lock/v1/") ? r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"locked":false}' }) : r.abort()));
+await page.goto(file); await page.waitForFunction(() => typeof bb710ApplyGate === "function" && !!window.engineRule, null, { timeout: 60000 });
+const R = await page.evaluate(() => {
+  const day = 864e5, now = Date.now(), hS = [90, 96, 84, 94, 112, 102, 101, 123, 110, 106], hA = [85, 68, 79, 88, 96, 83, 115, 116, 100, 96], aS = [120, 87, 88, 82, 89, 90, 105, 89, 87, 98], aA = [91, 72, 88, 76, 75, 85, 92, 91, 99, 98], bS = [80, 92, 98, 84, 94, 85, 101, 101, 78, 87], bA = [85, 65, 92, 81, 63, 90, 94, 99, 99, 87];
+  bb710CutoffMs = () => now; getLeagueMarketEligibility = () => ({ playable: true, reason: "" }); bbH2HTargetPair = () => ({ teamAId: "1", teamBId: "2", verified: true, namespace: "" });
+  /* five meetings of this season and the last one, five from 2024 and early 2025, and one of 2023 that never counts; every second one was played at the other team's place */
+  const first = Date.UTC(2024, 0, 20), when = (i) => (i < 5 ? now - (20 + i * 25) * day : first + (9 - i) * 60 * day), cut = (x) => { const q = Math.floor(x / 4); return [q, q, q, x - 3 * q]; };
+  const row = (t, a, b, i) => { const home = i % 2 === 0, m = home ? [a, b] : [b, a], p = m.map(cut); return { eventId: "m" + i, id: "m" + i, date: new Date(t).toISOString(), startTimestamp: Math.floor(t / 1000), teamAId: home ? "1" : "2", teamBId: home ? "2" : "1", scoreA: m[0], scoreB: m[1], fullScoreA: m[0], fullScoreB: m[1], h1A: p[0][0] + p[0][1], h1B: p[1][0] + p[1][1], h2A: p[0][2] + p[0][3], h2B: p[1][2] + p[1][3], qA: p[0], qB: p[1], status: "finished", competitionId: "1566", uniqueTournamentId: "1566" }; };
+  const games = hS.map((x, i) => row(when(i), x, hA[i], i)).concat([row(Date.UTC(2023, 10, 3), 60, 60, 11)]);
+  const own = (s, o, t) => ({ overall: { overallGameRows5: s.map((x, i) => ({ eventId: t + i, date: new Date(now - (i + 1) * 3 * day).toISOString(), regulationScoreVerified: true, myFT: x, oppFT: o[i] })) } });
+  const run = (lk) => {
+    const el = document.getElementById("leagueSelect"); el.value = lk; bb710LeagueKey = () => lk; getCurrentCompetitionIdentity = () => ({ competitionId: "1566", seasonType: null }); AppState.context = Object.assign({}, AppState.context, { data: { league: lk, A: own(aS, aA, "A"), B: own(bS, bA, "B") } });
+    const filled = bbApplyAutoH2HToBoxes(games, "1", {}), box = (id) => String(document.getElementById(id).value).split(",").map(Number), a = box("aFTH2H"), b = box("bFTH2H"), l = bb710H2H("ft") || [], ta = bb710H2H("team_a") || [], mar = bb710H2HMargins() || [], pro = bbValidatedH2HFallback("ft"), last = bbH2HFinalMeetings() || [];
+    const gate = (k, line) => { const p = { league: lk, marketKey: k, line, pick: "UNDER " + line }; bb710ApplyGate(p, {}); return [p.pick, p.sevenTen && p.sevenTen.code, p.sevenTen && p.sevenTen.h2h && [p.sevenTen.h2h.hits, p.sevenTen.h2h.used]]; };
+    return { lk, el: el.value, ok: filled.ok, msg: filled.message, box: [a, b], rule: l.map((x) => x.value), ruleA: ta.map((x) => x.value), margins: mar, pro: [pro.A, pro.B], last: last.length, ft: gate("ft", 182.5), ta: gate("team_a", 95.5), high: gate("ft", 215.5) };
+  };
+  return ["cba", "nba", "wnba", "ncaaw", "ausnbl"].map(run).concat([Object.assign(run("cba"), { again: true })]);
+});
+const hS = [90, 96, 84, 94, 112, 102, 101, 123, 110, 106], hA = [85, 68, 79, 88, 96, 83, 115, 116, 100, 96], same = (x, y) => JSON.stringify(x) === JSON.stringify(y), T = hS.map((x, i) => x + hA[i]);
+for (const r of R) {
+  ok(r.lk + ": the boxes show the ten meetings since 2024", r.ok && same(r.box, [hS, hA]) && /H2H: 10 2024\+/.test(r.msg), r); ok(r.lk + ": the rule counts the very same ten", same(r.rule, T) && same(r.ruleA, hS) && same(r.margins, hS.map((x, i) => x - hA[i])) && r.last === 10, [r.rule, r.ruleA, r.margins, r.last]);
+  ok(r.lk + ": and so does the projection", same(r.pro, [hS, hA]), r.pro); ok(r.lk + ": UNDER 182.5 has 4 of 10 behind it: NO PLAY", r.ft[0] === "NO PLAY" && r.ft[1] === "H2H_SUPPORT_FAIL", r.ft); ok(r.lk + ": UNDER 95.5 of team A has 3 of 10 behind it: NO PLAY", r.ta[0] === "NO PLAY" && r.ta[1] === "H2H_SUPPORT_FAIL", r.ta);
+  ok(r.lk + ": a pick that ten meetings back stays", /^UNDER/.test(r.high[0]), r.high);
+}
+ok("no page errors", errors.length === 0, errors.slice(0, 3)); await browser.close();
+console.log((fail ? "FAIL" : "PASS") + " the ten meetings in the boxes are the ten that count: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

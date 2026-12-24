@@ -95,13 +95,13 @@ Now: Handicap and winner follow the one rule like every other market: the meetin
 Where: `index.html`
 
 **#19 Which meetings count**  
-Before: The check on past meetings and the projection count different meetings.  
-Now: The check, the projection and the screen all count the meetings since the start of last season.  
+Before: The boxes show ten past meetings, but the rule and the projection count only those since the start of last season: a pick with 4 of 10 behind it passed with 4 of 5.  
+Now: The check, the projection and the screen all count the same meetings: the newest ten since 2024, the ones in the boxes. There is no season limit.  
 Where: `index.html`
 
 **#20 Which meetings count in leagues with another calendar**  
-Before: Leagues with another calendar than the NBA lose meetings of last season.  
-Now: Summer leagues count from 1 January of last year, all others from 1 August of last season.  
+Before: Every league has its own first day for the meetings, and leagues with another calendar lose some.  
+Now: All leagues count alike, summer leagues and college games too: the newest ten meetings since 2024.  
 Where: `index.html`
 
 **#21 Telling clubs with similar names apart**  
@@ -1328,3 +1328,13 @@ Where: `tools/specials-core.mjs`
 Before: No line was read for it.  
 Now: One read of Cloudbet's list an hour gives the line of the games that have it (so far the NBA). It goes only into the pick, not into the input boxes. The other two markets need no line.  
 Where: `tools/specials-job.mjs`
+
+**#266 The debug log keeps its place and its button keeps its name**  
+Before: The open log jumped to the top with every new line, and a second tap on Copy left the button on COPIED!.  
+Now: The log stays where you scrolled to, and the button always goes back to Copy Log.  
+Where: `index.html`
+
+**#267 Every test runs by itself**  
+Before: Some tests stood in the repository and no job ever started them.  
+Now: Every test is started by a job, and a test looks for one that is forgotten.  
+Where: `tests/owner-rules.test.mjs`

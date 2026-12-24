@@ -2810,12 +2810,13 @@ setTimeout(godStart, 5e3);
 setTimeout(godStart, 8e3);
 }
 })();
+/* LOCKED NOTE #20: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const BB_H2H_FROM_ISO = "2024-01-01";
 const BB_H2H_WINDOW = 10;
 const BB_H2H_MIN_MEETINGS = 2;
 const BB_H2H_SUPPORT_SHARE = .6;
 var BB_710 = {
-/* Design: H2H uses every meeting since the start of last season (bb710H2HFromMs), up to 10: the check, the projection and the screen count the same meetings. */
+/* Design: H2H uses the newest ten meetings since BB_H2H_FROM_ISO: the check, the projection and the screen count the same meetings. */
 h2hWindow: BB_H2H_WINDOW,
 h2hMinMeetings: 2,
 h2hMinShare: .6
@@ -2912,23 +2913,9 @@ if (selected) return selected;
 return typeof AppState !== "undefined" ? String(AppState.context?.data?.league || AppState.context?.data?.leagueKey || "") : "";
 }
 /* LOCKED NOTE #19: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design: the owner's order of 24 Dec 2026: no season limit. The rule, the projection and the last check count the very meetings that stand in the boxes, the newest ten since this day, in every league. */
 function bb710H2HFromMs() {
-try {
-var lk = String(bb710LeagueKey() || "").toLowerCase().trim();
-if (typeof normalizeLeagueKey === "function") {
-try {
-lk = String(normalizeLeagueKey(lk) || lk).toLowerCase().trim();
-} catch (_nlkErr) {}
-}
-var now = new Date;
-var year = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
-if (lk === "ncaa" || lk === "ncaaw") return bbParseEventTimeMs(year + "-08-01");
-/* LOCKED NOTE #20: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-if (BB_WNBA_FAMILY.has(lk) || BB_SINGLE_YEAR_LEAGUES.includes(lk)) return bbParseEventTimeMs(now.getFullYear() - 1 + "-01-01");
-return bbParseEventTimeMs(year - 1 + "-08-01");
-} catch (_h2hFromErr) {
 return bbParseEventTimeMs(BB_H2H_FROM_ISO);
-}
 }
 function bb710H2HTeamIds() {
 const league = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(bb710LeagueKey()) : String(bb710LeagueKey() || "").toLowerCase().trim();
@@ -27467,7 +27454,7 @@ const finish = ok => {
 if (!ok) log("WARN", "AFDB", "Clipboard blocked — log not copied");
 if (btnEl && !btnEl.isConnected) btnEl = [ ...document.querySelectorAll("#afdbPanel button") ].find(b => (b.getAttribute("onclick") || "").includes("AFDB.copy")) || btnEl;
 if (btnEl) {
-const origText = btnEl.innerHTML;
+const origText = "📋 Copy Log";
 btnEl.innerHTML = ok ? "✅ COPIED!" : "❌ FAIL";
 setTimeout(() => {
 if (btnEl) btnEl.innerHTML = origText;
@@ -27530,7 +27517,9 @@ return '<div style="padding:8px;border-bottom:1px solid #151515;"><div style="di
 const headerBtns = '<button onclick="AFDB.copy(this)" style="background:#111;border:1px solid #333;color:#49d45f;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📋 Copy Log</button><button onclick="AFDB.clear()" style="background:#111;border:1px solid #333;color:#ff5c61;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">🗑️ Clear</button><button onclick="typeof triggerTrackerMilitaryRaid === \'function\' ? triggerTrackerMilitaryRaid() : AFDB.runTestFetch()" style="background:#2a0608;border:1px solid #d91f26;color:#fff;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;box-shadow:0 0 8px rgba(217,31,38,0.4);">🚨 MILITARY RAID</button><button onclick="window.openVisualReportFromDebug()" style="background:#111;border:1px solid #333;color:#d4af37;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📊 Tracker Report</button><button onclick="AFDB.close()" style="background:#111;border:1px solid #555;color:#ccc;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">✕ Close</button>';
 const emptyMsg = _showOnlyErrors ? "No entries at this level." : "No log entries yet. Run a fetch.";
 const filterLabel = `🎯 LEVEL: ${_currentLogLevel}`;
+const wasAt = panel.children[1] ? panel.children[1].scrollTop : 0;
 panel.innerHTML = '<div style="background:#080808;border-bottom:1px solid #222;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;position:relative;">' + bbUsageBadgeHtml() + '<div style="display:flex;align-items:center;gap:6px;"><button type="button" id="appNotifyBtn" title="Notifications" onclick="window.appNotifyPanel&&window.appNotifyPanel()" style="background:none;border:0;font-size:18px;padding:0 2px;cursor:pointer;line-height:1;">\ud83d\udd14</button><div style="color:#d4af37;font-size:14px;font-weight:900;letter-spacing:1px;">🔬 AUTO-FETCH DEBUG BRAIN (BB)</div></div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + headerBtns + "</div></div>" +  '<div style="display:flex;flex-direction:column;flex:1;overflow-y:auto;background:#0a0a0a;"><div style="flex:1;"><div style="padding:10px 12px;background:#111;color:#d4af37;font-size:11px;font-weight:900;text-transform:uppercase;position:sticky;top:0;z-index:10;border-bottom:1px solid #222;display:flex;justify-content:space-between;align-items:center;"><span>📡 FETCH & ENGINE LOGS</span><button onclick="AFDB.toggleFilter()" style="background:none;border:none;color:#4ea9ff;font-size:14px;font-weight:bold;cursor:pointer;">' + filterLabel + '</button></div><div style="padding-bottom:15px;">' + (logRows || '<div style="color:#555;font-size:12px;text-align:center;padding:30px;font-weight:bold;">' + emptyMsg + "</div>") + "</div></div></div>";
+if (wasAt && panel.children[1]) panel.children[1].scrollTop = wasAt;
 }
 function open() {
 _isOpen = true;
@@ -82810,7 +82799,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
   /* LOCKED NOTE #239: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* Design: the moment of the last fix that changes predictions. Every game still to start whose prediction is older is predicted once more, by the owner's order. After another
      such fix this time is set to the moment of that fix. RULE: the rule of shared/one-rule.js in Hard; a prediction made under another one is due too. */
-  var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 24, 1, 5), RULE: "meetings-form-1" };
+  var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 24, 17, 50), RULE: "meetings-form-1" };
   /* Design: when the background run predicts a game again that has a stored prediction. One made before the last fix: at once. An answer that only says something was not read or not checked: two hours later.
      One with a pick beside the bookmaker's main line: at once. One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by a point and a half, or when one of the
      teams has played since; at once when a player was ruled out or came back since (the list may be 20 minutes old when a prediction reads it, so one made just after counts too). Where the line recorder does not know the game, once more in the last hours before the start. Returns the reason, or "" when the stored one
