@@ -27,8 +27,9 @@
     out.text = keys.map(function (k) { var t = out[k]; return "Team " + k + " " + t.hits + "/" + t.decided + (t.decided < MIN ? " (" + MIN + " games needed)" : " (needs " + t.required + ")"); }).join(", ");
     return out;
   }
-  /* the two together: "" when nothing stands in the way, else what does. met: the engine's own answer on the meetings { status, decided }; anything but FAIL, or fewer than two that decide, says nothing */
-  function agree(met, frm) { met = met || {}; return String(met.status || "").toUpperCase() === "FAIL" && !(Number(met.decided) < 2) ? "meetings" : frm && frm.status === "PASS" ? "" : "form"; }
+  /* the two together: "" when nothing stands in the way, else what does. met: the engine's own answer on the meetings { status, decided }; GAP: the list could not be loaded, which is not the
+     same as never having met, so there is no pick; else anything but FAIL, or fewer than two that decide, says nothing */
+  function agree(met, frm) { met = met || {}; return met.status === "GAP" ? "meetings" : String(met.status || "").toUpperCase() === "FAIL" && !(Number(met.decided) < 2) ? "meetings" : frm && frm.status === "PASS" ? "" : "form"; }
   /* Design (owner's order of 24 Dec 2026): the 60% are counted again whenever the line moves. So every prediction keeps how far its line may go: reach = [up, down]. up: the highest line at which the
      side stands that a higher line makes harder (OVER; the away side of a handicap), down: the lowest line for the other side. ok(line, up) is the engine's own check, true when the rule holds.
      Lines with a half only, 60 steps to each side; beyond them the last one looked at is told, and a side that never stands gets a line nobody offers. */

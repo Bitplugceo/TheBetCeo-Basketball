@@ -4259,5 +4259,25 @@
   "gone": [
    "bbQuarterSelfDerivedResidualReport"
   ]
+ },
+ {
+  "n": 406,
+  "title": "Meetings that did not load are not missing meetings",
+  "was": "When the list of past meetings could not be loaded, the engine took it for two teams that never met and let the last ten games decide alone. Basketball stopped such picks already.",
+  "now": "There is no pick until the list is there. An answer without a meeting is an answer.",
+  "file": "shared/one-rule.js",
+  "has": [
+   "met.status === \"GAP\" ? \"meetings\""
+  ]
+ },
+ {
+  "n": 407,
+  "title": "An alarm stays until it is solved",
+  "was": "A new match, a new run or a load took away the alarm that picks could not be saved.",
+  "now": "It goes when a save works again or Clear is tapped. Alarms about loading go as before.",
+  "file": "index.html",
+  "has": [
+   "function ownAlarm()"
+  ]
  }
 ]

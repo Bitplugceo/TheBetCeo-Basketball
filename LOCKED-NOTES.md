@@ -2028,3 +2028,13 @@ Where: `index.html`
 Before: A report about how far the quarter projections missed called itself again and again, and no page or job asked for it.  
 Now: The report is gone. The learning page already measures how far each quarter market misses.  
 Where: `index.html`
+
+**#406 Meetings that did not load are not missing meetings**  
+Before: When the list of past meetings could not be loaded, the engine took it for two teams that never met and let the last ten games decide alone. Basketball stopped such picks already.  
+Now: There is no pick until the list is there. An answer without a meeting is an answer.  
+Where: `shared/one-rule.js`
+
+**#407 An alarm stays until it is solved**  
+Before: A new match, a new run or a load took away the alarm that picks could not be saved.  
+Now: It goes when a save works again or Clear is tapped. Alarms about loading go as before.  
+Where: `index.html`
