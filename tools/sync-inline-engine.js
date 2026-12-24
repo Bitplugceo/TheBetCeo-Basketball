@@ -1,7 +1,7 @@
 "use strict";
 const fs = require("fs"), path = require("path");
 const root = path.join(__dirname, ".."), B = "/* === BB-EVIDENCE-V1 BEGIN === */", EN = "/* === BB-EVIDENCE-V1 END === */";
-const COPIES = [["BB-COMPACT-V1", "bb-compact.js"], ["BB-TEAMS-V1", "bb-teams.js"], ["LINE-WATCH", "line-watch.js"], ["SLIP-BOOK", "slip-book.js"], ["BRAIN-WATCH", "brain-watch.js"], ["ABSENCES", "absences.js"], ["RAID", "raid.js"], ["ONE-RULE", "one-rule.js"], ["DATA-QUALITY", "data-quality.js"], ["MATCH-OPEN", "match-open.js"], ["DECIDED", "decided.js"]];
+const COPIES = [["BB-COMPACT-V1", "bb-compact.js"], ["BB-TEAMS-V1", "bb-teams.js"], ["LINE-WATCH", "line-watch.js"], ["SLIP-BOOK", "slip-book.js"], ["BRAIN-WATCH", "brain-watch.js"], ["ABSENCES", "absences.js"], ["RAID", "raid.js"], ["ONE-RULE", "one-rule.js"], ["DATA-QUALITY", "data-quality.js"], ["MATCH-OPEN", "match-open.js"], ["TABLE-VIEW", "table-view.js"], ["DECIDED", "decided.js"]];
 const src = fs.readFileSync(path.join(root, "shared", "bb-evidence-engine.js"), "utf8"), htmlPath = path.join(root, "index.html"), html = fs.readFileSync(htmlPath, "utf8");
 const block = src.slice(src.indexOf(B), src.indexOf(EN) + EN.length), i = html.indexOf(B), j = html.indexOf(EN);
 if (i < 0 || j < i || html.indexOf(B, i + 1) >= 0) throw new Error("index.html must hold exactly one inline engine block");
