@@ -1248,3 +1248,8 @@ Where: `index.html`
 Before: The header of Tracked Picks counted the picks that had turned to NO PLAY, though the table does not show them.  
 Now: The header counts live, pending, won, lost and returned picks only. The engine and the learner still know every NO PLAY.  
 Where: `index.html`
+
+**#250 The 60% are counted again whenever the line moves**  
+Before: The 60% of the meetings and of the last ten games were counted only on the line of the prediction. When the line moved, the pick or the booked leg went to the new line without asking whether the 60% still hold there.  
+Now: Every prediction keeps how far its line may move before the 60% break, for both sides, and it is saved with it. On every move the pick is checked at once: past that line it is NO PLAY, and it comes back when the line does. A leg is booked on another line only while the 60% hold there. A harder line that nobody has counted is not played. In Normal nothing is stopped by it.  
+Where: `index.html`
