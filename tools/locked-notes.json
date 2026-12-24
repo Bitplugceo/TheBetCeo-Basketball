@@ -2721,5 +2721,27 @@
   "gone": [
    "const _retry = settlePendingPicksFromCompetition"
   ]
+ },
+ {
+  "n": 256,
+  "title": "The backup file holds only this engine",
+  "was": "All engines share the phone's small storage, and the backup file took everything in it: also the unlocks and the picks of the other engines. A restore could put old copies over their picks.",
+  "now": "The file holds only what belongs to this engine, and a restore leaves out what an older file holds of another one. Only basketball and ice hockey copy the storage as a whole; the backup of the others holds their own picks only.",
+  "file": "index.html",
+  "has": [
+   "var OTHER_ENGINE = /^(IH|AF|TN|BZ)_/;",
+   "NEVER_IN_FILE.test(k) || OTHER_ENGINE.test(k)) return;"
+  ]
+ },
+ {
+  "n": 257,
+  "title": "Baseball belongs to the engines",
+  "was": "The rule file named four engines, so a fix could leave baseball out.",
+  "now": "CLAUDE.md and AGENTS.md name all five engines: a fix for one is a fix for the other four.",
+  "file": "CLAUDE.md",
+  "has": [
+   "Bitplugceo/TheBetCeo-Baseball",
+   "There are five engines"
+  ]
  }
 ]

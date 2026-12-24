@@ -1278,3 +1278,13 @@ Where: `CLAUDE.md`
 Before: At half-time the clock stands on HALF and the second look at the score was left out, so first-half picks waited until the third quarter. A pick whose line was already passed waited for the end of the game. In college games the first half was never sure before the final.  
 Now: Tracked Picks settles a pick while the game runs, as soon as it is decided: the line is passed (OVER has won, UNDER has lost: whole game, team, half, quarter), the half or quarter is over, or overtime has begun for the second half and the last quarter. A handicap and winner bets wait for the final. Two looks at the live score a minute apart must say the same, and the second look comes just when the minute is over; only a part that has ended, with points in the next one and all part scores adding up, counts at the first look. A pick settled this way is followed to the end: when the score is taken back it is open again after two looks, and the final score checks it once more. The score so far is only shown, nothing learns from it. shared/decided.js holds the rule, the same in all four engines.  
 Where: `index.html`
+
+**#256 The backup file holds only this engine**  
+Before: All engines share the phone's small storage, and the backup file took everything in it: also the unlocks and the picks of the other engines. A restore could put old copies over their picks.  
+Now: The file holds only what belongs to this engine, and a restore leaves out what an older file holds of another one. Only basketball and ice hockey copy the storage as a whole; the backup of the others holds their own picks only.  
+Where: `index.html`
+
+**#257 Baseball belongs to the engines**  
+Before: The rule file named four engines, so a fix could leave baseball out.  
+Now: CLAUDE.md and AGENTS.md name all five engines: a fix for one is a fix for the other four.  
+Where: `CLAUDE.md`

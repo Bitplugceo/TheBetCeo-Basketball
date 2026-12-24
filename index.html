@@ -144,7 +144,7 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
 });
 /* === MATCH-OPEN END === */
 /* === DECIDED BEGIN === */
-/* the same text in all four engines: shared/decided.js */
+/* the same text in all engines: shared/decided.js */
 /* Design (owner's order of 24 Dec 2026): a bet is settled as soon as its market is decided, not only when the whole game is over, and never wrongly.
    Decided means: (1) the count has gone past the line (points, goals and games only go up, so OVER has won and UNDER has lost), or (2) the part of the game the bet is on has ended.
    One look at a live score is not enough, because a score can be taken back or read wrongly: the same must stand in a second look a minute later. Only a part that has ended,
@@ -1376,6 +1376,10 @@ st.error = String(e && e.message || e);
    picks of the file together with those on this phone; a pick deleted here stays deleted. */
 /* LOCKED NOTE #9: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 var NEVER_IN_FILE = /^(engineUnlock|engineLockFails|BB_LOCK_TOKEN|BB_CLOUD_TOKEN|IH_LOCK_TOKEN|IH_CLOUD_TOKEN)/;
+/* Design: all engines stand at one web address and share the phone's small storage. The file of this engine holds nothing of another one: not its unlock, and a restore never puts an
+   old copy over its picks. */
+/* LOCKED NOTE #256: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var OTHER_ENGINE = /^(IH|AF|TN|BZ)_/;
 function trackerNow() {
   var t = null; try { t = g_trackerState; } catch (_e) {}
   var n = function (x) { return x ? (x.activePicks || []).length + (x.archivedPicks || []).length : 0; }, w = window.__bbTrackerHydratedState;
@@ -1394,12 +1398,12 @@ var out = {};
 if (!ls) return out;
 for (var i = 0; i < ls.length; i++) {
 var k = ls.key(i);
-if (k == null || skipKey(k) || BIG[k] || NEVER_IN_FILE.test(k)) continue;
+if (k == null || skipKey(k) || BIG[k] || NEVER_IN_FILE.test(k) || OTHER_ENGINE.test(k)) continue;
 var v = lsGet(k);
 if (v != null) out[k] = v;
 }
 Object.keys(overflow).forEach(function(k) {
-if (!skipKey(k) && !BIG[k] && !NEVER_IN_FILE.test(k)) out[k] = overflow[k];
+if (!skipKey(k) && !BIG[k] && !NEVER_IN_FILE.test(k) && !OTHER_ENGINE.test(k)) out[k] = overflow[k];
 });
 return out;
 }
@@ -1776,7 +1780,7 @@ return;
 }
 var fails = 0;
 Object.keys(data.ls || {}).forEach(function(k) {
-if (skipKey(k) || NEVER_IN_FILE.test(k)) return;
+if (skipKey(k) || NEVER_IN_FILE.test(k) || OTHER_ENGINE.test(k)) return;
 try {
 ls.setItem(k, data.ls[k]);
 } catch (_e) {
