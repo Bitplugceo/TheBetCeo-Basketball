@@ -52,6 +52,14 @@ jobs:
         continue-on-error: true
         timeout-minutes: 12
         run: node tools/games-job.mjs --write --older=40
+      - name: The three stand-alone markets (storage, one read of Cloudbet's list and the play-by-play of last night)
+        id: specials
+        if: steps.guard.outputs.skip != '1'
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
+        run: node tools/specials-job.mjs --now --write
       - name: Put every ready prediction into the app (storage only, also while the predictor stands still)
         id: ready
         if: steps.guard.outputs.skip != '1'
@@ -76,6 +84,6 @@ jobs:
           W=$(( ${T0:-0} + 3600 - $(date +%s) )); if [ "$W" -gt 0 ]; then sleep "$W"; fi
           gh workflow run clock.yml --ref main || echo "could not start the next hour (the background predictor will)"
       - name: Show a part that failed
-        if: steps.names.outcome == 'failure' || steps.lines.outcome == 'failure' || steps.ready.outcome == 'failure' || steps.brain.outcome == 'failure' || steps.players.outcome == 'failure'
+        if: steps.names.outcome == 'failure' || steps.lines.outcome == 'failure' || steps.ready.outcome == 'failure' || steps.brain.outcome == 'failure' || steps.players.outcome == 'failure' || steps.specials.outcome == 'failure'
         run: |
-          echo "names and scores: ${{ steps.names.outcome }}, ready predictions: ${{ steps.ready.outcome }}, lines: ${{ steps.lines.outcome }}, brain: ${{ steps.brain.outcome }}, missing players: ${{ steps.players.outcome }}"; exit 1
+          echo "names and scores: ${{ steps.names.outcome }}, ready predictions: ${{ steps.ready.outcome }}, lines: ${{ steps.lines.outcome }}, brain: ${{ steps.brain.outcome }}, missing players: ${{ steps.players.outcome }}, stand-alone markets: ${{ steps.specials.outcome }}"; exit 1

@@ -58573,6 +58573,7 @@ bbEnforceGradeNaN(table);
 if (table.classList) table.classList.remove("bb-run-pending");
 table.style.display = "table";
 table.removeAttribute("aria-busy");
+if (window.bbSpecials) window.bbSpecials.rows(table, league, fixtureMeta);
 return tracked;
 }
 function bbEnforceGradeNaN(table) {
@@ -63109,37 +63110,37 @@ padding:10px 12px 6px;font-size:11px;font-weight:900;
 letter-spacing:.5px;text-transform:uppercase;color:#888;
 }
 .apTblWrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
-#apAllTbl{
+:is(#apAllTbl,#apSpecTbl){
 width:100%;border-collapse:collapse;table-layout:fixed;
 font-size:10px;background:var(--panel,#fff);
 }
-#apAllTbl th{
+:is(#apAllTbl,#apSpecTbl) th{
 background:#1a1a1a;color:#fff;font-weight:700;font-size:9px;
 padding:10px 2px;text-align:center;border:1px solid #2a2a2a;
 letter-spacing:.2px;text-transform:uppercase;
 }
-#apAllTbl td{
+:is(#apAllTbl,#apSpecTbl) td{
 background:var(--panel,#fff);color:var(--text,#1f2430);
 font-weight:600;font-size:10px;padding:10px 2px;
 text-align:center;vertical-align:middle;
 border:1px solid var(--panel-border,#e0e0e0);
 word-break:break-word;line-height:1.25;
 }
-#apAllTbl th:nth-child(1),#apAllTbl td:nth-child(1){width:11%}
-#apAllTbl th:nth-child(2),#apAllTbl td:nth-child(2){width:12%}
-#apAllTbl th:nth-child(3),#apAllTbl td:nth-child(3){width:18%}
-#apAllTbl th:nth-child(4),#apAllTbl td:nth-child(4){width:14%}
-#apAllTbl th:nth-child(5),#apAllTbl td:nth-child(5){width:9%}
-#apAllTbl th:nth-child(6),#apAllTbl td:nth-child(6){width:12%}
-#apAllTbl th:nth-child(7),#apAllTbl td:nth-child(7){width:10%}
-#apAllTbl th:nth-child(8),#apAllTbl td:nth-child(8){width:10%}
-#apAllTbl td:nth-child(3){font-weight:800;text-transform:uppercase}
-#apAllTbl td:nth-child(6){font-weight:900}
-body.dark-mode #apAllTbl td,
-html.dark-mode #apAllTbl td{
+:is(#apAllTbl,#apSpecTbl) th:nth-child(1),:is(#apAllTbl,#apSpecTbl) td:nth-child(1){width:11%}
+:is(#apAllTbl,#apSpecTbl) th:nth-child(2),:is(#apAllTbl,#apSpecTbl) td:nth-child(2){width:12%}
+:is(#apAllTbl,#apSpecTbl) th:nth-child(3),:is(#apAllTbl,#apSpecTbl) td:nth-child(3){width:18%}
+:is(#apAllTbl,#apSpecTbl) th:nth-child(4),:is(#apAllTbl,#apSpecTbl) td:nth-child(4){width:14%}
+:is(#apAllTbl,#apSpecTbl) th:nth-child(5),:is(#apAllTbl,#apSpecTbl) td:nth-child(5){width:9%}
+:is(#apAllTbl,#apSpecTbl) th:nth-child(6),:is(#apAllTbl,#apSpecTbl) td:nth-child(6){width:12%}
+:is(#apAllTbl,#apSpecTbl) th:nth-child(7),:is(#apAllTbl,#apSpecTbl) td:nth-child(7){width:10%}
+:is(#apAllTbl,#apSpecTbl) th:nth-child(8),:is(#apAllTbl,#apSpecTbl) td:nth-child(8){width:10%}
+:is(#apAllTbl,#apSpecTbl) td:nth-child(3){font-weight:800;text-transform:uppercase}
+:is(#apAllTbl,#apSpecTbl) td:nth-child(6){font-weight:900}
+body.dark-mode :is(#apAllTbl,#apSpecTbl) td,
+html.dark-mode :is(#apAllTbl,#apSpecTbl) td{
 background:#161616;color:#f2f2f2;border-color:#2a2a2a;
 }
-#apAllTbl .apMk{display:block;font-size:9px;opacity:.65;font-weight:700;margin-top:2px}
+:is(#apAllTbl,#apSpecTbl) .apMk{display:block;font-size:9px;opacity:.65;font-weight:700;margin-top:2px}
 .apEmpty{
 padding:28px 16px;text-align:center;font-size:13px;color:#888;font-weight:700;
 }
@@ -63280,6 +63281,7 @@ display:none;cursor:pointer;
 </div>
 <div id="apBody">
 <div id="apAllWrap"></div>
+<div id="apSpecials"></div>
 <div class="apFooter">
 <div id="apBookSum"></div>
 <div id="apMultiPanel" style="display:none">
@@ -66094,6 +66096,7 @@ pill.className = running && !open ? "show" : "";
 pill.textContent = "🎯 Auto Parlay · " + done + "/" + c.total;
 }
 renderAllGames(dk, c);
+if (window.bbSpecials) window.bbSpecials.list($("apSpecials"), { leagues: S.cfg.leagues, day: S.cfg.day, dayOf: function(ms) { return typeof keyToOffset === "function" ? keyToOffset(getLocalDateKeyFromISO(new Date(ms).toISOString())) : NaN; }, games: scopeGames(dk), start: startMs, label: leagueLabel });
 try {
 renderBook();
 } catch (eBk) {}
@@ -85936,19 +85939,78 @@ function seasons(file) {
 }
 function results(id) { var el = document.getElementById(id); return String(el && el.value || "").split(/[\s,;]+/).filter(Boolean).map(Number).filter(isFinite).slice(0, 10); }
 /* the rating of the game that is being predicted, as seen from Team A, or null */
-function find(league, meta) {
-  st.last = null; var ev = window.BBEvidence; if (!st.file || !ev || typeof ev.ratedGame !== "function") return null;
+function find(league, meta) { st.last = null; return st.last = where(st.file, league, meta); }
+/* the same search in any file of coming games of this shape */
+function where(file, league, meta) {
+  var ev = window.BBEvidence; if (!file || !ev || typeof ev.ratedGame !== "function") return null;
   var root = typeof AppState !== "undefined" && AppState.context && AppState.context.data || {}, m = Object.assign({}, root.fixtureMeta || {}); Object.keys(meta || {}).forEach(function (k) { if (meta[k] != null && meta[k] !== "") m[k] = meta[k]; });
   var sel = document.getElementById("fixtureSelect"), opt = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null, d = opt && opt.dataset || {};
   /* Design: Sportradar's number, with or without "sr:match:" in front; the number of an ESPN game is another one */
   var full = function (v) { return /^\d{1,12}$/.test(String(v || "")) ? "sr:match:" + v : String(v || ""); }, us = typeof isUsEspnLeague === "function" && isUsEspnLeague(league);
   var ids = [full(d.srMatchId), d.sbEventId, d.sportyEventId, us ? "" : full(m.eventId), d.cloudbetEventId].map(String).filter(function (v) { return /^sr:match:\d{1,12}$/.test(v); });
   var when = typeof bbParseEventTimeMs === "function" ? bbParseEventTimeMs(m.eventDate) : Date.parse(m.eventDate);
-  return st.last = ev.ratedGame(st.file, { league: league, startMs: when, ids: ids, a: { own: results("aFTScored"), other: results("aFTAllowed") }, b: { own: results("bFTScored"), other: results("bFTAllowed") } });
+  return ev.ratedGame(file, { league: league, startMs: when, ids: ids, a: { own: results("aFTScored"), other: results("aFTAllowed") }, b: { own: results("bFTScored"), other: results("bFTAllowed") } });
 }
-window.bbTeamRatings = { state: st, pull: pull, find: find, base: base, row: row, fix: fix, ready: ready };
+window.bbTeamRatings = { state: st, pull: pull, find: find, where: where, base: base, row: row, fix: fix, ready: ready };
 setTimeout(function () { pull(false); }, 6000);
 setInterval(function () { if (!document.hidden) pull(false); }, 30 * 60 * 1000);
+})();</script>
+<script id="bb-specials-v1">
+/* Design: Three markets that stand alone (owner's order of 24 Dec 2026): the winning margin of either team, either team wins all quarters (only Yes), the longest run of points. The server
+   makes their picks every hour (tools/specials-job.mjs) and only where they are strong; for most games there is none, and then nothing is shown. They come after the last row of a match's
+   table, and in Auto Parlay in a table of their own. They are never a lock, never a leg of the slip or of a code, and Tracked Picks and the learners never see them: their record is kept
+   by the server and stands above their table. */
+(function () {
+"use strict";
+var EVERY = 20 * 6e4, OLD = 6 * 36e5, st = { file: null, at: 0, tried: 0, error: null }, busy = null, last = null, NAMES = { margin: "Any Team Margin", sweep: "Any Team Wins All Quarters", run: "Any Team Longest Run" };
+var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+function pull(force) {
+  if (busy) return busy; if (!force && (st.file && Date.now() - st.at < EVERY || st.tried && Date.now() - st.tried < 6e4)) return Promise.resolve(st.file); st.tried = Date.now();
+  busy = (async function () {
+    var ctl = new AbortController(), stop = setTimeout(function () { ctl.abort(); }, 15000);
+    try { var r = await fetch(String(BB_WORKER_BASE_URL).replace(/\/+$/, "") + "/evidence/v1/ratings?specials=1", { credentials: "omit", signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); var f = await r.json(); if (!f || f.v !== 1 || !f.leagues) throw new Error("not a file of these markets"); st.file = f; st.at = Date.now(); st.error = null; if (last) list(last[0], last[1]); }
+    catch (e) { st.error = String(e && e.message || e); } finally { clearTimeout(stop); busy = null; }
+    return st.file;
+  })();
+  return busy;
+}
+function fresh() { return st.file && Date.now() - Number(st.file.at) < OLD ? st.file : null; }
+function good(p) { return !!(p && NAMES[p.k] && p.p >= 0.55 && p.p <= 1 && typeof p.say === "string"); }
+function grade(p) { return p >= 0.75 ? "A" : p >= 0.65 ? "B" : "C"; }
+function word(p) { return p.k === "run" ? p.say + " " + p.line : p.say; }
+/* what stands behind it, in one line */
+function why(p) { var c = function (n, x) { return n + " " + x[0] + " of " + x[1]; }; return "Chance " + Math.round(100 * p.p) + "%. Behind it: " + c("home team's last games", p.A) + ", " + c("away team's", p.B) + (p.M && p.M[1] ? ", " + c("meetings", p.M) : "") + "." + (p.k === "margin" ? " Expected margin " + p.proj + "." : p.k === "run" ? " Usual longest run " + p.proj + "." : ""); }
+/* the picks of the match on the page */
+function picksFor(league, meta) {
+  var f = fresh(), R = window.bbTeamRatings; if (!f || !R || typeof R.where !== "function") return []; var x = null; try { x = R.where(f, league, meta); } catch (_e) { x = null; } if (!x) return []; var out = [];
+  Object.keys(f.leagues).forEach(function (ut) { (f.leagues[ut].games || []).forEach(function (g) { if (String(g[0]) === String(x.id) && g[1] * 1000 > Date.now()) out = (g[12] || []).filter(good); }); }); return out;
+}
+/* after the last row of the output table, and only where there is a pick */
+function rows(table, league, meta) {
+  if (!table || window.__bbShadowRun === true) return 0; var run = window.__bbRunSeq, n = 0;
+  var put = function () {
+    if (window.__bbRunSeq !== run || !table.rows || table.rows.length < 2) return; Array.from(table.querySelectorAll("tr.bb-special")).forEach(function (r) { r.remove(); });
+    picksFor(league, meta).forEach(function (p) {
+      var tr = table.insertRow(), g = grade(p.p); tr.className = "bb-special"; [NAMES[p.k], p.k === "sweep" ? "—" : String(p.proj), "—", g, ""].forEach(function (t, i) { var td = tr.insertCell(); td.textContent = t; if (i === 3) td.className = typeof getConfidenceClass === "function" ? getConfidenceClass(g) : ""; if (i === 4) { td.className = p.say === "UNDER" ? "pred-under" : "pred-over"; td.style.whiteSpace = "nowrap"; td.style.fontSize = "11px"; td.innerHTML = '<details><summary style="list-style:none;cursor:pointer">' + esc(word(p)) + '</summary><div style="white-space:normal;font-weight:600;text-align:left">' + esc(why(p)) + "</div></details>"; } }); n++;
+    });
+  };
+  put(); if (!fresh() || Date.now() - st.at > EVERY) pull(false).then(put, function () {}); return n;
+}
+function plain(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(function (x) { return x.length > 2; }); }
+function alike(a, b) { var B = plain(b); return plain(a).some(function (x) { return B.indexOf(x) >= 0; }); }
+/* Auto Parlay: a table of their own under the picks. c: { leagues, day, dayOf(ms), games: the games of that day, start(game), label(league) } */
+function list(el, c) {
+  if (!el || !c) return; last = [el, c]; var f = fresh(), out = []; if (!f) pull(false);
+  if (f) Object.keys(f.leagues).forEach(function (ut) {
+    var L = f.leagues[ut], lg = (L.keys || []).filter(function (k) { return c.leagues.indexOf(k) >= 0; })[0]; if (!lg) return;
+    (L.games || []).forEach(function (g) { var ms = g[1] * 1000; if (!(ms > Date.now()) || c.dayOf(ms) !== c.day) return; var own = c.games.filter(function (x) { return x.league === lg && Math.abs(c.start(x) - ms) < 36e5 && (alike(x.home, g[2]) && alike(x.away, g[3]) || alike(x.home, g[3]) && alike(x.away, g[2])); })[0]; (g[12] || []).filter(good).forEach(function (p) { out.push({ ms: ms, lg: lg, home: own ? own.home : g[2], away: own ? own.away : g[3], id: own ? own.value : "", p: p }); }); });
+  });
+  out.sort(function (x, y) { return y.p.p - x.p.p || x.ms - y.ms; }); if (!out.length) { if (el.innerHTML) el.innerHTML = ""; return; }
+  var rec = f.record || {}, told = Object.keys(NAMES).filter(function (k) { return rec[k] && rec[k][0]; }).map(function (k) { return NAMES[k] + " " + rec[k][1] + " of " + rec[k][0]; }).join(" · "), html = '<div class="apSectionTitle">Stand-alone picks · ' + out.length + (told ? " · won so far: " + esc(told) : "") + '</div><div class="apTblWrap"><table id="apSpecTbl"><thead><tr><th>Time</th><th>League</th><th>Match</th><th>Market</th><th>Line</th><th>Pick</th><th>Grade</th><th>Win%</th></tr></thead><tbody>' + out.map(function (x) {
+    var name = window.MatchOpen ? window.MatchOpen.link({ league: x.lg, id: x.id, home: x.home, away: x.away, start: x.ms }) : esc(x.home + " vs " + x.away), g = grade(x.p.p); return "<tr><td>" + esc(new Date(x.ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) + "</td><td>" + esc(c.label(x.lg)) + "</td><td>" + name + "</td><td>" + esc(NAMES[x.p.k]) + "</td><td>" + (x.p.k === "run" ? esc(x.p.line) : "—") + '</td><td title="' + esc(why(x.p)) + '">' + esc(x.p.say) + '</td><td class="' + (typeof getConfidenceClass === "function" ? getConfidenceClass(g) : "") + '">' + g + "</td><td>" + Math.round(100 * x.p.p) + "%</td></tr>"; }).join("") + "</tbody></table></div>"; if (el.__html !== html || !el.innerHTML) { el.innerHTML = html; el.__html = html; }
+}
+window.bbSpecials = { state: st, pull: pull, rows: rows, list: list, picksFor: picksFor };
+if (window.__bbShadowRun !== true) { setTimeout(function () { pull(false); }, 7000); setInterval(function () { if (!document.hidden) pull(false); }, EVERY); }
 })();</script>
  <script id="bb-fast-repredict-v1">
 /* Design: A saved prediction is used only after a separate clean page reproduced it. */
