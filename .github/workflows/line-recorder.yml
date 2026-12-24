@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "probe (basketball), or the sports to list every market of, such as ice_hockey,american_football,tennis, or sport:day pairs to see the score source's answer, such as 4:2026-12-20; stores nothing"
+        description: "probe (basketball), or the sports to list every market of, such as ice_hockey,american_football,tennis, or sport:day pairs to see the score source's answer, such as 4:2026-12-20, or market=NAME for the games that have one market; stores nothing"
         required: false
         default: "probe"
 
@@ -29,4 +29,4 @@ jobs:
           CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
           MODE: ${{ github.event.inputs.mode || 'probe' }}
         run: |
-          case "$MODE" in probe) node tools/line-recorder.mjs --probe;; *:*) node tools/line-recorder.mjs "--shapes=$MODE";; *) node tools/line-recorder.mjs "--names=$MODE";; esac
+          case "$MODE" in probe) node tools/line-recorder.mjs --probe;; market=*) node tools/line-recorder.mjs "--$MODE";; *:*) node tools/line-recorder.mjs "--shapes=$MODE";; *) node tools/line-recorder.mjs "--names=$MODE";; esac

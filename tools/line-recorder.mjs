@@ -77,6 +77,16 @@ async function shapes(sport, day) {
   const top = Object.entries(comps).sort((a, b) => b[1] - a[1]).filter((x) => season[x[0]]).slice(0, 2);
   for (const [u] of top) { const s = await ask("stats_season_fixtures2/" + season[u]); if (!s) continue; const ms = list(s.matches); console.log("SEASON " + u + " " + season[u] + ": keys " + Object.keys(s).join(",") + "; name " + s.name + "; " + ms.length + " matches; " + short(ms.filter((m) => m.result && m.result.home != null)[0] || ms[0]).slice(0, 2400)); }
 }
+/* which games have one market, and how Cloudbet writes it: --market=any_team_total_maximum_consecutive_points */
+async function market(name) {
+  const key = String(process.env.CB_KEY || "").trim(); if (!key) { console.log("Cloudbet: no key"); return; }
+  const now = Date.now(), r = await get(CB_BASE + cbPath(now, now + 72 * HOUR, "", ["basketball." + name]), { "X-API-Key": key, accept: "application/json" }), comps = (r.js && r.js.competitions) || []; let n = 0;
+  console.log(name + ", 72 hours: HTTP " + r.status + ", " + Math.round(r.text.length / 1024) + " kB" + (r.status === 200 ? "" : " | " + r.text.slice(0, 300)));
+  for (const c of comps) for (const e of c.events || []) for (const [k, m] of Object.entries(e.markets || {})) for (const [sub, x] of Object.entries(m.submarkets || {})) { n++; console.log("LINE " + c.key + " " + String(e.cutoffTime || e.startTime).slice(0, 16) + " " + k + " | " + sub + " | " + (x.selections || []).slice(0, 6).map((y) => [y.outcome, y.params, y.price, y.probability, y.status].join(" ")).join(" / ")); }
+  console.log(n + " of " + comps.flatMap((c) => c.events || []).length + " games in the answer have it.");
+}
+const MARKET = (process.argv.find((a) => a.startsWith("--market=")) || "").slice(9);
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && MARKET) market(MARKET).catch((e) => { console.log("::error::Line recorder: " + (e && e.message || e)); process.exit(1); });
 const SHAPES = (process.argv.find((a) => a.startsWith("--shapes=")) || "").slice(9);
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && SHAPES) (async () => { for (const s of SHAPES.split(",")) await shapes(s.split(":")[0], s.split(":")[1]); })().catch((e) => { console.log("::error::Line recorder: " + (e && e.message || e)); process.exit(1); });
 const NAMES = (process.argv.find((a) => a.startsWith("--names=")) || "").slice(8);
