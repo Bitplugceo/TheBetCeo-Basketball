@@ -2809,5 +2809,25 @@
    "function bbFillMarkets(body, snap) {",
    "Cloudbet's line first, whatever number the game is asked by"
   ]
+ },
+ {
+  "n": 264,
+  "title": "Three markets that stand alone",
+  "was": "The engine did not have the winning margin of either team, either team to win all quarters, and the longest run of points.",
+  "now": "By the owner's order of 24 Dec 2026 the server works them out every hour for all leagues. A pick needs the chance (60%; the longest run 55%) and the engine's own 60% rule in the last ten of both teams and in the meetings. All quarters: only Yes. Their rows come last in the output table and only when there is a pick; in Auto Parlay they have a table of their own. They are never a lock, a leg of the slip, in Tracked Picks or in the learners; the server keeps their record. Every day the same rule plays all stored games again. Only basketball has these markets.",
+  "file": "tools/specials-core.mjs",
+  "has": [
+   "MIN_P = 0.6, RUN_P = 0.55, SWEEP_TRUST = 0.93"
+  ]
+ },
+ {
+  "n": 265,
+  "title": "The line for the longest run comes from Cloudbet and is not shown in the inputs",
+  "was": "No line was read for it.",
+  "now": "One read of Cloudbet's list an hour gives the line of the games that have it (so far the NBA). It goes only into the pick, not into the input boxes. The other two markets need no line.",
+  "file": "tools/specials-job.mjs",
+  "has": [
+   "any_team_total_maximum_consecutive_points"
+  ]
  }
 ]

@@ -6,7 +6,7 @@
    A pick needs all of it: 60% or more by the model (the run: RUN_P, for no game of the NBA is surer than about 60% there), and the engine's own 60% rule (shared/one-rule.js) in the last ten
    games of both teams and in their meetings. Never a lock, never a leg of a slip, never in Tracked Picks or the learners. */
 import { createRequire } from "module"; import { prepare, follow } from "./ratings-core.mjs"; createRequire(import.meta.url)("../shared/one-rule.js");
-const RULE = globalThis.engineRule; export const SPECIALS_ID = "specials-1", MIN_P = 0.6, RUN_P = 0.55, GROUPS = [[1, 5], [6, 10], [11, 15], [16, 20], [21, 25], [26, 30], [31, Infinity]], groupName = (i) => (GROUPS[i][1] === Infinity ? "31+" : GROUPS[i].join("-"));
+const RULE = globalThis.engineRule; export const SPECIALS_ID = "specials-1", MIN_P = 0.6, RUN_P = 0.55, SWEEP_TRUST = 0.93, GROUPS = [[1, 5], [6, 10], [11, 15], [16, 20], [21, 25], [26, 30], [31, Infinity]], groupName = (i) => (GROUPS[i][1] === Infinity ? "31+" : GROUPS[i].join("-"));
 export const groupOf = (m) => GROUPS.findIndex((g) => Math.abs(m) >= g[0] && Math.abs(m) <= g[1]);
 /* 1: the home team won every quarter, -1: the away team did, 0: nobody; a drawn quarter is won by nobody. Overtime is no quarter */
 export const sweep = (h, a) => (h.length !== 4 || a.length !== 4 ? NaN : h.every((x, i) => x > a[i]) ? 1 : h.every((x, i) => x < a[i]) ? -1 : 0);
@@ -35,7 +35,7 @@ export function picksOf(x, line = null) {
   /* a single group is rarely met twice; what carries it is that the teams' games end close (1-10) or clear (11 and more), as this group does */
   if (ch[top] >= MIN_P) { const b = backed(x.A.map(fits), x.B.map(fits), x.M.map(fits)); if (b.ok) out.push({ k: "margin", say: groupName(top), p: r3(ch[top]), proj: Math.round(Math.abs(x.d)), A: b.A, B: b.B, M: b.M }); }
   /* one team wins every quarter: the favourite won three of four or more, the other team one of four or fewer, each in 60% of its last ten, and the favourite so in the meetings */
-  if (x.four) { const [u, v] = sweepChance(x.d, x.sq), p = u + v, fav = u > v ? x.h : x.a, home = u > v, won = (g, t) => g[4].filter((q, i) => (g[2] === t ? q > g[5][i] : q < g[5][i])).length, FA = home ? x.A : x.B, FB = home ? x.B : x.A, other = home ? x.a : x.h;
+  if (x.four) { /* SWEEP_TRUST: on 641 past picks the raw chance said 76% and 72% came */ const [u, v] = sweepChance(x.d, x.sq), p = SWEEP_TRUST * (u + v), fav = u > v ? x.h : x.a, home = u > v, won = (g, t) => g[4].filter((q, i) => (g[2] === t ? q > g[5][i] : q < g[5][i])).length, FA = home ? x.A : x.B, FB = home ? x.B : x.A, other = home ? x.a : x.h;
     if (p >= MIN_P) { const b = backed(FA.map((g) => won(g, fav) >= 3), FB.map((g) => won(g, other) <= 1), x.M.map((g) => won(g, fav) >= 3)); if (b.ok) out.push({ k: "sweep", say: "YES", p: r3(p), proj: Math.round(Math.abs(x.d)), A: home ? b.A : b.B, B: home ? b.B : b.A, M: b.M }); } }
   if (line && x.runs && x.long.length >= 300) { const over = x.long.filter((v) => v > line.line).length / x.long.length, up = over >= 0.5, p = up ? over : 1 - over, hit = (g) => (x.runs.has(g[0]) ? x.runs.get(g[0]) > line.line === up : null), l = (a) => a.map(hit).filter((v) => v !== null); if (p >= RUN_P) { const b = backed(l(x.A), l(x.B), l(x.M)); if (b.ok) out.push({ k: "run", say: up ? "OVER" : "UNDER", line: line.line, price: (up ? line.over : line.under) || null, p: r3(p), proj: Math.round(x.long.reduce((s, v) => s + v, 0) / x.long.length * 10) / 10, A: b.A, B: b.B, M: b.M }); } }
   return out;

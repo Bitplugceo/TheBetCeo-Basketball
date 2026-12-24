@@ -1318,3 +1318,13 @@ Where: `index.html`
 Before: A game asked by SportyBet's number got SportyBet's stored line, which could be 90 minutes old, though Cloudbet had one of now.  
 Now: By the owner's order of 24 Dec 2026 Cloudbet's line stands before SportyBet's in all five engines, whatever number a game is asked by. The main line is the pair closest to 50/50; where Cloudbet shows no price it is the line it lists first. SportyBet's stored copy gives the games Cloudbet does not list, and for 90 minutes a market Cloudbet does not list. SportyBet is asked for one page every 30 minutes, not every 10, because it refused about every second read. Booking has its own lane and does not wait for it.  
 Where: `new-worker.js`
+
+**#264 Three markets that stand alone**  
+Before: The engine did not have the winning margin of either team, either team to win all quarters, and the longest run of points.  
+Now: By the owner's order of 24 Dec 2026 the server works them out every hour for all leagues. A pick needs the chance (60%; the longest run 55%) and the engine's own 60% rule in the last ten of both teams and in the meetings. All quarters: only Yes. Their rows come last in the output table and only when there is a pick; in Auto Parlay they have a table of their own. They are never a lock, a leg of the slip, in Tracked Picks or in the learners; the server keeps their record. Every day the same rule plays all stored games again. Only basketball has these markets.  
+Where: `tools/specials-core.mjs`
+
+**#265 The line for the longest run comes from Cloudbet and is not shown in the inputs**  
+Before: No line was read for it.  
+Now: One read of Cloudbet's list an hour gives the line of the games that have it (so far the NBA). It goes only into the pick, not into the input boxes. The other two markets need no line.  
+Where: `tools/specials-job.mjs`
