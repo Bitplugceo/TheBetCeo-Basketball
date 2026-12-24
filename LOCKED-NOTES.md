@@ -1253,3 +1253,23 @@ Where: `index.html`
 Before: The 60% of the meetings and of the last ten games were counted only on the line of the prediction. When the line moved, the pick or the booked leg went to the new line without asking whether the 60% still hold there.  
 Now: Every prediction keeps how far its line may move before the 60% break, for both sides, and it is saved with it. On every move the pick is checked at once: past that line it is NO PLAY, and it comes back when the line does. A leg is booked on another line only while the 60% hold there. A harder line that nobody has counted is not played. In Normal nothing is stopped by it.  
 Where: `index.html`
+
+**#251 A complete, correct PIN unlocks by itself**  
+Before: After the PIN was typed, the Unlock button always had to be pressed.  
+Now: The page unlocks by itself as soon as the complete, correct PIN is typed. The Unlock button is still there and works as before. A device learns only how LONG the PIN is, never the PIN, so the first unlock on a device is by the button. After two wrong tries by itself the length is forgotten and the button is asked for again.  
+Where: `index.html`
+
+**#252 The DQ badge in Tracked Picks and in Auto Parlay**  
+Before: The badge was only in the tracker, was worked out anew by each screen, and Auto Parlay did not show it. The other three engines did not have it.  
+Now: Every pick carries DQ H, M or L in Tracked Picks and in every Auto Parlay row, main and backup, with the same rule in all four engines (shared/data-quality.js): how many recent games of both sides there were to look at, and whether they met before. It is saved with the prediction.  
+Where: `index.html`
+
+**#253 A tap on the match name opens its full prediction page**  
+Before: The match name in Auto Parlay and in Tracked Picks was plain text; to see the full prediction, the league and the match had to be looked up by hand.  
+Now: A tap on the match name opens the match on the home page and predicts it, with the output table and everything (shared/match-open.js, the same in all four engines). A running Auto Parlay is paused first and says so. A match that has started, or is not in the list any more, is told in plain words.  
+Where: `index.html`
+
+**#254 The rule "a fix for one is a fix for all" stands in the repository**  
+Before: The owner's rule stood nowhere in the repository, so every new model had to be told again.  
+Now: CLAUDE.md and AGENTS.md (the same text) are read first by every model: a fix for one engine is a fix for all four, unless it is personal to that engine alone; what is locked stays locked; how work is finished.  
+Where: `CLAUDE.md`

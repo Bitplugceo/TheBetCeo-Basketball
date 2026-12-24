@@ -57,6 +57,92 @@
   root.engineRule = Object.freeze({ id: ID, MEETINGS: MEETINGS, FORM: FORM, MIN: MIN, need: need, count: count, form: form, agree: agree, reach: reach, hard: hard, mode: function () { return mode; }, setMode: setMode, paint: paint, tag: function () { return hard() ? ID : ID + "-n"; } });
 })(typeof window !== "undefined" ? window : globalThis);
 /* === ONE-RULE END === */
+window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
+/* === DATA-QUALITY BEGIN === */
+/* the same text in all four engines: shared/data-quality.js */
+/* Design: the DQ badge beside the grade, the same on every screen. It says how much there was to look at, not how good the pick is:
+   H enough recent games of both sides and past meetings, M enough recent games but no meetings (or few games with meetings), L little of both.
+   dq = [tier, meetings]: tier "full" / "thin" / "insufficient" as the engine counted its recent games, meetings 1 or 0. It is saved with every prediction, so each screen shows the same. */
+(function (root, make) { var d = make(root); if (typeof module === "object" && module.exports) module.exports = d; root.DataQuality = d; })(typeof window !== "undefined" ? window : globalThis, function (root) {
+  "use strict";
+  var low = function (v) { return String(v == null ? "" : v).toLowerCase(); }, TIERS = { full: 2, thin: 1, insufficient: 0 };
+  function make(tier, met) { tier = low(tier); return tier in TIERS ? [tier, met ? 1 : 0] : null; }
+  /* from the number of recent games of the side with fewer of them */
+  function count(games, met, full) { return make(games >= (full || 8) ? "full" : games >= 5 ? "thin" : "insufficient", met); }
+  /* what a pick carries, in any of the forms the engines keep it */
+  function pack(p) {
+    if (!p) return null; if (Array.isArray(p.dq)) return make(p.dq[0], p.dq[1]);
+    var q = p.dataQuality; if (q && q.tier) return make(q.tier, q.h2h);
+    var x = p.diagnostics || {}, half = /^(h1|q1|q2)/.test(low(p.marketKey)), g = p.godsEyeMemory || {};
+    var tier = p.sampleTier || (half ? x.h1SampleTier || x.sampleTier : x.ftSampleTier || x.sampleTier) || g.sampleTier, met = p.hasH2H != null ? p.hasH2H : half && x.h1HasH2H != null ? x.h1HasH2H : x.ftHasH2H != null ? x.ftHasH2H : x.hasH2H != null ? x.hasH2H : g.hasH2H != null ? g.hasH2H : p.snapshot && p.snapshot.hasH2H;
+    return make(tier, met);
+  }
+  function level(d) { if (!d) return ""; var n = TIERS[d[0]] + (d[1] ? 1 : 0); return !TIERS[d[0]] ? "LOW" : n >= 3 ? "HIGH" : n === 2 ? "MEDIUM" : "LOW"; }
+  function why(d) { var c = root.DATA_QUALITY_CFG || {}; return "Recent games: " + (d[0] === "full" ? (c.full || "8 or more for each") : d[0] === "thin" ? (c.thin || "5 to 7 (few)") : "too few") + " · Past meetings: " + (d[1] ? "yes" : "none recent"); }
+  function html(p) { try { var d = pack(p), l = level(d); return l ? ' <span class="dq-badge dq-' + (l === "MEDIUM" ? "med" : low(l)) + '" title="' + why(d) + '">DQ ' + l.charAt(0) + "</span>" : ""; } catch (_e) { return ""; } }
+  return { make: make, count: count, pack: pack, level: function (p) { return level(pack(p)); }, why: why, html: html };
+});
+/* === DATA-QUALITY END === */
+/* === MATCH-OPEN BEGIN === */
+/* the same text in all four engines: shared/match-open.js */
+/* Design (owner's order of 24 Dec 2026): a tap on the name of a match, in Auto Parlay or in Tracked Picks, opens its full prediction page: the home page with that match chosen and its table.
+   It does what a hand would do there: league, day, match, Run. So the page is the engine's own and nothing is worked out a second way.
+   c = { leave(): closes the windows and pauses a run that needs the home page (true when it did), busy(): the engine is still working on another match,
+         load(x, day): brings the match list of that league and day (0 today, 1 tomorrow), of(option): { ids, home, away }, same(a, b, x): the same two teams, run(): presses Run }
+   x = { league, id, home, away, start } */
+(function (root, make) { var m = make(root); if (typeof module === "object" && module.exports) module.exports = m; root.MatchOpen = m; })(typeof window !== "undefined" ? window : globalThis, function (root) {
+  "use strict";
+  var going = 0, conf = null;
+  var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  function name(x) { return (x.home || "?") + " vs " + (x.away || "?"); }
+  /* the name as a link; shown: the text when it is not simply "home vs away" */
+  function link(x, shown) {
+    var t = shown == null ? name(x) : shown; if (!x || !x.league || !(x.id || x.home && x.away)) return esc(t);
+    var start = typeof x.start === "number" ? x.start : Date.parse(String(x.start || "")) || Number(x.start) || 0;
+    return '<span class="match-open" role="link" tabindex="0" style="cursor:pointer" title="Open the full prediction of this match" data-match-open="' + esc(JSON.stringify({ league: String(x.league), id: String(x.id || ""), home: String(x.home || ""), away: String(x.away || ""), start: start })) + '">' + esc(t) + "</span>";
+  }
+  var hide = null;
+  function say(text, stay) {
+    var doc = root.document, el = doc.getElementById("matchOpenNote"); if (hide) { clearTimeout(hide); hide = null; }
+    if (!text) { if (el) el.remove(); return; }
+    if (!el) { el = doc.createElement("div"); el.id = "matchOpenNote"; el.setAttribute("role", "status"); el.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom, 0px) + 18px);z-index:2147483000;background:#11151c;color:#fff;font-size:13px;font-weight:700;line-height:1.35;padding:12px 14px;border-radius:10px;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.35)"; el.onclick = function () { say(""); }; doc.body.appendChild(el); }
+    el.textContent = text; if (!stay) hide = setTimeout(function () { say(""); }, 6000);
+  }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function open(x) {
+    if (!conf || !x) return false; var my = ++going;
+    if (x.start > 0 && x.start <= Date.now()) { say(name(x) + " has started or is over. Its prediction page is only open before the start."); return false; }
+    var paused = conf.leave(); say("Opening " + name(x) + "…", true);
+    try {
+      for (var i = 0; i < 100 && conf.busy && conf.busy(); i++) await wait(200);
+      if (my !== going) return false;
+      var ok = false, days = [dayOf(x.start), 0, 1].filter(function (d, n, all) { return d >= 0 && all.indexOf(d) === n; }), last = null;
+      for (var k = 0; k < days.length && !ok; k++) { try { await conf.load(x, days[k]); ok = choose(root.document.getElementById("fixtureSelect"), x); } catch (e) { last = e; } if (my !== going) return false; }
+      if (!ok) { say(name(x) + " is not in the match list right now. Try again in a minute." + (last ? " (" + String(last && last.message || last).slice(0, 80) + ")" : "")); return false; }
+      await conf.run(); if (my !== going) return false;
+      var t = root.document.getElementById("results"); for (var w = 0; w < 200 && t && !(t.offsetHeight && t.rows && t.rows.length > 1) && my === going; w++) await wait(200);
+      if (my !== going) return false; say(paused ? "The Auto Parlay run is paused. Open Auto Parlay and tap Resume to go on." : ""); if (t && t.scrollIntoView) t.scrollIntoView({ block: "center", behavior: "smooth" });
+      return true;
+    } catch (e) { if (my === going) say(name(x) + " could not be opened: " + String(e && e.message || e).slice(0, 120)); return false; }
+  }
+  /* chooses a match in the list of the home page by its number, else by both names */
+  function choose(sel, x) {
+    var bare = function (v) { return String(v == null ? "" : v).trim().replace(/^sr:match:/i, ""); }, low = function (v) { return String(v || "").trim().toLowerCase(); };
+    var all = Array.prototype.filter.call(sel.options, function (o) { return o.value !== ""; }).map(function (o) { return Object.assign({ o: o }, conf && conf.of ? conf.of(o) : { ids: [o.value, o.dataset.srMatchId], home: o.dataset.home, away: o.dataset.away }); });
+    var same = conf && conf.same || function (h, a) { return low(h) === low(x.home) && low(a) === low(x.away); };
+    var hit = all.filter(function (f) { return x.id && f.ids.map(bare).indexOf(bare(x.id)) >= 0; })[0] || all.filter(function (f) { return f.home && f.away && same(f.home, f.away, x); })[0];
+    if (!hit) return false; sel.value = hit.o.value; if (sel.value !== hit.o.value) return false;
+    sel.dispatchEvent(new Event("change", { bubbles: true })); return true;
+  }
+  function dayOf(t) { if (!(t > 0)) return 0; var a = new Date(), b = new Date(t); a.setHours(12, 0, 0, 0); b.setHours(12, 0, 0, 0); return Math.round((b - a) / 864e5); }
+  function start(c) {
+    conf = c; if (start.on || !root.document) return; start.on = true;
+    var go = function (e) { var t = e.target && e.target.closest && e.target.closest("[data-match-open]"); if (!t) return; if (e.type === "keydown" && e.key !== "Enter") return; e.preventDefault(); e.stopPropagation(); var x = null; try { x = JSON.parse(t.getAttribute("data-match-open")); } catch (_j) {} open(x); };
+    root.document.addEventListener("click", go, true); root.document.addEventListener("keydown", go, true);
+  }
+  return { start: start, open: open, link: link, choose: choose, say: say };
+});
+/* === MATCH-OPEN END === */
 </script>
  <script id="bb-shadow-slate-guard-v1">
 /* LOCKED INPUT: every part of this file between a LOCKED INPUT note and its END note is locked.
@@ -12527,7 +12613,13 @@ if (window.__bbLockRetries <= 20) setTimeout(function () { if (window.__bbLockMo
 }
 try { var _pinInp0 = document.getElementById("engineLockInput"); if (_pinInp0) _pinInp0.value = ""; } catch (_pinE0) {}
 lockBootCheck();
-async function tryUnlock() {
+/* LOCKED NOTE #251: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design (owner's order of 24 Dec 2026): a complete PIN is sent by itself, the button stays. The server never tells how long the PIN is and wrong tries cost a wait, so this device
+     keeps only the LENGTH of the last right PIN: the first unlock on a device is by the button, from then on by itself. Two wrong ones in a row by itself: the PIN may have another length now, so the button is asked for again. */
+const PIN_LEN_KEY = LOCK_TOKEN_KEY + "_LEN";
+let pinTyped = 0, pinMissed = 0;
+function pinLen() { const n = Number(safeStorage.getItem(PIN_LEN_KEY)); return n >= 4 && n <= 8 ? n : 0; }
+async function tryUnlock(own) {
 const val = document.getElementById("engineLockInput").value;
 const err = document.getElementById("engineLockError");
 /* LOCKED NOTE #39: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -12540,8 +12632,10 @@ window.__bbLockMode = "worker";
 if (r.ok === true && r.token) {
 safeStorage.setItem(LOCK_TOKEN_KEY, JSON.stringify({ token: r.token, exp: r.exp }));
 err.textContent = "";
+safeStorage.setItem(PIN_LEN_KEY, String(val.length)); pinTyped = pinMissed = 0;
 lockOpened({ token: r.token, exp: r.exp });
 } else {
+pinTyped = 0; if (own === true && !r.error && !r.locked && ++pinMissed >= 2) { pinMissed = 0; safeStorage.removeItem(PIN_LEN_KEY); }
 /* LOCKED NOTE #36: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 err.textContent = r.error ? "The lock server can't check your PIN right now — try again in a minute" : r.locked || r.retryInMs > 0 ? "Too many wrong PINs — try again in " + Math.ceil(Number(r.retryInMs || 0) / 1e3) + "s" : "Wrong PIN" + (r.triesLeft != null ? " (" + r.triesLeft + " tries before a wait)" : "");
 document.getElementById("engineLockInput").value = "";
@@ -12560,11 +12654,13 @@ err.textContent = "The lock server isn't set up — try again shortly";
 }
 let lockBusy = false;
 /* LOCKED NOTE #38: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-async function tryUnlockOnce() { if (lockBusy) return; lockBusy = true; try { await tryUnlock(); } finally { lockBusy = false; } }
+async function tryUnlockOnce() { if (lockBusy) return; lockBusy = true; try { await tryUnlock(false); } finally { lockBusy = false; } }
+async function unlockByItself() { if (lockBusy) return; lockBusy = true; try { await tryUnlock(true); } finally { lockBusy = false; } }
 document.getElementById("engineLockBtn").addEventListener("click", tryUnlockOnce);
 document.getElementById("engineLockInput").addEventListener("keydown", function(e) {
 if (e.key === "Enter") tryUnlockOnce();
 });
+document.getElementById("engineLockInput").addEventListener("input", function() { const v = this.value.trim(), up = v.length > pinTyped; pinTyped = v.length; if (up && v.length === pinLen()) unlockByItself(); });
 })();</script> 
  <script>(function() {
 if (window.__BETCEO_WATCHDOG_LOADED) return;
@@ -34868,7 +34964,7 @@ if ([ "win", "loss", "push" ].includes(p.engineResultStatus) && p.engineResultSt
 statusHtml += `<div style="font-size:9px; color:#d91f26; margin-top:2px; font-weight:900;" title="The live in-game calculation disagreed with the final settled result">⚠ MID: ${safeText(String(p.engineResultStatus).toUpperCase())}</div>`;
 }
 }
-return `\n      <tr>\n        <td>${safeText(formatTrackedDate(p.eventDate || p.createdAt))}</td>\n        <td style="font-weight:800; text-transform:uppercase; font-size:10px;">${safeText(String(p.league ? bbTrackerLeagueLabel(p.league) : "—").toUpperCase())}</td>\n        <td style="font-weight:900; text-transform:uppercase;">${safeText((p.homeTeam && p.homeTeam !== "—" ? p.homeTeam : "A") + " vs " + (p.awayTeam && p.awayTeam !== "—" ? p.awayTeam : "B"))}</td>\n        <td style="font-weight:800;">${safeText(String(p.marketName || "—").split("<")[0].trim())}</td>\n        <td>${safeText(formatPickLine(p))}</td>\n        <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" data-sig="${encSig}" style="cursor:pointer;" title="Click to permanently delete this pick">${safeText(formatTotalsPickWithLine(p.predictionText || p.pick || "—", p.marketKey, p.lineAtPick != null ? p.lineAtPick : p.line))}</span>${window.bbOnePick && window.bbOnePick.locked(p) ? ' <span class="lock">🔒</span>' : ""}${p.autoPick === true ? ' <span class="bb-auto-badge" title="Predicted automatically by the whole-slate job" style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:8px;border:1px solid currentColor;opacity:0.8;">AUTO</span>' : ""}${bbLineNoteHtml(p)}</td>\n        <td class="conf-none">${safeText(grade)}${typeof window.bbDqChipHtml === "function" ? window.bbDqChipHtml(p) : ""}</td>\n        <td class="${statusClass}"><div class="tracker-status-stack">${statusHtml}</div></td>\n      </tr>\n    `;
+return `\n      <tr>\n        <td>${safeText(formatTrackedDate(p.eventDate || p.createdAt))}</td>\n        <td style="font-weight:800; text-transform:uppercase; font-size:10px;">${safeText(String(p.league ? bbTrackerLeagueLabel(p.league) : "—").toUpperCase())}</td>\n        <td style="font-weight:900; text-transform:uppercase;">${MatchOpen.link({ league: p.league, id: p.eventId, home: p.homeTeam, away: p.awayTeam, start: p.eventDate }, (p.homeTeam && p.homeTeam !== "—" ? p.homeTeam : "A") + " vs " + (p.awayTeam && p.awayTeam !== "—" ? p.awayTeam : "B"))}</td>\n        <td style="font-weight:800;">${safeText(String(p.marketName || "—").split("<")[0].trim())}</td>\n        <td>${safeText(formatPickLine(p))}</td>\n        <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" data-sig="${encSig}" style="cursor:pointer;" title="Click to permanently delete this pick">${safeText(formatTotalsPickWithLine(p.predictionText || p.pick || "—", p.marketKey, p.lineAtPick != null ? p.lineAtPick : p.line))}</span>${window.bbOnePick && window.bbOnePick.locked(p) ? ' <span class="lock">🔒</span>' : ""}${p.autoPick === true ? ' <span class="bb-auto-badge" title="Predicted automatically by the whole-slate job" style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:8px;border:1px solid currentColor;opacity:0.8;">AUTO</span>' : ""}${bbLineNoteHtml(p)}</td>\n        <td class="conf-none">${safeText(grade)}${typeof window.bbDqChipHtml === "function" ? window.bbDqChipHtml(p) : ""}</td>\n        <td class="${statusClass}"><div class="tracker-status-stack">${statusHtml}</div></td>\n      </tr>\n    `;
 }).join("");
 try {
 const _open = window.__bbTrackerOpenSettle || {};
@@ -63522,6 +63618,7 @@ line: isFinite(ln) && (String(p.marketKey || "").toLowerCase() === "handicap" ||
 grade: bbCanonicalPredictionGrade(p),
 /* LOCKED NOTE #250: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 reach: engineRule.hard() ? p.reach || null : undefined,
+dq: DataQuality.pack(p),
 win: s,
 push: bbStrictFinite(p.pushProbability) ? Number(p.pushProbability) : null,
 edge: fin(p.edge) ? Number(p.edge) : null,
@@ -65360,7 +65457,7 @@ function apShadowSlatePicksFor(g, show) {
     var feat = m.features && typeof m.features === "object" ? m.features : {};
     return {
       marketKey: String(m.marketKey), name: String(m.marketName || m.marketKey).trim(), marketName: String(m.marketName || m.marketKey).trim(),
-      pick: pick, displayPick: pick, line: m.line == null ? null : Number(m.line), displayLineUsed: m.line == null ? null : Number(m.line), reach: m.reach || null,
+      pick: pick, displayPick: pick, line: m.line == null ? null : Number(m.line), displayLineUsed: m.line == null ? null : Number(m.line), reach: m.reach || null, dq: m.dq || null,
       proj: m.projection == null ? null : Number(m.projection), projection: m.projection == null ? null : Number(m.projection),
       edge: m.edge == null ? null : Number(m.edge), rawEdge: m.rawEdge == null ? null : Number(m.rawEdge),
       winProbability: m.winProbability == null ? null : Number(m.winProbability), pushProbability: m.pushProbability == null ? 0 : Number(m.pushProbability),
@@ -65968,12 +66065,12 @@ return !!gr && b === ([ gr.main ].concat(gr.backups).filter(function(x) { return
 }
 function row(it, g, isBackup, rank, pickCount) {
 var b = it;
-var match = esc((g.home || "?") + " vs " + (g.away || "?"));
+var match = MatchOpen.link({ league: g.league, id: g.value, home: g.home, away: g.away, start: startMs(g) });
 if (!isBackup && ctx.fullView !== true && Number(pickCount) > 1) {
 match += '<span class="apMk">' + Number(pickCount) + " markets qualified</span>";
 }
-var first = isBackup ? "<td>↳ Backup<br>" + esc(fmtTime(g)) + "</td><td>" + esc(g.leagueLabel || g.league || "—") + "</td><td>" + esc((g.home || "?") + " vs " + (g.away || "?")) + "</td>" : "<td>" + (rank ? "<b>#" + Number(rank) + "</b><br>" : "") + esc(fmtTime(g)) + "</td><td>" + esc(g.leagueLabel || g.league || "—") + "</td><td>" + match + "</td>";
-return "<tr" + (isBackup ? ' class="apSub"' : b.lock ? ' class="apTop apMain"' : ' class="apMain"') + ">" + first + "<td>" + esc(marketLabel(b, g)) + "</td>" + "<td>" + esc(lineOf(b)) + "</td>" + "<td>" + esc(pickLabel(b, g)) + (isLocked(b, g) ? ' <span class="lock">🔒</span>' : "") + (b.lineNote ? '<div style="font-size:9px;font-weight:600;opacity:.75;white-space:normal">' + esc(b.lineNote) + "</div>" : "") + "</td>" + "<td>" + esc(b.grade || "—") + "</td>" + '<td class="apWin">' + (fin(b.win) ? Math.round(Number(b.win) * 100) + "%" : "—") + "</td></tr>";
+var first = isBackup ? "<td>↳ Backup<br>" + esc(fmtTime(g)) + "</td><td>" + esc(g.leagueLabel || g.league || "—") + "</td><td>" + MatchOpen.link({ league: g.league, id: g.value, home: g.home, away: g.away, start: startMs(g) }) + "</td>" : "<td>" + (rank ? "<b>#" + Number(rank) + "</b><br>" : "") + esc(fmtTime(g)) + "</td><td>" + esc(g.leagueLabel || g.league || "—") + "</td><td>" + match + "</td>";
+return "<tr" + (isBackup ? ' class="apSub"' : b.lock ? ' class="apTop apMain"' : ' class="apMain"') + ">" + first + "<td>" + esc(marketLabel(b, g)) + "</td>" + "<td>" + esc(lineOf(b)) + "</td>" + "<td>" + esc(pickLabel(b, g)) + (isLocked(b, g) ? ' <span class="lock">🔒</span>' : "") + (b.lineNote ? '<div style="font-size:9px;font-weight:600;opacity:.75;white-space:normal">' + esc(b.lineNote) + "</div>" : "") + "</td>" + "<td>" + esc(b.grade || "—") + DataQuality.html(b) + "</td>" + '<td class="apWin">' + (fin(b.win) ? Math.round(Number(b.win) * 100) + "%" : "—") + "</td></tr>";
 }
 var AP_TABLE_ROW_CAP = 60;
 var shownGroups = groups;
@@ -66021,6 +66118,7 @@ line: b.line,
 providerLine: b.providerLine,
 providerSide: String(b.providerSide || ""),
 reach: b.reach,
+dq: b.dq || null,
 grade: b.grade,
 win: b.win,
 push: b.push,
@@ -67390,7 +67488,30 @@ if (S && apForMode(S)) save();
 if ($("apModal")) render();
 } catch (_apMode) {}
 });
-root.BBAutoParlay = {
+/* LOCKED NOTE #253: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* Design: a tap on a match name opens its full prediction page (shared/match-open.js). */
+MatchOpen.start({
+  leave: function () { var on = !!(ctx.running || ctx.want); if (on) pauseRun(); var m = $("apModal"), t = $("trackerModal"); if (m && m.classList.contains("open")) closePanel(); if (t && t.classList.contains("open")) $("trackerCloseBtn").click(); return on; },
+  busy: function () { return !!(ctx.running || root.__engineRunInProgress); },
+  load: async function (x, day) {
+    /* the league first, on its own: its change event asks for today's list a moment later, and that list may not come over the one of the match */
+    var ls = $("leagueSelect");
+    if (ls.value !== x.league) {
+      root.__bbParlaySuppressAutoload = true;
+      try { ls.value = x.league; ls.dispatchEvent(new Event("input", { bubbles: true })); ls.dispatchEvent(new Event("change", { bubbles: true })); await new Promise(function (r) { setTimeout(r, 200); }); }
+      finally { root.__bbParlaySuppressAutoload = false; }
+    }
+    root.__bbFixtureFetchP = null;
+    return ensureFixtures(x.league, day, !(x.id && hasFixture(x.league, x.id)));
+  },
+  same: function (h, a, x) { return apSameTeams(h, a, x.home, x.away); },
+  run: async function () {
+    /* the match loads first: this Run does not remember a tap that came too early */
+    for (var i = 0; i < 120 && !root.__bbFixtureFetchP; i++) await new Promise(function (r) { setTimeout(r, 25); });
+    if (root.__bbFixtureFetchP) await withTimeout(root.__bbFixtureFetchP, 45000); $("runBtn").click();
+  }
+});
+root.BBAutoParlay = { _dayKey: dayKeyOf, _render: function () { render(); },
 leagueForTournament: function(t) {
 return bbMatchCloudbetTournamentToLeague(t, leagueOptions());
 },
@@ -70837,6 +70958,7 @@ marketKey: mk,
 marketName: String(p.name || p.marketName || mk),
 line: line,
 reach: Array.isArray(p.reach) ? p.reach : null,
+dq: DataQuality.pack(p) || DataQuality.pack({ marketKey: mk, diagnostics: diagnostics }),
 projection: projection,
 baseProjection: rawProjection,
 appliedCorrection: bbALNum(p.bbALAppliedCorrection) || 0,
@@ -81265,8 +81387,8 @@ return l === "HIGH" ? "dq-high" : l === "MEDIUM" ? "dq-med" : "dq-low";
 window.bbDataQuality = dq;
 window.bbDqChipHtml = function(p) {
 try {
-var d = dqOfPick(p);
-return d ? ' <span class="dq-badge ' + chipClass(d.level) + '" title="' + esc(d.why) + '">DQ ' + d.level.charAt(0) + "</span>" : "";
+/* LOCKED NOTE #252: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return DataQuality.html(p);
 } catch (e) {
 return "";
 }
@@ -82461,7 +82583,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
   /* LOCKED NOTE #239: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* Design: the moment of the last fix that changes predictions. Every game still to start whose prediction is older is predicted once more, by the owner's order. After another
      such fix this time is set to the moment of that fix. RULE: the rule of shared/one-rule.js in Hard; a prediction made under another one is due too. */
-  var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 24, 0, 45), RULE: "meetings-form-1" };
+  var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 24, 1, 5), RULE: "meetings-form-1" };
   /* Design: when the background run predicts a game again that has a stored prediction. One made before the last fix: at once. An answer that only says something was not read or not checked: two hours later.
      One with a pick beside the bookmaker's main line: at once. One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by a point and a half, or when one of the
      teams has played since. Where the line recorder does not know the game, once more in the last hours before the start. Returns the reason, or "" when the stored one
