@@ -4279,5 +4279,35 @@
   "has": [
    "function ownAlarm()"
   ]
+ },
+ {
+  "n": 408,
+  "title": "A background run that brought nothing ends red",
+  "was": "A run that predicted games and could save none of them, or one in which every game broke, ended green.",
+  "now": "It ends red with the reason. A quiet day and a dry run stay green, and the next run starts in every case.",
+  "file": "tools/run-end.js",
+  "has": [
+   "function runFault(r)"
+  ]
+ },
+ {
+  "n": 409,
+  "title": "A budget that can not be read is a fault",
+  "was": "When the server did not tell how many requests were left, the run did nothing and ended green. Only basketball has this shared daily budget.",
+  "now": "It asks three times, then ends red. A budget that is used up is still a quiet end.",
+  "file": "tools/shadow-slate-job.js",
+  "has": [
+   "return noBudget ? 1 : 0;"
+  ]
+ },
+ {
+  "n": 410,
+  "title": "A dry run writes nothing",
+  "was": "A dry run still started the job that stores names and results. Only basketball starts it in this run.",
+  "now": "That job belongs to the real run only.",
+  "file": ".github/workflows/shadow-slate.yml",
+  "has": [
+   "Worker's daily requests)\n        if: steps.guard.outputs.skip != '1' && github.event.inputs.dry_run != '1'"
+  ]
  }
 ]

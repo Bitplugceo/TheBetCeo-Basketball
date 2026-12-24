@@ -5,6 +5,7 @@ const path = require("path");
 const http = require("http");
 
 const ROOT = path.join(__dirname, "..");
+const { endRun } = require("./run-end.js");
 const { workerLockToken } = require(path.join(__dirname, "worker-lock.js"));
 function workerBaseUrl() {
   const m = fs.readFileSync(path.join(ROOT, "index.html"), "utf8").match(/var BB_WORKER_BASE_URL = "([^"]+)"/);
@@ -70,9 +71,9 @@ async function main() {
   const BLIND_DAILY = 40000;
   const cfLeftRaw = String(process.env.BB_CF_LEFT || "").trim();
   const cfLeft = /^\d+$/.test(cfLeftRaw) ? Number(cfLeftRaw) : null;
-  let budgetLeft = 0;
+  let budgetLeft = 0, noBudget = "";
   try {
-    const b = await budgetFetch("GET");
+    let b = null; for (let i = 0; !b; i++) { try { b = await budgetFetch("GET"); } catch (e) { if (i >= 2) throw e; await new Promise(r => setTimeout(r, 3000 * (i + 1))); } }
     if (cfLeft != null) {
       const half = Math.floor(cfLeft / 2), hoursLeft = Math.max(1, 24 - new Date().getUTCHours());
       const paced = Math.min(half, Math.max(1000, Math.floor(2 * half / hoursLeft)));
@@ -82,11 +83,11 @@ async function main() {
       budgetLeft = Math.max(0, Math.min(b.left, BLIND_DAILY - (Number(b.used) || 0)));
       console.log("Cloudflare usage not read - blind allowance: " + budgetLeft + " of " + BLIND_DAILY + " left today.");
     }
-  } catch (e) { console.log("Daily budget: could not be read (" + String(e && e.message || e).slice(0, 80) + ") - nothing is run, to stay under the limit."); }
+  } catch (e) { noBudget = String(e && e.message || e).slice(0, 80); console.log("::error::The daily budget could not be read (" + noBudget + "), so nothing is run, to stay under the limit."); }
   if (budgetLeft < 300) {
     console.log("Daily budget: " + budgetLeft + " Worker requests left for background jobs today - this run stops here (the budget resets at 00:00 UTC).");
-    try { require("fs").writeFileSync(process.env.BB_SHADOW_OUT || "shadow-slate-status.json", JSON.stringify({ skipped: "daily budget used", left: budgetLeft })); } catch (_w) {}
-    return;
+    try { require("fs").writeFileSync(process.env.BB_SHADOW_OUT || "shadow-slate-status.json", JSON.stringify({ skipped: noBudget ? "daily budget not readable" : "daily budget used", left: budgetLeft })); } catch (_w) {}
+    return noBudget ? 1 : 0; /* used up is a quiet end, not knowing it is a fault */
   }
   runCap = Math.min(runCap, budgetLeft - 10);
   console.log("Daily budget: " + budgetLeft + " requests left for background jobs today; this run may use " + runCap + ".");
@@ -249,7 +250,10 @@ async function main() {
   if (pageErrors.length) console.log("Page errors (" + pageErrors.length + "): " + pageErrors.slice(0, 5).join(" | "));
   if (!status.done) console.log("Run budget reached before the slate finished; the next run continues (captured games are skipped).");
   if (process.env.BB_SHADOW_OUT) fs.writeFileSync(process.env.BB_SHADOW_OUT, JSON.stringify({ status, pageErrors }, null, 2));
-  return 0;
+  if (status.reconstruct) return 0;
+  const ended = (status.games || []).filter(g => g.outcome !== "DRY_RUN"), V = status.vault || {}, S = status.settle && status.settle.upload || {};
+  return endRun({ dry: process.env.BB_SHADOW_DRY === "1", started: !(status.errors || []).some(e => /did not finish booting/.test(String(e))), games: ended.length, errors: ended.filter(g => g.outcome === "ERROR").length,
+    saves: [{ what: "predictions", made: status.captured, kept: (status.uploadedImmediately || 0) + (V.uploaded || 0), why: V.lastError }, { what: "settled records", made: S.failed, kept: S.uploaded, why: S.lastError }] });
 }
 
 if (require.main === module) {

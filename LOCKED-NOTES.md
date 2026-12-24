@@ -2038,3 +2038,18 @@ Where: `shared/one-rule.js`
 Before: A new match, a new run or a load took away the alarm that picks could not be saved.  
 Now: It goes when a save works again or Clear is tapped. Alarms about loading go as before.  
 Where: `index.html`
+
+**#408 A background run that brought nothing ends red**  
+Before: A run that predicted games and could save none of them, or one in which every game broke, ended green.  
+Now: It ends red with the reason. A quiet day and a dry run stay green, and the next run starts in every case.  
+Where: `tools/run-end.js`
+
+**#409 A budget that can not be read is a fault**  
+Before: When the server did not tell how many requests were left, the run did nothing and ended green. Only basketball has this shared daily budget.  
+Now: It asks three times, then ends red. A budget that is used up is still a quiet end.  
+Where: `tools/shadow-slate-job.js`
+
+**#410 A dry run writes nothing**  
+Before: A dry run still started the job that stores names and results. Only basketball starts it in this run.  
+Now: That job belongs to the real run only.  
+Where: `.github/workflows/shadow-slate.yml`
