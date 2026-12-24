@@ -12932,6 +12932,8 @@ hi = tmp;
 return Math.max(lo, Math.min(hi, n));
 }
 function bbInjMult(inj) {
+/* Design: where the server knows who is missing (engineAbsences), only the measured worth counts and not the old share beside it. */
+if (window.__bbAbsence && window.__bbAbsence.known) return 1;
 const raw = inj && typeof inj === "object" ? inj.scoringMult : undefined;
 if (!bbStrictFinite(raw)) return 1;
 return clampNumber(Number(raw), .3, 1);
@@ -56503,6 +56505,8 @@ _ftPreAdjAvgB = avgH2HB;
 }
 const _injOppBoostFactor = bbStrictFinite(config?.injuryOppBoostFactor) ? Number(config.injuryOppBoostFactor) : getParam("injuryOppBoostFactor", league, "ft") ?? INJURY_OPPONENT_BOOST_FACTOR;
 if (injMultA < 1 || injMultB < 1) _ftFormula.i = [ injMultA, injMultB, bbStrictFinite(_injOppBoostFactor) ? Number(_injOppBoostFactor) : 0 ];
+const _absence = bbAbsencePoints(1);
+if (_absence) _ftFormula.y = _absence;
 ({a: projAFT, b: projBFT} = bbTeamPoints(_ftFormula));
 aS = projAFT;
 bS = projBFT;
@@ -56832,6 +56836,8 @@ _h1PreAdjAvgB = avgH2HB;
 }
 const _injOppBoostFactorH1 = bbStrictFinite(config?.injuryOppBoostFactor) ? Number(config.injuryOppBoostFactor) : getParam("injuryOppBoostFactor", league, "h1") ?? INJURY_OPPONENT_BOOST_FACTOR;
 if (injMultA < 1 || injMultB < 1) _h1Formula.i = [ injMultA, injMultB, bbStrictFinite(_injOppBoostFactorH1) ? Number(_injOppBoostFactorH1) : 0 ];
+const _absenceH1 = bbAbsencePoints(.5);
+if (_absenceH1) _h1Formula.y = _absenceH1;
 ({a: projA1H, b: projB1H} = bbTeamPoints(_h1Formula));
 let h1Proj = bbStrictFinite(projA1H) && bbStrictFinite(projB1H) ? projA1H + projB1H : NaN;
 assertInvariant(bbStrictFinite(h1Proj) && h1Proj >= 0, "h1.h1Proj invalid", {
@@ -57639,7 +57645,8 @@ var _hcaA2H = bbHomeCourtSideAdjustment("A", root, league, "h2", .5);
 /* LOCKED NOTE #127: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 var _h2Rest = [ "A", "B" ].map(function(s) { return bbFatigueShift(s, root, league, "h2", .5).shift; });
 var _hcaB2H = bbHomeCourtSideAdjustment("B", root, league, "h2", .5);
-_h2Formula.y = [ (Number(_hcaA2H.shift) || 0) + _h2Rest[0], (Number(_hcaB2H.shift) || 0) + _h2Rest[1] ];
+var _absenceH2 = bbAbsencePoints(.5) || [ 0, 0 ];
+_h2Formula.y = [ (Number(_hcaA2H.shift) || 0) + _h2Rest[0] + _absenceH2[0], (Number(_hcaB2H.shift) || 0) + _h2Rest[1] + _absenceH2[1] ];
 var _injuryConfigRawH2 = typeof getParam === "function" && bbStrictFinite(getParam("injuryMult", league, "h2")) ? Number(getParam("injuryMult", league, "h2")) : 1;
 if (typeof TUNABLE_PARAM_REGISTRY !== "undefined" && TUNABLE_PARAM_REGISTRY.injuryMult) {
 _injuryConfigRawH2 = clampNumber(_injuryConfigRawH2, Number(TUNABLE_PARAM_REGISTRY.injuryMult.min), Number(TUNABLE_PARAM_REGISTRY.injuryMult.max));
@@ -59256,6 +59263,7 @@ setTimeout(resolve, 60);
 } catch (_paintYieldError) {}
 /* the league averages of the server's file: at hand after the first start, else at most 8 seconds */
 try { if (window.bbTeamRatings && window.bbTeamRatings.ready) await window.bbTeamRatings.ready(); } catch (_baseWaitError) {}
+try { window.__bbAbsence = await bbRunAbsence(); } catch (_absenceError) { window.__bbAbsence = null; }
 try {
 return await bbRunEngineImpl(_bbRunId, _bbRunSnapshot);
 } finally {
@@ -59273,6 +59281,25 @@ if (_rb) _rb.disabled = false;
 bbRunHideProgress();
 }
 }
+}
+/* Design: The new absences of both teams, in points on the total and on the margin, as the server measured them for this game (shared/absences.js). They are kept with the inputs of the
+   prediction, so a saved prediction that is played again in the next half hour gives the same numbers; later the newest list counts. */
+/* LOCKED NOTE #258: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+async function bbRunAbsence() {
+const o = typeof getSelectedFixtureOption === "function" ? getSelectedFixtureOption() : null, event = String(o && o.value || ""), old = window.__bbAbsence, fast = window.__bbFastApplied;
+if (event && old && old.event === event && fast && String(fast.eventId || "") === event && Date.now() - Number(fast.at) < 30 * 6e4) return old;
+const out = { event: event, known: false, t: 0, d: 0 };
+if (!event || !window.engineAbsences) return out;
+await window.engineAbsences.ready(4000);
+const m = typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() || {} : {}, d = o && o.dataset || {}, when = m.eventDate || d.eventDate;
+const hit = window.engineAbsences.find({ event: d.srMatchId || m.eventId || event, a: selectedTeamIds.A, b: selectedTeamIds.B, start: typeof bbParseEventTimeMs === "function" ? bbParseEventTimeMs(when) : Date.parse(when) });
+return hit ? Object.assign(out, { known: true, t: hit.t, d: hit.d, at: hit.at }) : out;
+}
+/* Design: the points of this run for team A and team B, on top of the finished numbers, as they were measured; half of them in each half, and the quarters follow. The learner replays the same
+   saved inputs. null when there is nothing to add */
+function bbAbsencePoints(share) {
+const m = window.__bbAbsence;
+return m && m.known && bbStrictFinite(m.t) && bbStrictFinite(m.d) && (m.t || m.d) ? [ share * (m.t + m.d) / 2, share * (m.t - m.d) / 2 ] : null;
 }
 async function bbRunEngineImpl(_bbRunId, _runSnapshot) {
 let _currentRunMarket = "";
@@ -85884,7 +85911,7 @@ var MAX_BYTES = 2000000;
 var MAX_PACKED = 600000;
 var MAX_STORE_GAMES = 1500;
 var MARKET_RE = /Market$|^hcpMarket$|^mlMarket/;
-var SKIP_WINDOW_RE = /^__(bbAL|bbShadow|bbWorkerBudget|bbFixtureFetchP|bbFetchBusy|lastRun|bbRunSeq|bbMatchGen|espnCoreFetchGen|engineRunInProgress|bbRunQueuedForFetch|bbLastRunTiming|bbRecon|bbLiveFeed|bbDeferredAlerts|bbFast|bbArchive|bbVault|bbEv|bbPack|bbTracker|bbDirector|bbDebug|bbBoot|bbQxParseMemo|bbEuroBoxscoreQueue|bbCtxCarryUsedFor|bbReady|bbSp|bbEngineErrorNotes|bbStoreMemo|bbErrNotes|bbLastInteract|bbStatsWarm|bbRunWatchdog|bbTeamMemoryRun|bbBlankPending|abortSignal|bbSlatePrefetchBusy|bbDbg|bbQxDurableReadScheduled|bbQxVer|BB_IGNORED_TRANSPORT|bbLegacyLedgerRevision|bbMarketIntegrity|engineInvariant)/;
+var SKIP_WINDOW_RE = /^__(bbAbsence|bbAL|bbShadow|bbWorkerBudget|bbFixtureFetchP|bbFetchBusy|lastRun|bbRunSeq|bbMatchGen|espnCoreFetchGen|engineRunInProgress|bbRunQueuedForFetch|bbLastRunTiming|bbRecon|bbLiveFeed|bbDeferredAlerts|bbFast|bbArchive|bbVault|bbEv|bbPack|bbTracker|bbDirector|bbDebug|bbBoot|bbQxParseMemo|bbEuroBoxscoreQueue|bbCtxCarryUsedFor|bbReady|bbSp|bbEngineErrorNotes|bbStoreMemo|bbErrNotes|bbLastInteract|bbStatsWarm|bbRunWatchdog|bbTeamMemoryRun|bbBlankPending|abortSignal|bbSlatePrefetchBusy|bbDbg|bbQxDurableReadScheduled|bbQxVer|BB_IGNORED_TRANSPORT|bbLegacyLedgerRevision|bbMarketIntegrity|engineInvariant)/;
 
 function fieldEls() {
   var out = [];
@@ -85977,6 +86004,7 @@ function capture(base, extra, clean) {
   } catch (_e) {}
   try { snap.league = String(document.getElementById("leagueSelect").value || ""); } catch (_e) {}
   try { snap.base = window.bbTeamRatings.row(normalizeLeagueKey(snap.league)); } catch (_e) {}
+  try { snap.absence = jclone(window.__bbAbsence); } catch (_e) {}
   Object.assign(snap, extra || {});
   return snap;
 }
@@ -86023,6 +86051,8 @@ function apply(snap) {
   try { pin(snap.store, snap.fixture && snap.fixture.value); } catch (_e) { pinOf = null; }
   /* the league's average and spread as they were when this prediction was made, for this game only */
   try { if (snap.base !== undefined) window.bbTeamRatings.fix(normalizeLeagueKey(snap.league), snap.base, snap.fixture && snap.fixture.value); } catch (_e) {}
+  /* and who was missing then; a run in the next half hour counts the same */
+  window.__bbAbsence = jclone(snap.absence) || null;
   ["aAutoTag", "bAutoTag", "h2hAutoTag"].forEach(function (id) { var el = document.getElementById(id); if (el) el.style.display = ""; });
   window.__bbFastApplied = { at: Date.now(), snapshotAt: snap.at, eventId: snap.fixture && snap.fixture.eventId || "" };
   return true;
@@ -87048,6 +87078,8 @@ async function predictOne(league, fx) {
   status.autoPicks = (status.autoPicks || 0) + autoPicks.length;
   if (snap) {
     snap.expect = window.bbFastRepredict.signature(window.__lastRunFinalPicks);
+    /* the inputs were saved before the run; who is missing is asked by the run itself */
+    snap.absence = window.__bbAbsence ? Object.assign({}, window.__bbAbsence) : null;
     var attached = mine(fx.id), sealed = attached.length ? await window.bbFastRepredict.seal(snap).catch(function () { return null; }) : null;
     if (sealed) { attached.forEach(function (b) { b.fastInputs = sealed; }); status.fast.captured++; status.fast.kb = (status.fast.kb || 0) + Math.round(sealed.bytes / 1024); }
     else if (attached.length) status.fast.noSnapshot++; else status.fast.notAttached++;
@@ -90335,6 +90367,46 @@ html.v4-flow #v4TopStrip{display:block}
   window.engineRaid = { run: run, each: each, say: say, limit: LIMIT };
 })();
 /* === RAID END === */
+</script>
+<script id="absences-v1">window.ABSENCES_CFG = { base: function () { return BB_WORKER_BASE_URL; }, path: "/evidence/v1/ratings" };
+/* === ABSENCES BEGIN === */
+/* Design: Who is missing tonight. The server reads the lists of missing players every hour (tools/players-job.mjs) and says for each coming game what the new absences are worth, in points or
+   goals. Only what made the engine's own numbers better on past games is in that file, so nothing here has to be judged again. A player who was out for weeks counts for nothing: the last
+   games were played without him. Without the file, with an old one, or for a game that is not in it, the prediction is the one without absences. Nothing of it is shown.
+   The same file stands in basketball, ice hockey and American football: shared/absences.js, copied into the page as it is.
+   window.ABSENCES_CFG = { base: a function that gives the server's address, path: the engine's own route }
+   window.engineAbsences.find({ event, a, b, start }) -> { t: on the total, d: on the margin seen from team a, id, at } or null */
+(function () {
+  "use strict";
+  var EVERY = 20 * 6e4, AGAIN = 6e4, OLD = 6 * 36e5, NEAR = 36 * 36e5, st = { file: null, at: 0, tried: 0, error: null }, busy = null;
+  function pull(force) {
+    if (busy) return busy; if (!force && (st.file && Date.now() - st.at < EVERY || st.tried && Date.now() - st.tried < AGAIN)) return Promise.resolve(st.file); st.tried = Date.now();
+    busy = (async function () {
+      var ctl = new AbortController(), stop = setTimeout(function () { ctl.abort(); }, 15000);
+      try { var r = await fetch(String(window.ABSENCES_CFG.base()).replace(/\/+$/, "") + window.ABSENCES_CFG.path + "?players=1", { credentials: "omit", signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); var f = await r.json(); if (!f || f.v !== 1 || !Array.isArray(f.games)) throw new Error("not a file of absences"); st.file = f; st.at = Date.now(); st.error = null; }
+      catch (e) { st.error = String(e && e.message || e); } finally { clearTimeout(stop); busy = null; }
+      return st.file;
+    })();
+    return busy;
+  }
+  /* a prediction waits for the newest list, but never longer than ms */
+  function ready(ms) { return Promise.race([pull(false), new Promise(function (f) { setTimeout(f, ms || 4000); })]).then(function () { return st.file; }, function () { return st.file; }); }
+  function id(x) { return String(x === undefined || x === null ? "" : x).replace(/^sr:(match|competitor):/i, ""); }
+  /* a row: { id, start (s), at (ms), h: [every number of the home team], a: [the away team's], t, d }. The team numbers say which side is which; the game's number, or the nearest start, which game */
+  function find(m) {
+    if (!st.file || !m) return null; var a = id(m.a), b = id(m.b), ev = id(m.event), start = Number(m.start), now = Date.now(), best = null; if (!a || !b || a === b) return null;
+    st.file.games.forEach(function (g) {
+      if (!(now - Number(g.at) < OLD)) return; var has = function (l, x) { return (l || []).map(String).indexOf(x) >= 0; }, side = has(g.h, a) && has(g.a, b) ? 1 : has(g.a, a) && has(g.h, b) ? -1 : 0; if (!side) return;
+      var named = ev !== "" && String(g.id) === ev, off = start > 0 ? Math.abs(g.start * 1000 - start) : Infinity; if (!named && !(off < NEAR)) return; if (named) off = -1;
+      if (!best || off < best.off) best = { off: off, side: side, g: g };
+    });
+    if (!best || typeof best.g.t !== "number" || typeof best.g.d !== "number" || !isFinite(best.g.t + best.g.d)) return null;
+    return { t: best.g.t, d: best.g.d ? best.side * best.g.d : 0, id: String(best.g.id), at: Number(best.g.at) };
+  }
+  window.engineAbsences = { state: st, pull: pull, ready: ready, find: find };
+  if (typeof document !== "undefined") { setTimeout(function () { pull(false); }, 5000); setInterval(function () { if (!document.hidden) pull(false); }, EVERY); }
+})();
+/* === ABSENCES END === */
 </script>
 <script id="brain-watch-v1">window.BRAIN_WATCH_CFG = { base: function () { return BB_WORKER_BASE_URL; }, path: "/evidence/v1/ratings" };
 /* === BRAIN-WATCH BEGIN === */

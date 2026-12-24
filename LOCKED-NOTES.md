@@ -1288,3 +1288,8 @@ Where: `index.html`
 Before: The rule file named four engines, so a fix could leave baseball out.  
 Now: CLAUDE.md and AGENTS.md name all five engines: a fix for one is a fix for the other four.  
 Where: `CLAUDE.md`
+
+**#258 Missing players count in the prediction, by themselves**  
+Before: The page asked an address of ESPN for the injuries of each team that has answered with an empty list for every team, so no missing player ever changed a prediction. The server's own lists were read once a day and only the brain used them.  
+Now: Every hour the server reads ESPN's lists of missing players of the NBA and the WNBA. For each game of the next day and a half it says what the NEW absences are worth, learnt from past seasons; the page adds that to the full game, half of it to each half, and the quarters follow. Total and margin each count only while they make the app's own numbers better on later games (measured again every day by itself); a player who was out for weeks counts for nothing. The background run and the learner use the same saved points, the old share per player does not count beside them, and nothing of it is shown. Other leagues publish no list, so they are predicted as before. Not in tennis (a missing player means no match; how fresh the players are is measured there already) and not in baseball (its numbers wait for the announced starting pitchers and the real line-ups already).  
+Where: `index.html`

@@ -4041,6 +4041,8 @@ async function bbRatingsRoute(request, env) {
   if (request.method !== "GET") return learnJson({ ok: false, v: 1, error: "method_not_allowed" }, 405);
   /* ?brain=1: how far the private brain is with its own test, totals only */
   if (new URL(request.url).searchParams.get("brain") === "1") { const b = env && env.BRAIN_BUCKET ? await env.BRAIN_BUCKET.get("brain/v1/basketball/status.json") : null; return b ? new Response(b.body, { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "private, max-age=300" } }) : learnJson({ ok: false, v: 1, error: "no_status_yet" }, 404); }
+  /* ?players=1: what the missing players of the coming games are worth, made every hour (tools/players-job.mjs) */
+  if (new URL(request.url).searchParams.get("players") === "1") { const p = env && env.BRAIN_BUCKET ? await env.BRAIN_BUCKET.get("bb-seasons/v1/players-play.json.gz") : null; return p ? new Response(p.body.pipeThrough(new DecompressionStream("gzip")), { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "private, max-age=600" } }) : learnJson({ ok: false, v: 1, error: "no_absences_yet" }, 404); }
   const obj = env && env.BRAIN_BUCKET ? await env.BRAIN_BUCKET.get("bb-seasons/v1/next.json.gz") : null;
   if (!obj) return learnJson({ ok: false, v: 1, error: "no_ratings_yet" }, 404);
   return new Response(obj.body, { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/gzip", "Cache-Control": "private, max-age=10800" } });
