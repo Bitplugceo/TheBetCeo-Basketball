@@ -670,7 +670,7 @@ Where: `index.html`
 
 **#133 League menu entries with the same number**  
 Before: Six entries of the league menu point to three competitions.  
-Now: The Kazakh league stands in the menu once. The Taca da Liga, the Taca de Portugal, the FIBA Asia Champions Cup and the FIBA Oceania Championship stay closed on purpose until their right numbers are known.  
+Now: The Kazakh league stands in the menu once. The Taca da Liga, the Taca de Portugal, the FIBA Asia Champions Cup and the FIBA Oceania Championship were deleted for good (see note #454).  
 Where: `index.html`
 
 **#134 Message about an incomplete match list**  
@@ -2276,8 +2276,9 @@ Where: `index.html`
 
 **#454 Audit issue 25: Two pairs of leagues share one Sportradar competition id**  
 Before: FIBA Asia Champions Cup and FIBA Oceania Championship share Sportradar ut 949 (sids 6461); Portugal Taca da Liga and Taca de Portugal share ut 35647 (sids 137310), so one of each pair must be wrong.  
-Now: OWNER DECISION PENDING: mapping left unchanged on purpose. Public research 2026-12-25 (issue25-research.md) could not prove any correct ut id for the four competitions; the Portugal pair are proven two distinct Sportradar tournaments and both FIBA competitions are defunct (2015/2019). The four leagues stay closed (see note #133) until the owner gets the ids from Sportradar's coverage matrix / Competitions feed. Do not guess an id and do not re-audit this.  
-Where: `index.html`
+Now: The owner decided on 25 December 2026: delete them for good. All four are out of the menu, the Sportradar list, the thresholds and the averages; they had always been closed. No two leagues share a number any more. Basketball only: the other engines have no such pairs.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
 
 **#455 Audit issue 26: Lock storage fallback returns the stale value after a failed write or delete**  
 Before: When saving or deleting the unlock token fails in browser storage, reads return the old value instead of the fallback. A failed save keeps the new token only in memory but reads check storage first; a failed delete removes the memory copy while the stored token remains readable.  
@@ -3749,5 +3750,143 @@ Behaviour test: `tests/verified-fixes.test.mjs`
 **#736 A blank line is no line on the Auto Parlay list**  
 Before: A blank line was shown as nothing instead of the line in the pick, and one empty place in the bookmaker's list stopped the daily reading of the lines (worker/bb-line-history.js). Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
 Now: Only a real number is shown as the line; empty places are passed over.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#737 No winner market**  
+Before: The owner said on 25 December 2026: no winner market in any of the five engines. Baseball still predicted the winner of the game; ice hockey only named it in its list of allowed markets; the other three had none.  
+Now: No engine predicts, plays or books a market that is only on the winner. The handicap and Winner & Total stay. Winner picks of before that day keep their name and their result. Baseball still reads the bookmaker's chance on the winner, because its formula takes the expected margin from it.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#738 Freeing storage never deletes picks**  
+Before: When the small storage was full, the cleaner cut the saved picks down to the last 600, 200 or 60.  
+Now: The cleaner removes only copies and old lists; saved picks stay complete. Basketball only: no other engine has a cleaner that touched the picks.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#739 "Codes are in Booked codes below" only when there is a code**  
+Before: After a split where every booking failed, the line still sent you to codes that did not exist.  
+Now: The words stand there only when at least one code was made. The same in all five engines.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#740 A blocked pick is settled with its own line**  
+Before: Two blocked picks on one game and market got the same number, also when their lines or teams differed, so handicaps and Winner & Total were counted wrong.  
+Now: Each entry gets only the number that was worked out for it. Basketball only: no other engine keeps this list.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#741 The old settings panel is gone**  
+Before: An old settings panel was written over by the learning page before anyone could see it.  
+Now: The unused code is gone. Basketball and ice hockey only: the others never had it.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#742 Timers that were never set are gone**  
+Before: The team lists cancelled close timers that nothing ever started.  
+Now: The unused code is gone. Basketball and ice hockey only: the others never had it.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#743 Values that nobody reads are gone**  
+Before: Some values were written and never read (the number of plays of a game; in basketball also a reset command, a counter and a margin).  
+Now: They are gone. The same in all five engines.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#744 The closing line is read by itself**  
+Before: The page said "Auto-capture is on", but nothing ever started it: a closing line was read only after a tap.  
+Now: It starts 30 seconds after opening, every 90 seconds and when you come back to the app, only for open picks in the last 90 minutes. A closing line typed by hand is never written over. Basketball only: ice hockey already did this, and the other three have no closing-line reader.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#745 No game stands in the way of the others**  
+Before: Line checks always began with the games that start first, so four games without an answer kept every later game from ever being read.  
+Now: The games asked longest ago come first. Basketball and ice hockey only: the others have no closing-line reader. The line check of ice hockey reads up to 60 games at once and was right.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#746 The notification panel shows the real state**  
+Before: After turning notifications on, the panel still said "off" and the button still offered to turn them on, until it was closed and opened again.  
+Now: The two texts are written anew after every change. The same in all five engines.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#747 The copy button answers on the button you see**  
+Before: The learning page is drawn anew while it is copied, so "Copied" was written on a button that was no longer there.  
+Now: The answer is written on the button that stands there now. Basketball and ice hockey only: the others have no such button.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#748 The worst setting is judged by its upper limit**  
+Before: Best and worst setting were compared by the lower limit of both, so a difference counted as proven too early.  
+Now: The worst one is judged by its upper limit. Basketball and ice hockey only: the others do not compare settings this way.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#749 A losing streak counts games, not picks**  
+Before: Several picks on one game counted as several games in a row, so one bad evening looked like a streak.  
+Now: One pick per game and team counts. Basketball and ice hockey only: the others have no such row.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#750 A slow game no longer empties the open one**  
+Before: A game that was left while it was still loading could empty the boxes of the next game when it had been filled from saved statistics, and change its picks.  
+Now: A late answer of the game before is recognised and thrown away. Basketball only: no other engine has quarter boxes that are filled this way.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#751 120 games for every market**  
+Before: The page promised 120 settled games before a setting counts as proven; full game, team totals and handicap already passed with 60.  
+Now: 120 games for every market. Basketball only: the others already use one number.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#752 Best and weakest market need four picks from the start**  
+Before: A market with two picks took the first place and was then left out, so the report named nothing at all.  
+Now: Only markets and leagues with four settled picks are looked at. Basketball and ice hockey only: the others have no such report lines.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#753 What the team memory says about itself**  
+Before: The card named a list that was not there and said the memory is not used; the learner does use it.  
+Now: The card says what the memory really does. Basketball only: no other engine has this sentence.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#754 A setting without effect is gone**  
+Before: "Pace risk" stood in the list of settings, but nothing ever switched it on.  
+Now: The setting is gone. Basketball only.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#755 A game moved to another day moves on the list too**  
+Before: A game that was moved to the next day stayed on the list of the old day with its old prediction and was missing on the new day.  
+Now: It goes to the list of its new day and is predicted anew. A new hour on the same day changes nothing else. The same in all five engines.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#756 A failed learning run is not 100%**  
+Before: The bar stood at 100% when the run had ended with an error.  
+Now: An error shows 0%. Basketball and ice hockey only: the others have no such bar.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#757 The words about the settling server are right**  
+Before: The page said the server tries the oldest game first.  
+Now: It says what the server does: fewest tries first, then the newest game. Basketball only: no other engine has this text.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#758 A server function that nobody calls is gone**  
+Before: The server file held a function for the full-game line that nothing used.  
+Now: It is gone. Basketball only.  
+Where: `new-worker.js`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#759 A deleted league does not stay ticked**  
+Before: A league taken out of the engine could stay in the choice saved on a phone, where it can not be unticked.  
+Now: A league the engine does not know is dropped from the saved choice when the app opens. Basketball only: only here leagues were deleted.  
 Where: `index.html`  
 Behaviour test: `tests/verified-fixes.test.mjs`

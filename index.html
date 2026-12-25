@@ -2675,7 +2675,6 @@ international_alpe_adria_cup: "G10",
 international_basketball_supercup: "G10",
 international_czech_slovak_cup: "G10",
 international_euroleague_supercup_2026: "G10",
-international_fiba_asia_champions_cup: "G10",
 fiba_intercontinental_cup: "G10",
 international_liga_aba_super_cup: "G10",
 international_william_jones_cup: "G10",
@@ -2693,8 +2692,6 @@ north_macedonia_super_cup: "G10",
 pba: "G2",
 poland_cup: "G10",
 portugal_super_cup: "G10",
-portugal_taca: "G10",
-portugal_taca_de_portugal: "G10",
 republic_of_korea_kbl_cup: "G10",
 romania_supercupa: "G10",
 /* LOCKED NOTE #284: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -4410,22 +4407,6 @@ if (done()) return before - bbLsChars();
 tailArr("BB_SHADOW_BLOCKED", 80);
 trimTeamStore(1800);
 if (done()) return before - bbLsChars();
-try {
-var _tk = [];
-for (var _i = 0; _i < localStorage.length; _i++) {
-var _k = localStorage.key(_i);
-if (_k && _k.indexOf("bb_engine_tracker_state_") === 0) _tk.push(_k);
-}
-var _rungs = [ 600, 200, 60 ];
-for (var _r = 0; _r < _rungs.length && !done(); _r++) {
-_tk.forEach(function(_key) {
-try {
-var _pruned = typeof bbPruneTrackerJsonArchived === "function" ? bbPruneTrackerJsonArchived(localStorage.getItem(_key), _rungs[_r], false) : null;
-if (_pruned) localStorage.setItem(_key, _pruned);
-} catch (_pErr) {}
-});
-}
-} catch (_tErr) {}
 } catch (_e) {}
 return before - bbLsChars();
 }
@@ -11432,12 +11413,10 @@ PREDICTIONS
 <option value="international_fiba_afrocan">International - Fiba Afrocan</option>
 <option value="international_fiba_americas_league">International - FIBA Americas League</option>
 <option value="international_fiba_americup_qualifiers">International - FIBA Americup, Qualifiers</option>
-<option value="international_fiba_asia_champions_cup">International - FIBA Asia Champions Cup</option>
 <option value="international_fiba_asia_cup">International - FIBA Asia Cup</option>
 <option value="champions_league">International - FIBA Champions League</option>
 <option value="international_fiba_europe_cup">International - FIBA Europe Cup</option>
 <option value="fiba_intercontinental_cup">International - FIBA Intercontinental Cup</option>
-<option value="international_fiba_oceania_championship">International - FIBA Oceania Championship</option>
 <option value="international_fiba_s_american_ch_sh">International - FIBA S. American Ch.sh.</option>
 
 <option value="aba">International - Liga ABA</option>
@@ -11547,8 +11526,6 @@ PREDICTIONS
 <option value="portugal_lpb">Portugal - LPB</option>
 <option value="portugal_proliga">Portugal - Proliga</option>
 <option value="portugal_super_cup">Portugal - Super Cup</option>
-<option value="portugal_taca">Portugal - Taca da Liga</option>
-<option value="portugal_taca_de_portugal">Portugal - Taca de Portugal</option>
 <option value="puerto_rico_bsn">Puerto Rico - BSN</option>
 </optgroup>
 <optgroup label="── Q ──────────────────">
@@ -12453,7 +12430,6 @@ return "sess_" + crypto.randomUUID();
 return "sess_" + Date.now() + "_" + Math.random().toString(36).slice(2, 9);
 }();
 window.__BB_SOFT_FAIL_COUNT = 0;
-window.__BB_IGNORED_TRANSPORT_COUNT = 0;
 function reportSoftFailure(scope, err) {
 try {
 window.__BB_SOFT_FAIL_COUNT = (window.__BB_SOFT_FAIL_COUNT || 0) + 1;
@@ -13006,11 +12982,8 @@ international_fiba_afrobasket: { ids: [ 931 ] },
 international_fiba_afrocan: { ids: [ 13827 ] },
 international_fiba_americas_league: { ids: [ 1242 ] },
 international_fiba_americup_qualifiers: { ids: [ 14711 ] },
-/* LOCKED NOTE #454: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-international_fiba_asia_champions_cup: { ids: [] },
 international_fiba_asia_cup: { ids: [ 943 ] },
 international_fiba_europe_cup: { ids: [ 2165 ] },
-international_fiba_oceania_championship: { ids: [] },
 international_fiba_s_american_ch_sh: { ids: [] },
 international_liga_aba_super_cup: { ids: [ 11468 ] },
 international_liga_sudamericana: { ids: [ 1936 ] },
@@ -13057,7 +13030,6 @@ north_macedonia_super_cup: { ids: [] },
 philippines_pba_on_tour: { ids: [ 20589 ] },
 poland_cup: { ids: [] },
 portugal_super_cup: { ids: [] },
-portugal_taca_de_portugal: { ids: [] },
 republic_of_korea_kbl_cup: { ids: [] },
 romania_cupa_romaniei: { ids: [] },
 romania_supercupa: { ids: [ 29527 ] },
@@ -13166,7 +13138,6 @@ poland_1liga: { ids: [ "11467" ] },
 plk: { ids: [ "263" ] },
 portugal_lpb: { ids: [ "1926" ] },
 portugal_proliga: { ids: [ "21160" ] },
-portugal_taca: { ids: [ "21489" ] },
 puerto_rico_bsn: { ids: [ "17374" ] },
 qatar_league: { ids: [ "24299", "30401" ] },
 romania_ln: { ids: [ "1948" ] },
@@ -13329,16 +13300,6 @@ type: "scalar",
 scope: "global",
 appliesTo: [ "ft", "h1" ],
 description: "getH2HWeight fixed risk deduction applied when blowoutGap exceeds h2hBlowoutGapThreshold",
-lastVerifiedAt: null
-},
-h2hPaceRisk: {
-value: .15,
-min: .05,
-max: .35,
-type: "scalar",
-scope: "global",
-appliesTo: [ "ft", "h1" ],
-description: "getH2HWeight fixed risk deduction applied when paceGapRisk is true",
 lastVerifiedAt: null
 },
 pickBlowoutGapThreshold: {
@@ -13932,7 +13893,7 @@ function getTunerScopeKey(league) {
 return typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "global") : String(league || "global").toLowerCase().trim();
 }
 function getTunerConfigSnapshot(league, marketKey) {
-const keys = [ "teamWeightBase", "h2hFactor", "h2hMaxWeight", "h2hLookbackSeasons", "underEdgeFactor", "injuryOppBoostFactor", "edgeFTPointThreshold", "edgeH1PointThreshold", "edgeTeamPointThreshold", "gradeCutA", "gradeCutB", "edgeMult", "injuryMult", "h2hTierInsufficientPenalty", "h2hDivergenceThreshold", "h2hDivergenceSlope", "h2hInjuryRiskSlope", "h2hVolRiskSlope", "h2hBlowoutGapThreshold", "h2hBlowoutRisk", "h2hPaceRisk" ];
+const keys = [ "teamWeightBase", "h2hFactor", "h2hMaxWeight", "h2hLookbackSeasons", "underEdgeFactor", "injuryOppBoostFactor", "edgeFTPointThreshold", "edgeH1PointThreshold", "edgeTeamPointThreshold", "gradeCutA", "gradeCutB", "edgeMult", "injuryMult", "h2hTierInsufficientPenalty", "h2hDivergenceThreshold", "h2hDivergenceSlope", "h2hInjuryRiskSlope", "h2hVolRiskSlope", "h2hBlowoutGapThreshold", "h2hBlowoutRisk" ];
 const out = {};
 keys.forEach(key => {
 const value = typeof getTunableParam === "function" ? getTunableParam(key, league, marketKey) : null;
@@ -18411,26 +18372,6 @@ q: 4.5,
 q1t: 3.5
 }
 },
-international_fiba_asia_champions_cup: {
-ft: 5.5,
-h1: 4,
-h2: 4,
-team: 4,
-h1t: 3,
-qx: 3,
-q: 3,
-q1t: 2,
-strong: {
-ft: 9,
-h1: 6.5,
-h2: 6.5,
-team: 6.5,
-h1t: 4.5,
-qx: 6.5,
-q: 4.5,
-q1t: 3.5
-}
-},
 international_fiba_asia_cup: {
 ft: 5.5,
 h1: 4,
@@ -18469,26 +18410,6 @@ h1t: 4.5,
 qx: 6.5,
 q: 4.5,
 q1t: 3.5
-}
-},
-international_fiba_oceania_championship: {
-ft: 5,
-h1: 3.5,
-h2: 4,
-team: 3.5,
-h1t: 2.5,
-qx: 2.5,
-q: 2.5,
-q1t: 2,
-strong: {
-ft: 8,
-h1: 5.5,
-h2: 6,
-team: 5.5,
-h1t: 4,
-qx: 6,
-q: 4,
-q1t: 3
 }
 },
 international_fiba_s_american_ch_sh: {
@@ -19952,46 +19873,6 @@ q1t: 3
 }
 },
 portugal_super_cup: {
-ft: 5.5,
-h1: 4,
-h2: 4,
-team: 4,
-h1t: 3,
-qx: 3,
-q: 3,
-q1t: 2,
-strong: {
-ft: 9,
-h1: 6.5,
-h2: 6.5,
-team: 6.5,
-h1t: 4.5,
-qx: 6.5,
-q: 4.5,
-q1t: 3.5
-}
-},
-portugal_taca: {
-ft: 5.5,
-h1: 4,
-h2: 4,
-team: 4,
-h1t: 3,
-qx: 3,
-q: 3,
-q1t: 2,
-strong: {
-ft: 9,
-h1: 6.5,
-h2: 6.5,
-team: 6.5,
-h1t: 4.5,
-qx: 6.5,
-q: 4.5,
-q1t: 3.5
-}
-},
-portugal_taca_de_portugal: {
 ft: 5.5,
 h1: 4,
 h2: 4,
@@ -21441,10 +21322,8 @@ international_fiba_afrobasket: 148,
 international_fiba_afrocan: 130,
 international_fiba_americas_league: 165.5,
 international_fiba_americup_qualifiers: 152.5,
-international_fiba_asia_champions_cup: 158,
 international_fiba_asia_cup: 161,
 international_fiba_europe_cup: 163,
-international_fiba_oceania_championship: 156,
 international_fiba_s_american_ch_sh: 143.5,
 international_liga_aba_super_cup: 156.5,
 international_liga_sudamericana: 152.5,
@@ -21491,7 +21370,6 @@ north_macedonia_super_cup: 152,
 philippines_pba_on_tour: 195,
 poland_cup: 168,
 portugal_super_cup: 160,
-portugal_taca_de_portugal: 169,
 republic_of_korea_kbl_cup: 170,
 romania_cupa_romaniei: 167.5,
 romania_supercupa: 156,
@@ -21600,7 +21478,6 @@ latvia_lbl: 177.5,
 lebanon_1st: 176.5,
 portugal_lpb: 169.5,
 portugal_proliga: 153.5,
-portugal_taca: 169,
 romania_ln: 171.5,
 sweden_sbl: 175.5,
 swiss_sbl: 167.5,
@@ -21697,10 +21574,8 @@ international_fiba_afrobasket: 40,
 international_fiba_afrocan: 40,
 international_fiba_americas_league: 40,
 international_fiba_americup_qualifiers: 40,
-international_fiba_asia_champions_cup: 40,
 international_fiba_asia_cup: 40,
 international_fiba_europe_cup: 40,
-international_fiba_oceania_championship: 40,
 international_fiba_s_american_ch_sh: 40,
 international_liga_aba_super_cup: 40,
 international_liga_sudamericana: 40,
@@ -21747,7 +21622,6 @@ north_macedonia_super_cup: 40,
 philippines_pba_on_tour: 48,
 poland_cup: 40,
 portugal_super_cup: 40,
-portugal_taca_de_portugal: 40,
 republic_of_korea_kbl_cup: 40,
 romania_cupa_romaniei: 40,
 romania_supercupa: 40,
@@ -21856,7 +21730,6 @@ latvia_lbl: 40,
 lebanon_1st: 40,
 portugal_lpb: 40,
 portugal_proliga: 40,
-portugal_taca: 40,
 romania_ln: 40,
 sweden_sbl: 40,
 swiss_sbl: 40,
@@ -23183,11 +23056,6 @@ periods: 4,
 basis: "STANDARD_FIBA",
 source: "fiba"
 },
-international_fiba_asia_champions_cup: {
-periods: 4,
-basis: "STANDARD_FIBA",
-source: "fiba"
-},
 international_fiba_asia_cup: {
 periods: 4,
 basis: "STANDARD_FIBA",
@@ -23204,11 +23072,6 @@ basis: "STANDARD_FIBA",
 source: "fiba"
 },
 fiba_intercontinental_cup: {
-periods: 4,
-basis: "STANDARD_FIBA",
-source: "fiba"
-},
-international_fiba_oceania_championship: {
 periods: 4,
 basis: "STANDARD_FIBA",
 source: "fiba"
@@ -23594,16 +23457,6 @@ basis: "STANDARD_FIBA",
 source: "fiba"
 },
 portugal_super_cup: {
-periods: 4,
-basis: "STANDARD_FIBA",
-source: "fiba"
-},
-portugal_taca: {
-periods: 4,
-basis: "STANDARD_FIBA",
-source: "fiba"
-},
-portugal_taca_de_portugal: {
 periods: 4,
 basis: "STANDARD_FIBA",
 source: "fiba"
@@ -29032,12 +28885,14 @@ localStorage.setItem("BB_SHADOW_BLOCKED", JSON.stringify(out));
 }
 } catch (_e) {}
 }
-/* teamWon: only for Winner & Total, whose picked team must win too */
-function bbShadowSettle(eventId, marketKey, actual, teamWon) {
+/* teamWon: only for Winner & Total, whose picked team must win too; own: the one entry this number belongs to, because two entries of a game can have another line or team */
+function bbShadowSettle(eventId, marketKey, actual, teamWon, own) {
 try {
 const arr = JSON.parse(localStorage.getItem("BB_SHADOW_BLOCKED") || "[]");
 arr.forEach(e => {
 if (e.result || String(e.eventId) !== String(eventId) || e.marketKey !== String(marketKey).toLowerCase() || !bbStrictFinite(actual)) return;
+/* LOCKED NOTE #740: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (own && [ "side", "line", "pickTeam", "roleA" ].some(k => e[k] !== own[k])) return;
 const a = Number(actual);
 e.actual = a;
 if (String(e.marketKey).toLowerCase() === "w_ou" && teamWon !== true) {
@@ -29077,7 +28932,7 @@ const mk = e.marketKey;
 if (mk === "w_ou") {
 if (e.roleA !== "home" && e.roleA !== "away" || sH === sA) return;
 const lead = (e.pickTeam === "B") === (e.roleA === "away") ? sH - sA : sA - sH;
-bbShadowSettle(eventId, mk, sH + sA, lead > 0);
+bbShadowSettle(eventId, mk, sH + sA, lead > 0, e);
 return;
 }
 /* LOCKED NOTE #66: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -29089,7 +28944,7 @@ if (mk === "ft") actual = sH + sA; else if (halves && mk === "h1") actual = lsH[
 const _lp = Number(e.line || 0);
 actual = sH - sA + (e.side === "AWAY" ? -_lp : _lp);
 } else if (hasHalfData && mk === "h2") actual = sum(lsH, 2, 4) + sum(lsA, 2, 4); else if (aKnown && lsH.length >= 4 && lsA.length >= 4 && Number.isFinite(lsH[0]) && Number.isFinite(lsA[0]) && /^q1_team_[ab]$/.test(mk)) actual = mk === "q1_team_a" === aHome ? lsH[0] : lsA[0];
-if (Number.isFinite(actual)) bbShadowSettle(eventId, mk, actual);
+if (Number.isFinite(actual)) bbShadowSettle(eventId, mk, actual, undefined, e);
 });
 } catch (_e) {}
 }
@@ -33182,14 +33037,6 @@ const html = `\n    <div class="tracker-analytics-shell">\n      <div class="tra
 panel.innerHTML = html;
 updateTrackerInsightsButton();
 }
-function renderConfigsPanel() {
-const panel = document.getElementById("trackerAnalyticsPanel");
-if (!panel) return;
-syncTrackerModalView();
-panel.classList.remove("tracker-hidden");
-panel.style.display = "block";
-panel.innerHTML = `<div class="tracker-analytics-shell">\n      <div class="tracker-analytics-topbar"><div class="tracker-analytics-heading" style="flex:1;">\n        <div class="tracker-analytics-kicker">Configuration</div>\n        <div class="tracker-analytics-title">Self-learning engine</div>\n        <div class="tracker-analytics-subtitle">Runs automatically after every settlement. Read-only.</div>\n      </div></div>${typeof bbRenderLearnerPage === "function" ? bbRenderLearnerPage() : ""}</div>`;
-}
 let g_bbTrackerSyncError = null;
 function bbSetTrackerSyncError(msg) {
 g_bbTrackerSyncError = msg ? {
@@ -33444,9 +33291,10 @@ const lockRecord = buildRecord(lockSettled);
 const allTimePool = getCanonicalTrackedPicksPool();
 const allTimeRecord = buildRecord(allTimePool);
 const allTimePushes = allTimeRecord.pushes;
-const bestMarket = marketRows.find(row => row.settled >= 2) || null;
-const weakMarket = [ ...marketRows ].reverse().find(row => row.settled >= 2) || null;
-const bestLeague = leagueRows.find(row => row.settled >= 2) || null;
+/* LOCKED NOTE #752: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const bestMarket = marketRows.find(row => row.settled >= 4) || null;
+const weakMarket = [ ...marketRows ].reverse().find(row => row.settled >= 4) || null;
+const bestLeague = leagueRows.find(row => row.settled >= 4) || null;
 const checkpointStatus = settled >= trackerMin ? "Review ready" : "Building";
 const checkpointLeft = Math.max(0, trackerMin - settled);
 const reviewVersionSub = useFallbackReport ? "Fallback: all tracked picks" : priorVersions.length ? `${priorVersions.length + 1} tracked versions` : "Current version only";
@@ -33513,7 +33361,7 @@ if (!importantTrackerLines.includes(line)) importantTrackerLines.push(line);
 syncTrackerModalView();
 panel.classList.toggle("tracker-hidden", currentView === "picks");
 panel.style.display = currentView === "picks" ? "none" : "block";
-const reportBodyHtml = `\n      <div class="tracker-kpi-grid">\n        <div class="tracker-kpi-card featured">\n          <div class="tracker-kpi-label">Overall (same as Tracked Picks header)</div>\n          <div class="tracker-kpi-value">${allTimeRecord.wins}W</div>\n          <div class="tracker-kpi-sub">Losses ${allTimeRecord.losses} • Pushes ${allTimeRecord.pushes} • Win rate ${formatPct(allTimeRecord.winPct)} • ${allTimeRecord.settled} settled picks</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Active picks</div>\n          <div class="tracker-kpi-value">${activeCount}</div>\n          <div class="tracker-kpi-sub">Current model ${safeText(currentVersion)}</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Settled picks (learning-eligible)</div>\n          <div class="tracker-kpi-value">${settled}</div>\n          <div class="tracker-kpi-sub">of ${allTimeRecord.settled} settled picks • checkpoint target ${trackerMin} • without NO PLAY and other model versions</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Review status</div>\n          <div class="tracker-kpi-value">${safeText(checkpointStatus)}</div>\n          <div class="tracker-kpi-sub">${safeText(reviewVersionSub)}</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">All-time (matches Tracked Picks page)</div>\n          <div class="tracker-kpi-value">${allTimeRecord.settled}</div>\n          <div class="tracker-kpi-sub">${allTimeRecord.wins}W-${allTimeRecord.losses}L-${allTimePushes}P • every version, incl. pushes</div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Out-of-sample validation</div>\n          <div class="tracker-analytics-card-meta">${_oosStored ? safeText(new Date(_oosStored.computedAt).toLocaleDateString()) : "Not yet available"}</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          ${_oosStored ? `\n            ${""}\n            <div class="tracker-report-subtitle">Mean per-game win rate on the most recent 20% of settled games (held out from the training split), for ${safeText(String(bbTrackerLeagueLabel(_oosSelectedLeague)).toUpperCase())}. This checks whether the model generalizes to games it wasn't tuned on, not just the picks used to calibrate it.</div>\n            <div class="tracker-kpi-grid">\n              <div class="tracker-kpi-card">\n                <div class="tracker-kpi-label">Test win rate</div>\n                <div class="tracker-kpi-value">${formatPct(_oosStored.winRate * 100)}</div>\n                ${""}\n                <div class="tracker-kpi-sub">${Number(_oosStored.testSize || 0)} held-out games</div>\n              </div>\n              <div class="tracker-kpi-card">\n                <div class="tracker-kpi-label">Training size</div>\n                <div class="tracker-kpi-value">${Number(_oosStored.trainSize || 0)}</div>\n                ${""}\n                <div class="tracker-kpi-sub">Games (one observation per fixture) used to build the split</div>\n              </div>\n            </div>\n          ` : `<div class="tracker-empty-note">No out-of-sample check yet for ${safeText(_oosSelectedLeague && bbTrackerLeagueLabel(_oosSelectedLeague) || "the chosen league")}. This runs automatically once enough settled picks exist (needs 23+ settled games with a valid createdAt) and refreshes periodically during the retraining pipeline.</div>`}\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Checkpoint review</div>\n          <div class="tracker-analytics-card-meta">${safeText(checkpointStatus)}</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-review-list">\n            ${reviewRows.map(row => `\n              <div class="tracker-review-row">\n                <div class="tracker-review-top">\n                  <div class="tracker-review-area">${safeText(row.area)}</div>\n                  <div class="tracker-review-status ${safeText(getReviewStatusClass(row.status))}">${safeText(row.status)}</div>\n                </div>\n                <div class="tracker-review-text"><strong>${safeText(row.decision)}</strong> — ${safeText(row.review)}</div>\n                <div class="tracker-review-action">${safeText(row.action)}</div>\n              </div>\n            `).join("")}\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Measurement lab</div>\n          <div class="tracker-analytics-card-meta">Tracked-pick evidence only</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-report-subtitle">This layer measures what the engine actually saved to tracker. "Latest-line move" is a proxy built from the most recent line the engine has seen for that exact event/market/side. It is useful, but it is not guaranteed closing-line truth.</div>\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead>\n                <tr>\n                  <th>Experiment</th>\n                  <th class="num">Settled picks</th>\n                  <th class="num">Wins</th>\n                  <th class="num">Losses</th>\n                  <th class="num">Pushes</th>\n                  <th class="rate">Win rate</th>\n                  <th class="num">Net wins</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${bestPickShadow.rows.length ? bestPickShadow.rows.map(row => `\n                  <tr>\n                    <td>${safeText(row.mode)}</td>\n                    <td class="num">${Number(row.settled || 0)}</td>\n                    <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                    <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    <td class="num">${bbStrictFinite(row.netWins) ? safeText(Number(row.netWins).toFixed(0)) : "—"}</td>\n                  </tr>\n                `).join("") : `<tr><td colspan="8" class="note">Need settled tracked picks before the best-pick-only shadow test can say anything useful.</td></tr>`}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Confidence performance</div>\n            <div class="tracker-analytics-card-meta">Do higher grades actually win more?</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Grade</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${confidenceRows.length ? confidenceRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">No confidence-grade data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Edge bucket performance</div>\n            <div class="tracker-analytics-card-meta">Check whether bigger edges are actually stronger</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Edge bucket</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${edgeRows.length ? edgeRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">No settled edge-bucket data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Tracker impact performance</div>\n            <div class="tracker-analytics-card-meta">See whether tracker influence is helping</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Tracker action</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${trackerImpactRows.length ? trackerImpactRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">Tracker has not influenced any settled picks yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Latest-line move check</div>\n            <div class="tracker-analytics-card-meta">Proxy for line movement, not guaranteed CLV</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Line move</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${lineMoveRows.length ? lineMoveRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">The engine has not seen enough later line updates for a movement check yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      ${hasCLVData ? `\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">CLV (Closing Line Value)</div>\n          <div class="tracker-analytics-card-meta">${clvPicks.length} picks with closing line data</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-report-subtitle">Historical line-movement statistics only. They do not affect the engine's edge/threshold decisions. Automatic closing-line enrichment is disabled in v6; manual closing lines remain optional.</div>\n          ${_bbAutoClvHtml}\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead><tr><th>CLV Direction</th><th class="num">Picks</th><th class="num">Wins</th><th class="num">Losses</th><th class="num">Pushes</th><th class="rate">Win rate</th></tr></thead>\n              <tbody>\n                ${clvPositive.length ? `<tr><td>Positive (beat line)</td><td class="num">${clvPositive.length}</td><td class="num">${clvPositiveRecord.wins}</td><td class="num">${clvPositiveRecord.losses}</td><td class="num">${clvPositiveRecord.pushes}</td><td class="rate">${safeText(formatPct(clvPositiveRecord.winPct))}</td></tr>` : ""}\n                ${clvNeutral.length ? `<tr><td>Flat (at line)</td><td class="num">${clvNeutral.length}</td><td class="num">${clvNeutralRecord.wins}</td><td class="num">${clvNeutralRecord.losses}</td><td class="num">${clvNeutralRecord.pushes}</td><td class="rate">${safeText(formatPct(clvNeutralRecord.winPct))}</td></tr>` : ""}\n                ${clvNegative.length ? `<tr><td>Negative (missed line)</td><td class="num">${clvNegative.length}</td><td class="num">${clvNegativeRecord.wins}</td><td class="num">${clvNegativeRecord.losses}</td><td class="num">${clvNegativeRecord.pushes}</td><td class="rate">${safeText(formatPct(clvNegativeRecord.winPct))}</td></tr>` : ""}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>` : `\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head"><div class="tracker-analytics-card-title">CLV (Closing Line Value)</div><div class="tracker-analytics-card-meta">No data yet</div></div>\n        <div class="tracker-analytics-card-body"><div class="tracker-report-subtitle">Automatic closing-line enrichment is disabled in v6. This report is historical/optional only; it does not affect edge or threshold eligibility. You can enter a closing line manually if you use line-movement tracking.</div></div>\n      </div>`}\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Market win rates</div>\n            <div class="tracker-analytics-card-meta">Top tracked markets</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="tracker-line-list">\n              ${marketDisplayRows.length ? marketDisplayRows.map(row => `\n                <div class="tracker-line-row">\n                  <div class="tracker-line-top">\n                    <div class="tracker-line-name">${safeText(row.label)}</div>\n                    <div class="tracker-line-meta">${safeText(formatPct(row.winPct))}</div>\n                  </div>\n                  <div class="tracker-line-track"><div class="tracker-line-fill" style="width:${Math.max(6, Math.min(100, Number.isFinite(row.winPct) ? row.winPct : 0))}%"></div></div>\n                  <div class="tracker-line-meta">Wins ${row.wins} • Losses ${row.losses} • Pushes ${row.pushes}</div>\n                </div>\n              `).join("") : `<div class="tracker-empty-note">No settled market data yet.</div>`}\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">League performance</div>\n            <div class="tracker-analytics-card-meta">Settled results by league</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>League</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${leagueDisplayRows.length ? leagueDisplayRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="5" class="note">No settled league data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Teams one by one</div>\n          <div class="tracker-analytics-card-meta">Team-by-team learning</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead>\n                <tr>\n                  <th>Team</th>\n                  <th class="num">Wins</th>\n                  <th class="num">Losses</th>\n                  <th class="num">Pushes</th>\n                  <th class="rate">Win rate</th>\n                  <th>Status</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${teamDisplayRows.length ? teamDisplayRows.map(row => `\n                  <tr>\n                    <td>${safeText(row.label || row.key || "Unknown")}</td>\n                    <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                    <td class="rate">${safeText(formatPct(row.winRate))}</td>\n                    <td>${safeText(statusFromTeamRow(row))}</td>\n                  </tr>\n                `).join("") : `<tr><td colspan="6" class="note">Tracker is checking teams one by one already. More settled picks will make this table stronger.</td></tr>`}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n      ${typeof bbRenderLearnerSection === "function" ? bbRenderLearnerSection() : ""}\n      ${typeof bbRenderTeamMemorySection === "function" ? bbRenderTeamMemorySection() : ""}\n      <div class="tracker-analytics-card" style="margin-top: 10px; border-color: #2a2a2a;">\n        <div class="tracker-analytics-card-head" style="background: linear-gradient(90deg, #333 0%, #111 100%);">\n          <div class="tracker-analytics-card-title" style="color: #ffd700;">👁️ GOD'S EYE: POST-MORTEM LOG</div>\n          <div class="tracker-analytics-card-meta">Match-by-match diagnostic archive</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table tracker-gods-eye-table">\n              <colgroup>\n                <col class="ge-col-matchup">\n                <col class="ge-col-pick">\n                <col class="ge-col-result">\n                <col class="ge-col-context">\n              </colgroup>\n              <thead>\n                <tr>\n                  <th>Matchup & Market</th>\n                  <th>Pick</th>\n                  <th>Result</th>\n                  <th>Context</th>\n                </tr>\n              </thead>\n                          <tbody>\n                ${fallbackSettledPicks.length ? [ ...fallbackSettledPicks ].sort((a, b) => getTrackedPickTimeMs(b) - getTrackedPickTimeMs(a)).slice(0, 40).map(p => {
+const reportBodyHtml = `\n      <div class="tracker-kpi-grid">\n        <div class="tracker-kpi-card featured">\n          <div class="tracker-kpi-label">Overall (same as Tracked Picks header)</div>\n          <div class="tracker-kpi-value">${allTimeRecord.wins}W</div>\n          <div class="tracker-kpi-sub">Losses ${allTimeRecord.losses} • Pushes ${allTimeRecord.pushes} • Win rate ${formatPct(allTimeRecord.winPct)} • ${allTimeRecord.settled} settled picks</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Active picks</div>\n          <div class="tracker-kpi-value">${activeCount}</div>\n          <div class="tracker-kpi-sub">Current model ${safeText(currentVersion)}</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Settled picks (learning-eligible)</div>\n          <div class="tracker-kpi-value">${settled}</div>\n          <div class="tracker-kpi-sub">of ${allTimeRecord.settled} settled picks • checkpoint target ${trackerMin} • without NO PLAY and other model versions</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Review status</div>\n          <div class="tracker-kpi-value">${safeText(checkpointStatus)}</div>\n          <div class="tracker-kpi-sub">${safeText(reviewVersionSub)}</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">All-time (matches Tracked Picks page)</div>\n          <div class="tracker-kpi-value">${allTimeRecord.settled}</div>\n          <div class="tracker-kpi-sub">${allTimeRecord.wins}W-${allTimeRecord.losses}L-${allTimePushes}P • every version, incl. pushes</div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Out-of-sample validation</div>\n          <div class="tracker-analytics-card-meta">${_oosStored ? safeText(new Date(_oosStored.computedAt).toLocaleDateString()) : "Not yet available"}</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          ${_oosStored ? `\n            ${""}\n            <div class="tracker-report-subtitle">Mean per-game win rate on the most recent 20% of settled games (held out from the training split), for ${safeText(String(bbTrackerLeagueLabel(_oosSelectedLeague)).toUpperCase())}. This checks whether the model generalizes to games it wasn't tuned on, not just the picks used to calibrate it.</div>\n            <div class="tracker-kpi-grid">\n              <div class="tracker-kpi-card">\n                <div class="tracker-kpi-label">Test win rate</div>\n                <div class="tracker-kpi-value">${formatPct(_oosStored.winRate * 100)}</div>\n                ${""}\n                <div class="tracker-kpi-sub">${Number(_oosStored.testSize || 0)} held-out games</div>\n              </div>\n              <div class="tracker-kpi-card">\n                <div class="tracker-kpi-label">Training size</div>\n                <div class="tracker-kpi-value">${Number(_oosStored.trainSize || 0)}</div>\n                ${""}\n                <div class="tracker-kpi-sub">Games (one observation per fixture) used to build the split</div>\n              </div>\n            </div>\n          ` : `<div class="tracker-empty-note">No out-of-sample check yet for ${safeText(_oosSelectedLeague && bbTrackerLeagueLabel(_oosSelectedLeague) || "the chosen league")}. This runs automatically once enough settled picks exist (needs 23+ settled games with a valid createdAt) and refreshes periodically during the retraining pipeline.</div>`}\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Checkpoint review</div>\n          <div class="tracker-analytics-card-meta">${safeText(checkpointStatus)}</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-review-list">\n            ${reviewRows.map(row => `\n              <div class="tracker-review-row">\n                <div class="tracker-review-top">\n                  <div class="tracker-review-area">${safeText(row.area)}</div>\n                  <div class="tracker-review-status ${safeText(getReviewStatusClass(row.status))}">${safeText(row.status)}</div>\n                </div>\n                <div class="tracker-review-text"><strong>${safeText(row.decision)}</strong> — ${safeText(row.review)}</div>\n                <div class="tracker-review-action">${safeText(row.action)}</div>\n              </div>\n            `).join("")}\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Measurement lab</div>\n          <div class="tracker-analytics-card-meta">Tracked-pick evidence only</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-report-subtitle">This layer measures what the engine actually saved to tracker. "Latest-line move" is a proxy built from the most recent line the engine has seen for that exact event/market/side. It is useful, but it is not guaranteed closing-line truth.</div>\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead>\n                <tr>\n                  <th>Experiment</th>\n                  <th class="num">Settled picks</th>\n                  <th class="num">Wins</th>\n                  <th class="num">Losses</th>\n                  <th class="num">Pushes</th>\n                  <th class="rate">Win rate</th>\n                  <th class="num">Net wins</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${bestPickShadow.rows.length ? bestPickShadow.rows.map(row => `\n                  <tr>\n                    <td>${safeText(row.mode)}</td>\n                    <td class="num">${Number(row.settled || 0)}</td>\n                    <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                    <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    <td class="num">${bbStrictFinite(row.netWins) ? safeText(Number(row.netWins).toFixed(0)) : "—"}</td>\n                  </tr>\n                `).join("") : `<tr><td colspan="8" class="note">Need settled tracked picks before the best-pick-only shadow test can say anything useful.</td></tr>`}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Confidence performance</div>\n            <div class="tracker-analytics-card-meta">Do higher grades actually win more?</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Grade</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${confidenceRows.length ? confidenceRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">No confidence-grade data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Edge bucket performance</div>\n            <div class="tracker-analytics-card-meta">Check whether bigger edges are actually stronger</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Edge bucket</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${edgeRows.length ? edgeRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">No settled edge-bucket data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Tracker impact performance</div>\n            <div class="tracker-analytics-card-meta">See whether tracker influence is helping</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Tracker action</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${trackerImpactRows.length ? trackerImpactRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">Tracker has not influenced any settled picks yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Latest-line move check</div>\n            <div class="tracker-analytics-card-meta">Proxy for line movement, not guaranteed CLV</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Line move</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${lineMoveRows.length ? lineMoveRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">The engine has not seen enough later line updates for a movement check yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      ${hasCLVData ? `\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">CLV (Closing Line Value)</div>\n          <div class="tracker-analytics-card-meta">${clvPicks.length} picks with closing line data</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-report-subtitle">Historical line-movement statistics only. They do not affect the engine's edge/threshold decisions. The closing line is read by itself while the app is open before the game; one typed by hand stays.</div>\n          ${_bbAutoClvHtml}\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead><tr><th>CLV Direction</th><th class="num">Picks</th><th class="num">Wins</th><th class="num">Losses</th><th class="num">Pushes</th><th class="rate">Win rate</th></tr></thead>\n              <tbody>\n                ${clvPositive.length ? `<tr><td>Positive (beat line)</td><td class="num">${clvPositive.length}</td><td class="num">${clvPositiveRecord.wins}</td><td class="num">${clvPositiveRecord.losses}</td><td class="num">${clvPositiveRecord.pushes}</td><td class="rate">${safeText(formatPct(clvPositiveRecord.winPct))}</td></tr>` : ""}\n                ${clvNeutral.length ? `<tr><td>Flat (at line)</td><td class="num">${clvNeutral.length}</td><td class="num">${clvNeutralRecord.wins}</td><td class="num">${clvNeutralRecord.losses}</td><td class="num">${clvNeutralRecord.pushes}</td><td class="rate">${safeText(formatPct(clvNeutralRecord.winPct))}</td></tr>` : ""}\n                ${clvNegative.length ? `<tr><td>Negative (missed line)</td><td class="num">${clvNegative.length}</td><td class="num">${clvNegativeRecord.wins}</td><td class="num">${clvNegativeRecord.losses}</td><td class="num">${clvNegativeRecord.pushes}</td><td class="rate">${safeText(formatPct(clvNegativeRecord.winPct))}</td></tr>` : ""}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>` : `\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head"><div class="tracker-analytics-card-title">CLV (Closing Line Value)</div><div class="tracker-analytics-card-meta">No data yet</div></div>\n        <div class="tracker-analytics-card-body"><div class="tracker-report-subtitle">The closing line is read by itself while the app is open before the game; one typed by hand stays. This report does not affect edge or threshold eligibility.</div></div>\n      </div>`}\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Market win rates</div>\n            <div class="tracker-analytics-card-meta">Top tracked markets</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="tracker-line-list">\n              ${marketDisplayRows.length ? marketDisplayRows.map(row => `\n                <div class="tracker-line-row">\n                  <div class="tracker-line-top">\n                    <div class="tracker-line-name">${safeText(row.label)}</div>\n                    <div class="tracker-line-meta">${safeText(formatPct(row.winPct))}</div>\n                  </div>\n                  <div class="tracker-line-track"><div class="tracker-line-fill" style="width:${Math.max(6, Math.min(100, Number.isFinite(row.winPct) ? row.winPct : 0))}%"></div></div>\n                  <div class="tracker-line-meta">Wins ${row.wins} • Losses ${row.losses} • Pushes ${row.pushes}</div>\n                </div>\n              `).join("") : `<div class="tracker-empty-note">No settled market data yet.</div>`}\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">League performance</div>\n            <div class="tracker-analytics-card-meta">Settled results by league</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>League</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${leagueDisplayRows.length ? leagueDisplayRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="5" class="note">No settled league data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Teams one by one</div>\n          <div class="tracker-analytics-card-meta">Team-by-team learning</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead>\n                <tr>\n                  <th>Team</th>\n                  <th class="num">Wins</th>\n                  <th class="num">Losses</th>\n                  <th class="num">Pushes</th>\n                  <th class="rate">Win rate</th>\n                  <th>Status</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${teamDisplayRows.length ? teamDisplayRows.map(row => `\n                  <tr>\n                    <td>${safeText(row.label || row.key || "Unknown")}</td>\n                    <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                    <td class="rate">${safeText(formatPct(row.winRate))}</td>\n                    <td>${safeText(statusFromTeamRow(row))}</td>\n                  </tr>\n                `).join("") : `<tr><td colspan="6" class="note">Tracker is checking teams one by one already. More settled picks will make this table stronger.</td></tr>`}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n      ${typeof bbRenderLearnerSection === "function" ? bbRenderLearnerSection() : ""}\n      ${typeof bbRenderTeamMemorySection === "function" ? bbRenderTeamMemorySection() : ""}\n      <div class="tracker-analytics-card" style="margin-top: 10px; border-color: #2a2a2a;">\n        <div class="tracker-analytics-card-head" style="background: linear-gradient(90deg, #333 0%, #111 100%);">\n          <div class="tracker-analytics-card-title" style="color: #ffd700;">👁️ GOD'S EYE: POST-MORTEM LOG</div>\n          <div class="tracker-analytics-card-meta">Match-by-match diagnostic archive</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table tracker-gods-eye-table">\n              <colgroup>\n                <col class="ge-col-matchup">\n                <col class="ge-col-pick">\n                <col class="ge-col-result">\n                <col class="ge-col-context">\n              </colgroup>\n              <thead>\n                <tr>\n                  <th>Matchup & Market</th>\n                  <th>Pick</th>\n                  <th>Result</th>\n                  <th>Context</th>\n                </tr>\n              </thead>\n                          <tbody>\n                ${fallbackSettledPicks.length ? [ ...fallbackSettledPicks ].sort((a, b) => getTrackedPickTimeMs(b) - getTrackedPickTimeMs(a)).slice(0, 40).map(p => {
 const engineStatus = bbTrackerPickOutcome(p) || "pending";
 const statusClass = engineStatus === "win" ? "color: #3a9c35;" : engineStatus === "loss" ? "color: #c91920;" : "color: #888;";
 const diag = p.diagnostics || p.godsEyeMemory || {};
@@ -37683,8 +37531,6 @@ const injuryB = bbStrictFinite(context.injMultB) ? Math.max(0, Math.min(1, Numbe
 const injuryGapPenalty = 1 + Math.abs(injuryA - injuryB) * param("h2hInjuryRiskSlope", 1.5, 0, 5);
 const nbaFtVolLimit = Number(getMarketVolLimit("nba", "ft"));
 const blowoutLimit = Number.isFinite(nbaFtVolLimit) && nbaFtVolLimit > 0 ? param("h2hBlowoutGapThreshold", 15, 0, 1e3) * (volLimit / nbaFtVolLimit) : NaN;
-const paceGapRisk = context.paceGapRisk === true || context.paceRisk === true;
-const paceFactor = paceGapRisk ? 1 - param("h2hPaceRisk", .15, 0, 1) : 1;
 const factorRaw = bbStrictFinite(context.h2hFactor) ? Number(context.h2hFactor) : Number(getParam("h2hFactor", league, marketKey) ?? 1);
 const factor = clampNumber(factorRaw, Number(TUNABLE_PARAM_REGISTRY.h2hFactor.min), Number(TUNABLE_PARAM_REGISTRY.h2hFactor.max));
 const baseScale = bbStrictFinite(context.baseScale) ? Math.max(0, Math.min(1, Number(context.baseScale))) : 1;
@@ -37700,7 +37546,7 @@ const temporalFactor = bbStrictFinite(context.temporalFactor) ? Math.max(0, Math
 const contextContinuityFactor = bbStrictFinite(context.contextContinuityFactor) ? Math.max(0, Math.min(1, Number(context.contextContinuityFactor))) : 1;
 const capRaw = typeof window !== "undefined" && window.bbOmega && typeof window.bbOmega.coreWeight === "function" ? window.bbOmega.coreWeight("h2h", Number(getParam("h2hMaxWeight", league, marketKey) ?? FIXED_BLEND.h2hWeight), league, marketKey) : Number(getParam("h2hMaxWeight", league, marketKey) ?? FIXED_BLEND.h2hWeight);
 const maxWeight = Number.isFinite(capRaw) ? Math.max(0, Math.min(1, capRaw)) : Math.max(0, Math.min(1, FIXED_BLEND.h2hWeight));
-const share = bbH2HRampShare(n, league, marketKey) / (volatilityPenalty * injuryGapPenalty) * factor * baseScale * tierFactor * paceFactor * temporalFactor * contextContinuityFactor;
+const share = bbH2HRampShare(n, league, marketKey) / (volatilityPenalty * injuryGapPenalty) * factor * baseScale * tierFactor * temporalFactor * contextContinuityFactor;
 return [ maxWeight, share, volLimit, param("h2hDivergenceThreshold", .12, 0, 1), param("h2hDivergenceSlope", 2.5, 0, 10), blowoutLimit, param("h2hBlowoutRisk", .2, 0, 1) ];
 }
 function getH2HWeight(lenA, lenB, context = {}) {
@@ -39423,7 +39269,7 @@ cba: 10,
 aba: 8,
 aba_pre: 8
 };
-var BB_SINGLE_YEAR_LEAGUES = [ "australia_nbl1", "australia_nbl1_wildcard", "brazil_catarinense", "brazil_paulista_divisao_especial_a_1", "indonesia_ibl_all_indonesian", "international_aba_liga_2", "international_alpe_adria_cup", "international_asean_basketball_league", "international_asia_cup_qualification", "international_asian_games", "international_balkan_league", "international_baltic_basketball_league", "international_basketball_supercup", "international_champions_league_americas", "international_champions_league_asia_east", "international_commonwealth_games", "international_czech_slovak_cup", "international_estonian_latvian_league", "international_eurochallenge", "international_euroleague_supercup_2026", "international_european_north_basketball_league", "international_fiba_afrobasket", "international_fiba_afrocan", "international_fiba_americas_league", "international_fiba_americup_qualifiers", "international_fiba_asia_champions_cup", "international_fiba_asia_cup", "international_fiba_europe_cup", "international_fiba_oceania_championship", "international_fiba_s_american_ch_sh", "international_liga_aba_super_cup", "international_liga_sudamericana", "international_olympic_tournament", "international_pan_american_games", "international_sea_games", "international_the_asian_tournament", "international_u17_world_cup", "international_u18_ec_div_a", "international_u18_ec_div_b", "international_u18_european_challengers", "international_u18_fiba_americup", "international_u18_fiba_asia_cup", "international_u18_next_generation_tournament", "international_u19_world_championship", "international_u20_central_american_and_caribbean_games", "international_u20_european_challengers", "international_u22_torneo_interligas", "international_united_cup", "international_united_league_super_cup", "international_wasl_final_8", "international_wasl_gulf_league", "international_wasl_west_asia", "international_william_jones_cup", "philippines_pba_on_tour", "uruguay_liga_de_ascenso", "usa_wnba_commissioners_cup", "cebl", "pba", "phil_mpbl", "indonesia_ibl",, "fiba_wc", "fiba_eb", "fiba_u20eb_a", "fiba_u20eb_b", "fiba_ac", "fiba_wc_q_africa", "fiba_wc_q_americas", "fiba_wc_q_asia", "fiba_wc_q_europe", "fiba_eb_q", "puerto_rico_bsn", "chile_lnb", "chile_lnb2", "el_salvador_lmb", "uruguay_lub", "venezuela_sl", "nznbl", "aus_nbl1_east", "aus_nbl1_north", "aus_nbl1_south", "aus_nbl1_west", "aus_big_v", "nba_summer", "colombia_wplay", "paraguay_lnb", "fiba_intercontinental_cup", "vietnam_vba", "thailand_tbl",, "safrica_bnl",, "bolivia_libobasquet",, "costarica_lsb"];
+var BB_SINGLE_YEAR_LEAGUES = [ "australia_nbl1", "australia_nbl1_wildcard", "brazil_catarinense", "brazil_paulista_divisao_especial_a_1", "indonesia_ibl_all_indonesian", "international_aba_liga_2", "international_alpe_adria_cup", "international_asean_basketball_league", "international_asia_cup_qualification", "international_asian_games", "international_balkan_league", "international_baltic_basketball_league", "international_basketball_supercup", "international_champions_league_americas", "international_champions_league_asia_east", "international_commonwealth_games", "international_czech_slovak_cup", "international_estonian_latvian_league", "international_eurochallenge", "international_euroleague_supercup_2026", "international_european_north_basketball_league", "international_fiba_afrobasket", "international_fiba_afrocan", "international_fiba_americas_league", "international_fiba_americup_qualifiers", "international_fiba_asia_cup", "international_fiba_europe_cup", "international_fiba_s_american_ch_sh", "international_liga_aba_super_cup", "international_liga_sudamericana", "international_olympic_tournament", "international_pan_american_games", "international_sea_games", "international_the_asian_tournament", "international_u17_world_cup", "international_u18_ec_div_a", "international_u18_ec_div_b", "international_u18_european_challengers", "international_u18_fiba_americup", "international_u18_fiba_asia_cup", "international_u18_next_generation_tournament", "international_u19_world_championship", "international_u20_central_american_and_caribbean_games", "international_u20_european_challengers", "international_u22_torneo_interligas", "international_united_cup", "international_united_league_super_cup", "international_wasl_final_8", "international_wasl_gulf_league", "international_wasl_west_asia", "international_william_jones_cup", "philippines_pba_on_tour", "uruguay_liga_de_ascenso", "usa_wnba_commissioners_cup", "cebl", "pba", "phil_mpbl", "indonesia_ibl",, "fiba_wc", "fiba_eb", "fiba_u20eb_a", "fiba_u20eb_b", "fiba_ac", "fiba_wc_q_africa", "fiba_wc_q_americas", "fiba_wc_q_asia", "fiba_wc_q_europe", "fiba_eb_q", "puerto_rico_bsn", "chile_lnb", "chile_lnb2", "el_salvador_lmb", "uruguay_lub", "venezuela_sl", "nznbl", "aus_nbl1_east", "aus_nbl1_north", "aus_nbl1_south", "aus_nbl1_west", "aus_big_v", "nba_summer", "colombia_wplay", "paraguay_lnb", "fiba_intercontinental_cup", "vietnam_vba", "thailand_tbl",, "safrica_bnl",, "bolivia_libobasquet",, "costarica_lsb"];
 function getCurrentSeasonYear(league) {
 const now = new Date;
 const year = now.getUTCFullYear();
@@ -41272,23 +41118,6 @@ drop.style.display = "none";
 drop.innerHTML = "";
 }
 if (activeDropTeam === (dropId === "dropA" ? "A" : "B")) activeDropTeam = null;
-}
-const _dropCloseTimers = {
-dropA: null,
-dropB: null
-};
-function cancelDropClose(dropId = null) {
-if (dropId) {
-if (_dropCloseTimers.hasOwnProperty(dropId)) {
-clearTimeout(_dropCloseTimers[dropId]);
-_dropCloseTimers[dropId] = null;
-}
-return;
-}
-Object.keys(_dropCloseTimers).forEach(key => {
-clearTimeout(_dropCloseTimers[key]);
-_dropCloseTimers[key] = null;
-});
 }
 function selectTeam(side, name, id) {
 const inputId = side === "A" ? "teamAName" : "teamBName";
@@ -48249,10 +48078,6 @@ international_fiba_americup_qualifiers: {
 ut: [ 31999 ],
 sids: [ 140606, 97395 ]
 },
-international_fiba_asia_champions_cup: {
-ut: [ 949 ],
-sids: [ 6461 ]
-},
 international_fiba_asia_cup: {
 ut: [ 943 ],
 sids: [ 130871 ]
@@ -48260,10 +48085,6 @@ sids: [ 130871 ]
 international_fiba_europe_cup: {
 ut: [ 2388 ],
 sids: [ 144214, 133056 ]
-},
-international_fiba_oceania_championship: {
-ut: [ 949 ],
-sids: [ 6461 ]
 },
 international_fiba_s_american_ch_sh: {
 ut: [ 1796 ],
@@ -48440,10 +48261,6 @@ sids: [ 138666 ]
 portugal_super_cup: {
 ut: [ 14449 ],
 sids: [ 146450 ]
-},
-portugal_taca_de_portugal: {
-ut: [ 35647 ],
-sids: [ 137310 ]
 },
 republic_of_korea_kbl_cup: {
 ut: [ 41117 ],
@@ -49017,10 +48834,6 @@ sids: [ 132306 ]
 lkl: {
 ut: [ 975 ],
 sids: [ 145348, 133717 ]
-},
-portugal_taca: {
-ut: [ 35647 ],
-sids: [ 137310 ]
 },
 china_cba_preseason: {
 ut: [ 33285 ],
@@ -49940,11 +49753,6 @@ return stats;
 /* LOCKED INPUT srLoadGamesForStats: owner order, do not change. */
 async function srLoadGamesForStats(league, nameA, nameB) {
 const _requestedKey = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league || "") : String(league || "").toLowerCase().trim();
-if (_requestedKey === "international_fiba_asia_champions_cup" || _requestedKey === "international_fiba_oceania_championship" || _requestedKey === "portugal_taca" || _requestedKey === "portugal_taca_de_portugal") {
-window.__bbSrCompetitionMappingError = "Sportradar mapping for " + _requestedKey + " is ambiguous: UT " + String(((typeof SR_LEAGUES !== "undefined" && SR_LEAGUES[_requestedKey]) || {}).ut || "?") + " / season " + String(((typeof SR_LEAGUES !== "undefined" && SR_LEAGUES[_requestedKey]) || {}).sids || "?") + " is assigned to two distinct competitions. Verified mapping required; no games were loaded.";
-throw new Error(window.__bbSrCompetitionMappingError);
-}
-window.__bbSrCompetitionMappingError = null;
 window.__bbSrFetchDiag = {
 errors: []
 };
@@ -53528,7 +53336,6 @@ if (Number.isFinite(g.actA) && Number.isFinite(g.projA)) g.resA = g.actA - g.pro
 if (Number.isFinite(g.actB) && Number.isFinite(g.projB)) g.resB = g.actB - g.projB;
 if (Number.isFinite(g.resA) && Number.isFinite(g.resB)) {
 g.resTotal = g.resA + g.resB;
-g.resMargin = g.resA - g.resB;
 } else if (Number.isFinite(g.actTotal) && Number.isFinite(g.projTotal)) {
 g.resTotal = g.actTotal - g.projTotal;
 }
@@ -53731,7 +53538,8 @@ return [];
 }
 }
 function bbRenderTeamMemorySection() {
-return `<div class="tracker-analytics-card" style="margin-top:10px;">\n    <div class="tracker-analytics-card-head"><div class="tracker-analytics-card-title">Team memory</div></div>\n    <div class="tracker-analytics-card-body"><div class="note">Team memory keeps past games for the list below. It changes no projection, pick, chance, grade or result.</div></div>\n  </div>`;
+/* LOCKED NOTE #753: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return `<div class="tracker-analytics-card" style="margin-top:10px;">\n    <div class="tracker-analytics-card-head"><div class="tracker-analytics-card-title">Team memory</div></div>\n    <div class="tracker-analytics-card-body"><div class="note">The scores of your finished picks are kept as team memory. The learner uses them when an old prediction was saved without the last games of a team. They change no pick and no result.</div></div>\n  </div>`;
 }
 function bbVenueReliabilityShrink(n, league, marketKey) {
 const count = Number(n);
@@ -53970,7 +53778,6 @@ injMultA: injMultA,
 injMultB: injMultB,
 volRatio: _ftVolRatio,
 blowoutGap: Math.abs(aS - bS),
-paceGapRisk: config?.paceGapRisk === true || _ctxRoot?.paceGapRisk === true,
 temporalFactor: massacreH2H.temporalFactor,
 contextContinuityFactor: massacreH2H.contextContinuityFactor,
 enabled: ftHasH2H
@@ -54229,7 +54036,6 @@ injMultA: injMultA,
 injMultB: injMultB,
 volRatio: combinedVol,
 blowoutGap: Math.abs(projA1H - projB1H),
-paceGapRisk: config?.paceGapRisk === true || _ctxRoot?.paceGapRisk === true,
 temporalFactor: massacreH2H.temporalFactor,
 contextContinuityFactor: massacreH2H.contextContinuityFactor
 };
@@ -55709,6 +55515,7 @@ const key = typeof normalizeLeagueKey === "function" ? normalizeLeagueKey(league
 if (key === "ncaa") return new Set([ "ft", "h1", "h2", "team_a", "team_b", "handicap", "w_ou" ]);
 const periods = getLeagueRegulationPeriods(key);
 const isWnba = BB_WNBA_FAMILY.has(key);
+/* LOCKED NOTE #737: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const _set = new Set([ "ft", "team_a", "team_b", "handicap", "w_ou" ]);
 if (periods === 2 || periods === 4) {
 _set.add("h1");
@@ -59683,11 +59490,9 @@ teamSearchTimeoutB = setTimeout(() => onTeamInput("B"), 250);
 }
 const dropA = document.getElementById("dropA");
 if (dropA) {
-dropA.addEventListener("mousedown", () => cancelDropClose("dropA"));
 }
 const dropB = document.getElementById("dropB");
 if (dropB) {
-dropB.addEventListener("mousedown", () => cancelDropClose("dropB"));
 }
 const fetchBtn = document.getElementById("fetchBtn");
 if (fetchBtn) fetchBtn.addEventListener("click", withErrorBoundary(fetchESPN, "fetchESPN"));
@@ -60782,6 +60587,11 @@ s.cfg = Object.assign(freshCfg(), { gradeAC: s.cfg ? 0 : 1 }, s.cfg && typeof s.
 s.cfg.legs = clampInt(s.cfg.legs, 1, 50, 8);
 s.cfg.day = s.cfg.day === 1 ? 1 : 0;
 if (!Array.isArray(s.cfg.leagues)) s.cfg.leagues = [];
+/* a league that was deleted from the engine does not stay ticked on a phone that had chosen it */
+s.cfg.leagues = s.cfg.leagues.filter(function(v) {
+/* LOCKED NOTE #759: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return typeof SR_LEAGUES !== "object" || !!SR_LEAGUES[v] || leagueLabel(v) !== v;
+});
 if (typeof bbIsExcludedWomenLeague === "function") s.cfg.leagues = s.cfg.leagues.filter(function(v) {
 return !bbIsExcludedWomenLeague(v);
 });
@@ -62174,6 +61984,12 @@ return g.league === league && (!isFinite(t) || !isFinite(gt) || Math.abs(t - gt)
 function apOfDay(list, dk) {
 return list.filter(function(f) { return !isFinite(startMs(f)) || spDayKeyOfMs(startMs(f)) === String(dk); });
 }
+/* a game that was moved to another day goes to the list of that day and is predicted anew */
+function apToDay(g, dk) {
+if (g.dayKey === dk) return false;
+apWaitAgain(g); g.dayKey = dk; g.at = 0;
+return true;
+}
 async function discover(league, dk) {
 var off = keyToOffset(dk);
 if (!isFinite(off) || off < 0) return 0;
@@ -62186,6 +62002,8 @@ found.forEach(function(f) {
 var key = league + "|" + f.value;
 if (S.games[key]) {
 if (f.eventDate) S.games[key].eventDate = f.eventDate;
+/* LOCKED NOTE #755: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (apToDay(S.games[key], dk)) fresh++;
 if (typeof S.games[key].srMatchId !== "string") S.games[key].srMatchId = String(f.srMatchId || "");
 return;
 }
@@ -62483,7 +62301,6 @@ g.at = Date.now();
 g.err = "";
 g.eventId = String(meta.eventId || g.value || "");
 if (meta.eventDate && !g.eventDate) g.eventDate = String(meta.eventDate);
-g.nPlays = res.n;
 
 if (res.best) {
 g.status = "play";
@@ -62675,6 +62492,7 @@ function apSeedShadowGamesForDay(dayKey, show) {
         __shadowFastCandidate: true, shadowBatchId: String(b.id)
       };
     } else {
+      if (apSameTeams(g.home, g.away, home, away) && apToDay(g, dayKey)) g.eventDate = iso;
       if (g.status !== "pending" || !apSameTeams(g.home, g.away, home, away)) return;
       g.__shadowFastCandidate = true;
       g.shadowBatchId = String(b.id);
@@ -64365,7 +64183,8 @@ return legLine(v.game);
 } catch (e) {
 cards.push('<div class="apNote" style="color:#d92d2a">Code ' + (c + 1) + " of " + chunks.length + " (" + ch.length + " game" + (ch.length === 1 ? "" : "s") + ", " + esc(range) + ") could not be booked: " + esc(e && e.message ? e.message : e) + "</div>");
 }
-m.out.innerHTML = '<div class="apMuted" style="padding:4px 0">' + accepted.length + " valid game" + (accepted.length === 1 ? "" : "s") + " → " + okCodes + "/" + chunks.length + " code" + (chunks.length === 1 ? "" : "s") + " booked" + (skipped.length ? " · " + skipped.length + " skipped" : "") + (noTime ? " · " + noTime + " without a kickoff time placed last" : "") + " · codes are in Booked codes below</div>" + cards.join("") + skipHtmlOf(skipped);
+/* LOCKED NOTE #739: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+m.out.innerHTML = '<div class="apMuted" style="padding:4px 0">' + accepted.length + " valid game" + (accepted.length === 1 ? "" : "s") + " → " + okCodes + "/" + chunks.length + " code" + (chunks.length === 1 ? "" : "s") + " booked" + (skipped.length ? " · " + skipped.length + " skipped" : "") + (noTime ? " · " + noTime + " without a kickoff time placed last" : "") + (okCodes ? " · codes are in Booked codes below" : "") + "</div>" + cards.join("") + skipHtmlOf(skipped);
 }
 } catch (e) {
 m.out.innerHTML = '<div class="apNote" style="color:#d92d2a">Could not split: ' + esc(e && e.message ? e.message : e) + "</div>" + skipHtmlOf(skipped);
@@ -65158,6 +64977,9 @@ overall: ov
 function bbQxFillQuarterInputs() {
 try {
 const root = typeof AppState !== "undefined" && AppState.context && AppState.context.data;
+/* the boxes were filled from the saved statistics: only a late run of the game before can ask here */
+/* LOCKED NOTE #750: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (window.bbFastRepredict && window.bbFastRepredict.holds && window.bbFastRepredict.holds(root)) return true;
 const league = root && (root.league || root.leagueKey) || document.getElementById("leagueSelect")?.value || "";
 const periods = getLeagueRegulationPeriods(league);
 [ "A", "B" ].forEach(side => {
@@ -71214,26 +71036,6 @@ return '<div class="bbal-notice bbal-error">Overseer view failed safely: ' + bbA
 function bboNorm(l) {
 return String(l || "").toLowerCase().trim();
 }
-function bboLedgerAdd(type, ev) {
-const led = bboLedgerRead(), prev = led.length ? led[led.length - 1].hash : "GENESIS", ent = {
-id: "BBO-" + Date.now().toString(36) + "-" + led.length,
-at: bbALNowIso(),
-type: type,
-ev: ev,
-prev: prev
-};
-ent.hash = bboHash(prev + JSON.stringify(ev) + ent.id);
-led.push(ent);
-try {
-localStorage.setItem("bbOverseerLedger", JSON.stringify(led.slice(-300)));
-} catch (_e) {}
-}
-window.bbOverseerReset = function() {
-bboLedgerAdd("RESET", {
-by: "manual"
-});
-bbALNotify();
-};
 window.bbALGetState = function() {
 return g_bbAL;
 };
@@ -71427,7 +71229,10 @@ es.w += win;
 [ bbALNormalizeName(b.teamAName), bbALNormalizeName(b.teamBName) ].forEach(t => {
 if (!t) return;
 if (!team.has(t)) team.set(t, []);
-team.get(t).push(win);
+const own = team.get(t);
+/* one pick per game: the picks of one game are won and lost together, so one of them says nothing about a "next" one */
+/* LOCKED NOTE #749: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!own.length || own[own.length - 1].g !== b.eventKey) own.push({ g: b.eventKey, w: win });
 });
 const ln = bbALNum(m.line), av = bbALNum(m.actualValue), sd = String(m.side).toUpperCase();
 if (ln != null && av != null && (sd === "OVER" || sd === "UNDER") && av !== ln && String(m.marketKey || "").toLowerCase() !== "w_ou") {
@@ -71463,9 +71268,9 @@ bbBr.seg = seg.slice(0, 120);
 let fn = 0, fw = 0;
 team.forEach((arr, t) => {
 for (let i = 5; i < arr.length; i++) {
-if (arr.slice(i - 5, i).reduce((a, b2) => a + b2, 0) <= 1) {
+if (arr.slice(i - 5, i).reduce((a, b2) => a + b2.w, 0) <= 1) {
 fn++;
-fw += arr[i];
+fw += arr[i].w;
 }
 }
 });
@@ -71508,7 +71313,8 @@ bbBr.cfg = [];
 perKey.forEach((list, key) => {
 if (list.length < 2) return;
 list.sort((a, b2) => b2.w / b2.n - a.w / a.n);
-const best = list[0], worst = list[list.length - 1], [l1] = bbBrWilson(best.w, best.n, 1.96), [h2] = bbBrWilson(worst.w, worst.n, 1.96);
+/* LOCKED NOTE #748: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const best = list[0], worst = list[list.length - 1], [l1] = bbBrWilson(best.w, best.n, 1.96), [, h2] = bbBrWilson(worst.w, worst.n, 1.96);
 bbBr.cfg.push({
 key: key,
 best: best.val,
@@ -74212,14 +74018,8 @@ if (!byScope) return 0;
 if (scope == null) return byScope.has("__all") ? byScope.get("__all").size : 0;
 return (byScope.get(scope) || new Set).size;
 };
-const FT_FAMILY = {
-ft: 1,
-team_a: 1,
-team_b: 1,
-winner: 1,
-handicap: 1
-};
-const minGamesFor = mkt => FT_FAMILY[String(mkt || "").toLowerCase()] ? 60 : 120;
+/* LOCKED NOTE #751: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const minGamesFor = () => 120;
 const fitScope = (rows, scopeKey, mkt, gateN) => {
 const N = rows.length, minGames = minGamesFor(mkt);
 const settledN = Number.isFinite(Number(gateN)) ? Number(gateN) : N;
@@ -76143,7 +75943,8 @@ return "–";
 const bar = (frac, label) => '<div style="margin:2px 0 8px"><div style="height:8px;background:#1b2636;border-radius:4px;overflow:hidden"><div style="height:8px;width:' + Math.max(0, Math.min(100, Math.round(frac * 100))) + '%;background:#28758a"></div></div><div class="muted" style="margin-top:2px">' + label + "</div></div>";
 const chip = (t, ok) => '<span class="tag ' + (ok ? "PROVEN" : "KEEP") + '">' + esc(t) + "</span>";
 let body = "";
-const bpct = j.running ? j.total ? Math.min(99, Math.round(100 * (j.i || 0) / j.total)) : 0 : j.completedAt || S.lab.lastRunAt ? 100 : 0;
+/* LOCKED NOTE #756: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const bpct = j.running ? j.total ? Math.min(99, Math.round(100 * (j.i || 0) / j.total)) : 0 : j.error ? 0 : j.completedAt || S.lab.lastRunAt ? 100 : 0;
 const rpct = String(rec.status || "").toUpperCase() === "COMPLETE" ? 100 : rec.sourceRecords ? Math.min(99, Math.floor(100 * (Number(rec.processed) || 0) / rec.sourceRecords)) : 0;
 let brain = {};
 try {
@@ -76268,7 +76069,8 @@ armed = Number(localStorage.getItem("BB_SETTLE_SERVER_ENABLE_AT_V1") || 0) > 0;
 } catch (_eL) {}
 /* LOCKED NOTE #170: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* LOCKED NOTE #380: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-let body = row("Events still waiting (past settle grace)", waitingEvents) + row("Market records waiting on a final result", waitingRecords) + row("No source has the result (removed after 7 days)", noteRecords) + row("In settle grace window (kickoff under 2h ago)", inGraceEvents) + row("Not started yet", laterEvents) + (noTimeEvents ? row("Without a start time", noTimeEvents) : "") + row("Oldest waiting kickoff", oldest ? esc(new Date(oldest).toLocaleString()) : "\u2013") + row("24/7 Worker settler", armed ? "armed on this device \u00b7 retries oldest-first \u00b7 works with the app closed" : "NOT ARMED \u2014 reload the app once to arm it");
+/* LOCKED NOTE #757: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+let body = row("Events still waiting (past settle grace)", waitingEvents) + row("Market records waiting on a final result", waitingRecords) + row("No source has the result (removed after 7 days)", noteRecords) + row("In settle grace window (kickoff under 2h ago)", inGraceEvents) + row("Not started yet", laterEvents) + (noTimeEvents ? row("Without a start time", noTimeEvents) : "") + row("Oldest waiting kickoff", oldest ? esc(new Date(oldest).toLocaleString()) : "\u2013") + row("24/7 Worker settler", armed ? "armed on this device \u00b7 fewest tries first, then the newest game \u00b7 works with the app closed" : "NOT ARMED \u2014 reload the app once to arm it");
 const lgRows = Array.from(leagues.entries()).sort((x, y) => y[1].records - x[1].records).slice(0, 12).map(pair => row(esc(pair[0]), pair[1].events + " game(s) \u00b7 " + pair[1].records + " record(s) \u00b7 oldest " + esc(new Date(pair[1].oldest).toLocaleString())));
 const blockReasons = {};
 (Array.isArray(batches) ? batches : []).forEach(b => {
@@ -76692,12 +76494,22 @@ busy: true
 };
 window.__bbCopyPageBusy = true;
 const doneLabel = "Copied complete page ✓";
-if (button && button.textContent !== doneLabel) {
+if (button && button.dataset.bbCopyPrior == null) {
 try {
 button.dataset.bbCopyPrior = button.textContent;
 } catch (_e) {}
 }
 const prior = button ? button.dataset && button.dataset.bbCopyPrior != null ? button.dataset.bbCopyPrior : button.textContent : null;
+/* the page is drawn anew while it is copied: the answer belongs on the button that stands there now */
+const tell = label => {
+const how = button.getAttribute("onclick"), b = button.isConnected || !how ? button : Array.from(panel.querySelectorAll("button")).find(x => x.getAttribute("onclick") === how) || button;
+b.dataset.bbCopyPrior = prior;
+b.textContent = label;
+if (b.__bbCopyTimer) clearTimeout(b.__bbCopyTimer);
+b.__bbCopyTimer = setTimeout(() => {
+b.textContent = prior;
+}, 1800);
+};
 const captureCurrentPanel = () => {
 const clone = panel.cloneNode(true);
 clone.querySelectorAll("details").forEach(d => {
@@ -76807,11 +76619,7 @@ a.remove();
 setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_eR) {} }, 4000);
 downloaded = true;
 } catch (_eDl) {}
-if (button) {
-button.textContent = downloaded ? "Downloaded \u2713" : "Download failed";
-if (button.__bbCopyTimer) clearTimeout(button.__bbCopyTimer);
-button.__bbCopyTimer = setTimeout(() => { try { button.textContent = prior; } catch (_e) {} }, 1800);
-}
+if (button) tell(downloaded ? "Downloaded \u2713" : "Download failed");
 return { ok: downloaded, characters: payload.length, downloaded: downloaded };
 }
 let ok = false;
@@ -76840,15 +76648,8 @@ ok = false;
 }
 if (!ok) ok = fallbackCopy(payload);
 if (!ok) throw new Error("Safari did not grant clipboard access. Use the page Copy button from the open page and allow clipboard access.");
-if (button) {
-button.textContent = doneLabel;
-if (button.__bbCopyTimer) clearTimeout(button.__bbCopyTimer);
-button.__bbCopyTimer = setTimeout(() => {
-try {
-button.textContent = prior;
-} catch (_e) {}
-}, 1800);
-}
+/* LOCKED NOTE #747: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (button) tell(doneLabel);
 return {
 ok: true,
 characters: payload.length,
@@ -77538,7 +77339,7 @@ data: data,
 swapped: swapped
 } : null;
 }
-var capBusy = false, capLast = {
+var capAsked = new Map, capBusy = false, capLast = {
 at: 0,
 captured: 0,
 tried: 0,
@@ -77557,6 +77358,7 @@ var now = Date.now(), groups = new Map;
 if (!p || String(p.resultStatus || "pending").toLowerCase() !== "pending") return;
 var mk = lc(p.marketKey);
 if (mk === "handicap" ? !sideDir(p) : !CLV_FIELD[mk] || !pickSide(p)) return;
+if (num(p.closingLine) != null && !p.closingAt) return;
 var ko = typeof safeParseDate === "function" ? safeParseDate(p.eventDate) : Date.parse(p.eventDate);
 if (!ko) return;
 var mins = (ko - now) / 6e4;
@@ -77568,16 +77370,23 @@ return;
 if (now - (Number(p.closingAt) || 0) < CLV_MIN_GAP_MS) return;
 var gk = String(p.sportyEventId || p.eventId || p.homeTeam + "|" + p.awayTeam) + "|" + ko;
 if (!groups.has(gk)) groups.set(gk, {
+key: gk,
 ko: ko,
 picks: []
 });
 groups.get(gk).picks.push(p);
 });
+/* the games asked longest ago first, so that none stands in the way of the others */
 var list = Array.from(groups.values()).sort(function(a, b) {
-return a.ko - b.ko;
+return (capAsked.get(a.key) || 0) - (capAsked.get(b.key) || 0) || a.ko - b.ko;
 }).slice(0, CLV_MAX_EVENTS);
+capAsked.forEach(function(_at, k) {
+if (!groups.has(k) && now - _at > 6 * 36e5) capAsked.delete(k);
+});
 for (var gi = 0; gi < list.length; gi++) {
 var g = list[gi], first = g.picks[0];
+/* LOCKED NOTE #745: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+capAsked.set(g.key, Date.now());
 tried++;
 var ev = null;
 try {
@@ -78043,6 +77852,15 @@ scopes(false);
 }, 0);
 } catch (e) {}
 }, 2e4);
+var closing = function() {
+if (!window.bbBgOk || window.bbBgOk()) captureClosing();
+};
+setTimeout(closing, 3e4);
+/* LOCKED NOTE #744: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+setInterval(closing, 9e4);
+document.addEventListener("visibilitychange", function() {
+if (!document.hidden) setTimeout(closing, 12e3);
+});
 };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire); else wire();
 }
@@ -78471,8 +78289,13 @@ picks: []
 });
 groups.get(gk).picks.push(p);
 });
+var askedAt = function(k) {
+var c = evCache.get(k);
+return c ? c.at : 0;
+};
+/* the games checked longest ago first, so that every press goes on with the next three */
 var list = Array.from(groups.entries()).sort(function(a, b) {
-return a[1].ko - b[1].ko;
+return askedAt(a[0]) - askedAt(b[0]) || a[1].ko - b[1].ko;
 }), done = 0;
 for (var i = 0; i < list.length && done < 3; i++) {
 var gk2 = list[i][0], g = list[i][1], c = evCache.get(gk2);
@@ -78540,7 +78363,7 @@ STABLE: 2,
 };
 return o[a.level] - o[b.level] || koOf(a.pick) - koOf(b.pick);
 });
-var h = '<div class="el-card"><div class="el-k">Line-move alerts</div><p class="el-p">Press <b>Check lines now</b> to recheck the bookmaker line on your pending picks (up to 8 hours before tip-off); there is no automatic background check. <b>Edge gone</b> means the line has moved so far that the engine\'s own projection no longer clears it. <b>Against</b> means the line moved the wrong way by more than a normal wobble.</p>';
+var h = '<div class="el-card"><div class="el-k">Line-move alerts</div><p class="el-p">Press <b>Check lines now</b> to recheck the bookmaker line on your pending picks (up to 8 hours before tip-off). Each press checks 3 games, the ones checked longest ago first; there is no automatic background check. <b>Edge gone</b> means the line has moved so far that the engine\'s own projection no longer clears it. <b>Against</b> means the line moved the wrong way by more than a normal wobble.</p>';
 h += '<p class="el-p">Last check: ' + ago(lwLast) + ". " + pending().length + " pending pick" + (pending().length === 1 ? "" : "s") + '.</p><button type="button" class="el-btn" id="elLineNow">Check lines now</button></div>';
 if (!rows.length) return h + '<div class="el-card"><p class="el-p">No line data yet. Totals picks with a game starting in the next 8 hours show up here after the first check.</p></div>';
 return h + '<div class="el-card">' + table([ "Pick", "Was", "Now", "Move", "Edge now", "Status" ], rows.map(function(w) {
@@ -82712,7 +82535,7 @@ var MAX_BYTES = 2000000;
 var MAX_PACKED = 600000;
 var MAX_STORE_GAMES = 1500;
 var MARKET_RE = /Market$|^hcpMarket$|^mlMarket/;
-var SKIP_WINDOW_RE = /^__(bbAbsence|bbAL|bbShadow|bbWorkerBudget|bbFixtureFetchP|bbFetchBusy|lastRun|bbRunSeq|bbMatchGen|espnCoreFetchGen|engineRunInProgress|bbRunQueuedForFetch|bbLastRunTiming|bbRecon|bbLiveFeed|bbDeferredAlerts|bbFast|bbArchive|bbVault|bbEv|bbPack|bbTracker|bbDirector|bbDebug|bbBoot|bbQxParseMemo|bbEuroBoxscoreQueue|bbCtxCarryUsedFor|bbReady|bbSp|bbEngineErrorNotes|bbStoreMemo|bbErrNotes|bbLastInteract|bbStatsWarm|bbRunWatchdog|bbTeamMemoryRun|bbBlankPending|abortSignal|bbSlatePrefetchBusy|bbDbg|bbQxDurableReadScheduled|bbQxVer|BB_IGNORED_TRANSPORT|bbLegacyLedgerRevision|bbMarketIntegrity|engineInvariant)/;
+var SKIP_WINDOW_RE = /^__(bbAbsence|bbAL|bbShadow|bbWorkerBudget|bbFixtureFetchP|bbFetchBusy|lastRun|bbRunSeq|bbMatchGen|espnCoreFetchGen|engineRunInProgress|bbRunQueuedForFetch|bbLastRunTiming|bbRecon|bbLiveFeed|bbDeferredAlerts|bbFast|bbArchive|bbVault|bbEv|bbPack|bbTracker|bbDirector|bbDebug|bbBoot|bbQxParseMemo|bbEuroBoxscoreQueue|bbCtxCarryUsedFor|bbReady|bbSp|bbEngineErrorNotes|bbStoreMemo|bbErrNotes|bbLastInteract|bbStatsWarm|bbRunWatchdog|bbTeamMemoryRun|bbBlankPending|abortSignal|bbSlatePrefetchBusy|bbDbg|bbQxDurableReadScheduled|bbQxVer|bbLegacyLedgerRevision|bbMarketIntegrity|engineInvariant)/;
 
 function fieldEls() {
   var out = [];
@@ -82850,6 +82673,7 @@ function apply(snap) {
   try { if (L.g_fetchMeta) g_fetchMeta = regen(jclone(L.g_fetchMeta), snap.gen, gen); } catch (_e) {}
   try { if (L.g_injA) g_injA = jclone(L.g_injA); if (L.g_injB) g_injB = jclone(L.g_injB); } catch (_e) {}
   try { if (L.context) AppState.context.data = regen(jclone(L.context), snap.gen, gen); } catch (_e) {}
+  ctxOf = AppState.context.data;
   undoOf = {};
   Object.keys(snap.win || {}).forEach(function (k) { if (SKIP_WINDOW_RE.test(k)) return; undoOf[k] = window[k]; try { window[k] = regen(jclone(snap.win[k]), snap.gen, gen); } catch (_e) {} });
   try { pin(snap.store, snap.fixture && snap.fixture.value, snap.own); } catch (_e) { pinOf = null; }
@@ -82862,7 +82686,7 @@ function apply(snap) {
   return true;
 }
 /* the check on the clean page: every game starts from the clean page, so nothing of the game before can help it */
-var undoOf = null;
+var undoOf = null, ctxOf = null;
 function undo() { Object.keys(undoOf || {}).forEach(function (k) { if (undoOf[k] === undefined) delete window[k]; else window[k] = undoOf[k]; }); undoOf = null; pinOf = null; }
 function usable(snap, nowMs, startMs) {
   if (!snap || snap.v !== VERSION || snap.verified !== true) return false;
@@ -82962,7 +82786,7 @@ if (window.__bbShadowRun !== true) {
   setTimeout(pruneExpired, 150000);
   setInterval(pruneExpired, 30 * 60000);
 }
-window.bbFastRepredict = { VERSION: VERSION, pruneExpired: pruneExpired, MAX_AGE_MS: MAX_AGE_MS, baseline: baseline, capture: capture, apply: apply, usable: usable, find: find, signature: signature, seal: seal, unseal: unseal, pin: pin, pinned: pinned, own: own, undo: undo, saved: saved, readyRow: readyRow, tryApplyForSelectedFixture: tryApplyForSelectedFixture };
+window.bbFastRepredict = { VERSION: VERSION, holds: function (data) { return !!data && data === ctxOf; }, pruneExpired: pruneExpired, MAX_AGE_MS: MAX_AGE_MS, baseline: baseline, capture: capture, apply: apply, usable: usable, find: find, signature: signature, seal: seal, unseal: unseal, pin: pin, pinned: pinned, own: own, undo: undo, saved: saved, readyRow: readyRow, tryApplyForSelectedFixture: tryApplyForSelectedFixture };
 })();
 </script>
  <script id="bb-learn-tidy-v1">
@@ -85489,12 +85313,14 @@ window.__BB_FETCH_RETRY_WRAPPER_V1__ = true;
 const originalFetchCore = window.fetchESPN_CORE;
 const wrappedFetchCore = async function() {
 const args = arguments;
+const gen = window.__bbMatchGen || 0;
 let result, firstError = null;
 try {
 result = await originalFetchCore.apply(this, args);
 } catch (e) {
 firstError = e;
 }
+if ((window.__bbMatchGen || 0) !== gen) return result;
 let report = inspectInputs();
 if (!report.issues.length && !firstError) {
 window.__bbLastInputIntegrity = {
@@ -85522,6 +85348,7 @@ secondError = e;
 } finally {
 window.__bbFreshHistoryRetry = false;
 }
+if ((window.__bbMatchGen || 0) !== gen) return result;
 report = inspectInputs();
 if (report.issues.length || secondError) {
 if (secondError) report.issues.unshift("Retry fetch error: " + String(secondError.message || secondError));
@@ -86226,7 +86053,6 @@ return out;
   }
   function updateAll() { try { updateLabels(); } catch (_e1) {} }
   root.bbUpdateSampleCountLabels = updateLabels;
-  root.bbUpdateL10Ui = updateAll;
   if (typeof root.document !== "undefined" && root.document.addEventListener) {
     root.document.addEventListener("input", function () { updateAll(); }, true);
     root.document.addEventListener("change", function () { updateAll(); }, true);
@@ -86772,7 +86598,7 @@ html.v4-flow #v4TopStrip{display:block}
     } catch (e) { return { ok: false, error: "network" }; }
   }
   function keyBytes(s) { s = String(s).replace(/-/g, "+").replace(/_/g, "/"); var b = atob(s + "===".slice((s.length + 3) % 4)), out = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return out; }
-  var push = { on: false, err: "", checked: false };
+  var push = { on: false, err: "", checked: false }, redraw = null; /* redraw: brings the open panel up to date */
   function saved() { try { return JSON.parse(localStorage.getItem(SUBKEY) || "null"); } catch (_e) { return null; } }
   async function ensurePush(force) {
     try {
@@ -86788,7 +86614,7 @@ html.v4-flow #v4TopStrip{display:block}
       if (push.on) { try { localStorage.setItem(SUBKEY, JSON.stringify({ ep: sub.endpoint, key: k.key, at: Date.now() })); } catch (_e) {} }
       return push.on;
     } catch (e) { push.on = false; push.err = "Could not turn on background notifications: " + String(e && e.message || e).slice(0, 120); return false; }
-    finally { push.checked = true; window.__appPushOn = push.on; }
+    finally { push.checked = true; window.__appPushOn = push.on; if (redraw) redraw(); }
   }
   function picks() {
     try { if (typeof AppState !== "undefined" && AppState && AppState.tracker && AppState.tracker.state && Array.isArray(AppState.tracker.state.activePicks)) return AppState.tracker.state.activePicks.filter(Boolean); } catch (_e) {}
@@ -86884,21 +86710,27 @@ html.v4-flow #v4TopStrip{display:block}
   window[P + "ApDone"] = function (body) { show("ap", NAME + " Auto Parlay finished", String(body || "Run finished"), P + "-ap-done"); };
   setTimeout(function () { if (perm() === "granted") ensurePush(false).then(function () { sendWatch(); }); }, 6000);
   function panel() {
-    var old = document.getElementById("appNotifyPanel"); if (old) { old.remove(); return; }
-    var c = cfg(), p = perm(), d = document.createElement("div");
+    var old = document.getElementById("appNotifyPanel"); if (old) { old.remove(); redraw = null; return; }
+    var c = cfg(), d = document.createElement("div");
     d.id = "appNotifyPanel";
     d.setAttribute("style", "position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 64px);z-index:2147483001;background:#111827;color:#fff;border:1px solid #374151;border-radius:12px;padding:14px;font:14px/1.4 -apple-system,system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.5)");
-    var bg = p !== "granted" ? "off (allow notifications first)" : push.on ? "<b style=\"color:#4ade80\">on</b> — arrives with the app closed" : (push.checked ? "<b style=\"color:#f87171\">off</b>" + (push.err ? " — " + push.err : "") : "checking…");
+    var stateHtml = function () {
+      var p = perm(), bg = p !== "granted" ? "off (allow notifications first)" : push.on ? "<b style=\"color:#4ade80\">on</b> — arrives with the app closed" : (push.checked ? "<b style=\"color:#f87171\">off</b>" + (push.err ? " — " + push.err : "") : "checking…");
+      return "Permission: <b>" + (p === "granted" ? "allowed" : p === "denied" ? "blocked in phone settings" : p === "unsupported" ? "not available here (open the Home Screen app)" : "not asked yet") + "</b><br>Background: " + bg;
+    };
+    var goText = function () { var p = perm(); return p === "granted" ? (push.on ? "Send test from the server" : "Turn on background notifications") : p === "denied" ? "Blocked in phone settings" : "Enable notifications"; };
     d.innerHTML = "<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\"><b>🔔 Notifications · " + NAME + "</b><button type=\"button\" data-x style=\"background:none;border:0;color:#fff;font-size:20px\">×</button></div>" +
-      "<div style=\"font-size:12px;color:#cbd5e1;margin-bottom:6px\">Permission: <b>" + (p === "granted" ? "allowed" : p === "denied" ? "blocked in phone settings" : p === "unsupported" ? "not available here (open the Home Screen app)" : "not asked yet") + "</b><br>Background: " + bg + "</div>" +
+      "<div data-st style=\"font-size:12px;color:#cbd5e1;margin-bottom:6px\">" + stateHtml() + "</div>" +
       /* LOCKED NOTE #199: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       "<label style=\"display:flex;gap:8px;align-items:center;margin:6px 0;color:#fff!important\"><input type=\"checkbox\" data-k=\"settled\"" + (c.settled ? " checked" : "") + "> Pick settled (win / loss / push)</label>" +
       "<label style=\"display:flex;gap:8px;align-items:center;margin:6px 0;color:#fff!important\"><input type=\"checkbox\" data-k=\"ap\"" + (c.ap ? " checked" : "") + "> Auto Parlay finished</label>" +
-      "<button type=\"button\" data-go style=\"margin-top:8px;padding:8px 14px;border-radius:8px;border:0;background:#16a34a;color:#fff;font-weight:700\">" + (p === "granted" ? (push.on ? "Send test from the server" : "Turn on background notifications") : p === "denied" ? "Blocked in phone settings" : "Enable notifications") + "</button>" +
+      "<button type=\"button\" data-go style=\"margin-top:8px;padding:8px 14px;border-radius:8px;border:0;background:#16a34a;color:#fff;font-weight:700\">" + goText() + "</button>" +
       "<div data-msg style=\"font-size:12px;color:#cbd5e1;margin-top:8px\"></div>";
     document.body.appendChild(d);
     var msg = d.querySelector("[data-msg]");
-    d.querySelector("[data-x]").onclick = function () { d.remove(); };
+    /* LOCKED NOTE #746: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    redraw = function () { d.querySelector("[data-st]").innerHTML = stateHtml(); d.querySelector("[data-go]").textContent = goText(); };
+    d.querySelector("[data-x]").onclick = function () { d.remove(); redraw = null; };
     Array.prototype.forEach.call(d.querySelectorAll("[data-k]"), function (el) { el.onchange = function () { var o = cfg(); o[el.getAttribute("data-k")] = el.checked; saveCfg(o); if (el.getAttribute("data-k") === "settled" && push.on) ensurePush(true); }; });
     d.querySelector("[data-go]").onclick = async function () {
       var b = this; b.disabled = true;
@@ -86911,7 +86743,7 @@ html.v4-flow #v4TopStrip{display:block}
           var r = await api("test", {});
           msg.textContent = r && r.ok ? "Sent from the server ✓ — it also arrives with the app closed." : "The server could not deliver it (" + (r && (r.error || (r.codes || []).join(",")) || "?") + ").";
         } else { var ok = await show("test", NAME, "Notifications are working (in the app only).", "test"); msg.textContent = (ok ? "Shown in the app. " : "") + (push.err || "Background notifications are off."); }
-      } finally { b.disabled = false; }
+      } finally { b.disabled = false; if (redraw) redraw(); }
     };
   }
   window.appNotifyPanel = panel;

@@ -1373,7 +1373,7 @@
   "n": 133,
   "title": "League menu entries with the same number",
   "was": "Six entries of the league menu point to three competitions.",
-  "now": "The Kazakh league stands in the menu once. The Taca da Liga, the Taca de Portugal, the FIBA Asia Champions Cup and the FIBA Oceania Championship stay closed on purpose until their right numbers are known.",
+  "now": "The Kazakh league stands in the menu once. The Taca da Liga, the Taca de Portugal, the FIBA Asia Champions Cup and the FIBA Oceania Championship were deleted for good (see note #454).",
   "file": "index.html",
   "gone": [
    "<option value=\"kazakhstan_champ\">"
@@ -4859,12 +4859,14 @@
   "n": 454,
   "title": "Audit issue 25: Two pairs of leagues share one Sportradar competition id",
   "was": "FIBA Asia Champions Cup and FIBA Oceania Championship share Sportradar ut 949 (sids 6461); Portugal Taca da Liga and Taca de Portugal share ut 35647 (sids 137310), so one of each pair must be wrong.",
-  "now": "OWNER DECISION PENDING: mapping left unchanged on purpose. Public research 2026-12-25 (issue25-research.md) could not prove any correct ut id for the four competitions; the Portugal pair are proven two distinct Sportradar tournaments and both FIBA competitions are defunct (2015/2019). The four leagues stay closed (see note #133) until the owner gets the ids from Sportradar's coverage matrix / Competitions feed. Do not guess an id and do not re-audit this.",
+  "now": "The owner decided on 25 December 2026: delete them for good. All four are out of the menu, the Sportradar list, the thresholds and the averages; they had always been closed. No two leagues share a number any more. Basketball only: the other engines have no such pairs.",
   "file": "index.html",
-  "has": [
-   "international_fiba_asia_champions_cup: {",
-   "international_fiba_oceania_championship: {"
-  ]
+  "gone": [
+   "international_fiba_asia_champions_cup",
+   "international_fiba_oceania_championship",
+   "portugal_taca"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
  },
  {
   "n": 455,
@@ -8353,6 +8355,272 @@
   "file": "index.html",
   "has": [
    "if (typeof b.line === \"number\" && isFinite(b.line) || typeof b.line === \"string\" && b.line.trim() !== \"\" && isFinite(Number(b.line))) return String(Number(b.line));"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 737,
+  "title": "No winner market",
+  "was": "The owner said on 25 December 2026: no winner market in any of the five engines. Baseball still predicted the winner of the game; ice hockey only named it in its list of allowed markets; the other three had none.",
+  "now": "No engine predicts, plays or books a market that is only on the winner. The handicap and Winner & Total stay. Winner picks of before that day keep their name and their result. Baseball still reads the bookmaker's chance on the winner, because its formula takes the expected margin from it.",
+  "file": "index.html",
+  "has": [
+   "const _set = new Set([ \"ft\", \"team_a\", \"team_b\", \"handicap\", \"w_ou\" ]);"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 738,
+  "title": "Freeing storage never deletes picks",
+  "was": "When the small storage was full, the cleaner cut the saved picks down to the last 600, 200 or 60.",
+  "now": "The cleaner removes only copies and old lists; saved picks stay complete. Basketball only: no other engine has a cleaner that touched the picks.",
+  "file": "index.html",
+  "gone": [
+   "var _rungs = [ 600, 200, 60 ];"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 739,
+  "title": "\"Codes are in Booked codes below\" only when there is a code",
+  "was": "After a split where every booking failed, the line still sent you to codes that did not exist.",
+  "now": "The words stand there only when at least one code was made. The same in all five engines.",
+  "file": "index.html",
+  "has": [
+   "(okCodes ? \" · codes are in Booked codes below\" : \"\")"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 740,
+  "title": "A blocked pick is settled with its own line",
+  "was": "Two blocked picks on one game and market got the same number, also when their lines or teams differed, so handicaps and Winner & Total were counted wrong.",
+  "now": "Each entry gets only the number that was worked out for it. Basketball only: no other engine keeps this list.",
+  "file": "index.html",
+  "has": [
+   "if (own && [ \"side\", \"line\", \"pickTeam\", \"roleA\" ].some(k => e[k] !== own[k])) return;"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 741,
+  "title": "The old settings panel is gone",
+  "was": "An old settings panel was written over by the learning page before anyone could see it.",
+  "now": "The unused code is gone. Basketball and ice hockey only: the others never had it.",
+  "file": "index.html",
+  "gone": [
+   "\nfunction renderConfigsPanel() {"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 742,
+  "title": "Timers that were never set are gone",
+  "was": "The team lists cancelled close timers that nothing ever started.",
+  "now": "The unused code is gone. Basketball and ice hockey only: the others never had it.",
+  "file": "index.html",
+  "gone": [
+   "cancelDropClose"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 743,
+  "title": "Values that nobody reads are gone",
+  "was": "Some values were written and never read (the number of plays of a game; in basketball also a reset command, a counter and a margin).",
+  "now": "They are gone. The same in all five engines.",
+  "file": "index.html",
+  "gone": [
+   "bbOverseerReset",
+   "__BB_IGNORED_TRANSPORT_COUNT",
+   "g.resMargin",
+   "g.nPlays = res.n",
+   "root.bbUpdateL10Ui"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 744,
+  "title": "The closing line is read by itself",
+  "was": "The page said \"Auto-capture is on\", but nothing ever started it: a closing line was read only after a tap.",
+  "now": "It starts 30 seconds after opening, every 90 seconds and when you come back to the app, only for open picks in the last 90 minutes. A closing line typed by hand is never written over. Basketball only: ice hockey already did this, and the other three have no closing-line reader.",
+  "file": "index.html",
+  "has": [
+   "setInterval(closing, 9e4);",
+   "if (num(p.closingLine) != null && !p.closingAt) return;"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 745,
+  "title": "No game stands in the way of the others",
+  "was": "Line checks always began with the games that start first, so four games without an answer kept every later game from ever being read.",
+  "now": "The games asked longest ago come first. Basketball and ice hockey only: the others have no closing-line reader. The line check of ice hockey reads up to 60 games at once and was right.",
+  "file": "index.html",
+  "has": [
+   "capAsked.set(g.key, Date.now());",
+   "return askedAt(a[0]) - askedAt(b[0]) || a[1].ko - b[1].ko;"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 746,
+  "title": "The notification panel shows the real state",
+  "was": "After turning notifications on, the panel still said \"off\" and the button still offered to turn them on, until it was closed and opened again.",
+  "now": "The two texts are written anew after every change. The same in all five engines.",
+  "file": "index.html",
+  "has": [
+   "redraw = function () { d.querySelector(\"[data-st]\").innerHTML = stateHtml();",
+   "if (redraw) redraw(); }"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 747,
+  "title": "The copy button answers on the button you see",
+  "was": "The learning page is drawn anew while it is copied, so \"Copied\" was written on a button that was no longer there.",
+  "now": "The answer is written on the button that stands there now. Basketball and ice hockey only: the others have no such button.",
+  "file": "index.html",
+  "has": [
+   "if (button) tell(doneLabel);"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 748,
+  "title": "The worst setting is judged by its upper limit",
+  "was": "Best and worst setting were compared by the lower limit of both, so a difference counted as proven too early.",
+  "now": "The worst one is judged by its upper limit. Basketball and ice hockey only: the others do not compare settings this way.",
+  "file": "index.html",
+  "has": [
+   "[, h2] = bbBrWilson(worst.w, worst.n, 1.96)"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 749,
+  "title": "A losing streak counts games, not picks",
+  "was": "Several picks on one game counted as several games in a row, so one bad evening looked like a streak.",
+  "now": "One pick per game and team counts. Basketball and ice hockey only: the others have no such row.",
+  "file": "index.html",
+  "has": [
+   "if (!own.length || own[own.length - 1].g !== b.eventKey) own.push({ g: b.eventKey, w: win });"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 750,
+  "title": "A slow game no longer empties the open one",
+  "was": "A game that was left while it was still loading could empty the boxes of the next game when it had been filled from saved statistics, and change its picks.",
+  "now": "A late answer of the game before is recognised and thrown away. Basketball only: no other engine has quarter boxes that are filled this way.",
+  "file": "index.html",
+  "has": [
+   "window.bbFastRepredict.holds(root)) return true;",
+   "if ((window.__bbMatchGen || 0) !== gen) return result;"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 751,
+  "title": "120 games for every market",
+  "was": "The page promised 120 settled games before a setting counts as proven; full game, team totals and handicap already passed with 60.",
+  "now": "120 games for every market. Basketball only: the others already use one number.",
+  "file": "index.html",
+  "has": [
+   "const minGamesFor = () => 120;"
+  ],
+  "gone": [
+   "const FT_FAMILY = {"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 752,
+  "title": "Best and weakest market need four picks from the start",
+  "was": "A market with two picks took the first place and was then left out, so the report named nothing at all.",
+  "now": "Only markets and leagues with four settled picks are looked at. Basketball and ice hockey only: the others have no such report lines.",
+  "file": "index.html",
+  "has": [
+   "const bestMarket = marketRows.find(row => row.settled >= 4) || null;"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 753,
+  "title": "What the team memory says about itself",
+  "was": "The card named a list that was not there and said the memory is not used; the learner does use it.",
+  "now": "The card says what the memory really does. Basketball only: no other engine has this sentence.",
+  "file": "index.html",
+  "has": [
+   "The scores of your finished picks are kept as team memory."
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 754,
+  "title": "A setting without effect is gone",
+  "was": "\"Pace risk\" stood in the list of settings, but nothing ever switched it on.",
+  "now": "The setting is gone. Basketball only.",
+  "file": "index.html",
+  "gone": [
+   "h2hPaceRisk",
+   "paceGapRisk: config"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 755,
+  "title": "A game moved to another day moves on the list too",
+  "was": "A game that was moved to the next day stayed on the list of the old day with its old prediction and was missing on the new day.",
+  "now": "It goes to the list of its new day and is predicted anew. A new hour on the same day changes nothing else. The same in all five engines.",
+  "file": "index.html",
+  "has": [
+   "if (apToDay(S.games[key], dk)) fresh++;",
+   "apToDay(g, dayKey)) g.eventDate = iso;"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 756,
+  "title": "A failed learning run is not 100%",
+  "was": "The bar stood at 100% when the run had ended with an error.",
+  "now": "An error shows 0%. Basketball and ice hockey only: the others have no such bar.",
+  "file": "index.html",
+  "has": [
+   "j.error ? 0 : j.completedAt || S.lab.lastRunAt ? 100 : 0"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 757,
+  "title": "The words about the settling server are right",
+  "was": "The page said the server tries the oldest game first.",
+  "now": "It says what the server does: fewest tries first, then the newest game. Basketball only: no other engine has this text.",
+  "file": "index.html",
+  "has": [
+   "fewest tries first, then the newest game"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 758,
+  "title": "A server function that nobody calls is gone",
+  "was": "The server file held a function for the full-game line that nothing used.",
+  "now": "It is gone. Basketball only.",
+  "file": "new-worker.js",
+  "gone": [
+   "function ftLine(markets)"
+  ],
+  "test": "tests/verified-fixes.test.mjs"
+ },
+ {
+  "n": 759,
+  "title": "A deleted league does not stay ticked",
+  "was": "A league taken out of the engine could stay in the choice saved on a phone, where it can not be unticked.",
+  "now": "A league the engine does not know is dropped from the saved choice when the app opens. Basketball only: only here leagues were deleted.",
+  "file": "index.html",
+  "has": [
+   "typeof SR_LEAGUES !== \"object\" || !!SR_LEAGUES[v] || leagueLabel(v) !== v;"
   ],
   "test": "tests/verified-fixes.test.mjs"
  }

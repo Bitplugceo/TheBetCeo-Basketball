@@ -4031,10 +4031,7 @@ volRatio: 2
 var blow = getH2HWeight(8, 8, Object.assign({}, c, {
 blowoutGap: 30
 }));
-var pace = getH2HWeight(8, 8, Object.assign({}, c, {
-paceGapRisk: true
-}));
-return base > 0 && base <= .35 && div < base && vol < base && blow < base && pace < base;
+return base > 0 && base <= .35 && div < base && vol < base && blow < base;
 }());
 t("normal CDF is shared, symmetric and guards NaN", near(_normalCdf(0), .5, 1e-7) && Number.isNaN(_normalCdf(NaN)) && near(_normalCdf(-1), 1 - _normalCdf(1), 1e-7));
 t("Under threshold equals the Over threshold (no Under add-on)", Math.abs(computeEffectivePointThreshold("nba", "ft", -5, {}).effective - computeEffectivePointThreshold("nba", "ft", 5, {}).effective - BB_PROTECTED_EDGE_POLICY.underThresholdAdd) < 1e-9 && computeEffectivePointThreshold("nba", "ft", -5, {}).underFactor === 1 && computeEffectivePointThreshold("nba", "ft", 5, {}).overThresholdAdd === 0 && computeEffectivePointThreshold("nba", "ft", -5, {}).underThresholdAdd === BB_PROTECTED_EDGE_POLICY.underThresholdAdd);

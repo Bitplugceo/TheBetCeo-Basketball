@@ -144,8 +144,8 @@ const run = (code, ctx = {}) => { const c = vm.createContext(Object.assign({ con
 /* Audit issue 101 / 143 / 25 / PREDICTIONS design choice: standing facts. */
 ok("issue 101 recencyWeightsOverride is gone", !html.includes("recencyWeightsOverride"));
 ok("issue 143 formula number is 4", html.includes("var FORMULA_NO = 4, FORMULA_ID = FORMULA_NO"));
-ok("issue 25 mappings unchanged pending owner decision",
-  html.includes("international_fiba_asia_champions_cup: {") && html.includes("portugal_taca_de_portugal: {"));
+ok("issue 25: the four leagues that shared a number are deleted (owner, 25 December 2026)",
+  !html.includes("international_fiba_asia_champions_cup") && !html.includes("international_fiba_oceania_championship") && !html.includes("portugal_taca"));
 ok("PREDICTIONS button is the lock button (design choice)",
   html.includes('id="engineRelockBtn"') && html.includes('title="Lock the engine now (PIN needed to open it again)"'));
 

@@ -37,40 +37,6 @@ function liveJson(obj, status, extra) {
   });
 }
 __name(liveJson, "liveJson");
-function ftLine(markets) {
-  const cands = markets.filter(function(m) {
-    return m.group === "total";
-  });
-  if (!cands.length)
-    return { line: null, over: null, under: null };
-  let best = cands[0];
-  let bestD = Infinity;
-  for (const m of cands) {
-    const o2 = m.outcomes.find(function(x) {
-      return x.side === "over";
-    });
-    const u2 = m.outcomes.find(function(x) {
-      return x.side === "under";
-    });
-    const a = Number(o2 && o2.odds);
-    const b = Number(u2 && u2.odds);
-    if (Number.isFinite(a) && Number.isFinite(b)) {
-      const d = Math.abs(a - b);
-      if (d < bestD) {
-        bestD = d;
-        best = m;
-      }
-    }
-  }
-  const o = best.outcomes.find(function(x) {
-    return x.side === "over";
-  });
-  const u = best.outcomes.find(function(x) {
-    return x.side === "under";
-  });
-  return { line: best.line, over: o ? o.odds : null, under: u ? u.odds : null };
-}
-__name(ftLine, "ftLine");
 
 var SB_GATE_NAME = "sportybet-provider";
 var SB_GATE_DEFAULT_COOLDOWN_MS = 60000;
