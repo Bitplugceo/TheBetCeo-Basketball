@@ -112,7 +112,8 @@ export function bbsFiles(snap, now) {
 export async function bbsRefresh(env, deps, now) {
   now = now || Date.now();
   const B = env && env.BRAIN_BUCKET; if (!B) return { ok: false, error: "no_store" };
-  const get = async (k, d) => { try { const o = await B.get(BBS_PREFIX + k); return o ? JSON.parse(await o.text()) : d; } catch (_e) { return d; } };
+  const get = async (k, d) => { /* a read that breaks off is tried again, then the run ends: an empty list is never written over the real one */
+    for (let i = 0; ; i++) { try { const o = await B.get(BBS_PREFIX + k), text = o ? await o.text() : ""; try { return text ? JSON.parse(text) : d; } catch (_p) { return d; } } catch (e) { if (i >= 2) throw e; } } };
   const put = (k, v) => B.put(BBS_PREFIX + k, JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
   const meta = await get("meta.json", {}); const snap = await get("snap.json", null);
   const due = bbsDue(snap, meta, now); if (!due.due) return { ok: true, job: null, why: due.why, at: snap && snap.at || null };

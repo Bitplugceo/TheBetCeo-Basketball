@@ -2078,3 +2078,73 @@ Where: `shared/table-view.js`
 Before: The tiles, the order of the cards, the team table, the boxes of the learning page and the clock in the logs differed from engine to engine.  
 Now: The same tiles, the same order (confidence, edge, markets, leagues, teams or players one by one, then the log of settled matches), every box of the learning page closed until it is tapped, two cards in the logs with a 12-hour clock, nothing wider than the phone. A card that only one engine has the numbers for stays in that engine.  
 Where: `tests/same-look-page.test.mjs`
+
+**#416 Words on the closing-line page**  
+Before: "When you did not" promised every pick that did not beat the closing line, but counted only those whose line moved against them.  
+Now: The sentence says what it counts: "When the line moved against you". Fixed in all five engines.  
+Where: `index.html`
+
+**#417 A refused pull of the saved picks**  
+Before: The Military Raid said that all went well when the server refused or did not answer.  
+Now: The raid lists the failed step. Fixed in all five engines.  
+Where: `index.html`
+
+**#418 Usage badge**  
+Before: The badge named two engines, but its number is the whole account.  
+Now: It says that all five engines share the number. Fixed in all five engines.  
+Where: `index.html`
+
+**#419 Label of "Rank by"**  
+Before: "Rank by" was the label of another box.  
+Now: The choice has its own name. Fixed in all five engines.  
+Where: `index.html`
+
+**#420 Leftovers of other engines**  
+Before: A style name that no style belongs to.  
+Now: It is gone. A test guards the name. Fixed in all five engines.  
+Where: `index.html`
+
+**#421 Many PIN guesses at the same moment**  
+Before: Guesses that arrived together were all checked, so the wait after five wrong ones did not hold.  
+Now: A try is counted before the PIN is looked at, and only one of several at the same moment gets its place. Tests guard the door: no token 401, wrong PIN 403, then 429. Fixed in all five engines.  
+Where: `new-worker.js`
+
+**#422 Secret without a purpose**  
+Before: The deploy handed the worker a key that nothing read.  
+Now: It is gone. A test checks that every secret handed over is read. Fixed in basketball, ice hockey, American football and baseball. Tennis: it uses every secret.  
+Where: `tests/proven-fixes.test.mjs`
+
+**#423 A read that breaks off**  
+Before: When the reading of a stored file broke off, the server took it for an empty file and wrote over it: the list of phones, the list of game numbers or the copy of the bookmaker's lines was lost.  
+Now: A broken read is tried again and then is an error. Nothing is written over. Fixed in all five engines.  
+Where: `new-worker.js`
+
+**#424 Update of the seasons without answers**  
+Before: The daily update ended green although the source had not answered.  
+Now: It ends red when a running season could not be read whole. Fixed in all five engines.  
+Where: `tools/backtest-job.mjs`
+
+**#425 Last run of the server**  
+Before: The page blamed the server for standing still when only its own copy was old.  
+Now: It says that its copy is old, and why. The server is blamed only when it really stood still. Fixed in all five engines.  
+Where: `shared/brain-watch.js`
+
+**#426 Refresh every 30 and 20 minutes**  
+Before: The timer passed over every second time.  
+Now: The lists are read in the rhythm that is written in the code. Fixed in all five engines.  
+Where: `shared/brain-watch.js`
+
+**#427 Test of the settings backtest**  
+Before: It stayed green with our side of the line turned.  
+Now: That mistake now makes a check fail, and so does a swap of the first and the last line. Fixed in basketball, ice hockey, American football and tennis. Baseball: it has no such test.  
+Where: `tests/bb-settings.test.mjs`
+
+**#428 Open picks**  
+Before: A pick that became NO PLAY was still counted as open in the report and in Engine Health.  
+Now: All pages count the same open picks. Fixed in all five engines.  
+Where: `index.html`
+
+**#429 What is not on a code**  
+Before: Split and random codes forgot which games were left out and which lines had moved.  
+Now: Every code keeps both, also after a reload. Fixed in all five engines.  
+Where: `index.html`

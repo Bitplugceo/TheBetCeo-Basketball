@@ -4363,5 +4363,145 @@
    "report: the common cards in one order",
    "learning page: every box is closed until it is tapped"
   ]
+ },
+ {
+  "n": 416,
+  "title": "Words on the closing-line page",
+  "was": "\"When you did not\" promised every pick that did not beat the closing line, but counted only those whose line moved against them.",
+  "now": "The sentence says what it counts: \"When the line moved against you\". Fixed in all five engines.",
+  "file": "index.html",
+  "has": [
+   "When the line moved against you: <b>"
+  ]
+ },
+ {
+  "n": 417,
+  "title": "A refused pull of the saved picks",
+  "was": "The Military Raid said that all went well when the server refused or did not answer.",
+  "now": "The raid lists the failed step. Fixed in all five engines.",
+  "file": "index.html",
+  "has": [
+   "if (g_bbHydrateMiss) throw"
+  ]
+ },
+ {
+  "n": 418,
+  "title": "Usage badge",
+  "was": "The badge named two engines, but its number is the whole account.",
+  "now": "It says that all five engines share the number. Fixed in all five engines.",
+  "file": "index.html",
+  "has": [
+   "whole account: all five engines"
+  ]
+ },
+ {
+  "n": 419,
+  "title": "Label of \"Rank by\"",
+  "was": "\"Rank by\" was the label of another box.",
+  "now": "The choice has its own name. Fixed in all five engines.",
+  "file": "index.html",
+  "gone": [
+   "<label>Rank by</label>"
+  ]
+ },
+ {
+  "n": 420,
+  "title": "Leftovers of other engines",
+  "was": "A style name that no style belongs to.",
+  "now": "It is gone. A test guards the name. Fixed in all five engines.",
+  "file": "index.html",
+  "gone": [
+   "l10-incomplete"
+  ]
+ },
+ {
+  "n": 421,
+  "title": "Many PIN guesses at the same moment",
+  "was": "Guesses that arrived together were all checked, so the wait after five wrong ones did not hold.",
+  "now": "A try is counted before the PIN is looked at, and only one of several at the same moment gets its place. Tests guard the door: no token 401, wrong PIN 403, then 429. Fixed in all five engines.",
+  "file": "new-worker.js",
+  "has": [
+   "the try is counted before the PIN is looked at"
+  ]
+ },
+ {
+  "n": 422,
+  "title": "Secret without a purpose",
+  "was": "The deploy handed the worker a key that nothing read.",
+  "now": "It is gone. A test checks that every secret handed over is read. Fixed in basketball, ice hockey, American football and baseball. Tennis: it uses every secret.",
+  "file": "tests/proven-fixes.test.mjs",
+  "has": [
+   "every secret the deploy hands over"
+  ]
+ },
+ {
+  "n": 423,
+  "title": "A read that breaks off",
+  "was": "When the reading of a stored file broke off, the server took it for an empty file and wrote over it: the list of phones, the list of game numbers or the copy of the bookmaker's lines was lost.",
+  "now": "A broken read is tried again and then is an error. Nothing is written over. Fixed in all five engines.",
+  "file": "new-worker.js",
+  "has": [
+   "async function bbReadJson(B, key)"
+  ]
+ },
+ {
+  "n": 424,
+  "title": "Update of the seasons without answers",
+  "was": "The daily update ended green although the source had not answered.",
+  "now": "It ends red when a running season could not be read whole. Fixed in all five engines.",
+  "file": "tools/backtest-job.mjs",
+  "has": [
+   "the source did not answer: "
+  ]
+ },
+ {
+  "n": 425,
+  "title": "Last run of the server",
+  "was": "The page blamed the server for standing still when only its own copy was old.",
+  "now": "It says that its copy is old, and why. The server is blamed only when it really stood still. Fixed in all five engines.",
+  "file": "shared/brain-watch.js",
+  "has": [
+   "This is what the page read last"
+  ]
+ },
+ {
+  "n": 426,
+  "title": "Refresh every 30 and 20 minutes",
+  "was": "The timer passed over every second time.",
+  "now": "The lists are read in the rhythm that is written in the code. Fixed in all five engines.",
+  "file": "shared/brain-watch.js",
+  "has": [
+   "EVERY - AGAIN"
+  ]
+ },
+ {
+  "n": 427,
+  "title": "Test of the settings backtest",
+  "was": "It stayed green with our side of the line turned.",
+  "now": "That mistake now makes a check fail, and so does a swap of the first and the last line. Fixed in basketball, ice hockey, American football and tennis. Baseball: it has no such test.",
+  "file": "tests/bb-settings.test.mjs",
+  "has": [
+   "beside a line that is far off our side wins"
+  ]
+ },
+ {
+  "n": 428,
+  "title": "Open picks",
+  "was": "A pick that became NO PLAY was still counted as open in the report and in Engine Health.",
+  "now": "All pages count the same open picks. Fixed in all five engines.",
+  "file": "index.html",
+  "has": [
+   "function bbOpenPickCount()"
+  ]
+ },
+ {
+  "n": 429,
+  "title": "What is not on a code",
+  "was": "Split and random codes forgot which games were left out and which lines had moved.",
+  "now": "Every code keeps both, also after a reload. Fixed in all five engines.",
+  "file": "index.html",
+  "has": [
+   "skipped.slice(told), booked.moved"
+  ]
  }
 ]

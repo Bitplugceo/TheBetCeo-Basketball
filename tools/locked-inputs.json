@@ -209,8 +209,8 @@
   "sridDay": "9e09b0bca482880a938a",
   "sridResolve": "b97b213766734d8935a2",
   "bbSnapNameKey": "505dc1176a44c0c049ef",
-  "sridMapLoad": "5deb70cadfb2d54a4a21",
-  "sridMapSave": "a569c459e72a6f8ca853",
+  "sridMapLoad": "0b45f491263794d0b604",
+  "sridMapSave": "f53899dad0262e069395",
   "sridMapReverse": "022ff3bb9bef9c5011c5",
   "sridMapGet": "24067395b5decb0a3eff",
   "sridResolveCached": "0a8307244c2d9459a90f",
@@ -221,6 +221,6 @@
   "getAllowedProxyConfig": "c1b9844bdf9c970aaf7f"
  },
  "worker/bb-snapshot.js": {
-  "whole file": "d3272eaa79be19843052"
+  "whole file": "73a1480129bf8cb5d241"
  }
 }

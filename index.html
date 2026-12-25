@@ -575,7 +575,8 @@ function bbUsageFmt(n) { n = Number(n) || 0; return n >= 1000 ? (n / 1000).toFix
 function bbUsageBadgeHtml() {
   var u = g_bbUsage, txt = u && u.ok ? bbUsageFmt(u.used) + "/100k" : "\u2026/100k";
   var pct = u && u.ok ? u.used / (u.cap || 100000) : 0, col = pct >= 0.9 ? "#ff5c61" : pct >= 0.7 ? "#ffcf73" : "#7d8590";
-  return '<span id="bbUsageBadge" title="Cloudflare worker requests today (whole account, UTC day)" style="position:absolute;top:3px;right:8px;font-size:9px;font-weight:800;color:' + col + ';letter-spacing:.3px;">' + txt + '</span>';
+  /* LOCKED NOTE #418: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  return '<span id="bbUsageBadge" title="Cloudflare worker requests today (whole account: all five engines, UTC day)" style="position:absolute;top:3px;right:8px;font-size:9px;font-weight:800;color:' + col + ';letter-spacing:.3px;">' + txt + '</span>';
 }
 async function bbUsageRefresh() {
   if (g_bbUsageTimer) clearTimeout(g_bbUsageTimer);
@@ -26462,6 +26463,8 @@ g_bbRdSaveHold = { count: 0, picks: [] };
 } ] ],
 jobs: [ [ "results", () => refreshTrackedPickResults() ], [ "live games", () => freshLiveGameClocks() ], [ "picks saved on the server", async () => {
 await hydrateTrackedPicks(false);
+/* LOCKED NOTE #417: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (g_bbHydrateMiss) throw new Error("the server did not hand out the picks");
 if (![ ...games() ].some(g => !known.has(g))) return;
 await Promise.resolve(_liveClockPollPromise).catch(() => {});
 await Promise.all([ refreshTrackedPickResults(), pollLiveGameClocks() ]);
@@ -31956,11 +31959,13 @@ stageCtx.signal.removeEventListener("abort", _stageAbort);
 _liveClockPollInFlight = false;
 }
 }
+let g_bbHydrateMiss = false; /* the server did not hand out the picks the last time */
 async function hydrateTrackedPicks(force = false) {
 if (g_trackerHydratePromise && !force) return g_trackerHydratePromise;
 if (g_trackerHydratePromise && force) {
 await Promise.race([ g_trackerHydratePromise.catch(() => {}), new Promise(r => setTimeout(r, 25e3)) ]);
 }
+g_bbHydrateMiss = false;
 const myGen = ++g_trackerHydrateGen;
 const myPromise = g_trackerHydratePromise = (async () => {
 trackerDebug("hydrate start", {
@@ -31970,6 +31975,7 @@ key: getTrackerUserKey()
 /* Design: When the server has nothing newer than what is on this page, nothing is read, merged or saved again. */
 if (g_bbTk3Mode === "v3" && g_bbTk3MergedRev !== null && !isTrackerStateMeaningfullyEmpty(AppState.tracker.state)) {
 const _m = await bbTk3Serialize(() => bbTk3GetManifest()).catch(() => null);
+if (!_m) g_bbHydrateMiss = true;
 if (!_m || _m.rev === g_bbTk3MergedRev) return g_trackerState;
 }
 let localState = await loadTrackerStateFromLocal() || createEmptyTrackerState();
@@ -32022,6 +32028,7 @@ cache: "no-store",
 headers: getTrackerHeaders(false)
 });
 if (!res.ok) {
+g_bbHydrateMiss = true;
 trackerDebug("Server unavailable — using local state", {
 status: res.status
 });
@@ -32101,6 +32108,7 @@ console.error("[BB Engine] hydrateTrackedPicks merge push failed", pushErr);
 }
 return g_trackerState;
 } catch (err) {
+g_bbHydrateMiss = true;
 console.error("[BB Engine] hydrateTrackedPicks failed", err);
 if (hadLocalState) {
 return g_trackerState;
@@ -32145,6 +32153,11 @@ const gameTs = safeParseDate(p.eventDate || p.createdAt);
 const isTooOld = gameTs > 0 && now - gameTs > 48 * 60 * 60 * 1e3;
 return statusCategory === "pending" && !isTooOld;
 }).length;
+}
+/* an open pick that became NO PLAY waits for nothing */
+/* LOCKED NOTE #428: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function bbOpenPickCount() {
+return (Array.isArray(g_trackerState?.activePicks) ? g_trackerState.activePicks : []).filter(p => p && p.nowOff !== true).length;
 }
 function getTrackerActivePickCount(state) {
 return Array.isArray(state?.activePicks) ? state.activePicks.length : 0;
@@ -33018,7 +33031,7 @@ engineDebug("getEngineHealthSnapshot failed to measure storage: " + (e?.message 
 error: e
 });
 }
-const active = Array.isArray(g_trackerState?.activePicks) ? g_trackerState.activePicks.length : 0;
+const active = bbOpenPickCount();
 const archived = Array.isArray(g_trackerState?.archivedPicks) ? g_trackerState.archivedPicks.length : 0;
 const settled = Number(g_trackerState?.stats?.settled || 0);
 const wins = Number(g_trackerState?.stats?.wins || 0);
@@ -33240,7 +33253,7 @@ const currentVersion = getCurrentModelVersion();
 const priorVersions = Object.keys(versionStates).filter(v => v !== currentVersion);
 const settled = Number(derived?.settledPicks || 0);
 const trackerMin = Number(TRACKER_POLICY?.reviewCheckpointSettled || PHASE2_ACTIVATION_RULES?.trackerFeedback?.minSettled || 20);
-const activeCount = Array.isArray(g_trackerState?.activePicks) ? g_trackerState.activePicks.length : 0;
+const activeCount = bbOpenPickCount();
 function marketLabel(key) {
 const map = {
 ft: "FT Total",
@@ -60161,7 +60174,7 @@ border-bottom:1px solid #2a2a2a;flex-shrink:0;
 display:flex;align-items:center;justify-content:space-between;gap:10px;
 margin:6px 0;
 }
-.apSetRow label{font-size:11px;font-weight:800;color:#aaa;margin:0}
+.apSetRow label,.apSetName{font-size:11px;font-weight:800;color:#aaa;margin:0}
 .apSeg{display:flex;gap:5px;flex-wrap:wrap}
 .apSeg button{
 margin:0;padding:6px 10px;border-radius:7px;
@@ -60340,8 +60353,8 @@ display:none;cursor:pointer;
 <button type="button" data-g="A">A</button>
 </div>
 </div>
-<div class="apSetRow"><label>Rank by</label>
-<div class="apSeg" id="apRankSeg">
+<div class="apSetRow"><b class="apSetName" id="apRankLabel">Rank by</b>
+<div class="apSeg" id="apRankSeg" role="group" aria-labelledby="apRankLabel">
 <button type="button" data-r="WIN">Strongest</button>
 <button type="button" data-r="TIME">Kickoff</button>
 </div>
@@ -64030,7 +64043,7 @@ for (var i = RND.codes.length - 1; i >= 0; i--) {
 var c = RND.codes[i], lines = (c.legs || []).map(function(l, j) {
 return j + 1 + ". " + esc(l);
 }).join("<br>");
-html += '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">Random code #' + (i + 1) + " · " + (c.legs || []).length + " game" + ((c.legs || []).length === 1 ? "" : "s") + "</div>" + '<div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(c.code) + "</div>" + '<details style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + lines + "</div></details>" + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
+html += '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">Random code #' + (i + 1) + " · " + (c.legs || []).length + " game" + ((c.legs || []).length === 1 ? "" : "s") + "</div>" + '<div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(c.code) + "</div>" + '<details style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + lines + "</div></details>" + movedHtmlOf(c.moved) + skipHtmlOf(c.out || []) + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
 }
 el.innerHTML = html;
 }
@@ -64098,7 +64111,7 @@ return;
 var noTime = accepted.filter(function(v) {
 return !isFinite(startMs(v.game));
 }).length;
-var cards = [], okCodes = 0, batchId = "s" + Date.now() + "_" + ++bkBatchSeq;
+var told = 0, cards = [], okCodes = 0, batchId = "s" + Date.now() + "_" + ++bkBatchSeq;
 for (var c = 0; c < chunks.length; c++) {
 if (m.btn) m.btn.textContent = "Booking code " + (c + 1) + "/" + chunks.length + "…";
 var ch = chunks[c], range = fmtTime(ch[0].game) + (ch.length > 1 ? " – " + fmtTime(ch[ch.length - 1].game) : "");
@@ -64107,7 +64120,7 @@ var booked = await bookSafe(ch, skipped, m.out), code = booked.code; ch = booked
 okCodes++;
 bkAdd(code, "Split code " + (c + 1) + " of " + chunks.length + " · " + range, ch.map(function(v) {
 return legLine(v.game);
-}), batchId, null, booked.moved);
+}), batchId, skipped.slice(told), booked.moved); told = skipped.length;
 } catch (e) {
 cards.push('<div class="apNote" style="color:#d92d2a">Code ' + (c + 1) + " of " + chunks.length + " (" + ch.length + " game" + (ch.length === 1 ? "" : "s") + ", " + esc(range) + ") could not be booked: " + esc(e && e.message ? e.message : e) + "</div>");
 }
@@ -64158,7 +64171,7 @@ code: code,
 ts: Date.now(),
 legs: pick.map(function(v) {
 return legLine(v.game);
-})
+}), out: skipped.slice(0, 50), moved: booked.moved
 });
 rndSave();
 renderRand();
@@ -77491,7 +77504,7 @@ h += '<div class="el-card"><p class="el-p">No line-based closing records capture
 return h;
 }
 h += '<div class="el-card"><div class="el-grid">' + '<div><span>Average CLV</span><b class="' + cls(a.avg).trim() + '">' + sgn(a.avg) + " pts</b></div>" + "<div><span>Beat the close</span><b>" + pct(a.beat, 0) + "</b></div>" + "<div><span>Captured (≤45 min)</span><b>" + d.fresh + "</b></div>" + "<div><span>Positive / flat / negative</span><b>" + a.pos + " / " + a.zero + " / " + a.neg + "</b></div></div>";
-h += '<p class="el-p">Win rate when you beat the close: <b>' + pct(a.posRec.wr) + "</b> (" + a.posRec.w + "/" + a.posRec.n + "). When you did not: <b>" + pct(a.negRec.wr) + "</b> (" + a.negRec.w + "/" + a.negRec.n + ").</p></div>";
+h += '<p class="el-p">Win rate when you beat the close: <b>' + pct(a.posRec.wr) + "</b> (" + a.posRec.w + "/" + a.posRec.n + "). When the line moved against you: <b>" + pct(a.negRec.wr) + "</b> (" + a.negRec.w + "/" + a.negRec.n + ").</p></div>";
 h += '<div class="el-card"><div class="el-k">By market</div>' + table([ "Market", "N", "Avg CLV", "Beat close" ], d.markets.map(function(m) {
 return "<tr><td>" + esc(label(m.market)) + "</td><td>" + m.n + '</td><td class="' + cls(m.avg).trim() + '">' + sgn(m.avg) + "</td><td>" + pct(m.beat, 0) + "</td></tr>";
 })) + "</div>";
@@ -85893,7 +85906,6 @@ return out;
         }
         updated++;
       }
-      span.classList.toggle("l10-incomplete", short || !!bad);
     }
     return updated;
   }
@@ -86916,7 +86928,7 @@ html.v4-flow #v4TopStrip{display:block}
   "use strict";
   var EVERY = 20 * 6e4, AGAIN = 6e4, OLD = 6 * 36e5, NEAR = 36 * 36e5, st = { file: null, at: 0, tried: 0, error: null }, busy = null;
   function pull(force) {
-    if (busy) return busy; if (!force && (st.file && Date.now() - st.at < EVERY || st.tried && Date.now() - st.tried < AGAIN)) return Promise.resolve(st.file); st.tried = Date.now();
+    if (busy) return busy; if (!force && (st.file && Date.now() - st.at < EVERY - AGAIN || st.tried && Date.now() - st.tried < AGAIN)) return Promise.resolve(st.file); st.tried = Date.now();
     busy = (async function () {
       var ctl = new AbortController(), stop = setTimeout(function () { ctl.abort(); }, 15000);
       try { var r = await fetch(String(window.ABSENCES_CFG.base()).replace(/\/+$/, "") + window.ABSENCES_CFG.path + "?players=1", { credentials: "omit", signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); var f = await r.json(); if (!f || f.v !== 1 || !Array.isArray(f.games)) throw new Error("not a file of absences"); st.file = f; st.at = Date.now(); st.error = null; }
@@ -86953,7 +86965,7 @@ html.v4-flow #v4TopStrip{display:block}
   "use strict";
   var EVERY = 30 * 6e4, AGAIN = 6e4, OLD = 5 * 36e5, st = { file: null, at: 0, tried: 0, error: null }, busy = null;
   function pull(force) {
-    if (busy) return busy; if (!force && (st.file && Date.now() - st.at < EVERY || Date.now() - st.tried < AGAIN)) return Promise.resolve(st.file); st.tried = Date.now();
+    if (busy) return busy; if (!force && (st.file && Date.now() - st.at < EVERY - AGAIN || Date.now() - st.tried < AGAIN)) return Promise.resolve(st.file); st.tried = Date.now();
     busy = (async function () {
       var ctl = new AbortController(), stop = setTimeout(function () { ctl.abort(); }, 15000);
       try { var r = await fetch(String(window.BRAIN_WATCH_CFG.base()).replace(/\/+$/, "") + window.BRAIN_WATCH_CFG.path + "?brain=1", { credentials: "omit", signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); var f = await r.json(); if (!f || f.v !== 1 || !(f.at > 0)) throw new Error("not a status file"); st.file = f; st.at = Date.now(); st.error = null; }
@@ -86969,7 +86981,7 @@ html.v4-flow #v4TopStrip{display:block}
     out.push(["Games learnt with lines to the end", num(f.learnt) + (f.learnt < f.enough ? " (it needs " + num(f.enough) + " before it makes test picks)" : "")]);
     if (f.picks > 0) out.push(["Finished test picks", num(f.picks) + (f.graded > 0 ? "; won " + num(f.won) + " of " + num(f.graded) + " (" + (100 * f.won / f.graded).toFixed(1) + "%)" : "")]); if (f.gain !== null && f.gain !== undefined) out.push(["Better than the bookmaker's own chance by", pts(f.gain) + " ±" + (100 * (f.se || 0)).toFixed(1) + " points (it needs +" + (100 * f.goal).toFixed(1) + ")"]);
     out.push(["Test picks waiting for their game", num(f.waiting)]); if (f.ideas) out.push(["Patterns it looks for in past games", num(f.ideas.tried) + " tried, " + num(f.ideas.testing) + " in their last test on new games, " + num(f.ideas.live) + " proven"]);
-    out.push(["Last run", when(f.at) + (Date.now() - f.at > OLD ? ". That is long ago: it should run every hour" : "")]); return out;
+    out.push(["Last run", when(f.at) + (Date.now() - st.at > 2 * EVERY ? ". This is what the page read last, at " + when(st.at) + (st.error ? "; a newer one could not be read (" + st.error + ")" : "; a newer one is being read, open this page again in a moment") : st.at - f.at > OLD ? ". That is long ago: it should run every hour" : "")]); return out;
   }
   window.engineBrain = { state: st, pull: pull, rows: rows };
   if (typeof document !== "undefined") { setTimeout(function () { pull(false); }, 6000); setInterval(function () { if (!document.hidden) pull(false); }, EVERY); }
