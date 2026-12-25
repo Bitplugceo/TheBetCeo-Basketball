@@ -8,9 +8,6 @@ on:
       max:
         description: "Games per run"
         default: "150"
-      horizon_h:
-        description: "Predict games starting within this many hours"
-        default: "36"
       leagues:
         description: "Optional comma list of league keys (empty = all)"
         default: ""
@@ -91,7 +88,6 @@ jobs:
         env:
           BB_CF_LEFT: ${{ steps.cf.outputs.left }}
           BB_SHADOW_MAX: ${{ github.event.inputs.max || '200' }}
-          BB_SHADOW_HORIZON_H: ${{ github.event.inputs.horizon_h || '36' }}
           BB_SHADOW_LEAGUES: ${{ github.event.inputs.leagues || '' }}
           BB_SHADOW_DRY: ${{ github.event.inputs.dry_run || '0' }}
           BB_SHADOW_TIMEOUT_MIN: "105"
