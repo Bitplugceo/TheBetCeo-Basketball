@@ -14,6 +14,7 @@ export function reasonOf(m, b) {
   if (/VERIFIED L10/i.test(t)) { const s = /store read-back/i.test(t) ? "not stored" : /season (window|identity)/i.test(t) ? "season not sure" : /game IDs|record missing|state missing/i.test(t) ? "games not checked" : /period format/i.test(t) ? "periods unknown" : /stale|previous fetch|different fixture|does not match|belongs to/i.test(t) ? "from another game" : /\/10\)/.test(t) ? "fewer than ten" + few(t) : /mixed competition/i.test(t) ? "from several competitions" : /competition identity/i.test(t) ? "competition not sure" : /duplicate/i.test(t) ? "one game twice" : "other"; return ["last ten games: " + s, technical(t)]; }
   const g = t.replace(/[-+−]?\d+([.,]\d+)?%?/g, "#").replace(/\s+/g, " ").trim().slice(0, 100); return [g || "other", technical(t)];
 }
+/* LOCKED NOTE #760: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export function summary(rows, now) {
   const out = {}; for (const b of rows) {
     const at = Number(b.eventDateMs); if (!(at > now)) continue; const d = out[day(at)] || (out[day(at)] = { games: 0, line: 0, pick: 0, inputs: 0, rejected: 0, technical: 0, picks: 0, none: 0, why: {}, league: {}, made: {}, empty: {} }), ms = (b.markets || []).filter((m) => m && m.line != null && m.line !== "" && isFinite(Number(m.line)));

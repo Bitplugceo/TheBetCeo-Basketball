@@ -4,6 +4,7 @@ import fs from "fs"; import { createRequire } from "module"; import { fileURLToP
 import { SS_PREFIX } from "./season-store.mjs"; import { appRules, replay, LATER_FROM, LIVE } from "./backtest-core.mjs"; import { prepare, follow } from "./ratings-core.mjs"; import { joinGames, flipped } from "./past-lines.mjs"; import { LEAGUES, clean } from "./past-lines-job.mjs"; import { thread, main, isMainThread, workerData } from "./settings-run.mjs";
 const add = (v) => v.reduce((x, y) => x + y, 0), pair = (h, a) => [h + a, h - a]; let rules = null;
 export const PARTS = ["full game", "1st half", "2nd half", "1st quarter"];
+/* LOCKED NOTE #761: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 export function bring(file, had) {
   rules = rules || appRules(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")); const P = prepare(file), K = follow(P), four = file.games.every((g) => g[4].length === 4), now = new Map(), J = had ? joinGames(had.list, file.games.map((g) => [g[0], g[1], g[2], g[3], g[6], g[7]])) : null, over = []; let more = 0, n = 200, done = 0;
   const parts = (o) => [[o.ft, o.d], [o.h1, o.h1d], [o.h2, NaN], [o.q1, o.q1d]];

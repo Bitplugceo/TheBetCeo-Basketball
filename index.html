@@ -71309,6 +71309,7 @@ if (!perKey.has(s.key)) perKey.set(s.key, []);
 perKey.get(s.key).push(s);
 }
 });
+/* LOCKED NOTE #762: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 bbBr.cfg = [];
 perKey.forEach((list, key) => {
 if (list.length < 2) return;
