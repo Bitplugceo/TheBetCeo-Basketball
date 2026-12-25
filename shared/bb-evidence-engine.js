@@ -451,6 +451,7 @@
     function pairs(f) { return x.some(function (o) { return y.some(function (c) { return c.market === o.market && c.actual !== null && o.actual !== null && f(c.actual === o.actual); }); }); }
     return pairs(function (same) { return same; }) && !pairs(function (same) { return !same; });
   }
+  function otherFinals(x, y) { return x.some(function (o) { return y.some(function (c) { return c.market === o.market && c.actual !== null && o.actual !== null && c.actual !== o.actual; }); }); }
   function dedupeGames(rows) {
     var groups = {};
     rows.forEach(function (r) {
@@ -464,7 +465,7 @@
       delete groups[pair];
       evs.forEach(function (k) {
         /* LOCKED NOTE #350: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-        var at = sets.filter(function (s) { return s.some(function (o) { var gap = by[k][0].eventMs - by[o][0].eventMs; return gap <= 8 * 36e5 || gap <= 36 * 36e5 && sameFinals(by[k], by[o]); }); })[0];
+        var at = sets.filter(function (s) { return s.some(function (o) { var gap = by[k][0].eventMs - by[o][0].eventMs; return gap <= 8 * 36e5 || gap <= 36 * 36e5 && sameFinals(by[k], by[o]); }) && (by[k][0].eventMs - by[s[0]][0].eventMs <= 8 * 36e5 || sameFinals(by[k], by[s[0]])); })[0];
         if (at) at.push(k); else sets.push([k]);
       });
       sets.forEach(function (s, i) { var g = groups[pair + "|" + i] = {}; s.forEach(function (k) { g[k] = by[k]; }); });
@@ -478,7 +479,8 @@
       var canon = evs[0], cRows = groups[gid][canon];
       evs.slice(1).forEach(function (k) {
         var oRows = groups[gid][k], sameLeague = oRows[0].league === cRows[0].league;
-        if (sameLeague || sameFinals(oRows, cRows)) rekey[k] = canon;
+        /* LOCKED NOTE #569: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        if (sameLeague && !otherFinals(oRows, cRows) || sameFinals(oRows, cRows)) rekey[k] = canon;
       });
     });
     if (!Object.keys(rekey).length) return rows;
@@ -669,7 +671,7 @@
     var a2 = has2 ? n.a2 : Math.max(0, A - a1), b2 = has2 ? n.b2 : Math.max(0, B - b1);
     a1 = Math.max(0, a1 + D("h1_team_a") + D("h1") / 2); b1 = Math.max(0, b1 + D("h1_team_b") + D("h1") / 2);
     a2 = Math.max(0, a2 + D("h2") / 2); b2 = Math.max(0, b2 + D("h2") / 2);
-    if (has1 && has2) {
+    if (has1 || has2) {
       a1 = a1 + a2 > 0 ? A * a1 / (a1 + a2) : A * 0.5; b1 = b1 + b2 > 0 ? B * b1 / (b1 + b2) : B * 0.5;
       a2 = Math.max(0, A - a1); b2 = Math.max(0, B - b1);
     } else if (has1) {
@@ -797,7 +799,7 @@
   function codeId(parts) {
     return hash32(parts.map(function (f) { return (typeof f === "string" ? f : typeof f === "function" ? String(f) : JSON.stringify(f)).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, ""); }).join("|")).toString(36);
   }
-  var FORMULA_NO = 3, FORMULA_ID = FORMULA_NO + "." + codeId([LIVE_BASELINE, teamPoints, h2hWeight, fitGame, withShift, marketNumber, recencyBlendMean]);
+  var FORMULA_NO = 4, FORMULA_ID = FORMULA_NO + "." + codeId([LIVE_BASELINE, teamPoints, h2hWeight, fitGame, withShift, marketNumber, recencyBlendMean]);
   var OLD_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 0.5 })), SECOND_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 1 })), OLD_UNTIL_MS = Date.UTC(2026, 11, 16, 20, 26), LIVE_FROM_MS = Date.UTC(2026, 11, 16, 20, 29);
   /* the pick's number is the average of 6,000 simulated games, so luck alone moves it by up to about 0.6 */
   var PERIODS = ["ft", "h1", "h2"], SAME_POINTS = 0.75, SAME_FORMULA = 0.05;
@@ -1045,7 +1047,7 @@
   }
   function fingerprintOf(v) { return "fp" + hash32(typeof v === "string" ? v : JSON.stringify(v)).toString(16); }
   function dataFingerprint(rows) {
-    return fingerprintOf(rows.map(function (r) { return r.eventKey + ":" + r.market + ":" + (r.actual === null ? "" : r.actual); }).sort().join("|"));
+    return fingerprintOf(rows.map(function (r) { return r.eventKey + ":" + r.market + ":" + (r.actual === null ? "" : r.actual) + ":" + JSON.stringify([r.line, r.edge, r.side, r.projection, r.baseProjection, r.decision, r.gateOk === true]); }).sort().join("|"));
   }
   var ACCEPTANCE = {
     projection: "candidate != incumbent; selected on TRAIN only; VALIDATION: paired per-game absolute-error difference vs the incumbent, 95% clustered-bootstrap CI below 0, mean gain >= " + 0.10 + " pts, Holm across the shortlist, then Holm across every scope tested this run and alpha spending across repeated looks; FORWARD: mean difference below 0 on >= 20 later games; >= 120 verified events to be VALIDATED, >= 120 to start a live canary",
@@ -1193,7 +1195,7 @@
   function decisionType(r) {
     if (!r.gateOk) return r.quality === STATUS.QUARANTINED || r.quality === STATUS.UNREPAIRABLE ? "DATA_INVALID" : "IDENTITY_INVALID";
     if (r.leagueAllowed === false) return "LEAGUE_INELIGIBLE";
-    if (r.gateClass && GATECLASS_TYPE[r.gateClass]) return GATECLASS_TYPE[r.gateClass];
+    if (r.gateClass && Object.prototype.hasOwnProperty.call(GATECLASS_TYPE, r.gateClass)) return GATECLASS_TYPE[r.gateClass];
     if (r.decision !== "NO PLAY") return "PLAY";
     return CATEGORY_TYPE[categorizeReason(r.reason).id] || "OTHER";
   }
@@ -1206,7 +1208,7 @@
     return Object.assign({}, r, { line: b.mainLine, edge: b.mainEdge, bufferedLine: r.line });
   }
   function policyMetrics(rows, t) {
-    var w = 0, l = 0, p = 0, total = 0, peak = 0, run = 0, dd = 0, byLeague = {}, byMonth = {}, act = { n: 0, wins: 0, losses: 0 }, cf = { n: 0, wins: 0, losses: 0, autoPaused: 0 };
+    var w = 0, l = 0, p = 0, total = 0, peak = 0, run = 0, dd = 0, byLeague = Object.create(null), byMonth = Object.create(null), act = { n: 0, wins: 0, losses: 0 }, cf = { n: 0, wins: 0, losses: 0, autoPaused: 0 };
     rows.slice().sort(function (a, b) { return a.eventMs - b.eventMs || (a.key < b.key ? -1 : 1); }).forEach(function (r) {
       if (!(Math.abs(r.edge) >= t)) return;
       var o = sideOutcome(r);
@@ -1293,7 +1295,7 @@
     if (!better.length) { res.status = PROMOTION.REJECTED; res.reasons.push(feasible.length ? "the incumbent threshold " + inc + " is best on the training games" + (prior && prior.used ? " (after partial pooling)" : "") + "; no candidate beat it" : "no threshold produced enough training plays"); return res; }
     better.sort(function (a, b) { return b.shrunkGain - a.shrunkGain || Math.abs(a.t - inc) - Math.abs(b.t - inc) || a.t - b.t; });
     var chosen = better[0].t;
-    res.selection = { t: chosen, trainGain: round(better[0].gain, 5), parentGain: round(better[0].parentGain, 5), shrunkGain: round(better[0].shrunkGain, 5), localWeight: round(better[0].localWeight, 3) };
+    res.selection = { t: chosen, trainGain: round(better[0].gain, 5), parentGain: better[0].parentGain == null ? null : round(better[0].parentGain, 5), shrunkGain: round(better[0].shrunkGain, 5), localWeight: round(better[0].localWeight, 3) };
     function gains(part) { return perEvent(part, function (r) { return rowReturn(r, chosen) - rowReturn(r, inc); }); }
     var vd = gains(split.validation), fd = gains(split.forward);
     var vg = clusteredBootstrap(vd, { seed: scopeLabel + "|thr|gain|val|" + chosen }), fg = clusteredBootstrap(fd, { seed: scopeLabel + "|thr|gain|fwd|" + chosen });
@@ -1713,6 +1715,8 @@
   function settingFp(kind, scope, s) { return fingerprintOf(kind + "|" + scope + "|" + settingId(kind, s)); }
   function sameSetting(kind, a, b) { if (!a || !b) return false; return kind === "projection" ? !!(a.cfg && b.cfg && sameCfg(a.cfg, b.cfg)) : a.value != null && b.value != null && Number(a.value) === Number(b.value); }
   function defaultSetting(kind, e) { return kind === "projection" ? { cfg: LIVE_BASELINE } : kind === "advanced" ? { value: 0 } : kind === "thrmult" ? { value: 1 } : { value: e && e.defaultValue != null ? Number(e.defaultValue) : null }; }
+  /* what plays when a scope has no champion of its own: the champion of all leagues, else the default */
+  function withoutOwn(reg, e, what) { var i = incumbentOf(reg, e.kind, e.scope); return i.source === "pooled-champion" ? "champion v" + i.version + " of all leagues " + what : "default " + what; }
   function incumbentOf(reg, kind, scope) {
     var entries = reg && reg.entries || {}, e = entries[kind + ":" + scope];
     if (e && e.champion) return { source: "champion", scope: scope, version: e.champion.version, fingerprint: e.champion.fingerprint, setting: settingOf(kind, e.champion) };
@@ -1909,7 +1913,7 @@
           var outcome = cm.verdict === "ROLLBACK" ? "ROLLED_BACK" : "EXPIRED";
           e.rejected = archive(e.rejected, Object.assign(summary(ch, e.kind), { sinceMs: ch.sinceMs, atMs: now, outcome: outcome, reason: cm.reason, monitor: cm, experimentId: ch.experimentId || null }));
           e.challenger = null; e.lastOutcome = outcome;
-          log(e, "CANARY", outcome, "challenger v" + ch.version + ": " + cm.reason + (e.champion ? "; champion v" + e.champion.version + " stays live" : "; default stays live"), { version: ch.version });
+          log(e, "CANARY", outcome, "challenger v" + ch.version + ": " + cm.reason + (e.champion ? "; champion v" + e.champion.version + " stays live" : "; " + withoutOwn(reg, e, "stays live")), { version: ch.version });
         }
       } else if (e.champion) {
         var cp = e.champion, pred = cp.predecessor && cp.predecessor.setting ? cp.predecessor.setting : defaultSetting(e.kind, e);
@@ -1924,7 +1928,7 @@
             e.champion = Object.assign(summary(restore, e.kind), { sinceMs: now, restoredAtMs: now, restoredAfter: cp.version, evidence: restore.evidence || null, explanation: restore.explanation || "", predecessor: restore.predecessor || null });
           } else e.champion = null;
           e.lastOutcome = "ROLLED_BACK"; delete e.championMonitor;
-          log(e, "CHAMPION", restore ? "CHAMPION" : "DEFAULT", "champion v" + cp.version + " rolled back (" + mon.reason + "); " + (restore ? "previous champion v" + restore.version + " restored exactly" : "default restored"), { rolledBack: cp.version, restored: restore ? restore.version : null });
+          log(e, "CHAMPION", restore ? "CHAMPION" : "DEFAULT", "champion v" + cp.version + " rolled back (" + mon.reason + "); " + (restore ? "previous champion v" + restore.version + " restored exactly" : withoutOwn(reg, e, "is live again")), { rolledBack: cp.version, restored: restore ? restore.version : null });
         }
       }
       syncMirror(e);

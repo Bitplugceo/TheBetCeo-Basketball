@@ -407,7 +407,6 @@ assert(c5.events.length === 5 && c5.complete === true && calls.indexOf(4) >= 0, 
 _unk([ [ 1, 2 ], [ 2, 3 ], [] ]);
 const c6 = await bbSportyGetList("http://x", 8, true);
 assert(c6.events.length === 3 && c6.complete === true && new Set(c6.events.map(e => e.eventId)).size === 3, "#419 standard list: missing totalNum paginates to an empty page and deduplicates event ids");
-_unk([ [ 1, 2 ] ].concat([ [ 3 ], [ 4 ], [ 5 ], [ 6 ], [ 7 ], [ 8 ], [ 9 ], [ 10 ] ]));
 } catch (e) {
 fails.push("fast list tests threw: " + (e && e.message || e));
 } finally {
@@ -828,6 +827,7 @@ actualScore: "90-100"
 });
 assert(bbTrackerLifetimeAggregate([ _corrected ], _forced, []).wins === 0 && bbTrackerLifetimeAggregate([ _corrected ], _forced, []).losses === 1, "ledger: a corrected settlement in the pool supersedes the old ledger contribution");
 const _forced2 = bbTrackerLedgerRecordRemoved(_forced, [ _corrected ], []);
+assert([ [ _forced, _forced2 ], [ _forced2, _forced ] ].every(x => { const y = bbTrackerLifetimeAggregate([], bbTrackerLedgerMerge(x[0], x[1]), []); return y.wins === 0 && y.losses === 1; }), "ledger: when one device holds the old result, the corrected one wins in either merge order");
 assert(bbTrackerLifetimeAggregate([], _forced2, []).losses === 1 && bbTrackerLifetimeAggregate([], _forced2, []).wins === 0, "ledger: re-pruning a corrected pick replaces its old entry deterministically");
 const _reopened = Object.assign({}, _winPick, {
 resultStatus: "pending",
@@ -890,6 +890,12 @@ actualScore: "100-110"
 });
 const _r2 = _both(_manualNew, _rp("pending")), _r2b = _both(_manualNew, _auto);
 assert(_same(_r2) && _r2[0].resultStatus === "loss" && _same(_r2b) && _r2b[0].resultStatus === "loss", "resolver: a newer valid manual settlement is handled deterministically against pending and automated states");
+const _r2c = _both(_rp("loss", {
+manualSettledAt: "2026-01-23T00:00:00Z",
+settledAt: "2026-01-23T00:00:00Z",
+settlementSource: "manual"
+}), _auto);
+assert(_same(_r2c) && _r2c[0].resultStatus === "loss", "resolver: a result set by hand without a score defeats an automated one with a score");
 const _unverified = _rp("win", {
 manualReopenedAt: "2026-02-01T00:00:00Z",
 settledAt: "2026-01-21T00:00:00Z",
@@ -1962,29 +1968,6 @@ check("Longer provider arrays are truncated to the same Last-10 model input", tE
 sampleA: tExtra.sampleA,
 sampleB: tExtra.sampleB
 });
-const _stubs = {
-bbPaceAuditCompetitionIdentity: () => "comp",
-bbResolvePredictionCutoffMs: () => Date.parse("2026-12-01T00:00:00Z"),
-bbEventStrictlyBeforeCutoff: () => true,
-bbLedgerRowHasVerifiedCompetition: () => true,
-bbPaceAuditCanonicalEventKey: r => "k-" + r.eventId,
-bbPaceAuditAcceptStoredPolicy: () => ({
-ok: true,
-minimumPacePer48: 60,
-maximumPacePer48: 130
-})
-};
-const _saved = {};
-try {
-for (const k of Object.keys(_stubs)) {
-_saved[k] = window[k];
-window[k] = _stubs[k];
-}
-} catch (e) {
-check("Season ledger check ran without error", false, String(e && e.message || e));
-} finally {
-for (const k of Object.keys(_saved)) window[k] = _saved[k];
-}
 const _savedElig = window.getAdvancedStatsEligibility;
 try {
 const qSeries = (n, tag) => ({
@@ -2021,11 +2004,11 @@ seasonId: "2026"
 }, 105, 105);
 };
 const q8 = runBundle([ [ 8, 8 ], [ 8, 8 ], [ 8, 8 ], [ 8, 8 ] ]);
-check("Quarter arrays longer than five are truncated to the latest five for the reconciled bundle", q8.eligible === true && q8.byMarket.q1.eligible === true && q8.projections.length === 4, q8.reason);
+check("Quarter arrays of eight games per team form a reconciled bundle", q8.eligible === true && q8.byMarket.q1.eligible === true && q8.projections.length === 4, q8.reason);
 const q10 = runBundle([ [ 5, 5 ], [ 5, 5 ], [ 5, 5 ], [ 5, 5 ] ]);
 check("Quarter sample check: all four quarter markets with five games per team form a reconciled bundle", q10.eligible === true && q10.reconciledBundleEligible === true && Array.isArray(q10.projections) && q10.projections.length === 4, q10.reason || null);
 const q109 = runBundle([ [ 5, 5 ], [ 5, 5 ], [ 5, 5 ], [ 4, 4 ] ]);
-check("Quarter independence: Q1-Q3 stay independently eligible when Q4 has only 9 games", q109.eligible === false && q109.byMarket.q1.eligible === true && q109.byMarket.q2.eligible === true && q109.byMarket.q3.eligible === true && q109.byMarket.q4.eligible === false && q109.availableMarketKeys.length === 3, q109.reason || null);
+check("Quarter independence: Q1-Q3 stay independently eligible when Q4 has only four games", q109.eligible === false && q109.byMarket.q1.eligible === true && q109.byMarket.q2.eligible === true && q109.byMarket.q3.eligible === true && q109.byMarket.q4.eligible === false && q109.availableMarketKeys.length === 3, q109.reason || null);
 window.getAdvancedStatsEligibility = () => ({
 eligible: false,
 reason: "not_enough_period_data"
@@ -4143,7 +4126,7 @@ sourceLabel: "first_seen_not_market_open"
 var overUp = getLineMoveAgainstSide("nba", "ft", 222, "over", "__bb_audit__");
 var underUp = getLineMoveAgainstSide("nba", "ft", 222, "under", "__bb_audit__");
 if (old) g_engineLineMemory[key] = old; else delete g_engineLineMemory[key];
-return overUp.available && overUp.adverse === true && underUp.available && underUp.adverse === false;
+return overUp.reference === "first_seen" && overUp.firstSeenLine === 220 && overUp.delta === 2 && overUp.available && overUp.adverse === true && underUp.available && underUp.adverse === false;
 }());
 t("every section is sorted by newest scheduled start first", function() {
 var priorLive = g_liveGameStatus;

@@ -42,7 +42,7 @@ r = await run("kept games", async () => {
   return { seen, marks: out.map((x) => [!!x.detailAsked, !!x.detailFailed]), gap: [bbMeetingFailed(out, "A", "B"), bbMeetingFailed(out, "A", "C"), bbMeetingFailed(out.slice(0, 2), "A", "B")] };
 });
 eq("Korean games are kept once their quarters are in", r.seen, [[3, "korea_kbl", "kbl", 2]]); eq("asked and failed games carry a mark", r.marks, [[true, false], [true, false], [false, true], [false, false]]); eq("a meeting that failed to load is a gap", r.gap, [true, false, false]);
-r = await run("cups", () => { const seen = []; const mk = (i) => ({ id: "e" + i, date: new Date(Date.now() - i * 864e5).toISOString(), isEnded: true, status: "finished", seasonId: "E2026", competitionId: "E", home: { id: "1", code: "MAD", score: 80, quarters: { q1: 20, q2: 20, q3: 20, q4: 20 } }, away: { id: "2", code: "BAR", score: 76, quarters: { q1: 19, q2: 19, q3: 19, q4: 19 } } }); return { mk: typeof mk, src: String(bbQxIngestRows).includes('provider === "euroleague" ? formatKey') }; });
+r = await run("cups", () => { const mk = (i) => ({ id: "e" + i, date: new Date(Date.now() - i * 864e5).toISOString(), isEnded: true, status: "finished", seasonId: "E2026", competitionId: "E", home: { id: "1", code: "MAD", score: 80, quarters: { q1: 20, q2: 20, q3: 20, q4: 20 } }, away: { id: "2", code: "BAR", score: 76, quarters: { q1: 19, q2: 19, q3: 19, q4: 19 } } }); return { mk: typeof mk, src: String(bbQxIngestRows).includes('provider === "euroleague" ? formatKey') }; });
 ok("games of the two cups are kept under the name of the league", r.src === true, r);
 
 /* meetings of the EuroLeague count, a season that is not needed is no gap, a failed one is */
