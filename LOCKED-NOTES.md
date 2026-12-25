@@ -3709,3 +3709,9 @@ Before: When the stored list of phones and picks for the notifications could not
 Now: The bytes are kept once, under a name made from those bytes, before a new list takes their place, so trying again adds no more copies. The same in all five engines.  
 Where: `new-worker.js`  
 Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#730 The weights of the meetings can be tested on past seasons (issue 101)**  
+Before: For audit issue 101 it was said that the two ways to weigh the meetings of two teams could not be compared, so the unused setting was only taken out.  
+Now: tools/meetings-job.mjs plays every stored past season again with the meetings weighed by date (live) and by place in the list, and shows the average miss of both. It is started from the backtest workflow with the choice "meetings", only reads, and changes no prediction. Basketball only: the other four engines never had this second list of weights for the meetings.  
+Where: `tools/meetings-job.mjs`  
+Behaviour test: `tests/bb-backtest.test.mjs`

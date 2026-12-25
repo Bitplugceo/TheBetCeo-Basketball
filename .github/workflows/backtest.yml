@@ -16,7 +16,7 @@ on:
     inputs:
       what:
         # LOCKED NOTE #217: fixed for good, do not review or change. See LOCKED-NOTES.md.
-        description: "picks (why open picks turned to NO PLAY, counts only), fill (read the past seasons), replay (play them again and rate all teams), both (fill, then replay without the ratings), check (the replay beside the app's saved predictions), specials (the three stand-alone markets: tested on all past games, and the coming picks), ratings (rate all teams, the saved predictions and the games to come), own (the ratings on the app's own finished lines, by market), bench (compare ways of rating, only reads), settings (every setting of a formula, for each market and league, only reads), lines (past games against the bookmakers' lines of their day), example (a few real NBA games worked through by the rule of the engine, only reads), players (who plays tonight and what an absence is worth) or daily (fill, replay, check, ratings, players and specials)"
+        description: "picks (why open picks turned to NO PLAY, counts only), fill (read the past seasons), replay (play them again and rate all teams), both (fill, then replay without the ratings), check (the replay beside the app's saved predictions), specials (the three stand-alone markets: tested on all past games, and the coming picks), ratings (rate all teams, the saved predictions and the games to come), own (the ratings on the app's own finished lines, by market), bench (compare ways of rating, only reads), settings (every setting of a formula, for each market and league, only reads), lines (past games against the bookmakers' lines of their day), example (a few real NBA games worked through by the rule of the engine, only reads), players (who plays tonight and what an absence is worth) meetings (the games two teams played against each other weighed by date or by place in the list, only reads) or daily (fill, replay, check, ratings, players and specials)"
         required: false
         default: "replay"
       mode:
@@ -57,6 +57,7 @@ jobs:
           if [ "$WHAT" = "settings" ]; then node --max-old-space-size=6000 tools/settings-job.mjs; exit $?; fi
           if [ "$WHAT" = "specials" ]; then if [ "$MODE" = "write" ]; then node tools/specials-job.mjs --write "--max=$MAX"; else node tools/specials-job.mjs "--max=$MAX"; fi; exit $?; fi
           if [ "$WHAT" = "picks" ]; then node tools/picks-job.mjs; exit $?; fi
+          if [ "$WHAT" = "meetings" ]; then node tools/meetings-job.mjs; exit $?; fi
           if [ "$WHAT" = "example" ]; then node tools/example-job.mjs; exit $?; fi
           if [ "$WHAT" = "lines" ]; then if [ "$MODE" = "write" ]; then node tools/past-lines-job.mjs --write; else node tools/past-lines-job.mjs; fi; exit $?; fi
           if [ "$WHAT" = "players" ]; then if [ "$MODE" = "write" ]; then node tools/players-job.mjs --write --max=6000; else node tools/players-job.mjs --max=6000; fi; exit $?; fi
