@@ -2176,17 +2176,17 @@ Where: `shared/data-quality.js`
 
 **#434 Audit issue 5: Failed big-store write is marked dirty but never retried**  
 Before: If writing the team-results or quarter store to the large storage fails once, it is not tried again until something else changes.  
-Now: Fixed: retry a failed big write after a pause. In index.html lines 1045-1047 replace the failure handling with 'done.then(function(ok) { if (!ok) { bigDirty[key] = 1; setTimeout(function() { if (bigDirty[key]) scheduleBigWrites(key); }, 3e4); } });' and in the else branch do the same re-dirty plus 30-second retry instead of only 'bigDirty[key] …  
+Now: A save to the large storage that failed is marked as not saved and is tried again after 30 seconds, until it succeeds.  
 Where: `index.html`
 
 **#435 Audit issue 6: Deleting a big store, or clearing storage, does not delete everything**  
 Before: Removing a big store, or clearing the small storage, leaves the store alive and readable. The removeItem and clear overrides mirror deletions of ordinary keys into the durable copy through note(), but note() returns at once for the two BIG keys, neither override clears bigMem, bigPending or the IndexedDB record, and clear() only notes …  
-Now: Fixed: mirror big-store deletions explicitly. Add a deleteBig(k) helper beside getBig() that deletes bigMem[k], bigPending[k], bigDirty[k] and overflow[k], invalidates the quarter index with qxInv(k), and deletes the IndexedDB "ls" record for k through tx(); call it from removeItem when BIG[key] is true, and from clear for both BIG keys before …  
+Now: Deleting one of the two big stores, or clearing the storage, also deletes the copy in the large storage and what still waits in memory.  
 Where: `index.html`
 
 **#436 Audit issue 7: History-checkpoint and waiting-games durable saves can never run**  
 Before: Two saves that look durable never use the durable big store at all. getBig() and setBig() only accept BB_TEAM_RESULTS_V1 and BB_QX_STORE_V1, but the history checkpoint calls them with BB_OMEGA_HIST_CP_V3 and the waiting-games snapshot with BB_WAITING_GAMES_SNAPSHOT_V3, so every call returns false or null and the code always falls through …  
-Now: Fixed: remove the dead durable attempt and keep the working KV path as the one save. In histCpSave()/histCpLoad() and bbWaitingGamesSave()/bbWaitingGamesLoad(), delete the window.bbDurable.setBig/getBig blocks so each function goes straight to kvSet/kvGet; do not add these keys to BIG, because writeBigIdb()/mergeStores() would reshape their …  
+Now: The history checkpoint and the waiting-games snapshot are saved one way only, through the learner's own store (kvSet and kvGet). The second way, which could never run, is gone.  
 Where: `index.html`
 
 **#437 Audit issue 8: Learner mirror sync does not recover runs when the local copy is larger**  
@@ -2201,7 +2201,7 @@ Where: `index.html`
 
 **#439 Audit issue 10: A deleted value, including the unlock token, returns if the app closes quickly**  
 Before: Locking the app, or disconnecting the cloud copy, can be undone by closing the app quickly. Every non-skipped key is mirrored into IndexedDB, including BB_LOCK_TOKEN_V2 and BB_CLOUD_TOKEN, but removeItem only deletes the small-storage copy at once and schedules the mirror deletion on the 1.5-second dirty timer.  
-Now: Fixed: never copy the unlock and the cloud key to the large storage, and remember every other deletion at once. The two keys get their own no-copy list (NO_COPY). Do not put them in skipKey: makeRoom deletes the keys of that list when the phone is full.  
+Now: The unlock and the cloud key are never copied to the large storage. Every other deletion is written down at once and stays written down until the large copy is really gone, so a deleted value does not come back when the app is closed quickly.  
 Where: `index.html`
 
 **#440 Audit issue 11: A deleted learner run returns when the phone is full and the mirror delete fails**  
@@ -2367,7 +2367,7 @@ Where: `index.html`
 
 **#472 Audit issue 43: Three-point pair blocks the field-goal fallback fill**  
 Before: When checking whether field-goal attempts are already present, _readBoxStat() falls back to substring key matching, and the alias "fieldGoalsAttempted" is a substring of the routine key "threePointFieldGoalsMade-threePointFieldGoalsAttempted".  
-Now: Fixed: make the presence check in bbMergeMissingPaceComponents() use the same exact/pair-only reading as bbPaceAuditReadInputs() (bbPaceAuditReadPossessionStat()/bbPaceAuditReadStat() with exactOnly), instead of _readBoxStat()'s substring phase.  
+Now: The check whether field goals and free throws are already there reads only their own names or their own pair, so the three-point pair no longer counts as field goals and the missing number is filled in.  
 Where: `index.html`
 
 **#473 Audit issue 44: Legacy tracker push loses its retry signal**  
@@ -2407,27 +2407,27 @@ Where: `index.html`
 
 **#480 Audit issue 51: Caller joining an in-flight fixture-list fetch gets fewer pages than it asked for**  
 Before: The cache path only serves a stored list if it is complete or has at least maxPages pages, but the in-flight join returns the joined result unconditionally (when not early) without checking pages >= maxPages, complete, or capped.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbSportyGetList. The owner has to unlock it first. After joining, apply the same sufficiency test as the cache path (complete or pages >= maxPages, keeping the early/stopWhen logic); otherwise fall through and fetch the requested depth.  
+Now: Fixed in the locked part (bbSportyGetList), opened for this fix: After joining, apply the same sufficiency test as the cache path (complete or pages >= maxPages, keeping the early/stopWhen logic); otherwise fall through and fetch the requested depth.  
 Where: `index.html`
 
 **#481 Audit issue 52: Failed fixture-list page is retried immediately, even on a rate limit**  
 Before: The page-failure catch retries the same page at once for every error kind, ignoring bbRateLimited and the retry-after just recorded (the gate until at line 39594 is never consulted).  
-Now: Fixed: blocked by lock: LOCKED INPUT bbSportyGetList. The owner has to unlock it first. Skip the retry when the error is rate-limited, event-unavailable, or upstream-unrecognized (mirroring line 39665), keeping the single retry only for transient network/5xx errors.  
+Now: Fixed in the locked part (bbSportyGetList), opened for this fix: Skip the retry when the error is rate-limited, event-unavailable, or upstream-unrecognized (mirroring line 39665), keeping the single retry only for transient network/5xx errors.  
 Where: `index.html`
 
 **#482 Audit issue 53: Empty page with hasMore throws away later pages already fetched**  
 Before: When a middle page returns zero events but hasMore true (and no endOfData), the loop marks the page failed and breaks, discarding the prefetched ahead[page+1...] results already requested and paid for. The failure path explicitly keeps those pages ("the pages behind it were asked for already and are kept"); the empty-page path does not.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbSportyGetList. The owner has to unlock it first. Mirror the failure path: record the failed page, then continue if ahead[page + 1] exists, else break.  
+Now: Fixed in the locked part (bbSportyGetList), opened for this fix: Mirror the failure path: record the failed page, then continue if ahead[page + 1] exists, else break.  
 Where: `index.html`
 
 **#483 Audit issue 54: Duplicate events with no eventId are kept in the fixture list**  
 Before: Deduplication and the unique-event count only consider events with a non-empty eventId. Identical no-ID events repeated across pages are all kept; two identical copies score equally in bbSportyMatchEvent and trip the ambiguous rule, so the lookup fails with "several feed games match" for one game, and a no-ID event can never be fetched …  
-Now: Fixed: blocked by lock: LOCKED INPUT bbSportyGetList. The owner has to unlock it first. Give no-ID events a fallback dedup key (normalized home|away|start|tournament) in both loops, or drop no-ID events outright since they can never be fetched.  
+Now: Fixed in the locked part (bbSportyGetList), opened for this fix: Give no-ID events a fallback dedup key (normalized home|away|start|tournament) in both loops, or drop no-ID events outright since they can never be fetched.  
 Where: `index.html`
 
 **#484 Audit issue 55: Duplicate injury entries for one player are counted and charged multiple times**  
 Before: The loop processes every entry with no de-duplication by athlete id or name. If the feed lists the same player twice (two injury entries, or one Out and one Day-To-Day), his scoring impact, outCount/dtdCount, outShare and the high-uncertainty thresholds are all charged per entry, not per player.  
-Now: Fixed: blocked by lock: LOCKED INPUT fetchInjuryMeta. The owner has to unlock it first. Collapse entries by athlete identity (id, else links id, else normalized name) before the loop, keeping the most severe status and the entry with usable statistics.  
+Now: Fixed in the locked part (fetchInjuryMeta), opened for this fix: Collapse entries by athlete identity (id, else links id, else normalized name) before the loop, keeping the most severe status and the entry with usable statistics.  
 Where: `index.html`
 
 **#485 Audit issue 56: bbPlayerGames reports share 0 when box-score rows carry no player IDs**  
@@ -2437,7 +2437,7 @@ Where: `index.html`
 
 **#486 Audit issue 57: Slower older event fetch overwrites the fresh fetch in the Sporty event cache**  
 Before: A fresh call bypasses the in-flight request and starts a second one. Whichever request finishes last writes the cache with at Date.now(), regardless of which started last or was fresh, so an older slower request completing after the fresh one re-poisons the cache with the older envelope timestamped as just-fetched, served to non-fresh …  
-Now: Fixed: blocked by lock: LOCKED INPUT bbSportyFetchEvent. The owner has to unlock it first. Stamp each fetch with a per-event start sequence and refuse to overwrite an entry whose fetch started later; apply the same check in the prefetch store.  
+Now: Fixed in the locked part (bbSportyFetchEvent), opened for this fix: Stamp each fetch with a per-event start sequence and refuse to overwrite an entry whose fetch started later; apply the same check in the prefetch store.  
 Where: `index.html`
 
 **#487 Audit issue 58: Non-array injury payload is treated as a confirmed empty injury list**  
@@ -2447,22 +2447,22 @@ Where: `index.html`
 
 **#488 Audit issue 59: Later duplicate or invalid ppg/minutes stat overwrites the valid one**  
 Before: Both scans assign on every match across all split categories with parseFloat(...) || 0, so the last matching stat wins, including a duplicate from another category and including an invalid/empty value, which erases a valid number and turns a known impact into the small unknown penalty.  
-Now: Fixed: blocked by lock: LOCKED INPUT fetchInjuryMeta. The owner has to unlock it first. Keep the first valid value; only assign when the parsed value is finite and > 0 and none has been taken yet, for both ppg and minutes.  
+Now: Fixed in the locked part (fetchInjuryMeta), opened for this fix: Keep the first valid value; only assign when the parsed value is finite and > 0 and none has been taken yet, for both ppg and minutes.  
 Where: `index.html`
 
 **#489 Audit issue 60: Slate prefetch failed count ignores unavailable/invalid events and can go negative**  
 Before: failed += chunk.length - Object.keys(evs).length counts keys present, not events stored. An unavailable or invalid event is skipped by the store loop but not counted as failed, so stored + failed does not equal games; extra keys beyond the chunk are stored into the cache and failed goes negative.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbSportyPrefetchSlate. The owner has to unlock it first. Count per requested id, store only keys in the chunk, and increment failed for each requested id not stored.  
+Now: Fixed in the locked part (bbSportyPrefetchSlate), opened for this fix: Count per requested id, store only keys in the chunk, and increment failed for each requested id not stored.  
 Where: `index.html`
 
 **#490 Audit issue 61: BB_SPORTY_MATCHES grows without a cap in its writer**  
 Before: Every successful event fetch adds an entry and re-serializes the whole object; nothing in the writer removes entries, and one event accumulates several keys (matchup plus auto/auto-fresh variants).  
-Now: Fixed: blocked by lock: LOCKED INPUT bbSportyFetchEvent. The owner has to unlock it first. In the writer, when the entry count exceeds a cap (e.g. 500), drop the oldest entries by at before saving.  
+Now: Fixed in the locked part (bbSportyFetchEvent), opened for this fix: In the writer, when the entry count exceeds a cap (e.g. 500), drop the oldest entries by at before saving.  
 Where: `index.html`
 
 **#491 Audit issue 62: Live ESPN fetch does not fall back to the proxy on an HTTP error**  
 Before: The direct fetch returns null on any non-OK HTTP status without trying proxyFetch, while a network/CORS exception does fall back to the proxy (which itself retries direct then worker). So a direct 403/429/5xx, exactly the case the worker fallback exists for, is the one case that never reaches it.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbLiveFetchJson. The owner has to unlock it first. On a non-OK status, fall through to the same proxyFetch fallback as the exception path (unless the signal is aborted).  
+Now: Fixed in the locked part (bbLiveFetchJson), opened for this fix: On a non-OK status, fall through to the same proxyFetch fallback as the exception path (unless the signal is aborted).  
 Where: `index.html`
 
 **#492 Audit issue 63: One oversized pick blocks all smaller picks in the exit tracker push**  
@@ -2472,17 +2472,17 @@ Where: `index.html`
 
 **#493 Audit issue 64: H2H retry throws away the better earlier meetings result**  
 Before: Each retry replaces the meetings list wholesale, with no comparison to what earlier attempts already found. A first attempt that returned 8 meetings flagged incomplete is discarded if the second attempt returns an empty clean list (the clean-attempt-1 break accepts it), and three incomplete attempts return the last, smallest list.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbFetchH2HWithRetry. The owner has to unlock it first. Keep the best attempt: track best by (clean first, then most meetings) across attempts and return best instead of the last games value; only a clean result with at least as many meetings, or any result with more meetings than an incomplete best, replaces …  
+Now: Fixed in the locked part (bbFetchH2HWithRetry), opened for this fix: the best of the attempts is given back, a complete list first, then the one with the most meetings, never simply the last one.  
 Where: `index.html`
 
 **#494 Audit issue 65: A 401/403 meetings feed answer is treated as a complete empty meetings list**  
 Before: Any HTTP 4xx except 408/425/429 is classed "definitive" and does not count as a schedule or summary failure, so bbIncomplete stays false. That includes 401 and 403, which mean the feed refused the request, not that no meetings exist.  
-Now: Fixed: blocked by lock: LOCKED INPUT fetchH2HCore. The owner has to unlock it first. Narrow the definitive class to statuses that prove absence for that request (404, and 410 if the provider uses it); count 401/403 and every other 4xx as failures so bbIncomplete is set.  
+Now: Fixed in the locked part (fetchH2HCore), opened for this fix: Narrow the definitive class to statuses that prove absence for that request (404, and 410 if the provider uses it); count 401/403 and every other 4xx as failures so bbIncomplete is set.  
 Where: `index.html`
 
 **#495 Audit issue 66: Meetings dropped by summary validation are not flagged incomplete**  
 Before: bbIncomplete is set only when a schedule or summary request throws a non-definitive error. A candidate meeting whose summary arrives but fails validation (missing team row, missing/invalid period scores, unreconciled gap, not-final status) is silently dropped with the health counters unchanged, and candidates beyond the newest 20 are …  
-Now: Fixed: blocked by lock: LOCKED INPUT fetchH2HCore. The owner has to unlock it first. Do two things in fetchH2HCore(). (1) A report that came in but can not be used (no row for one of the teams, no valid scores or periods) counts as a missing meeting. Cancelled, forfeited, unfinished and too old games do not count.  
+Now: Fixed in the locked part (fetchH2HCore), opened for this fix: Do two things in fetchH2HCore(). (1) A report that came in but can not be used (no row for one of the teams, no valid scores or periods) counts as a missing meeting. Cancelled, forfeited, unfinished and too old games do not count.  
 Where: `index.html`
 
 **#496 Audit issue 67: H2H cache purge leaves primed schedules and cached summaries, so retries reuse the bad data**  
@@ -2492,27 +2492,27 @@ Where: `index.html`
 
 **#497 Audit issue 68: Top-up last-10 game is missing from pace and venue samples**  
 Before: The list of valid summaries is materialised before the strict last-10 top-up fetch. A window game whose first summary failed and whose top-up succeeds enters the scored/allowed series, but the already-snapshotted valid list is never refreshed, so that game is invisible to the advanced (ortg/drtg/pace) sample and to the home/away venue …  
-Now: Fixed: blocked by lock: LOCKED INPUT fetchScheduleCore. The owner has to unlock it first. Move the valid-summaries snapshot to after the top-up block, before advancedSummaries is computed, and record top-up outcomes in diagnostics/counts.  
+Now: Fixed in the locked part (fetchScheduleCore), opened for this fix: Move the valid-summaries snapshot to after the top-up block, before advancedSummaries is computed, and record top-up outcomes in diagnostics/counts.  
 Where: `index.html`
 
 **#498 Audit issue 69: Season-backfill failure leaks its errors into the main history count**  
 Before: On the success path backfill summary errors are isolated from the main qSummaryErrors count, but if a later backfill batch throws, that isolation is skipped: the main count keeps the backfill increments, the reported backfill error count is forced to at least 1 regardless of how many errors occurred, and partial backfill games already …  
-Now: Fixed: blocked by lock: LOCKED INPUT fetchScheduleCore. The owner has to unlock it first. Restore qSummaryErrors and compute backfill errors from the delta in a finally/catch path as well as the success path; on backfill_error or aborted, clear the partial extra games or gate their advanced/venue use like the season ledger.  
+Now: Fixed in the locked part (fetchScheduleCore), opened for this fix: Restore qSummaryErrors and compute backfill errors from the delta in a finally/catch path as well as the success path; on backfill_error or aborted, clear the partial extra games or gate their advanced/venue use like the season ledger.  
 Where: `index.html`
 
 **#499 Audit issue 70: Venue history scan overshoots its 90-game cap by up to 30**  
 Before: The scan target, including the 90-event venue cap, is only checked between batches, and batches are a fixed up-to-40 with no clamp to the remaining cap allowance. The cursor therefore goes 0, 40, 80, 120, examining up to 30 events beyond the cap the code sets for itself.  
-Now: Fixed: blocked by lock: LOCKED INPUT fetchScheduleCore. The owner has to unlock it first. Clamp the batch size to the remaining cap allowance once the complete-game count is met, or re-check the target inside the batch.  
+Now: Fixed in the locked part (fetchScheduleCore), opened for this fix: Clamp the batch size to the remaining cap allowance once the complete-game count is met, or re-check the target inside the batch.  
 Where: `index.html`
 
 **#500 Audit issue 71: EuroLeague boxscore queue calls the first fetch's refresh callback for later jobs**  
 Before: The queue is a shared singleton, but the settled callback is captured by the pump closure created by whichever call started the queue. Jobs added by a later call while the queue is running are processed by that same pump, so their completion invokes the first call's callback again and the later call's callback is never invoked.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbEuroScheduleHistoryBoxscores. The owner has to unlock it first. Store the callback on each job (job.onSettled) when scheduling and invoke the completing job's own callback in the pump.  
+Now: Fixed in the locked part (bbEuroScheduleHistoryBoxscores), opened for this fix: Store the callback on each job (job.onSettled) when scheduling and invoke the completing job's own callback in the pump.  
 Where: `index.html`
 
 **#501 Audit issue 72: EuroLeague season feed treats a 429 rate limit as definitive and does not retry**  
 Before: The primary/previous season feeds are given 3 attempts, but the definitive-error test matches every HTTP 4xx, including 429. A rate-limit answer, the most retryable failure, breaks the loop on the first attempt with no backoff, and the season is reported failed even though the retry budget exists for exactly this case.  
-Now: Fixed: blocked by lock: LOCKED INPUT loadEuroleagueGamesForStats. The owner has to unlock it first. Exclude 408, 425 and 429 from the definitive test (and ideally back off longer on 429), keeping 404-style absence and response-shape errors definitive.  
+Now: Fixed in the locked part (loadEuroleagueGamesForStats), opened for this fix: Exclude 408, 425 and 429 from the definitive test (and ideally back off longer on 429), keeping 404-style absence and response-shape errors definitive.  
 Where: `index.html`
 
 **#502 Audit issue 73: Unknown-status EuroLeague game with no date is declared final**  
@@ -2522,7 +2522,7 @@ Where: `index.html`
 
 **#503 Audit issue 74: EuroLeague linescore converter invents an overtime period and accepts impossible quarters**  
 Before: The regulation loop stops at a blank quarter but the overtime loop only stops at null, so an empty-string, blank or false ot1 becomes a zero-point overtime linescore. Neither loop rejects negative, boolean, fractional or array values, and conflicting aliases (q1 versus partials1) are silently resolved to the first instead of rejected.  
-Now: Fixed: blocked by lock: LOCKED INPUT euroleagueQuartersToLinescores. The owner has to unlock it first. Use one strict period parser for both functions: non-negative integers only, blank overtime treated as absent, and differing duplicate aliases rejected.  
+Now: Fixed in the locked part (euroleagueQuartersToLinescores), opened for this fix: Use one strict period parser for both functions: non-negative integers only, blank overtime treated as absent, and differing duplicate aliases rejected.  
 Where: `index.html`
 
 **#504 Audit issue 75: Pre-game EuroLeague competition carries linescores and clock, and empty home masks local**  
@@ -2542,32 +2542,32 @@ Where: `index.html`
 
 **#507 Audit issue 78: Blank EuroLeague stat becomes zero and blocks the derived shooting line**  
 Before: Only the exact empty string is rejected before conversion. A blank string or comma-only string is stripped to empty and Number("") is 0, so a missing stat becomes a real zero. Because a finite direct field-goals-made value suppresses the two-point plus three-point derivation, one blank field replaces the true derived total with 0.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbEuroStatNumber. The owner has to unlock it first. After comma-strip and trim, empty returns NaN, and validate with a strict numeric pattern.  
+Now: Fixed in the locked part (bbEuroStatNumber), opened for this fix: After comma-strip and trim, empty returns NaN, and validate with a strict numeric pattern.  
 Where: `index.html`
 
 **#508 Audit issue 79: EuroLeague stats map drops valid stats behind invalid duplicates and emits impossible pairs**  
 Before: Alias lookup finds the first key matching the normalised alias and never tries other matching keys, so an invalid "FGM" entry blocks a valid "fgm". An empty total object masks real stats under stats. Made/attempted pairs for three-pointers and free throws are emitted without checking made does not exceed attempted.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbEuroLeagueStatsMap. The owner has to unlock it first. Try every key matching a normalised alias, skip empty source objects, and validate made <= attempted for every pair.  
+Now: Fixed in the locked part (bbEuroLeagueStatsMap), opened for this fix: Try every key matching a normalised alias, skip empty source objects, and validate made <= attempted for every pair.  
 Where: `index.html`
 
 **#509 Audit issue 80: EuroLeague side identity lets blank code and sponsor text mask the real club**  
 Before: Side code takes the first identity field per node, so a blank code prevents trying teamCode on the same node, an object code becomes "[OBJECT OBJECT]", and code 0 is lost. Side name walks nodes before fields, so a sponsor or abbreviation on the outer node beats the club's full name inside.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbEuroSideCode, bbEuroSideName. The owner has to unlock it first. Iterate fields within each node skipping blanks and non-scalars for code; iterate name fields by priority across all nodes before abbreviation/sponsor.  
+Now: Fixed in the locked part (bbEuroSideCode, bbEuroSideName), opened for this fix: Iterate fields within each node skipping blanks and non-scalars for code; iterate name fields by priority across all nodes before abbreviation/sponsor.  
 Where: `index.html`
 
 **#510 Audit issue 81: EuroLeague boxscore extraction reports ok with no stats, and throws on null Stats rows**  
 Before: Identity is checked but stat presence never is, so a payload with only team codes/names returns ok true with no statistics, and the caller caches that empty record as a verified boxscore. Separately, a Stats array of nulls throws instead of returning ok false, and empty local/road objects mask a valid two-team Stats payload.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbEuroExtractGameStats. The owner has to unlock it first. Require recognised finite core stats on both sides before ok true; null-guard the two-team Stats rows; treat empty local/road objects as absent so fallbacks run.  
+Now: Fixed in the locked part (bbEuroExtractGameStats), opened for this fix: Require recognised finite core stats on both sides before ok true; null-guard the two-team Stats rows; treat empty local/road objects as absent so fallbacks run.  
 Where: `index.html`
 
 **#511 Audit issue 82: EuroLeague overtime status calls scoreless overtime and missing scores verified**  
 Before: Overtime is inferred from period count alone, so a zero-point extra period on both sides counts as overtime even though a completed overtime cannot end scoreless for both. At the other end, all-zero quarters with missing scores count as verified no-overtime because Number(null) and Number("") are 0 and the sums appear to match.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbEuroOvertimeStatus. The owner has to unlock it first. Overtime by periods requires overtime points above zero on at least one side and period sums consistent with final scores; no-overtime by sums requires strict finite present scores and non-zero regulation; overtime counts must be integers.  
+Now: Fixed in the locked part (bbEuroOvertimeStatus), opened for this fix: Overtime by periods requires overtime points above zero on at least one side and period sums consistent with final scores; no-overtime by sums requires strict finite present scores and non-zero regulation; overtime counts must be integers.  
 Where: `index.html`
 
 **#512 Audit issue 83: EuroLeague boxscore cache key ignores a valid code when gameCode is empty**  
 Before: The gameCode fallback uses nullish coalescing, so an empty-string gameCode blocks falling through to a valid code or identifier part, and untrimmed inputs produce distinct keys for the same game.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbEuroBoxscoreCacheKey. The owner has to unlock it first. Treat blank gameCode/code as absent in the fallback chain and trim season, gameCode and competition.  
+Now: Fixed in the locked part (bbEuroBoxscoreCacheKey), opened for this fix: Treat blank gameCode/code as absent in the fallback chain and trim season, gameCode and competition.  
 Where: `index.html`
 
 **#513 Audit issue 84: KBL detail with only first-quarter scores invents the final score**  
@@ -2582,7 +2582,7 @@ Where: `index.html`
 
 **#515 Audit issue 86: Stale KBL fetch overwrites the newer fetch's selected team IDs**  
 Before: The still-valid check is not made after loading games/teams and before writing the shared selected team IDs and loading status.  
-Now: Fixed: blocked by lock: LOCKED INPUT fetchKblCore. The owner has to unlock it first. Check still-valid immediately after the await, before ingest, team resolution, status writes or selectedTeamIds mutation, and recheck before later shared-state writes.  
+Now: Fixed in the locked part (fetchKblCore), opened for this fix: Check still-valid immediately after the await, before ingest, team resolution, status writes or selectedTeamIds mutation, and recheck before later shared-state writes.  
 Where: `index.html`
 
 **#516 Audit issue 87: KBL detail cannot correct an ended game back to postponed**  
@@ -2597,12 +2597,12 @@ Where: `index.html`
 
 **#518 Audit issue 89: KBL fixture merge keeps duplicates and lets a stale today row suppress the started row**  
 Before: The seen-set is seeded from the today list but today rows themselves are never deduplicated, so duplicate game keys both become fixture options. A range row with the same key is discarded unconditionally, even when it shows the game has started or ended while the today copy still says upcoming.  
-Now: Fixed: blocked by lock: LOCKED INPUT loadFixturesKbl. The owner has to unlock it first. Deduplicate by game key across both sources in one map, choosing the fresher/more advanced state deterministically.  
+Now: Fixed in the locked part (loadFixturesKbl), opened for this fix: Deduplicate by game key across both sources in one map, choosing the fresher/more advanced state deterministically.  
 Where: `index.html`
 
 **#519 Audit issue 90: KBL fixture with no team identity becomes selectable Home vs Away**  
 Before: Normalisation always creates home/away objects, substituting "Home"/"Away" when codes and names are absent, so the fixture filter's home-and-away check is always true and validates no identity.  
-Now: Fixed: blocked by lock: LOCKED INPUT loadFixturesKbl. The owner has to unlock it first. Require non-empty, distinct home/away codes in normalisation or the fixture filter.  
+Now: Fixed in the locked part (loadFixturesKbl), opened for this fix: Require non-empty, distinct home/away codes in normalisation or the fixture filter.  
 Where: `index.html`
 
 **#520 Audit issue 91: Ended KBL game without scores is reported as Scheduled**  
@@ -2612,7 +2612,7 @@ Where: `index.html`
 
 **#521 Audit issue 92: Sportradar linescores shift when a middle quarter is missing**  
 Before: Regulation linescores are built by pushing whichever of p1-p4 exist, with no placeholder for a missing middle period. If p2 is absent but p3/p4 are present, the third quarter becomes the second linescore, so every downstream derivation that reads linescores by position (first half as linescore 1+2, quarter markets) uses the wrong …  
-Now: Fixed: blocked by lock: LOCKED INPUT srMatchToEspnCompetition. The owner has to unlock it first. Build linescores positionally and return no linescores (or an incomplete marker) when any regulation period before the last present one is missing.  
+Now: Fixed in the locked part (srMatchToEspnCompetition), opened for this fix: Build linescores positionally and return no linescores (or an incomplete marker) when any regulation period before the last present one is missing.  
 Where: `index.html`
 
 **#522 Audit issue 93: Multi-competition Sportradar entries list seasons out of order, hiding a current season from fixtures**  
@@ -2622,7 +2622,7 @@ Where: `index.html`
 
 **#523 Audit issue 94: Auto market lines still fill after the timeout told the user to enter them manually**  
 Before: The 12-second timeout only wins the race; it does not cancel or invalidate the underlying work. stale() checks match generation, fixture and league, but not whether the timeout already fired.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbAutoFetchLines. The owner has to unlock it first. Add a timed-out flag set when the race timeout wins and include it in stale(), so the late work returns without applying or touching the status; or abort the underlying fetch.  
+Now: Fixed in the locked part (bbAutoFetchLines), opened for this fix: Add a timed-out flag set when the race timeout wins and include it in stale(), so the late work returns without applying or touching the status; or abort the underlying fetch.  
 Where: `index.html`
 
 **#524 Audit issue 95: Winner market is not a recognised market identity**  
@@ -2632,7 +2632,7 @@ Where: `index.html`
 
 **#525 Audit issue 96: Sportradar H2H result can carry another pair's failed-season metadata**  
 Before: The condition 'coverage && coverage.A === tA && coverage.B === tB && coverage.incomplete || bbMeetingFailed(_pool, tA, tB)' binds as '(coverage && ... && coverage.incomplete) || bbMeetingFailed(...)'.  
-Now: Fixed: blocked by lock: LOCKED INPUT srBuildH2H. The owner has to unlock it first. Compute 'const _covMine = coverage && String(coverage.A) === tA && String(coverage.B) === tB;' and attach metadata only from _covMine coverage, while still setting bbIncomplete when bbMeetingFailed is true.  
+Now: Fixed in the locked part (srBuildH2H), opened for this fix: Compute 'const _covMine = coverage && String(coverage.A) === tA && String(coverage.B) === tB;' and attach metadata only from _covMine coverage, while still setting bbIncomplete when bbMeetingFailed is true.  
 Where: `index.html`
 
 **#526 Audit issue 97: Date-only or invalid as-of cutoff empties history on one path and leaks future games on another**  
@@ -2692,12 +2692,12 @@ Where: `index.html`
 
 **#537 Audit issue 108: Auto-lines verify accepts an event with missing or invalid start time on team names alone**  
 Before: The start timestamp defaults to 0 and both guards (already started, and within two hours of the fixture) run only when it is positive, so a missing, zero, negative or non-numeric estimateStartTime skips every date check and the event is accepted on team names alone. The apply step has no start-time check either.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbAutoResolveSportyEvent. The owner has to unlock it first. Reject in verify when the timestamp is not positive, falling through to the cache/list paths whose events carry times.  
+Now: Fixed in the locked part (bbAutoResolveSportyEvent), opened for this fix: Reject in verify when the timestamp is not positive, falling through to the cache/list paths whose events carry times.  
 Where: `index.html`
 
 **#538 Audit issue 109: Exact Sportradar match id is never used for the direct line-event fetch**  
 Before: Direct-fetch ids are built only from the Cloudbet and SportyBet ids; the Sportradar match id is used only for cache/list matching.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbAutoResolveSportyEvent. The owner has to unlock it first. Also try sr:match:<srId> when it is numeric and not already present.  
+Now: Fixed in the locked part (bbAutoResolveSportyEvent), opened for this fix: Also try sr:match:<srId> when it is numeric and not already present.  
 Where: `index.html`
 
 **#539 Audit issue 110: Wipe leaves previous teams in H2H placeholders and aria-labels**  
@@ -2712,7 +2712,7 @@ Where: `index.html`
 
 **#541 Audit issue 112: Failed worker-repair enable is remembered as done for 24 hours**  
 Before: The 24-hour throttle timestamp is written to localStorage before the POST to the worker, and the catch swallows any failure. If that one request fails (offline, worker error), every later restore within 24 hours returns early without retrying, so the 24/7 worker repair is never enabled that day.  
-Now: Fixed: move the localStorage timestamp write to after the successful fetch (or clear it in the catch).  
+Now: The day mark of the server repair is set only after the server has said yes. A refused or failed request is asked again at the next start.  
 Where: `index.html`
 
 **#542 Audit issue 113: Switching Hard/Normal during a run lets the in-flight game finish under the old mode and stand under the new mode's tag**  
@@ -2817,7 +2817,7 @@ Where: `index.html`
 
 **#562 Audit issue 133: Backup stream parser silently drops non-object batch elements and still reports success**  
 Before: Only top-level objects are delivered to the importer; null, numbers, strings and nested arrays inside the batches array are skipped with no error and no bad-row count.  
-Now: Fixed: track element boundaries and deliver/count every element, or throw on a non-object element.  
+Now: A list of the learner's backup that holds something that is not a prediction stops the restore with a clear error, instead of passing over it and reporting success.  
 Where: `index.html`
 
 **#563 Audit issue 134: Deleting an omega KV value can resurrect the older copy instead of deleting it**  
@@ -2892,7 +2892,7 @@ Where: `shared/bb-evidence-engine.js`
 
 **#577 Audit issue 148: Experiments card labels the best-training candidate's validation delta as the best validation delta**  
 Before: The card prints validation[0].valDelta as "best validation Δerror", but validation[0] is the candidate that was best on training, not the best on validation and not necessarily the chosen candidate (chosen by pHolm).  
-Now: Fixed: blocked by lock: LOCKED NOTE #183 (the advanced-stats line). The owner has to unlock it first. Show the minimum valDelta (or the chosen candidate's), or relabel it as the best-training candidate's validation delta.  
+Now: The learning page names the smallest gain of the chosen candidate, not that of another one.  
 Where: `index.html`
 
 **#578 Audit issue 149: Per-entry History box is not preserved across re-renders, unlike every other box**  
@@ -2917,7 +2917,7 @@ Where: `index.html`
 
 **#582 Audit issue 153: Cloudbet tournament memo key omits category, so same-named tournaments in different countries share a league**  
 Before: The memo key is __tid + "|" + __tn, but the matcher call also passes category (country), which the matcher uses to tell same-named leagues apart. When a tournament has no id (an allowed shape) and a generic name shared across countries, the second tournament reuses the first one's league without the matcher being called.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbAppendCloudbetFixtures (the match-list copy). The owner has to unlock it first. Include category and the effective name in the memo key, using the same fallback expressions as the matcher call, in both copies.  
+Now: Fixed in the locked part (bbAppendCloudbetFixtures (the match-list copy)), opened for this fix: Include category and the effective name in the memo key, using the same fallback expressions as the matcher call, in both copies.  
 Where: `index.html`
 
 **#583 Audit issue 154: BBLast10 store never applies a corrected score for an already-completed game**  
@@ -2997,7 +2997,7 @@ Where: `new-worker.js`
 
 **#598 Audit issue 169: Forced-fresh Cloudbet event read loses the stale-cache fallback**  
 Before: freshMs and staleMs are separate parameters, and the event route still passes the 24-hour stale allowance on a forced-fresh read, but both stale-fallback branches require 'freshMs > 0' as well as 'staleMs > 0'.  
-Now: Fixed: blocked by lock: LOCKED INPUT cbFetch. The owner has to unlock it first. Gate the stale fallback on staleMs alone: change 'if (freshMs > 0 && staleMs > 0)' to 'if (staleMs > 0)' at lines 1806 and 1816 (the fresh-cache serve at lines 1789-1794 keeps its freshMs check).  
+Now: Fixed in the locked part (cbFetch), opened for this fix: Gate the stale fallback on staleMs alone: change 'if (freshMs > 0 && staleMs > 0)' to 'if (staleMs > 0)' at lines 1806 and 1816 (the fresh-cache serve at lines 1789-1794 keeps its freshMs check).  
 Where: `new-worker.js`
 
 **#599 Audit issue 170: A non-rate-limit upstream error does not break the good-answer streak**  
@@ -3022,17 +3022,17 @@ Where: `new-worker.js`
 
 **#603 Audit issue 174: Team matcher gives a passing score to a different team sharing only an abbreviation or city token**  
 Before: Two paths pass the 0.65 match threshold without the distinctive part of the name agreeing. (1) If the Cloudbet name's first token equals the Sportradar team's abbr, score is forced to at least 0.75 at lines 2604-2605, whatever the rest of either name says.  
-Now: Fixed: blocked by lock: LOCKED INPUT srmTeamScore. The owner has to unlock it first. Two changes in srmTeamScore(). (1) The short name (UNC, MIA) counts only when the other words of the two names do not contradict it. (2) A general word on one side (Real, State) and an own word on the other (Estudiantes, Coyotes) do not fit together.  
+Now: Fixed in the locked part (srmTeamScore), opened for this fix: Two changes in srmTeamScore(). (1) The short name (UNC, MIA) counts only when the other words of the two names do not contradict it. (2) A general word on one side (Real, State) and an own word on the other (Estudiantes, Coyotes) do not fit together.  
 Where: `new-worker.js`
 
 **#604 Audit issue 175: Batch event route silently drops ids past 15 and invalid ids, reporting neither as missing**  
 Before: Ids are collected only while ids.length < CB_BATCH_MAX_IDS and only if they match the id regex; anything beyond the cap or malformed is discarded with no record.  
-Now: Fixed: blocked by lock: LOCKED INPUT cbEventsBatchRoute. The owner has to unlock it first. Reject with 400 when the raw id list exceeds CB_BATCH_MAX_IDS or contains a malformed entry (or append dropped ids to missing).  
+Now: Fixed in the locked part (cbEventsBatchRoute), opened for this fix: Reject with 400 when the raw id list exceeds CB_BATCH_MAX_IDS or contains a malformed entry (or append dropped ids to missing).  
 Where: `new-worker.js`
 
 **#605 Audit issue 176: Corrupt stored tracker state is silently replaced by the next legacy post, with no quarantine**  
 Before: If the stored state fails JSON.parse, currentState becomes the empty default (lines 3499-3501) and the write proceeds: the merged result is put back under the same key with the corrupt object's etag (line 3515), permanently destroying the stored blob.  
-Now: Fixed: on parse failure, copy the raw bytes to a quarantine key (or return a retryable error) before any overwrite, and never let an empty incoming state replace a non-empty unreadable one.  
+Now: When the stored picks can not be read, their bytes are kept once under a name made from those bytes, so trying again adds no more copies. An empty list from a phone is refused then; a list with picks starts a new store.  
 Where: `new-worker.js`
 
 **#606 Audit issue 177: tk3 GET splices stored text into the response unvalidated, so one corrupt value breaks the whole reply**  
@@ -3062,7 +3062,7 @@ Where: `tests/bb-line-history.test.mjs`
 
 **#611 Audit issue 182: Learner-repair B1/B2 assertions pass on broken experiment output (0 events, garbage status, null candidate, no promotions)**  
 Before: The B1 comment says experiment event counts "must equal the verified games only", but line 46 asserts 'ex.events <= 600' and line 47 'exclusions[...] >= 600', so an experiment that dropped every verified game, or double-counted exclusions, still passes.  
-Now: Fixed: assert exact values: 'ex.events === 600', exclusions '=== 600'; B2 status is a known non-VALIDATED status (e.g. "PROMISING" for this seed, or membership in the engine's status set), 'typeof ex.chosenThreshold === "number" && ex.chosenThreshold !== 4', and 'rep.promotions && rep.promotions.entries && …  
+Now: The checks on specials and promotions look at the lists themselves, so an answer with nothing in it fails the test.  
 Where: `tests/bb-learner-repair.test.mjs`
 
 **#612 Audit issue 183: Storage-closed test counts a failed learner-database read as "stored"**  
@@ -3082,7 +3082,7 @@ Where: `tests/bb-teams.test.mjs`
 
 **#615 Audit issue 186: Match-open test skips its browser-free DQ checks when Playwright is absent, and still exits 0**  
 Before: The first block of checks exercises only shared/data-quality.js (DQ.level/html/count on made-up objects) and needs no browser, but the Playwright availability probe sits above it and exits 0 with "skipped" when Playwright is missing.  
-Now: Fixed: move the DQ unit checks above the Playwright probe, and only skip the page part (still exit 0 if the unit checks pass, exit 1 if they fail).  
+Now: The checks of the DQ badge run first and need no browser. Without a browser only the page part is left out, and a failed badge check still ends the test as failed.  
 Where: `tests/match-open-page.test.mjs`
 
 **#616 Audit issue 187: Shadow fastlane test never varies the verified-clock gate, and never re-checks the index list after a delete**  
@@ -3107,12 +3107,12 @@ Where: `tests/bb-shadow-slate-fastlane.test.mjs`
 
 **#620 Audit issue 191: Whole-number handicap specifier rewrite corrupts any parameter after the handicap value**  
 Before: When the bookmaker lists only a whole-number handicap, the engine makes the .5 line above it by replacing the last number in the specifier string: 'String(c.specifier || "").replace(/(-?\d+(?:\.\d+)?)$/, String(hl))'. That assumes the handicap value is the final parameter.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbSportyHcpWholeToHalf. The owner has to unlock it first. Rewrite the handicap parameter itself, not the last number: replace the value of the hcp/handicap/spread key the parser found, e.g.  
+Now: Fixed in the locked part (bbSportyHcpWholeToHalf), opened for this fix: Rewrite the handicap parameter itself, not the last number: replace the value of the hcp/handicap/spread key the parser found, e.g.  
 Where: `index.html`
 
 **#621 Audit issue 192: SportyBet fixture flattening throws on one malformed tournament or event, losing the whole list**  
 Before: The flattener guards the top level ('js && js.data && js.data.tournaments || []') but then assumes tournaments is an array, every tournament is an object, and every event is an object: line 6149 reads 't.events' without checking t, and lines 6150-6156 assign properties onto each event without checking it.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbSportyFlattenEvents. The owner has to unlock it first. Filter before mapping: '(Array.isArray(js && js.data && js.data.tournaments) ? js.data.tournaments : []).reduce(...)', skip tournaments that are not objects or whose events is not an array, and skip events that are not objects.  
+Now: Fixed in the locked part (bbSportyFlattenEvents), opened for this fix: Filter before mapping: '(Array.isArray(js && js.data && js.data.tournaments) ? js.data.tournaments : []).reduce(...)', skip tournaments that are not objects or whose events is not an array, and skip events that are not objects.  
 Where: `index.html`
 
 **#622 Audit issue 193: Locked-notes guard checks only that a text snippet still exists, so locked fixes can be broken while the test stays green**  
@@ -3123,12 +3123,12 @@ Behaviour test: `tests/phase5-locked-behaviour.test.mjs`
 
 **#623 Audit issue 194: Sporty match gender guard judges by the league selected on screen, not the league being looked up**  
 Before: The league comes from opts.league, but the league label is always read from the current #leagueSelect element (lines 4997-4998), and whether the competition is NCAA and whether it is women's NCAA are derived from the two mixed together (lines 4999-5001).  
-Now: Fixed: blocked by lock: LOCKED INPUT bbSportyMatchEvent. The owner has to unlock it first. Derive the label from the requested league, not the screen: look up the option for opts.league (as bbSportyLeagueBoost does at line 4976) and only fall back to the selected option when no league was passed.  
+Now: Fixed in the locked part (bbSportyMatchEvent), opened for this fix: Derive the label from the requested league, not the screen: look up the option for opts.league (as bbSportyLeagueBoost does at line 4976) and only fall back to the selected option when no league was passed.  
 Where: `index.html`
 
 **#624 Audit issue 195: A refused second slate prefetch clears the busy flag of the load still running**  
 Before: A second call while a load is running returns {skipped:"busy"} inside the try, but the finally block unconditionally sets window.__bbSlatePrefetchBusy = false, clearing the first load's flag while it is still running.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbSportyPrefetchSlate. The owner has to unlock it first. Only the call that set the flag may clear it: return the busy result before entering the try, or track ownership with a token and clear in finally only if the token is still this call's.  
+Now: Fixed in the locked part (bbSportyPrefetchSlate), opened for this fix: Only the call that set the flag may clear it: return the busy result before entering the try, or track ownership with a token and clear in finally only if the token is still this call's.  
 Where: `index.html`
 
 **#625 Audit issue 196: Old snapshot days are never removed once no open pick needs a snapshot**  
@@ -3138,7 +3138,7 @@ Where: `index.html`
 
 **#626 Audit issue 197: Daily slate prefetch limit resets on reload when storage is full or damaged**  
 Before: When localStorage.setItem fails, the day's count lives only in the in-memory bbSlateUsed. A page reload re-initialises it to zero and, with storage still failing, the full daily allowance is available again. Reloading repeatedly bypasses the cap entirely in exactly the storage-failure case the note claims to cover.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbSlatePrefetchBudget. The owner has to unlock it first. Keep a second copy of the count somewhere that survives reload when localStorage fails (for example the durable store or IndexedDB), or fail closed: if the count cannot be persisted and none was read back, treat the allowance as spent.  
+Now: Fixed in the locked part (bbSlatePrefetchBudget), opened for this fix: Keep a second copy of the count somewhere that survives reload when localStorage fails (for example the durable store or IndexedDB), or fail closed: if the count cannot be persisted and none was read back, treat the allowance as spent.  
 Where: `index.html`
 
 **#627 Audit issue 198: Manually settled picks never reach the results and accuracy log**  
@@ -3153,7 +3153,7 @@ Where: `index.html`
 
 **#629 Audit issue 200: A stored BB_SPORTY_MATCHES value of null breaks every Sporty match lookup**  
 Before: 'mem = JSON.parse(localStorage.getItem("BB_SPORTY_MATCHES") || "{}")' yields null when the stored text is "null" (a corrupt or legacy value); parsing succeeds so the catch does not help, and reading mem[memKey] for the first candidate event throws. The writer has the same shape, so the poisoned value is never overwritten either.  
-Now: Fixed: blocked by lock: LOCKED INPUT bbSportyMatchEvent and bbSportyFetchEvent. The owner has to unlock it first. Validate the parsed value: 'mem = JSON.parse(...) || {}; if (typeof mem !== "object" || Array.isArray(mem)) mem = {};' in both the reader and the writer.  
+Now: Fixed in the locked part (bbSportyMatchEvent and bbSportyFetchEvent), opened for this fix: Validate the parsed value: 'mem = JSON.parse(...) || {}; if (typeof mem !== "object" || Array.isArray(mem)) mem = {};' in both the reader and the writer.  
 Where: `index.html`
 
 **#630 Audit issue 201: Locked-inputs guard never sees a locked part that is not already listed, so new locked code is unguarded**  
@@ -3183,7 +3183,7 @@ Where: `.github/workflows/backtest.yml`
 
 **#635 Audit issue 206: The page still carries a self-test that no test runner runs**  
 Before: The note claims the page no longer carries self-tests and that the runner runs all of them from tests/page-self-tests.js. This selfTest (normCdf, betaCdf, gradeSide, Walk, coreProj, score checks) still stands in the page, has no caller in index.html or tests/, and is not in page-self-tests.js, so nothing ever runs it.  
-Now: Fixed: move it into tests/page-self-tests.js under a discovered name, or delete it.  
+Now: The self-test that nothing called is deleted from the page.  
 Where: `index.html`
 
 **#636 Audit issue 207: Archive drops a queued pick for good when the verifying readback answers 404, not only when the record is refused**  
@@ -3198,7 +3198,7 @@ Where: `shared/raid.js`
 
 **#638 Audit issue 209: A KBL or Sportradar meeting whose quarters answer with nothing disappears without the incomplete mark**  
 Before: Both notes claim a pick is never made on half a list of meetings. In KBL, detailFailed is set only when the detail fetch returns null; a detail that answers without usable quarters leaves the game unverified, buildKblH2H filters it out, and bbIncomplete is set only via bbMeetingFailed, which requires detailFailed.  
-Now: Fixed: partly blocked by lock (the Sportradar half, LOCKED INPUT srEnrichQuarters — Diana has to unlock it first; the Korean half can be done now). A meeting whose details came in without quarters counts as missing, so no pick is made on half a list.  
+Now: A meeting whose details came in without quarters counts as missing, for Sportradar and for the Korean league, so no pick is made on half a list.  
 Where: `index.html`
 
 **#639 Audit issue 210: A learner record deleted while storage is closed still comes back after a restart**  
@@ -3313,17 +3313,17 @@ Where: `new-worker.js`
 
 **#661 Audit issue 232: A valid-JSON wrong-shape cached Cloudbet aggregate crashes the list route instead of refetching**  
 Before: Parse errors are caught, but a successfully parsed non-array (corruption, version skew, another writer) is trusted: all = {} is truthy, so no refetch happens, and later all.filter(...) or iterating tournaments throws.  
-Now: Fixed: blocked by lock: LOCKED INPUT cbAggregate. The owner has to unlock it first. At both parse sites, only accept the cached value when Array.isArray(parsed).  
+Now: Fixed in the locked part (cbAggregate), opened for this fix: At both parse sites, only accept the cached value when Array.isArray(parsed).  
 Where: `new-worker.js`
 
 **#662 Audit issue 233: Cloudbet aggregate reports cached:true and a cache age after data was actually refetched**  
 Before: aggCached only checks that a cache entry exists and is young, not that it was actually used. If the fresh cache entry is corrupt (parse fails at line 2244) and the data is refetched, the response still claims cached:true with the corrupt entry's age; ageMs is likewise returned on fresh=1 refetches.  
-Now: Fixed: blocked by lock: LOCKED INPUT cbAggregate. The owner has to unlock it first. Track whether the cached parse was actually used and derive cached/ageMs from that.  
+Now: Fixed in the locked part (cbAggregate), opened for this fix: Track whether the cached parse was actually used and derive cached/ageMs from that.  
 Where: `new-worker.js`
 
 **#663 Audit issue 234: Per-competition Cloudbet fallback tournaments omit the ut field the main path sets**  
 Before: cbAggregate sets ut from the names file; cbAggregateComps builds the same tournament shape without ut, though the names data is in scope, so fallback-path tournaments report ut:0 instead of the competition's real value.  
-Now: Fixed: blocked by lock: LOCKED INPUT cbAggregateComps. The owner has to unlock it first. Add the identical ut line to the cbAggregateComps tournament object.  
+Now: Fixed in the locked part (cbAggregateComps), opened for this fix: Add the identical ut line to the cbAggregateComps tournament object.  
 Where: `new-worker.js`
 
 **#664 Audit issue 235: A wrong-type names file is treated as a successful load and suppresses retry for the full TTL**  
@@ -3368,324 +3368,324 @@ Where: `new-worker.js`
 
 **#672 Audit issue 243: Locked-notes check rejects a valid gone-only note written with an empty has list, and throws on malformed notes instead of reporting them**  
 Before: Line 15 tests '!(x.has || x.gone || []).length', so an empty has array (which is truthy) hides a non-empty gone list and the note is reported as needing "a text to check" even though it has one.  
-Now: Fixed: in tools/locked-notes.mjs line 15 replace the length test with '!((x.has || []).length + (x.gone || []).length)', validate that x.file is a non-empty string and that has/gone, when present, are arrays of strings, pushing a "#N: ..." entry into bad and continuing instead of throwing; in markdown() treat a missing now the same way check() …  
+Now: The notes check counts the texts that must stand there and the texts that must be gone together, and it reports a broken note in words instead of stopping with an error.  
 Where: `tools/locked-notes.mjs`
 
 **#673 Audit issue 244: A second learned change throws away the trial of the first**  
 Before: Each league has room for one trial only, so a second change that goes live during the first trial wipes the first one from the list. Technical: canaries[scopeKey] is overwritten without looking whether the stored trial is still open. Every later check sees only the settings of the newest proposal.  
-Now: Fixed: keep the settings of an open trial in the new one, with the oldest "before" value. Two additions, no line is changed. Before line 14253 ("canaries[scopeKey] = {") add: '''js const openTrial = canaries[scopeKey] && !canaries[scopeKey].resolved && Array.isArray(canaries[scopeKey].promotions) ?  
+Now: A second change during an open trial keeps the settings of the first in its list, each with its oldest value, so the check and the way back cover both.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#674 Audit issue 245: The all-time record is worked out again and again but shown nowhere**  
 Before: Every time the tracker is redrawn, the page counts all picks ever settled, but no screen, report or copy shows that number. Technical: bbTrackerLifetimeAggregate runs over the whole archive and the whole ledger in both functions.  
-Now: Fixed: take the unused count out of both places. In rebuildTrackerStats delete lines 30261 to 30266 (from "let _lifetime = null;" to the closing bracket of its catch) and line 30268 ("lifetime: _lifetime,"). In bbTrackerSummarySnapshot delete lines 33171 and 33172, and replace lines 33181 to 33186 with: '''js live: live '''  
+Now: The count that no screen showed is taken out of both places. The memory of old picks itself is untouched.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#675 Audit issue 246: The learner trusts 15 results less than 14**  
 Before: When a market reaches its 15th result, the learner nearly forgets what it learned from that market and starts again. Classification: wrong formula. The function works out how often one market and side (for example NBA, first half, Over) wins. Under 15 results it mixes them with the figure of the whole league, which counts as 12 games.  
-Now: Fixed: use the first formula for every number of results. Replace lines 33521 to 33527 with: '''js const posterior = (l3Wins + priorGames * l2Posterior) / (l3Total + priorGames); '''  
+Now: One formula for every number of results: the market's own results, plus the figure of the whole league as 12 results. There is no jump at the 15th result.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#676 Audit issue 247: The report card "Tracker impact performance" can never show an impact**  
 Before: The card promises to show whether the tracker's advice helps, but it puts every advised pick under "No tracker change". Classification: words that no longer match. applySoftTrackerInfluenceToPicks (33709 to 33713) always writes the action "soft_grade_only" and puts its real advice into the list reasons.  
-Now: Fixed: let the card read the advice that is really saved. Replace lines 30158 to 30175 with: '''js function getTrackerImpactKeyFromPickLike(pick = {}) { const reasons = pick?.trackerSoftInfluence?.reasons || []; if (reasons.includes("tracker no-play block")) return "would_block"; if (reasons.includes("tracker weak market")) return "weak"; if …  
+Now: The card reads the advice that is really saved with a pick: would block, strong market or weak market.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#677 Audit issue 248: A refused archive record is thrown away, but the message says it was set aside**  
 Before: The app tells you that a refused pick record was put aside, but the record is deleted. Classification: wrong words about lost data. When the server refuses a record for good (for example "bad_envelope"), lines 36605 to 36608 take it out of the waiting list. The log then says "moved to the dead-letter list" and the alert says "set aside".  
-Now: Fixed: say what really happens. Replace lines 36609 and 36610 with: '''js bbArchiveLog("pick record permanently rejected — not archived and taken out of the queue", { count: permanent.length, reason: permanent[0].reason, signatures: deadSigs }); bbArchiveAlertThrottled("rejected", "[archive] " + permanent.length + " pick record(s) were rejected …  
+Now: The log and the message say that a refused record was not archived and was taken out of the queue, with its name, and that the pick itself stays in the tracker.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#678 Audit issue 249: The two injury report boxes are filled but can never be seen**  
 Before: The app writes an injury report for both teams that no one can ever open. Classification: code without a use. The style hides the boxes with "display: none !important", and renderInjuryBox also ends with "display = none". Nothing in the app shows them again. Its warning "Injury feed unavailable" can therefore never be read either.  
-Now: Fixed: take the hidden boxes out. Delete the style lines 9735 to 9754, the colour lines 9285 and 9314, the boxes 11639 to 11646 and the call in lines 39171 to 39174. Locked code calls the two functions by name, so they stay as empty functions.  
+Now: The two boxes that nothing could show, their style and the calls that filled them are gone.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#679 Audit issue 250: The note "Continued automatically after the app was closed" stays on every later run**  
 Before: After one automatic restart, Auto Parlay also says "Continued automatically after the app was closed" under runs that you started yourself. Classification: wrong words. Line 62762 puts the note in ctx.chkNote. Only "Delete all saved predictions" (64393) takes it out again. A tap on Predict does not.  
-Now: Fixed: take the note away when you start a run yourself. Put this line after line 64630 (apAskNotifyOnce();): '''js ctx.chkNote = ""; '''  
+Now: A tap on Predict takes the note away, so it stands only under a run that was really continued by itself.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#680 Audit issue 251: The learner never tests the minimum edge of handicap and second half**  
 Before: The learning page says that every market family is tested, but handicap and second half are never tested, however many games are settled. Classification: a family is missing in two fixed lists. Both lists name "ft", "h1", "team", "h1team", "quarter", "qext" and "winner".  
-Now: Fixed: put the two real families in the place of "winner". Replace line 69745 with: '''js const thresholdBuckets = [ "ft", "h1", "h2", "team", "h1team", "handicap", "quarter", "qext" ]; ''' and in line 70934 the list with: '''js const famRows = [ "ft", "h1", "h2", "team", "h1team", "handicap", "quarter", "qext" ].map(k => { '''  
+Now: Handicap and the second half are in both lists of families the learner tests. The plain winner is not in them: Winner & Total is the only winner pick.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#681 Audit issue 252: A whole-number line gives OVER the wrong half point on highest quarter, lowest quarter and Winner & Total**  
 Before: With a line of 56, an OVER pick should stand on 55.5, but in these three markets it stands on 56.5. Classification: three markets are missing in a list. Your own rule is written at 5580 to 5582 and 51104 to 51106: a whole number is read as the .5 line above it, and OVER then takes the .5 line below, also when the line is typed by hand.  
-Now: Fixed: give the two quarter markets their place in the list, and give Winner & Total the same step for its total. In line 51120 add at the end of the list, after 'q1_team_b: "teamBQ1Market"': '''js hq: "hqMarket", lq: "lqMarket" ''' Put this function directly before 'function bbApplyMainLines(picks, league) {': '''js /* Winner & Total: the …  
+Now: Highest quarter, lowest quarter and Winner & Total follow the owner's rule too: OVER takes the .5 line below a whole number, UNDER the .5 line above it, also when the line was typed.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#682 Audit issue 253: After the first failure, no alarm is shown for other matches typed by hand**  
 Before: When you type the team names yourself, the engine takes all those matches for one and the same match, so an error is told only once. Classification: a wrong test for "empty". With no match chosen, the empty choice "- Select match -" is still there. Line 5900 joins its three empty texts to "||".  
-Now: Fixed: join the texts only when the choice really holds a match. Replace line 5900 with: '''js if (!out.fixture && (ds.home || ds.away)) out.fixture = [ ds.home || "", ds.away || "", ds.eventDate || "" ].join("|").toLowerCase(); '''  
+Now: The names are joined only when a match was really chosen, so every match typed by hand has its own alarm.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#683 Audit issue 254: The learning page calls a loss percentage a win rate**  
 Before: The text of a "loss hot spot" speaks of the win rate but shows the number of the loss rate. Classification: wrong word. The number is s0.lowBound, the lowest likely LOSS rate (14672 to 14678).  
-Now: Fixed: let the sentence speak of the loss rate. In line 14690 replace the text from '"Win rate is statistically below' up to and including '"%).' with: '''js "Loss rate is statistically above the overall " + Math.round(overallLossRate * 100) + "% (90% Wilson lower bound " + Math.round(s0.lowBound * 100) + "%). ''' The rest of the line stays.  
+Now: The sentence speaks of the loss rate, which is the number it shows.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#684 Audit issue 255: The score of a game is not kept when Team A is the away team and was found by its name**  
 Before: The pick is settled correctly, but the game score that other parts learn from is not saved. Classification: a second, narrower test for the same question. The function finds out which side Team A is by ID or by name and keeps it in bbTeamAIsAway (35297). The part that saves gameScore uses its own test _awayIsA, which knows only the ID.  
-Now: Fixed: use the answer the function already has. Replace lines 35301 and 35302 with: '''js if (isTeamAHome || bbTeamAIsAway) { '''  
+Now: The score is kept with the answer the function already found, by number or by name.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#685 Audit issue 256: A game without a known score is said to go to overtime**  
 Before: When the last period ends and the score is not known, the page says "Ended going to OT". Classification: "unknown" is read as 0. The live code saves null for a score it cannot read (36024 and 36025, 31897 and 31898). Number(null) is 0, so two unknown scores look like 0-0, a draw.  
-Now: Fixed: compare only two real scores. Replace lines 31588 and 31589 with: '''js const _tied = bbStrictFinite(info.homeScore) && bbStrictFinite(info.awayScore) && Math.round(Number(info.homeScore)) === Math.round(Number(info.awayScore)); '''  
+Now: "Ended going to OT" needs two real scores that are equal. An unknown score says only "Ended".  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#686 Audit issue 257: Everything for a "thin" number of recent games can never run**  
 Before: The engine has special steps for a team with few recent games, but no number of games leads to them. Classification: two limits that are both 5. Under 5 games getSampleTier says "insufficient" and the market stops; from 5 on it says "full". "thin" would need a number between the two limits.  
-Now: Fixed: take the unreachable steps out and keep the limit of 5. In getSampleTier replace the last three lines (37632 to 37634) with: '''js return minCount < minValid ? "insufficient" : "full"; ''' In line 37600 delete everything from ' else if (tier === "thin")' to the end of the line; line 37602 becomes 'tierFactor = tier === "insufficient" ?  
+Now: The steps that could never run are gone. Under 5 games is too few, from 5 on it is full, as before.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#687 Audit issue 258: Two live clocks keep an old value that can never be there**  
 Before: Two lines choose between an old time and nothing, but can only choose nothing. Classification: a condition that contradicts the one around it. The lines stand inside "no old entry, or another period, or another clock" and keep the old _expiredAt only when there is an old entry with the same period and the same clock.  
-Now: Fixed: write what really happens. In both lines replace everything after '_expiredAt:' with: '''js null '''  
+Now: Both clocks write that there is no old value, which is what always happened.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#688 Audit issue 259: The Predict button of Auto Parlay cannot open the league list**  
 Before: A tap on Predict without a chosen league should open the league list, but the button is switched off at that moment. Classification: a branch that is never reached. Line 63031 switches the button off whenever no league is chosen, so the click never arrives.  
-Now: Fixed: take the unreachable branch out: the switched-off button is the behaviour you see today. Delete lines 64626 to 64629: '''js if (!S.cfg.leagues.length) { openLeagues(); return; } '''  
+Now: The branch that could never run is gone. The button is off without leagues, and the Leagues button beside it opens the list.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#689 Audit issue 260: Games recovered from saved picks are marked as if second half and quarters were missing**  
 Before: The period scores of these games are known, but the saved game says that they are missing. Classification: values that are made empty and never filled. The second half (h2) and quarters two to four start empty and stay so, although a game is only taken when all its period scores are there and add up to the final (72013 to 72017).  
-Now: Fixed: fill the periods from the lists that the same function already checks. Put this between '} catch (_e) {}' and 'const h = expectedH, aw = expectedA;' (71995 and 71996): '''js const lists = ev.finalPeriods; if (rp && lists && lists.a.length >= rp && lists.b.length >= rp) { const part = idx => orient(idx.reduce((s, i) => s + …  
+Now: The second half and quarters two to four are filled from the period scores that the same function already checks.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#690 Audit issue 261: One busy moment of the server stops the backup of the next pick and blames the app version**  
 Before: When the server refuses one single request, the engine thinks that it talks to an old kind of server and sends the picks the old way, which the server never accepts. Classification: wrong conclusion from an error answer.  
-Now: Fixed: a refusal must not change the kind of server; it is only a reason to ask again. In bbTk3GetManifest replace 'if (!res.ok || !data || data.v !== 3 || data.notMigrated || typeof data.chunks !== "object") {' with: '''js /* a refusal says nothing about the kind of server: it is asked again later */ if (!res.ok) throw new Error("fetch of the …  
+Now: A refused request says nothing about the kind of server: it is asked again later and the picks keep going the new way.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-a.test.mjs`
 
 **#691 Audit issue 262: The learner page counts cancelled and closed games as still waiting for a result**  
 Before: A game that was cancelled is finished for the engine, but this box says forever that it waits for it. Classification: wrong number on screen. The engine closes a market that can not be graded with a note (settlementNote, for example "Event cancelled, abandoned, forfeited or postponed past 48h; market voided, not graded.") and no result.  
-Now: Fixed: leave out markets that are closed with a note. Replace the line in glance by: '''js else if (!m.settlementNote && Number(b.eventDateMs) < now - 2 * 3600e3) { waitGames[String(b.eventId || b.eventKey || "")] = 1; } '''  
+Now: A market that was closed with a note no longer counts as waiting for a result.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#692 Audit issue 263: The setting "Predict games starting within this many hours" of the background predictor does nothing**  
 Before: You can fill in a number of hours when you start the job by hand, and nothing changes. Classification: setting without effect. The number travels from the workflow to the job and to the page, where it is stored as horizonMs, and no code ever reads horizonMs. The window comes from horizonEnd: today and tomorrow, your order.  
-Now: Fixed: remove the setting in all three files; "today and tomorrow" stays the only rule. In shadow-slate.yml delete these four lines: '''yaml horizon_h: description: "Predict games starting within this many hours" default: "36" BB_SHADOW_HORIZON_H: ${{ github.event.inputs.horizon_h || '36' }} ''' In tools/shadow-slate-job.js delete the line …  
+Now: The setting without effect is gone from the workflow, the job and the page. Today and tomorrow is the only rule.  
 Where: `tools/shadow-slate-job.js`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#693 Audit issue 264: After overtime your phone only says FINAL, never WIN or LOSS**  
 Before: The message on the phone leaves out the result of the pick when the game went to overtime. Classification: result not told. For the full-game total, both team totals and the handicap the app sends the mark noOt to the server. With that mark the server gives no verdict for a game with overtime and sends only "FINAL".  
-Now: Fixed: give the verdict on the final score, with or without overtime. In index.html replace the four lines by: '''js if (mk === "ft" || mk === "ft_total") return { s: "sum", p: "res" }; if (mk === "team_a") return { s: A, p: "res" }; if (mk === "team_b") return { s: B, p: "res" }; if (mk === "handicap" && hcap) return { s: "hcap", p: "res" }; …  
+Now: The full-game total, both team totals and the handicap get WIN or LOSS on the final score, with or without overtime.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#694 Audit issue 265: The notification code still holds a part of the ice hockey engine**  
 Before: These lines can never run in the basketball engine. Classification: leftover of another sport. P is set to "bb" at the top of the script (line 86434) and never changes, so the block with hockey periods is never entered.  
-Now: Fixed: delete the whole block from 'if (P === "ih") {' to its closing brace '}' just before the line 'var rp = 0; try { rp = typeof getLeagueRegulationPeriods ...'. The other test for "ih" (line 86517) stands inside a locked input block and stays.  
+Now: The ice hockey block is gone from the notification code.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#695 Audit issue 266: Leftovers in the tests: prepared checks that check nothing, and unused values**  
 Before: The tests look as if they check more than they do. Classification: leftover code. The "Season ledger check ran without error" block replaces six page functions and puts them back without calling anything in between, because the check itself was taken out. Line 410 prepares ten pages of games and nothing reads them.  
-Now: Fixed: delete the block from 'const _stubs = {' up to the line before 'const _savedElig = window.getAdvancedStatsEligibility;', delete line 410, delete lines 16 and 17 of run-watchdog-progress.test.mjs, take the unused names out of the other lines, and change the two names to: '''js "Quarter arrays of eight games per team form a reconciled …  
+Now: The prepared checks that checked nothing and the unused values are gone from the tests and tools.  
 Where: `tools/backtest-job.mjs`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#696 Audit issue 267: The learning page asks for a secret that is not needed**  
 Before: A phone without a report yet says that the server only runs "once the BB_ENGINE_USER secret is set", but the server runs without it. Classification: outdated text. tools/evidence-job.js, function engineUser (lines 22-29), takes the fixed user key from the page when the secret is missing.  
-Now: Fixed: in line 81952 replace the end of the sentence: '''js and every six hours on the server.</div></section>'; '''  
+Now: The sentence says that the server makes the report every six hours, without the secret that is not needed.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#697 Audit issue 268: Four commands in the server that nothing calls**  
 Before: These commands can never run. Classification: dead code. The gate is reached only from inside the worker, through sbGateCall, and no call there sends one of these four; the page, the tools, the workflows and the tests do not send them either.  
-Now: Fixed: delete the whole 'if (op === "reset") { … }' block and the two 'if (mode === "tick") { … }' blocks, and use for the two other lines: '''js if (op === "repair" || op === "repaircfg") { return this.repairOp(Object.assign({}, body, { mode: op === "repair" ?  
+Now: The four commands that nothing calls are gone from the server.  
 Where: `new-worker.js`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#698 Audit issue 269: Refused bookings and refused line reads make each other's pause longer**  
 Before: When SportyBet refuses a few line reads, your next refused booking has to wait much longer than it should, and the other way round. Classification: one counter for two things. Booking has its own pause (bookCooldownUntil), but both kinds of refusal add to the same 'this.consec', and the pause doubles with that number.  
-Now: Fixed: give bookings their own counter. In the constructor, after the line 'this.okStreak = …', add the first line below; in persistGateState write 'okStreak: this.okStreak, bookConsec: this.bookConsec || 0, rule: 2,'.  
+Now: Refused bookings and refused line reads count apart, so neither makes the pause of the other longer. The bookings' count is kept when the gate starts again.  
 Where: `new-worker.js`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#699 Audit issue 270: The report on open picks counts the other side as a pass**  
 Before: An open OVER whose newest answer is UNDER is reported as a pick that passes the rule. Classification: missing comparison. The function takes the newest prediction of the same market, but never compares its side with the side of the pick.  
-Now: Fixed: before 'export function judge(' add: '''js /* the side of a pick, in the words of the tracker or of the prediction */ const sideOf = (p) => { const s = low(p && p.side).trim(), t = low(p && (p.pick || p.predictionText)).trim(), m = /^(over|under|home|away)\b/.exec(s) || /^(over|under|home|away)\b/.exec(t); return m ?  
+Now: The report compares the sides first: when the newest answer plays the other side, it says so and the pick does not count as a pass.  
 Where: `tools/picks-job.mjs`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#700 Audit issue 271: A pick stopped by the last 60% check is filed under "other"**  
 Before: The last check of the meetings and the form writes its reason in other words than the first check, and the places that sort the reasons do not know those words. Classification: two texts for one rule. The first check writes the codes H2H_SUPPORT_FAIL and FORM_FAIL; the learner's group MEETINGS_FORM and the report look for these codes.  
-Now: Fixed: in line 4172 use the codes of the first check. The list of groups itself is locked (note #384) and stays as it is. '''js var why = r.reason === "H2H_PROVIDER_INCOMPLETE" ? "H2H QUALIFICATION: H2H_PROVIDER_INCOMPLETE — the list of past meetings is not complete." : r.formStatus ?  
+Now: The last check writes the codes H2H_SUPPORT_FAIL and FORM_FAIL like the first one, so its reasons are filed under meetings and form.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#701 Audit issue 272: The archive says a backup is complete although it still points to the old one**  
 Before: If the very last step of a backup fails, sending the part again is answered with "complete", but that last step is never done. Classification: wrong success answer. When all parts are in, the server writes the list of parts and then moves the pointer ledger/latest.json.  
-Now: Fixed: replace the two lines 'if (prevSha === sha) return histJson({ … chunkCompleted: true, created: false });' by: '''js if (prevSha === sha) { /* the last write of this copy may have failed: the archive must point to it before it is called complete */ const at = userBase + "ledger/latest.json", mf = JSON.parse(await sealed.text()), now = …  
+Now: Before an old part is answered with "complete", the archive's pointer is checked and put right.  
 Where: `new-worker.js`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#702 Audit issue 273: The settings report prints one way of counting under the name of another**  
 Before: The bets shown as "ratings + best settings" are those of the next way in the list. Classification: wrong label. The list WAYS (line 100) has "ratings + best settings" as number 6 and "same, league's own weights" as number 7; line 120 writes the first name but takes number 7.  
-Now: Fixed: give the row its right name in line 120: '''js ["ratings + settings, league's own weights", 7] '''  
-Where: `index.html`  
+Now: The row carries the name of the setting it really shows.  
+Where: `tools/settings-core.mjs`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#703 Audit issue 274: The learner's simulation calls a small gain "exactly break-even"**  
 Before: The three scenarios in which no setting is better still use the old break-even point, so in them playing more is in truth a little better. Classification: old value left behind.  
-Now: Fixed: use the learner's own value: '''js neutral: { better: false, p: () => E.MIN_WIN_RATE, note: "every play exactly break-even: no threshold is better" }, noise: { better: false, p: (e, f, r) => E.MIN_WIN_RATE - 0.1 + r() * 0.2, note: "win rate drifts at random around break-even, unrelated to the edge" }, invalid_identity: { better: false, …  
-Where: `index.html`  
+Now: The scenarios without a better setting use the learner's own break-even rate.  
+Where: `tools/learner-sim.js`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#704 Audit issue 275: Two steps in the server's merge of picks that never do anything**  
 Before: Two pieces of this code can never change a result. Classification: dead code. The key of a pick is never empty, because it always holds the separators, so the second way of making a key is never reached.  
-Now: Fixed: in makeTrackerActiveMergeKey replace everything after 'const safe = …' by the line below, and in mergeTrackerStates delete the lines from 'const activeKeys = new Set(' to the end of the filter on 'merged.archivedPicks'. '''js return makeTrackedSignature(safe); '''  
+Now: The two steps that never changed a result are gone.  
 Where: `new-worker.js`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#705 Audit issue 276: The learner's history says the default plays while the setting of all leagues plays**  
 Before: When a league's own setting is taken back, the history says "default stays live" or "default restored", even when a proven setting of all leagues is in use. Classification: wrong text. A league without its own setting takes the champion of all leagues first, and the default only when there is none (function incumbentOf).  
-Now: Fixed: add this function before 'function incumbentOf(' in both files, and use it in the two lines: '''js /* what plays when a scope has no champion of its own: the champion of all leagues, else the default */ function withoutOwn(reg, e, what) { var i = incumbentOf(reg, e.kind, e.scope); return i.source === "pooled-champion" ?  
+Now: The history names what really plays when a league has no setting of its own: the setting of all leagues, or the default when there is none.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#706 Audit issue 277: The live score is the wrong way round when Team A plays away**  
 Before: If you typed the teams the other way round than the fixture, the live score stands under the wrong teams. Classification: sides mixed up. The live score is saved home team first. Both screens name the match Team A first, but print the score unchanged. The final score of the same pick is turned correctly.  
-Now: Fixed: add one function before 'function bbLiveOvertimeLabel(': '''js /* the live score is kept home team first; true when Team A of this pick is the away team */ function bbLiveTeamAIsAway(p) { const fm = p && p.snapshot && p.snapshot.fixtureMeta; return !!fm && fm.homeAwayReversedWarning === true && !!p.homeId && String(p.homeId) === …  
+Now: The live score is turned to Team A first on both screens when Team A plays away, like the final score.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#707 Audit issue 278: The Military Raid log leaves out a step that is still running**  
 Before: When two of the last steps are slow, only the first is named as late. Classification: shared variable. 'var open' exists once for the whole loop; when the first step ends late it sets 'open' to false for the second step too.  
-Now: Fixed: in both places use 'let', so that each step has its own value: '''js { let open = true, one = cfg.last[i]; '''  
+Now: Each step has its own mark, so every late step is named.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#708 Audit issue 279: Team ratings are never read again after one request that gets no answer**  
 Before: One request that hangs blocks all later ones until the app is loaded again. Classification: missing time limit. While a request runs, 'busy' holds it and every new call gets the same one; 'busy' is only cleared when the request ends. The three similar files (special markets, absences, brain) stop after 15 seconds; this one has no limit.  
-Now: Fixed: give the request the same limit of 15 seconds. As first line inside 'busy = (async function () {' add the first line below, and use the other two in their places: '''js var ctl = new AbortController, stop = setTimeout(function () { ctl.abort(); }, 15000); var res = await fetch(base + "/evidence/v1/ratings", { signal: ctl.signal }); if …  
+Now: The request for the team ratings ends after 15 seconds and is asked again later.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-b.test.mjs`
 
 **#709 Audit issue 280: Ready predictions that arrive during a join are not tracked**  
 Before: If a new file of ready predictions comes in while the one before is still being saved, its games show in the app but are missing in the learner and in Tracked Picks. Classification: order of events. join() gives back the join that is already running, and that one works with the older list.  
-Now: Fixed: remember which list was joined, and join again when a newer one came in. Three changes in join(): '''js var B = window.__bbALBridge, L = window.__bbALState, n = 0, used = st.rows; var gone = deleted(); used = st.rows; joining = null; /* a newer file came in while this one was joined */ return used === st.rows ? n : n + await join(); '''  
+Now: The join remembers which list it worked with and runs again when a newer one came in.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#710 Audit issue 281: The special markets and the learner's settings are read half as often as meant**  
 Before: The special markets should be read every 20 minutes and the settings every 10, but it happens every 40 and 20. Classification: limit and timer of the same length. The same pattern in shared/absences.js and shared/brain-watch.js was fixed in 6584e80 (EVERY - AGAIN); these two lists were not. The answer comes a moment after the timer.  
-Now: Fixed: allow one minute of play in both limits: '''js st.file && Date.now() - st.at < EVERY - 6e4 if (!force && Date.now() - st.fetchedAtMs < PULL_EVERY_MS - 6e4) return st.registry; '''  
+Now: Both limits leave one minute of play, so the special markets are read every 20 minutes and the settings every 10.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#711 Audit issue 282: Settling the learner's predictions from stored games fails**  
 Before: A prediction whose game stands in the store under another number stays open, although the result is known. Classification: two spellings of a league. Line 74424 writes the league with spaces ("korea kbl"), the stored game with an underscore ("korea_kbl"), and 231 of the 254 leagues have one.  
-Now: Fixed: use the same spelling in both places: '''js const glg = factLeague(b0.league || e.league || "?"); /* line 74424 */ '''  
+Now: Both places write a league in the same way, so results are found under every number of a game.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#712 Audit issue 283: Two learning tests use results that were not known at the prediction**  
 Before: The lab tests its idea with results that were not known when the prediction was made. Classification: looking into the future. The team memory is asked at the time of the start, not at the time the prediction was saved (r.cap), so games in between count.  
-Now: Fixed: ask only for games that were over when the prediction was saved: '''js t: Math.min(r.t, r.cap - 3.5 * MS_H), /* line 73417 */ ut: idA && idB ? fixtureUt(idA, idB, Math.min(r.t, r.cap - 3.5 * MS_H) - 1, r.competitionId) : null /* line 73421 */ const cutoff = Number.isFinite(capMs) && capMs > 0 ?  
+Now: Both tests ask only for games that were over when the prediction was saved.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#713 Audit issue 284: The policy lab counts the markets of one game as separate games**  
 Before: The lab says "proven" too easily. Classification: wrong statistics. The markets of one game win and lose together, but each counts as its own proof, so the 95% range is too narrow. And the text "units per game" is really per market.  
-Now: Fixed: add the markets of a game together before the range is worked out. Replace line 73536 by: '''js /* the markets of one game win and lose together: they count as one game */ const perGame = new Map; hold.diffs.forEach((d, i) => { const x = rows[cut + i], k = String(x.competitionId) + "|" + String(x.b && x.b.eventKey || "row" + i); …  
+Now: The markets of one game are added together before the range is worked out: one game is one proof.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#714 Audit issue 285: The policy lab says that an idea is running, but it is switched off**  
 Before: For an idea that is not proven yet the lab writes "running in shadow and recording live", but nothing runs. Classification: untrue text. applyLabResult sets both weights of the idea (wm and trapP) to 0 for every result except ARMED.  
-Now: Fixed: say what happens. Replace the end of the text in line 73562: '''js "); not used, tested again with new results." '''  
+Now: The text says that the idea is not used and is tested again with new results.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#715 Audit issue 286: A missing line is blamed on SportyBet alone**  
 Before: Without a line both markets say "No SportyBet line loaded for this game", although the lines come from Cloudbet first and from SportyBet second. Classification: old text. The learner also does not recognise this sentence as a missing line.  
-Now: Fixed: in both lines write: '''js "No bookmaker line loaded for this game, so there is no … '''  
+Now: Both markets say "No bookmaker line loaded for this game", and the learner knows that sentence as a missing line.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#716 Audit issue 287: Edge Lab shows the code name w_ou**  
 Before: The market Winner & Total has no name in this list, so you see "w_ou". Classification: missing entry.  
-Now: Fixed: add the name after "Handicap": '''js handicap: "Handicap", w_ou: "Winner & Total" '''  
+Now: Winner & Total has its name in the list.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#717 Audit issue 288: The settle log says that nothing was deleted right after deleting**  
 Before: The same run writes "auto-removed 1 ungraded record(s)" and then "No prediction evidence was deleted". Classification: contradiction. Unsettled predictions older than 7 days are removed on purpose; the closing sentence was not changed.  
-Now: Fixed: in line 74628 take the sentence out: '''js "; retained " + unresolved + " unresolved market record(s) for retry/review." + missTxt '''  
+Now: The sentence that nothing was deleted is gone from the settle log.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#718 Audit issue 289: After a clean-up the automatic tuner stands still for a long time**  
 Before: When old records are deleted, the tuner waits until there are more results than ever before. Classification: a counter that never comes down. It wants 20 more settled picks than at its last run and keeps the old, higher number.  
-Now: Fixed: bring the number down with the records. Before line 74223 add: '''js if (S.tunerAuto.lastSettled > settled) S.tunerAuto.lastSettled = settled; /* old records were deleted */ '''  
+Now: When old records are deleted, the tuner's last number comes down with them, so it goes on after 20 more results.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#719 Audit issue 290: A settle button's function that no button uses**  
 Before: This function can never run. Classification: dead code. No button, script, tool or test calls it.  
-Now: Fixed: delete the function and the line 'window.bbALSettleNow = bbALSettleNow;'.  
+Now: The function that no button used is gone.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#720 Audit issue 291: The server's repair of the learner's records compares nothing and puts full-game scores into first-half markets**  
 Before: The "Worker repair" should check whether a prediction was made with the right last games. It never finds the scores to check, and for first-half markets it notes the scores of whole games. Classification: reads the wrong field.  
-Now: Fixed: leave out the first-half markets and compare the same scores as the page's own repair. Line 100: '''js var SB_REPAIR_MARKETS = ["ft", "team_a", "team_b", "winner", "handicap"]; /* the game list holds full-game scores only */ ''' Replace the functions sbRepHarvest and sbRepDelta by: '''js function sbRepDelta(stored, recomputed) { const a …  
+Now: The server's repair reads the scores where they stand, compares the same full-game markets as the page's own repair, and leaves first-half markets out.  
 Where: `new-worker.js`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#721 Audit issue 292: The cloud's totals of your picks stay wrong after two devices save at the same moment**  
 Before: When two devices save at the same moment, the cloud can go on counting a pick that is deleted or no longer open. Classification: half a save that is not finished. First the parts of the day are written, then the list with the totals. If another device changes the list in between, the save is tried again.  
-Now: Fixed: compare the list also when a part of the day needs no writing. Replace lines 3719 to 3722 (the start of the loop 'for (const b of ["a", "r"])' that writes) by: '''js for (const b of ["a", "r"]) { const id = b + ":" + day; if (!dirty[b]) { /* an earlier try wrote this part but not the list: the list is set right now */ const text = …  
+Now: When a part of the day was written but the list was not, the list is put right at the next try, so the totals agree with the picks.  
 Where: `new-worker.js`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#722 Audit issue 293: A market on hold still gives picks when the learner's records come in after the first look**  
 Before: A league or market that is on hold for losing too much can still give a pick. Classification: old answer used. The list of what is on hold is kept, and when the records have changed the function hands out the old list and works out the new one in the background. That is fine for one new result.  
-Now: Fixed: when the learner has clearly more records than the kept list was made from, work it out at once. Replace line 77088 by: '''js var had = parseInt(scopeCache.sig, 10) || 0, has = parseInt(sig, 10) || 0; if (!force && scopeCache.at && asyncRefresher && had * 10 >= has * 9) { '''  
+Now: When the learner has clearly more records than the kept list was made from, the list of what is on hold is worked out at once.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#723 Audit issue 294: Eighteen checks in the tests stay green when the feature they name is broken**  
 Before: These tests say that a feature works, but they pass also when it does not. Classification: tests that cannot fail. In each case the made-up data never reaches the rule that the test names.  
-Now: Fixed: in each file replace the text after "old" by the text after "new"; every old text stands there exactly once. tests/bb-learner-repair.test.mjs: '''js /* old: */ /* the incumbent 4 is the best: edges 4-5 win 60%, all else 50% */ /* new: */ /* the incumbent 4 is the best: edges from 4 up win 60%, all below 50% */ /* old: */ win: r() < (e >= …  
+Now: Each of the eighteen checks now reaches the rule it names, and fails when that rule is broken.  
 Where: `tests/phase5-c.test.mjs`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#724 Audit issue 295: The test of the ready file sometimes fails although nothing is wrong**  
 Before: This test looks at the page a moment too early. Classification: missing wait. After the restart it waits until three games are there. They are there as soon as the saved file is read, but the changes that are saved beside it are read just after that. When the test looks in between, it sees the old games.  
-Now: Fixed: wait for the mark of the last change instead of the number of games. '''js /* old: */ net.off = true; await S.start(); await wait(s, () => window.bbReady.state.rows.length === 3); v = await seen(); /* new: */ net.off = true; await S.start(); await wait(s, (tag) => window.bbReady.state.tag === tag, hist[2]); v = await seen(); '''  
+Now: The test waits for the mark of the last change, not for the number of games.  
 Where: `tests/phase5-c.test.mjs`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
 **#725 Audit issue 296: An old store of betting lines is carried through the whole pick sync, but nothing fills or reads it**  
 Before: The saved picks carry an empty box named lineMemory. Phone, cloud and server pass it on to each other, but no code puts a line into it and no code takes one out. Classification: leftover of an older engine.  
-Now: Fixed: take the old store out on both sides. Lines with a minus go, lines with a plus come in their place. index.html: '''diff @@ line 24407 @@ if (Array.isArray(parsed.archivedPicks)) parsed.archivedPicks = parsed.archivedPicks.map(lean); -if (dropSnapshots) parsed.lineMemory = {}; return JSON.stringify(parsed); @@ line 24980 @@ }, -updatedAt: …  
+Now: The empty store of betting lines is out of the page and out of the server's pick sync. Old saved picks that still carry it are read as before.  
 Where: `index.html`  
 Behaviour test: `tests/phase5-c.test.mjs`
 
@@ -3693,3 +3693,19 @@ Behaviour test: `tests/phase5-c.test.mjs`
 Before: The header button labelled PREDICTIONS (engineRelockBtn, title 'Lock the engine now') locks the engine when clicked instead of opening predictions, which audits keep flagging as a mislabelled button.  
 Now: Design choice confirmed by the owner 2026-12-25: the PREDICTIONS button is the lock button on purpose. Do not flag, rename or rewire it.  
 Where: `index.html`
+
+**#727 A prediction waits for the learner's records**  
+Before: The fix of issue 293 holds every pick as NO PLAY while the learner's records are not read yet, but the first prediction after opening the app did not wait for them. So a good pick could show as NO PLAY only because the app was tapped quickly.  
+Now: A prediction waits up to 8 seconds for the learner's records before it asks what is on hold. Only when they still are not there is the pick held as NO PLAY, watched and saved for the learner, and never shown as a real pick. The same rule in all five engines; American football, tennis and baseball read their records from the server and predict a held match again when they come.  
+Where: `index.html`
+
+**#728 A shared file has one text in all five engines**  
+Before: The audit fixes were made engine by engine, so files in shared/ with the same name no longer held the same text. Ice hockey still ran an old phone-room.js, and the backup in edge-lab.js worked differently in three engines.  
+Now: Every file in shared/ that more than one engine has holds the same text in each of them, with the best of the fixes. A test in every engine compares each file with one list, and the list is the same in all five. Changing a shared file means changing it, and the list, in all five.  
+Where: `tests/shared-same.test.mjs`
+
+**#729 The list of phones that can not be read is kept once**  
+Before: When the stored list of phones and picks for the notifications could not be read, the next change wrote a new list over it and the old bytes were gone.  
+Now: The bytes are kept once, under a name made from those bytes, before a new list takes their place, so trying again adds no more copies. The same in all five engines.  
+Where: `new-worker.js`  
+Behaviour test: `tests/verified-fixes.test.mjs`

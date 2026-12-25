@@ -1,5 +1,4 @@
 /* === RAID BEGIN === */
-/* LOCKED NOTE #356: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* Design: the Military Raid (the siren in Tracked Picks), the same in all five engines: shared/raid.js, copied into the page as it is. One tap frees what is stuck, reads everything new,
    settles what is over, shows what is live, repairs the counts and saves. All that waits for the network runs at the same time, and nobody waits longer than LIMIT for it: a slow source goes
    on by itself and the table is drawn and saved once more when it is done.
@@ -46,7 +45,6 @@
     try {
       say("RAID IN PROGRESS ⚡️", "#ffcf73"); cfg.log("raid_start", {}); await wait(20);
       var before = cfg.open(), open = cfg.jobs.map(function (j) { return j[0]; });
-      /* LOCKED NOTE #637: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       var firsts = (async function () { for (var i = 0; i < cfg.first.length; i++) await step(cfg.first[i]); })(); await Promise.race([firsts, wait(LIMIT)]);
       var all = Promise.all(cfg.jobs.map(function (j) { return step(j).then(function () { open = open.filter(function (x) { return x !== j[0]; }); }); }));
       await Promise.race([all, wait(LIMIT)]); rep.late = open.slice(); var late = rep.late.length > 0; if (late) cfg.log("stage_timeout", { stages: rep.late.slice() });

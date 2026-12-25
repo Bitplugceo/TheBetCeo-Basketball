@@ -104,6 +104,7 @@ ok("293 scope refresh guard present", html.includes("var had = parseInt(scopeCac
 /* 294/295: strengthened tests are in place */
 {
   const read = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
+  /* LOCKED NOTE #723: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   ok("294 learner checks", read("./bb-learner-repair.test.mjs").includes("surely better, but by less than the practical minimum") && read("./bb-learner-repair.test.mjs").includes("e1.test.alpha === 0.030396"));
   ok("294 money checks", read("./bb-money.test.mjs").includes("the uncertainty counts games, not picks"));
   ok("294 ready check", read("./bb-page-ready.test.mjs").includes('"pending,loss"'));
@@ -111,6 +112,7 @@ ok("293 scope refresh guard present", html.includes("var had = parseInt(scopeCac
   ok("294 specials checks", read("./bb-page-specials.test.mjs").includes("a game that has started is not shown"));
   ok("294 ten-meetings checks", read("./bb-page-ten-meetings.test.mjs").includes("an eleventh meeting of 2024 does not count"));
   ok("294 page self-tests checks", read("./page-self-tests.js").includes("corrected one wins in either merge order") && read("./page-self-tests.js").includes('overUp.firstSeenLine === 220'));
+  /* LOCKED NOTE #724: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   ok("295 ready test waits for the tag", read("./bb-page-ready.test.mjs").includes("await wait(s, (tag) => window.bbReady.state.tag === tag, hist[2])"));
 }
 

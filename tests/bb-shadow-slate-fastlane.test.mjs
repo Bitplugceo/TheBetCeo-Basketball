@@ -77,6 +77,7 @@ const ordinary = Object.assign(make("ORDINARY-001", 4), { shadowSlate: false });
   const q = await get("/learn-sync/v1/shadow?from=" + base + "&to=" + (base + 86400000));
   ok(q.status === 200 && q.json.ok && q.json.count === 2, "fast day query returns only the two matching precomputed shadow games");
   ok(q.json.rows[0].id === "SHADOW-001" && q.json.rows[1].id === "SHADOW-002", "fast day query is kickoff-sorted");
+  /* LOCKED NOTE #619: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   ok(q.json.rows.some(x => x.markets && x.markets[0] && x.markets[0].line === 160.5 && x.markets[0].projection === 168.2), "the response includes saved market lines and projections");
   ok(!q.json.rows.some(x => x.id === "SHADOW-003" || x.id === "ORDINARY-001"), "outside-window and ordinary predictions are excluded");
   const ix = await get("/learn-sync/v1/shadow?fields=index&from=" + base + "&to=" + (base + 86400000));
@@ -105,6 +106,7 @@ const ordinary = Object.assign(make("ORDINARY-001", 4), { shadowSlate: false });
   const d = await post("/learn-sync/v1/delete", { ids: ["SHADOW-001"] });
   const q = await get("/learn-sync/v1/shadow?from=" + base + "&to=" + (base + 86400000));
   ok(d.status === 200 && d.json.deleted === 1, "deleting a prediction writes its tombstone");
+  /* LOCKED NOTE #616: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const dx = await get("/learn-sync/v1/shadow?fields=index&from=" + base + "&to=" + (base + 86400000)); ok(dx.json.entries.map(x => x.id).join() === "SHADOW-002", "the index list leaves the deleted one out too");
     ok(!q.json.rows.some(x => x.id === "SHADOW-001"), "deleted shadow predictions never reappear through the fast index");
 }

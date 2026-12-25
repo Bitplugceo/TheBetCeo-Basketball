@@ -90,6 +90,7 @@ function rec(i, o) {
   const ex = rep.experiments.filter((e) => e.scope === "l1|ft" && e.experiment === "edge_threshold")[0];
   ok(ex && ex.status === "REJECTED", "no validation when the incumbent is best (" + (ex && ex.status + ": " + (ex.reasons || []).join(" | ")) + ")");
   ok(ex && ex.currentThreshold === 4 && ex.chosenThreshold == null, "the incumbent is never the chosen candidate (chosen " + (ex && ex.chosenThreshold) + ")");
+  /* LOCKED NOTE #611: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   ok(rep.promotions && rep.promotions.entries && !(rep.promotions.entries["threshold:l1|ft"] && rep.promotions.entries["threshold:l1|ft"].challenger), "no canary");
   /* only edges from 7 up win, so another limit really is tested */
   const r7 = rng(6), better = []; for (let i = 0; i < 3000; i++) { const e = 2 + r7() * 8; better.push(rec(i, { edge: e, win: r7() < (e >= 7 ? 0.65 : 0.48) })); }

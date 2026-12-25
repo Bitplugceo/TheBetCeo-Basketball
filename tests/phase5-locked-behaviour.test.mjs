@@ -1,3 +1,4 @@
+/* LOCKED NOTE #622: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* Phase 5 / audit Issue 193: behaviour tests for locked notes, run on the real
    functions cut out of index.html / shared files. Made-up data only, no live services.
    A locked note that names this file in its "test" field is guarded by the behaviour

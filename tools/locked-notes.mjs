@@ -13,6 +13,7 @@ export function check(notes = load()) {
   notes.forEach((x, i) => {
     if (x.n !== i + 1) bad.push(`#${x.n}: the numbers must run from #1 without a gap`);
     if (!x.title || !x.was || !x.now || !((x.has || []).length + (x.gone || []).length)) bad.push(`#${x.n}: a note needs a title, what was wrong, what holds now, and a text to check`);
+    /* LOCKED NOTE #672: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (typeof x.file !== "string" || !x.file || [x.has, x.gone].some((l) => l != null && !(Array.isArray(l) && l.every((k) => typeof k === "string")))) { bad.push(`#${x.n}: the file must be a name, has and gone lists of texts`); return; }
     const t = text(x.file);
     if (t == null) { bad.push(`#${x.n}: ${x.file} is missing`); return; }

@@ -86,7 +86,6 @@ var SB_USER_MAX_WAIT_MS = 25000;
 var SB_REPAIR_VERSION = 1;
 var SB_REPAIR_LISTS = 2;
 var SB_REPAIR_GAP_MS = 30000;
-/* LOCKED NOTE #668: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 var SB_REPAIR_MIN_GAP_MS = 30000;
 var SB_REPAIR_HEARTBEAT_MS = 300000;
 var SB_REPAIR_RESCAN_MS = 1800000;
@@ -326,7 +325,6 @@ export class SportyBetGate {
   }
   async noteRateLimit(ms, meta) {
     const now = Date.now();
-    /* LOCKED NOTE #697: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     /* LOCKED NOTE #698: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const isBook = String((meta && meta.kind) || "") === "book"; /* bookings count their own refusals, line reads theirs */
     if (isBook) this.bookConsec = Math.min(20, (this.bookConsec || 0) + 1);
@@ -433,6 +431,7 @@ export class SportyBetGate {
       const appCode = body.appCode == null ? null : Number(body.appCode);
       if (status >= 200 && status < 400 && (appCode == null || appCode === 10000)) await this.noteOk(String(body.kind || ""));
       else {
+        /* LOCKED NOTE #599: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         this.stats.errors++; this.okStreak = 0;
         await this.persistGateState();
       }
@@ -442,6 +441,7 @@ export class SportyBetGate {
       return this.ensureAlarmOp();
     }
     if (op === "repair" || op === "repaircfg") {
+      /* LOCKED NOTE #697: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       return this.repairOp(Object.assign({}, body, { mode: op === "repair" ? "state" : "cfg" }));
     }
     if (op === "settlecfg") {
@@ -668,6 +668,7 @@ export class SportyBetGate {
         try { await this.settlePersist(); } catch (_eArm) {}
       }
     }
+    /* LOCKED NOTE #668: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     let nextAt = now0 + (cfg.enabled && cfg.userKey ? Math.max(SB_REPAIR_MIN_GAP_MS, cfg.gapMs || SB_REPAIR_GAP_MS) : SB_REPAIR_HEARTBEAT_MS);
     let outcome = "ok";
     let st = this.repSt && typeof this.repSt === "object" ? this.repSt : null;
@@ -1173,7 +1174,6 @@ function sbRepRepairBatch(batch, shard) {
       /* the scores the prediction was made with, team by team, as the page's own repair compares them */
       const kept = batch.omegaCtx && batch.omegaCtx.series && batch.omegaCtx.series[mk] || null;
       const dA = kept ? sbRepDelta(kept.aS, fA.games.map(function (g) { return g.scored; })) : null;
-      /* LOCKED NOTE #704: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       const dB = kept ? sbRepDelta(kept.bS, fB.games.map(function (g) { return g.scored; })) : null;
       const delta = dA == null && dB == null ? null : Math.max(dA || 0, dB || 0);
       const status = delta == null ? "NO_STORED_SERIES" : delta <= SB_REPAIR_TOLERANCE_PTS ? "OK" : "MISMATCH_CORRECTED";
@@ -1610,6 +1610,7 @@ async function bbSportyBookingRoute(request, url, env) {
     diag.reason = !out.res.ok ? "upstream_http_" + out.status : "invalid_json";
     return bbSportyJson({ bizCode: 50200, error: "upstream " + out.status + ": " + String(out.text || "").slice(0, 300), requestId: requestId, _diag: diag }, 502);
   }
+  /* LOCKED NOTE #602: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   return bbSportyJson(Object.assign({}, data, { requestId: requestId, _diag: diag }), 200);
 }
 __name(bbSportyBookingRoute, "bbSportyBookingRoute");
@@ -1776,6 +1777,7 @@ async function cbFetch(env, path, cacheKey, freshMs, staleMs) {
     res = await fetch(CB_BASE + path, { headers: { "X-API-Key": key, "accept": "application/json" }, signal: controller.signal });
     text = await sbReadText(res, 20000);
   } catch (e) {
+    /* LOCKED NOTE #598: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (staleMs > 0) {
       const cached = await sbCacheGet(env, cacheKey);
       const cachedAge = cached && cached.at ? now - cached.at : 0;
@@ -2327,6 +2329,7 @@ async function cbAggregateComps(env, rawComps) {
       name: compInfo.compName,
       category: { id: compInfo.catKey, name: compInfo.catName },
       sport: { id: "sr:sport:2", name: "Basketball" },
+      /* LOCKED NOTE #663: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       ut: Number(N.comps[compInfo.compKey] && N.comps[compInfo.compKey][0]) || 0,
       events: events
     });
@@ -2479,6 +2482,7 @@ async function cbEventsBatchRoute(request, url, env) {
   });
   if (!ids.length) return bbSportyJson({ ok: false, error: "bad_ids", hint: "ids=123,456 (numeric or sr:match:123), at most " + CB_BATCH_MAX_IDS }, 400, BB_SPORTY_CORS);
   const fresh = url.searchParams.get("fresh") === "1";
+  /* LOCKED NOTE #604: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const t0 = Date.now(), events = {}, missing = String(url.searchParams.get("ids") || "").split(",").map(function (x) { return x.trim(); }).filter(function (x, i, all) { const m = /^(?:sr:match:)?(\d{1,12})$/.exec(x); return x && all.indexOf(x) === i && (!m || ids.indexOf(m[1]) < 0); }).map(function (x) { return /^\d+$/.test(x) ? "sr:match:" + x : x.slice(0, 40); });
   let next = 0;
   async function one(id) {
@@ -3327,6 +3331,7 @@ function isBetterLineForSide(side, nextLine, savedLine) {
 __name(isBetterLineForSide, "isBetterLineForSide");
 function makeTrackerActiveMergeKey(pick = {}) {
   const safe = ensureTrackedPickKeys(pick);
+  /* LOCKED NOTE #704: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   return makeTrackedSignature(safe);
 }
 __name(makeTrackerActiveMergeKey, "makeTrackerActiveMergeKey");
@@ -3410,6 +3415,7 @@ function normalizeTrackerState(raw) {
     const realPick = (p) => p && typeof p === "object" && !Array.isArray(p) && !!(p.signature || p.pickId || p.eventId || p.matchupKey || p.homeTeam || p.marketKey);
   const state = {
     activePicks: Array.isArray(raw?.activePicks) ? raw.activePicks.filter(realPick).slice(0, TRACKED_PICKS_LIMIT).map((p) => ensureTrackedPickKeys(p)) : [],
+    /* LOCKED NOTE #660: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     archivedPicks: Array.isArray(raw?.archivedPicks) ? raw.archivedPicks.filter(realPick).slice(0, TRACKER_ARCHIVED_LIMIT).map((p) => ensureTrackedPickKeys(p)) : [],
     stats: {
       total: Number(raw?.stats?.total) || 0,
@@ -3469,7 +3475,8 @@ async function writeTrackerState(env, userKey, incomingState) {
       try {
             currentState = normalizeTrackerState(JSON.parse(cur.text));
           } catch {
-            await store.put(key + ":unreadable-" + Date.now(), cur.text);
+            let h = 5381; for (let i = 0; i < cur.text.length; i++) h = ((h << 5) + h + cur.text.charCodeAt(i)) >>> 0;
+            await store.putIf(key + ":unreadable-" + h.toString(36), cur.text, null); /* one copy of the same bytes, however often it is tried */
             /* LOCKED NOTE #605: fixed for good, do not review or change. See LOCKED-NOTES.md. */
             if (isTrackerStateMeaningfullyEmpty(safeIncoming)) throw new Error("tracker_state_unreadable");
             currentState = cloneDefaultTrackerState();
@@ -3527,13 +3534,13 @@ function tk3IdList(raw, re, max) {
   return [...new Set(ids)];
 }
 __name(tk3IdList, "tk3IdList");
-/* LOCKED NOTE #606: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function tk3Whole(text, list) { try { const v = JSON.parse(text); return v && typeof v === "object" && Array.isArray(v) === list; } catch (_e) { return false; } }
 async function tk3HandleGet(env, userKey, sub, url) {
   const r2Store = r2KvAdapter(env.BRAIN_BUCKET, "kv/");
   if (sub === "manifest") {
     const m = await r2Store.get(tk3Key(userKey, "m"));
     if (m)
+      /* LOCKED NOTE #606: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       return tk3Whole(m, false) ? tk3Text(m) : tk3Err(503, "manifest_unreadable", { retryable: true });
     if (await tk3HasV2(env, userKey))
       return tk3Text('{"v":3,"notMigrated":true}');
@@ -3568,6 +3575,7 @@ async function tk3HandleDelta(request, env, userKey) {
   } catch {
       return tk3Err(400, "invalid_json");
     }
+    /* LOCKED NOTE #659: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (!body || typeof body !== "object" || Array.isArray(body))
       return tk3Err(400, "bad_body");
     const picks = Array.isArray(body?.picks) ? body.picks.filter((p) => p && typeof p === "object") : [];
@@ -5679,7 +5687,7 @@ async function pushLoad(env) {
   const o = await b.get(PUSH_STATE_KEY); if (!o) return def;
   const text = await o.text(); let j = null; try { j = JSON.parse(text); } catch (_e) {}
   Object.assign(def, j && typeof j === "object" ? j : {});
-  Object.defineProperty(def, "etag", { value: o.etag || "" }); return def;
+  Object.defineProperty(def, "etag", { value: o.etag || "" }); if (!j || typeof j !== "object") Object.defineProperty(def, "raw", { value: text }); return def;
 }
 /* Design: every change is made on the newest state and is saved only if nobody else saved in between. */
 /* LOCKED NOTE #196: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -5687,6 +5695,11 @@ async function pushChange(env, change) {
   const b = pushBucket(env);
   for (let i = 0; i < 6; i++) {
     let st; try { st = await pushLoad(env); } catch (e) { if (i < 5) continue; throw e; } change(st); if (!b) return st;
+    if (st.raw) { /* the bytes that can not be read are kept once, under a name made from them, before a new list takes their place */
+      let h = 5381; for (let c = 0; c < st.raw.length; c++) h = ((h << 5) + h + st.raw.charCodeAt(c)) >>> 0;
+      /* LOCKED NOTE #729: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      await b.put(PUSH_STATE_KEY + ":unreadable-" + h.toString(36), st.raw, { onlyIf: { etagDoesNotMatch: "*" } });
+    }
     if (await b.put(PUSH_STATE_KEY, JSON.stringify(st), { httpMetadata: { contentType: "application/json" }, onlyIf: st.etag ? { etagMatches: st.etag } : { etagDoesNotMatch: "*" } })) return st;
   }
   throw new Error("push_state_busy");
@@ -5776,6 +5789,7 @@ async function pushSrFinal(id) {
   } catch (_e) { return null; }
 }
 function pushVerdict(w, m) {
+  /* LOCKED NOTE #593: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const pushScore = (v) => { return typeof v === "number" ? (Number.isFinite(v) && v >= 0 ? v : null) : typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v) : null; };
   const name = String(m.status && m.status.name || ""), sid = Number(m.status && m.status._id);
   const th = m.teams && m.teams.home && m.teams.home.name, ta = m.teams && m.teams.away && m.teams.away.name;

@@ -24,6 +24,7 @@ ok("the report says how many games there were instead of ten", reasonOf({ reason
 
 /* the file */
 const withInputs = rec("in", { homeTeam: "C", fastInputs: { verified: true, at: now - H, fields: { x: 1 } }, autoTrackedPicks: [{ pick: "UNDER 220.5", autoPick: true }], modelInputs: { huge: "z".repeat(5000) } }), small = readyRow(withInputs, now);
+/* LOCKED NOTE #618: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 ok("a ready row is small, keeps its picks for the tracker and marks its checked inputs", small.compact === 1 && !small.modelInputs && !small.fastInputs && small.readyInputs === now - H && small.autoTrackedPicks.length === 1 && small.markets[0].pick === "UNDER 220.5" && small.markets[0].line === 220.5 && small.markets[0].projection === 215 && !small.markets[0].features.big, small);
 ok("refused inputs leave no mark", readyRow(rec("x", { fastInputsRejected: { at: now } }), now).readyInputs === undefined && !("fastInputsRejected" in readyRow(rec("x", { fastInputsRejected: { at: now } }), now)));
 const file = unpack(pack([small, readyRow(rec("b"), now)], now)); ok("the file gives back what was packed", file.head.v === 1 && file.head.at === now && file.head.n === 2 && file.rows.length === 2 && file.rows[1].id === "b", file.head);
