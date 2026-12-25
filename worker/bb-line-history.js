@@ -44,7 +44,7 @@ export function lhMarkets(markets) {
 
 export function lhPackSporty(body, page, at) {
   const d = body && body.data, tours = Array.isArray(d) ? d : (d && Array.isArray(d.tournaments) ? d.tournaments : []), g = [];
-  for (const t of tours) for (const e of t.events || []) {
+  for (const t of tours) for (const e of (t && Array.isArray(t.events) ? t.events : [])) { if (!e || typeof e !== "object") continue;
     const c = (e.sport && e.sport.category) || {}, tour = c.tournament || {}, league = String(tour.name || t.name || ""), start = Number(e.estimateStartTime), id = lastNumber(e.eventId);
     if (!id || !(start > at) || Number(e.status) !== 0 || bbsBlocked(c.name, league)) continue;
     const m = lhMarkets(e.markets); if (!Object.keys(m).length) continue;

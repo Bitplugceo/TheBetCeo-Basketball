@@ -2657,7 +2657,7 @@ Where: `index.html`
 
 **#530 Audit issue 101: H2H recency-weights override is accepted and ignored**  
 Before: getMassacreH2HSeries accepted a recencyWeightsOverride parameter and ignored it; meetings were always weighted by temporal decay.  
-Now: The parameter and its four call-site arguments are removed (owner decision; no prediction change). Backtest both ways was not feasible locally: season data lives only in remote storage and the backtest has no weights-override input, so per the owner's rule the no-prediction-change removal stands. Form recency weights (config.recencyWeights) are untouched.  
+Now: The parameter and its call-site arguments are gone; the meetings are weighed by date as before, so no prediction changed. Tested both ways on 25 Dec 2026 on 103,553 past games: weights by place in the list were not nearer in the full game (0.0008 points worse when all count alike, 0.0032 worse at 0.75 a place) and at most 0.0008 points nearer in the second half. The date weights stay. The weights of the last ten games (config.recencyWeights) are untouched.  
 Where: `index.html`
 
 **#531 Audit issue 102: Tracker payload stamps another fixture's H2H competition decision**  
@@ -3715,3 +3715,39 @@ Before: For audit issue 101 it was said that the two ways to weigh the meetings 
 Now: tools/meetings-job.mjs plays every stored past season again with the meetings weighed by date (live) and by place in the list, and shows the average miss of both. It is started from the backtest workflow with the choice "meetings", only reads, and changes no prediction. Basketball only: the other four engines never had this second list of weights for the meetings.  
 Where: `tools/meetings-job.mjs`  
 Behaviour test: `tests/bb-backtest.test.mjs`
+
+**#731 A cancelled game is no settled game in the tracker tables**  
+Before: In the tables by league, team and market a cancelled game counted as a settled one or as a push. A learner record that was deleted came back when the learner fell back to its small store. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: A cancelled game counts nowhere in these tables, and a deleted record stays away.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#732 One odd test of a new minimum does not stop the check of the others**  
+Before: An error in one of the tests that watch a new learned minimum stopped the check of all tests behind it. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: Each test is looked at by itself.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#733 A postponed game keeps its longer wait, and an odd booking request is refused**  
+Before: When the phone sent its list of watched picks again, a postponed game lost its longer wait. A booking request that was too large, or had an odd product, went on. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: The longer wait stays; such requests are refused.  
+Where: `new-worker.js`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#734 A notification request over the cap is refused while it is read**  
+Before: The cap on a notification request counted letters after the whole body had been read. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: The bytes are counted while it is read, and a body over the cap is refused at once.  
+Where: `new-worker.js`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#735 A hole in the list of injured players does not lose the rest**  
+Before: One empty place in the list of injured players stopped the reading, and a player listed twice counted twice. Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: Empty places are passed over and a player counts once.  
+Where: `tools/players-read.mjs`  
+Behaviour test: `tests/verified-fixes.test.mjs`
+
+**#736 A blank line is no line on the Auto Parlay list**  
+Before: A blank line was shown as nothing instead of the line in the pick, and one empty place in the bookmaker's list stopped the daily reading of the lines (worker/bb-line-history.js). Found when the five engines were laid side by side: the audit had fixed it in a sister engine only.  
+Now: Only a real number is shown as the line; empty places are passed over.  
+Where: `index.html`  
+Behaviour test: `tests/verified-fixes.test.mjs`

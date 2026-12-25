@@ -25790,7 +25790,7 @@ return String(a.key).localeCompare(String(b.key));
 }).slice(0, topN);
 }
 function applyResultToDerivedBucket(bucket, pick) {
-const status = bbTrackerPickOutcome(pick) || String(pick?.resultStatus || "pending").toLowerCase();
+const status = (typeof TableView !== "undefined" && TableView.isVoid(pick)) ? "void" : bbTrackerPickOutcome(pick) || String(pick?.resultStatus || "pending").toLowerCase();
 bucket.picks++;
 if (!(bucket._eventOutcomeMap instanceof Map)) Object.defineProperty(bucket, "_eventOutcomeMap", {
 value: new Map,
@@ -25819,6 +25819,8 @@ if (status === "pending") {
 bucket.pending++;
 return;
 }
+/* LOCKED NOTE #731: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (status === "void") return;
 bucket.settled++;
 if (status === "win") bucket.wins++; else if (status === "loss") bucket.losses++; else if (status === "push") bucket.pushes++;
 }
@@ -63294,7 +63296,8 @@ renderBook();
 }
 function lineOf(b) {
 if (!b) return "—";
-if (b.line != null && isFinite(Number(b.line))) return String(b.line);
+/* LOCKED NOTE #736: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (typeof b.line === "number" && isFinite(b.line) || typeof b.line === "string" && b.line.trim() !== "" && isFinite(Number(b.line))) return String(Number(b.line));
 var t = String(b.pick || "");
 var m = t.match(/-?\d+(?:\.\d+)?/g);
 return m && m.length ? m[m.length - 1] : "—";
@@ -67498,7 +67501,7 @@ try {
 const meta = JSON.parse(localStorage.getItem("BB_AUTONOMOUS_LEARNER_FALLBACK_META") || "null");
 if (meta) bbALMergeMeta(meta);
 const rows = JSON.parse(localStorage.getItem("BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES") || "[]");
-if (Array.isArray(rows)) g_bbAL.batches = rows;
+if (Array.isArray(rows)) g_bbAL.batches = rows.filter(b => !(b && bbALGone.has(String(b.id))));
 } catch (_e) {}
 bbALPendingWrites.splice(0).forEach(b => {
 if (!g_bbAL.batches.some(x => x.id === b.id)) g_bbAL.batches.push(b);
@@ -67561,7 +67564,7 @@ try {
 const meta = JSON.parse(localStorage.getItem("BB_AUTONOMOUS_LEARNER_FALLBACK_META") || "null");
 if (meta) bbALMergeMeta(meta);
 const rows = JSON.parse(localStorage.getItem("BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES") || "[]");
-if (Array.isArray(rows)) g_bbAL.batches = rows;
+if (Array.isArray(rows)) g_bbAL.batches = rows.filter(b => !(b && bbALGone.has(String(b.id))));
 } catch (_e) {}
 bbALInvalidateCaches(true);
 bbALMarkSizeEstimateDirty();
@@ -70105,7 +70108,9 @@ bbALScheduleTraining();
 }
 }
 function bbALCheckCanaries() {
-g_bbAL.canaries.forEach(canary => {
+if (!Array.isArray(g_bbAL.canaries)) g_bbAL.canaries = [];
+/* LOCKED NOTE #732: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+g_bbAL.canaries.forEach(canary => { try {
 if (!canary || canary.status !== "WATCHING" || canary.type !== "threshold") return;
 const appliedMs = bbALDateMs(canary.appliedAt);
 if (!(appliedMs > 0)) return;
@@ -70184,7 +70189,7 @@ ciHigh: ci.high
 reason: "Forward canary reached its review window; no decisive auto-rollback condition was met."
 });
 }
-});
+} catch (_eC) {} });
 }
 function bbALExport() {
 try {

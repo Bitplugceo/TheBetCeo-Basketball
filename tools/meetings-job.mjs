@@ -10,6 +10,7 @@ export function compare(file, rules) {
   replay(file, rules, (t) => {
     const met = t.met.slice(0, rules.meetings); if (met.length < 2 || !t.game.form.ft.h) return; const wk = Math.floor(t.g[1] / 604800); if (wk !== week) { shut(); week = wk; }
     const live = SHOWN.map((m) => E.marketNumber(t.live, t.s, m)), real = SHOWN.map((_m, i) => t.real[["ft", "team_a", "team_b", "winner", "h1", null, null, "h2"].indexOf(SHOWN[i])]), other = WAYS.map(([, decay]) => {
+      /* LOCKED NOTE #730: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (decay === null) return live; const w = met.map((_x, i) => decay ** i), sum = w.reduce((x, y) => x + y, 0), form = Object.assign({}, t.game.form);
       PER.forEach((p, k) => { const f = form[p]; if (f && f.h) form[p] = Object.assign({}, f, { h: ["a", "b"].map((s) => met.reduce((x, m, i) => x + m[s][k] * w[i], 0) / sum).concat(f.h.slice(2)) }); }); const u = under({ form, series: t.game.series }, LIVE); return SHOWN.map((m) => E.marketNumber(u, t.s, m)); });
     SHOWN.forEach((m, i) => { const base = Math.abs(live[i] - real[i]); if (!(base >= 0)) return; for (const k of [m + "|" + (t.block ? "since" : "before"), m + "|all"]) { const g = group[k] || (group[k] = { n: 0, miss: 0, d: WAYS.map(() => 0) }); g.n++; g.miss += base; other.forEach((o, c) => { g.d[c] += Math.abs(o[i] - real[i]) - base; }); } });
