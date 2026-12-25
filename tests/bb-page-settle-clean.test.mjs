@@ -25,7 +25,7 @@ const R = await page.evaluate(async () => {
   const part = st.batches.find((b) => b.id === "T-part"); out.part = part && part.markets.map((x) => x.marketKey + ":" + x.result);
   st.vault = st.vault || {};
   st.vault.lastMissedCount = 12; out.partialUnknown = window.bbSettleResultNotNeeded("7777");
-  st.vault.lastMissedCount = 0; out.fullUnknown = window.bbSettleResultNotNeeded("7777");
+  st.vault.lastMissedCount = 0; st.vault.lastRestoreAt = new Date().toISOString(); out.fullUnknown = window.bbSettleResultNotNeeded("7777");
   out.openGame = window.bbSettleResultNotNeeded("9015"); out.closedGame = window.bbSettleResultNotNeeded("9014");
   return out;
 });

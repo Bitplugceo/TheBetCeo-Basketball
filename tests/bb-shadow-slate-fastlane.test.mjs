@@ -67,8 +67,8 @@ const second = make("SHADOW-002", 7, "euroleague");
 const outside = make("SHADOW-003", 30);
 const ordinary = Object.assign(make("ORDINARY-001", 4), { shadowSlate: false });
 {
-  const p = await post("/learn-sync/v1/batches", { rows: [first, second, outside, ordinary] });
-  ok(p.status === 200 && p.json.stored === 4, "shadow and ordinary prediction rows are stored");
+  const p = await post("/learn-sync/v1/batches", { rows: [first, second, outside, ordinary, make("BAD-3", 5, "nba", { capturedAtMs: base + 9 * 3600000 })] });
+  ok(p.status === 200 && p.json.stored === 5, "shadow and ordinary prediction rows are stored");
   ok(p.json.shadowIndexed === 3, "only shadow rows with a verified pregame event clock enter the fast index");
   const prefix = "learn/" + user + "/shadow-index/2026-12-22/";
   ok(Array.from(data.keys()).some(k => k.startsWith(prefix) && !k.endsWith("_backfill.json")), "a per-day compact index record is written");
@@ -77,7 +77,7 @@ const ordinary = Object.assign(make("ORDINARY-001", 4), { shadowSlate: false });
   const q = await get("/learn-sync/v1/shadow?from=" + base + "&to=" + (base + 86400000));
   ok(q.status === 200 && q.json.ok && q.json.count === 2, "fast day query returns only the two matching precomputed shadow games");
   ok(q.json.rows[0].id === "SHADOW-001" && q.json.rows[1].id === "SHADOW-002", "fast day query is kickoff-sorted");
-  ok(q.json.rows.some(x => x.markets && x.markets[0] && x.markets[0].line === 160.5), "the response includes saved market lines and projections");
+  ok(q.json.rows.some(x => x.markets && x.markets[0] && x.markets[0].line === 160.5 && x.markets[0].projection === 168.2), "the response includes saved market lines and projections");
   ok(!q.json.rows.some(x => x.id === "SHADOW-003" || x.id === "ORDINARY-001"), "outside-window and ordinary predictions are excluded");
   const ix = await get("/learn-sync/v1/shadow?fields=index&from=" + base + "&to=" + (base + 86400000));
   ok(ix.status === 200 && ix.json.entries.length === 2 && !ix.json.rows && ix.json.entries[0].homeTeam === "Home SHADOW-001" && ix.json.entries.every(x => x.hasLine === true && !x.markets), "the index answer names the games already predicted, without their records");
@@ -105,7 +105,8 @@ const ordinary = Object.assign(make("ORDINARY-001", 4), { shadowSlate: false });
   const d = await post("/learn-sync/v1/delete", { ids: ["SHADOW-001"] });
   const q = await get("/learn-sync/v1/shadow?from=" + base + "&to=" + (base + 86400000));
   ok(d.status === 200 && d.json.deleted === 1, "deleting a prediction writes its tombstone");
-  ok(!q.json.rows.some(x => x.id === "SHADOW-001"), "deleted shadow predictions never reappear through the fast index");
+  const dx = await get("/learn-sync/v1/shadow?fields=index&from=" + base + "&to=" + (base + 86400000)); ok(dx.json.entries.map(x => x.id).join() === "SHADOW-002", "the index list leaves the deleted one out too");
+    ok(!q.json.rows.some(x => x.id === "SHADOW-001"), "deleted shadow predictions never reappear through the fast index");
 }
 {
   const invalid = await get("/learn-sync/v1/shadow?from=1&to=2");

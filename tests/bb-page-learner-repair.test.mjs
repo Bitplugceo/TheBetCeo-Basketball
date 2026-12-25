@@ -43,7 +43,6 @@ const R = await page.evaluate(() => {
     challenger: { version: 3, fingerprint: fp(6), value: 6, sinceMs: t0, explanation: "chal", monitor: { verdict: "WATCH", n: 50, need: 40, mean: -0.01, ci: [-0.05, 0.03] } },
     championHistory: [{ version: 1, fingerprint: fp(4.5), value: 4.5, ended: "REPLACED", toMs: t0 }], rejected: [], history: [{ atMs: t0, from: "CHAMPION", to: "CANARY", why: "v3" }], state: "CANARY" } } };
   window.bbEvPromotions.state.registry = reg;
-  const cardHtmlFn = window.bbEvidence && window.bbEvidence._liveChangesHtml;
   out.live = E.livePromotionFor(reg, "acb", "ft", "acb|1", "threshold");
   out.liveArms = {}; for (let i = 0; i < 2000; i++) { const lp = E.livePromotionFor(reg, "acb", "ft", "acb|" + i, "threshold"); out.liveArms[lp.arm + ":" + lp.value] = (out.liveArms[lp.arm + ":" + lp.value] || 0) + 1; }
   /* postSim on a buffered pick uses the main-line edge: champion 5 / challenger 6; main edge 4.5 (moved edge 6.5) */

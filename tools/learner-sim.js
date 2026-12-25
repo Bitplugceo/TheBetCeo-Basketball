@@ -8,11 +8,11 @@ function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (Math.imul(s, 1
 const SCENARIOS = {
   genuine: { better: true, p: (e) => (e >= 6 ? 0.62 : 0.48), note: "edges 4-6 lose (48%), 6+ win 62%: raising 4 -> 6 is a real gain" },
   genuine_strong: { better: true, p: (e) => (e >= 6 ? 0.66 : 0.4), note: "edges 4-6 lose badly (40%), 6+ win 66%: a large real gain" },
-  neutral: { better: false, p: () => 1 / 1.8, note: "every play exactly break-even: no threshold is better" },
+  neutral: { better: false, p: () => E.MIN_WIN_RATE, note: "every play exactly break-even: no threshold is better" },
   slightly_worse: { better: false, p: (e) => (e >= 4 ? 0.58 : 0.5), note: "plays from 4 are mildly profitable: raising the threshold is slightly worse" },
   much_worse: { better: false, p: (e) => (e >= 4 ? 0.65 : 0.45), note: "plays from 4 are clearly profitable: raising the threshold is much worse" },
-  noise: { better: false, p: (e, f, r) => 0.45 + r() * 0.2111, note: "win rate drifts at random around break-even, unrelated to the edge" },
-  invalid_identity: { better: false, p: () => 1 / 1.8, bad: (e) => (e >= 6 ? 0.75 : 0.3), note: "verified games neutral; an equal number of identity-unverified games carry a strong fake signal" },
+  noise: { better: false, p: (e, f, r) => E.MIN_WIN_RATE - 0.1 + r() * 0.2, note: "win rate drifts at random around break-even, unrelated to the edge" },
+  invalid_identity: { better: false, p: () => E.MIN_WIN_RATE, bad: (e) => (e >= 6 ? 0.75 : 0.3), note: "verified games neutral; an equal number of identity-unverified games carry a strong fake signal" },
   train_win_forward_fail: { better: false, p: (e, f) => (f < 0.6 ? (e >= 6 ? 0.64 : 0.45) : (e >= 6 ? 0.5 : 0.6)), fresh: (e) => (e >= 6 ? 0.5 : 0.6), note: "the gain exists only in the older 60% of games; later it reverses" },
   non_stationary: { better: false, p: (e, f) => (e >= 6 ? 0.56 : e >= 4 ? 0.40 + 0.30 * f : 0.5), fresh: (e) => (e >= 6 ? 0.56 : e >= 4 ? 0.70 : 0.5), note: "edges 4-6 drift from 40% to 70% over the history: raising 4 -> 6 helped early, hurts now" },
   slightly_harmful_candidate: { better: false, p: (e) => (e >= 6 ? 0.56 : e >= 4 ? 0.60 : 0.5), note: "edges 4-6 win 60% (mildly profitable): raising 4 -> 6 is slightly harmful" }

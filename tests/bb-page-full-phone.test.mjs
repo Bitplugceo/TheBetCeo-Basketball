@@ -20,7 +20,7 @@ ok("the copy of the screen shrinks when the app opens and keeps its fields", scr
 
 /* to the brim again, with values that are not the app's own copies: nothing can make room */
 const gate = await page.evaluate(() => {
-  const raw = Storage.prototype.setItem, frame = document.createElement("iframe"); frame.src = "about:blank"; document.body.appendChild(frame); const plain = frame.contentWindow.Storage.prototype.setItem;
+  const frame = document.createElement("iframe"); frame.src = "about:blank"; document.body.appendChild(frame); const plain = frame.contentWindow.Storage.prototype.setItem;
   let n = 1 << 20, i = 0; while (n >= 8) { try { plain.call(localStorage, "OTHER_" + i++, "o".repeat(n)); } catch (_e) { n >>= 1; } } frame.remove();
   const games = (t) => Array.from({ length: 10 }, (_, k) => ({ id: t + k, completedAt: Date.now() - (k + 1) * 864e5, homeAway: "home", homeScore: 80 + k, awayScore: 70, opponent: "9", leagueKey: "ncaa", seasonId: "2027", provider: "espn", verified: true }));
   const A = BBLast10.recordGames("ncaa", "1", games("a")), B = BBLast10.recordGames("ncaa", "2", games("b")), read = BBLast10.getWindow("ncaa", "1").length;

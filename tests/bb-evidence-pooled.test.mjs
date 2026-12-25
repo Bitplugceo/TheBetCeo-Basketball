@@ -24,7 +24,7 @@ function make(n, seed, cut, pHi, priced, pLo) {
   ok(!(rep.promotions && rep.promotions.entries["thrmult:ALL|ft"]), "nothing promoted");
 }
 { /* a clear gain over the incumbent: below 2x the pick loses (42%), above it wins 74%. 1x plays the losers, 2x does not. */
-  const rep = E.runAll(make(3000, 7, 2.0, 0.74, false).map((b) => { const m = b.markets[0]; return b; }), { promotions: null, nowMs: Date.UTC(2026, 11, 20) });
+  const rep = E.runAll(make(3000, 7, 2.0, 0.74, false), { promotions: null, nowMs: Date.UTC(2026, 11, 20) });
   const ex = rep.experiments.find((e) => e.experiment === "edge_threshold_mult" && e.scope === "ALL|ft");
   ok(ex && ex.status === "VALIDATED", "clear gain over the incumbent (no prices): VALIDATED " + JSON.stringify(ex && { s: ex.status, c: ex.chosenThreshold, g: ex.validation && ex.validation.gainPerEvent, p: ex.test, r: ex.reasons }));
   ok(ex && ex.chosenThreshold >= 1.5 && ex.chosenThreshold <= 2.5, "chosen multiplier near the planted 2.0 (" + (ex && ex.chosenThreshold) + ")");

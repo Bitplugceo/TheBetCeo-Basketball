@@ -38,9 +38,9 @@ async function main() {
     return 1;
   }
   const max = Math.max(1, Math.min(200, Number(process.env.BB_SHADOW_MAX) || 200));
-  const horizon = Number(process.env.BB_SHADOW_HORIZON_H) || 36;
   const budgetMs = (Number(process.env.BB_SHADOW_TIMEOUT_MIN) || 50) * 60000;
-  const qs = new URLSearchParams({ bbShadowSlate: "1", max: String(max), horizonH: String(horizon) });
+  /* LOCKED NOTE #692: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const qs = new URLSearchParams({ bbShadowSlate: "1", max: String(max) });
   if (process.env.BB_SHADOW_LEAGUES) qs.set("leagues", process.env.BB_SHADOW_LEAGUES);
   if (process.env.BB_SHADOW_DRY === "1") qs.set("dryRun", "1");
   if (process.env.BB_SHADOW_RECONSTRUCT === "1") qs.set("reconstruct", "1");

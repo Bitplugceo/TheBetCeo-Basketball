@@ -13,8 +13,6 @@ function blockAfter(startText, endText) {
 const watchdog = blockAfter("const BB_RUN_STALL_TIMEOUT_MS", "function bbRunRenderNaNTable");
 const yieldFn = blockAfter("async function bbRunYieldToBrowser", "function bbQueueResultsAutoScroll");
 const sim = blockAfter("window.__bbUnifiedMarketSimulation = await bbBuildUnifiedFullMarketSimulation", "engineDebug(\"unified full-market simulation\"");
-const runFn = blockAfter("async function bbRunEngineImpl", "async function bbRunEngineImpl");
-const finallyBlock = blockAfter("} finally {\nbbRunClearWatchdog(_bbRunId);", "function clearAll()");
 ok("watchdog measures inactivity (20 s without any progress), not total run time, and forgives a locked phone", watchdog.includes("const BB_RUN_STALL_TIMEOUT_MS = 20000") && watchdog.includes("document.hidden") && !html.includes("run stalled >45s"));
 ok("watchdog renews by replacing the run's previous timer", watchdog.includes("bbRunClearWatchdog();") && watchdog.includes("state.timer = setTimeout"));
 ok("watchdog checks run identity and active state before cancelling", watchdog.includes("window.__bbRunWatchdog !== state") && watchdog.includes("Number(window.__bbRunSeq) !== id") && watchdog.includes("!window.__engineRunInProgress"));

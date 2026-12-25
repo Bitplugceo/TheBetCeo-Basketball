@@ -5,7 +5,7 @@ import { createRequire } from "module"; const require = createRequire(import.met
 import fs from "fs"; import path from "path"; import vm from "vm"; import { fileURLToPath } from "url";
 const dir = path.dirname(fileURLToPath(import.meta.url)), E = require("../shared/bb-evidence-engine.js");
 let pass = 0, fail = 0; const ok = (name, c, extra) => { if (c) pass++; else { fail++; console.log("  FAIL " + name + (extra === undefined ? "" : " — " + (typeof extra === "string" ? extra : JSON.stringify(extra)))); } };
-const near = (a, b, t = 1e-6) => Math.abs(a - b) <= t, sum = (a) => a.reduce((x, y) => x + y, 0);
+const near = (a, b, t = 1e-6) => Math.abs(a - b) <= t;
 const LIVE = E.LIVE_BASELINE, WHOLE = Object.assign({}, LIVE, { g: 1 }), MARKETS = ["ft", "team_a", "team_b", "h1", "h1_team_a", "h1_team_b", "h2"], QUARTERS = ["q1", "q2", "q3", "q4", "q1_team_a", "q1_team_b"];
 
 /* ---------- 1. the formula by hand ---------- */
@@ -58,7 +58,7 @@ function game(no, r, opt = {}) {
 const r = rng(7), games = Array.from({ length: 160 }, (_, i) => game(i, r)), copy = (x) => JSON.parse(JSON.stringify(x));
 const slim = (list) => list.map((b) => E.slimBatch(copy(b))), rows = E.flatten(slim(games.map((g) => g.batch))), rep = E.formulaReport(rows);
 ok("every saved game gives its own number again, in every market", rep.games === 160 && rep.same === 160 && rep.rate === 1 && rows.filter((x) => x.replayable).length === 160 * 13, rep);
-ok("the version is the formula's own code and is kept with the pick", /^3\.[a-z0-9]+$/.test(E.FORMULA_ID) && rep.id === E.FORMULA_ID && rep.versions.length === 1 && rep.versions[0].id === E.FORMULA_ID && slim([games[0].batch])[0].markets.every((m) => m.features.bbEvFormula === E.FORMULA_ID), rep.versions);
+ok("the version is the formula's own code and is kept with the pick", /^4\.[a-z0-9]+$/.test(E.FORMULA_ID) && rep.id === E.FORMULA_ID && rep.versions.length === 1 && rep.versions[0].id === E.FORMULA_ID && slim([games[0].batch])[0].markets.every((m) => m.features.bbEvFormula === E.FORMULA_ID), rep.versions);
 ok("the points added by the simulation are measured", rep.simulationShift.games === 40 && isFinite(rep.simulationShift.missChange), rep.simulationShift);
 {
   const bad = copy(games.map((g) => g.batch)); [3, 50, 90].forEach((i) => { bad[i].omegaCtx.form.n[0] += 1; }); [7, 70].forEach((i) => { bad[i].markets.forEach((m) => { if (m.marketKey === "h1") { m.projection += 2; m.baseProjection += 2; } }); });
@@ -112,7 +112,7 @@ const gameOf = (list, row) => list.find((g) => g.batch.eventId === row.eventKey.
   const html = fs.readFileSync(path.join(dir, "..", "index.html"), "utf8"), i = html.indexOf('id="bb-evidence-engine-v1"'), from = html.indexOf(">", i) + 1, box = { window: {}, self: undefined }; box.window = box; vm.runInNewContext(html.slice(from, html.indexOf("</script>", from)), box);
   ok("the app's copy has the same version", box.BBEvidence && box.BBEvidence.FORMULA_ID === E.FORMULA_ID, box.BBEvidence && box.BBEvidence.FORMULA_ID);
   /* A changed formula gets a new FORMULA_NO and its code is added here: never change the code of a number already used. */
-  const CODES = { 2: "gjk508", 3: "thc8en" };
+  const CODES = { 2: "gjk508", 3: "thc8en", 4: "xht58b" };
   ok("a changed formula carries a new number", CODES[E.FORMULA_NO] === E.FORMULA_ID.split(".")[1], E.FORMULA_ID);
 }
 console.log("one formula: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

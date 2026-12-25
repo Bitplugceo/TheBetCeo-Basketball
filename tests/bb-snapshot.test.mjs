@@ -43,7 +43,7 @@ ok("a clean answer reset the pause; the next refusal starts at 10 min again", r.
 const L = await S.bbsListResponse(ENV, 1, T0 + 125 * M);
 ok("/sporty/list page 1: SportyBet events in the old envelope (__tn, markets, tournaments)", L.status === 200 && L.body.ok && L.body.provider === "sportybet-snapshot" && L.body.events.length === 100 && L.body.events[0].__tn === "League 1" && L.body.data.tournaments.length === 2 && L.body.endOfData === true && L.body.totalNum === 100, JSON.stringify(L.body).slice(0, 300));
 const E = await S.bbsEventResponse(ENV, "sr:match:2", T0 + 125 * M);
-ok("/sporty/event: one match with its markets, main line flagged", E.status === 200 && E.body.data.homeTeamName === "Home 2" && E.body.markets.length === 3 && E.body.markets.filter((m) => m.cbMain).length === 2 && E.body.data.tournament.name === "League 2");
+ok("/sporty/event: one match with its markets, main line flagged", E.status === 200 && E.body.data.homeTeamName === "Home 2" && E.body.markets.length === 3 && E.body.markets.filter((m) => m.cbMain).length === 2 && E.body.data.tournament.name === "League 2" && E.body.data.awayTeamName === "Away 2" && E.body.data.estimateStartTime === T0 + 180 * M && new Set(L.body.events.map((e) => e.eventId)).size === 100 && E.body.markets.some((m) => m.specifier === "total=162.5"));
 const E2 = await S.bbsEventResponse(ENV, "777", T0 + 125 * M);
 ok("/sporty/event for a match not listed: 404 with a reason", E2.status === 404 && E2.body.error === "event_not_in_snapshot");
 ok("bad id refused", (await S.bbsEventResponse(ENV, "abc")).status === 400);

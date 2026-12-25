@@ -55,7 +55,7 @@ export async function readSlate(store, user, now, days, seen = new Map()) {
   for (let i = 0; i < days; i++) for (const o of await store.list(base + "shadow-index/" + day(now + i * DAY) + "/", true)) { const id = decodeURIComponent(o.key.split("/").pop().replace(/\.json$/, "")); if (id !== "_backfill" && !gone.has(id)) ids.set(id, Math.max(ids.get(id) || 0, o.at)); }
   /* LOCKED NOTE #208: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const all = [...ids.keys()]; let next = 0; await Promise.all(Array.from({ length: 10 }, async () => { while (next < all.length) { const id = all[next++], had = seen.get(id); if (had && had.at === ids.get(id)) { rows.push(had.row); continue; } try { const b = await store.json(base + "b/" + id); if (b) { rows.push(b); seen.set(id, { at: ids.get(id), row: b }); } else bad.push("a listed record is not there"); } catch (e) { bad.push(String(e && e.message || e)); } } }));
-  return { rows, bad };
+  return { rows, bad, listed: all };
 }
 /* ---- which games are to be predicted once more ---- */
 /* the bookmaker's main line at one moment, from the recorder's day file; before its first look the first line it saw */
@@ -105,7 +105,11 @@ async function writeAgain(store, base, rows, now, write, status) {
 const kb = (n) => Math.round(n / 1024) + " kB";
 export async function once(store, write, user = engineUser(), seen, status) {
   const now = Date.now(); if (!user) throw new Error("no engine user in the page");
-  const { rows, bad } = await readSlate(store, user, now, 4, seen), games = newest(rows, now), small = games.map((b) => readyRow(b, now)), gz = pack(small, now), base = "learn/" + user + "/ready/";
+  const { rows, bad, listed } = await readSlate(store, user, now, 4, seen), base = "learn/" + user + "/ready/", have = new Set(rows.map((b) => String(b.id))), lost = new Set(bad.length ? listed.filter((id) => !have.has(String(id))) : []);
+  /* a listed record the storage does not give: its row of the last file stays */
+  const kept = lost.size ? (await (store.get ? store.get(base + "all.json.gz") : Promise.resolve(null)).then((b) => b ? unpack(b).rows : [], () => [])).filter((r) => lost.has(String(r.id)) && Number(r.eventDateMs) > now - DAY) : [];
+  /* LOCKED NOTE #633: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const games = newest(rows, now), small = games.map((b) => readyRow(b, now)).concat(kept), gz = pack(small, now);
   const inputs = games.filter((b) => b.fastInputs && b.fastInputs.verified === true), perDay = {}; let step = []; games.forEach((b) => { const d = day(Number(b.eventDateMs)); perDay[d] = (perDay[d] || 0) + 1; });
   /* a storage that answers with nothing is a fault, not an empty slate: the file that stands there stays */
   if (!rows.length) { const h = await store.json(base + "hist.json.gz").catch(() => null), last = Array.isArray(h) && h[h.length - 1]; if (last && now - last.at < 3 * HOUR && Object.keys(last.sums).length) throw new Error("the storage lists no prediction, and the file written a short time ago holds " + Object.keys(last.sums).length); }

@@ -24,12 +24,12 @@ ok("three runs, one pick: the first", W.firstOf([{ at: 3, l: 90.5 }, { at: 1, l:
 ok("room from a chance", Math.abs(W.roomOf(0.6, 0.55, 5) - 0.638) < 0.01 && W.roomOf(0.6, null, 5) === null && W.roomOf(0.55, 0.55, 5) === 0, W.roomOf(0.6, 0.55, 5));
 /* the part every page uses: a whole day of one pick */
 {
-  const H = 36e5, now = Date.now(); let news = null, saves = 0, out = [], quiet = false;
+  const H = 36e5, now = Date.now(); let news = null, out = [], quiet = false;
   const pick = (o) => Object.assign({ id: "7", mk: "ft", side: "over", line: 80.5, at: now - 10 * H, start: now + 5 * H, st: "pending", edge: 6, win: 0.7 }, o);
   let list = [];
   const P = W.page({ picks: () => list, open: (p) => p.st === "pending", ids: (p) => [p.id], market: (p) => p.mk, side: (p) => p.side, line: (p) => p.line, at: (p) => p.at, start: (p) => p.start, steps: () => [1, 6],
     newest: (ids, mk) => mk === "ft" ? news : null, self: (p) => ({ at: 0, line: p.line, side: p.side, plays: true, edge: p.edge, need: 3, win: p.win }), name: (p) => p.side.toUpperCase() + " " + p.line, plays: () => true, wear: (m, f) => Object.assign({}, m, { line: f.line }), none: (m) => m,
-    opened: (p) => p.first == null ? null : p.first, off: (p) => p.off === true, seen: (p) => p.seen, shown: (p) => p.shown, quiet: () => quiet, save: () => { saves++; }, drop: (l) => { out = l; list = list.filter((p) => !l.includes(p)); },
+    opened: (p) => p.first == null ? null : p.first, off: (p) => p.off === true, seen: (p) => p.seen, shown: (p) => p.shown, quiet: () => quiet, save: () => {}, drop: (l) => { out = l; list = list.filter((p) => !l.includes(p)); },
     move: (p, x) => { p.first = p.first == null ? x.first : p.first; p.seen = x.at; p.off = !x.play; p.shown = x.line; if (x.play) Object.assign(p, { line: x.line, edge: x.edge, win: x.chance }, x.grade ? { grade: x.grade } : {}); } });
   const ans = (line, side, plays, edge, h, o) => { news = Object.assign({ at: now - h * H, line, side, plays, edge, need: 3, win: 0.66, grade: "B" }, o); };
   const go = () => { const f = P.follow(), p = list[0]; return (f ? "moved " : "") + (p ? (p.off ? "NO PLAY " + p.shown : p.side + " " + p.line) + " | " + P.short(p) : ""); };

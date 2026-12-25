@@ -24,7 +24,7 @@ ok("the report says how many games there were instead of ten", reasonOf({ reason
 
 /* the file */
 const withInputs = rec("in", { homeTeam: "C", fastInputs: { verified: true, at: now - H, fields: { x: 1 } }, autoTrackedPicks: [{ pick: "UNDER 220.5", autoPick: true }], modelInputs: { huge: "z".repeat(5000) } }), small = readyRow(withInputs, now);
-ok("a ready row is small, keeps its picks for the tracker and marks its checked inputs", small.compact === 1 && !small.modelInputs && !small.fastInputs && small.readyInputs === now - H && small.autoTrackedPicks.length === 1 && small.markets[0].pick === "UNDER 220.5" && !small.markets[0].features.big, small);
+ok("a ready row is small, keeps its picks for the tracker and marks its checked inputs", small.compact === 1 && !small.modelInputs && !small.fastInputs && small.readyInputs === now - H && small.autoTrackedPicks.length === 1 && small.markets[0].pick === "UNDER 220.5" && small.markets[0].line === 220.5 && small.markets[0].projection === 215 && !small.markets[0].features.big, small);
 ok("refused inputs leave no mark", readyRow(rec("x", { fastInputsRejected: { at: now } }), now).readyInputs === undefined && !("fastInputsRejected" in readyRow(rec("x", { fastInputsRejected: { at: now } }), now)));
 const file = unpack(pack([small, readyRow(rec("b"), now)], now)); ok("the file gives back what was packed", file.head.v === 1 && file.head.at === now && file.head.n === 2 && file.rows.length === 2 && file.rows[1].id === "b", file.head);
 
@@ -39,7 +39,7 @@ const live = (id, over) => rec(id, Object.assign({ eventDateMs: T + 5 * H, captu
 const w1 = world(Object.assign(slate(list), { [base + "tombstones.json"]: ["dead"], [base + "retired.json"]: { ids: ["gone"] }, [base + "ready/in/oldgame.json.gz"]: {}, [base + "shadow-index/" + dayOf(T) + "/_backfill.json"]: {} }));
 const read = await readSlate(w1.store, U, T, 4); ok("deleted and retired records are left out", read.rows.map((b) => b.id).sort().join() === "g1,g2" && !read.bad.length, read.rows.map((b) => b.id));
 await once(w1.store, true, U); const all = w1.files[base + "ready/all.json.gz"], got = all && unpack(all);
-ok("the job writes one file with both games", got && got.rows.length === 2 && got.head.n === 2, got && got.head);
+ok("the job writes one file with both games", got && got.rows.map((r) => r.id).sort().join() === "g1,g2" && got.head.n === 2, got && got.head);
 ok("checked inputs lie beside it, those of past games are taken away", !!w1.files[base + "ready/in/g2.json.gz"] && !w1.files[base + "ready/in/g1.json.gz"] && !(base + "ready/in/oldgame.json.gz" in w1.files), w1.saved);
 const again = live("g2", { capturedAtMs: T - 1000, fastInputs: { verified: true, at: T - 1000, fields: { a: 2 } } }); w1.files[base + "b/g2"] = again; await once(w1.store, true, U);
 ok("a game that was predicted again gets its new inputs", w1.files[base + "ready/in/g2.json.gz"].at === T - 1000, w1.files[base + "ready/in/g2.json.gz"]);
@@ -47,10 +47,10 @@ const w2 = world(slate(Array.from({ length: 10 }, (_, i) => live("x" + i))), 4);
 ok("a storage that fails keeps the file that stands there", /could not be read/.test(threw) && w2.files[base + "ready/all.json.gz"] === "yesterday's file", threw);
 const w4 = world(slate([live("m1"), live("m2")])), seen = new Map(); await readSlate(w4.store, U, T, 4, seen); w4.n = 0; const twice = await readSlate(w4.store, U, T, 4, seen), quiet = w4.n; w4.at[base + "shadow-index/" + dayOf(T + 5 * H) + "/m1.json"] = 2; w4.files[base + "b/m1"] = live("m1", { capturedAtMs: T }); const third = await readSlate(w4.store, U, T, 4, seen);
 ok("a repeated look reads only what changed", twice.rows.length === 2 && quiet === 0 && w4.n === 1 && third.rows.find((b) => b.id === "m1").capturedAtMs === T, [quiet, w4.n]);
-const w3 = world({ [base + "ready/all.json.gz"]: "x" }); await once(w3.store, false, U); ok("a dry run writes nothing", !w3.saved.length);
+const w3 = world({ ...slate([live("z1")]), [base + "ready/all.json.gz"]: "x" }); await once(w3.store, false, U); ok("a dry run writes nothing", !w3.saved.length);
 
 /* when a game is predicted again */
-const FIXED = C.FIXED_AT_MS; C.FIXED_AT_MS = now - H; ok("made before the last fix: once more, at once; made after it: it stands; begun: never", C.again({ id: "x", rule: "meetings-form-1", capturedAtMs: now - 1.1 * H, eventDateMs: now + H, hasLine: true, broken: false }, now, { line: true, moved: 0 }) === "engine fixed" && C.again({ id: "x", rule: "meetings-form-1", capturedAtMs: now - 0.9 * H, eventDateMs: now + H, hasLine: true, broken: false }, now, { line: true, moved: 0 }) === "" && C.again({ id: "x", rule: "meetings-form-1", capturedAtMs: 1, eventDateMs: now - 1 }, now) === "" && FIXED >= Date.UTC(2026, 11, 23, 19, 24)); C.FIXED_AT_MS = 0;
+const FIXED = C.FIXED_AT_MS; C.FIXED_AT_MS = now - H; ok("made before the last fix: once more, at once; made after it: it stands; begun: never", C.again({ id: "x", rule: "meetings-form-1", capturedAtMs: now - 1.1 * H, eventDateMs: now + H, hasLine: true, broken: false }, now, { line: true, moved: 0 }) === "engine fixed" && C.again({ id: "x", rule: "meetings-form-1", capturedAtMs: now - 0.9 * H, eventDateMs: now + H, hasLine: true, broken: false }, now, { line: true, moved: 0 }) === "" && C.again({ id: "x", rule: "meetings-form-1", capturedAtMs: 1, eventDateMs: now - 1 }, now) === "" && FIXED >= Date.UTC(2026, 11, 23, 19, 24) && FIXED <= Date.now() + H); C.FIXED_AT_MS = 0;
 const L = (over = {}) => Object.assign({ id: "x", rule: "meetings-form-1", capturedAtMs: now - 10 * H, eventDateMs: now + 20 * H, hasLine: true, broken: false }, over), quietLine = { line: true, moved: 0.5, played: false };
 ok("a real answer stands while the line and the teams stand", C.again(L(), now, quietLine) === "" && C.again(L({ eventDateMs: now + H }), now, quietLine) === "");
 ok("a line that moved by a point and a half, or a team that has played since, makes it due", C.again(L(), now, { line: true, moved: 1.5 }) === "line moved" && C.again(L(), now, { line: true, moved: 0, played: true }) === "new result");

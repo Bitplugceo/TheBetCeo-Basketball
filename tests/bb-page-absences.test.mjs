@@ -1,6 +1,6 @@
 /* Who is missing tonight, in a real page: the server's points go into the full game, both teams, both halves and the winner; the background run saves them with its inputs, and a clean page works
    out the same numbers from what was saved. Without the list, or for another game, the numbers are the ones without absences. Synthetic data; no real network. */
-import { createRequire } from "module"; import path from "node:path"; import zlib from "node:zlib"; import { fileURLToPath } from "node:url"; import { openInputs } from "../tools/ready-job.mjs";
+import { createRequire } from "module"; import path from "node:path"; import { fileURLToPath } from "node:url"; import { openInputs } from "../tools/ready-job.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright"), file = "file://" + path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.html"), CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 900))); } };
 const now = Date.now(), H = 36e5, start = now + 5 * H, NEXT = [["MAD", "PAN"], ["BAR", "OLY"], ["IST", "ULK"]], LINES = { ftMarket: "160.5", h1Market: "80.5", h2Market: "81.5", teamAMarket: "82.5", teamBMarket: "78.5", q1Market: "40.5" };

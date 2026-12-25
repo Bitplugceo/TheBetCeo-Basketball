@@ -13,11 +13,9 @@ function blockAfter(needle, endNeedle) {
 }
 const picker = blockAfter("function leagueOptions()", "var BB_SPORTY_LEAGUE_ALIASES");
 const dayScript = blockAfter("(function bbDayLeaguesInstall()", "(function bbViewportFill()");
-const queueLoad = blockAfter("function bbArchiveLoadQueue()", "function bbArchiveQueueHas");
 const queueEnsure = blockAfter("async function bbArchiveEnsureQueueReady()", "function bbArchiveLoadQueue");
 const queueSave = blockAfter("async function bbArchiveSaveQueue", "function bbArchiveQueueHas");
 const cloudMapper = blockAfter("function bbMatchCloudbetTournamentToLeague", "function bbAllLeaguesForDay");
-const dayMenuCss = blockAfter("#apToolbar{position:relative;z-index:50", "#apDayMenu button");
 const archPull = blockAfter("async function bbArchivePull", "async function bbArchiveWriteRecord");
 const selectStart = html.indexOf('<select id="leagueSelect"');
 const selectEnd = html.indexOf("</select>", selectStart);

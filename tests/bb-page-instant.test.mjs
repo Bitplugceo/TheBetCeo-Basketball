@@ -94,9 +94,9 @@ const ap = await page.evaluate(async () => {
   const ts = Date.now() + 4 * 36e5, date = new Date(ts).toISOString();
   const b = window.bbALCapturePredictionBatch({ league: "nba", fixtureMeta: { eventId: "401", eventDate: date, homeTeam: "Boston Celtics", awayTeam: "Miami Heat", competitionId: "basketball-usa-nba", homeId: "2", awayId: "14" }, finalLines: { ft: 220.5 },
     finalPicks: [{ marketKey: "ft", name: "FT Total", marketName: "FT Total", pick: "NO PLAY", displayPick: "NO PLAY", line: 220.5, displayLineUsed: 220.5, proj: 221, projection: 221, edge: 0.5, winProbability: 0.51, pushProbability: 0, confidence: "UNRATED" }], diagnostics: {} });
-  const T = BBAutoParlay._t; T.load(); const S = T.state(), dk = T.dayKeyOf(0);
+  const T = BBAutoParlay._t; T.load(); const S = T.state();
   const g = { key: "nba|999", league: "nba", value: "sr:match:5000", home: "Boston Celtics", away: "Miami Heat", eventDate: date, dayKey: getLocalDateKeyFromISO(date), status: "pending", at: 0, srMatchId: "" };
-  window.__fetches = 0; const f = window.fetchESPN; fetchESPN = async function () { window.__fetches++; }; window.__runs = 0;
+  window.__fetches = 0; fetchESPN = async function () { window.__fetches++; }; window.__runs = 0;
   T.ctx.want = true; await T.predictOne(g);
   const first = { status: g.status, src: g.src, proj: (g.projections || []).length };
   S.run.ignoreBefore = Date.now() + 1000; const g2 = Object.assign({}, g, { status: "pending", src: "" });

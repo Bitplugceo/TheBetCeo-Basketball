@@ -28,7 +28,7 @@ ok(r1.status === 200 && r1.js.ok !== false, "booking goes through while reads ar
 ok(books.length === 1 && books[0].selections.length === 1 && books[0].selections[0].eventId === "sr:match:73734762", "Cloudbet id 37761331 booked as SportyBet/Sportradar 73734762: " + JSON.stringify(books[0] && books[0].selections));
 ok(r1.js.dropped && r1.js.dropped.length === 1 && /37760000/.test(r1.js.dropped[0].eventId), "a Cloudbet game with no SportyBet id is left out and listed");
 ok(sr.length === 1 && sr[0].includes("sport_matches/2/" + day + "/1"), "one Sportradar fixture-list read: " + sr.join(","));
-const r2 = await book([{ eventId: "sr:match:73734762", marketId: "225", specifier: "total=167.5", outcomeId: "13" }]);
+await book([{ eventId: "sr:match:73734762", marketId: "225", specifier: "total=167.5", outcomeId: "13" }]);
 ok(books.length === 2 && books[1].selections[0].eventId === "sr:match:73734762", "a SportyBet id is sent unchanged");
 ok(sr.length === 1, "fixture list read from storage the second time (" + sr.length + ")");
 const r3 = await book([{ eventId: "sr:match:37760000", marketId: "225", specifier: "total=150.5", outcomeId: "12" }]);

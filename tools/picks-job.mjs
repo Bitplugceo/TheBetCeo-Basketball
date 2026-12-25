@@ -11,6 +11,8 @@ export function ruleOf(m) {
   const back = [form.A, form.B].filter(Boolean).every((t) => Number(t.decided) >= RULE.MIN && Number(t.hits) >= RULE.need(t.decided)), n = Number(met && met.decided) || 0;
   return RULE.agree({ status: n >= 2 && (Number(met.hits) || 0) < RULE.need(n) ? "FAIL" : "PASS", decided: n }, { status: back ? "PASS" : "FAIL" });
 }
+/* the side of a pick, in the words of the tracker or of the prediction */
+const sideOf = (p) => { const s = low(p && p.side).trim(), t = low(p && (p.pick || p.predictionText)).trim(), m = /^(over|under|home|away)\b/.exec(s) || /^(over|under|home|away)\b/.exec(t); return m ? m[1] : /^team[ _]a\b/.test(s) || /^team a\b/.test(t) ? "home" : /^team[ _]b\b/.test(s) || /^team b\b/.test(t) ? "away" : ""; };
 export function judge(picks, rows, now) {
   const byId = new Map(), out = { on: 0, off: 0, onWhy: {}, offWhy: {}, old: 0, met: {}, line: {} };
   for (const b of rows) { const f = b.fixtureMeta || {}; for (const id of [b.eventId, b.rawEventId, f.eventId, f.cloudbetEventId].map(bare)) { const o = id && byId.get(id); if (id && (!o || Number(b.capturedAtMs) > Number(o.capturedAtMs))) byId.set(id, b); } }
@@ -20,6 +22,8 @@ export function judge(picks, rows, now) {
     if (p.nowOff === true) { out.off++; const why = m ? (plays ? "the newest answer plays, on another side or line" : reasonOf(m, b)[0]) : "no newer prediction"; add(out.offWhy, /FORM_FAIL|RECENT FORM/.test(why) ? "60% rule: recent form" : /H#H_SUPPORT_FAIL/.test(why) ? "60% rule: meetings" : why); continue; }
     out.on++; if (!m) { add(out.onWhy, "no newer prediction to compare"); continue; }
     if (b.rule !== BB.RULE) { out.old++; add(out.onWhy, "waits to be predicted again under the rule"); continue; }
+    /* LOCKED NOTE #699: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (plays && sideOf(p) && sideOf(m) && sideOf(p) !== sideOf(m)) { add(out.onWhy, "the newest answer plays the other side, the page will follow with NO PLAY"); continue; }
     const r = ruleOf(m), met = parts(m).met; add(out.onWhy, !plays ? "the newest answer is NO PLAY, the page will follow" : r === null ? "plays under the rule, no counts saved" : r === "" ? "plays, and passes the rule when counted again" : "PLAYS BUT FAILS THE RULE: " + r);
     if (plays && r === "") { add(out.met, !met ? "form; the meetings are not saved" : Number(met.decided) >= 2 ? "meetings and form" : "form alone (fewer than two meetings that decide)"); }
     const d = (Number(p.lineAtPick != null ? p.lineAtPick : p.line) - Number(m.line)) * (/^(under|home)$/.test(low(p.side)) ? 1 : -1); if (plays) add(out.line, !(Math.abs(d) > 1e-6) ? "on the line that was counted" : d > 0 ? "on an easier line since" : "on a harder line since");

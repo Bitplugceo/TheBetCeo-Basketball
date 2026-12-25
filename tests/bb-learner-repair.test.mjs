@@ -43,8 +43,8 @@ function rec(i, o) {
   for (let i = 0; i < 600; i++) b.push(rec(i, { prefix: "u", idBase: 9000, identity: false, edge: 4 + (i % 5), win: (i % 5) >= 3 }));
   const rep = E.runAll(b, { promotions: null, nowMs: T0 + 90 * DAY, currentThreshold: { "l1|ft": 4 } });
   const ex = rep.experiments.filter((e) => e.scope === "l1|ft" && e.experiment === "edge_threshold")[0];
-  ok(ex && ex.events <= 600, "threshold experiment counts only gate-verified events (" + (ex && ex.events) + ")");
-  ok(ex && ex.exclusions && ex.exclusions["hard_gate:event_identity_unverified"] >= 600, "exclusions report the unverified games: " + JSON.stringify(ex && ex.exclusions));
+  ok(ex && ex.events === 600, "threshold experiment counts only gate-verified events (" + (ex && ex.events) + ")");
+  ok(ex && ex.exclusions && ex.exclusions["hard_gate:event_identity_unverified"] === 600, "exclusions report the unverified games: " + JSON.stringify(ex && ex.exclusions));
   ok(rep.coverage.totals.gateVerifiedEvents === 600, "coverage reports 600 gate-verified events: " + rep.coverage.totals.gateVerifiedEvents);
 }
 
@@ -67,6 +67,13 @@ function rec(i, o) {
   const dv = E.decisionView(r[0]);
   ok(dv.edge === 4.5 && dv.line === 101 && !("odds" in dv) && dv.bufferedLine === 100, "replay judges the threshold on the main-line edge and line, without a price");
   ok(r[1].decisionOk === false, "a post-release buffer-market record without provenance is not usable for decision experiments");
+  const noProof = []; for (let i = 0; i < 200; i++) noProof.push(rec(i, { ev: after + DAY + i * 6 * 3600e3, cap: after, edge: 5, win: i % 5 > 0 }));
+  const ex5 = E.runAll(noProof, { promotions: null, nowMs: after + 90 * DAY, currentThreshold: { "l1|ft": 4 } }).experiments.filter((e) => e.scope === "l1|ft" && e.experiment === "edge_threshold")[0];
+  ok(ex5 && ex5.events === 0 && ex5.exclusions.buffer_provenance_unknown === 200, "the threshold experiment leaves them out: " + JSON.stringify(ex5 && [ex5.events, ex5.exclusions]));
+  const trial = { v: 2, updatedAtMs: T0, entries: { "threshold:l1|ft": { key: "threshold:l1|ft", kind: "threshold", scope: "l1|ft", v: 2, champion: null, challenger: { version: 1, fingerprint: E.settingFp("threshold", "l1|ft", { value: 6 }), value: 6, sinceMs: T0 }, championHistory: [], rejected: [], history: [], nextVersion: 2, canaryShare: 0.2, defaultValue: 4 } } };
+  const seen = (rows) => E.advancePromotions(clone(trial), [], E.flatten(rows), { nowMs: T0 + 10 * DAY }).registry.entries["threshold:l1|ft"].challenger.monitor.n;
+  ok(seen(noProof.slice(0, 30)) === 0, "and the trial does not count them");
+  ok(seen(Array.from({ length: 30 }, (_, i) => rec(i + 1, { edge: 5, gateClass: i < 10 ? "PLAY" : "FORM_H2H_BLOCK" }))) === 10, "the trial counts only decisions a threshold could change");
   ok(r[2].decisionOk === true && r[3].decisionOk === true && !(r[3].buffer && r[3].buffer.moved), "pre-release records and unmoved picks keep their own line");
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   ok(/"bbBufV", "bbBufSteps", "bbBufAt", "bbBufMidLine", "bbBufMidEdge", "bbBufMidPick"/.test(html) && !/bbBufMidPrice|bbBufPrice/.test(html), "the page captures the buffer provenance fields, without prices");
@@ -75,15 +82,19 @@ function rec(i, o) {
 
 /* ---------- B2/B11: a candidate must beat the incumbent; 4 -> 4 is never a change ---------- */
 {
-  /* the incumbent 4 is the best: edges 4-5 win 60%, all else 50% */
+  /* the incumbent 4 is the best: edges from 4 up win 60%, all below 50% */
   const b = [];
   const r = rng(5);
-  for (let i = 0; i < 3000; i++) { const e = 2 + r() * 8; b.push(rec(i, { edge: e, win: r() < (e >= 4 && e < 5 ? 0.6 : 0.52) })); }
+  for (let i = 0; i < 3000; i++) { const e = 2 + r() * 8; b.push(rec(i, { edge: e, win: r() < (e >= 4 ? 0.6 : 0.5) })); }
   const rep = E.runAll(b, { promotions: null, nowMs: T0 + 200 * DAY, currentThreshold: { "l1|ft": 4 } });
   const ex = rep.experiments.filter((e) => e.scope === "l1|ft" && e.experiment === "edge_threshold")[0];
-  ok(ex && ex.status !== "VALIDATED", "no validation when the incumbent is best (" + (ex && ex.status + ": " + (ex.reasons || []).join(" | ")) + ")");
-  ok(ex && ex.currentThreshold === 4 && ex.chosenThreshold !== 4, "the incumbent is never the chosen candidate (chosen " + (ex && ex.chosenThreshold) + ")");
-  ok(!(rep.promotions && rep.promotions.entries["threshold:l1|ft"] && rep.promotions.entries["threshold:l1|ft"].challenger), "no canary");
+  ok(ex && ex.status === "REJECTED", "no validation when the incumbent is best (" + (ex && ex.status + ": " + (ex.reasons || []).join(" | ")) + ")");
+  ok(ex && ex.currentThreshold === 4 && ex.chosenThreshold == null, "the incumbent is never the chosen candidate (chosen " + (ex && ex.chosenThreshold) + ")");
+  ok(rep.promotions && rep.promotions.entries && !(rep.promotions.entries["threshold:l1|ft"] && rep.promotions.entries["threshold:l1|ft"].challenger), "no canary");
+  /* only edges from 7 up win, so another limit really is tested */
+  const r7 = rng(6), better = []; for (let i = 0; i < 3000; i++) { const e = 2 + r7() * 8; better.push(rec(i, { edge: e, win: r7() < (e >= 7 ? 0.65 : 0.48) })); }
+  const did = E.runAll(better, { promotions: null, nowMs: T0 + 200 * DAY, currentThreshold: { "l1|ft": 4 } }).experiments.filter((e) => e.test);
+  ok(did.length > 0 && did.every((e) => e.experimentId && e.hypothesisId && e.dataFingerprint), "every tested experiment has an id, a hypothesis and a data fingerprint (" + did.length + " tested)");
   /* a VALIDATED experiment whose candidate equals the live setting is refused by the promotion step */
   const fake = { experiment: "edge_threshold", scope: "l1|ft", status: "VALIDATED", events: 500, chosenThreshold: 4, currentThreshold: 4, incumbentFingerprint: E.fingerprintOf(E.incumbentKey("threshold", { value: 4 })), validation: {}, test: {} };
   const out = E.advancePromotions(null, [fake], [], { nowMs: T0 });
@@ -126,6 +137,8 @@ function fakeEx(value, events, incValue, extra) {
   ok(m.verdict === "ROLLBACK", "clearly worse: ROLLBACK (" + m.verdict + ")");
   m = E.canaryMonitor(noise(120, -0.002), { practical: 0.005, ageMs: 10 * DAY });
   ok(m.verdict !== "PASS", "better but below the practical minimum: no PASS (" + m.verdict + ")");
+  const small = Array.from({ length: 120 }, (_, i) => -0.002 + (i % 2 ? 1 : -1) * 0.001);
+  ok(E.canaryMonitor(small, { practical: 0.005, ageMs: 10 * DAY }).verdict === "WATCH" && E.canaryMonitor(small, { practical: 0, ageMs: 10 * DAY }).verdict === "PASS", "surely better, but by less than the practical minimum: no PASS");
   /* false-promotion rate of the canary on neutral streams (seeded) */
   let passes = 0; const R = 400;
   for (let s = 0; s < R; s++) { const g = rng(1000 + s); const d = Array.from({ length: 300 }, () => (g() < 0.5 ? -1 : 1) * 0.9); if (E.canaryMonitor(d, { practical: 0.005 }).verdict === "PASS") passes++; }
@@ -233,7 +246,7 @@ let afterC = null;
 {
   const mk = (events, p) => ({ hypothesisId: "threshold:l1|ft:abc", status: "VALIDATED", events: events, test: { p: p }, reasons: [] });
   let e1 = mk(300, 0.001), led = E.controlRepeatedTesting([e1], {}, T0);
-  ok(e1.status === "VALIDATED" && led["threshold:l1|ft:abc"].looks === 1 && e1.test.alpha === +E.spendAlpha(1).toFixed(6), "first look spends alpha x 6/pi^2");
+  ok(e1.status === "VALIDATED" && led["threshold:l1|ft:abc"].looks === 1 && e1.test.alpha === 0.030396, "first look spends alpha x 6/pi^2");
   let e2 = mk(310, 0.001); E.controlRepeatedTesting([e2], led, T0 + DAY);
   ok(e2.status === "PROMISING" && /no new confirmatory look/.test(e2.reasons.join(" ")), "the same hypothesis on barely more data is not re-tested");
   let e3 = mk(400, 0.02); led = E.controlRepeatedTesting([e3], led, T0 + 2 * DAY);
@@ -256,6 +269,5 @@ let afterC = null;
   const b = []; for (let i = 0; i < 50; i++) b.push(rec(i));
   const rep = E.runAll(b, { promotions: null, nowMs: T0 + 10 * DAY });
   ok(rep.governance && rep.governance.registryVersion === 2 && rep.governance.minPractical && rep.governance.canaryPolicy.minEvents === 40, "report states its governance policy");
-  ok(rep.experiments.every((e) => !e.test || (e.experimentId && e.hypothesisId && e.dataFingerprint)), "every tested experiment has an id, hypothesis and data fingerprint");
 }
 console.log(`bb learner-repair tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);

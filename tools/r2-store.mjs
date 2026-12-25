@@ -16,7 +16,7 @@ export function openStore(env = process.env) {
   /* Design: every name under a folder, page by page, so the list never ends before the files do; meta adds the time of the last change */
   const list = async (prefix, meta) => { const out = []; let cur = null; for (;;) { const r = await call(base + "?per_page=1000&prefix=" + encodeURIComponent(prefix) + (cur ? "&cursor=" + encodeURIComponent(cur) : "")); const j = r.ok ? await r.json() : {}; (j.result || []).forEach((o) => out.push(meta ? { key: o.key, at: Date.parse(o.last_modified) || 0, size: Number(o.size) || 0 } : o.key)); cur = j.result_info && j.result_info.cursor; if (!cur || !(j.result_info && j.result_info.is_truncated)) return out; } };
   return {
-    list, remove: async (k) => { const r = await call(obj(k), { method: "DELETE" }); return r.ok; },
+    list, get, remove: async (k) => { const r = await call(obj(k), { method: "DELETE" }); return r.ok; },
     json: async (k) => { const b = await get(k); return b ? JSON.parse(k.endsWith(".gz") ? zlib.gunzipSync(b) : b) : null; },
     raw: (k, body, type) => put(k, body, type),
     save: (k, v) => (k.endsWith(".gz") ? put(k, zlib.gzipSync(JSON.stringify(v), { level: 9 }), "application/gzip") : put(k, JSON.stringify(v), "application/json")),

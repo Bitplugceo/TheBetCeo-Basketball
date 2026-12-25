@@ -1,7 +1,7 @@
 /* Team ratings: learnt only from games that had ended, right about made-up teams whose strength is known, the same for the past, the saved predictions
    and the games to come, and judged beside the line by the learner without touching a pick. Made-up data only. Run: node tests/bb-ratings.test.mjs */
 import fs from "fs"; import http from "http"; import zlib from "zlib"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js"), JOB = require("../tools/evidence-job.js");
-import { prepare, follow, track, blend, TOTAL, MARGIN, RATING, RATING_ID } from "../tools/ratings-core.mjs"; import { pastMiss, rateSaved, rateNext, seasonsMissing } from "../tools/ratings-job.mjs"; import { packNext, readSeason, fill } from "../tools/season-store.mjs"; import { appRules, replay, under, LIVE } from "../tools/backtest-core.mjs";
+import { prepare, follow, track, blend, TOTAL, MARGIN, RATING, RATING_ID } from "../tools/ratings-core.mjs"; import { pastMiss, rateSaved, rateNext, seasonsMissing } from "../tools/ratings-job.mjs"; import { packNext, readSeason, fill } from "../tools/season-store.mjs"; import { appRules, replay, LIVE } from "../tools/backtest-core.mjs";
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 500))); } }, near = (a, b, d = 1e-6) => Math.abs(a - b) <= d, sum = (v) => v.reduce((x, y) => x + y, 0), DAY = 86400;
 
 /* every market from a game's two numbers */
@@ -11,7 +11,7 @@ ok("both halves make up regular time, overtime adds a little to the full game", 
 ok("seen from the other team it is the mirror image", near(back.ft, n.ft) && near(back.team_a, n.team_b) && near(back.h1_team_a, n.h1_team_b) && near(back.q1_team_b, n.q1_team_a) && back.winner === -6);
 const plain = E.ratedNumbers({ t: 140, d: 0, h: 0.49 }); ok("without quarters and without own first halves it still gives halves and teams", plain && near(plain.h1, 0.49 * 140 - 0.27) && plain.q1 === undefined && near(plain.team_a, plain.team_b)); const fast = E.ratedNumbers({ t: 140, d: 0, h: 0.49, f: 73.33, m: 0 }); ok("a team that starts fast lifts the first half by a fifth of it and leaves the full game as it is", near(fast.h1, plain.h1 + 1) && near(fast.h2, plain.h2 - 1) && near(fast.ft, plain.ft)); ok("a missing number gives nothing", [null, {}, { t: 140, d: NaN, h: 0.49 }, { t: 140, d: 1 }, { t: "140", d: 1, h: 0.49 }].every((v) => E.ratedNumbers(v) === null));
 ok("a clear favourite makes the game higher", E.ratedNumbers({ t: 140, d: 25, h: 0.49 }).ft > plain.ft + 1);
-ok("the version is written down on purpose", E.RATED_ID === "1.ck7e5" && RATING_ID === "10bc95u" && E.FORMULA_ID === "3.thc8en", [E.RATED_ID, RATING_ID]);
+ok("the version is written down on purpose", E.RATED_ID === "1.ck7e5" && RATING_ID === "10bc95u" && E.FORMULA_ID === "4.xht58b", [E.RATED_ID, RATING_ID]);
 
 /* a made-up league whose teams' strength is known: 14 teams, home court 4 points, three seasons, a new strength partly kept each year */
 const world = (seed, opt = {}) => {
@@ -88,7 +88,7 @@ const w = world(11), rules = appRules(fs.readFileSync(new URL("../index.html", i
 {
   const W = (await import("../new-worker.js")).default, body = zlib.gzipSync(JSON.stringify({ v: 1, leagues: {} })), env = (has) => ({ BRAIN_BUCKET: { get: async (k) => (has && k === "bb-seasons/v1/next.json.gz" ? { body } : null) } }), real = globalThis.fetch; globalThis.fetch = async () => { throw new Error("no network"); };
   const get = (has, method = "GET") => W.fetch(new Request("https://w.test/evidence/v1/ratings", { method }), env(has), { waitUntil() {} }), a = await get(true), text = zlib.gunzipSync(Buffer.from(await a.arrayBuffer())).toString(), none = await get(false), put = await get(true, "POST"); globalThis.fetch = real;
-  ok("the Worker hands the file through unopened, and the browser may keep it for three hours", a.status === 200 && text === '{"v":1,"leagues":{}}' && /max-age=10800/.test(a.headers.get("cache-control")) && a.headers.get("access-control-allow-origin"), [a.status, a.headers.get("cache-control")]); ok("no file yet: it says so; nothing can be written there", none.status === 404 && put.status === 405, [none.status, put.status]);
+  ok("the Worker hands the file through unopened, and the browser may keep it for three hours", a.status === 200 && text === '{"v":1,"leagues":{}}' && /max-age=10800$/.test(a.headers.get("cache-control")) && a.headers.get("access-control-allow-origin"), [a.status, a.headers.get("cache-control")]); ok("no file yet: it says so; nothing can be written there", none.status === 404 && put.status === 405, [none.status, put.status]);
 }
 /* the season lists give the coming games as well */
 {
