@@ -17,7 +17,7 @@ const writeVerify = blockAfter("async function bbArchiveWriteAndVerifyPick(rec) 
 const flush = blockAfter("async function bbArchiveFlushSamples() {", "async function bbArchiveVerifyPendingPicks()");
 const trackerPush = blockAfter("async function pushTrackerStateToServer(state, isExit = false) {", "async function _flushTrackerSaveUnsafe()");
 ok("raid reuses any in-flight hydration instead of forcing a duplicate", raid.includes("hydrateTrackedPicks(false)"));
-ok("a slow server read never holds the raid up and is still taken in when it ends", raid.includes("window.engineRaid.run(") && /all\.then\(function \(\) \{ return done; \}\)\.then\(finish\)/.test(html));
+ok("a slow server read never holds the raid up and is still taken in when it ends", raid.includes("window.engineRaid.run(") && /Promise\.all\(\[all, firsts\]\)\.then\(function \(\) \{ return done; \}\)\.then\(finish\)/.test(html));
 ok("tracker chunk reads use bounded concurrency capped at three", /Math\.min\(3,\s*bundles\.length\)/.test(chunks));
 ok("tracker chunk reads are concurrent but bounded", chunks.includes("await Promise.all(workers)") && chunks.includes("while (!firstError)"));
 ok("every requested tracker chunk is still checked to be an array", chunks.includes("Array.isArray(result.data.chunks[id])"));
