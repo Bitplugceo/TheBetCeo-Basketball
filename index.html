@@ -74,8 +74,9 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   function count(games, met, full) { return make(games >= (full || 8) ? "full" : games >= 5 ? "thin" : "insufficient", met); }
   /* what a pick carries, in any of the forms the engines keep it */
   function pack(p) {
-    if (!p) return null; if (Array.isArray(p.dq)) return make(p.dq[0], p.dq[1]);
-    var q = p.dataQuality; if (q && q.tier) return make(q.tier, q.h2h);
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (!p) return null; var d = Array.isArray(p.dq) ? make(p.dq[0], p.dq[1]) : null; if (d) return d; /* a note that can not be read hides no good one behind it */
+    var q = p.dataQuality; if (q && q.tier && (d = make(q.tier, q.h2h))) return d;
     var x = p.diagnostics || {}, half = /^(h1|q1|q2)/.test(low(p.marketKey)), g = p.godsEyeMemory || {};
     var tier = p.sampleTier || (half ? x.h1SampleTier || x.sampleTier : x.ftSampleTier || x.sampleTier) || g.sampleTier, met = p.hasH2H != null ? p.hasH2H : half && x.h1HasH2H != null ? x.h1HasH2H : x.ftHasH2H != null ? x.ftHasH2H : x.hasH2H != null ? x.hasH2H : g.hasH2H != null ? g.hasH2H : p.snapshot && p.snapshot.hasH2H;
     return make(tier, met);
@@ -82249,7 +82250,7 @@ function liveChangesHtml() {
 /* what the played picks brought at the prices the bookmaker really showed; counted on the server every day, it comes with the ratings file */
 function moneyHtml() {
   var f = window.bbTeamRatings && window.bbTeamRatings.state && window.bbTeamRatings.state.file, m = f && f.money; if (!m) return "";
-  return '<div style="margin-top:5px"><b>Profit at the prices really offered</b>: ' + (m.n ? "100 on each of " + esc(m.n) + " played picks with a recorded price (average " + Number(m.odds).toFixed(2) + ") brought back " + Number(m.back).toFixed(1) + " ±" + Number(m.se).toFixed(1) + (m.games < 300 ? ". Too few games to believe it yet (" + esc(m.games) + " of 300)." : ".") : "no played pick with a recorded price yet.") + "</div>";
+  return '<div style="margin-top:5px"><b>Profit at the prices really offered</b>: ' + (m.n ? "100 on each of " + esc(m.n) + " played picks with a recorded price (average " + Number(m.odds).toFixed(2) + ") brought back " + Number(m.back).toFixed(1) + (m.se > 0 ? " ±" + Number(m.se).toFixed(1) : "") + (m.games < 300 ? ". Too few games to believe it yet (" + esc(m.games) + " of 300)." : ".") : "no played pick with a recorded price yet.") + "</div>";
 }
 var MARKET_NAME = { ft: "Full game", h1: "1st half", h2: "2nd half", q1: "1st quarter", q2: "2nd quarter", q3: "3rd quarter", q4: "4th quarter", team_a: "Team A total", team_b: "Team B total", h1_team_a: "Team A 1st half", h1_team_b: "Team B 1st half", q1_team_a: "Team A 1st quarter", q1_team_b: "Team B 1st quarter", handicap: "Handicap" };
 function honestHtml(r) {

@@ -11,8 +11,9 @@
   function count(games, met, full) { return make(games >= (full || 8) ? "full" : games >= 5 ? "thin" : "insufficient", met); }
   /* what a pick carries, in any of the forms the engines keep it */
   function pack(p) {
-    if (!p) return null; if (Array.isArray(p.dq)) return make(p.dq[0], p.dq[1]);
-    var q = p.dataQuality; if (q && q.tier) return make(q.tier, q.h2h);
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (!p) return null; var d = Array.isArray(p.dq) ? make(p.dq[0], p.dq[1]) : null; if (d) return d; /* a note that can not be read hides no good one behind it */
+    var q = p.dataQuality; if (q && q.tier && (d = make(q.tier, q.h2h))) return d;
     var x = p.diagnostics || {}, half = /^(h1|q1|q2)/.test(low(p.marketKey)), g = p.godsEyeMemory || {};
     var tier = p.sampleTier || (half ? x.h1SampleTier || x.sampleTier : x.ftSampleTier || x.sampleTier) || g.sampleTier, met = p.hasH2H != null ? p.hasH2H : half && x.h1HasH2H != null ? x.h1HasH2H : x.ftHasH2H != null ? x.ftHasH2H : x.hasH2H != null ? x.hasH2H : g.hasH2H != null ? g.hasH2H : p.snapshot && p.snapshot.hasH2H;
     return make(tier, met);

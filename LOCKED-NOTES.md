@@ -6005,3 +6005,39 @@ Before: True only if the server's clock ran in the future.
 Now: It is not believed. Football has no private brain.  
 Where: `shared/brain-watch.js`  
 Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1113 Audit issue 1968: the badge of the data quality**  
+Before: True: a broken first note hides a good one behind it. No pick of now carries such a broken note.  
+Now: A note that can not be read hides no good one behind it.  
+Where: `shared/data-quality.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1114 Audit issue 2098: a login message while booking**  
+Before: "Invalid token" is read as a wrong selection. Booking asks for no login today.  
+Now: It is called that, and not a wrong selection. Football books nothing.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1115 Audit issue 2118: the plus and minus of one single game**  
+Before: True, I ran it: with only one match the report shows "±0.0", as if it were certain. Only the text of the report.  
+Now: There is none: one game says nothing about how sure a number is. Football has no such sum.  
+Where: `tools/money-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1116 Audit issue 2119: a broken row among the recorded prices**  
+Before: True, I ran it: one broken price row stops the daily report. Our recorder does not write such rows.  
+Now: It is passed over. Football has no such sum.  
+Where: `tools/money-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1117 Audit issue 2130: an empty file in the storage**  
+Before: True: an empty stored file stops the reader. The engine never writes an empty file.  
+Now: It holds nothing and stops no reader, and nothing is never saved.  
+Where: `tools/r2-store.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1118 Audit issue 2133: a locked note without a title or a file**  
+Before: True, I ran it: a note without a title prints "undefined". The check before it already refuses such a note.  
+Now: No word "undefined" is printed.  
+Where: `tools/locked-notes.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`

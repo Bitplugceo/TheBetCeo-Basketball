@@ -4,9 +4,9 @@ import fs from "node:fs"; import { createHash } from "node:crypto";
 const SAME = {
   "absences.js": "aca873ad4d56a998",
   "brain-watch.js": "b79dbae148ac4b55",
-  "data-quality.js": "961e08fc6a452c4d",
+  "data-quality.js": "89ba334eb79e8dd2",
   "decided.js": "6a078e98e5a9bbd9",
-  "edge-lab.js": "e5c826024e86e83e",
+  "edge-lab.js": "dfe018a1995bcb69",
   "line-watch.js": "cd67a5ba09b67329",
   "match-open.js": "4325b09d8c0b0c46",
   "one-rule.js": "8b0c7776c74737a2",

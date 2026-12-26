@@ -1511,6 +1511,9 @@ function bbBookReason(bizCode, message) {
     return "ok";
   if (bizCode === 19411)
     return "rate_limited";
+  /* LOCKED NOTE #1114: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (/login|auth|token|session/.test(m)) /* first: "invalid token" is no wrong selection */
+    return "auth_required";
   if (/suspend|closed|not open|inactive/.test(m))
     return "market_suspended";
   if (/odds|price|change/.test(m))
@@ -1519,8 +1522,6 @@ function bbBookReason(bizCode, message) {
     return "stake_limit";
   if (/not exist|invalid|not found|unknown/.test(m))
     return "selection_not_found";
-  if (/login|auth|token|session/.test(m))
-    return "auth_required";
   if (/event.*end|finished|result/.test(m))
     return "event_finished";
   return "upstream_rejected";
