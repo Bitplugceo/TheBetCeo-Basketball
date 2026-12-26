@@ -3917,3 +3917,9 @@ Before: Auto-unlock only fired when the typed length matched a PIN length saved 
 Now: Owner order 26 Dec 2026: a complete PIN unlocks by itself every time. Known length sends the moment it is complete; unknown length sends once typing pauses (or at once at 8 digits), one send per entry, wrong PIN clears for retype, button and Enter still work. TheBetCeo-Football is only a price recorder with no PIN, so it gets nothing.  
 Where: `index.html`  
 Behaviour test: `tests/pin-own-page.test.mjs`
+
+**#765 Home-screen name is TheBetCeo 🏀**  
+Before: Add to Home Screen showed a different name (engine title/short name), so the owner had to rename it by hand on her phone.  
+Now: Owner order 26 Dec 2026: manifest name and short_name, apple-mobile-web-app-title and page title are all exactly "TheBetCeo 🏀", with the shared TheBetCeo engine icon, so Add to Home Screen shows that name and icon by itself. Existing home-screen icons keep their old name until removed and re-added.  
+Where: `index.html`  
+Behaviour test: `tests/locked-notes.test.mjs`
