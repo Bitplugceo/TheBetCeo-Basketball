@@ -4349,3 +4349,75 @@ Before: After a deploy the check only prints the server's answer. An error answe
 Now: A server that answers with an error makes the deploy red. Tennis had this right already.  
 Where: `.github/workflows/deploy-worker.yml`  
 Behaviour test: `tests/list-fixes.test.mjs`
+
+**#837 Audit issue 277: the number of the formula**  
+Before: Every pick carries the number of the formula that made it. When the trust shares or the list of open markets change, that number stays the same, so old and new picks are counted together.  
+Now: A change of any number or function of the formula makes a new version, also of the trust shares and the open markets. The number of today stays, so nothing learnt is lost. Tennis has no number of this kind: its picks carry the build of the app.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#838 Audit issue 283: the sync code and an open pick**  
+Before: Two devices with the same picks can show a different sync code, because an open pick's empty score is counted differently after saving.  
+Now: An open pick counts the same before and after it is saved. Football shows no such code.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#839 Audit issue 284: line 0 on the crash page**  
+Before: The crash screen shows nothing where line 0 and column 0 should stand.  
+Now: It shows 0, not nothing. Football has no such page.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#840 Audit issue 302: a game that starts while its line is looked at**  
+Before: When a game starts exactly while its line is checked, a saved pick can still be tracked after the start.  
+Now: It is not tracked any more. Tennis and football had this right already.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#841 Audit issue 306: the second storage after six failed saves**  
+Before: After six failed saves the second storage is not tried again by itself.  
+Now: Every new save gives it new tries.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#842 Audit issue 307: a new key for notifications**  
+Before: If the server's notification key changes and the phone lost its note of the old key, notifications never come back.  
+Now: The phone asks the browser which key it was signed up with, and signs up anew when it is another one.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#843 Audit issue 308: Split and Shuffle during a booking**  
+Before: Switch between Split and Shuffle during a booking, and the button then names the wrong one: you can book the other kind of code.  
+Now: The button names what it will do. Football has no such buttons.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#844 Audit issue 309: the time range of a split code**  
+Before: The time range of a split code can name a game that was left out of the code.  
+Now: It is that of the games on the code. Football has no split.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#845 Audit issue 310: a tap on Split or Shuffle while a booking runs**  
+Before: Tap Split or Shuffle while a booking runs, and nothing happens and nothing is said.  
+Now: It is answered. Football has no such buttons.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#846 Audit issue 311: an empty box "games per code"**  
+Before: Empty the box "games per code" and tap elsewhere, and it silently becomes 1.  
+Now: It keeps the number it had. Football has no such box.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#847 Audit issue 314: a slip of games that were all refused before**  
+Before: When every game of a slip was refused before, the message does not name them.  
+Now: The message names them.  
+Where: `shared/slip-book.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#848 Audit issue 315: a pick that goes to a whole line**  
+Before: A pick on a .5 line can be booked on a whole line when the bookmaker has only whole lines, and the possible "money back" is then not counted.  
+Now: It is said that the money comes back when the game lands exactly on it, and the chance of that is shown as not known rather than as nothing.  
+Where: `shared/slip-book.js`  
+Behaviour test: `tests/list-fixes.test.mjs`

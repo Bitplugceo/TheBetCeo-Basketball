@@ -12348,7 +12348,8 @@ if (document.getElementById("fatalGodModeTerminal")) return;
 const t = document.createElement("div");
 t.id = "fatalGodModeTerminal";
 t.style.cssText = "position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.98); z-index:2147483647; padding:20px; box-sizing:border-box; overflow-y:auto; font-family: ui-monospace, Consolas, monospace; color: #0f0;";
-const esc = s => String(s || "").replace(/[&<>"']/g, c => ({
+/* LOCKED NOTE #839: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({
 "&": "&amp;",
 "<": "&lt;",
 ">": "&gt;",
@@ -36961,6 +36962,10 @@ archivedSettledAt: archived[archivedIdx]?.settledAt || null
 });
 return;
 }
+/* made at or after the start of the game: no prediction any more */
+const _made = new Date(p.createdAt).getTime(), _go = new Date(p.eventDate).getTime();
+/* LOCKED NOTE #840: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (_made > 0 && _go > 0 && _made >= _go) return;
 current.unshift(p);
 changed = true;
 });
@@ -60783,7 +60788,9 @@ _lsFailed = false;
 _lsFailed = true;
 }
 _idbLatest = json;
+/* LOCKED NOTE #841: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 _idbDirty = true;
+_idbTries = 0;
 if (!_idbT) _idbT = setTimeout(idbFlush, 300);
 }
 var _apSaveTimer = null, _apKeepStamp = true;
@@ -64059,6 +64066,8 @@ return multiMode === "rand" ? "randN" : "splitN";
 }
 function multiN() {
 var el = $("apMultiN");
+/* LOCKED NOTE #846: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (multiMode && el && !String(el.value).trim()) return RND[multiKey()]; /* an empty box keeps the number it had */
 var n = parseInt(el && el.value, 10);
 if (!isFinite(n) || n < 1) n = 1;
 if (n > 50) n = 50;
@@ -64105,7 +64114,7 @@ if (multiMode) {
 var t = $("apMultiTitle"), l = $("apMultiLbl"), go = $("apMultiGo");
 if (t) t.textContent = multiMode === "rand" ? "🔀 Random picks" : "✂️ Split into codes";
 if (l) l.textContent = multiMode === "rand" ? "Random games" : "Games per code";
-if (go) go.textContent = multiMode === "rand" ? "🔀 Shuffle & book" : "✂️ Split & book";
+if (go && !ctx.multiBusy) go.textContent = multiGoText();
 var el = $("apMultiN");
 if (el) el.value = String(RND[multiKey()]);
 }
@@ -64156,7 +64165,9 @@ el.innerHTML = html;
 function multiBegin() {
 var out = $("apSplitOut"), btn = $("apMultiGo");
 if (!out) return null;
-if (ctx.multiBusy || ctx.bookBusy) return null;
+/* LOCKED NOTE #845: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (ctx.bookBusy && !ctx.multiBusy) out.innerHTML = '<div class="apNote">A booking is still running. Wait for its code.</div>';
+  if (ctx.multiBusy || ctx.bookBusy) return null;
 var sel = Array.isArray(ctx.tableSel) ? ctx.tableSel : [];
 if (!sel.length) {
 out.innerHTML = '<div class="apNote">No games in the slip yet.</div>';
@@ -64178,11 +64189,13 @@ snapshot: snapshot,
 key: key
 };
 }
+function multiGoText() { return multiMode === "rand" ? "🔀 Shuffle & book" : "✂️ Split & book"; }
 function multiEnd(m) {
 ctx.multiBusy = false;
 if (m.btn) {
 m.btn.disabled = false;
-m.btn.textContent = m.old;
+/* LOCKED NOTE #843: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+m.btn.textContent = multiMode ? multiGoText() : m.old;
 }
 }
 function slipChanged(m) {
@@ -64220,9 +64233,10 @@ return !isFinite(startMs(v.game));
 var told = 0, cards = [], okCodes = 0, batchId = "s" + Date.now() + "_" + ++bkBatchSeq;
 for (var c = 0; c < chunks.length; c++) {
 if (m.btn) m.btn.textContent = "Booking code " + (c + 1) + "/" + chunks.length + "…";
-var ch = chunks[c], range = fmtTime(ch[0].game) + (ch.length > 1 ? " – " + fmtTime(ch[ch.length - 1].game) : "");
+var ch = chunks[c], times = function (l) { return l.length ? fmtTime(l[0].game) + (l.length > 1 ? " – " + fmtTime(l[l.length - 1].game) : "") : ""; }, range = times(ch);
 try {
-var booked = await bookSafe(ch, skipped, m.out), code = booked.code; ch = booked.legs;
+/* LOCKED NOTE #844: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var booked = await bookSafe(ch, skipped, m.out), code = booked.code; ch = booked.legs; range = times(ch);
 okCodes++;
 bkAdd(code, "Split code " + (c + 1) + " of " + chunks.length + " · " + range, ch.map(function(v) {
 return legLine(v.game);
@@ -78488,7 +78502,8 @@ pl.forEach(function(p) {
 var st = String(p.resultStatus || "pending").toLowerCase();
 if (st === "win") c.w++; else if (st === "loss") c.l++; else if (st === "push") c.p++; else c.open++;
 /* LOCKED NOTE #648: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-parts.push([ sigOf(p), st, lineOf(p), p.finalScore, p.actualScore, p.actualValue, p.closingLine ].map(function(v) { return v == null ? "" : String(v); }).join(":"));
+/* LOCKED NOTE #838: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+parts.push([ sigOf(p), st, lineOf(p), p.finalScore, p.actualScore, p.actualValue, p.closingLine ].map(function(v) { return v == null || v !== v ? "" : String(v); }).join(":"));
 });
 parts.sort();
 return {
@@ -80198,7 +80213,12 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
   function codeId(parts) {
     return hash32(parts.map(function (f) { return (typeof f === "string" ? f : typeof f === "function" ? String(f) : JSON.stringify(f)).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, ""); }).join("|")).toString(36);
   }
+  /* Design: What was left out of that code: every number and function here plays a part too. The last word is the code of their text of today, so nothing that was
+     learnt is lost now, and any change of them from now on makes a new version. */
+  function plus(id, more, known) { var c = codeId(more); return c === known ? id : id + "." + c; }
   var FORMULA_NO = 4, FORMULA_ID = FORMULA_NO + "." + codeId([LIVE_BASELINE, teamPoints, h2hWeight, fitGame, withShift, marketNumber, recencyBlendMean]);
+  /* LOCKED NOTE #837: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  FORMULA_ID = plus(FORMULA_ID, [rawNumbers, withAverages, gameUnder, settingShift, replayWith, MAX_SHIFT], "kqweap");
   var OLD_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 0.5 })), SECOND_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 1 })), OLD_UNTIL_MS = Date.UTC(2026, 11, 16, 20, 26), LIVE_FROM_MS = Date.UTC(2026, 11, 16, 20, 29);
   /* the pick's number is the average of 6,000 simulated games, so luck alone moves it by up to about 0.6 */
   var PERIODS = ["ft", "h1", "h2"], SAME_POINTS = 0.75, SAME_FORMULA = 0.05;
@@ -83226,7 +83246,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
     var who = String(b.side || "").toLowerCase(), h = side || (/^(over|b|away|team_b|team b)$/.test(who) ? 1 : /^(under|a|home|team_a|team a)$/.test(who) ? -1 : 0), cap = h && b.reach ? Number(b.reach[h > 0 ? 0 : 1]) : NaN;
     if (h && b.reach !== undefined && (isFinite(cap) ? h * (now - cap) > 1e-9 : h * (now - was) > 1e-9)) return null;
     var text = String(b.pick || ""), at = /[+-]?\d+(?:\.\d+)?(?!.*\d)/.exec(text), said = at ? Number(at[0]) : NaN, tell = hcp ? (Math.abs(said - was) < 1e-9 ? now : -now) : now;
-    var best = Object.assign({}, b, { line: now, pick: at ? text.slice(0, at.index) + (hcp && tell > 0 ? "+" : "") + tell + text.slice(at.index + at[0].length) : text, push: now % 1 ? 0 : b.push, pushProbability: now % 1 ? 0 : b.pushProbability, pPush: now % 1 ? 0 : b.pPush, book: r.book, movedFrom: b.movedFrom || text });
+    var best = Object.assign({}, b, { line: now, pick: at ? text.slice(0, at.index) + (hcp && tell > 0 ? "+" : "") + tell + text.slice(at.index + at[0].length) : text, push: now % 1 ? 0 : was % 1 ? null : b.push, pushProbability: now % 1 ? 0 : was % 1 ? null : b.pushProbability, pPush: now % 1 ? 0 : was % 1 ? null : b.pPush, back: !(now % 1), book: r.book, movedFrom: b.movedFrom || text });
     if (b.providerLine != null && b.providerLine !== "") best.providerLine = r.line;
     return Object.assign({}, g, { best: best });
   }
@@ -83237,7 +83257,8 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
     return lines({ book: b.book, markets: markets, want: want }).map(function (r) { var n = shift(g, r); return n && leg(n, r); }).filter(Boolean);
   }
   /* what was changed, for the text under the code */
-  function moved(legs, name) { return (legs || []).filter(function (v) { return v && v.game && v.game.best && v.game.best.movedFrom; }).map(function (v) { return name(v) + ": " + v.game.best.movedFrom + " → " + v.game.best.pick; }); }
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function moved(legs, name) { return (legs || []).filter(function (v) { return v && v.game && v.game.best && v.game.best.movedFrom; }).map(function (v) { return name(v) + ": " + v.game.best.movedFrom + " → " + v.game.best.pick + (v.game.best.back ? " (money back when it lands exactly on it)" : ""); }); }
   /* list: [{ book, … }]; o = { send(part) -> the code or { code, dropped: [{ eventId }] }, name(v), sure(v): SportyBet's own line was read, others(v): the same game on its other lines, say(text) }
      Returns { code, legs: the booked ones, out: the names of the others with the reason }. Throws what send threw when nothing could be booked. */
   async function run(list, o) {
@@ -83245,7 +83266,8 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
     bad.forEach(function (t, k) { if (t < now) bad.delete(k); });
     var others = function (v) { var l = []; try { l = o.others && o.others(v) || []; } catch (_o) {} return l.filter(function (x) { return !bad.has(keyOf(x)); }).slice(0, OTHERS); };
     var legs = list.map(function (v) { if (!bad.has(keyOf(v))) return v; var x = others(v)[0]; if (!x) leave(v, WHY); return x; }).filter(Boolean);
-    if (!legs.length) throw new Error("SportyBet does not take any of these selections now");
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (!legs.length) { var none = new Error("SportyBet does not take any of these selections now"); none.out = out; throw none; }
     if (legs.length > LIMIT) throw new Error(FULL + " (this slip has " + legs.length + ")");
     var ask = async function (part) {
       tries++; if (tries > 1 && o.say) o.say("SportyBet refused a game in this slip. Looking for it: " + tries + " of at most " + MAX + "…");
@@ -86689,7 +86711,10 @@ html.v4-flow #v4TopStrip{display:block}
       var s0 = saved(), sub = await reg.pushManager.getSubscription();
       if (!force && sub && s0 && s0.ep === sub.endpoint && Date.now() - s0.at < 12 * 3600e3) { push.on = true; push.err = ""; return true; }
       var k = await api("key"); if (!k || !k.key) { push.err = "The worker did not answer (" + (k && k.error || "network") + ")."; return false; }
-      if (sub && s0 && s0.key && s0.key !== k.key) { try { await sub.unsubscribe(); } catch (_e) {} sub = null; }
+      /* the key the phone was signed up with: the browser knows it, else our own note; when neither does, it signs up anew */
+      /* LOCKED NOTE #842: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      var want = keyBytes(k.key), had = sub && sub.options && sub.options.applicationServerKey, other = had ? String(new Uint8Array(had)) !== String(want) : !(s0 && s0.key === k.key);
+      if (sub && other) { try { await sub.unsubscribe(); } catch (_e) {} sub = null; }
       if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.key) });
       var r = await api("subscribe", { sub: sub.toJSON(), settled: !!cfg().settled });
       push.on = !!(r && r.ok); push.err = push.on ? "" : "The worker refused the phone (" + (r && r.error || "?") + ").";

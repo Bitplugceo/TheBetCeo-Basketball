@@ -801,7 +801,12 @@
   function codeId(parts) {
     return hash32(parts.map(function (f) { return (typeof f === "string" ? f : typeof f === "function" ? String(f) : JSON.stringify(f)).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, ""); }).join("|")).toString(36);
   }
+  /* Design: What was left out of that code: every number and function here plays a part too. The last word is the code of their text of today, so nothing that was
+     learnt is lost now, and any change of them from now on makes a new version. */
+  function plus(id, more, known) { var c = codeId(more); return c === known ? id : id + "." + c; }
   var FORMULA_NO = 4, FORMULA_ID = FORMULA_NO + "." + codeId([LIVE_BASELINE, teamPoints, h2hWeight, fitGame, withShift, marketNumber, recencyBlendMean]);
+  /* LOCKED NOTE #837: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  FORMULA_ID = plus(FORMULA_ID, [rawNumbers, withAverages, gameUnder, settingShift, replayWith, MAX_SHIFT], "kqweap");
   var OLD_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 0.5 })), SECOND_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 1 })), OLD_UNTIL_MS = Date.UTC(2026, 11, 16, 20, 26), LIVE_FROM_MS = Date.UTC(2026, 11, 16, 20, 29);
   /* the pick's number is the average of 6,000 simulated games, so luck alone moves it by up to about 0.6 */
   var PERIODS = ["ft", "h1", "h2"], SAME_POINTS = 0.75, SAME_FORMULA = 0.05;

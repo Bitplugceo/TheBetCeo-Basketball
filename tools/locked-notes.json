@@ -7324,7 +7324,7 @@
   "now": "Fixed: include the fields the promise covers (at least line, final score/actual value, closing line) in each fingerprint part, or soften the page text to say the code covers pick identity and status only.",
   "file": "index.html",
   "has": [
-   "parts.push([ sigOf(p), st, lineOf(p), p.finalScore, p.actualScore, p.actualValue, p.closingLine ].map(function(v) { return v == null ? \"\" : String(v); }).join(\":\"));"
+   "parts.push([ sigOf(p), st, lineOf(p), p.finalScore, p.actualScore, p.actualValue, p.closingLine ].map(function(v) { return v == null || v !== v ? \"\" : String(v); }).join(\":\"));"
   ],
   "gone": [
    "parts.push(sigOf(p) + \":\" + st);"
@@ -9471,6 +9471,138 @@
   "file": ".github/workflows/deploy-worker.yml",
   "has": [
    "curl -fsS --retry "
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 837,
+  "title": "Audit issue 277: the number of the formula",
+  "was": "Every pick carries the number of the formula that made it. When the trust shares or the list of open markets change, that number stays the same, so old and new picks are counted together.",
+  "now": "A change of any number or function of the formula makes a new version, also of the trust shares and the open markets. The number of today stays, so nothing learnt is lost. Tennis has no number of this kind: its picks carry the build of the app.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "FORMULA_ID = plus(FORMULA_ID, [rawNumbers"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 838,
+  "title": "Audit issue 283: the sync code and an open pick",
+  "was": "Two devices with the same picks can show a different sync code, because an open pick's empty score is counted differently after saving.",
+  "now": "An open pick counts the same before and after it is saved. Football shows no such code.",
+  "file": "index.html",
+  "has": [
+   "p.closingLine ].map(function(v) { return v == null || v !== v ?"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 839,
+  "title": "Audit issue 284: line 0 on the crash page",
+  "was": "The crash screen shows nothing where line 0 and column 0 should stand.",
+  "now": "It shows 0, not nothing. Football has no such page.",
+  "file": "index.html",
+  "has": [
+   "const esc = s => String(s == null ? \"\" : s).replace("
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 840,
+  "title": "Audit issue 302: a game that starts while its line is looked at",
+  "was": "When a game starts exactly while its line is checked, a saved pick can still be tracked after the start.",
+  "now": "It is not tracked any more. Tennis and football had this right already.",
+  "file": "index.html",
+  "has": [
+   "if (_made > 0 && _go > 0 && _made >= _go) return;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 841,
+  "title": "Audit issue 306: the second storage after six failed saves",
+  "was": "After six failed saves the second storage is not tried again by itself.",
+  "now": "Every new save gives it new tries.",
+  "file": "index.html",
+  "has": [
+   "_idbDirty = true;\n_idbTries = 0;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 842,
+  "title": "Audit issue 307: a new key for notifications",
+  "was": "If the server's notification key changes and the phone lost its note of the old key, notifications never come back.",
+  "now": "The phone asks the browser which key it was signed up with, and signs up anew when it is another one.",
+  "file": "index.html",
+  "has": [
+   "var want = keyBytes(k.key), had = sub && sub.options"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 843,
+  "title": "Audit issue 308: Split and Shuffle during a booking",
+  "was": "Switch between Split and Shuffle during a booking, and the button then names the wrong one: you can book the other kind of code.",
+  "now": "The button names what it will do. Football has no such buttons.",
+  "file": "index.html",
+  "has": [
+   "multiMode ? multiGoText() : m.old"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 844,
+  "title": "Audit issue 309: the time range of a split code",
+  "was": "The time range of a split code can name a game that was left out of the code.",
+  "now": "It is that of the games on the code. Football has no split.",
+  "file": "index.html",
+  "has": [
+   "ch = booked.legs; range = times(ch);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 845,
+  "title": "Audit issue 310: a tap on Split or Shuffle while a booking runs",
+  "was": "Tap Split or Shuffle while a booking runs, and nothing happens and nothing is said.",
+  "now": "It is answered. Football has no such buttons.",
+  "file": "index.html",
+  "has": [
+   "if (ctx.bookBusy && !ctx.multiBusy) out.innerHTML"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 846,
+  "title": "Audit issue 311: an empty box \"games per code\"",
+  "was": "Empty the box \"games per code\" and tap elsewhere, and it silently becomes 1.",
+  "now": "It keeps the number it had. Football has no such box.",
+  "file": "index.html",
+  "has": [
+   "if (multiMode && el && !String(el.value).trim()) return RND[multiKey()];"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 847,
+  "title": "Audit issue 314: a slip of games that were all refused before",
+  "was": "When every game of a slip was refused before, the message does not name them.",
+  "now": "The message names them.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "none.out = out; throw none;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 848,
+  "title": "Audit issue 315: a pick that goes to a whole line",
+  "was": "A pick on a .5 line can be booked on a whole line when the bookmaker has only whole lines, and the possible \"money back\" is then not counted.",
+  "now": "It is said that the money comes back when the game lands exactly on it, and the chance of that is shown as not known rather than as nothing.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "(money back when it lands exactly on it)"
   ],
   "test": "tests/list-fixes.test.mjs"
  }
