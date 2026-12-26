@@ -50,5 +50,12 @@ ok("picks get their room, the cache moves to the large storage and is still read
 await open();
 ok("the moved cache is there after the next start", (await page.evaluate(() => (localStorage.getItem("BB_SPORTY_MATCHES") || "").length)) > 6e5);
 ok("only the teams looked at last are kept", await page.evaluate(() => { for (let i = 0; i < 90; i++) BBLast10.recordGames("nba", "t" + i, [{ id: "g" + i, completedAt: Date.now() - 864e5, homeAway: "home", homeScore: 100, awayScore: 90 }]); return Object.keys(BBLast10._state().teams).length <= 60 && BBLast10.getWindow("nba", "t89").length === 1; }));
+/* two open tabs on a full phone: the newer value of the other one counts, and its deletion too (issue 2284) */
+await page.evaluate(() => { let n = 1 << 20, i = 0; while (n >= 8) { try { localStorage.setItem("BB_MORE_" + i++, "o".repeat(n)); } catch (_e) { n >>= 1; } if (window.bbDurable.status().fullSaves) break; } });
+const K = "BB_TWO_TABS_TEST", BIGV = 7e5, put = (p, w) => p.evaluate(async ([K, w, n]) => { localStorage.setItem(K, w + "x".repeat(n)); await window.bbDurable.flush(); }, [K, w, BIGV]), get = (p) => p.evaluate((K) => String(localStorage.getItem(K)).slice(0, 6), K);
+await put(page, "first "); const other = await context.newPage(); other.on("pageerror", (e) => errors.push(String(e))); await other.goto("http://phone.test/"); await other.waitForFunction(() => window.bbDurable && window.bbDurable.status().hydrated && window.__bbPwaContinuityInstalled, { timeout: 40000 });
+const had = await get(other); await put(other, "second"); await page.waitForFunction((K) => /^second/.test(String(localStorage.getItem(K))), K, { timeout: 8000 }).catch(() => null); const now2 = await get(page);
+await other.evaluate(async (K) => { localStorage.removeItem(K); await window.bbDurable.flush(); }, K); await page.waitForFunction((K) => localStorage.getItem(K) === null, K, { timeout: 8000 }).catch(() => null);
+ok("the newer value of another open tab counts", had === "first " && now2 === "second" && (await get(page)) === "null", { had, now2, then: await get(page) }); await other.close();
 ok("no error on the page", errors.length === 0, errors.slice(0, 3));
 await browser.close(); console.log("Full phone tests: " + pass + " passed, " + fail + " failed"); if (fail) process.exit(1);

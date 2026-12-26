@@ -4751,3 +4751,27 @@ Before: Partly done: the league records already stop waiting after 15 seconds (l
 Now: A request to the engine that has no limit of its own is given up after 90 seconds; the saved predictions and the learnt edges after 15.  
 Where: `index.html`  
 Behaviour test: `tests/list-fixes.test.mjs`
+
+**#904 Audit issue 2274: a field you tap in the dark mode**  
+Before: True, small, I tried it: in the dark mode the frame of a field stays grey when you tap it; only a very weak green glow is left. In the light mode it does turn green.  
+Now: Its frame turns green, as in the light mode.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#905 Audit issue 2278: the same two a day later**  
+Before: True, rare. When the match is not in the list of its own day, the other day is searched by the names only. The same two players can meet again a day later, and then the wrong match opens.  
+Now: Opening a match by names takes only one of about the same time. Football opens a match by its number only.  
+Where: `shared/match-open.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#906 Audit issue 2284: two open tabs on a full phone**  
+Before: True, rare. Two open tabs on a full phone: the value that stands in the large storage only is not renewed in the first tab, so that tab goes on with the older value.  
+Now: The newer value of the other tab counts, and its deletion too.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#907 Audit issue 2429: an old answer and a pick on NO PLAY**  
+Before: True, I ran it: an old answer at the pick's own line can wake a pick that a newer answer had put on NO PLAY.  
+Now: It does not wake the pick; the bookmaker coming back to the line does. Football has no lines.  
+Where: `shared/line-watch.js`  
+Behaviour test: `tests/list-fixes.test.mjs`

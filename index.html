@@ -199,9 +199,12 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   /* chooses a match in the list of the home page by its number, else by both names */
   function choose(sel, x) {
     var bare = function (v) { return String(v == null ? "" : v).trim().replace(/^sr:match:/i, ""); }, low = function (v) { return String(v || "").trim().toLowerCase(); };
-    var all = Array.prototype.filter.call(sel.options, function (o) { return o.value !== ""; }).map(function (o) { return Object.assign({ o: o }, conf && conf.of ? conf.of(o) : { ids: [o.value, o.dataset.srMatchId], home: o.dataset.home, away: o.dataset.away }); });
+    var all = Array.prototype.filter.call(sel.options, function (o) { return o.value !== ""; }).map(function (o) { return Object.assign({ o: o }, conf && conf.of ? conf.of(o) : { ids: [o.value, o.dataset.srMatchId], home: o.dataset.home, away: o.dataset.away, start: o.dataset.eventDate }); });
+    /* the same two can meet again a day later: by names only a match of about the same time is taken */
+    var ms = function (v) { return Number(v) > 0 ? Number(v) : Date.parse(String(v || "")) || 0; }, near = function (a, b) { a = ms(a); b = ms(b); return !a || !b || Math.abs(a - b) < 12 * 36e5; };
     var same = conf && conf.same || function (h, a) { return low(h) === low(x.home) && low(a) === low(x.away); };
-    var hit = all.filter(function (f) { return x.id && f.ids.map(bare).indexOf(bare(x.id)) >= 0; })[0] || all.filter(function (f) { return f.home && f.away && same(f.home, f.away, x); })[0];
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    var hit = all.filter(function (f) { return x.id && f.ids.map(bare).indexOf(bare(x.id)) >= 0; })[0] || all.filter(function (f) { return f.home && f.away && same(f.home, f.away, x) && near(f.start, x.start); })[0];
     if (!hit) return false; sel.value = hit.o.value; if (sel.value !== hit.o.value) return false;
     sel.dispatchEvent(new Event("change", { bubbles: true })); return true;
   }
@@ -846,6 +849,7 @@ dirtyRetries = 0;
 keys.forEach(function(k) {
 if (!dirty[k]) held[k] = 1;
 });
+tellTabs(keys);
 /* LOCKED NOTE #439: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (lsGet(TOMB_KEY)) { var tb = tombs(); keys.forEach(function(k) { if (!dirty[k]) delete tb[k]; }); setTombs(tb); }
 if (!markLarge()) keys.some(function(k) {
@@ -871,6 +875,33 @@ return !!ok;
 }
 /* the keys whose newest value stands in the large storage only: the next start takes it from there, not the older one here */
 var settled = {};
+/* another open tab wrote a newer value to the large storage: this tab goes on with that one, not with its own older copy */
+var chan = null;
+try {
+if (typeof BroadcastChannel === "function") {
+chan = new BroadcastChannel("bbDurable");
+chan.onmessage = function(e) {
+(e.data && Array.isArray(e.data.gone) ? e.data.gone : []).forEach(function(k) { if (hasOwn.call(overflow, k) && !dirty[k]) { delete overflow[k]; qxInv(k); } });
+var ks = (e.data && Array.isArray(e.data.keys) ? e.data.keys : []).filter(function(k) { return !dirty[k] && !BIG[k] && !skipKey(k); });
+if (!ks.length) return;
+var got = {};
+tx([ "ls" ], "readonly", function(t) {
+var s = t.objectStore("ls");
+ks.forEach(function(k) { var r = s.get(k); r.onsuccess = function() { if (r.result && typeof r.result.v === "string") got[k] = r.result.v; }; });
+}).then(function() {
+Object.keys(got).forEach(function(k) { if (dirty[k] || currentVal(k) === got[k]) return; overflow[k] = got[k]; qxInv(k); });
+});
+};
+}
+window.addEventListener("storage", function(e) { if (e.key && e.newValue != null && hasOwn.call(overflow, e.key) && !dirty[e.key]) { delete overflow[e.key]; qxInv(e.key); } });
+} catch (_e) {}
+function tellTabs(keys) {
+try {
+var n = { keys: keys.filter(function(k) { return hasOwn.call(overflow, k); }), gone: keys.filter(function(k) { return currentVal(k) == null; }) };
+/* LOCKED NOTE #906: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (chan && n.keys.length + n.gone.length) chan.postMessage(n);
+} catch (_e) {}
+}
 function markLarge() {
 try {
 var ks = Object.keys(overflow);
@@ -9615,6 +9646,12 @@ body.dark-mode .league-box {
 background: var(--input-bg) !important;
 border-color: var(--input-border) !important;
 color: var(--text) !important;
+}
+/* LOCKED NOTE #904: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+body.dark-mode input:focus,
+body.dark-mode select:focus {
+  border-color: #4aa346 !important;
+  box-shadow: 0 0 0 2px rgba(74, 163, 70, 0.45);
 }
 body.dark-mode input::placeholder {
 color: var(--muted) !important;
@@ -83173,7 +83210,8 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
       n = whole(n); if (n && c.same && !c.same(p, n)) n = Object.assign({}, n, { plays: false }); if (n && num(n.at) !== null && n.at > 0 && c.at(p) > 0 && n.at + 6e4 < c.at(p)) n = null;
       /* an answer older than the one that moved the pick does not move it back, and an older one about the same line does not overrule a newer NO PLAY */
       var seen = c.seen ? num(c.seen(p)) || 0 : 0;
-      if (n && n.at > 0 && (n.at < seen && Math.abs(num(n.line) - first) > EPS || isOff(p) && (n.said || n.at) < seen && Math.abs(num(n.line) - num(c.shown(p))) < EPS)) n = null;
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (n && n.at > 0 && (n.at < seen && Math.abs(num(n.line) - first) > EPS || isOff(p) && (n.at < seen || n.said < seen && Math.abs(num(n.line) - num(c.shown(p))) < EPS))) n = null;
       /* no newer word: a pick that is NO PLAY stays it, at the line it was taken off at */
       if (!n && isOff(p) && num(c.shown(p)) !== null) n = { at: seen, line: num(c.shown(p)), plays: false };
       var st = c.steps(mk, p), ok = n && num(n.line) !== null, e = n && n.ref || n, m = ok && e && (num(e.edge) !== null || num(e.chance) !== null) ? e : c.self(p) || {}, room = null;

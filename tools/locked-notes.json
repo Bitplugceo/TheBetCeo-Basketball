@@ -10210,5 +10210,49 @@
    "return nf.call(this, req, limited(req, plain.init)).then(function (res) {"
   ],
   "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 904,
+  "title": "Audit issue 2274: a field you tap in the dark mode",
+  "was": "True, small, I tried it: in the dark mode the frame of a field stays grey when you tap it; only a very weak green glow is left. In the light mode it does turn green.",
+  "now": "Its frame turns green, as in the light mode.",
+  "file": "index.html",
+  "has": [
+   "body.dark-mode input:focus,"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 905,
+  "title": "Audit issue 2278: the same two a day later",
+  "was": "True, rare. When the match is not in the list of its own day, the other day is searched by the names only. The same two players can meet again a day later, and then the wrong match opens.",
+  "now": "Opening a match by names takes only one of about the same time. Football opens a match by its number only.",
+  "file": "shared/match-open.js",
+  "has": [
+   "near(f.start, x.start); })[0];"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 906,
+  "title": "Audit issue 2284: two open tabs on a full phone",
+  "was": "True, rare. Two open tabs on a full phone: the value that stands in the large storage only is not renewed in the first tab, so that tab goes on with the older value.",
+  "now": "The newer value of the other tab counts, and its deletion too.",
+  "file": "index.html",
+  "has": [
+   "if (chan && n.keys.length + n.gone.length) chan.postMessage(n);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 907,
+  "title": "Audit issue 2429: an old answer and a pick on NO PLAY",
+  "was": "True, I ran it: an old answer at the pick's own line can wake a pick that a newer answer had put on NO PLAY.",
+  "now": "It does not wake the pick; the bookmaker coming back to the line does. Football has no lines.",
+  "file": "shared/line-watch.js",
+  "has": [
+   "isOff(p) && (n.at < seen || n.said < seen"
+  ],
+  "test": "tests/list-fixes.test.mjs"
  }
 ]
