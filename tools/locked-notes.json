@@ -2988,10 +2988,10 @@
   "n": 278,
   "title": "A random code names the lines that moved",
   "was": "Book and Split named the lines that had moved, Random did not.",
-  "now": "Random names them too.",
+  "now": "Random names them too. (Since 26 Dec 2026 it also says when the slip has changed, issue 1935.)",
   "file": "index.html",
   "has": [
-   "skipped\" : \"\") + \"</div>\" + movedHtmlOf(booked.moved) + skipHtmlOf(skipped);"
+   "skipped\" : \"\") + \"</div>\" + goneOn(m) + movedHtmlOf(booked.moved) + skipHtmlOf(skipped);"
   ]
  },
  {
@@ -4424,10 +4424,10 @@
   "n": 418,
   "title": "Usage badge",
   "was": "The badge named two engines, but its number is the whole account.",
-  "now": "It says that all five engines share the number. Fixed in all five engines.",
+  "now": "It says that all five engines share the number. Fixed in all five engines. (Since 26 Dec 2026 it names the account it counts, issue 1933.)",
   "file": "index.html",
   "has": [
-   "whole account: all five engines"
+   "the whole account this engine runs on"
   ]
  },
  {
@@ -12332,6 +12332,182 @@
   "file": "new-worker.js",
   "has": [
    "!u.port && !u.username && !u.password && !u.hash ? u.hostname : \"\";"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1097,
+  "title": "Audit issue 1891: the word at the end of a background run",
+  "was": "True: a line break in the error text gives a second line in the job log, and a line that begins with :: is read by GitHub as a sign of its own. The text comes from our own store, so nothing bad happens today. The same file stands in the other engines: change it there too.",
+  "now": "It stays on one line and always names what could not be saved. Football has no such run.",
+  "file": "tools/run-end.js",
+  "has": [
+   "runFault(r).replace(/[\\r\\n]+/g, \" \")"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1098,
+  "title": "Audit issue 1931: an empty debug log with a level chosen",
+  "was": "True: with the filter on WARN the debug log can say \"no entries yet\" although there are entries of another kind. Only the words.",
+  "now": "It is called empty.",
+  "file": "index.html",
+  "has": [
+   "const emptyMsg = _log.length ? \"No entries at this level.\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1099,
+  "title": "Audit issue 1933: what the small number of requests counts",
+  "was": "True: the badge says \"all five engines\" but the tennis engine counts its own Cloudflare account.",
+  "now": "The whole account this engine runs on; not every engine stands on the same one. Football shows no such number.",
+  "file": "index.html",
+  "has": [
+   "(the whole account this engine runs on, UTC day)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1100,
+  "title": "Audit issue 1935: a slip that changes while its codes are booked",
+  "was": "True: if you change the slip while the codes are being booked, it goes on with the slip you tapped. Nothing wrong is booked: those are the games you asked for.",
+  "now": "The slip that was tapped is finished, and one line says that the page shows another one by now. Football books nothing.",
+  "file": "index.html",
+  "has": [
+   "these codes are for the slip you tapped.</div>"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1101,
+  "title": "Audit issue 1940: a very long question at the lock",
+  "was": "True: the whole message is read before it is cut to 200 signs. Cloudflare itself stops very big messages, so it can cost work but it opens nothing.",
+  "now": "No more of it is read than a PIN can need.",
+  "file": "new-worker.js",
+  "has": [
+   "body = JSON.parse(await shortText(request, 200));"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1102,
+  "title": "Audit issue 1946: the button on the Learning page that copies it all",
+  "was": "True: one of the two copy buttons asks \"are you sure\" and the other does not. It only fills the clipboard.",
+  "now": "It asks first, like the one in the header.",
+  "file": "index.html",
+  "has": [
+   "ev.target.closest(\"#trackerCopyDataBtn, ["
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1103,
+  "title": "Audit issue 1948: codes booked in two tabs",
+  "was": "True only with the engine open in two windows: the second one overwrites the saved codes of the first. In the home-screen app there is one window.",
+  "now": "Both tabs keep and show all of them. Football books nothing.",
+  "file": "index.html",
+  "has": [
+   "if (!codesLost.bk) bkLoad(); /* another tab may have booked since: its codes stay */"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1104,
+  "title": "Audit issue 1949: a match that stands twice in the slip",
+  "was": "True in the code, but the same match would have to stand in the slip under two leagues. In tennis a match belongs to one tournament.",
+  "now": "It is booked once, and the second one is named. Football books nothing.",
+  "file": "index.html",
+  "has": [
+   "candidates: onceEach(candidates, skipped)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1105,
+  "title": "Audit issue 1951: the switch to all picks",
+  "was": "True: the \"all predictions\" button shows although there is nothing more to show. Only the look.",
+  "now": "It stands only where there are picks. Football has no such switch.",
+  "file": "index.html",
+  "has": [
+   "anyPlay = ctx.shown > 0 && scopeGames("
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1106,
+  "title": "Audit issue 1952: a random code without games",
+  "was": "True: a code without saved games shows an empty \"Show games\". Our own codes always have their games.",
+  "now": "It shows no empty list. Football books nothing.",
+  "file": "index.html",
+  "has": [
+   "(lines ? '<details style="
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1107,
+  "title": "Audit issue 1953: a match without a day in the test of the lock",
+  "was": "True for picks without any date. Every tracked pick has a date.",
+  "now": "It is left out: it has no place in the order. Football has no lock.",
+  "file": "index.html",
+  "has": [
+   "return isFinite(g.at); /* without a day it has no place in the order */"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1108,
+  "title": "Audit issue 1955: two taps on the refresh button",
+  "was": "True only when a key and a finger are used at the same moment.",
+  "now": "One refresh at a time.",
+  "file": "index.html",
+  "has": [
+   "if (btn.disabled) return; /* one at a time */"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1109,
+  "title": "Audit issue 1970: a settled pick that could not be told",
+  "was": "True: a result that came in before you allowed notifications is not told later. The result itself stands in Tracked Picks.",
+  "now": "It is tried again for an hour, so it comes when you allow the notifications.",
+  "file": "index.html",
+  "has": [
+   "function tell(k, title, body) { owed[k] = { at: Date.now(), title: title, body: body }; pay(k); }"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1110,
+  "title": "Audit issue 1972: the panel of the notifications",
+  "was": "True: only for people who use a screen reader or a keyboard.",
+  "now": "Its button has a name, the Escape key closes it, and the place you came from gets the focus back.",
+  "file": "index.html",
+  "has": [
+   "d.setAttribute(\"aria-label\", \"Notifications\");"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1111,
+  "title": "Audit issue 1974: one pick with a date that can not be",
+  "was": "True: one pick with an impossible date and no match number would empty the Results view. Our picks have both.",
+  "now": "The results show the others. Football names no day there.",
+  "file": "index.html",
+  "has": [
+   "< 8e15 ? new Date(Number(t) || 0).toISOString().slice(0, 10)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1112,
+  "title": "Audit issue 1975: a status of the brain dated in the future",
+  "was": "True only if the server's clock ran in the future.",
+  "now": "It is not believed. Football has no private brain.",
+  "file": "shared/brain-watch.js",
+  "has": [
+   "a time that is still to come says nothing about the last run"
   ],
   "test": "tests/list-fixes.test.mjs"
  }

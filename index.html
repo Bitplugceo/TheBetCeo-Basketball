@@ -618,7 +618,8 @@ function bbUsageBadgeHtml() {
   var u = g_bbUsage, txt = u && u.ok ? bbUsageFmt(u.used) + "/100k" : "\u2026/100k";
   var pct = u && u.ok ? u.used / (u.cap || 100000) : 0, col = pct >= 0.9 ? "#ff5c61" : pct >= 0.7 ? "#ffcf73" : "#7d8590";
   /* LOCKED NOTE #418: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-  return '<span id="bbUsageBadge" title="Cloudflare worker requests today (whole account: all five engines, UTC day)" style="position:absolute;top:3px;right:8px;font-size:9px;font-weight:800;color:' + col + ';letter-spacing:.3px;">' + txt + '</span>';
+  /* LOCKED NOTE #1099: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  return '<span id="bbUsageBadge" title="Cloudflare worker requests today (the whole account this engine runs on, UTC day)" style="position:absolute;top:3px;right:8px;font-size:9px;font-weight:800;color:' + col + ';letter-spacing:.3px;">' + txt + '</span>';
 }
 async function bbUsageRefresh() {
   if (g_bbUsageTimer) clearTimeout(g_bbUsageTimer);
@@ -26341,7 +26342,8 @@ dataHtml = '<pre style="color:#888;font-size:9px;margin:4px 0 0 0;padding:6px;ba
 return '<div style="padding:8px;border-bottom:1px solid #151515;"><div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;"><span style="color:#555;font-size:9px;min-width:65px;flex-shrink:0;">' + esc(e.ts) + '</span><span style="color:' + def.color + ';font-size:10px;font-weight:900;min-width:75px;flex-shrink:0;">' + icon + " " + esc(e.level) + '</span><span style="color:#777;font-size:9px;min-width:80px;flex-shrink:0;">[' + esc(e.section) + ']</span><span style="color:' + def.color + ';font-size:11px;font-weight:700;flex:1;white-space:pre-wrap;">' + esc(e.msg) + "</span></div>" + dataHtml + "</div>";
 }).join("");
 const headerBtns = '<button onclick="AFDB.copy(this)" style="background:#111;border:1px solid #333;color:#49d45f;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📋 Copy Log</button><button onclick="AFDB.clear()" style="background:#111;border:1px solid #333;color:#ff5c61;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">🗑️ Clear</button><button onclick="triggerTrackerMilitaryRaid()" style="background:#2a0608;border:1px solid #d91f26;color:#fff;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;box-shadow:0 0 8px rgba(217,31,38,0.4);">🚨 MILITARY RAID</button><button onclick="window.openVisualReportFromDebug()" style="background:#111;border:1px solid #333;color:#d4af37;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📊 Tracker Report</button><button onclick="AFDB.close()" style="background:#111;border:1px solid #555;color:#ccc;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">✕ Close</button>';
-const emptyMsg = _showOnlyErrors ? "No entries at this level." : "No log entries yet. Run a fetch.";
+/* LOCKED NOTE #1098: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const emptyMsg = _log.length ? "No entries at this level." : "No log entries yet. Run a fetch.";
 const filterLabel = `🎯 LEVEL: ${_currentLogLevel}`;
 const wasAt = panel.children[1] ? panel.children[1].scrollTop : 0, wasHigh = panel.children[1] ? panel.children[1].scrollHeight : 0;
 panel.innerHTML = '<div style="background:#080808;border-bottom:1px solid #222;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;position:relative;">' + bbUsageBadgeHtml() + '<div style="display:flex;align-items:center;gap:6px;"><button type="button" id="appNotifyBtn" title="Notifications" aria-label="Notifications" onclick="window.appNotifyPanel&&window.appNotifyPanel()" style="background:none;border:0;font-size:18px;padding:0 2px;cursor:pointer;line-height:1;">\ud83d\udd14</button><div style="color:#d4af37;font-size:14px;font-weight:900;letter-spacing:1px;">🔬 AUTO-FETCH DEBUG BRAIN (BB)</div></div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + headerBtns + "</div></div>" +  '<div style="display:flex;flex-direction:column;flex:1;overflow-y:auto;background:#0a0a0a;"><div style="flex:1;"><div style="padding:10px 12px;background:#111;color:#d4af37;font-size:11px;font-weight:900;text-transform:uppercase;position:sticky;top:0;z-index:10;border-bottom:1px solid #222;display:flex;justify-content:space-between;align-items:center;"><span>📡 FETCH & ENGINE LOGS</span><button onclick="AFDB.toggleFilter()" style="background:none;border:none;color:#4ea9ff;font-size:14px;font-weight:bold;cursor:pointer;">' + filterLabel + '</button></div><div style="padding-bottom:15px;">' + (logRows || '<div style="color:#555;font-size:12px;text-align:center;padding:30px;font-weight:bold;">' + emptyMsg + "</div>") + "</div></div></div>";
@@ -63474,6 +63476,7 @@ var st = g.status === "pending" ? "PENDING" : g.status === "error" ? "ERROR" : g
 return '<tr class="apStatusRow"><td>' + esc(fmtTime(g)) + "</td><td>" + esc(g.leagueLabel || g.league || "—") + "</td><td>" + esc((g.home || "?") + " vs " + (g.away || "?")) + '</td><td colspan="4" style="opacity:.65">' + st + (g.err ? " · " + esc(g.err) : "") + "</td><td>—</td></tr>";
 });
 }
+ctx.shown = groups.length;
 var liveRows = liveStatusRows();
 if (!groups.length && !liveRows.length) {
 ctx.tableSel = [];
@@ -63585,7 +63588,8 @@ if (so) so.innerHTML = "";
 renderMultiTools(sel.length);
 var anyPlay = false;
 try {
-anyPlay = scopeGames(dayKeyOf(S.cfg.day)).some(function(g) {
+/* LOCKED NOTE #1105: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+anyPlay = ctx.shown > 0 && scopeGames(dayKeyOf(S.cfg.day)).some(function(g) {
 return g && g.status === "play" && (g.best || Array.isArray(g.alts) && g.alts.length);
 });
 } catch (_e) {
@@ -63778,6 +63782,13 @@ return skipped.length ? '<div class="apMuted" style="padding:6px 0">Not booked (
 function movedHtmlOf(moved) {
 return moved && moved.length ? '<div class="apMuted" style="padding:6px 0">Booked on the line of now: ' + moved.map(esc).join(" · ") + "</div>" : "";
 }
+/* a match that stands twice in the slip is booked once: SportyBet refuses a slip with two legs of one match */
+function onceEach(list, skipped) {
+  var seen = Object.create(null); return list.filter(function (g) {
+    var k = g && g.best && g.best.book, id = (/\d+$/.exec(String(k && k.eventId || g && g.value || "")) || [""])[0]; if (!id) return true;
+    if (seen[id]) { skipped.push(legName(g) + " (stands twice in the slip)"); return false; } seen[id] = 1; return true;
+  });
+}
 function preflightLegs(snapshot) {
 var candidates = [], skipped = [];
 snapshot.forEach(function(g) {
@@ -63793,7 +63804,8 @@ var marketEligibility = typeof getLeagueMarketEligibility === "function" && mark
 if (!b || !_identP || !_identP.ok || _identP.key !== marketKey) skipped.push(name + " (market label and stored key are inconsistent)"); else if (_rejP && _rejP !== "incomplete_book") skipped.push(name + " (candidate is not bookable: " + _rejP + ")"); else if (!marketKey || allowed && !allowed.has(marketKey) || typeof getLeagueMarketEligibility === "function" && (!marketEligibility || !marketEligibility.playable)) skipped.push(name + " (market is not eligible for this league/format)"); else if (!k || !k.eventId || !k.marketId || !k.specifier || !k.outcomeId) skipped.push(name + " (" + (g.noBook || "no complete SportyBet selection") + ")"); else if (!kickoffCheck.ok) skipped.push(name + " (" + kickoffCheck.reason + ")"); else candidates.push(g);
 });
 return {
-candidates: candidates,
+/* LOCKED NOTE #1104: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+candidates: onceEach(candidates, skipped),
 skipped: skipped
 };
 }
@@ -64117,6 +64129,8 @@ function bkKeep(list) { var b = list.length ? list[list.length - 1].batch : null
 /* LOCKED NOTE #985: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function bkCut(a) { return !Array.isArray(a) ? [] : a.length > 51 ? a.slice(0, 50).concat("+" + (a.length - 50) + " more") : a; }
 function bkAdd(code, label, legs, batch, out, moved) {
+  /* LOCKED NOTE #1103: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (!codesLost.bk) bkLoad(); /* another tab may have booked since: its codes stay */
 BK.codes.push({
 code: String(code),
 ts: Date.now(),
@@ -64304,7 +64318,7 @@ for (var i = RND.codes.length - 1; i >= 0; i--) {
 var c = RND.codes[i], lines = (c.legs || []).map(function(l, j) {
 return j + 1 + ". " + esc(l);
 }).join("<br>");
-html += '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">Random code #' + (i + 1) + " · " + (c.legs || []).length + " game" + ((c.legs || []).length === 1 ? "" : "s") + "</div>" + '<div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(c.code) + "</div>" + '<details style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + lines + "</div></details>" + movedHtmlOf(c.moved) + skipHtmlOf(c.out || []) + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
+html += '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">Random code #' + (i + 1) + " · " + (c.legs || []).length + " game" + ((c.legs || []).length === 1 ? "" : "s") + "</div>" + '<div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(c.code) + "</div>" + (lines ? '<details style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + lines + "</div></details>" : "") + movedHtmlOf(c.moved) + skipHtmlOf(c.out || []) + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
 }
 el.innerHTML = codesLostHtml() + html;
 }
@@ -64344,6 +64358,9 @@ m.btn.disabled = false;
 m.btn.textContent = multiMode ? multiGoText() : m.old;
 }
 }
+/* a slip that is being booked is finished: a half of it with codes and a half without helps nobody. That the page shows another one by now is said */
+/* LOCKED NOTE #1100: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function goneOn(m) { return slipChanged(m) ? '<div class="apNote">The slip on the page changed while this ran; these codes are for the slip you tapped.</div>' : ""; }
 function slipChanged(m) {
 return !sameSlip(m.key, slipSnapshotKey(makeSlipSnapshot(ctx.tableSel || [])));
 }
@@ -64392,7 +64409,7 @@ return legLine(v.game);
 told = skipped.length; /* its games belong to this code, not to the next */ cards.push('<div class="apNote" style="color:#d92d2a">Code ' + (c + 1) + " of " + chunks.length + " (" + ch.length + " game" + (ch.length === 1 ? "" : "s") + ", " + esc(range) + ") could not be booked: " + esc(e && e.message ? e.message : e) + "</div>");
 }
 /* LOCKED NOTE #739: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-m.out.innerHTML = '<div class="apMuted" style="padding:4px 0">' + (accepted.length - gone) + " valid game" + (accepted.length - gone === 1 ? "" : "s") + " → " + okCodes + "/" + chunks.length + " code" + (chunks.length === 1 ? "" : "s") + " booked" + (skipped.length ? " · " + skipped.length + " skipped" : "") + (noTime ? " · " + noTime + " without a kickoff time placed last" : "") + (okCodes ? " · codes are in Booked codes below" : "") + "</div>" + cards.join("") + skipHtmlOf(skipped);
+m.out.innerHTML = '<div class="apMuted" style="padding:4px 0">' + (accepted.length - gone) + " valid game" + (accepted.length - gone === 1 ? "" : "s") + " → " + okCodes + "/" + chunks.length + " code" + (chunks.length === 1 ? "" : "s") + " booked" + (skipped.length ? " · " + skipped.length + " skipped" : "") + (noTime ? " · " + noTime + " without a kickoff time placed last" : "") + (okCodes ? " · codes are in Booked codes below" : "") + "</div>" + goneOn(m) + cards.join("") + skipHtmlOf(skipped);
 }
 } catch (e) {
 m.out.innerHTML = '<div class="apNote" style="color:#d92d2a">Could not split: ' + esc(e && e.message ? e.message : e) + "</div>" + skipHtmlOf(skipped);
@@ -64431,6 +64448,7 @@ return;
 var pick = shuffled(pool).slice(0, n);
 if (m.btn) m.btn.textContent = "Booking " + pick.length + " random leg" + (pick.length === 1 ? "" : "s") + "…";
 var asked = pick.length, booked = await bookSafe(pick, skipped, m.out), code = booked.code; pick = booked.legs;
+if (!codesLost.rnd) rndLoad(); /* another tab may have booked since: its codes stay */
 pick.forEach(function(v) {
 RND.used[bookIdOf(v.game)] = Date.now();
 });
@@ -64447,7 +64465,7 @@ rndSave();
 renderRand();
 /* LOCKED NOTE #895: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 var left = pool.length - asked; /* a game that SportyBet refused is not left over */
-m.out.innerHTML = '<div class="apMuted" style="padding:4px 0">Random code booked · ' + pick.length + " game" + (pick.length === 1 ? "" : "s") + " · " + left + " unused valid game" + (left === 1 ? "" : "s") + " left" + (skipped.length ? " · " + skipped.length + " skipped" : "") + "</div>" + movedHtmlOf(booked.moved) + skipHtmlOf(skipped);
+m.out.innerHTML = '<div class="apMuted" style="padding:4px 0">Random code booked · ' + pick.length + " game" + (pick.length === 1 ? "" : "s") + " · " + left + " unused valid game" + (left === 1 ? "" : "s") + " left" + (skipped.length ? " · " + skipped.length + " skipped" : "") + "</div>" + goneOn(m) + movedHtmlOf(booked.moved) + skipHtmlOf(skipped);
 updateMultiHint();
 } catch (e) {
 m.out.innerHTML = '<div class="apNote" style="color:#d92d2a">Could not book random picks: ' + esc(e && e.message ? e.message : e) + "</div>" + skipHtmlOf(skipped);
@@ -64460,6 +64478,7 @@ rndLoad();
 renderRand();
 bkLoad();
 renderBookings();
+if (!ctx.codesHeard && root.addEventListener) { ctx.codesHeard = true; root.addEventListener("storage", function (e) { if (!e) return; if (e.key === BK_KEY) { bkLoad(); renderBookings(); } else if (e.key === RND_KEY) { rndLoad(); renderRand(); updateMultiHint(); } }); } /* booked or cleared in another tab */
 var bw = $("apBookingsWrap");
 if (bw) bw.addEventListener("click", function(e) {
 var b = e.target && e.target.closest ? e.target.closest('[data-act="bk-clear"]') : null;
@@ -78478,18 +78497,23 @@ return true;
 return false;
 }
 }
-var statusSeen = null;
+var statusSeen = null, owed = {};
+/* a message that could not be shown (not allowed yet) is tried again for an hour */
+/* LOCKED NOTE #1109: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function tell(k, title, body) { owed[k] = { at: Date.now(), title: title, body: body }; pay(k); }
+function pay(k) { var o = owed[k]; if (!o || o.busy) return; if (Date.now() - o.at > 36e5 || window.__appPushOn) { delete owed[k]; return; } o.busy = true; notify("settled", o.title, o.body, "settled-" + k).then(function (ok) { o.busy = false; if (ok && owed[k] === o) delete owed[k]; }); }
 function settledWatch() {
 try {
+Object.keys(owed).forEach(pay);
 var cur = {}, first = statusSeen === null;
 if (first) statusSeen = {};
 active().forEach(function(p) {
 var k = sigOf(p) || p.eventId + "|" + p.marketKey, st = String(p.resultStatus || "pending").toLowerCase();
 cur[k] = st;
 var was = statusSeen[k];
-if (!first && was === "pending" && /^(win|loss|push)$/.test(st)) notify("settled", (st === "win" ? "✅ WIN" : st === "loss" ? "❌ LOSS" : "➖ PUSH") + " · " + pickLabel(p), matchLabel(p), "settled-" + k);
+if (!first && was === "pending" && /^(win|loss|push)$/.test(st)) tell(k, (st === "win" ? "✅ WIN" : st === "loss" ? "❌ LOSS" : "➖ PUSH") + " · " + pickLabel(p), matchLabel(p));
 /* LOCKED NOTE #857: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-else if (!first && /^(win|loss|push)$/.test(String(was)) && /^(win|loss|push)$/.test(st) && was !== st && !/manual|^$/i.test(String(p.settledBy || p.settlementSource || ""))) notify("settled", "Corrected: " + (st === "win" ? "✅ WIN" : st === "loss" ? "❌ LOSS" : "➖ PUSH") + " · " + pickLabel(p), matchLabel(p) + " · the final score changed an early result", "settled-" + k);
+else if (!first && /^(win|loss|push)$/.test(String(was)) && /^(win|loss|push)$/.test(st) && was !== st && !/manual|^$/i.test(String(p.settledBy || p.settlementSource || ""))) tell(k, "Corrected: " + (st === "win" ? "✅ WIN" : st === "loss" ? "❌ LOSS" : "➖ PUSH") + " · " + pickLabel(p), matchLabel(p) + " · the final score changed an early result");
 });
 statusSeen = cur;
 } catch (e) {}
@@ -86362,9 +86386,10 @@ return out;
   "use strict";
   var IDS = { trackerCopyDataBtn: "Copy the whole Learning page / report now?" };
   document.addEventListener("click", function (ev) {
-    var t = ev.target && ev.target.closest ? ev.target.closest("#trackerCopyDataBtn") : null;
+    /* LOCKED NOTE #1102: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    var t = ev.target && ev.target.closest ? ev.target.closest("#trackerCopyDataBtn, [onclick*='CopyEntireLearningPage']") : null;
     if (!t) return;
-    if (window.confirm(IDS[t.id] || "Copy now?")) return;
+    if (window.confirm(IDS[t.id] || "Copy the whole Learning page now?")) return;
     ev.preventDefault(); ev.stopPropagation(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
   }, true);
 })();
@@ -86503,7 +86528,8 @@ return orig(msg);
       var g = groups.get(r.match); if (!g) groups.set(r.match, g = []);
       g.push(r);
     });
-    var list = Array.from(groups.values()).map(function (g) { return { rows: g, at: matchTime(g) }; })
+    /* LOCKED NOTE #1107: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    var list = Array.from(groups.values()).map(function (g) { return { rows: g, at: matchTime(g) }; }).filter(function (g) { return isFinite(g.at); /* without a day it has no place in the order */ })
       .sort(function (a, b) { return a.at - b.at; });
     var st = newStats(), dis = [], recOld = { w: 0, l: 0 }, recNew = { w: 0, l: 0 }, recShown = { w: 0, l: 0 }, compared = 0;
     var i = 0, added = 0;
@@ -86617,6 +86643,8 @@ while (added < list.length) list[added++].rows.forEach(function (r) { addRow(st,
   function save(pos) { try { localStorage.setItem(KEY, JSON.stringify({ x: pos.x, y: pos.y })); } catch (_e) {} }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   async function refreshToNewest(btn) {
+    /* LOCKED NOTE #1108: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (btn.disabled) return; /* one at a time */
     btn.disabled = true; btn.classList.add("fabSpin"); var got = false, full = false; /* LOCKED NOTE #771: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     try {
       var sw = navigator.serviceWorker, ctl = sw && sw.controller;
@@ -87011,7 +87039,7 @@ html.v4-flow #v4TopStrip{display:block}
   window[P + "ApDone"] = function (body) { show("ap", NAME + " Auto Parlay finished", String(body || "Run finished"), P + "-ap-done"); };
   setTimeout(function () { if (perm() === "granted") ensurePush(false).then(function () { sendWatch(); }); }, 6000);
   function panel() {
-    var old = document.getElementById("appNotifyPanel"); if (old) { old.remove(); redraw = null; return; }
+    var old = document.getElementById("appNotifyPanel"); if (old) { if (old._shut) old._shut(); else old.remove(); redraw = null; return; }
     var c = cfg(), d = document.createElement("div");
     d.id = "appNotifyPanel";
     d.setAttribute("style", "position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 64px);z-index:2147483001;background:#111827;color:#fff;border:1px solid #374151;border-radius:12px;padding:14px;font:14px/1.4 -apple-system,system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.5)");
@@ -87021,7 +87049,7 @@ html.v4-flow #v4TopStrip{display:block}
       return "Permission: <b>" + (p === "granted" ? "allowed" : p === "denied" ? "blocked in phone settings" : p === "unsupported" ? "not available here (open the Home Screen app)" : "not asked yet") + "</b><br>Background: " + bg;
     };
     var goText = function () { var p = perm(); return p === "granted" ? (push.on ? "Send test from the server" : "Turn on background notifications") : p === "denied" ? "Blocked in phone settings" : "Enable notifications"; };
-    d.innerHTML = "<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\"><b>🔔 Notifications · " + NAME + "</b><button type=\"button\" data-x style=\"background:none;border:0;color:#fff;font-size:20px\">×</button></div>" +
+    d.innerHTML = "<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\"><b>🔔 Notifications · " + NAME + "</b><button type=\"button\" data-x aria-label=\"Close notifications\" style=\"background:none;border:0;color:#fff;font-size:20px\">×</button></div>" +
       "<div data-st style=\"font-size:12px;color:#cbd5e1;margin-bottom:6px\">" + stateHtml() + "</div>" +
       /* LOCKED NOTE #199: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       "<label style=\"display:flex;gap:8px;align-items:center;margin:6px 0;color:#fff!important\"><input type=\"checkbox\" data-k=\"settled\"" + (c.settled ? " checked" : "") + "> Pick settled (win / loss / push)</label>" +
@@ -87032,7 +87060,9 @@ html.v4-flow #v4TopStrip{display:block}
     var msg = d.querySelector("[data-msg]");
     /* LOCKED NOTE #746: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     redraw = function () { d.querySelector("[data-st]").innerHTML = stateHtml(); d.querySelector("[data-go]").textContent = goText(); };
-    d.querySelector("[data-x]").onclick = function () { d.remove(); redraw = null; };
+    var from = document.activeElement, x = d.querySelector("[data-x]"), key = function (e) { if (e.key === "Escape") { e.stopPropagation(); shut(); } }, shut = d._shut = function () { if (document.removeEventListener) document.removeEventListener("keydown", key, true); d.remove(); redraw = null; try { if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); } catch (_f) {} };
+    /* LOCKED NOTE #1110: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Notifications"); if (document.addEventListener) document.addEventListener("keydown", key, true); x.onclick = shut; try { x.focus({ preventScroll: true }); } catch (_f) {}
     Array.prototype.forEach.call(d.querySelectorAll("[data-k]"), function (el) { el.onchange = function () { var o = cfg(); o[el.getAttribute("data-k")] = el.checked; saveCfg(o); if (el.getAttribute("data-k") === "settled" && push.on) ensurePush(true); }; });
     d.querySelector("[data-go]").onclick = async function () {
       if (push.testing) { msg.textContent = "The last test is still running."; return; } push.testing = true;
@@ -87285,7 +87315,8 @@ html.v4-flow #v4TopStrip{display:block}
       var act = actualText(p, home, away);
       if (!act && lv) { var h = Number(lv.homeScore != null ? lv.homeScore : lv.home), a = Number(lv.awayScore != null ? lv.awayScore : lv.away); if (bbLiveTeamAIsAway(p)) { var h0 = h; h = a; a = h0; } act = Number.isFinite(h) && Number.isFinite(a) ? "Live : " + h + " - " + a : "Live"; }
       return {
-        matchKey: String(p.eventId || (home + "|" + away + "|" + new Date(t || 0).toISOString().slice(0, 10))),
+        /* LOCKED NOTE #1111: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        matchKey: String(p.eventId || (home + "|" + away + "|" + (Math.abs(Number(t) || 0) < 8e15 ? new Date(Number(t) || 0).toISOString().slice(0, 10) : ""))),
         t: t, league: String(p.league || ""), leagueLabel: p.league ? niceLeague(p.league) : "Other",
         match: home + " vs " + away, pick: pickText(p, home, away), actual: act,
         status: TableView.isVoid(p) ? "void" : /^(win|loss|push|void)$/.test(st) ? st : lv ? "live" : "pending",
@@ -87440,7 +87471,8 @@ html.v4-flow #v4TopStrip{display:block}
     busy = (async function () {
       var ctl = new AbortController(), stop = setTimeout(function () { ctl.abort(); }, 15000);
       /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-      try { var r = await fetch(String(window.BRAIN_WATCH_CFG.base()).replace(/\/+$/, "") + window.BRAIN_WATCH_CFG.path + "?brain=1", { credentials: "omit", signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); var f = await r.json(); if (!f || f.v !== 1 || !(f.at > 0) || ["games", "need", "learnt", "enough", "picks", "graded", "won", "waiting"].some(function (k) { return f[k] !== undefined && f[k] !== null && !(typeof f[k] === "number" && isFinite(f[k])); }) || ["gain", "se", "goal"].some(function (k) { return f[k] !== undefined && f[k] !== null && !(typeof f[k] === "number" && isFinite(f[k])); }) || f.gain !== undefined && f.gain !== null && !(f.goal > 0)) throw new Error("not a status file"); st.file = f; st.at = Date.now(); st.error = null; }
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      try { var r = await fetch(String(window.BRAIN_WATCH_CFG.base()).replace(/\/+$/, "") + window.BRAIN_WATCH_CFG.path + "?brain=1", { credentials: "omit", signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); var f = await r.json(); if (!f || f.v !== 1 || !(f.at > 0) || f.at > Date.now() + 6e5 /* a time that is still to come says nothing about the last run */ || ["games", "need", "learnt", "enough", "picks", "graded", "won", "waiting"].some(function (k) { return f[k] !== undefined && f[k] !== null && !(typeof f[k] === "number" && isFinite(f[k])); }) || ["gain", "se", "goal"].some(function (k) { return f[k] !== undefined && f[k] !== null && !(typeof f[k] === "number" && isFinite(f[k])); }) || f.gain !== undefined && f.gain !== null && !(f.goal > 0)) throw new Error("not a status file"); st.file = f; st.at = Date.now(); st.error = null; }
       catch (e) { st.error = String(e && e.message || e); } finally { clearTimeout(stop); busy = null; }
       return st.file;
     })();

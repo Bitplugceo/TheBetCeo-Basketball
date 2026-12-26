@@ -1,4 +1,20 @@
 /* Checks for the fixes made from the owner's list of 2,475 issues ("Audit issue N" in LOCKED-NOTES.md). Made-up data only, nothing is sent anywhere. */
+/* LOCKED NOTE #1112 (LOCKED #1112): issue 1975, a status of the brain dated in the future. */
+/* LOCKED NOTE #1111 (LOCKED #1111): issue 1974, one pick with a date that can not be. */
+/* LOCKED NOTE #1110 (LOCKED #1110): issue 1972, the panel of the notifications. */
+/* LOCKED NOTE #1109 (LOCKED #1109): issue 1970, a settled pick that could not be told. */
+/* LOCKED NOTE #1108 (LOCKED #1108): issue 1955, two taps on the refresh button. */
+/* LOCKED NOTE #1107 (LOCKED #1107): issue 1953, a match without a day in the test of the lock. */
+/* LOCKED NOTE #1106 (LOCKED #1106): issue 1952, a random code without games. */
+/* LOCKED NOTE #1105 (LOCKED #1105): issue 1951, the switch to all picks. */
+/* LOCKED NOTE #1104 (LOCKED #1104): issue 1949, a match that stands twice in the slip. */
+/* LOCKED NOTE #1103 (LOCKED #1103): issue 1948, codes booked in two tabs. */
+/* LOCKED NOTE #1102 (LOCKED #1102): issue 1946, the button on the Learning page that copies it all. */
+/* LOCKED NOTE #1101 (LOCKED #1101): issue 1940, a very long question at the lock. */
+/* LOCKED NOTE #1100 (LOCKED #1100): issue 1935, a slip that changes while its codes are booked. */
+/* LOCKED NOTE #1099 (LOCKED #1099): issue 1933, what the small number of requests counts. */
+/* LOCKED NOTE #1098 (LOCKED #1098): issue 1931, an empty debug log with a level chosen. */
+/* LOCKED NOTE #1097 (LOCKED #1097): issue 1891, the word at the end of a background run. */
 /* LOCKED NOTE #1096 (LOCKED #1096): issue 1710, the address of a phone for notifications. */
 /* LOCKED NOTE #1095 (LOCKED #1095): issue 1675, one bad answer of GitHub to the clock. */
 /* LOCKED NOTE #1094 (LOCKED #1094): issue 1654, a bucket that is not there. */
@@ -578,7 +594,7 @@ if (html.includes("function bkSave()")) { const L = {}, mk = (full) => new Funct
   const fo = text("forgetAll"); ok("forgetting the predictions keeps the booking codes, and says so", !/(rnd|bk)Reset\(\)/.test(fo) && /settings and booking codes stay/.test(fo)); ok("clearing the slip keeps them too", !/(rnd|bk)Reset\(\)/.test(text("clearAll", [...html.matchAll(/function\s+clearAll\s*\(/g)].length - 1))); }
 /* a result that was called too early */
 { const src = there("app/phone.html") ? file("app/phone.html") : html, cut = (at) => { for (let e = src.indexOf("}", at); e > 0 && e < at + 6000; e = src.indexOf("}", e + 1)) { const s = src.slice(at, e + 1); try { new Function("return (" + s + ")"); return s; } catch (_e) {} } return ""; }, all = [...src.matchAll(/function\s+settledWatch\s*\(/g)].map((m) => cut(m.index)); let on = 0;
-  for (const code of all) for (const pushOn of [false, true]) { const told = [], P = [{ s: "pending", settledBy: "worker", resultStatus: "pending" }], set = (v) => { P[0].s = P[0].resultStatus = v; w(); }, w = new Function("push", "picks", "active", "sigOf", "keyOf", "statusOf", "show", "notify", "pickLabel", "matchLabel", "P", "watchItem", "var seen = null, statusSeen = null; return (" + code + ")")({ on: pushOn }, () => P, () => P, () => "k", () => "k", (p) => p.s, (_k, t) => told.push(t), (_k, t) => told.push(t), () => "OVER 40", () => "A v B", "x", () => false);
+  for (const code of all) for (const pushOn of [false, true]) { const told = [], P = [{ s: "pending", settledBy: "worker", resultStatus: "pending" }], set = (v) => { P[0].s = P[0].resultStatus = v; w(); }, w = new Function("push", "picks", "active", "sigOf", "keyOf", "statusOf", "show", "notify", "pickLabel", "matchLabel", "P", "watchItem", "tell", "pay", "var seen = null, statusSeen = null, owed = {}; return (" + code + ")")({ on: pushOn }, () => P, () => P, () => "k", () => "k", (p) => p.s, (_k, t) => told.push(t), (_k, t) => told.push(t), () => "OVER 40", () => "A v B", "x", () => false, (_k, t) => told.push(t), () => {});
     w(); set("win"); set("loss"); w(); if (!told.length) continue; on++; same("the win and its correction are told once each", told.map((t) => t.replace(/ .*/, "") + (/LOSS/.test(t) ? "L" : "W")), ["✅W", "Corrected:L"]); if (!there("app/phone.html")) { P[0].settledBy = "manual"; set("win"); same("your own correction is not told to you", told.length, 2); } }
   ok("there is a watch that knows a correction", on >= all.length); }
 /* another day while the ready games are filled in */
@@ -934,4 +950,45 @@ if (there("worker/picks.js") && !there("app/phone.html")) ok("a word of the lang
 { const all = fs.readdirSync(new URL("../.github/workflows/", import.meta.url)).filter((f) => /\.yml$/.test(f)), y = (f) => file(".github/workflows/" + f), dep = all.find((f) => /^deploy-.*worker\.yml$/.test(f)); ok("one bad answer never starts a second clock", /for i in 1 2 3; do N=\$\(gh api/.test(y("clock.yml")) && /N="\$\{N:-0\}"/.test(y("clock.yml")));
   if (!/BB_WORKER_BASE_URL/.test(y(dep))) { const { spawnSync } = await import("node:child_process"), t = y(dep), one = /NAME="\$\(sed[^\n]*/.exec(t)[0], two = /URL="\$\(grep -Eo "https[^\n]*/.exec(t)[0], os = await import("node:os"), d = fs.mkdtempSync(os.tmpdir() + "/dep-"); fs.writeFileSync(d + "/wrangler.toml", 'name = "my-engine"\n'); fs.writeFileSync(d + "/deploy.txt", "see https://other.someone.workers.dev\nhttps://my-engine.someone.workers.dev\n"); const r = spawnSync("bash", ["-c", one + "\n" + two.replace("/tmp/deploy.txt", d + "/deploy.txt") + '\necho "$URL"'], { cwd: d }); same("the deploy takes its own address", String(r.stdout).trim(), "https://my-engine.someone.workers.dev"); fs.rmSync(d, { recursive: true }); }
   const t = all.find((f) => f === "tests.yml") || "page-tests.yml"; ok("every test runs, also after one that failed", there("app/phone.html") ? (y(t).match(/if: \$\{\{ !cancelled\(\) \}\}/g) || []).length > 5 : /\|\| bad="\$bad /.test(y(t)) && /::error::failed:\$bad/.test(y(t))); }
+
+/* batch 19 */
+{ const take19 = (src, name) => { const i = src.search(new RegExp("(async )?function " + name.replace(/[()]/g, "\\$&") + (/\(/.test(name) ? "" : "\\("))); if (i < 0) return ""; let j = src.indexOf("{", src.indexOf(")", i)), n = 0; for (;; j++) { if (src[j] === "{") n++; else if (src[j] === "}" && !--n) break; } return src.slice(i, j + 1); };
+if (there("tools/run-end.js")) { const said = [], m = {}; new Function("module", file("tools/run-end.js"))(m); m.exports.endRun({ games: 0, unread: "a\n::error::b\r\nc" }, (t) => said.push(t)); same("the word at the end of a run stays on one line", [said.length, /[\r\n]/.test(said[0] || "\n")], [1, false]); same("what could not be saved always has a name", m.exports.runFault({ games: 1, saves: [{ made: 1, kept: 0 }] }), "None of the predictions could be saved."); }
+if (/function _render\(|emptyMsg/.test(html)) ok("an empty log is called empty at every level", /const emptyMsg = _log\.length\s*(?:\/\* LOCKED[^*]*\*\/\s*)*\? "No entries at this level\." *\n? *: "No log entries yet/.test(html));
+if (/UsageBadge" title/.test(html)) ok("the badge names what it counts", /UsageBadge" title="Cloudflare worker requests today \(the whole account this engine runs on, UTC day\)"/.test(html) && !/all five engines, UTC day/.test(html));
+/* the slip and its codes */
+if (/function onceEach\(/.test(html)) {
+  const once = new Function("legName", take19(html, "onceEach") + "; return onceEach;")((g) => g.value), g = (v, e) => ({ value: v, best: { book: e ? { eventId: e } : null } }), out = [];
+  same("a match that stands twice in the slip is booked once and named", [once([g("a", "sr:match:1"), g("sr:match:1", null), g("b", "sr:match:2"), g("x", null), g("x", null)], out).length, out.length], [4, 1]);
+  const gone = new Function("slipChanged", take19(html, "goneOn") + "; return goneOn;"); ok("a slip that changed while it was booked is told", /these codes are for the slip you tapped/.test(gone(() => true)({})) && gone(() => false)({}) === "" && (html.match(/ \+ goneOn\(m\)/g) || []).length === 2);
+  /* two tabs, one storage */
+  { const store = {}, tab = () => { const root = { localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } } }, i = html.search(/var BK = \{\s*codes: \[\]/); const max = /BK_MAX = (\d+)/.exec(html)[1];
+      return new Function("root", "renderBookings", "var BK = { codes: [] }, BK_KEY = 'K', BK_MAX = " + max + ", bkBatchSeq = 0, codesLost = {};\n" + ["bkClean", "bkLoad", "bkSave", "bkKeep", "bkCut", "bkAdd"].map((n) => take19(html, n)).join("\n") + "\nreturn { add: function (c) { bkAdd(c, c, ['a leg'], c, [], []); }, all: function () { return BK.codes.map(function (x) { return x.code; }); }, load: bkLoad, i: " + i + " };")(root, () => {}); };
+    const a = tab(), b = tab(); a.load(); b.load(); a.add("AAA"); b.add("BBB"); a.add("CCC"); same("a code that was booked in another tab stays", JSON.parse(store.K).codes.map((x) => x.code), ["AAA", "BBB", "CCC"]);
+    ok("the other tab shows it, and what was cleared there", /addEventListener\("storage", function \(e\) \{ if \(!e\) return; if \(e\.key === BK_KEY\) \{ bkLoad\(\); renderBookings\(\); \} else if \(e\.key === RND_KEY\) \{ rndLoad\(\); renderRand\(\); updateMultiHint\(\); \} \}\)/.test(html) && /if \(!codesLost\.rnd\) rndLoad\(\);/.test(html)); }
+  if (!/function afOwnSide|function bzOwnSide/.test(html)) ok("a line read from SportyBet itself is marked so", /\bsure: (sure|check\.sr === true|fresh\.own === true|!!data && data\.own === true)/.test(html));
+  ok("the switch to all picks stands only over picks", /ctx\.shown = groups\.length;/.test(html) && /anyPlay = ctx\.shown > 0 && scopeGames\(/.test(html));
+  ok("a random code without games shows no list", /\(lines \? ('|")<details/.test(html));
+  /* which rule picks the lock: a match without a day is left out of the test */
+  { const i = html.indexOf('<script id="lock-rank-v1">'), w = {}; let src = html.slice(html.indexOf("\n", i), html.indexOf("</scr" + "ipt>", i)); new Function("window", "globalThis", "self", src)(w, w, w); const L = Object.values(w).find((x) => x && typeof x.backtest === "function");
+    const rows = (n, at) => Array.from({ length: n }, (_, k) => ["a", "b"].map((m, j) => ({ match: String(at ? "d" + k : "u" + k), at: at ? 1.7e12 + k * 864e5 : NaN, market: m, league: "x", p: j ? .6 : .55, grade: "B", result: j ? "win" : "loss", eligible: true }))).flat();
+    ok("a match without a day changes nothing in the test of the lock", !!L && JSON.stringify(L.backtest(rows(30, 1))) === JSON.stringify(L.backtest(rows(30, 1).concat(rows(30, 0))))); }
+}
+/* the results: a date that is none empties nothing */
+if (/8e15 \? new Date\(/.test(html)) { const k = /\((Math\.abs\(Number\(t\) \|\| 0\) < 8e15 \? new Date\(Number\(t\) \|\| 0\)\.toISOString\(\)\.slice\(0, 10\) : "")\)/.exec(html)[1], day = new Function("t", "return " + k); same("a date that can not be is no date", [day(1e20), day(0), day(NaN), day(1.7e12)], ["", "1970-01-01", "1970-01-01", "2023-11-14"]); }
+else ok("the results name a day only through a check", there("app/phone.html"));
+/* the notifications */
+{ const src = take19(html, "tell(k, title, body)") + "\n" + take19(html, "pay(k)"), said = []; let may = false, now = 1e12;
+  const show = (kind, title) => { said.push(title); return Promise.resolve(may); }, api = new Function("show", "notify", "cfg", "P", "Date", "window", "var owed = {}; " + src + "; return { tell: tell, again: function () { Object.keys(owed).forEach(pay); }, left: function () { return Object.keys(owed).length; } };")(show, show, () => ({ settled: true }), "x", { now: () => now }, {});
+  api.tell("k", "WIN", "b"); await new Promise((r) => setTimeout(r, 5)); may = true; api.again(); await new Promise((r) => setTimeout(r, 5)); api.again(); await new Promise((r) => setTimeout(r, 5)); same("a settled pick that could not be told is told when it can be, once", [said.length, api.left()], [2, 0]);
+  may = false; api.tell("z", "LOSS", "b"); await new Promise((r) => setTimeout(r, 5)); now += 2 * 36e5; api.again(); same("but not hours later", [said.length, api.left()], [3, 0]); }
+ok("the notifications panel can be closed with a key and has a name", /data-x aria-label=\\"Close notifications\\"/.test(html) && /e\.key === "Escape"\) \{ e\.stopPropagation\(\); shut\(\); \}/.test(html) && /d\.setAttribute\("role", "dialog"\)/.test(html));
+ok("the refresh button works one at a time", /async function refreshToNewest\(btn\) \{\s*(?:\/\* LOCKED[^*]*\*\/\s*)*if \(btn\.disabled\) return;/.test(html));
+ok("every button that copies the page asks first", /ev\.target\.closest\("#trackerCopyDataBtn, \[/.test(html));
+if (there("shared/brain-watch.js")) ok("a status of the brain from the future is refused", /f\.at > Date\.now\(\) \+ 6e5/.test(file("shared/brain-watch.js")));
+/* the PIN question: read as far as it can matter */
+{ const f = there("worker/engine-lock.js") ? "worker/engine-lock.js" : "new-worker.js", src = file(f), shortText = new Function(take19(src, "shortText") + "; return shortText;")(); let given = 0; const long = new ReadableStream({ pull(c) { given++; c.enqueue(new TextEncoder().encode("x".repeat(100))); if (given > 1000) c.close(); } });
+  const t = await shortText({ body: long, text: async () => "" }, 200); ok("a long question at the lock is not read to its end", t.length === 200 && given < 10, given); same("a short one is whole", await shortText(new Request("https://x.example/", { method: "POST", body: '{"pin":"é"}' }), 200), '{"pin":"é"}');
+ }
+}
 console.log(good + " passed, " + bad + " failed"); process.exit(bad ? 1 : 0);

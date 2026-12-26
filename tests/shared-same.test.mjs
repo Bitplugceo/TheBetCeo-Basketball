@@ -3,7 +3,7 @@
 import fs from "node:fs"; import { createHash } from "node:crypto";
 const SAME = {
   "absences.js": "aca873ad4d56a998",
-  "brain-watch.js": "850a5f99a913a94a",
+  "brain-watch.js": "b79dbae148ac4b55",
   "data-quality.js": "961e08fc6a452c4d",
   "decided.js": "6a078e98e5a9bbd9",
   "edge-lab.js": "e5c826024e86e83e",
