@@ -4481,3 +4481,39 @@ Before: In Results: choose only ATP, and on a day without ATP it shows all leagu
 Now: They stay chosen on a day without their games.  
 Where: `index.html`  
 Behaviour test: `tests/list-fixes.test.mjs`
+
+**#859 Audit issue 428: a second Military Raid while a slow part of the first still runs**  
+Before: Military Raid can be started a second time while a slow part of the first is still running.  
+Now: It does not start: the message says that the raid is still in progress. A part that hangs lets go after a minute.  
+Where: `shared/raid.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#860 Audit issue 429: Military Raid and a phone that thinks it is offline**  
+Before: Military Raid says FAILED when the phone thinks it is offline, though the server did answer.  
+Now: A raid that got its answers says COMPLETE, whatever the phone thinks of its connection.  
+Where: `shared/raid.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#861 Audit issue 516: the price in the money check**  
+Before: The money check can use the price of a closed line that nobody could bet on. The predictions do not use it.  
+Now: A closed line has no price: the next one that was really open is taken. Football takes its price from the pick itself.  
+Where: `tools/money-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#862 Audit issue 541: two pushes shortly after each other**  
+Before: Two pushes shortly after each other can end with the older version live. Only ice hockey is protected.  
+Now: One deploy at a time, so the older one never ends last. Ice hockey had this right already.  
+Where: `.github/workflows/deploy-worker.yml`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#863 Audit issue 543: a key that you delete on GitHub**  
+Before: When you delete the PIN or the Cloudbet key on GitHub, the old one keeps working on the server. Only basketball and ice hockey also clear it.  
+Now: The Cloudbet key leaves the server at the next deploy too. A PIN given earlier stays on, so the engine is never open by accident, and the message now says so.  
+Where: `.github/workflows/deploy-worker.yml`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#864 Audit issue 548: jobs on GitHub that hang**  
+Before: Several GitHub jobs have no time limit; one that hangs runs for up to 6 hours.  
+Now: Every job and every question to a server has a time limit.  
+Where: `.github/workflows/deploy-worker.yml`  
+Behaviour test: `tests/list-fixes.test.mjs`
