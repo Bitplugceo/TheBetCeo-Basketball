@@ -7,7 +7,7 @@ ok("a failed run counts as started, a cancelled or skipped one does not", !late(
 ok("a run that waits or runs now is not started twice", !late(hour, [run(1.9, { status: "in_progress", conclusion: null })], now) && !late(hour, [run(3, { status: "queued", conclusion: null })], now));
 ok("a run stuck for a day does not block the job for ever", late(hour, [run(25, { status: "in_progress", conclusion: null })], now));
 ok("once a day, after its hour", late(day, [run(20, { display_title: "Backtest: daily" })], now) && !late(day, [run(5.5, { display_title: "Backtest: daily" })], now) && late(day, [run(6.2, { display_title: "Backtest: daily" })], now));
-ok("before its hour yesterday's run is enough", !late(day, [run(5, { display_title: "Backtest: daily" })], Date.UTC(2026, 11, 22, 4)) && late(day, [run(36, { display_title: "Backtest: daily" })], Date.UTC(2026, 11, 22, 4)));
+ok("before its hour yesterday's run is enough", !late(day, [run(29, { display_title: "Backtest: daily" })], Date.UTC(2026, 11, 22, 4)) && late(day, [run(36, { display_title: "Backtest: daily" })], Date.UTC(2026, 11, 22, 4)));
 ok("a replay after a push is not the daily backtest", late(day, [run(1, { display_title: "Backtest: replay" })], now));
 const yml = (f) => fs.readFileSync(new URL("../.github/workflows/" + f, import.meta.url), "utf8");
 for (const [f, j] of Object.entries(JOBS)) { const t = yml(f); ok(f + " can be started by the clock", t.includes("workflow_dispatch:") && Object.keys(j.inputs || {}).every((k) => t.includes("\n      " + k + ":"))); }

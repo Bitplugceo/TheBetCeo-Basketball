@@ -5132,7 +5132,7 @@ Behaviour test: `tests/list-fixes.test.mjs`
 
 **#967 Audit issue 312: the hidden box of a copy that failed**  
 Before: After a failed copy an invisible box stays in the page.  
-Now: It always goes from the page. Football has no such copy.  
+Now: It always goes from the page. Football has no such copy. (Since 26 Dec 2026 the place that had the focus gets it back, issue 1083.)  
 Where: `index.html`  
 Behaviour test: `tests/list-fixes.test.mjs`
 
@@ -5318,7 +5318,7 @@ Behaviour test: `tests/list-fixes.test.mjs`
 
 **#998 Audit issue 510: a shared file that would end the script of the page**  
 Before: The build tool does not check shared files for one kind of dangerous text. None has it.  
-Now: It is refused. Football makes such a text harmless itself.  
+Now: It is refused. Football makes such a text harmless itself. (Since 26 Dec 2026 the beginning of an HTML note is refused too, issue 1218.)  
 Where: `tools/sync-inline-engine.js`  
 Behaviour test: `tests/list-fixes.test.mjs`
 
@@ -5560,4 +5560,196 @@ Behaviour test: `tests/list-fixes.test.mjs`
 Before: A damaged usage number could pause the background work for a short while.  
 Now: It is only used when it is a real count of today.  
 Where: `worker/usage.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1039 Audit issue 1062: the words about split codes**  
+Before: A split code can have fewer games than asked when SportyBet refuses one.  
+Now: They say that a game SportyBet refuses at the booking itself is left out.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1040 Audit issue 1078: a saved selection without its line**  
+Before: A saved pick without the exact line code would be skipped when booking, though it could be found again. The engine always saves it.  
+Now: It stays without one, so the check before a booking sees it.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1041 Audit issue 1083: the place that had the focus before a copy**  
+Before: When copying fails, a hidden box stays on the page.  
+Now: It gets it back.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1042 Audit issue 1086: the page after a screen is closed**  
+Before: After closing a window, the page can jump down again if you scroll up within a second.  
+Now: It is moved again only while it was still too short, and never against a finger.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1043 Audit issue 1087: a pick that the second rule could not judge**  
+Before: The text of the lock can say "both rules chose this" when one had nothing to choose from.  
+Now: It is not called chosen by both rules. Football has one pick for each market and no such choice.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1044 Audit issue 1088: the last steps of the raid**  
+Before: In Military Raid, two saving steps can run at once when one takes more than 4 seconds.  
+Now: They never run side by side, also when one is slow.  
+Where: `shared/raid.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1045 Audit issue 1089: a state of the brain with words where numbers belong**  
+Before: A damaged status file would show "NaN" on the Learning page.  
+Now: It is not shown as NaN; the page says that it could not be read. Football has no brain of its own.  
+Where: `shared/brain-watch.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1046 Audit issue 1090: Main and All in the results**  
+Before: Results: when you switch between main and all picks, the longer list stays open.  
+Now: Another view starts at its first page.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1047 Audit issue 1175: the card for settling by hand on a phone on its side**  
+Before: With the phone on its side, the settle window can go under the notch.  
+Now: It stays clear of the notch. No line for football: it has no settling by hand and no deleting.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1048 Audit issue 1178: the drawing of the mixed-up results in the settings test**  
+Before: The dice of a control test are not even.  
+Now: Each result is drawn as often as the others. Football has no such test.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1049 Audit issue 1179: the first game of each piece in the settings test**  
+Before: The first match of each group gets a zero in the control test.  
+Now: It takes a result of the piece before; only the very first of a league has none. Football has no such test.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1050 Audit issue 1180: the page behind the settle card and the delete question**  
+Before: You can scroll the page behind the settle window.  
+Now: It stays where it is. No line for football: it has no settling by hand and no deleting.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1051 Audit issue 1181: the edges of the settle boxes and of Cancel**  
+Before: Some box borders are hard to see.  
+Now: They can be seen: 3 to 1. No line for football: it has no settling by hand and no deleting.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1052 Audit issue 1182: the two score boxes when one name takes two lines**  
+Before: With long names the two score boxes stand at different heights.  
+Now: They stand at the same height. No line for football: it has no settling by hand and no deleting.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1053 Audit issue 1184: the league and match boxes**  
+Before: The match list has no little arrow.  
+Now: They show a small arrow, so one sees that they open.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1054 Audit issue 1185: the way back to Tracked Picks**  
+Before: The title that brings you back to Tracked Picks can not be reached with a keyboard.  
+Now: The title is a button, for the finger and for keys. Football has another head.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1055 Audit issue 1186: the head of the table when there is no pick**  
+Before: An empty list still shows the head of the table.  
+Now: It is not shown. Football hides its table itself.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1056 Audit issue 1194: a played pick without the time it was made**  
+Before: A pick without a time could get a random price in one test tool.  
+Now: It stays out of the sum of money. Football has its own sum, by the price at the pick.  
+Where: `tools/money-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1057 Audit issue 1204: two meetings that both ended on the line, in the settings test**  
+Before: In the settings test, two meetings exactly on the line are counted in another way than in the app.  
+Now: They decide nothing, as in the app. Football has no such test.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1058 Audit issue 1205: the distance of a league in the settings test**  
+Before: The first 40 matches of a league count a little wrong in one test tool.  
+Now: It is a plain mean, and its spread is right. Football has no such test.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1059 Audit issue 1208: the key that can start jobs**  
+Before: The GitHub key of a run is also open to later steps of the same run.  
+Now: Only the steps that need it have it; the private brain never sees it.  
+Where: `.github/workflows/clock.yml`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1060 Audit issue 1212: the version of Node**  
+Before: The tests run on an older version of Node than the real runs.  
+Now: The tests and the jobs use the same one, 22. The other engines had it already.  
+Where: `.github/workflows/shadow-slate.yml`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1061 Audit issue 1213: the version of Playwright**  
+Before: The test browser is not fixed to one version.  
+Now: It is one fixed version.  
+Where: `.github/workflows/page-tests.yml`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1062 Audit issue 1216: the key of the private brain that is shown**  
+Before: The key of the private part is not checked against the one that is shown.  
+Now: It always belongs to the stored one; a broken one is told. Football has no brain of its own.  
+Where: `tools/brain-open.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1063 Audit issue 1217: the brain started from another folder**  
+Before: The private part must be started from the main folder.  
+Now: It still gets this repository. Football has no brain of its own.  
+Where: `tools/brain-open.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1064 Audit issue 1218: the beginning of an HTML note inside a script file**  
+Before: The build does not refuse a rare text that would break the page.  
+Now: The build refuses it; it could swallow what follows.  
+Where: `tools/sync-inline-engine.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1065 Audit issue 1220: the words about the storage in the usage report**  
+Before: A report shows the highest storage of the day as if it were now.  
+Now: They say that it is the most of the last 24 hours. Only these two have the report.  
+Where: `tools/cf-usage.py`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1066 Audit issue 1221: the usage guard without its number**  
+Before: A typing mistake in a command gives the full report instead.  
+Now: It says how it is used and asks nothing. Only these two have the report.  
+Where: `tools/cf-usage.py`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1067 Audit issue 1222: a run without a time, or dated tomorrow**  
+Before: A broken date from GitHub could keep a job from starting.  
+Now: It holds no late job back.  
+Where: `tools/clock.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1068 Audit issue 1237: the sections that open and close**  
+Before: Fold-out headings do not tell a screen reader if they are open.  
+Now: A screen reader is told which are open. Football has other sections.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1069 Audit issue 1244: the words in the table that can be tapped**  
+Before: The settle and delete signs can not be reached with a keyboard.  
+Now: They can be reached with keys too.  
+Where: `shared/table-view.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1070 Audit issue 1267: the test of the brain watch**  
+Before: True for this copy: the list in tests/brain-watch.test.mjs of tennis has no baseball, while the remark says it is the same file in all engines. Baseball has its own copy that does know baseball, and it has a private part since 26 December.  
+Now: It knows the routes of all five engines and says so when one is missing. Football has no brain of its own.  
+Where: `tests/brain-watch.test.mjs`  
 Behaviour test: `tests/list-fixes.test.mjs`

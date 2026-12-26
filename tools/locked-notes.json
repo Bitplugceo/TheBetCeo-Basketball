@@ -10908,10 +10908,10 @@
   "n": 967,
   "title": "Audit issue 312: the hidden box of a copy that failed",
   "was": "After a failed copy an invisible box stays in the page.",
-  "now": "It always goes from the page. Football has no such copy.",
+  "now": "It always goes from the page. Football has no such copy. (Since 26 Dec 2026 the place that had the focus gets it back, issue 1083.)",
   "file": "index.html",
   "has": [
-   "} catch (_c) {} finally { ta.remove(); }"
+   "} catch (_c) {} finally { ta.remove(); try { if (was"
   ],
   "test": "tests/list-fixes.test.mjs"
  },
@@ -11249,10 +11249,10 @@
   "n": 998,
   "title": "Audit issue 510: a shared file that would end the script of the page",
   "was": "The build tool does not check shared files for one kind of dangerous text. None has it.",
-  "now": "It is refused. Football makes such a text harmless itself.",
+  "now": "It is refused. Football makes such a text harmless itself. (Since 26 Dec 2026 the beginning of an HTML note is refused too, issue 1218.)",
   "file": "tools/sync-inline-engine.js",
   "has": [
-   "if (/<\\/script/i.test(text)) throw new Error(file"
+   "if (/<\\/script|<!--/i.test(text)) throw new Error(file"
   ],
   "test": "tests/list-fixes.test.mjs"
  },
@@ -11693,6 +11693,358 @@
   "file": "worker/usage.js",
   "has": [
    "if (h && h.ok === true && Number(h.used) >= 0 && h.day ==="
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1039,
+  "title": "Audit issue 1062: the words about split codes",
+  "was": "A split code can have fewer games than asked when SportyBet refuses one.",
+  "now": "They say that a game SportyBet refuses at the booking itself is left out.",
+  "file": "index.html",
+  "has": [
+   "one that SportyBet refuses at the booking itself is left out, and that code"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1040,
+  "title": "Audit issue 1078: a saved selection without its line",
+  "was": "A saved pick without the exact line code would be skipped when booking, though it could be found again. The engine always saves it.",
+  "now": "It stays without one, so the check before a booking sees it.",
+  "file": "index.html",
+  "has": [
+   "specifier: k.specifier == null ? null : String(k.specifier),"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1041,
+  "title": "Audit issue 1083: the place that had the focus before a copy",
+  "was": "When copying fails, a hidden box stays on the page.",
+  "now": "It gets it back.",
+  "file": "index.html",
+  "has": [
+   "was.focus({ preventScroll: true }); } catch (_f) {}"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1042,
+  "title": "Audit issue 1086: the page after a screen is closed",
+  "was": "After closing a window, the page can jump down again if you scroll up within a second.",
+  "now": "It is moved again only while it was still too short, and never against a finger.",
+  "file": "index.html",
+  "has": [
+   "var y = savedY, turn = ++back; window.scrollTo(0, y);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1043,
+  "title": "Audit issue 1087: a pick that the second rule could not judge",
+  "was": "The text of the lock can say \"both rules chose this\" when one had nothing to choose from.",
+  "now": "It is not called chosen by both rules. Football has one pick for each market and no such choice.",
+  "file": "index.html",
+  "has": [
+   "var none = out.newIdx < 0; if (none) out.newIdx = oldIdx;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1044,
+  "title": "Audit issue 1088: the last steps of the raid",
+  "was": "In Military Raid, two saving steps can run at once when one takes more than 4 seconds.",
+  "now": "They never run side by side, also when one is slow.",
+  "file": "shared/raid.js",
+  "has": [
+   "line = line.then(function () { return step(one); });"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1045,
+  "title": "Audit issue 1089: a state of the brain with words where numbers belong",
+  "was": "A damaged status file would show \"NaN\" on the Learning page.",
+  "now": "It is not shown as NaN; the page says that it could not be read. Football has no brain of its own.",
+  "file": "shared/brain-watch.js",
+  "has": [
+   "[\"gain\", \"se\", \"goal\"].some(function (k)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1046,
+  "title": "Audit issue 1090: Main and All in the results",
+  "was": "Results: when you switch between main and all picks, the longer list stays open.",
+  "now": "Another view starts at its first page.",
+  "file": "index.html",
+  "has": [
+   "=== \"all\" ? \"all\" : \"main\"; S.shown = PAGE;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1047,
+  "title": "Audit issue 1175: the card for settling by hand on a phone on its side",
+  "was": "With the phone on its side, the settle window can go under the notch.",
+  "now": "It stays clear of the notch. No line for football: it has no settling by hand and no deleting.",
+  "file": "index.html",
+  "has": [
+   "max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1048,
+  "title": "Audit issue 1178: the drawing of the mixed-up results in the settings test",
+  "was": "The dice of a control test are not even.",
+  "now": "Each result is drawn as often as the others. Football has no such test.",
+  "file": "tools/settings-core.mjs",
+  "has": [
+   "(Math.imul(seed, 1103515245) + 12345) & 0x7fffffff"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1049,
+  "title": "Audit issue 1179: the first game of each piece in the settings test",
+  "was": "The first match of each group gets a zero in the control test.",
+  "now": "It takes a result of the piece before; only the very first of a league has none. Football has no such test.",
+  "file": "tools/settings-core.mjs",
+  "has": [
+   "from = pool.length ? pool : old[b - 1] || [],"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1050,
+  "title": "Audit issue 1180: the page behind the settle card and the delete question",
+  "was": "You can scroll the page behind the settle window.",
+  "now": "It stays where it is. No line for football: it has no settling by hand and no deleting.",
+  "file": "index.html",
+  "has": [
+   "overscroll-behavior: contain; touch-action: none; /* the page behind stays where it is */"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1051,
+  "title": "Audit issue 1181: the edges of the settle boxes and of Cancel",
+  "was": "Some box borders are hard to see.",
+  "now": "They can be seen: 3 to 1. No line for football: it has no settling by hand and no deleting.",
+  "file": "index.html",
+  "has": [
+   "border: 1px solid #858b94 !important;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1052,
+  "title": "Audit issue 1182: the two score boxes when one name takes two lines",
+  "was": "With long names the two score boxes stand at different heights.",
+  "now": "They stand at the same height. No line for football: it has no settling by hand and no deleting.",
+  "file": "index.html",
+  "has": [
+   "flex-direction: column; justify-content: flex-end;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1053,
+  "title": "Audit issue 1184: the league and match boxes",
+  "was": "The match list has no little arrow.",
+  "now": "They show a small arrow, so one sees that they open.",
+  "file": "index.html",
+  "has": [
+   "select.league-box{background-image:url("
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1054,
+  "title": "Audit issue 1185: the way back to Tracked Picks",
+  "was": "The title that brings you back to Tracked Picks can not be reached with a keyboard.",
+  "now": "The title is a button, for the finger and for keys. Football has another head.",
+  "file": "index.html",
+  "has": [
+   "<span id=\"trackerHeadTitle\" role=\"button\" tabindex=\"0\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1055,
+  "title": "Audit issue 1186: the head of the table when there is no pick",
+  "was": "An empty list still shows the head of the table.",
+  "now": "It is not shown. Football hides its table itself.",
+  "file": "index.html",
+  "has": [
+   "#trackedPicksTable:has(> tbody:empty){display:none}"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1056,
+  "title": "Audit issue 1194: a played pick without the time it was made",
+  "was": "A pick without a time could get a random price in one test tool.",
+  "now": "It stays out of the sum of money. Football has its own sum, by the price at the pick.",
+  "file": "tools/money-core.mjs",
+  "has": [
+   "if (!(Number.isFinite(at) && at > 0)) return null;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1057,
+  "title": "Audit issue 1204: two meetings that both ended on the line, in the settings test",
+  "was": "In the settings test, two meetings exactly on the line are counted in another way than in the app.",
+  "now": "They decide nothing, as in the app. Football has no such test.",
+  "file": "tools/settings-core.mjs",
+  "has": [
+   "lone = r.met < 2;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1058,
+  "title": "Audit issue 1205: the distance of a league in the settings test",
+  "was": "The first 40 matches of a league count a little wrong in one test tool.",
+  "now": "It is a plain mean, and its spread is right. Football has no such test.",
+  "file": "tools/settings-core.mjs",
+  "has": [
+   "O.m += d / O.n; O.v += d * (e - O.m);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1059,
+  "title": "Audit issue 1208: the key that can start jobs",
+  "was": "The GitHub key of a run is also open to later steps of the same run.",
+  "now": "Only the steps that need it have it; the private brain never sees it.",
+  "file": ".github/workflows/clock.yml",
+  "has": [
+   "persist-credentials: false"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1060,
+  "title": "Audit issue 1212: the version of Node",
+  "was": "The tests run on an older version of Node than the real runs.",
+  "now": "The tests and the jobs use the same one, 22. The other engines had it already.",
+  "file": ".github/workflows/shadow-slate.yml",
+  "has": [
+   "node-version: 22"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1061,
+  "title": "Audit issue 1213: the version of Playwright",
+  "was": "The test browser is not fixed to one version.",
+  "now": "It is one fixed version.",
+  "file": ".github/workflows/page-tests.yml",
+  "has": [
+   "playwright@1.66.1"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1062,
+  "title": "Audit issue 1216: the key of the private brain that is shown",
+  "was": "The key of the private part is not checked against the one that is shown.",
+  "now": "It always belongs to the stored one; a broken one is told. Football has no brain of its own.",
+  "file": "tools/brain-open.mjs",
+  "has": [
+   "execFileSync(\"ssh-keygen\", [\"-y\", \"-f\", file]"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1063,
+  "title": "Audit issue 1217: the brain started from another folder",
+  "was": "The private part must be started from the main folder.",
+  "now": "It still gets this repository. Football has no brain of its own.",
+  "file": "tools/brain-open.mjs",
+  "has": [
+   "fs.symlinkSync(ROOT, link);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1064,
+  "title": "Audit issue 1218: the beginning of an HTML note inside a script file",
+  "was": "The build does not refuse a rare text that would break the page.",
+  "now": "The build refuses it; it could swallow what follows.",
+  "file": "tools/sync-inline-engine.js",
+  "has": [
+   "if (/<\\/script|<!--/i.test(text)) throw"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1065,
+  "title": "Audit issue 1220: the words about the storage in the usage report",
+  "was": "A report shows the highest storage of the day as if it were now.",
+  "now": "They say that it is the most of the last 24 hours. Only these two have the report.",
+  "file": "tools/cf-usage.py",
+  "has": [
+   "the most of the last 24 hours (free limit 10 GB)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1066,
+  "title": "Audit issue 1221: the usage guard without its number",
+  "was": "A typing mistake in a command gives the full report instead.",
+  "now": "It says how it is used and asks nothing. Only these two have the report.",
+  "file": "tools/cf-usage.py",
+  "has": [
+   "if len(sys.argv) > 1 and not (len(sys.argv) == 3"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1067,
+  "title": "Audit issue 1222: a run without a time, or dated tomorrow",
+  "was": "A broken date from GitHub could keep a job from starting.",
+  "now": "It holds no late job back.",
+  "file": "tools/clock.mjs",
+  "has": [
+   "Date.parse(r.created_at) - now < 5 * 60e3);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1068,
+  "title": "Audit issue 1237: the sections that open and close",
+  "was": "Fold-out headings do not tell a screen reader if they are open.",
+  "now": "A screen reader is told which are open. Football has other sections.",
+  "file": "index.html",
+  "has": [
+   "btn.setAttribute(\"aria-expanded\", section.classList.contains(\"collapsed\")"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1069,
+  "title": "Audit issue 1244: the words in the table that can be tapped",
+  "was": "The settle and delete signs can not be reached with a keyboard.",
+  "now": "They can be reached with keys too.",
+  "file": "shared/table-view.js",
+  "has": [
+   "e.target.matches(\".tracker-disp-toggle,.tracker-custom-settle-btn"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1070,
+  "title": "Audit issue 1267: the test of the brain watch",
+  "was": "True for this copy: the list in tests/brain-watch.test.mjs of tennis has no baseball, while the remark says it is the same file in all engines. Baseball has its own copy that does know baseball, and it has a private part since 26 December.",
+  "now": "It knows the routes of all five engines and says so when one is missing. Football has no brain of its own.",
+  "file": "tests/brain-watch.test.mjs",
+  "has": [
+   "the route is one of the engines"
   ],
   "test": "tests/list-fixes.test.mjs"
  }

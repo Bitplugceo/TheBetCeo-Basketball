@@ -41,7 +41,7 @@ jobs:
         with:
           node-version: 22
       - name: Install a headless browser
-        run: npm i --no-save --no-package-lock playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+        run: npm i --no-save --no-package-lock playwright@1.66.1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
       - name: Every test (goes on after a failure and fails at the end)
         env:
           PART: ${{ matrix.part }}

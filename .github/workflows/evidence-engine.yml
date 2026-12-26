@@ -42,7 +42,7 @@ jobs:
           CF_TOKEN="$T" CF_ACC="c5da7775c48475130285f1ebafd15c20" python3 tools/cf-usage.py --guard 95000 || echo "usage check failed: the job's own daily allowance applies"
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Syntax check
         run: node --check tools/evidence-job.js && node --check shared/bb-evidence-engine.js
       - name: Run the Evidence Engine over every saved learner record
