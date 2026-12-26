@@ -17,7 +17,8 @@ export function appLeagues(html) {
 /* every competition played on one day, with its running season */
 async function onDay(ask, day, into) {
   const d = await ask("sport_matches/2/" + day + "/1"); let n = 0;
-  for (const c of (d && d.data && d.data.sport && d.data.sport.realcategories) || []) for (const t of c.tournaments || []) {
+  /* LOCKED NOTE #831: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  for (const c of (d && d.data && d.data.sport && d.data.sport.realcategories) || []) for (const t of ((c && c.tournaments) || []).filter(Boolean)) {
     if (bbsBlocked(c.name, t.name)) continue; const ut = Number(t._utid), m = (t.matches || [])[0], sid = t.seasonid != null ? t.seasonid : m && m._seasonid; if (!ut || !sid) continue; n++;
     const x = into.get(ut) || { keys: [], sids: [] }; x.country = x.country || String(c.name || ""); x.title = x.title || String(t.name || ""); if (!x.sids.includes(Number(sid))) x.sids.push(Number(sid)); into.set(ut, x);
   }

@@ -14,6 +14,7 @@ on:
       - "tools/**"
       - "tests/**"
       - "sw-app.js"
+      - "manifest.json"
       - "CLAUDE.md"
       - "LOCKED-NOTES.md"
       - ".github/workflows/**"

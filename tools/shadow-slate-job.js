@@ -1,5 +1,7 @@
 /* Design: This runs the real page and predicts every upcoming game the way a user would. */
 "use strict";
+/* no request may wait without end */
+const fetch = (url, opt) => globalThis.fetch(url, Object.assign({ signal: AbortSignal.timeout(120000) }, opt));
 const fs = require("fs");
 const path = require("path");
 const http = require("http");

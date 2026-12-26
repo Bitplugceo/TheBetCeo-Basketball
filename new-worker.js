@@ -645,6 +645,10 @@ export class SportyBetGate {
     try {
       if (!cfg.enabled || !cfg.userKey || !this.env || !this.env.BRAIN_BUCKET) { outcome = "disabled"; return; }
       if (!st) { st = this.repSt = sbRepNewState(); }
+      /* the settle job rings the same clock: the rest between two rounds is kept */
+      const rest = Math.max(SB_REPAIR_MIN_GAP_MS, cfg.gapMs || SB_REPAIR_GAP_MS), since = now0 - (Number(st.lastTickAt) || 0);
+      /* LOCKED NOTE #822: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (Number(st.lastTickAt) > 0 && since >= 0 && since < rest) { outcome = "paced"; st.nextAlarmAt = Math.max(Number(st.nextAlarmAt) || 0, Number(st.lastTickAt) + rest); return; }
       const bucket = this.env.BRAIN_BUCKET;
       const scanDue = (st.phase === "idle" || st.phase === "done") && now0 - (Number(st.lastScanAt) || 0) >= (st.phase === "idle" ? 0 : SB_REPAIR_RESCAN_MS);
       if (scanDue || !Array.isArray(st.queue)) {
@@ -726,7 +730,7 @@ export class SportyBetGate {
         }
         /* the same records again at the next tick; after five tries they are passed over, so one broken record never stops the rest */
         if (st && from) { st.again = failed ? (Number(st.again) || 0) + 1 : 0; if (failed && st.again <= 5) { st.phase = from[0]; st[from[1]] = from[2]; st.finishedAt = null; } }
-      if (st) {
+      if (st && outcome !== "paced") {
         st.lastTickAt = Date.now();
         st.lastTickOutcome = outcome;
         nextAt = Math.max(nextAt, Date.now() + (cfg.enabled && cfg.userKey ? Math.max(SB_REPAIR_MIN_GAP_MS, cfg.gapMs || SB_REPAIR_GAP_MS) : SB_REPAIR_HEARTBEAT_MS));
@@ -5640,7 +5644,8 @@ async function appMirrorRoute(request, url, repoPath) {
   const ext = (/\.([a-z0-9]+)$/i.exec(file) || [])[1] || "";
   if (!Object.prototype.hasOwnProperty.call(APP_MIRROR_TYPES, ext.toLowerCase())) return new Response("not served", { status: 404, headers: H });
   let r;
-  try { r = await fetch(APP_MIRROR_ORIGIN + repoPath + file, { cf: { cacheTtl: 20, cacheEverything: true } }); }
+  /* LOCKED NOTE #828: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  try { r = await fetch(APP_MIRROR_ORIGIN + repoPath + file, { signal: AbortSignal.timeout(15000), cf: { cacheTtl: 20, cacheEverything: true } }); }
   catch (_e) { return new Response("github unreachable", { status: 502, headers: H }); }
   if (!r.ok) return new Response("github " + r.status, { status: r.status === 404 ? 404 : 502, headers: H });
   const tag = String(r.headers.get("ETag") || "").replace(/^W\//, "");
@@ -5665,8 +5670,11 @@ async function pushLoad(env) {
   if (!b) return def;
   const o = await b.get(PUSH_STATE_KEY); if (!o) return def;
   const text = await o.text(); let j = null; try { j = JSON.parse(text); } catch (_e) {}
-  Object.assign(def, j && typeof j === "object" ? j : {});
-  Object.defineProperty(def, "etag", { value: o.etag || "" }); if (!j || typeof j !== "object") Object.defineProperty(def, "raw", { value: text }); return def;
+  /* LOCKED NOTE #827: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const whole = !!j && typeof j === "object" && !Array.isArray(j) && (j.subs === undefined || Array.isArray(j.subs)); Object.assign(def, whole ? j : j && typeof j === "object" && !Array.isArray(j) ? Object.assign({}, j, { subs: [] }) : {});
+  /* only what can be used is taken; the rest is kept aside like a file that can not be read */
+  def.subs = def.subs.filter((s) => s && typeof s === "object" && typeof s.endpoint === "string"); if (!Array.isArray(def.log)) def.log = []; ["watch", "done"].forEach((k) => { if (!def[k] || typeof def[k] !== "object" || Array.isArray(def[k])) def[k] = {}; });
+  Object.defineProperty(def, "etag", { value: o.etag || "" }); if (!whole) Object.defineProperty(def, "raw", { value: text }); return def;
 }
 /* Design: every change is made on the newest state and is saved only if nobody else saved in between. */
 /* LOCKED NOTE #196: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -5720,7 +5728,7 @@ async function pushEncrypt(p256dh, authSecret, plaintext, fixed) {
 async function pushSendOne(sub, msg, vapid, subject) {
   const body = await pushEncrypt(sub.keys.p256dh, sub.keys.auth, pushTxt(JSON.stringify(msg)));
   const jwt = await pushJwt(sub.endpoint, vapid, subject);
-  const r = await fetch(sub.endpoint, { method: "POST", headers: { "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "normal", Authorization: "vapid t=" + jwt + ", k=" + vapid.pub }, body: body });
+  const r = await fetch(sub.endpoint, { method: "POST", signal: AbortSignal.timeout(10000), headers: { "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "normal", Authorization: "vapid t=" + jwt + ", k=" + vapid.pub }, body: body });
   return r.status;
 }
 async function pushSendAll(env, st, cfg, msg, settled) {
@@ -5763,7 +5771,7 @@ function pushCleanWatch(p) {
 }
 async function pushSrFinal(id) {
   try {
-    const r = await fetch(PUSH_GISMO + id, { headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0" } });
+    const r = await fetch(PUSH_GISMO + id, { signal: AbortSignal.timeout(10000), headers: { Accept: "application/json", "User-Agent": "Mozilla/5.0" } });
     if (!r.ok) return null; const j = await r.json(); const m = j && j.doc && j.doc[0] && j.doc[0].data && j.doc[0].data.match; return m && m.status ? m : null;
   } catch (_e) { return null; }
 }
@@ -5806,21 +5814,24 @@ async function pushWatchTick(env, cfg) {
     const m = await pushSrFinal(ev);
     for (const k of byEv.get(ev)) { seen.push(k); const v = m ? pushVerdict(watch[k], m) : null; if (v) { items.push(v); ended.push(k); } else if (/postpon/i.test(String(m && m.status && m.status.name || ""))) late.push(k); }
   }
-  let left = keys.length;
+  let left = keys.length, mine = items;
   if (evs.length || gone.length) await pushChange(env, (x) => {
     const list = x.watch || {}, over = x.done || {};
+    /* two looks at the same moment: a game is told by the one that takes it off the list */
+    /* LOCKED NOTE #826: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    mine = items.filter((_v, i) => list[ended[i]]);
     gone.forEach((k) => { delete list[k]; }); seen.forEach((k) => { if (list[k]) list[k].chk = now; }); late.forEach((k) => { if (list[k]) list[k].late = 1; }); ended.forEach((k) => { delete list[k]; over[k] = now; });
     Object.keys(over).forEach((k) => { if (now - over[k] > 4 * 864e5) delete over[k]; });
     x.watch = list; x.done = over; x.watchTickAt = now; left = Object.keys(list).length;
   });
   /* LOCKED NOTE #816: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* a message that reached nobody is tried again at the next look */
-  if (items.length) {
+  if (mine.length) {
     const who = (st.subs || []).filter((s) => s && !s.off); let sent = 0;
-    if (who.length) try { sent = (await pushSendAll(env, st, cfg, pushSettledMessage(cfg, items), true)).sent; } catch (_e) { sent = 0; }
-    if (!sent && (who.length || !(st.subs || []).length)) { await pushChange(env, (x) => { x.watch = x.watch || {}; x.done = x.done || {}; ended.forEach((k) => { if (!x.watch[k]) x.watch[k] = Object.assign({}, watch[k], { chk: now }); delete x.done[k]; }); left = Object.keys(x.watch).length; }); return { watch: left, read: evs.length, pushed: 0 }; }
+    if (who.length) try { sent = (await pushSendAll(env, st, cfg, pushSettledMessage(cfg, mine), true)).sent; } catch (_e) { sent = 0; }
+    if (!sent && (who.length || !(st.subs || []).length)) { await pushChange(env, (x) => { x.watch = x.watch || {}; x.done = x.done || {}; ended.forEach((k, i) => { if (mine.indexOf(items[i]) < 0) return; if (!x.watch[k]) x.watch[k] = Object.assign({}, watch[k], { chk: now }); delete x.done[k]; }); left = Object.keys(x.watch).length; }); return { watch: left, read: evs.length, pushed: 0 }; }
   }
-  return { watch: left, read: evs.length, pushed: items.length };
+  return { watch: left, read: evs.length, pushed: mine.length };
 }
 async function pushRoute(request, url, env, cfg) {
   if (!url.pathname.startsWith("/push-v1/")) return null;

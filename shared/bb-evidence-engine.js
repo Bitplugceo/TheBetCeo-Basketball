@@ -314,6 +314,8 @@
       var expect = act === line ? "PUSH" : ((side === "OVER") === (act > line) ? "WIN" : "LOSS");
       if (expect !== res) hard.push("grading_mismatch");
     }
+    /* LOCKED NOTE #820: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (!isMs(ev)) partial.push("event_date_missing");
     if (!(b && b.eventIdentityVerified === true)) partial.push("event_identity_unverified");
     if (!competitionOf(b)) partial.push("competition_id_missing");
     if (line === null) partial.push("no_market_line");

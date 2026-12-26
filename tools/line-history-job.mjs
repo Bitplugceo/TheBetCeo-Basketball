@@ -64,9 +64,13 @@ function addLines(book, at, m) {
 }
 const FINAL = new Set([100, 110, 120]);
 export function foldPiece(st, piece) {
+  /* a piece that is older than what the game holds, or read a second time, changes nothing: not its name, not its day */
+  /* LOCKED NOTE #824: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const old = (id, src) => { const day = st.at.get(id), g = day && st.days.get(day)[id]; return !!(g && g[src] && piece.at <= (g[src].seen || 0)); };
   let used = 0;
   for (const g of piece.g || []) {
-    if (!(g.t > 0)) continue;
+    /* LOCKED NOTE #825: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (!g || !(g.t > 0)) continue;
     if (piece.src === "sr") {
       const id = String(g.i), x = gameAt(st, id, g.t), final = !!g.r && (FINAL.has(g.s) || g.ms === "result");
       x.t = g.t; if (g.h[0]) { x.hn = g.h; x.an = g.a; } if (!x.h) { x.h = g.h[0]; x.a = g.a[0]; x.l = g.l; x.c = g.c; x.li = g.li; }
@@ -76,12 +80,13 @@ export function foldPiece(st, piece) {
     }
     if (!(g.t > piece.at)) continue;
     if (piece.src === "sb") {
+      if (old(String(g.i), "sb")) continue;
       const x = gameAt(st, String(g.i), g.t); x.t = g.t;
       for (const k of ["h", "a", "hi", "ai", "l", "li", "c", "v"]) if (g[k] != null && g[k] !== "") x[k] = g[k];
       if (addLines(x.sb || (x.sb = {}), piece.at, g.m)) used++;
     } else if (piece.src === "cb") {
       /* once joined, the game keeps the start time and names of its own list */
-      const own = "cb" + g.i, id = st.alias.get(own) || own, x = id === own ? gameAt(st, own, g.t) : gameAt(st, id, st.days.get(st.at.get(id))[id].t), b = x.cb || (x.cb = { id: g.i });
+      const own = "cb" + g.i, id = st.alias.get(own) || own; if (old(id, "cb")) continue; const x = id === own ? gameAt(st, own, g.t) : gameAt(st, id, st.days.get(st.at.get(id))[id].t), b = x.cb || (x.cb = { id: g.i });
       if (id === own) { x.t = g.t; x.h = g.h; x.a = g.a; x.l = g.l; x.li = g.li; }
       if (addLines(b, piece.at, b.rev ? turn(g.m) : g.m)) used++;
     }

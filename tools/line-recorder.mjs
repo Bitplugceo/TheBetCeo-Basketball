@@ -67,7 +67,7 @@ async function shapes(sport, day) {
   const SR = "https://stats.fn.sportradar.com/sportradar/en/Etc:UTC/gismo/", ask = async (p) => { await wait(300); const r = await get(SR + p); console.log("ASK " + p + ": HTTP " + r.status + ", " + Math.round(r.text.length / 1024) + " kB"); return r.js && r.js.doc && r.js.doc[0] && r.js.doc[0].data; };
   const short = (o) => JSON.stringify(o, (k, v) => (v === null || v === "" || ["_doc", "cc", "seasontypeunique", "coverage", "bestofsets"].includes(k) && k !== "bestofsets" ? undefined : v)), list = (x) => (Array.isArray(x) ? x : Object.values(x || {}));
   const d = await ask("sport_matches/" + sport + "/" + day + "/1"), ends = {}, comps = {}, season = {}; let n = 0;
-  for (const c of (d && d.sport && d.sport.realcategories) || []) for (const t of c.tournaments || []) for (const m of t.matches || []) {
+  for (const c of (d && d.sport && d.sport.realcategories) || []) for (const t of ((c && c.tournaments) || []).filter(Boolean)) for (const m of (t.matches || []).filter(Boolean)) {
     n++; const st = m.status || {}, k = sport + " status " + st._id + " " + st.name + " | matchstatus " + m.matchstatus + " | result " + (m.result && m.result.period) + " | periods " + Object.keys(m.periods || {}).join(","); ends[k] = ends[k] || { n: 0, one: m }; ends[k].n++;
     const u = c.name + " / " + t.name + " (" + t._utid + ")"; comps[u] = (comps[u] || 0) + 1; if (t.seasonid) season[u] = t.seasonid;
   }

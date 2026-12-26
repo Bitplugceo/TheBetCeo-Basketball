@@ -4241,3 +4241,111 @@ Before: When two records of the same Cloudbet game are joined, lines that only t
 Now: The lines that only the smaller one has are kept. Football joins its games another way.  
 Where: `tools/line-history-job.mjs`  
 Behaviour test: `tests/list-fixes.test.mjs`
+
+**#819 Audit issue 177: the settle buttons you opened**  
+Before: The settle buttons you opened close again when the tracker refreshes.  
+Now: They stay open when the tracker refreshes. The other engines have no such buttons.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#820 Audit issue 178: a record without a game date**  
+Before: A record without a game date is called "verified".  
+Now: It is not called verified. The other engines have no such record check.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#821 Audit issue 180: a broken entry in the absences file**  
+Before: One broken entry in the absences file stops the ratings of all games.  
+Now: Only that entry is skipped. The other engines have no list of missing players.  
+Where: `shared/absences.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#822 Audit issue 186: the rest of the repair job**  
+Before: The repair job does not keep its 30 seconds of rest when the settle job wakes it.  
+Now: It keeps its 30 seconds, whoever wakes it. The other servers have no such repair job.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#823 Audit issue 191: requests of the jobs**  
+Before: The shadow job has no time limit on its requests, so one that hangs stops the whole run.  
+Now: No request waits longer than two minutes. In basketball also tools/shadow-slate-job.js and tools/worker-lock.js. The jobs of the other engines ask nothing without a limit.  
+Where: `tools/evidence-job.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#824 Audit issue 192: an older piece of lines read later**  
+Before: A piece of older lines read a second time puts back the old name, time and day of a game.  
+Now: It changes nothing: not the name, not the day of a game. Football's part stands in a locked block and is on the owner's list.  
+Where: `tools/line-history-job.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#825 Audit issue 193: an empty entry in a list of games or lines**  
+Before: One empty entry in the lines makes the whole piece unreadable.  
+Now: Only that entry is skipped. Football's part stands in a locked block and is on the owner's list.  
+Where: `tools/line-history-job.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#826 Audit issue 196: a "game settled" message**  
+Before: A "game settled" message can come twice when two checks overlap.  
+Now: It comes once, also when two checks overlap. The other engines settle on their own server, one run at a time.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#827 Audit issue 207: a damaged push file**  
+Before: A damaged push file is overwritten with an empty one: all subscriptions gone.  
+Now: It is kept aside, and only phones that can be used are read.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#828 Audit issue 208: requests of the server that hang**  
+Before: Three requests of the server have no time limit.  
+Now: They are given up after 10 to 15 seconds.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#829 Audit issue 212: the settled count of the report**  
+Before: The settled count includes pushes, though the label says it does not.  
+Now: Pushes are not in it, as it says. The other engines had this right already.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#830 Audit issue 217: the notification part of the page**  
+Before: The notification part has no time limit. When the connection hangs, requests pile up every 30 seconds and the button stays grey.  
+Now: A connection that hangs is given up after 15 seconds.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#831 Audit issue 231: an empty entry in the source's list of leagues**  
+Before: One empty entry in the source's list of leagues stops the whole daily season update.  
+Now: Only that entry is skipped. In basketball also tools/games-core.mjs and tools/line-recorder.mjs. American football and baseball read another source.  
+Where: `tools/backtest-job.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#832 Audit issue 232: refusals of the source**  
+Before: Five refusals spread over the whole day end the season update, also when the source answered well in between.  
+Now: They are counted from the last good answer. American football had this right already; baseball and football ask another source.  
+Where: `tools/season-store.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#833 Audit issue 268: the recorder that cannot read its own notes**  
+Before: When the recorder can not read its own notes once, it starts from zero and forgets when it last asked Cloudbet.  
+Now: It does nothing this round, and starts again only when they are broken.  
+Where: `worker/bb-line-history.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#834 Audit issue 269: a change of the server's settings or the app's file**  
+Before: A change of the server settings file or the app file does not start the page tests.  
+Now: It starts the page tests. The tests of the other engines start at every change.  
+Where: `.github/workflows/page-tests.yml`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#835 Audit issue 274: a raid whose first repair still runs**  
+Before: Military Raid can say COMPLETE while its first repair is still running after the time limit, and a second raid can start on top of it.  
+Now: It is named in the report, and no second raid starts on top of it.  
+Where: `shared/raid.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#836 Audit issue 275: the look at the server after a deploy**  
+Before: After a deploy the check only prints the server's answer. An error answer still counts as good.  
+Now: A server that answers with an error makes the deploy red. Tennis had this right already.  
+Where: `.github/workflows/deploy-worker.yml`  
+Behaviour test: `tests/list-fixes.test.mjs`

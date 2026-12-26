@@ -22,7 +22,7 @@ export function cloudbetGames(body, into = new Map()) {
 }
 export function sportradarGames(json, into = new Map()) {
   const d = (((json || {}).doc || [])[0] || json || {}).data || {};
-  for (const c of (d.sport && d.sport.realcategories) || []) for (const t of c.tournaments || []) for (const m of t.matches || []) {
+  for (const c of (d.sport && d.sport.realcategories) || []) for (const t of ((c && c.tournaments) || []).filter(Boolean)) for (const m of (t.matches || []).filter(Boolean)) {
     const s = m && m.teams; if (!s || !s.home || !s.away || !m._id) continue; const names = (x) => [...new Set([x.mediumname, x.name].filter(Boolean))];
     into.set(String(m._id), { id: String(m._id), t: Number(m._dt && m._dt.uts) * 1000, ut: Number(t._utid) || 0, tn: String(t.name || ""), cn: String(c.name || ""), h: names(s.home), a: names(s.away), ha: s.home.abbr || "", aa: s.away.abbr || "", hi: String(s.home.uid || s.home._id || ""), ai: String(s.away.uid || s.away._id || ""), w: WOMEN.test(t.name) });
   }

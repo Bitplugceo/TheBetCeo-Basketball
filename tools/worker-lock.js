@@ -1,4 +1,6 @@
 "use strict";
+/* no request may wait without end */
+const fetch = (url, opt) => globalThis.fetch(url, Object.assign({ signal: AbortSignal.timeout(120000) }, opt));
 async function workerLockToken(base) {
   const pin = String(process.env.BB_ENGINE_PIN || "").trim();
   for (let attempt = 0; attempt < 3; attempt++) {
