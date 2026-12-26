@@ -2050,7 +2050,7 @@ return any ? flushBigStores().then(function(b) { return b && ok; }) : ok;
 <meta name="generator" content="bb-engine-omega-v33-pricefree-collapsegate-20261029" />
 <meta
 name="viewport"
-content="width=device-width, initial-scale=1, viewport-fit=cover"
+content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
 />
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261219" />
 <link rel="icon" type="image/png" sizes="192x192" href="icons/app-192.png?v=20261219" />
@@ -12327,7 +12327,7 @@ if (e.key === "Enter") tryUnlockOnce();
 document.getElementById("engineLockInput").addEventListener("input", function() { const v = this.value.trim(), up = v.length > pinTyped; pinTyped = v.length; if (up && v.length === pinLen()) unlockByItself(); });
 /* Owner order (26 Dec 2026): instant unlock every time, no button press. When this device/address does not know the PIN length yet (first time, new mirror address, length forgotten), a complete-looking PIN (4 to 8 digits) is sent by itself once typing pauses, or at once at 8 digits. Known length still sends the moment it is complete. One send per entry; wrong PIN clears and can be retyped; button and Enter still work. */
 let autoTimer = null, autoSent = "";
-document.getElementById("engineLockInput").addEventListener("input", function() { const v = this.value.trim(); if (v.length < 4) autoSent = ""; if (pinLen() || lockBusy) return; clearTimeout(autoTimer); if (!/^\d{4,8}$/.test(v)) return; const send = function() { const now = document.getElementById("engineLockInput").value.trim(); if (!lockBusy && /^\d{4,8}$/.test(now) && now !== autoSent) { autoSent = now; unlockByItself(); } }; if (v.length === 8) send(); else autoTimer = setTimeout(send, 900); });
+document.getElementById("engineLockInput").addEventListener("input", function() { const v = this.value.trim(); if (v.length < 4) autoSent = ""; if (pinLen() || lockBusy) return; clearTimeout(autoTimer); if (!/^\d{4,8}$/.test(v)) return; const send = function() { const now = document.getElementById("engineLockInput").value.trim(); if (!lockBusy && /^\d{4,8}$/.test(now) && now !== autoSent) { autoSent = now; unlockByItself(); } }; if (v.length === 8) send(); else autoTimer = setTimeout(send, 400); });
 })();</script> 
  <script>(function() {
 if (window.__BETCEO_WATCHDOG_LOADED) return;

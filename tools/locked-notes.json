@@ -8672,11 +8672,11 @@
   "now": "Owner order 26 Dec 2026: a complete PIN unlocks by itself every time. Known length sends the moment it is complete; unknown length sends once typing pauses (or at once at 8 digits), one send per entry, wrong PIN clears for retype, button and Enter still work. TheBetCeo-Football is only a price recorder with no PIN, so it gets nothing.",
   "file": "index.html",
   "has": [
-   "if (v.length === 8) send(); else autoTimer = setTimeout(send, 900);"
+   "if (v.length === 8) send(); else autoTimer = setTimeout(send, 400);"
   ],
   "test": "tests/pin-own-page.test.mjs"
  },
-{
+ {
   "n": 765,
   "title": "Home-screen name is TheBetCeo 🏀",
   "was": "Add to Home Screen showed a different name (engine title/short name), so the owner had to rename it by hand on her phone.",
@@ -8698,16 +8698,29 @@
   ],
   "test": "tests/bb-page-league-close.test.mjs"
  },
-{
- "n": 767,
- "title": "The app refreshes itself on open",
- "was": "Opening the home-screen app could show the saved old copy until the owner refreshed by hand.",
- "now": "On open, and on coming back after a minute away, the app asks for the newest copy and reloads once only if a new version arrived, never while typing. The unlock and settings stay. Changed in all six engines and the VCF page.",
- "file": "index.html",
- "has": [
-  "REFRESH-ON-OPEN START",
-  "display-mode: standalone"
- ],
- "test": "tests/refresh-on-open.test.mjs"
-}
+ {
+  "n": 767,
+  "title": "The app refreshes itself on open",
+  "was": "Opening the home-screen app could show the saved old copy until the owner refreshed by hand.",
+  "now": "On open, and on coming back after a minute away, the app asks for the newest copy and reloads once only if a new version arrived, never while typing. The unlock and settings stay. Changed in all six engines and the VCF page.",
+  "file": "index.html",
+  "has": [
+   "REFRESH-ON-OPEN START",
+   "display-mode: standalone"
+  ],
+  "test": "tests/refresh-on-open.test.mjs"
+ },
+ {
+  "n": 768,
+  "title": "PIN lock is small, numeric, no zoom, instant",
+  "was": "The PIN page could zoom on tap and a first-time PIN waited before sending itself.",
+  "now": "Owner order 26 Dec 2026: the lock card stays small (300px, like the engine screenshot), the PIN box always opens the numeric keyboard (inputmode numeric), the page never zooms on tap (maximum-scale=1, user-scalable=no from the first paint), and a complete PIN opens the engine by itself at once — known length on the last digit, first time after a short 400ms typing pause. Changed in all five engines and the VCF admin lock (which also has a visible close ✕).",
+  "file": "index.html",
+  "has": [
+   "inputmode=\"numeric\" pattern=\"[0-9]*\"",
+   "maximum-scale=1, user-scalable=no",
+   "max-width: 300px"
+  ],
+  "test": "tests/pin-own-page.test.mjs"
+ }
 ]
