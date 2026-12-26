@@ -90,7 +90,8 @@
     }
     /* the spread of the game is the same at both lines: the chance falls with the points given back */
     if (p > 0 && p < 1 && edge !== null && was > 0) p = phi(phiAt(p) * Math.abs(edge) / was);
-    out.pick = side + " " + line; out.decision = "PLAY"; out.winProbability = isFinite(p) ? Math.round(p * 1e4) / 1e4 : null; out.pushProbability = 0; out.confidence = !isFinite(p) ? "UNRATED" : p >= 0.65 ? "A" : p >= 0.58 ? "B" : "C";
+    /* LOCKED NOTE #1033: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    out.pick = side + " " + line; out.decision = "PLAY"; out.winProbability = isFinite(p) ? Math.round(p * 1e4) / 1e4 : null; out.pushProbability = Number(line) % 1 ? 0 : null; /* on a whole line it is not known here */ out.confidence = !isFinite(p) ? "UNRATED" : p >= 0.65 ? "A" : p >= 0.58 ? "B" : "C";
     return out;
   }
   function broken(b) { var ms = b && Array.isArray(b.markets) ? b.markets : []; return !ms.some(pickOf) && ms.some(function (m) { return technical(m && (m.reason || m.noPlayReason)); }); }

@@ -18,3 +18,7 @@ for (const [name, file] of COPIES) {
 if (process.argv.includes("--check")) { console.log(off.length ? "inline copies OUT OF SYNC: " + off.join(", ") : "inline engine in sync"); process.exit(off.length ? 1 : 0); }
 if (off.length) fs.writeFileSync(htmlPath, out);
 console.log(off.length ? "inline copies synced: " + off.join(", ") : "inline engine already in sync");
+
+/* a file that stands in shared/ but is not named above would never reach the page: say so */
+/* LOCKED NOTE #1026: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+{ const own = fs.readFileSync(__filename, "utf8"), lost = fs.readdirSync(path.join(root, "shared")).filter((n) => n.endsWith(".js") && !own.includes('"' + n + '"')); if (lost.length) { console.error("not copied into index.html, name it in tools/sync-inline-engine.js: " + lost.join(", ")); process.exit(1); } }

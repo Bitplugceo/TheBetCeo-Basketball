@@ -9388,7 +9388,7 @@ body:has(#engineLockOverlay:not(.hidden)) .wrapper{visibility:hidden}</style><st
 --input-bg: #ffffff;
 --input-border: #cfd4da;
 --table-head: #3a404c;
---muted: #7b8088;
+--muted: #666c75;
 --shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 --section-toggle-text: #20242c;
 --table-border: #dfe2e7;
@@ -9552,11 +9552,12 @@ margin: 0 !important;
 font-size: 18px !important;
 line-height: 1 !important;
 cursor: pointer !important;
-opacity: 0;
+/* LOCKED NOTE #1032: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+opacity: 0; visibility: hidden;
 pointer-events: none;
 }
 .header-error-btn.active {
-opacity: 1;
+opacity: 1; visibility: visible;
 pointer-events: auto;
 }
 .engine-battery {
@@ -10305,6 +10306,7 @@ body.dark-mode .debug-warn {
 color: #ffcf73 !important;
 background: rgba(217, 138, 0, 0.14) !important;
 }
+@media (prefers-reduced-motion: reduce) { .debug-critical, body.engine-alert .app-header, body.engine-alert .section, body.engine-alert .table-wrap, body.engine-alert .actions { animation: none !important; } }
 @keyframes engineAlertPulse {
 from {
 box-shadow: 0 0 0 0 rgba(217, 31, 38, 0.1);
@@ -10556,7 +10558,7 @@ display: grid;
 gap: 4px;
 }
 .tracker-kpi-card.featured {
-background: linear-gradient(135deg, #17973f 0%, #127731 100%);
+background: linear-gradient(135deg, #147f35 0%, #0f6a2a 100%);
 border-color: #17973f;
 color: #fff;
 }
@@ -10922,7 +10924,7 @@ display: grid;
 gap: 3px;
 }
 .tracker-summary-cell.primary {
-background: linear-gradient(135deg, #17973f 0%, #127731 100%);
+background: linear-gradient(135deg, #147f35 0%, #0f6a2a 100%);
 border-color: #17973f;
 }
 body.dark-mode .tracker-summary-cell.primary {
@@ -51295,7 +51297,7 @@ if (sim === false) return;
 p.pick = txt; p.displayPick = txt; p.bufferedPickText = txt;
 if (own) p.effectiveThreshold = Number(p.bbEvThreshold); else if (Number.isFinite(Number(ev.threshold))) p.effectiveThreshold = Number(ev.threshold);
 if (sim) BB_BUFFER_SIM_FIELDS.forEach(function(k) { if (sim[k] === undefined) delete p[k]; else p[k] = sim[k]; });
-else { p.winProbability = Number(ev.p); p.pushProbability = 0; p.lossProbability = Math.max(0, 1 - p.winProbability); }
+else { p.winProbability = Number(ev.p); if (Number(p.line) % 1) { p.pushProbability = 0; p.lossProbability = Math.max(0, 1 - p.winProbability); } else { delete p.pushProbability; delete p.lossProbability; } /* on a whole line the chance of a push is not known here */ }
 p.confidenceFinalized = false;
 bbSetFinalConfidenceGrade(p, resolveConfidenceGradeFromWinProbability(p.winProbability, league, mk));
 half++;
@@ -59855,9 +59857,9 @@ btn.textContent = "- Select League -";
 btn.setAttribute("aria-haspopup", "dialog");
 sel.parentNode.insertBefore(btn, sel.nextSibling);
 var modal = document.createElement("div");
-modal.id = "bbLeagueModal";
+modal.id = "bbLeagueModal"; modal.setAttribute("aria-modal", "true"); modal.setAttribute("aria-label", "Choose a league"); 
 modal.setAttribute("role", "dialog");
-modal.innerHTML = '<div id="bbLeagueSheet"><div id="bbLeagueHead"><input id="bbLeagueSearch" type="search" placeholder="Search league or country" autocomplete="off"><button type="button" id="bbLeagueClose">Close</button></div><div id="bbLeagueBody"><div id="bbLeagueList"></div><div id="bbLeagueAZ"></div></div></div>';
+modal.innerHTML = '<div id="bbLeagueSheet"><div id="bbLeagueHead"><input id="bbLeagueSearch" type="search" placeholder="Search league or country" autocomplete="off"><button type="button" id="bbLeagueClose">Close</button></div><div id="bbLeagueBody"><div id="bbLeagueList"></div><div id="bbLeagueAZ" aria-hidden="true"></div></div></div>';
 document.body.appendChild(modal);
 var list = modal.querySelector("#bbLeagueList"), az = modal.querySelector("#bbLeagueAZ"), search = modal.querySelector("#bbLeagueSearch");
 function opts() {
@@ -59951,20 +59953,29 @@ clearInterval(labelPollTimer);
 labelPollTimer = null;
 }
 }
+var back = null; /* the window takes the keyboard when it opens and gives it back when it closes; the search box is not chosen, or a phone would open its keys */
 function open() {
-search.value = "";
+back = document.activeElement; search.value = "";
 render("");
 modal.classList.add("open");
 measure();
 label();
 startLabelPolling();
 var s = list.querySelector(".bbo.sel");
-if (s) list.scrollTop = s.offsetTop - list.offsetTop - 80;
+/* LOCKED NOTE #1034: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (s) list.scrollTop = s.offsetTop - 80;
+/* LOCKED NOTE #1027: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+modal.querySelector("#bbLeagueClose").focus({ preventScroll: true });
 }
 function close() {
+if (!modal.classList.contains("open")) return;
 stopLabelPolling();
 modal.classList.remove("open");
+if (back && back.focus) back.focus({ preventScroll: true });
 }
+document.addEventListener("keydown", function(e) {
+if (e.key === "Escape") close();
+});
 btn.addEventListener("click", open);
 modal.querySelector("#bbLeagueClose").addEventListener("click", close);
 modal.addEventListener("click", function(e) {
@@ -60227,7 +60238,7 @@ font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;
 display:inline-flex;align-items:center;gap:6px;
 }
 .apTool:active{opacity:.85}
-.apTool.pri{background:#1f9d55;border-color:#1f9d55;color:#fff}
+.apTool.pri{background:#187d43;border-color:#187d43;color:#fff}
 .apTool.warn{background:#c62828;border-color:#c62828;color:#fff}
 .apTool.on{background:#e41827;border-color:#e41827;color:#fff}
 .apTool:disabled{opacity:.45;cursor:default}
@@ -60269,14 +60280,14 @@ flex-shrink:0;min-height:20px;
 #apBar{
 height:4px;background:#222;flex-shrink:0;
 }
-#apStatusRow{display:flex;align-items:center;gap:7px;position:relative;z-index:1;flex-shrink:0}
+#apStatusRow{background:#141414;padding-right:8px;display:flex;align-items:center;gap:7px;position:relative;z-index:1;flex-shrink:0}
 #apStatusRow #apStatus{flex:1 1 auto;min-width:0;padding-right:8px}
 #engineMode{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:52px;height:27px;margin:0;padding:0 9px;
 border:1px solid #73777d;border-radius:6px;background:#5b6066;color:#fff;font-size:10px;font-weight:900;line-height:1;
 cursor:pointer;white-space:nowrap;box-shadow:none;-webkit-appearance:none;appearance:none}
 #engineMode:active{background:#484d53}
 #engineMode:focus-visible{outline:2px solid #9ca3af;outline-offset:2px}
-#apSortTime{position:static;flex:0 0 34px;transform:none;width:34px;height:28px;padding:0;
+#apSortTime{margin:0;position:static;flex:0 0 34px;transform:none;width:34px;height:28px;padding:0;
 border-radius:8px;border:1px solid #3a3f4b;background:#2b2f3a;color:#fff;font-size:15px;line-height:1;cursor:pointer}
 #apSortTime.on{background:#2563eb;border-color:#2563eb}
 #apBar i{
@@ -60293,7 +60304,7 @@ border-bottom:1px solid #2a2a2a;flex-shrink:0;
 display:flex;align-items:center;justify-content:space-between;gap:10px;
 margin:6px 0;
 }
-.apSetRow label,.apSetName{font-size:11px;font-weight:800;color:#aaa;margin:0}
+.apSetRow label,.apSetName{font-size:11px;font-weight:800!important;color:#aaa!important;margin:0}
 .apSeg{display:flex;gap:5px;flex-wrap:wrap}
 .apSeg button{
 margin:0;padding:6px 10px;border-radius:7px;
@@ -60308,7 +60319,7 @@ padding:0 0 60px;background:var(--bg,#efefef);
 body.dark-mode #apBody,html.dark-mode #apBody{background:#0c0c0c}
 .apSectionTitle{
 padding:10px 12px 6px;font-size:11px;font-weight:900;
-letter-spacing:.5px;text-transform:uppercase;color:#888;
+letter-spacing:.5px;text-transform:uppercase;color:var(--muted,#666c75);
 }
 .apTblWrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 :is(#apAllTbl,#apSpecTbl){
@@ -60343,7 +60354,7 @@ background:#161616;color:#f2f2f2;border-color:#2a2a2a;
 }
 :is(#apAllTbl,#apSpecTbl) .apMk{display:block;font-size:9px;opacity:.65;font-weight:700;margin-top:2px}
 .apEmpty{
-padding:28px 16px;text-align:center;font-size:13px;color:#888;font-weight:700;
+padding:28px 16px;text-align:center;font-size:13px;color:var(--muted,#666c75);font-weight:700;
 }
 .apNote{
 margin:8px 12px;padding:10px 12px;border-radius:8px;font-size:12px;
@@ -60351,7 +60362,7 @@ background:rgba(228,24,39,.08);border:1px solid rgba(228,24,39,.28);line-height:
 }
 .apMuted{font-size:11px;opacity:.65}
 .apFooter{
-padding:12px;font-size:11px;color:#888;line-height:1.45;
+padding:12px;font-size:11px;color:var(--muted,#666c75);line-height:1.45;
 }
 .apFooterRow{
 display:flex;align-items:center;justify-content:space-between;gap:8px;
@@ -60371,7 +60382,7 @@ border-radius:14px 14px 0 0;display:flex;flex-direction:column;
 }
 #apLeagueHead{display:flex;gap:8px;padding:12px;border-bottom:1px solid var(--panel-border,#eee)}
 #apLeagueSearch{
-flex:1;font-size:16px;padding:10px 12px;border:1px solid var(--panel-border,#ccc);
+flex:1;max-width:none;font-size:16px;padding:10px 12px;border:1px solid var(--panel-border,#ccc);
 border-radius:10px;background:var(--panel-soft,#f6f7f9);color:inherit;margin:0;
 }
 #apLeagueHead button{
@@ -60395,10 +60406,13 @@ border-bottom:1px solid var(--panel-border,#f0f0f0);font-size:14px;cursor:pointe
 #apLeagueAZ{width:28px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:0;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
 #apLeagueAZ b{flex:1 1 0;min-height:0;display:flex;align-items:center;font-size:min(11px,2.6vh);line-height:1;padding:0 4px;color:#1a5fd0;cursor:pointer;font-weight:700}
 #apLeagueAZ b.off{color:#c3c6cc;pointer-events:none}
+/* LOCKED NOTE #1030: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+body.dark-mode #apLeagueAZ b{color:#6ea8fe}
+body.dark-mode #apLeagueAZ b.off{color:#4a4d52}
 #apPill{
 position:fixed;left:50%;transform:translateX(-50%);
 bottom:calc(16px + env(safe-area-inset-bottom));z-index:10040;
-background:#1f9d55;color:#fff;font-weight:900;font-size:12px;
+background:#187d43;color:#fff;font-weight:900;font-size:12px;
 padding:10px 18px;border-radius:999px;
 box-shadow:0 4px 18px rgba(31,157,85,.4);
 display:none;cursor:pointer;
@@ -60446,7 +60460,7 @@ display:none;cursor:pointer;
 <button type="button" id="apLegsPlus" aria-label="One leg more">+</button>
 </div>
 <div id="apDayWrap">
-<button type="button" class="apTool" id="apDayBtn">Tomorrow ▾</button>
+<button type="button" class="apTool" id="apDayBtn" aria-haspopup="menu" aria-expanded="false">Tomorrow ▾</button>
 <div id="apDayMenu" role="menu">
 <button type="button" data-d="0">Today</button>
 <button type="button" data-d="1">Tomorrow</button>
@@ -60456,10 +60470,10 @@ display:none;cursor:pointer;
 <button type="button" class="apTool pri" id="apStart">▶ Predict</button>
 <button type="button" class="apTool" id="apPause">⏸ Pause</button>
 <button type="button" class="apTool warn" id="apClear">🗑 Clear</button>
-<button type="button" class="apTool" id="apSettingsBtn">⚙ Settings</button>
+<button type="button" class="apTool" id="apSettingsBtn" aria-controls="apSettings" aria-expanded="false">⚙ Settings</button>
 </div>
 <div id="apStatusRow">
-<div id="apStatus">Choose leagues and tap Predict.</div>
+<div id="apStatus" role="status">Choose leagues and tap Predict.</div>
 <!-- LOCKED NOTE #16: fixed for good, do not review or change. See LOCKED-NOTES.md. -->
 <button type="button" id="engineMode">Hard</button>
 <button type="button" id="apSortTime" title="Sort by kickoff time" aria-label="Sort tables by kickoff time" aria-pressed="false">⏰</button>
@@ -60916,7 +60930,7 @@ C: 1
 };
 function gradeRank(g) {
 var k = typeof bbNormalizeGradeLabel === "function" ? bbNormalizeGradeLabel(g) : String(g || "").trim().toUpperCase();
-return GRADE_RANK[k] != null ? GRADE_RANK[k] : /^A/.test(k) ? 8 : /^B/.test(k) ? 5 : 0;
+return GRADE_RANK[k] != null ? GRADE_RANK[k] : /^A[+-]?$/.test(k) ? 8 : /^B[+-]?$/.test(k) ? 5 : 0;
 }
 function usedLine(p) {
 return fin(p.displayLineUsed) ? Number(p.displayLineUsed) : fin(p.line) ? Number(p.line) : NaN;
@@ -60931,12 +60945,13 @@ if (/^LEAN\b/.test(pk) || /^LEAN\b/.test(dp) || String(p.recommendationTier || "
 if (p.fullModel === false || p.projectionOnly === true || p.isShadow === true) return false;
 if (typeof bbCanonicalPredictionGrade === "function" && bbCanonicalPredictionGrade(p) === "UNRATED") return false;
 if (String(p.validationStatus || "").toUpperCase() === "ERROR") return false;
-if (!fin(p.winProbability)) return false;
+/* LOCKED NOTE #1035: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!fin(p.winProbability) || !(Number(p.winProbability) > 0 && Number(p.winProbability) <= 1) || fin(p.pushProbability) && !(Number(p.pushProbability) >= 0 && Number(p.pushProbability) < 1)) return false; /* a chance lies between 0 and 1 */
 var mkLine = String(p.marketKey || "").toLowerCase();
-if (mkLine !== "winner") {
+/* LOCKED NOTE #1028: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (mkLine === "winner") return false; /* a winner alone is never played here */
 var ln = usedLine(p);
 if (!isFinite(ln) || (mkLine === "handicap" ? false : ln <= 0)) return false;
-}
 return true;
 }
 function strength(p) {
@@ -62479,7 +62494,8 @@ if (((p.snapshot || {}).fixtureMeta || {}).homeAwayReversedWarning === true || h
 var at = Date.parse(String(p.createdAt || "")) || Number(p.autoCapturedAt) || 0, mk = String(p.marketKey || "");
 if (at && at < apForgottenAt()) return;
 /* the pick made first counts */
-if (!byMk[mk] || at < byMk[mk].at) byMk[mk] = { p: p, at: at };
+/* LOCKED NOTE #1029: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!byMk[mk] || (at || Infinity) < (byMk[mk].at || Infinity)) /* one without a time is not the first */ byMk[mk] = { p: p, at: at };
 });
 var keys = Object.keys(byMk);
 if (!keys.length) return null;
@@ -63194,14 +63210,15 @@ if (dayBtn) dayBtn.textContent = (S.cfg.day === 0 ? "Today" : "Tomorrow") + " �
 var dayMenu = $("apDayMenu");
 if (dayMenu) {
 Array.prototype.forEach.call(dayMenu.querySelectorAll("button"), function(b) {
-b.className = Number(b.dataset.d) === S.cfg.day ? "on" : "";
+/* LOCKED NOTE #1031: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+b.className = Number(b.dataset.d) === S.cfg.day ? "on" : ""; b.setAttribute("aria-pressed", b.className === "on" ? "true" : "false");
 });
 }
 function markSeg(id, pred) {
 var el = $(id);
 if (!el) return;
 Array.prototype.forEach.call(el.children, function(b) {
-b.className = pred(b) ? "on" : "";
+b.className = pred(b) ? "on" : ""; b.setAttribute("aria-pressed", b.className === "on" ? "true" : "false");
 });
 }
 markSeg("apGradeSeg", function(b) {
@@ -64683,13 +64700,13 @@ function positionApDayMenu() {
 }
 function closeApDayMenu() {
   var menu = $("apDayMenu");
-  if (menu) menu.classList.remove("open");
+  if (menu) menu.classList.remove("open"); $("apDayBtn").setAttribute("aria-expanded", "false");
 }
 function openApDayMenu() {
   var menu = $("apDayMenu");
   if (!menu) return;
   if (menu.parentNode !== document.body) document.body.appendChild(menu);
-  menu.classList.add("open");
+  menu.classList.add("open"); $("apDayBtn").setAttribute("aria-expanded", "true");
   positionApDayMenu();
 }
 $("apDayBtn").addEventListener("click", function(e) {
@@ -64716,7 +64733,7 @@ $("apSettingsBtn").addEventListener("click", function() {
 var s = $("apSettings");
 if (!s) return;
 s.classList.toggle("open");
-$("apSettingsBtn").classList.toggle("on", s.classList.contains("open"));
+$("apSettingsBtn").classList.toggle("on", s.classList.contains("open")); $("apSettingsBtn").setAttribute("aria-expanded", s.classList.contains("open") ? "true" : "false");
 });
 function seg(id, fn) {
 $(id).addEventListener("click", function(e) {
@@ -79482,7 +79499,8 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     }
     /* the spread of the game is the same at both lines: the chance falls with the points given back */
     if (p > 0 && p < 1 && edge !== null && was > 0) p = phi(phiAt(p) * Math.abs(edge) / was);
-    out.pick = side + " " + line; out.decision = "PLAY"; out.winProbability = isFinite(p) ? Math.round(p * 1e4) / 1e4 : null; out.pushProbability = 0; out.confidence = !isFinite(p) ? "UNRATED" : p >= 0.65 ? "A" : p >= 0.58 ? "B" : "C";
+    /* LOCKED NOTE #1033: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    out.pick = side + " " + line; out.decision = "PLAY"; out.winProbability = isFinite(p) ? Math.round(p * 1e4) / 1e4 : null; out.pushProbability = Number(line) % 1 ? 0 : null; /* on a whole line it is not known here */ out.confidence = !isFinite(p) ? "UNRATED" : p >= 0.65 ? "A" : p >= 0.58 ? "B" : "C";
     return out;
   }
   function broken(b) { var ms = b && Array.isArray(b.markets) ? b.markets : []; return !ms.some(pickOf) && ms.some(function (m) { return technical(m && (m.reason || m.noPlayReason)); }); }
@@ -86385,7 +86403,8 @@ return orig(msg);
   var key = function (s) { return String(s == null ? "" : s).trim().toLowerCase(); };
   var clamp = function (x, lo, hi) { return Math.max(lo, Math.min(hi, x)); };
   var GR = { A: 3, B: 2, C: 1 };
-  function gradeRank(g) { return GR[String(g == null ? "" : g).trim().toUpperCase().charAt(0)] || 0; }
+  /* LOCKED NOTE #1036: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function gradeRank(g) { var k = String(g == null ? "" : g).trim().toUpperCase(); return /^[ABC][+-]?$/.test(k) ? GR[k.charAt(0)] : 0; /* a word is not a grade */ }
   function outcome(r) { var s = key(r && r.result); return s === "win" || s === "won" ? 1 : s === "loss" || s === "lost" ? 0 : null; }
   function prob(c) { var p = Number(c && c.p); return p > 0 && p < 1 ? p : NaN; }
 
