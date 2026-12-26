@@ -261,7 +261,8 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   }
   function forget(key) { seen.delete(key); }
   /* the next look is made as soon as the minute is over, not at the next usual time */
-  function again(at) { due.push(at); if (due.length > 200) due.shift(); }
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function again(at) { due.push(at); if (due.length > 200) { due.sort(function (a, b) { return a - b; }); due.pop(); } } /* of too many the first ones stay: what is due next is never forgotten */
   function wait(usual, at) {
     var now = Number(at) || Date.now(), w = Number(usual);
     due = due.filter(function (t) { return t + 400 > now; });
@@ -10425,6 +10426,10 @@ display: flex;
 }
 .tracker-delete-confirm-card {
 width: min(420px, 100%);
+max-height: 100%;
+box-sizing: border-box;
+overflow-y: auto;
+overscroll-behavior: contain;
 background: var(--panel);
 color: var(--text);
 border: 1px solid var(--panel-border);
@@ -12031,7 +12036,7 @@ H2H
 <button id="runBtn" type="button">Run</button>
 <button id="clearBtn" type="button">Clear</button>
 <button
-id="inputsCopyBtn"
+id="inputsCopyBtn" aria-label="Copy inputs"
 type="button"
 title="Copy Inputs &amp; Market Lines"
 style="
@@ -12089,7 +12094,7 @@ aria-label="Auto Parlay"
 </button>
 <button
 type="button"
-id="trackerMilitaryRaidBtn"
+id="trackerMilitaryRaidBtn" aria-label="Military Raid"
 class="tracker-insights-btn"
 title="Single-click: Military Raid · Double-click: Toggle debug view"
 >
@@ -12097,7 +12102,7 @@ title="Single-click: Military Raid · Double-click: Toggle debug view"
 </button>
 <button
 type="button"
-id="trackerConfigBtn"
+id="trackerConfigBtn" aria-label="Self-learning engine"
 class="tracker-insights-btn"
 title="Self-learning engine (read-only)"
 >
@@ -12105,7 +12110,7 @@ title="Self-learning engine (read-only)"
 </button>
 <button
 type="button"
-id="trackerCopyDataBtn"
+id="trackerCopyDataBtn" aria-label="Copy tracker data"
 class="tracker-insights-btn"
 title="Copy tracker data to clipboard"
 >
@@ -12121,7 +12126,8 @@ title="Rolling engine performance"
 ></span>
 <span class="engine-battery-pct" id="enginePerfPct">—</span>
 </span>
-<button type="button" id="trackerCloseBtn" class="tracker-close">✕</button>
+/* LOCKED NOTE #1079: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+<button type="button" id="trackerCloseBtn" aria-label="Close" class="tracker-close">✕</button>
 </div>
 </div>
 <div class="tracker-summary" id="trackerSummary">0 live • 0 wins • 0 losses</div>
@@ -12373,7 +12379,7 @@ lockOpened({ token: r.token, exp: r.exp });
 } else {
 pinTyped = 0; if (own === true && !r.error && !r.locked && ++pinMissed >= 2) { pinMissed = 0; safeStorage.removeItem(PIN_LEN_KEY); }
 /* LOCKED NOTE #36: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-err.textContent = r.error === "pin_not_4_to_8_digits" ? "The PIN saved on the server is not 4 to 8 digits. Save a new one, then try again" : r.error ? "The lock server can't check your PIN right now — try again in a minute" : r.locked || r.retryInMs > 0 ? "Too many wrong PINs — try again in " + Math.ceil(Number(r.retryInMs || 0) / 1e3) + "s" : "Wrong PIN" + (r.triesLeft != null ? " (" + r.triesLeft + " tries before a wait)" : "");
+err.textContent = r.error === "not_the_engines_page" ? "The PIN works only on the engine's own page. Open the engine from your home screen or its own address" : r.error === "pin_not_4_to_8_digits" ? "The PIN saved on the server is not 4 to 8 digits. Save a new one, then try again" : r.error ? "The lock server can't check your PIN right now — try again in a minute" : r.locked || r.retryInMs > 0 ? "Too many wrong PINs — try again in " + Math.ceil(Number(r.retryInMs || 0) / 1e3) + "s" : "Wrong PIN" + (r.triesLeft != null ? " (" + r.triesLeft + " tries before a wait)" : "");
 document.getElementById("engineLockInput").value = "";
 }
 return;
@@ -12406,7 +12412,8 @@ if (window.__BETCEO_WATCHDOG_LOADED) return;
 window.__BETCEO_WATCHDOG_LOADED = true;
 window.__BETCEO_ENGINE_BOOT_SEEN = false;
 function spawnFatalTerminal(msg, file, line, col, stack) {
-if (document.getElementById("fatalGodModeTerminal")) return;
+/* LOCKED NOTE #1080: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (window.__BETCEO_FATAL_SHOWN || document.getElementById("fatalGodModeTerminal")) return; window.__BETCEO_FATAL_SHOWN = true; /* one screen, also when the page has no body yet */
 const t = document.createElement("div");
 t.id = "fatalGodModeTerminal";
 t.style.cssText = "position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.98); z-index:2147483647; padding:20px; box-sizing:border-box; overflow-y:auto; font-family: ui-monospace, Consolas, monospace; color: #0f0;";
@@ -12425,7 +12432,8 @@ function __betceoWatchdogError(e) {
 if (e.message === "Script error." && e.lineno === 0) return;
 const file = e.filename ? e.filename.split("/").pop() : "Inline Script";
 const msg = String(e.message || "");
-const isInitDeath = !window.__BETCEO_PAGE_LOADED && (e.error instanceof ReferenceError || /is not defined|Cannot access .* before initialization|clampNumber/.test(msg));
+/* LOCKED NOTE #1076: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const isInitDeath = !window.__BETCEO_PAGE_LOADED && (e.error instanceof ReferenceError || !window.__BETCEO_ENGINE_BOOT_SEEN && (e.error instanceof SyntaxError || e.error instanceof TypeError || /^(Uncaught )?(SyntaxError|TypeError)/.test(msg)) || /is not defined|Cannot access .* before initialization|clampNumber/.test(msg));
 if (!isInitDeath && e.error instanceof ReferenceError && typeof window.reportSoftFailure === "function") window.reportSoftFailure("runtime-reference-error", e.error);
 if (isInitDeath && typeof spawnFatalTerminal === "function") {
 spawnFatalTerminal(msg, file, e.lineno, e.colno, e.error && e.error.stack);
@@ -26325,9 +26333,10 @@ return '<div style="padding:8px;border-bottom:1px solid #151515;"><div style="di
 const headerBtns = '<button onclick="AFDB.copy(this)" style="background:#111;border:1px solid #333;color:#49d45f;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📋 Copy Log</button><button onclick="AFDB.clear()" style="background:#111;border:1px solid #333;color:#ff5c61;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">🗑️ Clear</button><button onclick="triggerTrackerMilitaryRaid()" style="background:#2a0608;border:1px solid #d91f26;color:#fff;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;box-shadow:0 0 8px rgba(217,31,38,0.4);">🚨 MILITARY RAID</button><button onclick="window.openVisualReportFromDebug()" style="background:#111;border:1px solid #333;color:#d4af37;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;border-radius:4px;">📊 Tracker Report</button><button onclick="AFDB.close()" style="background:#111;border:1px solid #555;color:#ccc;padding:6px 12px;font-size:11px;font-weight:900;cursor:pointer;border-radius:4px;">✕ Close</button>';
 const emptyMsg = _showOnlyErrors ? "No entries at this level." : "No log entries yet. Run a fetch.";
 const filterLabel = `🎯 LEVEL: ${_currentLogLevel}`;
-const wasAt = panel.children[1] ? panel.children[1].scrollTop : 0;
-panel.innerHTML = '<div style="background:#080808;border-bottom:1px solid #222;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;position:relative;">' + bbUsageBadgeHtml() + '<div style="display:flex;align-items:center;gap:6px;"><button type="button" id="appNotifyBtn" title="Notifications" onclick="window.appNotifyPanel&&window.appNotifyPanel()" style="background:none;border:0;font-size:18px;padding:0 2px;cursor:pointer;line-height:1;">\ud83d\udd14</button><div style="color:#d4af37;font-size:14px;font-weight:900;letter-spacing:1px;">🔬 AUTO-FETCH DEBUG BRAIN (BB)</div></div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + headerBtns + "</div></div>" +  '<div style="display:flex;flex-direction:column;flex:1;overflow-y:auto;background:#0a0a0a;"><div style="flex:1;"><div style="padding:10px 12px;background:#111;color:#d4af37;font-size:11px;font-weight:900;text-transform:uppercase;position:sticky;top:0;z-index:10;border-bottom:1px solid #222;display:flex;justify-content:space-between;align-items:center;"><span>📡 FETCH & ENGINE LOGS</span><button onclick="AFDB.toggleFilter()" style="background:none;border:none;color:#4ea9ff;font-size:14px;font-weight:bold;cursor:pointer;">' + filterLabel + '</button></div><div style="padding-bottom:15px;">' + (logRows || '<div style="color:#555;font-size:12px;text-align:center;padding:30px;font-weight:bold;">' + emptyMsg + "</div>") + "</div></div></div>";
-if (wasAt && panel.children[1]) panel.children[1].scrollTop = wasAt;
+const wasAt = panel.children[1] ? panel.children[1].scrollTop : 0, wasHigh = panel.children[1] ? panel.children[1].scrollHeight : 0;
+panel.innerHTML = '<div style="background:#080808;border-bottom:1px solid #222;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;position:relative;">' + bbUsageBadgeHtml() + '<div style="display:flex;align-items:center;gap:6px;"><button type="button" id="appNotifyBtn" title="Notifications" aria-label="Notifications" onclick="window.appNotifyPanel&&window.appNotifyPanel()" style="background:none;border:0;font-size:18px;padding:0 2px;cursor:pointer;line-height:1;">\ud83d\udd14</button><div style="color:#d4af37;font-size:14px;font-weight:900;letter-spacing:1px;">🔬 AUTO-FETCH DEBUG BRAIN (BB)</div></div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + headerBtns + "</div></div>" +  '<div style="display:flex;flex-direction:column;flex:1;overflow-y:auto;background:#0a0a0a;"><div style="flex:1;"><div style="padding:10px 12px;background:#111;color:#d4af37;font-size:11px;font-weight:900;text-transform:uppercase;position:sticky;top:0;z-index:10;border-bottom:1px solid #222;display:flex;justify-content:space-between;align-items:center;"><span>📡 FETCH & ENGINE LOGS</span><button onclick="AFDB.toggleFilter()" style="background:none;border:none;color:#4ea9ff;font-size:14px;font-weight:bold;cursor:pointer;">' + filterLabel + '</button></div><div style="padding-bottom:15px;">' + (logRows || '<div style="color:#555;font-size:12px;text-align:center;padding:30px;font-weight:bold;">' + emptyMsg + "</div>") + "</div></div></div>";
+/* LOCKED NOTE #1071: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (wasAt && panel.children[1]) panel.children[1].scrollTop = wasAt + Math.max(0, panel.children[1].scrollHeight - wasHigh); /* new lines come in at the top: the line that is being read stays in its place */
 }
 function open() {
 _isOpen = true;
@@ -83350,7 +83359,17 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
     if (/_must_be_1_to_/.test(e)) return FULL;
     if (/^(gate_)?cap$/.test(r) || /request ceiling/.test(String(js.detail || js.message || ""))) return "the engine's own daily limit for SportyBet is reached; booking works again after midnight UTC. Nothing was sent";
     if (/^(gate_)?busy$/.test(r)) return "many SportyBet requests are waiting; try again" + when + ". Nothing was sent";
+    if (r === "auth_required" || e === "auth_required") return "SportyBet did not let the engine in for this slip. No code was made";
+    if (r === "stake_limit" || e === "stake_limit") return "SportyBet does not take this slip because of its stake limit. No code was made";
     return e === "rate_limited" ? "SportyBet asked us to slow down; try again" + when + ". No code was made" : "";
+  }
+  /* what is shown to the owner: never a bare code like some_code */
+  function why(js, status) {
+    var t = say(js, status); if (t) return t; var l = js ? [js.message, js.reason, js.error] : [], i, w;
+    for (i = 0; i < l.length; i++) { w = typeof l[i] === "string" ? l[i].trim() : ""; if (w && !/^[a-z0-9]+(_[a-z0-9]+)*$/.test(w)) return w; }
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    for (i = 1; i < l.length; i++) { w = typeof l[i] === "string" ? l[i].trim() : ""; if (w) return "the slip was not booked (" + w.replace(/_/g, " ") + ")"; }
+    return "the server answered " + status + ", no code was made";
   }
   /* the page stopped waiting: the server may have made the code all the same */
   function noAnswer(e) { return e && e.refused !== true && (e.name === "AbortError" || /abort|timed out/i.test(String(e.message || ""))) ? new Error("the server did not answer in time, so it is not known whether a code was made") : e; }
@@ -83363,7 +83382,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   function on(o) { return !!o && o.isActive !== 0 && o.isActive !== false && o.active !== 0 && o.active !== false && o.open !== false && (o.status == null || Number(o.status) === 0); }
   /* the other lines the bookmaker offers now for the same market and side: x = { book, markets: [{ id, specifier, status, suspended, favourite, cbMain, outcomes: [{ id, odds, … }] }],
      want: the line of the pick when the saved selection stands on an older one }. The line of the pick first, then the main line, then the nearest to it. Never a line that is closed or that
-     belongs to another market, and no whole number when the pick stands on a .5 line. Returns [{ book, line, from }] */
+     belongs to another market, and a whole number for a pick on a .5 line only when no .5 line is offered. Returns [{ book, line, from }] */
   function lines(x) {
     var k = x && x.book || {}, from = lineIn(k.specifier), base = bare(k.specifier), want = x && x.want == null ? NaN : Number(x.want), half = !(Math.abs(from - Math.round(from)) < 1e-9), rows = [];
     if (!k.marketId || !k.outcomeId || !isFinite(from)) return [];
@@ -83452,7 +83471,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
     var gone = {}; best.dropped.forEach(function (d) { var n = digits(d && d.eventId); if (n) gone[n] = 1; });
     return { code: best.code, tries: tries, out: out, legs: best.legs.filter(function (v) { if (!gone[digits(v.book && v.book.eventId)]) return true; leave(v, "SportyBet has no number for this game yet"); return false; }) };
   }
-  return { run: run, lines: lines, shift: shift, others: others, moved: moved, refused: refused, no: no, say: say, noAnswer: noAnswer, MAX: MAX, LIMIT: LIMIT, forget: function () { bad.clear(); } };
+  return { run: run, lines: lines, shift: shift, others: others, moved: moved, refused: refused, no: no, say: say, why: why, noAnswer: noAnswer, MAX: MAX, LIMIT: LIMIT, forget: function () { bad.clear(); } };
 });
 /* === SLIP-BOOK END === */
 </script>

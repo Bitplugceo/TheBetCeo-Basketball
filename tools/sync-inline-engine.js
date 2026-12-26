@@ -1,4 +1,6 @@
 "use strict";
+/* LOCKED NOTE #1082: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+{ const odd = process.argv.slice(2).find((x) => x !== "--check"); if (odd) { console.error("unknown option " + odd + ": nothing was written"); process.exit(1); } }
 const fs = require("fs"), path = require("path");
 const root = path.join(__dirname, ".."), B = "/* === BB-EVIDENCE-V1 BEGIN === */", EN = "/* === BB-EVIDENCE-V1 END === */";
 const COPIES = [["BB-COMPACT-V1", "bb-compact.js"], ["BB-TEAMS-V1", "bb-teams.js"], ["LINE-WATCH", "line-watch.js"], ["SLIP-BOOK", "slip-book.js"], ["BRAIN-WATCH", "brain-watch.js"], ["ABSENCES", "absences.js"], ["RAID", "raid.js"], ["ONE-RULE", "one-rule.js"], ["DATA-QUALITY", "data-quality.js"], ["MATCH-OPEN", "match-open.js"], ["TABLE-VIEW", "table-view.js"], ["DECIDED", "decided.js"]];

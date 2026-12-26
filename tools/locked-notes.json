@@ -2864,11 +2864,11 @@
   "n": 266,
   "title": "The debug log keeps its place and its button keeps its name",
   "was": "The open log jumped to the top with every new line, and a second tap on Copy left the button on COPIED!.",
-  "now": "The log stays where you scrolled to, and the button always goes back to Copy Log.",
+  "now": "The log stays where you scrolled to, and the button always goes back to Copy Log. (Since 26 Dec 2026 the line that is being read stays in its place too, issue 1320.)",
   "file": "index.html",
   "has": [
    "const origText = \"📋 Copy Log\";",
-   "const wasAt = panel.children[1] ? panel.children[1].scrollTop : 0;"
+   "const wasAt = panel.children[1] ? panel.children[1].scrollTop : 0, wasHigh ="
   ]
  },
  {
@@ -12045,6 +12045,171 @@
   "file": "tests/brain-watch.test.mjs",
   "has": [
    "the route is one of the engines"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1071,
+  "title": "Audit issue 1320: the log that is open while new lines come in",
+  "was": "When you read back in the log, it moves a little with each new line.",
+  "now": "The line that is being read stays in its place.",
+  "file": "index.html",
+  "has": [
+   "panel.children[1].scrollTop = wasAt + Math.max(0, panel.children[1].scrollHeight - wasHigh);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1072,
+  "title": "Audit issue 1325: an answer of SportyBet that is only a code",
+  "was": "Some refusals of SportyBet are shown as a code word.",
+  "now": "The message says it in plain words; a bare code never reaches the page.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "return \"the slip was not booked (\" + w.replace(/_/g, \" \") + \")\"; }"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1073,
+  "title": "Audit issue 1346: more than 200 times at which the page must look again",
+  "was": "With more than 200 waiting matches, the second look comes later.",
+  "now": "The first ones stay, the furthest one goes. Football shows nothing that is decided while it plays.",
+  "file": "shared/decided.js",
+  "has": [
+   "due.sort(function (a, b) { return a - b; }); due.pop();"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1074,
+  "title": "Audit issue 1371: the remark about whole lines in the slip part",
+  "was": "When no half line is open, a whole line is taken, though the remark says never.",
+  "now": "It says what the code does: a whole line only when no .5 line is offered.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "a pick on a .5 line only when no .5 line is offered."
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1075,
+  "title": "Audit issue 1391: the tries that are left before a wait",
+  "was": "\"0 tries left\" is shown when there is still one.",
+  "now": "The number is the true one.",
+  "file": "new-worker.js",
+  "has": [
+   "triesLeft: Math.max(0, BB_LOCK_FREE_TRIES + 1 - "
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1076,
+  "title": "Audit issue 1507: a page that cannot start because of a broken line",
+  "was": "A broken app file shows the crash screen after 15 seconds instead of at once.",
+  "now": "It says so instead of staying white; once it runs, a fault in one part does not cover it. A clean-up that nothing used is gone (issue 1508). Football has no such screen.",
+  "file": "index.html",
+  "has": [
+   "!window.__BETCEO_ENGINE_BOOT_SEEN && (e.error instanceof SyntaxError ||"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1077,
+  "title": "Audit issue 1519: stored keys for the notifications that do not belong together",
+  "was": "A damaged key for messages is never made new.",
+  "now": "They are made anew.",
+  "file": "new-worker.js",
+  "has": [
+   "if (!pushPairOk(st.vapid)) {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1078,
+  "title": "Audit issue 1528: the question before deleting on a very small screen",
+  "was": "On a very low screen the buttons of the delete question can fall off.",
+  "now": "The card can be scrolled, so its buttons are always in reach.",
+  "file": "index.html",
+  "has": [
+   "max-height: 100%;\nbox-sizing: border-box;\noverflow-y: auto;\noverscroll-behavior: contain;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1079,
+  "title": "Audit issue 1531: the buttons that are only a sign",
+  "was": "Five buttons with a picture have no name for a screen reader.",
+  "now": "They have a name for a screen reader.",
+  "file": "index.html",
+  "has": [
+   "id=\"trackerCloseBtn\" aria-label=\"Close\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1080,
+  "title": "Audit issue 1532: the crash screen",
+  "was": "Two crashes at once show two crash screens.",
+  "now": "It comes once, also when the page has no body yet. Football has no such screen.",
+  "file": "index.html",
+  "has": [
+   "window.__BETCEO_FATAL_SHOWN = true;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1081,
+  "title": "Audit issue 1553: the PIN typed from another website",
+  "was": "Another website could send wrong PINs in your browser and make you wait. It can not find your PIN that way.",
+  "now": "It works on the engine's own page and in its own jobs only; another page gets no try and no answer.",
+  "file": "new-worker.js",
+  "has": [
+   "error: \"not_the_engines_page\" }, 403, noStore);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1082,
+  "title": "Audit issue 1573: an option that the page builder does not know",
+  "was": "A typing mistake in the build command writes the page.",
+  "now": "It stops and writes nothing.",
+  "file": "tools/sync-inline-engine.js",
+  "has": [
+   "unknown option \" + odd"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1083,
+  "title": "Audit issue 1574: a wrongly written option for the private brain",
+  "was": "A typing mistake in a command is not told.",
+  "now": "It stops the job instead of making a must into a may. Football has no brain of its own.",
+  "file": "tools/brain-open.mjs",
+  "has": [
+   "x !== \"--must\"); if (odd)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1084,
+  "title": "Audit issue 1582: a game that was moved over midnight",
+  "was": "A match moved past midnight has no price in the test sum.",
+  "now": "Its recorded prices are found on the day beside. Football has no such report.",
+  "file": "tools/money-core.mjs",
+  "has": [
+   ".flatMap((b) => [-1, 0, 1].map((d) => dayOf(b.t + d * 864e5)))"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1085,
+  "title": "Audit issue 1605: an old fault that comes back with other blanks",
+  "was": "A guard can be passed with an extra space.",
+  "now": "The guard finds it.",
+  "file": "tools/locked-notes.mjs",
+  "has": [
+   "lean(t).includes(lean(k))"
   ],
   "test": "tests/list-fixes.test.mjs"
  }

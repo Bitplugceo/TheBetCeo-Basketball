@@ -1335,7 +1335,7 @@ Where: `tools/specials-job.mjs`
 
 **#266 The debug log keeps its place and its button keeps its name**  
 Before: The open log jumped to the top with every new line, and a second tap on Copy left the button on COPIED!.  
-Now: The log stays where you scrolled to, and the button always goes back to Copy Log.  
+Now: The log stays where you scrolled to, and the button always goes back to Copy Log. (Since 26 Dec 2026 the line that is being read stays in its place too, issue 1320.)  
 Where: `index.html`
 
 **#267 Every test runs by itself**  
@@ -5752,4 +5752,94 @@ Behaviour test: `tests/list-fixes.test.mjs`
 Before: True for this copy: the list in tests/brain-watch.test.mjs of tennis has no baseball, while the remark says it is the same file in all engines. Baseball has its own copy that does know baseball, and it has a private part since 26 December.  
 Now: It knows the routes of all five engines and says so when one is missing. Football has no brain of its own.  
 Where: `tests/brain-watch.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1071 Audit issue 1320: the log that is open while new lines come in**  
+Before: When you read back in the log, it moves a little with each new line.  
+Now: The line that is being read stays in its place.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1072 Audit issue 1325: an answer of SportyBet that is only a code**  
+Before: Some refusals of SportyBet are shown as a code word.  
+Now: The message says it in plain words; a bare code never reaches the page.  
+Where: `shared/slip-book.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1073 Audit issue 1346: more than 200 times at which the page must look again**  
+Before: With more than 200 waiting matches, the second look comes later.  
+Now: The first ones stay, the furthest one goes. Football shows nothing that is decided while it plays.  
+Where: `shared/decided.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1074 Audit issue 1371: the remark about whole lines in the slip part**  
+Before: When no half line is open, a whole line is taken, though the remark says never.  
+Now: It says what the code does: a whole line only when no .5 line is offered.  
+Where: `shared/slip-book.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1075 Audit issue 1391: the tries that are left before a wait**  
+Before: "0 tries left" is shown when there is still one.  
+Now: The number is the true one.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1076 Audit issue 1507: a page that cannot start because of a broken line**  
+Before: A broken app file shows the crash screen after 15 seconds instead of at once.  
+Now: It says so instead of staying white; once it runs, a fault in one part does not cover it. A clean-up that nothing used is gone (issue 1508). Football has no such screen.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1077 Audit issue 1519: stored keys for the notifications that do not belong together**  
+Before: A damaged key for messages is never made new.  
+Now: They are made anew.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1078 Audit issue 1528: the question before deleting on a very small screen**  
+Before: On a very low screen the buttons of the delete question can fall off.  
+Now: The card can be scrolled, so its buttons are always in reach.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1079 Audit issue 1531: the buttons that are only a sign**  
+Before: Five buttons with a picture have no name for a screen reader.  
+Now: They have a name for a screen reader.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1080 Audit issue 1532: the crash screen**  
+Before: Two crashes at once show two crash screens.  
+Now: It comes once, also when the page has no body yet. Football has no such screen.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1081 Audit issue 1553: the PIN typed from another website**  
+Before: Another website could send wrong PINs in your browser and make you wait. It can not find your PIN that way.  
+Now: It works on the engine's own page and in its own jobs only; another page gets no try and no answer.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1082 Audit issue 1573: an option that the page builder does not know**  
+Before: A typing mistake in the build command writes the page.  
+Now: It stops and writes nothing.  
+Where: `tools/sync-inline-engine.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1083 Audit issue 1574: a wrongly written option for the private brain**  
+Before: A typing mistake in a command is not told.  
+Now: It stops the job instead of making a must into a may. Football has no brain of its own.  
+Where: `tools/brain-open.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1084 Audit issue 1582: a game that was moved over midnight**  
+Before: A match moved past midnight has no price in the test sum.  
+Now: Its recorded prices are found on the day beside. Football has no such report.  
+Where: `tools/money-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1085 Audit issue 1605: an old fault that comes back with other blanks**  
+Before: A guard can be passed with an extra space.  
+Now: The guard finds it.  
+Where: `tools/locked-notes.mjs`  
 Behaviour test: `tests/list-fixes.test.mjs`
