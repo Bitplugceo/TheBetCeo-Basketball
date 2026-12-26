@@ -646,7 +646,7 @@ if ((k === "BB_TEAM_RESULTS_V1" || k === "BB_QX_STORE_V1") && typeof bbQxIndexIn
 var ledgerQ = {}, ledgerTimer = null, metaQ = null, ledgerRetries = 0;
 var dbP = null, hydrateP = null, hasOwn = Object.prototype.hasOwnProperty;
 /* the unlock and the cloud key are never copied to the large storage */
-var NO_COPY = /^(BB_LOCK_TOKEN|BB_CLOUD_TOKEN|engineUnlock)/, TOMB_KEY = "BB_DUR_TOMBSTONES";
+var NO_COPY = /^(BB_LOCK_TOKEN(?!.*_LEN$)|BB_CLOUD_TOKEN|engineUnlock)/, TOMB_KEY = "BB_DUR_TOMBSTONES";
 function tombs() { return parse(lsGet(TOMB_KEY)) || {}; }
 function setTombs(o) { try { if (Object.keys(o).length) lsSet(TOMB_KEY, JSON.stringify(o)); else origRem.call(ls, TOMB_KEY); } catch (_e) {} }
 function skipKey(k) {
@@ -12324,6 +12324,9 @@ document.getElementById("engineLockInput").addEventListener("keydown", function(
 if (e.key === "Enter") tryUnlockOnce();
 });
 document.getElementById("engineLockInput").addEventListener("input", function() { const v = this.value.trim(), up = v.length > pinTyped; pinTyped = v.length; if (up && v.length === pinLen()) unlockByItself(); });
+/* Owner order (26 Dec 2026): instant unlock every time, no button press. When this device/address does not know the PIN length yet (first time, new mirror address, length forgotten), a complete-looking PIN (4 to 8 digits) is sent by itself once typing pauses, or at once at 8 digits. Known length still sends the moment it is complete. One send per entry; wrong PIN clears and can be retyped; button and Enter still work. */
+let autoTimer = null, autoSent = "";
+document.getElementById("engineLockInput").addEventListener("input", function() { const v = this.value.trim(); if (v.length < 4) autoSent = ""; if (pinLen() || lockBusy) return; clearTimeout(autoTimer); if (!/^\d{4,8}$/.test(v)) return; const send = function() { const now = document.getElementById("engineLockInput").value.trim(); if (!lockBusy && /^\d{4,8}$/.test(now) && now !== autoSent) { autoSent = now; unlockByItself(); } }; if (v.length === 8) send(); else autoTimer = setTimeout(send, 900); });
 })();</script> 
  <script>(function() {
 if (window.__BETCEO_WATCHDOG_LOADED) return;
