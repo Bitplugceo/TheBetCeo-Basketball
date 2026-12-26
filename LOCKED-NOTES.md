@@ -3929,3 +3929,9 @@ Before: The word Close was white on light grey, so the button looked empty.
 Now: It is dark on light grey, in the light and the dark look. Changed in all six engines.  
 Where: `index.html`  
 Behaviour test: `tests/bb-page-league-close.test.mjs`
+
+**#767 The app refreshes itself on open**  
+Before: Opening the home-screen app could show the saved old copy until the owner refreshed by hand.  
+Now: On open, and on coming back after a minute away, the app asks for the newest copy and reloads once only if a new version arrived, never while typing. The unlock and settings stay. Changed in all six engines and the VCF page.  
+Where: `index.html`  
+Behaviour test: `tests/refresh-on-open.test.mjs`
