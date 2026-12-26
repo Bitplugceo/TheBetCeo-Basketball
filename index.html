@@ -470,7 +470,17 @@ try { url = typeof input === "string" ? input : input && input.url ? String(inpu
 if (!url || url.indexOf(base + "/") !== 0 || url.indexOf(base + "/lock/v1/") === 0) return nf.apply(this, arguments);
 var tok = lockToken();
 if (!tok) {
-if (window.__bbLockMode === "legacy") return nf.apply(this, arguments);
+if (window.__bbLockMode === "legacy") return nf.apply(this, arguments).then(function (res) {
+if (!res || res.status !== 401) return res;
+return res.clone().json().catch(function () { return null; }).then(function (j) {
+if (!j || j.error !== "pin_required") return res;
+/* LOCKED NOTE #1090: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+window.__bbLockMode = "worker"; /* a PIN was set while the page was open: it is asked for */
+try { if (typeof window.__bbLockShow === "function") window.__bbLockShow("Enter your PIN"); } catch (_s) {}
+window.__bbLockBlocked++;
+throw new TypeError("Failed to fetch (engine locked: enter your PIN)");
+});
+});
 window.__bbLockBlocked++;
 return Promise.reject(new TypeError("Failed to fetch (engine locked: enter your PIN)"));
 }
@@ -514,7 +524,7 @@ setTimeout(poll, 400);
 window.fetch = function(input, init) {
 var url = "";
 try { url = typeof input === "string" ? input : input && input.url ? String(input.url) : String(input || ""); } catch (_u) { url = ""; }
-if (!url || url.indexOf(base + "/") !== 0 || url.indexOf(base + "/lock/v1/") === 0 || window.__bbLockMode === "legacy") return inner.apply(this, arguments);
+if (!url || url.indexOf(base + "/") !== 0 || url.indexOf(base + "/lock/v1/") === 0) return inner.apply(this, arguments);
 var self = this, args = arguments, go = function() { return inner.apply(self, args); };
 if (!open()) ended();
 var first = open() ? go() : waitOpen(init).then(go);
@@ -60230,6 +60240,7 @@ background:var(--bg,#efefef);color:var(--text,#1f2430);
 display:none;flex-direction:column;
 padding-top:env(safe-area-inset-top);
 padding-bottom:env(safe-area-inset-bottom);
+  padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right); /* a phone held sideways: nothing lies under its edge */
 }
 #apModal.open{display:flex}
 #apHead{
@@ -60396,6 +60407,7 @@ font-size:11px;font-weight:900;cursor:pointer;
 #apLeagueModal.open{display:block}
 #apLeagueSheet{
 position:absolute;left:0;right:0;bottom:0;top:8vh;
+  padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);
 background:var(--panel,#fff);color:var(--text,#111);
 border-radius:14px 14px 0 0;display:flex;flex-direction:column;
 }
@@ -60773,7 +60785,8 @@ var cutoff = dayKeyOf(-1);
     [s.run.discovered, s.run.info].forEach(function (o) { Object.keys(o).forEach(function (k) { if (String(k).split("|").pop() < cutoff) delete o[k]; }); });
 Object.keys(s.games).forEach(function(k) {
 var g = s.games[k];
-if (!g || !g.dayKey || String(g.dayKey) < cutoff) delete s.games[k];
+/* LOCKED NOTE #1086: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!g || !g.dayKey || String(g.dayKey) < cutoff || String(g.dayKey) > dayKeyOf(1)) delete s.games[k]; else if (["pending", "play", "noplay", "projection", "nodata", "noline", "error", "gone", "started"].indexOf(g.status) < 0) apWaitAgain(g);
 });
 apForMode(s);
 return s;
@@ -63482,6 +63495,7 @@ if (!isBackup && ctx.fullView !== true && Number(pickCount) > 1) {
 match += '<span class="apMk">' + Number(pickCount) + " markets qualified</span>";
 }
 var first = isBackup ? "<td>↳ Backup<br>" + esc(fmtTime(g)) + "</td><td>" + esc(g.leagueLabel || g.league || "—") + "</td><td>" + MatchOpen.link({ league: g.league, id: g.value, home: g.home, away: g.away, start: startMs(g) }) + "</td>" : "<td>" + (rank ? "<b>#" + Number(rank) + "</b><br>" : "") + esc(fmtTime(g)) + "</td><td>" + esc(g.leagueLabel || g.league || "—") + "</td><td>" + match + "</td>";
+/* LOCKED NOTE #1088: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 return "<tr" + (isBackup ? ' class="apSub"' : b.lock ? ' class="apTop apMain"' : ' class="apMain"') + ">" + first + "<td>" + esc(marketLabel(b, g)) + "</td>" + "<td>" + esc(lineOf(b)) + "</td>" + "<td>" + esc(pickLabel(b, g)) + (isLocked(b, g) ? ' <span class="lock">🔒</span>' : "") + (b.lineNote ? '<div style="font-size:9px;font-weight:600;opacity:.75;white-space:normal">' + esc(b.lineNote) + "</div>" : "") + "</td>" + "<td>" + esc(b.grade || "—") + DataQuality.html(b) + "</td>" + '<td class="apWin">' + (fin(b.win) ? Math.round(Number(b.win) * 100) + "%" : "—") + "</td></tr>";
 }
 var AP_TABLE_ROW_CAP = 60;
@@ -63635,7 +63649,7 @@ sel.forEach(function(g, i) {
 var b = g.best, cal = g.cal;
 lines.push(i + 1 + ". " + fmtTime(g) + " · " + (g.leagueLabel || g.league) + " · " + g.home + " vs " + g.away);
 /* LOCKED NOTE #340: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-lines.push("   " + marketLabel(b, g) + ": " + pickLabel(b, g) + " · " + (b.grade ? "grade " + b.grade + " · " : "") + Math.round(Number(b.win) * 100) + "%");
+lines.push("   " + marketLabel(b, g) + ": " + pickLabel(b, g) + " · " + (b.grade ? "grade " + b.grade + " · " : "") + (fin(b.win) ? Math.round(Number(b.win) * 100) + "%" : "—"));
 if (cal && cal.backup) lines.push("   backup: " + marketLabel(cal.backup.c, g) + " " + pickLabel(cal.backup.c, g) + " · " + Math.round(Number(cal.backup.c.win) * 100) + "%");
 });
 lines.push("Conditional all-legs win probability (pushes excluded) ≈ " + fmtPct(st.combined) + " (independence assumed; raw " + fmtPct(st.raw) + ")");
@@ -83378,7 +83392,8 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   /* === the line has moved === */
   var LINE = /((?:^|[|&;,\s])(?:total|hcp|handicap)\s*=\s*)([+-]?\d+(?:\.\d+)?)/i;
   function lineIn(spec) { var m = LINE.exec(String(spec || "")); return m ? Number(m[2]) : NaN; }
-  function bare(spec) { return String(spec || "").replace(/&/g, "|").replace(LINE, "$1#").toLowerCase(); }
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function bare(spec) { return String(spec || "").replace(/&/g, "|").replace(/\s+/g, "").replace(LINE, "$1#").toLowerCase().split("|").map(function (x) { return x.replace(/=0+(?=\d)/, "="); }).filter(Boolean).sort().join("|"); /* other order, blanks or a leading 0: the same market */ }
   function on(o) { return !!o && o.isActive !== 0 && o.isActive !== false && o.active !== 0 && o.active !== false && o.open !== false && (o.status == null || Number(o.status) === 0); }
   /* the other lines the bookmaker offers now for the same market and side: x = { book, markets: [{ id, specifier, status, suspended, favourite, cbMain, outcomes: [{ id, odds, … }] }],
      want: the line of the pick when the saved selection stands on an older one }. The line of the pick first, then the main line, then the nearest to it. Never a line that is closed or that

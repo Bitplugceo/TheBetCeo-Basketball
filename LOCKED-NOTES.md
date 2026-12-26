@@ -1390,7 +1390,7 @@ Where: `tests/owner-rules.test.mjs`
 
 **#277 The hourly backup run comes when it is needed**  
 Before: When GitHub answered its question with an error, the backup run stayed away.  
-Now: No answer counts as nobody running, and it works.  
+Now: No answer counts as nobody running, and it works. (Since 26 Dec 2026 the question is asked three times first, issue 1675.)  
 Where: `.github/workflows/clock.yml`
 
 **#278 A random code names the lines that moved**  
@@ -1705,7 +1705,7 @@ Where: `index.html`
 
 **#340 The copied slip shows another win chance than the table**  
 Before: The same pick can have two different percentages, and nothing says why.  
-Now: One pick has one win chance everywhere.  
+Now: One pick has one win chance everywhere. (Since 26 Dec 2026 a chance that is no number shows a line, issue 1631.)  
 Where: `index.html`
 
 **#341 A handicap pick takes a place on the slip but can never be booked**  
@@ -5324,7 +5324,7 @@ Behaviour test: `tests/list-fixes.test.mjs`
 
 **#999 Audit issue 511: an answer about the use of Cloudflare without an account**  
 Before: The usage report stops with a raw error when Cloudflare sends an empty answer.  
-Now: It is read as not readable, without a crash. The other engines did so already.  
+Now: It is read as not readable, without a crash. The other engines did so already. (Since 26 Dec 2026 the report also says so and ends red, issue 1645.)  
 Where: `tools/cf-usage.py`  
 Behaviour test: `tests/list-fixes.test.mjs`
 
@@ -5842,4 +5842,70 @@ Behaviour test: `tests/list-fixes.test.mjs`
 Before: A guard can be passed with an extra space.  
 Now: The guard finds it.  
 Where: `tools/locked-notes.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1086 Audit issue 1621: a stored game of a later day, or with a state nobody knows**  
+Before: A damaged saved list of leagues would be kept.  
+Now: The first goes, the second waits for its turn again. Football has another list of games.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1087 Audit issue 1622: a phone held sideways**  
+Before: With the phone on its side, Auto Parlay can go under the notch.  
+Now: Nothing of Auto Parlay lies under the edge of the screen.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1088 Audit issue 1631: a win chance that is no number in the copied slip**  
+Before: The copied slip could show "NaN%". The table shows a dash.  
+Now: It shows a line, never NaN%. Football copies its slip in another way.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1089 Audit issue 1635: the same market in another spelling at the bookmaker**  
+Before: Another way of writing a line would not be found when booking. SportyBet always writes it one way.  
+Now: Order, blanks and a leading 0 do not matter.  
+Where: `shared/slip-book.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1090 Audit issue 1646: a PIN that is set while the app stands open**  
+Before: If you switch the PIN on for the first time while the app is open, the open page does not ask for it.  
+Now: The app asks for it at the next request.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1091 Audit issue 1643: a list of locked notes that is no list, or names a file outside**  
+Before: The guard of the locked notes accepts a file outside the engine.  
+Now: It is told. Baseball and football had it already.  
+Where: `tools/locked-notes.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1092 Audit issue 1645: a report on the use of Cloudflare without any account**  
+Before: A usage report shows 0 when the account is not found.  
+Now: It says so and ends red. The other engines do not have this report.  
+Where: `tools/cf-usage.py`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1093 Audit issue 1648: a stored key without its secret half**  
+Before: A damaged key gives a crash instead of a clear message.  
+Now: The run ends with plain words. Football has no private brain.  
+Where: `tools/brain-open.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1094 Audit issue 1654: a bucket that is not there**  
+Before: A wrong name of the storage looks like "empty".  
+Now: It is told, never read as an empty storage.  
+Where: `tools/r2-store.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1095 Audit issue 1675: one bad answer of GitHub to the clock**  
+Before: If GitHub does not answer, a second clock run can start.  
+Now: It asks three times, so it never starts a second clock because of it.  
+Where: `.github/workflows/clock.yml`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1096 Audit issue 1710: the address of a phone for notifications**  
+Before: An address for notifications is not checked for a strange port or a password; only you can save one.  
+Now: No other door, name or mark in it.  
+Where: `new-worker.js`  
 Behaviour test: `tests/list-fixes.test.mjs`
