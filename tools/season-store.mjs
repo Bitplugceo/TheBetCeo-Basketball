@@ -52,7 +52,8 @@ export function source(opt = {}) {
 
 export async function readSeason(ask, sid, now = Date.now()) {
   const first = await ask("stats_season_fixtures2/" + sid); if (!first || !first.data) return null;
-  const d = first.data, list = (x) => (Array.isArray(x) ? x : Object.values(x || {})), matches = list(d.matches), pages = Math.min(12, Number(first._pages) || 1); let all = true;
+  /* LOCKED NOTE #956: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const d = first.data, list = (x) => (Array.isArray(x) ? x : Object.values(x || {})), matches = list(d.matches), said = Number(first._pages) || 1, pages = Math.min(40, said); let all = said <= pages; /* a season of which a part was not read is never called whole */
   for (let p = 2; p <= pages; p++) { const more = await ask("stats_season_fixtures2/" + sid + "/" + p); if (!more || !more.data) { all = false; break; } matches.push(...list(more.data.matches)); }
   const ids = new Set(), games = [], next = []; let last = 0;
   for (const m of matches) { if (!m || ids.has(m._id)) continue; ids.add(m._id); const g = packGame(m, sid); last = Math.max(last, Number(m.time && m.time.uts) || 0); if (g) games.push(g); else { const n = packNext(m, sid, now); if (n) next.push(n); } }

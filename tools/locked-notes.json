@@ -10254,5 +10254,644 @@
    "isOff(p) && (n.at < seen || n.said < seen"
   ],
   "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 908,
+  "title": "Audit issue 11: a colour name that no part of the page used",
+  "was": "A colour setting for the section arrows that never has an effect.",
+  "now": "It is gone.",
+  "file": "index.html",
+  "gone": [
+   "--section-toggle-icon"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 909,
+  "title": "Audit issue 31: dead branches in the tracker",
+  "was": "Three bits of leftover code in the tracker that do nothing.",
+  "now": "They are gone. The other engines have another tracker.",
+  "file": "index.html",
+  "gone": [
+   "_bbAutoClvHtml"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 910,
+  "title": "Audit issue 49: the line at the pick when a field is empty",
+  "was": "The line-move check fails on an empty saved mid line; the engine never saves an empty one.",
+  "now": "The first field that holds a real line counts. The other engines count the move of a line in shared/edge-lab.js, from the first line only.",
+  "file": "index.html",
+  "has": [
+   "const lineAtPick = [pick?.lineAtPick, pick?.line]"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 911,
+  "title": "Audit issue 51: the recent win rate and capital letters",
+  "was": "A result written in capitals would not count in the recent win rate; the engine always writes small letters.",
+  "now": "WIN and win count the same. The other engines have no such number.",
+  "file": "index.html",
+  "has": [
+   "const _recentWins = _recentWindow.filter(p => String(p.resultStatus).toLowerCase() === \"win\").length;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 912,
+  "title": "Audit issue 52: an impossible score in the tracker",
+  "was": "The check for impossible scores misses half-empty or decimal scores.",
+  "now": "One half of a score that is no whole number is enough to say so. The other engines check their scores on the server.",
+  "file": "index.html",
+  "has": [
+   "if (gs && [gs.a, gs.b].some((x) => x != null &&"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 913,
+  "title": "Audit issue 57: the days in one parcel of picks",
+  "was": "A deleted pick can lose its day when sent; the server also finds it without the day.",
+  "now": "The days of the deleted picks and of the picks are counted together, each once. The other engines have no parcels by day.",
+  "file": "index.html",
+  "has": [
+   "new Set(trial.deletes.map(d => d.day).concat(chosenItems.map(x => x.day), item.day).filter(Boolean)).size"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 914,
+  "title": "Audit issue 64: a match list that takes too long",
+  "was": "After a 20-second time-out the old load still runs; nothing wrong comes from it.",
+  "now": "The page waits until it ends, a minute at most, before it begins another one. The other engines load their lists for the slip in another way.",
+  "file": "index.html",
+  "has": [
+   "var turn = ctx.quiet = (ctx.quiet || 0) + 1"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 915,
+  "title": "Audit issue 65: leagues that begin with an accented letter",
+  "was": "A league name starting with an accented letter gets the \"#\" heading; the feed uses English names.",
+  "now": "They stand under that letter, and each letter has one place to jump to. Football has no letters in its league list.",
+  "file": "index.html",
+  "has": [
+   "c = { \"Ø\": \"O\", \"Ł\": \"L\", \"Đ\": \"D\", \"Æ\": \"A\", \"Þ\": \"T\" }[c] || c;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 916,
+  "title": "Audit issue 69: the warning about a wrong date",
+  "was": "A red banner about a bad date stays until reload; no real button gives a bad date.",
+  "now": "It goes as soon as the date is right again. The other engines have no such date field.",
+  "file": "index.html",
+  "has": [
+   "if (window.__BB_ASOF_INVALID) {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 917,
+  "title": "Audit issue 90: a market with a strange name in the insights",
+  "was": "A market with a strange name could disturb the page; the engine never makes such a name.",
+  "now": "Such a name is counted like any other. The other engines have no such part.",
+  "file": "index.html",
+  "has": [
+   "leagueCounts: Object.create(null), marketCounts: Object.create(null), noIdCount: 0"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 918,
+  "title": "Audit issue 94: whether the fact base was saved",
+  "was": "A note in the diagnostics is saved one step late.",
+  "now": "The saved words say it, instead of a mark that came too late. The other engines have no such part.",
+  "file": "index.html",
+  "has": [
+   "backfillPersistence: \"saved with the team results\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 919,
+  "title": "Audit issue 97: a switch of the ledger that did nothing",
+  "was": "A \"force\" switch that does nothing.",
+  "now": "It is gone. The other engines have no such part.",
+  "file": "index.html",
+  "has": [
+   "async function recoverHistoricalLedger() {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 920,
+  "title": "Audit issue 103: a time that is a number written as text",
+  "was": "The learner refuses a time written as text; the feeds give numbers.",
+  "now": "It is read as that time. The other engines keep times as numbers.",
+  "file": "index.html",
+  "has": [
+   "if (typeof v === \"string\" && /^\\d{9,13}(\\.\\d+)?$/.test(v.trim())) v = Number(v); /* a time that was stored as text */"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 921,
+  "title": "Audit issue 109: the size of a learner record",
+  "was": "The shown size of the learner storage is not refreshed.",
+  "now": "It is measured again when the record has changed. The other engines keep these records on the server.",
+  "file": "index.html",
+  "has": [
+   "if (batch.__bbALApproxBytes) {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 922,
+  "title": "Audit issue 175: lines for the log that were made and thrown away",
+  "was": "Debug lines that are made and never shown.",
+  "now": "They are gone. The other engines did not have them.",
+  "file": "index.html",
+  "gone": [
+   "importantEngineLines",
+   "function getVisibleDebugLines("
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 923,
+  "title": "Audit issue 176: an empty row in a table of the lab",
+  "was": "An empty table row that is one column too wide.",
+  "now": "It is as wide as the table. The other engines have no such part.",
+  "file": "index.html",
+  "has": [
+   "<td colspan=\"7\" class=\"note\">Need settled tracked picks before the best-pick-only shadow test"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 924,
+  "title": "Audit issue 201: a void pick in the check of the saved list",
+  "was": "The sync code counts voided picks as open; both devices do the same, so nothing goes wrong.",
+  "now": "It counts on its own, not as open. The other engines have no such part.",
+  "file": "index.html",
+  "has": [
+   "if (TableView.isVoid(p)) c.v++;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 925,
+  "title": "Audit issue 179: two equal copies of a record",
+  "was": "Of two equal records the first is kept, even if only the second is settled.",
+  "now": "The one with the result counts. The other engines learn on the server with their own code.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "var done = m.result && m.actualValue != null ? 1 : 0;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 926,
+  "title": "Audit issue 203: games of the same moment in the test of the learner",
+  "was": "Games starting at the same time can be split over the learn and test part.",
+  "now": "They stay in the same part. The other engines learn on the server with their own code.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "part[e] = i && evMs[e] === evMs[events[i - 1]] ? part[events[i - 1]]"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 927,
+  "title": "Audit issue 205: the table of the win chance by grade",
+  "was": "The grade table also counts picks with an impossible chance.",
+  "now": "It counts the same picks as the numbers above it. The other engines learn on the server with their own code.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "plays.forEach(function (r) { /* the same picks as in the numbers above */"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 928,
+  "title": "Audit issue 206: games without a number in the window of the past",
+  "was": "A helper nobody uses mixes up games without a number.",
+  "now": "Each counts. The other engines learn on the server with their own code.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "if (eligible[i].id && seen[eligible[i].id]) continue;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 929,
+  "title": "Audit issue 214: the net rating when it is a text",
+  "was": "One report would break if a saved number were stored as text. The engine always stores it as a number.",
+  "now": "It is read as a number, or left out. The other engines do not show it.",
+  "file": "index.html",
+  "has": [
+   "const nA = diag.netA != null && diag.netA !== \"\" && Number.isFinite(Number(diag.netA)) ? (Number(diag.netA) > 0 ? \"+\" : \"\") + Number(diag.netA).toFixed(1) : \"—\";"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 930,
+  "title": "Audit issue 218: two notes about the same absent player",
+  "was": "When the list of missing players holds the same game twice, the older entry is used. The server writes each game once.",
+  "now": "The newer one counts, and one from the future is not believed. The other engines have no list of absent players.",
+  "file": "shared/absences.js",
+  "has": [
+   "|| Number(g.at) > now + 36e5) return;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 931,
+  "title": "Audit issue 119: a list of records longer than can be read",
+  "was": "The list of records stops at 50,000 without saying so; there are far fewer.",
+  "now": "The round stops and says so; a part is never taken for the whole. The other engines keep their picks in files by month.",
+  "file": "new-worker.js",
+  "has": [
+   "if (page >= 200) throw new Error(\"the list of records is longer than can be read\");"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 932,
+  "title": "Audit issue 122: the user changes while the background job reads a list",
+  "was": "A change of settings in the middle of a job can be written over; very small chance.",
+  "now": "What was read for the user before is thrown away. The other engines have no such jobs.",
+  "file": "new-worker.js",
+  "has": [
+   "if (turn !== this.repTurn) return;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 933,
+  "title": "Audit issue 124: the count of the stored memory when it just fits",
+  "was": "The storage list can say \"complete\" above 100,000 entries; there are far fewer.",
+  "now": "It is called cut only when there is more. The other engines have no such list.",
+  "file": "new-worker.js",
+  "has": [
+   "truncated = pageKeys.length === 500; break; }"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 934,
+  "title": "Audit issue 131: a saved result that can not be read",
+  "was": "A broken settle file would stop a game from being staged again; no such file is ever written.",
+  "now": "It is asked again. The other engines save results with the pick.",
+  "file": "new-worker.js",
+  "has": [
+   "if (there && String(there.eventId) === String(q.i) && there.payload && typeof there.payload === \"object\")"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 935,
+  "title": "Audit issue 221: one turn of the results job",
+  "was": "The limit of 3 results per round counts only real downloads, so leftovers are cleared in one go. Nothing is settled wrongly.",
+  "now": "It looks at forty games at most. The other engines have another job.",
+  "file": "new-worker.js",
+  "has": [
+   "while (fetched < SB_SETTLE_MAX_EVENTS_PER_TICK && looked < 40"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 936,
+  "title": "Audit issue 187: the end time of a round that has begun anew",
+  "was": "The status shows \"finished\" while a new run is going.",
+  "now": "It is empty until the round ends. The other engines have no such rounds.",
+  "file": "new-worker.js",
+  "has": [
+   "st.finishedAt = queue.length ? null : new Date().toISOString();"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 937,
+  "title": "Audit issue 220: the clock of the two background jobs",
+  "was": "The server's alarm clock wakes up every 5 minutes even when both of its jobs are switched off. Both are switched on, so nothing is wasted.",
+  "now": "It is off while both jobs are off. The other engines run on the timer of the server.",
+  "file": "new-worker.js",
+  "has": [
+   "if (on) await this.state.storage.setAlarm(next); else await this.state.storage.deleteAlarm();"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 938,
+  "title": "Audit issue 132: the line in the name of a pick on the server",
+  "was": "The old sync path mixes up lines 5.25 and 5.5; the page uses the new path.",
+  "now": "It is the exact first line, as on the phone. The other engines give a pick its name on the phone only.",
+  "file": "new-worker.js",
+  "has": [
+   "function trackedLine(pick) {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 939,
+  "title": "Audit issue 134: a snapshot looked up by a word",
+  "was": "A details file could be taken as already stored because of a same word inside it; practically never.",
+  "now": "It is looked up by its own key. The other engines save no such packs.",
+  "file": "new-worker.js",
+  "has": [
+   "Object.prototype.hasOwnProperty.call(JSON.parse(pack), key)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 940,
+  "title": "Audit issue 136: a list of learner records that is longer than the pages read",
+  "was": "The learner list can say \"complete\" after 10,000 records; there are far fewer.",
+  "now": "It says that it is cut. The other engines have no such list.",
+  "file": "new-worker.js",
+  "has": [
+   "ids.length >= cap || page === 39)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 941,
+  "title": "Audit issue 137: a learner report that comes in late",
+  "was": "An older evidence report that arrives late would replace the newer one.",
+  "now": "It goes to the past reports and does not replace a newer one. The other engines make the report on the server itself.",
+  "file": "new-worker.js",
+  "has": [
+   "const late = Number(report.generatedAtMs) < newest;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 942,
+  "title": "Audit issue 140: the limit of a learner record",
+  "was": "Some size limits count letters instead of bytes; no harm at today's sizes.",
+  "now": "It is counted in bytes, as it says. The other engines take no such records.",
+  "file": "new-worker.js",
+  "has": [
+   "function bytesOf(t) {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 943,
+  "title": "Audit issue 141: the same pick twice in one parcel",
+  "was": "The same pick sent under two days would be counted twice; the page does not send that.",
+  "now": "It is one pick. The other engines keep one row for each pick.",
+  "file": "new-worker.js",
+  "has": [
+   "if (other && other.snapshot && !best.snapshot)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 944,
+  "title": "Audit issue 142: the learner reports in the list of what is stored",
+  "was": "The admin storage list shows evidence files under the wrong heading.",
+  "now": "They stand there as the user's own. The other engines have no such list.",
+  "file": "new-worker.js",
+  "has": [
+   "if (top === \"evidence/\") {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 945,
+  "title": "Audit issue 144: who may start the clean-up",
+  "was": "The old purge address can be read without the admin key; it is behind your PIN and deletes nothing any more.",
+  "now": "It asks for the key of the maintenance, like the other two. The other engines have no such clean-up.",
+  "file": "new-worker.js",
+  "has": [
+   "const auth = bbAdminAuth(request, env); /* like the other two maintenance routes */"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 946,
+  "title": "Audit issue 145: the old tracker and the reports of a user in the clean-up",
+  "was": "The old purge misses one old tracker file; the purge is retired.",
+  "now": "They are taken too, and never those of a user whose name begins the same way. The other engines have no such clean-up.",
+  "file": "new-worker.js",
+  "has": [
+   "function bbLegacyTrackerKey(userKey) {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 947,
+  "title": "Audit issue 146: a list of stored files that just fits",
+  "was": "The admin storage list says \"cut off\" when it is exactly full.",
+  "now": "It is called cut only when there is more. The other engines have no such list.",
+  "file": "new-worker.js",
+  "has": [
+   "truncated = !!cursor || keys.length > cap; keys.length = cap; break; }"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 948,
+  "title": "Audit issue 147: the count for one user",
+  "was": "The admin storage list can count another user's old key.",
+  "now": "It counts that user only. The other engines have no such count.",
+  "file": "new-worker.js",
+  "has": [
+   "if (bbIsLegacyTracker(p)) r.keys = r.keys.filter((k) => k === p);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 949,
+  "title": "Audit issue 159: a slip that is too long",
+  "was": "A booking with hundreds of games would do much work before being refused; the page never sends that.",
+  "now": "Nothing is looked up for it. The other engines look nothing up before they check the slip.",
+  "file": "new-worker.js",
+  "has": [
+   "async function readSlip(request, max) {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 950,
+  "title": "Audit issue 161: the address of a phone for messages",
+  "was": "A very long push address could not be removed.",
+  "now": "It is kept whole, or refused.",
+  "file": "new-worker.js",
+  "has": [
+   "if (String(s.endpoint).length > 4000)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 951,
+  "title": "Audit issue 194: the first question of a browser",
+  "was": "A wrong form of an empty answer; Cloudflare still accepts it, so the sync works.",
+  "now": "It gets an answer without a text, as it must be. The other engines already did.",
+  "file": "new-worker.js",
+  "has": [
+   "return new Response(null, { status: 204, headers: CORS_HEADERS }); /* an answer without a text may not be given one"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 952,
+  "title": "Audit issue 197: the list of games whose message was sent",
+  "was": "A game you track again within days may not get its message.",
+  "now": "What is older than four days goes. The other engines keep it with the pick.",
+  "file": "new-worker.js",
+  "has": [
+   "if (Date.now() - done[k] > 4 * 864e5) delete done[k];"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 953,
+  "title": "Audit issue 198: a game to watch that starts in a hundred years",
+  "was": "A watch with an impossible time would take a place; the page never sends one.",
+  "now": "It is not taken. The other engines watch their own list of picks.",
+  "file": "new-worker.js",
+  "has": [
+   "t > Date.now() + 366 * 864e5) return null;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 954,
+  "title": "Audit issue 209: the count of saved answers on the health page",
+  "was": "The diagnostics page counts at most 1,000 saved files without saying so.",
+  "now": "It says when there are more. The other engines show no such count.",
+  "file": "new-worker.js",
+  "has": [
+   "more: !!(l && l.truncated)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 955,
+  "title": "Audit issue 224: a day that does not exist",
+  "was": "A date that does not exist (31 February) would be accepted. No pick has such a date.",
+  "now": "It is no day. The other engines keep the start as a number.",
+  "file": "new-worker.js",
+  "has": [
+   "function tk3RealDay(d) {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 956,
+  "title": "Audit issue 165: a season with many parts",
+  "was": "A season with more than 12 pages would be marked complete; not known if any season is that long.",
+  "now": "Up to forty parts are read, and a longer one is never called whole. The other engines read seasons in weeks, months or games.",
+  "file": "tools/season-store.mjs",
+  "has": [
+   "said = Number(first._pages) || 1, pages = Math.min(40, said); let all = said <= pages;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 957,
+  "title": "Audit issue 184: a function that stands twice in the page",
+  "was": "If a function were written twice in the page, the tests would read the first and the page would run the last. No function is written twice today.",
+  "now": "A test says so, because the page runs the last one.",
+  "file": "tests/list-fixes.test.mjs",
+  "has": [
+   "same(\"no function of the page is written twice\", twice, []);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 958,
+  "title": "Audit issue 226: a line that never differed",
+  "was": "One line in a report can say \"NaN\" when no line moved. Only a report.",
+  "now": "It shows a dash, not a broken number. The other engines do not have this lab.",
+  "file": "tools/lines-lab.mjs",
+  "has": [
+   "(s[2] ? (s[1] / s[2]).toFixed(3) : \"-\")"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 959,
+  "title": "Audit issue 227: a locked note that is broken",
+  "was": "The tool for the locked notes stops with an unclear message when a note is written wrongly. It still stops.",
+  "now": "It is told by its number, and the list is not written while one is broken.",
+  "file": "tools/locked-notes.mjs",
+  "has": [
+   "if (process.argv.includes(\"--write\") && !bad.length)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 960,
+  "title": "Audit issue 228: a locked file that is gone",
+  "was": "The check of the locked blocks stops with an unclear message when a whole file is gone. It still stops.",
+  "now": "Each of its parts is told, and the check does not crash.",
+  "file": "tools/lock-inputs.mjs",
+  "has": [
+   "if (e.code !== \"ENOENT\") throw e; return out;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 961,
+  "title": "Audit issue 230: a second end mark in the page",
+  "was": "A copied shared block with two endings would not be noticed. There is none today.",
+  "now": "The copying stops and says so. Football builds its whole page anew each time.",
+  "file": "tools/sync-inline-engine.js",
+  "has": [
+   "out.indexOf(e, y + 1) >= 0) throw"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 962,
+  "title": "Audit issue 264: a prediction that is prepared twice",
+  "was": "If a table were connected twice, a tap would open and close it. It is connected once.",
+  "now": "One tap still opens it.",
+  "file": "shared/table-view.js",
+  "has": [
+   "if (el.__tvToggle) return; el.__tvToggle = true;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 963,
+  "title": "Audit issue 266: scores of the parts that are no list",
+  "was": "Would break on a score that is not a list. No part of the engine sends one.",
+  "now": "They are no score; nothing crashes. Football does not have this file.",
+  "file": "shared/decided.js",
+  "has": [
+   "list = function (x) { return Array.isArray(x) ? x.map(num) : []; }"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 964,
+  "title": "Audit issue 272: a message without content",
+  "was": "An empty notification would show nothing. The engine never sends one.",
+  "now": "It is shown with the name of the engine.",
+  "file": "sw-app.js",
+  "has": [
+   "if (!d || typeof d !== \"object\") d = { body:"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 965,
+  "title": "Audit issue 273: which games the 60% rule counts",
+  "was": "The rule skips a broken game and takes the 11th. The page gives it exactly ten games, so an 11th never comes in.",
+  "now": "The newest ten that have this number. That was checked and stays: cutting the list first would leave fewer games to judge by. Football has no such rule.",
+  "file": "shared/one-rule.js",
+  "has": [
+   ".map(num).filter(isFinite).slice(0, max), hits = 0"
+  ],
+  "test": "tests/list-fixes.test.mjs"
  }
 ]

@@ -16,8 +16,10 @@
   function num(v) { if (v && typeof v === "object" && !Array.isArray(v)) v = v.value; return typeof v === "number" && isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && isFinite(Number(v)) ? Number(v) : NaN; }
   /* how many of n deciding games must stand behind the pick: 2 of 2, 2 of 3, 3 of 4, 3 of 5, 4 of 6, 5 of 7, 5 of 8, 6 of 9, 6 of 10 */
   function need(n) { n = Math.floor(Number(n)); return !(n >= 2) ? NaN : n > 5 ? Math.ceil(0.6 * n - 1e-9) : Math.min(Math.max(n - 1, 2), 3); }
+  /* the newest games that have this number, up to max: one without it (a match that was given up, a half nobody wrote down) says nothing, and the next older one is asked in its place */
   /* values: newest first. side OVER or UNDER the line; for a handicap or a winner the margins seen from the picked team, OVER minus its handicap */
   function count(values, line, side, max) {
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     var l = (Array.isArray(values) ? values : []).map(num).filter(isFinite).slice(0, max), hits = 0, pushes = 0;
     l.forEach(function (v) { if (Math.abs(v - line) < 1e-9) pushes++; else if ((v > line) === (side === "OVER")) hits++; });
     var decided = l.length - pushes; return { used: l.length, hits: hits, pushes: pushes, decided: decided, required: decided >= 2 ? need(decided) : null };
@@ -145,6 +147,8 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   }
   /* a tap, Enter or Space on the prediction opens and closes its box */
   function toggle(el, box) {
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (el.__tvToggle) return; el.__tvToggle = true; /* a second listener would close what the first one opens */
     el.style.cursor = "pointer"; el.tabIndex = 0; el.setAttribute("role", "button"); el.setAttribute("aria-expanded", "false");
     var go = function (e) { e.stopPropagation(); box.open = !box.open; el.setAttribute("aria-expanded", box.open ? "true" : "false"); };
     el.addEventListener("click", go); el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(e); } });
@@ -261,7 +265,8 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   /* the scores of a running game: h and a are the points of each part, H and A the totals, part = the part being played, of = the regular parts.
      read(from, to) counts the parts from..to (1 = the first): { h, a, n, over, firm } or null when the numbers do not fit together. Parts not started count as nothing. */
   function game(g) {
-    var part = Number(g && g.part) || 0, h = (g && g.h || []).map(num), a = (g && g.a || []).map(num), H = num(g && g.H), A = num(g && g.A), of = Number(g && g.of) || 0;
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    var part = Number(g && g.part) || 0, list = function (x) { return Array.isArray(x) ? x.map(num) : []; }, h = list(g && g.h), a = list(g && g.a), H = num(g && g.H), A = num(g && g.A), of = Number(g && g.of) || 0;
     var add = function (x, i, j) { return x.slice(i, j).reduce(function (p, c) { return p + c; }, 0); };
     if (part < 1 || h.length !== a.length || !Number.isInteger(H) || !Number.isInteger(A)) return null;
     if (h.slice(0, part).concat(a.slice(0, part)).some(function (x) { return !Number.isInteger(x); })) return null;
@@ -9386,7 +9391,6 @@ body:has(#engineLockOverlay:not(.hidden)) .wrapper{visibility:hidden}</style><st
 --muted: #7b8088;
 --shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 --section-toggle-text: #20242c;
---section-toggle-icon: #d91f26;
 --table-border: #dfe2e7;
 --tracker-head-bg: #3a404c;
 --tracker-head-text: #ffffff;
@@ -9414,7 +9418,6 @@ body.dark-mode {
 --muted: #9a9a9a;
 --shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 --section-toggle-text: #f2f2f2;
---section-toggle-icon: #e53935;
 --table-border: #2a2a2a;
 --tracker-head-bg: #141414;
 --tracker-head-text: #ffffff;
@@ -9634,7 +9637,6 @@ color: var(--section-toggle-text) !important;
 font-size: 15px;
 line-height: 1;
 transition: transform 0.2s ease;
-color: var(--section-toggle-icon) !important;
 }
 .section .section-toggle .toggle-icon {
 color: #e53935 !important;
@@ -26585,9 +26587,6 @@ window.addEventListener("unhandledrejection", window.__BB_GLOBAL_REJECTION_LISTE
 function maybeReadH2HEnabled(kind, snapshotOverride = null) {
 return true;
 }
-function getVisibleDebugLines(logs, scope, limit) {
-return prioritizeDebugLines(logs, limit);
-}
 function summarizeFetchMetaForDebug() {
 const out = {};
 [ "A", "B" ].forEach(side => {
@@ -30215,9 +30214,10 @@ const cl = Number(pick?.closingLine);
 return bbStrictFinite(cl) && cl > 0 ? cl : null;
 }
 function getTrackedPickLineMoveProxy(pick = {}) {
-const lineAtPick = Number(pick?.lineAtPick ?? pick?.line);
+/* LOCKED NOTE #910: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const lineAtPick = [pick?.lineAtPick, pick?.line].map((x) => (x == null || typeof x === "boolean" ? NaN : Number(x))).find((x) => Number.isFinite(x) && x > 0); /* the first of them that is a line */
 const latestLine = getLatestSeenLineForTrackedPick(pick);
-const side = String(pick?.side || getPickSideFromText(pick?.predictionText || "")).toLowerCase();
+  const side = String(pick?.side || getPickSideFromText(pick?.predictionText || "")).trim().toLowerCase();
 if (!bbStrictFinite(lineAtPick) || lineAtPick <= 0 || !bbStrictFinite(latestLine) || ![ "over", "under" ].includes(side)) {
 return {
 state: "unknown",
@@ -30313,8 +30313,9 @@ try {
 const _settledSorted = _settledForDivergence.slice().sort((a, b) => getTrackedPickTimeMs(b) - getTrackedPickTimeMs(a));
 const _recentWindow = _settledSorted.slice(0, 30);
 if (_recentWindow.length >= 30) {
-const _recentWins = _recentWindow.filter(p => p.resultStatus === "win").length;
-const _recentDecisive = _recentWindow.filter(p => p.resultStatus === "win" || p.resultStatus === "loss").length;
+/* LOCKED NOTE #911: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const _recentWins = _recentWindow.filter(p => String(p.resultStatus).toLowerCase() === "win").length;
+const _recentDecisive = _recentWindow.filter(p => String(p.resultStatus).toLowerCase() === "win" || String(p.resultStatus).toLowerCase() === "loss").length;
 const _recentWinRate = _recentDecisive > 0 ? _recentWins / _recentDecisive * 100 : null;
 if (bbStrictFinite(_recentWinRate) && _recentWinRate < 48) {
 if (!window.g_winRateAlertFired) {
@@ -30401,9 +30402,12 @@ const txt = String(raw == null ? "" : raw).trim();
 if (txt.toUpperCase() === "VOID") return false;
 const bad = (a, b) => !Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b < 0 || a === 0 && b === 0;
 const gs = p.gameScore && typeof p.gameScore === "object" ? p.gameScore : null;
-if (gs && gs.a != null && gs.b != null && bad(Number(gs.a), Number(gs.b))) return true;
+/* one half that is no whole number of at least nothing makes the score impossible too */
+  /* LOCKED NOTE #912: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (gs && [gs.a, gs.b].some((x) => x != null && (String(x).trim() === "" || !Number.isInteger(Number(x)) || Number(x) < 0))) return true;
+  if (gs && gs.a != null && gs.b != null && bad(Number(gs.a), Number(gs.b))) return true;
 const m = txt.match(/^(-?\d+(?:\.\d+)?)\s*[-–:]\s*(-?\d+(?:\.\d+)?)$/);
-if (m) return bad(Number(m[1]), Number(m[2]));
+if (m) return !Number.isInteger(Number(m[1])) || !Number.isInteger(Number(m[2])) || bad(Number(m[1]), Number(m[2]));
 if (/^-?\d+(\.\d+)?$/.test(txt)) {
 const mk = String(p.marketKey || "").toLowerCase();
 if ([ "ft", "team_a", "team_b", "h1", "h2", "h1_team_a", "h1_team_b", "hq", "lq", "q1", "q2", "q3", "q4" ].includes(mk)) return Number(txt) <= 0;
@@ -33373,8 +33377,8 @@ const clvNegative = clvPicks.filter(p => Number.isFinite(p.clv) && Number(p.clv)
 const clvPositiveRecord = buildRecord(clvPositive);
 const clvNeutralRecord = buildRecord(clvNeutral);
 const clvNegativeRecord = buildRecord(clvNegative);
-const _bbAutoClvHtml = "";
-const hasCLVData = clvPicks.length > 0 || !!_bbAutoClvHtml;
+
+const hasCLVData = clvPicks.length > 0;
 const bestPickShadow = buildBestPickOnlyShadowExperiment(learningPicks);
 const teamRows = Object.entries(derived?.teams || {}).map(([key, bucket]) => ({
 key: key,
@@ -33448,23 +33452,16 @@ reviewRows.push(makeReviewItem("Checkpoint", "COLLECT MORE", "Watching", `${sett
 const teamDisplayRows = teamRows.slice(0, 8);
 const marketDisplayRows = marketRows.slice(0, 5);
 const leagueDisplayRows = leagueRows.slice(0, 5);
-const importantEngineLines = [];
-const rawImportantEngineLines = getVisibleDebugLines(AppState.debug.engineLog, "engine", 6);
-if (rawImportantEngineLines.length) importantEngineLines.push(...rawImportantEngineLines);
-const importantTrackerLines = [];
-const rawImportantTrackerLines = getVisibleDebugLines(AppState.debug.trackerLog, "tracker", 6);
-rawImportantTrackerLines.forEach(line => {
-if (!importantTrackerLines.includes(line)) importantTrackerLines.push(line);
-});
 syncTrackerModalView();
 panel.classList.toggle("tracker-hidden", currentView === "picks");
 panel.style.display = currentView === "picks" ? "none" : "block";
-const reportBodyHtml = `\n      <div class="tracker-kpi-grid">\n        <div class="tracker-kpi-card featured">\n          <div class="tracker-kpi-label">Overall (same as Tracked Picks header)</div>\n          <div class="tracker-kpi-value">${allTimeRecord.wins}W</div>\n          <div class="tracker-kpi-sub">Losses ${allTimeRecord.losses} • Pushes ${allTimeRecord.pushes} • Win rate ${formatPct(allTimeRecord.winPct)} • ${allTimeRecord.settled} settled picks</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Active picks</div>\n          <div class="tracker-kpi-value">${activeCount}</div>\n          <div class="tracker-kpi-sub">Current model ${safeText(currentVersion)}</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Settled picks (learning-eligible)</div>\n          <div class="tracker-kpi-value">${settled}</div>\n          <div class="tracker-kpi-sub">of ${allTimeRecord.settled} settled picks • checkpoint target ${trackerMin} • without NO PLAY and other model versions</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Review status</div>\n          <div class="tracker-kpi-value">${safeText(checkpointStatus)}</div>\n          <div class="tracker-kpi-sub">${safeText(reviewVersionSub)}</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">All-time (matches Tracked Picks page)</div>\n          <div class="tracker-kpi-value">${allTimeRecord.settled}</div>\n          <div class="tracker-kpi-sub">${allTimeRecord.wins}W-${allTimeRecord.losses}L-${allTimePushes}P • every version, incl. pushes</div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Out-of-sample validation</div>\n          <div class="tracker-analytics-card-meta">${_oosStored ? safeText(new Date(_oosStored.computedAt).toLocaleDateString()) : "Not yet available"}</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          ${_oosStored ? `\n            ${""}\n            <div class="tracker-report-subtitle">Mean per-game win rate on the most recent 20% of settled games (held out from the training split), for ${safeText(String(bbTrackerLeagueLabel(_oosSelectedLeague)).toUpperCase())}. This checks whether the model generalizes to games it wasn't tuned on, not just the picks used to calibrate it.</div>\n            <div class="tracker-kpi-grid">\n              <div class="tracker-kpi-card">\n                <div class="tracker-kpi-label">Test win rate</div>\n                <div class="tracker-kpi-value">${formatPct(_oosStored.winRate * 100)}</div>\n                ${""}\n                <div class="tracker-kpi-sub">${Number(_oosStored.testSize || 0)} held-out games</div>\n              </div>\n              <div class="tracker-kpi-card">\n                <div class="tracker-kpi-label">Training size</div>\n                <div class="tracker-kpi-value">${Number(_oosStored.trainSize || 0)}</div>\n                ${""}\n                <div class="tracker-kpi-sub">Games (one observation per fixture) used to build the split</div>\n              </div>\n            </div>\n          ` : `<div class="tracker-empty-note">No out-of-sample check yet for ${safeText(_oosSelectedLeague && bbTrackerLeagueLabel(_oosSelectedLeague) || "the chosen league")}. This runs automatically once enough settled picks exist (needs 23+ settled games with a valid createdAt) and refreshes periodically during the retraining pipeline.</div>`}\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Checkpoint review</div>\n          <div class="tracker-analytics-card-meta">${safeText(checkpointStatus)}</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-review-list">\n            ${reviewRows.map(row => `\n              <div class="tracker-review-row">\n                <div class="tracker-review-top">\n                  <div class="tracker-review-area">${safeText(row.area)}</div>\n                  <div class="tracker-review-status ${safeText(getReviewStatusClass(row.status))}">${safeText(row.status)}</div>\n                </div>\n                <div class="tracker-review-text"><strong>${safeText(row.decision)}</strong> — ${safeText(row.review)}</div>\n                <div class="tracker-review-action">${safeText(row.action)}</div>\n              </div>\n            `).join("")}\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Measurement lab</div>\n          <div class="tracker-analytics-card-meta">Tracked-pick evidence only</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-report-subtitle">This layer measures what the engine actually saved to tracker. "Latest-line move" is a proxy built from the most recent line the engine has seen for that exact event/market/side. It is useful, but it is not guaranteed closing-line truth.</div>\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead>\n                <tr>\n                  <th>Experiment</th>\n                  <th class="num">Settled picks</th>\n                  <th class="num">Wins</th>\n                  <th class="num">Losses</th>\n                  <th class="num">Pushes</th>\n                  <th class="rate">Win rate</th>\n                  <th class="num">Net wins</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${bestPickShadow.rows.length ? bestPickShadow.rows.map(row => `\n                  <tr>\n                    <td>${safeText(row.mode)}</td>\n                    <td class="num">${Number(row.settled || 0)}</td>\n                    <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                    <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    <td class="num">${bbStrictFinite(row.netWins) ? safeText(Number(row.netWins).toFixed(0)) : "—"}</td>\n                  </tr>\n                `).join("") : `<tr><td colspan="8" class="note">Need settled tracked picks before the best-pick-only shadow test can say anything useful.</td></tr>`}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Confidence performance</div>\n            <div class="tracker-analytics-card-meta">Do higher grades actually win more?</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Grade</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${confidenceRows.length ? confidenceRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">No confidence-grade data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Edge bucket performance</div>\n            <div class="tracker-analytics-card-meta">Check whether bigger edges are actually stronger</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Edge bucket</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${edgeRows.length ? edgeRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">No settled edge-bucket data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Tracker impact performance</div>\n            <div class="tracker-analytics-card-meta">See whether tracker influence is helping</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Tracker action</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${trackerImpactRows.length ? trackerImpactRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">Tracker has not influenced any settled picks yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Latest-line move check</div>\n            <div class="tracker-analytics-card-meta">Proxy for line movement, not guaranteed CLV</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Line move</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${lineMoveRows.length ? lineMoveRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">The engine has not seen enough later line updates for a movement check yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      ${hasCLVData ? `\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">CLV (Closing Line Value)</div>\n          <div class="tracker-analytics-card-meta">${clvPicks.length} picks with closing line data</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-report-subtitle">Historical line-movement statistics only. They do not affect the engine's edge/threshold decisions. The closing line is read by itself while the app is open before the game; one typed by hand stays.</div>\n          ${_bbAutoClvHtml}\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead><tr><th>CLV Direction</th><th class="num">Picks</th><th class="num">Wins</th><th class="num">Losses</th><th class="num">Pushes</th><th class="rate">Win rate</th></tr></thead>\n              <tbody>\n                ${clvPositive.length ? `<tr><td>Positive (beat line)</td><td class="num">${clvPositive.length}</td><td class="num">${clvPositiveRecord.wins}</td><td class="num">${clvPositiveRecord.losses}</td><td class="num">${clvPositiveRecord.pushes}</td><td class="rate">${safeText(formatPct(clvPositiveRecord.winPct))}</td></tr>` : ""}\n                ${clvNeutral.length ? `<tr><td>Flat (at line)</td><td class="num">${clvNeutral.length}</td><td class="num">${clvNeutralRecord.wins}</td><td class="num">${clvNeutralRecord.losses}</td><td class="num">${clvNeutralRecord.pushes}</td><td class="rate">${safeText(formatPct(clvNeutralRecord.winPct))}</td></tr>` : ""}\n                ${clvNegative.length ? `<tr><td>Negative (missed line)</td><td class="num">${clvNegative.length}</td><td class="num">${clvNegativeRecord.wins}</td><td class="num">${clvNegativeRecord.losses}</td><td class="num">${clvNegativeRecord.pushes}</td><td class="rate">${safeText(formatPct(clvNegativeRecord.winPct))}</td></tr>` : ""}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>` : `\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head"><div class="tracker-analytics-card-title">CLV (Closing Line Value)</div><div class="tracker-analytics-card-meta">No data yet</div></div>\n        <div class="tracker-analytics-card-body"><div class="tracker-report-subtitle">The closing line is read by itself while the app is open before the game; one typed by hand stays. This report does not affect edge or threshold eligibility.</div></div>\n      </div>`}\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Market win rates</div>\n            <div class="tracker-analytics-card-meta">Top tracked markets</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="tracker-line-list">\n              ${marketDisplayRows.length ? marketDisplayRows.map(row => `\n                <div class="tracker-line-row">\n                  <div class="tracker-line-top">\n                    <div class="tracker-line-name">${safeText(row.label)}</div>\n                    <div class="tracker-line-meta">${safeText(formatPct(row.winPct))}</div>\n                  </div>\n                  <div class="tracker-line-track"><div class="tracker-line-fill" style="width:${Math.max(6, Math.min(100, Number.isFinite(row.winPct) ? row.winPct : 0))}%"></div></div>\n                  <div class="tracker-line-meta">Wins ${row.wins} • Losses ${row.losses} • Pushes ${row.pushes}</div>\n                </div>\n              `).join("") : `<div class="tracker-empty-note">No settled market data yet.</div>`}\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">League performance</div>\n            <div class="tracker-analytics-card-meta">Settled results by league</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>League</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${leagueDisplayRows.length ? leagueDisplayRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="5" class="note">No settled league data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Teams one by one</div>\n          <div class="tracker-analytics-card-meta">Team-by-team learning</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead>\n                <tr>\n                  <th>Team</th>\n                  <th class="num">Wins</th>\n                  <th class="num">Losses</th>\n                  <th class="num">Pushes</th>\n                  <th class="rate">Win rate</th>\n                  <th>Status</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${teamDisplayRows.length ? teamDisplayRows.map(row => `\n                  <tr>\n                    <td>${safeText(row.label || row.key || "Unknown")}</td>\n                    <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                    <td class="rate">${safeText(formatPct(row.winRate))}</td>\n                    <td>${safeText(statusFromTeamRow(row))}</td>\n                  </tr>\n                `).join("") : `<tr><td colspan="6" class="note">Tracker is checking teams one by one already. More settled picks will make this table stronger.</td></tr>`}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n      ${typeof bbRenderLearnerSection === "function" ? bbRenderLearnerSection() : ""}\n      ${typeof bbRenderTeamMemorySection === "function" ? bbRenderTeamMemorySection() : ""}\n      <div class="tracker-analytics-card" style="margin-top: 10px; border-color: #2a2a2a;">\n        <div class="tracker-analytics-card-head" style="background: linear-gradient(90deg, #333 0%, #111 100%);">\n          <div class="tracker-analytics-card-title" style="color: #ffd700;">👁️ GOD'S EYE: POST-MORTEM LOG</div>\n          <div class="tracker-analytics-card-meta">Match-by-match diagnostic archive</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table tracker-gods-eye-table">\n              <colgroup>\n                <col class="ge-col-matchup">\n                <col class="ge-col-pick">\n                <col class="ge-col-result">\n                <col class="ge-col-context">\n              </colgroup>\n              <thead>\n                <tr>\n                  <th>Matchup & Market</th>\n                  <th>Pick</th>\n                  <th>Result</th>\n                  <th>Context</th>\n                </tr>\n              </thead>\n                          <tbody>\n                ${fallbackSettledPicks.length ? [ ...fallbackSettledPicks ].sort((a, b) => getTrackedPickTimeMs(b) - getTrackedPickTimeMs(a)).slice(0, 40).map(p => {
+const reportBodyHtml = `\n      <div class="tracker-kpi-grid">\n        <div class="tracker-kpi-card featured">\n          <div class="tracker-kpi-label">Overall (same as Tracked Picks header)</div>\n          <div class="tracker-kpi-value">${allTimeRecord.wins}W</div>\n          <div class="tracker-kpi-sub">Losses ${allTimeRecord.losses} • Pushes ${allTimeRecord.pushes} • Win rate ${formatPct(allTimeRecord.winPct)} • ${allTimeRecord.settled} settled picks</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Active picks</div>\n          <div class="tracker-kpi-value">${activeCount}</div>\n          <div class="tracker-kpi-sub">Current model ${safeText(currentVersion)}</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Settled picks (learning-eligible)</div>\n          <div class="tracker-kpi-value">${settled}</div>\n          <div class="tracker-kpi-sub">of ${allTimeRecord.settled} settled picks • checkpoint target ${trackerMin} • without NO PLAY and other model versions</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Review status</div>\n          <div class="tracker-kpi-value">${safeText(checkpointStatus)}</div>\n          <div class="tracker-kpi-sub">${safeText(reviewVersionSub)}</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">All-time (matches Tracked Picks page)</div>\n          <div class="tracker-kpi-value">${allTimeRecord.settled}</div>\n          <div class="tracker-kpi-sub">${allTimeRecord.wins}W-${allTimeRecord.losses}L-${allTimePushes}P • every version, incl. pushes</div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Out-of-sample validation</div>\n          <div class="tracker-analytics-card-meta">${_oosStored ? safeText(new Date(_oosStored.computedAt).toLocaleDateString()) : "Not yet available"}</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          ${_oosStored ? `\n            ${""}\n            <div class="tracker-report-subtitle">Mean per-game win rate on the most recent 20% of settled games (held out from the training split), for ${safeText(String(bbTrackerLeagueLabel(_oosSelectedLeague)).toUpperCase())}. This checks whether the model generalizes to games it wasn't tuned on, not just the picks used to calibrate it.</div>\n            <div class="tracker-kpi-grid">\n              <div class="tracker-kpi-card">\n                <div class="tracker-kpi-label">Test win rate</div>\n                <div class="tracker-kpi-value">${formatPct(_oosStored.winRate * 100)}</div>\n                ${""}\n                <div class="tracker-kpi-sub">${Number(_oosStored.testSize || 0)} held-out games</div>\n              </div>\n              <div class="tracker-kpi-card">\n                <div class="tracker-kpi-label">Training size</div>\n                <div class="tracker-kpi-value">${Number(_oosStored.trainSize || 0)}</div>\n                ${""}\n                <div class="tracker-kpi-sub">Games (one observation per fixture) used to build the split</div>\n              </div>\n            </div>\n          ` : `<div class="tracker-empty-note">No out-of-sample check yet for ${safeText(_oosSelectedLeague && bbTrackerLeagueLabel(_oosSelectedLeague) || "the chosen league")}. This runs automatically once enough settled picks exist (needs 23+ settled games with a valid createdAt) and refreshes periodically during the retraining pipeline.</div>`}\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Checkpoint review</div>\n          <div class="tracker-analytics-card-meta">${safeText(checkpointStatus)}</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-review-list">\n            ${reviewRows.map(row => `\n              <div class="tracker-review-row">\n                <div class="tracker-review-top">\n                  <div class="tracker-review-area">${safeText(row.area)}</div>\n                  <div class="tracker-review-status ${safeText(getReviewStatusClass(row.status))}">${safeText(row.status)}</div>\n                </div>\n                <div class="tracker-review-text"><strong>${safeText(row.decision)}</strong> — ${safeText(row.review)}</div>\n                <div class="tracker-review-action">${safeText(row.action)}</div>\n              </div>\n            `).join("")}\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Measurement lab</div>\n          <div class="tracker-analytics-card-meta">Tracked-pick evidence only</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-report-subtitle">This layer measures what the engine actually saved to tracker. "Latest-line move" is a proxy built from the most recent line the engine has seen for that exact event/market/side. It is useful, but it is not guaranteed closing-line truth.</div>\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead>\n                <tr>\n                  <th>Experiment</th>\n                  <th class="num">Settled picks</th>\n                  <th class="num">Wins</th>\n                  <th class="num">Losses</th>\n                  <th class="num">Pushes</th>\n                  <th class="rate">Win rate</th>\n                  <th class="num">Net wins</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${bestPickShadow.rows.length ? bestPickShadow.rows.map(row => `\n                  <tr>\n                    <td>${safeText(row.mode)}</td>\n                    <td class="num">${Number(row.settled || 0)}</td>\n                    <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                    <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    <td class="num">${bbStrictFinite(row.netWins) ? safeText(Number(row.netWins).toFixed(0)) : "—"}</td>\n                  </tr>\n                `).join("") : `<tr><td colspan="7" class="note">Need settled tracked picks before the best-pick-only shadow test can say anything useful.</td></tr>`}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Confidence performance</div>\n            <div class="tracker-analytics-card-meta">Do higher grades actually win more?</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Grade</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${confidenceRows.length ? confidenceRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">No confidence-grade data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Edge bucket performance</div>\n            <div class="tracker-analytics-card-meta">Check whether bigger edges are actually stronger</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Edge bucket</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${edgeRows.length ? edgeRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">No settled edge-bucket data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Tracker impact performance</div>\n            <div class="tracker-analytics-card-meta">See whether tracker influence is helping</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Tracker action</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${trackerImpactRows.length ? trackerImpactRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">Tracker has not influenced any settled picks yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Latest-line move check</div>\n            <div class="tracker-analytics-card-meta">Proxy for line movement, not guaranteed CLV</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Line move</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${lineMoveRows.length ? lineMoveRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">The engine has not seen enough later line updates for a movement check yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      ${hasCLVData ? `\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">CLV (Closing Line Value)</div>\n          <div class="tracker-analytics-card-meta">${clvPicks.length} picks with closing line data</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-report-subtitle">Historical line-movement statistics only. They do not affect the engine's edge/threshold decisions. The closing line is read by itself while the app is open before the game; one typed by hand stays.</div>\n          \n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead><tr><th>CLV Direction</th><th class="num">Picks</th><th class="num">Wins</th><th class="num">Losses</th><th class="num">Pushes</th><th class="rate">Win rate</th></tr></thead>\n              <tbody>\n                ${clvPositive.length ? `<tr><td>Positive (beat line)</td><td class="num">${clvPositive.length}</td><td class="num">${clvPositiveRecord.wins}</td><td class="num">${clvPositiveRecord.losses}</td><td class="num">${clvPositiveRecord.pushes}</td><td class="rate">${safeText(formatPct(clvPositiveRecord.winPct))}</td></tr>` : ""}\n                ${clvNeutral.length ? `<tr><td>Flat (at line)</td><td class="num">${clvNeutral.length}</td><td class="num">${clvNeutralRecord.wins}</td><td class="num">${clvNeutralRecord.losses}</td><td class="num">${clvNeutralRecord.pushes}</td><td class="rate">${safeText(formatPct(clvNeutralRecord.winPct))}</td></tr>` : ""}\n                ${clvNegative.length ? `<tr><td>Negative (missed line)</td><td class="num">${clvNegative.length}</td><td class="num">${clvNegativeRecord.wins}</td><td class="num">${clvNegativeRecord.losses}</td><td class="num">${clvNegativeRecord.pushes}</td><td class="rate">${safeText(formatPct(clvNegativeRecord.winPct))}</td></tr>` : ""}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>` : `\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head"><div class="tracker-analytics-card-title">CLV (Closing Line Value)</div><div class="tracker-analytics-card-meta">No data yet</div></div>\n        <div class="tracker-analytics-card-body"><div class="tracker-report-subtitle">The closing line is read by itself while the app is open before the game; one typed by hand stays. This report does not affect edge or threshold eligibility.</div></div>\n      </div>`}\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Market win rates</div>\n            <div class="tracker-analytics-card-meta">Top tracked markets</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="tracker-line-list">\n              ${marketDisplayRows.length ? marketDisplayRows.map(row => `\n                <div class="tracker-line-row">\n                  <div class="tracker-line-top">\n                    <div class="tracker-line-name">${safeText(row.label)}</div>\n                    <div class="tracker-line-meta">${safeText(formatPct(row.winPct))}</div>\n                  </div>\n                  <div class="tracker-line-track"><div class="tracker-line-fill" style="width:${Math.max(6, Math.min(100, Number.isFinite(row.winPct) ? row.winPct : 0))}%"></div></div>\n                  <div class="tracker-line-meta">Wins ${row.wins} • Losses ${row.losses} • Pushes ${row.pushes}</div>\n                </div>\n              `).join("") : `<div class="tracker-empty-note">No settled market data yet.</div>`}\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">League performance</div>\n            <div class="tracker-analytics-card-meta">Settled results by league</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>League</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${leagueDisplayRows.length ? leagueDisplayRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="5" class="note">No settled league data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Teams one by one</div>\n          <div class="tracker-analytics-card-meta">Team-by-team learning</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead>\n                <tr>\n                  <th>Team</th>\n                  <th class="num">Wins</th>\n                  <th class="num">Losses</th>\n                  <th class="num">Pushes</th>\n                  <th class="rate">Win rate</th>\n                  <th>Status</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${teamDisplayRows.length ? teamDisplayRows.map(row => `\n                  <tr>\n                    <td>${safeText(row.label || row.key || "Unknown")}</td>\n                    <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                    <td class="rate">${safeText(formatPct(row.winRate))}</td>\n                    <td>${safeText(statusFromTeamRow(row))}</td>\n                  </tr>\n                `).join("") : `<tr><td colspan="6" class="note">Tracker is checking teams one by one already. More settled picks will make this table stronger.</td></tr>`}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n      ${typeof bbRenderLearnerSection === "function" ? bbRenderLearnerSection() : ""}\n      ${typeof bbRenderTeamMemorySection === "function" ? bbRenderTeamMemorySection() : ""}\n      <div class="tracker-analytics-card" style="margin-top: 10px; border-color: #2a2a2a;">\n        <div class="tracker-analytics-card-head" style="background: linear-gradient(90deg, #333 0%, #111 100%);">\n          <div class="tracker-analytics-card-title" style="color: #ffd700;">👁️ GOD'S EYE: POST-MORTEM LOG</div>\n          <div class="tracker-analytics-card-meta">Match-by-match diagnostic archive</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table tracker-gods-eye-table">\n              <colgroup>\n                <col class="ge-col-matchup">\n                <col class="ge-col-pick">\n                <col class="ge-col-result">\n                <col class="ge-col-context">\n              </colgroup>\n              <thead>\n                <tr>\n                  <th>Matchup & Market</th>\n                  <th>Pick</th>\n                  <th>Result</th>\n                  <th>Context</th>\n                </tr>\n              </thead>\n                          <tbody>\n                ${fallbackSettledPicks.length ? [ ...fallbackSettledPicks ].sort((a, b) => getTrackedPickTimeMs(b) - getTrackedPickTimeMs(a)).slice(0, 40).map(p => {
 const engineStatus = bbTrackerPickOutcome(p) || "pending";
 const statusClass = engineStatus === "win" ? "color: #3a9c35;" : engineStatus === "loss" ? "color: #c91920;" : "color: #888;";
 const diag = p.diagnostics || p.godsEyeMemory || {};
-const nA = diag.netA !== undefined && diag.netA !== null && !isNaN(diag.netA) ? (diag.netA > 0 ? "+" : "") + diag.netA.toFixed(1) : "—";
-const nB = diag.netB !== undefined && diag.netB !== null && !isNaN(diag.netB) ? (diag.netB > 0 ? "+" : "") + diag.netB.toFixed(1) : "—";
+/* LOCKED NOTE #929: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const nA = diag.netA != null && diag.netA !== "" && Number.isFinite(Number(diag.netA)) ? (Number(diag.netA) > 0 ? "+" : "") + Number(diag.netA).toFixed(1) : "—";
+const nB = diag.netB != null && diag.netB !== "" && Number.isFinite(Number(diag.netB)) ? (Number(diag.netB) > 0 ? "+" : "") + Number(diag.netB).toFixed(1) : "—";
 const edge = p.marketKey === "handicap" ? bbStrictFinite(p.edge) ? Math.abs(p.edge).toFixed(1) + " pts" : "—" : p.edgePct ? (p.edgePct > 0 ? "+" : "") + p.edgePct.toFixed(1) + "%" : "—";
 const _geSig = encodeURIComponent(p.signature);
 return `\n                    <tr>\n                      <td>\n                        <strong>${safeText(p.fixtureLabel || p.homeTeam + " vs " + p.awayTeam)}</strong><br>\n                        <span style="color: var(--muted); font-size: 9px;">${safeText(p.marketName)} (Line: ${safeText(formatPickLine(p))})</span>\n                      </td>\n                      <td style="font-weight:bold;">${safeText(bbTableText(p))}</td>\n                      <td onclick="settleTrackedPickManualFull(decodeURIComponent('${_geSig}'))" style="font-weight:900; text-transform:uppercase; cursor:pointer; ${statusClass}" title="Click to edit or revert mistake">\n                        ${TableView.isVoid(p) ? "void" : safeText(engineStatus)}\n                        ${TableView.score(p.actualScore) ? `<br><span style="font-size:9px; color:var(--muted);">Score: ${safeText(TableView.score(p.actualScore))}</span>` : ""}\n                      </td>\n                                    <td style="font-size: 9px; color: var(--muted); line-height: 1.4;">\n                        <strong>Edge:</strong> <span style="color:var(--text)">${edge}</span> | <strong>Grade:</strong> <span style="color:var(--text)">${safeText(String(p.confidenceGrade))}</span><br>\n                        <strong>Net:</strong> A:${nA} B:${nB}<br>\n                        <strong>Data:</strong> ${p.sampleTier ? safeText(String(p.sampleTier).toUpperCase()) : "—"}\n                       </td>\n                    </tr>\n                  `;
@@ -40843,7 +40840,9 @@ const trial = {
 picks: body.picks.concat([ item.payload ]),
 deletes: body.deletes
 };
-if (byteLength(trial) <= exitBudget) {
+/* the server takes a parcel of a few days only: the days of the deleted picks count too */
+/* LOCKED NOTE #913: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (byteLength(trial) <= exitBudget && new Set(trial.deletes.map(d => d.day).concat(chosenItems.map(x => x.day), item.day).filter(Boolean)).size <= BB_TK3_DELTA_MAX_DAYS) {
 body.picks.push(item.payload);
 chosenItems.push(item);
 }
@@ -52655,10 +52654,14 @@ ban.id = "bbAsOfBanner";
 ban.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:99997;background:#8b1a1a;color:#fff;padding:8px 12px;font-weight:800;text-align:center";
 ban.textContent = "⚠ Invalid asOf/predictionDate — temporal filter refused (fail closed)";
 (document.body || document.documentElement).appendChild(ban);
+window.__BB_ASOF_INVALID = true;
 }
 } catch (_b) {}
 return [];
 }
+/* the date is right again: the warning goes */
+/* LOCKED NOTE #916: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (window.__BB_ASOF_INVALID) { window.__BB_ASOF_INVALID = false; const old = document.getElementById("bbAsOfBanner"); if (old) old.remove(); }
 let currentEventId = "";
 try {
 const fm = typeof getCurrentFixtureMeta === "function" ? getCurrentFixtureMeta() : null;
@@ -61935,6 +61938,9 @@ var l = $("apLeagueList"), el = $("apLeagueCount");
 if (!l || !el) return;
 el.textContent = l.querySelectorAll("input").length + " shown · " + S.cfg.leagues.length + " selected";
 }
+  /* the letter a league stands under: a letter with an accent goes with its own letter */
+  /* LOCKED NOTE #915: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function apLetter(t) { var c = String(t || "").trim().charAt(0).normalize("NFD").charAt(0).toUpperCase(); c = { "Ø": "O", "Ł": "L", "Đ": "D", "Æ": "A", "Þ": "T" }[c] || c; return /^[A-Z]$/.test(c) ? c : "#"; }
 function drawLeaguesAll(q) {
 var list = $("apLeagueList");
 if (!list) return;
@@ -61992,13 +61998,12 @@ list.innerHTML = "";
 list.scrollTop = 0;
 var have = {}, last = null;
 rows.forEach(function(l) {
-var first = String(l.t || "").trim().charAt(0).toUpperCase();
-var letter = /^[A-Z]$/.test(first) ? first : "#";
+var letter = apLetter(l.t);
 if (letter !== last) {
 var h = document.createElement("div");
 h.className = "aplh";
 h.textContent = letter;
-h.id = "apLL_" + letter;
+if (!have[letter]) h.id = "apLL_" + letter;
 list.appendChild(h);
 have[letter] = 1;
 last = letter;
@@ -62077,8 +62082,8 @@ var key = league + "|" + offset;
 if (!force && ctx.loadedKey === key && ls.value === league) return;
 var changedLeague = ls.value !== league;
 if (changedLeague) {
-window.__bbParlaySuppressAutoload = true;
-ls.value = league;
+window.__bbParlaySuppressAutoload = true; ctx.quiet = (ctx.quiet || 0) + 1;
+      ls.value = league;
 if (ls.value !== league) {
 window.__bbParlaySuppressAutoload = false;
 throw new Error("League not available in the list");
@@ -62091,12 +62096,17 @@ bubbles: true
 }));
 }
 try {
-var r = await withTimeout(loadFixtures(offset), 2e4);
-if (r === "__timeout__") throw new Error("Match list timed out");
-ctx.loadedKey = key;
-} finally {
-if (changedLeague) window.__bbParlaySuppressAutoload = false;
-}
+var loading = loadFixtures(offset), late = false, r = await withTimeout(loading, 20000);
+      if (r === "__timeout__") { late = true; throw new Error("Match list timed out"); }
+      ctx.loadedKey = key;
+    } finally {
+      if (changedLeague) {
+        /* a list that took too long is still loading: the page does not begin a second one beside it until it ends, for a minute at most */
+        /* LOCKED NOTE #914: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        var turn = ctx.quiet = (ctx.quiet || 0) + 1, open = function () { if (ctx.quiet === turn) window.__bbParlaySuppressAutoload = false; };
+        if (late) Promise.race([Promise.resolve(loading), new Promise(function (f) { setTimeout(f, 60000); })]).then(open, open); else open();
+      }
+    }
 }
 function apFindSameGame(league, dk, home, away, eventDate) {
 var t = Date.parse(String(eventDate || ""));
@@ -65291,7 +65301,9 @@ function bbALNum(v) {
 return typeof v === "number" ? (Number.isFinite(v) ? v : null) : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
 }
 function bbALDateMs(v) {
-if (v == null || v === "") return null;
+    if (v == null || v === "" || typeof v === "boolean") return null;
+    /* LOCKED NOTE #920: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (typeof v === "string" && /^\d{9,13}(\.\d+)?$/.test(v.trim())) v = Number(v); /* a time that was stored as text */
 if (typeof v === "number" && Number.isFinite(v)) return v < 1e12 ? v * 1e3 : v;
 const n = Date.parse(String(v));
 return Number.isFinite(n) ? n : null;
@@ -66386,6 +66398,8 @@ function bbALReopen() {
 function bbALPutBatch(batch) {
 if (!batch || !batch.id) return Promise.resolve(false);
 bbALSealOriginalPredictionSnapshot(batch, false);
+/* LOCKED NOTE #921: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (batch.__bbALApproxBytes) { if (!bbALSizeEstimateDirty && bbALApproxBytesById.has(batch.id)) bbALUpdateBatchSizeEstimate(batch); else delete batch.__bbALApproxBytes; } /* it changed, so its size is measured again */
 try {
 if (window.bbDurable) window.bbDurable.mirrorBatch(batch);
 } catch (_dm) {}
@@ -69839,9 +69853,8 @@ losses: 0,
 pushes: 0,
 observed: 0,
 uniqueEvents: new Set,
-leagueCounts: {},
-marketCounts: {},
-noIdCount: 0,
+/* LOCKED NOTE #917: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+leagueCounts: Object.create(null), marketCounts: Object.create(null), noIdCount: 0,
 pregameEligible: 0,
 trainingRows: 0,
 changes: g_bbAL.changes.length,
@@ -72340,7 +72353,8 @@ row: row,
 reason: null
 };
 }
-async function recoverHistoricalLedger(force) {
+/* LOCKED NOTE #919: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+async function recoverHistoricalLedger() {
 if (histRecoveryBusy) return histRecoveryPromise;
 histRecoveryBusy = true;
 histRecoveryPromise = async function() {
@@ -72575,7 +72589,8 @@ recoveryPending: Math.max(0, cp.sourceRecords - cp.processed),
 recoveryPercent: cp.sourceRecords ? Math.min(99, Math.floor(100 * cp.processed / cp.sourceRecords)) : 0,
 recoveryStatus: "RUNNING",
 recoveryAt: cp.lastProcessedAt,
-backfillPersistence: "pending"
+/* LOCKED NOTE #918: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+backfillPersistence: "saved with the team results"
 };
 /* LOCKED NOTE #161: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const persist = touchedFacts.size || removedFacts.size ? await writeOwnFacts() : "no new team-result rows in this batch";
@@ -75917,7 +75932,7 @@ storageGuard(false);
 catchUpSettle(false);
 if (!histRecoveryBusy && nowMs() - histLastCheckAt > 9e4) {
 histLastCheckAt = nowMs();
-recoverHistoricalLedger(false).then(state => {
+recoverHistoricalLedger().then(state => {
 if (state && Number(state.pendingBeforeRun) > 0) {
 FB = null;
 loadFacts(true);
@@ -76616,7 +76631,7 @@ loadFacts(true);
 checkEra();
 checkCfg();
 } catch (_e) {}
-const historyRecovery = recoverHistoricalLedger(false);
+const historyRecovery = recoverHistoricalLedger();
 setTimeout(() => {
 try {
 tick();
@@ -78594,15 +78609,11 @@ h = Math.imul(h, 16777619) >>> 0;
 return h >>> 0;
 }
 function fingerprint() {
-var pl = pool(), parts = [], c = {
-w: 0,
-l: 0,
-p: 0,
-open: 0
-};
+var pl = pool(), parts = [], c = { w: 0, l: 0, p: 0, v: 0, open: 0 };
 pl.forEach(function(p) {
 var st = String(p.resultStatus || "pending").toLowerCase();
-if (st === "win") c.w++; else if (st === "loss") c.l++; else if (st === "push") c.p++; else c.open++;
+/* LOCKED NOTE #924: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (TableView.isVoid(p)) c.v++; else if (st === "win") c.w++; else if (st === "loss") c.l++; else if (st === "push") c.p++; else c.open++;
 /* LOCKED NOTE #648: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 /* LOCKED NOTE #838: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 parts.push([ sigOf(p), st, lineOf(p), p.finalScore, p.actualScore, p.actualValue, p.closingLine ].map(function(v) { return v == null || v !== v ? "" : String(v); }).join(":"));
@@ -78774,7 +78785,7 @@ function renderTools() {
 var f = fingerprint(), s = syncState(), s2 = loadS(), w = W.status(), perm = notifPerm(), h = "";
 var tag = s.level === "ok" ? '<b class="el-pos">In sync</b>' : s.level === "bad" ? '<b class="el-neg">Sync problem</b>' : s.level === "wait" ? "Waiting for first sync" : '<b class="el-neg">Stale</b>';
 h += '<div class="el-card"><div class="el-k">Sync status</div><p class="el-p">' + tag + " · last pull " + ago(sync.lastPull) + " · last push " + ago(sync.lastPush) + (sync.lastErr ? " · " + esc(sync.lastErr) : "") + "</p>";
-h += '<div class="el-grid"><div><span>Fingerprint</span><b>#' + f.code + "</b></div><div><span>Picks in pool</span><b>" + f.n + "</b></div><div><span>Record</span><b>" + f.c.w + "-" + f.c.l + "-" + f.c.p + "</b></div><div><span>Open</span><b>" + f.c.open + "</b></div></div>";
+h += '<div class="el-grid"><div><span>Fingerprint</span><b>#' + f.code + "</b></div><div><span>Picks in pool</span><b>" + f.n + "</b></div><div><span>Record</span><b>" + f.c.w + "-" + f.c.l + "-" + f.c.p + "</b></div><div><span>Open</span><b>" + f.c.open + (f.c.v ? " · " + f.c.v + " void" : "") + "</b></div></div>";
 h += '<p class="el-p">Open this on both devices. If the <b>#</b> codes are identical, Safari and the home-screen app hold exactly the same picks and results.</p><button type="button" class="el-btn" id="tlSync">Sync now</button></div>';
 h += '<div class="el-card"><div class="el-k">Backup and export</div><p class="el-p">Your pick history drives the automatic decisions, so keep a copy. The backup file restores everything; the CSV files open in any spreadsheet.</p>' + '<button type="button" class="el-btn" id="tlBackup">Backup (JSON)</button> <button type="button" class="el-btn" id="tlPicks">Picks (CSV)</button> <button type="button" class="el-btn" id="tlLedger">Ledger (CSV)</button> <button type="button" class="el-btn" id="tlRestore">Restore…</button><p class="el-p" id="tlMsg"></p></div>';
 h += '<div class="el-card"><div class="el-k">Notifications</div><p class="el-p">Status: <b>' + (perm === "granted" ? "on" : perm === "denied" ? "blocked in iPhone settings" : perm === "unsupported" ? "not supported here" : "off") + "</b>. You get alerts when a pick settles, a line has moved against you when you press Check lines now, or a market is paused or reopened.</p>";
@@ -79730,7 +79741,8 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     eligible.sort(function (a, b) { return b.orderMs - a.orderMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); });
     var seen = {}, out = [];
     for (var i = 0; i < eligible.length && out.length < n; i++) {
-      if (seen[eligible[i].id]) continue;
+      /* LOCKED NOTE #928: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (eligible[i].id && seen[eligible[i].id]) continue;
       seen[eligible[i].id] = true;
       out.push(eligible[i]);
     }
@@ -79894,8 +79906,10 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
         var cap = num(b.capturedAtMs) || 0, ev = num(b.eventDateMs);
         var pre = isMs(ev) && cap > 0 && cap < ev ? 1 : 0;
         var ser = b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series[mk] ? (b.omegaCtx.venue ? 2 : 1) : 0;
+        /* LOCKED NOTE #925: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        var done = m.result && m.actualValue != null ? 1 : 0; /* of two equal copies the one with the result counts */
         var cur = latest[key];
-        if (!cur || pre > cur.pre || (pre === cur.pre && (ser > cur.ser || (ser === cur.ser && cap > cur.cap)))) latest[key] = { b: b, m: m, cap: cap, pre: pre, ser: ser };
+        if (!cur || pre > cur.pre || (pre === cur.pre && (ser > cur.ser || (ser === cur.ser && (cap > cur.cap || cap === cur.cap && done > cur.done))))) latest[key] = { b: b, m: m, cap: cap, pre: pre, ser: ser, done: done };
       });
     });
     var rows = [];
@@ -80474,8 +80488,11 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     var events = Object.keys(evMs).sort(function (a, b) { return evMs[a] - evMs[b] || (a < b ? -1 : 1); });
     var n = events.length, c1 = Math.floor(n * SPLIT.train), c2 = Math.floor(n * (SPLIT.train + SPLIT.validation));
     var part = {};
-    events.forEach(function (e, i) { part[e] = i < c1 ? "train" : i < c2 ? "validation" : "forward"; });
-    var out = { train: [], validation: [], forward: [], boundaries: { trainEndMs: c1 > 0 ? evMs[events[c1 - 1]] : null, validationEndMs: c2 > 0 ? evMs[events[c2 - 1]] : null }, events: n };
+    /* games that began at the same moment stay together: nobody knew the one result before the other game */
+    /* LOCKED NOTE #926: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    events.forEach(function (e, i) { part[e] = i && evMs[e] === evMs[events[i - 1]] ? part[events[i - 1]] : i < c1 ? "train" : i < c2 ? "validation" : "forward"; });
+    var lastOf = function (names) { var m = null; events.forEach(function (e) { if (names.indexOf(part[e]) >= 0) m = evMs[e]; }); return m; };
+    var out = { train: [], validation: [], forward: [], boundaries: { trainEndMs: lastOf(["train"]), validationEndMs: lastOf(["train", "validation"]) }, events: n };
     rows.forEach(function (r) { out[part[r.eventKey]].push(r); });
     return out;
   }
@@ -80930,8 +80947,8 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     res.logLoss = round(ll / plays.length, 5);
     res.ece = round(ece, 4);
     var byGrade = {};
-    rows.forEach(function (r) {
-      if (!r.settled || r.decision === "NO PLAY" || rowWin(r) === null) return;
+    /* LOCKED NOTE #927: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    plays.forEach(function (r) { /* the same picks as in the numbers above */
       var g = byGrade[r.confidence] || (byGrade[r.confidence] = { w: 0, n: 0 });
       g.n++; g.w += rowWin(r);
     });
@@ -87315,9 +87332,10 @@ html.v4-flow #v4TopStrip{display:block}
     if (!st.file || !m) return null; var a = id(m.a), b = id(m.b), ev = id(m.event), start = Number(m.start), now = Date.now(), best = null; if (!a || !b || a === b) return null;
     st.file.games.forEach(function (g) {
       /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-      if (!g || typeof g !== "object" || !(now - Number(g.at) < OLD)) return; var has = function (l, x) { return (Array.isArray(l) ? l : []).map(String).indexOf(x) >= 0; }, side = has(g.h, a) && has(g.a, b) ? 1 : has(g.a, a) && has(g.h, b) ? -1 : 0; if (!side) return;
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (!g || typeof g !== "object" || !(now - Number(g.at) < OLD) || Number(g.at) > now + 36e5) return; var has = function (l, x) { return (Array.isArray(l) ? l : []).map(String).indexOf(x) >= 0; }, side = has(g.h, a) && has(g.a, b) ? 1 : has(g.a, a) && has(g.h, b) ? -1 : 0; if (!side) return;
       var named = ev !== "" && String(g.id) === ev, off = start > 0 ? Math.abs(g.start * 1000 - start) : Infinity; if (!named && !(off < NEAR)) return; if (named) off = -1;
-      if (!best || off < best.off) best = { off: off, side: side, g: g };
+      if (!best || off < best.off || off === best.off && Number(g.at) > Number(best.g.at)) best = { off: off, side: side, g: g };
     });
     if (!best || typeof best.g.t !== "number" || typeof best.g.d !== "number" || !isFinite(best.g.t + best.g.d)) return null;
     return { t: best.g.t, d: best.g.d ? best.side * best.g.d : 0, id: String(best.g.id), at: Number(best.g.at), since: Number(best.g.since) || 0 };

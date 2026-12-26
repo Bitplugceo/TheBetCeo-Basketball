@@ -11,6 +11,9 @@ export function check(notes = load()) {
   const bad = [], files = new Map();
   const text = (f) => { if (!files.has(f)) files.set(f, fs.existsSync(at(f)) ? fs.readFileSync(at(f), "utf8") : null); return files.get(f); };
   notes.forEach((x, i) => {
+    if (!x || typeof x !== "object" || Array.isArray(x)) { bad.push(`#${i + 1}: a note must be an object`); return; }
+    /* an empty text stands in every file: it guards nothing */
+    if ([x.has, x.gone].some((l) => Array.isArray(l) && l.some((k) => typeof k === "string" && !k.trim()))) bad.push(`#${x.n}: a text to check is empty`);
     if (x.n !== i + 1) bad.push(`#${x.n}: the numbers must run from #1 without a gap`);
     if (!x.title || !x.was || !x.now || !((x.has || []).length + (x.gone || []).length)) bad.push(`#${x.n}: a note needs a title, what was wrong, what holds now, and a text to check`);
     /* LOCKED NOTE #672: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -42,7 +45,8 @@ export function markdown(notes = load()) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const bad = check();
   bad.forEach((b) => console.error(b));
-  if (process.argv.includes("--write")) fs.writeFileSync(at("LOCKED-NOTES.md"), markdown());
+  /* LOCKED NOTE #959: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (process.argv.includes("--write") && !bad.length) fs.writeFileSync(at("LOCKED-NOTES.md"), markdown());
   console.log(`${load().length} locked notes, ${bad.length} broken`);
   process.exit(bad.length ? 1 : 0);
 }

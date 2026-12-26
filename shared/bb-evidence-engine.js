@@ -216,7 +216,8 @@
     eligible.sort(function (a, b) { return b.orderMs - a.orderMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); });
     var seen = {}, out = [];
     for (var i = 0; i < eligible.length && out.length < n; i++) {
-      if (seen[eligible[i].id]) continue;
+      /* LOCKED NOTE #928: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (eligible[i].id && seen[eligible[i].id]) continue;
       seen[eligible[i].id] = true;
       out.push(eligible[i]);
     }
@@ -380,8 +381,10 @@
         var cap = num(b.capturedAtMs) || 0, ev = num(b.eventDateMs);
         var pre = isMs(ev) && cap > 0 && cap < ev ? 1 : 0;
         var ser = b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series[mk] ? (b.omegaCtx.venue ? 2 : 1) : 0;
+        /* LOCKED NOTE #925: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        var done = m.result && m.actualValue != null ? 1 : 0; /* of two equal copies the one with the result counts */
         var cur = latest[key];
-        if (!cur || pre > cur.pre || (pre === cur.pre && (ser > cur.ser || (ser === cur.ser && cap > cur.cap)))) latest[key] = { b: b, m: m, cap: cap, pre: pre, ser: ser };
+        if (!cur || pre > cur.pre || (pre === cur.pre && (ser > cur.ser || (ser === cur.ser && (cap > cur.cap || cap === cur.cap && done > cur.done))))) latest[key] = { b: b, m: m, cap: cap, pre: pre, ser: ser, done: done };
       });
     });
     var rows = [];
@@ -960,8 +963,11 @@
     var events = Object.keys(evMs).sort(function (a, b) { return evMs[a] - evMs[b] || (a < b ? -1 : 1); });
     var n = events.length, c1 = Math.floor(n * SPLIT.train), c2 = Math.floor(n * (SPLIT.train + SPLIT.validation));
     var part = {};
-    events.forEach(function (e, i) { part[e] = i < c1 ? "train" : i < c2 ? "validation" : "forward"; });
-    var out = { train: [], validation: [], forward: [], boundaries: { trainEndMs: c1 > 0 ? evMs[events[c1 - 1]] : null, validationEndMs: c2 > 0 ? evMs[events[c2 - 1]] : null }, events: n };
+    /* games that began at the same moment stay together: nobody knew the one result before the other game */
+    /* LOCKED NOTE #926: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    events.forEach(function (e, i) { part[e] = i && evMs[e] === evMs[events[i - 1]] ? part[events[i - 1]] : i < c1 ? "train" : i < c2 ? "validation" : "forward"; });
+    var lastOf = function (names) { var m = null; events.forEach(function (e) { if (names.indexOf(part[e]) >= 0) m = evMs[e]; }); return m; };
+    var out = { train: [], validation: [], forward: [], boundaries: { trainEndMs: lastOf(["train"]), validationEndMs: lastOf(["train", "validation"]) }, events: n };
     rows.forEach(function (r) { out[part[r.eventKey]].push(r); });
     return out;
   }
@@ -1416,8 +1422,8 @@
     res.logLoss = round(ll / plays.length, 5);
     res.ece = round(ece, 4);
     var byGrade = {};
-    rows.forEach(function (r) {
-      if (!r.settled || r.decision === "NO PLAY" || rowWin(r) === null) return;
+    /* LOCKED NOTE #927: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    plays.forEach(function (r) { /* the same picks as in the numbers above */
       var g = byGrade[r.confidence] || (byGrade[r.confidence] = { w: 0, n: 0 });
       g.n++; g.w += rowWin(r);
     });

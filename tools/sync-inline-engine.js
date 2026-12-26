@@ -4,12 +4,13 @@ const root = path.join(__dirname, ".."), B = "/* === BB-EVIDENCE-V1 BEGIN === */
 const COPIES = [["BB-COMPACT-V1", "bb-compact.js"], ["BB-TEAMS-V1", "bb-teams.js"], ["LINE-WATCH", "line-watch.js"], ["SLIP-BOOK", "slip-book.js"], ["BRAIN-WATCH", "brain-watch.js"], ["ABSENCES", "absences.js"], ["RAID", "raid.js"], ["ONE-RULE", "one-rule.js"], ["DATA-QUALITY", "data-quality.js"], ["MATCH-OPEN", "match-open.js"], ["TABLE-VIEW", "table-view.js"], ["DECIDED", "decided.js"]];
 const src = fs.readFileSync(path.join(root, "shared", "bb-evidence-engine.js"), "utf8"), htmlPath = path.join(root, "index.html"), html = fs.readFileSync(htmlPath, "utf8");
 const block = src.slice(src.indexOf(B), src.indexOf(EN) + EN.length), i = html.indexOf(B), j = html.indexOf(EN);
-if (i < 0 || j < i || html.indexOf(B, i + 1) >= 0) throw new Error("index.html must hold exactly one inline engine block");
+if (i < 0 || j < i || html.indexOf(B, i + 1) >= 0 || html.indexOf(EN, j + 1) >= 0) throw new Error("index.html must hold exactly one inline engine block");
 /* Design: the small shared files stand whole in the page, each between its own marks; the engine is copied the same way */
 let out = html.slice(0, i) + block + html.slice(j + EN.length); const off = html.slice(i, j + EN.length) === block ? [] : ["engine"];
 for (const [name, file] of COPIES) {
   const b = "/* === " + name + " BEGIN === */", e = "/* === " + name + " END === */", text = fs.readFileSync(path.join(root, "shared", file), "utf8").trimEnd(), x = out.indexOf(b), y = out.indexOf(e);
-  if (x < 0 || y < x || out.indexOf(b, x + 1) >= 0) throw new Error("index.html must hold exactly one copy of " + file);
+  /* LOCKED NOTE #961: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (x < 0 || y < x || out.indexOf(b, x + 1) >= 0 || out.indexOf(e, y + 1) >= 0) throw new Error("index.html must hold exactly one copy of " + file);
   if (out.slice(x, y + e.length) !== text) { off.push(file); out = out.slice(0, x) + text + out.slice(y + e.length); }
 }
 if (process.argv.includes("--check")) { console.log(off.length ? "inline copies OUT OF SYNC: " + off.join(", ") : "inline engine in sync"); process.exit(off.length ? 1 : 0); }
