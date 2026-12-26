@@ -1,4 +1,14 @@
 /* Checks for the fixes made from the owner's list of 2,475 issues ("Audit issue N" in LOCKED-NOTES.md). Made-up data only, nothing is sent anywhere. */
+/* LOCKED NOTE #858 (LOCKED #858): issue 421, the leagues you chose in Results. */
+/* LOCKED NOTE #857 (LOCKED #857): issue 418, a result that was called too early. */
+/* LOCKED NOTE #856 (LOCKED #856): issue 410, forgetting the predictions, and clearing the slip. */
+/* LOCKED NOTE #855 (LOCKED #855): issue 400, the games left out of a split code that failed. */
+/* LOCKED NOTE #854 (LOCKED #854): issue 397, booking codes that the phone can not save. */
+/* LOCKED NOTE #853 (LOCKED #853): issue 383, the league list: search and letters. */
+/* LOCKED NOTE #852 (LOCKED #852): issue 352, a tap on a match while the engine works on another one. */
+/* LOCKED NOTE #851 (LOCKED #851): issue 349, the menus of the jobs. */
+/* LOCKED NOTE #850 (LOCKED #850): issue 347, a late job that could not be started. */
+/* LOCKED NOTE #849 (LOCKED #849): issue 342, the last column in Results. */
 /* LOCKED NOTE #848 (LOCKED #848): issue 315, a pick that goes to a whole line. */
 /* LOCKED NOTE #847 (LOCKED #847): issue 314, a slip of games that were all refused before. */
 /* LOCKED NOTE #846 (LOCKED #846): issue 311, an empty box "games per code". */
@@ -309,4 +319,32 @@ if (/_idbTries/.test(html)) ok("a new save gives the second storage new tries", 
 { const f = (v) => new Function("pool", "sigOf", "lineOf", "fnv", "return (" + text("fingerprint") + ")()")(() => [{ actualValue: v }], () => "s", () => 1, (s) => s.length); same("an open pick counts the same before and after it was saved", f(NaN).code, f(null).code); }
 
 ok("the crash page shows a zero", /const esc = \(?s\)? =>\s*String\(s == null \? "" : s\)\.replace/.test(bare));
+
+/* issues 325 to 422 */
+{ const src = there("app/screens.js") ? file("app/screens.js") : html; ok("Results names its last column Result", src.includes("<th>Actual result</th><th>Result</th>") && !src.includes("<th>Actual result</th><th>Grade</th>"));
+  ok("a league that was chosen stays chosen on a day without its games", /var sel = Array\.isArray\(S\.leagues\) \? S\.leagues\.slice\(\) : \[\];/.test(src)); 
+  ok("a finger that is taken off by the phone lets the letters go", (src.match(/az\.addEventListener\("touchcancel"/g) || []).length === (src.match(/az\.addEventListener\("touchend"/g) || []).length && (src.match(/az\.addEventListener\("pointercancel"/g) || []).length === (src.match(/az\.addEventListener\("pointerup"/g) || []).length && src.includes('"pointercancel"'));
+  ok("a search in the league list begins at the top", /render\(search\.value\);\s*list\.scrollTop = 0;\s*measure\(\);/.test(src)); }
+{ const y = file(".github/workflows/clock.yml").replace(/^ *# LOCKED NOTE.*\n/gm, ""); ok("a late job that could not be started makes the clock red", /- name: Start every job that is late\n\s+id: late\n/.test(y) && /- name: Show a part that failed\n\s+if: steps\.late\.outcome == 'failure' \|\| /.test(y)); }
+if (there(".github/workflows/backtest.yml")) { const y = file(".github/workflows/backtest.yml"), part = (k) => y.slice(y.indexOf("\n      " + k + ":\n")).split(/\n      \w+:\n|\n\w/)[1] || "", list = (k) => JSON.parse((/options: (\[.*\])/.exec(y.slice(y.indexOf("\n      " + k + ":\n"))) || [0, "[]"])[1]);
+  const used = new Set([...y.matchAll(/WHAT == '(\w+)'/g)].map((m) => m[1]).concat([...y.matchAll(/fromJSON\('(\[[^']*\])'\), env\.WHAT/g)].flatMap((m) => JSON.parse(m[1])), [...y.matchAll(/"\$WHAT" = "(\w+)"/g)].map((m) => m[1])));
+  ok("the parts of the backtest are a list to choose from, and none is forgotten", used.size > 4 && [...used].every((x) => list("what").includes(x)) && list("what").includes("daily")); same("so is dry or write", list("mode").sort(), ["dry", "write"]);
+  const J = there("tools/clock-jobs.mjs") ? file("tools/clock-jobs.mjs") : file("tools/clock.mjs"), i = /"backtest\.yml": \{[^}]*inputs: \{ what: "(\w+)", mode: "(\w+)" \}/.exec(J); ok("the clock asks for names of the list", !!i && list("what").includes(i[1]) && list("mode").includes(i[2])); }
+/* a tap on a match while the engine works on another one */
+if (there("shared/match-open.js")) { const said = [], loads = [], el = { style: {}, setAttribute() {}, set textContent(v) { said.push(v); } }, root = { document: { getElementById: () => el, addEventListener() {} } }, m = { exports: {} }; new Function("module", "window", "setTimeout", "clearTimeout", file("shared/match-open.js"))(m, root, (f, ms) => { if (ms < 1000) queueMicrotask(f); return 1; }, () => {});
+  m.exports.start({ leave: () => false, busy: () => true, load: async () => { loads.push(1); }, run: async () => { loads.push("run"); } }); const r = await m.exports.open({ league: "x", id: "1", home: "A", away: "B", start: Date.now() + 9e6 }); same("no second run beside the one that is working", [r, loads.length, /still working on another match/.test(said[said.length - 1])], [false, 0, true]); }
+/* the booking codes */
+if (html.includes("function bkSave()")) { const L = {}, mk = (full) => new Function("root", "BK", "RND", "BK_KEY", "RND_KEY", "codesLost", text("bkSave") + text("rndSave") + text("codesLostHtml") + "return { bk: bkSave, rnd: rndSave, html: codesLostHtml };")({ localStorage: { setItem() { if (full) throw new Error("full"); } } }, {}, {}, "a", "b", {});
+  const f = mk(true); same("nothing to say before", f.html(), ""); f.bk(); ok("codes that could not be saved are told", /could not save the codes/.test(f.html())); const g = mk(true); g.rnd(); ok("random codes too", /could not save the codes/.test(g.html())); const h = mk(false); h.bk(); h.rnd(); same("saved codes: nothing", h.html(), "");
+  ok("it stands above both lists", (html.match(/el\.innerHTML = codesLostHtml\(\) \+ html;/g) || []).length === 2); ok("the left-out games of a code that failed do not go under the next code", /\} catch \(e\) \{\s*(?:failed\+\+;\s*)?told = skipped\.length;/.test(text("runSplit").replace(/\/\* LOCKED NOTE[^*]*\*\/\s*/g, "")));
+  const fo = text("forgetAll"); ok("forgetting the predictions keeps the booking codes, and says so", !/(rnd|bk)Reset\(\)/.test(fo) && /settings and booking codes stay/.test(fo)); ok("clearing the slip keeps them too", !/(rnd|bk)Reset\(\)/.test(text("clearAll", [...html.matchAll(/function\s+clearAll\s*\(/g)].length - 1))); }
+/* a result that was called too early */
+{ const src = there("app/phone.html") ? file("app/phone.html") : html, cut = (at) => { for (let e = src.indexOf("}", at); e > 0 && e < at + 6000; e = src.indexOf("}", e + 1)) { const s = src.slice(at, e + 1); try { new Function("return (" + s + ")"); return s; } catch (_e) {} } return ""; }, all = [...src.matchAll(/function\s+settledWatch\s*\(/g)].map((m) => cut(m.index)); let on = 0;
+  for (const code of all) for (const pushOn of [false, true]) { const told = [], P = [{ s: "pending", settledBy: "worker", resultStatus: "pending" }], set = (v) => { P[0].s = P[0].resultStatus = v; w(); }, w = new Function("push", "picks", "active", "sigOf", "keyOf", "statusOf", "show", "notify", "pickLabel", "matchLabel", "P", "watchItem", "var seen = null, statusSeen = null; return (" + code + ")")({ on: pushOn }, () => P, () => P, () => "k", () => "k", (p) => p.s, (_k, t) => told.push(t), (_k, t) => told.push(t), () => "OVER 40", () => "A v B", "x", () => false);
+    w(); set("win"); set("loss"); w(); if (!told.length) continue; on++; same("the win and its correction are told once each", told.map((t) => t.replace(/ .*/, "") + (/LOSS/.test(t) ? "L" : "W")), ["✅W", "Corrected:L"]); if (!there("app/phone.html")) { P[0].settledBy = "manual"; set("win"); same("your own correction is not told to you", told.length, 2); } }
+  ok("there is a watch that knows a correction", on >= all.length); }
+/* another day while the ready games are filled in */
+if (html.includes("var fillTurn = 0;")) { const src = text("fillReady"), S = { run: {}, cfg: { day: 0, leagues: ["a"] }, games: {} }, ctx = {}; let turns = 0, soon = 0;
+  const env = { S, ctx, root: {}, $: () => ({ classList: { contains: () => true } }), dayKeyOf: (d) => "d" + d, engineRule: { tag: () => "H" }, fillTurn: 0, discover: async () => { if (!turns++) S.cfg.day = 1; }, scopeGames: () => [], sleep: () => Promise.resolve(), fillSoon: () => { soon++; }, save() {}, render() {}, Object, Date, Number, Promise };
+  const f = new Function("env", "with (new Proxy(env, { has: (t, k) => typeof k === 'string', get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : (() => Promise.resolve())) })) { return (" + src + "); }")(env); await f(); same("the new day is filled too", soon, 1); await f(); same("and without a change nothing runs again", soon, 1); }
 console.log(good + " passed, " + bad + " failed"); process.exit(bad ? 1 : 0);

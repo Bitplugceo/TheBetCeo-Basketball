@@ -8,6 +8,8 @@ on:
         description: "dry (only show the coverage), write, waiting (finished games without a result) or record (main line and safer lines, totals); the last two only read"
         required: false
         default: "dry"
+        type: choice
+        options: ["dry", "write", "waiting", "record"]
 
 permissions:
   contents: read

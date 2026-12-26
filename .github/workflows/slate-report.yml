@@ -9,6 +9,8 @@ on:
       write:
         description: "1 = also write the ready file for the app"
         default: "0"
+        type: choice
+        options: ["0", "1"]
 
 permissions:
   contents: read

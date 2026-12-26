@@ -9,10 +9,14 @@ on:
         description: "1 = also download every record fresh and prove the saved base gives the identical report (NOT a dry run: it still stores the report and advances the registry)"
         required: false
         default: "0"
+        type: choice
+        options: ["0", "1"]
       dry_run:
         description: "1 = READ-ONLY validation: run the complete learner on the saved records, print what it would change, write nothing (no report, no registry, no base)"
         required: false
         default: "0"
+        type: choice
+        options: ["0", "1"]
 
 permissions:
   contents: read

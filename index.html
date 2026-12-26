@@ -181,6 +181,8 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
     try {
       for (var i = 0; i < 100 && conf.busy && conf.busy(); i++) await wait(200);
       if (my !== going) return false;
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (conf.busy && conf.busy()) { say("The engine is still working on another match. Try " + name(x) + " again in a moment."); return false; }
       var ok = false, days = [dayOf(x.start), 0, 1].filter(function (d, n, all) { return d >= 0 && all.indexOf(d) === n; }), last = null;
       for (var k = 0; k < days.length && !ok; k++) { try { await conf.load(x, days[k]); ok = choose(root.document.getElementById("fixtureSelect"), x); } catch (e) { last = e; } if (my !== going) return false; }
       if (!ok) { say(name(x) + " is not in the match list right now. Try again in a minute." + (last ? " (" + String(last && last.message || last).slice(0, 80) + ")" : "")); return false; }
@@ -59923,6 +59925,7 @@ if (e.target === modal) close();
 });
 search.addEventListener("input", function() {
 render(search.value);
+list.scrollTop = 0;
 measure();
 });
 list.addEventListener("click", function(e) {
@@ -59982,6 +59985,12 @@ dragging = false;
 }, {
 passive: true
 });
+/* LOCKED NOTE #853: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+az.addEventListener("touchcancel", function() {
+dragging = false;
+}, {
+passive: true
+});
 if (window.PointerEvent) {
 az.addEventListener("pointerdown", function(e) {
 if (e.pointerType === "touch") return;
@@ -60000,6 +60009,11 @@ if (e.pointerType !== "touch" && dragging) go(e.clientY);
 passive: true
 });
 az.addEventListener("pointerup", function() {
+dragging = false;
+}, {
+passive: true
+});
+az.addEventListener("pointercancel", function() {
 dragging = false;
 }, {
 passive: true
@@ -63966,11 +63980,11 @@ return c && typeof c.code === "string" && c.code;
 BK.codes = [];
 }
 }
-function bkSave() {
-try {
-if (root.localStorage) root.localStorage.setItem(BK_KEY, JSON.stringify(BK));
-} catch (_e) {}
-}
+/* a phone that is full cannot keep the codes: that is said above them */
+var codesLost = {};
+/* LOCKED NOTE #854: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function codesLostHtml() { return codesLost.bk || codesLost.rnd ? '<div class="apNote" style="color:#d92d2a">This phone could not save the codes (its storage is full or closed). Copy them now: they are gone after a reload.</div>' : ""; }
+function bkSave() { try { if (root.localStorage) root.localStorage.setItem(BK_KEY, JSON.stringify(BK)); codesLost.bk = false; } catch (_e) { codesLost.bk = true; } }
 /* out: the games that are not on the code, with the reason; moved: the legs whose line has moved. Both stay with the code, also after a reload. */
 function bkAdd(code, label, legs, batch, out, moved) {
 BK.codes.push({
@@ -64025,7 +64039,7 @@ return j + 1 + ". " + esc(l);
 html += '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">' + esc(c.label || "Booking code") + " · " + (c.legs || []).length + " game" + ((c.legs || []).length === 1 ? "" : "s") + "</div>" + '<div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(c.code) + "</div>" + (legs ? '<details style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + legs + "</div></details>" : "") + movedHtmlOf(c.moved) + skipHtmlOf(c.out || []) + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
 });
 }
-el.innerHTML = html;
+el.innerHTML = codesLostHtml() + html;
 }
 var RND = {
 used: {},
@@ -64049,11 +64063,7 @@ RND.randN = Math.max(1, Math.min(50, parseInt(o.randN, 10) || 8));
 }
 } catch (_e) {}
 }
-function rndSave() {
-try {
-if (root.localStorage) root.localStorage.setItem(RND_KEY, JSON.stringify(RND));
-} catch (_e) {}
-}
+function rndSave() { try { if (root.localStorage) root.localStorage.setItem(RND_KEY, JSON.stringify(RND)); codesLost.rnd = false; } catch (_e) { codesLost.rnd = true; } }
 function rndReset() {
 RND.used = {};
 RND.codes = [];
@@ -64160,7 +64170,7 @@ return j + 1 + ". " + esc(l);
 }).join("<br>");
 html += '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">Random code #' + (i + 1) + " · " + (c.legs || []).length + " game" + ((c.legs || []).length === 1 ? "" : "s") + "</div>" + '<div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(c.code) + "</div>" + '<details style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + lines + "</div></details>" + movedHtmlOf(c.moved) + skipHtmlOf(c.out || []) + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
 }
-el.innerHTML = html;
+el.innerHTML = codesLostHtml() + html;
 }
 function multiBegin() {
 var out = $("apSplitOut"), btn = $("apMultiGo");
@@ -64242,7 +64252,8 @@ bkAdd(code, "Split code " + (c + 1) + " of " + chunks.length + " · " + range, c
 return legLine(v.game);
 }), batchId, skipped.slice(told), booked.moved); told = skipped.length;
 } catch (e) {
-cards.push('<div class="apNote" style="color:#d92d2a">Code ' + (c + 1) + " of " + chunks.length + " (" + ch.length + " game" + (ch.length === 1 ? "" : "s") + ", " + esc(range) + ") could not be booked: " + esc(e && e.message ? e.message : e) + "</div>");
+/* LOCKED NOTE #855: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+told = skipped.length; /* its games belong to this code, not to the next */ cards.push('<div class="apNote" style="color:#d92d2a">Code ' + (c + 1) + " of " + chunks.length + " (" + ch.length + " game" + (ch.length === 1 ? "" : "s") + ", " + esc(range) + ") could not be booked: " + esc(e && e.message ? e.message : e) + "</div>");
 }
 /* LOCKED NOTE #739: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 m.out.innerHTML = '<div class="apMuted" style="padding:4px 0">' + accepted.length + " valid game" + (accepted.length === 1 ? "" : "s") + " → " + okCodes + "/" + chunks.length + " code" + (chunks.length === 1 ? "" : "s") + " booked" + (skipped.length ? " · " + skipped.length + " skipped" : "") + (noTime ? " · " + noTime + " without a kickoff time placed last" : "") + (okCodes ? " · codes are in Booked codes below" : "") + "</div>" + cards.join("") + skipHtmlOf(skipped);
@@ -64493,7 +64504,6 @@ S.run.active = false;
 S.run.discovered = {};
 S.run.info = {};
 ctx.lastErr = "";
-rndReset();
 var so0 = $("apSplitOut");
 if (so0) so0.innerHTML = "";
 save();
@@ -64501,7 +64511,8 @@ render();
 }
 /* LOCKED NOTE #247: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function forgetAll() {
-if (!root.confirm("Delete ALL saved predictions? The table is empty then, and stays empty until you tap Predict or choose leagues. Your selected leagues and settings stay. (Your tracker is not touched.)")) return;
+/* LOCKED NOTE #856: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!root.confirm("Delete ALL saved predictions? The table is empty then, and stays empty until you tap Predict or choose leagues. Your selected leagues, settings and booking codes stay. (Your tracker is not touched.)")) return;
 ctx.want = false;
 apIntentClear();
 var keepCfg = JSON.parse(JSON.stringify(S.cfg));
@@ -64518,8 +64529,6 @@ ctx.bookKey = "";
 ctx.loadedKey = "";
 var bo = $("apBookOut");
 if (bo) bo.innerHTML = "";
-rndReset();
-bkReset();
 var so1 = $("apSplitOut");
 if (so1) so1.innerHTML = "";
 save();
@@ -64703,6 +64712,12 @@ lastJ = "";
 }, {
 passive: true
 });
+az.addEventListener("touchcancel", function() {
+dragging = false;
+lastJ = "";
+}, {
+passive: true
+});
 if (window.PointerEvent) {
 az.addEventListener("pointerdown", function(e) {
 if (e.pointerType === "touch") return;
@@ -64721,6 +64736,12 @@ if (e.pointerType !== "touch" && dragging) go(e.clientY);
 passive: true
 });
 az.addEventListener("pointerup", function() {
+dragging = false;
+lastJ = "";
+}, {
+passive: true
+});
+az.addEventListener("pointercancel", function() {
 dragging = false;
 lastJ = "";
 }, {
@@ -78326,6 +78347,8 @@ var k = sigOf(p) || p.eventId + "|" + p.marketKey, st = String(p.resultStatus ||
 cur[k] = st;
 var was = statusSeen[k];
 if (!first && was === "pending" && /^(win|loss|push)$/.test(st)) notify("settled", (st === "win" ? "✅ WIN" : st === "loss" ? "❌ LOSS" : "➖ PUSH") + " · " + pickLabel(p), matchLabel(p), "settled-" + k);
+/* LOCKED NOTE #857: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+else if (!first && /^(win|loss|push)$/.test(String(was)) && /^(win|loss|push)$/.test(st) && was !== st && !/manual|^$/i.test(String(p.settledBy || p.settlementSource || ""))) notify("settled", "Corrected: " + (st === "win" ? "✅ WIN" : st === "loss" ? "❌ LOSS" : "➖ PUSH") + " · " + pickLabel(p), matchLabel(p) + " · the final score changed an early result", "settled-" + k);
 });
 statusSeen = cur;
 } catch (e) {}
@@ -86752,6 +86775,7 @@ html.v4-flow #v4TopStrip{display:block}
         var k = keyOf(p), st = statusOf(p); cur[k] = st;
         /* LOCKED NOTE #192: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         if (!first && !watchItem(p) && seen[k] === "pending" && /^(win|loss|push)$/.test(st)) show("settled", (st === "win" ? "✅ WIN" : st === "loss" ? "❌ LOSS" : "➖ PUSH") + " · " + pickLabel(p), matchLabel(p), P + "-settled-" + k);
+        else if (!first && /^(win|loss|push)$/.test(String(seen[k])) && /^(win|loss|push)$/.test(st) && seen[k] !== st && !/manual|^$/i.test(String(p.settledBy || p.settlementSource || ""))) show("settled", "Corrected: " + (st === "win" ? "✅ WIN" : st === "loss" ? "❌ LOSS" : "➖ PUSH") + " · " + pickLabel(p), matchLabel(p) + " · the final score changed an early result", P + "-settled-" + k);
         /* a pick settled while its game runs leaves the server's list, so the app says it */
         else if (!first && watchItem(p) && /^api_(line_live|period_live|period)$/.test(String(p.settlementSource || "")) && seen[k] === "pending" && /^(win|loss|push)$/.test(st)) show("settled", (st === "win" ? "✅ WIN" : st === "loss" ? "❌ LOSS" : "➖ PUSH") + " · " + pickLabel(p), matchLabel(p), P + "-settled-" + k);
       });
@@ -86970,7 +86994,8 @@ html.v4-flow #v4TopStrip{display:block}
       var lgCount = {}, lgLabel = {};
       games.forEach(function (g) { lgCount[g.league] = (lgCount[g.league] || 0) + 1; lgLabel[g.league] = g.leagueLabel; });
       var lgs = Object.keys(lgCount).sort(function (a, b) { return String(lgLabel[a]).localeCompare(String(lgLabel[b])); });
-      var sel = Array.isArray(S.leagues) ? S.leagues.filter(function (x) { return lgCount[x]; }) : [];
+      /* LOCKED NOTE #858: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      var sel = Array.isArray(S.leagues) ? S.leagues.slice() : []; /* a league you chose stays chosen on a day without its games */
       var useSel = sel.length > 0, selSet = new Set(sel), all = S.mode === "all";
       var shownGames = useSel ? games.filter(function (g) { return selSet.has(g.league); }) : games;
       var c = { win: 0, loss: 0, push: 0, pending: 0, void: 0 };
@@ -86988,9 +87013,10 @@ html.v4-flow #v4TopStrip{display:block}
       var html = '<div class="rv-seg"><button type="button" data-rv="mode" data-m="main" class="' + (all ? "" : "on") + '">Main picks</button><button type="button" data-rv="mode" data-m="all" class="' + (all ? "on" : "") + '">All picks</button></div>';
       html += '<div class="rv-cards"><div class="rv-card"><span>Won</span><b style="color:#1f7a3a">' + c.win + '</b></div><div class="rv-card"><span>Lost</span><b style="color:#b3261e">' + c.loss + '</b></div><div class="rv-card"><span>Pending</span><b>' + c.pending + "</b></div></div>";
       html += '<div class="rv-sub">Today, ' + esc(dayLabel(Date.now())) + " · " + (all ? "all picks" : "main picks") + ": " + (hit == null ? "none settled yet" : hit + "% won of " + dec + " settled") + (c.push ? " · " + c.push + " push" : "") + (c.void ? " · " + c.void + " void" : "") +
-        " · " + shownGames.length + (shownGames.length === 1 ? " game" : " games") + (useSel ? " in " + (sel.length === 1 ? esc(lgLabel[sel[0]]) : sel.length + " leagues") : "") + "</div>";
+        " · " + shownGames.length + (shownGames.length === 1 ? " game" : " games") + (useSel ? " in " + (sel.length === 1 ? esc(lgLabel[sel[0]] || sel[0]) : sel.length + " leagues") : "") + "</div>";
       if (!shownGames.length) { body.innerHTML = html + '<div class="rv-empty">No tracked games today' + (useSel ? " in the selected leagues" : "") + ".</div>"; return; }
-      html += "<table><thead><tr><th>Match</th><th>Pick</th><th>Actual result</th><th>Grade</th></tr></thead><tbody>";
+      /* LOCKED NOTE #849: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      html += "<table><thead><tr><th>Match</th><th>Pick</th><th>Actual result</th><th>Result</th></tr></thead><tbody>";
       shownGames.slice(0, S.shown).forEach(function (g, gi) {
         (all ? g.picks : g.picks.slice(0, 1)).forEach(function (p, i) {
           html += '<tr class="' + (i ? "rv-bk" : "rv-main") + '"><td>' + (i ? "Backup" : "#" + (gi + 1) + " " + esc(g.match) + (useSel && sel.length === 1 ? "" : '<span class="rv-lg">' + esc(g.leagueLabel) + "</span>")) + "</td><td>" + esc(p.pick) + (p.isLock ? ' <span class="lock">🔒</span>' : "") + "</td><td>" + esc(p.actual || "—") + "</td><td>" + badge(p.status) + "</td></tr>";

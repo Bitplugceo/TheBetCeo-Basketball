@@ -14,6 +14,8 @@ on:
       dry_run:
         description: "1 = list due games only"
         default: "0"
+        type: choice
+        options: ["0", "1"]
       worker_cap:
         description: "Max Worker requests this run"
         default: "6000"

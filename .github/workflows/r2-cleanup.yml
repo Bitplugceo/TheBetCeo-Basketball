@@ -9,6 +9,8 @@ on:
         description: "dry (only list) or delete"
         required: false
         default: "dry"
+        type: choice
+        options: ["dry", "delete"]
 
 concurrency:
   group: r2-cleanup
