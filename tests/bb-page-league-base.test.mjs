@@ -47,7 +47,8 @@ ok("and the same spread, from the league's own games", near(a.italy_a2[3], 12.5 
 ok("a league with few games: the app's fixed average on both, not what the phone has loaded", a.poland_1liga.slice(0, 3).join() === "70,35,35" && JSON.stringify(a.poland_1liga) === JSON.stringify(b.poland_1liga), [a.poland_1liga, b.poland_1liga]);
 ok("a league the file does not know goes on as before", a.norway_blno[0] !== b.norway_blno[0] && a.norway_blno[0] > 0 && a.norway_blno[3] !== b.norway_blno[3], [a.norway_blno, b.norway_blno]);
 ok("a league with a fixed spread keeps it", a.nba[3] === b.nba[3] && near(a.nba[3], 12 * F, 0.002) && a.nba[0] === 112.17, a.nba);
-ok("no answer from the server: as before, and it is not asked again at once", n.italy_a2[0] !== 78.5 && await N.page.evaluate(async () => { const t = Date.now(); await window.bbTeamRatings.ready(); return Date.now() - t < 200; }) && N.hits.n <= 2, [n.italy_a2, N.hits]);
+{ const was = await N.page.evaluate(async () => { for (let i = 0; i < 3; i++) await window.bbTeamRatings.ready(); }).then(() => N.hits.n), quick = await N.page.evaluate(async () => { const t = Date.now(); await window.bbTeamRatings.ready(); return Date.now() - t < 200; });
+  ok("no answer from the server: as before; after three tries it is left alone for a while", n.italy_a2[0] !== 78.5 && quick && N.hits.n === was && was <= 8, [n.italy_a2, was, N.hits]); }
 const k = await read(K, ["italy_a2", "cba"]); ok("the copy of the last start serves while the server is not reached", k.italy_a2[0] === 78.5 && k.cba[0] !== 101 && await K.page.evaluate(async () => { const t = Date.now(); await window.bbTeamRatings.ready(); return Date.now() - t < 200; }), k);
 ok("the phone keeps a small copy for the next start", await A.page.evaluate(() => { const x = localStorage.getItem("BB_LEAGUE_BASES_V1"); return x && x.length < 2000 && JSON.parse(x).b.italy_a2[1] === 78.5; }));
 /* a look back at an older game must not use today's average */
