@@ -11879,7 +11879,7 @@
   "now": "It is not shown. Football hides its table itself.",
   "file": "index.html",
   "has": [
-   "#trackedPicksTable:has(> tbody:empty){display:none}"
+   "#trackedPicksTable:not(:has(> tbody > tr)){display:none}"
   ],
   "test": "tests/list-fixes.test.mjs"
  },

@@ -86655,7 +86655,7 @@ while (added < list.length) list[added++].rows.forEach(function (r) { addRow(st,
 .tracker-modal .tracker-panel{height:100%;max-height:none;padding-top:env(safe-area-inset-top,0px);border:0;box-shadow:none;border-radius:0;background:var(--panel)}
 .tracker-modal .tracker-body-scroll{background:var(--panel)}
 .tracker-modal .tracker-table-wrap{margin-bottom:0;padding-bottom:0}
-#trackedPicksTable:has(> tbody:empty){display:none} /* no head over an empty table */
+#trackedPicksTable:not(:has(> tbody > tr)){display:none} /* no head over an empty table */
 select.league-box{background-image:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'10\' height=\'6\'%3E%3Cpath d=\'M1 1l4 4 4-4\' fill=\'none\' stroke=\'%23888\' stroke-width=\'1.5\'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:26px}
 html.v4-flow[data-v4]{--bb-bottom-gap:0px!important;--ih-bottom-gap:0px!important;--tn-bottom-gap:0px!important;--tt-bottom-gap:0px!important;
   height:auto!important;min-height:0!important;overflow:visible!important;background:var(--v4-bg,#fff)!important;background-image:none!important}
