@@ -1,3 +1,4 @@
+/* LOCKED NOTE #794 (LOCKED #794): the viewport test follows the no-zoom order. */
 /* The page's own self-tests (tests/page-self-tests.js) are put into the page and every one is started. They stood in the page before, where nothing ever started them.
    The clock stands still at 19 October 2026: the made-up games in them have fixed dates. */
 import { createRequire } from "module"; import fs from "fs"; import path from "path"; import { fileURLToPath } from "url";

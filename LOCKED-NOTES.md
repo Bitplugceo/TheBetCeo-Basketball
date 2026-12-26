@@ -4091,3 +4091,9 @@ Before: On iPhone the page still zooms in when you tap a box; the script that sh
 Now: The page does not zoom on a tap, in all six engines (done with the PIN work of 26 December 2026).  
 Where: `index.html`  
 Behaviour test: `tests/list-fixes.test.mjs`
+
+**#794 The page's own viewport test follows the no-zoom order**  
+Before: The page's own test still asked that the page can be zoomed, against the owner's order of 26 December 2026 (note #768), so the page tests were red.  
+Now: The test asks for what the order says: the page does not zoom on a tap. Only basketball has this old test.  
+Where: `tests/page-self-tests.js`  
+Behaviour test: `tests/bb-page-self-tests.test.mjs`

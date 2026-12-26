@@ -3874,7 +3874,8 @@ era: "auto",
 sameCompetitionCount: 3
 })));
 var _bbAvp = document.querySelector('meta[name="viewport"]');
-t("#424 viewport meta does not block pinch zoom", !!_bbAvp && !/user-scalable\s*=\s*no/i.test(_bbAvp.getAttribute("content") || "") && (!/maximum-scale/i.test(_bbAvp.getAttribute("content") || "") || /iPhone|iPad|iPod/.test(navigator.userAgent || "") || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+/* LOCKED NOTE #794 (LOCKED #794): the page does not zoom on a tap. */
+t("#424 viewport meta keeps the page from zooming on a tap", !!_bbAvp && /maximum-scale\s*=\s*1\b/i.test(_bbAvp.getAttribute("content") || ""));
 } catch (_bbAe) {
 t("#420-#424 regression probes threw", false, String(_bbAe && _bbAe.message || _bbAe));
 } finally {
