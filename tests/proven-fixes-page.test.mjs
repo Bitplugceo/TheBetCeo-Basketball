@@ -16,7 +16,7 @@ let r = await raid(); ok("the raid names a server that refuses", /the server did
 
 /* numbers and words */
 r = await ev(() => { const was = g_trackerState.activePicks, mk = (id, o) => Object.assign({ id, pickId: id, signature: id, eventId: id, league: "nba", marketKey: "ft", side: "OVER", line: 220.5, resultStatus: "pending", eventDate: new Date(Date.now() + 36e5).toISOString() }, o); g_trackerState.activePicks = [mk("1"), mk("2", { nowOff: true, nowLine: 230.5 })]; const n = bbOpenPickCount(), h = getEngineHealthSnapshot().activeCount; g_trackerState.activePicks = was; return [n, h]; }).catch((e) => [String(e).slice(0, 160)]); ok("an open pick that became NO PLAY is not counted as open", r.join() === "1,1", r);
-r = await ev(() => { const s = document.getElementById("apRankSeg"), by = document.getElementById(s.getAttribute("aria-labelledby") || "-"); return { rank: [...document.querySelectorAll("label")].map((l) => l.textContent).filter((x) => /Rank by/.test(x)).length, name: by && by.textContent, badge: bbUsageBadgeHtml() }; }); ok("badge and labels are true", !r.rank && r.name === "Rank by" && /all five engines/.test(r.badge), r);
+r = await ev(() => { const s = document.getElementById("apRankSeg"), by = document.getElementById(s.getAttribute("aria-labelledby") || "-"); return { rank: [...document.querySelectorAll("label")].map((l) => l.textContent).filter((x) => /Rank by/.test(x)).length, name: by && by.textContent, badge: bbUsageBadgeHtml() }; }); ok("badge and labels are true", !r.rank && r.name === "Rank by" && /the whole account this engine runs on/.test(r.badge), r);
 ok("the closing-line page says what it counts", html.includes("When the line moved against you: <b>") && !html.includes("When you did not: <b>"));
 
 /* Auto Parlay */
