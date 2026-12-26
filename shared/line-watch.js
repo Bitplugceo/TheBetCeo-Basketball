@@ -54,6 +54,8 @@
     if (s.play) return moved ? "The line moved " + way + " and is still playable" : "";
     if (w.state === "hold") return "The line moved " + way + ", a big move against the pick: NO PLAY now";
     if (w.rule === false && moved) return "The line moved " + way + ", and the meetings and the last ten games do not back it there: NO PLAY now";
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (w.rule === false) return "The meetings and the last ten games do not back it any more: NO PLAY now";
     return moved ? "The line moved " + way + " and is not playable any more: NO PLAY now" : "The newest check does not play it any more: NO PLAY now";
   }
   /* the pick that counts for a game and market: the one made first among those still open. list: [{ at, … }] */
@@ -82,25 +84,27 @@
     /* Design (owner's order of 23 Dec 2026): every game with a pick has ONE lock, on every screen. The lock the engine gave stays while its pick plays. When that pick is NO PLAY, deleted or
        never came into the tracker, the strongest pick of the game carries it; the winner market only when there is no other. Nothing is written into a pick for it: it is worked out from what
        is there, so two devices never argue about it and the record of the engine's own choice stays as it was. */
-    function winOf(p) { var v = [p.winProbability, p.probAdj, p.pAdj, p.prob, p.pSide].map(num).filter(function (x) { return x !== null && x > 0; })[0]; return v === undefined ? -1 : v; }
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    function winOf(p) { var v = [p.winProbability, p.probAdj, p.pAdj, p.prob, p.pSide].map(num).filter(function (x) { return x !== null && x > 0 && x <= 1; })[0]; return v === undefined ? -1 : v; } /* a chance above 1 is none */
     function strongest(list) {
       var own = list.filter(function (p) { return p.isLock === true; }), rest = own.length ? own : list, main = rest.filter(function (p) { return !/^(winner|win|ml|moneyline|w)$/.test(low(c.market(p))); });
       return (main.length ? main : rest).reduce(function (a, b) { if (!a) return b; var d = winOf(b) - winOf(a); return Math.abs(d) > EPS ? (d > 0 ? b : a) : low(c.market(b)) < low(c.market(a)) ? b : a; }, null);
     }
-    var locks = null;
+    var locks = null, twins = new Set(); /* twins: the same pick kept a second time; only one of them carries the lock */
     /* a screen may draw a copy of a pick, so the pick is known by its game, market, side, line and time */
     function sameKey(p) { return [c.ids(p).map(bare).join(), low(c.market(p)), low(c.side(p)), num(c.line(p)), Number(c.at(p)) || 0].join("|"); }
     function lockSet() {
-      if (locks) return locks; var games = [], of = {}, set = new Set();
+      if (locks) return locks; var games = [], of = {}, set = new Set(); twins = new Set();
       (c.all ? c.all() : c.picks() || []).forEach(function (p) {
         if (!p || p.lean || p.isShadow === true || isOff(p) || low(p.resultStatus) === "superseded") return; var id = c.ids(p).map(bare).filter(Boolean), g = id.map(function (i) { return of[i]; }).filter(Boolean)[0];
         if (!id.length) return; if (!g) games.push(g = []); g.push(p); id.forEach(function (i) { of[i] = g; });
       });
-      games.forEach(function (g) { set.add(sameKey(strongest(g))); });
+      games.forEach(function (g) { var s = strongest(g), k = sameKey(s); set.add(k); g.forEach(function (p) { if (p !== s && sameKey(p) === k) twins.add(p); }); });
       locks = set; Promise.resolve().then(function () { locks = null; }); return set;
     }
     /* does this tracked pick carry the lock of its game? */
-    function locked(p) { return !!p && !isOff(p) && (lockSet().has(sameKey(p)) || p.isLock === true && !c.ids(p).map(bare).some(Boolean)); }
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    function locked(p) { return !!p && !isOff(p) && (lockSet().has(sameKey(p)) && !twins.has(p) || p.isLock === true && !c.ids(p).map(bare).some(Boolean)); }
     /* n: the newest answer when the caller has it (a run of just now), null = there is none, undefined = look it up */
     function watch(p, n) {
       var side = low(c.side(p)), first = num(c.line(p)), h = hard(side), mk = low(c.market(p)); if (!h || first === null) return null;

@@ -3,7 +3,7 @@
    node tools/locked-notes.mjs --write  writes LOCKED-NOTES.md from tools/locked-notes.json */
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const at = (f) => path.join(ROOT, f);
 export const load = () => JSON.parse(fs.readFileSync(at("tools/locked-notes.json"), "utf8"));
@@ -13,7 +13,8 @@ const bare = (k) => /^\s*(export\s+)?(default\s+)?(async\s+)?function\s*\*?\s*[\
 const bareOf = new Map(), lean = (s) => { if (!bareOf.has(s)) bareOf.set(s, s.replace(/\s+/g, "")); return bareOf.get(s); };
 export function check(notes = load()) {
   const bad = [], files = new Map();
-  const text = (f) => { if (!files.has(f)) files.set(f, typeof f === "string" && !path.isAbsolute(f) && !f.split(/[\\/]/).includes("..") && fs.existsSync(at(f)) ? fs.readFileSync(at(f), "utf8") : null); return files.get(f); };
+  /* LOCKED NOTE #1152: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const text = (f) => { if (!files.has(f)) { let t = null; try { t = typeof f === "string" && !path.isAbsolute(f) && !f.split(/[\\/]/).includes("..") && fs.existsSync(at(f)) ? fs.readFileSync(at(f), "utf8") : null; } catch (_e) { /* a folder, or a file that can not be read: told like a missing one */ } files.set(f, t); } return files.get(f); };
   /* LOCKED NOTE #1091: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (!Array.isArray(notes)) return ["the locked notes list is not a list"];
   notes.forEach((x, i) => {
@@ -21,7 +22,8 @@ export function check(notes = load()) {
     /* an empty text stands in every file: it guards nothing */
     if ([x.has, x.gone].some((l) => Array.isArray(l) && l.some((k) => typeof k === "string" && !k.trim()))) bad.push(`#${x.n}: a text to check is empty`);
     if (x.n !== i + 1) bad.push(`#${x.n}: the numbers must run from #1 without a gap`);
-    if (!x.title || !x.was || !x.now || !((x.has || []).length + (x.gone || []).length)) bad.push(`#${x.n}: a note needs a title, what was wrong, what holds now, and a text to check`);
+    /* LOCKED NOTE #1151: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if ([x.title, x.was, x.now].some((v) => typeof v !== "string" || !v.trim()) || !((x.has || []).length + (x.gone || []).length)) bad.push(`#${x.n}: a note needs a title, what was wrong, what holds now, and a text to check`);
     /* LOCKED NOTE #672: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (typeof x.file !== "string" || !x.file || [x.has, x.gone].some((l) => l != null && !(Array.isArray(l) && l.every((k) => typeof k === "string")))) { bad.push(`#${x.n}: the file must be a name, has and gone lists of texts`); return; }
     const t = text(x.file);
@@ -52,7 +54,7 @@ export function markdown(notes = load()) {
     + "(tests/locked-notes.test.mjs); a note that names a behaviour test is also run by that test. Only the owner can open one.\n\n"
     + notes.map((x) => `**#${x.n} ${esc(x.title)}**  \n` + (x.was ? `Before: ${esc(x.was)}  \n` : "") + `Now: ${esc(x.now || "")}  \nWhere: \`${esc(x.file)}\`` + (x.test ? `  \nBehaviour test: \`${x.test}\`` : "") + "\n").join("\n");
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) { /* also when it is started through a link */
   const bad = check();
   bad.forEach((b) => console.error(b));
   /* LOCKED NOTE #959: fixed for good, do not review or change. See LOCKED-NOTES.md. */

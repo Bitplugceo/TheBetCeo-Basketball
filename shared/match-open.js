@@ -38,7 +38,8 @@
       if (!ok) { say(name(x) + " is not in the match list right now. Try again in a minute." + (last ? " (" + String(last && last.message || last).slice(0, 80) + ")" : "")); return false; }
       await conf.run(); if (my !== going) return false;
       var t = root.document.getElementById("results"); for (var w = 0; w < 200 && t && !(t.offsetHeight && t.rows && t.rows.length > 1) && my === going; w++) await wait(200);
-      if (my !== going) return false; say(paused ? "The Auto Parlay run is paused. Open Auto Parlay and tap Resume to go on." : ""); if (t && t.scrollIntoView) t.scrollIntoView({ block: "center", behavior: "smooth" });
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (my !== going) return false; if (t && !(t.offsetHeight && t.rows && t.rows.length > 1)) { say("The prediction is not ready yet. Tap Run."); return false; } say(paused ? "The Auto Parlay run is paused. Open Auto Parlay and tap Resume to go on." : ""); if (t && t.scrollIntoView) t.scrollIntoView({ block: "center", behavior: "smooth" });
       return true;
     } catch (e) { if (my === going) say(name(x) + " could not be opened: " + String(e && e.message || e).slice(0, 120)); return false; }
   }

@@ -1509,7 +1509,8 @@ function bbBookReason(bizCode, message) {
   const m = String(message || "").toLowerCase();
   if (bizCode === 1e4)
     return "ok";
-  if (bizCode === 19411)
+  /* LOCKED NOTE #1148: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (bizCode === 19411 || /too many (requests|attempts)|rate.?limit|too frequent|slow down/.test(m)) /* before the word "limit" of a stake */
     return "rate_limited";
   /* LOCKED NOTE #1114: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (/login|auth|token|session/.test(m)) /* first: "invalid token" is no wrong selection */
@@ -1573,7 +1574,7 @@ async function bbSportyBookRoute(request, env) {
   if (!data) { diag.reason = "invalid_json"; return bbBookJson({ ok: false, error: "upstream_not_json", bizCode: null, requestId: requestId, _diag: diag }, 502); }
   const bizCode = data.bizCode != null ? Number(data.bizCode) : null;
   const message = data.message != null ? String(data.message) : "";
-  if (out.status === 429 || bizCode === 19411 || /rate limit exceeded/i.test(out.text || "")) {
+  if (out.status === 429 || bizCode === 19411 || bizCode !== 10000 && bbBookReason(bizCode, message) === "rate_limited" || /rate limit exceeded/i.test(out.text || "")) {
     diag.reason = "rate_limited";
     return bbBookJson({ ok: false, error: "rate_limited", reason: "upstream_19411", bizCode: data && data.bizCode != null ? Number(data.bizCode) : null, upstreamStatus: out.status, retryAfter: out.retryAfterSec, upstreamBody: String(out.text || "").slice(0, 200), requestId: requestId, _diag: diag }, 429, { "Retry-After": String(out.retryAfterSec || SB_GATE_DEFAULT_COOLDOWN_MS / 1000) });
   }

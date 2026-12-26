@@ -203,7 +203,8 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
       if (!ok) { say(name(x) + " is not in the match list right now. Try again in a minute." + (last ? " (" + String(last && last.message || last).slice(0, 80) + ")" : "")); return false; }
       await conf.run(); if (my !== going) return false;
       var t = root.document.getElementById("results"); for (var w = 0; w < 200 && t && !(t.offsetHeight && t.rows && t.rows.length > 1) && my === going; w++) await wait(200);
-      if (my !== going) return false; say(paused ? "The Auto Parlay run is paused. Open Auto Parlay and tap Resume to go on." : ""); if (t && t.scrollIntoView) t.scrollIntoView({ block: "center", behavior: "smooth" });
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (my !== going) return false; if (t && !(t.offsetHeight && t.rows && t.rows.length > 1)) { say("The prediction is not ready yet. Tap Run."); return false; } say(paused ? "The Auto Parlay run is paused. Open Auto Parlay and tap Resume to go on." : ""); if (t && t.scrollIntoView) t.scrollIntoView({ block: "center", behavior: "smooth" });
       return true;
     } catch (e) { if (my === going) say(name(x) + " could not be opened: " + String(e && e.message || e).slice(0, 120)); return false; }
   }
@@ -9408,6 +9409,9 @@ body:has(#engineLockOverlay:not(.hidden)) .wrapper{visibility:hidden}</style><st
 --input-border: #cfd4da;
 --table-head: #3a404c;
 --muted: #666c75;
+/* LOCKED NOTE #1134: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+--win-text: #18803d;
+--loss-text: #c91920;
 --shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 --section-toggle-text: #20242c;
 --table-border: #dfe2e7;
@@ -9435,6 +9439,8 @@ body.dark-mode {
 --input-border: #333;
 --table-head: #1a1a1a;
 --muted: #9a9a9a;
+--win-text: #37b565;
+--loss-text: #ff6b70;
 --shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 --section-toggle-text: #f2f2f2;
 --table-border: #2a2a2a;
@@ -9553,6 +9559,8 @@ text-transform: uppercase !important;
 cursor: pointer !important;
 opacity: 1 !important;
 }
+/* LOCKED NOTE #1128: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+#engineRelockBtn { color: #fff !important; }
 .header-center {
 position: absolute;
 left: 50%;
@@ -9915,6 +9923,8 @@ animation: spin 0.6s linear infinite;
 vertical-align: middle;
 margin-right: 4px;
 }
+/* LOCKED NOTE #1135: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s !important; } }
 @keyframes spin {
 to {
 transform: rotate(360deg);
@@ -10740,9 +10750,6 @@ width: 18%;
 .tracker-gods-eye-table .ge-col-context {
 width: 24%;
 }
-.tracker-gods-eye-table td:nth-child(2) {
-white-space: normal;
-}
 .tracker-gods-eye-table td:nth-child(4) {
 overflow-wrap: anywhere;
 word-break: break-word;
@@ -10899,9 +10906,6 @@ display: none !important;
 .tracker-panel.health-view #trackerConfigBtn,
 .tracker-panel.health-view #trackerCopyDataBtn {
 display: none !important;
-}
-.tracker-panel.analytics-view .tracker-body-scroll {
-padding-top: 0;
 }
 .tracker-analytics-panel {
 padding: 10px;
@@ -11245,17 +11249,18 @@ color: var(--text);
 display: flex;
 align-items: center;
 justify-content: space-between;
-padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px 14px;
+padding: calc(env(safe-area-inset-top, 0px) + 10px) max(14px, env(safe-area-inset-right, 0px)) 10px max(14px, env(safe-area-inset-left, 0px));
 background: var(--tracker-head-bg);
 color: var(--tracker-head-text);
 font-weight: 800;
 font-size: 16px;
 }
 #bbEdgeLab .el-x { background: none; border: none; color: inherit; font-size: 20px; padding: 0 4px; cursor: pointer; }
-#bbEdgeLab .el-tabs { display: flex; gap: 6px; padding: 8px 10px; background: var(--panel-soft); border-bottom: 1px solid var(--panel-border); overflow-x: auto; }
+/* LOCKED NOTE #1137: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+#bbEdgeLab .el-tabs { display: flex; gap: 6px; padding: 8px max(10px, env(safe-area-inset-right, 0px)) 8px max(10px, env(safe-area-inset-left, 0px)); background: var(--panel-soft); border-bottom: 1px solid var(--panel-border); overflow-x: auto; }
 #bbEdgeLab .el-tabs button { flex: 1 0 auto; border: 1px solid var(--panel-border); background: var(--panel); color: var(--text); font-weight: 700; font-size: 13px; padding: 7px 12px; border-radius: 8px; cursor: pointer; }
 #bbEdgeLab .el-tabs button.on { background: var(--tracker-head-bg); color: var(--tracker-head-text); border-color: var(--tracker-head-bg); }
-#bbEdgeLab .el-body { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 10px calc(env(safe-area-inset-bottom, 0px) + var(--bb-bottom-gap, 0px) + 24px) 10px; }
+#bbEdgeLab .el-body { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px max(10px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + var(--bb-bottom-gap, 0px) + 24px) max(10px, env(safe-area-inset-left, 0px)); }
 #bbEdgeLab .el-card { background: var(--panel-soft); border: 1px solid var(--panel-border); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
 #bbEdgeLab .el-k { font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
 #bbEdgeLab .el-p { font-size: 13px; line-height: 1.45; margin: 6px 0; }
@@ -11265,10 +11270,11 @@ font-size: 16px;
 #bbEdgeLab .el-grid b { font-size: 17px; }
 #bbEdgeLab .el-wrap { overflow-x: auto; }
 #bbEdgeLab .el-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
-#bbEdgeLab .el-tbl th { text-align: left; padding: 6px; color: var(--muted); border-bottom: 1px solid var(--panel-border); white-space: nowrap; }
-#bbEdgeLab .el-tbl td { padding: 6px; border-bottom: 1px solid var(--panel-border); vertical-align: top; }
-#bbEdgeLab .el-pos { color: #1f9d4d; }
-#bbEdgeLab .el-neg { color: #d92d2d; }
+#bbEdgeLab .el-tbl th { text-align: left !important; padding: 6px !important; color: var(--muted); border-bottom: 1px solid var(--panel-border); white-space: nowrap; }
+/* LOCKED NOTE #1136: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+#bbEdgeLab .el-tbl td { text-align: left !important; font-weight: 400 !important; padding: 6px !important; border-bottom: 1px solid var(--panel-border); vertical-align: top; }
+#bbEdgeLab .el-pos { color: var(--win-text); }
+#bbEdgeLab .el-neg { color: var(--loss-text); }
 #bbEdgeLab .el-btn { margin-top: 6px; border: none; background: var(--tracker-head-bg); color: var(--tracker-head-text); font-weight: 700; padding: 8px 14px; border-radius: 8px; cursor: pointer; }
 #bbEdgeLab .el-btn:disabled { opacity: 0.6; }
 #bbEdgeLab .el-bar { margin: 8px 0 12px 0; }
@@ -11279,7 +11285,7 @@ font-size: 16px;
 #bbEdgeLab .el-pred { background: #8a93a3; }
 #bbEdgeLab .el-act { background: #1f9d4d; }
 .dq-badge { display: inline-block; font-size: 9px; font-weight: 800; letter-spacing: 0.03em; padding: 1px 4px; border-radius: 4px; vertical-align: middle; }
-.dq-high { background: rgba(31, 157, 77, 0.18); color: #1f9d4d; }
+.dq-high { background: rgba(31, 157, 77, 0.18); color: var(--win-text); }
 .dq-med { background: rgba(217, 138, 0, 0.18); color: #b37400; }
 .dq-low { background: rgba(217, 45, 45, 0.16); color: #d92d2d; }
 #bbEdgeLab .el-chk { display: block; font-size: 13px; margin: 6px 0; }
@@ -11301,10 +11307,10 @@ try {
 <div class="engine-lock-card">
 <div class="engine-lock-title">🔒 TheBetCeo ⚡</div>
 <div class="engine-lock-sub">Enter PIN to unlock</div>
-<div class="engine-lock-sub" style="font-size:10px;opacity:.7;margin-top:6px;">Checked by the server: without your PIN the engine's data and feeds stay closed. One unlock lasts 12 hours on this device.</div>
+<div class="engine-lock-sub" style="font-size:10px;margin-top:6px;">Checked by the server: without your PIN the engine's data and feeds stay closed. One unlock lasts 12 hours on this device.</div>
 <input type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="8" id="engineLockInput" class="engine-lock-input" placeholder="••••" aria-label="Engine access PIN">
 <button type="button" class="engine-lock-btn" id="engineLockBtn">Unlock</button>
-<div class="engine-lock-error" id="engineLockError"></div>
+<div class="engine-lock-error" id="engineLockError" role="alert"></div>
 </div>
 </div>
 <script>
@@ -11318,7 +11324,7 @@ type="button"
 id="headerErrorBtn"
 title="Open debug page — engine errors"
 aria-label="Show fetch and input issues"
-onclick="AFDB.open();"
+onclick="if (window.AFDB && AFDB.open) AFDB.open();"
 >
 ⚠️
 </button>
@@ -11341,6 +11347,7 @@ onclick="if (typeof AFDB !== 'undefined' && AFDB.open) AFDB.open();"
 class="header-icon-btn"
 type="button"
 id="engineRelockBtn"
+aria-label="PREDICTIONS, lock the engine now"
 title="Lock the engine now (PIN needed to open it again)"
 onclick="if (typeof window.bbEngineRelock === 'function') window.bbEngineRelock();"
 >
@@ -12295,11 +12302,13 @@ try {
 const r = await fetch(lockBase + path, Object.assign({ cache: "no-store", signal: ctl.signal }, init || {}));
 try { window.__bbLockLastStatus = r ? Number(r.status) : 0; } catch (_ls) { window.__bbLockLastStatus = 0; }
 const j = await r.json().catch(function() { return null; });
+/* LOCKED NOTE #1121: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (j && j.configured === false && !r.ok) return null; /* only a good answer opens the engine without a PIN */
 return j && typeof j === "object" ? j : null;
 } finally { clearTimeout(to); }
 }
 /* Design: every lock and unlock counts; an answer of the lock server that was asked for before the last one is dropped. */
-let lockTurn = 0;
+let lockTurn = 0, pinTyped = 0;
 function lockShow(msg) {
 lockTurn++;
 window.__bbLockTokenMem = null;
@@ -12307,7 +12316,7 @@ try { safeStorage.removeItem(LOCK_TOKEN_KEY); safeStorage.removeItem("engineUnlo
 if (!overlay) return;
 overlay.classList.remove("hidden");
 const inp = document.getElementById("engineLockInput"), er = document.getElementById("engineLockError");
-if (inp) { inp.value = ""; try { inp.focus(); } catch (_f) {} }
+pinTyped = 0; if (inp) { inp.value = ""; try { inp.focus(); } catch (_f) {} }
 if (er) er.textContent = msg || "";
 }
 window.__bbLockShow = lockShow;
@@ -12326,7 +12335,8 @@ document.addEventListener("visibilitychange", function() { if (!document.hidden)
 window.bbEngineRelock = function() { lockShow(""); };
 function lockOpened(tokObj) {
 lockTurn++;
-document.getElementById("engineLockInput").value = "";
+/* LOCKED NOTE #1125: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+document.getElementById("engineLockInput").value = ""; pinTyped = 0;
 if (tokObj && tokObj.token) window.__bbLockTokenMem = { token: String(tokObj.token), exp: Number(tokObj.exp), kept: (function() { try { return String(localStorage.getItem(LOCK_TOKEN_KEY) || "").indexOf(String(tokObj.token)) >= 0; } catch (_k) { return false; } })() };
 overlay.classList.add("hidden");
 if (window.__bbLockBlocked > 0) { window.__bbLockBlocked = 0; setTimeout(function() { location.reload(); }, 150); }
@@ -12348,7 +12358,8 @@ window.__bbLockRetries = 0;
 safeStorage.removeItem("engineUnlocked");
 safeStorage.removeItem(UNLOCK_TS_KEY);
 if (res.valid === true) lockOpened(tok);
-else { safeStorage.removeItem(LOCK_TOKEN_KEY); window.__bbLockTokenMem = null; overlay.classList.remove("hidden"); }
+/* LOCKED NOTE #1126: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+else { safeStorage.removeItem(LOCK_TOKEN_KEY); window.__bbLockTokenMem = null; overlay.classList.remove("hidden"); try { document.getElementById("engineLockInput").focus(); } catch (_f) {} }
 return;
 }
 if (res && res.configured === false) {
@@ -12371,8 +12382,14 @@ lockBootCheck();
 /* Design (owner's order of 24 Dec 2026): a complete PIN is sent by itself, the button stays. The server never tells how long the PIN is and wrong tries cost a wait, so this device
      keeps only the LENGTH of the last right PIN: the first unlock on a device is by the button, from then on by itself. Two wrong ones in a row by itself: the PIN may have another length now, so the button is asked for again. */
 const PIN_LEN_KEY = LOCK_TOKEN_KEY + "_LEN";
-let pinTyped = 0, pinMissed = 0;
+let pinMissed = 0;
 function pinLen() { const n = Number(safeStorage.getItem(PIN_LEN_KEY)); return n >= 4 && n <= 8 ? n : 0; }
+/* until when an unlock counts, by the clock of this phone. A clock that is wrong, or an answer without an end, gets the 12 hours of an unlock from now: the server itself says when it is over */
+/* LOCKED NOTE #1122: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function lockUntil(exp) { const left = Number(exp) - Date.now(); return left > 6e4 && left < 432e5 + 6e4 ? Number(exp) : Date.now() + 432e5; }
+/* the PIN that was sent never stays in the field; one that was typed since then does */
+/* LOCKED NOTE #1123: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function pinEmptied(val) { const inp = document.getElementById("engineLockInput"); if (inp.value === val) inp.value = ""; pinTyped = inp.value.length; }
 async function tryUnlock(own) {
 const val = document.getElementById("engineLockInput").value;
 const err = document.getElementById("engineLockError");
@@ -12384,18 +12401,20 @@ try { r = lockBase ? await lockFetch("/lock/v1/unlock", { method: "POST", header
 if (r && r.configured === true) {
 window.__bbLockMode = "worker";
 if (r.ok === true && r.token) {
-safeStorage.setItem(LOCK_TOKEN_KEY, JSON.stringify({ token: r.token, exp: r.exp }));
+r.exp = lockUntil(r.exp); safeStorage.setItem(LOCK_TOKEN_KEY, JSON.stringify({ token: r.token, exp: r.exp }));
 err.textContent = "";
 safeStorage.setItem(PIN_LEN_KEY, String(val.length)); pinTyped = pinMissed = 0;
 lockOpened({ token: r.token, exp: r.exp });
 } else {
-pinTyped = 0; if (own === true && !r.error && !r.locked && ++pinMissed >= 2) { pinMissed = 0; safeStorage.removeItem(PIN_LEN_KEY); }
+if (own === true && !r.error && !r.locked && ++pinMissed >= 2) { pinMissed = 0; safeStorage.removeItem(PIN_LEN_KEY); }
 /* LOCKED NOTE #36: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 err.textContent = r.error === "not_the_engines_page" ? "The PIN works only on the engine's own page. Open the engine from your home screen or its own address" : r.error === "pin_not_4_to_8_digits" ? "The PIN saved on the server is not 4 to 8 digits. Save a new one, then try again" : r.error ? "The lock server can't check your PIN right now — try again in a minute" : r.locked || r.retryInMs > 0 ? "Too many wrong PINs — try again in " + Math.ceil(Number(r.retryInMs || 0) / 1e3) + "s" : "Wrong PIN" + (r.triesLeft != null ? " (" + r.triesLeft + " tries before a wait)" : "");
-document.getElementById("engineLockInput").value = "";
+pinEmptied(val);
 }
 return;
 }
+/* LOCKED NOTE #1124: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+pinEmptied(val);
 if (!r) {
 if (window.__bbLockLastStatus === 429) err.textContent = (typeof bbRate429Note === "function" ? bbRate429Note("Server is rate-limited.") : "") || "Server is rate-limited \u2014 wait a minute and press Unlock again";
 else err.textContent = "Can't reach the lock server — check your connection and try again";
@@ -33477,7 +33496,8 @@ panel.classList.toggle("tracker-hidden", currentView === "picks");
 panel.style.display = currentView === "picks" ? "none" : "block";
 const reportBodyHtml = `\n      <div class="tracker-kpi-grid">\n        <div class="tracker-kpi-card featured">\n          <div class="tracker-kpi-label">Overall (same as Tracked Picks header)</div>\n          <div class="tracker-kpi-value">${allTimeRecord.wins}W</div>\n          <div class="tracker-kpi-sub">Losses ${allTimeRecord.losses} • Pushes ${allTimeRecord.pushes} • Win rate ${formatPct(allTimeRecord.winPct)} • ${allTimeRecord.settled} settled picks</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Active picks</div>\n          <div class="tracker-kpi-value">${activeCount}</div>\n          <div class="tracker-kpi-sub">Current model ${safeText(currentVersion)}</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Settled picks (learning-eligible)</div>\n          <div class="tracker-kpi-value">${settled}</div>\n          <div class="tracker-kpi-sub">of ${allTimeRecord.settled} settled picks • checkpoint target ${trackerMin} • without NO PLAY and other model versions</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">Review status</div>\n          <div class="tracker-kpi-value">${safeText(checkpointStatus)}</div>\n          <div class="tracker-kpi-sub">${safeText(reviewVersionSub)}</div>\n        </div>\n        <div class="tracker-kpi-card">\n          <div class="tracker-kpi-label">All-time (matches Tracked Picks page)</div>\n          <div class="tracker-kpi-value">${allTimeRecord.settled}</div>\n          <div class="tracker-kpi-sub">${allTimeRecord.wins}W-${allTimeRecord.losses}L-${allTimePushes}P • every version, incl. pushes</div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Out-of-sample validation</div>\n          <div class="tracker-analytics-card-meta">${_oosStored ? safeText(new Date(_oosStored.computedAt).toLocaleDateString()) : "Not yet available"}</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          ${_oosStored ? `\n            ${""}\n            <div class="tracker-report-subtitle">Mean per-game win rate on the most recent 20% of settled games (held out from the training split), for ${safeText(String(bbTrackerLeagueLabel(_oosSelectedLeague)).toUpperCase())}. This checks whether the model generalizes to games it wasn't tuned on, not just the picks used to calibrate it.</div>\n            <div class="tracker-kpi-grid">\n              <div class="tracker-kpi-card">\n                <div class="tracker-kpi-label">Test win rate</div>\n                <div class="tracker-kpi-value">${formatPct(_oosStored.winRate * 100)}</div>\n                ${""}\n                <div class="tracker-kpi-sub">${Number(_oosStored.testSize || 0)} held-out games</div>\n              </div>\n              <div class="tracker-kpi-card">\n                <div class="tracker-kpi-label">Training size</div>\n                <div class="tracker-kpi-value">${Number(_oosStored.trainSize || 0)}</div>\n                ${""}\n                <div class="tracker-kpi-sub">Games (one observation per fixture) used to build the split</div>\n              </div>\n            </div>\n          ` : `<div class="tracker-empty-note">No out-of-sample check yet for ${safeText(_oosSelectedLeague && bbTrackerLeagueLabel(_oosSelectedLeague) || "the chosen league")}. This runs automatically once enough settled picks exist (needs 23+ settled games with a valid createdAt) and refreshes periodically during the retraining pipeline.</div>`}\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Checkpoint review</div>\n          <div class="tracker-analytics-card-meta">${safeText(checkpointStatus)}</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-review-list">\n            ${reviewRows.map(row => `\n              <div class="tracker-review-row">\n                <div class="tracker-review-top">\n                  <div class="tracker-review-area">${safeText(row.area)}</div>\n                  <div class="tracker-review-status ${safeText(getReviewStatusClass(row.status))}">${safeText(row.status)}</div>\n                </div>\n                <div class="tracker-review-text"><strong>${safeText(row.decision)}</strong> — ${safeText(row.review)}</div>\n                <div class="tracker-review-action">${safeText(row.action)}</div>\n              </div>\n            `).join("")}\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Measurement lab</div>\n          <div class="tracker-analytics-card-meta">Tracked-pick evidence only</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-report-subtitle">This layer measures what the engine actually saved to tracker. "Latest-line move" is a proxy built from the most recent line the engine has seen for that exact event/market/side. It is useful, but it is not guaranteed closing-line truth.</div>\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead>\n                <tr>\n                  <th>Experiment</th>\n                  <th class="num">Settled picks</th>\n                  <th class="num">Wins</th>\n                  <th class="num">Losses</th>\n                  <th class="num">Pushes</th>\n                  <th class="rate">Win rate</th>\n                  <th class="num">Net wins</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${bestPickShadow.rows.length ? bestPickShadow.rows.map(row => `\n                  <tr>\n                    <td>${safeText(row.mode)}</td>\n                    <td class="num">${Number(row.settled || 0)}</td>\n                    <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                    <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    <td class="num">${bbStrictFinite(row.netWins) ? safeText(Number(row.netWins).toFixed(0)) : "—"}</td>\n                  </tr>\n                `).join("") : `<tr><td colspan="7" class="note">Need settled tracked picks before the best-pick-only shadow test can say anything useful.</td></tr>`}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Confidence performance</div>\n            <div class="tracker-analytics-card-meta">Do higher grades actually win more?</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Grade</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${confidenceRows.length ? confidenceRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">No confidence-grade data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Edge bucket performance</div>\n            <div class="tracker-analytics-card-meta">Check whether bigger edges are actually stronger</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Edge bucket</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${edgeRows.length ? edgeRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">No settled edge-bucket data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Tracker impact performance</div>\n            <div class="tracker-analytics-card-meta">See whether tracker influence is helping</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Tracker action</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${trackerImpactRows.length ? trackerImpactRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">Tracker has not influenced any settled picks yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Latest-line move check</div>\n            <div class="tracker-analytics-card-meta">Proxy for line movement, not guaranteed CLV</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>Line move</th>\n                    <th class="num">Settled</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${lineMoveRows.length ? lineMoveRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${Number(row.settled || 0)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="6" class="note">The engine has not seen enough later line updates for a movement check yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      ${hasCLVData ? `\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">CLV (Closing Line Value)</div>\n          <div class="tracker-analytics-card-meta">${clvPicks.length} picks with closing line data</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="tracker-report-subtitle">Historical line-movement statistics only. They do not affect the engine's edge/threshold decisions. The closing line is read by itself while the app is open before the game; one typed by hand stays.</div>\n          \n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead><tr><th>CLV Direction</th><th class="num">Picks</th><th class="num">Wins</th><th class="num">Losses</th><th class="num">Pushes</th><th class="rate">Win rate</th></tr></thead>\n              <tbody>\n                ${clvPositive.length ? `<tr><td>Positive (beat line)</td><td class="num">${clvPositive.length}</td><td class="num">${clvPositiveRecord.wins}</td><td class="num">${clvPositiveRecord.losses}</td><td class="num">${clvPositiveRecord.pushes}</td><td class="rate">${safeText(formatPct(clvPositiveRecord.winPct))}</td></tr>` : ""}\n                ${clvNeutral.length ? `<tr><td>Flat (at line)</td><td class="num">${clvNeutral.length}</td><td class="num">${clvNeutralRecord.wins}</td><td class="num">${clvNeutralRecord.losses}</td><td class="num">${clvNeutralRecord.pushes}</td><td class="rate">${safeText(formatPct(clvNeutralRecord.winPct))}</td></tr>` : ""}\n                ${clvNegative.length ? `<tr><td>Negative (missed line)</td><td class="num">${clvNegative.length}</td><td class="num">${clvNegativeRecord.wins}</td><td class="num">${clvNegativeRecord.losses}</td><td class="num">${clvNegativeRecord.pushes}</td><td class="rate">${safeText(formatPct(clvNegativeRecord.winPct))}</td></tr>` : ""}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>` : `\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head"><div class="tracker-analytics-card-title">CLV (Closing Line Value)</div><div class="tracker-analytics-card-meta">No data yet</div></div>\n        <div class="tracker-analytics-card-body"><div class="tracker-report-subtitle">The closing line is read by itself while the app is open before the game; one typed by hand stays. This report does not affect edge or threshold eligibility.</div></div>\n      </div>`}\n      <div class="tracker-analytics-grid two">\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">Market win rates</div>\n            <div class="tracker-analytics-card-meta">Top tracked markets</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="tracker-line-list">\n              ${marketDisplayRows.length ? marketDisplayRows.map(row => `\n                <div class="tracker-line-row">\n                  <div class="tracker-line-top">\n                    <div class="tracker-line-name">${safeText(row.label)}</div>\n                    <div class="tracker-line-meta">${safeText(formatPct(row.winPct))}</div>\n                  </div>\n                  <div class="tracker-line-track"><div class="tracker-line-fill" style="width:${Math.max(6, Math.min(100, Number.isFinite(row.winPct) ? row.winPct : 0))}%"></div></div>\n                  <div class="tracker-line-meta">Wins ${row.wins} • Losses ${row.losses} • Pushes ${row.pushes}</div>\n                </div>\n              `).join("") : `<div class="tracker-empty-note">No settled market data yet.</div>`}\n            </div>\n          </div>\n        </div>\n        <div class="tracker-analytics-card">\n          <div class="tracker-analytics-card-head">\n            <div class="tracker-analytics-card-title">League performance</div>\n            <div class="tracker-analytics-card-meta">Settled results by league</div>\n          </div>\n          <div class="tracker-analytics-card-body">\n            <div class="table-wrap tracker-report-table-wrap">\n              <table class="tracker-analytics-table">\n                <thead>\n                  <tr>\n                    <th>League</th>\n                    <th class="num">Wins</th>\n                    <th class="num">Losses</th>\n                    <th class="num">Pushes</th>\n                    <th class="rate">Win rate</th>\n                  </tr>\n                </thead>\n                <tbody>\n                  ${leagueDisplayRows.length ? leagueDisplayRows.map(row => `\n                    <tr>\n                      <td>${safeText(row.label)}</td>\n                      <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                      <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                      <td class="rate">${safeText(formatPct(row.winPct))}</td>\n                    </tr>\n                  `).join("") : `<tr><td colspan="5" class="note">No settled league data yet.</td></tr>`}\n                </tbody>\n              </table>\n            </div>\n          </div>\n        </div>\n      </div>\n      <div class="tracker-analytics-card">\n        <div class="tracker-analytics-card-head">\n          <div class="tracker-analytics-card-title">Teams one by one</div>\n          <div class="tracker-analytics-card-meta">Team-by-team learning</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table">\n              <thead>\n                <tr>\n                  <th>Team</th>\n                  <th class="num">Wins</th>\n                  <th class="num">Losses</th>\n                  <th class="num">Pushes</th>\n                  <th class="rate">Win rate</th>\n                  <th>Status</th>\n                </tr>\n              </thead>\n              <tbody>\n                ${teamDisplayRows.length ? teamDisplayRows.map(row => `\n                  <tr>\n                    <td>${safeText(row.label || row.key || "Unknown")}</td>\n                    <td class="num">${+Number(row.wins || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.losses || 0).toFixed(2)}</td>\n                    <td class="num">${+Number(row.pushes || 0).toFixed(2)}</td>\n                    <td class="rate">${safeText(formatPct(row.winRate))}</td>\n                    <td>${safeText(statusFromTeamRow(row))}</td>\n                  </tr>\n                `).join("") : `<tr><td colspan="6" class="note">Tracker is checking teams one by one already. More settled picks will make this table stronger.</td></tr>`}\n              </tbody>\n            </table>\n          </div>\n        </div>\n      </div>\n      ${typeof bbRenderLearnerSection === "function" ? bbRenderLearnerSection() : ""}\n      ${typeof bbRenderTeamMemorySection === "function" ? bbRenderTeamMemorySection() : ""}\n      <div class="tracker-analytics-card" style="margin-top: 10px; border-color: #2a2a2a;">\n        <div class="tracker-analytics-card-head" style="background: linear-gradient(90deg, #333 0%, #111 100%);">\n          <div class="tracker-analytics-card-title" style="color: #ffd700;">👁️ GOD'S EYE: POST-MORTEM LOG</div>\n          <div class="tracker-analytics-card-meta">Match-by-match diagnostic archive</div>\n        </div>\n        <div class="tracker-analytics-card-body">\n          <div class="table-wrap tracker-report-table-wrap">\n            <table class="tracker-analytics-table tracker-gods-eye-table">\n              <colgroup>\n                <col class="ge-col-matchup">\n                <col class="ge-col-pick">\n                <col class="ge-col-result">\n                <col class="ge-col-context">\n              </colgroup>\n              <thead>\n                <tr>\n                  <th>Matchup & Market</th>\n                  <th>Pick</th>\n                  <th>Result</th>\n                  <th>Context</th>\n                </tr>\n              </thead>\n                          <tbody>\n                ${fallbackSettledPicks.length ? [ ...fallbackSettledPicks ].sort((a, b) => getTrackedPickTimeMs(b) - getTrackedPickTimeMs(a)).slice(0, 40).map(p => {
 const engineStatus = bbTrackerPickOutcome(p) || "pending";
-const statusClass = engineStatus === "win" ? "color: #3a9c35;" : engineStatus === "loss" ? "color: #c91920;" : "color: #888;";
+/* LOCKED NOTE #1139: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const statusClass = engineStatus === "win" ? "color: var(--win-text) !important;" : engineStatus === "loss" ? "color: var(--loss-text) !important;" : "color: var(--muted) !important;";
 const diag = p.diagnostics || p.godsEyeMemory || {};
 /* LOCKED NOTE #929: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 const nA = diag.netA != null && diag.netA !== "" && Number.isFinite(Number(diag.netA)) ? (Number(diag.netA) > 0 ? "+" : "") + Number(diag.netA).toFixed(1) : "—";
@@ -59900,7 +59920,7 @@ return o.value;
 });
 }
 function letterOf(t) {
-var c = String(t || "").trim().charAt(0).toUpperCase();
+var c = String(t || "").trim().charAt(0).normalize("NFD").charAt(0).toUpperCase(); c = { "Ø": "O", "Ł": "L", "Đ": "D", "Æ": "A", "Þ": "T" }[c] || c;
 return /[A-Z]/.test(c) ? c : "#";
 }
 function label() {
@@ -59925,7 +59945,7 @@ function render(q) {
 q = String(q || "").toLowerCase().trim();
 list.innerHTML = "";
 var have = {}, last = null;
-opts().forEach(function(o) {
+opts().sort(function (a, b) { return (letterOf(a.textContent) === "#" ? 0 : 1) - (letterOf(b.textContent) === "#" ? 0 : 1); }).forEach(function(o) {
 var t = o.textContent;
 if (q && t.toLowerCase().indexOf(q) < 0 && o.value.indexOf(q) < 0) return;
 var L = letterOf(t);
@@ -59933,7 +59953,7 @@ if (L !== last) {
 var h = document.createElement("div");
 h.className = "bbh";
 h.textContent = L;
-h.id = "bbLL_" + L;
+if (!have[L]) h.id = "bbLL_" + L;
 list.appendChild(h);
 have[L] = 1;
 last = L;
@@ -59946,7 +59966,8 @@ list.appendChild(d);
 });
 offs = {};
 az.innerHTML = "";
-"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach(function(L) {
+/* LOCKED NOTE #1143: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+((have["#"] ? "#" : "") + "ABCDEFGHIJKLMNOPQRSTUVWXYZ").split("").forEach(function(L) {
 var b = document.createElement("b");
 b.textContent = L;
 b.dataset.l = L;
@@ -60034,9 +60055,9 @@ bubbles: true
 label();
 close();
 });
-var letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""), dragging = false;
+var letters = [], dragging = false;
 function letterAtY(y) {
-var r = az.getBoundingClientRect();
+letters = Array.prototype.map.call(az.children, function (b) { return b.dataset.l; }); var r = az.getBoundingClientRect();
 var i = Math.floor((y - r.top) / (r.height / letters.length));
 i = Math.max(0, Math.min(letters.length - 1, i));
 return letters[i];
@@ -62034,6 +62055,7 @@ sensitivity: "base"
 collator = null;
 }
 rows.sort(function(a, b) {
+var na = apLetter(a.t) === "#", nb = apLetter(b.t) === "#"; if (na !== nb) return na ? -1 : 1; /* numbers and signs stand together, first */
 var byName = collator ? collator.compare(a.t, b.t) : a.t.toLowerCase() < b.t.toLowerCase() ? -1 : a.t.toLowerCase() > b.t.toLowerCase() ? 1 : 0;
 if (byName) return byName;
 return a.v < b.v ? -1 : a.v > b.v ? 1 : 0;
@@ -62079,7 +62101,7 @@ if (!_allLoading && $("apLeagueModal").classList.contains("open")) allEnsureList
 if (extra) list.insertAdjacentHTML("beforeend", extra);
 if (az) {
 az.innerHTML = "";
-"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach(function(L) {
+((have["#"] ? "#" : "") + "ABCDEFGHIJKLMNOPQRSTUVWXYZ").split("").forEach(function(L) {
 var b = document.createElement("b");
 b.textContent = L;
 b.dataset.l = L;
@@ -63773,6 +63795,9 @@ return bbWorkerBase();
 function legName(g) {
 return (g && g.home) + " vs " + (g && g.away);
 }
+/* used in a random code: under the number of SportyBet, or under its own while that is not known yet */
+/* LOCKED NOTE #1140: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function usedAlready(g) { return !!(g && (RND.used[bookIdOf(g)] || RND.used[g.key])); }
 function bookIdOf(g) {
 var k = g && g.best && g.best.book;
 return String(k && k.eventId || g && g.key || "");
@@ -64154,9 +64179,11 @@ if (bo) bo.innerHTML = "";
 var so = $("apSplitOut");
 if (so) so.innerHTML = "";
 }
+/* the codes whose games are open now: they stay open when the list is drawn again */
+function openGames(el) { var o = Object.create(null); if (el && el.querySelectorAll) Array.prototype.forEach.call(el.querySelectorAll("details[data-games]"), function (d) { if (d.open) o[d.getAttribute("data-games")] = 1; }); return o; }
 function renderBookings() {
 var el = $("apBookingsWrap");
-if (!el) return;
+if (!el) return; var open = openGames(el);
 bindCopyBox(el);
 if (!BK.codes.length) {
 el.innerHTML = "";
@@ -64181,7 +64208,8 @@ batches[b].forEach(function(c) {
 var legs = (c.legs || []).map(function(l, j) {
 return j + 1 + ". " + esc(l);
 }).join("<br>");
-html += '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">' + esc(c.label || "Booking code") + " · " + (c.legs || []).length + " game" + ((c.legs || []).length === 1 ? "" : "s") + "</div>" + '<div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(c.code) + "</div>" + (legs ? '<details style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + legs + "</div></details>" : "") + movedHtmlOf(c.moved) + skipHtmlOf(c.out || []) + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
+/* LOCKED NOTE #1142: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+html += '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">' + esc(c.label || "Booking code") + " · " + (c.legs || []).length + " game" + ((c.legs || []).length === 1 ? "" : "s") + "</div>" + '<div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(c.code) + "</div>" + (legs ? '<details data-games="' + esc(c.code) + '"' + (open[c.code] ? " open" : "") + ' style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + legs + "</div></details>" : "") + movedHtmlOf(c.moved) + skipHtmlOf(c.out || []) + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
 });
 }
 el.innerHTML = codesLostHtml() + html;
@@ -64247,12 +64275,12 @@ var h = $("apMultiHint");
 if (!h) return;
 var sel = Array.isArray(ctx.tableSel) ? ctx.tableSel : [], cnt = sel.length, n = multiN(), ok = cnt, used = 0, free = 0;
 try {
-var can = preflightLegs(sel).candidates; ok = can.length; free = can.filter(function (v) { return !RND.used[bookIdOf(v.game)]; }).length;
+var can = preflightLegs(sel).candidates; ok = can.length; free = can.filter(function (v) { return !usedAlready(v.game); }).length;
 } catch (_e) {
 ok = cnt; free = cnt;
 }
 sel.forEach(function(g) {
-if (RND.used[bookIdOf(g)]) used++;
+if (usedAlready(g)) used++;
 });
 var codesN = Math.ceil(ok / n);
 /* LOCKED NOTE #984: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -64275,6 +64303,8 @@ if (multiMode) {
 var t = $("apMultiTitle"), l = $("apMultiLbl"), go = $("apMultiGo");
 if (t) t.textContent = multiMode === "rand" ? "🔀 Random picks" : "✂️ Split into codes";
 if (l) l.textContent = multiMode === "rand" ? "Random games" : "Games per code";
+    /* LOCKED NOTE #1141: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    var nEl = $("apMultiN"), what = multiMode === "rand" ? "Random games" : "Games per code"; if (nEl) { nEl.setAttribute("aria-label", what); if (nEl.parentNode && nEl.parentNode.setAttribute) nEl.parentNode.setAttribute("title", what); }
 if (go && !ctx.multiBusy) go.textContent = multiGoText();
 var el = $("apMultiN");
 if (el) el.value = String(RND[multiKey()]);
@@ -64307,7 +64337,7 @@ return r;
 }
 function renderRand() {
 var el = $("apRandWrap");
-if (!el) return;
+if (!el) return; var open = openGames(el);
 bindCopyBox(el);
 if (!RND.codes.length) {
 el.innerHTML = "";
@@ -64319,7 +64349,7 @@ for (var i = RND.codes.length - 1; i >= 0; i--) {
 var c = RND.codes[i], lines = (c.legs || []).map(function(l, j) {
 return j + 1 + ". " + esc(l);
 }).join("<br>");
-html += '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">Random code #' + (i + 1) + " · " + (c.legs || []).length + " game" + ((c.legs || []).length === 1 ? "" : "s") + "</div>" + '<div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(c.code) + "</div>" + (lines ? '<details style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + lines + "</div></details>" : "") + movedHtmlOf(c.moved) + skipHtmlOf(c.out || []) + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
+html += '<div class="apNote apCodeCard" style="text-align:center"><div class="apMuted">Random code #' + (i + 1) + " · " + (c.legs || []).length + " game" + ((c.legs || []).length === 1 ? "" : "s") + "</div>" + '<div style="font-size:28px;font-weight:900;letter-spacing:3px;margin:6px 0">' + esc(c.code) + "</div>" + (lines ? '<details data-games="' + esc(c.code) + '"' + (open[c.code] ? " open" : "") + ' style="text-align:left;margin:4px 0"><summary class="apMuted" style="cursor:pointer">Show games</summary><div class="apMuted" style="line-height:1.6;margin:6px 0">' + lines + "</div></details>" : "") + movedHtmlOf(c.moved) + skipHtmlOf(c.out || []) + '<button type="button" class="apTool pri" data-copy="' + esc(c.code) + '" style="justify-content:center">📋 Copy code</button></div>';
 }
 el.innerHTML = codesLostHtml() + html;
 }
@@ -64432,7 +64462,7 @@ m.out.innerHTML = '<div class="apNote">The displayed slip changed while SportyBe
 return;
 }
 var pool = accepted.filter(function(v) {
-return !RND.used[bookIdOf(v.game)];
+return !usedAlready(v.game);
 });
 if (!accepted.length) {
 m.out.innerHTML = '<div class="apNote">Nothing booked: no displayed game passed the live SportyBet check.</div>' + skipHtmlOf(skipped);
@@ -64451,7 +64481,7 @@ if (m.btn) m.btn.textContent = "Booking " + pick.length + " random leg" + (pick.
 var asked = pick.length, booked = await bookSafe(pick, skipped, m.out), code = booked.code; pick = booked.legs;
 if (!codesLost.rnd) rndLoad(); /* another tab may have booked since: its codes stay */
 pick.forEach(function(v) {
-RND.used[bookIdOf(v.game)] = Date.now();
+RND.used[bookIdOf(v.game)] = Date.now(); if (v.game && v.game.key) RND.used[v.game.key] = Date.now();
 });
 RND.codes.push({
 code: code,
@@ -64829,7 +64859,7 @@ updateLeagueCount();
 (function bindLeagueAZ() {
 var az = $("apLeagueAZ"), list = $("apLeagueList");
 if (!az || !list) return;
-var letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""), dragging = false, lastJ = "";
+var dragging = false, lastJ = "";
 function jump(L) {
 var h = $("apLL_" + L);
 /* LOCKED NOTE #370: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -64837,7 +64867,7 @@ if (h) { h.style.position = "static"; var top = h.offsetTop; h.style.position = 
 }
 function go(y) {
 if (!az.children.length) return;
-var r = az.getBoundingClientRect(), i = Math.floor((y - r.top) / (r.height / letters.length));
+var letters = Array.prototype.map.call(az.children, function (b) { return b.dataset.l; }), r = az.getBoundingClientRect(), i = Math.floor((y - r.top) / (r.height / letters.length));
 i = Math.max(0, Math.min(letters.length - 1, i));
 var L = letters[i], k;
 if (!$("apLL_" + L)) {
@@ -77848,6 +77878,9 @@ return h;
 function recRow(name, t) {
 return "<tr><td>" + esc(name) + "</td><td>" + t.n + "</td><td>" + t.w + "-" + t.l + "-" + t.p + "</td><td>" + pct(t.wr) + "</td></tr>";
 }
+/* the biggest groups; what does not fit stands together in the last row */
+/* LOCKED NOTE #1133: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function topGroups(rows, keyFn, sortFn, n, draw) { var all = groupBy(rows, keyFn, sortFn), rest = all.slice(n), own = Object.create(null); rest.forEach(function (g) { own[g.k] = 1; }); return all.slice(0, n).map(draw).concat(rest.length ? [recRow("and " + rest.length + " more", tally(rows.filter(function (r) { return own[keyFn(r)] === 1; })))] : []); }
 function groupBy(rows, keyFn, sortFn) {
 var m = {};
 rows.forEach(function(r) {
@@ -77876,11 +77909,11 @@ return b.t.n - a.t.n;
 }).map(function(g) {
 return recRow(label(g.k), g.t);
 })) + "</div>";
-h += '<div class="el-card"><div class="el-k">By league</div>' + table(head, groupBy(rows, function(r) {
+h += '<div class="el-card"><div class="el-k">By league</div>' + table(head, topGroups(rows, function(r) {
 return r.league;
 }, function(a, b) {
 return b.t.n - a.t.n;
-}).slice(0, 18).map(function(g) {
+}, 18, function(g) {
 return recRow(g.k.toUpperCase().replace(/_/g, " "), g.t);
 })) + "</div>";
 h += '<div class="el-card"><div class="el-k">By grade</div>' + table(head, groupBy(rows, function(r) {
@@ -83238,6 +83271,8 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
     if (s.play) return moved ? "The line moved " + way + " and is still playable" : "";
     if (w.state === "hold") return "The line moved " + way + ", a big move against the pick: NO PLAY now";
     if (w.rule === false && moved) return "The line moved " + way + ", and the meetings and the last ten games do not back it there: NO PLAY now";
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (w.rule === false) return "The meetings and the last ten games do not back it any more: NO PLAY now";
     return moved ? "The line moved " + way + " and is not playable any more: NO PLAY now" : "The newest check does not play it any more: NO PLAY now";
   }
   /* the pick that counts for a game and market: the one made first among those still open. list: [{ at, … }] */
@@ -83266,25 +83301,27 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
     /* Design (owner's order of 23 Dec 2026): every game with a pick has ONE lock, on every screen. The lock the engine gave stays while its pick plays. When that pick is NO PLAY, deleted or
        never came into the tracker, the strongest pick of the game carries it; the winner market only when there is no other. Nothing is written into a pick for it: it is worked out from what
        is there, so two devices never argue about it and the record of the engine's own choice stays as it was. */
-    function winOf(p) { var v = [p.winProbability, p.probAdj, p.pAdj, p.prob, p.pSide].map(num).filter(function (x) { return x !== null && x > 0; })[0]; return v === undefined ? -1 : v; }
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    function winOf(p) { var v = [p.winProbability, p.probAdj, p.pAdj, p.prob, p.pSide].map(num).filter(function (x) { return x !== null && x > 0 && x <= 1; })[0]; return v === undefined ? -1 : v; } /* a chance above 1 is none */
     function strongest(list) {
       var own = list.filter(function (p) { return p.isLock === true; }), rest = own.length ? own : list, main = rest.filter(function (p) { return !/^(winner|win|ml|moneyline|w)$/.test(low(c.market(p))); });
       return (main.length ? main : rest).reduce(function (a, b) { if (!a) return b; var d = winOf(b) - winOf(a); return Math.abs(d) > EPS ? (d > 0 ? b : a) : low(c.market(b)) < low(c.market(a)) ? b : a; }, null);
     }
-    var locks = null;
+    var locks = null, twins = new Set(); /* twins: the same pick kept a second time; only one of them carries the lock */
     /* a screen may draw a copy of a pick, so the pick is known by its game, market, side, line and time */
     function sameKey(p) { return [c.ids(p).map(bare).join(), low(c.market(p)), low(c.side(p)), num(c.line(p)), Number(c.at(p)) || 0].join("|"); }
     function lockSet() {
-      if (locks) return locks; var games = [], of = {}, set = new Set();
+      if (locks) return locks; var games = [], of = {}, set = new Set(); twins = new Set();
       (c.all ? c.all() : c.picks() || []).forEach(function (p) {
         if (!p || p.lean || p.isShadow === true || isOff(p) || low(p.resultStatus) === "superseded") return; var id = c.ids(p).map(bare).filter(Boolean), g = id.map(function (i) { return of[i]; }).filter(Boolean)[0];
         if (!id.length) return; if (!g) games.push(g = []); g.push(p); id.forEach(function (i) { of[i] = g; });
       });
-      games.forEach(function (g) { set.add(sameKey(strongest(g))); });
+      games.forEach(function (g) { var s = strongest(g), k = sameKey(s); set.add(k); g.forEach(function (p) { if (p !== s && sameKey(p) === k) twins.add(p); }); });
       locks = set; Promise.resolve().then(function () { locks = null; }); return set;
     }
     /* does this tracked pick carry the lock of its game? */
-    function locked(p) { return !!p && !isOff(p) && (lockSet().has(sameKey(p)) || p.isLock === true && !c.ids(p).map(bare).some(Boolean)); }
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    function locked(p) { return !!p && !isOff(p) && (lockSet().has(sameKey(p)) && !twins.has(p) || p.isLock === true && !c.ids(p).map(bare).some(Boolean)); }
     /* n: the newest answer when the caller has it (a run of just now), null = there is none, undefined = look it up */
     function watch(p, n) {
       var side = low(c.side(p)), first = num(c.line(p)), h = hard(side), mk = low(c.market(p)); if (!h || first === null) return null;
@@ -86822,7 +86859,8 @@ html.v4-flow #v4TopStrip{display:block}
       if (sc && sc !== ov) {
         mark(sc, "v4-scroller"); shim(sc);
         for (var p = sc.parentElement; p && p !== ov; p = p.parentElement) mark(p, "v4-chain");
-        for (var b = sc.parentElement.firstElementChild; b && b !== sc; b = b.nextElementSibling) { var bs = cs(b); if (bs && bs.display !== "none" && bs.position !== "absolute" && bs.position !== "fixed") mark(b, "v4-stick"); }
+        /* LOCKED NOTE #1144: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        for (var b = sc.parentElement.firstElementChild, tall = 0, n = 0; b && b !== sc; b = b.nextElementSibling) { var bs = cs(b); if (!(bs && bs.display !== "none" && bs.position !== "absolute" && bs.position !== "fixed")) continue; var bh = b.getBoundingClientRect().height; if (n && tall + bh > innerHeight * 0.35) continue; /* too high together: this row is never fixed, so it is not fixed and freed again and again */ n++; tall += bh; mark(b, "v4-stick"); }
       } else mark(ov, "v4-pad");
       (function walk(n) {
         for (var c = n.firstElementChild; c; c = c.nextElementSibling) {
@@ -86839,8 +86877,8 @@ html.v4-flow #v4TopStrip{display:block}
     if (!ov) { root.classList.remove("v4-flow"); return; }
     root.classList.add("v4-flow");
     setVar(root, "--v4-full-h", fullH());
-    var top = 0, max = innerHeight * 0.35, st = Array.prototype.slice.call(doc.getElementsByClassName("v4-stick"));
-    st.forEach(function (e, i) { if (i > 0 && top + e.getBoundingClientRect().height > max) { e.classList.remove("v4-stick"); e.style.removeProperty("--v4-top"); return; } setVar(e, "--v4-top", top + "px"); top += e.getBoundingClientRect().height; });
+    var top = 0, st = Array.prototype.slice.call(doc.getElementsByClassName("v4-stick"));
+    st.forEach(function (e) { setVar(e, "--v4-top", top + "px"); top += e.getBoundingClientRect().height; });
     var bg = bgOf(ov) || "#fff"; setVar(root, "--v4-bg", bg);
     var hb = ov.classList.contains("tracker-modal") ? ((cs(ov) || {getPropertyValue: function () { return ""; }}).getPropertyValue("--tracker-head-bg") || "").trim() : "";
     setVar(root, "--v4-strip", hb || bgOf(st[0]) || bg);
@@ -86931,7 +86969,8 @@ html.v4-flow #v4TopStrip{display:block}
       var reg = await swReg();
       if (!reg || !reg.pushManager) { push.on = false; push.err = "Background notifications need the Home Screen app (iPhone iOS 16.4 or newer)."; return false; }
       var s0 = saved(), sub = await reg.pushManager.getSubscription();
-      if (!force && sub && s0 && s0.ep === sub.endpoint && Date.now() - s0.at < 10 * 6e4) { push.on = true; push.err = ""; return true; }
+      /* LOCKED NOTE #1147: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (!force && sub && s0 && s0.ep === sub.endpoint && Date.now() - s0.at < 10 * 6e4 && Date.now() >= s0.at /* a clock that was ahead */) { push.on = true; push.err = ""; return true; }
       var k = await api("key"); if (!k || !k.key) { push.err = "The worker did not answer (" + (k && k.error || "network") + ")."; return false; }
       /* the key the phone was signed up with: the browser knows it, else our own note; when neither does, it signs up anew */
       /* LOCKED NOTE #842: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -87089,15 +87128,16 @@ html.v4-flow #v4TopStrip{display:block}
 (function () {
   "use strict";
   var root = document.documentElement, cur = "", busy = false;
-  function solid(c) { var m = /rgba?\(([^)]+)\)/.exec(String(c || "")); if (!m) return ""; var p = m[1].split(",").map(function (x) { return parseFloat(x); }); if (p.length > 3 && !(p[3] > 0.05)) return ""; return "rgb(" + Math.round(p[0]) + "," + Math.round(p[1]) + "," + Math.round(p[2]) + ")"; }
+  /* LOCKED NOTE #1146: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function solid(c) { var m = /rgba?\(([^)]+)\)/.exec(String(c || "")); if (!m) return ""; var p = m[1].split(",").map(function (x) { return parseFloat(x); }); if (p.length > 3 && !(p[3] >= 0.9)) return ""; /* half see-through is no colour of its own */ return "rgb(" + Math.round(p[0]) + "," + Math.round(p[1]) + "," + Math.round(p[2]) + ")"; }
   function bgOf(el, stop) { for (var e = el; e && e !== document.body && e !== root; e = e.parentElement) { var c = solid(getComputedStyle(e).backgroundColor); if (c) return c; if (e === stop) break; } return ""; }
-  function fixedAncestor(el) { for (var e = el; e && e !== document.body && e !== root; e = e.parentElement) { var cs = getComputedStyle(e); if (cs.position === "fixed" && cs.display !== "none" && cs.visibility !== "hidden") return e; } return null; }
+  /* the full-screen page at this point: a small fixed thing on top of it, such as the refresh button, is passed over */
+  function overlayAt(x, y, w, h) { for (var e = document.elementFromPoint(x, y); e && e !== document.body && e !== root; e = e.parentElement) { var cs = getComputedStyle(e); if (cs.position !== "fixed" || cs.display === "none" || cs.visibility === "hidden") continue; var r = e.getBoundingClientRect(); if (r.width >= w * 0.9 && r.height >= h * 0.6) return e; } return null; }
   function check() {
     busy = false;
     try {
-      var w = window.innerWidth, h = window.innerHeight, ov = null;
-      var el = document.elementFromPoint(w / 2, h / 2), f = el && fixedAncestor(el);
-      if (f) { var r = f.getBoundingClientRect(); if (r.width >= w * 0.9 && r.height >= h * 0.6) ov = f; }
+      /* LOCKED NOTE #1145: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      var w = window.innerWidth, h = window.innerHeight, ov = overlayAt(w / 2, h / 2, w, h) || overlayAt(w / 4, h * 0.4, w, h) || overlayAt(w * 0.75, h * 0.6, w, h);
       var col = "";
       if (ov) {
         var rb = ov.getBoundingClientRect(), y = Math.min(h - 2, rb.bottom - 2);

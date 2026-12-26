@@ -5966,7 +5966,7 @@ Behaviour test: `tests/list-fixes.test.mjs`
 
 **#1106 Audit issue 1952: a random code without games**  
 Before: True: a code without saved games shows an empty "Show games". Our own codes always have their games.  
-Now: It shows no empty list. Football books nothing.  
+Now: It shows no empty list. Football books nothing. (Since 26 Dec 2026 an opened list stays open, issue 2107.)  
 Where: `index.html`  
 Behaviour test: `tests/list-fixes.test.mjs`
 
@@ -6039,5 +6039,209 @@ Behaviour test: `tests/list-fixes.test.mjs`
 **#1118 Audit issue 2133: a locked note without a title or a file**  
 Before: True, I ran it: a note without a title prints "undefined". The check before it already refuses such a note.  
 Now: No word "undefined" is printed.  
+Where: `tools/locked-notes.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1119 Audit issue 2289: a wrong PIN and a screen reader**  
+Before: True: a screen reader does not say "Wrong PIN". Everybody else sees it.  
+Now: The message is read out.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1120 Audit issue 2463: the small text under the PIN**  
+Before: True: one small grey line on the PIN card is a little too pale. Only the look.  
+Now: It is no longer pale.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1121 Audit issue 2291: an error page that says there is no PIN**  
+Before: True in the code, but harmless: every answer that says "not locked" opens the screen, whatever the HTTP number. The data stay closed, because the server checks each request by itself.  
+Now: Only a good answer opens the engine without a PIN.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1122 Audit issue 2293: an unlock on a phone with a wrong clock**  
+Before: True, rare. If the phone's clock is far ahead, the right PIN closes the screen and the saved unlock already counts as over; 15 seconds later the PIN is asked for again.  
+Now: It lasts 12 hours by the clock of the phone; the server itself says when it is over.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1123 Audit issue 2292: the PIN after an answer**  
+Before: True, small. What you type while the last PIN is still being checked is cleared when the answer comes.  
+Now: It never stays in the field, and a PIN typed since then does.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1124 Audit issue 2462: the PIN when the server can not be reached**  
+Before: True: after "no connection" the hidden dots stay in the box. That is even handy, because you can press Unlock again. Emptying it is cleaner on a shared phone.  
+Now: It is taken out of the field too.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1125 Audit issue 2451: the count of typed numbers after the screen closes**  
+Before: True and tiny: only when the PIN box was closed with digits in it and a PIN is then pasted. The Unlock button and the newer instant unlock still work.  
+Now: It begins at nothing again.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1126 Audit issue 2294: the PIN field when the app starts locked**  
+Before: True, small. The first PIN screen of a start does not put the cursor in the field. On an iPhone the keyboard would not open by itself anyway.  
+Now: It has the cursor at once.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1127 Audit issue 2338: the PREDICTIONS button and a screen reader**  
+Before: True: a screen reader does not hear that this button locks. The button itself stays as you designed it.  
+Now: It says what a tap does.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1128 Audit issue 2272: the colour of the PREDICTIONS button**  
+Before: True, small. The word PREDICTIONS is white at 85% on red: 3.7 to 1, where 4.5 is asked for. With full white it is 4.7.  
+Now: It is white in every theme.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1129 Audit issue 2286: a chance above 1 in the line watch**  
+Before: True in the code: a chance above 1 is accepted. No engine writes one, so it needs a broken pick first.  
+Now: It is none. Football has no such part.  
+Where: `shared/line-watch.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1130 Audit issue 2287: the same pick kept twice**  
+Before: True in the code: two picks that are the same in everything except the chance both show the lock. The engine keeps only one pick for a game and market, so two such picks do not normally exist.  
+Now: Only one of them carries the lock. Football has no such part.  
+Where: `shared/line-watch.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1131 Audit issue 2288: a pick that the meetings no longer back**  
+Before: True, only a sentence. When the 60% rule stops the pick on the same line, the text says "The newest check does not play it any more" instead of naming the rule.  
+Now: It says so, and not that the line moved. Football has no such part.  
+Where: `shared/line-watch.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1132 Audit issue 2279: a match opened before its prediction is ready**  
+Before: True, small. When no table comes within 40 seconds, the note is simply taken away and open() says "done".  
+Now: It says: tap Run. Football has no such part.  
+Where: `shared/match-open.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1133 Audit issue 2281: more leagues than the table shows**  
+Before: True. The table by league stops after 25 leagues and does not say so.  
+Now: The rest stands together in the last row, so the sums are whole. Football has no such part.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1134 Audit issue 2296: green and red words on white**  
+Before: True, small: some small grey texts are weaker than the 4.5 to 1 that is asked for (755 and 965 say the same for other texts).  
+Now: They are dark enough to read, and light enough at night.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1135 Audit issue 2299: the turning wheel on a phone that wants little movement**  
+Before: True: the little loading ring keeps turning when the phone asks for less movement (964 says the same for other movements).  
+Now: It turns slowly.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1136 Audit issue 2295: the tables of the Edge Lab**  
+Before: True, I looked: the Edge Lab table gets the big spacing and the centred, bold cells of the main table. It looks wider than it was meant, but it can be read.  
+Now: Their rows are left-aligned and in normal weight, whatever other tables do. Football has no such part.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1137 Audit issue 2298: the Edge Lab on a phone held sideways**  
+Before: True: turned on its side, the Edge Lab can stand partly under the notch. Upright there is nothing to see.  
+Now: Nothing stands under the notch. Football has no such part.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1138 Audit issue 2335: the error button before the page is ready**  
+Before: True: a tap in the first moment of loading writes one error in the log. Nothing else happens.  
+Now: It does nothing instead of failing.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1139 Audit issue 2336: won and lost in the log of past matches**  
+Before: True: many style lines for the report tables never work, because a stronger general rule wins. So win and loss have no colour there.  
+Now: They are green and red again. The rest of that table stays as the owner knows it.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1140 Audit issue 1063: games already used in a random code**  
+Before: The number of games already used can be too low.  
+Now: They count under both of their numbers. Football books one slip at a time.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1141 Audit issue 2106: the number box of the random codes and a screen reader**  
+Before: True: only the hidden name for screen readers stays the old one.  
+Now: It has the name of what it does now. Football books one slip at a time.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1142 Audit issue 2107: Show games when the next code comes in**  
+Before: True: an opened "Show games" closes when the next code comes in. A small annoyance.  
+Now: It stays open. Football books one slip at a time.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1143 Audit issue 2109: leagues that begin with a number or a sign**  
+Before: True: leagues that start with a sign or a number have no letter to jump to. You can scroll and search.  
+Now: They stand together at the top, and the row of letters has a # for them.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1144 Audit issue 2110: two high title rows on a full page**  
+Before: True: with two very high title rows a row is fixed and freed again and again. The tables of now are lower.  
+Now: A row that does not fit is never fixed, so nothing jumps.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1145 Audit issue 2111: the refresh button in the middle of a full page**  
+Before: True only when you drag the refresh button exactly to the middle of the screen.  
+Now: The colour of the page stays.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1146 Audit issue 2112: the lower edge behind a half see-through window**  
+Before: True: behind a half see-through window the strip at the bottom is painted solid. Only the look.  
+Now: It is not painted solid.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1147 Audit issue 2114: a sign-up for notifications kept with a time to come**  
+Before: True only on a phone whose clock was a long time in the future.  
+Now: The phone signs up again.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1148 Audit issue 2377: too many requests while booking**  
+Before: "Too many requests" from SportyBet is not read as a request limit. The known limit answers are caught earlier.  
+Now: The page waits; no game is called refused.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1149 Audit issue 2458: a locked part called constructor**  
+Before: True, but only for a locked part that is named "constructor" or "__proto__". There is none.  
+Now: It is watched like any other.  
+Where: `tools/lock-inputs.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1150 Audit issue 2459: the two guards started through a link**  
+Before: True: when the tool is started through a link to the folder it does nothing and says nothing. GitHub starts it the normal way, so the guard there works.  
+Now: They work, and never end green without looking.  
+Where: `tools/lock-inputs.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1151 Audit issue 2460: a locked note whose words are no words**  
+Before: True: a note whose title is a number passes. All notes of now are text.  
+Now: It is refused.  
+Where: `tools/locked-notes.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1152 Audit issue 2461: a locked note that names a folder**  
+Before: True, I ran it: a note that points at a folder stops the check with an error. It still fails loudly, only less clearly.  
+Now: It is told like a missing file.  
 Where: `tools/locked-notes.mjs`  
 Behaviour test: `tests/list-fixes.test.mjs`

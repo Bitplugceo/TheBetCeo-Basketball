@@ -12438,10 +12438,10 @@
   "n": 1106,
   "title": "Audit issue 1952: a random code without games",
   "was": "True: a code without saved games shows an empty \"Show games\". Our own codes always have their games.",
-  "now": "It shows no empty list. Football books nothing.",
+  "now": "It shows no empty list. Football books nothing. (Since 26 Dec 2026 an opened list stays open, issue 2107.)",
   "file": "index.html",
   "has": [
-   "(lines ? '<details style="
+   "(lines ? '<details data-games="
   ],
   "test": "tests/list-fixes.test.mjs"
  },
@@ -12574,6 +12574,380 @@
   "file": "tools/locked-notes.mjs",
   "has": [
    "const esc = (s) => String(s == null ? \"\" : s).replace"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1119,
+  "title": "Audit issue 2289: a wrong PIN and a screen reader",
+  "was": "True: a screen reader does not say \"Wrong PIN\". Everybody else sees it.",
+  "now": "The message is read out.",
+  "file": "index.html",
+  "has": [
+   "id=\"engineLockError\" role=\"alert\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1120,
+  "title": "Audit issue 2463: the small text under the PIN",
+  "was": "True: one small grey line on the PIN card is a little too pale. Only the look.",
+  "now": "It is no longer pale.",
+  "file": "index.html",
+  "has": [
+   "style=\"font-size:10px;margin-top:6px;\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1121,
+  "title": "Audit issue 2291: an error page that says there is no PIN",
+  "was": "True in the code, but harmless: every answer that says \"not locked\" opens the screen, whatever the HTTP number. The data stay closed, because the server checks each request by itself.",
+  "now": "Only a good answer opens the engine without a PIN.",
+  "file": "index.html",
+  "has": [
+   "only a good answer opens the engine without a PIN"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1122,
+  "title": "Audit issue 2293: an unlock on a phone with a wrong clock",
+  "was": "True, rare. If the phone's clock is far ahead, the right PIN closes the screen and the saved unlock already counts as over; 15 seconds later the PIN is asked for again.",
+  "now": "It lasts 12 hours by the clock of the phone; the server itself says when it is over.",
+  "file": "index.html",
+  "has": [
+   "left > 6e4 && left < 432e5 + 6e4 ?"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1123,
+  "title": "Audit issue 2292: the PIN after an answer",
+  "was": "True, small. What you type while the last PIN is still being checked is cleared when the answer comes.",
+  "now": "It never stays in the field, and a PIN typed since then does.",
+  "file": "index.html",
+  "has": [
+   "if (inp.value === val) inp.value = \"\";"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1124,
+  "title": "Audit issue 2462: the PIN when the server can not be reached",
+  "was": "True: after \"no connection\" the hidden dots stay in the box. That is even handy, because you can press Unlock again. Emptying it is cleaner on a shared phone.",
+  "now": "It is taken out of the field too.",
+  "file": "index.html",
+  "has": [
+   "pinEmptied(val);\nif (!r) {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1125,
+  "title": "Audit issue 2451: the count of typed numbers after the screen closes",
+  "was": "True and tiny: only when the PIN box was closed with digits in it and a PIN is then pasted. The Unlock button and the newer instant unlock still work.",
+  "now": "It begins at nothing again.",
+  "file": "index.html",
+  "has": [
+   "value = \"\"; pinTyped = 0;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1126,
+  "title": "Audit issue 2294: the PIN field when the app starts locked",
+  "was": "True, small. The first PIN screen of a start does not put the cursor in the field. On an iPhone the keyboard would not open by itself anyway.",
+  "now": "It has the cursor at once.",
+  "file": "index.html",
+  "has": [
+   "overlay.classList.remove(\"hidden\"); try { document.getElementById(\"engineLockInput\").focus();"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1127,
+  "title": "Audit issue 2338: the PREDICTIONS button and a screen reader",
+  "was": "True: a screen reader does not hear that this button locks. The button itself stays as you designed it.",
+  "now": "It says what a tap does.",
+  "file": "index.html",
+  "has": [
+   "aria-label=\"PREDICTIONS, lock the engine now\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1128,
+  "title": "Audit issue 2272: the colour of the PREDICTIONS button",
+  "was": "True, small. The word PREDICTIONS is white at 85% on red: 3.7 to 1, where 4.5 is asked for. With full white it is 4.7.",
+  "now": "It is white in every theme.",
+  "file": "index.html",
+  "has": [
+   "#engineRelockBtn { color: #fff !important; }"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1129,
+  "title": "Audit issue 2286: a chance above 1 in the line watch",
+  "was": "True in the code: a chance above 1 is accepted. No engine writes one, so it needs a broken pick first.",
+  "now": "It is none. Football has no such part.",
+  "file": "shared/line-watch.js",
+  "has": [
+   "x > 0 && x <= 1; })[0]"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1130,
+  "title": "Audit issue 2287: the same pick kept twice",
+  "was": "True in the code: two picks that are the same in everything except the chance both show the lock. The engine keeps only one pick for a game and market, so two such picks do not normally exist.",
+  "now": "Only one of them carries the lock. Football has no such part.",
+  "file": "shared/line-watch.js",
+  "has": [
+   "(lockSet().has(sameKey(p)) && !twins.has(p) || p.isLock"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1131,
+  "title": "Audit issue 2288: a pick that the meetings no longer back",
+  "was": "True, only a sentence. When the 60% rule stops the pick on the same line, the text says \"The newest check does not play it any more\" instead of naming the rule.",
+  "now": "It says so, and not that the line moved. Football has no such part.",
+  "file": "shared/line-watch.js",
+  "has": [
+   "if (w.rule === false) return \"The meetings and the last ten games do not back it any more"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1132,
+  "title": "Audit issue 2279: a match opened before its prediction is ready",
+  "was": "True, small. When no table comes within 40 seconds, the note is simply taken away and open() says \"done\".",
+  "now": "It says: tap Run. Football has no such part.",
+  "file": "shared/match-open.js",
+  "has": [
+   "say(\"The prediction is not ready yet. Tap Run.\")"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1133,
+  "title": "Audit issue 2281: more leagues than the table shows",
+  "was": "True. The table by league stops after 25 leagues and does not say so.",
+  "now": "The rest stands together in the last row, so the sums are whole. Football has no such part.",
+  "file": "index.html",
+  "has": [
+   "function topGroups(rows, keyFn, sortFn, n, draw)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1134,
+  "title": "Audit issue 2296: green and red words on white",
+  "was": "True, small: some small grey texts are weaker than the 4.5 to 1 that is asked for (755 and 965 say the same for other texts).",
+  "now": "They are dark enough to read, and light enough at night.",
+  "file": "index.html",
+  "has": [
+   "--win-text: #18803d;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1135,
+  "title": "Audit issue 2299: the turning wheel on a phone that wants little movement",
+  "was": "True: the little loading ring keeps turning when the phone asks for less movement (964 says the same for other movements).",
+  "now": "It turns slowly.",
+  "file": "index.html",
+  "has": [
+   ".spinner { animation-duration: 3s !important; }"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1136,
+  "title": "Audit issue 2295: the tables of the Edge Lab",
+  "was": "True, I looked: the Edge Lab table gets the big spacing and the centred, bold cells of the main table. It looks wider than it was meant, but it can be read.",
+  "now": "Their rows are left-aligned and in normal weight, whatever other tables do. Football has no such part.",
+  "file": "index.html",
+  "has": [
+   "text-align: left !important; font-weight: 400 !important; padding: 6px !important;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1137,
+  "title": "Audit issue 2298: the Edge Lab on a phone held sideways",
+  "was": "True: turned on its side, the Edge Lab can stand partly under the notch. Upright there is nothing to see.",
+  "now": "Nothing stands under the notch. Football has no such part.",
+  "file": "index.html",
+  "has": [
+   "max(10px, env(safe-area-inset-left, 0px));"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1138,
+  "title": "Audit issue 2335: the error button before the page is ready",
+  "was": "True: a tap in the first moment of loading writes one error in the log. Nothing else happens.",
+  "now": "It does nothing instead of failing.",
+  "file": "index.html",
+  "has": [
+   "onclick=\"if (window.AFDB && AFDB.open) AFDB.open();\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1139,
+  "title": "Audit issue 2336: won and lost in the log of past matches",
+  "was": "True: many style lines for the report tables never work, because a stronger general rule wins. So win and loss have no colour there.",
+  "now": "They are green and red again. The rest of that table stays as the owner knows it.",
+  "file": "index.html",
+  "has": [
+   "\"color: var(--win-text) !important;\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1140,
+  "title": "Audit issue 1063: games already used in a random code",
+  "was": "The number of games already used can be too low.",
+  "now": "They count under both of their numbers. Football books one slip at a time.",
+  "file": "index.html",
+  "has": [
+   "return !!(g && (RND.used[bookIdOf(g)] || RND.used[g.key]));"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1141,
+  "title": "Audit issue 2106: the number box of the random codes and a screen reader",
+  "was": "True: only the hidden name for screen readers stays the old one.",
+  "now": "It has the name of what it does now. Football books one slip at a time.",
+  "file": "index.html",
+  "has": [
+   "nEl.setAttribute(\"aria-label\", what);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1142,
+  "title": "Audit issue 2107: Show games when the next code comes in",
+  "was": "True: an opened \"Show games\" closes when the next code comes in. A small annoyance.",
+  "now": "It stays open. Football books one slip at a time.",
+  "file": "index.html",
+  "has": [
+   "(open[c.code] ? \" open\" : \"\")"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1143,
+  "title": "Audit issue 2109: leagues that begin with a number or a sign",
+  "was": "True: leagues that start with a sign or a number have no letter to jump to. You can scroll and search.",
+  "now": "They stand together at the top, and the row of letters has a # for them.",
+  "file": "index.html",
+  "has": [
+   "((have[\"#\"] ? \"#\" : \"\") + \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\").split(\"\")"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1144,
+  "title": "Audit issue 2110: two high title rows on a full page",
+  "was": "True: with two very high title rows a row is fixed and freed again and again. The tables of now are lower.",
+  "now": "A row that does not fit is never fixed, so nothing jumps.",
+  "file": "index.html",
+  "has": [
+   "if (n && tall + bh > innerHeight * 0.35) continue;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1145,
+  "title": "Audit issue 2111: the refresh button in the middle of a full page",
+  "was": "True only when you drag the refresh button exactly to the middle of the screen.",
+  "now": "The colour of the page stays.",
+  "file": "index.html",
+  "has": [
+   "overlayAt(w / 4, h * 0.4, w, h)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1146,
+  "title": "Audit issue 2112: the lower edge behind a half see-through window",
+  "was": "True: behind a half see-through window the strip at the bottom is painted solid. Only the look.",
+  "now": "It is not painted solid.",
+  "file": "index.html",
+  "has": [
+   "if (p.length > 3 && !(p[3] >= 0.9)) return \"\";"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1147,
+  "title": "Audit issue 2114: a sign-up for notifications kept with a time to come",
+  "was": "True only on a phone whose clock was a long time in the future.",
+  "now": "The phone signs up again.",
+  "file": "index.html",
+  "has": [
+   "&& Date.now() >= s0.at /* a clock that was ahead */)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1148,
+  "title": "Audit issue 2377: too many requests while booking",
+  "was": "\"Too many requests\" from SportyBet is not read as a request limit. The known limit answers are caught earlier.",
+  "now": "The page waits; no game is called refused.",
+  "file": "new-worker.js",
+  "has": [
+   "/too many (requests|attempts)|rate.?limit|too frequent|slow down/.test("
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1149,
+  "title": "Audit issue 2458: a locked part called constructor",
+  "was": "True, but only for a locked part that is named \"constructor\" or \"__proto__\". There is none.",
+  "now": "It is watched like any other.",
+  "file": "tools/lock-inputs.mjs",
+  "has": [
+   "const out = Object.create(null), seen = Object.create(null);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1150,
+  "title": "Audit issue 2459: the two guards started through a link",
+  "was": "True: when the tool is started through a link to the folder it does nothing and says nothing. GitHub starts it the normal way, so the guard there works.",
+  "now": "They work, and never end green without looking.",
+  "file": "tools/lock-inputs.mjs",
+  "has": [
+   "fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1151,
+  "title": "Audit issue 2460: a locked note whose words are no words",
+  "was": "True: a note whose title is a number passes. All notes of now are text.",
+  "now": "It is refused.",
+  "file": "tools/locked-notes.mjs",
+  "has": [
+   "[x.title, x.was, x.now].some((v) => typeof v !== \"string\" || !v.trim())"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1152,
+  "title": "Audit issue 2461: a locked note that names a folder",
+  "was": "True, I ran it: a note that points at a folder stops the check with an error. It still fails loudly, only less clearly.",
+  "now": "It is told like a missing file.",
+  "file": "tools/locked-notes.mjs",
+  "has": [
+   "let t = null; try { t = "
   ],
   "test": "tests/list-fixes.test.mjs"
  }
