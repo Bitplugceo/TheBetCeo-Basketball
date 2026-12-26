@@ -5816,7 +5816,7 @@ Behaviour test: `tests/list-fixes.test.mjs`
 
 **#1081 Audit issue 1553: the PIN typed from another website**  
 Before: Another website could send wrong PINs in your browser and make you wait. It can not find your PIN that way.  
-Now: It works on the engine's own page and in its own jobs only; another page gets no try and no answer.  
+Now: It works on the engine's own page, on the copy of that page which this server hands out, and in its own jobs only; another page gets no try and no answer.  
 Where: `new-worker.js`  
 Behaviour test: `tests/list-fixes.test.mjs`
 
