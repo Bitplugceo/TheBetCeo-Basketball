@@ -4655,3 +4655,99 @@ Before: If the pick changes while your settle window is open, your result is los
 Now: The result goes to the pick as it is now; when it is gone, that is said.  
 Where: `index.html`  
 Behaviour test: `tests/list-fixes.test.mjs`
+
+**#888 Audit issue 1530: the word TEST on the head-to-head box**  
+Before: The heading still says "H2H TEST", though these boxes count in the prediction. The same in all five engines.  
+Now: It is called H2H: these games count in the prediction.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#889 Audit issue 1579: a match that was called off and planned again**  
+Before: A match that was called off and then planned again stays "void" in the line history until it is over.  
+Now: It is open again as soon as the board shows it for later. Football has the same fault, but there the file is a locked input: it waits for the word of the owner.  
+Where: `tools/line-history-job.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#890 Audit issue 1626: the lock in Auto Parlay**  
+Before: In Auto Parlay the first pick of every match shows the lock 🔒, also when the engine gave that match no lock.  
+Now: A game without a lock shows none. Football has no lock pick.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#891 Audit issue 1627: games that failed, after a run**  
+Before: When a run is over, the matches that failed disappear from the table, and you do not see why.  
+Now: They stay in the table with their reason. American football and baseball had this right already; football has no such run.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#892 Audit issue 1629: looking at the list of leagues**  
+Before: After "Forget", opening and closing the league list without a change fills the table again.  
+Now: Without a change it does not fill a table that was emptied. Football has no such button.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#893 Audit issue 1665: a background run that could not load any match**  
+Before: The background run ends green when it could not load any match.  
+Now: It ends red and says why. Football has another run, which says it already.  
+Where: `tools/run-end.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#894 Audit issue 1937: the question about the rest of the games**  
+Before: True: the old button "Book the remaining 3" stays there after you switch to Split and can then book another number than it says.  
+Now: It goes when the way or the number is changed. Football does not book splits.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#895 Audit issue 1938: the count after a booking**  
+Before: True: when SportyBet refuses a game during the booking, the message still counts it. The codes themselves are right, the numbers in the text are not.  
+Now: A game that SportyBet refused is counted neither as booked nor as left over. Football does not book splits.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#896 Audit issue 1941: a PIN that is no PIN**  
+Before: True and it matters: a PIN secret that is set but not 4 to 8 digits (a letter, a space inside, 3 digits) counts as "no PIN", so the engine stands open and says nothing.  
+Now: When the saved PIN is not 4 to 8 digits the engine stays shut and says so; a space around a good PIN does no harm.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#897 Audit issue 1944: the box of a NO PLAY**  
+Before: True and you can see it: tap a NO PLAY in tennis and the box shows the win chance but leaves out the real reason ("low confidence", "line not yet verified").  
+Now: It gives the win chance and also the reason.  
+Where: `shared/table-view.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#898 Audit issue 1945: Clear while a league is loading**  
+Before: True: tap Clear while a league is being loaded and its games come back into the cleared list.  
+Now: The games that were on their way stay out. Football has no such list.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#899 Audit issue 1967: a read of the large storage that breaks off**  
+Before: True: if the big storage breaks off in the middle of reading, right after the small note was lost, the values it did not reach are thrown away for good. It is rare, but what is lost does not come back.  
+Now: Nothing is thrown away on the strength of a part.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#900 Audit issue 2040: unlocked in another tab**  
+Before: True and still live, but small: when you unlock the engine in one tab, another tab that stands on the PIN screen stays there until you load it again. Their text only says how to test it.  
+Now: A tab that stands on the PIN screen opens too.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#901 Audit issue 2091: the fault of the line recorder after midnight**  
+Before: After midnight the line recorder still shows yesterday's error as today's.  
+Now: A fault of yesterday is not shown as one of today.  
+Where: `worker/bb-line-history.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#902 Audit issue 2100: a split into more codes than the list holds**  
+Before: True: a split into more than 60 codes pushes its own first codes out of the list, and they stand nowhere else. It needs a very big slip.  
+Now: The codes of the newest split all stay. Football does not book splits.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#903 Audit issue 2141: requests that hang**  
+Before: Partly done: the league records already stop waiting after 15 seconds (locked note 219). The saved predictions and the minimum edges still wait without an end on a bad connection.  
+Now: A request to the engine that has no limit of its own is given up after 90 seconds; the saved predictions and the learnt edges after 15.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`

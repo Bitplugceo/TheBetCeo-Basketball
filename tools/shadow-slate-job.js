@@ -254,7 +254,7 @@ async function main() {
   if (process.env.BB_SHADOW_OUT) fs.writeFileSync(process.env.BB_SHADOW_OUT, JSON.stringify({ status, pageErrors }, null, 2));
   if (status.reconstruct) return 0;
   const ended = (status.games || []).filter(g => g.outcome !== "DRY_RUN"), V = status.vault || {}, S = status.settle && status.settle.upload || {};
-  return endRun({ dry: process.env.BB_SHADOW_DRY === "1", started: !(status.errors || []).some(e => /did not finish booting/.test(String(e))), games: ended.length, errors: ended.filter(g => g.outcome === "ERROR").length,
+  return endRun({ dry: process.env.BB_SHADOW_DRY === "1", started: !(status.errors || []).some(e => /did not finish booting/.test(String(e))), unread: leagues.length && leagues.every(k => status.leagues[k].errors && !status.leagues[k].fixtures) ? (status.errors || [])[0] || "every league failed" : "", games: ended.length, errors: ended.filter(g => g.outcome === "ERROR").length,
     saves: [{ what: "predictions", made: status.captured, kept: (status.uploadedImmediately || 0) + (V.uploaded || 0), why: V.lastError }, { what: "settled records", made: S.failed, kept: S.uploaded, why: S.lastError }] });
 }
 

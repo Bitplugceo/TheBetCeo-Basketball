@@ -75,7 +75,8 @@ export function foldPiece(st, piece) {
       const id = String(g.i), x = gameAt(st, id, g.t), final = !!g.r && (FINAL.has(g.s) || g.ms === "result");
       x.t = g.t; if (g.h[0]) { x.hn = g.h; x.an = g.a; } if (!x.h) { x.h = g.h[0]; x.a = g.a[0]; x.l = g.l; x.c = g.c; x.li = g.li; }
       for (const k of ["hi", "ai", "si", "w", "ng"]) if (g[k] != null) x[k] = g[k];
-      if (final) x.r = { s: g.s, r: g.r, p: g.p, ot: g.ot, at: piece.at }; else if (!x.r) x.st = [g.s, g.ms || null, piece.at];
+      /* LOCKED NOTE #889: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (final) x.r = { s: g.s, r: g.r, p: g.p, ot: g.ot, at: piece.at }; else { if (g.t > piece.at) delete x.r; /* planned again for later: it is no longer over */ if (!x.r) x.st = [g.s, g.ms || null, piece.at]; }
       used++; continue;
     }
     if (!(g.t > piece.at)) continue;

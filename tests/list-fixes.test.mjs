@@ -1,4 +1,20 @@
 /* Checks for the fixes made from the owner's list of 2,475 issues ("Audit issue N" in LOCKED-NOTES.md). Made-up data only, nothing is sent anywhere. */
+/* LOCKED NOTE #903 (LOCKED #903): issue 2141, requests that hang. */
+/* LOCKED NOTE #902 (LOCKED #902): issue 2100, a split into more codes than the list holds. */
+/* LOCKED NOTE #901 (LOCKED #901): issue 2091, the fault of the line recorder after midnight. */
+/* LOCKED NOTE #900 (LOCKED #900): issue 2040, unlocked in another tab. */
+/* LOCKED NOTE #899 (LOCKED #899): issue 1967, a read of the large storage that breaks off. */
+/* LOCKED NOTE #898 (LOCKED #898): issue 1945, Clear while a league is loading. */
+/* LOCKED NOTE #897 (LOCKED #897): issue 1944, the box of a NO PLAY. */
+/* LOCKED NOTE #896 (LOCKED #896): issue 1941, a PIN that is no PIN. */
+/* LOCKED NOTE #895 (LOCKED #895): issue 1938, the count after a booking. */
+/* LOCKED NOTE #894 (LOCKED #894): issue 1937, the question about the rest of the games. */
+/* LOCKED NOTE #893 (LOCKED #893): issue 1665, a background run that could not load any match. */
+/* LOCKED NOTE #892 (LOCKED #892): issue 1629, looking at the list of leagues. */
+/* LOCKED NOTE #891 (LOCKED #891): issue 1627, games that failed, after a run. */
+/* LOCKED NOTE #890 (LOCKED #890): issue 1626, the lock in Auto Parlay. */
+/* LOCKED NOTE #889 (LOCKED #889): issue 1579, a match that was called off and planned again. */
+/* LOCKED NOTE #888 (LOCKED #888): issue 1530, the word TEST on the head-to-head box. */
 /* LOCKED NOTE #887 (LOCKED #887): issue 1242, a pick that changes while your settle window is open. */
 /* LOCKED NOTE #886 (LOCKED #886): issue 1241, a match without a result. */
 /* LOCKED NOTE #885 (LOCKED #885): issue 1224, locking the engine in another tab. */
@@ -331,7 +347,7 @@ if (there("tools/engine-lock.client.js")) for (const t of [file("tools/engine-lo
   same("a pick that went to a whole line can give the money back, and it is said", [h.best.pPush, S.moved([{ game: h }], () => "G")], [null, ["G: OVER 44.5 → OVER 44 (money back when it lands exactly on it)"]]); same("on another half line it can not", [k.best.pPush, S.moved([{ game: k }], () => "G")], [0, ["G: OVER 44.5 → OVER 43.5"]]); }
 /* split and shuffle */
 if (html.includes("function multiBegin()")) { const mk = (mode, val) => { const B = {}, el = (id) => B[id] || (B[id] = { value: "", textContent: "", innerHTML: "", disabled: false, style: {}, classList: { toggle() {} }, setAttribute() {} }), ctx = { tableSel: [1] }; el("apMultiN").value = val;
-    const f = new Function("$", "ctx", "RND", "makeSlipSnapshot", "slipSnapshotKey", "bindCopyBox", "updateMultiHint", "rndSave", "var multiMode = " + JSON.stringify(mode) + ";" + ["multiKey", "multiN", "setMultiN", "setMultiMode", "multiBegin", "multiGoText", "multiEnd"].map((n) => (html.includes("function " + n + "(") ? text(n) : "")).join("\n") + "return { begin: multiBegin, end: multiEnd, mode: setMultiMode, n: multiN };")(el, ctx, { splitN: 8, randN: 3 }, () => [1], () => "k", () => {}, () => {}, () => {}); return Object.assign(f, { B, ctx }); };
+    const f = new Function("$", "ctx", "RND", "makeSlipSnapshot", "slipSnapshotKey", "bindCopyBox", "updateMultiHint", "rndSave", "var multiMode = " + JSON.stringify(mode) + ";" + ["askGone", "multiKey", "multiN", "setMultiN", "setMultiMode", "multiBegin", "multiGoText", "multiEnd"].map((n) => (html.includes("function " + n + "(") ? text(n) : "")).join("\n") + "return { begin: multiBegin, end: multiEnd, mode: setMultiMode, n: multiN };")(el, ctx, { splitN: 8, randN: 3 }, () => [1], () => "k", () => {}, () => {}, () => {}); return Object.assign(f, { B, ctx }); };
   { const M = mk("split", "8"); M.B.apMultiGo = Object.assign(M.B.apMultiGo || {}, { textContent: "✂️ Split & book", classList: { toggle() {} } }); const m = M.begin(); M.mode("rand"); M.end(m); same("after a booking the button names what it will do", M.B.apMultiGo.textContent, "🔀 Shuffle & book"); }
   { const M = mk("split", "8"); M.ctx.bookBusy = true; const r = M.begin(); ok("a tap while another booking runs is answered", r === null && /still running/.test((M.B.apSplitOut || {}).innerHTML || "")); }
   same("an empty box keeps the number it had", [mk("split", "").n(), mk("rand", "").n(), mk("split", "5").n()], [8, 3, 5]);
@@ -450,4 +466,53 @@ if (/function applyManualSettlementToTrackedPick\(/.test(html)) { const said = [
 if (/function reportText\(/.test(html)) { const f = (on, t) => use(["reportText"], { isTrackerReportView: () => on, document: { getElementById: () => ({ innerText: t }) } }).reportText(); ok("the copy of the report holds the report", /Win rate 55%/.test(f(true, "Win rate 55%")) && f(false, "x") === "" && /reportText\(\) \+/.test(html)); }
 if (there("worker/picks.js") && !there("app/phone.html")) { const P = await import("../worker/picks.js"), af = /TT_BUCKET/.test(file("worker/store.js")), env = { [af ? "TT_BUCKET" : "BZ_BUCKET"]: bucket() }, now = Date.now(), D = 864e5; await P.picksPost(new Request("https://x/", { method: "POST", body: JSON.stringify({ deleted: [{ sig: "old|ft", at: now - 1000, eventDate: now - 25 * D }] }) }), env); const u = new URL("https://x/?since=" + (now - 9 * D)), r = await P.picksGet(new Request(u), u, env); same("an old pick that was deleted is told to every phone", r.body.deleted, [{ sig: "old|ft", at: now - 1000 }]); same("deletions older than 30 days go", Object.keys(P.keepGone({ a: now - 31 * D, b: now }, [], now)), ["b"]); }
 if (there("tools/backtest-core.mjs") && /part of parts/.test(file("tools/backtest-core.mjs"))) ok("the big test keeps a whole week with one thread", /if \(Math\.floor\([pm]\.t \/ \(7 \* DAY\)\) % parts !== part/.test(file("tools/backtest-core.mjs")));
+
+/* a PIN that is no PIN never leaves the engine open */
+if (there("worker/engine-lock.js")) { const { createEngineLock } = await import("../worker/engine-lock.js"), L = createEngineLock({ salt: "t", pinVars: ["ENGINE_PIN"] }), ask = async (pin, path, o) => { const u = new URL("https://x.test" + path); return (await (await L.route(new Request(u, o), { ENGINE_PIN: pin }, u)).json()); }, post = { method: "POST", body: '{"pin":"12a4"}' };
+  const shut = async (pin) => { const u = new URL("https://x.test/any"), q = new Request(u), g = await L.gate(q, { ENGINE_PIN: pin }, u); return !!g.response; };
+  same("a PIN that is no PIN: the engine is shut, without a PIN it is open", [await shut("12a4"), await shut("123"), await shut(" "), await shut("")], [true, true, false, false]);
+  const c = await ask("12a4", "/lock/v1/check"), un = await ask("12a4", "/lock/v1/unlock", post); same("and the server says so", [c.configured, c.valid, un.ok, un.error], [true, false, false, "pin_not_4_to_8_digits"]);
+  const env = { ENGINE_PIN: "abc" }, t = await L.makeToken(env, Date.now()); ok("no token opens it", !(await (await L.route(new Request("https://x.test/lock/v1/check"), env, new URL("https://x.test/lock/v1/check?token=" + t.token))).json()).valid); }
+if (there("new-worker.js") && /function bbPinBad/.test(file("new-worker.js"))) { const N = "new-worker.js", answer = (o, s) => ({ s, o }), f = part(N, ["bbPinOf", "bbPinBad", "bbLockRoute"], { jsonResponse: answer, bbLockTokenValid: async () => true }), ask = async (pin, path, o) => { const u = new URL("https://x.test" + path); return (await f.bbLockRoute(new Request(u, o), { BB_ENGINE_PIN: pin }, u)).o; };
+  const c = await ask("12a4", "/lock/v1/check"), un = await ask("12a4", "/lock/v1/unlock", { method: "POST", body: "{}" }), no = await ask("", "/lock/v1/check"); same("a PIN that is no PIN: the engine is shut and the server says so", [c.configured, c.valid, un.error, no.configured], [true, false, "pin_not_4_to_8_digits", false]);
+  same("a PIN with a space behind it is the PIN", [f.bbPinOf({ BB_ENGINE_PIN: "9999 " }), f.bbPinBad({ BB_ENGINE_PIN: "9999 " }), f.bbPinBad({})], ["9999", false, false]);
+  if (/function ihPinConfigured/.test(file(N))) ok("every request is refused then", part(N, ["bbPinOf", "bbPinBad", "ihPinConfigured"]).ihPinConfigured({ BB_ENGINE_PIN: "12a4" })); else ok("every request is refused then", has("if (!bbPinOf(env) && !bbPinBad(env)) return null;", file(N))); }
+ok("the PIN screen says what is wrong with the saved PIN", has("The PIN saved on the server is not 4 to 8 digits. Save a new one"));
+ok("unlocked in another tab: this tab opens too", /window\.addEventListener\("storage", function ?\(e\) \{ if \(e\.key (!== KEY|=== LOCK_TOKEN_KEY)/.test(html));
+
+/* the reason of a NO PLAY */
+{ const w = file("shared/table-view.js"), i = w.indexOf("var out = [], said = "), line = w.slice(i, w.indexOf("\n", i)).split(", h = x.h2h")[0] + ";", r = (t) => new Function("x", line + " return r;")({ noPlay: t }); same("the box of a NO PLAY gives the win chance and the reason", r("A: win chance 53.0%, needs 53.0%. No pick: low confidence."), "A: win chance 53.0%, needs 53.0%. No pick: low confidence"); same("one sentence stays one sentence", r("NO PLAY — the line is gone. Something else."), "the line is gone"); }
+
+/* booking and Auto Parlay */
+if (/function askGone\(/.test(html)) { const go = (partial, busy) => { const o = { innerHTML: "x", querySelector: () => (partial ? {} : null) }; use(["askGone"], { $: () => o, ctx: { multiBusy: busy } }).askGone(); return o.innerHTML; }; same("a question about the rest goes when the way or the number changes, anything else stays", [go(true, false), go(true, true), go(false, false)], ["", "x", "x"]);
+  same("it is asked for in both places", [/askGone\(\); multiMode = /.test(html), /function setMultiN\(n\) \{ if \(multiMode && Number\(n\) !== RND\[multiKey\(\)\]\) askGone\(\);/.test(html)], [true, true]);
+  same("a game that SportyBet refused is counted neither as booked nor as left over", [html.split("var left = pool.length - asked;").length, html.split("(accepted.length - gone) + ").length, html.split("gone += ch.length - booked.legs.length;").length], [2, 2, 2]);
+  const K = use(["bkKeep"], { BK_MAX: 60 }).bkKeep, l = (n, b) => Array.from({ length: n }, (_x, i) => ({ code: b + i, batch: b })); same("the codes of one big split all stay, older ones make room", [K(l(10, "a").concat(l(75, "b"))).length, K(l(75, "b"))[0].code, K(l(50, "a").concat(l(20, "b"))).length, K([]).length], [75, "b0", 60, 0]);
+  const m = /async function discover\(league, dk\) \{[\s\S]{0,1800}?if \(turn !== ctx\.clears\) return 0;/.exec(html); ok("games that were on their way when the list was cleared stay out", !!m && /ctx\.clears = \(ctx\.clears \|\| 0\) \+ 1; S\.cfg = freshCfg\(\);/.test(html));
+  /* a game without a lock shows none; what failed stays with its reason; looking changes nothing */
+  ok("a game without a lock shows none", /a game without a lock shows none/.test(html)); ok("what failed stays in the table when the run is over", !/if \(!ctx\.running \|\| ctx\.fullView === true\) return \[\];/.test(html));
+  ok("looking at the list of leagues without a change does not fill an emptied table", has('if (ctx.leaguesWere !== S.cfg.leagues.slice().sort().join("|")) S.run.forgot = 0;')); }
+ok("the word TEST is gone from the H2H box", !/H2H TEST/.test(html));
+
+/* storage */
+if (there("shared/phone-room.js")) { const w = file("shared/phone-room.js"); same("a read of the large storage that broke off throws nothing away", [/t\.onerror = t\.onabort = function \(\) \{ out\.cut = true; res\(out\); \}/.test(w), /if \(lost && !all\.cut\) \{/.test(w)], [true, true]); } else ok("a read of the large storage that broke off is read again", has("if (!all && window.indexedDB) setTimeout(lateHydrateBig, 3e3);"));
+if (there("worker/store.js")) { const S = await import("../worker/store.js"), w = file("worker/store.js"), name = /env\.(\w+_BUCKET)/.exec(w)[1]; let n = 0; const b = (cut) => ({ get: async () => { n++; if (n <= cut) throw new Error("cut"); return { etag: "e", text: async () => '{"a":1}' }; } }); const one = await S.getJson({ [name]: b(1) }, "k", null); n = 0; let threw = false; try { await S.getJson({ [name]: b(9) }, "k", null); } catch (_e) { threw = true; } same("a read that breaks off is tried once more, then it is a failure", [one.value, threw, n], [{ a: 1 }, true, 2]);
+  const fn = ["updateJson", "change", "mutate"].map((k) => S[k]).find(Boolean); if (fn) { const store = bucket(); let bad1 = 1; const put = store.put.bind(store); store.put = async (...a) => { if (bad1-- > 0) throw new Error("cut"); return put(...a); }; await fn({ [name]: store }, "k", () => ({ b: 2 }), {}); same("a write that breaks off is tried again too", (await S.getJson({ [name]: store }, "k", null)).value, { b: 2 }); } else ok("a write that breaks off is tried again too", /a write that breaks off is tried again too/.test(w)); }
+
+/* leagues */
+if (there("worker/league-trust.js")) { const { evaluateLeagues, leagueStats } = await import("../worker/league-trust.js"), now = Date.now(), H = 36e5, P = (n, wins, from, step) => Array.from({ length: n }, (_x, i) => ({ lg: "X", play: true, win: i < wins, t: from + i * step }));
+  const old = P(60, 20, now - 300 * H, H), fresh = P(12, 9, now - 40 * H, H), rel = now - 50 * H, was = { leagues: { X: { state: "ok", since: 0, releasedAt: rel } } };
+  same("a league that earned its way back is not paused for its old losses", [evaluateLeagues(old.concat(fresh), was, now).leagues.X.state, evaluateLeagues(old.concat(fresh), { leagues: { X: { state: "ok", since: 0 } } }, now).leagues.X.state], ["ok", "paused"]);
+  const go = evaluateLeagues(old.concat(P(30, 25, now - 40 * H, H)), { leagues: { X: { state: "probation", since: rel } } }, now).leagues.X; same("the time it came back is kept", [go.state, go.releasedAt], ["ok", rel]);
+  const again = evaluateLeagues(old.concat(P(30, 5, now - 40 * H, H)), was, now).leagues.X; same("new losses pause it again", [again.state, again.releasedAt], ["paused", undefined]);
+  const s = leagueStats(P(30, 13, now - 99 * H, H)); ok("a league is judged on the real number, not on the rounded one", s.raw.hi !== s.hi && Math.abs(s.raw.hi - s.hi) < 6e-4 && !("raw" in JSON.parse(JSON.stringify(s))));
+  const few = evaluateLeagues(P(3, 2, now - 9 * H, H), { leagues: { X: { state: "trusted", since: 0 } } }, now); ok("the log says when a league falls back to new", few.leagues.X.state === "new" && few.log.length === 1 && /too few to judge/.test(few.log[0].why)); }
+
+/* the lines */
+{ const f = there("worker/lines.js") ? "../worker/lines.js" : "../worker/bb-line-history.js", M = await import(f), w = file(f.slice(3)); ok("a fault of yesterday is none of today", /oks: 0, err: undefined, errAt: undefined/.test(w));
+  if (M.linesTick) { const b = bucket(), t0 = Date.UTC(2027, 0, 5, 23, 0); await M.linesTick({}, b, t0, async () => ({ error: "bad_key" })); const st = () => JSON.parse([...b.m.values()].map((v) => v[0]).find((x) => /"cb"/.test(x) && /"tries"/.test(x))).cb; const a = st(); await M.linesTick({}, b, t0 + 3 * 36e5, async () => ({ text: "{}" })); const c = st(); same("the notes of a new day begin without the old fault", [a.err, c.err, c.oks], ["bad_key", undefined, 1]); if (/s\.readAt = now/.test(w)) ok("the time of the last answer is noted", c.readAt === t0 + 3 * 36e5); } }
+if (there("tools/run-end.js")) { const w = file("tools/run-end.js"); ok("a run that could not read the list of games is red", /if \(r\.unread && !\(Number\(r\.games\) > 0\)\) return "The list of games could not be read: "/.test(w)); }
+if (!there("app/phone.html")) ok("a cancelled game says VOID in Results too", has('status: TableView.isVoid(p) ? "void" :'));
+{ const stand = { setTimeout: (f, ms) => setTimeout(f, ms / 9000), AbortController }, bb = !there("tools/engine-lock.client.js") || /BB_LOCK_TOKEN_V2/.test(html), L = bb ? use(["limited"], stand).limited : part("tools/engine-lock.client.js", ["limited"], stand).limited, own = new AbortController().signal, x = L("https://x.test/", { method: "POST" }); await wait(40);
+  same("a request without a limit of its own is given up, one with a limit keeps its own", [x.method, x.signal.aborted, x.signal.reason && x.signal.reason.message, L("https://x.test/", { signal: own }).signal === own], ["POST", true, "no answer in time", true]); }
 console.log(good + " passed, " + bad + " failed"); process.exit(bad ? 1 : 0);

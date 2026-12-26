@@ -4705,6 +4705,9 @@ function bbLockSameHex(a, b) {
 }
 /* Design: The PIN lives only in the worker's secrets; the unlock token is signed with a random secret and never reveals
    it. */
+/* the PIN of the engine, without spaces around it. A PIN is saved but it is no PIN (not 4 to 8 digits): the engine stays shut and says so, it never stands open without a word */
+function bbPinOf(env) { const p = String(env && env.BB_ENGINE_PIN || "").trim(); return /^\d{4,8}$/.test(p) ? p : ""; }
+function bbPinBad(env) { return !bbPinOf(env) && String(env && env.BB_ENGINE_PIN || "").trim() !== ""; }
 function bbLockSigningKey(env) {
   const k = env && typeof env.BB_LOCK_SIGNING_KEY === "string" ? env.BB_LOCK_SIGNING_KEY.trim() : "";
   return k.length >= 32 ? k : "";
@@ -4712,7 +4715,7 @@ function bbLockSigningKey(env) {
 async function bbLockKeyText(env) {
   const k = bbLockSigningKey(env);
   if (!k) return "";
-  return k + "|" + await bbLockSha256Hex("bb-pin|" + String(env.BB_ENGINE_PIN)) + "|bb-lock-v4";
+  return k + "|" + await bbLockSha256Hex("bb-pin|" + bbPinOf(env)) + "|bb-lock-v4";
 }
 async function bbLockMakeToken(env, nowMs) {
   const keyText = await bbLockKeyText(env);
@@ -4722,6 +4725,7 @@ async function bbLockMakeToken(env, nowMs) {
   return { token: body + "." + await bbLockHmacHex(keyText, body), exp: exp };
 }
 async function bbLockTokenValid(env, token, nowMs) {
+  if (bbPinBad(env)) return false;
   const m = /^v4\.(\d{10,16})\.([0-9a-f]{64})$/.exec(String(token || ""));
   if (!m) return false;
   const exp = Number(m[1]);
@@ -4731,16 +4735,17 @@ async function bbLockTokenValid(env, token, nowMs) {
   return bbLockSameHex(m[2], await bbLockHmacHex(keyText, "v4." + m[1]));
 }
 async function bbLockGate(request, env, url, lkParam) {
-  if (!(env && typeof env.BB_ENGINE_PIN === "string" && /^\d{4,8}$/.test(env.BB_ENGINE_PIN))) return null;
+  /* LOCKED NOTE #896: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (!bbPinOf(env) && !bbPinBad(env)) return null;
   if (request.method === "OPTIONS" || url.pathname.indexOf("/lock/v1/") === 0) return null;
   const tok = String(lkParam || request.headers.get("X-Engine-Proxy-Token") || "");
   const now = Date.now();
   const okCache = globalThis.__bbLockOk || (globalThis.__bbLockOk = new Map());
   const hit = okCache.get(tok);
-  if (tok && hit && hit.exp > now && hit.pin === env.BB_ENGINE_PIN) return null;
+  if (tok && hit && hit.exp > now && hit.pin === bbPinOf(env)) return null;
   if (tok && await bbLockTokenValid(env, tok, now)) {
     if (okCache.size > 200) okCache.clear();
-    okCache.set(tok, { exp: Number(tok.split(".")[1]) || 0, pin: env.BB_ENGINE_PIN });
+    okCache.set(tok, { exp: Number(tok.split(".")[1]) || 0, pin: bbPinOf(env) });
     return null;
   }
   return new Response(JSON.stringify({ ok: false, error: "pin_required", locked: true }), {
@@ -4750,14 +4755,15 @@ async function bbLockGate(request, env, url, lkParam) {
 }
 async function bbLockRoute(request, env, url) {
   const now = Date.now();
-  const configured = !!(env && typeof env.BB_ENGINE_PIN === "string" && /^\d{4,8}$/.test(env.BB_ENGINE_PIN));
+  const bad = bbPinBad(env), configured = bad || !!bbPinOf(env);
   const noStore = { "Cache-Control": "no-store" };
   if (url.pathname === "/lock/v1/check") {
     if (!configured) return jsonResponse({ ok: true, configured: false }, 200, noStore);
-    return jsonResponse({ ok: true, configured: true, valid: await bbLockTokenValid(env, url.searchParams.get("token"), now) }, 200, noStore);
+    return jsonResponse({ ok: true, configured: true, valid: !bad && await bbLockTokenValid(env, url.searchParams.get("token"), now) }, 200, noStore);
   }
   if (url.pathname !== "/lock/v1/unlock" || request.method !== "POST") return jsonResponse({ ok: false, error: "not_found" }, 404, noStore);
   if (!configured) return jsonResponse({ ok: false, configured: false }, 200, noStore);
+  if (bad) return jsonResponse({ ok: false, configured: true, error: "pin_not_4_to_8_digits" }, 503, noStore);
   let body = null;
   try { body = JSON.parse((await request.text()).slice(0, 200)); } catch (_e) { body = null; }
   const pin = String(body && body.pin || "");
@@ -4780,7 +4786,7 @@ async function bbLockRoute(request, env, url) {
     const nextDay = Date.parse(new Date(now).toISOString().slice(0, 10) + "T00:00:00Z") + 86400000;
     return jsonResponse({ ok: false, configured: true, locked: true, retryInMs: nextDay - now }, 429, noStore);
   }
-  const good = /^\d{4,8}$/.test(pin) && bbLockSameHex(await bbLockSha256Hex("bb-pin|" + pin), await bbLockSha256Hex("bb-pin|" + env.BB_ENGINE_PIN));
+  const good = /^\d{4,8}$/.test(pin) && bbLockSameHex(await bbLockSha256Hex("bb-pin|" + pin), await bbLockSha256Hex("bb-pin|" + bbPinOf(env)));
   if (good) { try { await sbGateCall(env, { op: "pinguard", mode: "release", max: BB_LOCK_DAILY_WRONG_MAX }); } catch (_r) {} }
   if (good) {
     if (B) { try { await B.delete(failKey); } catch (_e) {} }
