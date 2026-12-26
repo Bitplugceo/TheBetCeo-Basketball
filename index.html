@@ -11211,13 +11211,12 @@ font-size: 16px;
 #bbEdgeLab .el-btn { margin-right: 6px; }</style> 
  <script>(function() {
 try {
-if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-document.documentElement.style.background = "#0c0c0c";
-document.documentElement.classList.add("dark-mode");
-document.addEventListener("DOMContentLoaded", function() {
-document.body.classList.add("dark-mode");
-});
-}
+    var mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    var apply = function (d) { document.documentElement.style.background = d ? "#0c0c0c" : ""; document.documentElement.classList.toggle("dark-mode", d); if (document.body) document.body.classList.toggle("dark-mode", d); };
+    if (mq) { apply(mq.matches); document.addEventListener("DOMContentLoaded", function () { apply(mq.matches); }); }
+    /* LOCKED NOTE #878: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (mq && mq.addEventListener) mq.addEventListener("change", function (e) { apply(e.matches); });
+    else if (mq && mq.addListener) mq.addListener(function (e) { apply(e.matches); });
 } catch (e) {}
 })();</script> 
  <style>.last5-label-note{font-size:10px;color:#777;font-weight:600;margin-left:3px;white-space:nowrap;}.l10-count-short{color:#e02020;}</style> 
@@ -33064,7 +33063,8 @@ let overallGood = false;
 /* LOCKED NOTE #325: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (g_bbTrackerSyncError || snap.saveFailureCount > 0) {
 overallStatus = "sync problem";
-} else if (snap.modelHealth) {
+/* LOCKED NOTE #876: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+} else if (snap.modelHealth && (snap.modelHealth.status === "degrading" || !(snap.errorCount > 0))) {
 overallStatus = snap.modelHealth.status;
 overallGood = overallStatus !== "degrading";
 } else if (snap.errorCount > 0) {
@@ -33278,7 +33278,8 @@ label: labelFn(key),
 }).filter(row => row.settled >= minSettled);
 }
 function statusFromTeamRow(row) {
-if (!row || Number(row.settled || 0) < 2) return "Building";
+/* LOCKED NOTE #875: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!row || Number(row.wins || 0) + Number(row.losses || 0) < 2) return "Building"; /* a push decides nothing */
 if (Number((row.winPct != null ? row.winPct : row.winRate) || 0) >= 70) return "Strong";
 if (Number((row.winPct != null ? row.winPct : row.winRate) || 0) <= 50) return "Watch";
 return "Steady";
@@ -60343,7 +60344,8 @@ border:1px solid var(--panel-border,#ccc);background:transparent;color:inherit;f
 display:flex;align-items:center;gap:12px;padding:13px 8px;
 border-bottom:1px solid var(--panel-border,#f0f0f0);font-size:14px;cursor:pointer;margin:0;
 }
-#apLeagueList input{width:20px;height:20px;margin:0;flex-shrink:0}
+/* LOCKED NOTE #880: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+#apLeagueList input{width:20px!important;height:20px!important;max-width:20px!important;max-height:20px!important;margin:0!important;flex-shrink:0}
 #apLeagueAZ{width:28px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:0;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
 #apLeagueAZ b{flex:1 1 0;min-height:0;display:flex;align-items:center;font-size:min(11px,2.6vh);line-height:1;padding:0 4px;color:#1a5fd0;cursor:pointer;font-weight:700}
 #apLeagueAZ b.off{color:#c3c6cc;pointer-events:none}
@@ -62876,7 +62878,7 @@ if (!S.cfg.leagues.length) {
 apIntentClear();
 return;
 }
-ctx.chkNote = "Continued automatically after the app was closed";
+ctx.chkDay = dayKeyOf(S.cfg.day); ctx.chkNote = "Continued automatically after the app was closed";
 runLoop(false).catch(function(e) {
 ctx.lastErr = String(e && e.message || e);
 render();
@@ -63146,8 +63148,9 @@ return b.dataset.r === (S.cfg.rankBy || "WIN");
 });
 $("apLeaguesBtn").textContent = S.cfg.leagues.length ? "Leagues (" + S.cfg.leagues.length + ")" : "Leagues";
 $("apStart").disabled = running || !S.cfg.leagues.length;
-$("apPause").disabled = !running;
-$("apStart").textContent = running ? "Running…" : c.pending ? "▶ Resume" : "▶ Predict";
+$("apPause").disabled = !running || !ctx.want;
+/* LOCKED NOTE #873: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+$("apStart").textContent = running ? ctx.want ? "Running…" : "Pausing…" : c.pending ? "▶ Resume" : "▶ Predict";
 var done = c.total - c.pending, pct = c.total ? Math.round(done / c.total * 100) : running ? 2 : 0;
 var status = $("apStatus");
 if (status) {
@@ -63156,7 +63159,8 @@ status.innerHTML = "<b>" + pct + "%</b> · " + done + "/" + c.total + " processe
 } else if (running && !c.total) {
 status.innerHTML = "<b>…</b> Discovering games in selected leagues…" + (ctx.lastErr ? " · ⚠ " + esc(ctx.lastErr) : "");
 } else if (c.total) {
-status.innerHTML = "<b>" + pct + "%</b> · " + done + "/" + c.total + " processed · ✅ " + c.play + " play · ⛔ " + c.noplay + " no play" + (c.nodata ? " · ⚠ " + c.nodata + " no data" : "") + (c.noline ? " · ⏭ " + c.noline + " no lines (skipped)" : "") + (c.gone ? " · 🚫 " + c.gone + " dropped (started / not in match list)" : "") + (c.error ? " · ❌ " + c.error + " failed" : "") + (ctx.chkNote ? " · 🔄 " + ctx.chkNote : "") + (ctx.lastErr ? " · ⚠ " + esc(ctx.lastErr) : "");
+/* LOCKED NOTE #874: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+status.innerHTML = "<b>" + pct + "%</b> · " + done + "/" + c.total + " processed · ✅ " + c.play + " play · ⛔ " + c.noplay + " no play" + (c.nodata ? " · ⚠ " + c.nodata + " no data" : "") + (c.noline ? " · ⏭ " + c.noline + " no lines (skipped)" : "") + (c.gone ? " · 🚫 " + c.gone + " dropped (started / not in match list)" : "") + (c.error ? " · ❌ " + c.error + " failed" : "") + (ctx.chkNote && ctx.chkDay === dayKeyOf(S.cfg.day) ? " · 🔄 " + ctx.chkNote : "") + (ctx.lastErr ? " · ⚠ " + esc(ctx.lastErr) : "");
 } else if (ctx.lastErr) {
 status.textContent = "Error: " + ctx.lastErr;
 } else {
@@ -64327,6 +64331,8 @@ var bw = $("apBookingsWrap");
 if (bw) bw.addEventListener("click", function(e) {
 var b = e.target && e.target.closest ? e.target.closest('[data-act="bk-clear"]') : null;
 if (!b) return;
+/* LOCKED NOTE #881: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (ctx.bookBusy || ctx.multiBusy) { root.alert("A booking is running. Clear the list when it is done."); return; }
 if (root.confirm("Clear all booked codes from this list? The codes stay valid on SportyBet; this only removes them from here.")) bkReset();
 });
 var sp = $("apSplitBtn"), sh = $("apShuffleBtn"), go = $("apMultiGo"), x = $("apMultiX"), mi = $("apMultiMinus"), pl = $("apMultiPlus"), inp = $("apMultiN"), rw = $("apRandWrap"), out = $("apSplitOut");
@@ -64364,6 +64370,7 @@ if (b) runRandom(true);
 if (rw) rw.addEventListener("click", function(e) {
 var b = e.target && e.target.closest ? e.target.closest('[data-act="rand-clear"]') : null;
 if (!b) return;
+if (ctx.bookBusy || ctx.multiBusy) { root.alert("A booking is running. Clear the list when it is done."); return; }
 if (root.confirm("Clear all random codes? The games used in them become available to the next shuffle again.")) {
 rndReset();
 var so = $("apSplitOut");
@@ -82536,10 +82543,11 @@ function row(lk) {
 }
 function base(lk) { var r = row(lk); return r && { n: r[0], ft: r[1] || 0, h1: r[2] || 0, h2: r[3] || 0, sd: r[4] || 0 }; }
 function fix(lk, r, eventId) { fixed = lk && eventId ? { lk: lk, row: Array.isArray(r) ? r : null, event: String(eventId) } : null; }
-/* resolves at once when the table is known; else it waits for the file, at most 8 seconds, and after a failure not again for five minutes */
+/* resolves at once when the table is known; else it waits for the file, at most 8 seconds. After a failure it is asked for again five seconds later, after three failures in a row not for five minutes */
 function ready() {
-  if (bases() || Date.now() - asked < 5 * 6e4) return Promise.resolve();
-  asked = Date.now(); return Promise.race([pull(true), new Promise(function (f) { setTimeout(f, 8000); })]);
+  /* LOCKED NOTE #877: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  var wait = function (ms) { return new Promise(function (f) { setTimeout(f, ms); }); }; if (bases() || st.fails >= 3 && Date.now() - asked < 5 * 6e4) return Promise.resolve();
+  var pause = busy ? 0 : Math.max(0, asked + 5e3 - Date.now()); return Promise.race([wait(pause).then(function () { asked = Date.now(); return pull(true); }), wait(8000)]);
 }
 function pull(force) {
   if (busy) return busy;
@@ -82551,9 +82559,9 @@ function pull(force) {
       /* LOCKED NOTE #708: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       var res = await fetch(base + "/evidence/v1/ratings", { signal: ctl.signal }); if (!res.ok) throw new Error("HTTP " + res.status);
       var file = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).json(); if (!file || file.v !== 1 || !file.leagues) throw new Error("not a ratings file");
-      st.file = file; st.at = Date.now(); st.error = null; st.newSeasons += seasons(file);
+      st.file = file; st.at = Date.now(); st.error = null; st.fails = 0; st.newSeasons += seasons(file);
       if (file.bases) try { localStorage.setItem(BASE_KEY, JSON.stringify({ at: file.at, b: file.bases })); } catch (_full) {}
-    } catch (e) { st.error = String(e && e.message || e); } finally { clearTimeout(stop); busy = null; }
+    } catch (e) { st.error = String(e && e.message || e); st.fails = (st.fails || 0) + 1; } finally { clearTimeout(stop); busy = null; }
     return st.file;
   })();
   return busy;
@@ -83210,7 +83218,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   if (typeof module === "object" && module.exports) module.exports = factory(); else root.SlipBook = factory();
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
-  var MAX = 20, OTHERS = 3, KEEP_MS = 30 * 6e4, bad = new Map(), WHY = "SportyBet does not take this selection now", LATE = "not checked in time, tap Book again",
+  var MAX = 20, KEEP_MS = 30 * 6e4, bad = new Map(), WHY = "SportyBet does not take this selection now", LATE = "not checked in time, tap Book again",
     LIMIT = 50, FULL = "one code holds at most " + LIMIT + " games. Use Split into codes; nothing was sent";
   /* did SportyBet say no to a selection? Not when it asked for a pause, when nobody answered or when the engine is locked. */
   function refused(js, status) {
@@ -83287,7 +83295,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   async function run(list, o) {
     var now = Date.now(), out = [], tries = 0, best = null, first = null, leave = function (v, why) { out.push(o.name(v) + " (" + why + ")"); };
     bad.forEach(function (t, k) { if (t < now) bad.delete(k); });
-    var others = function (v) { var l = []; try { l = o.others && o.others(v) || []; } catch (_o) {} return l.filter(function (x) { return !bad.has(keyOf(x)); }).slice(0, OTHERS); };
+    var others = function (v) { var l = []; try { l = o.others && o.others(v) || []; } catch (_o) {} return l.filter(function (x) { return !bad.has(keyOf(x)); }); };
     var legs = list.map(function (v) { if (!bad.has(keyOf(v))) return v; var x = others(v)[0]; if (!x) leave(v, WHY); return x; }).filter(Boolean);
     /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (!legs.length) { var none = new Error("SportyBet does not take any of these selections now"); none.out = out; throw none; }
@@ -83313,7 +83321,8 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
           var one = part[0], next = others(one), to = null; bad.set(keyOf(one), Date.now() + KEEP_MS);
           /* the line has moved: the same game on another line of now */
           for (var i = 0; i < next.length && !to && tries < MAX; i++) { if (bad.has(keyOf(next[i]))) continue; if (await ask(good.concat([next[i]]))) to = next[i]; else bad.set(keyOf(next[i]), Date.now() + KEEP_MS); }
-          found.push(one); if (!to) leave(one, WHY);
+          /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+          found.push(one); if (!to) leave(one, next.every(function (x) { return bad.has(keyOf(x)); }) ? WHY : LATE); /* every open line was asked for, or the questions were used up */
           rest = rest.filter(not(found)); if (to) { good = good.concat([to]); rest = good.concat(rest.filter(not(good))); legs = legs.filter(not(found)).concat([to]); }
           if (!rest.length || rest.length === good.length) break;
           if (tries >= MAX) { late = true; break; }
@@ -86732,7 +86741,7 @@ html.v4-flow #v4TopStrip{display:block}
       var reg = await swReg();
       if (!reg || !reg.pushManager) { push.on = false; push.err = "Background notifications need the Home Screen app (iPhone iOS 16.4 or newer)."; return false; }
       var s0 = saved(), sub = await reg.pushManager.getSubscription();
-      if (!force && sub && s0 && s0.ep === sub.endpoint && Date.now() - s0.at < 12 * 3600e3) { push.on = true; push.err = ""; return true; }
+      if (!force && sub && s0 && s0.ep === sub.endpoint && Date.now() - s0.at < 10 * 6e4) { push.on = true; push.err = ""; return true; }
       var k = await api("key"); if (!k || !k.key) { push.err = "The worker did not answer (" + (k && k.error || "network") + ")."; return false; }
       /* the key the phone was signed up with: the browser knows it, else our own note; when neither does, it signs up anew */
       /* LOCKED NOTE #842: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -86871,7 +86880,8 @@ html.v4-flow #v4TopStrip{display:block}
         if (!push.on) { msg.textContent = "Turning on…"; await ensurePush(true); sendWatch(); }
         if (push.on) {
           msg.textContent = "Asking the server to send a test…";
-          var r = await api("test", {});
+          /* LOCKED NOTE #882: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+          var r = await api("test", {}); if (!(r && r.ok) && await ensurePush(true)) r = await api("test", {}); /* the server had lost this phone: it is signed up again */
           msg.textContent = r && r.ok ? "Sent from the server ✓ — it also arrives with the app closed." : "The server could not deliver it (" + (r && (r.error || (r.codes || []).join(",")) || "?") + ").";
         } else { var ok = await show("test", NAME, "Notifications are working (in the app only).", "test"); msg.textContent = (ok ? "Shown in the app. " : "") + (push.err || "Background notifications are off."); }
       } finally { b.disabled = false; if (redraw) redraw(); }
@@ -87143,6 +87153,16 @@ html.v4-flow #v4TopStrip{display:block}
       return p;
     };
   }
+  /* no question to a server lasts for ever: one without its own limit is given up after 45 seconds, so that a sync that hangs never blocks the next one. While the PIN screen stands the time does not count */
+  (function () {
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (window.__fetchLimit || typeof window.fetch !== "function" || typeof AbortController !== "function") return; window.__fetchLimit = 45000; var open = window.fetch;
+    window.fetch = function (url, init) {
+      if (init && init.signal || url && typeof url === "object" && url.signal) return open.apply(this, arguments);
+      var stop = new AbortController(), timer = setTimeout(function end() { var pin = document.getElementById("engineLockOverlay"); if (pin && pin.classList && !pin.classList.contains("hidden")) timer = setTimeout(end, 5000); else stop.abort(); }, window.__fetchLimit), over = function () { clearTimeout(timer); };
+      var p = open.call(this, url, Object.assign({}, init, { signal: stop.signal })); if (p && typeof p.then === "function") p.then(function (r) { if (!r || !r.body) over(); }, over); return p;
+    };
+  })();
   function say(text, color) {
     var el = document.getElementById("trackerStatusLabel"), title = document.getElementById("trackerHeadTitle"); if (!el) return; clearTimeout(clear);
     el.textContent = text; el.style.color = color || ""; el.style.left = "50%"; if (title) title.style.visibility = "";

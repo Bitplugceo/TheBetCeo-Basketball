@@ -4517,3 +4517,111 @@ Before: Several GitHub jobs have no time limit; one that hangs runs for up to 6 
 Now: Every job and every question to a server has a time limit.  
 Where: `.github/workflows/deploy-worker.yml`  
 Behaviour test: `tests/list-fixes.test.mjs`
+
+**#865 Audit issue 517: the two halves of a Cloudbet record**  
+Before: When two halves of a Cloudbet history are joined in the wrong order, the older half is thrown away.  
+Now: They are joined in the right order, whichever comes first, so the older half is kept. Football's file is a locked input: that waits for the owner.  
+Where: `tools/line-history-job.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#866 Audit issue 522: the good last looks in the recorder's report**  
+Before: A figure in the recorder's report counts a look after the start as a good last look.  
+Now: A look after the start is not counted as one. Football's file is a locked input: that waits for the owner.  
+Where: `tools/line-history-job.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#867 Audit issue 559: the meetings in the settings test**  
+Before: In a test of settings, "the last 5 meetings" can hold an old one in place of a recent one.  
+Now: They stand in the order of play, also when an old score came in late. Football has no such test.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#868 Audit issue 581: the share of games with a score in the recorder's report**  
+Before: The recorder's report says "100% of scores" while it left out the matches without lines.  
+Now: It counts every finished game, also one without lines, and the report says how many had lines. Football's file is a locked input: that waits for the owner.  
+Where: `tools/line-history-job.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#869 Audit issue 582: the league average in the settings test**  
+Before: In a test of settings, very old matches can stay in the league average.  
+Now: The oldest games leave it first, by the day they were played. Football has no such test.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#870 Audit issue 583: the control with mixed-up results**  
+Before: The control with mixed-up results picks its setting with the real results, so it is not a clean control.  
+Now: It chooses its setting by the mixed-up results, as the real test does by the real ones. Football has no such test.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#871 Audit issue 602: the clock that starts a missed hourly run**  
+Before: A clock run that was stopped or failed still counts as "ran this hour", so the next one is skipped.  
+Now: A run that failed, was stopped, or ran on another branch no longer counts as "this hour ran".  
+Where: `.github/workflows/clock.yml`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#872 Audit issue 743: a question to a server that never answers**  
+Before: Sending the learning rows has no time limit. If it hangs once, nothing is sent any more until the app is opened again.  
+Now: It is given up after 45 seconds, so a sync that hangs never blocks the next one. While the PIN screen stands the time does not count.  
+Where: `shared/raid.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#873 Audit issue 752: the Pause button of Auto Parlay**  
+Before: After you tap Pause in Auto Parlay nothing changes on the screen until the running match is done.  
+Now: It says "Pausing…" at once, until the match in work is done. In tennis it also stops before the next question to a server. Football has no Auto Parlay run.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#874 Audit issue 753: old messages in Auto Parlay**  
+Before: In Auto Parlay an old error about saving keeps standing after it went well again, and a note of yesterday stands on today.  
+Now: The message of one day no longer stands under another day, and "could not save" goes away after a good save. Football has no Auto Parlay run.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#875 Audit issue 861: the word beside a team or player**  
+Before: In the player list, a player with only pushes stands as "Watch", and one win and one push count as "Strong".  
+Now: Strong, Steady or Watch needs two bets that were won or lost. A push decides nothing. Football has no such table.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#876 Audit issue 864: the overall state in the health report**  
+Before: The health page can say "STABLE" in green while there are errors. The same in American football and baseball.  
+Now: Errors are named before "stable". It is green only without errors. Football has no such report.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#877 Audit issue 876: the numbers of teams and players after one failed try**  
+Before: After the rating file failed to load once, predictions in the next minute do not wait for it and use the simpler numbers.  
+Now: They are asked for again five seconds later, eight seconds at most in all. After three failures in a row the longer pause counts again. Football predicts on the server.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#878 Audit issue 966: a phone that goes dark or light while the page is open**  
+Before: When the phone changes from dark to light while the app is open, the app stays dark, or half dark.  
+Now: The whole page follows at once. American football, baseball and football had this right already.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#879 Audit issue 981: a line that SportyBet refuses while booking**  
+Before: When SportyBet refuses a line, only 3 other lines are tried, and then it says "does not take this selection", though a further line could be open.  
+Now: Every other line that is open is tried, as far as twenty questions reach. "Refused" is said only when all were refused.  
+Where: `shared/slip-book.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#880 Audit issue 988: the boxes in the list of leagues**  
+Before: The tick boxes in the league list are 12 pixels, not 20 as meant. The same in all five engines (measured).  
+Now: They are 20 pixels, big enough to tap. Football has another list.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#881 Audit issue 1061: clearing the codes while a booking runs**  
+Before: If you tap Clear while a booking is running, the code comes back.  
+Now: It asks you to wait until the booking is done, so a code never comes back. Football keeps no list of codes on the phone.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#882 Audit issue 1084: messages after the server lost your phone**  
+Before: If the server lost your phone for messages, the app does not notice for up to 12 hours, and you get no message.  
+Now: The app asks the server at every start, and a failed test signs the phone up again.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`

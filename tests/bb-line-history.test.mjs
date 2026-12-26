@@ -156,7 +156,7 @@ const brief = foldAll([sbAt(T0, 220.5), shortCb(["BKN Nets", "c1-brooklyn-nets",
 const odd = [sbAt(T0, 220.5), shortCb(["Brooklyn Nets", "c1", "BKN"], ["Old Sponsor", "c2", "OLD"])], st4 = F.newStore(); odd.forEach((p) => F.foldPiece(st4, p)); const openFirst = F.joinCloudbet(st4), withNumber = F.joinCloudbet(st4, { 9001: ["501", ""] });
 ok("one team alone joins only when the game's number is known", openFirst.joined === 0 && withNumber.joined === 1 && !!st4.days.get(dayKey)["501"].cb, [openFirst, withNumber]);
 const cv = F.coverage(games, tip + 9 * H), late = F.coverage({ x: { t: tip, sb: { first: tip - H, last: tip - 50 * M } }, y: { t: tip, r: {} } }, tip + 9 * H);
-ok("coverage: first line two hours before, last line in the last 45 minutes, score", cv.games === 1 && cv.sb.first === 100 && cv.sb.last === 100 && cv.cb.last === 100 && cv.score === 100 && cv.both === 1 && late.games === 1 && late.sb.first === 0 && late.sb.last === 0 && late.score === 0 && F.coverage(games, tip + H).games === 0, [cv, late]);
+ok("coverage: first line two hours before, last line in the last 45 minutes, score", cv.games === 1 && cv.sb.first === 100 && cv.sb.last === 100 && cv.cb.last === 100 && cv.score === 50 && cv.of === 2 /* one of the two finished games has no score yet */ && cv.both === 1 && late.games === 1 && late.of === 2 && late.sb.first === 0 && late.sb.last === 0 && late.score === 50 && F.coverage(games, tip + H).games === 0, [cv, late]);
 
 /* ---- the whole job against a made-up storage */
 {
