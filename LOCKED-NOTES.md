@@ -3959,3 +3959,135 @@ Before: When the answer took too long, or was an error page, the button loaded t
 Now: It loads again only when the newest version is really there; else it says "No connection" or "The phone is full". The same in all six engines.  
 Where: `index.html`  
 Behaviour test: `tests/refresh-on-open.test.mjs`
+
+**#772 Audit issue 2: a day that does not exist**  
+Before: An impossible date (31 February) with a time is shown as a real day in the next month.  
+Now: 31 February is no date, with or without an hour, in both date readers. The same in basketball; the other engines read their dates another way.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#773 Audit issue 8: a backup holds only its own engine**  
+Before: The backup file also holds internal notes and old basketball archive keys, and puts them back.  
+Now: The other five engines and the numbers of this phone stay out of the file.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#774 Audit issue 9: only text goes back from a backup**  
+Before: A damaged value in a backup file is written as "[object Object]" and counted as restored.  
+Now: Anything else is refused and counted as failed.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#775 Audit issue 12: the big table on a phone**  
+Before: The bigger text for the God's-Eye table on phones never works; the table stays at the small size.  
+Now: The small size written for this table now wins over the common size. The same in all six engines.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#776 Audit issue 13: the battery of Engine Health**  
+Before: The battery in Engine Health always shows empty, nothing ever fills it.  
+Now: Ice hockey fills it now (share of won picks, from ten results on); and its bar is a block, so the width shows, in all six engines.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#777 Audit issue 29: a save that was given up**  
+Before: A save that was given up after a time limit is not cancelled and can still land later.  
+Now: It is really stopped, so it can not land later over a newer one.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#778 Audit issue 33: a pick that was taken back**  
+Before: A pick turned into NO PLAY keeps its old grade and its old "OVER 5.5" text underneath.  
+Now: Its grade and its old text are gone too.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#779 Audit issue 35: a line range of zero**  
+Before: A wrong reason text for a line range like "0-5".  
+Now: The reason says that the ends must be greater than zero.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#780 Audit issue 39: emptying the team box stops the search**  
+Before: Emptying the team box does not stop the search, so the list opens again.  
+Now: Every change of the box stops the search that still runs.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#781 Audit issue 43: no line is not line 0**  
+Before: A blank line is read as line 0 when a pick gets its name.  
+Now: An empty line is no line when a pick gets its name.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#782 Audit issue 44: a pick with a number as date**  
+Before: Picks with a number as date sort as if they had no date.  
+Now: Every kind of date the engine saves is read.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#783 Audit issue 45: an empty entry in the pick list**  
+Before: One empty entry in the pick list crashes the count of pending picks.  
+Now: It is left out of the count.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#784 Audit issue 46: a team search that fails**  
+Before: When a team search fails, the old suggestions stay open and can be tapped.  
+Now: The names of the search before are closed.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#785 Audit issue 48: a live check that was put aside**  
+Before: During a raid, an old check of the live games keeps running and can write over the new one.  
+Now: It writes nothing any more and does not free the new one. American football, baseball and football do not put a check aside.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#786 Audit issue 50: a bet that was given back is no result**  
+Before: Voided games take a place in two statistics (best pick only, last 30) where they should not count.  
+Now: It takes no place in "best pick only", in the last 30 and in the count of corrected results.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#787 Audit issue 53: the full details of a pick are sent later**  
+Before: If a pick is first sent while you close the page, its full details are never sent later.  
+Now: Details left out of a parcel go with the next one. Details that never fit are not tried again and again.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#788 Audit issue 58: one tracker refresh at a time**  
+Before: When a tracker refresh takes too long, a second one starts while the first is still working on the same picks.  
+Now: A slow refresh is waited for (five minutes at most) before the next one starts.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#789 Audit issue 70: a slow storage does not cost the saved tracker**  
+Before: One slow read makes the engine delete its good saved copy of the tracker and download everything again.  
+Now: Only a damaged copy is thrown away.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#790 Audit issue 76: predictions made while the learner's storage opens**  
+Before: Predictions made while the learner's storage opens are lost if that storage does not open.  
+Now: They stay in the row until they are written, also when that storage does not open.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#791 Audit issue 77: an empty entry in the learner's storage**  
+Before: One empty entry in the learner's storage crashes its overview.  
+Now: It is left out at every way in.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#792 Audit issue 78: a training started by hand**  
+Before: A training you start by hand while another runs is later skipped.  
+Now: It is remembered and runs as asked.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#793 Audit issue 1: no zoom on a tap**  
+Before: On iPhone the page still zooms in when you tap a box; the script that should stop it runs too early.  
+Now: The page does not zoom on a tap, in all six engines (done with the PIN work of 26 December 2026).  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`

@@ -1486,7 +1486,8 @@ var NEVER_IN_FILE = /^(engineUnlock|engineLockFails|BB_LOCK_TOKEN|BB_CLOUD_TOKEN
 /* Design: all engines stand at one web address and share the phone's small storage. The file of this engine holds nothing of another one: not its unlock, and a restore never puts an
    old copy over its picks. */
 /* LOCKED NOTE #256: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-var OTHER_ENGINE = /^(IH|AF|TN|BZ)_/;
+/* LOCKED NOTE #773: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var OTHER_ENGINE = /^(IH|AF|TN|BZ|FB|BKARCH)_|^BB_PHONE_ROOM_V1$/;
 function trackerNow() {
   var t = null; try { t = g_trackerState; } catch (_e) {}
   var n = function (x) { return x ? (x.activePicks || []).length + (x.archivedPicks || []).length : 0; }, w = window.__bbTrackerHydratedState;
@@ -1888,6 +1889,11 @@ return;
 var fails = 0;
 Object.keys(data.ls || {}).forEach(function(k) {
 if (skipKey(k) || NEVER_IN_FILE.test(k) || OTHER_ENGINE.test(k)) return;
+/* LOCKED NOTE #774: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (typeof data.ls[k] !== "string") {
+fails++;
+return;
+}
 try {
 ls.setItem(k, data.ls[k]);
 } catch (_e) {
@@ -2232,8 +2238,9 @@ var isoText = v.trim();
 if (!/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?)?(?:Z|[+-]\d{2}:?\d{2})?$/.test(isoText)) return null;
 var d = new Date(isoText);
 if (!Number.isFinite(d.getTime())) return null;
+/* LOCKED NOTE #772: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 var ym = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoText);
-if (ym && /^\d{4}-\d{2}-\d{2}$/.test(isoText)) {
+if (ym) {
 var chk = new Date(Date.UTC(Number(ym[1]), Number(ym[2]) - 1, Number(ym[3])));
 if (chk.getUTCFullYear() !== Number(ym[1]) || chk.getUTCMonth() !== Number(ym[2]) - 1 || chk.getUTCDate() !== Number(ym[3])) return null;
 }
@@ -9529,7 +9536,9 @@ height: 5px;
 background: rgba(255, 255, 255, 0.85);
 border-radius: 0 1px 1px 0;
 }
+/* LOCKED NOTE #776: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 .engine-battery-fill {
+display: block;
 height: 100%;
 border-radius: 1px;
 background: #49d45f;
@@ -10660,14 +10669,15 @@ padding: 5px 4px;
 line-height: 1.25;
 }
 @media (max-width: 560px) {
-.tracker-gods-eye-table {
+/* LOCKED NOTE #775: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+.tracker-analytics-table.tracker-gods-eye-table {
 font-size: 8.5px;
 }
-.tracker-gods-eye-table th,
-.tracker-gods-eye-table td {
+.tracker-analytics-table.tracker-gods-eye-table th,
+.tracker-analytics-table.tracker-gods-eye-table td {
 padding: 5px 4px;
 }
-.tracker-gods-eye-table .ge-col-matchup {
+.tracker-analytics-table.tracker-gods-eye-table .ge-col-matchup {
 width: 39%;
 }
 .tracker-gods-eye-table .ge-col-pick {
@@ -24251,11 +24261,14 @@ done = true;
 clearTimeout(t);
 fn(v);
 };
-const t = setTimeout(() => {
-_bbResetDb();
-finish(reject, _bbNoteIdbFailure("tx-timeout", new Error("IndexedDB " + mode + " timeout (" + (timeoutMs || 5e3) + "ms)")));
-}, timeoutMs || 5e3);
 let tx;
+const t = setTimeout(() => {
+finish(reject, _bbNoteIdbFailure("tx-timeout", new Error("IndexedDB " + mode + " timeout (" + (timeoutMs || 5e3) + "ms)")));
+try {
+if (tx) tx.abort();
+} catch (_a) {}
+_bbResetDb();
+}, timeoutMs || 5e3);
 try {
 tx = db.transaction(BB_STORE_NAME, mode);
 } catch (e) {
@@ -28209,7 +28222,8 @@ mid: null,
 width: null,
 isRange: true,
 invalid: true,
-invalidReason: "Market range endpoints are not finite numbers"
+/* LOCKED NOTE #779: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+invalidReason: "Market range endpoints must be greater than zero"
 };
 }
 const reversed = b < a;
@@ -28285,7 +28299,11 @@ if (!pickRow) return pickRow;
 pickRow.pick = "NO PLAY";
 pickRow.displayPick = "NO PLAY";
 pickRow.bufferedPickText = "NO PLAY";
+/* LOCKED NOTE #778: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+pickRow.predictionText = "NO PLAY";
 pickRow.confidence = null;
+pickRow.confidenceGrade = null;
+pickRow.confidenceDisplay = null;
 pickRow.isLock = false;
 pickRow.lockRestricted = true;
 const reason = String(noteText || pickRow.noPlayReason || pickRow.whyPick || "").trim();
@@ -30181,7 +30199,7 @@ return lockScore + confidenceScore + edgeScore;
 function buildBestPickOnlyShadowExperiment(items = []) {
 const settledItems = (Array.isArray(items) ? items : []).filter(pick => {
 const status = String(pick?.resultStatus || "").toLowerCase();
-return [ "win", "loss", "push" ].includes(status);
+return [ "win", "loss", "push" ].includes(status) && !TableView.isVoid(pick);
 });
 const grouped = new Map;
 settledItems.forEach(pick => {
@@ -30218,7 +30236,10 @@ gameCount: grouped.size,
 }
 function rebuildTrackerStats() {
 const all = getCanonicalTrackedPicksPool();
-const _settledForDivergence = all.filter(p => [ "win", "loss", "push" ].includes(String(p.resultStatus || "").toLowerCase()));
+  /* a bet that was given back is no result */
+  const _settledForDivergence = all.filter((p) =>
+    ["win", "loss", "push"].includes(String(p.resultStatus || "").toLowerCase()) && !TableView.isVoid(p),
+  );
 const _divergent = _settledForDivergence.filter(p => p.engineResultStatus && String(p.engineResultStatus).toLowerCase() !== String(p.resultStatus).toLowerCase());
 const _rec = bbTrackerRecord(all);
 AppState.tracker.state.stats = {
@@ -30232,7 +30253,8 @@ engineDivergenceRate: _settledForDivergence.length ? parseFloat((_divergent.leng
 };
 rebuildTrackerDerivedState();
 try {
-const _settledSorted = all.filter(p => [ "win", "loss", "push" ].includes(String(p.resultStatus || "").toLowerCase())).sort((a, b) => getTrackedPickTimeMs(b) - getTrackedPickTimeMs(a));
+/* LOCKED NOTE #786: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const _settledSorted = _settledForDivergence.slice().sort((a, b) => getTrackedPickTimeMs(b) - getTrackedPickTimeMs(a));
 const _recentWindow = _settledSorted.slice(0, 30);
 if (_recentWindow.length >= 30) {
 const _recentWins = _recentWindow.filter(p => p.resultStatus === "win").length;
@@ -31020,11 +31042,14 @@ chunks: chunks
 } catch (err) {
 const _cacheReadError = String(err && err.message || err);
 g_bbTk3Stats.cacheReadFailed = true;
-if (/cache header invalid|cache entry invalid|cache chunk not an array|unexpected token|json/i.test(_cacheReadError.toLowerCase())) g_bbTk3Stats.cacheCorrupt = true;
+const damaged = /cache header invalid|cache entry invalid|cache chunk not an array|unexpected token|json/i.test(_cacheReadError.toLowerCase());
+if (damaged) g_bbTk3Stats.cacheCorrupt = true;
 trackerDebug("tk3 local cache unavailable — server full-download fallback", {
 error: _cacheReadError
 });
-try {
+/* only a damaged copy is thrown away; a slow or busy storage keeps its good one */
+/* LOCKED NOTE #789: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (damaged) try {
 await _bbIdbTx("readwrite", store => {
 store.delete(bbTk3CacheKey("chunks"));
 return null;
@@ -31411,7 +31436,7 @@ if (g_trackerDeleteInFlight || g_manualSettleInFlight) {
 queueTrackerFollowupRefresh(400);
 return;
 }
-if (g_refreshTrackedPicksInFlight && Date.now() - (window.__bbRefreshStartedAt || 0) > 12e4) g_refreshTrackedPicksInFlight = false;
+if (g_refreshTrackedPicksInFlight && Date.now() - (window.__bbRefreshStartedAt || 0) > 300000) g_refreshTrackedPicksInFlight = false;
 if (g_refreshTrackedPicksInFlight || window.__engineRunInProgress) {
 if (forceHydrate) queueTrackerFollowupRefresh(2e3);
 return;
@@ -31419,7 +31444,9 @@ return;
 g_refreshTrackedPicksInFlight = true;
 window.__bbRefreshStartedAt = Date.now();
 const _bbRunId = window.__bbRefreshRunId = (window.__bbRefreshRunId || 0) + 1;
-const _bbLimit = (p, ms) => Promise.race([ Promise.resolve(p), new Promise(r => setTimeout(r, ms)) ]);
+/* LOCKED NOTE #788: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const _late = []; /* work that took too long but still runs: the next refresh waits for it (5 minutes at most) */
+const _bbLimit = (p, ms) => { let done = false; const q = Promise.resolve(p).finally(() => { done = true; }); return Promise.race([ q, new Promise(r => setTimeout(r, ms)) ]).then(v => { if (!done) _late.push(q.catch(() => {})); return v; }); };
 try {
 try {
 await _bbLimit(hydrateTrackedPicks(forceHydrate), 25e3);
@@ -31442,7 +31469,8 @@ renderTrackedPicks();
 } catch (err) {
 console.error("[BB Engine] refresh failed", err);
 } finally {
-if (_bbRunId === window.__bbRefreshRunId) g_refreshTrackedPicksInFlight = false;
+const free = () => { if (_bbRunId === window.__bbRefreshRunId) g_refreshTrackedPicksInFlight = false; };
+if (_late.length) Promise.all(_late).then(free); else free();
 }
 }
 let _liveClockPollTimer = null;
@@ -31732,6 +31760,7 @@ if (_liveClockPollAbort) _liveClockPollAbort.abort();
 if (stageCtx && stageCtx.signal) stageCtx.signal.addEventListener("abort", _stageAbort, {
 once: true
 });
+const _ownPoll = _liveClockPollAbort;
 const _scheduleIfStandalone = () => {
 if (!stageCtx && !(_liveClockSignal && _liveClockSignal.aborted)) scheduleLiveClockPoll();
 };
@@ -31910,7 +31939,8 @@ try {
 stageCtx.signal.removeEventListener("abort", _stageAbort);
 } catch (_e) {}
 }
-_liveClockPollInFlight = false;
+/* LOCKED NOTE #785: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (_liveClockPollAbort === _ownPoll) _liveClockPollInFlight = false;
 }
 }
 let g_bbHydrateMiss = false; /* the server did not hand out the picks the last time */
@@ -32102,7 +32132,8 @@ const active = Array.isArray(state?.activePicks) ? state.activePicks : [];
 const now = Date.now();
 return active.filter(p => {
 const statusCategory = typeof bbTrackerStatusCategory === "function" ? bbTrackerStatusCategory(p) : !p?.resultStatus || String(p.resultStatus).toLowerCase() === "pending" ? "pending" : "unknown";
-const gameTs = safeParseDate(p.eventDate || p.createdAt);
+/* LOCKED NOTE #783: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const gameTs = safeParseDate(p?.eventDate || p?.createdAt);
 const isTooOld = gameTs > 0 && now - gameTs > 48 * 60 * 60 * 1e3;
 return statusCategory === "pending" && !isTooOld;
 }).length;
@@ -32119,13 +32150,15 @@ function getTrackerArchivedPickCount(state) {
 return Array.isArray(state?.archivedPicks) ? state.archivedPicks.length : 0;
 }
 function getTrackerPickStamp(pick) {
-return Date.parse(pick?.settledAt || "") || Date.parse(pick?.createdAt || "") || Date.parse(pick?.eventDate || "") || 0;
+  /* LOCKED NOTE #782: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  return safeParseDate(pick?.settledAt) || safeParseDate(pick?.createdAt) || safeParseDate(pick?.eventDate) || 0;
 }
 /* a pick keeps its name when it moves with the bookmaker's line: the first line names it */
 function trackedLineSegment(pick) {
-const n = pick == null ? NaN : Number(pick.openLine != null ? pick.openLine : pick.line);
-if (Number.isFinite(n)) return String(n);
-return "noline";
+  /* LOCKED NOTE #781: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const l = pick == null ? null : bbStrictFinite(pick.openLine) ? pick.openLine : pick.line; /* an empty line is no line, not line 0 */
+  if (bbStrictFinite(l)) return String(Number(l));
+  return "noline";
 }
 /* Design: The merge key is worked out once per set of identity fields. */
 const g_bbMergeKeyMemo = new Map;
@@ -32551,6 +32584,8 @@ if (typeof val === "number" || /^\d{9,13}$/.test(String(val).trim())) {
 const n = Number(val);
 return n > 0 ? n < 1e11 ? n * 1e3 : n : 0;
 }
+const _ymd = /^\s*(\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(String(val)); /* 31 February is no day, also not 3 March */
+if (_ymd) { const _c = new Date(Date.UTC(+_ymd[1], _ymd[2] - 1, +_ymd[3])); if (_c.getUTCMonth() !== _ymd[2] - 1 || _c.getUTCDate() !== +_ymd[3]) return 0; }
 let ms = Date.parse(String(val));
 if (Number.isFinite(ms) && ms > 0) return ms;
 ms = Date.parse(String(val).replace(/-/g, "/").replace("T", " "));
@@ -40661,8 +40696,10 @@ if (!key) return;
 const lean = bbTk3LeanForUpload(p);
 const srv = idx.get(key);
 const hash = bbTk3PickHash(p);
-if (srv && srv.hash === hash) return;
+const same = !!srv && srv.hash === hash;
 const sendSnap = !isExit && !!p.snapshot && !(srv && srv.hasSnap);
+/* LOCKED NOTE #787: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (same && !sendSnap) return;
 const body = sendSnap ? {
 ...lean,
 snapshot: p.snapshot
@@ -40670,6 +40707,7 @@ snapshot: p.snapshot
 let size = byteLength(body);
 let payload = body;
 if (size > itemLimit) {
+if (same) return; /* its details do not fit into one parcel; the rest is there already */
 payload = lean;
 size = byteLength(lean);
 }
@@ -41177,6 +41215,9 @@ resetResultsTable();
 }
 selectedTeamIds[side] = null;
 validateFetchSection();
+/* a search that still runs is stopped at every change of the box, also when the box is emptied */
+/* LOCKED NOTE #780: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (g_teamSearchControllers[side]) g_teamSearchControllers[side].abort();
 if (!val) {
 closeDrop(dropId);
 return;
@@ -41184,9 +41225,6 @@ return;
 if (!(typeof isAutoFetchLeague === "function" ? isAutoFetchLeague(league) : isEspnAutoFetchLeague(league))) {
 closeDrop(dropId);
 return;
-}
-if (g_teamSearchControllers[side]) {
-g_teamSearchControllers[side].abort();
 }
 g_teamSearchControllers[side] = new AbortController;
 const currentSignal = g_teamSearchControllers[side].signal;
@@ -41220,6 +41258,8 @@ activeDropTeam = side;
 validateFetchSection();
 } catch (err) {
 if (!currentSignal.aborted) {
+/* LOCKED NOTE #784: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+closeDrop(dropId); /* the names of the search before do not stay open */
 console.error("[BB Engine] Autocomplete fetch failed", err);
 }
 }
@@ -65068,7 +65108,7 @@ let bbALInitGen = 0;
 let bbALPendingWrites = [];
 let bbALLastTrainingTimer = null;
 let bbALTrainingBusy = false;
-let bbALTrainingRerunRequested = false;
+let bbALTrainingRerunRequested = false, bbALTrainingRerunForce = false, bbALTrainingNextForce = false;
 let bbALWriteChain = Promise.resolve();
 let bbALPutQueue = [], bbALPutScheduled = false;
 let bbALFallbackBatchWriteTimer = null;
@@ -67328,11 +67368,11 @@ try {
 const meta = JSON.parse(localStorage.getItem("BB_AUTONOMOUS_LEARNER_FALLBACK_META") || "null");
 if (meta) bbALMergeMeta(meta);
 const rows = JSON.parse(localStorage.getItem("BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES") || "[]");
-if (Array.isArray(rows)) g_bbAL.batches = rows.filter(b => !(b && bbALGone.has(String(b.id))));
+/* LOCKED NOTE #791: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (Array.isArray(rows)) g_bbAL.batches = rows.filter(b => b && b.id && !bbALGone.has(String(b.id)));
 } catch (_e) {}
-bbALPendingWrites.splice(0).forEach(b => {
-if (!g_bbAL.batches.some(x => x.id === b.id)) g_bbAL.batches.push(b);
-});
+/* LOCKED NOTE #790: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+bbALPendingWrites.forEach(b => { const ix = g_bbAL.batches.findIndex(x => x.id === b.id); if (ix >= 0) g_bbAL.batches[ix] = b; else g_bbAL.batches.push(b); }); /* they stay in the row: they are written right after this */
 bbALInvalidateCaches(true);
 bbALMarkSizeEstimateDirty();
 g_bbAL.dbStatus = "local fallback";
@@ -67391,8 +67431,9 @@ try {
 const meta = JSON.parse(localStorage.getItem("BB_AUTONOMOUS_LEARNER_FALLBACK_META") || "null");
 if (meta) bbALMergeMeta(meta);
 const rows = JSON.parse(localStorage.getItem("BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES") || "[]");
-if (Array.isArray(rows)) g_bbAL.batches = rows.filter(b => !(b && bbALGone.has(String(b.id))));
+if (Array.isArray(rows)) g_bbAL.batches = rows.filter(b => b && b.id && !bbALGone.has(String(b.id)));
 } catch (_e) {}
+bbALPendingWrites.forEach(b => { const ix = g_bbAL.batches.findIndex(x => x.id === b.id); if (ix >= 0) g_bbAL.batches[ix] = b; else g_bbAL.batches.push(b); }); /* they stay in the row: they are written right after this */
 bbALInvalidateCaches(true);
 bbALMarkSizeEstimateDirty();
 try {
@@ -67436,7 +67477,7 @@ return;
 }
 if (metaVal) bbALMergeMeta(metaVal);
 /* LOCKED NOTE #639: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-g_bbAL.batches = (Array.isArray(batchesVal) ? batchesVal : []).filter(b => !(b && bbALGone.has(String(b.id))));
+g_bbAL.batches = (Array.isArray(batchesVal) ? batchesVal : []).filter(b => b && b.id && !bbALGone.has(String(b.id)));
 if (bbALGone.size) try { const gone = Array.from(bbALGone), t = bbALDB.transaction([ "batches" ], "readwrite"), s = t.objectStore("batches"); gone.forEach(id => s.delete(id)); t.oncomplete = () => { gone.forEach(id => bbALGone.delete(id)); bbALGoneSave(); }; } catch (_g) {}
 setTimeout(bbALCompactFlush, 20000);
 bbALInvalidateCaches(true);
@@ -69720,10 +69761,12 @@ const season = f.season || b.season || snap.season || {};
 const v = b.seasonId || b.seasonID || b.season_id || f.seasonId || f.seasonID || f.season_id || season.id || season.year || snap.seasonId;
 return v == null || String(v).trim() === "" ? "" : String(v).trim();
 }
-function bbALScheduleTraining() {
+function bbALScheduleTraining(force) {
+/* LOCKED NOTE #792: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (force === true) bbALTrainingNextForce = true; /* a pass asked for by hand is not lost when it is planned again */
 if (bbALLastTrainingTimer) clearTimeout(bbALLastTrainingTimer);
 bbALLastTrainingTimer = setTimeout(function() {
-bbALTrainAll().catch(function(e) {
+const f = bbALTrainingNextForce; bbALTrainingNextForce = false; bbALTrainAll(f).catch(function(e) {
 g_bbAL.lastNotice = "Learning pass warning: " + String(e && e.message || e);
 bbALSaveMeta();
 });
@@ -69732,12 +69775,12 @@ bbALSaveMeta();
 async function bbALTrainAll(force) {
 if (g_bbAL.mode === "OFF") return null;
 if (bbALTrainingBusy) {
-bbALTrainingRerunRequested = true;
+bbALTrainingRerunRequested = true; bbALTrainingRerunForce = bbALTrainingRerunForce || !!force;
 return null;
 }
 await bbALInit();
 if (bbALTrainingBusy) {
-bbALTrainingRerunRequested = true;
+bbALTrainingRerunRequested = true; bbALTrainingRerunForce = bbALTrainingRerunForce || !!force;
 return null;
 }
 const settledRows = bbALAllMarketRows().filter(r => bbALRecordPregameEligible(r.batch, r.market) && r.market.actualValue != null && !!r.market.settledAt);
@@ -69929,8 +69972,8 @@ return g_bbAL.lastTrainingSummary;
 bbALTrainingBusy = false;
 window.bbHeavy.release("al-train");
 if (bbALTrainingRerunRequested && g_bbAL.mode !== "OFF") {
-bbALTrainingRerunRequested = false;
-bbALScheduleTraining();
+const again = bbALTrainingRerunForce; bbALTrainingRerunRequested = bbALTrainingRerunForce = false;
+bbALScheduleTraining(again);
 }
 }
 }

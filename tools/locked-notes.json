@@ -2754,7 +2754,7 @@
   "now": "The file holds only what belongs to this engine, and a restore leaves out what an older file holds of another one. Only basketball and ice hockey copy the storage as a whole; the backup of the others holds their own picks only.",
   "file": "index.html",
   "has": [
-   "var OTHER_ENGINE = /^(IH|AF|TN|BZ)_/;",
+   "var OTHER_ENGINE = /^(IH|AF|TN|BZ|FB|BKARCH)_|^BB_PHONE_ROOM_V1$/;",
    "if (skipKey(k) || NEVER_IN_FILE.test(k) || OTHER_ENGINE.test(k)) return;"
   ]
  },
@@ -7203,7 +7203,7 @@
   "now": "Fixed: persist pending deletions (for example in localStorage) before returning, and clear them only when the delete transaction completes.",
   "file": "index.html",
   "has": [
-   "g_bbAL.batches = (Array.isArray(batchesVal) ? batchesVal : []).filter(b => !(b && bbALGone.has(String(b.id))));",
+   "g_bbAL.batches = (Array.isArray(batchesVal) ? batchesVal : []).filter(b => b && b.id && !bbALGone.has(String(b.id)));",
    "list.forEach(id => { bbALLost.delete(id); if (!bbALDB) bbALGone.add(String(id)); });"
   ],
   "gone": [
@@ -8298,7 +8298,7 @@
   "file": "index.html",
   "has": [
    "if (status === \"void\") return;",
-   "g_bbAL.batches = rows.filter(b => !(b && bbALGone.has(String(b.id))));"
+   "g_bbAL.batches = rows.filter(b => b && b.id && !bbALGone.has(String(b.id)));"
   ],
   "test": "tests/verified-fixes.test.mjs"
  },
@@ -8758,5 +8758,247 @@
    "got = !!(r && r.ok);"
   ],
   "test": "tests/refresh-on-open.test.mjs"
+ },
+ {
+  "n": 772,
+  "title": "Audit issue 2: a day that does not exist",
+  "was": "An impossible date (31 February) with a time is shown as a real day in the next month.",
+  "now": "31 February is no date, with or without an hour, in both date readers. The same in basketball; the other engines read their dates another way.",
+  "file": "index.html",
+  "has": [
+   "var ym = /^(\\d{4})-(\\d{2})-(\\d{2})/.exec(isoText);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 773,
+  "title": "Audit issue 8: a backup holds only its own engine",
+  "was": "The backup file also holds internal notes and old basketball archive keys, and puts them back.",
+  "now": "The other five engines and the numbers of this phone stay out of the file.",
+  "file": "index.html",
+  "has": [
+   "|^BB_PHONE_ROOM_V1$/"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 774,
+  "title": "Audit issue 9: only text goes back from a backup",
+  "was": "A damaged value in a backup file is written as \"[object Object]\" and counted as restored.",
+  "now": "Anything else is refused and counted as failed.",
+  "file": "index.html",
+  "has": [
+   "if (typeof data.ls[k] !== \"string\") {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 775,
+  "title": "Audit issue 12: the big table on a phone",
+  "was": "The bigger text for the God's-Eye table on phones never works; the table stays at the small size.",
+  "now": "The small size written for this table now wins over the common size. The same in all six engines.",
+  "file": "index.html",
+  "has": [
+   ".tracker-analytics-table.tracker-gods-eye-table {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 776,
+  "title": "Audit issue 13: the battery of Engine Health",
+  "was": "The battery in Engine Health always shows empty, nothing ever fills it.",
+  "now": "Ice hockey fills it now (share of won picks, from ten results on); and its bar is a block, so the width shows, in all six engines.",
+  "file": "index.html",
+  "has": [
+   ".engine-battery-fill {\ndisplay: block;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 777,
+  "title": "Audit issue 29: a save that was given up",
+  "was": "A save that was given up after a time limit is not cancelled and can still land later.",
+  "now": "It is really stopped, so it can not land later over a newer one.",
+  "file": "index.html",
+  "has": [
+   "if (tx) tx.abort();"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 778,
+  "title": "Audit issue 33: a pick that was taken back",
+  "was": "A pick turned into NO PLAY keeps its old grade and its old \"OVER 5.5\" text underneath.",
+  "now": "Its grade and its old text are gone too.",
+  "file": "index.html",
+  "has": [
+   "pickRow.predictionText = \"NO PLAY\";"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 779,
+  "title": "Audit issue 35: a line range of zero",
+  "was": "A wrong reason text for a line range like \"0-5\".",
+  "now": "The reason says that the ends must be greater than zero.",
+  "file": "index.html",
+  "has": [
+   "invalidReason: \"Market range endpoints must be greater than zero\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 780,
+  "title": "Audit issue 39: emptying the team box stops the search",
+  "was": "Emptying the team box does not stop the search, so the list opens again.",
+  "now": "Every change of the box stops the search that still runs.",
+  "file": "index.html",
+  "has": [
+   "if (g_teamSearchControllers[side]) g_teamSearchControllers[side].abort();"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 781,
+  "title": "Audit issue 43: no line is not line 0",
+  "was": "A blank line is read as line 0 when a pick gets its name.",
+  "now": "An empty line is no line when a pick gets its name.",
+  "file": "index.html",
+  "has": [
+   "/* an empty line is no line, not line 0 */"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 782,
+  "title": "Audit issue 44: a pick with a number as date",
+  "was": "Picks with a number as date sort as if they had no date.",
+  "now": "Every kind of date the engine saves is read.",
+  "file": "index.html",
+  "has": [
+   "return safeParseDate(pick?.settledAt) || safeParseDate(pick?.createdAt)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 783,
+  "title": "Audit issue 45: an empty entry in the pick list",
+  "was": "One empty entry in the pick list crashes the count of pending picks.",
+  "now": "It is left out of the count.",
+  "file": "index.html",
+  "has": [
+   "const gameTs = safeParseDate(p?.eventDate || p?.createdAt);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 784,
+  "title": "Audit issue 46: a team search that fails",
+  "was": "When a team search fails, the old suggestions stay open and can be tapped.",
+  "now": "The names of the search before are closed.",
+  "file": "index.html",
+  "has": [
+   "closeDrop(dropId); /* the names of the search before do not stay open */"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 785,
+  "title": "Audit issue 48: a live check that was put aside",
+  "was": "During a raid, an old check of the live games keeps running and can write over the new one.",
+  "now": "It writes nothing any more and does not free the new one. American football, baseball and football do not put a check aside.",
+  "file": "index.html",
+  "has": [
+   "if (_liveClockPollAbort === _ownPoll) _liveClockPollInFlight = false;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 786,
+  "title": "Audit issue 50: a bet that was given back is no result",
+  "was": "Voided games take a place in two statistics (best pick only, last 30) where they should not count.",
+  "now": "It takes no place in \"best pick only\", in the last 30 and in the count of corrected results.",
+  "file": "index.html",
+  "has": [
+   "const _settledSorted = _settledForDivergence.slice().sort("
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 787,
+  "title": "Audit issue 53: the full details of a pick are sent later",
+  "was": "If a pick is first sent while you close the page, its full details are never sent later.",
+  "now": "Details left out of a parcel go with the next one. Details that never fit are not tried again and again.",
+  "file": "index.html",
+  "has": [
+   "if (same && !sendSnap) return;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 788,
+  "title": "Audit issue 58: one tracker refresh at a time",
+  "was": "When a tracker refresh takes too long, a second one starts while the first is still working on the same picks.",
+  "now": "A slow refresh is waited for (five minutes at most) before the next one starts.",
+  "file": "index.html",
+  "has": [
+   "/* work that took too long but still runs: the next refresh waits for it (5 minutes at most) */"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 789,
+  "title": "Audit issue 70: a slow storage does not cost the saved tracker",
+  "was": "One slow read makes the engine delete its good saved copy of the tracker and download everything again.",
+  "now": "Only a damaged copy is thrown away.",
+  "file": "index.html",
+  "has": [
+   "if (damaged) try {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 790,
+  "title": "Audit issue 76: predictions made while the learner's storage opens",
+  "was": "Predictions made while the learner's storage opens are lost if that storage does not open.",
+  "now": "They stay in the row until they are written, also when that storage does not open.",
+  "file": "index.html",
+  "has": [
+   "bbALPendingWrites.forEach(b => { const ix = g_bbAL.batches.findIndex(x => x.id === b.id);"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 791,
+  "title": "Audit issue 77: an empty entry in the learner's storage",
+  "was": "One empty entry in the learner's storage crashes its overview.",
+  "now": "It is left out at every way in.",
+  "file": "index.html",
+  "has": [
+   ".filter(b => b && b.id && !bbALGone.has(String(b.id)))"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 792,
+  "title": "Audit issue 78: a training started by hand",
+  "was": "A training you start by hand while another runs is later skipped.",
+  "now": "It is remembered and runs as asked.",
+  "file": "index.html",
+  "has": [
+   "if (force === true) bbALTrainingNextForce = true;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 793,
+  "title": "Audit issue 1: no zoom on a tap",
+  "was": "On iPhone the page still zooms in when you tap a box; the script that should stop it runs too early.",
+  "now": "The page does not zoom on a tap, in all six engines (done with the PIN work of 26 December 2026).",
+  "file": "index.html",
+  "has": [
+   "maximum-scale=1"
+  ],
+  "test": "tests/list-fixes.test.mjs"
  }
 ]
