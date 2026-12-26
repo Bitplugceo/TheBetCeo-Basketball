@@ -93,12 +93,13 @@ export function lhPackScores(js, day, at) {
   const team = (x) => { x = x || {}; return [String(x.name || ""), String(x.mediumname || ""), String(x.nickname || ""), String(x.abbr || "")]; };
   for (const c of cats) for (const t of ((c && c.tournaments) || []).filter(Boolean)) for (const m of (t.matches || []).filter(Boolean)) {
     if (!m || !m._id || !m.teams || bbsBlocked(c.name, t.name)) continue;
-    const r = m.result || {}, p = m.periods || {}, per = [];
-    for (let i = 1; i <= 8; i++) { const x = p["p" + i]; if (!x || !whole(x.home) || !whole(x.away)) break; per.push([Number(x.home), Number(x.away)]); }
+    const r = m.result || {}, p = m.periods || {}, per = [], px = {};
+    /* LOCKED NOTE #1010: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    for (let i = 1; i <= 8; i++) { const x = p["p" + i]; if (!x || !whole(x.home) || !whole(x.away)) continue; const v = [Number(x.home), Number(x.away)]; if (per.length === i - 1) per.push(v); else px[i] = v; /* after a gap: kept with its own number */ }
     const st = m.status && typeof m.status === "object" ? Number(m.status._id) : null, played = whole(r.home) && whole(r.away);
     g.push({ i: Number(m._id), t: Number(m._dt && m._dt.uts) * 1000 || 0, h: team(m.teams.home), a: team(m.teams.away), hi: lastNumber(m.teams.home && m.teams.home.uid), ai: lastNumber(m.teams.away && m.teams.away.uid),
       l: String(t.name || ""), li: t._utid != null ? Number(t._utid) : null, si: t.seasonid != null ? Number(t.seasonid) : m._seasonid != null ? Number(m._seasonid) : null, c: String(c.name || ""), w: /women|womens|femenin|feminin|ladies|\bw\b/i.test(String(t.name || "")) ? 1 : undefined,
-      ng: m.neutralground === true ? 1 : m.neutralground === false ? 0 : undefined, s: Number.isFinite(st) ? st : null, ms: m.matchstatus != null ? String(m.matchstatus) : undefined, r: played ? [Number(r.home), Number(r.away)] : undefined, p: per.length ? per : undefined,
+      ng: m.neutralground === true ? 1 : m.neutralground === false ? 0 : undefined, s: Number.isFinite(st) ? st : null, ms: m.matchstatus != null ? String(m.matchstatus) : undefined, r: played ? [Number(r.home), Number(r.away)] : undefined, p: per.length ? per : undefined, px: Object.keys(px).length ? px : undefined,
       ot: p.ot && whole(p.ot.home) && whole(p.ot.away) ? [Number(p.ot.home), Number(p.ot.away)] : undefined });
   }
   return { v: 1, src: "sr", at, day, g };

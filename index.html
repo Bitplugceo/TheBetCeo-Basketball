@@ -9887,7 +9887,7 @@ display: none;
 .spinner {
 display: inline-block;
 width: 10px;
-height: 8px;
+height: 10px;
 border: 2px solid #4aa346;
 border-top-color: transparent;
 border-radius: 50%;
@@ -11081,28 +11081,22 @@ width: 9.6%;
 width: 14.4%;
 }
 #trackedPicksTable td:nth-child(2) {
-font-weight: 800;
 /* LOCKED NOTE #198: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 font-size: 9px !important;
 }
 #trackedPicksTable td:nth-child(3) {
-font-weight: 900;
 font-size: 9px !important;
 text-transform: uppercase;
 padding: 10px 1px !important;
 }
 #trackedPicksTable td:nth-child(4) {
-font-weight: 800;
 }
 #trackedPicksTable td:nth-child(6) {
-font-weight: 900;
 }
 #trackedPicksTable td:nth-child(7) {
-font-weight: 800;
 opacity: 0.8;
 }
 #trackedPicksTable td:nth-child(8) {
-font-weight: 900;
 }
 #engineLockOverlay {
 position: fixed;
@@ -26736,14 +26730,7 @@ ta.value = payload;
 ta.setAttribute("readonly", "");
 ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;";
 document.body.appendChild(ta);
-ta.focus();
-ta.select();
-try {
-ta.setSelectionRange(0, payload.length);
-} catch (_eSel) {}
-const ok = document.execCommand("copy");
-document.body.removeChild(ta);
-return !!ok;
+try { ta.focus(); ta.select(); try { ta.setSelectionRange(0, payload.length); } catch (_eSel) {} return !!document.execCommand("copy"); } finally { ta.remove(); }
 } catch (_eLegacy) {
 return false;
 }
@@ -60450,13 +60437,13 @@ display:none;cursor:pointer;
 #apAllTbl.apFull tr.apMain td{border-top:2px solid #8a8f9c}
 #apAllTbl tr.apSub td{background:rgba(127,127,127,.10)}
 #apAllTbl tr.apSub td:first-child{font-weight:800;color:#6b7280;box-shadow:inset 3px 0 0 #9aa1ad}</style> 
-<div id="apModal" aria-hidden="true" role="dialog">
+<div id="apModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Auto Parlay">
 <div id="apHead"><span>🎯 AUTO PARLAY</span><button type="button" id="apClose" aria-label="Close">✕</button></div>
 <div id="apToolbar">
 <div class="apLegsBox" title="Parlay legs">
-<button type="button" id="apLegsMinus">−</button>
+<button type="button" id="apLegsMinus" aria-label="One leg less">−</button>
 <input id="apLegs" type="text" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Parlay legs">
-<button type="button" id="apLegsPlus">+</button>
+<button type="button" id="apLegsPlus" aria-label="One leg more">+</button>
 </div>
 <div id="apDayWrap">
 <button type="button" class="apTool" id="apDayBtn">Tomorrow ▾</button>
@@ -60479,8 +60466,8 @@ display:none;cursor:pointer;
 </div>
 <div id="apBar"><i></i></div>
 <div id="apSettings">
-<div class="apSetRow"><label>Min grade</label>
-<div class="apSeg" id="apGradeSeg">
+<div class="apSetRow"><label id="apGradeName">Min grade</label>
+<div class="apSeg" id="apGradeSeg" role="group" aria-labelledby="apGradeName">
 <button type="button" data-g="C">C</button>
 <button type="button" data-g="B">B</button>
 <button type="button" data-g="A">A</button>
@@ -60503,9 +60490,9 @@ display:none;cursor:pointer;
 <div class="apMultiRow">
 <span id="apMultiLbl">Games per code</span>
 <div class="apLegsBox" title="Games per code">
-<button type="button" id="apMultiMinus">−</button>
+<button type="button" id="apMultiMinus" aria-label="One game less per code">−</button>
 <input id="apMultiN" type="text" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="Games per code" value="8">
-<button type="button" id="apMultiPlus">+</button>
+<button type="button" id="apMultiPlus" aria-label="One game more per code">+</button>
 </div>
 <button type="button" class="apTool pri" id="apMultiGo">✂️ Split &amp; book</button>
 </div>
@@ -60526,22 +60513,23 @@ display:none;cursor:pointer;
 </div>
 </div>
 </div>
-<div id="apLeagueModal" aria-hidden="true" role="dialog">
+<div id="apLeagueModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Choose leagues">
 <div id="apLeagueSheet">
 <div id="apLeagueHead"><input id="apLeagueSearch" aria-label="Search leagues" type="search" placeholder="Search league or country" autocomplete="off"><button type="button" id="apLeagueDone">Done</button></div>
 <div id="apLeagueTools"><button type="button" id="apLeagueAll">Select all shown</button><button type="button" id="apLeagueNone">Clear all</button><span id="apLeagueCount" class="apMuted" style="align-self:center"></span></div>
 <div id="apLeagueBody"><div id="apLeagueList"></div><div id="apLeagueAZ" aria-label="Jump to league letter"></div></div>
 </div>
 </div>
-<div id="apPill" role="button"></div>
+<div id="apPill" role="button" tabindex="0" aria-label="Open Auto Parlay"></div>
  <script>(function(root) {
 "use strict";
 var LS_KEY = "BB_AUTOPARLAY_V1";
 var S = null;
+/* LOCKED NOTE #977: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+root.__apRunning = function() { return !!ctx.running; };
 var ctx = {
 want: false,
 running: false,
-durations: [],
 wake: null,
 loadedKey: "",
 lastErr: "",
@@ -60714,6 +60702,7 @@ s.cfg = Object.assign(freshCfg(), { gradeAC: s.cfg ? 0 : 1 }, s.cfg && typeof s.
 s.cfg.legs = clampInt(s.cfg.legs, 1, 50, 8);
 s.cfg.day = s.cfg.day === 1 ? 1 : 0;
 if (!Array.isArray(s.cfg.leagues)) s.cfg.leagues = [];
+    s.cfg.leagues = s.cfg.leagues.filter(function (v, i, a) { return typeof v === "string" && v && a.indexOf(v) === i; });
 /* a league that was deleted from the engine does not stay ticked on a phone that had chosen it */
 s.cfg.leagues = s.cfg.leagues.filter(function(v) {
 /* LOCKED NOTE #759: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -60742,9 +60731,13 @@ discovered: {},
 info: {}
 }, s.run && typeof s.run === "object" ? s.run : {});
 s.run.active = false;
-if (!s.run.discovered || typeof s.run.discovered !== "object") s.run.discovered = {};
-if (!s.run.info || typeof s.run.info !== "object") s.run.info = {};
+if (!s.run.discovered || typeof s.run.discovered !== "object" || Array.isArray(s.run.discovered)) s.run.discovered = {};
+/* LOCKED NOTE #976: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!s.run.info || typeof s.run.info !== "object" || Array.isArray(s.run.info)) s.run.info = {};
 var cutoff = dayKeyOf(-1);
+    /* what was asked on days that are over goes too */
+    /* LOCKED NOTE #966: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    [s.run.discovered, s.run.info].forEach(function (o) { Object.keys(o).forEach(function (k) { if (String(k).split("|").pop() < cutoff) delete o[k]; }); });
 Object.keys(s.games).forEach(function(k) {
 var g = s.games[k];
 if (!g || !g.dayKey || String(g.dayKey) < cutoff) delete s.games[k];
@@ -61073,7 +61066,8 @@ var t = String(v == null ? "" : v).trim().replace(/^sr:match:/i, "");
 return /^\d{1,12}$/.test(t) ? t : "";
 };
 var tn = function(v) {
-return String(v == null ? "" : v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+/* LOCKED NOTE #996: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return String(v == null ? "" : v).toLowerCase().replace(/[øæœßłđðþı]/gi, (c) => ({ "ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "ı": "i" })[c.toLowerCase()]).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 };
 var fixIds = [ meta && meta.eventId, g && g.value, g && g.eventId ].map(function(v) {
 return String(v == null ? "" : v).trim();
@@ -62206,6 +62200,8 @@ await predictOneNow(g);
 if (tag === engineRule.tag() || [ "play", "noplay", "projection" ].indexOf(g.status) < 0) return;
 tag = engineRule.tag(); apWaitAgain(g);
 }
+/* LOCKED NOTE #979: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return "again"; /* the mode was changed three times under this game: it waits for its next turn */
 }
 async function predictOneNow(g) {
 var off = keyToOffset(g.dayKey);
@@ -62336,7 +62332,7 @@ return;
 }
 var picks = root.__lastRunFinalPicks, meta = root.__lastRunFixtureMeta || {};
 var normTeam = function(v) {
-return String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+return String(v || "").toLowerCase().replace(/[øæœßłđðþı]/gi, (c) => ({ "ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "ı": "i" })[c.toLowerCase()]).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 };
 var metaHome = String(meta.homeTeam || meta.homeTeamName || "").trim(), metaAway = String(meta.awayTeam || meta.awayTeamName || "").trim();
 var comparableEventIds = !!(meta.eventId && g.value);
@@ -62460,7 +62456,7 @@ function apTrackedPicksFor(g) {
 var st = typeof g_trackerState !== "undefined" ? g_trackerState : null, rows = st && Array.isArray(st.activePicks) ? st.activePicks : [];
 if (!rows.length || !g) return null;
 var tn = function(v) {
-return String(v == null ? "" : v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+return String(v == null ? "" : v).toLowerCase().replace(/[øæœßłđðþı]/gi, (c) => ({ "ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "ı": "i" })[c.toLowerCase()]).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 };
 var ids = [ g.value, g.eventId, g.srMatchId ].map(function(v) {
 return String(v == null ? "" : v).replace(/^sr:match:/i, "").trim();
@@ -62500,7 +62496,7 @@ return { picks: picks, meta: meta };
 }
 
 function apShadowNormalizeName(v) {
-  return String(v == null ? "" : v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+  return String(v == null ? "" : v).toLowerCase().replace(/[øæœßłđðþı]/gi, (c) => ({ "ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "ı": "i" })[c.toLowerCase()]).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
 }
 /* Design: the same two pairs of names always give the same answer, so each is compared once; a full evening asks for thousands of them. */
 var _apPairs = new Map(), _apNames = new Map();
@@ -63079,9 +63075,8 @@ var position = queueIndex + 1;
 var g = queue[queueIndex++];
 if (!g) break;
 bbApLog("INFO", "game started in sequence", { position: position, total: queue.length, league: g.league || "", home: g.home || "", away: g.away || "" });
-var t0 = Date.now();
-try {
-await predictOne(g);
+var turns = "";try {
+turns = await predictOne(g);
 } catch (e) {
 setErr(g, e && e.message || e);
 }
@@ -63090,9 +63085,9 @@ if (g.status === "play") bbApLog("INFO", "pick saved", { league: g.league || "",
 else if (g.status === "noline") bbApLog("WARN", "game finished without lines", { league: g.league || "", home: g.home || "", away: g.away || "", why: String(g.err || "").slice(0, 140) });
 else if (g.status === "gone") bbApLog("WARN", "game skipped (started or passed)", { league: g.league || "", home: g.home || "", away: g.away || "", why: String(g.err || "").slice(0, 140) });
 else if (g.status === "nodata" || g.status === "projection" || g.status === "noplay") bbApLog("INFO", "game finished with no pick", { league: g.league || "", home: g.home || "", away: g.away || "", status: g.status, why: String(g.err || "").slice(0, 140) });
-ctx.durations.push(Date.now() - t0);
-if (ctx.durations.length > 6) ctx.durations.shift();
-} else if (ctx.want) {
+
+} else if (ctx.want && turns === "again") queueIndex--;
+else if (ctx.want) {
 g.status = "error";
 g.err = g.err || "Skipped";
 }
@@ -63521,7 +63516,8 @@ best: best
 function slipSnapshotKey(sel) {
 return JSON.stringify((Array.isArray(sel) ? sel : []).map(function(g) {
 var b = g && g.best || {}, k = b.book || {};
-return [ String(g && g.key || ""), String(g && g.home || ""), String(g && g.away || ""), String(g && g.eventDate || ""), String(b.marketKey || ""), String(b.pick || ""), String(b.line == null ? "" : b.line), String(b.providerLine == null ? "" : b.providerLine), String(b.providerSide || ""), String(k.eventId || ""), String(k.marketId || ""), String(k.specifier || ""), String(k.outcomeId || "") ];
+/* LOCKED NOTE #980: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return [ String(g && g.key || ""), String(g && g.home || ""), String(g && g.away || ""), String(g && g.eventDate || ""), String(b.marketKey || ""), String(b.pick || ""), String(b.line == null ? "" : b.line), String(b.providerLine == null ? "" : b.providerLine), String(b.providerSide || ""), String(k.eventId || ""), String(k.marketId || ""), String(k.specifier || ""), String(k.outcomeId || ""), String(b.market || ""), String(b.side || ""), String(b.grade || ""), b.win == null ? "" : Number(b.win).toFixed(4), String(b.reach == null ? "" : JSON.stringify(b.reach)), String(b.projection == null ? "" : b.projection) ];
 }));
 }
 function renderBook() {
@@ -63566,6 +63562,8 @@ return;
 }
 if (sum) sum.textContent = "Slip · " + snapshot.length + " leg" + (snapshot.length === 1 ? "" : "s");
 var bk = $("apBook");
+/* LOCKED NOTE #983: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (bk && ctx.bookBusy && !bk.disabled) { bk.disabled = true; bk.textContent = "Checking the legs…"; } /* made anew while a booking runs */
 if (bk) bk.onclick = function() {
 bookSlip(snapshot, bk, $("apBookOut"), key);
 };
@@ -63573,9 +63571,8 @@ var cp = $("apCopySlip");
 if (cp) cp.onclick = function() {
 copyText(parlayText(sel, dayKeyOf(S.cfg.day)), function(ok) {
 cp.textContent = ok ? "✅ Copied" : "Copy not available";
-setTimeout(function() {
-cp.textContent = "📋 Copy slip";
-}, 1800);
+/* LOCKED NOTE #986: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+clearTimeout(cp._back); cp._back = setTimeout(function () { cp.textContent = "📋 Copy slip"; }, 1800); /* only the newest tap turns the words back */
 });
 };
 }
@@ -63972,9 +63969,7 @@ if (!b) return;
 var code = b.getAttribute("data-copy"), label = "📋 Copy code";
 copyText(code, function(ok) {
 b.textContent = ok ? "✅ Copied" : "Copy not available";
-setTimeout(function() {
-b.textContent = label;
-}, 1800);
+clearTimeout(b._back); b._back = setTimeout(function () { b.textContent = label; }, 1800);
 });
 });
 }
@@ -63985,7 +63980,7 @@ if (ctx.bookBusy) { out.innerHTML = '<div class="apNote">A booking is still runn
 /* LOCKED NOTE #641: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (ctx.multiBusy) { out.innerHTML = '<div class="apNote">A booking is still running. Wait for its code.</div>'; return; }
 ctx.bookBusy = true;
-try { return await bookSlipNow(sel, btn, out, expectedKey); } finally { ctx.bookBusy = false; }
+try { return await bookSlipNow(sel, btn, out, expectedKey); } finally { ctx.bookBusy = false; var nowBk = $("apBook"); if (nowBk && nowBk !== btn) { nowBk.disabled = false; nowBk.textContent = "🎫 Book on SportyBet"; } }
 }
 async function bookSlipNow(sel, btn, out, expectedKey) {
 if (!out) return;
@@ -64043,9 +64038,10 @@ codes: []
 }, BK_KEY = "BB_AP_BOOKINGS_V1", BK_MAX = 60, bkBatchSeq = 0;
 /* what the storage gives back is not trusted: texts are texts and lists are lists */
 function bkClean(c) {
+  var list = function (a) { return Array.isArray(a) ? a.filter(function (x) { return typeof x === "string"; }).slice(0, 51) : []; };
 /* LOCKED NOTE #549: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-var list = function(a) { return Array.isArray(a) ? a.filter(function(x) { return typeof x === "string"; }) : []; };
-return Object.assign({}, c, { legs: list(c.legs), out: list(c.out), moved: list(c.moved), batch: String(c.batch || c.ts || "") });
+  /* LOCKED NOTE #981: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  return { code: c.code, ts: Number.isFinite(Number(c.ts)) ? Number(c.ts) : 0, batch: String(c.batch || c.ts || ""), label: typeof c.label === "string" ? c.label : "Booking code", legs: list(c.legs), out: list(c.out), moved: list(c.moved) };
 }
 function bkLoad() {
 try {
@@ -64066,6 +64062,9 @@ function bkSave() { try { if (root.localStorage) root.localStorage.setItem(BK_KE
 /* only older codes make room: the codes of the newest split all stay, however many they are */
 /* LOCKED NOTE #902: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function bkKeep(list) { var b = list.length ? list[list.length - 1].batch : null, n = b ? list.filter(function (c) { return c.batch === b; }).length : 0; return list.slice(-Math.max(BK_MAX, n)); }
+/* fifty names at most are kept with a code; the rest are counted, so nothing goes unsaid */
+/* LOCKED NOTE #985: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function bkCut(a) { return !Array.isArray(a) ? [] : a.length > 51 ? a.slice(0, 50).concat("+" + (a.length - 50) + " more") : a; }
 function bkAdd(code, label, legs, batch, out, moved) {
 BK.codes.push({
 code: String(code),
@@ -64073,8 +64072,8 @@ ts: Date.now(),
 batch: batch || "b" + Date.now() + "_" + ++bkBatchSeq,
 label: String(label || "SportyBet booking code"),
 legs: Array.isArray(legs) ? legs : [],
-out: Array.isArray(out) ? out.slice(0, 50) : [],
-moved: Array.isArray(moved) ? moved.slice(0, 50) : []
+out: bkCut(out),
+moved: bkCut(moved)
 });
 BK.codes = bkKeep(BK.codes);
 bkSave();
@@ -64135,7 +64134,8 @@ RND.used = o.used && typeof o.used === "object" ? o.used : {};
 var nowMs = Date.now();
 Object.keys(RND.used).forEach(function(k) {
 var v = RND.used[k];
-if (!(typeof v === "number" && v > 1e12 && nowMs - v <= 4 * 864e5)) delete RND.used[k];
+/* LOCKED NOTE #982: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!(typeof v === "number" && v > 1e12 && v <= nowMs + 36e5 && nowMs - v <= 4 * 864e5)) delete RND.used[k];
 });
 RND.codes = (Array.isArray(o.codes) ? o.codes : []).filter(function(c) { return c && typeof c.code === "string" && c.code; }).slice(-BK_MAX).map(bkClean);
 RND.splitN = Math.max(1, Math.min(50, parseInt(o.splitN, 10) || 8));
@@ -64179,17 +64179,18 @@ updateMultiHint();
 function updateMultiHint() {
 var h = $("apMultiHint");
 if (!h) return;
-var sel = Array.isArray(ctx.tableSel) ? ctx.tableSel : [], cnt = sel.length, n = multiN(), ok = cnt, used = 0;
+var sel = Array.isArray(ctx.tableSel) ? ctx.tableSel : [], cnt = sel.length, n = multiN(), ok = cnt, used = 0, free = 0;
 try {
-ok = preflightLegs(sel).candidates.length;
+var can = preflightLegs(sel).candidates; ok = can.length; free = can.filter(function (v) { return !RND.used[bookIdOf(v.game)]; }).length;
 } catch (_e) {
-ok = cnt;
+ok = cnt; free = cnt;
 }
 sel.forEach(function(g) {
 if (RND.used[bookIdOf(g)]) used++;
 });
 var codesN = Math.ceil(ok / n);
-if (multiMode === "split") h.textContent = cnt + " game" + (cnt === 1 ? "" : "s") + " in the slip" + (ok !== cnt ? " (" + ok + " bookable)" : "") + " → about " + codesN + " code" + (codesN === 1 ? "" : "s") + " of " + n + ". Split by kickoff time. Games SportyBet no longer offers are skipped and the next valid ones fill each code."; else if (multiMode === "rand") h.textContent = "Picks " + n + " random games from the slip (" + cnt + (ok !== cnt ? ", " + ok + " bookable" : "") + "). " + used + " game" + (used === 1 ? "" : "s") + " already used in earlier random codes are excluded until you tap Clear random."; else h.textContent = "";
+/* LOCKED NOTE #984: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (multiMode === "split") h.textContent = cnt + " game" + (cnt === 1 ? "" : "s") + " in the slip" + (ok !== cnt ? " (" + ok + " bookable)" : "") + " → about " + codesN + " code" + (codesN === 1 ? "" : "s") + " of " + n + ". Split by kickoff time. Games SportyBet no longer offers are skipped and the next valid ones fill each code."; else if (multiMode === "rand") h.textContent = "Picks " + n + " random games from the slip (" + cnt + (ok !== cnt ? ", " + ok + " bookable" : "") + "). " + used + " game" + (used === 1 ? "" : "s") + " already used in earlier random codes are excluded until you tap Clear random." + (free < n ? " Only " + free + " left to pick from." : ""); else h.textContent = "";
 }
 function setMultiMode(m) {
 askGone(); multiMode = multiMode === m ? "" : m;
@@ -64468,9 +64469,9 @@ ta.style.position = "fixed";
 ta.style.opacity = "0";
 ta.style.left = "-9999px";
 document.body.appendChild(ta);
-ta.select();
-var ok = document.execCommand("copy");
-document.body.removeChild(ta);
+var ok = false;
+/* LOCKED NOTE #967: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+try { ta.select(); ok = document.execCommand("copy"); } catch (_c) {} finally { ta.remove(); }
 done(!!ok);
 } catch (e) {
 done(false);
@@ -64628,6 +64629,7 @@ var hb = $("trackerAutoParlayBtn");
 if (hb) hb.addEventListener("click", openPanel);
 $("apClose").addEventListener("click", closePanel);
 $("apPill").addEventListener("click", openPanel);
+$("apPill").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPanel(); } });
 function setLegs(n) {
 S.cfg.legs = clampInt(n, 1, 50, S.cfg.legs);
 save();
@@ -75953,7 +75955,8 @@ tunerAutopilot();
 noteError("OMEGA tick: " + String(e && e.message || e), "omega");
 }
 }
-const CSS = `\n    .bbom{--ink:#eaf0f8;--muted:#99a8ba;--surface:#101824;--surface2:#151f2e;--stroke:#2a3749;--cyan:#55d6ff;--green:#4bdd9a;--amber:#ffc66d;--red:#ff6d7a;color:var(--ink);font:14px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:grid;gap:12px;margin:0 0 12px;background:transparent;box-sizing:border-box;min-width:0}\n    .bbom *{box-sizing:border-box;border-radius:0!important}\n    .bbom .hero{position:relative;overflow:hidden;background:linear-gradient(135deg,#111a28,#172638 55%,#111723);color:var(--ink);border:1px solid #314256;border-top:2px solid var(--cyan);padding:16px 38px 16px 16px;box-shadow:none;min-width:0}\n    .bbom h2{margin:0;font-size:22px;line-height:1.25;color:#f4f8ff;font-weight:900;letter-spacing:-.4px}\n    .bbom .eyebrow{font-size:11px;letter-spacing:.14em;color:var(--cyan);text-transform:uppercase;font-weight:900;margin-bottom:5px}\n    .bbom .hero>.muted{color:var(--muted);font-size:12px;overflow-wrap:anywhere}\n    .bbom .hero p.muted{font-size:13px;line-height:1.55;color:#bdc9d8}\n    .bbom .bar{height:8px;background:#080e16;border:1px solid #39485d;overflow:hidden;margin:9px 0}\n    .bbom .bar i{display:block;height:100%;background:var(--cyan)}\n    .bbom button{background:#1b2939;color:var(--ink);border:1px solid #39485d;padding:9px 12px;font:inherit;font-size:11px;font-weight:850;margin:4px 6px 0 0;cursor:pointer;box-shadow:none;touch-action:manipulation}\n    .bbom button:hover{border-color:var(--cyan)}\n    .bbom button:first-of-type{background:var(--cyan);color:#07121e;border-color:var(--cyan)}\n    .bbom button.alt{background:#1b2939;color:var(--ink);border-color:#39485d}\n    .bbom button.alt:hover{border-color:var(--cyan)}\n    .bbom button:focus-visible,.bbom summary:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}\n    .bbom .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}\n    .bbom .k{position:relative;min-width:0;background:linear-gradient(150deg,var(--surface2),var(--surface));color:var(--ink);border:1px solid var(--stroke);border-top:2px solid #314256;padding:12px;box-shadow:none;overflow-wrap:anywhere}\n    .bbom .k:nth-child(1),.bbom .k:nth-child(3){border-top-color:var(--cyan)}\n    .bbom .k:nth-child(2){border-top-color:var(--green)}\n    .bbom .k:nth-child(4){border-top-color:var(--amber)}\n    .bbom .k .k-label{display:block;padding-right:24px;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.08em;line-height:1.4;font-weight:850}\n    .bbom .k b{display:block;margin-top:4px;color:var(--ink);font-size:22px;line-height:1.25;overflow-wrap:anywhere}\n    .bbom .k:nth-child(1) b,.bbom .k:nth-child(3) b{color:var(--cyan)}\n    .bbom .k:nth-child(2) b{color:var(--green)}\n    .bbom .k:nth-child(4) b{color:var(--amber)}\n    .bbom .k .tag{display:inline-block;margin-top:1px}\n    .bbom .sec{position:relative;min-width:0;background:var(--surface);color:var(--ink);border:1px solid var(--stroke);border-top:2px solid #314256;padding:0;box-shadow:none;overflow:hidden}\n    .bbom details.sec[open]{border-top-color:var(--cyan)}\n    .bbom .sec-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;cursor:pointer;list-style:none;padding:12px 40px 12px 12px;background:#131d2a;color:var(--ink);font-weight:850}\n    .bbom .sec-summary::-webkit-details-marker{display:none}\n    .bbom .sec-summary::marker{content:""}\n    .bbom .sec-summary .sec-title{font-size:15px;line-height:1.35;overflow-wrap:anywhere}\n    .bbom .sec-summary .sec-chevron{flex:0 0 auto;color:var(--cyan);font-size:14px;font-weight:900;line-height:1}\n    .bbom details.sec:not([open]) .sec-chevron{transform:rotate(-90deg)}\n    .bbom .sec-body{padding:5px 12px 12px;min-width:0;background:var(--surface)}\n    .bbom .row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid #243143;font-size:12px;color:#d9e3ef;overflow-wrap:anywhere;min-width:0}\n    .bbom .row>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}\n    .bbom .row>span:last-child{text-align:right;max-width:58%;min-width:0;overflow-wrap:anywhere}\n    .bbom .muted{color:var(--muted);font-size:12px}\n    .bbom .watchdog-row>span:first-child{padding-right:4px}\n    .bbom .watchdog-row strong{color:#f0f6ff;font-size:12px}\n    .bbom .watchdog-fix{margin-top:5px;color:#a8e8fb;font-size:11px;line-height:1.45;overflow-wrap:anywhere}\n    .bbom .watchdog-fix b{color:var(--cyan)}\n    .bbom .tag{display:inline-block;background:#192536;color:#d9e3ef;border:1px solid #39485d;padding:2px 6px;font-size:10px;font-weight:900;white-space:nowrap;align-self:flex-start}\n    .bbom .tag.ARMED,.bbom .tag.PROVEN{background:#123e48;color:#8feaff;border-color:#28758a}\n    .bbom .tag.PROMISING{background:#3a3020;color:#ffd38f;border-color:#66502d}\n    .bbom .tag.OFF,.bbom .tag.KEEP,.bbom .tag.GATHERING,.bbom .tag.INFO,.bbom .tag.LOW{background:#192536;color:#b7c6d8;border-color:#39485d}\n    .bbom .tag.HIGH{background:#351c25;color:#ffabb1;border-color:#7a3541}\n    .bbom .tag.MED{background:#3a3020;color:#ffd38f;border-color:#66502d}\n    .bbom .bbom-info-btn{position:absolute;z-index:2;top:6px;right:6px;display:flex;align-items:center;justify-content:center;width:18px;height:18px;min-width:18px;padding:0;margin:0;background:#151f2e;color:var(--cyan);border:1px solid #39485d;font-size:10px;line-height:1;box-shadow:none}\n    .bbom .bbom-info-btn:hover{background:#1b2939;border-color:var(--cyan)}\n    .bbom details.bbom-details{position:relative;min-width:0;background:var(--surface);border:1px solid var(--stroke);border-top:2px solid #314256;padding:10px 12px 12px;color:var(--ink);overflow:hidden}\n    .bbom details.bbom-details[open]{border-top-color:var(--cyan)}\n    .bbom details.bbom-details summary{cursor:pointer;color:var(--ink);font-weight:850;padding:6px 28px 6px 0;list-style:none}\n    .bbom details.bbom-details summary::-webkit-details-marker{display:none}\n    .bbom details.bbom-details pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#b7f0ff;background:#080e16;border:1px solid #34445a;padding:8px}\n    .bbom .bbom-info-overlay{display:none;position:fixed;inset:0;z-index:20000;align-items:center;justify-content:center;padding:12px;background:rgba(3,8,15,.82);box-sizing:border-box}\n    .bbom .bbom-info-overlay.open{display:flex}\n    .bbom .bbom-info-card{position:relative;width:min(620px,100%);max-height:min(82dvh,760px);display:flex;flex-direction:column;overflow:hidden;background:#101824;color:var(--ink);border:1px solid #314256;border-top:2px solid var(--cyan);box-shadow:0 12px 36px rgba(0,0,0,.42)}\n    .bbom .bbom-info-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 14px 10px;border-bottom:1px solid var(--stroke);flex-shrink:0;background:#131d2a}\n    .bbom .bbom-info-head h3{font-size:17px;line-height:1.3;margin:0;color:#f4f8ff;padding-right:4px}\n    .bbom .bbom-info-close{flex:0 0 auto;margin:0;padding:6px 9px;background:#1b2939;color:var(--ink);border:1px solid #39485d;font-size:12px}\n    .bbom .bbom-info-body{padding:12px 16px 16px;overflow:auto;overscroll-behavior:contain;font-size:13px;line-height:1.55;color:#d9e3ef}\n    .bbom .bbom-info-body p{margin:0 0 10px}\n    .bbom .bbom-info-body ul{padding-left:20px;margin:5px 0 12px}\n    .bbom .bbom-info-body li{margin:0 0 6px}\n    .bbom .bbom-info-body strong{color:#f4f8ff}\n    .bbom .bbom-info-note{padding:9px 10px;margin-top:10px;background:#152635;border-left:3px solid var(--cyan);color:#cfe8f3}\n    @media(max-width:420px){.bbom .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.bbom .hero{padding:14px 34px 14px 12px}.bbom h2{font-size:20px}.bbom .k{padding:10px}.bbom .sec-summary{padding:11px 36px 11px 10px}.bbom .sec-summary .sec-title{font-size:14px}.bbom .sec-body{padding:4px 10px 10px}.bbom .row{gap:7px}.bbom .row>span:last-child{max-width:54%}.bbom .bbom-info-overlay{padding:10px}.bbom .bbom-info-card{max-height:86dvh}}\n    #trackerAnalyticsPanel .bbom-info-auto{position:absolute!important;z-index:6;top:6px;right:6px;display:flex;align-items:center;justify-content:center;width:20px;height:20px;min-width:20px;padding:0;margin:0;background:#151f2e;color:#55d6ff;border:1px solid #39485d;font:10px/1 system-ui,-apple-system,sans-serif;box-shadow:none;border-radius:0!important;cursor:pointer}\n    #trackerAnalyticsPanel .bbal-card,#trackerAnalyticsPanel .bbal-stat,#trackerAnalyticsPanel .bbal-hero,#trackerAnalyticsPanel .bbal-notice,#trackerAnalyticsPanel .bbbr .hero,#trackerAnalyticsPanel .bbbr .k,#trackerAnalyticsPanel .bbbr .sec{position:relative}\n    #trackerAnalyticsPanel .bbal-card-head{padding-right:42px!important}\n    #trackerAnalyticsPanel .bbal-stat{padding-right:38px!important}\n    #trackerAnalyticsPanel .bbal-notice{padding-right:36px!important}\n    #trackerAnalyticsPanel .bbbr .sec>h3{padding-right:34px}\n`;
+/* LOCKED NOTE #975: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const CSS = `\n    .bbom{--ink:#eaf0f8;--muted:#99a8ba;--surface:#101824;--surface2:#151f2e;--stroke:#2a3749;--cyan:#55d6ff;--green:#4bdd9a;--amber:#ffc66d;--red:#ff6d7a;color:var(--ink);font:14px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:grid;gap:12px;margin:0 0 12px;background:transparent;box-sizing:border-box;min-width:0}\n    .bbom *{box-sizing:border-box;border-radius:0!important}\n    .bbom .hero{position:relative;overflow:hidden;background:linear-gradient(135deg,#111a28,#172638 55%,#111723);color:var(--ink);border:1px solid #314256;border-top:2px solid var(--cyan);padding:16px 38px 16px 16px;box-shadow:none;min-width:0}\n    .bbom h2{margin:0;font-size:22px;line-height:1.25;color:#f4f8ff;font-weight:900;letter-spacing:-.4px}\n    .bbom .eyebrow{font-size:11px;letter-spacing:.14em;color:var(--cyan);text-transform:uppercase;font-weight:900;margin-bottom:5px}\n    .bbom .hero>.muted{color:var(--muted);font-size:12px;overflow-wrap:anywhere}\n    .bbom .hero p.muted{font-size:13px;line-height:1.55;color:#bdc9d8}\n    .bbom .bar{height:8px;background:#080e16;border:1px solid #39485d;overflow:hidden;margin:9px 0}\n    .bbom .bar i{display:block;height:100%;background:var(--cyan)}\n    .bbom button{background:#1b2939;color:var(--ink);border:1px solid #39485d;padding:9px 12px;font:inherit;font-size:11px;font-weight:850;margin:4px 6px 0 0;cursor:pointer;box-shadow:none;touch-action:manipulation}\n    .bbom button:hover{border-color:var(--cyan)}\n    .bbom button:first-of-type:not(.bbom-info-btn),.bbom .hero button:not(.alt):not(.bbom-info-btn){background:var(--cyan);color:#07121e;border-color:var(--cyan)}\n    .bbom button.alt{background:#1b2939;color:var(--ink);border-color:#39485d}\n    .bbom button.alt:hover{border-color:var(--cyan)}\n    .bbom button:focus-visible,.bbom summary:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}\n    .bbom .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}\n    .bbom .k{position:relative;min-width:0;background:linear-gradient(150deg,var(--surface2),var(--surface));color:var(--ink);border:1px solid var(--stroke);border-top:2px solid #314256;padding:12px;box-shadow:none;overflow-wrap:anywhere}\n    .bbom .k:nth-child(1),.bbom .k:nth-child(3){border-top-color:var(--cyan)}\n    .bbom .k:nth-child(2){border-top-color:var(--green)}\n    .bbom .k:nth-child(4){border-top-color:var(--amber)}\n    .bbom .k .k-label{display:block;padding-right:24px;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.08em;line-height:1.4;font-weight:850}\n    .bbom .k b{display:block;margin-top:4px;color:var(--ink);font-size:22px;line-height:1.25;overflow-wrap:anywhere}\n    .bbom .k:nth-child(1) b,.bbom .k:nth-child(3) b{color:var(--cyan)}\n    .bbom .k:nth-child(2) b{color:var(--green)}\n    .bbom .k:nth-child(4) b{color:var(--amber)}\n    .bbom .k .tag{display:inline-block;margin-top:1px}\n    .bbom .sec{position:relative;min-width:0;background:var(--surface);color:var(--ink);border:1px solid var(--stroke);border-top:2px solid #314256;padding:0;box-shadow:none;overflow:hidden}\n    .bbom details.sec[open]{border-top-color:var(--cyan)}\n    .bbom .sec-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;cursor:pointer;list-style:none;padding:12px 40px 12px 12px;background:#131d2a;color:var(--ink);font-weight:850}\n    .bbom .sec-summary::-webkit-details-marker{display:none}\n    .bbom .sec-summary::marker{content:""}\n    .bbom .sec-summary .sec-title{font-size:15px;line-height:1.35;overflow-wrap:anywhere}\n    .bbom .sec-summary .sec-chevron{flex:0 0 auto;color:var(--cyan);font-size:14px;font-weight:900;line-height:1}\n    .bbom details.sec:not([open]) .sec-chevron{transform:rotate(-90deg)}\n    .bbom .sec-body{padding:5px 12px 12px;min-width:0;background:var(--surface)}\n    .bbom .row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid #243143;font-size:12px;color:#d9e3ef;overflow-wrap:anywhere;min-width:0}\n    .bbom .row>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}\n    .bbom .row>span:last-child{text-align:right;max-width:58%;min-width:0;overflow-wrap:anywhere}\n    .bbom .muted{color:var(--muted);font-size:12px}\n    .bbom .watchdog-row>span:first-child{padding-right:4px}\n    .bbom .watchdog-row strong{color:#f0f6ff;font-size:12px}\n    .bbom .watchdog-fix{margin-top:5px;color:#a8e8fb;font-size:11px;line-height:1.45;overflow-wrap:anywhere}\n    .bbom .watchdog-fix b{color:var(--cyan)}\n    .bbom .tag{display:inline-block;background:#192536;color:#d9e3ef;border:1px solid #39485d;padding:2px 6px;font-size:10px;font-weight:900;white-space:nowrap;align-self:flex-start}\n    .bbom .tag.ARMED,.bbom .tag.PROVEN{background:#123e48;color:#8feaff;border-color:#28758a}\n    .bbom .tag.PROMISING{background:#3a3020;color:#ffd38f;border-color:#66502d}\n    .bbom .tag.OFF,.bbom .tag.KEEP,.bbom .tag.GATHERING,.bbom .tag.INFO,.bbom .tag.LOW{background:#192536;color:#b7c6d8;border-color:#39485d}\n    .bbom .tag.HIGH{background:#351c25;color:#ffabb1;border-color:#7a3541}\n    .bbom .tag.MED{background:#3a3020;color:#ffd38f;border-color:#66502d}\n    .bbom .bbom-info-btn{position:absolute;z-index:2;top:6px;right:6px;display:flex;align-items:center;justify-content:center;width:18px;height:18px;min-width:18px;padding:0;margin:0;background:#151f2e;color:var(--cyan);border:1px solid #39485d;font-size:10px;line-height:1;box-shadow:none}\n    .bbom .bbom-info-btn:hover{background:#1b2939;border-color:var(--cyan)}\n    .bbom details.bbom-details{position:relative;min-width:0;background:var(--surface);border:1px solid var(--stroke);border-top:2px solid #314256;padding:10px 12px 12px;color:var(--ink);overflow:hidden}\n    .bbom details.bbom-details[open]{border-top-color:var(--cyan)}\n    .bbom details.bbom-details summary{cursor:pointer;color:var(--ink);font-weight:850;padding:6px 28px 6px 0;list-style:none}\n    .bbom details.bbom-details summary::-webkit-details-marker{display:none}\n    .bbom details.bbom-details pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#b7f0ff;background:#080e16;border:1px solid #34445a;padding:8px}\n    .bbom .bbom-info-overlay{display:none;position:fixed;inset:0;z-index:20000;align-items:center;justify-content:center;padding:12px;background:rgba(3,8,15,.82);box-sizing:border-box}\n    .bbom .bbom-info-overlay.open{display:flex}\n    .bbom .bbom-info-card{position:relative;width:min(620px,100%);max-height:min(82dvh,760px);display:flex;flex-direction:column;overflow:hidden;background:#101824;color:var(--ink);border:1px solid #314256;border-top:2px solid var(--cyan);box-shadow:0 12px 36px rgba(0,0,0,.42)}\n    .bbom .bbom-info-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 14px 10px;border-bottom:1px solid var(--stroke);flex-shrink:0;background:#131d2a}\n    .bbom .bbom-info-head h3{font-size:17px;line-height:1.3;margin:0;color:#f4f8ff;padding-right:4px}\n    .bbom .bbom-info-close{flex:0 0 auto;margin:0;padding:6px 9px;background:#1b2939;color:var(--ink);border:1px solid #39485d;font-size:12px}\n    .bbom .bbom-info-body{padding:12px 16px 16px;overflow:auto;overscroll-behavior:contain;font-size:13px;line-height:1.55;color:#d9e3ef}\n    .bbom .bbom-info-body p{margin:0 0 10px}\n    .bbom .bbom-info-body ul{padding-left:20px;margin:5px 0 12px}\n    .bbom .bbom-info-body li{margin:0 0 6px}\n    .bbom .bbom-info-body strong{color:#f4f8ff}\n    .bbom .bbom-info-note{padding:9px 10px;margin-top:10px;background:#152635;border-left:3px solid var(--cyan);color:#cfe8f3}\n    @media(max-width:420px){.bbom .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.bbom .hero{padding:14px 34px 14px 12px}.bbom h2{font-size:20px}.bbom .k{padding:10px}.bbom .sec-summary{padding:11px 36px 11px 10px}.bbom .sec-summary .sec-title{font-size:14px}.bbom .sec-body{padding:4px 10px 10px}.bbom .row{gap:7px}.bbom .row>span:last-child{max-width:54%}.bbom .bbom-info-overlay{padding:10px}.bbom .bbom-info-card{max-height:86dvh}}\n    #trackerAnalyticsPanel .bbom-info-auto{position:absolute!important;z-index:6;top:6px;right:6px;display:flex;align-items:center;justify-content:center;width:20px;height:20px;min-width:20px;padding:0;margin:0;background:#151f2e;color:#55d6ff;border:1px solid #39485d;font:10px/1 system-ui,-apple-system,sans-serif;box-shadow:none;border-radius:0!important;cursor:pointer}\n    #trackerAnalyticsPanel .bbal-card,#trackerAnalyticsPanel .bbal-stat,#trackerAnalyticsPanel .bbal-hero,#trackerAnalyticsPanel .bbal-notice,#trackerAnalyticsPanel .bbbr .hero,#trackerAnalyticsPanel .bbbr .k,#trackerAnalyticsPanel .bbbr .sec{position:relative}\n    #trackerAnalyticsPanel .bbal-card-head{padding-right:42px!important}\n    #trackerAnalyticsPanel .bbal-stat{padding-right:38px!important}\n    #trackerAnalyticsPanel .bbal-notice{padding-right:36px!important}\n    #trackerAnalyticsPanel .bbbr .sec>h3{padding-right:34px}\n`;
 const sectionOpen = Object.create(null);
 sectionOpen.liveNow = true;
 const pc = v => v == null ? "–" : (v * 100).toFixed(1) + "%";
@@ -76668,18 +76671,9 @@ const ta = document.createElement("textarea");
 ta.value = payload;
 ta.setAttribute("readonly", "");
 ta.style.cssText = "position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0";
-document.body.appendChild(ta);
-ta.focus();
-ta.select();
-ta.setSelectionRange(0, ta.value.length);
-let ok = false;
-try {
-ok = document.execCommand("copy");
-} catch (_e) {
-ok = false;
-}
-ta.remove();
-return ok;
+document.body.appendChild(ta); let ok = false;
+    try { ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); ok = document.execCommand("copy"); } catch (_e) { ok = false; } finally { ta.remove(); }
+    return ok;
 }
 function bbCopyControlText(type, value, checked, selectedTexts) {
 const t = String(type || "").toLowerCase();
@@ -86548,7 +86542,8 @@ while (added < list.length) list[added++].rows.forEach(function (r) { addRow(st,
   }
   function saved() {
     try {
-      var o = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLDKEY) || "null");
+      /* LOCKED NOTE #973: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      var o = null; [KEY, OLDKEY].forEach(function (k) { if (o && typeof o === "object") return; try { o = JSON.parse(localStorage.getItem(k) || "null"); } catch (_k) { o = null; } }); /* a broken new place never hides the old one */
       return o && isFinite(o.x) && isFinite(o.y) ? o : null;
     } catch (_e) { return null; }
   }
@@ -86800,8 +86795,10 @@ html.v4-flow #v4TopStrip{display:block}
   "use strict";
   var P = "bb", NAME = "Basketball", W = "https://thebetceo-engine.ridwantunde636.workers.dev", WATCH = true;
   var KEY = P.toUpperCase() + "_NOTIFY_V1", SUBKEY = P.toUpperCase() + "_PUSH_SUB_V2";
-  function cfg() { try { var o = JSON.parse(localStorage.getItem(KEY) || "null"); return o && typeof o === "object" ? o : { settled: true, ap: true }; } catch (_e) { return { settled: true, ap: true }; } }
+  /* LOCKED NOTE #971: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function cfg() { var o = null; try { o = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_e) {} return Object.assign({ settled: true, ap: true }, o && typeof o === "object" && !Array.isArray(o) ? o : {}); }
   function saveCfg(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (_e) {} }
+  function txt(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function perm() { return typeof Notification === "undefined" ? "unsupported" : Notification.permission; }
   function swReg() { try { return navigator.serviceWorker && navigator.serviceWorker.getRegistration ? navigator.serviceWorker.getRegistration() : Promise.resolve(null); } catch (_e) { return Promise.resolve(null); } }
   async function show(kind, title, body, tag) {
@@ -86826,7 +86823,11 @@ html.v4-flow #v4TopStrip{display:block}
   function keyBytes(s) { s = String(s).replace(/-/g, "+").replace(/_/g, "/"); var b = atob(s + "===".slice((s.length + 3) % 4)), out = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return out; }
   var push = { on: false, err: "", checked: false }, redraw = null; /* redraw: brings the open panel up to date */
   function saved() { try { return JSON.parse(localStorage.getItem(SUBKEY) || "null"); } catch (_e) { return null; } }
-  async function ensurePush(force) {
+  /* one at a time: a second tap while the first is at work joins it, and one with a new choice comes after it */
+  var atWork = null;
+  /* LOCKED NOTE #972: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function ensurePush(force) { if (atWork && !force) return atWork; var job = (atWork || Promise.resolve()).then(function () { return signUp(force); }); atWork = job; var free = function () { if (atWork === job) atWork = null; }; job.then(free, free); return job; }
+  async function signUp(force) {
     try {
       var reg = await swReg();
       if (!reg || !reg.pushManager) { push.on = false; push.err = "Background notifications need the Home Screen app (iPhone iOS 16.4 or newer)."; return false; }
@@ -86945,7 +86946,8 @@ html.v4-flow #v4TopStrip{display:block}
     d.id = "appNotifyPanel";
     d.setAttribute("style", "position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 64px);z-index:2147483001;background:#111827;color:#fff;border:1px solid #374151;border-radius:12px;padding:14px;font:14px/1.4 -apple-system,system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.5)");
     var stateHtml = function () {
-      var p = perm(), bg = p !== "granted" ? "off (allow notifications first)" : push.on ? "<b style=\"color:#4ade80\">on</b> — arrives with the app closed" : (push.checked ? "<b style=\"color:#f87171\">off</b>" + (push.err ? " — " + push.err : "") : "checking…");
+      /* LOCKED NOTE #970: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      var p = perm(), bg = p !== "granted" ? "off (allow notifications first)" : push.on ? "<b style=\"color:#4ade80\">on</b> — arrives with the app closed" : (push.checked ? "<b style=\"color:#f87171\">off</b>" + (push.err ? " — " + txt(push.err) : "") : "checking…");
       return "Permission: <b>" + (p === "granted" ? "allowed" : p === "denied" ? "blocked in phone settings" : p === "unsupported" ? "not available here (open the Home Screen app)" : "not asked yet") + "</b><br>Background: " + bg;
     };
     var goText = function () { var p = perm(); return p === "granted" ? (push.on ? "Send test from the server" : "Turn on background notifications") : p === "denied" ? "Blocked in phone settings" : "Enable notifications"; };
@@ -86963,6 +86965,7 @@ html.v4-flow #v4TopStrip{display:block}
     d.querySelector("[data-x]").onclick = function () { d.remove(); redraw = null; };
     Array.prototype.forEach.call(d.querySelectorAll("[data-k]"), function (el) { el.onchange = function () { var o = cfg(); o[el.getAttribute("data-k")] = el.checked; saveCfg(o); if (el.getAttribute("data-k") === "settled" && push.on) ensurePush(true); }; });
     d.querySelector("[data-go]").onclick = async function () {
+      if (push.testing) { msg.textContent = "The last test is still running."; return; } push.testing = true;
       var b = this; b.disabled = true;
       try {
         if (perm() === "default") { try { await Notification.requestPermission(); } catch (_e) {} }
@@ -86974,7 +86977,7 @@ html.v4-flow #v4TopStrip{display:block}
           var r = await api("test", {}); if (!(r && r.ok) && await ensurePush(true)) r = await api("test", {}); /* the server had lost this phone: it is signed up again */
           msg.textContent = r && r.ok ? "Sent from the server ✓ — it also arrives with the app closed." : "The server could not deliver it (" + (r && (r.error || (r.codes || []).join(",")) || "?") + ").";
         } else { var ok = await show("test", NAME, "Notifications are working (in the app only).", "test"); msg.textContent = (ok ? "Shown in the app. " : "") + (push.err || "Background notifications are off."); }
-      } finally { b.disabled = false; if (redraw) redraw(); }
+      } finally { push.testing = false; b.disabled = false; if (redraw) redraw(); }
     };
   }
   window.appNotifyPanel = panel;
@@ -87044,7 +87047,7 @@ html.v4-flow #v4TopStrip{display:block}
       "#rvOverlay.open{display:flex}" +
       "#rvOverlay .rv-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:12px 14px;background:var(--tracker-head-bg,#3a404c);color:var(--tracker-head-text,#fff);font-weight:900;font-size:15px;flex-shrink:0}" +
       "#rvOverlay .rv-head button{background:transparent;border:1px solid rgba(255,255,255,.35);color:inherit;border-radius:8px;padding:5px 10px;font-weight:900;cursor:pointer}" +
-      "#rvOverlay .rv-head [data-rv=close]{justify-self:end}#rvOverlay .rv-head .rv-tag{font-size:22px;line-height:1;padding:2px 6px;border:0;background:none;border-radius:0}#rvOverlay .rv-head .rv-tag.on{border:0;background:none}" +
+      "#rvOverlay .rv-head [data-rv=close]{justify-self:end}#rvOverlay .rv-head .rv-tag{font-size:22px;line-height:1;padding:2px 6px;border:0;background:none;border-radius:0}#rvOverlay .rv-head .rv-tag.on{border:0;background:none;filter:drop-shadow(0 0 5px #fff) drop-shadow(0 0 2px #fff)}" +
       "#rvOverlay .rv-lgpanel{position:absolute;left:0;right:0;z-index:2;background:var(--panel,#fff);color:var(--text,#111);bottom:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:10px 12px calc(24px + env(safe-area-inset-bottom));display:none;box-sizing:border-box}" +
       "#rvOverlay .rv-lgpanel.open{display:block}#rvOverlay .rv-lgtop{display:flex;align-items:center;justify-content:space-between;font-weight:900;font-size:13px;margin-bottom:8px}" +
       "#rvOverlay .rv-lgtop button{border:1px solid var(--panel-border,rgba(127,127,127,.35));background:transparent;color:inherit;border-radius:8px;padding:4px 10px;font-weight:900;cursor:pointer}" +
@@ -87057,19 +87060,16 @@ html.v4-flow #v4TopStrip{display:block}
       "#rvOverlay .rv-card{background:var(--panel-soft,rgba(127,127,127,.1));border:1px solid var(--panel-border,rgba(127,127,127,.2));border-radius:10px;padding:5px 10px}" +
       "#rvOverlay .rv-card span{display:block;font-size:10.5px;color:var(--muted,#666);font-weight:700}#rvOverlay .rv-card b{display:block;font-size:18px;font-weight:900;line-height:1.15}" +
       "#rvOverlay .rv-sub{font-size:11px;color:var(--muted,#666);margin:0 0 10px}" +
-      "#rvOverlay .rv-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}" +
       "#rvOverlay .rv-chip{font-size:11px;font-weight:800;padding:5px 10px;border-radius:999px;border:1px solid var(--panel-border,rgba(127,127,127,.35));background:transparent;color:inherit;cursor:pointer}" +
       "#rvOverlay .rv-chip.on{background:var(--tracker-head-bg,#333);color:var(--tracker-head-text,#fff);border-color:var(--tracker-head-bg,#333)}" +
-      "#rvOverlay .rv-fbtn{font-size:12px;font-weight:900;padding:7px 12px;border-radius:10px;border:1px solid var(--panel-border,rgba(127,127,127,.35));background:var(--panel-soft,transparent);color:inherit;cursor:pointer;margin:2px 0 6px}" +
       "#rvOverlay table{width:100%;border-collapse:collapse;font-size:13px}#rvOverlay th{text-align:left;font-size:12px;font-weight:900;padding:8px 6px;border-bottom:1px solid var(--panel-border,rgba(127,127,127,.3))}" +
       "#rvOverlay td{padding:9px 6px;vertical-align:top;border-bottom:1px solid var(--panel-border,rgba(127,127,127,.12))}" +
-      "#rvOverlay tr.rv-day td{font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.5px;color:var(--muted,#666);background:var(--panel-soft,rgba(127,127,127,.06));padding:7px 6px}" +
       "#rvOverlay tr.rv-main td{font-weight:800}#rvOverlay tr.rv-bk td:first-child{color:var(--muted,#777);font-weight:600}#rvOverlay .rv-lg{display:block;font-size:10px;font-weight:700;color:var(--muted,#777);text-transform:uppercase;margin-top:2px}" +
       "#rvOverlay .rv-more{display:block;margin:14px auto 0;font-weight:900;padding:9px 16px;border-radius:10px;border:1px solid var(--panel-border,#999);background:transparent;color:inherit;cursor:pointer}" +
       "#rvOverlay .rv-empty{padding:24px 6px;text-align:center;color:var(--muted,#777);font-weight:700}";
     document.head.appendChild(css);
     var ov = document.createElement("div");
-    ov.id = "rvOverlay"; ov.setAttribute("aria-hidden", "true"); ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Results");
+    ov.id = "rvOverlay"; ov.setAttribute("aria-hidden", "true"); ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "Results");
     ov.innerHTML = '<div class="rv-head"><span>Results</span><button type="button" class="rv-tag" data-rv="ftoggle" aria-label="Choose leagues" title="Choose leagues">🏷️</button><button type="button" data-rv="close" aria-label="Close results">✕</button></div><div class="rv-lgpanel" id="rvLgPanel"></div><div class="rv-body" id="rvBody"></div>';
     document.body.appendChild(ov);
 
@@ -87087,6 +87087,13 @@ html.v4-flow #v4TopStrip{display:block}
       return games;
     }
     /* Design: Today's games only; Main picks / All picks switch; the label icon opens the league list. */
+    /* new text goes in only when it is another text, and the button that was in use stays in use */
+    function put(el, h) {
+      /* LOCKED NOTE #989: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (el.__h === h) return; var names = ["data-rv", "data-m", "data-lg"], a = document.activeElement, k = a && el.contains(a) && a.getAttribute("data-rv") ? names.map(function (n) { return a.getAttribute(n); }) : null;
+      el.__h = h; el.innerHTML = h;
+      var b = k && Array.prototype.filter.call(el.querySelectorAll("[data-rv]"), function (x) { return names.every(function (n, i) { return x.getAttribute(n) === k[i]; }); })[0]; if (b) b.focus({ preventScroll: true });
+    }
     function render() {
       var body = document.getElementById("rvBody"), panel = document.getElementById("rvLgPanel"); if (!body) return;
       var today = dayKey(Date.now());
@@ -87105,16 +87112,17 @@ html.v4-flow #v4TopStrip{display:block}
       if (panel) {
         panel.style.top = ((ov.querySelector(".rv-head") || {}).offsetHeight || 52) + "px";
         panel.classList.toggle("open", !!S.filterOpen);
-        panel.innerHTML = S.filterOpen ? '<div class="rv-lgtop"><span>Leagues today' + (useSel ? " · " + sel.length + " selected" : "") + '</span><button type="button" data-rv="fclose" aria-label="Close leagues">✕</button></div>' +
+        put(panel, S.filterOpen ? '<div class="rv-lgtop"><span>Leagues today' + (useSel ? " · " + sel.length + " selected" : "") + '</span><button type="button" data-rv="fclose" aria-label="Close leagues">✕</button></div>' +
           (lgs.length ? '<div class="rv-grid"><button type="button" class="rv-chip' + (useSel ? "" : " on") + '" data-rv="all">All leagues (' + games.length + ")</button>" +
             lgs.map(function (k) { return '<button type="button" class="rv-chip' + (selSet.has(k) ? " on" : "") + '" data-rv="lg" data-lg="' + esc(encodeURIComponent(k)) + '">' + esc(lgLabel[k]) + " (" + lgCount[k] + ")</button>"; }).join("") + "</div>"
-            : '<div class="rv-empty">No games today yet.</div>') : "";
+            : '<div class="rv-empty">No games today yet.</div>') : "");
+
       }
       var html = '<div class="rv-seg"><button type="button" data-rv="mode" data-m="main" class="' + (all ? "" : "on") + '">Main picks</button><button type="button" data-rv="mode" data-m="all" class="' + (all ? "on" : "") + '">All picks</button></div>';
       html += '<div class="rv-cards"><div class="rv-card"><span>Won</span><b style="color:#1f7a3a">' + c.win + '</b></div><div class="rv-card"><span>Lost</span><b style="color:#b3261e">' + c.loss + '</b></div><div class="rv-card"><span>Pending</span><b>' + c.pending + "</b></div></div>";
       html += '<div class="rv-sub">Today, ' + esc(dayLabel(Date.now())) + " · " + (all ? "all picks" : "main picks") + ": " + (hit == null ? "none settled yet" : hit + "% won of " + dec + " settled") + (c.push ? " · " + c.push + " push" : "") + (c.void ? " · " + c.void + " void" : "") +
         " · " + shownGames.length + (shownGames.length === 1 ? " game" : " games") + (useSel ? " in " + (sel.length === 1 ? esc(lgLabel[sel[0]] || sel[0]) : sel.length + " leagues") : "") + "</div>";
-      if (!shownGames.length) { body.innerHTML = html + '<div class="rv-empty">No tracked games today' + (useSel ? " in the selected leagues" : "") + ".</div>"; return; }
+      if (!shownGames.length) { put(body, html + '<div class="rv-empty">No tracked games today' + (useSel ? " in the selected leagues" : "") + ".</div>"); return; }
       /* LOCKED NOTE #849: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       html += "<table><thead><tr><th>Match</th><th>Pick</th><th>Actual result</th><th>Result</th></tr></thead><tbody>";
       shownGames.slice(0, S.shown).forEach(function (g, gi) {
@@ -87125,7 +87133,7 @@ html.v4-flow #v4TopStrip{display:block}
       html += "</tbody></table>";
       /* LOCKED NOTE #195: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       if (shownGames.length > S.shown) html += '<button type="button" class="rv-more" data-rv="more">Show more (' + (shownGames.length - S.shown) + (shownGames.length - S.shown === 1 ? " game" : " games") + " left)</button>";
-      body.innerHTML = html;
+      put(body, html);
     }
     function save() { try { localStorage.setItem(storeKey, JSON.stringify(S.leagues || [])); } catch (_e) {} }
     ov.addEventListener("click", function (e) {
@@ -87141,8 +87149,10 @@ html.v4-flow #v4TopStrip{display:block}
       render();
     });
     var timer = null;
-    function open() { S.open = true; S.shown = PAGE; ov.classList.add("open"); ov.setAttribute("aria-hidden", "false"); render(); if (!timer) timer = setInterval(function () { if (S.open && !document.hidden) render(); }, 10000); }
-    function close() { S.open = false; S.filterOpen = false; ov.classList.remove("open"); ov.setAttribute("aria-hidden", "true"); if (timer) { clearInterval(timer); timer = null; } }
+    var from = null;
+    /* LOCKED NOTE #990: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    function open() { if (!S.open) from = document.activeElement; S.open = true; S.shown = PAGE; ov.classList.add("open"); ov.setAttribute("aria-hidden", "false"); render(); var x = ov.querySelector("[data-rv=close]"); if (x) x.focus({ preventScroll: true }); if (!timer) timer = setInterval(function () { if (S.open && !document.hidden) render(); }, 10000); }
+    function close() { if (S.open && from && from.focus) from.focus({ preventScroll: true }); from = null; S.open = false; S.filterOpen = false; ov.classList.remove("open"); ov.setAttribute("aria-hidden", "true"); if (timer) { clearInterval(timer); timer = null; } }
     function addButton() {
       var host = document.querySelector(cfg.headSelector || "#trackerModal .tracker-head-actions");
       if (!host || document.getElementById("trackerResultsBtn")) return !!host;
@@ -87365,7 +87375,8 @@ html.v4-flow #v4TopStrip{display:block}
   }
   var num = function (x) { return Number(x || 0).toLocaleString(); }, pts = function (x) { return (x > 0 ? "+" : "") + (100 * x).toFixed(1); }, when = function (t) { return new Date(t).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
   function rows() {
-    pull(false); var f = st.file; if (!f) return [["Brain", st.error && !/HTTP 40[13]/.test(st.error) ? "could not be read from the server (" + st.error + ")" : "being read from the server; open this page again in a moment"]];
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    pull(false); var f = st.file; if (!f) return [["Brain", st.error ? "could not be read from the server (" + st.error + ")" : "being read from the server; open this page again in a moment"]];
     var live = f.state === "LIVE", out = [["Brain", (live ? "PROVEN on its own test picks" : "TESTING itself, nothing is proven yet") + ". It changes no pick you see."], ["Games with a finished test pick", num(f.games) + " of " + num(f.need)]];
     out.push(["Games learnt with lines to the end", num(f.learnt) + (f.learnt < f.enough ? " (it needs " + num(f.enough) + " before it makes test picks)" : "")]);
     if (f.picks > 0) out.push(["Finished test picks", num(f.picks) + (f.graded > 0 ? "; won " + num(f.won) + " of " + num(f.graded) + " (" + (100 * f.won / f.graded).toFixed(1) + "%)" : "")]); if (f.gain !== null && f.gain !== undefined) out.push(["Better than the bookmaker's own chance by", pts(f.gain) + " ±" + (100 * (f.se || 0)).toFixed(1) + " points (it needs +" + (100 * f.goal).toFixed(1) + ")"]);
@@ -87399,6 +87410,7 @@ html.v4-flow #v4TopStrip{display:block}
   ["click", "change", "input"].forEach(function (t) { document.addEventListener(t, touched, true); });
   function busy() {
     try { if (window.__engineRunInProgress) return true; } catch (_e) {}
+    try { if (window.__apRunning && window.__apRunning()) return true; } catch (_e) {}
     try { if (g_manualSettleInFlight) return true; } catch (_e) {}
     try { if (g_trackerSaveInFlight) return true; } catch (_e) {}
     return false;

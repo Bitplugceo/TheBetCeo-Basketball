@@ -119,7 +119,7 @@ const someLines = { text: J(cbAnswer([cbGame(9001, T0 + 60 * H, "A", "B", { tota
 }
 
 /* ---- folding */
-ok("fair line: the point where the bookmaker sees 50%", F.fairLine([[219.5, 5139, 0], [220.5, 4908, 1], [221.5, 4679, 0]]) === 220.1 && F.fairLine([[-3.5, 4900, 0], [-2.5, 5300, 0]]) === -3.25 && F.fairLine([[200.5, 6000, 0], [201.5, 5800, 0]]) === null && F.fairLine([[200.5, 5000, 0]]) === null);
+ok("fair line: the point where the bookmaker sees 50%", F.fairLine([[219.5, 5139, 0], [220.5, 4908, 1], [221.5, 4679, 0]]) === 220.1 && F.fairLine([[-3.5, 4900, 0], [-2.5, 5300, 0]]) === -3.25 && F.fairLine([[200.5, 6000, 0], [201.5, 5800, 0]]) === null && F.fairLine([[200.5, 5000, 0]]) === 200.5 /* 50% on the line itself */ && F.fairLine([[200.5, 5100, 0]]) === null);
 const tip = T0 + 6 * H;
 const sbAt = (at, mid, x = {}) => L.lhPackSporty(sbBody([sbGame(501, x.start || tip, "Brooklyn Nets", "Portland Trail Blazers", [...ladder("225", mid, x.status || 0), hcp(-3.5, 1.9, 1.9, 0.5, 1), win(2.1, 1.7, 0.45)])]), 1, at);
 const cbRawAt = (line, turned, bare) => cbAnswer([cbGame(9001, tip + 5 * M, turned ? "Portland Trail Blazers" : "Brooklyn Nets", turned ? "Brooklyn Nets" : "Portland Trail Blazers", { totals: { [FT]: { selections: cbTwo(OU, "total=" + line, bare ? 0 : 1.9, bare ? 0 : 1.9) } },

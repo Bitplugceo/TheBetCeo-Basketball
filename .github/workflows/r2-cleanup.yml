@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   cleanup:
+    if: github.ref == 'refs/heads/main' # started by hand on another branch it touches nothing that is live
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

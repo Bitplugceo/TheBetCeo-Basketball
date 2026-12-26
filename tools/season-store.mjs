@@ -16,7 +16,8 @@ export function packGame(m, sid) {
   /* the numbers under 100 are games that have not ended */
   if (m.status && m.status._id != null && Number(m.status._id) < 100) return null;
   const n = Number(m.numberofperiods) === 2 ? 2 : 4, p = m.periods || {}, r = m.result || {}, h = [], a = [], t = Number(m.time && m.time.uts), hi = Number(m.teams.home.uid), ai = Number(m.teams.away.uid);
-  if (!whole(r.home) || !whole(r.away) || !(t > 0) || !(hi > 0) || !(ai > 0) || hi === ai) return null;
+  /* LOCKED NOTE #1016: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (!whole(r.home) || !whole(r.away) || !(t > 0) || t > Date.now() / 1000 + 86400 /* played tomorrow: a wrong clock */ || !(hi > 0) || !(ai > 0) || hi === ai) return null;
   for (let i = 1; i <= n; i++) { const x = p["p" + i]; if (!x || !whole(x.home) || !whole(x.away)) return null; h.push(Number(x.home)); a.push(Number(x.away)); }
   const sum = (v) => v.reduce((x, y) => x + y, 0), H = sum(h), A = sum(a), fh = Number(r.home), fa = Number(r.away), over = fh !== H || fa !== A;
   if (H < 20 || A < 20 || fh < H || fa < A || over && H !== A || !over && H === A && r.period === "ot") return null;

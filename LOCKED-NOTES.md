@@ -530,7 +530,7 @@ Where: `index.html`
 
 **#105 Log rows of a failed storage request**  
 Before: One failed storage request is written down three times.  
-Now: One failed request is one row.  
+Now: One failed request is one row. (Since 26 Dec 2026 the check also holds what the function does, issue 590.)  
 Where: `index.html`
 
 **#106 Measurement of the final check**  
@@ -1055,7 +1055,7 @@ Where: `tools/games-job.mjs`
 
 **#210 Stored seasons and a page without an answer**  
 Before: One page without an answer takes games out of the stored seasons for a day.  
-Now: A missing page changes nothing; its games stay as they were stored.  
+Now: A missing page changes nothing; its games stay as they were stored. (Since 26 Dec 2026 the check also holds what the function does, issue 590.)  
 Where: `tools/season-store.mjs`
 
 **#211 Search for past seasons**  
@@ -1430,7 +1430,7 @@ Where: `index.html`
 
 **#285 Refused handicap and winner picks are missing from the Shadow page**  
 Before: The Shadow page says that every pick stopped by the past meetings is logged and later checked against the real result.  
-Now: The Shadow page covers all markets, so you can judge the rule fairly.  
+Now: The Shadow page covers all markets, so you can judge the rule fairly. (Since 26 Dec 2026 the check also holds what the function does, issue 590.)  
 Where: `index.html`
 
 **#286 The learner's correction of the team totals stops halfway**  
@@ -2753,7 +2753,7 @@ Where: `index.html`
 
 **#549 Audit issue 120: Booking/random storage loaders only half-sanitize; one malformed stored entry crashes rendering and startup binding**  
 Before: bkLoad validates only that code is a non-empty string; legs/out/moved/batch are trusted, so a stored string in legs throws when rendering maps over it, and a stored batch of __proto__ breaks the plain-object grouping.  
-Now: Fixed: normalize on load (arrays of strings or drop the entry, Map grouping, filter random codes, drop non-timestamp used values).  
+Now: Fixed: normalize on load (arrays of strings or drop the entry, Map grouping, filter random codes, drop non-timestamp used values). (Since 26 Dec 2026 the row is built anew from its own fields, issue 398.)  
 Where: `index.html`
 
 **#550 Audit issue 121: Random-code history is unbounded (bookings are capped at 60, random codes never are)**  
@@ -3898,7 +3898,7 @@ Where: `tools/slate-report.mjs`
 
 **#761 The backtest of every setting stands in all five engines**  
 Before: Baseball had no test of its settings on past seasons; the other four had one.  
-Now: Baseball has it too, started by hand (Backtest, settings); it only reads. It judges the whole game and the first five innings. The run line is no line for the margin there, because it is always one and a half with uneven prices, so the margin is judged without a line. Older notes that say that baseball has no such test are out of date. Football has no formula yet.  
+Now: Baseball has it too, started by hand (Backtest, settings); it only reads. It judges the whole game and the first five innings. The run line is no line for the margin there, because it is always one and a half with uneven prices, so the margin is judged without a line. Older notes that say that baseball has no such test are out of date. Football has no formula yet. (Since 26 Dec 2026 the check also holds what the function does, issue 590.)  
 Where: `tools/settings-job.mjs`
 
 **#762 The Config lab stands in all five engines**  
@@ -5122,4 +5122,352 @@ Behaviour test: `tests/list-fixes.test.mjs`
 Before: The rule skips a broken game and takes the 11th. The page gives it exactly ten games, so an 11th never comes in.  
 Now: The newest ten that have this number. That was checked and stays: cutting the list first would leave fewer games to judge by. Football has no such rule.  
 Where: `shared/one-rule.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#966 Audit issue 305: what was asked on days that are over**  
+Before: Small notes of old days are never thrown away. They are very small.  
+Now: It goes with the change of the day. Tennis empties this list each day already; football has no Auto Parlay.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#967 Audit issue 312: the hidden box of a copy that failed**  
+Before: After a failed copy an invisible box stays in the page.  
+Now: It always goes from the page. Football has no such copy.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#968 Audit issue 316: a lock note on an input block that can not be read**  
+Before: A wrongly written lock mark would not be noticed. All 32 real ones are written well.  
+Now: The check says so and fails, and it is never saved as in order.  
+Where: `tools/lock-inputs.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#969 Audit issue 329: thickness of letters in the tracker that never counted**  
+Before: Some columns of the tracked picks were meant to be bolder than they are. Only the look.  
+Now: The lines are gone; the look is the same.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#970 Audit issue 341: words of the server in the notifications card**  
+Before: An error message of your own server is put in the page without a check.  
+Now: They go in as text.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#971 Audit issue 417: a broken notifications setting**  
+Before: If the saved notification settings had a wrong form, changes would not be kept. The engine never writes that form.  
+Now: What is missing or broken is read as on.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#972 Audit issue 420: two sign-ups for notifications at the same time**  
+Before: Open and close the notification panel quickly and a test message can come twice.  
+Now: One goes after the other, and a second test waits for the first.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#973 Audit issue 416: a broken saved place of the refresh button**  
+Before: If the saved place of the Refresh button were broken, the older saved place is not tried.  
+Now: The older saved place is then used.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#974 Audit issue 354: the turning wheel**  
+Before: The loading circle is 10 by 8 and wobbles a little. Only the look.  
+Now: It is a circle.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#975 Audit issue 380: the colour of the main button in the learning page**  
+Before: On the Learning page the small info buttons have the colour that the big button should have. Only the look.  
+Now: The main button has it, the small info button has not. The other engines have no info buttons there.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#976 Audit issue 384: a list where a map belongs in the saved Auto Parlay**  
+Before: If a saved list had a wrong form, its entries would be lost. The engine never saves that form.  
+Now: It is made new. Football has no Auto Parlay with these parts.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#977 Audit issue 385: whether an Auto Parlay run is at work**  
+Before: Leftover code that nothing uses.  
+Now: The run says it itself, so the page never loads itself anew in the middle of it. Football has no Auto Parlay with these parts.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#978 Audit issue 387: Auto Parlay with a keyboard**  
+Before: The small Auto Parlay pill can not be used with a keyboard. On a phone it works.  
+Now: The pill can be reached and opened, and the buttons for more and less have names. Football has no Auto Parlay with these parts.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#979 Audit issue 393: the mode is changed three times under one game**  
+Before: Tap Hard/Normal three times during one prediction and that match ends as "Skipped".  
+Now: The game waits for its next turn and is not marked as failed. Football has no Auto Parlay with these parts.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#980 Audit issue 396: whether the slip has changed**  
+Before: When a pick's chance or grade changes during the check of a slip, this is not seen as a change. The bet itself is watched well.  
+Now: Market, side, grade, chance, reach and projection count too. Football has no Auto Parlay with these parts.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#981 Audit issue 398: a saved booking code**  
+Before: A broken saved booking code would be kept as it is. The engine never writes one.  
+Now: It is built anew from its own fields only. American football and baseball did so already; football books one game and keeps no list.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#982 Audit issue 399: a used game with a time in the future**  
+Before: If the phone's clock was once wrong into the future, a game stays out of the random picks for too long.  
+Now: It is forgotten. Football has no Auto Parlay with these parts.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#983 Audit issue 404: the booking button while a booking runs**  
+Before: Turn the phone during a booking and the Book button looks usable again. A second booking does not start.  
+Now: It stays off when the slip is drawn anew. Football has no Auto Parlay with these parts.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#984 Audit issue 405: random codes when too few games are left**  
+Before: The hint says "picks 8" also when only 1 game is left. It does say how many are used.  
+Now: It says how many are left. Football has no Auto Parlay with these parts.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#985 Audit issue 406: long lists that are kept with a booking code**  
+Before: Only the first 50 left-out games are kept with a code.  
+Now: Fifty names are kept and the rest is counted. Football has no Auto Parlay with these parts.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#986 Audit issue 407: two quick taps on copy**  
+Before: Tap Copy twice quickly and the word "Copied" goes away too early.  
+Now: The words stay for the full time after the last tap. Football has no Auto Parlay with these parts.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#987 Audit issue 423: the league filter of the results when it is on**  
+Before: The filter button in Results looks the same whether a filter is on or off.  
+Now: It glows; there is still no box around it.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#988 Audit issue 424: leftovers in the results view**  
+Before: Leftover styles and one leftover line for the removed "total sets" market.  
+Now: They are gone.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#989 Audit issue 425: the results view every ten seconds**  
+Before: Results is drawn again every 10 seconds. Only somebody with a keyboard notices.  
+Now: It is drawn anew only when something changed, and the button in use stays in use.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#990 Audit issue 426: a keyboard in the results view**  
+Before: The Results window is not perfect for keyboard and screen reader users.  
+Now: It begins at the close button and goes back to where it was.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#991 Audit issue 430: the watch of the learning when the server says no**  
+Before: If the server keeps refusing, a page says "is being read, open again in a moment" for ever.  
+Now: It says "could not be read" with the reason. Football has no such watch.  
+Where: `shared/brain-watch.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#992 Audit issue 451: the count of server requests at midnight**  
+Before: The use of the server shown just after midnight can be of the day before, for 5 minutes at most.  
+Now: The count of yesterday is not shown for today.  
+Where: `worker/usage.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#993 Audit issue 452: an answer about the requests that is no count**  
+Before: A broken answer about the server's use counts as "0 used".  
+Now: It is told as not readable, not as 0.  
+Where: `worker/usage.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#994 Audit issue 457: a booking code that is no text**  
+Before: An empty booking code would count as a good one. SportyBet does not send that.  
+Now: It is no booking.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#995 Audit issue 463: files that must never go into the public repository**  
+Before: The list of files that must never be uploaded is short. Nothing wrong is uploaded today.  
+Now: The list names them.  
+Where: `.gitignore`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#996 Audit issue 500: names with letters like ø, æ, ß and ł**  
+Before: Letters as ø, ł and ß split a name in two (Møller and Moller). Both sources mostly write plain letters.  
+Now: They are read as o, ae, ss and l, so both ways of writing meet. American football and baseball have American team names only; football matches by number.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#997 Audit issue 508: the check with mixed-up results**  
+Before: The mixing for the control fails at exactly 7,919 matches (or twice that). Practically never.  
+Now: It mixes all of them, whatever their number. Baseball and football mix in another way.  
+Where: `tools/players-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#998 Audit issue 510: a shared file that would end the script of the page**  
+Before: The build tool does not check shared files for one kind of dangerous text. None has it.  
+Now: It is refused. Football makes such a text harmless itself.  
+Where: `tools/sync-inline-engine.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#999 Audit issue 511: an answer about the use of Cloudflare without an account**  
+Before: The usage report stops with a raw error when Cloudflare sends an empty answer.  
+Now: It is read as not readable, without a crash. The other engines did so already.  
+Where: `tools/cf-usage.py`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1000 Audit issue 512: a daily job behind many runs by hand**  
+Before: The clock looks at the last 30 runs only. You would have to start 30 runs by hand on one day.  
+Now: The clock looks at the last hundred runs.  
+Where: `tools/clock.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1001 Audit issue 519: a list of files that breaks off**  
+Before: If the storage said "there is more" without telling where, the list would be taken as complete.  
+Now: It is an error, not a whole list.  
+Where: `tools/r2-store.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1002 Audit issue 533: a settings run without competitions, or with a thread that stops**  
+Before: A check over an empty list ends green.  
+Now: It ends red. Football has no such run.  
+Where: `tools/settings-run.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1003 Audit issue 537: the small file server of the background run**  
+Before: The small local server of the background run is not strict about paths. Nobody can reach it from outside.  
+Now: It gives nothing from a folder beside the engine, and a broken address does not end it. Football has no such server.  
+Where: `tools/shadow-slate-job.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1004 Audit issue 547: the look at the use of Cloudflare when every question is refused**  
+Before: The usage report can end green without a figure.  
+Now: It ends red. The other engines have no such look.  
+Where: `tools/cf-usage.py`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1005 Audit issue 549: two brains at the same time**  
+Before: Two jobs could write the same file at the same time when one is started by hand.  
+Now: One waits for the other: a mark in the store says who is at work. The backtest and the clock write other files. Football has no private brain.  
+Where: `tools/brain-open.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1006 Audit issue 552: a job started by hand on another branch**  
+Before: A deploy started by hand from another branch would go live. Only you can start it.  
+Now: It touches nothing that is live, and a backtest there stores nothing.  
+Where: `.github/workflows/deploy-worker.yml`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1007 Audit issue 574: an old unlock token in the address beside a good one**  
+Before: A wrong pass in one place hides a good pass in another. The page sends the same in both.  
+Now: The good one counts.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1008 Audit issue 575: a phone that signs up with a key that is none**  
+Before: A made-up phone key is accepted and gets no notifications.  
+Now: It is refused, and a good key is stored in its short form.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1009 Audit issue 577: a line at which both sides are exactly even**  
+Before: When a bookmaker's line is exactly 50/50 and has no line beside it, a report shows no fair line.  
+Now: It is the fair line itself. Football's copy stands in a locked block and waits for the owner's word.  
+Where: `tools/line-history-job.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1010 Audit issue 580: a result whose first period is missing**  
+Before: When the score of the first set is missing, the later sets are thrown away.  
+Now: The later periods are kept, each with its number. Football's copy stands in a locked block.  
+Where: `worker/bb-line-history.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1011 Audit issue 584: the older formula where it had no number**  
+Before: A report counts "the old formula" as equal to today's when the old one is missing.  
+Now: Its games are counted apart, so the comparison is over its own games. Football has no such run.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1012 Audit issue 585: a prediction exactly on the line**  
+Before: When a prediction is exactly on the line, a report counts a bet that nobody would make.  
+Now: It is no bet. Football has no such run.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1013 Audit issue 586: a market for which nothing could be chosen**  
+Before: A check stops with an error when one part had no matches in its first period.  
+Now: It is left out of the proof. Football has no such run.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1014 Audit issue 587: the private key after a fault**  
+Before: When the opening of the private brain fails, a key file stays behind on GitHub's machine. That machine is thrown away after the job.  
+Now: It never stays on the machine. Football has no private brain.  
+Where: `tools/brain-open.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1015 Audit issue 590: a note that only holds the head of a function**  
+Before: The guard of the locked notes accepts an empty text. No note has one.  
+Now: It is refused, also with export or async before it.  
+Where: `tools/locked-notes.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1016 Audit issue 594: a finished game that lies in the future**  
+Before: A match with a date in the future would be accepted in the ratings.  
+Now: It is not taken. Football did so already; American football and baseball take a game only when ESPN says that it is over.  
+Where: `tools/season-store.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1017 Audit issue 596: a market without games to choose on**  
+Before: A choice of settings without any check matches takes the first one.  
+Now: Nothing is chosen for it. Football has no such run.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1018 Audit issue 597: bets that only exist in the newer games**  
+Before: A report leaves out some rules that only exist in the second period.  
+Now: They are printed too. Football has no such run.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1019 Audit issue 601: several jobs that wait for each other**  
+Before: GitHub keeps only one waiting job, so with three started by hand the middle one is dropped.  
+Now: Everyone gets a turn. Football's jobs do the same work each time.  
+Where: `.github/workflows/backtest.yml`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1020 Audit issue 603: a daily backtest that stores nothing**  
+Before: A dry run of the daily job, started by hand, counts as the real one of that day.  
+Now: It is named so and does not take the place of the real one. Football has no such job.  
+Where: `.github/workflows/backtest.yml`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1021 Audit issue 604: 0 or a word as the number of games of a background run**  
+Before: A minus number in the form of the background run ends green and does nothing.  
+Now: 0 is 0 and a word is refused. Football has no such run.  
+Where: `tools/shadow-slate-job.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1022 Audit issue 605: the check of the locked blocks on other branches**  
+Before: The test of locked inputs does not run on side branches. You work on main.  
+Now: It runs there too. Football did so already in its tests.  
+Where: `.github/workflows/locked-inputs.yml`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1023 Audit issue 606: the start of the next hour when the files could not be fetched**  
+Before: If fetching the code fails, the clock can not start its next hour. The background run starts it then.  
+Now: It names its repository and works.  
+Where: `.github/workflows/clock.yml`  
 Behaviour test: `tests/list-fixes.test.mjs`

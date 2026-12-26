@@ -12,7 +12,8 @@ const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10), r2 = (x) => Math.
 
 /* the line where the bookmaker sees 50%, read between the two lines around it */
 export function fairLine(rows) {
-  const s = rows.filter((r) => r[1] !== null).sort((a, b) => a[0] - b[0]);
+  /* LOCKED NOTE #1009: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const s = rows.filter((r) => r[1] !== null).sort((a, b) => a[0] - b[0]), even = s.find((r) => r[1] === 5000); if (even) return r2(even[0]); /* the line itself */
   for (let i = 1; i < s.length; i++) { const a = s[i - 1], b = s[i]; if (a[1] !== b[1] && (a[1] - 5000) * (b[1] - 5000) <= 0) return r2(a[0] + (b[0] - a[0]) * (a[1] - 5000) / (a[1] - b[1])); }
   return null;
 }
@@ -76,7 +77,7 @@ export function foldPiece(st, piece) {
       x.t = g.t; if (g.h[0]) { x.hn = g.h; x.an = g.a; } if (!x.h) { x.h = g.h[0]; x.a = g.a[0]; x.l = g.l; x.c = g.c; x.li = g.li; }
       for (const k of ["hi", "ai", "si", "w", "ng"]) if (g[k] != null) x[k] = g[k];
       /* LOCKED NOTE #889: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-      if (final) x.r = { s: g.s, r: g.r, p: g.p, ot: g.ot, at: piece.at }; else { if (g.t > piece.at) delete x.r; /* planned again for later: it is no longer over */ if (!x.r) x.st = [g.s, g.ms || null, piece.at]; }
+      if (final) x.r = { s: g.s, r: g.r, p: g.p, px: g.px, ot: g.ot, at: piece.at }; else { if (g.t > piece.at) delete x.r; /* planned again for later: it is no longer over */ if (!x.r) x.st = [g.s, g.ms || null, piece.at]; }
       used++; continue;
     }
     if (!(g.t > piece.at)) continue;
@@ -165,7 +166,7 @@ async function main() {
     }
   };
   const obj = (k) => base + "/" + encodeURIComponent(k);
-  const list = async (prefix) => { const out = []; let cur = null; for (;;) { const j = await (await call(base + "?per_page=1000&prefix=" + encodeURIComponent(prefix) + (cur ? "&cursor=" + encodeURIComponent(cur) : ""))).json(); (j.result || []).forEach((o) => { if (String(o.key).startsWith(prefix)) out.push(o.key); }); cur = j.result_info && j.result_info.cursor; if (!cur || !(j.result_info && j.result_info.is_truncated)) return out; } };
+  const list = async (prefix) => { const out = []; let cur = null; for (;;) { const j = await (await call(base + "?per_page=1000&prefix=" + encodeURIComponent(prefix) + (cur ? "&cursor=" + encodeURIComponent(cur) : ""))).json(); (j.result || []).forEach((o) => { if (String(o.key).startsWith(prefix)) out.push(o.key); }); cur = j.result_info && j.result_info.cursor; if (!(j.result_info && j.result_info.is_truncated)) return out; if (!cur) throw new Error("the list of files broke off"); } };
   const stOf = async () => { const r = await call(obj(LH_PREFIX + "state.json")); return r.ok ? await r.json() : null; };
 
   const now = Date.now(), keyAt = (k) => Number((/-(\d+)\.json$/.exec(k) || [])[1]) || 0, state = await stOf();

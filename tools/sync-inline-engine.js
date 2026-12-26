@@ -10,6 +10,8 @@ let out = html.slice(0, i) + block + html.slice(j + EN.length); const off = html
 for (const [name, file] of COPIES) {
   const b = "/* === " + name + " BEGIN === */", e = "/* === " + name + " END === */", text = fs.readFileSync(path.join(root, "shared", file), "utf8").trimEnd(), x = out.indexOf(b), y = out.indexOf(e);
   /* LOCKED NOTE #961: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* LOCKED NOTE #998: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (/<\/script/i.test(text)) throw new Error(file + " would end the page's script");
   if (x < 0 || y < x || out.indexOf(b, x + 1) >= 0 || out.indexOf(e, y + 1) >= 0) throw new Error("index.html must hold exactly one copy of " + file);
   if (out.slice(x, y + e.length) !== text) { off.push(file); out = out.slice(0, x) + text + out.slice(y + e.length); }
 }

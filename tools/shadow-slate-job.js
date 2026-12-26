@@ -22,10 +22,11 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", "
 function serve() {
   return new Promise(resolve => {
     const srv = http.createServer((req, res) => {
-      let p = decodeURIComponent(String(req.url || "/").split("?")[0]);
+      let p = "/"; try { p = decodeURIComponent(String(req.url || "/").split("?")[0]); } catch (_e) { res.writeHead(400); res.end("bad address"); return; }
       if (p === "/") p = "/index.html";
       const file = path.join(ROOT, path.normalize(p).replace(/^(\.\.[/\\])+/, ""));
-      if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end("not found"); return; }
+      /* LOCKED NOTE #1003: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end("not found"); return; }
       res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-store" });
       fs.createReadStream(file).pipe(res);
     });
@@ -39,7 +40,9 @@ async function main() {
     console.log("Playwright is not installed; run `npm i --no-save playwright && npx playwright install --with-deps chromium` first.");
     return 1;
   }
-  const max = Math.max(1, Math.min(200, Number(process.env.BB_SHADOW_MAX) || 200));
+  /* LOCKED NOTE #1021: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const asked = String(process.env.BB_SHADOW_MAX == null ? "" : process.env.BB_SHADOW_MAX).trim(); if (asked !== "" && !(/^\d{1,6}$/.test(asked) && Number(asked) >= 1)) { console.log("::error::BB_SHADOW_MAX must be a whole number from 1 up, not: " + asked.slice(0, 20)); return 1; }
+  const max = Math.min(200, Number(asked) || 200);
   const budgetMs = (Number(process.env.BB_SHADOW_TIMEOUT_MIN) || 50) * 60000;
   /* LOCKED NOTE #692: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const qs = new URLSearchParams({ bbShadowSlate: "1", max: String(max) });

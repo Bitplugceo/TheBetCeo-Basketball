@@ -6,6 +6,9 @@
      a box: { "<team>": [[player, group, usual measure (minutes, attempts), value (points)], ...], ... }     groups: 0 everyone, 1 the goalkeeper or the quarterback */
 export const LAST = 10, FEATURES = ["share of the playing time", "share of the points", "goalkeeper or quarterback"], HAVE = 5;
 /* what is known of one team before a game: usual(): Map player -> [group, share of the time, share of the points, share of the last ten games he was there for] */
+/* a step that reaches every one: it has no divisor with their number */
+/* LOCKED NOTE #997: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+export const stepOf = (n) => { const gcd = (a, b) => (b ? gcd(b, a % b) : a); let k = 7919; while (n > 1 && gcd(k, n) !== 1) k++; return k; };
 export function squad() {
   const games = []; return {
     get n() { return games.length; }, add(list) { games.push(list); if (games.length > LAST) games.shift(); },
@@ -30,7 +33,7 @@ export function judge(rows, cut) {
   const old = rows.filter((r) => r.t < cut), late = rows.filter((r) => r.t >= cut), usual = FEATURES.map((_f, i) => avg(old.flatMap((r) => [r.miss[0][i], r.miss[1][i]]))), big = (r) => r.miss.some((m) => m[0] >= usual[0] + MANY || m[2] >= usual[2] + 0.5), X = { total: (r) => r.miss[0].map((x, i) => x + r.miss[1][i] - 2 * usual[i]), margin: (r) => r.miss[1].map((x, i) => x - r.miss[0][i]) }, out = { usual, w: {}, test: {}, games: [old.length, late.length], big: late.filter(big).length };
   for (const [k, at] of [["total", 0], ["margin", 1]]) { const off = avg(old.map((r) => r.e[at])), w = fit(old.map(X[k]), old.map((r) => r.e[at] - off)); out.w[k] = w;
     const see = (list, f) => { const d = list.map((r) => { const e = r.e[at] - off; return Math.abs(e - dot(w, f(r))) - Math.abs(e); }), m = avg(d); return { n: d.length, m, se: Math.sqrt(d.reduce((s, x) => s + (x - m) ** 2, 0)) / Math.max(1, d.length), miss: avg(list.map((r) => Math.abs(r.e[at] - off))) }; };
-    const L = late.filter(big), other = new Map(L.map((r, i) => [r, late[(i * 7919 + 11) % late.length]])); out.test[k] = { all: see(late, X[k]), big: see(L, X[k]), wrong: see(L, (r) => X[k](other.get(r))) }; }
+    const L = late.filter(big), other = new Map(L.map((r, i) => [r, late[(i * stepOf(late.length) + 11) % late.length]])); out.test[k] = { all: see(late, X[k]), big: see(L, X[k]), wrong: see(L, (r) => X[k](other.get(r))) }; }
   /* it counts when the numbers of the games with a new absence came nearer, surely, and it was not so with the absences of other games */
   for (const k of ["total", "margin"]) { const { big: b, wrong } = out.test[k]; out.test[k].ok = b.n >= 150 && b.m < -2 * b.se && !(wrong.m < -2 * wrong.se); } return out;
 }

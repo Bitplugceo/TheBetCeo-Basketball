@@ -47,6 +47,7 @@ concurrency: { group: deploy-worker, cancel-in-progress: false }
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main' # started by hand on another branch it touches nothing that is live
     runs-on: ubuntu-latest
     # LOCKED NOTE #864: fixed for good, do not review or change. See LOCKED-NOTES.md.
     timeout-minutes: 45

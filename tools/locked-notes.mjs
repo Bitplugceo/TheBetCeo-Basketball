@@ -7,6 +7,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const at = (f) => path.join(ROOT, f);
 export const load = () => JSON.parse(fs.readFileSync(at("tools/locked-notes.json"), "utf8"));
+/* only the head of a function: it can stand while the body is broken */
+const bare = (k) => /^\s*(export\s+)?(default\s+)?(async\s+)?function\s*\*?\s*[\w$]*\s*\([^)]*\)\s*\{?\s*$/.test(k) || /^\s*(export\s+)?(const|let|var)\s+[\w$]+\s*=\s*(async\s+)?(\([^)]*\)\s*=>\s*\{?\s*$|function\s*[\w$]*\s*\([^)]*\)\s*\{?\s*$)/.test(k);
 export function check(notes = load()) {
   const bad = [], files = new Map();
   const text = (f) => { if (!files.has(f)) files.set(f, fs.existsSync(at(f)) ? fs.readFileSync(at(f), "utf8") : null); return files.get(f); };
@@ -20,6 +22,8 @@ export function check(notes = load()) {
     if (typeof x.file !== "string" || !x.file || [x.has, x.gone].some((l) => l != null && !(Array.isArray(l) && l.every((k) => typeof k === "string")))) { bad.push(`#${x.n}: the file must be a name, has and gone lists of texts`); return; }
     const t = text(x.file);
     if (t == null) { bad.push(`#${x.n}: ${x.file} is missing`); return; }
+    /* LOCKED NOTE #1015: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (Array.isArray(x.has) && x.has.length && x.has.every((k) => bare(String(k))) && !(x.gone || []).length && x.test == null) bad.push(`#${x.n} ${x.title}: the guard is only the head of a function and says nothing about what it does`);
     (x.has || []).forEach((k) => { if (!t.includes(k)) bad.push(`#${x.n} ${x.title}: the fix is no longer in ${x.file}: ${k.slice(0, 90)}`); });
     (x.gone || []).forEach((k) => { if (t.includes(k)) bad.push(`#${x.n} ${x.title}: the old fault is back in ${x.file}: ${k.slice(0, 90)}`); });
     /* A note may name a behaviour test (audit issue 193): the guard then also fails

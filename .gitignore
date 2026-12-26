@@ -2,3 +2,6 @@
 /brain/
 # LOCKED NOTE #218: fixed for good, do not review or change. See LOCKED-NOTES.md.
 __pycache__/
+node_modules/
+.wrangler/
+.dev.vars*

@@ -1,5 +1,5 @@
 name: Backtest on past seasons
-run-name: "Backtest: ${{ github.event.inputs.what || (github.event_name == 'schedule' && 'daily' || 'replay') }}"
+run-name: "Backtest: ${{ github.event.inputs.what || (github.event_name == 'schedule' && 'daily' || 'replay') }}${{ (github.event.inputs.mode == 'dry' || github.ref != 'refs/heads/main') && ' (dry)' || '' }}"
 
 on:
   schedule:
@@ -39,6 +39,7 @@ permissions:
 concurrency:
   group: backtest
   cancel-in-progress: false
+  queue: max # everyone who waits gets a turn; without this the newest one pushes the others out
 
 jobs:
   run:
@@ -55,7 +56,7 @@ jobs:
           CF_ACC: c5da7775c48475130285f1ebafd15c20
           CB_KEY: ${{ secrets.CLOUDBET_API_KEY }}
           WHAT: ${{ github.event.inputs.what || (github.event_name == 'schedule' && 'daily' || 'replay') }}
-          MODE: ${{ github.event.inputs.mode || 'write' }}
+          MODE: ${{ github.ref == 'refs/heads/main' && (github.event.inputs.mode || 'write') || 'dry' }} # another branch stores nothing
           MAX: ${{ github.event.inputs.max || '0' }}
         run: |
           if [ "$WHAT" = "bench" ]; then node tools/ratings-bench.mjs; exit 0; fi; if [ "$WHAT" = "own" ]; then node tools/ratings-bench.mjs --own; exit 0; fi
