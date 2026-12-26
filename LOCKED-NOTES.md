@@ -4097,3 +4097,147 @@ Before: The page's own test still asked that the page can be zoomed, against the
 Now: The test asks for what the order says: the page does not zoom on a tap. Only basketball has this old test.  
 Where: `tests/page-self-tests.js`  
 Behaviour test: `tests/bb-page-self-tests.test.mjs`
+
+**#795 Audit issue 82: old open games**  
+Before: The watchdog does not count old unsettled games once a settle try has touched them.  
+Now: Every game that is still open counts, whatever a settle try left on it.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#796 Audit issue 86: a team's own correction**  
+Before: A learned team-total correction goes to the wrong team when home and away are swapped.  
+Now: It stays with the team it was learned for.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#797 Audit issue 89: a handicap without a line**  
+Before: A handicap without a line is graded as if the line was 0.  
+Now: It gets no result.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#798 Audit issue 92: a recovered game in conflict**  
+Before: A recovered game stays in the results after it was found to be in conflict.  
+Now: It is taken back out of the results.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#799 Audit issue 93: recovered games that could not be saved**  
+Before: If saving the recovered games fails, they are still marked as done and never tried again.  
+Now: They are not marked as done and are tried again.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#800 Audit issue 95: wrong pushes**  
+Before: The repair of wrong grades never looks at pushes.  
+Now: They are put right like wrong wins and losses.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#801 Audit issue 96: the waiting games after a correction**  
+Before: The waiting-games table keeps showing the old result after a correction.  
+Now: The table shows the corrected result at once.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#802 Audit issue 102: the learner's numbers**  
+Before: The learner reads a blank or "false" as the number 0.  
+Now: A blank, false or a list is no number.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#803 Audit issue 104: names with accents and other letters**  
+Before: Team names with accents or Cyrillic letters are not recognised by the learner, so old picks of those teams do not count.  
+Now: They are recognised.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#804 Audit issue 105: a deleted learner record**  
+Before: A deleted learner record comes back after a restart from the small backup storage.  
+Now: It is deleted from the small backup storage too and stays away.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#805 Audit issue 106: a storage that could not be read**  
+Before: If reading the learner's storage fails, its saved settings are overwritten with the standard ones.  
+Now: Nothing in it is written over; it is read again by itself.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#806 Audit issue 110: games without a market**  
+Before: The learner's count crashes on an empty market and calls a game without markets "settled".  
+Now: An empty market is left out, and a game without markets is not called settled.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#807 Audit issue 116: a missing score on the server**  
+Before: A missing score is read as 0 in the server's form repair.  
+Now: It is no score, not 0.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#808 Audit issue 117: older predictions in the form repair**  
+Before: The form repair keeps only the 14 newest games of a team, so older predictions can not be repaired.  
+Now: The last 60 games of a team are kept, so they can be repaired too.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#809 Audit issue 118: a record that could not be read once**  
+Before: When a record can not be read once, it is never settled later.  
+Now: It stays on the list and is tried again.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#810 Audit issue 120: another user of the settle job**  
+Before: When the user of the settle job changes, the old user's list stays.  
+Now: The list starts empty.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#811 Audit issue 121: a settle job that was switched off**  
+Before: The repair job switches the settle job on again after it was switched off.  
+Now: It stays off.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#812 Audit issue 135: the details of a kept pick**  
+Before: In one case the details of a pick are stored but not marked, so the phone sends them again every time.  
+Now: They are marked as stored, so the phone does not send them again.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#813 Audit issue 138: the maintenance stop**  
+Before: The maintenance stop does not stop two of the learner's writers.  
+Now: It holds the learner's writers too.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#814 Audit issue 139: a damaged tracker file**  
+Before: If one stored tracker file is damaged, the server writes over it and those picks are lost; it should stop and keep it.  
+Now: The server stops, keeps it as it is and says so.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#815 Audit issue 158: a booking number that could not be checked**  
+Before: When Cloudbet does not answer, a Cloudbet number can be sent to SportyBet when booking, and then the whole slip is refused.  
+Now: It is left out, so the rest of the slip is booked.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#816 Audit issue 162: a "game settled" message that could not be sent**  
+Before: When a "game settled" message can not be sent, it is never tried again.  
+Now: It is tried again at the next look. The other engines settle on their own server.  
+Where: `new-worker.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#817 Audit issue 164: a game still being played**  
+Before: A game still being played is stored in the season file as finished.  
+Now: It is not stored as finished. The other engines take finished games only.  
+Where: `tools/season-store.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#818 Audit issue 168: two records of one Cloudbet game**  
+Before: When two records of the same Cloudbet game are joined, lines that only the smaller one has are thrown away.  
+Now: The lines that only the smaller one has are kept. Football joins its games another way.  
+Where: `tools/line-history-job.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`

@@ -1,4 +1,28 @@
 /* Checks for the fixes made from the owner's list of 2,475 issues ("Audit issue N" in LOCKED-NOTES.md). Made-up data only, nothing is sent anywhere. */
+/* LOCKED NOTE #818 (LOCKED #818): issue 168, two records of one Cloudbet game. */
+/* LOCKED NOTE #817 (LOCKED #817): issue 164, a game still being played. */
+/* LOCKED NOTE #816 (LOCKED #816): issue 162, a "game settled" message that could not be sent. */
+/* LOCKED NOTE #815 (LOCKED #815): issue 158, a booking number that could not be checked. */
+/* LOCKED NOTE #814 (LOCKED #814): issue 139, a damaged tracker file. */
+/* LOCKED NOTE #813 (LOCKED #813): issue 138, the maintenance stop. */
+/* LOCKED NOTE #812 (LOCKED #812): issue 135, the details of a kept pick. */
+/* LOCKED NOTE #811 (LOCKED #811): issue 121, a settle job that was switched off. */
+/* LOCKED NOTE #810 (LOCKED #810): issue 120, another user of the settle job. */
+/* LOCKED NOTE #809 (LOCKED #809): issue 118, a record that could not be read once. */
+/* LOCKED NOTE #808 (LOCKED #808): issue 117, older predictions in the form repair. */
+/* LOCKED NOTE #807 (LOCKED #807): issue 116, a missing score on the server. */
+/* LOCKED NOTE #806 (LOCKED #806): issue 110, games without a market. */
+/* LOCKED NOTE #805 (LOCKED #805): issue 106, a storage that could not be read. */
+/* LOCKED NOTE #804 (LOCKED #804): issue 105, a deleted learner record. */
+/* LOCKED NOTE #803 (LOCKED #803): issue 104, names with accents and other letters. */
+/* LOCKED NOTE #802 (LOCKED #802): issue 102, the learner's numbers. */
+/* LOCKED NOTE #801 (LOCKED #801): issue 96, the waiting games after a correction. */
+/* LOCKED NOTE #800 (LOCKED #800): issue 95, wrong pushes. */
+/* LOCKED NOTE #799 (LOCKED #799): issue 93, recovered games that could not be saved. */
+/* LOCKED NOTE #798 (LOCKED #798): issue 92, a recovered game in conflict. */
+/* LOCKED NOTE #797 (LOCKED #797): issue 89, a handicap without a line. */
+/* LOCKED NOTE #796 (LOCKED #796): issue 86, a team's own correction. */
+/* LOCKED NOTE #795 (LOCKED #795): issue 82, old open games. */
 /* LOCKED NOTE #793 (LOCKED #793): issue 1, no zoom on a tap. */
 /* LOCKED NOTE #792 (LOCKED #792): issue 78, a training started by hand. */
 /* LOCKED NOTE #791 (LOCKED #791): issue 77, an empty entry in the learner's storage. */
@@ -94,4 +118,64 @@ ok("a line of 0 or less is named for what it is", has('"Market range endpoints m
     const f = new Function("tx", "const _bbIdbTx=tx,g_bbTk3Stats={};function bbTk3CacheKey(){return 'k';} function getTrackerUserKey(){return 'me';} function trackerDebug(){}\n" + t + "\nreturn bbTk3CacheRead;")(tx); const r = await f(); return [r, gone]; };
   same("a slow storage does not cost the saved copy", await run("IndexedDB readonly timeout"), [null, 0]); same("a damaged copy is thrown away", await run("", { v: 1, user: "me", chunks: { "a:1": { rev: 1, text: "{" } } }), [null, 1]); }
 { const t = text("_bbIdbTxOnce"); ok("a save that was given up is really stopped", t.indexOf("let tx;") < t.indexOf("setTimeout") && /if \(tx\) tx\.abort\(\)/.test(t)); }
+
+/* ---- the learner */
+{ const { bbALNum: n } = use(["bbALNum"]); same("only a number is a number", [" ", "", false, true, [], [5.5], null, "x", 0, "5.5", 3].map(n), [null, null, null, null, null, null, null, null, 0, 5.5, 3]);
+  const { bbALNormalizeName: nn } = use(["bbALNormalizeName"]); same("names with accents and other letters are known", [nn("Växjö Lakers") === nn("Vaxjo Lakers"), nn("Frölunda HC") === nn("Frolunda HC"), nn("Brynäs IF"), nn("ЦСКА Москва") === nn("Спартак"), nn("ЦСКА") !== "", nn("Brøndby")], [true, true, "brynas if", false, true, "brondby"]);
+  const { bbALPairKey: k } = use(["bbALPairKey"], { bbALTeamKeys: (s) => [s.a, s.b] }), dir = (m) => k({ a: "lions", b: "bears", marketKey: m }) !== k({ a: "bears", b: "lions", marketKey: m });
+  same("a team's own correction does not go to the other team", ["team_a", "team_b", "winner", "handicap", "ft"].map(dir), [true, true, true, true, false]);
+  const { bbALScoreResult: r } = use(["bbALNum", "bbALScoreResult"]); same("a handicap without a line has no result", [r({ marketKey: "handicap", side: "TEAM_A", line: null }, 1), r({ marketKey: "handicap", side: "TEAM_A", line: -1.5 }, 1), r({ marketKey: "winner", side: "TEAM_A", line: null }, 1)], [null, "LOSS", "WIN"]);
+  const { bbALRecomputeBatch: b } = use(["bbALRecomputeBatch"], { bbALRecordPregameEligible: () => true }), go = (m) => { const x = { markets: m }; b(x); return [x.status, x.markets.length]; };
+  same("an empty market does not stop the count, and no market is not settled", [go([null, { result: "WIN" }]), go([]), go(null), go([{}])], [["SETTLED / REVIEWED", 1], ["NO MARKETS", 0], ["NO MARKETS", 0], ["PENDING", 1]]); }
+{ const enc = (t) => { const u = new TextEncoder().encode(t); return { size: u.length, slice: (a, b) => ({ arrayBuffer: async () => u.slice(a, b).buffer }) }; }, { bbALStreamBatches: s } = use(["bbALStreamBatches"]);
+  const go = async (t) => { const got = []; try { await s(enc(t), () => {}, async (x) => { got.push(JSON.parse(x).id); }, 7); return got; } catch (e) { return /truncated/.test(e.message) ? "cut" : String(e.message); } };
+  same("a cut-off learner backup is refused", [await go('{"batches":[{"id":1},{"id":2}]}'), await go('{"batches":[{"id":1},{"id"'), await go('{"batches":[{"id":1}'), await go('{"batches":[]}')], [[1, 2], "cut", "cut", []]); }
+/* deleting while the storage is open also empties the small backup storage */
+{ const store = { BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES: JSON.stringify([{ id: "x" }, { id: "y" }]) }, t = text("bbALDeleteBatches"), part = t.slice(t.lastIndexOf("try {", t.indexOf("FALLBACK_BATCHES")), t.indexOf("catch (_ls) {}") + 14);
+  new Function("localStorage", "set", part)({ getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }, new Set(["x"])); same("a deleted record does not come back from the small storage", JSON.parse(store.BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES).map((b) => b.id), ["y"]);
+  ok("and that happens with the storage open too", !/\} else \{\s*try \{\s*const key = "BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES"/.test(t)); }
+{ const t = text("bbALSaveMeta"); let wrote = 0; const f = (n) => new Function("bbALUnread", "bbALMetaObject", "window", "bbALDB", "localStorage", "g_bbAL", "BB_AL_SCHEMA_VERSION", "BB_AL_MAX_CHANGE_LOG", t + "\nbbALSaveMeta();")(n, () => ({}), { bbDurable: { mirrorMeta() { wrote++; } } }, null, { setItem() {}, getItem: () => null }, { changes: [], canaries: [] }, 1, 9);
+  f(1); const none = wrote; f(0); same("settings that could not be read are not written over", [none, wrote], [0, 1]);
+  ok("an unread storage is read once more", /readFailed = true; ?\s*metaDone = true|metaDone = true/.test(html) && /if \(bbALUnread < 6\) setTimeout\(function \(\) \{/.test(html)); }
+/* the watchdog */
+{ const t = text("watchdog"), fin = (v) => v != null && Number.isFinite(Number(v)), rows = [["OVER", 5, 5, "WIN"], ["OVER", 5, 6, "PUSH"], ["UNDER", 5, 5, "LOSS"], ["UNDER", 5, 4, "WIN"], ["OVER", 5, 5, "PUSH"]].map(([side, line, actualValue, result]) => ({ b: { id: 1 }, m: { side, line, actualValue, result, marketKey: "ft" } }));
+  const grade = (s, l, a) => (a === l ? "PUSH" : (a > l) === (s === "OVER") ? "WIN" : "LOSS"), cut = t.slice(t.indexOf("let mism = 0"), t.indexOf("if (mism) add("));
+  new Function("all", "fin", "gradeSide", "S", "BR", "log", cut)(rows, fin, grade, { level: 3, repairs: 0 }, () => ({ saveBatch() {}, invalidate() {}, saveMeta() {} }), () => {});
+  same("wrong pushes are put right too", rows.map((r) => r.m.result), ["PUSH", "WIN", "PUSH", "WIN", "PUSH"]);
+  const re = new Function("return " + /b\.eventDateMs < lim && (\/\^PENDING\|NEEDS DATA\/)/.exec(t)[1])(); same("old open games count, whatever a try left on them", ["PENDING", "PENDING / NEEDS DATA", "PARTLY SETTLED / NEEDS DATA", "SETTLED"].map((x) => re.test(x)), [true, true, true, false]); }
+ok("the waiting games are drawn again when a result is corrected", /const headKey = .*cyrb53\(rows\.join\(""\)\);/.test(html));
+{ const t = text("recoverHistoricalLedger"); ok("a game in conflict is taken back out of the results", /changedEvents\.add\(eventKey\); ?\s*exclude\("EVENT_IDENTITY_CONFLICT"/.test(t) && /ev\.lastRecoveryReason ?= ?built\.reason; ?\s*(takeBack\(\)|delete store\.games)/.test(t));
+  same("a failed save is not marked as done", (t.match(/if ?\(\/in-memory only\/\.test\(String\(persist\)\)\) throw/g) || []).length, 2); }
+/* ---- the server */
+{ const w = file("new-worker.js"), at = (name) => { const m = new RegExp("(?:async )?function " + name + "\\(").exec(w); if (!m) throw new Error("no function " + name); for (let i = w.indexOf("}", m.index); i > 0 && i < m.index + 60000; i = w.indexOf("}", i + 1)) { const t = w.slice(m.index, i + 1); try { new Function("return (" + t + ")"); return t; } catch (_e) { /* go on */ } } throw new Error("no end of function " + name); };
+  const mk = (names, stand = {}) => new Function(...Object.keys(stand), names.map(at).join("\n") + "\nreturn {" + names.join(",") + "};")(...Object.values(stand));
+  const S = mk(["sbRepNormLg", "sbRepTeamKey", "sbRepShardAddGame", "sbRepAddBatchGames", "sbRepRecomputeForm", "sbRepDelta"], { SB_REPAIR_SHARD_KEEP: Number(/SB_REPAIR_SHARD_KEEP = (\d+)/.exec(w)[1]), SB_REPAIR_CUTOFF_MS: 0 }), H = 864e5, rec = (d, a, b) => ({ league: "x", teamAId: 1, teamBId: 2, eventId: "e" + d, eventDateMs: d * H, markets: [{ marketKey: "team_a", actualValue: a }, { marketKey: "team_b", actualValue: b }] });
+  const sh = {}; for (let i = 0; i < 3; i++) for (let d = 1; d <= 24; d++) S.sbRepAddBatchGames(sh, rec(d, d, 1)); S.sbRepAddBatchGames(sh, rec(30, null, "")); S.sbRepAddBatchGames(sh, rec(31, false, 2));
+  const t = Object.values(sh)[0].t, k = Object.keys(t)[0]; same("the form repair counts a game once, reads no empty score, and still has the games of an older prediction", [t[k].length, S.sbRepRecomputeForm(t, k, 11 * H, null, 10).games.map((g) => g.scored)], [24, [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]]);
+  same("missing scores are not compared as 0", S.sbRepDelta([null, null, null], [0, 0, 0]), null);
+  const scan = w.slice(w.indexOf("async settleScanStep("), w.indexOf("async settleFetchStep(")); same("a record that could not be read stays on the list", (scan.match(/later\(\);/g) || []).length, 3);
+  ok("another owner starts with an empty list, and what was switched off stays off", w.includes("if (this.settleCfg && c.userKey !== (this.settleCfg.userKey || null)) this.settleSt = sbSettleNewState();") && w.includes("if (this.repCfg && c.userKey !== (this.repCfg.userKey || null)) this.repSt = sbRepNewState();") && w.includes("if (!sc || !sc.userKey && (sc.enabled || !sc.set)) {"));
+  /* the push list: a message that reached nobody is tried again */
+  const push = async (sent, subs) => { const st = { subs, watch: { k1: { t: 1, ev: "9" } }, done: {} }; const f = mk(["pushWatchTick"], { pushLoad: async () => structuredClone(st), pushChange: async (_e, c) => { c(st); return st; }, PUSH_LATE_GIVE_UP_MS: 1e15, PUSH_GIVE_UP_MS: 1e15, PUSH_LATE_RECHECK_MS: 1, PUSH_RECHECK_MS: 1, PUSH_SR_PER_TICK: 5, pushSrFinal: async () => ({}), pushVerdict: () => ({ st: "win" }), pushSettledMessage: () => ({}), pushSendAll: async () => { if (sent === null) throw new Error("down"); return { sent }; } }).pushWatchTick; await f({}, { endAfterMs: 0 }); return [Object.keys(st.watch).length, Object.keys(st.done).length]; };
+  same("a settled message that could not be sent is tried again", [await push(0, [{}]), await push(null, [{}]), await push(0, []), await push(1, [{}]), await push(0, [{ off: 1 }])], [[1, 0], [1, 0], [1, 0], [0, 1], [0, 1]]);
+  /* the tracker files */
+  const T = async (files, body) => { const store = new Map(Object.entries(files)), wrote = []; const kv = { get: async (k) => store.get(k) ?? null, getVersioned: async (k) => (store.has(k) ? { text: store.get(k), etag: "1" } : null), putIf: async (k, v) => { wrote.push(k); store.set(k, v); return true; } };
+    const stand = { r2KvAdapter: () => kv, tk3Key: (u, k) => k, tk3Err: (status, error, x) => ({ status, error, ...x }), tk3Text: (t) => ({ status: 200, t }), tk3HasV2: async () => false, tk3EmptyManifest: () => ({ v: 3, rev: 0, chunks: {}, snaps: {} }), TK3_DAY_RE: /^\d{4}-\d\d-\d\d$/, TK3_MAX_DAYS_PER_POST: 2, tk3PickKey: (p) => p && p.key, tk3IsTomb: () => false, tk3Day: () => "2026-01-01", tk3Lean: (p) => ({ key: p.key, v: p.v }), tk3Prefer: (a, b) => (b.v > a.v ? b : a), tk3IsSettled: () => false, tk3ChunkMeta: (a, t, rev) => ({ rev, n: a.length, b: t.length }), jsonResponse: (o, s) => ({ status: s, ...o }), TK3_CONFLICT: "conflict", TK3_TOMB_LIMIT: 100, tk3StatsFromManifest: () => ({}) };
+    let f; try { f = mk(["tk3Whole", "tk3DeltaAttempt"], stand).tk3DeltaAttempt; const r = await f({ BRAIN_BUCKET: 1 }, "u", {}, body, []); return [r && r.status, wrote, store]; } catch (e) { return [String(e.message), wrote, store]; } };
+  const D = "2026-01-01", M = '{"v":3,"rev":1,"chunks":{},"snaps":{}}', pick = [{ key: "p1", v: 2 }], first = async (f) => (await T(f, pick)).slice(0, 2);
+  same("a damaged tracker file is never written over", [await first({ m: M, ["c:a:" + D]: "{oops" }), await first({ m: M, ["c:a:" + D]: '{"a":1}' }), await first({ m: "null" }), await first({ m: "" }), await first({ m: '"x"' }), (await T({ m: M, ["s:" + D]: "xyz" }, [{ key: "p1", v: 2, snapshot: { a: 1 } }]))[0]], [[503, []], [503, []], [503, []], [503, []], [503, []], 503]);
+  const kept = await T({ m: M, ["c:a:" + D]: '[{"key":"p1","v":9}]' }, [{ key: "p1", v: 1, snapshot: { a: 1 } }]); same("details that were stored for a kept pick are marked", [JSON.parse(kept[2].get("c:a:" + D))[0]._hasSnap, JSON.parse(kept[2].get("s:" + D)).p1], [true, { a: 1 }]);
+  const legacy = await mk(["tk3Whole", "tk3LegacyGet"], { r2KvAdapter: () => ({ get: async () => "null" }), tk3Key: (u, k) => k, tk3Err: (status) => ({ status }), TK3_LEGACY_GET_ENABLED: true }).tk3LegacyGet({}, "u"); same("nor read as if it was whole", legacy.status, 503);
+  /* the maintenance stop */
+  const frozen = { status: 503, frozen: 1 }, common = { learnJson: (o, s) => ({ status: s || 200, ...o }), sanitizeTrackerUser: (x) => x, bbMaintGate: async () => frozen, CORS_HEADERS: {}, BB_EVIDENCE_PREFIX: "", BB_EVIDENCE_BASE_MAX_BYTES: 1e9 }, req = (method) => ({ method, headers: { get: (h) => (h === "Content-Length" ? "100" : "user1") } });
+  const base = mk(["bbEvidenceBaseRoute"], common).bbEvidenceBaseRoute; same("the maintenance stop holds the learner's file too", (await base(req("PUT"), { BRAIN_BUCKET: {} }, new URL("https://x/evidence/v1/base"))).status, 503);
+  ok("and the learner's records", /await bbMaintGate\(env, "learner_sync"\); if \(frozen\) return frozen;/.test(w)); ok("a booking number that could not be checked is left out", w.includes("cb && cb.error && Number(cb.status) !== 404 ? \"drop\" : \"keep\"")); }
+/* ---- the jobs */
+{ const { packGame } = await import("../tools/season-store.mjs"), IH = "BB" === "IH", q = (h, a) => ({ home: h, away: a }), m = (id) => ({ _id: 7, status: id == null ? undefined : { _id: id }, numberofperiods: IH ? 3 : 4, teams: { home: { uid: 1 }, away: { uid: 2 } }, time: { uts: 1.7e9 }, periods: IH ? { p1: q(1, 0), p2: q(0, 0), p3: q(1, 1) } : { p1: q(20, 21), p2: q(20, 21), p3: q(20, 21), p4: q(20, 22) }, result: IH ? q(2, 1) : q(80, 85) });
+  same("a game still being played is not stored as finished", [30, 0, 100, 110, null].map((id) => !!packGame(m(id), 5)), [false, false, true, !0, true]); }
+
+/* two records of one Cloudbet game */
+{ const { joinCloudbet } = await import("../tools/line-history-job.mjs"), T0 = Date.UTC(2026, 11, 20, 18), day = "2026-12-20", base = { t: T0, h: "Boston Celtics", a: "Miami Heat", l: "X" };
+  const go = (n1, n2) => { const days = new Map([[day, { 77: { ...base, cb: { n: n1, seen: 9e15, last: 9e15, first: 1, m: { 1: { o: [1, 5] } } } }, cb5: { ...base, cb: { n: n2, seen: 1, last: 1, first: 1, m: { 18: { o: [1, 6] } } } } }]]), st = { days, at: new Map([["77", day], ["cb5", day]]), alias: new Map(), changed: new Set() }; const r = joinCloudbet(st, { 5: ["77"] }); return [r.joined, Object.keys((days.get(day)[77].cb || {}).m).sort()]; };
+  same("lines that only the smaller record has are kept", [go(5, 2), go(2, 5)], [[1, ["1", "18"]], [1, ["1", "18"]]]); }
 console.log(good + " passed, " + bad + " failed"); process.exit(bad ? 1 : 0);

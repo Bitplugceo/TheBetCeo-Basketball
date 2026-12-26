@@ -59,7 +59,8 @@ var SB_REPAIR_CPU_BUDGET_MS = 8;
 var SB_REPAIR_BYTES_PER_TICK = 786432;
 var SB_REPAIR_HEAVY_BATCH_BYTES = 262144;
 var SB_REPAIR_MAX_BATCHES_PER_TICK = 16;
-var SB_REPAIR_SHARD_KEEP = 14;
+/* LOCKED NOTE #808: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var SB_REPAIR_SHARD_KEEP = 60;
 var SB_REPAIR_WINDOW = 10;
 var SB_REPAIR_MIN_GAMES = 8;
 var SB_REPAIR_TOLERANCE_PTS = 1;
@@ -573,7 +574,7 @@ export class SportyBetGate {
       if (body.userKey != null) {
         const uk = String(body.userKey);
           c.userKey = SB_REPAIR_USER_RE.test(uk) ? uk : null;
-          if (this.repCfg && this.repCfg.userKey && c.userKey !== this.repCfg.userKey) this.repSt = sbRepNewState();
+          if (this.repCfg && c.userKey !== (this.repCfg.userKey || null)) this.repSt = sbRepNewState();
         }
         /* LOCKED NOTE #667: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         if (body.gapMs != null) c.gapMs = Math.min(120000, Math.max(SB_REPAIR_MIN_GAP_MS, Math.round(Number(body.gapMs) || SB_REPAIR_GAP_MS)));
@@ -629,7 +630,8 @@ export class SportyBetGate {
     if (!_mm || _mm.state !== "disabled") { if (this.repSt && typeof this.repSt === "object") this.repSt.nextAlarmAt = now0 + SB_REPAIR_HEARTBEAT_MS; return; }
     if (cfg.enabled && cfg.userKey && this.env && this.env.BRAIN_BUCKET) {
       const sc = this.settleCfg && typeof this.settleCfg === "object" ? this.settleCfg : null;
-      if (!sc || !sc.enabled || !sc.userKey) {
+      /* LOCKED NOTE #811: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (!sc || !sc.userKey && (sc.enabled || !sc.set)) {
         this.settleCfg = Object.assign({}, SB_SETTLE_DEFAULT, sc || {}, { enabled: true, userKey: cfg.userKey });
         try { await this.settlePersist(); } catch (_eArm) {}
       }
@@ -764,10 +766,12 @@ export class SportyBetGate {
     const mode = String(body.mode || "state");
     if (mode === "cfg") {
       const c = Object.assign({}, SB_SETTLE_DEFAULT, this.settleCfg && typeof this.settleCfg === "object" ? this.settleCfg : {});
-      if (body.enabled != null) c.enabled = !!body.enabled;
+      if (body.enabled != null) { c.enabled = !!body.enabled; c.set = true; }
       if (body.userKey != null) {
         const uk = String(body.userKey);
         c.userKey = SB_SETTLE_USER_RE.test(uk) ? uk : null;
+        /* LOCKED NOTE #810: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        if (this.settleCfg && c.userKey !== (this.settleCfg.userKey || null)) this.settleSt = sbSettleNewState();
       }
       if (body.gapMs != null) c.gapMs = Math.min(120000, Math.max(10000, Math.round(Number(body.gapMs) || SB_SETTLE_GAP_MS)));
       this.settleCfg = c;
@@ -816,14 +820,16 @@ export class SportyBetGate {
       catch (_eGet) { text = null; }
       /* LOCKED NOTE #392: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       /* a record that could not be read now stays on the list */
-      if (!text) { st.counts.readErrors = (Number(st.counts.readErrors) || 0) + 1; if (Array.isArray(st.openNext) && st.openNext.length < SB_SETTLE_OPEN_MAX_IDS) st.openNext.push(id); continue; }
-      if (text.length > LEARN_POST_MAX_BYTES) { st.counts.tooLarge = (Number(st.counts.tooLarge) || 0) + 1; continue; }
+      const later = function () { if (Array.isArray(st.openNext) && st.openNext.length < SB_SETTLE_OPEN_MAX_IDS) st.openNext.push(id); };
+      /* LOCKED NOTE #809: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (!text) { later(); st.counts.readErrors = (Number(st.counts.readErrors) || 0) + 1; continue; }
+      if (text.length > LEARN_POST_MAX_BYTES) { later(); st.counts.tooLarge = (Number(st.counts.tooLarge) || 0) + 1; continue; }
       bytesLoaded += text.length;
       const tp0 = Date.now();
       let batch = null;
       try { batch = JSON.parse(text); } catch (_eParse) { batch = null; }
       cpuUsed += Date.now() - tp0;
-      if (!batch || typeof batch !== "object") { st.counts.readErrors = (Number(st.counts.readErrors) || 0) + 1; continue; }
+      if (!batch || typeof batch !== "object") { later(); st.counts.readErrors = (Number(st.counts.readErrors) || 0) + 1; continue; }
       if (sbSettleStillOpen(batch, now0) && Array.isArray(st.openNext) && st.openNext.length < SB_SETTLE_OPEN_MAX_IDS) st.openNext.push(id);
       const c = sbSettleBatchCandidate(batch, now0);
       if (!c) continue;
@@ -1074,7 +1080,8 @@ function sbRepAddBatchGames(shard, batch) {
   const mkts = Array.isArray(batch.markets) ? batch.markets : [];
   for (const m of mkts) {
     const mk = String(m && m.marketKey || "").toLowerCase();
-    if (!m || m.actualValue == null || m.actualValue === "") continue;
+    /* LOCKED NOTE #807: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (!m || m.actualValue == null || typeof m.actualValue === "boolean" || String(m.actualValue).trim() === "") continue;
     const v = Number(m.actualValue);
     if (!Number.isFinite(v)) continue;
     if (mk === "team_a") actA = v;
@@ -1109,7 +1116,7 @@ function sbRepRecomputeForm(teams, teamKey, asOfMs, excludeEventId, n) {
 }
 __name(sbRepRecomputeForm, "sbRepRecomputeForm");
 function sbRepDelta(stored, recomputed) {
-  const a = (Array.isArray(stored) ? stored : []).map(Number).filter(Number.isFinite), k = Math.min(5, a.length, recomputed.length);
+  const a = (Array.isArray(stored) ? stored : []).filter(function (v) { return v != null && v !== "" && typeof v !== "boolean"; }).map(Number).filter(Number.isFinite), k = Math.min(5, a.length, recomputed.length);
   if (k < 3) return null;
   const mean = function (v) { return v.slice(0, k).reduce(function (s, x) { return s + x; }, 0) / k; };
   return Math.abs(mean(a) - mean(recomputed));
@@ -2692,7 +2699,8 @@ async function bbBookTranslate(request, env) {
         const cb = await cbFetch(env, "/events/" + id, cbCacheKey("event", id), CB_EVENT_FRESH_MS, CB_STALE_MS).catch(function () { return { error: "x" }; });
         const ev = cb && !cb.error && cb.body && cb.body.home ? cb.body : null;
         /* SportyBet's numbers have 8 digits; ESPN's start with 40 and have 9 */
-        if (!ev) to = await byTeams(sel0) || (/^40\d{7}$/.test(id) ? "drop" : "keep");
+        /* LOCKED NOTE #815: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        if (!ev) to = await byTeams(sel0) || (/^40\d{7}$/.test(id) || cb && cb.error && Number(cb.status) !== 404 ? "drop" : "keep");
         else { const full = cbNamed(ev, ev.competition && ev.competition.key || "", await cbNamesLoad(env)); to = await sridResolveCached(env, id, full.home.name, full.away && full.away.name, Date.parse(ev.cutoffTime || ev.startTime || "")).catch(function () { return null; }) || await byTeams(sel0) || await sridResolve(env, SRID_SPORT, full.home.name, full.away && full.away.name, Date.parse(ev.cutoffTime || ev.startTime || ""), 10 * 60e3).catch(function () { return null; }) || "drop"; }
       }
       cache[id] = to;
@@ -3505,7 +3513,7 @@ async function tk3HandleGet(env, userKey, sub, url) {
   const r2Store = r2KvAdapter(env.BRAIN_BUCKET, "kv/");
   if (sub === "manifest") {
     const m = await r2Store.get(tk3Key(userKey, "m"));
-    if (m)
+    if (m != null)
       /* LOCKED NOTE #606: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       return tk3Whole(m, false) ? tk3Text(m) : tk3Err(503, "manifest_unreadable", { retryable: true });
     if (await tk3HasV2(env, userKey))
@@ -3518,7 +3526,7 @@ async function tk3HandleGet(env, userKey, sub, url) {
     if (!ids)
       return tk3Err(400, "bad_ids");
     const texts = await Promise.all(ids.map((id) => r2Store.get(tk3Key(userKey, (isChunk ? "c:" : "s:") + id))));
-    const broken = ids.filter((id, i) => texts[i] && !tk3Whole(texts[i], isChunk));
+    const broken = ids.filter((id, i) => texts[i] != null && !tk3Whole(texts[i], isChunk));
     if (broken.length)
       return tk3Err(503, "unreadable", { ids: broken, retryable: true });
     const parts = ids.map((id, i) => JSON.stringify(id) + ":" + (texts[i] || (isChunk ? "[]" : "{}")));
@@ -3561,12 +3569,9 @@ async function tk3DeltaAttempt(env, userKey, body, picks, deletes) {
   const mVer = await r2Store.getVersioned(tk3Key(userKey, "m"));
   const mText = mVer ? mVer.text : null;
   let manifest;
-  if (mText) {
-    try {
-      manifest = JSON.parse(mText);
-    } catch {
-      return tk3Err(500, "manifest_corrupt");
-    }
+  if (mText != null) {
+    if (!tk3Whole(mText, false)) return tk3Err(503, "manifest_unreadable", { retryable: true });
+    manifest = JSON.parse(mText);
   } else {
     if (await tk3HasV2(env, userKey))
       return tk3Err(409, "not_migrated");
@@ -3574,6 +3579,7 @@ async function tk3DeltaAttempt(env, userKey, body, picks, deletes) {
   }
   manifest.chunks = manifest.chunks || {};
   manifest.snaps = manifest.snaps || {};
+  if (typeof manifest.chunks !== "object" || Array.isArray(manifest.chunks) || typeof manifest.snaps !== "object" || Array.isArray(manifest.snaps)) return tk3Err(503, "manifest_unreadable", { retryable: true });
   const tomb = new Set(Array.isArray(manifest.tomb) ? manifest.tomb : []);
   let tombChanged = false;
   const days = new Set();
@@ -3603,6 +3609,11 @@ async function tk3DeltaAttempt(env, userKey, body, picks, deletes) {
     r2Store.getVersioned(tk3Key(userKey, "c:a:" + day)),
     r2Store.getVersioned(tk3Key(userKey, "c:r:" + day))
   ])));
+  /* LOCKED NOTE #814: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* a stored part that can not be read is never written over */
+  const broken = [];
+  loaded.forEach((pair, i) => pair.forEach((v, b) => { if (v && !tk3Whole(v.text, true)) broken.push((b ? "r:" : "a:") + dayList[i]); }));
+  if (broken.length) return tk3Err(503, "unreadable", { ids: broken, retryable: true });
   const kept = [];
   const accepted = [];
   const snapAdds = new Map();
@@ -3616,14 +3627,8 @@ async function tk3DeltaAttempt(env, userKey, body, picks, deletes) {
     for (const b of ["a", "r"]) {
       if (!orig[b])
         continue;
-      let arr;
-      try {
-        arr = JSON.parse(orig[b].text);
-      } catch {
-        arr = [];
-      }
-      for (const p of arr)
-        maps[b].set(tk3PickKey(p), p);
+      for (const p of JSON.parse(orig[b].text))
+        if (p && typeof p === "object") maps[b].set(tk3PickKey(p), p);
     }
     const dirty = { a: false, r: false };
     for (const [b, map] of Object.entries(maps)) {
@@ -3647,6 +3652,8 @@ async function tk3DeltaAttempt(env, userKey, body, picks, deletes) {
       const best = cur ? tk3Prefer(cur, inc) : inc;
       if (best === cur) {
         kept.push(key);
+        /* LOCKED NOTE #812: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        if (inc._hasSnap && !cur._hasSnap) { cur._hasSnap = true; dirty[curR ? "r" : "a"] = true; }
         continue;
       }
       if (cur && cur._hasSnap)
@@ -3699,6 +3706,8 @@ async function tk3DeltaAttempt(env, userKey, body, picks, deletes) {
   if (snapAdds.size) {
     const sdays = [...snapAdds.keys()];
     const packs = await Promise.all(sdays.map((d) => r2Store.getVersioned(tk3Key(userKey, "s:" + d))));
+    const bad = sdays.filter((d, i) => packs[i] && !/^\s*\{[^]*\}$/.test(packs[i].text));
+    if (bad.length) return tk3Err(503, "unreadable", { ids: bad, retryable: true });
     sdays.forEach((d, i) => {
       const packVer = packs[i];
       let pack = packVer && packVer.text.length >= 2 ? packVer.text : "{}";
@@ -3754,7 +3763,7 @@ __name(tk3DeltaAttempt, "tk3DeltaAttempt");
 async function tk3LegacyGet(env, userKey) {
   const r2Store = r2KvAdapter(env.BRAIN_BUCKET, "kv/");
   const mText = await r2Store.get(tk3Key(userKey, "m"));
-  if (!mText) {
+  if (mText == null) {
     const stored = await r2Store.get(getTrackerStateKey(userKey), { type: "stream" });
     if (!stored)
       return jsonResponse({ ok: true, state: cloneDefaultTrackerState() }, 200, TRACKER_NO_STORE_HEADERS);
@@ -3774,6 +3783,7 @@ async function tk3LegacyGet(env, userKey) {
   if (!TK3_LEGACY_GET_ENABLED) {
     return jsonResponse({ ok: false, error: "tracker_upgraded_v3", detail: "This app version is out of date. Reload the latest app to sync." }, 409, TRACKER_NO_STORE_HEADERS);
   }
+  if (!tk3Whole(mText, false)) return tk3Err(503, "manifest_unreadable", { retryable: true });
   const m = JSON.parse(mText);
   const ids = Object.keys(m.chunks || {});
   const st = m.stats || {};
@@ -4006,6 +4016,7 @@ async function bbEvidenceBaseRoute(request, env, url) {
     return new Response(obj.body, { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/gzip", "X-Base-Saved": String(obj.uploaded && obj.uploaded.getTime ? obj.uploaded.getTime() : ""), ...TRACKER_NO_STORE_HEADERS } });
   }
   if (request.method === "PUT" || request.method === "POST") {
+    const frozen = await bbMaintGate(env, "evidence_base"); if (frozen) return frozen;
     const len = Number(request.headers.get("Content-Length") || 0);
     if (!(len > 20)) return learnJson({ ok: false, v: 1, error: "length_required" }, 411);
     if (len > BB_EVIDENCE_BASE_MAX_BYTES) return learnJson({ ok: false, v: 1, error: "body_too_large", maxBytes: BB_EVIDENCE_BASE_MAX_BYTES }, 413);
@@ -5190,6 +5201,8 @@ async function learnHandleGet(env, userKey, sub, url) {
 }
 __name(learnHandleGet, "learnHandleGet");
 async function learnHandlePost(request, env, userKey, sub) {
+  /* LOCKED NOTE #813: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const frozen = await bbMaintGate(env, "learner_sync"); if (frozen) return frozen;
   const maxBytes = sub === "meta" ? LEARN_META_MAX_BYTES : LEARN_POST_MAX_BYTES;
   const len = Number(request.headers.get("Content-Length") || 0);
   if (len > maxBytes)
@@ -5800,7 +5813,13 @@ async function pushWatchTick(env, cfg) {
     Object.keys(over).forEach((k) => { if (now - over[k] > 4 * 864e5) delete over[k]; });
     x.watch = list; x.done = over; x.watchTickAt = now; left = Object.keys(list).length;
   });
-  if (items.length && st.subs && st.subs.length) { const msg = pushSettledMessage(cfg, items); await pushSendAll(env, st, cfg, msg, true); }
+  /* LOCKED NOTE #816: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* a message that reached nobody is tried again at the next look */
+  if (items.length) {
+    const who = (st.subs || []).filter((s) => s && !s.off); let sent = 0;
+    if (who.length) try { sent = (await pushSendAll(env, st, cfg, pushSettledMessage(cfg, items), true)).sent; } catch (_e) { sent = 0; }
+    if (!sent && (who.length || !(st.subs || []).length)) { await pushChange(env, (x) => { x.watch = x.watch || {}; x.done = x.done || {}; ended.forEach((k) => { if (!x.watch[k]) x.watch[k] = Object.assign({}, watch[k], { chk: now }); delete x.done[k]; }); left = Object.keys(x.watch).length; }); return { watch: left, read: evs.length, pushed: 0 }; }
+  }
   return { watch: left, read: evs.length, pushed: items.length };
 }
 async function pushRoute(request, url, env, cfg) {

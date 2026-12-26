@@ -65171,9 +65171,8 @@ function bbALMarkSizeEstimateDirty() {
 bbALSizeEstimateDirty = true;
 }
 function bbALNum(v) {
-if (v == null || v === "") return null;
-const n = Number(v);
-return Number.isFinite(n) ? n : null;
+/* LOCKED NOTE #802: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return typeof v === "number" ? (Number.isFinite(v) ? v : null) : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
 }
 function bbALDateMs(v) {
 if (v == null || v === "") return null;
@@ -65182,11 +65181,12 @@ const n = Date.parse(String(v));
 return Number.isFinite(n) ? n : null;
 }
 function bbALNormalizeName(v) {
-let s = String(v || "").trim().toLowerCase();
+let s = String(v || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\u00f8/g, "o").replace(/\u00e6/g, "ae").replace(/\u0142/g, "l").replace(/\u0111/g, "d").replace(/\u00df/g, "ss");
 try {
 if (typeof normalizeTeamName === "function") s = String(normalizeTeamName(s) || s).toLowerCase();
 } catch (_e) {}
-return s.replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+/* LOCKED NOTE #803: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return s.replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 }
 function bbALEscape(v) {
 return String(v == null ? "" : v).replace(/[&<>"']/g, function(c) {
@@ -66042,7 +66042,10 @@ try {
 if (document.visibilityState === "visible") bbALVaultScheduleRestore(2e3);
 } catch (_e) {}
 });
+let bbALUnread = 0;
 function bbALSaveMeta() {
+/* LOCKED NOTE #805: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (bbALUnread) return;
 const meta = {
 key: "main",
 schemaVersion: BB_AL_SCHEMA_VERSION,
@@ -66348,9 +66351,11 @@ bbALVaultQueueBatch(batch);
 return bbALPutBatch(batch);
 }
 function bbALRecomputeBatch(batch) {
+batch.markets = (Array.isArray(batch.markets) ? batch.markets : []).filter((m) => m && typeof m === "object");
 batch.settledMarketCount = batch.markets.filter(m => !!m.result).length;
 batch.trainingEligibleCount = batch.markets.filter(m => bbALRecordPregameEligible(batch, m) && m.actualValue != null).length;
-batch.status = batch.markets.every(m => !!m.result || !!m.settlementNote) ? "SETTLED / REVIEWED" : batch.settledMarketCount ? "PARTLY SETTLED" : "PENDING";
+/* LOCKED NOTE #806: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+batch.status = !batch.markets.length ? "NO MARKETS" : batch.markets.every(m => !!m.result || !!m.settlementNote) ? "SETTLED / REVIEWED" : batch.settledMarketCount ? "PARTLY SETTLED" : "PENDING";
 }
 const BB_INPUT_REPAIR_VERSION = 4;
 const BB_INPUT_REPAIR_STATE_KEY = "BB_INPUT_REPAIR_STATE_V1";
@@ -66986,12 +66991,12 @@ next();
 });
 bbALWriteChain = bbALWriteChain.then(del, del);
 stored = await bbALWriteChain !== false;
-} else {
+}
 try {
 const key = "BB_AUTONOMOUS_LEARNER_FALLBACK_BATCHES", rows = JSON.parse(localStorage.getItem(key) || "[]");
-if (Array.isArray(rows)) localStorage.setItem(key, JSON.stringify(rows.filter(r => r && !set.has(r.id))));
+/* LOCKED NOTE #804: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (Array.isArray(rows) && rows.length) localStorage.setItem(key, JSON.stringify(rows.filter(r => r && !set.has(r.id))));
 } catch (_ls) {}
-}
 try {
 if (mirrorDelete) await mirrorDelete;
 if (window.bbDurable) await window.bbDurable.flush();
@@ -67471,10 +67476,17 @@ if (!metaDone || !batchesDone) return;
 if (readFailed) {
 g_bbAL.dbStatus = "IndexedDB read failed; keeping previous in-memory state";
 g_bbAL.lastNotice = g_bbAL.lastNotice || "Ledger read failed; previous in-memory state kept.";
+bbALUnread++;
 bbALNotify();
 resolve(false);
+/* what stands in the storage is kept; it is read again by itself */
+if (bbALUnread < 6) setTimeout(function () {
+const db = bbALDB; bbALDB = null; try { if (db) { db.onclose = null; db.close(); } } catch (_e) {}
+bbALInitPromise = null; bbALInit();
+}, 3000 * bbALUnread);
 return;
 }
+bbALUnread = 0;
 if (metaVal) bbALMergeMeta(metaVal);
 /* LOCKED NOTE #639: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 g_bbAL.batches = (Array.isArray(batchesVal) ? batchesVal : []).filter(b => b && b.id && !bbALGone.has(String(b.id)));
@@ -68323,6 +68335,8 @@ return side === "OVER" === overWins ? "WIN" : "LOSS";
 if (side === "TEAM_A" || side === "TEAM_B") {
 const mk = String(m.marketKey || "").toLowerCase();
 if (mk === "winner" || mk === "handicap") {
+/* LOCKED NOTE #797: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (mk === "handicap" && line == null) return null;
 const judgedMargin = mk === "handicap" ? Number(actualValue) + (line == null ? 0 : line) : Number(actualValue);
 if (Math.abs(judgedMargin) < 1e-9) return "PUSH";
 const aWins = judgedMargin > 0;
@@ -68812,6 +68826,7 @@ if (!bbALRecordPregameEligible(b, m)) return false;
 const fm = bbALFrozenSnapshotMarket(b, m);
 if (!fm) return false;
 if (marketKey && String(fm.marketKey).toLowerCase() !== cacheKey) return false;
+/* LOCKED NOTE #800: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 return m.actualValue != null && bbALNum(fm.baseProjection) != null && !!m.settledAt && Number.isFinite(Date.parse(m.settledAt)) && /^(WIN|LOSS|PUSH)$/i.test(String(m.result || ""));
 });
 bbALTrainingRowsCache.set(cacheKey, rows);
@@ -69377,7 +69392,8 @@ return [ scope + "|" + bbALNormalizeName(sample.teamAName), scope + "|" + bbALNo
 function bbALPairKey(sample) {
 const [a, b] = bbALTeamKeys(sample);
 if (!a || !b) return null;
-if (String(sample.marketKey || "") === "winner" || String(sample.marketKey || "") === "handicap") return a + "::" + b;
+/* LOCKED NOTE #796: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (/^(winner|handicap)$|(^|_)team_[ab]$/.test(String(sample.marketKey || ""))) return a + "::" + b;
 return [ a, b ].sort().join("::");
 }
 function bbALClamp(v, min, max) {
@@ -72334,6 +72350,8 @@ conflict: false
 const reversed = histNorm(ev.teamA) === nB && histNorm(ev.teamB) === nA;
 if (Math.floor(Number(ev.eventDateMs) / 6e4) !== Math.floor(kickoff / 6e4) || !reversed && (histNorm(ev.teamA) !== nA || histNorm(ev.teamB) !== nB)) {
 ev.conflict = true;
+/* LOCKED NOTE #798: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+changedEvents.add(eventKey);
 exclude("EVENT_IDENTITY_CONFLICT", batchId);
 processed.set(batchId, bid);
 continue;
@@ -72396,6 +72414,9 @@ return;
 const built = histEventRow(ev);
 if (!built.row) {
 ev.lastRecoveryReason = built.reason;
+delete store.games["learner:" + cyrb53(eventKey)];
+ownFacts.delete("learner:" + cyrb53(eventKey));
+removedFacts.add("learner:" + cyrb53(eventKey));
 return;
 }
 const row = built.row, gameId = "learner:" + cyrb53(eventKey);
@@ -72441,8 +72462,10 @@ recoveryAt: cp.lastProcessedAt,
 backfillPersistence: "pending"
 };
 /* LOCKED NOTE #161: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-const persist = touchedFacts.size ? await writeOwnFacts() : "no new team-result rows in this batch";
+const persist = touchedFacts.size || removedFacts.size ? await writeOwnFacts() : "no new team-result rows in this batch";
 store.factDiagnostics.backfillPersistence = persist;
+/* LOCKED NOTE #799: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (/in-memory only/.test(String(persist))) throw new Error("The recovered games could not be saved; they are tried again.");
 touchedFacts.clear();
 if (!await histCpSave(cp)) {
 cp.checkpointSaveFailed = (cp.checkpointSaveFailed || 0) + 1;
@@ -72480,6 +72503,7 @@ exclusionReasons: cp.exclusionReasons || {}
 });
 const persist = await writeOwnFacts();
 store.factDiagnostics.backfillPersistence = persist;
+if (/in-memory only/.test(String(persist))) throw new Error("The recovered games could not be saved; they are tried again.");
 if (!await histCpSave(cp)) {
 cp.checkpointSaveFailed = (cp.checkpointSaveFailed || 0) + 1;
 store.factDiagnostics.checkpointSaveFailed = cp.checkpointSaveFailed;
@@ -75160,7 +75184,8 @@ gameRows.forEach(gr => {
 gr.recs.filter(r => r.isPend).forEach(r => rows.push(r.html));
 gr.recs.filter(r => !r.isPend).forEach(r => rows.push(r.html));
 });
-const headKey = (bbWaitingGamesCache.at || 0) + ":" + records + ":" + pending + ":" + resolved;
+/* LOCKED NOTE #801: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const headKey = (bbWaitingGamesCache.at || 0) + ":" + records + ":" + pending + ":" + resolved + ":" + cyrb53(rows.join(""));
 if (force !== true && headKey === bbWaitingGamesRowsKey && bbWaitingGamesRowsHtml) return;
 bbWaitingGamesRowsKey = headKey;
 const sep = '<tr><td colspan="8" style="padding:8px 10px;text-align:left;">' +
@@ -75234,9 +75259,9 @@ let mism = 0, fixed = 0;
 const touched = new Set;
 all.forEach(({b: b, m: m}) => {
 const sd = String(m.side || "").toUpperCase();
-if (sd !== "OVER" && sd !== "UNDER" || !/^(ft|h1|h2|q[1-4]|hq|lq|team_[ab]|h1_team_[ab]|q1_team_[ab])$/.test(String(m.marketKey || "").toLowerCase()) || !fin(m.line) || !fin(m.actualValue) || !/^(WIN|LOSS)$/i.test(String(m.result || ""))) return;
+if (sd !== "OVER" && sd !== "UNDER" || !/^(ft|h1|h2|q[1-4]|hq|lq|team_[ab]|h1_team_[ab]|q1_team_[ab])$/.test(String(m.marketKey || "").toLowerCase()) || !fin(m.line) || !fin(m.actualValue) || !/^(WIN|LOSS|PUSH)$/i.test(String(m.result || ""))) return;
 const exp = gradeSide(sd, m.line, m.actualValue);
-if (exp && exp !== "PUSH" && exp !== String(m.result).toUpperCase()) {
+if (exp && exp !== String(m.result).toUpperCase()) {
 mism++;
 if (S.level >= 2) {
 m.resultBeforeOmegaRepair = m.result;
@@ -75273,7 +75298,8 @@ if (cap >= 10 && post / cap > .25) add("HIGH", "late-capture", Math.round(100 * 
 let stuck = 0, stale = 0;
 const lim = nowMs() - 2 * 24 * MS_H;
 (st ? st.batches : []).forEach(b => {
-if (b && b.eventDateMs && b.eventDateMs < lim && b.status === "PENDING") {
+/* LOCKED NOTE #795: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (b && b.eventDateMs && b.eventDateMs < lim && /^PENDING|NEEDS DATA/.test(String(b.status || ""))) {
 if (b.omegaStale) stale++; else stuck++;
 }
 });
