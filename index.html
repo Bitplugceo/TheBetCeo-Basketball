@@ -125,6 +125,9 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   /* a pick stands in the table until ten hours after the start of its game, open or settled; the report, the archive and the counts keep it */
   var STAY = 10 * 36e5;
   function onPage(start, now) { return !(Number(start) > 0) || (now || Date.now()) - Number(start) < STAY; }
+  /* no result eight hours after the start: the row says so while it still stands in the table, so it can be settled by hand */
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function stale(start, now) { return Number(start) > 0 && (now || Date.now()) - Number(start) > 8 * 36e5; }
   function empty(saved, kind) { return !saved ? "No tracked picks saved yet." : kind && kind !== "all" ? "No picks of this kind. Tap All to see the others." : "No live/recent picks in this window. Older picks are still saved: tap 📊 to see them."; }
   /* the lines of the "why" box. x = { lockWhy, grade, noPlay (why it is no play), chance (0 to 1), h2h, form, games, projection, line, edge, unit, required, more } */
   function why(x) {
@@ -145,7 +148,7 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
     var go = function (e) { e.stopPropagation(); box.open = !box.open; el.setAttribute("aria-expanded", box.open ? "true" : "false"); };
     el.addEventListener("click", go); el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(e); } });
   }
-  return { num: num, edge: edge, hcp: hcp, team: team, hcpPick: hcpPick, side: side, margin: margin, score: score, isVoid: isVoid, word: word, scoreHtml: scoreHtml, counts: counts, onPage: onPage, empty: empty, why: why, toggle: toggle };
+  return { num: num, edge: edge, hcp: hcp, team: team, hcpPick: hcpPick, side: side, margin: margin, score: score, isVoid: isVoid, word: word, scoreHtml: scoreHtml, counts: counts, onPage: onPage, stale: stale, empty: empty, why: why, toggle: toggle };
 });
 /* === TABLE-VIEW END === */
 /* === MATCH-OPEN BEGIN === */
@@ -415,7 +418,8 @@ var base = String(BB_WORKER_BASE_URL || "").replace(/\/+$/, "");
 if (!base) return;
 window.__bbLockBlocked = 0;
 function lockToken() {
-var t = window.__bbLockTokenMem || null;
+/* LOCKED NOTE #885: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var t = window.__bbLockTokenMem || null; if (t && t.kept) t = null; /* the stored one counts: locked in another tab is locked here too */
 /* LOCKED NOTE #5: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 if (t && !(Number(t.exp) > Date.now() + 30000)) t = null;
 if (!t) { try { t = JSON.parse(localStorage.getItem("BB_LOCK_TOKEN_V2") || "null"); } catch (_e) { t = null; } }
@@ -12248,7 +12252,7 @@ window.bbEngineRelock = function() { lockShow(""); };
 function lockOpened(tokObj) {
 lockTurn++;
 document.getElementById("engineLockInput").value = "";
-if (tokObj && tokObj.token) window.__bbLockTokenMem = { token: String(tokObj.token), exp: Number(tokObj.exp) };
+if (tokObj && tokObj.token) window.__bbLockTokenMem = { token: String(tokObj.token), exp: Number(tokObj.exp), kept: (function() { try { return String(localStorage.getItem(LOCK_TOKEN_KEY) || "").indexOf(String(tokObj.token)) >= 0; } catch (_k) { return false; } })() };
 overlay.classList.add("hidden");
 if (window.__bbLockBlocked > 0) { window.__bbLockBlocked = 0; setTimeout(function() { location.reload(); }, 150); }
 }
@@ -32911,7 +32915,7 @@ const pId = "settle-" + Array.from(settleSig).reduce((h, ch) => (h << 5) - h + c
 const _liveClockLabel = _liveInfo ? (() => {
 return bbLiveClockText(bbLiveNormalizeInfo(_liveInfo));
 })() : null;
-const _pendingLabel = _liveClockLabel ? "" : "PENDING";
+const _pendingLabel = _liveClockLabel ? "" : TableView.stale(safeParseDate(p.eventDate)) ? "STALE" : "PENDING";
 const _liveBlock = _liveClockLabel ? (() => {
 const _regP2 = getLeagueRegulationPeriods(_liveInfo.league || "");
 const _curP2 = bbLiveEffectivePeriod(bbLiveNormalizeInfo({
@@ -34165,6 +34169,8 @@ return false;
 return true;
 });
 if (!touchedPick) {
+/* LOCKED NOTE #887: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+alert("This pick is no longer in your list (deleted, perhaps on another phone). Nothing was saved.");
 trackerDebug("manual settle apply missed pick", {
 signature: signature,
 result: normalizedStatus

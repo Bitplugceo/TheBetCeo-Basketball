@@ -4625,3 +4625,33 @@ Before: If the server lost your phone for messages, the app does not notice for 
 Now: The app asks the server at every start, and a failed test signs the phone up again.  
 Where: `index.html`  
 Behaviour test: `tests/list-fixes.test.mjs`
+
+**#883 Audit issue 1176: the strength of an opponent in the settings test**  
+Before: In the test of settings on past matches, the strength of an opponent can include matches played after the match itself.  
+Now: Only games of the opponent played before this game count for it, also when the score came late. Football has no such test.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#884 Audit issue 1177: games without a rating in the settings test**  
+Before: In that same tool, matches without a rating are used as "average" when it learns.  
+Now: The sets with the ratings learn from rated games alone, the others from all games. Football has no such test.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#885 Audit issue 1224: locking the engine in another tab**  
+Before: When you lock the engine in one tab, another open tab stays open.  
+Now: This tab is locked too, within 15 seconds.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#886 Audit issue 1241: a match without a result**  
+Before: A match without a result leaves the list after 10 hours, but the row "please settle by hand" only comes after 36 hours, so you never see it.  
+Now: Its row says STALE eight hours after the start, while it still stands in the table, so it can be settled by hand. Football shows WAITING for it and settles in another way.  
+Where: `shared/table-view.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#887 Audit issue 1242: a pick that changes while your settle window is open**  
+Before: If the pick changes while your settle window is open, your result is lost without a word.  
+Now: The result goes to the pick as it is now; when it is gone, that is said.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`

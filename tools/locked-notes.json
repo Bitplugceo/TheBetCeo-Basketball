@@ -9979,5 +9979,60 @@
    "the server had lost this phone: it is signed up again"
   ],
   "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 883,
+  "title": "Audit issue 1176: the strength of an opponent in the settings test",
+  "was": "In the test of settings on past matches, the strength of an opponent can include matches played after the match itself.",
+  "now": "Only games of the opponent played before this game count for it, also when the score came late. Football has no such test.",
+  "file": "tools/settings-core.mjs",
+  "has": [
+   "before = (l) => (l.length && l[0].t >= g.t ? l.filter((x) => x.t < g.t) : l)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 884,
+  "title": "Audit issue 1177: games without a rating in the settings test",
+  "was": "In that same tool, matches without a rating are used as \"average\" when it learns.",
+  "now": "The sets with the ratings learn from rated games alone, the others from all games. Football has no such test.",
+  "file": "tools/settings-core.mjs",
+  "has": [
+   "(kind === \"rated\" && [0, 1].every((x) =>"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 885,
+  "title": "Audit issue 1224: locking the engine in another tab",
+  "was": "When you lock the engine in one tab, another open tab stays open.",
+  "now": "This tab is locked too, within 15 seconds.",
+  "file": "index.html",
+  "has": [
+   "the stored one counts: locked in another tab is locked here too"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 886,
+  "title": "Audit issue 1241: a match without a result",
+  "was": "A match without a result leaves the list after 10 hours, but the row \"please settle by hand\" only comes after 36 hours, so you never see it.",
+  "now": "Its row says STALE eight hours after the start, while it still stands in the table, so it can be settled by hand. Football shows WAITING for it and settles in another way.",
+  "file": "shared/table-view.js",
+  "has": [
+   "return Number(start) > 0 && (now || Date.now()) - Number(start) > 8 * 36e5;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 887,
+  "title": "Audit issue 1242: a pick that changes while your settle window is open",
+  "was": "If the pick changes while your settle window is open, your result is lost without a word.",
+  "now": "The result goes to the pick as it is now; when it is gone, that is said.",
+  "file": "index.html",
+  "has": [
+   "This pick is no longer in your list (deleted, perhaps on another phone). Nothing was saved."
+  ],
+  "test": "tests/list-fixes.test.mjs"
  }
 ]
