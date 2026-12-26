@@ -2700,7 +2700,7 @@ async function bbBookTranslate(request, env) {
         const ev = cb && !cb.error && cb.body && cb.body.home ? cb.body : null;
         /* SportyBet's numbers have 8 digits; ESPN's start with 40 and have 9 */
         /* LOCKED NOTE #815: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-        if (!ev) to = await byTeams(sel0) || (/^40\d{7}$/.test(id) || cb && cb.error && Number(cb.status) !== 404 ? "drop" : "keep");
+        if (!ev) to = await byTeams(sel0) || (/^40\d{7}$/.test(id) || cb && cb.error && cb.error !== "missing_cloudbet_key" && Number(cb.status) !== 404 ? "drop" : "keep");
         else { const full = cbNamed(ev, ev.competition && ev.competition.key || "", await cbNamesLoad(env)); to = await sridResolveCached(env, id, full.home.name, full.away && full.away.name, Date.parse(ev.cutoffTime || ev.startTime || "")).catch(function () { return null; }) || await byTeams(sel0) || await sridResolve(env, SRID_SPORT, full.home.name, full.away && full.away.name, Date.parse(ev.cutoffTime || ev.startTime || ""), 10 * 60e3).catch(function () { return null; }) || "drop"; }
       }
       cache[id] = to;
