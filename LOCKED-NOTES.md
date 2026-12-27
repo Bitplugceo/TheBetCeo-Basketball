@@ -7625,3 +7625,27 @@ Before: Nothing shows that the app asks again after a bad answer. (Read, not run
 Now: The test sees it now: every open asks again, also after no connection and after an error page; the saved copy stays the good one, under every address of the page.  
 Where: `tests/app-light-open.test.mjs`  
 Behaviour test: `tests/app-light-open.test.mjs`
+
+**#1383 Cloudbet 2nd-half total: regulation and overtime are different markets**  
+Before: Cloudbet's regulation 2nd-half total and its overtime-included 2nd-half total were both written as market 90 with no scope, so an overtime line could be read as the regulation line.  
+Now: Regulation is market 90 with scope reg; overtime-included is market 90ot with scope ot, as line history already kept them. One never fills the other. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+
+**#1384 A suspended Cloudbet market must fill**  
+Before: A market Cloudbet listed and then suspended stood active with no odds and blocked SportyBet's fresh copy from filling it.  
+Now: A new active Cloudbet line for the same market, scope, side and quarter replaces the suspended one; otherwise SportyBet's copy fills it while at most 90 minutes old, tagged with provider, scope and age; with neither it stays disabled (status 2, outcomes inactive, no odds, no main line) and no pick is priced from it. The main line is chosen from active priced pairs only. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+
+**#1385 Cloudbet handicap outcomes carry SportyBet's numbers**  
+Before: Cloudbet handicap outcomes were numbered 1 and 2 while SportyBet numbers them 1714 and 1715, so booking paths had to guess from names.  
+Now: Cloudbet handicap outcomes are 1714 for home and 1715 for away; moneyline keeps 1 and 2. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+
+**#1386 The page never reads an overtime 2nd-half line as regulation**  
+Before: With only the overtime-included 2nd-half total listed, the page could still take it for the regulation 2nd-half line by its name.  
+Now: The page refuses scope ot, market 90ot and the overtime Cloudbet key when it reads a total line, and a 2nd-half name that says overtime never matches the regulation field. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.  
+Where: `index.html`  
+Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`

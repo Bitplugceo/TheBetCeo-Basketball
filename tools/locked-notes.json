@@ -15482,5 +15482,51 @@
    "#2379 #659 #2164 every open asks again, also after no connection and after an error page; the saved copy stays the good one, under every address of th"
   ],
   "test": "tests/app-light-open.test.mjs"
+ },
+ {
+  "n": 1383,
+  "title": "Cloudbet 2nd-half total: regulation and overtime are different markets",
+  "was": "Cloudbet's regulation 2nd-half total and its overtime-included 2nd-half total were both written as market 90 with no scope, so an overtime line could be read as the regulation line.",
+  "now": "Regulation is market 90 with scope reg; overtime-included is market 90ot with scope ot, as line history already kept them. One never fills the other. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.",
+  "file": "new-worker.js",
+  "has": [
+   "\"basketball.total_period_second_half\": { sbId: \"90ot\"",
+   "\"basketball.2nd_half_total\": { sbId: \"90\", name: \"2nd half - total\", group: \"total\", scope: \"reg\" }"
+  ],
+  "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+ },
+ {
+  "n": 1384,
+  "title": "A suspended Cloudbet market must fill",
+  "was": "A market Cloudbet listed and then suspended stood active with no odds and blocked SportyBet's fresh copy from filling it.",
+  "now": "A new active Cloudbet line for the same market, scope, side and quarter replaces the suspended one; otherwise SportyBet's copy fills it while at most 90 minutes old, tagged with provider, scope and age; with neither it stays disabled (status 2, outcomes inactive, no odds, no main line) and no pick is priced from it. The main line is chosen from active priced pairs only. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.",
+  "file": "new-worker.js",
+  "has": [
+   "a suspended placeholder never blocks the fill",
+   "const filledKeys = new Set(more.map(key));"
+  ],
+  "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+ },
+ {
+  "n": 1385,
+  "title": "Cloudbet handicap outcomes carry SportyBet's numbers",
+  "was": "Cloudbet handicap outcomes were numbered 1 and 2 while SportyBet numbers them 1714 and 1715, so booking paths had to guess from names.",
+  "now": "Cloudbet handicap outcomes are 1714 for home and 1715 for away; moneyline keeps 1 and 2. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.",
+  "file": "new-worker.js",
+  "has": [
+   "if (k === \"home\") return { id: group === \"hcp\" ? \"1714\" : \"1\""
+  ],
+  "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+ },
+ {
+  "n": 1386,
+  "title": "The page never reads an overtime 2nd-half line as regulation",
+  "was": "With only the overtime-included 2nd-half total listed, the page could still take it for the regulation 2nd-half line by its name.",
+  "now": "The page refuses scope ot, market 90ot and the overtime Cloudbet key when it reads a total line, and a 2nd-half name that says overtime never matches the regulation field. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.",
+  "file": "index.html",
+  "has": [
+   "m.scope !== \"ot\" && String(m._rid != null ? m._rid : m.id) !== \"90ot\""
+  ],
+  "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
  }
 ]
