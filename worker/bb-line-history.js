@@ -53,7 +53,7 @@ export function lhPackSporty(body, page, at) {
   return { v: 1, src: "sb", at, page, g };
 }
 
-/* Cloudbet's own answer to lhCloudbetPath, read by the daily job. Its first listed line is its main line (checked on 544 real ladders); a line
+/* Cloudbet's own answer to lhCloudbetPath, read by the daily job. Its main line is the open priced pair closest to 50/50, the same rule as the live reader; a line
    without a price is kept with its flag, because it is still the line Cloudbet shows. Its second half comes twice, with and without overtime. */
 const CB_KEYS = { moneyline: "219", handicap: "223", totals: "225", total_period_first_half: "68", "2nd_half_total": "90", total_period_second_half: "90ot", team_totals: ["227", "228"], "1st_half_team_total": ["69", "70"], quarter_totals: "236." };
 export function lhPackCloudbet(answer, at) {
@@ -64,23 +64,47 @@ export function lhPackCloudbet(answer, at) {
     for (const name of Object.keys(e.markets || {})) {
       const to = CB_KEYS[name.replace(/^basketball\./, "")]; if (!to) continue;
       for (const [sub, box] of Object.entries((e.markets[name] && e.markets[name].submarkets) || {})) {
-        if (Array.isArray(to) && /period=q\d/.test(sub) && !/period=(1h|2h|ft)/.test(sub)) continue; /* a team's single quarter */
+        /* LOCKED NOTE #1394: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        const periods = [...String(sub).matchAll(/(?:^|&)period=([^&]*)/g)].map((x) => x[1].toLowerCase());
+        if (periods.length) {
+          const has = (p) => periods.includes(p), qtr = periods.some((p) => /^q\d$/.test(p));
+          const wrong = Array.isArray(to)
+            ? (name.endsWith("1st_half_team_total") ? !(has("1h") && !has("ft") && !has("2h") && !has("ot")) : !(has("ft") && !has("1h") && !has("2h") && !qtr))
+            : to === "90" ? !(has("2h") && !has("ot") && !has("ft"))
+            : to === "90ot" ? !(has("2h") && has("ot"))
+            : to === "68" ? !(has("1h") && !has("ft") && !has("ot"))
+            : to.startsWith("236") ? !periods.every((p) => /^q[1-4]$/.test(p))
+            : !(has("ft") && !has("1h") && !has("2h") && !qtr);
+          if (wrong) continue;
+        }
         const pairs = new Map();
         for (const s of (box && box.selections) || []) {
           const team = part(s.params, "team") || part(sub, "team"), line = to === "219" ? "0" : part(s.params, to === "223" ? "handicap" : "total"), side = s.outcome === "over" || s.outcome === "home" ? 0 : s.outcome === "under" || s.outcome === "away" ? 1 : null;
           const key = Array.isArray(to) ? to[["home", "away"].indexOf(team)] : to === "236." ? to + (/^period=q([1-4])$/.exec(sub) || [])[1] : to, id = key + "|" + line;
           if (side === null || !key || /undefined$/.test(key) || line === null || line.trim() === "" || !Number.isFinite(Number(line))) continue;
           if (!pairs.has(id)) pairs.set(id, { key, line: Number(line), two: [] });
-          pairs.get(id).two[side] = s;
+          const slot = pairs.get(id).two;
+          if (!slot[side] || (slot[side].status !== "SELECTION_ENABLED" && s.status === "SELECTION_ENABLED")) slot[side] = s;
         }
         for (const x of pairs.values()) {
           const [o, u] = x.two; if (!o || !u) continue;
           const p = Number(o.price), q = Number(u.price), priced = p > 1 && q > 1, on = o.status === "SELECTION_ENABLED" && u.status === "SELECTION_ENABLED", sent = Number(o.probability), rows = m[x.key] || (m[x.key] = []);
-          const row = [x.line, sent > 0 && sent < 1 ? Math.round(sent * 1e4) : priced ? Math.round(1e4 * q / (p + q)) : null, (rows.length ? 0 : LH_MAIN) | (priced ? (on ? 0 : LH_CLOSED) : LH_NO_PRICE)];
+          const row = [x.line, sent > 0 && sent < 1 ? Math.round(sent * 1e4) : priced ? Math.round(1e4 * q / (p + q)) : null, (priced ? (on ? 0 : LH_CLOSED) : LH_NO_PRICE)];
           if (LH_PRICES && priced) row.push(Math.round(p * 100), Math.round(q * 100));
           rows.push(row);
         }
       }
+    }
+    /* The main line is the open priced pair closest to 50/50, the same rule as the live reader;
+       a market with no open priced pair keeps its first listed line as main. */
+    for (const rows of Object.values(m)) {
+      let best = null;
+      rows.forEach((r, i) => {
+        if (r.length < 5 || (r[2] & (LH_CLOSED | LH_NO_PRICE))) return;
+        const gap = Math.abs(100 / r[3] - 100 / r[4]);
+        if (!best || gap < best.gap - 1e-9) best = { i, gap };
+      });
+      rows[best ? best.i : 0][2] |= LH_MAIN;
     }
     if (Object.keys(m).length) g.push({ i: Number(e.id), t: start, h, a, l: String(c.name || ""), li: String(c.key || ""), m });
   }

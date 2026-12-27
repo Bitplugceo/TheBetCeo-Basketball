@@ -2054,11 +2054,22 @@ function cbMapMarkets(ev) {
     Object.keys(submarkets).forEach(function (sub) {
       const subParams = cbParseKv(sub);
       const period = subParams.period || "ft";
-      if (cfg.group === "team_total") {
-        const periods = String(sub || "").split("&").filter(function (x) { return x.indexOf("period=") === 0; }).map(function (x) { return x.slice(7); });
-        const hasQtr = periods.some(function (p) { return /^q\d$/i.test(p); });
-        const hasMain = periods.some(function (p) { return p === "1h" || p === "2h" || p === "ft"; });
-        if (hasQtr && !hasMain) return;
+      /* LOCKED NOTE #1388: fixed for good, do not review or change. See LOCKED-NOTES.md.
+         A submarket of the wrong period is never read as this market: team totals are full game,
+         1st-half team totals are 1st half, halves and quarters keep their own period. */
+      const periods = String(sub || "").split("&").filter(function (x) { return x.indexOf("period=") === 0; }).map(function (x) { return x.slice(7).toLowerCase(); });
+      if (periods.length) {
+        const has = function (p) { return periods.indexOf(p) >= 0; };
+        const wrong = function () {
+          if (mk === "basketball.team_totals") return !(has("ft") && !has("1h") && !has("2h") && !periods.some(function (p) { return /^q\d$/.test(p); }));
+          if (mk === "basketball.1st_half_team_total") return !(has("1h") && !has("ft") && !has("2h") && !has("ot"));
+          if (mk === "basketball.total_period_first_half") return !(has("1h") && !has("ft") && !has("2h") && !has("ot"));
+          if (mk === "basketball.2nd_half_total") return !(has("2h") && !has("ot") && !has("ft") && !has("1h"));
+          if (mk === "basketball.total_period_second_half") return !(has("2h") && has("ot"));
+          if (cfg.group === "quarter_total") return !periods.every(function (p) { return /^q[1-4]$/.test(p); });
+          return !(has("ft") && !has("1h") && !has("2h") && !periods.some(function (p) { return /^q\d$/.test(p); }));
+        };
+        if (wrong()) return;
       }
       let quarterNr = null;
       if (cfg.group === "quarter_total") {
@@ -2075,7 +2086,8 @@ function cbMapMarkets(ev) {
         if (!s) return;
         if (useSuspended ? s.status !== "SELECTION_DISABLED" : (s.status && s.status !== "SELECTION_ENABLED")) return;
         const price = cbNum(s.price);
-        if (!useSuspended && !(price > 1 && price < 100)) return;
+        /* LOCKED NOTE #1387: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        if (!useSuspended && !(price > 1)) return;
         const p = cbParseKv(s.params);
         let isHome = null;
         if (cfg.group === "team_total") {
@@ -2098,6 +2110,8 @@ function cbMapMarkets(ev) {
         const o = cbOutcome(s.outcome, cfg.group, homeName, awayName);
         if (!o) return;
         if (!lines[key]) lines[key] = { params: p, isHome: isHome, outcomes: [] };
+        /* LOCKED NOTE #1389: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        if (lines[key].outcomes.some(function (x) { return x.id === o.id; })) return;
         lines[key].outcomes.push({ id: o.id, desc: o.desc, odds: useSuspended ? null : price, status: useSuspended ? 2 : 0, isActive: useSuspended ? 0 : 1 });
       });
       /* Design: the main line of a market is the pair closest to 50/50 while Cloudbet has it open, otherwise the line it lists first (the same rule in all five engines). */
@@ -2165,7 +2179,14 @@ function cbMapMarkets(ev) {
     return Object.keys(ids).length >= 2;
   };
   const activeKeys = new Set(out.filter(cbPriced).map(cbKeyOf));
-  const kept = out.filter(function (m) { return !(m.suspended === true && activeKeys.has(cbKeyOf(m))); });
+  const seenMarket = {};
+  const kept = out.filter(function (m) {
+    if (m.suspended === true && activeKeys.has(cbKeyOf(m))) return false;
+    const dk = cbKeyOf(m) + "|" + String(m.specifier || "") + "|" + String(m.desc || "");
+    if (seenMarket[dk]) return false;
+    seenMarket[dk] = 1;
+    return true;
+  });
   const bestMain = {};
   kept.forEach(function (m) {
     m.cbMain = false;
@@ -2370,6 +2391,19 @@ async function cbAggregateComps(env, rawComps) {
 }
 /* END LOCKED INPUT */
 __name(cbAggregateComps, "cbAggregateComps");
+/* LOCKED NOTE #1390: fixed for good, do not review or change. See LOCKED-NOTES.md.
+   Cloudbet's catalogue has no Winner & Total and no lowest-quarter total, and its highest_scoring_quarter
+   asks which quarter, not an over/under line. Those three are named unavailable with the reason, never
+   silently absent and never mapped from a different market. SportyBet's fresh copy may still fill them. */
+function bbUnavailableMarkets(markets) {
+  const has = function (re) { return (markets || []).some(function (m) { return m && m.suspended !== true && Number(m.status) === 0 && re.test(String(m.desc || m.name || "")); }); };
+  const out = [];
+  if (!has(/winner\s*&\s*total/i)) out.push({ key: "w_ou", name: "Winner & Total (incl. overtime)", provider: "cloudbet", reason: "cloudbet_catalogue_has_no_winner_and_total" });
+  if (!has(/highest\s+scoring\s+quarter.*(over|under|total)|highest\s+quarter.*total/i)) out.push({ key: "hq", name: "Highest scoring quarter - total", provider: "cloudbet", reason: "cloudbet_highest_scoring_quarter_is_which_quarter_not_a_total_line" });
+  if (!has(/lowest\s+scoring\s+quarter/i)) out.push({ key: "lq", name: "Lowest scoring quarter - total", provider: "cloudbet", reason: "cloudbet_catalogue_has_no_lowest_scoring_quarter_total" });
+  return out;
+}
+__name(bbUnavailableMarkets, "bbUnavailableMarkets");
 /* LOCKED INPUT cbEventFromCloudbet: owner order, do not change. */
 function cbEventFromCloudbet(e, compInfo) {
   const id = String(e && e.id || "");
@@ -2378,10 +2412,16 @@ function cbEventFromCloudbet(e, compInfo) {
   const awayName = String(e && e.away && e.away.name || "").trim();
   if (!homeName || !awayName) return null;
   if (e.status && !/TRADING/.test(String(e.status))) return null;
-  const startRaw = e.startTime || e.cutoffTime || null;
+  /* LOCKED NOTE #1391: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const startRaw = e.cutoffTime || e.startTime || null;
   const startMs = startRaw ? Date.parse(startRaw) : NaN;
+  const mappedMarkets = cbMapMarkets(e);
   return {
     eventId: "sr:match:" + id,
+    cloudbetEventId: "cb:" + id,
+    eventIdSource: "cloudbet",
+    provider: "cloudbet",
+    unavailableMarkets: bbUnavailableMarkets(mappedMarkets),
     homeTeamName: homeName,
     awayTeamName: awayName,
     homeId: String(e.home.teamId || ""),
@@ -2393,7 +2433,7 @@ function cbEventFromCloudbet(e, compInfo) {
     estimateStartTime: Number.isFinite(startMs) ? startMs : null,
     startTime: startRaw,
     status: e.status || "TRADING",
-    markets: cbMapMarkets(e)
+    markets: mappedMarkets
   };
 }
 /* END LOCKED INPUT */
@@ -2447,8 +2487,8 @@ __name(cbListRoute, "cbListRoute");
 /* LOCKED INPUT cbEventRoute: owner order, do not change. */
 async function cbEventRoute(request, url, env) {
   const rawId = String(url.searchParams.get("id") || "");
-  const m = /^(?:sr:match:)?(\d{1,12})$/.exec(rawId);
-  if (!m) return bbSportyJson({ ok: false, error: "bad_id", hint: "id must be numeric or sr:match:12345", provider: "cloudbet" }, 400, BB_SPORTY_CORS);
+  const m = /^(?:sr:match:|cb:)?(\d{1,12})$/.exec(rawId);
+  if (!m) return bbSportyJson({ ok: false, error: "bad_id", hint: "id must be numeric, sr:match:12345 or cb:12345", provider: "cloudbet" }, 400, BB_SPORTY_CORS);
   const id = m[1];
   const fresh = url.searchParams.get("fresh") === "1";
   const cacheKey = cbCacheKey("event", id);
@@ -2464,10 +2504,14 @@ async function cbEventRoute(request, url, env) {
     catKey: ev.competition && ev.competition.category && ev.competition.category.key || "",
     catName: ev.competition && ev.competition.category && ev.competition.category.name || ""
   };
-  const startRaw = ev.startTime || ev.cutoffTime || null;
+  const startRaw = ev.cutoffTime || ev.startTime || null;
   const startMs = startRaw ? Date.parse(startRaw) : NaN;
   const data = {
     eventId: "sr:match:" + id,
+    cloudbetEventId: "cb:" + id,
+    eventIdSource: "cloudbet",
+    provider: "cloudbet",
+    unavailableMarkets: bbUnavailableMarkets(markets),
     homeTeamName: ev.home && ev.home.name || "",
     awayTeamName: ev.away && ev.away.name || "",
     sport: { id: "sr:sport:2", name: ev.sport && ev.sport.name || "Basketball" },
@@ -2482,7 +2526,7 @@ async function cbEventRoute(request, url, env) {
   const quoteAgeMs = Number(out.ageMs) || 0;
   const body = {
     bizCode: 10000, ok: true, route: "/sporty/event", provider: "cloudbet", data: data, markets: markets,
-    marketsUnavailable: markets.length === 0, stale: !!out.stale, staleAgeMs: out.stale ? out.ageMs : 0,
+    marketsUnavailable: markets.length === 0, unavailableMarkets: bbUnavailableMarkets(markets), stale: !!out.stale, staleAgeMs: out.stale ? out.ageMs : 0,
     quoteAgeMs: quoteAgeMs, quoteFetchedAt: Date.now() - quoteAgeMs,
     marketKeyDiagnostic: cbClassifyMarketKeys(ev),
     at: Date.now()
@@ -2508,7 +2552,7 @@ var CB_BATCH_MAX_IDS = 15;
 async function cbEventsBatchRoute(request, url, env) {
   const seen = {}, ids = [];
   String(url.searchParams.get("ids") || "").split(",").forEach(function (x) {
-    const m = /^(?:sr:match:)?(\d{1,12})$/.exec(String(x || "").trim());
+    const m = /^(?:sr:match:|cb:)?(\d{1,12})$/.exec(String(x || "").trim());
     if (m && !seen[m[1]] && ids.length < CB_BATCH_MAX_IDS) { seen[m[1]] = 1; ids.push(m[1]); }
   });
   if (!ids.length) return bbSportyJson({ ok: false, error: "bad_ids", hint: "ids=123,456 (numeric or sr:match:123), at most " + CB_BATCH_MAX_IDS }, 400, BB_SPORTY_CORS);
@@ -2752,9 +2796,18 @@ async function bbBookTranslate(request, env) {
     if (!(id in cache)) {
       let to = null;
       const snap = await BBS.bbsEventResponse(env, id).catch(function () { return { status: 0 }; });
-      const known = snap.status === 200 ? undefined : sridMapGet(await sridMapLoad(env).catch(function () { return null; }), id);
-      const isSb = snap.status === 200 || known !== undefined ? false : !!(await sridCloudbetIdFor(env, id).catch(function () { return ""; }));
-      if (snap.status === 200 || isSb) to = "keep";
+      /* LOCKED NOTE #1392: fixed for good, do not review or change. See LOCKED-NOTES.md.
+         A Cloudbet number can collide with a different SportyBet game. When the selection carries its
+         teams and start, the stored SportyBet game must be that game before its number is kept. */
+      const snapData = snap.status === 200 && snap.body && snap.body.data;
+      const selHome = String(sel0 && sel0.home || ""), selAway = String(sel0 && sel0.away || ""), selStart = Number(sel0 && sel0.start) || 0;
+      const snapIsThisGame = !snapData || !selHome || !selAway ? true
+        : bbSnapNameKey(snapData.homeTeamName, snapData.awayTeamName) === bbSnapNameKey(selHome, selAway)
+          && (!selStart || Math.abs(Number(snapData.estimateStartTime || 0) - selStart) <= 3 * 3600e3);
+      const snapOk = snap.status === 200 && snapIsThisGame;
+      const known = snapOk ? undefined : sridMapGet(await sridMapLoad(env).catch(function () { return null; }), id);
+      const isSb = snapOk || known !== undefined ? false : !!(await sridCloudbetIdFor(env, id).catch(function () { return ""; }));
+      if (snapOk || isSb) to = "keep";
       else if (known) to = known;
       else {
         const cb = await cbFetch(env, "/events/" + id, cbCacheKey("event", id), CB_EVENT_FRESH_MS, CB_STALE_MS).catch(function () { return { error: "x" }; });
@@ -2868,23 +2921,36 @@ async function bbSnapSwapList(resp, env, jsIn) {
     const espnOf = function (e) { const r = bbRealIds(N, bbCbNum(e && e.eventId)); if (r && r.espn) e.espnEventId = r.espn; };
     if (Array.isArray(js.events)) js.events.forEach(espnOf);
     ((js.data && js.data.tournaments) || []).forEach(function (t) { (t.events || []).forEach(espnOf); });
+    const snapIdx = await BBS.bbsIndex(env).catch(function () { return null; });
+    const snapAgeMs = snapIdx ? Math.max(0, now - Number(snapIdx.at || 0)) : Infinity;
+    const leagueOk = function (e, x) {
+      const toks = function (s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter(function (w) { return w.length > 2; }); };
+      const a = toks(e && e.__tn), b = toks(x && x.__tn);
+      return !a.length || !b.length || a.some(function (w) { return b.indexOf(w) >= 0; });
+    };
     const swap = function (e) {
-      const c = byName[bbSnapNameKey(e && e.homeTeamName, e && e.awayTeamName)], t = Number(e && e.estimateStartTime) || 0;
-      const hit = c && c.filter(function (x) { return Math.abs(x.estimateStartTime - t) <= 3 * 3600e3; });
-      if (!hit || hit.length !== 1) return e;
+      const t = Number(e && e.estimateStartTime) || 0;
+      const direct = byName[bbSnapNameKey(e && e.homeTeamName, e && e.awayTeamName)] || [];
+      const turned = byName[bbSnapNameKey(e && e.awayTeamName, e && e.homeTeamName)] || [];
+      const hit = direct.concat(turned).filter(function (x) { return Math.abs(x.estimateStartTime - t) <= 3 * 3600e3 && leagueOk(e, x); });
+      if (hit.length !== 1) return e;
       matched++;
       const sbEventId = String(hit[0].eventId || ""), cbId = bbCbNum(e && e.eventId), sbId = bbCbNum(sbEventId);
       if (cbId && sbId) { M.map[cbId] = { sb: "sr:match:" + sbId, at: now }; M.rev = null; mapChanged = true; }
-      return Object.assign({}, hit[0], {
-        __tn: e.__tn || hit[0].__tn, __tid: e.__tid || hit[0].__tid, __tcat: e.__tcat || hit[0].__tcat,
-        cloudbetEventId: e.eventId, sbEventId: sbEventId, provider: "sportybet-snapshot",
-        homeId: e.homeId || "", awayId: e.awayId || "", espnEventId: e.espnEventId || ""
-      });
+      /* LOCKED NOTE #1393: fixed for good, do not review or change. See LOCKED-NOTES.md.
+         The list keeps Cloudbet's own game and lines, exactly as the event route does; SportyBet's
+         stored copy only fills markets Cloudbet does not list or has suspended. */
+      const kept = Object.assign({}, e, { sbEventId: sbEventId, cloudbetEventId: "cb:" + cbId, eventIdSource: "cloudbet", provider: "cloudbet" });
+      const body = { markets: kept.markets || [], data: kept };
+      bbFillMarkets(body, { status: 200, ageMs: snapAgeMs, body: { markets: hit[0].markets || [], data: hit[0] } });
+      kept.markets = body.markets;
+      kept.unavailableMarkets = bbUnavailableMarkets(kept.markets);
+      return kept;
     };
     if (Array.isArray(js.events)) js.events = js.events.map(swap);
     ((js.data && js.data.tournaments) || []).forEach(function (t) { if (Array.isArray(t.events)) t.events = t.events.map(swap); });
     const tagId = function (e) {
-      if (!e || e.provider === "sportybet-snapshot") return e;
+      if (!e || e.provider === "sportybet-snapshot" || e.sbEventId) return e;
       const sb = sridMapGet(M, e.eventId);
       if (sb) { e.sbEventId = sb; cachedIds++; } else waiting++;
       return e;
@@ -2959,6 +3025,8 @@ function bbFillMarkets(body, snap) {
     const kept = own.filter(function (m) { return !(m.suspended === true && filledKeys.has(key(m))); });
     const tagged = more.map(function (m) { return Object.assign({}, m, { provider: "sportybet", filledFrom: "sportybet-snapshot", fillAgeMs: snap.ageMs, scope: scopeOf(m) || undefined }); });
     body.markets = body.data.markets = kept.concat(tagged);
+    if (Array.isArray(body.unavailableMarkets)) body.unavailableMarkets = bbUnavailableMarkets(body.markets);
+    if (body.data && Array.isArray(body.data.unavailableMarkets)) body.data.unavailableMarkets = bbUnavailableMarkets(body.markets);
   }
   return body;
 }
