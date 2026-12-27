@@ -97,6 +97,10 @@ export function lhPackCloudbet(answer, at) {
     }
     /* The main line is the open priced pair closest to 50/50, the same rule as the live reader;
        a market with no open priced pair keeps its first listed line as main. */
+    for (const k of Object.keys(m)) {
+      /* a suspended line beside an open priced line of the same market is dropped, as the live reader drops it */
+      if (m[k].some((r) => !(r[2] & (LH_CLOSED | LH_NO_PRICE)))) m[k] = m[k].filter((r) => !(r[2] & LH_CLOSED));
+    }
     for (const rows of Object.values(m)) {
       let best = null;
       rows.forEach((r, i) => {
