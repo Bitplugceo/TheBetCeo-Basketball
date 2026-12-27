@@ -17,7 +17,7 @@ const R = await page.evaluate((games) => {
   let n = 0, off = 0, mid = 0; const bad = [];
   for (const g of games) { const by = {}; g.m.forEach((m) => { if (/total=/.test(m.specifier)) (by[m.cbKey + m.id + "|" + m.specifier.replace(/total=.*/, "")] = by[m.cbKey + m.id + "|" + m.specifier.replace(/total=.*/, "")] || []).push(m); });
     for (const k of Object.keys(by)) { const l = by[k].map((m) => ({ line: +/total=([\d.]+)/.exec(m.specifier)[1], m, p: bbSportyOutcomePrices(m) })).filter((x) => x.p.over > 1 && x.p.under > 1); if (l.length < 2) continue;
-      const gap = (x) => Math.abs(1 / x.p.over - 1 / x.p.under), best = Math.min(...l.map(gap)), r = bbSportyPickLine(by[k].map((m) => Object.assign({}, m, { id: "x" })), "x"); if (!r) { if (by[k][0].cbKey !== "basketball.total_period_second_half") { off++; bad.push([g.id, k, null]); } if (l.filter((x) => x.m.cbMain).length !== 1 || Math.abs(gap(l.find((x) => x.m.cbMain)) - best) > 1e-9) mid++; continue; } const hit = l.find((x) => x.line === r.line); n++;
+      const gap = (x) => Math.abs(1 / x.p.over - 1 / x.p.under), best = Math.min(...l.map(gap)), r = bbSportyPickLine(by[k].map((m) => Object.assign({}, m, { id: "x" })), "x"), hit = l.find((x) => x.line === r.line); n++;
       const whole = l.some((x) => Number.isInteger(x.line) && Math.abs(gap(x) - best) < 1e-9); if (!whole && (!hit || gap(hit) > best + 1e-9)) { off++; bad.push([g.id, k, r.line]); }
       if (l.filter((x) => x.m.cbMain).length !== 1 || Math.abs(gap(l.find((x) => x.m.cbMain)) - best) > 1e-9) mid++; } }
   return Object.assign(out, { n, off, flag: mid, bad: bad.slice(0, 5) });

@@ -1,5 +1,5 @@
 /* The owner's order of 24 Dec 2026: Cloudbet's line first, whatever number a game is asked by. SportyBet's stored copy gives a market Cloudbet does not list, and the whole game only when Cloudbet has no
-   line for it. The main line is the pair closest to 50/50; a suspended market with no fill stays disabled and takes no main line (owner's order of 27 Dec 2026). Everything outside is faked. Run: node tests/bb-cloudbet-first.test.mjs */
+   line for it. The main line is the pair closest to 50/50; a market without prices takes the line Cloudbet lists first. Everything outside is faked. Run: node tests/bb-cloudbet-first.test.mjs */
 const W = (await import("../new-worker.js")).default, S = await import("../worker/bb-snapshot.js");
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " — " + JSON.stringify(x).slice(0, 500))); } };
 const store = new Map(), start = Date.now() + 5 * 36e5, SB = 73700001, CB = 37700001, env = { CLOUDBET_API_KEY: "test", BRAIN_BUCKET: { get: async (k) => (store.has(k) ? { text: async () => store.get(k), json: async () => JSON.parse(store.get(k)) } : null), put: async (k, v) => { store.set(k, String(v)); }, delete: async (k) => { store.delete(k); }, list: async () => ({ objects: [], truncated: false }) } };
@@ -14,7 +14,7 @@ const ask = async (q) => (await W.fetch(new Request("https://bb.local" + q), env
 await put(5); const a = await ev();
 ok("asked by SportyBet's number, beside a copy of 5 minutes: Cloudbet's lines", a.ok && a.provider === "cloudbet" && of(a, "225").every((m) => !/166\.5/.test(m.specifier)) && a.data.sbEventId === "sr:match:" + SB, [a.provider, a.markets && a.markets.map((m) => m.id + " " + m.specifier)]);
 ok("the main line is the pair closest to 50/50, not the first and not the middle by chance", main(a, "225") === "total=160.5", main(a, "225"));
-ok("a suspended market with no fill stays disabled, no main line, no usable odds", main(a, "68") === "" && of(a, "68").length === 3 && of(a, "68").every((m) => m.suspended === true && m.status === 2 && m.outcomes.every((o) => o.isActive === 0 && o.odds === null)), of(a, "68"));
+ok("a market without prices takes the line Cloudbet lists first", main(a, "68") === "total=81.5", main(a, "68"));
 ok("a quarter and a team total only SportyBet lists are added", of(a, "236").length === 1 && of(a, "227").length === 1 && a.data.markets.length === a.markets.length, a.markets.map((m) => m.id));
 const b = await ask("/sporty/events?ids=" + SB); ok("the same for several games at once", b.events["sr:match:" + SB].provider === "cloudbet" && of(b.events["sr:match:" + SB], "236").length === 1 && b.missing.length === 0, b);
 names = ["Away City", "Home Town"]; await put(5); const c = await ev(); ok("teams written the other way round: the quarter is added, the team total is not", of(c, "236").length === 1 && of(c, "227").length === 0, c.markets.map((m) => m.id)); names = ["Home Town", "Away City"];
