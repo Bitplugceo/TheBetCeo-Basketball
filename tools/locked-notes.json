@@ -4508,7 +4508,8 @@
   "now": "The lists are read in the rhythm that is written in the code. Fixed in all five engines.",
   "file": "shared/brain-watch.js",
   "has": [
-   "EVERY - AGAIN"
+   "var EVERY = 30 * 6e4, AGAIN = 6e4",
+   "if (!force && (st.file && Date.now() - st.at < EVERY - AGAIN || Date.now() - st.tried < AGAIN)) return"
   ]
  },
  {
@@ -15008,5 +15009,478 @@
    "#2425 a job or a step that is switched off, or that may fail, is refused"
   ],
   "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1340,
+  "title": "Audit issue 234: new results are counted at once",
+  "was": "No test checks that the evidence rule really takes over inside \"choose\".",
+  "now": "The test sees it now: new results are counted at once.",
+  "file": "tests/lock-rank.test.mjs",
+  "has": [
+   "#234 #1155 new results are counted at once"
+  ],
+  "test": "tests/lock-rank.test.mjs"
+ },
+ {
+  "n": 1341,
+  "title": "Audit issue 235: twelve disagreements are enough",
+  "was": "Two limits of the LOCK rule (12 matches, 0.15 shift) can be changed without a test noticing.",
+  "now": "The test sees it now: twelve disagreements are enough.",
+  "file": "tests/lock-rank.test.mjs",
+  "has": [
+   "#235 #1154 twelve disagreements are enough"
+  ],
+  "test": "tests/lock-rank.test.mjs"
+ },
+ {
+  "n": 1342,
+  "title": "Audit issue 237: only ${notes.length} notes and ${marks.size} marks are left; there were …",
+  "was": "The guards of the locked notes and blocks would still pass if most of them were deleted.",
+  "now": "The test sees it now: only ${notes.length} notes and ${marks.size} marks are left; there were ${LEAST} notes when this was written, and a note is never taken away.",
+  "file": "tests/locked-notes.test.mjs",
+  "has": [
+   "#237 #611 only ${notes.length} notes and ${marks.size} marks are left; there were ${LEAST} notes when this was written, and a note is never taken away"
+  ],
+  "test": "tests/locked-notes.test.mjs"
+ },
+ {
+  "n": 1343,
+  "title": "Audit issue 241: the edges of the count",
+  "was": "The DQ badge is not tested at exactly 5 games and not for its MEDIUM colour.",
+  "now": "The test sees it now: the edges of the count.",
+  "file": "tests/match-open-page.test.mjs",
+  "has": [
+   "#241 #695 #1359 the edges of the count: 5, 6 and 7 games are few, 4 are too few, 8 are enough"
+  ],
+  "test": "tests/match-open-page.test.mjs"
+ },
+ {
+  "n": 1344,
+  "title": "Audit issue 248: the background run ends with this check, in the code and not in a remark",
+  "was": "The check that the background run reports its errors also passes when that line is switched off.",
+  "now": "The test sees it now: the background run ends with this check, in the code and not in a remark.",
+  "file": "tests/run-end.test.mjs",
+  "has": [
+   "#248 the background run ends with this check, in the code and not in a remark"
+  ],
+  "test": "tests/run-end.test.mjs"
+ },
+ {
+  "n": 1345,
+  "title": "Audit issue 254: the why box opens and closes with a tap, Enter and Space, and says whether it …",
+  "was": "Opening a table with the keyboard is not tested.",
+  "now": "The test sees it now: the why box opens and closes with a tap, Enter and Space, and says whether it is open.",
+  "file": "tests/table-view.test.mjs",
+  "has": [
+   "#254 #818 the why box opens and closes with a tap, Enter and Space, and says whether it is open"
+  ],
+  "test": "tests/table-view.test.mjs"
+ },
+ {
+  "n": 1346,
+  "title": "Audit issue 317: an empty text guards nothing and is told",
+  "was": "The guard of the locked notes can be fooled, for example when the text stands only in a comment.",
+  "now": "The test sees it now: an empty text guards nothing and is told.",
+  "file": "tests/locked-notes.test.mjs",
+  "has": [
+   "#317 an empty text guards nothing and is told"
+  ],
+  "test": "tests/locked-notes.test.mjs"
+ },
+ {
+  "n": 1347,
+  "title": "Audit issue 646: the second raid ends well too",
+  "was": "The second raid in a test may end with FAILED and it still passes.",
+  "now": "The test sees it now: the second raid ends well too.",
+  "file": "tests/raid-page.test.mjs",
+  "has": [
+   "#646 the second raid ends well too"
+  ],
+  "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1348,
+  "title": "Audit issue 649: the server file that is tested is the one that is sent to Cloudflare",
+  "was": "A test also looks for server files of other sports.",
+  "now": "The test sees it now: the server file that is tested is the one that is sent to Cloudflare.",
+  "file": "tests/app-light-open.test.mjs",
+  "has": [
+   "#649 the server file that is tested is the one that is sent to Cloudflare"
+  ],
+  "test": "tests/app-light-open.test.mjs"
+ },
+ {
+  "n": 1349,
+  "title": "Audit issue 659: every open asks again, also after no connection and after an error page; the …",
+  "was": "The test of the error page does not check that it was not saved.",
+  "now": "The test sees it now: every open asks again, also after no connection and after an error page; the saved copy stays the good one, under every address of the page.",
+  "file": "tests/app-light-open.test.mjs",
+  "has": [
+   "#659 #2164 every open asks again, also after no connection and after an error page; the saved copy stays the good one, under every address of the page"
+  ],
+  "test": "tests/app-light-open.test.mjs"
+ },
+ {
+  "n": 1350,
+  "title": "Audit issue 695: the edges of the count",
+  "was": "The border of \"thin data\" (exactly 5 matches) is not tested.",
+  "now": "The test sees it now: the edges of the count.",
+  "file": "tests/match-open-page.test.mjs",
+  "has": [
+   "#695 #1359 the edges of the count: 5, 6 and 7 games are few, 4 are too few, 8 are enough"
+  ],
+  "test": "tests/match-open-page.test.mjs"
+ },
+ {
+  "n": 1351,
+  "title": "Audit issue 709: no error on the page behind a slow source",
+  "was": "A page error in the slow raid is not noticed.",
+  "now": "The test sees it now: no error on the page behind a slow source.",
+  "file": "tests/raid-page.test.mjs",
+  "has": [
+   "#709 no error on the page behind a slow source"
+  ],
+  "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1352,
+  "title": "Audit issue 795: a match of tomorrow is looked for in the list of tomorrow, first and only there",
+  "was": "A test does not check which day is loaded.",
+  "now": "The test sees it now: a match of tomorrow is looked for in the list of tomorrow, first and only there.",
+  "file": "tests/match-open-page.test.mjs",
+  "has": [
+   "#795 a match of tomorrow is looked for in the list of tomorrow, first and only there"
+  ],
+  "test": "tests/match-open-page.test.mjs"
+ },
+ {
+  "n": 1353,
+  "title": "Audit issue 806: the live list is asked for the games that are on, by their own numbers",
+  "was": "The live-score test gives every match, whatever was asked.",
+  "now": "The test sees it now: the live list is asked for the games that are on, by their own numbers.",
+  "file": "tests/raid-page.test.mjs",
+  "has": [
+   "#806 the live list is asked for the games that are on, by their own numbers"
+  ],
+  "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1354,
+  "title": "Audit issue 878: it is the page itself that is sent, from the address that was asked, and none …",
+  "was": "A test does not look at the page that comes back.",
+  "now": "The test sees it now: it is the page itself that is sent, from the address that was asked, and none where there is none.",
+  "file": "tests/app-light-open.test.mjs",
+  "has": [
+   "#878 #1252 it is the page itself that is sent, from the address that was asked, and none where there is none"
+  ],
+  "test": "tests/app-light-open.test.mjs"
+ },
+ {
+  "n": 1355,
+  "title": "Audit issue 901: the copy of the server is asked for once more and not downloaded",
+  "was": "A test does not count the downloads.",
+  "now": "The test sees it now: the copy of the server is asked for once more and not downloaded.",
+  "file": "tests/app-light-open.test.mjs",
+  "has": [
+   "#901 the copy of the server is asked for once more and not downloaded: two questions, one to each place\", n1 === 2 && x.text === \"m9\" && calls.length "
+  ],
+  "test": "tests/app-light-open.test.mjs"
+ },
+ {
+  "n": 1356,
+  "title": "Audit issue 1091: only this engine's own old stores go",
+  "was": "Some parts of the app's own storage are never started in the test.",
+  "now": "The test sees it now: only this engine's own old stores go.",
+  "file": "tests/app-light-open.test.mjs",
+  "has": [
+   "#1091 only this engine's own old stores go"
+  ],
+  "test": "tests/app-light-open.test.mjs"
+ },
+ {
+  "n": 1357,
+  "title": "Audit issue 1092: a phone may read the page and its version from another address, as a page, and …",
+  "was": "The headers of the app copy are not checked.",
+  "now": "The test sees it now: a phone may read the page and its version from another address, as a page, and nothing on the way keeps it.",
+  "file": "tests/app-light-open.test.mjs",
+  "has": [
+   "#1092 a phone may read the page and its version from another address, as a page, and nothing on the way keeps it"
+  ],
+  "test": "tests/app-light-open.test.mjs"
+ },
+ {
+  "n": 1358,
+  "title": "Audit issue 1093: a request that is none of the app's",
+  "was": "A test only sends normal page requests.",
+  "now": "The test sees it now: a request that is none of the app's.",
+  "file": "tests/app-light-open.test.mjs",
+  "has": [
+   "#1093 a request that is none of the app's:"
+  ],
+  "test": "tests/app-light-open.test.mjs"
+ },
+ {
+  "n": 1359,
+  "title": "Audit issue 1252: each place is asked at its own address, for the page of this engine",
+  "was": "A test does not check the server address of the app copy.",
+  "now": "The test sees it now: each place is asked at its own address, for the page of this engine.",
+  "file": "tests/app-light-open.test.mjs",
+  "has": [
+   "#1252 each place is asked at its own address, for the page of this engine"
+  ],
+  "test": "tests/app-light-open.test.mjs"
+ },
+ {
+  "n": 1360,
+  "title": "Audit issue 1297: the name can be reached with the keys, and Enter opens the match; another key …",
+  "was": "Opening a match with the keyboard is not tested.",
+  "now": "The test sees it now: the name can be reached with the keys, and Enter opens the match; another key does not.",
+  "file": "tests/match-open-page.test.mjs",
+  "has": [
+   "#1297 the name can be reached with the keys, and Enter opens the match; another key does not"
+  ],
+  "test": "tests/match-open-page.test.mjs"
+ },
+ {
+  "n": 1361,
+  "title": "Audit issue 1310: the raid button stands in the report too",
+  "was": "A check skips itself when a button is hidden.",
+  "now": "The test sees it now: the raid button stands in the report too.",
+  "file": "tests/raid-page.test.mjs",
+  "has": [
+   "#1310 the raid button stands in the report too"
+  ],
+  "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1362,
+  "title": "Audit issue 1359: the edges of the count",
+  "was": "The limit of 5 matches is not tested.",
+  "now": "The test sees it now: the edges of the count.",
+  "file": "tests/match-open-page.test.mjs",
+  "has": [
+   "#1359 the edges of the count: 5, 6 and 7 games are few, 4 are too few, 8 are enough"
+  ],
+  "test": "tests/match-open-page.test.mjs"
+ },
+ {
+  "n": 1363,
+  "title": "Audit issue 1406: a full phone",
+  "was": "A full phone is not tested for the app copy.",
+  "now": "The test sees it now: a full phone.",
+  "file": "tests/app-light-open.test.mjs",
+  "has": [
+   "#1406 a full phone: the small files and the old copy make room"
+  ],
+  "test": "tests/app-light-open.test.mjs"
+ },
+ {
+  "n": 1364,
+  "title": "Audit issue 1452: a line that was not reached is lost, and one that was hit exactly gives the …",
+  "was": "All picks in the raid test win, so \"everything wins\" would pass.",
+  "now": "The test sees it now: a line that was not reached is lost, and one that was hit exactly gives the stake back.",
+  "file": "tests/raid-page.test.mjs",
+  "has": [
+   "#1452 a line that was not reached is lost, and one that was hit exactly gives the stake back"
+  ],
+  "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1365,
+  "title": "Audit issue 1453: only what is still being played is open, and no pick is gone",
+  "was": "The end of the raid is not fully checked.",
+  "now": "The test sees it now: only what is still being played is open, and no pick is gone.",
+  "file": "tests/raid-page.test.mjs",
+  "has": [
+   "#1453 only what is still being played is open, and no pick is gone"
+  ],
+  "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1366,
+  "title": "Audit issue 1454: with a good unlock the PIN screen is away by itself",
+  "was": "A test takes the PIN screen away by hand.",
+  "now": "The test sees it now: with a good unlock the PIN screen is away by itself.",
+  "file": "tests/raid-page.test.mjs",
+  "has": [
+   "#1454 with a good unlock the PIN screen is away by itself"
+  ],
+  "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1367,
+  "title": "Audit issue 1455: and they are different games, not one game asked for again and again",
+  "was": "A test counts requests, not matches.",
+  "now": "The test sees it now: and they are different games, not one game asked for again and again.",
+  "file": "tests/raid-page.test.mjs",
+  "has": [
+   "#1455 and they are different games, not one game asked for again and again"
+  ],
+  "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1368,
+  "title": "Audit issue 1777: what the raid settled is kept on the phone",
+  "was": "The saved tracker and the upload are not read. (Read, not run.)",
+  "now": "The test sees it now: what the raid settled is kept on the phone.",
+  "file": "tests/raid-page.test.mjs",
+  "has": [
+   "#1777 what the raid settled is kept on the phone"
+  ],
+  "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1369,
+  "title": "Audit issue 1778: without a network no pick changes",
+  "was": "The picks are not compared in the two scenarios. (Read, not run.)",
+  "now": "The test sees it now: without a network no pick changes.",
+  "file": "tests/raid-page.test.mjs",
+  "has": [
+   "#1778 without a network no pick changes: all open, none won, none gone"
+  ],
+  "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1370,
+  "title": "Audit issue 1856: the link carries the start of the match, however it is written, so one that has …",
+  "was": "The start time in the link is not read. (Read, not run.)",
+  "now": "The test sees it now: the link carries the start of the match, however it is written, so one that has started is not opened by a tap.",
+  "file": "tests/match-open-page.test.mjs",
+  "has": [
+   "#1856 the link carries the start of the match, however it is written, so one that has started is not opened by a tap"
+  ],
+  "test": "tests/match-open-page.test.mjs"
+ },
+ {
+  "n": 1371,
+  "title": "Audit issue 1878: the letters of the message can be seen",
+  "was": "A message that can not be seen (no colour, no size) would pass. (Read, not run.)",
+  "now": "The test sees it now: the letters of the message can be seen.",
+  "file": "tests/raid-page.test.mjs",
+  "has": [
+   "#1878 the letters of the message can be seen: not see-through, not tiny, and none of them out of the header"
+  ],
+  "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1372,
+  "title": "Audit issue 1879: no other word flashed up between the start and the end",
+  "was": "The watcher looks a moment later, so a message that flashes by is missed. (Read, not run.)",
+  "now": "The test sees it now: no other word flashed up between the start and the end.",
+  "file": "tests/raid-page.test.mjs",
+  "has": [
+   "#1879 no other word flashed up between the start and the end"
+  ],
+  "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1373,
+  "title": "Audit issue 1997: the saved copy is shown when the new page takes longer than a second and a half",
+  "was": "With a wait of 0.2 instead of 1.5 seconds the test stayed green (14 of 14).",
+  "now": "The test sees it now: the saved copy is shown when the new page takes longer than a second and a half.",
+  "file": "tests/app-light-open.test.mjs",
+  "has": [
+   "#1997 the saved copy is shown when the new page takes longer than a second and a half"
+  ],
+  "test": "tests/app-light-open.test.mjs"
+ },
+ {
+  "n": 1374,
+  "title": "Audit issue 2050: the count carries the past meetings with it",
+  "was": "The meetings sign is never expected to be on. (Read, not run.)",
+  "now": "The test sees it now: the count carries the past meetings with it.",
+  "file": "tests/match-open-page.test.mjs",
+  "has": [
+   "#2050 the count carries the past meetings with it: yes is 1, no is 0"
+  ],
+  "test": "tests/match-open-page.test.mjs"
+ },
+ {
+  "n": 1375,
+  "title": "Audit issue 2063: no needless question for a game, and no list more than twice",
+  "was": "The requests are not counted. (Read, not run.)",
+  "now": "The test sees it now: no needless question for a game, and no list more than twice.",
+  "file": "tests/raid-page.test.mjs",
+  "has": [
+   "#2063 no needless question for a game, and no list more than twice"
+  ],
+  "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1376,
+  "title": "Audit issue 2120: a note may name only a file of tests",
+  "was": "True: a locked note may name any file as \"its test\", even itself. The guard would then guard nothing. No note does it now.",
+  "now": "The test sees it now: a note may name only a file of tests.",
+  "file": "tests/locked-notes.test.mjs",
+  "has": [
+   "#2120 a note may name only a file of tests:"
+  ],
+  "test": "tests/locked-notes.test.mjs"
+ },
+ {
+  "n": 1377,
+  "title": "Audit issue 2131: the text to break is not there",
+  "was": "True: four locked notes are guarded by a word only, so the fix could be taken out and the guard would stay green.",
+  "now": "The test sees it now: the text to break is not there.",
+  "file": "tests/locked-notes.test.mjs",
+  "has": [
+   "#2131 the text to break is not there:"
+  ],
+  "test": "tests/locked-notes.test.mjs"
+ },
+ {
+  "n": 1378,
+  "title": "Audit issue 2164: every open asks again, also after no connection and after an error page; the …",
+  "was": "I read the test of today and it does not look at this. Read only, I did not run a fault for it.",
+  "now": "The test sees it now: every open asks again, also after no connection and after an error page; the saved copy stays the good one, under every address of the page.",
+  "file": "tests/app-light-open.test.mjs",
+  "has": [
+   "#2164 every open asks again, also after no connection and after an error page; the saved copy stays the good one, under every address of the page"
+  ],
+  "test": "tests/app-light-open.test.mjs"
+ },
+ {
+  "n": 1379,
+  "title": "Audit issue 2195: each badge has the class and the letter of its level, LOW too",
+  "was": "I gave the LOW badge the class of HIGH and the test stayed green.",
+  "now": "The test sees it now: each badge has the class and the letter of its level, LOW too.",
+  "file": "tests/match-open-page.test.mjs",
+  "has": [
+   "#2195 #241 each badge has the class and the letter of its level, LOW too"
+  ],
+  "test": "tests/match-open-page.test.mjs"
+ },
+ {
+  "n": 1380,
+  "title": "Audit issue 2220: each game that is on stands there with the score of now",
+  "was": "I read the test of today and it does not look at this. Read only, I did not run a fault for it.",
+  "now": "The test sees it now: each game that is on stands there with the score of now.",
+  "file": "tests/raid-page.test.mjs",
+  "has": [
+   "#2220 each game that is on stands there with the score of now"
+  ],
+  "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1381,
+  "title": "Audit issue 2313: and its explanation says how many games there were and whether they have met",
+  "was": "I took the reason out of the badge and the test stayed green (21 of 21).",
+  "now": "The test sees it now: and its explanation says how many games there were and whether they have met.",
+  "file": "tests/match-open-page.test.mjs",
+  "has": [
+   "#2313 and its explanation says how many games there were and whether they have met"
+  ],
+  "test": "tests/match-open-page.test.mjs"
+ },
+ {
+  "n": 1382,
+  "title": "Audit issue 2379: every open asks again, also after no connection and after an error page; the …",
+  "was": "Nothing shows that the app asks again after a bad answer. (Read, not run.)",
+  "now": "The test sees it now: every open asks again, also after no connection and after an error page; the saved copy stays the good one, under every address of the page.",
+  "file": "tests/app-light-open.test.mjs",
+  "has": [
+   "#2379 #659 #2164 every open asks again, also after no connection and after an error page; the saved copy stays the good one, under every address of th"
+  ],
+  "test": "tests/app-light-open.test.mjs"
  }
 ]

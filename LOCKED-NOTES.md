@@ -7367,3 +7367,261 @@ Before: "Go on after an error" is not seen. No workflow of today uses it for the
 Now: The test sees it now: a job or a step that is switched off, or that may fail, is refused.  
 Where: `tests/run-guard.mjs`  
 Behaviour test: `tests/run-guard.mjs`
+
+**#1340 Audit issue 234: new results are counted at once**  
+Before: No test checks that the evidence rule really takes over inside "choose".  
+Now: The test sees it now: new results are counted at once.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1341 Audit issue 235: twelve disagreements are enough**  
+Before: Two limits of the LOCK rule (12 matches, 0.15 shift) can be changed without a test noticing.  
+Now: The test sees it now: twelve disagreements are enough.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1342 Audit issue 237: only ${notes.length} notes and ${marks.size} marks are left; there were …**  
+Before: The guards of the locked notes and blocks would still pass if most of them were deleted.  
+Now: The test sees it now: only ${notes.length} notes and ${marks.size} marks are left; there were ${LEAST} notes when this was written, and a note is never taken away.  
+Where: `tests/locked-notes.test.mjs`  
+Behaviour test: `tests/locked-notes.test.mjs`
+
+**#1343 Audit issue 241: the edges of the count**  
+Before: The DQ badge is not tested at exactly 5 games and not for its MEDIUM colour.  
+Now: The test sees it now: the edges of the count.  
+Where: `tests/match-open-page.test.mjs`  
+Behaviour test: `tests/match-open-page.test.mjs`
+
+**#1344 Audit issue 248: the background run ends with this check, in the code and not in a remark**  
+Before: The check that the background run reports its errors also passes when that line is switched off.  
+Now: The test sees it now: the background run ends with this check, in the code and not in a remark.  
+Where: `tests/run-end.test.mjs`  
+Behaviour test: `tests/run-end.test.mjs`
+
+**#1345 Audit issue 254: the why box opens and closes with a tap, Enter and Space, and says whether it …**  
+Before: Opening a table with the keyboard is not tested.  
+Now: The test sees it now: the why box opens and closes with a tap, Enter and Space, and says whether it is open.  
+Where: `tests/table-view.test.mjs`  
+Behaviour test: `tests/table-view.test.mjs`
+
+**#1346 Audit issue 317: an empty text guards nothing and is told**  
+Before: The guard of the locked notes can be fooled, for example when the text stands only in a comment.  
+Now: The test sees it now: an empty text guards nothing and is told.  
+Where: `tests/locked-notes.test.mjs`  
+Behaviour test: `tests/locked-notes.test.mjs`
+
+**#1347 Audit issue 646: the second raid ends well too**  
+Before: The second raid in a test may end with FAILED and it still passes.  
+Now: The test sees it now: the second raid ends well too.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`
+
+**#1348 Audit issue 649: the server file that is tested is the one that is sent to Cloudflare**  
+Before: A test also looks for server files of other sports.  
+Now: The test sees it now: the server file that is tested is the one that is sent to Cloudflare.  
+Where: `tests/app-light-open.test.mjs`  
+Behaviour test: `tests/app-light-open.test.mjs`
+
+**#1349 Audit issue 659: every open asks again, also after no connection and after an error page; the …**  
+Before: The test of the error page does not check that it was not saved.  
+Now: The test sees it now: every open asks again, also after no connection and after an error page; the saved copy stays the good one, under every address of the page.  
+Where: `tests/app-light-open.test.mjs`  
+Behaviour test: `tests/app-light-open.test.mjs`
+
+**#1350 Audit issue 695: the edges of the count**  
+Before: The border of "thin data" (exactly 5 matches) is not tested.  
+Now: The test sees it now: the edges of the count.  
+Where: `tests/match-open-page.test.mjs`  
+Behaviour test: `tests/match-open-page.test.mjs`
+
+**#1351 Audit issue 709: no error on the page behind a slow source**  
+Before: A page error in the slow raid is not noticed.  
+Now: The test sees it now: no error on the page behind a slow source.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`
+
+**#1352 Audit issue 795: a match of tomorrow is looked for in the list of tomorrow, first and only there**  
+Before: A test does not check which day is loaded.  
+Now: The test sees it now: a match of tomorrow is looked for in the list of tomorrow, first and only there.  
+Where: `tests/match-open-page.test.mjs`  
+Behaviour test: `tests/match-open-page.test.mjs`
+
+**#1353 Audit issue 806: the live list is asked for the games that are on, by their own numbers**  
+Before: The live-score test gives every match, whatever was asked.  
+Now: The test sees it now: the live list is asked for the games that are on, by their own numbers.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`
+
+**#1354 Audit issue 878: it is the page itself that is sent, from the address that was asked, and none …**  
+Before: A test does not look at the page that comes back.  
+Now: The test sees it now: it is the page itself that is sent, from the address that was asked, and none where there is none.  
+Where: `tests/app-light-open.test.mjs`  
+Behaviour test: `tests/app-light-open.test.mjs`
+
+**#1355 Audit issue 901: the copy of the server is asked for once more and not downloaded**  
+Before: A test does not count the downloads.  
+Now: The test sees it now: the copy of the server is asked for once more and not downloaded.  
+Where: `tests/app-light-open.test.mjs`  
+Behaviour test: `tests/app-light-open.test.mjs`
+
+**#1356 Audit issue 1091: only this engine's own old stores go**  
+Before: Some parts of the app's own storage are never started in the test.  
+Now: The test sees it now: only this engine's own old stores go.  
+Where: `tests/app-light-open.test.mjs`  
+Behaviour test: `tests/app-light-open.test.mjs`
+
+**#1357 Audit issue 1092: a phone may read the page and its version from another address, as a page, and …**  
+Before: The headers of the app copy are not checked.  
+Now: The test sees it now: a phone may read the page and its version from another address, as a page, and nothing on the way keeps it.  
+Where: `tests/app-light-open.test.mjs`  
+Behaviour test: `tests/app-light-open.test.mjs`
+
+**#1358 Audit issue 1093: a request that is none of the app's**  
+Before: A test only sends normal page requests.  
+Now: The test sees it now: a request that is none of the app's.  
+Where: `tests/app-light-open.test.mjs`  
+Behaviour test: `tests/app-light-open.test.mjs`
+
+**#1359 Audit issue 1252: each place is asked at its own address, for the page of this engine**  
+Before: A test does not check the server address of the app copy.  
+Now: The test sees it now: each place is asked at its own address, for the page of this engine.  
+Where: `tests/app-light-open.test.mjs`  
+Behaviour test: `tests/app-light-open.test.mjs`
+
+**#1360 Audit issue 1297: the name can be reached with the keys, and Enter opens the match; another key …**  
+Before: Opening a match with the keyboard is not tested.  
+Now: The test sees it now: the name can be reached with the keys, and Enter opens the match; another key does not.  
+Where: `tests/match-open-page.test.mjs`  
+Behaviour test: `tests/match-open-page.test.mjs`
+
+**#1361 Audit issue 1310: the raid button stands in the report too**  
+Before: A check skips itself when a button is hidden.  
+Now: The test sees it now: the raid button stands in the report too.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`
+
+**#1362 Audit issue 1359: the edges of the count**  
+Before: The limit of 5 matches is not tested.  
+Now: The test sees it now: the edges of the count.  
+Where: `tests/match-open-page.test.mjs`  
+Behaviour test: `tests/match-open-page.test.mjs`
+
+**#1363 Audit issue 1406: a full phone**  
+Before: A full phone is not tested for the app copy.  
+Now: The test sees it now: a full phone.  
+Where: `tests/app-light-open.test.mjs`  
+Behaviour test: `tests/app-light-open.test.mjs`
+
+**#1364 Audit issue 1452: a line that was not reached is lost, and one that was hit exactly gives the …**  
+Before: All picks in the raid test win, so "everything wins" would pass.  
+Now: The test sees it now: a line that was not reached is lost, and one that was hit exactly gives the stake back.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`
+
+**#1365 Audit issue 1453: only what is still being played is open, and no pick is gone**  
+Before: The end of the raid is not fully checked.  
+Now: The test sees it now: only what is still being played is open, and no pick is gone.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`
+
+**#1366 Audit issue 1454: with a good unlock the PIN screen is away by itself**  
+Before: A test takes the PIN screen away by hand.  
+Now: The test sees it now: with a good unlock the PIN screen is away by itself.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`
+
+**#1367 Audit issue 1455: and they are different games, not one game asked for again and again**  
+Before: A test counts requests, not matches.  
+Now: The test sees it now: and they are different games, not one game asked for again and again.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`
+
+**#1368 Audit issue 1777: what the raid settled is kept on the phone**  
+Before: The saved tracker and the upload are not read. (Read, not run.)  
+Now: The test sees it now: what the raid settled is kept on the phone.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`
+
+**#1369 Audit issue 1778: without a network no pick changes**  
+Before: The picks are not compared in the two scenarios. (Read, not run.)  
+Now: The test sees it now: without a network no pick changes.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`
+
+**#1370 Audit issue 1856: the link carries the start of the match, however it is written, so one that has …**  
+Before: The start time in the link is not read. (Read, not run.)  
+Now: The test sees it now: the link carries the start of the match, however it is written, so one that has started is not opened by a tap.  
+Where: `tests/match-open-page.test.mjs`  
+Behaviour test: `tests/match-open-page.test.mjs`
+
+**#1371 Audit issue 1878: the letters of the message can be seen**  
+Before: A message that can not be seen (no colour, no size) would pass. (Read, not run.)  
+Now: The test sees it now: the letters of the message can be seen.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`
+
+**#1372 Audit issue 1879: no other word flashed up between the start and the end**  
+Before: The watcher looks a moment later, so a message that flashes by is missed. (Read, not run.)  
+Now: The test sees it now: no other word flashed up between the start and the end.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`
+
+**#1373 Audit issue 1997: the saved copy is shown when the new page takes longer than a second and a half**  
+Before: With a wait of 0.2 instead of 1.5 seconds the test stayed green (14 of 14).  
+Now: The test sees it now: the saved copy is shown when the new page takes longer than a second and a half.  
+Where: `tests/app-light-open.test.mjs`  
+Behaviour test: `tests/app-light-open.test.mjs`
+
+**#1374 Audit issue 2050: the count carries the past meetings with it**  
+Before: The meetings sign is never expected to be on. (Read, not run.)  
+Now: The test sees it now: the count carries the past meetings with it.  
+Where: `tests/match-open-page.test.mjs`  
+Behaviour test: `tests/match-open-page.test.mjs`
+
+**#1375 Audit issue 2063: no needless question for a game, and no list more than twice**  
+Before: The requests are not counted. (Read, not run.)  
+Now: The test sees it now: no needless question for a game, and no list more than twice.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`
+
+**#1376 Audit issue 2120: a note may name only a file of tests**  
+Before: True: a locked note may name any file as "its test", even itself. The guard would then guard nothing. No note does it now.  
+Now: The test sees it now: a note may name only a file of tests.  
+Where: `tests/locked-notes.test.mjs`  
+Behaviour test: `tests/locked-notes.test.mjs`
+
+**#1377 Audit issue 2131: the text to break is not there**  
+Before: True: four locked notes are guarded by a word only, so the fix could be taken out and the guard would stay green.  
+Now: The test sees it now: the text to break is not there.  
+Where: `tests/locked-notes.test.mjs`  
+Behaviour test: `tests/locked-notes.test.mjs`
+
+**#1378 Audit issue 2164: every open asks again, also after no connection and after an error page; the …**  
+Before: I read the test of today and it does not look at this. Read only, I did not run a fault for it.  
+Now: The test sees it now: every open asks again, also after no connection and after an error page; the saved copy stays the good one, under every address of the page.  
+Where: `tests/app-light-open.test.mjs`  
+Behaviour test: `tests/app-light-open.test.mjs`
+
+**#1379 Audit issue 2195: each badge has the class and the letter of its level, LOW too**  
+Before: I gave the LOW badge the class of HIGH and the test stayed green.  
+Now: The test sees it now: each badge has the class and the letter of its level, LOW too.  
+Where: `tests/match-open-page.test.mjs`  
+Behaviour test: `tests/match-open-page.test.mjs`
+
+**#1380 Audit issue 2220: each game that is on stands there with the score of now**  
+Before: I read the test of today and it does not look at this. Read only, I did not run a fault for it.  
+Now: The test sees it now: each game that is on stands there with the score of now.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`
+
+**#1381 Audit issue 2313: and its explanation says how many games there were and whether they have met**  
+Before: I took the reason out of the badge and the test stayed green (21 of 21).  
+Now: The test sees it now: and its explanation says how many games there were and whether they have met.  
+Where: `tests/match-open-page.test.mjs`  
+Behaviour test: `tests/match-open-page.test.mjs`
+
+**#1382 Audit issue 2379: every open asks again, also after no connection and after an error page; the …**  
+Before: Nothing shows that the app asks again after a bad answer. (Read, not run.)  
+Now: The test sees it now: every open asks again, also after no connection and after an error page; the saved copy stays the good one, under every address of the page.  
+Where: `tests/app-light-open.test.mjs`  
+Behaviour test: `tests/app-light-open.test.mjs`

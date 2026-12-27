@@ -39,7 +39,7 @@ export function check(notes = load()) {
     if (x.test != null) {
       const issue = /^Audit issue (\d+):/.exec(String(x.title || ""));
       const marker = issue ? new RegExp(`("${issue[1]} |/\\*[^*]*\\b${issue[1]}\\b|issue ${issue[1]}\\b|LOCKED #${x.n}\\b)`, "i") : new RegExp(`LOCKED #${x.n}\\b`);
-      const tt = typeof x.test === "string" && x.test ? text(x.test) : null;
+      const tt = typeof x.test === "string" && /^tests\/[\w.-]+\.(mjs|cjs|js)$/.test(x.test) /* only a file of tests: the list of notes itself names every note */ ? text(x.test) : null;
       if (tt == null) bad.push(`#${x.n} ${x.title}: the behaviour test ${x.test} is missing`);
       else if (!marker.test(tt)) bad.push(`#${x.n} ${x.title}: the behaviour test ${x.test} no longer names LOCKED #${x.n}${issue ? " / issue " + issue[1] : ""}`);
     }
