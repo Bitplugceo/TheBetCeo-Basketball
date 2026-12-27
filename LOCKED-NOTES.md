@@ -7697,3 +7697,195 @@ Before: The line history called the first listed Cloudbet line the main line whi
 Now: History marks the open priced pair closest to 50/50 as main, the same rule as the live reader; a market with no open priced pair has no main line in either reader. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
 Where: `worker/bb-line-history.js`  
 Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+
+**#1395 Audit issue 14: stopping one action never stops the request of another**  
+Before: The fault was in ice hockey. This engine had it right already, but no check said so.  
+Now: Stopping one action never stops the request of another; the same action still shares one request. The check is the same here.  
+Where: `tests/locked-lines.test.mjs`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1396 Audit issue 18: the total of overtime alone is found by its words**  
+Before: The fault was in ice hockey. This engine had it right already, but no check said so.  
+Now: The total of overtime alone is found by its words; no other market is taken for it. The check is the same here.  
+Where: `tests/locked-lines.test.mjs`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1397 Audit issue 21: a box says whether its line is not in the feed, or is there and could not be read**  
+Before: The fault was in ice hockey. This engine had it right already, but no check said so.  
+Now: A box says whether its line is not in the feed, or is there and could not be read. The check is the same here.  
+Where: `tests/locked-lines.test.mjs`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1398 Audit issue 22: a list that was cut off at the page limit is not complete**  
+Before: The fault was in ice hockey. This engine had it right already, but no check said so.  
+Now: A list that was cut off at the page limit is not complete. The check is the same here.  
+Where: `tests/locked-lines.test.mjs`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1399 Audit issue 24: a saved list with a time in the future has no age and is read again**  
+Before: A saved match list with a date in the future counts as fresh.  
+Now: A saved list with a time in the future has no age and is read again. Not in American football, tennis, baseball and football: no such part there, or it was right already.  
+Where: `index.html`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1400 Audit issue 25: a check that could never do anything is gone from the search for a game**  
+Before: Small checks that can never do anything.  
+Now: A check that could never do anything is gone from the search for a game. Not in American football, tennis, baseball and football: no such part there, or it was right already.  
+Where: `tests/locked-lines.test.mjs`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1401 Audit issue 98: when the last 100 games do not load, the last 30 that did load stay**  
+Before: The fault was in ice hockey. This engine had it right already, but no check said so.  
+Now: When the last 100 games do not load, the last 30 that did load stay. The check is the same here.  
+Where: `tests/locked-lines.test.mjs`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1402 Audit issue 100: a play minimum is proven on the corrected win chance, the one live play is judged by**  
+Before: The fault was in ice hockey. This engine had it right already, but no check said so.  
+Now: A play minimum is proven on the corrected win chance, the one live play is judged by. The check is the same here.  
+Where: `tests/locked-lines.test.mjs`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1403 Audit issue 125: a gate that hangs is given up after its own wait, SportyBet**  
+Before: If the shared SportyBet gate hangs, the engine waits without a time limit.  
+Now: A gate that hangs is given up after its own wait, SportyBet. Not in football: no such part there, or it was right already.  
+Where: `new-worker.js`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1404 Audit issue 126: only a line of the whole game is read as one**  
+Before: The fault was in ice hockey. This engine had it right already, but no check said so.  
+Now: Only a line of the whole game is read as one: a single period, a half, a quarter or overtime alone is not. The check is the same here.  
+Where: `tests/locked-lines.test.mjs`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1405 Audit issue 127: 5.5 and 5.50 are one line with one over and one under**  
+Before: The same line written as 5.5 and 5.50 would show twice; Cloudbet does not write it both ways.  
+Now: 5.5 and 5.50 are one line with one over and one under. Not in American football, tennis, baseball and football: no such part there, or it was right already.  
+Where: `new-worker.js`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1406 Audit issue 128: a league with an odd name**  
+Before: A league with a very odd name (like "Constructor") would crash the Cloudbet list; there is none.  
+Now: A league with an odd name (constructor, __proto__) is a league like any other. Not in American football, tennis, baseball and football: no such part there, or it was right already.  
+Where: `new-worker.js`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1407 Audit issue 129: an answer of Cloudbet that can not be read**  
+Before: When Cloudbet answers with something unreadable, the good saved copy is not used, and an empty answer is even saved over it.  
+Now: An answer of Cloudbet that can not be read (a web page, null, a bare word) gives the good saved copy, marked old, and is never saved over it. Not in American football, tennis, baseball and football: no such part there, or it was right already.  
+Where: `new-worker.js`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1408 Audit issue 130: a saved copy with a time in the future is read again**  
+Before: A saved Cloudbet copy with a date in the future would count as fresh; the server's clock does not do that.  
+Now: A saved copy with a time in the future is read again; one of a moment ago, or half a minute ahead by another clock, is used. Not in American football, tennis, baseball and football: no such part there, or it was right already.  
+Where: `new-worker.js`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1409 Audit issue 133: a power-play number that is not written stays not known, and is not 0**  
+Before: The fault was in ice hockey. This engine had it right already, but no check said so.  
+Now: A power-play number that is not written stays not known, and is not 0. The check is the same here.  
+Where: `tests/locked-lines.test.mjs`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1410 Audit issue 143: a game counts only when it says TRADING, or says nothing**  
+Before: A Cloudbet game with status "NOT_TRADING" would be listed; it is not known that Cloudbet uses that word.  
+Now: A game counts only when it says TRADING, or says nothing. Not in American football, baseball and football: no such part there, or it was right already.  
+Where: `new-worker.js`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1411 Audit issue 154: an empty outcome is left out and the rest of the market stays**  
+Before: One empty outcome from SportyBet crashes the refresh of saved lines, again and again.  
+Now: An empty outcome is left out and the rest of the market stays. Not in American football, tennis, baseball and football: no such part there, or it was right already.  
+Where: `worker/bb-snapshot.js`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1412 Audit issue 155: the main line is an open one as long as there is one**  
+Before: The fault was in ice hockey. This engine had it right already, but no check said so.  
+Now: The main line is an open one as long as there is one: SportyBet. The check is the same here.  
+Where: `tests/locked-lines.test.mjs`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1413 Audit issue 156: only a real game number finds a game**  
+Before: The fault was in ice hockey. This engine had it right already, but no check said so.  
+Now: Only a real game number finds a game. The check is the same here.  
+Where: `tests/locked-lines.test.mjs`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1414 Audit issue 157: one broken country, league or game leaves the others in**  
+Before: One broken tournament in the match list makes all later tournaments disappear for hours.  
+Now: One broken country, league or game leaves the others in. Not in American football, tennis, baseball and football: no such part there, or it was right already.  
+Where: `new-worker.js`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1415 Audit issue 160: the lines of one stored game go to one listed game, in both lists of the answer**  
+Before: The fault was in ice hockey. This engine had it right already, but no check said so.  
+Now: The lines of one stored game go to one listed game, in both lists of the answer. The check is the same here.  
+Where: `tests/locked-lines.test.mjs`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1416 Audit issue 188: the list says how old it truly is, whether it came from memory, and which leagues gave …**  
+Before: The list status says "not from memory" though it can be.  
+Now: The list says how old it truly is, whether it came from memory, and which leagues gave nothing. Not in American football, tennis, baseball and football: no such part there, or it was right already.  
+Where: `new-worker.js`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1417 Audit issue 189: a copy is saved when someone will read it, and not when nobody will**  
+Before: A saved copy that nobody reads.  
+Now: A copy is saved when someone will read it, and not when nobody will. Not in American football, tennis, baseball and football: no such part there, or it was right already.  
+Where: `new-worker.js`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1418 Audit issue 219: an answer about another game than the one asked for is refused**  
+Before: When Cloudbet answers with another game than the one asked for, the server passes it on as the right game.  
+Now: An answer about another game than the one asked for is refused. Not in American football, tennis, baseball and football: no such part there, or it was right already.  
+Where: `new-worker.js`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1419 Audit issue 293: every question of the page has a time limit**  
+Before: Several questions to the server have no time limit. One that hangs stops the settling and the live scores until you reload.  
+Now: Every question of the page has a time limit.  
+Where: `index.html`  
+Behaviour test: `tests/time-limits.test.mjs`
+
+**#1420 Audit issue 367: a match list is loaded anew when the main screen has loaded another one since**  
+Before: Look at Tomorrow on the home page and go back to Auto Parlay for today: a match may be called "gone" because the wrong day is loaded.  
+Now: A match list is loaded anew when the main screen has loaded another one since; else the one that is there is used. Not in American football, baseball and football: no such part there, or it was right already.  
+Where: `index.html`  
+Behaviour test: `tests/locked-lines.test.mjs`
+
+**#1421 Audit issue 433: the question about today**  
+Before: Three questions of the server to others have no time limit and can hold up a round.  
+Now: The question about today.  
+Where: `worker/usage.js`  
+Behaviour test: `tests/time-limits.test.mjs`
+
+**#1422 Audit issue 482: a stored count that is damaged**  
+Before: If the file that counts wrong PINs were damaged, counting could stop. The engine writes it whole.  
+Now: A stored count that is damaged.  
+Where: `new-worker.js`  
+Behaviour test: `tests/lock-counter.test.mjs`
+
+**#1423 Audit issue 2467: the addresses of one home network**  
+Before: True: only the exact address is counted. Somebody with many addresses gets 4 fresh tries from each one. With a 4-digit PIN that matters.  
+Now: The addresses of one home network (IPv6) are one caller, however they are written; the next home and another kind of address are not.  
+Where: `new-worker.js`  
+Behaviour test: `tests/lock-counter.test.mjs`
+
+**#1424 Audit issue 388: small buttons, a bigger area for the finger**  
+Before: Some buttons in Auto Parlay were small for a finger.  
+Now: The look is the same. A bigger area around each button reacts, as far as the next button allows. The lock icon stays as ordered. The owner's choice of 27 December 2026, the same in all six engines.  
+Where: `index.html`  
+Behaviour test: `tests/touch-area-page.test.mjs`
+
+**#1425 Audit issue 427: small buttons, a bigger area for the finger**  
+Before: Some buttons in Results were small for a finger.  
+Now: The look is the same. A bigger area around each button reacts, as far as the next button allows. The lock icon stays as ordered. The owner's choice of 27 December 2026, the same in all six engines.  
+Where: `index.html`  
+Behaviour test: `tests/touch-area-page.test.mjs`
+
+**#1426 Audit issue 2297: small buttons, a bigger area for the finger**  
+Before: Run, Clear and the icons at the top were small for a finger.  
+Now: The look is the same. A bigger area around each button reacts, as far as the next button allows. The lock icon stays as ordered. The owner's choice of 27 December 2026, the same in all six engines.  
+Where: `index.html`  
+Behaviour test: `tests/touch-area-page.test.mjs`

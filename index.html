@@ -3,6 +3,8 @@
 <head>
 <meta name="bb-engine-diagnostics" content="v2-grouped-current-session-only">
 <meta charset="UTF-8" />
+<!-- LOCKED NOTE #1419: fixed for good, do not review or change. See LOCKED-NOTES.md. -->
+<script id="time-limit-v1">/* phones whose browser does not know AbortSignal.timeout yet */ if (typeof AbortSignal !== "undefined" && typeof AbortController === "function" && !AbortSignal.timeout) AbortSignal.timeout = function (ms) { var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; };</script>
 <script id="engine-one-rule-v1">/* === ONE-RULE BEGIN === */
 /* Design: the rule of the engine, the same in all five (shared/one-rule.js, copied into the page as it is), by the owner's orders of 23 Dec 2026.
    Hard: a pick stays only when the meetings (up to 10) AND the recent form (the last 10 games) stand behind it, on the same market, the same line and the same side, 60% each. One of them against
@@ -628,7 +630,7 @@ async function bbUsageRefresh() {
   g_bbUsageTimer = setTimeout(function () { var ov = document.getElementById("afdbOverlay"); if (ov && ov.style.display !== "none") bbUsageRefresh(); else g_bbUsageTimer = null; }, 5 * 60e3);
   if (g_bbUsage && Date.now() - g_bbUsageAt < 60e3) return;
   g_bbUsageAt = Date.now();
-  try { var r = await fetch(BB_WORKER_BASE_URL + "/usage/v1", { cache: "no-store" }); var j = await r.json(); if (j && j.ok) g_bbUsage = j; } catch (_e) {}
+  try { var r = await fetch(BB_WORKER_BASE_URL + "/usage/v1", { signal: AbortSignal.timeout(15000), cache: "no-store" }); var j = await r.json(); if (j && j.ok) g_bbUsage = j; } catch (_e) {}
   var el = document.getElementById("bbUsageBadge"); if (el) el.outerHTML = bbUsageBadgeHtml();
 }
 </script>
@@ -5150,7 +5152,7 @@ how: "id",
 exactFixtureId: true
 };
 }
-function scoreAll(tier) {
+function scoreAll() {
 var out = [];
 (events || []).forEach(function(e) {
 var t = Number(e && e.estimateStartTime) || 0;
@@ -5164,7 +5166,7 @@ if (dt > 2 * 36e5) return;
 var _strictDirect = bbStrictTeamNameMatch(home, e.homeTeamName) && bbStrictTeamNameMatch(away, e.awayTeamName);
 var _strictReverse = bbStrictTeamNameMatch(home, e.awayTeamName) && bbStrictTeamNameMatch(away, e.homeTeamName);
 if (!_strictDirect && !_strictReverse) return;
-if (!_strictDirect && !(startMs && t && tier === 1)) return;
+if (!_strictDirect && !(startMs && t)) return;
 var sh = bbSportyNameScore2(home, e.homeTeamName), sa = bbSportyNameScore2(away, e.awayTeamName);
 var xh = bbSportyNameScore2(home, e.awayTeamName), xa = bbSportyNameScore2(away, e.homeTeamName);
 var sc = Math.min(sh, sa) * .8 + (sh + sa) / 2 * .2;
@@ -5187,7 +5189,7 @@ return y.score - x.score;
 });
 }
 var need = startMs ? .5 : .55;
-var scored = scoreAll(1), ok = scored.filter(function(x) {
+var scored = scoreAll(), ok = scored.filter(function(x) {
 return x.score >= need;
 }), how = startMs ? "±2h + competition" : "today/tomorrow";
 if (!ok.length) return null;
@@ -6253,10 +6255,12 @@ if (!Number.isFinite(t) || t <= 0) return false;
 var now = new Date, end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2).getTime();
 return t >= now.getTime() - 3 * 36e5 && t < end;
 }
+/* a time in the future has no age: what carries it is read again */
+function bbYounger(at, ms) { var age = Date.now() - Number(at || 0); return age >= 0 && age < ms; }
 var _bbSpListCache = null, _bbSpListInflight = null, _bbSpEventCache = {}, _bbSpEventInflight = Object.create(null);
 try {
 var _bbSpListPersisted = JSON.parse(localStorage.getItem("BB_SP_LIST_CACHE_V2") || "null");
-if (_bbSpListPersisted && _bbSpListPersisted.at && Array.isArray(_bbSpListPersisted.events) && Date.now() - Number(_bbSpListPersisted.at) < 5 * 60 * 1e3 && (_bbSpListPersisted.complete || _bbSpListPersisted.partial || _bbSpListPersisted.failedPages && _bbSpListPersisted.failedPages.length || Number(_bbSpListPersisted.pages) >= 40)) _bbSpListCache = _bbSpListPersisted;
+if (_bbSpListPersisted && _bbSpListPersisted.at && Array.isArray(_bbSpListPersisted.events) && bbYounger(_bbSpListPersisted.at, 5 * 60 * 1e3) && (_bbSpListPersisted.complete || _bbSpListPersisted.partial || _bbSpListPersisted.failedPages && _bbSpListPersisted.failedPages.length || Number(_bbSpListPersisted.pages) >= 40)) _bbSpListCache = _bbSpListPersisted;
 } catch (_bbSpPersistLoadE) {}
 var BB_SP_LIST_TIMEOUT_MS = 10000, BB_SP_LIST_TTL = 5 * 60 * 1e3, BB_SP_EVENT_TTL = 60 * 1e3, BB_SP_LOOKUP_PAGES = 40, BB_SP_LIST_MAX_VERIFY_AGE = 30 * 6e4;
 /* LOCKED INPUT bbSportyFlattenEvents: owner order, do not change. */
@@ -39703,12 +39707,13 @@ throw lastErr || new Error("Line feed request failed");
 /* LOCKED INPUT bbSportyGetList: owner order, do not change. */
 async function bbSportyGetList(base, maxPages, force, stopWhen) {
 maxPages = Math.max(1, Math.min(40, Number(maxPages || BB_SP_LOOKUP_PAGES) || 40));
-if (!force && _bbSpListCache && Date.now() - Number(_bbSpListCache.at || 0) < BB_SP_LIST_TTL && (_bbSpListCache.complete || Number(_bbSpListCache.pages) >= maxPages)) return _bbSpListCache;
+/* LOCKED NOTE #1399: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!force && _bbSpListCache && bbYounger(_bbSpListCache.at, BB_SP_LIST_TTL) && (_bbSpListCache.complete || Number(_bbSpListCache.pages) >= maxPages)) return _bbSpListCache;
 var _earlyHit = false;
 try {
 _earlyHit = !!(typeof stopWhen === "function" && _bbSpListCache && _bbSpListCache.early && stopWhen(_bbSpListCache.events || []));
 } catch (_earlyE) {}
-if (!force && _bbSpListCache && _bbSpListCache.early && _earlyHit && Date.now() - Number(_bbSpListCache.at || 0) < BB_SP_LIST_TTL) {
+if (!force && _bbSpListCache && _bbSpListCache.early && _earlyHit && bbYounger(_bbSpListCache.at, BB_SP_LIST_TTL)) {
 bbLinesLog("FETCH", "fixture list served from early-stop cache — this game is already in it", {pages: Number(_bbSpListCache.pages) || 0, events: (_bbSpListCache.events || []).length, ageSec: Math.round((Date.now() - Number(_bbSpListCache.at || 0)) / 1000)});
 return _bbSpListCache;
 }
@@ -62111,7 +62116,8 @@ if (typeof bbIsExcludedWomenLeague === "function" && bbIsExcludedWomenLeague(lea
 var ls = $("leagueSelect");
 if (!ls) throw new Error("League list not found");
 var key = league + "|" + offset;
-if (!force && ctx.loadedKey === key && ls.value === league) return;
+/* LOCKED NOTE #1420: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!force && ctx.loadedKey === key && ctx.loadedAt === _fixtureLoadToken && ls.value === league) return; /* the main screen may have loaded another day since */
 var changedLeague = ls.value !== league;
 if (changedLeague) {
 window.__bbParlaySuppressAutoload = true; ctx.quiet = (ctx.quiet || 0) + 1;
@@ -62130,7 +62136,7 @@ bubbles: true
 try {
 var loading = loadFixtures(offset), late = false, r = await withTimeout(loading, 20000);
       if (r === "__timeout__") { late = true; throw new Error("Match list timed out"); }
-      ctx.loadedKey = key;
+      ctx.loadedKey = key; ctx.loadedAt = _fixtureLoadToken;
     } finally {
       if (changedLeague) {
         /* a list that took too long is still loading: the page does not begin a second one beside it until it ends, for a minute at most */
@@ -82174,7 +82180,7 @@ async function pullServer(force) {
     var user = "";
     try { user = typeof getTrackerUserKey === "function" ? String(getTrackerUserKey() || "") : ""; } catch (_e) { user = ""; }
     if (!base || !/^[a-zA-Z0-9_-]{8,120}$/.test(user)) return state.server;
-    var res = await fetch(base + "/evidence/v1/report", { headers: { "X-Engine-User": user, Accept: "application/json" }, cache: "no-store" });
+    var res = await fetch(base + "/evidence/v1/report", { signal: AbortSignal.timeout(15000), headers: { "X-Engine-User": user, Accept: "application/json" }, cache: "no-store" });
     var body = await res.json().catch(function () { return null; });
     if (res.ok && body && body.ok && body.report) state.server = trim(body.report);
   } catch (_e) {}
@@ -82661,7 +82667,7 @@ async function pull(force) {
     var user = "";
     try { user = typeof getTrackerUserKey === "function" ? String(getTrackerUserKey() || "") : ""; } catch (_u) { user = ""; }
     if (!base || !/^[a-zA-Z0-9_-]{8,120}$/.test(user)) return st.registry;
-    var res = await fetch(base + "/evidence/v1/promotions", { headers: { "X-Engine-User": user, Accept: "application/json" }, cache: "no-store" });
+    var res = await fetch(base + "/evidence/v1/promotions", { signal: AbortSignal.timeout(15000), headers: { "X-Engine-User": user, Accept: "application/json" }, cache: "no-store" });
     var body = await res.json().catch(function () { return null; });
     if (res.ok && body && body.ok) {
       st.registry = body.promotions && body.promotions.entries ? body.promotions : null;
@@ -87618,5 +87624,34 @@ html.v4-flow #v4TopStrip{display:block}
 })();
 /* REFRESH-ON-OPEN END */
 </script>
+<style id="touch-area-v1">/* Owner's choice of 27 Dec 2026: the small buttons keep their look, but a bigger area around them reacts to the finger. Every layer ends before the next button. The lock icon stays as ordered. */
+/* LOCKED NOTE #1426: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #1425: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #1424: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+:where(#headerErrorBtn,#trackerToggleBtn,#afdbBtn,#runBtn,#clearBtn,#inputsCopyBtn,[id$=LeaguePickBtn],#trackerHeadTitle,#trackerResultsBtn,#trackerAutoParlayBtn,#trackerMilitaryRaidBtn,#trackerCloseBtn,#bbAutoFilterBar>button,#appNotifyBtn,#apClose,.apMini,#engineMode,.apSeg button,.apLegsBox button,#apMultiX,.apTool,[class*=info-btn]){position:relative}
+#apSortTime,#rvOverlay .rv-head button,#rvOverlay .rv-lgtop button,#rvOverlay .rv-seg button{position:relative}
+#headerErrorBtn::after,#trackerToggleBtn::after,#afdbBtn::after,#runBtn::after,#clearBtn::after,#inputsCopyBtn::after,[id$=LeaguePickBtn]::after,#trackerHeadTitle::after,#trackerResultsBtn::after,#trackerAutoParlayBtn::after,#trackerMilitaryRaidBtn::after,#trackerCloseBtn::after,#bbAutoFilterBar>button::after,#appNotifyBtn::after,#apClose::after,.apMini::after,#engineMode::after,#apSortTime::after,.apSeg button::after,.apLegsBox button::after,#apMultiX::after,.apTool::after,[class*=info-btn]::after,#rvOverlay .rv-head button::after,#rvOverlay .rv-lgtop button::after,#rvOverlay .rv-seg button::after{content:"";position:absolute;inset:-4px -3px}
+#headerErrorBtn::after{inset:-11px -7px -11px -14px}
+#trackerToggleBtn::after{inset:-14px -4px -14px -21px}
+#afdbBtn::after{inset:-14px -4px}
+#runBtn::after,#clearBtn::after,#inputsCopyBtn::after{inset:-8px}
+[id$=LeaguePickBtn]::after{inset:-6px 0}
+#trackerHeadTitle::after{inset:-12px -8px}
+#trackerResultsBtn::after{inset:-13px -4px -13px -17px}
+#trackerAutoParlayBtn::after,#trackerMilitaryRaidBtn::after{inset:-11px -4px}
+#trackerCloseBtn::after{inset:-11px -16px -11px -5px}
+#bbAutoFilterBar>button::after{inset:-9px}
+#appNotifyBtn::after{inset:-11px -7px}
+.apMini::after{inset:-9px -3px}
+#engineMode::after{inset:-7px -3px -11px}
+#apSortTime::after{inset:-6px -3px -11px}
+#apBar{pointer-events:none}
+#apMultiX::after{inset:-8px}
+.apLegsBox{overflow:visible}
+.apSectionTitle .apTool::after{inset:-8px -3px}
+[class*=info-btn]::after{inset:-11px}
+#rvOverlay .rv-head button::after,#rvOverlay .rv-lgtop button::after{inset:-7px -4px}
+#rvOverlay .rv-seg{overflow:visible}#rvOverlay .rv-seg button:first-child{border-radius:9px 0 0 9px}#rvOverlay .rv-seg button:last-child{border-radius:0 9px 9px 0}#rvOverlay .rv-seg button::after{inset:-5px 0}
+</style>
 </body>
 </html>

@@ -10,9 +10,9 @@ env.SB_GATE = { idFromName: () => "gate", get: () => ({ fetch: (u, init) => gate
 const unlock = async (ip, pin) => { const r = await W.fetch(new Request("https://w.test/lock/v1/unlock", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip }, body: JSON.stringify({ pin }) }), env); return { status: r.status, j: await r.json() }; };
 let wrong = 0, refused = 0;
 const all = [];
-for (let a = 0; a < 10; a++) for (let k = 0; k < 4; k++) all.push(unlock("2001:db8:1::" + a.toString(16), String(1000 + a * 4 + k)));
+for (let a = 0; a < 10; a++) for (let k = 0; k < 4; k++) all.push(unlock("2001:db8:1:" + a.toString(16) + "::1", String(1000 + a * 4 + k)));
 for (const r of await Promise.all(all)) { if (r.status === 403) wrong++; if (r.status === 429) refused++; }
-ok("40 parallel wrong PINs from 10 addresses: only 20 are checked, 20 are refused", wrong === 20 && refused === 20, "wrong " + wrong + ", refused " + refused);
+ok("40 parallel wrong PINs from the addresses of 10 homes: only 20 are checked, 20 are refused", wrong === 20 && refused === 20, "wrong " + wrong + ", refused " + refused);
 const r1 = await unlock("2001:db8:2::1", "7391");
 ok("after the daily cap even the right PIN waits for the next UTC day", r1.status === 429 && r1.j.retryInMs > 0 && r1.j.retryInMs <= 86400000, JSON.stringify(r1));
 doStore.clear();

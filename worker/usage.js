@@ -6,7 +6,8 @@ export async function readUsage(env, fetchImpl) {
   if (!T || !A) return { ok: false, error: "usage_token_not_set" };
   const now = new Date(), d0 = now.toISOString().slice(0, 10) + "T00:00:00Z";
   const q = "query($a:String!,$s:Time!,$u:Time!){viewer{accounts(filter:{accountTag:$a}){workersInvocationsAdaptive(limit:1000,filter:{datetime_geq:$s,datetime_leq:$u}){sum{requests} dimensions{scriptName}}}}}";
-  const r = await (fetchImpl || fetch)("https://api.cloudflare.com/client/v4/graphql", { method: "POST", headers: { Authorization: "Bearer " + T, "Content-Type": "application/json" },
+  /* LOCKED NOTE #1421: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const r = await (fetchImpl || fetch)("https://api.cloudflare.com/client/v4/graphql", { method: "POST", signal: AbortSignal.timeout(10000), headers: { Authorization: "Bearer " + T, "Content-Type": "application/json" },
     body: JSON.stringify({ query: q, variables: { a: A, s: d0, u: now.toISOString().slice(0, 19) + "Z" } }) });
   let j = null; try { j = await r.json(); } catch (_e) {}
   const acc = j && j.data && j.data.viewer && j.data.viewer.accounts && j.data.viewer.accounts[0];

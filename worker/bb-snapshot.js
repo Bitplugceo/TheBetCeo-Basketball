@@ -27,7 +27,8 @@ const num = (x) => { const n = Number(x); return Number.isFinite(n) ? n : null; 
 export function bbsMarket(m) {
   if (!m || m.id == null) return null;
   const id = String(m.id); if (!BBS_MARKETS.includes(id)) return null;
-  const outs = (Array.isArray(m.outcomes) ? m.outcomes : []).map((o) => ({ id: String(o.id), desc: String(o.desc || ""), odds: num(o.odds) != null ? String(o.odds) : null, isActive: Number(o.isActive) === 1 ? 1 : 0 }));
+  /* LOCKED NOTE #1411: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const outs = (Array.isArray(m.outcomes) ? m.outcomes : []).filter((o) => o && o.id != null).map((o) => ({ id: String(o.id), desc: String(o.desc || ""), odds: num(o.odds) != null ? String(o.odds) : null, isActive: Number(o.isActive) === 1 ? 1 : 0 }));
   const open = Number(m.status) === 0;
   const live = outs.filter((o) => o.isActive === 1 && Number(o.odds) > 1).length;
   return {
@@ -143,13 +144,19 @@ export async function bbsRefresh(env, deps, now) {
   }
   meta.pauseMs = 0; meta.pausedUntil = 0; meta.lastErr = null; meta.lastOkAt = now;
   if (!meta.liftedAt) meta.liftedAt = now;
-  const merged = bbsMerge(snap, body, page, now, size);
+  let merged = null;
+  try { /* a page that was read but could not be kept is written down, so the next run goes on */
+  merged = bbsMerge(snap, body, page, now, size);
   meta.log.push({ at: now, page, status: out.status, rows: bbsRawCount(body), n: merged.n, nPages: merged.nPages, headers });
   const files = bbsFiles(merged, now);
   await put("snap.json", merged);
   await Promise.all(Object.keys(files).map((k) => put(k, files[k])));
   const pagesNow = files["index.json"].pages; for (let p = pagesNow + 1; p <= (Number(meta.listPages) || 0); p++) await put("list-" + p + ".json", { page: p, pageSize: BBS_PAGE, totalNum: files["index.json"].n, eventCount: 0, hasMore: false, endOfData: true, events: [], data: { tournaments: [] } });
   meta.listPages = pagesNow;
+  } catch (e) {
+    meta.lastErr = "not_kept: " + String(e && e.message || e).slice(0, 160); meta.log.push({ at: now, page, status: out.status, error: meta.lastErr });
+    await put("meta.json", meta); return { ok: false, job: "snapshot", page, error: meta.lastErr };
+  }
   await put("meta.json", meta);
   if (deps.onPage) deps.onPage({ body, page, at: now });
   return { ok: true, job: "snapshot", page, rows: bbsRawCount(body), n: merged.n, pages: merged.pages, nPages: merged.nPages, partial: merged.partial, next: merged.next, skipped: merged.skipped };
