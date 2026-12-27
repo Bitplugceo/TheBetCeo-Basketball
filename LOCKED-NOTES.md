@@ -7740,15 +7740,15 @@ Now: A gate that hangs is given up after its own wait, SportyBet. Not in footbal
 Where: `new-worker.js`  
 Behaviour test: `tests/locked-lines.test.mjs`
 
-**#1404 Audit issue 126: only a line of the whole game is read as one**  
-Before: The fault was in ice hockey. This engine had it right already, but no check said so.  
-Now: Only a line of the whole game is read as one: a single period, a half, a quarter or overtime alone is not. The check is the same here.  
+**#1404 Audit issue 126: owner reversal - no period-scope filter in Cloudbet reading**  
+Before: Batch 25 recorded this engine as already refusing wrong-period submarkets; that refusal was the 27 Dec 2026 Cloudbet fix round, which blanked live market lines (Cleveland vs Washington, only 2H/Q3/Q4 filled) and the owner reversed it the same night.  
+Now: Cloudbet submarkets are read as before that round, with only the old team-total lone-quarter guard. Do not reapply a period-scope filter without the owner's fresh order and a live line-fill proof first.  
 Where: `tests/locked-lines.test.mjs`  
 Behaviour test: `tests/locked-lines.test.mjs`
 
-**#1405 Audit issue 127: 5.5 and 5.50 are one line with one over and one under**  
+**#1405 Audit issue 127: 5.5 and 5.50 are one line; duplicate selections stand (owner reversal)**  
 Before: The same line written as 5.5 and 5.50 would show twice; Cloudbet does not write it both ways.  
-Now: 5.5 and 5.50 are one line with one over and one under. Not in American football, tennis, baseball and football: no such part there, or it was right already.  
+Now: 5.5 and 5.50 are one line (numeric line key, batch 25). Duplicate selections are not deduped: that was part of the 27 Dec 2026 Cloudbet fix round the owner reversed the same night; do not reapply without her fresh order and a live line-fill proof first.  
 Where: `new-worker.js`  
 Behaviour test: `tests/locked-lines.test.mjs`
 
