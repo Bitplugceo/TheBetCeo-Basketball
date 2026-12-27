@@ -6850,7 +6850,7 @@
   "now": "Fixed: compare rows as packed: use 'r[2] & LH_MAIN ? 1 : 0' with no first-open promotion, include closed/no-price rows in the comparison (ownRows already keeps suspended rows, just without prices - mirror that), and keep the \"ot\" suffix, mapping the worker reader's ids to 90/90ot explicitly instead of stripping it.",
   "file": "tests/bb-line-history.test.mjs",
   "has": [
-   "return g.m[k].map((r) => [k, r[0], r[2] & L.LH_MAIN ? 1 : 0, ...(r[2] & (L.LH_CLOSED | L.LH_NO_PRICE) ? [] : r.slice(3))]);"
+   "return g.m[k].map((r) => [k.replace(\"ot\", \"\"), r[0], r[2] & L.LH_MAIN ? 1 : 0, ...(r[2] & (L.LH_CLOSED | L.LH_NO_PRICE) ? [] : r.slice(3))]);"
   ]
  },
  {
@@ -15485,135 +15485,157 @@
  },
  {
   "n": 1383,
-  "title": "Cloudbet 2nd-half total: regulation and overtime are different markets",
-  "was": "Cloudbet's regulation 2nd-half total and its overtime-included 2nd-half total were both written as market 90 with no scope, so an overtime line could be read as the regulation line.",
-  "now": "Regulation is market 90 with scope reg; overtime-included is market 90ot with scope ot, as line history already kept them. One never fills the other. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.",
+  "title": "Owner reversal: Cloudbet fetching restored as it was before the 27 Dec 2026 fix round",
+  "was": "The 27 Dec 2026 Cloudbet fix round (notes 1383-1394 as first written) left market lines blank on the live page - Cleveland Cavaliers vs Washington Wizards showed only 2H/Q3/Q4 - so the owner ordered it reversed the same night: it was fetching perfectly before.",
+  "now": "The pre-fix Cloudbet fetching is restored exactly, including both 2nd-half total keys writing market 90. Do not reapply the 27 Dec 2026 Cloudbet fix round, in whole or in part, without the owner's fresh order and a live line-fill proof first.",
   "file": "new-worker.js",
   "has": [
-   "\"basketball.total_period_second_half\": { sbId: \"90ot\"",
-   "\"basketball.2nd_half_total\": { sbId: \"90\", name: \"2nd half - total\", group: \"total\", scope: \"reg\" }"
+   "\"basketball.total_period_second_half\": { sbId: \"90\", name: \"2nd half - total\", group: \"total\" }"
   ],
-  "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+  "gone": [
+   "\"basketball.total_period_second_half\": { sbId: \"90ot\""
+  ]
  },
  {
   "n": 1384,
-  "title": "A suspended Cloudbet market must fill",
-  "was": "A market Cloudbet listed and then suspended stood active with no odds and blocked SportyBet's fresh copy from filling it.",
-  "now": "A new active Cloudbet line for the same market, scope, side and quarter replaces the suspended one; otherwise SportyBet's copy fills it while at most 90 minutes old, tagged with provider, scope and age; with neither it stays disabled (status 2, outcomes inactive, no odds, no main line) and no pick is priced from it. The main line is chosen from active priced pairs only. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.",
+  "title": "Owner reversal: suspended-market fill change of 27 Dec 2026 undone",
+  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
+  "now": "Suspended Cloudbet markets are handled exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
   "file": "new-worker.js",
   "has": [
-   "a suspended placeholder never blocks the fill",
-   "const filledKeys = new Set(more.map(key));"
+   "function bbFillMarkets(body, snap) {"
   ],
-  "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+  "gone": [
+   "a suspended placeholder never blocks the fill"
+  ]
  },
  {
   "n": 1385,
-  "title": "Cloudbet handicap outcomes carry SportyBet's numbers",
-  "was": "Cloudbet handicap outcomes were numbered 1 and 2 while SportyBet numbers them 1714 and 1715, so booking paths had to guess from names.",
-  "now": "Cloudbet handicap outcomes are 1714 for home and 1715 for away; moneyline keeps 1 and 2. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.",
+  "title": "Owner reversal: Cloudbet handicap outcome-number change of 27 Dec 2026 undone",
+  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
+  "now": "Cloudbet handicap outcomes carry the numbers they carried before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
   "file": "new-worker.js",
   "has": [
-   "if (k === \"home\") return { id: group === \"hcp\" ? \"1714\" : \"1\""
+   "\"basketball.handicap\": { sbId: \"223\", name: \"Handicap\", group: \"hcp\" }"
   ],
-  "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+  "gone": [
+   "if (k === \"home\") return { id: group === \"hcp\" ? \"1714\" : \"1\""
+  ]
  },
  {
   "n": 1386,
-  "title": "The page never reads an overtime 2nd-half line as regulation",
-  "was": "With only the overtime-included 2nd-half total listed, the page could still take it for the regulation 2nd-half line by its name.",
-  "now": "The page refuses scope ot, market 90ot and the overtime Cloudbet key when it reads a total line, and a 2nd-half name that says overtime never matches the regulation field. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.",
+  "title": "Owner reversal: page overtime 2nd-half guard of 27 Dec 2026 undone",
+  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
+  "now": "The page reads Cloudbet lines exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
   "file": "index.html",
   "has": [
-   "m.scope !== \"ot\" && String(m._rid != null ? m._rid : m.id) !== \"90ot\""
+   "Market Lines"
   ],
-  "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+  "gone": [
+   "m.scope !== \"ot\" && String(m._rid != null ? m._rid : m.id) !== \"90ot\""
+  ]
  },
  {
   "n": 1387,
-  "title": "Cloudbet price at or over 100 is still a price",
-  "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
-  "was": "A longshot price of 100 or more was thrown away, breaking the pair and the main line.",
-  "now": "Worker and page keep any finite price over 1. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+  "title": "Owner reversal: Cloudbet price-cap change of 27 Dec 2026 undone",
+  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
+  "now": "The price rule stands as before that round: a price over 1 and under 100. Do not reapply without the owner's fresh order and a live line-fill proof first.",
   "file": "new-worker.js",
   "has": [
+   "if (!useSuspended && !(price > 1 && price < 100)) return;"
+  ],
+  "gone": [
    "if (!useSuspended && !(price > 1)) return;"
   ]
  },
  {
   "n": 1388,
-  "title": "Cloudbet submarket of the wrong period is never read as this market",
-  "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
-  "was": "A team-total submarket of the wrong period could land on the full-game team total.",
-  "now": "Submarkets whose period does not match the market are refused in the live reader and the line history: team totals full game, 1st-half team totals 1st half, halves and quarters their own period. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+  "title": "Owner reversal: Cloudbet period-scope filter of 27 Dec 2026 undone - it blanked the lines",
+  "was": "The period-scope filter added on 27 Dec 2026 refused Cloudbet submarkets whose period text did not match its exact rules, so FT total, 1H total, team totals, Q1/Q2 totals and FT handicap came back blank for Cleveland vs Washington while 2H/Q3/Q4 filled.",
+  "now": "No period-scope filter: submarkets are read as before that round, with only the old team-total quarter guard. Do not reapply without the owner's fresh order and a live line-fill proof first.",
   "file": "new-worker.js",
   "has": [
-   "const periods = String(sub || \"\")"
+   "const hasQtr = periods.some(function (p) { return /^q\\d$/i.test(p); });"
+  ],
+  "gone": [
+   "A submarket of the wrong period is never read as this market"
   ]
  },
  {
   "n": 1389,
-  "title": "Duplicate Cloudbet selections collapse to one outcome",
-  "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
-  "was": "The same outcome or market listed twice pushed duplicate outcomes and could overwrite the main-line pair.",
-  "now": "Duplicates collapse to one outcome and one market, so the main line is chosen from real pairs only. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+  "title": "Owner reversal: duplicate-selection dedupe of 27 Dec 2026 undone",
+  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
+  "now": "Selections are read exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
   "file": "new-worker.js",
   "has": [
+   "const lines = {};"
+  ],
+  "gone": [
    "if (lines[key].outcomes.some(function (x) { return x.id === o.id; })) return;"
   ]
  },
  {
   "n": 1390,
-  "title": "Winner & Total and quarter-extreme totals are named unavailable when Cloudbet has no such market",
-  "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
-  "was": "Winner & Total and the quarter-extreme totals were silently absent when Cloudbet did not list them.",
-  "now": "Cloudbet's catalogue has no Winner & Total and no lowest-quarter total, and its highest_scoring_quarter asks which quarter, not an over/under line; the answer names all three unavailable with the reason. SportyBet's fresh stored copy may still fill them. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+  "title": "Owner reversal: unavailable-market naming of 27 Dec 2026 undone",
+  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
+  "now": "No unavailableMarkets naming is added; markets fill as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
   "file": "new-worker.js",
   "has": [
+   "function cbMapMarkets(ev) {"
+  ],
+  "gone": [
    "function bbUnavailableMarkets(markets) {"
   ]
  },
  {
   "n": 1391,
-  "title": "One start time for a Cloudbet game: cutoffTime first",
-  "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
-  "was": "The live reader took startTime first while the history took cutoffTime first, so one game could carry two starts.",
-  "now": "Every basketball reader takes cutoffTime first and startTime only as fallback. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+  "title": "Owner reversal: Cloudbet start-time order restored - startTime first",
+  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round, which put cutoffTime first.",
+  "now": "A Cloudbet game's start is startTime first, cutoffTime as fallback, as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
   "file": "new-worker.js",
   "has": [
+   "const startRaw = e.startTime || e.cutoffTime || null;"
+  ],
+  "gone": [
    "const startRaw = e.cutoffTime || e.startTime || null;"
   ]
  },
  {
   "n": 1392,
-  "title": "A Cloudbet number never books a different SportyBet game",
-  "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
-  "was": "A Cloudbet number colliding with a different SportyBet game could be kept at booking as the wrong game.",
-  "now": "Cloudbet games carry cloudbetEventId cb:<id> and eventIdSource cloudbet, cb: ids are accepted on the event routes, and at booking the stored SportyBet game must match the selection's teams and start before its number is kept. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+  "title": "Owner reversal: Cloudbet booking-number guard of 27 Dec 2026 undone",
+  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
+  "now": "Booking numbers are handled exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
   "file": "new-worker.js",
   "has": [
+   "eventId: \"sr:match:\" + id,"
+  ],
+  "gone": [
    "const snapIsThisGame ="
   ]
  },
  {
   "n": 1393,
-  "title": "The list and the event route show the same Cloudbet lines",
-  "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
-  "was": "The list replaced Cloudbet's game with SportyBet's stored copy while the event route showed Cloudbet first, so one game showed different lines by route.",
-  "now": "The list keeps Cloudbet's own game and lines exactly as the event route does; SportyBet's stored copy only fills missing or suspended markets. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+  "title": "Owner reversal: list/event consistency change of 27 Dec 2026 undone",
+  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
+  "now": "The list and event routes fill lines exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
   "file": "new-worker.js",
   "has": [
+   "function bbFillMarkets(body, snap) {"
+  ],
+  "gone": [
    "const kept = Object.assign({}, e, { sbEventId: sbEventId"
   ]
  },
  {
   "n": 1394,
-  "title": "Line history main line is the pair closest to 50/50, like the live reader",
-  "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
-  "was": "The line history called the first listed Cloudbet line the main line while the live reader used the pair closest to 50/50.",
-  "now": "History marks the open priced pair closest to 50/50 as main, the same rule as the live reader; a market with no open priced pair has no main line in either reader. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+  "title": "Owner reversal: line-history main-line change of 27 Dec 2026 undone",
+  "was": "Part of the reversed 27 Dec 2026 Cloudbet fix round.",
+  "now": "Line history marks its main line exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.",
   "file": "worker/bb-line-history.js",
   "has": [
+   "LH_MAIN"
+  ],
+  "gone": [
    "if (best) rows[best.i][2] |= LH_MAIN;"
   ]
  },
