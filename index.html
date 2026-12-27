@@ -5288,7 +5288,7 @@ var side = /\bover\b/.test(label) ? "over" : /\bunder\b/.test(label) ? "under" :
 if (side) seen[side]++;
 var raw = o.odds != null ? o.odds : o.odd != null ? o.odd : o.price != null ? o.price : o.decimalOdds;
 var v = bbStrictFinite(raw) ? Number(raw) : NaN;
-if (side && Number.isFinite(v) && v > 1) candidates[side].push(v);
+if (side && Number.isFinite(v) && v > 1 && v < 100) candidates[side].push(v);
 });
 [ "over", "under" ].forEach(function(side) {
 if (seen[side] > 1) {
@@ -5376,7 +5376,7 @@ seen[side]++;
 out[side === "home" ? "hid" : "aid"] = String(o.id);
 var raw = o.odds != null ? o.odds : o.odd != null ? o.odd : o.price != null ? o.price : o.decimalOdds;
 var v = bbStrictFinite(raw) ? Number(raw) : NaN;
-if (Number.isFinite(v) && v > 1) out[side] = v;
+if (Number.isFinite(v) && v > 1 && v < 100) out[side] = v;
 });
 if (seen.home !== 1) {
 out.home = null;
@@ -5444,8 +5444,7 @@ rangeHigh: lines[lines.length - 1]
 /* LOCKED INPUT bbSportyPickLine: owner order, do not change. */
 function bbSportyPickLine(markets, id, wantLine, anchor) {
 var list = (markets || []).filter(function(m) {
-/* LOCKED NOTE #1386: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-return !bbSportyIsEstimatedMarket(m) && String(m.id) === String(id) && m.status != null && Number(m.status) === 0 && m.scope !== "ot" && String(m._rid != null ? m._rid : m.id) !== "90ot" && m.cbKey !== "basketball.total_period_second_half" && /total=-?[\d.]+/.test(String(m.specifier || ""));
+return !bbSportyIsEstimatedMarket(m) && String(m.id) === String(id) && m.status != null && Number(m.status) === 0 && /total=-?[\d.]+/.test(String(m.specifier || ""));
 }).map(function(m) {
 var mt = /total=(-?[\d.]+)/.exec(String(m.specifier || ""));
 return mt ? {
@@ -5610,7 +5609,7 @@ fourth: "4"
 return (_ordMap[_mq[1]] || _mq[2] || _mq[3]) === kind.charAt(1);
 }
 if (kind === "h2") {
-if (!d || !/(over\/under|total|o\/u)/.test(d) || /1st half|first half|\b1h\b|quarter|handicap|odd|even|exact|race|margin|overtime|incl\.?\s*ot/.test(d)) return false;
+if (!d || !/(over\/under|total|o\/u)/.test(d) || /1st half|first half|\b1h\b|quarter|handicap|odd|even|exact|race|margin/.test(d)) return false;
 return /2nd half|second half|\b2h\b/.test(d) && !/\bhome\b|\baway\b|\bteam\b/.test(d) && !bbSportyNameIn(d, home) && !bbSportyNameIn(d, away);
 }
 if (kind === "hq" || kind === "lq") {
@@ -79778,7 +79777,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
   /* LOCKED NOTE #239: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   /* Design: the moment of the last fix that changes predictions. Every game still to start whose prediction is older is predicted once more, by the owner's order. After another
      such fix this time is set to the moment of that fix. RULE: the rule of shared/one-rule.js in Hard; a prediction made under another one is due too. */
-  var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 27, 22, 25), RULE: "meetings-form-1" };
+  var rules = { FIXED_AT_MS: Date.UTC(2026, 11, 27, 22, 50), RULE: "meetings-form-1" };
   /* Design: when the background run predicts a game again that has a stored prediction. One made before the last fix: at once. An answer that only says something was not read or not checked: two hours later.
      One with a pick beside the bookmaker's main line: at once. One without a line: as soon as a line is there, else three hours later. A real one: when the bookmaker has moved its line by a point and a half, or when one of the
      teams has played since; at once when a player was ruled out or came back since (the list may be 20 minutes old when a prediction reads it, so one made just after counts too). Where the line recorder does not know the game, once more in the last hours before the start. Returns the reason, or "" when the stored one

@@ -7626,77 +7626,65 @@ Now: The test sees it now: every open asks again, also after no connection and a
 Where: `tests/app-light-open.test.mjs`  
 Behaviour test: `tests/app-light-open.test.mjs`
 
-**#1383 Cloudbet 2nd-half total: regulation and overtime are different markets**  
-Before: Cloudbet's regulation 2nd-half total and its overtime-included 2nd-half total were both written as market 90 with no scope, so an overtime line could be read as the regulation line.  
-Now: Regulation is market 90 with scope reg; overtime-included is market 90ot with scope ot, as line history already kept them. One never fills the other. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.  
-Where: `new-worker.js`  
-Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+**#1383 Owner reversal: Cloudbet fetching restored as it was before the 27 Dec 2026 fix round**  
+Before: The 27 Dec 2026 Cloudbet fix round (notes 1383-1394 as first written) left market lines blank on the live page - Cleveland Cavaliers vs Washington Wizards showed only 2H/Q3/Q4 - so the owner ordered it reversed the same night: it was fetching perfectly before.  
+Now: The pre-fix Cloudbet fetching is restored exactly, including both 2nd-half total keys writing market 90. Do not reapply the 27 Dec 2026 Cloudbet fix round, in whole or in part, without the owner's fresh order and a live line-fill proof first.  
+Where: `new-worker.js`
 
-**#1384 A suspended Cloudbet market must fill**  
-Before: A market Cloudbet listed and then suspended stood active with no odds and blocked SportyBet's fresh copy from filling it.  
-Now: A new active Cloudbet line for the same market, scope, side and quarter replaces the suspended one; otherwise SportyBet's copy fills it while at most 90 minutes old, tagged with provider, scope and age; with neither it stays disabled (status 2, outcomes inactive, no odds, no main line) and no pick is priced from it. The main line is chosen from active priced pairs only. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.  
-Where: `new-worker.js`  
-Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+**#1384 Owner reversal: suspended-market fill change of 27 Dec 2026 undone**  
+Before: Part of the reversed 27 Dec 2026 Cloudbet fix round.  
+Now: Suspended Cloudbet markets are handled exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.  
+Where: `new-worker.js`
 
-**#1385 Cloudbet handicap outcomes carry SportyBet's numbers**  
-Before: Cloudbet handicap outcomes were numbered 1 and 2 while SportyBet numbers them 1714 and 1715, so booking paths had to guess from names.  
-Now: Cloudbet handicap outcomes are 1714 for home and 1715 for away; moneyline keeps 1 and 2. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.  
-Where: `new-worker.js`  
-Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+**#1385 Owner reversal: Cloudbet handicap outcome-number change of 27 Dec 2026 undone**  
+Before: Part of the reversed 27 Dec 2026 Cloudbet fix round.  
+Now: Cloudbet handicap outcomes carry the numbers they carried before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.  
+Where: `new-worker.js`
 
-**#1386 The page never reads an overtime 2nd-half line as regulation**  
-Before: With only the overtime-included 2nd-half total listed, the page could still take it for the regulation 2nd-half line by its name.  
-Now: The page refuses scope ot, market 90ot and the overtime Cloudbet key when it reads a total line, and a 2nd-half name that says overtime never matches the regulation field. Basketball only first by the owner's order of 27 Dec 2026; the same cause in the sibling engines is still owed later.  
-Where: `index.html`  
-Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+**#1386 Owner reversal: page overtime 2nd-half guard of 27 Dec 2026 undone**  
+Before: Part of the reversed 27 Dec 2026 Cloudbet fix round.  
+Now: The page reads Cloudbet lines exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.  
+Where: `index.html`
 
-**#1387 Cloudbet price at or over 100 is still a price**  
-Before: A longshot price of 100 or more was thrown away, breaking the pair and the main line.  
-Now: Worker and page keep any finite price over 1. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
-Where: `new-worker.js`  
-Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+**#1387 Owner reversal: Cloudbet price-cap change of 27 Dec 2026 undone**  
+Before: Part of the reversed 27 Dec 2026 Cloudbet fix round.  
+Now: The price rule stands as before that round: a price over 1 and under 100. Do not reapply without the owner's fresh order and a live line-fill proof first.  
+Where: `new-worker.js`
 
-**#1388 Cloudbet submarket of the wrong period is never read as this market**  
-Before: A team-total submarket of the wrong period could land on the full-game team total.  
-Now: Submarkets whose period does not match the market are refused in the live reader and the line history: team totals full game, 1st-half team totals 1st half, halves and quarters their own period. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
-Where: `new-worker.js`  
-Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+**#1388 Owner reversal: Cloudbet period-scope filter of 27 Dec 2026 undone - it blanked the lines**  
+Before: The period-scope filter added on 27 Dec 2026 refused Cloudbet submarkets whose period text did not match its exact rules, so FT total, 1H total, team totals, Q1/Q2 totals and FT handicap came back blank for Cleveland vs Washington while 2H/Q3/Q4 filled.  
+Now: No period-scope filter: submarkets are read as before that round, with only the old team-total quarter guard. Do not reapply without the owner's fresh order and a live line-fill proof first.  
+Where: `new-worker.js`
 
-**#1389 Duplicate Cloudbet selections collapse to one outcome**  
-Before: The same outcome or market listed twice pushed duplicate outcomes and could overwrite the main-line pair.  
-Now: Duplicates collapse to one outcome and one market, so the main line is chosen from real pairs only. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
-Where: `new-worker.js`  
-Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+**#1389 Owner reversal: duplicate-selection dedupe of 27 Dec 2026 undone**  
+Before: Part of the reversed 27 Dec 2026 Cloudbet fix round.  
+Now: Selections are read exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.  
+Where: `new-worker.js`
 
-**#1390 Winner & Total and quarter-extreme totals are named unavailable when Cloudbet has no such market**  
-Before: Winner & Total and the quarter-extreme totals were silently absent when Cloudbet did not list them.  
-Now: Cloudbet's catalogue has no Winner & Total and no lowest-quarter total, and its highest_scoring_quarter asks which quarter, not an over/under line; the answer names all three unavailable with the reason. SportyBet's fresh stored copy may still fill them. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
-Where: `new-worker.js`  
-Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+**#1390 Owner reversal: unavailable-market naming of 27 Dec 2026 undone**  
+Before: Part of the reversed 27 Dec 2026 Cloudbet fix round.  
+Now: No unavailableMarkets naming is added; markets fill as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.  
+Where: `new-worker.js`
 
-**#1391 One start time for a Cloudbet game: cutoffTime first**  
-Before: The live reader took startTime first while the history took cutoffTime first, so one game could carry two starts.  
-Now: Every basketball reader takes cutoffTime first and startTime only as fallback. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
-Where: `new-worker.js`  
-Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+**#1391 Owner reversal: Cloudbet start-time order restored - startTime first**  
+Before: Part of the reversed 27 Dec 2026 Cloudbet fix round, which put cutoffTime first.  
+Now: A Cloudbet game's start is startTime first, cutoffTime as fallback, as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.  
+Where: `new-worker.js`
 
-**#1392 A Cloudbet number never books a different SportyBet game**  
-Before: A Cloudbet number colliding with a different SportyBet game could be kept at booking as the wrong game.  
-Now: Cloudbet games carry cloudbetEventId cb:<id> and eventIdSource cloudbet, cb: ids are accepted on the event routes, and at booking the stored SportyBet game must match the selection's teams and start before its number is kept. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
-Where: `new-worker.js`  
-Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+**#1392 Owner reversal: Cloudbet booking-number guard of 27 Dec 2026 undone**  
+Before: Part of the reversed 27 Dec 2026 Cloudbet fix round.  
+Now: Booking numbers are handled exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.  
+Where: `new-worker.js`
 
-**#1393 The list and the event route show the same Cloudbet lines**  
-Before: The list replaced Cloudbet's game with SportyBet's stored copy while the event route showed Cloudbet first, so one game showed different lines by route.  
-Now: The list keeps Cloudbet's own game and lines exactly as the event route does; SportyBet's stored copy only fills missing or suspended markets. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
-Where: `new-worker.js`  
-Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+**#1393 Owner reversal: list/event consistency change of 27 Dec 2026 undone**  
+Before: Part of the reversed 27 Dec 2026 Cloudbet fix round.  
+Now: The list and event routes fill lines exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.  
+Where: `new-worker.js`
 
-**#1394 Line history main line is the pair closest to 50/50, like the live reader**  
-Before: The line history called the first listed Cloudbet line the main line while the live reader used the pair closest to 50/50.  
-Now: History marks the open priced pair closest to 50/50 as main, the same rule as the live reader; a market with no open priced pair has no main line in either reader. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
-Where: `worker/bb-line-history.js`  
-Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
+**#1394 Owner reversal: line-history main-line change of 27 Dec 2026 undone**  
+Before: Part of the reversed 27 Dec 2026 Cloudbet fix round.  
+Now: Line history marks its main line exactly as before that round. Do not reapply without the owner's fresh order and a live line-fill proof first.  
+Where: `worker/bb-line-history.js`
 
 **#1395 Audit issue 14: stopping one action never stops the request of another**  
 Before: The fault was in ice hockey. This engine had it right already, but no check said so.  
@@ -7752,15 +7740,15 @@ Now: A gate that hangs is given up after its own wait, SportyBet. Not in footbal
 Where: `new-worker.js`  
 Behaviour test: `tests/locked-lines.test.mjs`
 
-**#1404 Audit issue 126: only a line of the whole game is read as one**  
-Before: The fault was in ice hockey. This engine had it right already, but no check said so.  
-Now: Only a line of the whole game is read as one: a single period, a half, a quarter or overtime alone is not. The check is the same here.  
+**#1404 Audit issue 126: owner reversal - no period-scope filter in Cloudbet reading**  
+Before: Batch 25 recorded this engine as already refusing wrong-period submarkets; that refusal was the 27 Dec 2026 Cloudbet fix round, which blanked live market lines (Cleveland vs Washington, only 2H/Q3/Q4 filled) and the owner reversed it the same night.  
+Now: Cloudbet submarkets are read as before that round, with only the old team-total lone-quarter guard. Do not reapply a period-scope filter without the owner's fresh order and a live line-fill proof first.  
 Where: `tests/locked-lines.test.mjs`  
 Behaviour test: `tests/locked-lines.test.mjs`
 
-**#1405 Audit issue 127: 5.5 and 5.50 are one line with one over and one under**  
+**#1405 Audit issue 127: 5.5 and 5.50 are one line; duplicate selections stand (owner reversal)**  
 Before: The same line written as 5.5 and 5.50 would show twice; Cloudbet does not write it both ways.  
-Now: 5.5 and 5.50 are one line with one over and one under. Not in American football, tennis, baseball and football: no such part there, or it was right already.  
+Now: 5.5 and 5.50 are one line (numeric line key, batch 25). Duplicate selections are not deduped: that was part of the 27 Dec 2026 Cloudbet fix round the owner reversed the same night; do not reapply without her fresh order and a live line-fill proof first.  
 Where: `new-worker.js`  
 Behaviour test: `tests/locked-lines.test.mjs`
 
