@@ -7895,3 +7895,9 @@ Before: The engine works with the last ten games. Only the number was tested wit
 Now: The run "window" of the backtest plays all stored past games with ten and with five, for the number and for the 60% rule, at the bookmakers' stored lines and at a stand-in line. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball; the other engines, football apart, have the test of all settings, which also tries other numbers of games.  
 Where: `tools/window-job.mjs`  
 Behaviour test: `tests/bb-window.test.mjs`
+
+**#1428 With or without overtime: a backtest that can be asked again**  
+Before: The engine leaves overtime out of its averages, meetings and 60% rule, though a line of the whole game counts it. It was never tested which is better.  
+Now: The run "overtime" of the backtest plays all stored past games without overtime, with it, and with the average overtime points added, for the number and for the 60% rule. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball only.  
+Where: `tools/overtime-job.mjs`  
+Behaviour test: `tests/bb-overtime.test.mjs`

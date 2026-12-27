@@ -15979,5 +15979,16 @@
    "export const FIVE = Object.assign({}, LIVE, { window: 5 })"
   ],
   "test": "tests/bb-window.test.mjs"
+ },
+ {
+  "n": 1428,
+  "title": "With or without overtime: a backtest that can be asked again",
+  "was": "The engine leaves overtime out of its averages, meetings and 60% rule, though a line of the whole game counts it. It was never tested which is better.",
+  "now": "The run \"overtime\" of the backtest plays all stored past games without overtime, with it, and with the average overtime points added, for the number and for the 60% rule. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball only.",
+  "file": "tools/overtime-job.mjs",
+  "has": [
+   "export function overtimeOf(games) { const m = new Map()"
+  ],
+  "test": "tests/bb-overtime.test.mjs"
  }
 ]
