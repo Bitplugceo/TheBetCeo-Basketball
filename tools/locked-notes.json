@@ -14766,5 +14766,247 @@
    "#1439 the raid that runs asks for the saved picks and names the server that refuses"
   ],
   "test": "tests/raid-page.test.mjs"
+ },
+ {
+  "n": 1318,
+  "title": "Audit issue 610: a remark and a name that is only printed count for nothing",
+  "was": "The check \"every test is started by GitHub\" also accepts a test that is only named in a remark.",
+  "now": "The test sees it now: a remark and a name that is only printed count for nothing.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#610 #1161 a remark and a name that is only printed count for nothing"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1319,
+  "title": "Audit issue 634: a longer entry was sent once, at the known length, and opened",
+  "was": "The PIN test passes when nothing was sent.",
+  "now": "The test sees it now: a longer entry was sent once, at the known length, and opened.",
+  "file": "tests/pin-own-page.test.mjs",
+  "has": [
+   "#634 #1165 a longer entry was sent once, at the known length, and opened"
+  ],
+  "test": "tests/pin-own-page.test.mjs"
+ },
+ {
+  "n": 1320,
+  "title": "Audit issue 694: rule 1 in full",
+  "was": "The test of your rules only looks for words.",
+  "now": "The test sees it now: rule 1 in full.",
+  "file": "tests/owner-rules.test.mjs",
+  "has": [
+   "#694 #2202 rule 1 in full"
+  ],
+  "test": "tests/owner-rules.test.mjs"
+ },
+ {
+  "n": 1321,
+  "title": "Audit issue 1161: a remark and a name that is only printed count for nothing",
+  "was": "The guard for the test list can be fooled by a comment.",
+  "now": "The test sees it now: a remark and a name that is only printed count for nothing.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#1161 a remark and a name that is only printed count for nothing"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1322,
+  "title": "Audit issue 1165: a longer entry was sent once, at the known length, and opened",
+  "was": "A test also passes when no PIN is sent.",
+  "now": "The test sees it now: a longer entry was sent once, at the known length, and opened.",
+  "file": "tests/pin-own-page.test.mjs",
+  "has": [
+   "#1165 a longer entry was sent once, at the known length, and opened"
+  ],
+  "test": "tests/pin-own-page.test.mjs"
+ },
+ {
+  "n": 1323,
+  "title": "Audit issue 1288: a test that can not fail is refused",
+  "was": "The guard for the test list accepts a test that can not fail.",
+  "now": "The test sees it now: a test that can not fail is refused.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#1288 a test that can not fail is refused"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1324,
+  "title": "Audit issue 1316: a job or a step that is switched off, or that may fail, is refused",
+  "was": "A guard would accept that all tests are switched off.",
+  "now": "The test sees it now: a job or a step that is switched off, or that may fail, is refused.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#1316 #2425 a job or a step that is switched off, or that may fail, is refused"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1325,
+  "title": "Audit issue 1433: a loop counts only for the files it takes",
+  "was": "A new kind of test file could be forgotten.",
+  "now": "The test sees it now: a loop counts only for the files it takes.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#1433 a loop counts only for the files it takes"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1326,
+  "title": "Audit issue 1499: paths that are left out count for nothing",
+  "was": "A guard for the test list misses one way.",
+  "now": "The test sees it now: paths that are left out count for nothing.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#1499 paths that are left out count for nothing"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1327,
+  "title": "Audit issue 1500: only .yml and .yaml are workflows",
+  "was": "A guard counts files that are no workflow.",
+  "now": "The test sees it now: only .yml and .yaml are workflows.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#1500 only .yml and .yaml are workflows"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1328,
+  "title": "Audit issue 1738: a loop that only prints runs nothing",
+  "was": "A loop that only prints the names would pass. High is too much: the workflows of today really run the tests. (Read, not run.)",
+  "now": "The test sees it now: a loop that only prints runs nothing.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#1738 a loop that only prints runs nothing"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1329,
+  "title": "Audit issue 1739: a test in a folder below is seen, and no loop takes it",
+  "was": "Tests in a subfolder are not seen. There is no such folder today. (Read, not run.)",
+  "now": "The test sees it now: a test in a folder below is seen, and no loop takes it.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#1739 a test in a folder below is seen, and no loop takes it"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1330,
+  "title": "Audit issue 1820: a push to another branch starts nothing for main",
+  "was": "The test does not look on which branch the workflow runs. All of today run on main. (Read, not run.)",
+  "now": "The test sees it now: a push to another branch starts nothing for main.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#1820 a push to another branch starts nothing for main"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1331,
+  "title": "Audit issue 1861: a workflow that only a clock starts does not count",
+  "was": "It is enough that a test stands in any workflow, also one that never runs after a change. (Read, not run.)",
+  "now": "The test sees it now: a workflow that only a clock starts does not count.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#1861 a workflow that only a clock starts does not count"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1332,
+  "title": "Audit issue 1927: a loop that skips a test on its next line does not start it",
+  "was": "A \"skip this one\" on the next line is not seen. The workflows of today have no such line. (Read, not run.)",
+  "now": "The test sees it now: a loop that skips a test on its next line does not start it.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#1927 a loop that skips a test on its next line does not start it"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1333,
+  "title": "Audit issue 1928: a workflow that only a tag starts does not count",
+  "was": "A workflow that starts only on a tag counts as well. There is none today. (Read, not run.)",
+  "now": "The test sees it now: a workflow that only a tag starts does not count.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#1928 a workflow that only a tag starts does not count"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1334,
+  "title": "Audit issue 1929: a longer name, or a name that is only printed, is no test that ran",
+  "was": "A name inside an echo counts as a test that ran. (Read, not run.)",
+  "now": "The test sees it now: a longer name, or a name that is only printed, is no test that ran.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#1929 a longer name, or a name that is only printed, is no test that ran"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1335,
+  "title": "Audit issue 2054: a test that ends in .cjs is seen too, another ending is refused",
+  "was": "A file that ends in .test.cjs is not seen. There is none today. (Read, not run.)",
+  "now": "The test sees it now: a test that ends in .cjs is seen too, another ending is refused.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#2054 a test that ends in .cjs is seen too, another ending is refused"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1336,
+  "title": "Audit issue 2201: a text beside the workflows does not count",
+  "was": "I read the test of today and it does not look at this. Read only, I did not run a fault for it.",
+  "now": "The test sees it now: a text beside the workflows does not count.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#2201 a text beside the workflows does not count"
+  ],
+  "test": "tests/run-guard.mjs"
+ },
+ {
+  "n": 1337,
+  "title": "Audit issue 2202: rule 1 in full",
+  "was": "True as an observation: the test guards the text of the owner's rules and that every test runs; most rules (for example \"straight to main\") can not be checked by a test at all.",
+  "now": "The test sees it now: rule 1 in full.",
+  "file": "tests/owner-rules.test.mjs",
+  "has": [
+   "#2202 rule 1 in full"
+  ],
+  "test": "tests/owner-rules.test.mjs"
+ },
+ {
+  "n": 1338,
+  "title": "Audit issue 2236: every test, .js and .cjs too, is started after a change of the page; never …",
+  "was": "tests/workflows.test.mjs looks only at .test.mjs files. The owner-rules test does look at .test.js too.",
+  "now": "The test sees it now: every test, .js and .cjs too, is started after a change of the page; never started.",
+  "file": "tests/workflows.test.mjs",
+  "has": [
+   "#2236 every test, .js and .cjs too, is started after a change of the page; never started:"
+  ],
+  "test": "tests/workflows.test.mjs"
+ },
+ {
+  "n": 1339,
+  "title": "Audit issue 2425: a job or a step that is switched off, or that may fail, is refused",
+  "was": "\"Go on after an error\" is not seen. No workflow of today uses it for the tests. (Read, not run.)",
+  "now": "The test sees it now: a job or a step that is switched off, or that may fail, is refused.",
+  "file": "tests/run-guard.mjs",
+  "has": [
+   "#2425 a job or a step that is switched off, or that may fail, is refused"
+  ],
+  "test": "tests/run-guard.mjs"
  }
 ]

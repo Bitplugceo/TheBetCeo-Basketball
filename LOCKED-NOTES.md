@@ -7235,3 +7235,135 @@ Before: The real raid runner is replaced in a test.
 Now: The test sees it now: the raid that runs asks for the saved picks and names the server that refuses.  
 Where: `tests/raid-page.test.mjs`  
 Behaviour test: `tests/raid-page.test.mjs`
+
+**#1318 Audit issue 610: a remark and a name that is only printed count for nothing**  
+Before: The check "every test is started by GitHub" also accepts a test that is only named in a remark.  
+Now: The test sees it now: a remark and a name that is only printed count for nothing.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1319 Audit issue 634: a longer entry was sent once, at the known length, and opened**  
+Before: The PIN test passes when nothing was sent.  
+Now: The test sees it now: a longer entry was sent once, at the known length, and opened.  
+Where: `tests/pin-own-page.test.mjs`  
+Behaviour test: `tests/pin-own-page.test.mjs`
+
+**#1320 Audit issue 694: rule 1 in full**  
+Before: The test of your rules only looks for words.  
+Now: The test sees it now: rule 1 in full.  
+Where: `tests/owner-rules.test.mjs`  
+Behaviour test: `tests/owner-rules.test.mjs`
+
+**#1321 Audit issue 1161: a remark and a name that is only printed count for nothing**  
+Before: The guard for the test list can be fooled by a comment.  
+Now: The test sees it now: a remark and a name that is only printed count for nothing.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1322 Audit issue 1165: a longer entry was sent once, at the known length, and opened**  
+Before: A test also passes when no PIN is sent.  
+Now: The test sees it now: a longer entry was sent once, at the known length, and opened.  
+Where: `tests/pin-own-page.test.mjs`  
+Behaviour test: `tests/pin-own-page.test.mjs`
+
+**#1323 Audit issue 1288: a test that can not fail is refused**  
+Before: The guard for the test list accepts a test that can not fail.  
+Now: The test sees it now: a test that can not fail is refused.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1324 Audit issue 1316: a job or a step that is switched off, or that may fail, is refused**  
+Before: A guard would accept that all tests are switched off.  
+Now: The test sees it now: a job or a step that is switched off, or that may fail, is refused.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1325 Audit issue 1433: a loop counts only for the files it takes**  
+Before: A new kind of test file could be forgotten.  
+Now: The test sees it now: a loop counts only for the files it takes.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1326 Audit issue 1499: paths that are left out count for nothing**  
+Before: A guard for the test list misses one way.  
+Now: The test sees it now: paths that are left out count for nothing.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1327 Audit issue 1500: only .yml and .yaml are workflows**  
+Before: A guard counts files that are no workflow.  
+Now: The test sees it now: only .yml and .yaml are workflows.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1328 Audit issue 1738: a loop that only prints runs nothing**  
+Before: A loop that only prints the names would pass. High is too much: the workflows of today really run the tests. (Read, not run.)  
+Now: The test sees it now: a loop that only prints runs nothing.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1329 Audit issue 1739: a test in a folder below is seen, and no loop takes it**  
+Before: Tests in a subfolder are not seen. There is no such folder today. (Read, not run.)  
+Now: The test sees it now: a test in a folder below is seen, and no loop takes it.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1330 Audit issue 1820: a push to another branch starts nothing for main**  
+Before: The test does not look on which branch the workflow runs. All of today run on main. (Read, not run.)  
+Now: The test sees it now: a push to another branch starts nothing for main.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1331 Audit issue 1861: a workflow that only a clock starts does not count**  
+Before: It is enough that a test stands in any workflow, also one that never runs after a change. (Read, not run.)  
+Now: The test sees it now: a workflow that only a clock starts does not count.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1332 Audit issue 1927: a loop that skips a test on its next line does not start it**  
+Before: A "skip this one" on the next line is not seen. The workflows of today have no such line. (Read, not run.)  
+Now: The test sees it now: a loop that skips a test on its next line does not start it.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1333 Audit issue 1928: a workflow that only a tag starts does not count**  
+Before: A workflow that starts only on a tag counts as well. There is none today. (Read, not run.)  
+Now: The test sees it now: a workflow that only a tag starts does not count.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1334 Audit issue 1929: a longer name, or a name that is only printed, is no test that ran**  
+Before: A name inside an echo counts as a test that ran. (Read, not run.)  
+Now: The test sees it now: a longer name, or a name that is only printed, is no test that ran.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1335 Audit issue 2054: a test that ends in .cjs is seen too, another ending is refused**  
+Before: A file that ends in .test.cjs is not seen. There is none today. (Read, not run.)  
+Now: The test sees it now: a test that ends in .cjs is seen too, another ending is refused.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1336 Audit issue 2201: a text beside the workflows does not count**  
+Before: I read the test of today and it does not look at this. Read only, I did not run a fault for it.  
+Now: The test sees it now: a text beside the workflows does not count.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
+
+**#1337 Audit issue 2202: rule 1 in full**  
+Before: True as an observation: the test guards the text of the owner's rules and that every test runs; most rules (for example "straight to main") can not be checked by a test at all.  
+Now: The test sees it now: rule 1 in full.  
+Where: `tests/owner-rules.test.mjs`  
+Behaviour test: `tests/owner-rules.test.mjs`
+
+**#1338 Audit issue 2236: every test, .js and .cjs too, is started after a change of the page; never …**  
+Before: tests/workflows.test.mjs looks only at .test.mjs files. The owner-rules test does look at .test.js too.  
+Now: The test sees it now: every test, .js and .cjs too, is started after a change of the page; never started.  
+Where: `tests/workflows.test.mjs`  
+Behaviour test: `tests/workflows.test.mjs`
+
+**#1339 Audit issue 2425: a job or a step that is switched off, or that may fail, is refused**  
+Before: "Go on after an error" is not seen. No workflow of today uses it for the tests. (Read, not run.)  
+Now: The test sees it now: a job or a step that is switched off, or that may fail, is refused.  
+Where: `tests/run-guard.mjs`  
+Behaviour test: `tests/run-guard.mjs`
