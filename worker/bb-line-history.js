@@ -96,7 +96,7 @@ export function lhPackCloudbet(answer, at) {
       }
     }
     /* The main line is the open priced pair closest to 50/50, the same rule as the live reader;
-       a market with no open priced pair keeps its first listed line as main. */
+       a market with no open priced pair has no main line, as in the live reader. */
     for (const k of Object.keys(m)) {
       /* a suspended line beside an open priced line of the same market is dropped, as the live reader drops it */
       if (m[k].some((r) => !(r[2] & (LH_CLOSED | LH_NO_PRICE)))) m[k] = m[k].filter((r) => !(r[2] & LH_CLOSED));
@@ -108,7 +108,7 @@ export function lhPackCloudbet(answer, at) {
         const gap = Math.abs(100 / r[3] - 100 / r[4]);
         if (!best || gap < best.gap - 1e-9) best = { i, gap };
       });
-      rows[best ? best.i : 0][2] |= LH_MAIN;
+      if (best) rows[best.i][2] |= LH_MAIN;
     }
     if (Object.keys(m).length) g.push({ i: Number(e.id), t: start, h, a, l: String(c.name || ""), li: String(c.key || ""), m });
   }

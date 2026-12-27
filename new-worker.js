@@ -2178,10 +2178,10 @@ function cbMapMarkets(ev) {
     (m.outcomes || []).forEach(function (o) { if (o && Number(o.odds) > 1 && Number(o.isActive) === 1) ids[String(o.id)] = Number(o.odds); });
     return Object.keys(ids).length >= 2;
   };
-  const activeKeys = new Set(out.filter(cbPriced).map(cbKeyOf));
+  const openMarketKeys = new Set(out.filter(cbPriced).map(cbKeyOf));
   const seenMarket = {};
   const kept = out.filter(function (m) {
-    if (m.suspended === true && activeKeys.has(cbKeyOf(m))) return false;
+    if (m.suspended === true && openMarketKeys.has(cbKeyOf(m))) return false;
     const dk = cbKeyOf(m) + "|" + String(m.specifier || "") + "|" + String(m.desc || "");
     if (seenMarket[dk]) return false;
     seenMarket[dk] = 1;

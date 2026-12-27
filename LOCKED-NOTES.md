@@ -7694,6 +7694,6 @@ Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
 
 **#1394 Line history main line is the pair closest to 50/50, like the live reader**  
 Before: The line history called the first listed Cloudbet line the main line while the live reader used the pair closest to 50/50.  
-Now: History marks the open priced pair closest to 50/50 as main, the same rule as the live reader. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
+Now: History marks the open priced pair closest to 50/50 as main, the same rule as the live reader; a market with no open priced pair has no main line in either reader. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
 Where: `worker/bb-line-history.js`  
 Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
