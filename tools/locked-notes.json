@@ -15532,41 +15532,89 @@
   {
     "n": 1387,
     "title": "Cloudbet price at or over 100 is still a price",
-    "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+    "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
+    "was": "A longshot price of 100 or more was thrown away, breaking the pair and the main line.",
+    "now": "Worker and page keep any finite price over 1. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+    "file": "new-worker.js",
+    "has": [
+      "if (!useSuspended && !(price > 1)) return;"
+    ]
   },
   {
     "n": 1388,
     "title": "Cloudbet submarket of the wrong period is never read as this market",
-    "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+    "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
+    "was": "A team-total submarket of the wrong period could land on the full-game team total.",
+    "now": "Submarkets whose period does not match the market are refused in the live reader and the line history: team totals full game, 1st-half team totals 1st half, halves and quarters their own period. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+    "file": "new-worker.js",
+    "has": [
+      "const periods = String(sub || \"\")"
+    ]
   },
   {
     "n": 1389,
     "title": "Duplicate Cloudbet selections collapse to one outcome",
-    "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+    "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
+    "was": "The same outcome or market listed twice pushed duplicate outcomes and could overwrite the main-line pair.",
+    "now": "Duplicates collapse to one outcome and one market, so the main line is chosen from real pairs only. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+    "file": "new-worker.js",
+    "has": [
+      "if (lines[key].outcomes.some(function (x) { return x.id === o.id; })) return;"
+    ]
   },
   {
     "n": 1390,
     "title": "Winner & Total and quarter-extreme totals are named unavailable when Cloudbet has no such market",
-    "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+    "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
+    "was": "Winner & Total and the quarter-extreme totals were silently absent when Cloudbet did not list them.",
+    "now": "Cloudbet's catalogue has no Winner & Total and no lowest-quarter total, and its highest_scoring_quarter asks which quarter, not an over/under line; the answer names all three unavailable with the reason. SportyBet's fresh stored copy may still fill them. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+    "file": "new-worker.js",
+    "has": [
+      "function bbUnavailableMarkets(markets) {"
+    ]
   },
   {
     "n": 1391,
     "title": "One start time for a Cloudbet game: cutoffTime first",
-    "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+    "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
+    "was": "The live reader took startTime first while the history took cutoffTime first, so one game could carry two starts.",
+    "now": "Every basketball reader takes cutoffTime first and startTime only as fallback. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+    "file": "new-worker.js",
+    "has": [
+      "const startRaw = e.cutoffTime || e.startTime || null;"
+    ]
   },
   {
     "n": 1392,
     "title": "A Cloudbet number never books a different SportyBet game",
-    "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+    "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
+    "was": "A Cloudbet number colliding with a different SportyBet game could be kept at booking as the wrong game.",
+    "now": "Cloudbet games carry cloudbetEventId cb:<id> and eventIdSource cloudbet, cb: ids are accepted on the event routes, and at booking the stored SportyBet game must match the selection's teams and start before its number is kept. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+    "file": "new-worker.js",
+    "has": [
+      "const snapIsThisGame ="
+    ]
   },
   {
     "n": 1393,
     "title": "The list and the event route show the same Cloudbet lines",
-    "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+    "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
+    "was": "The list replaced Cloudbet's game with SportyBet's stored copy while the event route showed Cloudbet first, so one game showed different lines by route.",
+    "now": "The list keeps Cloudbet's own game and lines exactly as the event route does; SportyBet's stored copy only fills missing or suspended markets. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+    "file": "new-worker.js",
+    "has": [
+      "const kept = Object.assign({}, e, { sbEventId: sbEventId"
+    ]
   },
   {
     "n": 1394,
     "title": "Line history main line is the pair closest to 50/50, like the live reader",
-    "test": "tests/bb-cloudbet-suspended-scope.test.mjs"
+    "test": "tests/bb-cloudbet-suspended-scope.test.mjs",
+    "was": "The line history called the first listed Cloudbet line the main line while the live reader used the pair closest to 50/50.",
+    "now": "History marks the open priced pair closest to 50/50 as main, the same rule as the live reader. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.",
+    "file": "worker/bb-line-history.js",
+    "has": [
+      "rows[best ? best.i : 0][2] |= LH_MAIN;"
+    ]
   }
 ]

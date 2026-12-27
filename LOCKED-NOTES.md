@@ -7650,34 +7650,50 @@ Now: The page refuses scope ot, market 90ot and the overtime Cloudbet key when i
 Where: `index.html`  
 Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
 
-## 1387. Cloudbet price at or over 100 is still a price
+**#1387 Cloudbet price at or over 100 is still a price**  
+Before: A longshot price of 100 or more was thrown away, breaking the pair and the main line.  
+Now: Worker and page keep any finite price over 1. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
 
-A longshot price of 100 or more was thrown away, breaking the pair and the main line. Worker and page now keep any finite price over 1. Basketball only in this round by the owner's order of 27 Dec 2026 ("fix everything", basketball first); the same cause in the sibling engines is still owed later. Behaviour test: tests/bb-cloudbet-suspended-scope.test.mjs.
+**#1388 Cloudbet submarket of the wrong period is never read as this market**  
+Before: A team-total submarket of the wrong period could land on the full-game team total.  
+Now: Submarkets whose period does not match the market are refused in the live reader and the line history: team totals full game, 1st-half team totals 1st half, halves and quarters their own period. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
 
-## 1388. Cloudbet submarket of the wrong period is never read as this market
+**#1389 Duplicate Cloudbet selections collapse to one outcome**  
+Before: The same outcome or market listed twice pushed duplicate outcomes and could overwrite the main-line pair.  
+Now: Duplicates collapse to one outcome and one market, so the main line is chosen from real pairs only. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
 
-Team totals are full game, 1st-half team totals are 1st half, halves and quarters keep their own period. A submarket whose period does not match is refused, in the live reader and the line history. Basketball only in this round by the owner's order of 27 Dec 2026 ("fix everything", basketball first); the same cause in the sibling engines is still owed later. Behaviour test: tests/bb-cloudbet-suspended-scope.test.mjs.
+**#1390 Winner & Total and quarter-extreme totals are named unavailable when Cloudbet has no such market**  
+Before: Winner & Total and the quarter-extreme totals were silently absent when Cloudbet did not list them.  
+Now: Cloudbet's catalogue has no Winner & Total and no lowest-quarter total, and its highest_scoring_quarter asks which quarter, not an over/under line; the answer names all three unavailable with the reason. SportyBet's fresh stored copy may still fill them. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
 
-## 1389. Duplicate Cloudbet selections collapse to one outcome
+**#1391 One start time for a Cloudbet game: cutoffTime first**  
+Before: The live reader took startTime first while the history took cutoffTime first, so one game could carry two starts.  
+Now: Every basketball reader takes cutoffTime first and startTime only as fallback. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
 
-The same outcome listed twice on one line, or the same market listed twice, is kept once, so the main line is chosen from real pairs only. Basketball only in this round by the owner's order of 27 Dec 2026 ("fix everything", basketball first); the same cause in the sibling engines is still owed later. Behaviour test: tests/bb-cloudbet-suspended-scope.test.mjs.
+**#1392 A Cloudbet number never books a different SportyBet game**  
+Before: A Cloudbet number colliding with a different SportyBet game could be kept at booking as the wrong game.  
+Now: Cloudbet games carry cloudbetEventId cb:<id> and eventIdSource cloudbet, cb: ids are accepted on the event routes, and at booking the stored SportyBet game must match the selection's teams and start before its number is kept. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
 
-## 1390. Winner & Total and quarter-extreme totals are named unavailable when Cloudbet has no such market
+**#1393 The list and the event route show the same Cloudbet lines**  
+Before: The list replaced Cloudbet's game with SportyBet's stored copy while the event route showed Cloudbet first, so one game showed different lines by route.  
+Now: The list keeps Cloudbet's own game and lines exactly as the event route does; SportyBet's stored copy only fills missing or suspended markets. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
+Where: `new-worker.js`  
+Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
 
-Cloudbet's catalogue has no Winner & Total and no lowest-quarter total, and its highest_scoring_quarter asks which quarter, not an over/under line. The answer names all three unavailable with the reason instead of silently leaving them out or mapping a different market. SportyBet's fresh stored copy may still fill them. Basketball only in this round by the owner's order of 27 Dec 2026 ("fix everything", basketball first); the same cause in the sibling engines is still owed later. Behaviour test: tests/bb-cloudbet-suspended-scope.test.mjs.
-
-## 1391. One start time for a Cloudbet game: cutoffTime first
-
-The live reader, the event route and the line history all take cutoffTime first and startTime only as fallback, so the same game never carries two starts. Basketball only in this round by the owner's order of 27 Dec 2026 ("fix everything", basketball first); the same cause in the sibling engines is still owed later. Behaviour test: tests/bb-cloudbet-suspended-scope.test.mjs.
-
-## 1392. A Cloudbet number never books a different SportyBet game
-
-Cloudbet games carry cloudbetEventId cb:<id> and eventIdSource cloudbet beside the compatible eventId, and cb: ids are accepted on the event routes. At booking, when a selection carries its teams and start, the stored SportyBet game must be that game before its number is kept; a colliding number is translated or dropped, never kept as the wrong game. Basketball only in this round by the owner's order of 27 Dec 2026 ("fix everything", basketball first); the same cause in the sibling engines is still owed later. Behaviour test: tests/bb-cloudbet-suspended-scope.test.mjs.
-
-## 1393. The list and the event route show the same Cloudbet lines
-
-The list keeps Cloudbet's own game and lines exactly as the event route does; SportyBet's stored copy only fills markets Cloudbet does not list or has suspended, with the same scope, side and quarter rules. Matching also tries the teams the other way round and refuses a different league. Basketball only in this round by the owner's order of 27 Dec 2026 ("fix everything", basketball first); the same cause in the sibling engines is still owed later. Behaviour test: tests/bb-cloudbet-suspended-scope.test.mjs.
-
-## 1394. Line history main line is the pair closest to 50/50, like the live reader
-
-History no longer calls the first listed Cloudbet line the main line. The open priced pair closest to 50/50 is main in both places; with no open priced pair the first listed line stays main. Basketball only in this round by the owner's order of 27 Dec 2026 ("fix everything", basketball first); the same cause in the sibling engines is still owed later. Behaviour test: tests/bb-cloudbet-suspended-scope.test.mjs.
+**#1394 Line history main line is the pair closest to 50/50, like the live reader**  
+Before: The line history called the first listed Cloudbet line the main line while the live reader used the pair closest to 50/50.  
+Now: History marks the open priced pair closest to 50/50 as main, the same rule as the live reader. Basketball only in this round by the owner's order of 27 Dec 2026; siblings still owed later.  
+Where: `worker/bb-line-history.js`  
+Behaviour test: `tests/bb-cloudbet-suspended-scope.test.mjs`
