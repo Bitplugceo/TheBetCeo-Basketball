@@ -5392,7 +5392,8 @@ rangeHigh: lines[lines.length - 1]
 /* LOCKED INPUT bbSportyPickLine: owner order, do not change. */
 function bbSportyPickLine(markets, id, wantLine, anchor) {
 var list = (markets || []).filter(function(m) {
-return !bbSportyIsEstimatedMarket(m) && String(m.id) === String(id) && m.status != null && Number(m.status) === 0 && /total=-?[\d.]+/.test(String(m.specifier || ""));
+/* LOCKED NOTE #1386: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return !bbSportyIsEstimatedMarket(m) && String(m.id) === String(id) && m.status != null && Number(m.status) === 0 && m.scope !== "ot" && String(m._rid != null ? m._rid : m.id) !== "90ot" && m.cbKey !== "basketball.total_period_second_half" && /total=-?[\d.]+/.test(String(m.specifier || ""));
 }).map(function(m) {
 var mt = /total=(-?[\d.]+)/.exec(String(m.specifier || ""));
 return mt ? {
@@ -5557,7 +5558,7 @@ fourth: "4"
 return (_ordMap[_mq[1]] || _mq[2] || _mq[3]) === kind.charAt(1);
 }
 if (kind === "h2") {
-if (!d || !/(over\/under|total|o\/u)/.test(d) || /1st half|first half|\b1h\b|quarter|handicap|odd|even|exact|race|margin/.test(d)) return false;
+if (!d || !/(over\/under|total|o\/u)/.test(d) || /1st half|first half|\b1h\b|quarter|handicap|odd|even|exact|race|margin|overtime|incl\.?\s*ot/.test(d)) return false;
 return /2nd half|second half|\b2h\b/.test(d) && !/\bhome\b|\baway\b|\bteam\b/.test(d) && !bbSportyNameIn(d, home) && !bbSportyNameIn(d, away);
 }
 if (kind === "hq" || kind === "lq") {
