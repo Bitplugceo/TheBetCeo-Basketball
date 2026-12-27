@@ -7,13 +7,14 @@ const SAME = {
   "data-quality.js": "89ba334eb79e8dd2",
   "decided.js": "6a078e98e5a9bbd9",
   "edge-lab.js": "6b8ce6b07efd4e10",
+  "games-used.js": "bee3d0c7e3454d42",
   "line-watch.js": "9738003c3f67f632",
   "match-open.js": "dcac5889ffa75cb7",
   "one-rule.js": "8b0c7776c74737a2",
   "phone-room.js": "df88424041711978",
   "raid.js": "a9c66dba13a87f78",
   "slip-book.js": "c4ad99af701ccd54",
-  "table-view.js": "c7fd920c062039d3",
+  "table-view.js": "0be6ee725be7b958",
 };
 const dir = new URL("../shared/", import.meta.url), print = (f) => createHash("sha256").update(fs.readFileSync(new URL(f, dir))).digest("hex").slice(0, 16), here = fs.readdirSync(dir).filter((f) => f in SAME); let bad = 0;
 if (process.argv.includes("--show")) { here.forEach((f) => console.log(`  "${f}": "${print(f)}",`)); process.exit(0); }

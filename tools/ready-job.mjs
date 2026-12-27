@@ -74,7 +74,7 @@ export function movedSince(books, at) {
 export function lineBook(files, play) {
   const missing = (g) => { const x = ((play && play.games) || []).find((p) => { const has = (l, t) => (l || []).map(String).includes(String(t)); return Math.abs(p.start * 1000 - g.t) < 3 * HOUR && g.hi && g.ai && (has(p.h, g.hi) && has(p.a, g.ai) || has(p.h, g.ai) && has(p.a, g.hi)); }); return (x && Number(x.since)) || 0; };
   const games = files.flatMap((f) => Object.entries((f && f.games) || {}).map(([id, g]) => Object.assign({ id }, g))), byId = new Map(games.map((g) => [g.id, g])), names = (n, own) => [...new Set([own, ...(n ? [n[1], n[0]] : [])].filter(Boolean))], lastEnd = new Map();
-  for (const g of games) if (g.r) for (const t of [g.hi, g.ai]) if (t) lastEnd.set(t, Math.max(lastEnd.get(t) || 0, g.t + 2 * HOUR));
+  for (const g of games) if (g.r) for (const t of [g.hi, g.ai]) if (t) lastEnd.set(t, Math.max(lastEnd.get(t) || 0, g.t + 2.5 * HOUR));
   const lists = ["cb", "sb"].map((k) => games.filter((g) => g[k]).map((g) => ({ g, t: g.t, h: names(g.hn, g.h), a: names(g.an, g.a), ha: g.hn && g.hn[3], aa: g.an && g.an[3], w: WOMEN.test(g.l || "") })));
   return (b) => {
     const at = Number(b.eventDateMs), made = Number(b.capturedAtMs), num = (/(\d+)$/.exec(String(b.eventId || "")) || [])[1], own = num && byId.get(num), x = { t: at, h: b.homeTeam, a: b.awayTeam, w: WOMEN.test(b.league || "") };

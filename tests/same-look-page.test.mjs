@@ -32,7 +32,7 @@ same("output: the headings", out.rows[0], ["Pick", "Projection", "Edge", "Model 
 same("output: a total", out.rows[1], [C.total[0], n1(C.total[2]), sg(C.total[3]) + pc, "A", "OVER " + C.total[1] + " 🔒"]);
 same("output: a team total", out.rows[2], [C.team[0], n1(C.team[2]), sg(C.team[3]) + pc, "B", "UNDER " + C.team[1]]);
 same("output: a handicap with the name of the team and the sign of the line", out.rows[3], [C.hcp[0], k === "tn" ? H : "HOME", sg(C.hcp[3]) + pc, "C", H + " " + C.hcp[1]]);
-same("output: no play", out.rows[4], [C.part[0], n1(C.part[2]), sg(C.part[3]) + pc, "NaN", "NO PLAY ⓘ"]);
+same("output: no play", out.rows[4], [C.part[0], n1(C.part[2]), sg(C.part[3]) + pc, "—", "NO PLAY ⓘ"]);
 same("output: the colours", out.cls, ["conf-a pred-over", "conf-b pred-under", "conf-c pred-home", "conf-none pred-noplay"]); ok("output: the prediction stays on one line", out.nowrap);
 /* 2. the box behind the prediction */
 const line = (i, t) => (out.why[i] || []).find((x) => x.startsWith(t)) || "";

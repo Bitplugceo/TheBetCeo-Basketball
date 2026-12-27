@@ -1,0 +1,46 @@
+/* === GAMES-USED BEGIN === */
+/* the same text in every engine: shared/games-used.js */
+/* Design (owner's order of 27 Dec 2026): which games stand behind the numbers. One small list under the boxes names every game that is used, with its day, opponent and score, and says
+   what was left out and why. The rest days, the test "has a team played since these numbers were saved" and the count beside a box are worked out here too, once for all engines.
+   A game here is { t: start in ms, done: it is finished, id, opp: name of the opponent, home, my, their, extra: it went to overtime, old: from an earlier season, other: another competition, note: more about it }. */
+(function (root, make) { var m = make(root); if (typeof module === "object" && module.exports) module.exports = m; root.GamesUsed = m; })(typeof window !== "undefined" ? window : globalThis, function (root) {
+  "use strict";
+  var DAY = 864e5, HOUR = 36e5, OPEN = false, MARKS = null;
+  var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  function day(t) { var d = new Date(Number(t)); return isFinite(d) && Number(t) > 0 ? d.getDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()] + (Date.now() - d > 300 * DAY ? " " + d.getFullYear() : "") : "?"; }
+  /* the last finished game before this one, in any competition */
+  function last(list, start) { return (list || []).reduce(function (m, g) { return g && g.done && Number(g.t) > 0 && Number(g.t) < start - HOUR && Number(g.t) > m ? Number(g.t) : m; }, 0); }
+  /* full days between that game and this one: 0 = it was yesterday. null = not known, or more than two weeks ago */
+  function rest(list, start) { var l = start > 0 ? last(list, start) : 0; if (!l) return null; var d = Math.max(0, Math.round((start - l) / DAY) - 1); return d <= 14 ? d : null; }
+  /* has one of these games, still to play when the numbers were saved, ended since? long = how long a game takes */
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function playedSince(list, savedAt, now, start, long) { long = long || 2.25 * HOUR; return (list || []).some(function (g) { var t = Number(g && g.t), end = t + long; return !!g && !g.done && !g.other && t > 0 && end > savedAt && end <= now && !(start > 0 && t >= start - HOUR); }); }
+  /* Design: after 75 days without a game a new season has begun. Marks the games of the seasons before it, and says how many of the list belong to this one. rows: the newest first */
+  function season(rows, start, gap) { var t = Number(start) || Date.now(), n = 0, now = true; (rows || []).forEach(function (g) { if (now && t - Number(g.t) > (gap || 75) * DAY) now = false; if (now) n++; else g.old = true; t = Number(g.t); }); return n; }
+  /* the words beside a box of the match that is shown: marks = { a: { all: games of this season in the box, venue: the same for the home or away box }, b }; "" = the engine's own words fit */
+  function label(id, n, need) { var s = !/H2H/.test(id) && MARKS && MARKS[String(id).charAt(0)], k = s ? (/(Home|Away)$/.test(id) ? s.venue : s.all) : null; return k == null || !(n > k) ? "" : count({ n: n, need: need, season: k }); }
+  /* the count beside a box. x = { n: numbers in the box, need, season: finished games of this season, whole: how many of the last ten have all their period scores }; "" = the engine's own words fit */
+  function count(x) {
+    var need = x.need || 10, s = x.season;
+    if (s != null && isFinite(s) && s < need) return s + "/" + need + " THIS SEASON" + (x.n > s ? " + " + (x.n - s) + " OLDER" : "");
+    if (x.whole != null && isFinite(x.whole) && x.whole < need) return x.whole + "/" + need + " COMPLETE";
+    return "";
+  }
+  function row(g) { return "<li>" + esc(day(g.t)) + (g.home == null ? " · " : g.home ? " · home" : " · away") + (g.opp === false ? "" : (g.home == null ? "" : g.home ? " v " : " at ") + esc(g.opp || "unknown opponent")) + (isFinite(g.my) && isFinite(g.their) && g.my != null && g.their != null ? " · <b>" + esc(g.my) + "-" + esc(g.their) + "</b>" : "") + (g.extra ? " · overtime left out" : "") + (g.note ? " · " + esc(g.note) : "") + (g.old ? " · earlier season" : "") + "</li>"; }
+  function part(name, rows, notes, line) { return '<div class="gamesUsedPart"><b>' + esc(name) + "</b>" + (line ? '<div class="gamesUsedNote">' + esc(line) + "</div>" : "") + (rows.length ? "<ol>" + rows.map(row).join("") + "</ol>" : '<div class="gamesUsedNote">No games.</div>') + (notes || []).filter(Boolean).map(function (n) { return '<div class="gamesUsedNote">' + esc(n) + "</div>"; }).join("") + "</div>"; }
+  /* x = { sides: [{ name, rest, rows, notes }], h2h: { rows, notes }, about: what these games are, marks: see label } */
+  function html(x) {
+    return "<summary>Games used</summary>" + (x.about ? '<div class="gamesUsedNote">' + esc(x.about) + "</div>" : "") + x.sides.map(function (s) { return part(s.name, s.rows || [], s.notes, s.rest == null ? "" : s.rest === 0 ? "Played the day before." : "Rest: " + s.rest + (s.rest === 1 ? " day." : " days.")); }).join("") + (x.h2h ? part("Meetings", x.h2h.rows || [], x.h2h.notes) : "");
+  }
+  /* puts the list under an element of the page; null takes it away */
+  function show(under, x) {
+    var doc = root.document; MARKS = x && x.marks || null; if (!doc) return null; var el = doc.getElementById("gamesUsed");
+    if (!x || !under) { if (el) el.remove(); return null; }
+    if (!doc.getElementById("gamesUsedStyle")) { var st = doc.createElement("style"); st.id = "gamesUsedStyle"; st.textContent = "#gamesUsed{margin:8px 0;font-size:12px;line-height:1.45}#gamesUsed summary{cursor:pointer;font-weight:800;padding:6px 0}#gamesUsed .gamesUsedPart{margin:6px 0 10px}#gamesUsed ol{margin:4px 0;padding-left:24px}#gamesUsed .gamesUsedNote{opacity:.8}"; doc.head.appendChild(st); }
+    if (!el) { el = doc.createElement("details"); el.id = "gamesUsed"; el.open = OPEN; el.addEventListener("toggle", function () { OPEN = el.open; }); }
+    if (el.previousElementSibling !== under) under.insertAdjacentElement("afterend", el);
+    var t = html(x); if (el.__text !== t) { el.__text = t; el.innerHTML = t; } return el;
+  }
+  return { day: day, last: last, rest: rest, playedSince: playedSince, season: season, label: label, count: count, html: html, show: show };
+});
+/* === GAMES-USED END === */

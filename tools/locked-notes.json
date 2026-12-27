@@ -5876,7 +5876,7 @@
   "now": "Fixed: slice to 10.",
   "file": "index.html",
   "has": [
-   "bbStrictFinite(r[d[5]]) && r.isHome === wantHome).slice(0, 10);"
+   "r.isHome === wantHome && (!_seasonOf || !r.seasonId || String(r.seasonId) === String(_seasonOf))).slice(0, 10);"
   ],
   "gone": [
    "bbStrictFinite(r[d[5]]) && r.isHome === wantHome).slice(0, 20);"
@@ -16001,5 +16001,93 @@
    "export function withHome(game, h) { const form = {};"
   ],
   "test": "tests/bb-home.test.mjs"
+ },
+ {
+  "n": 1430,
+  "title": "A tap on the league that is already chosen loads its games once more",
+  "was": "A tap on the chosen league did nothing, so a list that had not loaded could not be asked for again. In basketball a load could also be dropped without a word when the page was wiped right after the tap.",
+  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". Every tap on a league loads its games. In basketball the load is kept as long as that league is still chosen.",
+  "file": "index.html",
+  "has": [
+   "if (d.dataset.v || sel.value !== d.dataset.v) {"
+  ],
+  "test": "tests/bb-page-games-used.test.mjs"
+ },
+ {
+  "n": 1431,
+  "title": "A team with fewer than ten games of this season says how many it has",
+  "was": "NBA, college and G League showed 0/10 or \"no data\" early in the season, also when a team had played six games.",
+  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The box and the status say the real number, such as 6/10, and that there is no play until ten. Only in basketball: the last ten games of the other engines run on over the end of a season.",
+  "file": "index.html",
+  "has": [
+   "if (s.season != null && s.season < 10) return safeText(name)"
+  ],
+  "test": "tests/bb-page-games-used.test.mjs"
+ },
+ {
+  "n": 1432,
+  "title": "Saved numbers are not used once one of the teams has played since",
+  "was": "Numbers that were saved by the automatic run were used for hours, also when one of the teams had played a game in the meantime.",
+  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The coming games of both teams are kept with the numbers. Once such a game is over, everything is fetched again, on the phone and in the background run. Football has no saved numbers: all of its predictions are made anew every hour.",
+  "file": "index.html",
+  "has": [
+   "var known = snap.win && snap.win.__bbTeamGames;"
+  ],
+  "test": "tests/bb-page-games-used.test.mjs"
+ },
+ {
+  "n": 1433,
+  "title": "A box never calls the games of an earlier season verified",
+  "was": "The box said 10/10 VERIFIED while some of the ten games were from an earlier season.",
+  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The box says \"6/10 THIS SEASON + 4 OLDER\", and the list of used games marks the older ones. In basketball the home and away boxes hold games of this season only. Which games count did not change: ice hockey, American football and baseball use the last ten over the end of a season on purpose. Tennis has no seasons, and football's winter breaks are too long to tell a season by them.",
+  "file": "index.html",
+  "has": [
+   "const _seasonOf = (bbL10State(d[1]) || {}).seasonId || \"\";"
+  ],
+  "test": "tests/bb-page-games-used.test.mjs"
+ },
+ {
+  "n": 1434,
+  "title": "A newer game without period scores is not passed over in silence",
+  "was": "When the newest game had no period scores yet, an older one took its place while the box said 10/10.",
+  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The box says 9/10 COMPLETE, the status says why there is no play, and the list names the game that is missing. Only in basketball: it alone needs the scores of every quarter. Ice hockey names a skipped game in its list.",
+  "file": "index.html",
+  "has": [
+   "if (s.whole != null && s.whole < 10) return safeText(name)"
+  ],
+  "test": "tests/bb-page-games-used.test.mjs"
+ },
+ {
+  "n": 1435,
+  "title": "Rest days count the games of every competition",
+  "was": "A cup or European game the day before was not seen, so a team counted as rested.",
+  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". The last game in any competition sets the rest days. It never enters the last ten. In ice hockey the rest days are only kept for study. The formulas of baseball, tennis and football use no rest days, and American football's teams play in one competition only.",
+  "file": "index.html",
+  "has": [
+   "if (start > 0) sd.restDays = GamesUsed.rest("
+  ],
+  "test": "tests/bb-page-games-used.test.mjs"
+ },
+ {
+  "n": 1436,
+  "title": "The list \"Games used\" under the boxes",
+  "was": "The boxes held scores only: not against whom, when, that overtime was left out, or which meetings were left out and why.",
+  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". A small list under the boxes names every used game with day, opponent and score, and says what was left out. The same in all six engines (shared/games-used.js).",
+  "file": "index.html",
+  "has": [
+   "function bbShowGamesUsed() {\ntry {"
+  ],
+  "test": "tests/bb-page-games-used.test.mjs"
+ },
+ {
+  "n": 1437,
+  "title": "No cell shows the word \"NaN\"",
+  "was": "Beside NO PLAY stood the word \"NaN\".",
+  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". A cell without a value shows a dash. Older records that hold the word are shown with a dash too.",
+  "file": "index.html",
+  "has": [
+   "const _confDisplay = isNoPlay ? \"—\" : TableView.shown(confText);"
+  ],
+  "test": "tests/bb-page-games-used.test.mjs"
  }
 ]

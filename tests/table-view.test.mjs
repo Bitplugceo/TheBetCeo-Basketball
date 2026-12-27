@@ -1,10 +1,12 @@
+/* LOCKED NOTE #1437: fixed for good, see LOCKED-NOTES.md. */
 /* shared/table-view.js, the words in the cells of every table: the same in all five engines (owner's order of 24 Dec 2026). */
 /* LOCKED NOTE #1345 (LOCKED #1345): issue 254. Fixed for good, see LOCKED-NOTES.md. */
 /* LOCKED NOTE #1219 (LOCKED #1219): issue 818, LOCKED NOTE #1224 (LOCKED #1224): issue 1166, LOCKED NOTE #1228 (LOCKED #1228): issue 1487, LOCKED NOTE #1229 (LOCKED #1229): issue 1488, LOCKED NOTE #1234 (LOCKED #1234): issue 1809, LOCKED NOTE #1235 (LOCKED #1235): issue 1810, LOCKED NOTE #1236 (LOCKED #1236): issue 1811, LOCKED NOTE #1241 (LOCKED #1241): issue 1914, LOCKED NOTE #1242 (LOCKED #1242): issue 1915, LOCKED NOTE #1247 (LOCKED #1247): issue 2231, LOCKED NOTE #1248 (LOCKED #1248): issue 2329. Fixed for good, see LOCKED-NOTES.md. */
 import { createRequire } from "module"; import fs from "fs"; const V = createRequire(import.meta.url)("../shared/table-view.js");
 let pass = 0, fail = 0; const eq = (n, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) pass++; else { fail++; console.log("  FAIL " + n + " got " + JSON.stringify(a) + " want " + JSON.stringify(b)); } };
-eq("numbers", [V.num(224.46), V.num(-0.01), V.num(null), V.num("")], ["224.5", "0.0", "NaN", "NaN"]);
-eq("edge with its sign", [V.edge(6.94), V.edge(-3.3), V.edge(0), V.edge(-0.01), V.edge(null)], ["+6.9", "-3.3", "0.0", "0.0", "NaN"]);
+eq("numbers", [V.num(224.46), V.num(-0.01), V.num(null), V.num("")], ["224.5", "0.0", "—", "—"]);
+eq("edge with its sign", [V.edge(6.94), V.edge(-3.3), V.edge(0), V.edge(-0.01), V.edge(null)], ["+6.9", "-3.3", "0.0", "0.0", "—"]);
+eq("LOCKED #1437: a cell without a value shows a dash, also for an older record that holds the word NaN", [V.shown("NaN"), V.shown("nan%"), V.shown(null), V.shown(" "), V.shown("A"), V.margin(null, "A", "B")], ["—", "—", "—", "—", "A", "—"]);
 eq("edge just under what is needed: two decimals", [V.edge(2.46, 2.5), V.edge(2.5, 2.5), V.edge(3.1, 2.5)], ["+2.46", "+2.5", "+3.1"]);
 eq("handicap line", [V.hcp(-5.5), V.hcp("5.50"), V.hcp(0), V.hcp(null)], ["-5.5", "+5.5", "0", ""]);
 eq("handicap pick, line from the home side", [V.hcpPick("home", "Bears", "Hawks", -5.5), V.hcpPick("AWAY", "Bears", "Hawks", -5.5), V.hcpPick("TEAM_B", "Bears", "Hawks", 1.5), V.hcpPick("A", "Ann", "Bea", -3.5)], ["Bears -5.5", "Hawks +5.5", "Hawks -1.5", "Ann -3.5"]);

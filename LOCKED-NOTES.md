@@ -7907,3 +7907,51 @@ Before: The engine gives the home team 2 points in every league. It was never te
 Now: The run "home" of the backtest learns what home is worth from the games before July 2025 and judges 2 points everywhere, one number for all and each league's own number on the games since. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball only.  
 Where: `tools/home-job.mjs`  
 Behaviour test: `tests/bb-home.test.mjs`
+
+**#1430 A tap on the league that is already chosen loads its games once more**  
+Before: A tap on the chosen league did nothing, so a list that had not loaded could not be asked for again. In basketball a load could also be dropped without a word when the page was wiped right after the tap.  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". Every tap on a league loads its games. In basketball the load is kept as long as that league is still chosen.  
+Where: `index.html`  
+Behaviour test: `tests/bb-page-games-used.test.mjs`
+
+**#1431 A team with fewer than ten games of this season says how many it has**  
+Before: NBA, college and G League showed 0/10 or "no data" early in the season, also when a team had played six games.  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The box and the status say the real number, such as 6/10, and that there is no play until ten. Only in basketball: the last ten games of the other engines run on over the end of a season.  
+Where: `index.html`  
+Behaviour test: `tests/bb-page-games-used.test.mjs`
+
+**#1432 Saved numbers are not used once one of the teams has played since**  
+Before: Numbers that were saved by the automatic run were used for hours, also when one of the teams had played a game in the meantime.  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The coming games of both teams are kept with the numbers. Once such a game is over, everything is fetched again, on the phone and in the background run. Football has no saved numbers: all of its predictions are made anew every hour.  
+Where: `index.html`  
+Behaviour test: `tests/bb-page-games-used.test.mjs`
+
+**#1433 A box never calls the games of an earlier season verified**  
+Before: The box said 10/10 VERIFIED while some of the ten games were from an earlier season.  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The box says "6/10 THIS SEASON + 4 OLDER", and the list of used games marks the older ones. In basketball the home and away boxes hold games of this season only. Which games count did not change: ice hockey, American football and baseball use the last ten over the end of a season on purpose. Tennis has no seasons, and football's winter breaks are too long to tell a season by them.  
+Where: `index.html`  
+Behaviour test: `tests/bb-page-games-used.test.mjs`
+
+**#1434 A newer game without period scores is not passed over in silence**  
+Before: When the newest game had no period scores yet, an older one took its place while the box said 10/10.  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The box says 9/10 COMPLETE, the status says why there is no play, and the list names the game that is missing. Only in basketball: it alone needs the scores of every quarter. Ice hockey names a skipped game in its list.  
+Where: `index.html`  
+Behaviour test: `tests/bb-page-games-used.test.mjs`
+
+**#1435 Rest days count the games of every competition**  
+Before: A cup or European game the day before was not seen, so a team counted as rested.  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". The last game in any competition sets the rest days. It never enters the last ten. In ice hockey the rest days are only kept for study. The formulas of baseball, tennis and football use no rest days, and American football's teams play in one competition only.  
+Where: `index.html`  
+Behaviour test: `tests/bb-page-games-used.test.mjs`
+
+**#1436 The list "Games used" under the boxes**  
+Before: The boxes held scores only: not against whom, when, that overtime was left out, or which meetings were left out and why.  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". A small list under the boxes names every used game with day, opponent and score, and says what was left out. The same in all six engines (shared/games-used.js).  
+Where: `index.html`  
+Behaviour test: `tests/bb-page-games-used.test.mjs`
+
+**#1437 No cell shows the word "NaN"**  
+Before: Beside NO PLAY stood the word "NaN".  
+Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". A cell without a value shows a dash. Older records that hold the word are shown with a dash too.  
+Where: `index.html`  
+Behaviour test: `tests/bb-page-games-used.test.mjs`
