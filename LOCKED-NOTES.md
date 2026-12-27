@@ -7889,3 +7889,9 @@ Before: Run, Clear and the icons at the top were small for a finger.
 Now: The look is the same. A bigger area around each button reacts, as far as the next button allows. The lock icon stays as ordered. The owner's choice of 27 December 2026, the same in all six engines.  
 Where: `index.html`  
 Behaviour test: `tests/touch-area-page.test.mjs`
+
+**#1427 Last 5 or last 10 games: a backtest that can be asked again**  
+Before: The engine works with the last ten games. Only the number was tested with five, never the 60% rule.  
+Now: The run "window" of the backtest plays all stored past games with ten and with five, for the number and for the 60% rule, at the bookmakers' stored lines and at a stand-in line. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball; the other engines, football apart, have the test of all settings, which also tries other numbers of games.  
+Where: `tools/window-job.mjs`  
+Behaviour test: `tests/bb-window.test.mjs`
