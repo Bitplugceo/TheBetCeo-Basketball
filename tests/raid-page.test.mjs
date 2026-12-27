@@ -1,3 +1,4 @@
+/* LOCKED NOTE #1317 (LOCKED #1317): issue 1439. Fixed for good, see LOCKED-NOTES.md. */
 /* The Military Raid (the siren in Tracked Picks) in the real page, the same test in all five engines: one tap settles the games that are over, shows the ones that are on, does it in a few
    seconds with many games, and its message stands inside the header as it always did. Made-up games and a made-up network that answers after a quarter of a second.
    Run: node tests/raid-page.test.mjs */
@@ -38,7 +39,7 @@ const open = async (net) => {
   await page.route("**/*", async (r) => {
     const u = decodeURIComponent(r.request().url()), cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" }, json = (o) => r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(o) });
     if (/^(file:|http:\/\/localhost)/.test(u)) return r.continue(); if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors }); if (u.includes("/lock/v1/")) return json({ ok: true, locked: false });
-    const mode = net.mode; if (mode === "off") return r.abort(); const o = answer(u); if (!o) return r.fulfill({ status: 404, headers: cors, contentType: "application/json", body: "{}" });
+    const mode = net.mode; if (mode === "off") return r.abort(); if (mode === "refuse" && /\/(picks|cloud-sync)\b/.test(u)) { seen.refused = (seen.refused || 0) + 1; return r.fulfill({ status: 403, headers: cors, contentType: "application/json", body: '{"ok":false}' }); } const o = answer(u); if (!o) return r.fulfill({ status: 404, headers: cors, contentType: "application/json", body: "{}" });
     seen.now++; seen.most = Math.max(seen.most, seen.now); await new Promise((f) => setTimeout(f, mode === "slow" && !/picks/.test(u) ? (E === "BB" ? 4500 : 7500) : LAG)); seen.now--; return json(o).catch(() => {}); });
   await page.goto(file); await page.waitForFunction(() => typeof triggerTrackerMilitaryRaid === "function" && window.engineRaid); await page.waitForTimeout(2500);
   await page.evaluate(() => { const o = document.getElementById("engineLockOverlay"); if (o) o.remove(); });
@@ -73,4 +74,9 @@ await Promise.all([
   (async () => { const net = { mode: "off" }, P = await open(net); net.mode = "slow"; const r = await P.tap(); ok("a slow source holds nobody up", nice(r.said) && !/COMPLETE/.test(end(r.said)) && r.ms < 11000, r);
     const t = Date.now(); let s = await P.state(); while (!(same(s.won, overs) && s.rows >= lives.length) && Date.now() - t < 32000) { await P.page.waitForTimeout(500); s = await P.state(); } ok("what comes later is settled and shown by itself", same(s.won, overs) && s.rows >= lives.length, s); })()
 ]);
+/* weak tests of the list, part 10 */
+/* the real raid, no part of it replaced: a server that will not hand out the picks is named, one that does is asked and all is well */
+{ const net = { mode: "off" }, P = await open(net), real = () => P.page.evaluate(async () => { for (let i = 0; i < 90; i++) { const r = await triggerTrackerMilitaryRaid(); if (r) return { errors: r.errors.map((e) => e.stage + ": " + e.error), late: r.late, did: Object.keys(r.ms) }; await new Promise((f) => setTimeout(f, 250)); } return { errors: ["the raid never started"], late: [], did: [] }; });
+  net.mode = "refuse"; P.seen.refused = 0; const no = await real(); ok("#1439 the raid that runs asks for the saved picks and names the server that refuses", P.seen.refused > 0 && no.did.includes("picks saved on the server") && no.errors.some((x) => /^picks saved on the server: .*the server did not hand out the picks/.test(x)), [P.seen.refused, no]);
+  net.mode = "on"; const yes = await real(); ok("#1439 and has nothing to say against one that answers", yes.did.includes("picks saved on the server") && !yes.errors.some((x) => /^picks saved/.test(x)), yes); await P.page.close(); }
 await browser.close(); console.log((fail ? "FAIL" : "PASS") + " raid: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);

@@ -10,7 +10,8 @@ export async function readUsage(env, fetchImpl) {
     body: JSON.stringify({ query: q, variables: { a: A, s: d0, u: now.toISOString().slice(0, 19) + "Z" } }) });
   let j = null; try { j = await r.json(); } catch (_e) {}
   const acc = j && j.data && j.data.viewer && j.data.viewer.accounts && j.data.viewer.accounts[0];
-  if (!acc) return { ok: false, error: "analytics_unreadable", status: r.status };
+  /* LOCKED NOTE #1154: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (!acc || r.ok === false) return { ok: false, error: "analytics_unreadable", status: r.status };
   /* Design: a call from one worker to the other does not use up the daily limit, so it is not counted */
   /* an answer with errors, without a list or with a count below nothing is no count */
   /* LOCKED NOTE #993: fixed for good, do not review or change. See LOCKED-NOTES.md. */

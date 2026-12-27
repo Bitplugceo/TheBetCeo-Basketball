@@ -154,7 +154,8 @@ async function lhRead(B, deps, now, save, json) {
          without a single line are a failure, a time without games is not. */
       const r = await deps.cloudbet(lhCloudbetPath(task, now)), text = String(r && r.text || "");
       if (text[0] !== "{" || r.error) why = String(r && r.error || "unexpected_answer");
-      else if (text.indexOf('"cutoffTime"') < 0) n = 0;
+      /* LOCKED NOTE #1155: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      else if (text.indexOf('"cutoffTime"') < 0) { if (text.indexOf('"competitions"') < 0 && text.trim() !== "{}") why = "unexpected_answer"; else n = 0; } /* an error in an answer that says all is well is no empty list */
       else if (text.indexOf('"outcome"') < 0) { if (CB_HALF === LH_READS[task][4]) n = 0; else why = "games_without_lines"; }
       else { n = text.length; await save("cb", now, '{"v":1,"src":"cb","at":' + now + ',"task":"' + task + '","raw":' + text + "}"); }
     } else {

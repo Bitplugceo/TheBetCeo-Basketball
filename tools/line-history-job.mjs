@@ -118,7 +118,8 @@ export function joinCloudbet(st, known = {}) {
 const firstLook = (b) => ((b.s || [])[0] || 0) * 60e3;
 function goOn(a, b) {
   const m = Object.assign({}, a.m), end = (a.s || []).reduce((x, y) => x + y, 0);
-  for (const k of Object.keys(b.m || {})) { const x = m[k], y = b.m[k]; m[k] = x ? { p: x.p || y.p, o: x.p || !y.p ? x.o || y.o : y.o, c: y.p || !x.p ? y.c || x.c : x.c, mv: x.mv.concat(y.mv) } : y; }
+  /* LOCKED NOTE #1156: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  for (const k of Object.keys(b.m || {})) { const x = m[k], y = b.m[k]; m[k] = x ? { p: x.p || y.p, o: x.p || !y.p ? x.o || y.o : y.o, c: y.p || !x.p ? y.c || x.c : x.c, mv: x.mv.concat(y.mv.slice(y.mv.length && !moved(x.mv[x.mv.length - 1], y.mv[0]) ? 1 : 0)) /* the same line under the new number is no move */ } : y; }
   return Object.assign({}, a, b, { m, rev: b.rev, first: a.first || b.first, last: b.last || a.last, n: (a.n || 0) + (b.n || 0), s: (a.s || []).concat(b.s[0] - end, b.s.slice(1)) });
 }
 

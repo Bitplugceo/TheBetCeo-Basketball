@@ -1340,7 +1340,7 @@ Where: `index.html`
 
 **#267 Every test runs by itself**  
 Before: Some tests stood in the repository and no job ever started them.  
-Now: Every test is started by a job, and a test looks for one that is forgotten.  
+Now: Every test is started by a job, and a test looks for one that is forgotten. (Since 27 Dec 2026 tests/run-guard.mjs reads the workflows line by line, issues 1316 and 2425.)  
 Where: `tests/owner-rules.test.mjs`
 
 **#268 One wording for a booking that stops**  
@@ -1385,7 +1385,7 @@ Where: `tests/bb-page-windows.test.mjs`
 
 **#276 No test can fail unseen**  
 Before: Tests joined with && in the middle of a script could fail while the run stayed green.  
-Now: Every test stands on a line of its own, and a test looks for joined ones.  
+Now: Every test stands on a line of its own, and a test looks for joined ones. (Since 27 Dec 2026 tests/run-guard.mjs reads the workflows line by line, issues 1316 and 2425.)  
 Where: `tests/owner-rules.test.mjs`
 
 **#277 The hourly backup run comes when it is needed**  
@@ -6251,3 +6251,987 @@ Before: The check of note 1081 knew only the GitHub address and the Worker's own
 Now: The Cloudflare Pages address of each engine (and its previews) and the GitHub address are the engine's own page. Another website is still refused, also one whose name only looks like ours. The message names the address of the page, so a screenshot tells what is wrong.  
 Where: `new-worker.js`  
 Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1154 Audit issue 1524: an answer of Cloudflare that is a refusal**  
+Before: Half an answer about the usage is taken as whole.  
+Now: It is not read as a number of requests. Tennis got it first.  
+Where: `worker/usage.js`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1155 Audit issue 1424: an error in an answer that says all is well**  
+Before: A strange answer of a bookmaker is not tested.  
+Now: It is a failure of the read, not a time without games.  
+Where: `worker/bb-line-history.js`  
+Behaviour test: `tests/bb-line-history.test.mjs`
+
+**#1156 Audit issue 2038: the same line under a new number of Cloudbet**  
+Before: When Cloudbet gave a match a new number, the same line was written down once more as a move.  
+Now: It is no move of the line. Football's file is locked.  
+Where: `tools/line-history-job.mjs`  
+Behaviour test: `tests/bb-line-history.test.mjs`
+
+**#1157 Audit issue 2328: two picks with the same chance in Auto Parlay**  
+Before: Basketball took the first of two picks with the same chance, not the one with the better grade.  
+Now: A lock goes first, then the better grade, as in the other four. Football has no Auto Parlay.  
+Where: `index.html`  
+Behaviour test: `tests/bb-page-slip-size.test.mjs`
+
+**#1158 Audit issue 2300: lines of the look that could never do anything**  
+Before: True: some style lines are double or never used. It changes nothing on the screen.  
+Now: Each line stands once, and a test looks for doubles.  
+Where: `index.html`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1159 Audit issue 2334: rules of the look that stood twice**  
+Before: True: a few style lines do nothing. Only tidy work.  
+Now: The later one stays, the dead one is gone.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1160 Audit issue 792: three losses move the market down by 0.45 points**  
+Before: A LOCK test accepts a shift in the wrong direction.  
+Now: The test sees it now: three losses move the market down by 0.45 points.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1161 Audit issue 793: the first match is really compared**  
+Before: A LOCK test passes also when nothing was compared.  
+Now: The test sees it now: the first match is really compared.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1162 Audit issue 918: each league has its own record**  
+Before: The LOCK rule is only tested with one league.  
+Now: The test sees it now: each league has its own record.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1163 Audit issue 1154: twelve disagreements are enough**  
+Before: Exactly 12 is not tested.  
+Now: The test sees it now: twelve disagreements are enough.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1164 Audit issue 1155: new results are counted at once**  
+Before: The memory of the lock rule is not tested.  
+Now: The test sees it now: new results are counted at once.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1165 Audit issue 1156: only the last 400 disagreements count**  
+Before: The window of 400 is not tested.  
+Now: The test sees it now: only the last 400 disagreements count.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1166 Audit issue 1292: a push, a void and an open pick are no loss**  
+Before: Pushes and open picks are not in the test of the lock rule.  
+Now: The test sees it now: a push, a void and an open pick are no loss.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1167 Audit issue 1356: each league has its own record**  
+Before: The lock rule per league is not tested.  
+Now: The test sees it now: each league has its own record.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1168 Audit issue 1430: the line names the rule, the chance and the record**  
+Before: The words of the lock rule are not checked.  
+Now: The test sees it now: the line names the rule, the chance and the record.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1169 Audit issue 1431: grade A stands before B and C**  
+Before: Grade A is not tested against B in the lock rule.  
+Now: The test sees it now: grade A stands before B and C.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1170 Audit issue 1432: of two equal picks the first stands**  
+Before: Two equal picks are not tested in the lock rule.  
+Now: The test sees it now: of two equal picks the first stands.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1171 Audit issue 1731: all 1,500 matches are counted, also the lost ones**  
+Before: Only the win rates are compared, not how many matches are counted. (Read, not run.)  
+Now: The test sees it now: all 1,500 matches are counted, also the lost ones.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1172 Audit issue 1854: a lead of the current rule never switches**  
+Before: I made the rule switch on any lead, also a lead of the wrong side, and the test stayed green (24 of 24).  
+Now: The test sees it now: a lead of the current rule never switches.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1173 Audit issue 2043: a match without a noted lock asks the old rule**  
+Before: I broke this on a copy and the lock-rank test stayed green (24 of 24). The engine itself is right today.  
+Now: The test sees it now: a match without a noted lock asks the old rule.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1174 Audit issue 2044: the numbers of the rule, and never more than 15 points**  
+Before: I broke this on a copy and the lock-rank test stayed green (24 of 24). The engine itself is right today.  
+Now: The test sees it now: the numbers of the rule, and never more than 15 points.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1175 Audit issue 2045: the reason of the rule has its numbers**  
+Before: The explanation of the lock is never read. (Read, not run.)  
+Now: The test sees it now: the reason of the rule has its numbers.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1176 Audit issue 2470: the lock rule stands once in the page**  
+Before: Only the first script with that name is read. There is one today. (Read, not run.)  
+Now: The test sees it now: the lock rule stands once in the page.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1177 Audit issue 2471: matches of the same start do not teach each other**  
+Before: I let matches of the same start time learn from each other and the test stayed green (24 of 24).  
+Now: The test sees it now: matches of the same start do not teach each other.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1178 Audit issue 2472: a chance above 100% is no chance**  
+Before: I let a chance above 100% through and the test stayed green (24 of 24). The engine itself refuses it correctly today.  
+Now: The test sees it now: a chance above 100% is no chance.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1179 Audit issue 2473: the results of the league and of the market are counted apart**  
+Before: I broke this on a copy and the lock-rank test stayed green (24 of 24). The engine itself is right today.  
+Now: The test sees it now: the results of the league and of the market are counted apart.  
+Where: `tests/lock-rank.test.mjs`  
+Behaviour test: `tests/lock-rank.test.mjs`
+
+**#1180 Audit issue 643: two bad games of 17**  
+Before: The booking test accepts that most good matches are dropped.  
+Now: The test sees it now: two bad games of 17.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1181 Audit issue 794: the tries left are counted down, and the first wait is 30 seconds**  
+Before: The PIN test does not check how long you must wait.  
+Now: The test sees it now: the tries left are counted down, and the first wait is 30 seconds.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1182 Audit issue 919: the unlock holds for 12 hours**  
+Before: The 12 hours of the unlock are not tested.  
+Now: The test sees it now: the unlock holds for 12 hours.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1183 Audit issue 949: what is sent are the games of the slip, untouched**  
+Before: The booking test does not check what is sent.  
+Now: The test sees it now: what is sent are the games of the slip, untouched.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1184 Audit issue 1157: another caller is not shut out by the wrong PINs of the first**  
+Before: Wrong PINs from a second place are not tested.  
+Now: The test sees it now: another caller is not shut out by the wrong PINs of the first.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1185 Audit issue 1169: the moved games are named, each with its old and new line**  
+Before: The names of moved picks are not checked.  
+Now: The test sees it now: the moved games are named, each with its old and new line.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1186 Audit issue 1481: a stake limit, a missing login and a pause are no refusal of a game**  
+Before: Three refusals are not tested when booking.  
+Now: The test sees it now: a stake limit, a missing login and a pause are no refusal of a game.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1187 Audit issue 1482: a line that was worked out, or a market that is not open, is no line**  
+Before: Two kinds of closed lines are not tested when booking.  
+Now: The test sees it now: a line that was worked out, or a market that is not open, is no line.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1188 Audit issue 1483: a refused game is asked for again after half an hour, not before**  
+Before: The 30 minutes after a refusal are not tested.  
+Now: The test sees it now: a refused game is asked for again after half an hour, not before.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1189 Audit issue 1484: on a half line no money can come back**  
+Before: The push chance after a move is not checked.  
+Now: The test sees it now: on a half line no money can come back.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1190 Audit issue 1726: twelve wrong PINs at the same moment**  
+Before: True for this test file (28 of 28 with the fault in it), but the proven-fixes test goes red, so it can not slip through. Worth adding, not urgent: it is not "High".  
+Now: The test sees it now: twelve wrong PINs at the same moment.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1191 Audit issue 1804: every other line comes with its own numbers for the booking**  
+Before: The booking numbers that lines() gives back can be wrong and the test stays green (58 of 58).  
+Now: The test sees it now: every other line comes with its own numbers for the booking.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1192 Audit issue 1805: the search says how far it is**  
+Before: I emptied the progress text and the test stayed green (58 of 58).  
+Now: The test sees it now: the search says how far it is.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1193 Audit issue 1806: a refusal stays a refusal, whatever its words**  
+Before: I dropped the "was refused" guard and the test stayed green (58 of 58).  
+Now: The test sees it now: a refusal stays a refusal, whatever its words.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1194 Audit issue 1909: when the odds say nothing the bookmaker's marked main line is first**  
+Before: I dropped the bookmaker's main line as fallback and the test stayed green (58 of 58).  
+Now: The test sees it now: when the odds say nothing the bookmaker's marked main line is first.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1195 Audit issue 1910: the time to try again may be written as a date**  
+Before: I dropped the reading of a written time and the test stayed green (58 of 58).  
+Now: The test sees it now: the time to try again may be written as a date.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1196 Audit issue 1911: a game whose other lines can not be read stays out, the rest is booked**  
+Before: I took the guard away and the test stayed green (58 of 58).  
+Now: The test sees it now: a game whose other lines can not be read stays out, the rest is booked.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1197 Audit issue 2046: a token with one other character is refused**  
+Before: True for this test file: comparing only the first 8 characters of the token stays green. But the backend test does go red, so it can not slip through. Worth adding, not urgent.  
+Now: The test sees it now: a token with one other character is refused.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1198 Audit issue 2191: every kind of question gets its own answer**  
+Before: I put this fault into a copy and the test stayed green. The engine itself is right today.  
+Now: The test sees it now: every kind of question gets its own answer.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1199 Audit issue 2229: OVER is refused, UNDER of the same game is still asked for**  
+Before: Partly true. I left the outcome (OVER or UNDER) out of the memory and the test stayed green; leaving the game out is seen.  
+Now: The test sees it now: OVER is refused, UNDER of the same game is still asked for.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1200 Audit issue 2315: every kind of question gets its own answer**  
+Before: True for this test file: with the fault in it, it stayed green. But the backend test goes red, so it can not slip through. Worth adding, not urgent.  
+Now: The test sees it now: every kind of question gets its own answer.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1201 Audit issue 2327: a market with its other side closed is no line**  
+Before: I allowed a market whose other side is closed and the test stayed green (58 of 58).  
+Now: The test sees it now: a market with its other side closed is no line.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1202 Audit issue 2433: every open line of a game is asked for once, not only the first three**  
+Before: I raised the limit to 10 other lines and the test stayed green (58 of 58). Only the "same file in every engine" alarm rings, and that is not a test of the behaviour.  
+Now: The test sees it now: every open line of a game is asked for once, not only the first three.  
+Where: `tests/slip-book.test.mjs`  
+Behaviour test: `tests/slip-book.test.mjs`
+
+**#1203 Audit issue 2468: an answer of the lock is never kept, and is JSON**  
+Before: I let the lock answer be stored for a day and the test stayed green (28 of 28).  
+Now: The test sees it now: an answer of the lock is never kept, and is JSON.  
+Where: `tests/list-fixes.test.mjs`  
+Behaviour test: `tests/list-fixes.test.mjs`
+
+**#1204 Audit issue 702: a side that never stands**  
+Before: The border of the furthest line is not tested exactly.  
+Now: The test sees it now: a side that never stands.  
+Where: `tests/reach.test.mjs`  
+Behaviour test: `tests/reach.test.mjs`
+
+**#1205 Audit issue 944: the setting that is chosen is the nearest one of all that were tried**  
+Before: A test of settings does not check which one was chosen.  
+Now: The test sees it now: the setting that is chosen is the nearest one of all that were tried.  
+Where: `tests/bb-settings.test.mjs`  
+Behaviour test: `tests/bb-settings.test.mjs`
+
+**#1206 Audit issue 946: the leg on the new line has that line, its own numbers for the booking, and …**  
+Before: A test does not check the SportyBet choice after a move of the line.  
+Now: The test sees it now: the leg on the new line has that line, its own numbers for the booking, and says where it came from.  
+Where: `tests/reach.test.mjs`  
+Behaviour test: `tests/reach.test.mjs`
+
+**#1207 Audit issue 1170: the 60% hold the limit for UNDER and for both sides of a handicap too**  
+Before: A limit is only tested for OVER.  
+Now: The test sees it now: the 60% hold the limit for UNDER and for both sides of a handicap too.  
+Where: `tests/reach.test.mjs`  
+Behaviour test: `tests/reach.test.mjs`
+
+**#1208 Audit issue 1173: the report names what it tells**  
+Before: A report is not checked.  
+Now: The test sees it now: the report names what it tells.  
+Where: `tests/bb-settings.test.mjs`  
+Behaviour test: `tests/bb-settings.test.mjs`
+
+**#1209 Audit issue 1370: each competition gets weights of its own**  
+Before: Two rules of a settings tool are not tested.  
+Now: The test sees it now: each competition gets weights of its own.  
+Where: `tests/bb-settings.test.mjs`  
+Behaviour test: `tests/bb-settings.test.mjs`
+
+**#1210 Audit issue 1479: the rule on six to ten meetings**  
+Before: The rule for 6 to 10 meetings is not tested there.  
+Now: The test sees it now: the rule on six to ten meetings.  
+Where: `tests/bb-settings.test.mjs`  
+Behaviour test: `tests/bb-settings.test.mjs`
+
+**#1211 Audit issue 1779: the first line, the edge and the chance go along with the pick**  
+Before: I broke this on a copy and the reach test stayed green (20 of 20). The engine itself is right today.  
+Now: The test sees it now: the first line, the edge and the chance go along with the pick.  
+Where: `tests/reach.test.mjs`  
+Behaviour test: `tests/reach.test.mjs`
+
+**#1212 Audit issue 1780: the leg on the new line has that line, its own numbers for the booking, and …**  
+Before: True for this test file: a stale line number after a shift stays green here. But the slip-book test does go red, so it can not slip through. Worth adding, not urgent.  
+Now: The test sees it now: the leg on the new line has that line, its own numbers for the booking, and says where it came from.  
+Where: `tests/reach.test.mjs`  
+Behaviour test: `tests/reach.test.mjs`
+
+**#1213 Audit issue 1781: a side that always stands**  
+Before: I told 61 steps instead of 60 and the test stayed green (20 of 20).  
+Now: The test sees it now: a side that always stands.  
+Where: `tests/reach.test.mjs`  
+Behaviour test: `tests/reach.test.mjs`
+
+**#1214 Audit issue 1880: when the engine does not play it at its own line, it is NO PLAY there, though …**  
+Before: The example is already refused for another reason. (Read, not run.)  
+Now: The test sees it now: when the engine does not play it at its own line, it is NO PLAY there, though the 60% hold.  
+Where: `tests/reach.test.mjs`  
+Behaviour test: `tests/reach.test.mjs`
+
+**#1215 Audit issue 1881: what it says and whether it may be played belong together**  
+Before: Only the limit or only the text is read. (Read, not run.)  
+Now: The test sees it now: what it says and whether it may be played belong together.  
+Where: `tests/reach.test.mjs`  
+Behaviour test: `tests/reach.test.mjs`
+
+**#1216 Audit issue 2322: an away handicap on an easier line, written from either side**  
+Before: I read the test of today and it does not look at this. Read only, I did not run a fault for it.  
+Now: The test sees it now: an away handicap on an easier line, written from either side.  
+Where: `tests/reach.test.mjs`  
+Behaviour test: `tests/reach.test.mjs`
+
+**#1217 Audit issue 816: a new number of legs and a new order are drawn at once**  
+Before: A test draws the slip itself, so a button that does not draw would not be noticed.  
+Now: The test sees it now: a new number of legs and a new order are drawn at once.  
+Where: `tests/bb-page-slip-size.test.mjs`  
+Behaviour test: `tests/bb-page-slip-size.test.mjs`
+
+**#1218 Audit issue 817: every meeting box is there, belongs to a field and counts what is typed**  
+Before: A test accepts that two of the four meeting boxes are gone.  
+Now: The test sees it now: every meeting box is there, belongs to a field and counts what is typed.  
+Where: `tests/bb-page-slip-size.test.mjs`  
+Behaviour test: `tests/bb-page-slip-size.test.mjs`
+
+**#1219 Audit issue 818: the why box opens and closes with a tap, Enter and Space, and says whether it …**  
+Before: Opening the "why" box by tap or key has no test in any engine.  
+Now: The test sees it now: the why box opens and closes with a tap, Enter and Space, and says whether it is open.  
+Where: `tests/table-view.test.mjs`  
+Behaviour test: `tests/table-view.test.mjs`
+
+**#1220 Audit issue 825: no page errors**  
+Before: A page test does not look for page errors.  
+Now: The test sees it now: no page errors.  
+Where: `tests/bb-page-windows.test.mjs`  
+Behaviour test: `tests/bb-page-windows.test.mjs`
+
+**#1221 Audit issue 826: a new window is noticed by itself**  
+Before: A test of booking uses an empty slip.  
+Now: The test sees it now: a new window is noticed by itself.  
+Where: `tests/bb-page-windows.test.mjs`  
+Behaviour test: `tests/bb-page-windows.test.mjs`
+
+**#1222 Audit issue 955: the slip can be split into several codes**  
+Before: A text is read but not checked.  
+Now: The test sees it now: the slip can be split into several codes.  
+Where: `tests/bb-page-slip-size.test.mjs`  
+Behaviour test: `tests/bb-page-slip-size.test.mjs`
+
+**#1223 Audit issue 958: the day menu offers Today and Tomorrow, the chosen one marked**  
+Before: The day buttons are read but not checked.  
+Now: The test sees it now: the day menu offers Today and Tomorrow, the chosen one marked.  
+Where: `tests/bb-page-windows.test.mjs`  
+Behaviour test: `tests/bb-page-windows.test.mjs`
+
+**#1224 Audit issue 1166: why**  
+Before: The "why" box is not tested with a failed check.  
+Now: The test sees it now: why.  
+Where: `tests/table-view.test.mjs`  
+Behaviour test: `tests/table-view.test.mjs`
+
+**#1225 Audit issue 1314: on the screen CUSTOM really has that room**  
+Before: A gap is read from the code, not from the screen.  
+Now: The test sees it now: on the screen CUSTOM really has that room.  
+Where: `tests/bb-page-windows.test.mjs`  
+Behaviour test: `tests/bb-page-windows.test.mjs`
+
+**#1226 Audit issue 1485: the copied slip says the side**  
+Before: The side in the copied slip is not checked.  
+Now: The test sees it now: the copied slip says the side.  
+Where: `tests/bb-page-slip-size.test.mjs`  
+Behaviour test: `tests/bb-page-slip-size.test.mjs`
+
+**#1227 Audit issue 1486: plus and minus**  
+Before: The plus and minus buttons are never pressed in a test.  
+Now: The test sees it now: plus and minus.  
+Where: `tests/bb-page-slip-size.test.mjs`  
+Behaviour test: `tests/bb-page-slip-size.test.mjs`
+
+**#1228 Audit issue 1487: an edge below zero just under what is needed**  
+Before: A negative edge is not tested.  
+Now: The test sees it now: an edge below zero just under what is needed.  
+Where: `tests/table-view.test.mjs`  
+Behaviour test: `tests/table-view.test.mjs`
+
+**#1229 Audit issue 1488: why**  
+Before: A line of the "why" box is not tested.  
+Now: The test sees it now: why.  
+Where: `tests/table-view.test.mjs`  
+Behaviour test: `tests/table-view.test.mjs`
+
+**#1230 Audit issue 1493: closing the last window brings the page back to its place**  
+Before: The place on the page after closing the last window is not tested.  
+Now: The test sees it now: closing the last window brings the page back to its place.  
+Where: `tests/bb-page-windows.test.mjs`  
+Behaviour test: `tests/bb-page-windows.test.mjs`
+
+**#1231 Audit issue 1494: a tap opens the menu, a tap on a day chooses it and closes the menu**  
+Before: A test opens the day menu by itself.  
+Now: The test sees it now: a tap opens the menu, a tap on a day chooses it and closes the menu.  
+Where: `tests/bb-page-windows.test.mjs`  
+Behaviour test: `tests/bb-page-windows.test.mjs`
+
+**#1232 Audit issue 1495: it asks for the newest version**  
+Before: The refresh button is not tested to really ask.  
+Now: The test sees it now: it asks for the newest version.  
+Where: `tests/bb-page-windows.test.mjs`  
+Behaviour test: `tests/bb-page-windows.test.mjs`
+
+**#1233 Audit issue 1808: and the chance of every leg and of all together**  
+Before: The chances in the copied slip are not read. (Read, not run.)  
+Now: The test sees it now: and the chance of every leg and of all together.  
+Where: `tests/bb-page-slip-size.test.mjs`  
+Behaviour test: `tests/bb-page-slip-size.test.mjs`
+
+**#1234 Audit issue 1809: handicap pick**  
+Before: I dropped TEAM_A and the test stayed green (15 of 15). The tennis page itself never sends TEAM_A today.  
+Now: The test sees it now: handicap pick.  
+Where: `tests/table-view.test.mjs`  
+Behaviour test: `tests/table-view.test.mjs`
+
+**#1235 Audit issue 1810: why**  
+Before: I dropped the guard for a strange grade and the test stayed green (15 of 15).  
+Now: The test sees it now: why.  
+Where: `tests/table-view.test.mjs`  
+Behaviour test: `tests/table-view.test.mjs`
+
+**#1236 Audit issue 1811: level is less than a twentieth**  
+Before: I called a lead of 1.8 "level" and the test stayed green (15 of 15).  
+Now: The test sees it now: level is less than a twentieth.  
+Where: `tests/table-view.test.mjs`  
+Behaviour test: `tests/table-view.test.mjs`
+
+**#1237 Audit issue 1816: a tap on the refresh button works like Enter, and says anew that there is no …**  
+Before: The test presses Enter and never taps. (Read, not run.)  
+Now: The test sees it now: a tap on the refresh button works like Enter, and says anew that there is no connection.  
+Where: `tests/bb-page-windows.test.mjs`  
+Behaviour test: `tests/bb-page-windows.test.mjs`
+
+**#1238 Audit issue 1817: the check on unused styles is not misled by a comment or by half a name**  
+Before: A class that is only named in a comment counts as used. (Read, not run.)  
+Now: The test sees it now: the check on unused styles is not misled by a comment or by half a name.  
+Where: `tests/bb-page-windows.test.mjs`  
+Behaviour test: `tests/bb-page-windows.test.mjs`
+
+**#1239 Audit issue 1912: the number of legs stays between 1 and the most a slip can hold, and what is no …**  
+Before: I allowed 0 to 99 legs and took the saving away: the slip-size test (9 of 9) and the page test (94 of 94) stayed green.  
+Now: The test sees it now: the number of legs stays between 1 and the most a slip can hold, and what is no number changes nothing.  
+Where: `tests/bb-page-slip-size.test.mjs`  
+Behaviour test: `tests/bb-page-slip-size.test.mjs`
+
+**#1240 Audit issue 1913: every game stands in it once**  
+Before: One of the three names is not looked for. (Read, not run.)  
+Now: The test sees it now: every game stands in it once.  
+Where: `tests/bb-page-slip-size.test.mjs`  
+Behaviour test: `tests/bb-page-slip-size.test.mjs`
+
+**#1241 Audit issue 1914: why**  
+Before: I dropped the extra lines and the test stayed green (15 of 15).  
+Now: The test sees it now: why.  
+Where: `tests/table-view.test.mjs`  
+Behaviour test: `tests/table-view.test.mjs`
+
+**#1242 Audit issue 1915: the score is safe text**  
+Before: True by reading: the test only feeds "<b>".  
+Now: The test sees it now: the score is safe text.  
+Where: `tests/table-view.test.mjs`  
+Behaviour test: `tests/table-view.test.mjs`
+
+**#1243 Audit issue 1920: while several codes are being booked no slip is booked, and the button is free …**  
+Before: The case "another booking is running" and the state of the button are never tried. (Read, not run.)  
+Now: The test sees it now: while several codes are being booked no slip is booked, and the button is free again afterwards.  
+Where: `tests/bb-page-windows.test.mjs`  
+Behaviour test: `tests/bb-page-windows.test.mjs`
+
+**#1244 Audit issue 1921: the button itself stays where it was and can be tapped again**  
+Before: The button is read from an old copy, so a button that is gone passes. (Read, not run.)  
+Now: The test sees it now: the button itself stays where it was and can be tapped again.  
+Where: `tests/bb-page-windows.test.mjs`  
+Behaviour test: `tests/bb-page-windows.test.mjs`
+
+**#1245 Audit issue 2068: the boxes of the last games count to ten too**  
+Before: Four of the sixteen counters are read. (Read, not run.)  
+Now: The test sees it now: the boxes of the last games count to ten too.  
+Where: `tests/bb-page-slip-size.test.mjs`  
+Behaviour test: `tests/bb-page-slip-size.test.mjs`
+
+**#1246 Audit issue 2230: a pick under the lowest grade is not shown**  
+Before: I took the grade filter out and all four tests that show the table stayed green (slip-size, page, results-view, book-page).  
+Now: The test sees it now: a pick under the lowest grade is not shown.  
+Where: `tests/bb-page-slip-size.test.mjs`  
+Behaviour test: `tests/bb-page-slip-size.test.mjs`
+
+**#1247 Audit issue 2231: the page holds these words once**  
+Before: I read the test of today and it does not look at this. Read only, I did not run a fault for it.  
+Now: The test sees it now: the page holds these words once.  
+Where: `tests/table-view.test.mjs`  
+Behaviour test: `tests/table-view.test.mjs`
+
+**#1248 Audit issue 2329: one void and one push, two of them**  
+Before: I wrote "1 voids" and all checks of behaviour stayed green.  
+Now: The test sees it now: one void and one push, two of them.  
+Where: `tests/table-view.test.mjs`  
+Behaviour test: `tests/table-view.test.mjs`
+
+**#1249 Audit issue 611: ${[...files].join**  
+Before: The guard of the locked notes does not look in files that no note names, and would accept an empty list.  
+Now: The test sees it now: ${[...files].join.  
+Where: `tests/locked-notes.test.mjs`  
+Behaviour test: `tests/locked-notes.test.mjs`
+
+**#1250 Audit issue 617: nothing stands behind the shared file, and only its settings before it**  
+Before: The test "the shared file stands once in the page" does not notice extra code behind it.  
+Now: The test sees it now: nothing stands behind the shared file, and only its settings before it.  
+Where: `tests/brain-watch.test.mjs`  
+Behaviour test: `tests/brain-watch.test.mjs`
+
+**#1251 Audit issue 631: no locked part has disappeared**  
+Before: The guard of the locked inputs accepts a list that shrank to 5 blocks.  
+Now: The test sees it now: no locked part has disappeared.  
+Where: `tests/locked-inputs.test.mjs`  
+Behaviour test: `tests/locked-inputs.test.mjs`
+
+**#1252 Audit issue 668: the route hands out the whole status, as it was stored**  
+Before: The test of the brain page checks one field only.  
+Now: The test sees it now: the route hands out the whole status, as it was stored.  
+Where: `tests/brain-watch.test.mjs`  
+Behaviour test: `tests/brain-watch.test.mjs`
+
+**#1253 Audit issue 773: a network that is gone**  
+Before: The brain page is not tested with a broken network.  
+Now: The test sees it now: a network that is gone.  
+Where: `tests/brain-watch.test.mjs`  
+Behaviour test: `tests/brain-watch.test.mjs`
+
+**#1254 Audit issue 803: the PIN stands in no storage of the phone, not turned round or encoded either**  
+Before: The test "the PIN is never kept" looks in one storage only.  
+Now: The test sees it now: the PIN stands in no storage of the phone, not turned round or encoded either.  
+Where: `tests/pin-own-page.test.mjs`  
+Behaviour test: `tests/pin-own-page.test.mjs`
+
+**#1255 Audit issue 811: the learning page**  
+Before: The learning page is only checked for closed boxes.  
+Now: The test sees it now: the learning page.  
+Where: `tests/same-look-page.test.mjs`  
+Behaviour test: `tests/same-look-page.test.mjs`
+
+**#1256 Audit issue 894: handing it out writes and deletes nothing**  
+Before: A test does not notice when the brain page writes in the storage.  
+Now: The test sees it now: handing it out writes and deletes nothing.  
+Where: `tests/brain-watch.test.mjs`  
+Behaviour test: `tests/brain-watch.test.mjs`
+
+**#1257 Audit issue 902: two looks count for one match only**  
+Before: The rule "seen twice before a pick is settled" is not tested with two different matches.  
+Now: The test sees it now: two looks count for one match only.  
+Where: `tests/decided.test.mjs`  
+Behaviour test: `tests/decided.test.mjs`
+
+**#1258 Audit issue 937: opened again**  
+Before: The PIN test never opens the app again with the unlock kept.  
+Now: The test sees it now: opened again.  
+Where: `tests/pin-own-page.test.mjs`  
+Behaviour test: `tests/pin-own-page.test.mjs`
+
+**#1259 Audit issue 957: the box behind each prediction, line by line**  
+Before: The "why" box is only checked by its headings.  
+Now: The test sees it now: the box behind each prediction, line by line.  
+Where: `tests/same-look-page.test.mjs`  
+Behaviour test: `tests/same-look-page.test.mjs`
+
+**#1260 Audit issue 1124: every row of the brain with its own number**  
+Before: Numbers on the Learning page are only half checked.  
+Now: The test sees it now: every row of the brain with its own number.  
+Where: `tests/brain-watch.test.mjs`  
+Behaviour test: `tests/brain-watch.test.mjs`
+
+**#1261 Audit issue 1134: two matches wait for their second look**  
+Before: Two matches that wait for a second look are not tested.  
+Now: The test sees it now: two matches wait for their second look.  
+Where: `tests/decided.test.mjs`  
+Behaviour test: `tests/decided.test.mjs`
+
+**#1262 Audit issue 1135: 900 matches are remembered; the 901st takes the place of the oldest one only**  
+Before: The limit of 900 is not tested.  
+Now: The test sees it now: 900 matches are remembered; the 901st takes the place of the oldest one only.  
+Where: `tests/decided.test.mjs`  
+Behaviour test: `tests/decided.test.mjs`
+
+**#1263 Audit issue 1268: only a question gets the status; another kind of request is refused**  
+Before: Other kinds of requests are not tested.  
+Now: The test sees it now: only a question gets the status; another kind of request is refused.  
+Where: `tests/brain-watch.test.mjs`  
+Behaviour test: `tests/brain-watch.test.mjs`
+
+**#1264 Audit issue 1285: the count of each side is its own**  
+Before: The count of player B is not checked.  
+Now: The test sees it now: the count of each side is its own.  
+Where: `tests/decided.test.mjs`  
+Behaviour test: `tests/decided.test.mjs`
+
+**#1265 Audit issue 1313: the numbers on the tiles of the report**  
+Before: The numbers on the report tiles are not checked.  
+Now: The test sees it now: the numbers on the tiles of the report.  
+Where: `tests/same-look-page.test.mjs`  
+Behaviour test: `tests/same-look-page.test.mjs`
+
+**#1266 Audit issue 1341: an answer that never comes is given up after 15 seconds**  
+Before: A test does not check the PIN for the brain page.  
+Now: The test sees it now: an answer that never comes is given up after 15 seconds.  
+Where: `tests/brain-watch.test.mjs`  
+Behaviour test: `tests/brain-watch.test.mjs`
+
+**#1267 Audit issue 1353: ${[...files].join**  
+Before: The guard of the locked notes only looks in the named files.  
+Now: The test sees it now: ${[...files].join.  
+Where: `tests/locked-notes.test.mjs`  
+Behaviour test: `tests/locked-notes.test.mjs`
+
+**#1268 Audit issue 1354: no locked part has disappeared**  
+Before: The guard of the locked inputs would allow that most of them disappear.  
+Now: The test sees it now: no locked part has disappeared.  
+Where: `tests/locked-inputs.test.mjs`  
+Behaviour test: `tests/locked-inputs.test.mjs`
+
+**#1269 Audit issue 1415: proven**  
+Before: A sentence on the Learning page is not checked.  
+Now: The test sees it now: proven.  
+Where: `tests/brain-watch.test.mjs`  
+Behaviour test: `tests/brain-watch.test.mjs`
+
+**#1270 Audit issue 1426: parts that do not exist, or the wrong way round, give nothing**  
+Before: A wrong range is not tested.  
+Now: The test sees it now: parts that do not exist, or the wrong way round, give nothing.  
+Where: `tests/decided.test.mjs`  
+Behaviour test: `tests/decided.test.mjs`
+
+**#1271 Audit issue 1436: a pasted PIN opens by itself, with one try**  
+Before: Pasting the PIN is not tested.  
+Now: The test sees it now: a pasted PIN opens by itself, with one try.  
+Where: `tests/pin-own-page.test.mjs`  
+Behaviour test: `tests/pin-own-page.test.mjs`
+
+**#1272 Audit issue 1466: the picks stand in one order, the open one first**  
+Before: The order of the picks in the table is not checked.  
+Now: The test sees it now: the picks stand in one order, the open one first.  
+Where: `tests/same-look-page.test.mjs`  
+Behaviour test: `tests/same-look-page.test.mjs`
+
+**#1273 Audit issue 1723: the whole game tells home and away apart**  
+Before: I swapped the home and away total in the page and the shared file: both tests that use them stayed green (19 of 19 and 17 of 17).  
+Now: The test sees it now: the whole game tells home and away apart.  
+Where: `tests/decided.test.mjs`  
+Behaviour test: `tests/decided.test.mjs`
+
+**#1274 Audit issue 1764: an entry that is not complete goes nowhere, not to another address either**  
+Before: Only the requests to the unlock address are counted. (Read, not run.)  
+Now: The test sees it now: an entry that is not complete goes nowhere, not to another address either.  
+Where: `tests/pin-own-page.test.mjs`  
+Behaviour test: `tests/pin-own-page.test.mjs`
+
+**#1275 Audit issue 1765: the PIN screen can be seen and its button pressed**  
+Before: An overlay that can not be seen still counts as shown. (Read, not run.)  
+Now: The test sees it now: the PIN screen can be seen and its button pressed.  
+Where: `tests/pin-own-page.test.mjs`  
+Behaviour test: `tests/pin-own-page.test.mjs`
+
+**#1276 Audit issue 1807: results can be seen**  
+Before: Nothing checks that the panels can be seen. (Read, not run.)  
+Now: The test sees it now: results can be seen.  
+Where: `tests/same-look-page.test.mjs`  
+Behaviour test: `tests/same-look-page.test.mjs`
+
+**#1277 Audit issue 1892: grades and predictions in their own colours**  
+Before: Only the names of the colours are compared, not the colours. (Read, not run.)  
+Now: The test sees it now: grades and predictions in their own colours.  
+Where: `tests/same-look-page.test.mjs`  
+Behaviour test: `tests/same-look-page.test.mjs`
+
+**#1278 Audit issue 1893: results**  
+Before: A missing or a double row is not seen. (Read, not run.)  
+Now: The test sees it now: results.  
+Where: `tests/same-look-page.test.mjs`  
+Behaviour test: `tests/same-look-page.test.mjs`
+
+**#1279 Audit issue 1894: no complaint in the log of the browser, and nobody unknown is asked**  
+Before: Failed requests and console errors are not collected. (Read, not run.)  
+Now: The test sees it now: no complaint in the log of the browser, and nobody unknown is asked.  
+Where: `tests/same-look-page.test.mjs`  
+Behaviour test: `tests/same-look-page.test.mjs`
+
+**#1280 Audit issue 1999: a zero is a count, not a missing value**  
+Before: A zero is never tried. (Read, not run.)  
+Now: The test sees it now: a zero is a count, not a missing value.  
+Where: `tests/decided.test.mjs`  
+Behaviour test: `tests/decided.test.mjs`
+
+**#1281 Audit issue 2048: the mark of note #${x.n} stands in ${at.join**  
+Before: Two swapped pointers pass. (Read, not run.)  
+Now: The test sees it now: the mark of note #${x.n} stands in ${at.join.  
+Where: `tests/locked-notes.test.mjs`  
+Behaviour test: `tests/locked-notes.test.mjs`
+
+**#1282 Audit issue 2049: copies of one part count once**  
+Before: Five copies of one part count as five parts. (Read, not run.)  
+Now: The test sees it now: copies of one part count once.  
+Where: `tests/locked-inputs.test.mjs`  
+Behaviour test: `tests/locked-inputs.test.mjs`
+
+**#1283 Audit issue 2060: a PIN that became longer**  
+Before: True and small: when your PIN gets longer, the page still sends after the old number of digits. That costs one wrong try; after two of them the page forgets the length and waits for the whole PIN. A test for it is missing.  
+Now: The test sees it now: a PIN that became longer.  
+Where: `tests/pin-own-page.test.mjs`  
+Behaviour test: `tests/pin-own-page.test.mjs`
+
+**#1284 Audit issue 2174: the last run is told with its own day and time**  
+Before: With the date of 1970 in "Last run" (page and shared file both) the test stayed green.  
+Now: The test sees it now: the last run is told with its own day and time.  
+Where: `tests/brain-watch.test.mjs`  
+Behaviour test: `tests/brain-watch.test.mjs`
+
+**#1285 Audit issue 2178: how a count may be written**  
+Before: With a reader that takes bare digits only, every check of behaviour stayed green.  
+Now: The test sees it now: how a count may be written.  
+Where: `tests/decided.test.mjs`  
+Behaviour test: `tests/decided.test.mjs`
+
+**#1286 Audit issue 2215: a wrong PIN**  
+Before: The made-up server does answer "3 tries left", but no check reads the message.  
+Now: The test sees it now: a wrong PIN.  
+Where: `tests/pin-own-page.test.mjs`  
+Behaviour test: `tests/pin-own-page.test.mjs`
+
+**#1287 Audit issue 2223: the box behind each prediction, line by line**  
+Before: I read the test of today and it does not look at this. Read only, I did not run a fault for it.  
+Now: The test sees it now: the box behind each prediction, line by line.  
+Where: `tests/same-look-page.test.mjs`  
+Behaviour test: `tests/same-look-page.test.mjs`
+
+**#1288 Audit issue 2394: overtime only when the parts add up to the totals**  
+Before: I dropped the guard and all rule checks stayed green (18 of 18); only the check "the page has the same text" rang, because I changed one of the two copies.  
+Now: The test sees it now: overtime only when the parts add up to the totals.  
+Where: `tests/decided.test.mjs`  
+Behaviour test: `tests/decided.test.mjs`
+
+**#1289 Audit issue 2474: a note that stands gives nothing**  
+Before: I switched the "old fault is back" check off and the test stayed green (241 of 241 now). This guard watches all locked notes, so it is worth doing first.  
+Now: The test sees it now: a note that stands gives nothing.  
+Where: `tests/locked-notes.test.mjs`  
+Behaviour test: `tests/locked-notes.test.mjs`
+
+**#1290 Audit issue 2475: a plain run checks and never accepts**  
+Before: I made a plain run accept changed locked code and the test stayed green (38 of 38). This guard watches the locked code, so it is worth doing first.  
+Now: The test sees it now: a plain run checks and never accepts.  
+Where: `tests/locked-inputs.test.mjs`  
+Behaviour test: `tests/locked-inputs.test.mjs`
+
+**#1291 Audit issue 667: after a good run nothing of the private code stays on the machine either**  
+Before: A test does not check that the private code is cleaned up after a good run.  
+Now: The test sees it now: after a good run nothing of the private code stays on the machine either.  
+Where: `tests/brain-open.test.mjs`  
+Behaviour test: `tests/brain-open.test.mjs`
+
+**#1292 Audit issue 687: the uncertainty counts games, not picks**  
+Before: The uncertainty in the money check is not tested.  
+Now: The test sees it now: the uncertainty counts games, not picks.  
+Where: `tests/bb-money.test.mjs`  
+Behaviour test: `tests/bb-money.test.mjs`
+
+**#1293 Audit issue 688: sportyBet's price goes before Cloudbet's**  
+Before: "SportyBet before Cloudbet" is not tested in the money check.  
+Now: The test sees it now: sportyBet's price goes before Cloudbet's.  
+Where: `tests/bb-money.test.mjs`  
+Behaviour test: `tests/bb-money.test.mjs`
+
+**#1294 Audit issue 703: three of three broken is a fault**  
+Before: The border "3 of 3 broken" is not tested.  
+Now: The test sees it now: three of three broken is a fault.  
+Where: `tests/run-end.test.mjs`  
+Behaviour test: `tests/run-end.test.mjs`
+
+**#1295 Audit issue 759: the private half stands in its own file only, and in no output**  
+Before: The test of the private key does not look in the other files and outputs.  
+Now: The test sees it now: the private half stands in its own file only, and in no output.  
+Where: `tests/brain-open.test.mjs`  
+Behaviour test: `tests/brain-open.test.mjs`
+
+**#1296 Audit issue 810: gitHub is told the reason itself**  
+Before: A test does not check the text of an error.  
+Now: The test sees it now: gitHub is told the reason itself.  
+Where: `tests/run-end.test.mjs`  
+Behaviour test: `tests/run-end.test.mjs`
+
+**#1297 Audit issue 893: the key that is shown is a real one**  
+Before: A test passes with an empty key.  
+Now: The test sees it now: the key that is shown is a real one.  
+Where: `tests/brain-open.test.mjs`  
+Behaviour test: `tests/brain-open.test.mjs`
+
+**#1298 Audit issue 923: a pick that was not played, one without a result, one still to come and one …**  
+Before: A test puts all matches on one day, so a rule is not seen.  
+Now: The test sees it now: a pick that was not played, one without a result, one still to come and one older than 60 days ask for no day.  
+Where: `tests/bb-money.test.mjs`  
+Behaviour test: `tests/bb-money.test.mjs`
+
+**#1299 Audit issue 924: the whole sentence, word for word**  
+Before: A test accepts a wrong average price.  
+Now: The test sees it now: the whole sentence, word for word.  
+Where: `tests/bb-money.test.mjs`  
+Behaviour test: `tests/bb-money.test.mjs`
+
+**#1300 Audit issue 952: a second thing that was lost is told too**  
+Before: A second lost save is not tested.  
+Now: The test sees it now: a second thing that was lost is told too.  
+Where: `tests/run-end.test.mjs`  
+Behaviour test: `tests/run-end.test.mjs`
+
+**#1301 Audit issue 1121: a brain that fails makes the run red, and nothing stays**  
+Before: A failure of the private part is not tested.  
+Now: The test sees it now: a brain that fails makes the run red, and nothing stays.  
+Where: `tests/brain-open.test.mjs`  
+Behaviour test: `tests/brain-open.test.mjs`
+
+**#1302 Audit issue 1122: the key is made as an ed25519 key without a password, in its own folder**  
+Before: A test does not check how the key is made.  
+Now: The test sees it now: the key is made as an ed25519 key without a password, in its own folder.  
+Where: `tests/brain-open.test.mjs`  
+Behaviour test: `tests/brain-open.test.mjs`
+
+**#1303 Audit issue 1123: a later run changes nothing of the stored key**  
+Before: A test does not check that the key stays the same.  
+Now: The test sees it now: a later run changes nothing of the stored key.  
+Where: `tests/brain-open.test.mjs`  
+Behaviour test: `tests/brain-open.test.mjs`
+
+**#1304 Audit issue 1158: a price of 1.00 is no price**  
+Before: A price of 1.00 is not tested there.  
+Now: The test sees it now: a price of 1.00 is no price.  
+Where: `tests/bb-money.test.mjs`  
+Behaviour test: `tests/bb-money.test.mjs`
+
+**#1305 Audit issue 1159: the whole sentence, word for word**  
+Before: A number in a sentence is not checked.  
+Now: The test sees it now: the whole sentence, word for word.  
+Where: `tests/bb-money.test.mjs`  
+Behaviour test: `tests/bb-money.test.mjs`
+
+**#1306 Audit issue 1172: what was lost is named**  
+Before: A word in a message is not checked.  
+Now: The test sees it now: what was lost is named.  
+Where: `tests/run-end.test.mjs`  
+Behaviour test: `tests/run-end.test.mjs`
+
+**#1307 Audit issue 1266: it asks the right store of the right account, with the token**  
+Before: A wrong key or store would not be seen.  
+Now: The test sees it now: it asks the right store of the right account, with the token.  
+Where: `tests/brain-open.test.mjs`  
+Behaviour test: `tests/brain-open.test.mjs`
+
+**#1308 Audit issue 1418: an unknown sport**  
+Before: A test only checks that a wrong name fails, not how.  
+Now: The test sees it now: an unknown sport.  
+Where: `tests/brain-open.test.mjs`  
+Behaviour test: `tests/brain-open.test.mjs`
+
+**#1309 Audit issue 1465: without a writer of its own it writes to the log**  
+Before: The real way of writing a message is not tested.  
+Now: The test sees it now: without a writer of its own it writes to the log.  
+Where: `tests/run-end.test.mjs`  
+Behaviour test: `tests/run-end.test.mjs`
+
+**#1310 Audit issue 1795: a long reason is cut at 160 letters**  
+Before: I took the limit of 160 characters away and the test stayed green (7 of 7).  
+Now: The test sees it now: a long reason is cut at 160 letters.  
+Where: `tests/run-end.test.mjs`  
+Behaviour test: `tests/run-end.test.mjs`
+
+**#1311 Audit issue 1835: a program that hangs is stopped and does not hold up the test**  
+Before: When the program hangs, the test hangs too. (Read, not run.)  
+Now: The test sees it now: a program that hangs is stopped and does not hold up the test.  
+Where: `tests/brain-open.test.mjs`  
+Behaviour test: `tests/brain-open.test.mjs`
+
+**#1312 Audit issue 1858: every day is read, not only the first ones**  
+Before: I read only the first four days and the test stayed green (6 of 6).  
+Now: The test sees it now: every day is read, not only the first ones.  
+Where: `tests/bb-money.test.mjs`  
+Behaviour test: `tests/bb-money.test.mjs`
+
+**#1313 Audit issue 1890: a dry run is fine whatever else it tells**  
+Before: I broke this on a copy and the run-end test stayed green (7 of 7). The engine itself is right today.  
+Now: The test sees it now: a dry run is fine whatever else it tells.  
+Where: `tests/run-end.test.mjs`  
+Behaviour test: `tests/run-end.test.mjs`
+
+**#1314 Audit issue 2173: git gets the key file, which only this user can read, and GitHub's own host key**  
+Before: I gave ssh a key file that does not exist and the test stayed green.  
+Now: The test sees it now: git gets the key file, which only this user can read, and GitHub's own host key.  
+Where: `tests/brain-open.test.mjs`  
+Behaviour test: `tests/brain-open.test.mjs`
+
+**#1315 Audit issue 2316: sportyBet has the market but not this line**  
+Before: I stopped the search at SportyBet when that market is there without the line, and the test stayed green (6 of 6).  
+Now: The test sees it now: sportyBet has the market but not this line.  
+Where: `tests/bb-money.test.mjs`  
+Behaviour test: `tests/bb-money.test.mjs`
+
+**#1316 Audit issue 2389: the brain runs once**  
+Before: Two runs give the same text. (Read, not run.)  
+Now: The test sees it now: the brain runs once.  
+Where: `tests/brain-open.test.mjs`  
+Behaviour test: `tests/brain-open.test.mjs`
+
+**#1317 Audit issue 1439: the raid that runs asks for the saved picks and names the server that refuses**  
+Before: The real raid runner is replaced in a test.  
+Now: The test sees it now: the raid that runs asks for the saved picks and names the server that refuses.  
+Where: `tests/raid-page.test.mjs`  
+Behaviour test: `tests/raid-page.test.mjs`

@@ -1,7 +1,7 @@
 /* The app on a real page with its real background program: opening it loads it once, and a chosen league stays. LOCKED #769 LOCKED NOTE #769. The same test in every engine. */
 import { createRequire } from "module"; import http from "http"; import fs from "fs"; import path from "path"; const need = createRequire(import.meta.url);
 let pw = null; for (const m of ["playwright", "/opt/node22/lib/node_modules/playwright"]) { try { pw = need(m); break; } catch (_e) {} }
-if (!pw) { console.log("refresh on open, real page: skipped, no playwright here"); process.exit(0); }
+if (!pw) { console.log("FAIL: refresh on open, no playwright here, so nothing was checked"); process.exit(1); }
 const root = new URL("..", import.meta.url).pathname; let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + n + (x === undefined ? "" : " " + JSON.stringify(x))); } };
 const page = fs.readFileSync(path.join(root, "index.html"), "utf8"), T = { js: "text/javascript", json: "application/json", png: "image/png", html: "text/html; charset=utf-8", webmanifest: "application/manifest+json" }; let extra = "", tagged = false, loads = 0;
 /* tagged: like GitHub, with the name of the version; without it every answer is a whole page again */

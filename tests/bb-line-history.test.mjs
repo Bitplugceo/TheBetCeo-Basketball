@@ -1,4 +1,6 @@
 /* Design: the line history of both bookmakers and the final scores. Test data only, shaped like the real replies; everything outside is faked. */
+/* LOCKED NOTE #1156 (LOCKED #1156): issue 2038, the same line under a new number of Cloudbet. */
+/* LOCKED NOTE #1155 (LOCKED #1155): issue 1424, an error in an answer that says all is well. */
 import http from "http"; import zlib from "zlib"; import fs from "fs"; import { spawn } from "child_process";
 import * as L from "../worker/bb-line-history.js"; import * as F from "../tools/line-history-job.mjs";
 let pass = 0, fail = 0; const J = JSON.stringify, ok = (name, c, x) => { if (c) pass++; else { fail++; console.log("  FAIL " + name + (x !== undefined ? " — " + (typeof x === "string" ? x : J(x)) : "")); } };
@@ -189,4 +191,10 @@ ok("coverage: first line two hours before, last line in the last 45 minutes, sco
   state(20, 0); again([]); const still = await job("--write"); ok("so does a score list that never came, also when no piece waits", still.code === 1 && /a score list was last saved never/.test(still.o), still.o);
   srv.close();
 }
+/* weak tests of the list, part 12 */
+{ const go = async (text) => { const m = new Map(), B = { get: async (k) => (m.has(k) ? { text: async () => m.get(k) } : null), put: async (k, v) => { m.set(k, String(v)); } }; const at = Date.UTC(2026, 11, 22, 12, 10), r = await L.lhTick({ BRAIN_BUCKET: B }, { cloudbet: async () => ({ text }), scores: async () => null }, at); return [r.ok, r.n, r.why, JSON.parse(m.get(L.LH_PREFIX + "state.json")).cb]; };
+  const bad = await go('{"error":"bad key"}'), none = await go('{"competitions":[]}'), empty = await go("{}"); ok("#1424 an error in a good envelope is a failure, written down: " + JSON.stringify(bad), bad[0] === false && bad[1] === null && bad[2] === "unexpected_answer" && bad[3].err === "unexpected_answer" && bad[3].oks === 0); ok("#1424 a time without games is none: " + JSON.stringify([none, empty]), [none, empty].every((x) => x[0] === true && x[1] === 0 && x[3].oks === 1)); }
+/* weak tests of the list, part 12 */
+{ const T0 = Date.UTC(2026, 11, 20, 18), day = "2026-12-20", M = 6e4, row = (l) => ({ 225: [[l, 5000, 1, 190, 190]] }), st = F.newStore(), look = (i, at, l) => F.foldPiece(st, { v: 1, src: "cb", at, g: [{ i, t: T0, h: "Boston Celtics", a: "Miami Heat", l: "NBA", li: "basketball-usa-nba", m: row(l) }] }); st.days.set(day, { 555: { t: T0, h: "Boston Celtics", a: "Miami Heat", l: "NBA" } }); st.at.set("555", day);
+  look(1, T0 - 180 * M, 220.5); F.joinCloudbet(st); look(1, T0 - 150 * M, 221.5); look(2, T0 - 120 * M, 221.5); F.joinCloudbet(st); look(2, T0 - 90 * M, 222.5); const b = st.days.get(day)["555"].cb; ok("#2038 the same line under a new number of the bookmaker is no move: " + JSON.stringify(b && b.m[225].mv), !!b && b.n === 4 && JSON.stringify(b.m[225].mv.map((v) => [v[0], v[1]])) === JSON.stringify([[T0 - 180 * M, 220.5], [T0 - 150 * M, 221.5], [T0 - 90 * M, 222.5]])); }
 console.log(`bb line history tests: ${pass} passed, ${fail} failed`); if (fail) process.exit(1);
