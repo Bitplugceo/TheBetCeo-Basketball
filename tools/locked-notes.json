@@ -15740,20 +15740,20 @@
  },
  {
   "n": 1404,
-  "title": "Audit issue 126: only a line of the whole game is read as one",
-  "was": "The fault was in ice hockey. This engine had it right already, but no check said so.",
-  "now": "Only a line of the whole game is read as one: a single period, a half, a quarter or overtime alone is not. The check is the same here.",
+  "title": "Audit issue 126: owner reversal - no period-scope filter in Cloudbet reading",
+  "was": "Batch 25 recorded this engine as already refusing wrong-period submarkets; that refusal was the 27 Dec 2026 Cloudbet fix round, which blanked live market lines (Cleveland vs Washington, only 2H/Q3/Q4 filled) and the owner reversed it the same night.",
+  "now": "Cloudbet submarkets are read as before that round, with only the old team-total lone-quarter guard. Do not reapply a period-scope filter without the owner's fresh order and a live line-fill proof first.",
   "file": "tests/locked-lines.test.mjs",
   "has": [
-   "#126 only a line of the whole game is read as one: a single period, a half, a quarter or overtime alone is not"
+   "#126 owner reversal: Cloudbet submarkets are read as before the 27 Dec 2026 fix round, no period-scope filter"
   ],
   "test": "tests/locked-lines.test.mjs"
  },
  {
   "n": 1405,
-  "title": "Audit issue 127: 5.5 and 5.50 are one line with one over and one under",
+  "title": "Audit issue 127: 5.5 and 5.50 are one line; duplicate selections stand (owner reversal)",
   "was": "The same line written as 5.5 and 5.50 would show twice; Cloudbet does not write it both ways.",
-  "now": "5.5 and 5.50 are one line with one over and one under. Not in American football, tennis, baseball and football: no such part there, or it was right already.",
+  "now": "5.5 and 5.50 are one line (numeric line key, batch 25). Duplicate selections are not deduped: that was part of the 27 Dec 2026 Cloudbet fix round the owner reversed the same night; do not reapply without her fresh order and a live line-fill proof first.",
   "file": "new-worker.js",
   "has": [
    "lineKey = \"hcp=\" + h; /* 5.5 and 5.50 are one line */"
