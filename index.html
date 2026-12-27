@@ -5236,7 +5236,7 @@ var side = /\bover\b/.test(label) ? "over" : /\bunder\b/.test(label) ? "under" :
 if (side) seen[side]++;
 var raw = o.odds != null ? o.odds : o.odd != null ? o.odd : o.price != null ? o.price : o.decimalOdds;
 var v = bbStrictFinite(raw) ? Number(raw) : NaN;
-if (side && Number.isFinite(v) && v > 1 && v < 100) candidates[side].push(v);
+if (side && Number.isFinite(v) && v > 1) candidates[side].push(v);
 });
 [ "over", "under" ].forEach(function(side) {
 if (seen[side] > 1) {
@@ -5324,7 +5324,7 @@ seen[side]++;
 out[side === "home" ? "hid" : "aid"] = String(o.id);
 var raw = o.odds != null ? o.odds : o.odd != null ? o.odd : o.price != null ? o.price : o.decimalOdds;
 var v = bbStrictFinite(raw) ? Number(raw) : NaN;
-if (Number.isFinite(v) && v > 1 && v < 100) out[side] = v;
+if (Number.isFinite(v) && v > 1) out[side] = v;
 });
 if (seen.home !== 1) {
 out.home = null;
