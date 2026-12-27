@@ -1,4 +1,4 @@
-/* 27 Dec 2026: the Cloudbet fix round was reversed by the owner the same night (lines blanked live); this test stands as it stood before that round. Locked notes 1383-1394. */
+/* 27 Dec 2026: the Cloudbet fix round was reversed by the owner the same night (lines blanked live); this test stands as it stood before that round. Locked notes 1383-1394 and 1404-1405. */
 /* Design: the line history of both bookmakers and the final scores. Test data only, shaped like the real replies; everything outside is faked. */
 /* LOCKED NOTE #1156 (LOCKED #1156): issue 2038, the same line under a new number of Cloudbet. */
 /* LOCKED NOTE #1155 (LOCKED #1155): issue 1424, an error in an answer that says all is well. */
