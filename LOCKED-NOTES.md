@@ -7901,3 +7901,9 @@ Before: The engine leaves overtime out of its averages, meetings and 60% rule, t
 Now: The run "overtime" of the backtest plays all stored past games without overtime, with it, and with the average overtime points added, for the number and for the 60% rule. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball only.  
 Where: `tools/overtime-job.mjs`  
 Behaviour test: `tests/bb-overtime.test.mjs`
+
+**#1429 Home advantage of each league: a backtest that can be asked again**  
+Before: The engine gives the home team 2 points in every league. It was never tested against each league's own number.  
+Now: The run "home" of the backtest learns what home is worth from the games before July 2025 and judges 2 points everywhere, one number for all and each league's own number on the games since. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball only.  
+Where: `tools/home-job.mjs`  
+Behaviour test: `tests/bb-home.test.mjs`

@@ -15990,5 +15990,16 @@
    "export function overtimeOf(games) { const m = new Map()"
   ],
   "test": "tests/bb-overtime.test.mjs"
+ },
+ {
+  "n": 1429,
+  "title": "Home advantage of each league: a backtest that can be asked again",
+  "was": "The engine gives the home team 2 points in every league. It was never tested against each league's own number.",
+  "now": "The run \"home\" of the backtest learns what home is worth from the games before July 2025 and judges 2 points everywhere, one number for all and each league's own number on the games since. It only reads and changes no prediction. Asked by the owner on 27 December 2026 for basketball only.",
+  "file": "tools/home-job.mjs",
+  "has": [
+   "export function withHome(game, h) { const form = {};"
+  ],
+  "test": "tests/bb-home.test.mjs"
  }
 ]
