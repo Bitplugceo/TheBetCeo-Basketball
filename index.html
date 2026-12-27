@@ -12408,7 +12408,7 @@ lockOpened({ token: r.token, exp: r.exp });
 } else {
 if (own === true && !r.error && !r.locked && ++pinMissed >= 2) { pinMissed = 0; safeStorage.removeItem(PIN_LEN_KEY); }
 /* LOCKED NOTE #36: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-err.textContent = r.error === "not_the_engines_page" ? "The PIN works only on the engine's own page. Open the engine from your home screen or its own address" : r.error === "pin_not_4_to_8_digits" ? "The PIN saved on the server is not 4 to 8 digits. Save a new one, then try again" : r.error ? "The lock server can't check your PIN right now — try again in a minute" : r.locked || r.retryInMs > 0 ? "Too many wrong PINs — try again in " + Math.ceil(Number(r.retryInMs || 0) / 1e3) + "s" : "Wrong PIN" + (r.triesLeft != null ? " (" + r.triesLeft + " tries before a wait)" : "");
+err.textContent = r.error === "not_the_engines_page" ? "The PIN works only on the engine's own page. Open the engine from your home screen or its own address. This page is " + location.host : r.error === "pin_not_4_to_8_digits" ? "The PIN saved on the server is not 4 to 8 digits. Save a new one, then try again" : r.error ? "The lock server can't check your PIN right now — try again in a minute" : r.locked || r.retryInMs > 0 ? "Too many wrong PINs — try again in " + Math.ceil(Number(r.retryInMs || 0) / 1e3) + "s" : "Wrong PIN" + (r.triesLeft != null ? " (" + r.triesLeft + " tries before a wait)" : "");
 pinEmptied(val);
 }
 return;

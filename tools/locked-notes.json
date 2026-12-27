@@ -12950,5 +12950,17 @@
    "let t = null; try { t = "
   ],
   "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 1153,
+  "title": "The PIN is taken on the Cloudflare address of the engine",
+  "was": "The check of note 1081 knew only the GitHub address and the Worker's own copy. The owner opens the engines from their Cloudflare Pages address, so the right PIN was refused on the owner's own phone as soon as the last 12-hour unlock ended, in all six engines.",
+  "now": "The Cloudflare Pages address of each engine (and its previews) and the GitHub address are the engine's own page. Another website is still refused, also one whose name only looks like ours. The message names the address of the page, so a screenshot tells what is wrong.",
+  "file": "new-worker.js",
+  "has": [
+   "!OWN_PAGES.test(from) && from !== url.origin",
+   "(?:[a-z0-9-]+\\.)?thebetceo-(?:basketball|ice-hockey|american-football|baseball|tennis|football)\\.pages\\.dev)$/"
+  ],
+  "test": "tests/list-fixes.test.mjs"
  }
 ]
