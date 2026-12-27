@@ -1823,8 +1823,9 @@ var CB_MARKET_MAP = {
   "basketball.handicap": { sbId: "223", name: "Handicap", group: "hcp" },
   "basketball.totals": { sbId: "225", name: "Total", group: "total" },
   "basketball.total_period_first_half": { sbId: "68", name: "1st half - total", group: "total" },
-  "basketball.total_period_second_half": { sbId: "90", name: "2nd half - total", group: "total" },
-  "basketball.2nd_half_total": { sbId: "90", name: "2nd half - total", group: "total" },
+  /* LOCKED NOTE #1383: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  "basketball.total_period_second_half": { sbId: "90ot", name: "2nd half - total (incl. overtime)", group: "total", scope: "ot" },
+  "basketball.2nd_half_total": { sbId: "90", name: "2nd half - total", group: "total", scope: "reg" },
   "basketball.team_totals": { sbId: "tt", name: "Team Total", group: "team_total" },
   "basketball.1st_half_team_total": { sbId: "1htt", name: "1st half - team total", group: "team_total" },
   "basketball.quarter_totals": { sbId: "236", name: "Quarter total", group: "quarter_total" }
@@ -2024,8 +2025,9 @@ __name(cbResolveTeamSide, "cbResolveTeamSide");
 function cbOutcome(outcomeKey, group, homeName, awayName) {
   const k = String(outcomeKey == null ? "" : outcomeKey).trim().toLowerCase();
   if (group === "ml" || group === "hcp") {
-    if (k === "home") return { id: "1", desc: homeName, side: "home" };
-    if (k === "away") return { id: "2", desc: awayName, side: "away" };
+    /* LOCKED NOTE #1385: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (k === "home") return { id: group === "hcp" ? "1714" : "1", desc: homeName, side: "home" };
+    if (k === "away") return { id: group === "hcp" ? "1715" : "2", desc: awayName, side: "away" };
     return null;
   }
   if (k === "over") return { id: "12", desc: "Over", side: "over" };
@@ -2096,7 +2098,7 @@ function cbMapMarkets(ev) {
         const o = cbOutcome(s.outcome, cfg.group, homeName, awayName);
         if (!o) return;
         if (!lines[key]) lines[key] = { params: p, isHome: isHome, outcomes: [] };
-        lines[key].outcomes.push({ id: o.id, desc: o.desc, odds: useSuspended ? null : price, status: 0, isActive: 1 });
+        lines[key].outcomes.push({ id: o.id, desc: o.desc, odds: useSuspended ? null : price, status: useSuspended ? 2 : 0, isActive: useSuspended ? 0 : 1 });
       });
       /* Design: the main line of a market is the pair closest to 50/50 while Cloudbet has it open, otherwise the line it lists first (the same rule in all five engines). */
       const mainOf = {};
@@ -2136,7 +2138,9 @@ function cbMapMarkets(ev) {
           name: cfg.name,
           desc: cfg.group === "team_total" ? (L.isHome ? homeName : awayName) : cfg.name,
           specifier: specParts.join("&"),
-          status: 0,
+          status: useSuspended ? 2 : 0,
+          scope: cfg.scope || undefined,
+          provider: "cloudbet",
           group: cfg.group,
           suspended: useSuspended === true,
           cbMain: L.cbMain === true,
@@ -2147,7 +2151,33 @@ function cbMapMarkets(ev) {
       });
     });
   });
-  return out;
+  /* LOCKED NOTE #1384: fixed for good, do not review or change. See LOCKED-NOTES.md.
+     Owner's order of 27 Dec 2026, basketball first: a market Cloudbet listed and then suspended must fill.
+     A new active Cloudbet line for the same market, scope, side and quarter replaces the suspended one;
+     with no active replacement the suspended placeholder stays disabled so SportyBet's fresh copy can fill it. */
+  const cbScopeOf = function (m) { return m.scope || (String(m.id) === "90" ? "reg" : String(m.id) === "90ot" ? "ot" : ""); };
+  const cbSideOf = function (m) { return /^(227|69)$/.test(String(m.id)) ? "home" : /^(228|70)$/.test(String(m.id)) ? "away" : ""; };
+  const cbKeyOf = function (m) { return String(m.id) + "|" + cbScopeOf(m) + "|" + cbSideOf(m) + "|" + ((/quarternr=(\d)/.exec(String(m.specifier || "")) || [])[1] || ""); };
+  const cbPriced = function (m) {
+    if (!m || m.suspended === true || Number(m.status) !== 0) return false;
+    const ids = {};
+    (m.outcomes || []).forEach(function (o) { if (o && Number(o.odds) > 1 && Number(o.isActive) === 1) ids[String(o.id)] = Number(o.odds); });
+    return Object.keys(ids).length >= 2;
+  };
+  const activeKeys = new Set(out.filter(cbPriced).map(cbKeyOf));
+  const kept = out.filter(function (m) { return !(m.suspended === true && activeKeys.has(cbKeyOf(m))); });
+  const bestMain = {};
+  kept.forEach(function (m) {
+    m.cbMain = false;
+    if (!cbPriced(m)) return;
+    const odds = [];
+    const seenIds = {};
+    (m.outcomes || []).forEach(function (o) { if (o && Number(o.odds) > 1 && !seenIds[String(o.id)]) { seenIds[String(o.id)] = 1; odds.push(Number(o.odds)); } });
+    const gap = odds.length >= 2 ? Math.abs(1 / odds[0] - 1 / odds[1]) : Infinity, k = cbKeyOf(m);
+    if (!bestMain[k] || gap < bestMain[k].gap - 1e-9) bestMain[k] = { m: m, gap: gap };
+  });
+  Object.values(bestMain).forEach(function (x) { x.m.cbMain = true; });
+  return kept;
 }
 /* END LOCKED INPUT */
 __name(cbMapMarkets, "cbMapMarkets");
@@ -2907,14 +2937,29 @@ async function bbCbListPage(request, url, env, why, tag) {
   return serve(text, now, "built");
 }
 /* Design: a market Cloudbet does not list for a game (a quarter, a half) is taken from SportyBet's stored copy while that is at most 90 minutes old. A market of one side only when both write the
-   teams in the same order. Cloudbet's own markets are never touched. */
+   teams in the same order. Owner's order of 27 Dec 2026, basketball first: a market Cloudbet listed and then suspended must fill too, so a suspended placeholder never blocks the fill;
+   only an active priced Cloudbet market of the same id, scope, side and quarter does. Filled markets carry their provider, scope and the copy's age. */
 function bbFillMarkets(body, snap) {
   const own = body && Array.isArray(body.markets) ? body.markets : [];
-  if (!own.length || !snap || snap.status !== 200 || !(snap.ageMs <= BB_CB_FALLBACK_AGE_MS) || !body.data) return body;
-  const key = function (m) { return String(m.id) + "|" + ((/quarternr=(\d)/.exec(String(m.specifier || "")) || [])[1] || ""); }, have = new Set(own.map(key));
+  if (!own.length || !snap || snap.status !== 200 || !(snap.ageMs <= BB_CB_FALLBACK_AGE_MS) || !body.data || !snap.body || !snap.body.data) return body;
+  const scopeOf = function (m) { return m.scope || (String(m.id) === "90" ? "reg" : String(m.id) === "90ot" ? "ot" : ""); };
+  const sideOf = function (m) { return /^(227|69)$/.test(String(m.id)) ? "home" : /^(228|70)$/.test(String(m.id)) ? "away" : ""; };
+  const key = function (m) { return String(m.id) + "|" + scopeOf(m) + "|" + sideOf(m) + "|" + ((/quarternr=(\d)/.exec(String(m.specifier || "")) || [])[1] || ""); };
+  const priced = function (m) {
+    if (!m || m.suspended === true || Number(m.status) !== 0) return false;
+    const ids = {};
+    (m.outcomes || []).forEach(function (o) { if (o && Number(o.odds) > 1 && Number(o.isActive) === 1) ids[String(o.id)] = 1; });
+    return Object.keys(ids).length >= 2;
+  };
+  const have = new Set(own.filter(priced).map(key));
   const names = function (d) { return bbSnapNameKey(d.homeTeamName, d.awayTeamName); }, sameOrder = names(body.data) === names(snap.body.data);
-  const more = snap.body.markets.filter(function (m) { return m && !have.has(key(m)) && (sameOrder || /^(225|68|90|236)$/.test(String(m.id))); });
-  if (more.length) body.markets = body.data.markets = own.concat(more);
+  const more = (snap.body.markets || []).filter(function (m) { return m && priced(m) && !have.has(key(m)) && (sameOrder || /^(225|68|90|236)$/.test(String(m.id))); });
+  if (more.length) {
+    const filledKeys = new Set(more.map(key));
+    const kept = own.filter(function (m) { return !(m.suspended === true && filledKeys.has(key(m))); });
+    const tagged = more.map(function (m) { return Object.assign({}, m, { provider: "sportybet", filledFrom: "sportybet-snapshot", fillAgeMs: snap.ageMs, scope: scopeOf(m) || undefined }); });
+    body.markets = body.data.markets = kept.concat(tagged);
+  }
   return body;
 }
 /* LOCKED INPUT bbSportyRoute: owner order, do not change. */
