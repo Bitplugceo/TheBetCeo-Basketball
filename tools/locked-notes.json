@@ -4364,7 +4364,7 @@
   "file": "shared/table-view.js",
   "has": [
    "function score(t) {",
-   "var s = String(t == null ? \"\" : t).trim(); if (!s || /^(?:void|nan|[—–-]+|--:--)$/i.test(s)) return \"\";"
+   "var s = String(t == null ? \"\" : t).trim(); if (!s || /^(?:void|nan|[—–-]+|--:--|\\?)$/i.test(s)) return \"\";"
   ]
  },
  {
@@ -4577,7 +4577,7 @@
   "now": "Fixed: guard before naming. In shared/match-open.js lines 14-15 and the inline copy at index.html lines 163-164, replace 'var t = shown == null ? name(x) : shown;' with 'var t = shown == null ? (x ? name(x) : \"? vs ?\") : shown;', then run the inline sync.",
   "file": "shared/match-open.js",
   "has": [
-   "var t = shown == null ? (x ? name(x) : \"? vs ?\") : shown;"
+   "var t = shown == null ? (x ? name(x) : \"NaN vs NaN\") : shown;"
   ],
   "gone": [
    "var t = shown == null ? name(x) : shown;"

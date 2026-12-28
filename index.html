@@ -99,10 +99,10 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var plus = function (t) { return /^-0(\.0+)?$/.test(t) ? t.slice(1) : Number(t) > 0 ? "+" + t : t; };
   /* Design (owner's order of 28 Dec 2026): a cell without a value shows "NaN", never a dash placeholder; an older record that holds a dash is shown with "NaN" too. This is a locked design choice: an audit must not report "NaN" where a value is missing. */
-  /* LOCKED NOTE #1437: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-  /* LOCKED NOTE #1438: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   var NONE = "NaN";
-  function shown(v) { var t = String(v == null ? "" : v).trim(); return !t || /^(?:nan%?|[—–-]+|--:--)$/i.test(t) ? NONE : t; }
+  function shown(v) { var t = String(v == null ? "" : v).trim(); return !t || /^(?:nan%?|[—–-]+|--:--|\?)$/i.test(t) ? NONE : t; }
   function num(v) { return fin(v) ? Number(v).toFixed(1).replace(/^-(0\.0)$/, "$1") : NONE; }
   /* one decimal; two only where one would read the same as the needed edge although it is not the same */
   function edge(v, need) {
@@ -120,7 +120,7 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   function margin(v, home, away) { if (!fin(v)) return NONE; var x = Number(v); return Math.abs(x) < 0.05 ? "level" : (x > 0 ? home : away) + " by " + Math.abs(x).toFixed(1); }
   /* the score of a settled pick, always "110 - 98"; what an older version saved in its own words is read too */
   function score(t) {
-    var s = String(t == null ? "" : t).trim(); if (!s || /^(?:void|nan|[—–-]+|--:--)$/i.test(s)) return "";
+    var s = String(t == null ? "" : t).trim(); if (!s || /^(?:void|nan|[—–-]+|--:--|\?)$/i.test(s)) return "";
     var m = /^(?:Team [AB] covers|Push)\s*\((\d+)\s*-\s*(\d+)/i.exec(s) || /^(\d+)\s*[-:]\s*(\d+)(?:\s*\(.*\))?$/.exec(s);
     return m ? m[1] + " - " + m[2] : s;
   }
@@ -227,10 +227,10 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   "use strict";
   var going = 0, conf = null;
   var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
-  function name(x) { return (x.home || "?") + " vs " + (x.away || "?"); }
+  function name(x) { var n = function (v) { var t = String(v == null ? "" : v).trim(); return !t || /^(?:nan%?|[—–-]+|--:--|\?)$/i.test(t) ? "NaN" : v; }; return n(x.home) + " vs " + n(x.away); }
   /* the name as a link; shown: the text when it is not simply "home vs away" */
   function link(x, shown) {
-    var t = shown == null ? (x ? name(x) : "? vs ?") : shown; if (!x || !x.league || !(x.id || x.home && x.away)) return esc(t);
+    var t = shown == null ? (x ? name(x) : "NaN vs NaN") : shown; if (!x || !x.league || !(x.id || x.home && x.away)) return esc(t);
     var start = typeof x.start === "number" ? x.start : Date.parse(String(x.start || "")) || Number(x.start) || 0;
     return '<span class="match-open" role="link" tabindex="0" style="cursor:pointer" title="Open the full prediction of this match" data-match-open="' + esc(JSON.stringify({ league: String(x.league), id: String(x.id || ""), home: String(x.home || ""), away: String(x.away || ""), start: start })) + '">' + esc(t) + "</span>";
   }
@@ -30278,13 +30278,13 @@ return o;
 function ensureTrackedPickKeys(pick = {}) {
 const next = g_bbSlimPicks.has(pick) ? { ...pick } : bbTrackerSlimPick(pick);
 if (String(next.resultStatus || "pending").toLowerCase() !== "pending" && !next.snapshot) g_bbSlimPicks.add(next);
-next.homeTeam = next.homeTeam || "—";
-next.awayTeam = next.awayTeam || "—";
+next.homeTeam = !next.homeTeam || next.homeTeam === "—" || next.homeTeam === "–" || next.homeTeam === "-" ? "NaN" : next.homeTeam;
+next.awayTeam = !next.awayTeam || next.awayTeam === "—" || next.awayTeam === "–" || next.awayTeam === "-" ? "NaN" : next.awayTeam;
 next.homeTeamKey = next.homeTeamKey || normalizeTeamName(next.homeTeam);
 next.awayTeamKey = next.awayTeamKey || normalizeTeamName(next.awayTeam);
 next.matchupKey = next.matchupKey || makeTrackedMatchupKey(next);
 next.marketKey = next.marketKey || "other";
-next.marketName = next.marketName || "—";
+next.marketName = !next.marketName || next.marketName === "—" || next.marketName === "–" || next.marketName === "-" ? "NaN" : next.marketName;
 next.side = next.side || "";
 const _edgeUnit = String(next.edgePctUnit || "percent").toLowerCase();
 next.edgePctUnit = [ "fraction", "percent", "percentage_points" ].includes(_edgeUnit) ? _edgeUnit : "percent";
@@ -33198,7 +33198,7 @@ if ([ "win", "loss", "push" ].includes(p.engineResultStatus) && p.engineResultSt
 statusHtml += `<div style="font-size:9px; color:#d91f26; margin-top:2px; font-weight:900;" title="The live in-game calculation disagreed with the final settled result">⚠ MID: ${safeText(String(p.engineResultStatus).toUpperCase())}</div>`;
 }
 }
-return `\n      <tr>\n        <td>${safeText(formatTrackedDate(p.eventDate || p.createdAt))}</td>\n        <td style="font-weight:800; text-transform:uppercase; font-size:10px;">${safeText(String(p.league ? bbTrackerLeagueLabel(p.league) : "NaN").toUpperCase())}</td>\n        <td style="font-weight:900; text-transform:uppercase;">${MatchOpen.link({ league: p.league, id: p.eventId, home: p.homeTeam, away: p.awayTeam, start: p.eventDate }, (p.homeTeam && (p.homeTeam !== "—" && p.homeTeam !== "NaN") ? p.homeTeam : "A") + " vs " + (p.awayTeam && (p.awayTeam !== "—" && p.awayTeam !== "NaN") ? p.awayTeam : "B"))}</td>\n        <td style="font-weight:800;">${safeText(String(p.marketName && p.marketName !== "—" && p.marketName !== "NaN" ? p.marketName : "NaN").split("<")[0].trim())}</td>\n        <td>${safeText(formatPickLine(p))}</td>\n        <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" role="button" tabindex="0" data-sig="${encSig}" style="cursor:pointer;" title="Click to permanently delete this pick">${safeText(bbTableText(p))}</span>${window.bbOnePick && window.bbOnePick.locked(p) ? ' <span class="lock">🔒</span>' : ""}${p.autoPick === true ? ' <span class="bb-auto-badge" title="Predicted automatically by the whole-slate job" style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:8px;border:1px solid currentColor;opacity:0.8;">AUTO</span>' : ""}${bbLineNoteHtml(p)}</td>\n        <td class="conf-none">${safeText(grade)}${typeof window.bbDqChipHtml === "function" ? window.bbDqChipHtml(p) : ""}</td>\n        <td class="${statusClass}"><div class="tracker-status-stack">${statusHtml}</div></td>\n      </tr>\n    `;
+return `\n      <tr>\n        <td>${safeText(formatTrackedDate(p.eventDate || p.createdAt))}</td>\n        <td style="font-weight:800; text-transform:uppercase; font-size:10px;">${p.league ? safeText(String(bbTrackerLeagueLabel(p.league)).toUpperCase()) : '<span style="text-transform:none">NaN</span>'}</td>\n        <td style="font-weight:900; text-transform:uppercase;">${MatchOpen.link({ league: p.league, id: p.eventId, home: p.homeTeam, away: p.awayTeam, start: p.eventDate }, (p.homeTeam && (p.homeTeam !== "—" && p.homeTeam !== "NaN") ? p.homeTeam : "A") + " vs " + (p.awayTeam && (p.awayTeam !== "—" && p.awayTeam !== "NaN") ? p.awayTeam : "B"))}</td>\n        <td style="font-weight:800;">${safeText(String(p.marketName && p.marketName !== "—" && p.marketName !== "NaN" ? p.marketName : "NaN").split("<")[0].trim())}</td>\n        <td>${safeText(formatPickLine(p))}</td>\n        <td style="white-space: nowrap; font-size: 11px;"><span class="tracker-delete-pick-btn" role="button" tabindex="0" data-sig="${encSig}" style="cursor:pointer;" title="Click to permanently delete this pick">${safeText(bbTableText(p))}</span>${window.bbOnePick && window.bbOnePick.locked(p) ? ' <span class="lock">🔒</span>' : ""}${p.autoPick === true ? ' <span class="bb-auto-badge" title="Predicted automatically by the whole-slate job" style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:8px;border:1px solid currentColor;opacity:0.8;">AUTO</span>' : ""}${bbLineNoteHtml(p)}</td>\n        <td class="conf-none">${safeText(grade)}${typeof window.bbDqChipHtml === "function" ? window.bbDqChipHtml(p) : ""}</td>\n        <td class="${statusClass}"><div class="tracker-status-stack">${statusHtml}</div></td>\n      </tr>\n    `;
 }).join("");
 try {
 const _open = window.__bbTrackerOpenSettle || {};
@@ -63665,7 +63665,7 @@ return all.filter(function(g) {
 return g && [ "pending", "error", "nodata", "noline", "gone" ].indexOf(g.status) >= 0 && (ctx.running || g.status !== "pending"); /* what failed stays in the table with its reason when the run is over */
 }).map(function(g) {
 var st = g.status === "pending" ? "PENDING" : g.status === "error" ? "ERROR" : g.status === "noline" ? "NO LINES — SKIPPED" : g.status === "gone" ? "DROPPED" : "NO DATA";
-return '<tr class="apStatusRow"><td>' + esc(fmtTime(g)) + "</td><td>" + esc(g.leagueLabel || g.league || "NaN") + "</td><td>" + esc((g.home || "?") + " vs " + (g.away || "?")) + '</td><td colspan="4" style="opacity:.65">' + st + (g.err ? " · " + esc(g.err) : "") + "</td><td>NaN</td></tr>";
+return '<tr class="apStatusRow"><td>' + esc(fmtTime(g)) + "</td><td>" + esc(g.leagueLabel || g.league || "NaN") + "</td><td>" + esc((g.home || "NaN") + " vs " + (g.away || "NaN")) + '</td><td colspan="4" style="opacity:.65">' + st + (g.err ? " · " + esc(g.err) : "") + "</td><td>NaN</td></tr>";
 });
 }
 ctx.shown = groups.length;
@@ -75468,7 +75468,7 @@ hq: "Highest Quarter O/U",
 lq: "Lowest Quarter O/U"
 };
 const k = String(mk || "").toLowerCase().trim();
-return labels[k] || String(mk && mk !== "—" && mk !== "–" ? mk : "NaN").toUpperCase();
+return labels[k] || (mk && !/^(?:nan%?|[—–-]+|--:--|\?)$/i.test(String(mk).trim()) ? String(mk).toUpperCase() : "NaN");
 }
 let bbWaitingGamesEnabled = false;
 async function bbRenderWaitingGames(force) {
@@ -75567,7 +75567,7 @@ recs.push({
 isPend: !res,
 html: '<tr>' +
 '<td>' + esc(formatTrackedDate(Number(g.t) || 0)) + '</td>' +
-'<td style="font-weight:800; text-transform:uppercase; font-size:10px;">' + esc(String(typeof bbTrackerLeagueLabel === "function" && g.l ? bbTrackerLeagueLabel(g.l) : (g.n || g.l || "NaN")).toUpperCase()) + '</td>' +
+'<td style="font-weight:800; text-transform:uppercase; font-size:10px;">' + (g.l || g.n ? esc(String(typeof bbTrackerLeagueLabel === "function" && g.l ? bbTrackerLeagueLabel(g.l) : (g.n || g.l)).toUpperCase()) : '<span style="text-transform:none">NaN</span>') + '</td>' +
 '<td style="font-weight:900; text-transform:uppercase;">' + esc(String(g.a || "A") + " vs " + String(g.b || "B")) + '</td>' +
 '<td style="font-weight:800;">' + esc(bbWaitingGamesMarketLabel(m.k)) + '</td>' +
 '<td>' + esc(typeof formatPickLine === "function" ? formatPickLine({ line: m.ln }) : (m.ln != null ? String(m.ln) : "NaN")) + '</td>' +
@@ -79472,7 +79472,7 @@ return "<th>" + esc(h) + "</th>";
 function renderTab() {
 var st = stats();
 var pct = function(x) {
-return x == null ? "NaN" : Math.round(x * 1e3) / 10 + "%";
+return x == null || !isFinite(x) ? "NaN" : Math.round(x * 1e3) / 10 + "%";
 };
 var h = '<div class="el-card"><div class="el-k">Shadow ledger — vetoed picks, settled for real</div>';
 h += '<p class="el-p">Every pick the rule on the meetings turned into NO PLAY is logged here and settled against the real result. "Would-win rate" is how often the veto threw away a pick that would have won — if it stays high, the veto is costing good picks. Trap-gate blocks are logged in the same ledger.</p>';
