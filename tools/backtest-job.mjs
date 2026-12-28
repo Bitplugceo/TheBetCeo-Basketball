@@ -54,7 +54,7 @@ async function runFill() {
 }
 /* facts beside the formula: [count, sum, sum of squares] by name */
 const note = (o, k, v) => { if (!isFinite(v)) return; const x = o[k] || (o[k] = [0, 0, 0]); x[0]++; x[1] += v; x[2] += v * v; }, join = (to, from) => { for (const k of Object.keys(from)) { const x = to[k] || (to[k] = [0, 0, 0]); from[k].forEach((v, i) => { x[i] += v; }); } return to; };
-const read = (x) => { if (!x) return null; const [n, a, b] = x, mean = a / n; return [r3(mean), r3(Math.sqrt(Math.max(0, b / n - mean * mean) / n)), n]; }, tell = (x) => { const y = read(x); return y ? y[0] + " +-" + y[1] + " (" + y[2] + ")" : "-"; };
+const read = (x) => { if (!x) return null; const [n, a, b] = x, mean = a / n; return [r3(mean), r3(Math.sqrt(Math.max(0, b / n - mean * mean) / n)), n]; }, tell = (x) => { const y = read(x); return y ? y[0] + " +-" + y[1] + " (" + y[2] + ")" : "NaN"; };
 export function factsOf(o, t) {
   const { g, live, rest, level, real } = t, neutral = g[8] & 1, reg = [g[4], g[5]].map((v) => v.reduce((x, y) => x + y, 0)), block = t.block ? "later" : "earlier", now = Math.abs(real[0] - live.A - live.B), tired = t.game.form.ft.x || [0, 0];
   note(o, "total with overtime less formula", real[0] - live.A - live.B); note(o, "total without overtime less formula", reg[0] + reg[1] - live.A - live.B); note(o, "share of games with overtime", g[8] & 2 ? 1 : 0);
@@ -72,7 +72,7 @@ if (!isMainThread && workerData && workerData.replay) {
   for (const ut of workerData.replay) try { const file = await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"), facts = {}, r = replay(file, rules, (t) => factsOf(facts, t), SETTINGS.concat(workerData.older)); parentPort.postMessage({ ut, keys: file.keys || [], r, facts }); } catch (e) { parentPort.postMessage({ ut, why: String(e && e.message || e) }); }
 }
 
-const cfgText = (c) => "g " + c.g + ", own attack " + c.wOff + ", head-to-head " + c.hCap + ", newer games " + (c.lam || 0) + ", last " + c.window, r3 = (x) => Math.round(x * 1000) / 1000, sig = (x) => (x ? r3(x.d) + " +-" + r3(x.se) : "-");
+const cfgText = (c) => "g " + c.g + ", own attack " + c.wOff + ", head-to-head " + c.hCap + ", newer games " + (c.lam || 0) + ", last " + c.window, r3 = (x) => Math.round(x * 1000) / 1000, sig = (x) => (x ? r3(x.d) + " +-" + r3(x.se) : "NaN");
 async function runReplay() {
   const at = Date.now(), store = openStore(), index = await store.json(SS_PREFIX + "index.json"); if (!index) throw new Error("no past seasons are stored yet");
   /* settings now live or on trial that were proven under an older formula are judged as well */

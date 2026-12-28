@@ -81,7 +81,7 @@ if (require.main === module) {
   if (o.json) console.log(JSON.stringify(r, null, 2));
   else {
     console.log("Auto-pause simulation : " + r.runs + " runs x " + r.picksPerRun + " picks, " + r.picksPerDay + "/day, minimum win rate " + r.minWinRate + ", seed " + r.seed);
-    r.results.forEach((x) => console.log("win rate " + x.trueWinRate.toFixed(3) + " : paused " + x.pausedWithinWindow + " · median first pause pick " + (x.medianFirstPausePick == null ? "-" : x.medianFirstPausePick) + " · played " + x.meanPicksPlayed + " · held back " + x.meanPicksHeldBack + " · reopens " + x.meanReopens + " · paused at end " + x.pausedAtEnd));
+    r.results.forEach((x) => console.log("win rate " + x.trueWinRate.toFixed(3) + " : paused " + x.pausedWithinWindow + " · median first pause pick " + (x.medianFirstPausePick == null ? "NaN" : x.medianFirstPausePick) + " · played " + x.meanPicksPlayed + " · held back " + x.meanPicksHeldBack + " · reopens " + x.meanReopens + " · paused at end " + x.pausedAtEnd));
   }
 }
 module.exports = { loadEdgeLab, simulate, oneRun };

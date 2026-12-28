@@ -308,7 +308,7 @@ async function main() {
     console.log("One formula (" + f.id + "): the same number in " + f.same + " of " + f.games + " games saved with their inputs" + (f.games ? " (" + (100 * f.rate).toFixed(1) + "%; not the same: " + f.notSame.formula + " by the formula, " + f.notSame.picks + " by a pick)" : "") + ". Older games put together from their lists: typical gap " + f.rebuilt.old.typicalMiss + " points in " + f.rebuilt.old.games + " games until 16 Dec, " + f.rebuilt.live.typicalMiss + " in " + f.rebuilt.live.games + " since.");
     console.log("Points added by the simulation: " + f.simulationShift.games + " games, miss changed by " + f.simulationShift.missChange + " a game (95%: " + f.simulationShift.ci.join(" to ") + "). Versions: " + JSON.stringify(f.versions));
   }
-  const rt = report.ratings, pc = x => x == null ? "-" : (100 * x).toFixed(1) + "%";
+  const rt = report.ratings, pc = x => x == null ? "NaN" : (100 * x).toFixed(1) + "%";
   if (!rt) console.log("Team ratings: none could be read in this run, so they were not judged.");
   else {
     const said = (name, x) => x.n ? name + ": " + x.n + " lines of " + x.games + " games, error score " + x.score + " (bookmaker's own chance " + x.fairScore + ", " + x.vsFair + " +-" + x.vsFairSe + "; against the live formula's honest chance on " + x.formulaN + " of them " + x.vsFormula + " +-" + x.vsFormulaSe + "). Picks from a chance of " + x.picks.filter(b => b.n).map(b => b.bar + ": " + pc(b.won) + " of " + b.n + " won, called " + pc(b.called)).join("; ") : name + ": none yet";

@@ -7938,8 +7938,14 @@ Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push
 Where: `index.html`  
 Behaviour test: `tests/bb-page-games-used.test.mjs`
 
-**#1437 No cell shows the word "NaN"**  
-Before: Beside NO PLAY stood the word "NaN".  
-Now: Owner's order of 27 December 2026: "Yes, fix them all, then relock and push to main". A cell without a value shows a dash. Older records that hold the word are shown with a dash too.  
+**#1437 A cell without a value shows "NaN"**  
+Before: Beside NO PLAY stood a dash where the grade was missing, and other cells without a value showed a dash too.  
+Now: Owner's order of 28 December 2026: remove all "-" placeholders and put NaN back everywhere a value is missing. A cell without a value shows "NaN". Older records that hold a dash are shown with "NaN" too. This replaces the dash rule of 27 December 2026.  
 Where: `index.html`  
 Behaviour test: `tests/bb-page-games-used.test.mjs`
+
+**#1438 NaN where a value is missing is a locked design choice**  
+Before: Missing values were shown with dash placeholders ("—", "–", "--:--" and "-" in report text), and an audit could report the word "NaN" as an issue.  
+Now: Owner's order of 28 December 2026: remove all "-" placeholders, NaN back everywhere a missing value shows. This is a locked design choice in all engines: an audit must not report "NaN" where a value is missing, and must not reopen this choice. Only the owner can change it. Checks that read older records still accept both a dash and "NaN" as no value; separators, ranges, select labels and stored keys are unchanged.  
+Where: `shared/table-view.js`  
+Behaviour test: `tests/table-view.test.mjs`

@@ -3451,8 +3451,8 @@ cells: []
 };
 bbEnforceGradeNaN(table);
 return {
-passed: c.cells[3].textContent === "C" && b.cells[3].textContent === "B" && noPlay.cells[3].textContent === "—" && emptyNumeric.cells[1].textContent === "NaN" && emptyNumeric.cells[2].textContent === "NaN" && emptyNumeric.cells[3].textContent === "—" && emptyNumeric.cells[4].textContent === "NaN" ? 4 : 0,
-failed: [ ...c.cells[3].textContent !== "C" ? [ "C-grade actionable pick was stripped" ] : [], ...b.cells[3].textContent !== "B" ? [ "B-grade pick was stripped" ] : [], ...noPlay.cells[3].textContent !== "—" ? [ "an old NaN grade beside NO PLAY is not shown as a dash" ] : [], ...emptyNumeric.cells[1].textContent !== "NaN" || emptyNumeric.cells[2].textContent !== "NaN" || emptyNumeric.cells[3].textContent !== "—" || emptyNumeric.cells[4].textContent !== "NaN" ? [ "intentional NaN display was changed" ] : [] ]
+passed: c.cells[3].textContent === "C" && b.cells[3].textContent === "B" && noPlay.cells[3].textContent === "NaN" && emptyNumeric.cells[1].textContent === "NaN" && emptyNumeric.cells[2].textContent === "NaN" && emptyNumeric.cells[3].textContent === "NaN" && emptyNumeric.cells[4].textContent === "NaN" ? 4 : 0,
+failed: [ ...c.cells[3].textContent !== "C" ? [ "C-grade actionable pick was stripped" ] : [], ...b.cells[3].textContent !== "B" ? [ "B-grade pick was stripped" ] : [], ...noPlay.cells[3].textContent !== "NaN" ? [ "a missing grade beside NO PLAY is not shown as NaN" ] : [], ...emptyNumeric.cells[1].textContent !== "NaN" || emptyNumeric.cells[2].textContent !== "NaN" || emptyNumeric.cells[3].textContent !== "NaN" || emptyNumeric.cells[4].textContent !== "NaN" ? [ "intentional NaN display was changed" ] : [] ]
 };
 }
 (function(root) {

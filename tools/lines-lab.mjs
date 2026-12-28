@@ -21,10 +21,10 @@ export function measure(games, laterFrom, wait = 4 * 3600) {
     for (const q of g.moves || []) { const k = q.k, c = mv.get(k) || (mv.set(k, [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]), mv.get(k)), x = q.own - q.first, y = q.last - q.first, s = c[side]; s[0]++; s[1] += x * y; s[2] += x * x; if (y) { s[3]++; if (x * y > 0) s[4]++; } }
   }
   const text = []; for (const m of [...M.values()].sort((x, y) => (x.k < y.k ? -1 : x.k > y.k ? 1 : x.w - y.w))) {
-    const two = (f) => [0, 1].map((s) => (m.n[s] ? f(s) : "-")).join(" | "); text.push(m.k + ", " + (m.w ? "last" : "first") + " line: " + m.n.join(" | ") + " games. Loss of our number " + two((s) => (m.own[s] / m.n[s]).toFixed(4)) + ", bookmaker " + two((s) => (m.book[s] / m.n[s]).toFixed(4)) + ", honest " + two((s) => (m.honest[s] / m.n[s]).toFixed(4)) + ". Trust " + two((s) => m.part[s].raw.toFixed(2) + " +-" + m.part[s].se.toFixed(2)) + ", in use now " + m.live.k.toFixed(2));
+    const two = (f) => [0, 1].map((s) => (m.n[s] ? f(s) : "NaN")).join(" | "); text.push(m.k + ", " + (m.w ? "last" : "first") + " line: " + m.n.join(" | ") + " games. Loss of our number " + two((s) => (m.own[s] / m.n[s]).toFixed(4)) + ", bookmaker " + two((s) => (m.book[s] / m.n[s]).toFixed(4)) + ", honest " + two((s) => (m.honest[s] / m.n[s]).toFixed(4)) + ". Trust " + two((s) => m.part[s].raw.toFixed(2) + " +-" + m.part[s].se.toFixed(2)) + ", in use now " + m.live.k.toFixed(2));
     FROM.forEach((f, i) => { if (m.from[i][0].n + m.from[i][1].n) text.push("    honest from " + pc(f) + ": " + m.from[i].map(tell).join(" | ")); }); OWN.forEach((f, i) => { if (m.alone[i][0].n + m.alone[i][1].n) text.push("    our number alone from " + pc(f, 0) + ": " + m.alone[i].map(tell).join(" | ")); });
   }
   /* LOCKED NOTE #958: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-  for (const [k, c] of mv) text.push(k + ", from the first line to the last: " + c.map((s) => (s[0] ? s[0] + " games, " + s[3] + " moved, " + (s[3] ? pc(s[4] / s[3]) : "-") + " toward our number; it moves by " + (s[2] ? (s[1] / s[2]).toFixed(3) : "-") + " of our difference" : "-")).join(" | "));
+  for (const [k, c] of mv) text.push(k + ", from the first line to the last: " + c.map((s) => (s[0] ? s[0] + " games, " + s[3] + " moved, " + (s[3] ? pc(s[4] / s[3]) : "NaN") + " toward our number; it moves by " + (s[2] ? (s[1] / s[2]).toFixed(3) : "NaN") + " of our difference" : "NaN")).join(" | "));
   return { text, markets: M };
 }

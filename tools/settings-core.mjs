@@ -149,7 +149,7 @@ export function addTo(a, b) { for (const k of Object.keys(b.tally)) { const x = 
 export const newProof = () => ({ tally: {}, rule: {}, bet: {} });
 
 /* what is printed; totals only */
-const f3 = (x, d = 3) => (x >= 0 ? "+" : "") + x.toFixed(d), pc = (v) => (v && v[0] ? v[0] + " won " + (100 * v[1] / v[0]).toFixed(1) + "%" + (Math.abs(v[2] / v[0] - 0.5) > 1e-6 ? " of " + (100 * v[2] / v[0]).toFixed(1) + "% due" : "") + " (" + ((v[1] - v[2]) / Math.sqrt(0.25 * v[0])).toFixed(1) + ")" : "-");
+const f3 = (x, d = 3) => (x >= 0 ? "+" : "") + x.toFixed(d), pc = (v) => (v && v[0] ? v[0] + " won " + (100 * v[1] / v[0]).toFixed(1) + "%" + (Math.abs(v[2] / v[0] - 0.5) > 1e-6 ? " of " + (100 * v[2] / v[0]).toFixed(1) + "% due" : "") + " (" + ((v[1] - v[2]) / Math.sqrt(0.25 * v[0])).toFixed(1) + ")" : "NaN");
 export function tellSettings(C, parts, say = console.log) {
   const root = (x, n) => Math.sqrt(Math.max(0, x) / Math.max(1, n));
   for (let p = 0; p < parts.length; p++) for (let s = 0; s < 2; s++) {
@@ -165,7 +165,7 @@ export function tellSettings(C, parts, say = console.log) {
 export function tellChoice(picks, l, parts, say = console.log) { for (const [i, q] of picks.entries()) say("  " + parts[q.p] + (q.s ? ", margin" : ", total") + ", " + (q.kind === "form" ? "without ratings" : "with ratings") + ": " + q.name + (q.name === "ratings alone" ? "" : "; " + cfgText(CFG[q.c])) + "; weights " + SETS[q.name].map((x, j) => INPUT[x] + " " + q.w[j].toFixed(2)).join(", ") + (l ? "; a league is held to all leagues by " + (l[i] > 1e8 ? "everything (own weights do not help)" : l[i] + " games") : "")); }
 export function tellProof(title, r, parts, say = console.log, only = null) {
   for (const k of Object.keys(r.tally).sort()) { const [p, s] = k.split("|").map(Number), t = r.tally[k]; if (only && !only.includes(k) || t.n < 60) continue; /* the older formula stands beside the app only where it had a number: elsewhere the two are the same and say nothing */
-    const N = (i, j) => (i === 10 || j === 10 ? t.o : t.n), se = (i, j) => Math.sqrt(t.dd[Math.max(i, j) * W + Math.min(i, j)]) / N(i, j), vs = (i, j) => { if (!N(i, j)) return "-"; const d = (t.m[j] - t.m[i]) / N(i, j), e = se(i, j); return f3(d) + " (" + (e ? (d / e).toFixed(1) : "0") + ")"; };
+    const N = (i, j) => (i === 10 || j === 10 ? t.o : t.n), se = (i, j) => Math.sqrt(t.dd[Math.max(i, j) * W + Math.min(i, j)]) / N(i, j), vs = (i, j) => { if (!N(i, j)) return "NaN"; const d = (t.m[j] - t.m[i]) / N(i, j), e = se(i, j); return f3(d) + " (" + (e ? (d / e).toFixed(1) : "0") + ")"; };
     say(title + " " + parts[p] + (s ? " margin" : " total") + ", " + t.n + " games: app " + (t.m[0] / t.n).toFixed(3) + "; nearer than the app by: " + WAYS.map((w, i) => (i ? w + " " + vs(i, 0) + (i === 10 && t.o && t.o < t.n ? " on " + t.o + " games" : "") : "")).filter(Boolean).join(" | ") + " || settings beside ratings " + vs(7, 2) + ", mixed-up against average " + vs(9, 1)); }
 }
 export function tellRules(r, say = console.log) {

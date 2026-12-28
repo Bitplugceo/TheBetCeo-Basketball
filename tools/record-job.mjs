@@ -5,7 +5,7 @@
      3. what is still open in the tracker, and how much of it stands beside the main line.
    CF_TOKEN=... CF_ACC=... node tools/record-job.mjs [days of lines, 2] */
 import { createRequire } from "module"; import { fileURLToPath } from "url"; import path from "path"; import { openStore } from "./r2-store.mjs"; import { engineUser, newest, readSlate } from "./ready-job.mjs"; import { LH_PREFIX, LH_MAIN, LH_CLOSED, LH_NO_PRICE } from "../worker/bb-line-history.js";
-const E = createRequire(import.meta.url)("../shared/bb-evidence-engine.js"), day = (ms) => new Date(ms).toISOString().slice(0, 10), pct = (a, b) => (b ? ((100 * a) / b).toFixed(1) + "%" : "-"), num = (x) => (x === null || x === undefined || x === "" || !Number.isFinite(Number(x)) ? null : Number(x));
+const E = createRequire(import.meta.url)("../shared/bb-evidence-engine.js"), day = (ms) => new Date(ms).toISOString().slice(0, 10), pct = (a, b) => (b ? ((100 * a) / b).toFixed(1) + "%" : "NaN"), num = (x) => (x === null || x === undefined || x === "" || !Number.isFinite(Number(x)) ? null : Number(x));
 
 /* the line closest to 50/50, as bbSportyMainLine in the page takes it. rows: [line, chance of OVER x 10000, marks] */
 export function balanced(rows) { const p = rows.filter((r) => !(r[2] & LH_NO_PRICE)), use = p.length ? p : rows.filter((r) => r[2] & LH_MAIN); if (!use.length) return middle(rows.map((r) => r[0])); const b = use.reduce((a, r) => (Math.abs(r[1] - 5000) < Math.abs(a[1] - 5000) ? r : a)); return Number.isInteger(b[0]) ? b[0] + 0.5 : b[0]; }

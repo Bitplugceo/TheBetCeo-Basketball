@@ -1905,7 +1905,7 @@
   "now": "Each experiment says what it tested and how it did.",
   "file": "index.html",
   "has": [
-   "? \"advanced stats: weight \" + esc(e.chosenW == null ? \"—\" : e.chosenW) + \" vs current \" + esc(e.currentW == null ? \"—\" : e.currentW) + (e.validation && e.validation[0] ? \" · best validation Δerror \" + esc(e.validation[0].valDelta) : \"\")",
+   "? \"advanced stats: weight \" + esc(e.chosenW == null ? \"NaN\" : e.chosenW) + \" vs current \" + esc(e.currentW == null ? \"NaN\" : e.currentW) + (e.validation && e.validation[0] ? \" · best validation Δerror \" + esc(e.validation[0].valDelta) : \"\")",
    "\" vs current \" + (e.experiment === \"edge_threshold_mult\" ? \"x\" : \"\") + esc(e.currentThreshold"
   ]
  },
@@ -3613,7 +3613,7 @@
   "now": "One pick has one win chance everywhere. (Since 26 Dec 2026 a chance that is no number shows a line, issue 1631.)",
   "file": "index.html",
   "has": [
-   "lines.push(\"   \" + marketLabel(b, g) + \": \" + pickLabel(b, g) + \" · \" + (b.grade ? \"grade \" + b.grade + \" · \" : \"\") + (fin(b.win) ? Math.round(Number(b.win) * 100) + \"%\" : \"—\"));"
+   "lines.push(\"   \" + marketLabel(b, g) + \": \" + pickLabel(b, g) + \" · \" + (b.grade ? \"grade \" + b.grade + \" · \" : \"\") + (fin(b.win) ? Math.round(Number(b.win) * 100) + \"%\" : \"NaN\"));"
   ]
  },
  {
@@ -4364,7 +4364,7 @@
   "file": "shared/table-view.js",
   "has": [
    "function score(t) {",
-   "var s = String(t == null ? \"\" : t).trim(); if (!s || /^(void|nan)$/i.test(s)) return \"\";"
+   "var s = String(t == null ? \"\" : t).trim(); if (!s || /^(?:void|nan|[—–-]+|--:--)$/i.test(s)) return \"\";"
   ]
  },
  {
@@ -10494,7 +10494,7 @@
   "now": "It is read as a number, or left out. The other engines do not show it.",
   "file": "index.html",
   "has": [
-   "const nA = diag.netA != null && diag.netA !== \"\" && Number.isFinite(Number(diag.netA)) ? (Number(diag.netA) > 0 ? \"+\" : \"\") + Number(diag.netA).toFixed(1) : \"—\";"
+   "const nA = diag.netA != null && diag.netA !== \"\" && Number.isFinite(Number(diag.netA)) ? (Number(diag.netA) > 0 ? \"+\" : \"\") + Number(diag.netA).toFixed(1) : \"NaN\";"
   ],
   "test": "tests/list-fixes.test.mjs"
  },
@@ -10813,7 +10813,7 @@
   "now": "It shows a dash, not a broken number. The other engines do not have this lab.",
   "file": "tools/lines-lab.mjs",
   "has": [
-   "(s[2] ? (s[1] / s[2]).toFixed(3) : \"-\")"
+   "(s[2] ? (s[1] / s[2]).toFixed(3) : \"NaN\")"
   ],
   "test": "tests/list-fixes.test.mjs"
  },
@@ -12244,7 +12244,7 @@
   "now": "It shows a line, never NaN%. Football copies its slip in another way.",
   "file": "index.html",
   "has": [
-   "(fin(b.win) ? Math.round(Number(b.win) * 100) + \"%\" : \"—\")"
+   "(fin(b.win) ? Math.round(Number(b.win) * 100) + \"%\" : \"NaN\")"
   ],
   "test": "tests/list-fixes.test.mjs"
  },
@@ -13862,7 +13862,7 @@
   "now": "The test sees it now: why.",
   "file": "tests/table-view.test.mjs",
   "has": [
-   "#1810 why: a grade nobody knows is a dash, no chance is no chance"
+   "#1810 why: a grade nobody knows is NaN, no chance is no chance"
   ],
   "test": "tests/table-view.test.mjs"
  },
@@ -16103,13 +16103,24 @@
  },
  {
   "n": 1437,
-  "title": "No cell shows the word \"NaN\"",
-  "was": "Beside NO PLAY stood the word \"NaN\".",
-  "now": "Owner's order of 27 December 2026: \"Yes, fix them all, then relock and push to main\". A cell without a value shows a dash. Older records that hold the word are shown with a dash too.",
+  "title": "A cell without a value shows \"NaN\"",
+  "was": "Beside NO PLAY stood a dash where the grade was missing, and other cells without a value showed a dash too.",
+  "now": "Owner's order of 28 December 2026: remove all \"-\" placeholders and put NaN back everywhere a value is missing. A cell without a value shows \"NaN\". Older records that hold a dash are shown with \"NaN\" too. This replaces the dash rule of 27 December 2026.",
   "file": "index.html",
   "has": [
-   "const _confDisplay = isNoPlay ? \"—\" : TableView.shown(confText);"
+   "const _confDisplay = isNoPlay ? \"NaN\" : TableView.shown(confText);"
   ],
   "test": "tests/bb-page-games-used.test.mjs"
+ },
+ {
+  "n": 1438,
+  "title": "NaN where a value is missing is a locked design choice",
+  "was": "Missing values were shown with dash placeholders (\"—\", \"–\", \"--:--\" and \"-\" in report text), and an audit could report the word \"NaN\" as an issue.",
+  "now": "Owner's order of 28 December 2026: remove all \"-\" placeholders, NaN back everywhere a missing value shows. This is a locked design choice in all engines: an audit must not report \"NaN\" where a value is missing, and must not reopen this choice. Only the owner can change it. Checks that read older records still accept both a dash and \"NaN\" as no value; separators, ranges, select labels and stored keys are unchanged.",
+  "file": "shared/table-view.js",
+  "has": [
+   "var NONE = \"NaN\";"
+  ],
+  "test": "tests/table-view.test.mjs"
  }
 ]
