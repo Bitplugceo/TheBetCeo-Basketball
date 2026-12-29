@@ -3,6 +3,9 @@ const CACHE = ENGINE + "-app-v2";
 const OWN_OLD = ["bb-engine-", "bb-app-"];
 const MIRROR = "https://thebetceo-engine.ridwantunde636.workers.dev/app-mirror/";
 const SCOPE_PATH = new URL(self.registration ? self.registration.scope : "./", self.location.href).pathname;
+/* Design: under basketball's address the other sports stand in folders of their own, each with its own worker and its own copy: the worker of the whole address leaves them alone */
+const SIDES = /^\/(ice-hockey|american-football|tennis|baseball|football)(\/|$)/;
+function mine(u) { return u.pathname.indexOf(SCOPE_PATH) === 0 && !(SCOPE_PATH === "/" && SIDES.test(u.pathname)); }
 
 /* Design: The page opens from the copy on this device; a small check asks whether it changed, and only a new version is downloaded. */
 const WAIT_MS = 1500, TAG_HEADER = "X-App-Tag", MIN_PAGE = 2000;
@@ -84,10 +87,12 @@ self.addEventListener("activate", (e) => {
     await self.clients.claim();
   })());
 });
+function sorry(why) { return new Response("<!doctype html><meta name=viewport content='width=device-width'><body style='font-family:-apple-system,sans-serif;padding:40px;text-align:center'><h3>Could not load the engine</h3>" + why + "<button onclick='location.reload()'>Try again</button>", { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } }); }
 self.addEventListener("fetch", (e) => {
   const req = e.request; if (req.method !== "GET") return;
   const u = new URL(req.url);
-  if (u.origin !== self.location.origin || u.pathname.indexOf(SCOPE_PATH) !== 0) return;
+  if (u.origin !== self.location.origin) return;
+  if (!mine(u)) { if (req.mode === "navigate" && u.pathname.indexOf(SCOPE_PATH) === 0) e.respondWith(fetch(req).catch(() => sorry("<p>No connection, and this sport was not opened on this phone yet.</p><p><a href='/'>Back to basketball</a></p>"))); return; }
   e.respondWith((async () => {
     try { return await openFile(e, u); }
     catch (err) {
@@ -95,7 +100,7 @@ self.addEventListener("fetch", (e) => {
       if (c) return c;
       if (req.mode === "navigate") { const home = await caches.match(keyOf(new URL(SCOPE_PATH, self.location.href))); if (home) return home; }
       else return new Response("", { status: err && err.status || 503 }); /* a picture or a list that is missing says so; the page "Could not load" is for the page alone */
-      return new Response("<!doctype html><meta name=viewport content='width=device-width'><body style='font-family:-apple-system,sans-serif;padding:40px;text-align:center'><h3>Could not load the engine</h3><p>No connection and no saved copy yet.</p><button onclick='location.reload()'>Try again</button>", { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } });
+      return sorry("<p>No connection and no saved copy yet.</p>");
     }
   })());
 });
@@ -119,7 +124,7 @@ self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const c of all) { if (new URL(c.url).origin === self.location.origin && new URL(c.url).pathname.indexOf(SCOPE_PATH) === 0 && "focus" in c) return c.focus(); }
+    for (const c of all) { if (new URL(c.url).origin === self.location.origin && mine(new URL(c.url)) && "focus" in c) return c.focus(); }
     return self.clients.openWindow(SCOPE_PATH);
   })());
 });
