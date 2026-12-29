@@ -38,13 +38,13 @@ let asked = [], refuse = () => false;
 const srv = http.createServer((req, res) => { const parts = []; req.on("data", (c) => parts.push(c)); req.on("end", async () => {
   const u = new URL(req.url, "http://w.test"), ids = u.pathname === "/learn-sync/v1/batches" && u.searchParams.get("ids") ? u.searchParams.get("ids").split(",") : null;
   if (ids) { asked.push(ids); if (refuse(ids)) { res.writeHead(503); return res.end("error code: 1102"); } }
-  if (/^\/lock\/v1\/(unlock|check)$/.test(u.pathname)) { res.writeHead(200); return res.end('{"ok":true,"configured":false}'); }
+  if (/^\/lock\/v1\/(unlock|check)$/.test(u.pathname)) { res.writeHead(200); return res.end('{"ok":true,"configured":true,"token":"t","exp":4102444800000}'); }
   const r = await W.fetch(new Request(u, { method: req.method, headers: req.headers, body: parts.length ? Buffer.concat(parts) : undefined }), env, { waitUntil() {} });
   res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer()));
 }); });
 await new Promise((r) => srv.listen(0, "127.0.0.1", r));
 const url = "http://127.0.0.1:" + srv.address().port, get = async (q) => { const r = await fetch(url + "/learn-sync/v1/batches?" + q, { headers: { "X-Engine-User": U } }); return { s: r.status, j: JSON.parse(await r.text()) }; };
-const run = () => new Promise((res) => { asked = []; const p = spawn(process.execPath, [new URL("../tools/evidence-job.js", import.meta.url).pathname], { env: Object.assign({}, process.env, { BB_WORKER_URL: url, BB_ENGINE_USER: U, BB_ENGINE_PIN: "", BB_EVIDENCE_OUT: "", BB_EVIDENCE_RETRY_MS: "1" }) }); let out = ""; p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (out += d)); p.on("close", (code) => res({ code, out })); });
+const run = () => new Promise((res) => { asked = []; const p = spawn(process.execPath, [new URL("../tools/evidence-job.js", import.meta.url).pathname], { env: Object.assign({}, process.env, { BB_WORKER_URL: url, BB_ENGINE_USER: U, BB_ENGINE_PIN: "0000", BB_EVIDENCE_OUT: "", BB_EVIDENCE_RETRY_MS: "1" }) }); let out = ""; p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (out += d)); p.on("close", (code) => res({ code, out })); });
 const base = () => { const e = store.get("evidence/v1/" + U + "/base.json.gz"); return e ? Object.keys(JSON.parse(zlib.gunzipSync(Buffer.from(e.v))).batches).length : 0; };
 {
   const a = rec(3), b = rec(4); put("bad1", "not a record"); const r = await get("ids=" + [a.id, "gone1", "bad1", b.id].join(","));

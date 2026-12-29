@@ -25,7 +25,7 @@ function mock(extra) {
     let body = []; req.on("data", (c) => body.push(c)); req.on("end", () => {
       const u = new URL(req.url, "http://x"); log.push(req.method + " " + u.pathname);
       const json = (o, code) => { res.writeHead(code || 200, { "Content-Type": "application/json" }); res.end(typeof o === "string" ? o : JSON.stringify(o)); };
-      if (/^\/lock\/v1\/(unlock|check)$/.test(u.pathname)) return json({ ok: true, configured: false });
+      if (/^\/lock\/v1\/(unlock|check)$/.test(u.pathname)) return json({ ok: true, configured: true, token: "t", exp: 4102444800000 });
       if (u.pathname === "/learn-sync/v1/batches" && u.searchParams.get("list")) return json({ ok: true, ids: Object.keys(batches), up: state.keepBase ? Object.fromEntries(Object.keys(batches).map((id) => [id, 1000])) : {} });
       if (u.pathname === "/learn-sync/v1/batches") return json({ ok: true, rows: u.searchParams.get("ids").split(",").map((id) => ({ batch: batches[id] })) });
       if (u.pathname === "/cloud-sync" && state.picks) return json({ ok: true, state: { activePicks: [], archivedPicks: state.picks } });
@@ -44,7 +44,7 @@ function mock(extra) {
 }
 function runJob(url, env) {
   return new Promise((res) => {
-    const p = spawn(process.execPath, [new URL("../tools/evidence-job.js", import.meta.url).pathname], { env: Object.assign({}, process.env, { BB_WORKER_URL: url, BB_ENGINE_USER: "TEST_USER_KEY", BB_ENGINE_PIN: "", BB_EVIDENCE_OUT: "" }, env) });
+    const p = spawn(process.execPath, [new URL("../tools/evidence-job.js", import.meta.url).pathname], { env: Object.assign({}, process.env, { BB_WORKER_URL: url, BB_ENGINE_USER: "TEST_USER_KEY", BB_ENGINE_PIN: "0000", BB_EVIDENCE_OUT: "" }, env) });
     let out = ""; p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (out += d)); p.on("close", (code) => res({ code, out }));
   });
 }
