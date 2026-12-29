@@ -18425,7 +18425,7 @@
   "n": 1648,
   "title": "Round 2 issue 862: The page says that overtime is left out of the past scores",
   "was": "Only a small note deep in the page said so.",
-  "now": "The boxes say \"regulation\", and a line above them explains it.",
+  "now": "The boxes say \"regulation\", and a small line at the end of Market Lines explains it.",
   "file": "index.html",
   "has": [
    "History and projections are regulation only (overtime left out)."

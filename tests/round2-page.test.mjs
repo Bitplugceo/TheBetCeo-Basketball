@@ -85,5 +85,6 @@ const pin = await low.evaluate(async () => { const wait = () => new Promise((r) 
   const flow = [...o.classList].filter((x) => x.startsWith("v4-")); flow.forEach((x) => o.classList.remove(x)); const own = getComputedStyle(o).overflowY; flow.forEach((x) => o.classList.add(x)); await wait();
   o.scrollTop = 0; scrollTo(0, 0); await wait(); const top = c.getBoundingClientRect().top >= 0; o.scrollTop = 1e4; scrollTo(0, 1e4); await wait(); return [own, top, c.getBoundingClientRect().height > innerHeight, seen(b)]; });
 same("#267 on a short screen the PIN screen can be scrolled from its top to the button", pin, ["auto", true, true, true]);
+await on("#862 the line about overtime is small and belongs to Market Lines: shut with it, open with it", () => { const n = document.querySelector(".scope-note"), s = n.closest(".section"), seen = () => n.offsetHeight > 0, was = s.className; s.classList.remove("locked"); s.classList.add("collapsed"); const shut = seen(); s.classList.remove("collapsed"); const o = seen(), px = parseFloat(getComputedStyle(n).fontSize); s.className = was; return [s.id, shut, o, px]; }, ["marketSection", false, true, 10]);
 same("no error on the page", errs, []); await browser.close();
 console.log("round 2 on the page: " + good + " passed, " + bad + " failed"); process.exit(bad ? 1 : 0);

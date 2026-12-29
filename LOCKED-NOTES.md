@@ -9202,7 +9202,7 @@ Behaviour test: `tests/round2-page.test.mjs`
 
 **#1648 Round 2 issue 862: The page says that overtime is left out of the past scores**  
 Before: Only a small note deep in the page said so.  
-Now: The boxes say "regulation", and a line above them explains it.  
+Now: The boxes say "regulation", and a small line at the end of Market Lines explains it.  
 Where: `index.html`  
 Behaviour test: `tests/round2-page.test.mjs`
 
