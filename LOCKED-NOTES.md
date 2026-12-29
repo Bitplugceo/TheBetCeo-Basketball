@@ -12801,7 +12801,7 @@ Behaviour test: `tests/round2.test.mjs`
 
 **#2248 Round 2 issue 720: Only the engines' own pages may read the server's answers in a browser**  
 Before: Any website could read them if it had the key.  
-Now: The server names the page that asks, and only when it is one of the engines' pages. The public copy of the app stays open to all.  
+Now: The server names the page that asks, and only when it is one of the engines' pages. The hourly robots, which open the page on their own machine (127.0.0.1), count as our own. The public copy of the app stays open to all.  
 Where: `new-worker.js`  
 Behaviour test: `tests/round2.test.mjs`
 
