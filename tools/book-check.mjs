@@ -10,7 +10,7 @@ const LINE_NO = { ft: "225", h1: "68", h2: "90", team_a: "227", team_b: "228", h
 export function look(row, answer, viaNumber) {
   const d = answer && (answer.data || answer), picks = (row.markets || []).filter((m) => m && /^(OVER|UNDER)\b/i.test(String(m.pick || ""))), out = { picks: picks.length, line: 0, from: !d || !Array.isArray(d.markets) ? "no answer" : /snapshot/i.test(String(answer.provider || d.provider || "")) ? "SportyBet" : "Cloudbet", viaNumber };
   /* LOCKED NOTE #640: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-  if (out.from !== "no answer") for (const m of picks) if (d.markets.some((x) => (!LINE_NO[m.marketKey] || String(x.id) === LINE_NO[m.marketKey]) && (!/^q[1-4]$/.test(m.marketKey) || (/(?:^|[|&])quarternr=(\d)/.exec(String(x.specifier || "")) || [])[1] === m.marketKey[1]) && new RegExp("(^|[|&])total=" + String(m.line).replace(".", "\\.") + "([|&]|$)").test(String(x.specifier || "")))) out.line++;
+  if (out.from !== "no answer") for (const m of picks) if (LINE_NO[m.marketKey] && m.line != null && m.line !== "" && d.markets.some((x) => (String(x.id) === LINE_NO[m.marketKey]) && (!/^q[1-4]$/.test(m.marketKey) || (/(?:^|[|&])quarternr=(\d)/.exec(String(x.specifier || "")) || [])[1] === m.marketKey[1]) && Number((/(?:^|[|&])total=([\d.]+)(?=[|&]|$)/.exec(String(x.specifier || "")) || [])[1]) === Number(m.line))) out.line++;
   return out;
 }
 async function run() {

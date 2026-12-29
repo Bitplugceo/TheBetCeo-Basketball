@@ -19,7 +19,8 @@ export function meetOk(list, line, side, size = R.MEETINGS) { const c = R.count(
 /* what each way does with one game at one line: 1 a pick on `side`, by our numbers from ten and from five games. lists: a side -> the teams' games seen from it; met: the meetings the same way; at: the line seen from it */
 export function picks(n10, n5, line, see) {
   const one = (n) => { const side = n > line ? 1 : -1, v = see(side), m = meetOk(v.met, v.line, v.word), m5 = meetOk(v.met, v.line, v.word, 5), a = formOk(v.teams, v.line, v.word, 10), b = formOk(v.teams, v.line, v.word, 5); return { side, gap: Math.abs(n - line), m, m5, a, b }; }, x = one(n10), y = one(n5);
-  return [[x, x.m && x.a], [x, x.m && x.b], [y, y.m && y.a], [y, y.m && y.b], [x, x.m], [y, y.m], [x, x.m && x.a && !x.b], [x, x.m && x.b && !x.a], [x, x.m5 && x.a]];
+  /* LOCKED NOTE #1745: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  return [[x, x.m && x.a], [x, x.m && x.b], [y, y.m && y.a], [y, y.m && y.b], [x, x.m], [y, y.m], [x, x.m && x.a && !x.b], [x, x.m && x.b && !x.a], [x, x.m5 && x.a]].map(([w, yes]) => [w, yes && w.gap > 0]);
 }
 /* how one market of a game looks from one side. A handicap is seen from the picked team, so it is always OVER */
 export function view(t, key, line) {

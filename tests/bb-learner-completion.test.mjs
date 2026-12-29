@@ -163,7 +163,7 @@ function thrRec(i, edge, win, start, league) {
   const later = parent.filter((r) => r.league !== "tg").map((r) => Object.assign(Object.create(Object.getPrototypeOf(r)), r, { eventMs: cut + 30 * DAY + r.eventMs - T0, actual: r.actual + 300, eventKey: r.eventKey + "-later" }));
   const p2 = E.projectionPrior(parent.concat(later), "tg", cut, 220, 10, champion, grid, (r) => r.observed && r.gateOk && r.series && r.seriesDepth >= 5);
   ok(JSON.stringify(p1.deltas) === JSON.stringify(p2.deltas) && p1.events === p2.events, "games after the training cut-off (even wildly different ones) leave the prior unchanged");
-  const expectEv = new Set(parent.filter((r) => (r.league === "p1" || r.league === "p2") && r.eventMs <= cut).map((r) => r.eventKey)).size;
+  const expectEv = new Set(parent.filter((r) => (r.league === "p1" || r.league === "p2") && r.eventMs < cut).map((r) => r.eventKey)).size;
   const twice = parent.concat(parent.filter((r) => r.league === "p1"));
   const p3 = E.projectionPrior(twice, "tg", cut, 220, 10, champion, grid, (r) => r.observed && r.gateOk && r.series && r.seriesDepth >= 5);
   ok(p1.events === expectEv && p3.events === expectEv, "the prior counts each parent game once, before the cut-off only (" + p1.events + " = " + expectEv + ", rows given twice: " + p3.events + ")");

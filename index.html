@@ -225,7 +225,7 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
    x = { league, id, home, away, start } */
 (function (root, make) { var m = make(root); if (typeof module === "object" && module.exports) module.exports = m; root.MatchOpen = m; })(typeof window !== "undefined" ? window : globalThis, function (root) {
   "use strict";
-  var going = 0, conf = null;
+  var going = 0, conf = null, untold = false; /* untold: a run was paused and nobody said so yet */
   var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   function name(x) { var n = function (v) { var t = String(v == null ? "" : v).trim(); return !t || /^(?:nan%?|[—–-]+|--:--|\?)$/i.test(t) ? "NaN" : v; }; return n(x.home) + " vs " + n(x.away); }
   /* the name as a link; shown: the text when it is not simply "home vs away" */
@@ -245,21 +245,22 @@ window.DATA_QUALITY_CFG = { full: "5 or more for each", thin: "few" };
   async function open(x) {
     if (!conf || !x) return false; var my = ++going;
     if (x.start > 0 && x.start <= Date.now()) { say(name(x) + " has started or is over. Its prediction page is only open before the start."); return false; }
-    var paused = conf.leave(); say("Opening " + name(x) + "…", true);
+    var paused = conf.leave() || untold, PAUSED = "The Auto Parlay run is paused. Open Auto Parlay and tap Resume to go on.", tail = paused ? " " + PAUSED : ""; untold = paused; say("Opening " + name(x) + "…", true);
     try {
       for (var i = 0; i < 100 && conf.busy && conf.busy(); i++) await wait(200);
       if (my !== going) return false;
       /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-      if (conf.busy && conf.busy()) { say("The engine is still working on another match. Try " + name(x) + " again in a moment."); return false; }
+      if (conf.busy && conf.busy()) { say("The engine is still working on another match. Try " + name(x) + " again in a moment." + tail); untold = false; return false; }
       var ok = false, days = [dayOf(x.start), 0, 1].filter(function (d, n, all) { return d >= 0 && all.indexOf(d) === n; }), last = null;
       for (var k = 0; k < days.length && !ok; k++) { try { await conf.load(x, days[k]); ok = choose(root.document.getElementById("fixtureSelect"), x); } catch (e) { last = e; } if (my !== going) return false; }
-      if (!ok) { say(name(x) + " is not in the match list right now. Try again in a minute." + (last ? " (" + String(last && last.message || last).slice(0, 80) + ")" : "")); return false; }
+      if (!ok) { say(name(x) + " is not in the match list right now. Try again in a minute." + (last ? " (" + String(last && last.message || last).slice(0, 80) + ")" : "") + tail); untold = false; return false; }
       await conf.run(); if (my !== going) return false;
       var t = root.document.getElementById("results"); for (var w = 0; w < 200 && t && !(t.offsetHeight && t.rows && t.rows.length > 1) && my === going; w++) await wait(200);
       /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-      if (my !== going) return false; if (t && !(t.offsetHeight && t.rows && t.rows.length > 1)) { say("The prediction is not ready yet. Tap Run."); return false; } say(paused ? "The Auto Parlay run is paused. Open Auto Parlay and tap Resume to go on." : ""); if (t && t.scrollIntoView) t.scrollIntoView({ block: "center", behavior: "smooth" });
+      if (my !== going) return false; if (paused && t && !(t.offsetHeight && t.rows && t.rows.length > 1)) { say("The prediction is not ready yet. Tap Run." + tail); untold = false; return false; }
+      if (t && !(t.offsetHeight && t.rows && t.rows.length > 1)) { say("The prediction is not ready yet. Tap Run."); return false; } say(paused ? PAUSED : ""); untold = false; if (t && t.scrollIntoView) t.scrollIntoView({ block: "center", behavior: "smooth" });
       return true;
-    } catch (e) { if (my === going) say(name(x) + " could not be opened: " + String(e && e.message || e).slice(0, 120)); return false; }
+    } catch (e) { if (my === going) { say(name(x) + " could not be opened: " + String(e && e.message || e).slice(0, 120) + tail); untold = false; } return false; }
   }
   /* chooses a match in the list of the home page by its number, else by both names */
   function choose(sel, x) {
@@ -79959,7 +79960,8 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     S.forEach(function (w) { for (var i = 0; i < L.length; i++) if (!used[i] && same(w, L[i])) { used[i] = 1; hit++; break; } });
     var extra = L.filter(function (_w, i) { return !used[i]; });
     if (hit && (extra.some(function (w) { return OTHER[w]; }) || S.some(function (w) { return OTHER[w] && !L.some(function (x) { return same(w, x); }); }))) return -1;
-    if (S.length < L.length && S.every(function (w) { return OTHER[w]; })) return 0.3; /* "Southern" alone is not "Southern Utah" */
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (S.length === 1 && S.length < L.length && S.every(function (w) { return OTHER[w]; })) return 0.3; /* "Southern" alone is not "Southern Utah" */
     if (hit === S.length) return S.length === L.length ? 0.95 : 0.9;
     var strong = S.filter(function (w) { return w.length >= 4 && !OTHER[w] && L.some(function (x) { return same(w, x); }); }).length;
     return strong ? Math.max(0.3, 0.75 * hit / S.length) : 0;
@@ -80684,7 +80686,6 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
 
   function tierOf(nVerifiedEvents) {
     if (nVerifiedEvents >= TIERS.promotion) return "PROMOTION_READY";
-    if (nVerifiedEvents >= TIERS.validation) return "VALIDATION_READY";
     if (nVerifiedEvents >= TIERS.research) return "RESEARCH_READY";
     return "COLLECTING";
   }
@@ -80702,8 +80703,8 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     }
     var reasonTotals = {};
     rows.forEach(function (r) {
-      [["league", r.league + "|*|" + r.market, r.league, null],
-       ["comp", r.league + "|" + (r.competitionId || "?") + "|" + r.market, r.league, r.competitionId]].forEach(function (lv) {
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      [["league", r.league + "|*|" + r.market, r.league, null]].concat(r.competitionId == null || r.competitionId === "" ? [] : [["comp", r.league + "|" + r.competitionId + "|" + r.market, r.league, r.competitionId]]).forEach(function (lv) {
         var s = bucket(lv[1], lv[2], lv[3], r.market);
         s.rows++;
         s.events[r.eventKey] = 1;
@@ -81186,7 +81187,8 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
   function parentLeagues(parentRows, localLeague, cutoffMs, localMeanActual, keep) {
     var by = {}, excluded = {};
     (parentRows || []).forEach(function (r) {
-      if (r.league === localLeague || !(r.eventMs <= cutoffMs) || !keep(r)) return;
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (r.league === localLeague || !(r.eventMs < cutoffMs) || !keep(r)) return;
       (by[r.league] || (by[r.league] = [])).push(r);
     });
     var ok = {};
@@ -81243,7 +81245,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
   var ACCEPTANCE = {
     projection: "candidate != incumbent; selected on TRAIN only; VALIDATION: paired per-game absolute-error difference vs the incumbent, 95% clustered-bootstrap CI below 0, mean gain >= " + 0.10 + " pts, Holm across the shortlist, then Holm across every scope tested this run and alpha spending across repeated looks; FORWARD: mean difference below 0 on >= 20 later games; >= 120 verified events to be VALIDATED, >= 120 to start a live canary",
     advanced: "same as projection, for the advanced-stats blend weight (incumbent = live weight, 0 when none)",
-    threshold: "PLAY, threshold-blocked and auto-paused picks only; candidate must beat incumbent on validation and forward settled line outcomes (+1 win, -1 loss, 0 push); chronological splits and multiple-testing controls remain active",
+    threshold: "PLAY, threshold-blocked and auto-paused picks only; candidate must beat incumbent on validation and forward settled line outcomes (win +(1-m)/m with m=0.55, loss -1, push 0); chronological splits and multiple-testing controls remain active",
     thrmult: "same as threshold, on the edge in multiples of each league's own threshold (incumbent = live multiplier, 1 when none)"
   };
   function stampExperiment(res, kind, used, incumbent, split) {
@@ -81316,7 +81318,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     var valTests = shortlist.map(function (s) {
       var d = pairedDiffs(split.validation, s.cfg);
       var bs = clusteredBootstrap(d, { seed: scopeLabel + "|val|" + s.id });
-      return { id: s.id, cfg: s.cfg, trainDelta: round(s.trainDelta, 3), parentDelta: round(s.parentDelta, 3), shrunkDelta: round(s.shrunkDelta, 3), localWeight: round(s.localWeight, 3), valN: bs.n, valDelta: round(bs.mean, 3), valCI: [round(bs.lo, 3), round(bs.hi, 3)], p: pNotBetter(d) };
+      return { id: s.id, cfg: s.cfg, trainDelta: round(s.trainDelta, 3), parentDelta: s.parentDelta == null ? null : round(s.parentDelta, 3), shrunkDelta: round(s.shrunkDelta, 3), localWeight: round(s.localWeight, 3), valN: bs.n, valDelta: round(bs.mean, 3), valCI: [round(bs.lo, 3), round(bs.hi, 3)], p: pNotBetter(d) };
     });
     var family = valTests.length;
     var adj = holm(valTests.map(function (x) { return x.p; }));
@@ -81952,7 +81954,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
     var ev = entry.evidence || {};
     if (entry.kind === "thrmult") return "Edge threshold: " + scopeWho(entry.scope) + " now uses " + entry.value + "x each league's own; validation gain " + (ev.gainPerEvent == null ? "?" : ev.gainPerEvent) + " score per game on unseen games, forward gain " + (ev.forwardGain == null ? "?" : ev.forwardGain) + ".";
     if (entry.kind === "threshold") return "Edge threshold for " + entry.scope + " changed to " + entry.value + " points: validation gain " + (ev.gainPerEvent == null ? "?" : ev.gainPerEvent) + " score per game on unseen games; held on the forward games.";
-    if (entry.kind === "advanced") return "Advanced stats: " + scopeWho(entry.scope) + " projection now uses " + round(entry.value * 100, 0) + "% of the advanced-stats projection; error on unseen games lower by " + (ev.valDelta == null ? "?" : Math.abs(ev.valDelta)) + " points per game.";
+    if (entry.kind === "advanced") return "Advanced stats: " + scopeWho(entry.scope) + " projection now uses " + round(entry.value * 100, 0) + "% of the advanced-stats projection; error on unseen games lower by " + (ev.forwardDelta == null ? "an amount not measured yet, in" : round(-ev.forwardDelta, 3)) + " points per game (on the games after the choice).";
     var c = entry.cfg || {};
     return "Projection blend for " + entry.scope + " set to Last-" + c.window + ", offence weight " + c.wOff + ", H2H cap " + c.hCap + ", recency lambda " + (c.lam || 0) + (c.f === 2 ? ", distance from the league average counted " + 2 * c.g + " times" : "") + "." + (ev.past ? " On " + ev.past.n + " past games" + (ev.past.league ? " of the league" : "") + " it was " + Math.abs(ev.past.d) + " points a game nearer." : "");
   }
@@ -82151,7 +82153,7 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
       var isThr = kind === "threshold" || kind === "thrmult", best = (ex.validation && ex.validation.filter ? ex.validation.filter(function (x) { return x.id === ex.candidate; })[0] : null) || {};
       var evidence = isThr
         ? { events: ex.events, validationN: ex.validation && ex.validation.n, validationHitRate: ex.validation && ex.validation.hitRate, gainPerEvent: ex.validation && ex.validation.gainPerEvent, gainCI: ex.validation && ex.validation.gainCI, p: ex.test && ex.test.p, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardHitRate: ex.forward && ex.forward.hitRate, forwardGain: ex.forward && ex.forward.gainPerEvent }
-        : { events: ex.events, valN: best.valN, valDelta: best.valDelta, valCI: best.valCI, pHolm: best.pHolm, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardDelta: ex.forward && ex.forward.delta };
+        : { events: ex.events, valN: best.valN, valDelta: best.valDelta, valCI: best.valCI, pHolm: best.pHolm, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardDelta: ex.forward && ex.forward.delta, gain: ex.forward && ex.forward.delta != null ? -ex.forward.delta : null, gainBasis: "forward games, not used for the choice; valDelta is the number it was chosen by" };
       if (pv) evidence.past = { n: pv.n, d: pv.d, se: pv.se, league: pv.league };
       var version = e.nextVersion || 1;
       e.nextVersion = version + 1;
@@ -84009,7 +84011,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   }
   /* the page stopped waiting: the server may have made the code all the same */
   function noAnswer(e) { return e && e.refused !== true && (e.name === "AbortError" || /abort|timed out/i.test(String(e.message || ""))) ? new Error("the server did not answer in time, so it is not known whether a code was made") : e; }
-  function keyOf(v) { var k = v && v.book || {}; return [k.eventId, k.marketId, k.specifier, k.outcomeId].join("|"); }
+  function keyOf(v) { var k = v && v.book || {}; return [String(k.eventId == null ? "" : k.eventId).replace(/^sr:match:/i, ""), k.marketId, bare(k.specifier).replace("#", String(lineIn(k.specifier))), k.outcomeId].join("|"); }
   function digits(v) { return (/(\d+)$/.exec(String(v || "")) || [])[1] || ""; }
   /* === the line has moved === */
   var LINE = /((?:^|[|&;,\s])(?:total|hcp|handicap)\s*=\s*)([+-]?\d+(?:\.\d+)?)/i;

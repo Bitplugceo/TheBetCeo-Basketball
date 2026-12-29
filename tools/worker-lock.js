@@ -1,10 +1,11 @@
 "use strict";
 /* no request may wait without end */
 const fetch = (url, opt) => globalThis.fetch(url, Object.assign({ signal: AbortSignal.timeout(120000) }, opt));
-async function workerLockToken(base) {
+async function workerLockToken(base, onCall) {
   const pin = String(process.env.BB_ENGINE_PIN || "").trim();
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
+      if (onCall) onCall();
       const res = await fetch(base + "/lock/v1/unlock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: pin }) });
       const j = await res.json().catch(() => null);
       if (j && j.configured === false) { console.log("Worker PIN lock: not configured on the Worker (no token needed)."); return null; }

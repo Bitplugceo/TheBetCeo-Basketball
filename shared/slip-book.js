@@ -38,7 +38,7 @@
   }
   /* the page stopped waiting: the server may have made the code all the same */
   function noAnswer(e) { return e && e.refused !== true && (e.name === "AbortError" || /abort|timed out/i.test(String(e.message || ""))) ? new Error("the server did not answer in time, so it is not known whether a code was made") : e; }
-  function keyOf(v) { var k = v && v.book || {}; return [k.eventId, k.marketId, k.specifier, k.outcomeId].join("|"); }
+  function keyOf(v) { var k = v && v.book || {}; return [String(k.eventId == null ? "" : k.eventId).replace(/^sr:match:/i, ""), k.marketId, bare(k.specifier).replace("#", String(lineIn(k.specifier))), k.outcomeId].join("|"); }
   function digits(v) { return (/(\d+)$/.exec(String(v || "")) || [])[1] || ""; }
   /* === the line has moved === */
   var LINE = /((?:^|[|&;,\s])(?:total|hcp|handicap)\s*=\s*)([+-]?\d+(?:\.\d+)?)/i;

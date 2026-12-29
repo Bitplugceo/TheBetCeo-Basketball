@@ -18,10 +18,12 @@ for (const [name, file] of COPIES) {
   if (x < 0 || y < x || out.indexOf(b, x + 1) >= 0 || out.indexOf(e, y + 1) >= 0) throw new Error("index.html must hold exactly one copy of " + file);
   if (out.slice(x, y + e.length) !== text) { off.push(file); out = out.slice(0, x) + text + out.slice(y + e.length); }
 }
-if (process.argv.includes("--check")) { console.log(off.length ? "inline copies OUT OF SYNC: " + off.join(", ") : "inline engine in sync"); process.exit(off.length ? 1 : 0); }
+/* LOCKED NOTE #1744: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const lost = (() => { const own = fs.readFileSync(__filename, "utf8"); return fs.readdirSync(path.join(root, "shared")).filter((n) => n.endsWith(".js") && !own.includes('"' + n + '"')); })();
+if (process.argv.includes("--check")) { console.log(off.length ? "inline copies OUT OF SYNC: " + off.join(", ") : "inline engine in sync"); if (lost.length) console.error("not copied into index.html, name it in tools/sync-inline-engine.js: " + lost.join(", ")); process.exit(off.length || lost.length ? 1 : 0); }
 if (off.length) fs.writeFileSync(htmlPath, out);
 console.log(off.length ? "inline copies synced: " + off.join(", ") : "inline engine already in sync");
 
 /* a file that stands in shared/ but is not named above would never reach the page: say so */
 /* LOCKED NOTE #1026: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-{ const own = fs.readFileSync(__filename, "utf8"), lost = fs.readdirSync(path.join(root, "shared")).filter((n) => n.endsWith(".js") && !own.includes('"' + n + '"')); if (lost.length) { console.error("not copied into index.html, name it in tools/sync-inline-engine.js: " + lost.join(", ")); process.exit(1); } }
+{ if (lost.length) { console.error("not copied into index.html, name it in tools/sync-inline-engine.js: " + lost.join(", ")); process.exit(1); } }

@@ -36,7 +36,7 @@ function lab(rows, nowMs) {
     signOfHandicap: (() => { const h = all.filter(q => q.market === "handicap" && q.play); return { n: h.length, sideFitsEdge: h.filter(q => (q.edge > 0 ? 1 : -1) === q.side).length }; })(),
     byType: table(all, q => q.type, both),
     byMarket: table(done, q => q.market, l => { const m = l.map(q => q.miss).sort((a, b) => a - b), e = l.map(q => q.edge), n = l.length, me = e.reduce((a, b) => a + b, 0) / n;
-      return Object.assign(both(l), { lean: r3(me), edgeSd: r3(Math.sqrt(e.reduce((t, v) => t + (v - me) * (v - me), 0) / n)), missMean: r3(m.reduce((a, b) => a + b, 0) / n), missMedian: r3(m[n >> 1]), aboveLine: r3(l.filter(q => q.miss > 0).length / Math.max(1, l.filter(q => q.miss !== 0).length)) }); }),
+      return Object.assign(both(l), { lean: r3(me), edgeSd: r3(Math.sqrt(e.reduce((t, v) => t + (v - me) * (v - me), 0) / n)), missMean: r3(m.reduce((a, b) => a + b, 0) / n), missMedian: r3(n % 2 ? m[n >> 1] : (m[n / 2 - 1] + m[n / 2]) / 2), aboveLine: r3(l.filter(q => q.miss > 0).length / Math.max(1, l.filter(q => q.miss !== 0).length)) }); }),
     pooled: both(done), leaguesTakenOut: slope(done, q => q.market + "|" + q.league),
     betweenLeagues: slope(done.map(q => { const l = done.filter(o => o.market === q.market && o.league === q.league); return Object.assign({}, q, { edge: l.reduce((t, o) => t + o.edge, 0) / l.length }); })),
     plays: both(done.filter(q => q.play)), notPlayed: both(done.filter(q => !q.play)),
@@ -59,6 +59,8 @@ function lab(rows, nowMs) {
     out.ways[name] = { all: E.honestScore(w.judged), plays: E.honestScore(w.judged.filter(x => x.row.play)), trust: t };
     if (name === "per market and league") { out.spread = Object.fromEntries(Object.entries(w.params.spread).map(([k, v]) => [k, r3(v)])); out.leagueTrust = Object.keys(w.params.trust).filter(k => k.includes("|")).length; }
   });
+  /* how many groups were looked at: among many, a few always look good by luck */
+  out.cellsCompared = ["byType", "byMarket", "byEdgeSize", "byFormula", "byLeagueSize", "byMonth"].reduce((n, k) => n + Object.keys(out[k] || {}).length, 0);
   return out;
 }
 module.exports = { lab, slope };

@@ -520,7 +520,6 @@
 
   function tierOf(nVerifiedEvents) {
     if (nVerifiedEvents >= TIERS.promotion) return "PROMOTION_READY";
-    if (nVerifiedEvents >= TIERS.validation) return "VALIDATION_READY";
     if (nVerifiedEvents >= TIERS.research) return "RESEARCH_READY";
     return "COLLECTING";
   }
@@ -538,8 +537,8 @@
     }
     var reasonTotals = {};
     rows.forEach(function (r) {
-      [["league", r.league + "|*|" + r.market, r.league, null],
-       ["comp", r.league + "|" + (r.competitionId || "?") + "|" + r.market, r.league, r.competitionId]].forEach(function (lv) {
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      [["league", r.league + "|*|" + r.market, r.league, null]].concat(r.competitionId == null || r.competitionId === "" ? [] : [["comp", r.league + "|" + r.competitionId + "|" + r.market, r.league, r.competitionId]]).forEach(function (lv) {
         var s = bucket(lv[1], lv[2], lv[3], r.market);
         s.rows++;
         s.events[r.eventKey] = 1;
@@ -1022,7 +1021,8 @@
   function parentLeagues(parentRows, localLeague, cutoffMs, localMeanActual, keep) {
     var by = {}, excluded = {};
     (parentRows || []).forEach(function (r) {
-      if (r.league === localLeague || !(r.eventMs <= cutoffMs) || !keep(r)) return;
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (r.league === localLeague || !(r.eventMs < cutoffMs) || !keep(r)) return;
       (by[r.league] || (by[r.league] = [])).push(r);
     });
     var ok = {};
@@ -1079,7 +1079,7 @@
   var ACCEPTANCE = {
     projection: "candidate != incumbent; selected on TRAIN only; VALIDATION: paired per-game absolute-error difference vs the incumbent, 95% clustered-bootstrap CI below 0, mean gain >= " + 0.10 + " pts, Holm across the shortlist, then Holm across every scope tested this run and alpha spending across repeated looks; FORWARD: mean difference below 0 on >= 20 later games; >= 120 verified events to be VALIDATED, >= 120 to start a live canary",
     advanced: "same as projection, for the advanced-stats blend weight (incumbent = live weight, 0 when none)",
-    threshold: "PLAY, threshold-blocked and auto-paused picks only; candidate must beat incumbent on validation and forward settled line outcomes (+1 win, -1 loss, 0 push); chronological splits and multiple-testing controls remain active",
+    threshold: "PLAY, threshold-blocked and auto-paused picks only; candidate must beat incumbent on validation and forward settled line outcomes (win +(1-m)/m with m=0.55, loss -1, push 0); chronological splits and multiple-testing controls remain active",
     thrmult: "same as threshold, on the edge in multiples of each league's own threshold (incumbent = live multiplier, 1 when none)"
   };
   function stampExperiment(res, kind, used, incumbent, split) {
@@ -1152,7 +1152,7 @@
     var valTests = shortlist.map(function (s) {
       var d = pairedDiffs(split.validation, s.cfg);
       var bs = clusteredBootstrap(d, { seed: scopeLabel + "|val|" + s.id });
-      return { id: s.id, cfg: s.cfg, trainDelta: round(s.trainDelta, 3), parentDelta: round(s.parentDelta, 3), shrunkDelta: round(s.shrunkDelta, 3), localWeight: round(s.localWeight, 3), valN: bs.n, valDelta: round(bs.mean, 3), valCI: [round(bs.lo, 3), round(bs.hi, 3)], p: pNotBetter(d) };
+      return { id: s.id, cfg: s.cfg, trainDelta: round(s.trainDelta, 3), parentDelta: s.parentDelta == null ? null : round(s.parentDelta, 3), shrunkDelta: round(s.shrunkDelta, 3), localWeight: round(s.localWeight, 3), valN: bs.n, valDelta: round(bs.mean, 3), valCI: [round(bs.lo, 3), round(bs.hi, 3)], p: pNotBetter(d) };
     });
     var family = valTests.length;
     var adj = holm(valTests.map(function (x) { return x.p; }));
@@ -1788,7 +1788,7 @@
     var ev = entry.evidence || {};
     if (entry.kind === "thrmult") return "Edge threshold: " + scopeWho(entry.scope) + " now uses " + entry.value + "x each league's own; validation gain " + (ev.gainPerEvent == null ? "?" : ev.gainPerEvent) + " score per game on unseen games, forward gain " + (ev.forwardGain == null ? "?" : ev.forwardGain) + ".";
     if (entry.kind === "threshold") return "Edge threshold for " + entry.scope + " changed to " + entry.value + " points: validation gain " + (ev.gainPerEvent == null ? "?" : ev.gainPerEvent) + " score per game on unseen games; held on the forward games.";
-    if (entry.kind === "advanced") return "Advanced stats: " + scopeWho(entry.scope) + " projection now uses " + round(entry.value * 100, 0) + "% of the advanced-stats projection; error on unseen games lower by " + (ev.valDelta == null ? "?" : Math.abs(ev.valDelta)) + " points per game.";
+    if (entry.kind === "advanced") return "Advanced stats: " + scopeWho(entry.scope) + " projection now uses " + round(entry.value * 100, 0) + "% of the advanced-stats projection; error on unseen games lower by " + (ev.forwardDelta == null ? "an amount not measured yet, in" : round(-ev.forwardDelta, 3)) + " points per game (on the games after the choice).";
     var c = entry.cfg || {};
     return "Projection blend for " + entry.scope + " set to Last-" + c.window + ", offence weight " + c.wOff + ", H2H cap " + c.hCap + ", recency lambda " + (c.lam || 0) + (c.f === 2 ? ", distance from the league average counted " + 2 * c.g + " times" : "") + "." + (ev.past ? " On " + ev.past.n + " past games" + (ev.past.league ? " of the league" : "") + " it was " + Math.abs(ev.past.d) + " points a game nearer." : "");
   }
@@ -1987,7 +1987,7 @@
       var isThr = kind === "threshold" || kind === "thrmult", best = (ex.validation && ex.validation.filter ? ex.validation.filter(function (x) { return x.id === ex.candidate; })[0] : null) || {};
       var evidence = isThr
         ? { events: ex.events, validationN: ex.validation && ex.validation.n, validationHitRate: ex.validation && ex.validation.hitRate, gainPerEvent: ex.validation && ex.validation.gainPerEvent, gainCI: ex.validation && ex.validation.gainCI, p: ex.test && ex.test.p, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardHitRate: ex.forward && ex.forward.hitRate, forwardGain: ex.forward && ex.forward.gainPerEvent }
-        : { events: ex.events, valN: best.valN, valDelta: best.valDelta, valCI: best.valCI, pHolm: best.pHolm, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardDelta: ex.forward && ex.forward.delta };
+        : { events: ex.events, valN: best.valN, valDelta: best.valDelta, valCI: best.valCI, pHolm: best.pHolm, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardDelta: ex.forward && ex.forward.delta, gain: ex.forward && ex.forward.delta != null ? -ex.forward.delta : null, gainBasis: "forward games, not used for the choice; valDelta is the number it was chosen by" };
       if (pv) evidence.past = { n: pv.n, d: pv.d, se: pv.se, league: pv.league };
       var version = e.nextVersion || 1;
       e.nextVersion = version + 1;

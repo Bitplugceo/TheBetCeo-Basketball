@@ -16364,7 +16364,7 @@
   "now": "Every setting gets the weights of its own sums.",
   "file": "tools/settings-core.mjs",
   "has": [
-   "fit(both(C, at(p, s, c, 0)), 0, set)"
+   "fit(C, at(p, s, c, 0), set)"
   ],
   "test": "tests/round2.test.mjs"
  },
@@ -19263,6 +19263,325 @@
   "file": "worker/bb-line-history.js",
   "has": [
    "/women|femen|femin|damen|ladies|wnba|\\bw\\b/i"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1724,
+  "title": "Round 2 issue 641: The test on past games counts the same earlier meetings as the page",
+  "was": "It took the last three years; the page takes those since 2024.",
+  "now": "The day comes from the page itself.",
+  "file": "tools/backtest-core.mjs",
+  "has": [
+   "meetings: BB_H2H_WINDOW, metFrom: Date.parse(BB_H2H_FROM_ISO) };"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1725,
+  "title": "Round 2 issue 645: A game that starts at the moment of the cut belongs to the later part",
+  "was": "It was in the older part, where the learner looks.",
+  "now": "Only what began before the cut is used.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "!(r.eventMs < cutoffMs)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1726,
+  "title": "Round 2 issue 653: A learned change names the gain that was measured afterwards",
+  "was": "It named the number by which it had been chosen, and that is always too good.",
+  "now": "The gain on the games after the choice is told.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "forward games, not used for the choice; valDelta is the number it was chosen by"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1727,
+  "title": "Round 2 issue 654: Ohio State with its nickname is the same team",
+  "was": "\"Ohio State\" and \"Ohio State Buckeyes\" were taken for two teams.",
+  "now": "Only one single word alone is not enough.",
+  "file": "shared/bb-teams.js",
+  "has": [
+   "if (S.length === 1 && S.length < L.length && S.every("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1728,
+  "title": "Round 2 issue 658: When opening a match pauses the Auto Parlay run, the page always says so",
+  "was": "It was silent when the match could not be opened.",
+  "now": "Each way out says it, also after two quick taps.",
+  "file": "shared/match-open.js",
+  "has": [
+   "var paused = conf.leave() || untold,"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1729,
+  "title": "Round 2 issue 1006: A game without a competition number is counted once in the overview",
+  "was": "It stood there a second time under a made-up competition \"?\".",
+  "now": "That row is only made when the number is known.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "r.league, null]].concat(r.competitionId == null || r.competitionId === \"\" ? []"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1730,
+  "title": "Round 2 issue 1007: A step that could never be reached is gone",
+  "was": "\"Validation ready\" and \"promotion ready\" ask for the same number of games.",
+  "now": "The first name is taken out; the numbers stay.",
+  "file": "shared/bb-evidence-engine.js",
+  "gone": [
+   "return \"VALIDATION_READY\""
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1731,
+  "title": "Round 2 issue 1010: The words on how a line test counts are true",
+  "was": "They said \"+1 for a win\", but it is 0.818.",
+  "now": "The rule stands there as it is.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "(win +(1-m)/m with m=0.55, loss -1, push 0)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1732,
+  "title": "Round 2 issue 1011: \"Not looked at\" is not shown as 0",
+  "was": "The report gave a difference of 0 when no other league was asked.",
+  "now": "It stays empty.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "parentDelta: s.parentDelta == null ? null : round(s.parentDelta, 3)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1733,
+  "title": "Round 2 issue 1013: A refused bet is remembered, however its line is written",
+  "was": "\"164.50\" and \"164.5\" counted as two, so it was asked again.",
+  "now": "The number counts, not the way it is written.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "return [String(k.eventId == null ? \"\" : k.eventId).replace(/^sr:match:/i, \"\"), k.marketId, bare(k.specifier).replace(\"#\", String(lineIn(k.specifier))), k.outcomeId].join(\"|\"); }"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1734,
+  "title": "Round 2 issue 210: The test on past games says what it leaves out and how far it is from the page",
+  "was": "Nobody could see that it plays the bare formula only.",
+  "now": "The left-out steps are stored with the result, and for each market the difference to the numbers the page really gave is printed.",
+  "file": "tools/backtest-job.mjs",
+  "has": [
+   "usual difference"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1735,
+  "title": "Round 2 issue 739: Each run on past games is written down with its code and its games",
+  "was": "Later nobody could tell with what a result was made, nor how often the same games had been looked at.",
+  "now": "The version, a mark of the games and the number of looks are kept.",
+  "file": "tools/backtest-job.mjs",
+  "has": [
+   "looks: looks.n + 1,"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1736,
+  "title": "Round 2 issue 760: The result says how many stored games were not judged",
+  "was": "Only the judged ones were told.",
+  "now": "All stored games, and those with too few earlier games, are kept beside it.",
+  "file": "tools/backtest-job.mjs",
+  "has": [
+   "games, stored, early, leagues: Object.values(by)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1737,
+  "title": "Round 2 issue 744: A run that ran out of time looks at the same days again",
+  "was": "The days counted as read, so competitions found there could be forgotten.",
+  "now": "The date only moves on when the whole list is done, and wrong numbers for the run are refused.",
+  "file": "tools/backtest-job.mjs",
+  "has": [
+   "index.at = dead || queue.length || order.length < whole.length ? was : now;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1738,
+  "title": "Round 2 issue 746: The booking check compares lines as numbers and only in the right market",
+  "was": "A line of another market could count, and \"164.50\" did not count for 164.5.",
+  "now": "Both the market and the number must fit.",
+  "file": "tools/book-check.mjs",
+  "has": [
+   "|| [])[1]) === Number(m.line)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1739,
+  "title": "Round 2 issue 763: The table of settings does not look at the games kept for the proof",
+  "was": "It showed them for every setting, so they were no proof any more.",
+  "now": "It shows the middle part of the time; the newest games are only used once, at the end.",
+  "file": "tools/settings-core.mjs",
+  "has": [
+   "the newest games are kept for the proof and are not shown here"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1740,
+  "title": "Round 2 issue 765: The hourly job stops for a used-up budget also without a browser",
+  "was": "It first asked for the browser and failed.",
+  "now": "The budget is looked at first.",
+  "file": "tools/shadow-slate-job.js",
+  "has": [
+   "*/\n  let chromium;\n  try { ({ chromium } = require(\"playwright\")"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1741,
+  "title": "Round 2 issue 1046: The hourly job counts all its questions to the server",
+  "was": "Its own questions for the key and the budget were guessed, and a failed report was never sent again.",
+  "now": "Each one is counted, and the report is tried three times.",
+  "file": "tools/shadow-slate-job.js",
+  "has": [
+   "const add = wk.sent + ownCalls + 1;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1742,
+  "title": "Round 2 issue 1040: The middle miss is the middle",
+  "was": "With an even number of games the upper one of the two was taken.",
+  "now": "The mean of the two middle ones is taken.",
+  "file": "tools/honest-lab.js",
+  "has": [
+   "missMedian: r3(n % 2 ? m[n >> 1] : (m[n / 2 - 1] + m[n / 2]) / 2)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1743,
+  "title": "Round 2 issue 1042: The look at one market counts games",
+  "was": "A game with three lines counted as three games.",
+  "now": "Each game counts once.",
+  "file": "tools/line-recorder.mjs",
+  "has": [
+   "n = comps.flatMap((c) => c.events || []).filter("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1744,
+  "title": "Round 2 issue 1048: The check of the copies finds a file that was forgotten",
+  "was": "It only looked at the files it knew.",
+  "now": "A file that is not copied into the page makes the check fail.",
+  "file": "tools/sync-inline-engine.js",
+  "has": [
+   "process.exit(off.length || lost.length ? 1 : 0);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1745,
+  "title": "Round 2 issue 1050: A number exactly on the line is no pick in the study",
+  "was": "It counted as UNDER or as the away team.",
+  "now": "It counts for no side.",
+  "file": "tools/window-job.mjs",
+  "has": [
+   "map(([w, yes]) => [w, yes && w.gap > 0]);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1746,
+  "title": "Round 2 issue 1115: A stored first line says from how many bookmakers it comes",
+  "was": "Nobody could tell a real line from the middle of several.",
+  "now": "The number and the names are kept, and the study says how many first lines come from one bookmaker.",
+  "file": "tools/past-lines.mjs",
+  "has": [
+   "[last.length, join(last), join(first), who.length, [...new Set(who)].join(\", \")] : 0;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1747,
+  "title": "Round 2 issue 770: The job for past games is red when a part of it fails",
+  "was": "Two of its parts always ended green.",
+  "now": "They end as they went.",
+  "file": ".github/workflows/backtest.yml",
+  "has": [
+   "node tools/ratings-bench.mjs --own; exit $?; fi"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1748,
+  "title": "Round 2 issue 772: The hourly job shows when the names and scores failed",
+  "was": "It stayed green.",
+  "now": "Those two steps are looked at in the end as well.",
+  "file": ".github/workflows/shadow-slate.yml",
+  "has": [
+   "steps.clock.outcome == 'failure' || steps.games.outcome == 'failure'"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1749,
+  "title": "Round 2 issue 1052: A trial run of the hourly job starts nothing",
+  "was": "It could start the clock.",
+  "now": "The step is left out in a trial run.",
+  "file": ".github/workflows/shadow-slate.yml",
+  "has": [
+   "id: clock\n        if: steps.guard.outputs.skip != '1' && github.event.inputs.dry_run != '1'"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1750,
+  "title": "Round 2 issue 1051: Three jobs can only read the repository",
+  "was": "They had more rights than they need.",
+  "now": "They say so themselves now.",
+  "file": ".github/workflows/deploy-worker.yml",
+  "has": [
+   "permissions:\n  contents: read\n\njobs:"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1751,
+  "title": "Round 2 issue 1053: What is typed for the report stays text",
+  "was": "It was put straight into a command line.",
+  "now": "It is handed over as a value.",
+  "file": ".github/workflows/slate-report.yml",
+  "has": [
+   "node tools/slate-report.mjs \"$DAYS\""
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 1752,
+  "title": "Round 2 issue 1099: Files with keys can not be uploaded by mistake",
+  "was": "Only one kind of them was on the list.",
+  "now": ".env files are on it too.",
+  "file": ".gitignore",
+  "has": [
+   ".env*\n!.env.example"
   ],
   "test": "tests/round2.test.mjs"
  }

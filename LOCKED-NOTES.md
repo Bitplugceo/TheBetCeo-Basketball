@@ -9655,3 +9655,177 @@ Before: WNBA and some other leagues were missed.
 Now: The same words as in the other jobs are looked for.  
 Where: `worker/bb-line-history.js`  
 Behaviour test: `tests/round2.test.mjs`
+
+**#1724 Round 2 issue 641: The test on past games counts the same earlier meetings as the page**  
+Before: It took the last three years; the page takes those since 2024.  
+Now: The day comes from the page itself.  
+Where: `tools/backtest-core.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1725 Round 2 issue 645: A game that starts at the moment of the cut belongs to the later part**  
+Before: It was in the older part, where the learner looks.  
+Now: Only what began before the cut is used.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1726 Round 2 issue 653: A learned change names the gain that was measured afterwards**  
+Before: It named the number by which it had been chosen, and that is always too good.  
+Now: The gain on the games after the choice is told.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1727 Round 2 issue 654: Ohio State with its nickname is the same team**  
+Before: "Ohio State" and "Ohio State Buckeyes" were taken for two teams.  
+Now: Only one single word alone is not enough.  
+Where: `shared/bb-teams.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1728 Round 2 issue 658: When opening a match pauses the Auto Parlay run, the page always says so**  
+Before: It was silent when the match could not be opened.  
+Now: Each way out says it, also after two quick taps.  
+Where: `shared/match-open.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1729 Round 2 issue 1006: A game without a competition number is counted once in the overview**  
+Before: It stood there a second time under a made-up competition "?".  
+Now: That row is only made when the number is known.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1730 Round 2 issue 1007: A step that could never be reached is gone**  
+Before: "Validation ready" and "promotion ready" ask for the same number of games.  
+Now: The first name is taken out; the numbers stay.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1731 Round 2 issue 1010: The words on how a line test counts are true**  
+Before: They said "+1 for a win", but it is 0.818.  
+Now: The rule stands there as it is.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1732 Round 2 issue 1011: "Not looked at" is not shown as 0**  
+Before: The report gave a difference of 0 when no other league was asked.  
+Now: It stays empty.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1733 Round 2 issue 1013: A refused bet is remembered, however its line is written**  
+Before: "164.50" and "164.5" counted as two, so it was asked again.  
+Now: The number counts, not the way it is written.  
+Where: `shared/slip-book.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1734 Round 2 issue 210: The test on past games says what it leaves out and how far it is from the page**  
+Before: Nobody could see that it plays the bare formula only.  
+Now: The left-out steps are stored with the result, and for each market the difference to the numbers the page really gave is printed.  
+Where: `tools/backtest-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1735 Round 2 issue 739: Each run on past games is written down with its code and its games**  
+Before: Later nobody could tell with what a result was made, nor how often the same games had been looked at.  
+Now: The version, a mark of the games and the number of looks are kept.  
+Where: `tools/backtest-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1736 Round 2 issue 760: The result says how many stored games were not judged**  
+Before: Only the judged ones were told.  
+Now: All stored games, and those with too few earlier games, are kept beside it.  
+Where: `tools/backtest-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1737 Round 2 issue 744: A run that ran out of time looks at the same days again**  
+Before: The days counted as read, so competitions found there could be forgotten.  
+Now: The date only moves on when the whole list is done, and wrong numbers for the run are refused.  
+Where: `tools/backtest-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1738 Round 2 issue 746: The booking check compares lines as numbers and only in the right market**  
+Before: A line of another market could count, and "164.50" did not count for 164.5.  
+Now: Both the market and the number must fit.  
+Where: `tools/book-check.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1739 Round 2 issue 763: The table of settings does not look at the games kept for the proof**  
+Before: It showed them for every setting, so they were no proof any more.  
+Now: It shows the middle part of the time; the newest games are only used once, at the end.  
+Where: `tools/settings-core.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1740 Round 2 issue 765: The hourly job stops for a used-up budget also without a browser**  
+Before: It first asked for the browser and failed.  
+Now: The budget is looked at first.  
+Where: `tools/shadow-slate-job.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1741 Round 2 issue 1046: The hourly job counts all its questions to the server**  
+Before: Its own questions for the key and the budget were guessed, and a failed report was never sent again.  
+Now: Each one is counted, and the report is tried three times.  
+Where: `tools/shadow-slate-job.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1742 Round 2 issue 1040: The middle miss is the middle**  
+Before: With an even number of games the upper one of the two was taken.  
+Now: The mean of the two middle ones is taken.  
+Where: `tools/honest-lab.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1743 Round 2 issue 1042: The look at one market counts games**  
+Before: A game with three lines counted as three games.  
+Now: Each game counts once.  
+Where: `tools/line-recorder.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1744 Round 2 issue 1048: The check of the copies finds a file that was forgotten**  
+Before: It only looked at the files it knew.  
+Now: A file that is not copied into the page makes the check fail.  
+Where: `tools/sync-inline-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1745 Round 2 issue 1050: A number exactly on the line is no pick in the study**  
+Before: It counted as UNDER or as the away team.  
+Now: It counts for no side.  
+Where: `tools/window-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1746 Round 2 issue 1115: A stored first line says from how many bookmakers it comes**  
+Before: Nobody could tell a real line from the middle of several.  
+Now: The number and the names are kept, and the study says how many first lines come from one bookmaker.  
+Where: `tools/past-lines.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1747 Round 2 issue 770: The job for past games is red when a part of it fails**  
+Before: Two of its parts always ended green.  
+Now: They end as they went.  
+Where: `.github/workflows/backtest.yml`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1748 Round 2 issue 772: The hourly job shows when the names and scores failed**  
+Before: It stayed green.  
+Now: Those two steps are looked at in the end as well.  
+Where: `.github/workflows/shadow-slate.yml`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1749 Round 2 issue 1052: A trial run of the hourly job starts nothing**  
+Before: It could start the clock.  
+Now: The step is left out in a trial run.  
+Where: `.github/workflows/shadow-slate.yml`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1750 Round 2 issue 1051: Three jobs can only read the repository**  
+Before: They had more rights than they need.  
+Now: They say so themselves now.  
+Where: `.github/workflows/deploy-worker.yml`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1751 Round 2 issue 1053: What is typed for the report stays text**  
+Before: It was put straight into a command line.  
+Now: It is handed over as a value.  
+Where: `.github/workflows/slate-report.yml`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1752 Round 2 issue 1099: Files with keys can not be uploaded by mistake**  
+Before: Only one kind of them was on the list.  
+Now: .env files are on it too.  
+Where: `.gitignore`  
+Behaviour test: `tests/round2.test.mjs`

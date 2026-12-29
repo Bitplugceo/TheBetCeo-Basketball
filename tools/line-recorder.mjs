@@ -82,7 +82,8 @@ async function market(name) {
   const key = String(process.env.CB_KEY || "").trim(); if (!key) { console.log("Cloudbet: no key"); return; }
   const now = Date.now(), r = await get(CB_BASE + cbPath(now, now + 72 * HOUR, "", ["basketball." + name]), { "X-API-Key": key, accept: "application/json" }), comps = (r.js && r.js.competitions) || []; let n = 0;
   console.log(name + ", 72 hours: HTTP " + r.status + ", " + Math.round(r.text.length / 1024) + " kB" + (r.status === 200 ? "" : " | " + r.text.slice(0, 300)));
-  for (const c of comps) for (const e of c.events || []) for (const [k, m] of Object.entries(e.markets || {})) for (const [sub, x] of Object.entries(m.submarkets || {})) { n++; console.log("LINE " + c.key + " " + String(e.cutoffTime || e.startTime).slice(0, 16) + " " + k + " | " + sub + " | " + (x.selections || []).slice(0, 6).map((y) => [y.outcome, y.params, y.price, y.probability, y.status].join(" ")).join(" / ")); }
+  n = comps.flatMap((c) => c.events || []).filter((e) => Object.values(e.markets || {}).some((m) => Object.keys(m.submarkets || {}).length)).length;
+  for (const c of comps) for (const e of c.events || []) for (const [k, m] of Object.entries(e.markets || {})) for (const [sub, x] of Object.entries(m.submarkets || {})) { console.log("LINE " + c.key + " " + String(e.cutoffTime || e.startTime).slice(0, 16) + " " + k + " | " + sub + " | " + (x.selections || []).slice(0, 6).map((y) => [y.outcome, y.params, y.price, y.probability, y.status].join(" ")).join(" / ")); }
   console.log(n + " of " + comps.flatMap((c) => c.events || []).length + " games in the answer have it.");
 }
 const MARKET = (process.argv.find((a) => a.startsWith("--market=")) || "").slice(9);

@@ -23,7 +23,7 @@ ok("the live formula stands first, then every other setting once", E.sameCfg(SET
 /* by hand: the last ten games of both teams, the league's level, rest, and their games against each other */
 const file = league(7), one = run(file), hand = (g) => {
   const before = file.games.filter((x) => x[1] + 3.5 * 3600 <= g[1]), of = (id) => before.filter((x) => x[2] === id || x[3] === id).reverse(), pts = (x, id, mine) => sum((x[2] === id) === mine ? x[4] : x[5]), A = of(g[2]), B = of(g[3]), mean = (L, id, mine) => E.recencyBlendMean(L.slice(0, 10).map((x) => pts(x, id, mine)), 0.8);
-  const lately = before.filter((x) => x[1] >= g[1] - 150 * DAY), level = lately.length >= 40 ? lately.reduce((x, y) => x + sum(y[4]) + sum(y[5]), 0) / (2 * lately.length) : rules.base("acb") / 2, tired = [A, B].map((L) => (Math.round((g[1] - L[0][1]) / DAY) - 1 === 0 ? rules.param("fatigueB2BPenalty") : 0)), met = A.filter((x) => (x[2] === g[3] || x[3] === g[3]) && x[1] >= g[1] - 3 * 365 * DAY).slice(0, rules.meetings);
+  const lately = before.filter((x) => x[1] >= g[1] - 150 * DAY), level = lately.length >= 40 ? lately.reduce((x, y) => x + sum(y[4]) + sum(y[5]), 0) / (2 * lately.length) : rules.base("acb") / 2, tired = [A, B].map((L) => (Math.round((g[1] - L[0][1]) / DAY) - 1 === 0 ? rules.param("fatigueB2BPenalty") : 0)), met = A.filter((x) => (x[2] === g[3] || x[3] === g[3]) && x[1] * 1000 >= rules.metFrom).slice(0, rules.meetings);
   return { v: [mean(A, g[2], true), mean(B, g[3], false), mean(B, g[3], true), mean(A, g[2], false)], b: level, tired, met: met.length, h: met.length >= 2 ? met.map((x) => pts(x, g[2], true)) : null };
 };
 const some = file.games.filter((g) => one.seen.has(g[0])).filter((_, i) => i % 9 === 0), near = (x, y) => Math.abs(x - y) < 1e-6;

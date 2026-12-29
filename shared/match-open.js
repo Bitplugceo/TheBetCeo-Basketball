@@ -7,7 +7,7 @@
    x = { league, id, home, away, start } */
 (function (root, make) { var m = make(root); if (typeof module === "object" && module.exports) module.exports = m; root.MatchOpen = m; })(typeof window !== "undefined" ? window : globalThis, function (root) {
   "use strict";
-  var going = 0, conf = null;
+  var going = 0, conf = null, untold = false; /* untold: a run was paused and nobody said so yet */
   var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   function name(x) { var n = function (v) { var t = String(v == null ? "" : v).trim(); return !t || /^(?:nan%?|[—–-]+|--:--|\?)$/i.test(t) ? "NaN" : v; }; return n(x.home) + " vs " + n(x.away); }
   /* the name as a link; shown: the text when it is not simply "home vs away" */
@@ -27,21 +27,22 @@
   async function open(x) {
     if (!conf || !x) return false; var my = ++going;
     if (x.start > 0 && x.start <= Date.now()) { say(name(x) + " has started or is over. Its prediction page is only open before the start."); return false; }
-    var paused = conf.leave(); say("Opening " + name(x) + "…", true);
+    var paused = conf.leave() || untold, PAUSED = "The Auto Parlay run is paused. Open Auto Parlay and tap Resume to go on.", tail = paused ? " " + PAUSED : ""; untold = paused; say("Opening " + name(x) + "…", true);
     try {
       for (var i = 0; i < 100 && conf.busy && conf.busy(); i++) await wait(200);
       if (my !== going) return false;
       /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-      if (conf.busy && conf.busy()) { say("The engine is still working on another match. Try " + name(x) + " again in a moment."); return false; }
+      if (conf.busy && conf.busy()) { say("The engine is still working on another match. Try " + name(x) + " again in a moment." + tail); untold = false; return false; }
       var ok = false, days = [dayOf(x.start), 0, 1].filter(function (d, n, all) { return d >= 0 && all.indexOf(d) === n; }), last = null;
       for (var k = 0; k < days.length && !ok; k++) { try { await conf.load(x, days[k]); ok = choose(root.document.getElementById("fixtureSelect"), x); } catch (e) { last = e; } if (my !== going) return false; }
-      if (!ok) { say(name(x) + " is not in the match list right now. Try again in a minute." + (last ? " (" + String(last && last.message || last).slice(0, 80) + ")" : "")); return false; }
+      if (!ok) { say(name(x) + " is not in the match list right now. Try again in a minute." + (last ? " (" + String(last && last.message || last).slice(0, 80) + ")" : "") + tail); untold = false; return false; }
       await conf.run(); if (my !== going) return false;
       var t = root.document.getElementById("results"); for (var w = 0; w < 200 && t && !(t.offsetHeight && t.rows && t.rows.length > 1) && my === going; w++) await wait(200);
       /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-      if (my !== going) return false; if (t && !(t.offsetHeight && t.rows && t.rows.length > 1)) { say("The prediction is not ready yet. Tap Run."); return false; } say(paused ? "The Auto Parlay run is paused. Open Auto Parlay and tap Resume to go on." : ""); if (t && t.scrollIntoView) t.scrollIntoView({ block: "center", behavior: "smooth" });
+      if (my !== going) return false; if (paused && t && !(t.offsetHeight && t.rows && t.rows.length > 1)) { say("The prediction is not ready yet. Tap Run." + tail); untold = false; return false; }
+      if (t && !(t.offsetHeight && t.rows && t.rows.length > 1)) { say("The prediction is not ready yet. Tap Run."); return false; } say(paused ? PAUSED : ""); untold = false; if (t && t.scrollIntoView) t.scrollIntoView({ block: "center", behavior: "smooth" });
       return true;
-    } catch (e) { if (my === going) say(name(x) + " could not be opened: " + String(e && e.message || e).slice(0, 120)); return false; }
+    } catch (e) { if (my === going) { say(name(x) + " could not be opened: " + String(e && e.message || e).slice(0, 120) + tail); untold = false; } return false; }
   }
   /* chooses a match in the list of the home page by its number, else by both names */
   function choose(sel, x) {

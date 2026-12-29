@@ -16,6 +16,9 @@ concurrency:
   group: r2-cleanup
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   cleanup:
     if: github.ref == 'refs/heads/main' # started by hand on another branch it touches nothing that is live

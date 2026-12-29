@@ -1,7 +1,8 @@
 /* Design: The bookmakers' lines of past games. ESPN keeps for most games of the American leagues what its bookmakers showed at the start of the game, for
    the later ones also their first line. With them the past seasons can be played against real lines: how much is a number of our own worth beside the
    line, and does it see where a line moves. Every game is asked once. Nothing here goes through the Worker, and nothing of it is shown.
-     <seasons>/<league>-lines.json.gz  { v, at, games: { "<ESPN game>": row } }   row: [bookmakers, last, first] or 0 when there is none
+     <seasons>/<league>-lines.json.gz  { v, at, games: { "<ESPN game>": row } }   row: [bookmakers, last, first, bookmakers with a first line, their names] or 0 when there is none;
+     the source does not say when a first line was shown, so a win against it is only a hint
      last, first: [handicap of the home side, total, price home wins, price away wins, price home handicap, away handicap, over, under] or 0; prices are
      decimal, null where unknown; several bookmakers count as their middle one */
 export const CORE = "https://sports.core.api.espn.com/v2/sports/";
@@ -19,12 +20,12 @@ function side(x, when) {
 const top = (x) => { const h = x.homeTeamOdds || {}, a = x.awayTeamOdds || {}; return [num(x.spread), num(x.overUnder) > 0 ? num(x.overUnder) : null, decimal(h.moneyLine), decimal(a.moneyLine), decimal(h.spreadOdds), decimal(a.spreadOdds), decimal(x.overOdds), decimal(x.underOdds)]; };
 const join = (l) => (l.length ? l[0].map((_v, i) => middle(l.map((r) => r[i]))) : 0), some = (r) => r && (r[0] !== null || r[1] !== null || r[2] !== null);
 export function rowOf(body) {
-  const items = ((body && body.items) || []).filter((x) => x && x.provider), last = [], first = [];
+  const items = ((body && body.items) || []).filter((x) => x && x.provider), last = [], first = [], who = [];
   for (const x of items) {
-    const name = String(x.provider.name || ""); if (NO_BOOK.test(name)) continue; const t = top(x); if (FIRST.test(name)) { if (some(t)) first.push(t); continue; }
-    const c = side(x, "close"), l = c && some(c) ? t.map((v, i) => (c[i] !== null ? c[i] : v)) : t, o = side(x, "open"); if (some(l)) last.push(l); if (o && some(o)) first.push(o);
+    const name = String(x.provider.name || ""); if (NO_BOOK.test(name)) continue; const t = top(x); if (FIRST.test(name)) { if (some(t)) { first.push(t); who.push(name); } continue; }
+    const c = side(x, "close"), l = c && some(c) ? t.map((v, i) => (c[i] !== null ? c[i] : v)) : t, o = side(x, "open"); if (some(l)) last.push(l); if (o && some(o)) { first.push(o); who.push(name); }
   }
-  return last.length || first.length ? [last.length, join(last), join(first)] : 0;
+  return last.length || first.length ? [last.length, join(last), join(first), who.length, [...new Set(who)].join(", ")] : 0;
 }
 /* reads the games of a list that are not stored yet, newest first, at most `max` of them. games: [[ESPN id, start (s)], ...] */
 export async function readLines(ask, path, games, stored, now, max = 6000, threads = 8) {

@@ -4,7 +4,7 @@
 import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
 export const LIVE = E.LIVE_BASELINE, SETTINGS = [LIVE, ...E.candidateGrid().filter((c) => !E.sameCfg(c, LIVE))], MARKETS = ["ft", "team_a", "team_b", "winner", "h1", "h1_team_a", "h1_team_b", "h2", "q1", "q2", "q3", "q4", "q1_team_a", "q1_team_b"];
 export const LATER_FROM = Date.UTC(2025, 6, 1) / 1000; /* a setting is chosen on the seasons before this day and proved on the seasons after it */
-const DAY = 86400, LEVEL_DAYS = 150, H2H_YEARS = 3, FULL = 10, PERIODS = ["ft", "h1", "h2"];
+const DAY = 86400, LEVEL_DAYS = 150, FULL = 10, PERIODS = ["ft", "h1", "h2"];
 
 /* a game's numbers under a setting */
 export function under(game, cfg, memo) { const raw = E.rawNumbers(game.form, game.series, cfg, memo); return raw && E.fitGame(raw); }
@@ -19,10 +19,10 @@ export function appRules(html) {
   };
   const fn = (n) => cut("\nfunction " + n + "(", "\n}\n"), line = (n) => cut("\nconst " + n + " =", ";\n"), block = (n, word) => cut("\n" + word + " " + n + " = {", "};");
   const text = "var window = {}; function getParam(k) { return TUNABLE_PARAM_REGISTRY[k] ? TUNABLE_PARAM_REGISTRY[k].value : undefined; } var getTunableParam = getParam; function normalizeLeagueKey(k) { return k; } function bbHistoricalCutoffActive() { return true; }" +
-    ["BB_TEAM_SCORING_CORRELATION", "BB_TOTAL_SD_FACTOR", "BB_H2H_WINDOW", "BB_H2H_MIN_MEETINGS", "BB_H2H_TIME_DECAY_HALF_LIFE_DAYS", "VOL_CACHE_MIN_LIMIT", "VOL_CACHE_MAX_LIMIT", "BB_H1_VOL_SCALE_PRIOR", "BB_H2_VOL_SCALE_PRIOR"].map(line).join("") +
+    ["BB_TEAM_SCORING_CORRELATION", "BB_TOTAL_SD_FACTOR", "BB_H2H_FROM_ISO", "BB_H2H_WINDOW", "BB_H2H_MIN_MEETINGS", "BB_H2H_TIME_DECAY_HALF_LIFE_DAYS", "VOL_CACHE_MIN_LIMIT", "VOL_CACHE_MAX_LIMIT", "BB_H1_VOL_SCALE_PRIOR", "BB_H2_VOL_SCALE_PRIOR"].map(line).join("") +
     "var FIXED_BLEND = { h2hWeight: .35 }, BB_PROTECTED_EDGE_POLICY = { h2h: { minValid: BB_H2H_MIN_MEETINGS } };" + block("TUNABLE_PARAM_REGISTRY", "const") + block("LEAGUE_BASES", "let") + block("LEAGUE_VOL_LIMITS", "const") +
     ["bbStrictFinite", "clampNumber", "cleanSeries", "stdDev", "bbH2HRampShare", "bbH2HWeightInputs", "getCombinedOffDefVolatilityRatio", "bbCombineCorrelatedTotalVolatilityRatio", "getLeagueVolLimit", "getMarketVolLimit", "bbH2HTemporalDecayProfile"].map(fn).join("") +
-    "return { base: function (lg) { return LEAGUE_BASES[lg] || LEAGUE_BASES.unknown; }, spread: getMarketVolLimit, ratio: function (s, limit) { return bbCombineCorrelatedTotalVolatilityRatio(getCombinedOffDefVolatilityRatio(s.aS, s.bA, limit), getCombinedOffDefVolatilityRatio(s.bS, s.aA, limit)); }, h2h: bbH2HWeightInputs, age: bbH2HTemporalDecayProfile, param: getParam, meetings: BB_H2H_WINDOW };";
+    "return { base: function (lg) { return LEAGUE_BASES[lg] || LEAGUE_BASES.unknown; }, spread: getMarketVolLimit, ratio: function (s, limit) { return bbCombineCorrelatedTotalVolatilityRatio(getCombinedOffDefVolatilityRatio(s.aS, s.bA, limit), getCombinedOffDefVolatilityRatio(s.bS, s.aA, limit)); }, h2h: bbH2HWeightInputs, age: bbH2HTemporalDecayProfile, param: getParam, meetings: BB_H2H_WINDOW, metFrom: Date.parse(BB_H2H_FROM_ISO) };";
   return new Function(text)();
 }
 
@@ -60,7 +60,7 @@ export function replay(file, rules, each, settings = SETTINGS) {
     while (known < rows.length && rows[known][1] + wait <= g[1]) learn(rows[known++]);
     while (gone < known && rows[gone][1] < g[1] - LEVEL_DAYS * DAY) count(rows[gone++], -1);
     const A = teams.get(g[2]) || [], B = teams.get(g[3]) || []; if (A.length < FULL || B.length < FULL) { if (A.length >= 5 && B.length >= 5) out.early++; continue; }
-    const met = (pairs.get(Math.min(g[2], g[3]) + "/" + Math.max(g[2], g[3])) || []).filter((m) => m.t >= g[1] - H2H_YEARS * 365 * DAY).map((m) => (m.home === g[2] ? { t: m.t, a: m.h, b: m.a } : { t: m.t, a: m.a, b: m.h }));
+    const met = (pairs.get(Math.min(g[2], g[3]) + "/" + Math.max(g[2], g[3])) || []).filter((m) => m.t * 1000 >= rules.metFrom).map((m) => (m.home === g[2] ? { t: m.t, a: m.h, b: m.a } : { t: m.t, a: m.a, b: m.h }));
     const rest = [A, B].map((x) => Math.round((g[1] - x[0].t) / DAY) - 1), tired = rest.map((r) => (r === 0 ? rules.param("fatigueB2BPenalty") : 0)), points = tired[0] || tired[1] ? [tired, tired.map((x) => x / 2), tired.map((x) => x / 2)] : null;
     const game = formBefore(rules, league, g[1], A, B, met, level.n >= 80 ? level.sum.map((x) => x / level.n) : [0, 0, 0], points); if (!game || !game.form.h1 || !game.form.h2) continue;
     const four = g[4].length === 4, q = level.q, share = four && q[0] + q[1] > 0 && q[2] + q[3] > 0 ? [q[0] / (q[0] + q[1]), q[2] / (q[2] + q[3])] : null, s = share ? [share[0], share[1], share[0], share[1]] : null, p = parts(g);
@@ -103,11 +103,15 @@ export function readCells(cells, blocks = [0, 1], settings = SETTINGS) {
   return out;
 }
 
+/* the steps of the page that are not played again, because what they need is not kept with the past seasons */
+export const NOT_PLAYED = ["home ground", "injuries", "missing players", "learned corrections", "simulation", "checks of a pick", "bookmakers' lines", "prices", "choice of the pick"];
+/* the usual and the large difference between two lists of numbers */
+export function gaps(pairs) { const d = pairs.map(([a, b]) => Math.abs(a - b)).filter(isFinite).sort((x, y) => x - y), at = (q) => (d.length ? d[Math.min(d.length - 1, Math.floor(q * d.length))] : null); return { n: d.length, middle: at(0.5), nineOfTen: at(0.9) }; }
 /* what is stored for the learner: for every market and setting how much nearer (minus) or further off it was than the live formula, with its uncertainty,
    over all games and for each league of its own. summary: the setting that was best on the older seasons and what it did on the later ones */
 export function resultOf(all, per, settings, meta) {
   const r3 = (x) => Math.round(x * 1000) / 1000, table = (cells, blocks) => { const t = readCells(cells, blocks, settings), out = {}; for (const m of Object.keys(t)) out[m] = { n: t[m].n, miss: r3(t[m].miss), d: t[m].set.map((x) => r3(x.d)), se: t[m].set.map((x) => r3(x.se)) }; return out; };
   const older = table(all, [0]), later = table(all, [1]), whole = table(all), own = {}, summary = {}; for (const k of Object.keys(per)) { const t = table(per[k]); if (t.ft && t.ft.n >= 200) own[k] = t; }
   for (const m of MARKETS) if (whole[m] && older[m] && later[m]) { let c = 0; settings.forEach((x, i) => { if (x.f === 2 && older[m].d[i] < older[m].d[c]) c = i; }); summary[m] = { n: whole[m].n, miss: whole[m].miss, cfg: settings[c], n1: older[m].n, d1: older[m].d[c], se1: older[m].se[c], n2: later[m].n, miss2: later[m].miss, d2: later[m].d[c], se2: later[m].se[c] }; }
-  return Object.assign({ v: 1, formula: E.FORMULA_ID, laterFrom: LATER_FROM * 1000, settings: settings.map(E.cfgId) }, meta, { summary, all: whole, per: own });
+  return Object.assign({ v: 1, formula: E.FORMULA_ID, notPlayed: NOT_PLAYED, laterFrom: LATER_FROM * 1000, settings: settings.map(E.cfgId) }, meta, { summary, all: whole, per: own });
 }

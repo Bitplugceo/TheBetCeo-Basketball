@@ -59,7 +59,7 @@ jobs:
           MODE: ${{ github.ref == 'refs/heads/main' && (github.event.inputs.mode || 'write') || 'dry' }} # another branch stores nothing
           MAX: ${{ github.event.inputs.max || '0' }}
         run: |
-          if [ "$WHAT" = "bench" ]; then node tools/ratings-bench.mjs; exit 0; fi; if [ "$WHAT" = "own" ]; then node tools/ratings-bench.mjs --own; exit 0; fi
+          if [ "$WHAT" = "bench" ]; then node tools/ratings-bench.mjs; exit $?; fi; if [ "$WHAT" = "own" ]; then node tools/ratings-bench.mjs --own; exit $?; fi
           if [ "$WHAT" = "settings" ]; then node --max-old-space-size=6000 tools/settings-job.mjs; exit $?; fi
           if [ "$WHAT" = "specials" ]; then if [ "$MODE" = "write" ]; then node tools/specials-job.mjs --write "--max=$MAX"; else node tools/specials-job.mjs "--max=$MAX"; fi; exit $?; fi
           if [ "$WHAT" = "picks" ]; then node tools/picks-job.mjs; exit $?; fi

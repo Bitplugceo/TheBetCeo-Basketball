@@ -45,6 +45,9 @@ on:
 # LOCKED NOTE #862: fixed for good, do not review or change. See LOCKED-NOTES.md.
 concurrency: { group: deploy-worker, cancel-in-progress: false }
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     if: github.ref == 'refs/heads/main' # started by hand on another branch it touches nothing that is live

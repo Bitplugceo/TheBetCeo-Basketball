@@ -3,9 +3,10 @@
    so it uses none of the Worker's daily requests.
    CF_TOKEN=... CF_ACC=... node tools/backtest-job.mjs --fill --replay [--write] [--max=<competitions>] */
 import fs from "fs"; import { Worker, isMainThread, parentPort, workerData } from "worker_threads"; import { fileURLToPath } from "url"; import { createRequire } from "module"; const require = createRequire(import.meta.url), E = require("../shared/bb-evidence-engine.js");
-import { openStore } from "./r2-store.mjs"; import { SS_PREFIX, SINCE, source, fill } from "./season-store.mjs"; import { bbsBlocked } from "../worker/bb-snapshot.js";
+import { createHash } from "crypto"; import { openStore } from "./r2-store.mjs"; import { SS_PREFIX, SINCE, source, fill } from "./season-store.mjs"; import { bbsBlocked } from "../worker/bb-snapshot.js";
 /* LOCKED NOTE #695: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 import { appRules, replay, under, linkSaved, readCells, newCells, addCells, resultOf, MARKETS, SETTINGS, LIVE } from "./backtest-core.mjs";
+import { gaps, NOT_PLAYED } from "./backtest-core.mjs";
 const arg = (n, none) => { const a = process.argv.find((x) => x.startsWith("--" + n + "=")); return a ? a.slice(n.length + 3) : none; }, WRITE = process.argv.includes("--write");
 
 /* the app's own league list: competition -> its league names and the seasons written there; the college leagues have another source in the app */
@@ -25,14 +26,15 @@ async function onDay(ask, day, into) {
   return n;
 }
 async function runFill() {
+  const max = Number(arg("max", 0) || 0) || 1e9, minutes = Number(arg("minutes", 40)); if (!(max > 0) || !(minutes > 0)) throw new Error("--max and --minutes must be numbers above 0");
   const now = Date.now(), store = openStore(), src = source(), index = (await store.json(SS_PREFIX + "index.json")) || { v: 1, at: 0, leagues: {} }, all = appLeagues(html());
   /* the day lists name the running season of every competition; the first time half a year is looked at, later only the days since the last run,
      and always the coming week, so a new season is known before its first game */
   const back = index.at ? Math.min(180, Math.ceil((now - index.at) / 864e5) + 1) : 180, days = []; for (let d = 1; d <= back; d += back > 14 ? (d % 7 < 3 ? 1 : 3) : 1) days.push(new Date(now - d * 864e5).toISOString().slice(0, 10)); for (let d = 0; d <= 7; d++) days.push(new Date(now + d * 864e5).toISOString().slice(0, 10));
   for (let i = 0; i < days.length; i += 3) await Promise.all(days.slice(i, i + 3).map((d) => onDay(src.ask, d, all)));
   console.log("Competitions: " + all.size + " (" + days.length + " day lists read); stored so far: " + Object.keys(index.leagues).length);
-  const max = Number(arg("max", 0)) || 1e9, order = [...all].sort((x, y) => (index.leagues[x[0]] ? 1 : 0) - (index.leagues[y[0]] ? 1 : 0) || x[0] - y[0]).filter(([ut, x]) => { const n = index.leagues[ut]; return !n || !n.older || x.sids.some((s) => !(n.seasons[s] && n.seasons[s].done)) || Object.values(n.seasons).some((s) => !s.done); }).slice(0, max);
-  let filled = 0, empty = 0, games = 0, stop = null; const late = now + (Number(arg("minutes", 40)) || 40) * 60e3, queue = order.slice();
+  const whole = [...all].sort((x, y) => (index.leagues[x[0]] ? 1 : 0) - (index.leagues[y[0]] ? 1 : 0) || x[0] - y[0]).filter(([ut, x]) => { const n = index.leagues[ut]; return !n || !n.older || x.sids.some((s) => !(n.seasons[s] && n.seasons[s].done)) || Object.values(n.seasons).some((s) => !s.done); }), order = whole.slice(0, max);
+  let filled = 0, empty = 0, games = 0, stop = null; const late = now + minutes * 60e3, queue = order.slice();
   const work = async () => {
     while (queue.length && !stop && Date.now() < late) {
       const [ut, x] = queue.shift(), key = SS_PREFIX + "ut/" + ut + ".json.gz";
@@ -44,7 +46,7 @@ async function runFill() {
       } catch (e) { stop = String(e && e.message || e); }
     }
   };
-  await Promise.all([work(), work(), work()]); const was = index.at, dead = src.count.silent >= 5 && src.count.silent * 6 > src.count.asked; /* most questions stayed without an answer: the days are asked again next time */ index.at = dead ? was : now; if (WRITE && !stop) await store.save(SS_PREFIX + "index.json", index); else if (WRITE) await store.save(SS_PREFIX + "index.json", Object.assign(index, { at: 0 }));
+  await Promise.all([work(), work(), work()]); const was = index.at, dead = src.count.silent >= 5 && src.count.silent * 6 > src.count.asked; /* most questions stayed without an answer: the days are asked again next time */ index.at = dead || queue.length || order.length < whole.length ? was : now; if (WRITE && !stop) await store.save(SS_PREFIX + "index.json", index); else if (WRITE) await store.save(SS_PREFIX + "index.json", Object.assign(index, { at: 0 }));
   const L = Object.values(index.leagues), S = L.flatMap((l) => Object.values(l.seasons)), left = queue.length;
   console.log("Asked the source " + src.count.asked + " times (" + (src.count.bytes / 1e6).toFixed(0) + " MB), no answer " + src.count.failed + ", refused " + src.count.refused + ". " + (WRITE ? "Stored " : "Would store ") + filled + " competitions with " + games + " games, " + empty + " without a finished game, " + left + " left for the next run.");
   console.log("Now stored: " + L.length + " competitions, " + S.length + " seasons (" + S.filter((s) => s.done).length + " finished), " + L.reduce((a, l) => a + l.games, 0) + " games since " + new Date(SINCE * 1000).toISOString().slice(0, 10) + ".");
@@ -69,7 +71,7 @@ export function factsOf(o, t) {
 const html = () => fs.readFileSync(new URL("../index.html", import.meta.url), "utf8"), userKey = () => "evidence/v1/" + require("./evidence-job.js").engineUser() + "/";
 if (!isMainThread && workerData && workerData.replay) {
   const store = openStore(), rules = appRules(html());
-  for (const ut of workerData.replay) try { const file = await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"), facts = {}, r = replay(file, rules, (t) => factsOf(facts, t), SETTINGS.concat(workerData.older)); parentPort.postMessage({ ut, keys: file.keys || [], r, facts }); } catch (e) { parentPort.postMessage({ ut, why: String(e && e.message || e) }); }
+  for (const ut of workerData.replay) try { const file = await store.json(SS_PREFIX + "ut/" + ut + ".json.gz"), facts = {}, mark = createHash("sha256").update(JSON.stringify(file.games)).digest("hex"), r = replay(file, rules, (t) => factsOf(facts, t), SETTINGS.concat(workerData.older)); parentPort.postMessage({ ut, keys: file.keys || [], r, facts, mark }); } catch (e) { parentPort.postMessage({ ut, why: String(e && e.message || e) }); }
 }
 
 const cfgText = (c) => "g " + c.g + ", own attack " + c.wOff + ", head-to-head " + c.hCap + ", newer games " + (c.lam || 0) + ", last " + c.window, r3 = (x) => Math.round(x * 1000) / 1000, sig = (x) => (x ? r3(x.d) + " +-" + r3(x.se) : "NaN");
@@ -88,8 +90,10 @@ async function runReplay() {
     w.on("error", stop); w.on("exit", (c) => (c ? stop(new Error("a replay stopped")) : done()));
   })));
   if (bad.length) throw new Error("not replayed: " + bad.slice(0, 5).join(", "));
-  const res = resultOf(all, per, settings, { at, from: first * 1000, to: last * 1000, games, leagues: Object.values(by).filter((x) => x.r.judged).length, facts: Object.fromEntries(Object.keys(facts).sort().map((k) => [k, read(facts[k])])), leagueFacts: Object.fromEntries(Object.keys(own).sort().map((k) => [k, { home: read(own[k]["home side: margin less formula"]), tired: read(own[k]["rest 0: team's points less formula"]), rested: read(own[k]["rest 2: team's points less formula"]) }]))}), day = (t) => new Date(t).toISOString().slice(0, 10);
-  if (WRITE) await store.save(SS_PREFIX + "backtest.json.gz", res);
+  /* LOCKED NOTE #1735: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const looks = (await store.json(SS_PREFIX + "backtest-looks.json")) || { v: 1, n: 0, list: [] }, dataHash = createHash("sha256").update(Object.keys(by).sort().map((k) => k + ":" + by[k].mark).join("\n")).digest("hex").slice(0, 16), commit = String(process.env.GITHUB_SHA || "").slice(0, 12) || null;
+  const res = resultOf(all, per, settings, { at, commit, dataHash, looks: looks.n + 1, from: first * 1000, to: last * 1000, games, stored, early, leagues: Object.values(by).filter((x) => x.r.judged).length, facts: Object.fromEntries(Object.keys(facts).sort().map((k) => [k, read(facts[k])])), leagueFacts: Object.fromEntries(Object.keys(own).sort().map((k) => [k, { home: read(own[k]["home side: margin less formula"]), tired: read(own[k]["rest 0: team's points less formula"]), rested: read(own[k]["rest 2: team's points less formula"]) }]))}), day = (t) => new Date(t).toISOString().slice(0, 10);
+  if (WRITE) { await store.save(SS_PREFIX + "backtest.json.gz", res); looks.n++; looks.list.push({ at, commit, dataHash, formula: res.formula, games, summary: res.summary }); looks.list = looks.list.slice(-200); await store.save(SS_PREFIX + "backtest-looks.json", looks); }
   console.log("Replayed " + games + " past games of " + res.leagues + " competitions, " + day(res.from) + " to " + day(res.to) + ", in " + Math.round((Date.now() - at) / 1000) + " s (stored " + stored + "; " + early + " more had only 5 to 9 earlier games). " + (WRITE ? "The result is stored for the learner: " + Object.keys(res.per).length + " leagues with a result of their own." : "Nothing was stored."));
   console.log("Average miss of the live formula " + res.formula + "; the setting that was best on the seasons before " + day(res.laterFrom) + ", and what it did on the games since (minus = nearer):");
   for (const m of Object.keys(res.summary)) { const x = res.summary[m]; console.log("  " + m + ": " + x.n + " games, miss " + x.miss + " | " + cfgText(x.cfg) + ": " + x.d1 + " +-" + x.se1 + " before, " + x.d2 + " +-" + x.se2 + " since (" + x.n2 + " games, miss " + x.miss2 + ")"); }
@@ -117,6 +121,9 @@ async function runCheck() {
   const lg = {}; near.forEach((x) => { const y = lg[x.league] || (lg[x.league] = [0, 0]); y[0]++; if (x.n === 40) y[1]++; }); console.log("  by league (all equal of recognised): " + Object.entries(lg).sort((x, y) => y[1][0] - x[1][0]).slice(0, 30).map(([k, v]) => k + " " + v[1] + "/" + v[0]).join(", "));
   /* an alarm when the replay no longer sees what the app saw */
   const alike = near.filter((x) => x.n === 40).length / Math.max(1, near.length); if (near.length >= 100 && alike < 0.9) throw new Error("only " + (100 * alike).toFixed(1) + "% of the saved predictions have the same last ten games as the replay");
+  /* the bare formula beside the number the page gave, market by market: the rest comes from the steps that are not played again */
+  /* LOCKED NOTE #1734: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  { const by = {}; for (const r of rowsAll) if (r.game && Number.isFinite(r.projection)) { const v = E.marketNumber(under(r.game, LIVE), null, r.market); if (Number.isFinite(v)) (by[r.market] = by[r.market] || []).push([v, r.projection]); } console.log("The bare formula against the page's own number (not played again: " + NOT_PLAYED.join(", ") + "):"); for (const k of Object.keys(by).sort()) { const x = gaps(by[k]); console.log("  " + k + ": " + x.n + " predictions, usual difference " + r3(x.middle) + ", nine of ten within " + r3(x.nineOfTen)); } }
   /* the app's own inputs, its finished games, and the bookmaker's line */
   /* LOCKED NOTE #397: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const rows = rowsAll.filter((r) => r.observed && (r.market === "handicap" ? Number.isFinite(r.line) : r.line > 0) && r.game && r.actual != null && r.quality !== "QUARANTINED"), show = (name, R) => {

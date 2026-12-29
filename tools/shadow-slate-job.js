@@ -35,11 +35,6 @@ function serve() {
 }
 
 async function main() {
-  let chromium;
-  try { ({ chromium } = require("playwright")); } catch (e) {
-    console.log("Playwright is not installed; run `npm i --no-save playwright && npx playwright install --with-deps chromium` first.");
-    return 1;
-  }
   /* LOCKED NOTE #1021: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const asked = String(process.env.BB_SHADOW_MAX == null ? "" : process.env.BB_SHADOW_MAX).trim(); if (asked !== "" && !(/^\d{1,6}$/.test(asked) && Number(asked) >= 1)) { console.log("::error::BB_SHADOW_MAX must be a whole number from 1 up, not: " + asked.slice(0, 20)); return 1; }
   const max = Math.min(200, Number(asked) || 200);
@@ -53,6 +48,7 @@ async function main() {
   /* Design: The run stops at its request cap, so the live app always has requests left. */
   let runCap = Math.max(200, Number(process.env.BB_WORKER_RUN_CAP) || 5000);
   const wk = { sent: 0, byRoute: {} };
+  let ownCalls = 0; /* the job's own questions: the key and the budget */
   function wkRoute(u) {
     const m = String(u || "").match(/^https?:\/\/[^\/]*\.workers\.dev(\/[^?#]*)?(\?[^#]*)?/i);
     if (!m) return null;
@@ -64,13 +60,23 @@ async function main() {
     return path.split("/").slice(0, 3).join("/") || "/";
   }
   if (process.env.BB_SHADOW_DRY !== "1" || process.env.BB_ENGINE_PIN) {
-    LOCK = await workerLockToken(workerBaseUrl());
+    LOCK = await workerLockToken(workerBaseUrl(), () => { ownCalls++; });
   }
   const jobName = process.env.BB_SHADOW_RECONSTRUCT === "1" ? "rebuild" : "slate";
   const budgetFetch = async (method, body) => {
+    ownCalls++;
     const h = Object.assign({ Accept: "application/json" }, method === "POST" ? { "Content-Type": "application/json" } : {}, LOCK && LOCK.token ? { "X-Engine-Proxy-Token": LOCK.token } : {});
     const r = await fetch(workerBaseUrl() + "/budget/v1/automation", { method, headers: h, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => null); if (!r.ok || !j || !j.ok) throw new Error("budget route HTTP " + r.status); return j;
+  };
+  const reportUsed = async () => {
+    if (reportUsed.done) return; reportUsed.done = true;
+    /* LOCKED NOTE #1741: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    for (let i = 0; ; i++) {
+      const add = wk.sent + ownCalls + 1;
+      try { const j = await budgetFetch("POST", { add, job: jobName }); console.log("Daily budget: this run used " + add + "; " + j.left + " left today."); return; }
+      catch (e) { if (i >= 2) { console.log("Daily budget: could not report usage (" + String(e && e.message || e).slice(0, 80) + ")"); return; } await new Promise(r => setTimeout(r, 3000 * (i + 1))); }
+    }
   };
   /* Design: Background jobs may use the account up to 95,000 requests a day; 5,000 stay for the app. */
   const BLIND_DAILY = 40000;
@@ -92,11 +98,17 @@ async function main() {
   if (budgetLeft < 300) {
     console.log("Daily budget: " + budgetLeft + " Worker requests left for background jobs today - this run stops here (the budget resets at 00:00 UTC).");
     try { require("fs").writeFileSync(process.env.BB_SHADOW_OUT || "shadow-slate-status.json", JSON.stringify({ skipped: noBudget ? "daily budget not readable" : "daily budget used", left: budgetLeft })); } catch (_w) {}
+    if (!noBudget) await reportUsed();
     return noBudget ? 1 : 0; /* used up is a quiet end, not knowing it is a fault */
+  }
+  /* LOCKED NOTE #1740: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  let chromium;
+  try { ({ chromium } = require("playwright")); } catch (e) {
+    console.log("Playwright is not installed; run `npm i --no-save playwright && npx playwright install --with-deps chromium` first.");
+    return 1;
   }
   runCap = Math.min(runCap, budgetLeft - 10);
   console.log("Daily budget: " + budgetLeft + " requests left for background jobs today; this run may use " + runCap + ".");
-  const reportUsed = async () => { if (reportUsed.done) return; reportUsed.done = true; try { const j = await budgetFetch("POST", { add: wk.sent + 2, job: jobName }); console.log("Daily budget: this run used " + (wk.sent + 2) + "; " + j.left + " left today."); } catch (e) { console.log("Daily budget: could not report usage (" + String(e && e.message || e).slice(0, 80) + ")"); } };
   globalThis.__bbReportUsed = reportUsed;
   const srv = await serve();
   const port = srv.address().port;

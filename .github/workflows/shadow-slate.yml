@@ -61,13 +61,15 @@ jobs:
         with:
           node-version: 22
       - name: Start the clock when it stands still
-        if: steps.guard.outputs.skip != '1'
+        id: clock
+        if: steps.guard.outputs.skip != '1' && github.event.inputs.dry_run != '1'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: node tools/clock.mjs clock.yml
       - name: Full names, real game numbers and final scores (uses none of the Worker's daily requests)
         if: steps.guard.outputs.skip != '1' && github.event.inputs.dry_run != '1'
+        id: games
         continue-on-error: true
         timeout-minutes: 12
         env:
@@ -146,6 +148,6 @@ jobs:
           if [ "$W" -gt 0 ]; then echo "waiting ${W}s so runs start at most once an hour"; sleep "$W"; fi
           gh workflow run shadow-slate.yml -R "$GITHUB_REPOSITORY" --ref main || echo "could not start the next run (the hourly schedule remains)"
       - name: Show a part that failed
-        if: always() && (steps.ready.outcome == 'failure' || steps.phone.outcome == 'failure' || steps.report.outcome == 'failure')
+        if: always() && (steps.clock.outcome == 'failure' || steps.games.outcome == 'failure' || steps.ready.outcome == 'failure' || steps.phone.outcome == 'failure' || steps.report.outcome == 'failure')
         run: |
-          echo "ready file: ${{ steps.ready.outcome }}, asked like a phone: ${{ steps.phone.outcome }}, report: ${{ steps.report.outcome }}"; exit 1
+          echo "clock start: ${{ steps.clock.outcome }}, names and scores: ${{ steps.games.outcome }}, ready file: ${{ steps.ready.outcome }}, asked like a phone: ${{ steps.phone.outcome }}, report: ${{ steps.report.outcome }}"; exit 1

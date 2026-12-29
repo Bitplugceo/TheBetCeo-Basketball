@@ -91,7 +91,8 @@
     S.forEach(function (w) { for (var i = 0; i < L.length; i++) if (!used[i] && same(w, L[i])) { used[i] = 1; hit++; break; } });
     var extra = L.filter(function (_w, i) { return !used[i]; });
     if (hit && (extra.some(function (w) { return OTHER[w]; }) || S.some(function (w) { return OTHER[w] && !L.some(function (x) { return same(w, x); }); }))) return -1;
-    if (S.length < L.length && S.every(function (w) { return OTHER[w]; })) return 0.3; /* "Southern" alone is not "Southern Utah" */
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (S.length === 1 && S.length < L.length && S.every(function (w) { return OTHER[w]; })) return 0.3; /* "Southern" alone is not "Southern Utah" */
     if (hit === S.length) return S.length === L.length ? 0.95 : 0.9;
     var strong = S.filter(function (w) { return w.length >= 4 && !OTHER[w] && L.some(function (x) { return same(w, x); }); }).length;
     return strong ? Math.max(0.3, 0.75 * hit / S.length) : 0;
