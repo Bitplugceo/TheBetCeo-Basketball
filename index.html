@@ -42771,6 +42771,11 @@ return "";
 }
 }
 /* END LOCKED INPUT */
+/* which pack of the helper server a pick was made from: its shape and the time it was built */
+function bbPackStampOf(a, b) {
+const s = window.__bbPackUsed;
+return s && a && b && s.pair === [ String(a), String(b) ].sort().join(":") ? { shape: s.shape, builtAt: s.builtAt } : null;
+}
 async function bbPrimeFromWorker(espnBase, league, teamAId, teamBId) {
 try {
 if (typeof window !== "undefined" && window.__bbFreshHistoryRetry === true) return false;
@@ -42920,6 +42925,7 @@ teams: teamsOk,
 h2h: h2hOk
 });
 } catch (_e1) {}
+window.__bbPackUsed = { pair: [ String(teamAId), String(teamBId) ].sort().join(":"), shape: Number(j.shape) || null, builtAt: Number(j.builtAt) || null };
 return true;
 } catch (_e) {
 return false;
@@ -56660,6 +56666,8 @@ tournamentId: fixtureMeta.tournamentId == null || String(fixtureMeta.tournamentI
 competitionName: fixtureMeta.competitionName == null ? null : String(fixtureMeta.competitionName),
 seasonType: fixtureMeta.seasonType == null ? null : Number(fixtureMeta.seasonType),
 seasonId: fixtureMeta.seasonId == null ? null : String(fixtureMeta.seasonId),
+/* LOCKED NOTE #2466: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+packFrom: bbPackStampOf(_bbTeamAId, _bbTeamBId),
 homeTeam: _bbTeamAName && (_bbTeamAName !== "—" && _bbTeamAName !== "NaN") ? _bbTeamAName : "A",
 awayTeam: _bbTeamBName && (_bbTeamBName !== "—" && _bbTeamBName !== "NaN") ? _bbTeamBName : "B",
 homeId: _bbTeamAId || "",

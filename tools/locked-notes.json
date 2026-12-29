@@ -27448,5 +27448,27 @@
    "Type one exact line"
   ],
   "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2465,
+  "title": "The helper server bb-engine: the engine works without it",
+  "was": "The code of the second server stands only in the owner's Cloudflare account. If it broke, its answers were lost.",
+  "now": "It holds nothing of its own: it keeps answers of the public stats site for a short time. When it is down, this server reads the address itself, and without packs the page loads the same games the slow way, as it always could. Its code can only be exported by the owner, from their own account; until then this is the owner's known open point, not a new find.",
+  "file": "new-worker.js",
+  "has": [
+   "when it is down, this server reads that address itself, further below"
+  ],
+  "test": "tests/order2.test.mjs"
+ },
+ {
+  "n": 2466,
+  "title": "A pick knows which pack it was made from",
+  "was": "Nothing told from which answer of the helper server a pick came.",
+  "now": "The shape and the build time of that pack are saved with the pick.",
+  "file": "index.html",
+  "has": [
+   "packFrom: bbPackStampOf(_bbTeamAId, _bbTeamBId),"
+  ],
+  "test": "tests/order2.test.mjs"
  }
 ]

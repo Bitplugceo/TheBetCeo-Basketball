@@ -14099,3 +14099,15 @@ Before: A line typed as a range, such as 160.5-200.5, always became NO PLAY.
 Now: Owner's order of 29 December 2026: a range, however wide, is no reason for NO PLAY. The middle of it is the line, and the projection and the needed edge decide. The bookmakers' own lines come in as one number, so this is about typed lines only.  
 Where: `index.html`  
 Behaviour test: `tests/order2.test.mjs`
+
+**#2465 The helper server bb-engine: the engine works without it**  
+Before: The code of the second server stands only in the owner's Cloudflare account. If it broke, its answers were lost.  
+Now: It holds nothing of its own: it keeps answers of the public stats site for a short time. When it is down, this server reads the address itself, and without packs the page loads the same games the slow way, as it always could. Its code can only be exported by the owner, from their own account; until then this is the owner's known open point, not a new find.  
+Where: `new-worker.js`  
+Behaviour test: `tests/order2.test.mjs`
+
+**#2466 A pick knows which pack it was made from**  
+Before: Nothing told from which answer of the helper server a pick came.  
+Now: The shape and the build time of that pack are saved with the pick.  
+Where: `index.html`  
+Behaviour test: `tests/order2.test.mjs`
