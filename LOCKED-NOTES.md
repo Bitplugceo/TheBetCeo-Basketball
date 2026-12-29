@@ -12216,3 +12216,153 @@ Before: It was called a conflict.
 Now: It is used.  
 Where: `index.html`  
 Behaviour test: `tests/round2.test.mjs`
+
+**#2151 Round 2 issue 914: The label under a team never says more than 10/10**  
+Before: It could say 15/10, and a wrong side wrote on team B.  
+Now: It stops at 10, with whole numbers.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2152 Round 2 issue 915: A market whose line moves can not be read never says that it can**  
+Before: With a small move it said yes.  
+Now: The market is asked first.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2153 Round 2 issue 916: The chance of a pick is found however its market is written**  
+Before: "FT" and "ft" were two places.  
+Now: They are one.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2154 Round 2 issue 918: A game of SportyBet is remembered under any name**  
+Before: One special name was lost.  
+Now: The store has no names of its own.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2155 Round 2 issue 921: The search makes the right letters bold**  
+Before: With some foreign letters it was one place off.  
+Now: The found letters themselves are bold.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2156 Round 2 issue 922: A game on a neutral floor is neither a home nor an away game**  
+Before: It counted for one of the two.  
+Now: It counts only among all games, as far as the source says that the floor was neutral.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2157 Round 2 issue 925: A game that is not there is not coming either**  
+Before: No game counted as a game to come.  
+Now: It counts as nothing.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2158 Round 2 issue 926: Zero games asked for means zero**  
+Before: Twelve were asked for.  
+Now: None is asked for.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2159 Round 2 issue 927: A Korean opponent without a number is written the same way everywhere**  
+Before: Three lists wrote nothing, three an empty text.  
+Now: All write an empty text.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2160 Round 2 issue 937: An empty date does not hide the real one**  
+Before: The game fell out of the list.  
+Now: The first date that is there counts.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2161 Round 2 issue 938: The reason of a pick claims no past meetings that are not there**  
+Before: It could say that they qualified, or show NaN.  
+Now: It says so only with real numbers.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2162 Round 2 issue 940: A wrong clock does not stop the repair of a score**  
+Before: A try noted in the future blocked it for days.  
+Now: It counts as no try.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2163 Round 2 issue 942: The quarters of a past meeting are whole numbers**  
+Before: 20.5 points were taken.  
+Now: They are refused.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2164 Round 2 issue 943: An empty row does not stop the saving of second halves**  
+Before: It broke off.  
+Now: The row is left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2165 Round 2 issue 947: A grade NaN is taken away also when it comes in a busy moment**  
+Before: It stayed until the next change.  
+Now: It is looked at once more.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2166 Round 2 issue 954: The 30th of February is no day**  
+Before: It was read as a day in March.  
+Now: It is refused.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2167 Round 2 issue 956: A league that stands twice in the list is one league**  
+Before: No tournament of SportyBet was matched to it.  
+Now: It counts once.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2168 Round 2 issue 958: Another league chosen during a prediction is seen**  
+Before: Only another game was seen.  
+Now: Both are seen.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2169 Round 2 issue 961: A run noted in the future is not taken up again**  
+Before: It never got too old.  
+Now: It is left.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2170 Round 2 issue 964: Two games of a slip are the same only with the same number**  
+Before: The same last figures were enough.  
+Now: The whole number counts.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2171 Round 2 issue 967: A list is no state of the input repair**  
+Before: It was taken as one.  
+Now: The repair starts afresh.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2172 Round 2 issue 969: Two games never share one place in the store of captures**  
+Before: Names with a line in them could mix.  
+Now: The four parts are kept apart.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2173 Round 2 issue 973: No test that still runs is thrown away**  
+Before: With more than 200 the oldest ones went.  
+Now: Only finished ones go.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2174 Round 2 issue 974: Two changes of one moment stay two**  
+Before: They had the same number, and an import kept one.  
+Now: The number names the test too.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2175 Round 2 issue 968: A capture whose markets are no list is refused quietly**  
+Before: It broke off.  
+Now: It is refused.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
