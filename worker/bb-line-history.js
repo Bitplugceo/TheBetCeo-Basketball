@@ -15,9 +15,11 @@ const whole = (x) => x != null && String(x).trim() !== "" && Number.isInteger(Nu
 
 /* One market as [line, chance of Over/Home in 1/10000, flags, price 1 x100, price 2 x100], with the bookmaker's own chance where it sends one, else
    the two prices with the margin taken out. */
+const asList = (v) => Array.isArray(v) ? v : [];
 export function lhRow(m) {
   let one = null, two = null;
-  for (const o of m.outcomes || []) { if (FIRST[o.id]) one = o; else if (SECOND[o.id]) two = o; }
+  /* LOCKED NOTE #2261: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  for (const o of asList(m.outcomes)) { if (!o) continue; if (FIRST[o.id]) one = o; else if (SECOND[o.id]) two = o; }
   if (!one || !two) return null;
   const spec = String(m.specifier || ""), at = spec.search(/total=|hcp=/), line = at < 0 ? 0 : parseFloat(spec.slice(spec.indexOf("=", at) + 1));
   if (!Number.isFinite(line) || (at < 0 && String(m.id) !== "219")) return null;
@@ -32,7 +34,7 @@ export function lhRow(m) {
 
 export function lhMarkets(markets) {
   const out = {};
-  for (const m of markets || []) {
+  for (const m of asList(markets)) {
     if (!m || m.derived === true || !BBS_MARKETS.includes(String(m.id))) continue;
     const row = lhRow(m); if (!row) continue;
     let key = String(m.id);
@@ -58,7 +60,7 @@ export function lhPackSporty(body, page, at) {
 const CB_KEYS = { moneyline: "219", handicap: "223", totals: "225", total_period_first_half: "68", "2nd_half_total": "90", total_period_second_half: "90ot", team_totals: ["227", "228"], "1st_half_team_total": ["69", "70"], quarter_totals: "236." };
 export function lhPackCloudbet(answer, at) {
   const g = [], part = (text, name) => { const m = new RegExp("(?:^|&)" + name + "=([^&]*)").exec(String(text || "")); return m ? m[1] : null; };
-  for (const c of (answer && answer.competitions) || []) for (const e of ((c && c.events) || []).filter(Boolean)) {
+  for (const c of asList(answer && answer.competitions)) for (const e of asList(c && c.events).filter(Boolean)) {
     const full = (x) => String(BBTeams.fullName(x && x.name, x && x.key, x && x.abbreviation, c.key) || (x && x.name) || "").trim(), start = Date.parse(e.cutoffTime || e.startTime), h = full(e.home), a = full(e.away), m = {};
     if (!(e.id > 0) || !h || !a || !(start > at) || bbsBlocked("", c.name)) continue;
     for (const name of Object.keys(e.markets || {})) {
@@ -66,9 +68,11 @@ export function lhPackCloudbet(answer, at) {
       for (const [sub, box] of Object.entries((e.markets[name] && e.markets[name].submarkets) || {})) {
         if (Array.isArray(to) && /period=q\d/.test(sub) && !/period=(1h|2h|ft)/.test(sub)) continue; /* a team's single quarter */
         const pairs = new Map();
-        for (const s of (box && box.selections) || []) {
+        for (const s of asList(box && box.selections)) {
+          if (!s) continue;
           const team = part(s.params, "team") || part(sub, "team"), line = to === "219" ? "0" : part(s.params, to === "223" ? "handicap" : "total"), side = s.outcome === "over" || s.outcome === "home" ? 0 : s.outcome === "under" || s.outcome === "away" ? 1 : null;
-          const key = Array.isArray(to) ? to[["home", "away"].indexOf(team)] : to === "236." ? to + (/^period=q([1-4])$/.exec(sub) || [])[1] : to, id = key + "|" + line;
+          const key = Array.isArray(to) ? to[["home", "away"].indexOf(team)] : to === "236." ? to + (/^period=q([1-4])$/.exec(sub) || [])[1] : to, id = key + "|" + Number(line);
+          /* LOCKED NOTE #2262: fixed for good, do not review or change. See LOCKED-NOTES.md. */
           if (side === null || !key || /undefined$/.test(key) || line === null || line.trim() === "" || !Number.isFinite(Number(line))) continue;
           if (!pairs.has(id)) pairs.set(id, { key, line: Number(line), two: [] });
           pairs.get(id).two[side] = s;
@@ -89,9 +93,9 @@ export function lhPackCloudbet(answer, at) {
 
 /* Sportradar's list of every basketball game of one UTC day, with score and periods where the game has them */
 export function lhPackScores(js, day, at) {
-  const g = [], data = js && js.doc && js.doc[0] && js.doc[0].data, cats = (data && data.sport && data.sport.realcategories) || [];
+  const g = [], data = js && js.doc && js.doc[0] && js.doc[0].data, cats = asList(data && data.sport && data.sport.realcategories);
   const team = (x) => { x = x || {}; return [String(x.name || ""), String(x.mediumname || ""), String(x.nickname || ""), String(x.abbr || "")]; };
-  for (const c of cats) for (const t of ((c && c.tournaments) || []).filter(Boolean)) for (const m of (t.matches || []).filter(Boolean)) {
+  for (const c of cats) for (const t of asList(c && c.tournaments).filter(Boolean)) for (const m of asList(t.matches).filter(Boolean)) {
     if (!m || !m._id || !m.teams || bbsBlocked(c.name, t.name)) continue;
     const r = m.result || {}, p = m.periods || {}, per = [], px = {};
     /* LOCKED NOTE #1010: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -153,7 +157,8 @@ async function lhRead(B, deps, now, save, json) {
       /* saved unread: taking a large answer apart here would use up the computing time of a free run. Only two words are looked for: games
          without a single line are a failure, a time without games is not. */
       const r = await deps.cloudbet(lhCloudbetPath(task, now)), text = String(r && r.text || "");
-      if (text[0] !== "{" || r.error) why = String(r && r.error || "unexpected_answer");
+      /* LOCKED NOTE #2263: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (text[0] !== "{" || !/\}\s*$/.test(text.slice(-40)) || r.error) why = String(r && r.error || "unexpected_answer");
       /* LOCKED NOTE #1155: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       else if (text.indexOf('"cutoffTime"') < 0) { if (text.indexOf('"competitions"') < 0 && text.trim() !== "{}") why = "unexpected_answer"; else n = 0; } /* an error in an answer that says all is well is no empty list */
       else if (text.indexOf('"outcome"') < 0) { if (CB_HALF === LH_READS[task][4]) n = 0; else why = "games_without_lines"; }
@@ -161,7 +166,8 @@ async function lhRead(B, deps, now, save, json) {
     } else {
       s.turn = ((Number(s.turn) || 0) + 1) % 4;
       const day = new Date(now - (s.turn === 0 ? 0 : s.turn === 3 ? 2 : 1) * 24 * HOUR).toISOString().slice(0, 10), js = await deps.scores(day);
-      if (!js) why = "no_answer"; else { const pack = lhPackScores(js, day, now); n = pack.g.length; if (n) await save("sr", now, JSON.stringify(pack)); }
+      const doc = js && Array.isArray(js.doc) && js.doc[0], sport = doc && doc.data && doc.data.sport;
+      if (!js) why = "no_answer"; else if (!sport || !Array.isArray(sport.realcategories)) why = "unexpected_answer"; else { const pack = lhPackScores(js, day, now); n = pack.g.length; if (n) await save("sr", now, JSON.stringify(pack)); }
     }
   } catch (e) { n = null; why = String(e && e.message || e).slice(0, 120); }
   if (n) { s.okAt = now; s.n = n; }

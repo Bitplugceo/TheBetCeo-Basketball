@@ -25008,5 +25008,236 @@
    "for (let turn = 0; turn < 5; turn++) {"
   ],
   "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2244,
+  "title": "Round 2 issue 717: A deletion of learner records says when it is too long or holds bad names",
+  "was": "Only the first 200 were deleted, the rest was left without a word.",
+  "now": "More than 200 are refused before anything is deleted; names that can not be right are counted in the answer.",
+  "file": "new-worker.js",
+  "has": [
+   "if (asked.length > 200) return learnJson("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2245,
+  "title": "Round 2 issue 718: A deleted learner record is not handed out, also when its file could not be deleted",
+  "was": "The server said all was well, and the record came back.",
+  "now": "The answer names the ones that failed and the device tries again; a deleted record is left out of every list.",
+  "file": "new-worker.js",
+  "has": [
+   "error: \"delete_failed\", failed, tombstones: noted.size }, 502)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2246,
+  "title": "Round 2 issue 719: A learner record never grows so big that it can not be read any more",
+  "was": "Adding the final score to a big record could push it over the limit of reading.",
+  "now": "Then the record stays as it was.",
+  "file": "new-worker.js",
+  "has": [
+   "if (!added || bytesOf(merged) > LEARN_POST_MAX_BYTES)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2247,
+  "title": "Round 2 issue 1035: The same learner record twice in one upload is stored once",
+  "was": "Both were written at the same time, and either could win.",
+  "now": "The last one counts; a short addition is joined to the full record that came with it.",
+  "file": "new-worker.js",
+  "has": [
+   "const queue = [], slot = new Map();"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2248,
+  "title": "Round 2 issue 720: Only the engines' own pages may read the server's answers in a browser",
+  "was": "Any website could read them if it had the key.",
+  "now": "The server names the page that asks, and only when it is one of the engines' pages. The public copy of the app stays open to all.",
+  "file": "new-worker.js",
+  "has": [
+   "function bbOwnPagesOnly(request, res) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2249,
+  "title": "Round 2 issue 725: The keys for the notifications are tried before they are trusted",
+  "was": "A pair of two halves that do not belong together was kept, and no notification could be signed.",
+  "now": "The pair signs a test word; when that fails a new pair takes its place.",
+  "file": "new-worker.js",
+  "has": [
+   "async function pushPairWorks(v) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2250,
+  "title": "Round 2 issue 726: A game that stands level is not told as won or lost",
+  "was": "A game can be marked as ended while the extra time is still to come.",
+  "now": "The message waits until there is a winner.",
+  "file": "new-worker.js",
+  "has": [
+   "pushScore(r.home) === pushScore(r.away)) return null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2251,
+  "title": "Round 2 issue 728: A new phone does not push another one out of the notifications",
+  "was": "The seventh phone took the place of the oldest without a word.",
+  "now": "It is refused, and the app says why. A phone that signs up again is no new one.",
+  "file": "new-worker.js",
+  "has": [
+   "full = others.length >= PUSH_MAX_SUBS;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2252,
+  "title": "Round 2 issue 729: A damaged list of picks does not empty the list of games that are watched",
+  "was": "Anything that was no list was taken for an empty one.",
+  "now": "It is refused and nothing changes.",
+  "file": "new-worker.js",
+  "has": [
+   "error: \"picks_not_a_list\" }, 400)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2253,
+  "title": "Round 2 issue 1016: No game stands twice on the list of games to settle",
+  "was": "A record that the store named twice was asked for twice.",
+  "now": "Each name stands once.",
+  "file": "new-worker.js",
+  "has": [
+   "return seen.has(id) ? false : !!seen.add(id); });"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2254,
+  "title": "Round 2 issue 1019: A list of records that can not go on stops at once",
+  "was": "It was read two hundred times from the start before it failed.",
+  "now": "It fails at once, and a record that is named twice keeps its newest time.",
+  "file": "new-worker.js",
+  "has": [
+   "if (!cur.cursor || cur.cursor === cursor) throw new Error("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2255,
+  "title": "Round 2 issue 1020: The reason of a refused booking names what really happened",
+  "was": "A message with several words named the wrong one.",
+  "now": "A game that is over and odds that changed come first.",
+  "file": "new-worker.js",
+  "has": [
+   "if (/event.*end|finished|result/.test(m))\n    return \"event_finished\";\n  if (/odds"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2256,
+  "title": "Round 2 issue 1028: The same name written many times counts once",
+  "was": "A question with one name 41 times was refused as too long.",
+  "now": "The names are counted after the doubles are gone.",
+  "file": "new-worker.js",
+  "has": [
+   "const ids = [...new Set(String(raw || \"\").split(\",\")"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2257,
+  "title": "Round 2 issue 1032: The list of learner records reads the number of pages that was asked for",
+  "was": "Two and a half pages were read as three.",
+  "now": "The number is cut to a whole one.",
+  "file": "new-worker.js",
+  "has": [
+   "const many = Math.floor("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2258,
+  "title": "Round 2 issue 1033: No records asked for means no records given",
+  "was": "A limit of nothing was read as 300.",
+  "now": "It gives none; without a limit the usual one counts.",
+  "file": "new-worker.js",
+  "has": [
+   "cap == null ? LEARN_SHADOW_FAST_MAX_ROWS :"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2259,
+  "title": "Round 2 issue 1037: The server fetches from the data sources only at its own address and only to read",
+  "was": "Any address and any kind of request was passed on.",
+  "now": "Everything else is answered with not found.",
+  "file": "new-worker.js",
+  "has": [
+   "(url.pathname !== \"/\" && url.pathname !== \"/bb/c\")) return textResponse("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2260,
+  "title": "Round 2 issue 1038: A phone whose keys are damaged is taken off the list of notifications",
+  "was": "It was tried again with every message and never removed.",
+  "now": "It goes when it is read or when its keys can not be used. A fault of the server's own key takes no phone off.",
+  "file": "new-worker.js",
+  "has": [
+   "async function pushKeysUsable(s) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2261,
+  "title": "Round 2 issue 730: One damaged part of an answer does not lose all the lines of that hour",
+  "was": "One empty entry stopped the whole reading.",
+  "now": "What can not be read is left out, the rest is kept.",
+  "file": "worker/bb-line-history.js",
+  "has": [
+   "for (const o of asList(m.outcomes)) { if (!o) continue;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2262,
+  "title": "Round 2 issue 731: A line written 220.50 on one side and 220.5 on the other is one line",
+  "was": "It was dropped, because the two were taken for different lines.",
+  "now": "They are compared as numbers.",
+  "file": "worker/bb-line-history.js",
+  "has": [
+   "id = key + \"|\" + Number(line);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2263,
+  "title": "Round 2 issue 732: An answer that is cut off or of a strange shape is no reading",
+  "was": "It was counted as a good one, and half an answer was stored.",
+  "now": "It is noted as a fault and read again later.",
+  "file": "worker/bb-line-history.js",
+  "has": [
+   "!/\\}\\s*$/.test(text.slice(-40))"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2264,
+  "title": "Round 2 issue 736: A missing number of requests is not taken for nothing used",
+  "was": "An empty number was read as zero, so the jobs thought the whole day was left.",
+  "now": "It is said that the count can not be read.",
+  "file": "worker/usage.js",
+  "has": [
+   "if (j.errors && !Array.isArray(j.errors) || list.some("
+  ],
+  "test": "tests/round2.test.mjs"
  }
 ]

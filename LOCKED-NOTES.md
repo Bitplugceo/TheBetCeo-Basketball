@@ -12774,3 +12774,129 @@ Before: When two came in at once, the older one could land last.
 Now: The server looks again when another one was faster.  
 Where: `new-worker.js`  
 Behaviour test: `tests/round2.test.mjs`
+
+**#2244 Round 2 issue 717: A deletion of learner records says when it is too long or holds bad names**  
+Before: Only the first 200 were deleted, the rest was left without a word.  
+Now: More than 200 are refused before anything is deleted; names that can not be right are counted in the answer.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2245 Round 2 issue 718: A deleted learner record is not handed out, also when its file could not be deleted**  
+Before: The server said all was well, and the record came back.  
+Now: The answer names the ones that failed and the device tries again; a deleted record is left out of every list.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2246 Round 2 issue 719: A learner record never grows so big that it can not be read any more**  
+Before: Adding the final score to a big record could push it over the limit of reading.  
+Now: Then the record stays as it was.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2247 Round 2 issue 1035: The same learner record twice in one upload is stored once**  
+Before: Both were written at the same time, and either could win.  
+Now: The last one counts; a short addition is joined to the full record that came with it.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2248 Round 2 issue 720: Only the engines' own pages may read the server's answers in a browser**  
+Before: Any website could read them if it had the key.  
+Now: The server names the page that asks, and only when it is one of the engines' pages. The public copy of the app stays open to all.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2249 Round 2 issue 725: The keys for the notifications are tried before they are trusted**  
+Before: A pair of two halves that do not belong together was kept, and no notification could be signed.  
+Now: The pair signs a test word; when that fails a new pair takes its place.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2250 Round 2 issue 726: A game that stands level is not told as won or lost**  
+Before: A game can be marked as ended while the extra time is still to come.  
+Now: The message waits until there is a winner.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2251 Round 2 issue 728: A new phone does not push another one out of the notifications**  
+Before: The seventh phone took the place of the oldest without a word.  
+Now: It is refused, and the app says why. A phone that signs up again is no new one.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2252 Round 2 issue 729: A damaged list of picks does not empty the list of games that are watched**  
+Before: Anything that was no list was taken for an empty one.  
+Now: It is refused and nothing changes.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2253 Round 2 issue 1016: No game stands twice on the list of games to settle**  
+Before: A record that the store named twice was asked for twice.  
+Now: Each name stands once.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2254 Round 2 issue 1019: A list of records that can not go on stops at once**  
+Before: It was read two hundred times from the start before it failed.  
+Now: It fails at once, and a record that is named twice keeps its newest time.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2255 Round 2 issue 1020: The reason of a refused booking names what really happened**  
+Before: A message with several words named the wrong one.  
+Now: A game that is over and odds that changed come first.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2256 Round 2 issue 1028: The same name written many times counts once**  
+Before: A question with one name 41 times was refused as too long.  
+Now: The names are counted after the doubles are gone.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2257 Round 2 issue 1032: The list of learner records reads the number of pages that was asked for**  
+Before: Two and a half pages were read as three.  
+Now: The number is cut to a whole one.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2258 Round 2 issue 1033: No records asked for means no records given**  
+Before: A limit of nothing was read as 300.  
+Now: It gives none; without a limit the usual one counts.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2259 Round 2 issue 1037: The server fetches from the data sources only at its own address and only to read**  
+Before: Any address and any kind of request was passed on.  
+Now: Everything else is answered with not found.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2260 Round 2 issue 1038: A phone whose keys are damaged is taken off the list of notifications**  
+Before: It was tried again with every message and never removed.  
+Now: It goes when it is read or when its keys can not be used. A fault of the server's own key takes no phone off.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2261 Round 2 issue 730: One damaged part of an answer does not lose all the lines of that hour**  
+Before: One empty entry stopped the whole reading.  
+Now: What can not be read is left out, the rest is kept.  
+Where: `worker/bb-line-history.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2262 Round 2 issue 731: A line written 220.50 on one side and 220.5 on the other is one line**  
+Before: It was dropped, because the two were taken for different lines.  
+Now: They are compared as numbers.  
+Where: `worker/bb-line-history.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2263 Round 2 issue 732: An answer that is cut off or of a strange shape is no reading**  
+Before: It was counted as a good one, and half an answer was stored.  
+Now: It is noted as a fault and read again later.  
+Where: `worker/bb-line-history.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2264 Round 2 issue 736: A missing number of requests is not taken for nothing used**  
+Before: An empty number was read as zero, so the jobs thought the whole day was left.  
+Now: It is said that the count can not be read.  
+Where: `worker/usage.js`  
+Behaviour test: `tests/round2.test.mjs`

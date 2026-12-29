@@ -195,7 +195,7 @@ function sbSettleStillOpen(batch, now) {
 }
 __name(sbSettleStillOpen, "sbSettleStillOpen");
 async function sbSettleListRecent(bucket, prefix) {
-  const out = [];
+  const out = [], seen = new Map();
   let cursor;
   for (let page = 0; ; page++) {
     /* LOCKED NOTE #931: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -203,9 +203,11 @@ async function sbSettleListRecent(bucket, prefix) {
     const cur = await bucket.list(cursor ? { prefix: prefix, cursor: cursor, limit: 1000 } : { prefix: prefix, limit: 1000 });
     for (const o of cur && cur.objects || []) {
       const id = String(o.key || "").slice(prefix.length);
-      if (id && LEARN_BATCH_ID_RE.test(id)) out.push({ id: id, at: o.uploaded && o.uploaded.getTime ? o.uploaded.getTime() : 0 });
+      if (id && LEARN_BATCH_ID_RE.test(id)) { const at = o.uploaded && o.uploaded.getTime ? o.uploaded.getTime() : 0, had = seen.get(id); if (had) had.at = Math.max(had.at, at); else { const row = { id: id, at: at }; seen.set(id, row); out.push(row); } }
     }
     if (!cur || !cur.truncated) break;
+    /* LOCKED NOTE #2254: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (!cur.cursor || cur.cursor === cursor) throw new Error("the list of records is longer than can be read");
     cursor = cur.cursor;
   }
   return out;
@@ -214,11 +216,12 @@ __name(sbSettleListRecent, "sbSettleListRecent");
 /* LOCKED NOTE #2196: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function sbSettlePickScanIds(listed, openIds, scannedThrough, leftIds) {
   const left = new Set((Array.isArray(leftIds) ? leftIds : []).map(String)), rank = function (x) { return left.has(x.id) ? 2 : open.has(x.id) ? 1 : 0; };
-  const open = new Set((Array.isArray(openIds) ? openIds : []).map(String));
+  const seen = new Set(), open = new Set((Array.isArray(openIds) ? openIds : []).map(String));
   const since = scannedThrough > 0 ? scannedThrough - 10 * 60000 : 0;
   return listed.filter(function (x) { return rank(x) > 0 || !x.at || x.at >= since; })
     .sort(function (a, b) { return rank(b) - rank(a) || b.at - a.at; })
-    .map(function (x) { return x.id; });
+    /* LOCKED NOTE #2253: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    .map(function (x) { return x.id; }).filter(function (id) { return seen.has(id) ? false : !!seen.add(id); });
 }
 __name(sbSettlePickScanIds, "sbSettlePickScanIds");
 function sbSettleRetryLater(q, reason, now) {
@@ -1293,9 +1296,10 @@ async function sbRepListIds(bucket, prefix) {
       const k = String(o.key || "");
       if (!k.startsWith(prefix)) continue;
       const id = k.slice(prefix.length);
-      if (id && LEARN_BATCH_ID_RE.test(id)) { ids.push(id); ids.up.set(id, Date.parse(o.uploaded) || Number(o.uploaded) || 0); }
+      if (id && LEARN_BATCH_ID_RE.test(id)) { if (!ids.up.has(id)) ids.push(id); ids.up.set(id, Math.max(ids.up.get(id) || 0, Date.parse(o.uploaded) || Number(o.uploaded) || 0)); }
     }
     if (!cur || !cur.truncated) break;
+    if (!cur.cursor || cur.cursor === cursor) throw new Error("the list of records is longer than can be read");
     cursor = cur.cursor;
   }
   return ids;
@@ -1607,16 +1611,17 @@ function bbBookReason(bizCode, message) {
   /* LOCKED NOTE #1114: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (/login|auth|token|session/.test(m)) /* first: "invalid token" is no wrong selection */
     return "auth_required";
-  if (/suspend|closed|not open|inactive/.test(m))
-    return "market_suspended";
+  /* LOCKED NOTE #2255: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (/event.*end|finished|result/.test(m))
+    return "event_finished";
   if (/odds|price|change/.test(m))
     return "odds_changed";
+  if (/suspend|closed|not open|inactive/.test(m))
+    return "market_suspended";
   if (/stake|amount|limit|maximum|minimum/.test(m))
     return "stake_limit";
   if (/not exist|invalid|not found|unknown/.test(m))
     return "selection_not_found";
-  if (/event.*end|finished|result/.test(m))
-    return "event_finished";
   return "upstream_rejected";
 }
 __name(bbBookReason, "bbBookReason");
@@ -3641,10 +3646,11 @@ async function tk3HasV2(env, userKey) {
 }
 __name(tk3HasV2, "tk3HasV2");
 function tk3IdList(raw, re, max) {
-  const ids = String(raw || "").split(",").map((s) => s.trim()).filter(Boolean);
+  /* LOCKED NOTE #2256: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const ids = [...new Set(String(raw || "").split(",").map((s) => s.trim()).filter(Boolean))];
   if (!ids.length || ids.length > max || !ids.every((id) => re.test(id)))
     return null;
-  return [...new Set(ids)];
+  return ids;
 }
 __name(tk3IdList, "tk3IdList");
 function tk3Whole(text, list) { try { const v = JSON.parse(text); return v && typeof v === "object" && Array.isArray(v) === list; } catch (_e) { return false; } }
@@ -5282,7 +5288,9 @@ __name(learnRawRows, "learnRawRows");
 async function learnListPart(env, userKey, cursor, pages) {
   const prefix = LEARN_V1_PREFIX + userKey + "/b/", tombs = await learnTombsLoad(env, userKey), ids = [], up = {};
   let cur = cursor || null;
-  for (let page = 0; page < Math.max(1, Math.min(5, Number(pages) || 2)); page++) {
+  /* LOCKED NOTE #2257: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const many = Math.floor(Math.max(1, Math.min(5, Number(pages) || 2)));
+  for (let page = 0; page < many; page++) {
     const r = await env.BRAIN_BUCKET.list(cur ? { prefix, cursor: cur, limit: 1000 } : { prefix, limit: 1000 });
     for (const o of r && r.objects || []) {
       const id = String(o.key || "").slice(prefix.length);
@@ -5387,10 +5395,11 @@ async function learnShadowIndexReadDay(env, userKey, day) {
   }
   return { rows: Array.from(rows.values()), truncated: cut };
 }
+/* LOCKED NOTE #2258: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 async function learnFetchRowsFast(env, userKey, ids, cap) {
   const r2Store = r2KvAdapter(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
   const prefix = userKey + "/b/";
-  const wanted = Array.from(new Set((ids || []).map(String).filter(id => LEARN_BATCH_ID_RE.test(id)))).slice(0, cap || LEARN_SHADOW_FAST_MAX_ROWS);
+  const wanted = Array.from(new Set((ids || []).map(String).filter(id => LEARN_BATCH_ID_RE.test(id)))).slice(0, cap == null ? LEARN_SHADOW_FAST_MAX_ROWS : Math.max(0, Math.floor(Number(cap) || 0)));
   const chunks = [];
   for (let i = 0; i < wanted.length; i += 40) chunks.push(wanted.slice(i, i + 40));
   const rowsById = new Map();
@@ -5455,6 +5464,8 @@ async function learnShadowFastGet(env, userKey, url) {
   });
 }
 async function learnHandleGet(env, userKey, sub, url) {
+  /* a deleted record is in no answer, whether its file is gone or not */
+  const alive = async (ids) => { const t = await learnTombsLoad(env, userKey); return ids.some((id) => t.has(id)) ? Object.assign(ids.filter((id) => !t.has(id)), { truncated: ids.truncated, up: ids.up }) : ids; };
   if (sub === "meta") {
     const r2Store = r2KvAdapter(env.BRAIN_BUCKET, LEARN_V1_PREFIX);
     const raw = await r2Store.get(userKey + "/meta.json");
@@ -5513,16 +5524,16 @@ async function learnHandleGet(env, userKey, sub, url) {
   if (sub === "batches") {
     if (url.searchParams.get("repaired")) {
       const idsParam = url.searchParams.get("ids");
-      const ids = idsParam
+      const ids = await alive(idsParam
         ? String(idsParam).split(",").map((s) => String(s || "").trim()).filter((id) => LEARN_BATCH_ID_RE.test(id)).slice(0, 200)
-        : await learnListBatchIds(env, userKey, LEARN_ALL_MAX, "r");
+        : await learnListBatchIds(env, userKey, LEARN_ALL_MAX, "r"));
       /* LOCKED NOTE #2242: fixed for good, do not review or change. See LOCKED-NOTES.md. */
       let rows = await learnFetchRows(env, userKey, ids, LEARN_ALL_MAX, "r");
       if (url.searchParams.get("compact")) rows = rows.map((r) => ({ id: r.id, markets: (Array.isArray(r.markets) ? r.markets : []).filter((m) => m && m.repairedInputs).map((m) => ({ id: m.id, repairedInputs: m.repairedInputs })) }));
       return learnJson({ ok: true, v: 1, repaired: true, rows, truncated: ids.length > rows.length || !!ids.truncated });
     }
     if (url.searchParams.get("repairedids")) {
-      const ids = await learnListBatchIds(env, userKey, LEARN_ALL_MAX, "r");
+      const ids = await alive(await learnListBatchIds(env, userKey, LEARN_ALL_MAX, "r"));
       return learnJson({ ok: true, v: 1, repairedIds: ids, truncated: !!ids.truncated });
     }
     if (url.searchParams.get("list") === "part") return await learnListPart(env, userKey, url.searchParams.get("cursor"), url.searchParams.get("pages"));
@@ -5535,7 +5546,7 @@ async function learnHandleGet(env, userKey, sub, url) {
       return learnJson(Object.assign({ ok: true, v: 1, ids: kept, truncated: !!ids.truncated, tombs: Array.from(tombs) }, extra));
     }
     if (url.searchParams.get("all")) {
-      const ids = await learnListBatchIds(env, userKey, LEARN_ALL_MAX);
+      const ids = await alive(await learnListBatchIds(env, userKey, LEARN_ALL_MAX));
       const rows = await learnFetchRows(env, userKey, ids, LEARN_ALL_MAX);
       return learnJson({ ok: true, v: 1, rows, truncated: ids.length > rows.length || !!ids.truncated });
     }
@@ -5543,8 +5554,9 @@ async function learnHandleGet(env, userKey, sub, url) {
     const ids = tk3IdList(url.searchParams.get("ids"), LEARN_BATCH_ID_RE, small ? LEARN_IDS_MAX : LEARN_RAW_IDS_MAX);
     if (!ids)
       return learnJson({ ok: false, v: 1, error: "bad_ids" }, 400);
-    if (!small) return learnRawRows(env, userKey, ids);
-    const rows = await learnFetchRows(env, userKey, ids, LEARN_IDS_MAX);
+    const kept = await alive(ids);
+    if (!small) return learnRawRows(env, userKey, kept);
+    const rows = await learnFetchRows(env, userKey, kept, LEARN_IDS_MAX);
     return learnJson({ ok: true, v: 1, rows: rows.map((r) => BBCompact.compact(r, null, Date.now())) });
   }
   return learnJson({ ok: false, v: 1, error: "unknown_endpoint" }, 404);
@@ -5588,13 +5600,17 @@ async function learnHandlePost(request, env, userKey, sub) {
   }
   /* Design: Deleted learner records stay deleted; an upload of one is refused. */
   if (sub === "delete") {
-    const ids = Array.isArray(body.ids) ? body.ids.map(String).filter((id) => LEARN_BATCH_ID_RE.test(id)).slice(0, 200) : [];
+    /* LOCKED NOTE #2244: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const asked = [...new Set(Array.isArray(body.ids) ? body.ids.map(String) : [])], ids = asked.filter((id) => LEARN_BATCH_ID_RE.test(id));
+    if (asked.length > 200) return learnJson({ ok: false, v: 1, error: "too_many_ids", maxIds: 200 }, 400);
     if (!ids.length) return learnJson({ ok: false, v: 1, error: "no_ids" }, 400);
-    const noted = await learnTombsAdd(env, userKey, ids); let failed = 0;
+    /* LOCKED NOTE #2245: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const noted = await learnTombsAdd(env, userKey, ids), failed = [];
     for (const id of ids) {
-      for (const kind of ["b", "r"]) { try { await env.BRAIN_BUCKET.delete(LEARN_V1_PREFIX + userKey + "/" + kind + "/" + id); } catch (_d) { failed++; } }
+      for (const kind of ["b", "r"]) { try { await env.BRAIN_BUCKET.delete(LEARN_V1_PREFIX + userKey + "/" + kind + "/" + id); } catch (_d) { if (!failed.includes(id)) failed.push(id); } }
     }
-    return learnJson({ ok: failed === 0, v: 1, deleted: noted.added, failed, tombstones: noted.size });
+    if (failed.length) return learnJson({ ok: false, v: 1, error: "delete_failed", failed, tombstones: noted.size }, 502);
+    return learnJson({ ok: true, v: 1, deleted: noted.added, failed: 0, bad: asked.length - ids.length, tombstones: noted.size });
   }
   if (sub === "batches") {
     const rows = Array.isArray(body.rows) ? body.rows : [];
@@ -5607,10 +5623,19 @@ async function learnHandlePost(request, env, userKey, sub) {
     const indexedShadowRows = [];
     const tombsForPost = await learnTombsLoad(env, userKey);
     const retiredForPost = await learnRetiredLoad(env, userKey);
-    for (let i = 0; i < rows.length; i += 40) {
-      const part = rows.slice(i, i + 40);
+    /* LOCKED NOTE #2247: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    const queue = [], slot = new Map();
+    for (const row of rows) {
+      const id = row && typeof row === "object" && row.id ? String(row.id) : "", had = slot.get(id);
+      if (!id || !LEARN_BATCH_ID_RE.test(id) || !had) { const one = { row, small: [] }; queue.push(one); if (id) slot.set(id, one); }
+      else if (row.compact) had.small.push(row);
+      else { had.row = row; had.small = []; }
+    }
+    for (let i = 0; i < queue.length; i += 40) {
+      const part = queue.slice(i, i + 40);
       const outs = [];
-      for (const row of part) {
+      for (const one of part) {
+        const row = one.row;
         if (!row || typeof row !== "object" || !row.id || !LEARN_BATCH_ID_RE.test(String(row.id))) {
           skipped++;
           continue;
@@ -5619,8 +5644,10 @@ async function learnHandlePost(request, env, userKey, sub) {
         if (tombsForPost.has(String(row.id)) || retiredForPost.has(String(row.id))) { skipped++; continue; }
         if (row.compact) {
           const full = learnParseJsonCap(await r2Store.get(prefix + String(row.id)), LEARN_POST_MAX_BYTES);
-          if (!full || !BBCompact.mergeInto(full, row)) { skipped++; continue; }
-          outs.push([prefix + String(row.id), JSON.stringify(full)]);
+          const added = full ? [row].concat(one.small).filter((s) => BBCompact.mergeInto(full, s)).length : 0, merged = added ? JSON.stringify(full) : "";
+          /* LOCKED NOTE #2246: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+          if (!added || bytesOf(merged) > LEARN_POST_MAX_BYTES) { skipped++; continue; }
+          outs.push([prefix + String(row.id), merged]);
           continue;
         }
         let text;
@@ -5630,7 +5657,8 @@ async function learnHandlePost(request, env, userKey, sub) {
           skipped++;
           continue;
         }
-        if (!text || text.length > LEARN_POST_MAX_BYTES) {
+        if (text && one.small.length) { const whole = JSON.parse(text); one.small.forEach((s) => BBCompact.mergeInto(whole, s)); text = JSON.stringify(whole); }
+        if (!text || bytesOf(text) > LEARN_POST_MAX_BYTES) {
           skipped++;
           continue;
         }
@@ -5695,6 +5723,15 @@ async function bbDayScores(day) {
   if (!r.ok) throw new Error("sr_http_" + r.status);
   return await r.json();
 }
+/* LOCKED NOTE #2248: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+var BB_OWN_PAGE_RE = /^https:\/\/(([a-z0-9-]+\.)?thebetceo-(basketball|ice-hockey|american-football|tennis|baseball|football)\.pages\.dev|bitplugceo\.github\.io)$/;
+function bbOwnPagesOnly(request, res) {
+  const from = request.headers.get("Origin");
+  if (!from || res.headers.get("Access-Control-Allow-Origin") !== "*") return res;
+  const own = BB_OWN_PAGE_RE.test(from) || from === new URL(request.url).origin;
+  const put = (r) => { if (own) r.headers.set("Access-Control-Allow-Origin", from); else r.headers.delete("Access-Control-Allow-Origin"); r.headers.append("Vary", "Origin"); return r; };
+  try { return put(res); } catch (_e) { return put(new Response(res.body, res)); } /* an answer handed on as it came can not be changed in place */
+}
 var worker_v3_default = {
   async scheduled(controller, env, ctx) {
     try { await sbGateCall(env, { op: "ensurealarm" }); } catch (_e) {}
@@ -5713,12 +5750,12 @@ var worker_v3_default = {
   async fetch(request, env, ctx) {
     { const _mu = new URL(request.url); if (_mu.pathname.startsWith("/app-mirror/")) return await appMirrorRoute(request, _mu, "/TheBetCeo-Basketball/"); }
     try {
-      return await worker_v3_default._fetchInner(request, env, ctx);
+      return bbOwnPagesOnly(request, await worker_v3_default._fetchInner(request, env, ctx));
     } catch (e) {
-      return new Response(JSON.stringify({ ok: false, error: "worker_exception", detail: String(e && e.message || e).slice(0, 200) }), {
+      return bbOwnPagesOnly(request, new Response(JSON.stringify({ ok: false, error: "worker_exception", detail: String(e && e.message || e).slice(0, 200) }), {
         status: 500,
         headers: Object.assign({ "Content-Type": "application/json" }, CORS_HEADERS, { "Cache-Control": "no-store" })
-      });
+      }));
     }
   },
   async _fetchInner(request, env, ctx) {
@@ -5928,6 +5965,8 @@ var worker_v3_default = {
     if (!target) {
       return textResponse("Missing url param", 400);
     }
+    /* LOCKED NOTE #2259: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (request.method !== "GET" || (url.pathname !== "/" && url.pathname !== "/bb/c")) return textResponse("not found", 404);
     const proxyConfig = getAllowedProxyConfig(target);
     if (!proxyConfig) {
       return textResponse("Blocked target host", 403);
@@ -6030,7 +6069,7 @@ async function pushLoad(env) {
   /* LOCKED NOTE #827: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const whole = !!j && typeof j === "object" && !Array.isArray(j) && (j.subs === undefined || Array.isArray(j.subs)); Object.assign(def, whole ? j : j && typeof j === "object" && !Array.isArray(j) ? Object.assign({}, j, { subs: [] }) : {});
   /* only what can be used is taken; the rest is kept aside like a file that can not be read */
-  def.subs = def.subs.filter((s) => s && typeof s === "object" && typeof s.endpoint === "string"); if (!Array.isArray(def.log)) def.log = []; ["watch", "done"].forEach((k) => { if (!def[k] || typeof def[k] !== "object" || Array.isArray(def[k])) def[k] = {}; });
+  def.subs = def.subs.filter((s) => s && typeof s === "object" && typeof s.endpoint === "string" && pushKeysOk(s)); if (!Array.isArray(def.log)) def.log = []; ["watch", "done"].forEach((k) => { if (!def[k] || typeof def[k] !== "object" || Array.isArray(def[k])) def[k] = {}; });
   Object.defineProperty(def, "etag", { value: o.etag || "" }); if (!whole) Object.defineProperty(def, "raw", { value: text }); return def;
 }
 /* Design: every change is made on the newest state and is saved only if nobody else saved in between. */
@@ -6049,15 +6088,28 @@ async function pushChange(env, change) {
   throw new Error("push_state_busy");
 }
 /* the two halves of the stored key belong together, or it can sign nothing a phone accepts */
+/* LOCKED NOTE #2260: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function pushKeysOk(s) { try { const p = pushUnb64u(s.keys.p256dh); return p.length === 65 && p[0] === 4 && pushUnb64u(s.keys.auth).length === 16; } catch (_e) { return false; } }
+async function pushKeysUsable(s) { if (!pushKeysOk(s)) return false; try { await crypto.subtle.importKey("raw", pushUnb64u(s.keys.p256dh), { name: "ECDH", namedCurve: "P-256" }, false, []); return true; } catch (_e) { return false; } }
 function pushPairOk(v) {
   try { if (!v || typeof v.pub !== "string" || !v.jwk || typeof v.jwk.d !== "string" || !v.jwk.d) return false; const p = pushUnb64u(v.pub); return p.length === 65 && p[0] === 4 && pushB64u(p.slice(1, 33)) === String(v.jwk.x) && pushB64u(p.slice(33)) === String(v.jwk.y); } catch (_e) { return false; }
 }
+/* LOCKED NOTE #2249: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+async function pushPairWorks(v) {
+  if (!pushPairOk(v)) return false;
+  try {
+    const how = { name: "ECDSA", namedCurve: "P-256" }, sign = { name: "ECDSA", hash: "SHA-256" }, word = pushTxt("test");
+    const sig = await crypto.subtle.sign(sign, await crypto.subtle.importKey("jwk", v.jwk, how, false, ["sign"]), word);
+    return await crypto.subtle.verify(sign, await crypto.subtle.importKey("raw", pushUnb64u(v.pub), how, false, ["verify"]), sig, word);
+  } catch (_e) { return false; }
+}
 async function pushVapid(env, st) {
+  const broken = await pushPairWorks(st.vapid) ? null : JSON.stringify(st.vapid || null); if (broken) st = Object.assign(st, { vapid: null });
   /* LOCKED NOTE #1077: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (!pushPairOk(st.vapid)) {
     const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
     const made = { pub: pushB64u(await crypto.subtle.exportKey("raw", kp.publicKey)), jwk: await crypto.subtle.exportKey("jwk", kp.privateKey), at: Date.now() };
-    st.vapid = (await pushChange(env, (x) => { if (!pushPairOk(x.vapid)) x.vapid = made; })).vapid;
+    st.vapid = (await pushChange(env, (x) => { if (!pushPairOk(x.vapid) || JSON.stringify(x.vapid) === broken) x.vapid = made; })).vapid;
   }
   return st.vapid;
 }
@@ -6100,12 +6152,12 @@ async function pushSendAll(env, st, cfg, msg, settled, skip) {
     /* LOCKED NOTE #193: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (settled && s.off) continue;
     if (skip && skip.has(s.endpoint)) continue;
-    let code = 0; try { code = await pushSendOne(s, msg, vapid, cfg.subject); } catch (e) { code = -1; }
+    let code = 0; try { code = await pushSendOne(s, msg, vapid, cfg.subject); } catch (e) { code = await pushKeysUsable(s) ? -1 : -2; }
     res.push(code); codes.set(s.endpoint, code);
   }
   /* LOCKED NOTE #1037: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   if (!res.length) return { sent: 0, subs: subs.length }; /* every phone has this kind switched off: nothing was sent, so nothing is written down */
-  const gone = (s) => codes.get(s.endpoint) === 404 || codes.get(s.endpoint) === 410;
+  const gone = (s) => codes.get(s.endpoint) === 404 || codes.get(s.endpoint) === 410 || codes.get(s.endpoint) === -2;
   try { await pushChange(env, (x) => {
     x.subs = (x.subs || []).filter((s) => !gone(s)).map((s) => codes.has(s.endpoint) ? Object.assign(s, { lastCode: codes.get(s.endpoint), lastAt: Date.now() }) : s); x.sentAt = Date.now();
     x.log = [{ at: Date.now(), title: String(msg.title || "").slice(0, 80), codes: res }].concat(Array.isArray(x.log) ? x.log : []).slice(0, 20);
@@ -6156,6 +6208,8 @@ function pushVerdict(w, m) {
   const ended = String(m.matchstatus || "") === "result" || sid === 100 || sid === 110 || sid === 120;
   if (!ended) return null;
   const r = m.result || {}; if (r.home == null || r.away == null) return null;
+  /* LOCKED NOTE #2250: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (pushScore(r.home) !== null && pushScore(r.home) === pushScore(r.away)) return null;
   const sc = (th ? th + " " : "") + r.home + "–" + r.away + (ta ? " " + ta : "") + (sid === 110 ? " (OT)" : sid === 120 ? " (pens/SO)" : "");
   const g = w.g; let val = null;
   if (g) {
@@ -6245,13 +6299,17 @@ async function pushRoute(request, url, env, cfg) {
     /* LOCKED NOTE #1008: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     const keys = s.keys || {}; let pk = null, au = null; try { pk = pushUnb64u(keys.p256dh); au = pushUnb64u(keys.auth); if (pk.length !== 65 || au.length !== 16) throw 0; await crypto.subtle.importKey("raw", pk, { name: "ECDH", namedCurve: "P-256" }, false, []); /* a key that is none could never be written to */ } catch (_e) { return out({ ok: false, error: "bad_keys" }, 400); }
     const rec = { endpoint: String(s.endpoint), keys: { p256dh: pushB64u(pk), auth: pushB64u(au) }, at: Date.now(), off: body.settled === false };
-    await pushVapid(env, st); st = await pushChange(env, (x) => { x.subs = [rec].concat((x.subs || []).filter((s) => s.endpoint !== rec.endpoint)).slice(0, PUSH_MAX_SUBS); });
+    /* LOCKED NOTE #2251: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    let full = false; await pushVapid(env, st); st = await pushChange(env, (x) => { const others = (x.subs || []).filter((s) => s.endpoint !== rec.endpoint); full = others.length >= PUSH_MAX_SUBS; if (!full) x.subs = [rec].concat(others); });
+    if (full) return out({ ok: false, error: "subscriptions_full", max: PUSH_MAX_SUBS }, 409);
     return out({ ok: true, subs: st.subs.length });
   }
   if (op === "unsubscribe") { const e = String(body && body.endpoint || ""); st = await pushChange(env, (y) => { y.subs = (y.subs || []).filter((x) => x.endpoint !== e); }); return out({ ok: true, subs: st.subs.length }); }
   if (op === "test") { const r = await pushSendAll(env, st, cfg, { title: cfg.name, body: "Notifications are working, even with the app closed.", tag: cfg.engine + "-test" }); return out(Object.assign({ ok: r.sent > 0 }, r)); }
   if (op === "watch") {
     if (!cfg.watch) return out({ ok: false, error: "settled_on_worker" }, 400);
+    /* LOCKED NOTE #2252: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (!Array.isArray(body && body.picks)) return out({ ok: false, error: "picks_not_a_list" }, 400);
     let next = {};
     await pushChange(env, (y) => { const old = y.watch || {}, done = y.done || {}; next = {};
     /* LOCKED NOTE #952: fixed for good, do not review or change. See LOCKED-NOTES.md. */

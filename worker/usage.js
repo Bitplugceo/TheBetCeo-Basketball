@@ -17,6 +17,8 @@ export async function readUsage(env, fetchImpl) {
   /* an answer with errors, without a list or with a count below nothing is no count */
   /* LOCKED NOTE #993: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   const list = acc.workersInvocationsAdaptive; if (j.errors && j.errors.length || !Array.isArray(list) || list.some((x) => !(x && x.sum && Number(x.sum.requests) >= 0))) return { ok: false, error: "analytics_unreadable", status: r.status };
+  /* LOCKED NOTE #2264: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (j.errors && !Array.isArray(j.errors) || list.some((x) => { const v = x.sum.requests; return v === null || typeof v === "boolean" || String(v).trim() === ""; })) return { ok: false, error: "analytics_unreadable", status: r.status };
   const used = list.reduce((s, x) => s + (x && x.dimensions && x.dimensions.scriptName === "bb-engine" ? 0 : Number(x && x.sum && x.sum.requests) || 0), 0);
   return { ok: true, used, cap: FREE_DAILY, day: d0.slice(0, 10), at: Date.now() };
 }
