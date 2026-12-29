@@ -81734,7 +81734,9 @@ if (window.bbEdgeLab && typeof window.bbEdgeLab.registerTab === "function") wind
       evs.slice(1).forEach(function (k) {
         var oRows = groups[gid][k], sameLeague = oRows[0].league === cRows[0].league;
         /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-        if (!sameLeague || oRows[0].competitionId && cRows[0].competitionId && String(oRows[0].competitionId) !== String(cRows[0].competitionId)) return;
+        /* numbers of two sources can not be compared; another name of the same league carries the same number */
+        var ca = String(oRows[0].competitionId || ""), cb = String(cRows[0].competitionId || ""), from = function (v) { return v.slice(0, v.lastIndexOf(":") + 1); };
+        if (ca !== cb && ca && cb && from(ca) === from(cb) || !sameLeague && (!ca || ca !== cb)) return;
         /* LOCKED NOTE #569: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         if (sameLeague && !otherFinals(oRows, cRows) || sameFinals(oRows, cRows)) rekey[k] = canon;
       });

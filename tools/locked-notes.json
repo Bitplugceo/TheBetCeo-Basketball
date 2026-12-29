@@ -25332,10 +25332,10 @@
   "n": 2273,
   "title": "Round 2 issue 640: Two games of different leagues are not taken for one",
   "was": "The same two names with the same final were enough.",
-  "now": "The league must be the same, and the competition too when both are known.",
+  "now": "The league must be the same, or be another name of the same competition; two known competitions of one source must be the same too.",
   "file": "shared/bb-evidence-engine.js",
   "has": [
-   "if (!sameLeague || oRows[0].competitionId &&"
+   "|| !sameLeague && (!ca || ca !== cb)) return;"
   ],
   "test": "tests/round2.test.mjs"
  },

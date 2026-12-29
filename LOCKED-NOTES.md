@@ -12951,7 +12951,7 @@ Behaviour test: `tests/round2.test.mjs`
 
 **#2273 Round 2 issue 640: Two games of different leagues are not taken for one**  
 Before: The same two names with the same final were enough.  
-Now: The league must be the same, and the competition too when both are known.  
+Now: The league must be the same, or be another name of the same competition; two known competitions of one source must be the same too.  
 Where: `shared/bb-evidence-engine.js`  
 Behaviour test: `tests/round2.test.mjs`
 

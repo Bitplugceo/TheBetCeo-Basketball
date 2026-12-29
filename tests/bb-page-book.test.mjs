@@ -5,7 +5,7 @@ import path from "path"; import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let pass = 0, fail = 0; const ok = (name, c, extra) => { if (c) pass++; else { fail++; console.log("  FAIL " + name + (extra ? " — " + extra : "")); } };
 const browser = await chromium.launch(); const page = await browser.newPage(), start = Date.now() + 5 * 36e5, seen = { batch: [], one: [], book: [] }; let bad = "", odd = null;
-const ev = (id, line, home) => ({ eventId: "sr:match:" + id, homeTeamName: home || "Home " + id, awayTeamName: "Away " + id, estimateStartTime: start, markets: [{ id: "225", specifier: "total=" + line, status: 0, outcomes: [{ id: "12", desc: "Over", status: 0, isActive: 1 }, { id: "13", desc: "Under", status: 0, isActive: 1 }] }] });
+const ev = (id, line, home) => ({ eventId: "sr:match:" + id, homeTeamName: home || "Home " + id, awayTeamName: "Away " + id, estimateStartTime: start, markets: [{ id: "225", specifier: "total=" + line, status: 0, outcomes: [{ id: "12", desc: "Over", odds: "1.90", status: 0, isActive: 1 }, { id: "13", desc: "Under", odds: "1.90", status: 0, isActive: 1 }] }] });
 await page.addInitScript(() => localStorage.setItem("BB_LOCK_TOKEN_V2", JSON.stringify({ token: "t".repeat(64), exp: Date.now() + 36e5 })));
 await page.route("**/*", async (r) => {
   const u = r.request().url(), json = (o, s) => r.fulfill({ status: s || 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }, body: JSON.stringify(o) });
