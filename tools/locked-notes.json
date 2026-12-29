@@ -17555,5 +17555,93 @@
    "\"TheBetCeo-Baseball\", \"TheBetCeo-Football\"].forEach"
   ],
   "test": "tests/owner-rules.test.mjs"
+ },
+ {
+  "n": 1569,
+  "title": "Round 2 issue 1091: The rows of the first half are really picked",
+  "was": "The check compared the rows with themselves and could never fail.",
+  "now": "The real choice of rows gets three games in a mixed order and must give the newest first.",
+  "file": "tests/page-self-tests.js",
+  "has": [
+   "const _h1Mixed = [ [ \"2027-01-02T18:00:00Z\", 41, 39 ], [ \"2027-01-01T18:00:00Z\", 40, 38 ], [ \"2027-01-03T18:00:00Z\", 42, 40 ] ].map((x, i) => ({ eventId: \"h1-mixed-\" + i, date: x[0], competitionId: \"c"
+  ],
+  "test": "tests/bb-page-self-tests.test.mjs"
+ },
+ {
+  "n": 1570,
+  "title": "Round 2 issue 1092: The longest list of rows is tried",
+  "was": "The check named a limit and a second source, and tried neither.",
+  "now": "25 rows give 20, from both sources, the newest first.",
+  "file": "tests/page-self-tests.js",
+  "has": [
+   "const many = Array.from({ length: 25 }, (_, i) => ({ eventId: \"m\" + i, date: new Date(Date.UTC(2027, 0, 25 - i)).toISOString(), competitionId: \"comp-1\", teamId: \"team-1\", opponentId: \"o\" + i, complete"
+  ],
+  "test": "tests/bb-page-self-tests.test.mjs"
+ },
+ {
+  "n": 1571,
+  "title": "Round 2 issue 1093: The add-on for Under is 0, and the check says so",
+  "was": "The check was called \"Under +2\" and passed with any add-on.",
+  "now": "The decided value 0 is asked for, under a true name.",
+  "file": "tests/page-self-tests.js",
+  "has": [
+   "t(\"Under has the decided add-on of 0 in totals, team totals, 1H team totals, quarters, and quarter extremes\", BB_PROTECTED_EDGE_POLICY.underThresholdAdd === 0 &&"
+  ],
+  "test": "tests/bb-page-self-tests.test.mjs"
+ },
+ {
+  "n": 1572,
+  "title": "Round 2 issue 1094: The points needed for a pick are compared exactly",
+  "was": "Any higher number passed too.",
+  "now": "The table's number, or the proven higher one, is the only right answer.",
+  "file": "tests/page-self-tests.js",
+  "has": [
+   "t(\"threshold rows bind (euroleague ft = the table, or the verified tuned value above it)\", Math.abs(getLeagueEdgePointThreshold(\"euroleague\", \"ft\") - Math.max(LEAGUE_EDGE_POINT_THRESHOLDS.euroleague.f"
+  ],
+  "test": "tests/bb-page-self-tests.test.mjs"
+ },
+ {
+  "n": 1573,
+  "title": "Round 2 issue 1095: The absence test speaks of basketball",
+  "was": "The text spoke of a goalkeeper; basketball has none.",
+  "now": "It says \"first-choice player\", which fits every sport; no number changed.",
+  "file": "tests/players.test.mjs",
+  "has": [
+   "a hurt first-choice player counts for the games he would have played"
+  ],
+  "test": "tests/players.test.mjs"
+ },
+ {
+  "n": 1574,
+  "title": "Round 2 issue 1096: A shared file that is gone is told",
+  "was": "Two of the shared files could be deleted and the test still passed.",
+  "now": "The names of all shared files of this engine are written down.",
+  "file": "tests/shared-same.test.mjs",
+  "has": [
+   "const EXPECTED = "
+  ],
+  "test": "tests/shared-same.test.mjs"
+ },
+ {
+  "n": 1575,
+  "title": "Round 2 issue 1097: A button whose reach gets smaller fails the test",
+  "was": "The smaller ones were counted and then thrown away, and a button that was gone was skipped.",
+  "now": "Both are told.",
+  "file": "tests/touch-area-page.test.mjs",
+  "has": [
+   "if (!x) { ok(k === \"none\" || /optional/.test(k), name + \": the button is there: \" + k); continue; } seen++;"
+  ],
+  "test": "tests/touch-area-page.test.mjs"
+ },
+ {
+  "n": 1576,
+  "title": "Round 2 issue 1098: The order of the tracker is tried with the real groups",
+  "was": "Today the part works, but if it broke, this test did not say so: the groups were made up by the test itself.",
+  "now": "The real function that says open, live or settled is run, also by the start time and without a result.",
+  "file": "tests/tracker-game-first.test.mjs",
+  "has": [
+   "assert.deepEqual(l.map(real.group), [2, 1, 0, 2])"
+  ],
+  "test": "tests/tracker-game-first.test.mjs"
  }
 ]

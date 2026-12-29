@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1576 (issue 1098) */
 import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
@@ -34,4 +35,10 @@ const after = context.sorter(transition);
 assert.equal(after[0].eventId, "other", "the remaining pending game stays above settled rows");
 assert.deepEqual(after.filter(p => p.eventId === "same-game").map(p => p.marketKey), ["ft","q1"], "once settled, same-game markets group together in the settled section");
 assert.ok(after.slice(1).every(p => p.resultStatus !== "pending"), "settled rows remain below pending rows");
-console.log("Tracker status-preserving ordering tests: 3 passed, 0 failed");
+/* the real groups: open, live (by its start time), settled; a pick without a result is open */
+{ const cut = (n) => { const i = source.indexOf("function " + n + "("); for (let e = source.indexOf("}", i); e > 0; e = source.indexOf("}", e + 1)) { const t = source.slice(i, e + 1); try { new vm.Script(t); return t; } catch (_e) {} } throw new Error(n); }, now = Date.now();
+  const real = { Date, Number, String, bbParseEventTimeMs: (v) => typeof v === "number" ? v : Date.parse(v), isTrackedPickLiveOnPage: (p) => p.startTimestamp <= now };
+  vm.runInNewContext(["getTrackedPickListGroup", "bbScheduledFixtureStartMs"].map(cut).join("\n") + "\n" + fn + "\nglobalThis.sorter = bbSortTrackedPicksByStatusAndStartTime; globalThis.group = getTrackedPickListGroup;", real);
+  const l = [{ eventId: "won", startTimestamp: now - 9e6, resultStatus: "WIN", marketKey: "ft" }, { eventId: "live", startTimestamp: now - 6e5, resultStatus: "pending", marketKey: "ft" }, { eventId: "open", startTimestamp: now + 6e6, marketKey: "ft" }, { eventId: "push", startTimestamp: now + 9e6, resultStatus: "push", marketKey: "ft" }];
+  assert.deepEqual(l.map(real.group), [2, 1, 0, 2]); assert.equal(real.sorter(l).map((p) => p.eventId).join(), "open,live,push,won"); }
+console.log("Tracker status-preserving ordering tests: 4 passed, 0 failed");

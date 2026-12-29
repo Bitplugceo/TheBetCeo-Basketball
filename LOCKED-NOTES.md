@@ -8729,3 +8729,51 @@ Before: Today the part works, but if it broke, this test did not say so: the foo
 Now: It is.  
 Where: `tests/owner-rules.test.mjs`  
 Behaviour test: `tests/owner-rules.test.mjs`
+
+**#1569 Round 2 issue 1091: The rows of the first half are really picked**  
+Before: The check compared the rows with themselves and could never fail.  
+Now: The real choice of rows gets three games in a mixed order and must give the newest first.  
+Where: `tests/page-self-tests.js`  
+Behaviour test: `tests/bb-page-self-tests.test.mjs`
+
+**#1570 Round 2 issue 1092: The longest list of rows is tried**  
+Before: The check named a limit and a second source, and tried neither.  
+Now: 25 rows give 20, from both sources, the newest first.  
+Where: `tests/page-self-tests.js`  
+Behaviour test: `tests/bb-page-self-tests.test.mjs`
+
+**#1571 Round 2 issue 1093: The add-on for Under is 0, and the check says so**  
+Before: The check was called "Under +2" and passed with any add-on.  
+Now: The decided value 0 is asked for, under a true name.  
+Where: `tests/page-self-tests.js`  
+Behaviour test: `tests/bb-page-self-tests.test.mjs`
+
+**#1572 Round 2 issue 1094: The points needed for a pick are compared exactly**  
+Before: Any higher number passed too.  
+Now: The table's number, or the proven higher one, is the only right answer.  
+Where: `tests/page-self-tests.js`  
+Behaviour test: `tests/bb-page-self-tests.test.mjs`
+
+**#1573 Round 2 issue 1095: The absence test speaks of basketball**  
+Before: The text spoke of a goalkeeper; basketball has none.  
+Now: It says "first-choice player", which fits every sport; no number changed.  
+Where: `tests/players.test.mjs`  
+Behaviour test: `tests/players.test.mjs`
+
+**#1574 Round 2 issue 1096: A shared file that is gone is told**  
+Before: Two of the shared files could be deleted and the test still passed.  
+Now: The names of all shared files of this engine are written down.  
+Where: `tests/shared-same.test.mjs`  
+Behaviour test: `tests/shared-same.test.mjs`
+
+**#1575 Round 2 issue 1097: A button whose reach gets smaller fails the test**  
+Before: The smaller ones were counted and then thrown away, and a button that was gone was skipped.  
+Now: Both are told.  
+Where: `tests/touch-area-page.test.mjs`  
+Behaviour test: `tests/touch-area-page.test.mjs`
+
+**#1576 Round 2 issue 1098: The order of the tracker is tried with the real groups**  
+Before: Today the part works, but if it broke, this test did not say so: the groups were made up by the test itself.  
+Now: The real function that says open, live or settled is run, also by the start time and without a result.  
+Where: `tests/tracker-game-first.test.mjs`  
+Behaviour test: `tests/tracker-game-first.test.mjs`

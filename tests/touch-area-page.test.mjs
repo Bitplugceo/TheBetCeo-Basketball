@@ -1,3 +1,4 @@
+/* LOCKED NOTES of the second round: LOCKED #1575 (issue 1097) */
 /* LOCKED NOTE #1424 (LOCKED #1424): issue 388, LOCKED NOTE #1425 (LOCKED #1425): issue 427, LOCKED NOTE #1426 (LOCKED #1426): issue 2297. Fixed for good, see LOCKED-NOTES.md. */
 /* Small buttons that are easy to hit (the owner's choice of 27 Dec 2026): the look stays as it is, a bigger area reacts, no button takes a neighbour's place. The real page at phone size, no network.
    Run: node tests/touch-area-page.test.mjs */
@@ -20,7 +21,7 @@ const click = (q) => p.evaluate((q) => { const e = document.querySelector(q); if
 let seen = 0; async function screen(name, tall) { await p.waitForTimeout(700); const off = await read(false), on = await read(true), keys = Object.keys(off); ok(keys.length > 2 && keys.join() === Object.keys(on).join(), name + ": the same buttons are there: " + keys.length);
   const moved = keys.filter((k) => on[k] && on[k].box !== off[k].box), taken = keys.filter((k) => on[k] && off[k].own.split(",").some((v, i) => v === "true" && on[k].own.split(",")[i] !== "true")), less = keys.filter((k) => on[k] && (on[k].w < off[k].w - 1 || on[k].h < off[k].h - 1) && /btn/i.test(k) && !/Relock/.test(k));
   ok(!moved.length, name + ": nothing moves or grows: " + moved); ok(!taken.length, name + ": no button loses a place to its neighbour: " + taken);
-  for (const [k, h, w] of tall) { const x = on[k] || Object.entries(on).filter(([q]) => q.startsWith(k)).map((q) => q[1])[0]; if (!x) continue; seen++; ok(x.h >= h && x.w >= (w || 0), name + ": " + k + " reacts on " + x.w + " by " + x.h); } void less; return on; }
+  for (const [k, h, w] of tall) { const x = on[k] || Object.entries(on).filter(([q]) => q.startsWith(k)).map((q) => q[1])[0]; if (!x) { ok(k === "none" || /optional/.test(k), name + ": the button is there: " + k); continue; } seen++; ok(x.h >= h && x.w >= (w || 0), name + ": " + k + " reacts on " + x.w + " by " + x.h); } ok(!less.length, name + ": no button reacts on a smaller place than before: " + less); return on; }
 const main = await screen("first page", [["trackerToggleBtn", 38, 36], ["afdbBtn", 38, 22], ["runBtn", 38, 60], ["clearBtn", 38, 60], ["inputsCopyBtn", 38, 55], [Object.keys(await read(true)).find((k) => /LeaguePickBtn$/.test(k)) || "none", 38], ["headerErrorBtn", 38, 38]]);
 const lock = main.engineRelockBtn; ok(!!lock && lock.h <= 14 && lock.w >= 90, "the lock icon is as it was: " + JSON.stringify(lock));
 await click("#trackerToggleBtn"); await screen("Tracked Picks", [["trackerResultsBtn", 38, 36], ["trackerAutoParlayBtn", 38, 28], ["trackerMilitaryRaidBtn", 38, 28], ["trackerCloseBtn", 38, 30], ["bbAutoFilterBar/", 36, 50]]);

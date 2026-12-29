@@ -180,6 +180,9 @@ oh1: 39
 }) ];
 const h1Values = h1Rows.map(r => r.h1), h1Allowed = h1Rows.map(r => r.oh1);
 expect("H1 visible inputs derived from the exact canonical H1 ledger remain index-aligned", h1Rows.every((r, i) => r.h1 === h1Values[i] && r.oh1 === h1Allowed[i]) && h1Rows.every(r => bbLedgerRowHasVerifiedCompetition(r, "euroleague")));
+const _h1Mixed = [ [ "2027-01-02T18:00:00Z", 41, 39 ], [ "2027-01-01T18:00:00Z", 40, 38 ], [ "2027-01-03T18:00:00Z", 42, 40 ] ].map((x, i) => ({ eventId: "h1-mixed-" + i, date: x[0], competitionId: "comp-1", teamId: "team-1", opponentId: "o" + i, completed: true, h1: x[1], oh1: x[2] }));
+const _h1Sel = bbP3RowsForSeries({ h1GameRows5: _h1Mixed }, "h1");
+expect("H1 row selection puts the newest game first and keeps both numbers of a game together", _h1Sel.map(r => r.h1).join() === "42,41,40" && _h1Sel.map(r => r.oh1).join() === "40,39,38");
 return {
 version: "BB-STAGE3-SELFTEST-2",
 passed: results.filter(x => x.pass).length,
@@ -280,7 +283,7 @@ date: new Date(cutoff - 40 * 864e5).toISOString()
 } : t), root, 5, "ft", "team-1", "comp-1").length === 7);
 check("identical duplicate event is counted once", () => bbP3SelectValidatedHistory([ 10, 10 ], [ dates[0], dates[0] ], [ tags[0], tags[0] ], root, 5, "ft", "team-1", "comp-1").length === 1);
 check("conflicting duplicate event is quarantined", () => bbP3SelectValidatedHistory([ 10, 11 ], [ dates[0], dates[0] ], [ tags[0], tags[0] ], root, 5, "ft", "team-1", "comp-1").length === 0);
-check("Last-5 series row selector caps direct and fallback row arrays", () => {
+check("series row selector caps direct and fallback row arrays at 20, newest first", () => {
 const rows = Array.from({
 length: 8
 }, (_, i) => ({
@@ -291,7 +294,9 @@ teamId: "team-1",
 opponentId: "o" + i,
 completed: true
 }));
-return bbP3RowsForSeries({
+const many = Array.from({ length: 25 }, (_, i) => ({ eventId: "m" + i, date: new Date(Date.UTC(2027, 0, 25 - i)).toISOString(), competitionId: "comp-1", teamId: "team-1", opponentId: "o" + i, completed: true, h1: 40, oh1: 38 }));
+const direct = bbP3RowsForSeries({ overallGameRows5: many }, "ft"), second = bbP3RowsForSeries({ overallGameRows: many }, "ft"), half = bbP3RowsForSeries({ overallGameRows: many }, "h1");
+return direct.length === 20 && second.length === 20 && half.length > 0 && [ direct, second, half ].every(l => l[0].eventId === "m0") && bbP3RowsForSeries({
 overallGameRows5: rows
 }, "ft").length === 8;
 });
@@ -3550,7 +3555,7 @@ confidenceDisplay: "NaN"
 }) === "A");
 t("Under multiplier disabled across full-time, half-time, team, and quarter-extreme markets", bbUnderEdgeFactor("nba", "ft") === 1 && bbUnderEdgeFactor("nba", "h1") === 1 && bbUnderEdgeFactor("nba", "team_a") === 1 && bbUnderEdgeFactor("nba", "h1_team_b") === 1);
 t("Under has no add-on and no multiplier (same threshold as Over)", computeEffectivePointThreshold("nba", "team_a", -5, {}).underFactor === 1 && computeEffectivePointThreshold("nba", "team_a", -5, {}).underThresholdAdd === BB_PROTECTED_EDGE_POLICY.underThresholdAdd && bbUnderEdgeFactor("nba", "team_a") === 1);
-t("Under +2 applies to totals, team totals, 1H team totals, quarters, and quarter extremes", [ "ft", "h1", "h2", "team_a", "team_b", "h1_team_a", "h1_team_b", "q1", "q2", "q3", "q4", "q1_team_a", "q1_team_b", "hq", "lq" ].every(function(mk) {
+t("Under has the decided add-on of 0 in totals, team totals, 1H team totals, quarters, and quarter extremes", BB_PROTECTED_EDGE_POLICY.underThresholdAdd === 0 && [ "ft", "h1", "h2", "team_a", "team_b", "h1_team_a", "h1_team_b", "q1", "q2", "q3", "q4", "q1_team_a", "q1_team_b", "hq", "lq" ].every(function(mk) {
 var over = computeEffectivePointThreshold("nba", mk, 1, {}), under = computeEffectivePointThreshold("nba", mk, -1, {});
 return under.underThresholdAdd === BB_PROTECTED_EDGE_POLICY.underThresholdAdd && Math.abs(under.effective - over.effective - BB_PROTECTED_EDGE_POLICY.underThresholdAdd) < 1e-9;
 }));
@@ -3587,7 +3592,7 @@ pick: "OVER 60.5"
 applyTeamMarginConsistencyGate(total, {});
 return split[0].pick === "UNDER 75.5" && split[1].pick === "OVER 57.5" && split[0].marginCheckMeta?.decision === "INFO_ONLY" && split[1].marginCheckMeta?.decision === "INFO_ONLY" && total[0].pick === "OVER 72.5" && total[1].pick === "OVER 60.5";
 }());
-t("threshold rows bind (euroleague ft = table)", getLeagueEdgePointThreshold("euroleague", "ft") >= LEAGUE_EDGE_POINT_THRESHOLDS.euroleague.ft && getLeagueEdgePointThreshold("euroleague", "h1_team_a") >= LEAGUE_EDGE_POINT_THRESHOLDS.euroleague.h1t);
+t("threshold rows bind (euroleague ft = the table, or the verified tuned value above it)", Math.abs(getLeagueEdgePointThreshold("euroleague", "ft") - Math.max(LEAGUE_EDGE_POINT_THRESHOLDS.euroleague.ft, bbVerifiedLeagueParam("edgeFTPointThreshold", "euroleague") || 0)) < 1e-9 && Math.abs(getLeagueEdgePointThreshold("euroleague", "h1_team_a") - LEAGUE_EDGE_POINT_THRESHOLDS.euroleague.h1t) < 1e-9);
 t("regulation-only contract: analytical OT allowance is zero for every market and margin", [ "ft", "team_a", "team_b", "h1", "h2", "q1", "q2", "q3", "q4", "hq", "lq" ].every(function(m) {
 return bbOtAllowance("nba", m, 1) === 0 && bbOtAllowance("ncaa", m, 25) === 0;
 }));

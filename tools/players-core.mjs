@@ -3,8 +3,8 @@
    time, times the share of the last ten games he was there for. What such an absence is worth, in points or goals, is learnt from the seasons before July 2025 and
    checked on the games since, beside the same thing with the absences of other games (then nothing may be found).
    The same file stands in the basketball, ice hockey and football engines; what differs is in tools/players-sport.mjs.
-     a box: { "<team>": [[player, group, usual measure (minutes, attempts), value (points)], ...], ... }     groups: 0 everyone, 1 the goalkeeper or the quarterback */
-export const LAST = 10, FEATURES = ["share of the playing time", "share of the points", "goalkeeper or quarterback"], HAVE = 5;
+     a box: { "<team>": [[player, group, usual measure (minutes, attempts), value (points)], ...], ... }     groups: 0 everyone, 1 the first-choice player of a place that only one can fill */
+export const LAST = 10, FEATURES = ["share of the playing time", "share of the points", "first-choice player"], HAVE = 5;
 /* what is known of one team before a game: usual(): Map player -> [group, share of the time, share of the points, share of the last ten games he was there for] */
 /* a step that reaches every one: it has no divisor with their number */
 /* LOCKED NOTE #997: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -27,7 +27,7 @@ export function absences(games) {
 export function fit(X, y, hold = 40) { const n = FEATURES.length, M = Array.from({ length: n }, (_x, i) => Array.from({ length: n + 1 }, (_y, j) => (j < n ? X.reduce((s, r) => s + r[i] * r[j], 0) : X.reduce((s, r, k) => s + r[i] * y[k], 0)))), v = y.reduce((s, x) => s + x * x, 0) / Math.max(1, y.length); for (let i = 0; i < n; i++) M[i][i] += hold * M[i][i] / Math.max(1, X.length) + 1e-6 * v + 1e-9;
   for (let i = 0; i < n; i++) { for (let k = i + 1; k < n; k++) { const f = M[k][i] / M[i][i]; for (let j = i; j <= n; j++) M[k][j] -= f * M[i][j]; } } const w = new Array(n).fill(0); for (let i = n - 1; i >= 0; i--) w[i] = (M[i][n] - w.reduce((s, x, j) => s + (j > i ? M[i][j] * x : 0), 0)) / M[i][i]; return w; }
 const dot = (w, x) => w.reduce((s, v, i) => s + v * x[i], 0), avg = (l) => l.reduce((s, x) => s + x, 0) / Math.max(1, l.length);
-export const MANY = 0.12; /* from this share of the playing time (or half of the goalkeeper's or quarterback's) on an absence is worth speaking of */
+export const MANY = 0.12; /* from this share of the playing time (or half of the first-choice player's) on an absence is worth speaking of */
 /* rows: [{ t, miss: [[..], [..]], e: [real total - ours, real margin - ours] }]; what an absence is worth and whether it made the numbers of later games better */
 export function judge(rows, cut) {
   const old = rows.filter((r) => r.t < cut), late = rows.filter((r) => r.t >= cut), usual = FEATURES.map((_f, i) => avg(old.flatMap((r) => [r.miss[0][i], r.miss[1][i]]))), big = (r) => r.miss.some((m) => m[0] >= usual[0] + MANY || m[2] >= usual[2] + 0.5), X = { total: (r) => r.miss[0].map((x, i) => x + r.miss[1][i] - 2 * usual[i]), margin: (r) => r.miss[1].map((x, i) => x - r.miss[0][i]) }, out = { usual, w: {}, test: {}, games: [old.length, late.length], big: late.filter(big).length };
@@ -37,8 +37,8 @@ export function judge(rows, cut) {
   /* it counts when the numbers of the games with a new absence came nearer, surely, and it was not so with the absences of other games */
   for (const k of ["total", "margin"]) { const { big: b, wrong } = out.test[k]; out.test[k].ok = b.n >= 150 && b.m < -2 * b.se && !(wrong.m < -2 * wrong.se); } return out;
 }
-/* how much of a team's usual playing time will be missing tonight, with the players in ids out. Which goalkeeper plays is not known, so he is drawn as often as usual among the
-   ones who can play; that way a hurt first goalkeeper counts only for the games he would really have played */
+/* how much of a team's usual playing time will be missing tonight, with the players in ids out. Which of them plays is not known, so he is drawn as often as usual among the
+   ones who can play; that way a hurt first-choice player counts only for the games he would really have played */
 export function tonight(usual, ids) { const f = missing(usual, (p) => ids.has(p)), can = [...usual].filter(([p, x]) => x[0] === 1 && !ids.has(p)).map(([, x]) => x[1]), s = can.reduce((a, b) => a + b, 0); f[2] = s ? 1 - can.reduce((a, b) => a + b * b, 0) / s : [...usual].some(([, x]) => x[0] === 1) ? 1 : 0; return f; }
 /* what tonight's absences are worth: [on the total, on the margin], only what is proven. base: what the lists of all teams hold on average tonight */
 export const worth = (J, home, away, base) => ["total", "margin"].map((k) => (J.test[k].ok ? dot(J.w[k], k === "total" ? home.map((x, i) => x + away[i] - 2 * base[i]) : away.map((x, i) => x - home[i])) : 0));
