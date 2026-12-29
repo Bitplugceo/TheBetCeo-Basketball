@@ -13398,3 +13398,21 @@ Before: It called rows verified whose day or number is not checked.
 Now: It says that strict and relaxed rows are counted.  
 Where: `index.html`  
 Behaviour test: `tests/round2.test.mjs`
+
+**#2348 Round 2 issue 338: A semifinal that is being played is not over**  
+Before: The word "semifinal" could be read as "final".  
+Now: Only a text that says by itself that the game is over ends it.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2349 Round 2 issue 879: The function that put debug lines in order is gone**  
+Before: It stood in the page and nobody called it (the same function as in issue 872).  
+Now: It is taken out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2350 The hourly robots may read the server's answers**  
+Before: Since only the engines' own pages may read them, the hourly robots, which open the page on their own machine (127.0.0.1), were shut out and could predict nothing.  
+Now: A page on 127.0.0.1 counts as our own; every other page stays shut out.  
+Where: `new-worker.js`  
+Behaviour test: `tests/round2.test.mjs`

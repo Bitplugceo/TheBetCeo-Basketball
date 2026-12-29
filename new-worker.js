@@ -5724,6 +5724,7 @@ async function bbDayScores(day) {
   return await r.json();
 }
 /* LOCKED NOTE #2248: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #2350: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 var BB_OWN_PAGE_RE = /^https:\/\/(([a-z0-9-]+\.)?thebetceo-(basketball|ice-hockey|american-football|tennis|baseball|football)\.pages\.dev|bitplugceo\.github\.io)$|^http:\/\/127\.0\.0\.1(:\d+)?$/; /* 127.0.0.1: the hourly robots open the page on their own machine */
 function bbOwnPagesOnly(request, res) {
   const from = request.headers.get("Origin");

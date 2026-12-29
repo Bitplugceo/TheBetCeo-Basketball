@@ -26152,5 +26152,38 @@
    "\" settled lab rows (strict and relaxed provenance), actuals averaged \""
   ],
   "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2348,
+  "title": "Round 2 issue 338: A semifinal that is being played is not over",
+  "was": "The word \"semifinal\" could be read as \"final\".",
+  "now": "Only a text that says by itself that the game is over ends it.",
+  "file": "index.html",
+  "has": [
+   "return /^(?:final|finished|completed?|ended)(?:"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2349,
+  "title": "Round 2 issue 879: The function that put debug lines in order is gone",
+  "was": "It stood in the page and nobody called it (the same function as in issue 872).",
+  "now": "It is taken out.",
+  "file": "index.html",
+  "gone": [
+   "function prioritizeDebugLines("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2350,
+  "title": "The hourly robots may read the server's answers",
+  "was": "Since only the engines' own pages may read them, the hourly robots, which open the page on their own machine (127.0.0.1), were shut out and could predict nothing.",
+  "now": "A page on 127.0.0.1 counts as our own; every other page stays shut out.",
+  "file": "new-worker.js",
+  "has": [
+   "^http:\\/\\/127\\.0\\.0\\.1(:\\d+)?$/;"
+  ],
+  "test": "tests/round2.test.mjs"
  }
 ]

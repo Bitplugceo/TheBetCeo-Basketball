@@ -36019,6 +36019,7 @@ text: ta + " - " + tb
 }
 /* a text that says "it is over" and nothing else: Final, Ended, Final/OT, Finished after overtime */
 /* LOCKED NOTE #1776: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* LOCKED NOTE #2348: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function bbFinalWord(v) {
 return /^(?:final|finished|completed?|ended)(?:[^a-z0-9]*(?:after |in )?(?:\d*\s*ot|aot|overtime)[^a-z0-9]*)?$/i.test(String(v || "").trim());
 }
