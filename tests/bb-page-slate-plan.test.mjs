@@ -34,7 +34,7 @@ async function open(query, vault, GAMES_ = GAMES, act, fixedAt = 0) {
 const rec = (i, extra) => Object.assign({ id: "BBAL-LEGACY-TRACKER-t" + i, rule: "meetings-form-1", source: "legacy-tracker-import", league: "nba", eventId: "e" + i, eventKey: "e" + i, eventDateMs: now - (30 + i) * H, capturedAtMs: now - (31 + i) * H, homeTeam: "H" + i, awayTeam: "A" + i, teamAName: "H" + i, teamBName: "A" + i, markets: [{ id: "m" + i, marketKey: "ft", line: 220.5, pick: "OVER 220.5", decision: "PLAY", side: "OVER", result: "WIN", actualValue: 230 }] }, extra || {});
 /* a slate with stored predictions of every kind. x7 stands twice, the older one of the two is fine, the newer one is named by the list */
 const NAMES = ["Boston Celtics", "Miami Heat", "Chicago Bulls", "New York Knicks", "Dallas Mavericks", "Denver Nuggets", "Phoenix Suns", "Utah Jazz", "Atlanta Hawks", "Orlando Magic", "Detroit Pistons", "Indiana Pacers", "Milwaukee Bucks", "Toronto Raptors", "Brooklyn Nets", "Sacramento Kings"];
-const SLATE = Array.from({ length: 8 }, (_, i) => g("x" + (i + 1), "NBA", "USA", NAMES[2 * i], NAMES[2 * i + 1], (3 + i) * H)), stored = (i, id, ageH, extra) => Object.assign({ id, rule: "meetings-form-1", eventId: "espn" + i, league: "nba", homeTeam: NAMES[2 * i - 2], awayTeam: NAMES[2 * i - 1], eventDateMs: now + (2 + i) * H, capturedAtMs: now - ageH * H, hasLine: true, broken: false }, extra || {});
+const SLATE = Array.from({ length: 8 }, (_, i) => g("x" + (i + 1), "NBA", "USA", NAMES[2 * i], NAMES[2 * i + 1], (5 + i) * H)), stored = (i, id, ageH, extra) => Object.assign({ id, rule: "meetings-form-1", eventId: "espn" + i, league: "nba", homeTeam: NAMES[2 * i - 2], awayTeam: NAMES[2 * i - 1], eventDateMs: now + (4 + i) * H, capturedAtMs: now - ageH * H, hasLine: true, broken: false }, extra || {});
 const ENTRIES = [stored(1, "R1", 2), stored(2, "R2", 9), stored(3, "R3", 3, { broken: true }), stored(4, "R4", 1, { broken: true }), stored(7, "R7a", 20), stored(7, "R7b", 9)];
 const AGAIN = { ok: true, v: 1, at: now, ids: { R2: ["line moved", now - 9 * H], R7b: ["new result", now - 9 * H], R1: ["line moved", now - 30 * H] }, tried: { x5: [now - 1 * H, "NO_STATS", now + 7 * H], x6: [now - 7 * H, "NO_STATS", now + 8 * H] } };
 /* the page's own way with made-up statistics: the older record of game y1 is a real answer, that of y2 only a fault; the new answer for y1 is a fault, for y2 and y3 a real one */
@@ -51,8 +51,9 @@ const act = `(() => {
   window.runEngine = async () => { const g = games.find((x) => x.id === sel.value); window.__ran = (window.__ran || []).concat(g.id); capture(g, 225.5, g.id === "ev1" ? FAULT : ""); window.__bbShadowAutoPicks = [{ eventId: g.id, pick: "UNDER 225.5", marketKey: "ft" }]; };
 })()`;
 /* a large college league whose games start first, four small leagues, one of them on hold as a whole; some of the games have an answer already and their line moved since */
-const CROWD = [["NCAA", "USA", [["Duke Blue Devils", "Kansas Jayhawks"], ["Purdue Boilermakers", "Houston Cougars"], ["Auburn Tigers", "Gonzaga Bulldogs"], ["Baylor Bears", "Arizona Wildcats"]], 1], ["NBA", "USA", [[NAMES[0], NAMES[1]], [NAMES[2], NAMES[3]], [NAMES[4], NAMES[5]]], 9], ["Euroleague", "International", [["Real Madrid", "Olympiacos"], ["Monaco", "Partizan"]], 12], ["Eurocup", "International", [["Hapoel Jerusalem", "Besiktas"], ["Buducnost", "Turk Telekom"]], 6]]
+const crowd = (first) => [["NCAA", "USA", [["Duke Blue Devils", "Kansas Jayhawks"], ["Purdue Boilermakers", "Houston Cougars"], ["Auburn Tigers", "Gonzaga Bulldogs"], ["Baylor Bears", "Arizona Wildcats"]], first], ["NBA", "USA", [[NAMES[0], NAMES[1]], [NAMES[2], NAMES[3]], [NAMES[4], NAMES[5]]], 9], ["Euroleague", "International", [["Real Madrid", "Olympiacos"], ["Monaco", "Partizan"]], 12], ["Eurocup", "International", [["Hapoel Jerusalem", "Besiktas"], ["Buducnost", "Turk Telekom"]], 6]]
   .flatMap(([tn, cat, teams, from], l) => teams.map(([h, a], i) => g("w" + l + i, tn, cat, h, a, (from + i / 4) * H)));
+const CROWD = crowd(5), CROWD_NEAR = crowd(1); /* the same games, but men's college starts within four hours */
 const HAD = ["w03", "w12", "w20", "w31"], CROWD_HAD = CROWD.filter((x) => HAD.includes(x.eventId)).map((x) => ({ id: "R" + x.eventId, rule: "meetings-form-1", eventId: x.eventId, league: { NCAA: "ncaa", NBA: "nba", Euroleague: "euroleague", Eurocup: "eurocup" }[x.__tn], homeTeam: x.homeTeamName, awayTeam: x.awayTeamName, eventDateMs: x.estimateStartTime, capturedAtMs: now - 9 * H, hasLine: true, broken: false }));
 const CROWD_AGAIN = { ok: true, v: 1, at: now, ids: Object.fromEntries(CROWD_HAD.map((x) => [x.id, [x.eventId === "w31" ? "new result" : "line moved", now - 9 * H]])), tried: {} }, holdOf = (l) => `(() => { const real = window.bbEdgeLab.scopes; window.bbEdgeLab.scopes = (f) => { const m = new Map(real(f)); m.set("lg|${l}|", { type: "lg", league: "${l}", status: "PAUSED" }); return m; }; })()`;
 const sent = [], tell = (u, j, again, entries) => {
@@ -61,7 +62,7 @@ const sent = [], tell = (u, j, again, entries) => {
   if (u.includes("batches?list=part")) return j({ ok: true, v: 1, ids: [], up: {}, next: null, tombs: [] });
   if (u.includes("/learn-sync/v1/meta")) return j({ ok: true, v: 1, meta: null });
 };
-const [A, B, C, D, E, F, G] = await Promise.all([
+const [A, B, C, D, E, F, G, N] = await Promise.all([
   open("bbShadowSlate=1&dryRun=1&horizonH=36&budgetMin=5", (u, j) => {
     if (u.includes("shadow?fields=index")) return j({ ok: true, v: 1, count: 1, entries: [{ id: "x", rule: "meetings-form-1", eventId: "sr1", league: "nba", homeTeam: "Boston Celtics", awayTeam: "Miami Heat", eventDateMs: now + 3 * H, capturedAtMs: now - H, hasLine: true }] });
     if (u.includes("batches?list=part")) return j({ ok: true, v: 1, ids: [], up: {}, next: null, tombs: [] });
@@ -86,7 +87,8 @@ const [A, B, C, D, E, F, G] = await Promise.all([
   }, RUN, act),
   open("bbShadowSlate=1&dryRun=1&horizonH=36&budgetMin=5", (u, j) => tell(u, j, CROWD_AGAIN, CROWD_HAD), CROWD, holdOf("eurocup")),
   open("bbShadowSlate=1&dryRun=1&horizonH=36&budgetMin=5", (u, j) => tell(u, j, CROWD_AGAIN, CROWD_HAD), CROWD, holdOf("ncaa")),
-  open("bbShadowSlate=1&dryRun=1&horizonH=36&budgetMin=5", (u, j) => tell(u, j, AGAIN, ENTRIES), SLATE, null, now - 0.5 * H)
+  open("bbShadowSlate=1&dryRun=1&horizonH=36&budgetMin=5", (u, j) => tell(u, j, AGAIN, ENTRIES), SLATE, null, now - 0.5 * H),
+  open("bbShadowSlate=1&dryRun=1&horizonH=36&budgetMin=5", (u, j) => tell(u, j, CROWD_AGAIN, CROWD_HAD), CROWD_NEAR, holdOf("eurocup"))
 ]);
 ok("slate finished", A.st && A.st.done, A);
 ok("only the two unpredicted games inside the window are due, the NBA first", A.st && JSON.stringify(A.st.games.map((x) => x.id)) === '["c2","c3"]', A.st && A.st.games);
@@ -101,7 +103,8 @@ const up = sent.filter((r) => r.eventId === "ev2"); ok("the new answer takes the
 ok("the log names what came out", D.logs.some((l) => /^CAPTURED \(again: not checked\): 1 games/.test(l)) && D.logs.some((l) => /^NO_STATS: 1 games \{"nba":1\}/.test(l)), D.logs.slice(-8));
 const plan = (r) => r.st && r.st.games.map((x) => x.id + (x.why === "new" ? "" : " " + x.why)).join();
 ok("the NBA first; then games without an answer first, the smallest league first and the large one last, then a league on hold; after them the moved lines and new results in the same order", plan(E) === "w10,w11,w12 line moved,w21,w00,w01,w02,w30,w03 line moved,w20 line moved,w31 new result", plan(E));
+ok("LOCKED #2512: a due game that starts within four hours goes before every other one, after the NBA", plan(N) === "w10,w11,w12 line moved,w00,w01,w02,w03 line moved,w21,w30,w20 line moved,w31 new result", plan(N));
 ok("a large league on hold waits for all the others, and a moved line there is predicted again too, last of all", plan(F) === "w10,w11,w12 line moved,w30,w21,w00,w01,w02,w31 new result,w20 line moved,w03 line moved" && F.logs.some((l) => /8 leagues to open/.test(l)), [plan(F), F.logs]);
 ok("after a fix every game still to start is predicted once more, also one tried without a result before it", G.st && G.st.games.length === 8 && G.st.tried === 0 && G.st.skipped === 0 && G.st.games.filter((x) => x.why === "engine fixed").length === 5, G.st && G.st.games.map((x) => x.id + " " + x.why));
-ok("no page errors", ![A, B, C, D, E, F, G].some((x) => x.errors.length), [A, B, C, D, E, F, G].map((x) => x.errors));
+ok("no page errors", ![A, B, C, D, E, F, G, N].some((x) => x.errors.length), [A, B, C, D, E, F, G, N].map((x) => x.errors));
 console.log((fail ? "FAIL" : "PASS") + " bb-page-slate-plan: " + pass + " passed, " + fail + " failed"); process.exit(fail ? 1 : 0);
