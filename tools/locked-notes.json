@@ -27929,5 +27929,16 @@
   "has": [
    "export function readOut("
   ]
+ },
+ {
+  "n": 2511,
+  "title": "Round 2 issue 1122: whether Cloudbet's lines come late is counted every hour",
+  "was": "Nothing measured whether a line changes later at Cloudbet than at SportyBet, so a slow feed would not be seen.",
+  "now": "The hourly job that folds the saved lines counts, for each game whose total moved at both, who moved first, and writes the numbers in its log. No request more, nothing changes in a pick.",
+  "file": "tools/line-history-job.mjs",
+  "has": [
+   "const w = whoFirst([...st.days.values()]);"
+  ],
+  "test": "tests/order2.test.mjs"
  }
 ]

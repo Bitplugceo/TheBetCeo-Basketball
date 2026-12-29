@@ -14349,3 +14349,9 @@ Where: `index.html`
 Before: The review could not prove it; the owner ordered on 29 December 2026 to prove it one way or the other.  
 Now: ESPN has the address for both college leagues, but its list is empty, while the NBA's is full. Nothing can be measured until someone publishes one.  
 Where: `tools/players-read.mjs`
+
+**#2511 Round 2 issue 1122: whether Cloudbet's lines come late is counted every hour**  
+Before: Nothing measured whether a line changes later at Cloudbet than at SportyBet, so a slow feed would not be seen.  
+Now: The hourly job that folds the saved lines counts, for each game whose total moved at both, who moved first, and writes the numbers in its log. No request more, nothing changes in a pick.  
+Where: `tools/line-history-job.mjs`  
+Behaviour test: `tests/order2.test.mjs`

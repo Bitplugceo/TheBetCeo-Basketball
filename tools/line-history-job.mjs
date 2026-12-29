@@ -141,6 +141,22 @@ export function coverage(games, now) {
   return { games: all.length, of: over.length, both: all.filter((g) => g.sb && g.cb).length, sb: book("sb"), cb: book("cb"), score: pct(over.filter((g) => g.r).length, over.length) /* of every finished game, with lines or not */ };
 }
 
+/* Which bookmaker moves its line first. For every game whose total moved 1.5 points or more the same way at both, the moment each one passed half of its own move is known only
+   between two looks; it counts as first only when these two spans do not overlap. late: minutes Cloudbet was behind (+) or ahead (-), middle of all games */
+export function whoFirst(days) {
+  const out = { games: 0, moved: 0, sb: 0, cb: 0, open: 0, late: null }, lag = [];
+  const path = (b) => { const mv = (((b.m || {})["225"] || {}).mv || []).filter((v) => v[1] !== null && v[4] !== 1); let at = 0; const looks = (b.s || []).map((d) => (at += d) * 60e3), line = (t) => { let l = null; for (const v of mv) if (v[0] <= t + 60e3) l = v[1]; return l; }; return looks.map((t) => [t, line(t)]).filter((x) => x[1] !== null); };
+  for (const games of days) for (const g of Object.values(games)) {
+    if (!g.sb || !g.cb) continue; const p = [path(g.sb), path(g.cb)]; if (p.some((x) => x.length < 3)) continue; out.games++;
+    const from = Math.max(p[0][0][0], p[1][0][0]), to = Math.min(p[0][p[0].length - 1][0], p[1][p[1].length - 1][0]), both = p.map((x) => x.filter((v) => v[0] >= from - 30 * 60e3 && v[0] <= to + 30 * 60e3)); if (both.some((x) => x.length < 3)) continue;
+    const by = both.map((x) => x[x.length - 1][1] - x[0][1]); if (by.some((d) => Math.abs(d) < 1.5) || by[0] * by[1] < 0) continue; out.moved++;
+    const [s, c] = both.map((x, i) => { const k = x.findIndex((v) => (v[1] - x[0][1]) * Math.sign(by[i]) >= Math.abs(by[i]) / 2); return [x[k - 1][0], x[k][0]]; });
+    if (s[1] < c[0]) out.sb++; else if (c[1] < s[0]) out.cb++; else out.open++;
+    lag.push(((c[0] + c[1]) - (s[0] + s[1])) / 2 / 60e3);
+  }
+  lag.sort((x, y) => x - y); if (lag.length) out.late = Math.round(lag[lag.length >> 1]); return out;
+}
+
 /* when SportyBet last answered the Worker, read from the Worker's own copy: times and counts only */
 export async function sportyHealth(read, now) {
   const get = async (k) => { try { return JSON.parse(await read(k)); } catch (_e) { return null; } }, ago = (t) => (Number(t) > 0 ? Math.round((now - t) / 60e3) + " min ago" : "never");
@@ -219,6 +235,8 @@ async function fold() {
   const cov = {}; let old = {}; { const r = await call(obj(LH_PREFIX + "coverage.json")); if (r.ok) { try { old = (await r.json()).days || {}; } catch (_e) { old = {}; } } }
   for (const [day, games] of st.days) if (day < dayOf(now) && Object.keys(games).length) cov[day] = coverage(games, now);
   for (const day of Object.keys(cov).sort()) { const c = cov[day]; if (c.games) console.log(day + ": " + c.games + " of " + c.of + " games with lines, final score " + c.score + "% | SportyBet " + c.sb.games + ": first line " + c.sb.first + "%, last line " + c.sb.last + "% (" + c.sb.lastMin + " min before the start) | Cloudbet " + c.cb.games + ": first line " + c.cb.first + "%, last line " + c.cb.last + "% (" + c.cb.lastMin + " min) | both " + c.both); }
+/* LOCKED NOTE #2511: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const w = whoFirst([...st.days.values()]); console.log("Who moves the total first: " + w.moved + " of " + w.games + " games with both bookmakers moved 1.5 points or more; SportyBet first " + w.sb + ", Cloudbet first " + w.cb + ", too close to tell " + w.open + "; Cloudbet later by " + w.late + " minutes in the middle game.");
   console.log((WRITE ? "Stored " : "Would store ") + changed.length + " day files, " + (bytes / 1e6).toFixed(2) + " MB packed.");
   if (!WRITE) return;
   const all = Object.assign(old, cov), keep = Object.keys(all).sort().slice(-400), days = {}; keep.forEach((d) => { days[d] = all[d]; });
