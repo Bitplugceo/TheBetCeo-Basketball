@@ -27,7 +27,7 @@ const R = await page.evaluate(() => {
   P.postSim(picks, "nba", { eventId: "e1" });
   out.stamped = { adv: picks[0].bbAdvProjection, base: picks[0].bbAdvBase, w: picks[0].bbAdvW, q1: picks[1].bbAdvProjection === undefined };
   /* 2. an "advanced" CANARY at w = 0.5: canary arm moves, control arm does not */
-  P.state.registry = { v: 1, entries: { "advanced:ALL|ft": { key: "advanced:ALL|ft", kind: "advanced", scope: "ALL|ft", state: "CANARY", canaryShare: 0.2, value: 0.5, previous: null, explanation: "test" } } };
+  P.state.fetchedAtMs = Date.now(); P.state.registry = { v: 1, entries: { "advanced:ALL|ft": { key: "advanced:ALL|ft", kind: "advanced", scope: "ALL|ft", state: "CANARY", canaryShare: 0.2, value: 0.5, previous: null, explanation: "test" } } };
   let canaryKey = null, controlKey = null;
   for (let i = 0; i < 200 && (!canaryKey || !controlKey); i++) { const a = E.canaryArm("nba|ev" + i, 0.2); if (a === "CANARY" && !canaryKey) canaryKey = "ev" + i; if (a !== "CANARY" && !controlKey) controlKey = "ev" + i; }
   c = cands(); P.preSim(c, "nba", { eventId: canaryKey });

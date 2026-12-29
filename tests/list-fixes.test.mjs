@@ -431,7 +431,7 @@ ok("(words of the code only) a line of 0 or less is named for what it is", has('
 /* the backup file */
 { const skip = new Function("return " + /var OTHER_ENGINE = (\/.*\/);/.exec(html)[1])();
   ok("a backup of one engine holds nothing of another one", ["FB_A", "BKARCH_1", "AF_X", "TN_X", "BZ_X"].every((k) => skip.test(k)) && skip.test("BB_PHONE_ROOM_V1") && !skip.test("BB_TRACKED_PICKS"));
-  ok("(words of the code only) a value that is no text is refused when a backup is put back", /if \(typeof data\.ls\[k\] !== "string"\) \{\s*fails\+\+;\s*return;/.test(html)); }
+  ok("(words of the code only) a value that is no text is refused when a backup is put back", /if \(typeof data\.ls\[k\] !== "string"\) \{\s*(?:failed\.push\([^\n]*\);\s*)?fails\+\+;\s*return;/.test(html)); }
 /* searching a team */
 { const doc = boxes(), log = []; let give; const S = { document: doc, normalizeTeamName: (x) => String(x).toLowerCase(), g_lastFetchedTeams: { A: "", B: "" }, clearAutoFill() {}, setStatusText() {}, setFetchAuditIssues() {}, resetResultsTable() {}, selectedTeamIds: {}, validateFetchSection() {}, closeDrop: (id) => { doc.getElementById(id).style.display = "none"; }, isAutoFetchLeague: () => true, isEspnAutoFetchLeague: () => true, g_teamSearchControllers: {}, fetchLeagueTeamCatalog: () => new Promise((yes, no) => { give = { yes, no }; }), highlight: (x) => x, selectTeam() {}, console: { error: (x) => log.push(x) }, activeDropTeam: "" };
   const { onTeamInput: f } = use(["onTeamInput"], S), box = doc.getElementById("teamAName"), drop = doc.getElementById("dropA"); doc.getElementById("leagueSelect").value = "x";
@@ -451,7 +451,7 @@ ok("(words of the code only) a line of 0 or less is named for what it is", has('
   const o = make(W, slow, wait); await o.f(); ok("the refresh is still busy while its slow work runs", o.busy() === true); await o.f(); await wait(80); ok("no second refresh ran beside it", most === 1 && o.busy() === false); }
 /* the learner: nothing is lost when its storage does not open */
 { const t = text("bbALInit"); ok("(words of the code only) what was caught while the storage opened stays in the row until it is written", (t.match(/bbALPendingWrites\.forEach\(b => \{ const ix/g) || []).length === 2 && (t.match(/bbALPendingWrites\.splice\(0\)/g) || []).length === 1);
-  ok("(words of the code only) an empty entry of the storage is left out at every way in", (t.match(/\.filter\(b => b && b\.id && !bbALGone\.has/g) || []).length === 3); }
+  ok("(words of the code only) an empty entry of the storage is left out at every way in", (t.match(/\.filter\(b => b && b\.id && !bbALGone\.has/g) || []).length === 4); }
 { const calls = []; const o = new Function("calls", "setTimeout", "clearTimeout", "let bbALLastTrainingTimer=null,bbALTrainingNextForce=false;const g_bbAL={};function bbALSaveMeta(){} function bbALTrainAll(f){calls.push(f);return Promise.resolve();}\n" + text("bbALScheduleTraining", 0) + "\nreturn bbALScheduleTraining;")(calls, (f) => { calls.next = f; return 1; }, () => {});
   o(true); o(); calls.next(); o(); calls.next(); same("a training asked for by hand is not lost when it is planned again", calls.slice(), [true, false]);
   ok("(words of the code only) nor when another one runs", (html.match(/bbALTrainingRerunForce = bbALTrainingRerunForce \|\| !!force;/g) || []).length === 2); }

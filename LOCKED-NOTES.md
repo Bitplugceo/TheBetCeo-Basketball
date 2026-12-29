@@ -10128,3 +10128,1641 @@ Before: A list that was cut off at the last page counted as full, so games were 
 Now: Only a full one is used for that.  
 Where: `index.html`  
 Behaviour test: `tests/round2.test.mjs`
+
+**#1803 Round 2 issue 132: A record counts as restored once it is saved on the phone**  
+Before: It was counted before the saving was through.  
+Now: The saving is waited for; one that failed is told and tried again.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1804 Round 2 issue 135: The sealed copy of a prediction holds clean numbers only**  
+Before: An empty market stopped it, and a chance of 2 was sealed as good.  
+Now: What is no number is empty, a chance outside 0 to 1 is empty, and a record with a broken market gets no seal.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1805 Round 2 issue 136: A changed copy of a record is always noticed**  
+Before: The answer of the first check was kept, also when the copy was changed afterwards.  
+Now: It is only kept for a copy that can not be changed any more.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1806 Round 2 issue 137: A market is judged by its own sealed line only**  
+Before: When its number was not found, another one of the same kind stood in.  
+Now: That is only done for an old market without a number.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1807 Round 2 issue 138: One broken record does not empty the list of games**  
+Before: The repair of the inputs then had no games for any team.  
+Now: The broken one is skipped.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1808 Round 2 issue 139: Old games without a score or a league do not count for the repair**  
+Before: One without a score stopped it, one without a league counted for every league.  
+Now: They are skipped.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1809 Round 2 issue 140: The repair takes the source with more games**  
+Before: One game of the first source was taken over ten of the second.  
+Now: The fuller one is taken; at a draw the first.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1810 Round 2 issue 141: A repair that could not be saved is saved the next time**  
+Before: It counted as done, because the record in memory was already repaired.  
+Now: Its number is remembered until it is saved, and one failure does not stop the others.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1811 Round 2 issue 142: A deleted number may come back as a new record**  
+Before: It stayed on the list of the deleted, also after the storage had said it is gone.  
+Now: It is taken off the list then.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1812 Round 2 issue 143: A deleted record does not come back from the small store**  
+Before: The rest of the small store was read without asking the list of the deleted.  
+Now: It is asked.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1813 Round 2 issue 145: One team is never home and away at once**  
+Before: With a missing word one team was read twice.  
+Now: The named side is taken first; when it stays unclear, nothing is settled.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1814 Round 2 issue 146: Without knowing which team is Team A nothing is settled for it**  
+Before: It was taken for the away team.  
+Now: The numbers of the teams stay empty until it is known; the total of the game counts as before.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1815 Round 2 issue 147: An early score of a quarter or half has to be a real number**  
+Before: A yes or an empty text became 1 or 0.  
+Now: It is missing then.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1816 Round 2 issue 148: A tie is no lost winner**  
+Before: Winner & Total was lost at a tie, also when the total had won.  
+Now: For the learner a tie gives the stake back when the total is right; the record waits for the overtime.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1817 Round 2 issue 149: A real pick that can not be judged stays open**  
+Before: It was closed as "only watched" and nobody saw it.  
+Now: It stays open and says why.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1818 Round 2 issue 151: The side that was sealed is the side that is judged**  
+Before: The side of now was taken, which can have been changed.  
+Now: The sealed one counts, like the line.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1819 Round 2 issue 152: An empty score of the saved games is no 0**  
+Before: It made a 0 to 90 out of a missing number.  
+Now: Such a game is not used.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1820 Round 2 issue 154: The auto-pause judges each record itself**  
+Before: It believed the stored result, also when side, line and score said something else.  
+Now: The result is worked out again; a record that can not be judged is left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1821 Round 2 issue 155: When the auto-pause can not be worked out, nothing is played**  
+Before: An error switched it off without a word.  
+Now: The last good answer counts; without one the picks are held as NO PLAY, and the next look tries again.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1822 Round 2 issue 157: A missing team projection is no 0**  
+Before: The handicap was worked out from it all the same.  
+Now: It says that the projection is missing.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1823 Round 2 issue 158: A handicap that is no number says so**  
+Before: "0x10" was a line, and "abc" was told as no line at all.  
+Now: Only a plain number counts, and wrong text is named.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1824 Round 2 issue 159: A projection of 0 points is no projection**  
+Before: It went through the last look.  
+Now: It becomes NO PLAY.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1825 Round 2 issue 162: Proven settings that are two days old are not used**  
+Before: Without a connection the old ones stayed for ever, and they could only be switched off on one phone.  
+Now: After 48 hours without news they rest, and the server can switch them off for all.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1826 Round 2 issue 163: The advanced mix never starts from a missing number**  
+Before: A missing projection was 0 and was moved by the full allowed step.  
+Now: Without a projection nothing is moved.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1827 Round 2 issue 164: A pick needs an edge**  
+Before: With a limit of 0 or less a pick could come back that had none.  
+Now: A limit below 0 is not used, and without an edge nothing comes back.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1828 Round 2 issue 165: Opening a saved game takes over its empty fields too**  
+Before: What was empty in the saved game kept the value of the game before.  
+Now: Every saved field is put back, an empty one as empty.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1829 Round 2 issue 168: The check of the inputs refuses games that can not be**  
+Before: A game of tomorrow, or quarters that do not add up to the score, went through as checked.  
+Now: Both are told and stop the prediction.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1830 Round 2 issue 169: An incomplete copy of a game does not push out the complete one**  
+Before: When the first copy had gaps, the whole game was left out of the last ten.  
+Now: The copies are put together; only two different values push a game out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1831 Round 2 issue 170: A game that is not played yet is never in the last games**  
+Before: One of tonight counted in the afternoon, because the day was not over.  
+Now: Its start and its end have to be behind us.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1832 Round 2 issue 171: Halves and quarters at home have to add up**  
+Before: A game that the strict look had refused came in through the spare list.  
+Now: The spare list is checked in the same way.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1833 Round 2 issue 172: A checked game brings its corrected score with it**  
+Before: Only the mark was taken, the wrong score stayed.  
+Now: Score, side, opponent and season are taken too.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1834 Round 2 issue 173: No booking for a paused line or without the number of the game**  
+Before: The pick got a booking that SportyBet can not take.  
+Now: It says that the line is paused, or that the number is missing.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1835 Round 2 issue 174: The booking names the side by SportyBet's own number**  
+Before: It always used 12 for OVER and 13 for UNDER.  
+Now: The number that SportyBet gives for this line is used; without one there is no booking.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1836 Round 2 issue 228: Two heavy jobs never run side by side**  
+Before: After two minutes the lock was open, also when the first job was still at work.  
+Now: The lock is renewed while the job runs, for 20 minutes at most.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1837 Round 2 issue 229: Cleared items stay cleared**  
+Before: When the page was closed at once, the next start brought them back.  
+Now: The clearing leaves the same mark as the deleting of one item.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1838 Round 2 issue 231: A split backup takes only its own parts**  
+Before: A file without a number next to the parts was read in without a word.  
+Now: Nothing is read in then, and it says why.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1839 Round 2 issue 232: A split backup brings back every field of the learner**  
+Before: Only five fields came from the later parts, and only one of the changes without a number.  
+Now: All fields come back.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1840 Round 2 issue 233: The question before a restore says that settings go back**  
+Before: It did not say that newer items stay and that settings are the ones of the backup's day.  
+Now: It says both.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1841 Round 2 issue 234: The restore names what did not come back**  
+Before: It said that all of it was kept, also for items that were refused.  
+Now: Each one is named, and whether it was refused or did not fit.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1842 Round 2 issue 235: A plain date is shown as that day everywhere**  
+Before: West of Greenwich it was the day before.  
+Now: It is read as the day on the phone.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1843 Round 2 issue 236: A missing edge has no chance**  
+Before: It counted as an edge of 0 and got about 50%.  
+Now: Without a real number there is no chance.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1844 Round 2 issue 237: The learner's page counts a returned stake like the other page**  
+Before: The same picks had two different scores of how good the chances are.  
+Now: Both take the chance without the returned stakes.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1845 Round 2 issue 238: Quarters need whole points and a final score**  
+Before: Without a final score nothing was compared, and 20.5 points counted.  
+Now: Such quarters are not used.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1846 Round 2 issue 240: The last look at the meetings adds the quarters up**  
+Before: Quarters of 90 points in a game of 80 were taken.  
+Now: Quarters and halves have to fit the score of the game.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1847 Round 2 issue 241: An error of the big store does not empty the list of results**  
+Before: The small store was not asked then, and one reader could change the list of the next.  
+Now: The small store is asked, and each reader gets its own copy.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1848 Round 2 issue 242: Women, Womens and Ladies are the same word in a team's name**  
+Before: The same team did not fit when it was written in another way.  
+Now: The words count as one.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1849 Round 2 issue 243: The chance of a returned stake stays known on a whole line**  
+Before: It was worked out and then thrown away.  
+Now: It is kept beside the chances to win and to lose.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1850 Round 2 issue 245: The spread of the possible scores keeps its middle**  
+Before: Scores below 0 were set to 0, which moved the middle up.  
+Now: The middle is put back afterwards.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1851 Round 2 issue 246: A missing quarter does not become a quarter without points**  
+Before: The other three took its share.  
+Now: Only four real numbers make a split.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1852 Round 2 issue 248: The projection is the worked out number, not the average of the draws**  
+Before: Two runs of the same game differed by some tenths of a point.  
+Now: Total and team totals show the worked out number; the chances still come from the draws.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1853 Round 2 issue 249: A missing margin leaves the teams as they are**  
+Before: An empty one counted as a level game.  
+Now: Only a real number moves them.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1854 Round 2 issue 250: A margin larger than the whole score is refused**  
+Before: One team got less than 0 points, and the total rose by itself.  
+Now: The simulation says that it does not fit.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1855 Round 2 issue 251: A broken correction does not spoil all the quarters**  
+Before: Text in place of a number made every quarter unreadable, and it still said that all was well.  
+Now: It counts as no correction.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1856 Round 2 issue 253: A pick is only marked as corrected when it was**  
+Before: For a league with an unknown length every market had the mark.  
+Now: The mark is gone there.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1857 Round 2 issue 254: A chance belongs to one line and one side**  
+Before: A chance worked out for another line passed as checked.  
+Now: Line, side and direction are kept with it and compared; older records without them are read as before.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1858 Round 2 issue 255: No chance for a pick on the winner alone**  
+Before: That market is gone, but an old pick still got one.  
+Now: It becomes NO PLAY.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1859 Round 2 issue 256: A handicap without a side is no pick on the away team**  
+Before: An empty or unknown side counted as away.  
+Now: It becomes NO PLAY.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1860 Round 2 issue 257: Each reader of the saved quarters gets its own copy**  
+Before: A change by one was seen by the next, also when nothing was saved.  
+Now: Every record is copied.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1861 Round 2 issue 258: Damaged saved quarters do not become games**  
+Before: A list or a text in their place turned into games named 0, 1, 2.  
+Now: Only records of the right shape come in.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1862 Round 2 issue 259: A yes is no score**  
+Before: It counted as 1 point.  
+Now: It is missing then.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1863 Round 2 issue 260: The overtime of a game of two halves is read**  
+Before: It stood in the place of the third quarter and made the game unreadable.  
+Now: It is read as overtime.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1864 Round 2 issue 261: A team does not play against itself**  
+Before: Such a game was saved in the history of the quarters.  
+Now: It is refused.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1865 Round 2 issue 262: Two games with the same number in two leagues both count**  
+Before: The second one took the place of the first.  
+Now: They are kept under league and number.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1866 Round 2 issue 267: The PIN screen can be scrolled on a short screen**  
+Before: With the keyboard open a part of the card was cut off.  
+Now: The screen scrolls, and the card stays in the middle when it fits.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1867 Round 2 issue 269: The two boxes that nobody sees are not read**  
+Before: The lines for the first quarter of one team were hidden, but still filled and read.  
+Now: They are empty and closed.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1868 Round 2 issue 270: What the phone could not save or delete is tried again**  
+Before: After one failure it was only kept until the page closed, and a deleted item came back.  
+Now: It is tried again at every later use.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1869 Round 2 issue 272: A pasted PIN with a space around it unlocks**  
+Before: The space made it wrong.  
+Now: It is taken off.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1870 Round 2 issue 274: A game of SofaScore is read in its short form too**  
+Before: Status and league as plain text were lost, and a time in thousandths of a second was far in the future.  
+Now: All three are read.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1871 Round 2 issue 275: A game with the number 0 counts**  
+Before: It was left out of the last ten.  
+Now: It is kept.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1872 Round 2 issue 277: A missing player of the other team never costs points**  
+Before: With a wrong setting the bonus became a loss.  
+Now: It is between 0 and 20%.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1873 Round 2 issue 278: One damaged setting does not stop the others**  
+Before: The settings after it were not loaded.  
+Now: It is skipped.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1874 Round 2 issue 279: A setting for one market also works when the league is known**  
+Before: It did nothing as soon as a league was named.  
+Now: The order is: league and market, league, market, base.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1875 Round 2 issue 280: A setting for a market that does not exist is refused**  
+Before: It was saved as checked.  
+Now: It says that the market is unknown.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1876 Round 2 issue 281: A setting for a league keeps the ones of its markets**  
+Before: They were deleted.  
+Now: They stay.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1877 Round 2 issue 282: A damaged list of the calibration is started anew**  
+Before: New records were lost for ever without a word.  
+Now: It begins again with an empty list.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1878 Round 2 issue 284: The average miss counts only the games it adds up**  
+Before: Returned stakes and games without names made it look smaller.  
+Now: Only the added ones are counted.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1879 Round 2 issue 286: A pick without a chance is not replayed as a sure loss**  
+Before: The tuner took an empty chance as 0%.  
+Now: It is left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1880 Round 2 issue 287: The needed margin is worked out as soon as there are enough picks**  
+Before: An early "not known" was kept.  
+Now: Only a real number is kept.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1881 Round 2 issue 289: Only the EuroLeague is the EuroLeague**  
+Before: Every unknown league was called EuroLeague there.  
+Now: An unknown league has no such competition.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1882 Round 2 issue 290: Reading a damaged entry does not delete it**  
+Before: The only copy was gone after one look.  
+Now: It stays; the reader only uses its fallback.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1883 Round 2 issue 291: A damaged record of a league's spread starts anew**  
+Before: It stayed broken for ever.  
+Now: The three numbers begin again together.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1884 Round 2 issue 292: A save that did not fit is told on the screen**  
+Before: It only stood in the log.  
+Now: A red line says that this save did not happen; caches were already cleared for it before.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1885 Round 2 issue 293: A voided pick is counted as void**  
+Before: It was in no count and stood as a problem of the data.  
+Now: It has its own count.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1886 Round 2 issue 294: One pick is one entry of the lifetime record**  
+Before: When its key had changed, it was counted twice.  
+Now: All its names are compared, not only the first.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1887 Round 2 issue 295: Voided and refused picks leave the archive with the others**  
+Before: They stayed for ever.  
+Now: Only open or unknown picks are kept without a limit.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1888 Round 2 issue 296: A strange name does not break the breakdown**  
+Before: The name __proto__ got no line and changed the page itself.  
+Now: It has its own line.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1889 Round 2 issue 297: Two games with the same number in two leagues are two games**  
+Before: The learner counted them as one.  
+Now: League and source belong to the number.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1890 Round 2 issue 298: The report follows a change of the picks**  
+Before: When the time of the last change was the same, the old numbers stayed.  
+Now: The picks themselves are compared too.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1891 Round 2 issue 299: The alarm of the storage goes out when saving works again**  
+Before: Two of its four wordings stayed red.  
+Now: All four go out; other alarms stay.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1892 Round 2 issue 300: A line that tells a failure is not shown as fine**  
+Before: One harmless word in it was enough.  
+Now: The harmless words are taken out first; what is left decides.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1893 Round 2 issue 301: A date like 20261228 is that day**  
+Before: It became a day in 1970, and a wrong time became a wrong date.  
+Now: It is read as a date; what is no time is not used.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1894 Round 2 issue 302: Broken shot numbers are missing, not guessed**  
+Before: "10-20-30" was read as 10 shots.  
+Now: Only "made-attempted" or a plain number counts, and only names that mean the same.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1895 Round 2 issue 303: A player with shots is not left out as not playing**  
+Before: The totals then called themselves complete.  
+Now: Such a row makes the totals incomplete.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1896 Round 2 issue 304: The average of a season is not the number of one game**  
+Before: It stood in for a missing number of this game.  
+Now: Only numbers of this game count.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1897 Round 2 issue 307: A quarter without a score is no quarter with 0 points**  
+Before: It got a rating of 0.  
+Now: It has no rating.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1898 Round 2 issue 308: Without a good box score there are no numbers per quarter**  
+Before: The game was refused, but its quarters still counted.  
+Now: They are refused with it.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1899 Round 2 issue 309: An apostrophe in a name is safe everywhere**  
+Before: Two of the cleaners left it as it is.  
+Now: All of them clean it.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1900 Round 2 issue 311: Damaged points are missing, not cut short**  
+Before: "25x" was read as 25.  
+Now: Only a whole number text counts, and the shown value stands in for an empty one.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1901 Round 2 issue 312: The number of a team is one number**  
+Before: "1-23" became 123, and 007 was another team than 7.  
+Now: Zeros in front do not count, and two numbers are never glued together.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1902 Round 2 issue 313: A range typed as a line is refused with the reason**  
+Before: "220-224" gave NO PLAY without a word.  
+Now: It says that one exact line is needed.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1903 Round 2 issue 314: The wrong line of one market does not block another**  
+Before: The state of another market was taken over.  
+Now: Only its own state counts.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1904 Round 2 issue 315: A handicap line is not judged as a total**  
+Before: A line below 0 counted as wrong there.  
+Now: The check of totals leaves the handicap alone.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1905 Round 2 issue 316: The note does not blame the lines alone**  
+Before: The difference can also be in the engine's own numbers.  
+Now: It names both.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1906 Round 2 issue 318: The list of blocked picks repairs itself**  
+Before: A damaged one stopped it for ever, and an entry without a time was written twice.  
+Now: It begins anew, and each entry has one time.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1907 Round 2 issue 319: A blocked pick is only judged with a real side and line**  
+Before: An unknown side counted as UNDER, and a line saved as text was never a tie.  
+Now: Such an entry stays open; a tie is a tie.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1908 Round 2 issue 320: An empty score is not 0**  
+Before: Every blocked pick was judged as a game of 0 to 0.  
+Now: It waits for the score.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1909 Round 2 issue 321: The final score belongs to the named sides**  
+Before: Without the words home and away the first team was home.  
+Now: Nothing is judged then, and no impossible score counts.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1910 Round 2 issue 322: Every pick is checked on today's numbers**  
+Before: One that had been checked before was not looked at again.  
+Now: It is checked each time.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1911 Round 2 issue 324: A meeting of the two teams counts once in the recent games**  
+Before: It stood in the list of both and counted twice.  
+Now: The list without doubles is used.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1912 Round 2 issue 325: What you type in the last ten is never cut**  
+Before: The eleventh number was deleted, and a letter counted as a game.  
+Now: It says that there are too many, or what is no score.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1913 Round 2 issue 326: A game older than the weights never decides alone**  
+Before: When all games were older, it took their plain average.  
+Now: There is no number then.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1914 Round 2 issue 327: Rows without the number or without a date are not used**  
+Before: A row without its quarter score came through, and one without a date came first.  
+Now: Both are left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1915 Round 2 issue 328: A team never has more than 300 points**  
+Before: 10000 counted as a real score.  
+Now: It is refused.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1916 Round 2 issue 329: One damaged pick does not stop the list of picks**  
+Before: A field of the wrong kind broke the loading.  
+Now: It is read as empty.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1917 Round 2 issue 330: Two games of the same teams are two games in the best-pick test**  
+Before: Without a number of the game they were one.  
+Now: The day belongs to it.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1918 Round 2 issue 331: A handicap pick wrongly marked as no play is put right**  
+Before: The repair asked for a line above 0.  
+Now: It is judged like the other margin picks.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1919 Round 2 issue 332: 0 points of one team in the first quarter is not believed**  
+Before: That market was missing in the list.  
+Now: It is in it.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1920 Round 2 issue 333: The newest deletions go out first when the app closes**  
+Before: When not all fit, the newest stayed behind.  
+Now: The oldest wait instead.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1921 Round 2 issue 334: A damaged list of the server is refused**  
+Before: An empty one was accepted and broke the exchange of the picks.  
+Now: It is refused.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1922 Round 2 issue 335: A waiting deletion keeps its day**  
+Before: When it was there twice, the one without a day won.  
+Now: The day is kept, also when it comes later.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1923 Round 2 issue 336: A pick that was just accepted is known in its new form**  
+Before: The old form stayed in memory, so it could be sent again.  
+Now: It is read again.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1924 Round 2 issue 337: The live quarters never go back**  
+Before: An answer with fewer quarters took the place of the fuller one, and one team could stand on both sides.  
+Now: What is known stays, and half named teams are refused.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1925 Round 2 issue 339: Stopping an old look at the live games leaves the new one alone**  
+Before: The new one was stopped with it.  
+Now: Each look stops only itself.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1926 Round 2 issue 340: One broken live game does not stop the others**  
+Before: The other games of its league stood still.  
+Now: It is skipped.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1927 Round 2 issue 341: A corrected pick goes to the server after the start**  
+Before: It was only sent when a number of picks or results had changed.  
+Now: The picks themselves are compared.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1928 Round 2 issue 342: Two games known by Team A and Team B stay two**  
+Before: A dash stood in place of the names, so all of them were one game.  
+Now: The dash counts as no name.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1929 Round 2 issue 343: A later correction wins over the old copy in the archive**  
+Before: It was dropped, because the old copy was older than some days.  
+Now: The two are compared, and the better one goes to the archive.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1930 Round 2 issue 344: A settled pick without a good date leaves the open list**  
+Before: It stayed there for ever.  
+Now: The time of the settling counts then; without any date it goes at once.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1931 Round 2 issue 345: An empty entry in the archive does not stop the tidying**  
+Before: It broke the list of the names.  
+Now: It is skipped.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1932 Round 2 issue 346: Two picks never share one name**  
+Before: With a | inside a team name two different picks could look the same.  
+Now: That sign is replaced; all other names stay as they were.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1933 Round 2 issue 347: The page returns to its place after the list of picks**  
+Before: Opened twice, it forgot the place; closed at once, its clocks started all the same.  
+Now: The first place is kept, and nothing starts in a closed window.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1934 Round 2 issue 348: Open and settled picks pass the same list of markets**  
+Before: A pick was shown while it was open and was gone once it was settled.  
+Now: Both ask the same list.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1935 Round 2 issue 349: One damaged letter does not empty the list of picks**  
+Before: The whole table was not drawn.  
+Now: The letter is packed, and the buttons still find the pick.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1936 Round 2 issue 350: Damaged numbers of the health page are not shown**  
+Before: They came out as NaN, Invalid Date or as page code.  
+Now: They count as not there.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1937 Round 2 issue 352: A report that failed is built again**  
+Before: It counted as shown, although it was not.  
+Now: It only counts when it is on the page.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1938 Round 2 issue 353: The card of the closing lines counts only what it shows**  
+Before: Picks without a direction were in the number, but in no row.  
+Now: They are left out of both.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1939 Round 2 issue 356: The edge in percent shows its true size**  
+Before: A share like 0.05 was shown as 0.1%, not as 5%.  
+Now: The unit is read.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1940 Round 2 issue 357: A pick with an apostrophe in its name can be edited**  
+Before: The click did nothing.  
+Now: The apostrophe is packed.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1941 Round 2 issue 358: One pick makes no market strong or weak**  
+Before: A market with a single result got the note.  
+Now: At least five are needed.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1942 Round 2 issue 360: A damaged date does not stop the note for ever**  
+Before: The numbers were never made anew.  
+Now: They are made anew.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1943 Round 2 issue 359: A pick of the future is no proof**  
+Before: It was learned from first and then used as the test.  
+Now: Only picks with a real date of the past count.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1944 Round 2 issue 361: A team called Overland is no OVER**  
+Before: The first letters were enough.  
+Now: The whole word has to be there.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1945 Round 2 issue 362: A final score that is a tie can not be entered**  
+Before: Basketball has none; it was judged all the same.  
+Now: It asks for the score after overtime.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1946 Round 2 issue 363: Winner & Total is judged by its saved direction**  
+Before: The first word OVER or UNDER in the text counted, also from a name.  
+Now: The saved direction counts first; two words at once are refused.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1947 Round 2 issue 365: A damaged button does not break the settling**  
+Before: Its text could not be read and the click stopped.  
+Now: It is used as it is.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1948 Round 2 issue 366: The number of a tournament is not the number of a competition**  
+Before: The two were compared, so the right game was refused.  
+Now: Each is compared with its own kind.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1949 Round 2 issue 367: A postponed game is voided, however its start is saved**  
+Before: A start saved as a number was not read.  
+Now: It is read like everywhere else.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1950 Round 2 issue 368: A final score has to fit its quarters**  
+Before: A wrong final score settled the picks on the whole game at once.  
+Now: When the quarters are there and do not add up, the pick stays open.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1951 Round 2 issue 369: A finished game with few points is settled**  
+Before: Below 45 points together it stayed open for ever.  
+Now: When its quarters add up to the final score, it counts.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1952 Round 2 issue 370: A team without the word home or away is not taken twice**  
+Before: The other team was read as itself, so a game was a tie or had the wrong score.  
+Now: The two teams are always two.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1953 Round 2 issue 371: A score is a whole number or no score**  
+Before: 99.6 and 112abc were read as scores.  
+Now: They are not believed.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1954 Round 2 issue 372: The name of a market counts in every spelling**  
+Before: A pick on "FT" passed the check and was never settled.  
+Now: Capitals and spaces do not matter.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1955 Round 2 issue 373: A side is OVER or UNDER, nothing in between**  
+Before: A word that holds both, or "cover", counted as OVER.  
+Now: Only the word itself counts.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1956 Round 2 issue 374: A damaged list of results does not stop the learning**  
+Before: One wrong entry stopped accuracy and training without a word.  
+Now: Wrong entries are left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1957 Round 2 issue 377: A score that is not known is not archived as 0**  
+Before: An empty score became 0.  
+Now: It stays empty.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1958 Round 2 issue 378: A saved pick only says "can be made again" when that is known**  
+Before: Without the data it still said so.  
+Now: It says so only when the data is there and fits.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1959 Round 2 issue 379: A pick with a strange name is not lost in the waiting list**  
+Before: A name like constructor counted as already there.  
+Now: Only real entries count.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1960 Round 2 issue 380: Two sendings of the archive never run side by side**  
+Before: Both sent the same picks.  
+Now: The second one waits for its turn.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1961 Round 2 issue 381: The archive only says "done" when something was saved**  
+Before: When every pick was refused, or the list was stuck, it still said so.  
+Now: It says what is wrong.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1962 Round 2 issue 382: A pick is only kept when it was surely made before the start**  
+Before: Without a readable start time it was kept.  
+Now: It is refused; only games that you type in yourself, which have no start time, are kept as before.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1963 Round 2 issue 383: An earlier meeting without a score is not a score of 0**  
+Before: The empty score counted as 0.  
+Now: It is left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1964 Round 2 issue 385: The number of the competition is a real number or name**  
+Before: "true" or "[object Object]" was taken as one.  
+Now: It is skipped.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1965 Round 2 issue 386: A missing quarter is not 0 in the earlier meetings**  
+Before: The second half was then half of it.  
+Now: Such a game is left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1966 Round 2 issue 387: A missing number is no 0 in the numbers before the injuries**  
+Before: It also took a weight above 1 and an average below 0.  
+Now: They are refused.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1967 Round 2 issue 388: The formula does not calculate with a missing league average**  
+Before: It counted as 0, and a missing list broke the run.  
+Now: It gives no number.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1968 Round 2 issue 389: The three lists of a team have to be equally long**  
+Before: The list of the attack could be longer, so the games did not fit together.  
+Now: Then the pace number is not used.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1969 Round 2 issue 390: An unknown market never gets a pick**  
+Before: It was judged with the rule of the totals.  
+Now: It is NO PLAY.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1970 Round 2 issue 391: The lock is always a real pick**  
+Before: An empty pick, or one with a chance of 0, could be chosen.  
+Now: Both are left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1971 Round 2 issue 394: A pick without a side gets no grade**  
+Before: Any text got one.  
+Now: Totals need OVER or UNDER, the others HOME or AWAY.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1972 Round 2 issue 395: A day without a time stays that day**  
+Before: West of London it became the day before, and 30 February was a day.  
+Now: The day is read as it is written, and an impossible one is refused.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1973 Round 2 issue 375: Two picks on one game and line are both in the list of results**  
+Before: The second took the place of the first.  
+Now: Each pick has its own number there; an entry under the old number is replaced, not doubled.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1974 Round 2 issue 376: The archive sees a missing number and an empty one as two things**  
+Before: A change from one to the other was not saved, and a missing one broke the check after the saving.  
+Now: The fingerprint tells them apart, and the check reads what was really sent.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1975 Round 2 issue 392: The history of the lock sees every change**  
+Before: A changed chance, grade or date was not seen.  
+Now: Every field counts; solved together with #161.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1976 Round 2 issue 397: Women's games are known by their name, and group W is not one**  
+Before: A girls' league counted as a men's league, and "Group W" as a women's one.  
+Now: The words girls and woman are known, and a W after group does not count.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1977 Round 2 issue 403: The picks of the server count, also when the phone can not keep a copy**  
+Before: A full phone threw them away.  
+Now: They are used, and the copy is written the next time.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1978 Round 2 issue 404: A pick keeps its newest details**  
+Before: The older ones of the app could win, and a pick without a name got those of another.  
+Now: The newest win, and a pick without a name gets none.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1979 Round 2 issue 405: Every pick fits into a parcel to the server**  
+Before: One with a very long text was never sent.  
+Now: Long texts are shortened; its name never is.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1980 Round 2 issue 406: The number of a team is a whole number**  
+Before: 30abc and 1.9 were taken for one.  
+Now: They are refused.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1981 Round 2 issue 412: A missing first overtime is seen**  
+Before: The second one was ignored, and a wrong final score passed.  
+Now: Such a game is not verified.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1982 Round 2 issue 413: A game that is "not played" is not over**  
+Before: The word false counted like true.  
+Now: Only true counts.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1983 Round 2 issue 414: The score of the table is used when the game's own is missing**  
+Before: It was dropped, so the game had no score.  
+Now: It fills the gap.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1984 Round 2 issue 421: A live score of 0 counts, and nonsense does not**  
+Before: 0 was skipped and 12abc was 12.  
+Now: Only whole numbers from 0 count.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1985 Round 2 issue 423: A finished EuroLeague or Korean game never ends in a tie**  
+Before: A tie counted as a checked result.  
+Now: It is not checked, so it does not count.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1986 Round 2 issue 424: EuroCup games are called EuroCup**  
+Before: They carried the name EuroLeague.  
+Now: The name is the one of their league.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1987 Round 2 issue 429: An impossible day or time of a Korean game is refused**  
+Before: 30 February and 24:60 were turned into another day.  
+Now: The game has no date then.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1988 Round 2 issue 430: The clock of a Korean game is a real clock or none**  
+Before: It could show 4:90 or a made-up time.  
+Now: Then nothing is shown.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1989 Round 2 issue 433: Reading the details changes only the copy of a Korean game**  
+Before: The game it came from was changed too.  
+Now: The two teams are copied as well.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1990 Round 2 issue 434: A team has no meetings with itself**  
+Before: All of its games came back.  
+Now: The list is empty.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1991 Round 2 issue 438: It is written down why one league is not in the list of the results source**  
+Before: The G League was missing there without a word.  
+Now: A test knows that it is the only one: its games come from ESPN.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1992 Round 2 issue 456: A game without home or away is not kept as checked**  
+Before: It was kept as a home game.  
+Now: It is not kept, and the reason is said.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1993 Round 2 issue 458: A score of a finished game is a whole number**  
+Before: 99.5 was kept as a real score.  
+Now: It is refused.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1994 Round 2 issue 465: The later added final scores are whole numbers**  
+Before: Text, decimals and minus numbers were taken.  
+Now: They are refused, and a first half above the final score too.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1995 Round 2 issue 459: Two copies of one game that differ in any score are not used**  
+Before: Only one of the scores was compared.  
+Now: Every score that both have is compared.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1996 Round 2 issue 460: A wrong number among the ones you type is not dropped in silence**  
+Before: The others moved up, so the games no longer fitted together.  
+Now: The whole list does not count until it is right.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1997 Round 2 issue 462: "Dates checked" is only said when they were checked**  
+Before: It was always said.  
+Now: The dates and the numbers are looked at.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1998 Round 2 issue 463: Two games never become one in the memory of the teams**  
+Before: Another away team was added to the first game.  
+Now: Both teams have to be the same.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#1999 Round 2 issue 464: No team has fewer than 0 points in the memory of the teams**  
+Before: -10 was taken.  
+Now: It is refused.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2000 Round 2 issue 466: No play for want of games has empty numbers**  
+Before: It had the value NaN in some places and nothing in others.  
+Now: It is empty everywhere.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2001 Round 2 issue 467: The two teams of the first half add up to its total**  
+Before: The earlier meetings and the absences were in the total, not in the teams.  
+Now: The finished numbers are given on.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2002 Round 2 issue 468: An unknown market has no spread of its own**  
+Before: It got the one of the whole game.  
+Now: It gets none, so there is no pick.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2003 Round 2 issue 471: An earlier meeting counts once, also when its score was corrected**  
+Before: It counted twice, with the old score and the new one.  
+Now: Its number decides.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2004 Round 2 issue 472: The earlier meetings are the newest ten for every market**  
+Before: The first half could reach back to older ones, and a tie with the line counted against the pick.  
+Now: Ten for all, and a tie counts for neither side.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2005 Round 2 issue 473: A missing corrected score of the second half is not 0**  
+Before: It counted as 0 instead of the real score.  
+Now: The real score is taken.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2006 Round 2 issue 474: The boxes of the second half hold each game once**  
+Before: A game that was there twice was written twice, and one of the future too.  
+Now: Each game once, only earlier ones, the newest first.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2007 Round 2 issue 476: Two games never count as one in the results**  
+Before: Games of two leagues with the same number, or without a real number, were one.  
+Now: League and day belong to the number.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2008 Round 2 issue 478: Unknown absences are not called "clean"**  
+Before: A missing number fell through to that word.  
+Now: The word is "unknown".  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2009 Round 2 issue 480: An impossible chance is never saved with a pick**  
+Before: 1.4 was saved as it was.  
+Now: It is left empty, and the pick is marked.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2010 Round 2 issue 481: The note on the earlier meetings belongs to this game's competition**  
+Before: The one of another competition of the league could stand there.  
+Now: The competition is compared too.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2011 Round 2 issue 482: The home and away boxes show the right games when the teams stand the other way round**  
+Before: Team A always counted as the home team.  
+Now: The real venue counts, and the word above the box says it.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2012 Round 2 issue 483: A run uses one state of the data**  
+Before: When the games of a team changed while it was running, old and new numbers were mixed.  
+Now: It stops and asks you to press Run again.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2013 Round 2 issue 485: A game of the future is no finished game**  
+Before: A wrong date in the future passed the check.  
+Now: It does not pass.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2014 Round 2 issue 486: The first halves are checked like the whole games**  
+Before: Another team, an unknown source or a wrong date was not seen.  
+Now: They do not pass.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2015 Round 2 issue 487: The data of a ready prediction comes back as it was**  
+Before: A number that can not be written became empty, and a broken pointer stayed in it.  
+Now: It is packed with a mark; what is broken is not used at all.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2016 Round 2 issue 488: A typing mistake in the scores is named**  
+Before: It said that there were too few games.  
+Now: It says which entry is wrong.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2017 Round 2 issue 490: A chance outside 0 to 1 is NO PLAY**  
+Before: A chance of 1.4 got a grade.  
+Now: The reason is said.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2018 Round 2 issue 491: One broken check does not stop the prediction**  
+Before: Nothing was shown at all.  
+Now: Every pick is NO PLAY then, and the check is named.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2019 Round 2 issue 493: One wrong row does not stop the others of its market**  
+Before: Every row of that market was NO PLAY.  
+Now: Only the wrong one is.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2020 Round 2 issue 496: The first reason of a failed run is told**  
+Before: A second mistake while telling it could hide it.  
+Now: The extra question can fail without harm.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2021 Round 2 issue 497: A league can be chosen with the keyboard**  
+Before: The rows could not be reached.  
+Now: Tab, Enter and the space key work, and Enter in the search box takes the first one.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2022 Round 2 issue 499: A blank text is no number**  
+Before: It counted as 0, so a pick could show the line 0.  
+Now: Only real numbers count.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2023 Round 2 issue 500: Your own leagues pass the same checks when they come back**  
+Before: A deleted league, or one twice, came back with them.  
+Now: They are checked like the others.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2024 Round 2 issue 501: Every coming game is made anew after a change of the rules**  
+Before: A game whose start was saved in another way was forgotten.  
+Now: The same reader of the start is used.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2025 Round 2 issue 502: A pick without a line never gets onto a slip**  
+Before: It could be moved to another line there.  
+Now: It is left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2026 Round 2 issue 503: Every state of a pick is looked at before it goes onto a slip**  
+Before: Only the first one was, so "ok" could hide "error".  
+Now: All three are.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2027 Round 2 issue 504: Two games without a key are two games**  
+Before: They counted as one, so the slip got one of them.  
+Now: The place in the list tells them apart.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2028 Round 2 issue 506: A game with an automatic pick is not predicted a second time**  
+Before: When its ready prediction was too old, the engine started again.  
+Now: The automatic pick is used then.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2029 Round 2 issue 508: A ready game that has to wait its turn is no failure**  
+Before: It got the word "error".  
+Now: It stays in the row.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2030 Round 2 issue 509: A failure with the downloaded predictions does not stop the run**  
+Before: The run ended at once and said that it was finished.  
+Now: It is written into the log, and the games are predicted as usual.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2031 Round 2 issue 510: A long booking code says how many games it has, also after a reload**  
+Before: It showed 60 games before and 51 after.  
+Now: It shows 50 and "+10 more" both times.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2032 Round 2 issue 512: "Clear" clears the games too**  
+Before: They came back as soon as a league was chosen.  
+Now: They are gone. Booking codes and the tracker stay.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2033 Round 2 issue 514: The fingerprint of a prediction stays the same after saving**  
+Before: An empty field changed it, and a circle made it a new one each time.  
+Now: It is made like the saved text.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2034 Round 2 issue 515: A part for the shared store is measured in bytes**  
+Before: Letters like é count twice there, so a part could be too big.  
+Now: The real size counts.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2035 Round 2 issue 517: A list of the shared store that was cut short says so**  
+Before: After 80 pages it stopped and looked complete.  
+Now: It is marked, and the number gets a "+".  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2036 Round 2 issue 518: A small record that could not be saved is tried again**  
+Before: It fell out of the row for good.  
+Now: It goes back into the row, and the next try is after twenty seconds.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2037 Round 2 issue 519: Only records that were asked for are taken in**  
+Before: Another one in the answer was taken in and sent back.  
+Now: It is left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2038 Round 2 issue 520: A record counts as compared only when it came**  
+Before: One that was missing in the answer rested for hours.  
+Now: It is asked for again next time.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2039 Round 2 issue 521: An empty record of the shared store deletes nothing**  
+Before: It took away the open markets of the phone.  
+Now: Only a record with real markets can do that.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2040 Round 2 issue 522: The learner saves its state also when a list in it is broken**  
+Before: It stopped with a mistake.  
+Now: A broken list is saved as an empty one.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2041 Round 2 issue 523: A damaged spare store does not stop the saving**  
+Before: It counted as full, and nothing was saved any more.  
+Now: The damaged text is put aside and the saving goes on.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2042 Round 2 issue 524: A sealed prediction is sealed to the bottom**  
+Before: Parts below an already closed part stayed open, and a circle stopped it.  
+Now: Every part is closed once.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2043 Round 2 issue 525: The learner's store repairs itself**  
+Before: When its list was missing, the engine gave up without a word.  
+Now: The list is made anew, and a delete that failed is tried again.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2044 Round 2 issue 526: A team number with zeros in front is the same team**  
+Before: "007" and "7" were two teams, and names in other letters had no key.  
+Now: The zeros are left out, and every letter counts.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2045 Round 2 issue 527: Scores that contradict each other repair nothing**  
+Before: A negative score could come out of them.  
+Now: Such a game is left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2046 Round 2 issue 528: A negative score is no score, and a game counts once**  
+Before: The repair of old records could use both.  
+Now: They are left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2047 Round 2 issue 529: Saved and rebuilt scores are compared game by game**  
+Before: One missing number moved all the others by a place.  
+Now: Each game is compared with itself.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2048 Round 2 issue 531: Side and start of an old record are repaired one by one**  
+Before: When one was repaired, the other stayed missing.  
+Now: Each one is looked at.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2049 Round 2 issue 532: A repair that breaks off does not stay "running"**  
+Before: It was never started again on that page.  
+Now: It ends with the reason.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2050 Round 2 issue 533: An empty line is no line**  
+Before: It counted as the line 0, so the row was kept.  
+Now: Only a real number is a line.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2051 Round 2 issue 534: The engine says "permanently deleted" only when it is true**  
+Before: It said so also when the saving or the deleting had failed.  
+Now: A failure is said by nothing being reported, and it is tried again.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2052 Round 2 issue 537: An old winner result without a sign is not guessed**  
+Before: "won by 7" counted for Team A, whoever won.  
+Now: Only a margin that names Team A is read.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2053 Round 2 issue 538: A score of two teams is no quarter total**  
+Before: For the highest and the lowest quarter one of its numbers was taken.  
+Now: It is not used.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2054 Round 2 issue 539: The record of a prediction never holds a PIN or a box that is off**  
+Before: Such a field on the screen would have been copied.  
+Now: Both are left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2055 Round 2 issue 540: Home and away names of a saved prediction stand on the right side**  
+Before: With Team A away and no names from the list they were turned round.  
+Now: The side of Team A decides; when it is not known the names stay empty.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2056 Round 2 issue 541: Quarter scores are saved only when the side of Team A is known**  
+Before: Without it the away scores were saved as those of Team A.  
+Now: They are left out then.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2057 Round 2 issue 542: Two copies of a game with different quarters settle nothing**  
+Before: The first one was taken.  
+Now: The quarters have to agree too, and a copy that has them is preferred.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2058 Round 2 issue 543: A forecast is compared with a result of the same kind**  
+Before: A forecast with extra time could be compared with a result without it.  
+Now: Both have to count the same time.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2059 Round 2 issue 544: Games without a key do not become one in the learning**  
+Before: All of them were one row.  
+Now: The number of the game or of the record is used, and without any it is left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2060 Round 2 issue 545: A missing forecast error is not a perfect one**  
+Before: It counted as 0.  
+Now: It is left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2061 Round 2 issue 546: A broken factor picks nothing**  
+Before: With it every market counted as chosen.  
+Now: The test of the factor gives nothing then.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2062 Round 2 issue 547: A team without a name teaches nothing**  
+Before: All such teams were one team.  
+Now: They have no key.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2063 Round 2 issue 549: A correction that is gone is not shown any more**  
+Before: The mark of an older one stayed on the pick.  
+Now: It is taken off first.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2064 Round 2 issue 551: Only a text or a number is a competition or a season**  
+Before: Anything else became the same wrong number for all.  
+Now: The next field is looked at.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2065 Round 2 issue 555: A learner backup that is damaged at its end is refused**  
+Before: It was taken in as if it were whole.  
+Now: The end is read too.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2066 Round 2 issue 557: An import never writes over a store it can not read**  
+Before: A damaged list was replaced, and entries without a number were lost.  
+Now: It stops, and such entries stay.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2067 Round 2 issue 559: A big learner backup is taken in piece by piece**  
+Before: All of it was held in memory first, some of it twice.  
+Now: Each record is joined at once; the learner itself changes only at the end.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2068 Round 2 issue 560: The first entry of the overseer's book is checked too**  
+Before: A change of it was not seen.  
+Now: It has to fit its own mark.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2069 Round 2 issue 562: The brain's test runs again when a result was corrected**  
+Before: Only the number of rows was looked at.  
+Now: Everything it reads is looked at.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2070 Round 2 issue 563: The bigger model takes only real numbers**  
+Before: A blank, a yes or a list counted as 0 or 1.  
+Now: They are left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2071 Round 2 issue 564: An old spare copy never comes back over a newer one**  
+Before: It stayed after the new one was saved.  
+Now: Both old copies go.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2072 Round 2 issue 565: Impossible quarters never make a finished game**  
+Before: A minus or a wrong list was taken, or stopped the work.  
+Now: Such a game is left out.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2073 Round 2 issue 566: Good quarters are not replaced by damaged ones**  
+Before: A later copy of the game always won.  
+Now: It wins only when it is whole and adds up to the score.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2074 Round 2 issue 568: The lab goes on only from a whole and matching stop**  
+Before: A damaged or older one was used without a word.  
+Now: Then it starts from the beginning.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2075 Round 2 issue 570: A wrong score in a row of games moves nothing**  
+Before: It was taken out, and every later game stood in the wrong place.  
+Now: The whole row is not used then.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`

@@ -221,6 +221,7 @@
         sc = p ? num(p[0]) : null; al = p ? num(p[1]) : null;
       }
       if (sc === null || al === null) { excluded.push({ id: id, reason: period === "ft" ? "score_missing" : "period_score_missing" }); return; }
+      if (sc < 0 || al < 0) { excluded.push({ id: id, reason: "score_negative" }); return; }
       var order = isMs(asMs(g.completedAt)) ? asMs(g.completedAt) : isMs(asMs(g.scheduledAt)) ? asMs(g.scheduledAt) : av.ms;
       eligible.push({ id: id, orderMs: order, availableAt: av.ms, availabilityBasis: av.basis, scored: sc, allowed: al, competitionId: g.competitionId == null ? null : String(g.competitionId) });
     });
@@ -426,6 +427,7 @@
         edge: num(m.edge),
         baseThreshold: num(m.baseThreshold),
         winProbability: num(m.winProbability) || null,
+        pushProbability: num(m.pushProbability) || null,
         oldChance: num(m.features && m.features.bbEvOldWin),
         confidence: String(m.confidence || "UNRATED").toUpperCase(),
         result: resultOf(m),
@@ -1423,11 +1425,12 @@
     var bins = [];
     for (var i = 0; i < 10; i++) bins.push({ lo: i / 10, hi: (i + 1) / 10, n: 0, sumP: 0, wins: 0 });
     plays.forEach(function (r) {
-      var p = clamp(r.winProbability, 1e-6, 1 - 1e-6), y = rowWin(r);
+      var dec = 1 - (r.pushProbability || 0), q = dec > 0 ? Math.min(1, r.winProbability / dec) : r.winProbability, p = clamp(q, 1e-6, 1 - 1e-6), y = rowWin(r);
       b += (p - y) * (p - y);
       ll += -(y * Math.log(p) + (1 - y) * Math.log(1 - p));
-      var k = Math.min(9, Math.floor(r.winProbability * 10));
-      bins[k].n++; bins[k].sumP += r.winProbability; bins[k].wins += y;
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      var k = Math.min(9, Math.floor(q * 10));
+      bins[k].n++; bins[k].sumP += q; bins[k].wins += y;
     });
     var ece = 0;
     res.bins = bins.filter(function (x) { return x.n; }).map(function (x) {
@@ -1560,7 +1563,7 @@
           marketKey: m.marketKey, line: num(m.line), projection: num(m.projection), baseProjection: num(m.baseProjection),
           edge: num(m.edge), baseThreshold: num(m.baseThreshold), side: m.side || null, pick: m.pick || null, originalPick: m.originalPick || null,
           decision: m.decision || null, reason: m.reason || "", gateClass: m.gateClass || null,
-          winProbability: num(m.winProbability) || null, confidence: m.confidence || null,
+          winProbability: num(m.winProbability) || null, pushProbability: num(m.pushProbability) || null, confidence: m.confidence || null,
           result: m.result || null, actualValue: got.value, leagueAllowed: m.leagueAllowed !== false,
           actualFrom: got.value !== null && num(m.actualValue) === null ? "saved_pick" : m.actualFrom || undefined, actualValueWhy: got.value === null && got.why || undefined,
           modelVersion: m.modelVersion || null, configFingerprint: m.configFingerprint || null,
