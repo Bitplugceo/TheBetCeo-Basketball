@@ -43,4 +43,4 @@ async function run() {
     WAYS[s].map((w, i) => [w, i]).sort((x, y) => (x[1] >= ALONE[s].length) - (y[1] >= ALONE[s].length) || col[0][1].w[x[1]][0] - col[0][1].w[y[1]][0]).forEach(([w, i]) => console.log("  " + w.padEnd(31) + col.map((c) => (c[1].w[i][0] / c[1].n).toFixed(3) + " " + (c[1].w[i][1] / c[1].n).toFixed(1) + " " + (c[1].w[i][2] / c[1].n).toFixed(2)).join(" | ")));
   }
 }
-if (isMainThread && process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) run().catch((e) => { console.log("::error::Bench: " + (e && e.stack || e)); process.exit(1); });
+if (isMainThread && process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) run().catch((e) => { console.log("::error::Bench: " + (e && e.stack || e)); process.exit(1); });

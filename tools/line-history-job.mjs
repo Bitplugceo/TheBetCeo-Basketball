@@ -157,7 +157,17 @@ export function countPiece(all, piece) {
   for (const g of piece.g || []) { if (!g) continue; c.looks++; c.ids.add(g.i); if (piece.src !== "sr" && g.m && g.m["225"] && g.m["225"].length) c[["open", "shut", "bare"][look(0, g.m["225"])[4]]]++; }
 }
 
-async function main() {
+/* LOCKED NOTE #2330: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+/* only one job folds at a time: a mark that is younger than 45 minutes belongs to a job at work. It is read again after two seconds, so of two that start together one goes on */
+export async function takeFoldLock(get, put, me, sleep = (ms) => new Promise((r) => setTimeout(r, ms))) {
+  const b = await get().catch(() => null), age = Date.now() - Number(b && b.at);
+  if (b && String(b.id) !== String(me) && age > -60e3 && age < 45 * 60e3) return false;
+  await put({ id: String(me), at: Date.now() }); await sleep(2000);
+  const again = await get().catch(() => null); return !!(again && String(again.id) === String(me));
+}
+let releaseFold = null;
+async function main() { try { await fold(); } finally { if (releaseFold) await releaseFold(); } }
+async function fold() {
   const T = String(process.env.CF_TOKEN || "").trim(), A = String(process.env.CF_ACC || "").trim(), WRITE = process.argv.includes("--write");
   if (!T || !A) { console.log("CF_TOKEN and CF_ACC are needed."); process.exit(1); }
   const base = (process.env.CF_API || "https://api.cloudflare.com/client/v4") + "/accounts/" + A + "/r2/buckets/" + (process.env.R2_BUCKET || "thebetceobrain") + "/objects";
@@ -170,6 +180,11 @@ async function main() {
     }
   };
   const obj = (k) => base + "/" + encodeURIComponent(k);
+  if (WRITE) {
+    const me = String(process.env.GITHUB_RUN_ID || "own") + ":" + process.pid + ":" + Date.now(), mark = obj(LH_PREFIX + "busy.json"), get = async () => { const r = await call(mark); return r.ok ? r.json() : null; };
+    if (!(await takeFoldLock(get, (v) => call(mark, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v) }), me))) { console.log("::notice::Another job folds the lines right now; this run leaves it to that one."); return; }
+    releaseFold = async () => { const b = await get().catch(() => null); if (b && String(b.id) === me) await call(mark, { method: "DELETE" }).catch(() => {}); };
+  }
   const list = async (prefix) => { const out = []; let cur = null; for (;;) { const j = await (await call(base + "?per_page=1000&prefix=" + encodeURIComponent(prefix) + (cur ? "&cursor=" + encodeURIComponent(cur) : ""))).json(); (j.result || []).forEach((o) => { if (String(o.key).startsWith(prefix)) out.push(o.key); }); cur = j.result_info && j.result_info.cursor; if (!(j.result_info && j.result_info.is_truncated)) return out; if (!cur) throw new Error("the list of files broke off"); } };
   const stOf = async () => { const r = await call(obj(LH_PREFIX + "state.json")); return r.ok ? await r.json() : null; };
 
@@ -180,7 +195,7 @@ async function main() {
   for (const line of await sportyHealth(async (k) => { const r = await call(obj(k)); return r.ok ? await r.text() : null; }, now)) console.log(line);
   console.log("Pieces waiting: " + keys.length + " (SportyBet " + kind("sb") + ", Cloudbet " + kind("cb") + ", scores " + kind("sr") + "); day files: " + have.length);
   const quiet = silent(state, now);
-  if (!keys.length) { if (WRITE && quiet) { console.log("::error::The recorder is not working: " + quiet + "."); process.exit(1); } return; }
+  if (!keys.length) { if (WRITE && quiet) throw Object.assign(new Error("The recorder is not working: " + quiet + "."), { own: true }); return; }
   const st = newStore(), from = dayOf(keyAt(keys[0]) - 4 * DAY);
   for (const day of have.filter((d) => d >= from)) { const r = await call(obj(DAYS + day + ".json.gz")); if (!r.ok) throw new Error("day file " + day + " could not be read"); loadDay(st, day, JSON.parse(zlib.gunzipSync(Buffer.from(await r.arrayBuffer())).toString("utf8"))); }
   const done = [], seen = pieceCount(); let bad = 0, rows = 0;
@@ -206,6 +221,6 @@ async function main() {
   for (let i = 0; i < done.length; i += 8) await Promise.all(done.slice(i, i + 8).map((k) => call(obj(k), { method: "DELETE" })));
   console.log("Deleted " + done.length + " folded pieces.");
   if (!seen.sb.looks) console.log("::warning::No SportyBet line was saved since the last run: SportyBet let no read through.");
-  if (quiet) { console.log("::error::A part of the recorder is not working: " + quiet + "."); process.exit(1); }
+  if (quiet) throw Object.assign(new Error("A part of the recorder is not working: " + quiet + "."), { own: true });
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((e) => { console.log("::error::Line history: " + (e && e.message || e)); process.exit(1); });
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((e) => { console.log("::error::" + (e && e.own ? "" : "Line history: ") + (e && e.message || e)); process.exit(1); });

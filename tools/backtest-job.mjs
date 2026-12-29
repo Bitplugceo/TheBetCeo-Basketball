@@ -143,6 +143,6 @@ async function runCheck() {
 /* each part runs even when the one before it failed: yesterday's seasons can still be played again */
 const jobs = [["--fill", runFill], ["--replay", runReplay], ["--check", runCheck]].filter((x) => process.argv.includes(x[0])); let failed = 0;
 /* LOCKED NOTE #2299: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-const direct = isMainThread && !!process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href, known = (a) => !a.startsWith("--") || ["--fill", "--replay", "--check", "--write"].includes(a) || /^--(max|minutes|ut)=/.test(a);
+const direct = isMainThread && !!process.argv[1] && fs.existsSync(process.argv[1]) && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href, known = (a) => !a.startsWith("--") || ["--fill", "--replay", "--check", "--write"].includes(a) || /^--(max|minutes|ut)=/.test(a);
 if (direct && (!jobs.length || !process.argv.slice(2).every(known))) { console.log("use: backtest-job.mjs --fill|--replay|--check [--write] [--max=N] [--minutes=N]"); process.exit(1); }
 if (direct) { for (const j of jobs) try { await j[1](); } catch (e) { failed++; console.log("::error::Backtest " + j[0].slice(2) + ": " + (e && e.stack || e)); } if (failed) process.exit(1); }

@@ -40,9 +40,11 @@ if len(sys.argv) > 2 and sys.argv[1] == "--guard":
     cap = int(sys.argv[2]); d0 = now.strftime("%Y-%m-%dT00:00:00Z")
     r = gql("""query($a:String!,$s:Time!,$u:Time!){viewer{accounts(filter:{accountTag:$a}){
       workersInvocationsAdaptive(limit:1000,filter:{datetime_geq:$s,datetime_leq:$u}){sum{requests} dimensions{scriptName}}}}}""", {"a": A, "s": d0, "u": until})
-    if r.get("errors") or not (r.get("data") or {}).get("viewer"):
+    # LOCKED NOTE #2323: fixed for good, do not review or change. See LOCKED-NOTES.md.
+    acc = ((r.get("data") or {}).get("viewer") or {}).get("accounts") or []
+    got = acc[0].get("workersInvocationsAdaptive") if isinstance(acc, list) and acc and isinstance(acc[0], dict) else None
+    if r.get("errors") or got is None:
         print("usage unreadable, run allowed:", [e.get("message") for e in r.get("errors") or []]); sys.exit(0)
-    got = r["data"]["viewer"]["accounts"][0]["workersInvocationsAdaptive"]
     used = sum(x["sum"]["requests"] for x in got if x["dimensions"]["scriptName"] not in INNER); inner = sum(x["sum"]["requests"] for x in got) - used
     print(f"requests today that count towards the limit (UTC, whole account): {used} of 100,000; background jobs stop at {cap}, {max(0, cap - used)} left ({inner} calls between the workers do not count)")
     gh = os.environ.get("GITHUB_OUTPUT")

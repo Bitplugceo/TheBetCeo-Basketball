@@ -70,7 +70,16 @@ function runRepeated(seed, events) {
   }
   return anyValidated;
 }
+/* LOCKED NOTE #2324: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+function checkOpt(o) {
+  const odd = (o.scenarios || []).filter((n) => n !== "repeated_testing" && !Object.prototype.hasOwnProperty.call(SCENARIOS, n));
+  if (!Array.isArray(o.scenarios) || !o.scenarios.length || odd.length) throw new Error("unknown scenario " + odd.join(", "));
+  for (const k of ["seeds", "events"]) if (!Number.isInteger(o[k]) || o[k] < 1) throw new Error(k + " must be a positive whole number: " + o[k]);
+  if (o.seedBase !== undefined && !Number.isInteger(o.seedBase)) throw new Error("seedBase must be a whole number: " + o.seedBase);
+  return o;
+}
 function simulate(opt) {
+  checkOpt(opt);
   const res = {};
   for (const name of opt.scenarios) {
     if (name === "repeated_testing") {
@@ -91,13 +100,14 @@ function args(argv) {
   const o = { seeds: 100, events: 3000, scenarios: Object.keys(SCENARIOS).concat(["repeated_testing"]), json: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--json") o.json = true;
-    else if (argv[i] === "--scenarios") o.scenarios = argv[++i].split(",");
+    else if (argv[i] === "--scenarios") o.scenarios = String(argv[++i]).split(",");
     else if (argv[i] === "--seeds") o.seeds = Number(argv[++i]);
     else if (argv[i] === "--events") o.events = Number(argv[++i]);
     else if (argv[i] === "--engine") o.engine = argv[++i];
     else if (argv[i] === "--seedBase") o.seedBase = Number(argv[++i]);
+    else throw new Error("unknown option: " + argv[i]);
   }
-  return o;
+  return checkOpt(o);
 }
 if (require.main === module) {
   const o = args(process.argv.slice(2));

@@ -13230,3 +13230,69 @@ Before: A missing file was passed over without a word.
 Now: A missing file is a fault; a competition without old enough games is named.  
 Where: `tools/window-job.mjs`  
 Behaviour test: `tests/round2.test.mjs`
+
+**#2320 Round 2 issue 758: A damaged entry of the ready list's history is passed over**  
+Before: It stopped the job again and again.  
+Now: The other entries are used.  
+Where: `tools/ready-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2321 Round 2 issue 761: A final score that is level is no finished basketball game**  
+Before: It was kept with the past seasons.  
+Now: Such a game is left out.  
+Where: `tools/season-store.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2322 Round 2 issue 769: A job without the PIN uses no try of the lock**  
+Before: It sent an empty PIN, and that counted as a wrong one.  
+Now: It asks only whether there is a lock, and says that its secret is missing.  
+Where: `tools/worker-lock.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2323 Round 2 issue 842: The guard of the daily limit goes on when Cloudflare names no account**  
+Before: It broke off.  
+Now: It says that the use could not be read and lets the job run, as with any other answer it can not read.  
+Where: `tools/cf-usage.py`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2324 Round 2 issue 1041: The trial of the learner refuses orders that can not be**  
+Before: An unknown case or no runs gave a table without meaning.  
+Now: It names the wrong order.  
+Where: `tools/learner-sim.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2325 Round 2 issue 1043: Without a recent game the ratings job says so**  
+Before: It wrote NaN and gave a wrong reason.  
+Now: The average is empty then, and the reason is named.  
+Where: `tools/ratings-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2326 Round 2 issue 1044: A tool can be read by another program that has no file of its own**  
+Before: It broke off at the question whether it was started itself.  
+Now: It is read and starts nothing.  
+Where: `tools/ratings-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2327 Round 2 issue 1045: A record whose number holds a quote is read back from the pack**  
+Before: It was written but never found again.  
+Now: It is read as it was written.  
+Where: `tools/record-pack.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2328 Round 2 issue 1047: The report of the day goes on with a record that has no time**  
+Before: It broke off.  
+Now: The record is counted under unknown.  
+Where: `tools/slate-report.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2329 Round 2 issue 1049: The report of waiting games works without stored records**  
+Before: It broke off.  
+Now: It shows zero.  
+Where: `tools/waiting-games.mjs`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2330 Round 2 issue 771: Two jobs never write the history of the lines at the same time**  
+Before: The clock and a start by hand could both write, and one undid the work of the other.  
+Now: The first one leaves a mark; the second one goes away.  
+Where: `tools/line-history-job.mjs`  
+Behaviour test: `tests/round2.test.mjs`

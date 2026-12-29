@@ -25844,5 +25844,126 @@
    "\": stored file missing\"); return; }"
   ],
   "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2320,
+  "title": "Round 2 issue 758: A damaged entry of the ready list's history is passed over",
+  "was": "It stopped the job again and again.",
+  "now": "The other entries are used.",
+  "file": "tools/ready-job.mjs",
+  "has": [
+   "typeof v.sums === \"object\" && !Array.isArray(v.sums) &&"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2321,
+  "title": "Round 2 issue 761: A final score that is level is no finished basketball game",
+  "was": "It was kept with the past seasons.",
+  "now": "Such a game is left out.",
+  "file": "tools/season-store.mjs",
+  "has": [
+   "if (fh === fa || H < 20 || A < 20 ||"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2322,
+  "title": "Round 2 issue 769: A job without the PIN uses no try of the lock",
+  "was": "It sent an empty PIN, and that counted as a wrong one.",
+  "now": "It asks only whether there is a lock, and says that its secret is missing.",
+  "file": "tools/worker-lock.js",
+  "has": [
+   "for (let attempt = 0; !pin && attempt < 3; attempt++) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2323,
+  "title": "Round 2 issue 842: The guard of the daily limit goes on when Cloudflare names no account",
+  "was": "It broke off.",
+  "now": "It says that the use could not be read and lets the job run, as with any other answer it can not read.",
+  "file": "tools/cf-usage.py",
+  "has": [
+   "if isinstance(acc, list) and acc and isinstance(acc[0], dict) else None"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2324,
+  "title": "Round 2 issue 1041: The trial of the learner refuses orders that can not be",
+  "was": "An unknown case or no runs gave a table without meaning.",
+  "now": "It names the wrong order.",
+  "file": "tools/learner-sim.js",
+  "has": [
+   "function checkOpt(o) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2325,
+  "title": "Round 2 issue 1043: Without a recent game the ratings job says so",
+  "was": "It wrote NaN and gave a wrong reason.",
+  "now": "The average is empty then, and the reason is named.",
+  "file": "tools/ratings-job.mjs",
+  "has": [
+   "if (!markets.ft || !markets.ft.n2) throw new Error("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2326,
+  "title": "Round 2 issue 1044: A tool can be read by another program that has no file of its own",
+  "was": "It broke off at the question whether it was started itself.",
+  "now": "It is read and starts nothing.",
+  "file": "tools/ratings-job.mjs",
+  "has": [
+   "process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2327,
+  "title": "Round 2 issue 1045: A record whose number holds a quote is read back from the pack",
+  "was": "It was written but never found again.",
+  "now": "It is read as it was written.",
+  "file": "tools/record-pack.js",
+  "has": [
+   "pack.lines.set(JSON.parse(m[1]), {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2328,
+  "title": "Round 2 issue 1047: The report of the day goes on with a record that has no time",
+  "was": "It broke off.",
+  "now": "The record is counted under unknown.",
+  "file": "tools/slate-report.mjs",
+  "has": [
+   "toISOString().slice(5, 13) + \"h\" : \"unknown\";"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2329,
+  "title": "Round 2 issue 1049: The report of waiting games works without stored records",
+  "was": "It broke off.",
+  "now": "It shows zero.",
+  "file": "tools/waiting-games.mjs",
+  "has": [
+   "Object.keys((base && base.batches) || {}),"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2330,
+  "title": "Round 2 issue 771: Two jobs never write the history of the lines at the same time",
+  "was": "The clock and a start by hand could both write, and one undid the work of the other.",
+  "now": "The first one leaves a mark; the second one goes away.",
+  "file": "tools/line-history-job.mjs",
+  "has": [
+   "async function main() { try { await fold(); } finally {"
+  ],
+  "test": "tests/round2.test.mjs"
  }
 ]

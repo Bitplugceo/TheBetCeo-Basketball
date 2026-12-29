@@ -87,7 +87,7 @@ async function run() {
   })));
   /* one damaged competition may be missing for a day, many may not */
   if (bad.length > 0.05 * list.length) throw new Error(bad.length + " of " + list.length + " competitions could not be rated: " + bad.slice(0, 3).join(", ")); if (!sum.ft) throw new Error("no past game could be judged");
-  const markets = {}; for (const m of MARKETS) if (sum[m]) { const c = sum[m]; markets[m] = { n: c[0], formula: r3(c[1] / c[0]), ratings: r3(c[2] / c[0]), n2: c[3], formula2: r3(c[4] / c[3]), ratings2: r3(c[5] / c[3]) }; }
+  const markets = {}; for (const m of MARKETS) if (sum[m]) { const c = sum[m]; markets[m] = { n: c[0], formula: r3(c[1] / c[0]), ratings: r3(c[2] / c[0]), n2: c[3], formula2: c[3] ? r3(c[4] / c[3]) : null, ratings2: c[3] ? r3(c[5] / c[3]) : null }; }
   const past = { formula: E.FORMULA_ID, laterFromMs: LATER_FROM * 1000, markets }, rated = { v: 1, id: RATING_ID, at: now, past, games: Object.fromEntries([...best].map(([k, x]) => [k, x.rate])) }, bases = basesOf(level), next = { v: 1, id: E.RATED_ID + "/" + RATING_ID, at: now, leagues, bases }, coming = Object.values(leagues).flatMap((l) => l.games), days = {};
   console.log("Ratings " + next.id + " in " + Math.round((Date.now() - now) / 1000) + " s. Average miss on the past games, live formula | ratings; and since " + new Date(LATER_FROM * 1000).toISOString().slice(0, 10) + ":");
   for (const m of Object.keys(markets)) { const x = markets[m]; console.log("  " + m + ": " + x.n + " games " + x.formula + " | " + x.ratings + "; since then " + x.n2 + " games " + x.formula2 + " | " + x.ratings2); }
@@ -96,9 +96,12 @@ async function run() {
   console.log("League averages for every device: " + Object.values(bases).filter((x) => x.length > 1).length + " leagues with " + BASE_GAMES + " games or more in the last " + BASE_DAYS + " days, " + Object.values(bases).filter((x) => x.length === 1).length + " with fewer (they keep the app's fixed average).");
   const app = appLeagues(fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")), gone = seasonsMissing(leagues, app), foreign = Object.entries(leagues).filter(([ut]) => !app.has(Number(ut)));
   console.log("Running seasons the app's own list does not have: " + gone.length + " leagues with " + gone.reduce((a, x) => a + x.games, 0) + " games to come" + (gone.length ? ": " + gone.slice(0, 20).map((x) => x.key + " " + x.sids.join("/") + " (" + x.games + ")").join(", ") : "") + ". Competitions with games to come that the app does not know at all: " + foreign.length + ".");
+  /* LOCKED NOTE #2325: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  if (!markets.ft || !markets.ft.n2) throw new Error("no full-game past game since July 2025 could be judged; nothing is stored");
   if (!(markets.ft.ratings2 < markets.ft.formula2)) throw new Error("the ratings are no longer nearer than the live formula on the past games; nothing is stored");
   try { const base = await store.json("evidence/v1/" + require("./evidence-job.js").engineUser() + "/base.json.gz"), bets = playedBets(E.flatten(Object.values((base && base.batches) || {}))); next.money = moneyOf(bets, await readDays(store, LH_PREFIX, bets, now), (b) => LINE_ID[b.k]); console.log(tellMoney(next.money)); } catch (e) { console.log("::warning::The profit at real prices could not be counted: " + String(e && e.message || e)); }
   if (WRITE) { await store.save(SS_PREFIX + "rated.json.gz", rated); await store.save(SS_PREFIX + "next.json.gz", next); } console.log(WRITE ? "Stored for the learner and the app." : "Nothing was stored.");
   if (bad.length) { console.log("::error::Ratings: " + bad.length + " competitions could not be rated: " + bad.slice(0, 5).join(", ")); process.exitCode = 1; }
 }
-if (isMainThread && process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) run().catch((e) => { console.log("::error::Ratings: " + (e && e.stack || e)); process.exit(1); });
+/* LOCKED NOTE #2326: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (isMainThread && process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) run().catch((e) => { console.log("::error::Ratings: " + (e && e.stack || e)); process.exit(1); });

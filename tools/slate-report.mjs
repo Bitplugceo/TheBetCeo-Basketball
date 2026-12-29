@@ -21,7 +21,8 @@ export function summary(rows, now) {
     const play = (m) => !!m.pick && !/^(NO PLAY|—|-|NaN)$/i.test(String(m.pick).trim()), L = d.league[b.league] || (d.league[b.league] = [0, 0]); d.games++; L[0]++; if (!ms.length) continue; d.line++; if (ms.some(play)) { d.pick++; L[1]++; }
     if (b.fastInputs && b.fastInputs.verified === true) d.inputs++; else if (b.fastInputsRejected) d.rejected++;
     let tech = false; for (const m of ms) { if (play(m)) { d.picks++; continue; } d.none++; const [w, t] = reasonOf(m, b); d.why[w] = (d.why[w] || 0) + 1; tech = tech || t; } if (!ms.some(play)) { const o = d.empty[b.league] || (d.empty[b.league] = {}); for (const m of ms) { const w = reasonOf(m, b)[0]; o[w] = (o[w] || 0) + 1; } }
-    if (tech) { d.technical++; const h = new Date(Number(b.capturedAtMs)).toISOString().slice(5, 13) + "h"; d.made[h] = (d.made[h] || 0) + 1; }
+    /* LOCKED NOTE #2328: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (tech) { d.technical++; const cap = new Date(Number(b.capturedAtMs) || String(b.capturedAt || "")).getTime(), h = cap > 0 ? new Date(cap).toISOString().slice(5, 13) + "h" : "unknown"; d.made[h] = (d.made[h] || 0) + 1; }
   }
   return out;
 }

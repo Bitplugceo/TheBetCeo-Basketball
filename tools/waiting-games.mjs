@@ -17,7 +17,8 @@ for (const x of [...per.values()].sort((p, q) => p.b.eventDateMs - q.b.eventDate
 /* The old games that wait to be rebuilt, found the way the rebuild job found them (reconstruct() in index.html): copies of tracked picks that have a
    result and its number, and no rebuilt record of the current version. Totals only; nothing is changed. */
 {
-  const E = require("../shared/bb-evidence-engine.js"), TRACKED = "BBAL-LEGACY-TRACKER-", have = new Set([...Object.keys(base.batches), ...(await store.list("learn/" + user + "/b/")).map((k) => k.split("/").pop())]);
+  /* LOCKED NOTE #2329: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  const E = require("../shared/bb-evidence-engine.js"), TRACKED = "BBAL-LEGACY-TRACKER-", have = new Set([...Object.keys((base && base.batches) || {}), ...(await store.list("learn/" + user + "/b/")).map((k) => k.split("/").pop())]);
   const groups = {}, rebuilt = (k) => have.has("BBAL-RECON-L10V-" + k.replace(/[^A-Za-z0-9]/g, "").slice(0, 60)), day = (t) => new Date(t).toISOString().slice(0, 10);
   for (const b of all) if (String(b.id).startsWith(TRACKED) && (b.markets || []).some((m) => m && m.result && m.actualValue != null)) { const k = String(b.league || "").toLowerCase() + "|" + String(b.eventKey || b.eventId || ""); (groups[k] = groups[k] || []).push(b); }
   const keys = Object.keys(groups), wait = keys.filter((k) => !rebuilt(k)), recs = wait.flatMap((k) => groups[k]), wlp = (list) => { const c = [0, 0, 0, 0]; for (const b of list) for (const m of b.markets) { const i = ["WIN", "LOSS", "PUSH"].indexOf(String(m.result || "").toUpperCase()); c[i < 0 ? 3 : i]++; } return c.join("-"); };
