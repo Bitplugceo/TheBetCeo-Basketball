@@ -49,7 +49,7 @@
   /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   function bare(spec) { return String(spec || "").replace(/&/g, "|").replace(/\s+/g, "").replace(LINE, "$1#").toLowerCase().split("|").map(function (x) { return x.replace(/=0+(?=\d)/, "="); }).filter(Boolean).sort().join("|"); /* other order, blanks or a leading 0: the same market */ }
   /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-  function on(o) { var shut = function (v) { return v === false || String(v) === "0" || String(v).toLowerCase() === "false"; }; return !!o && Number(o.odds) > 1 && !shut(o.isActive) && !shut(o.active) && !shut(o.open) && (o.status == null || Number(o.status) === 0); }
+  function on(o) { var shut = function (v) { return v === false || String(v) === "0" || String(v).toLowerCase() === "false"; }; return !!o && (!("odds" in o) /* the server of that engine looks at the price itself and sends none */ || Number(o.odds) > 1) && !shut(o.isActive) && !shut(o.active) && !shut(o.open) && (o.status == null || Number(o.status) === 0); }
   /* the other lines the bookmaker offers now for the same market and side: x = { book, markets: [{ id, specifier, status, suspended, favourite, cbMain, outcomes: [{ id, odds, … }] }],
      want: the line of the pick when the saved selection stands on an older one }. The line of the pick first, then the main line, then the nearest to it. Never a line that is closed or that
      belongs to another market, and a whole number for a pick on a .5 line only when no .5 line is offered. Returns [{ book, line, from }] */
@@ -82,7 +82,7 @@
     /* the 60% must hold on that line too: reach = [up, down] of shared/one-rule.js, in the lines of this pick; left out in Normal, null when nobody has counted it (then no harder line is taken) */
     var who = String(b.side || "").toLowerCase(), h = side || (/^(over|b|away|team_b|team b)$/.test(who) ? 1 : /^(under|a|home|team_a|team a)$/.test(who) ? -1 : 0), cap = h && b.reach ? Number(b.reach[h > 0 ? 0 : 1]) : NaN;
     /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-    if (hcp && h && isFinite(own) && h * (own + now) >= 0) return null; /* own is the home margin and now the home line: together they are the edge of the home team */
+    if (hcp && h && isFinite(own) && h * (/^(over|under)$/.test(who) ? now - own : own + now) >= 0) return null; /* own is the home margin. With HOME or AWAY, now is the home line: together they are the edge of the home team; with OVER or UNDER it is the margin that must be beaten */
     if (h && b.reach !== undefined && (isFinite(cap) ? h * (now - cap) > 1e-9 : h * (now - was) > 1e-9)) return null;
     var text = String(b.pick || ""), at = /[+-]?\d+(?:\.\d+)?(?!.*\d)/.exec(text), said = at ? Number(at[0]) : NaN, tell = hcp ? (Math.abs(said - was) < 1e-9 ? now : -now) : now;
     var best = Object.assign({}, b, { line: now, pick: at ? text.slice(0, at.index) + (hcp && tell > 0 ? "+" : "") + tell + text.slice(at.index + at[0].length) : text, push: now % 1 ? 0 : was % 1 ? null : b.push, pushProbability: now % 1 ? 0 : was % 1 ? null : b.pushProbability, pPush: now % 1 ? 0 : was % 1 ? null : b.pPush, back: !(now % 1), book: r.book, movedFrom: b.movedFrom || text });

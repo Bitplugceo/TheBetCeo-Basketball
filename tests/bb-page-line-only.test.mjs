@@ -26,7 +26,7 @@ const R = await page.evaluate(async () => {
   await new Promise((r) => setTimeout(r, 500));
   const st = window.bbALGetState(), list = st && (st.batches || st.records || []), b = (Array.isArray(list) ? list : Object.values(list)).find((x) => x && String(x.eventId) === "987654");
   const keys = []; (function walk(o) { if (o && typeof o === "object") Object.keys(o).forEach((k) => { if (o[k] != null) keys.push([k, typeof o[k] === "object" ? null : o[k]]); walk(o[k]); }); })(b);
-  out.saved = !!b; out.savedLine = b && b.markets && b.markets[0] && b.markets[0].line; out.priceKeys = keys.filter(([k, v]) => /odds|price|decimal|payout|stake|^roi$|^ev$|expectedvalue|bookmaker|bookvalue/i.test(k) || v === 1.91 || v === 1.7 || typeof v === "string" && v.includes("1.91"));
+  out.saved = !!b; out.savedLine = b && b.markets && b.markets[0] && b.markets[0].line; out.priceKeys = keys.filter(([k, v]) => /odds|price|decimal|payout|stake|^roi$|^ev$|expectedvalue|bookmaker|bookvalue/i.test(k) || v === 1.91 || v === 1.7 || typeof v === "string" && !/^\d{4}-\d\d-\d\dT/.test(v) && v.includes("1.91") /* the thousandths of a clock time are no price */);
   return out;
 });
 ok("at least two of the three grades are reachable without any price, B among them", ["A", "B", "C"].filter((g) => R.grades[g]).length >= 2 && R.grades.B, Object.keys(R.grades));

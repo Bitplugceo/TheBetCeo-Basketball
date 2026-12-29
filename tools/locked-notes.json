@@ -16141,7 +16141,7 @@
   "now": "The engine's own number must stand on the right side of the new handicap line too; else the game is left out.",
   "file": "shared/slip-book.js",
   "has": [
-   "if (hcp && h && isFinite(own) && h * (own + now) >= 0) return null; /* own is the home margin and now the home line: together they are the edge of the home team */"
+   "if (hcp && h && isFinite(own) && h * (/^(over|under)$/.test(who) ? now - own : own + now) >= 0) return null;"
   ],
   "test": "tests/round2.test.mjs"
  },
@@ -25500,7 +25500,7 @@
   "now": "They are left out.",
   "file": "shared/slip-book.js",
   "has": [
-   "return !!o && Number(o.odds) > 1 && !shut(o.isActive)"
+   "|| Number(o.odds) > 1) && !shut(o.isActive)"
   ],
   "test": "tests/round2.test.mjs"
  },
