@@ -193,7 +193,7 @@ results: results
 function bbCompactFetchStatusSelfTest() {
 const hiddenAudit = buildCompactFetchStatus([ "Team A: 5 games ✅", "Team B: 5 games ✅" ], [ "optional source unavailable" ]);
 const visibleWarning = buildCompactFetchStatus([ "⚠️ Season feed failed" ], [ "optional source unavailable" ]);
-const ok = !/fetch audit|review issues below|review fetch issues/i.test(hiddenAudit) && /optional source unavailable/.test(hiddenAudit) && /Season feed failed/.test(visibleWarning) && /Historical games loaded/.test(buildCompactFetchStatus([ "Team A: 5 games ✅" ], []));
+const ok = !/fetch audit|review issues below|review fetch issues/i.test(hiddenAudit) && /optional source unavailable/.test(hiddenAudit) && /Season feed failed/.test(visibleWarning) && /Historical games loaded/.test(buildCompactFetchStatus([ "Team A: 5 games ✅", "Team B: 5 games ✅" ], [])) && buildCompactFetchStatus([ "Team A: 5 games ✅" ], []) === "Team A: 5 games ✅";
 return {
 passed: ok ? 2 : 0,
 failed: ok ? [] : [ "no generic prompt, every real warning visible" ]

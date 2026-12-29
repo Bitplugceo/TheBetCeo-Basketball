@@ -23704,5 +23704,280 @@
    "try { localStorage.removeItem(\"BB_ENGINE_PERFORMANCE\"); } catch (_) {}"
   ],
   "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2126,
+  "title": "Round 2 issue 875: A league with letters like ł, ß or ø keeps its name",
+  "was": "Those letters fell out of its key.",
+  "now": "They are written as l, ss and o.",
+  "file": "index.html",
+  "has": [
+   "const _k = raw.replace(/[łßøđæœı]/g,"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2127,
+  "title": "Round 2 issue 876: A remembered line without a time does not stay for ever",
+  "was": "It never got too old.",
+  "now": "It is left out.",
+  "file": "index.html",
+  "has": [
+   "if (!(ts > 0) || now - ts > ENGINE_LINE_MEMORY_TTL_MS) return;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2128,
+  "title": "Round 2 issue 877: A live score is a whole number from 0 up",
+  "was": "Minus and half points were shown.",
+  "now": "They are left out.",
+  "file": "index.html",
+  "has": [
+   "return Number.isInteger(n) && n >= 0 ? n : null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2129,
+  "title": "Round 2 issue 878: A number in the log is shown as a number",
+  "was": "It became an empty pair of brackets.",
+  "now": "It is written as it is, in both logs.",
+  "file": "index.html",
+  "has": [
+   "} else if (typeof extra !== \"object\") {\ndetail = String(extra);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2130,
+  "title": "Round 2 issue 881: The log never shows a key or a PIN from an address",
+  "was": "Such a part of an address was written out.",
+  "now": "It reads \"redacted\".",
+  "file": "index.html",
+  "has": [
+   "params.set(k, \"redacted\");"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2131,
+  "title": "Round 2 issue 883: A warning of the loading that is no list does not stop the page",
+  "was": "One text instead of a list broke it.",
+  "now": "It is shown as one warning.",
+  "file": "index.html",
+  "has": [
+   "AppState.ui.inputErrors = [ ...new Set([].concat(Array.isArray(errors) || typeof errors === \"string\" ? errors : []).filter(Boolean)) ];"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2132,
+  "title": "Round 2 issue 884: An empty text does not hide the number of a box score",
+  "was": "The empty one was taken.",
+  "now": "The real number is taken, and a later empty one changes nothing.",
+  "file": "index.html",
+  "has": [
+   "const v = s && [ s.displayValue, s.value ].find("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2133,
+  "title": "Round 2 issue 885: 10:75 are no minutes of play",
+  "was": "They counted, so a wrong box score looked whole.",
+  "now": "They do not count.",
+  "file": "index.html",
+  "has": [
+   "if (mmss) return Number(mmss[2]) < 60 ? Number(mmss[1]) * 60 + Number(mmss[2]) : NaN;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2134,
+  "title": "Round 2 issue 886: A share above 100% is no share",
+  "was": "It counted as a number that is there.",
+  "now": "It is left out.",
+  "file": "index.html",
+  "has": [
+   "k === \"efg\" || k === \"ts\" ? 1.5 : 1))) out[k] = null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2135,
+  "title": "Round 2 issue 890: \"Loaded for both teams\" stands there only for both",
+  "was": "One team was enough.",
+  "now": "With one team its own message is shown.",
+  "file": "index.html",
+  "has": [
+   "else if (clean.filter(m => /games ✅/.test(m)).length > 1) summary ="
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2136,
+  "title": "Round 2 issue 891: A warning about markets that contradict each other stands there once",
+  "was": "Each check added it again.",
+  "now": "The same one is not added twice.",
+  "file": "index.html",
+  "has": [
+   "x.level === sig.level && x.note === sig.note)) pk.crossMarketSignals.push(sig);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2137,
+  "title": "Round 2 issue 892: Without OVER or UNDER there is no proof from the last games",
+  "was": "Anything else counted as UNDER.",
+  "now": "It says that there is not enough.",
+  "file": "index.html",
+  "has": [
+   "return { available: false, n: 0, status: \"INSUFFICIENT\" };\nconst L"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2138,
+  "title": "Round 2 issue 894: Two games of one day with the same total are two games",
+  "was": "The second one fell out.",
+  "now": "Both scores are compared.",
+  "file": "index.html",
+  "has": [
+   "dts.push(_d ? String(_d[i]).slice(0, 10) + \"|\" + Math.min(s, a2) + \"|\" + Math.max(s, a2) : null);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2139,
+  "title": "Round 2 issue 896: A name that fits both teams is not called HOME",
+  "was": "The home team was asked first.",
+  "now": "The exact name wins; a part counts only when it fits one team.",
+  "file": "index.html",
+  "has": [
+   "if (!same.length && part.length === 1) return part[0][0];"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2140,
+  "title": "Round 2 issue 897: The edge in points is right for old picks too",
+  "was": "When it was saved as 0.05 it came out a hundred times too small.",
+  "now": "The way it was saved is looked at.",
+  "file": "index.html",
+  "has": [
+   "const raw = [ pick?.edgePct, pick?.godsEyeMemory?.edgePct ].find("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2141,
+  "title": "Round 2 issue 898: A wrong live clock is not shown",
+  "was": "\"1:75\" or \"12:34abc\" was read as a time.",
+  "now": "Only the part of the game is shown then.",
+  "file": "index.html",
+  "has": [
+   "const t = String(clockStr).trim(), two = "
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2142,
+  "title": "Round 2 issue 899: An endless number is no date",
+  "was": "It was given on as one.",
+  "now": "It counts as no date.",
+  "file": "index.html",
+  "has": [
+   "return Number.isFinite(n) && n > 0 ? n < 1e11 ? n * 1e3 : n : 0;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2143,
+  "title": "Round 2 issue 900: Picks without team names keep a fixed order",
+  "was": "All of them had the same name in the sorting.",
+  "now": "Their game's number decides.",
+  "file": "index.html",
+  "has": [
+   ".find(k => k && !/^(?:—|NaN) vs (?:—|NaN)$/.test(k)) || pick.eventId)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2144,
+  "title": "Round 2 issue 901: A typed game changes its number at your midnight and needs both teams",
+  "was": "It changed at midnight in London, and one name was enough.",
+  "now": "Your own day counts, and both names are needed.",
+  "file": "index.html",
+  "has": [
+   "(normA && normB ? `manual-${normA}-vs-${normB}-"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2145,
+  "title": "Round 2 issue 902: A pick without a league is not called \"Select league\"",
+  "was": "The first entry of the league box fitted the empty name.",
+  "now": "It has no league name then.",
+  "file": "index.html",
+  "has": [
+   "function bbTrackerLeagueLabel(key) {\nconst k = String(key || \"\");"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2146,
+  "title": "Round 2 issue 907: A market with ties only is neither the best nor the weakest",
+  "was": "Its empty percentage mixed up the order.",
+  "now": "It goes to the end of the list and is not judged.",
+  "file": "index.html",
+  "has": [
+   "const won = row => Number.isFinite(row.winPct) ? row.winPct : -1;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2147,
+  "title": "Round 2 issue 909: A pick shows its line once",
+  "was": "\"TEAM A 3\" and \"OVER220\" got a second one.",
+  "now": "The old number is taken away first.",
+  "file": "index.html",
+  "has": [
+   "text = text.replace(/^(TEAM [AB]|HOME|AWAY)\\s+\\d+$/i, \"$1\");"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2148,
+  "title": "Round 2 issue 910: The winner can be typed in for every old pick",
+  "was": "When the market stood only in its record, HOME was refused.",
+  "now": "The record is looked at too.",
+  "file": "index.html",
+  "has": [
+   "const winner = isWinnerMarketKey(pick.marketKey || pick.snapshot?.marketKey);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2149,
+  "title": "Round 2 issue 912: Four copies of one quarter are not a whole game",
+  "was": "They passed as four quarters.",
+  "now": "Each of the four has to be there.",
+  "file": "index.html",
+  "has": [
+   "[ \"q1\", \"q2\", \"q3\", \"q4\" ].every(q => list.some("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2150,
+  "title": "Round 2 issue 913: A pace range of one single value is a range",
+  "was": "It was called a conflict.",
+  "now": "It is used.",
+  "file": "index.html",
+  "has": [
+   "maximumPacePer48 >= minimumPacePer48)) return {"
+  ],
+  "test": "tests/round2.test.mjs"
  }
 ]

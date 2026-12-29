@@ -22810,7 +22810,8 @@ initLeagueOverridesFromDefaults();
 function normalizeLeagueKey(league) {
 const raw = String(league == null ? "" : league).trim().toLowerCase();
 if (!raw) return "";
-const _k = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’']/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+/* LOCKED NOTE #2126: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const _k = raw.replace(/[łßøđæœı]/g, c => ({ "ł": "l", "ß": "ss", "ø": "o", "đ": "d", "æ": "ae", "œ": "oe", "ı": "i" })[c]).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’']/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 /* LOCKED NOTE #465: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 return Object.prototype.hasOwnProperty.call(BB_DEDUPED_LEAGUE_ALIASES, _k) ? BB_DEDUPED_LEAGUE_ALIASES[_k] : _k;
 }
@@ -24963,7 +24964,8 @@ Object.keys(srcMem).forEach(function(k) {
 const e = srcMem[k];
 if (!e) return;
 const ts = Number(e.updatedAt || e.ts || 0);
-if (ts && now - ts > ENGINE_LINE_MEMORY_TTL_MS) return;
+/* LOCKED NOTE #2127: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!(ts > 0) || now - ts > ENGINE_LINE_MEMORY_TTL_MS) return;
 out[k] = e;
 });
 return out;
@@ -26417,8 +26419,9 @@ return super.delete(String(k));
 let g_liveGameStatus = new BBLiveStatusMap;
 function bbLiveScoreValue(v) {
 if (v == null || typeof v === "boolean" || String(v).trim() === "") return null;
+/* LOCKED NOTE #2128: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 var n = Number(v);
-return Number.isFinite(n) ? n : null;
+return Number.isInteger(n) && n >= 0 ? n : null;
 }
 function isTrackerPicksView() {
 return AppState.ui.modalView === "picks";
@@ -26435,6 +26438,7 @@ return AppState.ui.modalView === "configs";
 function isTrackerHealthView() {
 return AppState.ui.modalView === "health";
 }
+/* LOCKED NOTE #2129: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 function trackerDebug(message, extra = null) {
 try {
 const stamp = bbFmt12Time(new Date, true);
@@ -26442,6 +26446,8 @@ let detail = "";
 if (extra !== null && extra !== undefined) {
 if (typeof extra === "string") {
 detail = extra;
+} else if (typeof extra !== "object") {
+detail = String(extra);
 } else if (extra instanceof Error) {
 detail = `${extra.message} | Stack: ${extra.stack}`;
 } else {
@@ -26630,6 +26636,8 @@ let detail = "";
 if (extra !== null && extra !== undefined) {
 if (typeof extra === "string") {
 detail = extra;
+} else if (typeof extra !== "object") {
+detail = String(extra);
 } else if (extra instanceof Error) {
 detail = `${extra.message} | Stack: ${extra.stack}`;
 } else {
@@ -27130,11 +27138,11 @@ function getEngineFetchLabel(url) {
 try {
 const u = new URL(String(url), window.location.href);
 const params = new URLSearchParams(u.search);
-if (params.has("event")) params.set("event", params.get("event") || "");
-if (params.has("dates")) params.set("dates", params.get("dates") || "");
+/* LOCKED NOTE #2130: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+for (const k of [ ...params.keys() ]) if (/token|api[-_]?key|password|passwd|pin|auth|secret|credential|signature|^key$|^user/i.test(k)) params.set(k, "redacted");
 return `${u.pathname}${params.toString() ? "?" + params.toString() : ""}`;
 } catch (err) {
-return String(url || "").slice(0, 160);
+return String(url || "").replace(/([?&][^=&]*(?:token|key|pass|pin|auth|secret|credential|signature|user)[^=&]*=)[^&#]*/gi, "$1redacted").slice(0, 160);
 }
 }
 /* LOCKED NOTE #1659: fixed for good, do not review or change. See LOCKED-NOTES.md. */
@@ -27299,11 +27307,12 @@ btn.title = "";
 }
 }
 function setFetchInputErrors(errors = []) {
-AppState.ui.inputErrors = [ ...new Set((errors || []).filter(Boolean)) ];
+/* LOCKED NOTE #2131: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+AppState.ui.inputErrors = [ ...new Set([].concat(Array.isArray(errors) || typeof errors === "string" ? errors : []).filter(Boolean)) ];
 renderHeaderErrorState();
 }
 function setFetchAuditIssues(issues = []) {
-AppState.ui.auditIssues = [ ...new Set((issues || []).filter(Boolean)) ];
+AppState.ui.auditIssues = [ ...new Set([].concat(Array.isArray(issues) || typeof issues === "string" ? issues : []).filter(Boolean)) ];
 renderHeaderErrorState();
 }
 function extractSourceEventTimestamp(eventLike) {
@@ -27510,7 +27519,9 @@ const sMap = {};
 if (!boxTeam) return sMap;
 if (Array.isArray(boxTeam.statistics) && boxTeam.statistics.length > 0) {
 boxTeam.statistics.forEach(function(s) {
-if (s && s.name != null) sMap[String(s.name)] = s.displayValue != null ? s.displayValue : s.value;
+/* LOCKED NOTE #2132: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const v = s && [ s.displayValue, s.value ].find(x => x != null && String(x).trim() !== "");
+if (s && s.name != null && v !== undefined) sMap[String(s.name)] = v;
 });
 }
 return sMap;
@@ -27557,7 +27568,8 @@ if (raw == null || String(raw).trim() === "") return NaN;
 const t = String(raw).trim();
 if (/dnp|inactive|did not play|not active/i.test(t)) return 0;
 const mmss = t.match(/^(\d+):(\d{1,2})$/);
-if (mmss) return Number(mmss[1]) * 60 + Number(mmss[2]);
+/* LOCKED NOTE #2133: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (mmss) return Number(mmss[2]) < 60 ? Number(mmss[1]) * 60 + Number(mmss[2]) : NaN;
 const n = Number(t);
 return Number.isFinite(n) && n >= 0 ? n * 60 : NaN;
 };
@@ -27852,6 +27864,8 @@ freeThrowPct: Number.isFinite(ftm) ? ratio(ftm, fta) : null,
 threePointAttemptRate: Number.isFinite(tpa) ? ratio(tpa, fga) : null
 };
 [ "efg", "twoPointPct", "ts", "tovPct", "orebPct", "drebPct", "freeThrowRate", "fieldGoalPct", "threePointPct", "freeThrowPct", "threePointAttemptRate" ].forEach(k => {
+/* LOCKED NOTE #2134: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (Number.isFinite(out[k]) && (out[k] < 0 || out[k] > (k === "freeThrowRate" ? Infinity : k === "efg" || k === "ts" ? 1.5 : 1))) out[k] = null;
 if (Number.isFinite(out[k])) available.push(k);
 });
 out.availableFeatures = available;
@@ -28584,7 +28598,7 @@ if (warnings.length) {
 summary = warnings.join(" • ");
 } else {
 const h2hOnly = clean.filter(m => /^H2H:/i.test(m));
-if (h2hOnly.length) summary = h2hOnly[h2hOnly.length - 1]; else if (clean.some(m => /games ✅/.test(m))) summary = "Historical games loaded for both teams ✅"; else if (clean.length) summary = clean[clean.length - 1]; else summary = "";
+if (h2hOnly.length) summary = h2hOnly[h2hOnly.length - 1]; else if (clean.filter(m => /games ✅/.test(m)).length > 1) summary = "Historical games loaded for both teams ✅"; else if (clean.some(m => /games ✅/.test(m))) summary = clean.find(m => /games ✅/.test(m));/* LOCKED NOTE #2135: fixed for good, do not review or change. See LOCKED-NOTES.md. */ else if (clean.length) summary = clean[clean.length - 1]; else summary = "";
 }
 /* LOCKED NOTE #1661: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 return esc(summary.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&"));
@@ -29010,11 +29024,14 @@ error: Number.isFinite(line) && Number.isFinite(proj) ? Math.abs(line - proj) / 
 keys.forEach(k => {
 const pk = picks.find(x => x && x.marketKey === k);
 if (!pk) return;
-(pk.crossMarketSignals = pk.crossMarketSignals || []).push({
+const sig = {
 id: "T6",
 level: k === outlier ? "BLOCK" : "WARN",
 note: note + " (residual " + residual.toFixed(1) + " > " + threshold.toFixed(1) + (outlier ? ", outlier " + outlier : "") + ")"
-});
+};
+/* LOCKED NOTE #2136: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+pk.crossMarketSignals = pk.crossMarketSignals || [];
+if (!pk.crossMarketSignals.some(x => x && x.id === "T6" && x.level === sig.level && x.note === sig.note)) pk.crossMarketSignals.push(sig);
 });
 if (outlier) forceKeys(keys, note + " (outlier: " + outlier + ")", outlier);
 };
@@ -29131,6 +29148,8 @@ return picks;
 }
 function bbRecentFormEvidence(sample, line, side, windowN, minValidOverride) {
 const P = BB_PROTECTED_EDGE_POLICY.recentForm;
+/* LOCKED NOTE #2137: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (side !== "OVER" && side !== "UNDER") return { side: side, line: Number(line), n: 0, support: 0, push: 0, against: 0, share: NaN, required: P.minShare, minValid: 0, status: "INSUFFICIENT" };
 const L = Number(line);
 const win = Number.isFinite(windowN) && windowN > 0 ? windowN : P.window;
 const vals = [];
@@ -29164,6 +29183,7 @@ status: status
 }
 function bbH2HEvidence(mk, parsed, line, side, seriesOverride) {
 const P = BB_PROTECTED_EDGE_POLICY.h2h;
+if (side !== "OVER" && side !== "UNDER") return { available: false, n: 0, status: "INSUFFICIENT" };
 const L = Number(line);
 let series = null;
 try {
@@ -29315,7 +29335,8 @@ const s = bbStrictFinite(sc[i]) ? Number(sc[i]) : NaN, a2 = bbStrictFinite(al[i]
 const v = s + a2;
 if (Number.isFinite(v) && v >= 0) {
 vals.push(v);
-dts.push(_d ? String(_d[i]).slice(0, 10) : null);
+/* LOCKED NOTE #2138: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+dts.push(_d ? String(_d[i]).slice(0, 10) + "|" + Math.min(s, a2) + "|" + Math.max(s, a2) : null);
 }
 }
 const _out = vals;
@@ -30564,8 +30585,10 @@ const home = String(p && p.homeTeam || "").trim().toLowerCase();
 const away = String(p && p.awayTeam || "").trim().toLowerCase();
 const norm = s => s.replace(/\s+/g, " ").trim();
 const np = norm(pred);
-if (home && (np === norm(home) || np.includes(norm(home)) || norm(home).includes(np))) return "HOME";
-if (away && (np === norm(away) || np.includes(norm(away)) || norm(away).includes(np))) return "AWAY";
+/* LOCKED NOTE #2139: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const fits = [ [ "HOME", norm(home) ], [ "AWAY", norm(away) ] ].filter(t => t[1]), same = fits.filter(t => t[1] === np), part = fits.filter(t => np.includes(t[1]) || t[1].includes(np));
+if (same.length === 1) return same[0][0];
+if (!same.length && part.length === 1) return part[0][0];
 const side = String(p && p.side || "").toLowerCase();
 if (side === "home") return "HOME";
 if (side === "away") return "AWAY";
@@ -30686,7 +30709,8 @@ function getTrackedPickEdgeAbsPoints(pick = {}) {
 const edge = pick?.edge == null ? NaN : Number(pick.edge);
 if (bbStrictFinite(edge)) return Math.abs(edge);
 const line = Number(pick?.lineAtPick ?? pick?.line);
-const pct = Number(pick?.edgePct);
+/* LOCKED NOTE #2140: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const raw = [ pick?.edgePct, pick?.godsEyeMemory?.edgePct ].find(v => bbStrictFinite(v)), pct = Number(raw === undefined ? NaN : raw) * (String(pick?.edgePctUnit || pick?.godsEyeMemory?.edgePctUnit || "percent").toLowerCase() === "fraction" ? 100 : 1);
 if (bbStrictFinite(pct) && bbStrictFinite(line) && line > 0) return Math.abs(pct / 100 * line);
 return NaN;
 }
@@ -32090,17 +32114,13 @@ let _liveClockPollTimer = null;
 let _liveTickTimer = null;
 function parseClockToSeconds(clockStr) {
 if (!clockStr || clockStr === "HALF") return null;
-const parts = String(clockStr).split(":");
-if (parts.length === 2) {
-const m = parseInt(parts[0], 10);
-const s = parseInt(parts[1], 10);
-return bbStrictFinite(m) && bbStrictFinite(s) ? m * 60 + s : null;
-}
-const raw = parseFloat(clockStr);
-return bbStrictFinite(raw) ? raw : null;
+/* LOCKED NOTE #2141: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const t = String(clockStr).trim(), two = /^(\d+):([0-5]?\d(?:\.\d+)?)$/.exec(t);
+if (two) return Number(two[1]) * 60 + Math.floor(Number(two[2]));
+return /^\d+(?:\.\d+)?$/.test(t) ? Number(t) : null;
 }
 function secondsToClock(secs) {
-const safe = Math.max(0, Math.floor(Number(secs) || 0));
+const safe = Number.isFinite(Number(secs)) ? Math.max(0, Math.floor(Number(secs))) : 0;
 const m = Math.floor(safe / 60);
 const s = safe % 60;
 return `${m}:${String(s).padStart(2, "0")}`;
@@ -33228,7 +33248,8 @@ return { changed: true, stalePendingDeleted: stalePending.length, womensDeleted:
 if (!val) return 0;
 if (typeof val === "number" || /^\d{9,13}$/.test(String(val).trim())) {
 const n = Number(val);
-return n > 0 ? n < 1e11 ? n * 1e3 : n : 0;
+/* LOCKED NOTE #2142: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+return Number.isFinite(n) && n > 0 ? n < 1e11 ? n * 1e3 : n : 0;
 }
 const _ymd = /^\s*(\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(String(val)); /* 31 February is no day, also not 3 March */
 if (_ymd) { const _c = new Date(Date.UTC(+_ymd[1], _ymd[2] - 1, +_ymd[3])); if (_c.getUTCMonth() !== _ymd[2] - 1 || _c.getUTCDate() !== +_ymd[3]) return 0; }
@@ -33287,7 +33308,7 @@ group: getTrackedPickListGroup(pick),
 start: bbScheduledFixtureStartMs(pick),
 game: [
 String(pick && pick.league || "").toLowerCase(),
-String(pick && (pick.matchupKey || pick.homeTeamKey + " vs " + pick.awayTeamKey || pick.eventId) || "").toLowerCase()
+String(pick && ([ pick.matchupKey, [ pick.homeTeamKey, pick.awayTeamKey ].every(k => k && k !== "—" && k !== "NaN") ? pick.homeTeamKey + " vs " + pick.awayTeamKey : "" ].find(k => k && !/^(?:—|NaN) vs (?:—|NaN)$/.test(k)) || pick.eventId)/* LOCKED NOTE #2143: fixed for good, do not review or change. See LOCKED-NOTES.md. */ || "").toLowerCase()
 ].join("|")
 })).sort((a, b) => {
 /* Design: Sections run pending, live, then settled. */
@@ -33351,7 +33372,7 @@ const metaAwayId = identityOpt ? String(identityOpt.dataset.awayId || "") : Stri
 const metaHomeName = identityOpt ? String(identityOpt.dataset.home || "") : String(autoFetchMeta?.homeTeam || "");
 const metaAwayName = identityOpt ? String(identityOpt.dataset.away || "") : String(autoFetchMeta?.awayTeam || "");
 return {
-eventId: identityOpt ? String(identityOpt.value || "") : String(autoFetchMeta?.eventId || (normA || normB ? `manual-${normA}-vs-${normB}-${(new Date).toISOString().slice(0, 10)}` : "")),
+eventId: identityOpt ? String(identityOpt.value || "") : String(autoFetchMeta?.eventId || (normA && normB ? `manual-${normA}-vs-${normB}-${(d => [ d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0") ].join("-"))(new Date)}` : "")),
 eventDate: eventDate,
 eventDateAvailable: !!eventDate,
 eventDateSourceField: identityOpt ? identityOpt.dataset.eventTimestamp || identityOpt.dataset.startTimestamp ? "startTimestamp" : identityOpt.dataset.eventDate ? "eventDate" : null : autoFetchMeta?.startTimestamp ? "startTimestamp" : autoFetchMeta?.timestamp ? "timestamp" : autoFetchMeta?.eventDate ? "eventDate" : null,
@@ -33466,6 +33487,8 @@ return new Set([ "ft", "h1", "h2", "team_a", "team_b", "h1_team_a", "h1_team_b",
 }
 function bbTrackerLeagueLabel(key) {
 const k = String(key || "");
+/* LOCKED NOTE #2145: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (!k) return "";
 try {
 const ls = document.getElementById("leagueSelect");
 if (ls && ls.options) {
@@ -34003,11 +34026,14 @@ review: review,
 action: action
 };
 }
-const marketRows = buildGroupedRows(learningPicks, pick => pick.marketKey || "other", key => marketLabel(key), 1).sort((a, b) => b.winPct - a.winPct || b.settled - a.settled);
-const leagueRows = buildGroupedRows(learningPicks, pick => pick.league || "unknown", key => key === "unknown" ? "UNKNOWN" : String(bbTrackerLeagueLabel(key)).toUpperCase(), 1).filter(row => row.key !== "unknown").sort((a, b) => b.winPct - a.winPct || b.settled - a.settled);
+/* LOCKED NOTE #2146: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const won = row => Number.isFinite(row.winPct) ? row.winPct : -1;
+const allMarkets = buildGroupedRows(learningPicks, pick => pick.marketKey || "other", key => marketLabel(key), 1).sort((a, b) => won(b) - won(a) || b.settled - a.settled);
+const allLeagues = buildGroupedRows(learningPicks, pick => pick.league || "unknown", key => key === "unknown" ? "UNKNOWN" : String(bbTrackerLeagueLabel(key)).toUpperCase(), 1).filter(row => row.key !== "unknown").sort((a, b) => won(b) - won(a) || b.settled - a.settled);
+const marketRows = allMarkets.filter(row => won(row) >= 0), leagueRows = allLeagues.filter(row => won(row) >= 0);
 const confidenceRows = buildGroupedRows(learningPicks, pick => bbNormalizeGradeLabel(pick.confidenceGrade || pick.confidence || "NaN") || "NaN", key => (key === "—" || key === "NaN") ? "Unrated" : `Grade ${key}`, 1).sort((a, b) => getConfidenceRank(b.key) - getConfidenceRank(a.key) || b.settled - a.settled);
 const edgeRows = buildGroupedRows(learningPicks, pick => pick.edgeBucket || "unknown", key => getTrackedPickEdgeBucketLabel(key), 1).sort((a, b) => getEdgeBucketSortRank(a.key) - getEdgeBucketSortRank(b.key) || b.settled - a.settled);
-const trackerImpactRows = buildGroupedRows(learningPicks, pick => getTrackerImpactKeyFromPickLike(pick), key => getTrackerImpactLabel(key), 1).sort((a, b) => b.settled - a.settled || b.winPct - a.winPct);
+const trackerImpactRows = buildGroupedRows(learningPicks, pick => getTrackerImpactKeyFromPickLike(pick), key => getTrackerImpactLabel(key), 1).sort((a, b) => b.settled - a.settled || won(b) - won(a));
 const lineMoveRows = buildGroupedRows(learningPicks.filter(pick => getTrackedPickLineMoveProxy(pick).state !== "unknown"), pick => getTrackedPickLineMoveProxy(pick).state, key => key === "favorable" ? "Favorable latest-line move" : key === "unfavorable" ? "Unfavorable latest-line move" : "Flat latest-line move", 1).sort((a, b) => {
 const rank = {
 favorable: 0,
@@ -34098,8 +34124,8 @@ reviewRows.push(makeReviewItem("Best league", "KEEP", "Watching", `${bestLeague.
 reviewRows.push(makeReviewItem("Checkpoint", "COLLECT MORE", "Watching", `${settled}/${trackerMin} settled picks collected so far.`, `${checkpointLeft} more settled picks are needed before the tracker can give a full review.`));
 }
 const teamDisplayRows = teamRows.slice(0, 8);
-const marketDisplayRows = marketRows.slice(0, 5);
-const leagueDisplayRows = leagueRows.slice(0, 5);
+const marketDisplayRows = allMarkets.slice(0, 5);
+const leagueDisplayRows = allLeagues.slice(0, 5);
 syncTrackerModalView();
 panel.classList.toggle("tracker-hidden", currentView === "picks");
 panel.style.display = currentView === "picks" ? "none" : "block";
@@ -34316,7 +34342,7 @@ return "";
 function formatMarginPickForDisplay(pickText, marketKey, homeTeamName, awayTeamName, marketLine) {
 const mk = String(marketKey || "").toLowerCase();
 if (mk !== "winner" && mk !== "handicap" && mk !== "w_ou") return pickText;
-const text = String(pickText || "").trim();
+let text = String(pickText || "").trim();
 const upper = text.toUpperCase();
 if (upper === "NO PLAY" || upper === "NAN" || !upper) return pickText;
 if (mk === "w_ou") {
@@ -34331,6 +34357,8 @@ if (/^HOME\b/.test(upper) || /^TEAM A\b/.test(upper)) return homeTeamName || bbS
 if (/^AWAY\b/.test(upper) || /^TEAM B\b/.test(upper)) return awayTeamName || bbSideWord("AWAY") || "Away";
 return pickText;
 }
+/* LOCKED NOTE #2147: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+text = text.replace(/^(TEAM [AB]|HOME|AWAY)\s+\d+$/i, "$1");
 if (/^TEAM A\b/.test(upper)) return bbMarginPickEnsureLine(text.replace(/^TEAM A/i, homeTeamName || "Team A"), marketLine, false);
 if (/^TEAM B\b/.test(upper)) return bbMarginPickEnsureLine(text.replace(/^TEAM B/i, awayTeamName || "Team B"), marketLine, true);
 if (/^HOME\b/.test(upper)) return bbMarginPickEnsureLine(text.replace(/^HOME/i, homeTeamName || bbSideWord("HOME") || "Home"), marketLine, false);
@@ -34354,7 +34382,7 @@ var text = String(pickText == null ? "" : pickText).trim();
 if (!text || /^(NO PLAY|NAN)$/i.test(text)) return pickText;
 var line = Number(marketLine);
 if (!Number.isFinite(line) || line <= 0) return text;
-var match = text.match(/^((?:LEAN\s+)?(?:(?:TEAM\s+[AB]|HOME|AWAY)\s+)?(?:OVER|UNDER))(?:\s+[-+]?\d+(?:\.\d+)?)?(.*)$/i);
+var match = text.match(/^((?:LEAN\s+)?(?:(?:TEAM\s+[AB]|HOME|AWAY)\s+)?(?:OVER|UNDER))(?:\s*[-+]?\d+(?:\.\d+)?)?(.*)$/i);
 if (!match) return text;
 var shownLine = Number.isInteger(line) ? String(line) : String(Number(line.toFixed(3)));
 return match[1] + " " + shownLine + String(match[2] || "");
@@ -34454,7 +34482,8 @@ const a = Number(m[1]), b = Number(m[2]);
 if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a < 0 || b < 0) return null;
 return a + " - " + b;
 }
-if (isWinnerMarketKey(pick && pick.marketKey)) {
+/* LOCKED NOTE #2148: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+if (isWinnerMarketKey(pick && (pick.marketKey || pick.snapshot?.marketKey))) {
 const u = s.toUpperCase().replace(/\s+/g, "");
 if (u === "H" || u === "HOME") return "HOME";
 if (u === "A" || u === "AWAY") return "AWAY";
@@ -34490,7 +34519,7 @@ return;
 }
 const home = pick.homeTeam && (pick.homeTeam !== "—" && pick.homeTeam !== "NaN") ? pick.homeTeam : "A";
 const away = pick.awayTeam && (pick.awayTeam !== "—" && pick.awayTeam !== "NaN") ? pick.awayTeam : "B";
-const winner = isWinnerMarketKey(pick.marketKey);
+const winner = isWinnerMarketKey(pick.marketKey || pick.snapshot?.marketKey);
 const _mk = String(pick.marketKey || pick.snapshot?.marketKey || "").toLowerCase();
 if (titleEl) titleEl.textContent = winner ? String(status || "SETTLE").toUpperCase() + " — Enter winner" : String(status || "SETTLE").toUpperCase() + " — Enter " + (({ h2: "second-half", hq: "highest-quarter", lq: "lowest-quarter", h1: "first-half", h1_team_a: "first-half", h1_team_b: "first-half", q1_team_a: "Q1", q1_team_b: "Q1" })[_mk] || (/^q[1-4]$/.test(_mk) ? _mk.toUpperCase() : "final")) + " score";
 if (matchEl) matchEl.textContent = home + " vs " + away;
@@ -38822,7 +38851,8 @@ const BB_PACE_SELF_DERIVED_PERIOD_MAX_REL_DEVIATION = .15;
 function bbPaceAuditSelfDerivedPeriodReconciliation(projections, fullGameProjA, fullGameProjB, externalReason) {
 const fullA = bbStrictFinite(fullGameProjA) ? Number(fullGameProjA) : NaN, fullB = bbStrictFinite(fullGameProjB) ? Number(fullGameProjB) : NaN;
 const list = Array.isArray(projections) ? projections : [];
-const valid = list.length === 4 && list.every(function(x) {
+/* LOCKED NOTE #2149: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+const valid = list.length === 4 && [ "q1", "q2", "q3", "q4" ].every(q => list.some(x => x && String(x.marketKey || "").toLowerCase() === q)) && list.every(function(x) {
 return x && bbStrictFinite(x.projA) && Number(x.projA) > 0 && bbStrictFinite(x.projB) && Number(x.projB) > 0;
 });
 if (!valid || !(Number.isFinite(fullA) && fullA > 0 && Number.isFinite(fullB) && fullB > 0)) {
@@ -39140,7 +39170,7 @@ reason: "validated_pace_range_missing"
 };
 const minimumPacePer48 = Math.max(...ranges.map(r => Number(r.minimumPacePer48)));
 const maximumPacePer48 = Math.min(...ranges.map(r => Number(r.maximumPacePer48)));
-if (!(Number.isFinite(minimumPacePer48) && Number.isFinite(maximumPacePer48) && maximumPacePer48 > minimumPacePer48)) return {
+if (!(Number.isFinite(minimumPacePer48) && Number.isFinite(maximumPacePer48) && maximumPacePer48 >= minimumPacePer48)) return {/* LOCKED NOTE #2150: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 eligible: false,
 reason: "validated_pace_ranges_conflict"
 };
