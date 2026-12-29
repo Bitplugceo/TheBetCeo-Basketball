@@ -25137,7 +25137,7 @@
   "now": "A game that is over and odds that changed come first.",
   "file": "new-worker.js",
   "has": [
-   "if (/event.*end|finished|result/.test(m))\n    return \"event_finished\";\n  if (/odds"
+   "if (/\\bevent\\b.*\\bend(s|ed)?\\b|finished|result/.test(m))\n    return \"event_finished\";\n  if (/odds"
   ],
   "test": "tests/round2.test.mjs"
  },
@@ -25237,6 +25237,281 @@
   "file": "worker/usage.js",
   "has": [
    "if (j.errors && !Array.isArray(j.errors) || list.some("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2265,
+  "title": "Round 2 issue 175: Two lists of scores stay side by side when one score is missing",
+  "was": "A missing score was taken out of one list only, so all games after it were compared with the wrong ones.",
+  "now": "The whole game is left out of both lists.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "var a = pairClean(s.aS, s.aA), b2 = pairClean(s.bS, s.bA)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2266,
+  "title": "Round 2 issue 177: Games without a number are not taken for one and the same game",
+  "was": "They all had the same empty name, so only one of them was kept.",
+  "now": "The name is made of league, teams and day; a game without these is left out and counted.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "if (id != null && String(id).trim() !== \"\") return lg +"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2267,
+  "title": "Round 2 issue 181: A setting that is empty is no setting",
+  "was": "An empty value was taken for zero.",
+  "now": "The list of settings is refused then.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "!Array.isArray(s.cfg)) : !fin(s.value)) errors"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2268,
+  "title": "Round 2 issue 183: A damaged table of the past seasons proves nothing",
+  "was": "It could stop the work, or an impossible number counted as proof.",
+  "now": "Every number is checked first.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "fin(t.d[k]) && fin(t.se[k]) && t.se[k] >= 0 ?"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2269,
+  "title": "Round 2 issue 184: A test without a chosen value starts nothing",
+  "was": "An empty value started a trial with zero.",
+  "now": "Only a real number starts one.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "? !cand.cfg : !fin(cand.value)) return;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2270,
+  "title": "Round 2 issue 637: An empty score is missing, not zero",
+  "was": "A score of blanks was read as 0.",
+  "now": "It is left out.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "typeof v === \"object\" || typeof v === \"string\" && !v.trim()) return null;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2271,
+  "title": "Round 2 issue 638: Results of handicap and winner are checked against the score too",
+  "was": "Only over and under were checked.",
+  "now": "Every market is worked out again; a winner needs no line.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "var fits = gradeOf(mk, side, line, act);"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2272,
+  "title": "Round 2 issue 639: The result of a game is not lost when an older copy is the one that counts",
+  "was": "The copy saved before the game was kept without the result that a later copy had.",
+  "now": "The result is taken over when side and line are the same.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "settled[key] = { m: m, cap: cap };"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2273,
+  "title": "Round 2 issue 640: Two games of different leagues are not taken for one",
+  "was": "The same two names with the same final were enough.",
+  "now": "The league must be the same, and the competition too when both are known.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "if (!sameLeague || oRows[0].competitionId &&"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2274,
+  "title": "Round 2 issue 642: What the largest move of a total really does is written down",
+  "was": "The words called it a limit for uneven games, but it almost never comes into play.",
+  "now": "The words say that it stops damaged numbers only.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "/* c stops damaged numbers, it is no limit for uneven games:"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2275,
+  "title": "Round 2 issue 643: A damaged number for injuries does not spoil the prediction",
+  "was": "A missing or impossible number gave no score at all or one below zero.",
+  "now": "Such a number is left out. The formula itself is the same, so its version stays.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "function soundInputs(q) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2276,
+  "title": "Round 2 issue 646: Settings of an unknown version are not read as the first version",
+  "was": "A champion was made up from them.",
+  "now": "Only the first and the present version are read.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "Array.isArray(prev.entries) || prev.v !== 1 && prev.v !== REGISTRY_VERSION)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2277,
+  "title": "Round 2 issue 647: A new setting always gets a number of its own",
+  "was": "It could carry the number of the champion or of an earlier one.",
+  "now": "The number is above every one that was given before.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "var version = [e.champion].concat("
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2278,
+  "title": "Round 2 issue 648: In the old list of settings, a league with nothing live uses the one for all leagues",
+  "was": "The empty entry of the league stood in the way.",
+  "now": "The one for all leagues counts then.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "legacyLive(le, k, eventKey) || legacyLive(ae, k, eventKey)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2279,
+  "title": "Round 2 issue 650: The honest chance is not worked out from half a table",
+  "was": "A missing part stopped the work or gave no number.",
+  "now": "Then there is no honest chance, and the usual one stays.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "!fin(honestTrust(par, q.league, q.market)) ||"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2280,
+  "title": "Round 2 issue 651: The ratings give no numbers from impossible ones",
+  "was": "A total without end or a quarter with more than the whole game went through.",
+  "now": "They are refused; quarters only count when their shares make one whole. The rule itself is the same, so its version stays.",
+  "file": "shared/bb-evidence-engine.js",
+  "has": [
+   "function soundRate(x) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2281,
+  "title": "Round 2 issue 185: A game on the evening before counts as played the day before",
+  "was": "The days of rest were counted by hours, or by the calendar of the phone.",
+  "now": "For the American leagues they are counted by the calendar of the league, also on a phone in another country; it came with issue 104.",
+  "file": "index.html",
+  "has": [
+   "start, bbRestZone(league));"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2282,
+  "title": "Round 2 issue 635: A pick that goes back to the main line carries no old grade",
+  "was": "The grade and the chance of losing of the moved line stayed beside the new pick.",
+  "now": "They are worked out again, and a pick that falls away has none.",
+  "file": "shared/bb-compact.js",
+  "has": [
+   "function followsChance(o) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2283,
+  "title": "Round 2 issue 655: Impossible numbers of the brain are not shown as true",
+  "was": "A count below zero, half a game or more wins than picks was shown.",
+  "now": "Such a file is refused.",
+  "file": "shared/brain-watch.js",
+  "has": [
+   "var odd = function (f) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2284,
+  "title": "Round 2 issue 656: One game has one lock, also when its picks carry different numbers",
+  "was": "Two groups of picks that a third one joined kept a lock each.",
+  "now": "The groups are put together.",
+  "file": "shared/line-watch.js",
+  "has": [
+   "had.forEach(function (x) { if (x === g || !x.length) return;"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2285,
+  "title": "Round 2 issue 657: A copy that does not count carries no lock",
+  "was": "A lean, a test or a replaced copy of the strongest pick showed the lock too.",
+  "now": "Only a pick that counts can carry it.",
+  "file": "shared/line-watch.js",
+  "has": [
+   "!p.lean && p.isShadow !== true && low(p.resultStatus) !== \"superseded\" && !isOff(p) &&"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2286,
+  "title": "Round 2 issue 659: A closed door is not taken for a refused game",
+  "was": "When the server said locked or limit in another place of its answer, the slip was searched for a bad game.",
+  "now": "Both places are read.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "!stop.test(String(js.error || \"\"));"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2287,
+  "title": "Round 2 issue 660: Only the game that was left out is taken off the slip",
+  "was": "Another game whose number ended the same could go too.",
+  "now": "The whole number is compared.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "function idOf(v) {"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2288,
+  "title": "Round 2 issue 661: Another line is only offered when it is open and has a price",
+  "was": "Lines without a price, or closed ones written as words, were offered.",
+  "now": "They are left out.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "return !!o && Number(o.odds) > 1 && !shut(o.isActive)"
+  ],
+  "test": "tests/round2.test.mjs"
+ },
+ {
+  "n": 2289,
+  "title": "Round 2 issue 662: An empty booking code is no code",
+  "was": "It was shown as if the slip had been booked.",
+  "now": "The app says that no code was made.",
+  "file": "shared/slip-book.js",
+  "has": [
+   "throw new Error(\"the server made no code\");"
   ],
   "test": "tests/round2.test.mjs"
  }

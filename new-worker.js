@@ -1612,7 +1612,7 @@ function bbBookReason(bizCode, message) {
   if (/login|auth|token|session/.test(m)) /* first: "invalid token" is no wrong selection */
     return "auth_required";
   /* LOCKED NOTE #2255: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-  if (/event.*end|finished|result/.test(m))
+  if (/\bevent\b.*\bend(s|ed)?\b|finished|result/.test(m))
     return "event_finished";
   if (/odds|price|change/.test(m))
     return "odds_changed";
@@ -6109,7 +6109,7 @@ async function pushVapid(env, st) {
   if (!pushPairOk(st.vapid)) {
     const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
     const made = { pub: pushB64u(await crypto.subtle.exportKey("raw", kp.publicKey)), jwk: await crypto.subtle.exportKey("jwk", kp.privateKey), at: Date.now() };
-    st.vapid = (await pushChange(env, (x) => { if (!pushPairOk(x.vapid) || JSON.stringify(x.vapid) === broken) x.vapid = made; })).vapid;
+    st.vapid = (await pushChange(env, (x) => { if (!pushPairOk(x.vapid)) x.vapid = made; else if (JSON.stringify(x.vapid) === broken) x.vapid = made; })).vapid;
   }
   return st.vapid;
 }

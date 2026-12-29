@@ -96,15 +96,18 @@
     function lockSet() {
       if (locks) return locks; var games = [], of = {}, set = new Set(); twins = new Set();
       (c.all ? c.all() : c.picks() || []).forEach(function (p) {
-        if (!p || p.lean || p.isShadow === true || isOff(p) || low(p.resultStatus) === "superseded") return; var id = c.ids(p).map(bare).filter(Boolean), g = id.map(function (i) { return of[i]; }).filter(Boolean)[0];
+        if (!p || p.lean || p.isShadow === true || isOff(p) || low(p.resultStatus) === "superseded") return; var id = c.ids(p).map(bare).filter(Boolean), had = id.map(function (i) { return of[i]; }).filter(Boolean), g = had[0];
+        /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        had.forEach(function (x) { if (x === g || !x.length) return; x.forEach(function (o) { g.push(o); }); x.length = 0; Object.keys(of).forEach(function (i) { if (of[i] === x) of[i] = g; }); });
         if (!id.length) return; if (!g) games.push(g = []); g.push(p); id.forEach(function (i) { of[i] = g; });
       });
-      games.forEach(function (g) { var s = strongest(g), k = sameKey(s); set.add(k); g.forEach(function (p) { if (p !== s && sameKey(p) === k) twins.add(p); }); });
+      games.forEach(function (g) { if (!g.length) return; var s = strongest(g), k = sameKey(s); set.add(k); g.forEach(function (p) { if (p !== s && sameKey(p) === k) twins.add(p); }); });
       locks = set; Promise.resolve().then(function () { locks = null; }); return set;
     }
     /* does this tracked pick carry the lock of its game? */
     /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-    function locked(p) { return !!p && !isOff(p) && (lockSet().has(sameKey(p)) && !twins.has(p) || p.isLock === true && !c.ids(p).map(bare).some(Boolean)); }
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    function locked(p) { return !!p && !p.lean && p.isShadow !== true && low(p.resultStatus) !== "superseded" && !isOff(p) && (lockSet().has(sameKey(p)) && !twins.has(p) || p.isLock === true && !c.ids(p).map(bare).some(Boolean)); }
     /* n: the newest answer when the caller has it (a run of just now), null = there is none, undefined = look it up */
     function watch(p, n) {
       var side = low(c.side(p)), first = num(c.line(p)), h = hard(side), mk = low(c.market(p)); if (!h || first === null) return null;

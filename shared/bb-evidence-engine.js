@@ -66,7 +66,8 @@
   ];
 
   function num(v) {
-    if (v === null || v === undefined || v === "" || typeof v === "boolean") return null;
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (v === null || v === undefined || typeof v === "boolean" || typeof v === "object" || typeof v === "string" && !v.trim()) return null;
     var n = Number(v);
     return isFinite(n) ? n : null;
   }
@@ -252,7 +253,10 @@
   function eventKeyOf(b) {
     var lg = lower(b && b.league) || "unknown";
     var id = b && (b.eventIdVerified && b.eventId ? b.eventId : b.eventKey || b.eventId || b.id);
-    return lg + "|" + String(id == null ? "" : id);
+    if (id != null && String(id).trim() !== "") return lg + "|" + String(id);
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    var a = normName(b && b.teamAName), c = normName(b && b.teamBName), t = num(b && b.eventDateMs);
+    return a && c && isMs(t) && t < 8e15 ? lg + "|" + a + "~" + c + "|" + new Date(t).toISOString().slice(0, 10) : "";
   }
   function competitionOf(b) {
     var c = b && (b.competitionId != null ? b.competitionId : b.fixtureMeta && (b.fixtureMeta.competitionId || b.fixtureMeta.tournamentId));
@@ -301,10 +305,19 @@
     if (v !== null || !resultOf(m)) return { value: v, why: m && m.actualValueWhy || null };
     return pickActual(savedPickOf(b, m), m) || { value: null, why: m && m.actualValueWhy || null };
   }
+  /* two lists of the same games; a list that is not there at all takes nothing from the other */
+  function pairClean(x, y) {
+    if (!Array.isArray(x) || !Array.isArray(y) || !x.length || !y.length) return [finiteList(x), finiteList(y)];
+    var a = [], b = [];
+    for (var i = 0; i < Math.max(x.length, y.length); i++) { var u = num(x[i]), w = num(y[i]); if (u !== null && w !== null) { a.push(u); b.push(w); } }
+    return [a, b];
+  }
   function seriesOf(b, mk) {
     var s = b && b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series[mk];
     if (!s || typeof s !== "object") return null;
-    return { aS: finiteList(s.aS), aA: finiteList(s.aA), bS: finiteList(s.bS), bA: finiteList(s.bA), aH: finiteList(s.aH), bH: finiteList(s.bH) };
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    var a = pairClean(s.aS, s.aA), b2 = pairClean(s.bS, s.bA), h = pairClean(s.aH, s.bH);
+    return { aS: a[0], aA: a[1], bS: b2[0], bA: b2[1], aH: h[0], bH: h[1] };
   }
   function seriesDepth(s) {
     if (!s) return 0;
@@ -331,7 +344,9 @@
     if (!isMs(ev)) partial.push("event_date_missing");
     if (!(b && b.eventIdentityVerified === true)) partial.push("event_identity_unverified");
     if (!competitionOf(b)) partial.push("competition_id_missing");
-    if (line === null) partial.push("no_market_line");
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (res && act !== null && side !== "OVER" && side !== "UNDER" && mk !== "w_ou" && String(m.decision || "").toUpperCase() !== "NO PLAY") { var fits = gradeOf(mk, side, line, act); if (fits && fits !== res) hard.push("grading_mismatch"); }
+    if (line === null && mk !== "winner") partial.push("no_market_line");
     var s = seriesOf(b, mk), depth = seriesDepth(s);
     if (!s) partial.push("no_captured_input_series");
     else if (depth < WINDOW) partial.push(depth >= 5 ? "series_last5_only" : "series_short");
@@ -381,11 +396,11 @@
   }
   function flatten(batches, opts) {
     opts = opts || {};
-    var latest = {}, games = new Map();
+    var latest = {}, games = new Map(), unnamed = 0, settled = {};
     (Array.isArray(batches) ? batches : []).forEach(function (b) {
       if (!b || !Array.isArray(b.markets)) return;
       if (!reconstructionUsable(b)) return;
-      var ek = eventKeyOf(b);
+      var ek = eventKeyOf(b); if (!ek) { unnamed++; return; }
       b.markets.forEach(function (m) {
         if (!m) return;
         var mk = lower(m.marketKey);
@@ -395,13 +410,16 @@
         var ser = b.omegaCtx && b.omegaCtx.series && b.omegaCtx.series[mk] ? (b.omegaCtx.venue ? 2 : 1) : 0;
         /* LOCKED NOTE #925: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         var done = m.result && m.actualValue != null ? 1 : 0; /* of two equal copies the one with the result counts */
+        /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        if (resultOf(m) && num(m.actualValue) !== null && (!settled[key] || cap >= settled[key].cap)) settled[key] = { m: m, cap: cap };
         var cur = latest[key];
         if (!cur || pre > cur.pre || (pre === cur.pre && (ser > cur.ser || (ser === cur.ser && (cap > cur.cap || cap === cur.cap && done > cur.done))))) latest[key] = { b: b, m: m, cap: cap, pre: pre, ser: ser, done: done };
       });
     });
     var rows = [];
     Object.keys(latest).sort().forEach(function (key) {
-      var b = latest[key].b, m = latest[key].m, mk = lower(m.marketKey);
+      var b = latest[key].b, m = latest[key].m, mk = lower(m.marketKey), st = settled[key] && settled[key].m;
+      if (st && st !== m && (!resultOf(m) || resultOf(m) === resultOf(st) && num(m.actualValue) === null) && sideOf(st) === sideOf(m) && num(st.line) === num(m.line)) m = Object.assign({}, m, { result: st.result, actualValue: st.actualValue, actualFrom: st.actualFrom || m.actualFrom });
       var q = classifyRecord(b, m);
       var series = seriesOf(b, mk);
       if (!games.has(b)) games.set(b, gameOf(b));
@@ -461,7 +479,7 @@
         appRate: b && b.omegaCtx && b.omegaCtx.rate || null
       });
     });
-    return completeGames(dedupeGames(rows));
+    var out = completeGames(dedupeGames(rows)); if (unnamed) out.unnamed = unnamed; return out;
   }
 
   /* the finals of two saved games: at least one market says the same and none says another number */
@@ -497,6 +515,8 @@
       var canon = evs[0], cRows = groups[gid][canon];
       evs.slice(1).forEach(function (k) {
         var oRows = groups[gid][k], sameLeague = oRows[0].league === cRows[0].league;
+        /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        if (!sameLeague || oRows[0].competitionId && cRows[0].competitionId && String(oRows[0].competitionId) !== String(cRows[0].competitionId)) return;
         /* LOCKED NOTE #569: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         if (sameLeague && !otherFinals(oRows, cRows) || sameFinals(oRows, cRows)) rekey[k] = canon;
       });
@@ -641,6 +661,8 @@
        i: [A's part left, B's part left, how much the other team gains].
      A setting: g = how much of a team's distance from the league average counts, wOff = own attack against the other
      defence, hCap = largest weight of the games against each other, lam = how much newer games count, window = games. */
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* c stops damaged numbers, it is no limit for uneven games: with g = 0.6 it only comes into play when the total is more than 150 points (whole game) or 75 points (one half) away from twice the league's average team */
   var LIVE_BASELINE = Object.freeze({ f: 2, window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8, g: 0.6 });
   var OLD_BASELINE = Object.freeze({ window: 10, wOff: 0.5, hCap: 0.35, lam: 0.8 });
   function fin(v) { return typeof v === "number" && isFinite(v); }
@@ -649,6 +671,12 @@
     var over = Math.max(0, divergence / h[4] - h[5]), w = h[2] * h[3] / (1 + over * over * h[6]);
     if (fin(h[7]) && gap > h[7]) w *= 1 - h[8];
     return Math.max(0, Math.min(h[2], w));
+  }
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* the inputs of one period without an injury part that can not be right */
+  function soundInputs(q) {
+    var i = q && q.i; if (!i) return q;
+    return fin(i[0]) && fin(i[1]) && fin(i[2]) && i[0] >= 0 && i[0] <= 1.5 && i[1] >= 0 && i[1] <= 1.5 && i[2] >= 0 ? q : Object.assign({}, q, { i: null });
   }
   function teamPoints(q, cfg) {
     var c = cfg || LIVE_BASELINE, v = q && q.v;
@@ -825,7 +853,7 @@
   var OLD_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 0.5 })), SECOND_FORMULA = Object.freeze(Object.assign({}, LIVE_BASELINE, { g: 1 })), OLD_UNTIL_MS = Date.UTC(2026, 11, 16, 20, 26), LIVE_FROM_MS = Date.UTC(2026, 11, 16, 20, 29);
   /* the pick's number is the average of 6,000 simulated games, so luck alone moves it by up to about 0.6 */
   var PERIODS = ["ft", "h1", "h2"], SAME_POINTS = 0.75, SAME_FORMULA = 0.05;
-  function formOf(b) { var f = b && b.omegaCtx && b.omegaCtx.form; return f && typeof f === "object" && f.ft && teamPoints(f.ft) ? f : null; }
+  function formOf(b) { var f = b && b.omegaCtx && b.omegaCtx.form; return f && typeof f === "object" && f.ft && teamPoints(f.ft) ? Object.assign({}, f, { ft: soundInputs(f.ft), h1: soundInputs(f.h1), h2: soundInputs(f.h2) }) : null; }
   function median(a) { var s = a.filter(isFinite).sort(function (x, y) { return x - y; }), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN; }
   function averagesOf(s) { return s ? [s.aS, s.bA, s.bS, s.aA].map(function (a) { return recencyBlendMean(a.slice(0, LIVE_BASELINE.window), LIVE_BASELINE.lam); }) : null; }
 
@@ -893,7 +921,7 @@
   function digits(v) { return fin(v) ? Number(v.toPrecision(7)) : null; }
   function formOfRun(ft, h1, h2) {
     function inputs(r) {
-      var q = r && r.formula, p = q ? teamPoints(q) : null;
+      var q = soundInputs(r && r.formula), p = q ? teamPoints(q) : null;
       return p && isFinite(p.a + p.b) ? { v: q.v.map(digits), b: digits(q.b), c: q.c, x: q.x && (q.x[0] || q.x[1]) ? q.x.map(digits) : undefined, h: q.h ? q.h.map(digits) : undefined, y: q.y && (q.y[0] || q.y[1]) ? q.y.map(digits) : undefined, i: q.i ? q.i.map(digits) : undefined } : null;
     }
     var f = inputs(ft);
@@ -1836,7 +1864,8 @@
         [e.champion, e.challenger].forEach(function (s, i) {
           if (s == null) return;
           if (!(s.version > 0) || typeof s.fingerprint !== "string") errors.push(k + ": " + (i ? "challenger" : "champion") + " without version/fingerprint");
-          if (e.kind === "projection" ? !(s.cfg && typeof s.cfg === "object") : !isFinite(Number(s.value))) errors.push(k + ": " + (i ? "challenger" : "champion") + " without a setting");
+          /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+          if (e.kind === "projection" ? !(s.cfg && typeof s.cfg === "object" && !Array.isArray(s.cfg)) : !fin(s.value)) errors.push(k + ": " + (i ? "challenger" : "champion") + " without a setting");
         });
       }
     });
@@ -1845,7 +1874,8 @@
   }
 
   function migrateRegistry(prev, nowMs) {
-    if (!prev || typeof prev !== "object" || !prev.entries || typeof prev.entries !== "object") return { v: REGISTRY_VERSION, entries: {}, tests: {} };
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (!prev || typeof prev !== "object" || !prev.entries || typeof prev.entries !== "object" || Array.isArray(prev.entries) || prev.v !== 1 && prev.v !== REGISTRY_VERSION) return { v: REGISTRY_VERSION, entries: {}, tests: {} };
     var reg = JSON.parse(JSON.stringify(prev));
     reg.tests = reg.tests && typeof reg.tests === "object" ? reg.tests : {};
     if (reg.v === REGISTRY_VERSION) return reg;
@@ -1893,7 +1923,8 @@
     if (past.formula !== FORMULA_ID) return { ok: false, wait: true, why: "the past seasons have not been played again with formula " + FORMULA_ID + " yet" };
     var i = past.settings.indexOf(candidateId), j = past.settings.indexOf(currentId);
     if (i < 0 || j < 0) return { ok: false, wait: true, why: "the past seasons have not been played again with this setting yet" };
-    function at(t, k) { return t && t.n > 0 && typeof t.d[k] === "number" && typeof t.se[k] === "number" ? { n: t.n, d: t.d[k], se: t.se[k] } : null; }
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    function at(t, k) { return t && fin(t.n) && t.n > 0 && Array.isArray(t.d) && Array.isArray(t.se) && fin(t.d[k]) && fin(t.se[k]) && t.se[k] >= 0 ? { n: t.n, d: t.d[k], se: t.se[k] } : null; }
     function proven(x, min) { return !!x && x.n >= min && x.d + PAST_POLICY.z * x.se < 0; }
     var own = lg !== "ALL" && past.per && past.per[lg] ? past.per[lg][mk] : null;
     if (!(own && own.n >= PAST_POLICY.minLeagueGames)) own = null;
@@ -1974,7 +2005,8 @@
       var key = kind + ":" + ex.scope;
       var e = reg.entries[key] || newEntry(key, kind, ex.scope);
       var cand = kind === "projection" ? { cfg: ex.candidateCfg } : { value: kind === "advanced" ? ex.chosenW : ex.chosenThreshold };
-      if (kind === "projection" ? !cand.cfg : !isFinite(Number(cand.value))) return;
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      if (kind === "projection" ? !cand.cfg : !fin(cand.value)) return;
       if (e.challenger) { ex.promotionNote = "a canary (v" + e.challenger.version + ") is already running in this scope"; return; }
       if (e.champion && sameSetting(kind, e.champion, cand)) { ex.promotionNote = "the candidate is the current champion"; return; }
       var inc = incumbentOf(reg, kind, ex.scope);
@@ -1992,7 +2024,8 @@
         ? { events: ex.events, validationN: ex.validation && ex.validation.n, validationHitRate: ex.validation && ex.validation.hitRate, gainPerEvent: ex.validation && ex.validation.gainPerEvent, gainCI: ex.validation && ex.validation.gainCI, p: ex.test && ex.test.p, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardHitRate: ex.forward && ex.forward.hitRate, forwardGain: ex.forward && ex.forward.gainPerEvent }
         : { events: ex.events, valN: best.valN, valDelta: best.valDelta, valCI: best.valCI, pHolm: best.pHolm, pRunHolm: ex.test && ex.test.pRunHolm, look: ex.test && ex.test.look, forwardN: ex.forward && ex.forward.n, forwardDelta: ex.forward && ex.forward.delta, gain: ex.forward && ex.forward.delta != null ? -ex.forward.delta : null, gainBasis: "forward games, not used for the choice; valDelta is the number it was chosen by" };
       if (pv) evidence.past = { n: pv.n, d: pv.d, se: pv.se, league: pv.league };
-      var version = e.nextVersion || 1;
+      /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+      var version = [e.champion].concat(e.championHistory || [], e.rejected || []).reduce(function (n, x) { return Math.max(n, (Number(x && x.version) || 0) + 1); }, e.nextVersion || 1);
       e.nextVersion = version + 1;
       var prevVal = inc.setting ? (kind === "projection" ? inc.setting.cfg : inc.setting.value) : null;
       e.challenger = Object.assign({ version: version, fingerprint: fp, sinceMs: now, experimentId: ex.experimentId || null, hypothesisId: ex.hypothesisId || null, dataFingerprint: ex.dataFingerprint || null, evidence: evidence, validatedUnder: VERSION,
@@ -2017,8 +2050,9 @@
   function livePromotionFor(registry, league, market, eventKey, kind) {
     if (!registry || !registry.entries) return null;
     var k = kind || "projection";
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     var le = registry.entries[k + ":" + league + "|" + market], ae = registry.entries[k + ":ALL|" + market];
-    if (registry.v !== REGISTRY_VERSION) return legacyLive(le || ae, k, eventKey);
+    if (registry.v !== REGISTRY_VERSION) return legacyLive(le, k, eventKey) || legacyLive(ae, k, eventKey);
     function live(x) { return x && (x.challenger || x.champion) ? x : null; }
     var e = live(le) || live(ae);
     if (!e) return null;
@@ -2088,7 +2122,8 @@
      bookmaker's own chance of the same line, and "main", the honest chance on the main line. */
   function honestChance(par, q) {
     var sd1 = par && par.spread && par.spread[q.market], side = q.side > 0 ? 1 : q.side < 0 ? -1 : 0;
-    if (!(sd1 > 0) || !side || ![q.main, q.line, q.edge].every(function (v) { return typeof v === "number" && isFinite(v); })) return null;
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    if (!(sd1 > 0) || !side || !par.trust || typeof par.trust !== "object" || !fin(honestTrust(par, q.league, q.market)) || ![q.main, q.line, q.edge].every(function (v) { return typeof v === "number" && isFinite(v); })) return null;
     var room = side * (q.market === "handicap" ? q.line - q.main : q.main - q.line), t = honestTrust(par, q.league, q.market);
     var add = side * t * honestShape(q.edge - (par.lean && par.lean[q.market] || 0), HONEST_SPREAD[q.market], par.cap);
     var c = honestAt(room + add, sd1, q.line);
@@ -2242,6 +2277,13 @@
      markets: a clear favourite makes games higher (d squared), overtime adds half a point in the middle of all games, and a team's own first halves
      count for a fifth. Every constant was read from the seasons before July 2025 and held on the 61,875 games since. */
   var RATED = Object.freeze({ overtime: 0.5, big: 0.2, h1: -0.27, h1Big: 0.19, regular: -0.25, regularBig: 0.3, ownHalf: 0.2, h1Margin: 0.54, h1MarginGame: 0.46, h1MarginOwn: 0.13, q: [-0.04, 0, -0.08, 0.1], qBig: [0.085, 0.075, 0.09, 0.015], q1Margin: 0.285 });
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* the numbers of one game as the rule below may read them, or null */
+  function soundRate(x) {
+    if (!x || !fin(x.t) || !fin(x.d) || !fin(x.h)) return null;
+    var half = fin(x.f) && fin(x.m), q = Array.isArray(x.q) && x.q.length === 4 && x.q.every(function (v) { return fin(v) && v >= 0 && v <= 1; }) && Math.abs(x.q[0] + x.q[1] + x.q[2] + x.q[3] - 1) <= 0.1;
+    return (half || x.f == null && x.m == null) && (q || x.q == null) ? x : Object.assign({}, x, half ? {} : { f: null, m: null }, q ? {} : { q: null });
+  }
   function ratedNumbers(x) {
     if (!x || typeof x.t !== "number" || typeof x.d !== "number" || !(x.t > 0) || !isFinite(x.d) || !(x.h > 0 && x.h < 1)) return null;
     var K = RATED, big = x.d * x.d / 100, ft = x.t + K.overtime + K.big * big, h1 = x.h * x.t + K.h1 + K.h1Big * big, m1 = K.h1Margin * x.d, out = {};
@@ -2282,7 +2324,7 @@
      error score below the bookmaker's own chance and below the honest chance of the live formula on the same lines, and picks from 53% on that do not
      win clearly less than called. A pick that wins more than called holds nothing back. Passing alone changes no pick. */
   var RATED_POLICY = Object.freeze({ trustStart: 0.25, play: 0.53, passGames: 300, passGap: 0.02, bars: [0.5, 0.51, 0.52, 0.53, 0.54, 0.55, 0.57] });
-  function ratedOf(r) { var n = r.rate ? r.rate.numbers || (r.rate.numbers = ratedNumbers(r.rate)) : null, v = n ? n[r.market] : null; return typeof v === "number" && isFinite(v) ? v : null; }
+  function ratedOf(r) { var n = r.rate ? r.rate.numbers || (r.rate.numbers = ratedNumbers(soundRate(r.rate))) : null, v = n ? n[r.market] : null; return typeof v === "number" && isFinite(v) ? v : null; }
   function ratedRow(r) {
     var v = ratedOf(r), q = v === null ? null : honestRow(r); if (!q) return null;
     var edge = r.market === "handicap" ? v + q.main : v - q.main, side = edge > 0 ? 1 : edge < 0 ? -1 : 0; if (!side || HONEST_TYPES[q.type] !== 1) return null;
@@ -2312,7 +2354,7 @@
     Object.keys(miss).forEach(function (k) { miss[k] = tell(miss[k]); }); var xy = 0, xx = 0, err = 0, ks = Object.keys(sums); ks.forEach(function (k) { xy += sums[k][0]; xx += sums[k][1]; }); ks.forEach(function (k) { var e = sums[k][0] - xy / xx * sums[k][1]; err += e * e; });
     if (xx > 0) share = { part: round(xy / xx, 3), se: round(Math.sqrt(err) / xx, 3), games: ks.length };
     /* the rating the app itself found and saved, beside the one worked out here for the same moment */
-    var own = {}, gaps = []; rows.forEach(function (r) { var o = r.appRate, x = r.rate, n = o && x && x !== o && !own[r.eventKey] && o.v === id ? ratedNumbers(o) : null, y = n ? ratedOf(r) === null ? ratedNumbers(x) : x.numbers : null; if (n && y) { own[r.eventKey] = true; gaps.push(Math.max(Math.abs(n.ft - y.ft), Math.abs(n.winner - y.winner))); } });
+    var own = {}, gaps = []; rows.forEach(function (r) { var o = r.appRate, x = r.rate, n = o && x && x !== o && !own[r.eventKey] && o.v === id ? ratedNumbers(soundRate(o)) : null, y = n ? ratedOf(r) === null ? ratedNumbers(x) : x.numbers : null; if (n && y) { own[r.eventKey] = true; gaps.push(Math.max(Math.abs(n.ft - y.ft), Math.abs(n.winner - y.winner))); } });
     /* of the games saved in the last day that the server could rate, how many carry the app's own rating: a silent fault on that way shows here */
     var day = {}, dayFrom = Math.max(nowMs - 864e5, since); rows.forEach(function (r) { if (r.capturedAtMs > dayFrom && r.capturedAtMs <= nowMs && rated.games[r.eventKey]) day[r.eventKey] = day[r.eventKey] || !!r.appRate; }); var dayGames = Object.keys(day), dayOwn = dayGames.filter(function (k) { return day[k]; }).length;
     var app = gaps.length || dayGames.length ? { games: gaps.length, typical: gaps.length ? round(median(gaps), 3) : null, near: gaps.length ? round(gaps.filter(function (v) { return v <= 1; }).length / gaps.length, 4) : null, lastDay: dayGames.length, lastDayOwn: dayOwn } : null;
@@ -2472,7 +2514,7 @@
     TOTAL_MARKETS: TOTAL_MARKETS,
     MARGIN_MARKETS: MARGIN_MARKETS,
     NO_PLAY_CATEGORIES: NO_PLAY_CATEGORIES,
-    LIVE_BASELINE: LIVE_BASELINE, OLD_BASELINE: OLD_BASELINE, FORMULA_ID: FORMULA_ID, FORMULA_NO: FORMULA_NO, SAME_POINTS: SAME_POINTS, SAME_FORMULA: SAME_FORMULA,
+    soundInputs: soundInputs, LIVE_BASELINE: LIVE_BASELINE, OLD_BASELINE: OLD_BASELINE, FORMULA_ID: FORMULA_ID, FORMULA_NO: FORMULA_NO, SAME_POINTS: SAME_POINTS, SAME_FORMULA: SAME_FORMULA,
     THRESHOLD_GRID: THRESHOLD_GRID,
     mean: mean, sd: sd, wilson: wilson, shrink: shrink, holm: holm,
     binomLowerTail: binomLowerTail, normCdf: normCdf, pNotBetter: pNotBetter, clusteredBootstrap: clusteredBootstrap, rng: rng, seedOf: seedOf,
@@ -2496,7 +2538,7 @@
     windowOk: windowOk, dedupeGames: dedupeGames, projectionPrior: projectionPrior, POOLING: POOLING,
     freshDiffs: freshDiffs, controlRepeatedTesting: controlRepeatedTesting, decisionType: decisionType, thresholdEligible: thresholdEligible, decisionView: decisionView, policyMetrics: policyMetrics,
     fingerprintOf: fingerprintOf, settingFp: settingFp, hash32: hash32,
-    RATED: RATED, RATED_ID: RATED_ID, RATED_POLICY: RATED_POLICY, ratedNumbers: ratedNumbers, ratedRow: ratedRow, ratedGame: ratedGame, ratedReport: ratedReport, codeId: codeId,
+    RATED: RATED, RATED_ID: RATED_ID, RATED_POLICY: RATED_POLICY, ratedNumbers: function (x) { return ratedNumbers(soundRate(x)); }, ratedRow: ratedRow, ratedGame: ratedGame, ratedReport: ratedReport, codeId: codeId,
     HONEST_VERSION: HONEST_VERSION, HONEST_SPREAD: HONEST_SPREAD, HONEST_POLICY: HONEST_POLICY, honestSide: honestSide, honestPair: honestPair, honestRow: honestRow, honestRows: honestRows, honestChance: honestChance, honestTrust: honestTrust, honestWalk: honestWalk, honestScore: honestScore, honestMean: honestMean, honestReport: honestReport,
     runAll: runAll
   };

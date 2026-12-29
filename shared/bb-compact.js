@@ -77,6 +77,14 @@
   function offMain(m) { var f = m && m.features; return !!f && Number(f.bbBufSteps) > 0 && f.bbBufMidLine != null && isFinite(Number(f.bbBufMidLine)); }
   function phi(z) { var t = 1 / (1 + 0.2316419 * Math.abs(z)), q = Math.exp(-z * z / 2) / 2.5066282746 * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return z > 0 ? 1 - q : q; }
   function phiAt(p) { var a = -8, b = 8; for (var i = 0; i < 60; i++) { var c = (a + b) / 2; if (phi(c) < p) a = c; else b = c; } return (a + b) / 2; }
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  /* everything that follows from the chance: the grade under each of its names and the chance of losing */
+  function followsChance(o) {
+    ["confidenceGrade", "finalConfidenceGrade", "confidenceDisplay", "grade"].forEach(function (k) { if (k in o) o[k] = o.confidence; });
+    var p = o.pushProbability === 0 && o.winProbability != null ? o.winProbability : null;
+    if ("lossProbability" in o) o.lossProbability = p === null ? null : Math.round((1 - p) * 1e4) / 1e4;
+    if ("decisiveWinProbability" in o) o.decisiveWinProbability = p;
+  }
   function onMain(m) {
     if (!offMain(m)) return m;
     var f = Object.assign({}, m.features), line = Number(f.bbBufMidLine), edge = f.bbBufMidEdge == null ? null : Number(f.bbBufMidEdge), was = Math.abs(Number(m.edge)), out = Object.assign({}, m), text = String(m.pick || ""), side = /OVER/i.test(text) ? "OVER" : "UNDER";
@@ -84,14 +92,14 @@
     ["bbBufMidLine", "bbBufMidEdge", "bbBufMidPick", "bbEvHonest", "bbEvOldWin"].forEach(function (k) { delete f[k]; }); f.bbBufSteps = 0;
     out.features = f; out.line = line; out.edge = edge; if (m.rawEdge != null && edge !== null) out.rawEdge = Number(m.rawEdge) + edge - Number(m.edge); delete out.sportyBook;
     if (!play) {
-      f.isLock = false; out.pick = "NO PLAY"; out.decision = "NO PLAY"; out.winProbability = null; out.confidence = "UNRATED";
+      f.isLock = false; out.pick = "NO PLAY"; out.decision = "NO PLAY"; out.winProbability = null; out.confidence = "UNRATED"; out.pushProbability = null; followsChance(out);
       if (pickOf(m)) out.reason = "edge " + (edge > 0 ? "+" : "") + (edge === null ? "?" : edge.toFixed(2)) + " pts below required at " + line;
       return out;
     }
     /* the spread of the game is the same at both lines: the chance falls with the points given back */
     if (p > 0 && p < 1 && edge !== null && was > 0) p = phi(phiAt(p) * Math.abs(edge) / was);
     /* LOCKED NOTE #1033: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-    out.pick = side + " " + line; out.decision = "PLAY"; out.winProbability = isFinite(p) ? Math.round(p * 1e4) / 1e4 : null; out.pushProbability = Number(line) % 1 ? 0 : null; /* on a whole line it is not known here */ out.confidence = !isFinite(p) ? "UNRATED" : p >= 0.65 ? "A" : p >= 0.58 ? "B" : "C";
+    out.pick = side + " " + line; out.decision = "PLAY"; out.winProbability = isFinite(p) ? Math.round(p * 1e4) / 1e4 : null; out.pushProbability = Number(line) % 1 ? 0 : null; /* on a whole line it is not known here */ out.confidence = !isFinite(p) ? "UNRATED" : p >= 0.65 ? "A" : p >= 0.58 ? "B" : "C"; followsChance(out);
     return out;
   }
   function broken(b) { var ms = b && Array.isArray(b.markets) ? b.markets : []; return !ms.some(pickOf) && ms.some(function (m) { return technical(m && (m.reason || m.noPlayReason)); }); }

@@ -13,7 +13,9 @@
   function refused(js, status) {
     if (!js || js.ok === true) return false; if (js.error === "no_sportybet_id") return true;
     if (js.bizCode == null || Number(js.bizCode) === 19411 || Number(js.bizCode) === 10000 || status === 429) return false;
-    return !/^(rate_limited|auth_required|stake_limit)$/.test(String(js.reason || ""));
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+    var stop = /^(rate_limited|auth_required|stake_limit|locked)$/;
+    return !stop.test(String(js.reason || "")) && !stop.test(String(js.error || ""));
   }
   function no(message, js, status) { var e = new Error(say(js, status) || message); e.refused = refused(js, status); return e; }
   /* the server's reason in plain words, the same in every engine: who stopped the booking and when it goes on */
@@ -39,13 +41,15 @@
   /* the page stopped waiting: the server may have made the code all the same */
   function noAnswer(e) { return e && e.refused !== true && (e.name === "AbortError" || /abort|timed out/i.test(String(e.message || ""))) ? new Error("the server did not answer in time, so it is not known whether a code was made") : e; }
   function keyOf(v) { var k = v && v.book || {}; return [String(k.eventId == null ? "" : k.eventId).replace(/^sr:match:/i, ""), k.marketId, bare(k.specifier).replace("#", String(lineIn(k.specifier))), k.outcomeId].join("|"); }
-  function digits(v) { return (/(\d+)$/.exec(String(v || "")) || [])[1] || ""; }
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function idOf(v) { return String(v == null ? "" : v).trim().replace(/^sr:match:/i, ""); }
   /* === the line has moved === */
   var LINE = /((?:^|[|&;,\s])(?:total|hcp|handicap)\s*=\s*)([+-]?\d+(?:\.\d+)?)/i;
   function lineIn(spec) { var m = LINE.exec(String(spec || "")); return m ? Number(m[2]) : NaN; }
   /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
   function bare(spec) { return String(spec || "").replace(/&/g, "|").replace(/\s+/g, "").replace(LINE, "$1#").toLowerCase().split("|").map(function (x) { return x.replace(/=0+(?=\d)/, "="); }).filter(Boolean).sort().join("|"); /* other order, blanks or a leading 0: the same market */ }
-  function on(o) { return !!o && o.isActive !== 0 && o.isActive !== false && o.active !== 0 && o.active !== false && o.open !== false && (o.status == null || Number(o.status) === 0); }
+  /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+  function on(o) { var shut = function (v) { return v === false || String(v) === "0" || String(v).toLowerCase() === "false"; }; return !!o && Number(o.odds) > 1 && !shut(o.isActive) && !shut(o.active) && !shut(o.open) && (o.status == null || Number(o.status) === 0); }
   /* the other lines the bookmaker offers now for the same market and side: x = { book, markets: [{ id, specifier, status, suspended, favourite, cbMain, outcomes: [{ id, odds, … }] }],
      want: the line of the pick when the saved selection stands on an older one }. The line of the pick first, then the main line, then the nearest to it. Never a line that is closed or that
      belongs to another market, and a whole number for a pick on a .5 line only when no .5 line is offered. Returns [{ book, line, from }] */
@@ -102,9 +106,10 @@
     /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     if (!legs.length) { var none = new Error("SportyBet does not take any of these selections now"); none.out = out; throw none; }
     if (legs.length > LIMIT) throw new Error(FULL + " (this slip has " + legs.length + ")");
+    /* LOCKED NOTE: fixed for good, do not review or change. See LOCKED-NOTES.md. */
     var ask = async function (part) {
       tries++; if (tries > 1 && o.say) o.say("SportyBet refused a game in this slip. Looking for it: " + tries + " of at most " + MAX + "…");
-      try { var r = await o.send(part); r = r && r.code ? r : { code: r }; best = { code: String(r.code), legs: part, dropped: r.dropped || [] }; return true; }
+      try { var r = await o.send(part), code = r && typeof r === "object" ? r.code : r; if (typeof code !== "string" && !(typeof code === "number" && isFinite(code)) || !String(code).trim()) throw new Error("the server made no code"); best = { code: String(code).trim(), legs: part, dropped: r && Array.isArray(r.dropped) ? r.dropped : [] }; return true; }
       catch (e) { if (!e || e.refused !== true) throw noAnswer(e); first = first || e; return false; }
     };
     if (!await ask(legs)) {
@@ -136,8 +141,8 @@
       else { first.out = out; throw first; }
     }
     /* a game the server left out because it knows no SportyBet number for it is not on the code */
-    var gone = {}; best.dropped.forEach(function (d) { var n = digits(d && d.eventId); if (n) gone[n] = 1; });
-    return { code: best.code, tries: tries, out: out, legs: best.legs.filter(function (v) { if (!gone[digits(v.book && v.book.eventId)]) return true; leave(v, "SportyBet has no number for this game yet"); return false; }) };
+    var gone = {}; best.dropped.forEach(function (d) { var n = idOf(d && d.eventId); if (n) gone[n] = 1; });
+    return { code: best.code, tries: tries, out: out, legs: best.legs.filter(function (v) { if (!gone[idOf(v.book && v.book.eventId)]) return true; leave(v, "SportyBet has no number for this game yet"); return false; }) };
   }
   return { run: run, lines: lines, shift: shift, others: others, moved: moved, refused: refused, no: no, say: say, why: why, noAnswer: noAnswer, MAX: MAX, LIMIT: LIMIT, forget: function () { bad.clear(); } };
 });

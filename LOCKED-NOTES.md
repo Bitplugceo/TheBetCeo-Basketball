@@ -12900,3 +12900,153 @@ Before: An empty number was read as zero, so the jobs thought the whole day was 
 Now: It is said that the count can not be read.  
 Where: `worker/usage.js`  
 Behaviour test: `tests/round2.test.mjs`
+
+**#2265 Round 2 issue 175: Two lists of scores stay side by side when one score is missing**  
+Before: A missing score was taken out of one list only, so all games after it were compared with the wrong ones.  
+Now: The whole game is left out of both lists.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2266 Round 2 issue 177: Games without a number are not taken for one and the same game**  
+Before: They all had the same empty name, so only one of them was kept.  
+Now: The name is made of league, teams and day; a game without these is left out and counted.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2267 Round 2 issue 181: A setting that is empty is no setting**  
+Before: An empty value was taken for zero.  
+Now: The list of settings is refused then.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2268 Round 2 issue 183: A damaged table of the past seasons proves nothing**  
+Before: It could stop the work, or an impossible number counted as proof.  
+Now: Every number is checked first.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2269 Round 2 issue 184: A test without a chosen value starts nothing**  
+Before: An empty value started a trial with zero.  
+Now: Only a real number starts one.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2270 Round 2 issue 637: An empty score is missing, not zero**  
+Before: A score of blanks was read as 0.  
+Now: It is left out.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2271 Round 2 issue 638: Results of handicap and winner are checked against the score too**  
+Before: Only over and under were checked.  
+Now: Every market is worked out again; a winner needs no line.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2272 Round 2 issue 639: The result of a game is not lost when an older copy is the one that counts**  
+Before: The copy saved before the game was kept without the result that a later copy had.  
+Now: The result is taken over when side and line are the same.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2273 Round 2 issue 640: Two games of different leagues are not taken for one**  
+Before: The same two names with the same final were enough.  
+Now: The league must be the same, and the competition too when both are known.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2274 Round 2 issue 642: What the largest move of a total really does is written down**  
+Before: The words called it a limit for uneven games, but it almost never comes into play.  
+Now: The words say that it stops damaged numbers only.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2275 Round 2 issue 643: A damaged number for injuries does not spoil the prediction**  
+Before: A missing or impossible number gave no score at all or one below zero.  
+Now: Such a number is left out. The formula itself is the same, so its version stays.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2276 Round 2 issue 646: Settings of an unknown version are not read as the first version**  
+Before: A champion was made up from them.  
+Now: Only the first and the present version are read.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2277 Round 2 issue 647: A new setting always gets a number of its own**  
+Before: It could carry the number of the champion or of an earlier one.  
+Now: The number is above every one that was given before.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2278 Round 2 issue 648: In the old list of settings, a league with nothing live uses the one for all leagues**  
+Before: The empty entry of the league stood in the way.  
+Now: The one for all leagues counts then.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2279 Round 2 issue 650: The honest chance is not worked out from half a table**  
+Before: A missing part stopped the work or gave no number.  
+Now: Then there is no honest chance, and the usual one stays.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2280 Round 2 issue 651: The ratings give no numbers from impossible ones**  
+Before: A total without end or a quarter with more than the whole game went through.  
+Now: They are refused; quarters only count when their shares make one whole. The rule itself is the same, so its version stays.  
+Where: `shared/bb-evidence-engine.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2281 Round 2 issue 185: A game on the evening before counts as played the day before**  
+Before: The days of rest were counted by hours, or by the calendar of the phone.  
+Now: For the American leagues they are counted by the calendar of the league, also on a phone in another country; it came with issue 104.  
+Where: `index.html`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2282 Round 2 issue 635: A pick that goes back to the main line carries no old grade**  
+Before: The grade and the chance of losing of the moved line stayed beside the new pick.  
+Now: They are worked out again, and a pick that falls away has none.  
+Where: `shared/bb-compact.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2283 Round 2 issue 655: Impossible numbers of the brain are not shown as true**  
+Before: A count below zero, half a game or more wins than picks was shown.  
+Now: Such a file is refused.  
+Where: `shared/brain-watch.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2284 Round 2 issue 656: One game has one lock, also when its picks carry different numbers**  
+Before: Two groups of picks that a third one joined kept a lock each.  
+Now: The groups are put together.  
+Where: `shared/line-watch.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2285 Round 2 issue 657: A copy that does not count carries no lock**  
+Before: A lean, a test or a replaced copy of the strongest pick showed the lock too.  
+Now: Only a pick that counts can carry it.  
+Where: `shared/line-watch.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2286 Round 2 issue 659: A closed door is not taken for a refused game**  
+Before: When the server said locked or limit in another place of its answer, the slip was searched for a bad game.  
+Now: Both places are read.  
+Where: `shared/slip-book.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2287 Round 2 issue 660: Only the game that was left out is taken off the slip**  
+Before: Another game whose number ended the same could go too.  
+Now: The whole number is compared.  
+Where: `shared/slip-book.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2288 Round 2 issue 661: Another line is only offered when it is open and has a price**  
+Before: Lines without a price, or closed ones written as words, were offered.  
+Now: They are left out.  
+Where: `shared/slip-book.js`  
+Behaviour test: `tests/round2.test.mjs`
+
+**#2289 Round 2 issue 662: An empty booking code is no code**  
+Before: It was shown as if the slip had been booked.  
+Now: The app says that no code was made.  
+Where: `shared/slip-book.js`  
+Behaviour test: `tests/round2.test.mjs`
