@@ -24271,9 +24271,9 @@
  },
  {
   "n": 2177,
-  "title": "Round 2 issue 976: A broken row in the list of the learner shows a dash",
-  "was": "It showed Invalid Date and NaN.",
-  "now": "Only real dates and numbers are shown.",
+  "title": "Round 2 issue 976: A broken row in the list of the learner shows no broken text",
+  "was": "It showed Invalid Date and undefined.",
+  "now": "Only real dates and numbers are shown; a missing number shows \"NaN\", the owner's order of 28 December 2026.",
   "file": "index.html",
   "has": [
    "const formWindowCell = w => w ? (Number(w.used) || 0) + \" games · \""
@@ -24370,12 +24370,12 @@
  },
  {
   "n": 2186,
-  "title": "Round 2 issue 986: The cards of the learner show a dash where there is no number",
-  "was": "They could show NaN, Infinity or undefined.",
-  "now": "They show a dash.",
+  "title": "Round 2 issue 986: The cards of the learner show NaN where there is no number",
+  "was": "They could show Infinity or undefined.",
+  "now": "They show \"NaN\", the owner's order of 28 December 2026.",
   "file": "index.html",
   "has": [
-   "const pc = v => bbStrictFinite(v) ? (v * 100).toFixed(1) + \"%\" : \"–\";"
+   "const pc = v => bbStrictFinite(v) ? (v * 100).toFixed(1) + \"%\" : \"NaN\";"
   ],
   "test": "tests/round2.test.mjs"
  },

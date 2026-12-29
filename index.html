@@ -72083,11 +72083,11 @@ const visibleRows = recentRows.slice(0, BB_AL_MAX_VISIBLE_ROWS);
 const recentHtml = visibleRows.map(({batch: b, market: m}) => {
 const result = String(m.result || "PENDING").toUpperCase();
 const resultClass = result === "WIN" ? "win" : result === "LOSS" ? "loss" : result === "PUSH" ? "push" : result === "PENDING" ? "pending" : "observed";
-return "<tr><td><b>" + bbALEscape(b.teamAName || b.homeTeam || "Team A") + " <i>vs</i> " + bbALEscape(b.teamBName || b.awayTeam || "Team B") + "</b><small>" + bbALEscape(b.league || "unknown") + " · " + bbALEscape(b.eventDate && Number.isFinite(new Date(b.eventDate).getTime()) ? new Date(b.eventDate).toLocaleString() : "event time unverified") + "</small></td><td>" + bbALEscape(m.marketKey) + "<small>line " + bbALEscape(m.line == null ? "NaN" : m.line) + "</small></td><td><strong>" + bbALEscape(m.pick || "NO PLAY") + "</strong><small>edge " + bbALEscape(bbStrictFinite(m.edge) ? Number(m.edge).toFixed(2) : "—") + " · proj " + bbALEscape(bbStrictFinite(m.projection) ? Number(m.projection).toFixed(2) : "—") + '</small></td><td><span class="bbal-result ' + resultClass + '">' + bbALEscape(result) + "</span><small>" + bbALEscape(m.reason || m.settlementNote || "Captured") + "</small></td><td>" + (m.actualValue == null ? '<span class="muted">NaN</span>' : bbALEscape(m.actualValue)) + '</td><td><span class="muted">Automatic only</span></td></tr>';
+return "<tr><td><b>" + bbALEscape(b.teamAName || b.homeTeam || "Team A") + " <i>vs</i> " + bbALEscape(b.teamBName || b.awayTeam || "Team B") + "</b><small>" + bbALEscape(b.league || "unknown") + " · " + bbALEscape(b.eventDate && Number.isFinite(new Date(b.eventDate).getTime()) ? new Date(b.eventDate).toLocaleString() : "event time unverified") + "</small></td><td>" + bbALEscape(m.marketKey) + "<small>line " + bbALEscape(m.line == null ? "NaN" : m.line) + "</small></td><td><strong>" + bbALEscape(m.pick || "NO PLAY") + "</strong><small>edge " + bbALEscape(bbStrictFinite(m.edge) ? Number(m.edge).toFixed(2) : "NaN") + " · proj " + bbALEscape(bbStrictFinite(m.projection) ? Number(m.projection).toFixed(2) : "NaN") + '</small></td><td><span class="bbal-result ' + resultClass + '">' + bbALEscape(result) + "</span><small>" + bbALEscape(m.reason || m.settlementNote || "Captured") + "</small></td><td>" + (m.actualValue == null ? '<span class="muted">NaN</span>' : bbALEscape(m.actualValue)) + '</td><td><span class="muted">Automatic only</span></td></tr>';
 }).join("") || '<tr><td colspan="6" class="bbal-empty">No prediction runs captured yet. Run a game once; all markets from that run will be archived here.</td></tr>';
 const formWindowRows = visibleRows.filter(({market: market}) => market && market.features && market.features.formWindowDiagnostics).slice(0, 30);
 /* LOCKED NOTE #2177: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-const formWindowCell = w => w ? (Number(w.used) || 0) + " games · " + (bbStrictFinite(w.support) ? Number(w.support) + " support" : "—") + " · avg " + (bbStrictFinite(w.mean) ? Number(w.mean).toFixed(1) : "—") : "—";
+const formWindowCell = w => w ? (Number(w.used) || 0) + " games · " + (bbStrictFinite(w.support) ? Number(w.support) + " support" : "NaN") + " · avg " + (bbStrictFinite(w.mean) ? Number(w.mean).toFixed(1) : "NaN") : "NaN";
 const formWindowAuditHtml = '<section class="bbal-card"><div class="bbal-card-head"><div><div class="bbal-card-title">Last-10 form audit</div><div class="bbal-card-sub">Market-specific valid samples captured at prediction time. Each team contributes its latest ten eligible games with equal per-game weighting; no older-form window is read.</div></div></div><div class="bbal-tablewrap"><table><thead><tr><th>Game / market</th><th>Team A · Last 10</th><th>Team B · Last 10</th></tr></thead><tbody>' + (formWindowRows.map(({batch: batch, market: market}) => {
 const f = market.features.formWindowDiagnostics, a = f.A || {}, b = f.B || {};
 return "<tr><td>" + bbALEscape(batch.teamAName || "Team A") + " vs " + bbALEscape(batch.teamBName || "Team B") + "<small>" + bbALEscape(batch.league || "unknown") + " · " + bbALEscape(market.marketKey) + " · " + bbALEscape(f.direction || "") + " " + bbALEscape(f.line == null ? "" : f.line) + "</small></td><td>" + bbALEscape(formWindowCell(a.last5)) + "</td><td>" + bbALEscape(formWindowCell(b.last5)) + "</td></tr>";
@@ -77525,7 +77525,7 @@ const CSS = `\n    .bbom{--ink:#eaf0f8;--muted:#99a8ba;--surface:#101824;--surfa
 const sectionOpen = Object.create(null);
 sectionOpen.liveNow = true;
 /* LOCKED NOTE #2186: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-const pc = v => bbStrictFinite(v) ? (v * 100).toFixed(1) + "%" : "–";
+const pc = v => bbStrictFinite(v) ? (v * 100).toFixed(1) + "%" : "NaN";
 const INFO = {
 /* LOCKED NOTE #379: fixed for good, do not review or change. See LOCKED-NOTES.md. */
 settleCoverage: { title: "Settlement coverage", body: "<p>How many saved games still wait for a final result, by league, and which ones no source could settle.</p>" },
@@ -77738,7 +77738,7 @@ body += row("Settled rows in the lab", Number(S.lab.last ? S.lab.last.rows : 0))
 const ta = g.lastTrainingSummary && g.lastTrainingSummary.thresholdAnalyses || [];
 body += '<div class="muted" style="margin:10px 0 4px"><b>2 · 120-game rule (the learner may change nothing in a market family before this)</b></div>';
 if (ta.length) ta.forEach(t => {
-body += bar(Math.min(1, (Number(t.eventCount) || 0) / 120), esc(String(t.bucket || "–")) + " · " + (Number(t.eventCount) || 0) + " / 120 games · " + esc(t.status || "") + (bbStrictFinite(t.candidateMultiplier) && t.status !== "NO_CHANGE" ? " · tested ×" + Number(t.candidateMultiplier).toFixed(2) : ""));
+body += bar(Math.min(1, (Number(t.eventCount) || 0) / 120), esc(String(t.bucket || "NaN")) + " · " + (Number(t.eventCount) || 0) + " / 120 games · " + esc(t.status || "") + (bbStrictFinite(t.candidateMultiplier) && t.status !== "NO_CHANGE" ? " · tested ×" + Number(t.candidateMultiplier).toFixed(2) : ""));
 }); else body += row("Threshold families", "no analysis yet");
 const lp = S.core.last && S.core.last.leagueProgress || {};
 [ "ft", "h1" ].forEach(m => {
@@ -77751,7 +77751,7 @@ body += bar(Math.min(1, x.n / 120), "&nbsp;&nbsp;" + m.toUpperCase() + " · " + 
 });
 body += '<div class="muted" style="margin:10px 0 4px"><b>3 · What it has learned (research, not used by live picks)</b></div>';
 const models = Object.keys(g.models || {}).map(k => g.models[k]).filter(x => x && x.enabled);
-body += row("Projection corrections validated", models.length ? models.map(x => esc(x.marketKey) + " " + (bbStrictFinite(x.globalBias) ? (x.globalBias >= 0 ? "+" : "") + Number(x.globalBias).toFixed(2) : "–") + " pts (n " + (Number(x.n) || 0) + ", gain " + (x.validation && bbStrictFinite(x.validation.meanMaeImprovement) ? Number(x.validation.meanMaeImprovement).toFixed(2) : "–") + " MAE)").join("<br>") : "none");
+body += row("Projection corrections validated", models.length ? models.map(x => esc(x.marketKey) + " " + (bbStrictFinite(x.globalBias) ? (x.globalBias >= 0 ? "+" : "") + Number(x.globalBias).toFixed(2) : "NaN") + " pts (n " + (Number(x.n) || 0) + ", gain " + (x.validation && bbStrictFinite(x.validation.meanMaeImprovement) ? Number(x.validation.meanMaeImprovement).toFixed(2) : "NaN") + " MAE)").join("<br>") : "none");
 const tm = Object.keys(g.thresholdMultipliers || {}).filter(k => Math.abs(Number(g.thresholdMultipliers[k]) - 1) > 1e-9);
 body += row("Edge-threshold changes validated", tm.length ? tm.map(k => esc(k) + " ×" + Number(g.thresholdMultipliers[k]).toFixed(2)).join(", ") : "none · all multipliers 1.00 (no candidate has passed holdout yet)");
 const ap = S.core.applied || {}, apk = Object.keys(ap);

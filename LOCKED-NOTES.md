@@ -12373,9 +12373,9 @@ Now: It goes on until forty picks are found.
 Where: `index.html`  
 Behaviour test: `tests/round2.test.mjs`
 
-**#2177 Round 2 issue 976: A broken row in the list of the learner shows a dash**  
-Before: It showed Invalid Date and NaN.  
-Now: Only real dates and numbers are shown.  
+**#2177 Round 2 issue 976: A broken row in the list of the learner shows no broken text**  
+Before: It showed Invalid Date and undefined.  
+Now: Only real dates and numbers are shown; a missing number shows "NaN", the owner's order of 28 December 2026.  
 Where: `index.html`  
 Behaviour test: `tests/round2.test.mjs`
 
@@ -12427,9 +12427,9 @@ Now: The oldest go until forty are left.
 Where: `index.html`  
 Behaviour test: `tests/round2.test.mjs`
 
-**#2186 Round 2 issue 986: The cards of the learner show a dash where there is no number**  
-Before: They could show NaN, Infinity or undefined.  
-Now: They show a dash.  
+**#2186 Round 2 issue 986: The cards of the learner show NaN where there is no number**  
+Before: They could show Infinity or undefined.  
+Now: They show "NaN", the owner's order of 28 December 2026.  
 Where: `index.html`  
 Behaviour test: `tests/round2.test.mjs`
 
